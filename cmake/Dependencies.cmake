@@ -19,3 +19,16 @@ if(AYANA_BUILD_TESTS)
         add_library(doctest::doctest ALIAS ayana_doctest)
     endif()
 endif()
+
+# --- Tracy (BSD-3-Clause), only when profiling is enabled -------------------
+if(AYANA_ENABLE_TRACY)
+    CPMAddPackage(
+        NAME tracy
+        GITHUB_REPOSITORY wolfpld/tracy
+        GIT_TAG v0.15.0
+        OPTIONS "TRACY_ENABLE ON" "TRACY_ON_DEMAND ON")
+    if(TARGET TracyClient)
+        set_target_properties(TracyClient PROPERTIES SYSTEM ON)
+        ayana_disable_warnings(TracyClient)
+    endif()
+endif()

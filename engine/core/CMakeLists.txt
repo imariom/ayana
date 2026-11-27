@@ -1,5 +1,6 @@
 add_library(ayana_core STATIC
     src/Assert.cpp
+    src/JobSystem.cpp
     src/Log.cpp
     src/Memory.cpp
     src/Time.cpp
