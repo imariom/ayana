@@ -29,8 +29,9 @@ struct AssetEntry {
 
 constexpr std::array<const char*, 7> kFolders = {"Models", "Materials", "Textures", "Scenes", "Scripts", "Shaders", "Audio"};
 
-constexpr std::array<AssetEntry, 7> kAssets = {{
+constexpr std::array<AssetEntry, 8> kAssets = {{
     {"Cube", "MESH", AssetKind::Mesh, 0},
+    {"Sphere", "MESH", AssetKind::Mesh, 0},
     {"Default", "MAT", AssetKind::Material, 1},
     {"Main", "SCENE", AssetKind::Scene, 3},
     {"mesh_pbr", "SLANG", AssetKind::Shader, 5},
@@ -47,8 +48,17 @@ bool containsNoCase(std::string_view hay, std::string_view needle) {
     return it != hay.end();
 }
 
-void drawThumbnail(ImDrawList* dl, const AssetEntry& a, ImVec2 min, ImVec2 max) {
+void drawThumbnail(ImDrawList* dl, const AssetEntry& a, ImVec2 min, ImVec2 max, const EditorContext& ctx) {
     const ThemeColors& c = colors();
+    // Rendered previews (EditorApp::renderThumbnails) when available.
+    rhi::TextureHandle tex;
+    if (a.kind == AssetKind::Mesh) tex = std::string_view(a.name) == "Cube" ? ctx.thumbnailCube : ctx.thumbnailSphere;
+    if (a.kind == AssetKind::Material) tex = ctx.thumbnailMaterial;
+    if (void* native = tex ? ctx.device->nativeTexture(tex) : nullptr) {
+        dl->AddImageRounded(reinterpret_cast<ImTextureID>(native), min, max, {0, 0}, {1, 1}, IM_COL32_WHITE,
+                            metrics().radiusButton);
+        return;
+    }
     const ImVec2 center{(min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f};
     const float s = max.x - min.x;
     switch (a.kind) {
@@ -92,7 +102,7 @@ void AssetsPanel::onHeaderAction(EditorContext&, int index) {
     if (index == 2) open = false;
 }
 
-void AssetsPanel::draw(EditorContext&) {
+void AssetsPanel::draw(EditorContext& ctx) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -179,7 +189,7 @@ void AssetsPanel::draw(EditorContext&) {
         const ImVec2 t1{p.x + tile - 2.0f, p.y + tile - 2.0f};
         tdl->AddRectFilled(t0, t1, c.bgRaised.u32(), m.radiusButton);
         tdl->AddRect(t0, t1, c.borderControl.u32(), m.radiusButton);
-        drawThumbnail(tdl, a, t0, t1);
+        drawThumbnail(tdl, a, t0, t1, ctx);
         if (sel) tdl->AddRect({p.x - 2.0f, p.y - 2.0f}, {p.x + tile + 2.0f, p.y + tileH}, c.accent.u32(), m.radiusButton, 2.0f);
         const ImVec2 ns = ui::textSize(fonts().regular, m.fontUi, a.name);
         ui::drawText(tdl, fonts().regular, m.fontUi, {IM_ROUND(p.x + (tile - ns.x) * 0.5f), p.y + tile + 4.0f},

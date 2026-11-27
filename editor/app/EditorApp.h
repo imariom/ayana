@@ -2,6 +2,7 @@
 
 #include "EditorContext.h"
 #include "ImGuiBackend.h"
+#include "SystemInfo.h"
 
 #include <ayana/platform/InputState.h>
 #include <ayana/platform/Menu.h>
@@ -54,6 +55,7 @@ private:
     void drawDockSpace();
     void buildDefaultLayout(ImGuiID dockspace, ImVec2 size);
     void renderFrame();
+    void renderThumbnails(rhi::CommandList& cmd);
     void applyTheme(ThemeMode mode);
     std::vector<platform::MenuItem> buildMenuModel();
     void drawImGuiMenus();
@@ -70,6 +72,8 @@ private:
     std::unique_ptr<rhi::Swapchain> m_swapchain;
     std::unique_ptr<ImGuiBackend> m_imgui;
     render::Renderer m_renderer;
+    render::Renderer m_thumbnailRenderer; // used once at startup, then shut down
+    bool m_thumbnailsRendered = false;
     render::ScreenshotCapture m_screenshot;
     render::RenderWorld m_world;
 
@@ -88,6 +92,7 @@ private:
     bool m_integratedTitle = false;  // content extends under a transparent title bar
     bool m_searchActivated = false;  // for --debug-click-search
 
+    GitStatus m_git;
     std::string m_settingsDir;
     std::string m_iniPath;
     bool m_running = true;

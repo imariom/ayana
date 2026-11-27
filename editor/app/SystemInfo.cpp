@@ -2,6 +2,8 @@
 
 #include <SDL3/SDL.h>
 
+#include <chrono>
+#include <cstdio>
 #include <fstream>
 
 #if defined(__APPLE__)
@@ -37,6 +39,69 @@ std::string gitBranch() {
     const std::string prefix = "ref: refs/heads/";
     if (line.rfind(prefix, 0) == 0) return line.substr(prefix.size());
     return line.substr(0, 7); // detached HEAD: short hash
+}
+
+namespace {
+// Runs a shell command and returns its stdout (empty on failure).
+std::string run(const char* cmd) {
+#if defined(_WIN32)
+    FILE* p = _popen(cmd, "r");
+#else
+    FILE* p = popen(cmd, "r");
+#endif
+    if (!p) return {};
+    std::string out;
+    char buf[512];
+    while (std::fgets(buf, sizeof(buf), p)) out += buf;
+#if defined(_WIN32)
+    _pclose(p);
+#else
+    pclose(p);
+#endif
+    return out;
+}
+} // namespace
+
+GitStatus::GitStatus() {
+    m_info.branch = gitBranch(); // cheap first value from .git/HEAD
+    m_thread = std::jthread([this](std::stop_token stop) {
+        std::mutex waitMutex;
+        while (!stop.stop_requested()) {
+            poll();
+            std::unique_lock lock(waitMutex);
+            m_cv.wait_for(lock, stop, std::chrono::seconds(5), [] { return false; });
+        }
+    });
+}
+
+GitStatus::~GitStatus() {
+    m_thread.request_stop();
+    m_cv.notify_all();
+}
+
+GitStatus::Info GitStatus::info() const {
+    std::scoped_lock lock(m_mutex);
+    return m_info;
+}
+
+void GitStatus::poll() {
+    // "## branch...upstream" header followed by one line per changed/untracked file.
+    const std::string out = run("git status --porcelain=v1 -b 2>/dev/null");
+    Info info;
+    if (out.rfind("## ", 0) == 0) {
+        const std::size_t eol = out.find('\n');
+        std::string head = out.substr(3, eol - 3);
+        if (const std::size_t dots = head.find("..."); dots != std::string::npos) head.resize(dots);
+        if (head.rfind("No commits yet on ", 0) == 0) head = head.substr(18);
+        info.branch = head;
+        int lines = 0;
+        for (std::size_t i = eol; i != std::string::npos && i + 1 < out.size(); i = out.find('\n', i + 1)) ++lines;
+        info.changes = lines;
+    } else {
+        info.branch = gitBranch();
+    }
+    std::scoped_lock lock(m_mutex);
+    m_info = info;
 }
 
 std::string userSettingsDir() {

@@ -135,6 +135,7 @@ bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
                                                        .debugName = "Tonemap"});
 
     m_cube = uploadMesh(device, makeCube(0.5f), "Cube");
+    m_sphere = uploadMesh(device, makeSphere(0.5f), "Sphere");
 
     const bool ok = m_skyPipeline && m_meshPipeline && m_gridPipeline && m_tonemapPipeline;
     if (!ok) log::error("Renderer: failed to create pipelines");
@@ -145,6 +146,7 @@ void Renderer::shutdown() {
     if (!m_device) return;
     rhi::Device& d = *m_device;
     destroyMesh(d, m_cube);
+    destroyMesh(d, m_sphere);
     if (m_hdr) d.destroy(m_hdr);
     if (m_depth) d.destroy(m_depth);
     if (m_tonemapSet) d.destroy(m_tonemapSet);
@@ -201,6 +203,7 @@ void Renderer::ensureTargets(u32 width, u32 height) {
 const GpuMesh* Renderer::mesh(MeshId id) const {
     switch (id) {
     case MeshId::Cube: return &m_cube;
+    case MeshId::Sphere: return &m_sphere;
     default: return nullptr;
     }
 }
@@ -236,7 +239,8 @@ void Renderer::render(rhi::CommandList& cmd, const RenderWorld& world, const Cam
         const rhi::TextureBarrier toTarget[] = {{m_hdr, rhi::ResourceState::Undefined, rhi::ResourceState::RenderTarget},
                                                 {m_depth, rhi::ResourceState::Undefined, rhi::ResourceState::DepthWrite}};
         cmd.barrier(toTarget);
-        const rhi::ColorAttachment color{m_hdr, rhi::LoadOp::Clear, rhi::StoreOp::Store, {0.1f, 0.1f, 0.12f, 1}};
+        const rhi::ColorAttachment color{m_hdr, rhi::LoadOp::Clear, rhi::StoreOp::Store,
+                                         {world.clearColor.x, world.clearColor.y, world.clearColor.z, 1}};
         cmd.beginRenderPass({.colors = {&color, 1},
                              .depth = {m_depth, rhi::LoadOp::Clear, rhi::StoreOp::DontCare, 0.0f},
                              .debugName = "SceneHDR"});

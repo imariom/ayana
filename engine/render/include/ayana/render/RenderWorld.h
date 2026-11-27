@@ -6,7 +6,7 @@
 
 namespace ayana::render {
 
-enum class MeshId : u32 { None = 0, Cube = 1 };
+enum class MeshId : u32 { None = 0, Cube = 1, Sphere = 2 };
 
 struct Material {
     math::vec3 baseColor{0.8f, 0.8f, 0.8f};
@@ -35,6 +35,7 @@ struct RenderWorld {
     math::vec3 groundAmbient{0.10f, 0.09f, 0.08f};
     bool drawGrid = true;
     bool drawSky = true;
+    math::vec3 clearColor{0.1f, 0.1f, 0.12f}; // linear; visible when drawSky is false
     float time = 0.0f;
 
     void clear() { draws.clear(); }

@@ -92,7 +92,7 @@ render target in physical pixels (`points × DisplayFramebufferScale`), so every
 * The mockup content is illustrative. In M0:
   * The toolbar target reads "macOS · Metal", the real backend.
   * Hierarchy, Inspector and Console show the real scene and log.
-  * Play / Pause / Step and Build & Run are present but disabled, or they log which milestone delivers them.
+  * Play / Pause / Step and Build & Run are present and log which milestone delivers them.
   * Game, Animation and Profiler are placeholder tabs.
 * `icon.grip` has no light value in STYLE.md. The dark value (`#80808C`) is used in both themes.
 * Menus: on macOS they are native, so their look comes from the OS. The in-window fallback uses
@@ -124,3 +124,16 @@ Our own targets build with `-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsig
 included as `SYSTEM`.
 `-Wdouble-promotion` was dropped because Metal's API takes doubles (clear colors, viewports). Apple's
 "duplicate libraries" linker warning is silenced because CMake repeats static libraries on purpose.
+
+## D-013 Editor polish against mockup 01 (2026-11-27)
+
+* **Tabs:** each tab's blank ImGui label is resized per state. Selected tabs show grip + icon + semibold title + ×;
+  inactive tabs show icon + title. The × is drawn by the editor over ImGui's hit area (always on the active tab,
+  on hover otherwise). The Scene group has a "+" that reopens closed panels. Shared numbers live in
+  `editor/app/TabLayout.h`.
+* **Inspector numbers** are left-aligned like the mockup (`ui::dragFloat` hides ImGui's centered text and draws
+  its own, except while typing).
+* **Move gizmo:** drawn on the selected object for the Select/Move tools. Dragging an arrow moves the object
+  along that world axis.
+* **Asset thumbnails** are rendered once at startup with a second `Renderer` (cube, sphere, material preview).
+* **Status bar Git** information comes from `git status --porcelain -b`, polled every 5 s on a background thread.

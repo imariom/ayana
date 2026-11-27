@@ -18,6 +18,7 @@
 #include <imgui_internal.h>
 
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <format>
 #include <fstream>
@@ -63,6 +64,8 @@ EditorApp::EditorApp(EditorOptions options) : m_options(std::move(options)), m_s
 EditorApp::~EditorApp() {
     if (m_device) m_device->waitIdle();
     if (m_sceneView) m_sceneView->releaseTarget(m_ctx);
+    for (rhi::TextureHandle* t : {&m_ctx.thumbnailCube, &m_ctx.thumbnailSphere, &m_ctx.thumbnailMaterial})
+        if (*t && m_device) m_device->destroy(*t);
     m_panels.clear();
     m_renderer.shutdown();
     if (ImGui::GetCurrentContext()) {
@@ -251,6 +254,50 @@ void EditorApp::frame(f32 dt) {
     renderFrame();
 }
 
+void EditorApp::renderThumbnails(rhi::CommandList& cmd) {
+    m_thumbnailsRendered = true;
+    const auto size = static_cast<u32>(std::lround(92.0f * ImGui::GetIO().DisplayFramebufferScale.x));
+    if (!m_thumbnailRenderer.init(*m_device, rhi::Format::BGRA8Unorm)) return;
+    auto makeTarget = [&](const char* name) {
+        return m_device->createTexture({.width = size,
+                                        .height = size,
+                                        .format = rhi::Format::BGRA8Unorm,
+                                        .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::Sampled,
+                                        .debugName = name});
+    };
+    render::Camera cam;
+    cam.fovY = math::radians(32.0f);
+    cam.position = {2.15f, 1.6f, 2.85f};
+    cam.lookAt({0.0f, 0.0f, 0.0f});
+    render::RenderWorld world;
+    world.drawGrid = false;
+    world.drawSky = false;
+    world.clearColor = {0.035f, 0.036f, 0.042f};
+    world.sun.direction = math::normalize(math::vec3{-0.5f, -0.8f, -0.4f});
+    world.sun.intensity = 2.6f;
+
+    // Use the scene's cube material so the thumbnails match the viewport.
+    render::Material mat;
+    for (const scene::Entity& e : m_scene.entities())
+        if (e.meshRenderer) mat = e.meshRenderer->material;
+
+    const std::array<std::pair<render::MeshId, rhi::TextureHandle*>, 3> jobs = {{
+        {render::MeshId::Cube, &m_ctx.thumbnailCube},
+        {render::MeshId::Sphere, &m_ctx.thumbnailSphere},
+        {render::MeshId::Sphere, &m_ctx.thumbnailMaterial},
+    }};
+    for (std::size_t i = 0; i < jobs.size(); ++i) {
+        *jobs[i].second = makeTarget("AssetThumbnail");
+        world.draws.clear();
+        render::Material m = i == 1 ? render::Material{{0.70f, 0.70f, 0.72f}, 0.0f, 0.55f} : mat;
+        world.draws.push_back({jobs[i].first, math::rotation(math::quat::fromAxisAngle({0, 1, 0}, 0.5f)), m});
+        m_thumbnailRenderer.render(cmd, world, cam, *jobs[i].second, size, size);
+        const rhi::TextureBarrier b[] = {{*jobs[i].second, rhi::ResourceState::RenderTarget, rhi::ResourceState::ShaderRead}};
+        cmd.barrier(b);
+    }
+    m_thumbnailRenderer.shutdown(); // destruction is deferred until the GPU is done
+}
+
 void EditorApp::renderFrame() {
     i32 pw = 0, ph = 0;
     m_window->sizeInPixels(pw, ph);
@@ -258,6 +305,7 @@ void EditorApp::renderFrame() {
 
     m_device->beginFrame();
     rhi::CommandList* cmd = m_device->beginCommandList();
+    if (!m_thumbnailsRendered) renderThumbnails(*cmd);
 
     if (m_ctx.viewportTexture) {
         m_scene.buildRenderWorld(m_world);
@@ -500,8 +548,10 @@ void EditorApp::drawStatusBar() {
         dl->AddRectFilled({x, cy - 2.5f}, {x + m.progressWidth, cy + 2.5f}, c.accent.u32(), 3.0f);
 
         // Right: git · memory · version (1px dividers)
-        const std::string branch = gitBranch();
-        const std::string git = branch.empty() ? "Git: none" : "Git: " + branch;
+        const GitStatus::Info gi = m_git.info();
+        std::string git = gi.branch.empty() ? "Git: none" : "Git: " + gi.branch;
+        if (!gi.branch.empty() && gi.changes >= 0)
+            git += gi.changes == 0 ? " · clean" : std::format(" · {} change{}", gi.changes, gi.changes == 1 ? "" : "s");
         const std::string mem = std::format("Memory {:.0f} MB", static_cast<double>(processMemoryBytes()) / (1024.0 * 1024.0));
         const std::string ver = std::format("Ayana {}", versionString());
         float rx = o.x + w - 22.0f;

@@ -1,5 +1,7 @@
 #include "ayana/render/Mesh.h"
 
+#include <cmath>
+
 namespace ayana::render {
 
 using math::vec2;
@@ -23,6 +25,31 @@ MeshData makeCube(float h) {
         m.vertices.push_back({c + f.u * h + f.v * h, f.n, vec2{1, 0}});
         m.vertices.push_back({c - f.u * h + f.v * h, f.n, vec2{0, 0}});
         for (int i : {0, 1, 2, 0, 2, 3}) m.indices.push_back(static_cast<u16>(base + i));
+    }
+    return m;
+}
+
+MeshData makeSphere(float radius, u32 segments, u32 rings) {
+    MeshData m;
+    for (u32 r = 0; r <= rings; ++r) {
+        const float v = static_cast<float>(r) / static_cast<float>(rings);
+        const float phi = v * math::kPi;
+        for (u32 sgm = 0; sgm <= segments; ++sgm) {
+            const float u = static_cast<float>(sgm) / static_cast<float>(segments);
+            const float theta = u * math::kTwoPi;
+            const vec3 n{std::sin(phi) * std::cos(theta), std::cos(phi), -std::sin(phi) * std::sin(theta)};
+            m.vertices.push_back({n * radius, n, vec2{u, v}});
+        }
+    }
+    const u32 stride = segments + 1;
+    for (u32 r = 0; r < rings; ++r) {
+        for (u32 sgm = 0; sgm < segments; ++sgm) {
+            const auto a = static_cast<u16>(r * stride + sgm);
+            const auto b = static_cast<u16>((r + 1) * stride + sgm);
+            const auto c = static_cast<u16>(a + 1);
+            const auto d = static_cast<u16>(b + 1);
+            for (u16 i : {a, b, c, c, b, d}) m.indices.push_back(i);
+        }
     }
     return m;
 }

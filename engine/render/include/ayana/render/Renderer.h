@@ -66,6 +66,7 @@ private:
     u32 m_width = 0, m_height = 0;
 
     GpuMesh m_cube;
+    GpuMesh m_sphere;
     RenderStats m_stats;
 };
 

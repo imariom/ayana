@@ -36,6 +36,11 @@ struct EditorContext {
     int activeTool = 0; // Select, Move, Rotate, Scale, Rect
     int dimension = 0;  // 0 = 3D, 1 = 2D
 
+    // Asset thumbnails rendered once at startup (see EditorApp::renderThumbnails).
+    rhi::TextureHandle thumbnailCube;
+    rhi::TextureHandle thumbnailSphere;
+    rhi::TextureHandle thumbnailMaterial;
+
     std::string projectName = "Sandbox";
     std::string sceneFile = "Main.scene";
     std::string targetLabel; // e.g. "macOS · Metal"

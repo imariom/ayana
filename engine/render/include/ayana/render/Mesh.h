@@ -21,6 +21,8 @@ struct MeshData {
 
 // Unit cube centered at the origin (24 vertices, flat normals, CCW faces).
 MeshData makeCube(float halfExtent = 0.5f);
+// UV sphere centered at the origin.
+MeshData makeSphere(float radius = 0.5f, u32 segments = 48, u32 rings = 24);
 
 struct GpuMesh {
     rhi::BufferHandle vertexBuffer;
