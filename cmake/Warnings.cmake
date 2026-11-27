@@ -36,3 +36,10 @@ function(ayana_disable_warnings target)
         target_compile_options(${target} PRIVATE -w)
     endif()
 endfunction()
+
+# Apple's ld (Xcode 15+) warns when the same static library appears twice on
+# the link line, which CMake does deliberately to resolve transitive
+# dependencies. The warning is harmless; silence it so builds stay clean.
+if(APPLE)
+    add_link_options(LINKER:-no_warn_duplicate_libraries)
+endif()

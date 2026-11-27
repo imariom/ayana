@@ -1,0 +1,70 @@
+#include "ayana/math/Quat.h"
+
+#include <cmath>
+
+namespace ayana::math {
+
+quat quat::fromAxisAngle(vec3 axis, float radians) {
+    const vec3 n = math::normalize(axis);
+    const float h = radians * 0.5f;
+    const float s = std::sin(h);
+    return {n.x * s, n.y * s, n.z * s, std::cos(h)};
+}
+
+quat quat::fromEuler(vec3 euler) {
+    const quat yaw = fromAxisAngle({0, 1, 0}, euler.y);
+    const quat pitch = fromAxisAngle({1, 0, 0}, euler.x);
+    const quat roll = fromAxisAngle({0, 0, 1}, euler.z);
+    return yaw * pitch * roll;
+}
+
+quat normalize(quat q) {
+    const float l = std::sqrt(dot(q, q));
+    if (l <= kEpsilon) return quat::identity();
+    return {q.x / l, q.y / l, q.z / l, q.w / l};
+}
+
+vec3 rotate(quat q, vec3 v) {
+    // v' = v + 2w(u x v) + 2(u x (u x v)), u = q.xyz
+    const vec3 u{q.x, q.y, q.z};
+    const vec3 t = 2.0f * cross(u, v);
+    return v + q.w * t + cross(u, t);
+}
+
+quat slerp(quat a, quat b, float t) {
+    float c = dot(a, b);
+    if (c < 0.0f) { // take the short path
+        b = {-b.x, -b.y, -b.z, -b.w};
+        c = -c;
+    }
+    if (c > 0.9995f) { // nearly parallel: normalized lerp
+        return normalize(quat{lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.z, b.z, t), lerp(a.w, b.w, t)});
+    }
+    const float theta = std::acos(c);
+    const float s = std::sin(theta);
+    const float wa = std::sin((1.0f - t) * theta) / s;
+    const float wb = std::sin(t * theta) / s;
+    return {a.x * wa + b.x * wb, a.y * wa + b.y * wb, a.z * wa + b.z * wb, a.w * wa + b.w * wb};
+}
+
+vec3 toEuler(quat q) {
+    // Inverse of R = Ry(yaw) * Rx(pitch) * Rz(roll).
+    const float sinPitch = clamp(2.0f * (q.w * q.x - q.y * q.z), -1.0f, 1.0f);
+    const float pitch = std::asin(sinPitch);
+    float yaw, roll;
+    if (std::fabs(sinPitch) < 0.9999f) {
+        yaw = std::atan2(2.0f * (q.x * q.z + q.w * q.y), 1.0f - 2.0f * (q.x * q.x + q.y * q.y));
+        roll = std::atan2(2.0f * (q.x * q.y + q.w * q.z), 1.0f - 2.0f * (q.x * q.x + q.z * q.z));
+    } else { // gimbal lock: fold roll into yaw
+        yaw = std::atan2(-2.0f * (q.x * q.z - q.w * q.y), 1.0f - 2.0f * (q.y * q.y + q.z * q.z));
+        roll = 0.0f;
+    }
+    return {pitch, yaw, roll};
+}
+
+bool nearlyEqualRotation(quat a, quat b, float eps) {
+    // q and -q represent the same rotation.
+    return std::fabs(std::fabs(dot(normalize(a), normalize(b))) - 1.0f) <= eps;
+}
+
+} // namespace ayana::math
