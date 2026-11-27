@@ -98,9 +98,9 @@ if(APPLE AND AYANA_BUILD_RENDERER)
     add_library(metal_cpp::metal_cpp ALIAS ayana_metal_cpp)
 endif()
 
-# --- stb (MIT / public domain): stb_image_write for screenshots ------------------
+# --- stb (MIT / public domain): stb_image (asset import), stb_image_write -------
 # stb has no release tags; pinned to an exact commit.
-if(AYANA_BUILD_RENDERER)
+if(TRUE)
     CPMAddPackage(
         NAME stb
         GITHUB_REPOSITORY nothings/stb

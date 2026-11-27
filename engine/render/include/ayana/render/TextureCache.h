@@ -1,0 +1,44 @@
+#pragma once
+
+#include "ayana/assets/AssetDatabase.h"
+#include "ayana/rhi/Device.h"
+
+#include <span>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+
+namespace ayana::render {
+
+struct CachedTexture {
+    rhi::TextureHandle texture; // RGBA8 sRGB, for rendering
+    rhi::TextureHandle preview; // RGBA8 UNORM, nearest-upscaled, for editor thumbnails
+    u32 width = 0;
+    u32 height = 0;
+    u64 revision = 0;           // bumps when the file is reloaded
+    bool failed = false;
+};
+
+// GPU textures for the project's image assets, loaded on first use and
+// reloaded when the asset database reports a change.
+class TextureCache {
+public:
+    void init(rhi::Device& device, const assets::AssetDatabase& database);
+    void shutdown();
+
+    // Loads on demand. Returns nullptr if `path` is not a texture asset.
+    const CachedTexture* get(std::string_view path);
+
+    // Reloads modified textures and drops removed ones (call after AssetDatabase::refresh()).
+    void onAssetsChanged(std::span<const assets::AssetChange> changes);
+
+private:
+    void load(const std::string& path, CachedTexture& out);
+    void release(CachedTexture& t);
+
+    rhi::Device* m_device = nullptr;
+    const assets::AssetDatabase* m_database = nullptr;
+    std::unordered_map<std::string, CachedTexture> m_textures;
+};
+
+} // namespace ayana::render

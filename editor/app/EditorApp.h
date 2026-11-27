@@ -6,9 +6,12 @@
 
 #include <ayana/platform/InputState.h>
 #include <ayana/platform/Menu.h>
+#include <ayana/assets/AssetDatabase.h>
+#include <ayana/assets/Project.h>
 #include <ayana/platform/Platform.h>
 #include <ayana/render/Renderer.h>
 #include <ayana/render/Screenshot.h>
+#include <ayana/render/TextureCache.h>
 #include <ayana/rhi/Device.h>
 #include <ayana/scene/Scene.h>
 
@@ -32,6 +35,8 @@ struct EditorOptions {
     std::string debugChromePath;         // --debug-chrome <png>: snapshot the native title bar
     bool debugClickSearch = false;       // --debug-click-search: post a click on the search field
     bool nativeMenus = true;
+    std::string projectPath;
+    std::string assetsFolder;            // --assets-folder <path>: folder the Assets panel opens             // --project <dir> (default: samples/Sandbox)
     bool debugDragSplitter = false;      // --debug-drag-splitter: drag the Hierarchy splitter past its limit
     bool debugDockSizes = false;         // --debug-dock-sizes: stress the panel limits, log sizes at exit             // --no-native-menus: draw menus in the window (as on Windows/Linux)
 
@@ -59,6 +64,8 @@ private:
     void renderFrame();
     void renderThumbnails(rhi::CommandList& cmd);
     void updateWindowMinimumSize(ImVec2 dockMin);
+    void openProject();
+    void pollAssets(f32 dt);
     void logDockSizes() const;
     void debugDragSplitter(u64 frame);
     void applyTheme(ThemeMode mode);
@@ -76,6 +83,10 @@ private:
     std::unique_ptr<rhi::Device> m_device;
     std::unique_ptr<rhi::Swapchain> m_swapchain;
     std::unique_ptr<ImGuiBackend> m_imgui;
+    std::optional<assets::Project> m_project;
+    assets::AssetDatabase m_assets;
+    render::TextureCache m_textures;
+    f64 m_assetPollTimer = 0.0;
     render::Renderer m_renderer;
     render::Renderer m_thumbnailRenderer; // used once at startup, then shut down
     bool m_thumbnailsRendered = false;

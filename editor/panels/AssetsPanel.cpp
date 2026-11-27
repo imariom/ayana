@@ -9,36 +9,28 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
-#include <array>
 #include <cctype>
+#include <format>
 #include <string>
 #include <string_view>
 
 namespace ayana::editor {
 
+using assets::AssetInfo;
+using assets::AssetType;
+
 namespace {
 
-enum class AssetKind { Mesh, Material, Scene, Shader };
-
-struct AssetEntry {
+// Built-in engine assets, shown in the virtual "Engine" folder.
+struct BuiltinAsset {
     const char* name;
     const char* type;
-    AssetKind kind;
-    int folder;
+    int kind; // 0 cube mesh, 1 sphere mesh, 2 material, 3 shader
 };
-
-constexpr std::array<const char*, 7> kFolders = {"Models", "Materials", "Textures", "Scenes", "Scripts", "Shaders", "Audio"};
-
-constexpr std::array<AssetEntry, 8> kAssets = {{
-    {"Cube", "MESH", AssetKind::Mesh, 0},
-    {"Sphere", "MESH", AssetKind::Mesh, 0},
-    {"Default", "MAT", AssetKind::Material, 1},
-    {"Main", "SCENE", AssetKind::Scene, 3},
-    {"mesh_pbr", "SLANG", AssetKind::Shader, 5},
-    {"grid", "SLANG", AssetKind::Shader, 5},
-    {"sky", "SLANG", AssetKind::Shader, 5},
-    {"tonemap", "SLANG", AssetKind::Shader, 5},
-}};
+constexpr BuiltinAsset kBuiltins[] = {
+    {"Cube", "MESH", 0},       {"Sphere", "MESH", 1},  {"Default", "MATERIAL", 2}, {"mesh_pbr", "SLANG", 3},
+    {"grid", "SLANG", 3},      {"sky", "SLANG", 3},    {"tonemap", "SLANG", 3},
+};
 
 bool containsNoCase(std::string_view hay, std::string_view needle) {
     if (needle.empty()) return true;
@@ -48,12 +40,78 @@ bool containsNoCase(std::string_view hay, std::string_view needle) {
     return it != hay.end();
 }
 
-void drawThumbnail(ImDrawList* dl, const AssetEntry& a, ImVec2 min, ImVec2 max, const EditorContext& ctx) {
+std::string upper(std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    return s;
+}
+
+std::string humanSize(u64 bytes) {
+    if (bytes < 1024) return std::format("{} B", bytes);
+    if (bytes < 1024 * 1024) return std::format("{:.1f} KB", static_cast<double>(bytes) / 1024.0);
+    return std::format("{:.1f} MB", static_cast<double>(bytes) / (1024.0 * 1024.0));
+}
+
+const char* typeIcon(AssetType t) {
+    switch (t) {
+    case AssetType::Folder: return icons::kFolder;
+    case AssetType::Texture: return icons::kSquare;
+    case AssetType::Model: return icons::kBox;
+    case AssetType::Script: return icons::kFileCode;
+    case AssetType::Audio: return icons::kVolume;
+    case AssetType::Scene: return icons::kCuboid;
+    case AssetType::Shader: return icons::kSparkles;
+    case AssetType::Unknown: return icons::kFile;
+    }
+    return icons::kFile;
+}
+
+ImU32 typeColor(AssetType t) {
     const ThemeColors& c = colors();
-    // Rendered previews (EditorApp::renderThumbnails) when available.
-    rhi::TextureHandle tex;
-    if (a.kind == AssetKind::Mesh) tex = std::string_view(a.name) == "Cube" ? ctx.thumbnailCube : ctx.thumbnailSphere;
-    if (a.kind == AssetKind::Material) tex = ctx.thumbnailMaterial;
+    switch (t) {
+    case AssetType::Folder: return c.iconFolder.u32();
+    case AssetType::Script: return c.iconLua.u32();
+    case AssetType::Scene: return c.iconFolderScene.u32();
+    case AssetType::Audio: return c.iconLight.u32();
+    case AssetType::Shader: return c.iconCpp.u32();
+    default: return c.iconDefault.u32();
+    }
+}
+
+// Thumbnail content inside [min, max].
+void drawAssetThumbnail(ImDrawList* dl, EditorContext& ctx, const AssetInfo& a, ImVec2 min, ImVec2 max) {
+    const ThemeMetrics& m = metrics();
+    const ImVec2 center{(min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f};
+    const float s = max.x - min.x;
+    if (a.type == AssetType::Texture && ctx.textures) {
+        if (const render::CachedTexture* t = ctx.textures->get(a.path); t && !t->failed) {
+            if (void* native = ctx.device->nativeTexture(t->preview)) {
+                // Fit inside the tile, keeping the aspect ratio.
+                const float pad = 8.0f;
+                const float aw = s - pad * 2.0f;
+                const float aspect = static_cast<float>(t->width) / static_cast<float>(t->height);
+                const ImVec2 size = aspect >= 1.0f ? ImVec2{aw, aw / aspect} : ImVec2{aw * aspect, aw};
+                const ImVec2 p0{center.x - size.x * 0.5f, center.y - size.y * 0.5f};
+                dl->AddImage(reinterpret_cast<ImTextureID>(native), p0, {p0.x + size.x, p0.y + size.y});
+                return;
+            }
+        }
+    }
+    if (a.type == AssetType::Script) {
+        // Scripts without a thumbnail show the language glyph large in its color (STYLE.md).
+        ImFont* mono = fonts().monoMedium;
+        const float fs = s * 0.26f;
+        const ImVec2 ts = ui::textSize(mono, fs, "Lua");
+        ui::drawText(dl, mono, fs, {IM_ROUND(center.x - ts.x * 0.5f), IM_ROUND(center.y - ts.y * 0.5f)},
+                     colors().iconLua.u32(), "Lua");
+        return;
+    }
+    ui::drawIcon(dl, typeIcon(a.type), center, s * (a.type == AssetType::Folder ? 0.42f : 0.38f), typeColor(a.type));
+    (void)m;
+}
+
+void drawBuiltinThumbnail(ImDrawList* dl, EditorContext& ctx, const BuiltinAsset& b, ImVec2 min, ImVec2 max) {
+    rhi::TextureHandle tex = b.kind == 0 ? ctx.thumbnailCube : b.kind == 1 ? ctx.thumbnailSphere
+                             : b.kind == 2 ? ctx.thumbnailMaterial : rhi::TextureHandle{};
     if (void* native = tex ? ctx.device->nativeTexture(tex) : nullptr) {
         dl->AddImageRounded(reinterpret_cast<ImTextureID>(native), min, max, {0, 0}, {1, 1}, IM_COL32_WHITE,
                             metrics().radiusButton);
@@ -61,30 +119,44 @@ void drawThumbnail(ImDrawList* dl, const AssetEntry& a, ImVec2 min, ImVec2 max, 
     }
     const ImVec2 center{(min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f};
     const float s = max.x - min.x;
-    switch (a.kind) {
-    case AssetKind::Mesh: ui::drawIcon(dl, icons::kBox, center, s * 0.48f, c.iconDefault.u32()); break;
-    case AssetKind::Material: {
-        // Shaded sphere preview.
-        const float r = s * 0.34f;
-        for (int i = 10; i >= 0; --i) {
-            const float t = static_cast<float>(i) / 10.0f;
-            const ImVec4 base{0.80f, 0.42f, 0.22f, 1.0f};
-            const float k = 0.35f + 0.65f * (1.0f - t);
-            dl->AddCircleFilled({center.x - r * 0.25f * (1.0f - t), center.y - r * 0.25f * (1.0f - t)}, r * (0.35f + 0.65f * t),
-                                ImGui::ColorConvertFloat4ToU32({base.x * k, base.y * k, base.z * k, 1.0f}), 48);
-        }
-        break;
-    }
-    case AssetKind::Scene: ui::drawIcon(dl, icons::kCuboid, center, s * 0.46f, c.iconFolderScene.u32()); break;
-    case AssetKind::Shader: {
-        ImFont* mono = fonts().monoMedium;
-        const float fs = s * 0.24f;
-        const ImVec2 ts = ui::textSize(mono, fs, "Slang");
-        ui::drawText(dl, mono, fs, {IM_ROUND(center.x - ts.x * 0.5f), IM_ROUND(center.y - ts.y * 0.5f)}, c.iconCpp.u32(),
-                     "Slang");
-        break;
-    }
-    }
+    ImFont* mono = fonts().monoMedium;
+    const float fs = s * 0.22f;
+    const ImVec2 ts = ui::textSize(mono, fs, "Slang");
+    ui::drawText(dl, mono, fs, {IM_ROUND(center.x - ts.x * 0.5f), IM_ROUND(center.y - ts.y * 0.5f)},
+                 colors().iconCpp.u32(), "Slang");
+}
+
+// One tile: thumbnail, name, caption. Returns true if clicked; sets doubleClicked.
+bool tile(const char* id, float tileSize, bool selected, const std::string& name, const std::string& caption,
+          const std::function<void(ImDrawList*, ImVec2, ImVec2)>& thumb, bool& doubleClicked) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    const float tileH = tileSize + 36.0f;
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const bool clicked = ImGui::InvisibleButton(id, {tileSize, tileH});
+    doubleClicked = ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+    const bool hovered = ImGui::IsItemHovered();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    if (selected) dl->AddRectFilled({p.x - 2, p.y - 2}, {p.x + tileSize + 2, p.y + tileH}, c.bgSelected.u32(), m.radiusButton);
+    else if (hovered) dl->AddRectFilled({p.x - 2, p.y - 2}, {p.x + tileSize + 2, p.y + tileH}, c.bgHover.u32(), m.radiusButton);
+    const ImVec2 t0{p.x + 2.0f, p.y + 2.0f};
+    const ImVec2 t1{p.x + tileSize - 2.0f, p.y + tileSize - 2.0f};
+    dl->AddRectFilled(t0, t1, c.bgRaised.u32(), m.radiusButton);
+    dl->AddRect(t0, t1, c.borderControl.u32(), m.radiusButton);
+    dl->PushClipRect(t0, t1, true);
+    thumb(dl, t0, t1);
+    dl->PopClipRect();
+    if (selected) dl->AddRect({p.x - 2, p.y - 2}, {p.x + tileSize + 2, p.y + tileH}, c.accent.u32(), m.radiusButton, 2.0f);
+    // Name (clipped to the tile) and caption.
+    dl->PushClipRect({p.x - 2, p.y}, {p.x + tileSize + 2, p.y + tileH}, true);
+    const ImVec2 ns = ui::textSize(fonts().regular, m.fontUi, name);
+    ui::drawText(dl, fonts().regular, m.fontUi, {IM_ROUND(p.x + ImMax(0.0f, (tileSize - ns.x) * 0.5f)), p.y + tileSize + 3.0f},
+                 selected ? c.textOnSelected.u32() : c.textPrimary.u32(), name);
+    const ImVec2 cs = ui::textSize(fonts().medium, m.fontCaption - 1.0f, caption);
+    ui::drawText(dl, fonts().medium, m.fontCaption - 1.0f, {IM_ROUND(p.x + (tileSize - cs.x) * 0.5f), p.y + tileSize + 19.0f},
+                 c.textFaint.u32(), caption);
+    dl->PopClipRect();
+    return clicked;
 }
 
 } // namespace
@@ -102,103 +174,259 @@ void AssetsPanel::onHeaderAction(EditorContext&, int index) {
     if (index == 2) open = false;
 }
 
+void AssetsPanel::drawFolderRow(EditorContext&, const std::string& path, const std::string& label, int depth,
+                                bool hasChildren, const char* icon, ImU32 iconColor) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float w = ImGui::GetContentRegionAvail().x;
+    const float rh = m.rowHeight - 3.0f;
+    ImGui::PushID(path.c_str());
+    const bool clicked = ImGui::InvisibleButton("##f", {w, rh});
+    const bool hovered = ImGui::IsItemHovered();
+    ImGui::PopID();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const bool selected = m_folder == path && m_search[0] == 0;
+    if (selected) dl->AddRectFilled(p, {p.x + w, p.y + rh}, c.bgSelected.u32(), m.radiusInput);
+    else if (hovered) dl->AddRectFilled(p, {p.x + w, p.y + rh}, c.bgHover.u32(), m.radiusInput);
+    const float x = p.x + 6.0f + static_cast<float>(depth) * 12.0f;
+    const float cy = p.y + rh * 0.5f;
+    const bool collapsed = m_collapsed.contains(path);
+    if (hasChildren) {
+        ui::drawIcon(dl, collapsed ? icons::kChevronRight : icons::kChevronDown, {x + 5.0f, cy}, 11.0f,
+                     c.textSecondary.u32());
+        if (clicked && ImGui::GetIO().MousePos.x < x + 12.0f) {
+            if (collapsed) m_collapsed.erase(path);
+            else m_collapsed.insert(path);
+        }
+    }
+    ui::drawIcon(dl, icon, {x + 21.0f, cy}, m.iconSize - 1.0f, iconColor);
+    const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi + 0.5f, label);
+    ui::drawText(dl, fonts().regular, m.fontUi + 0.5f, {x + 33.0f, IM_ROUND(cy - ts.y * 0.5f)},
+                 selected ? c.textOnSelected.u32() : c.textPrimary.u32(), label);
+    if (clicked && !(hasChildren && ImGui::GetIO().MousePos.x < x + 12.0f)) {
+        m_folder = path;
+        m_search[0] = 0;
+    }
+}
+
+void AssetsPanel::drawFolderTree(EditorContext& ctx) {
+    const ThemeColors& c = colors();
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 0.0f});
+    if (ctx.assets && ctx.assets->isOpen()) {
+        std::function<void(const std::string&, int)> recurse = [&](const std::string& folder, int depth) {
+            for (const AssetInfo* a : ctx.assets->children(folder)) {
+                if (a->type != AssetType::Folder) continue;
+                bool hasSub = false;
+                for (const AssetInfo* k : ctx.assets->children(a->path))
+                    if (k->type == AssetType::Folder) hasSub = true;
+                drawFolderRow(ctx, a->path, a->name, depth, hasSub, icons::kFolder, c.iconFolder.u32());
+                if (hasSub && !m_collapsed.contains(a->path)) recurse(a->path, depth + 1);
+            }
+        };
+        drawFolderRow(ctx, "", "Assets", 0, false, icons::kFolderOpen, c.iconFolder.u32());
+        recurse("", 1);
+    }
+    drawFolderRow(ctx, kEngineFolder, "Engine", 0, false, icons::kBox, c.iconDefault.u32());
+    ImGui::PopStyleVar();
+}
+
+void AssetsPanel::drawBreadcrumb(EditorContext&) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    ImFont* f = fonts().regular;
+    const float fs = m.fontUi + 0.5f;
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float rowH = m.fieldHeight;
+    float x = p.x + 4.0f;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    auto crumb = [&](const std::string& label, const std::string& target, bool last) {
+        const ImVec2 ts = ui::textSize(f, fs, label);
+        const ImRect r({x, p.y}, {x + ts.x, p.y + rowH});
+        const bool hovered = !last && r.Contains(ImGui::GetIO().MousePos) && ImGui::IsWindowHovered();
+        ui::drawText(dl, f, fs, {x, IM_ROUND(p.y + (rowH - ts.y) * 0.5f)},
+                     last ? c.textPrimary.u32() : hovered ? c.textPrimary.u32() : c.textMuted.u32(), label);
+        if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            m_folder = target;
+            m_search[0] = 0;
+        }
+        x += ts.x + 4.0f;
+        if (!last) {
+            const ImVec2 ss = ui::textSize(f, fs, "/");
+            ui::drawText(dl, f, fs, {x, IM_ROUND(p.y + (rowH - ss.y) * 0.5f)}, c.textFaint.u32(), "/");
+            x += ss.x + 4.0f;
+        }
+    };
+    if (m_search[0] != 0) {
+        crumb("Search results", m_folder, true);
+    } else if (m_folder == kEngineFolder) {
+        crumb("Engine", kEngineFolder, true);
+    } else {
+        crumb("Assets", "", m_folder.empty());
+        std::string acc;
+        std::string_view rest = m_folder;
+        while (!rest.empty()) {
+            const auto slash = rest.find('/');
+            const std::string part(rest.substr(0, slash));
+            acc = acc.empty() ? part : acc + "/" + part;
+            rest = slash == std::string_view::npos ? std::string_view() : rest.substr(slash + 1);
+            crumb(part, acc, rest.empty());
+        }
+    }
+    ImGui::SetCursorScreenPos({x, p.y});
+}
+
+void AssetsPanel::drawContents(EditorContext& ctx) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+
+    // Gather the entries to show.
+    std::vector<const AssetInfo*> entries;
+    const bool engine = m_folder == kEngineFolder && m_search[0] == 0;
+    if (!engine && ctx.assets && ctx.assets->isOpen()) {
+        if (m_search[0] != 0) {
+            for (const AssetInfo* a : ctx.assets->all())
+                if (a->type != AssetType::Folder && containsNoCase(a->path, m_search)) entries.push_back(a);
+        } else {
+            entries = ctx.assets->children(m_folder);
+        }
+    }
+    std::vector<const BuiltinAsset*> builtins;
+    for (const BuiltinAsset& b : kBuiltins)
+        if (engine || (m_search[0] != 0 && containsNoCase(b.name, m_search))) builtins.push_back(&b);
+
+    if (entries.empty() && builtins.empty()) {
+        const char* msg = !ctx.assets ? "No project open. Start the editor with --project <dir>."
+                          : m_search[0] ? "No assets match the search."
+                                        : "This folder is empty. Add files to it on disk; they appear here.";
+        ui::text(msg, fonts().regular, m.fontUi, c.textMuted.u32());
+        return;
+    }
+
+    auto open = [&](const AssetInfo& a) {
+        if (a.type == AssetType::Folder) {
+            m_folder = a.path;
+            m_search[0] = 0;
+        } else {
+            log::info("Opening {} assets in the editor arrives later in M1", assets::toString(a.type));
+        }
+    };
+
+    if (m_listView) {
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 0.0f});
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        for (const AssetInfo* a : entries) {
+            const ImVec2 p = ImGui::GetCursorScreenPos();
+            const float w = ImGui::GetContentRegionAvail().x;
+            const float rh = m.rowHeight;
+            ImGui::PushID(a->path.c_str());
+            if (ImGui::InvisibleButton("##row", {w, rh})) m_selected = a->path;
+            const bool hovered = ImGui::IsItemHovered();
+            if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) open(*a);
+            if (hovered) ImGui::SetTooltip("%s", a->path.c_str());
+            ImGui::PopID();
+            const bool sel = m_selected == a->path;
+            if (sel) dl->AddRectFilled(p, {p.x + w, p.y + rh}, c.bgSelected.u32(), m.radiusInput);
+            else if (hovered) dl->AddRectFilled(p, {p.x + w, p.y + rh}, c.bgHover.u32(), m.radiusInput);
+            const float cy = p.y + rh * 0.5f;
+            ui::drawIcon(dl, typeIcon(a->type), {p.x + 14.0f, cy}, m.iconSize, typeColor(a->type));
+            const std::string label = m_search[0] ? a->path : a->name + (a->extension.empty() ? "" : "." + a->extension);
+            const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi + 0.5f, label);
+            ui::drawText(dl, fonts().regular, m.fontUi + 0.5f, {p.x + 30.0f, IM_ROUND(cy - ts.y * 0.5f)},
+                         sel ? c.textOnSelected.u32() : c.textPrimary.u32(), label);
+            const std::string right = a->type == AssetType::Folder ? std::string("Folder")
+                                                                    : std::format("{}  ·  {}", upper(a->extension), humanSize(a->size));
+            const ImVec2 rs = ui::textSize(fonts().regular, m.fontCaption, right);
+            ui::drawText(dl, fonts().regular, m.fontCaption, {p.x + w - rs.x - 10.0f, IM_ROUND(cy - rs.y * 0.5f)},
+                         c.textFaint.u32(), right);
+        }
+        ImGui::PopStyleVar();
+        return;
+    }
+
+    const float tileSize = m.assetTile;
+    const float spacing = 10.0f;
+    const float availW = ImGui::GetContentRegionAvail().x;
+    const int perRow = std::max(1, static_cast<int>((availW + spacing) / (tileSize + spacing)));
+    int shown = 0;
+    auto place = [&] {
+        if (shown % perRow != 0) ImGui::SameLine(0.0f, spacing);
+        ++shown;
+    };
+    for (const AssetInfo* a : entries) {
+        place();
+        bool dbl = false;
+        const std::string caption = a->type == AssetType::Folder ? std::string("FOLDER") : upper(a->extension);
+        ImGui::PushID(a->path.c_str());
+        if (tile("##tile", tileSize, m_selected == a->path, a->name, caption,
+                 [&](ImDrawList* dl, ImVec2 t0, ImVec2 t1) { drawAssetThumbnail(dl, ctx, *a, t0, t1); }, dbl))
+            m_selected = a->path;
+        if (ImGui::IsItemHovered()) {
+            if (a->type == AssetType::Texture && ctx.textures) {
+                const render::CachedTexture* t = ctx.textures->get(a->path);
+                ImGui::SetTooltip("%s\n%u x %u  ·  %s", a->path.c_str(), t ? t->width : 0u, t ? t->height : 0u,
+                                  humanSize(a->size).c_str());
+            } else {
+                ImGui::SetTooltip("%s", a->path.c_str());
+            }
+        }
+        ImGui::PopID();
+        if (dbl) open(*a);
+    }
+    for (const BuiltinAsset* b : builtins) {
+        place();
+        bool dbl = false;
+        const std::string key = std::string("#builtin/") + b->name;
+        ImGui::PushID(key.c_str());
+        if (tile("##tile", tileSize, m_selected == key, b->name, b->type,
+                 [&](ImDrawList* dl, ImVec2 t0, ImVec2 t1) { drawBuiltinThumbnail(dl, ctx, *b, t0, t1); }, dbl))
+            m_selected = key;
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Built-in engine asset");
+        ImGui::PopID();
+    }
+}
+
 void AssetsPanel::draw(EditorContext& ctx) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     ImDrawList* dl = ImGui::GetWindowDrawList();
+    if (!ctx.assetsFolderRequest.empty()) { // e.g. --assets-folder
+        m_folder = ctx.assetsFolderRequest;
+        ctx.assetsFolderRequest.clear();
+    }
+    // A folder that disappeared on disk falls back to the root.
+    if (!m_folder.empty() && m_folder != kEngineFolder && ctx.assets && !ctx.assets->find(m_folder)) m_folder.clear();
 
     // --- Top row: breadcrumb, search, Import ---
     {
         const ImVec2 p = ImGui::GetCursorScreenPos();
+        const float rowW = ImGui::GetContentRegionAvail().x;
         const float rowH = m.fieldHeight;
-        ImFont* f = fonts().regular;
-        const float fs = m.fontUi + 0.5f;
-        float x = p.x + 4.0f;
-        const auto crumb = [&](const char* s, ImU32 col) {
-            const ImVec2 ts = ui::textSize(f, fs, s);
-            ui::drawText(dl, f, fs, {x, IM_ROUND(p.y + (rowH - ts.y) * 0.5f)}, col, s);
-            x += ts.x + 4.0f;
-        };
-        crumb("Assets", c.textMuted.u32());
-        crumb("/", c.textFaint.u32());
-        crumb(kFolders[static_cast<std::size_t>(m_folder)], c.textPrimary.u32());
         const float importW = 96.0f;
-        const float searchX = x + 12.0f;
-        const float searchW = (p.x + ImGui::GetContentRegionAvail().x) - searchX - importW - 12.0f;
+        drawBreadcrumb(ctx);
+        const float searchX = ImGui::GetCursorScreenPos().x + 12.0f;
+        const float searchW = ImMax(120.0f, p.x + rowW - importW - 12.0f - searchX);
         ImGui::SetCursorScreenPos({searchX, p.y});
         ui::searchField("##assetsearch", m_search, sizeof(m_search), "Search assets...", searchW, rowH);
-        ImGui::SetCursorScreenPos({searchX + searchW + 12.0f, p.y});
-        if (ui::secondaryButton("##import", icons::kUpload, "Import", {importW, rowH}))
-            log::info("Asset import (cgltf + stb_image) arrives in M1");
+        ImGui::SetCursorScreenPos({p.x + rowW - importW, p.y});
+        if (ui::secondaryButton("##import", icons::kUpload, "Import", {importW, rowH}) && ctx.project)
+            log::info("Copy files into {} to import them; they appear automatically", ctx.project->assetsDir().string());
         ImGui::SetCursorScreenPos({p.x, p.y + rowH + 10.0f});
     }
 
-    // --- Folder column + tiles ---
-    const float folderW = 150.0f;
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 0.0f});
+    // --- Folder tree + contents ---
+    const float folderW = 160.0f;
     ImGui::BeginChild("##folders", {folderW, 0}, ImGuiChildFlags_None);
-    for (int i = 0; i < static_cast<int>(kFolders.size()); ++i) {
-        const ImVec2 p = ImGui::GetCursorScreenPos();
-        const float w = ImGui::GetContentRegionAvail().x;
-        const float rh = m.rowHeight - 3.0f;
-        ImGui::PushID(i);
-        if (ImGui::InvisibleButton("##f", {w, rh})) m_folder = i;
-        const bool hovered = ImGui::IsItemHovered();
-        ImGui::PopID();
-        ImDrawList* cdl = ImGui::GetWindowDrawList();
-        if (m_folder == i) cdl->AddRectFilled(p, {p.x + w, p.y + rh}, c.bgSelected.u32(), m.radiusInput);
-        else if (hovered) cdl->AddRectFilled(p, {p.x + w, p.y + rh}, c.bgHover.u32(), m.radiusInput);
-        ui::drawIcon(cdl, icons::kFolder, {p.x + 16.0f, p.y + rh * 0.5f}, m.iconSize - 1.0f, c.iconFolder.u32());
-        const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi + 0.5f, kFolders[static_cast<std::size_t>(i)]);
-        ui::drawText(cdl, fonts().regular, m.fontUi + 0.5f, {p.x + 30.0f, IM_ROUND(p.y + (rh - ts.y) * 0.5f)},
-                     m_folder == i ? c.textOnSelected.u32() : c.textPrimary.u32(), kFolders[static_cast<std::size_t>(i)]);
-    }
+    drawFolderTree(ctx);
     ImGui::EndChild();
-    ImGui::PopStyleVar();
     {
         const ImVec2 p = ImGui::GetItemRectMax();
         ImGuiWindow* w = ImGui::GetCurrentWindow();
-        dl->AddLine({p.x + 6.0f, ImGui::GetItemRectMin().y - 6.0f}, {p.x + 6.0f, w->Pos.y + w->Size.y},
-                    c.borderPanel.u32());
+        dl->AddLine({p.x + 6.0f, ImGui::GetItemRectMin().y - 6.0f}, {p.x + 6.0f, w->Pos.y + w->Size.y}, c.borderPanel.u32());
     }
     ImGui::SameLine(0.0f, 16.0f);
-
-    ImGui::BeginChild("##tiles", {0, 0}, ImGuiChildFlags_None);
-    const float tile = m.assetTile;
-    const float tileH = tile + 36.0f;
-    const float spacing = 10.0f;
-    const float availW = ImGui::GetContentRegionAvail().x;
-    const int perRow = std::max(1, static_cast<int>((availW + spacing) / (tile + spacing)));
-    int shown = 0;
-    ImDrawList* tdl = ImGui::GetWindowDrawList();
-    for (int i = 0; i < static_cast<int>(kAssets.size()); ++i) {
-        const AssetEntry& a = kAssets[static_cast<std::size_t>(i)];
-        if (a.folder != m_folder && m_search[0] == 0) continue;
-        if (!containsNoCase(a.name, m_search)) continue;
-        if (shown % perRow != 0) ImGui::SameLine(0.0f, spacing);
-        ++shown;
-        const ImVec2 p = ImGui::GetCursorScreenPos();
-        ImGui::PushID(i);
-        if (ImGui::InvisibleButton("##tile", {tile, tileH})) m_selected = i;
-        const bool hovered = ImGui::IsItemHovered();
-        ImGui::PopID();
-        const bool sel = m_selected == i;
-        if (sel) tdl->AddRectFilled({p.x - 2.0f, p.y - 2.0f}, {p.x + tile + 2.0f, p.y + tileH}, c.bgSelected.u32(), m.radiusButton);
-        else if (hovered) tdl->AddRectFilled({p.x - 2.0f, p.y - 2.0f}, {p.x + tile + 2.0f, p.y + tileH}, c.bgHover.u32(), m.radiusButton);
-        const ImVec2 t0{p.x + 2.0f, p.y + 2.0f};
-        const ImVec2 t1{p.x + tile - 2.0f, p.y + tile - 2.0f};
-        tdl->AddRectFilled(t0, t1, c.bgRaised.u32(), m.radiusButton);
-        tdl->AddRect(t0, t1, c.borderControl.u32(), m.radiusButton);
-        drawThumbnail(tdl, a, t0, t1, ctx);
-        if (sel) tdl->AddRect({p.x - 2.0f, p.y - 2.0f}, {p.x + tile + 2.0f, p.y + tileH}, c.accent.u32(), m.radiusButton, 2.0f);
-        const ImVec2 ns = ui::textSize(fonts().regular, m.fontUi, a.name);
-        ui::drawText(tdl, fonts().regular, m.fontUi, {IM_ROUND(p.x + (tile - ns.x) * 0.5f), p.y + tile + 4.0f},
-                     sel ? c.textOnSelected.u32() : c.textPrimary.u32(), a.name);
-        const ImVec2 ty = ui::textSize(fonts().medium, m.fontCaption - 1.0f, a.type);
-        ui::drawText(tdl, fonts().medium, m.fontCaption - 1.0f, {IM_ROUND(p.x + (tile - ty.x) * 0.5f), p.y + tile + 20.0f},
-                     c.textFaint.u32(), a.type);
-    }
-    if (shown == 0) ui::text("This folder is empty.", fonts().regular, m.fontUi, c.textMuted.u32());
+    ImGui::BeginChild("##contents", {0, 0}, ImGuiChildFlags_None);
+    drawContents(ctx);
     ImGui::EndChild();
 }
 

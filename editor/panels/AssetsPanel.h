@@ -2,22 +2,34 @@
 
 #include "Panel.h"
 
+#include <string>
+#include <unordered_set>
+
 namespace ayana::editor {
 
-// Assets browser. M0 has no asset database yet: it lists the engine's
-// built-in assets (cube mesh, default material, scene, shaders) in the
-// layout of the mockup. The real browser comes with the importers (M1+).
+// Browser for the project's Assets folder (AssetDatabase): folder tree on the
+// left, the current folder's contents as tiles or a list on the right, with
+// search across all assets. Built-in engine assets live in an "Engine" folder.
 class AssetsPanel final : public Panel {
 public:
     AssetsPanel();
-    SizeLimits sizeLimits() const override { return {{340.0f, 150.0f}, {FLT_MAX, 640.0f}}; }
     void draw(EditorContext& ctx) override;
     std::vector<HeaderAction> headerActions() const override;
     void onHeaderAction(EditorContext& ctx, int index) override;
+    SizeLimits sizeLimits() const override { return {{340.0f, 150.0f}, {FLT_MAX, 640.0f}}; }
+
+    static constexpr const char* kEngineFolder = "#engine"; // virtual folder for built-in assets
 
 private:
-    int m_folder = 0;
-    int m_selected = -1;
+    void drawFolderTree(EditorContext& ctx);
+    void drawFolderRow(EditorContext& ctx, const std::string& path, const std::string& label, int depth,
+                       bool hasChildren, const char* icon, ImU32 iconColor);
+    void drawBreadcrumb(EditorContext& ctx);
+    void drawContents(EditorContext& ctx);
+
+    std::string m_folder;         // current folder ("" = Assets root)
+    std::string m_selected;       // selected asset path
+    std::unordered_set<std::string> m_collapsed;
     bool m_listView = false;
     char m_search[128] = {};
 };

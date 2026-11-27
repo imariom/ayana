@@ -1,0 +1,3 @@
+# Ayana project settings (key = value)
+name = Sandbox
+start_scene = Scenes/Main.scene

@@ -45,6 +45,8 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--no-native-menus") o.nativeMenus = false;
         else if (a == "--debug-dock-sizes") o.debugDockSizes = true;
         else if (a == "--debug-drag-splitter") o.debugDragSplitter = true;
+        else if (a == "--project") o.projectPath = next();
+        else if (a == "--assets-folder") o.assetsFolder = next();
         else if (a == "--size") {
             const std::string_view v = next();
             const auto x = v.find('x');
@@ -71,6 +73,7 @@ EditorApp::~EditorApp() {
     for (rhi::TextureHandle* t : {&m_ctx.thumbnailCube, &m_ctx.thumbnailSphere, &m_ctx.thumbnailMaterial})
         if (*t && m_device) m_device->destroy(*t);
     m_panels.clear();
+    m_textures.shutdown();
     m_renderer.shutdown();
     if (ImGui::GetCurrentContext()) {
         m_imgui.reset();
@@ -108,6 +111,7 @@ bool EditorApp::init() {
     if (!m_renderer.init(*m_device, rhi::Format::BGRA8Unorm)) return false;
 
     m_scene.applyMainCamera(m_camera);
+    openProject();
 
     // --- Dear ImGui ---
     IMGUI_CHECKVERSION();
@@ -225,6 +229,47 @@ int EditorApp::run() {
 
 // --- Settings --------------------------------------------------------------------------------
 
+void EditorApp::openProject() {
+#ifdef AYANA_DEFAULT_PROJECT
+    const std::string fallback = AYANA_DEFAULT_PROJECT;
+#else
+    const std::string fallback;
+#endif
+    const std::string dir = m_options.projectPath.empty() ? fallback : m_options.projectPath;
+    if (dir.empty()) return;
+    m_project = assets::openProject(dir);
+    if (!m_project) return;
+    if (!m_assets.open(m_project->assetsDir())) {
+        m_project.reset();
+        return;
+    }
+    m_textures.init(*m_device, m_assets);
+    m_ctx.project = &*m_project;
+    m_ctx.assets = &m_assets;
+    m_ctx.textures = &m_textures;
+    m_ctx.projectName = m_project->name;
+    m_ctx.assetsFolderRequest = m_options.assetsFolder;
+    m_window->setTitle("Ayana Editor - " + m_project->name);
+    log::info("Opened project {} ({})", m_project->name, m_project->root.string());
+}
+
+void EditorApp::pollAssets(f32 dt) {
+    // Rescan the Assets folder twice a second; reload what changed on disk.
+    if (!m_assets.isOpen()) return;
+    m_assetPollTimer += dt;
+    if (m_assetPollTimer < 0.5) return;
+    m_assetPollTimer = 0.0;
+    const auto changes = m_assets.refresh();
+    if (changes.empty()) return;
+    for (const assets::AssetChange& c : changes) {
+        const char* what = c.kind == assets::AssetChange::Kind::Added      ? "added"
+                           : c.kind == assets::AssetChange::Kind::Modified ? "modified"
+                                                                           : "removed";
+        log::info("Asset {}: {}", what, c.path);
+    }
+    m_textures.onAssetsChanged(changes);
+}
+
 void EditorApp::loadSettings() {
     std::ifstream f(m_settingsDir + "editor-settings.txt");
     std::string line;
@@ -262,6 +307,8 @@ void EditorApp::frame(f32 dt) {
             log::info("debug-click-search: mouse down at ({:.0f}, {:.0f})", e.x, e.y);
         m_input.handle(e);
     }
+
+    pollAssets(dt);
 
     // Simulation
     m_ctx.flying = m_fly.update(m_camera, m_input, dt, m_ctx.viewportHovered || m_ctx.flying);

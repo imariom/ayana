@@ -2,10 +2,13 @@
 
 #include "Theme.h"
 
+#include <ayana/assets/AssetDatabase.h>
+#include <ayana/assets/Project.h>
 #include <ayana/core/Time.h>
 #include <ayana/platform/InputState.h>
 #include <ayana/render/Camera.h>
 #include <ayana/render/Renderer.h>
+#include <ayana/render/TextureCache.h>
 #include <ayana/rhi/Device.h>
 #include <ayana/scene/Scene.h>
 
@@ -41,7 +44,13 @@ struct EditorContext {
     rhi::TextureHandle thumbnailSphere;
     rhi::TextureHandle thumbnailMaterial;
 
-    std::string projectName = "Sandbox";
+    // Project and assets (null when no project is open).
+    const assets::Project* project = nullptr;
+    assets::AssetDatabase* assets = nullptr;
+    render::TextureCache* textures = nullptr;
+    std::string assetsFolderRequest; // folder the Assets panel should show next (consumed by the panel)
+
+    std::string projectName = "Untitled";
     std::string sceneFile = "Main.scene";
     std::string targetLabel; // e.g. "macOS · Metal"
 
