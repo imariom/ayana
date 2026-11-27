@@ -1,0 +1,23 @@
+# Third-party notices
+
+Ayana is MIT-licensed (see LICENSE). It uses the following third-party components. All versions are
+pinned in `cmake/Dependencies.cmake`; vendored files live in the paths listed.
+
+| Component | Version / pin | License | Used for | Ships in binaries |
+|---|---|---|---|---|
+| [CPM.cmake](https://github.com/cpm-cmake/CPM.cmake) | v0.43.2 (vendored `cmake/CPM.cmake`) | MIT | Dependency fetching | No |
+| [SDL3](https://github.com/libsdl-org/SDL) | `release-3.4.20` | zlib | Window, input, gamepad | Yes |
+| [Dear ImGui](https://github.com/ocornut/imgui) | `v1.93.1-docking` | MIT | Editor UI | Editor only |
+| [metal-cpp](https://developer.apple.com/metal/cpp/) | `metal-cpp_26.zip`, SHA256 `4df3c078…a3a4` | Apache-2.0 | Metal C++ bindings | Yes (headers) |
+| [Slang](https://github.com/shader-slang/slang) | v2026.23 prebuilt, SHA256 per host | Apache-2.0 WITH LLVM-exception | Shader compiler (build time) | No |
+| [stb](https://github.com/nothings/stb) (`stb_image_write.h`) | commit `6b5799b` | MIT or public domain | PNG screenshots | Yes |
+| [doctest](https://github.com/doctest/doctest) | v2.5.3 | MIT | Unit tests | No |
+| [Tracy](https://github.com/wolfpld/tracy) | v0.15.0 (only with `AYANA_ENABLE_TRACY=ON`) | BSD-3-Clause | Profiling | Only if enabled |
+| [Inter](https://github.com/rsms/inter) | v4.1 (vendored) | SIL OFL 1.1 | Editor UI font | Editor only |
+| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | v2.304 (vendored) | SIL OFL 1.1 | Editor mono font | Editor only |
+| [Space Grotesk](https://github.com/floriankarsten/space-grotesk) | 2.0.0 (vendored) | SIL OFL 1.1 | Editor headings | Editor only |
+| [Lucide](https://github.com/lucide-icons/lucide) | 1.82.0 (vendored icon font) | ISC (parts MIT) | Editor icons | Editor only |
+
+The full license texts of the vendored fonts and icons are in `editor/assets/fonts/`. Licenses of fetched
+dependencies are included in their source archives (`.cache/cpm/…` after configuring). OFL is accepted for
+font assets only. See docs/DECISIONS.md (D-003).

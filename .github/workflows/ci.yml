@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CPM_SOURCE_CACHE: ${{ github.workspace }}/.cache/cpm
+
+jobs:
+  macos:
+    name: macOS (Metal) - build + test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/cache@v6.1.0
+        with:
+          path: .cache/cpm
+          key: cpm-macos-${{ hashFiles('cmake/Dependencies.cmake') }}
+      - name: Install Ninja
+        run: brew install ninja
+      - name: Configure
+        run: cmake --preset macos-debug -DAYANA_WARNINGS_AS_ERRORS=ON
+      - name: Build
+        run: cmake --build --preset macos-debug
+      - name: Test (GPU smoke tests excluded)
+        run: ctest --preset macos-debug -LE gpu
+
+  linux:
+    name: Linux - engine core build + test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/cache@v6.1.0
+        with:
+          path: .cache/cpm
+          key: cpm-linux-${{ hashFiles('cmake/Dependencies.cmake') }}
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y ninja-build clang
+      - name: Configure (no RHI backend yet; builds backend-agnostic modules)
+        run: cmake --preset linux-debug -DAYANA_WARNINGS_AS_ERRORS=ON
+      - name: Build
+        run: cmake --build --preset linux-debug
+      - name: Test
+        run: ctest --preset linux-debug
+
+  windows:
+    name: Windows - engine core build + test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/cache@v6.1.0
+        with:
+          path: .cache/cpm
+          key: cpm-windows-${{ hashFiles('cmake/Dependencies.cmake') }}
+      - uses: ilammy/msvc-dev-cmd@v1.13.0
+      - name: Configure (no RHI backend yet; builds backend-agnostic modules)
+        run: cmake --preset windows-debug -DAYANA_WARNINGS_AS_ERRORS=ON
+      - name: Build
+        run: cmake --build --preset windows-debug
+      - name: Test
+        run: ctest --preset windows-debug

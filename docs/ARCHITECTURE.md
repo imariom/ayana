@@ -1,0 +1,143 @@
+# Ayana architecture
+
+This document covers how the engine is split into modules, what each module may depend on, and how
+new backends (including private console modules) plug in.
+
+## Modules and boundaries
+
+```
+core ─► math ─► platform ─► rhi ─► render ─► scene ─┬─► editor   (ayana-editor)
+                   │          │                     └─► runtime  (ayana-player)
+                   └─ sdl3/   └─ metal/  (backends; d3d12/, vulkan/, webgpu/ reserved)
+```
+
+Every module is a static library target (`ayana::core`, `ayana::math`, …). A module links **only** to
+the modules to its left, so CMake rejects any dependency that points the wrong way.
+
+| Module | Path | Responsibility | May use |
+|---|---|---|---|
+| core | `engine/core` | Types, asserts, logger + ring buffer, linear arena, job system, time, profiling macros | C++ standard library only |
+| math | `engine/math` | `vec2/3/4`, `quat`, `mat4` (column-major, reverse-Z projection) | core |
+| platform | `engine/platform` | `Platform` / `Window` interfaces, events, `InputState`, backend registry | core, math |
+| platform/sdl3 | `engine/platform/sdl3` | SDL3 implementation of the platform interface | platform, SDL3 |
+| rhi | `engine/rhi` | Render Hardware Interface: `Device`, `CommandList`, `Swapchain`, handles, backend registry | core, platform (for the native surface type) |
+| rhi/metal | `engine/rhi/metal` | Metal backend (metal-cpp) | rhi, metal-cpp |
+| render | `engine/render` | Camera + fly controls, meshes, forward renderer, screenshots, built-in shaders | rhi, math |
+| scene | `engine/scene` | Minimal entity list with Transform / MeshRenderer / Light / Camera / Rotator; builds a `RenderWorld` | render |
+| editor | `editor/` | Editor application (Dear ImGui), theme, panels | everything above + Dear ImGui + SDL3 |
+| runtime | `runtime/` | `ayana-player`, the standalone game runtime | everything above, **not** editor |
+
+Rules:
+
+* **render does not know about scene.** The scene produces a plain `render::RenderWorld` (draw items + light)
+  each frame, and the renderer consumes it. This keeps the renderer reusable once the ECS replaces `scene/`.
+* **runtime never links editor code.** The player and the editor share the engine libraries only.
+  The editor's Scene panel calls the same `Renderer::render()` as the player, so both show the same scene.
+* **The editor UI glue is backend-specific.** `editor/app/ImGuiBackendMetal.cpp` connects Dear ImGui to SDL3 and
+  Metal. A new RHI backend adds its own `ImGuiBackend<Name>.cpp`. M2 replaces this with an ImGui renderer built
+  on the RHI.
+
+## Frame flow
+
+Editor (`EditorApp::frame`):
+
+1. Poll platform events. They feed `InputState`, and Dear ImGui receives the raw SDL events through
+   `Platform::setNativeEventHook`.
+2. Update the fly camera when the Scene view is hovered or flying, then `Scene::update()`.
+3. Build the UI. `SceneViewPanel` sizes its render target to the panel in physical pixels (Retina aware)
+   and shows it with `ImGui::Image`.
+4. `Device::beginFrame()`. This blocks while 3 frames are in flight, then releases resources that were
+   destroyed 3 frames ago.
+5. Record one command list:
+   * `Renderer::render()` draws into the viewport texture: an HDR pass (sky, meshes, grid) followed by a
+     tonemap pass.
+   * The ImGui pass draws into the swapchain image.
+6. Submit with present, then `Device::endFrame()`.
+
+Player: the same flow without UI, and `Renderer::render()` targets the swapchain image directly.
+
+## RHI design
+
+The RHI follows the explicit APIs (D3D12 / Vulkan / Metal 3):
+
+* **Handles, not pointers.** `BufferHandle`, `TextureHandle`, `PipelineHandle`, … are 32-bit index +
+  generation pairs (`rhi/Types.h`). Backends store objects in a `HandlePool`. A stale handle is detected
+  rather than causing a crash.
+* **Command lists** record render passes, pipeline/descriptor binding, draws, copies and barriers.
+* **Descriptor sets** are created from layouts. `UniformBufferDynamic` bindings take per-draw offsets,
+  which the renderer uses for its per-frame uniform ring.
+* **Explicit barriers** (`CommandList::barrier`) declare state transitions. The Metal backend records them as
+  no-ops because Metal tracks hazards itself; D3D12 and Vulkan will translate them.
+* **Frames in flight:** `kMaxFramesInFlight = 3`. Destruction is deferred per frame slot.
+* **Native interop:** `Device::nativeDevice()`, `nativeTexture()` and `CommandList::native()` expose backend
+  objects for code that has to be backend-specific (the ImGui renderer).
+
+### Binding model and shaders
+
+Shaders are written in Slang (`shaders/*.slang`). `ayana_add_shaders()` (in `cmake/Shaders.cmake`) compiles each
+module at build time and embeds the output in a generated header (`<ayana/shaders/NAME.h>`). Today the output is
+Metal Shading Language, which the Metal backend compiles at load time. Precompiled `.metallib`, SPIR-V, DXIL and
+WGSL outputs will be added to the same header.
+
+Convention: shaders declare resources in `(set, binding)` order with `[[vk::binding(b, s)]]`. Slang then numbers
+Metal resources per kind (buffers, textures, samplers) in that order, and the Metal backend derives the same
+numbers from the pipeline's descriptor set layouts. Vertex buffers use the top of the Metal buffer table
+(`30 - slot`).
+
+Conventions shared by all backends: right-handed world, column vectors (`M * v`), column-major matrices,
+reverse-Z depth (clear to 0, `GREATER` test), clip-space z in [0, 1].
+
+## Adding an RHI backend
+
+Example: Vulkan.
+
+1. Create `engine/rhi/vulkan/CMakeLists.txt`:
+   ```cmake
+   add_library(ayana_rhi_vulkan STATIC VulkanDevice.cpp ...)
+   target_link_libraries(ayana_rhi_vulkan PUBLIC ayana::rhi PRIVATE <vulkan loader>)
+   ayana_set_warnings(ayana_rhi_vulkan)
+   ayana_register_rhi_backend(ayana_rhi_vulkan)
+   ```
+2. Implement `rhi::Device`, `rhi::CommandList` and `rhi::Swapchain` (see `engine/rhi/metal/MetalDevice.cpp`
+   for a complete reference).
+3. Export the registration function. Its name is derived from the target name:
+   ```cpp
+   extern "C" void ayana_register_ayana_rhi_vulkan() {
+       ayana::rhi::registerBackend({"vulkan", ayana::rhi::Backend::Vulkan,
+                                    ayana::platform::SurfaceKind::XlibWindow, &createVulkanDevice});
+   }
+   ```
+4. Add `add_subdirectory(vulkan)` in `engine/rhi/CMakeLists.txt` behind the right platform check, add the
+   matching Slang target in `ayana_add_shaders()`, and add `editor/app/ImGuiBackendVulkan.cpp`.
+5. Teach the platform layer to provide the native surface (`platform::SurfaceKind`) for that backend.
+
+`ayana_link_backends(<exe>)` links every registered backend into an executable and generates
+`ayana::registerAllBackends()`, which calls each registration function. No static-initializer tricks are needed.
+At runtime `rhi::findBackend(name)` picks a backend (the first registered one by default).
+
+## Private console modules
+
+Console SDKs are under NDA, so console code never lives in this repository. Extension points:
+
+* **Out-of-tree modules:** configure with `-DAYANA_EXTERNAL_MODULES=/path/to/ayana-console-x`. Each directory is
+  added with `add_subdirectory()` after the engine. There it can:
+  * add an RHI backend (`ayana_register_rhi_backend(...)`) and/or a platform backend
+    (`ayana_register_platform(...)`), exactly as above;
+  * add `platform::SurfaceKind::Custom` surfaces and its own toolchain/preset files;
+  * add shader targets by wrapping `ayana_add_shaders()` (the public CMake API) with its own compiler.
+* **Toolchains and presets:** a private repo ships its own `CMakeUserPresets.json` / toolchain file that
+  includes the public presets.
+* **Nothing in this repository refers to console SDK names or APIs.** The public interfaces (`Platform`,
+  `rhi::Device`, the registries) are the whole contract.
+
+## Threading
+
+* The main thread owns the platform, the device and the UI.
+* `JobSystem` (core) is a fixed pool of `hardware_concurrency - 1` workers with a shared queue.
+  `wait()` and `parallelFor()` run queued jobs while waiting, so nested parallelism cannot deadlock.
+* `Logger` is thread-safe. The editor Console reads the `LogRingBuffer` with `copySince(sequence)`.
+
+## Profiling
+
+`ayana/core/Profile.h` defines `AYANA_PROFILE_FRAME/SCOPE/FUNCTION`. They compile to nothing unless the project is
+configured with `-DAYANA_ENABLE_TRACY=ON`, which fetches Tracy and links its client.
