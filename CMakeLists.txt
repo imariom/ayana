@@ -1,0 +1,67 @@
+cmake_minimum_required(VERSION 3.28)
+
+project(Ayana
+    VERSION 0.1.0
+    DESCRIPTION "Ayana 2D/3D game engine and editor"
+    LANGUAGES C CXX)
+
+if(APPLE)
+    enable_language(OBJC OBJCXX)
+endif()
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
+
+# ---------------------------------------------------------------------------
+# Options
+# ---------------------------------------------------------------------------
+option(AYANA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
+option(AYANA_BUILD_TESTS "Build unit tests" ON)
+option(AYANA_ENABLE_TRACY "Enable Tracy profiler instrumentation" OFF)
+
+# Platform/RHI availability. Only Apple has a working backend in M0.
+if(APPLE)
+    set(_ayana_has_backend ON)
+else()
+    set(_ayana_has_backend OFF)
+endif()
+option(AYANA_BUILD_PLATFORM "Build the SDL3 platform layer" ${_ayana_has_backend})
+option(AYANA_BUILD_RENDERER "Build render/scene modules (needs an RHI backend)" ${_ayana_has_backend})
+option(AYANA_BUILD_EDITOR "Build the editor executable" ${_ayana_has_backend})
+option(AYANA_BUILD_PLAYER "Build the standalone player executable" ${_ayana_has_backend})
+
+# Out-of-tree modules (e.g. private console backends). A list of directories.
+set(AYANA_EXTERNAL_MODULES "" CACHE STRING "Semicolon-separated list of external module directories")
+
+list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
+include(Warnings)
+include(Modules)
+include(Dependencies)
+
+if(AYANA_BUILD_TESTS)
+    enable_testing()
+endif()
+
+add_subdirectory(engine)
+
+foreach(_mod_dir IN LISTS AYANA_EXTERNAL_MODULES)
+    get_filename_component(_mod_name ${_mod_dir} NAME)
+    add_subdirectory(${_mod_dir} ${CMAKE_BINARY_DIR}/external/${_mod_name})
+endforeach()
+
+if(AYANA_BUILD_RENDERER AND AYANA_BUILD_PLAYER AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/runtime/CMakeLists.txt)
+    add_subdirectory(runtime)
+endif()
+if(AYANA_BUILD_RENDERER AND AYANA_BUILD_EDITOR AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/editor/CMakeLists.txt)
+    add_subdirectory(editor)
+endif()
+
+if(AYANA_BUILD_TESTS)
+    add_subdirectory(tests)
+endif()

@@ -1,0 +1,9 @@
+/build/
+/.cache/
+/out/
+.DS_Store
+*.swp
+.idea/
+.vscode/
+compile_commands.json
+/screenshots/
