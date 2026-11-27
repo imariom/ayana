@@ -1,0 +1,106 @@
+#pragma once
+
+#include "ayana/core/Types.h"
+
+#include <chrono>
+#include <format>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace ayana {
+
+enum class LogLevel : u8 { Debug, Info, Warn, Error };
+
+const char* toString(LogLevel level);
+
+struct LogEntry {
+    u64 sequence = 0; // monotonically increasing, starts at 1
+    LogLevel level = LogLevel::Info;
+    std::chrono::system_clock::time_point time;
+    std::string message;
+};
+
+// Receives every log entry. Implementations must be thread-safe or rely on
+// the logger's lock (sinks are always called with the logger lock held).
+class LogSink {
+public:
+    virtual ~LogSink() = default;
+    virtual void write(const LogEntry& entry) = 0;
+};
+
+// Fixed-capacity ring of recent log entries. The editor Console reads it.
+class LogRingBuffer final : public LogSink {
+public:
+    explicit LogRingBuffer(usize capacity);
+
+    void write(const LogEntry& entry) override;
+
+    // Appends to `out` every stored entry with sequence > afterSequence, oldest
+    // first. Returns the sequence number of the newest entry (or afterSequence
+    // if there was nothing new).
+    u64 copySince(u64 afterSequence, std::vector<LogEntry>& out) const;
+
+    usize capacity() const { return m_entries.size(); }
+    usize size() const;
+    void clear();
+
+private:
+    mutable std::mutex m_mutex;
+    std::vector<LogEntry> m_entries;
+    usize m_head = 0;  // next write position
+    usize m_count = 0; // number of valid entries
+};
+
+// Writes "[HH:MM:SS] LEVEL message" to stdout/stderr, colored on terminals.
+class ConsoleLogSink final : public LogSink {
+public:
+    void write(const LogEntry& entry) override;
+};
+
+class Logger {
+public:
+    static Logger& get();
+
+    void addSink(std::shared_ptr<LogSink> sink);
+    void removeSink(const LogSink* sink);
+    void setMinLevel(LogLevel level) { m_minLevel = level; }
+    LogLevel minLevel() const { return m_minLevel; }
+
+    // The ring buffer installed by default (2048 entries).
+    LogRingBuffer& ring() { return *m_ring; }
+
+    void write(LogLevel level, std::string message);
+
+private:
+    Logger();
+
+    std::mutex m_mutex;
+    std::vector<std::shared_ptr<LogSink>> m_sinks;
+    std::shared_ptr<LogRingBuffer> m_ring;
+    u64 m_sequence = 0;
+    LogLevel m_minLevel = LogLevel::Debug;
+};
+
+namespace log {
+
+template <typename... Args>
+void write(LogLevel level, std::format_string<Args...> fmt, Args&&... args) {
+    Logger& logger = Logger::get();
+    if (level < logger.minLevel()) return;
+    logger.write(level, std::format(fmt, std::forward<Args>(args)...));
+}
+
+template <typename... Args>
+void debug(std::format_string<Args...> fmt, Args&&... args) { write(LogLevel::Debug, fmt, std::forward<Args>(args)...); }
+template <typename... Args>
+void info(std::format_string<Args...> fmt, Args&&... args) { write(LogLevel::Info, fmt, std::forward<Args>(args)...); }
+template <typename... Args>
+void warn(std::format_string<Args...> fmt, Args&&... args) { write(LogLevel::Warn, fmt, std::forward<Args>(args)...); }
+template <typename... Args>
+void error(std::format_string<Args...> fmt, Args&&... args) { write(LogLevel::Error, fmt, std::forward<Args>(args)...); }
+
+} // namespace log
+} // namespace ayana
