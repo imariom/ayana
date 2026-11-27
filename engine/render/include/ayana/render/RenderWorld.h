@@ -1,0 +1,43 @@
+#pragma once
+
+#include "ayana/math/Math.h"
+
+#include <vector>
+
+namespace ayana::render {
+
+enum class MeshId : u32 { None = 0, Cube = 1 };
+
+struct Material {
+    math::vec3 baseColor{0.8f, 0.8f, 0.8f};
+    float metallic = 0.0f;
+    float roughness = 0.5f;
+};
+
+struct DrawItem {
+    MeshId mesh = MeshId::None;
+    math::mat4 model;
+    Material material;
+};
+
+struct DirectionalLight {
+    math::vec3 direction{-0.4f, -1.0f, -0.3f}; // direction light travels
+    math::vec3 color{1.0f, 0.96f, 0.9f};
+    float intensity = 3.0f;
+};
+
+// Everything the renderer needs for one view, produced by the scene each
+// frame. The renderer never sees scene/entity types (render sits below scene).
+struct RenderWorld {
+    std::vector<DrawItem> draws;
+    DirectionalLight sun;
+    math::vec3 skyAmbient{0.22f, 0.28f, 0.38f};
+    math::vec3 groundAmbient{0.10f, 0.09f, 0.08f};
+    bool drawGrid = true;
+    bool drawSky = true;
+    float time = 0.0f;
+
+    void clear() { draws.clear(); }
+};
+
+} // namespace ayana::render

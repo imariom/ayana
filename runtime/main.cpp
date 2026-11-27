@@ -1,16 +1,46 @@
-// ayana-player: standalone runtime without the editor.
+// ayana-player: standalone runtime without the editor. Renders the same
+// scene as the editor's Scene view, full window.
 
 #include <ayana/core/Backends.h>
 #include <ayana/core/Log.h>
+#include <ayana/core/Profile.h>
+#include <ayana/core/Time.h>
 #include <ayana/core/Types.h>
+#include <ayana/platform/InputState.h>
 #include <ayana/platform/Platform.h>
+#include <ayana/render/Renderer.h>
+#include <ayana/render/Screenshot.h>
 #include <ayana/rhi/Device.h>
+#include <ayana/scene/Scene.h>
 
+#include <cstdlib>
+#include <format>
+#include <string>
+#include <string_view>
 #include <vector>
 
 using namespace ayana;
 
-int main(int, char**) {
+namespace {
+struct Options {
+    std::string screenshotPath; // --screenshot <file.png>
+    u64 maxFrames = 0;          // --frames <n>: quit after n frames (0 = run until closed)
+};
+
+Options parseOptions(int argc, char** argv) {
+    Options o;
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view a = argv[i];
+        if (a == "--screenshot" && i + 1 < argc) o.screenshotPath = argv[++i];
+        else if (a == "--frames" && i + 1 < argc) o.maxFrames = std::strtoull(argv[++i], nullptr, 10);
+    }
+    if (!o.screenshotPath.empty() && o.maxFrames == 0) o.maxFrames = 60;
+    return o;
+}
+} // namespace
+
+int main(int argc, char** argv) {
+    const Options options = parseOptions(argc, argv);
     registerAllBackends();
     log::info("Ayana Player {}", versionString());
 
@@ -29,17 +59,42 @@ int main(int, char**) {
     auto device = rhi::createDevice(*backend);
     i32 pw = 0, ph = 0;
     window->sizeInPixels(pw, ph);
+    constexpr rhi::Format kBackbufferFormat = rhi::Format::BGRA8Unorm;
     auto swapchain = device->createSwapchain(
-        {window->nativeSurface(), static_cast<u32>(pw), static_cast<u32>(ph), rhi::Format::BGRA8Unorm, true});
+        {window->nativeSurface(), static_cast<u32>(pw), static_cast<u32>(ph), kBackbufferFormat, true});
     if (!swapchain) return 1;
+
+    render::Renderer renderer;
+    if (!renderer.init(*device, kBackbufferFormat)) return 1;
+
+    scene::Scene scene = scene::Scene::makeDefault();
+    render::Camera camera;
+    scene.applyMainCamera(camera);
+    render::FlyCameraController fly;
+    render::RenderWorld world;
+    platform::InputState input;
+    FrameTimer timer;
+    render::ScreenshotCapture screenshot;
 
     std::vector<platform::Event> events;
     bool running = true;
+    f64 titleTimer = 0.0;
     while (running) {
+        AYANA_PROFILE_FRAME();
+        const f32 dt = timer.tick();
+        input.beginFrame();
         events.clear();
         running = platform->pollEvents(events);
-        for (const auto& e : events)
+        for (const auto& e : events) {
+            input.handle(e);
             if (e.type == platform::EventType::WindowCloseRequested) running = false;
+        }
+
+        const bool flying = fly.update(camera, input, dt, true);
+        window->setRelativeMouseMode(flying);
+        scene.update(dt);
+        scene.buildRenderWorld(world);
+        world.time = static_cast<f32>(timer.totalSeconds());
 
         window->sizeInPixels(pw, ph);
         swapchain->resize(static_cast<u32>(pw), static_cast<u32>(ph));
@@ -47,14 +102,31 @@ int main(int, char**) {
         device->beginFrame();
         if (rhi::TextureHandle backbuffer = swapchain->acquireNextImage()) {
             rhi::CommandList* cmd = device->beginCommandList();
-            const rhi::ColorAttachment color{backbuffer, rhi::LoadOp::Clear, rhi::StoreOp::Store,
-                                             {0.05f, 0.05f, 0.07f, 1.0f}};
-            cmd->beginRenderPass({.colors = {&color, 1}, .depth = {}, .debugName = "Clear"});
-            cmd->endRenderPass();
+            renderer.render(*cmd, world, camera, backbuffer, swapchain->width(), swapchain->height());
+            const bool lastFrame = options.maxFrames != 0 && timer.frameIndex() >= options.maxFrames;
+            if (lastFrame && !options.screenshotPath.empty()) screenshot.record(*device, *cmd, backbuffer);
+            cmd->barrier(std::array{rhi::TextureBarrier{backbuffer, rhi::ResourceState::RenderTarget,
+                                                        rhi::ResourceState::Present}});
             device->submit(cmd, {.present = swapchain.get()});
         }
         device->endFrame();
+
+        if (options.maxFrames != 0 && timer.frameIndex() >= options.maxFrames) {
+            if (screenshot.pending()) {
+                device->waitIdle();
+                screenshot.writePng(*device, options.screenshotPath);
+            }
+            running = false;
+        }
+
+        titleTimer += dt;
+        if (titleTimer > 0.5) {
+            titleTimer = 0.0;
+            window->setTitle(std::format("Ayana Player - {:.0f} fps ({:.2f} ms)", timer.framesPerSecond(),
+                                         timer.smoothedMilliseconds()));
+        }
     }
     device->waitIdle();
+    renderer.shutdown();
     return 0;
 }

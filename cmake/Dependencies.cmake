@@ -97,3 +97,16 @@ if(APPLE AND AYANA_BUILD_RENDERER)
         "-framework Foundation" "-framework Metal" "-framework QuartzCore")
     add_library(metal_cpp::metal_cpp ALIAS ayana_metal_cpp)
 endif()
+
+# --- stb (MIT / public domain): stb_image_write for screenshots ------------------
+# stb has no release tags; pinned to an exact commit.
+if(AYANA_BUILD_RENDERER)
+    CPMAddPackage(
+        NAME stb
+        GITHUB_REPOSITORY nothings/stb
+        GIT_TAG 6b5799bae8a1fe3792691ef4b72ae26434c3e799
+        DOWNLOAD_ONLY YES)
+    add_library(ayana_stb INTERFACE)
+    target_include_directories(ayana_stb SYSTEM INTERFACE ${stb_SOURCE_DIR})
+    add_library(stb::stb ALIAS ayana_stb)
+endif()

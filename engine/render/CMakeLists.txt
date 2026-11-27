@@ -1,0 +1,18 @@
+add_library(ayana_render STATIC
+    src/Camera.cpp
+    src/Mesh.cpp
+    src/Renderer.cpp
+    src/Screenshot.cpp)
+add_library(ayana::render ALIAS ayana_render)
+target_include_directories(ayana_render PUBLIC include)
+target_link_libraries(ayana_render PUBLIC ayana::core ayana::math ayana::platform ayana::rhi PRIVATE stb::stb)
+ayana_set_warnings(ayana_render)
+
+ayana_add_shaders(ayana_render
+    SOURCES
+        ${PROJECT_SOURCE_DIR}/shaders/mesh_pbr.slang
+        ${PROJECT_SOURCE_DIR}/shaders/sky.slang
+        ${PROJECT_SOURCE_DIR}/shaders/grid.slang
+        ${PROJECT_SOURCE_DIR}/shaders/tonemap.slang
+    INCLUDE_DIRS
+        ${PROJECT_SOURCE_DIR}/shaders)

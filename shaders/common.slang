@@ -1,0 +1,35 @@
+// Shared declarations for Ayana's built-in shaders.
+//
+// Binding convention (see docs/ARCHITECTURE.md): resources are declared in
+// (set, binding) order, so every backend can derive its native slots from
+// the descriptor set layouts alone.
+
+module common;
+
+public struct FrameData {
+    public float4x4 view;
+    public float4x4 proj;
+    public float4x4 viewProj;
+    public float4x4 invViewProj;
+    public float4 cameraPos;     // xyz, w unused
+    public float4 lightDir;      // xyz = direction the light travels (normalized), w = intensity
+    public float4 lightColor;    // rgb
+    public float4 skyColor;      // rgb, hemispheric ambient (up)
+    public float4 groundColor;   // rgb, hemispheric ambient (down)
+    public float4 params;        // x = time, y = viewport width, z = viewport height, w = exposure
+};
+
+public struct ObjectData {
+    public float4x4 model;
+    public float4x4 normalMatrix; // inverse-transpose of model (upper 3x3 used)
+    public float4 baseColor;      // rgb, a = opacity
+    public float4 material;       // x = metallic, y = roughness
+};
+
+public static const float PI = 3.14159265359;
+
+// Fullscreen triangle from SV_VertexID (no vertex buffer).
+public float4 fullscreenPosition(uint vid, out float2 uv) {
+    uv = float2(float((vid << 1) & 2), float(vid & 2));
+    return float4(uv * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
+}
