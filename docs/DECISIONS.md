@@ -140,8 +140,9 @@ included as `SYSTEM`.
 
 ## D-014 Denser UI, radii capped at 6 pt (2026-11-27, requested by the project owner)
 
-The owner asked for corner radii of at most 6 pt and slightly smaller fonts, icons and padding than
-`docs/design/STYLE.md`. The values in `editor/app/Theme.h` (`ThemeMetrics`) now differ from STYLE.md on purpose:
+The owner asked for corner radii of at most 6 pt and slightly smaller fonts, icons and padding.
+`docs/design/STYLE.md` was updated to these values on 2026-11-28, so it matches `editor/app/Theme.h`
+(`ThemeMetrics`) again. The old and new values:
 
 | | STYLE.md | Now |
 |---|---|---|

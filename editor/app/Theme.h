@@ -53,8 +53,8 @@ struct ThemeColors {
 };
 
 // Section 3 and 4 of STYLE.md (sizes in points; the renderer scales for HiDPI).
-// Revised 2026-11-27 at the owner's request: ~10% denser than the STYLE.md
-// values, and no corner radius above 6 pt (docs/DECISIONS.md D-014).
+// Denser UI with corner radii of at most 6 pt (docs/DECISIONS.md D-014);
+// keep these values in sync with STYLE.md sections 3–6.
 struct ThemeMetrics {
     // Typography
     float fontUi = 12.5f;

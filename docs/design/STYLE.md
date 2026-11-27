@@ -10,6 +10,8 @@ Source of truth for the editor's look. Pair it with the mockups in
   draggable tabs). `03`, `04`, `07` and `08` predate it: use them for content and
   layout, and apply the rules below for styling.
 - If this file and a mockup disagree on something not covered here, ask.
+- **Sizes changed after the mockups were made** (denser UI, corners of at most 6px). Where a mockup shows
+  larger fonts, paddings or rounder corners, the values in this file win.
 
 All theme values live in one place in code (`editor/app/Theme.cpp`) as named
 tokens. Never hard-code a color in a panel.
@@ -118,11 +120,12 @@ Lua `#8FB8FF`, C++ `#6FD3A8`.
 
 | Role | Font | Size / weight |
 |---|---|---|
-| UI text | Inter | 13.5px / 400 (rows, labels), 600 for titles and active tabs |
-| Menus | Inter | 14px / 400 |
-| Small captions | Inter | 11–12.5px / 500–600 (badges, counts, types) |
-| Headings (Hub, dialogs, Preferences) | Space Grotesk | 22px section · 24–30px page · 44px "Welcome back" / 700 |
-| Numbers, logs, paths, code, key caps | JetBrains Mono | 12–12.5px / 400–500 |
+| UI text | Inter | 12.5px / 400 (rows, labels), 600 for titles and active tabs |
+| Menus | Inter | 13px / 400 |
+| Small captions | Inter | 10.5–11.5px / 500–600 (badges, counts, types) |
+| Headings (Hub, dialogs, Preferences) | Space Grotesk | 20px section · 22–27px page · 40px "Welcome back" / 700 |
+| Logo wordmark | Space Grotesk | 19px / 700 |
+| Numbers, logs, paths, code, key caps | JetBrains Mono | 11–11.5px / 400–500 |
 
 All three fonts are on Google Fonts under the OFL license. Render with HiDPI-aware
 font atlases (scale by the display's content scale).
@@ -131,21 +134,24 @@ font atlases (scale by the display's content scale).
 
 ## 4. Spacing, size, shape
 
-- Base unit 4px. Common steps: 4, 6, 8, 10, 12, 16, 24, 32.
-- **Gap between panels:** 8px. Outer window padding: 8px (sides and bottom).
-- **Corner radius:** panels 10px · tabs 8px (top corners) · buttons/inputs 6–8px ·
-  chips/key caps 5px · tag pills 14px (fully rounded) · dialogs 14px.
-- **Heights:** title bar 52px · toolbar 54px (38px controls) · status bar 34px ·
-  panel header 40px · tab 34px · tree/list row 29px · inspector component row 34px ·
-  inputs 28–32px · primary toolbar button 38px.
-- **Borders:** 1px everywhere; 1px violet inset outline for selection; 2px violet
-  outline for a selected asset tile.
-- **Icons:** 16px in rows, 15–17px in toolbars; line icons 1.8–2px stroke, or small
-  filled glyphs for object types.
+The editor is compact: sizes below are about 10% smaller than a typical desktop app, and no corner is
+rounder than 6px.
+
+- Base unit 4px. Common steps: 3, 4, 6, 8, 10, 12, 16, 24.
+- **Gap between panels:** 6px. Outer window padding: 6px (sides and bottom).
+- **Corner radius (maximum 6px):** panels 6 · tabs 6 (top corners) · buttons 6 · menus, dialogs and tag
+  pills 6 · inputs 5 · chips/key caps 4 · small elements (checkboxes, progress bars, small hover
+  backgrounds) 3.
+- **Heights:** title bar 46px · toolbar 48px (34px controls) · status bar 30px · panel header 36px ·
+  tab 30px · tree/list row 26px · inspector component row 30px · inputs 27px · search and command fields,
+  filter chips 30px · viewport chips 27px · icon buttons 26px.
+- **Other sizes:** checkbox 16px · avatar 30px · logo mark 22px · asset tile 84px · drag grip 11px ·
+  tree indent 16px.
+- **Borders:** 1px everywhere; 1px violet inset outline for selection; 2px violet outline for a selected
+  asset tile.
+- **Icons:** 14px in rows and toolbars; line icons 1.8–2px stroke, or small filled glyphs for object types.
 - **Shadows:** only on floating things (menus, command palette, dialogs):
   large, soft, dark (`0 30px 80px rgba(0,0,0,.6)` dark / `.22` light). Panels have no shadow.
-
----
 
 ## 5. Window layout (main editor)
 
@@ -161,41 +167,60 @@ font atlases (scale by the display's content scale).
 └ Status bar: ● Ready · Compiling shaders ▬▬ · Git · Memory · Version         ┘
 ```
 
-Default sizes: Hierarchy 270px · Inspector 340px · bottom dock 262px (Assets ≈ 64%,
+Default sizes: Hierarchy 260px · Inspector 320px · bottom dock 240px (Assets ≈ 64%,
 Console ≈ 36%). Layout presets: Default, 2D, Animation, Scripting, Profiling.
 Layouts persist per user.
+
+**macOS title bar.** On macOS the title bar is integrated, like VS Code: the window's traffic-light
+buttons sit at the left of the 46px title row, the menus live in the system menu bar, and the row shows
+no logo or menus, only the centered search, project name and avatar. Empty space in the row drags the
+window; double-click zooms or minimizes per the system setting. On other platforms the row keeps the
+logo and the in-window menus shown above.
+
+**Panel size limits.** Panels can't be resized past these limits; dragging a splitter stops there. The
+viewport is never capped, so spare space always goes to it.
+
+| Panel | Minimum (w × h) | Maximum (w × h) |
+|---|---|---|
+| Hierarchy | 200 × 140 | 520 × unlimited |
+| Inspector | 310 × 200 | 600 × unlimited |
+| Scene, Game, Animation | 360 × 260 | unlimited |
+| Assets | 340 × 150 | unlimited × 640 |
+| Console, Profiler | 300 × 150 | unlimited × 640 |
+
+The window can't shrink below what the panels need, and never below 980 × 560.
 
 ---
 
 ## 6. Components
 
-**Panel (card).** `bg.panel`, `border.panel`, radius 10, clipped content.
+**Panel (card).** `bg.panel`, `border.panel`, radius 6, clipped content.
 
-**Panel header / tab strip.** 40px, `bg.tabstrip`, bottom border. Left: tabs.
+**Panel header / tab strip.** 36px, `bg.tabstrip`, bottom border. Left: tabs.
 Right: panel actions, in this order: view toggles (grid/list) → ⋮ more → maximize →
 × close panel.
 
-**Tab.** 34px, sits on the bottom edge of the strip. Active: `bg.tab.active`,
+**Tab.** 30px, sits on the bottom edge of the strip. Active: `bg.tab.active`,
 rounded top corners, subtle 1px top/side highlight, `text.primary` 600. Content:
-six-dot grip (12px, `icon.grip`) · type icon (16px) · title · × (20px hit area,
+six-dot grip (11px, `icon.grip`) · type icon (14px) · title · × (18px hit area,
 `text.faint`, brightens on hover). Inactive tabs: flat, `text.muted`, icon +
 title; show × on hover. Cursor: grab. Dragging shows docking drop targets.
 
 **Buttons.**
-- Primary (one per screen): `accent` fill, white 600 text, radius 8.
+- Primary (one per screen): `accent` fill, white 600 text, radius 6.
 - Secondary: `bg.panel` or `bg.tab.active` fill + `border.control`.
-- Icon button: 30px square, transparent, `icon.default`; hover `bg.hover`.
+- Icon button: 26px square, transparent, `icon.default`; hover `bg.hover`.
 - Dashed: "Add Component", full width, `border.dashed`.
 
 **Segmented toggle (3D | 2D, Debug | Development | Shipping).** Container
 `bg.panel` + border, 3px padding. Selected segment: `bg.selected` with a 2px
 `accent` bottom inset line.
 
-**Inputs.** `bg.input`, `border.control`, radius 6–7. Number fields use JetBrains Mono.
+**Inputs.** `bg.input`, `border.control`, radius 5. Number fields use JetBrains Mono, left-aligned.
 Search fields have a leading magnifier and optional key-cap hint.
 
-**Tree rows (Hierarchy).** 29px, chevron (12px) + type icon + name + optional
-trailing count (`text.faint`) or badge. Indent 16–20px per level. Selected:
+**Tree rows (Hierarchy).** 26px, chevron (12px) + type icon + name + optional
+trailing count (`text.faint`) or badge. Indent 16px per level. Selected:
 `bg.selected` + 1px `accent` inset outline, white text.
 
 **Inspector.** Header block: active checkbox (accent) + name field + copy button;
@@ -204,7 +229,7 @@ Tag/Layer dropdowns in one row; prefab strip (`bg.tab.active`, "Open" link,
 checkbox, icon, language badge for scripts (C#, LUA, C++), and a ⋮ menu. Transform
 uses colored X/Y/Z labels before each field. Ends with the dashed "Add Component".
 
-**Asset tile.** Thumbnail (radius 8, `border.control`), name below, file type in
+**Asset tile.** 84px thumbnail (radius 6, `border.control`), name below, file type in
 small caps (`text.faint`). Selected: `bg.selected` + 2px accent outline. Scripts
 without a thumbnail show the language glyph large in its color.
 
@@ -214,25 +239,26 @@ timestamp (right, `text.faint`). Warnings tint the message amber. Bottom: comman
 input "Run Lua or a console command…".
 
 **Viewport overlays.** Chips: `bg.window` at 85% opacity, `border.control`,
-radius 7, 30px. Top-left: Perspective, Lit, Gizmos, Snap. Top-right: stats in mono,
+radius 5, 27px. Top-left: Perspective, Lit, Gizmos, Snap. Top-right: stats in mono,
 axis gizmo below. Left: vertical tool strip (Select, Move, Rotate, Scale, Rect,
-LOC); the active tool is filled with `accent`. Bottom-left: camera hint.
+LOC); the active tool is filled with `accent`. Bottom-left: camera hint. The selected object shows a
+move gizmo: X/Y/Z arrows in the axis colors around a white center.
 
-**Status bar.** 34px on `bg.window`, top hairline. Left: status dot + text, task
-progress bar (200px, accent). Right: Git, memory, version, separated by 1px dividers.
+**Status bar.** 30px on `bg.window`, top hairline. Left: status dot + text, task
+progress bar (180px, accent). Right: Git, memory, version, separated by 1px dividers.
 
-**Menus and context menus.** Floating card, radius 10, 6px padding, shadow.
-Rows 28px: label left, shortcut right in mono `text.muted`, submenu "›".
+**Menus and context menus.** Floating card, radius 6, 5px padding, shadow.
+Rows 26px: label left, shortcut right in mono `text.muted`, submenu "›".
 Highlighted row: neutral `bg.hover` (light: `button.strong` with white text).
 Separators: 1px hairline with 6px inset.
 
-**Command palette.** 680px wide, ~96px from the top, over a dimmed editor.
-Search row 56px, filter chips (All, > Commands, @ Scene objects, # Assets, ? Docs),
-grouped results (40px rows, 26px icon tile, matched letters bold), active row with a
+**Command palette.** 620px wide, ~86px from the top, over a dimmed editor.
+Search row 50px, filter chips (All, > Commands, @ Scene objects, # Assets, ? Docs),
+grouped results (36px rows, 24px icon tile, matched letters bold), active row with a
 2px accent left bar. Footer with key hints.
 
-**Dialogs (Build & Platforms).** Radius 14, header 54px with title + close,
-footer 64px with actions right-aligned (text → secondary → primary).
+**Dialogs (Build & Platforms).** Radius 6, header 48px with title + close,
+footer 58px with actions right-aligned (text → secondary → primary).
 
 ---
 
