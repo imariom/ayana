@@ -196,3 +196,17 @@ adds code.
   change is small enough to redo by hand. The callback is process-global (we use one ImGui context).
 * Verified with `--debug-drag-splitter`, which queues a 600 pt mouse drag straight into ImGui: the Hierarchy
   follows the mouse one-for-one and stops at exactly 520 pt in the frame the mouse passes it, with no overshoot.
+
+## D-017 M1 scope (2026-11-28, agreed with the project owner)
+
+* **Vulkan moves to M2.** M1 stays focused on 2D, physics and Lua, all testable on this Mac with Metal.
+  Testing Vulkan here would need MoltenVK built from source.
+* **Minimal Play/Stop in M1.** Scripts and physics need a running game to test. The M0 scene is plain data,
+  so Play copies it and Stop restores the copy. The play-mode UI from mockup 06 stays in M2.
+* **miniaudio is accepted under MIT-0** (it is dual-licensed Unlicense / MIT-0; both are at least as
+  permissive as MIT).
+* **New components go on the placeholder scene model** (Sprite, Tilemap, RigidBody2D, Collider2D, LuaScript,
+  AudioSource). The ECS with reflection stays in M2.
+* **Assets are identified by their path** relative to the project's `Assets/` folder. Stable IDs arrive with
+  serialization in M2.
+* **Sample art is generated** by `tools/gen_sample_art.py`, so it is MIT like the rest of the repo.

@@ -14,26 +14,31 @@ Each milestone ends with a runnable build, passing tests, and updated docs.
 * Editor: dark/light docking editor matching mockup 01 (Hierarchy, Scene, Inspector, Assets, Console).
 * `ayana-player` renders the same scene standalone.
 
-## M1: 2D renderer, Box2D, Lua
+## M1: 2D renderer, Box2D, Lua (in progress)
 
-* 2D renderer: sprite batching, texture atlases, orthographic camera, pixel-perfect mode, tilemaps
-  (mockup 05).
-* Asset import: images via **stb_image**, glTF via **cgltf**. The asset database and the Assets panel use real
-  files.
-* 2D physics with **Box2D v3** (`engine/physics`).
-* Lua scripting with **Luau** (`engine/scripting`), plus the Console's "Run Lua" prompt.
+* Sample project (`samples/Sandbox`) and an asset database: file scanning, image import via **stb_image**,
+  reload on change, Assets panel on real files.
+* 2D renderer: sprite batching, texture atlases, orthographic camera, pixel-perfect mode, tilemaps with a Tile
+  Palette and paint/erase/fill tools (mockup 05).
+* 2D physics with **Box2D v3** (`engine/physics`): rigid bodies, colliders, tilemap colliders.
+* Minimal Play / Stop in the editor (scene copied on Play, restored on Stop).
+* Lua scripting with **Luau** (`engine/scripting`), plus the Console's "Run Lua" prompt and script hot reload.
 * Audio with **miniaudio** (`engine/audio`).
-* Vulkan backend (Linux/Steam Deck, Windows), and SPIR-V output from `ayana_add_shaders()`.
+* glTF static mesh import via **cgltf**.
+* A small 2D platformer sample built from all of the above.
 
-## M2: Editor v1: undo, serialization, ECS
+## M2: Editor v1: undo, serialization, ECS, Vulkan
 
+* **Vulkan backend** (Linux/Steam Deck, Windows) and SPIR-V output from `ayana_add_shaders()`; the editor and
+  player build and run on Linux in CI. (Moved from M1, D-017.)
 * ECS with code-generated reflection (`tools/`). It replaces `engine/scene` and drives serialization, the
   Inspector and scripting bindings.
 * Scene/prefab serialization (text format, diff-friendly), project files, Project Hub (mockup 02).
 * Undo/redo (command stack), multi-selection, transform gizmos (move/rotate/scale tools in the Scene view).
 * Command palette (Cmd/Ctrl K, mockup 03), full menus with shortcuts (mockup 04), Preferences (mockup 08),
   layout presets that persist per user.
-* Play mode with the amber frame, banner and LIVE values (mockup 06), and a Game view.
+* Full Play mode UI: amber frame, banner, LIVE values (mockup 06), and a Game view. (M1 has a minimal
+  Play/Stop.)
 * Dear ImGui renderer on top of the RHI (it replaces the per-backend ImGui glue). Restyle floating windows.
 
 ## M3: C# and C++ hot reload
