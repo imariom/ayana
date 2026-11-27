@@ -2,6 +2,8 @@
 
 #include "Panel.h"
 
+#include <ayana/math/Math.h>
+
 namespace ayana::editor {
 
 // The Scene panel: shows the renderer's offscreen target as an image, sized
@@ -28,8 +30,13 @@ private:
     void ensureTarget(EditorContext& ctx, u32 width, u32 height);
     void drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max);
     void drawAxisGizmo(EditorContext& ctx, ImVec2 center, float radius);
+    // Translate gizmo on the selected object (Select and Move tools).
+    void drawMoveGizmo(EditorContext& ctx, ImVec2 min, ImVec2 max);
 
     bool m_lit = true;
+    int m_dragAxis = -1;          // axis being dragged by the move gizmo, or -1
+    math::vec3 m_dragStartPos{};  // object position when the drag started
+    ImVec2 m_dragStartMouse{};
 };
 
 } // namespace ayana::editor

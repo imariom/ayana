@@ -200,7 +200,10 @@ void drawItems(const std::vector<MenuItem>& items);
 bool beginStyledMenu(const char* label, bool enabled) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {metrics().menuPadding, metrics().menuPadding});
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {9.0f, metrics().menuRow - metrics().fontMenu});
-    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, colors().menuHighlight.u32());
+    // Light theme's highlight is near-black (button.strong) and ImGui can't switch the
+    // text to white on hover, so the fallback uses the neutral hover color there.
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, theme().mode == ThemeMode::Dark ? colors().menuHighlight.u32()
+                                                                                 : colors().bgHover.u32());
     ImGui::PushStyleColor(ImGuiCol_TextDisabled, colors().textMuted.u32());
     const bool open = ImGui::BeginMenu(label, enabled);
     if (!open) {

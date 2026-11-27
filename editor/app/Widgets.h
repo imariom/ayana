@@ -41,6 +41,10 @@ bool segmented(const char* id, std::span<const char* const> labels, int& selecte
 bool checkbox(const char* id, bool& value);
 
 // --- Fields ---
+// DragFloat with its value left-aligned (ImGui centers drag text). Uses the
+// current font; behaves exactly like ImGui::DragFloat.
+bool dragFloat(const char* id, float* v, float speed, float lo, float hi, const char* format,
+               ImGuiSliderFlags flags = 0);
 bool searchField(const char* id, char* buffer, int bufferSize, const char* hint, float width, float height,
                  const char* keycap = nullptr);
 void keycap(std::string_view text);

@@ -442,9 +442,11 @@ void EditorApp::drawToolbar() {
         ImGui::SetCursorScreenPos({vp->Pos.x + (vp->Size.x - groupW) * 0.5f, origin.y});
         if (ui::primaryButton("##play", icons::kPlay, "Play", {playW, h})) log::info("Play mode arrives in M2");
         ImGui::SameLine(0.0f, gap);
-        ui::secondaryButton("##pause", icons::kPause, "", {sq, h}, true);
+        if (ui::secondaryButton("##pause", icons::kPause, "", {sq, h})) log::info("Pause arrives with Play mode (M2)");
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Pause (%s)", m_nativeMenus ? "⇧⌘P" : "Ctrl+Shift+P");
         ImGui::SameLine(0.0f, gap);
-        ui::secondaryButton("##step", icons::kStepForward, "", {sq, h}, true);
+        if (ui::secondaryButton("##step", icons::kStepForward, "", {sq, h})) log::info("Step Frame arrives with Play mode (M2)");
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Step Frame (%s)", m_nativeMenus ? "⌥⌘P" : "Ctrl+Alt+P");
 
         // Right: target + Build & Run
         const float buildW = 132.0f;

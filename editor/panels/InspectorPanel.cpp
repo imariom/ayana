@@ -125,7 +125,7 @@ bool vec3Row(const char* label, math::vec3& v, float speed, const char* fmt) {
         ImGui::SetNextItemWidth(fieldW);
         FieldStyle fs;
         ImGui::PushID(i);
-        changed |= ImGui::DragFloat("##v", &v[i], speed, 0.0f, 0.0f, fmt);
+        changed |= ui::dragFloat("##v", &v[i], speed, 0.0f, 0.0f, fmt);
         ImGui::PopID();
         if (i < 2) ImGui::SameLine(0.0f, gap);
     }
@@ -138,7 +138,7 @@ bool floatRow(const char* label, float& v, float speed, float lo, float hi, cons
     propertyLabel(label);
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
     FieldStyle fs;
-    const bool changed = ImGui::DragFloat("##f", &v, speed, lo, hi, fmt, ImGuiSliderFlags_AlwaysClamp);
+    const bool changed = ui::dragFloat("##f", &v, speed, lo, hi, fmt, ImGuiSliderFlags_AlwaysClamp);
     ImGui::PopID();
     return changed;
 }

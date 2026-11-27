@@ -253,6 +253,27 @@ void badge(std::string_view label, ImU32 bg, ImU32 fg, ImFont* font) {
     drawText(dl, font, fs, {pos.x + 6.0f, pos.y + 3.0f}, fg, label);
 }
 
+bool dragFloat(const char* id, float* v, float speed, float lo, float hi, const char* format, ImGuiSliderFlags flags) {
+    const ImGuiID gid = ImGui::GetID(id);
+    const bool typing = ImGui::TempInputIsActive(gid); // double-click / Ctrl+click text entry
+    if (!typing) ImGui::PushStyleColor(ImGuiCol_Text, 0);
+    const bool changed = ImGui::DragFloat(id, v, speed, lo, hi, format, flags);
+    if (!typing) {
+        ImGui::PopStyleColor();
+        char buf[64];
+        ImGui::DataTypeFormatString(buf, sizeof(buf), ImGuiDataType_Float, v, format);
+        const ImVec2 r0 = ImGui::GetItemRectMin();
+        const ImVec2 r1 = ImGui::GetItemRectMax();
+        const float fs = ImGui::GetFontSize();
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        dl->PushClipRect(r0, r1, true);
+        dl->AddText(ImGui::GetFont(), fs, {r0.x + ImGui::GetStyle().FramePadding.x, IM_ROUND((r0.y + r1.y - fs) * 0.5f)},
+                    ImGui::GetColorU32(ImGuiCol_Text), buf);
+        dl->PopClipRect();
+    }
+    return changed;
+}
+
 bool searchField(const char* id, char* buffer, int bufferSize, const char* hint, float width, float height,
                  const char* key) {
     const ThemeColors& c = colors();
