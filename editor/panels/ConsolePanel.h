@@ -13,6 +13,7 @@ namespace ayana::editor {
 class ConsolePanel final : public Panel {
 public:
     ConsolePanel();
+    SizeLimits sizeLimits() const override { return {{300.0f, 150.0f}, {FLT_MAX, 640.0f}}; }
     void draw(EditorContext& ctx) override;
     std::vector<HeaderAction> headerActions() const override;
     void onHeaderAction(EditorContext& ctx, int index) override;

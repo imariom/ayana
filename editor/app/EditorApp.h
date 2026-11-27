@@ -31,7 +31,8 @@ struct EditorOptions {
     bool debugFloating = false;          // --debug-floating: undock panels to check floating chrome
     std::string debugChromePath;         // --debug-chrome <png>: snapshot the native title bar
     bool debugClickSearch = false;       // --debug-click-search: post a click on the search field
-    bool nativeMenus = true;             // --no-native-menus: draw menus in the window (as on Windows/Linux)
+    bool nativeMenus = true;
+    bool debugDockSizes = false;         // --debug-dock-sizes: stress the panel limits, log sizes at exit             // --no-native-menus: draw menus in the window (as on Windows/Linux)
 
     static EditorOptions parse(int argc, char** argv);
 };
@@ -56,6 +57,8 @@ private:
     void buildDefaultLayout(ImGuiID dockspace, ImVec2 size);
     void renderFrame();
     void renderThumbnails(rhi::CommandList& cmd);
+    void updateWindowMinimumSize(ImVec2 dockMin);
+    void logDockSizes() const;
     void applyTheme(ThemeMode mode);
     std::vector<platform::MenuItem> buildMenuModel();
     void drawImGuiMenus();
@@ -98,7 +101,8 @@ private:
     bool m_running = true;
     bool m_resetLayout = false;
     bool m_layoutBuilt = false;
-    int m_focusFrames = 0; // frames left to select default tabs after a layout reset
+    int m_focusFrames = 0;
+    i32 m_minWindowW = 0, m_minWindowH = 0; // frames left to select default tabs after a layout reset
     char m_search[128] = {};
 };
 

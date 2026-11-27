@@ -10,6 +10,7 @@ namespace ayana::editor {
 class AssetsPanel final : public Panel {
 public:
     AssetsPanel();
+    SizeLimits sizeLimits() const override { return {{340.0f, 150.0f}, {FLT_MAX, 640.0f}}; }
     void draw(EditorContext& ctx) override;
     std::vector<HeaderAction> headerActions() const override;
     void onHeaderAction(EditorContext& ctx, int index) override;

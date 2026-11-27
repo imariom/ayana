@@ -12,6 +12,7 @@ namespace ayana::editor {
 class SceneViewPanel final : public Panel {
 public:
     SceneViewPanel();
+    SizeLimits sizeLimits() const override { return {{360.0f, 260.0f}, {FLT_MAX, FLT_MAX}}; }
     ~SceneViewPanel() override;
 
     void draw(EditorContext& ctx) override;

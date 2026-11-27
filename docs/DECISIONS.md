@@ -153,3 +153,26 @@ The owner asked for corner radii of at most 6 pt and slightly smaller fonts, ico
 
 Prominent sizes that used to be literals in panel code are now tokens too: `fieldHeight`, `checkboxSize`,
 `avatarSize`, `logoSize`, `assetTile`, the toolbar widths and `radiusSmall`.
+
+## D-015 Panel minimum and maximum sizes (2026-11-28, requested by the project owner)
+
+Dear ImGui docking has one global minimum (`WindowMinSize`) and no maximum, so panels could be dragged to any
+size. Each panel now declares `Panel::sizeLimits()` in points:
+
+| Panel | Min (w × h) | Max (w × h) | Why |
+|---|---|---|---|
+| Hierarchy | 200 × 140 | 520 × ∞ | Names stay readable; wider than ~520 only wastes viewport space |
+| Inspector | 310 × 200 | 600 × ∞ | Label column + three X/Y/Z fields need ~310 |
+| Scene / Game / Animation | 360 × 260 | ∞ | The viewport takes all spare space; 260 keeps the tool strip clear of the camera hint |
+| Assets | 340 × 150 | ∞ × 640 | Folder column + at least one tile row |
+| Console / Profiler | 300 × 150 | ∞ × 640 | Filter chips on one line; the bottom row never squeezes the viewport |
+
+`editor/app/DockConstraints.cpp` enforces these every frame, before `DockSpace()`:
+* A node's limits combine its tabs (largest minimum, smallest maximum). Along a split the limits add up;
+  across it they intersect.
+* A split outside its range is locked to the nearest valid size (`WantLockSizeOnce`). The side holding the
+  viewport (the dockspace's central node) absorbs the difference and is never capped.
+* Floating panels use `SetNextWindowSizeConstraints`, and floating dock nodes get the same split rules.
+* The OS window's minimum size follows the dock tree's minimum (and at least 980 × 560 for the toolbar).
+
+`--debug-dock-sizes` forces extreme sizes at frame 10 and logs every panel's final size against its limits.

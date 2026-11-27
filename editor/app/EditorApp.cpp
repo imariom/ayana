@@ -6,6 +6,7 @@
 #include "../panels/InspectorPanel.h"
 #include "../panels/SceneViewPanel.h"
 #include "DockChrome.h"
+#include "DockConstraints.h"
 #include "Fonts.h"
 #include "Icons.h"
 #include "SystemInfo.h"
@@ -18,6 +19,7 @@
 #include <imgui_internal.h>
 
 #include <array>
+#include <cstring>
 #include <cmath>
 #include <cstdlib>
 #include <format>
@@ -41,6 +43,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-chrome") o.debugChromePath = next();
         else if (a == "--debug-click-search") o.debugClickSearch = true;
         else if (a == "--no-native-menus") o.nativeMenus = false;
+        else if (a == "--debug-dock-sizes") o.debugDockSizes = true;
         else if (a == "--size") {
             const std::string_view v = next();
             const auto x = v.find('x');
@@ -142,12 +145,15 @@ bool EditorApp::init() {
     auto sceneView = std::make_unique<SceneViewPanel>();
     m_sceneView = sceneView.get();
     m_panels.push_back(std::move(sceneView));
-    m_panels.push_back(std::make_unique<PlaceholderPanel>("Game", "Game", icons::kGamepad, "M2 (Play mode)"));
-    m_panels.push_back(std::make_unique<PlaceholderPanel>("Animation", "Animation", icons::kPlay, "M4"));
+    m_panels.push_back(std::make_unique<PlaceholderPanel>("Game", "Game", icons::kGamepad, "M2 (Play mode)",
+                                                         SizeLimits{{360.0f, 260.0f}, {FLT_MAX, FLT_MAX}}));
+    m_panels.push_back(std::make_unique<PlaceholderPanel>("Animation", "Animation", icons::kPlay, "M4",
+                                                         SizeLimits{{360.0f, 260.0f}, {FLT_MAX, FLT_MAX}}));
     m_panels.push_back(std::make_unique<InspectorPanel>());
     m_panels.push_back(std::make_unique<AssetsPanel>());
     m_panels.push_back(std::make_unique<ConsolePanel>());
-    m_panels.push_back(std::make_unique<PlaceholderPanel>("Profiler", "Profiler", icons::kActivity, "M6"));
+    m_panels.push_back(std::make_unique<PlaceholderPanel>("Profiler", "Profiler", icons::kActivity, "M6",
+                                                         SizeLimits{{300.0f, 150.0f}, {FLT_MAX, 640.0f}}));
 
     // macOS: content under a transparent title bar + native menu bar (like VS Code).
     m_integratedTitle = m_window->setIntegratedTitleBar(metrics().titleBarHeight);
@@ -179,11 +185,28 @@ int EditorApp::run() {
             const ImGuiViewport* vp = ImGui::GetMainViewport();
             m_window->postTestClick(vp->Size.x * 0.5f, metrics().titleBarHeight * 0.5f);
         }
+        if (m_options.debugDockSizes && n == 10) {
+            // Try to make the side panels absurdly large / small; constraints must win.
+            for (auto& p : m_panels) {
+                ImGuiWindow* w = ImGui::FindWindowByName(p->windowId().c_str());
+                if (!w || !w->DockNode) continue;
+                const std::string_view id = p->id();
+                if (id == "Hierarchy") w->DockNode->Size.x = w->DockNode->SizeRef.x = 2000.0f;
+                if (id == "Inspector") w->DockNode->Size.x = w->DockNode->SizeRef.x = 20.0f;
+                if (id == "Hierarchy" || id == "Inspector") w->DockNode->WantLockSizeOnce = true;
+                if (id == "Console" && w->DockNode->ParentNode) { // the bottom row (Assets | Console)
+                    ImGuiDockNode* row = w->DockNode->ParentNode;
+                    row->Size.y = row->SizeRef.y = 2000.0f;
+                    row->WantLockSizeOnce = true;
+                }
+            }
+        }
         if (m_options.debugClickSearch && n == 30) m_window->postTestClick(140.0f, 300.0f); // content area control
         if (m_options.maxFrames != 0 && n >= m_options.maxFrames) m_running = false;
     }
     if (m_options.debugClickSearch)
         log::info("debug-click-search: search field {}", m_searchActivated ? "received the click" : "did NOT receive the click");
+    if (m_options.debugDockSizes) logDockSizes();
     if (!m_options.debugChromePath.empty())
         log::info("debug-chrome: {}", m_window->snapshotNativeChrome(m_options.debugChromePath) ? m_options.debugChromePath
                                                                                                  : "snapshot failed");
@@ -623,6 +646,33 @@ void EditorApp::buildDefaultLayout(ImGuiID dockspace, ImVec2 size) {
     }
 }
 
+void EditorApp::logDockSizes() const {
+    for (auto& p : m_panels) {
+        ImGuiWindow* w = ImGui::FindWindowByName(p->windowId().c_str());
+        if (!w || !w->DockNode || !p->open) continue;
+        const SizeLimits l = p->sizeLimits();
+        const ImVec2 s = w->DockNode->Size;
+        auto fmt = [](float v) { return v >= FLT_MAX ? std::string("inf") : std::format("{:.0f}", v); };
+        log::info("dock size {:<10} {:>5.0f} x {:<5.0f} (min {:.0f} x {:.0f}, max {} x {})", p->id(), s.x, s.y, l.min.x,
+                  l.min.y, fmt(l.max.x), fmt(l.max.y));
+    }
+    log::info("window minimum {} x {}", m_minWindowW, m_minWindowH);
+}
+
+void EditorApp::updateWindowMinimumSize(ImVec2 dockMin) {
+    const ThemeMetrics& m = metrics();
+    // The toolbar needs ~980 pt; the dock tree needs its panels' minimums.
+    const float w = ImMax(980.0f, dockMin.x + m.windowPadding * 2.0f);
+    const float h = ImMax(560.0f, dockMin.y + m.titleBarHeight + m.toolbarHeight + m.statusBarHeight +
+                                      m.panelGap * 0.5f + m.windowPadding);
+    const auto wi = static_cast<i32>(std::ceil(w));
+    const auto hi = static_cast<i32>(std::ceil(h));
+    if (wi == m_minWindowW && hi == m_minWindowH) return;
+    m_minWindowW = wi;
+    m_minWindowH = hi;
+    m_window->setMinimumSize(wi, hi);
+}
+
 void EditorApp::drawDockSpace() {
     const ThemeMetrics& m = metrics();
     ImGuiViewport* vp = ImGui::GetMainViewport();
@@ -647,6 +697,15 @@ void EditorApp::drawDockSpace() {
         m_resetLayout = false;
     }
     m_layoutBuilt = true;
+
+    // Per-panel min/max sizes (Dear ImGui docking has neither per window).
+    const ImVec2 dockMin = applyDockConstraints(dockspace, [this](const ImGuiWindow* w) {
+        const char* hash = w ? std::strstr(w->Name, "###") : nullptr;
+        for (auto& p : m_panels)
+            if (hash && std::strcmp(hash + 3, p->id()) == 0) return p->sizeLimits();
+        return SizeLimits{};
+    });
+    updateWindowMinimumSize(dockMin);
 
     pushDockChromeStyle();
     ImGui::PushStyleColor(ImGuiCol_WindowBg, colors().bgWindow.u32()); // splitter background

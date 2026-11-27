@@ -65,6 +65,10 @@ bool Panel::begin() {
     ImGui::PushStyleColor(ImGuiCol_TitleBgActive, c.bgTabstrip.u32());
     ImGui::PushStyleColor(ImGuiCol_TitleBgCollapsed, c.bgTabstrip.u32());
     ImGui::SetNextWindowSize({380.0f, 460.0f}, ImGuiCond_FirstUseEver); // when floating
+    if (floating) {
+        const SizeLimits l = sizeLimits();
+        ImGui::SetNextWindowSizeConstraints(l.min, l.max);
+    }
     const bool visible = ImGui::Begin(windowName().c_str(), &open, windowFlags());
     ImGui::PopStyleColor(4);
     ImGui::PopStyleVar();

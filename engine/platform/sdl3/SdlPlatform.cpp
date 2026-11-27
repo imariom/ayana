@@ -101,6 +101,12 @@ public:
     f32 pixelDensity() const override { return SDL_GetWindowPixelDensity(m_window); }
     f32 displayScale() const override { return SDL_GetWindowDisplayScale(m_window); }
     void setTitle(std::string_view title) override { SDL_SetWindowTitle(m_window, std::string(title).c_str()); }
+    void setMinimumSize(i32 w, i32 h) override {
+        SDL_SetWindowMinimumSize(m_window, w, h);
+        i32 cw = 0, ch = 0;
+        SDL_GetWindowSize(m_window, &cw, &ch);
+        if (cw < w || ch < h) SDL_SetWindowSize(m_window, cw < w ? w : cw, ch < h ? h : ch);
+    }
     void setRelativeMouseMode(bool enabled) override { SDL_SetWindowRelativeMouseMode(m_window, enabled); }
     void* nativeWindow() const override { return m_window; }
 

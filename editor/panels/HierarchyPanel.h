@@ -11,6 +11,7 @@ namespace ayana::editor {
 class HierarchyPanel final : public Panel {
 public:
     HierarchyPanel();
+    SizeLimits sizeLimits() const override { return {{200.0f, 140.0f}, {520.0f, FLT_MAX}}; }
     void draw(EditorContext& ctx) override;
     std::vector<HeaderAction> headerActions() const override;
     void onHeaderAction(EditorContext& ctx, int index) override;

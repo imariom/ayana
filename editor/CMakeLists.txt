@@ -20,6 +20,7 @@ ayana_disable_warnings(ayana_imgui)
 add_executable(ayana-editor
     app/main.cpp
     app/DockChrome.cpp
+    app/DockConstraints.cpp
     app/EditorApp.cpp
     app/EditorMenus.cpp
     app/Fonts.cpp

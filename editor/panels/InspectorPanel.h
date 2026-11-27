@@ -7,6 +7,7 @@ namespace ayana::editor {
 class InspectorPanel final : public Panel {
 public:
     InspectorPanel();
+    SizeLimits sizeLimits() const override { return {{310.0f, 200.0f}, {600.0f, FLT_MAX}}; }
     void draw(EditorContext& ctx) override;
     std::vector<HeaderAction> headerActions() const override;
     void onHeaderAction(EditorContext& ctx, int index) override;

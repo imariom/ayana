@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../app/DockConstraints.h"
 #include "../app/EditorContext.h"
 
 #include <imgui.h>
@@ -49,6 +50,9 @@ public:
     void end();
     virtual void draw(EditorContext& ctx) = 0;
 
+    // Minimum and maximum size in points, docked or floating (DockConstraints).
+    virtual SizeLimits sizeLimits() const { return {{240.0f, 140.0f}, {FLT_MAX, FLT_MAX}}; }
+
     virtual std::vector<HeaderAction> headerActions() const { return {}; }
     virtual void onHeaderAction(EditorContext&, int) {}
 
@@ -73,12 +77,14 @@ void popDockChromeStyle();
 // Placeholder for panels that arrive in later milestones (Game, Animation, Profiler).
 class PlaceholderPanel final : public Panel {
 public:
-    PlaceholderPanel(const char* id, const char* title, const char* icon, const char* milestone)
-        : Panel(id, title, icon), m_milestone(milestone) {}
+    PlaceholderPanel(const char* id, const char* title, const char* icon, const char* milestone, SizeLimits limits)
+        : Panel(id, title, icon), m_milestone(milestone), m_limits(limits) {}
     void draw(EditorContext& ctx) override;
+    SizeLimits sizeLimits() const override { return m_limits; }
 
 private:
     const char* m_milestone;
+    SizeLimits m_limits;
 };
 
 } // namespace ayana::editor
