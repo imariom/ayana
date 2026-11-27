@@ -31,9 +31,18 @@ public:
 
     bool open = true;
 
-    // Window name passed to ImGui::Begin: padding spaces sized for the custom
-    // tab content, then "###id" so the ID stays stable.
+    // Window name passed to ImGui::Begin: blank padding sized for the custom
+    // tab content (which depends on whether the tab is selected), then "###id"
+    // so the window ID stays stable while the label changes.
     const std::string& windowName();
+    // "###id": stable name for DockBuilder / focus calls.
+    std::string windowId() const { return std::string("###") + m_id; }
+
+    // Set by DockChrome each frame; drives the tab width for the next frame.
+    void setTabSelected(bool selected) { m_tabSelected = selected; }
+    bool tabSelected() const { return m_tabSelected; }
+    // Panels that show a "+" (add tab) button after their node's tabs.
+    virtual bool showsAddTabButton() const { return false; }
 
     // Begin/End wrap ImGui::Begin with the panel's padding and flags.
     bool begin();
@@ -52,7 +61,14 @@ private:
     const char* m_title;
     const char* m_icon;
     std::string m_windowName;
+    bool m_tabSelected = true;
+    bool m_nameSelected = false;
 };
+
+// Style pushed while ImGui updates dock tab bars / title bars (DockSpace()
+// and Panel::begin()): header-height frames, invisible ImGui tab visuals.
+void pushDockChromeStyle();
+void popDockChromeStyle();
 
 // Placeholder for panels that arrive in later milestones (Game, Animation, Profiler).
 class PlaceholderPanel final : public Panel {

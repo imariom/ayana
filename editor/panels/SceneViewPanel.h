@@ -16,6 +16,7 @@ public:
     std::vector<HeaderAction> headerActions() const override;
     void onHeaderAction(EditorContext& ctx, int index) override;
     void releaseTarget(EditorContext& ctx);
+    bool showsAddTabButton() const override { return true; }
 
 protected:
     ImGuiWindowFlags windowFlags() const override {

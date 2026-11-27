@@ -36,6 +36,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--frames") o.maxFrames = std::strtoull(next(), nullptr, 10);
         else if (a == "--theme") o.theme = std::string_view(next()) == "light" ? ThemeMode::Light : ThemeMode::Dark;
         else if (a == "--default-layout") o.defaultLayout = true;
+        else if (a == "--debug-floating") o.debugFloating = true;
         else if (a == "--size") {
             const std::string_view v = next();
             const auto x = v.find('x');
@@ -560,16 +561,16 @@ void EditorApp::buildDefaultLayout(ImGuiID dockspace, ImVec2 size) {
     const ImGuiID console = ImGui::DockBuilderSplitNode(bottom, ImGuiDir_Right, 1.0f - m.assetsShare, nullptr, &assets);
     auto dock = [&](const char* id, ImGuiID node) {
         for (auto& p : m_panels)
-            if (std::string_view(p->id()) == id) ImGui::DockBuilderDockWindow(p->windowName().c_str(), node);
+            if (std::string_view(p->id()) == id) ImGui::DockBuilderDockWindow(p->windowId().c_str(), node);
     };
     // Pre-select a tab in a node (same ID scheme ImGui uses for docked window tabs).
     auto select = [&](const char* id, ImGuiID node) {
         for (auto& p : m_panels)
             if (std::string_view(p->id()) == id)
                 if (ImGuiDockNode* n = ImGui::DockBuilderGetNode(node))
-                    n->SelectedTabId = ImHashStr("#TAB", 4, ImHashStr(p->windowName().c_str()));
+                    n->SelectedTabId = ImHashStr("#TAB", 4, ImHashStr(p->windowId().c_str()));
     };
-    dock("Hierarchy", hierarchy);
+    if (!m_options.debugFloating) dock("Hierarchy", hierarchy); // debug: leave it as a lone floating window
     dock("Scene", center);
     dock("Game", center);
     dock("Animation", center);
@@ -580,6 +581,17 @@ void EditorApp::buildDefaultLayout(ImGuiID dockspace, ImVec2 size) {
     select("Scene", center);
     select("Console", console);
     ImGui::DockBuilderFinish(dockspace);
+
+    if (m_options.debugFloating) {
+        // A floating dock node with two panels, plus Hierarchy as a lone floating window.
+        const ImGuiID floating = ImGui::DockBuilderAddNode(0, ImGuiDockNodeFlags_None);
+        const ImVec2 o = ImGui::GetMainViewport()->Pos;
+        ImGui::DockBuilderSetNodePos(floating, {o.x + 420.0f, o.y + 240.0f});
+        ImGui::DockBuilderSetNodeSize(floating, {420.0f, 320.0f});
+        dock("Assets", floating);
+        dock("Profiler", floating);
+        ImGui::DockBuilderFinish(floating);
+    }
 }
 
 void EditorApp::drawDockSpace() {
@@ -607,22 +619,12 @@ void EditorApp::drawDockSpace() {
     }
     m_layoutBuilt = true;
 
-    // Splitters are the 8 pt gaps between cards: invisible until hovered. Tab
-    // labels are blank (DockChrome draws them), so Text only colors the tab x.
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {ImGui::GetStyle().FramePadding.x, (m.panelHeader - m.fontUi) * 0.5f});
-    // (ImGui paints dock splitters with Border / ResizeGripHovered / ResizeGripActive.)
-    ImGui::PushStyleColor(ImGuiCol_Border, 0);
-    ImGui::PushStyleColor(ImGuiCol_ResizeGripHovered, colors().accent.withAlpha(0.45f).u32());
-    ImGui::PushStyleColor(ImGuiCol_ResizeGripActive, colors().accent.u32());
-    ImGui::PushStyleColor(ImGuiCol_Text, colors().textFaint.u32());
+    pushDockChromeStyle();
     ImGui::PushStyleColor(ImGuiCol_WindowBg, colors().bgWindow.u32()); // splitter background
     ImGui::DockSpace(dockspace, {0.0f, 0.0f}, ImGuiDockNodeFlags_NoWindowMenuButton | ImGuiDockNodeFlags_NoCloseButton);
-    ImGui::PopStyleColor(5);
-    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
+    popDockChromeStyle();
 
-    std::vector<Panel*> raw;
-    for (auto& p : m_panels) raw.push_back(p.get());
-    drawDockChrome(dockspace, raw, m_ctx);
     ImGui::End();
 
     for (auto& p : m_panels) {
@@ -630,12 +632,33 @@ void EditorApp::drawDockSpace() {
         if (p->begin()) p->draw(m_ctx);
         p->end();
     }
+
+    // Chrome after all panels began, so floating dock hosts exist this frame.
+    std::vector<Panel*> raw;
+    for (auto& p : m_panels) raw.push_back(p.get());
+    if (drawDockChrome(dockspace, raw, m_ctx).addTabClicked) ImGui::OpenPopup("##AddTab");
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {metrics().menuPadding, metrics().menuPadding});
+    if (ImGui::BeginPopup("##AddTab")) {
+        bool any = false;
+        for (auto& p : m_panels) {
+            if (p->open) continue;
+            any = true;
+            if (ImGui::MenuItem(p->title())) {
+                p->open = true;
+                if (ImGuiDockNode* center = ImGui::DockBuilderGetCentralNode(dockspace))
+                    ImGui::SetWindowDock(ImGui::FindWindowByName(p->windowId().c_str()), center->ID, ImGuiCond_Always);
+            }
+        }
+        if (!any) ImGui::TextDisabled("All panels are open");
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleVar();
     // Newly created windows grab focus; select the default tabs explicitly.
     if (m_focusFrames > 0) {
         --m_focusFrames;
         for (auto& p : m_panels) {
             const std::string_view id = p->id();
-            if (id == "Console" || id == "Scene") ImGui::SetWindowFocus(p->windowName().c_str());
+            if (id == "Console" || id == "Scene") ImGui::SetWindowFocus(p->windowId().c_str());
         }
     }
 }

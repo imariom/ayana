@@ -26,6 +26,7 @@ struct EditorOptions {
     std::optional<ThemeMode> theme;      // --theme dark|light
     bool defaultLayout = false;          // --default-layout (ignore saved layout)
     i32 width = 0, height = 0;           // --size WxH (points)
+    bool debugFloating = false;          // --debug-floating: undock panels to check floating chrome
 
     static EditorOptions parse(int argc, char** argv);
 };
