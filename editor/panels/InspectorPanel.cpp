@@ -41,13 +41,13 @@ bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyp
     float x = pos.x;
 
     ImGui::SetCursorScreenPos({x, pos.y});
-    if (ImGui::InvisibleButton("##chev", {18.0f, h})) open = !open;
+    if (ImGui::InvisibleButton("##chev", {16.0f, h})) open = !open;
     ui::drawIcon(dl, open ? icons::kChevronDown : icons::kChevronRight, {x + 7.0f, cy}, 13.0f, c.textSecondary.u32());
-    x += 22.0f;
+    x += 20.0f;
     if (enabled) {
-        ImGui::SetCursorScreenPos({x, cy - 9.0f});
+        ImGui::SetCursorScreenPos({x, cy - m.checkboxSize * 0.5f});
         ui::checkbox("##enabled", *enabled);
-        x += 28.0f;
+        x += m.checkboxSize + 10.0f;
     }
     if (glyph) {
         ui::drawIcon(dl, glyph, {x + m.iconSize * 0.5f, cy}, m.iconSize, iconColor);
@@ -68,8 +68,8 @@ bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyp
     ImGui::SetCursorScreenPos({restX, pos.y});
     if (ImGui::InvisibleButton("##title", {ImMax(1.0f, w - (restX - pos.x) - 32.0f), h})) open = !open;
     if (trailingIcon) {
-        ImGui::SetCursorScreenPos({pos.x + w - 26.0f, cy - 13.0f});
-        ui::iconButton("##more", trailingIcon, 26.0f, "More");
+        ImGui::SetCursorScreenPos({pos.x + w - m.iconButton, cy - m.iconButton * 0.5f});
+        ui::iconButton("##more", trailingIcon, m.iconButton, "More");
     }
     ImGui::SetCursorScreenPos({pos.x, pos.y + h});
     ImGui::Dummy({0, 0});
@@ -164,7 +164,7 @@ void readonlyRow(const char* label, const char* glyph, const char* value) {
     dl->AddRect(pos, {pos.x + w, pos.y + m.inputHeight}, c.borderControl.u32(), m.radiusInput + 1.0f);
     float x = pos.x + 10.0f;
     if (glyph) {
-        ui::drawIcon(dl, glyph, {x + 7.0f, pos.y + m.inputHeight * 0.5f}, 14.0f, c.iconDefault.u32());
+        ui::drawIcon(dl, glyph, {x + 7.0f, pos.y + m.inputHeight * 0.5f}, m.iconSize - 1.0f, c.iconDefault.u32());
         x += 22.0f;
     }
     const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi + 0.5f, value);
@@ -222,15 +222,15 @@ void InspectorPanel::draw(EditorContext& ctx) {
     // --- Header: active checkbox, name, copy ---
     {
         const ImVec2 start = ImGui::GetCursorScreenPos();
-        const float h = 34.0f;
-        ImGui::SetCursorScreenPos({start.x, start.y + (h - 18.0f) * 0.5f});
+        const float h = m.fieldHeight;
+        ImGui::SetCursorScreenPos({start.x, start.y + (h - m.checkboxSize) * 0.5f});
         ui::checkbox("##active", e->active);
-        ImGui::SetCursorScreenPos({start.x + 30.0f, start.y});
+        ImGui::SetCursorScreenPos({start.x + m.checkboxSize + 10.0f, start.y});
         char name[128];
         std::snprintf(name, sizeof(name), "%s", e->name.c_str());
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 40.0f);
         ImGui::PushFont(fonts().semibold, m.fontUi + 1.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {12.0f, (h - m.fontUi - 1.0f) * 0.5f});
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {10.0f, (h - m.fontUi - 1.0f) * 0.5f});
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, m.radiusButton);
         ImGui::PushStyleColor(ImGuiCol_Border, c.borderControl.u32());
         if (ImGui::InputText("##name", name, sizeof(name))) e->name = name;
@@ -239,8 +239,8 @@ void InspectorPanel::draw(EditorContext& ctx) {
         ImGui::PopFont();
         ImGui::SameLine(0.0f, 8.0f);
         ImGui::SetCursorScreenPos({ImGui::GetCursorScreenPos().x, start.y + 2.0f});
-        if (ui::iconButton("##copy", icons::kCopy, 30.0f, "Copy name")) ImGui::SetClipboardText(e->name.c_str());
-        ImGui::SetCursorScreenPos({start.x, start.y + h + 10.0f});
+        if (ui::iconButton("##copy", icons::kCopy, m.iconButton + 2.0f, "Copy name")) ImGui::SetClipboardText(e->name.c_str());
+        ImGui::SetCursorScreenPos({start.x, start.y + h + 8.0f});
     }
 
     // --- Tag / Layer ---
@@ -326,7 +326,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
     }
 
     ImGui::Dummy({0, 6.0f});
-    if (ui::dashedButton("##addcomp", icons::kPlus, "Add Component", 48.0f))
+    if (ui::dashedButton("##addcomp", icons::kPlus, "Add Component", m.fieldHeight + 10.0f))
         log::info("Adding components arrives with the ECS and reflection (M2)");
     ImGui::PopID();
 }

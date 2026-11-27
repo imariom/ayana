@@ -137,3 +137,19 @@ included as `SYSTEM`.
   along that world axis.
 * **Asset thumbnails** are rendered once at startup with a second `Renderer` (cube, sphere, material preview).
 * **Status bar Git** information comes from `git status --porcelain -b`, polled every 5 s on a background thread.
+
+## D-014 Denser UI, radii capped at 6 pt (2026-11-27, requested by the project owner)
+
+The owner asked for corner radii of at most 6 pt and slightly smaller fonts, icons and padding than
+`docs/design/STYLE.md`. The values in `editor/app/Theme.h` (`ThemeMetrics`) now differ from STYLE.md on purpose:
+
+| | STYLE.md | Now |
+|---|---|---|
+| Radii | panels 10, tabs 8, buttons/inputs 6–8, menus 10, dialogs/pills 14 | panels/tabs/buttons/menus/dialogs 6, inputs 5, chips 4, small 3 |
+| Fonts | UI 13.5, menus 14, captions 12, mono 12.5, headings 22 | 12.5 / 13 / 11 / 11.5 / 20 |
+| Icons | 16 | 14 |
+| Heights | title 52, toolbar 54 (38 controls), status 34, header 40, tab 34, row 29, input 28–32 | 46, 48 (34), 30, 36, 30, 26, 27 (fields 30) |
+| Gaps | panel gap 8, window padding 8 | 6, 6 |
+
+Prominent sizes that used to be literals in panel code are now tokens too: `fieldHeight`, `checkboxSize`,
+`avatarSize`, `logoSize`, `assetTile`, the toolbar widths and `radiusSmall`.

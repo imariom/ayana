@@ -44,9 +44,9 @@ std::string timeOfDay(std::chrono::system_clock::time_point tp) {
 void filterChip(const char* id, const char* glyph, ImU32 iconCol, const std::string& label, bool& on) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
-    const float h = 32.0f;
+    const float h = m.fieldHeight;
     const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi + 0.5f, label);
-    const float w = ts.x + m.iconSize + 34.0f;
+    const float w = ts.x + m.iconSize + 28.0f;
     const ImVec2 p = ImGui::GetCursorScreenPos();
     if (ImGui::InvisibleButton(id, {w, h})) on = !on;
     const bool hovered = ImGui::IsItemHovered();
@@ -57,10 +57,10 @@ void filterChip(const char* id, const char* glyph, ImU32 iconCol, const std::str
     const float alpha = on ? 1.0f : 0.45f;
     ImVec4 ic = ImGui::ColorConvertU32ToFloat4(iconCol);
     ic.w *= alpha;
-    ui::drawIcon(dl, glyph, {p.x + 12.0f + m.iconSize * 0.5f, p.y + h * 0.5f}, m.iconSize, ImGui::ColorConvertFloat4ToU32(ic));
+    ui::drawIcon(dl, glyph, {p.x + 10.0f + m.iconSize * 0.5f, p.y + h * 0.5f}, m.iconSize, ImGui::ColorConvertFloat4ToU32(ic));
     ImVec4 tc = c.textPrimary.vec4();
     tc.w *= alpha;
-    ui::drawText(dl, fonts().regular, m.fontUi + 0.5f, {p.x + m.iconSize + 22.0f, IM_ROUND(p.y + (h - ts.y) * 0.5f)},
+    ui::drawText(dl, fonts().regular, m.fontUi + 0.5f, {p.x + m.iconSize + 18.0f, IM_ROUND(p.y + (h - ts.y) * 0.5f)},
                  ImGui::ColorConvertFloat4ToU32(tc), label);
 }
 
@@ -128,11 +128,11 @@ void ConsolePanel::draw(EditorContext& ctx) {
     filterChip("##info", icons::kInfo, c.statusInfo.u32(), std::format("{} info", infos), m_showInfo);
     ImGui::SameLine(0.0f, 8.0f);
     if (ImGui::GetContentRegionAvail().x < 70.0f) ImGui::NewLine();
-    if (ui::secondaryButton("##clear", nullptr, "Clear", {0.0f, 32.0f})) clear();
+    if (ui::secondaryButton("##clear", nullptr, "Clear", {0.0f, m.fieldHeight})) clear();
     ImGui::Dummy({0, 2.0f});
 
     // --- Log rows ---
-    const float inputH = 36.0f;
+    const float inputH = m.fieldHeight + 2.0f;
     {
         const ImVec2 p = ImGui::GetCursorScreenPos();
         ImGuiWindow* w = ImGui::GetCurrentWindow();
@@ -152,7 +152,7 @@ void ConsolePanel::draw(EditorContext& ctx) {
         const float w = ImGui::GetContentRegionAvail().x;
         ImGui::Dummy({w, rowH});
         if (!ImGui::IsItemVisible()) continue;
-        if (e.level == LogLevel::Warn) dl->AddRectFilled(p, {p.x + w, p.y + rowH}, c.statusWarningRowBg.u32(), 4.0f);
+        if (e.level == LogLevel::Warn) dl->AddRectFilled(p, {p.x + w, p.y + rowH}, c.statusWarningRowBg.u32(), m.radiusSmall);
         const float cy = p.y + rowH * 0.5f;
         ImU32 iconCol = e.level == LogLevel::Error ? c.statusError.u32()
                         : e.level == LogLevel::Warn ? c.statusWarning.u32()
@@ -191,12 +191,12 @@ void ConsolePanel::draw(EditorContext& ctx) {
         ImDrawList* wdl = ImGui::GetWindowDrawList();
         wdl->AddRectFilled(p, {p.x + w, p.y + inputH}, c.bgInput.u32(), m.radiusButton);
         wdl->AddRect(p, {p.x + w, p.y + inputH}, c.borderControl.u32(), m.radiusButton);
-        ui::drawIcon(wdl, icons::kChevronRight, {p.x + 18.0f, p.y + inputH * 0.5f}, 14.0f, c.textMuted.u32());
-        ImGui::SetCursorScreenPos({p.x + 38.0f, p.y + 1.0f});
+        ui::drawIcon(wdl, icons::kChevronRight, {p.x + 16.0f, p.y + inputH * 0.5f}, m.iconSize - 1.0f, c.textMuted.u32());
+        ImGui::SetCursorScreenPos({p.x + 32.0f, p.y + 1.0f});
         ImGui::PushStyleColor(ImGuiCol_FrameBg, 0);
         ImGui::PushStyleColor(ImGuiCol_Border, 0);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.0f, (inputH - 2.0f - m.fontUi) * 0.5f});
-        ImGui::SetNextItemWidth(w - 48.0f);
+        ImGui::SetNextItemWidth(w - 42.0f);
         if (ImGui::InputTextWithHint("##cmd", "Run Lua or a console command…", m_command, sizeof(m_command),
                                      ImGuiInputTextFlags_EnterReturnsTrue)) {
             std::string cmd = m_command;

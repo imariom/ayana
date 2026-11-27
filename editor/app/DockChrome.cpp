@@ -100,18 +100,18 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
             // (ImGui handles the click; its own glyph is invisible).
             if (selected || hover) {
                 const ImVec2 xc{x1 - tabs::closeCenterFromRight(), cy};
-                const ImRect hit({xc.x - 10.0f, xc.y - 10.0f}, {xc.x + 10.0f, xc.y + 10.0f});
+                const ImRect hit({xc.x - 9.0f, xc.y - 9.0f}, {xc.x + 9.0f, xc.y + 9.0f});
                 const bool hot = headerHoverable && hit.Contains(mouse);
                 if (!selected) // fade the end of the title under the button
-                    dl->AddRectFilled({xc.x - 11.0f, tMin.y + 4.0f}, {xc.x + 9.0f, tMax.y - 4.0f}, tabBg, 4.0f);
-                if (hot) dl->AddRectFilled(hit.Min, hit.Max, c.bgHover.u32(), 5.0f);
-                ui::drawIcon(dl, icons::kX, xc, 14.0f, hot ? c.textPrimary.u32() : c.textFaint.u32());
+                    dl->AddRectFilled({xc.x - 11.0f, tMin.y + 4.0f}, {xc.x + 9.0f, tMax.y - 4.0f}, tabBg, m.radiusSmall);
+                if (hot) dl->AddRectFilled(hit.Min, hit.Max, c.bgHover.u32(), m.radiusSmall);
+                ui::drawIcon(dl, icons::kX, xc, m.iconSize - 1.0f, hot ? c.textPrimary.u32() : c.textFaint.u32());
             }
         }
 
         // "+" (add tab) after the tabs.
         if (wantsAddButton) {
-            const float size = 26.0f;
+            const float size = m.iconButton - 2.0f;
             const ImRect br({tabsEnd + 8.0f, headerBottom - m.tabHeight + (m.tabHeight - size) * 0.5f},
                             {tabsEnd + 8.0f + size, headerBottom - (m.tabHeight - size) * 0.5f});
             const bool hot = headerHoverable && br.Contains(mouse);

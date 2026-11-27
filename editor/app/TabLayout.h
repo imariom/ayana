@@ -12,11 +12,11 @@ namespace ayana::editor::tabs {
 
 inline constexpr float kFramePaddingX = 6.0f; // pushed while dock tab bars update
 inline constexpr float kInnerSpacingX = 4.0f; // also the gap between tabs
-inline constexpr float kLeftPad = 10.0f;
+inline constexpr float kLeftPad = 9.0f;
 inline constexpr float kGripGap = 6.0f;
 inline constexpr float kIconGap = 8.0f;
-inline constexpr float kCloseGap = 10.0f; // title -> close button (selected tab)
-inline constexpr float kRightPadUnselected = 10.0f;
+inline constexpr float kCloseGap = 8.0f; // title -> close button (selected tab)
+inline constexpr float kRightPadUnselected = 9.0f;
 
 inline float closeSize() { return metrics().fontUi; }
 inline float imguiOverhead() { return 2.0f * kFramePaddingX + kInnerSpacingX + closeSize(); }

@@ -133,13 +133,13 @@ void applyImGuiStyle(const Theme& t) {
     const ThemeMetrics& m = t.metrics;
     ImGuiStyle& s = ImGui::GetStyle();
 
-    s.WindowPadding = {m.windowPadding + 4.0f, m.windowPadding};
-    s.FramePadding = {m.unit * 2.5f, (m.inputHeight - m.fontUi) * 0.5f};
-    s.ItemSpacing = {m.unit * 2.0f, m.unit * 1.5f};
-    s.ItemInnerSpacing = {m.unit * 1.5f, m.unit * 1.5f};
+    s.WindowPadding = {m.windowPadding + 3.0f, m.windowPadding};
+    s.FramePadding = {m.unit * 2.0f, (m.inputHeight - m.fontUi) * 0.5f};
+    s.ItemSpacing = {m.unit * 1.75f, m.unit * 1.25f};
+    s.ItemInnerSpacing = {m.unit * 1.25f, m.unit * 1.25f};
     s.CellPadding = {m.unit * 2.0f, m.unit};
     s.IndentSpacing = m.treeIndent;
-    s.ScrollbarSize = 10.0f;
+    s.ScrollbarSize = 8.0f;
     s.GrabMinSize = 8.0f;
 
     s.WindowBorderSize = 1.0f;
@@ -155,7 +155,7 @@ void applyImGuiStyle(const Theme& t) {
     s.ChildRounding = m.radiusInput;
     s.FrameRounding = m.radiusInput;
     s.PopupRounding = m.radiusMenu;
-    s.ScrollbarRounding = 8.0f;
+    s.ScrollbarRounding = m.radiusInput;
     s.GrabRounding = m.radiusChip;
     s.TabRounding = m.radiusTab;
 

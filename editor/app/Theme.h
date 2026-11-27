@@ -53,53 +53,67 @@ struct ThemeColors {
 };
 
 // Section 3 and 4 of STYLE.md (sizes in points; the renderer scales for HiDPI).
+// Revised 2026-11-27 at the owner's request: ~10% denser than the STYLE.md
+// values, and no corner radius above 6 pt (docs/DECISIONS.md D-014).
 struct ThemeMetrics {
     // Typography
-    float fontUi = 13.5f;
-    float fontMenu = 14.0f;
-    float fontCaption = 12.0f;
-    float fontMono = 12.5f;
-    float fontHeading = 22.0f;
-    float fontLogo = 21.0f;
-    float iconSize = 16.0f;
-    float iconToolbar = 16.0f;
+    float fontUi = 12.5f;
+    float fontMenu = 13.0f;
+    float fontCaption = 11.0f;
+    float fontMono = 11.5f;
+    float fontHeading = 20.0f;
+    float fontLogo = 19.0f;
+    float iconSize = 14.0f;
+    float iconToolbar = 14.0f;
     // Heights
-    float titleBarHeight = 52.0f;
-    float toolbarHeight = 54.0f;
-    float toolbarControl = 38.0f;
-    float statusBarHeight = 34.0f;
-    float panelHeader = 40.0f;
-    float tabHeight = 34.0f;
-    float rowHeight = 29.0f;
-    float componentRow = 34.0f;
-    float inputHeight = 30.0f;
-    float iconButton = 30.0f;
-    float menuRow = 28.0f;
-    float chipHeight = 30.0f;
+    float titleBarHeight = 46.0f;
+    float toolbarHeight = 48.0f;
+    float toolbarControl = 34.0f;
+    float statusBarHeight = 30.0f;
+    float panelHeader = 36.0f;
+    float tabHeight = 30.0f;
+    float rowHeight = 26.0f;
+    float componentRow = 30.0f;
+    float inputHeight = 27.0f;
+    float fieldHeight = 30.0f; // search and command fields, filter chips, header name field
+    float iconButton = 26.0f;
+    float menuRow = 26.0f;
+    float chipHeight = 27.0f;
+    float checkboxSize = 16.0f;
+    float avatarSize = 30.0f;
+    float logoSize = 22.0f;
+    float assetTile = 84.0f;
+    // Toolbar widths
+    float layoutChipWidth = 200.0f;
+    float segmentWidth = 46.0f;
+    float playButtonWidth = 84.0f;
+    float toolbarSquare = 38.0f;
+    float buildButtonWidth = 120.0f;
     // Spacing
     float unit = 4.0f;
-    float panelGap = 8.0f;
-    float windowPadding = 8.0f;
-    float treeIndent = 18.0f;
-    float gripWidth = 12.0f;
-    // Radii
-    float radiusPanel = 10.0f;
-    float radiusTab = 8.0f;
-    float radiusButton = 8.0f;
-    float radiusInput = 6.0f;
-    float radiusChip = 5.0f;
-    float radiusOverlayChip = 7.0f;
-    float radiusPill = 14.0f;
-    float radiusDialog = 14.0f;
-    float radiusMenu = 10.0f;
-    float menuPadding = 6.0f;
+    float panelGap = 6.0f;
+    float windowPadding = 6.0f;
+    float treeIndent = 16.0f;
+    float gripWidth = 11.0f;
+    // Radii (maximum 6 pt)
+    float radiusPanel = 6.0f;
+    float radiusTab = 6.0f;
+    float radiusButton = 6.0f;
+    float radiusInput = 5.0f;
+    float radiusChip = 4.0f;
+    float radiusSmall = 3.0f; // checkboxes, small hover backgrounds, progress bars
+    float radiusOverlayChip = 5.0f;
+    float radiusPill = 6.0f;
+    float radiusDialog = 6.0f;
+    float radiusMenu = 6.0f;
+    float menuPadding = 5.0f;
     // Default dock sizes (section 5)
-    float hierarchyWidth = 270.0f;
-    float inspectorWidth = 340.0f;
-    float bottomDockHeight = 262.0f;
+    float hierarchyWidth = 260.0f;
+    float inspectorWidth = 320.0f;
+    float bottomDockHeight = 240.0f;
     float assetsShare = 0.64f;
     // Status bar
-    float progressWidth = 200.0f;
+    float progressWidth = 180.0f;
 };
 
 struct Theme {

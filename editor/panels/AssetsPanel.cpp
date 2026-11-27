@@ -110,7 +110,7 @@ void AssetsPanel::draw(EditorContext& ctx) {
     // --- Top row: breadcrumb, search, Import ---
     {
         const ImVec2 p = ImGui::GetCursorScreenPos();
-        const float rowH = 34.0f;
+        const float rowH = m.fieldHeight;
         ImFont* f = fonts().regular;
         const float fs = m.fontUi + 0.5f;
         float x = p.x + 4.0f;
@@ -122,7 +122,7 @@ void AssetsPanel::draw(EditorContext& ctx) {
         crumb("Assets", c.textMuted.u32());
         crumb("/", c.textFaint.u32());
         crumb(kFolders[static_cast<std::size_t>(m_folder)], c.textPrimary.u32());
-        const float importW = 108.0f;
+        const float importW = 96.0f;
         const float searchX = x + 12.0f;
         const float searchW = (p.x + ImGui::GetContentRegionAvail().x) - searchX - importW - 12.0f;
         ImGui::SetCursorScreenPos({searchX, p.y});
@@ -134,13 +134,13 @@ void AssetsPanel::draw(EditorContext& ctx) {
     }
 
     // --- Folder column + tiles ---
-    const float folderW = 168.0f;
+    const float folderW = 150.0f;
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 0.0f});
     ImGui::BeginChild("##folders", {folderW, 0}, ImGuiChildFlags_None);
     for (int i = 0; i < static_cast<int>(kFolders.size()); ++i) {
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const float w = ImGui::GetContentRegionAvail().x;
-        const float rh = 25.0f;
+        const float rh = m.rowHeight - 3.0f;
         ImGui::PushID(i);
         if (ImGui::InvisibleButton("##f", {w, rh})) m_folder = i;
         const bool hovered = ImGui::IsItemHovered();
@@ -150,7 +150,7 @@ void AssetsPanel::draw(EditorContext& ctx) {
         else if (hovered) cdl->AddRectFilled(p, {p.x + w, p.y + rh}, c.bgHover.u32(), m.radiusInput);
         ui::drawIcon(cdl, icons::kFolder, {p.x + 16.0f, p.y + rh * 0.5f}, m.iconSize - 1.0f, c.iconFolder.u32());
         const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi + 0.5f, kFolders[static_cast<std::size_t>(i)]);
-        ui::drawText(cdl, fonts().regular, m.fontUi + 0.5f, {p.x + 32.0f, IM_ROUND(p.y + (rh - ts.y) * 0.5f)},
+        ui::drawText(cdl, fonts().regular, m.fontUi + 0.5f, {p.x + 30.0f, IM_ROUND(p.y + (rh - ts.y) * 0.5f)},
                      m_folder == i ? c.textOnSelected.u32() : c.textPrimary.u32(), kFolders[static_cast<std::size_t>(i)]);
     }
     ImGui::EndChild();
@@ -164,8 +164,8 @@ void AssetsPanel::draw(EditorContext& ctx) {
     ImGui::SameLine(0.0f, 16.0f);
 
     ImGui::BeginChild("##tiles", {0, 0}, ImGuiChildFlags_None);
-    const float tile = 92.0f;
-    const float tileH = tile + 40.0f;
+    const float tile = m.assetTile;
+    const float tileH = tile + 36.0f;
     const float spacing = 10.0f;
     const float availW = ImGui::GetContentRegionAvail().x;
     const int perRow = std::max(1, static_cast<int>((availW + spacing) / (tile + spacing)));
@@ -195,7 +195,7 @@ void AssetsPanel::draw(EditorContext& ctx) {
         ui::drawText(tdl, fonts().regular, m.fontUi, {IM_ROUND(p.x + (tile - ns.x) * 0.5f), p.y + tile + 4.0f},
                      sel ? c.textOnSelected.u32() : c.textPrimary.u32(), a.name);
         const ImVec2 ty = ui::textSize(fonts().medium, m.fontCaption - 1.0f, a.type);
-        ui::drawText(tdl, fonts().medium, m.fontCaption - 1.0f, {IM_ROUND(p.x + (tile - ty.x) * 0.5f), p.y + tile + 22.0f},
+        ui::drawText(tdl, fonts().medium, m.fontCaption - 1.0f, {IM_ROUND(p.x + (tile - ty.x) * 0.5f), p.y + tile + 20.0f},
                      c.textFaint.u32(), a.type);
     }
     if (shown == 0) ui::text("This folder is empty.", fonts().regular, m.fontUi, c.textMuted.u32());

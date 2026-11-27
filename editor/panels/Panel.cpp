@@ -89,7 +89,7 @@ bool Panel::begin() {
         const ImVec2 xc{title.Max.x - tabs::closeCenterFromRight(), cy};
         const bool hot = ImGui::IsMouseHoveringRect({xc.x - 10, xc.y - 10}, {xc.x + 10, xc.y + 10}) &&
                          GImGui->HoveredWindow == w;
-        ui::drawIcon(dl, icons::kX, xc, 14.0f, hot ? c.textPrimary.u32() : c.textFaint.u32());
+        ui::drawIcon(dl, icons::kX, xc, m.iconSize - 1.0f, hot ? c.textPrimary.u32() : c.textFaint.u32());
         dl->PopClipRect();
         dl->PushClipRect(w->Pos, {w->Pos.x + w->Size.x, w->Pos.y + w->Size.y}, false);
         dl->AddRect(w->Pos, {w->Pos.x + w->Size.x, w->Pos.y + w->Size.y}, c.borderPanel.u32(), w->WindowRounding, 1.0f);

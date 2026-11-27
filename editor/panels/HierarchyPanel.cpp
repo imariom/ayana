@@ -116,7 +116,7 @@ void HierarchyPanel::drawEntity(EditorContext& ctx, scene::EntityId id, int dept
 void HierarchyPanel::draw(EditorContext& ctx) {
     const ThemeMetrics& m = metrics();
     ui::searchField("##filter", m_filter, sizeof(m_filter), "Filter (t:Light, l:Default)",
-                    ImGui::GetContentRegionAvail().x, 32.0f);
+                    ImGui::GetContentRegionAvail().x, m.fieldHeight);
     ImGui::Dummy({0, 2.0f});
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 0.0f});
     if (ImGui::BeginChild("##tree", {0, 0}, ImGuiChildFlags_None, ImGuiWindowFlags_None)) {

@@ -256,7 +256,7 @@ void EditorApp::frame(f32 dt) {
 
 void EditorApp::renderThumbnails(rhi::CommandList& cmd) {
     m_thumbnailsRendered = true;
-    const auto size = static_cast<u32>(std::lround(92.0f * ImGui::GetIO().DisplayFramebufferScale.x));
+    const auto size = static_cast<u32>(std::lround(metrics().assetTile * ImGui::GetIO().DisplayFramebufferScale.x));
     if (!m_thumbnailRenderer.init(*m_device, rhi::Format::BGRA8Unorm)) return;
     auto makeTarget = [&](const char* name) {
         return m_device->createTexture({.width = size,
@@ -402,11 +402,11 @@ void EditorApp::drawTitleBar() {
 
         if (imguiMenus && ImGui::BeginMenuBar()) {
             const float lx = ImMax(origin.x + 20.0f, contentLeft);
-            drawLogo(dl, {lx, cy - 12.0f}, 24.0f);
+            drawLogo(dl, {lx, cy - m.logoSize * 0.5f}, m.logoSize);
             const ImVec2 ws = ui::textSize(fonts().heading, m.fontLogo, "Ayana");
-            ui::drawText(dl, fonts().heading, m.fontLogo, {lx + 34.0f, IM_ROUND(cy - ws.y * 0.5f)},
+            ui::drawText(dl, fonts().heading, m.fontLogo, {lx + m.logoSize + 10.0f, IM_ROUND(cy - ws.y * 0.5f)},
                          c.textPrimary.u32(), "Ayana");
-            ImGui::SetCursorScreenPos({lx + 34.0f + ws.x + 30.0f,
+            ImGui::SetCursorScreenPos({lx + m.logoSize + 10.0f + ws.x + 26.0f,
                                        IM_ROUND(cy - m.fontMenu * 0.5f - ImGui::GetStyle().FramePadding.y)});
             ImGui::PushStyleColor(ImGuiCol_Text, c.textPrimary.u32());
             drawImGuiMenus();
@@ -420,11 +420,11 @@ void EditorApp::drawTitleBar() {
 
         // Right: project · scene, avatar.
         const float right = origin.x + vp->Size.x - 16.0f;
-        const float avatarR = 17.0f;
+        const float avatarR = m.avatarSize * 0.5f;
         const ImVec2 ac{right - avatarR, cy};
         dl->AddCircleFilled(ac, avatarR, c.accent.u32(), 32);
-        const ImVec2 is = ui::textSize(fonts().semibold, m.fontUi, "AY");
-        ui::drawText(dl, fonts().semibold, m.fontUi, {IM_ROUND(ac.x - is.x * 0.5f), IM_ROUND(ac.y - is.y * 0.5f)},
+        const ImVec2 is = ui::textSize(fonts().semibold, m.fontCaption + 0.5f, "AY");
+        ui::drawText(dl, fonts().semibold, m.fontCaption + 0.5f, {IM_ROUND(ac.x - is.x * 0.5f), IM_ROUND(ac.y - is.y * 0.5f)},
                      c.onAccent.u32(), "AY");
         const std::string proj = m_ctx.projectName + " · " + m_ctx.sceneFile;
         const ImVec2 ps = ui::textSize(fonts().regular, m.fontMenu, proj);
@@ -433,7 +433,7 @@ void EditorApp::drawTitleBar() {
 
         // Search (command palette entry point): centered on the window when
         // there is room, otherwise between the left content and the project name.
-        const float searchH = 34.0f;
+        const float searchH = m.fieldHeight;
         float searchW = ImMin(440.0f, vp->Size.x * 0.34f);
         float sx = origin.x + (vp->Size.x - searchW) * 0.5f;
         if (imguiMenus || sx < contentLeft + 24.0f) sx = ImMax(sx, contentLeft + 60.0f);
@@ -478,14 +478,14 @@ void EditorApp::drawToolbar() {
         const float h = m.toolbarControl;
         const ImVec2 origin = ImGui::GetCursorScreenPos();
         ui::dropdownChip("##layout", nullptr, "Layout: Default", h, c.bgPanel.u32(), c.borderControl.u32(),
-                         m.radiusButton, 220.0f);
+                         m.radiusButton, m.layoutChipWidth);
         ImGui::SameLine(0.0f, 16.0f);
         static constexpr std::array<const char*, 2> dims = {"3D", "2D"};
-        if (ui::segmented("##dim", dims, m_ctx.dimension, h, 52.0f) && m_ctx.dimension == 1)
+        if (ui::segmented("##dim", dims, m_ctx.dimension, h, m.segmentWidth) && m_ctx.dimension == 1)
             log::info("The 2D renderer arrives in M1");
 
         // Center: Play, Pause, Step
-        const float playW = 92.0f, sq = 42.0f, gap = 8.0f;
+        const float playW = m.playButtonWidth, sq = m.toolbarSquare, gap = 6.0f;
         const float groupW = playW + gap + sq + gap + sq;
         ImGui::SetCursorScreenPos({vp->Pos.x + (vp->Size.x - groupW) * 0.5f, origin.y});
         if (ui::primaryButton("##play", icons::kPlay, "Play", {playW, h})) log::info("Play mode arrives in M2");
@@ -497,7 +497,7 @@ void EditorApp::drawToolbar() {
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Step Frame (%s)", m_nativeMenus ? "⌥⌘P" : "Ctrl+Alt+P");
 
         // Right: target + Build & Run
-        const float buildW = 132.0f;
+        const float buildW = m.buildButtonWidth;
         const std::string target = "Target: " + m_ctx.targetLabel;
         const float targetW = ui::textSize(fonts().regular, m.fontUi + 0.5f, target).x + 76.0f;
         const float right = vp->Pos.x + vp->Size.x - m.windowPadding * 2.0f;
@@ -541,11 +541,11 @@ void EditorApp::drawStatusBar() {
         dl->AddCircleFilled({x + 4.0f, cy}, 5.0f, c.statusOk.u32());
         x += 18.0f;
         x += textAt(x, "Ready", c.textPrimary.u32()) + 24.0f;
-        ui::drawIcon(dl, icons::kLoaderCircle, {x + 7.0f, cy}, 14.0f, c.textSecondary.u32());
+        ui::drawIcon(dl, icons::kLoaderCircle, {x + 7.0f, cy}, m.iconSize - 1.0f, c.textSecondary.u32());
         x += 24.0f;
         x += textAt(x, "Shaders compiled 4/4", c.textPrimary.u32()) + 14.0f;
-        dl->AddRectFilled({x, cy - 2.5f}, {x + m.progressWidth, cy + 2.5f}, c.bgBadge.u32(), 3.0f);
-        dl->AddRectFilled({x, cy - 2.5f}, {x + m.progressWidth, cy + 2.5f}, c.accent.u32(), 3.0f);
+        dl->AddRectFilled({x, cy - 2.5f}, {x + m.progressWidth, cy + 2.5f}, c.bgBadge.u32(), m.radiusSmall);
+        dl->AddRectFilled({x, cy - 2.5f}, {x + m.progressWidth, cy + 2.5f}, c.accent.u32(), m.radiusSmall);
 
         // Right: git · memory · version (1px dividers)
         const GitStatus::Info gi = m_git.info();
@@ -561,7 +561,7 @@ void EditorApp::drawStatusBar() {
             textAt(rx, s, c.textPrimary.u32());
             if (glyph) {
                 rx -= 22.0f;
-                ui::drawIcon(dl, glyph, {rx + 7.0f, cy}, 14.0f, c.textSecondary.u32());
+                ui::drawIcon(dl, glyph, {rx + 7.0f, cy}, m.iconSize - 1.0f, c.textSecondary.u32());
             }
             if (divider) {
                 rx -= 14.0f;

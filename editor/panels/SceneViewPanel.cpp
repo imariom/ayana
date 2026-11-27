@@ -168,7 +168,7 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     const ThemeMetrics& m = metrics();
     const ImU32 chipBg = c.bgWindow.withAlpha(0.85f).u32();
     const ImU32 chipBorder = c.borderControl.u32();
-    const float pad = 16.0f;
+    const float pad = 12.0f;
     const float h = m.chipHeight;
 
     // --- Top-left view chips ---
@@ -215,7 +215,7 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         dl->AddRect(p0, p1, chipBorder, m.radiusOverlayChip);
         ui::drawText(dl, mono, m.fontMono + 0.5f, {p0.x + 14.0f, IM_ROUND(p0.y + (h - ts.y) * 0.5f)},
                      c.textPrimary.u32(), stats);
-        drawAxisGizmo(ctx, {max.x - pad - 52.0f, min.y + pad + h + 62.0f}, 34.0f);
+        drawAxisGizmo(ctx, {max.x - pad - 46.0f, min.y + pad + h + 54.0f}, 30.0f);
     }
 
     // --- Left tool strip ---
@@ -223,7 +223,7 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         // Shrink the strip so it never runs into the camera hint at the bottom.
         const float stripTop = min.y + pad + h + 14.0f;
         const float stripRoom = (max.y - pad - h - 10.0f) - stripTop;
-        const float bw = ImClamp((stripRoom - 12.0f) / 6.0f, 24.0f, 38.0f);
+        const float bw = ImClamp((stripRoom - 12.0f) / 6.0f, 22.0f, m.toolbarSquare - 4.0f);
         const std::array<const char*, 5> tools = {icons::kPointer, icons::kMove, icons::kRotate, icons::kScale,
                                                   icons::kSquareDashed};
         const std::array<const char*, 5> tips = {"Select (Q)", "Move (W)", "Rotate (E)", "Scale (R)", "Rect (T)"};

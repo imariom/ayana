@@ -65,7 +65,7 @@ bool labeledButton(const char* id, const char* glyph, std::string_view label, Im
     const float fs = m.fontUi + 0.5f;
     const float iconW = glyph ? m.iconSize + 8.0f : 0.0f;
     const ImVec2 ts = textSize(font, fs, label);
-    if (size.x <= 0.0f) size.x = ts.x + iconW + 32.0f;
+    if (size.x <= 0.0f) size.x = ts.x + iconW + 28.0f;
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     if (disabled) ImGui::BeginDisabled();
     const bool pressed = ImGui::InvisibleButton(id, size);
@@ -207,14 +207,14 @@ bool segmented(const char* id, std::span<const char* const> labels, int& selecte
 
 bool checkbox(const char* id, bool& value) {
     const ThemeColors& c = colors();
-    const float size = 18.0f;
+    const float size = metrics().checkboxSize;
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const bool pressed = ImGui::InvisibleButton(id, {size, size});
     if (pressed) value = !value;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 max{pos.x + size, pos.y + size};
     if (value) {
-        dl->AddRectFilled(pos, max, c.accent.u32(), 4.0f);
+        dl->AddRectFilled(pos, max, c.accent.u32(), metrics().radiusSmall);
         // check mark
         const float s = size;
         dl->AddPolyline(std::array{ImVec2{pos.x + s * 0.25f, pos.y + s * 0.52f}, ImVec2{pos.x + s * 0.43f, pos.y + s * 0.70f},
@@ -222,8 +222,8 @@ bool checkbox(const char* id, bool& value) {
                             .data(),
                         3, c.onAccent.u32(), 2.0f);
     } else {
-        dl->AddRectFilled(pos, max, c.bgInput.u32(), 4.0f);
-        dl->AddRect(pos, max, c.borderDashed.u32(), 4.0f);
+        dl->AddRectFilled(pos, max, c.bgInput.u32(), metrics().radiusSmall);
+        dl->AddRect(pos, max, c.borderDashed.u32(), metrics().radiusSmall);
     }
     return pressed;
 }
@@ -283,7 +283,7 @@ bool searchField(const char* id, char* buffer, int bufferSize, const char* hint,
     const ImVec2 max{pos.x + width, pos.y + height};
     dl->AddRectFilled(pos, max, c.bgInput.u32(), m.radiusButton);
     dl->AddRect(pos, max, c.borderControl.u32(), m.radiusButton);
-    drawIcon(dl, icons::kSearch, {pos.x + 18.0f, pos.y + height * 0.5f}, m.iconSize - 1.0f, c.textMuted.u32());
+    drawIcon(dl, icons::kSearch, {pos.x + 15.0f, pos.y + height * 0.5f}, m.iconSize - 1.0f, c.textMuted.u32());
     float keyW = 0.0f;
     if (key) {
         ImFont* font = fonts().mono;
@@ -294,13 +294,13 @@ bool searchField(const char* id, char* buffer, int bufferSize, const char* hint,
         drawText(dl, font, m.fontMono, {kp.x + 8.0f, kp.y + 4.0f}, c.textSecondary.u32(), key);
         keyW += 12.0f;
     }
-    ImGui::SetCursorScreenPos({pos.x + 34.0f, pos.y + 1.0f});
+    ImGui::SetCursorScreenPos({pos.x + 29.0f, pos.y + 1.0f});
     ImGui::PushStyleColor(ImGuiCol_FrameBg, 0);
     ImGui::PushStyleColor(ImGuiCol_Border, 0);
     ImGui::PushStyleColor(ImGuiCol_TextDisabled, c.textMuted.u32());
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.0f, (height - 2.0f - ImGui::GetFontSize()) * 0.5f});
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
-    ImGui::SetNextItemWidth(width - 34.0f - keyW - 8.0f);
+    ImGui::SetNextItemWidth(width - 29.0f - keyW - 8.0f);
     const bool changed = ImGui::InputTextWithHint(id, hint, buffer, static_cast<std::size_t>(bufferSize));
     ImGui::PopStyleVar(2);
     ImGui::PopStyleColor(3);
