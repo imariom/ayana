@@ -1,0 +1,73 @@
+#pragma once
+
+// Lucide icon codepoints (editor/assets/fonts/lucide.ttf, v1.82.0) as UTF-8
+// strings. Draw them with the icon font: see Widgets.h (icon(), iconText()).
+
+namespace ayana::editor::icons {
+
+inline constexpr const char* kBox = "\xee\x81\xa1";
+inline constexpr const char* kCuboid = "\xee\x94\xa4";
+inline constexpr const char* kNetwork = "\xee\x84\xa5";
+inline constexpr const char* kX = "\xee\x86\xb2";
+inline constexpr const char* kPlus = "\xee\x84\xbd";
+inline constexpr const char* kEllipsisVertical = "\xee\x82\xb7";
+inline constexpr const char* kGripVertical = "\xee\x83\xab";
+inline constexpr const char* kFolder = "\xee\x83\x97";
+inline constexpr const char* kFolderOpen = "\xee\x89\x87";
+inline constexpr const char* kSearch = "\xee\x85\x91";
+inline constexpr const char* kPlay = "\xee\x84\xbc";
+inline constexpr const char* kPause = "\xee\x84\xae";
+inline constexpr const char* kStepForward = "\xee\x8f\xaa";
+inline constexpr const char* kChevronDown = "\xee\x81\xad";
+inline constexpr const char* kChevronRight = "\xee\x81\xaf";
+inline constexpr const char* kMaximize = "\xee\x84\x92";
+inline constexpr const char* kLockOpen = "\xee\x84\x8c";
+inline constexpr const char* kCopy = "\xee\x82\x9e";
+inline constexpr const char* kCircleHelp = "\xee\x82\x82";
+inline constexpr const char* kVideo = "\xee\x86\xa5";
+inline constexpr const char* kSun = "\xee\x85\xb8";
+inline constexpr const char* kCloud = "\xee\x82\x88";
+inline constexpr const char* kMountain = "\xee\x88\xb1";
+inline constexpr const char* kWaves = "\xee\x8a\x83";
+inline constexpr const char* kTreePine = "\xee\x8b\xb4";
+inline constexpr const char* kGamepad = "\xee\x83\x9f";
+inline constexpr const char* kHexagon = "\xee\x83\xb3";
+inline constexpr const char* kVolume = "\xee\x86\xaa";
+inline constexpr const char* kSkull = "\xee\x88\xa1";
+inline constexpr const char* kMonitor = "\xee\x84\x9d";
+inline constexpr const char* kLayoutGrid = "\xee\x83\xbf";
+inline constexpr const char* kList = "\xee\x84\x86";
+inline constexpr const char* kUpload = "\xee\x86\x9e";
+inline constexpr const char* kTerminal = "\xee\x86\x81";
+inline constexpr const char* kActivity = "\xee\x80\xb8";
+inline constexpr const char* kPointer = "\xee\x87\x83";
+inline constexpr const char* kMove = "\xee\x84\xa1";
+inline constexpr const char* kRotate = "\xee\x85\x89";
+inline constexpr const char* kScale = "\xee\x8b\xac";
+inline constexpr const char* kSquareDashed = "\xee\x87\x8b";
+inline constexpr const char* kGitBranch = "\xee\x83\xa2";
+inline constexpr const char* kMemoryStick = "\xee\x91\x85";
+inline constexpr const char* kLoaderCircle = "\xee\x84\x8a";
+inline constexpr const char* kHammer = "\xee\x83\xac";
+inline constexpr const char* kTriangleAlert = "\xee\x86\x93";
+inline constexpr const char* kCircleAlert = "\xee\x81\xb7";
+inline constexpr const char* kInfo = "\xee\x83\xb9";
+inline constexpr const char* kShield = "\xee\x85\x98";
+inline constexpr const char* kUser = "\xee\x86\x9f";
+inline constexpr const char* kCircle = "\xee\x81\xb6";
+inline constexpr const char* kSquare = "\xee\x85\xa7";
+inline constexpr const char* kLightbulb = "\xee\x87\x82";
+inline constexpr const char* kCamera = "\xee\x81\xa4";
+inline constexpr const char* kCheck = "\xee\x81\xac";
+inline constexpr const char* kGrid = "\xee\x83\xa9";
+inline constexpr const char* kFile = "\xee\x83\x80";
+inline constexpr const char* kFileCode = "\xee\x83\x83";
+inline constexpr const char* kLayers = "\xee\x94\xa9";
+inline constexpr const char* kSparkles = "\xee\x90\x92";
+inline constexpr const char* kRotateCw = "\xee\x85\x89";
+
+// First/last codepoint used, for building the icon font glyph range.
+inline constexpr unsigned kFirstCodepoint = 0xe038;
+inline constexpr unsigned kLastCodepoint = 0xe529;
+
+} // namespace ayana::editor::icons

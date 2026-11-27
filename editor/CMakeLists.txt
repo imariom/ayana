@@ -1,0 +1,50 @@
+# --- Dear ImGui (docking) as a static library --------------------------------
+add_library(ayana_imgui STATIC
+    ${imgui_SOURCE_DIR}/imgui.cpp
+    ${imgui_SOURCE_DIR}/imgui_draw.cpp
+    ${imgui_SOURCE_DIR}/imgui_tables.cpp
+    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+    ${imgui_SOURCE_DIR}/imgui_demo.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp)
+target_include_directories(ayana_imgui SYSTEM PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
+target_compile_definitions(ayana_imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS)
+target_link_libraries(ayana_imgui PUBLIC SDL3::SDL3-static)
+if(APPLE)
+    target_sources(ayana_imgui PRIVATE ${imgui_SOURCE_DIR}/backends/imgui_impl_metal.mm)
+    target_compile_definitions(ayana_imgui PUBLIC IMGUI_IMPL_METAL_CPP)
+    target_link_libraries(ayana_imgui PUBLIC metal_cpp::metal_cpp "-framework QuartzCore")
+endif()
+ayana_disable_warnings(ayana_imgui)
+
+# --- Editor executable ------------------------------------------------------------
+add_executable(ayana-editor
+    app/main.cpp
+    app/DockChrome.cpp
+    app/EditorApp.cpp
+    app/Fonts.cpp
+    app/SystemInfo.cpp
+    app/Theme.cpp
+    app/Widgets.cpp
+    panels/AssetsPanel.cpp
+    panels/ConsolePanel.cpp
+    panels/HierarchyPanel.cpp
+    panels/InspectorPanel.cpp
+    panels/Panel.cpp
+    panels/SceneViewPanel.cpp)
+if(APPLE)
+    target_sources(ayana-editor PRIVATE app/ImGuiBackendMetal.cpp)
+endif()
+target_link_libraries(ayana-editor PRIVATE ayana::scene ayana_imgui SDL3::SDL3-static)
+ayana_link_backends(ayana-editor)
+ayana_set_warnings(ayana-editor)
+
+ayana_embed_files(ayana-editor
+    NAMESPACE ayana::editor::embedded
+    FILES
+        assets/fonts/Inter-Regular.ttf
+        assets/fonts/Inter-Medium.ttf
+        assets/fonts/Inter-SemiBold.ttf
+        assets/fonts/JetBrainsMono-Regular.ttf
+        assets/fonts/JetBrainsMono-Medium.ttf
+        assets/fonts/SpaceGrotesk-Bold.ttf
+        assets/fonts/lucide.ttf)

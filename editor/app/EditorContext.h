@@ -1,0 +1,48 @@
+#pragma once
+
+#include "Theme.h"
+
+#include <ayana/core/Time.h>
+#include <ayana/platform/InputState.h>
+#include <ayana/render/Camera.h>
+#include <ayana/render/Renderer.h>
+#include <ayana/rhi/Device.h>
+#include <ayana/scene/Scene.h>
+
+#include <functional>
+#include <string>
+
+namespace ayana::editor {
+
+// State shared between the editor shell and its panels.
+struct EditorContext {
+    scene::Scene* scene = nullptr;
+    scene::EntityId selected = scene::kNoEntity;
+
+    rhi::Device* device = nullptr;
+    render::Renderer* renderer = nullptr;
+    render::Camera* camera = nullptr;
+    render::FlyCameraController* fly = nullptr;
+    const platform::InputState* input = nullptr;
+    const FrameTimer* timer = nullptr;
+
+    // Scene viewport (owned by the SceneView panel, rendered by EditorApp).
+    rhi::TextureHandle viewportTexture;
+    u32 viewportWidth = 0;
+    u32 viewportHeight = 0;
+    bool viewportHovered = false;
+    bool flying = false;
+    bool showGrid = true;
+    int activeTool = 0; // Select, Move, Rotate, Scale, Rect
+    int dimension = 0;  // 0 = 3D, 1 = 2D
+
+    std::string projectName = "Sandbox";
+    std::string sceneFile = "Main.scene";
+    std::string targetLabel; // e.g. "macOS · Metal"
+
+    std::function<void(ThemeMode)> setTheme;
+    std::function<void()> resetLayout;
+    std::function<void()> requestQuit;
+};
+
+} // namespace ayana::editor

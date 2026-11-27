@@ -1,0 +1,87 @@
+#pragma once
+
+#include "EditorContext.h"
+#include "ImGuiBackend.h"
+
+#include <ayana/platform/InputState.h>
+#include <ayana/platform/Platform.h>
+#include <ayana/render/Renderer.h>
+#include <ayana/render/Screenshot.h>
+#include <ayana/rhi/Device.h>
+#include <ayana/scene/Scene.h>
+
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace ayana::editor {
+
+class Panel;
+class SceneViewPanel;
+
+struct EditorOptions {
+    std::string screenshotPath;          // --screenshot <file.png>
+    u64 maxFrames = 0;                   // --frames <n>
+    std::optional<ThemeMode> theme;      // --theme dark|light
+    bool defaultLayout = false;          // --default-layout (ignore saved layout)
+    i32 width = 0, height = 0;           // --size WxH (points)
+
+    static EditorOptions parse(int argc, char** argv);
+};
+
+class EditorApp {
+public:
+    explicit EditorApp(EditorOptions options);
+    ~EditorApp();
+    EditorApp(const EditorApp&) = delete;
+    EditorApp& operator=(const EditorApp&) = delete;
+
+    bool init();
+    int run();
+
+private:
+    void frame(f32 dt);
+    void drawUi();
+    void drawTitleBar();
+    void drawMenus();
+    void drawToolbar();
+    void drawStatusBar();
+    void drawDockSpace();
+    void buildDefaultLayout(ImGuiID dockspace, ImVec2 size);
+    void renderFrame();
+    void applyTheme(ThemeMode mode);
+    void loadSettings();
+    void saveSettings() const;
+
+    EditorOptions m_options;
+    std::unique_ptr<platform::Platform> m_platform;
+    std::unique_ptr<platform::Window> m_window;
+    std::unique_ptr<rhi::Device> m_device;
+    std::unique_ptr<rhi::Swapchain> m_swapchain;
+    std::unique_ptr<ImGuiBackend> m_imgui;
+    render::Renderer m_renderer;
+    render::ScreenshotCapture m_screenshot;
+    render::RenderWorld m_world;
+
+    scene::Scene m_scene;
+    render::Camera m_camera;
+    render::FlyCameraController m_fly;
+    platform::InputState m_input;
+    FrameTimer m_timer;
+    EditorContext m_ctx;
+
+    std::vector<std::unique_ptr<Panel>> m_panels;
+    SceneViewPanel* m_sceneView = nullptr;
+    std::vector<platform::Event> m_events;
+
+    std::string m_settingsDir;
+    std::string m_iniPath;
+    bool m_running = true;
+    bool m_resetLayout = false;
+    bool m_layoutBuilt = false;
+    int m_focusFrames = 0; // frames left to select default tabs after a layout reset
+    char m_search[128] = {};
+};
+
+} // namespace ayana::editor

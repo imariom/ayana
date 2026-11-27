@@ -1,0 +1,192 @@
+#include "SceneViewPanel.h"
+
+#include "../app/Fonts.h"
+#include "../app/Icons.h"
+#include "../app/Widgets.h"
+
+#include <ayana/core/Log.h>
+
+#include <imgui_internal.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <format>
+
+namespace ayana::editor {
+
+SceneViewPanel::SceneViewPanel() : Panel("Scene", "Scene", icons::kBox) {}
+SceneViewPanel::~SceneViewPanel() = default;
+
+std::vector<HeaderAction> SceneViewPanel::headerActions() const {
+    return {{icons::kMaximize, "Maximize panel"}, {icons::kEllipsisVertical, "More"}};
+}
+
+void SceneViewPanel::onHeaderAction(EditorContext&, int index) {
+    if (index == 0) log::info("Maximize panel arrives with layout presets (M2)");
+}
+
+void SceneViewPanel::releaseTarget(EditorContext& ctx) {
+    if (ctx.viewportTexture) ctx.device->destroy(ctx.viewportTexture);
+    ctx.viewportTexture = {};
+    ctx.viewportWidth = ctx.viewportHeight = 0;
+}
+
+void SceneViewPanel::ensureTarget(EditorContext& ctx, u32 width, u32 height) {
+    if (ctx.viewportTexture && width == ctx.viewportWidth && height == ctx.viewportHeight) return;
+    releaseTarget(ctx); // deferred destruction keeps in-flight frames valid
+    ctx.viewportTexture = ctx.device->createTexture({.width = width,
+                                                     .height = height,
+                                                     .format = rhi::Format::BGRA8Unorm,
+                                                     .usage = rhi::TextureUsage::RenderTarget |
+                                                              rhi::TextureUsage::Sampled |
+                                                              rhi::TextureUsage::CopySrc,
+                                                     .debugName = "SceneViewport"});
+    ctx.viewportWidth = width;
+    ctx.viewportHeight = height;
+}
+
+void SceneViewPanel::draw(EditorContext& ctx) {
+    const ImVec2 min = ImGui::GetCursorScreenPos();
+    const ImVec2 avail = ImGui::GetContentRegionAvail();
+    if (avail.x < 8.0f || avail.y < 8.0f) return;
+    const ImVec2 scale = ImGui::GetIO().DisplayFramebufferScale;
+    const auto pw = static_cast<u32>(std::lround(avail.x * scale.x));
+    const auto ph = static_cast<u32>(std::lround(avail.y * scale.y));
+    ensureTarget(ctx, pw, ph);
+
+    const ImVec2 max{min.x + avail.x, min.y + avail.y};
+    ImGui::InvisibleButton("##viewport", avail,
+                           ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight |
+                               ImGuiButtonFlags_MouseButtonMiddle);
+    ctx.viewportHovered = ImGui::IsItemHovered();
+    if (ctx.viewportHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) ImGui::SetWindowFocus();
+
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    if (void* tex = ctx.device->nativeTexture(ctx.viewportTexture)) {
+        const ImTextureID id = reinterpret_cast<ImTextureID>(tex);
+        dl->AddImageRounded(id, min, max, {0, 0}, {1, 1}, IM_COL32_WHITE, metrics().radiusPanel - 1.0f,
+                            (ImDrawFlags_RoundBottomLeft | ImDrawFlags_RoundBottomRight));
+    }
+    drawOverlays(ctx, min, max);
+}
+
+void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    const ImU32 chipBg = c.bgWindow.withAlpha(0.85f).u32();
+    const ImU32 chipBorder = c.borderControl.u32();
+    const float pad = 16.0f;
+    const float h = m.chipHeight;
+
+    // --- Top-left view chips ---
+    ImGui::SetCursorScreenPos({min.x + pad, min.y + pad});
+    if (ui::dropdownChip("##persp", nullptr, "Perspective", h, chipBg, chipBorder, m.radiusOverlayChip))
+        ImGui::OpenPopup("##perspMenu");
+    ImGui::SameLine(0.0f, 10.0f);
+    if (ui::dropdownChip("##lit", nullptr, m_lit ? "Lit" : "Unlit", h, chipBg, chipBorder, m.radiusOverlayChip))
+        ImGui::OpenPopup("##litMenu");
+    ImGui::SameLine(0.0f, 10.0f);
+    if (ui::dropdownChip("##gizmos", nullptr, "Gizmos", h, chipBg, chipBorder, m.radiusOverlayChip))
+        ImGui::OpenPopup("##gizmoMenu");
+    ImGui::SameLine(0.0f, 10.0f);
+    ui::dropdownChip("##snap", nullptr, "Snap 0.5", h, chipBg, chipBorder, m.radiusOverlayChip);
+
+    if (ImGui::BeginPopup("##perspMenu")) {
+        ImGui::MenuItem("Perspective", nullptr, true);
+        ImGui::MenuItem("Orthographic", nullptr, false, false);
+        ImGui::EndPopup();
+    }
+    if (ImGui::BeginPopup("##litMenu")) {
+        if (ImGui::MenuItem("Lit", nullptr, m_lit)) m_lit = true;
+        ImGui::MenuItem("Unlit", nullptr, false, false);
+        ImGui::MenuItem("Wireframe", nullptr, false, false);
+        ImGui::EndPopup();
+    }
+    if (ImGui::BeginPopup("##gizmoMenu")) {
+        ImGui::MenuItem("Grid", "G", &ctx.showGrid);
+        ImGui::EndPopup();
+    }
+
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+
+    // --- Top-right stats (mono) ---
+    {
+        const render::RenderStats& st = ctx.renderer->stats();
+        const std::string stats = std::format("{:.0f} fps · {:.1f} ms · {} draws", ctx.timer->framesPerSecond(),
+                                              ctx.timer->smoothedMilliseconds(), st.drawCalls);
+        ImFont* mono = fonts().mono;
+        const ImVec2 ts = ui::textSize(mono, m.fontMono + 0.5f, stats);
+        const ImVec2 p0{max.x - pad - ts.x - 28.0f, min.y + pad};
+        const ImVec2 p1{max.x - pad, min.y + pad + h};
+        dl->AddRectFilled(p0, p1, chipBg, m.radiusOverlayChip);
+        dl->AddRect(p0, p1, chipBorder, m.radiusOverlayChip);
+        ui::drawText(dl, mono, m.fontMono + 0.5f, {p0.x + 14.0f, IM_ROUND(p0.y + (h - ts.y) * 0.5f)},
+                     c.textPrimary.u32(), stats);
+        drawAxisGizmo(ctx, {max.x - pad - 52.0f, min.y + pad + h + 62.0f}, 34.0f);
+    }
+
+    // --- Left tool strip ---
+    {
+        const float bw = 38.0f;
+        const std::array<const char*, 5> tools = {icons::kPointer, icons::kMove, icons::kRotate, icons::kScale,
+                                                  icons::kSquareDashed};
+        const std::array<const char*, 5> tips = {"Select (Q)", "Move (W)", "Rotate (E)", "Scale (R)", "Rect (T)"};
+        const ImVec2 p0{min.x + pad, min.y + pad + h + 14.0f};
+        const float stripH = 6.0f + bw * 6.0f + 6.0f;
+        dl->AddRectFilled(p0, {p0.x + bw + 8.0f, p0.y + stripH}, chipBg, m.radiusButton);
+        dl->AddRect(p0, {p0.x + bw + 8.0f, p0.y + stripH}, chipBorder, m.radiusButton);
+        for (int i = 0; i < 5; ++i) {
+            ImGui::SetCursorScreenPos({p0.x + 4.0f, p0.y + 6.0f + bw * static_cast<float>(i)});
+            ImGui::PushID(i);
+            if (ui::iconButton("##tool", tools[static_cast<std::size_t>(i)], bw, tips[static_cast<std::size_t>(i)],
+                               ctx.activeTool == i))
+                ctx.activeTool = i;
+            ImGui::PopID();
+        }
+        const ImVec2 lp{p0.x + 4.0f, p0.y + 6.0f + bw * 5.0f};
+        const ImVec2 ts = ui::textSize(fonts().semibold, m.fontCaption, "LOC");
+        ui::drawText(dl, fonts().semibold, m.fontCaption, {IM_ROUND(lp.x + (bw - ts.x) * 0.5f), IM_ROUND(lp.y + (bw - ts.y) * 0.5f)},
+                     c.textPrimary.u32(), "LOC");
+    }
+
+    // --- Bottom-left camera hint ---
+    {
+        const std::string hint = std::format("Camera speed {:.1f}× · RMB + WASD to fly", ctx.fly->speedMultiplier());
+        const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi + 0.5f, hint);
+        const ImVec2 p0{min.x + pad, max.y - pad - h};
+        const ImVec2 p1{p0.x + ts.x + 28.0f, max.y - pad};
+        dl->AddRectFilled(p0, p1, chipBg, m.radiusOverlayChip);
+        dl->AddRect(p0, p1, chipBorder, m.radiusOverlayChip);
+        ui::drawText(dl, fonts().regular, m.fontUi + 0.5f, {p0.x + 14.0f, IM_ROUND(p0.y + (h - ts.y) * 0.5f)},
+                     c.textPrimary.u32(), hint);
+    }
+}
+
+void SceneViewPanel::drawAxisGizmo(EditorContext& ctx, ImVec2 center, float radius) {
+    const ThemeColors& c = colors();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const math::mat4 view = ctx.camera->view();
+    struct Axis {
+        math::vec3 dir;
+        ImU32 color;
+        const char* label;
+        float depth = 0;
+        ImVec2 tip{};
+    };
+    std::array<Axis, 3> axes = {Axis{{1, 0, 0}, c.axisX.u32(), "X"}, Axis{{0, 1, 0}, c.axisY.u32(), "Y"},
+                                Axis{{0, 0, 1}, c.axisZ.u32(), "Z"}};
+    for (Axis& a : axes) {
+        const math::vec3 v = math::transformDir(view, a.dir);
+        a.depth = v.z;
+        a.tip = {center.x + v.x * radius, center.y - v.y * radius};
+    }
+    std::sort(axes.begin(), axes.end(), [](const Axis& a, const Axis& b) { return a.depth < b.depth; });
+    for (const Axis& a : axes) {
+        dl->AddLine(center, a.tip, a.color, 2.0f);
+        ui::drawText(dl, fonts().semibold, metrics().fontCaption, {a.tip.x + 4.0f, a.tip.y - 8.0f}, a.color, a.label);
+    }
+    dl->AddCircleFilled(center, 5.0f, c.gizmoCenter.u32());
+}
+
+} // namespace ayana::editor

@@ -1,0 +1,639 @@
+#include "EditorApp.h"
+
+#include "../panels/AssetsPanel.h"
+#include "../panels/ConsolePanel.h"
+#include "../panels/HierarchyPanel.h"
+#include "../panels/InspectorPanel.h"
+#include "../panels/SceneViewPanel.h"
+#include "DockChrome.h"
+#include "Fonts.h"
+#include "Icons.h"
+#include "SystemInfo.h"
+#include "Widgets.h"
+
+#include <ayana/core/Backends.h>
+#include <ayana/core/Log.h>
+#include <ayana/core/Profile.h>
+
+#include <imgui_internal.h>
+
+#include <array>
+#include <cstdlib>
+#include <format>
+#include <fstream>
+#include <string_view>
+
+namespace ayana::editor {
+
+// --- Options -------------------------------------------------------------------------
+
+EditorOptions EditorOptions::parse(int argc, char** argv) {
+    EditorOptions o;
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view a = argv[i];
+        auto next = [&]() -> const char* { return i + 1 < argc ? argv[++i] : ""; };
+        if (a == "--screenshot") o.screenshotPath = next();
+        else if (a == "--frames") o.maxFrames = std::strtoull(next(), nullptr, 10);
+        else if (a == "--theme") o.theme = std::string_view(next()) == "light" ? ThemeMode::Light : ThemeMode::Dark;
+        else if (a == "--default-layout") o.defaultLayout = true;
+        else if (a == "--size") {
+            const std::string_view v = next();
+            const auto x = v.find('x');
+            if (x != std::string_view::npos) {
+                o.width = std::atoi(std::string(v.substr(0, x)).c_str());
+                o.height = std::atoi(std::string(v.substr(x + 1)).c_str());
+            }
+        }
+    }
+    if (!o.screenshotPath.empty()) {
+        if (o.maxFrames == 0) o.maxFrames = 90;
+        o.defaultLayout = true; // deterministic output
+    }
+    return o;
+}
+
+// --- Lifecycle -------------------------------------------------------------------------
+
+EditorApp::EditorApp(EditorOptions options) : m_options(std::move(options)), m_scene(scene::Scene::makeDefault()) {}
+
+EditorApp::~EditorApp() {
+    if (m_device) m_device->waitIdle();
+    if (m_sceneView) m_sceneView->releaseTarget(m_ctx);
+    m_panels.clear();
+    m_renderer.shutdown();
+    if (ImGui::GetCurrentContext()) {
+        m_imgui.reset();
+        ImGui::DestroyContext();
+    }
+    m_swapchain.reset();
+    m_device.reset();
+    m_window.reset();
+    m_platform.reset();
+}
+
+bool EditorApp::init() {
+    registerAllBackends();
+    log::info("Ayana Editor {}", versionString());
+
+    m_platform = platform::createPlatform();
+    const rhi::BackendInfo* backend = rhi::findBackend();
+    if (!m_platform || !backend) return false;
+
+    platform::WindowDesc wd;
+    wd.title = "Ayana Editor";
+    wd.width = m_options.width > 0 ? m_options.width : 1440;
+    wd.height = m_options.height > 0 ? m_options.height : 900;
+    wd.maximized = m_options.screenshotPath.empty() && m_options.width == 0;
+    wd.surface = backend->surface;
+    m_window = m_platform->createWindow(wd);
+    if (!m_window) return false;
+
+    m_device = rhi::createDevice(*backend);
+    i32 pw = 0, ph = 0;
+    m_window->sizeInPixels(pw, ph);
+    m_swapchain = m_device->createSwapchain(
+        {m_window->nativeSurface(), static_cast<u32>(pw), static_cast<u32>(ph), rhi::Format::BGRA8Unorm, true});
+    if (!m_swapchain) return false;
+    if (!m_renderer.init(*m_device, rhi::Format::BGRA8Unorm)) return false;
+
+    m_scene.applyMainCamera(m_camera);
+
+    // --- Dear ImGui ---
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable | ImGuiConfigFlags_NavEnableKeyboard;
+    io.ConfigWindowsMoveFromTitleBarOnly = true;
+    io.ConfigDockingTransparentPayload = true;
+    m_settingsDir = userSettingsDir();
+    m_iniPath = m_settingsDir + "editor-layout.ini";
+    io.IniFilename = m_options.defaultLayout ? nullptr : m_iniPath.c_str();
+    loadSettings();
+    if (m_options.theme) setTheme(*m_options.theme);
+    else setTheme(theme().mode);
+    loadFonts();
+
+    m_imgui = ImGuiBackend::create(*m_platform, *m_window, *m_device);
+    if (!m_imgui) return false;
+
+    // --- Context & panels ---
+    m_ctx.scene = &m_scene;
+    m_ctx.device = m_device.get();
+    m_ctx.renderer = &m_renderer;
+    m_ctx.camera = &m_camera;
+    m_ctx.fly = &m_fly;
+    m_ctx.input = &m_input;
+    m_ctx.timer = &m_timer;
+    m_ctx.targetLabel = std::format("macOS · {}", rhi::toString(m_device->info().backend));
+    m_ctx.setTheme = [this](ThemeMode mode) { applyTheme(mode); };
+    m_ctx.resetLayout = [this] { m_resetLayout = true; };
+    m_ctx.requestQuit = [this] { m_running = false; };
+    for (const scene::Entity& e : m_scene.entities())
+        if (e.meshRenderer) m_ctx.selected = e.id;
+
+    m_panels.push_back(std::make_unique<HierarchyPanel>());
+    auto sceneView = std::make_unique<SceneViewPanel>();
+    m_sceneView = sceneView.get();
+    m_panels.push_back(std::move(sceneView));
+    m_panels.push_back(std::make_unique<PlaceholderPanel>("Game", "Game", icons::kGamepad, "M2 (Play mode)"));
+    m_panels.push_back(std::make_unique<PlaceholderPanel>("Animation", "Animation", icons::kPlay, "M4"));
+    m_panels.push_back(std::make_unique<InspectorPanel>());
+    m_panels.push_back(std::make_unique<AssetsPanel>());
+    m_panels.push_back(std::make_unique<ConsolePanel>());
+    m_panels.push_back(std::make_unique<PlaceholderPanel>("Profiler", "Profiler", icons::kActivity, "M6"));
+
+    log::info("Engine initialized · {} · {}", rhi::toString(m_device->info().backend), m_device->info().adapterName);
+    log::info("Loaded {} with {} objects", m_ctx.sceneFile, m_scene.entities().size());
+    log::info("Tip: hold the right mouse button in the Scene view and use WASD to fly");
+    return true;
+}
+
+int EditorApp::run() {
+    while (m_running) {
+        AYANA_PROFILE_FRAME();
+        frame(m_timer.tick());
+        if (m_options.maxFrames != 0 && m_timer.frameIndex() >= m_options.maxFrames) m_running = false;
+    }
+    if (m_screenshot.pending()) {
+        m_device->waitIdle();
+        m_screenshot.writePng(*m_device, m_options.screenshotPath);
+    }
+    saveSettings();
+    return 0;
+}
+
+// --- Settings --------------------------------------------------------------------------------
+
+void EditorApp::loadSettings() {
+    std::ifstream f(m_settingsDir + "editor-settings.txt");
+    std::string line;
+    while (std::getline(f, line)) {
+        if (line == "theme=light") setTheme(ThemeMode::Light);
+        else if (line == "theme=dark") setTheme(ThemeMode::Dark);
+    }
+}
+
+void EditorApp::saveSettings() const {
+    if (m_settingsDir.empty() || !m_options.screenshotPath.empty()) return;
+    std::ofstream f(m_settingsDir + "editor-settings.txt");
+    f << "theme=" << toString(theme().mode) << "\n";
+}
+
+void EditorApp::applyTheme(ThemeMode mode) {
+    setTheme(mode);
+    log::info("Theme: {}", toString(mode));
+}
+
+// --- Frame -------------------------------------------------------------------------------------
+
+void EditorApp::frame(f32 dt) {
+    AYANA_PROFILE_FUNCTION();
+    // Input
+    m_input.beginFrame();
+    m_events.clear();
+    if (!m_platform->pollEvents(m_events)) m_running = false;
+    const ImGuiIO& io = ImGui::GetIO();
+    for (const platform::Event& e : m_events) {
+        if (e.type == platform::EventType::WindowCloseRequested) m_running = false;
+        const bool isKey = e.type == platform::EventType::KeyDown || e.type == platform::EventType::KeyUp;
+        if (isKey && io.WantTextInput && !m_ctx.flying) continue; // typing into a field
+        m_input.handle(e);
+    }
+
+    // Simulation
+    m_ctx.flying = m_fly.update(m_camera, m_input, dt, m_ctx.viewportHovered || m_ctx.flying);
+    m_window->setRelativeMouseMode(m_ctx.flying);
+    m_scene.update(dt);
+
+    // UI
+    m_imgui->newFrame();
+    ImGui::NewFrame();
+    drawUi();
+    ImGui::Render();
+
+    // GPU
+    renderFrame();
+}
+
+void EditorApp::renderFrame() {
+    i32 pw = 0, ph = 0;
+    m_window->sizeInPixels(pw, ph);
+    m_swapchain->resize(static_cast<u32>(pw), static_cast<u32>(ph));
+
+    m_device->beginFrame();
+    rhi::CommandList* cmd = m_device->beginCommandList();
+
+    if (m_ctx.viewportTexture) {
+        m_scene.buildRenderWorld(m_world);
+        m_world.drawGrid = m_ctx.showGrid;
+        m_world.time = static_cast<f32>(m_timer.totalSeconds());
+        m_renderer.render(*cmd, m_world, m_camera, m_ctx.viewportTexture, m_ctx.viewportWidth, m_ctx.viewportHeight);
+        const rhi::TextureBarrier b[] = {
+            {m_ctx.viewportTexture, rhi::ResourceState::RenderTarget, rhi::ResourceState::ShaderRead}};
+        cmd->barrier(b);
+    }
+
+    const rhi::TextureHandle backbuffer = m_swapchain->acquireNextImage();
+    if (backbuffer) {
+        const ThemeColors& c = colors();
+        const ImVec4 bg = c.bgWindow.vec4();
+        // UNORM swapchain: theme colors are already sRGB-encoded values.
+        const rhi::ColorAttachment color{backbuffer, rhi::LoadOp::Clear, rhi::StoreOp::Store, {bg.x, bg.y, bg.z, 1.0f}};
+        cmd->beginRenderPass({.colors = {&color, 1}, .depth = {}, .debugName = "EditorUI"});
+        m_imgui->render(*cmd, ImGui::GetDrawData());
+        cmd->endRenderPass();
+        const bool lastFrame = m_options.maxFrames != 0 && m_timer.frameIndex() >= m_options.maxFrames;
+        if (lastFrame && !m_options.screenshotPath.empty()) m_screenshot.record(*m_device, *cmd, backbuffer);
+        const rhi::TextureBarrier p[] = {{backbuffer, rhi::ResourceState::RenderTarget, rhi::ResourceState::Present}};
+        cmd->barrier(p);
+        m_device->submit(cmd, {.present = m_swapchain.get()});
+    } else {
+        m_device->submit(cmd);
+    }
+    m_device->endFrame();
+}
+
+// --- UI ---------------------------------------------------------------------------------------
+
+void EditorApp::drawUi() {
+    // Global shortcuts
+    if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Q)) m_running = false;
+    if (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_G, false) && !m_ctx.flying)
+        m_ctx.showGrid = !m_ctx.showGrid;
+
+    drawTitleBar();
+    drawToolbar();
+    drawStatusBar();
+    drawDockSpace();
+}
+
+namespace {
+
+constexpr ImGuiWindowFlags kBarFlags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings |
+                                       ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoScrollWithMouse |
+                                       ImGuiWindowFlags_NoNavFocus;
+
+// Menu popups: STYLE.md "Menus" (radius 10, 6px padding, 28px rows).
+bool beginMenu(const char* label, bool enabled = true) {
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {metrics().menuPadding, metrics().menuPadding});
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {9.0f, metrics().menuRow - metrics().fontMenu});
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, colors().bgHover.u32());
+    ImGui::PushStyleColor(ImGuiCol_TextDisabled, colors().textMuted.u32());
+    const bool open = ImGui::BeginMenu(label, enabled);
+    if (!open) {
+        ImGui::PopStyleColor(2);
+        ImGui::PopStyleVar(3);
+    }
+    return open;
+}
+
+void endMenu() {
+    ImGui::EndMenu();
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(3);
+}
+
+void drawLogo(ImDrawList* dl, ImVec2 pos, float size) {
+    const ThemeColors& c = colors();
+    // "A" mark: accent triangle with a light crossbar (logo.crossbar).
+    const ImVec2 a{pos.x + size * 0.5f, pos.y};
+    const ImVec2 b{pos.x, pos.y + size};
+    const ImVec2 d{pos.x + size, pos.y + size};
+    dl->AddTriangleFilled(a, b, d, c.accent.u32());
+    const ImVec2 hole0{pos.x + size * 0.5f, pos.y + size * 0.42f};
+    dl->AddTriangleFilled(hole0, {pos.x + size * 0.28f, pos.y + size}, {pos.x + size * 0.72f, pos.y + size},
+                          colors().bgWindow.u32());
+    dl->AddLine({pos.x + size * 0.18f, pos.y + size * 0.74f}, {pos.x + size * 0.82f, pos.y + size * 0.74f},
+                c.logoCrossbar.u32(), 2.0f);
+}
+
+} // namespace
+
+void EditorApp::drawTitleBar() {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {12.0f, (m.titleBarHeight - m.fontMenu) * 0.5f});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0f, 0.0f});
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, c.bgWindow.u32());
+    ImGui::PushStyleColor(ImGuiCol_MenuBarBg, c.bgWindow.u32());
+    ImGui::PushFont(fonts().regular, m.fontMenu);
+    const bool open = ImGui::BeginViewportSideBar("##TitleBar", vp, ImGuiDir_Up, m.titleBarHeight,
+                                                  kBarFlags | ImGuiWindowFlags_MenuBar);
+    ImGui::PopStyleVar(3);
+    ImGui::PopStyleColor(2);
+    if (open && ImGui::BeginMenuBar()) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 origin = ImGui::GetWindowPos();
+        const float cy = origin.y + m.titleBarHeight * 0.5f;
+        // Logo + wordmark
+        drawLogo(dl, {origin.x + 20.0f, cy - 12.0f}, 24.0f);
+        const ImVec2 ws = ui::textSize(fonts().heading, m.fontLogo, "Ayana");
+        ui::drawText(dl, fonts().heading, m.fontLogo, {origin.x + 54.0f, IM_ROUND(cy - ws.y * 0.5f)}, c.textPrimary.u32(),
+                     "Ayana");
+        ImGui::SetCursorScreenPos({origin.x + 54.0f + ws.x + 30.0f, IM_ROUND(cy - m.fontMenu * 0.5f - ImGui::GetStyle().FramePadding.y)});
+        drawMenus();
+        const float menusEnd = ImGui::GetCursorScreenPos().x;
+
+        // Search (command palette entry point), between the menus and the project name.
+        const std::string projLabel = m_ctx.projectName + " · " + m_ctx.sceneFile;
+        const float projStart = origin.x + vp->Size.x - 16.0f - 34.0f - 14.0f -
+                                ui::textSize(fonts().regular, m.fontMenu, projLabel).x;
+        const float sx = menusEnd + 60.0f;
+        const float searchW = ImMin(440.0f, projStart - 40.0f - sx);
+        if (searchW > 160.0f) {
+            ImGui::SetCursorScreenPos({sx, cy - 17.0f});
+            ImGui::PushFont(fonts().regular, m.fontUi + 0.5f);
+            if (ui::searchField("##globalsearch", m_search, sizeof(m_search), "Search assets, objects, commands...",
+                                searchW, 34.0f, "⌘ K")) {
+            }
+            ImGui::PopFont();
+        }
+
+        // Right: project · scene, avatar.
+        const float right = origin.x + vp->Size.x - 16.0f;
+        const float avatarR = 17.0f;
+        const ImVec2 ac{right - avatarR, cy};
+        dl->AddCircleFilled(ac, avatarR, c.accent.u32(), 32);
+        const ImVec2 is = ui::textSize(fonts().semibold, m.fontUi, "AY");
+        ui::drawText(dl, fonts().semibold, m.fontUi, {IM_ROUND(ac.x - is.x * 0.5f), IM_ROUND(ac.y - is.y * 0.5f)},
+                     c.onAccent.u32(), "AY");
+        const std::string proj = m_ctx.projectName + " · " + m_ctx.sceneFile;
+        const ImVec2 ps = ui::textSize(fonts().regular, m.fontMenu, proj);
+        ui::drawText(dl, fonts().regular, m.fontMenu, {right - avatarR * 2.0f - 14.0f - ps.x, IM_ROUND(cy - ps.y * 0.5f)},
+                     c.textPrimary.u32(), proj);
+        ImGui::EndMenuBar();
+    }
+    ImGui::PopFont();
+    if (open) ImGui::End();
+    else ImGui::End();
+}
+
+void EditorApp::drawMenus() {
+    const ThemeColors& c = colors();
+    ImGui::PushStyleColor(ImGuiCol_Text, c.textPrimary.u32());
+    if (beginMenu("File")) {
+        ImGui::MenuItem("New Project...", "Ctrl Shift N", false, false);
+        ImGui::MenuItem("Open Project...", "Ctrl O", false, false);
+        ImGui::Separator();
+        ImGui::MenuItem("New Scene", "Ctrl N", false, false);
+        ImGui::MenuItem("Save", "Ctrl S", false, false);
+        ImGui::Separator();
+        if (ImGui::MenuItem("Exit", "Ctrl Q")) m_running = false;
+        endMenu();
+    }
+    if (beginMenu("Edit")) {
+        ImGui::MenuItem("Undo", "Ctrl Z", false, false);
+        ImGui::MenuItem("Redo", "Ctrl Y", false, false);
+        ImGui::Separator();
+        ImGui::MenuItem("Duplicate", "Ctrl D", false, false);
+        ImGui::MenuItem("Delete", "Del", false, false);
+        endMenu();
+    }
+    if (beginMenu("Assets")) {
+        ImGui::MenuItem("Import...", "Ctrl I", false, false);
+        ImGui::MenuItem("Refresh", "Ctrl R", false, false);
+        endMenu();
+    }
+    if (beginMenu("Create")) {
+        ImGui::MenuItem("Empty Object", "Ctrl Shift E", false, false);
+        ImGui::MenuItem("Camera", nullptr, false, false);
+        endMenu();
+    }
+    if (beginMenu("View")) {
+        if (beginMenu("Theme")) {
+            if (ImGui::MenuItem("Dark", nullptr, theme().mode == ThemeMode::Dark)) applyTheme(ThemeMode::Dark);
+            if (ImGui::MenuItem("Light", nullptr, theme().mode == ThemeMode::Light)) applyTheme(ThemeMode::Light);
+            endMenu();
+        }
+        ImGui::MenuItem("Grid", "G", &m_ctx.showGrid);
+        ImGui::Separator();
+        if (ImGui::MenuItem("Reset Layout")) m_resetLayout = true;
+        endMenu();
+    }
+    if (beginMenu("Run")) {
+        ImGui::MenuItem("Play", "Ctrl P", false, false);
+        ImGui::MenuItem("Pause", "Ctrl Shift P", false, false);
+        endMenu();
+    }
+    if (beginMenu("Build")) {
+        ImGui::MenuItem("Build & Run", "Ctrl B", false, false);
+        endMenu();
+    }
+    if (beginMenu("Window")) {
+        for (auto& p : m_panels) ImGui::MenuItem(p->title(), nullptr, &p->open);
+        endMenu();
+    }
+    if (beginMenu("Help")) {
+        if (ImGui::MenuItem("About Ayana"))
+            log::info("Ayana {} · MIT License · Dear ImGui {}", versionString(), ImGui::GetVersion());
+        endMenu();
+    }
+    ImGui::PopStyleColor();
+}
+
+void EditorApp::drawToolbar() {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {m.windowPadding * 2.0f, (m.toolbarHeight - m.toolbarControl) * 0.5f});
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, c.bgWindow.u32());
+    const bool open = ImGui::BeginViewportSideBar("##Toolbar", vp, ImGuiDir_Up, m.toolbarHeight, kBarFlags);
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(2);
+    if (open) {
+        const float h = m.toolbarControl;
+        const ImVec2 origin = ImGui::GetCursorScreenPos();
+        ui::dropdownChip("##layout", nullptr, "Layout: Default", h, c.bgPanel.u32(), c.borderControl.u32(),
+                         m.radiusButton, 220.0f);
+        ImGui::SameLine(0.0f, 16.0f);
+        static constexpr std::array<const char*, 2> dims = {"3D", "2D"};
+        if (ui::segmented("##dim", dims, m_ctx.dimension, h, 52.0f) && m_ctx.dimension == 1)
+            log::info("The 2D renderer arrives in M1");
+
+        // Center: Play, Pause, Step
+        const float playW = 92.0f, sq = 42.0f, gap = 8.0f;
+        const float groupW = playW + gap + sq + gap + sq;
+        ImGui::SetCursorScreenPos({vp->Pos.x + (vp->Size.x - groupW) * 0.5f, origin.y});
+        if (ui::primaryButton("##play", icons::kPlay, "Play", {playW, h})) log::info("Play mode arrives in M2");
+        ImGui::SameLine(0.0f, gap);
+        ui::secondaryButton("##pause", icons::kPause, "", {sq, h}, true);
+        ImGui::SameLine(0.0f, gap);
+        ui::secondaryButton("##step", icons::kStepForward, "", {sq, h}, true);
+
+        // Right: target + Build & Run
+        const float buildW = 132.0f;
+        const std::string target = "Target: " + m_ctx.targetLabel;
+        const float targetW = ui::textSize(fonts().regular, m.fontUi + 0.5f, target).x + 76.0f;
+        const float right = vp->Pos.x + vp->Size.x - m.windowPadding * 2.0f;
+        ImGui::SetCursorScreenPos({right - buildW - 12.0f - targetW, origin.y});
+        const ImVec2 tp = ImGui::GetCursorScreenPos();
+        ui::dropdownChip("##target", nullptr, std::string("     ") + target, h, c.bgPanel.u32(), c.borderControl.u32(),
+                         m.radiusButton, targetW);
+        ImGui::GetWindowDrawList()->AddCircleFilled({tp.x + 20.0f, tp.y + h * 0.5f}, 4.5f, c.statusOk.u32());
+        ImGui::SameLine(0.0f, 12.0f);
+        if (ui::secondaryButton("##build", icons::kHammer, "Build & Run", {buildW, h}))
+            log::info("Build & Run arrives with the packaging pipeline (M5)");
+    }
+    ImGui::End();
+}
+
+void EditorApp::drawStatusBar() {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0f, 0.0f});
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, c.bgWindow.u32());
+    const bool open = ImGui::BeginViewportSideBar("##StatusBar", vp, ImGuiDir_Down, m.statusBarHeight, kBarFlags);
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(2);
+    if (open) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 o = ImGui::GetWindowPos();
+        const float w = ImGui::GetWindowWidth();
+        const float cy = o.y + m.statusBarHeight * 0.5f;
+        dl->AddLine(o, {o.x + w, o.y}, c.borderPanel.u32());
+        ImFont* f = fonts().regular;
+        const float fs = m.fontUi + 0.5f;
+        auto textAt = [&](float x, std::string_view s, ImU32 col) {
+            const ImVec2 ts = ui::textSize(f, fs, s);
+            ui::drawText(dl, f, fs, {x, IM_ROUND(cy - ts.y * 0.5f)}, col, s);
+            return ts.x;
+        };
+        // Left: status + shader task
+        float x = o.x + 22.0f;
+        dl->AddCircleFilled({x + 4.0f, cy}, 5.0f, c.statusOk.u32());
+        x += 18.0f;
+        x += textAt(x, "Ready", c.textPrimary.u32()) + 24.0f;
+        ui::drawIcon(dl, icons::kLoaderCircle, {x + 7.0f, cy}, 14.0f, c.textSecondary.u32());
+        x += 24.0f;
+        x += textAt(x, "Shaders compiled 4/4", c.textPrimary.u32()) + 14.0f;
+        dl->AddRectFilled({x, cy - 2.5f}, {x + m.progressWidth, cy + 2.5f}, c.bgBadge.u32(), 3.0f);
+        dl->AddRectFilled({x, cy - 2.5f}, {x + m.progressWidth, cy + 2.5f}, c.accent.u32(), 3.0f);
+
+        // Right: git · memory · version (1px dividers)
+        const std::string branch = gitBranch();
+        const std::string git = branch.empty() ? "Git: none" : "Git: " + branch;
+        const std::string mem = std::format("Memory {:.0f} MB", static_cast<double>(processMemoryBytes()) / (1024.0 * 1024.0));
+        const std::string ver = std::format("Ayana {}", versionString());
+        float rx = o.x + w - 22.0f;
+        auto rightItem = [&](std::string_view s, const char* glyph, bool divider) {
+            const float tw = ui::textSize(f, fs, s).x;
+            rx -= tw;
+            textAt(rx, s, c.textPrimary.u32());
+            if (glyph) {
+                rx -= 22.0f;
+                ui::drawIcon(dl, glyph, {rx + 7.0f, cy}, 14.0f, c.textSecondary.u32());
+            }
+            if (divider) {
+                rx -= 14.0f;
+                dl->AddLine({rx, cy - 9.0f}, {rx, cy + 9.0f}, c.borderPanel.u32());
+                rx -= 14.0f;
+            }
+        };
+        rightItem(ver, nullptr, true);
+        rightItem(mem, icons::kMemoryStick, true);
+        rightItem(git, icons::kGitBranch, false);
+    }
+    ImGui::End();
+}
+
+void EditorApp::buildDefaultLayout(ImGuiID dockspace, ImVec2 size) {
+    const ThemeMetrics& m = metrics();
+    ImGui::DockBuilderRemoveNode(dockspace);
+    ImGui::DockBuilderAddNode(dockspace, ImGuiDockNodeFlags_DockSpace);
+    ImGui::DockBuilderSetNodeSize(dockspace, size);
+    ImGuiID left = 0, top = 0, center = 0, assets = 0;
+    const ImGuiID inspector =
+        ImGui::DockBuilderSplitNode(dockspace, ImGuiDir_Right, m.inspectorWidth / size.x, nullptr, &left);
+    const ImGuiID bottom = ImGui::DockBuilderSplitNode(left, ImGuiDir_Down, m.bottomDockHeight / size.y, nullptr, &top);
+    const ImGuiID hierarchy =
+        ImGui::DockBuilderSplitNode(top, ImGuiDir_Left, m.hierarchyWidth / (size.x - m.inspectorWidth), nullptr, &center);
+    const ImGuiID console = ImGui::DockBuilderSplitNode(bottom, ImGuiDir_Right, 1.0f - m.assetsShare, nullptr, &assets);
+    auto dock = [&](const char* id, ImGuiID node) {
+        for (auto& p : m_panels)
+            if (std::string_view(p->id()) == id) ImGui::DockBuilderDockWindow(p->windowName().c_str(), node);
+    };
+    // Pre-select a tab in a node (same ID scheme ImGui uses for docked window tabs).
+    auto select = [&](const char* id, ImGuiID node) {
+        for (auto& p : m_panels)
+            if (std::string_view(p->id()) == id)
+                if (ImGuiDockNode* n = ImGui::DockBuilderGetNode(node))
+                    n->SelectedTabId = ImHashStr("#TAB", 4, ImHashStr(p->windowName().c_str()));
+    };
+    dock("Hierarchy", hierarchy);
+    dock("Scene", center);
+    dock("Game", center);
+    dock("Animation", center);
+    dock("Inspector", inspector);
+    dock("Assets", assets);
+    dock("Console", console);
+    dock("Profiler", console);
+    select("Scene", center);
+    select("Console", console);
+    ImGui::DockBuilderFinish(dockspace);
+}
+
+void EditorApp::drawDockSpace() {
+    const ThemeMetrics& m = metrics();
+    ImGuiViewport* vp = ImGui::GetMainViewport();
+    const ImVec2 pos{vp->WorkPos.x + m.windowPadding, vp->WorkPos.y + m.panelGap * 0.5f};
+    const ImVec2 size{vp->WorkSize.x - m.windowPadding * 2.0f, vp->WorkSize.y - m.panelGap * 0.5f - m.windowPadding};
+    ImGui::SetNextWindowPos(pos);
+    ImGui::SetNextWindowSize(size);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0f, 0.0f});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::Begin("##DockHost", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoDocking |
+                     ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus |
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove);
+    ImGui::PopStyleVar(3);
+
+    const ImGuiID dockspace = ImGui::GetID("MainDockSpace");
+    if (m_resetLayout || (!m_layoutBuilt && ImGui::DockBuilderGetNode(dockspace) == nullptr)) {
+        for (auto& p : m_panels) p->open = true;
+        buildDefaultLayout(dockspace, size);
+        m_focusFrames = 2;
+        m_resetLayout = false;
+    }
+    m_layoutBuilt = true;
+
+    // Splitters are the 8 pt gaps between cards: invisible until hovered. Tab
+    // labels are blank (DockChrome draws them), so Text only colors the tab x.
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {ImGui::GetStyle().FramePadding.x, (m.panelHeader - m.fontUi) * 0.5f});
+    // (ImGui paints dock splitters with Border / ResizeGripHovered / ResizeGripActive.)
+    ImGui::PushStyleColor(ImGuiCol_Border, 0);
+    ImGui::PushStyleColor(ImGuiCol_ResizeGripHovered, colors().accent.withAlpha(0.45f).u32());
+    ImGui::PushStyleColor(ImGuiCol_ResizeGripActive, colors().accent.u32());
+    ImGui::PushStyleColor(ImGuiCol_Text, colors().textFaint.u32());
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, colors().bgWindow.u32()); // splitter background
+    ImGui::DockSpace(dockspace, {0.0f, 0.0f}, ImGuiDockNodeFlags_NoWindowMenuButton | ImGuiDockNodeFlags_NoCloseButton);
+    ImGui::PopStyleColor(5);
+    ImGui::PopStyleVar();
+
+    std::vector<Panel*> raw;
+    for (auto& p : m_panels) raw.push_back(p.get());
+    drawDockChrome(dockspace, raw, m_ctx);
+    ImGui::End();
+
+    for (auto& p : m_panels) {
+        if (!p->open) continue;
+        if (p->begin()) p->draw(m_ctx);
+        p->end();
+    }
+    // Newly created windows grab focus; select the default tabs explicitly.
+    if (m_focusFrames > 0) {
+        --m_focusFrames;
+        for (auto& p : m_panels) {
+            const std::string_view id = p->id();
+            if (id == "Console" || id == "Scene") ImGui::SetWindowFocus(p->windowName().c_str());
+        }
+    }
+}
+
+} // namespace ayana::editor

@@ -110,3 +110,12 @@ if(AYANA_BUILD_RENDERER)
     target_include_directories(ayana_stb SYSTEM INTERFACE ${stb_SOURCE_DIR})
     add_library(stb::stb ALIAS ayana_stb)
 endif()
+
+# --- Dear ImGui, docking branch release tag (MIT) ----------------------------
+if(AYANA_BUILD_EDITOR)
+    CPMAddPackage(
+        NAME imgui
+        GITHUB_REPOSITORY ocornut/imgui
+        GIT_TAG v1.93.1-docking
+        DOWNLOAD_ONLY YES)
+endif()

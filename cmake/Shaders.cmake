@@ -44,7 +44,8 @@ function(ayana_add_shaders target)
 
         add_custom_command(
             OUTPUT ${_hdr}
-            COMMAND ${CMAKE_COMMAND} -DINPUT=${_msl} -DOUTPUT=${_hdr} -DNAME=${_ident}
+            COMMAND ${CMAKE_COMMAND} -DINPUT=${_msl} -DOUTPUT=${_hdr}
+                    -DNAMESPACE=ayana::shaders::${_ident} -DNAME=metal
                     -P ${AYANA_SHADER_EMBED_SCRIPT}
             DEPENDS ${_msl} ${AYANA_SHADER_EMBED_SCRIPT}
             COMMENT "Embedding shader ${_name}"
@@ -54,4 +55,31 @@ function(ayana_add_shaders target)
 
     target_sources(${target} PRIVATE ${_headers})
     target_include_directories(${target} PUBLIC ${_outdir})
+endfunction()
+
+# ayana_embed_files(<target> NAMESPACE <ns> FILES <file>...)
+# Embeds arbitrary files (fonts, icons) as constexpr byte arrays. For a file
+# "Inter-Regular.ttf" the header is <ayana/embedded/Inter-Regular.h> and the
+# array is <ns>::Inter_Regular.
+function(ayana_embed_files target)
+    cmake_parse_arguments(ARG "" "NAMESPACE" "FILES" ${ARGN})
+    set(_outdir ${CMAKE_CURRENT_BINARY_DIR}/generated/embedded)
+    set(_headers "")
+    foreach(_file IN LISTS ARG_FILES)
+        get_filename_component(_abs ${_file} ABSOLUTE)
+        get_filename_component(_name ${_file} NAME_WE)
+        string(MAKE_C_IDENTIFIER ${_name} _ident)
+        set(_hdr ${_outdir}/ayana/embedded/${_name}.h)
+        add_custom_command(
+            OUTPUT ${_hdr}
+            COMMAND ${CMAKE_COMMAND} -DINPUT=${_abs} -DOUTPUT=${_hdr}
+                    -DNAMESPACE=${ARG_NAMESPACE} -DNAME=${_ident}
+                    -P ${AYANA_SHADER_EMBED_SCRIPT}
+            DEPENDS ${_abs} ${AYANA_SHADER_EMBED_SCRIPT}
+            COMMENT "Embedding ${_name}"
+            VERBATIM)
+        list(APPEND _headers ${_hdr})
+    endforeach()
+    target_sources(${target} PRIVATE ${_headers})
+    target_include_directories(${target} PRIVATE ${_outdir})
 endfunction()

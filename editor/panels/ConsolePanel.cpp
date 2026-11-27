@@ -1,0 +1,212 @@
+#include "ConsolePanel.h"
+
+#include "../app/Fonts.h"
+#include "../app/Icons.h"
+#include "../app/Widgets.h"
+
+#include <imgui_internal.h>
+
+#include <ctime>
+#include <format>
+#include <string>
+
+namespace ayana::editor {
+
+namespace {
+
+ImU32 levelColor(LogLevel l) {
+    const ThemeColors& c = colors();
+    switch (l) {
+    case LogLevel::Error: return c.statusError.u32();
+    case LogLevel::Warn: return c.statusWarning.u32();
+    case LogLevel::Info: return c.statusInfoText.u32();
+    case LogLevel::Debug: return c.textFaint.u32();
+    }
+    return c.textPrimary.u32();
+}
+
+const char* levelIcon(LogLevel l) {
+    switch (l) {
+    case LogLevel::Error: return icons::kCircleAlert;
+    case LogLevel::Warn: return icons::kTriangleAlert;
+    default: return icons::kInfo;
+    }
+}
+
+std::string timeOfDay(std::chrono::system_clock::time_point tp) {
+    const std::time_t t = std::chrono::system_clock::to_time_t(tp);
+    std::tm tm{};
+    localtime_r(&t, &tm);
+    return std::format("{:02}:{:02}:{:02}", tm.tm_hour, tm.tm_min, tm.tm_sec);
+}
+
+// Filter chip: colored icon + "N label"; toggles `on`.
+void filterChip(const char* id, const char* glyph, ImU32 iconCol, const std::string& label, bool& on) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    const float h = 32.0f;
+    const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi + 0.5f, label);
+    const float w = ts.x + m.iconSize + 34.0f;
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    if (ImGui::InvisibleButton(id, {w, h})) on = !on;
+    const bool hovered = ImGui::IsItemHovered();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(p, {p.x + w, p.y + h}, hovered ? c.bgHover.u32() : (on ? c.bgTabActive.u32() : c.bgPanel.u32()),
+                      m.radiusInput + 1.0f);
+    dl->AddRect(p, {p.x + w, p.y + h}, c.borderControl.u32(), m.radiusInput + 1.0f);
+    const float alpha = on ? 1.0f : 0.45f;
+    ImVec4 ic = ImGui::ColorConvertU32ToFloat4(iconCol);
+    ic.w *= alpha;
+    ui::drawIcon(dl, glyph, {p.x + 12.0f + m.iconSize * 0.5f, p.y + h * 0.5f}, m.iconSize, ImGui::ColorConvertFloat4ToU32(ic));
+    ImVec4 tc = c.textPrimary.vec4();
+    tc.w *= alpha;
+    ui::drawText(dl, fonts().regular, m.fontUi + 0.5f, {p.x + m.iconSize + 22.0f, IM_ROUND(p.y + (h - ts.y) * 0.5f)},
+                 ImGui::ColorConvertFloat4ToU32(tc), label);
+}
+
+} // namespace
+
+ConsolePanel::ConsolePanel() : Panel("Console", "Console", icons::kTerminal) {}
+
+std::vector<HeaderAction> ConsolePanel::headerActions() const { return {{icons::kX, "Close panel"}}; }
+
+void ConsolePanel::onHeaderAction(EditorContext&, int index) {
+    if (index == 0) open = false;
+}
+
+void ConsolePanel::pullNewEntries() {
+    const usize before = m_entries.size();
+    m_lastSequence = Logger::get().ring().copySince(m_lastSequence, m_entries);
+    constexpr usize kMax = 4096;
+    if (m_entries.size() > kMax) m_entries.erase(m_entries.begin(), m_entries.begin() + static_cast<long>(m_entries.size() - kMax));
+    if (m_entries.size() != before) m_scrollToBottom = true;
+}
+
+void ConsolePanel::clear() { m_entries.clear(); }
+
+void ConsolePanel::execute(EditorContext& ctx, const std::string& cmd) {
+    log::info("> {}", cmd);
+    if (cmd == "help") {
+        log::info("Commands: help, clear, theme dark|light, grid on|off, select <name>, quit");
+        log::info("Lua scripting arrives in M1; this prompt will then run Lua too.");
+    } else if (cmd == "clear") {
+        clear();
+    } else if (cmd == "theme dark" || cmd == "theme light") {
+        if (ctx.setTheme) ctx.setTheme(cmd == "theme dark" ? ThemeMode::Dark : ThemeMode::Light);
+    } else if (cmd == "grid on" || cmd == "grid off") {
+        ctx.showGrid = cmd == "grid on";
+    } else if (cmd.rfind("select ", 0) == 0) {
+        const std::string name = cmd.substr(7);
+        ctx.selected = scene::kNoEntity;
+        for (const scene::Entity& e : ctx.scene->entities())
+            if (e.name == name) ctx.selected = e.id;
+        if (ctx.selected == scene::kNoEntity) log::warn("No object named '{}'", name);
+    } else if (cmd == "quit") {
+        if (ctx.requestQuit) ctx.requestQuit();
+    } else {
+        log::warn("Unknown command '{}'. Type 'help'.", cmd);
+    }
+}
+
+void ConsolePanel::draw(EditorContext& ctx) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    pullNewEntries();
+
+    int errors = 0, warnings = 0, infos = 0;
+    for (const LogEntry& e : m_entries) {
+        if (e.level == LogLevel::Error) ++errors;
+        else if (e.level == LogLevel::Warn) ++warnings;
+        else ++infos;
+    }
+
+    // --- Filter chips + Clear ---
+    filterChip("##err", icons::kCircleAlert, c.statusError.u32(), std::format("{} errors", errors), m_showErrors);
+    ImGui::SameLine(0.0f, 8.0f);
+    filterChip("##warn", icons::kTriangleAlert, c.statusWarning.u32(), std::format("{} warnings", warnings), m_showWarnings);
+    ImGui::SameLine(0.0f, 8.0f);
+    filterChip("##info", icons::kInfo, c.statusInfo.u32(), std::format("{} info", infos), m_showInfo);
+    ImGui::SameLine(0.0f, 8.0f);
+    if (ImGui::GetContentRegionAvail().x < 70.0f) ImGui::NewLine();
+    if (ui::secondaryButton("##clear", nullptr, "Clear", {0.0f, 32.0f})) clear();
+    ImGui::Dummy({0, 2.0f});
+
+    // --- Log rows ---
+    const float inputH = 36.0f;
+    {
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        ImGuiWindow* w = ImGui::GetCurrentWindow();
+        ImGui::GetWindowDrawList()->AddLine({w->Pos.x, p.y}, {w->Pos.x + w->Size.x, p.y}, c.borderPanel.u32());
+        ImGui::Dummy({0, 4.0f});
+    }
+    ImGui::BeginChild("##log", {0, -(inputH + 10.0f)}, ImGuiChildFlags_None);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImFont* mono = fonts().mono;
+    const float fs = m.fontMono + 0.5f;
+    const float rowH = m.rowHeight - 1.0f;
+    for (const LogEntry& e : m_entries) {
+        if (e.level == LogLevel::Error && !m_showErrors) continue;
+        if (e.level == LogLevel::Warn && !m_showWarnings) continue;
+        if (e.level <= LogLevel::Info && !m_showInfo) continue;
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const float w = ImGui::GetContentRegionAvail().x;
+        ImGui::Dummy({w, rowH});
+        if (!ImGui::IsItemVisible()) continue;
+        if (e.level == LogLevel::Warn) dl->AddRectFilled(p, {p.x + w, p.y + rowH}, c.statusWarningRowBg.u32(), 4.0f);
+        const float cy = p.y + rowH * 0.5f;
+        ImU32 iconCol = e.level == LogLevel::Error ? c.statusError.u32()
+                        : e.level == LogLevel::Warn ? c.statusWarning.u32()
+                                                    : c.statusInfo.u32();
+        ui::drawIcon(dl, levelIcon(e.level), {p.x + 12.0f, cy}, m.iconSize, iconCol);
+        const char* lvl = toString(e.level);
+        const ImVec2 ls = ui::textSize(mono, fs, lvl);
+        ui::drawText(dl, mono, fs, {p.x + 28.0f, IM_ROUND(cy - ls.y * 0.5f)}, levelColor(e.level), lvl);
+        const std::string ts = timeOfDay(e.time);
+        const ImVec2 tss = ui::textSize(mono, fs, ts);
+        const float msgX = p.x + 28.0f + ui::textSize(mono, fs, "ERROR").x + 10.0f;
+        const float msgMax = p.x + w - tss.x - 16.0f;
+        const ImU32 msgCol = e.level == LogLevel::Warn ? c.statusWarning.u32()
+                             : e.level == LogLevel::Error ? c.statusError.u32()
+                                                          : c.textPrimary.u32();
+        dl->PushClipRect({msgX, p.y}, {msgMax, p.y + rowH}, true);
+        ui::drawText(dl, mono, fs, {msgX, IM_ROUND(cy - ls.y * 0.5f)}, msgCol, e.message);
+        dl->PopClipRect();
+        // Fade long messages into an ellipsis-like gradient edge.
+        const float msgW = ui::textSize(mono, fs, e.message).x;
+        if (msgX + msgW > msgMax)
+            ui::drawText(dl, mono, fs, {msgMax - ui::textSize(mono, fs, "…").x, IM_ROUND(cy - ls.y * 0.5f)}, msgCol, "…");
+        ui::drawText(dl, mono, fs, {p.x + w - tss.x - 4.0f, IM_ROUND(cy - tss.y * 0.5f)}, c.textFaint.u32(), ts);
+    }
+    if (m_scrollToBottom) {
+        ImGui::SetScrollHereY(1.0f);
+        m_scrollToBottom = false;
+    }
+    ImGui::EndChild();
+
+    // --- Command input ---
+    {
+        ImGui::Dummy({0, 2.0f});
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const float w = ImGui::GetContentRegionAvail().x;
+        ImDrawList* wdl = ImGui::GetWindowDrawList();
+        wdl->AddRectFilled(p, {p.x + w, p.y + inputH}, c.bgInput.u32(), m.radiusButton);
+        wdl->AddRect(p, {p.x + w, p.y + inputH}, c.borderControl.u32(), m.radiusButton);
+        ui::drawIcon(wdl, icons::kChevronRight, {p.x + 18.0f, p.y + inputH * 0.5f}, 14.0f, c.textMuted.u32());
+        ImGui::SetCursorScreenPos({p.x + 38.0f, p.y + 1.0f});
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, 0);
+        ImGui::PushStyleColor(ImGuiCol_Border, 0);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.0f, (inputH - 2.0f - m.fontUi) * 0.5f});
+        ImGui::SetNextItemWidth(w - 48.0f);
+        if (ImGui::InputTextWithHint("##cmd", "Run Lua or a console command…", m_command, sizeof(m_command),
+                                     ImGuiInputTextFlags_EnterReturnsTrue)) {
+            std::string cmd = m_command;
+            m_command[0] = 0;
+            if (!cmd.empty()) execute(ctx, cmd);
+            ImGui::SetKeyboardFocusHere(-1);
+        }
+        ImGui::PopStyleVar();
+        ImGui::PopStyleColor(2);
+    }
+}
+
+} // namespace ayana::editor

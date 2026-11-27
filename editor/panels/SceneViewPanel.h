@@ -1,0 +1,34 @@
+#pragma once
+
+#include "Panel.h"
+
+namespace ayana::editor {
+
+// The Scene panel: shows the renderer's offscreen target as an image, sized
+// to the panel in physical pixels, with the viewport overlays from the
+// mockup (view chips, stats, axis gizmo, tool strip, camera hint).
+class SceneViewPanel final : public Panel {
+public:
+    SceneViewPanel();
+    ~SceneViewPanel() override;
+
+    void draw(EditorContext& ctx) override;
+    std::vector<HeaderAction> headerActions() const override;
+    void onHeaderAction(EditorContext& ctx, int index) override;
+    void releaseTarget(EditorContext& ctx);
+
+protected:
+    ImGuiWindowFlags windowFlags() const override {
+        return ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+    }
+    ImVec2 windowPadding() const override { return {0.0f, 0.0f}; }
+
+private:
+    void ensureTarget(EditorContext& ctx, u32 width, u32 height);
+    void drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max);
+    void drawAxisGizmo(EditorContext& ctx, ImVec2 center, float radius);
+
+    bool m_lit = true;
+};
+
+} // namespace ayana::editor
