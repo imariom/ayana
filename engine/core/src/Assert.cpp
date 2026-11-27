@@ -10,6 +10,7 @@ namespace ayana {
 namespace {
 std::atomic<AssertHandler> g_handler{nullptr};
 
+#ifndef NDEBUG
 void breakIntoDebugger() {
 #if defined(_MSC_VER)
     __debugbreak();
@@ -17,6 +18,7 @@ void breakIntoDebugger() {
     __builtin_debugtrap();
 #endif
 }
+#endif
 } // namespace
 
 AssertHandler setAssertHandler(AssertHandler handler) { return g_handler.exchange(handler); }
