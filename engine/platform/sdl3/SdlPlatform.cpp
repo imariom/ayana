@@ -1,0 +1,270 @@
+// SDL3 implementation of the Platform interface.
+
+#include "ayana/core/Log.h"
+#include "ayana/platform/Platform.h"
+
+#include <SDL3/SDL.h>
+
+#include <unordered_map>
+
+namespace ayana::platform {
+namespace {
+
+Key translateScancode(SDL_Scancode sc) {
+    if (sc >= SDL_SCANCODE_A && sc <= SDL_SCANCODE_Z)
+        return static_cast<Key>(static_cast<int>(Key::A) + (sc - SDL_SCANCODE_A));
+    if (sc >= SDL_SCANCODE_1 && sc <= SDL_SCANCODE_9)
+        return static_cast<Key>(static_cast<int>(Key::Num1) + (sc - SDL_SCANCODE_1));
+    if (sc >= SDL_SCANCODE_F1 && sc <= SDL_SCANCODE_F12)
+        return static_cast<Key>(static_cast<int>(Key::F1) + (sc - SDL_SCANCODE_F1));
+    switch (sc) {
+    case SDL_SCANCODE_0: return Key::Num0;
+    case SDL_SCANCODE_ESCAPE: return Key::Escape;
+    case SDL_SCANCODE_RETURN: return Key::Enter;
+    case SDL_SCANCODE_TAB: return Key::Tab;
+    case SDL_SCANCODE_BACKSPACE: return Key::Backspace;
+    case SDL_SCANCODE_SPACE: return Key::Space;
+    case SDL_SCANCODE_DELETE: return Key::Delete;
+    case SDL_SCANCODE_INSERT: return Key::Insert;
+    case SDL_SCANCODE_HOME: return Key::Home;
+    case SDL_SCANCODE_END: return Key::End;
+    case SDL_SCANCODE_PAGEUP: return Key::PageUp;
+    case SDL_SCANCODE_PAGEDOWN: return Key::PageDown;
+    case SDL_SCANCODE_LEFT: return Key::Left;
+    case SDL_SCANCODE_RIGHT: return Key::Right;
+    case SDL_SCANCODE_UP: return Key::Up;
+    case SDL_SCANCODE_DOWN: return Key::Down;
+    case SDL_SCANCODE_LSHIFT: return Key::LeftShift;
+    case SDL_SCANCODE_RSHIFT: return Key::RightShift;
+    case SDL_SCANCODE_LCTRL: return Key::LeftCtrl;
+    case SDL_SCANCODE_RCTRL: return Key::RightCtrl;
+    case SDL_SCANCODE_LALT: return Key::LeftAlt;
+    case SDL_SCANCODE_RALT: return Key::RightAlt;
+    case SDL_SCANCODE_LGUI: return Key::LeftSuper;
+    case SDL_SCANCODE_RGUI: return Key::RightSuper;
+    case SDL_SCANCODE_MINUS: return Key::Minus;
+    case SDL_SCANCODE_EQUALS: return Key::Equals;
+    case SDL_SCANCODE_LEFTBRACKET: return Key::LeftBracket;
+    case SDL_SCANCODE_RIGHTBRACKET: return Key::RightBracket;
+    case SDL_SCANCODE_BACKSLASH: return Key::Backslash;
+    case SDL_SCANCODE_SEMICOLON: return Key::Semicolon;
+    case SDL_SCANCODE_APOSTROPHE: return Key::Apostrophe;
+    case SDL_SCANCODE_COMMA: return Key::Comma;
+    case SDL_SCANCODE_PERIOD: return Key::Period;
+    case SDL_SCANCODE_SLASH: return Key::Slash;
+    case SDL_SCANCODE_GRAVE: return Key::Grave;
+    default: return Key::Unknown;
+    }
+}
+
+Modifiers translateMods(SDL_Keymod m) {
+    return {(m & SDL_KMOD_SHIFT) != 0, (m & SDL_KMOD_CTRL) != 0, (m & SDL_KMOD_ALT) != 0,
+            (m & SDL_KMOD_GUI) != 0};
+}
+
+MouseButton translateMouseButton(Uint8 b) {
+    switch (b) {
+    case SDL_BUTTON_RIGHT: return MouseButton::Right;
+    case SDL_BUTTON_MIDDLE: return MouseButton::Middle;
+    case SDL_BUTTON_X1: return MouseButton::X1;
+    case SDL_BUTTON_X2: return MouseButton::X2;
+    default: return MouseButton::Left;
+    }
+}
+
+class SdlWindow final : public Window {
+public:
+    SdlWindow(SDL_Window* window, SurfaceKind surface) : m_window(window), m_surfaceKind(surface) {
+#if defined(SDL_PLATFORM_APPLE)
+        if (surface == SurfaceKind::MetalLayer) m_metalView = SDL_Metal_CreateView(window);
+#endif
+    }
+
+    ~SdlWindow() override {
+#if defined(SDL_PLATFORM_APPLE)
+        if (m_metalView) SDL_Metal_DestroyView(m_metalView);
+#endif
+        SDL_DestroyWindow(m_window);
+    }
+
+    u32 id() const override { return SDL_GetWindowID(m_window); }
+    void sizeInPoints(i32& w, i32& h) const override { SDL_GetWindowSize(m_window, &w, &h); }
+    void sizeInPixels(i32& w, i32& h) const override { SDL_GetWindowSizeInPixels(m_window, &w, &h); }
+    f32 pixelDensity() const override { return SDL_GetWindowPixelDensity(m_window); }
+    f32 displayScale() const override { return SDL_GetWindowDisplayScale(m_window); }
+    void setTitle(std::string_view title) override { SDL_SetWindowTitle(m_window, std::string(title).c_str()); }
+    void setRelativeMouseMode(bool enabled) override { SDL_SetWindowRelativeMouseMode(m_window, enabled); }
+    void* nativeWindow() const override { return m_window; }
+
+    NativeSurface nativeSurface() const override {
+        NativeSurface s;
+#if defined(SDL_PLATFORM_APPLE)
+        if (m_surfaceKind == SurfaceKind::MetalLayer && m_metalView) {
+            s.kind = SurfaceKind::MetalLayer;
+            s.handle = SDL_Metal_GetLayer(m_metalView);
+        }
+#endif
+        return s;
+    }
+
+private:
+    SDL_Window* m_window = nullptr;
+    SurfaceKind m_surfaceKind = SurfaceKind::None;
+#if defined(SDL_PLATFORM_APPLE)
+    SDL_MetalView m_metalView = nullptr;
+#endif
+};
+
+class SdlPlatform final : public Platform {
+public:
+    SdlPlatform() {
+        SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
+        if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_EVENTS)) {
+            log::error("SDL_Init failed: {}", SDL_GetError());
+            return;
+        }
+        int linked = SDL_GetVersion();
+        log::info("Platform: SDL {}.{}.{}", SDL_VERSIONNUM_MAJOR(linked), SDL_VERSIONNUM_MINOR(linked),
+                  SDL_VERSIONNUM_MICRO(linked));
+    }
+
+    ~SdlPlatform() override {
+        for (auto& [id, pad] : m_gamepads) SDL_CloseGamepad(pad);
+        SDL_Quit();
+    }
+
+    std::string_view name() const override { return "sdl3"; }
+
+    std::unique_ptr<Window> createWindow(const WindowDesc& desc) override {
+        SDL_WindowFlags flags = 0;
+        if (desc.resizable) flags |= SDL_WINDOW_RESIZABLE;
+        if (desc.highDpi) flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
+        if (desc.maximized) flags |= SDL_WINDOW_MAXIMIZED;
+        if (desc.surface == SurfaceKind::MetalLayer) flags |= SDL_WINDOW_METAL;
+        SDL_Window* w = SDL_CreateWindow(desc.title.c_str(), desc.width, desc.height, flags);
+        if (!w) {
+            log::error("SDL_CreateWindow failed: {}", SDL_GetError());
+            return nullptr;
+        }
+        return std::make_unique<SdlWindow>(w, desc.surface);
+    }
+
+    void setNativeEventHook(NativeEventHook hook) override { m_hook = std::move(hook); }
+
+    bool pollEvents(std::vector<Event>& out) override {
+        bool running = true;
+        SDL_Event se;
+        while (SDL_PollEvent(&se)) {
+            if (m_hook) m_hook(&se);
+            Event e;
+            switch (se.type) {
+            case SDL_EVENT_QUIT:
+                e.type = EventType::Quit;
+                running = false;
+                break;
+            case SDL_EVENT_WINDOW_CLOSE_REQUESTED: e.type = EventType::WindowCloseRequested; break;
+            case SDL_EVENT_WINDOW_RESIZED: e.type = EventType::WindowResized; break;
+            case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: e.type = EventType::WindowPixelSizeChanged; break;
+            case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED: e.type = EventType::WindowScaleChanged; break;
+            case SDL_EVENT_WINDOW_FOCUS_GAINED: e.type = EventType::WindowFocusGained; break;
+            case SDL_EVENT_WINDOW_FOCUS_LOST: e.type = EventType::WindowFocusLost; break;
+            case SDL_EVENT_KEY_DOWN:
+            case SDL_EVENT_KEY_UP:
+                e.type = se.type == SDL_EVENT_KEY_DOWN ? EventType::KeyDown : EventType::KeyUp;
+                e.windowId = se.key.windowID;
+                e.key = translateScancode(se.key.scancode);
+                e.repeat = se.key.repeat;
+                e.mods = translateMods(se.key.mod);
+                break;
+            case SDL_EVENT_MOUSE_MOTION:
+                e.type = EventType::MouseMove;
+                e.windowId = se.motion.windowID;
+                e.x = se.motion.x;
+                e.y = se.motion.y;
+                e.dx = se.motion.xrel;
+                e.dy = se.motion.yrel;
+                break;
+            case SDL_EVENT_MOUSE_BUTTON_DOWN:
+            case SDL_EVENT_MOUSE_BUTTON_UP:
+                e.type = se.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? EventType::MouseButtonDown
+                                                                : EventType::MouseButtonUp;
+                e.windowId = se.button.windowID;
+                e.mouseButton = translateMouseButton(se.button.button);
+                e.x = se.button.x;
+                e.y = se.button.y;
+                break;
+            case SDL_EVENT_MOUSE_WHEEL:
+                e.type = EventType::MouseWheel;
+                e.windowId = se.wheel.windowID;
+                e.wheelX = se.wheel.x;
+                e.wheelY = se.wheel.y;
+                break;
+            case SDL_EVENT_GAMEPAD_ADDED:
+                if (SDL_Gamepad* pad = SDL_OpenGamepad(se.gdevice.which)) {
+                    m_gamepads[se.gdevice.which] = pad;
+                    log::info("Gamepad connected: {}", SDL_GetGamepadName(pad));
+                }
+                e.type = EventType::GamepadAdded;
+                e.gamepadId = se.gdevice.which;
+                break;
+            case SDL_EVENT_GAMEPAD_REMOVED:
+                if (auto it = m_gamepads.find(se.gdevice.which); it != m_gamepads.end()) {
+                    SDL_CloseGamepad(it->second);
+                    m_gamepads.erase(it);
+                    log::info("Gamepad disconnected");
+                }
+                e.type = EventType::GamepadRemoved;
+                e.gamepadId = se.gdevice.which;
+                break;
+            case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+            case SDL_EVENT_GAMEPAD_BUTTON_UP:
+                if (se.gbutton.button >= static_cast<Uint8>(GamepadButton::Count)) break;
+                e.type = se.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ? EventType::GamepadButtonDown
+                                                                  : EventType::GamepadButtonUp;
+                e.gamepadId = se.gbutton.which;
+                e.gamepadButton = static_cast<GamepadButton>(se.gbutton.button);
+                break;
+            case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+                if (se.gaxis.axis >= static_cast<Uint8>(GamepadAxis::Count)) break;
+                e.type = EventType::GamepadAxisMoved;
+                e.gamepadId = se.gaxis.which;
+                e.gamepadAxis = static_cast<GamepadAxis>(se.gaxis.axis);
+                e.axisValue = se.gaxis.value < 0 ? static_cast<f32>(se.gaxis.value) / 32768.0f
+                                                 : static_cast<f32>(se.gaxis.value) / 32767.0f;
+                break;
+            default: break;
+            }
+            if (se.type >= SDL_EVENT_WINDOW_FIRST && se.type <= SDL_EVENT_WINDOW_LAST) {
+                e.windowId = se.window.windowID;
+                e.width = se.window.data1;
+                e.height = se.window.data2;
+            }
+            if (e.type != EventType::None) out.push_back(e);
+        }
+        return running;
+    }
+
+    u64 ticksNanoseconds() const override { return SDL_GetTicksNS(); }
+
+    void setClipboardText(std::string_view text) override { SDL_SetClipboardText(std::string(text).c_str()); }
+
+    std::string clipboardText() const override {
+        char* t = SDL_GetClipboardText();
+        std::string s = t ? t : "";
+        SDL_free(t);
+        return s;
+    }
+
+private:
+    NativeEventHook m_hook;
+    std::unordered_map<SDL_JoystickID, SDL_Gamepad*> m_gamepads;
+};
+
+std::unique_ptr<Platform> createSdlPlatform() { return std::make_unique<SdlPlatform>(); }
+
+} // namespace
+} // namespace ayana::platform
+
+extern "C" void ayana_register_ayana_platform_sdl3() {
+    ayana::platform::registerPlatform("sdl3", &ayana::platform::createSdlPlatform);
+}

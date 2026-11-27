@@ -1,0 +1,41 @@
+#pragma once
+
+#include "ayana/platform/Event.h"
+
+#include <array>
+
+namespace ayana::platform {
+
+// Polled input state built from events. Call beginFrame() before feeding a
+// frame's events, then query.
+class InputState {
+public:
+    void beginFrame();
+    void handle(const Event& e);
+
+    bool keyDown(Key k) const { return m_keys[static_cast<usize>(k)]; }
+    bool keyPressed(Key k) const { return m_pressed[static_cast<usize>(k)]; }
+    bool mouseDown(MouseButton b) const { return m_mouse[static_cast<usize>(b)]; }
+    bool mousePressed(MouseButton b) const { return m_mousePressed[static_cast<usize>(b)]; }
+    f32 mouseX() const { return m_mouseX; }
+    f32 mouseY() const { return m_mouseY; }
+    f32 mouseDeltaX() const { return m_deltaX; }
+    f32 mouseDeltaY() const { return m_deltaY; }
+    f32 wheelY() const { return m_wheelY; }
+    f32 gamepadAxis(GamepadAxis a) const { return m_axes[static_cast<usize>(a)]; }
+    bool gamepadDown(GamepadButton b) const { return m_pad[static_cast<usize>(b)]; }
+
+    // Releases every key and button (e.g. when the window loses focus).
+    void releaseAll();
+
+private:
+    std::array<bool, static_cast<usize>(Key::Count)> m_keys{};
+    std::array<bool, static_cast<usize>(Key::Count)> m_pressed{};
+    std::array<bool, static_cast<usize>(MouseButton::Count)> m_mouse{};
+    std::array<bool, static_cast<usize>(MouseButton::Count)> m_mousePressed{};
+    std::array<bool, static_cast<usize>(GamepadButton::Count)> m_pad{};
+    std::array<f32, static_cast<usize>(GamepadAxis::Count)> m_axes{};
+    f32 m_mouseX = 0, m_mouseY = 0, m_deltaX = 0, m_deltaY = 0, m_wheelY = 0;
+};
+
+} // namespace ayana::platform

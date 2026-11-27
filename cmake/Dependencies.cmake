@@ -32,3 +32,19 @@ if(AYANA_ENABLE_TRACY)
         ayana_disable_warnings(TracyClient)
     endif()
 endif()
+
+# --- SDL3 (zlib) -------------------------------------------------------------
+if(AYANA_BUILD_PLATFORM)
+    CPMAddPackage(
+        NAME SDL3
+        GITHUB_REPOSITORY libsdl-org/SDL
+        GIT_TAG release-3.4.20
+        OPTIONS
+            "SDL_SHARED OFF"
+            "SDL_STATIC ON"
+            "SDL_TEST_LIBRARY OFF"
+            "SDL_TESTS OFF"
+            "SDL_EXAMPLES OFF"
+            "SDL_INSTALL OFF"
+            "SDL_WERROR OFF")
+endif()
