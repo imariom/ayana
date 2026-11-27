@@ -56,10 +56,10 @@ foreach(_mod_dir IN LISTS AYANA_EXTERNAL_MODULES)
     add_subdirectory(${_mod_dir} ${CMAKE_BINARY_DIR}/external/${_mod_name})
 endforeach()
 
-if(AYANA_BUILD_RENDERER AND AYANA_BUILD_PLAYER AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/runtime/CMakeLists.txt)
+if(AYANA_BUILD_RENDERER AND AYANA_BUILD_PLAYER)
     add_subdirectory(runtime)
 endif()
-if(AYANA_BUILD_RENDERER AND AYANA_BUILD_EDITOR AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/editor/CMakeLists.txt)
+if(AYANA_BUILD_RENDERER AND AYANA_BUILD_EDITOR)
     add_subdirectory(editor)
 endif()
 

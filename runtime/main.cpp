@@ -78,6 +78,7 @@ int main(int argc, char** argv) {
 
     std::vector<platform::Event> events;
     bool running = true;
+    int exitCode = 0;
     f64 titleTimer = 0.0;
     while (running) {
         AYANA_PROFILE_FRAME();
@@ -114,7 +115,7 @@ int main(int argc, char** argv) {
         if (options.maxFrames != 0 && timer.frameIndex() >= options.maxFrames) {
             if (screenshot.pending()) {
                 device->waitIdle();
-                screenshot.writePng(*device, options.screenshotPath);
+                if (!screenshot.writePng(*device, options.screenshotPath)) exitCode = 1;
             }
             running = false;
         }
@@ -128,5 +129,5 @@ int main(int argc, char** argv) {
     }
     device->waitIdle();
     renderer.shutdown();
-    return 0;
+    return exitCode;
 }

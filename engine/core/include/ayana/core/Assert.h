@@ -38,8 +38,14 @@ void assertFailed(const char* expr, const char* message,
 #define AYANA_ASSERT(cond, msg) AYANA_VERIFY(cond, msg)
 #endif
 
+#if defined(_MSC_VER) && !defined(__clang__)
+#define AYANA_DETAIL_UNREACHABLE() __assume(0)
+#else
+#define AYANA_DETAIL_UNREACHABLE() __builtin_unreachable()
+#endif
+
 #define AYANA_UNREACHABLE()                                                                                  \
     do {                                                                                                     \
         ::ayana::detail::assertFailed("unreachable", "reached code marked unreachable");                    \
-        __builtin_unreachable();                                                                             \
+        AYANA_DETAIL_UNREACHABLE();                                                                          \
     } while (false)

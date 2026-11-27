@@ -154,12 +154,16 @@ int EditorApp::run() {
         frame(m_timer.tick());
         if (m_options.maxFrames != 0 && m_timer.frameIndex() >= m_options.maxFrames) m_running = false;
     }
+    int exitCode = 0;
     if (m_screenshot.pending()) {
         m_device->waitIdle();
-        m_screenshot.writePng(*m_device, m_options.screenshotPath);
+        if (!m_screenshot.writePng(*m_device, m_options.screenshotPath)) exitCode = 1;
+    } else if (!m_options.screenshotPath.empty()) {
+        log::error("No frame was captured for {}", m_options.screenshotPath);
+        exitCode = 1;
     }
     saveSettings();
-    return 0;
+    return exitCode;
 }
 
 // --- Settings --------------------------------------------------------------------------------
