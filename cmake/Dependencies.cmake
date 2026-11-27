@@ -113,9 +113,12 @@ endif()
 
 # --- Dear ImGui, docking branch release tag (MIT) ----------------------------
 if(AYANA_BUILD_EDITOR)
+    # One small local patch (docs/DECISIONS.md D-016): a callback that lets the
+    # editor give dock splitters per-panel limits, so dragging stops smoothly.
     CPMAddPackage(
         NAME imgui
         GITHUB_REPOSITORY ocornut/imgui
         GIT_TAG v1.93.1-docking
-        DOWNLOAD_ONLY YES)
+        DOWNLOAD_ONLY YES
+        PATCHES ${CMAKE_CURRENT_LIST_DIR}/patches/imgui-dock-splitter-limits.patch)
 endif()

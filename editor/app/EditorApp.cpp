@@ -44,6 +44,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-click-search") o.debugClickSearch = true;
         else if (a == "--no-native-menus") o.nativeMenus = false;
         else if (a == "--debug-dock-sizes") o.debugDockSizes = true;
+        else if (a == "--debug-drag-splitter") o.debugDragSplitter = true;
         else if (a == "--size") {
             const std::string_view v = next();
             const auto x = v.find('x');
@@ -269,6 +270,7 @@ void EditorApp::frame(f32 dt) {
 
     // UI
     m_imgui->newFrame();
+    if (m_options.debugDragSplitter) debugDragSplitter(m_timer.frameIndex());
     ImGui::NewFrame();
     drawUi();
     ImGui::Render();
@@ -643,6 +645,40 @@ void EditorApp::buildDefaultLayout(ImGuiID dockspace, ImVec2 size) {
         dock("Assets", floating);
         dock("Profiler", floating);
         ImGui::DockBuilderFinish(floating);
+    }
+}
+
+void EditorApp::debugDragSplitter(u64 frame) {
+    // Drags the splitter right of the Hierarchy 600 pt to the right over 20
+    // frames, then releases. Mouse input is queued straight into Dear ImGui
+    // (SDL reads the real cursor), so this exercises ImGui's own splitter code.
+    // The Hierarchy must stop at its 520 pt maximum without ever overshooting.
+    ImGuiWindow* w = ImGui::FindWindowByName("###Hierarchy");
+    if (!w || !w->DockNode) return;
+    ImGuiDockNode* node = w->DockNode;
+    static float startX = 0.0f, y = 0.0f, maxSeen = 0.0f;
+    ImGuiIO& io = ImGui::GetIO();
+    if (frame == 20) {
+        startX = node->Pos.x + node->Size.x + ImGui::GetStyle().DockingSeparatorSize * 0.5f;
+        y = node->Pos.y + node->Size.y * 0.5f;
+    }
+    if (frame >= 20 && frame < 46) {
+        const float x = frame < 24 ? startX : startX + 30.0f * static_cast<float>(frame - 23);
+        io.AddMousePosEvent(x, y);
+    }
+    if (frame == 22) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    if (frame == 46) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    if (frame >= 22 && frame <= 50) {
+        maxSeen = ImMax(maxSeen, node->Size.x);
+        log::info("drag frame {:>2}: mouse x {:>6.0f}  Hierarchy width {:.1f}", frame, io.MousePos.x, node->Size.x);
+    }
+    if (frame == 50) {
+        log::info("drag result: max width seen {:.1f} (limit 520)", maxSeen);
+        ImGuiDockNode* parent = node->ParentNode;
+        if (parent && parent->ChildNodes[1])
+            log::info("drag context: split width {:.0f}, other side {:.0f} (central={}), viewport width {:.0f}",
+                      parent->Size.x, parent->ChildNodes[1]->Size.x, parent->ChildNodes[1]->IsCentralNode(),
+                      ImGui::GetMainViewport()->Size.x);
     }
 }
 

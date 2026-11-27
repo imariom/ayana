@@ -7,7 +7,7 @@ pinned in `cmake/Dependencies.cmake`; vendored files live in the paths listed.
 |---|---|---|---|---|
 | [CPM.cmake](https://github.com/cpm-cmake/CPM.cmake) | v0.43.2 (vendored `cmake/CPM.cmake`) | MIT | Dependency fetching | No |
 | [SDL3](https://github.com/libsdl-org/SDL) | `release-3.4.20` | zlib | Window, input, gamepad | Yes |
-| [Dear ImGui](https://github.com/ocornut/imgui) | `v1.93.1-docking` | MIT | Editor UI | Editor only |
+| [Dear ImGui](https://github.com/ocornut/imgui) | `v1.93.1-docking` + `cmake/patches/imgui-dock-splitter-limits.patch` (see D-016) | MIT | Editor UI | Editor only |
 | [metal-cpp](https://developer.apple.com/metal/cpp/) | `metal-cpp_26.zip`, SHA256 `4df3c078…a3a4` | Apache-2.0 | Metal C++ bindings | Yes (headers) |
 | [Slang](https://github.com/shader-slang/slang) | v2026.23 prebuilt, SHA256 per host | Apache-2.0 WITH LLVM-exception | Shader compiler (build time) | No |
 | [stb](https://github.com/nothings/stb) (`stb_image_write.h`) | commit `6b5799b` | MIT or public domain | PNG screenshots | Yes |

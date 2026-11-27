@@ -347,23 +347,23 @@ bool snapshotChrome(SDL_Window* window, const std::string& path) {
     }
 }
 
-void postClick(SDL_Window* window, float x, float y) {
+void postMouse(SDL_Window* window, int phase, float x, float y) {
     NSWindow* w = nsWindow(window);
     if (!w) return;
+    static const NSEventType types[] = {NSEventTypeMouseMoved, NSEventTypeLeftMouseDown, NSEventTypeLeftMouseDragged,
+                                        NSEventTypeLeftMouseUp};
+    const NSEventType type = types[phase & 3];
     const NSPoint loc = NSMakePoint(x, w.contentView.bounds.size.height - y);
-    const NSTimeInterval t = [NSProcessInfo processInfo].systemUptime;
-    for (NSEventType type : {NSEventTypeLeftMouseDown, NSEventTypeLeftMouseUp}) {
-        NSEvent* e = [NSEvent mouseEventWithType:type
-                                        location:loc
-                                   modifierFlags:0
-                                       timestamp:t
-                                    windowNumber:w.windowNumber
-                                         context:nil
-                                     eventNumber:0
-                                      clickCount:1
-                                        pressure:type == NSEventTypeLeftMouseDown ? 1.0f : 0.0f];
-        [NSApp postEvent:e atStart:NO];
-    }
+    NSEvent* e = [NSEvent mouseEventWithType:type
+                                    location:loc
+                               modifierFlags:0
+                                   timestamp:[NSProcessInfo processInfo].systemUptime
+                                windowNumber:w.windowNumber
+                                     context:nil
+                                 eventNumber:0
+                                  clickCount:1
+                                    pressure:(type == NSEventTypeLeftMouseDown || type == NSEventTypeLeftMouseDragged) ? 1.0f : 0.0f];
+    [NSApp postEvent:e atStart:NO];
 }
 
 bool setMenuBar(const std::vector<MenuItem>& menus, const AppMenuInfo& app) {

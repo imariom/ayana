@@ -16,7 +16,7 @@ void disableIntegratedTitleBar(SDL_Window* window);
 float titleBarLeftInset(SDL_Window* window);
 void setDragRegion(SDL_Window* window, const RectF& drag, const std::vector<RectF>& interactive);
 bool snapshotChrome(SDL_Window* window, const std::string& path);
-void postClick(SDL_Window* window, float x, float y);
+void postMouse(SDL_Window* window, int phase, float x, float y); // 0 move, 1 down, 2 drag, 3 up
 bool setMenuBar(const std::vector<MenuItem>& menus, const AppMenuInfo& app);
 
 } // namespace ayana::platform::cocoa

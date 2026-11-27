@@ -67,8 +67,14 @@ public:
     virtual void setTitleBarDragRegion(const RectF& /*drag*/, const std::vector<RectF>& /*interactive*/) {}
     // Debug aid: write the native window frame (title bar, system buttons) to a PNG.
     virtual bool snapshotNativeChrome(const std::string& /*pngPath*/) { return false; }
-    // Debug aid: post a synthetic left click at a point (points, top-left origin).
-    virtual void postTestClick(float /*x*/, float /*y*/) {}
+    // Debug aid: post synthetic left-button mouse events at a point (points,
+    // top-left origin) through the OS event queue.
+    enum class TestMouse : u8 { Move, Down, Drag, Up };
+    virtual void postTestMouse(TestMouse /*phase*/, float /*x*/, float /*y*/) {}
+    void postTestClick(float x, float y) {
+        postTestMouse(TestMouse::Down, x, y);
+        postTestMouse(TestMouse::Up, x, y);
+    }
     virtual void setRelativeMouseMode(bool enabled) = 0;
     virtual NativeSurface nativeSurface() const = 0;
     // The platform library's own window object (SDL_Window* for the SDL3 backend).

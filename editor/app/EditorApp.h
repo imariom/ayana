@@ -32,6 +32,7 @@ struct EditorOptions {
     std::string debugChromePath;         // --debug-chrome <png>: snapshot the native title bar
     bool debugClickSearch = false;       // --debug-click-search: post a click on the search field
     bool nativeMenus = true;
+    bool debugDragSplitter = false;      // --debug-drag-splitter: drag the Hierarchy splitter past its limit
     bool debugDockSizes = false;         // --debug-dock-sizes: stress the panel limits, log sizes at exit             // --no-native-menus: draw menus in the window (as on Windows/Linux)
 
     static EditorOptions parse(int argc, char** argv);
@@ -59,6 +60,7 @@ private:
     void renderThumbnails(rhi::CommandList& cmd);
     void updateWindowMinimumSize(ImVec2 dockMin);
     void logDockSizes() const;
+    void debugDragSplitter(u64 frame);
     void applyTheme(ThemeMode mode);
     std::vector<platform::MenuItem> buildMenuModel();
     void drawImGuiMenus();

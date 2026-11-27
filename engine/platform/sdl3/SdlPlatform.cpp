@@ -122,7 +122,9 @@ public:
         if (m_integratedTitleBar) cocoa::setDragRegion(m_window, drag, interactive);
     }
     bool snapshotNativeChrome(const std::string& path) override { return cocoa::snapshotChrome(m_window, path); }
-    void postTestClick(float x, float y) override { cocoa::postClick(m_window, x, y); }
+    void postTestMouse(TestMouse phase, float x, float y) override {
+        cocoa::postMouse(m_window, static_cast<int>(phase), x, y);
+    }
 #endif
 
     NativeSurface nativeSurface() const override {

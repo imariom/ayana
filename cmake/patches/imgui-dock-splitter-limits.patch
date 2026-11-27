@@ -1,0 +1,44 @@
+--- a/imgui_internal.h
++++ b/imgui_internal.h
+@@ -4020,6 +4020,14 @@
+     IMGUI_API void          DockBuilderCopyNode(ImGuiID src_node_id, ImGuiID dst_node_id, ImVector<ImGuiID>* out_node_remap_pairs);
+     IMGUI_API void          DockBuilderCopyWindowSettings(const char* src_name, const char* dst_name);
+     IMGUI_API void          DockBuilderFinish(ImGuiID node_id);
++
++    // [Ayana patch] Per-node splitter limits. Called while a dock splitter is
++    // processed, after Dear ImGui computed the minimum size of each side from
++    // style.WindowMinSize. The callback may raise *min_size_0 / *min_size_1 so
++    // dragging stops smoothly at application-defined minimum/maximum sizes
++    // (child 0 maximum = available size - *min_size_1).
++    typedef void (*DockSplitterLimitsCallback)(ImGuiDockNode* node, ImGuiAxis axis, float* min_size_0, float* min_size_1, void* user_data);
++    IMGUI_API void          SetDockSplitterLimitsCallback(DockSplitterLimitsCallback callback, void* user_data);
+ 
+     // [EXPERIMENTAL] Focus Scope
+     // This is generally used to identify a unique input location (for e.g. a selection set)
+--- a/imgui.cpp
++++ b/imgui.cpp
+@@ -20756,6 +20756,15 @@
+             DockNodeTreeUpdateSplitterFindTouchingNode(node->ChildNodes[1], axis, side, touching_nodes);
+ }
+ 
++// [Ayana patch] see SetDockSplitterLimitsCallback() in imgui_internal.h.
++static ImGui::DockSplitterLimitsCallback GDockSplitterLimitsCallback = NULL;
++static void* GDockSplitterLimitsUserData = NULL;
++void ImGui::SetDockSplitterLimitsCallback(DockSplitterLimitsCallback callback, void* user_data)
++{
++    GDockSplitterLimitsCallback = callback;
++    GDockSplitterLimitsUserData = user_data;
++}
++
+ // (Depth-First, Pre-Order)
+ void ImGui::DockNodeTreeUpdateSplitter(ImGuiDockNode* node)
+ {
+@@ -20828,6 +20837,8 @@
+             float cur_size_1 = child_1->Size[axis];
+             float min_size_0 = resize_limits[0] - child_0->Pos[axis];
+             float min_size_1 = child_1->Pos[axis] + child_1->Size[axis] - resize_limits[1];
++            if (GDockSplitterLimitsCallback) // [Ayana patch]
++                GDockSplitterLimitsCallback(node, axis, &min_size_0, &min_size_1, GDockSplitterLimitsUserData);
+             ImU32 bg_col = GetColorU32(ImGuiCol_WindowBg);
+             if (SplitterBehavior(bb, GetID("##Splitter"), axis, &cur_size_0, &cur_size_1, min_size_0, min_size_1, g.WindowsBorderHoverPadding, WINDOWS_RESIZE_FROM_EDGES_FEEDBACK_TIMER, bg_col))
+             {

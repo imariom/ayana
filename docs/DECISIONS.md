@@ -176,3 +176,22 @@ size. Each panel now declares `Panel::sizeLimits()` in points:
 * The OS window's minimum size follows the dock tree's minimum (and at least 980 × 560 for the toolbar).
 
 `--debug-dock-sizes` forces extreme sizes at frame 10 and logs every panel's final size against its limits.
+
+## D-016 Local patch to Dear ImGui: splitter limits (2026-11-28, requested by the project owner)
+
+D-015's limits were first enforced one frame after ImGui moved a splitter, so a drag past a limit overshot for
+a frame and snapped back. To make the splitter itself stop at the limit, ImGui needs to know the limits
+while it processes the drag, and it has no hook for that.
+
+`cmake/patches/imgui-dock-splitter-limits.patch` (applied by CPM's `PATCHES` to the pinned `v1.93.1-docking`)
+adds `ImGui::SetDockSplitterLimitsCallback()` and one call in `DockNodeTreeUpdateSplitter()`. Together they let
+the editor raise the minimum of each side before `SplitterBehavior()` runs. A minimum on one side is a maximum
+for the other, so that one value covers both limits. The patch is 19 lines, marked `[Ayana patch]`, and only
+adds code.
+
+* `editor/app/DockConstraints.cpp` installs the callback. The same `splitRange()` feeds both the callback (during
+  drags) and the per-frame check (window resizes, saved layouts).
+* **Updating ImGui:** bump the tag. If the patch no longer applies, regenerate it against the new source; the
+  change is small enough to redo by hand. The callback is process-global (we use one ImGui context).
+* Verified with `--debug-drag-splitter`, which queues a 600 pt mouse drag straight into ImGui: the Hierarchy
+  follows the mouse one-for-one and stops at exactly 520 pt in the frame the mouse passes it, with no overshoot.
