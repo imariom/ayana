@@ -1,0 +1,310 @@
+#pragma once
+
+#include "ayana/core/Types.h"
+
+#include <span>
+#include <string_view>
+
+// Render Hardware Interface: plain data types shared by every backend.
+//
+// The RHI is modeled on explicit APIs (D3D12, Vulkan, Metal 3): resources are
+// referenced through typed generational handles, work is recorded into
+// command lists, resource bindings go through descriptor sets, and resource
+// state transitions are declared with explicit barriers.
+
+namespace ayana::rhi {
+
+inline constexpr u32 kMaxFramesInFlight = 3;
+inline constexpr u32 kMaxColorAttachments = 4;
+inline constexpr u32 kMaxDescriptorSets = 4;
+inline constexpr u32 kMaxVertexBuffers = 4;
+inline constexpr u32 kMaxVertexAttributes = 8;
+inline constexpr u32 kMaxBindingsPerSet = 16;
+
+enum class Backend : u8 { Metal, D3D12, Vulkan, WebGPU, Custom };
+const char* toString(Backend b);
+
+// --- Handles -----------------------------------------------------------------
+// index 0 is reserved for "null"; generation guards against use-after-free.
+template <typename Tag>
+struct Handle {
+    u32 index = 0;
+    u32 generation = 0;
+    constexpr bool valid() const { return index != 0; }
+    constexpr explicit operator bool() const { return valid(); }
+    friend constexpr bool operator==(Handle a, Handle b) = default;
+};
+
+using BufferHandle = Handle<struct BufferTag>;
+using TextureHandle = Handle<struct TextureTag>;
+using SamplerHandle = Handle<struct SamplerTag>;
+using ShaderHandle = Handle<struct ShaderTag>;
+using PipelineHandle = Handle<struct PipelineTag>;
+using DescriptorSetLayoutHandle = Handle<struct DescriptorSetLayoutTag>;
+using DescriptorSetHandle = Handle<struct DescriptorSetTag>;
+
+// --- Flags helper --------------------------------------------------------------
+#define AYANA_RHI_FLAGS(E)                                                                                   \
+    constexpr E operator|(E a, E b) { return static_cast<E>(static_cast<u32>(a) | static_cast<u32>(b)); }    \
+    constexpr E operator&(E a, E b) { return static_cast<E>(static_cast<u32>(a) & static_cast<u32>(b)); }    \
+    constexpr bool any(E a) { return static_cast<u32>(a) != 0; }
+
+// --- Formats -------------------------------------------------------------------
+enum class Format : u8 {
+    Unknown,
+    R8Unorm,
+    RG8Unorm,
+    RGBA8Unorm,
+    RGBA8UnormSrgb,
+    BGRA8Unorm,
+    BGRA8UnormSrgb,
+    R16Float,
+    RGBA16Float,
+    R32Float,
+    RG32Float,
+    RGB32Float, // vertex data only
+    RGBA32Float,
+    R32Uint,
+    D32Float,
+    D32FloatS8Uint,
+};
+
+u32 formatBytesPerPixel(Format f);
+bool isDepthFormat(Format f);
+
+// --- Buffers -------------------------------------------------------------------
+enum class BufferUsage : u32 {
+    None = 0,
+    Vertex = 1 << 0,
+    Index = 1 << 1,
+    Uniform = 1 << 2,
+    Storage = 1 << 3,
+    CopySrc = 1 << 4,
+    CopyDst = 1 << 5,
+};
+AYANA_RHI_FLAGS(BufferUsage)
+
+enum class MemoryType : u8 {
+    GpuOnly,  // device-local; filled through initial data or copies
+    Upload,   // CPU-writable, persistently mapped
+    Readback, // CPU-readable after GPU writes
+};
+
+struct BufferDesc {
+    u64 size = 0;
+    BufferUsage usage = BufferUsage::None;
+    MemoryType memory = MemoryType::GpuOnly;
+    const void* initialData = nullptr; // optional, `size` bytes
+    std::string_view debugName;
+};
+
+enum class IndexType : u8 { U16, U32 };
+
+// --- Textures ------------------------------------------------------------------
+enum class TextureUsage : u32 {
+    None = 0,
+    Sampled = 1 << 0,
+    RenderTarget = 1 << 1,
+    DepthStencil = 1 << 2,
+    Storage = 1 << 3,
+    CopySrc = 1 << 4,
+    CopyDst = 1 << 5,
+};
+AYANA_RHI_FLAGS(TextureUsage)
+
+struct TextureDesc {
+    u32 width = 1;
+    u32 height = 1;
+    u32 mipLevels = 1;
+    Format format = Format::RGBA8Unorm;
+    TextureUsage usage = TextureUsage::Sampled;
+    const void* initialData = nullptr; // optional, tightly packed mip 0
+    std::string_view debugName;
+};
+
+enum class Filter : u8 { Nearest, Linear };
+enum class AddressMode : u8 { Repeat, ClampToEdge, MirrorRepeat };
+
+struct SamplerDesc {
+    Filter minFilter = Filter::Linear;
+    Filter magFilter = Filter::Linear;
+    Filter mipFilter = Filter::Linear;
+    AddressMode addressU = AddressMode::Repeat;
+    AddressMode addressV = AddressMode::Repeat;
+    AddressMode addressW = AddressMode::Repeat;
+    u32 maxAnisotropy = 1;
+};
+
+// --- Shaders -------------------------------------------------------------------
+enum class ShaderStage : u32 {
+    None = 0,
+    Vertex = 1 << 0,
+    Fragment = 1 << 1,
+    Compute = 1 << 2,
+    AllGraphics = Vertex | Fragment,
+};
+AYANA_RHI_FLAGS(ShaderStage)
+
+enum class ShaderCodeFormat : u8 {
+    MetalSource,  // MSL text, compiled by the driver at load time
+    MetalLibrary, // precompiled .metallib
+    SpirV,
+    Dxil,
+    Wgsl,
+};
+
+struct ShaderDesc {
+    ShaderStage stage = ShaderStage::Vertex;
+    ShaderCodeFormat format = ShaderCodeFormat::MetalSource;
+    std::span<const u8> code;
+    std::string_view entryPoint = "main";
+    std::string_view debugName;
+};
+
+// --- Descriptor sets -----------------------------------------------------------
+enum class DescriptorType : u8 {
+    UniformBuffer,
+    UniformBufferDynamic, // offset supplied at bind time (per-frame uniform rings)
+    StorageBuffer,
+    SampledTexture,
+    Sampler,
+};
+
+struct DescriptorBinding {
+    u32 binding = 0;
+    DescriptorType type = DescriptorType::UniformBuffer;
+    ShaderStage stages = ShaderStage::AllGraphics;
+};
+
+struct DescriptorSetLayoutDesc {
+    std::span<const DescriptorBinding> bindings;
+};
+
+struct DescriptorWrite {
+    u32 binding = 0;
+    BufferHandle buffer;
+    u64 offset = 0;
+    u64 range = 0;
+    TextureHandle texture;
+    SamplerHandle sampler;
+};
+
+// --- Pipelines -----------------------------------------------------------------
+enum class PrimitiveTopology : u8 { TriangleList, TriangleStrip, LineList, PointList };
+enum class CullMode : u8 { None, Front, Back };
+enum class FrontFace : u8 { CounterClockwise, Clockwise };
+enum class CompareOp : u8 { Never, Less, LessEqual, Equal, GreaterEqual, Greater, NotEqual, Always };
+enum class BlendFactor : u8 { Zero, One, SrcAlpha, OneMinusSrcAlpha, DstAlpha, OneMinusDstAlpha };
+enum class BlendOp : u8 { Add, Subtract };
+
+struct VertexAttribute {
+    u32 location = 0;
+    u32 bufferSlot = 0;
+    Format format = Format::RGB32Float;
+    u32 offset = 0;
+};
+
+struct VertexBufferLayout {
+    u32 stride = 0;
+    bool perInstance = false;
+};
+
+struct BlendState {
+    bool enable = false;
+    BlendFactor srcColor = BlendFactor::SrcAlpha;
+    BlendFactor dstColor = BlendFactor::OneMinusSrcAlpha;
+    BlendOp colorOp = BlendOp::Add;
+    BlendFactor srcAlpha = BlendFactor::One;
+    BlendFactor dstAlpha = BlendFactor::OneMinusSrcAlpha;
+    BlendOp alphaOp = BlendOp::Add;
+};
+
+struct DepthState {
+    bool testEnable = false;
+    bool writeEnable = false;
+    CompareOp compare = CompareOp::Greater; // reverse-Z by default
+};
+
+struct GraphicsPipelineDesc {
+    ShaderHandle vertexShader;
+    ShaderHandle fragmentShader;
+    std::span<const VertexAttribute> vertexAttributes;
+    std::span<const VertexBufferLayout> vertexBuffers;
+    // Descriptor set layouts, indexed by set number.
+    std::span<const DescriptorSetLayoutHandle> setLayouts;
+    PrimitiveTopology topology = PrimitiveTopology::TriangleList;
+    CullMode cullMode = CullMode::Back;
+    FrontFace frontFace = FrontFace::CounterClockwise;
+    DepthState depth;
+    std::span<const Format> colorFormats;
+    std::span<const BlendState> blend; // one per color format, or empty (blending off)
+    Format depthFormat = Format::Unknown;
+    u32 sampleCount = 1;
+    std::string_view debugName;
+};
+
+// --- Render passes -------------------------------------------------------------
+enum class LoadOp : u8 { Load, Clear, DontCare };
+enum class StoreOp : u8 { Store, DontCare };
+
+struct ClearColor {
+    f32 r = 0, g = 0, b = 0, a = 1;
+};
+
+struct ColorAttachment {
+    TextureHandle texture;
+    LoadOp load = LoadOp::Clear;
+    StoreOp store = StoreOp::Store;
+    ClearColor clear;
+};
+
+struct DepthAttachment {
+    TextureHandle texture;
+    LoadOp load = LoadOp::Clear;
+    StoreOp store = StoreOp::DontCare;
+    f32 clearDepth = 0.0f; // reverse-Z: far plane is 0
+};
+
+struct RenderPassDesc {
+    std::span<const ColorAttachment> colors;
+    DepthAttachment depth; // texture may be null
+    std::string_view debugName;
+};
+
+struct Viewport {
+    f32 x = 0, y = 0, width = 0, height = 0, minDepth = 0, maxDepth = 1;
+};
+
+struct Rect {
+    i32 x = 0, y = 0;
+    u32 width = 0, height = 0;
+};
+
+// --- Barriers --------------------------------------------------------------------
+enum class ResourceState : u8 {
+    Undefined,
+    RenderTarget,
+    DepthWrite,
+    DepthRead,
+    ShaderRead,
+    CopySrc,
+    CopyDst,
+    Present,
+};
+
+struct TextureBarrier {
+    TextureHandle texture;
+    ResourceState before = ResourceState::Undefined;
+    ResourceState after = ResourceState::ShaderRead;
+};
+
+struct BufferBarrier {
+    BufferHandle buffer;
+    ResourceState before = ResourceState::Undefined;
+    ResourceState after = ResourceState::ShaderRead;
+};
+
+// --- Queues ----------------------------------------------------------------------
+enum class QueueType : u8 { Graphics, Compute, Copy };
+
+} // namespace ayana::rhi

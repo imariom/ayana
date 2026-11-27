@@ -1,0 +1,113 @@
+#pragma once
+
+#include "ayana/platform/Platform.h"
+#include "ayana/rhi/CommandList.h"
+#include "ayana/rhi/Types.h"
+
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace ayana::rhi {
+
+struct SwapchainDesc {
+    platform::NativeSurface surface;
+    u32 width = 0; // pixels
+    u32 height = 0;
+    Format format = Format::BGRA8Unorm;
+    bool vsync = true;
+};
+
+class Swapchain {
+public:
+    virtual ~Swapchain() = default;
+    virtual void resize(u32 width, u32 height) = 0;
+    // Returns the next backbuffer, or a null handle if none is available
+    // (e.g. minimized window). Call once per frame after Device::beginFrame().
+    virtual TextureHandle acquireNextImage() = 0;
+    virtual Format format() const = 0;
+    virtual u32 width() const = 0;
+    virtual u32 height() const = 0;
+};
+
+struct DeviceDesc {
+    bool enableValidation = false;
+};
+
+struct DeviceInfo {
+    Backend backend = Backend::Metal;
+    std::string adapterName;
+};
+
+struct SubmitDesc {
+    Swapchain* present = nullptr; // present the acquired image after this list
+};
+
+// The GPU device. All create/destroy calls happen on one thread (the render
+// thread). Destruction is deferred until the GPU has finished every frame
+// that may still use the resource.
+class Device {
+public:
+    virtual ~Device() = default;
+
+    virtual const DeviceInfo& info() const = 0;
+
+    virtual BufferHandle createBuffer(const BufferDesc& desc) = 0;
+    virtual TextureHandle createTexture(const TextureDesc& desc) = 0;
+    virtual SamplerHandle createSampler(const SamplerDesc& desc) = 0;
+    virtual ShaderHandle createShader(const ShaderDesc& desc) = 0;
+    virtual PipelineHandle createGraphicsPipeline(const GraphicsPipelineDesc& desc) = 0;
+    virtual DescriptorSetLayoutHandle createDescriptorSetLayout(const DescriptorSetLayoutDesc& desc) = 0;
+    virtual DescriptorSetHandle createDescriptorSet(DescriptorSetLayoutHandle layout) = 0;
+    virtual void updateDescriptorSet(DescriptorSetHandle set, std::span<const DescriptorWrite> writes) = 0;
+
+    virtual void destroy(BufferHandle h) = 0;
+    virtual void destroy(TextureHandle h) = 0;
+    virtual void destroy(SamplerHandle h) = 0;
+    virtual void destroy(ShaderHandle h) = 0;
+    virtual void destroy(PipelineHandle h) = 0;
+    virtual void destroy(DescriptorSetLayoutHandle h) = 0;
+    virtual void destroy(DescriptorSetHandle h) = 0;
+
+    // Persistently mapped pointer for Upload/Readback buffers, nullptr otherwise.
+    virtual void* mappedPointer(BufferHandle h) = 0;
+    virtual const TextureDesc* textureDesc(TextureHandle h) const = 0;
+    // Backend texture object (MTL::Texture* on Metal), e.g. for ImGui::Image.
+    virtual void* nativeTexture(TextureHandle h) const = 0;
+    // Backend device object (MTL::Device* on Metal).
+    virtual void* nativeDevice() const = 0;
+
+    virtual std::unique_ptr<Swapchain> createSwapchain(const SwapchainDesc& desc) = 0;
+
+    // Frame lifecycle: beginFrame() blocks until a frame slot is free
+    // (at most kMaxFramesInFlight frames are in flight), endFrame() marks the
+    // end of all submissions for the frame.
+    virtual void beginFrame() = 0;
+    virtual void endFrame() = 0;
+    virtual u32 frameIndex() const = 0; // 0 .. kMaxFramesInFlight-1
+    virtual u64 frameNumber() const = 0;
+
+    virtual CommandList* beginCommandList(QueueType queue = QueueType::Graphics) = 0;
+    virtual void submit(CommandList* list, const SubmitDesc& desc = {}) = 0;
+
+    // Blocks until the GPU is idle.
+    virtual void waitIdle() = 0;
+};
+
+// --- Backend registry ------------------------------------------------------
+using DeviceFactory = std::unique_ptr<Device> (*)(const DeviceDesc&);
+
+struct BackendInfo {
+    std::string name;
+    Backend backend;
+    platform::SurfaceKind surface; // the native surface this backend presents to
+    DeviceFactory factory;
+};
+
+void registerBackend(const BackendInfo& info);
+const std::vector<BackendInfo>& registeredBackends();
+// Finds a backend by name, or the first registered one when name is empty.
+const BackendInfo* findBackend(std::string_view name = {});
+std::unique_ptr<Device> createDevice(const BackendInfo& backend, const DeviceDesc& desc = {});
+
+} // namespace ayana::rhi

@@ -16,7 +16,6 @@ function(ayana_set_warnings target)
             -Wconversion
             -Wsign-conversion
             -Wnull-dereference
-            -Wdouble-promotion
             -Wformat=2
             -Wimplicit-fallthrough)
         # Old-style casts are only meaningful for C++ (not Objective-C++ bridging code).

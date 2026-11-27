@@ -48,3 +48,52 @@ if(AYANA_BUILD_PLATFORM)
             "SDL_INSTALL OFF"
             "SDL_WERROR OFF")
 endif()
+
+# --- Slang shader compiler (Apache-2.0 WITH LLVM-exception), build tool only --
+# Prebuilt release archive per host, pinned by SHA256. Only `slangc` and its
+# runtime libraries are used at build time; nothing from Slang ships.
+set(AYANA_SLANG_VERSION 2026.23)
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
+    if(CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
+        set(_slang_pkg macos-aarch64)
+        set(_slang_sha 74cf600026e89e714540d07e200d59c9496be773b95fc39fe2495e8684216d88)
+    else()
+        set(_slang_pkg macos-x86_64)
+        set(_slang_sha 117c88cdaf397fe1971a9d34c7358fa5defb054de1e42017ad6f179d8a134291)
+    endif()
+elseif(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+    if(CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
+        set(_slang_pkg linux-aarch64)
+        set(_slang_sha a1c0e8acaf3fe41eb3d4decec4148b7ed9192ee321e75b4bf505ac3af0233aea)
+    else()
+        set(_slang_pkg linux-x86_64)
+        set(_slang_sha 04b9bb43ec35431dac1d2edf3579885cdc2275be10b5d4e5f9581274f9243331)
+    endif()
+elseif(CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
+    set(_slang_pkg windows-x86_64)
+    set(_slang_sha 27c4cd0f28f93e08e83aa6d454a6fa31feaf4a68bc01fa975373baa295d9331b)
+endif()
+
+if(AYANA_BUILD_RENDERER AND DEFINED _slang_pkg)
+    CPMAddPackage(
+        NAME slang_bin
+        URL https://github.com/shader-slang/slang/releases/download/v${AYANA_SLANG_VERSION}/slang-${AYANA_SLANG_VERSION}-${_slang_pkg}.tar.gz
+        URL_HASH SHA256=${_slang_sha}
+        DOWNLOAD_ONLY YES)
+    find_program(AYANA_SLANGC slangc PATHS ${slang_bin_SOURCE_DIR}/bin NO_DEFAULT_PATH REQUIRED)
+    message(STATUS "Ayana: slangc = ${AYANA_SLANGC}")
+endif()
+
+# --- metal-cpp (Apache-2.0) --------------------------------------------------
+if(APPLE AND AYANA_BUILD_RENDERER)
+    CPMAddPackage(
+        NAME metal_cpp
+        URL https://developer.apple.com/metal/cpp/files/metal-cpp_26.zip
+        URL_HASH SHA256=4df3c078b9aadcb516212e9cb03004cbc5ce9a3e9c068fa3144d021db585a3a4
+        DOWNLOAD_ONLY YES)
+    add_library(ayana_metal_cpp INTERFACE)
+    target_include_directories(ayana_metal_cpp SYSTEM INTERFACE ${metal_cpp_SOURCE_DIR})
+    target_link_libraries(ayana_metal_cpp INTERFACE
+        "-framework Foundation" "-framework Metal" "-framework QuartzCore")
+    add_library(metal_cpp::metal_cpp ALIAS ayana_metal_cpp)
+endif()

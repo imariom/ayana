@@ -1,0 +1,920 @@
+// Metal backend for the Ayana RHI, implemented with metal-cpp.
+
+#include "ayana/core/Assert.h"
+#include "ayana/core/Log.h"
+#include "ayana/rhi/Device.h"
+#include "ayana/rhi/HandlePool.h"
+
+#include <Foundation/Foundation.hpp>
+#include <Metal/Metal.hpp>
+#include <QuartzCore/QuartzCore.hpp>
+
+#include <array>
+#include <memory>
+#include <semaphore>
+#include <string>
+#include <vector>
+
+namespace ayana::rhi::metal {
+namespace {
+
+// Metal argument-table layout. Slang assigns [[buffer(n)]], [[texture(n)]] and
+// [[sampler(n)]] indices per resource kind in declaration order, so the
+// backend assigns the same indices by walking the descriptor set layouts in
+// (set, binding) order. Vertex buffers live at the top of the buffer table.
+constexpr u32 kVertexBufferTop = 30; // slot s -> buffer index 30 - s
+
+// RAII autorelease pool for code paths that create autoreleased objects.
+struct ScopedPool {
+    NS::AutoreleasePool* pool = NS::AutoreleasePool::alloc()->init();
+    ~ScopedPool() { pool->release(); }
+    ScopedPool() = default;
+    ScopedPool(const ScopedPool&) = delete;
+    ScopedPool& operator=(const ScopedPool&) = delete;
+};
+
+NS::String* nsString(std::string_view s) {
+    return NS::String::string(std::string(s).c_str(), NS::UTF8StringEncoding);
+}
+
+MTL::PixelFormat toMtl(Format f) {
+    switch (f) {
+    case Format::Unknown: return MTL::PixelFormatInvalid;
+    case Format::R8Unorm: return MTL::PixelFormatR8Unorm;
+    case Format::RG8Unorm: return MTL::PixelFormatRG8Unorm;
+    case Format::RGBA8Unorm: return MTL::PixelFormatRGBA8Unorm;
+    case Format::RGBA8UnormSrgb: return MTL::PixelFormatRGBA8Unorm_sRGB;
+    case Format::BGRA8Unorm: return MTL::PixelFormatBGRA8Unorm;
+    case Format::BGRA8UnormSrgb: return MTL::PixelFormatBGRA8Unorm_sRGB;
+    case Format::R16Float: return MTL::PixelFormatR16Float;
+    case Format::RGBA16Float: return MTL::PixelFormatRGBA16Float;
+    case Format::R32Float: return MTL::PixelFormatR32Float;
+    case Format::RG32Float: return MTL::PixelFormatRG32Float;
+    case Format::RGB32Float: return MTL::PixelFormatInvalid; // vertex-only
+    case Format::RGBA32Float: return MTL::PixelFormatRGBA32Float;
+    case Format::R32Uint: return MTL::PixelFormatR32Uint;
+    case Format::D32Float: return MTL::PixelFormatDepth32Float;
+    case Format::D32FloatS8Uint: return MTL::PixelFormatDepth32Float_Stencil8;
+    }
+    return MTL::PixelFormatInvalid;
+}
+
+MTL::VertexFormat toMtlVertex(Format f) {
+    switch (f) {
+    case Format::R32Float: return MTL::VertexFormatFloat;
+    case Format::RG32Float: return MTL::VertexFormatFloat2;
+    case Format::RGB32Float: return MTL::VertexFormatFloat3;
+    case Format::RGBA32Float: return MTL::VertexFormatFloat4;
+    case Format::RGBA8Unorm: return MTL::VertexFormatUChar4Normalized;
+    case Format::R32Uint: return MTL::VertexFormatUInt;
+    default: return MTL::VertexFormatInvalid;
+    }
+}
+
+MTL::CompareFunction toMtl(CompareOp op) {
+    switch (op) {
+    case CompareOp::Never: return MTL::CompareFunctionNever;
+    case CompareOp::Less: return MTL::CompareFunctionLess;
+    case CompareOp::LessEqual: return MTL::CompareFunctionLessEqual;
+    case CompareOp::Equal: return MTL::CompareFunctionEqual;
+    case CompareOp::GreaterEqual: return MTL::CompareFunctionGreaterEqual;
+    case CompareOp::Greater: return MTL::CompareFunctionGreater;
+    case CompareOp::NotEqual: return MTL::CompareFunctionNotEqual;
+    case CompareOp::Always: return MTL::CompareFunctionAlways;
+    }
+    return MTL::CompareFunctionAlways;
+}
+
+MTL::BlendFactor toMtl(BlendFactor f) {
+    switch (f) {
+    case BlendFactor::Zero: return MTL::BlendFactorZero;
+    case BlendFactor::One: return MTL::BlendFactorOne;
+    case BlendFactor::SrcAlpha: return MTL::BlendFactorSourceAlpha;
+    case BlendFactor::OneMinusSrcAlpha: return MTL::BlendFactorOneMinusSourceAlpha;
+    case BlendFactor::DstAlpha: return MTL::BlendFactorDestinationAlpha;
+    case BlendFactor::OneMinusDstAlpha: return MTL::BlendFactorOneMinusDestinationAlpha;
+    }
+    return MTL::BlendFactorOne;
+}
+
+MTL::BlendOperation toMtl(BlendOp op) {
+    return op == BlendOp::Subtract ? MTL::BlendOperationSubtract : MTL::BlendOperationAdd;
+}
+
+MTL::SamplerAddressMode toMtl(AddressMode m) {
+    switch (m) {
+    case AddressMode::Repeat: return MTL::SamplerAddressModeRepeat;
+    case AddressMode::ClampToEdge: return MTL::SamplerAddressModeClampToEdge;
+    case AddressMode::MirrorRepeat: return MTL::SamplerAddressModeMirrorRepeat;
+    }
+    return MTL::SamplerAddressModeRepeat;
+}
+
+MTL::PrimitiveType toMtl(PrimitiveTopology t) {
+    switch (t) {
+    case PrimitiveTopology::TriangleList: return MTL::PrimitiveTypeTriangle;
+    case PrimitiveTopology::TriangleStrip: return MTL::PrimitiveTypeTriangleStrip;
+    case PrimitiveTopology::LineList: return MTL::PrimitiveTypeLine;
+    case PrimitiveTopology::PointList: return MTL::PrimitiveTypePoint;
+    }
+    return MTL::PrimitiveTypeTriangle;
+}
+
+enum class SlotKind : u8 { Buffer, Texture, Sampler };
+
+SlotKind slotKind(DescriptorType t) {
+    switch (t) {
+    case DescriptorType::SampledTexture: return SlotKind::Texture;
+    case DescriptorType::Sampler: return SlotKind::Sampler;
+    default: return SlotKind::Buffer;
+    }
+}
+
+// --- Backend objects ---------------------------------------------------------------
+
+struct Buffer {
+    MTL::Buffer* buffer = nullptr;
+    BufferDesc desc;
+};
+
+struct Texture {
+    MTL::Texture* texture = nullptr;
+    TextureDesc desc;
+    bool owned = true; // false for swapchain images
+};
+
+struct Sampler {
+    MTL::SamplerState* state = nullptr;
+};
+
+struct Shader {
+    MTL::Library* library = nullptr;
+    MTL::Function* function = nullptr;
+    ShaderStage stage = ShaderStage::None;
+};
+
+struct SetLayout {
+    struct Entry {
+        DescriptorBinding binding;
+        u32 localIndex = 0; // index among bindings of the same SlotKind in this set
+    };
+    std::vector<Entry> entries; // sorted by binding
+    std::array<u32, 3> counts{}; // per SlotKind
+};
+
+struct Pipeline {
+    MTL::RenderPipelineState* state = nullptr;
+    MTL::DepthStencilState* depthState = nullptr;
+    MTL::PrimitiveType primitive = MTL::PrimitiveTypeTriangle;
+    MTL::CullMode cull = MTL::CullModeBack;
+    MTL::Winding winding = MTL::WindingCounterClockwise;
+    // Base Metal index per (set, SlotKind).
+    std::array<std::array<u32, 3>, kMaxDescriptorSets> setBase{};
+};
+
+struct DescriptorSet {
+    DescriptorSetLayoutHandle layout;
+    std::vector<DescriptorWrite> writes; // indexed like layout entries
+};
+
+class MetalDevice;
+
+// --- Swapchain ---------------------------------------------------------------------
+
+class MetalSwapchain final : public Swapchain {
+public:
+    MetalSwapchain(MetalDevice& device, CA::MetalLayer* layer, const SwapchainDesc& desc);
+    ~MetalSwapchain() override;
+
+    void resize(u32 width, u32 height) override;
+    TextureHandle acquireNextImage() override;
+    Format format() const override { return m_format; }
+    u32 width() const override { return m_width; }
+    u32 height() const override { return m_height; }
+
+    CA::MetalDrawable* takeDrawable() {
+        CA::MetalDrawable* d = m_drawable;
+        m_drawable = nullptr;
+        return d;
+    }
+
+private:
+    MetalDevice& m_device;
+    CA::MetalLayer* m_layer;
+    CA::MetalDrawable* m_drawable = nullptr;
+    TextureHandle m_image;
+    Format m_format;
+    u32 m_width, m_height;
+};
+
+// --- Command list --------------------------------------------------------------------
+
+class MetalCommandList final : public CommandList {
+public:
+    explicit MetalCommandList(MetalDevice& device) : m_device(device) {}
+
+    void begin(MTL::CommandBuffer* cb) {
+        m_cb = cb;
+        m_pipeline = nullptr;
+        m_sets = {};
+        m_dirtySets = 0;
+    }
+    MTL::CommandBuffer* commandBuffer() const { return m_cb; }
+    void finish() {
+        endBlit();
+        AYANA_ASSERT(m_render == nullptr, "render pass still open at submit");
+    }
+
+    void beginRenderPass(const RenderPassDesc& desc) override;
+    void endRenderPass() override;
+    void setPipeline(PipelineHandle pipeline) override;
+    void setViewport(const Viewport& vp) override;
+    void setScissor(const Rect& rect) override;
+    void setVertexBuffer(u32 slot, BufferHandle buffer, u64 offset) override;
+    void setIndexBuffer(BufferHandle buffer, IndexType type, u64 offset) override;
+    void bindDescriptorSet(u32 setIndex, DescriptorSetHandle set, std::span<const u32> dynamicOffsets) override;
+    void draw(u32 vertexCount, u32 instanceCount, u32 firstVertex, u32 firstInstance) override;
+    void drawIndexed(u32 indexCount, u32 instanceCount, u32 firstIndex, i32 vertexOffset,
+                     u32 firstInstance) override;
+    void barrier(std::span<const TextureBarrier>, std::span<const BufferBarrier>) override {
+        // Metal tracks hazards for resources created with the default
+        // (tracked) hazard mode, so explicit barriers need no commands here.
+        // They are kept in the API for the D3D12/Vulkan backends.
+    }
+    void copyBuffer(BufferHandle src, u64 srcOffset, BufferHandle dst, u64 dstOffset, u64 size) override;
+    void copyTextureToBuffer(TextureHandle src, BufferHandle dst, u64 dstOffset) override;
+    void pushDebugGroup(std::string_view name) override;
+    void popDebugGroup() override;
+    NativeCommandList native() const override { return {m_cb, m_render, m_passDesc}; }
+
+private:
+    MTL::BlitCommandEncoder* blit();
+    void endBlit() {
+        if (m_blit) {
+            m_blit->endEncoding();
+            m_blit = nullptr;
+        }
+    }
+    void flushBindings();
+
+    struct BoundSet {
+        DescriptorSetHandle set;
+        std::array<u32, kMaxBindingsPerSet> dynamicOffsets{};
+        u32 dynamicCount = 0;
+    };
+
+    MetalDevice& m_device;
+    MTL::CommandBuffer* m_cb = nullptr;
+    MTL::RenderCommandEncoder* m_render = nullptr;
+    MTL::RenderPassDescriptor* m_passDesc = nullptr;
+    MTL::BlitCommandEncoder* m_blit = nullptr;
+    Pipeline* m_pipeline = nullptr;
+    MTL::Buffer* m_indexBuffer = nullptr;
+    u64 m_indexOffset = 0;
+    MTL::IndexType m_indexType = MTL::IndexTypeUInt16;
+    std::array<BoundSet, kMaxDescriptorSets> m_sets{};
+    u32 m_dirtySets = 0;
+};
+
+// --- Device --------------------------------------------------------------------------
+
+class MetalDevice final : public Device {
+public:
+    explicit MetalDevice(const DeviceDesc& desc) {
+        ScopedPool pool;
+        m_device = MTL::CreateSystemDefaultDevice();
+        AYANA_VERIFY(m_device != nullptr, "no Metal device available");
+        m_queue = m_device->newCommandQueue();
+        m_info.backend = Backend::Metal;
+        m_info.adapterName = m_device->name()->utf8String();
+        log::info("RHI: Metal on {}{}", m_info.adapterName, desc.enableValidation ? " (validation)" : "");
+    }
+
+    ~MetalDevice() override {
+        waitIdle();
+        for (auto& q : m_deletionQueues) flush(q);
+        m_buffers.forEach([](Buffer& b) { b.buffer->release(); });
+        m_textures.forEach([](Texture& t) {
+            if (t.owned && t.texture) t.texture->release();
+        });
+        m_samplers.forEach([](Sampler& s) { s.state->release(); });
+        m_shaders.forEach([](Shader& s) {
+            s.function->release();
+            s.library->release();
+        });
+        m_pipelines.forEach([](Pipeline& p) {
+            p.state->release();
+            if (p.depthState) p.depthState->release();
+        });
+        m_queue->release();
+        m_device->release();
+    }
+
+    const DeviceInfo& info() const override { return m_info; }
+
+    // --- Resources ---
+    BufferHandle createBuffer(const BufferDesc& desc) override {
+        ScopedPool pool;
+        const NS::UInteger size = static_cast<NS::UInteger>(desc.size);
+        MTL::Buffer* buffer = nullptr;
+        if (desc.memory == MemoryType::GpuOnly) {
+            buffer = m_device->newBuffer(size, MTL::ResourceStorageModePrivate);
+            if (desc.initialData) uploadToPrivateBuffer(buffer, desc.initialData, size);
+        } else {
+            buffer = m_device->newBuffer(size, MTL::ResourceStorageModeShared);
+            if (desc.initialData) std::memcpy(buffer->contents(), desc.initialData, size);
+        }
+        if (!desc.debugName.empty()) buffer->setLabel(nsString(desc.debugName));
+        Buffer b{buffer, desc};
+        b.desc.initialData = nullptr;
+        b.desc.debugName = {};
+        return m_buffers.add(std::move(b));
+    }
+
+    TextureHandle createTexture(const TextureDesc& desc) override {
+        ScopedPool pool;
+        MTL::TextureDescriptor* td = MTL::TextureDescriptor::texture2DDescriptor(
+            toMtl(desc.format), desc.width, desc.height, desc.mipLevels > 1);
+        td->setMipmapLevelCount(desc.mipLevels);
+        MTL::TextureUsage usage = MTL::TextureUsageUnknown;
+        if (any(desc.usage & TextureUsage::Sampled)) usage |= MTL::TextureUsageShaderRead;
+        if (any(desc.usage & TextureUsage::Storage)) usage |= MTL::TextureUsageShaderWrite;
+        if (any(desc.usage & (TextureUsage::RenderTarget | TextureUsage::DepthStencil)))
+            usage |= MTL::TextureUsageRenderTarget;
+        td->setUsage(usage);
+        // Unified memory: textures with initial data use shared storage so we
+        // can fill them directly; everything else stays private to the GPU.
+        td->setStorageMode(desc.initialData ? MTL::StorageModeShared : MTL::StorageModePrivate);
+        MTL::Texture* tex = m_device->newTexture(td);
+        if (!tex) {
+            log::error("Metal: failed to create texture {}x{}", desc.width, desc.height);
+            return {};
+        }
+        if (desc.initialData) {
+            const NS::UInteger bpr = desc.width * formatBytesPerPixel(desc.format);
+            tex->replaceRegion(MTL::Region(0, 0, desc.width, desc.height), 0, desc.initialData, bpr);
+        }
+        if (!desc.debugName.empty()) tex->setLabel(nsString(desc.debugName));
+        Texture t{tex, desc, true};
+        t.desc.initialData = nullptr;
+        t.desc.debugName = {};
+        return m_textures.add(std::move(t));
+    }
+
+    SamplerHandle createSampler(const SamplerDesc& desc) override {
+        ScopedPool pool;
+        MTL::SamplerDescriptor* sd = MTL::SamplerDescriptor::alloc()->init();
+        sd->setMinFilter(desc.minFilter == Filter::Linear ? MTL::SamplerMinMagFilterLinear
+                                                          : MTL::SamplerMinMagFilterNearest);
+        sd->setMagFilter(desc.magFilter == Filter::Linear ? MTL::SamplerMinMagFilterLinear
+                                                          : MTL::SamplerMinMagFilterNearest);
+        sd->setMipFilter(desc.mipFilter == Filter::Linear ? MTL::SamplerMipFilterLinear
+                                                          : MTL::SamplerMipFilterNearest);
+        sd->setSAddressMode(toMtl(desc.addressU));
+        sd->setTAddressMode(toMtl(desc.addressV));
+        sd->setRAddressMode(toMtl(desc.addressW));
+        sd->setMaxAnisotropy(desc.maxAnisotropy);
+        MTL::SamplerState* state = m_device->newSamplerState(sd);
+        sd->release();
+        return m_samplers.add(Sampler{state});
+    }
+
+    ShaderHandle createShader(const ShaderDesc& desc) override {
+        ScopedPool pool;
+        NS::Error* error = nullptr;
+        MTL::Library* lib = nullptr;
+        if (desc.format == ShaderCodeFormat::MetalSource) {
+            std::string source(reinterpret_cast<const char*>(desc.code.data()), desc.code.size());
+            MTL::CompileOptions* opts = MTL::CompileOptions::alloc()->init();
+            opts->setLanguageVersion(MTL::LanguageVersion3_0);
+            lib = m_device->newLibrary(nsString(source), opts, &error);
+            opts->release();
+        } else if (desc.format == ShaderCodeFormat::MetalLibrary) {
+            dispatch_data_t data = dispatch_data_create(desc.code.data(), desc.code.size(), nullptr,
+                                                        DISPATCH_DATA_DESTRUCTOR_DEFAULT);
+            lib = m_device->newLibrary(data, &error);
+            dispatch_release(data);
+        } else {
+            log::error("Metal: unsupported shader code format for '{}'", desc.debugName);
+            return {};
+        }
+        if (!lib) {
+            log::error("Metal: shader '{}' failed to compile: {}", desc.debugName,
+                       error ? error->localizedDescription()->utf8String() : "unknown error");
+            return {};
+        }
+        MTL::Function* fn = lib->newFunction(nsString(desc.entryPoint));
+        if (!fn) {
+            log::error("Metal: entry point '{}' not found in shader '{}'", desc.entryPoint, desc.debugName);
+            lib->release();
+            return {};
+        }
+        return m_shaders.add(Shader{lib, fn, desc.stage});
+    }
+
+    DescriptorSetLayoutHandle createDescriptorSetLayout(const DescriptorSetLayoutDesc& desc) override {
+        SetLayout layout;
+        for (const DescriptorBinding& b : desc.bindings) layout.entries.push_back({b, 0});
+        std::sort(layout.entries.begin(), layout.entries.end(),
+                  [](const auto& a, const auto& b) { return a.binding.binding < b.binding.binding; });
+        for (auto& e : layout.entries) {
+            const auto kind = static_cast<usize>(slotKind(e.binding.type));
+            e.localIndex = layout.counts[kind]++;
+        }
+        return m_setLayouts.add(std::move(layout));
+    }
+
+    DescriptorSetHandle createDescriptorSet(DescriptorSetLayoutHandle layoutHandle) override {
+        const SetLayout* layout = m_setLayouts.get(layoutHandle);
+        AYANA_VERIFY(layout != nullptr, "invalid descriptor set layout");
+        DescriptorSet set{layoutHandle, std::vector<DescriptorWrite>(layout->entries.size())};
+        return m_sets.add(std::move(set));
+    }
+
+    void updateDescriptorSet(DescriptorSetHandle handle, std::span<const DescriptorWrite> writes) override {
+        DescriptorSet* set = m_sets.get(handle);
+        const SetLayout* layout = set ? m_setLayouts.get(set->layout) : nullptr;
+        AYANA_VERIFY(layout != nullptr, "invalid descriptor set");
+        for (const DescriptorWrite& w : writes) {
+            bool found = false;
+            for (usize i = 0; i < layout->entries.size(); ++i) {
+                if (layout->entries[i].binding.binding == w.binding) {
+                    set->writes[i] = w;
+                    found = true;
+                }
+            }
+            AYANA_VERIFY(found, "descriptor write to a binding that is not in the layout");
+        }
+    }
+
+    PipelineHandle createGraphicsPipeline(const GraphicsPipelineDesc& desc) override {
+        ScopedPool pool;
+        const Shader* vs = m_shaders.get(desc.vertexShader);
+        const Shader* fs = m_shaders.get(desc.fragmentShader);
+        if (!vs) {
+            log::error("Metal: pipeline '{}' has no valid vertex shader", desc.debugName);
+            return {};
+        }
+        MTL::RenderPipelineDescriptor* pd = MTL::RenderPipelineDescriptor::alloc()->init();
+        pd->setVertexFunction(vs->function);
+        if (fs) pd->setFragmentFunction(fs->function);
+        for (usize i = 0; i < desc.colorFormats.size(); ++i) {
+            auto* ca = pd->colorAttachments()->object(i);
+            ca->setPixelFormat(toMtl(desc.colorFormats[i]));
+            if (i < desc.blend.size() && desc.blend[i].enable) {
+                const BlendState& b = desc.blend[i];
+                ca->setBlendingEnabled(true);
+                ca->setSourceRGBBlendFactor(toMtl(b.srcColor));
+                ca->setDestinationRGBBlendFactor(toMtl(b.dstColor));
+                ca->setRgbBlendOperation(toMtl(b.colorOp));
+                ca->setSourceAlphaBlendFactor(toMtl(b.srcAlpha));
+                ca->setDestinationAlphaBlendFactor(toMtl(b.dstAlpha));
+                ca->setAlphaBlendOperation(toMtl(b.alphaOp));
+            }
+        }
+        pd->setDepthAttachmentPixelFormat(toMtl(desc.depthFormat));
+        if (desc.depthFormat == Format::D32FloatS8Uint) pd->setStencilAttachmentPixelFormat(toMtl(desc.depthFormat));
+        pd->setRasterSampleCount(desc.sampleCount);
+        if (!desc.debugName.empty()) pd->setLabel(nsString(desc.debugName));
+
+        if (!desc.vertexAttributes.empty()) {
+            MTL::VertexDescriptor* vd = MTL::VertexDescriptor::vertexDescriptor();
+            for (const VertexAttribute& a : desc.vertexAttributes) {
+                auto* attr = vd->attributes()->object(a.location);
+                attr->setFormat(toMtlVertex(a.format));
+                attr->setOffset(a.offset);
+                attr->setBufferIndex(kVertexBufferTop - a.bufferSlot);
+            }
+            for (usize slot = 0; slot < desc.vertexBuffers.size(); ++slot) {
+                auto* layout = vd->layouts()->object(kVertexBufferTop - slot);
+                layout->setStride(desc.vertexBuffers[slot].stride);
+                layout->setStepFunction(desc.vertexBuffers[slot].perInstance ? MTL::VertexStepFunctionPerInstance
+                                                                            : MTL::VertexStepFunctionPerVertex);
+            }
+            pd->setVertexDescriptor(vd);
+        }
+
+        NS::Error* error = nullptr;
+        MTL::RenderPipelineState* state = m_device->newRenderPipelineState(pd, &error);
+        pd->release();
+        if (!state) {
+            log::error("Metal: pipeline '{}' failed: {}", desc.debugName,
+                       error ? error->localizedDescription()->utf8String() : "unknown error");
+            return {};
+        }
+
+        Pipeline p;
+        p.state = state;
+        p.primitive = toMtl(desc.topology);
+        p.cull = desc.cullMode == CullMode::None    ? MTL::CullModeNone
+                 : desc.cullMode == CullMode::Front ? MTL::CullModeFront
+                                                    : MTL::CullModeBack;
+        p.winding = desc.frontFace == FrontFace::CounterClockwise ? MTL::WindingCounterClockwise
+                                                                  : MTL::WindingClockwise;
+        if (desc.depthFormat != Format::Unknown) {
+            MTL::DepthStencilDescriptor* dd = MTL::DepthStencilDescriptor::alloc()->init();
+            dd->setDepthCompareFunction(desc.depth.testEnable ? toMtl(desc.depth.compare)
+                                                              : MTL::CompareFunctionAlways);
+            dd->setDepthWriteEnabled(desc.depth.writeEnable);
+            p.depthState = m_device->newDepthStencilState(dd);
+            dd->release();
+        }
+        std::array<u32, 3> running{};
+        AYANA_VERIFY(desc.setLayouts.size() <= kMaxDescriptorSets, "too many descriptor sets");
+        for (usize s = 0; s < desc.setLayouts.size(); ++s) {
+            p.setBase[s] = running;
+            if (const SetLayout* l = m_setLayouts.get(desc.setLayouts[s]))
+                for (usize k = 0; k < 3; ++k) running[k] += l->counts[k];
+        }
+        AYANA_VERIFY(running[0] + kMaxVertexBuffers <= kVertexBufferTop + 1,
+                     "too many buffer bindings for the Metal argument table");
+        return m_pipelines.add(std::move(p));
+    }
+
+    // --- Destruction (deferred) ---
+    void destroy(BufferHandle h) override { defer(m_buffers.take(h).buffer); }
+    void destroy(TextureHandle h) override {
+        Texture t = m_textures.take(h);
+        if (t.owned) defer(t.texture);
+    }
+    void destroy(SamplerHandle h) override { defer(m_samplers.take(h).state); }
+    void destroy(ShaderHandle h) override {
+        Shader s = m_shaders.take(h);
+        defer(s.function);
+        defer(s.library);
+    }
+    void destroy(PipelineHandle h) override {
+        Pipeline p = m_pipelines.take(h);
+        defer(p.state);
+        if (p.depthState) defer(p.depthState);
+    }
+    void destroy(DescriptorSetLayoutHandle h) override { m_setLayouts.take(h); }
+    void destroy(DescriptorSetHandle h) override { m_sets.take(h); }
+
+    void* mappedPointer(BufferHandle h) override {
+        Buffer* b = m_buffers.get(h);
+        return (b && b->desc.memory != MemoryType::GpuOnly) ? b->buffer->contents() : nullptr;
+    }
+    const TextureDesc* textureDesc(TextureHandle h) const override {
+        const Texture* t = m_textures.get(h);
+        return t ? &t->desc : nullptr;
+    }
+    void* nativeTexture(TextureHandle h) const override {
+        const Texture* t = m_textures.get(h);
+        return t ? t->texture : nullptr;
+    }
+    void* nativeDevice() const override { return m_device; }
+
+    std::unique_ptr<Swapchain> createSwapchain(const SwapchainDesc& desc) override {
+        if (desc.surface.kind != platform::SurfaceKind::MetalLayer || !desc.surface.handle) {
+            log::error("Metal: swapchain needs a CAMetalLayer surface");
+            return nullptr;
+        }
+        return std::make_unique<MetalSwapchain>(*this, static_cast<CA::MetalLayer*>(desc.surface.handle), desc);
+    }
+
+    // --- Frames ---
+    void beginFrame() override {
+        m_frameSemaphore.acquire();
+        ++m_frameNumber;
+        m_frameIndex = static_cast<u32>(m_frameNumber % kMaxFramesInFlight);
+        // The frame that last used this slot has completed: release its garbage.
+        flush(m_deletionQueues[m_frameIndex]);
+        m_framePool = NS::AutoreleasePool::alloc()->init();
+        m_usedLists = 0;
+    }
+
+    void endFrame() override {
+        // An empty command buffer at the end of the frame signals completion
+        // of everything submitted before it (the queue executes in order).
+        MTL::CommandBuffer* cb = m_queue->commandBuffer();
+        cb->addCompletedHandler([this](MTL::CommandBuffer*) { m_frameSemaphore.release(); });
+        cb->commit();
+        if (m_framePool) {
+            m_framePool->release();
+            m_framePool = nullptr;
+        }
+    }
+
+    u32 frameIndex() const override { return m_frameIndex; }
+    u64 frameNumber() const override { return m_frameNumber; }
+
+    CommandList* beginCommandList(QueueType) override {
+        if (m_usedLists == m_lists.size()) m_lists.push_back(std::make_unique<MetalCommandList>(*this));
+        MetalCommandList* list = m_lists[m_usedLists++].get();
+        list->begin(m_queue->commandBuffer());
+        return list;
+    }
+
+    void submit(CommandList* list, const SubmitDesc& desc) override {
+        auto* ml = static_cast<MetalCommandList*>(list);
+        ml->finish();
+        if (desc.present) {
+            if (CA::MetalDrawable* d = static_cast<MetalSwapchain*>(desc.present)->takeDrawable()) {
+                ml->commandBuffer()->presentDrawable(d);
+                d->release();
+            }
+        }
+        ml->commandBuffer()->commit();
+    }
+
+    void waitIdle() override {
+        ScopedPool pool;
+        MTL::CommandBuffer* cb = m_queue->commandBuffer();
+        cb->commit();
+        cb->waitUntilCompleted();
+    }
+
+    // --- Backend internals ---
+    Buffer* buffer(BufferHandle h) { return m_buffers.get(h); }
+    Texture* texture(TextureHandle h) { return m_textures.get(h); }
+    Sampler* sampler(SamplerHandle h) { return m_samplers.get(h); }
+    Pipeline* pipeline(PipelineHandle h) { return m_pipelines.get(h); }
+    DescriptorSet* descriptorSet(DescriptorSetHandle h) { return m_sets.get(h); }
+    SetLayout* setLayout(DescriptorSetLayoutHandle h) { return m_setLayouts.get(h); }
+    MTL::Device* mtlDevice() { return m_device; }
+
+    TextureHandle registerExternalTexture(MTL::Texture* tex, const TextureDesc& desc) {
+        return m_textures.add(Texture{tex, desc, false});
+    }
+    void updateExternalTexture(TextureHandle h, MTL::Texture* tex, u32 w, u32 hgt) {
+        if (Texture* t = m_textures.get(h)) {
+            t->texture = tex;
+            t->desc.width = w;
+            t->desc.height = hgt;
+        }
+    }
+    void releaseExternalTexture(TextureHandle h) { m_textures.take(h); }
+
+private:
+    void defer(NS::Object* obj) {
+        if (obj) m_deletionQueues[m_frameIndex].push_back(obj);
+    }
+    static void flush(std::vector<NS::Object*>& q) {
+        for (NS::Object* o : q) o->release();
+        q.clear();
+    }
+
+    void uploadToPrivateBuffer(MTL::Buffer* dst, const void* data, NS::UInteger size) {
+        MTL::Buffer* staging = m_device->newBuffer(data, size, MTL::ResourceStorageModeShared);
+        MTL::CommandBuffer* cb = m_queue->commandBuffer();
+        MTL::BlitCommandEncoder* blit = cb->blitCommandEncoder();
+        blit->copyFromBuffer(staging, 0, dst, 0, size);
+        blit->endEncoding();
+        cb->commit();
+        cb->waitUntilCompleted();
+        staging->release();
+    }
+
+    MTL::Device* m_device = nullptr;
+    MTL::CommandQueue* m_queue = nullptr;
+    DeviceInfo m_info;
+
+    HandlePool<BufferHandle, Buffer> m_buffers;
+    HandlePool<TextureHandle, Texture> m_textures;
+    HandlePool<SamplerHandle, Sampler> m_samplers;
+    HandlePool<ShaderHandle, Shader> m_shaders;
+    HandlePool<PipelineHandle, Pipeline> m_pipelines;
+    HandlePool<DescriptorSetLayoutHandle, SetLayout> m_setLayouts;
+    HandlePool<DescriptorSetHandle, DescriptorSet> m_sets;
+
+    std::counting_semaphore<kMaxFramesInFlight> m_frameSemaphore{kMaxFramesInFlight};
+    std::array<std::vector<NS::Object*>, kMaxFramesInFlight> m_deletionQueues;
+    NS::AutoreleasePool* m_framePool = nullptr;
+    u64 m_frameNumber = 0;
+    u32 m_frameIndex = 0;
+
+    std::vector<std::unique_ptr<MetalCommandList>> m_lists;
+    usize m_usedLists = 0;
+};
+
+// --- Swapchain implementation ---------------------------------------------------------------
+
+MetalSwapchain::MetalSwapchain(MetalDevice& device, CA::MetalLayer* layer, const SwapchainDesc& desc)
+    : m_device(device), m_layer(layer), m_format(desc.format), m_width(desc.width), m_height(desc.height) {
+    m_layer->setDevice(device.mtlDevice());
+    m_layer->setPixelFormat(toMtl(desc.format));
+    m_layer->setFramebufferOnly(false); // allow readback (screenshots)
+    m_layer->setMaximumDrawableCount(kMaxFramesInFlight);
+    m_layer->setDisplaySyncEnabled(desc.vsync);
+    m_layer->setDrawableSize(CGSize{static_cast<CGFloat>(m_width), static_cast<CGFloat>(m_height)});
+    TextureDesc td;
+    td.width = m_width;
+    td.height = m_height;
+    td.format = desc.format;
+    td.usage = TextureUsage::RenderTarget | TextureUsage::CopySrc;
+    m_image = device.registerExternalTexture(nullptr, td);
+}
+
+MetalSwapchain::~MetalSwapchain() {
+    if (m_drawable) m_drawable->release();
+    m_device.releaseExternalTexture(m_image);
+}
+
+void MetalSwapchain::resize(u32 width, u32 height) {
+    if (width == 0 || height == 0 || (width == m_width && height == m_height)) return;
+    m_width = width;
+    m_height = height;
+    m_layer->setDrawableSize(CGSize{static_cast<CGFloat>(width), static_cast<CGFloat>(height)});
+}
+
+TextureHandle MetalSwapchain::acquireNextImage() {
+    if (m_drawable) {
+        m_drawable->release();
+        m_drawable = nullptr;
+    }
+    CA::MetalDrawable* d = m_layer->nextDrawable();
+    if (!d) return {};
+    m_drawable = d->retain();
+    MTL::Texture* tex = d->texture();
+    m_device.updateExternalTexture(m_image, tex, static_cast<u32>(tex->width()), static_cast<u32>(tex->height()));
+    return m_image;
+}
+
+// --- Command list implementation -----------------------------------------------------------
+
+MTL::BlitCommandEncoder* MetalCommandList::blit() {
+    AYANA_ASSERT(m_render == nullptr, "copy commands are not allowed inside a render pass");
+    if (!m_blit) m_blit = m_cb->blitCommandEncoder();
+    return m_blit;
+}
+
+void MetalCommandList::beginRenderPass(const RenderPassDesc& desc) {
+    endBlit();
+    AYANA_ASSERT(m_render == nullptr, "render pass already open");
+    MTL::RenderPassDescriptor* rp = MTL::RenderPassDescriptor::renderPassDescriptor();
+    for (usize i = 0; i < desc.colors.size(); ++i) {
+        const ColorAttachment& c = desc.colors[i];
+        auto* ca = rp->colorAttachments()->object(i);
+        if (Texture* t = m_device.texture(c.texture)) ca->setTexture(t->texture);
+        ca->setLoadAction(c.load == LoadOp::Clear  ? MTL::LoadActionClear
+                          : c.load == LoadOp::Load ? MTL::LoadActionLoad
+                                                   : MTL::LoadActionDontCare);
+        ca->setStoreAction(c.store == StoreOp::Store ? MTL::StoreActionStore : MTL::StoreActionDontCare);
+        ca->setClearColor(MTL::ClearColor::Make(c.clear.r, c.clear.g, c.clear.b, c.clear.a));
+    }
+    if (Texture* d = m_device.texture(desc.depth.texture)) {
+        auto* da = rp->depthAttachment();
+        da->setTexture(d->texture);
+        da->setLoadAction(desc.depth.load == LoadOp::Clear  ? MTL::LoadActionClear
+                          : desc.depth.load == LoadOp::Load ? MTL::LoadActionLoad
+                                                            : MTL::LoadActionDontCare);
+        da->setStoreAction(desc.depth.store == StoreOp::Store ? MTL::StoreActionStore : MTL::StoreActionDontCare);
+        da->setClearDepth(desc.depth.clearDepth);
+    }
+    m_passDesc = rp;
+    m_render = m_cb->renderCommandEncoder(rp);
+    if (!desc.debugName.empty()) m_render->setLabel(nsString(desc.debugName));
+    m_pipeline = nullptr;
+    m_dirtySets = ~0u;
+}
+
+void MetalCommandList::endRenderPass() {
+    AYANA_ASSERT(m_render != nullptr, "no render pass open");
+    m_render->endEncoding();
+    m_render = nullptr;
+    m_passDesc = nullptr;
+}
+
+void MetalCommandList::setPipeline(PipelineHandle handle) {
+    Pipeline* p = m_device.pipeline(handle);
+    AYANA_VERIFY(p != nullptr && m_render != nullptr, "setPipeline needs a valid pipeline inside a render pass");
+    m_render->setRenderPipelineState(p->state);
+    if (p->depthState) m_render->setDepthStencilState(p->depthState);
+    m_render->setCullMode(p->cull);
+    m_render->setFrontFacingWinding(p->winding);
+    if (p != m_pipeline) m_dirtySets = ~0u; // set base indices may differ
+    m_pipeline = p;
+}
+
+void MetalCommandList::setViewport(const Viewport& vp) {
+    m_render->setViewport(MTL::Viewport{vp.x, vp.y, vp.width, vp.height, vp.minDepth, vp.maxDepth});
+}
+
+void MetalCommandList::setScissor(const Rect& r) {
+    m_render->setScissorRect(MTL::ScissorRect{static_cast<NS::UInteger>(r.x), static_cast<NS::UInteger>(r.y),
+                                              r.width, r.height});
+}
+
+void MetalCommandList::setVertexBuffer(u32 slot, BufferHandle handle, u64 offset) {
+    Buffer* b = m_device.buffer(handle);
+    AYANA_VERIFY(b != nullptr, "invalid vertex buffer");
+    m_render->setVertexBuffer(b->buffer, offset, kVertexBufferTop - slot);
+}
+
+void MetalCommandList::setIndexBuffer(BufferHandle handle, IndexType type, u64 offset) {
+    Buffer* b = m_device.buffer(handle);
+    AYANA_VERIFY(b != nullptr, "invalid index buffer");
+    m_indexBuffer = b->buffer;
+    m_indexOffset = offset;
+    m_indexType = type == IndexType::U16 ? MTL::IndexTypeUInt16 : MTL::IndexTypeUInt32;
+}
+
+void MetalCommandList::bindDescriptorSet(u32 setIndex, DescriptorSetHandle set, std::span<const u32> offsets) {
+    AYANA_VERIFY(setIndex < kMaxDescriptorSets, "descriptor set index out of range");
+    BoundSet& bs = m_sets[setIndex];
+    bs.set = set;
+    bs.dynamicCount = static_cast<u32>(std::min<usize>(offsets.size(), kMaxBindingsPerSet));
+    for (u32 i = 0; i < bs.dynamicCount; ++i) bs.dynamicOffsets[i] = offsets[i];
+    m_dirtySets |= 1u << setIndex;
+}
+
+void MetalCommandList::flushBindings() {
+    if (!m_pipeline || m_dirtySets == 0) return;
+    for (u32 s = 0; s < kMaxDescriptorSets; ++s) {
+        if (!(m_dirtySets & (1u << s))) continue;
+        DescriptorSet* set = m_device.descriptorSet(m_sets[s].set);
+        if (!set) continue;
+        const SetLayout* layout = m_device.setLayout(set->layout);
+        u32 dynamicIndex = 0;
+        for (usize i = 0; i < layout->entries.size(); ++i) {
+            const auto& entry = layout->entries[i];
+            const DescriptorWrite& w = set->writes[i];
+            const auto kind = slotKind(entry.binding.type);
+            const NS::UInteger index = m_pipeline->setBase[s][static_cast<usize>(kind)] + entry.localIndex;
+            const bool vs = any(entry.binding.stages & ShaderStage::Vertex);
+            const bool fs = any(entry.binding.stages & ShaderStage::Fragment);
+            switch (kind) {
+            case SlotKind::Buffer: {
+                Buffer* b = m_device.buffer(w.buffer);
+                if (!b) break;
+                u64 offset = w.offset;
+                if (entry.binding.type == DescriptorType::UniformBufferDynamic) {
+                    if (dynamicIndex < m_sets[s].dynamicCount) offset += m_sets[s].dynamicOffsets[dynamicIndex];
+                    ++dynamicIndex;
+                }
+                if (vs) m_render->setVertexBuffer(b->buffer, offset, index);
+                if (fs) m_render->setFragmentBuffer(b->buffer, offset, index);
+                break;
+            }
+            case SlotKind::Texture: {
+                Texture* t = m_device.texture(w.texture);
+                if (!t) break;
+                if (vs) m_render->setVertexTexture(t->texture, index);
+                if (fs) m_render->setFragmentTexture(t->texture, index);
+                break;
+            }
+            case SlotKind::Sampler: {
+                Sampler* smp = m_device.sampler(w.sampler);
+                if (!smp) break;
+                if (vs) m_render->setVertexSamplerState(smp->state, index);
+                if (fs) m_render->setFragmentSamplerState(smp->state, index);
+                break;
+            }
+            }
+        }
+    }
+    m_dirtySets = 0;
+}
+
+void MetalCommandList::draw(u32 vertexCount, u32 instanceCount, u32 firstVertex, u32 firstInstance) {
+    flushBindings();
+    m_render->drawPrimitives(m_pipeline->primitive, firstVertex, vertexCount, instanceCount, firstInstance);
+}
+
+void MetalCommandList::drawIndexed(u32 indexCount, u32 instanceCount, u32 firstIndex, i32 vertexOffset,
+                                   u32 firstInstance) {
+    flushBindings();
+    const u64 indexSize = m_indexType == MTL::IndexTypeUInt16 ? 2 : 4;
+    m_render->drawIndexedPrimitives(m_pipeline->primitive, indexCount, m_indexType, m_indexBuffer,
+                                    m_indexOffset + firstIndex * indexSize, instanceCount, vertexOffset,
+                                    firstInstance);
+}
+
+void MetalCommandList::copyBuffer(BufferHandle src, u64 srcOffset, BufferHandle dst, u64 dstOffset, u64 size) {
+    Buffer* s = m_device.buffer(src);
+    Buffer* d = m_device.buffer(dst);
+    AYANA_VERIFY(s && d, "invalid buffer in copyBuffer");
+    blit()->copyFromBuffer(s->buffer, srcOffset, d->buffer, dstOffset, size);
+}
+
+void MetalCommandList::copyTextureToBuffer(TextureHandle src, BufferHandle dst, u64 dstOffset) {
+    Texture* t = m_device.texture(src);
+    Buffer* d = m_device.buffer(dst);
+    AYANA_VERIFY(t && d, "invalid resource in copyTextureToBuffer");
+    const NS::UInteger w = t->texture->width();
+    const NS::UInteger h = t->texture->height();
+    const NS::UInteger bpr = w * formatBytesPerPixel(t->desc.format);
+    blit()->copyFromTexture(t->texture, 0, 0, MTL::Origin(0, 0, 0), MTL::Size(w, h, 1), d->buffer, dstOffset, bpr,
+                            bpr * h);
+}
+
+void MetalCommandList::pushDebugGroup(std::string_view name) {
+    if (m_render) m_render->pushDebugGroup(nsString(name));
+    else m_cb->pushDebugGroup(nsString(name));
+}
+
+void MetalCommandList::popDebugGroup() {
+    if (m_render) m_render->popDebugGroup();
+    else m_cb->popDebugGroup();
+}
+
+std::unique_ptr<Device> createMetalDevice(const DeviceDesc& desc) { return std::make_unique<MetalDevice>(desc); }
+
+} // namespace
+} // namespace ayana::rhi::metal
+
+extern "C" void ayana_register_ayana_rhi_metal() {
+    ayana::rhi::registerBackend({"metal", ayana::rhi::Backend::Metal, ayana::platform::SurfaceKind::MetalLayer,
+                                 &ayana::rhi::metal::createMetalDevice});
+}
