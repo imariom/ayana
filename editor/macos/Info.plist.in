@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Embedded into the executable's __TEXT,__info_plist section so the plain
+     binary gets an app name ("Ayana" in the menu bar) without an .app bundle. -->
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>@AYANA_BUNDLE_NAME@</string>
+    <key>CFBundleDisplayName</key>
+    <string>@AYANA_BUNDLE_NAME@</string>
+    <key>CFBundleIdentifier</key>
+    <string>@AYANA_BUNDLE_ID@</string>
+    <key>CFBundleShortVersionString</key>
+    <string>@PROJECT_VERSION@</string>
+    <key>CFBundleVersion</key>
+    <string>@PROJECT_VERSION@</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSSupportsAutomaticGraphicsSwitching</key>
+    <true/>
+</dict>
+</plist>

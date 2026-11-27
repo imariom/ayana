@@ -1,0 +1,22 @@
+#pragma once
+
+// macOS-only helpers for the SDL3 backend (implemented in SdlCocoa.mm).
+
+#include "ayana/platform/Platform.h"
+
+#include <string>
+#include <vector>
+
+struct SDL_Window;
+
+namespace ayana::platform::cocoa {
+
+bool enableIntegratedTitleBar(SDL_Window* window, float height);
+void disableIntegratedTitleBar(SDL_Window* window);
+float titleBarLeftInset(SDL_Window* window);
+void setDragRegion(SDL_Window* window, const RectF& drag, const std::vector<RectF>& interactive);
+bool snapshotChrome(SDL_Window* window, const std::string& path);
+void postClick(SDL_Window* window, float x, float y);
+bool setMenuBar(const std::vector<MenuItem>& menus, const AppMenuInfo& app);
+
+} // namespace ayana::platform::cocoa

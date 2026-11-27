@@ -2,6 +2,7 @@
 
 #include "ayana/core/Types.h"
 #include "ayana/platform/Event.h"
+#include "ayana/platform/Menu.h"
 
 #include <functional>
 #include <memory>
@@ -19,6 +20,11 @@ struct NativeSurface {
     SurfaceKind kind = SurfaceKind::None;
     void* handle = nullptr;  // CAMetalLayer*, HWND, Window, wl_surface*, ...
     void* display = nullptr; // HINSTANCE, Display*, wl_display*, ...
+};
+
+// Rectangle in points, origin at the window's top-left corner.
+struct RectF {
+    float x = 0, y = 0, w = 0, h = 0;
 };
 
 struct WindowDesc {
@@ -46,6 +52,21 @@ public:
     virtual f32 displayScale() const = 0;
 
     virtual void setTitle(std::string_view title) = 0;
+
+    // --- Integrated title bar (macOS: content under a transparent title bar,
+    // like VS Code). Returns false where unsupported; the window then keeps
+    // its normal decorations.
+    virtual bool setIntegratedTitleBar(float /*heightPoints*/) { return false; }
+    // Width (points) reserved at the left of the integrated title bar for the
+    // system window buttons (0 when not integrated or in fullscreen).
+    virtual float titleBarLeftInset() const { return 0.0f; }
+    // Areas of the integrated title bar that move the window when dragged:
+    // `drag` minus `interactive` (buttons, fields). Updated every frame.
+    virtual void setTitleBarDragRegion(const RectF& /*drag*/, const std::vector<RectF>& /*interactive*/) {}
+    // Debug aid: write the native window frame (title bar, system buttons) to a PNG.
+    virtual bool snapshotNativeChrome(const std::string& /*pngPath*/) { return false; }
+    // Debug aid: post a synthetic left click at a point (points, top-left origin).
+    virtual void postTestClick(float /*x*/, float /*y*/) {}
     virtual void setRelativeMouseMode(bool enabled) = 0;
     virtual NativeSurface nativeSurface() const = 0;
     // The platform library's own window object (SDL_Window* for the SDL3 backend).
@@ -68,6 +89,12 @@ public:
 
     // High-resolution monotonic clock.
     virtual u64 ticksNanoseconds() const = 0;
+
+    // Installs a native application menu bar. Returns false if the platform
+    // has none (the application then draws its own menus).
+    virtual bool setNativeMenuBar(const std::vector<MenuItem>& /*menus*/, const AppMenuInfo& /*app*/) {
+        return false;
+    }
 
     virtual void setClipboardText(std::string_view text) = 0;
     virtual std::string clipboardText() const = 0;

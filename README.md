@@ -33,7 +33,8 @@ and D3D12 backends land.
 * **Hold right mouse button in the Scene view + mouse** to look around. While holding it, **W/A/S/D** move,
   **Q/E** go down/up, **Shift** is faster and the **mouse wheel** changes the speed. A gamepad also works
   (sticks and triggers).
-* **View → Theme** switches between dark and light. The choice is saved per user.
+* **View → Theme** switches between dark and light. The choice is saved per user. On macOS the menus are in the
+  system menu bar, and the window's title row holds the traffic lights, search, project name and avatar.
 * **View → Reset Layout** restores the default docking layout. Tabs can be dragged to re-dock panels.
 * Console commands: `help`, `clear`, `theme dark|light`, `grid on|off`, `select <name>`, `quit`.
 
@@ -45,6 +46,7 @@ and D3D12 backends land.
 | `--theme dark\|light` | Start the editor in a theme |
 | `--size 1440x900` | Window size in points |
 | `--default-layout` | Ignore the saved layout |
+| `--no-native-menus` | macOS: draw the menus in the window instead of the system menu bar |
 | `-DAYANA_ENABLE_TRACY=ON` (CMake) | Enable Tracy profiling |
 | `-DAYANA_WARNINGS_AS_ERRORS=ON` (CMake) | Treat warnings as errors (used in CI) |
 

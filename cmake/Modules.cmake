@@ -48,3 +48,19 @@ ${_calls}}
 ")
     target_sources(${target} PRIVATE ${_file})
 endfunction()
+
+# ayana_embed_info_plist(<target> NAME <display name> ID <bundle id> TEMPLATE <Info.plist.in>)
+# macOS: embeds an Info.plist in the executable so an unbundled binary has an
+# application name (menu bar, Dock) and HiDPI settings.
+function(ayana_embed_info_plist target)
+    if(NOT APPLE)
+        return()
+    endif()
+    cmake_parse_arguments(ARG "" "NAME;ID;TEMPLATE" "" ${ARGN})
+    set(AYANA_BUNDLE_NAME ${ARG_NAME})
+    set(AYANA_BUNDLE_ID ${ARG_ID})
+    set(_plist ${CMAKE_CURRENT_BINARY_DIR}/${target}-Info.plist)
+    configure_file(${ARG_TEMPLATE} ${_plist} @ONLY)
+    target_link_options(${target} PRIVATE "LINKER:-sectcreate,__TEXT,__info_plist,${_plist}")
+    set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${_plist})
+endfunction()

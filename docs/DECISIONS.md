@@ -49,13 +49,35 @@ gaps. Dear ImGui docking can't style tabs per item. So:
   tabs and header actions into the background draw list.
 * `DockingSeparatorSize = 8` gives the gaps between cards.
 
-Floating (undocked) windows still use the plain ImGui title bar. Restyling them is tracked in the roadmap.
+Floating dock nodes get the same chrome, drawn into their host window. Undocked single windows get a tab-style
+title drawn after `Begin()`.
 
-## D-006 Native title bar on macOS (2026-11-27)
+## D-006 macOS: integrated title bar and native menu bar, like VS Code (2026-11-27, revised)
 
-The mockup's 52 pt title row (logo, menus, search, project name, avatar) is drawn by the editor inside the
-window, under the standard macOS title bar with traffic lights. A custom, borderless title bar needs
-per-OS work (drag regions, window buttons) and is deferred.
+On macOS the editor window uses a full-size content view under a transparent title bar. The traffic-light
+buttons are re-centered in the 52 pt title row, which shows the centered search and the project name and
+avatar. There is no logo, and the menus live in the system menu bar. Elsewhere the title row keeps the
+mockup's logo and in-window menus.
+
+* **One menu model** (`platform::MenuItem`, built in `editor/app/EditorMenus.cpp`). On macOS it becomes an
+  `NSMenu` (`Platform::setNativeMenuBar`): the "Ayana" app menu (About, Settings…, Hide, Quit) plus File, Edit,
+  Assets, Create, View, Run, Build, Window (with the standard Minimize/Zoom and the window list) and Help.
+  Enabled/checked state is validated live from the model. On other platforms ImGui draws the same model and
+  dispatches its shortcuts. `Mod` means Cmd on macOS and Ctrl elsewhere. Single-key shortcuts (F, G, 2) are
+  disabled while a text field has focus.
+* **Title-bar events:** AppKit consumes mouse events in the title-bar band before they reach the content view.
+  `SdlCocoa.mm` hooks `-sendEvent:` on SDL's window class and handles that band itself:
+  * events over the editor's controls (search, avatar, in-window menus) go to the content view;
+  * a press on empty space starts `performWindowDragWithEvent:`;
+  * a double-click follows the user's "double-click a window's title bar" setting;
+  * the traffic lights keep their native handling.
+
+  The editor reports the drag area and its controls every frame (`Window::setTitleBarDragRegion`).
+* **App name:** an Info.plist is embedded in the executable (`__TEXT,__info_plist`), so the plain
+  `ayana-editor` binary shows "Ayana" in the menu bar without an .app bundle.
+* Debug flags for checking this without screen recording: `--debug-click-search` (posts a real click on the
+  title-bar search field and logs whether it arrived), `--debug-chrome <png>` (snapshots the native frame)
+  and `--no-native-menus` (shows the in-window fallback on macOS).
 
 ## D-007 UI sizes are points; HiDPI via framebuffer scale (2026-11-27)
 
@@ -73,8 +95,9 @@ render target in physical pixels (`points × DisplayFramebufferScale`), so every
   * Play / Pause / Step and Build & Run are present but disabled, or they log which milestone delivers them.
   * Game, Animation and Profiler are placeholder tabs.
 * `icon.grip` has no light value in STYLE.md. The dark value (`#80808C`) is used in both themes.
-* Light-theme menu highlight should be `button.strong` with white text. Dear ImGui can't change text color on
-  hover, so M0 uses the neutral `bg.hover` highlight in both themes (listed as a known gap).
+* Menus: on macOS they are native, so their look comes from the OS. The in-window fallback uses
+  `menu.highlight`; Dear ImGui keeps the text color on hover, which makes the light theme's black highlight
+  low-contrast. Custom menu rows are tracked for M2.
 
 ## D-009 One RHI device API with runtime backend selection (2026-11-27)
 

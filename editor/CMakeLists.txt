@@ -21,6 +21,7 @@ add_executable(ayana-editor
     app/main.cpp
     app/DockChrome.cpp
     app/EditorApp.cpp
+    app/EditorMenus.cpp
     app/Fonts.cpp
     app/SystemInfo.cpp
     app/Theme.cpp
@@ -48,3 +49,5 @@ ayana_embed_files(ayana-editor
         assets/fonts/JetBrainsMono-Medium.ttf
         assets/fonts/SpaceGrotesk-Bold.ttf
         assets/fonts/lucide.ttf)
+
+ayana_embed_info_plist(ayana-editor NAME "Ayana" ID "dev.ayana.editor" TEMPLATE ${CMAKE_CURRENT_SOURCE_DIR}/macos/Info.plist.in)

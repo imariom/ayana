@@ -4,6 +4,7 @@
 #include "ImGuiBackend.h"
 
 #include <ayana/platform/InputState.h>
+#include <ayana/platform/Menu.h>
 #include <ayana/platform/Platform.h>
 #include <ayana/render/Renderer.h>
 #include <ayana/render/Screenshot.h>
@@ -27,6 +28,9 @@ struct EditorOptions {
     bool defaultLayout = false;          // --default-layout (ignore saved layout)
     i32 width = 0, height = 0;           // --size WxH (points)
     bool debugFloating = false;          // --debug-floating: undock panels to check floating chrome
+    std::string debugChromePath;         // --debug-chrome <png>: snapshot the native title bar
+    bool debugClickSearch = false;       // --debug-click-search: post a click on the search field
+    bool nativeMenus = true;             // --no-native-menus: draw menus in the window (as on Windows/Linux)
 
     static EditorOptions parse(int argc, char** argv);
 };
@@ -45,13 +49,17 @@ private:
     void frame(f32 dt);
     void drawUi();
     void drawTitleBar();
-    void drawMenus();
     void drawToolbar();
     void drawStatusBar();
     void drawDockSpace();
     void buildDefaultLayout(ImGuiID dockspace, ImVec2 size);
     void renderFrame();
     void applyTheme(ThemeMode mode);
+    std::vector<platform::MenuItem> buildMenuModel();
+    void drawImGuiMenus();
+    void dispatchMenuShortcuts();
+    void frameSelected();
+    void showAbout();
     void loadSettings();
     void saveSettings() const;
 
@@ -75,6 +83,10 @@ private:
     std::vector<std::unique_ptr<Panel>> m_panels;
     SceneViewPanel* m_sceneView = nullptr;
     std::vector<platform::Event> m_events;
+    std::vector<platform::MenuItem> m_menus;
+    bool m_nativeMenus = false;      // menus live in the OS menu bar (macOS)
+    bool m_integratedTitle = false;  // content extends under a transparent title bar
+    bool m_searchActivated = false;  // for --debug-click-search
 
     std::string m_settingsDir;
     std::string m_iniPath;

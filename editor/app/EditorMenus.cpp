@@ -1,0 +1,263 @@
+// The editor's application menus (content from mockup 04). One model drives
+// the native macOS menu bar and the ImGui-drawn menus on other platforms.
+
+#include "../panels/Panel.h"
+#include "EditorApp.h"
+#include "Fonts.h"
+#include "Widgets.h"
+
+#include <ayana/core/Log.h>
+
+#include <imgui_internal.h>
+
+#include <cmath>
+
+namespace ayana::editor {
+
+using platform::MenuItem;
+
+namespace {
+
+MenuItem item(std::string label, std::string shortcut = {}, std::function<void()> action = {},
+              std::function<bool()> enabled = {}, std::function<bool()> checked = {}) {
+    MenuItem m;
+    m.label = std::move(label);
+    m.shortcut = std::move(shortcut);
+    m.action = std::move(action);
+    m.enabled = std::move(enabled);
+    m.checked = std::move(checked);
+    return m;
+}
+
+// Placeholder for commands that arrive in a later milestone: shown, disabled.
+MenuItem later(std::string label, std::string shortcut = {}) {
+    return item(std::move(label), std::move(shortcut), {}, [] { return false; });
+}
+
+MenuItem submenu(std::string label, std::vector<MenuItem> children) {
+    MenuItem m;
+    m.label = std::move(label);
+    m.children = std::move(children);
+    return m;
+}
+
+MenuItem sep() { return MenuItem::separatorItem(); }
+
+// Single-key shortcuts (no Mod/Ctrl/Alt) must not fire while typing in a field.
+std::function<bool()> notTyping() {
+    return [] { return !ImGui::GetIO().WantTextInput; };
+}
+
+} // namespace
+
+std::vector<MenuItem> EditorApp::buildMenuModel() {
+    const bool mac = m_nativeMenus;
+    std::vector<MenuItem> menus;
+
+    // File
+    {
+        std::vector<MenuItem> file = {
+            later("New Project...", "Mod+Shift+N"), later("Open Project...", "Mod+O"), later("Recent Projects"),
+            sep(), later("New Scene", "Mod+N"), later("Open Scene..."), later("Save", "Mod+S"),
+            later("Save As...", "Mod+Shift+S"), sep(), later("Project Settings...")};
+        if (!mac) {
+            file.push_back(later("Preferences...", "Mod+,"));
+            file.push_back(sep());
+            file.push_back(item("Exit", "Alt+F4", [this] { m_running = false; }));
+        }
+        menus.push_back(submenu("File", std::move(file)));
+    }
+    // Edit
+    menus.push_back(submenu(
+        "Edit", {later("Undo", "Mod+Z"), later("Redo", mac ? "Mod+Shift+Z" : "Mod+Y"), later("Undo History..."), sep(),
+                 later("Cut", "Mod+X"), later("Copy", "Mod+C"), later("Paste", "Mod+V"), later("Duplicate", "Mod+D"),
+                 later("Delete", "Del"), sep(), later("Select All", "Mod+A"),
+                 item("Frame Selected", "F", [this] { frameSelected(); },
+                      [this] { return m_ctx.selected != scene::kNoEntity && !ImGui::GetIO().WantTextInput; }),
+                 later("Find in Scene...", "Mod+F")}));
+    // Assets
+    menus.push_back(submenu("Assets", {later("Import...", "Mod+I"), later("Reimport"), later("Reimport All"), sep(),
+                                       later("Create Material"), later("Create Prefab"), later("Create Scene"), sep(),
+                                       later(mac ? "Show in Finder" : "Show in Explorer"),
+                                       later("Find References", "Shift+F12"), sep(), later("Refresh", "Mod+R")}));
+    // Create
+    menus.push_back(submenu(
+        "Create", {later("Empty Object", "Mod+Shift+E"), submenu("3D Object", {later("Cube"), later("Sphere"), later("Plane")}),
+                   submenu("2D Object", {later("Sprite"), later("Tilemap")}),
+                   submenu("Light", {later("Directional Light"), later("Point Light"), later("Spot Light")}),
+                   later("Camera"), later("Audio Source"), later("Particle System"), submenu("UI", {later("Canvas")}),
+                   sep(),
+                   submenu("Script", {later("C# Script"), later("Lua Script"), later("C++ Component"), sep(),
+                                      later("Visual Script Graph"), later("Shader (Slang)")})}));
+    // View
+    menus.push_back(submenu(
+        "View",
+        {item("Toggle 2D / 3D", "2",
+              [this] {
+                  m_ctx.dimension = 1 - m_ctx.dimension;
+                  if (m_ctx.dimension == 1) log::info("The 2D renderer arrives in M1");
+              },
+              notTyping()),
+         submenu("Shading Mode", {item("Lit", {}, [] {}, {}, [] { return true; }), later("Unlit"), later("Wireframe")}),
+         submenu("Gizmos", {item("Grid", {}, [this] { m_ctx.showGrid = !m_ctx.showGrid; }, {},
+                                 [this] { return m_ctx.showGrid; })}),
+         item("Grid", "G", [this] { m_ctx.showGrid = !m_ctx.showGrid; }, notTyping(), [this] { return m_ctx.showGrid; }),
+         later("Snap Settings..."), sep(), later("Focus Mode", "Mod+Shift+F"), later("Fullscreen Panel", "Shift+Space"),
+         sep(),
+         submenu("Theme", {item("Dark", {}, [this] { applyTheme(ThemeMode::Dark); }, {},
+                                [] { return theme().mode == ThemeMode::Dark; }),
+                           item("Light", {}, [this] { applyTheme(ThemeMode::Light); }, {},
+                                [] { return theme().mode == ThemeMode::Light; })}),
+         item("Reset Layout", {}, [this] { m_resetLayout = true; })}));
+    // Run
+    menus.push_back(submenu("Run", {later("Play", "Mod+P"), later("Pause", "Mod+Shift+P"), later("Step Frame", "Mod+Alt+P"),
+                                    sep(), later("Play From Camera"), later("Play on Device"), sep(),
+                                    later("Simulate Physics"), later("Hot Reload Scripts"), sep(),
+                                    later("Attach Debugger", "F5")}));
+    // Build
+    menus.push_back(submenu("Build", {later("Build & Run", "Mod+B"), later("Build Settings...", "Mod+Shift+B"),
+                                      later("Cook Content"), sep(), later("Platform"), later("Package for Store..."), sep(),
+                                      later("Clean Build Cache"), later("Open Build Folder")}));
+    // Window: layouts + one toggle per panel
+    {
+        std::vector<MenuItem> window = {submenu("Layouts", {item("Default", {}, [this] { m_resetLayout = true; })}), sep()};
+        for (auto& p : m_panels) {
+            Panel* panel = p.get();
+            window.push_back(item(panel->title(), {}, [panel] { panel->open = !panel->open; }, {},
+                                  [panel] { return panel->open; }));
+        }
+        menus.push_back(submenu("Window", std::move(window)));
+    }
+    // Help
+    {
+        std::vector<MenuItem> help = {later("Documentation", "F1"), later("Scripting API"), later("Search Docs..."), sep(),
+                                      later("What's New"), later("Sample Projects"), later("Report a Bug..."), sep(),
+                                      later("Check for Updates")};
+        if (!mac) help.push_back(item("About Ayana", {}, [this] { showAbout(); }));
+        menus.push_back(submenu("Help", std::move(help)));
+    }
+    return menus;
+}
+
+void EditorApp::showAbout() {
+    log::info("Ayana {} · MIT License · Dear ImGui {}", versionString(), ImGui::GetVersion());
+}
+
+void EditorApp::frameSelected() {
+    const scene::Entity* e = m_scene.get(m_ctx.selected);
+    if (!e) return;
+    const math::vec3 target = math::transformPoint(m_scene.worldMatrix(e->id), {0, 0, 0});
+    const float distance = 4.0f + math::length(e->transform.scale);
+    m_camera.position = target - m_camera.forward() * distance;
+}
+
+// --- ImGui fallback (platforms without a native menu bar) ------------------------------
+
+namespace {
+
+std::string displayShortcut(const std::string& s) {
+    std::string out = s;
+    for (std::size_t pos = 0; (pos = out.find("Mod", pos)) != std::string::npos;) out.replace(pos, 3, "Ctrl");
+    return out;
+}
+
+ImGuiKeyChord parseChord(const std::string& s) {
+    if (s.empty()) return ImGuiKey_None;
+    ImGuiKeyChord mods = 0;
+    std::string key;
+    std::size_t start = 0;
+    while (true) {
+        const std::size_t plus = s.find('+', start + 1);
+        const std::string tok = s.substr(start, plus == std::string::npos ? std::string::npos : plus - start);
+        if (plus == std::string::npos) {
+            key = tok;
+            break;
+        }
+        if (tok == "Mod" || tok == "Ctrl") mods |= ImGuiMod_Ctrl;
+        else if (tok == "Alt") mods |= ImGuiMod_Alt;
+        else if (tok == "Shift") mods |= ImGuiMod_Shift;
+        start = plus + 1;
+    }
+    ImGuiKey k = ImGuiKey_None;
+    if (key.size() == 1) {
+        const char ch = key[0];
+        if (ch >= 'A' && ch <= 'Z') k = static_cast<ImGuiKey>(ImGuiKey_A + (ch - 'A'));
+        else if (ch >= 'a' && ch <= 'z') k = static_cast<ImGuiKey>(ImGuiKey_A + (ch - 'a'));
+        else if (ch >= '0' && ch <= '9') k = static_cast<ImGuiKey>(ImGuiKey_0 + (ch - '0'));
+        else if (ch == ',') k = ImGuiKey_Comma;
+    } else if (key == "Del") k = ImGuiKey_Delete;
+    else if (key == "Space") k = ImGuiKey_Space;
+    else if (key == "Enter") k = ImGuiKey_Enter;
+    else if (key.size() >= 2 && key[0] == 'F') {
+        const int n = std::atoi(key.c_str() + 1);
+        if (n >= 1 && n <= 12) k = static_cast<ImGuiKey>(ImGuiKey_F1 + (n - 1));
+    }
+    return k == ImGuiKey_None ? ImGuiKey_None : (mods | k);
+}
+
+void drawItems(const std::vector<MenuItem>& items);
+
+bool beginStyledMenu(const char* label, bool enabled) {
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {metrics().menuPadding, metrics().menuPadding});
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {9.0f, metrics().menuRow - metrics().fontMenu});
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, colors().menuHighlight.u32());
+    ImGui::PushStyleColor(ImGuiCol_TextDisabled, colors().textMuted.u32());
+    const bool open = ImGui::BeginMenu(label, enabled);
+    if (!open) {
+        ImGui::PopStyleColor(2);
+        ImGui::PopStyleVar(2);
+    }
+    return open;
+}
+
+void endStyledMenu() {
+    ImGui::EndMenu();
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(2);
+}
+
+void drawItems(const std::vector<MenuItem>& items) {
+    for (const MenuItem& m : items) {
+        if (m.separator) {
+            ImGui::Separator();
+            continue;
+        }
+        if (!m.children.empty()) {
+            if (beginStyledMenu(m.label.c_str(), m.isEnabled())) {
+                drawItems(m.children);
+                endStyledMenu();
+            }
+            continue;
+        }
+        const std::string sc = displayShortcut(m.shortcut);
+        if (ImGui::MenuItem(m.label.c_str(), sc.empty() ? nullptr : sc.c_str(), m.isChecked(), m.isEnabled()) && m.action)
+            m.action();
+    }
+}
+
+void dispatch(const std::vector<MenuItem>& items) {
+    for (const MenuItem& m : items) {
+        if (!m.children.empty()) dispatch(m.children);
+        if (m.separator || !m.action || m.shortcut.empty() || !m.isEnabled()) continue;
+        const ImGuiKeyChord chord = parseChord(m.shortcut);
+        if (chord != ImGuiKey_None && ImGui::IsKeyChordPressed(chord)) m.action();
+    }
+}
+
+} // namespace
+
+void EditorApp::drawImGuiMenus() {
+    for (const MenuItem& top : m_menus) {
+        if (beginStyledMenu(top.label.c_str(), true)) {
+            drawItems(top.children);
+            endStyledMenu();
+        }
+    }
+}
+
+void EditorApp::dispatchMenuShortcuts() {
+    if (m_nativeMenus) return; // the OS menu bar handles key equivalents
+    dispatch(m_menus);
+}
+
+} // namespace ayana::editor

@@ -37,6 +37,9 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--theme") o.theme = std::string_view(next()) == "light" ? ThemeMode::Light : ThemeMode::Dark;
         else if (a == "--default-layout") o.defaultLayout = true;
         else if (a == "--debug-floating") o.debugFloating = true;
+        else if (a == "--debug-chrome") o.debugChromePath = next();
+        else if (a == "--debug-click-search") o.debugClickSearch = true;
+        else if (a == "--no-native-menus") o.nativeMenus = false;
         else if (a == "--size") {
             const std::string_view v = next();
             const auto x = v.find('x');
@@ -143,6 +146,20 @@ bool EditorApp::init() {
     m_panels.push_back(std::make_unique<ConsolePanel>());
     m_panels.push_back(std::make_unique<PlaceholderPanel>("Profiler", "Profiler", icons::kActivity, "M6"));
 
+    // macOS: content under a transparent title bar + native menu bar (like VS Code).
+    m_integratedTitle = m_window->setIntegratedTitleBar(metrics().titleBarHeight);
+#if defined(__APPLE__)
+    m_nativeMenus = m_options.nativeMenus;
+#endif
+    m_menus = buildMenuModel();
+    if (m_nativeMenus) {
+        platform::AppMenuInfo app;
+        app.about = [this] { showAbout(); };
+        app.preferences = [] { log::info("Preferences arrive in M2 (mockup 08)"); };
+        m_nativeMenus = m_platform->setNativeMenuBar(m_menus, app);
+        if (!m_nativeMenus) m_menus = buildMenuModel();
+    }
+
     log::info("Engine initialized · {} · {}", rhi::toString(m_device->info().backend), m_device->info().adapterName);
     log::info("Loaded {} with {} objects", m_ctx.sceneFile, m_scene.entities().size());
     log::info("Tip: hold the right mouse button in the Scene view and use WASD to fly");
@@ -153,8 +170,20 @@ int EditorApp::run() {
     while (m_running) {
         AYANA_PROFILE_FRAME();
         frame(m_timer.tick());
-        if (m_options.maxFrames != 0 && m_timer.frameIndex() >= m_options.maxFrames) m_running = false;
+        const u64 n = m_timer.frameIndex();
+        if (m_options.debugClickSearch && n == 20) {
+            // Click the middle of the title-bar search field through the OS event path.
+            const ImGuiViewport* vp = ImGui::GetMainViewport();
+            m_window->postTestClick(vp->Size.x * 0.5f, metrics().titleBarHeight * 0.5f);
+        }
+        if (m_options.debugClickSearch && n == 30) m_window->postTestClick(140.0f, 300.0f); // content area control
+        if (m_options.maxFrames != 0 && n >= m_options.maxFrames) m_running = false;
     }
+    if (m_options.debugClickSearch)
+        log::info("debug-click-search: search field {}", m_searchActivated ? "received the click" : "did NOT receive the click");
+    if (!m_options.debugChromePath.empty())
+        log::info("debug-chrome: {}", m_window->snapshotNativeChrome(m_options.debugChromePath) ? m_options.debugChromePath
+                                                                                                 : "snapshot failed");
     int exitCode = 0;
     if (m_screenshot.pending()) {
         m_device->waitIdle();
@@ -202,6 +231,8 @@ void EditorApp::frame(f32 dt) {
         if (e.type == platform::EventType::WindowCloseRequested) m_running = false;
         const bool isKey = e.type == platform::EventType::KeyDown || e.type == platform::EventType::KeyUp;
         if (isKey && io.WantTextInput && !m_ctx.flying) continue; // typing into a field
+        if (m_options.debugClickSearch && e.type == platform::EventType::MouseButtonDown)
+            log::info("debug-click-search: mouse down at ({:.0f}, {:.0f})", e.x, e.y);
         m_input.handle(e);
     }
 
@@ -261,11 +292,7 @@ void EditorApp::renderFrame() {
 // --- UI ---------------------------------------------------------------------------------------
 
 void EditorApp::drawUi() {
-    // Global shortcuts
-    if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Q)) m_running = false;
-    if (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_G, false) && !m_ctx.flying)
-        m_ctx.showGrid = !m_ctx.showGrid;
-
+    dispatchMenuShortcuts();
     drawTitleBar();
     drawToolbar();
     drawStatusBar();
@@ -277,27 +304,6 @@ namespace {
 constexpr ImGuiWindowFlags kBarFlags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings |
                                        ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoScrollWithMouse |
                                        ImGuiWindowFlags_NoNavFocus;
-
-// Menu popups: STYLE.md "Menus" (radius 10, 6px padding, 28px rows).
-bool beginMenu(const char* label, bool enabled = true) {
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {metrics().menuPadding, metrics().menuPadding});
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {9.0f, metrics().menuRow - metrics().fontMenu});
-    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
-    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, colors().bgHover.u32());
-    ImGui::PushStyleColor(ImGuiCol_TextDisabled, colors().textMuted.u32());
-    const bool open = ImGui::BeginMenu(label, enabled);
-    if (!open) {
-        ImGui::PopStyleColor(2);
-        ImGui::PopStyleVar(3);
-    }
-    return open;
-}
-
-void endMenu() {
-    ImGui::EndMenu();
-    ImGui::PopStyleColor(2);
-    ImGui::PopStyleVar(3);
-}
 
 void drawLogo(ImDrawList* dl, ImVec2 pos, float size) {
     const ThemeColors& c = colors();
@@ -313,49 +319,56 @@ void drawLogo(ImDrawList* dl, ImVec2 pos, float size) {
                 c.logoCrossbar.u32(), 2.0f);
 }
 
+ImVec2 toLocal(ImVec2 p) {
+    const ImVec2 o = ImGui::GetMainViewport()->Pos;
+    return {p.x - o.x, p.y - o.y};
+}
+
 } // namespace
 
+// Title row (STYLE.md: logo · menus · centered search · project · avatar).
+// On macOS the menus live in the system menu bar and the row sits under a
+// transparent title bar next to the window buttons, like VS Code: no logo,
+// no menus, search centered on the window.
 void EditorApp::drawTitleBar() {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {12.0f, (m.titleBarHeight - m.fontMenu) * 0.5f});
+    const bool imguiMenus = !m_nativeMenus;
+    const float barH = m.titleBarHeight;
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {12.0f, (barH - m.fontMenu) * 0.5f});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0f, 0.0f});
     ImGui::PushStyleColor(ImGuiCol_WindowBg, c.bgWindow.u32());
     ImGui::PushStyleColor(ImGuiCol_MenuBarBg, c.bgWindow.u32());
     ImGui::PushFont(fonts().regular, m.fontMenu);
-    const bool open = ImGui::BeginViewportSideBar("##TitleBar", vp, ImGuiDir_Up, m.titleBarHeight,
-                                                  kBarFlags | ImGuiWindowFlags_MenuBar);
+    const bool open = ImGui::BeginViewportSideBar("##TitleBar", vp, ImGuiDir_Up, barH,
+                                                  kBarFlags | (imguiMenus ? ImGuiWindowFlags_MenuBar : 0));
     ImGui::PopStyleVar(3);
     ImGui::PopStyleColor(2);
-    if (open && ImGui::BeginMenuBar()) {
+    if (open) {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const ImVec2 origin = ImGui::GetWindowPos();
-        const float cy = origin.y + m.titleBarHeight * 0.5f;
-        // Logo + wordmark
-        drawLogo(dl, {origin.x + 20.0f, cy - 12.0f}, 24.0f);
-        const ImVec2 ws = ui::textSize(fonts().heading, m.fontLogo, "Ayana");
-        ui::drawText(dl, fonts().heading, m.fontLogo, {origin.x + 54.0f, IM_ROUND(cy - ws.y * 0.5f)}, c.textPrimary.u32(),
-                     "Ayana");
-        ImGui::SetCursorScreenPos({origin.x + 54.0f + ws.x + 30.0f, IM_ROUND(cy - m.fontMenu * 0.5f - ImGui::GetStyle().FramePadding.y)});
-        drawMenus();
-        const float menusEnd = ImGui::GetCursorScreenPos().x;
+        const float cy = origin.y + barH * 0.5f;
+        float contentLeft = origin.x + m_window->titleBarLeftInset();
 
-        // Search (command palette entry point), between the menus and the project name.
-        const std::string projLabel = m_ctx.projectName + " · " + m_ctx.sceneFile;
-        const float projStart = origin.x + vp->Size.x - 16.0f - 34.0f - 14.0f -
-                                ui::textSize(fonts().regular, m.fontMenu, projLabel).x;
-        const float sx = menusEnd + 60.0f;
-        const float searchW = ImMin(440.0f, projStart - 40.0f - sx);
-        if (searchW > 160.0f) {
-            ImGui::SetCursorScreenPos({sx, cy - 17.0f});
-            ImGui::PushFont(fonts().regular, m.fontUi + 0.5f);
-            if (ui::searchField("##globalsearch", m_search, sizeof(m_search), "Search assets, objects, commands...",
-                                searchW, 34.0f, "⌘ K")) {
-            }
-            ImGui::PopFont();
+        if (imguiMenus && ImGui::BeginMenuBar()) {
+            const float lx = ImMax(origin.x + 20.0f, contentLeft);
+            drawLogo(dl, {lx, cy - 12.0f}, 24.0f);
+            const ImVec2 ws = ui::textSize(fonts().heading, m.fontLogo, "Ayana");
+            ui::drawText(dl, fonts().heading, m.fontLogo, {lx + 34.0f, IM_ROUND(cy - ws.y * 0.5f)},
+                         c.textPrimary.u32(), "Ayana");
+            ImGui::SetCursorScreenPos({lx + 34.0f + ws.x + 30.0f,
+                                       IM_ROUND(cy - m.fontMenu * 0.5f - ImGui::GetStyle().FramePadding.y)});
+            ImGui::PushStyleColor(ImGuiCol_Text, c.textPrimary.u32());
+            drawImGuiMenus();
+            ImGui::PopStyleColor();
+            contentLeft = ImGui::GetCursorScreenPos().x;
+            ImGui::EndMenuBar();
         }
+
+        // The rest of the row lives outside the menu bar's clip rect.
+        ImGui::PushClipRect(origin, {origin.x + vp->Size.x, origin.y + barH}, false);
 
         // Right: project · scene, avatar.
         const float right = origin.x + vp->Size.x - 16.0f;
@@ -367,76 +380,40 @@ void EditorApp::drawTitleBar() {
                      c.onAccent.u32(), "AY");
         const std::string proj = m_ctx.projectName + " · " + m_ctx.sceneFile;
         const ImVec2 ps = ui::textSize(fonts().regular, m.fontMenu, proj);
-        ui::drawText(dl, fonts().regular, m.fontMenu, {right - avatarR * 2.0f - 14.0f - ps.x, IM_ROUND(cy - ps.y * 0.5f)},
-                     c.textPrimary.u32(), proj);
-        ImGui::EndMenuBar();
+        const float projX = right - avatarR * 2.0f - 14.0f - ps.x;
+        ui::drawText(dl, fonts().regular, m.fontMenu, {projX, IM_ROUND(cy - ps.y * 0.5f)}, c.textPrimary.u32(), proj);
+
+        // Search (command palette entry point): centered on the window when
+        // there is room, otherwise between the left content and the project name.
+        const float searchH = 34.0f;
+        float searchW = ImMin(440.0f, vp->Size.x * 0.34f);
+        float sx = origin.x + (vp->Size.x - searchW) * 0.5f;
+        if (imguiMenus || sx < contentLeft + 24.0f) sx = ImMax(sx, contentLeft + 60.0f);
+        searchW = ImMin(searchW, projX - 32.0f - sx);
+        ImRect searchRect;
+        if (searchW > 160.0f) {
+            ImGui::SetCursorScreenPos({sx, cy - searchH * 0.5f});
+            ImGui::PushFont(fonts().regular, m.fontUi + 0.5f);
+            ui::searchField("##globalsearch", m_search, sizeof(m_search), "Search assets, objects, commands...", searchW,
+                            searchH, m_nativeMenus ? "⌘ K" : "Ctrl K");
+            ImGui::PopFont();
+            searchRect = ImRect({sx, cy - searchH * 0.5f}, {sx + searchW, cy + searchH * 0.5f});
+            if (GImGui->ActiveId == ImGui::GetID("##globalsearch")) m_searchActivated = true;
+        }
+
+        if (m_integratedTitle) {
+            // Everything in the row drags the window except the controls.
+            const ImVec2 s0 = toLocal(searchRect.Min), s1 = toLocal(searchRect.Max);
+            const ImVec2 a0 = toLocal({ac.x - avatarR, ac.y - avatarR});
+            std::vector<platform::RectF> controls = {{s0.x, s0.y, s1.x - s0.x, s1.y - s0.y},
+                                                     {a0.x, a0.y, avatarR * 2, avatarR * 2}};
+            if (imguiMenus) controls.push_back({0.0f, 0.0f, toLocal({contentLeft, 0}).x, barH}); // logo + menus
+            m_window->setTitleBarDragRegion({0.0f, 0.0f, vp->Size.x, barH}, controls);
+        }
+        ImGui::PopClipRect();
     }
     ImGui::PopFont();
-    if (open) ImGui::End();
-    else ImGui::End();
-}
-
-void EditorApp::drawMenus() {
-    const ThemeColors& c = colors();
-    ImGui::PushStyleColor(ImGuiCol_Text, c.textPrimary.u32());
-    if (beginMenu("File")) {
-        ImGui::MenuItem("New Project...", "Ctrl Shift N", false, false);
-        ImGui::MenuItem("Open Project...", "Ctrl O", false, false);
-        ImGui::Separator();
-        ImGui::MenuItem("New Scene", "Ctrl N", false, false);
-        ImGui::MenuItem("Save", "Ctrl S", false, false);
-        ImGui::Separator();
-        if (ImGui::MenuItem("Exit", "Ctrl Q")) m_running = false;
-        endMenu();
-    }
-    if (beginMenu("Edit")) {
-        ImGui::MenuItem("Undo", "Ctrl Z", false, false);
-        ImGui::MenuItem("Redo", "Ctrl Y", false, false);
-        ImGui::Separator();
-        ImGui::MenuItem("Duplicate", "Ctrl D", false, false);
-        ImGui::MenuItem("Delete", "Del", false, false);
-        endMenu();
-    }
-    if (beginMenu("Assets")) {
-        ImGui::MenuItem("Import...", "Ctrl I", false, false);
-        ImGui::MenuItem("Refresh", "Ctrl R", false, false);
-        endMenu();
-    }
-    if (beginMenu("Create")) {
-        ImGui::MenuItem("Empty Object", "Ctrl Shift E", false, false);
-        ImGui::MenuItem("Camera", nullptr, false, false);
-        endMenu();
-    }
-    if (beginMenu("View")) {
-        if (beginMenu("Theme")) {
-            if (ImGui::MenuItem("Dark", nullptr, theme().mode == ThemeMode::Dark)) applyTheme(ThemeMode::Dark);
-            if (ImGui::MenuItem("Light", nullptr, theme().mode == ThemeMode::Light)) applyTheme(ThemeMode::Light);
-            endMenu();
-        }
-        ImGui::MenuItem("Grid", "G", &m_ctx.showGrid);
-        ImGui::Separator();
-        if (ImGui::MenuItem("Reset Layout")) m_resetLayout = true;
-        endMenu();
-    }
-    if (beginMenu("Run")) {
-        ImGui::MenuItem("Play", "Ctrl P", false, false);
-        ImGui::MenuItem("Pause", "Ctrl Shift P", false, false);
-        endMenu();
-    }
-    if (beginMenu("Build")) {
-        ImGui::MenuItem("Build & Run", "Ctrl B", false, false);
-        endMenu();
-    }
-    if (beginMenu("Window")) {
-        for (auto& p : m_panels) ImGui::MenuItem(p->title(), nullptr, &p->open);
-        endMenu();
-    }
-    if (beginMenu("Help")) {
-        if (ImGui::MenuItem("About Ayana"))
-            log::info("Ayana {} · MIT License · Dear ImGui {}", versionString(), ImGui::GetVersion());
-        endMenu();
-    }
-    ImGui::PopStyleColor();
+    ImGui::End();
 }
 
 void EditorApp::drawToolbar() {

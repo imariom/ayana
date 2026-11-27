@@ -5,6 +5,11 @@
 
 #include <SDL3/SDL.h>
 
+#if defined(SDL_PLATFORM_MACOS)
+#include "SdlCocoa.h"
+#define AYANA_COCOA 1
+#endif
+
 #include <unordered_map>
 
 namespace ayana::platform {
@@ -81,6 +86,9 @@ public:
     }
 
     ~SdlWindow() override {
+#if defined(AYANA_COCOA)
+        if (m_integratedTitleBar) cocoa::disableIntegratedTitleBar(m_window);
+#endif
 #if defined(SDL_PLATFORM_APPLE)
         if (m_metalView) SDL_Metal_DestroyView(m_metalView);
 #endif
@@ -96,6 +104,21 @@ public:
     void setRelativeMouseMode(bool enabled) override { SDL_SetWindowRelativeMouseMode(m_window, enabled); }
     void* nativeWindow() const override { return m_window; }
 
+#if defined(AYANA_COCOA)
+    bool setIntegratedTitleBar(float height) override {
+        m_integratedTitleBar = cocoa::enableIntegratedTitleBar(m_window, height);
+        return m_integratedTitleBar;
+    }
+    float titleBarLeftInset() const override {
+        return m_integratedTitleBar ? cocoa::titleBarLeftInset(m_window) : 0.0f;
+    }
+    void setTitleBarDragRegion(const RectF& drag, const std::vector<RectF>& interactive) override {
+        if (m_integratedTitleBar) cocoa::setDragRegion(m_window, drag, interactive);
+    }
+    bool snapshotNativeChrome(const std::string& path) override { return cocoa::snapshotChrome(m_window, path); }
+    void postTestClick(float x, float y) override { cocoa::postClick(m_window, x, y); }
+#endif
+
     NativeSurface nativeSurface() const override {
         NativeSurface s;
 #if defined(SDL_PLATFORM_APPLE)
@@ -110,6 +133,7 @@ public:
 private:
     SDL_Window* m_window = nullptr;
     SurfaceKind m_surfaceKind = SurfaceKind::None;
+    bool m_integratedTitleBar = false;
 #if defined(SDL_PLATFORM_APPLE)
     SDL_MetalView m_metalView = nullptr;
 #endif
@@ -150,6 +174,12 @@ public:
     }
 
     void setNativeEventHook(NativeEventHook hook) override { m_hook = std::move(hook); }
+
+#if defined(AYANA_COCOA)
+    bool setNativeMenuBar(const std::vector<MenuItem>& menus, const AppMenuInfo& app) override {
+        return cocoa::setMenuBar(menus, app);
+    }
+#endif
 
     bool pollEvents(std::vector<Event>& out) override {
         bool running = true;
