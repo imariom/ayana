@@ -43,6 +43,7 @@ list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
 include(Warnings)
 include(Modules)
 include(Dependencies)
+include(Shaders)
 
 if(AYANA_BUILD_TESTS)
     enable_testing()
