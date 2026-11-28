@@ -1,6 +1,7 @@
 #include <ayana/scene/Scene.h>
 #include <doctest/doctest.h>
 
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -186,4 +187,26 @@ TEST_CASE("destroy in the middle of a long list with children before and after (
     s.destroy(group);
     CHECK(s.size() == 19 + 20);
     for (const Entity& e : s.entities()) CHECK(s.get(e.id) == &e); // index consistent
+}
+
+TEST_CASE("the Sandbox's committed scenes load and keep their content") {
+    const std::filesystem::path dir = std::filesystem::path(AYANA_SOURCE_DIR) / "samples/Sandbox/Assets/Scenes";
+    std::string error;
+    const auto main = loadSceneFile(dir / "Main.scene", &error);
+    REQUIRE_MESSAGE(main, error);
+    usize coins = 0, enemies = 0;
+    bool player = false, camera2D = false;
+    for (const Entity& e : main->entities()) {
+        coins += e.tag == "Collectible";
+        enemies += e.tag == "Enemy";
+        player |= e.tag == "Player" && e.script && e.rigidBody2D;
+        camera2D |= e.camera && e.camera->mode == CameraComponent::Mode::Orthographic2D;
+    }
+    CHECK(player);
+    CHECK(camera2D);
+    CHECK(coins >= 10);
+    CHECK(enemies >= 2);
+    const auto showcase = loadSceneFile(dir / "Showcase3D.scene", &error);
+    REQUIRE_MESSAGE(showcase, error);
+    CHECK(showcase->size() >= 5);
 }

@@ -46,22 +46,41 @@ Rules:
 Editor (`EditorApp::frame`):
 
 1. Poll platform events. They feed `InputState`, and Dear ImGui receives the raw SDL events through
-   `Platform::setNativeEventHook`.
-2. Update the fly camera when the Scene view is hovered or flying. In Play mode: `ScriptSystem::update()`,
-   `PhysicsSystem2D::step()`, then trigger/collision callbacks. Then `Scene::update()` (sprite animation).
-3. Build the UI. Panels edit the scene through `EditorCommands` (create, delete, reparent, clipboard) and
-   `EditorCommands::endFrame()` turns edits into undo snapshots (D-020).
-    `SceneViewPanel` sizes its render target to the panel in physical pixels (Retina aware)
-   and shows it with `ImGui::Image`.
-4. `Device::beginFrame()`. This blocks while 3 frames are in flight, then releases resources that were
+   `Platform::setNativeEventHook`. Native file-dialog results also arrive here, on the main thread.
+2. Rescan the Assets folder twice a second; changed textures, models, sounds and scripts reload
+   (`applyAssetChanges`).
+3. Update the editor cameras when the Scene view is hovered or flying. In Play mode:
+   `ScriptSystem::update()`, `PhysicsSystem2D::step()`, trigger / collision callbacks, then requests from
+   scripts (`game.restart()`). Then `Scene::update()` (sprite animation, behaviours).
+4. Build the UI: the top bar (`TopBar.cpp`), the play banner, the status bar and the dock space with the
+   panels. Panels edit the scene through `EditorCommands` (create, delete, reparent, clipboard) and
+   `EditorCommands::endFrame()` turns edits into undo snapshots (D-020). `SceneViewPanel` and `GamePanel`
+   size their render targets to the panel in physical pixels (Retina aware) and show them with `ImGui::Image`.
+5. `Device::beginFrame()`. This blocks while 3 frames are in flight, then releases resources that were
    destroyed 3 frames ago.
-5. Record one command list:
-   * `Renderer::render()` draws into the viewport texture: an HDR pass (sky, meshes, grid) followed by a
-     tonemap pass.
+6. Record one command list:
+   * The Scene view: `Renderer::render()` (HDR pass with sky, meshes, sprites, grid, then tonemap) or
+     `Renderer::render2D()` (sprites and tilemaps, pixel-perfect), from the editor camera.
+   * The Game view, when its tab is visible: the same through the scene's game camera, with a second
+     `Renderer` instance (different target size).
    * The ImGui pass draws into the swapchain image.
-6. Submit with present, then `Device::endFrame()`.
+7. Submit with present, then `Device::endFrame()`.
 
-Player: the same flow without UI, and `Renderer::render()` targets the swapchain image directly.
+Player (`runtime/main.cpp`): opens the project's start scene, runs scripts, physics and audio every frame,
+and renders through the scene's 2D game camera (else its perspective camera) straight into the swapchain.
+
+### Editor structure
+
+* `EditorApp`: owns the platform window, device, renderers, caches (textures, models), audio, the scene, the
+  Play-mode systems (physics, scripts) and the panels. Split across `EditorApp.cpp` (frame, rendering,
+  Play mode), `TopBar.cpp` (top bar, layouts, panel toggles), `EditorMenus.cpp` (the menu model shared by the
+  macOS menu bar and the in-window menus), `SceneFiles.cpp` (New / Open / Save), `AssetOps.cpp` (asset
+  file operations).
+* `EditorContext`: the state panels share (scene, selection, cameras, viewports, callbacks into the app).
+* `EditorCommands`: every scene edit and the undo history.
+* `Layouts`: dock layouts as a small tree format, built-in presets, the user's saved layouts.
+* Panels (`editor/panels`): Hierarchy, Scene (+ `SceneViewTools.cpp`: picking, gizmos, drops), Game,
+  Inspector, Assets, Tile Palette, Console; Animation and Profiler are placeholders (M4, M6).
 
 ## RHI design
 

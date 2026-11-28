@@ -1,8 +1,12 @@
 # Ayana
 
 Ayana is a 2D/3D game engine and editor written in C++20. Long-term targets are Windows, Linux/Steam Deck,
-macOS, consoles, iOS, Android and the Web. The first graphics backend is Metal. The engine is at milestone **M0**:
-the editor runs and renders a lit, spinning PBR cube on an infinite grid.
+macOS, consoles, iOS, Android and the Web. The first graphics backend is Metal.
+
+The engine is at the end of milestone **M1**: you can build and play a small 2D game in the editor (tilemaps,
+sprites, 2D physics, Lua scripts, sound), save it as a scene, and run it in the standalone player. 3D is
+limited to static meshes and glTF models with simple lighting (full 3D is M4). See
+[docs/milestones/M1.md](docs/milestones/M1.md) for everything M1 contains.
 
 ![Ayana editor](docs/design/mockups/dark/01-main-editor.png)
 *Target design (mockup). Run the editor to see the current state.*
@@ -20,56 +24,88 @@ cmake --preset macos-debug
 cmake --build --preset macos-debug
 ctest --preset macos-debug                  # unit tests + GPU smoke tests (add -LE gpu to skip those)
 
-./build/macos-debug/bin/ayana-editor        # the editor
-./build/macos-debug/bin/ayana-player        # the same scene, standalone
+./build/macos-debug/bin/ayana-editor        # the editor, opens samples/Sandbox
+./build/macos-debug/bin/ayana-player        # the Sandbox's start scene, standalone
 ```
 
 Use `macos-release` for an optimized build. `linux-*` and `windows-*` presets exist. On those platforms only the
-backend-agnostic modules (core, math, platform interface, RHI interface) and their tests build until the Vulkan
-and D3D12 backends land.
+backend-agnostic modules (core, math, assets, audio, physics) and their tests build until the Vulkan backend
+lands (M2).
 
-### Editor controls
+## The sample game
 
-* **Hold right mouse button in the Scene view + mouse** to look around. While holding it, **W/A/S/D** move,
-  **Q/E** go down/up, **Shift** is faster and the **mouse wheel** changes the speed. A gamepad also works
-  (sticks and triggers).
-* **View → Theme** switches between dark and light. The choice is saved per user. On macOS the menus are in the
-  system menu bar, and the window's title row holds the traffic lights, search, project name and avatar.
-* **View → Reset Layout** restores the default docking layout. Tabs can be dragged to re-dock panels.
-* Console commands: `help`, `clear`, `theme dark|light`, `grid on|off`, `select <name>`, `quit`.
+`samples/Sandbox` opens with **Scenes/Main.scene**, a small platformer. Press **Play** (⌘P):
+
+* **A / D** or the arrows run, **Space / W / Up** jump. Collect coins, **land on slimes** to stomp them (touching
+  them from the side sends you back to the start), and reach the door on the far right.
+* While playing, edit anything (it's discarded on Stop), type Lua into the Console
+  (`scene.find("Player").position = vec(30, 4, 0)`), or edit a script in `Assets/Scripts` and save: it reloads
+  in place.
+
+`Scenes/Showcase3D.scene` shows the 3D side: a PBR cube and sphere and glTF models (File > Open Scene, or
+double-click it in Assets). The scripting API is documented in [docs/SCRIPTING.md](docs/SCRIPTING.md).
+
+## Editor basics
+
+* **Top bar:** project / scene switcher, 3D | 2D, Play · Pause · Step, run target, search (⌘K), and the
+  left / bottom / right panel toggles (⌘1–3). On macOS the menus are in the system menu bar.
+* **Scene view:** click to select; **Q W E R** = select, move, rotate, scale gizmos; **F** frames the
+  selection; the **Snap** chip sets grid steps (Ctrl inverts while dragging). 3D: hold the **right mouse button**
+  and use **W A S D Q E** to fly. 2D: **right/middle drag** pans, the **wheel** zooms, the left tool strip paints
+  tiles (with the Tile Palette).
+* **Hierarchy:** drag to reparent or reorder, double-click / F2 to rename, right-click for create / duplicate /
+  delete. Filter with words, `t:sprite` or `tag:enemy`.
+* **Inspector:** edit components, **Add Component**, the ⋮ menu removes one, the checkbox disables it.
+* **Assets:** drag textures, models, sounds and scripts onto the Scene view, the Hierarchy or Inspector fields;
+  right-click for Import, Rename, Delete, New Folder / Scene / Script, Show in Finder.
+* **Files:** File > New / Open / Save / Save As (⌘N, ⌘O, ⌘S). Undo / Redo (⌘Z, ⇧⌘Z) cover all scene edits.
+* **Layouts:** View > Layout: Default, 2D, Animation, Scripting, Profiling (⌥1–5), or save your own.
+* **Themes:** View > Theme switches dark and light.
 
 ### Useful options
 
 | Option | Effect |
 |---|---|
-| `--screenshot out.png --frames N` | Render N frames, save the window to a PNG and exit (editor and player) |
-| `--theme dark\|light` | Start the editor in a theme |
-| `--size 1440x900` | Window size in points |
+| `--project <dir>` | Open another project folder (default: `samples/Sandbox`) |
+| `--scene <asset path>` | Open a scene instead of the project's start scene (editor and player) |
+| `--screenshot out.png --frames N` | Render N frames, save the window to a PNG and exit (editor and player; muted) |
+| `--theme dark\|light`, `--size 1440x900`, `--layout <name>` | Start-up theme, window size, layout |
 | `--default-layout` | Ignore the saved layout |
+| `--chrome custom` | macOS: try the Windows / Linux top bar (borderless window, inline menus) |
 | `--no-native-menus` | macOS: draw the menus in the window instead of the system menu bar |
+| `--write-sample-scenes` | Regenerate the Sandbox scenes from `engine/scene/src/SampleScenes.cpp` |
+| `--debug-*` | Scripted checks used during development (`--debug-platformer`, `--debug-edit`, ...; see the M1 notes) |
 | `-DAYANA_ENABLE_TRACY=ON` (CMake) | Enable Tracy profiling |
 | `-DAYANA_WARNINGS_AS_ERRORS=ON` (CMake) | Treat warnings as errors (used in CI) |
 
 ## Repository layout
 
 ```
-cmake/            CMake helpers: dependencies (CPM), warnings, shaders, backend registration
+cmake/            CMake helpers: dependencies (CPM), warnings, shaders, backend registration, patches
 engine/core       types, asserts, logger, memory, job system, time, profiling hooks
 engine/math       vec/quat/mat4
+engine/assets     project file, asset database, image and glTF import
+engine/audio      audio playback (miniaudio)
+engine/physics    2D physics (Box2D)
 engine/platform   Platform interface + sdl3/ implementation
 engine/rhi        Render Hardware Interface + metal/ (d3d12/, vulkan/, webgpu/ reserved)
-engine/render     camera, meshes, forward renderer
-engine/scene      minimal scene (placeholder for the ECS)
-editor/           editor app (Dear ImGui), theme, panels
+engine/render     cameras, meshes, forward + 2D sprite renderer, texture and model caches
+engine/scene      scene (entities + components), tilemaps, scene files, 2D physics system, sample scenes
+engine/scripting  Luau scripting
+editor/           editor app (Dear ImGui): top bar, layouts, commands, panels
 runtime/          ayana-player
 shaders/          Slang shaders, compiled at build time
-tests/            doctest unit tests + smoke tests
-docs/             ARCHITECTURE, DECISIONS, ROADMAP, STYLE (code), design/ (UI style guide + mockups)
+samples/Sandbox   the sample project (scenes, scripts, art, sounds, models)
+tools/            generators for the sample art, sounds and models
+tests/            doctest unit tests + GPU / smoke tests
+docs/             ARCHITECTURE, DECISIONS, ROADMAP, SCRIPTING, STYLE (code), milestones/, design/
 ```
 
 ## Documentation
 
-* [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): module boundaries, RHI design, adding backends and console modules
+* [docs/milestones/M1.md](docs/milestones/M1.md): what M1 delivered, how it was verified, known limitations
+* [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): module boundaries, frame flow, RHI design, adding backends
+* [docs/SCRIPTING.md](docs/SCRIPTING.md): the Lua API
 * [docs/DECISIONS.md](docs/DECISIONS.md): decisions and their reasons
 * [docs/ROADMAP.md](docs/ROADMAP.md): milestones M1–M6
 * [docs/STYLE.md](docs/STYLE.md): code style · [docs/design/STYLE.md](docs/design/STYLE.md): UI style guide

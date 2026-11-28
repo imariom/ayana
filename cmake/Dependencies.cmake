@@ -140,22 +140,24 @@ if(TARGET box2d)
     ayana_disable_warnings(box2d)
 endif()
 
-# --- Luau 0.748 (MIT): scripting (VM + compiler only) -----------------------------
-CPMAddPackage(
-    NAME luau
-    GITHUB_REPOSITORY luau-lang/luau
-    GIT_TAG 0.748
-    EXCLUDE_FROM_ALL YES
-    OPTIONS
-        "LUAU_BUILD_CLI OFF"
-        "LUAU_BUILD_TESTS OFF"
-        "LUAU_BUILD_WEB OFF")
-foreach(_t Luau.VM Luau.Compiler Luau.Ast Luau.Common Luau.Bytecode Luau.Config)
-    if(TARGET ${_t})
-        set_target_properties(${_t} PROPERTIES SYSTEM ON)
-        ayana_disable_warnings(${_t})
-    endif()
-endforeach()
+# --- Luau 0.748 (MIT): scripting (VM + compiler only; scripting needs the renderer) --
+if(AYANA_BUILD_RENDERER)
+    CPMAddPackage(
+        NAME luau
+        GITHUB_REPOSITORY luau-lang/luau
+        GIT_TAG 0.748
+        EXCLUDE_FROM_ALL YES
+        OPTIONS
+            "LUAU_BUILD_CLI OFF"
+            "LUAU_BUILD_TESTS OFF"
+            "LUAU_BUILD_WEB OFF")
+    foreach(_t Luau.VM Luau.Compiler Luau.Ast Luau.Common Luau.Bytecode Luau.Config)
+        if(TARGET ${_t})
+            set_target_properties(${_t} PROPERTIES SYSTEM ON)
+            ayana_disable_warnings(${_t})
+        endif()
+    endforeach()
+endif()
 
 # --- miniaudio 0.11.26 (MIT-0 or public domain): audio playback ------------------
 CPMAddPackage(

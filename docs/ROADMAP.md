@@ -14,7 +14,9 @@ Each milestone ends with a runnable build, passing tests, and updated docs.
 * Editor: dark/light docking editor matching mockup 01 (Hierarchy, Scene, Inspector, Assets, Console).
 * `ayana-player` renders the same scene standalone.
 
-## M1: 2D renderer, Box2D, Lua (in progress)
+## M1: 2D renderer, Box2D, Lua ✅
+
+Summary, verification and known limitations: [milestones/M1.md](milestones/M1.md).
 
 * Sample project (`samples/Sandbox`) and an asset database: file scanning, image import via **stb_image**,
   reload on change, Assets panel on real files.
@@ -57,6 +59,8 @@ Each milestone ends with a runnable build, passing tests, and updated docs.
 * glTF meshes, materials, textures with mips/compression, skinned animation, and animation blending
   (the Animation window).
 * 3D physics with **Jolt Physics**: character controller, colliders in the Inspector.
+* **Game UI** (proposed here, early in M4): canvas, text, images, buttons, layout; replaces the sprite-based HUD
+  of the M1 sample.
 * D3D12 backend; DXIL output from Slang.
 
 ## M5: Console ports and packaging
