@@ -19,6 +19,8 @@
 #include <ayana/core/Log.h>
 #include <ayana/core/Profile.h>
 #include <ayana/scene/SampleScenes.h>
+#include <ayana/reflect/Registry.h>
+#include <ayana/scene/SceneDelta.h>
 #include <ayana/scene/SceneFile.h>
 
 #include <imgui_internal.h>
@@ -709,10 +711,41 @@ void EditorApp::stop() {
     m_audio.stopAll();
     m_audio.setPaused(false);
     m_physics.stop(m_scene);
-    m_scene = m_sceneBeforePlay; // discard everything that happened while playing
+    // Components marked "Keep Values After Play" (D-036): copy their values, minus runtime state.
+    struct Kept {
+        Guid entity;
+        const reflect::TypeInfo* type;
+        scene::ComponentValue value;
+    };
+    std::vector<Kept> kept;
+    for (const auto& [guid, typeId] : m_ctx.keepOnStop) {
+        const reflect::TypeInfo* t = reflect::registry().find(static_cast<reflect::TypeId>(typeId));
+        const scene::EntityId e = m_scene.find(guid);
+        if (!t || e == scene::kNoEntity) continue;
+        if (const void* c = t->component->get(m_scene.world(), e)) kept.push_back({guid, t, scene::ComponentValue(*t, c)});
+    }
+    m_ctx.keepOnStop.clear();
+    m_scene = m_sceneBeforePlay; // discard everything else that happened while playing
+    usize keptCount = 0;
+    for (Kept& k : kept) {
+        const scene::EntityId e = m_scene.find(k.entity);
+        if (e == scene::kNoEntity) continue; // created during Play: nothing to keep it on
+        void* dst = k.type->component->get(m_scene.world(), e);
+        if (!dst) dst = k.type->component->add(m_scene.world(), e);
+        for (const reflect::FieldInfo& f : k.type->fields)
+            if (!f.attributes.flag("Transient")) reflect::copyValue(*f.type, f.get(dst), f.get(k.value.data()));
+        ++keptCount;
+    }
+    if (keptCount) {
+        // One undo step, recorded at the end of the frame (Play mode is over by then).
+        m_commands.markEdit(keptCount == 1 ? std::format("Keep Play changes ({} on {})", kept.front().type->displayName,
+                                                         m_scene.name(m_scene.find(kept.front().entity)))
+                                           : std::format("Keep Play changes ({} components)", keptCount));
+    }
     m_ctx.playing = false;
     m_ctx.paused = false;
-    log::info("Stop: scene restored");
+    if (keptCount) log::info("Stop: scene restored, kept {} component(s)", keptCount);
+    else log::info("Stop: scene restored");
 }
 
 void EditorApp::togglePause() {
@@ -901,6 +934,22 @@ void EditorApp::debugPlay(u64 frame) {
         log::info("debug-play: crate y after Step = {:.3f}", crateY());
         stop();
         log::info("debug-play: crate y after Stop = {:.3f}", crateY());
+    } else if (frame == 74) {
+        // Keep Play changes (D-036): play again, keep the first crate's Transform, stop.
+        play();
+    } else if (frame == 120) {
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e).rfind("Crate", 0) == 0) {
+                m_ctx.keepOnStop.emplace_back(m_scene.guid(e), reflect::typeId<scene::Transform>());
+                break;
+            }
+        const float y = crateY();
+        stop();
+        log::info("debug-play: kept the crate's Transform: y {:.3f} in Play, {:.3f} after Stop", y, crateY());
+    } else if (frame == 122) {
+        log::info("debug-play: undo step '{}'", m_commands.undoCount() ? m_commands.undoName(m_commands.undoCount() - 1) : "");
+        m_commands.undo();
+        log::info("debug-play: after undo crate y = {:.3f}", crateY());
     }
 }
 

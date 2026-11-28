@@ -39,6 +39,13 @@ struct EditorContext {
     // only counts while it contains `selected`.
     scene::EntityId selected = scene::kNoEntity;
     std::vector<scene::EntityId> selection;
+    // Play mode: components whose values are copied back to the scene on Stop
+    // (entity Guid + component type; D-036).
+    std::vector<std::pair<Guid, const void*>> keepOnStop;
+    bool keepsOnStop(scene::EntityId e, const void* type) const {
+        const Guid g = scene ? scene->guid(e) : Guid{};
+        return std::find(keepOnStop.begin(), keepOnStop.end(), std::pair{g, type}) != keepOnStop.end();
+    }
 
     // Every selected object that still exists (the primary included), in selection order.
     std::vector<scene::EntityId> selectedEntities() const {

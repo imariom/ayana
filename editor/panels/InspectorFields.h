@@ -22,7 +22,8 @@ void sectionDivider();
 // Collapsible component header: chevron, optional enable checkbox, icon, title,
 // badge, and a trailing menu with "Remove Component" when `removeRequested` is set.
 bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyph, ImU32 iconColor, const char* title,
-                     const char* badge, ImU32 badgeColor, const char* trailingIcon, bool* removeRequested = nullptr);
+                     const char* badge, ImU32 badgeColor, const char* trailingIcon, bool* removeRequested = nullptr,
+                     const std::function<void()>& extraMenuItems = {});
 
 // The left-hand label of a property row (and its tooltip on hover).
 void propertyLabel(const char* label, std::string_view tooltip = {});

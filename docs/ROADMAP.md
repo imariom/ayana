@@ -44,7 +44,8 @@ Summary, verification and known limitations: [milestones/M1.md](milestones/M1.md
   generated from it, with script properties (D-035).
 * ✅ Scene serialization v2 (reflection-driven text, entity and asset Guids, `.meta` sidecars, v1 still loads;
   D-034). Prefabs, project files, Project Hub (mockup 02).
-* Undo/redo as a command stack (replacing M1's scene snapshots), multi-selection, Undo History window.
+* ✅ Undo/redo as a stack of named scene deltas (replacing M1's scene snapshots), multi-selection, Undo History
+  panel, keeping Play mode changes (D-036).
 * Command palette (Cmd/Ctrl K, mockup 03), full menus with shortcuts (mockup 04), Preferences (mockup 08).
 * Full Play mode UI: amber frame, banner, LIVE values (mockup 06), and a Game view. (M1 has a minimal
   Play/Stop.)

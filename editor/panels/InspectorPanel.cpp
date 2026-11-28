@@ -186,9 +186,28 @@ void InspectorPanel::draw(EditorContext& ctx) {
         bool& expanded = m_expanded.try_emplace(t->id, true).first->second;
         bool remove = false;
         const std::string headerId(t->name);
+        // Play mode: "Keep Values After Play" copies this component back to the scene on Stop.
+        const bool kept = ctx.playing && ctx.keepsOnStop(id, t->id);
+        if (kept) {
+            badge = "KEEP";
+            badgeColor = tc.accent.u32();
+        }
+        const std::function<void()> keepItem = [&] {
+            if (!ctx.playing) return;
+            if (ImGui::MenuItem("Keep Values After Play", nullptr, kept)) {
+                for (const scene::EntityId o : selectedNow.empty() ? std::vector<scene::EntityId>{id} : selectedNow) {
+                    if (!t->component->has(world, o)) continue;
+                    const std::pair key{scn.guid(o), static_cast<const void*>(t->id)};
+                    if (kept) std::erase(ctx.keepOnStop, key);
+                    else if (std::find(ctx.keepOnStop.begin(), ctx.keepOnStop.end(), key) == ctx.keepOnStop.end())
+                        ctx.keepOnStop.push_back(key);
+                }
+            }
+            ImGui::Separator();
+        };
         if (componentHeader(headerId.c_str(), expanded, enabled, iconByName(t->attributes.text("Icon")), componentIconColor(*t),
-                            title.c_str(), badge, badgeColor, isTransform ? icons::kCircleHelp : icons::kEllipsisVertical,
-                            isTransform ? nullptr : &remove)) {
+                            title.c_str(), badge, badgeColor, icons::kEllipsisVertical, isTransform ? nullptr : &remove,
+                            keepItem)) {
             ImGui::PushID(headerId.c_str());
             if (t->id == reflect::typeId<scene::MeshRenderer>()) {
                 drawMeshRenderer(ctx, *static_cast<scene::MeshRenderer*>(comp));

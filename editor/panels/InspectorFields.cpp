@@ -29,7 +29,8 @@ void sectionDivider() {
 }
 
 bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyph, ImU32 iconColor, const char* title,
-                     const char* badge, ImU32 badgeColor, const char* trailingIcon, bool* removeRequested) {
+                     const char* badge, ImU32 badgeColor, const char* trailingIcon, bool* removeRequested,
+                     const std::function<void()>& extraMenuItems) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     ImGui::PushID(id);
@@ -71,6 +72,7 @@ bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyp
         ImGui::SetCursorScreenPos({pos.x + w - m.iconButton, cy - m.iconButton * 0.5f});
         if (ui::iconButton("##more", trailingIcon, m.iconButton, "More")) ImGui::OpenPopup("##componentMenu");
         if (ImGui::BeginPopup("##componentMenu")) {
+            if (extraMenuItems) extraMenuItems();
             if (ImGui::MenuItem("Remove Component", nullptr, false, removeRequested != nullptr) && removeRequested)
                 *removeRequested = true;
             ImGui::EndPopup();

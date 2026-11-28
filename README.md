@@ -58,16 +58,21 @@ double-click it in Assets). The scripting API is documented in [docs/SCRIPTING.m
 
 * **Top bar:** project / scene switcher, 3D | 2D, Play · Pause · Step, run target, search (⌘K), and the
   left / bottom / right panel toggles (⌘1–3). On macOS the menus are in the system menu bar.
-* **Scene view:** click to select; **Q W E R** = select, move, rotate, scale gizmos; **F** frames the
+* **Selection:** click to select; **⌘/Ctrl-click** adds or removes, **Shift-click** in the Hierarchy selects a
+  range. Delete, duplicate, copy / paste, the move gizmo and Inspector edits apply to every selected object.
+* **Scene view:** **Q W E R** = select, move, rotate, scale gizmos; **F** frames the
   selection; the **Snap** chip sets grid steps (Ctrl inverts while dragging). 3D: hold the **right mouse button**
   and use **W A S D Q E** to fly. 2D: **right/middle drag** pans, the **wheel** zooms, the left tool strip paints
   tiles (with the Tile Palette).
 * **Hierarchy:** drag to reparent or reorder, double-click / F2 to rename, right-click for create / duplicate /
   delete. Filter with words, `t:sprite` or `tag:enemy`.
-* **Inspector:** edit components, **Add Component**, the ⋮ menu removes one, the checkbox disables it.
+* **Inspector:** edit components, **Add Component**, the ⋮ menu removes one, the checkbox disables it. A script's
+  `properties` appear under its Lua Script component, editable per object. In Play mode the ⋮ menu's
+  **Keep Values After Play** keeps that component's values when you press Stop.
 * **Assets:** drag textures, models, sounds and scripts onto the Scene view, the Hierarchy or Inspector fields;
   right-click for Import, Rename, Delete, New Folder / Scene / Script, Show in Finder.
-* **Files:** File > New / Open / Save / Save As (⌘N, ⌘O, ⌘S). Undo / Redo (⌘Z, ⇧⌘Z) cover all scene edits.
+* **Files:** File > New / Open / Save / Save As (⌘N, ⌘O, ⌘S). Undo / Redo (⌘Z, ⇧⌘Z) cover all scene edits;
+  the **History** panel (next to the Console) lists every step and jumps to any of them.
 * **Layouts:** View > Layout: Default, 2D, Animation, Scripting, Profiling (⌥1–5), or save your own.
 * **Themes:** View > Theme switches dark and light.
 

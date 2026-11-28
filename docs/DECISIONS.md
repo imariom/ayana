@@ -623,3 +623,42 @@ the entity's physics bodies.
 
 `ayana-editor --select <name>` selects an object at startup (Inspector screenshots).
 
+## D-036 Undo as scene deltas, multi-selection, keeping Play changes (2026-11-29, M2 step 10)
+
+**Undo history.** M1 pushed a whole scene copy per step (D-020). Now each step is a `scene::SceneDelta`: the
+changed entities before and after, each captured as an `EntityState` (reflected copies of its components
+except Hierarchy, its parent's Guid and its next sibling's Guid), keyed by entity Guid.
+* `diffScenes(before, after)` finds created, deleted and changed entities; `applyStates(scene, states)`
+  recreates missing entities with their Guids, sets components, restores parents and sibling order (later
+  siblings first, after detaching to avoid temporary cycles) and deletes the rest. Undo applies `before`,
+  redo `after`. A randomized test checks that both directions round-trip exactly.
+* Equality is reflection-driven (`reflect::objectsEqual`); a type's own `operator==` is used when it has one,
+  which is how tile cells (private, not reflected) are compared. Transient fields (animation clocks, audio
+  voices) don't count as changes.
+* The editor keeps one baseline scene copy; when an edit ends (nothing held), the difference to the baseline
+  is pushed as a step and the baseline refreshed. Memory grows with the size of edits, not of the scene.
+* Steps are named: discrete commands name themselves ("Duplicate Player", "Paste 2 objects", "Rename A to B")
+  and always form their own step; other edits are named from the delta ("Change Transform on Player",
+  "Add Collider 2D to Coin", "Delete 3 objects"). Up to 200 steps.
+* The **History** panel (a tab next to the Console) lists the steps, highlights the current one, dims undone
+  ones, and jumps to any of them (`EditorCommands::jumpTo`).
+* Edit mode no longer runs behaviours: Rotator spins only in Play (sprite animation previews still run), so
+  the scene never changes by itself while editing and every step holds only edits.
+
+**Multi-selection.** `EditorContext::selected` stays the primary object (Inspector, gizmo); `selection` holds
+the group. Assigning `selected` directly still means a single selection, so existing code keeps working.
+* Hierarchy: Ctrl/Cmd-click toggles, Shift-click selects the range of visible rows. Scene view:
+  Ctrl/Cmd/Shift-click toggles; all selected objects are highlighted; the move gizmo and 2D drag move the
+  group (rotate and scale act on the primary).
+* Delete, duplicate, copy, cut and paste act on the selected top-level objects (children come along);
+  undo steps restore the whole selection.
+* Inspector: edits to the primary are copied field by field (`reflect::copyValue`) to the other selected
+  objects that have the component, as are the enable flag, tag and active state; Add / Remove Component apply
+  to all. The Mesh Renderer and Tilemap custom bodies still edit the primary only.
+
+**Keeping Play changes.** In Play mode, a component's ⋮ menu has **Keep Values After Play** (a KEEP badge marks
+it; it applies to every selected object with the component). On Stop the marked components are copied from
+the play scene into the restored scene (by entity Guid; Transient fields keep their edit values, so physics
+handles and audio voices don't leak), as one undo step "Keep Play changes (...)". Objects created during Play
+aren't kept.
+
