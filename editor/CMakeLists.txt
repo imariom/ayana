@@ -32,7 +32,8 @@ add_executable(ayana-editor
     panels/HierarchyPanel.cpp
     panels/InspectorPanel.cpp
     panels/Panel.cpp
-    panels/SceneViewPanel.cpp)
+    panels/SceneViewPanel.cpp
+    panels/TilePalettePanel.cpp)
 if(APPLE)
     target_sources(ayana-editor PRIVATE app/ImGuiBackendMetal.cpp)
 endif()

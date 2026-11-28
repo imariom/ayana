@@ -33,11 +33,17 @@ private:
     void drawAxisGizmo(EditorContext& ctx, ImVec2 center, float radius);
     // Translate gizmo on the selected object (Select and Move tools).
     void drawMoveGizmo(EditorContext& ctx, ImVec2 min, ImVec2 max);
+    // 2D tilemap tools (brush, rect, fill, eraser, picker) on the selected tilemap.
+    void handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max);
 
     bool m_lit = true;
     int m_dragAxis = -1;          // axis being dragged by the move gizmo, or -1
     math::vec3 m_dragStartPos{};  // object position when the drag started
     ImVec2 m_dragStartMouse{};
+    ImGuiID m_viewportId = 0;
+    bool m_painting = false;      // a tile tool stroke is in progress
+    i32 m_lastCell[2] = {0, 0};
+    i32 m_rectStart[2] = {0, 0};
 };
 
 } // namespace ayana::editor

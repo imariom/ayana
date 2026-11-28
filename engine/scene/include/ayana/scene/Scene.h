@@ -4,6 +4,7 @@
 #include "ayana/render/Camera.h"
 #include "ayana/render/RenderWorld.h"
 #include "ayana/render/TextureCache.h"
+#include "ayana/scene/Tilemap.h"
 
 #include <optional>
 #include <string>
@@ -67,7 +68,7 @@ struct Rotator {
     float degreesPerSecond = 30.0f;
 };
 
-enum class EntityKind : u8 { Empty, Folder, Camera, Light, Mesh, Sprite };
+enum class EntityKind : u8 { Empty, Folder, Camera, Light, Mesh, Sprite, Tilemap };
 
 struct Entity {
     EntityId id = kNoEntity;
@@ -77,6 +78,7 @@ struct Entity {
     Transform transform;
     std::optional<MeshRenderer> meshRenderer;
     std::optional<SpriteRenderer> sprite;
+    std::optional<Tilemap> tilemap;
     std::optional<Light> light;
     std::optional<CameraComponent> camera;
     std::optional<Rotator> rotator;

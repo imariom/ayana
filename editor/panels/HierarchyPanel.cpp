@@ -21,6 +21,7 @@ const char* entityIcon(const scene::Entity& e) {
     case scene::EntityKind::Mesh: return icons::kBox;
     case scene::EntityKind::Folder: return icons::kFolder;
     case scene::EntityKind::Sprite: return icons::kSquare;
+    case scene::EntityKind::Tilemap: return icons::kGrid2x2;
     case scene::EntityKind::Empty: return icons::kHexagon;
     }
     return icons::kBox;
@@ -32,6 +33,7 @@ ImU32 entityIconColor(const scene::Entity& e) {
     case scene::EntityKind::Camera: return c.iconCamera.u32();
     case scene::EntityKind::Light: return c.iconLight.u32();
     case scene::EntityKind::Folder: return c.iconFolderScene.u32();
+    case scene::EntityKind::Tilemap: return c.iconTerrain.u32();
     default: return c.iconDefault.u32();
     }
 }
@@ -60,7 +62,8 @@ bool HierarchyPanel::matchesFilter(const scene::Scene& s, scene::EntityId id) co
 }
 
 bool HierarchyPanel::row(EditorContext&, const char* id, int depth, const char* glyph, ImU32 iconColor,
-                         const char* label, bool selected, bool hasChildren, bool& expanded, bool bold) {
+                         const char* label, bool selected, bool hasChildren, bool& expanded, bool bold,
+                         const char* trailing) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     const float w = ImGui::GetContentRegionAvail().x;
@@ -95,6 +98,11 @@ bool HierarchyPanel::row(EditorContext&, const char* id, int depth, const char* 
     const ImVec2 ts = ui::textSize(font, fs, label);
     ui::drawText(dl, font, fs, {x, IM_ROUND(cy - ts.y * 0.5f)}, selected ? c.textOnSelected.u32() : c.textPrimary.u32(),
                  label);
+    if (trailing) {
+        const ImVec2 rs = ui::textSize(fonts().regular, m.fontCaption, trailing);
+        ui::drawText(dl, fonts().regular, m.fontCaption, {max.x - rs.x - 10.0f, IM_ROUND(cy - rs.y * 0.5f)},
+                     c.textFaint.u32(), trailing);
+    }
     return clicked && !toggled;
 }
 
@@ -103,15 +111,32 @@ void HierarchyPanel::drawEntity(EditorContext& ctx, scene::EntityId id, int dept
     const scene::Entity* e = s.get(id);
     if (!e || !matchesFilter(s, id)) return;
     const std::vector<scene::EntityId> kids = s.children(id);
+    const bool hasLayers = e->tilemap && !e->tilemap->layers.empty();
     bool expanded = !m_collapsed.contains(id) || m_filter[0] != 0;
     const std::string rowId = "##e" + std::to_string(id);
     if (row(ctx, rowId.c_str(), depth, entityIcon(*e), entityIconColor(*e), e->name.c_str(), ctx.selected == id,
-            !kids.empty(), expanded))
+            !kids.empty() || hasLayers, expanded))
         ctx.selected = id;
     if (expanded) m_collapsed.erase(id);
     else m_collapsed.insert(id);
-    if (expanded)
-        for (scene::EntityId k : kids) drawEntity(ctx, k, depth + 1);
+    if (!expanded) return;
+    if (hasLayers) {
+        // Tilemap layers (mockup 05): click to make a layer the one the tools paint into.
+        scene::Tilemap& tm = *s.get(id)->tilemap;
+        for (i32 i = static_cast<i32>(tm.layers.size()) - 1; i >= 0; --i) { // top layer first
+            const scene::TileLayer& layer = tm.layers[static_cast<usize>(i)];
+            const std::string lid = rowId + "/layer" + std::to_string(i);
+            const std::string z = "z " + std::to_string(layer.order);
+            bool unused = false;
+            if (row(ctx, lid.c_str(), depth + 1, layer.visible ? icons::kLayers2 : icons::kEyeOff,
+                    colors().iconDefault.u32(), layer.name.c_str(), ctx.selected == id && tm.activeLayer == i, false,
+                    unused, false, z.c_str())) {
+                ctx.selected = id;
+                tm.activeLayer = i;
+            }
+        }
+    }
+    for (scene::EntityId k : kids) drawEntity(ctx, k, depth + 1);
 }
 
 void HierarchyPanel::draw(EditorContext& ctx) {

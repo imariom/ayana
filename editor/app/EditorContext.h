@@ -18,6 +18,8 @@
 
 namespace ayana::editor {
 
+enum TileTool : int { kTileSelect = 0, kTileBrush, kTileRect, kTileFill, kTileErase, kTilePick };
+
 // State shared between the editor shell and its panels.
 struct EditorContext {
     scene::Scene* scene = nullptr;
@@ -42,7 +44,9 @@ struct EditorContext {
     float framebufferScale = 1.0f;
     bool flying = false;
     bool showGrid = true;
-    int activeTool = 0; // Select, Move, Rotate, Scale, Rect
+    int activeTool = 0; // 3D: Select, Move, Rotate, Scale, Rect
+    int tileTool = 0;   // 2D: Select, Brush, Rect, Fill, Eraser, Picker (see TileTool)
+    i32 brushTile = 0;  // tile index the brush, rect and fill tools paint
     int dimension = 0;  // 0 = 3D, 1 = 2D
     bool is2D() const { return dimension == 1; }
 

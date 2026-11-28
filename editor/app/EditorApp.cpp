@@ -5,6 +5,7 @@
 #include "../panels/HierarchyPanel.h"
 #include "../panels/InspectorPanel.h"
 #include "../panels/SceneViewPanel.h"
+#include "../panels/TilePalettePanel.h"
 #include "DockChrome.h"
 #include "DockConstraints.h"
 #include "Fonts.h"
@@ -48,6 +49,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--project") o.projectPath = next();
         else if (a == "--assets-folder") o.assetsFolder = next();
         else if (a == "--view") o.start2D = std::string_view(next()) == "2d";
+        else if (a == "--debug-paint") o.debugPaint = o.start2D = true;
         else if (a == "--size") {
             const std::string_view v = next();
             const auto x = v.find('x');
@@ -161,6 +163,7 @@ bool EditorApp::init() {
                                                          SizeLimits{{360.0f, 260.0f}, {FLT_MAX, FLT_MAX}}));
     m_panels.push_back(std::make_unique<InspectorPanel>());
     m_panels.push_back(std::make_unique<AssetsPanel>());
+    m_panels.push_back(std::make_unique<TilePalettePanel>());
     m_panels.push_back(std::make_unique<ConsolePanel>());
     m_panels.push_back(std::make_unique<PlaceholderPanel>("Profiler", "Profiler", icons::kActivity, "M6",
                                                          SizeLimits{{300.0f, 150.0f}, {FLT_MAX, 640.0f}}));
@@ -330,6 +333,7 @@ void EditorApp::frame(f32 dt) {
     // UI
     m_imgui->newFrame();
     if (m_options.debugDragSplitter) debugDragSplitter(m_timer.frameIndex());
+    if (m_options.debugPaint) debugPaint(m_timer.frameIndex());
     ImGui::NewFrame();
     drawUi();
     ImGui::Render();
@@ -694,10 +698,12 @@ void EditorApp::buildDefaultLayout(ImGuiID dockspace, ImVec2 size) {
     dock("Animation", center);
     dock("Inspector", inspector);
     dock("Assets", assets);
+    dock("TilePalette", assets);
     dock("Console", console);
     dock("Profiler", console);
     select("Scene", center);
     select("Console", console);
+    select("Assets", assets);
     ImGui::DockBuilderFinish(dockspace);
 
     if (m_options.debugFloating) {
@@ -743,6 +749,61 @@ void EditorApp::debugDragSplitter(u64 frame) {
             log::info("drag context: split width {:.0f}, other side {:.0f} (central={}), viewport width {:.0f}",
                       parent->Size.x, parent->ChildNodes[1]->Size.x, parent->ChildNodes[1]->IsCentralNode(),
                       ImGui::GetMainViewport()->Size.x);
+    }
+}
+
+void EditorApp::debugPaint(u64 frame) {
+    // Scripted mouse input into ImGui (SDL reads the real cursor): exercises
+    // brush, rectangle, eraser, bucket fill and picker on the demo tilemap.
+    scene::Entity* level = nullptr;
+    for (const scene::Entity& e : m_scene.entities())
+        if (e.tilemap) level = m_scene.get(e.id);
+    if (!level) return;
+    scene::TileLayer& ground = level->tilemap->layers[1];
+    ImGuiIO& io = ImGui::GetIO();
+    const math::mat4 w = m_scene.worldMatrix(level->id);
+    auto at = [&](i32 x, i32 y) { // screen point at the center of a tilemap cell
+        const math::vec2 s = m_camera2D.worldToScreen(
+            {w.cols[3].x + static_cast<float>(x) + 0.5f, w.cols[3].y + static_cast<float>(y) + 0.5f}, m_ctx.viewportSize,
+            m_ctx.framebufferScale);
+        io.AddMousePosEvent(m_ctx.viewportPos.x + s.x, m_ctx.viewportPos.y + s.y);
+    };
+    auto down = [&] { io.AddMouseButtonEvent(ImGuiMouseButton_Left, true); };
+    auto up = [&] { io.AddMouseButtonEvent(ImGuiMouseButton_Left, false); };
+    switch (frame) {
+    case 18: m_camera2D.zoom = 32.0f; m_camera2D.position = {0.0f, 1.0f}; break; // whole level in view
+    case 20: m_ctx.selected = level->id; level->tilemap->activeLayer = 1; m_ctx.tileTool = kTileBrush; m_ctx.brushTile = 13; break;
+    case 22: at(-3, 5); break;
+    case 23: down(); break;
+    case 24: case 25: case 26: case 27: case 28: case 29: at(-3 + static_cast<i32>(frame - 23), 5); break;
+    case 30: up(); break;
+    case 32: m_ctx.tileTool = kTileRect; m_ctx.brushTile = 6; at(5, 3); break;
+    case 33: down(); break;
+    case 34: at(6, 4); break;
+    case 35: at(7, 5); break;
+    case 36: up(); break;
+    case 38: m_ctx.tileTool = kTileErase; at(0, 2); break;
+    case 39: down(); break;
+    case 40: up(); break;
+    case 42: m_ctx.tileTool = kTileFill; m_ctx.brushTile = 7; at(-9, -3); break;
+    case 43: down(); break;
+    case 44: up(); break;
+    case 46: m_ctx.tileTool = kTilePick; at(-5, 3); break;
+    case 47: down(); break;
+    case 48: up(); break;
+    case 50:
+        log::info("paint: brush row y=5 -> {} {} {} {} {} {} {}", ground.get(-3, 5), ground.get(-2, 5), ground.get(-1, 5),
+                  ground.get(0, 5), ground.get(1, 5), ground.get(2, 5), ground.get(3, 5));
+        log::info("paint: rect (5..7, 3..5) corners {} {} {} {}", ground.get(5, 3), ground.get(7, 5), ground.get(5, 5),
+                  ground.get(7, 3));
+        log::info("paint: erased (0,2) = {} (was platform 9)", ground.get(0, 2));
+        log::info("paint: fill dirt -> sand: (-9,-3) = {}, (10,-2) = {}, grass (0,-1) = {}", ground.get(-9, -3),
+                  ground.get(10, -2), ground.get(0, -1));
+        log::info("paint: picked tile {}, tool {}", m_ctx.brushTile, m_ctx.tileTool);
+        m_ctx.tileTool = kTileBrush;
+        at(-1, 6);
+        break;
+    default: break;
     }
 }
 
@@ -846,7 +907,7 @@ void EditorApp::drawDockSpace() {
         --m_focusFrames;
         for (auto& p : m_panels) {
             const std::string_view id = p->id();
-            if (id == "Console" || id == "Scene") ImGui::SetWindowFocus(p->windowId().c_str());
+            if (id == "Console" || id == "Scene" || id == "Assets") ImGui::SetWindowFocus(p->windowId().c_str());
         }
     }
 }

@@ -37,7 +37,8 @@ struct EditorOptions {
     bool nativeMenus = true;
     std::string projectPath;
     std::string assetsFolder;
-    bool start2D = false;                // --view 2d            // --assets-folder <path>: folder the Assets panel opens             // --project <dir> (default: samples/Sandbox)
+    bool start2D = false;                // --view 2d
+    bool debugPaint = false;             // --debug-paint: scripted tile painting, logs the result            // --assets-folder <path>: folder the Assets panel opens             // --project <dir> (default: samples/Sandbox)
     bool debugDragSplitter = false;      // --debug-drag-splitter: drag the Hierarchy splitter past its limit
     bool debugDockSizes = false;         // --debug-dock-sizes: stress the panel limits, log sizes at exit             // --no-native-menus: draw menus in the window (as on Windows/Linux)
 
@@ -69,6 +70,7 @@ private:
     void pollAssets(f32 dt);
     void logDockSizes() const;
     void debugDragSplitter(u64 frame);
+    void debugPaint(u64 frame);
     void applyTheme(ThemeMode mode);
     std::vector<platform::MenuItem> buildMenuModel();
     void drawImGuiMenus();

@@ -38,9 +38,9 @@ void TextureCache::load(const std::string& path, CachedTexture& out) {
                                            .initialData = image->rgba.data(),
                                            .debugName = path});
     // Previews: small images are scaled up with nearest sampling so pixel art
-    // stays crisp in UI thumbnails (Dear ImGui samples linearly).
+    // stays crisp in UI thumbnails and the tile palette (Dear ImGui samples linearly).
     const u32 longest = std::max(image->width, image->height);
-    const u32 factor = longest >= 128 ? 1u : std::max(1u, 128u / longest);
+    const u32 factor = longest >= 512 ? 1u : std::clamp(512u / longest, 1u, 16u);
     const assets::ImageData big = assets::upscaleNearest(*image, factor);
     out.preview = m_device->createTexture({.width = big.width,
                                            .height = big.height,

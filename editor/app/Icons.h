@@ -66,6 +66,17 @@ inline constexpr const char* kLayers = "\xee\x94\xa9";
 inline constexpr const char* kSparkles = "\xee\x90\x92";
 inline constexpr const char* kRotateCw = "\xee\x85\x89";
 
+inline constexpr const char* kPaintbrush = "\xee\x8b\xa7";
+inline constexpr const char* kPaintBucket = "\xee\x8b\xa6";
+inline constexpr const char* kEraser = "\xee\x8a\x8f";
+inline constexpr const char* kPipette = "\xee\x84\xbb";
+inline constexpr const char* kEye = "\xee\x82\xba";
+inline constexpr const char* kEyeOff = "\xee\x82\xbb";
+inline constexpr const char* kLayers2 = "\xee\x94\xaa";
+inline constexpr const char* kMinus = "\xee\x84\x9c";
+inline constexpr const char* kTrash = "\xee\x86\x8e";
+inline constexpr const char* kGrid2x2 = "\xee\x93\xbf";
+
 // First/last codepoint used, for building the icon font glyph range.
 inline constexpr unsigned kFirstCodepoint = 0xe038;
 inline constexpr unsigned kLastCodepoint = 0xe529;

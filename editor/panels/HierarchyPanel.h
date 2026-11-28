@@ -19,7 +19,7 @@ public:
 private:
     void drawEntity(EditorContext& ctx, scene::EntityId id, int depth);
     bool row(EditorContext& ctx, const char* id, int depth, const char* icon, ImU32 iconColor, const char* label,
-             bool selected, bool hasChildren, bool& expanded, bool bold = false);
+             bool selected, bool hasChildren, bool& expanded, bool bold = false, const char* trailing = nullptr);
     bool matchesFilter(const scene::Scene& s, scene::EntityId id) const;
 
     char m_filter[128] = {};

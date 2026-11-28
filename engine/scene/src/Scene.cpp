@@ -12,6 +12,7 @@ EntityKind Entity::kind() const {
     if (light) return EntityKind::Light;
     if (meshRenderer) return EntityKind::Mesh;
     if (sprite) return EntityKind::Sprite;
+    if (tilemap) return EntityKind::Tilemap;
     return EntityKind::Empty;
 }
 
@@ -99,6 +100,34 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         if (e.meshRenderer) {
             out.draws.push_back({e.meshRenderer->mesh, worldMatrix(e.id), e.meshRenderer->material});
         }
+        if (e.tilemap && textures) {
+            const Tilemap& tm = *e.tilemap;
+            const render::CachedTexture* tex = textures->get(tm.tileset);
+            if (tex && !tex->failed && tm.columns > 0 && tm.rows > 0) {
+                const mat4 w = worldMatrix(e.id);
+                const vec3 origin = w.cols[3].xyz();
+                const vec2 scale{length(w.cols[0].xyz()), length(w.cols[1].xyz())};
+                const float cw = 1.0f / static_cast<float>(tm.columns);
+                const float ch = 1.0f / static_cast<float>(tm.rows);
+                for (const TileLayer& layer : tm.layers) {
+                    if (!layer.visible) continue;
+                    layer.forEach([&](i32 x, i32 y, i32 tile) {
+                        if (tile >= tm.tileCount()) return;
+                        render::SpriteDraw d;
+                        d.texture = tex->texture;
+                        d.center = {origin.x + (static_cast<float>(x) + 0.5f) * scale.x,
+                                    origin.y + (static_cast<float>(y) + 0.5f) * scale.y};
+                        d.depth = origin.z;
+                        d.size = scale;
+                        const float u0 = static_cast<float>(tile % tm.columns) * cw;
+                        const float v0 = static_cast<float>(tile / tm.columns) * ch;
+                        d.uvRect = {u0, v0, u0 + cw, v0 + ch};
+                        d.order = layer.order;
+                        out.sprites.push_back(d);
+                    });
+                }
+            }
+        }
         if (e.light && !haveSun) {
             const mat4 w = worldMatrix(e.id);
             out.sun.direction = normalize(transformDir(w, {0.0f, 0.0f, -1.0f}));
@@ -176,7 +205,46 @@ Scene Scene::makeDefault() {
         SpriteRenderer sky;
         sky.texture = "Textures/sky.png";
         sky.order = -100;
-        sprite("Sky", {0.0f, 3.0f, -0.1f}, sky);
+        sprite("Sky", {0.0f, 3.5f, -0.1f}, sky);
+    }
+    {
+        // Tile indices in Textures/tileset.png (8 x 4 cells, see tools/gen_sample_art.py).
+        enum : i32 { Grass = 0, Dirt = 1, Stone = 2, GrassL = 3, GrassR = 4, DirtDeep = 5, StoneBrick = 6,
+                     PlatL = 8, PlatM = 9, PlatR = 10, Crate = 11, Bonus = 13, Flower = 16, Bush = 17,
+                     Rock = 18, Sign = 19, Mushroom = 20 };
+        Tilemap tm;
+        tm.tileset = "Textures/tileset.png";
+        TileLayer back;
+        back.name = "Background";
+        back.order = -10;
+        back.fillRect(-9, 0, -7, 3, StoneBrick);
+        TileLayer ground;
+        ground.name = "Ground";
+        ground.order = 0;
+        ground.fillRect(-10, -1, 10, -1, Grass);
+        ground.set(-10, -1, GrassL);
+        ground.set(10, -1, GrassR);
+        ground.fillRect(-10, -3, 10, -2, Dirt);
+        ground.fillRect(-10, -4, 10, -4, DirtDeep);
+        ground.set(-1, 2, PlatL);
+        ground.set(0, 2, PlatM);
+        ground.set(1, 2, PlatM);
+        ground.set(2, 2, PlatR);
+        ground.set(5, 0, Crate);
+        ground.set(-5, 3, Bonus);
+        TileLayer decor;
+        decor.name = "Decor";
+        decor.order = 5;
+        decor.set(-8, 0, Flower);
+        decor.set(-6, 0, Bush);
+        decor.set(-2, 0, Rock);
+        decor.set(7, 0, Sign);
+        decor.set(8, 0, Mushroom);
+        decor.set(2, 0, Flower);
+        tm.layers = {back, ground, decor};
+        tm.activeLayer = 1;
+        const EntityId level = s.create("Level", demo);
+        s.get(level)->tilemap = std::move(tm);
     }
     {
         SpriteRenderer p;
@@ -185,7 +253,7 @@ Scene Scene::makeDefault() {
         p.firstFrame = 1;
         p.frameCount = 4;
         p.fps = 8.0f;
-        sprite("Player", {-3.0f, 0.5f, 0.0f}, p);
+        sprite("Player", {-3.5f, 0.5f, 0.0f}, p);
     }
     for (int i = 0; i < 3; ++i) {
         SpriteRenderer c;
@@ -194,7 +262,7 @@ Scene Scene::makeDefault() {
         c.frameCount = 4;
         c.fps = 8.0f;
         c.time = 0.12f * static_cast<float>(i);
-        sprite("Coin", {static_cast<float>(i) - 1.0f, 2.0f, 0.0f}, c);
+        sprite("Coin", {static_cast<float>(i) - 0.0f, 3.5f, 0.0f}, c);
     }
     {
         SpriteRenderer sl;

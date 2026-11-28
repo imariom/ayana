@@ -324,6 +324,90 @@ void InspectorPanel::draw(EditorContext& ctx) {
         }
         sectionDivider();
     }
+    if (e->tilemap) {
+        static bool open = true;
+        bool enabled = true;
+        scene::Tilemap& tm = *e->tilemap;
+        if (componentHeader("tilemap", open, &enabled, icons::kGrid2x2, c.iconTerrain.u32(), "Tilemap", nullptr, 0,
+                            icons::kEllipsisVertical)) {
+            readonlyRow("Tileset", icons::kSquare, tm.tileset.c_str());
+            const std::string grid = std::to_string(tm.columns) + " × " + std::to_string(tm.rows) + " tiles";
+            readonlyRow("Grid", icons::kGrid2x2, grid.c_str());
+
+            // Layers (top first), like the Hierarchy: click to paint into it, eye to hide.
+            ImGui::Dummy({0, 4.0f});
+            propertyLabel("Layers");
+            ImGui::NewLine();
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 2.0f});
+            for (i32 i = static_cast<i32>(tm.layers.size()) - 1; i >= 0; --i) {
+                scene::TileLayer& layer = tm.layers[static_cast<usize>(i)];
+                ImGui::PushID(i);
+                const ImVec2 p = ImGui::GetCursorScreenPos();
+                const float w = ImGui::GetContentRegionAvail().x;
+                const float rh = m.rowHeight;
+                if (ImGui::InvisibleButton("##layer", {w - 30.0f, rh})) tm.activeLayer = i;
+                const bool hovered = ImGui::IsItemHovered();
+                ImDrawList* dl = ImGui::GetWindowDrawList();
+                const bool active = tm.activeLayer == i;
+                if (active) {
+                    dl->AddRectFilled(p, {p.x + w, p.y + rh}, c.bgSelected.u32(), m.radiusInput);
+                    dl->AddRect(p, {p.x + w, p.y + rh}, c.accent.u32(), m.radiusInput);
+                } else if (hovered) {
+                    dl->AddRectFilled(p, {p.x + w, p.y + rh}, c.bgHover.u32(), m.radiusInput);
+                }
+                const float cy = p.y + rh * 0.5f;
+                ui::drawIcon(dl, icons::kLayers2, {p.x + 14.0f, cy}, m.iconSize - 1.0f, c.iconDefault.u32());
+                const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi + 0.5f, layer.name);
+                ui::drawText(dl, fonts().regular, m.fontUi + 0.5f, {p.x + 30.0f, IM_ROUND(cy - ts.y * 0.5f)},
+                             active ? c.textOnSelected.u32() : c.textPrimary.u32(), layer.name);
+                const std::string info = "z " + std::to_string(layer.order) + "  ·  " + std::to_string(layer.size()) + " tiles";
+                const ImVec2 is = ui::textSize(fonts().regular, m.fontCaption, info);
+                ui::drawText(dl, fonts().regular, m.fontCaption, {p.x + w - is.x - 38.0f, IM_ROUND(cy - is.y * 0.5f)},
+                             c.textFaint.u32(), info);
+                ImGui::SetCursorScreenPos({p.x + w - 28.0f, p.y + (rh - 26.0f) * 0.5f});
+                if (ui::iconButton("##vis", layer.visible ? icons::kEye : icons::kEyeOff, 26.0f,
+                                   layer.visible ? "Hide layer" : "Show layer"))
+                    layer.visible = !layer.visible;
+                ImGui::SetCursorScreenPos({p.x, p.y + rh + 2.0f});
+                ImGui::PopID();
+            }
+            ImGui::PopStyleVar();
+            ImGui::Dummy({0, 4.0f});
+            if (ui::secondaryButton("##addlayer", icons::kPlus, "Layer", {0.0f, m.inputHeight})) {
+                scene::TileLayer layer;
+                layer.name = "Layer " + std::to_string(tm.layers.size() + 1);
+                layer.order = tm.layers.empty() ? 0 : tm.layers.back().order + 5;
+                tm.layers.push_back(std::move(layer));
+                tm.activeLayer = static_cast<i32>(tm.layers.size()) - 1;
+            }
+            ImGui::SameLine(0.0f, 8.0f);
+            const bool canRemove = tm.layers.size() > 1 && tm.active();
+            if (ui::secondaryButton("##removelayer", icons::kTrash, "Remove", {0.0f, m.inputHeight}, !canRemove) &&
+                canRemove) {
+                tm.layers.erase(tm.layers.begin() + tm.activeLayer);
+                tm.activeLayer = std::min(tm.activeLayer, static_cast<i32>(tm.layers.size()) - 1);
+            }
+            // Active layer settings.
+            if (scene::TileLayer* layer = tm.active()) {
+                ImGui::Dummy({0, 6.0f});
+                ImGui::PushID("activeLayer");
+                propertyLabel("Layer Name");
+                char name[64];
+                std::snprintf(name, sizeof(name), "%s", layer->name.c_str());
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                {
+                    FieldStyle fs;
+                    if (ImGui::InputText("##name", name, sizeof(name))) layer->name = name;
+                }
+                float order = static_cast<float>(layer->order);
+                if (floatRow("Order", order, 0.1f, -1000.0f, 1000.0f, "%.0f"))
+                    layer->order = static_cast<i32>(std::lround(order));
+                ImGui::PopID();
+            }
+            ImGui::Dummy({0, 4.0f});
+        }
+        sectionDivider();
+    }
     if (e->light) {
         static bool open = true;
         bool enabled = true;
