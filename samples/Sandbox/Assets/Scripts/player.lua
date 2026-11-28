@@ -1,15 +1,20 @@
--- player.lua: run with A/D or the arrows, jump with Space / W / Up.
--- Attached to "Player" (Sprite Renderer + Rigidbody 2D + capsule collider).
+-- player.lua: the platformer hero.
+--   A/D or arrows: run      Space / W / Up: jump      land on a slime: stomp it
+-- Attached to "Player" (Sprite Renderer, Rigidbody 2D, capsule collider, tag "Player").
 
 local speed = 6.0
 local jump_speed = 10.5
+local stomp_bounce = 8.0
 
 -- Frames in Textures/player.png: 0 idle, 1-4 run, 5 jump.
 local IDLE, RUN, JUMP = 0, 1, 5
 
+local spawn
+local hurt_timer = 0
+
 local function grounded(self)
     -- Two short rays from inside the capsule to just under its feet
-    -- (a ray ignores the shape it starts in).
+    -- (a ray ignores the shape it starts in; our own body is skipped).
     local p = self.position
     for _, dx in { -0.2, 0.2 } do
         local hit = physics.raycast(p + vec(dx, -0.35, 0), p + vec(dx, -0.6, 0))
@@ -20,8 +25,16 @@ local function grounded(self)
     return false
 end
 
+local function respawn(self)
+    self.position = spawn
+    self.velocity = vec(0, 0, 0)
+    hurt_timer = 1.0 -- blink, and enemies can't hurt us again right away
+end
+
 function on_start(self)
-    print("Player ready: A/D to run, Space to jump")
+    spawn = self.position
+    game.state.score = game.state.score or 0
+    print("Player ready: A/D to run, Space to jump. Reach the door!")
 end
 
 function on_update(self, dt)
@@ -45,9 +58,24 @@ function on_update(self, dt)
         self:play(IDLE, 1, 0)
     end
 
-    -- Fell off the level: back to the start.
-    if self.position.y < -10 then
-        self.position = vec(-3.5, 1, self.position.z)
-        self.velocity = vec(0, 0, 0)
+    -- Fell into a pit.
+    if self.position.y < -8 then
+        audio.play("Audio/hit.wav", 0.7)
+        respawn(self)
+    end
+    if hurt_timer > 0 then hurt_timer = hurt_timer - dt end
+end
+
+function on_collision_enter(self, other)
+    if not other or other.tag ~= "Enemy" then return end
+    if self.position.y > other.position.y + 0.35 then
+        -- Landed on top: stomp.
+        other:destroy()
+        self.velocity = vec(self.velocity.x, stomp_bounce, 0)
+        audio.play("Audio/hit.wav", 0.8)
+        game.state.score = game.state.score + 5
+    elseif hurt_timer <= 0 then
+        audio.play("Audio/hit.wav", 0.8)
+        respawn(self)
     end
 end

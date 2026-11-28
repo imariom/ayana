@@ -1,0 +1,69 @@
+#include "GamePanel.h"
+
+#include "../app/Fonts.h"
+#include "../app/Icons.h"
+#include "../app/Widgets.h"
+
+#include <imgui_internal.h>
+
+#include <cmath>
+
+namespace ayana::editor {
+
+GamePanel::GamePanel() : Panel("Game", "Game", icons::kGamepad) {}
+GamePanel::~GamePanel() = default;
+
+void GamePanel::releaseTarget(EditorContext& ctx) {
+    if (ctx.gameTexture) ctx.device->destroy(ctx.gameTexture);
+    ctx.gameTexture = {};
+    ctx.gameWidth = ctx.gameHeight = 0;
+}
+
+void GamePanel::draw(EditorContext& ctx) {
+    const ImVec2 min = ImGui::GetCursorScreenPos();
+    const ImVec2 avail = ImGui::GetContentRegionAvail();
+    if (avail.x < 8.0f || avail.y < 8.0f) return;
+    const ImVec2 scale = ImGui::GetIO().DisplayFramebufferScale;
+    const auto pw = static_cast<u32>(std::lround(avail.x * scale.x));
+    const auto ph = static_cast<u32>(std::lround(avail.y * scale.y));
+    if (!ctx.gameTexture || pw != ctx.gameWidth || ph != ctx.gameHeight) {
+        releaseTarget(ctx);
+        ctx.gameTexture = ctx.device->createTexture({.width = pw,
+                                                     .height = ph,
+                                                     .format = rhi::Format::BGRA8Unorm,
+                                                     .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::Sampled,
+                                                     .debugName = "GameView"});
+        ctx.gameWidth = pw;
+        ctx.gameHeight = ph;
+    }
+    ctx.gameVisible = true; // EditorApp renders it this frame
+    ctx.gameViewSize = {avail.x, avail.y};
+    ImGui::InvisibleButton("##game", avail);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 max{min.x + avail.x, min.y + avail.y};
+    if (void* tex = ctx.device->nativeTexture(ctx.gameTexture))
+        dl->AddImageRounded(reinterpret_cast<ImTextureID>(tex), min, max, {0, 0}, {1, 1}, IM_COL32_WHITE,
+                            metrics().radiusPanel - 1.0f, ImDrawFlags_RoundBottomLeft | ImDrawFlags_RoundBottomRight);
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    auto centerText = [&](const char* text, float dy, ImU32 color) {
+        const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi + 0.5f, text);
+        ui::drawText(dl, fonts().regular, m.fontUi + 0.5f, {IM_ROUND((min.x + max.x - ts.x) * 0.5f), IM_ROUND((min.y + max.y) * 0.5f + dy)},
+                     color, text);
+    };
+    if (!ctx.gameHasCamera) {
+        dl->AddRectFilled(min, max, c.bgPanel.u32(), metrics().radiusPanel - 1.0f);
+        centerText("No camera in the scene.", -18.0f, c.textSecondary.u32());
+        centerText("Add a Camera component (2D or Perspective) to see the game here.", 4.0f, c.textMuted.u32());
+    } else if (!ctx.playing) {
+        // A hint chip while editing: this is what the game camera sees.
+        const char* hint = "Game camera · press Play to run";
+        const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, hint);
+        const ImVec2 p0{min.x + 12.0f, max.y - 12.0f - m.chipHeight};
+        dl->AddRectFilled(p0, {p0.x + ts.x + 24.0f, max.y - 12.0f}, c.bgWindow.withAlpha(0.85f).u32(), m.radiusOverlayChip);
+        ui::drawText(dl, fonts().regular, m.fontUi, {p0.x + 12.0f, IM_ROUND(p0.y + (m.chipHeight - ts.y) * 0.5f)},
+                     c.textPrimary.u32(), hint);
+    }
+}
+
+} // namespace ayana::editor

@@ -235,3 +235,27 @@ TEST_CASE("tags: get, set, find_tag and find_all") {
     lua.execute("scene.find('B').tag = 'Coin'");
     CHECK(lua.execute("#scene.find_all('Coin')").text == "3");
 }
+
+TEST_CASE("game library: shared state, view size, restart request") {
+    Files fs;
+    fs.files["a.lua"] = "function on_update(self) game.state.score = (game.state.score or 0) + 1 end";
+    fs.files["b.lua"] = "function on_update(self) if game.state.score == 2 then game.restart() end end";
+    Scene s;
+    scripted(s, "A", "a.lua");
+    scripted(s, "B", "b.lua");
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, fs.loader());
+    int restarts = 0;
+    lua.setRestartHandler([&] { ++restarts; });
+    lua.setViewSize({20.0f, 11.0f});
+    lua.startScripts();
+    CHECK(lua.execute("game.view_size().x").text == "20");
+    lua.update(0.1f);
+    lua.processRequests();
+    CHECK(restarts == 0);
+    lua.update(0.1f); // a: score 2, b sees it
+    lua.processRequests();
+    CHECK(restarts == 1);
+    CHECK(lua.execute("game.state.score").text == "2"); // the console shares it too
+    CHECK_FALSE(lua.execute("game.restart = nil").ok);  // the library itself is read-only
+}

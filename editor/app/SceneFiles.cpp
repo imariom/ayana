@@ -42,6 +42,7 @@ void EditorApp::setScene(scene::Scene scene, std::string absolutePath) {
         if (e.camera && e.camera->mode == scene::CameraComponent::Mode::Orthographic2D) {
             const math::mat4 w = m_scene.worldMatrix(e.id);
             m_camera2D.position = {w.cols[3].x, w.cols[3].y};
+            if (!m_options.start2D) m_ctx.dimension = 1; // a 2D game: open the Scene view in 2D
             break;
         }
     updateWindowTitle();

@@ -231,6 +231,59 @@ def sky():
     img.save(os.path.join(OUT, "sky.png"))
 
 
+# 3x5 pixel font for the HUD and banners.
+FONT = {
+    "0": ["111", "101", "101", "101", "111"], "1": ["010", "110", "010", "010", "111"],
+    "2": ["111", "001", "111", "100", "111"], "3": ["111", "001", "111", "001", "111"],
+    "4": ["101", "101", "111", "001", "001"], "5": ["111", "100", "111", "001", "111"],
+    "6": ["111", "100", "111", "101", "111"], "7": ["111", "001", "010", "010", "010"],
+    "8": ["111", "101", "111", "101", "111"], "9": ["111", "101", "111", "001", "111"],
+    "C": ["111", "100", "100", "100", "111"], "L": ["100", "100", "100", "100", "111"],
+    "E": ["111", "100", "110", "100", "111"], "A": ["010", "101", "111", "101", "101"],
+    "R": ["110", "101", "110", "101", "101"], "!": ["1", "1", "1", "0", "1"], " ": ["0", "0", "0", "0", "0"],
+}
+
+
+def draw_text(img, ox, oy, text, color, scale=1, outline=(20, 20, 30)):
+    """Pixel text with a 1px outline. Returns the width in pixels."""
+    x = ox
+    for ch in text:
+        glyph = FONT[ch]
+        w = len(glyph[0])
+        for gy, row in enumerate(glyph):
+            for gx, bit in enumerate(row):
+                if bit == "1":
+                    for dy in range(-1, scale + 1):  # outline first
+                        for dx in range(-1, scale + 1):
+                            px, py = x + gx * scale + dx, oy + gy * scale + dy
+                            if 0 <= px < img.w and 0 <= py < img.h and img.px[py * img.w + px][3] == 0:
+                                img.set(px, py, outline)
+        for gy, row in enumerate(glyph):
+            for gx, bit in enumerate(row):
+                if bit == "1":
+                    img.rect(x + gx * scale, oy + gy * scale, scale, scale, color)
+        x += (w + 1) * scale
+    return x - ox
+
+
+def digits():
+    """10 frames of 8 x 12: the digits 0-9 (score HUD)."""
+    img = Image(10 * 8, 12)
+    for d in range(10):
+        draw_text(img, d * 8 + 1, 1, str(d), (255, 255, 255), scale=2)
+    img.save(os.path.join(OUT, "digits.png"))
+
+
+def clear_banner():
+    """'CLEAR!' in gold on a dark pill, 96 x 24 (shown when the level is finished)."""
+    img = Image(96, 24)
+    img.rect(2, 2, 92, 20, (30, 26, 48, 230))
+    img.rect(4, 0, 88, 2, (30, 26, 48, 230))
+    img.rect(4, 22, 88, 2, (30, 26, 48, 230))
+    draw_text(img, (96 - 70) // 2, 5, "CLEAR!", GOLD, scale=3)
+    img.save(os.path.join(OUT, "clear.png"))
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     tileset()
@@ -238,4 +291,6 @@ if __name__ == "__main__":
     coin()
     slime()
     sky()
+    digits()
+    clear_banner()
     print("wrote", ", ".join(sorted(os.listdir(OUT))))

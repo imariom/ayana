@@ -111,6 +111,7 @@ int main(int argc, char** argv) {
             log::error("Can't open {}: {} (showing the built-in demo)", startScene, error);
         }
     }
+    const scene::Scene initialScene = scene; // game.restart() goes back to this
     scene::PhysicsSystem2D physics;
     physics.start(scene);
     render::Camera2D camera2D;
@@ -121,13 +122,21 @@ int main(int argc, char** argv) {
     render::RenderWorld world;
     platform::InputState input;
     scripting::ScriptSystem scripts;
-    scripts.init(scene, &physics, &input, [&assetDb](const std::string& path) -> std::optional<std::string> {
+    auto loader = [&assetDb](const std::string& path) -> std::optional<std::string> {
         if (!assetDb.isOpen()) return std::nullopt;
         std::ifstream f(assetDb.absolutePath(path), std::ios::binary);
         if (!f) return std::nullopt;
         return std::string(std::istreambuf_iterator<char>(f), {});
-    }, sound.initialized() ? &sound : nullptr);
-    scripts.startScripts();
+    };
+    bool restart = false;
+    auto startGame = [&] {
+        scripts.init(scene, &physics, &input, loader, sound.initialized() ? &sound : nullptr);
+        scripts.setRestartHandler([&restart] { restart = true; });
+        scripts.startScripts();
+    };
+    startGame();
+    // The scene's 2D game camera decides the view (else its perspective camera, or --view 2d).
+    const bool game2D = scene.hasCamera2D();
     FrameTimer timer;
     render::ScreenshotCapture screenshot;
 
@@ -152,6 +161,16 @@ int main(int argc, char** argv) {
         scene.update(dt);
         physics.step(scene, dt);
         scripts.dispatchPhysicsEvents();
+        scripts.processRequests();
+        if (restart) { // game.restart(): reload the start scene
+            restart = false;
+            scripts.shutdown();
+            sound.stopAll();
+            physics.stop(scene);
+            scene = initialScene;
+            physics.start(scene);
+            startGame();
+        }
         sound.update();
         scene.buildRenderWorld(world, assetDb.isOpen() ? &textures : nullptr, assetDb.isOpen() ? &models : nullptr);
         world.time = static_cast<f32>(timer.totalSeconds());
@@ -162,7 +181,16 @@ int main(int argc, char** argv) {
         device->beginFrame();
         if (rhi::TextureHandle backbuffer = swapchain->acquireNextImage()) {
             rhi::CommandList* cmd = device->beginCommandList();
-            if (options.view2D) {
+            const float density = window->pixelDensity();
+            render::Camera2D gameCam;
+            if (game2D && scene.mainCamera2D(gameCam, static_cast<float>(swapchain->height()) / density)) {
+                const float ppuPts = gameCam.screenPixelsPerUnit(density) / density;
+                scripts.setViewSize({static_cast<float>(swapchain->width()) / density / ppuPts,
+                                     static_cast<float>(swapchain->height()) / density / ppuPts});
+                world.drawGrid = false;
+                world.clearColor = {0.030f, 0.040f, 0.075f};
+                renderer.render2D(*cmd, world, gameCam, backbuffer, swapchain->width(), swapchain->height(), density);
+            } else if (options.view2D) {
                 world.drawGrid = false;
                 world.clearColor = {0.030f, 0.040f, 0.075f};
                 renderer.render2D(*cmd, world, camera2D, backbuffer, swapchain->width(), swapchain->height(),

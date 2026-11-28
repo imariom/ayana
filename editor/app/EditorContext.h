@@ -53,6 +53,12 @@ struct EditorContext {
     math::vec2 viewportPos{};    // top-left of the Scene image, in screen points
     math::vec2 viewportSize{};   // size of the Scene image, in points
     float framebufferScale = 1.0f;
+    // Game view (GamePanel draws it; EditorApp renders into gameTexture when gameVisible).
+    rhi::TextureHandle gameTexture;
+    u32 gameWidth = 0, gameHeight = 0;
+    math::vec2 gameViewSize{};  // points
+    bool gameVisible = false;   // reset every frame; set while the Game tab is shown
+    bool gameHasCamera = false;
     bool flying = false;
     bool playing = false;   // Play mode: scene copied, physics running; Stop restores the copy
     bool paused = false;

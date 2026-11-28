@@ -2,6 +2,7 @@
 
 #include "../panels/AssetsPanel.h"
 #include "../panels/ConsolePanel.h"
+#include "../panels/GamePanel.h"
 #include "../panels/HierarchyPanel.h"
 #include "../panels/InspectorPanel.h"
 #include "../panels/SceneViewPanel.h"
@@ -61,6 +62,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-layouts") o.debugLayouts = true;
         else if (a == "--debug-scene-io") o.debugSceneIo = true;
         else if (a == "--debug-assets") o.debugAssets = true;
+        else if (a == "--debug-platformer") o.debugPlatformer = true;
         else if (a == "--debug-topbar-level") o.debugTopBarLevel = std::atoi(next());
         else if (a == "--project") o.projectPath = next();
         else if (a == "--assets-folder") o.assetsFolder = next();
@@ -89,6 +91,8 @@ EditorApp::EditorApp(EditorOptions options) : m_options(std::move(options)), m_s
 EditorApp::~EditorApp() {
     if (m_device) m_device->waitIdle();
     if (m_sceneView) m_sceneView->releaseTarget(m_ctx);
+    if (m_gamePanel) m_gamePanel->releaseTarget(m_ctx);
+    if (m_gameRendererReady) m_gameRenderer.shutdown();
     for (rhi::TextureHandle* t : {&m_ctx.thumbnailCube, &m_ctx.thumbnailSphere, &m_ctx.thumbnailMaterial})
         if (*t && m_device) m_device->destroy(*t);
     m_panels.clear();
@@ -203,8 +207,9 @@ bool EditorApp::init() {
     auto sceneView = std::make_unique<SceneViewPanel>();
     m_sceneView = sceneView.get();
     m_panels.push_back(std::move(sceneView));
-    m_panels.push_back(std::make_unique<PlaceholderPanel>("Game", "Game", icons::kGamepad, "M2 (Play mode)",
-                                                         SizeLimits{{360.0f, 260.0f}, {FLT_MAX, FLT_MAX}}));
+    auto game = std::make_unique<GamePanel>();
+    m_gamePanel = game.get();
+    m_panels.push_back(std::move(game));
     m_panels.push_back(std::make_unique<PlaceholderPanel>("Animation", "Animation", icons::kPlay, "M4",
                                                          SizeLimits{{360.0f, 260.0f}, {FLT_MAX, FLT_MAX}}));
     m_panels.push_back(std::make_unique<InspectorPanel>());
@@ -452,7 +457,15 @@ void EditorApp::frame(f32 dt) {
         m_scripts.update(step);
         m_physics.step(m_scene, step);
         m_scripts.dispatchPhysicsEvents();
+        m_scripts.processRequests();
     }
+    if (m_restartRequested) { // game.restart(): back to the scene as it was when Play started
+        m_restartRequested = false;
+        const bool simulate = m_ctx.simulating;
+        stop();
+        play(!simulate);
+    }
+    updateGameView();
     m_stepRequested = false;
     m_pan2D.keyboardPan = !m_ctx.playing;
     m_audio.setPaused(m_ctx.playing && m_ctx.paused);
@@ -467,6 +480,8 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugLayouts) debugLayouts(m_timer.frameIndex());
     if (m_options.debugSceneIo) debugSceneIo(m_timer.frameIndex());
     if (m_options.debugAssets) debugAssets(m_timer.frameIndex());
+    if (m_options.debugPlatformer) debugPlatformer(m_timer.frameIndex());
+    m_ctx.gameVisible = false; // the Game panel sets it again if its tab is shown
     ImGui::NewFrame();
     drawUi();
     m_commands.endFrame();
@@ -546,6 +561,27 @@ void EditorApp::renderFrame() {
         cmd->barrier(b);
     }
 
+    if (m_ctx.gameVisible && m_ctx.gameTexture) {
+        if (!m_gameRendererReady) m_gameRendererReady = m_gameRenderer.init(*m_device, rhi::Format::BGRA8Unorm);
+        m_scene.buildRenderWorld(m_gameWorld, m_assets.isOpen() ? &m_textures : nullptr,
+                                 m_assets.isOpen() ? &m_models : nullptr);
+        m_gameWorld.drawGrid = false;
+        m_gameWorld.time = static_cast<f32>(m_timer.totalSeconds());
+        render::Camera2D cam2;
+        render::Camera cam3;
+        if (m_gameRendererReady && m_scene.mainCamera2D(cam2, m_ctx.gameViewSize.y)) {
+            m_gameWorld.clearColor = {0.030f, 0.040f, 0.075f};
+            m_gameRenderer.render2D(*cmd, m_gameWorld, cam2, m_ctx.gameTexture, m_ctx.gameWidth, m_ctx.gameHeight,
+                                    m_ctx.framebufferScale);
+        } else if (m_gameRendererReady) {
+            cam3 = m_camera;
+            if (!m_scene.applyMainCamera(cam3)) m_gameWorld.drawSky = true;
+            m_gameRenderer.render(*cmd, m_gameWorld, cam3, m_ctx.gameTexture, m_ctx.gameWidth, m_ctx.gameHeight);
+        }
+        const rhi::TextureBarrier b[] = {{m_ctx.gameTexture, rhi::ResourceState::RenderTarget, rhi::ResourceState::ShaderRead}};
+        cmd->barrier(b);
+    }
+
     const rhi::TextureHandle backbuffer = m_swapchain->acquireNextImage();
     if (backbuffer) {
         const ThemeColors& c = colors();
@@ -568,13 +604,35 @@ void EditorApp::renderFrame() {
 
 // --- UI ---------------------------------------------------------------------------------------
 
+void EditorApp::updateGameView() {
+    // The game camera's visible size, for scripts (game.view_size) and the Game view.
+    render::Camera camera3D;
+    const bool has3D = m_scene.applyMainCamera(camera3D);
+    const math::vec2 viewPts = m_ctx.gameVisible ? m_ctx.gameViewSize : m_ctx.viewportSize;
+    render::Camera2D cam;
+    if (viewPts.y > 1.0f && m_scene.mainCamera2D(cam, viewPts.y)) {
+        const float ppuPts = cam.screenPixelsPerUnit(m_ctx.framebufferScale) / m_ctx.framebufferScale;
+        m_scripts.setViewSize({viewPts.x / ppuPts, viewPts.y / ppuPts});
+        m_ctx.gameHasCamera = true;
+    } else {
+        m_ctx.gameHasCamera = has3D;
+    }
+}
+
 void EditorApp::play(bool runScripts) {
     if (m_ctx.playing) return;
     m_sceneBeforePlay = m_scene; // the scene is plain data: a copy is the snapshot
     m_physics.start(m_scene);
     m_ctx.simulating = !runScripts;
+    // Show the game: bring the Game tab forward (Stop brings the Scene tab back).
+    if (m_gamePanel && m_gamePanel->open && !m_options.debugPlay && !m_options.debugEdit) {
+        m_focusPanels = {"Game"};
+        m_focusFrames = 2;
+    }
     if (runScripts) {
         m_scripts.init(m_scene, &m_physics, &m_input, scriptLoader(), m_audio.initialized() ? &m_audio : nullptr);
+        m_scripts.setRestartHandler([this] { m_restartRequested = true; });
+        updateGameView();
         m_scripts.startScripts();
     }
     m_ctx.playing = true;
@@ -585,6 +643,10 @@ void EditorApp::play(bool runScripts) {
 void EditorApp::stop() {
     if (!m_ctx.playing) return;
     m_scripts.shutdown();
+    if (m_gamePanel && m_gamePanel->open && !m_restartRequested) {
+        m_focusPanels = {"Scene"};
+        m_focusFrames = 2;
+    }
     m_audio.stopAll();
     m_audio.setPaused(false);
     m_physics.stop(m_scene);
@@ -813,6 +875,53 @@ void EditorApp::debugDragSplitter(u64 frame) {
             log::info("drag context: split width {:.0f}, other side {:.0f} (central={}), viewport width {:.0f}",
                       parent->Size.x, parent->ChildNodes[1]->Size.x, parent->ChildNodes[1]->IsCentralNode(),
                       ImGui::GetMainViewport()->Size.x);
+    }
+}
+
+void EditorApp::debugPlatformer(u64 frame) {
+    auto key = [this](platform::Key k, bool down) {
+        platform::Event e;
+        e.type = down ? platform::EventType::KeyDown : platform::EventType::KeyUp;
+        e.key = k;
+        m_input.handle(e);
+    };
+    auto lua = [this](const std::string& code) {
+        std::string out;
+        m_ctx.runLua(code, out);
+        return out;
+    };
+    const char* state = "local p = scene.find('Player') return string.format('player (%.1f, %.1f) score %d coins %d slimes %d', "
+                        "p.position.x, p.position.y, game.state.score or 0, #scene.find_all('Collectible'), "
+                        "#scene.find_all('Enemy'))";
+    if (frame == 5) play();
+    else if (frame == 10) {
+        log::info("platformer: start: {}", lua(state));
+        key(platform::Key::D, true);
+    } else if (frame > 10 && frame < 130 && frame % 30 == 0) {
+        key(platform::Key::Space, true);
+    } else if (frame > 10 && frame < 130 && frame % 30 == 1) {
+        key(platform::Key::Space, false);
+    } else if (frame == 130) {
+        key(platform::Key::D, false);
+        log::info("platformer: after running right for 2 s: {}", lua(state));
+        // Drop onto the middle slime, wherever its patrol is right now.
+        lua("local s = scene.find_all('Enemy')[2] local p = scene.find('Player') "
+            "p.position = s.position + vec(0, 2.2, 0) p.velocity = vec(0, -3, 0)");
+    } else if (frame == 160) {
+        log::info("platformer: dropped onto a slime: {}", lua(state));
+    } else if (frame == 230) { // > 1 s later (the hurt timer): walk into the last slime from the side
+        lua("local s = scene.find_all('Enemy')[2] scene.find('Player').position = s.position + vec(-1.6, 0, 0)");
+        key(platform::Key::D, true);
+    } else if (frame == 236) {
+        log::info("platformer: right after walking into a slime: {}", lua(state));
+    } else if (frame == 260) {
+        key(platform::Key::D, false);
+        log::info("platformer: walked into a slime: {}", lua(state));
+        lua("scene.find('Player').position = vec(60.4, 5.6, 0)"); // at the door
+    } else if (frame == 270) {
+        log::info("platformer: at the door: banner {}", lua("scene.find('Clear Banner').active"));
+    } else if (frame == 470) {
+        log::info("platformer: after the restart: {}", lua(state));
     }
 }
 

@@ -170,3 +170,20 @@ TEST_CASE("disabled components are skipped by rendering and physics") {
     CHECK(world.draws.empty());
     CHECK(world.sun.intensity == 0.0f);
 }
+
+TEST_CASE("destroy in the middle of a long list with children before and after (regression: infinite loop)") {
+    Scene s;
+    std::vector<EntityId> roots;
+    for (int i = 0; i < 20; ++i) roots.push_back(s.create("R" + std::to_string(i)));
+    const EntityId group = s.create("Group");
+    for (int i = 0; i < 16; ++i) s.create("Child", group);
+    for (int i = 0; i < 20; ++i) s.create("After" + std::to_string(i));
+    const EntityId victim = s.children(group)[7];
+    s.destroy(victim);
+    CHECK(s.get(victim) == nullptr);
+    CHECK(s.children(group).size() == 15);
+    s.destroy(roots[3]);
+    s.destroy(group);
+    CHECK(s.size() == 19 + 20);
+    for (const Entity& e : s.entities()) CHECK(s.get(e.id) == &e); // index consistent
+}

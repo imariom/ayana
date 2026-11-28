@@ -2,6 +2,7 @@
 
 #include "ayana/math/Math.h"
 #include "ayana/render/Camera.h"
+#include "ayana/render/Camera2D.h"
 #include "ayana/render/ModelCache.h"
 #include "ayana/physics/World2D.h"
 #include "ayana/render/RenderWorld.h"
@@ -200,8 +201,13 @@ public:
     void buildRenderWorld(render::RenderWorld& out, render::TextureCache* textures = nullptr,
                           render::ModelCache* models = nullptr) const;
 
-    // Copies the first camera entity's transform/lens into `camera`.
+    // Copies the first enabled perspective camera's transform/lens into `camera`.
     bool applyMainCamera(render::Camera& camera) const;
+    // The first enabled 2D camera as a render camera for a viewport of
+    // `viewportHeightPoints` (zoom = height / viewHeight). False if there is none.
+    bool mainCamera2D(render::Camera2D& out, float viewportHeightPoints) const;
+    // True when the scene's game camera is 2D (the player and Game view render in 2D).
+    bool hasCamera2D() const;
 
     // The M0 demo scene: camera, sun, spinning cube.
     static Scene makeDefault();

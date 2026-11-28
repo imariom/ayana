@@ -59,6 +59,7 @@ struct EditorOptions {
                                          // (the Windows / Linux top bar; default there)
     std::string layout;                  // --layout <name>: start with this layout preset
     bool debugEdit = false;              // --debug-edit: scripted picking, gizmo drags, undo, edit commands
+    bool debugPlatformer = false;        // --debug-platformer: play Main.scene with scripted input and Lua checks
     bool debugAssets = false;            // --debug-assets: new folder, rename, new scene, open (use a project copy)
     bool debugSceneIo = false;           // --debug-scene-io: edit, save to a temp file, reopen, compare
     bool debugLayouts = false;           // --debug-layouts: panel toggles, presets, save / load a layout
@@ -115,6 +116,7 @@ private:
     void debugLayouts(u64 frame);
     void debugSceneIo(u64 frame);
     void debugAssets(u64 frame);
+    void debugPlatformer(u64 frame);
     void debugPaint(u64 frame);
     void applyTheme(ThemeMode mode);
     std::vector<platform::MenuItem> buildMenuModel();
@@ -155,6 +157,11 @@ private:
     f64 m_assetPollTimer = 0.0;
     render::Renderer m_renderer;
     render::Renderer m_thumbnailRenderer; // used once at startup, then shut down
+    render::Renderer m_gameRenderer;      // the Game view (own targets: it is sized differently)
+    bool m_gameRendererReady = false;
+    render::RenderWorld m_gameWorld;
+    bool m_restartRequested = false;      // game.restart() from a script
+    void updateGameView();               // game camera -> script view size, Game view camera flag
     bool m_thumbnailsRendered = false;
     render::ScreenshotCapture m_screenshot;
     render::RenderWorld m_world;
@@ -182,6 +189,7 @@ private:
 
     std::vector<std::unique_ptr<Panel>> m_panels;
     SceneViewPanel* m_sceneView = nullptr;
+    class GamePanel* m_gamePanel = nullptr;
     std::vector<platform::Event> m_events;
     std::vector<platform::MenuItem> m_menus;
     bool m_nativeMenus = false;      // menus live in the OS menu bar (macOS)

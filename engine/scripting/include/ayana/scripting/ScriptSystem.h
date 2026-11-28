@@ -58,6 +58,12 @@ public:
 
     // When false, input.* reports nothing (e.g. while typing in an editor field).
     void setInputEnabled(bool enabled);
+    // The game camera's visible size in world units (game.view_size() in Lua).
+    void setViewSize(math::vec2 size);
+    // Called (once, after the current update) when a script calls game.restart().
+    void setRestartHandler(std::function<void()> handler);
+    // Runs a pending restart request. Call after update() / dispatchPhysicsEvents().
+    void processRequests();
 
     struct Result {
         bool ok = true;

@@ -1,4 +1,5 @@
--- slime.lua: walks back and forth around where it starts.
+-- slime.lua: walks back and forth around where it starts. Tag "Enemy":
+-- the player stomps it from above and gets hurt from the side.
 
 local range = 2.0
 local speed = 1.5

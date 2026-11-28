@@ -28,7 +28,9 @@ Each milestone ends with a runnable build, passing tests, and updated docs.
 * Lua scripting with **Luau** (`engine/scripting`), plus the Console's "Run Lua" prompt and script hot reload. ✅
 * Audio with **miniaudio** (`engine/audio`): Audio Source component, Lua `audio.play`, editor previews. ✅
 * glTF static mesh import via **cgltf** (`.gltf` / `.glb`, node transforms baked, material factors). ✅
-* A small 2D platformer sample built from all of the above.
+* Scene files (`.scene`), New / Open / Save, the project's start scene (D-025). ✅
+* Every control works or says when it arrives (D-026). ✅
+* A small 2D platformer sample built from all of the above, with a Game view and a 2D game camera (D-027). ✅
 
 ## M2: Editor v1: undo, serialization, ECS, Vulkan
 

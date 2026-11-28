@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <unordered_set>
 
 namespace ayana::scene {
 
@@ -68,7 +69,12 @@ bool Scene::isDescendantOf(EntityId id, EntityId ancestor) const {
 
 void Scene::destroy(EntityId id) {
     if (!get(id)) return;
-    std::erase_if(m_entities, [&](const Entity& e) { return isDescendantOf(e.id, id); });
+    // Decide first, then erase: erase_if moves entities while it runs, which
+    // would make isDescendantOf() walk a stale index (and could loop forever).
+    std::unordered_set<EntityId> doomed;
+    for (const Entity& e : m_entities)
+        if (isDescendantOf(e.id, id)) doomed.insert(e.id);
+    std::erase_if(m_entities, [&](const Entity& e) { return doomed.contains(e.id); });
     reindex();
 }
 
@@ -298,6 +304,26 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         }
     }
     if (!haveSun) out.sun.intensity = 0.0f;
+}
+
+bool Scene::mainCamera2D(render::Camera2D& out, float viewportHeightPoints) const {
+    for (const Entity& e : m_entities) {
+        if (!e.camera || !e.camera->enabled || e.camera->mode != CameraComponent::Mode::Orthographic2D ||
+            !isActiveInHierarchy(e.id))
+            continue;
+        const mat4 w = worldMatrix(e.id);
+        out.position = {w.cols[3].x, w.cols[3].y};
+        out.pixelsPerUnit = e.camera->pixelsPerUnit;
+        out.pixelPerfect = e.camera->pixelPerfect;
+        out.zoom = std::max(1.0f, viewportHeightPoints / std::max(0.5f, e.camera->viewHeight));
+        return true;
+    }
+    return false;
+}
+
+bool Scene::hasCamera2D() const {
+    render::Camera2D unused;
+    return mainCamera2D(unused, 100.0f);
 }
 
 bool Scene::applyMainCamera(render::Camera& camera) const {

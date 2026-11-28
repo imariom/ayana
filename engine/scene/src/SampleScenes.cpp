@@ -1,6 +1,9 @@
 #include "ayana/scene/SampleScenes.h"
 
 #include <cmath>
+#include <string>
+#include <tuple>
+#include <utility>
 
 namespace ayana::scene {
 
@@ -64,7 +67,233 @@ Scene makeShowcase3D() {
 }
 
 Scene makePlatformer() {
-    Scene s = Scene::makeDefault();
+    // Tile indices in Textures/tileset.png (8 x 4 cells, tools/gen_sample_art.py).
+    enum : i32 {
+        Grass = 0, Dirt = 1, Stone = 2, GrassL = 3, GrassR = 4, DirtDeep = 5, StoneBrick = 6, PlatL = 8, PlatM = 9,
+        PlatR = 10, Bonus = 13, WaterTop = 14, Water = 15, Flower = 16, Bush = 17, Rock = 18, Sign = 19,
+        Mushroom = 20, Back0 = 24
+    };
+    Scene s("Main");
+
+    // --- Level tilemap: 64 columns (x 0..63), ground top at y = 0 ---
+    Tilemap tm;
+    tm.tileset = "Textures/tileset.png";
+    TileLayer back;
+    back.name = "Background";
+    back.order = -10;
+    TileLayer ground;
+    ground.name = "Ground";
+    ground.order = 0;
+    ground.collision = true;
+    TileLayer decor;
+    decor.name = "Decor";
+    decor.order = 5;
+
+    // Ground segments with three pits (water at the bottom, no collision).
+    const std::pair<i32, i32> segments[] = {{0, 13}, {17, 29}, {33, 46}, {49, 63}};
+    for (auto [x0, x1] : segments) {
+        ground.fillRect(x0, -1, x1, -1, Grass);
+        ground.fillRect(x0, -3, x1, -2, Dirt);
+        ground.fillRect(x0, -4, x1, -4, DirtDeep);
+        if (x0 > 0) ground.set(x0, -1, GrassL);
+        if (x1 < 63) ground.set(x1, -1, GrassR);
+    }
+    for (auto [x0, x1] : {std::pair{14, 16}, std::pair{30, 32}, std::pair{47, 48}}) {
+        decor.fillRect(x0, -3, x1, -3, WaterTop);
+        decor.fillRect(x0, -4, x1, -4, Water);
+    }
+    // Walls at both ends.
+    ground.fillRect(-1, -4, -1, 12, StoneBrick);
+    ground.fillRect(64, -4, 64, 12, StoneBrick);
+    // Floating wooden platforms: (left x, right x, y).
+    for (auto [x0, x1, y] : {std::tuple{8, 10, 2}, std::tuple{19, 22, 3}, std::tuple{24, 26, 5}, std::tuple{31, 33, 2},
+                             std::tuple{37, 40, 3}, std::tuple{42, 44, 5}}) {
+        ground.set(x0, y, PlatL);
+        ground.fillRect(x0 + 1, y, x1 - 1, y, PlatM);
+        ground.set(x1, y, PlatR);
+    }
+    ground.set(9, 6, Bonus);
+    // Stone stairs up to the goal ledge (x 56..63 at y 4).
+    for (i32 i = 0; i < 4; ++i) ground.fillRect(52 + i, 0, 52 + i, i, StoneBrick);
+    ground.fillRect(56, 0, 63, 4, Stone);
+    ground.fillRect(56, 4, 63, 4, StoneBrick);
+    // Background ruins and decoration.
+    back.fillRect(44, 0, 45, 1, Back0 + 2); // a small cave mouth before the last pit
+    for (auto [x, tile] : {std::pair{1, Sign}, std::pair{4, Flower}, std::pair{6, Bush}, std::pair{12, Rock},
+                           std::pair{18, Bush}, std::pair{21, Flower}, std::pair{28, Mushroom}, std::pair{34, Flower},
+                           std::pair{36, Bush}, std::pair{45, Rock}, std::pair{50, Mushroom}, std::pair{51, Flower}})
+        decor.set(x, 0, tile);
+    decor.set(58, 5, Flower);
+    decor.set(62, 5, Bush);
+    tm.layers = {back, ground, decor};
+    tm.activeLayer = 1;
+    const EntityId level = s.create("Level");
+    s.get(level)->tilemap = std::move(tm);
+    s.get(level)->tag = "Ground";
+
+    auto sprite = [&](const char* name, EntityId parent, vec3 pos, SpriteRenderer sr) {
+        const EntityId id = s.create(name, parent);
+        Entity& e = *s.get(id);
+        e.transform.position = pos;
+        e.sprite = std::move(sr);
+        return id;
+    };
+
+    // --- Player ---
+    {
+        SpriteRenderer p;
+        p.texture = "Textures/player.png";
+        p.columns = 6;
+        p.order = 10;
+        const EntityId player = sprite("Player", kNoEntity, {2.0f, 0.5f, 0.0f}, p);
+        Entity& e = *s.get(player);
+        e.tag = "Player";
+        e.rigidBody2D = RigidBody2D{};
+        Collider2D col;
+        col.shape = ColliderShape2D::Capsule;
+        col.size = {0.5f, 0.9f};
+        col.offset = {0.0f, -0.05f};
+        col.friction = 0.0f;
+        e.collider2D = col;
+        e.script = LuaScript{"Scripts/player.lua", true};
+    }
+
+    // --- Coins ---
+    const EntityId coins = s.create("Coins");
+    const vec2 coinSpots[] = {{8.5f, 3.6f},  {9.5f, 3.6f},  {10.5f, 3.6f}, {15.5f, 2.2f}, {19.5f, 4.6f}, {21.5f, 4.6f},
+                              {25.5f, 6.6f}, {31.5f, 3.6f}, {32.5f, 3.6f}, {38.5f, 4.6f}, {39.5f, 4.6f}, {43.5f, 6.6f},
+                              {47.5f, 2.2f}, {53.5f, 3.6f}, {54.5f, 4.6f}, {60.5f, 6.0f}};
+    for (const vec2& c : coinSpots) {
+        SpriteRenderer sr;
+        sr.texture = "Textures/coin.png";
+        sr.columns = 4;
+        sr.frameCount = 4;
+        sr.fps = 8.0f;
+        sr.order = 8;
+        const EntityId coin = sprite("Coin", coins, {c.x, c.y, 0.0f}, sr);
+        Entity& e = *s.get(coin);
+        e.name = s.uniqueName("Coin", coins);
+        e.tag = "Collectible";
+        Collider2D trigger;
+        trigger.shape = ColliderShape2D::Circle;
+        trigger.radius = 0.3f;
+        trigger.sensor = true;
+        e.collider2D = trigger;
+        e.script = LuaScript{"Scripts/coin.lua", true};
+    }
+
+    // --- Enemies ---
+    const EntityId enemies = s.create("Enemies");
+    for (float x : {11.0f, 25.0f, 40.0f}) {
+        SpriteRenderer sl;
+        sl.texture = "Textures/slime.png";
+        sl.columns = 2;
+        sl.frameCount = 2;
+        sl.fps = 3.0f;
+        sl.order = 9;
+        const EntityId slime = sprite("Slime", enemies, {x, 0.5f, 0.0f}, sl);
+        Entity& e = *s.get(slime);
+        e.name = s.uniqueName("Slime", enemies);
+        e.tag = "Enemy";
+        e.rigidBody2D = RigidBody2D{};
+        Collider2D col;
+        col.size = {0.8f, 0.55f};
+        col.offset = {0.0f, -0.2f};
+        e.collider2D = col;
+        e.script = LuaScript{"Scripts/slime.lua", true};
+    }
+
+    // --- Crates (pushable) ---
+    for (float x : {5.5f, 35.5f}) {
+        SpriteRenderer cr;
+        cr.texture = "Textures/tileset.png";
+        cr.columns = 8;
+        cr.rows = 4;
+        cr.firstFrame = 11;
+        cr.order = 1;
+        const EntityId crate = sprite("Crate", kNoEntity, {x, 0.5f, 0.0f}, cr);
+        Entity& e = *s.get(crate);
+        e.name = s.uniqueName("Crate", kNoEntity);
+        RigidBody2D rb;
+        rb.fixedRotation = false;
+        e.rigidBody2D = rb;
+        Collider2D col;
+        col.size = {1.0f, 1.0f};
+        col.density = 2.0f;
+        e.collider2D = col;
+    }
+
+    // --- Goal: the door on the ledge ---
+    {
+        SpriteRenderer door;
+        door.texture = "Textures/tileset.png";
+        door.columns = 8;
+        door.rows = 4;
+        door.firstFrame = 23;
+        door.order = 4;
+        const EntityId goal = sprite("Goal", kNoEntity, {60.5f, 5.5f, 0.0f}, door);
+        Entity& e = *s.get(goal);
+        e.tag = "Goal";
+        Collider2D trigger;
+        trigger.size = {0.8f, 1.0f};
+        trigger.sensor = true;
+        e.collider2D = trigger;
+        e.script = LuaScript{"Scripts/goal.lua", true};
+    }
+
+    // --- Game camera, with the sky backdrop, the HUD and the clear banner ---
+    const EntityId cam = s.create("Game Camera");
+    {
+        Entity& e = *s.get(cam);
+        e.transform.position = {8.0f, 3.5f, 0.0f};
+        e.tag = "MainCamera";
+        CameraComponent c;
+        c.mode = CameraComponent::Mode::Orthographic2D;
+        c.viewHeight = 11.0f;
+        e.camera = c;
+        e.script = LuaScript{"Scripts/camera.lua", true};
+    }
+    {
+        SpriteRenderer sky;
+        sky.texture = "Textures/sky.png";
+        sky.order = -100;
+        const EntityId id = sprite("Sky", cam, {0.0f, 0.0f, 0.0f}, sky);
+        s.get(id)->transform.scale = {2.0f, 2.0f, 1.0f}; // 32 x 18 units: wider than any view
+    }
+    const EntityId hud = s.create("HUD", cam);
+    s.get(hud)->script = LuaScript{"Scripts/hud.lua", true};
+    {
+        SpriteRenderer icon;
+        icon.texture = "Textures/coin.png";
+        icon.columns = 4;
+        icon.order = 100;
+        sprite("Coin Icon", hud, {0.0f, 0.0f, 0.0f}, icon);
+        for (int i = 1; i <= 3; ++i) {
+            SpriteRenderer d;
+            d.texture = "Textures/digits.png";
+            d.columns = 10;
+            d.order = 100;
+            sprite(("Digit " + std::to_string(i)).c_str(), hud, {0.25f + 0.55f * static_cast<float>(i), 0.0f, 0.0f}, d);
+        }
+    }
+    {
+        SpriteRenderer banner;
+        banner.texture = "Textures/clear.png";
+        banner.order = 110;
+        const EntityId id = sprite("Clear Banner", cam, {0.0f, 1.5f, 0.0f}, banner);
+        s.get(id)->transform.scale = {1.5f, 1.5f, 1.0f};
+        s.get(id)->active = false; // goal.lua shows it
+    }
+
+    // --- Music ---
+    {
+        const EntityId music = s.create("Music");
+        AudioSource src;
+        src.clip = "Audio/music.wav";
+        src.volume = 0.35f;
+        src.loop = true;
+        s.get(music)->audioSource = src;
+    }
     return s;
 }
 

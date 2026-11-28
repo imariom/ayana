@@ -55,6 +55,9 @@ struct ScriptSystem::Impl {
     lua_State* console = nullptr;
     int consoleRef = LUA_NOREF;
     double deadline = 0.0; // lua_clock() limit for the running call (0 = none)
+    math::vec2 viewSize{16.0f, 9.0f};
+    std::function<void()> restartHandler;
+    bool restartRequested = false;
     double startTime = 0.0;
 
     // --- Loading and calling -------------------------------------------------------
@@ -595,6 +598,17 @@ int physicsRaycast(lua_State* L) {
     return 1;
 }
 
+int gameViewSize(lua_State* L) {
+    const math::vec2 v = Impl::from(L)->viewSize;
+    lua_pushvector(L, v.x, v.y, 0.0f);
+    return 1;
+}
+
+int gameRestart(lua_State* L) {
+    Impl::from(L)->restartRequested = true;
+    return 0;
+}
+
 int audioPlay(lua_State* L) {
     Impl* m = Impl::from(L);
     const char* path = luaL_checkstring(L, 1);
@@ -676,6 +690,15 @@ void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, co
     registerLib(L, "scene", {{"find", sceneFind}, {"find_tag", sceneFindTag}, {"find_all", sceneFindAll}, {"spawn", sceneSpawn}});
     registerLib(L, "physics", {{"raycast", physicsRaycast}});
     registerLib(L, "audio", {{"play", audioPlay}, {"stop_all", audioStopAll}});
+    // game: view_size(), restart(), and `state`, a table every script shares (score, flags, ...).
+    lua_createtable(L, 0, 3);
+    lua_pushcfunction(L, gameViewSize, "view_size");
+    lua_setfield(L, -2, "view_size");
+    lua_pushcfunction(L, gameRestart, "restart");
+    lua_setfield(L, -2, "restart");
+    lua_newtable(L);
+    lua_setfield(L, -2, "state"); // stays writable: luaL_sandbox only freezes the globals and libraries
+    lua_setglobal(L, "game");
     luaL_sandbox(L); // engine globals become read-only; scripts get their own via sandboxed threads
 
     m->console = lua_newthread(L);
@@ -760,6 +783,20 @@ void ScriptSystem::reloadAll() {
     for (const auto& inst : m->instances)
         if (std::find(paths.begin(), paths.end(), inst->path) == paths.end()) paths.push_back(inst->path);
     for (const std::string& p : paths) reload(p);
+}
+
+void ScriptSystem::setViewSize(math::vec2 size) {
+    if (m) m->viewSize = size;
+}
+
+void ScriptSystem::setRestartHandler(std::function<void()> handler) {
+    if (m) m->restartHandler = std::move(handler);
+}
+
+void ScriptSystem::processRequests() {
+    if (!m || !m->restartRequested) return;
+    m->restartRequested = false;
+    if (m->restartHandler) m->restartHandler(); // may shut this system down: nothing after this line
 }
 
 void ScriptSystem::setInputEnabled(bool enabled) {

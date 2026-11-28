@@ -10,7 +10,8 @@ namespace ayana::scene {
 
 // The 3D showcase: camera, sun, a spinning cube, a metal sphere, glTF trees and a rock.
 Scene makeShowcase3D();
-// The 2D platformer level (step 10). Until then: the built-in 2D demo.
+// The 2D platformer: a 64-tile level with pits, platforms, coins, slimes, a
+// goal door, a following game camera with a score HUD, and music.
 Scene makePlatformer();
 
 } // namespace ayana::scene
