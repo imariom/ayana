@@ -1100,6 +1100,35 @@ void EditorApp::debugEdit(u64 frame) {
         ImGui::SetWindowFocus("###History");
         break;
     }
+    // Multi-selection (D-036): Tree + Rock.
+    case 67: {
+        m_ctx.selectOnly(find("Tree"));
+        m_ctx.toggleSelected(find("Rock"));
+        auto names = [this] {
+            std::string out;
+            for (const scene::EntityId e : m_ctx.selectedEntities()) out += (out.empty() ? "" : ", ") + m_scene.name(e);
+            return out;
+        };
+        const usize n = m_scene.size();
+        m_commands.duplicateSelected();
+        log::info("multi: duplicate [{}] -> {} -> {} entities", names(), n, m_scene.size());
+        m_commands.deleteSelected();
+        log::info("multi: delete the copies -> {} entities", m_scene.size());
+        m_ctx.selectOnly(find("Tree"));
+        m_ctx.toggleSelected(find("Rock"));
+        m_commands.deleteSelected();
+        log::info("multi: delete [Tree, Rock] -> {} entities, Tree {}", m_scene.size(), find("Tree") != scene::kNoEntity);
+        m_commands.undo();
+        log::info("multi: undo -> {} entities, selection [{}] (primary {})", m_scene.size(), names(), name());
+        m_commands.copySelected();
+        m_commands.paste(scene::kNoEntity);
+        log::info("multi: copy + paste -> {} entities, selection [{}]", m_scene.size(), names());
+        std::string steps;
+        for (usize i = m_commands.undoCount() - 4; i < m_commands.undoCount(); ++i)
+            steps += (steps.empty() ? "" : " | ") + m_commands.undoName(i);
+        log::info("multi: last steps: {}", steps);
+        break;
+    }
     default: break;
     }
 }

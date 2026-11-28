@@ -38,7 +38,22 @@ bool EditorCommands::playing() const { return m_ctx.playing; }
 
 bool EditorCommands::hasSelection() const { return m_ctx.scene->exists(m_ctx.selected); }
 
-void EditorCommands::select(EntityId id) { m_ctx.selected = id; }
+void EditorCommands::select(EntityId id) { m_ctx.selectOnly(id); }
+
+std::vector<Guid> EditorCommands::selectionGuids() const {
+    std::vector<Guid> out;
+    for (const EntityId e : m_ctx.selectedEntities())
+        if (e != m_ctx.selected) out.push_back(m_ctx.scene->guid(e));
+    if (m_ctx.scene->exists(m_ctx.selected)) out.push_back(m_ctx.scene->guid(m_ctx.selected)); // the primary last
+    return out;
+}
+
+void EditorCommands::restoreSelection(const std::vector<Guid>& guids) {
+    std::vector<EntityId> list;
+    for (const Guid& g : guids)
+        if (const EntityId e = m_ctx.scene->find(g); e != kNoEntity) list.push_back(e);
+    m_ctx.setSelection(list, list.empty() ? kNoEntity : list.back());
+}
 
 math::vec3 EditorCommands::spawnPoint() const {
     if (m_ctx.is2D()) return {m_ctx.camera2D->position.x, m_ctx.camera2D->position.y, 0.0f};
@@ -164,18 +179,25 @@ EntityId EditorCommands::createAudioSource(const std::string& clip, EntityId par
 void EditorCommands::deleteSelected() {
     if (!hasSelection()) return;
     beginCommand();
-    m_ctx.scene->destroy(m_ctx.selected);
+    for (const EntityId e : m_ctx.selectedRoots()) m_ctx.scene->destroy(e);
     select(kNoEntity);
 }
 
 void EditorCommands::duplicateSelected() {
     if (!hasSelection()) return;
-    beginCommand("Duplicate " + m_ctx.scene->name(m_ctx.selected));
-    select(m_ctx.scene->duplicate(m_ctx.selected));
+    const std::vector<EntityId> roots = m_ctx.selectedRoots();
+    beginCommand(roots.size() == 1 ? "Duplicate " + m_ctx.scene->name(roots[0])
+                                   : std::format("Duplicate {} objects", roots.size()));
+    std::vector<EntityId> copies;
+    for (const EntityId e : roots) copies.push_back(m_ctx.scene->duplicate(e));
+    m_ctx.setSelection(copies, copies.back());
 }
 
 void EditorCommands::copySelected() {
-    if (hasSelection()) m_clipboard = m_ctx.scene->subtree(m_ctx.selected);
+    if (!hasSelection()) return;
+    scene::Scene clip(m_ctx.scene->name());
+    for (const EntityId e : m_ctx.selectedRoots()) clip.instantiate(m_ctx.scene->subtree(e), kNoEntity);
+    m_clipboard = std::move(clip);
 }
 
 void EditorCommands::cutSelected() {
@@ -185,12 +207,18 @@ void EditorCommands::cutSelected() {
 
 void EditorCommands::paste(EntityId parent) {
     if (!m_clipboard || m_clipboard->roots().empty()) return;
-    beginCommand("Paste " + m_clipboard->name(m_clipboard->roots().front()));
+    const std::vector<EntityId>& roots = m_clipboard->roots();
+    beginCommand(roots.size() == 1 ? "Paste " + m_clipboard->name(roots.front())
+                                   : std::format("Paste {} objects", roots.size()));
     scene::Scene& s = *m_ctx.scene;
     if (!s.exists(parent)) parent = kNoEntity;
-    const EntityId id = s.instantiate(*m_clipboard, parent);
-    s.info(id).name = s.uniqueName(m_clipboard->name(m_clipboard->roots().front()), parent);
-    select(id);
+    std::vector<EntityId> pasted;
+    for (const EntityId root : roots) {
+        const EntityId id = s.instantiate(m_clipboard->subtree(root), parent);
+        s.info(id).name = s.uniqueName(m_clipboard->name(root), parent);
+        pasted.push_back(id);
+    }
+    m_ctx.setSelection(pasted, pasted.back());
 }
 
 void EditorCommands::rename(EntityId id, const std::string& name) {
@@ -229,7 +257,7 @@ bool EditorCommands::imguiEditedScene() const {
 
 void EditorCommands::resetBaseline() {
     m_baseline = *m_ctx.scene;
-    m_baselineSelected = m_ctx.scene->guid(m_ctx.selected);
+    m_baselineSelection = selectionGuids();
     m_pendingName.clear();
 }
 
@@ -323,8 +351,8 @@ void EditorCommands::commit() {
         Step step;
         step.name = m_pendingName.empty() ? describe(delta) : m_pendingName;
         step.delta = std::move(delta);
-        step.selectedBefore = m_baselineSelected;
-        step.selectedAfter = m_ctx.scene->guid(m_ctx.selected);
+        step.selectionBefore = m_baselineSelection;
+        step.selectionAfter = selectionGuids();
         m_undo.push_back(std::move(step));
         if (m_undo.size() > kMaxHistory) m_undo.erase(m_undo.begin());
         m_redo.clear();
@@ -359,7 +387,7 @@ void EditorCommands::undo() {
     Step step = std::move(m_undo.back());
     m_undo.pop_back();
     scene::applyStates(*m_ctx.scene, step.delta.before);
-    select(m_ctx.scene->find(step.selectedBefore));
+    restoreSelection(step.selectionBefore);
     m_redo.push_back(std::move(step));
     m_dirty = true;
     resetBaseline();
@@ -370,7 +398,7 @@ void EditorCommands::redo() {
     Step step = std::move(m_redo.back());
     m_redo.pop_back();
     scene::applyStates(*m_ctx.scene, step.delta.after);
-    select(m_ctx.scene->find(step.selectedAfter));
+    restoreSelection(step.selectionAfter);
     m_undo.push_back(std::move(step));
     m_dirty = true;
     resetBaseline();

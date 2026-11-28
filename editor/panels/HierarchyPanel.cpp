@@ -167,7 +167,7 @@ void HierarchyPanel::rowInteractions(EditorContext& ctx, scene::EntityId id, int
         m_renameFocus = true;
     }
     // Right-click: select and open the context menu.
-    if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) ctx.selected = id;
+    if (ImGui::IsItemClicked(ImGuiMouseButton_Right) && !ctx.isSelected(id)) ctx.selectOnly(id);
     if (ImGui::BeginPopupContextItem("##ctx")) {
         contextMenu(ctx, id);
         ImGui::EndPopup();
@@ -287,8 +287,9 @@ void HierarchyPanel::drawEntity(EditorContext& ctx, scene::EntityId id, int dept
     ImGui::PushID(static_cast<int>(id.index));
     const ImVec2 rowPos = ImGui::GetCursorScreenPos();
     if (row(ctx, rowId.c_str(), depth, entityIcon(s, id), entityIconColor(s, id), renaming ? "" : entityName.c_str(),
-            ctx.selected == id, !kids.empty() || hasLayers, expanded))
-        ctx.selected = id;
+            ctx.isSelected(id), !kids.empty() || hasLayers, expanded))
+        clickRow(ctx, id);
+    m_rowOrderNext.push_back(id);
     const ImRect rect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
     rowInteractions(ctx, id, depth, rect);
     if (renaming) {
@@ -340,8 +341,26 @@ void HierarchyPanel::drawEntity(EditorContext& ctx, scene::EntityId id, int dept
     for (scene::EntityId k : kids) drawEntity(ctx, k, depth + 1);
 }
 
+void HierarchyPanel::clickRow(EditorContext& ctx, scene::EntityId id) {
+    const ImGuiIO& io = ImGui::GetIO();
+    if (io.KeyShift && ctx.scene->exists(ctx.selected)) { // a range of visible rows, from the primary
+        const auto a = std::find(m_rowOrder.begin(), m_rowOrder.end(), ctx.selected);
+        const auto b = std::find(m_rowOrder.begin(), m_rowOrder.end(), id);
+        if (a != m_rowOrder.end() && b != m_rowOrder.end()) {
+            std::vector<scene::EntityId> range(std::min(a, b), std::max(a, b) + 1);
+            const scene::EntityId anchor = ctx.selected;
+            ctx.setSelection(std::move(range), anchor);
+            return;
+        }
+    }
+    if (io.KeyCtrl || io.KeySuper) ctx.toggleSelected(id); // Cmd on macOS
+    else ctx.selectOnly(id);
+}
+
 void HierarchyPanel::draw(EditorContext& ctx) {
     const ThemeMetrics& m = metrics();
+    m_rowOrder.swap(m_rowOrderNext);
+    m_rowOrderNext.clear();
     EditorCommands& cmd = *ctx.commands;
     if (ctx.findRequest) {
         ctx.findRequest = false;

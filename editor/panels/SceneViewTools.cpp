@@ -171,7 +171,7 @@ void SceneViewPanel::handleShortcuts(EditorContext& ctx) {
         ctx.activeTool = tool;
         if (ctx.is2D()) ctx.tileTool = kTileSelect; // the gizmo shows with the 2D Select tool
     }
-    if (ctx.viewportHovered && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) ctx.selected = scene::kNoEntity;
+    if (ctx.viewportHovered && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) ctx.selectOnly(scene::kNoEntity);
 }
 
 // --- Picking ----------------------------------------------------------------------
@@ -296,13 +296,24 @@ void SceneViewPanel::handlePicking(EditorContext& ctx, ImVec2 min, ImVec2 max, b
     const ImVec2 mouse = ImGui::GetIO().MousePos;
     const ViewInfo v = makeView(ctx, min, max);
     if (!gizmoHot && overViewport && !ctx.flying && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-        ctx.selected = pick(ctx, min, max, mouse);
+        const scene::EntityId picked = pick(ctx, min, max, mouse);
+        const ImGuiIO& io = ImGui::GetIO();
+        const bool modifier = io.KeyCtrl || io.KeySuper || io.KeyShift;
+        if (modifier) { // add / remove; empty space keeps the selection
+            if (picked != scene::kNoEntity) ctx.toggleSelected(picked);
+        } else if (!ctx.isSelected(picked) || picked == scene::kNoEntity) {
+            ctx.selectOnly(picked); // clicking one of several selected objects keeps the group (to drag it)
+        } else {
+            ctx.selected = picked;
+        }
         m_freeDrag = false;
         // 2D: dragging the picked object moves it (tilemaps stay put: they are usually the level).
         if (const scene::EntityId e = ctx.scene->exists(ctx.selected) ? ctx.selected : scene::kNoEntity; flat && e && !ctx.scene->has<scene::Tilemap>(e)) {
             const mat4 w = ctx.scene->worldMatrix(e);
-            m_freeDrag = true;
+            m_freeDrag = !modifier;
             m_freeOffset = mouseWorld2D(ctx, v, mouse) - vec2{w.cols[3].x, w.cols[3].y};
+            m_startWorld = w.cols[3].xyz();
+            captureGroup(ctx);
         }
     }
     if (!m_freeDrag) return;
@@ -317,8 +328,21 @@ void SceneViewPanel::handlePicking(EditorContext& ctx, ImVec2 min, ImVec2 max, b
     const vec3 current = ctx.scene->worldMatrix(e).cols[3].xyz();
     if (std::abs(current.x - target.x) < 1e-5f && std::abs(current.y - target.y) < 1e-5f) return;
     setWorldPosition(*ctx.scene, e, {target.x, target.y, current.z});
+    moveGroup(ctx, vec3{target.x, target.y, current.z} - m_startWorld);
     ctx.commands->markEdit();
     ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+}
+
+void SceneViewPanel::captureGroup(EditorContext& ctx) {
+    m_groupStart.clear();
+    for (const scene::EntityId e : ctx.selectedRoots())
+        if (e != ctx.selected && !ctx.scene->isDescendantOf(ctx.selected, e))
+            m_groupStart.emplace_back(e, ctx.scene->worldMatrix(e).cols[3].xyz());
+}
+
+void SceneViewPanel::moveGroup(EditorContext& ctx, vec3 delta) {
+    for (const auto& [e, start] : m_groupStart)
+        if (ctx.scene->exists(e) && !ctx.scene->isDescendantOf(e, ctx.selected)) setWorldPosition(*ctx.scene, e, start + delta);
 }
 
 // --- Transform gizmo --------------------------------------------------------------
@@ -407,6 +431,7 @@ bool SceneViewPanel::drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 m
         m_dragStartMouse = mouse;
         m_startWorld = origin;
         m_startScale = ctx.scene->transform(e).scale;
+        captureGroup(ctx);
         m_startRotation = ctx.scene->transform(e).rotation;
         m_startAngle = std::atan2(-(mouse.y - o.y), mouse.x - o.x);
         if (!flat) {
@@ -455,6 +480,7 @@ bool SceneViewPanel::drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 m
                     }
                 }
                 setWorldPosition(s, e, target);
+                moveGroup(ctx, target - m_startWorld);
             } else if (mode == kRotate) {
                 const float now = std::atan2(-(mouse.y - o.y), mouse.x - o.x);
                 float angle = wrapAngle(now - m_startAngle);
@@ -557,7 +583,7 @@ void SceneViewPanel::drawSceneIcons(EditorContext& ctx, ImVec2 min, ImVec2 max) 
         if (!hasIcon(*ctx.scene, e) || !ctx.scene->isActiveInHierarchy(e)) continue;
         ImVec2 p;
         if (!v.toScreen(ctx.scene->worldMatrix(e).cols[3].xyz(), p)) continue;
-        const bool selected = ctx.selected == e;
+        const bool selected = ctx.isSelected(e);
         dl->AddCircleFilled(p, 12.0f, c.bgWindow.withAlpha(0.85f).u32(), 24);
         dl->AddCircle(p, 12.0f, selected ? c.accent.u32() : c.borderControl.u32(), 24, selected ? 2.0f : 1.0f);
         ui::drawIcon(dl, entityIcon(*ctx.scene, e), p, 14.0f, entityIconColor(*ctx.scene, e));

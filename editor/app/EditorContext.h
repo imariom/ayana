@@ -15,8 +15,10 @@
 #include <ayana/platform/Platform.h>
 #include <ayana/scene/Scene.h>
 
+#include <algorithm>
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace ayana::editor {
 
@@ -31,7 +33,64 @@ enum TileTool : int { kTileSelect = 0, kTileBrush, kTileRect, kTileFill, kTileEr
 // State shared between the editor shell and its panels.
 struct EditorContext {
     scene::Scene* scene = nullptr;
+    // Selection (D-036). `selected` is the primary object (the Inspector, the
+    // gizmo); `selection` holds every selected object when more than one is.
+    // Code that assigns `selected` directly makes a single selection: the list
+    // only counts while it contains `selected`.
     scene::EntityId selected = scene::kNoEntity;
+    std::vector<scene::EntityId> selection;
+
+    // Every selected object that still exists (the primary included), in selection order.
+    std::vector<scene::EntityId> selectedEntities() const {
+        std::vector<scene::EntityId> out;
+        if (!scene || !scene->exists(selected)) return out;
+        if (std::find(selection.begin(), selection.end(), selected) == selection.end()) return {selected};
+        for (const scene::EntityId e : selection)
+            if (scene->exists(e)) out.push_back(e);
+        return out;
+    }
+    bool isSelected(scene::EntityId id) const {
+        if (id == scene::kNoEntity) return false;
+        if (id == selected) return true;
+        return std::find(selection.begin(), selection.end(), selected) != selection.end() &&
+               std::find(selection.begin(), selection.end(), id) != selection.end();
+    }
+    void selectOnly(scene::EntityId id) {
+        selected = id;
+        selection.clear();
+    }
+    // Ctrl/Cmd-click: adds or removes `id` (the primary moves to the last added).
+    void toggleSelected(scene::EntityId id) {
+        std::vector<scene::EntityId> list = selectedEntities();
+        if (const auto it = std::find(list.begin(), list.end(), id); it != list.end()) {
+            list.erase(it);
+            selected = list.empty() ? scene::kNoEntity : list.back();
+        } else {
+            list.push_back(id);
+            selected = id;
+        }
+        selection = std::move(list);
+    }
+    void setSelection(std::vector<scene::EntityId> list, scene::EntityId primary) {
+        selection = std::move(list);
+        selected = primary;
+        if (selection.size() <= 1) selection.clear();
+    }
+    // The selected objects without the ones under another selected object, in display order
+    // (what delete, duplicate, copy and move act on).
+    std::vector<scene::EntityId> selectedRoots() const {
+        const std::vector<scene::EntityId> sel = selectedEntities();
+        std::vector<scene::EntityId> out;
+        if (sel.empty()) return out;
+        for (const scene::EntityId e : scene->all()) {
+            if (std::find(sel.begin(), sel.end(), e) == sel.end()) continue;
+            bool underAnother = false;
+            for (scene::EntityId p = scene->parent(e); p != scene::kNoEntity && !underAnother; p = scene->parent(p))
+                underAnother = std::find(sel.begin(), sel.end(), p) != sel.end();
+            if (!underAnother) out.push_back(e);
+        }
+        return out;
+    }
     EditorCommands* commands = nullptr; // scene edits + undo (EditorCommands.h)
     bool findRequest = false;           // Edit > Find in Scene: focus the Hierarchy filter
     bool renameRequest = false;         // F2 / context menu: rename the selection in the Hierarchy

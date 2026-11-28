@@ -108,7 +108,7 @@ void SceneViewPanel::drawColliders(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     };
     for (const scene::EntityId e : ctx.scene->all()) {
         if (!ctx.scene->isActiveInHierarchy(e)) continue;
-        const bool selected = ctx.selected == e;
+        const bool selected = ctx.isSelected(e);
         const math::mat4 w = ctx.scene->worldMatrix(e);
         const math::vec2 pos{w.cols[3].x, w.cols[3].y};
         const math::vec2 scale{math::length(w.cols[0].xyz()), math::length(w.cols[1].xyz())};

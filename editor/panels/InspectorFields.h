@@ -9,6 +9,7 @@
 
 #include <imgui.h>
 
+#include <functional>
 #include <string>
 #include <string_view>
 
@@ -52,10 +53,13 @@ bool assetField(EditorContext& ctx, const char* label, std::string& path, assets
 
 // Decides per field whether to show it (e.g. Collider2D shows `radius` only for circles).
 using FieldFilter = bool (*)(const reflect::FieldInfo& field, const void* object);
+// Called for each top-level field that changed (multi-selection copies it to the other objects).
+using FieldChanged = std::function<void(const reflect::FieldInfo& field)>;
 
 // One row per visible field of `object` (skips Hidden fields, and the `enabled`
 // flag the component header shows). Returns true if anything changed.
-bool drawFields(EditorContext& ctx, const reflect::TypeInfo& type, void* object, FieldFilter filter = nullptr);
+bool drawFields(EditorContext& ctx, const reflect::TypeInfo& type, void* object, FieldFilter filter = nullptr,
+                const FieldChanged& onChanged = {});
 // One field; `value` points at the member. Returns true on change.
 bool drawField(EditorContext& ctx, const reflect::FieldInfo& field, const reflect::TypeDesc& type, void* value,
                const char* label);

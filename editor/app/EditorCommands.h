@@ -91,8 +91,8 @@ private:
     struct Step {
         std::string name;
         scene::SceneDelta delta;
-        Guid selectedBefore;
-        Guid selectedAfter;
+        std::vector<Guid> selectionBefore; // the primary last
+        std::vector<Guid> selectionAfter;
     };
     static constexpr usize kMaxHistory = 200;
 
@@ -105,13 +105,15 @@ private:
     bool playing() const;
     bool imguiEditedScene() const;
     void select(scene::EntityId id);
+    std::vector<Guid> selectionGuids() const;
+    void restoreSelection(const std::vector<Guid>& guids);
 
     EditorContext& m_ctx;
-    std::optional<scene::Scene> m_clipboard; // copied entities (one root)
+    std::optional<scene::Scene> m_clipboard; // copied entities (one root per copied object)
     std::vector<Step> m_undo;
     std::vector<Step> m_redo;
     std::optional<scene::Scene> m_baseline; // the scene as of the last step
-    Guid m_baselineSelected;
+    std::vector<Guid> m_baselineSelection;
     std::string m_pendingName;
     bool m_editedThisFrame = false;
     bool m_sessionOpen = false;

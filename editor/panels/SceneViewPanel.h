@@ -60,6 +60,10 @@ private:
     // 2D: dragging the picked object itself.
     bool m_freeDrag = false;
     math::vec2 m_freeOffset{};
+    // The other selected objects' world positions when a move started: they move by the same amount.
+    std::vector<std::pair<scene::EntityId, math::vec3>> m_groupStart;
+    void captureGroup(EditorContext& ctx);
+    void moveGroup(EditorContext& ctx, math::vec3 delta);
     ImGuiID m_viewportId = 0;
     bool m_painting = false;      // a tile tool stroke is in progress
     i32 m_lastCell[2] = {0, 0};

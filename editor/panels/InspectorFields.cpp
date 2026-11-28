@@ -540,14 +540,17 @@ bool drawField(EditorContext& ctx, const FieldInfo& f, const TypeDesc& t, void* 
     return changed;
 }
 
-bool drawFields(EditorContext& ctx, const TypeInfo& type, void* object, FieldFilter filter) {
+bool drawFields(EditorContext& ctx, const TypeInfo& type, void* object, FieldFilter filter, const FieldChanged& onChanged) {
     bool changed = false;
     for (const FieldInfo& f : type.fields) {
         if (f.attributes.flag("Hidden")) continue;
         if (f.name == "enabled" && f.type->kind == Kind::Bool && type.isComponent()) continue; // in the header
         if (filter && !filter(f, object)) continue;
         const std::string label(f.displayName);
-        changed |= drawField(ctx, f, *f.type, f.get(object), label.c_str());
+        if (drawField(ctx, f, *f.type, f.get(object), label.c_str())) {
+            changed = true;
+            if (onChanged) onChanged(f);
+        }
     }
     return changed;
 }

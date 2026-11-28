@@ -164,6 +164,32 @@ bool valuesEqual(const TypeDesc& t, const void* a, const void* b) {
     return false;
 }
 
+void copyValue(const TypeDesc& t, void* dst, const void* src) {
+    switch (t.kind) {
+    case Kind::Bool:
+    case Kind::Int:
+    case Kind::Enum: writeInt(t, dst, readInt(t, src)); return;
+    case Kind::Float: writeFloat(t, dst, readFloat(t, src)); return;
+    case Kind::String: *static_cast<std::string*>(dst) = *static_cast<const std::string*>(src); return;
+    case Kind::Vec2: std::memcpy(dst, src, sizeof(math::vec2)); return;
+    case Kind::Vec3: std::memcpy(dst, src, sizeof(math::vec3)); return;
+    case Kind::Vec4: std::memcpy(dst, src, sizeof(math::vec4)); return;
+    case Kind::Quat: std::memcpy(dst, src, sizeof(math::quat)); return;
+    case Kind::Guid: *static_cast<Guid*>(dst) = *static_cast<const Guid*>(src); return;
+    case Kind::Entity: *static_cast<ecs::Entity*>(dst) = *static_cast<const ecs::Entity*>(src); return;
+    case Kind::Struct:
+        if (const TypeInfo* st = registry().find(t.type)) st->copy(dst, src);
+        return;
+    case Kind::Vector: {
+        const usize n = t.vector.size(src);
+        t.vector.resize(dst, n);
+        void* s = const_cast<void*>(src); // VectorOps::at isn't const; we only read
+        for (usize i = 0; i < n; ++i) copyValue(*t.element, t.vector.at(dst, i), t.vector.at(s, i));
+        return;
+    }
+    }
+}
+
 // ---- Registry ----
 
 TypeInfo& Registry::insert(std::unique_ptr<TypeInfo> info) {

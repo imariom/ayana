@@ -41,6 +41,9 @@ private:
     char m_filter[128] = {};
     bool m_rootExpanded = true;
     std::unordered_set<scene::EntityId> m_collapsed;
+    // Rows in the order they were drawn (last frame), for Shift-click ranges.
+    std::vector<scene::EntityId> m_rowOrder, m_rowOrderNext;
+    void clickRow(EditorContext& ctx, scene::EntityId id);
 };
 
 // Icon and color for an entity, shared with other panels (STYLE.md: same

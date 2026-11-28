@@ -16,6 +16,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -79,7 +80,8 @@ void InspectorPanel::draw(EditorContext& ctx) {
         const ImVec2 start = ImGui::GetCursorScreenPos();
         const float h = m.fieldHeight;
         ImGui::SetCursorScreenPos({start.x, start.y + (h - m.checkboxSize) * 0.5f});
-        ui::checkbox("##active", scn.info(id).active);
+        if (ui::checkbox("##active", scn.info(id).active))
+            for (const scene::EntityId o : ctx.selectedEntities()) scn.info(o).active = scn.info(id).active;
         ImGui::SetCursorScreenPos({start.x + m.checkboxSize + 10.0f, start.y});
         char name[128];
         std::snprintf(name, sizeof(name), "%s", scn.info(id).name.c_str());
@@ -115,7 +117,8 @@ void InspectorPanel::draw(EditorContext& ctx) {
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {10.0f, (m.inputHeight - m.fontUi) * 0.5f});
             ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, m.radiusInput + 1.0f);
             ImGui::PushStyleColor(ImGuiCol_Border, c.borderControl.u32());
-            if (ImGui::InputTextWithHint("##tag", "Untagged", tag, sizeof(tag))) scn.info(id).tag = tag;
+            if (ImGui::InputTextWithHint("##tag", "Untagged", tag, sizeof(tag)))
+                for (const scene::EntityId o : ctx.selectedEntities()) scn.info(o).tag = tag;
             ImGui::SameLine(0.0f, 2.0f);
             if (ImGui::ArrowButton("##tags", ImGuiDir_Down)) ImGui::OpenPopup("##tagMenu");
             ImGui::PopStyleColor();
@@ -123,7 +126,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
             if (ImGui::BeginPopup("##tagMenu")) {
                 for (const char* t : {"", "Player", "Enemy", "Collectible", "Ground", "Hazard", "Goal", "MainCamera"})
                     if (ImGui::Selectable(*t ? t : "Untagged", scn.info(id).tag == t) && scn.info(id).tag != t) {
-                        scn.info(id).tag = t;
+                        for (const scene::EntityId o : ctx.selectedEntities()) scn.info(o).tag = t;
                         ctx.commands->markEdit();
                     }
                 ImGui::EndPopup();
@@ -144,6 +147,14 @@ void InspectorPanel::draw(EditorContext& ctx) {
     ImGui::Dummy({0, 6.0f});
     sectionDivider();
 
+    // Several objects selected: edits apply to each one that has the component.
+    const std::vector<scene::EntityId> selectedNow = ctx.selectedEntities();
+    if (selectedNow.size() > 1) {
+        const std::string note = std::format("{} objects selected · edits apply to all of them", selectedNow.size());
+        ui::text(note.c_str(), fonts().regular, m.fontCaption, c.textMuted.u32());
+        ImGui::Dummy({0, 4.0f});
+    }
+
     // --- Components: generated from reflection (D-035) ---
     const ThemeColors& tc = colors();
     ecs::World& world = scn.world();
@@ -157,6 +168,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
         bool* enabled = nullptr;
         if (const reflect::FieldInfo* f = t->field("enabled"); f && f->type->kind == reflect::Kind::Bool)
             enabled = static_cast<bool*>(f->get(comp));
+        const bool enabledBefore = enabled && *enabled;
         std::string title(t->displayName);
         const char* badge = nullptr;
         ImU32 badgeColor = 0;
@@ -183,7 +195,14 @@ void InspectorPanel::draw(EditorContext& ctx) {
             } else if (t->id == reflect::typeId<scene::Tilemap>()) {
                 drawTilemap(ctx, *static_cast<scene::Tilemap*>(comp));
             } else {
-                drawFields(ctx, *t, comp, t->id == reflect::typeId<scene::Collider2D>() ? colliderFieldVisible : nullptr);
+                // Copy each changed field to the other selected objects with this component.
+                const FieldChanged propagate = [&](const reflect::FieldInfo& f) {
+                    for (const scene::EntityId o : selectedNow)
+                        if (o != id)
+                            if (void* other = t->component->get(world, o)) reflect::copyValue(*f.type, f.get(other), f.get(comp));
+                };
+                drawFields(ctx, *t, comp, t->id == reflect::typeId<scene::Collider2D>() ? colliderFieldVisible : nullptr,
+                           selectedNow.size() > 1 ? propagate : FieldChanged{});
                 if (t->id == reflect::typeId<scene::AudioSource>())
                     drawAudioSourceExtras(ctx, *static_cast<scene::AudioSource*>(comp));
                 if (t->id == reflect::typeId<scene::LuaScript>())
@@ -192,11 +211,16 @@ void InspectorPanel::draw(EditorContext& ctx) {
             ImGui::PopID();
             ImGui::Dummy({0, 4.0f});
         }
+        if (enabled && *enabled != enabledBefore) // the header's enable checkbox: to every selected object
+            for (const scene::EntityId o : selectedNow)
+                if (o != id)
+                    if (void* other = t->component->get(world, o)) *static_cast<bool*>(t->field("enabled")->get(other)) = *enabled;
         sectionDivider();
         if (remove) removeType = t;
     }
     if (removeType) { // after the loop: removing invalidates the pool being drawn
-        removeType->component->remove(world, id);
+        for (const scene::EntityId o : selectedNow.empty() ? std::vector<scene::EntityId>{id} : selectedNow)
+            removeType->component->remove(world, o);
         ctx.commands->markEdit();
     }
 
@@ -234,12 +258,17 @@ void InspectorPanel::addComponentMenu(EditorContext& ctx, scene::EntityId id) {
         }
     }
     if (added) {
-        void* c = added->component->add(world, id);
-        if (added->id == reflect::typeId<scene::Tilemap>()) { // start with one layer to paint into
-            auto& tm = *static_cast<scene::Tilemap*>(c);
-            tm.layers.push_back({});
-            tm.layers.back().name = "Ground";
-            tm.layers.back().collision = true;
+        std::vector<scene::EntityId> targets = ctx.selectedEntities();
+        if (targets.empty()) targets.push_back(id);
+        for (const scene::EntityId o : targets) {
+            if (added->component->has(world, o)) continue;
+            void* c = added->component->add(world, o);
+            if (added->id == reflect::typeId<scene::Tilemap>()) { // start with one layer to paint into
+                auto& tm = *static_cast<scene::Tilemap*>(c);
+                tm.layers.push_back({});
+                tm.layers.back().name = "Ground";
+                tm.layers.back().collision = true;
+            }
         }
         m_expanded[added->id] = true;
         ctx.commands->markEdit();

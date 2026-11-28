@@ -226,6 +226,8 @@ struct EnumInfo {
 // Floats compare exactly: this answers "did anything change?".
 bool valuesEqual(const TypeDesc& type, const void* a, const void* b);
 bool objectsEqual(const TypeInfo& type, const void* a, const void* b);
+// Assigns one value to another of the same type (structs and lists deeply).
+void copyValue(const TypeDesc& type, void* dst, const void* src);
 
 // ---- Reading and writing values generically ----
 
