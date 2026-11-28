@@ -405,3 +405,22 @@ Wired in 9c:
   first in the list (it walked the id index while `erase_if` was moving entities). Regression test added.
 * `--debug-platformer` plays the level with scripted input and Lua checks (run, stomp, side hit, goal,
   restart).
+
+## D-028 M2 plan and choices (2026-11-28, agreed with the project owner)
+
+M2 ("Editor v1") in 16 steps: (1) Dear ImGui renderer on the RHI, (2) SPIR-V shaders, (3) Vulkan backend,
+(4) editor + player on Linux / Windows with CI, (5) ECS core, (6) reflection codegen, (7) port the scene to
+the ECS, (8) serialization v2 with asset GUIDs and a v1 converter, (9) generated Inspector and Lua bindings
+with script properties, (10) command-stack undo, multi-selection, Undo History, keep Play changes,
+(11) prefabs, (12) Project Hub, (13) command palette, (14) Preferences, (15) remaining editor items, (16) docs.
+
+* **Vulkan testing:** MoltenVK (Apache-2.0) + the Vulkan loader on macOS, development only (never shipped);
+  Mesa lavapipe (software Vulkan) for GPU tests in Linux CI. New pinned dependencies: Vulkan-Headers
+  (Apache-2.0 / MIT), volk (MIT), VulkanMemoryAllocator (MIT).
+* **ECS:** our own small sparse-set ECS (index + generation handles, a persistent GUID per entity,
+  deterministic iteration). No EnTT.
+* **Reflection:** components stay plain C++ structs with light annotation macros; a Python generator in
+  `tools/` parses that restricted subset at build time and writes the reflection tables. C++ is the source of
+  truth; no libclang.
+* **Asset IDs:** a `.meta` sidecar next to each asset (GUID + import settings), merge-friendly, survives
+  renames done in the editor or in git.

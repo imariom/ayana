@@ -34,7 +34,7 @@ Summary, verification and known limitations: [milestones/M1.md](milestones/M1.md
 * Every control works or says when it arrives (D-026). ✅
 * A small 2D platformer sample built from all of the above, with a Game view and a 2D game camera (D-027). ✅
 
-## M2: Editor v1: undo, serialization, ECS, Vulkan
+## M2: Editor v1: undo, serialization, ECS, Vulkan (in progress, D-028)
 
 * **Vulkan backend** (Linux/Steam Deck, Windows) and SPIR-V output from `ayana_add_shaders()`; the editor and
   player build and run on Linux in CI. (Moved from M1, D-017.)

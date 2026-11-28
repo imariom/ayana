@@ -3,7 +3,7 @@
 -- Attached to "Player" (Sprite Renderer, Rigidbody 2D, capsule collider, tag "Player").
 
 local speed = 6.0
-local jump_speed = 10.5
+local jump_speed = 12.0
 local stomp_bounce = 8.0
 
 -- Frames in Textures/player.png: 0 idle, 1-4 run, 5 jump.
