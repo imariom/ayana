@@ -1,3 +1,4 @@
+#include <span>
 #include <ayana/render/Camera2D.h>
 #include <ayana/render/Sprite.h>
 #include <doctest/doctest.h>
@@ -77,4 +78,30 @@ TEST_CASE("view-projection puts the camera position at the view center") {
     const math::vec4 c = cam.viewProj(800, 600, 2.0f) * math::vec4(3.0f, -1.0f, 0.0f, 1.0f);
     CHECK(c.x / c.w == doctest::Approx(0.0f).epsilon(1e-5));
     CHECK(c.y / c.w == doctest::Approx(0.0f).epsilon(1e-5));
+}
+
+#include <ayana/shaders/grid.h>
+#include <ayana/shaders/grid2d.h>
+#include <ayana/shaders/mesh_pbr.h>
+#include <ayana/shaders/sky.h>
+#include <ayana/shaders/sprite.h>
+#include <ayana/shaders/tonemap.h>
+
+TEST_CASE("every shader is embedded as Metal source and as SPIR-V") {
+    auto isSpirv = [](std::span<const std::uint8_t> code) {
+        if (code.size() < 20 || code.size() % 4 != 0) return false;
+        const std::uint32_t magic = std::uint32_t{code[0]} | (std::uint32_t{code[1]} << 8) | (std::uint32_t{code[2]} << 16) |
+                                    (std::uint32_t{code[3]} << 24);
+        return magic == 0x07230203u;
+    };
+    namespace sh = ayana::shaders;
+    for (auto [metal, spirv] : {std::pair{sh::grid::metalCode(), sh::grid::spirvCode()},
+                                std::pair{sh::grid2d::metalCode(), sh::grid2d::spirvCode()},
+                                std::pair{sh::mesh_pbr::metalCode(), sh::mesh_pbr::spirvCode()},
+                                std::pair{sh::sky::metalCode(), sh::sky::spirvCode()},
+                                std::pair{sh::sprite::metalCode(), sh::sprite::spirvCode()},
+                                std::pair{sh::tonemap::metalCode(), sh::tonemap::spirvCode()}}) {
+        CHECK(metal.size() > 100);
+        CHECK(isSpirv(spirv));
+    }
 }
