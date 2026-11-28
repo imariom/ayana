@@ -192,7 +192,14 @@ bool EditorApp::init() {
     if (m_options.start2D) m_ctx.dimension = 1; // else the opened scene chose (setScene)
     m_ctx.input = &m_input;
     m_ctx.timer = &m_timer;
-    m_ctx.targetLabel = std::format("macOS · {}", rhi::toString(m_device->info().backend));
+    #if defined(__APPLE__)
+    constexpr const char* kHostOs = "macOS";
+#elif defined(_WIN32)
+    constexpr const char* kHostOs = "Windows";
+#else
+    constexpr const char* kHostOs = "Linux";
+#endif
+    m_ctx.targetLabel = std::format("{} · {}", kHostOs, rhi::toString(m_device->info().backend));
     m_ctx.setTheme = [this](ThemeMode mode) { applyTheme(mode); };
     m_ctx.resetLayout = [this] { requestLayout(m_currentLayout); };
     m_ctx.requestQuit = [this] { requestQuit(); };

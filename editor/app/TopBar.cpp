@@ -367,7 +367,14 @@ void EditorApp::drawTopBar() {
     }
     if (ImGui::BeginPopup("##targetMenu")) {
         ImGui::TextDisabled("Run target");
-        ImGui::MenuItem(("This Mac · " + (m_ctx.targetLabel.empty() ? std::string("macOS · Metal") : m_ctx.targetLabel)).c_str(),
+#if defined(__APPLE__)
+        constexpr const char* kThisMachine = "This Mac · ";
+#elif defined(_WIN32)
+        constexpr const char* kThisMachine = "This PC · ";
+#else
+        constexpr const char* kThisMachine = "This computer · ";
+#endif
+        ImGui::MenuItem((kThisMachine + (m_ctx.targetLabel.empty() ? std::string("macOS · Metal") : m_ctx.targetLabel)).c_str(),
                         nullptr, true);
         ImGui::Separator();
         ImGui::MenuItem("Linux · Vulkan (M2)", nullptr, false, false);
