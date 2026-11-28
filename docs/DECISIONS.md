@@ -445,3 +445,26 @@ with script properties, (10) command-stack undo, multi-selection, Undo History, 
   VK_LAYER_PATH=/opt/homebrew/opt/vulkan-validationlayers/share/vulkan/explicit_layer.d`.
 * Verified on MoltenVK: GPU pixel tests (also as `render2d_gpu_vulkan` in CTest), the player (2D and 3D),
   the editor in Play mode, `--debug-edit` and `--debug-platformer`, all with zero validation messages.
+
+## D-030 Linux and Windows builds, CI (2026-11-28, M2 step 4)
+
+* **Everything builds everywhere.** `AYANA_RHI_VULKAN` (default ON) is declared before the backend check, so
+  Linux and Windows build the platform layer, renderer, editor and player, not just the engine core.
+* **CI** (`.github/workflows/ci.yml`), three jobs, all with warnings as errors:
+  * macOS: build, unit tests (no GPU on the runners), release build.
+  * Linux (ubuntu-24.04, clang 18): build, unit tests, then the GPU tests and editor/player smoke tests on
+    **lavapipe** (Mesa's software Vulkan) under `xvfb-run`. `AYANA_REQUIRE_GPU=1` makes the GPU pixel tests
+    fail instead of skipping when no device is found, so a broken driver setup can't pass as green. The smoke
+    screenshots are uploaded as the `linux-smoke-screenshots` artifact.
+  * Windows (MSVC): build, unit tests. GitHub's Windows runners have no Vulkan driver, so the GPU tests are
+    skipped there.
+  * Linux and Windows builds run with `-k 0` so one run reports every compile error.
+* **Local reproduction:** `tools/linux/Dockerfile` (the same packages) and `tools/linux/build-and-test.sh`.
+* **Warnings:** `-Wno-missing-field-initializers` on clang/GCC. Partial designated initializers
+  (`{.texture = t}`) are the house style; clang 19+ no longer warns about them, but clang 18 and GCC do.
+  MSVC: `/W4 /permissive- /utf-8 /Zc:preprocessor /wd4324` plus `_CRT_SECURE_NO_WARNINGS`, `NOMINMAX`,
+  `WIN32_LEAN_AND_MEAN`.
+* **Window chrome:** on Linux and Windows the top bar uses the borderless window with inline menus and its
+  own min/max/close (D-026); the Linux CI screenshot confirms it.
+* Not covered yet: running the editor on a real Windows GPU, Wayland (CI uses X11 via Xvfb), Steam Deck.
+

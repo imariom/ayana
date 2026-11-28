@@ -4,7 +4,8 @@ Each milestone ends with a runnable build, passing tests, and updated docs.
 
 ## M0: "it runs" ✅
 
-* CMake + Ninja presets, CPM dependencies, CI (macOS build + test; Linux/Windows engine-core build + test).
+* CMake + Ninja presets, CPM dependencies, CI (macOS build + test; Linux/Windows engine-core build + test;
+  everything on all three since M2 step 4).
 * Core: logger with ring buffer, asserts, linear arena, job system with `parallelFor`, timers, Tracy hooks.
 * Math library with tests.
 * Platform interface with an SDL3 implementation (window, HiDPI, keyboard/mouse/gamepad, timer).
@@ -36,8 +37,8 @@ Summary, verification and known limitations: [milestones/M1.md](milestones/M1.md
 
 ## M2: Editor v1: undo, serialization, ECS, Vulkan (in progress, D-028)
 
-* **Vulkan backend** (Linux/Steam Deck, Windows) and SPIR-V output from `ayana_add_shaders()`; the editor and
-  player build and run on Linux in CI. (Moved from M1, D-017.)
+* ✅ **Vulkan backend** (Linux/Steam Deck, Windows) and SPIR-V output from `ayana_add_shaders()`; the editor and
+  player build and run on Linux in CI (lavapipe + Xvfb) and build on Windows. (Moved from M1, D-017; D-029, D-030.)
 * ECS with code-generated reflection (`tools/`). It replaces `engine/scene` and drives serialization, the
   Inspector and scripting bindings.
 * Scene/prefab serialization (text format, diff-friendly), project files, Project Hub (mockup 02).

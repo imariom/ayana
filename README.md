@@ -11,11 +11,18 @@ limited to static meshes and glTF models with simple lighting (full 3D is M4). S
 ![Ayana editor](docs/design/mockups/dark/01-main-editor.png)
 *Target design (mockup). Run the editor to see the current state.*
 
-## Requirements (macOS, Apple Silicon)
+## Requirements
 
-* macOS 14+ with Xcode (or the Command Line Tools) and a Metal-capable GPU
-* CMake 3.28+ and Ninja: `brew install cmake ninja`
-* Internet access on the first configure (CPM downloads pinned dependencies into `.cache/cpm`)
+All platforms: CMake 3.28+, Ninja, and internet access on the first configure (CPM downloads pinned
+dependencies into `.cache/cpm`).
+
+* **macOS** (Apple Silicon, the main development platform): macOS 14+ with Xcode or the Command Line Tools,
+  `brew install cmake ninja`. Renders with Metal. For the Vulkan backend (`--rhi vulkan`, through MoltenVK):
+  `brew install molten-vk vulkan-loader`.
+* **Linux** (Vulkan): clang, the SDL3 X11/Wayland development packages, ALSA/PulseAudio headers and a Vulkan
+  driver. The exact Ubuntu 24.04 package list is in [tools/linux/Dockerfile](tools/linux/Dockerfile).
+* **Windows** (Vulkan): Visual Studio 2022+ (MSVC) and a GPU driver with Vulkan 1.3. Configure from a
+  Developer Command Prompt so CMake finds `cl.exe`.
 
 ## Build and run
 
@@ -28,9 +35,11 @@ ctest --preset macos-debug                  # unit tests + GPU smoke tests (add 
 ./build/macos-debug/bin/ayana-player        # the Sandbox's start scene, standalone
 ```
 
-Use `macos-release` for an optimized build. `linux-*` and `windows-*` presets exist. On those platforms only the
-backend-agnostic modules (core, math, assets, audio, physics) and their tests build until the Vulkan backend
-lands (M2).
+Use `macos-release` for an optimized build. On Linux and Windows use the `linux-debug` / `linux-release` and
+`windows-debug` / `windows-release` presets the same way; binaries land in `build/<preset>/bin`.
+
+To reproduce the Linux CI job on any machine with Docker (software Vulkan through lavapipe, Xvfb for the
+window): `tools/linux/build-and-test.sh`.
 
 ## The sample game
 
