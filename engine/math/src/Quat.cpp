@@ -18,6 +18,26 @@ quat quat::fromEuler(vec3 euler) {
     return yaw * pitch * roll;
 }
 
+quat quat::fromBasis(vec3 x, vec3 y, vec3 z) {
+    // Shepperd's method on the rotation matrix [x y z] (columns).
+    const float trace = x.x + y.y + z.z;
+    quat q;
+    if (trace > 0.0f) {
+        const float s = std::sqrt(trace + 1.0f) * 2.0f;
+        q = {(y.z - z.y) / s, (z.x - x.z) / s, (x.y - y.x) / s, 0.25f * s};
+    } else if (x.x > y.y && x.x > z.z) {
+        const float s = std::sqrt(1.0f + x.x - y.y - z.z) * 2.0f;
+        q = {0.25f * s, (y.x + x.y) / s, (z.x + x.z) / s, (y.z - z.y) / s};
+    } else if (y.y > z.z) {
+        const float s = std::sqrt(1.0f + y.y - x.x - z.z) * 2.0f;
+        q = {(y.x + x.y) / s, 0.25f * s, (z.y + y.z) / s, (z.x - x.z) / s};
+    } else {
+        const float s = std::sqrt(1.0f + z.z - x.x - y.y) * 2.0f;
+        q = {(z.x + x.z) / s, (z.y + y.z) / s, 0.25f * s, (x.y - y.x) / s};
+    }
+    return normalize(q);
+}
+
 quat normalize(quat q) {
     const float l = std::sqrt(dot(q, q));
     if (l <= kEpsilon) return quat::identity();

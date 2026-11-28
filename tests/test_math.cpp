@@ -61,6 +61,14 @@ TEST_CASE("quaternion slerp") {
     CHECK(nearlyEqualRotation(slerp(a, neg, 0.5f), quat::fromAxisAngle({0, 0, 1}, kHalfPi * 0.5f)));
 }
 
+TEST_CASE("quaternion from basis") {
+    for (const quat q : {quat::fromEuler({0.3f, -1.1f, 0.7f}), quat::fromAxisAngle({0, 0, 1}, kPi),
+                         quat::fromAxisAngle({1, 0, 0}, kPi * 0.9f), quat::fromAxisAngle({0, 1, 0}, -kPi * 0.95f)}) {
+        const quat back = quat::fromBasis(rotate(q, {1, 0, 0}), rotate(q, {0, 1, 0}), rotate(q, {0, 0, 1}));
+        CHECK(nearlyEqualRotation(back, q, 1e-4f));
+    }
+}
+
 TEST_CASE("euler round trip") {
     const vec3 e{radians(20.0f), radians(-35.0f), radians(10.0f)};
     const vec3 back = toEuler(quat::fromEuler(e));

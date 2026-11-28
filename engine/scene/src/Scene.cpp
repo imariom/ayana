@@ -38,15 +38,140 @@ float srgbToLinear(float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 
 
 EntityId Scene::create(std::string name, EntityId parent) {
     Entity e;
-    e.id = static_cast<EntityId>(m_entities.size());
+    e.id = m_nextId++;
     e.name = std::move(name);
-    e.parent = parent;
+    e.parent = get(parent) ? parent : kNoEntity;
+    m_index[e.id] = static_cast<u32>(m_entities.size());
     m_entities.push_back(std::move(e));
     return m_entities.back().id;
 }
 
-Entity* Scene::get(EntityId id) { return id < m_entities.size() ? &m_entities[id] : nullptr; }
-const Entity* Scene::get(EntityId id) const { return id < m_entities.size() ? &m_entities[id] : nullptr; }
+Entity* Scene::get(EntityId id) {
+    const auto it = m_index.find(id);
+    return it != m_index.end() ? &m_entities[it->second] : nullptr;
+}
+const Entity* Scene::get(EntityId id) const {
+    const auto it = m_index.find(id);
+    return it != m_index.end() ? &m_entities[it->second] : nullptr;
+}
+
+void Scene::reindex() {
+    m_index.clear();
+    for (u32 i = 0; i < m_entities.size(); ++i) m_index[m_entities[i].id] = i;
+}
+
+bool Scene::isDescendantOf(EntityId id, EntityId ancestor) const {
+    for (const Entity* e = get(id); e; e = get(e->parent))
+        if (e->id == ancestor) return true;
+    return false;
+}
+
+void Scene::destroy(EntityId id) {
+    if (!get(id)) return;
+    std::erase_if(m_entities, [&](const Entity& e) { return isDescendantOf(e.id, id); });
+    reindex();
+}
+
+bool Scene::setParent(EntityId id, EntityId parent, EntityId before, bool keepWorld) {
+    Entity* e = get(id);
+    if (!e || id == before) return false;
+    if (parent != kNoEntity && (!get(parent) || isDescendantOf(parent, id))) return false;
+    if (keepWorld) {
+        const mat4 world = worldMatrix(id);
+        const mat4 local = parent != kNoEntity ? inverse(worldMatrix(parent)) * world : world;
+        // Decompose: translation, per-axis scale, then rotation from the normalized basis.
+        const vec3 s{length(local.cols[0].xyz()), length(local.cols[1].xyz()), length(local.cols[2].xyz())};
+        e->transform.position = local.cols[3].xyz();
+        if (s.x > 1e-6f && s.y > 1e-6f && s.z > 1e-6f) {
+            e->transform.scale = s;
+            e->transform.rotation =
+                quat::fromBasis(local.cols[0].xyz() / s.x, local.cols[1].xyz() / s.y, local.cols[2].xyz() / s.z);
+        }
+    }
+    e->parent = parent;
+    // Move the entity in the list: just before `before`, or to the end.
+    Entity moved = std::move(m_entities[m_index[id]]);
+    m_entities.erase(m_entities.begin() + m_index[id]);
+    reindex();
+    const auto it = m_index.find(before);
+    const usize at = it != m_index.end() ? it->second : m_entities.size();
+    m_entities.insert(m_entities.begin() + static_cast<std::ptrdiff_t>(at), std::move(moved));
+    reindex();
+    return true;
+}
+
+std::vector<Entity> Scene::subtree(EntityId id) const {
+    std::vector<Entity> out;
+    if (const Entity* root = get(id)) out.push_back(*root);
+    for (usize i = 0; i < out.size(); ++i)
+        for (const Entity& e : m_entities)
+            if (e.parent == out[i].id) out.push_back(e);
+    return out;
+}
+
+EntityId Scene::instantiate(const std::vector<Entity>& entities, EntityId parent) {
+    if (entities.empty()) return kNoEntity;
+    std::unordered_map<EntityId, EntityId> remap;
+    EntityId root = kNoEntity;
+    for (const Entity& src : entities) {
+        Entity e = src;
+        e.id = m_nextId++;
+        remap[src.id] = e.id;
+        if (root == kNoEntity) {
+            root = e.id;
+            e.parent = get(parent) ? parent : kNoEntity;
+        } else {
+            const auto it = remap.find(src.parent);
+            e.parent = it != remap.end() ? it->second : root;
+        }
+        if (e.rigidBody2D) e.rigidBody2D->body = {}; // runtime handle
+        m_index[e.id] = static_cast<u32>(m_entities.size());
+        m_entities.push_back(std::move(e));
+    }
+    return root;
+}
+
+std::string Scene::uniqueName(const std::string& base, EntityId parent) const {
+    // Strip an existing " (N)" suffix so duplicates of "Cube (1)" become "Cube (2)".
+    std::string stem = base;
+    if (const auto open = stem.rfind(" ("); open != std::string::npos && stem.back() == ')') {
+        const std::string digits = stem.substr(open + 2, stem.size() - open - 3);
+        if (!digits.empty() && std::all_of(digits.begin(), digits.end(), [](char ch) { return ch >= '0' && ch <= '9'; }))
+            stem = stem.substr(0, open);
+    }
+    auto taken = [&](const std::string& n) {
+        for (const Entity& e : m_entities)
+            if (e.parent == parent && e.name == n) return true;
+        return false;
+    };
+    if (!taken(stem)) return stem;
+    for (int i = 1;; ++i) {
+        std::string n = stem + " (" + std::to_string(i) + ")";
+        if (!taken(n)) return n;
+    }
+}
+
+EntityId Scene::duplicate(EntityId id) {
+    const Entity* src = get(id);
+    if (!src) return kNoEntity;
+    const EntityId parent = src->parent;
+    const std::string name = uniqueName(src->name, parent);
+    // Place the copy right after the original among its siblings.
+    EntityId nextSibling = kNoEntity;
+    bool seen = false;
+    for (const Entity& e : m_entities) {
+        if (e.parent != parent) continue;
+        if (seen) {
+            nextSibling = e.id;
+            break;
+        }
+        seen = e.id == id;
+    }
+    const EntityId copy = instantiate(subtree(id), parent);
+    get(copy)->name = name;
+    setParent(copy, parent, nextSibling, false);
+    return copy;
+}
 
 std::vector<EntityId> Scene::children(EntityId parent) const {
     std::vector<EntityId> out;

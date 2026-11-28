@@ -9,6 +9,7 @@
 
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 // Minimal scene model for M0: a flat list of entities with a parent link
@@ -122,8 +123,28 @@ public:
     EntityId create(std::string name, EntityId parent = kNoEntity);
     Entity* get(EntityId id);
     const Entity* get(EntityId id) const;
+    // All entities. Siblings appear in their display order (see setParent).
     const std::vector<Entity>& entities() const { return m_entities; }
     std::vector<EntityId> children(EntityId parent) const; // kNoEntity -> roots
+    usize size() const { return m_entities.size(); }
+
+    // Removes the entity and all its descendants.
+    void destroy(EntityId id);
+    // True when `id` is `ancestor` or below it.
+    bool isDescendantOf(EntityId id, EntityId ancestor) const;
+    // Moves `id` under `parent` (kNoEntity = root), placed just before the
+    // sibling `before` (kNoEntity = last). Keeps the world transform when
+    // `keepWorld` is set. Returns false (no change) if it would create a cycle.
+    bool setParent(EntityId id, EntityId parent, EntityId before = kNoEntity, bool keepWorld = true);
+    // The entity and its descendants (parents before children), e.g. for a clipboard.
+    std::vector<Entity> subtree(EntityId id) const;
+    // Adds copies of `entities` (from subtree()) with fresh ids; the first
+    // one becomes a child of `parent`. Returns the new root's id.
+    EntityId instantiate(const std::vector<Entity>& entities, EntityId parent);
+    // Copies the entity with its children next to it, named "Name (1)" etc.
+    EntityId duplicate(EntityId id);
+    // A name not used by any sibling under `parent`: "Cube", "Cube (1)", ...
+    std::string uniqueName(const std::string& base, EntityId parent) const;
     math::mat4 worldMatrix(EntityId id) const;
     // Sets the entity's world position (xy) and z-rotation, keeping its world z,
     // by solving for the local transform under its parents.
@@ -145,7 +166,10 @@ public:
 
 private:
     std::string m_name;
-    std::vector<Entity> m_entities; // index == id (no deletion in M0)
+    void reindex();
+    std::vector<Entity> m_entities;               // siblings in display order
+    std::unordered_map<EntityId, u32> m_index;    // id -> position in m_entities
+    EntityId m_nextId = 0;
 };
 
 } // namespace ayana::scene
