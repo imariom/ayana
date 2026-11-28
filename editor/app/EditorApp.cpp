@@ -60,6 +60,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--rhi") o.rhi = next();
         else if (a == "--write-sample-scenes") o.writeSampleScenes = true;
         else if (a == "--upgrade-project") o.upgradeProject = true;
+        else if (a == "--select") o.selectName = next();
         else if (a == "--debug-edit") o.debugEdit = true;
         else if (a == "--debug-layouts") o.debugLayouts = true;
         else if (a == "--debug-scene-io") o.debugSceneIo = true;
@@ -214,6 +215,12 @@ bool EditorApp::init() {
             m_ctx.selected = e; // the first mesh (the demo cube)
             break;
         }
+    if (!m_options.selectName.empty())
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == m_options.selectName) {
+                m_ctx.selected = e;
+                break;
+            }
 
     m_panels.push_back(std::make_unique<HierarchyPanel>());
     auto sceneView = std::make_unique<SceneViewPanel>();

@@ -1,0 +1,555 @@
+#include "InspectorFields.h"
+
+#include "../app/EditorCommands.h"
+#include "../app/Fonts.h"
+#include "../app/Icons.h"
+#include "../app/Widgets.h"
+
+#include <imgui_internal.h>
+
+#include <algorithm>
+#include <cfloat>
+#include <cmath>
+#include <cstring>
+#include <cstdio>
+#include <limits>
+
+namespace ayana::editor::inspector {
+
+using reflect::FieldInfo;
+using reflect::Kind;
+using reflect::TypeDesc;
+using reflect::TypeInfo;
+
+void sectionDivider() {
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGuiWindow* w = ImGui::GetCurrentWindow();
+    ImGui::GetWindowDrawList()->AddLine({w->Pos.x, p.y}, {w->Pos.x + w->Size.x, p.y}, colors().borderPanel.u32());
+    ImGui::Dummy({0, 6.0f});
+}
+
+bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyph, ImU32 iconColor, const char* title,
+                     const char* badge, ImU32 badgeColor, const char* trailingIcon, bool* removeRequested) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    ImGui::PushID(id);
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const float w = ImGui::GetContentRegionAvail().x;
+    const float h = m.componentRow + 4.0f;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float cy = pos.y + h * 0.5f;
+    float x = pos.x;
+
+    ImGui::SetCursorScreenPos({x, pos.y});
+    if (ImGui::InvisibleButton("##chev", {16.0f, h})) open = !open;
+    ui::drawIcon(dl, open ? icons::kChevronDown : icons::kChevronRight, {x + 7.0f, cy}, 13.0f, c.textSecondary.u32());
+    x += 20.0f;
+    if (enabled) {
+        ImGui::SetCursorScreenPos({x, cy - m.checkboxSize * 0.5f});
+        ui::checkbox("##enabled", *enabled);
+        x += m.checkboxSize + 10.0f;
+    }
+    if (glyph) {
+        ui::drawIcon(dl, glyph, {x + m.iconSize * 0.5f, cy}, m.iconSize, iconColor);
+        x += m.iconSize + 10.0f;
+    }
+    if (badge) {
+        ImFont* mono = fonts().monoMedium;
+        const ImVec2 bs = ui::textSize(mono, m.fontMono, badge);
+        ui::drawText(dl, mono, m.fontMono, {x, IM_ROUND(cy - bs.y * 0.5f)}, badgeColor, badge);
+        x += bs.x + 8.0f;
+    }
+    ImFont* font = fonts().semibold;
+    const float fs = m.fontUi + 0.5f;
+    const ImVec2 ts = ui::textSize(font, fs, title);
+    ui::drawText(dl, font, fs, {x, IM_ROUND(cy - ts.y * 0.5f)}, c.textPrimary.u32(), title);
+    // Rest of the row toggles too.
+    const float restX = x;
+    ImGui::SetCursorScreenPos({restX, pos.y});
+    if (ImGui::InvisibleButton("##title", {ImMax(1.0f, w - (restX - pos.x) - 32.0f), h})) open = !open;
+    if (trailingIcon) {
+        ImGui::SetCursorScreenPos({pos.x + w - m.iconButton, cy - m.iconButton * 0.5f});
+        if (ui::iconButton("##more", trailingIcon, m.iconButton, "More")) ImGui::OpenPopup("##componentMenu");
+        if (ImGui::BeginPopup("##componentMenu")) {
+            if (ImGui::MenuItem("Remove Component", nullptr, false, removeRequested != nullptr) && removeRequested)
+                *removeRequested = true;
+            ImGui::EndPopup();
+        }
+    }
+    ImGui::SetCursorScreenPos({pos.x, pos.y + h});
+    ImGui::Dummy({0, 0});
+    ImGui::PopID();
+    return open;
+}
+
+void propertyLabel(const char* label, std::string_view tooltip) {
+    const ThemeMetrics& m = metrics();
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi + 0.5f, label);
+    ui::drawText(ImGui::GetWindowDrawList(), fonts().regular, m.fontUi + 0.5f,
+                 {pos.x, IM_ROUND(pos.y + (m.inputHeight - ts.y) * 0.5f)}, colors().textSecondary.u32(), label);
+    if (!tooltip.empty() && ImGui::IsMouseHoveringRect(pos, {pos.x + kLabelWidth - 4.0f, pos.y + m.inputHeight}))
+        ImGui::SetTooltip("%.*s", static_cast<int>(tooltip.size()), tooltip.data());
+    ImGui::SetCursorScreenPos({pos.x + kLabelWidth, pos.y});
+}
+
+FieldStyle::FieldStyle() {
+    const ThemeMetrics& m = metrics();
+    ImGui::PushFont(fonts().mono, m.fontMono + 0.5f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {8.0f, (m.inputHeight - (m.fontMono + 0.5f)) * 0.5f});
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, m.radiusInput + 1.0f);
+    ImGui::PushStyleColor(ImGuiCol_Border, colors().borderControl.u32());
+}
+
+FieldStyle::~FieldStyle() {
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(2);
+    ImGui::PopFont();
+}
+
+bool vectorRow(const char* label, float* v, int count, float speed, const char* fmt, std::string_view tooltip) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    ImGui::PushID(label);
+    propertyLabel(label, tooltip);
+    const float avail = ImGui::GetContentRegionAvail().x;
+    const float letterW = 16.0f;
+    const float gap = 6.0f;
+    const float n = static_cast<float>(count);
+    const float fieldW = (avail - n * letterW - (n - 1.0f) * gap) / n;
+    const char* letters[4] = {"X", "Y", "Z", "W"};
+    const ImU32 cols[4] = {c.fieldX.u32(), c.fieldY.u32(), c.fieldZ.u32(), c.textSecondary.u32()};
+    bool changed = false;
+    for (int i = 0; i < count; ++i) {
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const ImVec2 ts = ui::textSize(fonts().monoMedium, m.fontMono, letters[i]);
+        ui::drawText(ImGui::GetWindowDrawList(), fonts().monoMedium, m.fontMono,
+                     {p.x + 2.0f, IM_ROUND(p.y + (m.inputHeight - ts.y) * 0.5f)}, cols[i], letters[i]);
+        ImGui::SetCursorScreenPos({p.x + letterW, p.y});
+        ImGui::SetNextItemWidth(fieldW);
+        FieldStyle fs;
+        ImGui::PushID(i);
+        changed |= ui::dragFloat("##v", &v[i], speed, 0.0f, 0.0f, fmt);
+        ImGui::PopID();
+        if (i < count - 1) ImGui::SameLine(0.0f, gap);
+    }
+    ImGui::PopID();
+    return changed;
+}
+
+bool floatRow(const char* label, float& v, float speed, float lo, float hi, const char* fmt, std::string_view tooltip) {
+    ImGui::PushID(label);
+    propertyLabel(label, tooltip);
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+    FieldStyle fs;
+    const bool changed = ui::dragFloat("##f", &v, speed, lo, hi, fmt, lo < hi ? ImGuiSliderFlags_AlwaysClamp : 0);
+    ImGui::PopID();
+    return changed;
+}
+
+bool colorRow(const char* label, math::vec3& col) {
+    ImGui::PushID(label);
+    propertyLabel(label);
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+    FieldStyle fs;
+    const bool changed = ImGui::ColorEdit3("##c", &col.x, ImGuiColorEditFlags_DisplayHex | ImGuiColorEditFlags_NoLabel);
+    ImGui::PopID();
+    return changed;
+}
+
+void readonlyRow(const char* label, const char* glyph, const char* value) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    propertyLabel(label);
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const float w = ImGui::GetContentRegionAvail().x;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(pos, {pos.x + w, pos.y + m.inputHeight}, c.bgInput.u32(), m.radiusInput + 1.0f);
+    dl->AddRect(pos, {pos.x + w, pos.y + m.inputHeight}, c.borderControl.u32(), m.radiusInput + 1.0f);
+    float x = pos.x + 10.0f;
+    if (glyph) {
+        ui::drawIcon(dl, glyph, {x + 7.0f, pos.y + m.inputHeight * 0.5f}, m.iconSize - 1.0f, c.iconDefault.u32());
+        x += 22.0f;
+    }
+    const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi + 0.5f, value);
+    ui::drawText(dl, fonts().regular, m.fontUi + 0.5f, {x, IM_ROUND(pos.y + (m.inputHeight - ts.y) * 0.5f)},
+                 c.textPrimary.u32(), value);
+    ImGui::Dummy({w, m.inputHeight});
+}
+
+namespace {
+
+struct ComboStyle {
+    ComboStyle() {
+        const ThemeMetrics& m = metrics();
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {10.0f, (m.inputHeight - m.fontUi) * 0.5f});
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, m.radiusInput + 1.0f);
+        ImGui::PushStyleColor(ImGuiCol_Border, colors().borderControl.u32());
+    }
+    ~ComboStyle() {
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar(2);
+    }
+    ComboStyle(const ComboStyle&) = delete;
+    ComboStyle& operator=(const ComboStyle&) = delete;
+};
+
+} // namespace
+
+bool choiceRow(const char* label, int& value, std::initializer_list<const char*> names) {
+    ImGui::PushID(label);
+    propertyLabel(label);
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+    ComboStyle cs;
+    const char* current = value >= 0 && value < static_cast<int>(names.size()) ? names.begin()[value] : "?";
+    bool changed = false;
+    if (ImGui::BeginCombo("##c", current)) {
+        int i = 0;
+        for (const char* n : names) {
+            if (ImGui::Selectable(n, i == value) && i != value) {
+                value = i;
+                changed = true;
+            }
+            ++i;
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::PopID();
+    return changed;
+}
+
+bool assetField(EditorContext& ctx, const char* label, std::string& path, assets::AssetType type,
+                std::string_view tooltip) {
+    ImGui::PushID(label);
+    propertyLabel(label, tooltip);
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+    bool changed = false;
+    {
+        ComboStyle cs;
+        if (ImGui::BeginCombo("##asset", path.empty() ? "None" : path.c_str(), ImGuiComboFlags_HeightLarge)) {
+            if (ImGui::Selectable("None", path.empty()) && !path.empty()) {
+                path.clear();
+                changed = true;
+            }
+            if (ctx.assets)
+                for (const assets::AssetInfo* a : ctx.assets->all()) {
+                    if (a->type != type) continue;
+                    if (ImGui::Selectable(a->path.c_str(), a->path == path) && a->path != path) {
+                        path = a->path;
+                        changed = true;
+                    }
+                }
+            ImGui::EndCombo();
+        }
+    }
+    if (ImGui::BeginDragDropTarget()) {
+        if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kPayloadAsset)) {
+            const std::string dropped(static_cast<const char*>(p->Data), static_cast<usize>(p->DataSize));
+            const assets::AssetInfo* a = ctx.assets ? ctx.assets->find(dropped) : nullptr;
+            if (a && a->type == type && dropped != path) {
+                path = dropped;
+                changed = true;
+            }
+        }
+        ImGui::EndDragDropTarget();
+    }
+    ImGui::PopID();
+    if (changed) ctx.commands->markEdit();
+    return changed;
+}
+
+const char* iconByName(std::string_view name) {
+    static constexpr std::pair<std::string_view, const char*> kIcons[] = {
+        {"box", icons::kBox},         {"sun", icons::kSun},           {"video", icons::kVideo},
+        {"square", icons::kSquare},   {"activity", icons::kActivity}, {"shield", icons::kShield},
+        {"volume", icons::kVolume},   {"file-code", icons::kFileCode}, {"grid-2x2", icons::kGrid2x2},
+        {"move", icons::kMove},       {"rotate-cw", icons::kRotateCw}, {"camera", icons::kCamera},
+        {"circle", icons::kCircle},   {"hexagon", icons::kHexagon},   {"layers", icons::kLayers},
+        {"sparkles", icons::kSparkles}, {"gamepad", icons::kGamepad}, {"user", icons::kUser},
+    };
+    for (const auto& [n, glyph] : kIcons)
+        if (n == name) return glyph;
+    return nullptr;
+}
+
+assets::AssetType assetTypeByName(std::string_view name) {
+    if (name == "Texture") return assets::AssetType::Texture;
+    if (name == "Model") return assets::AssetType::Model;
+    if (name == "Audio") return assets::AssetType::Audio;
+    if (name == "Script") return assets::AssetType::Script;
+    if (name == "Scene") return assets::AssetType::Scene;
+    return assets::AssetType::Unknown;
+}
+
+// --- Reflection-driven -----------------------------------------------------------------------
+
+namespace {
+
+float fieldSpeed(const FieldInfo& f, float fallback) {
+    if (const auto step = f.attributes.number("Step")) return static_cast<float>(*step);
+    const auto lo = f.attributes.number("Min"), hi = f.attributes.number("Max");
+    if (lo && hi) return static_cast<float>(std::max(0.001, (*hi - *lo) / 200.0));
+    return fallback;
+}
+
+bool intField(const FieldInfo& f, const TypeDesc& t, void* value) {
+    i64 v = reflect::readInt(t, value);
+    // The member type's range, narrowed by Min / Max.
+    i64 lo = t.isSigned ? -(i64{1} << (t.size * 8 - 1)) : 0;
+    i64 hi = t.size >= 8 ? std::numeric_limits<i64>::max()
+                         : (t.isSigned ? (i64{1} << (t.size * 8 - 1)) - 1 : (i64{1} << (t.size * 8)) - 1);
+    if (const auto m = f.attributes.number("Min")) lo = std::max(lo, static_cast<i64>(*m));
+    if (const auto m = f.attributes.number("Max")) hi = std::min(hi, static_cast<i64>(*m));
+    // Edited through a float so it looks and drags like the other number fields (left-aligned).
+    float fv = static_cast<float>(v);
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+    FieldStyle fs;
+    if (!ui::dragFloat("##i", &fv, fieldSpeed(f, 0.1f), static_cast<float>(lo), static_cast<float>(hi), "%.0f",
+                       ImGuiSliderFlags_AlwaysClamp))
+        return false;
+    v = std::clamp(static_cast<i64>(std::llround(fv)), lo, hi);
+    reflect::writeInt(t, value, v);
+    return true;
+}
+
+bool stringField(EditorContext& ctx, const FieldInfo& f, std::string& s, const char* label) {
+    const std::string_view tooltip = f.attributes.text("Tooltip");
+    if (f.attributes.has("Asset")) {
+        ImGui::PopID(); // assetField pushes the label itself
+        const bool changed = assetField(ctx, label, s, assetTypeByName(f.attributes.text("Asset")), tooltip);
+        ImGui::PushID(label);
+        return changed;
+    }
+    const ThemeMetrics& m = metrics();
+    propertyLabel(label, tooltip);
+    char buf[512];
+    std::snprintf(buf, sizeof(buf), "%s", s.c_str());
+    ComboStyle cs;
+    bool changed = false;
+    if (f.attributes.flag("Multiline")) {
+        changed = ImGui::InputTextMultiline("##s", buf, sizeof(buf), {ImGui::GetContentRegionAvail().x, m.inputHeight * 3.0f});
+    } else {
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+        changed = ImGui::InputText("##s", buf, sizeof(buf));
+    }
+    if (changed) s = buf;
+    return changed;
+}
+
+bool enumField(const TypeDesc& t, void* value) {
+    const reflect::EnumInfo* info = reflect::registry().findEnum(t.type);
+    const i64 current = reflect::readInt(t, value);
+    const std::string_view name = info ? info->nameOf(current) : std::string_view{};
+    const std::string shown = name.empty() ? std::to_string(current) : std::string(name);
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+    ComboStyle cs;
+    bool changed = false;
+    if (ImGui::BeginCombo("##e", shown.c_str())) {
+        if (info)
+            for (const auto& [n, v] : info->values) {
+                const std::string item(n);
+                if (ImGui::Selectable(item.c_str(), v == current) && v != current) {
+                    reflect::writeInt(t, value, v);
+                    changed = true;
+                }
+            }
+        ImGui::EndCombo();
+    }
+    return changed;
+}
+
+bool entityField(EditorContext& ctx, scene::EntityId& e) {
+    scene::Scene& s = *ctx.scene;
+    const std::string shown = s.exists(e) ? s.name(e) : std::string("None");
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+    bool changed = false;
+    {
+        ComboStyle cs;
+        if (ImGui::BeginCombo("##ent", shown.c_str(), ImGuiComboFlags_HeightLarge)) {
+            if (ImGui::Selectable("None", !s.exists(e)) && s.exists(e)) {
+                e = scene::kNoEntity;
+                changed = true;
+            }
+            for (const scene::EntityId id : s.all()) {
+                ImGui::PushID(static_cast<int>(id.index));
+                if (ImGui::Selectable(s.name(id).c_str(), id == e) && id != e) {
+                    e = id;
+                    changed = true;
+                }
+                ImGui::PopID();
+            }
+            ImGui::EndCombo();
+        }
+    }
+    if (ImGui::BeginDragDropTarget()) { // an object dragged from the Hierarchy
+        if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kPayloadEntity)) {
+            scene::EntityId dropped;
+            std::memcpy(&dropped, p->Data, sizeof(dropped));
+            if (s.exists(dropped) && dropped != e) {
+                e = dropped;
+                changed = true;
+            }
+        }
+        ImGui::EndDragDropTarget();
+    }
+    return changed;
+}
+
+bool vectorField(EditorContext& ctx, const FieldInfo& f, const TypeDesc& t, void* vec, const char* label) {
+    const ThemeMetrics& m = metrics();
+    const usize n = t.vector.size(vec);
+    const std::string title = std::string(label) + " (" + std::to_string(n) + ")";
+    propertyLabel(title.c_str(), f.attributes.text("Tooltip"));
+    bool changed = false;
+    if (ui::secondaryButton("##add", icons::kPlus, "Add", {0.0f, m.inputHeight})) {
+        t.vector.resize(vec, n + 1);
+        changed = true;
+    }
+    usize removeAt = n;
+    ImGui::Indent(12.0f);
+    for (usize i = 0; i < t.vector.size(vec); ++i) {
+        ImGui::PushID(static_cast<int>(i));
+        const std::string itemLabel = "[" + std::to_string(i) + "]";
+        changed |= drawField(ctx, f, *t.element, t.vector.at(vec, i), itemLabel.c_str());
+        ImGui::SameLine(0.0f, 4.0f);
+        if (ui::iconButton("##rm", icons::kX, m.inputHeight, "Remove")) removeAt = i;
+        ImGui::PopID();
+    }
+    ImGui::Unindent(12.0f);
+    if (removeAt < t.vector.size(vec)) {
+        // Shift the later elements down through the type's copy, then shrink.
+        const usize count = t.vector.size(vec);
+        if (t.element->kind == Kind::Struct) {
+            if (const TypeInfo* st = reflect::registry().find(t.element->type))
+                for (usize i = removeAt; i + 1 < count; ++i) st->copy(t.vector.at(vec, i), t.vector.at(vec, i + 1));
+        } else {
+            // Scalars: copy byte-wise through a temporary vector of the same type isn't possible
+            // generically, so swap values via the element kind.
+            for (usize i = removeAt; i + 1 < count; ++i) {
+                void* a = t.vector.at(vec, i);
+                void* b = t.vector.at(vec, i + 1);
+                switch (t.element->kind) {
+                case Kind::String: *static_cast<std::string*>(a) = *static_cast<std::string*>(b); break;
+                case Kind::Int:
+                case Kind::Enum:
+                case Kind::Bool: reflect::writeInt(*t.element, a, reflect::readInt(*t.element, b)); break;
+                case Kind::Float: reflect::writeFloat(*t.element, a, reflect::readFloat(*t.element, b)); break;
+                case Kind::Vec2: *static_cast<math::vec2*>(a) = *static_cast<math::vec2*>(b); break;
+                case Kind::Vec3: *static_cast<math::vec3*>(a) = *static_cast<math::vec3*>(b); break;
+                case Kind::Vec4: *static_cast<math::vec4*>(a) = *static_cast<math::vec4*>(b); break;
+                case Kind::Quat: *static_cast<math::quat*>(a) = *static_cast<math::quat*>(b); break;
+                case Kind::Guid: *static_cast<Guid*>(a) = *static_cast<Guid*>(b); break;
+                case Kind::Entity: *static_cast<scene::EntityId*>(a) = *static_cast<scene::EntityId*>(b); break;
+                case Kind::Struct:
+                case Kind::Vector: break; // nested vectors aren't supported here
+                }
+            }
+        }
+        t.vector.resize(vec, count - 1);
+        changed = true;
+    }
+    return changed;
+}
+
+} // namespace
+
+bool drawField(EditorContext& ctx, const FieldInfo& f, const TypeDesc& t, void* value, const char* label) {
+    const std::string_view tooltip = f.attributes.text("Tooltip");
+    const bool readOnly = f.attributes.flag("ReadOnly");
+    if (readOnly) ImGui::BeginDisabled();
+    ImGui::PushID(label);
+    bool changed = false;
+    switch (t.kind) {
+    case Kind::Bool:
+        propertyLabel(label, tooltip);
+        changed = ui::checkbox("##b", *static_cast<bool*>(value));
+        break;
+    case Kind::Int:
+        propertyLabel(label, tooltip);
+        changed = intField(f, t, value);
+        break;
+    case Kind::Float: {
+        const auto lo = f.attributes.number("Min"), hi = f.attributes.number("Max");
+        float v = static_cast<float>(reflect::readFloat(t, value));
+        const float speed = fieldSpeed(f, 0.01f);
+        const char* fmt = speed >= 0.5f ? "%.1f" : speed >= 0.05f ? "%.2f" : "%.3f";
+        if (floatRow(label, v, speed, lo ? static_cast<float>(*lo) : -FLT_MAX, hi ? static_cast<float>(*hi) : FLT_MAX, fmt,
+                     tooltip)) {
+            reflect::writeFloat(t, value, v);
+            changed = true;
+        }
+        break;
+    }
+    case Kind::String: changed = stringField(ctx, f, *static_cast<std::string*>(value), label); break;
+    case Kind::Vec2: changed = vectorRow(label, &static_cast<math::vec2*>(value)->x, 2, fieldSpeed(f, 0.01f), "%.2f", tooltip); break;
+    case Kind::Vec3:
+        if (f.attributes.flag("Color")) changed = colorRow(label, *static_cast<math::vec3*>(value));
+        else changed = vectorRow(label, &static_cast<math::vec3*>(value)->x, 3, fieldSpeed(f, 0.01f), "%.2f", tooltip);
+        break;
+    case Kind::Vec4:
+        if (f.attributes.flag("Color")) {
+            propertyLabel(label, tooltip);
+            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+            FieldStyle fs;
+            changed = ImGui::ColorEdit4("##c", &static_cast<math::vec4*>(value)->x,
+                                        ImGuiColorEditFlags_DisplayHex | ImGuiColorEditFlags_NoLabel |
+                                            ImGuiColorEditFlags_AlphaBar);
+        } else {
+            changed = vectorRow(label, &static_cast<math::vec4*>(value)->x, 4, fieldSpeed(f, 0.01f), "%.2f", tooltip);
+        }
+        break;
+    case Kind::Quat: { // edited as Euler angles in degrees
+        math::quat& q = *static_cast<math::quat*>(value);
+        const math::vec3 e = math::toEuler(q);
+        math::vec3 deg{math::degrees(e.x), math::degrees(e.y), math::degrees(e.z)};
+        if (vectorRow(label, &deg.x, 3, 0.5f, "%.1f", tooltip)) {
+            q = math::quat::fromEuler({math::radians(deg.x), math::radians(deg.y), math::radians(deg.z)});
+            changed = true;
+        }
+        break;
+    }
+    case Kind::Guid: {
+        const std::string text = static_cast<const Guid*>(value)->toString();
+        readonlyRow(label, nullptr, text.c_str());
+        break;
+    }
+    case Kind::Entity:
+        propertyLabel(label, tooltip);
+        changed = entityField(ctx, *static_cast<scene::EntityId*>(value));
+        break;
+    case Kind::Enum:
+        propertyLabel(label, tooltip);
+        changed = enumField(t, value);
+        break;
+    case Kind::Struct: {
+        const TypeInfo* st = reflect::registry().find(t.type);
+        propertyLabel(label, tooltip);
+        ImGui::NewLine();
+        if (st) {
+            ImGui::Indent(12.0f);
+            changed = drawFields(ctx, *st, value);
+            ImGui::Unindent(12.0f);
+        }
+        break;
+    }
+    case Kind::Vector: changed = vectorField(ctx, f, t, value, label); break;
+    }
+    ImGui::PopID();
+    if (readOnly) ImGui::EndDisabled();
+    if (changed) ctx.commands->markEdit();
+    return changed;
+}
+
+bool drawFields(EditorContext& ctx, const TypeInfo& type, void* object, FieldFilter filter) {
+    bool changed = false;
+    for (const FieldInfo& f : type.fields) {
+        if (f.attributes.flag("Hidden")) continue;
+        if (f.name == "enabled" && f.type->kind == Kind::Bool && type.isComponent()) continue; // in the header
+        if (filter && !filter(f, object)) continue;
+        const std::string label(f.displayName);
+        changed |= drawField(ctx, f, *f.type, f.get(object), label.c_str());
+    }
+    return changed;
+}
+
+} // namespace ayana::editor::inspector

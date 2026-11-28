@@ -33,6 +33,7 @@ add_executable(ayana-editor
     panels/ConsolePanel.cpp
     panels/GamePanel.cpp
     panels/HierarchyPanel.cpp
+    panels/InspectorFields.cpp
     panels/InspectorPanel.cpp
     panels/Panel.cpp
     panels/SceneViewPanel.cpp

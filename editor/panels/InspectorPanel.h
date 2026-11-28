@@ -2,6 +2,10 @@
 
 #include "Panel.h"
 
+#include <ayana/reflect/Type.h>
+
+#include <unordered_map>
+
 namespace ayana::editor {
 
 class InspectorPanel final : public Panel {
@@ -14,6 +18,14 @@ public:
     void onHeaderAction(EditorContext& ctx, int index) override;
 
 private:
+    // Component bodies with UI beyond the generated fields (D-035). Return true on change.
+    void drawMeshRenderer(EditorContext& ctx, scene::MeshRenderer& mr);
+    void drawTilemap(EditorContext& ctx, scene::Tilemap& tm);
+    void drawAudioSourceExtras(EditorContext& ctx, scene::AudioSource& src);
+    void drawLuaScriptExtras(EditorContext& ctx, scene::EntityId id, scene::LuaScript& sc);
+    void addComponentMenu(EditorContext& ctx, scene::EntityId id);
+
+    std::unordered_map<reflect::TypeId, bool> m_expanded; // per component type; open by default
     bool m_locked = false;
     audio::Voice m_preview; // Audio Source preview
     bool m_modelPicked = false;

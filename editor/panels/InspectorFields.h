@@ -1,0 +1,68 @@
+#pragma once
+
+// Inspector building blocks: themed rows (label + field) and the reflection-
+// driven field editors the Inspector uses for every component (D-035).
+
+#include "../app/EditorContext.h"
+
+#include <ayana/reflect/Registry.h>
+
+#include <imgui.h>
+
+#include <string>
+#include <string_view>
+
+namespace ayana::editor::inspector {
+
+inline constexpr float kLabelWidth = 96.0f;
+
+void sectionDivider();
+
+// Collapsible component header: chevron, optional enable checkbox, icon, title,
+// badge, and a trailing menu with "Remove Component" when `removeRequested` is set.
+bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyph, ImU32 iconColor, const char* title,
+                     const char* badge, ImU32 badgeColor, const char* trailingIcon, bool* removeRequested = nullptr);
+
+// The left-hand label of a property row (and its tooltip on hover).
+void propertyLabel(const char* label, std::string_view tooltip = {});
+
+// Mono font, input height and radius for number fields.
+struct FieldStyle {
+    FieldStyle();
+    ~FieldStyle();
+    FieldStyle(const FieldStyle&) = delete;
+    FieldStyle& operator=(const FieldStyle&) = delete;
+};
+
+// X/Y/Z(/W) number fields with axis-colored letters.
+bool vectorRow(const char* label, float* v, int count, float speed, const char* fmt, std::string_view tooltip = {});
+inline bool vec3Row(const char* label, math::vec3& v, float speed, const char* fmt) {
+    return vectorRow(label, &v.x, 3, speed, fmt);
+}
+bool floatRow(const char* label, float& v, float speed, float lo, float hi, const char* fmt, std::string_view tooltip = {});
+bool colorRow(const char* label, math::vec3& col);
+void readonlyRow(const char* label, const char* glyph, const char* value);
+// A combo of names; `value` indexes them. Returns true on change.
+bool choiceRow(const char* label, int& value, std::initializer_list<const char*> names);
+// An asset reference: a combo of the project's assets of `type` plus a drop target. Returns true on change.
+bool assetField(EditorContext& ctx, const char* label, std::string& path, assets::AssetType type,
+                std::string_view tooltip = {});
+
+// --- Reflection-driven ---
+
+// Decides per field whether to show it (e.g. Collider2D shows `radius` only for circles).
+using FieldFilter = bool (*)(const reflect::FieldInfo& field, const void* object);
+
+// One row per visible field of `object` (skips Hidden fields, and the `enabled`
+// flag the component header shows). Returns true if anything changed.
+bool drawFields(EditorContext& ctx, const reflect::TypeInfo& type, void* object, FieldFilter filter = nullptr);
+// One field; `value` points at the member. Returns true on change.
+bool drawField(EditorContext& ctx, const reflect::FieldInfo& field, const reflect::TypeDesc& type, void* value,
+               const char* label);
+
+// The icon glyph for an `Icon = "..."` attribute value (Lucide names); null if unknown.
+const char* iconByName(std::string_view name);
+// "Texture", "Model", ... from an `Asset = ...` attribute.
+assets::AssetType assetTypeByName(std::string_view name);
+
+} // namespace ayana::editor::inspector

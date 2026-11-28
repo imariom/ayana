@@ -34,8 +34,9 @@ struct Hierarchy {
     std::vector<ecs::Entity> children;
 };
 
-AYANA_COMPONENT(Category = "Core", Icon = "move")
+AYANA_COMPONENT(Category = "Core")
 struct Transform {
+    AYANA_FIELD(Step = 0.05)
     math::vec3 position{};
     math::quat rotation{};
     AYANA_FIELD(Step = 0.01)
@@ -58,7 +59,7 @@ struct MeshRenderer {
 };
 
 // Directional light; shines along the entity's local -Z axis.
-AYANA_COMPONENT(Category = "Rendering", Icon = "sun")
+AYANA_COMPONENT(DisplayName = "Directional Light", Category = "Rendering", Icon = "sun")
 struct Light {
     bool enabled = true;
     AYANA_FIELD(Color)
@@ -92,7 +93,7 @@ struct CameraComponent {
 // A 2D sprite drawn from a texture asset. The texture is a sprite sheet of
 // columns x rows equal cells; `frameCount` cells starting at `firstFrame`
 // (row-major) play at `fps` (0 = a still image of `firstFrame`).
-AYANA_COMPONENT(DisplayName = "Sprite Renderer", Category = "Rendering", Icon = "image")
+AYANA_COMPONENT(DisplayName = "Sprite Renderer", Category = "Rendering", Icon = "square")
 struct SpriteRenderer {
     bool enabled = true;
     AYANA_FIELD(Asset = Texture)
@@ -105,7 +106,7 @@ struct SpriteRenderer {
     i32 firstFrame = 0;
     AYANA_FIELD(Min = 1)
     i32 frameCount = 1;
-    AYANA_FIELD(Min = 0)
+    AYANA_FIELD(DisplayName = "FPS", Min = 0, Max = 60, Step = 0.1)
     float fps = 0.0f;
     AYANA_FIELD(Hidden, Transient)
     float time = 0.0f; // animation clock (advanced by Scene::update)
@@ -113,17 +114,19 @@ struct SpriteRenderer {
     math::vec4 color{1, 1, 1, 1}; // sRGB tint, alpha
     i32 order = 0;                // draw order: lower first
     bool flipX = false;
-    AYANA_FIELD(Min = 1)
+    AYANA_FIELD(DisplayName = "Pixels/Unit", Min = 1, Step = 0.5)
     float pixelsPerUnit = 16.0f; // art pixels per world unit
 
     i32 currentFrame() const;
 };
 
 // 2D physics body. Entities with a Collider2D but no RigidBody2D are static.
-AYANA_COMPONENT(DisplayName = "Rigidbody 2D", Category = "Physics 2D", Icon = "weight")
+AYANA_COMPONENT(DisplayName = "Rigidbody 2D", Category = "Physics 2D", Icon = "activity")
 struct RigidBody2D {
     bool enabled = true; // off: no body is created (the entity doesn't move)
+    AYANA_FIELD(DisplayName = "Body Type")
     physics::BodyType type = physics::BodyType::Dynamic;
+    AYANA_FIELD(Step = 0.02)
     float gravityScale = 1.0f;
     AYANA_FIELD(Min = 0)
     float linearDamping = 0.0f;
@@ -137,7 +140,7 @@ enum class ColliderShape2D : u8 { Box, Circle, Capsule };
 const char* toString(ColliderShape2D shape);
 
 // 2D collision shape, in the entity's local space (scaled by its transform).
-AYANA_COMPONENT(DisplayName = "Collider 2D", Category = "Physics 2D", Icon = "square-dashed")
+AYANA_COMPONENT(DisplayName = "Collider 2D", Category = "Physics 2D", Icon = "shield")
 struct Collider2D {
     bool enabled = true;
     ColliderShape2D shape = ColliderShape2D::Box;
@@ -148,17 +151,17 @@ struct Collider2D {
     math::vec2 offset{};
     AYANA_FIELD(Min = 0)
     float friction = 0.6f;
-    AYANA_FIELD(Min = 0, Max = 1)
+    AYANA_FIELD(DisplayName = "Bounciness", Min = 0, Max = 1)
     float restitution = 0.0f;
     AYANA_FIELD(Min = 0)
     float density = 1.0f;
-    AYANA_FIELD(Tooltip = "Trigger: reports overlaps, doesn't collide")
+    AYANA_FIELD(DisplayName = "Is Trigger", Tooltip = "Trigger: reports overlaps, doesn't collide")
     bool sensor = false;
 };
 
 // Plays a sound asset (engine/audio). Started by the script system on Play when
 // `playOnStart` is set, or from Lua with self:play_sound().
-AYANA_COMPONENT(DisplayName = "Audio Source", Category = "Audio", Icon = "volume-2")
+AYANA_COMPONENT(DisplayName = "Audio Source", Category = "Audio", Icon = "volume")
 struct AudioSource {
     bool enabled = true;
     AYANA_FIELD(Asset = Audio)
@@ -176,16 +179,17 @@ struct AudioSource {
 // A Luau script asset attached to the entity (engine/scripting runs it in Play mode).
 AYANA_COMPONENT(DisplayName = "Lua Script", Category = "Scripting", Icon = "file-code")
 struct LuaScript {
-    AYANA_FIELD(Asset = Script)
+    AYANA_FIELD(DisplayName = "Script", Asset = Script)
     std::string path; // asset path, e.g. "Scripts/player.lua"
     bool enabled = true;
 };
 
 // Spins the entity around `axis` (placeholder for scripting).
-AYANA_COMPONENT(Category = "Scripting", Icon = "rotate-cw")
+AYANA_COMPONENT(Category = "Scripting")
 struct Rotator {
     bool enabled = true;
     math::vec3 axis{0.0f, 1.0f, 0.0f};
+    AYANA_FIELD(DisplayName = "Speed (°/s)", Step = 0.5)
     float degreesPerSecond = 30.0f;
 };
 
