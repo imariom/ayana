@@ -7,3 +7,5 @@
 .vscode/
 compile_commands.json
 /screenshots/
+__pycache__/
+*.pyc
