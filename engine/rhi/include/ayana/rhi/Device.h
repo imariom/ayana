@@ -37,6 +37,7 @@ struct DeviceDesc {
 struct DeviceInfo {
     Backend backend = Backend::Metal;
     std::string adapterName;
+    ShaderCodeFormat shaderFormat = ShaderCodeFormat::MetalSource; // what createShader() consumes
 };
 
 struct SubmitDesc {
@@ -106,8 +107,24 @@ struct BackendInfo {
 
 void registerBackend(const BackendInfo& info);
 const std::vector<BackendInfo>& registeredBackends();
-// Finds a backend by name, or the first registered one when name is empty.
+// Finds a backend by name ("metal", "vulkan"). An empty name uses the AYANA_RHI
+// environment variable if set, else the first registered backend.
 const BackendInfo* findBackend(std::string_view name = {});
+
+// A shader description for `device` from the embedded per-target code
+// (ayana_add_shaders: shaders::<name>::metalCode() / spirvCode()).
+inline ShaderDesc shaderDesc(const Device& device, std::span<const u8> metal, std::span<const u8> spirv,
+                             ShaderStage stage, std::string_view entryPoint, std::string_view debugName);
 std::unique_ptr<Device> createDevice(const BackendInfo& backend, const DeviceDesc& desc = {});
+
+inline ShaderDesc shaderDesc(const Device& device, std::span<const u8> metal, std::span<const u8> spirv,
+                             ShaderStage stage, std::string_view entryPoint, std::string_view debugName) {
+    const ShaderCodeFormat format = device.info().shaderFormat;
+    return {.stage = stage,
+            .format = format,
+            .code = format == ShaderCodeFormat::SpirV ? spirv : metal,
+            .entryPoint = entryPoint,
+            .debugName = debugName};
+}
 
 } // namespace ayana::rhi

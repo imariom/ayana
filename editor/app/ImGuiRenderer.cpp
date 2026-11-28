@@ -32,11 +32,10 @@ rhi::TextureHandle ImGuiRenderer::textureHandle(ImTextureID id) {
 
 bool ImGuiRenderer::init(rhi::Device& device, rhi::Format colorFormat) {
     m_device = &device;
-    const auto code = shaders::imgui::metalCode();
-    m_vs = device.createShader({.stage = rhi::ShaderStage::Vertex, .format = rhi::ShaderCodeFormat::MetalSource,
-                                .code = code, .entryPoint = "vsMain", .debugName = "imgui.vs"});
-    m_fs = device.createShader({.stage = rhi::ShaderStage::Fragment, .format = rhi::ShaderCodeFormat::MetalSource,
-                                .code = code, .entryPoint = "fsMain", .debugName = "imgui.fs"});
+    const auto msl = shaders::imgui::metalCode();
+    const auto spirv = shaders::imgui::spirvCode();
+    m_vs = device.createShader(rhi::shaderDesc(device, msl, spirv, rhi::ShaderStage::Vertex, "vsMain", "imgui.vs"));
+    m_fs = device.createShader(rhi::shaderDesc(device, msl, spirv, rhi::ShaderStage::Fragment, "fsMain", "imgui.fs"));
     const rhi::DescriptorBinding frameBindings[] = {
         {0, rhi::DescriptorType::UniformBufferDynamic, rhi::ShaderStage::Vertex}};
     m_frameLayout = device.createDescriptorSetLayout({frameBindings});

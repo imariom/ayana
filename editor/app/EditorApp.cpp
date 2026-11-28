@@ -57,6 +57,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--chrome") o.customChrome = std::string_view(next()) == "custom";
         else if (a == "--layout") o.layout = next();
         else if (a == "--scene") o.scene = next();
+        else if (a == "--rhi") o.rhi = next();
         else if (a == "--write-sample-scenes") o.writeSampleScenes = true;
         else if (a == "--debug-edit") o.debugEdit = true;
         else if (a == "--debug-layouts") o.debugLayouts = true;
@@ -117,7 +118,7 @@ bool EditorApp::init() {
     log::info("Ayana Editor {}", versionString());
 
     m_platform = platform::createPlatform();
-    const rhi::BackendInfo* backend = rhi::findBackend();
+    const rhi::BackendInfo* backend = rhi::findBackend(m_options.rhi);
     if (!m_platform || !backend) return false;
 
     platform::WindowDesc wd;

@@ -1,6 +1,8 @@
 #include "ayana/core/Log.h"
 #include "ayana/rhi/Device.h"
 
+#include <cstdlib>
+
 namespace ayana::rhi {
 
 const char* toString(Backend b) {
@@ -50,6 +52,8 @@ void registerBackend(const BackendInfo& info) { backends().push_back(info); }
 const std::vector<BackendInfo>& registeredBackends() { return backends(); }
 
 const BackendInfo* findBackend(std::string_view name) {
+    if (name.empty())
+        if (const char* env = std::getenv("AYANA_RHI"); env && *env) name = env;
     for (const BackendInfo& b : backends())
         if (name.empty() || b.name == name) return &b;
     log::error("No RHI backend named '{}' is registered", name);

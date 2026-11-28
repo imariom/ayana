@@ -53,6 +53,7 @@ struct EditorOptions {
     bool debugPlay = false;              // --debug-play: Play, let crates fall, Stop, log positions
     bool play = false;                   // --play: enter Play mode on startup (for screenshots)
     bool mute = false;                   // --mute (implied by --frames: scripted runs stay quiet)
+    std::string rhi;                     // --rhi metal|vulkan (default: AYANA_RHI or the first backend)
     std::string scene;                   // --scene <asset path>: open this scene instead of the start scene
     bool writeSampleScenes = false;      // --write-sample-scenes: regenerate the Sandbox scenes and exit
     bool customChrome = false;           // --chrome custom: borderless window + our own window buttons

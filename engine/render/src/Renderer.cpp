@@ -55,11 +55,9 @@ struct alignas(16) ObjectUniforms {
 
 } // namespace
 
-rhi::ShaderHandle Renderer::loadShader(std::span<const u8> msl, rhi::ShaderStage stage, std::string_view entry,
-                                       std::string_view name) {
-    rhi::ShaderHandle h = m_device->createShader(
-        {.stage = stage, .format = rhi::ShaderCodeFormat::MetalSource, .code = msl, .entryPoint = entry,
-         .debugName = name});
+rhi::ShaderHandle Renderer::loadShader(std::span<const u8> msl, std::span<const u8> spirv, rhi::ShaderStage stage,
+                                       std::string_view entry, std::string_view name) {
+    rhi::ShaderHandle h = m_device->createShader(rhi::shaderDesc(*m_device, msl, spirv, stage, entry, name));
     if (h) m_shaders.push_back(h);
     return h;
 }
@@ -98,14 +96,14 @@ bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
                                           .addressW = rhi::AddressMode::ClampToEdge});
 
     using rhi::ShaderStage;
-    const auto meshVs = loadShader(shaders::mesh_pbr::metalCode(), ShaderStage::Vertex, "vsMain", "mesh_pbr.vs");
-    const auto meshFs = loadShader(shaders::mesh_pbr::metalCode(), ShaderStage::Fragment, "fsMain", "mesh_pbr.fs");
-    const auto skyVs = loadShader(shaders::sky::metalCode(), ShaderStage::Vertex, "vsMain", "sky.vs");
-    const auto skyFs = loadShader(shaders::sky::metalCode(), ShaderStage::Fragment, "fsMain", "sky.fs");
-    const auto gridVs = loadShader(shaders::grid::metalCode(), ShaderStage::Vertex, "vsMain", "grid.vs");
-    const auto gridFs = loadShader(shaders::grid::metalCode(), ShaderStage::Fragment, "fsMain", "grid.fs");
-    const auto tmVs = loadShader(shaders::tonemap::metalCode(), ShaderStage::Vertex, "vsMain", "tonemap.vs");
-    const auto tmFs = loadShader(shaders::tonemap::metalCode(), ShaderStage::Fragment, "fsMain", "tonemap.fs");
+    const auto meshVs = loadShader(shaders::mesh_pbr::metalCode(), shaders::mesh_pbr::spirvCode(), ShaderStage::Vertex, "vsMain", "mesh_pbr.vs");
+    const auto meshFs = loadShader(shaders::mesh_pbr::metalCode(), shaders::mesh_pbr::spirvCode(), ShaderStage::Fragment, "fsMain", "mesh_pbr.fs");
+    const auto skyVs = loadShader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Vertex, "vsMain", "sky.vs");
+    const auto skyFs = loadShader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Fragment, "fsMain", "sky.fs");
+    const auto gridVs = loadShader(shaders::grid::metalCode(), shaders::grid::spirvCode(), ShaderStage::Vertex, "vsMain", "grid.vs");
+    const auto gridFs = loadShader(shaders::grid::metalCode(), shaders::grid::spirvCode(), ShaderStage::Fragment, "fsMain", "grid.fs");
+    const auto tmVs = loadShader(shaders::tonemap::metalCode(), shaders::tonemap::spirvCode(), ShaderStage::Vertex, "vsMain", "tonemap.vs");
+    const auto tmFs = loadShader(shaders::tonemap::metalCode(), shaders::tonemap::spirvCode(), ShaderStage::Fragment, "fsMain", "tonemap.fs");
 
     const rhi::Format hdrFormats[] = {kHdrFormat};
     const rhi::DescriptorSetLayoutHandle sceneLayouts[] = {m_sceneLayout};
@@ -181,8 +179,8 @@ bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
     device.updateDescriptorSet(m_spriteSet, spriteWrites);
     m_instanceCpu = static_cast<u8*>(device.mappedPointer(m_instanceRing));
 
-    const auto spriteVs = loadShader(shaders::sprite::metalCode(), ShaderStage::Vertex, "vsMain", "sprite.vs");
-    const auto spriteFs = loadShader(shaders::sprite::metalCode(), ShaderStage::Fragment, "fsMain", "sprite.fs");
+    const auto spriteVs = loadShader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Vertex, "vsMain", "sprite.vs");
+    const auto spriteFs = loadShader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Fragment, "fsMain", "sprite.fs");
     const rhi::DescriptorSetLayoutHandle spriteLayouts[] = {m_spriteLayout, m_tonemapLayout};
     rhi::GraphicsPipelineDesc spriteDesc{.vertexShader = spriteVs,
                                          .fragmentShader = spriteFs,
@@ -198,8 +196,8 @@ bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
     spriteDesc.debugName = "Sprites2D";
     m_spritePipeline2D = device.createGraphicsPipeline(spriteDesc);
 
-    const auto grid2DVs = loadShader(shaders::grid2d::metalCode(), ShaderStage::Vertex, "vsMain", "grid2d.vs");
-    const auto grid2DFs = loadShader(shaders::grid2d::metalCode(), ShaderStage::Fragment, "fsMain", "grid2d.fs");
+    const auto grid2DVs = loadShader(shaders::grid2d::metalCode(), shaders::grid2d::spirvCode(), ShaderStage::Vertex, "vsMain", "grid2d.vs");
+    const auto grid2DFs = loadShader(shaders::grid2d::metalCode(), shaders::grid2d::spirvCode(), ShaderStage::Fragment, "fsMain", "grid2d.fs");
     m_grid2DPipeline = device.createGraphicsPipeline({.vertexShader = grid2DVs,
                                                       .fragmentShader = grid2DFs,
                                                       .setLayouts = sceneLayouts,
@@ -210,7 +208,7 @@ bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
                                                       .depthFormat = kDepthFormat,
                                                       .debugName = "Grid2D"});
 
-    const auto passFs = loadShader(shaders::tonemap::metalCode(), ShaderStage::Fragment, "fsPassthrough", "passthrough.fs");
+    const auto passFs = loadShader(shaders::tonemap::metalCode(), shaders::tonemap::spirvCode(), ShaderStage::Fragment, "fsPassthrough", "passthrough.fs");
     m_passthroughPipeline = device.createGraphicsPipeline({.vertexShader = tmVs,
                                                            .fragmentShader = passFs,
                                                            .setLayouts = tmLayouts,

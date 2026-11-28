@@ -37,6 +37,7 @@ struct Options {
     bool view2D = false;        // --view 2d
     std::string projectPath;    // --project <dir>
     std::string scene;          // --scene <asset path>: instead of the project's start scene
+    std::string rhi;            // --rhi metal|vulkan
 };
 
 Options parseOptions(int argc, char** argv) {
@@ -48,6 +49,7 @@ Options parseOptions(int argc, char** argv) {
         else if (a == "--view" && i + 1 < argc) o.view2D = std::string_view(argv[++i]) == "2d";
         else if (a == "--project" && i + 1 < argc) o.projectPath = argv[++i];
         else if (a == "--scene" && i + 1 < argc) o.scene = argv[++i];
+        else if (a == "--rhi" && i + 1 < argc) o.rhi = argv[++i];
     }
     if (!o.screenshotPath.empty() && o.maxFrames == 0) o.maxFrames = 60;
     return o;
@@ -60,7 +62,7 @@ int main(int argc, char** argv) {
     log::info("Ayana Player {}", versionString());
 
     auto platform = platform::createPlatform();
-    const rhi::BackendInfo* backend = rhi::findBackend();
+    const rhi::BackendInfo* backend = rhi::findBackend(options.rhi);
     if (!platform || !backend) return 1;
 
     platform::WindowDesc desc;

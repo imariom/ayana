@@ -158,6 +158,22 @@ public:
             s.kind = SurfaceKind::MetalLayer;
             s.handle = SDL_Metal_GetLayer(m_metalView);
         }
+#else
+        // Windows / Linux: the OS window for Vulkan (and later D3D12).
+        const SDL_PropertiesID props = SDL_GetWindowProperties(m_window);
+        if (void* hwnd = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr)) {
+            s.kind = SurfaceKind::Win32Window;
+            s.handle = hwnd;
+            s.display = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_INSTANCE_POINTER, nullptr);
+        } else if (void* wl = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nullptr)) {
+            s.kind = SurfaceKind::WaylandSurface;
+            s.handle = wl;
+            s.display = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, nullptr);
+        } else if (const Sint64 xwin = SDL_GetNumberProperty(props, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0)) {
+            s.kind = SurfaceKind::XlibWindow;
+            s.handle = reinterpret_cast<void*>(static_cast<uintptr_t>(xwin));
+            s.display = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr);
+        }
 #endif
         return s;
     }

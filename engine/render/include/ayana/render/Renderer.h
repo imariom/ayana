@@ -46,7 +46,7 @@ private:
     };
     UniformAlloc allocUniform(usize size);
     void ensureTargets(u32 width, u32 height);
-    rhi::ShaderHandle loadShader(std::span<const u8> msl, rhi::ShaderStage stage, std::string_view entry,
+    rhi::ShaderHandle loadShader(std::span<const u8> msl, std::span<const u8> spirv, rhi::ShaderStage stage, std::string_view entry,
                                  std::string_view name);
     const GpuMesh* mesh(MeshId id) const;
     void drawSprites(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites, const math::mat4& viewProj,
