@@ -1,0 +1,213 @@
+#include "ayana/assets/Model.h"
+
+#include <cgltf.h>
+
+#include <algorithm>
+#include <cfloat>
+#include <cmath>
+#include <memory>
+#include <unordered_map>
+
+namespace ayana::assets {
+
+using math::mat4;
+using math::vec2;
+using math::vec3;
+using math::vec4;
+
+usize ModelData::triangleCount() const {
+    usize n = 0;
+    for (const ModelMesh& m : meshes) n += m.indices.size() / 3;
+    return n;
+}
+
+namespace {
+
+const char* resultText(cgltf_result r) {
+    switch (r) {
+    case cgltf_result_data_too_short: return "file is truncated";
+    case cgltf_result_unknown_format: return "not a glTF file";
+    case cgltf_result_invalid_json: return "invalid JSON";
+    case cgltf_result_invalid_gltf: return "invalid glTF";
+    case cgltf_result_invalid_options: return "invalid options";
+    case cgltf_result_file_not_found: return "file not found";
+    case cgltf_result_io_error: return "read error";
+    case cgltf_result_out_of_memory: return "out of memory";
+    case cgltf_result_legacy_gltf: return "glTF 1.0 is not supported";
+    default: return "error";
+    }
+}
+
+struct DataDeleter {
+    void operator()(cgltf_data* d) const { cgltf_free(d); }
+};
+
+const cgltf_accessor* findAttribute(const cgltf_primitive& p, cgltf_attribute_type type, int index = 0) {
+    for (cgltf_size i = 0; i < p.attributes_count; ++i)
+        if (p.attributes[i].type == type && p.attributes[i].index == index) return p.attributes[i].data;
+    return nullptr;
+}
+
+mat4 toMat4(const float m[16]) {
+    mat4 r;
+    for (int c = 0; c < 4; ++c) r.cols[c] = vec4(m[c * 4 + 0], m[c * 4 + 1], m[c * 4 + 2], m[c * 4 + 3]);
+    return r;
+}
+
+// Area-weighted smooth normals for meshes that don't provide them.
+void computeNormals(std::vector<ModelVertex>& v, const std::vector<u32>& idx, usize firstVertex, usize firstIndex) {
+    for (usize i = firstVertex; i < v.size(); ++i) v[i].normal = {};
+    for (usize i = firstIndex; i + 2 < idx.size(); i += 3) {
+        ModelVertex& a = v[idx[i]];
+        ModelVertex& b = v[idx[i + 1]];
+        ModelVertex& c = v[idx[i + 2]];
+        const vec3 n = math::cross(b.position - a.position, c.position - a.position);
+        a.normal += n;
+        b.normal += n;
+        c.normal += n;
+    }
+    for (usize i = firstVertex; i < v.size(); ++i)
+        v[i].normal = math::length(v[i].normal) > 1e-12f ? math::normalize(v[i].normal) : vec3{0, 1, 0};
+}
+
+class Importer {
+public:
+    explicit Importer(const cgltf_data& data) : m_data(data) {}
+
+    ModelData run() {
+        // Materials (index = position in the file; one extra default at the end when needed).
+        for (cgltf_size i = 0; i < m_data.materials_count; ++i) m_out.materials.push_back(convert(m_data.materials[i]));
+        const cgltf_scene* scene = m_data.scene ? m_data.scene : (m_data.scenes_count ? &m_data.scenes[0] : nullptr);
+        if (scene) {
+            for (cgltf_size i = 0; i < scene->nodes_count; ++i) visit(*scene->nodes[i]);
+        } else {
+            for (cgltf_size i = 0; i < m_data.nodes_count; ++i)
+                if (!m_data.nodes[i].parent) visit(m_data.nodes[i]);
+        }
+        // Meshes in material order; bounds.
+        vec3 lo{FLT_MAX, FLT_MAX, FLT_MAX}, hi{-FLT_MAX, -FLT_MAX, -FLT_MAX};
+        for (auto& [material, mesh] : m_meshes) {
+            if (mesh.indices.empty()) continue;
+            for (const ModelVertex& v : mesh.vertices) {
+                lo = math::min(lo, v.position);
+                hi = math::max(hi, v.position);
+            }
+            m_out.meshes.push_back(std::move(mesh));
+        }
+        std::sort(m_out.meshes.begin(), m_out.meshes.end(), [](const ModelMesh& a, const ModelMesh& b) { return a.material < b.material; });
+        if (!m_out.meshes.empty()) {
+            m_out.boundsMin = lo;
+            m_out.boundsMax = hi;
+        }
+        return std::move(m_out);
+    }
+
+private:
+    static ModelMaterial convert(const cgltf_material& m) {
+        ModelMaterial out;
+        if (m.name) out.name = m.name;
+        if (m.has_pbr_metallic_roughness) {
+            const cgltf_pbr_metallic_roughness& pbr = m.pbr_metallic_roughness;
+            out.baseColor = {pbr.base_color_factor[0], pbr.base_color_factor[1], pbr.base_color_factor[2],
+                             pbr.base_color_factor[3]};
+            out.metallic = pbr.metallic_factor;
+            out.roughness = pbr.roughness_factor;
+            const cgltf_texture* tex = pbr.base_color_texture.texture;
+            if (tex && tex->image && tex->image->uri) out.baseColorTexture = tex->image->uri;
+        }
+        return out;
+    }
+
+    u32 defaultMaterial() {
+        if (!m_default) {
+            ModelMaterial d;
+            d.name = "Default";
+            m_out.materials.push_back(d);
+            m_default = static_cast<u32>(m_out.materials.size() - 1);
+        }
+        return *m_default;
+    }
+
+    void visit(const cgltf_node& node) {
+        if (node.mesh) {
+            float world[16];
+            cgltf_node_transform_world(&node, world);
+            const mat4 m = toMat4(world);
+            for (cgltf_size i = 0; i < node.mesh->primitives_count; ++i) addPrimitive(node.mesh->primitives[i], m);
+        }
+        for (cgltf_size i = 0; i < node.children_count; ++i) visit(*node.children[i]);
+    }
+
+    void addPrimitive(const cgltf_primitive& p, const mat4& world) {
+        if (p.type != cgltf_primitive_type_triangles) return; // points / lines / strips are skipped
+        const cgltf_accessor* pos = findAttribute(p, cgltf_attribute_type_position);
+        if (!pos || pos->count == 0) return;
+        const cgltf_accessor* nrm = findAttribute(p, cgltf_attribute_type_normal);
+        const cgltf_accessor* uv = findAttribute(p, cgltf_attribute_type_texcoord);
+        const u32 material = p.material ? static_cast<u32>(p.material - m_data.materials) : defaultMaterial();
+        ModelMesh& mesh = m_meshes[material];
+        mesh.material = material;
+
+        const mat4 normalMatrix = math::transpose(math::inverse(world));
+        const bool flip = math::dot(math::cross(world.cols[0].xyz(), world.cols[1].xyz()), world.cols[2].xyz()) < 0.0f;
+        const usize base = mesh.vertices.size();
+        const usize firstIndex = mesh.indices.size();
+        for (cgltf_size i = 0; i < pos->count; ++i) {
+            ModelVertex v{};
+            float f[4] = {};
+            cgltf_accessor_read_float(pos, i, f, 3);
+            v.position = math::transformPoint(world, {f[0], f[1], f[2]});
+            if (nrm) {
+                cgltf_accessor_read_float(nrm, i, f, 3);
+                const vec3 n = math::transformDir(normalMatrix, {f[0], f[1], f[2]});
+                v.normal = math::length(n) > 1e-12f ? math::normalize(n) : vec3{0, 1, 0};
+            }
+            if (uv) {
+                cgltf_accessor_read_float(uv, i, f, 2);
+                v.uv = {f[0], f[1]};
+            }
+            mesh.vertices.push_back(v);
+        }
+        const usize count = p.indices ? p.indices->count : pos->count;
+        for (usize i = 0; i + 2 < count; i += 3) {
+            u32 tri[3];
+            for (int k = 0; k < 3; ++k)
+                tri[k] = static_cast<u32>(base + (p.indices ? cgltf_accessor_read_index(p.indices, i + static_cast<usize>(k))
+                                                            : i + static_cast<usize>(k)));
+            if (flip) std::swap(tri[1], tri[2]); // mirrored transform: keep counter-clockwise front faces
+            for (u32 t : tri)
+                if (t >= mesh.vertices.size()) return; // malformed index: drop the rest of this primitive
+            mesh.indices.insert(mesh.indices.end(), tri, tri + 3);
+        }
+        if (!nrm) computeNormals(mesh.vertices, mesh.indices, base, firstIndex);
+    }
+
+    const cgltf_data& m_data;
+    ModelData m_out;
+    std::unordered_map<u32, ModelMesh> m_meshes;
+    std::optional<u32> m_default;
+};
+
+} // namespace
+
+std::optional<ModelData> loadModel(const std::filesystem::path& path, std::string* error) {
+    auto fail = [&](std::string msg) -> std::optional<ModelData> {
+        if (error) *error = path.filename().string() + ": " + msg;
+        return std::nullopt;
+    };
+    cgltf_options options{};
+    cgltf_data* raw = nullptr;
+    const std::string file = path.string();
+    cgltf_result r = cgltf_parse_file(&options, file.c_str(), &raw);
+    if (r != cgltf_result_success) return fail(resultText(r));
+    const std::unique_ptr<cgltf_data, DataDeleter> data(raw);
+    r = cgltf_load_buffers(&options, data.get(), file.c_str());
+    if (r != cgltf_result_success) return fail(std::string("can't load buffers (") + resultText(r) + ")");
+    r = cgltf_validate(data.get());
+    if (r != cgltf_result_success) return fail(resultText(r));
+    ModelData model = Importer(*data).run();
+    if (model.meshes.empty()) return fail("no triangle meshes");
+    return model;
+}
+
+} // namespace ayana::assets

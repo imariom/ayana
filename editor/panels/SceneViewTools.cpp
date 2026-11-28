@@ -232,12 +232,20 @@ scene::EntityId SceneViewPanel::pick(EditorContext& ctx, ImVec2 min, ImVec2 max,
         if (!s.isActiveInHierarchy(e.id)) continue;
         const mat4 w = s.worldMatrix(e.id);
         if (e.meshRenderer) {
-            // Ray in the mesh's local space (unit cube / sphere of radius 0.5).
+            // Ray in the mesh's local space: unit cube / sphere of radius 0.5, or a model's bounds.
+            vec3 boxMin{-0.5f, -0.5f, -0.5f}, boxMax{0.5f, 0.5f, 0.5f};
+            const bool isModel = !e.meshRenderer->model.empty();
+            if (isModel) {
+                const render::CachedModel* m = ctx.models ? ctx.models->get(e.meshRenderer->model) : nullptr;
+                if (!m || m->failed) continue;
+                boxMin = m->boundsMin;
+                boxMax = m->boundsMax;
+            }
             const mat4 inv = math::inverse(w);
             const vec3 o = math::transformPoint(inv, ray.origin);
             const vec3 d = math::transformDir(inv, ray.dir);
             std::optional<float> hit;
-            if (e.meshRenderer->mesh == render::MeshId::Sphere) {
+            if (!isModel && e.meshRenderer->mesh == render::MeshId::Sphere) {
                 const float a = math::dot(d, d), b = math::dot(o, d), c = math::dot(o, o) - 0.25f;
                 const float disc = b * b - a * c;
                 if (disc >= 0.0f) {
@@ -249,10 +257,10 @@ scene::EntityId SceneViewPanel::pick(EditorContext& ctx, ImVec2 min, ImVec2 max,
                 bool ok = true;
                 for (int i = 0; i < 3 && ok; ++i) {
                     if (std::abs(d[i]) < 1e-8f) {
-                        ok = std::abs(o[i]) <= 0.5f;
+                        ok = o[i] >= boxMin[i] && o[i] <= boxMax[i];
                         continue;
                     }
-                    float a = (-0.5f - o[i]) / d[i], b = (0.5f - o[i]) / d[i];
+                    float a = (boxMin[i] - o[i]) / d[i], b = (boxMax[i] - o[i]) / d[i];
                     if (a > b) std::swap(a, b);
                     t0 = std::max(t0, a);
                     t1 = std::min(t1, b);
@@ -563,20 +571,23 @@ void SceneViewPanel::handleDrop(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kPayloadAsset)) {
         const std::string path(static_cast<const char*>(p->Data), static_cast<usize>(p->DataSize));
         const assets::AssetInfo* a = ctx.assets ? ctx.assets->find(path) : nullptr;
+        // Drop point: the cursor in 2D, the ground plane under it in 3D.
+        const ViewInfo v = makeView(ctx, min, max);
+        const ImVec2 mouse = ImGui::GetIO().MousePos;
+        vec3 at = ctx.commands->spawnPoint();
+        if (v.flat) {
+            const vec2 w = mouseWorld2D(ctx, v, mouse);
+            at = {w.x, w.y, 0.0f};
+        } else {
+            const Ray r = mouseRay(ctx, v, mouse);
+            if (const auto t = rayPlane(r, {0, 0, 0}, {0, 1, 0}); t && *t < 200.0f) at = r.origin + r.dir * *t;
+        }
         if (a && a->type == assets::AssetType::Texture) {
-            const ViewInfo v = makeView(ctx, min, max);
-            const ImVec2 mouse = ImGui::GetIO().MousePos;
-            vec3 at = ctx.commands->spawnPoint();
-            if (v.flat) {
-                const vec2 w = mouseWorld2D(ctx, v, mouse);
-                at = {w.x, w.y, 0.0f};
-            } else {
-                const Ray r = mouseRay(ctx, v, mouse);
-                if (const auto t = rayPlane(r, {0, 0, 0}, {0, 1, 0}); t && *t < 200.0f) at = r.origin + r.dir * *t;
-            }
             ctx.commands->createSprite(path, scene::kNoEntity, at);
         } else if (a && a->type == assets::AssetType::Audio) {
             ctx.commands->createAudioSource(path);
+        } else if (a && a->type == assets::AssetType::Model) {
+            ctx.commands->createModel(path, scene::kNoEntity, at);
         } else if (a) {
             log::info("Dropping {} assets into the scene arrives with their importers", assets::toString(a->type));
         }

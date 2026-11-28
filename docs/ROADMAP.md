@@ -25,7 +25,7 @@ Each milestone ends with a runnable build, passing tests, and updated docs.
 * Editing: picking, Move/Rotate/Scale gizmos, Hierarchy drag and drop, edit commands, snapshot undo (D-020). ✅
 * Lua scripting with **Luau** (`engine/scripting`), plus the Console's "Run Lua" prompt and script hot reload. ✅
 * Audio with **miniaudio** (`engine/audio`): Audio Source component, Lua `audio.play`, editor previews. ✅
-* glTF static mesh import via **cgltf**.
+* glTF static mesh import via **cgltf** (`.gltf` / `.glb`, node transforms baked, material factors). ✅
 * A small 2D platformer sample built from all of the above.
 
 ## M2: Editor v1: undo, serialization, ECS, Vulkan

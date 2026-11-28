@@ -70,6 +70,24 @@ GpuMesh uploadMesh(rhi::Device& device, const MeshData& data, std::string_view n
     return g;
 }
 
+GpuMesh uploadMesh(rhi::Device& device, std::span<const Vertex> vertices, std::span<const u32> indices,
+                   std::string_view name) {
+    GpuMesh g;
+    g.vertexBuffer = device.createBuffer({.size = vertices.size_bytes(),
+                                          .usage = rhi::BufferUsage::Vertex,
+                                          .memory = rhi::MemoryType::GpuOnly,
+                                          .initialData = vertices.data(),
+                                          .debugName = name});
+    g.indexBuffer = device.createBuffer({.size = indices.size_bytes(),
+                                         .usage = rhi::BufferUsage::Index,
+                                         .memory = rhi::MemoryType::GpuOnly,
+                                         .initialData = indices.data(),
+                                         .debugName = name});
+    g.indexCount = static_cast<u32>(indices.size());
+    g.indexType = rhi::IndexType::U32;
+    return g;
+}
+
 void destroyMesh(rhi::Device& device, GpuMesh& mesh) {
     if (mesh.vertexBuffer) device.destroy(mesh.vertexBuffer);
     if (mesh.indexBuffer) device.destroy(mesh.indexBuffer);

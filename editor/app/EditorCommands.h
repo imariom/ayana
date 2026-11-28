@@ -34,6 +34,8 @@ public:
                            std::optional<math::vec3> at = std::nullopt);
     scene::EntityId createSprite(const std::string& texturePath, scene::EntityId parent = scene::kNoEntity,
                                  std::optional<math::vec3> at = std::nullopt);
+    scene::EntityId createModel(const std::string& modelPath, scene::EntityId parent = scene::kNoEntity,
+                                std::optional<math::vec3> at = std::nullopt);
     scene::EntityId createAudioSource(const std::string& clipPath, scene::EntityId parent = scene::kNoEntity,
                                       std::optional<math::vec3> at = std::nullopt);
     math::vec3 spawnPoint() const;

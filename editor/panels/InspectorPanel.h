@@ -16,6 +16,8 @@ public:
 private:
     bool m_locked = false;
     audio::Voice m_preview; // Audio Source preview
+    bool m_modelPicked = false;
+    scene::EntityId m_lastEntity = scene::kNoEntity;
     scene::EntityId m_lockedEntity = scene::kNoEntity;
 };
 

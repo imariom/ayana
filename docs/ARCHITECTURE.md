@@ -18,7 +18,7 @@ the modules to its left, so CMake rejects any dependency that points the wrong w
 |---|---|---|---|
 | core | `engine/core` | Types, asserts, logger + ring buffer, linear arena, job system, time, profiling macros | C++ standard library only |
 | math | `engine/math` | `vec2/3/4`, `quat`, `mat4` (column-major, reverse-Z projection) | core |
-| assets | `engine/assets` | Project file, asset database (scan + change detection), image decoding (stb_image) | core |
+| assets | `engine/assets` | Project file, asset database (scan + change detection), image decoding (stb_image), glTF import (cgltf) | core, math |
 | audio | `engine/audio` | `AudioEngine`: playback on miniaudio (voices, loop, pitch, pause), no miniaudio types in the API | core, miniaudio |
 | physics | `engine/physics` | `World2D`: 2D physics on Box2D v3 behind an engine API (no Box2D types leak) | core, math, Box2D |
 | platform | `engine/platform` | `Platform` / `Window` interfaces, events, `InputState`, backend registry | core, math |

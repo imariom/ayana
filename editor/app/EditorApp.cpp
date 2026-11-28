@@ -85,6 +85,7 @@ EditorApp::~EditorApp() {
     m_scripts.shutdown();
     m_consoleLua.shutdown();
     m_audio.shutdown();
+    m_models.shutdown();
     m_textures.shutdown();
     m_renderer.shutdown();
     if (ImGui::GetCurrentContext()) {
@@ -172,7 +173,10 @@ bool EditorApp::init() {
     m_ctx.resetLayout = [this] { m_resetLayout = true; };
     m_ctx.requestQuit = [this] { m_running = false; };
     for (const scene::Entity& e : m_scene.entities())
-        if (e.meshRenderer) m_ctx.selected = e.id;
+        if (e.meshRenderer) {
+            m_ctx.selected = e.id; // the first mesh (the demo cube)
+            break;
+        }
 
     m_panels.push_back(std::make_unique<HierarchyPanel>());
     auto sceneView = std::make_unique<SceneViewPanel>();
@@ -273,6 +277,7 @@ void EditorApp::openProject() {
         return;
     }
     m_textures.init(*m_device, m_assets);
+    m_models.init(*m_device, m_assets);
     if (!m_audio.initialized() && m_audio.init()) {
         if (m_options.mute || m_options.maxFrames > 0) m_audio.setMasterVolume(0.0f);
         m_ctx.audio = &m_audio;
@@ -281,6 +286,7 @@ void EditorApp::openProject() {
     m_ctx.project = &*m_project;
     m_ctx.assets = &m_assets;
     m_ctx.textures = &m_textures;
+    m_ctx.models = &m_models;
     m_ctx.projectName = m_project->name;
     m_ctx.assetsFolderRequest = m_options.assetsFolder;
     m_window->setTitle("Ayana Editor - " + m_project->name);
@@ -302,6 +308,7 @@ void EditorApp::pollAssets(f32 dt) {
         log::info("Asset {}: {}", what, c.path);
     }
     m_textures.onAssetsChanged(changes);
+    m_models.onAssetsChanged(changes);
     for (const assets::AssetChange& c : changes)
         if (c.type == assets::AssetType::Script && c.kind != assets::AssetChange::Kind::Removed) m_scripts.reload(c.path);
         else if (c.type == assets::AssetType::Audio) m_audio.invalidate(c.path);
@@ -456,7 +463,7 @@ void EditorApp::renderThumbnails(rhi::CommandList& cmd) {
         *jobs[i].second = makeTarget("AssetThumbnail");
         world.draws.clear();
         render::Material m = i == 1 ? render::Material{{0.70f, 0.70f, 0.72f}, 0.0f, 0.55f} : mat;
-        world.draws.push_back({jobs[i].first, math::rotation(math::quat::fromAxisAngle({0, 1, 0}, 0.5f)), m});
+        world.draws.push_back({jobs[i].first, nullptr, math::rotation(math::quat::fromAxisAngle({0, 1, 0}, 0.5f)), m});
         m_thumbnailRenderer.render(cmd, world, cam, *jobs[i].second, size, size);
         const rhi::TextureBarrier b[] = {{*jobs[i].second, rhi::ResourceState::RenderTarget, rhi::ResourceState::ShaderRead}};
         cmd.barrier(b);
@@ -474,7 +481,8 @@ void EditorApp::renderFrame() {
     if (!m_thumbnailsRendered) renderThumbnails(*cmd);
 
     if (m_ctx.viewportTexture) {
-        m_scene.buildRenderWorld(m_world, m_assets.isOpen() ? &m_textures : nullptr);
+        m_scene.buildRenderWorld(m_world, m_assets.isOpen() ? &m_textures : nullptr,
+                                 m_assets.isOpen() ? &m_models : nullptr);
         m_world.drawGrid = m_ctx.showGrid;
         m_world.time = static_cast<f32>(m_timer.totalSeconds());
         if (m_ctx.is2D()) {

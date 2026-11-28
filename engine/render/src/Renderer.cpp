@@ -349,7 +349,7 @@ void Renderer::render(rhi::CommandList& cmd, const RenderWorld& world, const Cam
 
         cmd.setPipeline(m_meshPipeline);
         for (const DrawItem& item : world.draws) {
-            const GpuMesh* gm = mesh(item.mesh);
+            const GpuMesh* gm = item.gpuMesh ? item.gpuMesh : mesh(item.mesh);
             if (!gm) continue;
             ObjectUniforms ou;
             ou.model = item.model;
@@ -361,7 +361,7 @@ void Renderer::render(rhi::CommandList& cmd, const RenderWorld& world, const Cam
             offsets[1] = objAlloc.offset;
             cmd.bindDescriptorSet(0, m_sceneSet, offsets);
             cmd.setVertexBuffer(0, gm->vertexBuffer);
-            cmd.setIndexBuffer(gm->indexBuffer, rhi::IndexType::U16);
+            cmd.setIndexBuffer(gm->indexBuffer, gm->indexType);
             cmd.drawIndexed(gm->indexCount);
             ++m_stats.drawCalls;
             m_stats.triangles += gm->indexCount / 3;

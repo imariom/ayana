@@ -126,6 +126,20 @@ EntityId EditorCommands::createSprite(const std::string& texturePath, EntityId p
     return id;
 }
 
+EntityId EditorCommands::createModel(const std::string& path, EntityId parent, std::optional<math::vec3> at) {
+    const EntityId id = create(Create::Cube, parent, at);
+    scene::Entity& e = *m_ctx.scene->get(id);
+    e.meshRenderer->model = path;
+    e.meshRenderer->material.baseColor = {1.0f, 1.0f, 1.0f}; // no tint
+    std::string name = path.substr(path.find_last_of('/') + 1);
+    name = name.substr(0, name.find_last_of('.'));
+    if (!name.empty()) {
+        name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+        e.name = m_ctx.scene->uniqueName(name, parent);
+    }
+    return id;
+}
+
 EntityId EditorCommands::createAudioSource(const std::string& clip, EntityId parent, std::optional<math::vec3> at) {
     const EntityId id = create(Create::AudioSource, parent, at);
     scene::Entity& e = *m_ctx.scene->get(id);

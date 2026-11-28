@@ -2,6 +2,7 @@ add_library(ayana_render STATIC
     src/Camera.cpp
     src/Camera2D.cpp
     src/Mesh.cpp
+    src/ModelCache.cpp
     src/Renderer.cpp
     src/Screenshot.cpp
     src/Sprite.cpp

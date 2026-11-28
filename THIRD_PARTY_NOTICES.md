@@ -35,3 +35,9 @@ font assets only. See docs/DECISIONS.md (D-003).
 * License: dual-licensed public domain (Unlicense) or **MIT No Attribution**; Ayana uses it under MIT-0.
 * Use: audio playback (`engine/audio`).
 * Copyright 2025 David Reid.
+
+## cgltf v1.15
+
+* Source: https://github.com/jkuhlmann/cgltf (tag `v1.15`), MIT License.
+* Use: glTF 2.0 model import (`engine/assets`).
+* Copyright (c) 2018-2021 Johannes Kuhlmann.

@@ -267,6 +267,8 @@ void InspectorPanel::draw(EditorContext& ctx) {
         ui::text(msg, fonts().regular, m.fontUi, c.textMuted.u32());
         return;
     }
+    if (id != m_lastEntity) m_modelPicked = false; // "Model" chosen but no file picked yet: per selection
+    m_lastEntity = id;
     ImGui::PushID(static_cast<int>(id));
 
     // --- Header: active checkbox, name, copy ---
@@ -361,12 +363,32 @@ void InspectorPanel::draw(EditorContext& ctx) {
         bool remove = false;
         if (componentHeader("mesh", open, &enabled, icons::kBox, c.iconDefault.u32(), "Mesh Renderer", nullptr, 0,
                             icons::kEllipsisVertical, &remove)) {
-            int mesh = e->meshRenderer->mesh == render::MeshId::Sphere ? 1 : 0;
-            if (choice("Mesh", mesh, {"Cube", "Sphere"}))
-                e->meshRenderer->mesh = mesh == 1 ? render::MeshId::Sphere : render::MeshId::Cube;
-            colorRow("Base Color", e->meshRenderer->material.baseColor);
-            floatRow("Metallic", e->meshRenderer->material.metallic, 0.01f, 0.0f, 1.0f, "%.2f");
-            floatRow("Roughness", e->meshRenderer->material.roughness, 0.01f, 0.04f, 1.0f, "%.2f");
+            scene::MeshRenderer& mr = *e->meshRenderer;
+            const bool isModel = !mr.model.empty() || m_modelPicked;
+            int mesh = isModel ? 2 : (mr.mesh == render::MeshId::Sphere ? 1 : 0);
+            if (choice("Mesh", mesh, {"Cube", "Sphere", "Model"})) {
+                m_modelPicked = mesh == 2;
+                if (mesh < 2) {
+                    mr.model.clear();
+                    mr.mesh = mesh == 1 ? render::MeshId::Sphere : render::MeshId::Cube;
+                } else {
+                    mr.material.baseColor = {1.0f, 1.0f, 1.0f}; // models: base color is a tint
+                }
+            }
+            if (isModel) {
+                assetField(ctx, "Model", mr.model, assets::AssetType::Model);
+                if (const render::CachedModel* cm = ctx.models && !mr.model.empty() ? ctx.models->get(mr.model) : nullptr) {
+                    const std::string info = cm->failed ? std::string("Failed to load (see Console)")
+                                                        : std::to_string(cm->parts.size()) + " materials · " +
+                                                              std::to_string(cm->triangles) + " triangles";
+                    readonlyRow("Imported", icons::kBox, info.c_str());
+                }
+                colorRow("Tint", mr.material.baseColor);
+            } else {
+                colorRow("Base Color", mr.material.baseColor);
+                floatRow("Metallic", mr.material.metallic, 0.01f, 0.0f, 1.0f, "%.2f");
+                floatRow("Roughness", mr.material.roughness, 0.01f, 0.04f, 1.0f, "%.2f");
+            }
             ImGui::Dummy({0, 4.0f});
         }
         sectionDivider();

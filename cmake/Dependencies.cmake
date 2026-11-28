@@ -163,3 +163,10 @@ CPMAddPackage(
     GITHUB_REPOSITORY mackron/miniaudio
     GIT_TAG 0.11.26
     DOWNLOAD_ONLY YES)
+
+# --- cgltf v1.15 (MIT): glTF 2.0 model import ------------------------------------
+CPMAddPackage(
+    NAME cgltf
+    GITHUB_REPOSITORY jkuhlmann/cgltf
+    GIT_TAG v1.15
+    DOWNLOAD_ONLY YES)

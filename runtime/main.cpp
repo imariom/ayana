@@ -85,9 +85,11 @@ int main(int argc, char** argv) {
 #endif
     assets::AssetDatabase assetDb;
     render::TextureCache textures;
+    render::ModelCache models;
     audio::AudioEngine sound;
     if (auto project = assets::openProject(options.projectPath); project && assetDb.open(project->assetsDir())) {
         textures.init(*device, assetDb);
+        models.init(*device, assetDb);
         if (sound.init()) {
             sound.setAssetRoot(project->assetsDir());
             if (options.maxFrames > 0) sound.setMasterVolume(0.0f); // scripted runs stay quiet
@@ -137,7 +139,7 @@ int main(int argc, char** argv) {
         physics.step(scene, dt);
         scripts.dispatchPhysicsEvents();
         sound.update();
-        scene.buildRenderWorld(world, assetDb.isOpen() ? &textures : nullptr);
+        scene.buildRenderWorld(world, assetDb.isOpen() ? &textures : nullptr, assetDb.isOpen() ? &models : nullptr);
         world.time = static_cast<f32>(timer.totalSeconds());
 
         window->sizeInPixels(pw, ph);
@@ -181,6 +183,7 @@ int main(int argc, char** argv) {
     scripts.shutdown();
     sound.shutdown();
     physics.stop(scene);
+    models.shutdown();
     textures.shutdown();
     renderer.shutdown();
     return exitCode;

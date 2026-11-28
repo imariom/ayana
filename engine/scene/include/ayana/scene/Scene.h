@@ -2,6 +2,7 @@
 
 #include "ayana/math/Math.h"
 #include "ayana/render/Camera.h"
+#include "ayana/render/ModelCache.h"
 #include "ayana/physics/World2D.h"
 #include "ayana/render/RenderWorld.h"
 #include "ayana/render/TextureCache.h"
@@ -28,8 +29,11 @@ struct Transform {
     math::mat4 local() const { return math::trs(position, rotation, scale); }
 };
 
+// A built-in mesh, or a model asset when `model` is set. For models the
+// imported materials are used and `material.baseColor` tints them.
 struct MeshRenderer {
     render::MeshId mesh = render::MeshId::Cube;
+    std::string model;            // asset path, e.g. "Models/tree.gltf"
     render::Material material;
 };
 
@@ -175,7 +179,9 @@ public:
 
     // Fills `out` with draw items, sprites and the main light. Sprite textures
     // are resolved through `textures` (sprites are skipped without it).
-    void buildRenderWorld(render::RenderWorld& out, render::TextureCache* textures = nullptr) const;
+    // Models are resolved through `models` (skipped without it).
+    void buildRenderWorld(render::RenderWorld& out, render::TextureCache* textures = nullptr,
+                          render::ModelCache* models = nullptr) const;
 
     // Copies the first camera entity's transform/lens into `camera`.
     bool applyMainCamera(render::Camera& camera) const;

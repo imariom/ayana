@@ -107,6 +107,7 @@ private:
     std::optional<assets::Project> m_project;
     assets::AssetDatabase m_assets;
     render::TextureCache m_textures;
+    render::ModelCache m_models;
     f64 m_assetPollTimer = 0.0;
     render::Renderer m_renderer;
     render::Renderer m_thumbnailRenderer; // used once at startup, then shut down

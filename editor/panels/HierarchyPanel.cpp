@@ -178,6 +178,10 @@ void HierarchyPanel::rowInteractions(EditorContext& ctx, scene::EntityId id, int
                 const math::vec3 at = math::transformPoint(s.worldMatrix(id), {0, 0, 0});
                 m_pending = [&cmd, path, id, at] { cmd.createSprite(path, id, at); };
                 m_collapsed.erase(id);
+            } else if (a && a->type == assets::AssetType::Model) {
+                const math::vec3 at = math::transformPoint(s.worldMatrix(id), {0, 0, 0});
+                m_pending = [&cmd, path, id, at] { cmd.createModel(path, id, at); };
+                m_collapsed.erase(id);
             } else if (a && a->type == assets::AssetType::Audio) { // add / set its Audio Source
                 m_pending = [&cmd, &ctx, path, id] {
                     if (scene::Entity* e = ctx.scene->get(id)) {
@@ -356,6 +360,8 @@ void HierarchyPanel::draw(EditorContext& ctx) {
                     m_pending = [&cmd, path] { cmd.createSprite(path); };
                 else if (a && a->type == assets::AssetType::Audio)
                     m_pending = [&cmd, path] { cmd.createAudioSource(path); };
+                else if (a && a->type == assets::AssetType::Model)
+                    m_pending = [&cmd, path] { cmd.createModel(path); };
             }
             ImGui::EndDragDropTarget();
         }

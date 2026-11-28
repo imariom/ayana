@@ -3,6 +3,10 @@
 #include "ayana/math/Math.h"
 #include "ayana/render/Sprite.h"
 
+namespace ayana::render {
+struct GpuMesh;
+}
+
 #include <vector>
 
 namespace ayana::render {
@@ -17,6 +21,7 @@ struct Material {
 
 struct DrawItem {
     MeshId mesh = MeshId::None;
+    const GpuMesh* gpuMesh = nullptr; // an uploaded mesh (e.g. from ModelCache); overrides `mesh`
     math::mat4 model;
     Material material;
 };
