@@ -171,10 +171,10 @@ void InspectorPanel::draw(EditorContext& ctx) {
             badge = "C++";
             badgeColor = tc.iconCpp.u32();
         }
-        bool& open = m_expanded.try_emplace(t->id, true).first->second;
+        bool& expanded = m_expanded.try_emplace(t->id, true).first->second;
         bool remove = false;
         const std::string headerId(t->name);
-        if (componentHeader(headerId.c_str(), open, enabled, iconByName(t->attributes.text("Icon")), componentIconColor(*t),
+        if (componentHeader(headerId.c_str(), expanded, enabled, iconByName(t->attributes.text("Icon")), componentIconColor(*t),
                             title.c_str(), badge, badgeColor, isTransform ? icons::kCircleHelp : icons::kEllipsisVertical,
                             isTransform ? nullptr : &remove)) {
             ImGui::PushID(headerId.c_str());
