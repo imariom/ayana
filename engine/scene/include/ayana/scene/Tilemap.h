@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ayana/core/Types.h"
+#include "ayana/reflect/Annotations.h"
 
 #include <functional>
 #include <string>
@@ -12,6 +13,10 @@ namespace ayana::scene {
 // One layer of a tilemap: a sparse grid of tile indices, so levels can grow
 // in any direction without resizing. Cell (x, y) covers world units
 // [x, x+1) x [y, y+1) relative to the tilemap entity.
+//
+// Reflection covers the layer settings; the cells are a private map that the
+// scene file reads and writes itself.
+AYANA_STRUCT()
 class TileLayer {
 public:
     static constexpr i32 kEmpty = -1;
@@ -41,6 +46,7 @@ public:
 
 private:
     static u64 key(i32 x, i32 y) { return (u64{static_cast<u32>(x)} << 32) | static_cast<u32>(y); }
+    AYANA_IGNORE()
     std::unordered_map<u64, i32> m_cells;
 };
 
@@ -56,12 +62,14 @@ std::vector<CellRect> mergeCells(const TileLayer& layer);
 
 // A grid of tiles drawn from one tileset texture (a sprite sheet of
 // columns x rows cells, indexed row-major from the top-left).
+AYANA_COMPONENT(Category = "Rendering", Icon = "grid-2x2")
 struct Tilemap {
     bool enabled = true;
     std::string tileset;          // texture asset path
     i32 columns = 8;
     i32 rows = 4;
     std::vector<TileLayer> layers;
+    AYANA_FIELD(Hidden)
     i32 activeLayer = 0;          // layer the editor paints into
 
     TileLayer* active() {

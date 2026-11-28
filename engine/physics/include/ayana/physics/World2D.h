@@ -2,6 +2,7 @@
 
 #include "ayana/core/Types.h"
 #include "ayana/math/Math.h"
+#include "ayana/reflect/Annotations.h"
 
 #include <memory>
 #include <optional>
@@ -19,6 +20,7 @@ struct BodyId {
     friend bool operator==(BodyId a, BodyId b) = default;
 };
 
+AYANA_ENUM()
 enum class BodyType : u8 { Static, Kinematic, Dynamic };
 const char* toString(BodyType type);
 

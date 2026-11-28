@@ -1,4 +1,5 @@
 #include <ayana/scene/Scene.h>
+#include <ayana/reflect/Registry.h>
 #include <doctest/doctest.h>
 
 #include <filesystem>
@@ -209,4 +210,25 @@ TEST_CASE("the Sandbox's committed scenes load and keep their content") {
     const auto showcase = loadSceneFile(dir / "Showcase3D.scene", &error);
     REQUIRE_MESSAGE(showcase, error);
     CHECK(showcase->size() >= 5);
+}
+
+TEST_CASE("scene components are reflected") {
+    ayana::scene::registerReflection();
+    const ayana::reflect::Registry& r = ayana::reflect::registry();
+    CHECK(r.validate().empty());
+    for (const char* name : {"EntityInfo", "Hierarchy", "Transform", "MeshRenderer", "Light", "CameraComponent",
+                             "SpriteRenderer", "RigidBody2D", "Collider2D", "AudioSource", "LuaScript", "Rotator",
+                             "Tilemap"}) {
+        const ayana::reflect::TypeInfo* t = r.find(name);
+        REQUIRE_MESSAGE(t != nullptr, name);
+        CHECK_MESSAGE(t->isComponent(), name);
+    }
+    CHECK(r.find("Material") != nullptr);
+    CHECK(r.find("TileLayer") != nullptr);
+    CHECK(r.findEnum("BodyType") != nullptr);
+    CHECK(r.findEnum("Mode") != nullptr); // CameraComponent::Mode
+    // Runtime-only state isn't reflected / isn't saved.
+    CHECK(r.find("RigidBody2D")->field("body") == nullptr);
+    CHECK(r.find("AudioSource")->field("voice")->attributes.flag("Transient"));
+    CHECK(r.find("CameraComponent")->field("fovYDegrees")->displayName == "Field of View");
 }

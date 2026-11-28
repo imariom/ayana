@@ -1,0 +1,191 @@
+#pragma once
+
+// The scene's ECS components (D-033). Each one is reflected (D-032), which is
+// how the serializer, the Inspector, scripts and copy/paste find their fields.
+
+#include "ayana/ecs/Entity.h"
+#include "ayana/math/Math.h"
+#include "ayana/physics/World2D.h"
+#include "ayana/reflect/Annotations.h"
+#include "ayana/render/RenderWorld.h"
+#include "ayana/scene/Tilemap.h"
+
+#include <string>
+#include <vector>
+
+namespace ayana::scene {
+
+// Every entity has these three.
+
+// Name, tag and the active flag.
+AYANA_COMPONENT(Hidden)
+struct EntityInfo {
+    std::string name;
+    std::string tag; // free-form label for scripts ("Player", "Enemy", ...); empty = untagged
+    bool active = true;
+};
+
+// Parent and children (in display order). The Scene keeps both sides in sync;
+// don't edit this directly, use Scene::setParent().
+AYANA_COMPONENT(Hidden)
+struct Hierarchy {
+    ecs::Entity parent{};
+    std::vector<ecs::Entity> children;
+};
+
+AYANA_COMPONENT(Category = "Core", Icon = "move")
+struct Transform {
+    math::vec3 position{};
+    math::quat rotation{};
+    AYANA_FIELD(Step = 0.01)
+    math::vec3 scale{1.0f, 1.0f, 1.0f};
+
+    math::mat4 local() const { return math::trs(position, rotation, scale); }
+};
+
+// The optional components.
+
+// A built-in mesh, or a model asset when `model` is set. For models the
+// imported materials are used and `material.baseColor` tints them.
+AYANA_COMPONENT(Category = "Rendering", Icon = "box")
+struct MeshRenderer {
+    bool enabled = true;
+    render::MeshId mesh = render::MeshId::Cube;
+    std::string model; // asset path, e.g. "Models/tree.gltf"
+    render::Material material;
+};
+
+// Directional light; shines along the entity's local -Z axis.
+AYANA_COMPONENT(Category = "Rendering", Icon = "sun")
+struct Light {
+    bool enabled = true;
+    AYANA_FIELD(Color)
+    math::vec3 color{1.0f, 0.95f, 0.88f};
+    AYANA_FIELD(Min = 0, Max = 20)
+    float intensity = 2.2f;
+};
+
+// A game camera. Perspective cameras use the entity's transform; 2D cameras
+// look down -Z at the entity's (x, y) and show `viewHeight` world units
+// vertically (pixel-perfect: the nearest integer art-pixel scale).
+AYANA_COMPONENT(DisplayName = "Camera", Category = "Rendering", Icon = "video")
+struct CameraComponent {
+    AYANA_ENUM()
+    enum class Mode : u8 { Perspective, Orthographic2D };
+
+    bool enabled = true;
+    Mode mode = Mode::Perspective;
+    AYANA_FIELD(Min = 0.5, Tooltip = "2D: world units visible vertically")
+    float viewHeight = 11.0f;
+    AYANA_FIELD(Min = 1, Tooltip = "2D: art pixels per world unit")
+    float pixelsPerUnit = 16.0f;
+    bool pixelPerfect = true; // 2D
+    AYANA_FIELD(DisplayName = "Field of View", Min = 1, Max = 179)
+    float fovYDegrees = 60.0f;
+    AYANA_FIELD(Min = 0.001)
+    float nearPlane = 0.05f;
+    float farPlane = 500.0f;
+};
+
+// A 2D sprite drawn from a texture asset. The texture is a sprite sheet of
+// columns x rows equal cells; `frameCount` cells starting at `firstFrame`
+// (row-major) play at `fps` (0 = a still image of `firstFrame`).
+AYANA_COMPONENT(DisplayName = "Sprite Renderer", Category = "Rendering", Icon = "image")
+struct SpriteRenderer {
+    bool enabled = true;
+    std::string texture; // asset path, e.g. "Textures/player.png"
+    AYANA_FIELD(Min = 1)
+    i32 columns = 1;
+    AYANA_FIELD(Min = 1)
+    i32 rows = 1;
+    AYANA_FIELD(Min = 0)
+    i32 firstFrame = 0;
+    AYANA_FIELD(Min = 1)
+    i32 frameCount = 1;
+    AYANA_FIELD(Min = 0)
+    float fps = 0.0f;
+    AYANA_FIELD(Hidden, Transient)
+    float time = 0.0f; // animation clock (advanced by Scene::update)
+    AYANA_FIELD(Color)
+    math::vec4 color{1, 1, 1, 1}; // sRGB tint, alpha
+    i32 order = 0;                // draw order: lower first
+    bool flipX = false;
+    AYANA_FIELD(Min = 1)
+    float pixelsPerUnit = 16.0f; // art pixels per world unit
+
+    i32 currentFrame() const;
+};
+
+// 2D physics body. Entities with a Collider2D but no RigidBody2D are static.
+AYANA_COMPONENT(DisplayName = "Rigidbody 2D", Category = "Physics 2D", Icon = "weight")
+struct RigidBody2D {
+    bool enabled = true; // off: no body is created (the entity doesn't move)
+    physics::BodyType type = physics::BodyType::Dynamic;
+    float gravityScale = 1.0f;
+    AYANA_FIELD(Min = 0)
+    float linearDamping = 0.0f;
+    bool fixedRotation = true;
+    AYANA_IGNORE()
+    physics::BodyId body; // runtime handle while physics runs
+};
+
+AYANA_ENUM()
+enum class ColliderShape2D : u8 { Box, Circle, Capsule };
+const char* toString(ColliderShape2D shape);
+
+// 2D collision shape, in the entity's local space (scaled by its transform).
+AYANA_COMPONENT(DisplayName = "Collider 2D", Category = "Physics 2D", Icon = "square-dashed")
+struct Collider2D {
+    bool enabled = true;
+    ColliderShape2D shape = ColliderShape2D::Box;
+    AYANA_FIELD(Tooltip = "Box: width x height; capsule: width x total height")
+    math::vec2 size{1.0f, 1.0f};
+    AYANA_FIELD(Min = 0, Tooltip = "Circle radius")
+    float radius = 0.5f;
+    math::vec2 offset{};
+    AYANA_FIELD(Min = 0)
+    float friction = 0.6f;
+    AYANA_FIELD(Min = 0, Max = 1)
+    float restitution = 0.0f;
+    AYANA_FIELD(Min = 0)
+    float density = 1.0f;
+    AYANA_FIELD(Tooltip = "Trigger: reports overlaps, doesn't collide")
+    bool sensor = false;
+};
+
+// Plays a sound asset (engine/audio). Started by the script system on Play when
+// `playOnStart` is set, or from Lua with self:play_sound().
+AYANA_COMPONENT(DisplayName = "Audio Source", Category = "Audio", Icon = "volume-2")
+struct AudioSource {
+    bool enabled = true;
+    std::string clip; // asset path, e.g. "Audio/music.wav"
+    AYANA_FIELD(Min = 0, Max = 1)
+    float volume = 1.0f;
+    AYANA_FIELD(Min = 0.1, Max = 4)
+    float pitch = 1.0f;
+    bool loop = false;
+    bool playOnStart = true;
+    AYANA_FIELD(Hidden, Transient)
+    u32 voice = 0; // runtime: playing voice id (0 = none)
+};
+
+// A Luau script asset attached to the entity (engine/scripting runs it in Play mode).
+AYANA_COMPONENT(DisplayName = "Lua Script", Category = "Scripting", Icon = "file-code")
+struct LuaScript {
+    std::string path; // asset path, e.g. "Scripts/player.lua"
+    bool enabled = true;
+};
+
+// Spins the entity around `axis` (placeholder for scripting).
+AYANA_COMPONENT(Category = "Scripting", Icon = "rotate-cw")
+struct Rotator {
+    bool enabled = true;
+    math::vec3 axis{0.0f, 1.0f, 0.0f};
+    float degreesPerSecond = 30.0f;
+};
+
+// Registers the scene's reflected types (and render's and physics' ones its
+// components use) with reflect::registry(). Called by Scene; safe to repeat.
+void registerReflection();
+
+} // namespace ayana::scene

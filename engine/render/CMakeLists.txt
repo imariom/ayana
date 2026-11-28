@@ -9,7 +9,7 @@ add_library(ayana_render STATIC
     src/TextureCache.cpp)
 add_library(ayana::render ALIAS ayana_render)
 target_include_directories(ayana_render PUBLIC include)
-target_link_libraries(ayana_render PUBLIC ayana::core ayana::math ayana::assets ayana::platform ayana::rhi PRIVATE stb::stb)
+target_link_libraries(ayana_render PUBLIC ayana::core ayana::math ayana::reflect ayana::assets ayana::platform ayana::rhi PRIVATE stb::stb)
 ayana_set_warnings(ayana_render)
 
 ayana_add_shaders(ayana_render
@@ -22,3 +22,5 @@ ayana_add_shaders(ayana_render
         ${PROJECT_SOURCE_DIR}/shaders/grid2d.slang
     INCLUDE_DIRS
         ${PROJECT_SOURCE_DIR}/shaders)
+
+ayana_reflect(ayana_render NAME render HEADERS include/ayana/render/RenderWorld.h)

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ayana/math/Math.h"
+#include "ayana/reflect/Annotations.h"
 #include "ayana/render/Sprite.h"
 
 namespace ayana::render {
@@ -11,11 +12,16 @@ struct GpuMesh;
 
 namespace ayana::render {
 
+AYANA_ENUM()
 enum class MeshId : u32 { None = 0, Cube = 1, Sphere = 2 };
 
+AYANA_STRUCT()
 struct Material {
+    AYANA_FIELD(Color)
     math::vec3 baseColor{0.8f, 0.8f, 0.8f};
+    AYANA_FIELD(Min = 0, Max = 1)
     float metallic = 0.0f;
+    AYANA_FIELD(Min = 0, Max = 1)
     float roughness = 0.5f;
 };
 
