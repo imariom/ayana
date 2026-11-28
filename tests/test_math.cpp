@@ -1,6 +1,8 @@
 #include <ayana/math/Math.h>
 #include <doctest/doctest.h>
 
+#include <initializer_list>
+
 using namespace ayana::math;
 
 TEST_CASE("vec3 basic operations") {

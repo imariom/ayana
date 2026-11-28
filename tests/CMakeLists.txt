@@ -10,7 +10,8 @@ add_executable(ayana_tests
     test_physics.cpp
     test_audio.cpp
     test_model.cpp)
-target_compile_definitions(ayana_tests PRIVATE AYANA_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+# DOCTEST_CONFIG_USE_STD_HEADERS: MSVC needs <ostream> to stringify std::string_view in CHECKs.
+target_compile_definitions(ayana_tests PRIVATE AYANA_SOURCE_DIR="${PROJECT_SOURCE_DIR}" DOCTEST_CONFIG_USE_STD_HEADERS)
 target_link_libraries(ayana_tests PRIVATE ayana::core ayana::math ayana::assets ayana::audio ayana::physics doctest::doctest)
 ayana_set_warnings(ayana_tests)
 

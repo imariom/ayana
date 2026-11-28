@@ -52,7 +52,7 @@ jobs:
       - name: Configure
         run: cmake --preset linux-debug -DAYANA_WARNINGS_AS_ERRORS=ON
       - name: Build (engine, editor, player)
-        run: cmake --build --preset linux-debug
+        run: cmake --build --preset linux-debug -- -k 0
       - name: Test (GPU tests on lavapipe, smoke tests on Xvfb)
         run: xvfb-run -a -s "-screen 0 1920x1080x24" ctest --preset linux-debug --output-on-failure
 
@@ -69,6 +69,6 @@ jobs:
       - name: Configure
         run: cmake --preset windows-debug -DAYANA_WARNINGS_AS_ERRORS=ON
       - name: Build (engine, editor, player)
-        run: cmake --build --preset windows-debug
+        run: cmake --build --preset windows-debug -- -k 0
       - name: Test (GPU and smoke tests need a GPU the runners don't have)
         run: ctest --preset windows-debug -LE gpu --output-on-failure

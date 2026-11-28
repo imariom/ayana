@@ -20,7 +20,10 @@ function(ayana_set_warnings target)
             -Wsign-conversion
             -Wnull-dereference
             -Wformat=2
-            -Wimplicit-fallthrough)
+            -Wimplicit-fallthrough
+            # Designated initializers that leave fields at their defaults ({.texture = t}) are
+            # the house style; clang < 19 and GCC still warn about them, newer clang doesn't.
+            -Wno-missing-field-initializers)
         # Old-style casts are only meaningful for C++ (not Objective-C++ bridging code).
         list(APPEND _flags $<$<COMPILE_LANGUAGE:CXX>:-Wold-style-cast>)
         if(AYANA_WARNINGS_AS_ERRORS)
