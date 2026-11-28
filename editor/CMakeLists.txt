@@ -25,6 +25,8 @@ add_executable(ayana-editor
     app/EditorCommands.cpp
     app/EditorMenus.cpp
     app/Fonts.cpp
+    app/Layouts.cpp
+    app/TopBar.cpp
     app/SystemInfo.cpp
     app/Theme.cpp
     app/Widgets.cpp

@@ -31,7 +31,7 @@ NSWindow* nsWindow(SDL_Window* window) {
 
 struct TitleBarState {
     CGFloat height = 52.0;
-    CGFloat buttonsLeft = 20.0;   // x of the close button
+    CGFloat buttonsLeft = 13.0;   // x of the close button (its center at 20 pt, mockup "Compact top bar" A)
     CGFloat buttonSpacing = 20.0; // distance between button origins
     RectF drag;
     std::vector<RectF> interactive;
@@ -322,7 +322,7 @@ float titleBarLeftInset(SDL_Window* window) {
     if (!st || isFullscreen(w)) return 0.0f;
     NSButton* zoom = [w standardWindowButton:NSWindowZoomButton];
     const CGFloat zoomRight = st->buttonsLeft + 2.0 * st->buttonSpacing + (zoom ? zoom.frame.size.width : 14.0);
-    return static_cast<float>(zoomRight + 16.0);
+    return static_cast<float>(zoomRight + 30.0);
 }
 
 void setDragRegion(SDL_Window* window, const RectF& drag, const std::vector<RectF>& interactive) {

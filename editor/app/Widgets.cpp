@@ -163,7 +163,8 @@ bool linkButton(const char* id, std::string_view label) {
     return pressed;
 }
 
-bool segmented(const char* id, std::span<const char* const> labels, int& selected, float height, float segW) {
+bool segmented(const char* id, std::span<const char* const> labels, int& selected, float height, float segW,
+               float fontSize) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     ImGui::PushID(id);
@@ -195,8 +196,9 @@ bool segmented(const char* id, std::span<const char* const> labels, int& selecte
             dl->AddRectFilled(sp, smax, c.bgHover.u32(), m.radiusInput);
         }
         ImFont* font = on ? fonts().semibold : fonts().regular;
-        const ImVec2 ts = textSize(font, m.fontUi + 0.5f, labels[static_cast<std::size_t>(i)]);
-        drawText(dl, font, m.fontUi + 0.5f, {IM_ROUND(sp.x + (sz.x - ts.x) * 0.5f), IM_ROUND(sp.y + (sz.y - ts.y) * 0.5f)},
+        const float fs = fontSize > 0.0f ? fontSize : m.fontUi + 0.5f;
+        const ImVec2 ts = textSize(font, fs, labels[static_cast<std::size_t>(i)]);
+        drawText(dl, font, fs, {IM_ROUND(sp.x + (sz.x - ts.x) * 0.5f), IM_ROUND(sp.y + (sz.y - ts.y) * 0.5f)},
                  on ? c.textPrimary.u32() : c.textMuted.u32(), labels[static_cast<std::size_t>(i)]);
     }
     ImGui::SetCursorScreenPos(pos);

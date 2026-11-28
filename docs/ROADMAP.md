@@ -23,6 +23,8 @@ Each milestone ends with a runnable build, passing tests, and updated docs.
 * 2D physics with **Box2D v3** (`engine/physics`): rigid bodies, colliders, tilemap colliders.
 * Minimal Play / Stop in the editor (scene copied on Play, restored on Stop). ✅
 * Editing: picking, Move/Rotate/Scale gizmos, Hierarchy drag and drop, edit commands, snapshot undo (D-020). ✅
+* One 40px top bar (macOS integrated title bar; borderless window with inline menus on Windows / Linux),
+  layout presets and saved layouts, left / bottom / right panel toggles (D-024). ✅
 * Lua scripting with **Luau** (`engine/scripting`), plus the Console's "Run Lua" prompt and script hot reload. ✅
 * Audio with **miniaudio** (`engine/audio`): Audio Source component, Lua `audio.play`, editor previews. ✅
 * glTF static mesh import via **cgltf** (`.gltf` / `.glb`, node transforms baked, material factors). ✅
@@ -36,8 +38,7 @@ Each milestone ends with a runnable build, passing tests, and updated docs.
   Inspector and scripting bindings.
 * Scene/prefab serialization (text format, diff-friendly), project files, Project Hub (mockup 02).
 * Undo/redo as a command stack (replacing M1's scene snapshots), multi-selection, Undo History window.
-* Command palette (Cmd/Ctrl K, mockup 03), full menus with shortcuts (mockup 04), Preferences (mockup 08),
-  layout presets that persist per user.
+* Command palette (Cmd/Ctrl K, mockup 03), full menus with shortcuts (mockup 04), Preferences (mockup 08).
 * Full Play mode UI: amber frame, banner, LIVE values (mockup 06), and a Game view. (M1 has a minimal
   Play/Stop.)
 * Dear ImGui renderer on top of the RHI (it replaces the per-backend ImGui glue). Restyle floating windows.

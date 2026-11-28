@@ -42,6 +42,8 @@ struct ThemeColors {
     // Status
     Color statusOk, statusWarning, statusWarningRowBg, statusError, statusInfo, statusInfoText;
     Color playTint, playBanner, playChrome;
+    // Window buttons drawn by the editor (custom chrome on Windows / Linux)
+    Color windowCloseHover, windowCloseHoverText;
     // Axes & gizmos
     Color axisX, axisY, axisZ, gizmoCenter;
     Color fieldX, fieldY, fieldZ;
@@ -62,13 +64,12 @@ struct ThemeMetrics {
     float fontCaption = 11.0f;
     float fontMono = 11.5f;
     float fontHeading = 20.0f;
-    float fontLogo = 19.0f;
+    float fontTopBar = 12.5f;
     float iconSize = 14.0f;
-    float iconToolbar = 14.0f;
+    float iconTopBar = 15.0f;
     // Heights
-    float titleBarHeight = 46.0f;
-    float toolbarHeight = 48.0f;
-    float toolbarControl = 34.0f;
+    float topBarHeight = 40.0f;  // the single top bar (STYLE.md section 5)
+    float topBarControl = 28.0f; // its buttons, fields, segmented toggle
     float statusBarHeight = 30.0f;
     float panelHeader = 36.0f;
     float tabHeight = 30.0f;
@@ -80,15 +81,18 @@ struct ThemeMetrics {
     float menuRow = 26.0f;
     float chipHeight = 27.0f;
     float checkboxSize = 16.0f;
-    float avatarSize = 30.0f;
-    float logoSize = 22.0f;
+    float avatarSize = 24.0f;
+    float logoSize = 18.0f;
     float assetTile = 84.0f;
-    // Toolbar widths
-    float layoutChipWidth = 200.0f;
-    float segmentWidth = 46.0f;
-    float playButtonWidth = 84.0f;
-    float toolbarSquare = 38.0f;
-    float buildButtonWidth = 120.0f;
+    float toolStripButton = 34.0f; // Scene view tool strip (max)
+    // Top bar widths and breakpoints
+    float segmentWidth = 36.0f;
+    float playButtonWidth = 66.0f;
+    float searchWidth = 240.0f;
+    float searchWidthCompact = 168.0f;
+    float windowButtonWidth = 46.0f;   // minimize / maximize / close (Windows, Linux)
+    float topBarCompactWidth = 1200.0f; // below: no scene name, shorter search
+    float topBarNarrowWidth = 900.0f;   // below: search icon, target status dot only
     // Spacing
     float unit = 4.0f;
     float panelGap = 6.0f;

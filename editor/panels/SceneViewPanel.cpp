@@ -365,7 +365,7 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         const int rows = 6; // 2D: six tools; 3D: five tools plus the LOC label
         const float stripTop = min.y + pad + h + 14.0f;
         const float stripRoom = (max.y - pad - h - 10.0f) - stripTop;
-        const float bw = ImClamp((stripRoom - 12.0f) / static_cast<float>(rows), 22.0f, m.toolbarSquare - 4.0f);
+        const float bw = ImClamp((stripRoom - 12.0f) / static_cast<float>(rows), 22.0f, m.toolStripButton);
         static constexpr std::array<const char*, 6> tools3D = {icons::kPointer, icons::kMove, icons::kRotate,
                                                                icons::kScale, icons::kSquareDashed, nullptr};
         static constexpr std::array<const char*, 6> tips3D = {"Select (Q)", "Move (W)", "Rotate (E)", "Scale (R)",

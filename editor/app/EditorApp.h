@@ -1,6 +1,8 @@
 #pragma once
 
 #include "EditorContext.h"
+
+#include <imgui_internal.h>
 #include "ImGuiBackend.h"
 #include "SystemInfo.h"
 
@@ -14,11 +16,13 @@
 #include <ayana/render/TextureCache.h>
 #include <ayana/rhi/Device.h>
 #include "EditorCommands.h"
+#include "Layouts.h"
 
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scripting/ScriptSystem.h>
 #include <ayana/scene/Scene.h>
 
+#include <array>
 #include <memory>
 #include <optional>
 #include <string>
@@ -48,7 +52,12 @@ struct EditorOptions {
     bool debugPlay = false;              // --debug-play: Play, let crates fall, Stop, log positions
     bool play = false;                   // --play: enter Play mode on startup (for screenshots)
     bool mute = false;                   // --mute (implied by --frames: scripted runs stay quiet)
+    bool customChrome = false;           // --chrome custom: borderless window + our own window buttons
+                                         // (the Windows / Linux top bar; default there)
+    std::string layout;                  // --layout <name>: start with this layout preset
     bool debugEdit = false;              // --debug-edit: scripted picking, gizmo drags, undo, edit commands
+    bool debugLayouts = false;           // --debug-layouts: panel toggles, presets, save / load a layout
+    int debugTopBarLevel = -1;           // --debug-topbar-level <0..3>: force a responsive level (screenshots)
 
     static EditorOptions parse(int argc, char** argv);
 };
@@ -66,11 +75,21 @@ public:
 private:
     void frame(f32 dt);
     void drawUi();
-    void drawTitleBar();
-    void drawToolbar();
+    void drawTopBar();
+    void drawWindowButtons(ImVec2 topRight, std::vector<ImRect>& controls);
+    void drawLayoutDialogs();
+    void requestLayout(const std::string& name);
+    void saveCurrentLayoutAs(const std::string& name);
+    // Panel areas around the viewport: 0 left, 1 bottom, 2 right (-1: center / floating).
+    int panelArea(const Panel& panel) const;
+    void assignHiddenPanels();
+    bool panelAreaVisible(int area) const;
+    void togglePanelArea(int area);
+    std::vector<std::string> panelIds() const;
+    std::vector<std::string> closedPanelIds() const;
     void drawStatusBar();
     void drawDockSpace();
-    void buildDefaultLayout(ImGuiID dockspace, ImVec2 size);
+
     void renderFrame();
     void renderThumbnails(rhi::CommandList& cmd);
     void updateWindowMinimumSize(ImVec2 dockMin);
@@ -86,6 +105,7 @@ private:
     void debugDragSplitter(u64 frame);
     void debugPlay(u64 frame);
     void debugEdit(u64 frame);
+    void debugLayouts(u64 frame);
     void debugPaint(u64 frame);
     void applyTheme(ThemeMode mode);
     std::vector<platform::MenuItem> buildMenuModel();
@@ -94,6 +114,8 @@ private:
     void frameSelected();
     void newScene();
     std::vector<platform::MenuItem> createMenuItems(bool asChildOfSelection);
+    std::vector<platform::MenuItem> layoutMenu();
+    void rebuildMenus(); // after the list of saved layouts changes
     void showAbout();
     void loadSettings();
     void saveSettings() const;
@@ -138,7 +160,21 @@ private:
     std::vector<platform::Event> m_events;
     std::vector<platform::MenuItem> m_menus;
     bool m_nativeMenus = false;      // menus live in the OS menu bar (macOS)
-    bool m_integratedTitle = false;  // content extends under a transparent title bar
+    bool m_integratedTitle = false;  // content extends under a transparent title bar (macOS)
+    bool m_customChrome = false;     // borderless window, the editor draws the window buttons
+    bool m_focusSearch = false;      // Cmd/Ctrl+K
+    ImRect m_searchRect;
+    float m_menusWidth = 520.0f;     // inline menus, measured each frame (custom chrome)
+    ImGuiID m_dockspace = 0;
+    LayoutStore m_layoutStore;
+    std::string m_currentLayout = "Default";
+    std::string m_pendingLayout;     // applied by drawDockSpace() on the next frame
+    std::array<std::vector<std::string>, 3> m_hiddenPanels; // closed by the left/bottom/right toggles
+    bool m_openSaveLayout = false, m_openManageLayouts = false;
+    char m_layoutName[64] = {};
+    std::string m_renamingLayout;
+    std::vector<std::string> m_focusPanels; // selected tabs of a freshly applied layout
+    bool m_assignHiddenPanels = false;      // after a layout: closed panels of empty areas -> toggles
     bool m_searchActivated = false;  // for --debug-click-search
 
     GitStatus m_git;

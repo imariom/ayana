@@ -51,7 +51,11 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-play") o.debugPlay = true;
         else if (a == "--play") o.play = true;
         else if (a == "--mute") o.mute = true;
+        else if (a == "--chrome") o.customChrome = std::string_view(next()) == "custom";
+        else if (a == "--layout") o.layout = next();
         else if (a == "--debug-edit") o.debugEdit = true;
+        else if (a == "--debug-layouts") o.debugLayouts = true;
+        else if (a == "--debug-topbar-level") o.debugTopBarLevel = std::atoi(next());
         else if (a == "--project") o.projectPath = next();
         else if (a == "--assets-folder") o.assetsFolder = next();
         else if (a == "--view") o.start2D = std::string_view(next()) == "2d";
@@ -112,6 +116,10 @@ bool EditorApp::init() {
     wd.height = m_options.height > 0 ? m_options.height : 900;
     wd.maximized = m_options.screenshotPath.empty() && m_options.width == 0;
     wd.surface = backend->surface;
+#if !defined(__APPLE__)
+    m_options.customChrome = true; // Windows / Linux: borderless window, our own top bar and window buttons
+#endif
+    wd.borderless = m_options.customChrome;
     m_window = m_platform->createWindow(wd);
     if (!m_window) return false;
 
@@ -136,7 +144,12 @@ bool EditorApp::init() {
     m_settingsDir = userSettingsDir();
     m_iniPath = m_settingsDir + "editor-layout.ini";
     io.IniFilename = m_options.defaultLayout ? nullptr : m_iniPath.c_str();
+    m_layoutStore.open(m_settingsDir + "layouts");
     loadSettings();
+    if (!m_options.layout.empty()) {
+        m_currentLayout = m_options.layout;
+        m_pendingLayout = m_options.layout; // --layout: rebuild even when an ini exists
+    }
     if (m_options.theme) setTheme(*m_options.theme);
     else setTheme(theme().mode);
     loadFonts();
@@ -170,7 +183,7 @@ bool EditorApp::init() {
     m_ctx.timer = &m_timer;
     m_ctx.targetLabel = std::format("macOS · {}", rhi::toString(m_device->info().backend));
     m_ctx.setTheme = [this](ThemeMode mode) { applyTheme(mode); };
-    m_ctx.resetLayout = [this] { m_resetLayout = true; };
+    m_ctx.resetLayout = [this] { requestLayout(m_currentLayout); };
     m_ctx.requestQuit = [this] { m_running = false; };
     for (const scene::Entity& e : m_scene.entities())
         if (e.meshRenderer) {
@@ -194,9 +207,11 @@ bool EditorApp::init() {
                                                          SizeLimits{{300.0f, 150.0f}, {FLT_MAX, 640.0f}}));
 
     // macOS: content under a transparent title bar + native menu bar (like VS Code).
-    m_integratedTitle = m_window->setIntegratedTitleBar(metrics().titleBarHeight);
+    // Windows / Linux: borderless window; the top bar has the menus and window buttons.
+    if (m_options.customChrome) m_customChrome = m_window->setCustomChrome();
+    else m_integratedTitle = m_window->setIntegratedTitleBar(metrics().topBarHeight);
 #if defined(__APPLE__)
-    m_nativeMenus = m_options.nativeMenus;
+    m_nativeMenus = m_options.nativeMenus && !m_options.customChrome;
 #endif
     m_menus = buildMenuModel();
     if (m_nativeMenus) {
@@ -221,7 +236,9 @@ int EditorApp::run() {
         if (m_options.debugClickSearch && n == 20) {
             // Click the middle of the title-bar search field through the OS event path.
             const ImGuiViewport* vp = ImGui::GetMainViewport();
-            m_window->postTestClick(vp->Size.x * 0.5f, metrics().titleBarHeight * 0.5f);
+            (void)vp;
+            m_window->postTestClick(m_searchRect.GetCenter().x - ImGui::GetMainViewport()->Pos.x,
+                                    metrics().topBarHeight * 0.5f);
         }
         if (m_options.debugDockSizes && n == 10) {
             // Try to make the side panels absurdly large / small; constraints must win.
@@ -352,6 +369,7 @@ void EditorApp::loadSettings() {
     while (std::getline(f, line)) {
         if (line == "theme=light") setTheme(ThemeMode::Light);
         else if (line == "theme=dark") setTheme(ThemeMode::Dark);
+        else if (line.rfind("layout=", 0) == 0 && !m_options.defaultLayout) m_currentLayout = line.substr(7);
     }
 }
 
@@ -359,6 +377,7 @@ void EditorApp::saveSettings() const {
     if (m_settingsDir.empty() || !m_options.screenshotPath.empty()) return;
     std::ofstream f(m_settingsDir + "editor-settings.txt");
     f << "theme=" << toString(theme().mode) << "\n";
+    f << "layout=" << m_currentLayout << "\n";
 }
 
 void EditorApp::applyTheme(ThemeMode mode) {
@@ -418,6 +437,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugDragSplitter) debugDragSplitter(m_timer.frameIndex());
     if (m_options.debugPaint) debugPaint(m_timer.frameIndex());
     if (m_options.debugEdit) debugEdit(m_timer.frameIndex());
+    if (m_options.debugLayouts) debugLayouts(m_timer.frameIndex());
     ImGui::NewFrame();
     drawUi();
     m_commands.endFrame();
@@ -554,11 +574,11 @@ void EditorApp::stepFrame() {
 
 void EditorApp::drawUi() {
     dispatchMenuShortcuts();
-    drawTitleBar();
-    drawToolbar();
+    drawTopBar();
     if (m_ctx.playing) drawPlayBanner();
     drawStatusBar();
     drawDockSpace();
+    drawLayoutDialogs();
     if (m_ctx.playing) drawPlayFrame();
 }
 
@@ -611,176 +631,6 @@ void EditorApp::drawPlayFrame() {
     ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::GetForegroundDrawList(vp)->AddRect(vp->Pos, {vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y},
                                                colors().playTint.u32(), 0.0f, 2.0f);
-}
-
-namespace {
-
-
-void drawLogo(ImDrawList* dl, ImVec2 pos, float size) {
-    const ThemeColors& c = colors();
-    // "A" mark: accent triangle with a light crossbar (logo.crossbar).
-    const ImVec2 a{pos.x + size * 0.5f, pos.y};
-    const ImVec2 b{pos.x, pos.y + size};
-    const ImVec2 d{pos.x + size, pos.y + size};
-    dl->AddTriangleFilled(a, b, d, c.accent.u32());
-    const ImVec2 hole0{pos.x + size * 0.5f, pos.y + size * 0.42f};
-    dl->AddTriangleFilled(hole0, {pos.x + size * 0.28f, pos.y + size}, {pos.x + size * 0.72f, pos.y + size},
-                          colors().bgWindow.u32());
-    dl->AddLine({pos.x + size * 0.18f, pos.y + size * 0.74f}, {pos.x + size * 0.82f, pos.y + size * 0.74f},
-                c.logoCrossbar.u32(), 2.0f);
-}
-
-ImVec2 toLocal(ImVec2 p) {
-    const ImVec2 o = ImGui::GetMainViewport()->Pos;
-    return {p.x - o.x, p.y - o.y};
-}
-
-} // namespace
-
-// Title row (STYLE.md: logo · menus · centered search · project · avatar).
-// On macOS the menus live in the system menu bar and the row sits under a
-// transparent title bar next to the window buttons, like VS Code: no logo,
-// no menus, search centered on the window.
-void EditorApp::drawTitleBar() {
-    const ThemeColors& c = colors();
-    const ThemeMetrics& m = metrics();
-    ImGuiViewport* vp = ImGui::GetMainViewport();
-    const bool imguiMenus = !m_nativeMenus;
-    const float barH = m.titleBarHeight;
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {12.0f, (barH - m.fontMenu) * 0.5f});
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0f, 0.0f});
-    const ImU32 barBg = m_ctx.playing ? c.playChrome.u32() : c.bgWindow.u32();
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, barBg);
-    ImGui::PushStyleColor(ImGuiCol_MenuBarBg, barBg);
-    ImGui::PushFont(fonts().regular, m.fontMenu);
-    const bool open = ImGui::BeginViewportSideBar("##TitleBar", vp, ImGuiDir_Up, barH,
-                                                  kBarFlags | (imguiMenus ? ImGuiWindowFlags_MenuBar : 0));
-    ImGui::PopStyleVar(3);
-    ImGui::PopStyleColor(2);
-    if (open) {
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        const ImVec2 origin = ImGui::GetWindowPos();
-        const float cy = origin.y + barH * 0.5f;
-        float contentLeft = origin.x + m_window->titleBarLeftInset();
-
-        if (imguiMenus && ImGui::BeginMenuBar()) {
-            const float lx = ImMax(origin.x + 20.0f, contentLeft);
-            drawLogo(dl, {lx, cy - m.logoSize * 0.5f}, m.logoSize);
-            const ImVec2 ws = ui::textSize(fonts().heading, m.fontLogo, "Ayana");
-            ui::drawText(dl, fonts().heading, m.fontLogo, {lx + m.logoSize + 10.0f, IM_ROUND(cy - ws.y * 0.5f)},
-                         c.textPrimary.u32(), "Ayana");
-            ImGui::SetCursorScreenPos({lx + m.logoSize + 10.0f + ws.x + 26.0f,
-                                       IM_ROUND(cy - m.fontMenu * 0.5f - ImGui::GetStyle().FramePadding.y)});
-            ImGui::PushStyleColor(ImGuiCol_Text, c.textPrimary.u32());
-            drawImGuiMenus();
-            ImGui::PopStyleColor();
-            contentLeft = ImGui::GetCursorScreenPos().x;
-            ImGui::EndMenuBar();
-        }
-
-        // The rest of the row lives outside the menu bar's clip rect.
-        ImGui::PushClipRect(origin, {origin.x + vp->Size.x, origin.y + barH}, false);
-
-        // Right: project · scene, avatar.
-        const float right = origin.x + vp->Size.x - 16.0f;
-        const float avatarR = m.avatarSize * 0.5f;
-        const ImVec2 ac{right - avatarR, cy};
-        dl->AddCircleFilled(ac, avatarR, c.accent.u32(), 32);
-        const ImVec2 is = ui::textSize(fonts().semibold, m.fontCaption + 0.5f, "AY");
-        ui::drawText(dl, fonts().semibold, m.fontCaption + 0.5f, {IM_ROUND(ac.x - is.x * 0.5f), IM_ROUND(ac.y - is.y * 0.5f)},
-                     c.onAccent.u32(), "AY");
-        const std::string proj = m_ctx.projectName + " · " + m_ctx.sceneFile;
-        const ImVec2 ps = ui::textSize(fonts().regular, m.fontMenu, proj);
-        const float projX = right - avatarR * 2.0f - 14.0f - ps.x;
-        ui::drawText(dl, fonts().regular, m.fontMenu, {projX, IM_ROUND(cy - ps.y * 0.5f)}, c.textPrimary.u32(), proj);
-
-        // Search (command palette entry point): centered on the window when
-        // there is room, otherwise between the left content and the project name.
-        const float searchH = m.fieldHeight;
-        float searchW = ImMin(440.0f, vp->Size.x * 0.34f);
-        float sx = origin.x + (vp->Size.x - searchW) * 0.5f;
-        if (imguiMenus || sx < contentLeft + 24.0f) sx = ImMax(sx, contentLeft + 60.0f);
-        searchW = ImMin(searchW, projX - 32.0f - sx);
-        ImRect searchRect;
-        if (searchW > 160.0f) {
-            ImGui::SetCursorScreenPos({sx, cy - searchH * 0.5f});
-            ImGui::PushFont(fonts().regular, m.fontUi + 0.5f);
-            ui::searchField("##globalsearch", m_search, sizeof(m_search), "Search assets, objects, commands...", searchW,
-                            searchH, m_nativeMenus ? "⌘ K" : "Ctrl K");
-            ImGui::PopFont();
-            searchRect = ImRect({sx, cy - searchH * 0.5f}, {sx + searchW, cy + searchH * 0.5f});
-            if (GImGui->ActiveId == ImGui::GetID("##globalsearch")) m_searchActivated = true;
-        }
-
-        if (m_integratedTitle) {
-            // Everything in the row drags the window except the controls.
-            const ImVec2 s0 = toLocal(searchRect.Min), s1 = toLocal(searchRect.Max);
-            const ImVec2 a0 = toLocal({ac.x - avatarR, ac.y - avatarR});
-            std::vector<platform::RectF> controls = {{s0.x, s0.y, s1.x - s0.x, s1.y - s0.y},
-                                                     {a0.x, a0.y, avatarR * 2, avatarR * 2}};
-            if (imguiMenus) controls.push_back({0.0f, 0.0f, toLocal({contentLeft, 0}).x, barH}); // logo + menus
-            m_window->setTitleBarDragRegion({0.0f, 0.0f, vp->Size.x, barH}, controls);
-        }
-        ImGui::PopClipRect();
-    }
-    ImGui::PopFont();
-    ImGui::End();
-}
-
-void EditorApp::drawToolbar() {
-    const ThemeColors& c = colors();
-    const ThemeMetrics& m = metrics();
-    ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {m.windowPadding * 2.0f, (m.toolbarHeight - m.toolbarControl) * 0.5f});
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, m_ctx.playing ? c.playChrome.u32() : c.bgWindow.u32());
-    const bool open = ImGui::BeginViewportSideBar("##Toolbar", vp, ImGuiDir_Up, m.toolbarHeight, kBarFlags);
-    ImGui::PopStyleColor();
-    ImGui::PopStyleVar(2);
-    if (open) {
-        const float h = m.toolbarControl;
-        const ImVec2 origin = ImGui::GetCursorScreenPos();
-        ui::dropdownChip("##layout", nullptr, "Layout: Default", h, c.bgPanel.u32(), c.borderControl.u32(),
-                         m.radiusButton, m.layoutChipWidth);
-        ImGui::SameLine(0.0f, 16.0f);
-        static constexpr std::array<const char*, 2> dims = {"3D", "2D"};
-        ui::segmented("##dim", dims, m_ctx.dimension, h, m.segmentWidth);
-
-        // Center: Play, Pause, Step
-        const float playW = m.playButtonWidth, sq = m.toolbarSquare, gap = 6.0f;
-        const float groupW = playW + gap + sq + gap + sq;
-        ImGui::SetCursorScreenPos({vp->Pos.x + (vp->Size.x - groupW) * 0.5f, origin.y});
-        if (ui::primaryButton("##play", m_ctx.playing ? icons::kSquare : icons::kPlay, m_ctx.playing ? "Stop" : "Play",
-                              {playW, h}))
-            m_ctx.playing ? stop() : play();
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s (%s)", m_ctx.playing ? "Stop" : "Play", m_nativeMenus ? "⌘P" : "Ctrl+P");
-        ImGui::SameLine(0.0f, gap);
-        if (ui::secondaryButton("##pause", icons::kPause, "", {sq, h}, !m_ctx.playing)) togglePause();
-        if (m_ctx.paused) { // pressed state
-            const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
-            ImGui::GetWindowDrawList()->AddRect(a, b, c.accent.u32(), m.radiusButton, 2.0f);
-        }
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Pause (%s)", m_nativeMenus ? "⇧⌘P" : "Ctrl+Shift+P");
-        ImGui::SameLine(0.0f, gap);
-        if (ui::secondaryButton("##step", icons::kStepForward, "", {sq, h})) stepFrame();
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Step Frame (%s)", m_nativeMenus ? "⌥⌘P" : "Ctrl+Alt+P");
-
-        // Right: target + Build & Run
-        const float buildW = m.buildButtonWidth;
-        const std::string target = "Target: " + m_ctx.targetLabel;
-        const float targetW = ui::textSize(fonts().regular, m.fontUi + 0.5f, target).x + 76.0f;
-        const float right = vp->Pos.x + vp->Size.x - m.windowPadding * 2.0f;
-        ImGui::SetCursorScreenPos({right - buildW - 12.0f - targetW, origin.y});
-        const ImVec2 tp = ImGui::GetCursorScreenPos();
-        ui::dropdownChip("##target", nullptr, std::string("     ") + target, h, c.bgPanel.u32(), c.borderControl.u32(),
-                         m.radiusButton, targetW);
-        ImGui::GetWindowDrawList()->AddCircleFilled({tp.x + 20.0f, tp.y + h * 0.5f}, 4.5f, c.statusOk.u32());
-        ImGui::SameLine(0.0f, 12.0f);
-        if (ui::secondaryButton("##build", icons::kHammer, "Build & Run", {buildW, h}))
-            log::info("Build & Run arrives with the packaging pipeline (M5)");
-    }
-    ImGui::End();
 }
 
 void EditorApp::drawStatusBar() {
@@ -844,55 +694,6 @@ void EditorApp::drawStatusBar() {
         rightItem(git, icons::kGitBranch, false);
     }
     ImGui::End();
-}
-
-void EditorApp::buildDefaultLayout(ImGuiID dockspace, ImVec2 size) {
-    const ThemeMetrics& m = metrics();
-    ImGui::DockBuilderRemoveNode(dockspace);
-    ImGui::DockBuilderAddNode(dockspace, ImGuiDockNodeFlags_DockSpace);
-    ImGui::DockBuilderSetNodeSize(dockspace, size);
-    ImGuiID left = 0, top = 0, center = 0, assets = 0;
-    const ImGuiID inspector =
-        ImGui::DockBuilderSplitNode(dockspace, ImGuiDir_Right, m.inspectorWidth / size.x, nullptr, &left);
-    const ImGuiID bottom = ImGui::DockBuilderSplitNode(left, ImGuiDir_Down, m.bottomDockHeight / size.y, nullptr, &top);
-    const ImGuiID hierarchy =
-        ImGui::DockBuilderSplitNode(top, ImGuiDir_Left, m.hierarchyWidth / (size.x - m.inspectorWidth), nullptr, &center);
-    const ImGuiID console = ImGui::DockBuilderSplitNode(bottom, ImGuiDir_Right, 1.0f - m.assetsShare, nullptr, &assets);
-    auto dock = [&](const char* id, ImGuiID node) {
-        for (auto& p : m_panels)
-            if (std::string_view(p->id()) == id) ImGui::DockBuilderDockWindow(p->windowId().c_str(), node);
-    };
-    // Pre-select a tab in a node (same ID scheme ImGui uses for docked window tabs).
-    auto select = [&](const char* id, ImGuiID node) {
-        for (auto& p : m_panels)
-            if (std::string_view(p->id()) == id)
-                if (ImGuiDockNode* n = ImGui::DockBuilderGetNode(node))
-                    n->SelectedTabId = ImHashStr("#TAB", 4, ImHashStr(p->windowId().c_str()));
-    };
-    if (!m_options.debugFloating) dock("Hierarchy", hierarchy); // debug: leave it as a lone floating window
-    dock("Scene", center);
-    dock("Game", center);
-    dock("Animation", center);
-    dock("Inspector", inspector);
-    dock("Assets", assets);
-    dock("TilePalette", assets);
-    dock("Console", console);
-    dock("Profiler", console);
-    select("Scene", center);
-    select("Console", console);
-    select("Assets", assets);
-    ImGui::DockBuilderFinish(dockspace);
-
-    if (m_options.debugFloating) {
-        // A floating dock node with two panels, plus Hierarchy as a lone floating window.
-        const ImGuiID floating = ImGui::DockBuilderAddNode(0, ImGuiDockNodeFlags_None);
-        const ImVec2 o = ImGui::GetMainViewport()->Pos;
-        ImGui::DockBuilderSetNodePos(floating, {o.x + 420.0f, o.y + 240.0f});
-        ImGui::DockBuilderSetNodeSize(floating, {420.0f, 320.0f});
-        dock("Assets", floating);
-        dock("Profiler", floating);
-        ImGui::DockBuilderFinish(floating);
-    }
 }
 
 void EditorApp::debugPlay(u64 frame) {
@@ -1147,10 +948,9 @@ void EditorApp::logDockSizes() const {
 
 void EditorApp::updateWindowMinimumSize(ImVec2 dockMin) {
     const ThemeMetrics& m = metrics();
-    // The toolbar needs ~980 pt; the dock tree needs its panels' minimums.
-    const float w = ImMax(980.0f, dockMin.x + m.windowPadding * 2.0f);
-    const float h = ImMax(560.0f, dockMin.y + m.titleBarHeight + m.toolbarHeight + m.statusBarHeight +
-                                      m.panelGap * 0.5f + m.windowPadding);
+    // The top bar needs ~760 pt in its narrow form; the dock tree needs its panels' minimums.
+    const float w = ImMax(760.0f, dockMin.x + m.windowPadding * 2.0f);
+    const float h = ImMax(520.0f, dockMin.y + m.topBarHeight + m.statusBarHeight + m.panelGap * 0.5f + m.windowPadding);
     const auto wi = static_cast<i32>(std::ceil(w));
     const auto hi = static_cast<i32>(std::ceil(h));
     if (wi == m_minWindowW && hi == m_minWindowH) return;
@@ -1176,11 +976,40 @@ void EditorApp::drawDockSpace() {
     ImGui::PopStyleVar(3);
 
     const ImGuiID dockspace = ImGui::GetID("MainDockSpace");
-    if (m_resetLayout || (!m_layoutBuilt && ImGui::DockBuilderGetNode(dockspace) == nullptr)) {
-        for (auto& p : m_panels) p->open = true;
-        buildDefaultLayout(dockspace, size);
+    m_dockspace = dockspace;
+    if (!m_layoutBuilt && ImGui::DockBuilderGetNode(dockspace) == nullptr && m_pendingLayout.empty())
+        m_pendingLayout = m_currentLayout; // first run (no saved ini): build the current preset
+    if (!m_pendingLayout.empty()) {
+        std::optional<Layout> layout = m_layoutStore.load(m_pendingLayout);
+        if (!layout) {
+            log::warn("Layout '{}' not found; using Default", m_pendingLayout);
+            layout = builtinLayout("Default");
+        }
+        for (auto& p : m_panels)
+            p->open = std::find(layout->closed.begin(), layout->closed.end(), p->id()) == layout->closed.end();
+        applyLayout(*layout, dockspace, size, panelIds());
+        if (m_options.debugFloating) {
+            // Floating chrome check: Assets + Profiler in a floating node, Hierarchy alone in another.
+            const ImVec2 o = ImGui::GetMainViewport()->Pos;
+            const ImGuiID floating = ImGui::DockBuilderAddNode(0, ImGuiDockNodeFlags_None);
+            ImGui::DockBuilderSetNodePos(floating, {o.x + 420.0f, o.y + 240.0f});
+            ImGui::DockBuilderSetNodeSize(floating, {420.0f, 320.0f});
+            ImGui::DockBuilderDockWindow("###Assets", floating);
+            ImGui::DockBuilderDockWindow("###Profiler", floating);
+            ImGui::DockBuilderFinish(floating);
+            const ImGuiID lone = ImGui::DockBuilderAddNode(0, ImGuiDockNodeFlags_None);
+            ImGui::DockBuilderSetNodePos(lone, {o.x + 80.0f, o.y + 180.0f});
+            ImGui::DockBuilderSetNodeSize(lone, {280.0f, 360.0f});
+            ImGui::DockBuilderDockWindow("###Hierarchy", lone);
+            ImGui::DockBuilderFinish(lone);
+        }
+        m_currentLayout = layout->name;
+        for (auto& h : m_hiddenPanels) h.clear();
+        m_focusPanels = selectedPanels(*layout);
+        m_assignHiddenPanels = true;
         m_focusFrames = 2;
-        m_resetLayout = false;
+        m_pendingLayout.clear();
+        saveSettings();
     }
     m_layoutBuilt = true;
 
@@ -1196,6 +1025,10 @@ void EditorApp::drawDockSpace() {
     pushDockChromeStyle();
     ImGui::PushStyleColor(ImGuiCol_WindowBg, colors().bgWindow.u32()); // splitter background
     ImGui::DockSpace(dockspace, {0.0f, 0.0f}, ImGuiDockNodeFlags_NoWindowMenuButton | ImGuiDockNodeFlags_NoCloseButton);
+    if (m_assignHiddenPanels) { // node positions are known once DockSpace() laid the tree out
+        assignHiddenPanels();
+        m_assignHiddenPanels = false;
+    }
     ImGui::PopStyleColor();
     popDockChromeStyle();
 
@@ -1230,10 +1063,7 @@ void EditorApp::drawDockSpace() {
     // Newly created windows grab focus; select the default tabs explicitly.
     if (m_focusFrames > 0) {
         --m_focusFrames;
-        for (auto& p : m_panels) {
-            const std::string_view id = p->id();
-            if (id == "Console" || id == "Scene" || id == "Assets") ImGui::SetWindowFocus(p->windowId().c_str());
-        }
+        for (const std::string& id : m_focusPanels) ImGui::SetWindowFocus(("###" + id).c_str());
     }
 }
 

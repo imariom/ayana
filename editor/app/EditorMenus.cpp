@@ -86,7 +86,8 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                  item("Delete", "Del", [this] { m_commands.deleteSelected(); }, withSelection), sep(),
                  later("Select All", "Mod+A"),
                  item("Frame Selected", "F", [this] { frameSelected(); }, withSelection),
-                 item("Find in Scene...", "Mod+F", [this] { m_ctx.findRequest = true; }, editing)}));
+                 item("Find in Scene...", "Mod+F", [this] { m_ctx.findRequest = true; }, editing),
+                 item("Search...", "Mod+K", [this] { m_focusSearch = true; })}));
     // Assets
     menus.push_back(submenu("Assets", {later("Import...", "Mod+I"), later("Reimport"), later("Reimport All"), sep(),
                                        later("Create Material"), later("Create Prefab"), later("Create Scene"), sep(),
@@ -108,13 +109,16 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                             item("Colliders", {}, [this] { m_ctx.showColliders = !m_ctx.showColliders; }, {},
                                  [this] { return m_ctx.showColliders; })}),
          item("Grid", "G", [this] { m_ctx.showGrid = !m_ctx.showGrid; }, notTyping(), [this] { return m_ctx.showGrid; }),
-         later("Snap Settings..."), sep(), later("Focus Mode", "Mod+Shift+F"), later("Fullscreen Panel", "Shift+Space"),
-         sep(),
+         later("Snap Settings..."), sep(),
+         submenu("Layout", layoutMenu()),
+         item("Left Panels", "Mod+1", [this] { togglePanelArea(0); }, {}, [this] { return panelAreaVisible(0); }),
+         item("Bottom Panels", "Mod+2", [this] { togglePanelArea(1); }, {}, [this] { return panelAreaVisible(1); }),
+         item("Right Panels", "Mod+3", [this] { togglePanelArea(2); }, {}, [this] { return panelAreaVisible(2); }),
+         later("Focus Mode", "Mod+Shift+F"), later("Fullscreen Panel", "Shift+Space"), sep(),
          submenu("Theme", {item("Dark", {}, [this] { applyTheme(ThemeMode::Dark); }, {},
                                 [] { return theme().mode == ThemeMode::Dark; }),
                            item("Light", {}, [this] { applyTheme(ThemeMode::Light); }, {},
-                                [] { return theme().mode == ThemeMode::Light; })}),
-         item("Reset Layout", {}, [this] { m_resetLayout = true; })}));
+                                [] { return theme().mode == ThemeMode::Light; })})}));
     // Run
     menus.push_back(submenu("Run", {item("Play", "Mod+P", [this] { m_ctx.playing ? stop() : play(); }, {},
                                          [this] { return m_ctx.playing; }),
@@ -125,12 +129,13 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                                     later("Simulate Physics"), later("Hot Reload Scripts"), sep(),
                                     later("Attach Debugger", "F5")}));
     // Build
-    menus.push_back(submenu("Build", {later("Build & Run", "Mod+B"), later("Build Settings...", "Mod+Shift+B"),
+    menus.push_back(submenu("Build", {item("Build & Run", "Mod+B",
+                                           [] { log::info("Build & Run arrives with the packaging pipeline (M5)"); }), later("Build Settings...", "Mod+Shift+B"),
                                       later("Cook Content"), sep(), later("Platform"), later("Package for Store..."), sep(),
                                       later("Clean Build Cache"), later("Open Build Folder")}));
     // Window: layouts + one toggle per panel
     {
-        std::vector<MenuItem> window = {submenu("Layouts", {item("Default", {}, [this] { m_resetLayout = true; })}), sep()};
+        std::vector<MenuItem> window;
         for (auto& p : m_panels) {
             Panel* panel = p.get();
             window.push_back(item(panel->title(), {}, [panel] { panel->open = !panel->open; }, {},
@@ -178,6 +183,39 @@ std::vector<MenuItem> EditorApp::createMenuItems(bool asChild) {
                                     }),
                                later("C++ Component"), sep(),
                                later("Visual Script Graph"), later("Shader (Slang)")})};
+}
+
+// View > Layout: the presets (Alt/Option + 1..5), the user's saved layouts, and layout commands.
+std::vector<MenuItem> EditorApp::layoutMenu() {
+    std::vector<MenuItem> items;
+    int n = 1;
+    for (const std::string& name : builtinLayoutNames()) {
+        items.push_back(item(name, "Alt+" + std::to_string(n++), [this, name] { requestLayout(name); }, {},
+                             [this, name] { return m_currentLayout == name; }));
+    }
+    const std::vector<std::string> user = m_layoutStore.userLayouts();
+    if (!user.empty()) {
+        items.push_back(sep());
+        for (const std::string& name : user)
+            items.push_back(item(name, {}, [this, name] { requestLayout(name); }, {},
+                                 [this, name] { return m_currentLayout == name; }));
+    }
+    items.push_back(sep());
+    items.push_back(item("Save Layout As...", {}, [this] { m_openSaveLayout = true; }));
+    items.push_back(item("Reset Current Layout", {}, [this] { requestLayout(m_currentLayout); }));
+    items.push_back(item("Manage Layouts...", {}, [this] { m_openManageLayouts = true; },
+                         [this] { return !m_layoutStore.userLayouts().empty(); }));
+    return items;
+}
+
+void EditorApp::rebuildMenus() {
+    m_menus = buildMenuModel();
+    if (m_nativeMenus) {
+        platform::AppMenuInfo app;
+        app.about = [this] { showAbout(); };
+        app.preferences = [] { log::info("Preferences arrive in M2 (mockup 08)"); };
+        m_platform->setNativeMenuBar(m_menus, app);
+    }
 }
 
 void EditorApp::newScene() {

@@ -36,7 +36,8 @@ bool linkButton(const char* id, std::string_view label);
 
 // --- Toggles ---
 // Segmented control (3D | 2D). Returns true when the selection changed.
-bool segmented(const char* id, std::span<const char* const> labels, int& selected, float height, float segmentWidth);
+bool segmented(const char* id, std::span<const char* const> labels, int& selected, float height, float segmentWidth,
+               float fontSize = 0.0f); // 0: fontUi + 0.5
 // Accent checkbox (16 pt).
 bool checkbox(const char* id, bool& value);
 

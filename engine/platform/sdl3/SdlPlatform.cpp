@@ -110,6 +110,29 @@ public:
     void setRelativeMouseMode(bool enabled) override { SDL_SetWindowRelativeMouseMode(m_window, enabled); }
     void* nativeWindow() const override { return m_window; }
 
+    void minimize() override { SDL_MinimizeWindow(m_window); }
+    void toggleMaximize() override {
+        if (isMaximized()) SDL_RestoreWindow(m_window);
+        else SDL_MaximizeWindow(m_window);
+    }
+    bool isMaximized() const override { return (SDL_GetWindowFlags(m_window) & SDL_WINDOW_MAXIMIZED) != 0; }
+
+    // Borderless window: SDL asks hitTest() where each press lands, so the OS
+    // moves the window from the drag region and resizes it from the edges.
+    bool setCustomChrome() override {
+        if (!(SDL_GetWindowFlags(m_window) & SDL_WINDOW_BORDERLESS)) return false;
+        m_customChrome = SDL_SetWindowHitTest(m_window, &SdlWindow::hitTest, this);
+        return m_customChrome;
+    }
+
+    void setTitleBarDragRegion(const RectF& drag, const std::vector<RectF>& interactive) override {
+#if defined(AYANA_COCOA)
+        if (m_integratedTitleBar) cocoa::setDragRegion(m_window, drag, interactive);
+#endif
+        m_drag = drag;
+        m_interactive = interactive;
+    }
+
 #if defined(AYANA_COCOA)
     bool setIntegratedTitleBar(float height) override {
         m_integratedTitleBar = cocoa::enableIntegratedTitleBar(m_window, height);
@@ -118,11 +141,10 @@ public:
     float titleBarLeftInset() const override {
         return m_integratedTitleBar ? cocoa::titleBarLeftInset(m_window) : 0.0f;
     }
-    void setTitleBarDragRegion(const RectF& drag, const std::vector<RectF>& interactive) override {
-        if (m_integratedTitleBar) cocoa::setDragRegion(m_window, drag, interactive);
-    }
     bool snapshotNativeChrome(const std::string& path) override { return cocoa::snapshotChrome(m_window, path); }
     void postTestMouse(TestMouse phase, float x, float y) override {
+        // SDL's Cocoa backend reads button positions from the real cursor: put it there first.
+        if (phase == TestMouse::Move) SDL_WarpMouseInWindow(m_window, x, y);
         cocoa::postMouse(m_window, static_cast<int>(phase), x, y);
     }
 #endif
@@ -139,9 +161,36 @@ public:
     }
 
 private:
+    static SDL_HitTestResult SDLCALL hitTest(SDL_Window* window, const SDL_Point* p, void* data) {
+        const auto* self = static_cast<const SdlWindow*>(data);
+        int w = 0, h = 0;
+        SDL_GetWindowSize(window, &w, &h);
+        const float x = static_cast<float>(p->x), y = static_cast<float>(p->y);
+        if (!self->isMaximized()) { // resize edges and corners
+            constexpr float e = 6.0f;
+            const bool l = x < e, r = x >= static_cast<float>(w) - e, t = y < e, b = y >= static_cast<float>(h) - e;
+            if (t && l) return SDL_HITTEST_RESIZE_TOPLEFT;
+            if (t && r) return SDL_HITTEST_RESIZE_TOPRIGHT;
+            if (b && l) return SDL_HITTEST_RESIZE_BOTTOMLEFT;
+            if (b && r) return SDL_HITTEST_RESIZE_BOTTOMRIGHT;
+            if (t) return SDL_HITTEST_RESIZE_TOP;
+            if (b) return SDL_HITTEST_RESIZE_BOTTOM;
+            if (l) return SDL_HITTEST_RESIZE_LEFT;
+            if (r) return SDL_HITTEST_RESIZE_RIGHT;
+        }
+        auto inside = [&](const RectF& rc) { return x >= rc.x && y >= rc.y && x < rc.x + rc.w && y < rc.y + rc.h; };
+        if (!inside(self->m_drag)) return SDL_HITTEST_NORMAL;
+        for (const RectF& rc : self->m_interactive)
+            if (inside(rc)) return SDL_HITTEST_NORMAL;
+        return SDL_HITTEST_DRAGGABLE;
+    }
+
     SDL_Window* m_window = nullptr;
     SurfaceKind m_surfaceKind = SurfaceKind::None;
     bool m_integratedTitleBar = false;
+    bool m_customChrome = false;
+    RectF m_drag;
+    std::vector<RectF> m_interactive;
 #if defined(SDL_PLATFORM_APPLE)
     SDL_MetalView m_metalView = nullptr;
 #endif
@@ -172,6 +221,7 @@ public:
         if (desc.resizable) flags |= SDL_WINDOW_RESIZABLE;
         if (desc.highDpi) flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
         if (desc.maximized) flags |= SDL_WINDOW_MAXIMIZED;
+        if (desc.borderless) flags |= SDL_WINDOW_BORDERLESS;
         if (desc.surface == SurfaceKind::MetalLayer) flags |= SDL_WINDOW_METAL;
         SDL_Window* w = SDL_CreateWindow(desc.title.c_str(), desc.width, desc.height, flags);
         if (!w) {

@@ -34,6 +34,7 @@ struct WindowDesc {
     bool resizable = true;
     bool maximized = false;
     bool highDpi = true;
+    bool borderless = false; // no OS frame: the app draws its own title bar (see setCustomChrome)
     SurfaceKind surface = SurfaceKind::None;
 };
 
@@ -62,8 +63,16 @@ public:
     // Width (points) reserved at the left of the integrated title bar for the
     // system window buttons (0 when not integrated or in fullscreen).
     virtual float titleBarLeftInset() const { return 0.0f; }
-    // Areas of the integrated title bar that move the window when dragged:
-    // `drag` minus `interactive` (buttons, fields). Updated every frame.
+    // --- Custom chrome (borderless windows, Windows/Linux): the app draws the
+    // title bar and window buttons; the platform hit-tests the drag region and
+    // the resize edges. Returns false where unsupported.
+    virtual bool setCustomChrome() { return false; }
+    virtual void minimize() {}
+    virtual void toggleMaximize() {}
+    virtual bool isMaximized() const { return false; }
+
+    // Areas of the integrated title bar / custom chrome bar that move the window
+    // when dragged: `drag` minus `interactive` (buttons, fields). Updated every frame.
     virtual void setTitleBarDragRegion(const RectF& /*drag*/, const std::vector<RectF>& /*interactive*/) {}
     // Debug aid: write the native window frame (title bar, system buttons) to a PNG.
     virtual bool snapshotNativeChrome(const std::string& /*pngPath*/) { return false; }
@@ -72,6 +81,7 @@ public:
     enum class TestMouse : u8 { Move, Down, Drag, Up };
     virtual void postTestMouse(TestMouse /*phase*/, float /*x*/, float /*y*/) {}
     void postTestClick(float x, float y) {
+        postTestMouse(TestMouse::Move, x, y); // button events report the last known cursor position
         postTestMouse(TestMouse::Down, x, y);
         postTestMouse(TestMouse::Up, x, y);
     }

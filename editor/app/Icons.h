@@ -6,6 +6,10 @@
 namespace ayana::editor::icons {
 
 inline constexpr const char* kBox = "\xee\x81\xa1";
+inline constexpr const char* kMenu = "\xee\x84\x95";
+inline constexpr const char* kPanelLeft = "\xee\x84\xaa";
+inline constexpr const char* kPanelBottom = "\xee\x90\xac";
+inline constexpr const char* kPanelRight = "\xee\x90\xb1";
 inline constexpr const char* kCuboid = "\xee\x94\xa4";
 inline constexpr const char* kNetwork = "\xee\x84\xa5";
 inline constexpr const char* kX = "\xee\x86\xb2";

@@ -101,6 +101,8 @@ tokens. Never hard-code a color in a panel.
 | `play.tint` | `#F4A46A` | `#9A4E12` |
 | `play.banner` | `#3A2A12` | `#F3DDB5` |
 | `play.chrome` | `#17130C` | `#F6E9D2` |
+| `window.close.hover` | `#C42B1C` | `#C42B1C` |
+| `window.close.hover.text` | `#FFFFFF` | `#FFFFFF` |
 
 ### Axes and gizmos (both themes)
 
@@ -121,7 +123,8 @@ Lua `#8FB8FF`, C++ `#6FD3A8`.
 | Role | Font | Size / weight |
 |---|---|---|
 | UI text | Inter | 12.5px / 400 (rows, labels), 600 for titles and active tabs |
-| Menus | Inter | 13px / 400 |
+| Menus | Inter | 13px / 400 (menu popups); 12.5px in the top bar |
+| Top bar | Inter | 12.5px / 400; project name 13px / 600 |
 | Small captions | Inter | 10.5–11.5px / 500–600 (badges, counts, types) |
 | Headings (Hub, dialogs, Preferences) | Space Grotesk | 20px section · 22–27px page · 40px "Welcome back" / 700 |
 | Logo wordmark | Space Grotesk | 19px / 700 |
@@ -142,11 +145,12 @@ rounder than 6px.
 - **Corner radius (maximum 6px):** panels 6 · tabs 6 (top corners) · buttons 6 · menus, dialogs and tag
   pills 6 · inputs 5 · chips/key caps 4 · small elements (checkboxes, progress bars, small hover
   backgrounds) 3.
-- **Heights:** title bar 46px · toolbar 48px (34px controls) · status bar 30px · panel header 36px ·
+- **Heights:** top bar 40px (28px controls) · status bar 30px · panel header 36px ·
   tab 30px · tree/list row 26px · inspector component row 30px · inputs 27px · search and command fields,
   filter chips 30px · viewport chips 27px · icon buttons 26px.
-- **Other sizes:** checkbox 16px · avatar 30px · logo mark 22px · asset tile 84px · drag grip 11px ·
-  tree indent 16px.
+- **Other sizes:** checkbox 16px · avatar 24px · logo mark 18px · asset tile 84px · drag grip 11px ·
+  tree indent 16px · top bar: Play 66px wide, 3D|2D segments 36px, search 240px (168px compact), window
+  buttons 46 × 40px.
 - **Borders:** 1px everywhere; 1px violet inset outline for selection; 2px violet outline for a selected
   asset tile.
 - **Icons:** 14px in rows and toolbars; line icons 1.8–2px stroke, or small filled glyphs for object types.
@@ -156,8 +160,7 @@ rounder than 6px.
 ## 5. Window layout (main editor)
 
 ```
-┌ Title bar: logo · menus · centered search (Ctrl K) · project name · avatar ┐
-├ Toolbar: Layout ▾ · 3D|2D · [▶ Play] [❚❚] [▶|] · Target ▾ · Build & Run     ┤
+┌ Top bar (40px): [●●●|logo menus] logo Project / Scene ▾ [3D|2D]   [▶ Play][❚❚][▶|] │ [● target ▾][⚒]   [Search ⌘K][◧][⬓][◨](AY)[– □ ×] ┐
 │ ┌Hierarchy┐ ┌Scene · Game · Animation · + ────────────┐ ┌Inspector──────┐ │
 │ │         │ │                                          │ │               │ │
 │ │         │ │            viewport                      │ │  (full height)│ │
@@ -168,14 +171,34 @@ rounder than 6px.
 ```
 
 Default sizes: Hierarchy 260px · Inspector 320px · bottom dock 240px (Assets ≈ 64%,
-Console ≈ 36%). Layout presets: Default, 2D, Animation, Scripting, Profiling.
-Layouts persist per user.
+Console ≈ 36%).
 
-**macOS title bar.** On macOS the title bar is integrated, like VS Code: the window's traffic-light
-buttons sit at the left of the 46px title row, the menus live in the system menu bar, and the row shows
-no logo or menus, only the centered search, project name and avatar. Empty space in the row drags the
-window; double-click zooms or minimizes per the system setting. On other platforms the row keeps the
-logo and the in-window menus shown above.
+**Top bar** (mockups `docs/design/mockups/topbar`, "Compact top bar"). One 40px row on `bg.window` with a
+1px `border.panel` hairline below it; controls 28px tall, 12.5px text.
+- Left: the logo, the project / scene switcher (`Sandbox` 600 · ` / ` `text.faint` · `Main.scene`
+  `text.secondary` · chevron) and the 3D | 2D segmented toggle.
+- Center (centered on the window): Play (accent, the one primary button), Pause and Step (28px icon
+  buttons; Pause shows `bg.selected` + `accent.text` while paused), a 1px separator, the run-target pill
+  (`bg.panel` + `border.control`, `status.ok` dot, label, chevron) and Build & Run as a hammer icon
+  (Cmd/Ctrl B).
+- Right: search (Cmd/Ctrl K), the left / bottom / right panel toggles (Cmd/Ctrl 1–3; a hidden area's
+  icon is `text.faint`) and the avatar.
+- **macOS (A):** the native traffic lights stay, vertically centered in the bar (close button centered
+  20px from the left, 20px apart), with the logo 30px after them. The menus live in the system menu bar.
+- **Windows / Linux (B):** borderless window; the menus sit inline after the logo with a separator before
+  the project switcher; minimize / maximize / close (46 × 40px) sit flush right, close hovers
+  `window.close.hover`. Edges resize.
+- Empty bar space drags the window; double-click maximizes / zooms.
+- **Responsive (C):** below 1200px the scene name hides and the search shortens to 168px; below 900px the
+  search becomes an icon (it opens the field in a popup) and the target shows only its status dot. If the
+  groups still don't fit (inline menus are wide), the bar steps down further on its own: first the
+  menus collapse behind a ☰ button, then the narrow form. The center group moves off the window's center
+  rather than overlap.
+
+**Layouts** (View > Layout, mockup D): Default, 2D, Animation, Scripting, Profiling (Alt/Option 1–5),
+the user's saved layouts, Save Layout As…, Reset Current Layout, Manage Layouts…. View > Left / Bottom /
+Right Panels (Cmd/Ctrl 1–3) hide and restore the panels around the viewport. The current layout and the
+saved layouts persist per user.
 
 **Panel size limits.** Panels can't be resized past these limits; dragging a splitter stops there. The
 viewport is never capped, so spare space always goes to it.
@@ -267,8 +290,8 @@ footer 58px with actions right-aligned (text → secondary → primary).
 - **Hover:** `bg.hover` on rows, icon buttons and inactive tabs.
 - **Focus:** 2px accent focus ring on keyboard focus (never on mouse click).
 - **Disabled:** 40% opacity, no hover.
-- **Play mode:** 2px `play.tint` frame around the window, title bar and toolbar
-  on `play.chrome`, a floating `play.banner` strip under the toolbar ("Playing —
+- **Play mode:** 2px `play.tint` frame around the window, the top bar
+  on `play.chrome`, a floating `play.banner` strip under the top bar ("Playing —
   Edits made now are discarded on Stop." + "Keep selected changes"), the Play
   button becomes "Stop", and LIVE labels in Hierarchy/Inspector. Values changed
   during play get an amber outline.

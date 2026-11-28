@@ -1,0 +1,371 @@
+#include "Layouts.h"
+
+#include <imgui_internal.h>
+
+#include <algorithm>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <sstream>
+#include <unordered_map>
+
+namespace ayana::editor {
+
+namespace fs = std::filesystem;
+
+bool LayoutNode::containsCentral() const {
+    if (!split) return central;
+    return (first && first->containsCentral()) || (second && second->containsCentral());
+}
+
+// --- Text format --------------------------------------------------------------------------
+//
+//   ayana-layout 1
+//   closed Profiler Animation
+//   S x second 320          split along x; the second child is 320 pt wide
+//   S y second 240
+//   S x first 260
+//   L Hierarchy Hierarchy   leaf: selected tab, then the tabs
+//   L* Scene Scene Game     "*": the central (viewport) node
+//   ...
+// Nodes are written in pre-order (split, its first child, its second child).
+
+namespace {
+
+void writeNode(std::ostringstream& out, const LayoutNode& n) {
+    if (n.split) {
+        const char* kind = n.sizeOf == LayoutNode::Size::First ? "first" : n.sizeOf == LayoutNode::Size::Second ? "second" : "ratio";
+        out << "S " << (n.axis == ImGuiAxis_X ? 'x' : 'y') << ' ' << kind << ' ' << n.size << '\n';
+        writeNode(out, *n.first);
+        writeNode(out, *n.second);
+        return;
+    }
+    out << (n.central ? "L*" : "L") << ' ' << (n.selected.empty() ? "-" : n.selected);
+    for (const std::string& p : n.panels) out << ' ' << p;
+    out << '\n';
+}
+
+bool readNode(std::istringstream& in, LayoutNode& n) {
+    std::string line;
+    while (std::getline(in, line) && line.empty()) {}
+    std::istringstream ls(line);
+    std::string tag;
+    ls >> tag;
+    if (tag == "S") {
+        char axis = 'x';
+        std::string kind;
+        ls >> axis >> kind >> n.size;
+        if (!ls) return false;
+        n.split = true;
+        n.axis = axis == 'y' ? ImGuiAxis_Y : ImGuiAxis_X;
+        n.sizeOf = kind == "first" ? LayoutNode::Size::First : kind == "second" ? LayoutNode::Size::Second : LayoutNode::Size::Ratio;
+        n.first = std::make_unique<LayoutNode>();
+        n.second = std::make_unique<LayoutNode>();
+        return readNode(in, *n.first) && readNode(in, *n.second);
+    }
+    if (tag == "L" || tag == "L*") {
+        n.central = tag == "L*";
+        ls >> n.selected;
+        if (n.selected == "-") n.selected.clear();
+        for (std::string p; ls >> p;) n.panels.push_back(p);
+        return true;
+    }
+    return false;
+}
+
+} // namespace
+
+std::string serializeLayout(const Layout& layout) {
+    std::ostringstream out;
+    out << "ayana-layout 1\n";
+    out << "closed";
+    for (const std::string& c : layout.closed) out << ' ' << c;
+    out << '\n';
+    writeNode(out, layout.root);
+    return out.str();
+}
+
+std::optional<Layout> parseLayout(const std::string& text) {
+    std::istringstream in(text);
+    std::string line;
+    if (!std::getline(in, line) || line.rfind("ayana-layout 1", 0) != 0) return std::nullopt;
+    Layout layout;
+    if (!std::getline(in, line) || line.rfind("closed", 0) != 0) return std::nullopt;
+    std::istringstream cs(line.substr(6));
+    for (std::string c; cs >> c;) layout.closed.push_back(c);
+    if (!readNode(in, layout.root) || !layout.root.containsCentral()) return std::nullopt;
+    return layout;
+}
+
+// --- Built-in presets -----------------------------------------------------------------------
+
+namespace {
+
+std::unique_ptr<LayoutNode> leaf(std::vector<std::string> panels, bool central = false) {
+    auto n = std::make_unique<LayoutNode>();
+    n->selected = panels.empty() ? std::string() : panels.front();
+    n->panels = std::move(panels);
+    n->central = central;
+    return n;
+}
+
+std::unique_ptr<LayoutNode> split(ImGuiAxis axis, LayoutNode::Size sizeOf, float size, std::unique_ptr<LayoutNode> a,
+                                  std::unique_ptr<LayoutNode> b) {
+    auto n = std::make_unique<LayoutNode>();
+    n->split = true;
+    n->axis = axis;
+    n->sizeOf = sizeOf;
+    n->size = size;
+    n->first = std::move(a);
+    n->second = std::move(b);
+    return n;
+}
+
+using S = LayoutNode::Size;
+
+} // namespace
+
+const std::vector<std::string>& builtinLayoutNames() {
+    static const std::vector<std::string> names = {"Default", "2D", "Animation", "Scripting", "Profiling"};
+    return names;
+}
+
+// STYLE.md section 5: Hierarchy 260 · Inspector 320 · bottom dock 240 (Assets ~64%, Console ~36%).
+Layout builtinLayout(const std::string& name) {
+    Layout l;
+    l.name = name;
+    auto viewport = [] { return leaf({"Scene", "Game", "Animation"}, true); };
+    std::unique_ptr<LayoutNode> root;
+    if (name == "2D") {
+        // Tile painting: the Tile Palette under the Hierarchy, Assets and Console below.
+        auto left = split(ImGuiAxis_Y, S::Ratio, 0.48f, leaf({"Hierarchy"}), leaf({"TilePalette"}));
+        auto top = split(ImGuiAxis_X, S::First, 280.0f, std::move(left), viewport());
+        auto bottom = split(ImGuiAxis_X, S::Ratio, 0.64f, leaf({"Assets"}), leaf({"Console", "Profiler"}));
+        root = split(ImGuiAxis_X, S::Second, 320.0f, split(ImGuiAxis_Y, S::Second, 220.0f, std::move(top), std::move(bottom)),
+                     leaf({"Inspector"}));
+    } else if (name == "Animation") {
+        // A tall Animation timeline under the viewport.
+        auto top = split(ImGuiAxis_X, S::First, 260.0f, leaf({"Hierarchy"}), leaf({"Scene", "Game"}, true));
+        auto bottom = split(ImGuiAxis_X, S::Ratio, 0.72f, leaf({"Animation", "Assets", "TilePalette"}),
+                            leaf({"Console", "Profiler"}));
+        root = split(ImGuiAxis_X, S::Second, 320.0f, split(ImGuiAxis_Y, S::Second, 340.0f, std::move(top), std::move(bottom)),
+                     leaf({"Inspector"}));
+    } else if (name == "Scripting") {
+        // Assets (scripts) under the Hierarchy, a tall Console under the viewport.
+        auto left = split(ImGuiAxis_Y, S::Ratio, 0.45f, leaf({"Hierarchy"}), leaf({"Assets", "TilePalette"}));
+        auto center = split(ImGuiAxis_Y, S::Second, 320.0f, viewport(), leaf({"Console", "Profiler"}));
+        root = split(ImGuiAxis_X, S::Second, 320.0f, split(ImGuiAxis_X, S::First, 280.0f, std::move(left), std::move(center)),
+                     leaf({"Inspector"}));
+    } else if (name == "Profiling") {
+        // The Profiler across the bottom, wide.
+        auto top = split(ImGuiAxis_X, S::First, 260.0f, leaf({"Hierarchy"}), viewport());
+        auto bottom = split(ImGuiAxis_X, S::Ratio, 0.7f, leaf({"Profiler", "Assets", "TilePalette"}), leaf({"Console"}));
+        root = split(ImGuiAxis_X, S::Second, 320.0f, split(ImGuiAxis_Y, S::Second, 360.0f, std::move(top), std::move(bottom)),
+                     leaf({"Inspector"}));
+    } else { // Default (mockup 01)
+        l.name = "Default";
+        auto top = split(ImGuiAxis_X, S::First, 260.0f, leaf({"Hierarchy"}), viewport());
+        auto bottom = split(ImGuiAxis_X, S::Ratio, 0.64f, leaf({"Assets", "TilePalette"}), leaf({"Console", "Profiler"}));
+        root = split(ImGuiAxis_X, S::Second, 320.0f, split(ImGuiAxis_Y, S::Second, 240.0f, std::move(top), std::move(bottom)),
+                     leaf({"Inspector"}));
+    }
+    l.root = std::move(*root);
+    return l;
+}
+
+std::vector<std::string> selectedPanels(const Layout& layout) {
+    std::vector<std::string> out;
+    std::string central;
+    std::function<void(const LayoutNode&)> walk = [&](const LayoutNode& n) {
+        if (n.split) {
+            walk(*n.first);
+            walk(*n.second);
+        } else if (!n.selected.empty()) {
+            if (n.central) central = n.selected;
+            else out.push_back(n.selected);
+        }
+    };
+    walk(layout.root);
+    if (!central.empty()) out.push_back(central);
+    return out;
+}
+
+// --- Capture / apply ------------------------------------------------------------------------
+
+namespace {
+
+std::string panelIdOf(const ImGuiWindow* w) {
+    const char* hash = w ? std::strstr(w->Name, "###") : nullptr;
+    return hash ? std::string(hash + 3) : std::string();
+}
+
+void captureNode(const ImGuiDockNode* node, LayoutNode& out,
+                 const std::unordered_map<ImGuiID, std::vector<std::string>>& closedByNode) {
+    if (node->IsSplitNode()) {
+        out.split = true;
+        out.axis = node->SplitAxis;
+        const ImGuiDockNode* a = node->ChildNodes[0];
+        const ImGuiDockNode* b = node->ChildNodes[1];
+        out.first = std::make_unique<LayoutNode>();
+        out.second = std::make_unique<LayoutNode>();
+        captureNode(a, *out.first, closedByNode);
+        captureNode(b, *out.second, closedByNode);
+        const float sa = node->SplitAxis == ImGuiAxis_X ? a->SizeRef.x : a->SizeRef.y;
+        const float sb = node->SplitAxis == ImGuiAxis_X ? b->SizeRef.x : b->SizeRef.y;
+        if (out.first->containsCentral()) {
+            out.sizeOf = LayoutNode::Size::Second;
+            out.size = sb;
+        } else if (out.second->containsCentral()) {
+            out.sizeOf = LayoutNode::Size::First;
+            out.size = sa;
+        } else {
+            out.sizeOf = LayoutNode::Size::Ratio;
+            out.size = sa + sb > 0.0f ? sa / (sa + sb) : 0.5f;
+        }
+        return;
+    }
+    out.central = node->IsCentralNode();
+    if (node->TabBar) { // tab order
+        for (const ImGuiTabItem& tab : node->TabBar->Tabs)
+            if (tab.Window) out.panels.push_back(panelIdOf(tab.Window));
+    } else {
+        for (const ImGuiWindow* w : node->Windows) out.panels.push_back(panelIdOf(w));
+    }
+    if (node->VisibleWindow) out.selected = panelIdOf(node->VisibleWindow);
+    if (const auto it = closedByNode.find(node->ID); it != closedByNode.end())
+        for (const std::string& id : it->second)
+            if (std::find(out.panels.begin(), out.panels.end(), id) == out.panels.end()) out.panels.push_back(id);
+    if (out.selected.empty() && !out.panels.empty()) out.selected = out.panels.front();
+}
+
+} // namespace
+
+Layout captureLayout(ImGuiID dockspace, const std::vector<std::string>& closedPanels) {
+    Layout layout;
+    layout.closed = closedPanels;
+    // Closed panels are not in their node's window list; they still remember the node.
+    std::unordered_map<ImGuiID, std::vector<std::string>> closedByNode;
+    for (const std::string& id : closedPanels)
+        if (const ImGuiWindow* w = ImGui::FindWindowByName(("###" + id).c_str()); w && w->DockId)
+            closedByNode[w->DockId].push_back(id);
+    if (const ImGuiDockNode* root = ImGui::DockBuilderGetNode(dockspace)) captureNode(root, layout.root, closedByNode);
+    return layout;
+}
+
+namespace {
+
+void buildNode(const LayoutNode& n, ImGuiID id, ImVec2 size, ImGuiID& centralId) {
+    if (!n.split) {
+        if (n.central) centralId = id;
+        for (const std::string& p : n.panels) ImGui::DockBuilderDockWindow(("###" + p).c_str(), id);
+        if (!n.selected.empty())
+            if (ImGuiDockNode* node = ImGui::DockBuilderGetNode(id))
+                node->SelectedTabId = ImHashStr("#TAB", 4, ImHashStr(("###" + n.selected).c_str()));
+        return;
+    }
+    const bool xAxis = n.axis == ImGuiAxis_X;
+    const float total = ImMax(1.0f, xAxis ? size.x : size.y);
+    float firstSize = n.sizeOf == LayoutNode::Size::First    ? n.size
+                      : n.sizeOf == LayoutNode::Size::Second ? total - n.size
+                                                             : total * n.size;
+    firstSize = ImClamp(firstSize, total * 0.05f, total * 0.95f);
+    ImGuiID a = 0, b = 0;
+    // The child holding the viewport must be the one DockBuilder keeps as
+    // central: split the *other* child off.
+    if (n.first->containsCentral()) {
+        const ImGuiDir dir = n.axis == ImGuiAxis_X ? ImGuiDir_Right : ImGuiDir_Down;
+        ImGui::DockBuilderSplitNode(id, dir, (total - firstSize) / total, &b, &a);
+    } else {
+        const ImGuiDir dir = n.axis == ImGuiAxis_X ? ImGuiDir_Left : ImGuiDir_Up;
+        ImGui::DockBuilderSplitNode(id, dir, firstSize / total, &a, &b);
+    }
+    ImVec2 sa = size, sb = size;
+    (xAxis ? sa.x : sa.y) = firstSize;
+    (xAxis ? sb.x : sb.y) = total - firstSize;
+    buildNode(*n.first, a, sa, centralId);
+    buildNode(*n.second, b, sb, centralId);
+}
+
+void collectPanels(const LayoutNode& n, std::vector<std::string>& out) {
+    if (n.split) {
+        collectPanels(*n.first, out);
+        collectPanels(*n.second, out);
+    } else {
+        out.insert(out.end(), n.panels.begin(), n.panels.end());
+    }
+}
+
+} // namespace
+
+void applyLayout(const Layout& layout, ImGuiID dockspace, ImVec2 size, const std::vector<std::string>& panelIds) {
+    ImGui::DockBuilderRemoveNode(dockspace);
+    ImGui::DockBuilderAddNode(dockspace, ImGuiDockNodeFlags_DockSpace);
+    ImGui::DockBuilderSetNodeSize(dockspace, size);
+    ImGuiID central = dockspace;
+    buildNode(layout.root, dockspace, size, central);
+    // Panels the layout doesn't mention (newer panels, older saved layouts) go with the viewport.
+    std::vector<std::string> placed;
+    collectPanels(layout.root, placed);
+    for (const std::string& id : panelIds)
+        if (std::find(placed.begin(), placed.end(), id) == placed.end())
+            ImGui::DockBuilderDockWindow(("###" + id).c_str(), central);
+    ImGui::DockBuilderFinish(dockspace);
+}
+
+// --- Store ----------------------------------------------------------------------------------
+
+void LayoutStore::open(std::string directory) {
+    m_dir = std::move(directory);
+    std::error_code ec;
+    fs::create_directories(m_dir, ec);
+}
+
+bool LayoutStore::isBuiltin(const std::string& name) {
+    const auto& b = builtinLayoutNames();
+    return std::find(b.begin(), b.end(), name) != b.end();
+}
+
+std::vector<std::string> LayoutStore::userLayouts() const {
+    std::vector<std::string> out;
+    std::error_code ec;
+    if (m_dir.empty()) return out;
+    for (const auto& entry : fs::directory_iterator(m_dir, ec))
+        if (entry.path().extension() == ".layout") out.push_back(entry.path().stem().string());
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+std::optional<Layout> LayoutStore::load(const std::string& name) const {
+    if (isBuiltin(name)) return builtinLayout(name);
+    std::ifstream f(fs::path(m_dir) / (name + ".layout"));
+    if (!f) return std::nullopt;
+    std::ostringstream text;
+    text << f.rdbuf();
+    auto layout = parseLayout(text.str());
+    if (layout) layout->name = name;
+    return layout;
+}
+
+bool LayoutStore::save(const Layout& layout) const {
+    if (m_dir.empty() || layout.name.empty() || isBuiltin(layout.name)) return false;
+    std::ofstream f(fs::path(m_dir) / (layout.name + ".layout"));
+    f << serializeLayout(layout);
+    return static_cast<bool>(f);
+}
+
+bool LayoutStore::remove(const std::string& name) const {
+    std::error_code ec;
+    return !isBuiltin(name) && fs::remove(fs::path(m_dir) / (name + ".layout"), ec);
+}
+
+bool LayoutStore::rename(const std::string& from, const std::string& to) const {
+    if (isBuiltin(from) || isBuiltin(to) || to.empty()) return false;
+    std::error_code ec;
+    const fs::path dst = fs::path(m_dir) / (to + ".layout");
+    if (fs::exists(dst, ec)) return false;
+    fs::rename(fs::path(m_dir) / (from + ".layout"), dst, ec);
+    return !ec;
+}
+
+} // namespace ayana::editor
