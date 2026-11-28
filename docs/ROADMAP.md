@@ -21,8 +21,9 @@ Each milestone ends with a runnable build, passing tests, and updated docs.
 * 2D renderer: sprite batching, texture atlases, orthographic camera, pixel-perfect mode, tilemaps with a Tile
   Palette and paint/erase/fill tools (mockup 05).
 * 2D physics with **Box2D v3** (`engine/physics`): rigid bodies, colliders, tilemap colliders.
-* Minimal Play / Stop in the editor (scene copied on Play, restored on Stop).
-* Lua scripting with **Luau** (`engine/scripting`), plus the Console's "Run Lua" prompt and script hot reload.
+* Minimal Play / Stop in the editor (scene copied on Play, restored on Stop). ✅
+* Editing: picking, Move/Rotate/Scale gizmos, Hierarchy drag and drop, edit commands, snapshot undo (D-020). ✅
+* Lua scripting with **Luau** (`engine/scripting`), plus the Console's "Run Lua" prompt and script hot reload. ✅
 * Audio with **miniaudio** (`engine/audio`).
 * glTF static mesh import via **cgltf**.
 * A small 2D platformer sample built from all of the above.
@@ -34,7 +35,7 @@ Each milestone ends with a runnable build, passing tests, and updated docs.
 * ECS with code-generated reflection (`tools/`). It replaces `engine/scene` and drives serialization, the
   Inspector and scripting bindings.
 * Scene/prefab serialization (text format, diff-friendly), project files, Project Hub (mockup 02).
-* Undo/redo (command stack), multi-selection, transform gizmos (move/rotate/scale tools in the Scene view).
+* Undo/redo as a command stack (replacing M1's scene snapshots), multi-selection, Undo History window.
 * Command palette (Cmd/Ctrl K, mockup 03), full menus with shortcuts (mockup 04), Preferences (mockup 08),
   layout presets that persist per user.
 * Full Play mode UI: amber frame, banner, LIVE values (mockup 06), and a Game view. (M1 has a minimal

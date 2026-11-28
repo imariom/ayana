@@ -40,6 +40,7 @@ public:
     float minZoom = 4.0f;
     float maxZoom = 512.0f;
     float keyPanSpeed = 600.0f; // points per second
+    bool keyboardPan = true;    // arrows / WASD pan (off in Play mode: keys belong to the game)
 
 private:
     bool m_panning = false;

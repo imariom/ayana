@@ -88,7 +88,7 @@ void ConsolePanel::execute(EditorContext& ctx, const std::string& cmd) {
     log::info("> {}", cmd);
     if (cmd == "help") {
         log::info("Commands: help, clear, theme dark|light, grid on|off, select <name>, quit");
-        log::info("Lua scripting arrives in M1; this prompt will then run Lua too.");
+        log::info("Anything else runs as Lua (Play mode: the running game), e.g. scene.find('Cube').position");
     } else if (cmd == "clear") {
         clear();
     } else if (cmd == "theme dark" || cmd == "theme light") {
@@ -103,6 +103,10 @@ void ConsolePanel::execute(EditorContext& ctx, const std::string& cmd) {
         if (ctx.selected == scene::kNoEntity) log::warn("No object named '{}'", name);
     } else if (cmd == "quit") {
         if (ctx.requestQuit) ctx.requestQuit();
+    } else if (ctx.runLua) {
+        std::string out;
+        if (!ctx.runLua(cmd, out)) log::error("{}", out);
+        else if (!out.empty()) log::info("{}", out);
     } else {
         log::warn("Unknown command '{}'. Type 'help'.", cmd);
     }

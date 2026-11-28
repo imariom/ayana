@@ -83,6 +83,11 @@ struct EditorContext {
     std::function<std::vector<platform::MenuItem>(bool asChild)> createMenu;
 
     std::function<void()> frameSelected;
+    // Runs Lua from the Console: the Play mode VM while playing, else an edit-mode VM on the scene.
+    // Returns false on error; `out` gets the values or the error message.
+    std::function<bool(const std::string& source, std::string& out)> runLua;
+    // Writes a new script asset from a template; returns its asset path ("" on failure).
+    std::function<std::string(const std::string& name)> createScriptAsset;
     std::function<void(ThemeMode)> setTheme;
     std::function<void()> resetLayout;
     std::function<void()> requestQuit;

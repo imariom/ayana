@@ -6,9 +6,9 @@ new backends (including private console modules) plug in.
 ## Modules and boundaries
 
 ```
-core ─► math ─► platform ─► rhi ─► render ─► scene ─┬─► editor   (ayana-editor)
-                   │          │                     └─► runtime  (ayana-player)
-                   └─ sdl3/   └─ metal/  (backends; d3d12/, vulkan/, webgpu/ reserved)
+core ─► math ─► assets ─► physics ─► platform ─► rhi ─► render ─► scene ─► scripting ─┬─► editor  (ayana-editor)
+                                        │          │                                 └─► runtime (ayana-player)
+                                        └─ sdl3/   └─ metal/  (backends; d3d12/, vulkan/, webgpu/ reserved)
 ```
 
 Every module is a static library target (`ayana::core`, `ayana::math`, …). A module links **only** to
@@ -18,12 +18,15 @@ the modules to its left, so CMake rejects any dependency that points the wrong w
 |---|---|---|---|
 | core | `engine/core` | Types, asserts, logger + ring buffer, linear arena, job system, time, profiling macros | C++ standard library only |
 | math | `engine/math` | `vec2/3/4`, `quat`, `mat4` (column-major, reverse-Z projection) | core |
+| assets | `engine/assets` | Project file, asset database (scan + change detection), image decoding (stb_image) | core |
+| physics | `engine/physics` | `World2D`: 2D physics on Box2D v3 behind an engine API (no Box2D types leak) | core, math, Box2D |
 | platform | `engine/platform` | `Platform` / `Window` interfaces, events, `InputState`, backend registry | core, math |
 | platform/sdl3 | `engine/platform/sdl3` | SDL3 implementation of the platform interface | platform, SDL3 |
 | rhi | `engine/rhi` | Render Hardware Interface: `Device`, `CommandList`, `Swapchain`, handles, backend registry | core, platform (for the native surface type) |
 | rhi/metal | `engine/rhi/metal` | Metal backend (metal-cpp) | rhi, metal-cpp |
 | render | `engine/render` | Camera + fly controls, meshes, forward renderer, screenshots, built-in shaders | rhi, math |
-| scene | `engine/scene` | Minimal entity list with Transform / MeshRenderer / Light / Camera / Rotator; builds a `RenderWorld` | render |
+| scene | `engine/scene` | Minimal entity list (stable ids, sibling order) with Transform, mesh, sprite, tilemap, 2D body/collider, light, camera, Lua script components; builds a `RenderWorld`; `PhysicsSystem2D` | render, physics |
+| scripting | `engine/scripting` | `ScriptSystem`: Luau VM, one sandboxed thread per script, the Lua engine API (docs/SCRIPTING.md) | scene, platform, Luau |
 | editor | `editor/` | Editor application (Dear ImGui), theme, panels | everything above + Dear ImGui + SDL3 |
 | runtime | `runtime/` | `ayana-player`, the standalone game runtime | everything above, **not** editor |
 
@@ -43,8 +46,11 @@ Editor (`EditorApp::frame`):
 
 1. Poll platform events. They feed `InputState`, and Dear ImGui receives the raw SDL events through
    `Platform::setNativeEventHook`.
-2. Update the fly camera when the Scene view is hovered or flying, then `Scene::update()`.
-3. Build the UI. `SceneViewPanel` sizes its render target to the panel in physical pixels (Retina aware)
+2. Update the fly camera when the Scene view is hovered or flying. In Play mode: `ScriptSystem::update()`,
+   `PhysicsSystem2D::step()`, then trigger/collision callbacks. Then `Scene::update()` (sprite animation).
+3. Build the UI. Panels edit the scene through `EditorCommands` (create, delete, reparent, clipboard) and
+   `EditorCommands::endFrame()` turns edits into undo snapshots (D-020).
+    `SceneViewPanel` sizes its render target to the panel in physical pixels (Retina aware)
    and shows it with `ImGui::Image`.
 4. `Device::beginFrame()`. This blocks while 3 frames are in flight, then releases resources that were
    destroyed 3 frames ago.

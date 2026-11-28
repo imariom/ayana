@@ -15,10 +15,13 @@
 #include <ayana/assets/Project.h>
 #include <ayana/render/TextureCache.h>
 #include <ayana/scene/PhysicsSystem2D.h>
+#include <ayana/scripting/ScriptSystem.h>
 #include <ayana/scene/Scene.h>
 
 #include <cstdlib>
 #include <format>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -94,6 +97,14 @@ int main(int argc, char** argv) {
     render::FlyCameraController fly;
     render::RenderWorld world;
     platform::InputState input;
+    scripting::ScriptSystem scripts;
+    scripts.init(scene, &physics, &input, [&assetDb](const std::string& path) -> std::optional<std::string> {
+        if (!assetDb.isOpen()) return std::nullopt;
+        std::ifstream f(assetDb.absolutePath(path), std::ios::binary);
+        if (!f) return std::nullopt;
+        return std::string(std::istreambuf_iterator<char>(f), {});
+    });
+    scripts.startScripts();
     FrameTimer timer;
     render::ScreenshotCapture screenshot;
 
@@ -114,8 +125,10 @@ int main(int argc, char** argv) {
 
         const bool flying = fly.update(camera, input, dt, true);
         window->setRelativeMouseMode(flying);
+        scripts.update(dt);
         scene.update(dt);
         physics.step(scene, dt);
+        scripts.dispatchPhysicsEvents();
         scene.buildRenderWorld(world, assetDb.isOpen() ? &textures : nullptr);
         world.time = static_cast<f32>(timer.totalSeconds());
 
@@ -157,6 +170,7 @@ int main(int argc, char** argv) {
         }
     }
     device->waitIdle();
+    scripts.shutdown();
     physics.stop(scene);
     textures.shutdown();
     renderer.shutdown();

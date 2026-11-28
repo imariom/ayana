@@ -177,6 +177,14 @@ void HierarchyPanel::rowInteractions(EditorContext& ctx, scene::EntityId id, int
                 const math::vec3 at = math::transformPoint(s.worldMatrix(id), {0, 0, 0});
                 m_pending = [&cmd, path, id, at] { cmd.createSprite(path, id, at); };
                 m_collapsed.erase(id);
+            } else if (a && a->type == assets::AssetType::Script) { // attach the script
+                m_pending = [&cmd, &ctx, path, id] {
+                    if (scene::Entity* e = ctx.scene->get(id)) {
+                        cmd.markEdit();
+                        e->script = scene::LuaScript{path, true};
+                        ctx.selected = id;
+                    }
+                };
             }
         }
         ImGui::EndDragDropTarget();

@@ -68,7 +68,7 @@ bool Camera2DController::update(Camera2D& cam, const platform::InputState& input
         const vec2 after = cam.screenToWorld(cursor, viewport, fbScale);
         cam.position += before - after;
     }
-    if (active) {
+    if (active && keyboardPan) {
         vec2 move{};
         // Arrows always pan; WASD only while a pan button is held (as in the 3D
         // fly camera), so W/E/R stay free for the transform tools.

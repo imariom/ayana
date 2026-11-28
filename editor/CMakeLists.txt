@@ -39,7 +39,7 @@ add_executable(ayana-editor
 if(APPLE)
     target_sources(ayana-editor PRIVATE app/ImGuiBackendMetal.cpp)
 endif()
-target_link_libraries(ayana-editor PRIVATE ayana::scene ayana::assets ayana_imgui SDL3::SDL3-static)
+target_link_libraries(ayana-editor PRIVATE ayana::scene ayana::scripting ayana::assets ayana_imgui SDL3::SDL3-static)
 # The editor opens this project when no --project is given.
 target_compile_definitions(ayana-editor PRIVATE AYANA_DEFAULT_PROJECT="${PROJECT_SOURCE_DIR}/samples/Sandbox")
 ayana_link_backends(ayana-editor)

@@ -409,6 +409,7 @@ Scene Scene::makeDefault() {
         col.offset = {0.0f, -0.05f};
         col.friction = 0.0f;
         s.get(player)->collider2D = col;
+        s.get(player)->script = LuaScript{"Scripts/player.lua", true};
     }
     for (int i = 0; i < 3; ++i) {
         SpriteRenderer c;
@@ -423,6 +424,7 @@ Scene Scene::makeDefault() {
         trigger.radius = 0.3f;
         trigger.sensor = true;
         s.get(coin)->collider2D = trigger;
+        s.get(coin)->script = LuaScript{"Scripts/coin.lua", true};
     }
     {
         SpriteRenderer sl;
@@ -437,6 +439,7 @@ Scene Scene::makeDefault() {
         col.size = {0.8f, 0.55f};
         col.offset = {0.0f, -0.2f};
         s.get(slime)->collider2D = col;
+        s.get(slime)->script = LuaScript{"Scripts/slime.lua", true};
     }
     // Crates that fall onto the level when physics runs.
     for (int i = 0; i < 3; ++i) {

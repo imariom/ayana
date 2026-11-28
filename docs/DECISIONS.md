@@ -268,3 +268,23 @@ a drag and drop), so this lands in M1 rather than M2:
 * **Inspector**: Add Component, Remove Component (⋮ menu), mesh picker, texture / tileset fields with
   a project asset list and drop targets.
 * Not yet: multi-selection, Select All, Undo History window, scene save/load (M2).
+
+## D-021 Luau scripting design (2026-11-28, M1 step 6)
+
+* **Luau 0.748** (MIT), VM + compiler only (`EXCLUDE_FROM_ALL`, the analysis/CLI targets are not built).
+  Scripts compile from source at load time; precompiled bytecode for shipping builds comes with cooking (M5).
+* **One VM per `ScriptSystem`**, one **sandboxed thread per script instance** (`luaL_sandbox` +
+  `luaL_sandboxthread`): engine libraries are read-only and each object's globals are its own, so the same
+  file on two objects doesn't share state by accident.
+* **API shape**: entities are userdata handles (an entity id), properties via `__index`/`__newindex`
+  (`self.position = vec(...)`), positions and velocities as Luau's native `vector`. Snake-case names, as is
+  common in Lua. The API is hand-written for M1; M2's reflection generates the component bindings.
+* **Errors pause the script** until its file changes (no error spam every frame). Each call has a 1 s
+  budget enforced by Luau's interrupt callback.
+* **Order per frame**: `on_update` → physics step → trigger/collision callbacks; `destroy()` applies after
+  each phase. Spawned objects get physics bodies and start their scripts immediately.
+* **Editor**: the Play mode VM is created on Play and dropped on Stop. The Console runs Lua in the Play VM
+  while playing, otherwise in an edit-mode VM bound to the edit scene (no physics; each command is one
+  undo step). In Play mode the editor's tool keys and 2D keyboard panning are off: keys belong to the game.
+* `PhysicsSystem2D` now tracks bodies per entity (for spawn/destroy, `syncTransform`, raycast hits on
+  tilemaps report the tilemap entity).

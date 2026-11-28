@@ -16,6 +16,7 @@
 #include "EditorCommands.h"
 
 #include <ayana/scene/PhysicsSystem2D.h>
+#include <ayana/scripting/ScriptSystem.h>
 #include <ayana/scene/Scene.h>
 
 #include <memory>
@@ -115,6 +116,10 @@ private:
     scene::Scene m_scene;
     scene::Scene m_sceneBeforePlay;   // restored on Stop
     scene::PhysicsSystem2D m_physics;
+    scripting::ScriptSystem m_scripts;     // Play mode scripts
+    scripting::ScriptSystem m_consoleLua;  // Console Lua while editing
+    scripting::ScriptSystem::SourceLoader scriptLoader();
+    std::string createScriptAsset(const std::string& name);
     bool m_stepRequested = false;
     render::Camera m_camera;
     render::FlyCameraController m_fly;

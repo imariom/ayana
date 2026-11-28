@@ -167,7 +167,16 @@ std::vector<MenuItem> EditorApp::createMenuItems(bool asChild) {
                               later("Spot Light")}),
             item("Camera", {}, make(C::Camera)), later("Audio Source"), later("Particle System"),
             submenu("UI", {later("Canvas")}), sep(),
-            submenu("Script", {later("C# Script"), later("Lua Script"), later("C++ Component"), sep(),
+            submenu("Script", {later("C# Script"),
+                               item("Lua Script", {},
+                                    [this] {
+                                        const std::string path = createScriptAsset("NewScript");
+                                        if (scene::Entity* e = m_scene.get(m_ctx.selected); e && !path.empty()) {
+                                            m_commands.markEdit();
+                                            e->script = scene::LuaScript{path, true};
+                                        }
+                                    }),
+                               later("C++ Component"), sep(),
                                later("Visual Script Graph"), later("Shader (Slang)")})};
 }
 

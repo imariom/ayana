@@ -23,8 +23,10 @@
 #include <cstring>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
 #include <format>
 #include <fstream>
+#include <iterator>
 #include <string_view>
 
 namespace ayana::editor {
@@ -142,6 +144,15 @@ bool EditorApp::init() {
     m_ctx.commands = &m_commands;
     m_ctx.createMenu = [this](bool asChild) { return createMenuItems(asChild); };
     m_ctx.frameSelected = [this] { frameSelected(); };
+    m_ctx.runLua = [this](const std::string& source, std::string& out) {
+        scripting::ScriptSystem& vm = m_ctx.playing ? m_scripts : m_consoleLua;
+        if (!vm.initialized()) m_consoleLua.init(m_scene, nullptr, nullptr, scriptLoader());
+        const scripting::ScriptSystem::Result r = vm.execute(source);
+        out = r.text;
+        if (!m_ctx.playing) m_commands.markEdit(); // Console Lua may edit the scene: one undo step
+        return r.ok;
+    };
+    m_ctx.createScriptAsset = [this](const std::string& name) { return createScriptAsset(name); };
     m_ctx.device = m_device.get();
     m_ctx.renderer = &m_renderer;
     m_ctx.camera = &m_camera;
@@ -282,6 +293,40 @@ void EditorApp::pollAssets(f32 dt) {
         log::info("Asset {}: {}", what, c.path);
     }
     m_textures.onAssetsChanged(changes);
+    for (const assets::AssetChange& c : changes)
+        if (c.type == assets::AssetType::Script && c.kind != assets::AssetChange::Kind::Removed) m_scripts.reload(c.path);
+}
+
+scripting::ScriptSystem::SourceLoader EditorApp::scriptLoader() {
+    return [this](const std::string& path) -> std::optional<std::string> {
+        if (!m_assets.isOpen()) return std::nullopt;
+        std::ifstream f(m_assets.absolutePath(path), std::ios::binary);
+        if (!f) return std::nullopt;
+        return std::string(std::istreambuf_iterator<char>(f), {});
+    };
+}
+
+std::string EditorApp::createScriptAsset(const std::string& base) {
+    if (!m_assets.isOpen()) return {};
+    namespace fs = std::filesystem;
+    const fs::path dir = m_assets.absolutePath("Scripts");
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    std::string name = base;
+    for (int i = 1; fs::exists(dir / (name + ".lua")); ++i) name = base + std::to_string(i);
+    std::ofstream f(dir / (name + ".lua"));
+    f << "-- " << name << ".lua: attached to an object with a Lua Script component.\n"
+         "-- See docs/SCRIPTING.md for the API.\n\n"
+         "function on_start(self)\n"
+         "    print(self.name .. ' started')\n"
+         "end\n\n"
+         "function on_update(self, dt)\n"
+         "end\n";
+    if (!f) return {};
+    f.close();
+    m_assets.refresh();
+    log::info("Created Scripts/{}.lua", name);
+    return "Scripts/" + name + ".lua";
 }
 
 void EditorApp::loadSettings() {
@@ -336,10 +381,17 @@ void EditorApp::frame(f32 dt) {
     m_window->setRelativeMouseMode(m_ctx.flying && !m_ctx.is2D());
     if (m_options.debugPlay) debugPlay(m_timer.frameIndex());
     if (m_options.play && m_timer.frameIndex() == 2) play();
-    // Play mode: physics (and Step while paused).
+    // Play mode: scripts, then physics, then trigger/collision callbacks (Step while paused).
     const bool advance = m_ctx.playing && (!m_ctx.paused || m_stepRequested);
-    if (advance) m_physics.step(m_scene, m_stepRequested ? physics::World2D::kFixedStep : dt);
+    if (advance) {
+        const float step = m_stepRequested ? physics::World2D::kFixedStep : dt;
+        m_scripts.setInputEnabled(!ImGui::GetIO().WantTextInput);
+        m_scripts.update(step);
+        m_physics.step(m_scene, step);
+        m_scripts.dispatchPhysicsEvents();
+    }
     m_stepRequested = false;
+    m_pan2D.keyboardPan = !m_ctx.playing;
     if (!m_ctx.playing || !m_ctx.paused) m_scene.update(dt);
 
     // UI
@@ -451,6 +503,8 @@ void EditorApp::play() {
     if (m_ctx.playing) return;
     m_sceneBeforePlay = m_scene; // the scene is plain data: a copy is the snapshot
     m_physics.start(m_scene);
+    m_scripts.init(m_scene, &m_physics, &m_input, scriptLoader());
+    m_scripts.startScripts();
     m_ctx.playing = true;
     m_ctx.paused = false;
     log::info("Play");
@@ -458,6 +512,7 @@ void EditorApp::play() {
 
 void EditorApp::stop() {
     if (!m_ctx.playing) return;
+    m_scripts.shutdown();
     m_physics.stop(m_scene);
     m_scene = m_sceneBeforePlay; // discard everything that happened while playing
     m_ctx.playing = false;
@@ -824,9 +879,31 @@ void EditorApp::debugPlay(u64 frame) {
             if (e.name.rfind("Crate", 0) == 0) return m_scene.worldMatrix(e.id)[3][1];
         return 0.0f;
     };
+    auto key = [this](platform::Key k, bool down) {
+        platform::Event e;
+        e.type = down ? platform::EventType::KeyDown : platform::EventType::KeyUp;
+        e.key = k;
+        m_input.handle(e);
+    };
+    auto playerPos = [this] {
+        for (const scene::Entity& e : m_scene.entities())
+            if (e.name == "Player") return m_scene.worldMatrix(e.id).cols[3].xyz();
+        return math::vec3{};
+    };
     if (frame == 5) {
         log::info("debug-play: crate y before Play = {:.3f}", crateY());
         play();
+    } else if (frame == 10) {
+        log::info("debug-play: player at ({:.2f}, {:.2f}), holding D", playerPos().x, playerPos().y);
+        key(platform::Key::D, true);
+    } else if (frame == 40) {
+        key(platform::Key::D, false);
+        log::info("debug-play: player after running x = {:.2f}; pressing Space", playerPos().x);
+        key(platform::Key::Space, true);
+    } else if (frame == 41) {
+        key(platform::Key::Space, false);
+    } else if (frame == 52) {
+        log::info("debug-play: player y during the jump = {:.2f}", playerPos().y);
     } else if (frame == 65) {
         togglePause();
         log::info("debug-play: crate y after 60 frames = {:.3f} (paused)", crateY());

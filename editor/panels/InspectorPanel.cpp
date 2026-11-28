@@ -596,6 +596,34 @@ void InspectorPanel::draw(EditorContext& ctx) {
             ctx.commands->markEdit();
         }
     }
+    if (e->script) {
+        static bool open = true;
+        bool remove = false;
+        scene::LuaScript& sc = *e->script;
+        const std::string title = sc.path.empty() ? std::string("Lua Script")
+                                                  : sc.path.substr(sc.path.find_last_of('/') + 1);
+        if (componentHeader("luascript", open, &sc.enabled, icons::kFileCode, c.iconLua.u32(), title.c_str(), "Lua",
+                            c.iconLua.u32(), icons::kEllipsisVertical, &remove)) {
+            assetField(ctx, "Script", sc.path, assets::AssetType::Script);
+            if (sc.path.empty()) {
+                propertyLabel("");
+                if (ui::secondaryButton("##newscript", icons::kPlus, "New Script", {0.0f, m.inputHeight}) &&
+                    ctx.createScriptAsset) {
+                    const std::string path = ctx.createScriptAsset(e->name.empty() ? "NewScript" : e->name);
+                    if (!path.empty()) {
+                        sc.path = path;
+                        ctx.commands->markEdit();
+                    }
+                }
+            }
+            ImGui::Dummy({0, 4.0f});
+        }
+        sectionDivider();
+        if (remove) {
+            e->script.reset();
+            ctx.commands->markEdit();
+        }
+    }
     if (e->rotator) {
         static bool open = true;
         bool enabled = true;
@@ -647,6 +675,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
         }
         ImGui::Separator();
         ImGui::TextDisabled("Behaviour");
+        if (add("Lua Script", e->script.has_value())) { e->script = scene::LuaScript{}; added = true; }
         if (add("Rotator", e->rotator.has_value())) { e->rotator = scene::Rotator{}; added = true; }
         if (added) ctx.commands->markEdit();
         ImGui::EndPopup();

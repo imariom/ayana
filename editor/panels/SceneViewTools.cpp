@@ -164,6 +164,7 @@ bool hasIcon(const scene::Entity& e) { return e.camera || e.light; }
 void SceneViewPanel::handleShortcuts(EditorContext& ctx) {
     const ImGuiIO& io = ImGui::GetIO();
     if (io.WantTextInput || ctx.flying || io.KeyCtrl || io.KeySuper || io.KeyAlt) return;
+    if (ctx.playing) return; // keys belong to the game while playing
     if (ImGui::IsMouseDown(ImGuiMouseButton_Right) || ImGui::IsMouseDown(ImGuiMouseButton_Middle)) return;
     const std::pair<ImGuiKey, int> keys[] = {
         {ImGuiKey_Q, kSelect}, {ImGuiKey_W, kMove}, {ImGuiKey_E, kRotate}, {ImGuiKey_R, kScale}, {ImGuiKey_T, kRect}};
