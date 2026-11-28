@@ -67,6 +67,9 @@ public:
     // Unsaved changes since the scene was loaded or saved.
     bool dirty() const { return m_dirty; }
     void setClean() { m_dirty = false; }
+    void setDirty() { m_dirty = true; }
+    // An asset file moved: rewrite its path in the undo/redo history too.
+    void renameAssetReferences(std::string_view from, std::string_view to);
 
 private:
     struct Snapshot {

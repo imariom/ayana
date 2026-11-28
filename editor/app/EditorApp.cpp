@@ -59,6 +59,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--scene") o.scene = next();
         else if (a == "--rhi") o.rhi = next();
         else if (a == "--write-sample-scenes") o.writeSampleScenes = true;
+        else if (a == "--upgrade-project") o.upgradeProject = true;
         else if (a == "--debug-edit") o.debugEdit = true;
         else if (a == "--debug-layouts") o.debugLayouts = true;
         else if (a == "--debug-scene-io") o.debugSceneIo = true;
@@ -78,10 +79,13 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
             }
         }
     }
-    if (!o.screenshotPath.empty()) {
-        if (o.maxFrames == 0) o.maxFrames = 90;
-        o.defaultLayout = true; // deterministic output
-    }
+    if (!o.screenshotPath.empty() && o.maxFrames == 0) o.maxFrames = 90;
+    // Screenshots and scripted runs start from the default layout and never save the
+    // user's settings: their clicks and output must not depend on (or change) them.
+    const bool scripted = o.debugFloating || o.debugClickSearch || o.debugPaint || o.debugDragSplitter ||
+                          o.debugDockSizes || o.debugPlay || o.debugEdit || o.debugPlatformer || o.debugAssets ||
+                          o.debugSceneIo || o.debugLayouts || !o.debugChromePath.empty();
+    if (!o.screenshotPath.empty() || scripted) o.defaultLayout = true;
     return o;
 }
 
@@ -143,7 +147,7 @@ bool EditorApp::init() {
     if (!m_renderer.init(*m_device, rhi::Format::BGRA8Unorm)) return false;
 
     openProject();
-    if (!m_options.writeSampleScenes) loadStartScene();
+    if (!m_options.writeSampleScenes && !m_options.upgradeProject) loadStartScene();
 
     // --- Dear ImGui ---
     IMGUI_CHECKVERSION();
@@ -250,6 +254,27 @@ bool EditorApp::init() {
 }
 
 int EditorApp::run() {
+    if (m_options.upgradeProject) {
+        // Opening the project already created any missing .meta files; now resave
+        // every scene so it refers to entities and assets by Guid (D-034).
+        if (!m_assets.isOpen()) return 1;
+        int failures = 0, upgraded = 0;
+        for (const assets::AssetInfo* a : m_assets.all()) {
+            if (a->type != assets::AssetType::Scene) continue;
+            std::string error;
+            const auto path = m_assets.absolutePath(a->path);
+            auto sc = scene::loadSceneFile(path, &error, &m_assets);
+            if (sc && scene::saveSceneFile(*sc, path, &error, &m_assets)) {
+                log::info("Upgraded {}", a->path);
+                ++upgraded;
+            } else {
+                log::error("{}: {}", a->path, error);
+                ++failures;
+            }
+        }
+        log::info("Upgraded {} scene(s), {} failed", upgraded, failures);
+        return failures == 0 ? 0 : 1;
+    }
     if (m_options.writeSampleScenes) {
         if (!m_assets.isOpen()) return 1;
         std::error_code ec;
@@ -258,7 +283,7 @@ int EditorApp::run() {
         for (const auto& [file, sc] : {std::pair{"Scenes/Main.scene", scene::makePlatformer()},
                                        std::pair{"Scenes/Showcase3D.scene", scene::makeShowcase3D()}}) {
             std::string error;
-            if (scene::saveSceneFile(sc, m_assets.absolutePath(file), &error)) log::info("Wrote {}", file);
+            if (scene::saveSceneFile(sc, m_assets.absolutePath(file), &error, &m_assets)) log::info("Wrote {}", file);
             else {
                 log::error("{}: {}", file, error);
                 ++failures;
@@ -359,6 +384,20 @@ void EditorApp::pollAssets(f32 dt) {
 void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& changes) {
     if (changes.empty()) return;
     for (const assets::AssetChange& c : changes) {
+        if (c.kind == assets::AssetChange::Kind::Moved) {
+            // Same Guid, new path: point the open scene (and its undo history and
+            // pre-Play copy) at the new path. Saved scenes refer to the Guid (D-034).
+            usize n = scene::renameAssetReferences(m_scene, c.from, c.path);
+            if (m_ctx.playing) n += scene::renameAssetReferences(m_sceneBeforePlay, c.from, c.path);
+            m_commands.renameAssetReferences(c.from, c.path);
+            if (n) m_commands.setDirty();
+            if (m_assets.isOpen() && m_scenePath == m_assets.absolutePath(c.from).string()) {
+                m_scenePath = m_assets.absolutePath(c.path).string();
+                updateWindowTitle();
+            }
+            log::info("Asset moved: {} -> {}{}", c.from, c.path, n ? std::format(" ({} references updated)", n) : "");
+            continue;
+        }
         const char* what = c.kind == assets::AssetChange::Kind::Added      ? "added"
                            : c.kind == assets::AssetChange::Kind::Modified ? "modified"
                                                                            : "removed";
@@ -367,7 +406,9 @@ void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& change
     m_textures.onAssetsChanged(changes);
     m_models.onAssetsChanged(changes);
     for (const assets::AssetChange& c : changes)
-        if (c.type == assets::AssetType::Script && c.kind != assets::AssetChange::Kind::Removed) m_scripts.reload(c.path);
+        if (c.type == assets::AssetType::Script && c.kind != assets::AssetChange::Kind::Removed &&
+            c.kind != assets::AssetChange::Kind::Moved)
+            m_scripts.reload(c.path);
         else if (c.type == assets::AssetType::Audio) m_audio.invalidate(c.path);
 }
 
@@ -414,7 +455,7 @@ void EditorApp::loadSettings() {
 }
 
 void EditorApp::saveSettings() const {
-    if (m_settingsDir.empty() || !m_options.screenshotPath.empty()) return;
+    if (m_settingsDir.empty() || m_options.defaultLayout) return;
     std::ofstream f(m_settingsDir + "editor-settings.txt");
     f << "theme=" << toString(theme().mode) << "\n";
     f << "layout=" << m_currentLayout << "\n";

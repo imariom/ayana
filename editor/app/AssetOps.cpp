@@ -101,7 +101,12 @@ void EditorApp::installAssetOps() {
         std::error_code ec;
         fs::rename(from, to, ec);
         if (ec) return ec.message();
-        log::info("Renamed {} to {} (references in scenes are not updated until M2)", path, to.filename().string());
+        // The .meta sidecar moves with the file, so the asset keeps its Guid (D-034).
+        if (const fs::path meta = fs::path(from) += assets::kMetaExtension; fs::exists(meta, ec)) {
+            fs::rename(meta, fs::path(to) += assets::kMetaExtension, ec);
+            if (ec) log::warn("Couldn't move {}: {}", meta.filename().string(), ec.message());
+        }
+        log::info("Renamed {} to {}", path, to.filename().string());
         if (m_scenePath == from.string()) {
             m_scenePath = to.string();
             updateWindowTitle();
@@ -118,6 +123,11 @@ void EditorApp::installAssetOps() {
             fs::remove_all(p, ec); // no Trash on this platform: the dialog said it's permanent
             if (ec) return ec.message();
         }
+        // The sidecar goes too (restoring from the Trash brings both back with the same Guid).
+        std::error_code mec;
+        if (const fs::path meta = fs::path(p) += assets::kMetaExtension; fs::exists(meta, mec) &&
+                                                                         !m_platform->moveToTrash(meta.string()))
+            fs::remove(meta, mec);
         log::info("Deleted {}", path);
         applyAssetChanges(m_assets.refresh());
         return {};
@@ -143,7 +153,7 @@ void EditorApp::installAssetOps() {
         const scene::EntityId sun = s.create("Directional Light");
         s.set<scene::Light>(sun);
         std::string error;
-        if (!scene::saveSceneFile(s, p, &error)) return error;
+        if (!scene::saveSceneFile(s, p, &error, &m_assets)) return error;
         log::info("Created {}", relativeTo(m_assets.root(), p));
         applyAssetChanges(m_assets.refresh());
         return {};

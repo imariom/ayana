@@ -40,6 +40,8 @@ public:
     // ---- Entities ----
 
     EntityId create(std::string name, EntityId parent = kNoEntity);
+    // With a known Guid (loading). Returns kNoEntity if the Guid is null or already used.
+    EntityId create(std::string name, EntityId parent, const Guid& guid);
     bool exists(EntityId id) const { return m_world.alive(id); }
     usize size() const { return m_world.size(); }
     Guid guid(EntityId id) const { return m_world.guid(id); }

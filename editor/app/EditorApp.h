@@ -56,6 +56,7 @@ struct EditorOptions {
     std::string rhi;                     // --rhi metal|vulkan (default: AYANA_RHI or the first backend)
     std::string scene;                   // --scene <asset path>: open this scene instead of the start scene
     bool writeSampleScenes = false;      // --write-sample-scenes: regenerate the Sandbox scenes and exit
+    bool upgradeProject = false;         // --upgrade-project: rewrite every .scene in the current format and exit
     bool customChrome = false;           // --chrome custom: borderless window + our own window buttons
                                          // (the Windows / Linux top bar; default there)
     std::string layout;                  // --layout <name>: start with this layout preset

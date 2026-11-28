@@ -37,9 +37,9 @@ import sys
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
-TYPE_KEYS = {"DisplayName", "Category", "Icon", "Hidden", "Tooltip"}
+TYPE_KEYS = {"DisplayName", "Category", "Icon", "Hidden", "Tooltip", "Transient"}
 FIELD_KEYS = {"DisplayName", "Tooltip", "Min", "Max", "Step", "Hidden", "ReadOnly", "Transient", "Color",
-              "Multiline", "Category"}
+              "Multiline", "Category", "Asset"}
 ENUM_KEYS = {"DisplayName"}
 TYPE_MACROS = {"AYANA_COMPONENT", "AYANA_STRUCT", "AYANA_ENUM"}
 MEMBER_MACROS = {"AYANA_FIELD", "AYANA_IGNORE"}

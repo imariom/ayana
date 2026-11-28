@@ -83,6 +83,7 @@ double-click it in Assets). The scripting API is documented in [docs/SCRIPTING.m
 | `--chrome custom` | macOS: try the Windows / Linux top bar (borderless window, inline menus) |
 | `--no-native-menus` | macOS: draw the menus in the window instead of the system menu bar |
 | `--write-sample-scenes` | Regenerate the Sandbox scenes from `engine/scene/src/SampleScenes.cpp` |
+| `--upgrade-project` | Create missing `.meta` files and resave every scene in the current format (D-034), then exit |
 | `--debug-*` | Scripted checks used during development (`--debug-platformer`, `--debug-edit`, ...; see the M1 notes) |
 | `-DAYANA_ENABLE_TRACY=ON` (CMake) | Enable Tracy profiling |
 | `-DAYANA_WARNINGS_AS_ERRORS=ON` (CMake) | Treat warnings as errors (used in CI) |

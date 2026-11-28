@@ -548,6 +548,43 @@ As agreed in D-028: C++ is the source of truth, a Python script generates the ta
 * The scene file format is still v1 (D-025): loading creates fresh Guids. Step 8 adds Guids and
   reflection-driven serialization.
 * Verified: all unit tests; editor flows (`--debug-edit`, `--debug-play`, `--debug-platformer`,
-  `--debug-scene-io`, `--debug-assets`) give the same results as before the port (`--debug-paint` was
-  already out of date: it targets the old demo scene's coordinates).
+  `--debug-scene-io`, `--debug-assets`) give the same results as before the port. (`--debug-paint` and
+  some `--debug-edit` runs failed at the time because an earlier scripted run had saved the 2D layout
+  preset; since D-034 scripted runs always use the default layout and never save settings.)
+
+## D-034 Asset Guids and scene files v2 (2026-11-28, M2 step 8)
+
+**Asset identity: `.meta` sidecars** (chosen in D-028).
+* Every asset file `X` has `X.meta` next to it: `ayana-meta 1` and `guid <32 hex>`; room for import settings
+  later. Folders have none. They are committed with the assets.
+* The `AssetDatabase` creates missing `.meta` files, replaces malformed ones, gives a copied file (same Guid
+  as another) a new Guid while the original keeps its own, and deletes `.meta` files whose asset is gone.
+  `.meta` files aren't listed as assets. Unchanged `.meta` files aren't re-read on refresh.
+* `refresh()` reports a file that disappeared and reappeared elsewhere with the same Guid as `Moved` (from,
+  to), not Removed + Added. The editor then rewrites the path in the open scene, its undo history and the
+  pre-Play copy (`scene::renameAssetReferences`, reflection-driven).
+* The editor's rename/move and delete carry the `.meta` along (delete moves both to the Trash).
+
+**Scene files v2** (`engine/scene/SceneFile.h` has the full grammar).
+* Written and read entirely through reflection: `entity <guid> { parent <guid>  Component { field value ... } }`.
+  Values: numbers, `true`/`false`, strings, enum names, Guids, `(tuples)` for vectors and quaternions,
+  `[lists]`, `{ nested structs }`. One field per line, entities parents-first in display order, so files
+  diff and merge well. A new reflected component or field is saved with no format code.
+* Entities are identified by their Guid; parents and entity-reference fields by Guid.
+* Asset fields are `std::string` paths marked `AYANA_FIELD(Asset = Texture|Model|Audio|Script|Scene)`; files
+  store `@<guid> "path"`. On load the Guid wins (references survive renames done in the editor, in git or in
+  a file manager as long as the `.meta` moves too); the path is a readable hint and the fallback, with a
+  warning, when the Guid isn't in the project. Keeping paths at runtime means no engine system changed.
+* Transient fields (`AYANA_FIELD(Transient)`) and Transient component types (Hierarchy, written as `parent` +
+  order) aren't saved. Tile layer cells are written by the serializer itself (`cells [x y tile ...]`).
+* Forward compatibility: unknown components and fields are skipped with a warning; missing fields keep their
+  defaults. Errors give the line number.
+* All fields are written, not just the ones that differ from defaults: changing a default in C++ never
+  silently changes existing scenes. Files are longer (Main.scene: 370 -> 1320 lines), which is fine for text
+  diffs; prefabs (step 11) will store overrides only.
+* **Version 1** files (D-025) still load (`SceneFileV1.cpp`) and save as v2. `ayana-editor --upgrade-project`
+  creates missing `.meta` files and resaves every scene in a project; the Sandbox was converted with it.
+
+**Scripted editor runs** (`--debug-*`, `--debug-chrome`, `--screenshot`) now always start from the default
+layout and never save the user's settings, so their clicks are deterministic and they leave no state behind.
 

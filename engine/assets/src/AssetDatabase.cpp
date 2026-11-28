@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <fstream>
+#include <sstream>
 
 namespace ayana::assets {
 
@@ -43,7 +45,11 @@ bool AssetDatabase::open(const fs::path& root) {
         return false;
     }
     m_root = fs::weakly_canonical(root, ec);
-    m_assets = scan();
+    m_assets.clear();
+    m_byGuid.clear();
+    Map now = scan();
+    assignGuids(now);
+    m_assets = std::move(now);
     ++m_version;
     log::info("Asset database: {} entries in {}", m_assets.size(), m_root.string());
     return true;
@@ -60,6 +66,7 @@ std::map<std::string, AssetInfo, std::less<>> AssetDatabase::scan() const {
             if (e.is_directory(ec)) it.disable_recursion_pending();
             continue;
         }
+        if (e.path().extension() == kMetaExtension) continue; // sidecars aren't assets
         AssetInfo info;
         info.path = fs::relative(e.path(), m_root, ec).generic_string();
         if (e.is_directory(ec)) {
@@ -74,6 +81,10 @@ std::map<std::string, AssetInfo, std::less<>> AssetDatabase::scan() const {
             info.type = typeFromExtension(info.extension);
             info.size = static_cast<u64>(e.file_size(ec));
             info.modified = static_cast<i64>(e.last_write_time(ec).time_since_epoch().count());
+            std::error_code mec;
+            const fs::path meta = fs::path(e.path()) += kMetaExtension;
+            const auto metaTime = fs::last_write_time(meta, mec);
+            info.metaModified = mec ? 0 : static_cast<i64>(metaTime.time_since_epoch().count());
         } else {
             continue;
         }
@@ -85,26 +96,127 @@ std::map<std::string, AssetInfo, std::less<>> AssetDatabase::scan() const {
 std::vector<AssetChange> AssetDatabase::refresh() {
     std::vector<AssetChange> changes;
     if (!isOpen()) return changes;
-    auto now = scan();
+    Map now = scan();
+    assignGuids(now);
+    // A path that disappeared and a new path with the same Guid: the file moved.
+    std::unordered_map<Guid, std::string> removed;
+    for (const auto& [path, info] : m_assets)
+        if (!now.contains(path) && info.guid) removed.emplace(info.guid, path);
+    std::vector<std::string> movedFrom;
     for (const auto& [path, info] : now) {
         auto old = m_assets.find(path);
-        if (old == m_assets.end()) changes.push_back({AssetChange::Kind::Added, path, info.type});
-        else if (old->second.modified != info.modified || old->second.size != info.size)
+        if (old == m_assets.end()) {
+            if (const auto r = info.guid ? removed.find(info.guid) : removed.end(); r != removed.end()) {
+                changes.push_back({AssetChange::Kind::Moved, path, info.type, r->second});
+                movedFrom.push_back(r->second);
+            } else {
+                changes.push_back({AssetChange::Kind::Added, path, info.type});
+            }
+        } else if (old->second.modified != info.modified || old->second.size != info.size) {
             changes.push_back({AssetChange::Kind::Modified, path, info.type});
+        }
     }
     for (const auto& [path, info] : m_assets)
-        if (!now.contains(path)) changes.push_back({AssetChange::Kind::Removed, path, info.type});
+        if (!now.contains(path) && std::find(movedFrom.begin(), movedFrom.end(), path) == movedFrom.end())
+            changes.push_back({AssetChange::Kind::Removed, path, info.type});
     std::sort(changes.begin(), changes.end(), [](const AssetChange& a, const AssetChange& b) { return a.path < b.path; });
-    if (!changes.empty()) {
-        m_assets = std::move(now);
-        ++m_version;
-    }
+    // .meta-only edits (a Guid changed by hand or by git) update the index without a change entry.
+    m_assets = std::move(now);
+    if (!changes.empty()) ++m_version;
     return changes;
 }
 
 const AssetInfo* AssetDatabase::find(std::string_view path) const {
     auto it = m_assets.find(path);
     return it == m_assets.end() ? nullptr : &it->second;
+}
+
+const AssetInfo* AssetDatabase::find(const Guid& guid) const {
+    const auto it = m_byGuid.find(guid);
+    return it == m_byGuid.end() ? nullptr : find(it->second);
+}
+
+Guid AssetDatabase::guidOf(std::string_view path) const {
+    const AssetInfo* a = find(path);
+    return a ? a->guid : Guid{};
+}
+
+namespace {
+
+// Reads the Guid from a .meta file; null if missing or malformed.
+Guid readMeta(const fs::path& meta) {
+    std::ifstream in(meta);
+    std::string line;
+    if (!std::getline(in, line) || line.rfind("ayana-meta", 0) != 0) return {};
+    while (std::getline(in, line)) {
+        std::istringstream ls(line);
+        std::string key, value;
+        ls >> key >> value;
+        if (key == "guid") return Guid::parse(value).value_or(Guid{});
+    }
+    return {};
+}
+
+bool writeMeta(const fs::path& meta, const Guid& guid) {
+    std::ofstream out(meta, std::ios::binary | std::ios::trunc);
+    out << "ayana-meta 1\nguid " << guid.toString() << '\n';
+    return static_cast<bool>(out);
+}
+
+} // namespace
+
+void AssetDatabase::assignGuids(Map& now) {
+    std::unordered_map<Guid, std::string> byGuid;
+    // Paths in order, but files that already had their Guid keep it when a copy shows up with the same one.
+    std::vector<AssetInfo*> files;
+    for (auto& [path, info] : now)
+        if (info.type != AssetType::Folder) files.push_back(&info);
+    std::stable_partition(files.begin(), files.end(), [&](const AssetInfo* a) { return m_assets.contains(a->path); });
+
+    for (AssetInfo* a : files) {
+        const fs::path meta = fs::path(absolutePath(a->path)) += kMetaExtension;
+        const auto old = m_assets.find(a->path);
+        if (old != m_assets.end() && old->second.metaModified == a->metaModified && a->metaModified != 0) {
+            a->guid = old->second.guid; // unchanged .meta: skip the read
+        } else {
+            a->guid = a->metaModified != 0 ? readMeta(meta) : Guid{};
+        }
+        const bool duplicate = a->guid && byGuid.contains(a->guid);
+        if (!a->guid || duplicate) {
+            if (duplicate) log::warn("Assets: '{}' has the same Guid as '{}' (copied .meta?); giving it a new one", a->path,
+                                     byGuid.at(a->guid));
+            a->guid = Guid::generate();
+            if (!writeMeta(meta, a->guid)) log::error("Assets: can't write {}", meta.string());
+            std::error_code ec;
+            const auto t = fs::last_write_time(meta, ec);
+            a->metaModified = ec ? 0 : static_cast<i64>(t.time_since_epoch().count());
+        }
+        byGuid.emplace(a->guid, a->path);
+    }
+    m_byGuid = std::move(byGuid);
+
+    // .meta files whose asset is gone (deleted outside the editor).
+    std::error_code ec;
+    auto it = fs::recursive_directory_iterator(m_root, fs::directory_options::skip_permission_denied, ec);
+    std::vector<fs::path> orphans;
+    for (; !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+        const fs::path& p = it->path();
+        const std::string filename = p.filename().string();
+        if (!filename.empty() && filename[0] == '.') {
+            if (it->is_directory(ec)) it.disable_recursion_pending();
+            continue;
+        }
+        if (p.extension() != kMetaExtension) continue;
+        fs::path asset = p;
+        asset.replace_extension();
+        std::error_code aec;
+        if (!fs::exists(asset, aec)) orphans.push_back(p);
+    }
+    for (const fs::path& p : orphans) {
+        std::error_code rec;
+        fs::remove(p, rec);
+        log::info("Assets: removed {} (its asset is gone)", fs::relative(p, m_root, rec).generic_string());
+    }
 }
 
 std::vector<const AssetInfo*> AssetDatabase::children(std::string_view folder) const {

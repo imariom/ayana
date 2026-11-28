@@ -3,6 +3,7 @@
 #include <ayana/assets/Project.h>
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <filesystem>
@@ -134,4 +135,82 @@ TEST_CASE("project file is parsed") {
 
     TempDir empty;
     CHECK_FALSE(openProject(empty.path).has_value());
+}
+
+// --- .meta sidecars (D-034) ---------------------------------------------------------------
+
+TEST_CASE("assets get a .meta Guid that survives reopening") {
+    TempDir dir;
+    writeFile(dir.path / "Textures/a.png", "x");
+    writeFile(dir.path / "Scripts/b.lua", "y");
+    AssetDatabase db;
+    REQUIRE(db.open(dir.path));
+    const Guid a = db.guidOf("Textures/a.png");
+    const Guid b = db.guidOf("Scripts/b.lua");
+    CHECK_FALSE(a.isNull());
+    CHECK_FALSE(b.isNull());
+    CHECK(a != b);
+    CHECK(fs::exists(dir.path / "Textures/a.png.meta"));
+    CHECK(db.find("Textures/a.png.meta") == nullptr); // sidecars aren't listed
+    CHECK(db.guidOf("Textures").isNull());            // folders have none
+    REQUIRE(db.find(a) != nullptr);
+    CHECK(db.find(a)->path == "Textures/a.png");
+
+    AssetDatabase again;
+    REQUIRE(again.open(dir.path));
+    CHECK(again.guidOf("Textures/a.png") == a);
+    CHECK(again.guidOf("Scripts/b.lua") == b);
+}
+
+TEST_CASE("moving a file with its .meta keeps the Guid and reports a move") {
+    TempDir dir;
+    writeFile(dir.path / "Textures/a.png", "x");
+    AssetDatabase db;
+    REQUIRE(db.open(dir.path));
+    const Guid a = db.guidOf("Textures/a.png");
+    fs::create_directories(dir.path / "Art");
+    fs::rename(dir.path / "Textures/a.png", dir.path / "Art/hero.png");
+    fs::rename(dir.path / "Textures/a.png.meta", dir.path / "Art/hero.png.meta");
+    const std::vector<AssetChange> changes = db.refresh();
+    const auto moved = std::find_if(changes.begin(), changes.end(),
+                                    [](const AssetChange& c) { return c.kind == AssetChange::Kind::Moved; });
+    REQUIRE(moved != changes.end());
+    CHECK(moved->from == "Textures/a.png");
+    CHECK(moved->path == "Art/hero.png");
+    CHECK(std::none_of(changes.begin(), changes.end(),
+                       [](const AssetChange& c) { return c.kind == AssetChange::Kind::Removed; }));
+    CHECK(db.guidOf("Art/hero.png") == a);
+    CHECK(db.find(a)->path == "Art/hero.png");
+}
+
+TEST_CASE("a copied .meta gets a new Guid; an orphaned .meta is removed") {
+    TempDir dir;
+    writeFile(dir.path / "a.png", "x");
+    AssetDatabase db;
+    REQUIRE(db.open(dir.path));
+    const Guid a = db.guidOf("a.png");
+    fs::copy_file(dir.path / "a.png", dir.path / "b.png");
+    fs::copy_file(dir.path / "a.png.meta", dir.path / "b.png.meta");
+    db.refresh();
+    CHECK(db.guidOf("a.png") == a); // the original keeps its identity
+    CHECK_FALSE(db.guidOf("b.png").isNull());
+    CHECK(db.guidOf("b.png") != a);
+
+    fs::remove(dir.path / "a.png");
+    db.refresh();
+    CHECK_FALSE(fs::exists(dir.path / "a.png.meta"));
+    CHECK(db.find(a) == nullptr);
+}
+
+TEST_CASE("a malformed .meta is replaced") {
+    TempDir dir;
+    writeFile(dir.path / "a.png", "x");
+    writeFile(dir.path / "a.png.meta", "not a meta file");
+    AssetDatabase db;
+    REQUIRE(db.open(dir.path));
+    CHECK_FALSE(db.guidOf("a.png").isNull());
+    std::ifstream in(dir.path / "a.png.meta");
+    std::string first;
+    std::getline(in, first);
+    CHECK(first == "ayana-meta 1");
 }

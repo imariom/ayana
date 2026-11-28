@@ -1,6 +1,12 @@
 #include "ayana/scene/SceneFile.h"
 
+#include "SceneFileV1.h"
+
+#include "ayana/core/Log.h"
+#include "ayana/reflect/Registry.h"
+
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <cstdlib>
@@ -8,18 +14,23 @@
 #include <fstream>
 #include <sstream>
 #include <tuple>
-#include <unordered_map>
-#include <vector>
 
 namespace ayana::scene {
 
 namespace {
 
-// --- Writing ----------------------------------------------------------------------------
+using reflect::FieldInfo;
+using reflect::Kind;
+using reflect::TypeDesc;
+using reflect::TypeInfo;
+
+bool isTileLayer(const TypeInfo& t) { return t.id == reflect::typeId<TileLayer>(); }
+
+// ---- Writing ---------------------------------------------------------------------------
 
 std::string quote(std::string_view s) {
     std::string out = "\"";
-    for (char c : s) {
+    for (const char c : s) {
         if (c == '"' || c == '\\') out += '\\';
         if (c == '\n') {
             out += "\\n";
@@ -30,494 +41,584 @@ std::string quote(std::string_view s) {
     return out + '"';
 }
 
-std::string num(float v) { return std::format("{}", v); } // shortest round-trip form
+// Shortest text that reads back to the same value.
+std::string num(float v) { return std::format("{}", v); }
+std::string num(double v) { return std::format("{}", v); }
 
-class Line {
+class Writer {
 public:
-    explicit Line(std::string head) : m_s(std::move(head)) {}
-    Line& kv(std::string_view key, float v) { return add(key, num(v)); }
-    Line& kv(std::string_view key, i32 v) { return add(key, std::to_string(v)); }
-    Line& kv(std::string_view key, bool v) { return add(key, v ? "1" : "0"); }
-    Line& kv(std::string_view key, std::string_view v) { return add(key, quote(v)); }
-    Line& kv(std::string_view key, const char* v) { return add(key, quote(v)); }
-    Line& kv(std::string_view key, math::vec2 v) { return add(key, num(v.x) + ' ' + num(v.y)); }
-    Line& kv(std::string_view key, math::vec3 v) { return add(key, num(v.x) + ' ' + num(v.y) + ' ' + num(v.z)); }
-    Line& kv(std::string_view key, math::vec4 v) {
-        return add(key, num(v.x) + ' ' + num(v.y) + ' ' + num(v.z) + ' ' + num(v.w));
+    Writer(const Scene& scene, const assets::AssetDatabase* assets) : m_scene(scene), m_assets(assets) {}
+
+    std::string run() {
+        m_out = std::format("# Ayana scene (docs/DECISIONS.md D-034)\nayana-scene {}\nname {}\n", kSceneFileVersion,
+                            quote(m_scene.name()));
+        std::vector<const TypeInfo*> components;
+        for (const TypeInfo* t : reflect::registry().components())
+            if (!t->attributes.flag("Transient")) components.push_back(t);
+
+        ecs::World& world = const_cast<ecs::World&>(m_scene.world()); // ComponentOps::get isn't const; we only read
+        for (const EntityId id : m_scene.all()) {
+            m_out += std::format("\nentity {} {{\n", m_scene.guid(id).toString());
+            if (const EntityId parent = m_scene.parent(id); parent != kNoEntity)
+                m_out += std::format("  parent {}\n", m_scene.guid(parent).toString());
+            for (const TypeInfo* t : components) {
+                const void* c = t->component->get(world, id);
+                if (!c) continue;
+                m_out += std::format("  {} {{\n", t->name);
+                fields(*t, c, 2);
+                m_out += "  }\n";
+            }
+            m_out += "}\n";
+        }
+        return std::move(m_out);
     }
-    const std::string& str() const { return m_s; }
 
 private:
-    Line& add(std::string_view key, const std::string& value) {
-        m_s += ' ';
-        m_s += key;
-        m_s += ' ';
-        m_s += value;
-        return *this;
+    void indent(int depth) { m_out.append(static_cast<usize>(depth) * 2, ' '); }
+
+    // One "key value" line per field.
+    void fields(const TypeInfo& type, const void* object, int depth) {
+        for (const FieldInfo& f : type.fields) {
+            if (f.attributes.flag("Transient")) continue;
+            indent(depth);
+            m_out += f.name;
+            m_out += ' ';
+            value(&f, *f.type, f.get(object), depth);
+            m_out += '\n';
+        }
+        if (isTileLayer(type)) tileCells(*static_cast<const TileLayer*>(object), depth);
     }
-    std::string m_s;
+
+    // The cells of a tile layer: "cells [x y tile ...]", sorted (row, then column), 16 cells per line.
+    void tileCells(const TileLayer& layer, int depth) {
+        std::vector<std::tuple<i32, i32, i32>> cells;
+        layer.forEach([&](i32 x, i32 y, i32 tile) { cells.emplace_back(y, x, tile); });
+        std::sort(cells.begin(), cells.end());
+        indent(depth);
+        m_out += "cells [";
+        for (usize i = 0; i < cells.size(); ++i) {
+            if (i % 16 == 0) {
+                m_out += '\n';
+                indent(depth + 1);
+            } else {
+                m_out += "  ";
+            }
+            m_out += std::format("{} {} {}", std::get<1>(cells[i]), std::get<0>(cells[i]), std::get<2>(cells[i]));
+        }
+        if (!cells.empty()) {
+            m_out += '\n';
+            indent(depth);
+        }
+        m_out += "]\n";
+    }
+
+    void value(const FieldInfo* field, const TypeDesc& t, const void* v, int depth) {
+        switch (t.kind) {
+        case Kind::Bool: m_out += *static_cast<const bool*>(v) ? "true" : "false"; return;
+        case Kind::Int: m_out += std::to_string(reflect::readInt(t, v)); return;
+        case Kind::Float:
+            m_out += t.size == 4 ? num(*static_cast<const float*>(v)) : num(*static_cast<const double*>(v));
+            return;
+        case Kind::String: {
+            const std::string& s = *static_cast<const std::string*>(v);
+            if (field && field->attributes.has("Asset") && !s.empty() && m_assets) {
+                if (const Guid g = m_assets->guidOf(s)) {
+                    m_out += '@' + g.toString() + ' ' + quote(s);
+                    return;
+                }
+            }
+            m_out += quote(s);
+            return;
+        }
+        case Kind::Vec2: {
+            const auto& a = *static_cast<const math::vec2*>(v);
+            m_out += std::format("({} {})", num(a.x), num(a.y));
+            return;
+        }
+        case Kind::Vec3: {
+            const auto& a = *static_cast<const math::vec3*>(v);
+            m_out += std::format("({} {} {})", num(a.x), num(a.y), num(a.z));
+            return;
+        }
+        case Kind::Vec4: {
+            const auto& a = *static_cast<const math::vec4*>(v);
+            m_out += std::format("({} {} {} {})", num(a.x), num(a.y), num(a.z), num(a.w));
+            return;
+        }
+        case Kind::Quat: {
+            const auto& a = *static_cast<const math::quat*>(v);
+            m_out += std::format("({} {} {} {})", num(a.x), num(a.y), num(a.z), num(a.w));
+            return;
+        }
+        case Kind::Guid: m_out += static_cast<const Guid*>(v)->toString(); return;
+        case Kind::Entity: {
+            const EntityId e = *static_cast<const EntityId*>(v);
+            m_out += m_scene.exists(e) ? m_scene.guid(e).toString() : "none";
+            return;
+        }
+        case Kind::Enum: {
+            const i64 n = reflect::readInt(t, v);
+            const reflect::EnumInfo* info = reflect::registry().findEnum(t.type);
+            const std::string_view name = info ? info->nameOf(n) : std::string_view{};
+            m_out += name.empty() ? std::to_string(n) : std::string(name);
+            return;
+        }
+        case Kind::Struct: {
+            const TypeInfo* st = reflect::registry().find(t.type);
+            AYANA_VERIFY(st != nullptr, "unreflected struct in a component");
+            m_out += "{\n";
+            fields(*st, v, depth + 1);
+            indent(depth);
+            m_out += '}';
+            return;
+        }
+        case Kind::Vector: {
+            const usize n = t.vector.size(v);
+            void* vec = const_cast<void*>(v); // VectorOps::at isn't const; we only read
+            m_out += '[';
+            const bool structs = t.element->kind == Kind::Struct;
+            for (usize i = 0; i < n; ++i) {
+                if (structs) {
+                    m_out += '\n';
+                    indent(depth + 1);
+                } else if (i) {
+                    m_out += ' ';
+                }
+                value(field, *t.element, t.vector.at(vec, i), depth + 1);
+            }
+            if (structs && n) {
+                m_out += '\n';
+                indent(depth);
+            }
+            m_out += ']';
+            return;
+        }
+        }
+    }
+
+    const Scene& m_scene;
+    const assets::AssetDatabase* m_assets;
+    std::string m_out;
 };
 
-const char* meshName(render::MeshId m) { return m == render::MeshId::Sphere ? "sphere" : "cube"; }
-const char* bodyName(physics::BodyType t) {
-    return t == physics::BodyType::Static ? "static" : t == physics::BodyType::Kinematic ? "kinematic" : "dynamic";
-}
-const char* shapeName(ColliderShape2D s) {
-    return s == ColliderShape2D::Circle ? "circle" : s == ColliderShape2D::Capsule ? "capsule" : "box";
-}
-
-void writeEntity(std::ostringstream& out, const Scene& scene, EntityId id, i32 fileId, i32 parentFileId) {
-    const EntityInfo& info = scene.info(id);
-    out << "entity " << fileId << ' ' << quote(info.name) << '\n';
-    out << "  parent " << parentFileId << '\n';
-    out << "  active " << (info.active ? 1 : 0) << '\n';
-    if (!info.tag.empty()) out << "  tag " << quote(info.tag) << '\n';
-    const Transform& t = scene.transform(id);
-    out << "  transform " << num(t.position.x) << ' ' << num(t.position.y) << ' ' << num(t.position.z) << "  "
-        << num(t.rotation.x) << ' ' << num(t.rotation.y) << ' ' << num(t.rotation.z) << ' ' << num(t.rotation.w) << "  "
-        << num(t.scale.x) << ' ' << num(t.scale.y) << ' ' << num(t.scale.z) << '\n';
-    if (const CameraComponent* cameraP = scene.get<CameraComponent>(id)) {
-        const CameraComponent& c = *cameraP;
-        out << "  " << Line("camera").kv("enabled", c.enabled).kv("fov", c.fovYDegrees).kv("near", c.nearPlane)
-                           .kv("far", c.farPlane).kv("mode", c.mode == CameraComponent::Mode::Orthographic2D ? "2d" : "3d")
-                           .kv("ppu", c.pixelsPerUnit).kv("pixel_perfect", c.pixelPerfect).kv("view_height", c.viewHeight).str()
-            << '\n';
-    }
-    if (const Light* light = scene.get<Light>(id)) {
-        out << "  " << Line("light").kv("enabled", light->enabled).kv("color", light->color)
-                           .kv("intensity", light->intensity).str() << '\n';
-    }
-    if (const MeshRenderer* meshRendererP = scene.get<MeshRenderer>(id)) {
-        const MeshRenderer& m = *meshRendererP;
-        out << "  " << Line("mesh").kv("enabled", m.enabled).kv("mesh", meshName(m.mesh)).kv("model", m.model)
-                           .kv("color", m.material.baseColor).kv("metallic", m.material.metallic)
-                           .kv("roughness", m.material.roughness).str() << '\n';
-    }
-    if (const SpriteRenderer* spriteP = scene.get<SpriteRenderer>(id)) {
-        const SpriteRenderer& s = *spriteP;
-        out << "  " << Line("sprite").kv("enabled", s.enabled).kv("texture", s.texture).kv("columns", s.columns)
-                           .kv("rows", s.rows).kv("first", s.firstFrame).kv("count", s.frameCount).kv("fps", s.fps)
-                           .kv("color", s.color).kv("order", s.order).kv("flip_x", s.flipX).kv("ppu", s.pixelsPerUnit)
-                           .str() << '\n';
-    }
-    if (const Tilemap* tilemapP = scene.get<Tilemap>(id)) {
-        const Tilemap& tm = *tilemapP;
-        out << "  " << Line("tilemap").kv("enabled", tm.enabled).kv("tileset", tm.tileset).kv("columns", tm.columns)
-                           .kv("rows", tm.rows).kv("active", tm.activeLayer).str() << '\n';
-        for (const TileLayer& layer : tm.layers) {
-            out << "  " << Line("layer").kv("name", layer.name).kv("order", layer.order).kv("visible", layer.visible)
-                               .kv("collision", layer.collision).str() << '\n';
-            // Sorted (row, then column) so the file diffs cleanly.
-            std::vector<std::tuple<i32, i32, i32>> cells;
-            layer.forEach([&](i32 x, i32 y, i32 tile) { cells.emplace_back(y, x, tile); });
-            std::sort(cells.begin(), cells.end());
-            for (usize i = 0; i < cells.size(); i += 16) {
-                out << "    cells";
-                for (usize k = i; k < std::min(cells.size(), i + 16); ++k)
-                    out << ' ' << std::get<1>(cells[k]) << ' ' << std::get<0>(cells[k]) << ' ' << std::get<2>(cells[k]);
-                out << '\n';
-            }
-        }
-    }
-    if (const RigidBody2D* rigidBody2DP = scene.get<RigidBody2D>(id)) {
-        const RigidBody2D& rb = *rigidBody2DP;
-        out << "  " << Line("rigidbody2d").kv("enabled", rb.enabled).kv("type", bodyName(rb.type))
-                           .kv("gravity", rb.gravityScale).kv("damping", rb.linearDamping)
-                           .kv("fixed_rotation", rb.fixedRotation).str() << '\n';
-    }
-    if (const Collider2D* collider2DP = scene.get<Collider2D>(id)) {
-        const Collider2D& c = *collider2DP;
-        out << "  " << Line("collider2d").kv("enabled", c.enabled).kv("shape", shapeName(c.shape)).kv("size", c.size)
-                           .kv("radius", c.radius).kv("offset", c.offset).kv("friction", c.friction)
-                           .kv("restitution", c.restitution).kv("density", c.density).kv("sensor", c.sensor).str()
-            << '\n';
-    }
-    if (const Rotator* rotator = scene.get<Rotator>(id)) {
-        out << "  " << Line("rotator").kv("enabled", rotator->enabled).kv("axis", rotator->axis)
-                           .kv("speed", rotator->degreesPerSecond).str() << '\n';
-    }
-    if (const LuaScript* script = scene.get<LuaScript>(id)) {
-        out << "  " << Line("script").kv("enabled", script->enabled).kv("path", script->path).str() << '\n';
-    }
-    if (const AudioSource* audioSourceP = scene.get<AudioSource>(id)) {
-        const AudioSource& a = *audioSourceP;
-        out << "  " << Line("audio").kv("enabled", a.enabled).kv("clip", a.clip).kv("volume", a.volume)
-                           .kv("pitch", a.pitch).kv("loop", a.loop).kv("play_on_start", a.playOnStart).str() << '\n';
-    }
-    out << "end\n";
-}
-
-// --- Reading ----------------------------------------------------------------------------
-
-std::vector<std::string> tokenize(std::string_view line, bool& ok) {
-    std::vector<std::string> out;
-    ok = true;
-    usize i = 0;
-    while (i < line.size()) {
-        if (line[i] == ' ' || line[i] == '\t' || line[i] == '\r') {
-            ++i;
-            continue;
-        }
-        if (line[i] == '#') break; // comment
-        std::string tok;
-        if (line[i] == '"') {
-            ++i;
-            bool closed = false;
-            while (i < line.size()) {
-                const char c = line[i++];
-                if (c == '"') {
-                    closed = true;
-                    break;
-                }
-                if (c == '\\' && i < line.size()) {
-                    const char n = line[i++];
-                    tok += n == 'n' ? '\n' : n;
-                } else {
-                    tok += c;
-                }
-            }
-            if (!closed) ok = false;
-            out.push_back("\"" + tok); // marker: quoted string
-            continue;
-        }
-        while (i < line.size() && line[i] != ' ' && line[i] != '\t' && line[i] != '\r') tok += line[i++];
-        out.push_back(tok);
-    }
-    return out;
-}
+// ---- Reading ---------------------------------------------------------------------------
 
 struct ParseError {
     std::string message;
 };
 
-class Cursor {
+struct Token {
+    enum Kind : u8 { Word, String, Open, Close, End } kind = End;
+    std::string text;
+    int line = 0;
+};
+
+std::vector<Token> tokenize(std::string_view s) {
+    std::vector<Token> out;
+    int line = 1;
+    usize i = 0;
+    while (i < s.size()) {
+        const char c = s[i];
+        if (c == '\n') {
+            ++line;
+            ++i;
+        } else if (c == ' ' || c == '\t' || c == '\r') {
+            ++i;
+        } else if (c == '#') {
+            while (i < s.size() && s[i] != '\n') ++i;
+        } else if (c == '{' || c == '[' || c == '(') {
+            out.push_back({Token::Open, std::string(1, c), line});
+            ++i;
+        } else if (c == '}' || c == ']' || c == ')') {
+            out.push_back({Token::Close, std::string(1, c), line});
+            ++i;
+        } else if (c == '"') {
+            const int start = line;
+            std::string text;
+            ++i;
+            bool closed = false;
+            while (i < s.size()) {
+                const char ch = s[i++];
+                if (ch == '"') {
+                    closed = true;
+                    break;
+                }
+                if (ch == '\n') ++line;
+                if (ch == '\\' && i < s.size()) {
+                    const char n = s[i++];
+                    text += n == 'n' ? '\n' : n;
+                } else {
+                    text += ch;
+                }
+            }
+            if (!closed) throw ParseError{std::format("line {}: unterminated string", start)};
+            out.push_back({Token::String, std::move(text), start});
+        } else {
+            const usize start = i;
+            while (i < s.size() && std::string_view(" \t\r\n{}[]()\"#").find(s[i]) == std::string_view::npos) ++i;
+            out.push_back({Token::Word, std::string(s.substr(start, i - start)), line});
+        }
+    }
+    out.push_back({Token::End, "end of file", line});
+    return out;
+}
+
+// A parsed value: a word (number, name, Guid, @asset), a string, a (tuple),
+// a [list] or a { block } of key/value pairs.
+struct Node {
+    enum Kind : u8 { Word, String, Tuple, List, Block } kind = Word;
+    std::string text;              // Word / String
+    std::string hint;              // a Word "@guid" followed by a "path" string
+    int line = 0;
+    std::vector<Node> items;       // Tuple / List: values; Block: values, parallel to keys
+    std::vector<std::string> keys; // Block
+};
+
+class Parser {
 public:
-    Cursor(const std::vector<std::string>& t, usize start, int line) : m_t(t), m_i(start), m_line(line) {}
-    bool more() const { return m_i < m_t.size(); }
-    std::string word() { return raw("a key"); }
-    std::string string() {
-        std::string s = raw("a string");
-        if (s.empty() || s[0] != '"') fail("expected a quoted string");
-        return s.substr(1);
+    explicit Parser(std::vector<Token> tokens) : m_t(std::move(tokens)) {}
+
+    const Token& peek() const { return m_t[m_i]; }
+    const Token& next() {
+        const Token& t = m_t[m_i];
+        if (t.kind != Token::End) ++m_i;
+        return t;
     }
-    float number() {
-        const std::string s = raw("a number");
-        // strtof: float from_chars needs a newer macOS deployment target. The C locale
-        // (the default; the editor never calls setlocale) uses '.' as the decimal point.
-        char* end = nullptr;
-        const float v = std::strtof(s.c_str(), &end);
-        if (s.empty() || end != s.c_str() + s.size()) fail("expected a number, got '" + s + "'");
-        return v;
+    [[noreturn]] static void fail(const Token& t, const std::string& msg) {
+        throw ParseError{std::format("line {}: {}", t.line, msg)};
     }
-    i32 integer() {
-        const std::string s = raw("an integer");
-        i32 v = 0;
-        const auto r = std::from_chars(s.data(), s.data() + s.size(), v);
-        if (r.ec != std::errc{} || r.ptr != s.data() + s.size()) fail("expected an integer, got '" + s + "'");
-        return v;
+    std::string word(const char* what) {
+        const Token& t = next();
+        if (t.kind != Token::Word) fail(t, std::format("expected {}, found '{}'", what, t.text));
+        return t.text;
     }
-    bool boolean() { return integer() != 0; }
-    math::vec2 vec2() {
-        const float x = number();
-        return {x, number()};
+
+    Node value() {
+        const Token& t = next();
+        Node n;
+        n.line = t.line;
+        switch (t.kind) {
+        case Token::Word:
+            n.kind = Node::Word;
+            n.text = t.text;
+            if (n.text.starts_with('@') && peek().kind == Token::String) n.hint = next().text;
+            return n;
+        case Token::String:
+            n.kind = Node::String;
+            n.text = t.text;
+            return n;
+        case Token::Open: {
+            if (t.text == "{") return block(t);
+            n.kind = t.text == "(" ? Node::Tuple : Node::List;
+            const char close = t.text == "(" ? ')' : ']';
+            while (!(peek().kind == Token::Close && peek().text[0] == close)) {
+                if (peek().kind == Token::End || peek().kind == Token::Close)
+                    fail(peek(), std::format("expected '{}'", close));
+                n.items.push_back(value());
+            }
+            next();
+            return n;
+        }
+        case Token::Close:
+        case Token::End: break;
+        }
+        fail(t, std::format("unexpected '{}'", t.text));
     }
-    math::vec3 vec3() {
-        const float x = number(), y = number();
-        return {x, y, number()};
+
+    Node block(const Token& open) {
+        Node n;
+        n.kind = Node::Block;
+        n.line = open.line;
+        while (!(peek().kind == Token::Close && peek().text == "}")) {
+            if (peek().kind == Token::End) fail(peek(), "missing '}'");
+            n.keys.push_back(word("a field or component name"));
+            n.items.push_back(value());
+        }
+        next();
+        return n;
     }
-    math::vec4 vec4() {
-        const float x = number(), y = number(), z = number();
-        return {x, y, z, number()};
-    }
-    [[noreturn]] void fail(const std::string& msg) const { throw ParseError{"line " + std::to_string(m_line) + ": " + msg}; }
-    void unknown(const std::string& key, const char* component) const {
-        fail(std::format("unknown {} key '{}'", component, key));
+
+    Node expectBlock() {
+        const Token& t = next();
+        if (t.kind != Token::Open || t.text != "{") fail(t, std::format("expected '{{', found '{}'", t.text));
+        return block(t);
     }
 
 private:
-    std::string raw(const char* what) {
-        if (m_i >= m_t.size()) fail(std::string("expected ") + what);
-        return m_t[m_i++];
-    }
-    const std::vector<std::string>& m_t;
-    usize m_i;
-    int m_line;
+    std::vector<Token> m_t;
+    usize m_i = 0;
 };
 
-render::MeshId parseMesh(Cursor& c) {
-    const std::string s = c.string();
-    if (s == "sphere") return render::MeshId::Sphere;
-    if (s == "cube") return render::MeshId::Cube;
-    c.fail("unknown mesh '" + s + "'");
-}
+class Reader {
+public:
+    Reader(Scene& scene, const assets::AssetDatabase* assets, std::vector<std::string>& warnings)
+        : m_scene(scene), m_assets(assets), m_warnings(warnings) {}
 
-physics::BodyType parseBody(Cursor& c) {
-    const std::string s = c.string();
-    if (s == "static") return physics::BodyType::Static;
-    if (s == "kinematic") return physics::BodyType::Kinematic;
-    if (s == "dynamic") return physics::BodyType::Dynamic;
-    c.fail("unknown body type '" + s + "'");
-}
-
-ColliderShape2D parseShape(Cursor& c) {
-    const std::string s = c.string();
-    if (s == "box") return ColliderShape2D::Box;
-    if (s == "circle") return ColliderShape2D::Circle;
-    if (s == "capsule") return ColliderShape2D::Capsule;
-    c.fail("unknown collider shape '" + s + "'");
-}
-
-void parseComponent(const std::string& kind, Cursor& c, Scene& scene, EntityId e) {
-    if (kind == "camera") {
-        CameraComponent v;
-        while (c.more()) {
-            const std::string k = c.word();
-            if (k == "enabled") v.enabled = c.boolean();
-            else if (k == "fov") v.fovYDegrees = c.number();
-            else if (k == "near") v.nearPlane = c.number();
-            else if (k == "far") v.farPlane = c.number();
-            else if (k == "mode") v.mode = c.string() == "2d" ? CameraComponent::Mode::Orthographic2D : CameraComponent::Mode::Perspective;
-            else if (k == "ppu") v.pixelsPerUnit = c.number();
-            else if (k == "pixel_perfect") v.pixelPerfect = c.boolean();
-            else if (k == "view_height") v.viewHeight = c.number();
-            else c.unknown(k, "camera");
-        }
-        scene.set(e, v);
-    } else if (kind == "light") {
-        Light v;
-        while (c.more()) {
-            const std::string k = c.word();
-            if (k == "enabled") v.enabled = c.boolean();
-            else if (k == "color") v.color = c.vec3();
-            else if (k == "intensity") v.intensity = c.number();
-            else c.unknown(k, "light");
-        }
-        scene.set(e, v);
-    } else if (kind == "mesh") {
-        MeshRenderer v;
-        while (c.more()) {
-            const std::string k = c.word();
-            if (k == "enabled") v.enabled = c.boolean();
-            else if (k == "mesh") v.mesh = parseMesh(c);
-            else if (k == "model") v.model = c.string();
-            else if (k == "color") v.material.baseColor = c.vec3();
-            else if (k == "metallic") v.material.metallic = c.number();
-            else if (k == "roughness") v.material.roughness = c.number();
-            else c.unknown(k, "mesh");
-        }
-        scene.set(e, v);
-    } else if (kind == "sprite") {
-        SpriteRenderer v;
-        while (c.more()) {
-            const std::string k = c.word();
-            if (k == "enabled") v.enabled = c.boolean();
-            else if (k == "texture") v.texture = c.string();
-            else if (k == "columns") v.columns = c.integer();
-            else if (k == "rows") v.rows = c.integer();
-            else if (k == "first") v.firstFrame = c.integer();
-            else if (k == "count") v.frameCount = c.integer();
-            else if (k == "fps") v.fps = c.number();
-            else if (k == "color") v.color = c.vec4();
-            else if (k == "order") v.order = c.integer();
-            else if (k == "flip_x") v.flipX = c.boolean();
-            else if (k == "ppu") v.pixelsPerUnit = c.number();
-            else c.unknown(k, "sprite");
-        }
-        scene.set(e, v);
-    } else if (kind == "tilemap") {
-        Tilemap v;
-        while (c.more()) {
-            const std::string k = c.word();
-            if (k == "enabled") v.enabled = c.boolean();
-            else if (k == "tileset") v.tileset = c.string();
-            else if (k == "columns") v.columns = c.integer();
-            else if (k == "rows") v.rows = c.integer();
-            else if (k == "active") v.activeLayer = c.integer();
-            else c.unknown(k, "tilemap");
-        }
-        scene.set(e, std::move(v));
-    } else if (kind == "layer") {
-        Tilemap* tilemap = scene.get<Tilemap>(e);
-        if (!tilemap) c.fail("'layer' before 'tilemap'");
-        TileLayer v;
-        while (c.more()) {
-            const std::string k = c.word();
-            if (k == "name") v.name = c.string();
-            else if (k == "order") v.order = c.integer();
-            else if (k == "visible") v.visible = c.boolean();
-            else if (k == "collision") v.collision = c.boolean();
-            else c.unknown(k, "layer");
-        }
-        tilemap->layers.push_back(std::move(v));
-    } else if (kind == "cells") {
-        Tilemap* tilemap = scene.get<Tilemap>(e);
-        if (!tilemap || tilemap->layers.empty()) c.fail("'cells' before 'layer'");
-        TileLayer& layer = tilemap->layers.back();
-        while (c.more()) {
-            const i32 x = c.integer(), y = c.integer();
-            layer.set(x, y, c.integer());
-        }
-    } else if (kind == "rigidbody2d") {
-        RigidBody2D v;
-        while (c.more()) {
-            const std::string k = c.word();
-            if (k == "enabled") v.enabled = c.boolean();
-            else if (k == "type") v.type = parseBody(c);
-            else if (k == "gravity") v.gravityScale = c.number();
-            else if (k == "damping") v.linearDamping = c.number();
-            else if (k == "fixed_rotation") v.fixedRotation = c.boolean();
-            else c.unknown(k, "rigidbody2d");
-        }
-        scene.set(e, v);
-    } else if (kind == "collider2d") {
-        Collider2D v;
-        while (c.more()) {
-            const std::string k = c.word();
-            if (k == "enabled") v.enabled = c.boolean();
-            else if (k == "shape") v.shape = parseShape(c);
-            else if (k == "size") v.size = c.vec2();
-            else if (k == "radius") v.radius = c.number();
-            else if (k == "offset") v.offset = c.vec2();
-            else if (k == "friction") v.friction = c.number();
-            else if (k == "restitution") v.restitution = c.number();
-            else if (k == "density") v.density = c.number();
-            else if (k == "sensor") v.sensor = c.boolean();
-            else c.unknown(k, "collider2d");
-        }
-        scene.set(e, v);
-    } else if (kind == "rotator") {
-        Rotator v;
-        while (c.more()) {
-            const std::string k = c.word();
-            if (k == "enabled") v.enabled = c.boolean();
-            else if (k == "axis") v.axis = c.vec3();
-            else if (k == "speed") v.degreesPerSecond = c.number();
-            else c.unknown(k, "rotator");
-        }
-        scene.set(e, v);
-    } else if (kind == "script") {
-        LuaScript v;
-        while (c.more()) {
-            const std::string k = c.word();
-            if (k == "enabled") v.enabled = c.boolean();
-            else if (k == "path") v.path = c.string();
-            else c.unknown(k, "script");
-        }
-        scene.set(e, v);
-    } else if (kind == "audio") {
-        AudioSource v;
-        while (c.more()) {
-            const std::string k = c.word();
-            if (k == "enabled") v.enabled = c.boolean();
-            else if (k == "clip") v.clip = c.string();
-            else if (k == "volume") v.volume = c.number();
-            else if (k == "pitch") v.pitch = c.number();
-            else if (k == "loop") v.loop = c.boolean();
-            else if (k == "play_on_start") v.playOnStart = c.boolean();
-            else c.unknown(k, "audio");
-        }
-        scene.set(e, v);
-    } else {
-        c.fail("unknown entry '" + kind + "'");
+    [[noreturn]] static void fail(const Node& n, const std::string& msg) {
+        throw ParseError{std::format("line {}: {}", n.line, msg)};
     }
-}
+    void warn(const Node& n, const std::string& msg) { m_warnings.push_back(std::format("line {}: {}", n.line, msg)); }
 
-} // namespace
-
-std::string writeScene(const Scene& scene) {
-    std::ostringstream out;
-    out << "# Ayana scene (docs/DECISIONS.md D-025)\n";
-    out << "ayana-scene " << kSceneFileVersion << '\n';
-    out << "name " << quote(scene.name()) << '\n';
-    std::unordered_map<EntityId, i32> fileIds;
-    i32 next = 0;
-    // Parents before children, siblings in order.
-    auto visit = [&](auto&& self, EntityId parent) -> void {
-        for (EntityId id : scene.children(parent)) {
-            fileIds[id] = next;
-            writeEntity(out, scene, id, next++, parent == kNoEntity ? -1 : fileIds.at(parent));
-            self(self, id);
-        }
-    };
-    visit(visit, kNoEntity);
-    return out.str();
-}
-
-std::optional<Scene> readScene(std::string_view text, std::string* error) {
-    std::istringstream in{std::string(text)};
-    std::string line;
-    int lineNo = 0;
-    std::optional<Scene> scene;
-    std::unordered_map<i32, EntityId> ids; // file id -> scene id
-    EntityId current = kNoEntity;
-    try {
-        while (std::getline(in, line)) {
-            ++lineNo;
-            bool ok = true;
-            const std::vector<std::string> tok = tokenize(line, ok);
-            Cursor c(tok, 1, lineNo);
-            if (!ok) c.fail("unterminated string");
-            if (tok.empty()) continue;
-            const std::string& head = tok[0];
-            if (!scene) {
-                if (head != "ayana-scene") c.fail("not an Ayana scene file");
-                const i32 version = c.integer();
-                if (version != kSceneFileVersion) c.fail(std::format("unsupported scene version {}", version));
-                scene.emplace("Untitled");
+    void fields(const TypeInfo& type, void* object, const Node& block) {
+        for (usize i = 0; i < block.keys.size(); ++i) {
+            const std::string& key = block.keys[i];
+            const Node& v = block.items[i];
+            if (isTileLayer(type) && key == "cells") {
+                tileCells(*static_cast<TileLayer*>(object), v);
                 continue;
             }
-            if (head == "name" && current == kNoEntity) {
-                scene->setName(c.string());
-            } else if (head == "entity") {
-                if (current != kNoEntity) c.fail("'entity' inside an entity (missing 'end')");
-                const i32 fileId = c.integer();
-                const EntityId id = scene->create(c.string());
-                ids[fileId] = id;
-                current = id;
-            } else if (head == "end") {
-                if (current == kNoEntity) c.fail("'end' outside an entity");
-                current = kNoEntity;
-            } else if (current == kNoEntity) {
-                c.fail("unexpected '" + head + "' outside an entity");
-            } else if (head == "parent") {
-                const i32 p = c.integer();
-                if (p >= 0) {
-                    const auto it = ids.find(p);
-                    if (it == ids.end()) c.fail(std::format("parent {} is not defined before its child", p));
-                    scene->setParent(current, it->second, kNoEntity, false); // keeps file order (appended last)
-                }
-            } else if (head == "active") {
-                scene->info(current).active = c.boolean();
-            } else if (head == "tag") {
-                scene->info(current).tag = c.string();
-            } else if (head == "transform") {
-                scene->transform(current).position = c.vec3();
-                const math::vec4 q = c.vec4();
-                math::quat rot{q.x, q.y, q.z, q.w};
-                // Keep the written value (exact round trip) unless it is clearly not a unit quaternion.
-                if (std::abs(math::dot(rot, rot) - 1.0f) > 1e-4f) rot = math::normalize(rot);
-                scene->transform(current).rotation = rot;
-                scene->transform(current).scale = c.vec3();
-            } else {
-                parseComponent(head, c, *scene, current);
+            const FieldInfo* f = type.field(key);
+            if (!f) {
+                warn(v, std::format("{} has no field '{}' (skipped)", type.name, key));
+                continue;
             }
+            value(f, *f->type, f->get(object), v);
         }
-    } catch (const ParseError& e) {
-        if (error) *error = e.message;
-        return std::nullopt;
     }
-    if (!scene) {
-        if (error) *error = "empty file";
-        return std::nullopt;
+
+    static void tileCells(TileLayer& layer, const Node& n) {
+        if (n.kind != Node::List || n.items.size() % 3 != 0) fail(n, "cells: expected [x y tile ...]");
+        layer.clear();
+        for (usize i = 0; i < n.items.size(); i += 3)
+            layer.set(static_cast<i32>(integer(n.items[i])), static_cast<i32>(integer(n.items[i + 1])),
+                      static_cast<i32>(integer(n.items[i + 2])));
     }
-    if (current != kNoEntity) {
-        if (error) *error = "missing 'end' at the end of the file";
-        return std::nullopt;
+
+    static i64 integer(const Node& n) {
+        i64 v = 0;
+        const char* end = n.text.data() + n.text.size();
+        if (n.kind != Node::Word || n.text.empty() || std::from_chars(n.text.data(), end, v).ptr != end)
+            fail(n, std::format("expected an integer, found '{}'", n.text));
+        return v;
+    }
+    static double number(const Node& n) {
+        if (n.kind == Node::Word && !n.text.empty()) {
+            char* end = nullptr;
+            const double v = std::strtod(n.text.c_str(), &end);
+            if (end && *end == '\0') return v;
+        }
+        fail(n, std::format("expected a number, found '{}'", n.text));
+    }
+    static void numbers(const Node& n, float* out, usize count) {
+        if (n.kind != Node::Tuple || n.items.size() != count) fail(n, std::format("expected ({} numbers)", count));
+        for (usize i = 0; i < count; ++i) out[i] = static_cast<float>(number(n.items[i]));
+    }
+    static Guid guid(const Node& n) {
+        if (n.kind == Node::Word)
+            if (const auto g = Guid::parse(n.text)) return *g;
+        fail(n, std::format("expected a Guid, found '{}'", n.text));
+    }
+
+    void value(const FieldInfo* field, const TypeDesc& t, void* v, const Node& n) {
+        switch (t.kind) {
+        case Kind::Bool:
+            if (n.kind != Node::Word || (n.text != "true" && n.text != "false")) fail(n, "expected true or false");
+            *static_cast<bool*>(v) = n.text == "true";
+            return;
+        case Kind::Int: reflect::writeInt(t, v, integer(n)); return;
+        case Kind::Float: reflect::writeFloat(t, v, number(n)); return;
+        case Kind::String: {
+            std::string& s = *static_cast<std::string*>(v);
+            if (n.kind == Node::String) s = n.text;
+            else if (n.kind == Node::Word && n.text.starts_with('@')) s = assetPath(n, field);
+            else fail(n, "expected a string");
+            return;
+        }
+        case Kind::Vec2: numbers(n, &static_cast<math::vec2*>(v)->x, 2); return;
+        case Kind::Vec3: numbers(n, &static_cast<math::vec3*>(v)->x, 3); return;
+        case Kind::Vec4: numbers(n, &static_cast<math::vec4*>(v)->x, 4); return;
+        case Kind::Quat: {
+            math::quat q;
+            numbers(n, &q.x, 4);
+            // Keep the written value (exact round trip) unless it's clearly not a unit quaternion.
+            if (std::abs(math::dot(q, q) - 1.0f) > 1e-4f) q = math::normalize(q);
+            *static_cast<math::quat*>(v) = q;
+            return;
+        }
+        case Kind::Guid: *static_cast<Guid*>(v) = guid(n); return;
+        case Kind::Entity: {
+            EntityId& e = *static_cast<EntityId*>(v);
+            if (n.kind == Node::Word && n.text == "none") {
+                e = kNoEntity;
+                return;
+            }
+            e = m_scene.find(guid(n));
+            if (e == kNoEntity) warn(n, std::format("entity {} isn't in the scene (reference cleared)", n.text));
+            return;
+        }
+        case Kind::Enum: {
+            if (n.kind != Node::Word || n.text.empty()) fail(n, "expected an enum value");
+            const reflect::EnumInfo* info = reflect::registry().findEnum(t.type);
+            if (const auto e = info ? info->valueOf(n.text) : std::nullopt) {
+                reflect::writeInt(t, v, *e);
+            } else if (std::isdigit(static_cast<unsigned char>(n.text[0])) || n.text[0] == '-') {
+                reflect::writeInt(t, v, integer(n));
+            } else {
+                fail(n, std::format("unknown value '{}'{}", n.text, info ? std::format(" for {}", info->name) : ""));
+            }
+            return;
+        }
+        case Kind::Struct: {
+            const TypeInfo* st = reflect::registry().find(t.type);
+            if (!st) fail(n, "unreflected struct type");
+            if (n.kind != Node::Block) fail(n, "expected { ... }");
+            fields(*st, v, n);
+            return;
+        }
+        case Kind::Vector:
+            if (n.kind != Node::List) fail(n, "expected [ ... ]");
+            t.vector.resize(v, 0); // elements start from their defaults
+            t.vector.resize(v, n.items.size());
+            for (usize i = 0; i < n.items.size(); ++i) value(field, *t.element, t.vector.at(v, i), n.items[i]);
+            return;
+        }
+    }
+
+    // "@guid" ["path"]: the Guid decides; the path is the fallback when the Guid isn't known.
+    std::string assetPath(const Node& n, const FieldInfo* field) {
+        const auto g = Guid::parse(std::string_view(n.text).substr(1));
+        if (!g) fail(n, std::format("bad asset reference '{}'", n.text));
+        if (m_assets) {
+            if (const assets::AssetInfo* a = m_assets->find(*g)) return a->path;
+            warn(n, std::format("{}: asset {} not found{}", field ? std::string(field->name) : "asset", n.text,
+                                n.hint.empty() ? std::string() : std::format(", using \"{}\"", n.hint)));
+        }
+        return n.hint;
+    }
+
+private:
+    Scene& m_scene;
+    const assets::AssetDatabase* m_assets;
+    std::vector<std::string>& m_warnings;
+};
+
+struct EntityEntry {
+    Guid guid;
+    Node body;
+    int line = 0;
+};
+
+Scene readV2(std::vector<Token> tokens, const assets::AssetDatabase* assets, std::vector<std::string>& warnings) {
+    Parser p(std::move(tokens));
+    p.word("ayana-scene"); // the header was checked by the caller
+    p.word("the version");
+    Scene scene("Untitled");
+    std::vector<EntityEntry> entries;
+    while (p.peek().kind != Token::End) {
+        const Token& head = p.next();
+        if (head.kind != Token::Word) Parser::fail(head, std::format("unexpected '{}'", head.text));
+        if (head.text == "name") {
+            const Token& t = p.next();
+            if (t.kind != Token::String) Parser::fail(t, "expected the scene name as a string");
+            scene.setName(t.text);
+        } else if (head.text == "entity") {
+            EntityEntry e;
+            e.line = head.line;
+            const std::string g = p.word("the entity's Guid");
+            const auto parsed = Guid::parse(g);
+            if (!parsed || parsed->isNull()) Parser::fail(head, std::format("bad entity Guid '{}'", g));
+            e.guid = *parsed;
+            e.body = p.expectBlock();
+            entries.push_back(std::move(e));
+        } else {
+            Parser::fail(head, std::format("unexpected '{}'", head.text));
+        }
+    }
+
+    // Pass 1: create every entity (parents come first), so entity references resolve in pass 2.
+    for (const EntityEntry& e : entries) {
+        EntityId parent = kNoEntity;
+        for (usize i = 0; i < e.body.keys.size(); ++i) {
+            if (e.body.keys[i] != "parent") continue;
+            parent = scene.find(Reader::guid(e.body.items[i]));
+            if (parent == kNoEntity) Reader::fail(e.body.items[i], "the parent isn't defined before its child");
+        }
+        if (scene.create("", parent, e.guid) == kNoEntity)
+            throw ParseError{std::format("line {}: entity {} appears twice", e.line, e.guid.toString())};
+    }
+
+    // Pass 2: components.
+    Reader r(scene, assets, warnings);
+    ecs::World& world = scene.world();
+    for (const EntityEntry& e : entries) {
+        const EntityId id = scene.find(e.guid);
+        for (usize i = 0; i < e.body.keys.size(); ++i) {
+            const std::string& key = e.body.keys[i];
+            const Node& v = e.body.items[i];
+            if (key == "parent") continue;
+            const TypeInfo* t = reflect::registry().find(key);
+            if (!t || !t->isComponent() || t->attributes.flag("Transient")) {
+                r.warn(v, std::format("unknown component '{}' (skipped)", key));
+                continue;
+            }
+            if (v.kind != Node::Block) Reader::fail(v, std::format("{}: expected {{ ... }}", key));
+            void* c = t->component->get(world, id);
+            if (!c) c = t->component->add(world, id);
+            r.fields(*t, c, v);
+        }
     }
     return scene;
 }
 
-bool saveSceneFile(const Scene& scene, const std::filesystem::path& path, std::string* error) {
+usize renameIn(const TypeInfo& type, void* object, std::string_view from, std::string_view to);
+
+usize renameValue(const FieldInfo& f, const TypeDesc& t, void* v, std::string_view from, std::string_view to) {
+    if (t.kind == Kind::String && f.attributes.has("Asset")) {
+        std::string& s = *static_cast<std::string*>(v);
+        if (s != from) return 0;
+        s = to;
+        return 1;
+    }
+    if (t.kind == Kind::Struct) {
+        const TypeInfo* st = reflect::registry().find(t.type);
+        return st ? renameIn(*st, v, from, to) : 0;
+    }
+    if (t.kind == Kind::Vector) {
+        usize n = 0;
+        for (usize i = 0; i < t.vector.size(v); ++i) n += renameValue(f, *t.element, t.vector.at(v, i), from, to);
+        return n;
+    }
+    return 0;
+}
+
+usize renameIn(const TypeInfo& type, void* object, std::string_view from, std::string_view to) {
+    usize n = 0;
+    for (const FieldInfo& f : type.fields) n += renameValue(f, *f.type, f.get(object), from, to);
+    return n;
+}
+
+} // namespace
+
+std::string writeScene(const Scene& scene, const assets::AssetDatabase* assets) {
+    registerReflection();
+    return Writer(scene, assets).run();
+}
+
+std::optional<Scene> readScene(std::string_view text, std::string* error, const assets::AssetDatabase* assets,
+                               std::vector<std::string>* warnings) {
+    registerReflection();
+    std::vector<std::string> localWarnings;
+    std::vector<std::string>& w = warnings ? *warnings : localWarnings;
+    try {
+        std::vector<Token> tokens = tokenize(text);
+        if (tokens.size() < 3 || tokens[0].text != "ayana-scene" || tokens[1].kind != Token::Word)
+            throw ParseError{"not an Ayana scene file"};
+        const std::string version = tokens[1].text;
+        if (version == "1") return readSceneV1(text, error);
+        if (version != std::to_string(kSceneFileVersion))
+            throw ParseError{std::format("unsupported scene version {}", version)};
+        Scene scene = readV2(std::move(tokens), assets, w);
+        if (!warnings)
+            for (const std::string& msg : localWarnings) log::warn("Scene: {}", msg);
+        return scene;
+    } catch (const ParseError& e) {
+        if (error) *error = e.message;
+        return std::nullopt;
+    }
+}
+
+bool saveSceneFile(const Scene& scene, const std::filesystem::path& path, std::string* error,
+                   const assets::AssetDatabase* assets) {
     // Write to a temporary file and rename, so a failed save never truncates the scene.
     const std::filesystem::path tmp = path.string() + ".tmp";
     {
@@ -526,7 +627,7 @@ bool saveSceneFile(const Scene& scene, const std::filesystem::path& path, std::s
             if (error) *error = "can't write " + tmp.string();
             return false;
         }
-        f << writeScene(scene);
+        f << writeScene(scene, assets);
         if (!f) {
             if (error) *error = "write failed";
             return false;
@@ -541,7 +642,8 @@ bool saveSceneFile(const Scene& scene, const std::filesystem::path& path, std::s
     return true;
 }
 
-std::optional<Scene> loadSceneFile(const std::filesystem::path& path, std::string* error) {
+std::optional<Scene> loadSceneFile(const std::filesystem::path& path, std::string* error,
+                                   const assets::AssetDatabase* assets, std::vector<std::string>* warnings) {
     std::ifstream f(path, std::ios::binary);
     if (!f) {
         if (error) *error = "can't open " + path.string();
@@ -549,7 +651,17 @@ std::optional<Scene> loadSceneFile(const std::filesystem::path& path, std::strin
     }
     std::ostringstream text;
     text << f.rdbuf();
-    return readScene(text.str(), error);
+    return readScene(text.str(), error, assets, warnings);
+}
+
+usize renameAssetReferences(Scene& scene, std::string_view from, std::string_view to) {
+    registerReflection();
+    usize n = 0;
+    ecs::World& world = scene.world();
+    for (const TypeInfo* t : reflect::registry().components())
+        for (const EntityId id : scene.all())
+            if (void* c = t->component->get(world, id)) n += renameIn(*t, c, from, to);
+    return n;
 }
 
 } // namespace ayana::scene

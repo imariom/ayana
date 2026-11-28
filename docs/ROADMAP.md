@@ -40,8 +40,9 @@ Summary, verification and known limitations: [milestones/M1.md](milestones/M1.md
 * ✅ **Vulkan backend** (Linux/Steam Deck, Windows) and SPIR-V output from `ayana_add_shaders()`; the editor and
   player build and run on Linux in CI (lavapipe + Xvfb) and build on Windows. (Moved from M1, D-017; D-029, D-030.)
 * ✅ ECS (`engine/ecs`, D-031) with code-generated reflection (`tools/reflect` + `engine/reflect`, D-032); the scene
-  runs on it (D-033). Next it drives serialization, the Inspector and scripting bindings.
-* Scene/prefab serialization (text format, diff-friendly), project files, Project Hub (mockup 02).
+  runs on it (D-033) and scene files are written through it (D-034). Next: the Inspector and scripting bindings.
+* ✅ Scene serialization v2 (reflection-driven text, entity and asset Guids, `.meta` sidecars, v1 still loads;
+  D-034). Prefabs, project files, Project Hub (mockup 02).
 * Undo/redo as a command stack (replacing M1's scene snapshots), multi-selection, Undo History window.
 * Command palette (Cmd/Ctrl K, mockup 03), full menus with shortcuts (mockup 04), Preferences (mockup 08).
 * Full Play mode UI: amber frame, banner, LIVE values (mockup 06), and a Game view. (M1 has a minimal

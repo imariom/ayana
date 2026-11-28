@@ -1,5 +1,7 @@
 #include "EditorCommands.h"
 
+#include <ayana/scene/SceneFile.h>
+
 #include "EditorContext.h"
 
 #include <ayana/core/Log.h>
@@ -278,6 +280,12 @@ void EditorCommands::clearHistory() {
     m_redo.clear();
     m_stable.reset();
     m_sessionOpen = false;
+}
+
+void EditorCommands::renameAssetReferences(std::string_view from, std::string_view to) {
+    for (Snapshot& s : m_undo) scene::renameAssetReferences(s.scene, from, to);
+    for (Snapshot& s : m_redo) scene::renameAssetReferences(s.scene, from, to);
+    if (m_stable) scene::renameAssetReferences(m_stable->scene, from, to);
 }
 
 } // namespace ayana::editor

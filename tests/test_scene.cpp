@@ -164,6 +164,88 @@ TEST_CASE("scene files report errors with line numbers") {
     CHECK(error.find("missing 'end'") != std::string::npos);
 }
 
+TEST_CASE("scene files keep entity Guids and report v2 errors") {
+    const Scene original = Scene::makeDefault();
+    const auto loaded = readScene(writeScene(original));
+    REQUIRE(loaded);
+    for (const EntityId e : original.all()) {
+        const EntityId same = loaded->find(original.guid(e));
+        REQUIRE(same != kNoEntity);
+        CHECK(loaded->name(same) == original.name(e));
+    }
+
+    std::string error;
+    const std::string head = "ayana-scene 2\nname \"S\"\n";
+    const std::string a = "entity 0123456789abcdef0123456789abcdef {\n";
+    CHECK_FALSE(readScene(head + a + "  Transform {\n    position (1 2)\n  }\n}\n", &error));
+    CHECK(error.find("line 5") != std::string::npos);
+    CHECK(error.find("3 numbers") != std::string::npos);
+    CHECK_FALSE(readScene(head + a + "  Transform {\n", &error));
+    CHECK(error.find("missing '}'") != std::string::npos);
+    CHECK_FALSE(readScene(head + a + "}\n" + a + "}\n", &error));
+    CHECK(error.find("appears twice") != std::string::npos);
+    CHECK_FALSE(readScene(head + a + "  parent ffffffffffffffffffffffffffffffff\n}\n", &error));
+    CHECK(error.find("parent") != std::string::npos);
+    CHECK_FALSE(readScene(head + a + "  Collider2D {\n    shape Hexagon\n  }\n}\n", &error));
+    CHECK(error.find("unknown value 'Hexagon'") != std::string::npos);
+
+    // Unknown components and fields are skipped with a warning (newer files still open).
+    std::vector<std::string> warnings;
+    const auto lenient = readScene(head + a + "  Telepathy {\n    range 3\n  }\n  Light {\n    glow 1\n    intensity 4\n  }\n}\n",
+                                   &error, nullptr, &warnings);
+    REQUIRE(lenient);
+    CHECK(warnings.size() == 2);
+    const EntityId e = lenient->roots().front();
+    CHECK(lenient->get<Light>(e)->intensity == 4.0f);
+    CHECK(lenient->get<Light>(e)->color.x == Light{}.color.x); // missing fields keep their defaults
+}
+
+TEST_CASE("version 1 scene files still load (and save as version 2)") {
+    const char* v1 = R"(ayana-scene 1
+name "Old"
+entity 0 "Root"
+  parent -1
+  active 1
+  transform 1 2 3  0 0 0 1  1 1 1
+end
+entity 1 "Child"
+  parent 0
+  active 0
+  tag "Enemy"
+  transform 0 0 0  0 0 0 1  2 2 2
+  sprite enabled 1 texture "Textures/player.png" columns 6 rows 1 first 0 count 1 fps 0 color 1 1 1 1 order 3 flip_x 0 ppu 16
+end
+)";
+    std::string error;
+    const auto s = readScene(v1, &error);
+    REQUIRE_MESSAGE(s, error);
+    CHECK(s->name() == "Old");
+    REQUIRE(s->roots().size() == 1);
+    const EntityId root = s->roots().front();
+    CHECK(s->transform(root).position.z == 3.0f);
+    const EntityId child = s->children(root).front();
+    CHECK_FALSE(s->info(child).active);
+    CHECK(s->get<SpriteRenderer>(child)->texture == "Textures/player.png");
+    CHECK(s->get<SpriteRenderer>(child)->order == 3);
+    const std::string v2 = writeScene(*s);
+    CHECK(v2.find("ayana-scene 2") != std::string::npos);
+    const auto again = readScene(v2, &error);
+    REQUIRE_MESSAGE(again, error);
+    CHECK(writeScene(*again) == v2);
+}
+
+TEST_CASE("renameAssetReferences rewrites asset fields only") {
+    Scene s;
+    const EntityId a = s.create("A");
+    s.set(a, SpriteRenderer{.texture = "Textures/old.png"});
+    s.set(a, LuaScript{"Textures/old.png", true}); // same string, different field: also an asset field
+    const EntityId b = s.create("Textures/old.png"); // a name is not an asset field
+    CHECK(renameAssetReferences(s, "Textures/old.png", "Art/new.png") == 2);
+    CHECK(s.get<SpriteRenderer>(a)->texture == "Art/new.png");
+    CHECK(s.get<LuaScript>(a)->path == "Art/new.png");
+    CHECK(s.name(b) == "Textures/old.png");
+}
+
 TEST_CASE("disabled components are skipped by rendering and physics") {
     Scene s;
     const EntityId cube = s.create("Cube");
@@ -247,4 +329,106 @@ TEST_CASE("scene components are reflected") {
     CHECK(r.find("RigidBody2D")->field("body") == nullptr);
     CHECK(r.find("AudioSource")->field("voice")->attributes.flag("Transient"));
     CHECK(r.find("CameraComponent")->field("fovYDegrees")->displayName == "Field of View");
+}
+
+// --- Asset Guids in scene files (D-034) -----------------------------------------------------
+
+#include "reflect/TestTypes.h"
+
+#include <ayana/assets/AssetDatabase.h>
+#include <ayana/generated/reflect_test_types.h>
+
+#include <fstream>
+#include <random>
+
+TEST_CASE("scene files refer to assets by Guid, so references survive a rename") {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / ("ayana-scene-test-" + std::to_string(std::random_device{}()));
+    fs::create_directories(dir / "Textures");
+    std::ofstream(dir / "Textures/hero.png") << "png";
+    assets::AssetDatabase db;
+    REQUIRE(db.open(dir));
+    const Guid hero = db.guidOf("Textures/hero.png");
+
+    Scene s;
+    const EntityId a = s.create("A");
+    s.set(a, SpriteRenderer{.texture = "Textures/hero.png"});
+    const std::string text = writeScene(s, &db);
+    CHECK(text.find("@" + hero.toString() + " \"Textures/hero.png\"") != std::string::npos);
+
+    // Rename the file (with its .meta) behind the scene's back.
+    fs::create_directories(dir / "Art");
+    fs::rename(dir / "Textures/hero.png", dir / "Art/player.png");
+    fs::rename(dir / "Textures/hero.png.meta", dir / "Art/player.png.meta");
+    db.refresh();
+    std::string error;
+    std::vector<std::string> warnings;
+    auto loaded = readScene(text, &error, &db, &warnings);
+    REQUIRE_MESSAGE(loaded, error);
+    CHECK(warnings.empty());
+    CHECK(loaded->get<SpriteRenderer>(loaded->roots().front())->texture == "Art/player.png");
+
+    // Unknown Guid: the path hint is used, with a warning.
+    fs::remove(dir / "Art/player.png");
+    db.refresh();
+    loaded = readScene(text, &error, &db, &warnings);
+    REQUIRE(loaded);
+    CHECK(warnings.size() == 1);
+    CHECK(loaded->get<SpriteRenderer>(loaded->roots().front())->texture == "Textures/hero.png");
+    // Without a database the hint is all there is.
+    loaded = readScene(text);
+    REQUIRE(loaded);
+    CHECK(loaded->get<SpriteRenderer>(loaded->roots().front())->texture == "Textures/hero.png");
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+}
+
+TEST_CASE("scene files save any reflected component (every field kind)") {
+    // The reflection tests' component, registered globally for this test.
+    reflect::generated::register_test_types(reflect::registry());
+    Scene s;
+    const EntityId target = s.create("Target");
+    const EntityId e = s.create("Holder");
+    test::TestBody body;
+    body.mass = 3.25f;
+    body.layer = -7;
+    body.flags = 65535;
+    body.sleeping = true;
+    body.precise = 0.1;
+    body.label = "multi\nline \"quoted\"";
+    body.offset = {-1.5f, 2.0f};
+    body.rotation = math::quat::fromAxisAngle({0, 1, 0}, 0.5f);
+    body.shape = test::Shape::Capsule;
+    body.mode = test::SignedMode::Negative;
+    body.asset = Guid::generate();
+    body.target = target;
+    body.curve = {0.25f, 0.75f};
+    body.keys = {{1, 2}, {3, 4}};
+    body.ids = {};
+    body.pixelsPerUnit = 99; // Transient: not saved
+    s.set(e, body);
+
+    const std::string text = writeScene(s);
+    std::string error;
+    const auto loaded = readScene(text, &error);
+    REQUIRE_MESSAGE(loaded, error);
+    CHECK(writeScene(*loaded) == text);
+    const test::TestBody& b = *loaded->get<test::TestBody>(loaded->find(s.guid(e)));
+    CHECK(b.mass == 3.25f);
+    CHECK(b.layer == -7);
+    CHECK(b.flags == 65535);
+    CHECK(b.sleeping);
+    CHECK(b.precise == 0.1);
+    CHECK(b.label == body.label);
+    CHECK(b.offset.x == -1.5f);
+    CHECK(b.rotation.y == body.rotation.y);
+    CHECK((b.shape == test::Shape::Capsule));
+    CHECK((b.mode == test::SignedMode::Negative));
+    CHECK(b.asset == body.asset);
+    CHECK(b.target == loaded->find(s.guid(target))); // entity references resolve by Guid
+    CHECK(b.curve.end == 0.75f);
+    REQUIRE(b.keys.size() == 2);
+    CHECK(b.keys[1].start == 3.0f);
+    CHECK(b.ids.empty());
+    CHECK(b.pixelsPerUnit == 16); // default: not saved
 }

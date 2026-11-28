@@ -20,7 +20,7 @@ the modules to its left, so CMake rejects any dependency that points the wrong w
 | reflect | `engine/reflect` | `Registry` of reflected types (fields, attributes, enums, ECS component ops), filled by code generated from annotated headers (`tools/reflect`) | core, math, ecs |
 | ecs | `engine/ecs` | `World`: entities (index + generation handles, a `Guid` each), sparse-set component pools, views; copyable | core |
 | math | `engine/math` | `vec2/3/4`, `quat`, `mat4` (column-major, reverse-Z projection) | core |
-| assets | `engine/assets` | Project file, asset database (scan + change detection), image decoding (stb_image), glTF import (cgltf) | core, math |
+| assets | `engine/assets` | Project file, asset database (scan, change and move detection, a Guid per asset from `.meta` sidecars), image decoding (stb_image), glTF import (cgltf) | core, math |
 | audio | `engine/audio` | `AudioEngine`: playback on miniaudio (voices, loop, pitch, pause), no miniaudio types in the API | core, miniaudio |
 | physics | `engine/physics` | `World2D`: 2D physics on Box2D v3 behind an engine API (no Box2D types leak) | core, math, Box2D |
 | platform | `engine/platform` | `Platform` / `Window` interfaces, events, `InputState`, backend registry | core, math |

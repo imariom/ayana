@@ -26,8 +26,9 @@ struct EntityInfo {
 };
 
 // Parent and children (in display order). The Scene keeps both sides in sync;
-// don't edit this directly, use Scene::setParent().
-AYANA_COMPONENT(Hidden)
+// don't edit this directly, use Scene::setParent(). Scene files store it as
+// each entity's `parent` plus the entity order, not as a component.
+AYANA_COMPONENT(Hidden, Transient)
 struct Hierarchy {
     ecs::Entity parent{};
     std::vector<ecs::Entity> children;
@@ -51,6 +52,7 @@ AYANA_COMPONENT(Category = "Rendering", Icon = "box")
 struct MeshRenderer {
     bool enabled = true;
     render::MeshId mesh = render::MeshId::Cube;
+    AYANA_FIELD(Asset = Model)
     std::string model; // asset path, e.g. "Models/tree.gltf"
     render::Material material;
 };
@@ -93,6 +95,7 @@ struct CameraComponent {
 AYANA_COMPONENT(DisplayName = "Sprite Renderer", Category = "Rendering", Icon = "image")
 struct SpriteRenderer {
     bool enabled = true;
+    AYANA_FIELD(Asset = Texture)
     std::string texture; // asset path, e.g. "Textures/player.png"
     AYANA_FIELD(Min = 1)
     i32 columns = 1;
@@ -158,6 +161,7 @@ struct Collider2D {
 AYANA_COMPONENT(DisplayName = "Audio Source", Category = "Audio", Icon = "volume-2")
 struct AudioSource {
     bool enabled = true;
+    AYANA_FIELD(Asset = Audio)
     std::string clip; // asset path, e.g. "Audio/music.wav"
     AYANA_FIELD(Min = 0, Max = 1)
     float volume = 1.0f;
@@ -172,6 +176,7 @@ struct AudioSource {
 // A Luau script asset attached to the entity (engine/scripting runs it in Play mode).
 AYANA_COMPONENT(DisplayName = "Lua Script", Category = "Scripting", Icon = "file-code")
 struct LuaScript {
+    AYANA_FIELD(Asset = Script)
     std::string path; // asset path, e.g. "Scripts/player.lua"
     bool enabled = true;
 };

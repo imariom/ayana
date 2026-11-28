@@ -65,6 +65,7 @@ std::vector<CellRect> mergeCells(const TileLayer& layer);
 AYANA_COMPONENT(Category = "Rendering", Icon = "grid-2x2")
 struct Tilemap {
     bool enabled = true;
+    AYANA_FIELD(Asset = Texture)
     std::string tileset;          // texture asset path
     i32 columns = 8;
     i32 rows = 4;

@@ -1,11 +1,13 @@
 #pragma once
 
+#include "ayana/core/Guid.h"
 #include "ayana/core/Types.h"
 
 #include <filesystem>
 #include <map>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace ayana::assets {
@@ -18,24 +20,40 @@ AssetType typeFromExtension(std::string_view extension);
 
 struct AssetInfo {
     std::string path;      // relative to the Assets folder, '/' separators: "Textures/player.png"
+    Guid guid;             // from the asset's .meta file (null for folders)
     std::string name;      // file name without extension ("player"); folders: folder name
     std::string extension; // lower case, without the dot ("png"); empty for folders
     AssetType type = AssetType::Unknown;
     u64 size = 0;
     i64 modified = 0;      // last write time (file clock ticks), for change detection
+    i64 metaModified = 0;  // the .meta file's last write time
 };
 
 struct AssetChange {
-    enum class Kind : u8 { Added, Modified, Removed };
+    enum class Kind : u8 { Added, Modified, Removed, Moved };
     Kind kind;
-    std::string path;
+    std::string path;      // Moved: the new path
     AssetType type;
+    std::string from = {}; // Moved: the old path
 };
 
-// Index of every file and folder under a project's Assets folder. Assets are
-// identified by their relative path (stable IDs come with serialization, M2).
-// refresh() rescans the folder and reports what changed since the last scan;
-// the editor calls it periodically to reload modified files.
+// Sidecar files (D-034): every asset file "X" has "X.meta" next to it with
+//
+//   ayana-meta 1
+//   guid <32 hex digits>
+//
+// The Guid is the asset's identity: scenes refer to assets by Guid, so moving
+// or renaming a file together with its .meta (in the editor, in git, in a file
+// manager) keeps every reference. Folders have no .meta.
+inline constexpr std::string_view kMetaExtension = ".meta";
+
+// Index of every file and folder under a project's Assets folder. Each file
+// has a Guid from its .meta sidecar: missing .meta files are created, .meta
+// files whose asset is gone are deleted, and a Guid that appears twice (a file
+// copied together with its .meta) is replaced in the copy.
+// refresh() rescans the folder and reports what changed since the last scan
+// (a file that kept its Guid but changed path is reported as Moved); the
+// editor calls it periodically to reload modified files.
 class AssetDatabase {
 public:
     // Scans `root`. Returns false if it is not a directory.
@@ -47,6 +65,9 @@ public:
     std::vector<AssetChange> refresh();
 
     const AssetInfo* find(std::string_view path) const;
+    const AssetInfo* find(const Guid& guid) const;
+    // The asset's Guid, or a null Guid if there is no such file.
+    Guid guidOf(std::string_view path) const;
     // Direct children of a folder ("" = the Assets root): folders first, then files, by name.
     std::vector<const AssetInfo*> children(std::string_view folder) const;
     std::vector<const AssetInfo*> all() const;
@@ -56,10 +77,15 @@ public:
     u64 version() const { return m_version; }
 
 private:
-    std::map<std::string, AssetInfo, std::less<>> scan() const;
+    using Map = std::map<std::string, AssetInfo, std::less<>>;
+    Map scan() const;
+    // Reads or creates the .meta files of `now` (reusing m_assets' Guids when a
+    // .meta didn't change), fixes duplicates and deletes orphaned .meta files.
+    void assignGuids(Map& now);
 
     std::filesystem::path m_root;
-    std::map<std::string, AssetInfo, std::less<>> m_assets;
+    Map m_assets;
+    std::unordered_map<Guid, std::string> m_byGuid; // guid -> path
     u64 m_version = 0;
 };
 

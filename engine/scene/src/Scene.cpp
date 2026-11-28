@@ -42,8 +42,11 @@ Scene::Scene(std::string name) : m_name(std::move(name)) {
     registerReflection(); // subtree()/instantiate() copy components through the registry
 }
 
-EntityId Scene::create(std::string name, EntityId parent) {
-    const EntityId id = m_world.create();
+EntityId Scene::create(std::string name, EntityId parent) { return create(std::move(name), parent, Guid::generate()); }
+
+EntityId Scene::create(std::string name, EntityId parent, const Guid& guid) {
+    const EntityId id = m_world.create(guid);
+    if (id == kNoEntity) return kNoEntity;
     m_world.add<EntityInfo>(id, std::move(name));
     m_world.add<Hierarchy>(id);
     m_world.add<Transform>(id);

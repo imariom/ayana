@@ -15,10 +15,13 @@
 // Supported member types: bool, integers, float, double, std::string, math::vec2/3/4,
 // math::quat, Guid, ecs::Entity, reflected enums and structs, std::vector of those.
 //
-// Type attributes:  DisplayName = "..", Category = "..", Icon = "..", Tooltip = "..", Hidden
+// Type attributes:  DisplayName = "..", Category = "..", Icon = "..", Tooltip = "..", Hidden,
+//                   Transient (a component the scene serializer doesn't write itself)
 // Field attributes: DisplayName = "..", Tooltip = "..", Min = n, Max = n, Step = n, Category = "..",
 //                   Hidden (not shown in the Inspector), ReadOnly, Transient (not saved),
-//                   Color (a vec3/vec4 edited as a color), Multiline (a string edited as text)
+//                   Color (a vec3/vec4 edited as a color), Multiline (a string edited as text),
+//                   Asset = Texture|Model|Audio|Script|Scene (a std::string asset path; scene
+//                   files store the asset's Guid, D-034)
 // Enum attributes:  DisplayName = ".."
 
 #define AYANA_COMPONENT(...)
