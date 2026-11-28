@@ -3,6 +3,7 @@
 #include "ayana/audio/AudioEngine.h"
 #include "ayana/core/Log.h"
 #include "ayana/platform/InputState.h"
+#include "ayana/reflect/Registry.h"
 
 #include <lua.h>
 #include <luacode.h>
@@ -24,6 +25,7 @@ using scene::kNoEntity;
 namespace {
 
 constexpr const char* kEntityMeta = "Entity";
+constexpr const char* kComponentMeta = "Component";
 constexpr double kCallBudgetSeconds = 1.0;
 
 struct Instance {
@@ -288,6 +290,305 @@ using Impl = ScriptSystem::Impl;
 
 float worldAngle(const math::mat4& w) { return std::atan2(w.cols[0].y, w.cols[0].x); }
 
+// --- Components (D-035): any reflected component, field by field -------------------------
+
+// A component of an entity, or a struct inside one (`path` walks nested struct
+// fields). Every access looks the component up again, so a reference never
+// dangles: it errors once the entity or the component is gone.
+struct ComponentRef {
+    EntityId entity;
+    const reflect::TypeInfo* type;
+    u8 depth;
+    const reflect::FieldInfo* path[6];
+};
+
+// The component types scripts may use: reflected components, except the
+// Scene-managed Hierarchy (Transient).
+const reflect::TypeInfo* scriptableComponent(const char* name) {
+    const reflect::TypeInfo* t = reflect::registry().find(std::string_view(name));
+    return t && t->isComponent() && !t->attributes.flag("Transient") ? t : nullptr;
+}
+
+void pushComponent(lua_State* L, EntityId e, const reflect::TypeInfo* type, const ComponentRef* parent = nullptr,
+                   const reflect::FieldInfo* field = nullptr) {
+    auto* ref = static_cast<ComponentRef*>(lua_newuserdata(L, sizeof(ComponentRef)));
+    *ref = parent ? *parent : ComponentRef{e, type, 0, {}};
+    if (field) ref->path[ref->depth++] = field;
+    luaL_getmetatable(L, kComponentMeta);
+    lua_setmetatable(L, -2);
+}
+
+ComponentRef& checkComponent(lua_State* L, int idx) {
+    return *static_cast<ComponentRef*>(luaL_checkudata(L, idx, kComponentMeta));
+}
+
+// The object a reference points at, and its type.
+std::pair<void*, const reflect::TypeInfo*> resolve(lua_State* L, const ComponentRef& ref) {
+    scene::Scene& s = *Impl::from(L)->scene;
+    if (!s.exists(ref.entity)) luaL_error(L, "the entity was destroyed");
+    void* obj = ref.type->component->get(s.world(), ref.entity);
+    if (!obj)
+        luaL_error(L, "'%s' no longer has a %s", s.name(ref.entity).c_str(), std::string(ref.type->name).c_str());
+    const reflect::TypeInfo* type = ref.type;
+    for (u8 i = 0; i < ref.depth; ++i) {
+        obj = ref.path[i]->get(obj);
+        type = reflect::registry().find(ref.path[i]->type->type);
+    }
+    return {obj, type};
+}
+
+void pushValue(lua_State* L, const reflect::TypeDesc& t, void* v, const ComponentRef* owner, const reflect::FieldInfo* f);
+
+void pushStructTable(lua_State* L, const reflect::TypeInfo& type, void* obj) {
+    lua_createtable(L, 0, static_cast<int>(type.fields.size()));
+    for (const reflect::FieldInfo& f : type.fields) {
+        pushValue(L, *f.type, f.get(obj), nullptr, &f);
+        const std::string key(f.name);
+        lua_setfield(L, -2, key.c_str());
+    }
+}
+
+void pushQuad(lua_State* L, const float* q) {
+    lua_createtable(L, 0, 4);
+    const char* keys[4] = {"x", "y", "z", "w"};
+    for (int i = 0; i < 4; ++i) {
+        lua_pushnumber(L, q[i]);
+        lua_setfield(L, -2, keys[i]);
+    }
+}
+
+// Pushes a field value. Nested structs inside a component are pushed as live
+// references when `owner` is given, otherwise (inside lists) as plain tables.
+void pushValue(lua_State* L, const reflect::TypeDesc& t, void* v, const ComponentRef* owner, const reflect::FieldInfo* f) {
+    using reflect::Kind;
+    switch (t.kind) {
+    case Kind::Bool: lua_pushboolean(L, *static_cast<bool*>(v)); return;
+    case Kind::Int: lua_pushnumber(L, static_cast<double>(reflect::readInt(t, v))); return;
+    case Kind::Float: lua_pushnumber(L, reflect::readFloat(t, v)); return;
+    case Kind::String: lua_pushstring(L, static_cast<std::string*>(v)->c_str()); return;
+    case Kind::Vec2: {
+        const auto& a = *static_cast<math::vec2*>(v);
+        lua_pushvector(L, a.x, a.y, 0.0f);
+        return;
+    }
+    case Kind::Vec3: {
+        const auto& a = *static_cast<math::vec3*>(v);
+        lua_pushvector(L, a.x, a.y, a.z);
+        return;
+    }
+    case Kind::Vec4: pushQuad(L, &static_cast<math::vec4*>(v)->x); return;
+    case Kind::Quat: pushQuad(L, &static_cast<math::quat*>(v)->x); return;
+    case Kind::Guid: lua_pushstring(L, static_cast<Guid*>(v)->toString().c_str()); return;
+    case Kind::Entity: Impl::pushEntity(L, *static_cast<EntityId*>(v)); return;
+    case Kind::Enum: {
+        const i64 n = reflect::readInt(t, v);
+        const reflect::EnumInfo* info = reflect::registry().findEnum(t.type);
+        const std::string_view name = info ? info->nameOf(n) : std::string_view{};
+        if (name.empty()) lua_pushnumber(L, static_cast<double>(n));
+        else lua_pushlstring(L, name.data(), name.size());
+        return;
+    }
+    case Kind::Struct: {
+        const reflect::TypeInfo* st = reflect::registry().find(t.type);
+        if (!st) {
+            lua_pushnil(L);
+        } else if (owner && f && owner->depth < std::size(owner->path)) {
+            pushComponent(L, owner->entity, owner->type, owner, f);
+        } else {
+            pushStructTable(L, *st, v);
+        }
+        return;
+    }
+    case Kind::Vector: { // a copy: assign the whole list to change it
+        const usize n = t.vector.size(v);
+        lua_createtable(L, static_cast<int>(n), 0);
+        for (usize i = 0; i < n; ++i) {
+            pushValue(L, *t.element, t.vector.at(v, i), nullptr, f);
+            lua_rawseti(L, -2, static_cast<int>(i + 1));
+        }
+        return;
+    }
+    }
+}
+
+void setValue(lua_State* L, int idx, const reflect::TypeDesc& t, void* v, const char* what);
+
+void setStructFromTable(lua_State* L, int idx, const reflect::TypeInfo& type, void* obj) {
+    luaL_checktype(L, idx, LUA_TTABLE);
+    for (const reflect::FieldInfo& f : type.fields) {
+        const std::string key(f.name);
+        lua_getfield(L, idx, key.c_str());
+        if (!lua_isnil(L, -1)) setValue(L, lua_gettop(L), *f.type, f.get(obj), key.c_str());
+        lua_pop(L, 1);
+    }
+}
+
+void readQuad(lua_State* L, int idx, float* out, const char* what) {
+    if (!lua_istable(L, idx)) luaL_error(L, "%s: expected a table {x=, y=, z=, w=}", what);
+    const char* keys[4] = {"x", "y", "z", "w"};
+    for (int i = 0; i < 4; ++i) {
+        lua_getfield(L, idx, keys[i]);
+        if (lua_isnil(L, -1)) {
+            lua_pop(L, 1);
+            lua_rawgeti(L, idx, i + 1); // or {a, b, c, d}
+        }
+        if (!lua_isnumber(L, -1)) luaL_error(L, "%s: missing component %s", what, keys[i]);
+        out[i] = static_cast<float>(lua_tonumber(L, -1));
+        lua_pop(L, 1);
+    }
+}
+
+void setValue(lua_State* L, int idx, const reflect::TypeDesc& t, void* v, const char* what) {
+    using reflect::Kind;
+    switch (t.kind) {
+    case Kind::Bool:
+        if (!lua_isboolean(L, idx)) luaL_error(L, "%s: expected a boolean", what);
+        *static_cast<bool*>(v) = lua_toboolean(L, idx) != 0;
+        return;
+    case Kind::Int:
+        if (!lua_isnumber(L, idx)) luaL_error(L, "%s: expected a number", what);
+        reflect::writeInt(t, v, static_cast<i64>(std::llround(lua_tonumber(L, idx))));
+        return;
+    case Kind::Float:
+        if (!lua_isnumber(L, idx)) luaL_error(L, "%s: expected a number", what);
+        reflect::writeFloat(t, v, lua_tonumber(L, idx));
+        return;
+    case Kind::String:
+        if (!lua_isstring(L, idx)) luaL_error(L, "%s: expected a string", what);
+        *static_cast<std::string*>(v) = lua_tostring(L, idx);
+        return;
+    case Kind::Vec2: {
+        const float* a = luaL_checkvector(L, idx);
+        *static_cast<math::vec2*>(v) = {a[0], a[1]};
+        return;
+    }
+    case Kind::Vec3: {
+        const float* a = luaL_checkvector(L, idx);
+        *static_cast<math::vec3*>(v) = {a[0], a[1], a[2]};
+        return;
+    }
+    case Kind::Vec4: readQuad(L, idx, &static_cast<math::vec4*>(v)->x, what); return;
+    case Kind::Quat: readQuad(L, idx, &static_cast<math::quat*>(v)->x, what); return;
+    case Kind::Guid: {
+        const auto g = Guid::parse(luaL_checkstring(L, idx));
+        if (!g) luaL_error(L, "%s: not a Guid", what);
+        *static_cast<Guid*>(v) = *g;
+        return;
+    }
+    case Kind::Entity:
+        *static_cast<EntityId*>(v) = lua_isnil(L, idx) ? kNoEntity : Impl::checkEntityId(L, idx);
+        return;
+    case Kind::Enum: {
+        const reflect::EnumInfo* info = reflect::registry().findEnum(t.type);
+        if (lua_type(L, idx) == LUA_TNUMBER) {
+            reflect::writeInt(t, v, static_cast<i64>(lua_tonumber(L, idx)));
+            return;
+        }
+        const char* name = luaL_checkstring(L, idx);
+        const auto e = info ? info->valueOf(name) : std::nullopt;
+        if (!e) luaL_error(L, "%s: unknown value '%s'", what, name);
+        reflect::writeInt(t, v, *e);
+        return;
+    }
+    case Kind::Struct: {
+        const reflect::TypeInfo* st = reflect::registry().find(t.type);
+        if (!st) luaL_error(L, "%s: unreflected struct", what);
+        setStructFromTable(L, idx, *st, v);
+        return;
+    }
+    case Kind::Vector: {
+        luaL_checktype(L, idx, LUA_TTABLE);
+        const usize n = static_cast<usize>(lua_objlen(L, idx));
+        t.vector.resize(v, 0); // elements start from their defaults
+        t.vector.resize(v, n);
+        for (usize i = 0; i < n; ++i) {
+            lua_rawgeti(L, idx, static_cast<int>(i + 1));
+            setValue(L, lua_gettop(L), *t.element, t.vector.at(v, i), what);
+            lua_pop(L, 1);
+        }
+        return;
+    }
+    }
+}
+
+int componentIndex(lua_State* L) {
+    const ComponentRef& ref = checkComponent(L, 1);
+    const char* key = luaL_checkstring(L, 2);
+    auto [obj, type] = resolve(L, ref);
+    const reflect::FieldInfo* f = type ? type->field(key) : nullptr;
+    if (!f) luaL_error(L, "%s has no field '%s'", type ? std::string(type->name).c_str() : "?", key);
+    pushValue(L, *f->type, f->get(obj), &ref, f);
+    return 1;
+}
+
+int componentNewIndex(lua_State* L) {
+    const ComponentRef& ref = checkComponent(L, 1);
+    const char* key = luaL_checkstring(L, 2);
+    auto [obj, type] = resolve(L, ref);
+    const reflect::FieldInfo* f = type ? type->field(key) : nullptr;
+    if (!f) luaL_error(L, "%s has no field '%s'", type ? std::string(type->name).c_str() : "?", key);
+    if (f->attributes.flag("ReadOnly")) luaL_error(L, "%s.%s is read-only", std::string(type->name).c_str(), key);
+    setValue(L, 3, *f->type, f->get(obj), key);
+    return 0;
+}
+
+int componentToString(lua_State* L) {
+    const ComponentRef& ref = checkComponent(L, 1);
+    const scene::Scene& s = *Impl::from(L)->scene;
+    const std::string type(ref.type->name);
+    lua_pushfstring(L, "%s(%s)", type.c_str(), s.exists(ref.entity) ? s.name(ref.entity).c_str() : "destroyed");
+    return 1;
+}
+
+// After adding or removing a component during Play: rebuild the entity's physics bodies.
+void refreshPhysics(Impl* m, EntityId e) {
+    if (!m->physics || !m->physics->running()) return;
+    m->physics->removeEntity(*m->scene, e);
+    m->physics->addEntity(*m->scene, e);
+}
+
+const reflect::TypeInfo& checkComponentType(lua_State* L, int idx) {
+    const char* name = luaL_checkstring(L, idx);
+    const reflect::TypeInfo* t = scriptableComponent(name);
+    if (!t) luaL_error(L, "'%s' isn't a component type", name);
+    return *t;
+}
+
+// e:has("Light")
+int entityHas(lua_State* L) {
+    Impl* m = Impl::from(L);
+    const EntityId e = Impl::checkEntity(L, 1);
+    lua_pushboolean(L, checkComponentType(L, 2).component->has(m->scene->world(), e));
+    return 1;
+}
+
+// e:add("Light"): the component (the existing one if there is one)
+int entityAdd(lua_State* L) {
+    Impl* m = Impl::from(L);
+    const EntityId e = Impl::checkEntity(L, 1);
+    const reflect::TypeInfo& t = checkComponentType(L, 2);
+    if (!t.component->has(m->scene->world(), e)) {
+        t.component->add(m->scene->world(), e);
+        refreshPhysics(m, e);
+    }
+    pushComponent(L, e, &t);
+    return 1;
+}
+
+// e:remove("Light"): true if it had one
+int entityRemove(lua_State* L) {
+    Impl* m = Impl::from(L);
+    const EntityId e = Impl::checkEntity(L, 1);
+    const reflect::TypeInfo& t = checkComponentType(L, 2);
+    if (t.id == reflect::typeId<scene::EntityInfo>() || t.id == reflect::typeId<scene::Transform>())
+        luaL_error(L, "every entity keeps its %s", std::string(t.name).c_str());
+    if (t.id == reflect::typeId<scene::RigidBody2D>() && m->physics) m->physics->removeEntity(*m->scene, e);
+    const bool had = t.component->remove(m->scene->world(), e);
+    refreshPhysics(m, e);
+    lua_pushboolean(L, had);
+    return 1;
+}
+
 int entityApplyImpulse(lua_State* L) {
     Impl* m = Impl::from(L);
     const EntityId e = Impl::checkEntity(L, 1);
@@ -381,7 +682,13 @@ int entityIndex(lua_State* L) {
     else if (!std::strcmp(key, "find_child")) lua_pushcfunction(L, entityFindChild, "find_child");
     else if (!std::strcmp(key, "play_sound")) lua_pushcfunction(L, entityPlaySound, "play_sound");
     else if (!std::strcmp(key, "stop_sound")) lua_pushcfunction(L, entityStopSound, "stop_sound");
-    else luaL_error(L, "Entity has no member '%s'", key);
+    else if (!std::strcmp(key, "has")) lua_pushcfunction(L, entityHas, "has");
+    else if (!std::strcmp(key, "add")) lua_pushcfunction(L, entityAdd, "add");
+    else if (!std::strcmp(key, "remove")) lua_pushcfunction(L, entityRemove, "remove");
+    else if (const reflect::TypeInfo* ct = scriptableComponent(key)) { // e.SpriteRenderer: the component or nil
+        if (ct->component->has(s.world(), e)) pushComponent(L, e, ct);
+        else lua_pushnil(L);
+    } else luaL_error(L, "Entity has no member '%s'", key);
     return 1;
 }
 
@@ -693,6 +1000,17 @@ void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, co
     lua_pushstring(L, kEntityMeta);
     lua_setfield(L, -2, "__type");
     lua_pop(L, 1);
+
+    luaL_newmetatable(L, kComponentMeta);
+    for (const luaL_Reg& r : {luaL_Reg{"__index", componentIndex}, luaL_Reg{"__newindex", componentNewIndex},
+                              luaL_Reg{"__tostring", componentToString}}) {
+        lua_pushcfunction(L, r.func, r.name);
+        lua_setfield(L, -2, r.name);
+    }
+    lua_pushstring(L, kComponentMeta);
+    lua_setfield(L, -2, "__type");
+    lua_pop(L, 1);
+    scene::registerReflection();
 
     lua_pushcfunction(L, luaPrint, "print");
     lua_setglobal(L, "print");

@@ -259,3 +259,49 @@ TEST_CASE("game library: shared state, view size, restart request") {
     CHECK(lua.execute("game.state.score").text == "2"); // the console shares it too
     CHECK_FALSE(lua.execute("game.restart = nil").ok);  // the library itself is read-only
 }
+
+TEST_CASE("scripts read and write any reflected component (D-035)") {
+    Scene s;
+    const EntityId a = s.create("A");
+    s.set(a, SpriteRenderer{.texture = "Textures/player.png", .columns = 6});
+    s.set<MeshRenderer>(a);
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, {});
+    auto run = [&](const char* code) { return lua.execute(code); };
+
+    CHECK(run("scene.find('A').SpriteRenderer.columns").text == "6");
+    CHECK(run("scene.find('A').SpriteRenderer.texture").text == "Textures/player.png");
+    run("scene.find('A').SpriteRenderer.fps = 12");
+    CHECK(s.get<SpriteRenderer>(a)->fps == 12.0f);
+    run("scene.find('A').SpriteRenderer.color = {x = 1, y = 0.5, z = 0, w = 1}");
+    CHECK(s.get<SpriteRenderer>(a)->color.y == 0.5f);
+
+    // Nested structs are live references.
+    run("local m = scene.find('A').MeshRenderer.material; m.roughness = 0.25");
+    CHECK(s.get<MeshRenderer>(a)->material.roughness == 0.25f);
+    CHECK(run("scene.find('A').MeshRenderer.mesh").text == "Cube"); // enums by name
+
+    // has / add / remove; a missing component is nil.
+    CHECK(run("scene.find('A').Collider2D").text == "nil");
+    CHECK(run("scene.find('A'):has('Collider2D')").text == "false");
+    run("local c = scene.find('A'):add('Collider2D'); c.shape = 'Circle'; c.radius = 2; c.size = vec(3, 4, 0)");
+    REQUIRE(s.has<Collider2D>(a));
+    CHECK((s.get<Collider2D>(a)->shape == ColliderShape2D::Circle));
+    CHECK(s.get<Collider2D>(a)->radius == 2.0f);
+    CHECK(s.get<Collider2D>(a)->size.y == 4.0f);
+    CHECK(run("scene.find('A'):remove('Collider2D')").text == "true");
+    CHECK_FALSE(s.has<Collider2D>(a));
+    run("scene.find('A').Transform.scale = vec(2, 2, 2)");
+    CHECK(s.transform(a).scale.x == 2.0f);
+
+    // Errors.
+    CHECK(run("scene.find('A').SpriteRenderer.nope").text.find("has no field 'nope'") != std::string::npos);
+    CHECK(run("scene.find('A').SpriteRenderer.fps = 'fast'").text.find("expected a number") != std::string::npos);
+    CHECK(run("scene.find('A'):add('Telepathy')").text.find("isn't a component type") != std::string::npos);
+    CHECK(run("scene.find('A'):remove('Transform')").text.find("keeps its Transform") != std::string::npos);
+    CHECK(run("scene.find('A').MeshRenderer.mesh = 'Teapot'").text.find("unknown value 'Teapot'") != std::string::npos);
+    // A reference held after the component is removed errors instead of dangling.
+    run("held = scene.find('A').SpriteRenderer");
+    s.remove<SpriteRenderer>(a);
+    CHECK(run("held.fps").text.find("no longer has a SpriteRenderer") != std::string::npos);
+}
