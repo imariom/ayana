@@ -1,5 +1,6 @@
 add_executable(ayana-player main.cpp)
-target_link_libraries(ayana-player PRIVATE ayana::scene)
+target_link_libraries(ayana-player PRIVATE ayana::scene ayana::assets)
+target_compile_definitions(ayana-player PRIVATE AYANA_DEFAULT_PROJECT="${PROJECT_SOURCE_DIR}/samples/Sandbox")
 ayana_link_backends(ayana-player)
 ayana_set_warnings(ayana-player)
 ayana_embed_info_plist(ayana-player NAME "Ayana Player" ID "dev.ayana.player" TEMPLATE ${CMAKE_CURRENT_SOURCE_DIR}/macos/Info.plist.in)

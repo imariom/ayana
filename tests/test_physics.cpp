@@ -1,0 +1,105 @@
+#include <ayana/physics/World2D.h>
+#include <doctest/doctest.h>
+
+using namespace ayana;
+using namespace ayana::physics;
+
+namespace {
+// A static ground box whose top surface is at y = 0.
+BodyId makeGround(World2D& w) {
+    const BodyId g = w.createBody({.type = BodyType::Static, .position = {0.0f, -0.5f}});
+    w.addBox(g, {50.0f, 0.5f}, {}, 0.0f, {});
+    return g;
+}
+} // namespace
+
+TEST_CASE("a dynamic box falls and comes to rest on the ground") {
+    World2D w({0.0f, -10.0f});
+    makeGround(w);
+    const BodyId box = w.createBody({.position = {0.0f, 5.0f}, .userData = 42});
+    w.addBox(box, {0.5f, 0.5f}, {}, 0.0f, {});
+    CHECK(w.userData(box) == 42);
+    CHECK(w.bodyCount() == 2);
+    for (int i = 0; i < 240; ++i) w.stepOnce(); // 4 seconds
+    CHECK(w.position(box).y == doctest::Approx(0.5f).epsilon(0.02)); // half extent above the ground
+    CHECK(w.position(box).x == doctest::Approx(0.0f).epsilon(0.01));
+    CHECK(std::abs(w.velocity(box).y) < 0.05f);
+}
+
+TEST_CASE("step() uses fixed 60 Hz steps and keeps the remainder") {
+    World2D w;
+    CHECK(w.step(1.0f / 60.0f + 0.001f) == 1);
+    CHECK(w.step(1.0f / 60.0f - 0.001f) == 1); // the carried 0.001 s completes a step
+    CHECK(w.step(0.0f) == 0);
+    CHECK(w.step(10.0f) == 15); // clamped to 0.25 s
+}
+
+TEST_CASE("gravity scale, fixed rotation and impulses") {
+    World2D w({0.0f, -10.0f});
+    const BodyId floating = w.createBody({.position = {0, 10}, .gravityScale = 0.0f});
+    w.addCircle(floating, 0.5f, {}, {});
+    for (int i = 0; i < 60; ++i) w.stepOnce();
+    CHECK(w.position(floating).y == doctest::Approx(10.0f));
+
+    w.applyImpulse(floating, {w.velocity(floating).x + 2.0f, 0.0f});
+    for (int i = 0; i < 30; ++i) w.stepOnce();
+    CHECK(w.position(floating).x > 0.5f);
+
+    const BodyId spinner = w.createBody({.position = {5, 10}, .fixedRotation = true});
+    w.addBox(spinner, {1.0f, 0.2f}, {0.8f, 0.0f}, 0.0f, {}); // off-center mass
+    makeGround(w);
+    for (int i = 0; i < 120; ++i) w.stepOnce();
+    CHECK(w.angle(spinner) == doctest::Approx(0.0f));
+}
+
+TEST_CASE("restitution makes a ball bounce") {
+    World2D w({0.0f, -10.0f});
+    makeGround(w);
+    const BodyId ball = w.createBody({.position = {0, 3}});
+    w.addCircle(ball, 0.25f, {}, {.restitution = 0.8f});
+    bool wentUp = false;
+    for (int i = 0; i < 120; ++i) {
+        w.stepOnce();
+        if (w.velocity(ball).y > 1.0f) wentUp = true;
+    }
+    CHECK(wentUp);
+}
+
+TEST_CASE("sensors report begin and end overlaps") {
+    World2D w({0.0f, -10.0f});
+    const BodyId sensor = w.createBody({.type = BodyType::Static, .position = {0, 2}});
+    w.addBox(sensor, {1.0f, 0.25f}, {}, 0.0f, {.sensor = true});
+    const BodyId ball = w.createBody({.position = {0, 4}});
+    w.addCircle(ball, 0.2f, {}, {});
+    int begins = 0, ends = 0;
+    for (int i = 0; i < 90; ++i) {
+        w.step(World2D::kFixedStep);
+        for (const SensorEvent& e : w.sensorEvents()) {
+            CHECK(e.sensor == sensor);
+            CHECK(e.visitor == ball);
+            (e.begin ? begins : ends)++;
+        }
+    }
+    CHECK(begins == 1);
+    CHECK(ends == 1); // fell through it (sensors don't collide)
+}
+
+TEST_CASE("raycast finds the closest body") {
+    World2D w;
+    const BodyId ground = makeGround(w);
+    const auto hit = w.raycast({0.0f, 10.0f}, {0.0f, -10.0f});
+    REQUIRE(hit.has_value());
+    CHECK(hit->body == ground);
+    CHECK(hit->point.y == doctest::Approx(0.0f).epsilon(1e-4));
+    CHECK(hit->normal.y == doctest::Approx(1.0f));
+    CHECK_FALSE(w.raycast({0.0f, 10.0f}, {0.0f, 5.0f}).has_value());
+}
+
+TEST_CASE("destroyed bodies are no longer valid") {
+    World2D w;
+    const BodyId b = w.createBody({});
+    CHECK(w.isValid(b));
+    w.destroyBody(b);
+    CHECK_FALSE(w.isValid(b));
+    CHECK_FALSE(w.isValid(BodyId{}));
+}

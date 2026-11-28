@@ -2,6 +2,7 @@
 
 #include "ayana/math/Math.h"
 #include "ayana/render/Camera.h"
+#include "ayana/physics/World2D.h"
 #include "ayana/render/RenderWorld.h"
 #include "ayana/render/TextureCache.h"
 #include "ayana/scene/Tilemap.h"
@@ -62,6 +63,30 @@ struct SpriteRenderer {
     i32 currentFrame() const;
 };
 
+// 2D physics body. Entities with a Collider2D but no RigidBody2D are static.
+struct RigidBody2D {
+    physics::BodyType type = physics::BodyType::Dynamic;
+    float gravityScale = 1.0f;
+    float linearDamping = 0.0f;
+    bool fixedRotation = true;
+    physics::BodyId body; // runtime handle while physics runs
+};
+
+enum class ColliderShape2D : u8 { Box, Circle, Capsule };
+const char* toString(ColliderShape2D shape);
+
+// 2D collision shape, in the entity's local space (scaled by its transform).
+struct Collider2D {
+    ColliderShape2D shape = ColliderShape2D::Box;
+    math::vec2 size{1.0f, 1.0f};  // box: width x height; capsule: width x total height
+    float radius = 0.5f;          // circle
+    math::vec2 offset{};
+    float friction = 0.6f;
+    float restitution = 0.0f;
+    float density = 1.0f;
+    bool sensor = false;          // trigger: reports overlaps, doesn't collide
+};
+
 // Spins the entity around `axis` (placeholder for scripting).
 struct Rotator {
     math::vec3 axis{0.0f, 1.0f, 0.0f};
@@ -79,6 +104,8 @@ struct Entity {
     std::optional<MeshRenderer> meshRenderer;
     std::optional<SpriteRenderer> sprite;
     std::optional<Tilemap> tilemap;
+    std::optional<RigidBody2D> rigidBody2D;
+    std::optional<Collider2D> collider2D;
     std::optional<Light> light;
     std::optional<CameraComponent> camera;
     std::optional<Rotator> rotator;
@@ -98,6 +125,9 @@ public:
     const std::vector<Entity>& entities() const { return m_entities; }
     std::vector<EntityId> children(EntityId parent) const; // kNoEntity -> roots
     math::mat4 worldMatrix(EntityId id) const;
+    // Sets the entity's world position (xy) and z-rotation, keeping its world z,
+    // by solving for the local transform under its parents.
+    void setWorldPose2D(EntityId id, math::vec2 position, float angle);
     bool isActiveInHierarchy(EntityId id) const;
 
     // Advances simple behaviours (Rotator).

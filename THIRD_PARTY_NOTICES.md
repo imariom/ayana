@@ -10,7 +10,8 @@ pinned in `cmake/Dependencies.cmake`; vendored files live in the paths listed.
 | [Dear ImGui](https://github.com/ocornut/imgui) | `v1.93.1-docking` + `cmake/patches/imgui-dock-splitter-limits.patch` (see D-016) | MIT | Editor UI | Editor only |
 | [metal-cpp](https://developer.apple.com/metal/cpp/) | `metal-cpp_26.zip`, SHA256 `4df3c078…a3a4` | Apache-2.0 | Metal C++ bindings | Yes (headers) |
 | [Slang](https://github.com/shader-slang/slang) | v2026.23 prebuilt, SHA256 per host | Apache-2.0 WITH LLVM-exception | Shader compiler (build time) | No |
-| [stb](https://github.com/nothings/stb) (`stb_image_write.h`) | commit `6b5799b` | MIT or public domain | PNG screenshots | Yes |
+| [stb](https://github.com/nothings/stb) (`stb_image.h`, `stb_image_write.h`) | commit `6b5799b` | MIT or public domain | Image import, PNG screenshots | Yes |
+| [Box2D](https://github.com/erincatto/box2d) | v3.2.0 | MIT | 2D physics | Yes |
 | [doctest](https://github.com/doctest/doctest) | v2.5.3 | MIT | Unit tests | No |
 | [Tracy](https://github.com/wolfpld/tracy) | v0.15.0 (only with `AYANA_ENABLE_TRACY=ON`) | BSD-3-Clause | Profiling | Only if enabled |
 | [Inter](https://github.com/rsms/inter) | v4.1 (vendored) | SIL OFL 1.1 | Editor UI font | Editor only |

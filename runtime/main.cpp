@@ -11,6 +11,10 @@
 #include <ayana/render/Renderer.h>
 #include <ayana/render/Screenshot.h>
 #include <ayana/rhi/Device.h>
+#include <ayana/assets/AssetDatabase.h>
+#include <ayana/assets/Project.h>
+#include <ayana/render/TextureCache.h>
+#include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scene/Scene.h>
 
 #include <cstdlib>
@@ -25,6 +29,8 @@ namespace {
 struct Options {
     std::string screenshotPath; // --screenshot <file.png>
     u64 maxFrames = 0;          // --frames <n>: quit after n frames (0 = run until closed)
+    bool view2D = false;        // --view 2d
+    std::string projectPath;    // --project <dir>
 };
 
 Options parseOptions(int argc, char** argv) {
@@ -33,6 +39,8 @@ Options parseOptions(int argc, char** argv) {
         const std::string_view a = argv[i];
         if (a == "--screenshot" && i + 1 < argc) o.screenshotPath = argv[++i];
         else if (a == "--frames" && i + 1 < argc) o.maxFrames = std::strtoull(argv[++i], nullptr, 10);
+        else if (a == "--view" && i + 1 < argc) o.view2D = std::string_view(argv[++i]) == "2d";
+        else if (a == "--project" && i + 1 < argc) o.projectPath = argv[++i];
     }
     if (!o.screenshotPath.empty() && o.maxFrames == 0) o.maxFrames = 60;
     return o;
@@ -40,7 +48,7 @@ Options parseOptions(int argc, char** argv) {
 } // namespace
 
 int main(int argc, char** argv) {
-    const Options options = parseOptions(argc, argv);
+    Options options = parseOptions(argc, argv);
     registerAllBackends();
     log::info("Ayana Player {}", versionString());
 
@@ -67,7 +75,20 @@ int main(int argc, char** argv) {
     render::Renderer renderer;
     if (!renderer.init(*device, kBackbufferFormat)) return 1;
 
+    // Project assets (textures for sprites and tilemaps).
+#ifdef AYANA_DEFAULT_PROJECT
+    if (options.projectPath.empty()) options.projectPath = AYANA_DEFAULT_PROJECT;
+#endif
+    assets::AssetDatabase assetDb;
+    render::TextureCache textures;
+    if (auto project = assets::openProject(options.projectPath); project && assetDb.open(project->assetsDir()))
+        textures.init(*device, assetDb);
+
     scene::Scene scene = scene::Scene::makeDefault();
+    scene::PhysicsSystem2D physics;
+    physics.start(scene);
+    render::Camera2D camera2D;
+    camera2D.position = {0.0f, 1.5f};
     render::Camera camera;
     scene.applyMainCamera(camera);
     render::FlyCameraController fly;
@@ -94,7 +115,8 @@ int main(int argc, char** argv) {
         const bool flying = fly.update(camera, input, dt, true);
         window->setRelativeMouseMode(flying);
         scene.update(dt);
-        scene.buildRenderWorld(world);
+        physics.step(scene, dt);
+        scene.buildRenderWorld(world, assetDb.isOpen() ? &textures : nullptr);
         world.time = static_cast<f32>(timer.totalSeconds());
 
         window->sizeInPixels(pw, ph);
@@ -103,7 +125,14 @@ int main(int argc, char** argv) {
         device->beginFrame();
         if (rhi::TextureHandle backbuffer = swapchain->acquireNextImage()) {
             rhi::CommandList* cmd = device->beginCommandList();
-            renderer.render(*cmd, world, camera, backbuffer, swapchain->width(), swapchain->height());
+            if (options.view2D) {
+                world.drawGrid = false;
+                world.clearColor = {0.030f, 0.040f, 0.075f};
+                renderer.render2D(*cmd, world, camera2D, backbuffer, swapchain->width(), swapchain->height(),
+                                  window->pixelDensity());
+            } else {
+                renderer.render(*cmd, world, camera, backbuffer, swapchain->width(), swapchain->height());
+            }
             const bool lastFrame = options.maxFrames != 0 && timer.frameIndex() >= options.maxFrames;
             if (lastFrame && !options.screenshotPath.empty()) screenshot.record(*device, *cmd, backbuffer);
             cmd->barrier(std::array{rhi::TextureBarrier{backbuffer, rhi::ResourceState::RenderTarget,
@@ -128,6 +157,8 @@ int main(int argc, char** argv) {
         }
     }
     device->waitIdle();
+    physics.stop(scene);
+    textures.shutdown();
     renderer.shutdown();
     return exitCode;
 }

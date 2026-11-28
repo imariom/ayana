@@ -73,9 +73,85 @@ void SceneViewPanel::draw(EditorContext& ctx) {
         dl->AddImageRounded(id, min, max, {0, 0}, {1, 1}, IM_COL32_WHITE, metrics().radiusPanel - 1.0f,
                             (ImDrawFlags_RoundBottomLeft | ImDrawFlags_RoundBottomRight));
     }
-    if (ctx.is2D()) handleTileTools(ctx, min, max);
+    if (ctx.is2D()) {
+        if (ctx.showColliders) drawColliders(ctx, min, max);
+        handleTileTools(ctx, min, max);
+    }
     if (!ctx.is2D() || ctx.tileTool == kTileSelect) drawMoveGizmo(ctx, min, max);
     drawOverlays(ctx, min, max);
+}
+
+void SceneViewPanel::drawColliders(EditorContext& ctx, ImVec2 min, ImVec2 max) {
+    const ThemeColors& c = colors();
+    const render::Camera2D& cam = *ctx.camera2D;
+    const math::vec2 view{max.x - min.x, max.y - min.y};
+    const float fb = ctx.framebufferScale;
+    auto toScreen = [&](math::vec2 w) {
+        const math::vec2 s = cam.worldToScreen(w, view, fb);
+        return ImVec2{min.x + s.x, min.y + s.y};
+    };
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->PushClipRect(min, max, true);
+    const ImVec4 solid = c.axisY.vec4();
+    const ImVec4 trigger = c.iconCamera.vec4();
+    auto colorFor = [&](bool sensor, bool selected) {
+        ImVec4 v = sensor ? trigger : solid;
+        v.w = selected ? 1.0f : 0.45f;
+        return ImGui::ColorConvertFloat4ToU32(v);
+    };
+    for (const scene::Entity& e : ctx.scene->entities()) {
+        if (!ctx.scene->isActiveInHierarchy(e.id)) continue;
+        const bool selected = ctx.selected == e.id;
+        const math::mat4 w = ctx.scene->worldMatrix(e.id);
+        const math::vec2 pos{w.cols[3].x, w.cols[3].y};
+        const math::vec2 scale{math::length(w.cols[0].xyz()), math::length(w.cols[1].xyz())};
+        const float angle = std::atan2(w.cols[0].y, w.cols[0].x);
+        const float cs = std::cos(angle), sn = std::sin(angle);
+        auto local = [&](math::vec2 p) { // body-local -> world
+            return math::vec2{pos.x + p.x * cs - p.y * sn, pos.y + p.x * sn + p.y * cs};
+        };
+        if (e.collider2D) {
+            const scene::Collider2D& col = *e.collider2D;
+            const ImU32 color = colorFor(col.sensor, selected);
+            const float thick = selected ? 2.0f : 1.0f;
+            const math::vec2 o{col.offset.x * scale.x, col.offset.y * scale.y};
+            if (col.shape == scene::ColliderShape2D::Box) {
+                const float hx = std::abs(col.size.x * scale.x) * 0.5f, hy = std::abs(col.size.y * scale.y) * 0.5f;
+                const ImVec2 q[4] = {toScreen(local({o.x - hx, o.y - hy})), toScreen(local({o.x + hx, o.y - hy})),
+                                     toScreen(local({o.x + hx, o.y + hy})), toScreen(local({o.x - hx, o.y + hy}))};
+                dl->AddPolyline(q, 4, color, thick, ImDrawFlags_Closed);
+            } else if (col.shape == scene::ColliderShape2D::Circle) {
+                const float r = col.radius * std::max(scale.x, scale.y);
+                const ImVec2 center = toScreen(local(o));
+                const float rPts = std::abs(toScreen(local({o.x + r, o.y})).x - center.x);
+                dl->AddCircle(center, rPts, color, 32, thick);
+            } else { // capsule: two half circles joined by lines
+                const float wdt = std::abs(col.size.x * scale.x), hgt = std::abs(col.size.y * scale.y);
+                const float r = wdt * 0.5f, half = std::max(0.0f, hgt * 0.5f - r);
+                ImVector<ImVec2> pts;
+                for (int i = 0; i <= 12; ++i) { // top arc
+                    const float a = math::kPi * static_cast<float>(i) / 12.0f;
+                    pts.push_back(toScreen(local({o.x + r * std::cos(a), o.y + half + r * std::sin(a)})));
+                }
+                for (int i = 0; i <= 12; ++i) { // bottom arc
+                    const float a = math::kPi + math::kPi * static_cast<float>(i) / 12.0f;
+                    pts.push_back(toScreen(local({o.x + r * std::cos(a), o.y - half + r * std::sin(a)})));
+                }
+                dl->AddPolyline(pts.Data, pts.Size, color, thick, ImDrawFlags_Closed);
+            }
+        }
+        if (e.tilemap) {
+            for (const scene::TileLayer& layer : e.tilemap->layers) {
+                if (!layer.collision || !layer.visible) continue;
+                for (const scene::CellRect& r : scene::mergeCells(layer)) {
+                    const ImVec2 a = toScreen({pos.x + static_cast<float>(r.x0) * scale.x, pos.y + static_cast<float>(r.y1 + 1) * scale.y});
+                    const ImVec2 b = toScreen({pos.x + static_cast<float>(r.x1 + 1) * scale.x, pos.y + static_cast<float>(r.y0) * scale.y});
+                    dl->AddRect(a, b, colorFor(false, selected), 0.0f, selected ? 2.0f : 1.0f);
+                }
+            }
+        }
+    }
+    dl->PopClipRect();
 }
 
 void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max) {

@@ -44,6 +44,7 @@ struct EditorContext {
     float framebufferScale = 1.0f;
     bool flying = false;
     bool showGrid = true;
+    bool showColliders = true;
     int activeTool = 0; // 3D: Select, Move, Rotate, Scale, Rect
     int tileTool = 0;   // 2D: Select, Brush, Rect, Fill, Eraser, Picker (see TileTool)
     i32 brushTile = 0;  // tile index the brush, rect and fill tools paint

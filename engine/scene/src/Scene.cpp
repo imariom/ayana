@@ -16,6 +16,15 @@ EntityKind Entity::kind() const {
     return EntityKind::Empty;
 }
 
+const char* toString(ColliderShape2D shape) {
+    switch (shape) {
+    case ColliderShape2D::Box: return "Box";
+    case ColliderShape2D::Circle: return "Circle";
+    case ColliderShape2D::Capsule: return "Capsule";
+    }
+    return "?";
+}
+
 i32 SpriteRenderer::currentFrame() const {
     const i32 cells = std::max(1, columns * rows);
     const i32 count = std::max(1, frameCount);
@@ -50,6 +59,19 @@ mat4 Scene::worldMatrix(EntityId id) const {
     mat4 m = mat4::identity();
     for (const Entity* e = get(id); e; e = get(e->parent)) m = e->transform.local() * m;
     return m;
+}
+
+void Scene::setWorldPose2D(EntityId id, vec2 position, float angle) {
+    Entity* e = get(id);
+    if (!e) return;
+    const mat4 parentWorld = e->parent != kNoEntity ? worldMatrix(e->parent) : mat4::identity();
+    const float worldZ = worldMatrix(id).cols[3].z;
+    const mat4 invParent = inverse(parentWorld);
+    const vec3 local = transformPoint(invParent, {position.x, position.y, worldZ});
+    e->transform.position = local;
+    // Parent rotation around z (2D): subtract it.
+    const float parentAngle = std::atan2(parentWorld.cols[0].y, parentWorld.cols[0].x);
+    e->transform.rotation = quat::fromAxisAngle({0.0f, 0.0f, 1.0f}, angle - parentAngle);
 }
 
 bool Scene::isActiveInHierarchy(EntityId id) const {
@@ -241,6 +263,7 @@ Scene Scene::makeDefault() {
         decor.set(7, 0, Sign);
         decor.set(8, 0, Mushroom);
         decor.set(2, 0, Flower);
+        ground.collision = true;
         tm.layers = {back, ground, decor};
         tm.activeLayer = 1;
         const EntityId level = s.create("Level", demo);
@@ -253,7 +276,14 @@ Scene Scene::makeDefault() {
         p.firstFrame = 1;
         p.frameCount = 4;
         p.fps = 8.0f;
-        sprite("Player", {-3.5f, 0.5f, 0.0f}, p);
+        const EntityId player = sprite("Player", {-3.5f, 0.5f, 0.0f}, p);
+        s.get(player)->rigidBody2D = RigidBody2D{};
+        Collider2D col;
+        col.shape = ColliderShape2D::Capsule;
+        col.size = {0.5f, 0.9f};
+        col.offset = {0.0f, -0.05f};
+        col.friction = 0.0f;
+        s.get(player)->collider2D = col;
     }
     for (int i = 0; i < 3; ++i) {
         SpriteRenderer c;
@@ -262,7 +292,12 @@ Scene Scene::makeDefault() {
         c.frameCount = 4;
         c.fps = 8.0f;
         c.time = 0.12f * static_cast<float>(i);
-        sprite("Coin", {static_cast<float>(i) - 0.0f, 3.5f, 0.0f}, c);
+        const EntityId coin = sprite("Coin", {static_cast<float>(i) - 0.0f, 3.5f, 0.0f}, c);
+        Collider2D trigger;
+        trigger.shape = ColliderShape2D::Circle;
+        trigger.radius = 0.3f;
+        trigger.sensor = true;
+        s.get(coin)->collider2D = trigger;
     }
     {
         SpriteRenderer sl;
@@ -271,7 +306,25 @@ Scene Scene::makeDefault() {
         sl.frameCount = 2;
         sl.fps = 3.0f;
         sl.flipX = true;
-        sprite("Slime", {3.0f, 0.5f, 0.0f}, sl);
+        const EntityId slime = sprite("Slime", {3.0f, 0.5f, 0.0f}, sl);
+        s.get(slime)->rigidBody2D = RigidBody2D{};
+        Collider2D col;
+        col.size = {0.8f, 0.55f};
+        col.offset = {0.0f, -0.2f};
+        s.get(slime)->collider2D = col;
+    }
+    // Crates that fall onto the level when physics runs.
+    for (int i = 0; i < 3; ++i) {
+        SpriteRenderer cr;
+        cr.texture = "Textures/tileset.png";
+        cr.columns = 8;
+        cr.rows = 4;
+        cr.firstFrame = 11; // crate tile
+        const EntityId crate = sprite("Crate", {0.6f * static_cast<float>(i) + 0.2f, 6.0f + 1.2f * static_cast<float>(i), 0.0f}, cr);
+        RigidBody2D rb;
+        rb.fixedRotation = false;
+        s.get(crate)->rigidBody2D = rb;
+        s.get(crate)->collider2D = Collider2D{};
     }
     return s;
 }

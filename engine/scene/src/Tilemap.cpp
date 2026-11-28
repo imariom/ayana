@@ -1,6 +1,7 @@
 #include "ayana/scene/Tilemap.h"
 
 #include <algorithm>
+#include <map>
 #include <limits>
 #include <vector>
 
@@ -69,6 +70,36 @@ usize TileLayer::floodFill(i32 x, i32 y, i32 tile, i32 margin) {
         stack.push_back({cx, cy - 1});
     }
     return changed;
+}
+
+std::vector<CellRect> mergeCells(const TileLayer& layer) {
+    // Collect cells per row, sorted.
+    std::map<i32, std::vector<i32>> rows;
+    layer.forEach([&](i32 x, i32 y, i32) { rows[y].push_back(x); });
+    std::vector<CellRect> out;
+    std::map<std::pair<i32, i32>, usize> open; // (x0, x1) -> rect still growing upward
+    i32 prevY = std::numeric_limits<i32>::min();
+    for (auto& [y, xs] : rows) {
+        std::sort(xs.begin(), xs.end());
+        std::map<std::pair<i32, i32>, usize> next;
+        for (usize i = 0; i < xs.size();) {
+            usize j = i;
+            while (j + 1 < xs.size() && xs[j + 1] == xs[j] + 1) ++j;
+            const std::pair<i32, i32> span{xs[i], xs[j]};
+            const auto it = open.find(span);
+            if (it != open.end() && prevY == y - 1) {
+                out[it->second].y1 = y; // extend upward
+                next[span] = it->second;
+            } else {
+                out.push_back({xs[i], y, xs[j], y});
+                next[span] = out.size() - 1;
+            }
+            i = j + 1;
+        }
+        open = std::move(next);
+        prevY = y;
+    }
+    return out;
 }
 
 } // namespace ayana::scene

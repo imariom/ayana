@@ -1,0 +1,113 @@
+#pragma once
+
+#include "ayana/core/Types.h"
+#include "ayana/math/Math.h"
+
+#include <memory>
+#include <optional>
+#include <vector>
+
+// 2D physics on Box2D v3, behind a small engine-owned API so the rest of
+// the engine never includes Box2D headers.
+
+namespace ayana::physics {
+
+// Opaque body handle (a packed Box2D body id). 0 = no body.
+struct BodyId {
+    u64 value = 0;
+    bool valid() const { return value != 0; }
+    friend bool operator==(BodyId a, BodyId b) = default;
+};
+
+enum class BodyType : u8 { Static, Kinematic, Dynamic };
+const char* toString(BodyType type);
+
+struct BodyDef {
+    BodyType type = BodyType::Dynamic;
+    math::vec2 position{};
+    float angle = 0.0f;           // radians
+    math::vec2 velocity{};
+    float gravityScale = 1.0f;
+    float linearDamping = 0.0f;
+    bool fixedRotation = false;
+    bool bullet = false;          // continuous collision against other moving bodies
+    u64 userData = 0;             // returned by userData() and in events
+};
+
+struct ShapeDef {
+    float density = 1.0f;
+    float friction = 0.6f;
+    float restitution = 0.0f;
+    bool sensor = false;          // detects overlaps, no collision response
+};
+
+struct RayHit {
+    BodyId body;
+    math::vec2 point;
+    math::vec2 normal;
+    float fraction = 0.0f;
+};
+
+// Overlap begin/end between a sensor and another body (from the last step()).
+struct SensorEvent {
+    BodyId sensor;
+    BodyId visitor;
+    bool begin = true;
+};
+
+// Collision begin/end between two non-sensor bodies (from the last step()).
+struct ContactEvent {
+    BodyId a;
+    BodyId b;
+    bool begin = true;
+};
+
+class World2D {
+public:
+    static constexpr float kFixedStep = 1.0f / 60.0f;
+
+    explicit World2D(math::vec2 gravity = {0.0f, -20.0f});
+    ~World2D();
+    World2D(const World2D&) = delete;
+    World2D& operator=(const World2D&) = delete;
+
+    BodyId createBody(const BodyDef& def);
+    void destroyBody(BodyId body);
+    usize bodyCount() const;
+
+    // Shapes are in body-local coordinates.
+    void addBox(BodyId body, math::vec2 halfExtents, math::vec2 offset, float angle, const ShapeDef& def);
+    void addCircle(BodyId body, float radius, math::vec2 offset, const ShapeDef& def);
+    void addCapsule(BodyId body, math::vec2 a, math::vec2 b, float radius, const ShapeDef& def);
+
+    // Advances by `dt` seconds in fixed 1/60 s steps (the remainder carries over).
+    // Events from all steps are collected. Returns the number of steps taken.
+    int step(float dt);
+    // Steps exactly once (tests, deterministic replays).
+    void stepOnce();
+
+    math::vec2 position(BodyId body) const;
+    float angle(BodyId body) const;
+    math::vec2 velocity(BodyId body) const;
+    void setVelocity(BodyId body, math::vec2 v);
+    void applyImpulse(BodyId body, math::vec2 impulse);
+    void setTransform(BodyId body, math::vec2 position, float angle);
+    BodyType type(BodyId body) const;
+    u64 userData(BodyId body) const;
+    bool isValid(BodyId body) const;
+
+    std::optional<RayHit> raycast(math::vec2 from, math::vec2 to) const;
+
+    const std::vector<SensorEvent>& sensorEvents() const;
+    const std::vector<ContactEvent>& contactEvents() const;
+
+    math::vec2 gravity() const;
+    void setGravity(math::vec2 g);
+    int subSteps = 4;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m;
+};
+
+} // namespace ayana::physics

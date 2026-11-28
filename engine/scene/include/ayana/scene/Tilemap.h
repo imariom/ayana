@@ -19,6 +19,7 @@ public:
     std::string name = "Layer";
     i32 order = 0;       // draw order (higher draws on top)
     bool visible = true;
+    bool collision = false; // solid for 2D physics
 
     i32 get(i32 x, i32 y) const;
     void set(i32 x, i32 y, i32 tile); // kEmpty erases
@@ -42,6 +43,16 @@ private:
     static u64 key(i32 x, i32 y) { return (u64{static_cast<u32>(x)} << 32) | static_cast<u32>(y); }
     std::unordered_map<u64, i32> m_cells;
 };
+
+// Axis-aligned block of cells, inclusive.
+struct CellRect {
+    i32 x0, y0, x1, y1;
+};
+
+// Merges a layer's cells into few rectangles for physics: horizontal runs per
+// row, then runs with the same x-span on consecutive rows are joined. Fewer
+// shapes also means fewer seams between neighbouring boxes.
+std::vector<CellRect> mergeCells(const TileLayer& layer);
 
 // A grid of tiles drawn from one tileset texture (a sprite sheet of
 // columns x rows cells, indexed row-major from the top-left).

@@ -35,6 +35,8 @@ private:
     void drawMoveGizmo(EditorContext& ctx, ImVec2 min, ImVec2 max);
     // 2D tilemap tools (brush, rect, fill, eraser, picker) on the selected tilemap.
     void handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max);
+    // Collider outlines (2D view): all faint, the selected entity's bright.
+    void drawColliders(EditorContext& ctx, ImVec2 min, ImVec2 max);
 
     bool m_lit = true;
     int m_dragAxis = -1;          // axis being dragged by the move gizmo, or -1

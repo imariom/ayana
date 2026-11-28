@@ -122,3 +122,20 @@ if(AYANA_BUILD_EDITOR)
         DOWNLOAD_ONLY YES
         PATCHES ${CMAKE_CURRENT_LIST_DIR}/patches/imgui-dock-splitter-limits.patch)
 endif()
+
+# --- Box2D v3 (MIT): 2D physics ---------------------------------------------------
+CPMAddPackage(
+    NAME box2d
+    GITHUB_REPOSITORY erincatto/box2d
+    GIT_TAG v3.2.0
+    OPTIONS
+        "BOX2D_SAMPLES OFF"
+        "BOX2D_BENCHMARKS OFF"
+        "BOX2D_DOCS OFF"
+        "BOX2D_UNIT_TESTS OFF"
+        "BOX2D_PROFILE OFF"
+        "BOX2D_VALIDATE OFF")
+if(TARGET box2d)
+    set_target_properties(box2d PROPERTIES SYSTEM ON)
+    ayana_disable_warnings(box2d)
+endif()

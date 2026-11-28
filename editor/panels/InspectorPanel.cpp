@@ -402,8 +402,79 @@ void InspectorPanel::draw(EditorContext& ctx) {
                 float order = static_cast<float>(layer->order);
                 if (floatRow("Order", order, 0.1f, -1000.0f, 1000.0f, "%.0f"))
                     layer->order = static_cast<i32>(std::lround(order));
+                propertyLabel("Collision");
+                ui::checkbox("##collision", layer->collision);
                 ImGui::PopID();
             }
+            ImGui::Dummy({0, 4.0f});
+        }
+        sectionDivider();
+    }
+    // Enum picker drawn like the other fields; returns true on change.
+    auto choice = [&](const char* label, int& value, std::initializer_list<const char*> names) {
+        ImGui::PushID(label);
+        propertyLabel(label);
+        const ThemeMetrics& mm = metrics();
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {10.0f, (mm.inputHeight - mm.fontUi) * 0.5f});
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, mm.radiusInput);
+        ImGui::PushStyleColor(ImGuiCol_Border, colors().borderControl.u32());
+        const char* current = value >= 0 && value < static_cast<int>(names.size()) ? names.begin()[value] : "?";
+        bool changed = false;
+        if (ImGui::BeginCombo("##c", current)) {
+            int i = 0;
+            for (const char* n : names) {
+                if (ImGui::Selectable(n, i == value)) {
+                    value = i;
+                    changed = true;
+                }
+                ++i;
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar(2);
+        ImGui::PopID();
+        return changed;
+    };
+    if (e->rigidBody2D) {
+        static bool open = true;
+        bool enabled = true;
+        scene::RigidBody2D& rb = *e->rigidBody2D;
+        if (componentHeader("rigidbody2d", open, &enabled, icons::kActivity, c.iconDefault.u32(), "Rigidbody 2D", nullptr,
+                            0, icons::kEllipsisVertical)) {
+            int type = static_cast<int>(rb.type);
+            if (choice("Body Type", type, {"Static", "Kinematic", "Dynamic"}))
+                rb.type = static_cast<physics::BodyType>(type);
+            floatRow("Gravity Scale", rb.gravityScale, 0.02f, -10.0f, 10.0f, "%.2f");
+            floatRow("Linear Damping", rb.linearDamping, 0.02f, 0.0f, 50.0f, "%.2f");
+            propertyLabel("Fixed Rotation");
+            ui::checkbox("##fixedrot", rb.fixedRotation);
+            ImGui::Dummy({0, 4.0f});
+        }
+        sectionDivider();
+    }
+    if (e->collider2D) {
+        static bool open = true;
+        bool enabled = true;
+        scene::Collider2D& col = *e->collider2D;
+        if (componentHeader("collider2d", open, &enabled, icons::kShield, c.iconDefault.u32(),
+                            col.sensor ? "Trigger 2D" : "Collider 2D", nullptr, 0, icons::kEllipsisVertical)) {
+            int shape = static_cast<int>(col.shape);
+            if (choice("Shape", shape, {"Box", "Circle", "Capsule"})) col.shape = static_cast<scene::ColliderShape2D>(shape);
+            if (col.shape == scene::ColliderShape2D::Circle) {
+                floatRow("Radius", col.radius, 0.01f, 0.01f, 100.0f, "%.2f");
+            } else {
+                math::vec3 size{col.size.x, col.size.y, 0.0f};
+                if (vec3Row("Size", size, 0.01f, "%.2f")) col.size = {std::max(0.01f, size.x), std::max(0.01f, size.y)};
+            }
+            math::vec3 offset{col.offset.x, col.offset.y, 0.0f};
+            if (vec3Row("Offset", offset, 0.01f, "%.2f")) col.offset = {offset.x, offset.y};
+            floatRow("Friction", col.friction, 0.01f, 0.0f, 2.0f, "%.2f");
+            floatRow("Bounciness", col.restitution, 0.01f, 0.0f, 1.5f, "%.2f");
+            floatRow("Density", col.density, 0.02f, 0.0f, 100.0f, "%.2f");
+            propertyLabel("Is Trigger");
+            ui::checkbox("##sensor", col.sensor);
             ImGui::Dummy({0, 4.0f});
         }
         sectionDivider();
