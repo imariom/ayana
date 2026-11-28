@@ -305,3 +305,62 @@ TEST_CASE("scripts read and write any reflected component (D-035)") {
     s.remove<SpriteRenderer>(a);
     CHECK(run("held.fps").text.find("no longer has a SpriteRenderer") != std::string::npos);
 }
+
+#include <ayana/scripting/ScriptProperties.h>
+
+TEST_CASE("script properties are read from the source without running it") {
+    std::vector<std::string> problems;
+    const auto props = scripting::parseScriptProperties(R"(
+        -- header comment
+        error("never runs")
+        properties = {
+            speed = 6,
+            jump = -2.5,
+            double_jump = true,
+            greeting = "hi \"there\"",
+            offset = vec(1, -2),
+            computed = math.sqrt(2),   -- not a literal: skipped with a message
+            [1] = "list items are ignored",
+        }
+        function on_start(self) end
+    )", &problems);
+    REQUIRE(props.size() == 5);
+    CHECK(props[0].name == "speed");
+    CHECK((props[0].type == ScriptValueType::Number));
+    CHECK(props[0].number == 6.0);
+    CHECK(props[1].number == -2.5);
+    CHECK((props[2].type == ScriptValueType::Bool));
+    CHECK(props[2].flag);
+    CHECK(props[3].text == "hi \"there\"");
+    CHECK((props[4].type == ScriptValueType::Vector));
+    CHECK(props[4].vector.y == -2.0f);
+    CHECK(props[4].vector.z == 0.0f);
+    REQUIRE(problems.size() == 1);
+    CHECK(problems[0].find("'computed'") != std::string::npos);
+
+    CHECK(scripting::parseScriptProperties("local properties = { a = 1 }").size() == 1);
+    CHECK(scripting::parseScriptProperties("properties = { a = 1 }\nproperties = { b = 2, c = 3 }").size() == 2);
+    CHECK(scripting::parseScriptProperties("function on_start(self) end").empty());
+    problems.clear();
+    CHECK(scripting::parseScriptProperties("properties = { a = ", &problems).empty());
+    CHECK(problems.size() == 1); // the syntax error
+}
+
+TEST_CASE("an entity's property overrides replace the script's defaults before on_start") {
+    Files fs;
+    fs.files["tuned.lua"] = "properties = { speed = 1, label = 'default', on = false }\n"
+                            "function on_start(self) self.name = properties.label .. ':' .. properties.speed .. "
+                            "':' .. tostring(properties.on) end";
+    Scene s;
+    const EntityId a = scripted(s, "A", "tuned.lua");
+    const EntityId b = scripted(s, "B", "tuned.lua");
+    LuaScript& sc = *s.get<LuaScript>(b);
+    sc.properties.push_back({.name = "speed", .type = ScriptValueType::Number, .number = 5});
+    sc.properties.push_back({.name = "label", .type = ScriptValueType::String, .text = "tuned"});
+    sc.properties.push_back({.name = "on", .type = ScriptValueType::Bool, .flag = true});
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, fs.loader());
+    lua.startScripts();
+    CHECK(s.name(a) == "default:1:false");
+    CHECK(s.name(b) == "tuned:5:true");
+}

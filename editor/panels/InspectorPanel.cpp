@@ -10,11 +10,14 @@
 #include <ayana/core/Log.h>
 #include <ayana/math/Math.h>
 #include <ayana/reflect/Registry.h>
+#include <ayana/scripting/ScriptProperties.h>
 
 #include <imgui_internal.h>
 
 #include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <iterator>
 #include <string>
 
 namespace ayana::editor {
@@ -374,6 +377,7 @@ void InspectorPanel::drawAudioSourceExtras(EditorContext& ctx, scene::AudioSourc
 
 void InspectorPanel::drawLuaScriptExtras(EditorContext& ctx, scene::EntityId id, scene::LuaScript& sc) {
     const ThemeMetrics& m = metrics();
+    drawScriptProperties(ctx, sc);
     if (sc.path.empty()) {
         propertyLabel("");
         if (ui::secondaryButton("##newscript", icons::kPlus, "New Script", {0.0f, m.inputHeight}) && ctx.createScriptAsset) {
@@ -385,6 +389,122 @@ void InspectorPanel::drawLuaScriptExtras(EditorContext& ctx, scene::EntityId id,
             }
         }
     }
+}
+
+namespace {
+
+bool sameValue(const scene::ScriptProperty& a, const scene::ScriptProperty& b) {
+    if (a.type != b.type) return false;
+    switch (a.type) {
+    case scene::ScriptValueType::Number: return a.number == b.number;
+    case scene::ScriptValueType::Bool: return a.flag == b.flag;
+    case scene::ScriptValueType::String: return a.text == b.text;
+    case scene::ScriptValueType::Vector:
+        return a.vector.x == b.vector.x && a.vector.y == b.vector.y && a.vector.z == b.vector.z;
+    }
+    return false;
+}
+
+// "jump_height" -> "Jump Height"
+std::string propertyLabelText(const std::string& name) {
+    std::string out;
+    bool upper = true;
+    for (const char ch : name) {
+        if (ch == '_') {
+            out += ' ';
+            upper = true;
+            continue;
+        }
+        out += upper ? static_cast<char>(std::toupper(static_cast<unsigned char>(ch))) : ch;
+        upper = false;
+    }
+    return out;
+}
+
+} // namespace
+
+void InspectorPanel::drawScriptProperties(EditorContext& ctx, scene::LuaScript& sc) {
+    if (sc.path.empty() || !ctx.assets) return;
+    const assets::AssetInfo* asset = ctx.assets->find(sc.path);
+    if (!asset) return;
+    ScriptDecls& decls = m_scriptDecls[sc.path];
+    if (decls.modified != asset->modified) { // (re)parse when the file changes
+        decls = {};
+        decls.modified = asset->modified;
+        std::ifstream f(ctx.assets->absolutePath(sc.path), std::ios::binary);
+        const std::string source(std::istreambuf_iterator<char>(f), {});
+        decls.properties = scripting::parseScriptProperties(source, &decls.problems);
+    }
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    if (decls.properties.empty() && decls.problems.empty()) return;
+    ImGui::Dummy({0, 4.0f});
+    ui::text("Properties", fonts().semibold, m.fontUi, c.textSecondary.u32());
+    ImGui::Dummy({0, 2.0f});
+    for (const scene::ScriptProperty& def : decls.properties) {
+        const scene::ScriptProperty* over = sc.findProperty(def.name);
+        if (over && over->type != def.type) over = nullptr; // the script changed the property's type
+        scene::ScriptProperty value = over ? *over : def;
+        const std::string label = propertyLabelText(def.name);
+        ImGui::PushID(def.name.c_str());
+        // Overridden values: an accent marker before the label, and a reset button after the field.
+        const ImVec2 rowStart = ImGui::GetCursorScreenPos();
+        if (over)
+            ImGui::GetWindowDrawList()->AddRectFilled({rowStart.x - 6.0f, rowStart.y + 4.0f},
+                                                      {rowStart.x - 4.0f, rowStart.y + m.inputHeight - 4.0f},
+                                                      c.accent.u32(), 1.0f);
+        const float resetW = over ? m.inputHeight + 4.0f : 0.0f;
+        bool changed = false;
+        if (def.type == scene::ScriptValueType::Vector) {
+            changed = vectorRow(label.c_str(), &value.vector.x, 3, 0.05f, "%.2f");
+        } else {
+            propertyLabel(label.c_str(), over ? "Overridden on this object (reset: the script's default)" : "");
+            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - resetW);
+            switch (def.type) {
+            case scene::ScriptValueType::Number: {
+                float v = static_cast<float>(value.number);
+                FieldStyle fs;
+                if (ui::dragFloat("##n", &v, 0.05f, 0.0f, 0.0f, "%.3g")) {
+                    value.number = v;
+                    changed = true;
+                }
+                break;
+            }
+            case scene::ScriptValueType::Bool: changed = ui::checkbox("##b", value.flag); break;
+            case scene::ScriptValueType::String: {
+                char buf[256];
+                std::snprintf(buf, sizeof(buf), "%s", value.text.c_str());
+                FieldStyle fs;
+                if (ImGui::InputText("##s", buf, sizeof(buf))) {
+                    value.text = buf;
+                    changed = true;
+                }
+                break;
+            }
+            case scene::ScriptValueType::Vector: break;
+            }
+        }
+        if (over) {
+            ImGui::SameLine(0.0f, 4.0f);
+            if (ui::iconButton("##reset", icons::kRotateCw, m.inputHeight, "Reset to the script's default")) {
+                std::erase_if(sc.properties, [&](const scene::ScriptProperty& p) { return p.name == def.name; });
+                ctx.commands->markEdit();
+            }
+        }
+        if (changed) {
+            // Store only values that differ from the script's default: scene files stay small and
+            // follow later changes to the defaults.
+            std::erase_if(sc.properties, [&](const scene::ScriptProperty& p) { return p.name == def.name; });
+            if (!sameValue(value, def)) {
+                value.name = def.name;
+                sc.properties.push_back(value);
+            }
+            ctx.commands->markEdit();
+        }
+        ImGui::PopID();
+    }
+    for (const std::string& problem : decls.problems)
+        ui::text(problem.c_str(), fonts().regular, m.fontCaption, c.textMuted.u32());
 }
 
 } // namespace ayana::editor

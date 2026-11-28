@@ -114,7 +114,31 @@ struct ScriptSystem::Impl {
         }
         inst.loaded = true;
         inst.failed = false;
+        applyPropertyOverrides(inst);
         return true;
+    }
+
+    // The entity's Inspector overrides replace the defaults in the script's
+    // `properties` table (D-035). Runs after every (re)load, before on_start.
+    void applyPropertyOverrides(Instance& inst) {
+        const scene::LuaScript* sc = scene->get<scene::LuaScript>(inst.entity);
+        if (!sc || sc->properties.empty()) return;
+        lua_State* T = inst.thread;
+        lua_getglobal(T, "properties");
+        if (!lua_istable(T, -1)) {
+            lua_pop(T, 1);
+            return;
+        }
+        for (const scene::ScriptProperty& p : sc->properties) {
+            switch (p.type) {
+            case scene::ScriptValueType::Number: lua_pushnumber(T, p.number); break;
+            case scene::ScriptValueType::Bool: lua_pushboolean(T, p.flag); break;
+            case scene::ScriptValueType::String: lua_pushlstring(T, p.text.data(), p.text.size()); break;
+            case scene::ScriptValueType::Vector: lua_pushvector(T, p.vector.x, p.vector.y, p.vector.z); break;
+            }
+            lua_setfield(T, -2, p.name.c_str());
+        }
+        lua_pop(T, 1);
     }
 
     Instance& createInstance(EntityId entity, const std::string& path) {

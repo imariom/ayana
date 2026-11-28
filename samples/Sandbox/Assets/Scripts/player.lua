@@ -2,9 +2,12 @@
 --   A/D or arrows: run      Space / W / Up: jump      land on a slime: stomp it
 -- Attached to "Player" (Sprite Renderer, Rigidbody 2D, capsule collider, tag "Player").
 
-local speed = 6.0
-local jump_speed = 12.0
-local stomp_bounce = 8.0
+-- Tuning: shown in the Inspector, where each object can override them (docs/SCRIPTING.md).
+properties = {
+    speed = 6.0,
+    jump_speed = 12.0,
+    stomp_bounce = 8.0,
+}
 
 -- Frames in Textures/player.png: 0 idle, 1-4 run, 5 jump.
 local IDLE, RUN, JUMP = 0, 1, 5
@@ -44,10 +47,10 @@ function on_update(self, dt)
 
     local vy = v.y
     if on_ground and (input.pressed("space") or input.pressed("w") or input.pressed("up")) then
-        vy = jump_speed
+        vy = properties.jump_speed
         audio.play("Audio/jump.wav", 0.6)
     end
-    self.velocity = vec(move * speed, vy, 0)
+    self.velocity = vec(move * properties.speed, vy, 0)
 
     if move < -0.1 then self.flip_x = true elseif move > 0.1 then self.flip_x = false end
     if not on_ground then
@@ -71,7 +74,7 @@ function on_collision_enter(self, other)
     if self.position.y > other.position.y + 0.35 then
         -- Landed on top: stomp.
         other:destroy()
-        self.velocity = vec(self.velocity.x, stomp_bounce, 0)
+        self.velocity = vec(self.velocity.x, properties.stomp_bounce, 0)
         audio.play("Audio/hit.wav", 0.8)
         game.state.score = game.state.score + 5
     elseif hurt_timer <= 0 then

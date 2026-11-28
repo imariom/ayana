@@ -2,7 +2,9 @@
 -- the player stomps it from above and gets hurt from the side.
 
 local range = 2.0
-local speed = 1.5
+properties = {
+    speed = 1.5, -- per slime in the Inspector
+}
 local origin_x
 local dir = -1
 
@@ -13,6 +15,6 @@ end
 function on_update(self, dt)
     local x = self.position.x
     if x < origin_x - range then dir = 1 elseif x > origin_x + range then dir = -1 end
-    self.velocity = vec(dir * speed, self.velocity.y, 0)
+    self.velocity = vec(dir * properties.speed, self.velocity.y, 0)
     self.flip_x = dir < 0
 end

@@ -3,6 +3,9 @@
 #include "Panel.h"
 
 #include <ayana/reflect/Type.h>
+#include <ayana/scene/Components.h>
+
+#include <string>
 
 #include <unordered_map>
 
@@ -25,6 +28,15 @@ private:
     void drawLuaScriptExtras(EditorContext& ctx, scene::EntityId id, scene::LuaScript& sc);
     void addComponentMenu(EditorContext& ctx, scene::EntityId id);
 
+    void drawScriptProperties(EditorContext& ctx, scene::LuaScript& sc);
+
+    // Properties declared by script files, parsed when the file changes.
+    struct ScriptDecls {
+        i64 modified = -1;
+        std::vector<scene::ScriptProperty> properties;
+        std::vector<std::string> problems;
+    };
+    std::unordered_map<std::string, ScriptDecls> m_scriptDecls;
     std::unordered_map<reflect::TypeId, bool> m_expanded; // per component type; open by default
     bool m_locked = false;
     audio::Voice m_preview; // Audio Source preview

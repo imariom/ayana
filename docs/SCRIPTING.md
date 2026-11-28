@@ -65,6 +65,68 @@ function on_collision_exit(self, other) end
 
 Entities compare with `==`. Using an entity after it was destroyed raises an error.
 
+### Components
+
+Every component in the Inspector is available by its type name, with its fields under their C++ names
+(the Inspector shows them as words: `pixelsPerUnit` is "Pixels/Unit"):
+
+```lua
+local sprite = self.SpriteRenderer          -- nil if the object has none
+sprite.fps = 12
+sprite.color = {x = 1, y = 0.5, z = 0.5, w = 1}
+self.MeshRenderer.material.roughness = 0.2  -- nested structs work in place
+self.Collider2D.shape = "Circle"            -- enums by name
+
+if not self:has("Light") then
+    local light = self:add("Light")         -- returns the component (the existing one if any)
+    light.intensity = 4
+end
+self:remove("Rotator")                      -- true if there was one
+```
+
+| C++ field type | Lua value |
+|---|---|
+| bool, numbers | boolean, number |
+| string, asset paths | string (`"Textures/player.png"`) |
+| vec2, vec3 | vector (`vec(x, y, z)`; vec2 ignores z) |
+| vec4, quat, colors | table `{x =, y =, z =, w =}` (or `{a, b, c, d}`) |
+| enum | its value's name (`"Dynamic"`) |
+| entity reference | entity or nil |
+| nested struct | a live reference to it |
+| list | a copy as an array; assign a whole array to change it |
+
+A component value is a live reference: it reads and writes the component each time, and raises an error
+once the component or its entity is gone. Adding or removing a component during Play rebuilds the object's
+physics bodies. Type names: `Transform`, `SpriteRenderer`, `MeshRenderer`, `Tilemap`, `Light`,
+`CameraComponent`, `RigidBody2D`, `Collider2D`, `AudioSource`, `LuaScript`, `Rotator`, `EntityInfo`.
+(Transform and EntityInfo can't be removed.)
+
+### Properties
+
+A script can declare tunable values. The Inspector shows them under the Lua Script component, and each object
+can override them (an accent bar marks an override; the reset button restores the script's value):
+
+```lua
+properties = {
+    speed = 6.0,            -- number
+    jump_speed = 12.0,      -- shown as "Jump Speed"
+    can_double_jump = true, -- boolean
+    greeting = "hi",        -- string
+    spawn_offset = vec(0, 1, 0),
+}
+
+function on_update(self, dt)
+    self.velocity = vec(input.axis("horizontal") * properties.speed, self.velocity.y, 0)
+end
+```
+
+* The editor reads the table **without running the script**, so the values must be literals (numbers,
+  booleans, strings, `vec(x, y, z)`); anything else stays usable at run time but isn't shown.
+* Each object's overrides are saved in the scene, and only those: changing a default in the script changes
+  every object that didn't override it.
+* In Play, the overrides replace the defaults in `properties` right after the script loads, before
+  `on_start` (and again after a hot reload).
+
 ### Libraries
 
 * `input.down(key)`, `input.pressed(key)` (this frame only). Keys: `"a"`..`"z"`, `"0"`..`"9"`, `"space"`,

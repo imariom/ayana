@@ -11,6 +11,7 @@
 #include "ayana/scene/Tilemap.h"
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ayana::scene {
@@ -176,12 +177,36 @@ struct AudioSource {
     u32 voice = 0; // runtime: playing voice id (0 = none)
 };
 
+AYANA_ENUM()
+enum class ScriptValueType : u8 { Number, Bool, String, Vector };
+
+// A script property value: the script declares it with a default in its
+// `properties = { ... }` table; the Inspector stores per-entity overrides here.
+AYANA_STRUCT()
+struct ScriptProperty {
+    std::string name;
+    ScriptValueType type = ScriptValueType::Number;
+    double number = 0.0;
+    bool flag = false;
+    std::string text;
+    math::vec3 vector{};
+};
+
 // A Luau script asset attached to the entity (engine/scripting runs it in Play mode).
 AYANA_COMPONENT(DisplayName = "Lua Script", Category = "Scripting", Icon = "file-code")
 struct LuaScript {
     AYANA_FIELD(DisplayName = "Script", Asset = Script)
     std::string path; // asset path, e.g. "Scripts/player.lua"
     bool enabled = true;
+    // Values that differ from the script's defaults (edited in the Inspector, D-035).
+    AYANA_FIELD(Hidden)
+    std::vector<ScriptProperty> properties;
+
+    const ScriptProperty* findProperty(std::string_view propertyName) const {
+        for (const ScriptProperty& p : properties)
+            if (p.name == propertyName) return &p;
+        return nullptr;
+    }
 };
 
 // Spins the entity around `axis` (placeholder for scripting).

@@ -588,3 +588,38 @@ As agreed in D-028: C++ is the source of truth, a Python script generates the ta
 **Scripted editor runs** (`--debug-*`, `--debug-chrome`, `--screenshot`) now always start from the default
 layout and never save the user's settings, so their clicks are deterministic and they leave no state behind.
 
+## D-035 Generated Inspector, Lua component access, script properties (2026-11-28, M2 step 9)
+
+**Inspector.** The Inspector draws every registered component from reflection: a header (enable flag when
+the component has an `enabled` field, `Icon`, `DisplayName`, a C++/Lua badge, Remove) and one row per field,
+chosen by the field's kind and attributes: `Min`/`Max`/`Step` (number fields and drag speed), `Color`,
+`Tooltip`, `Hidden`, `ReadOnly`, `Multiline`, `Asset = ...` (asset picker plus drop target), enums as
+combos, quaternions as Euler degrees, entity references as a picker with Hierarchy drag-and-drop, nested
+structs indented, lists with Add / Remove. Add Component lists every component by `Category`.
+* Custom drawers stay only where the UI is more than fields: MeshRenderer (Cube / Sphere / Model switch with
+  import info) and Tilemap (the layer list). Audio Source (Preview) and Lua Script (New Script, Properties)
+  add UI after their generated fields; Collider2D filters radius/size by shape. A new component needs none
+  of this: it appears in the Inspector and Add Component as soon as it is annotated.
+* The widgets live in `editor/panels/InspectorFields.{h,cpp}`.
+
+**Lua.** `e.TypeName` (or nil) and `e:has/add/remove("TypeName")` give scripts every reflected component;
+fields map to Lua values by kind (docs/SCRIPTING.md). A component value is a userdata holding the entity,
+the type and a path through nested struct fields, resolved on every access, so a reference never dangles
+(it errors when the component is gone). Lists are copied in and out. Hierarchy isn't scriptable (the Scene
+owns it); EntityInfo and Transform can't be removed. Adding or removing a component during Play rebuilds
+the entity's physics bodies.
+
+**Script properties.** A script declares `properties = { name = literal, ... }` (or `local properties`).
+* The editor reads it **statically with Luau's parser** (`scripting::parseScriptProperties`, links
+  `Luau.Ast`): no user code runs in edit mode. Only literals (number, boolean, string, `vec(...)`) are shown;
+  other entries are reported under the component. The parse is cached per file and redone when the file
+  changes.
+* Overrides are stored per entity in `LuaScript.properties` (a reflected list of `ScriptProperty`: name,
+  type, value), so they are saved, copied, undone and pasted like any other field. Only values that differ
+  from the script's default are stored, so scenes follow later changes to the defaults.
+* At run time the overrides replace the defaults in the script's `properties` table after the chunk runs,
+  before `on_start` and after every hot reload.
+* The Sandbox's `player.lua` and `slime.lua` declare their tuning values this way.
+
+`ayana-editor --select <name>` selects an object at startup (Inspector screenshots).
+
