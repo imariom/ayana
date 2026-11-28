@@ -229,6 +229,7 @@ void EditorCommands::endFrame() {
     }
     const bool edited = m_editedThisFrame || imguiEditedScene();
     m_editedThisFrame = false;
+    if (edited) m_dirty = true;
     if (edited && !m_sessionOpen) {
         if (m_stable) {
             m_undo.push_back(std::move(*m_stable));
@@ -247,6 +248,7 @@ void EditorCommands::endFrame() {
 
 void EditorCommands::undo() {
     if (!canUndo()) return;
+    m_dirty = true;
     m_redo.push_back({*m_ctx.scene, m_ctx.selected});
     Snapshot s = std::move(m_undo.back());
     m_undo.pop_back();
@@ -258,6 +260,7 @@ void EditorCommands::undo() {
 
 void EditorCommands::redo() {
     if (!canRedo()) return;
+    m_dirty = true;
     m_undo.push_back({*m_ctx.scene, m_ctx.selected});
     Snapshot s = std::move(m_redo.back());
     m_redo.pop_back();
@@ -268,6 +271,7 @@ void EditorCommands::redo() {
 }
 
 void EditorCommands::clearHistory() {
+    m_dirty = false;
     m_undo.clear();
     m_redo.clear();
     m_stable.reset();

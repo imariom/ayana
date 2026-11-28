@@ -10,6 +10,8 @@
 #define AYANA_COCOA 1
 #endif
 
+#include <filesystem>
+#include <mutex>
 #include <unordered_map>
 
 namespace ayana::platform {
@@ -240,6 +242,13 @@ public:
 #endif
 
     bool pollEvents(std::vector<Event>& out) override {
+        // Results of file dialogs (their callbacks may run on another thread).
+        std::vector<std::function<void()>> done;
+        {
+            std::lock_guard lock(m_mainMutex);
+            done.swap(m_mainQueue);
+        }
+        for (auto& fn : done) fn();
         bool running = true;
         SDL_Event se;
         while (SDL_PollEvent(&se)) {
@@ -334,6 +343,38 @@ public:
 
     u64 ticksNanoseconds() const override { return SDL_GetTicksNS(); }
 
+    void showOpenFileDialog(Window* parent, std::vector<FileFilter> filters, std::string defaultLocation, bool multiple,
+                            FileDialogCallback callback) override {
+        auto* req = makeRequest(std::move(filters), std::move(callback));
+        SDL_ShowOpenFileDialog(&SdlPlatform::dialogDone, req, parent ? static_cast<SDL_Window*>(parent->nativeWindow()) : nullptr,
+                               req->sdlFilters.data(), static_cast<int>(req->sdlFilters.size()),
+                               defaultLocation.empty() ? nullptr : defaultLocation.c_str(), multiple);
+    }
+    void showSaveFileDialog(Window* parent, std::vector<FileFilter> filters, std::string defaultLocation,
+                            FileDialogCallback callback) override {
+        auto* req = makeRequest(std::move(filters), std::move(callback));
+        SDL_ShowSaveFileDialog(&SdlPlatform::dialogDone, req, parent ? static_cast<SDL_Window*>(parent->nativeWindow()) : nullptr,
+                               req->sdlFilters.data(), static_cast<int>(req->sdlFilters.size()),
+                               defaultLocation.empty() ? nullptr : defaultLocation.c_str());
+    }
+    bool openUrl(std::string_view url) override { return SDL_OpenURL(std::string(url).c_str()); }
+    bool revealInFileManager(std::string_view path) override {
+#if defined(AYANA_COCOA)
+        return cocoa::revealInFinder(std::string(path));
+#else
+        std::filesystem::path p(path);
+        return SDL_OpenURL(("file://" + (std::filesystem::is_directory(p) ? p : p.parent_path()).string()).c_str());
+#endif
+    }
+    bool moveToTrash(std::string_view path) override {
+#if defined(AYANA_COCOA)
+        return cocoa::moveToTrash(std::string(path));
+#else
+        (void)path;
+        return false; // the editor asks before deleting permanently
+#endif
+    }
+
     void setClipboardText(std::string_view text) override { SDL_SetClipboardText(std::string(text).c_str()); }
 
     std::string clipboardText() const override {
@@ -345,6 +386,33 @@ public:
 
 private:
     NativeEventHook m_hook;
+
+    // A pending file dialog: keeps the filter strings alive until SDL calls back.
+    struct DialogRequest {
+        SdlPlatform* self = nullptr;
+        std::vector<FileFilter> filters;
+        std::vector<SDL_DialogFileFilter> sdlFilters;
+        FileDialogCallback callback;
+    };
+    DialogRequest* makeRequest(std::vector<FileFilter> filters, FileDialogCallback callback) {
+        auto* req = new DialogRequest{this, std::move(filters), {}, std::move(callback)};
+        for (const FileFilter& f : req->filters) req->sdlFilters.push_back({f.name.c_str(), f.extensions.c_str()});
+        return req;
+    }
+    static void SDLCALL dialogDone(void* userdata, const char* const* files, int /*filter*/) {
+        auto* req = static_cast<DialogRequest*>(userdata);
+        std::vector<std::string> paths;
+        if (!files) log::error("File dialog failed: {}", SDL_GetError());
+        else
+            for (const char* const* f = files; *f; ++f) paths.emplace_back(*f);
+        std::lock_guard lock(req->self->m_mainMutex);
+        req->self->m_mainQueue.push_back([req, paths = std::move(paths)]() mutable {
+            req->callback(std::move(paths));
+            delete req;
+        });
+    }
+    std::mutex m_mainMutex;
+    std::vector<std::function<void()>> m_mainQueue;
     std::unordered_map<SDL_JoystickID, SDL_Gamepad*> m_gamepads;
 };
 

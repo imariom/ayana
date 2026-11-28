@@ -32,6 +32,7 @@ struct Transform {
 // A built-in mesh, or a model asset when `model` is set. For models the
 // imported materials are used and `material.baseColor` tints them.
 struct MeshRenderer {
+    bool enabled = true;
     render::MeshId mesh = render::MeshId::Cube;
     std::string model;            // asset path, e.g. "Models/tree.gltf"
     render::Material material;
@@ -39,11 +40,21 @@ struct MeshRenderer {
 
 // Directional light; shines along the entity's local -Z axis.
 struct Light {
+    bool enabled = true;
     math::vec3 color{1.0f, 0.95f, 0.88f};
     float intensity = 2.2f;
 };
 
+// A game camera. Perspective cameras use the entity's transform; 2D cameras
+// look down -Z at the entity's (x, y) and show `viewHeight` world units
+// vertically (pixel-perfect: the nearest integer art-pixel scale).
 struct CameraComponent {
+    enum class Mode : u8 { Perspective, Orthographic2D };
+    bool enabled = true;
+    Mode mode = Mode::Perspective;
+    float viewHeight = 11.0f;     // 2D: world units visible vertically
+    float pixelsPerUnit = 16.0f;  // 2D: art pixels per world unit
+    bool pixelPerfect = true;     // 2D
     float fovYDegrees = 60.0f;
     float nearPlane = 0.05f;
     float farPlane = 500.0f;
@@ -53,6 +64,7 @@ struct CameraComponent {
 // columns x rows equal cells; `frameCount` cells starting at `firstFrame`
 // (row-major) play at `fps` (0 = a still image of `firstFrame`).
 struct SpriteRenderer {
+    bool enabled = true;
     std::string texture;              // asset path, e.g. "Textures/player.png"
     i32 columns = 1;
     i32 rows = 1;
@@ -70,6 +82,7 @@ struct SpriteRenderer {
 
 // 2D physics body. Entities with a Collider2D but no RigidBody2D are static.
 struct RigidBody2D {
+    bool enabled = true;             // off: no body is created (the entity doesn't move)
     physics::BodyType type = physics::BodyType::Dynamic;
     float gravityScale = 1.0f;
     float linearDamping = 0.0f;
@@ -82,6 +95,7 @@ const char* toString(ColliderShape2D shape);
 
 // 2D collision shape, in the entity's local space (scaled by its transform).
 struct Collider2D {
+    bool enabled = true;
     ColliderShape2D shape = ColliderShape2D::Box;
     math::vec2 size{1.0f, 1.0f};  // box: width x height; capsule: width x total height
     float radius = 0.5f;          // circle
@@ -95,6 +109,7 @@ struct Collider2D {
 // Plays a sound asset (engine/audio). Started by the script system on Play when
 // `playOnStart` is set, or from Lua with self:play_sound().
 struct AudioSource {
+    bool enabled = true;
     std::string clip;      // asset path, e.g. "Audio/music.wav"
     float volume = 1.0f;
     float pitch = 1.0f;
@@ -111,6 +126,7 @@ struct LuaScript {
 
 // Spins the entity around `axis` (placeholder for scripting).
 struct Rotator {
+    bool enabled = true;
     math::vec3 axis{0.0f, 1.0f, 0.0f};
     float degreesPerSecond = 30.0f;
 };
@@ -120,6 +136,7 @@ enum class EntityKind : u8 { Empty, Folder, Camera, Light, Mesh, Sprite, Tilemap
 struct Entity {
     EntityId id = kNoEntity;
     std::string name;
+    std::string tag;   // free-form label for scripts ("Player", "Enemy", ...); empty = untagged
     EntityId parent = kNoEntity;
     bool active = true;
     Transform transform;

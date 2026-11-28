@@ -366,6 +366,23 @@ void postMouse(SDL_Window* window, int phase, float x, float y) {
     [NSApp postEvent:e atStart:NO];
 }
 
+bool revealInFinder(const std::string& path) {
+    @autoreleasepool {
+        NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path.c_str()]];
+        if (!url) return false;
+        [[NSWorkspace sharedWorkspace] activateFileViewerSelectingURLs:@[ url ]];
+        return true;
+    }
+}
+
+bool moveToTrash(const std::string& path) {
+    @autoreleasepool {
+        NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:path.c_str()]];
+        NSError* error = nil;
+        return url && [[NSFileManager defaultManager] trashItemAtURL:url resultingItemURL:nil error:&error];
+    }
+}
+
 bool setMenuBar(const std::vector<MenuItem>& menus, const AppMenuInfo& app) {
     @autoreleasepool {
         menuStorage().clear();

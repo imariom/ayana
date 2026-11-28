@@ -18,5 +18,7 @@ void setDragRegion(SDL_Window* window, const RectF& drag, const std::vector<Rect
 bool snapshotChrome(SDL_Window* window, const std::string& path);
 void postMouse(SDL_Window* window, int phase, float x, float y); // 0 move, 1 down, 2 drag, 3 up
 bool setMenuBar(const std::vector<MenuItem>& menus, const AppMenuInfo& app);
+bool revealInFinder(const std::string& path);
+bool moveToTrash(const std::string& path);
 
 } // namespace ayana::platform::cocoa

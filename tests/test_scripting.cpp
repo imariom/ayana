@@ -203,9 +203,9 @@ TEST_CASE("audio sources start on play and scripts control them") {
     )";
     Scene s;
     const EntityId music = s.create("Music");
-    s.get(music)->audioSource = AudioSource{"tone.wav", 1.0f, 1.0f, true, true, 0};
+    s.get(music)->audioSource = AudioSource{.clip = "tone.wav", .loop = true, .playOnStart = true};
     const EntityId fx = scripted(s, "Fx", "boom.lua");
-    s.get(fx)->audioSource = AudioSource{"tone.wav", 1.0f, 1.0f, false, false, 0};
+    s.get(fx)->audioSource = AudioSource{.clip = "tone.wav", .loop = false, .playOnStart = false};
 
     scripting::ScriptSystem lua;
     lua.init(s, nullptr, nullptr, fs.loader(), &sound);

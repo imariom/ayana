@@ -16,6 +16,7 @@
 #include <ayana/audio/AudioEngine.h>
 #include <ayana/render/TextureCache.h>
 #include <ayana/scene/PhysicsSystem2D.h>
+#include <ayana/scene/SceneFile.h>
 #include <ayana/scripting/ScriptSystem.h>
 #include <ayana/scene/Scene.h>
 
@@ -35,6 +36,7 @@ struct Options {
     u64 maxFrames = 0;          // --frames <n>: quit after n frames (0 = run until closed)
     bool view2D = false;        // --view 2d
     std::string projectPath;    // --project <dir>
+    std::string scene;          // --scene <asset path>: instead of the project's start scene
 };
 
 Options parseOptions(int argc, char** argv) {
@@ -45,6 +47,7 @@ Options parseOptions(int argc, char** argv) {
         else if (a == "--frames" && i + 1 < argc) o.maxFrames = std::strtoull(argv[++i], nullptr, 10);
         else if (a == "--view" && i + 1 < argc) o.view2D = std::string_view(argv[++i]) == "2d";
         else if (a == "--project" && i + 1 < argc) o.projectPath = argv[++i];
+        else if (a == "--scene" && i + 1 < argc) o.scene = argv[++i];
     }
     if (!o.screenshotPath.empty() && o.maxFrames == 0) o.maxFrames = 60;
     return o;
@@ -87,7 +90,9 @@ int main(int argc, char** argv) {
     render::TextureCache textures;
     render::ModelCache models;
     audio::AudioEngine sound;
+    std::string startScene = options.scene;
     if (auto project = assets::openProject(options.projectPath); project && assetDb.open(project->assetsDir())) {
+        if (startScene.empty()) startScene = project->startScene;
         textures.init(*device, assetDb);
         models.init(*device, assetDb);
         if (sound.init()) {
@@ -97,6 +102,15 @@ int main(int argc, char** argv) {
     }
 
     scene::Scene scene = scene::Scene::makeDefault();
+    if (!startScene.empty() && assetDb.isOpen()) {
+        std::string error;
+        if (auto loaded = scene::loadSceneFile(assetDb.absolutePath(startScene), &error)) {
+            scene = std::move(*loaded);
+            log::info("Opened {}", startScene);
+        } else {
+            log::error("Can't open {}: {} (showing the built-in demo)", startScene, error);
+        }
+    }
     scene::PhysicsSystem2D physics;
     physics.start(scene);
     render::Camera2D camera2D;

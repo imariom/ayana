@@ -57,6 +57,7 @@ std::vector<CellRect> mergeCells(const TileLayer& layer);
 // A grid of tiles drawn from one tileset texture (a sprite sheet of
 // columns x rows cells, indexed row-major from the top-left).
 struct Tilemap {
+    bool enabled = true;
     std::string tileset;          // texture asset path
     i32 columns = 8;
     i32 rows = 4;

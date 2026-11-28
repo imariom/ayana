@@ -95,6 +95,14 @@ public:
 // before translation. The editor uses it to feed Dear ImGui's platform backend.
 using NativeEventHook = std::function<void(const void* nativeEvent)>;
 
+// File dialogs. A filter is a display name and ';'-separated extensions ("scene", "png;jpg").
+struct FileFilter {
+    std::string name;
+    std::string extensions;
+};
+// Called on the main thread (from pollEvents) with the chosen paths; empty = cancelled.
+using FileDialogCallback = std::function<void(std::vector<std::string> paths)>;
+
 class Platform {
 public:
     virtual ~Platform() = default;
@@ -116,6 +124,22 @@ public:
 
     virtual void setClipboardText(std::string_view text) = 0;
     virtual std::string clipboardText() const = 0;
+
+    // Native open / save dialogs (asynchronous). `defaultLocation` is a folder or a file path.
+    virtual void showOpenFileDialog(Window* /*parent*/, std::vector<FileFilter> /*filters*/, std::string /*defaultLocation*/,
+                                    bool /*multiple*/, FileDialogCallback callback) {
+        callback({});
+    }
+    virtual void showSaveFileDialog(Window* /*parent*/, std::vector<FileFilter> /*filters*/, std::string /*defaultLocation*/,
+                                    FileDialogCallback callback) {
+        callback({});
+    }
+    // Opens a URL or a file (file://...) with the system's default application.
+    virtual bool openUrl(std::string_view /*url*/) { return false; }
+    // Shows a file selected in Finder / Explorer (or opens its folder).
+    virtual bool revealInFileManager(std::string_view /*path*/) { return false; }
+    // Moves a file or folder to the Trash / Recycle Bin. Returns false if it couldn't.
+    virtual bool moveToTrash(std::string_view /*path*/) { return false; }
 };
 
 // --- Backend registry ------------------------------------------------------

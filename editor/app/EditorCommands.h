@@ -64,6 +64,9 @@ public:
     // Drops the history (new scene, project change).
     void clearHistory();
     usize undoCount() const { return m_undo.size(); }
+    // Unsaved changes since the scene was loaded or saved.
+    bool dirty() const { return m_dirty; }
+    void setClean() { m_dirty = false; }
 
 private:
     struct Snapshot {
@@ -83,6 +86,7 @@ private:
     std::optional<Snapshot> m_stable;
     bool m_editedThisFrame = false;
     bool m_sessionOpen = false;
+    bool m_dirty = false;
 };
 
 } // namespace ayana::editor

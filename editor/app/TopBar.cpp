@@ -184,7 +184,7 @@ void EditorApp::drawTopBar() {
     // Project / scene switcher: "Sandbox / Main.scene ▾" (compact: "Sandbox ▾").
     {
         const std::string& proj = m_ctx.projectName;
-        const std::string scene = compact ? std::string() : m_ctx.sceneFile;
+        const std::string scene = compact ? std::string() : m_ctx.sceneFile + (m_ctx.sceneDirty ? " •" : "");
         const ImVec2 ps = ui::textSize(fonts().semibold, fs + 0.5f, proj);
         const ImVec2 ss = scene.empty() ? ImVec2{} : ui::textSize(fonts().regular, fs, " / " + scene);
         const float w = 8.0f + ps.x + ss.x + 8.0f + 12.0f + 8.0f;
@@ -351,18 +351,18 @@ void EditorApp::drawTopBar() {
         ImGui::TextUnformatted(m_project ? m_project->root.string().c_str() : "No project open");
         ImGui::Separator();
         ImGui::TextDisabled("Scenes");
-        bool anyScene = false;
+        const std::string current = sceneAssetPath();
         if (m_assets.isOpen())
             for (const assets::AssetInfo* a : m_assets.all())
-                if (a->type == assets::AssetType::Scene) {
-                    anyScene = true;
-                    ImGui::MenuItem(a->path.c_str(), nullptr, false, false);
-                }
-        ImGui::MenuItem(m_ctx.sceneFile.c_str(), nullptr, true, false);
-        if (anyScene) ImGui::TextDisabled("Opening scene files arrives with scene save/load");
+                if (a->type == assets::AssetType::Scene && ImGui::MenuItem(a->path.c_str(), nullptr, a->path == current))
+                    openScene(m_assets.absolutePath(a->path).string());
+        if (current.empty()) ImGui::MenuItem((m_ctx.sceneFile + " (not saved)").c_str(), nullptr, true, false);
         ImGui::Separator();
         if (ImGui::MenuItem("New Scene", mac ? "⌘N" : "Ctrl+N")) newScene();
-        ImGui::MenuItem("Open Project...", nullptr, false, false);
+        if (ImGui::MenuItem("Open Scene...", mac ? "⌘O" : "Ctrl+O")) openSceneDialog();
+        if (ImGui::MenuItem("Save", mac ? "⌘S" : "Ctrl+S", false, !m_ctx.playing)) saveScene();
+        ImGui::Separator();
+        ImGui::MenuItem("Open Project... (M2)", nullptr, false, false);
         ImGui::EndPopup();
     }
     if (ImGui::BeginPopup("##targetMenu")) {
@@ -425,7 +425,7 @@ void EditorApp::drawWindowButtons(ImVec2 topRight, std::vector<ImRect>& controls
         if (!pressed) continue;
         if (i == 0) m_window->minimize();
         else if (i == 1) m_window->toggleMaximize();
-        else m_running = false;
+        else requestQuit();
     }
 }
 

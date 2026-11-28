@@ -316,6 +316,8 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
         if (a.type == AssetType::Folder) {
             m_folder = a.path;
             m_search[0] = 0;
+        } else if (a.type == AssetType::Scene && ctx.openSceneAsset) {
+            ctx.openSceneAsset(a.path);
         } else if (a.type == AssetType::Audio && ctx.audio) {
             // Preview: double-click plays, double-click again stops.
             const bool same = m_previewPath == a.path && ctx.audio->isPlaying(m_preview);

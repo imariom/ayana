@@ -1,4 +1,4 @@
-add_library(ayana_scene STATIC src/PhysicsSystem2D.cpp src/Scene.cpp src/Tilemap.cpp)
+add_library(ayana_scene STATIC src/PhysicsSystem2D.cpp src/SampleScenes.cpp src/Scene.cpp src/SceneFile.cpp src/Tilemap.cpp)
 add_library(ayana::scene ALIAS ayana_scene)
 target_include_directories(ayana_scene PUBLIC include)
 target_link_libraries(ayana_scene PUBLIC ayana::render ayana::physics)

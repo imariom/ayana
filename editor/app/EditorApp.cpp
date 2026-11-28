@@ -16,6 +16,8 @@
 #include <ayana/core/Backends.h>
 #include <ayana/core/Log.h>
 #include <ayana/core/Profile.h>
+#include <ayana/scene/SampleScenes.h>
+#include <ayana/scene/SceneFile.h>
 
 #include <imgui_internal.h>
 
@@ -53,8 +55,11 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--mute") o.mute = true;
         else if (a == "--chrome") o.customChrome = std::string_view(next()) == "custom";
         else if (a == "--layout") o.layout = next();
+        else if (a == "--scene") o.scene = next();
+        else if (a == "--write-sample-scenes") o.writeSampleScenes = true;
         else if (a == "--debug-edit") o.debugEdit = true;
         else if (a == "--debug-layouts") o.debugLayouts = true;
+        else if (a == "--debug-scene-io") o.debugSceneIo = true;
         else if (a == "--debug-topbar-level") o.debugTopBarLevel = std::atoi(next());
         else if (a == "--project") o.projectPath = next();
         else if (a == "--assets-folder") o.assetsFolder = next();
@@ -131,8 +136,8 @@ bool EditorApp::init() {
     if (!m_swapchain) return false;
     if (!m_renderer.init(*m_device, rhi::Format::BGRA8Unorm)) return false;
 
-    m_scene.applyMainCamera(m_camera);
     openProject();
+    if (!m_options.writeSampleScenes) loadStartScene();
 
     // --- Dear ImGui ---
     IMGUI_CHECKVERSION();
@@ -184,7 +189,8 @@ bool EditorApp::init() {
     m_ctx.targetLabel = std::format("macOS · {}", rhi::toString(m_device->info().backend));
     m_ctx.setTheme = [this](ThemeMode mode) { applyTheme(mode); };
     m_ctx.resetLayout = [this] { requestLayout(m_currentLayout); };
-    m_ctx.requestQuit = [this] { m_running = false; };
+    m_ctx.requestQuit = [this] { requestQuit(); };
+    m_ctx.openSceneAsset = [this](const std::string& asset) { openScene(m_assets.absolutePath(asset).string()); };
     for (const scene::Entity& e : m_scene.entities())
         if (e.meshRenderer) {
             m_ctx.selected = e.id; // the first mesh (the demo cube)
@@ -229,6 +235,22 @@ bool EditorApp::init() {
 }
 
 int EditorApp::run() {
+    if (m_options.writeSampleScenes) {
+        if (!m_assets.isOpen()) return 1;
+        std::error_code ec;
+        std::filesystem::create_directories(m_assets.absolutePath("Scenes"), ec);
+        int failures = 0;
+        for (const auto& [file, sc] : {std::pair{"Scenes/Main.scene", scene::makePlatformer()},
+                                       std::pair{"Scenes/Showcase3D.scene", scene::makeShowcase3D()}}) {
+            std::string error;
+            if (scene::saveSceneFile(sc, m_assets.absolutePath(file), &error)) log::info("Wrote {}", file);
+            else {
+                log::error("{}: {}", file, error);
+                ++failures;
+            }
+        }
+        return failures == 0 ? 0 : 1;
+    }
     while (m_running) {
         AYANA_PROFILE_FRAME();
         frame(m_timer.tick());
@@ -392,10 +414,10 @@ void EditorApp::frame(f32 dt) {
     // Input
     m_input.beginFrame();
     m_events.clear();
-    if (!m_platform->pollEvents(m_events)) m_running = false;
+    if (!m_platform->pollEvents(m_events)) requestQuit();
     const ImGuiIO& io = ImGui::GetIO();
     for (const platform::Event& e : m_events) {
-        if (e.type == platform::EventType::WindowCloseRequested) m_running = false;
+        if (e.type == platform::EventType::WindowCloseRequested) requestQuit();
         const bool isKey = e.type == platform::EventType::KeyDown || e.type == platform::EventType::KeyUp;
         if (isKey && io.WantTextInput && !m_ctx.flying) continue; // typing into a field
         if (m_options.debugClickSearch && e.type == platform::EventType::MouseButtonDown)
@@ -438,6 +460,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugPaint) debugPaint(m_timer.frameIndex());
     if (m_options.debugEdit) debugEdit(m_timer.frameIndex());
     if (m_options.debugLayouts) debugLayouts(m_timer.frameIndex());
+    if (m_options.debugSceneIo) debugSceneIo(m_timer.frameIndex());
     ImGui::NewFrame();
     drawUi();
     m_commands.endFrame();
@@ -579,6 +602,8 @@ void EditorApp::drawUi() {
     drawStatusBar();
     drawDockSpace();
     drawLayoutDialogs();
+    drawSceneDialogs();
+    if (m_commands.dirty() != m_ctx.sceneDirty) updateWindowTitle();
     if (m_ctx.playing) drawPlayFrame();
 }
 

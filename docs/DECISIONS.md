@@ -349,3 +349,22 @@ a drag and drop), so this lands in M1 rather than M2:
   window's dock node, so it returns to the same place and the viewport takes the space meanwhile.
 * Build & Run (Cmd/Ctrl B) and the run-target list are wired but still only report that packaging arrives
   in M5. The project / scene switcher lists the project's scenes; opening them waits for scene files.
+
+## D-025 Scene files in M1 (2026-11-28, step 9b)
+
+* Scenes are saved as `.scene` text files (`engine/scene/SceneFile`): a versioned, line-based format, one
+  line per component with key / value pairs, entities written parents first so the hierarchy order
+  survives, tilemap cells sorted so files diff cleanly. A second write of a loaded file is byte-identical
+  (tested). Unknown keys are errors, with line numbers.
+* It is deliberately small and hand-written for the current component list. **M2's reflection-generated
+  serializer replaces it**, with stable asset IDs instead of paths and prefabs; no compatibility is
+  promised between this format and M2's (a converter can be written if needed).
+* Saving writes `<file>.tmp` and renames it over the scene, so a failed save never truncates a file.
+* The editor opens the project's `start_scene` (or `--scene <asset>`); New / Open (native dialog) /
+  Save / Save As; Save is disabled in Play mode. Unsaved changes show "•" after the scene name and "*"
+  in the window title; New, Open and Quit ask Save / Don't Save / Cancel first. The player opens the
+  same start scene.
+* Native file dialogs come from SDL3; their results are delivered on the main thread from `pollEvents`.
+* Sandbox scenes: `Scenes/Main.scene` (start scene) and `Scenes/Showcase3D.scene` (the 3D content moved
+  out of the 2D demo). `ayana-editor --write-sample-scenes` regenerates them from `SampleScenes.cpp`.
+* Every component got an `enabled` flag and entities a `tag` in this format version (used from step 9c).

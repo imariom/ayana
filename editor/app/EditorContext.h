@@ -79,6 +79,7 @@ struct EditorContext {
 
     std::string projectName = "Untitled";
     std::string sceneFile = "Main.scene";
+    bool sceneDirty = false; // unsaved changes
     std::string targetLabel; // e.g. "macOS · Metal"
 
     // Create menu items (Create menu, Hierarchy "+" and context menu); `asChild`
@@ -86,6 +87,7 @@ struct EditorContext {
     std::function<std::vector<platform::MenuItem>(bool asChild)> createMenu;
 
     std::function<void()> frameSelected;
+    std::function<void(const std::string& assetPath)> openSceneAsset;
     // Runs Lua from the Console: the Play mode VM while playing, else an edit-mode VM on the scene.
     // Returns false on error; `out` gets the values or the error message.
     std::function<bool(const std::string& source, std::string& out)> runLua;

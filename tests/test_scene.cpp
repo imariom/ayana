@@ -94,3 +94,62 @@ TEST_CASE("a scene copy is an independent snapshot") {
     CHECK(snapshot.size() == 1);
     CHECK(snapshot.get(a)->name == "A");
 }
+
+// --- Scene files ------------------------------------------------------------------------
+
+#include <ayana/scene/SceneFile.h>
+
+TEST_CASE("scene files round-trip every component and the hierarchy order") {
+    const Scene original = Scene::makeDefault();
+    const std::string text = writeScene(original);
+    std::string error;
+    const auto loaded = readScene(text, &error);
+    REQUIRE_MESSAGE(loaded, error);
+    CHECK(loaded->name() == original.name());
+    CHECK(loaded->size() == original.size());
+    CHECK(writeScene(*loaded) == text); // byte-identical second write
+
+    // Spot checks: hierarchy, tilemap cells, components.
+    auto find = [](const Scene& s, const char* name) -> const Entity* {
+        for (const Entity& e : s.entities())
+            if (e.name == name) return &e;
+        return nullptr;
+    };
+    const Entity* level = find(*loaded, "Level");
+    REQUIRE(level);
+    REQUIRE(level->tilemap);
+    CHECK(level->tilemap->layers.size() == find(original, "Level")->tilemap->layers.size());
+    CHECK(level->tilemap->layers[1].get(-1, 2) == find(original, "Level")->tilemap->layers[1].get(-1, 2));
+    CHECK(loaded->get(level->parent)->name == "2D Demo");
+    const Entity* player = find(*loaded, "Player");
+    REQUIRE(player);
+    CHECK((player->collider2D->shape == ColliderShape2D::Capsule));
+    CHECK(player->script->path == "Scripts/player.lua");
+}
+
+TEST_CASE("scene files: strings with quotes, tags and disabled components") {
+    Scene s("Odd \"name\"");
+    const EntityId a = s.create("A \\ B");
+    s.get(a)->tag = "Enemy";
+    s.get(a)->sprite = SpriteRenderer{};
+    s.get(a)->sprite->enabled = false;
+    const auto loaded = readScene(writeScene(s));
+    REQUIRE(loaded);
+    CHECK(loaded->name() == "Odd \"name\"");
+    const Entity& e = loaded->entities().front();
+    CHECK(e.name == "A \\ B");
+    CHECK(e.tag == "Enemy");
+    CHECK_FALSE(e.sprite->enabled);
+}
+
+TEST_CASE("scene files report errors with line numbers") {
+    std::string error;
+    CHECK_FALSE(readScene("hello", &error));
+    CHECK(error.find("not an Ayana scene") != std::string::npos);
+    CHECK_FALSE(readScene("ayana-scene 99\n", &error));
+    CHECK(error.find("unsupported scene version") != std::string::npos);
+    CHECK_FALSE(readScene("ayana-scene 1\nentity 0 \"A\"\n  sprite fps fast\nend\n", &error));
+    CHECK(error.find("line 3") != std::string::npos);
+    CHECK_FALSE(readScene("ayana-scene 1\nentity 0 \"A\"\n", &error));
+    CHECK(error.find("missing 'end'") != std::string::npos);
+}

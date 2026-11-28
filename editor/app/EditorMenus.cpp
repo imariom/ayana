@@ -58,13 +58,16 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
     // File
     {
         std::vector<MenuItem> file = {
-            later("New Project...", "Mod+Shift+N"), later("Open Project...", "Mod+O"), later("Recent Projects"),
-            sep(), item("New Scene", "Mod+N", [this] { newScene(); }), later("Open Scene..."), later("Save", "Mod+S"),
-            later("Save As...", "Mod+Shift+S"), sep(), later("Project Settings...")};
+            later("New Project...", "Mod+Shift+N"), later("Open Project..."), later("Recent Projects"),
+            sep(), item("New Scene", "Mod+N", [this] { newScene(); }),
+            item("Open Scene...", "Mod+O", [this] { openSceneDialog(); }),
+            item("Save", "Mod+S", [this] { saveScene(); }, [this] { return !m_ctx.playing; }),
+            item("Save As...", "Mod+Shift+S", [this] { saveSceneAs(); }, [this] { return !m_ctx.playing; }), sep(),
+            later("Project Settings...")};
         if (!mac) {
             file.push_back(later("Preferences...", "Mod+,"));
             file.push_back(sep());
-            file.push_back(item("Exit", "Alt+F4", [this] { m_running = false; }));
+            file.push_back(item("Exit", "Alt+F4", [this] { requestQuit(); }));
         }
         menus.push_back(submenu("File", std::move(file)));
     }
@@ -216,21 +219,6 @@ void EditorApp::rebuildMenus() {
         app.preferences = [] { log::info("Preferences arrive in M2 (mockup 08)"); };
         m_platform->setNativeMenuBar(m_menus, app);
     }
-}
-
-void EditorApp::newScene() {
-    if (m_ctx.playing) stop();
-    m_scene = scene::Scene("Untitled");
-    const scene::EntityId cam = m_scene.create("Main Camera");
-    m_scene.get(cam)->camera = scene::CameraComponent{};
-    m_scene.get(cam)->transform.position = {0.0f, 1.0f, 6.0f};
-    const scene::EntityId sun = m_scene.create("Directional Light");
-    m_scene.get(sun)->light = scene::Light{};
-    m_scene.get(sun)->transform.rotation = math::quat::fromEuler({math::radians(-50.0f), math::radians(30.0f), 0.0f});
-    m_ctx.selected = scene::kNoEntity;
-    m_ctx.sceneFile = "Untitled.scene";
-    m_commands.clearHistory();
-    log::info("New scene (saving scenes arrives with serialization in M2)");
 }
 
 void EditorApp::frameSelected() {

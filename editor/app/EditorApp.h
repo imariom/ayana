@@ -23,6 +23,7 @@
 #include <ayana/scene/Scene.h>
 
 #include <array>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -52,10 +53,13 @@ struct EditorOptions {
     bool debugPlay = false;              // --debug-play: Play, let crates fall, Stop, log positions
     bool play = false;                   // --play: enter Play mode on startup (for screenshots)
     bool mute = false;                   // --mute (implied by --frames: scripted runs stay quiet)
+    std::string scene;                   // --scene <asset path>: open this scene instead of the start scene
+    bool writeSampleScenes = false;      // --write-sample-scenes: regenerate the Sandbox scenes and exit
     bool customChrome = false;           // --chrome custom: borderless window + our own window buttons
                                          // (the Windows / Linux top bar; default there)
     std::string layout;                  // --layout <name>: start with this layout preset
     bool debugEdit = false;              // --debug-edit: scripted picking, gizmo drags, undo, edit commands
+    bool debugSceneIo = false;           // --debug-scene-io: edit, save to a temp file, reopen, compare
     bool debugLayouts = false;           // --debug-layouts: panel toggles, presets, save / load a layout
     int debugTopBarLevel = -1;           // --debug-topbar-level <0..3>: force a responsive level (screenshots)
 
@@ -106,6 +110,7 @@ private:
     void debugPlay(u64 frame);
     void debugEdit(u64 frame);
     void debugLayouts(u64 frame);
+    void debugSceneIo(u64 frame);
     void debugPaint(u64 frame);
     void applyTheme(ThemeMode mode);
     std::vector<platform::MenuItem> buildMenuModel();
@@ -113,6 +118,19 @@ private:
     void dispatchMenuShortcuts();
     void frameSelected();
     void newScene();
+    // Scene files (SceneFiles.cpp). Actions that would drop unsaved changes go
+    // through confirmDiscard(), which asks Save / Don't Save / Cancel first.
+    void openScene(const std::string& absolutePath);
+    void openSceneDialog();
+    bool saveScene();      // to the current file, or Save As when there is none
+    void saveSceneAs();
+    void setScene(scene::Scene scene, std::string absolutePath);
+    void confirmDiscard(std::function<void()> action);
+    void requestQuit();
+    void loadStartScene();
+    void drawSceneDialogs();
+    void updateWindowTitle();
+    std::string sceneAssetPath() const; // "Scenes/Main.scene" when the file is in the Assets folder
     std::vector<platform::MenuItem> createMenuItems(bool asChildOfSelection);
     std::vector<platform::MenuItem> layoutMenu();
     void rebuildMenus(); // after the list of saved layouts changes
@@ -146,6 +164,9 @@ private:
     scripting::ScriptSystem::SourceLoader scriptLoader();
     std::string createScriptAsset(const std::string& name);
     bool m_stepRequested = false;
+    std::string m_scenePath;                  // absolute path of the open scene file ("" = never saved)
+    std::function<void()> m_afterDiscard;     // waiting for the "Save changes?" answer
+    bool m_openDiscardDialog = false;
     render::Camera m_camera;
     render::FlyCameraController m_fly;
     render::Camera2D m_camera2D;

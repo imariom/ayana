@@ -1,0 +1,63 @@
+# Ayana scene (docs/DECISIONS.md D-025)
+ayana-scene 1
+name "Showcase3D"
+entity 0 "Main Camera"
+  parent -1
+  active 1
+  transform 4.2 2.6 5.4  -0.13406259 0.32126015 0.045997914 0.93632436  1 1 1
+  camera enabled 1 fov 60 near 0.05 far 500 mode "3d" ppu 16 pixel_perfect 1 view_height 11
+end
+entity 1 "Directional Light"
+  parent -1
+  active 1
+  transform 0 5 0  -0.38791162 0.2747084 0.12230806 0.87126374  1 1 1
+  light enabled 1 color 1 0.95 0.88 intensity 2.2
+end
+entity 2 "Cube"
+  parent -1
+  active 1
+  transform 0 0.75 0  0 0 0 1  1.5 1.5 1.5
+  mesh enabled 1 mesh "cube" model "" color 0.8 0.42 0.22 metallic 0 roughness 0.38
+  rotator enabled 1 axis 0.25 1 0.1 speed 35
+end
+entity 3 "Sphere"
+  parent -1
+  active 1
+  transform 2.1 0.5 -0.8  0 0 0 1  1 1 1
+  mesh enabled 1 mesh "sphere" model "" color 0.9 0.9 0.92 metallic 1 roughness 0.25
+end
+entity 4 "Props"
+  parent -1
+  active 1
+  transform 0 0 0  0 0 0 1  1 1 1
+end
+entity 5 "Tree"
+  parent 4
+  active 1
+  transform -2.2 0 0.6  0 0 0 1  1.6 1.6 1.6
+  mesh enabled 1 mesh "cube" model "Models/tree.gltf" color 1 1 1 metallic 0 roughness 0.5
+end
+entity 6 "Tree (1)"
+  parent 4
+  active 1
+  transform -3 0 -1.2  0 0.34202012 0 0.9396926  1.2 1.2 1.2
+  mesh enabled 1 mesh "cube" model "Models/tree.gltf" color 1 1 1 metallic 0 roughness 0.5
+end
+entity 7 "Tree (2)"
+  parent 4
+  active 1
+  transform 3.4 0 -2.6  0 0.6087614 0 0.7933533  1.4 1.4 1.4
+  mesh enabled 1 mesh "cube" model "Models/tree.gltf" color 1 1 1 metallic 0 roughness 0.5
+end
+entity 8 "Rock"
+  parent 4
+  active 1
+  transform 1.9 0 1.2  0 0.21643962 0 0.976296  1 1 1
+  mesh enabled 1 mesh "cube" model "Models/rock.glb" color 1 1 1 metallic 0 roughness 0.5
+end
+entity 9 "Rock (1)"
+  parent 4
+  active 1
+  transform -1 0 2.2  0 0.9396926 0 0.34202015  0.6 0.6 0.6
+  mesh enabled 1 mesh "cube" model "Models/rock.glb" color 1 1 1 metallic 0 roughness 0.5
+end
