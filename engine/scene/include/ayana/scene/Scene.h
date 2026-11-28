@@ -152,6 +152,8 @@ private:
     void unlink(EntityId id);
     void link(EntityId id, EntityId parent, EntityId before);
     EntityId copyTree(const Scene& src, EntityId srcId, EntityId parent, EntityId before);
+    EntityId copyTreeRec(const Scene& src, EntityId srcId, EntityId parent, EntityId before,
+                         std::vector<std::pair<Guid, EntityId>>& made);
 
     std::string m_name;
     ecs::World m_world;

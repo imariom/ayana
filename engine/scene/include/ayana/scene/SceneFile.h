@@ -43,22 +43,29 @@
 
 namespace ayana::scene {
 
+class PrefabLibrary;
+
 inline constexpr int kSceneFileVersion = 2;
 
 // `assets` resolves asset fields: written as the asset's Guid (when the file
 // is known) and read back by Guid, so references survive renames. Without it
 // asset fields are written as plain paths and read from the path hint.
-std::string writeScene(const Scene& scene, const assets::AssetDatabase* assets = nullptr);
+//
+// Prefab instances (D-037) are written as the prefab plus their overrides; they
+// need `prefabs` (or `assets`, from which a temporary library is made) to be
+// expanded on load and compared on save.
+std::string writeScene(const Scene& scene, const assets::AssetDatabase* assets = nullptr,
+                       PrefabLibrary* prefabs = nullptr);
 // `warnings` collects non-fatal problems (unknown components, missing assets).
 std::optional<Scene> readScene(std::string_view text, std::string* error = nullptr,
                                const assets::AssetDatabase* assets = nullptr,
-                               std::vector<std::string>* warnings = nullptr);
+                               std::vector<std::string>* warnings = nullptr, PrefabLibrary* prefabs = nullptr);
 
 bool saveSceneFile(const Scene& scene, const std::filesystem::path& path, std::string* error = nullptr,
-                   const assets::AssetDatabase* assets = nullptr);
+                   const assets::AssetDatabase* assets = nullptr, PrefabLibrary* prefabs = nullptr);
 std::optional<Scene> loadSceneFile(const std::filesystem::path& path, std::string* error = nullptr,
                                    const assets::AssetDatabase* assets = nullptr,
-                                   std::vector<std::string>* warnings = nullptr);
+                                   std::vector<std::string>* warnings = nullptr, PrefabLibrary* prefabs = nullptr);
 
 // Rewrites every asset field (AYANA_FIELD(Asset = ...)) equal to `from` to `to`,
 // in every component of every entity. Returns how many fields changed. The

@@ -513,3 +513,172 @@ TEST_CASE("scene deltas: randomized edits always round-trip") {
         CHECK_MESSAGE(diffScenes(b, undone).empty(), "round ", round);
     }
 }
+
+// --- Prefabs (D-037) ------------------------------------------------------------------------
+
+#include <ayana/scene/Prefab.h>
+
+namespace {
+
+// A temporary project folder with an asset database.
+struct PrefabProject {
+    std::filesystem::path dir;
+    assets::AssetDatabase db;
+    PrefabProject() {
+        dir = std::filesystem::temp_directory_path() / ("ayana-prefab-test-" + std::to_string(std::random_device{}()));
+        std::filesystem::create_directories(dir / "Prefabs");
+        std::ofstream(dir / "Textures.png") << "png";
+        REQUIRE(db.open(dir));
+    }
+    ~PrefabProject() {
+        std::error_code ec;
+        std::filesystem::remove_all(dir, ec);
+    }
+    void save(const Scene& prefab, const char* path) {
+        std::string error;
+        REQUIRE_MESSAGE(saveSceneFile(prefab, db.absolutePath(path), &error, &db), error);
+        db.refresh();
+    }
+    PrefabProject(const PrefabProject&) = delete;
+    PrefabProject& operator=(const PrefabProject&) = delete;
+};
+
+EntityId named(const Scene& s, const char* name) {
+    for (const EntityId e : s.all())
+        if (s.name(e) == name) return e;
+    return kNoEntity;
+}
+
+} // namespace
+
+TEST_CASE("prefabs: make, instantiate, save overrides only, reload from the prefab") {
+    PrefabProject p;
+    Scene s("Level");
+    const EntityId coin = s.create("Coin");
+    s.set(coin, SpriteRenderer{.texture = "Textures.png", .fps = 8.0f});
+    s.set(coin, Collider2D{.shape = ColliderShape2D::Circle, .radius = 0.3f, .sensor = true});
+    const EntityId glow = s.create("Glow", coin);
+    s.set(glow, Light{});
+    s.transform(coin).position = {5, 1, 0};
+    p.save(makePrefab(s, coin, "Prefabs/Coin.prefab"), "Prefabs/Coin.prefab");
+    CHECK(instanceRoot(s, glow) == coin); // the original objects are now an instance
+    CHECK(instanceEntities(s, coin).size() == 2);
+
+    PrefabLibrary lib(&p.db);
+    const Scene* prefab = lib.get("Prefabs/Coin.prefab");
+    REQUIRE(prefab);
+    CHECK(prefab->transform(prefab->roots().front()).position.x == 0.0f); // the root position isn't part of it
+
+    // A second instance, with an override.
+    const EntityId second = instantiatePrefab(s, *prefab, "Prefabs/Coin.prefab", kNoEntity);
+    s.transform(second).position = {9, 1, 0};
+    s.get<SpriteRenderer>(second)->fps = 12.0f;
+    CHECK(isOverridden(s, second, *prefab, *reflect::registry().get<SpriteRenderer>(),
+                       reflect::registry().get<SpriteRenderer>()->field("fps")));
+    CHECK_FALSE(isOverridden(s, second, *prefab, *reflect::registry().get<Collider2D>()));
+
+    const std::string text = writeScene(s, &p.db, &lib);
+    CHECK(text.find("prefab @") != std::string::npos);
+    CHECK(text.find("fps 12") != std::string::npos);
+    CHECK(text.find("radius") == std::string::npos); // not overridden: not saved
+    CHECK(text.find("Glow") == std::string::npos);   // parts without overrides aren't written at all
+
+    std::string error;
+    auto loaded = readScene(text, &error, &p.db, nullptr, &lib);
+    REQUIRE_MESSAGE(loaded, error);
+    CHECK(loaded->size() == 4);
+    CHECK(writeScene(*loaded, &p.db, &lib) == text);
+    CHECK(diffScenes(s, *loaded).empty()); // same Guids, same values
+
+    // Change the prefab on disk: instances follow, except where they override.
+    Scene changed = *prefab;
+    const EntityId root = changed.roots().front();
+    changed.get<SpriteRenderer>(root)->fps = 4.0f;
+    changed.get<Collider2D>(root)->radius = 0.5f;
+    p.save(changed, "Prefabs/Coin.prefab");
+    loaded = readScene(text, &error, &p.db, nullptr, &lib);
+    REQUIRE(loaded);
+    const EntityId a = loaded->find(s.guid(coin));
+    const EntityId b = loaded->find(s.guid(second));
+    CHECK(loaded->get<SpriteRenderer>(a)->fps == 4.0f);
+    CHECK(loaded->get<SpriteRenderer>(b)->fps == 12.0f); // overridden
+    CHECK(loaded->get<Collider2D>(a)->radius == 0.5f);
+    CHECK(loaded->get<Collider2D>(b)->radius == 0.5f);
+    CHECK(loaded->transform(b).position.x == 9.0f);
+}
+
+TEST_CASE("prefabs: removed parts and components, added objects, missing prefab") {
+    PrefabProject p;
+    Scene s;
+    const EntityId root = s.create("Enemy");
+    s.set<RigidBody2D>(root);
+    s.create("Eye", root);
+    s.create("Hat", root);
+    p.save(makePrefab(s, root, "Prefabs/Enemy.prefab"), "Prefabs/Enemy.prefab");
+    PrefabLibrary lib(&p.db);
+
+    s.destroy(named(s, "Hat"));              // a removed part
+    s.remove<RigidBody2D>(root);             // a removed component
+    s.set<Light>(named(s, "Eye"));           // an added component
+    s.create("Sword", root);                 // an added object
+    const std::string text = writeScene(s, &p.db, &lib);
+    CHECK(text.find("removedParts") != std::string::npos);
+    CHECK(text.find("removedComponent RigidBody2D") != std::string::npos);
+    std::string error;
+    const auto loaded = readScene(text, &error, &p.db, nullptr, &lib);
+    REQUIRE_MESSAGE(loaded, error);
+    CHECK(diffScenes(s, *loaded).empty());
+    CHECK(named(*loaded, "Hat") == kNoEntity);
+
+    // Without the prefab the saved values are kept (with a warning) and the links survive.
+    std::filesystem::remove(p.dir / "Prefabs/Enemy.prefab");
+    p.db.refresh();
+    PrefabLibrary empty(&p.db);
+    std::vector<std::string> warnings;
+    const auto orphan = readScene(text, &error, &p.db, &warnings, &empty);
+    REQUIRE_MESSAGE(orphan, error);
+    CHECK_FALSE(warnings.empty());
+    CHECK(orphan->has<PrefabLink>(orphan->find(s.guid(root))));
+}
+
+TEST_CASE("prefabs: duplicate, revert, apply and update instances") {
+    PrefabProject p;
+    Scene s;
+    const EntityId root = s.create("Crate");
+    s.set(root, Collider2D{.density = 2.0f});
+    s.create("Label", root);
+    p.save(makePrefab(s, root, "Prefabs/Crate.prefab"), "Prefabs/Crate.prefab");
+    PrefabLibrary lib(&p.db);
+    const Scene* prefab = lib.get("Prefabs/Crate.prefab");
+    REQUIRE(prefab);
+
+    // A duplicated instance is a separate instance (its parts link to its own root).
+    const EntityId copy = s.duplicate(root);
+    REQUIRE(instanceEntities(s, copy).size() == 2);
+    CHECK(instanceRoot(s, s.children(copy).front()) == copy);
+    // ... and survives a save/load round trip (its parts don't have derived Guids).
+    std::string error;
+    const auto loaded = readScene(writeScene(s, &p.db, &lib), &error, &p.db, nullptr, &lib);
+    REQUIRE_MESSAGE(loaded, error);
+    CHECK(diffScenes(s, *loaded).empty());
+
+    // Revert: values back to the prefab, removed parts back; the root keeps its place.
+    s.get<Collider2D>(copy)->density = 9.0f;
+    s.transform(copy).position = {3, 0, 0};
+    s.destroy(s.children(copy).front());
+    revertInstance(s, copy, *prefab);
+    CHECK(s.get<Collider2D>(copy)->density == 2.0f);
+    CHECK(s.children(copy).size() == 1);
+    CHECK(s.transform(copy).position.x == 3.0f);
+
+    // Apply: the instance becomes the prefab; other instances follow where they don't override.
+    s.get<Collider2D>(root)->density = 5.0f;
+    s.create("Added", root);
+    const Scene oldPrefab = *prefab;
+    const Scene applied = prefabFromInstance(s, root);
+    p.save(applied, "Prefabs/Crate.prefab");
+    CHECK(updatePrefabInstances(s, "Prefabs/Crate.prefab", oldPrefab, *lib.get("Prefabs/Crate.prefab")) == 2);
+    CHECK(s.get<Collider2D>(copy)->density == 5.0f);
+    CHECK(s.children(copy).size() == 2); // the new part arrived
+    CHECK(instanceRoot(s, named(s, "Added")) == root); // the added object is a part now
+}

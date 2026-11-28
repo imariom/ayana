@@ -3,6 +3,7 @@
 // The scene's ECS components (D-033). Each one is reflected (D-032), which is
 // how the serializer, the Inspector, scripts and copy/paste find their fields.
 
+#include "ayana/core/Guid.h"
 #include "ayana/ecs/Entity.h"
 #include "ayana/math/Math.h"
 #include "ayana/physics/World2D.h"
@@ -33,6 +34,17 @@ AYANA_COMPONENT(Hidden, Transient)
 struct Hierarchy {
     ecs::Entity parent{};
     std::vector<ecs::Entity> children;
+};
+
+// Links an entity to the one it was instantiated from in a prefab (D-037). Every
+// entity of an instance has one; the instance root's `instance` is its own Guid.
+// Scene files store instances as the prefab plus overrides, not this component.
+AYANA_COMPONENT(Hidden, Transient)
+struct PrefabLink {
+    AYANA_FIELD(Asset = Prefab)
+    std::string prefab;  // the prefab asset
+    Guid source;         // the matching entity in the prefab
+    Guid instance;       // the instance root's Guid
 };
 
 AYANA_COMPONENT(Category = "Core")

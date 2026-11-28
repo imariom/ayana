@@ -2,6 +2,7 @@
 
 #include "SceneFileV1.h"
 
+#include "ayana/scene/Prefab.h"
 #include "ayana/scene/SceneDelta.h"
 
 #include "ayana/core/Log.h"
@@ -16,6 +17,7 @@
 #include <fstream>
 #include <sstream>
 #include <tuple>
+#include <unordered_map>
 
 namespace ayana::scene {
 
@@ -49,7 +51,8 @@ std::string num(double v) { return std::format("{}", v); }
 
 class Writer {
 public:
-    Writer(const Scene& scene, const assets::AssetDatabase* assets) : m_scene(scene), m_assets(assets) {}
+    Writer(const Scene& scene, const assets::AssetDatabase* assets, PrefabLibrary* prefabs)
+        : m_scene(scene), m_assets(assets), m_prefabs(prefabs) {}
 
     std::string run() {
         m_out = std::format("# Ayana scene (docs/DECISIONS.md D-034)\nayana-scene {}\nname {}\n", kSceneFileVersion,
@@ -60,6 +63,7 @@ public:
 
         ecs::World& world = const_cast<ecs::World&>(m_scene.world()); // ComponentOps::get isn't const; we only read
         for (const EntityId id : m_scene.all()) {
+            if (instanceEntity(id, components, world)) continue;
             m_out += std::format("\nentity {} {{\n", m_scene.guid(id).toString());
             if (const EntityId parent = m_scene.parent(id); parent != kNoEntity)
                 m_out += std::format("  parent {}\n", m_scene.guid(parent).toString());
@@ -78,10 +82,91 @@ public:
 private:
     void indent(int depth) { m_out.append(static_cast<usize>(depth) * 2, ' '); }
 
-    // One "key value" line per field.
-    void fields(const TypeInfo& type, const void* object, int depth) {
+    std::string assetRef(const std::string& path) const {
+        if (m_assets)
+            if (const Guid g = m_assets->guidOf(path)) return '@' + g.toString() + ' ' + quote(path);
+        return quote(path);
+    }
+
+    // Prefab instances (D-037): the prefab plus overrides. Returns false for other entities
+    // (and for instances whose prefab can't be loaded: those are written in full, with their link).
+    bool instanceEntity(EntityId id, const std::vector<const TypeInfo*>& components, ecs::World& world) {
+        const PrefabLink* link = m_scene.get<PrefabLink>(id);
+        if (!link) return false;
+        const EntityId root = m_scene.find(link->instance);
+        if (root == kNoEntity) return false; // its instance is gone: a plain object
+        const Scene* prefab = m_prefabs ? m_prefabs->get(link->prefab) : nullptr;
+        const EntityId src = prefab ? prefab->find(link->source) : kNoEntity;
+        const Guid guid = m_scene.guid(id);
+        const bool isRoot = root == id;
+        if (src == kNoEntity) { // no prefab to compare with: everything, plus the link
+            m_out += std::format("\nentity {} {{\n", guid.toString());
+            if (const EntityId parent = m_scene.parent(id); parent != kNoEntity)
+                m_out += std::format("  parent {}\n", m_scene.guid(parent).toString());
+            if (isRoot) m_out += "  prefab " + assetRef(link->prefab) + "\n";
+            else m_out += std::format("  part {}\n", link->instance.toString());
+            m_out += std::format("  source {}\n", link->source.toString());
+            for (const TypeInfo* t : components)
+                if (const void* c = t->component->get(world, id)) {
+                    m_out += std::format("  {} {{\n", t->name);
+                    fields(*t, c, 2);
+                    m_out += "  }\n";
+                }
+            m_out += "}\n";
+            return true;
+        }
+        // Overrides: components the prefab doesn't have, fields that differ, components removed.
+        std::string body;
+        std::swap(body, m_out);
+        ecs::World& prefabWorld = const_cast<ecs::World&>(prefab->world());
+        for (const TypeInfo* t : components) {
+            const void* mine = t->component->get(world, id);
+            const void* theirs = t->component->get(prefabWorld, src);
+            if (!mine && theirs) {
+                m_out += std::format("  removedComponent {}\n", t->name);
+            } else if (mine && !theirs) {
+                m_out += std::format("  {} {{\n", t->name);
+                fields(*t, mine, 2);
+                m_out += "  }\n";
+            } else if (mine && !sameComponentValues(*t, mine, theirs)) {
+                m_out += std::format("  {} {{\n", t->name);
+                fields(*t, mine, 2, theirs);
+                m_out += "  }\n";
+            }
+        }
+        std::swap(body, m_out);
+        if (isRoot) {
+            m_out += std::format("\nentity {} {{\n", guid.toString());
+            if (const EntityId parent = m_scene.parent(id); parent != kNoEntity)
+                m_out += std::format("  parent {}\n", m_scene.guid(parent).toString());
+            m_out += "  prefab " + assetRef(link->prefab) + "\n";
+            m_out += std::format("  source {}\n", link->source.toString());
+            // Parts the instance removed.
+            std::vector<Guid> present;
+            for (const EntityId e : instanceEntities(m_scene, id)) present.push_back(m_scene.get<PrefabLink>(e)->source);
+            std::string removed;
+            for (const EntityId p : prefab->all())
+                if (p != src && prefab->isDescendantOf(p, src) &&
+                    std::find(present.begin(), present.end(), prefab->guid(p)) == present.end())
+                    removed += (removed.empty() ? "" : " ") + prefab->guid(p).toString();
+            if (!removed.empty()) m_out += "  removedParts [" + removed + "]\n";
+        } else {
+            // A part with nothing to say is rebuilt from the prefab with the Guid partGuid() gives it.
+            if (body.empty() && guid == partGuid(link->instance, link->source)) return true;
+            m_out += std::format("\nentity {} {{\n", guid.toString());
+            m_out += std::format("  part {}\n", link->instance.toString());
+            m_out += std::format("  source {}\n", link->source.toString());
+        }
+        m_out += body;
+        m_out += "}\n";
+        return true;
+    }
+
+    // One "key value" line per field (only the ones that differ from `base`, when given).
+    void fields(const TypeInfo& type, const void* object, int depth, const void* base = nullptr) {
         for (const FieldInfo& f : type.fields) {
             if (f.attributes.flag("Transient")) continue;
+            if (base && reflect::valuesEqual(*f.type, f.get(object), f.get(base))) continue;
             indent(depth);
             m_out += f.name;
             m_out += ' ';
@@ -200,6 +285,7 @@ private:
 
     const Scene& m_scene;
     const assets::AssetDatabase* m_assets;
+    PrefabLibrary* m_prefabs;
     std::string m_out;
 };
 
@@ -500,7 +586,8 @@ struct EntityEntry {
     int line = 0;
 };
 
-Scene readV2(std::vector<Token> tokens, const assets::AssetDatabase* assets, std::vector<std::string>& warnings) {
+Scene readV2(std::vector<Token> tokens, const assets::AssetDatabase* assets, std::vector<std::string>& warnings,
+             PrefabLibrary* prefabs) {
     Parser p(std::move(tokens));
     p.word("ayana-scene"); // the header was checked by the caller
     p.word("the version");
@@ -527,27 +614,76 @@ Scene readV2(std::vector<Token> tokens, const assets::AssetDatabase* assets, std
         }
     }
 
+    auto value = [](const EntityEntry& e, const char* key) -> const Node* {
+        for (usize i = 0; i < e.body.keys.size(); ++i)
+            if (e.body.keys[i] == key) return &e.body.items[i];
+        return nullptr;
+    };
+    Reader r(scene, assets, warnings);
+    // Prefab parts that don't have the Guid partGuid() would give them (copied instances): instance -> source -> Guid.
+    std::unordered_map<Guid, std::unordered_map<Guid, Guid>> partGuids;
+    for (const EntityEntry& e : entries)
+        if (const Node* part = value(e, "part"))
+            if (const Node* source = value(e, "source")) partGuids[Reader::guid(*part)][Reader::guid(*source)] = e.guid;
+
     // Pass 1: create every entity (parents come first), so entity references resolve in pass 2.
+    // Prefab instances (D-037) are rebuilt from their prefab here; their entries only hold overrides.
     for (const EntityEntry& e : entries) {
         EntityId parent = kNoEntity;
-        for (usize i = 0; i < e.body.keys.size(); ++i) {
-            if (e.body.keys[i] != "parent") continue;
-            parent = scene.find(Reader::guid(e.body.items[i]));
-            if (parent == kNoEntity) Reader::fail(e.body.items[i], "the parent isn't defined before its child");
+        if (const Node* pn = value(e, "parent")) {
+            parent = scene.find(Reader::guid(*pn));
+            if (parent == kNoEntity) Reader::fail(*pn, "the parent isn't defined before its child");
         }
-        if (scene.create("", parent, e.guid) == kNoEntity)
-            throw ParseError{std::format("line {}: entity {} appears twice", e.line, e.guid.toString())};
+        const Node* prefabNode = value(e, "prefab");
+        const Node* partNode = value(e, "part");
+        const Node* sourceNode = value(e, "source");
+        if ((prefabNode || partNode) && !sourceNode)
+            throw ParseError{std::format("line {}: a prefab instance needs its 'source'", e.line)};
+        if (prefabNode) {
+            const std::string path = prefabNode->kind == Node::String ? prefabNode->text : r.assetPath(*prefabNode, nullptr);
+            std::vector<Guid> removed;
+            if (const Node* rp = value(e, "removedParts")) {
+                if (rp->kind != Node::List) Reader::fail(*rp, "removedParts: expected [ Guids ]");
+                for (const Node& g : rp->items) removed.push_back(Reader::guid(g));
+            }
+            std::string why;
+            const Scene* prefab = prefabs ? prefabs->get(path, &why) : nullptr;
+            const auto explicitGuids = partGuids.find(e.guid);
+            if (prefab && instantiatePrefab(scene, *prefab, path, parent, e.guid,
+                                            explicitGuids != partGuids.end() ? &explicitGuids->second : nullptr,
+                                            &removed) != kNoEntity)
+                continue;
+            r.warn(*prefabNode, std::format("prefab {} can't be loaded ({}); keeping the saved values", path,
+                                            prefabs ? why : std::string("no project")));
+            if (scene.create("", parent, e.guid) == kNoEntity)
+                throw ParseError{std::format("line {}: entity {} appears twice", e.line, e.guid.toString())};
+            scene.set(scene.find(e.guid), PrefabLink{path, Reader::guid(*sourceNode), e.guid});
+            continue;
+        }
+        if (partNode && scene.find(e.guid) != kNoEntity) continue; // made by its instance above
+        const EntityId id = scene.create("", parent, e.guid);
+        if (id == kNoEntity) throw ParseError{std::format("line {}: entity {} appears twice", e.line, e.guid.toString())};
+        if (partNode) { // its instance couldn't be rebuilt: keep the link
+            const Guid instance = Reader::guid(*partNode);
+            const PrefabLink* rootLink = scene.get<PrefabLink>(scene.find(instance));
+            scene.set(id, PrefabLink{rootLink ? rootLink->prefab : std::string(), Reader::guid(*sourceNode), instance});
+        }
     }
 
-    // Pass 2: components.
-    Reader r(scene, assets, warnings);
+    // Pass 2: components (for instance entities: the overrides).
     ecs::World& world = scene.world();
     for (const EntityEntry& e : entries) {
         const EntityId id = scene.find(e.guid);
         for (usize i = 0; i < e.body.keys.size(); ++i) {
             const std::string& key = e.body.keys[i];
             const Node& v = e.body.items[i];
-            if (key == "parent") continue;
+            if (key == "parent" || key == "prefab" || key == "part" || key == "source" || key == "removedParts") continue;
+            if (key == "removedComponent") {
+                if (v.kind != Node::Word) Reader::fail(v, "removedComponent: expected a component name");
+                if (const TypeInfo* t = reflect::registry().find(v.text); t && t->isComponent())
+                    t->component->remove(world, id);
+                continue;
+            }
             const TypeInfo* t = reflect::registry().find(key);
             if (!t || !t->isComponent() || t->attributes.flag("Transient")) {
                 r.warn(v, std::format("unknown component '{}' (skipped)", key));
@@ -591,13 +727,15 @@ usize renameIn(const TypeInfo& type, void* object, std::string_view from, std::s
 
 } // namespace
 
-std::string writeScene(const Scene& scene, const assets::AssetDatabase* assets) {
+std::string writeScene(const Scene& scene, const assets::AssetDatabase* assets, PrefabLibrary* prefabs) {
     registerReflection();
-    return Writer(scene, assets).run();
+    std::optional<PrefabLibrary> local;
+    if (!prefabs && assets) prefabs = &local.emplace(assets);
+    return Writer(scene, assets, prefabs).run();
 }
 
 std::optional<Scene> readScene(std::string_view text, std::string* error, const assets::AssetDatabase* assets,
-                               std::vector<std::string>* warnings) {
+                               std::vector<std::string>* warnings, PrefabLibrary* prefabs) {
     registerReflection();
     std::vector<std::string> localWarnings;
     std::vector<std::string>& w = warnings ? *warnings : localWarnings;
@@ -609,7 +747,9 @@ std::optional<Scene> readScene(std::string_view text, std::string* error, const 
         if (version == "1") return readSceneV1(text, error);
         if (version != std::to_string(kSceneFileVersion))
             throw ParseError{std::format("unsupported scene version {}", version)};
-        Scene scene = readV2(std::move(tokens), assets, w);
+        std::optional<PrefabLibrary> local;
+        if (!prefabs && assets) prefabs = &local.emplace(assets);
+        Scene scene = readV2(std::move(tokens), assets, w, prefabs);
         if (!warnings)
             for (const std::string& msg : localWarnings) log::warn("Scene: {}", msg);
         return scene;
@@ -620,7 +760,7 @@ std::optional<Scene> readScene(std::string_view text, std::string* error, const 
 }
 
 bool saveSceneFile(const Scene& scene, const std::filesystem::path& path, std::string* error,
-                   const assets::AssetDatabase* assets) {
+                   const assets::AssetDatabase* assets, PrefabLibrary* prefabs) {
     // Write to a temporary file and rename, so a failed save never truncates the scene.
     const std::filesystem::path tmp = path.string() + ".tmp";
     {
@@ -629,7 +769,7 @@ bool saveSceneFile(const Scene& scene, const std::filesystem::path& path, std::s
             if (error) *error = "can't write " + tmp.string();
             return false;
         }
-        f << writeScene(scene, assets);
+        f << writeScene(scene, assets, prefabs);
         if (!f) {
             if (error) *error = "write failed";
             return false;
@@ -645,7 +785,8 @@ bool saveSceneFile(const Scene& scene, const std::filesystem::path& path, std::s
 }
 
 std::optional<Scene> loadSceneFile(const std::filesystem::path& path, std::string* error,
-                                   const assets::AssetDatabase* assets, std::vector<std::string>* warnings) {
+                                   const assets::AssetDatabase* assets, std::vector<std::string>* warnings,
+                                   PrefabLibrary* prefabs) {
     std::ifstream f(path, std::ios::binary);
     if (!f) {
         if (error) *error = "can't open " + path.string();
@@ -653,7 +794,7 @@ std::optional<Scene> loadSceneFile(const std::filesystem::path& path, std::strin
     }
     std::ostringstream text;
     text << f.rdbuf();
-    return readScene(text.str(), error, assets, warnings);
+    return readScene(text.str(), error, assets, warnings, prefabs);
 }
 
 usize renameAssetReferences(const reflect::TypeInfo& type, void* object, std::string_view from, std::string_view to) {

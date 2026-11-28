@@ -136,7 +136,8 @@ bool Scene::setParent(EntityId id, EntityId parent, EntityId before, bool keepWo
     return true;
 }
 
-EntityId Scene::copyTree(const Scene& src, EntityId srcId, EntityId parent, EntityId before) {
+EntityId Scene::copyTreeRec(const Scene& src, EntityId srcId, EntityId parent, EntityId before,
+                            std::vector<std::pair<Guid, EntityId>>& made) {
     const EntityId id = m_world.create();
     // Copy every reflected component (built-in or not) through the registry.
     ecs::World& from = const_cast<ecs::World&>(src.m_world); // ComponentOps::get isn't const; we only read
@@ -160,7 +161,23 @@ EntityId Scene::copyTree(const Scene& src, EntityId srcId, EntityId parent, Enti
     h.children.clear();
     h.parent = kNoEntity;
     link(id, parent, before);
-    for (const EntityId c : srcChildren) copyTree(src, c, id, kNoEntity);
+    made.emplace_back(src.guid(srcId), id);
+    for (const EntityId c : srcChildren) copyTreeRec(src, c, id, kNoEntity, made);
+    return id;
+}
+
+EntityId Scene::copyTree(const Scene& src, EntityId srcId, EntityId parent, EntityId before) {
+    std::vector<std::pair<Guid, EntityId>> made; // source Guid -> copy
+    const EntityId id = copyTreeRec(src, srcId, parent, before, made);
+    // Prefab links point at their instance root: a copied instance links to the copied root;
+    // a copy of only part of an instance becomes a plain object (D-037).
+    for (const auto& [oldGuid, copy] : made) {
+        PrefabLink* link = get<PrefabLink>(copy);
+        if (!link) continue;
+        const auto root = std::find_if(made.begin(), made.end(), [&](const auto& m) { return m.first == link->instance; });
+        if (root == made.end()) remove<PrefabLink>(copy);
+        else link->instance = guid(root->second);
+    }
     return id;
 }
 

@@ -59,6 +59,7 @@ const char* typeIcon(AssetType t) {
     case AssetType::Script: return icons::kFileCode;
     case AssetType::Audio: return icons::kVolume;
     case AssetType::Scene: return icons::kCuboid;
+    case AssetType::Prefab: return icons::kBox;
     case AssetType::Shader: return icons::kSparkles;
     case AssetType::Unknown: return icons::kFile;
     }
@@ -71,6 +72,7 @@ ImU32 typeColor(AssetType t) {
     case AssetType::Folder: return c.iconFolder.u32();
     case AssetType::Script: return c.iconLua.u32();
     case AssetType::Scene: return c.iconFolderScene.u32();
+    case AssetType::Prefab: return c.accent.u32();
     case AssetType::Audio: return c.iconLight.u32();
     case AssetType::Shader: return c.iconCpp.u32();
     default: return c.iconDefault.u32();

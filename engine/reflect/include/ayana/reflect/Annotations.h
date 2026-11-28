@@ -20,7 +20,7 @@
 // Field attributes: DisplayName = "..", Tooltip = "..", Min = n, Max = n, Step = n, Category = "..",
 //                   Hidden (not shown in the Inspector), ReadOnly, Transient (not saved),
 //                   Color (a vec3/vec4 edited as a color), Multiline (a string edited as text),
-//                   Asset = Texture|Model|Audio|Script|Scene (a std::string asset path; scene
+//                   Asset = Texture|Model|Audio|Script|Scene|Prefab (a std::string asset path; scene
 //                   files store the asset's Guid, D-034)
 // Enum attributes:  DisplayName = ".."
 

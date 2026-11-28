@@ -280,6 +280,7 @@ assets::AssetType assetTypeByName(std::string_view name) {
     if (name == "Audio") return assets::AssetType::Audio;
     if (name == "Script") return assets::AssetType::Script;
     if (name == "Scene") return assets::AssetType::Scene;
+    if (name == "Prefab") return assets::AssetType::Prefab;
     return assets::AssetType::Unknown;
 }
 

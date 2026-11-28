@@ -12,7 +12,7 @@
 
 namespace ayana::assets {
 
-enum class AssetType : u8 { Folder, Texture, Model, Script, Audio, Scene, Shader, Unknown };
+enum class AssetType : u8 { Folder, Texture, Model, Script, Audio, Scene, Prefab, Shader, Unknown };
 
 const char* toString(AssetType type);
 // Classifies a file extension (".png", "png", ".LUA", ...).

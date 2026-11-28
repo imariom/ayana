@@ -19,6 +19,7 @@ const char* toString(AssetType type) {
     case AssetType::Script: return "SCRIPT";
     case AssetType::Audio: return "AUDIO";
     case AssetType::Scene: return "SCENE";
+    case AssetType::Prefab: return "PREFAB";
     case AssetType::Shader: return "SHADER";
     case AssetType::Unknown: return "FILE";
     }
@@ -34,6 +35,7 @@ AssetType typeFromExtension(std::string_view extension) {
     if (ext == "lua" || ext == "luau") return AssetType::Script;
     if (ext == "wav" || ext == "ogg" || ext == "mp3" || ext == "flac") return AssetType::Audio;
     if (ext == "scene") return AssetType::Scene;
+    if (ext == "prefab") return AssetType::Prefab;
     if (ext == "slang") return AssetType::Shader;
     return AssetType::Unknown;
 }
