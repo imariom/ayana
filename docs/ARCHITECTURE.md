@@ -8,7 +8,7 @@ new backends (including private console modules) plug in.
 ```
 core ─► math ─► assets ─► audio ─► physics ─► platform ─► rhi ─► render ─► scene ─► scripting ─┬─► editor  (ayana-editor)
   │                                               │          │                                 └─► runtime (ayana-player)
-  └─► ecs  (M2: scene moves onto it in step 7)    └─ sdl3/   └─ metal/, vulkan/  (backends; d3d12/, webgpu/ reserved)
+  └─► ecs ─► reflect  (M2: the scene moves onto them in step 7)    └─ sdl3/   └─ metal/, vulkan/  (backends; d3d12/, webgpu/ reserved)
 ```
 
 Every module is a static library target (`ayana::core`, `ayana::math`, …). A module links **only** to
@@ -17,6 +17,7 @@ the modules to its left, so CMake rejects any dependency that points the wrong w
 | Module | Path | Responsibility | May use |
 |---|---|---|---|
 | core | `engine/core` | Types, asserts, `Guid`, logger + ring buffer, linear arena, job system, time, profiling macros | C++ standard library only |
+| reflect | `engine/reflect` | `Registry` of reflected types (fields, attributes, enums, ECS component ops), filled by code generated from annotated headers (`tools/reflect`) | core, math, ecs |
 | ecs | `engine/ecs` | `World`: entities (index + generation handles, a `Guid` each), sparse-set component pools, views; copyable | core |
 | math | `engine/math` | `vec2/3/4`, `quat`, `mat4` (column-major, reverse-Z projection) | core |
 | assets | `engine/assets` | Project file, asset database (scan + change detection), image decoding (stb_image), glTF import (cgltf) | core, math |

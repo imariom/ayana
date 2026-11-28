@@ -46,6 +46,7 @@ include(Warnings)
 include(Modules)
 include(Dependencies)
 include(Shaders)
+include(Reflection)
 
 if(AYANA_BUILD_TESTS)
     enable_testing()

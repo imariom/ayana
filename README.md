@@ -13,7 +13,7 @@ limited to static meshes and glTF models with simple lighting (full 3D is M4). S
 
 ## Requirements
 
-All platforms: CMake 3.28+, Ninja, and internet access on the first configure (CPM downloads pinned
+All platforms: CMake 3.28+, Ninja, Python 3.9+ (build-time code generation, D-032), and internet access on the first configure (CPM downloads pinned
 dependencies into `.cache/cpm`).
 
 * **macOS** (Apple Silicon, the main development platform): macOS 14+ with Xcode or the Command Line Tools,

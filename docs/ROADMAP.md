@@ -39,7 +39,7 @@ Summary, verification and known limitations: [milestones/M1.md](milestones/M1.md
 
 * ✅ **Vulkan backend** (Linux/Steam Deck, Windows) and SPIR-V output from `ayana_add_shaders()`; the editor and
   player build and run on Linux in CI (lavapipe + Xvfb) and build on Windows. (Moved from M1, D-017; D-029, D-030.)
-* ECS (✅ core: `engine/ecs`, D-031) with code-generated reflection (`tools/`). It replaces `engine/scene` and drives serialization, the
+* ECS (✅ core: `engine/ecs`, D-031) with code-generated reflection (✅ `tools/reflect` + `engine/reflect`, D-032). It replaces `engine/scene` and drives serialization, the
   Inspector and scripting bindings.
 * Scene/prefab serialization (text format, diff-friendly), project files, Project Hub (mockup 02).
 * Undo/redo as a command stack (replacing M1's scene snapshots), multi-selection, Undo History window.

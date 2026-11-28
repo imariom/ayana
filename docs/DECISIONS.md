@@ -489,3 +489,38 @@ with script properties, (10) command-stack undo, multi-selection, Undo History, 
 * Measured (Apple M1, release build, 1M entities): create + add 1M ≈ 320 ms (mostly Guid generation), a two-component
   view over 500k matches ≈ 1.3 ms, a full World copy ≈ 75 ms.
 
+## D-032 Reflection codegen (2026-11-28, M2 step 6)
+
+As agreed in D-028: C++ is the source of truth, a Python script generates the tables, no libclang.
+
+* **Annotations** (`<ayana/reflect/Annotations.h>`, macros that expand to nothing): `AYANA_COMPONENT(...)`,
+  `AYANA_STRUCT(...)`, `AYANA_ENUM(...)` before a type; `AYANA_FIELD(...)` / `AYANA_IGNORE()` before a member.
+  Every public data member of a reflected struct is reflected unless ignored (opt-out, so a new field can't
+  be forgotten by the serializer or the Inspector).
+* **Attributes** are a closed set, checked by the generator so typos fail the build: types take
+  `DisplayName, Category, Icon, Tooltip, Hidden`; fields take `DisplayName, Tooltip, Min, Max, Step, Category,
+  Hidden, ReadOnly, Transient, Color, Multiline`. Display names default to the member name split into words
+  (`pixelsPerUnit` → "Pixels Per Unit").
+* **Split of work.** `tools/reflect/ayana_reflect.py` (stdlib only, Python 3.9+) only finds types, member
+  *names* and annotation arguments in a restricted C++ subset (namespaces; structs without base classes; one
+  data member per declaration; no bit-fields, C arrays or references, which must be ignored). It skips member
+  functions, statics, aliases, templates and unannotated nested types. The generated code uses
+  `r.addField<&T::member>(...)`, and the *compiler* classifies each member's type (`describe<decltype>`), so
+  type spellings, aliases and typedefs never confuse the script, and an unsupported type is a
+  `static_assert` at the field. Errors print `file:line: error: ...` like a compiler.
+* **Supported field types:** bool, integers, float, double, `std::string`, `vec2/3/4`, `quat`, `Guid`,
+  `ecs::Entity`, reflected enums and structs, `std::vector` of those (not `vector<bool>`).
+  `Registry::validate()` reports struct/enum fields whose type wasn't reflected, and duplicate short names.
+* **Runtime:** `engine/reflect` (core, math, ecs). `TypeInfo` has fields (name, display name, `TypeDesc`,
+  accessor function, attributes), size/align, construct/destruct/copy, and for components `ComponentOps`
+  (has/get/add/remove on an `ecs::World`). Accessors are generated functions, not `offsetof`, so non-standard-
+  layout structs (with `std::string` members) are fine. Generic helpers read and write ints, enums and floats.
+* **Build:** `ayana_reflect(<target> NAME <module> HEADERS ...)` runs the script when a header or the script
+  changes and compiles `register_<module>(Registry&)` into the target (header
+  `<ayana/generated/reflect_<module>.h>`). Registration is explicit (no static initializers, which static
+  libraries drop) and idempotent per module.
+* Python becomes a build requirement (CMake finds it with `find_package(Python3)`); it is preinstalled on
+  macOS and on the CI runners.
+* **Not yet:** the engine's real components are annotated when the scene moves onto the ECS (step 7); the
+  serializer (step 8) and the generated Inspector / Lua bindings (step 9) consume the registry.
+

@@ -1,9 +1,10 @@
 # Engine modules, in dependency order:
-#   core -> ecs (core only)
+#   core -> ecs (core only); core, math, ecs -> reflect
 #   core -> math -> assets -> audio -> physics -> platform -> rhi -> render -> scene -> scripting
 add_subdirectory(core)
 add_subdirectory(ecs)
 add_subdirectory(math)
+add_subdirectory(reflect)
 add_subdirectory(assets)
 add_subdirectory(audio)
 add_subdirectory(physics)

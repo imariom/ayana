@@ -10,17 +10,23 @@ add_executable(ayana_tests
     test_physics.cpp
     test_audio.cpp
     test_model.cpp
-    test_ecs.cpp)
+    test_ecs.cpp
+    test_reflect.cpp)
 # DOCTEST_CONFIG_USE_STD_HEADERS: MSVC needs <ostream> to stringify std::string_view in CHECKs.
 target_compile_definitions(ayana_tests PRIVATE AYANA_SOURCE_DIR="${PROJECT_SOURCE_DIR}" DOCTEST_CONFIG_USE_STD_HEADERS)
-target_link_libraries(ayana_tests PRIVATE ayana::core ayana::ecs ayana::math ayana::assets ayana::audio ayana::physics doctest::doctest)
+target_link_libraries(ayana_tests PRIVATE ayana::core ayana::ecs ayana::reflect ayana::math ayana::assets ayana::audio ayana::physics doctest::doctest)
 ayana_set_warnings(ayana_tests)
+ayana_reflect(ayana_tests NAME test_types HEADERS reflect/TestTypes.h)
 
 # Register each test file as its own ctest entry (by doctest source-file filter)
 # so failures are easy to locate in CTest output.
-foreach(_suite core math log memory jobs assets audio model physics ecs)
+foreach(_suite core math log memory jobs assets audio model physics ecs reflect)
     add_test(NAME ${_suite} COMMAND ayana_tests --source-file=*test_${_suite}.cpp)
 endforeach()
+
+# The reflection generator's own tests (parser edge cases and error messages).
+add_test(NAME reflect_generator
+    COMMAND Python3::Interpreter ${PROJECT_SOURCE_DIR}/tools/reflect/test_ayana_reflect.py)
 
 # Renderer CPU-side tests (only where the renderer is built).
 if(TARGET ayana_render)
