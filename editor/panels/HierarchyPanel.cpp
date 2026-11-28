@@ -36,6 +36,7 @@ const char* entityIcon(const scene::Scene& s, scene::EntityId id) {
 
 ImU32 entityIconColor(const scene::Scene& s, scene::EntityId id) {
     const ThemeColors& c = colors();
+    if (s.has<scene::PrefabLink>(id)) return c.accent.u32(); // part of a prefab instance (D-037)
     switch (s.kind(id)) {
     case scene::EntityKind::Camera: return c.iconCamera.u32();
     case scene::EntityKind::Light: return c.iconLight.u32();
@@ -228,6 +229,10 @@ void HierarchyPanel::rowInteractions(EditorContext& ctx, scene::EntityId id, int
                 const math::vec3 at = math::transformPoint(s.worldMatrix(id), {0, 0, 0});
                 m_pending = [&cmd, path, id, at] { cmd.createModel(path, id, at); };
                 m_collapsed.erase(id);
+            } else if (a && a->type == assets::AssetType::Prefab) {
+                const math::vec3 at = math::transformPoint(s.worldMatrix(id), {0, 0, 0});
+                m_pending = [&cmd, path, id, at] { cmd.instantiatePrefab(path, id, at); };
+                m_collapsed.erase(id);
             } else if (a && a->type == assets::AssetType::Audio) { // add / set its Audio Source
                 m_pending = [&cmd, &ctx, path, id] {
                     if (ctx.scene->exists(id)) {
@@ -269,6 +274,26 @@ void HierarchyPanel::contextMenu(EditorContext& ctx, scene::EntityId id) {
     if (ImGui::MenuItem("Copy", nullptr, false, onEntity)) cmd.copySelected();
     if (ImGui::MenuItem(onEntity ? "Paste as Child" : "Paste", nullptr, false, cmd.canPaste()))
         m_pending = [&cmd, id] { cmd.paste(id); };
+    ImGui::Separator();
+    // Prefabs (D-037).
+    const bool instance = onEntity && scene::instanceRoot(*ctx.scene, id) != scene::kNoEntity;
+    if (ImGui::MenuItem("Create Prefab", nullptr, false, onEntity && !ctx.playing))
+        m_pending = [&cmd, id] {
+            if (const std::string error = cmd.createPrefab(id); !error.empty()) log::error("Create Prefab: {}", error);
+        };
+    if (instance && ImGui::BeginMenu("Prefab")) {
+        const std::string path = ctx.scene->get<scene::PrefabLink>(id)->prefab;
+        if (ImGui::MenuItem("Open Prefab") && ctx.openSceneAsset) ctx.openSceneAsset(path);
+        if (ImGui::MenuItem("Select Prefab Asset")) ctx.selectedAsset = path;
+        ImGui::Separator();
+        if (ImGui::MenuItem("Apply to Prefab", nullptr, false, !ctx.playing))
+            m_pending = [&cmd, id] {
+                if (const std::string error = cmd.applyPrefab(id); !error.empty()) log::error("Apply Prefab: {}", error);
+            };
+        if (ImGui::MenuItem("Revert to Prefab", nullptr, false, !ctx.playing)) m_pending = [&cmd, id] { cmd.revertPrefab(id); };
+        if (ImGui::MenuItem("Unpack", nullptr, false, !ctx.playing)) m_pending = [&cmd, id] { cmd.unpackPrefab(id); };
+        ImGui::EndMenu();
+    }
     ImGui::Separator();
     if (ImGui::MenuItem("Frame Selected", "F", false, onEntity) && ctx.frameSelected) ctx.frameSelected();
     if (ImGui::MenuItem("Delete", nullptr, false, onEntity)) m_pending = [&cmd] { cmd.deleteSelected(); };
@@ -429,6 +454,8 @@ void HierarchyPanel::draw(EditorContext& ctx) {
                     m_pending = [&cmd, path] { cmd.createAudioSource(path); };
                 else if (a && a->type == assets::AssetType::Model)
                     m_pending = [&cmd, path] { cmd.createModel(path); };
+                else if (a && a->type == assets::AssetType::Prefab)
+                    m_pending = [&cmd, path] { cmd.instantiatePrefab(path); };
             }
             ImGui::EndDragDropTarget();
         }

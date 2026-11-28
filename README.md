@@ -69,7 +69,11 @@ double-click it in Assets). The scripting API is documented in [docs/SCRIPTING.m
 * **Inspector:** edit components, **Add Component**, the ⋮ menu removes one, the checkbox disables it. A script's
   `properties` appear under its Lua Script component, editable per object. In Play mode the ⋮ menu's
   **Keep Values After Play** keeps that component's values when you press Stop.
-* **Assets:** drag textures, models, sounds and scripts onto the Scene view, the Hierarchy or Inspector fields;
+* **Prefabs:** right-click an object > **Create Prefab** saves it to `Prefabs/` and links it; drag a `.prefab`
+  into the scene to place an instance. The Inspector shows the prefab with **Open**, **Apply** (write this
+  instance to the prefab; other instances follow) and **Revert**; an accent bar marks overridden fields.
+  Double-click a prefab to edit it like a scene. The Sandbox's coins and slimes are prefab instances.
+* **Assets:** drag textures, models, sounds, prefabs and scripts onto the Scene view, the Hierarchy or Inspector fields;
   right-click for Import, Rename, Delete, New Folder / Scene / Script, Show in Finder.
 * **Files:** File > New / Open / Save / Save As (⌘N, ⌘O, ⌘S). Undo / Redo (⌘Z, ⇧⌘Z) cover all scene edits;
   the **History** panel (next to the Console) lists every step and jumps to any of them.

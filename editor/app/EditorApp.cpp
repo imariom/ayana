@@ -67,6 +67,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-edit") o.debugEdit = true;
         else if (a == "--debug-layouts") o.debugLayouts = true;
         else if (a == "--debug-scene-io") o.debugSceneIo = true;
+        else if (a == "--debug-prefab") o.debugPrefab = true;
         else if (a == "--debug-assets") o.debugAssets = true;
         else if (a == "--debug-platformer") o.debugPlatformer = true;
         else if (a == "--debug-topbar-level") o.debugTopBarLevel = std::atoi(next());
@@ -88,7 +89,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
     // user's settings: their clicks and output must not depend on (or change) them.
     const bool scripted = o.debugFloating || o.debugClickSearch || o.debugPaint || o.debugDragSplitter ||
                           o.debugDockSizes || o.debugPlay || o.debugEdit || o.debugPlatformer || o.debugAssets ||
-                          o.debugSceneIo || o.debugLayouts || !o.debugChromePath.empty();
+                          o.debugSceneIo || o.debugPrefab || o.debugLayouts || !o.debugChromePath.empty();
     if (!o.screenshotPath.empty() || scripted) o.defaultLayout = true;
     return o;
 }
@@ -179,6 +180,7 @@ bool EditorApp::init() {
     // --- Context & panels ---
     m_ctx.scene = &m_scene;
     m_ctx.commands = &m_commands;
+    m_ctx.prefabs = &m_prefabs;
     m_ctx.createMenu = [this](bool asChild) { return createMenuItems(asChild); };
     m_ctx.frameSelected = [this] { frameSelected(); };
     m_ctx.runLua = [this](const std::string& source, std::string& out) {
@@ -274,8 +276,8 @@ int EditorApp::run() {
             if (a->type != assets::AssetType::Scene) continue;
             std::string error;
             const auto path = m_assets.absolutePath(a->path);
-            auto sc = scene::loadSceneFile(path, &error, &m_assets);
-            if (sc && scene::saveSceneFile(*sc, path, &error, &m_assets)) {
+            auto sc = scene::loadSceneFile(path, &error, &m_assets, nullptr, &m_prefabs);
+            if (sc && scene::saveSceneFile(*sc, path, &error, &m_assets, &m_prefabs)) {
                 log::info("Upgraded {}", a->path);
                 ++upgraded;
             } else {
@@ -290,11 +292,35 @@ int EditorApp::run() {
         if (!m_assets.isOpen()) return 1;
         std::error_code ec;
         std::filesystem::create_directories(m_assets.absolutePath("Scenes"), ec);
+        std::filesystem::create_directories(m_assets.absolutePath("Prefabs"), ec);
         int failures = 0;
-        for (const auto& [file, sc] : {std::pair{"Scenes/Main.scene", scene::makePlatformer()},
+        // The platformer's coins and slimes are instances of prefabs (D-037): the first of each becomes the
+        // prefab, the others are linked to it (they only differ in name and position).
+        scene::Scene platformer = scene::makePlatformer();
+        auto prefabFor = [&](const char* script, const char* path) {
+            std::vector<scene::EntityId> group;
+            for (const scene::EntityId e : platformer.all())
+                if (const scene::LuaScript* sc = platformer.get<scene::LuaScript>(e); sc && sc->path == script) group.push_back(e);
+            if (group.empty()) return;
+            const scene::Scene prefab = scene::makePrefab(platformer, group.front(), path);
+            std::string error;
+            if (!scene::saveSceneFile(prefab, m_assets.absolutePath(path), &error, &m_assets)) {
+                log::error("{}: {}", path, error);
+                ++failures;
+                return;
+            }
+            const Guid source = platformer.get<scene::PrefabLink>(group.front())->source;
+            for (usize i = 1; i < group.size(); ++i)
+                platformer.set(group[i], scene::PrefabLink{path, source, platformer.guid(group[i])});
+            log::info("Wrote {} ({} instances)", path, group.size());
+        };
+        prefabFor("Scripts/coin.lua", "Prefabs/Coin.prefab");
+        prefabFor("Scripts/slime.lua", "Prefabs/Slime.prefab");
+        m_assets.refresh(); // .meta files for the new prefabs
+        for (const auto& [file, sc] : {std::pair{"Scenes/Main.scene", platformer},
                                        std::pair{"Scenes/Showcase3D.scene", scene::makeShowcase3D()}}) {
             std::string error;
-            if (scene::saveSceneFile(sc, m_assets.absolutePath(file), &error, &m_assets)) log::info("Wrote {}", file);
+            if (scene::saveSceneFile(sc, m_assets.absolutePath(file), &error, &m_assets, &m_prefabs)) log::info("Wrote {}", file);
             else {
                 log::error("{}: {}", file, error);
                 ++failures;
@@ -413,6 +439,23 @@ void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& change
                            : c.kind == assets::AssetChange::Kind::Modified ? "modified"
                                                                            : "removed";
         log::info("Asset {}: {}", what, c.path);
+    }
+    // A prefab changed (saved from Open Prefab, applied, or edited outside): its instances follow,
+    // except where they override it (D-037). The library still has the previous version cached.
+    for (const assets::AssetChange& c : changes) {
+        if (c.type != assets::AssetType::Prefab) continue;
+        if (c.kind == assets::AssetChange::Kind::Moved) m_prefabs.forget(c.from);
+        if (c.kind != assets::AssetChange::Kind::Modified) continue;
+        const scene::Scene* cached = m_prefabs.cached(c.path);
+        if (!cached) continue; // never loaded: nothing in the scene uses it
+        const scene::Scene before = *cached;
+        const scene::Scene* now = m_prefabs.get(c.path);
+        if (!now) continue;
+        scene::Scene& target = m_ctx.playing ? m_sceneBeforePlay : m_scene;
+        if (const usize n = scene::updatePrefabInstances(target, c.path, before, *now)) {
+            if (!m_ctx.playing) m_commands.markEdit("Update instances of " + c.path.substr(c.path.find_last_of('/') + 1));
+            log::info("Prefab {} changed: updated {} instance(s)", c.path, n);
+        }
     }
     m_textures.onAssetsChanged(changes);
     m_models.onAssetsChanged(changes);
@@ -536,6 +579,7 @@ void EditorApp::frame(f32 dt) {
     m_imgui->newFrame();
     if (m_options.debugDragSplitter) debugDragSplitter(m_timer.frameIndex());
     if (m_options.debugPaint) debugPaint(m_timer.frameIndex());
+    if (m_options.debugPrefab) debugPrefab(m_timer.frameIndex());
     if (m_options.debugEdit) debugEdit(m_timer.frameIndex());
     if (m_options.debugLayouts) debugLayouts(m_timer.frameIndex());
     if (m_options.debugSceneIo) debugSceneIo(m_timer.frameIndex());
@@ -1176,6 +1220,57 @@ void EditorApp::debugEdit(u64 frame) {
         for (usize i = m_commands.undoCount() - 4; i < m_commands.undoCount(); ++i)
             steps += (steps.empty() ? "" : " | ") + m_commands.undoName(i);
         log::info("multi: last steps: {}", steps);
+        break;
+    }
+    default: break;
+    }
+}
+
+void EditorApp::debugPrefab(u64 frame) {
+    auto find = [this](const char* name) {
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == name) return e;
+        return scene::kNoEntity;
+    };
+    auto fps = [&](const char* name) {
+        const scene::SpriteRenderer* sr = m_scene.get<scene::SpriteRenderer>(find(name));
+        return sr ? sr->fps : -1.0f;
+    };
+    switch (frame) {
+    case 5:
+        m_scene.get<scene::SpriteRenderer>(find("Coin (2)"))->fps = 20.0f;
+        m_scene.get<scene::SpriteRenderer>(find("Coin (4)"))->fps = 2.0f; // an override that must survive
+        m_commands.markEdit();
+        break;
+    case 7: {
+        const std::string error = m_commands.applyPrefab(find("Coin (2)"));
+        log::info("prefab: applied Coin (2) fps 20 '{}' -> Coin (3) fps {:.0f}, Coin (4) fps {:.0f} (override kept)", error,
+                  fps("Coin (3)"), fps("Coin (4)"));
+        break;
+    }
+    case 9:
+        m_commands.revertPrefab(find("Coin (4)"));
+        log::info("prefab: reverted Coin (4) -> fps {:.0f}", fps("Coin (4)"));
+        break;
+    case 11: {
+        const std::string error = m_commands.createPrefab(find("Player"));
+        const scene::PrefabLink* link = m_scene.get<scene::PrefabLink>(find("Player"));
+        log::info("prefab: create from Player '{}' -> {}", error, link ? link->prefab : std::string("not linked"));
+        break;
+    }
+    case 13: {
+        const usize n = m_scene.size();
+        const scene::EntityId copy = m_commands.instantiatePrefab("Prefabs/Player.prefab", scene::kNoEntity, math::vec3{1, 2, 0});
+        log::info("prefab: instantiate Player.prefab -> {} -> {} entities, root '{}'", n, m_scene.size(),
+                  m_scene.exists(copy) ? m_scene.name(copy) : std::string("none"));
+        break;
+    }
+    case 15: {
+        std::string steps;
+        for (usize i = 0; i < m_commands.undoCount(); ++i) steps += (i ? " | " : "") + m_commands.undoName(i);
+        log::info("prefab: history: {}", steps);
+        m_commands.undo();
+        log::info("prefab: undo -> {} entities", m_scene.size());
         break;
     }
     default: break;

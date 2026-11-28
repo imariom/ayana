@@ -1,0 +1,45 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+ayana-scene 2
+name "Coin (1)"
+
+entity 038fbed1b72d42ce994728a64996d294 {
+  EntityInfo {
+    name "Coin (1)"
+    tag "Collectible"
+    active true
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
+    columns 4
+    rows 1
+    firstFrame 0
+    frameCount 4
+    fps 8
+    color (1 1 1 1)
+    order 8
+    flipX false
+    pixelsPerUnit 16
+  }
+  Collider2D {
+    enabled true
+    shape Circle
+    size (1 1)
+    radius 0.3
+    offset (0 0)
+    friction 0.6
+    restitution 0
+    density 1
+    sensor true
+  }
+  LuaScript {
+    path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
+    enabled true
+    properties []
+  }
+}

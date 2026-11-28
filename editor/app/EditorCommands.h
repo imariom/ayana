@@ -50,6 +50,18 @@ public:
     bool canPaste() const { return m_clipboard && !m_clipboard->roots().empty(); }
     bool hasSelection() const;
 
+    // --- Prefabs (D-037) ---
+    // An instance of the prefab at `path` (selected). `at`: world position, as for create().
+    scene::EntityId instantiatePrefab(const std::string& path, scene::EntityId parent = scene::kNoEntity,
+                                      std::optional<math::vec3> at = std::nullopt);
+    // Saves the object tree as Prefabs/<name>.prefab and makes it an instance of it. Empty on success.
+    std::string createPrefab(scene::EntityId root);
+    // On the instance `e` belongs to: write it to its prefab (other instances follow) / go back to the
+    // prefab's values / make it ordinary objects.
+    std::string applyPrefab(scene::EntityId e);
+    void revertPrefab(scene::EntityId e);
+    void unpackPrefab(scene::EntityId e);
+
     // --- Hierarchy edits ---
     void rename(scene::EntityId id, const std::string& name);
     bool reparent(scene::EntityId id, scene::EntityId parent, scene::EntityId before);

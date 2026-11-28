@@ -59,8 +59,10 @@ using FieldChanged = std::function<void(const reflect::FieldInfo& field)>;
 
 // One row per visible field of `object` (skips Hidden fields, and the `enabled`
 // flag the component header shows). Returns true if anything changed.
+// Fields for which `marked` returns true get an accent bar (prefab overrides).
+using FieldMarked = std::function<bool(const reflect::FieldInfo& field)>;
 bool drawFields(EditorContext& ctx, const reflect::TypeInfo& type, void* object, FieldFilter filter = nullptr,
-                const FieldChanged& onChanged = {});
+                const FieldChanged& onChanged = {}, const FieldMarked& marked = {});
 // One field; `value` points at the member. Returns true on change.
 bool drawField(EditorContext& ctx, const reflect::FieldInfo& field, const reflect::TypeDesc& type, void* value,
                const char* label);

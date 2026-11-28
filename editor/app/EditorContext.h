@@ -13,6 +13,7 @@
 #include <ayana/render/TextureCache.h>
 #include <ayana/rhi/Device.h>
 #include <ayana/platform/Platform.h>
+#include <ayana/scene/Prefab.h>
 #include <ayana/scene/Scene.h>
 
 #include <algorithm>
@@ -99,6 +100,7 @@ struct EditorContext {
         return out;
     }
     EditorCommands* commands = nullptr; // scene edits + undo (EditorCommands.h)
+    scene::PrefabLibrary* prefabs = nullptr; // prefab assets (D-037)
     bool findRequest = false;           // Edit > Find in Scene: focus the Hierarchy filter
     bool renameRequest = false;         // F2 / context menu: rename the selection in the Hierarchy
 

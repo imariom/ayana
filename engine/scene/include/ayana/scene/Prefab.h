@@ -26,6 +26,12 @@ public:
 
     // The prefab's content, or null if it is missing or doesn't parse (`error` says why).
     const Scene* get(std::string_view path, std::string* error = nullptr);
+    // The copy loaded last, without checking the file (null if never loaded). Lets
+    // the editor compare an instance with the previous version after the file changed.
+    const Scene* cached(std::string_view path) const {
+        const auto it = m_entries.find(std::string(path));
+        return it != m_entries.end() ? it->second.scene.get() : nullptr;
+    }
     // Drops the cached copy (the next get() reloads).
     void forget(std::string_view path) { m_entries.erase(std::string(path)); }
     const assets::AssetDatabase* assets() const { return m_assets; }
@@ -68,8 +74,8 @@ bool isOverridden(const Scene& scene, EntityId e, const Scene& prefab, const ref
                   const reflect::FieldInfo* field = nullptr);
 
 // Makes the instance match the prefab again: values, components and removed
-// parts. The root keeps its Transform (where the instance sits); objects added
-// under the instance stay.
+// parts. The root keeps its Transform (where the instance sits) and its name;
+// objects added under the instance stay.
 void revertInstance(Scene& scene, EntityId root, const Scene& prefab);
 
 // The prefab content for an instance as it is now ("Apply"): its linked parts

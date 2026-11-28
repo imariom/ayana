@@ -10,6 +10,7 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <filesystem>
 #include <cstring>
 #include <format>
 
@@ -219,6 +220,85 @@ void EditorCommands::paste(EntityId parent) {
         pasted.push_back(id);
     }
     m_ctx.setSelection(pasted, pasted.back());
+}
+
+// --- Prefabs (D-037) ---------------------------------------------------------------
+
+EntityId EditorCommands::instantiatePrefab(const std::string& path, EntityId parent, std::optional<math::vec3> at) {
+    if (!m_ctx.prefabs) return kNoEntity;
+    std::string error;
+    const scene::Scene* prefab = m_ctx.prefabs->get(path, &error);
+    if (!prefab) {
+        log::error("Can't instantiate {}: {}", path, error);
+        return kNoEntity;
+    }
+    scene::Scene& s = *m_ctx.scene;
+    if (!s.exists(parent)) parent = kNoEntity;
+    beginCommand("Instantiate " + path.substr(path.find_last_of('/') + 1));
+    const EntityId id = scene::instantiatePrefab(s, *prefab, path, parent);
+    if (id == kNoEntity) return kNoEntity;
+    const math::vec3 world = at ? *at : spawnPoint();
+    const math::mat4 parentWorld = parent != kNoEntity ? s.worldMatrix(parent) : math::mat4::identity();
+    s.transform(id).position = math::transformPoint(math::inverse(parentWorld), world);
+    s.info(id).name = s.uniqueName(s.name(id), parent);
+    select(id);
+    return id;
+}
+
+std::string EditorCommands::createPrefab(EntityId root) {
+    scene::Scene& s = *m_ctx.scene;
+    if (!s.exists(root) || !m_ctx.assets || !m_ctx.assets->isOpen()) return "no project";
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    fs::create_directories(m_ctx.assets->absolutePath("Prefabs"), ec);
+    std::string base = s.name(root).empty() ? std::string("Prefab") : s.name(root);
+    std::erase_if(base, [](char c) { return std::string_view("/\\:*?\"<>|").find(c) != std::string_view::npos; });
+    std::string path = "Prefabs/" + base + ".prefab";
+    for (int i = 1; fs::exists(m_ctx.assets->absolutePath(path)); ++i) path = std::format("Prefabs/{} {}.prefab", base, i);
+    beginCommand("Create Prefab " + path.substr(8));
+    const scene::Scene prefab = scene::makePrefab(s, root, path);
+    std::string error;
+    if (!scene::saveSceneFile(prefab, m_ctx.assets->absolutePath(path), &error, m_ctx.assets, m_ctx.prefabs)) {
+        for (const EntityId e : scene::instanceEntities(s, root)) s.remove<scene::PrefabLink>(e);
+        return error;
+    }
+    if (m_ctx.assetOps.refresh) m_ctx.assetOps.refresh();
+    log::info("Created {}", path);
+    return {};
+}
+
+std::string EditorCommands::applyPrefab(EntityId e) {
+    scene::Scene& s = *m_ctx.scene;
+    const EntityId root = scene::instanceRoot(s, e);
+    if (root == kNoEntity || !m_ctx.prefabs || !m_ctx.assets) return "not a prefab instance";
+    const std::string path = s.get<scene::PrefabLink>(root)->prefab;
+    m_ctx.prefabs->get(path); // cache the current version: the asset-change handler merges from it
+    beginCommand("Apply Prefab " + path.substr(path.find_last_of('/') + 1));
+    const scene::Scene prefab = scene::prefabFromInstance(s, root);
+    std::string error;
+    if (!scene::saveSceneFile(prefab, m_ctx.assets->absolutePath(path), &error, m_ctx.assets, m_ctx.prefabs)) return error;
+    // The refresh reports the prefab as modified; EditorApp::applyAssetChanges updates the other instances.
+    if (m_ctx.assetOps.refresh) m_ctx.assetOps.refresh();
+    log::info("Applied {}", path);
+    return {};
+}
+
+void EditorCommands::revertPrefab(EntityId e) {
+    scene::Scene& s = *m_ctx.scene;
+    const EntityId root = scene::instanceRoot(s, e);
+    if (root == kNoEntity || !m_ctx.prefabs) return;
+    const scene::Scene* prefab = m_ctx.prefabs->get(s.get<scene::PrefabLink>(root)->prefab);
+    if (!prefab) return;
+    beginCommand("Revert " + s.name(root));
+    scene::revertInstance(s, root, *prefab);
+}
+
+void EditorCommands::unpackPrefab(EntityId e) {
+    scene::Scene& s = *m_ctx.scene;
+    const EntityId root = scene::instanceRoot(s, e);
+    if (root == kNoEntity) return;
+    beginCommand("Unpack " + s.name(root));
+    for (const EntityId part : scene::instanceEntities(s, root)) s.remove<scene::PrefabLink>(part);
 }
 
 void EditorCommands::rename(EntityId id, const std::string& name) {

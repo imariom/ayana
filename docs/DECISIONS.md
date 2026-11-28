@@ -662,3 +662,44 @@ the play scene into the restored scene (by entity Guid; Transient fields keep th
 handles and audio voices don't leak), as one undo step "Keep Play changes (...)". Objects created during Play
 aren't kept.
 
+## D-037 Prefabs (2026-11-29, M2 step 11)
+
+* **Asset.** A `.prefab` is a v2 scene file (D-034) with one root entity. "Open Prefab" opens it like a scene;
+  saving writes the prefab.
+* **Instances in memory** are ordinary entities (every system works unchanged) with a hidden `PrefabLink`
+  component: the prefab asset, the matching *source* entity in the prefab, and the instance root's Guid.
+* **Instances in files: the prefab plus overrides.** An instance root is written as `prefab @guid "path"`,
+  `source`, `removedParts [...]` and only what differs from the prefab: changed fields, added components
+  (in full) and `removedComponent X`. Parts are written only when they have overrides. Loading rebuilds each
+  instance from the current prefab and applies the overrides, so prefab changes reach every scene, except
+  where an instance overrides them. Objects added under an instance are ordinary entities. If the prefab
+  can't be loaded, the saved values are kept with a warning, and the link survives.
+* **Stable part Guids without storing them:** a part's Guid is `instanceRoot XOR source` (`partGuid`). That
+  makes it stable across loads and reversible, so objects can become an instance while keeping their Guids
+  (Create Prefab), and objects added under an instance can become parts on Apply. Parts whose Guid isn't
+  the derived one (a copied instance) are written with their Guid (`part <instance>` + `source`).
+* **Overrides are computed, not tracked:** a field is overridden when it differs from the prefab
+  (`isOverridden`). There's no list to keep in sync; the Inspector marks overridden fields with an accent bar.
+* **Operations:**
+  * **Create Prefab** (Hierarchy menu) writes `Prefabs/<name>.prefab` and links the objects in place.
+  * **Instantiate:** drag a prefab into the Scene view or Hierarchy, or use the Assets menu.
+  * **Apply:** the instance becomes the prefab content. Its root position is reset to 0 in the prefab (each
+    instance says where it is), and added objects become parts.
+  * **Revert:** values, components and removed parts come back from the prefab. The root keeps its
+    position and name.
+  * **Unpack:** removes the links.
+  Every operation is one undo step.
+* **Prefab changes** (Apply, saving an opened prefab, an edit in git) arrive as asset changes. The editor
+  updates the open scene's instances with a three-way merge (`updatePrefabInstances`): fields equal to the
+  *previous* prefab take the new value; new parts and components arrive; parts and components removed from
+  the prefab go away unless the instance changed them. The previous version comes from the
+  `PrefabLibrary` cache, which loads prefabs on demand, reloads them when the file changes and guards
+  against a prefab that contains itself.
+* **Copying** (duplicate, paste, spawn) remaps links to the copied root. A copy of only part of an instance
+  becomes plain objects.
+* **Limits (for now):** nested instances inside a prefab are kept in the prefab file, but an instance of the
+  outer prefab sees them as its own parts. Reparenting parts inside an instance isn't recorded (it shows as
+  the prefab's structure after a reload). The Sandbox's 16 coins and 3 slimes are instances of
+  `Prefabs/Coin.prefab` and `Prefabs/Slime.prefab`; `Main.scene` went from 1320 to 730 lines.
+* The player loads scenes with the project's asset database, so instances expand there too.
+

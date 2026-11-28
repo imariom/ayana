@@ -20,6 +20,7 @@
 
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scripting/ScriptSystem.h>
+#include <ayana/scene/Prefab.h>
 #include <ayana/scene/Scene.h>
 
 #include <array>
@@ -64,6 +65,7 @@ struct EditorOptions {
     bool debugEdit = false;              // --debug-edit: scripted picking, gizmo drags, undo, edit commands
     bool debugPlatformer = false;        // --debug-platformer: play Main.scene with scripted input and Lua checks
     bool debugAssets = false;            // --debug-assets: new folder, rename, new scene, open (use a project copy)
+    bool debugPrefab = false;            // --debug-prefab: apply, revert, create, instantiate (use a project copy)
     bool debugSceneIo = false;           // --debug-scene-io: edit, save to a temp file, reopen, compare
     bool debugLayouts = false;           // --debug-layouts: panel toggles, presets, save / load a layout
     int debugTopBarLevel = -1;           // --debug-topbar-level <0..3>: force a responsive level (screenshots)
@@ -116,6 +118,7 @@ private:
     void debugDragSplitter(u64 frame);
     void debugPlay(u64 frame);
     void debugEdit(u64 frame);
+    void debugPrefab(u64 frame);
     void debugLayouts(u64 frame);
     void debugSceneIo(u64 frame);
     void debugAssets(u64 frame);
@@ -155,6 +158,7 @@ private:
     std::unique_ptr<ImGuiBackend> m_imgui;
     std::optional<assets::Project> m_project;
     assets::AssetDatabase m_assets;
+    scene::PrefabLibrary m_prefabs{&m_assets}; // prefab assets, reloaded when their files change
     render::TextureCache m_textures;
     render::ModelCache m_models;
     f64 m_assetPollTimer = 0.0;

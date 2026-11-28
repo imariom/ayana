@@ -106,7 +106,7 @@ int main(int argc, char** argv) {
     scene::Scene scene = scene::Scene::makeDefault();
     if (!startScene.empty() && assetDb.isOpen()) {
         std::string error;
-        if (auto loaded = scene::loadSceneFile(assetDb.absolutePath(startScene), &error)) {
+        if (auto loaded = scene::loadSceneFile(assetDb.absolutePath(startScene), &error, &assetDb)) {
             scene = std::move(*loaded);
             log::info("Opened {}", startScene);
         } else {

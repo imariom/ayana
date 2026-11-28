@@ -1,5 +1,7 @@
 #include "AssetsPanel.h"
 
+#include "../app/EditorCommands.h"
+
 #include "../app/Fonts.h"
 #include "../app/Icons.h"
 #include "../app/Widgets.h"
@@ -318,7 +320,7 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
         if (a.type == AssetType::Folder) {
             m_folder = a.path;
             m_search[0] = 0;
-        } else if (a.type == AssetType::Scene && ctx.openSceneAsset) {
+        } else if ((a.type == AssetType::Scene || a.type == AssetType::Prefab) && ctx.openSceneAsset) {
             ctx.openSceneAsset(a.path);
         } else if (a.type == AssetType::Audio && ctx.audio) {
             // Preview: double-click plays, double-click again stops.
@@ -489,6 +491,10 @@ void AssetsPanel::itemContextMenu(EditorContext& ctx, const assets::AssetInfo& a
     if (!ImGui::BeginPopupContextItem("##assetCtx")) return;
     m_selected = a.path;
     if (a.type == assets::AssetType::Scene && ImGui::MenuItem("Open Scene") && ctx.openSceneAsset) ctx.openSceneAsset(a.path);
+    if (a.type == assets::AssetType::Prefab) {
+        if (ImGui::MenuItem("Open Prefab") && ctx.openSceneAsset) ctx.openSceneAsset(a.path); // edited like a scene
+        if (ImGui::MenuItem("Instantiate", nullptr, false, !ctx.playing)) ctx.commands->instantiatePrefab(a.path);
+    }
     if (a.type == assets::AssetType::Folder && ImGui::MenuItem("Open")) m_folder = a.path;
     if (a.type != assets::AssetType::Folder && ImGui::MenuItem("Open in Default App")) ctx.assetOps.openExternally(a.path);
     if (ImGui::MenuItem(revealLabel())) ctx.assetOps.reveal(a.path);

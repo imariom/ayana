@@ -288,8 +288,12 @@ TEST_CASE("destroy in the middle of a long list with children before and after (
 
 TEST_CASE("the Sandbox's committed scenes load and keep their content") {
     const std::filesystem::path dir = std::filesystem::path(AYANA_SOURCE_DIR) / "samples/Sandbox/Assets/Scenes";
+    assets::AssetDatabase db; // the coins and slimes are prefab instances: loading needs the project's assets
+    REQUIRE(db.open(dir.parent_path()));
     std::string error;
-    const auto main = loadSceneFile(dir / "Main.scene", &error);
+    std::vector<std::string> warnings;
+    const auto main = loadSceneFile(dir / "Main.scene", &error, &db, &warnings);
+    CHECK(warnings.empty());
     REQUIRE_MESSAGE(main, error);
     usize coins = 0, enemies = 0;
     bool player = false, camera2D = false;
@@ -305,7 +309,7 @@ TEST_CASE("the Sandbox's committed scenes load and keep their content") {
     CHECK(camera2D);
     CHECK(coins >= 10);
     CHECK(enemies >= 2);
-    const auto showcase = loadSceneFile(dir / "Showcase3D.scene", &error);
+    const auto showcase = loadSceneFile(dir / "Showcase3D.scene", &error, &db);
     REQUIRE_MESSAGE(showcase, error);
     CHECK(showcase->size() >= 5);
 }

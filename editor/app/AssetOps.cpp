@@ -153,7 +153,7 @@ void EditorApp::installAssetOps() {
         const scene::EntityId sun = s.create("Directional Light");
         s.set<scene::Light>(sun);
         std::string error;
-        if (!scene::saveSceneFile(s, p, &error, &m_assets)) return error;
+        if (!scene::saveSceneFile(s, p, &error, &m_assets, &m_prefabs)) return error;
         log::info("Created {}", relativeTo(m_assets.root(), p));
         applyAssetChanges(m_assets.refresh());
         return {};

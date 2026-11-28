@@ -59,7 +59,7 @@ void EditorApp::loadStartScene() {
     if (!asset.empty() && m_assets.isOpen()) {
         const fs::path path = m_assets.absolutePath(asset);
         std::string error;
-        if (auto s = scene::loadSceneFile(path, &error, &m_assets)) {
+        if (auto s = scene::loadSceneFile(path, &error, &m_assets, nullptr, &m_prefabs)) {
             setScene(std::move(*s), path.string());
             log::info("Opened {}", asset);
             return;
@@ -72,7 +72,7 @@ void EditorApp::loadStartScene() {
 void EditorApp::openScene(const std::string& absolutePath) {
     confirmDiscard([this, absolutePath] {
         std::string error;
-        auto s = scene::loadSceneFile(absolutePath, &error, m_assets.isOpen() ? &m_assets : nullptr);
+        auto s = scene::loadSceneFile(absolutePath, &error, m_assets.isOpen() ? &m_assets : nullptr, nullptr, &m_prefabs);
         if (!s) {
             log::error("Can't open {}: {}", absolutePath, error);
             return;
@@ -100,7 +100,7 @@ bool EditorApp::saveScene() {
         return false; // saved later, when the dialog answers
     }
     std::string error;
-    if (!scene::saveSceneFile(m_scene, m_scenePath, &error, m_assets.isOpen() ? &m_assets : nullptr)) {
+    if (!scene::saveSceneFile(m_scene, m_scenePath, &error, m_assets.isOpen() ? &m_assets : nullptr, &m_prefabs)) {
         log::error("Can't save {}: {}", m_scenePath, error);
         return false;
     }

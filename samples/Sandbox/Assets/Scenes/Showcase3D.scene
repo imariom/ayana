@@ -2,7 +2,7 @@
 ayana-scene 2
 name "Showcase3D"
 
-entity 2e51bfa2c5624d99a28b7915e9eda051 {
+entity 49aef7d954c04d819044f46da478ad1a {
   EntityInfo {
     name "Main Camera"
     tag ""
@@ -25,7 +25,7 @@ entity 2e51bfa2c5624d99a28b7915e9eda051 {
   }
 }
 
-entity 3860183cb2434e65a8747d4ee57476d2 {
+entity 2d1939a609b7466a99045087b756bd4a {
   EntityInfo {
     name "Directional Light"
     tag ""
@@ -43,7 +43,7 @@ entity 3860183cb2434e65a8747d4ee57476d2 {
   }
 }
 
-entity 02824f1bfd884dacb07da40fd2427b0e {
+entity db2b7efe6dc342d3ad6cb9ffc8770d94 {
   EntityInfo {
     name "Cube"
     tag ""
@@ -71,7 +71,7 @@ entity 02824f1bfd884dacb07da40fd2427b0e {
   }
 }
 
-entity 065e0e641dbb41f39ab4a93287ae1eff {
+entity b99ecadac8f9405d99fb161ee1fbb3b8 {
   EntityInfo {
     name "Sphere"
     tag ""
@@ -94,7 +94,7 @@ entity 065e0e641dbb41f39ab4a93287ae1eff {
   }
 }
 
-entity 22e56f3e67a844b28f879e62058e3728 {
+entity 3d2e87327aa6422ca2296055c4d0802d {
   EntityInfo {
     name "Props"
     tag ""
@@ -107,8 +107,8 @@ entity 22e56f3e67a844b28f879e62058e3728 {
   }
 }
 
-entity 5d1bfc02ba764e03a171e50f4831e4f5 {
-  parent 22e56f3e67a844b28f879e62058e3728
+entity 5fd8fe90f60542d9af7f3c54be627f55 {
+  parent 3d2e87327aa6422ca2296055c4d0802d
   EntityInfo {
     name "Tree"
     tag ""
@@ -131,8 +131,8 @@ entity 5d1bfc02ba764e03a171e50f4831e4f5 {
   }
 }
 
-entity e8d8aabd8b064209a0741eef49d974b7 {
-  parent 22e56f3e67a844b28f879e62058e3728
+entity 571f1cdbc4d140eab972222d694c8cc9 {
+  parent 3d2e87327aa6422ca2296055c4d0802d
   EntityInfo {
     name "Tree (1)"
     tag ""
@@ -155,8 +155,8 @@ entity e8d8aabd8b064209a0741eef49d974b7 {
   }
 }
 
-entity 1b2edfea9e26424982bf13c7bfa62291 {
-  parent 22e56f3e67a844b28f879e62058e3728
+entity d48584c4e97746cdac80e06b6064f0a1 {
+  parent 3d2e87327aa6422ca2296055c4d0802d
   EntityInfo {
     name "Tree (2)"
     tag ""
@@ -179,8 +179,8 @@ entity 1b2edfea9e26424982bf13c7bfa62291 {
   }
 }
 
-entity b74f3697f07447689771f832237ee369 {
-  parent 22e56f3e67a844b28f879e62058e3728
+entity 278a89752e68450883fb4101a7606237 {
+  parent 3d2e87327aa6422ca2296055c4d0802d
   EntityInfo {
     name "Rock"
     tag ""
@@ -203,8 +203,8 @@ entity b74f3697f07447689771f832237ee369 {
   }
 }
 
-entity 75a473cd47664707995ffbf88bf8406e {
-  parent 22e56f3e67a844b28f879e62058e3728
+entity fbf698767f3249a2947bf6bcb1640803 {
+  parent 3d2e87327aa6422ca2296055c4d0802d
   EntityInfo {
     name "Rock (1)"
     tag ""

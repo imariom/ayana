@@ -43,7 +43,7 @@ Summary, verification and known limitations: [milestones/M1.md](milestones/M1.md
   runs on it (D-033), scene files are written through it (D-034), and the Inspector and Lua bindings are
   generated from it, with script properties (D-035).
 * ✅ Scene serialization v2 (reflection-driven text, entity and asset Guids, `.meta` sidecars, v1 still loads;
-  D-034). Prefabs, project files, Project Hub (mockup 02).
+  D-034). ✅ Prefabs (D-037). Project files, Project Hub (mockup 02).
 * ✅ Undo/redo as a stack of named scene deltas (replacing M1's scene snapshots), multi-selection, Undo History
   panel, keeping Play mode changes (D-036).
 * Command palette (Cmd/Ctrl K, mockup 03), full menus with shortcuts (mockup 04), Preferences (mockup 08).

@@ -2,7 +2,7 @@
 ayana-scene 2
 name "Main"
 
-entity 8b355a2faff1453abe4778480a17f3ab {
+entity 4cad37ee09ec415296d2039fdb4b987b {
   EntityInfo {
     name "Level"
     tag "Ground"
@@ -72,7 +72,7 @@ entity 8b355a2faff1453abe4778480a17f3ab {
   }
 }
 
-entity f7b667017b9f4a1d952dd3ea0c8f21c3 {
+entity a2a2840399ab440db3b8984841acf92a {
   EntityInfo {
     name "Player"
     tag "Player"
@@ -117,10 +117,11 @@ entity f7b667017b9f4a1d952dd3ea0c8f21c3 {
   LuaScript {
     path @820284db9ef640848c2ca2ae7367584f "Scripts/player.lua"
     enabled true
+    properties []
   }
 }
 
-entity 8ad879849d7344188afc0a2508e832b9 {
+entity 387664de4591494d8b62912449cc41fa {
   EntityInfo {
     name "Coins"
     tag ""
@@ -133,679 +134,196 @@ entity 8ad879849d7344188afc0a2508e832b9 {
   }
 }
 
-entity 2b9772c1d49747d298845b240c959560 {
-  parent 8ad879849d7344188afc0a2508e832b9
-  EntityInfo {
-    name "Coin (1)"
-    tag "Collectible"
-    active true
-  }
+entity b0dff83bec004533bfc7de92945acef0 {
+  parent 387664de4591494d8b62912449cc41fa
+  prefab @395299b8b669403f9d112ddc1c009b25 "Prefabs/Coin.prefab"
+  source 038fbed1b72d42ce994728a64996d294
   Transform {
     position (8.5 3.6 0)
-    rotation (0 0 0 1)
-    scale (1 1 1)
-  }
-  SpriteRenderer {
-    enabled true
-    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
-    columns 4
-    rows 1
-    firstFrame 0
-    frameCount 4
-    fps 8
-    color (1 1 1 1)
-    order 8
-    flipX false
-    pixelsPerUnit 16
-  }
-  Collider2D {
-    enabled true
-    shape Circle
-    size (1 1)
-    radius 0.3
-    offset (0 0)
-    friction 0.6
-    restitution 0
-    density 1
-    sensor true
-  }
-  LuaScript {
-    path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
-    enabled true
   }
 }
 
-entity 492b531e6cdd47599f981a581d5f4243 {
-  parent 8ad879849d7344188afc0a2508e832b9
+entity cb6e5c43892745ef8176b47395fbf3a1 {
+  parent 387664de4591494d8b62912449cc41fa
+  prefab @395299b8b669403f9d112ddc1c009b25 "Prefabs/Coin.prefab"
+  source 038fbed1b72d42ce994728a64996d294
   EntityInfo {
     name "Coin (2)"
-    tag "Collectible"
-    active true
   }
   Transform {
     position (9.5 3.6 0)
-    rotation (0 0 0 1)
-    scale (1 1 1)
-  }
-  SpriteRenderer {
-    enabled true
-    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
-    columns 4
-    rows 1
-    firstFrame 0
-    frameCount 4
-    fps 8
-    color (1 1 1 1)
-    order 8
-    flipX false
-    pixelsPerUnit 16
-  }
-  Collider2D {
-    enabled true
-    shape Circle
-    size (1 1)
-    radius 0.3
-    offset (0 0)
-    friction 0.6
-    restitution 0
-    density 1
-    sensor true
-  }
-  LuaScript {
-    path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
-    enabled true
   }
 }
 
-entity 8db82e29b9c7478fa250b1fe885478d7 {
-  parent 8ad879849d7344188afc0a2508e832b9
+entity 450b9a8158394a9298a6010f381b0eb3 {
+  parent 387664de4591494d8b62912449cc41fa
+  prefab @395299b8b669403f9d112ddc1c009b25 "Prefabs/Coin.prefab"
+  source 038fbed1b72d42ce994728a64996d294
   EntityInfo {
     name "Coin (3)"
-    tag "Collectible"
-    active true
   }
   Transform {
     position (10.5 3.6 0)
-    rotation (0 0 0 1)
-    scale (1 1 1)
-  }
-  SpriteRenderer {
-    enabled true
-    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
-    columns 4
-    rows 1
-    firstFrame 0
-    frameCount 4
-    fps 8
-    color (1 1 1 1)
-    order 8
-    flipX false
-    pixelsPerUnit 16
-  }
-  Collider2D {
-    enabled true
-    shape Circle
-    size (1 1)
-    radius 0.3
-    offset (0 0)
-    friction 0.6
-    restitution 0
-    density 1
-    sensor true
-  }
-  LuaScript {
-    path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
-    enabled true
   }
 }
 
-entity ef4b59ab48af483b8bf50f1c45517ed3 {
-  parent 8ad879849d7344188afc0a2508e832b9
+entity 4a4f7af3e46049959a531ca55677df85 {
+  parent 387664de4591494d8b62912449cc41fa
+  prefab @395299b8b669403f9d112ddc1c009b25 "Prefabs/Coin.prefab"
+  source 038fbed1b72d42ce994728a64996d294
   EntityInfo {
     name "Coin (4)"
-    tag "Collectible"
-    active true
   }
   Transform {
     position (15.5 2.2 0)
-    rotation (0 0 0 1)
-    scale (1 1 1)
-  }
-  SpriteRenderer {
-    enabled true
-    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
-    columns 4
-    rows 1
-    firstFrame 0
-    frameCount 4
-    fps 8
-    color (1 1 1 1)
-    order 8
-    flipX false
-    pixelsPerUnit 16
-  }
-  Collider2D {
-    enabled true
-    shape Circle
-    size (1 1)
-    radius 0.3
-    offset (0 0)
-    friction 0.6
-    restitution 0
-    density 1
-    sensor true
-  }
-  LuaScript {
-    path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
-    enabled true
   }
 }
 
-entity 0cfd016b40e84f60af41565b71b54020 {
-  parent 8ad879849d7344188afc0a2508e832b9
+entity 4f79690b58674626a4351128c3e624bf {
+  parent 387664de4591494d8b62912449cc41fa
+  prefab @395299b8b669403f9d112ddc1c009b25 "Prefabs/Coin.prefab"
+  source 038fbed1b72d42ce994728a64996d294
   EntityInfo {
     name "Coin (5)"
-    tag "Collectible"
-    active true
   }
   Transform {
     position (19.5 4.6 0)
-    rotation (0 0 0 1)
-    scale (1 1 1)
-  }
-  SpriteRenderer {
-    enabled true
-    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
-    columns 4
-    rows 1
-    firstFrame 0
-    frameCount 4
-    fps 8
-    color (1 1 1 1)
-    order 8
-    flipX false
-    pixelsPerUnit 16
-  }
-  Collider2D {
-    enabled true
-    shape Circle
-    size (1 1)
-    radius 0.3
-    offset (0 0)
-    friction 0.6
-    restitution 0
-    density 1
-    sensor true
-  }
-  LuaScript {
-    path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
-    enabled true
   }
 }
 
-entity 8a844dc6ff0244fdafea1b5a5c13869e {
-  parent 8ad879849d7344188afc0a2508e832b9
+entity 81cc37e9ef3a41558747bf58b97ef95f {
+  parent 387664de4591494d8b62912449cc41fa
+  prefab @395299b8b669403f9d112ddc1c009b25 "Prefabs/Coin.prefab"
+  source 038fbed1b72d42ce994728a64996d294
   EntityInfo {
     name "Coin (6)"
-    tag "Collectible"
-    active true
   }
   Transform {
     position (21.5 4.6 0)
-    rotation (0 0 0 1)
-    scale (1 1 1)
-  }
-  SpriteRenderer {
-    enabled true
-    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
-    columns 4
-    rows 1
-    firstFrame 0
-    frameCount 4
-    fps 8
-    color (1 1 1 1)
-    order 8
-    flipX false
-    pixelsPerUnit 16
-  }
-  Collider2D {
-    enabled true
-    shape Circle
-    size (1 1)
-    radius 0.3
-    offset (0 0)
-    friction 0.6
-    restitution 0
-    density 1
-    sensor true
-  }
-  LuaScript {
-    path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
-    enabled true
   }
 }
 
-entity 5d3ebf4184854bc189fba9897a3d25d6 {
-  parent 8ad879849d7344188afc0a2508e832b9
+entity 3ee83201593c4f0eae2829698f66c941 {
+  parent 387664de4591494d8b62912449cc41fa
+  prefab @395299b8b669403f9d112ddc1c009b25 "Prefabs/Coin.prefab"
+  source 038fbed1b72d42ce994728a64996d294
   EntityInfo {
     name "Coin (7)"
-    tag "Collectible"
-    active true
   }
   Transform {
     position (25.5 6.6 0)
-    rotation (0 0 0 1)
-    scale (1 1 1)
-  }
-  SpriteRenderer {
-    enabled true
-    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
-    columns 4
-    rows 1
-    firstFrame 0
-    frameCount 4
-    fps 8
-    color (1 1 1 1)
-    order 8
-    flipX false
-    pixelsPerUnit 16
-  }
-  Collider2D {
-    enabled true
-    shape Circle
-    size (1 1)
-    radius 0.3
-    offset (0 0)
-    friction 0.6
-    restitution 0
-    density 1
-    sensor true
-  }
-  LuaScript {
-    path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
-    enabled true
   }
 }
 
-entity 5fa81ae6072a4729a0cbbe74c859e29a {
-  parent 8ad879849d7344188afc0a2508e832b9
+entity f34dd1fea4d345e5a1edb786663cb7af {
+  parent 387664de4591494d8b62912449cc41fa
+  prefab @395299b8b669403f9d112ddc1c009b25 "Prefabs/Coin.prefab"
+  source 038fbed1b72d42ce994728a64996d294
   EntityInfo {
     name "Coin (8)"
-    tag "Collectible"
-    active true
   }
   Transform {
     position (31.5 3.6 0)
-    rotation (0 0 0 1)
-    scale (1 1 1)
-  }
-  SpriteRenderer {
-    enabled true
-    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
-    columns 4
-    rows 1
-    firstFrame 0
-    frameCount 4
-    fps 8
-    color (1 1 1 1)
-    order 8
-    flipX false
-    pixelsPerUnit 16
-  }
-  Collider2D {
-    enabled true
-    shape Circle
-    size (1 1)
-    radius 0.3
-    offset (0 0)
-    friction 0.6
-    restitution 0
-    density 1
-    sensor true
-  }
-  LuaScript {
-    path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
-    enabled true
   }
 }
 
-entity b5284078696342b089a3da5459481eee {
-  parent 8ad879849d7344188afc0a2508e832b9
+entity 02774cb564c14ee5aff310e94c7621ae {
+  parent 387664de4591494d8b62912449cc41fa
+  prefab @395299b8b669403f9d112ddc1c009b25 "Prefabs/Coin.prefab"
+  source 038fbed1b72d42ce994728a64996d294
   EntityInfo {
     name "Coin (9)"
-    tag "Collectible"
-    active true
   }
   Transform {
     position (32.5 3.6 0)
-    rotation (0 0 0 1)
-    scale (1 1 1)
-  }
-  SpriteRenderer {
-    enabled true
-    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
-    columns 4
-    rows 1
-    firstFrame 0
-    frameCount 4
-    fps 8
-    color (1 1 1 1)
-    order 8
-    flipX false
-    pixelsPerUnit 16
-  }
-  Collider2D {
-    enabled true
-    shape Circle
-    size (1 1)
-    radius 0.3
-    offset (0 0)
-    friction 0.6
-    restitution 0
-    density 1
-    sensor true
-  }
-  LuaScript {
-    path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
-    enabled true
   }
 }
 
-entity 151cbc57c4ae4e508a26a7e9d657a952 {
-  parent 8ad879849d7344188afc0a2508e832b9
+entity 0717304acbe9478fbafd8e71efd4ae27 {
+  parent 387664de4591494d8b62912449cc41fa
+  prefab @395299b8b669403f9d112ddc1c009b25 "Prefabs/Coin.prefab"
+  source 038fbed1b72d42ce994728a64996d294
   EntityInfo {
     name "Coin (10)"
-    tag "Collectible"
-    active true
   }
   Transform {
     position (38.5 4.6 0)
-    rotation (0 0 0 1)
-    scale (1 1 1)
-  }
-  SpriteRenderer {
-    enabled true
-    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
-    columns 4
-    rows 1
-    firstFrame 0
-    frameCount 4
-    fps 8
-    color (1 1 1 1)
-    order 8
-    flipX false
-    pixelsPerUnit 16
-  }
-  Collider2D {
-    enabled true
-    shape Circle
-    size (1 1)
-    radius 0.3
-    offset (0 0)
-    friction 0.6
-    restitution 0
-    density 1
-    sensor true
-  }
-  LuaScript {
-    path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
-    enabled true
   }
 }
 
-entity 17411f590f19470da5edfb0204ea9232 {
-  parent 8ad879849d7344188afc0a2508e832b9
+entity 682000e38f654a61aa86ecc912bcfcf1 {
+  parent 387664de4591494d8b62912449cc41fa
+  prefab @395299b8b669403f9d112ddc1c009b25 "Prefabs/Coin.prefab"
+  source 038fbed1b72d42ce994728a64996d294
   EntityInfo {
     name "Coin (11)"
-    tag "Collectible"
-    active true
   }
   Transform {
     position (39.5 4.6 0)
-    rotation (0 0 0 1)
-    scale (1 1 1)
-  }
-  SpriteRenderer {
-    enabled true
-    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
-    columns 4
-    rows 1
-    firstFrame 0
-    frameCount 4
-    fps 8
-    color (1 1 1 1)
-    order 8
-    flipX false
-    pixelsPerUnit 16
-  }
-  Collider2D {
-    enabled true
-    shape Circle
-    size (1 1)
-    radius 0.3
-    offset (0 0)
-    friction 0.6
-    restitution 0
-    density 1
-    sensor true
-  }
-  LuaScript {
-    path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
-    enabled true
   }
 }
 
-entity 35accab1e96041059c2d6dfeb9e80b4a {
-  parent 8ad879849d7344188afc0a2508e832b9
+entity 545758437ccf4faf8d29e61cf2c4b291 {
+  parent 387664de4591494d8b62912449cc41fa
+  prefab @395299b8b669403f9d112ddc1c009b25 "Prefabs/Coin.prefab"
+  source 038fbed1b72d42ce994728a64996d294
   EntityInfo {
     name "Coin (12)"
-    tag "Collectible"
-    active true
   }
   Transform {
     position (43.5 6.6 0)
-    rotation (0 0 0 1)
-    scale (1 1 1)
-  }
-  SpriteRenderer {
-    enabled true
-    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
-    columns 4
-    rows 1
-    firstFrame 0
-    frameCount 4
-    fps 8
-    color (1 1 1 1)
-    order 8
-    flipX false
-    pixelsPerUnit 16
-  }
-  Collider2D {
-    enabled true
-    shape Circle
-    size (1 1)
-    radius 0.3
-    offset (0 0)
-    friction 0.6
-    restitution 0
-    density 1
-    sensor true
-  }
-  LuaScript {
-    path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
-    enabled true
   }
 }
 
-entity f57163479bef4ab7809bf3d73721c6a0 {
-  parent 8ad879849d7344188afc0a2508e832b9
+entity f2130db0a19b4816a7ead19778618e76 {
+  parent 387664de4591494d8b62912449cc41fa
+  prefab @395299b8b669403f9d112ddc1c009b25 "Prefabs/Coin.prefab"
+  source 038fbed1b72d42ce994728a64996d294
   EntityInfo {
     name "Coin (13)"
-    tag "Collectible"
-    active true
   }
   Transform {
     position (47.5 2.2 0)
-    rotation (0 0 0 1)
-    scale (1 1 1)
-  }
-  SpriteRenderer {
-    enabled true
-    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
-    columns 4
-    rows 1
-    firstFrame 0
-    frameCount 4
-    fps 8
-    color (1 1 1 1)
-    order 8
-    flipX false
-    pixelsPerUnit 16
-  }
-  Collider2D {
-    enabled true
-    shape Circle
-    size (1 1)
-    radius 0.3
-    offset (0 0)
-    friction 0.6
-    restitution 0
-    density 1
-    sensor true
-  }
-  LuaScript {
-    path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
-    enabled true
   }
 }
 
-entity d11552dd75ee4650bd5d44284170ee71 {
-  parent 8ad879849d7344188afc0a2508e832b9
+entity 3cafa62106844d668cd4321818a58590 {
+  parent 387664de4591494d8b62912449cc41fa
+  prefab @395299b8b669403f9d112ddc1c009b25 "Prefabs/Coin.prefab"
+  source 038fbed1b72d42ce994728a64996d294
   EntityInfo {
     name "Coin (14)"
-    tag "Collectible"
-    active true
   }
   Transform {
     position (53.5 3.6 0)
-    rotation (0 0 0 1)
-    scale (1 1 1)
-  }
-  SpriteRenderer {
-    enabled true
-    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
-    columns 4
-    rows 1
-    firstFrame 0
-    frameCount 4
-    fps 8
-    color (1 1 1 1)
-    order 8
-    flipX false
-    pixelsPerUnit 16
-  }
-  Collider2D {
-    enabled true
-    shape Circle
-    size (1 1)
-    radius 0.3
-    offset (0 0)
-    friction 0.6
-    restitution 0
-    density 1
-    sensor true
-  }
-  LuaScript {
-    path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
-    enabled true
   }
 }
 
-entity 74c2864497d746b783381a6211010ac5 {
-  parent 8ad879849d7344188afc0a2508e832b9
+entity fe9f664cfe0547568fcf4932ce116cd5 {
+  parent 387664de4591494d8b62912449cc41fa
+  prefab @395299b8b669403f9d112ddc1c009b25 "Prefabs/Coin.prefab"
+  source 038fbed1b72d42ce994728a64996d294
   EntityInfo {
     name "Coin (15)"
-    tag "Collectible"
-    active true
   }
   Transform {
     position (54.5 4.6 0)
-    rotation (0 0 0 1)
-    scale (1 1 1)
-  }
-  SpriteRenderer {
-    enabled true
-    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
-    columns 4
-    rows 1
-    firstFrame 0
-    frameCount 4
-    fps 8
-    color (1 1 1 1)
-    order 8
-    flipX false
-    pixelsPerUnit 16
-  }
-  Collider2D {
-    enabled true
-    shape Circle
-    size (1 1)
-    radius 0.3
-    offset (0 0)
-    friction 0.6
-    restitution 0
-    density 1
-    sensor true
-  }
-  LuaScript {
-    path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
-    enabled true
   }
 }
 
-entity 324f0d6374f2425db2ee769979ace9f1 {
-  parent 8ad879849d7344188afc0a2508e832b9
+entity 57e46fac1d744d45b1111376bb3cef67 {
+  parent 387664de4591494d8b62912449cc41fa
+  prefab @395299b8b669403f9d112ddc1c009b25 "Prefabs/Coin.prefab"
+  source 038fbed1b72d42ce994728a64996d294
   EntityInfo {
     name "Coin (16)"
-    tag "Collectible"
-    active true
   }
   Transform {
     position (60.5 6 0)
-    rotation (0 0 0 1)
-    scale (1 1 1)
-  }
-  SpriteRenderer {
-    enabled true
-    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
-    columns 4
-    rows 1
-    firstFrame 0
-    frameCount 4
-    fps 8
-    color (1 1 1 1)
-    order 8
-    flipX false
-    pixelsPerUnit 16
-  }
-  Collider2D {
-    enabled true
-    shape Circle
-    size (1 1)
-    radius 0.3
-    offset (0 0)
-    friction 0.6
-    restitution 0
-    density 1
-    sensor true
-  }
-  LuaScript {
-    path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
-    enabled true
   }
 }
 
-entity 275241a317bd4a6789d7923b78355f0e {
+entity c634d5be67654da0a51277d3fe4fbd8c {
   EntityInfo {
     name "Enemies"
     tag ""
@@ -818,154 +336,40 @@ entity 275241a317bd4a6789d7923b78355f0e {
   }
 }
 
-entity 8a2f26027d5247218b19c249d8b0d67e {
-  parent 275241a317bd4a6789d7923b78355f0e
-  EntityInfo {
-    name "Slime (1)"
-    tag "Enemy"
-    active true
-  }
+entity 699342b5a63841fa9c1f9c86ee031a6d {
+  parent c634d5be67654da0a51277d3fe4fbd8c
+  prefab @9cd28263491748aa8ec241c164ee07a9 "Prefabs/Slime.prefab"
+  source 72fb60aa790042a38635d0d84372c7da
   Transform {
     position (11 0.5 0)
-    rotation (0 0 0 1)
-    scale (1 1 1)
-  }
-  SpriteRenderer {
-    enabled true
-    texture @1595972e9f9849c08a0611bed3c7bb5d "Textures/slime.png"
-    columns 2
-    rows 1
-    firstFrame 0
-    frameCount 2
-    fps 3
-    color (1 1 1 1)
-    order 9
-    flipX false
-    pixelsPerUnit 16
-  }
-  RigidBody2D {
-    enabled true
-    type Dynamic
-    gravityScale 1
-    linearDamping 0
-    fixedRotation true
-  }
-  Collider2D {
-    enabled true
-    shape Box
-    size (0.8 0.55)
-    radius 0.5
-    offset (0 -0.2)
-    friction 0.6
-    restitution 0
-    density 1
-    sensor false
-  }
-  LuaScript {
-    path @16066b98ba284c548a1828b8a9b03579 "Scripts/slime.lua"
-    enabled true
   }
 }
 
-entity 2fafe135916447abbc6b8898eee29c0c {
-  parent 275241a317bd4a6789d7923b78355f0e
+entity e0bdca71b50c407fb606cb67e30e1452 {
+  parent c634d5be67654da0a51277d3fe4fbd8c
+  prefab @9cd28263491748aa8ec241c164ee07a9 "Prefabs/Slime.prefab"
+  source 72fb60aa790042a38635d0d84372c7da
   EntityInfo {
     name "Slime (2)"
-    tag "Enemy"
-    active true
   }
   Transform {
     position (25 0.5 0)
-    rotation (0 0 0 1)
-    scale (1 1 1)
-  }
-  SpriteRenderer {
-    enabled true
-    texture @1595972e9f9849c08a0611bed3c7bb5d "Textures/slime.png"
-    columns 2
-    rows 1
-    firstFrame 0
-    frameCount 2
-    fps 3
-    color (1 1 1 1)
-    order 9
-    flipX false
-    pixelsPerUnit 16
-  }
-  RigidBody2D {
-    enabled true
-    type Dynamic
-    gravityScale 1
-    linearDamping 0
-    fixedRotation true
-  }
-  Collider2D {
-    enabled true
-    shape Box
-    size (0.8 0.55)
-    radius 0.5
-    offset (0 -0.2)
-    friction 0.6
-    restitution 0
-    density 1
-    sensor false
-  }
-  LuaScript {
-    path @16066b98ba284c548a1828b8a9b03579 "Scripts/slime.lua"
-    enabled true
   }
 }
 
-entity 467fbe9c0ce64f69bb8458de6064c05d {
-  parent 275241a317bd4a6789d7923b78355f0e
+entity 25c61d68636741f49b2d20c9c2385867 {
+  parent c634d5be67654da0a51277d3fe4fbd8c
+  prefab @9cd28263491748aa8ec241c164ee07a9 "Prefabs/Slime.prefab"
+  source 72fb60aa790042a38635d0d84372c7da
   EntityInfo {
     name "Slime (3)"
-    tag "Enemy"
-    active true
   }
   Transform {
     position (40 0.5 0)
-    rotation (0 0 0 1)
-    scale (1 1 1)
-  }
-  SpriteRenderer {
-    enabled true
-    texture @1595972e9f9849c08a0611bed3c7bb5d "Textures/slime.png"
-    columns 2
-    rows 1
-    firstFrame 0
-    frameCount 2
-    fps 3
-    color (1 1 1 1)
-    order 9
-    flipX false
-    pixelsPerUnit 16
-  }
-  RigidBody2D {
-    enabled true
-    type Dynamic
-    gravityScale 1
-    linearDamping 0
-    fixedRotation true
-  }
-  Collider2D {
-    enabled true
-    shape Box
-    size (0.8 0.55)
-    radius 0.5
-    offset (0 -0.2)
-    friction 0.6
-    restitution 0
-    density 1
-    sensor false
-  }
-  LuaScript {
-    path @16066b98ba284c548a1828b8a9b03579 "Scripts/slime.lua"
-    enabled true
   }
 }
 
-entity ab008d1b32804129b6d0f26ea7eb560e {
+entity c2654c9c35ed4dacafe314f6020bbb83 {
   EntityInfo {
     name "Crate (1)"
     tag ""
@@ -1009,7 +413,7 @@ entity ab008d1b32804129b6d0f26ea7eb560e {
   }
 }
 
-entity 6da4750286314cd4ae4f6ebab644bfba {
+entity 928d57c7bcfa429fa12694211bba838b {
   EntityInfo {
     name "Crate (2)"
     tag ""
@@ -1053,7 +457,7 @@ entity 6da4750286314cd4ae4f6ebab644bfba {
   }
 }
 
-entity fd792cbc4b7c453ca3359b861457ce12 {
+entity 8083ea4d682d4bde9753a64137914a92 {
   EntityInfo {
     name "Goal"
     tag "Goal"
@@ -1091,10 +495,11 @@ entity fd792cbc4b7c453ca3359b861457ce12 {
   LuaScript {
     path @c1af4c85e3e04a38ae834e78c0415323 "Scripts/goal.lua"
     enabled true
+    properties []
   }
 }
 
-entity 489aac7c187f4a3b8285b7afec28b367 {
+entity 33dcf76f059b4e7c894e3e04443b9306 {
   EntityInfo {
     name "Game Camera"
     tag "MainCamera"
@@ -1118,11 +523,12 @@ entity 489aac7c187f4a3b8285b7afec28b367 {
   LuaScript {
     path @aedd67932db246a78efa11622f7a8903 "Scripts/camera.lua"
     enabled true
+    properties []
   }
 }
 
-entity e51b3f10ae0e4e39b886035125d69e09 {
-  parent 489aac7c187f4a3b8285b7afec28b367
+entity 6e347bf968534f5f9de9558986274af6 {
+  parent 33dcf76f059b4e7c894e3e04443b9306
   EntityInfo {
     name "Sky"
     tag ""
@@ -1148,8 +554,8 @@ entity e51b3f10ae0e4e39b886035125d69e09 {
   }
 }
 
-entity a50d29cb8a204ec9ab9fd587360605ac {
-  parent 489aac7c187f4a3b8285b7afec28b367
+entity 344645fe212e40c2a6cf4cd2348678dc {
+  parent 33dcf76f059b4e7c894e3e04443b9306
   EntityInfo {
     name "HUD"
     tag ""
@@ -1163,11 +569,12 @@ entity a50d29cb8a204ec9ab9fd587360605ac {
   LuaScript {
     path @6d72f3a443554cbf905da73afd2d3d84 "Scripts/hud.lua"
     enabled true
+    properties []
   }
 }
 
-entity 726b11b987a045c18c48cc5ee281e287 {
-  parent a50d29cb8a204ec9ab9fd587360605ac
+entity 1500c56a8f03487ab6957699723b6d1e {
+  parent 344645fe212e40c2a6cf4cd2348678dc
   EntityInfo {
     name "Coin Icon"
     tag ""
@@ -1193,8 +600,8 @@ entity 726b11b987a045c18c48cc5ee281e287 {
   }
 }
 
-entity 7bbc49a7d7904acf96887b6c7cdb6325 {
-  parent a50d29cb8a204ec9ab9fd587360605ac
+entity a9987fd7424c4ab0bdf964cbee03e83e {
+  parent 344645fe212e40c2a6cf4cd2348678dc
   EntityInfo {
     name "Digit 1"
     tag ""
@@ -1220,8 +627,8 @@ entity 7bbc49a7d7904acf96887b6c7cdb6325 {
   }
 }
 
-entity b9453c747fea499aaa45e570a0361e60 {
-  parent a50d29cb8a204ec9ab9fd587360605ac
+entity ff3f5f1bfe764b5ea0c4e593f65aa976 {
+  parent 344645fe212e40c2a6cf4cd2348678dc
   EntityInfo {
     name "Digit 2"
     tag ""
@@ -1247,8 +654,8 @@ entity b9453c747fea499aaa45e570a0361e60 {
   }
 }
 
-entity d41d9e84243449dfb580f7fce8355ca7 {
-  parent a50d29cb8a204ec9ab9fd587360605ac
+entity 899ec704371248d6a5743fa2882e0cb9 {
+  parent 344645fe212e40c2a6cf4cd2348678dc
   EntityInfo {
     name "Digit 3"
     tag ""
@@ -1274,8 +681,8 @@ entity d41d9e84243449dfb580f7fce8355ca7 {
   }
 }
 
-entity 88348db011434fac9c251dd9a2caab26 {
-  parent 489aac7c187f4a3b8285b7afec28b367
+entity 3def90860b214d769d64e4cd87942e01 {
+  parent 33dcf76f059b4e7c894e3e04443b9306
   EntityInfo {
     name "Clear Banner"
     tag ""
@@ -1301,7 +708,7 @@ entity 88348db011434fac9c251dd9a2caab26 {
   }
 }
 
-entity 5662164e5b3a41b3ac2e02aeb8395408 {
+entity 4b2adee261a2410a9e8d3151a1cf2df6 {
   EntityInfo {
     name "Music"
     tag ""

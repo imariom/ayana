@@ -169,10 +169,12 @@ void revertInstance(Scene& scene, EntityId root, const Scene& prefab) {
         bySource.emplace(source, e);
         const EntityId src = prefab.find(source);
         if (src == kNoEntity) continue;
+        const std::string name = scene.name(e);
         for (const TypeInfo* t : prefabComponents()) {
             if (e == root && t->id == reflect::typeId<Transform>()) continue; // where the instance sits
             copyComponent(*t, scene, e, prefab, src);
         }
+        if (e == root) scene.info(e).name = name; // and what it's called
     }
     // Parts the instance removed come back.
     for (const EntityId src : prefabEntities(prefab)) {

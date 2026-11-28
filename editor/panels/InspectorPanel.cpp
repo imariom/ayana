@@ -147,6 +147,44 @@ void InspectorPanel::draw(EditorContext& ctx) {
     ImGui::Dummy({0, 6.0f});
     sectionDivider();
 
+    // Prefab instance (D-037): the prefab, and Open / Select / Apply / Revert.
+    const scene::EntityId prefabRoot = scene::instanceRoot(scn, id);
+    const scene::Scene* prefab = nullptr;
+    if (prefabRoot != scene::kNoEntity && ctx.prefabs) {
+        const std::string path = scn.get<scene::PrefabLink>(id)->prefab;
+        prefab = ctx.prefabs->get(path);
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const float w = ImGui::GetContentRegionAvail().x;
+        const float bw = m.inputHeight + 4.0f;
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        dl->AddRectFilled(p, {p.x + w - 4.0f * bw - 4.0f, p.y + m.inputHeight}, c.bgSelected.u32(), m.radiusInput + 1.0f);
+        ui::drawIcon(dl, icons::kBox, {p.x + 14.0f, p.y + m.inputHeight * 0.5f}, m.iconSize, c.accent.u32());
+        const std::string label = path.substr(path.find_last_of('/') + 1) + (prefab ? "" : "  (missing)") +
+                                  (prefabRoot != id ? "  · part" : "");
+        const ImVec2 ts = ui::textSize(fonts().medium, m.fontUi + 0.5f, label);
+        ui::drawText(dl, fonts().medium, m.fontUi + 0.5f, {p.x + 28.0f, IM_ROUND(p.y + (m.inputHeight - ts.y) * 0.5f)},
+                     c.textOnSelected.u32(), label);
+        ImGui::SetCursorScreenPos({p.x + w - 4.0f * bw, p.y});
+        if (ui::iconButton("##openprefab", icons::kFolderOpen, m.inputHeight, "Open Prefab") && ctx.openSceneAsset)
+            ctx.openSceneAsset(path);
+        ImGui::SameLine(0.0f, 4.0f);
+        if (ui::iconButton("##selectprefab", icons::kSearch, m.inputHeight, "Select the prefab asset")) ctx.selectedAsset = path;
+        ImGui::SameLine(0.0f, 4.0f);
+        ImGui::BeginDisabled(ctx.playing || !prefab);
+        if (ui::iconButton("##applyprefab", icons::kUpload, m.inputHeight, "Apply: write this instance to the prefab"))
+            if (const std::string error = ctx.commands->applyPrefab(id); !error.empty()) log::error("Apply Prefab: {}", error);
+        ImGui::SameLine(0.0f, 4.0f);
+        if (ui::iconButton("##revertprefab", icons::kRotateCw, m.inputHeight, "Revert to the prefab's values"))
+            ctx.commands->revertPrefab(id);
+        ImGui::EndDisabled();
+        ImGui::SetCursorScreenPos({p.x, p.y + m.inputHeight + 8.0f});
+        if (!scn.exists(id)) { // Revert can remove objects (not this one, but be safe)
+            ImGui::PopID();
+            return;
+        }
+        prefab = ctx.prefabs->get(scn.get<scene::PrefabLink>(id)->prefab); // Apply may have reloaded it
+    }
+
     // Several objects selected: edits apply to each one that has the component.
     const std::vector<scene::EntityId> selectedNow = ctx.selectedEntities();
     if (selectedNow.size() > 1) {
@@ -220,8 +258,12 @@ void InspectorPanel::draw(EditorContext& ctx) {
                         if (o != id)
                             if (void* other = t->component->get(world, o)) reflect::copyValue(*f.type, f.get(other), f.get(comp));
                 };
+                // Prefab instances: mark the fields that differ from the prefab.
+                const FieldMarked overridden = [&](const reflect::FieldInfo& f) {
+                    return scene::isOverridden(scn, id, *prefab, *t, &f);
+                };
                 drawFields(ctx, *t, comp, t->id == reflect::typeId<scene::Collider2D>() ? colliderFieldVisible : nullptr,
-                           selectedNow.size() > 1 ? propagate : FieldChanged{});
+                           selectedNow.size() > 1 ? propagate : FieldChanged{}, prefab ? overridden : FieldMarked{});
                 if (t->id == reflect::typeId<scene::AudioSource>())
                     drawAudioSourceExtras(ctx, *static_cast<scene::AudioSource*>(comp));
                 if (t->id == reflect::typeId<scene::LuaScript>())
