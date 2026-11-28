@@ -53,12 +53,15 @@ void PhysicsSystem2D::addEntity(Scene& scene, EntityId id) {
     const u64 user = u64{id} + 1; // entity id + 1 (0 = none)
     std::vector<physics::BodyId>& list = m_bodies[id];
 
-    if (ent->collider2D || ent->rigidBody2D) {
+    // Disabled components count as absent (a disabled body with a collider is static).
+    const bool hasCollider = ent->collider2D && ent->collider2D->enabled;
+    const bool hasBody = ent->rigidBody2D && ent->rigidBody2D->enabled;
+    if (hasCollider || hasBody) {
         physics::BodyDef def;
         def.position = pos;
         def.angle = angle;
         def.userData = user;
-        if (ent->rigidBody2D) {
+        if (hasBody) {
             def.type = ent->rigidBody2D->type;
             def.gravityScale = ent->rigidBody2D->gravityScale;
             def.linearDamping = ent->rigidBody2D->linearDamping;
@@ -67,11 +70,11 @@ void PhysicsSystem2D::addEntity(Scene& scene, EntityId id) {
             def.type = physics::BodyType::Static;
         }
         const physics::BodyId body = m_world->createBody(def);
-        if (ent->collider2D) addCollider(*m_world, body, *ent->collider2D, scale);
-        if (ent->rigidBody2D) ent->rigidBody2D->body = body;
+        if (hasCollider) addCollider(*m_world, body, *ent->collider2D, scale);
+        if (hasBody) ent->rigidBody2D->body = body;
         list.push_back(body);
     }
-    if (ent->tilemap) {
+    if (ent->tilemap && ent->tilemap->enabled) {
         for (const TileLayer& layer : ent->tilemap->layers) {
             if (!layer.collision) continue;
             physics::BodyDef def;

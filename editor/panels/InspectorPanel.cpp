@@ -304,13 +304,38 @@ void InspectorPanel::draw(EditorContext& ctx) {
                      {p.x, IM_ROUND(p.y + (m.inputHeight - ts.y) * 0.5f)}, c.textSecondary.u32(), "Tag");
         ImGui::SetCursorScreenPos({p.x + 40.0f, p.y});
         const float fieldW = (avail - 40.0f - 52.0f - 8.0f) * 0.5f;
-        comboField("##tag", "Untagged", fieldW);
+        // Tag: free text, with the common tags one click away.
+        {
+            char tag[64];
+            std::snprintf(tag, sizeof(tag), "%s", e->tag.c_str());
+            ImGui::SetNextItemWidth(fieldW - 24.0f);
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {10.0f, (m.inputHeight - m.fontUi) * 0.5f});
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, m.radiusInput + 1.0f);
+            ImGui::PushStyleColor(ImGuiCol_Border, c.borderControl.u32());
+            if (ImGui::InputTextWithHint("##tag", "Untagged", tag, sizeof(tag))) e->tag = tag;
+            ImGui::SameLine(0.0f, 2.0f);
+            if (ImGui::ArrowButton("##tags", ImGuiDir_Down)) ImGui::OpenPopup("##tagMenu");
+            ImGui::PopStyleColor();
+            ImGui::PopStyleVar(2);
+            if (ImGui::BeginPopup("##tagMenu")) {
+                for (const char* t : {"", "Player", "Enemy", "Collectible", "Ground", "Hazard", "Goal", "MainCamera"})
+                    if (ImGui::Selectable(*t ? t : "Untagged", e->tag == t) && e->tag != t) {
+                        e->tag = t;
+                        ctx.commands->markEdit();
+                    }
+                ImGui::EndPopup();
+            }
+        }
         ImGui::SameLine(0.0f, 10.0f);
         const ImVec2 lp = ImGui::GetCursorScreenPos();
         ui::drawText(ImGui::GetWindowDrawList(), fonts().regular, m.fontUi + 0.5f,
                      {lp.x, IM_ROUND(lp.y + (m.inputHeight - ts.y) * 0.5f)}, c.textSecondary.u32(), "Layer");
         ImGui::SetCursorScreenPos({lp.x + 44.0f, lp.y});
+        ImGui::BeginDisabled();
         comboField("##layer", "Default", ImGui::GetContentRegionAvail().x);
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("Layers arrive with collision layers (M2)");
     }
     ImGui::Dummy({0, 6.0f});
     sectionDivider();
@@ -359,9 +384,8 @@ void InspectorPanel::draw(EditorContext& ctx) {
 
     if (e->meshRenderer) {
         static bool open = true;
-        bool enabled = true;
         bool remove = false;
-        if (componentHeader("mesh", open, &enabled, icons::kBox, c.iconDefault.u32(), "Mesh Renderer", nullptr, 0,
+        if (componentHeader("mesh", open, &e->meshRenderer->enabled, icons::kBox, c.iconDefault.u32(), "Mesh Renderer", nullptr, 0,
                             icons::kEllipsisVertical, &remove)) {
             scene::MeshRenderer& mr = *e->meshRenderer;
             const bool isModel = !mr.model.empty() || m_modelPicked;
@@ -399,10 +423,9 @@ void InspectorPanel::draw(EditorContext& ctx) {
     }
     if (e->sprite) {
         static bool open = true;
-        bool enabled = true;
         bool remove = false;
         scene::SpriteRenderer& sr = *e->sprite;
-        if (componentHeader("sprite", open, &enabled, icons::kSquare, c.iconDefault.u32(), "Sprite Renderer", nullptr, 0,
+        if (componentHeader("sprite", open, &e->sprite->enabled, icons::kSquare, c.iconDefault.u32(), "Sprite Renderer", nullptr, 0,
                             icons::kEllipsisVertical, &remove)) {
             assetField(ctx, "Texture", sr.texture, assets::AssetType::Texture);
             auto intRow = [&](const char* label, i32& v, i32 lo, i32 hi) {
@@ -438,10 +461,9 @@ void InspectorPanel::draw(EditorContext& ctx) {
     }
     if (e->tilemap) {
         static bool open = true;
-        bool enabled = true;
         bool remove = false;
         scene::Tilemap& tm = *e->tilemap;
-        if (componentHeader("tilemap", open, &enabled, icons::kGrid2x2, c.iconTerrain.u32(), "Tilemap", nullptr, 0,
+        if (componentHeader("tilemap", open, &e->tilemap->enabled, icons::kGrid2x2, c.iconTerrain.u32(), "Tilemap", nullptr, 0,
                             icons::kEllipsisVertical, &remove)) {
             if (assetField(ctx, "Tileset", tm.tileset, assets::AssetType::Texture) && ctx.textures) {
                 // 16 px tiles (the sample art); per-tileset tile size arrives with tileset assets.
@@ -535,10 +557,9 @@ void InspectorPanel::draw(EditorContext& ctx) {
     }
     if (e->rigidBody2D) {
         static bool open = true;
-        bool enabled = true;
         bool remove = false;
         scene::RigidBody2D& rb = *e->rigidBody2D;
-        if (componentHeader("rigidbody2d", open, &enabled, icons::kActivity, c.iconDefault.u32(), "Rigidbody 2D", nullptr,
+        if (componentHeader("rigidbody2d", open, &e->rigidBody2D->enabled, icons::kActivity, c.iconDefault.u32(), "Rigidbody 2D", nullptr,
                             0, icons::kEllipsisVertical, &remove)) {
             int type = static_cast<int>(rb.type);
             if (choice("Body Type", type, {"Static", "Kinematic", "Dynamic"}))
@@ -557,10 +578,9 @@ void InspectorPanel::draw(EditorContext& ctx) {
     }
     if (e->collider2D) {
         static bool open = true;
-        bool enabled = true;
         bool remove = false;
         scene::Collider2D& col = *e->collider2D;
-        if (componentHeader("collider2d", open, &enabled, icons::kShield, c.iconDefault.u32(),
+        if (componentHeader("collider2d", open, &e->collider2D->enabled, icons::kShield, c.iconDefault.u32(),
                             col.sensor ? "Trigger 2D" : "Collider 2D", nullptr, 0, icons::kEllipsisVertical, &remove)) {
             int shape = static_cast<int>(col.shape);
             if (choice("Shape", shape, {"Box", "Circle", "Capsule"})) col.shape = static_cast<scene::ColliderShape2D>(shape);
@@ -587,9 +607,8 @@ void InspectorPanel::draw(EditorContext& ctx) {
     }
     if (e->light) {
         static bool open = true;
-        bool enabled = true;
         bool remove = false;
-        if (componentHeader("light", open, &enabled, icons::kSun, c.iconLight.u32(), "Directional Light", nullptr, 0,
+        if (componentHeader("light", open, &e->light->enabled, icons::kSun, c.iconLight.u32(), "Directional Light", nullptr, 0,
                             icons::kEllipsisVertical, &remove)) {
             colorRow("Color", e->light->color);
             floatRow("Intensity", e->light->intensity, 0.02f, 0.0f, 20.0f, "%.2f");
@@ -603,9 +622,8 @@ void InspectorPanel::draw(EditorContext& ctx) {
     }
     if (e->camera) {
         static bool open = true;
-        bool enabled = true;
         bool remove = false;
-        if (componentHeader("camera", open, &enabled, icons::kVideo, c.iconCamera.u32(), "Camera", nullptr, 0,
+        if (componentHeader("camera", open, &e->camera->enabled, icons::kVideo, c.iconCamera.u32(), "Camera", nullptr, 0,
                             icons::kEllipsisVertical, &remove)) {
             floatRow("Field of View", e->camera->fovYDegrees, 0.2f, 10.0f, 150.0f, "%.1f");
             floatRow("Near", e->camera->nearPlane, 0.01f, 0.01f, 10.0f, "%.2f");
@@ -620,10 +638,9 @@ void InspectorPanel::draw(EditorContext& ctx) {
     }
     if (e->audioSource) {
         static bool open = true;
-        bool enabled = true;
         bool remove = false;
         scene::AudioSource& src = *e->audioSource;
-        if (componentHeader("audiosource", open, &enabled, icons::kVolume, c.iconDefault.u32(), "Audio Source", nullptr,
+        if (componentHeader("audiosource", open, &e->audioSource->enabled, icons::kVolume, c.iconDefault.u32(), "Audio Source", nullptr,
                             0, icons::kEllipsisVertical, &remove)) {
             assetField(ctx, "Clip", src.clip, assets::AssetType::Audio);
             floatRow("Volume", src.volume, 0.01f, 0.0f, 2.0f, "%.2f");
@@ -681,9 +698,8 @@ void InspectorPanel::draw(EditorContext& ctx) {
     }
     if (e->rotator) {
         static bool open = true;
-        bool enabled = true;
         bool remove = false;
-        if (componentHeader("rotator", open, &enabled, nullptr, 0, "Rotator", "C++", c.iconCpp.u32(),
+        if (componentHeader("rotator", open, &e->rotator->enabled, nullptr, 0, "Rotator", "C++", c.iconCpp.u32(),
                             icons::kEllipsisVertical, &remove)) {
             vec3Row("Axis", e->rotator->axis, 0.01f, "%.2f");
             floatRow("Speed (°/s)", e->rotator->degreesPerSecond, 0.5f, -720.0f, 720.0f, "%.1f");

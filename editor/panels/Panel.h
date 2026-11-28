@@ -16,6 +16,7 @@ struct HeaderAction {
     const char* icon;
     const char* tooltip;
     bool active = false;
+    bool disabled = false; // drawn faint; tooltip explains when it arrives
 };
 
 // Base class for dockable panels. Each panel is a Dear ImGui window whose

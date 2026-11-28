@@ -368,3 +368,22 @@ a drag and drop), so this lands in M1 rather than M2:
 * Sandbox scenes: `Scenes/Main.scene` (start scene) and `Scenes/Showcase3D.scene` (the 3D content moved
   out of the 2D demo). `ayana-editor --write-sample-scenes` regenerates them from `SampleScenes.cpp`.
 * Every component got an `enabled` flag and entities a `tag` in this format version (used from step 9c).
+
+## D-026 No control without behavior (2026-11-28, step 9c)
+
+Rule from now on: a control either works or is drawn disabled with a tooltip saying when it arrives.
+Wired in 9c:
+* Component enable checkboxes (rendering, physics, cameras, rotators, audio and scripts honor `enabled`; a
+  disabled Rigidbody 2D with a collider becomes static). Entity tags (Inspector field with common tags; Lua
+  `e.tag`, `scene.find_tag`, `scene.find_all`). Layer stays disabled until collision layers (M2).
+* Hierarchy filter: words match names, `t:<component>` (sprite, tilemap, mesh, model, light, camera,
+  rigidbody, collider, trigger, script, audio, rotator), `tag:<tag>`; all terms must match.
+* Snap chip in both views: on/off, move / rotate / scale steps; Ctrl inverts while dragging.
+* Assets: Import (native dialog, copies files in), Show in Finder, Open in Default App, Rename, Delete
+  (Trash on macOS; elsewhere a permanent delete after a warning), New Folder / Scene / Lua Script,
+  Reimport, Reimport All, Refresh; also in the Assets menu. Renaming doesn't update references (paths)
+  until M2's asset IDs.
+* Run > Simulate Physics (Play without scripts), Run > Hot Reload Scripts. Help > Documentation and
+  Scripting API open the docs. The status bar shows the real shader pipeline count.
+* Disabled with a tooltip: the Rect tool, "Keep selected changes", the Scene panel's Maximize button,
+  the Layer field. Removed: "Visual Script Graph" (not in any milestone).

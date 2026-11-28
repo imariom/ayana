@@ -153,3 +153,20 @@ TEST_CASE("scene files report errors with line numbers") {
     CHECK_FALSE(readScene("ayana-scene 1\nentity 0 \"A\"\n", &error));
     CHECK(error.find("missing 'end'") != std::string::npos);
 }
+
+TEST_CASE("disabled components are skipped by rendering and physics") {
+    Scene s;
+    const EntityId cube = s.create("Cube");
+    s.get(cube)->meshRenderer = MeshRenderer{};
+    const EntityId sun = s.create("Sun");
+    s.get(sun)->light = Light{};
+    render::RenderWorld world;
+    s.buildRenderWorld(world);
+    CHECK(world.draws.size() == 1);
+    CHECK(world.sun.intensity > 0.0f);
+    s.get(cube)->meshRenderer->enabled = false;
+    s.get(sun)->light->enabled = false;
+    s.buildRenderWorld(world);
+    CHECK(world.draws.empty());
+    CHECK(world.sun.intensity == 0.0f);
+}

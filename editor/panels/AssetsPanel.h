@@ -28,6 +28,13 @@ private:
                        bool hasChildren, const char* icon, ImU32 iconColor);
     void drawBreadcrumb(EditorContext& ctx);
     void drawContents(EditorContext& ctx);
+    void itemContextMenu(EditorContext& ctx, const assets::AssetInfo& asset);
+    void drawDialogs(EditorContext& ctx);
+    static const char* revealLabel();
+    static void report(const std::string& error);
+    std::string m_renameTarget, m_deleteTarget;
+    char m_nameBuf[128] = {};
+    bool m_openRename = false, m_openDelete = false;
 
     std::string m_folder;         // current folder ("" = Assets root)
     std::string m_selected;       // selected asset path

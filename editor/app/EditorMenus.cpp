@@ -92,10 +92,21 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                  item("Find in Scene...", "Mod+F", [this] { m_ctx.findRequest = true; }, editing),
                  item("Search...", "Mod+K", [this] { m_focusSearch = true; })}));
     // Assets
-    menus.push_back(submenu("Assets", {later("Import...", "Mod+I"), later("Reimport"), later("Reimport All"), sep(),
-                                       later("Create Material"), later("Create Prefab"), later("Create Scene"), sep(),
-                                       later(mac ? "Show in Finder" : "Show in Explorer"),
-                                       later("Find References", "Shift+F12"), sep(), later("Refresh", "Mod+R")}));
+    auto haveProject = [this] { return m_assets.isOpen(); };
+    auto haveSelection = [this] { return m_assets.isOpen() && !m_ctx.selectedAsset.empty(); };
+    menus.push_back(submenu(
+        "Assets",
+        {item("Import...", "Mod+I", [this] { m_ctx.assetOps.importFiles(m_ctx.currentAssetFolder); }, haveProject),
+         item("Reimport", {}, [this] { m_ctx.assetOps.reimport(m_ctx.selectedAsset); }, haveSelection),
+         item("Reimport All", {}, [this] { m_ctx.assetOps.reimport({}); }, haveProject), sep(),
+         later("Create Material"), later("Create Prefab"),
+         item("Create Scene", {}, [this] { m_ctx.assetOps.newScene(m_ctx.currentAssetFolder); }, haveProject),
+         item("Create Lua Script", {}, [this] { m_ctx.assetOps.newScript({}); }, haveProject), sep(),
+         item(mac ? "Show in Finder" : "Show in Explorer", {},
+              [this] { m_ctx.assetOps.reveal(m_ctx.selectedAsset.empty() ? m_ctx.currentAssetFolder : m_ctx.selectedAsset); },
+              haveProject),
+         later("Find References", "Shift+F12"), sep(),
+         item("Refresh", "Mod+R", [this] { m_ctx.assetOps.refresh(); }, haveProject)}));
     // Create
     menus.push_back(submenu("Create", createMenuItems(false)));
     // View
@@ -129,7 +140,10 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                                          [this] { return m_ctx.playing; }, [this] { return m_ctx.paused; }),
                                     item("Step Frame", "Mod+Alt+P", [this] { stepFrame(); }),
                                     sep(), later("Play From Camera"), later("Play on Device"), sep(),
-                                    later("Simulate Physics"), later("Hot Reload Scripts"), sep(),
+                                    item("Simulate Physics", {}, [this] { play(false); }, [this] { return !m_ctx.playing; }),
+                                    item("Hot Reload Scripts", {}, [this] { m_scripts.reloadAll(); },
+                                         [this] { return m_ctx.playing && !m_ctx.simulating; }),
+                                    sep(),
                                     later("Attach Debugger", "F5")}));
     // Build
     menus.push_back(submenu("Build", {item("Build & Run", "Mod+B",
@@ -148,7 +162,17 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
     }
     // Help
     {
-        std::vector<MenuItem> help = {later("Documentation", "F1"), later("Scripting API"), later("Search Docs..."), sep(),
+        auto doc = [this](const char* file) {
+            return [this, file] {
+#ifdef AYANA_SOURCE_DIR
+                m_platform->openUrl(std::string("file://") + AYANA_SOURCE_DIR + "/" + file);
+#else
+                (void)file;
+#endif
+            };
+        };
+        std::vector<MenuItem> help = {item("Documentation", "F1", doc("README.md")),
+                                      item("Scripting API", {}, doc("docs/SCRIPTING.md")), later("Search Docs..."), sep(),
                                       later("What's New"), later("Sample Projects"), later("Report a Bug..."), sep(),
                                       later("Check for Updates")};
         if (!mac) help.push_back(item("About Ayana", {}, [this] { showAbout(); }));
@@ -184,8 +208,7 @@ std::vector<MenuItem> EditorApp::createMenuItems(bool asChild) {
                                             e->script = scene::LuaScript{path, true};
                                         }
                                     }),
-                               later("C++ Component"), sep(),
-                               later("Visual Script Graph"), later("Shader (Slang)")})};
+                               later("C++ Component"), sep(), later("Shader (Slang)")})};
 }
 
 // View > Layout: the presets (Alt/Option + 1..5), the user's saved layouts, and layout commands.

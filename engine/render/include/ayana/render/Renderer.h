@@ -7,6 +7,7 @@
 #include "ayana/rhi/Device.h"
 
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace ayana::render {
@@ -22,6 +23,8 @@ struct RenderStats {
 //   2D: HDR pass: clear -> sprites -> 2D grid, then sRGB encode only (pixel-exact colors).
 class Renderer {
 public:
+    // Pipelines built from the embedded shaders: (ready, total). For the editor's status bar.
+    std::pair<u32, u32> pipelineStatus() const;
     // outputFormat: format of the textures passed to render() (UNORM, non-sRGB).
     bool init(rhi::Device& device, rhi::Format outputFormat);
     void shutdown();

@@ -60,6 +60,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-edit") o.debugEdit = true;
         else if (a == "--debug-layouts") o.debugLayouts = true;
         else if (a == "--debug-scene-io") o.debugSceneIo = true;
+        else if (a == "--debug-assets") o.debugAssets = true;
         else if (a == "--debug-topbar-level") o.debugTopBarLevel = std::atoi(next());
         else if (a == "--project") o.projectPath = next();
         else if (a == "--assets-folder") o.assetsFolder = next();
@@ -191,6 +192,7 @@ bool EditorApp::init() {
     m_ctx.resetLayout = [this] { requestLayout(m_currentLayout); };
     m_ctx.requestQuit = [this] { requestQuit(); };
     m_ctx.openSceneAsset = [this](const std::string& asset) { openScene(m_assets.absolutePath(asset).string()); };
+    installAssetOps();
     for (const scene::Entity& e : m_scene.entities())
         if (e.meshRenderer) {
             m_ctx.selected = e.id; // the first mesh (the demo cube)
@@ -338,7 +340,10 @@ void EditorApp::pollAssets(f32 dt) {
     m_assetPollTimer += dt;
     if (m_assetPollTimer < 0.5) return;
     m_assetPollTimer = 0.0;
-    const auto changes = m_assets.refresh();
+    applyAssetChanges(m_assets.refresh());
+}
+
+void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& changes) {
     if (changes.empty()) return;
     for (const assets::AssetChange& c : changes) {
         const char* what = c.kind == assets::AssetChange::Kind::Added      ? "added"
@@ -461,6 +466,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugEdit) debugEdit(m_timer.frameIndex());
     if (m_options.debugLayouts) debugLayouts(m_timer.frameIndex());
     if (m_options.debugSceneIo) debugSceneIo(m_timer.frameIndex());
+    if (m_options.debugAssets) debugAssets(m_timer.frameIndex());
     ImGui::NewFrame();
     drawUi();
     m_commands.endFrame();
@@ -562,12 +568,15 @@ void EditorApp::renderFrame() {
 
 // --- UI ---------------------------------------------------------------------------------------
 
-void EditorApp::play() {
+void EditorApp::play(bool runScripts) {
     if (m_ctx.playing) return;
     m_sceneBeforePlay = m_scene; // the scene is plain data: a copy is the snapshot
     m_physics.start(m_scene);
-    m_scripts.init(m_scene, &m_physics, &m_input, scriptLoader(), m_audio.initialized() ? &m_audio : nullptr);
-    m_scripts.startScripts();
+    m_ctx.simulating = !runScripts;
+    if (runScripts) {
+        m_scripts.init(m_scene, &m_physics, &m_input, scriptLoader(), m_audio.initialized() ? &m_audio : nullptr);
+        m_scripts.startScripts();
+    }
     m_ctx.playing = true;
     m_ctx.paused = false;
     log::info("Play");
@@ -635,7 +644,7 @@ void EditorApp::drawPlayBanner() {
         dl->AddCircleFilled({p0.x + 18.0f, cy}, 4.5f, c.playTint.u32());
         ImFont* f = fonts().regular;
         const float fs = m.fontUi + 0.5f;
-        const char* state = m_ctx.paused ? "Paused" : "Playing";
+        const char* state = m_ctx.paused ? "Paused" : m_ctx.simulating ? "Simulating physics" : "Playing";
         const ImVec2 ss = ui::textSize(fonts().semibold, fs, state);
         ui::drawText(dl, fonts().semibold, fs, {p0.x + 32.0f, IM_ROUND(cy - ss.y * 0.5f)}, c.playTint.u32(), state);
         const char* msg = "Edits made now are discarded on Stop.";
@@ -644,9 +653,10 @@ void EditorApp::drawPlayBanner() {
         const char* keep = "Keep selected changes";
         const ImVec2 ks = ui::textSize(fonts().semibold, fs, keep);
         ImGui::SetCursorScreenPos({p1.x - ks.x - 16.0f, IM_ROUND(cy - ks.y * 0.5f)});
-        if (ImGui::InvisibleButton("##keep", ks)) log::info("Keeping changes made in Play mode arrives with undo/serialization (M2)");
+        ImGui::InvisibleButton("##keep", ks); // not implemented yet: shown faint, explained on hover
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Keeping changes made in Play mode arrives with M2's undo system");
         ui::drawText(dl, fonts().semibold, fs, {p1.x - ks.x - 16.0f, IM_ROUND(cy - ks.y * 0.5f)},
-                     ImGui::IsItemHovered() ? c.textPrimary.u32() : c.playTint.u32(), keep);
+                     c.playTint.withAlpha(0.45f).u32(), keep);
     }
     ImGui::End();
 }
@@ -686,11 +696,16 @@ void EditorApp::drawStatusBar() {
         dl->AddCircleFilled({x + 4.0f, cy}, 5.0f, c.statusOk.u32());
         x += 18.0f;
         x += textAt(x, "Ready", c.textPrimary.u32()) + 24.0f;
-        ui::drawIcon(dl, icons::kLoaderCircle, {x + 7.0f, cy}, m.iconSize - 1.0f, c.textSecondary.u32());
+        // Shader pipelines (compiled from the embedded Slang output at startup).
+        const auto [ready, total] = m_renderer.pipelineStatus();
+        ui::drawIcon(dl, ready == total ? icons::kCheck : icons::kLoaderCircle, {x + 7.0f, cy}, m.iconSize - 1.0f,
+                     ready == total ? c.statusOk.u32() : c.textSecondary.u32());
         x += 24.0f;
-        x += textAt(x, "Shaders compiled 4/4", c.textPrimary.u32()) + 14.0f;
+        x += textAt(x, std::format("Shaders {}/{}", ready, total), ready == total ? c.textPrimary.u32() : c.statusError.u32()) +
+             14.0f;
+        const float fill = total ? m.progressWidth * static_cast<float>(ready) / static_cast<float>(total) : 0.0f;
         dl->AddRectFilled({x, cy - 2.5f}, {x + m.progressWidth, cy + 2.5f}, c.bgBadge.u32(), m.radiusSmall);
-        dl->AddRectFilled({x, cy - 2.5f}, {x + m.progressWidth, cy + 2.5f}, c.accent.u32(), m.radiusSmall);
+        dl->AddRectFilled({x, cy - 2.5f}, {x + fill, cy + 2.5f}, c.accent.u32(), m.radiusSmall);
 
         // Right: git · memory · version (1px dividers)
         const GitStatus::Info gi = m_git.info();

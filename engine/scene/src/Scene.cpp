@@ -210,7 +210,7 @@ void Scene::update(float dt) {
     for (Entity& e : m_entities)
         if (e.sprite && e.sprite->fps > 0.0f) e.sprite->time += dt;
     for (Entity& e : m_entities) {
-        if (!e.rotator || !isActiveInHierarchy(e.id)) continue;
+        if (!e.rotator || !e.rotator->enabled || !isActiveInHierarchy(e.id)) continue;
         const quat delta = quat::fromAxisAngle(e.rotator->axis, radians(e.rotator->degreesPerSecond) * dt);
         e.transform.rotation = normalize(delta * e.transform.rotation);
     }
@@ -221,7 +221,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
     bool haveSun = false;
     for (const Entity& e : m_entities) {
         if (!isActiveInHierarchy(e.id)) continue;
-        if (e.sprite && textures) {
+        if (e.sprite && e.sprite->enabled && textures) {
             const SpriteRenderer& s = *e.sprite;
             const render::CachedTexture* tex = textures->get(s.texture);
             if (tex && !tex->failed) {
@@ -245,7 +245,9 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                 out.sprites.push_back(d);
             }
         }
-        if (e.meshRenderer && e.meshRenderer->model.empty()) {
+        if (e.meshRenderer && !e.meshRenderer->enabled) {
+            // disabled: draws nothing
+        } else if (e.meshRenderer && e.meshRenderer->model.empty()) {
             out.draws.push_back({e.meshRenderer->mesh, nullptr, worldMatrix(e.id), e.meshRenderer->material});
         } else if (e.meshRenderer && models) {
             const render::CachedModel* model = models->get(e.meshRenderer->model);
@@ -259,7 +261,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                 }
             }
         }
-        if (e.tilemap && textures) {
+        if (e.tilemap && e.tilemap->enabled && textures) {
             const Tilemap& tm = *e.tilemap;
             const render::CachedTexture* tex = textures->get(tm.tileset);
             if (tex && !tex->failed && tm.columns > 0 && tm.rows > 0) {
@@ -287,7 +289,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                 }
             }
         }
-        if (e.light && !haveSun) {
+        if (e.light && e.light->enabled && !haveSun) {
             const mat4 w = worldMatrix(e.id);
             out.sun.direction = normalize(transformDir(w, {0.0f, 0.0f, -1.0f}));
             out.sun.color = e.light->color;
@@ -300,7 +302,9 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
 
 bool Scene::applyMainCamera(render::Camera& camera) const {
     for (const Entity& e : m_entities) {
-        if (!e.camera) continue;
+        if (!e.camera || !e.camera->enabled || !isActiveInHierarchy(e.id) ||
+            e.camera->mode != CameraComponent::Mode::Perspective)
+            continue;
         const mat4 w = worldMatrix(e.id);
         camera.position = transformPoint(w, {0, 0, 0});
         const vec3 fwd = normalize(transformDir(w, {0, 0, -1}));

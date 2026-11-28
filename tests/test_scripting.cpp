@@ -219,3 +219,19 @@ TEST_CASE("audio sources start on play and scripts control them") {
     lua.execute("scene.find('Music'):destroy()");
     CHECK(sound.activeVoices() == 2); // destroying an object stops its source
 }
+
+TEST_CASE("tags: get, set, find_tag and find_all") {
+    Scene s;
+    const EntityId a = s.create("A");
+    s.get(a)->tag = "Coin";
+    s.create("B");
+    const EntityId c = s.create("C");
+    s.get(c)->tag = "Coin";
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, {});
+    CHECK(lua.execute("#scene.find_all('Coin')").text == "2");
+    CHECK(lua.execute("scene.find_tag('Coin').name").text == "A");
+    CHECK(lua.execute("scene.find_tag('Nope')").text == "nil");
+    lua.execute("scene.find('B').tag = 'Coin'");
+    CHECK(lua.execute("#scene.find_all('Coin')").text == "3");
+}

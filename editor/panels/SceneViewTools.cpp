@@ -26,9 +26,6 @@ using math::vec3;
 
 namespace {
 
-constexpr float kSnapMove = 0.5f;
-constexpr float kSnapAngle = math::kPi / 12.0f; // 15 degrees
-constexpr float kSnapScale = 0.1f;
 
 enum Tool : int { kSelect = 0, kMove = 1, kRotate = 2, kScale = 3, kRect = 4 };
 
@@ -167,7 +164,7 @@ void SceneViewPanel::handleShortcuts(EditorContext& ctx) {
     if (ctx.playing) return; // keys belong to the game while playing
     if (ImGui::IsMouseDown(ImGuiMouseButton_Right) || ImGui::IsMouseDown(ImGuiMouseButton_Middle)) return;
     const std::pair<ImGuiKey, int> keys[] = {
-        {ImGuiKey_Q, kSelect}, {ImGuiKey_W, kMove}, {ImGuiKey_E, kRotate}, {ImGuiKey_R, kScale}, {ImGuiKey_T, kRect}};
+        {ImGuiKey_Q, kSelect}, {ImGuiKey_W, kMove}, {ImGuiKey_E, kRotate}, {ImGuiKey_R, kScale}};
     for (auto [key, tool] : keys) {
         if (!ImGui::IsKeyPressed(key, false)) continue;
         ctx.activeTool = tool;
@@ -315,7 +312,7 @@ void SceneViewPanel::handlePicking(EditorContext& ctx, ImVec2 min, ImVec2 max, b
     }
     if (!ImGui::IsMouseDragging(ImGuiMouseButton_Left, 3.0f)) return;
     vec2 target = mouseWorld2D(ctx, v, mouse) - m_freeOffset;
-    if (ImGui::GetIO().KeyCtrl) target = {snap(target.x, kSnapMove), snap(target.y, kSnapMove)};
+    if (ctx.snapEnabled != ImGui::GetIO().KeyCtrl) target = {snap(target.x, ctx.snapMove), snap(target.y, ctx.snapMove)};
     const vec3 current = ctx.scene->worldMatrix(e->id).cols[3].xyz();
     if (std::abs(current.x - target.x) < 1e-5f && std::abs(current.y - target.y) < 1e-5f) return;
     setWorldPosition(*ctx.scene, *e, {target.x, target.y, current.z});
@@ -424,7 +421,10 @@ bool SceneViewPanel::drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 m
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
             m_gizmoPart = -1;
         } else {
-            const bool snapping = ImGui::GetIO().KeyCtrl;
+            const bool snapping = ctx.snapEnabled != ImGui::GetIO().KeyCtrl; // Ctrl inverts the Snap setting
+            const float kSnapMove = ctx.snapMove;
+            const float kSnapAngle = math::radians(ctx.snapAngleDegrees);
+            const float kSnapScale = ctx.snapScale;
             const int part = m_gizmoPart;
             const scene::Transform before = e->transform;
             if (mode == kMove) {

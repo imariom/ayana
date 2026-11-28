@@ -53,6 +53,8 @@ public:
     void dispatchPhysicsEvents();
     // Reloads a changed script file in every instance that uses it (state kept).
     void reload(const std::string& path);
+    // Reloads every script file in use.
+    void reloadAll();
 
     // When false, input.* reports nothing (e.g. while typing in an editor field).
     void setInputEnabled(bool enabled);

@@ -56,8 +56,13 @@ struct EditorContext {
     bool flying = false;
     bool playing = false;   // Play mode: scene copied, physics running; Stop restores the copy
     bool paused = false;
+    bool simulating = false; // Play without scripts (Run > Simulate Physics)
     bool showGrid = true;
     bool showColliders = true;
+    bool snapEnabled = false;      // gizmo snapping (Ctrl inverts while dragging)
+    float snapMove = 0.5f;         // world units
+    float snapAngleDegrees = 15.0f;
+    float snapScale = 0.1f;
     int activeTool = 0; // 3D: Select, Move, Rotate, Scale, Rect
     int tileTool = 0;   // 2D: Select, Brush, Rect, Fill, Eraser, Picker (see TileTool)
     i32 brushTile = 0;  // tile index the brush, rect and fill tools paint
@@ -76,6 +81,23 @@ struct EditorContext {
     render::ModelCache* models = nullptr;
     audio::AudioEngine* audio = nullptr;   // previews in the editor; Play mode sounds
     std::string assetsFolderRequest; // folder the Assets panel should show next (consumed by the panel)
+    std::string selectedAsset;       // the Assets panel's selection (asset path), for the Assets menu
+    std::string currentAssetFolder;  // the folder the Assets panel shows ("" = root)
+
+    // Asset file operations (EditorApp, AssetOps.cpp). Paths are asset paths
+    // relative to the Assets folder; functions return an error message or "".
+    struct AssetOps {
+        std::function<void(const std::string& folder)> importFiles; // native dialog, copies into `folder`
+        std::function<void(const std::string& path)> reveal;        // Finder / Explorer
+        std::function<void(const std::string& path)> openExternally;
+        std::function<std::string(const std::string& path, const std::string& newName)> rename;
+        std::function<std::string(const std::string& path)> remove;  // Trash where available
+        std::function<std::string(const std::string& folder)> newFolder;
+        std::function<std::string(const std::string& folder)> newScene;
+        std::function<std::string(const std::string& folder)> newScript;
+        std::function<void(const std::string& path)> reimport;      // "" = everything
+        std::function<void()> refresh;
+    } assetOps;
 
     std::string projectName = "Untitled";
     std::string sceneFile = "Main.scene";

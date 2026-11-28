@@ -59,6 +59,7 @@ struct EditorOptions {
                                          // (the Windows / Linux top bar; default there)
     std::string layout;                  // --layout <name>: start with this layout preset
     bool debugEdit = false;              // --debug-edit: scripted picking, gizmo drags, undo, edit commands
+    bool debugAssets = false;            // --debug-assets: new folder, rename, new scene, open (use a project copy)
     bool debugSceneIo = false;           // --debug-scene-io: edit, save to a temp file, reopen, compare
     bool debugLayouts = false;           // --debug-layouts: panel toggles, presets, save / load a layout
     int debugTopBarLevel = -1;           // --debug-topbar-level <0..3>: force a responsive level (screenshots)
@@ -97,7 +98,7 @@ private:
     void renderFrame();
     void renderThumbnails(rhi::CommandList& cmd);
     void updateWindowMinimumSize(ImVec2 dockMin);
-    void play();
+    void play(bool runScripts = true); // false: Run > Simulate Physics
     void stop();
     void togglePause();
     void stepFrame();
@@ -105,12 +106,15 @@ private:
     void drawPlayFrame();
     void openProject();
     void pollAssets(f32 dt);
+    void applyAssetChanges(const std::vector<assets::AssetChange>& changes); // reload caches, scripts, audio
+    void installAssetOps(); // AssetOps.cpp: Import, Rename, Delete, Show in Finder, ... for the panels
     void logDockSizes() const;
     void debugDragSplitter(u64 frame);
     void debugPlay(u64 frame);
     void debugEdit(u64 frame);
     void debugLayouts(u64 frame);
     void debugSceneIo(u64 frame);
+    void debugAssets(u64 frame);
     void debugPaint(u64 frame);
     void applyTheme(ThemeMode mode);
     std::vector<platform::MenuItem> buildMenuModel();

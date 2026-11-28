@@ -135,12 +135,14 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
             for (int i = 0; i < static_cast<int>(actions.size()); ++i, x += size) {
                 const HeaderAction& a = actions[static_cast<std::size_t>(i)];
                 const ImRect br({x, y}, {x + size, y + size});
-                const bool hover = headerHoverable && br.Contains(mouse);
+                const bool over = headerHoverable && br.Contains(mouse);
+                const bool hover = over && !a.disabled;
                 if (a.active) dl->AddRectFilled(br.Min, br.Max, c.bgSelected.u32(), m.radiusInput);
                 else if (hover) dl->AddRectFilled(br.Min, br.Max, c.bgHover.u32(), m.radiusInput);
-                ui::drawIcon(dl, a.icon, br.GetCenter(), m.iconSize, hover ? c.textPrimary.u32() : c.iconDefault.u32());
-                if (hover) ImGui::SetTooltip("%s", a.tooltip);
-                if (clickedIn(br, headerHoverable)) active->onHeaderAction(ctx, i);
+                ui::drawIcon(dl, a.icon, br.GetCenter(), m.iconSize,
+                             a.disabled ? c.textFaint.u32() : hover ? c.textPrimary.u32() : c.iconDefault.u32());
+                if (over) ImGui::SetTooltip("%s", a.tooltip);
+                if (!a.disabled && clickedIn(br, headerHoverable)) active->onHeaderAction(ctx, i);
             }
         }
     }

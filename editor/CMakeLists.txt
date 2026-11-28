@@ -19,6 +19,7 @@ ayana_disable_warnings(ayana_imgui)
 # --- Editor executable ------------------------------------------------------------
 add_executable(ayana-editor
     app/main.cpp
+    app/AssetOps.cpp
     app/DockChrome.cpp
     app/DockConstraints.cpp
     app/EditorApp.cpp
@@ -44,7 +45,8 @@ if(APPLE)
 endif()
 target_link_libraries(ayana-editor PRIVATE ayana::scene ayana::scripting ayana::audio ayana::assets ayana_imgui SDL3::SDL3-static)
 # The editor opens this project when no --project is given.
-target_compile_definitions(ayana-editor PRIVATE AYANA_DEFAULT_PROJECT="${PROJECT_SOURCE_DIR}/samples/Sandbox")
+target_compile_definitions(ayana-editor PRIVATE AYANA_DEFAULT_PROJECT="${PROJECT_SOURCE_DIR}/samples/Sandbox"
+                                               AYANA_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 ayana_link_backends(ayana-editor)
 ayana_set_warnings(ayana-editor)
 

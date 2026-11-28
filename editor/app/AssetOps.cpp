@@ -1,0 +1,169 @@
+// File operations on the project's Assets folder, offered to the panels through
+// EditorContext::assetOps (Assets panel context menus, the Assets menu, Import).
+
+#include "EditorApp.h"
+
+#include <ayana/core/Log.h>
+#include <ayana/scene/SceneFile.h>
+
+#include <filesystem>
+#include <fstream>
+
+namespace ayana::editor {
+
+namespace fs = std::filesystem;
+
+namespace {
+
+// "name", "name 1", "name 2", ... that doesn't exist in `dir` (with `ext`).
+fs::path uniquePath(const fs::path& dir, const std::string& stem, const std::string& ext) {
+    fs::path p = dir / (stem + ext);
+    for (int i = 1; fs::exists(p); ++i) p = dir / (stem + " " + std::to_string(i) + ext);
+    return p;
+}
+
+std::string relativeTo(const fs::path& root, const fs::path& p) {
+    std::error_code ec;
+    return fs::relative(p, root, ec).generic_string();
+}
+
+} // namespace
+
+void EditorApp::debugAssets(u64 frame) {
+    EditorContext::AssetOps& ops = m_ctx.assetOps;
+    auto exists = [this](const char* p) { return m_assets.find(p) ? "yes" : "no"; };
+    switch (frame) {
+    case 10: log::info("assets: new folder -> '{}', exists {}", ops.newFolder(""), exists("New Folder")); break;
+    case 11:
+        log::info("assets: rename -> '{}', 'Tmp Folder' {}, 'New Folder' {}", ops.rename("New Folder", "Tmp Folder"),
+                  exists("Tmp Folder"), exists("New Folder"));
+        break;
+    case 12:
+        log::info("assets: new scene -> '{}', 'Tmp Folder/New Scene.scene' {}", ops.newScene("Tmp Folder"),
+                  exists("Tmp Folder/New Scene.scene"));
+        break;
+    case 13: m_ctx.openSceneAsset("Tmp Folder/New Scene.scene"); break;
+    case 14: log::info("assets: opened '{}' with {} entities", m_ctx.sceneFile, m_scene.size()); break;
+    case 15: ops.reimport({}); break;
+    case 16: {
+        std::error_code ec;
+        fs::remove_all(m_assets.absolutePath("Tmp Folder"), ec);
+        ops.refresh();
+        log::info("assets: cleaned up, 'Tmp Folder' {}", exists("Tmp Folder"));
+        break;
+    }
+    default: break;
+    }
+}
+
+void EditorApp::installAssetOps() {
+    EditorContext::AssetOps& ops = m_ctx.assetOps;
+
+    ops.refresh = [this] {
+        if (m_assets.isOpen()) applyAssetChanges(m_assets.refresh());
+    };
+
+    ops.importFiles = [this](const std::string& folder) {
+        if (!m_assets.isOpen()) return;
+        const fs::path dest = m_assets.absolutePath(folder);
+        m_platform->showOpenFileDialog(m_window.get(), {}, {}, true, [this, dest](std::vector<std::string> paths) {
+            int copied = 0;
+            for (const std::string& src : paths) {
+                const fs::path from(src);
+                const fs::path to = uniquePath(dest, from.stem().string(), from.extension().string());
+                std::error_code ec;
+                fs::copy(from, to, fs::copy_options::recursive, ec);
+                if (ec) log::error("Import {}: {}", src, ec.message());
+                else ++copied;
+            }
+            if (copied) log::info("Imported {} file(s) into {}", copied, relativeTo(m_assets.root(), dest));
+            applyAssetChanges(m_assets.refresh());
+        });
+    };
+
+    ops.reveal = [this](const std::string& path) {
+        if (m_assets.isOpen()) m_platform->revealInFileManager(m_assets.absolutePath(path).string());
+    };
+
+    ops.openExternally = [this](const std::string& path) {
+        if (!m_assets.isOpen()) return;
+        const std::string url = "file://" + m_assets.absolutePath(path).string();
+        if (!m_platform->openUrl(url)) log::error("Couldn't open {}", path);
+    };
+
+    ops.rename = [this](const std::string& path, const std::string& newName) -> std::string {
+        if (!m_assets.isOpen() || path.empty()) return "nothing to rename";
+        if (newName.empty() || newName.find_first_of("/\\:") != std::string::npos) return "invalid name";
+        const fs::path from = m_assets.absolutePath(path);
+        fs::path to = from.parent_path() / newName;
+        if (!fs::is_directory(from) && to.extension().empty()) to += from.extension(); // keep the extension
+        if (fs::exists(to)) return "a file with that name already exists";
+        std::error_code ec;
+        fs::rename(from, to, ec);
+        if (ec) return ec.message();
+        log::info("Renamed {} to {} (references in scenes are not updated until M2)", path, to.filename().string());
+        if (m_scenePath == from.string()) {
+            m_scenePath = to.string();
+            updateWindowTitle();
+        }
+        applyAssetChanges(m_assets.refresh());
+        return {};
+    };
+
+    ops.remove = [this](const std::string& path) -> std::string {
+        if (!m_assets.isOpen() || path.empty()) return "nothing to delete";
+        const fs::path p = m_assets.absolutePath(path);
+        if (!m_platform->moveToTrash(p.string())) {
+            std::error_code ec;
+            fs::remove_all(p, ec); // no Trash on this platform: the dialog said it's permanent
+            if (ec) return ec.message();
+        }
+        log::info("Deleted {}", path);
+        applyAssetChanges(m_assets.refresh());
+        return {};
+    };
+
+    ops.newFolder = [this](const std::string& folder) -> std::string {
+        if (!m_assets.isOpen()) return "no project";
+        const fs::path p = uniquePath(m_assets.absolutePath(folder), "New Folder", "");
+        std::error_code ec;
+        fs::create_directory(p, ec);
+        if (ec) return ec.message();
+        applyAssetChanges(m_assets.refresh());
+        return {};
+    };
+
+    ops.newScene = [this](const std::string& folder) -> std::string {
+        if (!m_assets.isOpen()) return "no project";
+        const fs::path p = uniquePath(m_assets.absolutePath(folder), "New Scene", ".scene");
+        scene::Scene s(p.stem().string());
+        const scene::EntityId cam = s.create("Main Camera");
+        s.get(cam)->camera = scene::CameraComponent{};
+        s.get(cam)->transform.position = {0.0f, 1.0f, 6.0f};
+        const scene::EntityId sun = s.create("Directional Light");
+        s.get(sun)->light = scene::Light{};
+        std::string error;
+        if (!scene::saveSceneFile(s, p, &error)) return error;
+        log::info("Created {}", relativeTo(m_assets.root(), p));
+        applyAssetChanges(m_assets.refresh());
+        return {};
+    };
+
+    ops.newScript = [this](const std::string& folder) -> std::string {
+        (void)folder; // scripts go to Scripts/ (createScriptAsset)
+        return createScriptAsset("NewScript").empty() ? "couldn't create the script" : "";
+    };
+
+    ops.reimport = [this](const std::string& path) {
+        if (!m_assets.isOpen()) return;
+        // Pretend the files changed on disk: caches reload, scripts and sounds refresh.
+        std::vector<assets::AssetChange> changes;
+        for (const assets::AssetInfo* a : m_assets.all())
+            if (a->type != assets::AssetType::Folder && (path.empty() || a->path == path || a->path.rfind(path + "/", 0) == 0))
+                changes.push_back({assets::AssetChange::Kind::Modified, a->path, a->type});
+        applyAssetChanges(changes);
+        log::info("Reimported {} asset(s)", changes.size());
+    };
+}
+
+} // namespace ayana::editor

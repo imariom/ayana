@@ -14,6 +14,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <sstream>
 #include <string>
 
 namespace ayana::editor {
@@ -54,16 +55,53 @@ void HierarchyPanel::onHeaderAction(EditorContext&, int index) {
     if (index == 1) m_showMoreMenu = true;
 }
 
+namespace {
+
+std::string lower(std::string v) {
+    std::transform(v.begin(), v.end(), v.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    return v;
+}
+
+bool hasComponent(const scene::Entity& e, const std::string& type) {
+    if (type == "camera") return e.camera.has_value();
+    if (type == "light") return e.light.has_value();
+    if (type == "mesh") return e.meshRenderer.has_value();
+    if (type == "model") return e.meshRenderer && !e.meshRenderer->model.empty();
+    if (type == "sprite") return e.sprite.has_value();
+    if (type == "tilemap") return e.tilemap.has_value();
+    if (type == "rigidbody" || type == "body") return e.rigidBody2D.has_value();
+    if (type == "collider") return e.collider2D.has_value();
+    if (type == "trigger") return e.collider2D && e.collider2D->sensor;
+    if (type == "script" || type == "lua") return e.script.has_value();
+    if (type == "audio") return e.audioSource.has_value();
+    if (type == "rotator") return e.rotator.has_value();
+    return false;
+}
+
+// Filter syntax: words match the name; "t:sprite" a component type; "tag:enemy" a tag.
+// All terms must match (case-insensitive).
+bool entityMatches(const scene::Entity& e, const std::string& filter) {
+    std::istringstream terms(lower(filter));
+    for (std::string term; terms >> term;) {
+        if (term.rfind("t:", 0) == 0) {
+            if (!hasComponent(e, term.substr(2))) return false;
+        } else if (term.rfind("tag:", 0) == 0) {
+            if (lower(e.tag) != term.substr(4)) return false;
+        } else if (lower(e.name).find(term) == std::string::npos) {
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace
+
 bool HierarchyPanel::matchesFilter(const scene::Scene& s, scene::EntityId id) const {
     if (m_filter[0] == 0) return true;
-    auto lower = [](std::string v) {
-        std::transform(v.begin(), v.end(), v.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-        return v;
-    };
     const scene::Entity* e = s.get(id);
-    if (e && lower(e->name).find(lower(m_filter)) != std::string::npos) return true;
+    if (e && entityMatches(*e, m_filter)) return true;
     for (scene::EntityId child : s.children(id))
-        if (matchesFilter(s, child)) return true;
+        if (matchesFilter(s, child)) return true; // keep parents of matches
     return false;
 }
 
@@ -314,7 +352,7 @@ void HierarchyPanel::draw(EditorContext& ctx) {
         ImGui::SetKeyboardFocusHere();
         m_focusFilter = false;
     }
-    ui::searchField("##filter", m_filter, sizeof(m_filter), "Filter (t:Light, l:Default)",
+    ui::searchField("##filter", m_filter, sizeof(m_filter), "Filter (t:Sprite, tag:Enemy)",
                     ImGui::GetContentRegionAvail().x, m.fieldHeight);
     ImGui::Dummy({0, 2.0f});
 

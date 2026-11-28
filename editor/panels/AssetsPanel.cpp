@@ -346,6 +346,7 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
             if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) open(*a);
             if (hovered) ImGui::SetTooltip("%s", a->path.c_str());
             dragSource(*a);
+            itemContextMenu(ctx, *a);
             ImGui::PopID();
             const bool sel = m_selected == a->path;
             if (sel) dl->AddRectFilled(p, {p.x + w, p.y + rh}, c.bgSelected.u32(), m.radiusInput);
@@ -393,6 +394,7 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
             }
         }
         dragSource(*a);
+        itemContextMenu(ctx, *a);
         ImGui::PopID();
         if (dbl) open(*a);
     }
@@ -432,8 +434,9 @@ void AssetsPanel::draw(EditorContext& ctx) {
         ImGui::SetCursorScreenPos({searchX, p.y});
         ui::searchField("##assetsearch", m_search, sizeof(m_search), "Search assets...", searchW, rowH);
         ImGui::SetCursorScreenPos({p.x + rowW - importW, p.y});
-        if (ui::secondaryButton("##import", icons::kUpload, "Import", {importW, rowH}) && ctx.project)
-            log::info("Copy files into {} to import them; they appear automatically", ctx.project->assetsDir().string());
+        if (ui::secondaryButton("##import", icons::kUpload, "Import", {importW, rowH}) && ctx.assetOps.importFiles)
+            ctx.assetOps.importFiles(m_folder == kEngineFolder ? std::string() : m_folder);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("Copy files into this folder");
         ImGui::SetCursorScreenPos({p.x, p.y + rowH + 10.0f});
     }
 
@@ -450,7 +453,104 @@ void AssetsPanel::draw(EditorContext& ctx) {
     ImGui::SameLine(0.0f, 16.0f);
     ImGui::BeginChild("##contents", {0, 0}, ImGuiChildFlags_None);
     drawContents(ctx);
+    // Right-click on empty space: create / import / reveal in this folder.
+    if (m_folder != kEngineFolder && ctx.assets &&
+        ImGui::BeginPopupContextWindow("##folderCtx", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
+        if (ImGui::MenuItem("New Folder")) report(ctx.assetOps.newFolder(m_folder));
+        if (ImGui::MenuItem("New Scene")) report(ctx.assetOps.newScene(m_folder));
+        if (ImGui::MenuItem("New Lua Script")) report(ctx.assetOps.newScript(m_folder));
+        ImGui::Separator();
+        if (ImGui::MenuItem("Import...")) ctx.assetOps.importFiles(m_folder);
+        if (ImGui::MenuItem(revealLabel())) ctx.assetOps.reveal(m_folder);
+        if (ImGui::MenuItem("Refresh")) ctx.assetOps.refresh();
+        ImGui::EndPopup();
+    }
     ImGui::EndChild();
+    ctx.selectedAsset = m_selected.rfind("#", 0) == 0 ? std::string() : m_selected;
+    ctx.currentAssetFolder = m_folder == kEngineFolder ? std::string() : m_folder;
+    drawDialogs(ctx);
+}
+
+const char* AssetsPanel::revealLabel() {
+#if defined(__APPLE__)
+    return "Show in Finder";
+#else
+    return "Show in File Manager";
+#endif
+}
+
+void AssetsPanel::report(const std::string& error) {
+    if (!error.empty()) log::error("{}", error);
+}
+
+void AssetsPanel::itemContextMenu(EditorContext& ctx, const assets::AssetInfo& a) {
+    if (!ImGui::BeginPopupContextItem("##assetCtx")) return;
+    m_selected = a.path;
+    if (a.type == assets::AssetType::Scene && ImGui::MenuItem("Open Scene") && ctx.openSceneAsset) ctx.openSceneAsset(a.path);
+    if (a.type == assets::AssetType::Folder && ImGui::MenuItem("Open")) m_folder = a.path;
+    if (a.type != assets::AssetType::Folder && ImGui::MenuItem("Open in Default App")) ctx.assetOps.openExternally(a.path);
+    if (ImGui::MenuItem(revealLabel())) ctx.assetOps.reveal(a.path);
+    ImGui::Separator();
+    if (ImGui::MenuItem("Rename...")) {
+        m_renameTarget = a.path;
+        std::snprintf(m_nameBuf, sizeof(m_nameBuf), "%s", a.type == assets::AssetType::Folder ? a.name.c_str()
+                                                                                                : (a.name + "." + a.extension).c_str());
+        m_openRename = true;
+    }
+    if (ImGui::MenuItem("Delete...")) {
+        m_deleteTarget = a.path;
+        m_openDelete = true;
+    }
+    if (a.type != assets::AssetType::Folder && ImGui::MenuItem("Reimport")) ctx.assetOps.reimport(a.path);
+    ImGui::EndPopup();
+}
+
+void AssetsPanel::drawDialogs(EditorContext& ctx) {
+    const ThemeMetrics& m = metrics();
+    if (m_openRename) {
+        ImGui::OpenPopup("Rename Asset");
+        m_openRename = false;
+    }
+    if (m_openDelete) {
+        ImGui::OpenPopup("Delete Asset");
+        m_openDelete = false;
+    }
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {16.0f, 14.0f});
+    ImGui::SetNextWindowSize({380.0f, 0.0f});
+    if (ImGui::BeginPopupModal("Rename Asset", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::TextDisabled("%s", m_renameTarget.c_str());
+        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+        ImGui::SetNextItemWidth(-1.0f);
+        const bool enter = ImGui::InputText("##newname", m_nameBuf, sizeof(m_nameBuf),
+                                            ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+        ImGui::TextDisabled("Scenes that use this asset by path are not updated (M2).");
+        ImGui::Dummy({0, 6.0f});
+        if (ui::secondaryButton("##cancel", nullptr, "Cancel", {80.0f, m.inputHeight})) ImGui::CloseCurrentPopup();
+        ImGui::SameLine();
+        if (ui::primaryButton("##ok", nullptr, "Rename", {90.0f, m.inputHeight}) || enter) {
+            report(ctx.assetOps.rename(m_renameTarget, m_nameBuf));
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+    ImGui::SetNextWindowSize({380.0f, 0.0f});
+    if (ImGui::BeginPopupModal("Delete Asset", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings)) {
+#if defined(__APPLE__)
+        ImGui::TextWrapped("Move %s to the Trash?", m_deleteTarget.c_str());
+#else
+        ImGui::TextWrapped("Delete %s permanently?", m_deleteTarget.c_str());
+#endif
+        ImGui::Dummy({0, 6.0f});
+        if (ui::secondaryButton("##cancel", nullptr, "Cancel", {80.0f, m.inputHeight})) ImGui::CloseCurrentPopup();
+        ImGui::SameLine();
+        if (ui::primaryButton("##ok", nullptr, "Delete", {90.0f, m.inputHeight})) {
+            report(ctx.assetOps.remove(m_deleteTarget));
+            if (m_selected == m_deleteTarget) m_selected.clear();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleVar();
 }
 
 } // namespace ayana::editor

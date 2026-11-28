@@ -292,6 +292,15 @@ void Renderer::ensureTargets(u32 width, u32 height) {
     d.updateDescriptorSet(m_tonemapSet, writes);
 }
 
+std::pair<u32, u32> Renderer::pipelineStatus() const {
+    const rhi::PipelineHandle all[] = {m_skyPipeline,        m_meshPipeline,       m_gridPipeline,
+                                       m_tonemapPipeline,    m_passthroughPipeline, m_spritePipeline3D,
+                                       m_spritePipeline2D,   m_grid2DPipeline};
+    u32 ready = 0;
+    for (const rhi::PipelineHandle& p : all) ready += p ? 1u : 0u;
+    return {ready, static_cast<u32>(std::size(all))};
+}
+
 const GpuMesh* Renderer::mesh(MeshId id) const {
     switch (id) {
     case MeshId::Cube: return &m_cube;

@@ -124,3 +124,20 @@ TEST_CASE("physics system drops a body onto a collision tile layer and writes th
     CHECK_FALSE(physics.running());
     CHECK_FALSE(scene.get(box)->rigidBody2D->body.valid());
 }
+
+TEST_CASE("disabled colliders and bodies create no physics shapes") {
+    using namespace ayana::scene;
+    Scene s;
+    const EntityId a = s.create("A");
+    s.get(a)->collider2D = Collider2D{};
+    s.get(a)->collider2D->enabled = false;
+    const EntityId b = s.create("B");
+    s.get(b)->collider2D = Collider2D{};
+    s.get(b)->rigidBody2D = RigidBody2D{};
+    s.get(b)->rigidBody2D->enabled = false; // collider only: static
+    PhysicsSystem2D physics;
+    physics.start(s);
+    CHECK_FALSE(physics.bodyOf(a).valid());
+    REQUIRE(physics.bodyOf(b).valid());
+    CHECK((physics.world()->type(physics.bodyOf(b)) == ayana::physics::BodyType::Static));
+}

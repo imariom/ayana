@@ -21,11 +21,12 @@ SceneViewPanel::SceneViewPanel() : Panel("Scene", "Scene", icons::kBox) {}
 SceneViewPanel::~SceneViewPanel() = default;
 
 std::vector<HeaderAction> SceneViewPanel::headerActions() const {
-    return {{icons::kMaximize, "Maximize panel"}, {icons::kEllipsisVertical, "More"}};
+    return {{icons::kMaximize, "Maximize panel arrives with layout work (M2)", false, true},
+            {icons::kEllipsisVertical, "More"}};
 }
 
 void SceneViewPanel::onHeaderAction(EditorContext&, int index) {
-    if (index == 0) log::info("Maximize panel arrives with layout presets (M2)");
+    (void)index;
 }
 
 void SceneViewPanel::releaseTarget(EditorContext& ctx) {
@@ -287,7 +288,28 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         if (ui::dropdownChip("##gizmos", nullptr, "Gizmos", h, chipBg, chipBorder, m.radiusOverlayChip))
             ImGui::OpenPopup("##gizmoMenu");
         ImGui::SameLine(0.0f, 10.0f);
-        ui::dropdownChip("##snap", nullptr, "Snap 0.5", h, chipBg, chipBorder, m.radiusOverlayChip);
+    }
+    {
+        // Snap (both views): grid steps for the gizmos; Ctrl inverts while dragging.
+        ImGui::SameLine(0.0f, 10.0f);
+        const std::string label = ctx.snapEnabled ? std::format("Snap {:g}", ctx.snapMove) : std::string("Snap Off");
+        if (ui::dropdownChip("##snap", nullptr, label, h, chipBg, chipBorder, m.radiusOverlayChip)) ImGui::OpenPopup("##snapMenu");
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("Snapping (hold Ctrl to invert while dragging)");
+    }
+    if (ImGui::BeginPopup("##snapMenu")) {
+        ImGui::MenuItem("Snap", nullptr, &ctx.snapEnabled);
+        ImGui::Separator();
+        ImGui::TextDisabled("Move");
+        for (float v : {1.0f / 16.0f, 0.25f, 0.5f, 1.0f, 2.0f})
+            if (ImGui::MenuItem(v < 0.1f ? "1/16 (one art pixel)" : std::format("{:g}", v).c_str(), nullptr, ctx.snapMove == v))
+                ctx.snapMove = v;
+        ImGui::TextDisabled("Rotate");
+        for (float v : {5.0f, 15.0f, 45.0f, 90.0f})
+            if (ImGui::MenuItem(std::format("{:g}°", v).c_str(), nullptr, ctx.snapAngleDegrees == v)) ctx.snapAngleDegrees = v;
+        ImGui::TextDisabled("Scale");
+        for (float v : {0.05f, 0.1f, 0.25f, 0.5f})
+            if (ImGui::MenuItem(std::format("{:g}", v).c_str(), nullptr, ctx.snapScale == v)) ctx.snapScale = v;
+        ImGui::EndPopup();
     }
     if (ImGui::BeginPopup("##ppuMenu")) {
         ImGui::MenuItem("Pixel-perfect", nullptr, &cam2.pixelPerfect);
@@ -383,9 +405,16 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
             ImGui::SetCursorScreenPos({p0.x + 4.0f, p0.y + 6.0f + bw * static_cast<float>(i)});
             ImGui::PushID(i);
             const auto idx = static_cast<std::size_t>(i);
-            if (ui::iconButton("##tool", flat ? tools2D[idx] : tools3D[idx], bw, flat ? tips2D[idx] : tips3D[idx],
-                               current == i))
+            const bool rectTool = !flat && i == 4; // not implemented yet
+            if (rectTool) {
+                const ImVec2 bp = ImGui::GetCursorScreenPos();
+                ImGui::InvisibleButton("##tool", {bw, bw});
+                ui::drawIcon(dl, tools3D[idx], {bp.x + bw * 0.5f, bp.y + bw * 0.5f}, m.iconSize, c.textFaint.u32());
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Rect tool arrives with M2's 2D/UI tools");
+            } else if (ui::iconButton("##tool", flat ? tools2D[idx] : tools3D[idx], bw, flat ? tips2D[idx] : tips3D[idx],
+                                      current == i)) {
                 current = i;
+            }
             ImGui::PopID();
         }
         if (!flat) {

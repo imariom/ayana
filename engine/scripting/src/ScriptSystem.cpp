@@ -171,7 +171,7 @@ struct ScriptSystem::Impl {
     // --- Audio sources ---------------------------------------------------------------
 
     void playSource(scene::Entity& e) {
-        if (!audio || !e.audioSource || e.audioSource->clip.empty()) return;
+        if (!audio || !e.audioSource || !e.audioSource->enabled || e.audioSource->clip.empty()) return;
         scene::AudioSource& src = *e.audioSource;
         audio->stop({src.voice});
         src.voice = audio->play(src.clip, {.volume = src.volume, .pitch = src.pitch, .loop = src.loop}).id;
@@ -186,7 +186,8 @@ struct ScriptSystem::Impl {
     void startSources(const std::vector<EntityId>& ids) {
         for (EntityId id : ids)
             if (scene::Entity* e = scene->get(id);
-                e && e->audioSource && e->audioSource->playOnStart && scene->isActiveInHierarchy(id))
+                e && e->audioSource && e->audioSource->enabled && e->audioSource->playOnStart &&
+                scene->isActiveInHierarchy(id))
                 playSource(*e);
     }
 
@@ -343,6 +344,7 @@ int entityIndex(lua_State* L) {
     const math::mat4 w = m->scene->worldMatrix(e.id);
     if (!std::strcmp(key, "name")) lua_pushstring(L, e.name.c_str());
     else if (!std::strcmp(key, "id")) lua_pushnumber(L, e.id);
+    else if (!std::strcmp(key, "tag")) lua_pushstring(L, e.tag.c_str());
     else if (!std::strcmp(key, "active")) lua_pushboolean(L, e.active);
     else if (!std::strcmp(key, "position")) lua_pushvector(L, w.cols[3].x, w.cols[3].y, w.cols[3].z);
     else if (!std::strcmp(key, "local_position"))
@@ -374,6 +376,7 @@ int entityNewIndex(lua_State* L) {
         if (m->physics) m->physics->syncTransform(s, e.id);
     };
     if (!std::strcmp(key, "name")) e.name = luaL_checkstring(L, 3);
+    else if (!std::strcmp(key, "tag")) e.tag = luaL_checkstring(L, 3);
     else if (!std::strcmp(key, "active")) e.active = luaL_checkboolean(L, 3) != 0;
     else if (!std::strcmp(key, "position")) {
         const math::vec3 p = Impl::checkVec(L, 3);
@@ -531,6 +534,33 @@ int sceneFind(lua_State* L) {
     return 1;
 }
 
+// scene.find_all(tag): every active entity with that tag, as an array.
+int sceneFindAll(lua_State* L) {
+    Impl* m = Impl::from(L);
+    const char* tag = luaL_checkstring(L, 1);
+    lua_newtable(L);
+    int n = 0;
+    for (const scene::Entity& e : m->scene->entities())
+        if (e.tag == tag && m->scene->isActiveInHierarchy(e.id)) {
+            Impl::pushEntity(L, e.id);
+            lua_rawseti(L, -2, ++n);
+        }
+    return 1;
+}
+
+// scene.find_tag(tag): the first entity with that tag, or nil.
+int sceneFindTag(lua_State* L) {
+    Impl* m = Impl::from(L);
+    const char* tag = luaL_checkstring(L, 1);
+    for (const scene::Entity& e : m->scene->entities())
+        if (e.tag == tag) {
+            Impl::pushEntity(L, e.id);
+            return 1;
+        }
+    lua_pushnil(L);
+    return 1;
+}
+
 int sceneSpawn(lua_State* L) {
     Impl* m = Impl::from(L);
     const EntityId templ = Impl::checkEntity(L, 1).id;
@@ -643,7 +673,7 @@ void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, co
     lua_pushcfunction(L, luaTime, "time");
     lua_setglobal(L, "time");
     registerLib(L, "input", {{"down", inputDown}, {"pressed", inputPressed}, {"axis", inputAxis}});
-    registerLib(L, "scene", {{"find", sceneFind}, {"spawn", sceneSpawn}});
+    registerLib(L, "scene", {{"find", sceneFind}, {"find_tag", sceneFindTag}, {"find_all", sceneFindAll}, {"spawn", sceneSpawn}});
     registerLib(L, "physics", {{"raycast", physicsRaycast}});
     registerLib(L, "audio", {{"play", audioPlay}, {"stop_all", audioStopAll}});
     luaL_sandbox(L); // engine globals become read-only; scripts get their own via sandboxed threads
@@ -722,6 +752,14 @@ void ScriptSystem::reload(const std::string& path) {
         if (m->loadInstance(inst) && !inst.started) m->start(inst);
     }
     if (any) log::info("Reloaded {}", path);
+}
+
+void ScriptSystem::reloadAll() {
+    if (!initialized()) return;
+    std::vector<std::string> paths;
+    for (const auto& inst : m->instances)
+        if (std::find(paths.begin(), paths.end(), inst->path) == paths.end()) paths.push_back(inst->path);
+    for (const std::string& p : paths) reload(p);
 }
 
 void ScriptSystem::setInputEnabled(bool enabled) {
