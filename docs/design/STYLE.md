@@ -41,6 +41,7 @@ tokens. Never hard-code a color in a panel.
 |---|---|---|
 | `bg.window` | `#0B0B0E` | Window background, gaps between panels, title bar |
 | `bg.panel` | `#141417` | Panel (card) body |
+| `bg.statusbar` | `#1E1E23` | Status bar (bottom), with a 1px `border.panel` hairline on top |
 | `bg.tabstrip` | `#111114` | Panel header / tab strip |
 | `bg.tab.active` | `#1B1B20` | Active tab, raised buttons, secondary buttons |
 | `bg.raised` | `#1D1D22` | Asset tiles, script tiles |
@@ -64,6 +65,7 @@ tokens. Never hard-code a color in a panel.
 |---|---|
 | `bg.window` | `#E9E9EC` |
 | `bg.panel` | `#FAFAFB` |
+| `bg.statusbar` | `#DCDCE1` |
 | `bg.tabstrip` | `#EFEFF2` |
 | `bg.tab.active` | `#FFFFFF` |
 | `bg.raised` | `#F1F1F4` |

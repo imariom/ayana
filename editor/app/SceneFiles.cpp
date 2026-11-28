@@ -36,13 +36,13 @@ void EditorApp::setScene(scene::Scene scene, std::string absolutePath) {
     m_ctx.selected = scene::kNoEntity;
     m_commands.clearHistory(); // also clean
     if (m_consoleLua.initialized()) m_consoleLua.shutdown();
-    // The first camera sets the editor's 3D view; a 2D camera sets the 2D view.
+    // The first camera sets the editor's 3D view; a 2D game camera opens the Scene view in 2D.
     m_scene.applyMainCamera(m_camera);
+    m_ctx.dimension = m_scene.hasCamera2D() ? 1 : 0;
     for (const scene::Entity& e : m_scene.entities())
         if (e.camera && e.camera->mode == scene::CameraComponent::Mode::Orthographic2D) {
             const math::mat4 w = m_scene.worldMatrix(e.id);
             m_camera2D.position = {w.cols[3].x, w.cols[3].y};
-            if (!m_options.start2D) m_ctx.dimension = 1; // a 2D game: open the Scene view in 2D
             break;
         }
     updateWindowTitle();

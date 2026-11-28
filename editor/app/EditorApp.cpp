@@ -188,7 +188,7 @@ bool EditorApp::init() {
     m_ctx.camera2D = &m_camera2D;
     m_ctx.pan2D = &m_pan2D;
     m_camera2D.position = {0.0f, 1.5f};
-    m_ctx.dimension = m_options.start2D ? 1 : 0;
+    if (m_options.start2D) m_ctx.dimension = 1; // else the opened scene chose (setScene)
     m_ctx.input = &m_input;
     m_ctx.timer = &m_timer;
     m_ctx.targetLabel = std::format("macOS · {}", rhi::toString(m_device->info().backend));
@@ -736,7 +736,7 @@ void EditorApp::drawStatusBar() {
     ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0f, 0.0f});
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, c.bgWindow.u32());
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, c.bgStatusBar.u32());
     const bool open = ImGui::BeginViewportSideBar("##StatusBar", vp, ImGuiDir_Down, m.statusBarHeight, kBarFlags);
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(2);
@@ -744,6 +744,7 @@ void EditorApp::drawStatusBar() {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const ImVec2 o = ImGui::GetWindowPos();
         const float w = ImGui::GetWindowWidth();
+        dl->AddLine({o.x, o.y + 0.5f}, {o.x + w, o.y + 0.5f}, c.borderPanel.u32()); // top hairline
         const float cy = o.y + m.statusBarHeight * 0.5f;
         dl->AddLine(o, {o.x + w, o.y}, c.borderPanel.u32());
         ImFont* f = fonts().regular;

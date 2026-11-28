@@ -28,6 +28,7 @@ struct Color {
 // Section 2 of STYLE.md.
 struct ThemeColors {
     // Surfaces
+    Color bgStatusBar; // the bottom status bar: a band set apart from bg.window
     Color bgWindow, bgPanel, bgTabstrip, bgTabActive, bgRaised, bgInput, bgHover, bgSelected, bgBadge;
     Color textOnSelected;
     // Borders

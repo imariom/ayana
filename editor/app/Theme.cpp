@@ -31,6 +31,7 @@ ThemeColors makeShared() {
 ThemeColors makeDark() {
     ThemeColors c = makeShared();
     c.bgWindow = H(0x0B0B0E);
+    c.bgStatusBar = H(0x1E1E23);
     c.bgPanel = H(0x141417);
     c.bgTabstrip = H(0x111114);
     c.bgTabActive = H(0x1B1B20);
@@ -75,6 +76,7 @@ ThemeColors makeDark() {
 ThemeColors makeLight() {
     ThemeColors c = makeShared();
     c.bgWindow = H(0xE9E9EC);
+    c.bgStatusBar = H(0xDCDCE1);
     c.bgPanel = H(0xFAFAFB);
     c.bgTabstrip = H(0xEFEFF2);
     c.bgTabActive = H(0xFFFFFF);
