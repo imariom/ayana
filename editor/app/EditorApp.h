@@ -16,6 +16,7 @@
 #include <ayana/render/TextureCache.h>
 #include <ayana/rhi/Device.h>
 #include "EditorCommands.h"
+#include "ProjectHub.h"
 #include "Layouts.h"
 
 #include <ayana/scene/PhysicsSystem2D.h>
@@ -58,6 +59,8 @@ struct EditorOptions {
     std::string scene;                   // --scene <asset path>: open this scene instead of the start scene
     bool writeSampleScenes = false;      // --write-sample-scenes: regenerate the Sandbox scenes and exit
     std::string selectName;              // --select <name>: select that object at startup (screenshots)
+    bool hub = false;
+    std::string debugHubDir;             // --debug-hub <folder>: create projects from the templates there                    // --hub: start in the Project Hub even with a default project
     bool upgradeProject = false;         // --upgrade-project: rewrite every .scene in the current format and exit
     bool customChrome = false;           // --chrome custom: borderless window + our own window buttons
                                          // (the Windows / Linux top bar; default there)
@@ -110,7 +113,19 @@ private:
     void stepFrame();
     void drawPlayBanner();
     void drawPlayFrame();
-    void openProject();
+    void openProject(); // at startup: --project, the default project, or the Hub
+    // Project Hub (ProjectHub.cpp, D-038).
+    void drawHub();
+    void drawHubNewProject(const std::vector<HubTemplate>& templates);
+    std::vector<HubTemplate> hubTemplates() const;
+    const HubState::Thumb* hubThumbnail(const std::filesystem::path& png);
+    bool openProjectAt(const std::filesystem::path& dir); // closes the current project first
+    void openProjectFromHub(const std::filesystem::path& dir);
+    void openProjectDialog();
+    void closeProject();
+    void showHub();
+    std::string createProject(const HubTemplate& tmpl, bool empty3D, const std::string& name,
+                              const std::filesystem::path& location);
     void pollAssets(f32 dt);
     void applyAssetChanges(const std::vector<assets::AssetChange>& changes); // reload caches, scripts, audio
     void installAssetOps(); // AssetOps.cpp: Import, Rename, Delete, Show in Finder, ... for the panels
@@ -119,6 +134,7 @@ private:
     void debugPlay(u64 frame);
     void debugEdit(u64 frame);
     void debugPrefab(u64 frame);
+    void debugHub(u64 frame);
     void debugLayouts(u64 frame);
     void debugSceneIo(u64 frame);
     void debugAssets(u64 frame);
@@ -157,6 +173,9 @@ private:
     std::unique_ptr<rhi::Swapchain> m_swapchain;
     std::unique_ptr<ImGuiBackend> m_imgui;
     std::optional<assets::Project> m_project;
+    bool m_showHub = false;
+    HubState m_hub;
+    assets::RecentProjects m_recent{{}}; // its file is set once the settings folder is known
     assets::AssetDatabase m_assets;
     scene::PrefabLibrary m_prefabs{&m_assets}; // prefab assets, reloaded when their files change
     render::TextureCache m_textures;

@@ -703,3 +703,50 @@ aren't kept.
   `Prefabs/Coin.prefab` and `Prefabs/Slime.prefab`; `Main.scene` went from 1320 to 730 lines.
 * The player loads scenes with the project's asset database, so instances expand there too.
 
+## D-038 The Project Hub (2026-11-29, M2 step 12)
+
+Mockup 02, drawn by the editor itself (one app, one window): `EditorApp` shows the Hub instead of the editor UI
+(`editor/app/ProjectHub.cpp`).
+* **When it shows.** A plain launch opens the Hub. `--project <folder>` opens that project directly, and
+  `--hub` forces the Hub. Scripted runs, screenshots and the sample tools still open the Sandbox, so their
+  output doesn't depend on the user's recent list. To come back: File > Project Hub or the top bar's project
+  menu (which also lists recent projects); unsaved scene changes are asked about first.
+* **Recent projects:** a text file in the user settings folder (`recent-projects.txt`:
+  `<unix seconds><tab><folder>`), most recent first, no duplicates (`assets::RecentProjects`). Scripted runs
+  don't touch it.
+  * The table shows a thumbnail (`<project>/thumbnail.png`, else the first letter), name, path (`~`, middle
+    ellipsis), targets, engine version and "opened" time.
+  * You can search and sort by last opened or name. The ⋮ menu has Open, Show in Finder and Remove from
+    List. Missing folders are marked.
+* **Project file:** `project.ayana` gains `engine_version` and `targets` (`assets::saveProject`). A project
+  last saved by an older engine is flagged "· update" in amber (`statusWarning`). Opening it upgrades the
+  file (only the version is written: there are no format migrations yet).
+* **Templates:** only real ones.
+  * 2D Platformer: the Sandbox.
+  * 3D Showcase: the Sandbox, starting in `Showcase3D.scene`.
+  * Empty Project: 2D (an orthographic camera) or 3D (a camera and a light), chosen in the New Project
+    dialog.
+
+  The mockup's Top-Down RPG / Third-Person / First-Person cards aren't shown until those templates exist.
+  Templates are copied with `assets::copyProjectFolder` (hidden files skipped; the new name and engine
+  version written). Card images are player screenshots in `editor/assets/templates/` (the Sandbox has the same
+  `thumbnail.png`). In development builds templates come from the source tree (`AYANA_DEFAULT_PROJECT`,
+  `AYANA_EDITOR_TEMPLATES`); packaging them is M5.
+* **New Project dialog:** template, 2D / 3D for the empty one, name, location (default `~/Ayana Projects`, Browse
+  uses a new native folder picker, `Platform::showOpenFolderDialog`), the resulting path, and validation (no
+  invalid characters, no existing non-empty folder).
+* **Sidebar:**
+  * Projects and Templates are pages; Learn opens `docs/`; Asset Store and Engine Versions are shown disabled
+    ("not available yet").
+  * The console card keeps generic wording and a disabled "Verify account" (M5): no platform names in this
+    repo, in line with the console rule.
+  * The user block shows the OS user name's initials and "Local profile" (there are no accounts).
+* **Icons:** history, graduation cap, shopping bag, arrow right and package were added to `Icons.h`. Their
+  codepoints were read from the bundled Lucide font's `cmap` and `post` tables (checked against the existing
+  `box` and `folder` ones).
+* **Thumbnails** are uploaded once per file (reloaded when the file changes) as `RGBA8Unorm`: UI images are
+  sampled as stored, like the asset previews.
+* Verified: `--debug-hub <folder>` creates an empty 2D, an empty 3D and a 3D Showcase project, opens each
+  (start scene, entities, 2D/3D camera) and refuses a second project in the same folder; Hub screenshots in
+  both themes.
+

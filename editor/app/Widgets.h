@@ -18,6 +18,8 @@ ImVec2 textSize(ImFont* font, float size, std::string_view text);
 void drawText(ImDrawList* dl, ImFont* font, float size, ImVec2 pos, ImU32 color, std::string_view text);
 // Draws an icon glyph centered in a square of `size` at `center`.
 void drawIcon(ImDrawList* dl, const char* icon, ImVec2 center, float size, ImU32 color);
+// The Ayana "A" mark (top bar, Project Hub). `background`: the color behind it (the triangle's cutout).
+void drawLogo(ImDrawList* dl, ImVec2 pos, float size, ImU32 background);
 // Inline icon as a layout item (size x size).
 void icon(const char* icon, ImU32 color, float size = 0.0f);
 // Text in a specific font/size/color as a layout item.

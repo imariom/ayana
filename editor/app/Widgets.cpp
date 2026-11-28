@@ -103,6 +103,18 @@ ImU32 lighten(ImU32 col, float amount) {
 }
 } // namespace
 
+void drawLogo(ImDrawList* dl, ImVec2 pos, float size, ImU32 background) {
+    const ThemeColors& c = colors();
+    // "A" mark: accent triangle with a light crossbar (logo.crossbar).
+    dl->AddTriangleFilled({pos.x + size * 0.5f, pos.y}, {pos.x, pos.y + size}, {pos.x + size, pos.y + size},
+                          c.accent.u32());
+    dl->AddTriangleFilled({pos.x + size * 0.5f, pos.y + size * 0.42f}, {pos.x + size * 0.28f, pos.y + size},
+                          {pos.x + size * 0.72f, pos.y + size}, background);
+    dl->AddLine({pos.x + size * 0.18f, pos.y + size * 0.74f}, {pos.x + size * 0.82f, pos.y + size * 0.74f},
+                c.logoCrossbar.u32(), 2.0f);
+}
+
+
 bool primaryButton(const char* id, const char* glyph, std::string_view label, ImVec2 size) {
     const ThemeColors& c = colors();
     return labeledButton(id, glyph, label, size, c.accent.u32(), lighten(c.accent.u32(), 0.08f), 0,

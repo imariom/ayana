@@ -63,6 +63,8 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--rhi") o.rhi = next();
         else if (a == "--write-sample-scenes") o.writeSampleScenes = true;
         else if (a == "--upgrade-project") o.upgradeProject = true;
+        else if (a == "--hub") o.hub = true;
+        else if (a == "--debug-hub") o.debugHubDir = next(), o.hub = true;
         else if (a == "--select") o.selectName = next();
         else if (a == "--debug-edit") o.debugEdit = true;
         else if (a == "--debug-layouts") o.debugLayouts = true;
@@ -89,7 +91,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
     // user's settings: their clicks and output must not depend on (or change) them.
     const bool scripted = o.debugFloating || o.debugClickSearch || o.debugPaint || o.debugDragSplitter ||
                           o.debugDockSizes || o.debugPlay || o.debugEdit || o.debugPlatformer || o.debugAssets ||
-                          o.debugSceneIo || o.debugPrefab || o.debugLayouts || !o.debugChromePath.empty();
+                          o.debugSceneIo || o.debugPrefab || !o.debugHubDir.empty() || o.debugLayouts || !o.debugChromePath.empty();
     if (!o.screenshotPath.empty() || scripted) o.defaultLayout = true;
     return o;
 }
@@ -151,8 +153,11 @@ bool EditorApp::init() {
     if (!m_swapchain) return false;
     if (!m_renderer.init(*m_device, rhi::Format::BGRA8Unorm)) return false;
 
+    m_settingsDir = userSettingsDir();
+    m_recent = assets::RecentProjects(std::filesystem::path(m_settingsDir) / "recent-projects.txt");
+    m_recent.load();
     openProject();
-    if (!m_options.writeSampleScenes && !m_options.upgradeProject) loadStartScene();
+    if (!m_options.writeSampleScenes && !m_options.upgradeProject && !m_showHub) loadStartScene();
 
     // --- Dear ImGui ---
     IMGUI_CHECKVERSION();
@@ -161,7 +166,6 @@ bool EditorApp::init() {
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable | ImGuiConfigFlags_NavEnableKeyboard;
     io.ConfigWindowsMoveFromTitleBarOnly = true;
     io.ConfigDockingTransparentPayload = true;
-    m_settingsDir = userSettingsDir();
     m_iniPath = m_settingsDir + "editor-layout.ini";
     io.IniFilename = m_options.defaultLayout ? nullptr : m_iniPath.c_str();
     m_layoutStore.open(m_settingsDir + "layouts");
@@ -379,34 +383,21 @@ int EditorApp::run() {
 // --- Settings --------------------------------------------------------------------------------
 
 void EditorApp::openProject() {
+    // A plain launch opens the Project Hub (D-038); --project opens that project. Scripted runs,
+    // screenshots and the sample tools use the Sandbox so their output doesn't depend on the Hub.
+    const bool tooling = m_options.defaultLayout || m_options.writeSampleScenes || m_options.upgradeProject;
 #ifdef AYANA_DEFAULT_PROJECT
-    const std::string fallback = AYANA_DEFAULT_PROJECT;
+    const std::string fallback = tooling ? AYANA_DEFAULT_PROJECT : "";
 #else
     const std::string fallback;
 #endif
     const std::string dir = m_options.projectPath.empty() ? fallback : m_options.projectPath;
-    if (dir.empty()) return;
-    m_project = assets::openProject(dir);
-    if (!m_project) return;
-    if (!m_assets.open(m_project->assetsDir())) {
-        m_project.reset();
+    if (m_options.hub || dir.empty()) {
+        m_showHub = true;
+        m_window->setTitle("Ayana");
         return;
     }
-    m_textures.init(*m_device, m_assets);
-    m_models.init(*m_device, m_assets);
-    if (!m_audio.initialized() && m_audio.init()) {
-        if (m_options.mute || m_options.maxFrames > 0) m_audio.setMasterVolume(0.0f);
-        m_ctx.audio = &m_audio;
-    }
-    m_audio.setAssetRoot(m_project->assetsDir());
-    m_ctx.project = &*m_project;
-    m_ctx.assets = &m_assets;
-    m_ctx.textures = &m_textures;
-    m_ctx.models = &m_models;
-    m_ctx.projectName = m_project->name;
-    m_ctx.assetsFolderRequest = m_options.assetsFolder;
-    m_window->setTitle("Ayana Editor - " + m_project->name);
-    log::info("Opened project {} ({})", m_project->name, m_project->root.string());
+    if (!openProjectAt(dir)) m_showHub = true;
 }
 
 void EditorApp::pollAssets(f32 dt) {
@@ -580,6 +571,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugDragSplitter) debugDragSplitter(m_timer.frameIndex());
     if (m_options.debugPaint) debugPaint(m_timer.frameIndex());
     if (m_options.debugPrefab) debugPrefab(m_timer.frameIndex());
+    if (!m_options.debugHubDir.empty()) debugHub(m_timer.frameIndex());
     if (m_options.debugEdit) debugEdit(m_timer.frameIndex());
     if (m_options.debugLayouts) debugLayouts(m_timer.frameIndex());
     if (m_options.debugSceneIo) debugSceneIo(m_timer.frameIndex());
@@ -587,7 +579,8 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugPlatformer) debugPlatformer(m_timer.frameIndex());
     m_ctx.gameVisible = false; // the Game panel sets it again if its tab is shown
     ImGui::NewFrame();
-    drawUi();
+    if (m_showHub) drawHub();
+    else drawUi();
     m_commands.endFrame();
     ImGui::Render();
 

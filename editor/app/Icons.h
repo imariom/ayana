@@ -6,6 +6,11 @@
 namespace ayana::editor::icons {
 
 inline constexpr const char* kBox = "\xee\x81\xa1";
+inline constexpr const char* kArrowRight = "\xee\x81\x89";
+inline constexpr const char* kGraduationCap = "\xee\x88\xb4";
+inline constexpr const char* kShoppingBag = "\xee\x85\x9b";
+inline constexpr const char* kHistory = "\xee\x87\xb5";
+inline constexpr const char* kPackage = "\xee\x84\xa9";
 inline constexpr const char* kMenu = "\xee\x84\x95";
 inline constexpr const char* kPanelLeft = "\xee\x84\xaa";
 inline constexpr const char* kPanelBottom = "\xee\x90\xac";

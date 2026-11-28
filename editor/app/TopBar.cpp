@@ -30,17 +30,6 @@ constexpr ImGuiWindowFlags kTopBarFlags = ImGuiWindowFlags_NoScrollbar | ImGuiWi
                                           ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoScrollWithMouse |
                                           ImGuiWindowFlags_NoNavFocus;
 
-void drawLogo(ImDrawList* dl, ImVec2 pos, float size, ImU32 background) {
-    const ThemeColors& c = colors();
-    // "A" mark: accent triangle with a light crossbar (logo.crossbar).
-    dl->AddTriangleFilled({pos.x + size * 0.5f, pos.y}, {pos.x, pos.y + size}, {pos.x + size, pos.y + size},
-                          c.accent.u32());
-    dl->AddTriangleFilled({pos.x + size * 0.5f, pos.y + size * 0.42f}, {pos.x + size * 0.28f, pos.y + size},
-                          {pos.x + size * 0.72f, pos.y + size}, background);
-    dl->AddLine({pos.x + size * 0.18f, pos.y + size * 0.74f}, {pos.x + size * 0.82f, pos.y + size * 0.74f},
-                c.logoCrossbar.u32(), 2.0f);
-}
-
 // A square icon button in the bar: no frame, hover background, optional pressed state.
 bool barIconButton(const char* id, const char* icon, const char* tooltip, bool active = false, bool disabled = false) {
     const ThemeColors& c = colors();
@@ -150,7 +139,7 @@ void EditorApp::drawTopBar() {
 
     // --- Left: [traffic lights] logo, [menus | menu button], project / scene, 3D|2D ---
     float x = o.x + (m_integratedTitle ? m_window->titleBarLeftInset() : 12.0f);
-    drawLogo(dl, {x, IM_ROUND(cy - m.logoSize * 0.5f)}, m.logoSize, barBg);
+    ui::drawLogo(dl, {x, IM_ROUND(cy - m.logoSize * 0.5f)}, m.logoSize, barBg);
     x += m.logoSize + 12.0f;
     if (inlineMenus && ImGui::BeginMenuBar()) {
         const float menusX = x - 6.0f;
@@ -362,7 +351,23 @@ void EditorApp::drawTopBar() {
         if (ImGui::MenuItem("Open Scene...", mac ? "⌘O" : "Ctrl+O")) openSceneDialog();
         if (ImGui::MenuItem("Save", mac ? "⌘S" : "Ctrl+S", false, !m_ctx.playing)) saveScene();
         ImGui::Separator();
-        ImGui::MenuItem("Open Project... (M2)", nullptr, false, false);
+        if (ImGui::MenuItem("Open Project...")) openProjectDialog();
+        if (ImGui::MenuItem("Project Hub")) showHub();
+        // The most recent other projects.
+        int shown = 0;
+        for (const assets::RecentProjects::Entry& e : m_recent.entries()) {
+            if (shown == 5) break;
+            if (m_project && e.path == m_project->root) continue;
+            if (shown++ == 0) {
+                ImGui::Separator();
+                ImGui::TextDisabled("Recent");
+            }
+            const std::string label = e.path.filename().string() + "##" + e.path.string();
+            if (ImGui::MenuItem(label.c_str())) {
+                const std::filesystem::path dir = e.path;
+                confirmDiscard([this, dir] { openProjectFromHub(dir); });
+            }
+        }
         ImGui::EndPopup();
     }
     if (ImGui::BeginPopup("##targetMenu")) {

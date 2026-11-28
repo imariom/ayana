@@ -31,7 +31,8 @@ cmake --preset macos-debug
 cmake --build --preset macos-debug
 ctest --preset macos-debug                  # unit tests + GPU smoke tests (add -LE gpu to skip those)
 
-./build/macos-debug/bin/ayana-editor        # the editor, opens samples/Sandbox
+./build/macos-debug/bin/ayana-editor        # the editor: the Project Hub (recent projects, templates)
+./build/macos-debug/bin/ayana-editor --project samples/Sandbox   # straight into a project
 ./build/macos-debug/bin/ayana-player        # the Sandbox's start scene, standalone
 ```
 
@@ -56,6 +57,9 @@ double-click it in Assets). The scripting API is documented in [docs/SCRIPTING.m
 
 ## Editor basics
 
+* **Project Hub:** where the editor starts. Recent projects (search, sort, ⋮ for Show in Finder / Remove), **New
+  Project** from a template (2D Platformer, 3D Showcase, or an empty 2D / 3D project) and **Open...**. File >
+  Project Hub, or the project menu in the top bar, comes back to it.
 * **Top bar:** project / scene switcher, 3D | 2D, Play · Pause · Step, run target, search (⌘K), and the
   left / bottom / right panel toggles (⌘1–3). On macOS the menus are in the system menu bar.
 * **Selection:** click to select; **⌘/Ctrl-click** adds or removes, **Shift-click** in the Hierarchy selects a
@@ -92,6 +96,7 @@ double-click it in Assets). The scripting API is documented in [docs/SCRIPTING.m
 | `--chrome custom` | macOS: try the Windows / Linux top bar (borderless window, inline menus) |
 | `--no-native-menus` | macOS: draw the menus in the window instead of the system menu bar |
 | `--write-sample-scenes` | Regenerate the Sandbox scenes from `engine/scene/src/SampleScenes.cpp` |
+| `--project <folder>` / `--hub` | Open that project directly / start in the Project Hub |
 | `--upgrade-project` | Create missing `.meta` files and resave every scene in the current format (D-034), then exit |
 | `--debug-*` | Scripted checks used during development (`--debug-platformer`, `--debug-edit`, ...; see the M1 notes) |
 | `-DAYANA_ENABLE_TRACY=ON` (CMake) | Enable Tracy profiling |

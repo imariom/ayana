@@ -34,6 +34,7 @@ public:
     }
     // Drops the cached copy (the next get() reloads).
     void forget(std::string_view path) { m_entries.erase(std::string(path)); }
+    void clear() { m_entries.clear(); } // another project was opened
     const assets::AssetDatabase* assets() const { return m_assets; }
 
 private:

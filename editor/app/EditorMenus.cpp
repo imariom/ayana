@@ -58,7 +58,9 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
     // File
     {
         std::vector<MenuItem> file = {
-            later("New Project...", "Mod+Shift+N"), later("Open Project..."), later("Recent Projects"),
+            item("New Project...", "Mod+Shift+N", [this] { confirmDiscard([this] { m_showHub = true; m_hub.newOpen = true; m_hub.rowsDirty = true; }); }),
+            item("Open Project...", {}, [this] { openProjectDialog(); }),
+            item("Project Hub", {}, [this] { showHub(); }),
             sep(), item("New Scene", "Mod+N", [this] { newScene(); }),
             item("Open Scene...", "Mod+O", [this] { openSceneDialog(); }),
             item("Save", "Mod+S", [this] { saveScene(); }, [this] { return !m_ctx.playing; }),

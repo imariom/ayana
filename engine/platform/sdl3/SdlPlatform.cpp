@@ -373,6 +373,11 @@ public:
                                req->sdlFilters.data(), static_cast<int>(req->sdlFilters.size()),
                                defaultLocation.empty() ? nullptr : defaultLocation.c_str());
     }
+    void showOpenFolderDialog(Window* parent, std::string defaultLocation, FileDialogCallback callback) override {
+        auto* req = makeRequest({}, std::move(callback));
+        SDL_ShowOpenFolderDialog(&SdlPlatform::dialogDone, req, parent ? static_cast<SDL_Window*>(parent->nativeWindow()) : nullptr,
+                                 defaultLocation.empty() ? nullptr : defaultLocation.c_str(), false);
+    }
     bool openUrl(std::string_view url) override { return SDL_OpenURL(std::string(url).c_str()); }
     bool revealInFileManager(std::string_view path) override {
 #if defined(AYANA_COCOA)

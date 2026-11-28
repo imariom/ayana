@@ -1,3 +1,5 @@
 # Ayana project settings (key = value)
 name = Sandbox
 start_scene = Scenes/Main.scene
+engine_version = 0.1.0
+targets = macOS, Windows, Linux

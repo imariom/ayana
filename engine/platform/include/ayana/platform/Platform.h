@@ -134,6 +134,10 @@ public:
                                     FileDialogCallback callback) {
         callback({});
     }
+    // Native folder picker (asynchronous); the callback gets one folder, or none if cancelled.
+    virtual void showOpenFolderDialog(Window* /*parent*/, std::string /*defaultLocation*/, FileDialogCallback callback) {
+        callback({});
+    }
     // Opens a URL or a file (file://...) with the system's default application.
     virtual bool openUrl(std::string_view /*url*/) { return false; }
     // Shows a file selected in Finder / Explorer (or opens its folder).

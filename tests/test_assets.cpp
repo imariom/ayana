@@ -214,3 +214,56 @@ TEST_CASE("a malformed .meta is replaced") {
     std::getline(in, first);
     CHECK(first == "ayana-meta 1");
 }
+
+// --- Projects and the Hub's recent list (D-038) ----------------------------------------------
+
+TEST_CASE("projects: settings round trip, template copy, version compare") {
+    TempDir dir;
+    writeFile(dir.path / "Template/project.ayana", "name = Template\nstart_scene = Scenes/Main.scene\n");
+    writeFile(dir.path / "Template/Assets/Scenes/Main.scene", "ayana-scene 2\n");
+    writeFile(dir.path / "Template/.git/HEAD", "ref");
+    CHECK(copyProjectFolder(dir.path / "Template", dir.path / "Game", "My Game", "0.1.0").empty());
+    CHECK_FALSE(fs::exists(dir.path / "Game/.git"));
+    const auto p = openProject(dir.path / "Game");
+    REQUIRE(p);
+    CHECK(p->name == "My Game");
+    CHECK(p->startScene == "Scenes/Main.scene");
+    CHECK(p->engineVersion == "0.1.0");
+    // A second copy into the same (now non-empty) folder is refused.
+    CHECK_FALSE(copyProjectFolder(dir.path / "Template", dir.path / "Game", "Again", "0.1.0").empty());
+
+    Project q = *p;
+    q.targets = {"macOS", "Linux"};
+    REQUIRE(saveProject(q));
+    const auto r = openProject(dir.path / "Game");
+    REQUIRE(r);
+    CHECK(r->targets == std::vector<std::string>{"macOS", "Linux"});
+
+    CHECK(compareVersions("0.1.0", "0.1.0") == 0);
+    CHECK(compareVersions("0.0.9", "0.1.0") < 0);
+    CHECK(compareVersions("0.10.0", "0.9.9") > 0);
+    CHECK(compareVersions("1.2", "1.2.0") == 0);
+}
+
+TEST_CASE("recent projects: most recent first, no duplicates, persisted") {
+    TempDir dir;
+    const fs::path file = dir.path / "recent.txt";
+    fs::create_directories(dir.path / "A");
+    fs::create_directories(dir.path / "B");
+    {
+        RecentProjects recent(file);
+        recent.load();
+        CHECK(recent.entries().empty());
+        recent.touch(dir.path / "A", 100);
+        recent.touch(dir.path / "B", 200);
+        recent.touch(dir.path / "A", 300); // reopened: back on top, once
+        REQUIRE(recent.entries().size() == 2);
+        CHECK(recent.entries()[0].path.filename() == "A");
+    }
+    RecentProjects again(file);
+    again.load();
+    REQUIRE(again.entries().size() == 2);
+    CHECK(again.entries()[0].lastOpened == 300);
+    again.remove(again.entries()[1].path);
+    CHECK(again.entries().size() == 1);
+}
