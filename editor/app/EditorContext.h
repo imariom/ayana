@@ -43,6 +43,8 @@ struct EditorContext {
     math::vec2 viewportSize{};   // size of the Scene image, in points
     float framebufferScale = 1.0f;
     bool flying = false;
+    bool playing = false;   // Play mode: scene copied, physics running; Stop restores the copy
+    bool paused = false;
     bool showGrid = true;
     bool showColliders = true;
     int activeTool = 0; // 3D: Select, Move, Rotate, Scale, Rect

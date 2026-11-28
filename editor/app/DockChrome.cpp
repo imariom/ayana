@@ -127,6 +127,11 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
             const float size = m.iconButton;
             float x = r.Max.x - 8.0f - size * static_cast<float>(actions.size());
             const float y = r.Min.y + (headerBottom - r.Min.y - size) * 0.5f;
+            if (const char* badge = active->headerBadge(ctx)) { // mockup 06: "LIVE" in play.tint
+                const ImVec2 bs = ui::textSize(fonts().semibold, m.fontCaption, badge);
+                ui::drawText(dl, fonts().semibold, m.fontCaption, {x - bs.x - 10.0f, IM_ROUND(y + (size - bs.y) * 0.5f)},
+                             c.playTint.u32(), badge);
+            }
             for (int i = 0; i < static_cast<int>(actions.size()); ++i, x += size) {
                 const HeaderAction& a = actions[static_cast<std::size_t>(i)];
                 const ImRect br({x, y}, {x + size, y + size});

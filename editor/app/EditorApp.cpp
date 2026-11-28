@@ -46,6 +46,8 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--no-native-menus") o.nativeMenus = false;
         else if (a == "--debug-dock-sizes") o.debugDockSizes = true;
         else if (a == "--debug-drag-splitter") o.debugDragSplitter = true;
+        else if (a == "--debug-play") o.debugPlay = true;
+        else if (a == "--play") o.play = true;
         else if (a == "--project") o.projectPath = next();
         else if (a == "--assets-folder") o.assetsFolder = next();
         else if (a == "--view") o.start2D = std::string_view(next()) == "2d";
@@ -328,7 +330,13 @@ void EditorApp::frame(f32 dt) {
         m_ctx.flying = m_fly.update(m_camera, m_input, dt, m_ctx.viewportHovered || m_ctx.flying);
     }
     m_window->setRelativeMouseMode(m_ctx.flying && !m_ctx.is2D());
-    m_scene.update(dt);
+    if (m_options.debugPlay) debugPlay(m_timer.frameIndex());
+    if (m_options.play && m_timer.frameIndex() == 2) play();
+    // Play mode: physics (and Step while paused).
+    const bool advance = m_ctx.playing && (!m_ctx.paused || m_stepRequested);
+    if (advance) m_physics.step(m_scene, m_stepRequested ? physics::World2D::kFixedStep : dt);
+    m_stepRequested = false;
+    if (!m_ctx.playing || !m_ctx.paused) m_scene.update(dt);
 
     // UI
     m_imgui->newFrame();
@@ -433,19 +441,97 @@ void EditorApp::renderFrame() {
 
 // --- UI ---------------------------------------------------------------------------------------
 
+void EditorApp::play() {
+    if (m_ctx.playing) return;
+    m_sceneBeforePlay = m_scene; // the scene is plain data: a copy is the snapshot
+    m_physics.start(m_scene);
+    m_ctx.playing = true;
+    m_ctx.paused = false;
+    log::info("Play");
+}
+
+void EditorApp::stop() {
+    if (!m_ctx.playing) return;
+    m_physics.stop(m_scene);
+    m_scene = m_sceneBeforePlay; // discard everything that happened while playing
+    m_ctx.playing = false;
+    m_ctx.paused = false;
+    log::info("Stop: scene restored");
+}
+
+void EditorApp::togglePause() {
+    if (m_ctx.playing) m_ctx.paused = !m_ctx.paused;
+}
+
+void EditorApp::stepFrame() {
+    if (!m_ctx.playing) play();
+    m_ctx.paused = true;
+    m_stepRequested = true;
+}
+
 void EditorApp::drawUi() {
     dispatchMenuShortcuts();
     drawTitleBar();
     drawToolbar();
+    if (m_ctx.playing) drawPlayBanner();
     drawStatusBar();
     drawDockSpace();
+    if (m_ctx.playing) drawPlayFrame();
+}
+
+namespace {
+constexpr ImGuiWindowFlags kBarFlags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings |
+                                       ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoScrollWithMouse |
+                                       ImGuiWindowFlags_NoNavFocus;
+} // namespace
+
+// STYLE.md section 7: a floating banner under the toolbar while playing.
+void EditorApp::drawPlayBanner() {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    ImGuiViewport* vp = ImGui::GetMainViewport();
+    const float h = m.fieldHeight + 4.0f;
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0f, 0.0f});
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, c.playChrome.u32());
+    const bool open = ImGui::BeginViewportSideBar("##PlayBanner", vp, ImGuiDir_Up, h + 6.0f, kBarFlags);
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(2);
+    if (open) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 o = ImGui::GetWindowPos();
+        const ImVec2 p0{o.x + m.windowPadding, o.y + 3.0f};
+        const ImVec2 p1{o.x + vp->Size.x - m.windowPadding, o.y + 3.0f + h};
+        dl->AddRectFilled(p0, p1, c.playBanner.u32(), m.radiusButton);
+        const float cy = (p0.y + p1.y) * 0.5f;
+        dl->AddCircleFilled({p0.x + 18.0f, cy}, 4.5f, c.playTint.u32());
+        ImFont* f = fonts().regular;
+        const float fs = m.fontUi + 0.5f;
+        const char* state = m_ctx.paused ? "Paused" : "Playing";
+        const ImVec2 ss = ui::textSize(fonts().semibold, fs, state);
+        ui::drawText(dl, fonts().semibold, fs, {p0.x + 32.0f, IM_ROUND(cy - ss.y * 0.5f)}, c.playTint.u32(), state);
+        const char* msg = "Edits made now are discarded on Stop.";
+        const ImVec2 ms = ui::textSize(f, fs, msg);
+        ui::drawText(dl, f, fs, {p0.x + 32.0f + ss.x + 10.0f, IM_ROUND(cy - ms.y * 0.5f)}, c.textPrimary.u32(), msg);
+        const char* keep = "Keep selected changes";
+        const ImVec2 ks = ui::textSize(fonts().semibold, fs, keep);
+        ImGui::SetCursorScreenPos({p1.x - ks.x - 16.0f, IM_ROUND(cy - ks.y * 0.5f)});
+        if (ImGui::InvisibleButton("##keep", ks)) log::info("Keeping changes made in Play mode arrives with undo/serialization (M2)");
+        ui::drawText(dl, fonts().semibold, fs, {p1.x - ks.x - 16.0f, IM_ROUND(cy - ks.y * 0.5f)},
+                     ImGui::IsItemHovered() ? c.textPrimary.u32() : c.playTint.u32(), keep);
+    }
+    ImGui::End();
+}
+
+void EditorApp::drawPlayFrame() {
+    // 2 px play.tint frame around the window.
+    ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::GetForegroundDrawList(vp)->AddRect(vp->Pos, {vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y},
+                                               colors().playTint.u32(), 0.0f, 2.0f);
 }
 
 namespace {
 
-constexpr ImGuiWindowFlags kBarFlags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings |
-                                       ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoScrollWithMouse |
-                                       ImGuiWindowFlags_NoNavFocus;
 
 void drawLogo(ImDrawList* dl, ImVec2 pos, float size) {
     const ThemeColors& c = colors();
@@ -481,8 +567,9 @@ void EditorApp::drawTitleBar() {
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {12.0f, (barH - m.fontMenu) * 0.5f});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0f, 0.0f});
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, c.bgWindow.u32());
-    ImGui::PushStyleColor(ImGuiCol_MenuBarBg, c.bgWindow.u32());
+    const ImU32 barBg = m_ctx.playing ? c.playChrome.u32() : c.bgWindow.u32();
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, barBg);
+    ImGui::PushStyleColor(ImGuiCol_MenuBarBg, barBg);
     ImGui::PushFont(fonts().regular, m.fontMenu);
     const bool open = ImGui::BeginViewportSideBar("##TitleBar", vp, ImGuiDir_Up, barH,
                                                   kBarFlags | (imguiMenus ? ImGuiWindowFlags_MenuBar : 0));
@@ -564,7 +651,7 @@ void EditorApp::drawToolbar() {
     ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {m.windowPadding * 2.0f, (m.toolbarHeight - m.toolbarControl) * 0.5f});
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, c.bgWindow.u32());
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, m_ctx.playing ? c.playChrome.u32() : c.bgWindow.u32());
     const bool open = ImGui::BeginViewportSideBar("##Toolbar", vp, ImGuiDir_Up, m.toolbarHeight, kBarFlags);
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(2);
@@ -581,12 +668,19 @@ void EditorApp::drawToolbar() {
         const float playW = m.playButtonWidth, sq = m.toolbarSquare, gap = 6.0f;
         const float groupW = playW + gap + sq + gap + sq;
         ImGui::SetCursorScreenPos({vp->Pos.x + (vp->Size.x - groupW) * 0.5f, origin.y});
-        if (ui::primaryButton("##play", icons::kPlay, "Play", {playW, h})) log::info("Play mode arrives in M2");
+        if (ui::primaryButton("##play", m_ctx.playing ? icons::kSquare : icons::kPlay, m_ctx.playing ? "Stop" : "Play",
+                              {playW, h}))
+            m_ctx.playing ? stop() : play();
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s (%s)", m_ctx.playing ? "Stop" : "Play", m_nativeMenus ? "⌘P" : "Ctrl+P");
         ImGui::SameLine(0.0f, gap);
-        if (ui::secondaryButton("##pause", icons::kPause, "", {sq, h})) log::info("Pause arrives with Play mode (M2)");
+        if (ui::secondaryButton("##pause", icons::kPause, "", {sq, h}, !m_ctx.playing)) togglePause();
+        if (m_ctx.paused) { // pressed state
+            const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+            ImGui::GetWindowDrawList()->AddRect(a, b, c.accent.u32(), m.radiusButton, 2.0f);
+        }
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Pause (%s)", m_nativeMenus ? "⇧⌘P" : "Ctrl+Shift+P");
         ImGui::SameLine(0.0f, gap);
-        if (ui::secondaryButton("##step", icons::kStepForward, "", {sq, h})) log::info("Step Frame arrives with Play mode (M2)");
+        if (ui::secondaryButton("##step", icons::kStepForward, "", {sq, h})) stepFrame();
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Step Frame (%s)", m_nativeMenus ? "⌥⌘P" : "Ctrl+Alt+P");
 
         // Right: target + Build & Run
@@ -715,6 +809,29 @@ void EditorApp::buildDefaultLayout(ImGuiID dockspace, ImVec2 size) {
         dock("Assets", floating);
         dock("Profiler", floating);
         ImGui::DockBuilderFinish(floating);
+    }
+}
+
+void EditorApp::debugPlay(u64 frame) {
+    auto crateY = [this] {
+        for (const scene::Entity& e : m_scene.entities())
+            if (e.name.rfind("Crate", 0) == 0) return m_scene.worldMatrix(e.id)[3][1];
+        return 0.0f;
+    };
+    if (frame == 5) {
+        log::info("debug-play: crate y before Play = {:.3f}", crateY());
+        play();
+    } else if (frame == 65) {
+        togglePause();
+        log::info("debug-play: crate y after 60 frames = {:.3f} (paused)", crateY());
+    } else if (frame == 70) {
+        const float y0 = crateY();
+        stepFrame();
+        log::info("debug-play: paused y = {:.3f}, Step requested", y0);
+    } else if (frame == 72) {
+        log::info("debug-play: crate y after Step = {:.3f}", crateY());
+        stop();
+        log::info("debug-play: crate y after Stop = {:.3f}", crateY());
     }
 }
 

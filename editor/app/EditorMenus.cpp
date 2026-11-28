@@ -111,7 +111,11 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                                 [] { return theme().mode == ThemeMode::Light; })}),
          item("Reset Layout", {}, [this] { m_resetLayout = true; })}));
     // Run
-    menus.push_back(submenu("Run", {later("Play", "Mod+P"), later("Pause", "Mod+Shift+P"), later("Step Frame", "Mod+Alt+P"),
+    menus.push_back(submenu("Run", {item("Play", "Mod+P", [this] { m_ctx.playing ? stop() : play(); }, {},
+                                         [this] { return m_ctx.playing; }),
+                                    item("Pause", "Mod+Shift+P", [this] { togglePause(); },
+                                         [this] { return m_ctx.playing; }, [this] { return m_ctx.paused; }),
+                                    item("Step Frame", "Mod+Alt+P", [this] { stepFrame(); }),
                                     sep(), later("Play From Camera"), later("Play on Device"), sep(),
                                     later("Simulate Physics"), later("Hot Reload Scripts"), sep(),
                                     later("Attach Debugger", "F5")}));

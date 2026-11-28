@@ -54,6 +54,8 @@ public:
     virtual SizeLimits sizeLimits() const { return {{240.0f, 140.0f}, {FLT_MAX, FLT_MAX}}; }
 
     virtual std::vector<HeaderAction> headerActions() const { return {}; }
+    // Short status label drawn in the header before the actions (e.g. "LIVE" in Play mode).
+    virtual const char* headerBadge(const EditorContext&) const { return nullptr; }
     virtual void onHeaderAction(EditorContext&, int) {}
 
 protected:

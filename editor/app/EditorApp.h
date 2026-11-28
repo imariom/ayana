@@ -13,6 +13,7 @@
 #include <ayana/render/Screenshot.h>
 #include <ayana/render/TextureCache.h>
 #include <ayana/rhi/Device.h>
+#include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scene/Scene.h>
 
 #include <memory>
@@ -34,13 +35,15 @@ struct EditorOptions {
     bool debugFloating = false;          // --debug-floating: undock panels to check floating chrome
     std::string debugChromePath;         // --debug-chrome <png>: snapshot the native title bar
     bool debugClickSearch = false;       // --debug-click-search: post a click on the search field
-    bool nativeMenus = true;
-    std::string projectPath;
-    std::string assetsFolder;
+    bool nativeMenus = true;             // --no-native-menus: draw menus in the window (as on Windows/Linux)
+    std::string projectPath;             // --project <dir> (default: samples/Sandbox)
+    std::string assetsFolder;            // --assets-folder <path>: folder the Assets panel opens
     bool start2D = false;                // --view 2d
-    bool debugPaint = false;             // --debug-paint: scripted tile painting, logs the result            // --assets-folder <path>: folder the Assets panel opens             // --project <dir> (default: samples/Sandbox)
+    bool debugPaint = false;             // --debug-paint: scripted tile painting, logs the result
     bool debugDragSplitter = false;      // --debug-drag-splitter: drag the Hierarchy splitter past its limit
-    bool debugDockSizes = false;         // --debug-dock-sizes: stress the panel limits, log sizes at exit             // --no-native-menus: draw menus in the window (as on Windows/Linux)
+    bool debugDockSizes = false;         // --debug-dock-sizes: stress the panel limits, log sizes at exit
+    bool debugPlay = false;              // --debug-play: Play, let crates fall, Stop, log positions
+    bool play = false;                   // --play: enter Play mode on startup (for screenshots)
 
     static EditorOptions parse(int argc, char** argv);
 };
@@ -66,10 +69,17 @@ private:
     void renderFrame();
     void renderThumbnails(rhi::CommandList& cmd);
     void updateWindowMinimumSize(ImVec2 dockMin);
+    void play();
+    void stop();
+    void togglePause();
+    void stepFrame();
+    void drawPlayBanner();
+    void drawPlayFrame();
     void openProject();
     void pollAssets(f32 dt);
     void logDockSizes() const;
     void debugDragSplitter(u64 frame);
+    void debugPlay(u64 frame);
     void debugPaint(u64 frame);
     void applyTheme(ThemeMode mode);
     std::vector<platform::MenuItem> buildMenuModel();
@@ -97,6 +107,9 @@ private:
     render::RenderWorld m_world;
 
     scene::Scene m_scene;
+    scene::Scene m_sceneBeforePlay;   // restored on Stop
+    scene::PhysicsSystem2D m_physics;
+    bool m_stepRequested = false;
     render::Camera m_camera;
     render::FlyCameraController m_fly;
     render::Camera2D m_camera2D;

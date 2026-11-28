@@ -227,3 +227,16 @@ adds code.
   overwrote the real binding. It surfaced as the final resolve pass sampling the last sprite texture instead
   of the scene. `flushBindings()` now only flushes the pipeline's own sets. `ayana_gpu_tests` (label `gpu`)
   renders known sprites and checks pixels, and fails without the fix.
+
+## D-019 Minimal Play mode (2026-11-28, M1 step 5)
+
+* **Play** copies the whole `scene::Scene` (it is plain data) and starts `PhysicsSystem2D`. **Stop** stops
+  physics and assigns the copy back, so every change made while playing is discarded. Scripts (step 6) will
+  start and stop at the same points.
+* **Pause** freezes physics and behaviours; **Step Frame** advances exactly one fixed physics step
+  (1/60 s) and leaves the editor paused. Step while stopped enters Play first, already paused.
+* The chrome follows STYLE.md §7 now rather than in M2: amber 2 px frame, title bar and toolbar in
+  `play.chrome`, the "Playing / Paused" banner, Play turning into Stop, and LIVE badges in the Hierarchy
+  and Inspector headers (`Panel::headerBadge`). "Keep selected changes" needs undo/serialization and
+  only logs a message until M2.
+* Editing stays enabled while playing, as the banner says it is discarded on Stop.
