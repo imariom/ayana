@@ -141,32 +141,32 @@ Layout builtinLayout(const std::string& name) {
         // Tile painting: the Tile Palette under the Hierarchy, Assets and Console below.
         auto left = split(ImGuiAxis_Y, S::Ratio, 0.48f, leaf({"Hierarchy"}), leaf({"TilePalette"}));
         auto top = split(ImGuiAxis_X, S::First, 280.0f, std::move(left), viewport());
-        auto bottom = split(ImGuiAxis_X, S::Ratio, 0.64f, leaf({"Assets"}), leaf({"Console", "Profiler"}));
+        auto bottom = split(ImGuiAxis_X, S::Ratio, 0.64f, leaf({"Assets"}), leaf({"Console", "History", "Profiler"}));
         root = split(ImGuiAxis_X, S::Second, 320.0f, split(ImGuiAxis_Y, S::Second, 220.0f, std::move(top), std::move(bottom)),
                      leaf({"Inspector"}));
     } else if (name == "Animation") {
         // A tall Animation timeline under the viewport.
         auto top = split(ImGuiAxis_X, S::First, 260.0f, leaf({"Hierarchy"}), leaf({"Scene", "Game"}, true));
         auto bottom = split(ImGuiAxis_X, S::Ratio, 0.72f, leaf({"Animation", "Assets", "TilePalette"}),
-                            leaf({"Console", "Profiler"}));
+                            leaf({"Console", "History", "Profiler"}));
         root = split(ImGuiAxis_X, S::Second, 320.0f, split(ImGuiAxis_Y, S::Second, 340.0f, std::move(top), std::move(bottom)),
                      leaf({"Inspector"}));
     } else if (name == "Scripting") {
         // Assets (scripts) under the Hierarchy, a tall Console under the viewport.
         auto left = split(ImGuiAxis_Y, S::Ratio, 0.45f, leaf({"Hierarchy"}), leaf({"Assets", "TilePalette"}));
-        auto center = split(ImGuiAxis_Y, S::Second, 320.0f, viewport(), leaf({"Console", "Profiler"}));
+        auto center = split(ImGuiAxis_Y, S::Second, 320.0f, viewport(), leaf({"Console", "History", "Profiler"}));
         root = split(ImGuiAxis_X, S::Second, 320.0f, split(ImGuiAxis_X, S::First, 280.0f, std::move(left), std::move(center)),
                      leaf({"Inspector"}));
     } else if (name == "Profiling") {
         // The Profiler across the bottom, wide.
         auto top = split(ImGuiAxis_X, S::First, 260.0f, leaf({"Hierarchy"}), viewport());
-        auto bottom = split(ImGuiAxis_X, S::Ratio, 0.7f, leaf({"Profiler", "Assets", "TilePalette"}), leaf({"Console"}));
+        auto bottom = split(ImGuiAxis_X, S::Ratio, 0.7f, leaf({"Profiler", "Assets", "TilePalette"}), leaf({"Console", "History"}));
         root = split(ImGuiAxis_X, S::Second, 320.0f, split(ImGuiAxis_Y, S::Second, 360.0f, std::move(top), std::move(bottom)),
                      leaf({"Inspector"}));
     } else { // Default (mockup 01)
         l.name = "Default";
         auto top = split(ImGuiAxis_X, S::First, 260.0f, leaf({"Hierarchy"}), viewport());
-        auto bottom = split(ImGuiAxis_X, S::Ratio, 0.64f, leaf({"Assets", "TilePalette"}), leaf({"Console", "Profiler"}));
+        auto bottom = split(ImGuiAxis_X, S::Ratio, 0.64f, leaf({"Assets", "TilePalette"}), leaf({"Console", "History", "Profiler"}));
         root = split(ImGuiAxis_X, S::Second, 320.0f, split(ImGuiAxis_Y, S::Second, 240.0f, std::move(top), std::move(bottom)),
                      leaf({"Inspector"}));
     }

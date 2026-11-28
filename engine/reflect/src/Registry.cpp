@@ -125,6 +125,45 @@ void writeFloat(const TypeDesc& type, void* value, double v) {
     else *static_cast<double*>(value) = v;
 }
 
+// ---- Comparing ----
+
+bool objectsEqual(const TypeInfo& type, const void* a, const void* b) {
+    if (type.equal) return type.equal(a, b);
+    for (const FieldInfo& f : type.fields)
+        if (!valuesEqual(*f.type, f.get(a), f.get(b))) return false;
+    return true;
+}
+
+bool valuesEqual(const TypeDesc& t, const void* a, const void* b) {
+    switch (t.kind) {
+    case Kind::Bool:
+    case Kind::Int:
+    case Kind::Enum: return readInt(t, a) == readInt(t, b);
+    case Kind::Float: return readFloat(t, a) == readFloat(t, b);
+    case Kind::String: return *static_cast<const std::string*>(a) == *static_cast<const std::string*>(b);
+    case Kind::Vec2: return std::memcmp(a, b, sizeof(math::vec2)) == 0;
+    case Kind::Vec3: return std::memcmp(a, b, sizeof(math::vec3)) == 0;
+    case Kind::Vec4: return std::memcmp(a, b, sizeof(math::vec4)) == 0;
+    case Kind::Quat: return std::memcmp(a, b, sizeof(math::quat)) == 0;
+    case Kind::Guid: return *static_cast<const Guid*>(a) == *static_cast<const Guid*>(b);
+    case Kind::Entity: return *static_cast<const ecs::Entity*>(a) == *static_cast<const ecs::Entity*>(b);
+    case Kind::Struct: {
+        const TypeInfo* st = registry().find(t.type);
+        return st && objectsEqual(*st, a, b);
+    }
+    case Kind::Vector: {
+        const usize n = t.vector.size(a);
+        if (n != t.vector.size(b)) return false;
+        void* va = const_cast<void*>(a); // VectorOps::at isn't const; we only read
+        void* vb = const_cast<void*>(b);
+        for (usize i = 0; i < n; ++i)
+            if (!valuesEqual(*t.element, t.vector.at(va, i), t.vector.at(vb, i))) return false;
+        return true;
+    }
+    }
+    return false;
+}
+
 // ---- Registry ----
 
 TypeInfo& Registry::insert(std::unique_ptr<TypeInfo> info) {

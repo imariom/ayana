@@ -2,9 +2,11 @@
 
 #include <ayana/math/Math.h>
 #include <ayana/scene/Scene.h>
+#include <ayana/scene/SceneDelta.h>
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ayana::editor {
@@ -12,15 +14,14 @@ namespace ayana::editor {
 struct EditorContext;
 
 // Scene edits shared by the menus, the Hierarchy, the Scene view and the
-// Inspector, plus a snapshot-based undo history.
+// Inspector, plus the undo history.
 //
-// Undo (D-020): the scene is plain data, so history entries are whole scene
-// copies. Every frame where nothing is being edited, endFrame() refreshes a
-// "stable" copy; the first frame of an edit pushes that copy onto the undo
-// stack. An edit is either an ImGui value change inside the Inspector or an
-// explicit markEdit() from tools (gizmos, tile painting, structural commands).
-// The edit stays one undo step while a widget or the viewport is held.
-// M2 replaces this with a command stack once the ECS lands.
+// Undo (D-036): a stack of named steps, each a SceneDelta (the changed
+// entities before and after). The commands keep one baseline copy of the scene
+// as of the last step; when an edit ends, the difference to the baseline
+// becomes the next step. An edit is an ImGui value change inside the Inspector
+// or an explicit markEdit() from tools (gizmos, tile painting, structural
+// commands); it stays one step while a widget or the viewport is held.
 class EditorCommands {
 public:
     enum class Create { Empty, Cube, Sphere, Sprite, Tilemap, DirectionalLight, Camera, AudioSource };
@@ -54,11 +55,26 @@ public:
     bool reparent(scene::EntityId id, scene::EntityId parent, scene::EntityId before);
 
     // --- Undo ---
-    void markEdit() { m_editedThisFrame = true; }
+    // Marks the scene as edited this frame. `name` labels the undo step ("Create Cube");
+    // without one the step is named from what changed ("Change Light on Sun").
+    void markEdit(std::string_view name = {}) {
+        m_editedThisFrame = true;
+        if (!name.empty() && m_pendingName.empty()) m_pendingName = name;
+    }
     bool canUndo() const { return !m_undo.empty() && !playing(); }
     bool canRedo() const { return !m_redo.empty() && !playing(); }
     void undo();
     void redo();
+    // History for the Undo History panel: steps applied (oldest first) and undone (next redo first).
+    usize redoCount() const { return m_redo.size(); }
+    const std::string& undoName(usize i) const { return m_undo[i].name; }
+    const std::string& redoName(usize i) const { return m_redo[m_redo.size() - 1 - i].name; }
+    // Undoes or redoes until `applied` steps are applied (0 = the scene as opened).
+    void jumpTo(usize applied);
+    // A discrete command (create, delete, paste, ...) is its own undo step: commits
+    // whatever was edited before it, then marks the edit with `name` (empty: named
+    // from what changed).
+    void beginCommand(std::string_view name = {});
     // Called once per frame after the UI is built.
     void endFrame();
     // Drops the history (new scene, project change).
@@ -72,11 +88,19 @@ public:
     void renameAssetReferences(std::string_view from, std::string_view to);
 
 private:
-    struct Snapshot {
-        scene::Scene scene;
-        scene::EntityId selected;
+    struct Step {
+        std::string name;
+        scene::SceneDelta delta;
+        Guid selectedBefore;
+        Guid selectedAfter;
     };
-    static constexpr usize kMaxHistory = 100;
+    static constexpr usize kMaxHistory = 200;
+
+    // Turns the difference to the baseline into an undo step (if there is one).
+    void commit();
+    void flushEdit();
+    void resetBaseline();
+    std::string describe(const scene::SceneDelta& d) const;
 
     bool playing() const;
     bool imguiEditedScene() const;
@@ -84,9 +108,11 @@ private:
 
     EditorContext& m_ctx;
     std::optional<scene::Scene> m_clipboard; // copied entities (one root)
-    std::vector<Snapshot> m_undo;
-    std::vector<Snapshot> m_redo;
-    std::optional<Snapshot> m_stable;
+    std::vector<Step> m_undo;
+    std::vector<Step> m_redo;
+    std::optional<scene::Scene> m_baseline; // the scene as of the last step
+    Guid m_baselineSelected;
+    std::string m_pendingName;
     bool m_editedThisFrame = false;
     bool m_sessionOpen = false;
     bool m_dirty = false;

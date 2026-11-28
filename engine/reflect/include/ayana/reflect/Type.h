@@ -198,6 +198,9 @@ struct TypeInfo {
     void (*construct)(void* memory) = nullptr; // default-construct in place
     void (*destruct)(void* object) = nullptr;
     void (*copy)(void* dst, const void* src) = nullptr; // copy-assign
+    // The type's own operator== when it has one (it can see what reflection can't,
+    // e.g. private members); otherwise null and objectsEqual() compares the fields.
+    bool (*equal)(const void* a, const void* b) = nullptr;
 
     bool isComponent() const { return component.has_value(); }
     const FieldInfo* field(std::string_view fieldName) const;
@@ -216,6 +219,13 @@ struct EnumInfo {
     std::string_view nameOf(i64 value) const;
     std::optional<i64> valueOf(std::string_view valueName) const;
 };
+
+// ---- Comparing values generically ----
+
+// Field by field (recursing into structs and lists), or the type's operator==.
+// Floats compare exactly: this answers "did anything change?".
+bool valuesEqual(const TypeDesc& type, const void* a, const void* b);
+bool objectsEqual(const TypeInfo& type, const void* a, const void* b);
 
 // ---- Reading and writing values generically ----
 

@@ -3,6 +3,7 @@
 #include <ayana/ecs/World.h>
 #include <ayana/reflect/Type.h>
 
+#include <concepts>
 #include <initializer_list>
 #include <memory>
 #include <new>
@@ -83,6 +84,8 @@ public:
         info->construct = [](void* memory) { ::new (memory) T(); };
         info->destruct = [](void* object) { static_cast<T*>(object)->~T(); };
         info->copy = [](void* dst, const void* src) { *static_cast<T*>(dst) = *static_cast<const T*>(src); };
+        if constexpr (std::equality_comparable<T>)
+            info->equal = [](const void* a, const void* b) { return *static_cast<const T*>(a) == *static_cast<const T*>(b); };
         if (isComponent) {
             if constexpr (ecs::Component<T>) {
                 ComponentOps ops;

@@ -2,6 +2,8 @@
 
 #include "SceneFileV1.h"
 
+#include "ayana/scene/SceneDelta.h"
+
 #include "ayana/core/Log.h"
 #include "ayana/reflect/Registry.h"
 
@@ -652,6 +654,10 @@ std::optional<Scene> loadSceneFile(const std::filesystem::path& path, std::strin
     std::ostringstream text;
     text << f.rdbuf();
     return readScene(text.str(), error, assets, warnings);
+}
+
+usize renameAssetReferences(const reflect::TypeInfo& type, void* object, std::string_view from, std::string_view to) {
+    return renameIn(type, object, from, to);
 }
 
 usize renameAssetReferences(Scene& scene, std::string_view from, std::string_view to) {

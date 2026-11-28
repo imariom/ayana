@@ -242,10 +242,11 @@ bool Scene::isActiveInHierarchy(EntityId id) const {
 
 // ---- Runtime ----
 
-void Scene::update(float dt) {
+void Scene::update(float dt, bool simulate) {
     m_world.view<SpriteRenderer>().each([&](SpriteRenderer& s) {
         if (s.fps > 0.0f) s.time += dt;
     });
+    if (!simulate) return;
     m_world.view<Rotator, Transform>().each([&](EntityId id, Rotator& r, Transform& t) {
         if (!r.enabled || !isActiveInHierarchy(id)) return;
         const quat delta = quat::fromAxisAngle(r.axis, radians(r.degreesPerSecond) * dt);

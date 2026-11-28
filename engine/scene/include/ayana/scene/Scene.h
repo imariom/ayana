@@ -125,8 +125,10 @@ public:
 
     // ---- Runtime ----
 
-    // Advances simple behaviours (sprite animation clocks, Rotator).
-    void update(float dt);
+    // Advances sprite animation clocks, and with `simulate` the behaviours
+    // (Rotator). The editor passes simulate = false outside Play mode, so
+    // editing never changes the scene on its own (and undo sees only edits).
+    void update(float dt, bool simulate = true);
 
     // Fills `out` with draw items, sprites and the main light. Sprite textures
     // are resolved through `textures` (sprites are skipped without it).

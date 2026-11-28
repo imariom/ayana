@@ -432,3 +432,84 @@ TEST_CASE("scene files save any reflected component (every field kind)") {
     CHECK(b.ids.empty());
     CHECK(b.pixelsPerUnit == 16); // default: not saved
 }
+
+// --- Scene deltas (undo, D-036) -----------------------------------------------------------
+
+#include <ayana/scene/SceneDelta.h>
+
+TEST_CASE("scene deltas: changed entities only, and they undo and redo exactly") {
+    const Scene original = Scene::makeDefault();
+    Scene edited = original;
+    const EntityId cube = [&] {
+        for (const EntityId e : edited.all())
+            if (edited.name(e) == "Cube") return e;
+        return kNoEntity;
+    }();
+    REQUIRE(cube != kNoEntity);
+    edited.get<MeshRenderer>(cube)->material.roughness = 0.9f;
+    SceneDelta d = diffScenes(original, edited);
+    REQUIRE(d.before.size() == 1);
+    CHECK(d.before[0].guid == edited.guid(cube));
+
+    Scene undone = edited;
+    applyStates(undone, d.before);
+    CHECK(diffScenes(original, undone).empty());
+    applyStates(undone, d.after);
+    CHECK(diffScenes(edited, undone).empty());
+
+    // Tile cells are compared too (reflection can't see them; TileLayer::operator== can).
+    Scene painted = original;
+    for (const EntityId e : painted.all())
+        if (Tilemap* tm = painted.get<Tilemap>(e)) tm->layers[1].set(40, 40, 3);
+    CHECK(diffScenes(original, painted).before.size() == 1);
+}
+
+TEST_CASE("scene deltas restore deleted subtrees with their Guids, order and parents") {
+    Scene a;
+    const EntityId root = a.create("Root");
+    const EntityId x = a.create("X", root);
+    a.create("X child", x);
+    const EntityId y = a.create("Y", root);
+    a.create("Z", root);
+    a.set(y, Light{});
+    Scene b = a;
+    b.destroy(b.find(a.guid(x)));                          // delete a subtree
+    b.remove<Light>(b.find(a.guid(y)));                    // remove a component
+    b.setParent(b.find(a.guid(y)), kNoEntity);             // reparent
+    b.create("New", b.find(a.guid(root)));                 // create
+    const SceneDelta d = diffScenes(a, b);
+    Scene c = b;
+    applyStates(c, d.before);
+    CHECK(diffScenes(a, c).empty());
+    CHECK(c.name(c.children(c.find(a.guid(root)))[0]) == "X"); // back in its place
+    CHECK(c.has<Light>(c.find(a.guid(y))));
+    applyStates(c, d.after);
+    CHECK(diffScenes(b, c).empty());
+}
+
+TEST_CASE("scene deltas: randomized edits always round-trip") {
+    std::mt19937 rng(7);
+    for (int round = 0; round < 30; ++round) {
+        Scene a = Scene::makeDefault();
+        Scene b = a;
+        for (int op = 0; op < 8; ++op) {
+            const std::vector<EntityId> all = b.all();
+            const EntityId e = all[rng() % all.size()];
+            switch (rng() % 7) {
+            case 0: b.destroy(e); break;
+            case 1: b.create("New", rng() % 2 ? e : kNoEntity); break;
+            case 2: b.transform(e).position.x += 1.0f; break;
+            case 3: b.setParent(e, all[rng() % all.size()], kNoEntity, rng() % 2 == 0); break;
+            case 4: b.has<Light>(e) ? (void)b.remove<Light>(e) : (void)b.set<Light>(e); break;
+            case 5: b.duplicate(e); break;
+            case 6: b.setParent(e, b.parent(e), b.children(b.parent(e)).front(), false); break; // reorder
+            }
+        }
+        const SceneDelta d = diffScenes(a, b);
+        Scene undone = b;
+        applyStates(undone, d.before);
+        CHECK_MESSAGE(diffScenes(a, undone).empty(), "round ", round);
+        applyStates(undone, d.after);
+        CHECK_MESSAGE(diffScenes(b, undone).empty(), "round ", round);
+    }
+}

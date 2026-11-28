@@ -2,6 +2,7 @@
 
 #include "../panels/AssetsPanel.h"
 #include "../panels/ConsolePanel.h"
+#include "../panels/HistoryPanel.h"
 #include "../panels/GamePanel.h"
 #include "../panels/HierarchyPanel.h"
 #include "../panels/InspectorPanel.h"
@@ -235,6 +236,7 @@ bool EditorApp::init() {
     m_panels.push_back(std::make_unique<AssetsPanel>());
     m_panels.push_back(std::make_unique<TilePalettePanel>());
     m_panels.push_back(std::make_unique<ConsolePanel>());
+    m_panels.push_back(std::make_unique<HistoryPanel>());
     m_panels.push_back(std::make_unique<PlaceholderPanel>("Profiler", "Profiler", icons::kActivity, "M6",
                                                          SizeLimits{{300.0f, 150.0f}, {FLT_MAX, 640.0f}}));
 
@@ -526,7 +528,7 @@ void EditorApp::frame(f32 dt) {
     m_pan2D.keyboardPan = !m_ctx.playing;
     m_audio.setPaused(m_ctx.playing && m_ctx.paused);
     m_audio.update();
-    if (!m_ctx.playing || !m_ctx.paused) m_scene.update(dt);
+    if (!m_ctx.playing || !m_ctx.paused) m_scene.update(dt, m_ctx.playing); // edit mode: sprite previews only
 
     // UI
     m_imgui->newFrame();
@@ -1081,6 +1083,23 @@ void EditorApp::debugEdit(u64 frame) {
     case 61: down(); break;
     case 62: up(); break;
     case 63: log::info("edit: click on empty space -> '{}'", name()); break;
+    case 65: {
+        std::string steps;
+        for (usize i = 0; i < m_commands.undoCount(); ++i) steps += (i ? " | " : "") + m_commands.undoName(i);
+        log::info("edit: history ({}): {}", m_commands.undoCount(), steps);
+        static usize total = 0, entitiesNow = 0;
+        total = m_commands.undoCount();
+        entitiesNow = m_scene.size();
+        m_commands.jumpTo(0);
+        log::info("edit: jumped to the start -> {} entities, cube x {:.2f}", m_scene.size(),
+                  worldPos(find("Cube")).x);
+        m_commands.jumpTo(total);
+        log::info("edit: jumped back to the end -> {} entities (was {}), cube x {:.2f}", m_scene.size(), entitiesNow,
+                  worldPos(find("Cube")).x);
+        m_commands.jumpTo(total - 2); // leave two steps undone for the History panel screenshot
+        ImGui::SetWindowFocus("###History");
+        break;
+    }
     default: break;
     }
 }

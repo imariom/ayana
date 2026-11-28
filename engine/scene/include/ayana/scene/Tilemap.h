@@ -34,6 +34,8 @@ public:
 
     // Calls fn(x, y, tile) for every non-empty cell (unspecified order).
     void forEach(const std::function<void(i32, i32, i32)>& fn) const;
+    // Settings and cells (undo compares layers with this; reflection can't see the cells).
+    bool operator==(const TileLayer&) const = default;
     // Inclusive bounds of the non-empty cells; false if the layer is empty.
     bool bounds(i32& minX, i32& minY, i32& maxX, i32& maxY) const;
 

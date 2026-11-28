@@ -1,5 +1,6 @@
 #include "EditorCommands.h"
 
+#include <ayana/reflect/Registry.h>
 #include <ayana/scene/SceneFile.h>
 
 #include "EditorContext.h"
@@ -8,7 +9,9 @@
 
 #include <imgui_internal.h>
 
+#include <algorithm>
 #include <cstring>
+#include <format>
 
 namespace ayana::editor {
 
@@ -59,7 +62,7 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     case Create::Camera: base = "Camera"; break;
     case Create::AudioSource: base = "Audio Source"; break;
     }
-    markEdit();
+    beginCommand();
     const EntityId id = s.create(s.uniqueName(base, parent), parent);
     const EntityId e = id;
     // Position given in world space: convert to the parent's space.
@@ -160,14 +163,14 @@ EntityId EditorCommands::createAudioSource(const std::string& clip, EntityId par
 
 void EditorCommands::deleteSelected() {
     if (!hasSelection()) return;
-    markEdit();
+    beginCommand();
     m_ctx.scene->destroy(m_ctx.selected);
     select(kNoEntity);
 }
 
 void EditorCommands::duplicateSelected() {
     if (!hasSelection()) return;
-    markEdit();
+    beginCommand("Duplicate " + m_ctx.scene->name(m_ctx.selected));
     select(m_ctx.scene->duplicate(m_ctx.selected));
 }
 
@@ -182,7 +185,7 @@ void EditorCommands::cutSelected() {
 
 void EditorCommands::paste(EntityId parent) {
     if (!m_clipboard || m_clipboard->roots().empty()) return;
-    markEdit();
+    beginCommand("Paste " + m_clipboard->name(m_clipboard->roots().front()));
     scene::Scene& s = *m_ctx.scene;
     if (!s.exists(parent)) parent = kNoEntity;
     const EntityId id = s.instantiate(*m_clipboard, parent);
@@ -193,7 +196,7 @@ void EditorCommands::paste(EntityId parent) {
 void EditorCommands::rename(EntityId id, const std::string& name) {
     scene::Scene& s = *m_ctx.scene;
     if (!s.exists(id) || name.empty() || s.name(id) == name) return;
-    markEdit();
+    beginCommand(std::format("Rename {} to {}", s.name(id), name));
     s.info(id).name = name;
 }
 
@@ -208,12 +211,12 @@ bool EditorCommands::reparent(EntityId id, EntityId parent, EntityId before) {
     }
     scene::Scene probe = s; // check first so a rejected drop doesn't record an undo step
     if (!probe.setParent(id, parent, before)) return false;
-    markEdit();
+    beginCommand("Reparent " + s.name(id));
     s = std::move(probe);
     return true;
 }
 
-// --- Undo -------------------------------------------------------------------------
+// --- Undo (D-036) -------------------------------------------------------------------
 
 bool EditorCommands::imguiEditedScene() const {
     const ImGuiContext& g = *GImGui;
@@ -224,68 +227,180 @@ bool EditorCommands::imguiEditedScene() const {
     return false;
 }
 
-void EditorCommands::endFrame() {
-    if (playing()) { // Play mode edits are discarded on Stop: no history
-        m_editedThisFrame = false;
-        m_sessionOpen = false;
-        m_stable.reset();
+void EditorCommands::resetBaseline() {
+    m_baseline = *m_ctx.scene;
+    m_baselineSelected = m_ctx.scene->guid(m_ctx.selected);
+    m_pendingName.clear();
+}
+
+std::string EditorCommands::describe(const scene::SceneDelta& d) const {
+    usize created = 0, deleted = 0;
+    for (usize i = 0; i < d.before.size(); ++i) {
+        created += !d.before[i].exists;
+        deleted += !d.after[i].exists;
+    }
+    auto nameIn = [](const scene::EntityState& s) -> std::string {
+        for (const scene::ComponentValue& c : s.components)
+            if (c.type().id == reflect::typeId<scene::EntityInfo>())
+                return static_cast<const scene::EntityInfo*>(c.data())->name;
+        return "object";
+    };
+    // Created / deleted objects: count the top ones (children come along).
+    if (created && !deleted) {
+        usize roots = 0;
+        std::string first;
+        for (const scene::EntityState& s : d.after) {
+            const bool isNew = std::any_of(d.before.begin(), d.before.end(),
+                                           [&](const scene::EntityState& o) { return o.guid == s.guid && !o.exists; });
+            const bool parentNew = std::any_of(d.before.begin(), d.before.end(),
+                                               [&](const scene::EntityState& o) { return o.guid == s.parent && !o.exists; });
+            if (isNew && !parentNew && ++roots == 1) first = nameIn(s);
+        }
+        return roots == 1 ? "Create " + first : std::format("Create {} objects", roots);
+    }
+    if (deleted && !created) {
+        usize roots = 0;
+        std::string first;
+        for (usize i = 0; i < d.before.size(); ++i) {
+            const scene::EntityState& s = d.before[i];
+            if (!s.exists || d.after[i].exists) continue; // only the deleted ones
+            bool parentAlsoDeleted = false;
+            for (usize j = 0; j < d.before.size(); ++j)
+                parentAlsoDeleted |= d.before[j].guid == s.parent && d.before[j].exists && !d.after[j].exists;
+            if (!parentAlsoDeleted && ++roots == 1) first = nameIn(s);
+        }
+        return roots == 1 ? "Delete " + first : std::format("Delete {} objects", roots);
+    }
+    if (d.before.size() == 1 && d.before[0].exists && d.after[0].exists) {
+        const scene::EntityState& b = d.before[0];
+        const scene::EntityState& a = d.after[0];
+        const std::string who = nameIn(a);
+        if (b.parent != a.parent || b.nextSibling != a.nextSibling) return "Move " + who + " in the Hierarchy";
+        // Which component changed (or was added / removed)?
+        std::vector<std::string> changed;
+        auto find = [](const scene::EntityState& s, const reflect::TypeInfo& t) -> const scene::ComponentValue* {
+            for (const scene::ComponentValue& c : s.components)
+                if (&c.type() == &t) return &c;
+            return nullptr;
+        };
+        for (const scene::ComponentValue& c : a.components) {
+            const scene::ComponentValue* old = find(b, c.type());
+            if (!old) return std::format("Add {} to {}", c.type().displayName, who);
+            if (!scene::sameComponentValues(c.type(), old->data(), c.data())) changed.emplace_back(c.type().displayName);
+        }
+        for (const scene::ComponentValue& c : b.components)
+            if (!find(a, c.type())) return std::format("Remove {} from {}", c.type().displayName, who);
+        if (changed.size() == 1) {
+            if (changed[0] == "Entity Info") return "Rename / tag " + who;
+            return std::format("Change {} on {}", changed[0], who);
+        }
+        return "Edit " + who;
+    }
+    return std::format("Edit {} objects", d.before.size());
+}
+
+void EditorCommands::flushEdit() {
+    if (!m_sessionOpen && !m_editedThisFrame) return;
+    m_sessionOpen = false;
+    m_editedThisFrame = false;
+    commit();
+}
+
+void EditorCommands::beginCommand(std::string_view name) {
+    if (playing()) return;
+    flushEdit();
+    m_pendingName = name;
+    m_editedThisFrame = true;
+}
+
+void EditorCommands::commit() {
+    if (!m_baseline) {
+        resetBaseline();
         return;
     }
+    scene::SceneDelta delta = scene::diffScenes(*m_baseline, *m_ctx.scene);
+    if (!delta.empty()) {
+        Step step;
+        step.name = m_pendingName.empty() ? describe(delta) : m_pendingName;
+        step.delta = std::move(delta);
+        step.selectedBefore = m_baselineSelected;
+        step.selectedAfter = m_ctx.scene->guid(m_ctx.selected);
+        m_undo.push_back(std::move(step));
+        if (m_undo.size() > kMaxHistory) m_undo.erase(m_undo.begin());
+        m_redo.clear();
+    }
+    resetBaseline();
+}
+
+void EditorCommands::endFrame() {
+    if (playing()) { // Play mode edits are discarded on Stop (or kept as one step, see EditorApp::stop)
+        m_editedThisFrame = false;
+        m_sessionOpen = false;
+        return;
+    }
+    if (!m_baseline) resetBaseline();
     const bool edited = m_editedThisFrame || imguiEditedScene();
     m_editedThisFrame = false;
-    if (edited) m_dirty = true;
-    if (edited && !m_sessionOpen) {
-        if (m_stable) {
-            m_undo.push_back(std::move(*m_stable));
-            if (m_undo.size() > kMaxHistory) m_undo.erase(m_undo.begin());
-        }
-        m_redo.clear();
-        m_stable.reset();
+    if (edited) {
+        m_dirty = true;
         m_sessionOpen = true;
     }
     // The edit lasts while a widget or the viewport is held (drags, typing).
     const bool held = GImGui->ActiveId != 0;
-    if (held && m_sessionOpen) return;
-    m_sessionOpen = false;
-    m_stable = Snapshot{*m_ctx.scene, m_ctx.selected};
+    if (m_sessionOpen && !held) {
+        m_sessionOpen = false;
+        commit();
+    }
 }
 
 void EditorCommands::undo() {
+    flushEdit(); // finish the edit in progress first, so it's what gets undone
     if (!canUndo()) return;
-    m_dirty = true;
-    m_redo.push_back({*m_ctx.scene, m_ctx.selected});
-    Snapshot s = std::move(m_undo.back());
+    Step step = std::move(m_undo.back());
     m_undo.pop_back();
-    *m_ctx.scene = std::move(s.scene);
-    select(m_ctx.scene->exists(s.selected) ? s.selected : kNoEntity);
-    m_stable.reset();
-    m_sessionOpen = false;
+    scene::applyStates(*m_ctx.scene, step.delta.before);
+    select(m_ctx.scene->find(step.selectedBefore));
+    m_redo.push_back(std::move(step));
+    m_dirty = true;
+    resetBaseline();
 }
 
 void EditorCommands::redo() {
     if (!canRedo()) return;
-    m_dirty = true;
-    m_undo.push_back({*m_ctx.scene, m_ctx.selected});
-    Snapshot s = std::move(m_redo.back());
+    Step step = std::move(m_redo.back());
     m_redo.pop_back();
-    *m_ctx.scene = std::move(s.scene);
-    select(m_ctx.scene->exists(s.selected) ? s.selected : kNoEntity);
-    m_stable.reset();
-    m_sessionOpen = false;
+    scene::applyStates(*m_ctx.scene, step.delta.after);
+    select(m_ctx.scene->find(step.selectedAfter));
+    m_undo.push_back(std::move(step));
+    m_dirty = true;
+    resetBaseline();
+}
+
+void EditorCommands::jumpTo(usize applied) {
+    while (m_undo.size() > applied && canUndo()) undo();
+    while (m_undo.size() < applied && canRedo()) redo();
 }
 
 void EditorCommands::clearHistory() {
     m_dirty = false;
     m_undo.clear();
     m_redo.clear();
-    m_stable.reset();
+    m_baseline.reset();
     m_sessionOpen = false;
+    m_pendingName.clear();
 }
 
 void EditorCommands::renameAssetReferences(std::string_view from, std::string_view to) {
-    for (Snapshot& s : m_undo) scene::renameAssetReferences(s.scene, from, to);
-    for (Snapshot& s : m_redo) scene::renameAssetReferences(s.scene, from, to);
-    if (m_stable) scene::renameAssetReferences(m_stable->scene, from, to);
+    auto inStates = [&](std::vector<scene::EntityState>& states) {
+        for (scene::EntityState& s : states)
+            for (scene::ComponentValue& c : s.components) scene::renameAssetReferences(c.type(), c.data(), from, to);
+    };
+    for (std::vector<Step>* list : {&m_undo, &m_redo})
+        for (Step& step : *list) {
+            inStates(step.delta.before);
+            inStates(step.delta.after);
+        }
+    if (m_baseline) scene::renameAssetReferences(*m_baseline, from, to);
 }
 
 } // namespace ayana::editor
