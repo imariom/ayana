@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ayana/math/Math.h"
+#include "ayana/render/Sprite.h"
 
 #include <vector>
 
@@ -30,15 +31,21 @@ struct DirectionalLight {
 // frame. The renderer never sees scene/entity types (render sits below scene).
 struct RenderWorld {
     std::vector<DrawItem> draws;
+    std::vector<SpriteDraw> sprites; // 2D sprites (also drawn as world-space quads in 3D)
     DirectionalLight sun;
     math::vec3 skyAmbient{0.22f, 0.28f, 0.38f};
     math::vec3 groundAmbient{0.10f, 0.09f, 0.08f};
     bool drawGrid = true;
     bool drawSky = true;
-    math::vec3 clearColor{0.1f, 0.1f, 0.12f}; // linear; visible when drawSky is false
+    math::vec3 clearColor{0.1f, 0.1f, 0.12f}; // linear; visible when drawSky is false (and in 2D)
+    math::vec4 gridColor2D{0.55f, 0.62f, 0.75f, 0.55f}; // 2D grid lines (rgb, opacity)
+    float gridCell2D = 1.0f;                            // 2D grid cell size in world units
     float time = 0.0f;
 
-    void clear() { draws.clear(); }
+    void clear() {
+        draws.clear();
+        sprites.clear();
+    }
 };
 
 } // namespace ayana::render

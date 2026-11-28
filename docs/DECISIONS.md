@@ -210,3 +210,20 @@ adds code.
 * **Assets are identified by their path** relative to the project's `Assets/` folder. Stable IDs arrive with
   serialization in M2.
 * **Sample art is generated** by `tools/gen_sample_art.py`, so it is MIT like the rest of the repo.
+
+## D-018 2D renderer design (2026-11-28, M1 step 2)
+
+* **Vertex pulling for sprites.** The sprite shader reads each sprite from a `StructuredBuffer` by
+  `SV_InstanceID` plus a per-batch base index in a small uniform. It doesn't use instance-rate vertex
+  attributes with a base instance, because base-instance semantics differ between APIs (D3D's `SV_InstanceID`
+  excludes it, Metal's and Vulkan's include it). One draw call per texture/filter run; sprites are sorted by
+  (order, depth) with a stable sort.
+* **No tone curve in 2D.** `Renderer::render2D()` resolves with a passthrough (sRGB encode only), so sprite
+  colors match the source art exactly. The 3D view keeps ACES; sprites there are world-space quads.
+* **Pixel-perfect camera.** `Camera2D` snaps the zoom to integer art-pixel scales and the position to whole
+  screen pixels. Wheel zoom keeps the point under the cursor fixed.
+* **Bug found while building this:** the Metal backend flushed every dirty descriptor set, including sets the
+  current pipeline doesn't declare. A set left bound by an earlier pipeline then landed on slot 0 and
+  overwrote the real binding. It surfaced as the final resolve pass sampling the last sprite texture instead
+  of the scene. `flushBindings()` now only flushes the pipeline's own sets. `ayana_gpu_tests` (label `gpu`)
+  renders known sprites and checks pixels, and fails without the fix.

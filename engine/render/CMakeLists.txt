@@ -1,8 +1,10 @@
 add_library(ayana_render STATIC
     src/Camera.cpp
+    src/Camera2D.cpp
     src/Mesh.cpp
     src/Renderer.cpp
     src/Screenshot.cpp
+    src/Sprite.cpp
     src/TextureCache.cpp)
 add_library(ayana::render ALIAS ayana_render)
 target_include_directories(ayana_render PUBLIC include)
@@ -15,5 +17,7 @@ ayana_add_shaders(ayana_render
         ${PROJECT_SOURCE_DIR}/shaders/sky.slang
         ${PROJECT_SOURCE_DIR}/shaders/grid.slang
         ${PROJECT_SOURCE_DIR}/shaders/tonemap.slang
+        ${PROJECT_SOURCE_DIR}/shaders/sprite.slang
+        ${PROJECT_SOURCE_DIR}/shaders/grid2d.slang
     INCLUDE_DIRS
         ${PROJECT_SOURCE_DIR}/shaders)

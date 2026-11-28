@@ -1,5 +1,6 @@
 #include "ayana/scene/Scene.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace ayana::scene {
@@ -10,8 +11,20 @@ EntityKind Entity::kind() const {
     if (camera) return EntityKind::Camera;
     if (light) return EntityKind::Light;
     if (meshRenderer) return EntityKind::Mesh;
+    if (sprite) return EntityKind::Sprite;
     return EntityKind::Empty;
 }
+
+i32 SpriteRenderer::currentFrame() const {
+    const i32 cells = std::max(1, columns * rows);
+    const i32 count = std::max(1, frameCount);
+    const i32 offset = fps > 0.0f ? static_cast<i32>(time * fps) % count : 0;
+    return std::clamp(firstFrame + offset, 0, cells - 1);
+}
+
+namespace {
+float srgbToLinear(float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); }
+} // namespace
 
 EntityId Scene::create(std::string name, EntityId parent) {
     Entity e;
@@ -45,6 +58,8 @@ bool Scene::isActiveInHierarchy(EntityId id) const {
 }
 
 void Scene::update(float dt) {
+    for (Entity& e : m_entities)
+        if (e.sprite && e.sprite->fps > 0.0f) e.sprite->time += dt;
     for (Entity& e : m_entities) {
         if (!e.rotator || !isActiveInHierarchy(e.id)) continue;
         const quat delta = quat::fromAxisAngle(e.rotator->axis, radians(e.rotator->degreesPerSecond) * dt);
@@ -52,11 +67,35 @@ void Scene::update(float dt) {
     }
 }
 
-void Scene::buildRenderWorld(render::RenderWorld& out) const {
+void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* textures) const {
     out.clear();
     bool haveSun = false;
     for (const Entity& e : m_entities) {
         if (!isActiveInHierarchy(e.id)) continue;
+        if (e.sprite && textures) {
+            const SpriteRenderer& s = *e.sprite;
+            const render::CachedTexture* tex = textures->get(s.texture);
+            if (tex && !tex->failed) {
+                const mat4 w = worldMatrix(e.id);
+                const i32 cols = std::max(1, s.columns), rows = std::max(1, s.rows);
+                const i32 frame = s.currentFrame();
+                const float fw = static_cast<float>(tex->width) / static_cast<float>(cols);
+                const float fh = static_cast<float>(tex->height) / static_cast<float>(rows);
+                const vec3 scale{length(w.cols[0].xyz()), length(w.cols[1].xyz()), 1.0f};
+                render::SpriteDraw d;
+                d.texture = tex->texture;
+                d.center = {w.cols[3].x, w.cols[3].y};
+                d.depth = w.cols[3].z;
+                d.size = {fw / s.pixelsPerUnit * scale.x * (s.flipX ? -1.0f : 1.0f), fh / s.pixelsPerUnit * scale.y};
+                d.rotation = std::atan2(w.cols[0].y, w.cols[0].x);
+                const float u0 = static_cast<float>(frame % cols) / static_cast<float>(cols);
+                const float v0 = static_cast<float>(frame / cols) / static_cast<float>(rows);
+                d.uvRect = {u0, v0, u0 + 1.0f / static_cast<float>(cols), v0 + 1.0f / static_cast<float>(rows)};
+                d.color = {srgbToLinear(s.color.x), srgbToLinear(s.color.y), srgbToLinear(s.color.z), s.color.w};
+                d.order = s.order;
+                out.sprites.push_back(d);
+            }
+        }
         if (e.meshRenderer) {
             out.draws.push_back({e.meshRenderer->mesh, worldMatrix(e.id), e.meshRenderer->material});
         }
@@ -122,6 +161,49 @@ Scene Scene::makeDefault() {
         mr.material.roughness = 0.38f;
         e.meshRenderer = mr;
         e.rotator = Rotator{{0.25f, 1.0f, 0.1f}, 35.0f};
+    }
+    // A small 2D demo on the z = -4 plane (visible in both the 3D and 2D views).
+    const EntityId demo = s.create("2D Demo");
+    s.get(demo)->transform.position = {0.0f, 0.0f, -4.0f};
+    auto sprite = [&](const char* name, vec3 pos, SpriteRenderer sr) {
+        const EntityId id = s.create(name, demo);
+        Entity& e = *s.get(id);
+        e.transform.position = pos;
+        e.sprite = std::move(sr);
+        return id;
+    };
+    {
+        SpriteRenderer sky;
+        sky.texture = "Textures/sky.png";
+        sky.order = -100;
+        sprite("Sky", {0.0f, 3.0f, -0.1f}, sky);
+    }
+    {
+        SpriteRenderer p;
+        p.texture = "Textures/player.png";
+        p.columns = 6;
+        p.firstFrame = 1;
+        p.frameCount = 4;
+        p.fps = 8.0f;
+        sprite("Player", {-3.0f, 0.5f, 0.0f}, p);
+    }
+    for (int i = 0; i < 3; ++i) {
+        SpriteRenderer c;
+        c.texture = "Textures/coin.png";
+        c.columns = 4;
+        c.frameCount = 4;
+        c.fps = 8.0f;
+        c.time = 0.12f * static_cast<float>(i);
+        sprite("Coin", {static_cast<float>(i) - 1.0f, 2.0f, 0.0f}, c);
+    }
+    {
+        SpriteRenderer sl;
+        sl.texture = "Textures/slime.png";
+        sl.columns = 2;
+        sl.frameCount = 2;
+        sl.fps = 3.0f;
+        sl.flipX = true;
+        sprite("Slime", {3.0f, 0.5f, 0.0f}, sl);
     }
     return s;
 }

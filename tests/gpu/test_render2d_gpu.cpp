@@ -1,0 +1,128 @@
+#include <ayana/render/Renderer.h>
+#include <ayana/rhi/Device.h>
+#include <doctest/doctest.h>
+
+#include <array>
+#include <memory>
+#include <vector>
+
+using namespace ayana;
+
+namespace {
+
+struct Gpu {
+    std::unique_ptr<rhi::Device> device;
+    render::Renderer renderer;
+    bool ok = false;
+
+    Gpu() {
+        const rhi::BackendInfo* backend = rhi::findBackend();
+        if (!backend) return;
+        device = rhi::createDevice(*backend);
+        ok = device && renderer.init(*device, rhi::Format::BGRA8Unorm);
+    }
+    ~Gpu() {
+        if (!device) return;
+        device->waitIdle();
+        renderer.shutdown();
+        device->waitIdle();
+    }
+    Gpu(const Gpu&) = delete;
+    Gpu& operator=(const Gpu&) = delete;
+};
+
+rhi::TextureHandle solidTexture(rhi::Device& device, u8 r, u8 g, u8 b) {
+    const std::array<u8, 4> px = {r, g, b, 255};
+    return device.createTexture({.width = 1,
+                                 .height = 1,
+                                 .format = rhi::Format::RGBA8UnormSrgb,
+                                 .usage = rhi::TextureUsage::Sampled,
+                                 .initialData = px.data()});
+}
+
+// Renders `world` with `camera` into a w x h BGRA8 texture and returns its pixels (BGRA).
+std::vector<u8> render2D(Gpu& gpu, const render::RenderWorld& world, const render::Camera2D& camera, u32 w, u32 h) {
+    rhi::Device& d = *gpu.device;
+    const rhi::TextureHandle target =
+        d.createTexture({.width = w,
+                         .height = h,
+                         .format = rhi::Format::BGRA8Unorm,
+                         .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::CopySrc});
+    const rhi::BufferHandle readback = d.createBuffer(
+        {.size = u64{w} * h * 4, .usage = rhi::BufferUsage::CopyDst, .memory = rhi::MemoryType::Readback});
+    d.beginFrame();
+    rhi::CommandList* cmd = d.beginCommandList();
+    gpu.renderer.render2D(*cmd, world, camera, target, w, h, 1.0f);
+    cmd->copyTextureToBuffer(target, readback, 0);
+    d.submit(cmd);
+    d.endFrame();
+    d.waitIdle();
+    const auto* src = static_cast<const u8*>(d.mappedPointer(readback));
+    std::vector<u8> pixels(src, src + usize{w} * h * 4);
+    d.destroy(readback);
+    d.destroy(target);
+    return pixels;
+}
+
+std::array<u8, 3> rgbAt(const std::vector<u8>& bgra, u32 w, u32 x, u32 y) {
+    const usize i = (usize{y} * w + x) * 4;
+    return {bgra[i + 2], bgra[i + 1], bgra[i + 0]};
+}
+
+using RGB = std::array<u8, 3>;
+
+} // namespace
+
+TEST_CASE("render2D draws sprites with their own texture, position and size") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    const rhi::TextureHandle red = solidTexture(*gpu.device, 255, 0, 0);
+    const rhi::TextureHandle green = solidTexture(*gpu.device, 0, 255, 0);
+
+    // 160 x 80 pixels, 10 px per world unit (pixel-perfect off), camera at the
+    // origin: the view spans x -8..8, y -4..4.
+    render::Camera2D cam;
+    cam.pixelPerfect = false;
+    cam.zoom = 10.0f;
+    render::RenderWorld world;
+    world.drawGrid = false;
+    world.clearColor = {0.0f, 0.0f, 1.0f}; // blue
+    // Two batches with different textures, followed by the resolve pass: a
+    // binding left from one batch or pass must never leak into another
+    // (regression test for the Metal backend's descriptor set flush).
+    world.sprites.push_back({.texture = red, .center = {-4.0f, 0.0f}, .size = {2.0f, 2.0f}});
+    world.sprites.push_back({.texture = green, .center = {4.0f, 0.0f}, .size = {2.0f, 2.0f}});
+
+    const u32 w = 160, h = 80;
+    const auto px = render2D(gpu, world, cam, w, h);
+    // World (-4, 0) -> pixel (40, 40); (4, 0) -> (120, 40); (0, 0) is background.
+    CHECK(rgbAt(px, w, 40, 40) == RGB{255, 0, 0});
+    CHECK(rgbAt(px, w, 120, 40) == RGB{0, 255, 0});
+    CHECK(rgbAt(px, w, 80, 40) == RGB{0, 0, 255});
+    // 2 units = 20 px: the red sprite covers x 30..49 and y 30..49.
+    CHECK(rgbAt(px, w, 31, 40) == RGB{255, 0, 0});
+    CHECK(rgbAt(px, w, 28, 40) == RGB{0, 0, 255});
+    CHECK(rgbAt(px, w, 40, 25) == RGB{0, 0, 255});
+
+    gpu.device->destroy(red);
+    gpu.device->destroy(green);
+}
+
+TEST_CASE("render2D sorts sprites by order") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    const rhi::TextureHandle red = solidTexture(*gpu.device, 255, 0, 0);
+    const rhi::TextureHandle green = solidTexture(*gpu.device, 0, 255, 0);
+    render::Camera2D cam;
+    cam.pixelPerfect = false;
+    cam.zoom = 10.0f;
+    render::RenderWorld world;
+    world.drawGrid = false;
+    // Red is submitted first but has the higher order, so it must end up on top.
+    world.sprites.push_back({.texture = red, .center = {0, 0}, .size = {4, 4}, .order = 5});
+    world.sprites.push_back({.texture = green, .center = {0, 0}, .size = {4, 4}, .order = 1});
+    const auto px = render2D(gpu, world, cam, 80, 80);
+    CHECK(rgbAt(px, 80, 40, 40) == RGB{255, 0, 0});
+    gpu.device->destroy(red);
+    gpu.device->destroy(green);
+}

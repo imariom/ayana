@@ -20,6 +20,7 @@ const char* entityIcon(const scene::Entity& e) {
     case scene::EntityKind::Light: return icons::kSun;
     case scene::EntityKind::Mesh: return icons::kBox;
     case scene::EntityKind::Folder: return icons::kFolder;
+    case scene::EntityKind::Sprite: return icons::kSquare;
     case scene::EntityKind::Empty: return icons::kHexagon;
     }
     return icons::kBox;

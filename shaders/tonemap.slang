@@ -38,3 +38,11 @@ float4 fsMain(VSOut i) : SV_Target {
     float3 hdr = hdrColor.Sample(linearSampler, i.uv).rgb;
     return float4(linearToSrgb(acesFilm(hdr)), 1.0);
 }
+
+// 2D / UI-exact output: no tone curve, just sRGB encoding, so sprite colors
+// come out exactly as authored.
+[shader("fragment")]
+float4 fsPassthrough(VSOut i) : SV_Target {
+    float3 c = hdrColor.Sample(linearSampler, i.uv).rgb;
+    return float4(linearToSrgb(saturate(c)), 1.0);
+}

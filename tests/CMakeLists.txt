@@ -16,6 +16,13 @@ foreach(_suite core math log memory jobs assets)
     add_test(NAME ${_suite} COMMAND ayana_tests --source-file=*test_${_suite}.cpp)
 endforeach()
 
+# Renderer CPU-side tests (only where the renderer is built).
+if(TARGET ayana_render)
+    target_sources(ayana_tests PRIVATE test_render2d.cpp)
+    target_link_libraries(ayana_tests PRIVATE ayana::render)
+    add_test(NAME render2d COMMAND ayana_tests --source-file=*test_render2d.cpp)
+endif()
+
 # GPU smoke tests: launch the real executables for a few frames and save a
 # screenshot. They need a GPU and a window server, so CI skips the "gpu" label
 # (ctest -LE gpu).
@@ -28,4 +35,14 @@ if(TARGET ayana-editor)
     add_test(NAME smoke_editor
         COMMAND ayana-editor --frames 30 --size 1280x800 --screenshot ${CMAKE_BINARY_DIR}/smoke-editor.png)
     set_tests_properties(smoke_editor PROPERTIES LABELS gpu TIMEOUT 60)
+endif()
+
+# GPU integration tests (real device, pixel checks). Label "gpu": CI skips them.
+if(TARGET ayana_render)
+    add_executable(ayana_gpu_tests gpu/main.cpp gpu/test_render2d_gpu.cpp)
+    target_link_libraries(ayana_gpu_tests PRIVATE ayana::render doctest::doctest)
+    ayana_link_backends(ayana_gpu_tests)
+    ayana_set_warnings(ayana_gpu_tests)
+    add_test(NAME render2d_gpu COMMAND ayana_gpu_tests)
+    set_tests_properties(render2d_gpu PROPERTIES LABELS gpu TIMEOUT 60)
 endif()

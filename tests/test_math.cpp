@@ -88,3 +88,16 @@ TEST_CASE("reverse-Z perspective maps near to 1 and far to 0") {
     CHECK(mid.z / mid.w > 0.0f);
     CHECK(mid.z / mid.w < 1.0f);
 }
+
+TEST_CASE("reverse-Z orthographic maps the box to clip space") {
+    const mat4 p = orthographicReverseZ(-4.0f, 4.0f, -2.0f, 2.0f, -10.0f, 10.0f);
+    const vec4 a = p * vec4{-4, -2, 10, 1}; // left-bottom, nearest (z_view = -zNear = 10)
+    CHECK(a.x == doctest::Approx(-1.0f));
+    CHECK(a.y == doctest::Approx(-1.0f));
+    CHECK(a.z == doctest::Approx(1.0f));
+    const vec4 b = p * vec4{4, 2, -10, 1}; // right-top, farthest
+    CHECK(b.x == doctest::Approx(1.0f));
+    CHECK(b.y == doctest::Approx(1.0f));
+    CHECK(b.z == doctest::Approx(0.0f).epsilon(1e-6));
+    CHECK(nearlyEqual(p * inverse(p), mat4::identity(), 1e-5f));
+}

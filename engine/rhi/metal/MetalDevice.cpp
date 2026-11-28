@@ -168,8 +168,9 @@ struct Pipeline {
     MTL::PrimitiveType primitive = MTL::PrimitiveTypeTriangle;
     MTL::CullMode cull = MTL::CullModeBack;
     MTL::Winding winding = MTL::WindingCounterClockwise;
-    // Base Metal index per (set, SlotKind).
+    // Base Metal index per (set, SlotKind), for the sets this pipeline declares.
     std::array<std::array<u32, 3>, kMaxDescriptorSets> setBase{};
+    u32 setCount = 0;
 };
 
 struct DescriptorSet {
@@ -521,6 +522,7 @@ public:
         }
         std::array<u32, 3> running{};
         AYANA_VERIFY(desc.setLayouts.size() <= kMaxDescriptorSets, "too many descriptor sets");
+        p.setCount = static_cast<u32>(desc.setLayouts.size());
         for (usize s = 0; s < desc.setLayouts.size(); ++s) {
             p.setBase[s] = running;
             if (const SetLayout* l = m_setLayouts.get(desc.setLayouts[s]))
@@ -821,7 +823,9 @@ void MetalCommandList::bindDescriptorSet(u32 setIndex, DescriptorSetHandle set, 
 
 void MetalCommandList::flushBindings() {
     if (!m_pipeline || m_dirtySets == 0) return;
-    for (u32 s = 0; s < kMaxDescriptorSets; ++s) {
+    // Only sets the current pipeline declares: a set left bound by an earlier
+    // pipeline has no slot range here and would overwrite slot 0.
+    for (u32 s = 0; s < m_pipeline->setCount; ++s) {
         if (!(m_dirtySets & (1u << s))) continue;
         DescriptorSet* set = m_device.descriptorSet(m_sets[s].set);
         if (!set) continue;

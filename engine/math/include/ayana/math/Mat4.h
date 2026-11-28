@@ -66,4 +66,8 @@ mat4 lookAt(vec3 eye, vec3 target, vec3 up);
 // Vulkan, WebGPU). Use a GREATER depth test and clear depth to 0.
 mat4 perspectiveReverseZ(float fovYRadians, float aspect, float zNear, float zFar);
 
+// Orthographic projection of the box [left, right] x [bottom, top] x [-zFar, -zNear]
+// (right-handed, camera looks down -Z) with reverse-Z: depth 1 at zNear, 0 at zFar.
+mat4 orthographicReverseZ(float left, float right, float bottom, float top, float zNear, float zFar);
+
 } // namespace ayana::math

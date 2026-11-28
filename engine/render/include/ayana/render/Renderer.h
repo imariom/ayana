@@ -1,9 +1,13 @@
 #pragma once
 
 #include "ayana/render/Camera.h"
+#include "ayana/render/Camera2D.h"
 #include "ayana/render/Mesh.h"
 #include "ayana/render/RenderWorld.h"
 #include "ayana/rhi/Device.h"
+
+#include <unordered_map>
+#include <vector>
 
 namespace ayana::render {
 
@@ -13,8 +17,9 @@ struct RenderStats {
 };
 
 // Simple forward renderer:
-//   HDR pass (RGBA16F + D32F, reverse-Z): sky -> opaque meshes -> grid
-//   tonemap pass: ACES + sRGB encode into the caller's target
+//   3D: HDR pass (RGBA16F + D32F, reverse-Z): sky -> opaque meshes -> sprites -> grid,
+//       then ACES tonemap + sRGB encode into the caller's target.
+//   2D: HDR pass: clear -> sprites -> 2D grid, then sRGB encode only (pixel-exact colors).
 class Renderer {
 public:
     // outputFormat: format of the textures passed to render() (UNORM, non-sRGB).
@@ -24,6 +29,10 @@ public:
     // Records the frame into `cmd`. `target` must be `width` x `height` pixels.
     void render(rhi::CommandList& cmd, const RenderWorld& world, const Camera& camera, rhi::TextureHandle target,
                 u32 width, u32 height);
+
+    // 2D view of the same world (orthographic camera, sprites only).
+    void render2D(rhi::CommandList& cmd, const RenderWorld& world, const Camera2D& camera, rhi::TextureHandle target,
+                  u32 width, u32 height, float framebufferScale);
 
     const RenderStats& stats() const { return m_stats; }
 
@@ -37,6 +46,11 @@ private:
     rhi::ShaderHandle loadShader(std::span<const u8> msl, rhi::ShaderStage stage, std::string_view entry,
                                  std::string_view name);
     const GpuMesh* mesh(MeshId id) const;
+    void drawSprites(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites, const math::mat4& viewProj,
+                     rhi::PipelineHandle pipeline);
+    rhi::DescriptorSetHandle spriteSet(rhi::TextureHandle texture, SpriteFilter filter);
+    void releaseStaleSpriteSets();
+    void resolve(rhi::CommandList& cmd, rhi::TextureHandle target, u32 width, u32 height, rhi::PipelineHandle pipeline);
 
     rhi::Device* m_device = nullptr;
     rhi::Format m_outputFormat = rhi::Format::BGRA8Unorm;
@@ -52,14 +66,31 @@ private:
     rhi::DescriptorSetLayoutHandle m_sceneLayout;
     rhi::DescriptorSetLayoutHandle m_tonemapLayout;
     rhi::DescriptorSetHandle m_sceneSet;
+    rhi::DescriptorSetLayoutHandle m_spriteLayout; // set 0 of sprite pipelines: frame + sprite buffer
+    rhi::DescriptorSetHandle m_spriteSet;
     rhi::DescriptorSetHandle m_tonemapSet;
     rhi::SamplerHandle m_linearClamp;
+    rhi::SamplerHandle m_nearestClamp;
 
     std::vector<rhi::ShaderHandle> m_shaders;
     rhi::PipelineHandle m_skyPipeline;
     rhi::PipelineHandle m_meshPipeline;
     rhi::PipelineHandle m_gridPipeline;
     rhi::PipelineHandle m_tonemapPipeline;
+    rhi::PipelineHandle m_passthroughPipeline;
+    rhi::PipelineHandle m_spritePipeline3D;
+    rhi::PipelineHandle m_spritePipeline2D;
+    rhi::PipelineHandle m_grid2DPipeline;
+
+    // Per-frame sprite instance ring (one region per frame in flight).
+    static constexpr u32 kSpriteInstanceBytes = 64;
+    static constexpr u32 kSpritesPerFrame = 32768;
+    rhi::BufferHandle m_instanceRing;
+    u8* m_instanceCpu = nullptr;
+    u64 m_instanceFrame = ~0ull;
+    u32 m_instanceHead = 0;
+    std::unordered_map<u64, rhi::DescriptorSetHandle> m_spriteSets; // (texture, filter) -> set
+    std::vector<u32> m_spriteOrder;
 
     rhi::TextureHandle m_hdr;
     rhi::TextureHandle m_depth;

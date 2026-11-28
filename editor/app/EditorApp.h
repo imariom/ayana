@@ -36,7 +36,8 @@ struct EditorOptions {
     bool debugClickSearch = false;       // --debug-click-search: post a click on the search field
     bool nativeMenus = true;
     std::string projectPath;
-    std::string assetsFolder;            // --assets-folder <path>: folder the Assets panel opens             // --project <dir> (default: samples/Sandbox)
+    std::string assetsFolder;
+    bool start2D = false;                // --view 2d            // --assets-folder <path>: folder the Assets panel opens             // --project <dir> (default: samples/Sandbox)
     bool debugDragSplitter = false;      // --debug-drag-splitter: drag the Hierarchy splitter past its limit
     bool debugDockSizes = false;         // --debug-dock-sizes: stress the panel limits, log sizes at exit             // --no-native-menus: draw menus in the window (as on Windows/Linux)
 
@@ -96,6 +97,8 @@ private:
     scene::Scene m_scene;
     render::Camera m_camera;
     render::FlyCameraController m_fly;
+    render::Camera2D m_camera2D;
+    render::Camera2DController m_pan2D;
     platform::InputState m_input;
     FrameTimer m_timer;
     EditorContext m_ctx;

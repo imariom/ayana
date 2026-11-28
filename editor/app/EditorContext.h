@@ -7,6 +7,7 @@
 #include <ayana/core/Time.h>
 #include <ayana/platform/InputState.h>
 #include <ayana/render/Camera.h>
+#include <ayana/render/Camera2D.h>
 #include <ayana/render/Renderer.h>
 #include <ayana/render/TextureCache.h>
 #include <ayana/rhi/Device.h>
@@ -26,6 +27,8 @@ struct EditorContext {
     render::Renderer* renderer = nullptr;
     render::Camera* camera = nullptr;
     render::FlyCameraController* fly = nullptr;
+    render::Camera2D* camera2D = nullptr;
+    render::Camera2DController* pan2D = nullptr;
     const platform::InputState* input = nullptr;
     const FrameTimer* timer = nullptr;
 
@@ -34,10 +37,14 @@ struct EditorContext {
     u32 viewportWidth = 0;
     u32 viewportHeight = 0;
     bool viewportHovered = false;
+    math::vec2 viewportPos{};    // top-left of the Scene image, in screen points
+    math::vec2 viewportSize{};   // size of the Scene image, in points
+    float framebufferScale = 1.0f;
     bool flying = false;
     bool showGrid = true;
     int activeTool = 0; // Select, Move, Rotate, Scale, Rect
     int dimension = 0;  // 0 = 3D, 1 = 2D
+    bool is2D() const { return dimension == 1; }
 
     // Asset thumbnails rendered once at startup (see EditorApp::renderThumbnails).
     rhi::TextureHandle thumbnailCube;

@@ -290,6 +290,40 @@ void InspectorPanel::draw(EditorContext& ctx) {
         }
         sectionDivider();
     }
+    if (e->sprite) {
+        static bool open = true;
+        bool enabled = true;
+        scene::SpriteRenderer& sr = *e->sprite;
+        if (componentHeader("sprite", open, &enabled, icons::kSquare, c.iconDefault.u32(), "Sprite Renderer", nullptr, 0,
+                            icons::kEllipsisVertical)) {
+            readonlyRow("Texture", icons::kSquare, sr.texture.c_str());
+            auto intRow = [&](const char* label, i32& v, i32 lo, i32 hi) {
+                float f = static_cast<float>(v);
+                if (floatRow(label, f, 0.1f, static_cast<float>(lo), static_cast<float>(hi), "%.0f"))
+                    v = static_cast<i32>(std::lround(f));
+            };
+            intRow("Columns", sr.columns, 1, 64);
+            intRow("Rows", sr.rows, 1, 64);
+            intRow("First Frame", sr.firstFrame, 0, sr.columns * sr.rows - 1);
+            intRow("Frame Count", sr.frameCount, 1, sr.columns * sr.rows);
+            floatRow("FPS", sr.fps, 0.1f, 0.0f, 60.0f, "%.1f");
+            intRow("Order", sr.order, -1000, 1000);
+            floatRow("Pixels/Unit", sr.pixelsPerUnit, 0.5f, 1.0f, 512.0f, "%.0f");
+            ImGui::PushID("tint");
+            propertyLabel("Tint");
+            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+            {
+                FieldStyle fs;
+                ImGui::ColorEdit4("##c", &sr.color.x, ImGuiColorEditFlags_DisplayHex | ImGuiColorEditFlags_NoLabel |
+                                                         ImGuiColorEditFlags_AlphaBar);
+            }
+            ImGui::PopID();
+            propertyLabel("Flip X");
+            ui::checkbox("##flipx", sr.flipX);
+            ImGui::Dummy({0, 4.0f});
+        }
+        sectionDivider();
+    }
     if (e->light) {
         static bool open = true;
         bool enabled = true;

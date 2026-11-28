@@ -95,7 +95,6 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
         {item("Toggle 2D / 3D", "2",
               [this] {
                   m_ctx.dimension = 1 - m_ctx.dimension;
-                  if (m_ctx.dimension == 1) log::info("The 2D renderer arrives in M1");
               },
               notTyping()),
          submenu("Shading Mode", {item("Lit", {}, [] {}, {}, [] { return true; }), later("Unlit"), later("Wireframe")}),

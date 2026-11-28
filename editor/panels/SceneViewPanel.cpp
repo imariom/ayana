@@ -56,6 +56,9 @@ void SceneViewPanel::draw(EditorContext& ctx) {
     ensureTarget(ctx, pw, ph);
 
     const ImVec2 max{min.x + avail.x, min.y + avail.y};
+    ctx.viewportPos = {min.x, min.y};
+    ctx.viewportSize = {avail.x, avail.y};
+    ctx.framebufferScale = scale.x;
     ImGui::InvisibleButton("##viewport", avail,
                            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight |
                                ImGuiButtonFlags_MouseButtonMiddle);
@@ -80,8 +83,10 @@ void SceneViewPanel::drawMoveGizmo(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     }
     const ThemeColors& c = colors();
     const float w = max.x - min.x, h = max.y - min.y;
-    const math::mat4 view = ctx.camera->view();
-    const math::mat4 viewProj = ctx.camera->projection(w / h) * view;
+    const bool flat = ctx.is2D();
+    const math::mat4 view = flat ? math::mat4::identity() : ctx.camera->view();
+    const math::mat4 viewProj = flat ? ctx.camera2D->viewProj(ctx.viewportWidth, ctx.viewportHeight, ctx.framebufferScale)
+                                     : ctx.camera->projection(w / h) * view;
     auto toScreen = [&](math::vec3 p, ImVec2& out) {
         const math::vec4 clip = viewProj * math::vec4(p, 1.0f);
         if (clip.w <= 1e-4f) return false;
@@ -92,13 +97,15 @@ void SceneViewPanel::drawMoveGizmo(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     const math::vec3 origin = math::transformPoint(ctx.scene->worldMatrix(e->id), {0, 0, 0});
     ImVec2 o;
     if (!toScreen(origin, o)) return;
-    // Constant on-screen size: scale the arrows with the distance to the camera.
-    const float len = math::length(origin - ctx.camera->position) * 0.24f;
+    // Constant on-screen size: 3D scales with the camera distance, 2D with the zoom.
+    const float len = flat ? 64.0f / (ctx.camera2D->screenPixelsPerUnit(ctx.framebufferScale) / ctx.framebufferScale)
+                           : math::length(origin - ctx.camera->position) * 0.24f;
     const math::vec3 axes[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
     const ImU32 cols[3] = {c.axisX.u32(), c.axisY.u32(), c.axisZ.u32()};
     ImVec2 tips[3];
     bool visible[3];
     for (int i = 0; i < 3; ++i) visible[i] = toScreen(origin + axes[i] * len, tips[i]);
+    if (flat) visible[2] = false; // no depth axis in 2D
 
     // Hover: distance from the mouse to each axis segment.
     const ImVec2 mouse = ImGui::GetIO().MousePos;
@@ -171,18 +178,39 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     const float pad = 12.0f;
     const float h = m.chipHeight;
 
-    // --- Top-left view chips ---
+    // --- Top-left view chips (mockup 01 in 3D, mockup 05 in 2D) ---
     ImGui::SetCursorScreenPos({min.x + pad, min.y + pad});
-    if (ui::dropdownChip("##persp", nullptr, "Perspective", h, chipBg, chipBorder, m.radiusOverlayChip))
-        ImGui::OpenPopup("##perspMenu");
-    ImGui::SameLine(0.0f, 10.0f);
-    if (ui::dropdownChip("##lit", nullptr, m_lit ? "Lit" : "Unlit", h, chipBg, chipBorder, m.radiusOverlayChip))
-        ImGui::OpenPopup("##litMenu");
-    ImGui::SameLine(0.0f, 10.0f);
-    if (ui::dropdownChip("##gizmos", nullptr, "Gizmos", h, chipBg, chipBorder, m.radiusOverlayChip))
-        ImGui::OpenPopup("##gizmoMenu");
-    ImGui::SameLine(0.0f, 10.0f);
-    ui::dropdownChip("##snap", nullptr, "Snap 0.5", h, chipBg, chipBorder, m.radiusOverlayChip);
+    render::Camera2D& cam2 = *ctx.camera2D;
+    if (ctx.is2D()) {
+        ui::dropdownChip("##ortho", nullptr, "Orthographic", h, chipBg, chipBorder, m.radiusOverlayChip);
+        ImGui::SameLine(0.0f, 10.0f);
+        const std::string ppu = std::format("{:.0f} px per unit{}", cam2.pixelsPerUnit, cam2.pixelPerfect ? " · Pixel-perfect" : "");
+        if (ui::dropdownChip("##ppu", nullptr, ppu, h, chipBg, chipBorder, m.radiusOverlayChip)) ImGui::OpenPopup("##ppuMenu");
+        ImGui::SameLine(0.0f, 10.0f);
+        if (ui::dropdownChip("##grid2d", nullptr, ctx.showGrid ? "Grid 1×1 · On" : "Grid 1×1 · Off", h, chipBg,
+                             chipBorder, m.radiusOverlayChip))
+            ctx.showGrid = !ctx.showGrid;
+    } else {
+        if (ui::dropdownChip("##persp", nullptr, "Perspective", h, chipBg, chipBorder, m.radiusOverlayChip))
+            ImGui::OpenPopup("##perspMenu");
+        ImGui::SameLine(0.0f, 10.0f);
+        if (ui::dropdownChip("##lit", nullptr, m_lit ? "Lit" : "Unlit", h, chipBg, chipBorder, m.radiusOverlayChip))
+            ImGui::OpenPopup("##litMenu");
+        ImGui::SameLine(0.0f, 10.0f);
+        if (ui::dropdownChip("##gizmos", nullptr, "Gizmos", h, chipBg, chipBorder, m.radiusOverlayChip))
+            ImGui::OpenPopup("##gizmoMenu");
+        ImGui::SameLine(0.0f, 10.0f);
+        ui::dropdownChip("##snap", nullptr, "Snap 0.5", h, chipBg, chipBorder, m.radiusOverlayChip);
+    }
+    if (ImGui::BeginPopup("##ppuMenu")) {
+        ImGui::MenuItem("Pixel-perfect", nullptr, &cam2.pixelPerfect);
+        ImGui::Separator();
+        for (float ppu : {8.0f, 16.0f, 32.0f, 64.0f}) {
+            const std::string label = std::format("{:.0f} px per unit", ppu);
+            if (ImGui::MenuItem(label.c_str(), nullptr, cam2.pixelsPerUnit == ppu)) cam2.pixelsPerUnit = ppu;
+        }
+        ImGui::EndPopup();
+    }
 
     if (ImGui::BeginPopup("##perspMenu")) {
         ImGui::MenuItem("Perspective", nullptr, true);
@@ -215,7 +243,25 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         dl->AddRect(p0, p1, chipBorder, m.radiusOverlayChip);
         ui::drawText(dl, mono, m.fontMono + 0.5f, {p0.x + 14.0f, IM_ROUND(p0.y + (h - ts.y) * 0.5f)},
                      c.textPrimary.u32(), stats);
-        drawAxisGizmo(ctx, {max.x - pad - 46.0f, min.y + pad + h + 54.0f}, 30.0f);
+        if (ctx.is2D()) {
+            // Hovered cell (mockup 05), in world tiles.
+            const ImVec2 mouse = ImGui::GetIO().MousePos;
+            std::string cell = "Cell -";
+            if (ctx.viewportHovered) {
+                const math::vec2 wpos = cam2.screenToWorld({mouse.x - min.x, mouse.y - min.y}, {max.x - min.x, max.y - min.y},
+                                                           ctx.framebufferScale);
+                cell = std::format("Cell ({}, {})", static_cast<int>(std::floor(wpos.x)), static_cast<int>(std::floor(wpos.y)));
+            }
+            const ImVec2 cs = ui::textSize(mono, m.fontMono + 0.5f, cell);
+            const ImVec2 c0{max.x - pad - cs.x - 28.0f, p1.y + 8.0f};
+            const ImVec2 c1{max.x - pad, c0.y + h};
+            dl->AddRectFilled(c0, c1, chipBg, m.radiusOverlayChip);
+            dl->AddRect(c0, c1, chipBorder, m.radiusOverlayChip);
+            ui::drawText(dl, mono, m.fontMono + 0.5f, {c0.x + 14.0f, IM_ROUND(c0.y + (h - cs.y) * 0.5f)},
+                         c.textPrimary.u32(), cell);
+        } else {
+            drawAxisGizmo(ctx, {max.x - pad - 46.0f, min.y + pad + h + 54.0f}, 30.0f);
+        }
     }
 
     // --- Left tool strip ---
@@ -247,7 +293,9 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
 
     // --- Bottom-left camera hint ---
     {
-        const std::string hint = std::format("Camera speed {:.1f}× · RMB + WASD to fly", ctx.fly->speedMultiplier());
+        const std::string hint =
+            ctx.is2D() ? std::format("Zoom {}× · RMB / MMB drag to pan · Wheel to zoom", cam2.pixelScale(ctx.framebufferScale))
+                       : std::format("Camera speed {:.1f}× · RMB + WASD to fly", ctx.fly->speedMultiplier());
         const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi + 0.5f, hint);
         const ImVec2 p0{min.x + pad, max.y - pad - h};
         const ImVec2 p1{p0.x + ts.x + 28.0f, max.y - pad};

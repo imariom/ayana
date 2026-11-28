@@ -97,4 +97,13 @@ mat4 perspectiveReverseZ(float fovYRadians, float aspect, float zNear, float zFa
     return {{f / aspect, 0, 0, 0}, {0, f, 0, 0}, {0, 0, a, -1}, {0, 0, b, 0}};
 }
 
+mat4 orthographicReverseZ(float left, float right, float bottom, float top, float zNear, float zFar) {
+    const float rl = right - left, tb = top - bottom, fn = zFar - zNear;
+    // z_ndc = (z_view + zFar) / (zFar - zNear): -zNear -> 1, -zFar -> 0.
+    return {{2.0f / rl, 0, 0, 0},
+            {0, 2.0f / tb, 0, 0},
+            {0, 0, 1.0f / fn, 0},
+            {-(right + left) / rl, -(top + bottom) / tb, zFar / fn, 1}};
+}
+
 } // namespace ayana::math

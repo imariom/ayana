@@ -6,8 +6,10 @@
 #include "ayana/core/Profile.h"
 
 #include <ayana/shaders/grid.h>
+#include <ayana/shaders/grid2d.h>
 #include <ayana/shaders/mesh_pbr.h>
 #include <ayana/shaders/sky.h>
+#include <ayana/shaders/sprite.h>
 #include <ayana/shaders/tonemap.h>
 
 #include <cstring>
@@ -26,6 +28,26 @@ struct alignas(16) FrameUniforms {
     mat4 view, proj, viewProj, invViewProj;
     vec4 cameraPos, lightDir, lightColor, skyColor, groundColor, params;
 };
+struct alignas(16) SpriteFrameUniforms {
+    mat4 viewProj;
+    vec4 params; // x = alpha cutoff, y = index of the batch's first sprite
+};
+struct alignas(16) Grid2DUniforms {
+    mat4 invViewProj;
+    vec4 params; // x = cell size, y = world units per screen pixel
+    vec4 color;
+};
+// Mirrors `SpriteData` in shaders/sprite.slang (64 bytes).
+struct SpriteInstance {
+    float center[2];
+    float size[2];
+    float uvRect[4];
+    float color[4];
+    float rotDepth[2];
+    float pad[2];
+};
+static_assert(sizeof(SpriteInstance) == 64);
+
 struct alignas(16) ObjectUniforms {
     mat4 model, normalMatrix;
     vec4 baseColor, material;
@@ -134,10 +156,73 @@ bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
                                                        .colorFormats = outFormats,
                                                        .debugName = "Tonemap"});
 
+    // --- 2D: sprites, 2D grid, passthrough output ---
+    m_nearestClamp = device.createSampler({.minFilter = rhi::Filter::Nearest,
+                                           .magFilter = rhi::Filter::Nearest,
+                                           .mipFilter = rhi::Filter::Nearest,
+                                           .addressU = rhi::AddressMode::ClampToEdge,
+                                           .addressV = rhi::AddressMode::ClampToEdge,
+                                           .addressW = rhi::AddressMode::ClampToEdge});
+    m_instanceRing = device.createBuffer({.size = u64{kSpritesPerFrame} * kSpriteInstanceBytes * rhi::kMaxFramesInFlight,
+                                          .usage = rhi::BufferUsage::Storage,
+                                          .memory = rhi::MemoryType::Upload,
+                                          .debugName = "SpriteInstances"});
+    const rhi::DescriptorBinding spriteBindings[] = {
+        {0, rhi::DescriptorType::UniformBufferDynamic, rhi::ShaderStage::AllGraphics},
+        {1, rhi::DescriptorType::StorageBuffer, rhi::ShaderStage::Vertex},
+    };
+    m_spriteLayout = device.createDescriptorSetLayout({spriteBindings});
+    m_spriteSet = device.createDescriptorSet(m_spriteLayout);
+    const rhi::DescriptorWrite spriteWrites[] = {
+        {.binding = 0, .buffer = m_uniformRing, .offset = 0, .range = sizeof(SpriteFrameUniforms)},
+        {.binding = 1, .buffer = m_instanceRing, .offset = 0,
+         .range = u64{kSpritesPerFrame} * kSpriteInstanceBytes * rhi::kMaxFramesInFlight},
+    };
+    device.updateDescriptorSet(m_spriteSet, spriteWrites);
+    m_instanceCpu = static_cast<u8*>(device.mappedPointer(m_instanceRing));
+
+    const auto spriteVs = loadShader(shaders::sprite::metalCode(), ShaderStage::Vertex, "vsMain", "sprite.vs");
+    const auto spriteFs = loadShader(shaders::sprite::metalCode(), ShaderStage::Fragment, "fsMain", "sprite.fs");
+    const rhi::DescriptorSetLayoutHandle spriteLayouts[] = {m_spriteLayout, m_tonemapLayout};
+    rhi::GraphicsPipelineDesc spriteDesc{.vertexShader = spriteVs,
+                                         .fragmentShader = spriteFs,
+                                         .setLayouts = spriteLayouts,
+                                         .cullMode = rhi::CullMode::None,
+                                         .depth = {true, true, rhi::CompareOp::Greater},
+                                         .colorFormats = hdrFormats,
+                                         .blend = alphaBlend,
+                                         .depthFormat = kDepthFormat,
+                                         .debugName = "Sprites3D"};
+    m_spritePipeline3D = device.createGraphicsPipeline(spriteDesc);
+    spriteDesc.depth = {false, false, rhi::CompareOp::Always};
+    spriteDesc.debugName = "Sprites2D";
+    m_spritePipeline2D = device.createGraphicsPipeline(spriteDesc);
+
+    const auto grid2DVs = loadShader(shaders::grid2d::metalCode(), ShaderStage::Vertex, "vsMain", "grid2d.vs");
+    const auto grid2DFs = loadShader(shaders::grid2d::metalCode(), ShaderStage::Fragment, "fsMain", "grid2d.fs");
+    m_grid2DPipeline = device.createGraphicsPipeline({.vertexShader = grid2DVs,
+                                                      .fragmentShader = grid2DFs,
+                                                      .setLayouts = sceneLayouts,
+                                                      .cullMode = rhi::CullMode::None,
+                                                      .depth = {false, false, rhi::CompareOp::Always},
+                                                      .colorFormats = hdrFormats,
+                                                      .blend = alphaBlend,
+                                                      .depthFormat = kDepthFormat,
+                                                      .debugName = "Grid2D"});
+
+    const auto passFs = loadShader(shaders::tonemap::metalCode(), ShaderStage::Fragment, "fsPassthrough", "passthrough.fs");
+    m_passthroughPipeline = device.createGraphicsPipeline({.vertexShader = tmVs,
+                                                           .fragmentShader = passFs,
+                                                           .setLayouts = tmLayouts,
+                                                           .cullMode = rhi::CullMode::None,
+                                                           .colorFormats = outFormats,
+                                                           .debugName = "Passthrough"});
+
     m_cube = uploadMesh(device, makeCube(0.5f), "Cube");
     m_sphere = uploadMesh(device, makeSphere(0.5f), "Sphere");
 
-    const bool ok = m_skyPipeline && m_meshPipeline && m_gridPipeline && m_tonemapPipeline;
+    const bool ok = m_skyPipeline && m_meshPipeline && m_gridPipeline && m_tonemapPipeline && m_passthroughPipeline &&
+                    m_spritePipeline3D && m_spritePipeline2D && m_grid2DPipeline;
     if (!ok) log::error("Renderer: failed to create pipelines");
     return ok;
 }
@@ -150,8 +235,15 @@ void Renderer::shutdown() {
     if (m_hdr) d.destroy(m_hdr);
     if (m_depth) d.destroy(m_depth);
     if (m_tonemapSet) d.destroy(m_tonemapSet);
-    for (auto p : {m_skyPipeline, m_meshPipeline, m_gridPipeline, m_tonemapPipeline})
+    for (auto p : {m_skyPipeline, m_meshPipeline, m_gridPipeline, m_tonemapPipeline, m_passthroughPipeline,
+                   m_spritePipeline3D, m_spritePipeline2D, m_grid2DPipeline})
         if (p) d.destroy(p);
+    for (auto& [key, set] : m_spriteSets) d.destroy(set);
+    m_spriteSets.clear();
+    d.destroy(m_spriteSet);
+    d.destroy(m_spriteLayout);
+    d.destroy(m_instanceRing);
+    d.destroy(m_nearestClamp);
     for (auto s : m_shaders) d.destroy(s);
     m_shaders.clear();
     d.destroy(m_sceneSet);
@@ -275,6 +367,8 @@ void Renderer::render(rhi::CommandList& cmd, const RenderWorld& world, const Cam
             m_stats.triangles += gm->indexCount / 3;
         }
 
+        if (!world.sprites.empty()) drawSprites(cmd, world.sprites, fu.viewProj, m_spritePipeline3D);
+
         if (world.drawGrid) {
             offsets[1] = frameAlloc.offset;
             cmd.setPipeline(m_gridPipeline);
@@ -285,22 +379,132 @@ void Renderer::render(rhi::CommandList& cmd, const RenderWorld& world, const Cam
         cmd.endRenderPass();
     }
 
-    // --- Tonemap into the caller's target ---
-    {
-        const rhi::TextureBarrier barriers[] = {
-            {m_hdr, rhi::ResourceState::RenderTarget, rhi::ResourceState::ShaderRead},
-            {target, rhi::ResourceState::Undefined, rhi::ResourceState::RenderTarget}};
-        cmd.barrier(barriers);
-        const rhi::ColorAttachment color{target, rhi::LoadOp::DontCare, rhi::StoreOp::Store, {}};
-        cmd.beginRenderPass({.colors = {&color, 1}, .depth = {}, .debugName = "Tonemap"});
-        cmd.setViewport(vp);
-        cmd.setScissor(scissor);
-        cmd.setPipeline(m_tonemapPipeline);
-        cmd.bindDescriptorSet(0, m_tonemapSet);
+    resolve(cmd, target, width, height, m_tonemapPipeline);
+}
+
+void Renderer::resolve(rhi::CommandList& cmd, rhi::TextureHandle target, u32 width, u32 height,
+                       rhi::PipelineHandle pipeline) {
+    const rhi::TextureBarrier barriers[] = {{m_hdr, rhi::ResourceState::RenderTarget, rhi::ResourceState::ShaderRead},
+                                            {target, rhi::ResourceState::Undefined, rhi::ResourceState::RenderTarget}};
+    cmd.barrier(barriers);
+    const rhi::ColorAttachment color{target, rhi::LoadOp::DontCare, rhi::StoreOp::Store, {}};
+    cmd.beginRenderPass({.colors = {&color, 1}, .depth = {}, .debugName = "Resolve"});
+    cmd.setViewport({0, 0, static_cast<float>(width), static_cast<float>(height), 0, 1});
+    cmd.setScissor({0, 0, width, height});
+    cmd.setPipeline(pipeline);
+    cmd.bindDescriptorSet(0, m_tonemapSet);
+    cmd.draw(3);
+    ++m_stats.drawCalls;
+    cmd.endRenderPass();
+}
+
+rhi::DescriptorSetHandle Renderer::spriteSet(rhi::TextureHandle texture, SpriteFilter filter) {
+    const u64 key = (u64{texture.index} << 32) | (u64{texture.generation} << 1) | (filter == SpriteFilter::Linear ? 1u : 0u);
+    if (auto it = m_spriteSets.find(key); it != m_spriteSets.end()) return it->second;
+    rhi::DescriptorSetHandle set = m_device->createDescriptorSet(m_tonemapLayout); // texture + sampler
+    const rhi::DescriptorWrite writes[] = {
+        {.binding = 0, .texture = texture},
+        {.binding = 1, .sampler = filter == SpriteFilter::Linear ? m_linearClamp : m_nearestClamp}};
+    m_device->updateDescriptorSet(set, writes);
+    m_spriteSets.emplace(key, set);
+    return set;
+}
+
+void Renderer::releaseStaleSpriteSets() {
+    // Sets whose texture was destroyed (e.g. reloaded asset) are no longer reachable.
+    for (auto it = m_spriteSets.begin(); it != m_spriteSets.end();) {
+        const rhi::TextureHandle tex{static_cast<u32>(it->first >> 32), static_cast<u32>((it->first >> 1) & 0x7fffffffu)};
+        if (!m_device->textureDesc(tex)) {
+            m_device->destroy(it->second);
+            it = m_spriteSets.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+void Renderer::drawSprites(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites, const mat4& viewProj,
+                           rhi::PipelineHandle pipeline) {
+    const std::vector<SpriteBatch> batches = buildSpriteBatches(sprites, m_spriteOrder);
+    if (batches.empty()) return;
+    releaseStaleSpriteSets();
+
+    const u64 frame = m_device->frameNumber();
+    if (frame != m_instanceFrame) {
+        m_instanceFrame = frame;
+        m_instanceHead = 0;
+    }
+    const u32 room = kSpritesPerFrame - m_instanceHead;
+    const auto count = static_cast<u32>(std::min<usize>(m_spriteOrder.size(), room));
+    if (count < m_spriteOrder.size()) log::warn("Sprite budget exceeded: drawing {} of {}", count, m_spriteOrder.size());
+    if (count == 0) return;
+
+    const u64 base = u64{m_device->frameIndex()} * kSpritesPerFrame * kSpriteInstanceBytes +
+                     u64{m_instanceHead} * kSpriteInstanceBytes;
+    auto* out = reinterpret_cast<SpriteInstance*>(m_instanceCpu + base);
+    for (u32 i = 0; i < count; ++i) {
+        const SpriteDraw& s = sprites[m_spriteOrder[i]];
+        out[i] = {{s.center.x, s.center.y},
+                  {s.size.x, s.size.y},
+                  {s.uvRect.x, s.uvRect.y, s.uvRect.z, s.uvRect.w},
+                  {s.color.x, s.color.y, s.color.z, s.color.w},
+                  {s.rotation, s.depth},
+                  {0.0f, 0.0f}};
+    }
+    m_instanceHead += count;
+    // One small uniform per batch carries the batch's first sprite index.
+    const u32 regionFirst = static_cast<u32>(base / kSpriteInstanceBytes);
+    cmd.setPipeline(pipeline);
+    for (const SpriteBatch& b : batches) {
+        if (b.first >= count) break;
+        const u32 n = std::min(b.count, count - b.first);
+        SpriteFrameUniforms fu{viewProj, {0.01f, static_cast<float>(regionFirst + b.first), 0, 0}};
+        const UniformAlloc alloc = allocUniform(sizeof(fu));
+        std::memcpy(alloc.cpu, &fu, sizeof(fu));
+        const u32 offsets[1] = {alloc.offset};
+        cmd.bindDescriptorSet(0, m_spriteSet, offsets);
+        cmd.bindDescriptorSet(1, spriteSet(b.texture, b.filter));
+        cmd.draw(6, n, 0, 0);
+        ++m_stats.drawCalls;
+        m_stats.triangles += 2 * n;
+    }
+}
+
+void Renderer::render2D(rhi::CommandList& cmd, const RenderWorld& world, const Camera2D& camera,
+                        rhi::TextureHandle target, u32 width, u32 height, float framebufferScale) {
+    AYANA_PROFILE_FUNCTION();
+    if (width == 0 || height == 0) return;
+    ensureTargets(width, height);
+    m_stats = {};
+    const mat4 viewProj = camera.viewProj(width, height, framebufferScale);
+
+    const rhi::TextureBarrier toTarget[] = {{m_hdr, rhi::ResourceState::Undefined, rhi::ResourceState::RenderTarget},
+                                            {m_depth, rhi::ResourceState::Undefined, rhi::ResourceState::DepthWrite}};
+    cmd.barrier(toTarget);
+    const vec3 cc = world.clearColor;
+    const rhi::ColorAttachment color{m_hdr, rhi::LoadOp::Clear, rhi::StoreOp::Store, {cc.x, cc.y, cc.z, 1}};
+    cmd.beginRenderPass({.colors = {&color, 1},
+                         .depth = {m_depth, rhi::LoadOp::Clear, rhi::StoreOp::DontCare, 0.0f},
+                         .debugName = "Scene2D"});
+    cmd.setViewport({0, 0, static_cast<float>(width), static_cast<float>(height), 0, 1});
+    cmd.setScissor({0, 0, width, height});
+
+    drawSprites(cmd, world.sprites, viewProj, m_spritePipeline2D);
+
+    if (world.drawGrid) {
+        Grid2DUniforms gu{inverse(viewProj),
+                          {world.gridCell2D, 1.0f / camera.screenPixelsPerUnit(framebufferScale), 0, 0},
+                          world.gridColor2D};
+        const UniformAlloc alloc = allocUniform(sizeof(gu));
+        std::memcpy(alloc.cpu, &gu, sizeof(gu));
+        const u32 offsets[2] = {alloc.offset, alloc.offset};
+        cmd.setPipeline(m_grid2DPipeline);
+        cmd.bindDescriptorSet(0, m_sceneSet, offsets);
         cmd.draw(3);
         ++m_stats.drawCalls;
-        cmd.endRenderPass();
     }
+    cmd.endRenderPass();
+    resolve(cmd, target, width, height, m_passthroughPipeline);
 }
 
 } // namespace ayana::render

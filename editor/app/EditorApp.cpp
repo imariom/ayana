@@ -47,6 +47,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-drag-splitter") o.debugDragSplitter = true;
         else if (a == "--project") o.projectPath = next();
         else if (a == "--assets-folder") o.assetsFolder = next();
+        else if (a == "--view") o.start2D = std::string_view(next()) == "2d";
         else if (a == "--size") {
             const std::string_view v = next();
             const auto x = v.find('x');
@@ -137,6 +138,10 @@ bool EditorApp::init() {
     m_ctx.renderer = &m_renderer;
     m_ctx.camera = &m_camera;
     m_ctx.fly = &m_fly;
+    m_ctx.camera2D = &m_camera2D;
+    m_ctx.pan2D = &m_pan2D;
+    m_camera2D.position = {0.0f, 1.5f};
+    m_ctx.dimension = m_options.start2D ? 1 : 0;
     m_ctx.input = &m_input;
     m_ctx.timer = &m_timer;
     m_ctx.targetLabel = std::format("macOS · {}", rhi::toString(m_device->info().backend));
@@ -311,8 +316,15 @@ void EditorApp::frame(f32 dt) {
     pollAssets(dt);
 
     // Simulation
-    m_ctx.flying = m_fly.update(m_camera, m_input, dt, m_ctx.viewportHovered || m_ctx.flying);
-    m_window->setRelativeMouseMode(m_ctx.flying);
+    if (m_ctx.is2D()) {
+        const ImVec2 mouse = ImGui::GetIO().MousePos;
+        m_ctx.flying = m_pan2D.update(m_camera2D, m_input, dt, m_ctx.viewportHovered || m_ctx.flying,
+                                      {mouse.x - m_ctx.viewportPos.x, mouse.y - m_ctx.viewportPos.y}, m_ctx.viewportSize,
+                                      m_ctx.framebufferScale);
+    } else {
+        m_ctx.flying = m_fly.update(m_camera, m_input, dt, m_ctx.viewportHovered || m_ctx.flying);
+    }
+    m_window->setRelativeMouseMode(m_ctx.flying && !m_ctx.is2D());
     m_scene.update(dt);
 
     // UI
@@ -380,10 +392,16 @@ void EditorApp::renderFrame() {
     if (!m_thumbnailsRendered) renderThumbnails(*cmd);
 
     if (m_ctx.viewportTexture) {
-        m_scene.buildRenderWorld(m_world);
+        m_scene.buildRenderWorld(m_world, m_assets.isOpen() ? &m_textures : nullptr);
         m_world.drawGrid = m_ctx.showGrid;
         m_world.time = static_cast<f32>(m_timer.totalSeconds());
-        m_renderer.render(*cmd, m_world, m_camera, m_ctx.viewportTexture, m_ctx.viewportWidth, m_ctx.viewportHeight);
+        if (m_ctx.is2D()) {
+            m_world.clearColor = {0.030f, 0.040f, 0.075f};
+            m_renderer.render2D(*cmd, m_world, m_camera2D, m_ctx.viewportTexture, m_ctx.viewportWidth,
+                                m_ctx.viewportHeight, m_ctx.framebufferScale);
+        } else {
+            m_renderer.render(*cmd, m_world, m_camera, m_ctx.viewportTexture, m_ctx.viewportWidth, m_ctx.viewportHeight);
+        }
         const rhi::TextureBarrier b[] = {
             {m_ctx.viewportTexture, rhi::ResourceState::RenderTarget, rhi::ResourceState::ShaderRead}};
         cmd->barrier(b);
@@ -553,8 +571,7 @@ void EditorApp::drawToolbar() {
                          m.radiusButton, m.layoutChipWidth);
         ImGui::SameLine(0.0f, 16.0f);
         static constexpr std::array<const char*, 2> dims = {"3D", "2D"};
-        if (ui::segmented("##dim", dims, m_ctx.dimension, h, m.segmentWidth) && m_ctx.dimension == 1)
-            log::info("The 2D renderer arrives in M1");
+        ui::segmented("##dim", dims, m_ctx.dimension, h, m.segmentWidth);
 
         // Center: Play, Pause, Step
         const float playW = m.playButtonWidth, sq = m.toolbarSquare, gap = 6.0f;

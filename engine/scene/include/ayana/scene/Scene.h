@@ -3,6 +3,7 @@
 #include "ayana/math/Math.h"
 #include "ayana/render/Camera.h"
 #include "ayana/render/RenderWorld.h"
+#include "ayana/render/TextureCache.h"
 
 #include <optional>
 #include <string>
@@ -41,13 +42,32 @@ struct CameraComponent {
     float farPlane = 500.0f;
 };
 
+// A 2D sprite drawn from a texture asset. The texture is a sprite sheet of
+// columns x rows equal cells; `frameCount` cells starting at `firstFrame`
+// (row-major) play at `fps` (0 = a still image of `firstFrame`).
+struct SpriteRenderer {
+    std::string texture;              // asset path, e.g. "Textures/player.png"
+    i32 columns = 1;
+    i32 rows = 1;
+    i32 firstFrame = 0;
+    i32 frameCount = 1;
+    float fps = 0.0f;
+    float time = 0.0f;                // animation clock (advanced by Scene::update)
+    math::vec4 color{1, 1, 1, 1};     // sRGB tint, alpha
+    i32 order = 0;                    // draw order: lower first
+    bool flipX = false;
+    float pixelsPerUnit = 16.0f;      // art pixels per world unit
+
+    i32 currentFrame() const;
+};
+
 // Spins the entity around `axis` (placeholder for scripting).
 struct Rotator {
     math::vec3 axis{0.0f, 1.0f, 0.0f};
     float degreesPerSecond = 30.0f;
 };
 
-enum class EntityKind : u8 { Empty, Folder, Camera, Light, Mesh };
+enum class EntityKind : u8 { Empty, Folder, Camera, Light, Mesh, Sprite };
 
 struct Entity {
     EntityId id = kNoEntity;
@@ -56,6 +76,7 @@ struct Entity {
     bool active = true;
     Transform transform;
     std::optional<MeshRenderer> meshRenderer;
+    std::optional<SpriteRenderer> sprite;
     std::optional<Light> light;
     std::optional<CameraComponent> camera;
     std::optional<Rotator> rotator;
@@ -80,8 +101,9 @@ public:
     // Advances simple behaviours (Rotator).
     void update(float dt);
 
-    // Fills `out` with draw items and the main light.
-    void buildRenderWorld(render::RenderWorld& out) const;
+    // Fills `out` with draw items, sprites and the main light. Sprite textures
+    // are resolved through `textures` (sprites are skipped without it).
+    void buildRenderWorld(render::RenderWorld& out, render::TextureCache* textures = nullptr) const;
 
     // Copies the first camera entity's transform/lens into `camera`.
     bool applyMainCamera(render::Camera& camera) const;
