@@ -1,90 +1,129 @@
 #pragma once
 
+#include "ayana/core/Guid.h"
+#include "ayana/ecs/World.h"
 #include "ayana/math/Math.h"
 #include "ayana/render/Camera.h"
 #include "ayana/render/Camera2D.h"
 #include "ayana/render/ModelCache.h"
-#include "ayana/physics/World2D.h"
 #include "ayana/render/RenderWorld.h"
 #include "ayana/render/TextureCache.h"
 #include "ayana/scene/Components.h"
 #include "ayana/scene/Tilemap.h"
 
-#include <optional>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
-// Minimal scene model for M0: a flat list of entities with a parent link
-// and a fixed set of optional components. It will be replaced by the ECS
-// with generated reflection (see docs/ROADMAP.md).
+// A scene: a tree of entities stored in an ecs::World (D-033).
+//
+// Every entity has EntityInfo (name, tag, active), Hierarchy (parent and
+// ordered children) and Transform; everything else is an optional component
+// in its own ECS pool (Components.h). The Scene keeps the hierarchy
+// consistent, so change parents only through setParent().
 
 namespace ayana::scene {
 
-using EntityId = u32;
-inline constexpr EntityId kNoEntity = ~0u;
+// A handle into the scene's World. It stays valid across copies of the Scene
+// (undo snapshots, Play mode); use guid() to refer to an entity in files.
+using EntityId = ecs::Entity;
+inline constexpr EntityId kNoEntity = ecs::kNullEntity;
 
 enum class EntityKind : u8 { Empty, Folder, Camera, Light, Mesh, Sprite, Tilemap };
 
-struct Entity {
-    EntityId id = kNoEntity;
-    std::string name;
-    std::string tag;   // free-form label for scripts ("Player", "Enemy", ...); empty = untagged
-    EntityId parent = kNoEntity;
-    bool active = true;
-    Transform transform;
-    std::optional<MeshRenderer> meshRenderer;
-    std::optional<SpriteRenderer> sprite;
-    std::optional<Tilemap> tilemap;
-    std::optional<RigidBody2D> rigidBody2D;
-    std::optional<Collider2D> collider2D;
-    std::optional<Light> light;
-    std::optional<CameraComponent> camera;
-    std::optional<Rotator> rotator;
-    std::optional<LuaScript> script;
-    std::optional<AudioSource> audioSource;
-
-    EntityKind kind() const;
-};
-
 class Scene {
 public:
-    explicit Scene(std::string name = "Untitled") : m_name(std::move(name)) {}
+    explicit Scene(std::string name = "Untitled");
 
     const std::string& name() const { return m_name; }
+    void setName(std::string name) { m_name = std::move(name); }
+
+    // ---- Entities ----
 
     EntityId create(std::string name, EntityId parent = kNoEntity);
-    Entity* get(EntityId id);
-    const Entity* get(EntityId id) const;
-    // All entities. Siblings appear in their display order (see setParent).
-    const std::vector<Entity>& entities() const { return m_entities; }
-    std::vector<EntityId> children(EntityId parent) const; // kNoEntity -> roots
-    usize size() const { return m_entities.size(); }
+    bool exists(EntityId id) const { return m_world.alive(id); }
+    usize size() const { return m_world.size(); }
+    Guid guid(EntityId id) const { return m_world.guid(id); }
+    EntityId find(const Guid& guid) const { return m_world.find(guid); }
 
     // Removes the entity and all its descendants.
     void destroy(EntityId id);
+
+    // ---- Components ----
+
+    template <ecs::Component T>
+    T* get(EntityId id) {
+        return m_world.tryGet<T>(id);
+    }
+    template <ecs::Component T>
+    const T* get(EntityId id) const {
+        return m_world.tryGet<T>(id);
+    }
+    template <ecs::Component T>
+    bool has(EntityId id) const {
+        return m_world.has<T>(id);
+    }
+    // Adds the component, or replaces the existing one.
+    template <ecs::Component T>
+    T& set(EntityId id, T value = {}) {
+        if (T* existing = m_world.tryGet<T>(id)) {
+            *existing = std::move(value);
+            return *existing;
+        }
+        return m_world.add<T>(id, std::move(value));
+    }
+    template <ecs::Component T>
+    bool remove(EntityId id) {
+        return m_world.remove<T>(id);
+    }
+
+    // The three components every entity has. The entity must exist.
+    EntityInfo& info(EntityId id) { return m_world.get<EntityInfo>(id); }
+    const EntityInfo& info(EntityId id) const { return m_world.get<EntityInfo>(id); }
+    Transform& transform(EntityId id) { return m_world.get<Transform>(id); }
+    const Transform& transform(EntityId id) const { return m_world.get<Transform>(id); }
+    const std::string& name(EntityId id) const { return info(id).name; }
+    EntityKind kind(EntityId id) const;
+
+    // The underlying World, for systems that iterate components (views).
+    ecs::World& world() { return m_world; }
+    const ecs::World& world() const { return m_world; }
+
+    // ---- Hierarchy ----
+
+    EntityId parent(EntityId id) const;
+    // Children in display order; kNoEntity -> the root entities.
+    const std::vector<EntityId>& children(EntityId parent) const;
+    const std::vector<EntityId>& roots() const { return m_roots; }
+    // Every entity in display order: depth-first, parents before children.
+    std::vector<EntityId> all() const;
     // True when `id` is `ancestor` or below it.
     bool isDescendantOf(EntityId id, EntityId ancestor) const;
     // Moves `id` under `parent` (kNoEntity = root), placed just before the
     // sibling `before` (kNoEntity = last). Keeps the world transform when
     // `keepWorld` is set. Returns false (no change) if it would create a cycle.
     bool setParent(EntityId id, EntityId parent, EntityId before = kNoEntity, bool keepWorld = true);
-    // The entity and its descendants (parents before children), e.g. for a clipboard.
-    std::vector<Entity> subtree(EntityId id) const;
-    // Adds copies of `entities` (from subtree()) with fresh ids; the first
-    // one becomes a child of `parent`. Returns the new root's id.
-    EntityId instantiate(const std::vector<Entity>& entities, EntityId parent);
+    // A copy of the entity and its descendants as a new Scene with one root
+    // (clipboard, spawn templates). The copies get new Guids.
+    Scene subtree(EntityId id) const;
+    // Adds copies of `tree`'s root entities (and their children) under `parent`,
+    // placed before `before`. Returns the first new root.
+    EntityId instantiate(const Scene& tree, EntityId parent, EntityId before = kNoEntity);
     // Copies the entity with its children next to it, named "Name (1)" etc.
     EntityId duplicate(EntityId id);
     // A name not used by any sibling under `parent`: "Cube", "Cube (1)", ...
     std::string uniqueName(const std::string& base, EntityId parent) const;
+
+    // ---- Transforms ----
+
     math::mat4 worldMatrix(EntityId id) const;
     // Sets the entity's world position (xy) and z-rotation, keeping its world z,
     // by solving for the local transform under its parents.
     void setWorldPose2D(EntityId id, math::vec2 position, float angle);
     bool isActiveInHierarchy(EntityId id) const;
 
-    // Advances simple behaviours (Rotator).
+    // ---- Runtime ----
+
+    // Advances simple behaviours (sprite animation clocks, Rotator).
     void update(float dt);
 
     // Fills `out` with draw items, sprites and the main light. Sprite textures
@@ -105,11 +144,14 @@ public:
     static Scene makeDefault();
 
 private:
+    std::vector<EntityId>& siblingsOf(EntityId parent);
+    void unlink(EntityId id);
+    void link(EntityId id, EntityId parent, EntityId before);
+    EntityId copyTree(const Scene& src, EntityId srcId, EntityId parent, EntityId before);
+
     std::string m_name;
-    void reindex();
-    std::vector<Entity> m_entities;               // siblings in display order
-    std::unordered_map<EntityId, u32> m_index;    // id -> position in m_entities
-    EntityId m_nextId = 0;
+    ecs::World m_world;
+    std::vector<EntityId> m_roots; // root entities in display order
 };
 
 } // namespace ayana::scene

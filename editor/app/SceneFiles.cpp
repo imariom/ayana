@@ -39,9 +39,10 @@ void EditorApp::setScene(scene::Scene scene, std::string absolutePath) {
     // The first camera sets the editor's 3D view; a 2D game camera opens the Scene view in 2D.
     m_scene.applyMainCamera(m_camera);
     m_ctx.dimension = m_scene.hasCamera2D() ? 1 : 0;
-    for (const scene::Entity& e : m_scene.entities())
-        if (e.camera && e.camera->mode == scene::CameraComponent::Mode::Orthographic2D) {
-            const math::mat4 w = m_scene.worldMatrix(e.id);
+    for (const scene::EntityId e : m_scene.all())
+        if (const scene::CameraComponent* cam = m_scene.get<scene::CameraComponent>(e);
+            cam && cam->mode == scene::CameraComponent::Mode::Orthographic2D) {
+            const math::mat4 w = m_scene.worldMatrix(e);
             m_camera2D.position = {w.cols[3].x, w.cols[3].y};
             break;
         }
@@ -135,11 +136,11 @@ void EditorApp::newScene() {
     confirmDiscard([this] {
         scene::Scene s("Untitled");
         const scene::EntityId cam = s.create("Main Camera");
-        s.get(cam)->camera = scene::CameraComponent{};
-        s.get(cam)->transform.position = {0.0f, 1.0f, 6.0f};
+        s.set<scene::CameraComponent>(cam);
+        s.transform(cam).position = {0.0f, 1.0f, 6.0f};
         const scene::EntityId sun = s.create("Directional Light");
-        s.get(sun)->light = scene::Light{};
-        s.get(sun)->transform.rotation =
+        s.set<scene::Light>(sun);
+        s.transform(sun).rotation =
             math::quat::fromEuler({math::radians(-50.0f), math::radians(30.0f), 0.0f});
         setScene(std::move(s), {});
         log::info("New scene");
@@ -165,7 +166,7 @@ void EditorApp::debugSceneIo(u64 frame) {
         log::info("scene-io: opened '{}', {} entities, dirty {}", m_ctx.sceneFile, m_scene.size(), m_commands.dirty());
         m_commands.markEdit();
         m_commands.create(EditorCommands::Create::Sphere);
-        m_scene.get(m_ctx.selected)->name = "Saved Sphere";
+        m_scene.info(m_ctx.selected).name = "Saved Sphere";
     } else if (frame == 12) {
         log::info("scene-io: after an edit, dirty {} (title marker '{}')", m_commands.dirty(), m_ctx.sceneDirty ? "•" : "");
         m_scenePath = tmp;
@@ -177,7 +178,7 @@ void EditorApp::debugSceneIo(u64 frame) {
         openScene(tmp);
     } else if (frame == 16) {
         bool found = false;
-        for (const scene::Entity& e : m_scene.entities()) found |= e.name == "Saved Sphere";
+        for (const scene::EntityId e : m_scene.all()) found |= m_scene.name(e) == "Saved Sphere";
         log::info("scene-io: reopened '{}', {} entities, 'Saved Sphere' {}", m_ctx.sceneFile, m_scene.size(),
                   found ? "found" : "MISSING");
         std::error_code ec;

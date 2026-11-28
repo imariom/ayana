@@ -82,7 +82,7 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                  later("Undo History..."), sep(),
                  item("Cut", "Mod+X", [this] { m_commands.cutSelected(); }, withSelection),
                  item("Copy", "Mod+C", [this] { m_commands.copySelected(); }, withSelection),
-                 item("Paste", "Mod+V", [this] { m_commands.paste(m_ctx.scene->get(m_ctx.selected) ? m_ctx.scene->get(m_ctx.selected)->parent : scene::kNoEntity); },
+                 item("Paste", "Mod+V", [this] { m_commands.paste(m_ctx.scene->parent(m_ctx.selected)); },
                       [this, editing] { return editing() && m_commands.canPaste(); }),
                  item("Duplicate", "Mod+D", [this] { m_commands.duplicateSelected(); }, withSelection),
                  item("Rename", "F2", [this] { m_ctx.renameRequest = true; }, withSelection),
@@ -203,9 +203,9 @@ std::vector<MenuItem> EditorApp::createMenuItems(bool asChild) {
                                item("Lua Script", {},
                                     [this] {
                                         const std::string path = createScriptAsset("NewScript");
-                                        if (scene::Entity* e = m_scene.get(m_ctx.selected); e && !path.empty()) {
+                                        if (m_scene.exists(m_ctx.selected) && !path.empty()) {
                                             m_commands.markEdit();
-                                            e->script = scene::LuaScript{path, true};
+                                            m_scene.set(m_ctx.selected, scene::LuaScript{path, true});
                                         }
                                     }),
                                later("C++ Component"), sep(), later("Shader (Slang)")})};
@@ -245,14 +245,13 @@ void EditorApp::rebuildMenus() {
 }
 
 void EditorApp::frameSelected() {
-    const scene::Entity* e = m_scene.get(m_ctx.selected);
-    if (!e) return;
-    const math::vec3 target = math::transformPoint(m_scene.worldMatrix(e->id), {0, 0, 0});
+    if (!m_scene.exists(m_ctx.selected)) return;
+    const math::vec3 target = math::transformPoint(m_scene.worldMatrix(m_ctx.selected), {0, 0, 0});
     if (m_ctx.is2D()) {
         m_camera2D.position = {target.x, target.y};
         return;
     }
-    const float distance = 4.0f + math::length(e->transform.scale);
+    const float distance = 4.0f + math::length(m_scene.transform(m_ctx.selected).scale);
     m_camera.position = target - m_camera.forward() * distance;
 }
 

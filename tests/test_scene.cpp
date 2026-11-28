@@ -2,6 +2,7 @@
 #include <ayana/reflect/Registry.h>
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -12,7 +13,7 @@ using namespace ayana::scene;
 namespace {
 std::vector<std::string> names(const Scene& s, EntityId parent) {
     std::vector<std::string> out;
-    for (EntityId id : s.children(parent)) out.push_back(s.get(id)->name);
+    for (EntityId id : s.children(parent)) out.push_back(s.info(id).name);
     return out;
 }
 } // namespace
@@ -25,12 +26,15 @@ TEST_CASE("destroy removes an entity and its descendants, other ids stay valid")
     const EntityId d = s.create("D");
     s.destroy(a);
     CHECK(s.size() == 1);
-    CHECK(s.get(a) == nullptr);
-    CHECK(s.get(b) == nullptr);
-    REQUIRE(s.get(d) != nullptr);
-    CHECK(s.get(d)->name == "D");
-    // New ids are never reused.
-    CHECK(s.create("E") > d);
+    CHECK(!s.exists(a));
+    CHECK(!s.exists(b));
+    REQUIRE(s.exists(d));
+    CHECK(s.info(d).name == "D");
+    // A reused slot gets a new generation: old handles stay dead.
+    const EntityId e = s.create("E");
+    CHECK(e != a);
+    CHECK_FALSE(s.exists(a));
+    CHECK(s.exists(e));
 }
 
 TEST_CASE("setParent reorders siblings, keeps world transforms and rejects cycles") {
@@ -41,20 +45,20 @@ TEST_CASE("setParent reorders siblings, keeps world transforms and rejects cycle
     CHECK(s.setParent(c, kNoEntity, a));
     CHECK(names(s, kNoEntity) == std::vector<std::string>{"C", "A", "B"});
 
-    s.get(a)->transform.position = {10, 0, 0};
-    s.get(a)->transform.scale = {2, 2, 2};
-    s.get(a)->transform.rotation = math::quat::fromAxisAngle({0, 0, 1}, math::kHalfPi);
-    s.get(b)->transform.position = {1, 2, 3};
+    s.transform(a).position = {10, 0, 0};
+    s.transform(a).scale = {2, 2, 2};
+    s.transform(a).rotation = math::quat::fromAxisAngle({0, 0, 1}, math::kHalfPi);
+    s.transform(b).position = {1, 2, 3};
     const math::mat4 before = s.worldMatrix(b);
     CHECK(s.setParent(b, a));
-    CHECK(s.get(b)->parent == a);
+    CHECK(s.parent(b) == a);
     const math::mat4 after = s.worldMatrix(b);
     for (int col = 0; col < 4; ++col)
         CHECK(math::nearlyEqual(after.cols[col], before.cols[col], 1e-4f));
 
     CHECK_FALSE(s.setParent(a, b)); // b is a's child: a cycle
     CHECK_FALSE(s.setParent(a, a));
-    CHECK(s.get(a)->parent == kNoEntity);
+    CHECK(s.parent(a) == kNoEntity);
 }
 
 TEST_CASE("duplicate copies the subtree next to the original with a unique name") {
@@ -66,8 +70,8 @@ TEST_CASE("duplicate copies the subtree next to the original with a unique name"
     REQUIRE(copy != kNoEntity);
     CHECK(names(s, kNoEntity) == std::vector<std::string>{"Cube", "Cube (1)", "Z"});
     CHECK(names(s, copy) == std::vector<std::string>{"Child"});
-    CHECK(s.get(s.duplicate(copy))->name == "Cube (2)");
-    CHECK(s.get(z)->name == "Z");
+    CHECK(s.info(s.duplicate(copy)).name == "Cube (2)");
+    CHECK(s.info(z).name == "Z");
 }
 
 TEST_CASE("subtree + instantiate round trip (clipboard)") {
@@ -75,12 +79,13 @@ TEST_CASE("subtree + instantiate round trip (clipboard)") {
     const EntityId a = s.create("A");
     const EntityId b = s.create("B", a);
     s.create("C", b);
-    const std::vector<Entity> clip = s.subtree(a);
+    const Scene clip = s.subtree(a);
     CHECK(clip.size() == 3);
+    CHECK(clip.guid(clip.roots().front()) != s.guid(a)); // copies get new Guids
     s.destroy(a);
     const EntityId root = s.create("Root");
     const EntityId pasted = s.instantiate(clip, root);
-    CHECK(s.get(pasted)->parent == root);
+    CHECK(s.parent(pasted) == root);
     CHECK(s.size() == 4);
     const std::vector<EntityId> kids = s.children(pasted);
     REQUIRE(kids.size() == 1);
@@ -91,10 +96,10 @@ TEST_CASE("a scene copy is an independent snapshot") {
     Scene s;
     const EntityId a = s.create("A");
     const Scene snapshot = s;
-    s.get(a)->name = "Changed";
+    s.info(a).name = "Changed";
     s.create("B");
     CHECK(snapshot.size() == 1);
-    CHECK(snapshot.get(a)->name == "A");
+    CHECK(snapshot.info(a).name == "A");
 }
 
 // --- Scene files ------------------------------------------------------------------------
@@ -112,36 +117,39 @@ TEST_CASE("scene files round-trip every component and the hierarchy order") {
     CHECK(writeScene(*loaded) == text); // byte-identical second write
 
     // Spot checks: hierarchy, tilemap cells, components.
-    auto find = [](const Scene& s, const char* name) -> const Entity* {
-        for (const Entity& e : s.entities())
-            if (e.name == name) return &e;
-        return nullptr;
+    auto find = [](const Scene& s, const char* name) {
+        for (const EntityId e : s.all())
+            if (s.name(e) == name) return e;
+        return kNoEntity;
     };
-    const Entity* level = find(*loaded, "Level");
+    const EntityId level = find(*loaded, "Level");
     REQUIRE(level);
-    REQUIRE(level->tilemap);
-    CHECK(level->tilemap->layers.size() == find(original, "Level")->tilemap->layers.size());
-    CHECK(level->tilemap->layers[1].get(-1, 2) == find(original, "Level")->tilemap->layers[1].get(-1, 2));
-    CHECK(loaded->get(level->parent)->name == "2D Demo");
-    const Entity* player = find(*loaded, "Player");
+    const Tilemap* tm = loaded->get<Tilemap>(level);
+    const Tilemap* tmOriginal = original.get<Tilemap>(find(original, "Level"));
+    REQUIRE(tm);
+    REQUIRE(tmOriginal);
+    CHECK(tm->layers.size() == tmOriginal->layers.size());
+    CHECK(tm->layers[1].get(-1, 2) == tmOriginal->layers[1].get(-1, 2));
+    CHECK(loaded->name(loaded->parent(level)) == "2D Demo");
+    const EntityId player = find(*loaded, "Player");
     REQUIRE(player);
-    CHECK((player->collider2D->shape == ColliderShape2D::Capsule));
-    CHECK(player->script->path == "Scripts/player.lua");
+    CHECK((loaded->get<Collider2D>(player)->shape == ColliderShape2D::Capsule));
+    CHECK(loaded->get<LuaScript>(player)->path == "Scripts/player.lua");
 }
 
 TEST_CASE("scene files: strings with quotes, tags and disabled components") {
     Scene s("Odd \"name\"");
     const EntityId a = s.create("A \\ B");
-    s.get(a)->tag = "Enemy";
-    s.get(a)->sprite = SpriteRenderer{};
-    s.get(a)->sprite->enabled = false;
+    s.info(a).tag = "Enemy";
+    s.set<SpriteRenderer>(a);
+    s.get<SpriteRenderer>(a)->enabled = false;
     const auto loaded = readScene(writeScene(s));
     REQUIRE(loaded);
     CHECK(loaded->name() == "Odd \"name\"");
-    const Entity& e = loaded->entities().front();
-    CHECK(e.name == "A \\ B");
-    CHECK(e.tag == "Enemy");
-    CHECK_FALSE(e.sprite->enabled);
+    const EntityId e = loaded->roots().front();
+    CHECK(loaded->name(e) == "A \\ B");
+    CHECK(loaded->info(e).tag == "Enemy");
+    CHECK_FALSE(loaded->get<SpriteRenderer>(e)->enabled);
 }
 
 TEST_CASE("scene files report errors with line numbers") {
@@ -159,15 +167,15 @@ TEST_CASE("scene files report errors with line numbers") {
 TEST_CASE("disabled components are skipped by rendering and physics") {
     Scene s;
     const EntityId cube = s.create("Cube");
-    s.get(cube)->meshRenderer = MeshRenderer{};
+    s.set<MeshRenderer>(cube);
     const EntityId sun = s.create("Sun");
-    s.get(sun)->light = Light{};
+    s.set<Light>(sun);
     render::RenderWorld world;
     s.buildRenderWorld(world);
     CHECK(world.draws.size() == 1);
     CHECK(world.sun.intensity > 0.0f);
-    s.get(cube)->meshRenderer->enabled = false;
-    s.get(sun)->light->enabled = false;
+    s.get<MeshRenderer>(cube)->enabled = false;
+    s.get<Light>(sun)->enabled = false;
     s.buildRenderWorld(world);
     CHECK(world.draws.empty());
     CHECK(world.sun.intensity == 0.0f);
@@ -182,12 +190,18 @@ TEST_CASE("destroy in the middle of a long list with children before and after (
     for (int i = 0; i < 20; ++i) s.create("After" + std::to_string(i));
     const EntityId victim = s.children(group)[7];
     s.destroy(victim);
-    CHECK(s.get(victim) == nullptr);
+    CHECK(!s.exists(victim));
     CHECK(s.children(group).size() == 15);
     s.destroy(roots[3]);
     s.destroy(group);
     CHECK(s.size() == 19 + 20);
-    for (const Entity& e : s.entities()) CHECK(s.get(e.id) == &e); // index consistent
+    // Hierarchy lists and the World agree.
+    CHECK(s.all().size() == s.size());
+    for (const EntityId e : s.all()) {
+        CHECK(s.exists(e));
+        const std::vector<EntityId>& sibs = s.children(s.parent(e));
+        CHECK(std::count(sibs.begin(), sibs.end(), e) == 1);
+    }
 }
 
 TEST_CASE("the Sandbox's committed scenes load and keep their content") {
@@ -197,11 +211,13 @@ TEST_CASE("the Sandbox's committed scenes load and keep their content") {
     REQUIRE_MESSAGE(main, error);
     usize coins = 0, enemies = 0;
     bool player = false, camera2D = false;
-    for (const Entity& e : main->entities()) {
-        coins += e.tag == "Collectible";
-        enemies += e.tag == "Enemy";
-        player |= e.tag == "Player" && e.script && e.rigidBody2D;
-        camera2D |= e.camera && e.camera->mode == CameraComponent::Mode::Orthographic2D;
+    for (const EntityId e : main->all()) {
+        const std::string& tag = main->info(e).tag;
+        coins += tag == "Collectible";
+        enemies += tag == "Enemy";
+        player |= tag == "Player" && main->has<LuaScript>(e) && main->has<RigidBody2D>(e);
+        const CameraComponent* cam = main->get<CameraComponent>(e);
+        camera2D |= cam && cam->mode == CameraComponent::Mode::Orthographic2D;
     }
     CHECK(player);
     CHECK(camera2D);

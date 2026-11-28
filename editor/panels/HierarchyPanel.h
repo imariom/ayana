@@ -45,7 +45,7 @@ private:
 
 // Icon and color for an entity, shared with other panels (STYLE.md: same
 // icon and color for an object type everywhere).
-const char* entityIcon(const scene::Entity& e);
-ImU32 entityIconColor(const scene::Entity& e);
+const char* entityIcon(const scene::Scene& s, scene::EntityId id);
+ImU32 entityIconColor(const scene::Scene& s, scene::EntityId id);
 
 } // namespace ayana::editor

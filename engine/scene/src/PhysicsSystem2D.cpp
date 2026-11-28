@@ -36,46 +36,48 @@ void addCollider(physics::World2D& world, physics::BodyId body, const Collider2D
 void PhysicsSystem2D::start(Scene& scene, vec2 gravity) {
     stop(scene);
     m_world = std::make_unique<physics::World2D>(gravity);
-    for (const Entity& e : scene.entities())
-        if (scene.isActiveInHierarchy(e.id)) addEntity(scene, e.id);
+    for (const EntityId id : scene.all())
+        if (scene.isActiveInHierarchy(id)) addEntity(scene, id);
     usize bodies = 0;
     for (const auto& [id, list] : m_bodies) bodies += list.size();
     log::info("Physics started: {} bodies", bodies);
 }
 
 void PhysicsSystem2D::addEntity(Scene& scene, EntityId id) {
-    Entity* ent = scene.get(id);
-    if (!m_world || !ent || m_bodies.contains(id)) return;
+    if (!m_world || !scene.exists(id) || m_bodies.contains(id)) return;
+    const Collider2D* collider = scene.get<Collider2D>(id);
+    RigidBody2D* rb = scene.get<RigidBody2D>(id);
+    const Tilemap* tilemap = scene.get<Tilemap>(id);
     const mat4 w = scene.worldMatrix(id);
     const vec2 pos{w.cols[3].x, w.cols[3].y};
     const float angle = std::atan2(w.cols[0].y, w.cols[0].x);
     const vec2 scale{length(w.cols[0].xyz()), length(w.cols[1].xyz())};
-    const u64 user = u64{id} + 1; // entity id + 1 (0 = none)
+    const u64 user = id.bits(); // never 0: generations start at 1
     std::vector<physics::BodyId>& list = m_bodies[id];
 
     // Disabled components count as absent (a disabled body with a collider is static).
-    const bool hasCollider = ent->collider2D && ent->collider2D->enabled;
-    const bool hasBody = ent->rigidBody2D && ent->rigidBody2D->enabled;
+    const bool hasCollider = collider && collider->enabled;
+    const bool hasBody = rb && rb->enabled;
     if (hasCollider || hasBody) {
         physics::BodyDef def;
         def.position = pos;
         def.angle = angle;
         def.userData = user;
         if (hasBody) {
-            def.type = ent->rigidBody2D->type;
-            def.gravityScale = ent->rigidBody2D->gravityScale;
-            def.linearDamping = ent->rigidBody2D->linearDamping;
-            def.fixedRotation = ent->rigidBody2D->fixedRotation;
+            def.type = rb->type;
+            def.gravityScale = rb->gravityScale;
+            def.linearDamping = rb->linearDamping;
+            def.fixedRotation = rb->fixedRotation;
         } else {
             def.type = physics::BodyType::Static;
         }
         const physics::BodyId body = m_world->createBody(def);
-        if (hasCollider) addCollider(*m_world, body, *ent->collider2D, scale);
-        if (hasBody) ent->rigidBody2D->body = body;
+        if (hasCollider) addCollider(*m_world, body, *collider, scale);
+        if (hasBody) rb->body = body;
         list.push_back(body);
     }
-    if (ent->tilemap && ent->tilemap->enabled) {
-        for (const TileLayer& layer : ent->tilemap->layers) {
+    if (tilemap && tilemap->enabled) {
+        for (const TileLayer& layer : tilemap->layers) {
             if (!layer.collision) continue;
             physics::BodyDef def;
             def.type = physics::BodyType::Static;
@@ -99,7 +101,7 @@ void PhysicsSystem2D::removeEntity(Scene& scene, EntityId id) {
     if (!m_world || it == m_bodies.end()) return;
     for (physics::BodyId b : it->second) m_world->destroyBody(b);
     m_bodies.erase(it);
-    if (Entity* e = scene.get(id); e && e->rigidBody2D) e->rigidBody2D->body = {};
+    if (RigidBody2D* rb = scene.get<RigidBody2D>(id)) rb->body = {};
 }
 
 void PhysicsSystem2D::syncTransform(const Scene& scene, EntityId id) {
@@ -113,20 +115,18 @@ void PhysicsSystem2D::syncTransform(const Scene& scene, EntityId id) {
 void PhysicsSystem2D::stop(Scene& scene) {
     m_bodies.clear();
     if (!m_world) return;
-    for (const Entity& e : scene.entities())
-        if (Entity* ent = scene.get(e.id); ent && ent->rigidBody2D) ent->rigidBody2D->body = {};
+    scene.world().view<RigidBody2D>().each([](RigidBody2D& rb) { rb.body = {}; });
     m_world.reset();
 }
 
 void PhysicsSystem2D::step(Scene& scene, float dt) {
     if (!m_world) return;
     m_world->step(dt);
-    for (const Entity& e : scene.entities()) {
-        const Entity* ent = scene.get(e.id);
-        if (!ent->rigidBody2D || !m_world->isValid(ent->rigidBody2D->body)) continue;
-        if (ent->rigidBody2D->type == physics::BodyType::Static) continue;
-        const physics::BodyId b = ent->rigidBody2D->body;
-        scene.setWorldPose2D(e.id, m_world->position(b), m_world->angle(b));
+    // Display order (parents first), so a dynamic child sees its parent's new pose.
+    for (const EntityId id : scene.all()) {
+        const RigidBody2D* rb = scene.get<RigidBody2D>(id);
+        if (!rb || !m_world->isValid(rb->body) || rb->type == physics::BodyType::Static) continue;
+        scene.setWorldPose2D(id, m_world->position(rb->body), m_world->angle(rb->body));
     }
 }
 
@@ -134,7 +134,7 @@ EntityId PhysicsSystem2D::entityOf(physics::BodyId body) const {
     if (!m_world || !m_world->isValid(body)) return kNoEntity;
     const u64 data = m_world->userData(body);
     if (data == 0) return kNoEntity;
-    return static_cast<EntityId>(data - 1);
+    return EntityId{static_cast<u32>(data), static_cast<u32>(data >> 32)};
 }
 
 physics::BodyId PhysicsSystem2D::bodyOf(EntityId id) const {

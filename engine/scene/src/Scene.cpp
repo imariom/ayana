@@ -1,19 +1,20 @@
 #include "ayana/scene/Scene.h"
 
+#include <ayana/reflect/Registry.h>
+
 #include <algorithm>
 #include <cmath>
-#include <unordered_set>
 
 namespace ayana::scene {
 
 using namespace math;
 
-EntityKind Entity::kind() const {
-    if (camera) return EntityKind::Camera;
-    if (light) return EntityKind::Light;
-    if (meshRenderer) return EntityKind::Mesh;
-    if (sprite) return EntityKind::Sprite;
-    if (tilemap) return EntityKind::Tilemap;
+EntityKind Scene::kind(EntityId id) const {
+    if (has<CameraComponent>(id)) return EntityKind::Camera;
+    if (has<Light>(id)) return EntityKind::Light;
+    if (has<MeshRenderer>(id)) return EntityKind::Mesh;
+    if (has<SpriteRenderer>(id)) return EntityKind::Sprite;
+    if (has<Tilemap>(id)) return EntityKind::Tilemap;
     return EntityKind::Empty;
 }
 
@@ -37,105 +38,143 @@ namespace {
 float srgbToLinear(float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); }
 } // namespace
 
+Scene::Scene(std::string name) : m_name(std::move(name)) {
+    registerReflection(); // subtree()/instantiate() copy components through the registry
+}
+
 EntityId Scene::create(std::string name, EntityId parent) {
-    Entity e;
-    e.id = m_nextId++;
-    e.name = std::move(name);
-    e.parent = get(parent) ? parent : kNoEntity;
-    m_index[e.id] = static_cast<u32>(m_entities.size());
-    m_entities.push_back(std::move(e));
-    return m_entities.back().id;
+    const EntityId id = m_world.create();
+    m_world.add<EntityInfo>(id, std::move(name));
+    m_world.add<Hierarchy>(id);
+    m_world.add<Transform>(id);
+    link(id, exists(parent) ? parent : kNoEntity, kNoEntity);
+    return id;
 }
 
-Entity* Scene::get(EntityId id) {
-    const auto it = m_index.find(id);
-    return it != m_index.end() ? &m_entities[it->second] : nullptr;
-}
-const Entity* Scene::get(EntityId id) const {
-    const auto it = m_index.find(id);
-    return it != m_index.end() ? &m_entities[it->second] : nullptr;
+// ---- Hierarchy ----
+
+std::vector<EntityId>& Scene::siblingsOf(EntityId parent) {
+    return parent == kNoEntity ? m_roots : m_world.get<Hierarchy>(parent).children;
 }
 
-void Scene::reindex() {
-    m_index.clear();
-    for (u32 i = 0; i < m_entities.size(); ++i) m_index[m_entities[i].id] = i;
+const std::vector<EntityId>& Scene::children(EntityId parent) const {
+    static const std::vector<EntityId> kNone;
+    if (parent == kNoEntity) return m_roots;
+    const Hierarchy* h = m_world.tryGet<Hierarchy>(parent);
+    return h ? h->children : kNone;
+}
+
+EntityId Scene::parent(EntityId id) const {
+    const Hierarchy* h = m_world.tryGet<Hierarchy>(id);
+    return h ? h->parent : kNoEntity;
+}
+
+void Scene::unlink(EntityId id) {
+    std::erase(siblingsOf(parent(id)), id);
+    m_world.get<Hierarchy>(id).parent = kNoEntity;
+}
+
+void Scene::link(EntityId id, EntityId parent, EntityId before) {
+    std::vector<EntityId>& list = siblingsOf(parent);
+    const auto it = std::find(list.begin(), list.end(), before);
+    list.insert(it, id); // end() when `before` isn't a sibling
+    m_world.get<Hierarchy>(id).parent = parent;
+}
+
+std::vector<EntityId> Scene::all() const {
+    std::vector<EntityId> out;
+    out.reserve(size());
+    std::vector<EntityId> stack(m_roots.rbegin(), m_roots.rend());
+    while (!stack.empty()) {
+        const EntityId id = stack.back();
+        stack.pop_back();
+        out.push_back(id);
+        const std::vector<EntityId>& kids = children(id);
+        stack.insert(stack.end(), kids.rbegin(), kids.rend());
+    }
+    return out;
 }
 
 bool Scene::isDescendantOf(EntityId id, EntityId ancestor) const {
-    for (const Entity* e = get(id); e; e = get(e->parent))
-        if (e->id == ancestor) return true;
+    for (EntityId e = id; exists(e); e = parent(e))
+        if (e == ancestor) return true;
     return false;
 }
 
 void Scene::destroy(EntityId id) {
-    if (!get(id)) return;
-    // Decide first, then erase: erase_if moves entities while it runs, which
-    // would make isDescendantOf() walk a stale index (and could loop forever).
-    std::unordered_set<EntityId> doomed;
-    for (const Entity& e : m_entities)
-        if (isDescendantOf(e.id, id)) doomed.insert(e.id);
-    std::erase_if(m_entities, [&](const Entity& e) { return doomed.contains(e.id); });
-    reindex();
+    if (!exists(id)) return;
+    // Collect first: destroying edits the hierarchy lists being walked.
+    std::vector<EntityId> doomed{id};
+    for (usize i = 0; i < doomed.size(); ++i) {
+        const std::vector<EntityId>& kids = children(doomed[i]);
+        doomed.insert(doomed.end(), kids.begin(), kids.end());
+    }
+    unlink(id);
+    for (const EntityId e : doomed) m_world.destroy(e);
 }
 
 bool Scene::setParent(EntityId id, EntityId parent, EntityId before, bool keepWorld) {
-    Entity* e = get(id);
-    if (!e || id == before) return false;
-    if (parent != kNoEntity && (!get(parent) || isDescendantOf(parent, id))) return false;
+    if (!exists(id) || id == before) return false;
+    if (parent != kNoEntity && (!exists(parent) || isDescendantOf(parent, id))) return false;
     if (keepWorld) {
         const mat4 world = worldMatrix(id);
         const mat4 local = parent != kNoEntity ? inverse(worldMatrix(parent)) * world : world;
         // Decompose: translation, per-axis scale, then rotation from the normalized basis.
         const vec3 s{length(local.cols[0].xyz()), length(local.cols[1].xyz()), length(local.cols[2].xyz())};
-        e->transform.position = local.cols[3].xyz();
+        Transform& t = transform(id);
+        t.position = local.cols[3].xyz();
         if (s.x > 1e-6f && s.y > 1e-6f && s.z > 1e-6f) {
-            e->transform.scale = s;
-            e->transform.rotation =
-                quat::fromBasis(local.cols[0].xyz() / s.x, local.cols[1].xyz() / s.y, local.cols[2].xyz() / s.z);
+            t.scale = s;
+            t.rotation = quat::fromBasis(local.cols[0].xyz() / s.x, local.cols[1].xyz() / s.y, local.cols[2].xyz() / s.z);
         }
     }
-    e->parent = parent;
-    // Move the entity in the list: just before `before`, or to the end.
-    Entity moved = std::move(m_entities[m_index[id]]);
-    m_entities.erase(m_entities.begin() + m_index[id]);
-    reindex();
-    const auto it = m_index.find(before);
-    const usize at = it != m_index.end() ? it->second : m_entities.size();
-    m_entities.insert(m_entities.begin() + static_cast<std::ptrdiff_t>(at), std::move(moved));
-    reindex();
+    unlink(id);
+    link(id, parent, before);
     return true;
 }
 
-std::vector<Entity> Scene::subtree(EntityId id) const {
-    std::vector<Entity> out;
-    if (const Entity* root = get(id)) out.push_back(*root);
-    for (usize i = 0; i < out.size(); ++i)
-        for (const Entity& e : m_entities)
-            if (e.parent == out[i].id) out.push_back(e);
+EntityId Scene::copyTree(const Scene& src, EntityId srcId, EntityId parent, EntityId before) {
+    const EntityId id = m_world.create();
+    // Copy every reflected component (built-in or not) through the registry.
+    ecs::World& from = const_cast<ecs::World&>(src.m_world); // ComponentOps::get isn't const; we only read
+    for (const reflect::TypeInfo* type : reflect::registry().components()) {
+        const reflect::ComponentOps& ops = *type->component;
+        if (!ops.has(from, srcId)) continue;
+        // Add first, then look the source up: when copying within one World the add
+        // can grow the pool and move the source component.
+        void* dst = ops.add(m_world, id);
+        type->copy(dst, ops.get(from, srcId));
+    }
+    // A component type that isn't reflected would be lost; the three core ones always are.
+    AYANA_VERIFY(m_world.has<EntityInfo>(id) && m_world.has<Hierarchy>(id) && m_world.has<Transform>(id),
+                 "scene components aren't registered");
+    // Runtime handles don't carry over.
+    if (RigidBody2D* rb = get<RigidBody2D>(id)) rb->body = {};
+    if (AudioSource* a = get<AudioSource>(id)) a->voice = 0;
+
+    Hierarchy& h = m_world.get<Hierarchy>(id);
+    const std::vector<EntityId> srcChildren = h.children;
+    h.children.clear();
+    h.parent = kNoEntity;
+    link(id, parent, before);
+    for (const EntityId c : srcChildren) copyTree(src, c, id, kNoEntity);
+    return id;
+}
+
+Scene Scene::subtree(EntityId id) const {
+    Scene out(m_name);
+    if (exists(id)) out.copyTree(*this, id, kNoEntity, kNoEntity);
     return out;
 }
 
-EntityId Scene::instantiate(const std::vector<Entity>& entities, EntityId parent) {
-    if (entities.empty()) return kNoEntity;
-    std::unordered_map<EntityId, EntityId> remap;
-    EntityId root = kNoEntity;
-    for (const Entity& src : entities) {
-        Entity e = src;
-        e.id = m_nextId++;
-        remap[src.id] = e.id;
-        if (root == kNoEntity) {
-            root = e.id;
-            e.parent = get(parent) ? parent : kNoEntity;
-        } else {
-            const auto it = remap.find(src.parent);
-            e.parent = it != remap.end() ? it->second : root;
-        }
-        if (e.rigidBody2D) e.rigidBody2D->body = {}; // runtime handles
-        if (e.audioSource) e.audioSource->voice = 0;
-        m_index[e.id] = static_cast<u32>(m_entities.size());
-        m_entities.push_back(std::move(e));
+EntityId Scene::instantiate(const Scene& tree, EntityId parent, EntityId before) {
+    if (parent != kNoEntity && !exists(parent)) parent = kNoEntity;
+    EntityId first = kNoEntity;
+    for (const EntityId root : tree.roots()) {
+        const EntityId id = copyTree(tree, root, parent, before);
+        if (first == kNoEntity) first = id;
     }
-    return root;
+    return first;
 }
 
 std::string Scene::uniqueName(const std::string& base, EntityId parent) const {
@@ -147,8 +186,8 @@ std::string Scene::uniqueName(const std::string& base, EntityId parent) const {
             stem = stem.substr(0, open);
     }
     auto taken = [&](const std::string& n) {
-        for (const Entity& e : m_entities)
-            if (e.parent == parent && e.name == n) return true;
+        for (const EntityId e : children(parent))
+            if (name(e) == n) return true;
         return false;
     };
     if (!taken(stem)) return stem;
@@ -159,79 +198,69 @@ std::string Scene::uniqueName(const std::string& base, EntityId parent) const {
 }
 
 EntityId Scene::duplicate(EntityId id) {
-    const Entity* src = get(id);
-    if (!src) return kNoEntity;
-    const EntityId parent = src->parent;
-    const std::string name = uniqueName(src->name, parent);
+    if (!exists(id)) return kNoEntity;
+    const EntityId par = parent(id);
+    const std::string newName = uniqueName(name(id), par);
     // Place the copy right after the original among its siblings.
-    EntityId nextSibling = kNoEntity;
-    bool seen = false;
-    for (const Entity& e : m_entities) {
-        if (e.parent != parent) continue;
-        if (seen) {
-            nextSibling = e.id;
-            break;
-        }
-        seen = e.id == id;
-    }
-    const EntityId copy = instantiate(subtree(id), parent);
-    get(copy)->name = name;
-    setParent(copy, parent, nextSibling, false);
+    const std::vector<EntityId>& sibs = children(par);
+    const auto it = std::find(sibs.begin(), sibs.end(), id);
+    const EntityId nextSibling = it != sibs.end() && it + 1 != sibs.end() ? *(it + 1) : kNoEntity;
+    const EntityId copy = copyTree(*this, id, par, nextSibling);
+    info(copy).name = newName;
     return copy;
 }
 
-std::vector<EntityId> Scene::children(EntityId parent) const {
-    std::vector<EntityId> out;
-    for (const Entity& e : m_entities)
-        if (e.parent == parent) out.push_back(e.id);
-    return out;
-}
+// ---- Transforms ----
 
 mat4 Scene::worldMatrix(EntityId id) const {
     mat4 m = mat4::identity();
-    for (const Entity* e = get(id); e; e = get(e->parent)) m = e->transform.local() * m;
+    for (EntityId e = id; exists(e); e = parent(e)) m = transform(e).local() * m;
     return m;
 }
 
 void Scene::setWorldPose2D(EntityId id, vec2 position, float angle) {
-    Entity* e = get(id);
-    if (!e) return;
-    const mat4 parentWorld = e->parent != kNoEntity ? worldMatrix(e->parent) : mat4::identity();
+    if (!exists(id)) return;
+    const EntityId par = parent(id);
+    const mat4 parentWorld = par != kNoEntity ? worldMatrix(par) : mat4::identity();
     const float worldZ = worldMatrix(id).cols[3].z;
     const mat4 invParent = inverse(parentWorld);
-    const vec3 local = transformPoint(invParent, {position.x, position.y, worldZ});
-    e->transform.position = local;
+    Transform& t = transform(id);
+    t.position = transformPoint(invParent, {position.x, position.y, worldZ});
     // Parent rotation around z (2D): subtract it.
     const float parentAngle = std::atan2(parentWorld.cols[0].y, parentWorld.cols[0].x);
-    e->transform.rotation = quat::fromAxisAngle({0.0f, 0.0f, 1.0f}, angle - parentAngle);
+    t.rotation = quat::fromAxisAngle({0.0f, 0.0f, 1.0f}, angle - parentAngle);
 }
 
 bool Scene::isActiveInHierarchy(EntityId id) const {
-    for (const Entity* e = get(id); e; e = get(e->parent))
-        if (!e->active) return false;
+    for (EntityId e = id; exists(e); e = parent(e))
+        if (!info(e).active) return false;
     return true;
 }
 
+// ---- Runtime ----
+
 void Scene::update(float dt) {
-    for (Entity& e : m_entities)
-        if (e.sprite && e.sprite->fps > 0.0f) e.sprite->time += dt;
-    for (Entity& e : m_entities) {
-        if (!e.rotator || !e.rotator->enabled || !isActiveInHierarchy(e.id)) continue;
-        const quat delta = quat::fromAxisAngle(e.rotator->axis, radians(e.rotator->degreesPerSecond) * dt);
-        e.transform.rotation = normalize(delta * e.transform.rotation);
-    }
+    m_world.view<SpriteRenderer>().each([&](SpriteRenderer& s) {
+        if (s.fps > 0.0f) s.time += dt;
+    });
+    m_world.view<Rotator, Transform>().each([&](EntityId id, Rotator& r, Transform& t) {
+        if (!r.enabled || !isActiveInHierarchy(id)) return;
+        const quat delta = quat::fromAxisAngle(r.axis, radians(r.degreesPerSecond) * dt);
+        t.rotation = normalize(delta * t.rotation);
+    });
 }
 
 void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* textures, render::ModelCache* models) const {
     out.clear();
     bool haveSun = false;
-    for (const Entity& e : m_entities) {
-        if (!isActiveInHierarchy(e.id)) continue;
-        if (e.sprite && e.sprite->enabled && textures) {
-            const SpriteRenderer& s = *e.sprite;
+    for (const EntityId id : all()) {
+        if (!isActiveInHierarchy(id)) continue;
+        const SpriteRenderer* sprite = get<SpriteRenderer>(id);
+        if (sprite && sprite->enabled && textures) {
+            const SpriteRenderer& s = *sprite;
             const render::CachedTexture* tex = textures->get(s.texture);
             if (tex && !tex->failed) {
-                const mat4 w = worldMatrix(e.id);
+                const mat4 w = worldMatrix(id);
                 const i32 cols = std::max(1, s.columns), rows = std::max(1, s.rows);
                 const i32 frame = s.currentFrame();
                 const float fw = static_cast<float>(tex->width) / static_cast<float>(cols);
@@ -251,27 +280,28 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                 out.sprites.push_back(d);
             }
         }
-        if (e.meshRenderer && !e.meshRenderer->enabled) {
-            // disabled: draws nothing
-        } else if (e.meshRenderer && e.meshRenderer->model.empty()) {
-            out.draws.push_back({e.meshRenderer->mesh, nullptr, worldMatrix(e.id), e.meshRenderer->material});
-        } else if (e.meshRenderer && models) {
-            const render::CachedModel* model = models->get(e.meshRenderer->model);
-            if (model && !model->failed) {
-                const mat4 w = worldMatrix(e.id);
-                const vec3 tint = e.meshRenderer->material.baseColor;
-                for (const render::CachedModel::Part& part : model->parts) {
-                    render::Material m = part.material;
-                    m.baseColor = m.baseColor * tint;
-                    out.draws.push_back({render::MeshId::None, &part.mesh, w, m});
+        if (const MeshRenderer* mr = get<MeshRenderer>(id); mr && mr->enabled) {
+            if (mr->model.empty()) {
+                out.draws.push_back({mr->mesh, nullptr, worldMatrix(id), mr->material});
+            } else if (models) {
+                const render::CachedModel* model = models->get(mr->model);
+                if (model && !model->failed) {
+                    const mat4 w = worldMatrix(id);
+                    const vec3 tint = mr->material.baseColor;
+                    for (const render::CachedModel::Part& part : model->parts) {
+                        render::Material m = part.material;
+                        m.baseColor = m.baseColor * tint;
+                        out.draws.push_back({render::MeshId::None, &part.mesh, w, m});
+                    }
                 }
             }
         }
-        if (e.tilemap && e.tilemap->enabled && textures) {
-            const Tilemap& tm = *e.tilemap;
+        const Tilemap* tilemap = get<Tilemap>(id);
+        if (tilemap && tilemap->enabled && textures) {
+            const Tilemap& tm = *tilemap;
             const render::CachedTexture* tex = textures->get(tm.tileset);
             if (tex && !tex->failed && tm.columns > 0 && tm.rows > 0) {
-                const mat4 w = worldMatrix(e.id);
+                const mat4 w = worldMatrix(id);
                 const vec3 origin = w.cols[3].xyz();
                 const vec2 scale{length(w.cols[0].xyz()), length(w.cols[1].xyz())};
                 const float cw = 1.0f / static_cast<float>(tm.columns);
@@ -295,11 +325,12 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                 }
             }
         }
-        if (e.light && e.light->enabled && !haveSun) {
-            const mat4 w = worldMatrix(e.id);
+        const Light* light = get<Light>(id);
+        if (light && light->enabled && !haveSun) {
+            const mat4 w = worldMatrix(id);
             out.sun.direction = normalize(transformDir(w, {0.0f, 0.0f, -1.0f}));
-            out.sun.color = e.light->color;
-            out.sun.intensity = e.light->intensity;
+            out.sun.color = light->color;
+            out.sun.intensity = light->intensity;
             haveSun = true;
         }
     }
@@ -307,15 +338,15 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
 }
 
 bool Scene::mainCamera2D(render::Camera2D& out, float viewportHeightPoints) const {
-    for (const Entity& e : m_entities) {
-        if (!e.camera || !e.camera->enabled || e.camera->mode != CameraComponent::Mode::Orthographic2D ||
-            !isActiveInHierarchy(e.id))
+    for (const EntityId id : all()) {
+        const CameraComponent* cam = get<CameraComponent>(id);
+        if (!cam || !cam->enabled || cam->mode != CameraComponent::Mode::Orthographic2D || !isActiveInHierarchy(id))
             continue;
-        const mat4 w = worldMatrix(e.id);
+        const mat4 w = worldMatrix(id);
         out.position = {w.cols[3].x, w.cols[3].y};
-        out.pixelsPerUnit = e.camera->pixelsPerUnit;
-        out.pixelPerfect = e.camera->pixelPerfect;
-        out.zoom = std::max(1.0f, viewportHeightPoints / std::max(0.5f, e.camera->viewHeight));
+        out.pixelsPerUnit = cam->pixelsPerUnit;
+        out.pixelPerfect = cam->pixelPerfect;
+        out.zoom = std::max(1.0f, viewportHeightPoints / std::max(0.5f, cam->viewHeight));
         return true;
     }
     return false;
@@ -327,18 +358,18 @@ bool Scene::hasCamera2D() const {
 }
 
 bool Scene::applyMainCamera(render::Camera& camera) const {
-    for (const Entity& e : m_entities) {
-        if (!e.camera || !e.camera->enabled || !isActiveInHierarchy(e.id) ||
-            e.camera->mode != CameraComponent::Mode::Perspective)
+    for (const EntityId id : all()) {
+        const CameraComponent* cam = get<CameraComponent>(id);
+        if (!cam || !cam->enabled || !isActiveInHierarchy(id) || cam->mode != CameraComponent::Mode::Perspective)
             continue;
-        const mat4 w = worldMatrix(e.id);
+        const mat4 w = worldMatrix(id);
         camera.position = transformPoint(w, {0, 0, 0});
         const vec3 fwd = normalize(transformDir(w, {0, 0, -1}));
         camera.pitch = std::asin(clamp(fwd.y, -1.0f, 1.0f));
         camera.yaw = std::atan2(-fwd.x, -fwd.z);
-        camera.fovY = radians(e.camera->fovYDegrees);
-        camera.nearPlane = e.camera->nearPlane;
-        camera.farPlane = e.camera->farPlane;
+        camera.fovY = radians(cam->fovYDegrees);
+        camera.nearPlane = cam->nearPlane;
+        camera.farPlane = cam->farPlane;
         return true;
     }
     return false;
@@ -349,60 +380,57 @@ Scene Scene::makeDefault() {
 
     const EntityId cam = s.create("Main Camera");
     {
-        Entity& e = *s.get(cam);
-        e.camera = CameraComponent{};
-        e.transform.position = {3.2f, 2.4f, 4.2f};
+        s.set<CameraComponent>(cam);
+        Transform& t = s.transform(cam);
+        t.position = {3.2f, 2.4f, 4.2f};
         // Look at the cube (slightly above the origin).
-        const vec3 d = normalize(vec3{0.0f, 0.5f, 0.0f} - e.transform.position);
+        const vec3 d = normalize(vec3{0.0f, 0.5f, 0.0f} - t.position);
         const float pitch = std::asin(d.y);
         const float yaw = std::atan2(-d.x, -d.z);
-        e.transform.rotation = quat::fromEuler({pitch, yaw, 0.0f});
+        t.rotation = quat::fromEuler({pitch, yaw, 0.0f});
     }
 
     const EntityId sun = s.create("Directional Light");
     {
-        Entity& e = *s.get(sun);
-        e.light = Light{};
-        e.transform.position = {0.0f, 5.0f, 0.0f};
-        e.transform.rotation = quat::fromEuler({radians(-48.0f), radians(35.0f), 0.0f});
+        s.set<Light>(sun);
+        s.transform(sun).position = {0.0f, 5.0f, 0.0f};
+        s.transform(sun).rotation = quat::fromEuler({radians(-48.0f), radians(35.0f), 0.0f});
     }
 
     const EntityId cube = s.create("Cube");
     {
-        Entity& e = *s.get(cube);
-        e.transform.position = {0.0f, 0.75f, 0.0f};
-        e.transform.scale = {1.5f, 1.5f, 1.5f};
+        s.transform(cube).position = {0.0f, 0.75f, 0.0f};
+        s.transform(cube).scale = {1.5f, 1.5f, 1.5f};
         MeshRenderer mr;
         mr.mesh = render::MeshId::Cube;
         mr.material.baseColor = {0.80f, 0.42f, 0.22f};
         mr.material.metallic = 0.0f;
         mr.material.roughness = 0.38f;
-        e.meshRenderer = mr;
-        e.rotator = Rotator{.axis = {0.25f, 1.0f, 0.1f}, .degreesPerSecond = 35.0f};
+        s.set(cube, mr);
+        s.set(cube, Rotator{.axis = {0.25f, 1.0f, 0.1f}, .degreesPerSecond = 35.0f});
     }
     // Imported glTF models (Assets/Models, generated by tools/gen_sample_models.py).
     auto model = [&](const char* name, const char* path, vec3 pos, float scale, float yawDeg) {
         const EntityId id = s.create(name);
-        Entity& e = *s.get(id);
-        e.transform.position = pos;
-        e.transform.scale = {scale, scale, scale};
-        e.transform.rotation = quat::fromAxisAngle({0, 1, 0}, radians(yawDeg));
+        Transform& t = s.transform(id);
+        t.position = pos;
+        t.scale = {scale, scale, scale};
+        t.rotation = quat::fromAxisAngle({0, 1, 0}, radians(yawDeg));
         MeshRenderer mr;
         mr.model = path;
         mr.material.baseColor = {1, 1, 1}; // no tint
-        e.meshRenderer = mr;
+        s.set(id, mr);
     };
     model("Tree", "Models/tree.gltf", {-2.2f, 0.0f, 0.6f}, 1.6f, 0.0f);
     model("Tree (1)", "Models/tree.gltf", {-3.0f, 0.0f, -0.9f}, 1.2f, 40.0f);
     model("Rock", "Models/rock.glb", {1.9f, 0.0f, 1.0f}, 1.0f, 25.0f);
     // A small 2D demo on the z = -4 plane (visible in both the 3D and 2D views).
     const EntityId demo = s.create("2D Demo");
-    s.get(demo)->transform.position = {0.0f, 0.0f, -4.0f};
+    s.transform(demo).position = {0.0f, 0.0f, -4.0f};
     auto sprite = [&](const char* name, vec3 pos, SpriteRenderer sr) {
         const EntityId id = s.create(name, demo);
-        Entity& e = *s.get(id);
-        e.transform.position = pos;
-        e.sprite = std::move(sr);
+        s.transform(id).position = pos;
+        s.set(id, std::move(sr));
         return id;
     };
     {
@@ -449,7 +477,7 @@ Scene Scene::makeDefault() {
         tm.layers = {back, ground, decor};
         tm.activeLayer = 1;
         const EntityId level = s.create("Level", demo);
-        s.get(level)->tilemap = std::move(tm);
+        s.set(level, std::move(tm));
     }
     {
         SpriteRenderer p;
@@ -459,14 +487,14 @@ Scene Scene::makeDefault() {
         p.frameCount = 4;
         p.fps = 8.0f;
         const EntityId player = sprite("Player", {-3.5f, 0.5f, 0.0f}, p);
-        s.get(player)->rigidBody2D = RigidBody2D{};
+        s.set<RigidBody2D>(player);
         Collider2D col;
         col.shape = ColliderShape2D::Capsule;
         col.size = {0.5f, 0.9f};
         col.offset = {0.0f, -0.05f};
         col.friction = 0.0f;
-        s.get(player)->collider2D = col;
-        s.get(player)->script = LuaScript{"Scripts/player.lua", true};
+        s.set(player, col);
+        s.set(player, LuaScript{"Scripts/player.lua", true});
     }
     for (int i = 0; i < 3; ++i) {
         SpriteRenderer c;
@@ -480,8 +508,8 @@ Scene Scene::makeDefault() {
         trigger.shape = ColliderShape2D::Circle;
         trigger.radius = 0.3f;
         trigger.sensor = true;
-        s.get(coin)->collider2D = trigger;
-        s.get(coin)->script = LuaScript{"Scripts/coin.lua", true};
+        s.set(coin, trigger);
+        s.set(coin, LuaScript{"Scripts/coin.lua", true});
     }
     {
         SpriteRenderer sl;
@@ -491,12 +519,12 @@ Scene Scene::makeDefault() {
         sl.fps = 3.0f;
         sl.flipX = true;
         const EntityId slime = sprite("Slime", {3.0f, 0.5f, 0.0f}, sl);
-        s.get(slime)->rigidBody2D = RigidBody2D{};
+        s.set<RigidBody2D>(slime);
         Collider2D col;
         col.size = {0.8f, 0.55f};
         col.offset = {0.0f, -0.2f};
-        s.get(slime)->collider2D = col;
-        s.get(slime)->script = LuaScript{"Scripts/slime.lua", true};
+        s.set(slime, col);
+        s.set(slime, LuaScript{"Scripts/slime.lua", true});
     }
     {
         // Background music, started by Play.
@@ -505,7 +533,7 @@ Scene Scene::makeDefault() {
         src.clip = "Audio/music.wav";
         src.volume = 0.35f;
         src.loop = true;
-        s.get(music)->audioSource = src;
+        s.set(music, src);
     }
     // Crates that fall onto the level when physics runs.
     for (int i = 0; i < 3; ++i) {
@@ -517,8 +545,8 @@ Scene Scene::makeDefault() {
         const EntityId crate = sprite("Crate", {0.6f * static_cast<float>(i) + 0.2f, 6.0f + 1.2f * static_cast<float>(i), 0.0f}, cr);
         RigidBody2D rb;
         rb.fixedRotation = false;
-        s.get(crate)->rigidBody2D = rb;
-        s.get(crate)->collider2D = Collider2D{};
+        s.set(crate, rb);
+        s.set<Collider2D>(crate);
     }
     return s;
 }

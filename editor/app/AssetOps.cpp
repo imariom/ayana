@@ -138,10 +138,10 @@ void EditorApp::installAssetOps() {
         const fs::path p = uniquePath(m_assets.absolutePath(folder), "New Scene", ".scene");
         scene::Scene s(p.stem().string());
         const scene::EntityId cam = s.create("Main Camera");
-        s.get(cam)->camera = scene::CameraComponent{};
-        s.get(cam)->transform.position = {0.0f, 1.0f, 6.0f};
+        s.set<scene::CameraComponent>(cam);
+        s.transform(cam).position = {0.0f, 1.0f, 6.0f};
         const scene::EntityId sun = s.create("Directional Light");
-        s.get(sun)->light = scene::Light{};
+        s.set<scene::Light>(sun);
         std::string error;
         if (!scene::saveSceneFile(s, p, &error)) return error;
         log::info("Created {}", relativeTo(m_assets.root(), p));

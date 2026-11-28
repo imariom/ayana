@@ -260,8 +260,8 @@ void InspectorPanel::draw(EditorContext& ctx) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     const scene::EntityId id = m_locked ? m_lockedEntity : ctx.selected;
-    scene::Entity* e = ctx.scene->get(id);
-    if (!e) {
+    scene::Scene& scn = *ctx.scene;
+    if (!scn.exists(id)) {
         const char* msg = "Select an object in the Hierarchy to inspect it.";
         ImGui::Dummy({0, 12.0f});
         ui::text(msg, fonts().regular, m.fontUi, c.textMuted.u32());
@@ -269,29 +269,29 @@ void InspectorPanel::draw(EditorContext& ctx) {
     }
     if (id != m_lastEntity) m_modelPicked = false; // "Model" chosen but no file picked yet: per selection
     m_lastEntity = id;
-    ImGui::PushID(static_cast<int>(id));
+    ImGui::PushID(static_cast<int>(id.index));
 
     // --- Header: active checkbox, name, copy ---
     {
         const ImVec2 start = ImGui::GetCursorScreenPos();
         const float h = m.fieldHeight;
         ImGui::SetCursorScreenPos({start.x, start.y + (h - m.checkboxSize) * 0.5f});
-        ui::checkbox("##active", e->active);
+        ui::checkbox("##active", scn.info(id).active);
         ImGui::SetCursorScreenPos({start.x + m.checkboxSize + 10.0f, start.y});
         char name[128];
-        std::snprintf(name, sizeof(name), "%s", e->name.c_str());
+        std::snprintf(name, sizeof(name), "%s", scn.info(id).name.c_str());
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 40.0f);
         ImGui::PushFont(fonts().semibold, m.fontUi + 1.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {10.0f, (h - m.fontUi - 1.0f) * 0.5f});
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, m.radiusButton);
         ImGui::PushStyleColor(ImGuiCol_Border, c.borderControl.u32());
-        if (ImGui::InputText("##name", name, sizeof(name))) e->name = name;
+        if (ImGui::InputText("##name", name, sizeof(name))) scn.info(id).name = name;
         ImGui::PopStyleColor();
         ImGui::PopStyleVar(2);
         ImGui::PopFont();
         ImGui::SameLine(0.0f, 8.0f);
         ImGui::SetCursorScreenPos({ImGui::GetCursorScreenPos().x, start.y + 2.0f});
-        if (ui::iconButton("##copy", icons::kCopy, m.iconButton + 2.0f, "Copy name")) ImGui::SetClipboardText(e->name.c_str());
+        if (ui::iconButton("##copy", icons::kCopy, m.iconButton + 2.0f, "Copy name")) ImGui::SetClipboardText(scn.info(id).name.c_str());
         ImGui::SetCursorScreenPos({start.x, start.y + h + 8.0f});
     }
 
@@ -307,20 +307,20 @@ void InspectorPanel::draw(EditorContext& ctx) {
         // Tag: free text, with the common tags one click away.
         {
             char tag[64];
-            std::snprintf(tag, sizeof(tag), "%s", e->tag.c_str());
+            std::snprintf(tag, sizeof(tag), "%s", scn.info(id).tag.c_str());
             ImGui::SetNextItemWidth(fieldW - 24.0f);
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {10.0f, (m.inputHeight - m.fontUi) * 0.5f});
             ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, m.radiusInput + 1.0f);
             ImGui::PushStyleColor(ImGuiCol_Border, c.borderControl.u32());
-            if (ImGui::InputTextWithHint("##tag", "Untagged", tag, sizeof(tag))) e->tag = tag;
+            if (ImGui::InputTextWithHint("##tag", "Untagged", tag, sizeof(tag))) scn.info(id).tag = tag;
             ImGui::SameLine(0.0f, 2.0f);
             if (ImGui::ArrowButton("##tags", ImGuiDir_Down)) ImGui::OpenPopup("##tagMenu");
             ImGui::PopStyleColor();
             ImGui::PopStyleVar(2);
             if (ImGui::BeginPopup("##tagMenu")) {
                 for (const char* t : {"", "Player", "Enemy", "Collectible", "Ground", "Hazard", "Goal", "MainCamera"})
-                    if (ImGui::Selectable(*t ? t : "Untagged", e->tag == t) && e->tag != t) {
-                        e->tag = t;
+                    if (ImGui::Selectable(*t ? t : "Untagged", scn.info(id).tag == t) && scn.info(id).tag != t) {
+                        scn.info(id).tag = t;
                         ctx.commands->markEdit();
                     }
                 ImGui::EndPopup();
@@ -371,7 +371,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
     // --- Transform ---
     static bool transformOpen = true;
     if (componentHeader("transform", transformOpen, nullptr, nullptr, 0, "Transform", nullptr, 0, icons::kCircleHelp)) {
-        scene::Transform& t = e->transform;
+        scene::Transform& t = scn.transform(id);
         vec3Row("Position", t.position, 0.05f, "%.2f");
         math::vec3 euler = math::toEuler(t.rotation);
         math::vec3 deg{math::degrees(euler.x), math::degrees(euler.y), math::degrees(euler.z)};
@@ -382,12 +382,12 @@ void InspectorPanel::draw(EditorContext& ctx) {
     }
     sectionDivider();
 
-    if (e->meshRenderer) {
+    if (scn.has<scene::MeshRenderer>(id)) {
         static bool expanded = true;
         bool remove = false;
-        if (componentHeader("mesh", expanded, &e->meshRenderer->enabled, icons::kBox, c.iconDefault.u32(), "Mesh Renderer", nullptr, 0,
+        if (componentHeader("mesh", expanded, &scn.get<scene::MeshRenderer>(id)->enabled, icons::kBox, c.iconDefault.u32(), "Mesh Renderer", nullptr, 0,
                             icons::kEllipsisVertical, &remove)) {
-            scene::MeshRenderer& mr = *e->meshRenderer;
+            scene::MeshRenderer& mr = *scn.get<scene::MeshRenderer>(id);
             const bool isModel = !mr.model.empty() || m_modelPicked;
             int mesh = isModel ? 2 : (mr.mesh == render::MeshId::Sphere ? 1 : 0);
             if (choice("Mesh", mesh, {"Cube", "Sphere", "Model"})) {
@@ -417,15 +417,15 @@ void InspectorPanel::draw(EditorContext& ctx) {
         }
         sectionDivider();
         if (remove) {
-            e->meshRenderer.reset();
+            scn.remove<scene::MeshRenderer>(id);
             ctx.commands->markEdit();
         }
     }
-    if (e->sprite) {
+    if (scn.has<scene::SpriteRenderer>(id)) {
         static bool expanded = true;
         bool remove = false;
-        scene::SpriteRenderer& sr = *e->sprite;
-        if (componentHeader("sprite", expanded, &e->sprite->enabled, icons::kSquare, c.iconDefault.u32(), "Sprite Renderer", nullptr, 0,
+        scene::SpriteRenderer& sr = *scn.get<scene::SpriteRenderer>(id);
+        if (componentHeader("sprite", expanded, &scn.get<scene::SpriteRenderer>(id)->enabled, icons::kSquare, c.iconDefault.u32(), "Sprite Renderer", nullptr, 0,
                             icons::kEllipsisVertical, &remove)) {
             assetField(ctx, "Texture", sr.texture, assets::AssetType::Texture);
             auto intRow = [&](const char* label, i32& v, i32 lo, i32 hi) {
@@ -455,15 +455,15 @@ void InspectorPanel::draw(EditorContext& ctx) {
         }
         sectionDivider();
         if (remove) {
-            e->sprite.reset();
+            scn.remove<scene::SpriteRenderer>(id);
             ctx.commands->markEdit();
         }
     }
-    if (e->tilemap) {
+    if (scn.has<scene::Tilemap>(id)) {
         static bool expanded = true;
         bool remove = false;
-        scene::Tilemap& tm = *e->tilemap;
-        if (componentHeader("tilemap", expanded, &e->tilemap->enabled, icons::kGrid2x2, c.iconTerrain.u32(), "Tilemap", nullptr, 0,
+        scene::Tilemap& tm = *scn.get<scene::Tilemap>(id);
+        if (componentHeader("tilemap", expanded, &scn.get<scene::Tilemap>(id)->enabled, icons::kGrid2x2, c.iconTerrain.u32(), "Tilemap", nullptr, 0,
                             icons::kEllipsisVertical, &remove)) {
             if (assetField(ctx, "Tileset", tm.tileset, assets::AssetType::Texture) && ctx.textures) {
                 // 16 px tiles (the sample art); per-tileset tile size arrives with tileset assets.
@@ -551,15 +551,15 @@ void InspectorPanel::draw(EditorContext& ctx) {
         }
         sectionDivider();
         if (remove) {
-            e->tilemap.reset();
+            scn.remove<scene::Tilemap>(id);
             ctx.commands->markEdit();
         }
     }
-    if (e->rigidBody2D) {
+    if (scn.has<scene::RigidBody2D>(id)) {
         static bool expanded = true;
         bool remove = false;
-        scene::RigidBody2D& rb = *e->rigidBody2D;
-        if (componentHeader("rigidbody2d", expanded, &e->rigidBody2D->enabled, icons::kActivity, c.iconDefault.u32(), "Rigidbody 2D", nullptr,
+        scene::RigidBody2D& rb = *scn.get<scene::RigidBody2D>(id);
+        if (componentHeader("rigidbody2d", expanded, &scn.get<scene::RigidBody2D>(id)->enabled, icons::kActivity, c.iconDefault.u32(), "Rigidbody 2D", nullptr,
                             0, icons::kEllipsisVertical, &remove)) {
             int type = static_cast<int>(rb.type);
             if (choice("Body Type", type, {"Static", "Kinematic", "Dynamic"}))
@@ -572,15 +572,15 @@ void InspectorPanel::draw(EditorContext& ctx) {
         }
         sectionDivider();
         if (remove) {
-            e->rigidBody2D.reset();
+            scn.remove<scene::RigidBody2D>(id);
             ctx.commands->markEdit();
         }
     }
-    if (e->collider2D) {
+    if (scn.has<scene::Collider2D>(id)) {
         static bool expanded = true;
         bool remove = false;
-        scene::Collider2D& col = *e->collider2D;
-        if (componentHeader("collider2d", expanded, &e->collider2D->enabled, icons::kShield, c.iconDefault.u32(),
+        scene::Collider2D& col = *scn.get<scene::Collider2D>(id);
+        if (componentHeader("collider2d", expanded, &scn.get<scene::Collider2D>(id)->enabled, icons::kShield, c.iconDefault.u32(),
                             col.sensor ? "Trigger 2D" : "Collider 2D", nullptr, 0, icons::kEllipsisVertical, &remove)) {
             int shape = static_cast<int>(col.shape);
             if (choice("Shape", shape, {"Box", "Circle", "Capsule"})) col.shape = static_cast<scene::ColliderShape2D>(shape);
@@ -601,46 +601,46 @@ void InspectorPanel::draw(EditorContext& ctx) {
         }
         sectionDivider();
         if (remove) {
-            e->collider2D.reset();
+            scn.remove<scene::Collider2D>(id);
             ctx.commands->markEdit();
         }
     }
-    if (e->light) {
+    if (scn.has<scene::Light>(id)) {
         static bool expanded = true;
         bool remove = false;
-        if (componentHeader("light", expanded, &e->light->enabled, icons::kSun, c.iconLight.u32(), "Directional Light", nullptr, 0,
+        if (componentHeader("light", expanded, &scn.get<scene::Light>(id)->enabled, icons::kSun, c.iconLight.u32(), "Directional Light", nullptr, 0,
                             icons::kEllipsisVertical, &remove)) {
-            colorRow("Color", e->light->color);
-            floatRow("Intensity", e->light->intensity, 0.02f, 0.0f, 20.0f, "%.2f");
+            colorRow("Color", scn.get<scene::Light>(id)->color);
+            floatRow("Intensity", scn.get<scene::Light>(id)->intensity, 0.02f, 0.0f, 20.0f, "%.2f");
             ImGui::Dummy({0, 4.0f});
         }
         sectionDivider();
         if (remove) {
-            e->light.reset();
+            scn.remove<scene::Light>(id);
             ctx.commands->markEdit();
         }
     }
-    if (e->camera) {
+    if (scn.has<scene::CameraComponent>(id)) {
         static bool expanded = true;
         bool remove = false;
-        if (componentHeader("camera", expanded, &e->camera->enabled, icons::kVideo, c.iconCamera.u32(), "Camera", nullptr, 0,
+        if (componentHeader("camera", expanded, &scn.get<scene::CameraComponent>(id)->enabled, icons::kVideo, c.iconCamera.u32(), "Camera", nullptr, 0,
                             icons::kEllipsisVertical, &remove)) {
-            floatRow("Field of View", e->camera->fovYDegrees, 0.2f, 10.0f, 150.0f, "%.1f");
-            floatRow("Near", e->camera->nearPlane, 0.01f, 0.01f, 10.0f, "%.2f");
-            floatRow("Far", e->camera->farPlane, 1.0f, 1.0f, 10000.0f, "%.0f");
+            floatRow("Field of View", scn.get<scene::CameraComponent>(id)->fovYDegrees, 0.2f, 10.0f, 150.0f, "%.1f");
+            floatRow("Near", scn.get<scene::CameraComponent>(id)->nearPlane, 0.01f, 0.01f, 10.0f, "%.2f");
+            floatRow("Far", scn.get<scene::CameraComponent>(id)->farPlane, 1.0f, 1.0f, 10000.0f, "%.0f");
             ImGui::Dummy({0, 4.0f});
         }
         sectionDivider();
         if (remove) {
-            e->camera.reset();
+            scn.remove<scene::CameraComponent>(id);
             ctx.commands->markEdit();
         }
     }
-    if (e->audioSource) {
+    if (scn.has<scene::AudioSource>(id)) {
         static bool expanded = true;
         bool remove = false;
-        scene::AudioSource& src = *e->audioSource;
-        if (componentHeader("audiosource", expanded, &e->audioSource->enabled, icons::kVolume, c.iconDefault.u32(), "Audio Source", nullptr,
+        scene::AudioSource& src = *scn.get<scene::AudioSource>(id);
+        if (componentHeader("audiosource", expanded, &scn.get<scene::AudioSource>(id)->enabled, icons::kVolume, c.iconDefault.u32(), "Audio Source", nullptr,
                             0, icons::kEllipsisVertical, &remove)) {
             assetField(ctx, "Clip", src.clip, assets::AssetType::Audio);
             floatRow("Volume", src.volume, 0.01f, 0.0f, 2.0f, "%.2f");
@@ -664,14 +664,14 @@ void InspectorPanel::draw(EditorContext& ctx) {
         }
         sectionDivider();
         if (remove) {
-            e->audioSource.reset();
+            scn.remove<scene::AudioSource>(id);
             ctx.commands->markEdit();
         }
     }
-    if (e->script) {
+    if (scn.has<scene::LuaScript>(id)) {
         static bool expanded = true;
         bool remove = false;
-        scene::LuaScript& sc = *e->script;
+        scene::LuaScript& sc = *scn.get<scene::LuaScript>(id);
         const std::string title = sc.path.empty() ? std::string("Lua Script")
                                                   : sc.path.substr(sc.path.find_last_of('/') + 1);
         if (componentHeader("luascript", expanded, &sc.enabled, icons::kFileCode, c.iconLua.u32(), title.c_str(), "Lua",
@@ -681,7 +681,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
                 propertyLabel("");
                 if (ui::secondaryButton("##newscript", icons::kPlus, "New Script", {0.0f, m.inputHeight}) &&
                     ctx.createScriptAsset) {
-                    const std::string path = ctx.createScriptAsset(e->name.empty() ? "NewScript" : e->name);
+                    const std::string path = ctx.createScriptAsset(scn.info(id).name.empty() ? "NewScript" : scn.info(id).name);
                     if (!path.empty()) {
                         sc.path = path;
                         ctx.commands->markEdit();
@@ -692,22 +692,22 @@ void InspectorPanel::draw(EditorContext& ctx) {
         }
         sectionDivider();
         if (remove) {
-            e->script.reset();
+            scn.remove<scene::LuaScript>(id);
             ctx.commands->markEdit();
         }
     }
-    if (e->rotator) {
+    if (scn.has<scene::Rotator>(id)) {
         static bool expanded = true;
         bool remove = false;
-        if (componentHeader("rotator", expanded, &e->rotator->enabled, nullptr, 0, "Rotator", "C++", c.iconCpp.u32(),
+        if (componentHeader("rotator", expanded, &scn.get<scene::Rotator>(id)->enabled, nullptr, 0, "Rotator", "C++", c.iconCpp.u32(),
                             icons::kEllipsisVertical, &remove)) {
-            vec3Row("Axis", e->rotator->axis, 0.01f, "%.2f");
-            floatRow("Speed (°/s)", e->rotator->degreesPerSecond, 0.5f, -720.0f, 720.0f, "%.1f");
+            vec3Row("Axis", scn.get<scene::Rotator>(id)->axis, 0.01f, "%.2f");
+            floatRow("Speed (°/s)", scn.get<scene::Rotator>(id)->degreesPerSecond, 0.5f, -720.0f, 720.0f, "%.1f");
             ImGui::Dummy({0, 4.0f});
         }
         sectionDivider();
         if (remove) {
-            e->rotator.reset();
+            scn.remove<scene::Rotator>(id);
             ctx.commands->markEdit();
         }
     }
@@ -720,37 +720,37 @@ void InspectorPanel::draw(EditorContext& ctx) {
         bool added = false;
         auto add = [&](const char* label, bool present) { return ImGui::MenuItem(label, nullptr, false, !present); };
         ImGui::TextDisabled("Rendering");
-        if (add("Mesh Renderer", e->meshRenderer.has_value())) { e->meshRenderer = scene::MeshRenderer{}; added = true; }
-        if (add("Sprite Renderer", e->sprite.has_value())) { e->sprite = scene::SpriteRenderer{}; added = true; }
-        if (add("Tilemap", e->tilemap.has_value())) {
+        if (add("Mesh Renderer", scn.has<scene::MeshRenderer>(id))) { scn.set<scene::MeshRenderer>(id); added = true; }
+        if (add("Sprite Renderer", scn.has<scene::SpriteRenderer>(id))) { scn.set<scene::SpriteRenderer>(id); added = true; }
+        if (add("Tilemap", scn.has<scene::Tilemap>(id))) {
             scene::Tilemap tm;
             tm.layers.push_back({});
             tm.layers.back().name = "Ground";
-            e->tilemap = std::move(tm);
+            scn.set(id, std::move(tm));
             added = true;
         }
-        if (add("Directional Light", e->light.has_value())) { e->light = scene::Light{}; added = true; }
-        if (add("Camera", e->camera.has_value())) { e->camera = scene::CameraComponent{}; added = true; }
+        if (add("Directional Light", scn.has<scene::Light>(id))) { scn.set<scene::Light>(id); added = true; }
+        if (add("Camera", scn.has<scene::CameraComponent>(id))) { scn.set<scene::CameraComponent>(id); added = true; }
         ImGui::Separator();
         ImGui::TextDisabled("Physics 2D");
-        if (add("Rigidbody 2D", e->rigidBody2D.has_value())) { e->rigidBody2D = scene::RigidBody2D{}; added = true; }
+        if (add("Rigidbody 2D", scn.has<scene::RigidBody2D>(id))) { scn.set<scene::RigidBody2D>(id); added = true; }
         for (auto [label, shape] : {std::pair{"Box Collider 2D", scene::ColliderShape2D::Box},
                                     std::pair{"Circle Collider 2D", scene::ColliderShape2D::Circle},
                                     std::pair{"Capsule Collider 2D", scene::ColliderShape2D::Capsule}}) {
-            if (add(label, e->collider2D.has_value())) {
+            if (add(label, scn.has<scene::Collider2D>(id))) {
                 scene::Collider2D col;
                 col.shape = shape;
-                e->collider2D = col;
+                scn.set(id, col);
                 added = true;
             }
         }
         ImGui::Separator();
         ImGui::TextDisabled("Behaviour");
-        if (add("Lua Script", e->script.has_value())) { e->script = scene::LuaScript{}; added = true; }
+        if (add("Lua Script", scn.has<scene::LuaScript>(id))) { scn.set<scene::LuaScript>(id); added = true; }
         ImGui::Separator();
         ImGui::TextDisabled("Audio");
-        if (add("Audio Source", e->audioSource.has_value())) { e->audioSource = scene::AudioSource{}; added = true; }
-        if (add("Rotator", e->rotator.has_value())) { e->rotator = scene::Rotator{}; added = true; }
+        if (add("Audio Source", scn.has<scene::AudioSource>(id))) { scn.set<scene::AudioSource>(id); added = true; }
+        if (add("Rotator", scn.has<scene::Rotator>(id))) { scn.set<scene::Rotator>(id); added = true; }
         if (added) ctx.commands->markEdit();
         ImGui::EndPopup();
     }

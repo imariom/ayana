@@ -13,50 +13,50 @@ Scene makeShowcase3D() {
     Scene s("Showcase3D");
     const EntityId cam = s.create("Main Camera");
     {
-        Entity& e = *s.get(cam);
-        e.camera = CameraComponent{};
-        e.transform.position = {4.2f, 2.6f, 5.4f};
-        const vec3 d = normalize(vec3{0.0f, 0.6f, 0.0f} - e.transform.position);
-        e.transform.rotation = quat::fromEuler({std::asin(d.y), std::atan2(-d.x, -d.z), 0.0f});
+        const EntityId e = cam;
+        s.set<CameraComponent>(e);
+        s.transform(e).position = {4.2f, 2.6f, 5.4f};
+        const vec3 d = normalize(vec3{0.0f, 0.6f, 0.0f} - s.transform(e).position);
+        s.transform(e).rotation = quat::fromEuler({std::asin(d.y), std::atan2(-d.x, -d.z), 0.0f});
     }
     const EntityId sun = s.create("Directional Light");
-    s.get(sun)->light = Light{};
-    s.get(sun)->transform.position = {0.0f, 5.0f, 0.0f};
-    s.get(sun)->transform.rotation = quat::fromEuler({radians(-48.0f), radians(35.0f), 0.0f});
+    s.set<Light>(sun);
+    s.transform(sun).position = {0.0f, 5.0f, 0.0f};
+    s.transform(sun).rotation = quat::fromEuler({radians(-48.0f), radians(35.0f), 0.0f});
 
     const EntityId cube = s.create("Cube");
     {
-        Entity& e = *s.get(cube);
-        e.transform.position = {0.0f, 0.75f, 0.0f};
-        e.transform.scale = {1.5f, 1.5f, 1.5f};
+        const EntityId e = cube;
+        s.transform(e).position = {0.0f, 0.75f, 0.0f};
+        s.transform(e).scale = {1.5f, 1.5f, 1.5f};
         MeshRenderer mr;
         mr.material.baseColor = {0.80f, 0.42f, 0.22f};
         mr.material.roughness = 0.38f;
-        e.meshRenderer = mr;
-        e.rotator = Rotator{.axis = {0.25f, 1.0f, 0.1f}, .degreesPerSecond = 35.0f};
+        s.set(e, mr);
+        s.set(e, Rotator{.axis = {0.25f, 1.0f, 0.1f}, .degreesPerSecond = 35.0f});
     }
     const EntityId sphere = s.create("Sphere");
     {
-        Entity& e = *s.get(sphere);
-        e.transform.position = {2.1f, 0.5f, -0.8f};
+        const EntityId e = sphere;
+        s.transform(e).position = {2.1f, 0.5f, -0.8f};
         MeshRenderer mr;
         mr.mesh = render::MeshId::Sphere;
         mr.material.baseColor = {0.9f, 0.9f, 0.92f};
         mr.material.metallic = 1.0f;
         mr.material.roughness = 0.25f;
-        e.meshRenderer = mr;
+        s.set(e, mr);
     }
     const EntityId props = s.create("Props");
     auto model = [&](const char* name, const char* path, vec3 pos, float scale, float yawDeg) {
         const EntityId id = s.create(name, props);
-        Entity& e = *s.get(id);
-        e.transform.position = pos;
-        e.transform.scale = {scale, scale, scale};
-        e.transform.rotation = quat::fromAxisAngle({0, 1, 0}, radians(yawDeg));
+        const EntityId e = id;
+        s.transform(e).position = pos;
+        s.transform(e).scale = {scale, scale, scale};
+        s.transform(e).rotation = quat::fromAxisAngle({0, 1, 0}, radians(yawDeg));
         MeshRenderer mr;
         mr.model = path;
         mr.material.baseColor = {1, 1, 1};
-        e.meshRenderer = mr;
+        s.set(e, mr);
     };
     model("Tree", "Models/tree.gltf", {-2.2f, 0.0f, 0.6f}, 1.6f, 0.0f);
     model("Tree (1)", "Models/tree.gltf", {-3.0f, 0.0f, -1.2f}, 1.2f, 40.0f);
@@ -128,14 +128,14 @@ Scene makePlatformer() {
     tm.layers = {back, ground, decor};
     tm.activeLayer = 1;
     const EntityId level = s.create("Level");
-    s.get(level)->tilemap = std::move(tm);
-    s.get(level)->tag = "Ground";
+    s.set(level, std::move(tm));
+    s.info(level).tag = "Ground";
 
     auto sprite = [&](const char* name, EntityId parent, vec3 pos, SpriteRenderer sr) {
         const EntityId id = s.create(name, parent);
-        Entity& e = *s.get(id);
-        e.transform.position = pos;
-        e.sprite = std::move(sr);
+        const EntityId e = id;
+        s.transform(e).position = pos;
+        s.set(e, std::move(sr));
         return id;
     };
 
@@ -146,16 +146,16 @@ Scene makePlatformer() {
         p.columns = 6;
         p.order = 10;
         const EntityId player = sprite("Player", kNoEntity, {2.0f, 0.5f, 0.0f}, p);
-        Entity& e = *s.get(player);
-        e.tag = "Player";
-        e.rigidBody2D = RigidBody2D{};
+        const EntityId e = player;
+        s.info(e).tag = "Player";
+        s.set<RigidBody2D>(e);
         Collider2D col;
         col.shape = ColliderShape2D::Capsule;
         col.size = {0.5f, 0.9f};
         col.offset = {0.0f, -0.05f};
         col.friction = 0.0f;
-        e.collider2D = col;
-        e.script = LuaScript{"Scripts/player.lua", true};
+        s.set(e, col);
+        s.set(e, LuaScript{"Scripts/player.lua", true});
     }
 
     // --- Coins ---
@@ -171,15 +171,15 @@ Scene makePlatformer() {
         sr.fps = 8.0f;
         sr.order = 8;
         const EntityId coin = sprite("Coin", coins, {c.x, c.y, 0.0f}, sr);
-        Entity& e = *s.get(coin);
-        e.name = s.uniqueName("Coin", coins);
-        e.tag = "Collectible";
+        const EntityId e = coin;
+        s.info(e).name = s.uniqueName("Coin", coins);
+        s.info(e).tag = "Collectible";
         Collider2D trigger;
         trigger.shape = ColliderShape2D::Circle;
         trigger.radius = 0.3f;
         trigger.sensor = true;
-        e.collider2D = trigger;
-        e.script = LuaScript{"Scripts/coin.lua", true};
+        s.set(e, trigger);
+        s.set(e, LuaScript{"Scripts/coin.lua", true});
     }
 
     // --- Enemies ---
@@ -192,15 +192,15 @@ Scene makePlatformer() {
         sl.fps = 3.0f;
         sl.order = 9;
         const EntityId slime = sprite("Slime", enemies, {x, 0.5f, 0.0f}, sl);
-        Entity& e = *s.get(slime);
-        e.name = s.uniqueName("Slime", enemies);
-        e.tag = "Enemy";
-        e.rigidBody2D = RigidBody2D{};
+        const EntityId e = slime;
+        s.info(e).name = s.uniqueName("Slime", enemies);
+        s.info(e).tag = "Enemy";
+        s.set<RigidBody2D>(e);
         Collider2D col;
         col.size = {0.8f, 0.55f};
         col.offset = {0.0f, -0.2f};
-        e.collider2D = col;
-        e.script = LuaScript{"Scripts/slime.lua", true};
+        s.set(e, col);
+        s.set(e, LuaScript{"Scripts/slime.lua", true});
     }
 
     // --- Crates (pushable) ---
@@ -212,15 +212,15 @@ Scene makePlatformer() {
         cr.firstFrame = 11;
         cr.order = 1;
         const EntityId crate = sprite("Crate", kNoEntity, {x, 0.5f, 0.0f}, cr);
-        Entity& e = *s.get(crate);
-        e.name = s.uniqueName("Crate", kNoEntity);
+        const EntityId e = crate;
+        s.info(e).name = s.uniqueName("Crate", kNoEntity);
         RigidBody2D rb;
         rb.fixedRotation = false;
-        e.rigidBody2D = rb;
+        s.set(e, rb);
         Collider2D col;
         col.size = {1.0f, 1.0f};
         col.density = 2.0f;
-        e.collider2D = col;
+        s.set(e, col);
     }
 
     // --- Goal: the door on the ledge ---
@@ -232,36 +232,36 @@ Scene makePlatformer() {
         door.firstFrame = 23;
         door.order = 4;
         const EntityId goal = sprite("Goal", kNoEntity, {60.5f, 5.5f, 0.0f}, door);
-        Entity& e = *s.get(goal);
-        e.tag = "Goal";
+        const EntityId e = goal;
+        s.info(e).tag = "Goal";
         Collider2D trigger;
         trigger.size = {0.8f, 1.0f};
         trigger.sensor = true;
-        e.collider2D = trigger;
-        e.script = LuaScript{"Scripts/goal.lua", true};
+        s.set(e, trigger);
+        s.set(e, LuaScript{"Scripts/goal.lua", true});
     }
 
     // --- Game camera, with the sky backdrop, the HUD and the clear banner ---
     const EntityId cam = s.create("Game Camera");
     {
-        Entity& e = *s.get(cam);
-        e.transform.position = {8.0f, 3.5f, 0.0f};
-        e.tag = "MainCamera";
+        const EntityId e = cam;
+        s.transform(e).position = {8.0f, 3.5f, 0.0f};
+        s.info(e).tag = "MainCamera";
         CameraComponent c;
         c.mode = CameraComponent::Mode::Orthographic2D;
         c.viewHeight = 11.0f;
-        e.camera = c;
-        e.script = LuaScript{"Scripts/camera.lua", true};
+        s.set(e, c);
+        s.set(e, LuaScript{"Scripts/camera.lua", true});
     }
     {
         SpriteRenderer sky;
         sky.texture = "Textures/sky.png";
         sky.order = -100;
         const EntityId id = sprite("Sky", cam, {0.0f, 0.0f, 0.0f}, sky);
-        s.get(id)->transform.scale = {2.0f, 2.0f, 1.0f}; // 32 x 18 units: wider than any view
+        s.transform(id).scale = {2.0f, 2.0f, 1.0f}; // 32 x 18 units: wider than any view
     }
     const EntityId hud = s.create("HUD", cam);
-    s.get(hud)->script = LuaScript{"Scripts/hud.lua", true};
+    s.set(hud, LuaScript{"Scripts/hud.lua", true});
     {
         SpriteRenderer icon;
         icon.texture = "Textures/coin.png";
@@ -281,8 +281,8 @@ Scene makePlatformer() {
         banner.texture = "Textures/clear.png";
         banner.order = 110;
         const EntityId id = sprite("Clear Banner", cam, {0.0f, 1.5f, 0.0f}, banner);
-        s.get(id)->transform.scale = {1.5f, 1.5f, 1.0f};
-        s.get(id)->active = false; // goal.lua shows it
+        s.transform(id).scale = {1.5f, 1.5f, 1.0f};
+        s.info(id).active = false; // goal.lua shows it
     }
 
     // --- Music ---
@@ -292,7 +292,7 @@ Scene makePlatformer() {
         src.clip = "Audio/music.wav";
         src.volume = 0.35f;
         src.loop = true;
-        s.get(music)->audioSource = src;
+        s.set(music, src);
     }
     return s;
 }

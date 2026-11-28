@@ -31,7 +31,7 @@ std::string findTexture(const EditorContext& ctx, const char* hint) {
 
 bool EditorCommands::playing() const { return m_ctx.playing; }
 
-bool EditorCommands::hasSelection() const { return m_ctx.scene->get(m_ctx.selected) != nullptr; }
+bool EditorCommands::hasSelection() const { return m_ctx.scene->exists(m_ctx.selected); }
 
 void EditorCommands::select(EntityId id) { m_ctx.selected = id; }
 
@@ -59,24 +59,24 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     }
     markEdit();
     const EntityId id = s.create(s.uniqueName(base, parent), parent);
-    scene::Entity& e = *s.get(id);
+    const EntityId e = id;
     // Position given in world space: convert to the parent's space.
     const math::vec3 world = at ? *at : spawnPoint();
     const math::mat4 parentWorld = parent != kNoEntity ? s.worldMatrix(parent) : math::mat4::identity();
-    e.transform.position = math::transformPoint(math::inverse(parentWorld), world);
+    s.transform(e).position = math::transformPoint(math::inverse(parentWorld), world);
     switch (what) {
     case Create::Empty: break;
     case Create::Cube:
     case Create::Sphere: {
         scene::MeshRenderer mr;
         mr.mesh = what == Create::Cube ? render::MeshId::Cube : render::MeshId::Sphere;
-        e.meshRenderer = mr;
+        s.set(e, mr);
         break;
     }
     case Create::Sprite: {
         scene::SpriteRenderer sr;
         sr.texture = findTexture(m_ctx, "player");
-        e.sprite = sr;
+        s.set(e, sr);
         break;
     }
     case Create::Tilemap: {
@@ -90,15 +90,15 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
         ground.name = "Ground";
         ground.collision = true;
         tm.layers.push_back(std::move(ground));
-        e.tilemap = std::move(tm);
+        s.set(e, std::move(tm));
         break;
     }
     case Create::DirectionalLight:
-        e.light = scene::Light{};
-        e.transform.rotation = math::quat::fromEuler({math::radians(-50.0f), math::radians(30.0f), 0.0f});
+        s.set<scene::Light>(e);
+        s.transform(e).rotation = math::quat::fromEuler({math::radians(-50.0f), math::radians(30.0f), 0.0f});
         break;
-    case Create::Camera: e.camera = scene::CameraComponent{}; break;
-    case Create::AudioSource: e.audioSource = scene::AudioSource{}; break;
+    case Create::Camera: s.set<scene::CameraComponent>(e); break;
+    case Create::AudioSource: s.set<scene::AudioSource>(e); break;
     }
     select(id);
     return id;
@@ -106,14 +106,15 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
 
 EntityId EditorCommands::createSprite(const std::string& texturePath, EntityId parent, std::optional<math::vec3> at) {
     const EntityId id = create(Create::Sprite, parent, at);
-    scene::Entity& e = *m_ctx.scene->get(id);
+    scene::Scene& s = *m_ctx.scene;
+    const EntityId e = id;
     std::string name = texturePath.substr(texturePath.find_last_of('/') + 1);
     name = name.substr(0, name.find_last_of('.'));
     if (!name.empty()) {
         name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
-        e.name = m_ctx.scene->uniqueName(name, parent);
+        s.info(e).name = m_ctx.scene->uniqueName(name, parent);
     }
-    scene::SpriteRenderer& sr = *e.sprite;
+    scene::SpriteRenderer& sr = *s.get<scene::SpriteRenderer>(e);
     sr.texture = texturePath;
     // A horizontal strip of square frames (e.g. 96 x 16) becomes a sprite sheet.
     if (const render::CachedTexture* t = m_ctx.textures ? m_ctx.textures->get(texturePath) : nullptr) {
@@ -128,27 +129,29 @@ EntityId EditorCommands::createSprite(const std::string& texturePath, EntityId p
 
 EntityId EditorCommands::createModel(const std::string& path, EntityId parent, std::optional<math::vec3> at) {
     const EntityId id = create(Create::Cube, parent, at);
-    scene::Entity& e = *m_ctx.scene->get(id);
-    e.meshRenderer->model = path;
-    e.meshRenderer->material.baseColor = {1.0f, 1.0f, 1.0f}; // no tint
+    scene::Scene& s = *m_ctx.scene;
+    const EntityId e = id;
+    s.get<scene::MeshRenderer>(e)->model = path;
+    s.get<scene::MeshRenderer>(e)->material.baseColor = {1.0f, 1.0f, 1.0f}; // no tint
     std::string name = path.substr(path.find_last_of('/') + 1);
     name = name.substr(0, name.find_last_of('.'));
     if (!name.empty()) {
         name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
-        e.name = m_ctx.scene->uniqueName(name, parent);
+        s.info(e).name = m_ctx.scene->uniqueName(name, parent);
     }
     return id;
 }
 
 EntityId EditorCommands::createAudioSource(const std::string& clip, EntityId parent, std::optional<math::vec3> at) {
     const EntityId id = create(Create::AudioSource, parent, at);
-    scene::Entity& e = *m_ctx.scene->get(id);
-    e.audioSource->clip = clip;
+    scene::Scene& s = *m_ctx.scene;
+    const EntityId e = id;
+    s.get<scene::AudioSource>(e)->clip = clip;
     std::string name = clip.substr(clip.find_last_of('/') + 1);
     name = name.substr(0, name.find_last_of('.'));
     if (!name.empty()) {
         name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
-        e.name = m_ctx.scene->uniqueName(name, parent);
+        s.info(e).name = m_ctx.scene->uniqueName(name, parent);
     }
     return id;
 }
@@ -176,28 +179,27 @@ void EditorCommands::cutSelected() {
 }
 
 void EditorCommands::paste(EntityId parent) {
-    if (m_clipboard.empty()) return;
+    if (!m_clipboard || m_clipboard->roots().empty()) return;
     markEdit();
     scene::Scene& s = *m_ctx.scene;
-    if (!s.get(parent)) parent = kNoEntity;
-    const EntityId id = s.instantiate(m_clipboard, parent);
-    s.get(id)->name = s.uniqueName(m_clipboard.front().name, parent);
+    if (!s.exists(parent)) parent = kNoEntity;
+    const EntityId id = s.instantiate(*m_clipboard, parent);
+    s.info(id).name = s.uniqueName(m_clipboard->name(m_clipboard->roots().front()), parent);
     select(id);
 }
 
 void EditorCommands::rename(EntityId id, const std::string& name) {
-    scene::Entity* e = m_ctx.scene->get(id);
-    if (!e || name.empty() || e->name == name) return;
+    scene::Scene& s = *m_ctx.scene;
+    if (!s.exists(id) || name.empty() || s.name(id) == name) return;
     markEdit();
-    e->name = name;
+    s.info(id).name = name;
 }
 
 bool EditorCommands::reparent(EntityId id, EntityId parent, EntityId before) {
     scene::Scene& s = *m_ctx.scene;
-    const scene::Entity* e = s.get(id);
-    if (!e) return false;
+    if (!s.exists(id)) return false;
     // Dropping onto its own position is a no-op (no undo step).
-    if (e->parent == parent && before != kNoEntity) {
+    if (s.parent(id) == parent && before != kNoEntity) {
         const std::vector<EntityId> sib = s.children(parent);
         for (usize i = 0; i < sib.size(); ++i)
             if (sib[i] == before && i > 0 && sib[i - 1] == id) return false;
@@ -253,7 +255,7 @@ void EditorCommands::undo() {
     Snapshot s = std::move(m_undo.back());
     m_undo.pop_back();
     *m_ctx.scene = std::move(s.scene);
-    select(m_ctx.scene->get(s.selected) ? s.selected : kNoEntity);
+    select(m_ctx.scene->exists(s.selected) ? s.selected : kNoEntity);
     m_stable.reset();
     m_sessionOpen = false;
 }
@@ -265,7 +267,7 @@ void EditorCommands::redo() {
     Snapshot s = std::move(m_redo.back());
     m_redo.pop_back();
     *m_ctx.scene = std::move(s.scene);
-    select(m_ctx.scene->get(s.selected) ? s.selected : kNoEntity);
+    select(m_ctx.scene->exists(s.selected) ? s.selected : kNoEntity);
     m_stable.reset();
     m_sessionOpen = false;
 }

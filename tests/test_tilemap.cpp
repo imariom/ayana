@@ -101,40 +101,40 @@ TEST_CASE("physics system drops a body onto a collision tile layer and writes th
     ground.collision = true;
     ground.fillRect(-5, -1, 5, -1, 0); // top surface at y = 0
     tm.layers.push_back(ground);
-    scene.get(level)->tilemap = tm;
+    scene.set(level, tm);
 
     const EntityId parent = scene.create("Group");
-    scene.get(parent)->transform.position = {1.0f, 0.0f, -4.0f};
+    scene.transform(parent).position = {1.0f, 0.0f, -4.0f};
     const EntityId box = scene.create("Box", parent);
-    scene.get(box)->transform.position = {0.0f, 3.0f, 0.0f};
-    scene.get(box)->rigidBody2D = RigidBody2D{};
-    scene.get(box)->collider2D = Collider2D{}; // 1 x 1
+    scene.transform(box).position = {0.0f, 3.0f, 0.0f};
+    scene.set<RigidBody2D>(box);
+    scene.set<Collider2D>(box); // 1 x 1
 
     PhysicsSystem2D physics;
     physics.start(scene, {0.0f, -10.0f});
     REQUIRE(physics.running());
-    CHECK(physics.entityOf(scene.get(box)->rigidBody2D->body) == box);
+    CHECK(physics.entityOf(scene.get<RigidBody2D>(box)->body) == box);
     for (int i = 0; i < 180; ++i) physics.step(scene, 1.0f / 60.0f);
     const math::mat4 w = scene.worldMatrix(box);
     CHECK(w.cols[3].y == doctest::Approx(0.5f).epsilon(0.02)); // resting on the tiles
     CHECK(w.cols[3].x == doctest::Approx(1.0f).epsilon(0.01)); // under its parent's x
     CHECK(w.cols[3].z == doctest::Approx(-4.0f));             // z untouched
-    CHECK(scene.get(box)->transform.position.y == doctest::Approx(0.5f).epsilon(0.02)); // local
+    CHECK(scene.transform(box).position.y == doctest::Approx(0.5f).epsilon(0.02)); // local
     physics.stop(scene);
     CHECK_FALSE(physics.running());
-    CHECK_FALSE(scene.get(box)->rigidBody2D->body.valid());
+    CHECK_FALSE(scene.get<RigidBody2D>(box)->body.valid());
 }
 
 TEST_CASE("disabled colliders and bodies create no physics shapes") {
     using namespace ayana::scene;
     Scene s;
     const EntityId a = s.create("A");
-    s.get(a)->collider2D = Collider2D{};
-    s.get(a)->collider2D->enabled = false;
+    s.set<Collider2D>(a);
+    s.get<Collider2D>(a)->enabled = false;
     const EntityId b = s.create("B");
-    s.get(b)->collider2D = Collider2D{};
-    s.get(b)->rigidBody2D = RigidBody2D{};
-    s.get(b)->rigidBody2D->enabled = false; // collider only: static
+    s.set<Collider2D>(b);
+    s.set<RigidBody2D>(b);
+    s.get<RigidBody2D>(b)->enabled = false; // collider only: static
     PhysicsSystem2D physics;
     physics.start(s);
     CHECK_FALSE(physics.bodyOf(a).valid());

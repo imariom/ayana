@@ -106,10 +106,10 @@ void SceneViewPanel::drawColliders(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         v.w = selected ? 1.0f : 0.45f;
         return ImGui::ColorConvertFloat4ToU32(v);
     };
-    for (const scene::Entity& e : ctx.scene->entities()) {
-        if (!ctx.scene->isActiveInHierarchy(e.id)) continue;
-        const bool selected = ctx.selected == e.id;
-        const math::mat4 w = ctx.scene->worldMatrix(e.id);
+    for (const scene::EntityId e : ctx.scene->all()) {
+        if (!ctx.scene->isActiveInHierarchy(e)) continue;
+        const bool selected = ctx.selected == e;
+        const math::mat4 w = ctx.scene->worldMatrix(e);
         const math::vec2 pos{w.cols[3].x, w.cols[3].y};
         const math::vec2 scale{math::length(w.cols[0].xyz()), math::length(w.cols[1].xyz())};
         const float angle = std::atan2(w.cols[0].y, w.cols[0].x);
@@ -117,8 +117,8 @@ void SceneViewPanel::drawColliders(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         auto local = [&](math::vec2 p) { // body-local -> world
             return math::vec2{pos.x + p.x * cs - p.y * sn, pos.y + p.x * sn + p.y * cs};
         };
-        if (e.collider2D) {
-            const scene::Collider2D& col = *e.collider2D;
+        if (const scene::Collider2D* collider = ctx.scene->get<scene::Collider2D>(e)) {
+            const scene::Collider2D& col = *collider;
             const ImU32 color = colorFor(col.sensor, selected);
             const float thick = selected ? 2.0f : 1.0f;
             const math::vec2 o{col.offset.x * scale.x, col.offset.y * scale.y};
@@ -147,8 +147,8 @@ void SceneViewPanel::drawColliders(EditorContext& ctx, ImVec2 min, ImVec2 max) {
                 dl->AddPolyline(pts.Data, pts.Size, color, thick, ImDrawFlags_Closed);
             }
         }
-        if (e.tilemap) {
-            for (const scene::TileLayer& layer : e.tilemap->layers) {
+        if (const scene::Tilemap* tilemap = ctx.scene->get<scene::Tilemap>(e)) {
+            for (const scene::TileLayer& layer : tilemap->layers) {
                 if (!layer.collision || !layer.visible) continue;
                 for (const scene::CellRect& r : scene::mergeCells(layer)) {
                     const ImVec2 a = toScreen({pos.x + static_cast<float>(r.x0) * scale.x, pos.y + static_cast<float>(r.y1 + 1) * scale.y});
@@ -163,17 +163,17 @@ void SceneViewPanel::drawColliders(EditorContext& ctx, ImVec2 min, ImVec2 max) {
 
 void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     const ThemeColors& c = colors();
-    scene::Entity* e = activeTilemapEntity(ctx);
-    scene::TileLayer* layer = e ? e->tilemap->active() : nullptr;
+    scene::Tilemap* tilemap = activeTilemap(ctx);
+    scene::TileLayer* layer = tilemap ? tilemap->active() : nullptr;
     if (!layer || ctx.tileTool == kTileSelect) {
         m_painting = false;
         return;
     }
-    scene::Tilemap& tm = *e->tilemap;
+    scene::Tilemap& tm = *tilemap;
     const render::Camera2D& cam = *ctx.camera2D;
     const math::vec2 view{max.x - min.x, max.y - min.y};
     const float fb = ctx.framebufferScale;
-    const math::mat4 world = ctx.scene->worldMatrix(e->id);
+    const math::mat4 world = ctx.scene->worldMatrix(ctx.selected);
     const math::vec2 origin{world.cols[3].x, world.cols[3].y};
     const math::vec2 scale{math::length(world.cols[0].xyz()), math::length(world.cols[1].xyz())};
 
@@ -360,11 +360,11 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
                 const math::vec2 wpos = cam2.screenToWorld({mouse.x - min.x, mouse.y - min.y}, {max.x - min.x, max.y - min.y},
                                                            ctx.framebufferScale);
                 cell = std::format("Cell ({}, {})", static_cast<int>(std::floor(wpos.x)), static_cast<int>(std::floor(wpos.y)));
-                if (scene::Entity* te = activeTilemapEntity(ctx)) {
-                    const math::mat4 tw = ctx.scene->worldMatrix(te->id);
+                if (scene::Tilemap* te = activeTilemap(ctx)) {
+                    const math::mat4 tw = ctx.scene->worldMatrix(ctx.selected);
                     const int lx = static_cast<int>(std::floor(wpos.x - tw.cols[3].x));
                     const int ly = static_cast<int>(std::floor(wpos.y - tw.cols[3].y));
-                    const scene::TileLayer* tl = te->tilemap->active();
+                    const scene::TileLayer* tl = te->active();
                     cell = std::format("Cell ({}, {}){}{}", lx, ly, tl ? " · " : "", tl ? tl->name : "");
                 }
             }

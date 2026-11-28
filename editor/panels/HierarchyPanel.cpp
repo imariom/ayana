@@ -19,9 +19,10 @@
 
 namespace ayana::editor {
 
-const char* entityIcon(const scene::Entity& e) {
-    if (e.kind() == scene::EntityKind::Empty && e.audioSource) return icons::kVolume;
-    switch (e.kind()) {
+const char* entityIcon(const scene::Scene& s, scene::EntityId id) {
+    const scene::EntityKind kind = s.kind(id);
+    if (kind == scene::EntityKind::Empty && s.has<scene::AudioSource>(id)) return icons::kVolume;
+    switch (kind) {
     case scene::EntityKind::Camera: return icons::kVideo;
     case scene::EntityKind::Light: return icons::kSun;
     case scene::EntityKind::Mesh: return icons::kBox;
@@ -33,9 +34,9 @@ const char* entityIcon(const scene::Entity& e) {
     return icons::kBox;
 }
 
-ImU32 entityIconColor(const scene::Entity& e) {
+ImU32 entityIconColor(const scene::Scene& s, scene::EntityId id) {
     const ThemeColors& c = colors();
-    switch (e.kind()) {
+    switch (s.kind(id)) {
     case scene::EntityKind::Camera: return c.iconCamera.u32();
     case scene::EntityKind::Light: return c.iconLight.u32();
     case scene::EntityKind::Folder: return c.iconFolderScene.u32();
@@ -62,32 +63,39 @@ std::string lower(std::string v) {
     return v;
 }
 
-bool hasComponent(const scene::Entity& e, const std::string& type) {
-    if (type == "camera") return e.camera.has_value();
-    if (type == "light") return e.light.has_value();
-    if (type == "mesh") return e.meshRenderer.has_value();
-    if (type == "model") return e.meshRenderer && !e.meshRenderer->model.empty();
-    if (type == "sprite") return e.sprite.has_value();
-    if (type == "tilemap") return e.tilemap.has_value();
-    if (type == "rigidbody" || type == "body") return e.rigidBody2D.has_value();
-    if (type == "collider") return e.collider2D.has_value();
-    if (type == "trigger") return e.collider2D && e.collider2D->sensor;
-    if (type == "script" || type == "lua") return e.script.has_value();
-    if (type == "audio") return e.audioSource.has_value();
-    if (type == "rotator") return e.rotator.has_value();
+bool hasComponent(const scene::Scene& s, scene::EntityId e, const std::string& type) {
+    if (type == "camera") return s.has<scene::CameraComponent>(e);
+    if (type == "light") return s.has<scene::Light>(e);
+    if (type == "mesh") return s.has<scene::MeshRenderer>(e);
+    if (type == "model") {
+        const scene::MeshRenderer* mr = s.get<scene::MeshRenderer>(e);
+        return mr && !mr->model.empty();
+    }
+    if (type == "sprite") return s.has<scene::SpriteRenderer>(e);
+    if (type == "tilemap") return s.has<scene::Tilemap>(e);
+    if (type == "rigidbody" || type == "body") return s.has<scene::RigidBody2D>(e);
+    if (type == "collider") return s.has<scene::Collider2D>(e);
+    if (type == "trigger") {
+        const scene::Collider2D* c = s.get<scene::Collider2D>(e);
+        return c && c->sensor;
+    }
+    if (type == "script" || type == "lua") return s.has<scene::LuaScript>(e);
+    if (type == "audio") return s.has<scene::AudioSource>(e);
+    if (type == "rotator") return s.has<scene::Rotator>(e);
     return false;
 }
 
 // Filter syntax: words match the name; "t:sprite" a component type; "tag:enemy" a tag.
 // All terms must match (case-insensitive).
-bool entityMatches(const scene::Entity& e, const std::string& filter) {
+bool entityMatches(const scene::Scene& s, scene::EntityId e, const std::string& filter) {
+    const scene::EntityInfo& info = s.info(e);
     std::istringstream terms(lower(filter));
     for (std::string term; terms >> term;) {
         if (term.rfind("t:", 0) == 0) {
-            if (!hasComponent(e, term.substr(2))) return false;
+            if (!hasComponent(s, e, term.substr(2))) return false;
         } else if (term.rfind("tag:", 0) == 0) {
-            if (lower(e.tag) != term.substr(4)) return false;
-        } else if (lower(e.name).find(term) == std::string::npos) {
+            if (lower(info.tag) != term.substr(4)) return false;
+        } else if (lower(info.name).find(term) == std::string::npos) {
             return false;
         }
     }
@@ -98,8 +106,7 @@ bool entityMatches(const scene::Entity& e, const std::string& filter) {
 
 bool HierarchyPanel::matchesFilter(const scene::Scene& s, scene::EntityId id) const {
     if (m_filter[0] == 0) return true;
-    const scene::Entity* e = s.get(id);
-    if (e && entityMatches(*e, m_filter)) return true;
+    if (s.exists(id) && entityMatches(s, id, m_filter)) return true;
     for (scene::EntityId child : s.children(id))
         if (matchesFilter(s, child)) return true; // keep parents of matches
     return false;
@@ -168,7 +175,7 @@ void HierarchyPanel::rowInteractions(EditorContext& ctx, scene::EntityId id, int
     // Drag source: the entity.
     if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) {
         ImGui::SetDragDropPayload(kPayloadEntity, &id, sizeof(id));
-        if (const scene::Entity* e = s.get(id)) ImGui::TextUnformatted(e->name.c_str());
+        if (s.exists(id)) ImGui::TextUnformatted(s.name(id).c_str());
         ImGui::EndDragDropSource();
     }
     // Drop target: top quarter = before, bottom quarter = after, middle = child.
@@ -176,7 +183,8 @@ void HierarchyPanel::rowInteractions(EditorContext& ctx, scene::EntityId id, int
         const float y = ImGui::GetIO().MousePos.y;
         const float t = (y - rect.Min.y) / ImMax(1.0f, rect.GetHeight());
         const int zone = t < 0.25f ? 0 : (t > 0.75f ? 2 : 1);
-        const scene::Entity* target = s.get(id);
+        const bool targetExists = s.exists(id);
+        const scene::EntityId targetParent = s.parent(id);
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const ImU32 accent = colors().accent.u32();
         const float indentX = rect.Min.x + 8.0f + static_cast<float>(depth) * m.treeIndent + 20.0f;
@@ -184,7 +192,7 @@ void HierarchyPanel::rowInteractions(EditorContext& ctx, scene::EntityId id, int
                 kPayloadEntity, ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect)) {
             scene::EntityId dragged;
             std::memcpy(&dragged, p->Data, sizeof(dragged));
-            const bool valid = target && !s.isDescendantOf(id, dragged);
+            const bool valid = targetExists && !s.isDescendantOf(id, dragged);
             if (valid) {
                 if (zone == 1) dl->AddRect(rect.Min, rect.Max, accent, m.radiusInput, 2.0f);
                 else {
@@ -193,11 +201,11 @@ void HierarchyPanel::rowInteractions(EditorContext& ctx, scene::EntityId id, int
                 }
             }
             if (valid && p->IsDelivery()) {
-                scene::EntityId parent = zone == 1 ? id : target->parent;
+                scene::EntityId parent = zone == 1 ? id : targetParent;
                 scene::EntityId before = scene::kNoEntity;
                 if (zone == 0) before = id;
                 if (zone == 2) { // before the next sibling
-                    const std::vector<scene::EntityId> sib = s.children(target->parent);
+                    const std::vector<scene::EntityId> sib = s.children(targetParent);
                     for (usize i = 0; i < sib.size(); ++i)
                         if (sib[i] == id && i + 1 < sib.size()) before = sib[i + 1];
                     if (before == dragged) return; // already there
@@ -222,18 +230,19 @@ void HierarchyPanel::rowInteractions(EditorContext& ctx, scene::EntityId id, int
                 m_collapsed.erase(id);
             } else if (a && a->type == assets::AssetType::Audio) { // add / set its Audio Source
                 m_pending = [&cmd, &ctx, path, id] {
-                    if (scene::Entity* e = ctx.scene->get(id)) {
+                    if (ctx.scene->exists(id)) {
                         cmd.markEdit();
-                        if (!e->audioSource) e->audioSource = scene::AudioSource{};
-                        e->audioSource->clip = path;
+                        scene::AudioSource* a = ctx.scene->get<scene::AudioSource>(id);
+                        if (!a) a = &ctx.scene->set<scene::AudioSource>(id);
+                        a->clip = path;
                         ctx.selected = id;
                     }
                 };
             } else if (a && a->type == assets::AssetType::Script) { // attach the script
                 m_pending = [&cmd, &ctx, path, id] {
-                    if (scene::Entity* e = ctx.scene->get(id)) {
+                    if (ctx.scene->exists(id)) {
                         cmd.markEdit();
-                        e->script = scene::LuaScript{path, true};
+                        ctx.scene->set(id, scene::LuaScript{path, true});
                         ctx.selected = id;
                     }
                 };
@@ -245,7 +254,7 @@ void HierarchyPanel::rowInteractions(EditorContext& ctx, scene::EntityId id, int
 
 void HierarchyPanel::contextMenu(EditorContext& ctx, scene::EntityId id) {
     EditorCommands& cmd = *ctx.commands;
-    const bool onEntity = ctx.scene->get(id) != nullptr;
+    const bool onEntity = ctx.scene->exists(id);
     if (ImGui::BeginMenu(onEntity ? "Create Child" : "Create")) {
         drawMenuItems(ctx.createMenu(onEntity));
         ImGui::EndMenu();
@@ -267,16 +276,17 @@ void HierarchyPanel::contextMenu(EditorContext& ctx, scene::EntityId id) {
 
 void HierarchyPanel::drawEntity(EditorContext& ctx, scene::EntityId id, int depth) {
     scene::Scene& s = *ctx.scene;
-    const scene::Entity* e = s.get(id);
-    if (!e || !matchesFilter(s, id)) return;
+    if (!s.exists(id) || !matchesFilter(s, id)) return;
     const std::vector<scene::EntityId> kids = s.children(id);
-    const bool hasLayers = e->tilemap && !e->tilemap->layers.empty();
+    const scene::Tilemap* tilemap = s.get<scene::Tilemap>(id);
+    const bool hasLayers = tilemap && !tilemap->layers.empty();
+    const std::string& entityName = s.name(id);
     bool expanded = !m_collapsed.contains(id) || m_filter[0] != 0;
-    const std::string rowId = "##e" + std::to_string(id);
+    const std::string rowId = "##e" + std::to_string(id.bits());
     const bool renaming = m_renaming == id;
-    ImGui::PushID(static_cast<int>(id));
+    ImGui::PushID(static_cast<int>(id.index));
     const ImVec2 rowPos = ImGui::GetCursorScreenPos();
-    if (row(ctx, rowId.c_str(), depth, entityIcon(*e), entityIconColor(*e), renaming ? "" : e->name.c_str(),
+    if (row(ctx, rowId.c_str(), depth, entityIcon(s, id), entityIconColor(s, id), renaming ? "" : entityName.c_str(),
             ctx.selected == id, !kids.empty() || hasLayers, expanded))
         ctx.selected = id;
     const ImRect rect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
@@ -286,7 +296,7 @@ void HierarchyPanel::drawEntity(EditorContext& ctx, scene::EntityId id, int dept
         const float x = rowPos.x + 8.0f + static_cast<float>(depth) * m.treeIndent + 20.0f + m.iconSize + 4.0f;
         ImGui::SetCursorScreenPos({x, rowPos.y + 1.0f});
         if (m_renameFocus) {
-            std::snprintf(m_renameBuf, sizeof(m_renameBuf), "%s", e->name.c_str());
+            std::snprintf(m_renameBuf, sizeof(m_renameBuf), "%s", entityName.c_str());
             ImGui::SetKeyboardFocusHere();
         }
         ImGui::SetNextItemWidth(rect.Max.x - x - 6.0f);
@@ -313,7 +323,7 @@ void HierarchyPanel::drawEntity(EditorContext& ctx, scene::EntityId id, int dept
     if (!expanded) return;
     if (hasLayers) {
         // Tilemap layers (mockup 05): click to make a layer the one the tools paint into.
-        scene::Tilemap& tm = *s.get(id)->tilemap;
+        scene::Tilemap& tm = *s.get<scene::Tilemap>(id);
         for (i32 i = static_cast<i32>(tm.layers.size()) - 1; i >= 0; --i) { // top layer first
             const scene::TileLayer& layer = tm.layers[static_cast<usize>(i)];
             const std::string lid = rowId + "/layer" + std::to_string(i);
@@ -340,11 +350,11 @@ void HierarchyPanel::draw(EditorContext& ctx) {
     }
     if (ctx.renameRequest) {
         ctx.renameRequest = false;
-        if (ctx.scene->get(ctx.selected)) {
+        if (ctx.scene->exists(ctx.selected)) {
             m_renaming = ctx.selected;
             m_renameFocus = true;
             // Make sure the row is visible.
-            for (scene::EntityId p = ctx.scene->get(ctx.selected)->parent; ctx.scene->get(p); p = ctx.scene->get(p)->parent)
+            for (scene::EntityId p = ctx.scene->parent(ctx.selected); ctx.scene->exists(p); p = ctx.scene->parent(p))
                 m_collapsed.erase(p);
         }
     }
@@ -372,7 +382,7 @@ void HierarchyPanel::draw(EditorContext& ctx) {
     if (ImGui::BeginPopup("##more")) {
         if (ImGui::MenuItem("Expand All")) m_collapsed.clear();
         if (ImGui::MenuItem("Collapse All"))
-            for (const scene::Entity& e : ctx.scene->entities()) m_collapsed.insert(e.id);
+            for (const scene::EntityId e : ctx.scene->all()) m_collapsed.insert(e);
         ImGui::EndPopup();
     }
 

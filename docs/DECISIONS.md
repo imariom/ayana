@@ -524,3 +524,30 @@ As agreed in D-028: C++ is the source of truth, a Python script generates the ta
 * **Not yet:** the engine's real components are annotated when the scene moves onto the ECS (step 7); the
   serializer (step 8) and the generated Inspector / Lua bindings (step 9) consume the registry.
 
+## D-033 The scene on the ECS (2026-11-28, M2 step 7)
+
+* `scene::Scene` keeps its role (tree of entities, render world, cameras, copy/paste) but stores everything in
+  an `ecs::World`. `EntityId` is now `ecs::Entity` (index + generation); stale handles are simply not
+  `exists()`, also after a slot is reused. Handles survive Scene copies (undo snapshots, Play mode).
+* **Components** live in `engine/scene/Components.h`, annotated for reflection (D-032). Every entity has
+  `EntityInfo` (name, tag, active), `Hierarchy` (parent + children in display order) and `Transform`;
+  `MeshRenderer`, `SpriteRenderer`, `Tilemap`, `Light`, `CameraComponent`, `RigidBody2D`, `Collider2D`,
+  `AudioSource`, `LuaScript` and `Rotator` are optional pools. `render::Material/MeshId` and
+  `physics::BodyType` are reflected in their own modules.
+* **API:** `get<T>(id)` / `has<T>` / `set<T>(id, value)` (add or replace) / `remove<T>`, `info(id)`,
+  `transform(id)`, `parent(id)`, `children(id)`, `roots()`, `all()` (display order: depth-first, parents
+  first), `world()` for views. The fat `Entity` struct of optionals is gone.
+* **Hierarchy:** both sides are kept by the Scene (`Hierarchy.children` per entity, root order in the
+  Scene); `setParent()` is the only way to change it. Display order no longer depends on storage order.
+* **Copying** (duplicate, copy/paste, Lua `scene.spawn`) goes through the reflection registry:
+  `subtree()` returns a small Scene, `instantiate()` copies every reflected component of each entity, so a
+  new component type needs no copy code. Copies get new Guids; runtime handles (physics bodies, audio
+  voices) are reset.
+* Physics stores the entity handle bits as the body's user data; systems iterate in display order where
+  order matters (physics write-back, first camera, render list) and use ECS views elsewhere.
+* The scene file format is still v1 (D-025): loading creates fresh Guids. Step 8 adds Guids and
+  reflection-driven serialization.
+* Verified: all unit tests; editor flows (`--debug-edit`, `--debug-play`, `--debug-platformer`,
+  `--debug-scene-io`, `--debug-assets`) give the same results as before the port (`--debug-paint` was
+  already out of date: it targets the old demo scene's coordinates).
+

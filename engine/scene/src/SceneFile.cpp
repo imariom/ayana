@@ -66,41 +66,42 @@ const char* shapeName(ColliderShape2D s) {
     return s == ColliderShape2D::Circle ? "circle" : s == ColliderShape2D::Capsule ? "capsule" : "box";
 }
 
-void writeEntity(std::ostringstream& out, const Entity& e, i32 fileId, i32 parentFileId) {
-    out << "entity " << fileId << ' ' << quote(e.name) << '\n';
+void writeEntity(std::ostringstream& out, const Scene& scene, EntityId id, i32 fileId, i32 parentFileId) {
+    const EntityInfo& info = scene.info(id);
+    out << "entity " << fileId << ' ' << quote(info.name) << '\n';
     out << "  parent " << parentFileId << '\n';
-    out << "  active " << (e.active ? 1 : 0) << '\n';
-    if (!e.tag.empty()) out << "  tag " << quote(e.tag) << '\n';
-    const Transform& t = e.transform;
+    out << "  active " << (info.active ? 1 : 0) << '\n';
+    if (!info.tag.empty()) out << "  tag " << quote(info.tag) << '\n';
+    const Transform& t = scene.transform(id);
     out << "  transform " << num(t.position.x) << ' ' << num(t.position.y) << ' ' << num(t.position.z) << "  "
         << num(t.rotation.x) << ' ' << num(t.rotation.y) << ' ' << num(t.rotation.z) << ' ' << num(t.rotation.w) << "  "
         << num(t.scale.x) << ' ' << num(t.scale.y) << ' ' << num(t.scale.z) << '\n';
-    if (e.camera) {
-        const CameraComponent& c = *e.camera;
+    if (const CameraComponent* cameraP = scene.get<CameraComponent>(id)) {
+        const CameraComponent& c = *cameraP;
         out << "  " << Line("camera").kv("enabled", c.enabled).kv("fov", c.fovYDegrees).kv("near", c.nearPlane)
                            .kv("far", c.farPlane).kv("mode", c.mode == CameraComponent::Mode::Orthographic2D ? "2d" : "3d")
                            .kv("ppu", c.pixelsPerUnit).kv("pixel_perfect", c.pixelPerfect).kv("view_height", c.viewHeight).str()
             << '\n';
     }
-    if (e.light) {
-        out << "  " << Line("light").kv("enabled", e.light->enabled).kv("color", e.light->color)
-                           .kv("intensity", e.light->intensity).str() << '\n';
+    if (const Light* light = scene.get<Light>(id)) {
+        out << "  " << Line("light").kv("enabled", light->enabled).kv("color", light->color)
+                           .kv("intensity", light->intensity).str() << '\n';
     }
-    if (e.meshRenderer) {
-        const MeshRenderer& m = *e.meshRenderer;
+    if (const MeshRenderer* meshRendererP = scene.get<MeshRenderer>(id)) {
+        const MeshRenderer& m = *meshRendererP;
         out << "  " << Line("mesh").kv("enabled", m.enabled).kv("mesh", meshName(m.mesh)).kv("model", m.model)
                            .kv("color", m.material.baseColor).kv("metallic", m.material.metallic)
                            .kv("roughness", m.material.roughness).str() << '\n';
     }
-    if (e.sprite) {
-        const SpriteRenderer& s = *e.sprite;
+    if (const SpriteRenderer* spriteP = scene.get<SpriteRenderer>(id)) {
+        const SpriteRenderer& s = *spriteP;
         out << "  " << Line("sprite").kv("enabled", s.enabled).kv("texture", s.texture).kv("columns", s.columns)
                            .kv("rows", s.rows).kv("first", s.firstFrame).kv("count", s.frameCount).kv("fps", s.fps)
                            .kv("color", s.color).kv("order", s.order).kv("flip_x", s.flipX).kv("ppu", s.pixelsPerUnit)
                            .str() << '\n';
     }
-    if (e.tilemap) {
-        const Tilemap& tm = *e.tilemap;
+    if (const Tilemap* tilemapP = scene.get<Tilemap>(id)) {
+        const Tilemap& tm = *tilemapP;
         out << "  " << Line("tilemap").kv("enabled", tm.enabled).kv("tileset", tm.tileset).kv("columns", tm.columns)
                            .kv("rows", tm.rows).kv("active", tm.activeLayer).str() << '\n';
         for (const TileLayer& layer : tm.layers) {
@@ -118,28 +119,28 @@ void writeEntity(std::ostringstream& out, const Entity& e, i32 fileId, i32 paren
             }
         }
     }
-    if (e.rigidBody2D) {
-        const RigidBody2D& rb = *e.rigidBody2D;
+    if (const RigidBody2D* rigidBody2DP = scene.get<RigidBody2D>(id)) {
+        const RigidBody2D& rb = *rigidBody2DP;
         out << "  " << Line("rigidbody2d").kv("enabled", rb.enabled).kv("type", bodyName(rb.type))
                            .kv("gravity", rb.gravityScale).kv("damping", rb.linearDamping)
                            .kv("fixed_rotation", rb.fixedRotation).str() << '\n';
     }
-    if (e.collider2D) {
-        const Collider2D& c = *e.collider2D;
+    if (const Collider2D* collider2DP = scene.get<Collider2D>(id)) {
+        const Collider2D& c = *collider2DP;
         out << "  " << Line("collider2d").kv("enabled", c.enabled).kv("shape", shapeName(c.shape)).kv("size", c.size)
                            .kv("radius", c.radius).kv("offset", c.offset).kv("friction", c.friction)
                            .kv("restitution", c.restitution).kv("density", c.density).kv("sensor", c.sensor).str()
             << '\n';
     }
-    if (e.rotator) {
-        out << "  " << Line("rotator").kv("enabled", e.rotator->enabled).kv("axis", e.rotator->axis)
-                           .kv("speed", e.rotator->degreesPerSecond).str() << '\n';
+    if (const Rotator* rotator = scene.get<Rotator>(id)) {
+        out << "  " << Line("rotator").kv("enabled", rotator->enabled).kv("axis", rotator->axis)
+                           .kv("speed", rotator->degreesPerSecond).str() << '\n';
     }
-    if (e.script) {
-        out << "  " << Line("script").kv("enabled", e.script->enabled).kv("path", e.script->path).str() << '\n';
+    if (const LuaScript* script = scene.get<LuaScript>(id)) {
+        out << "  " << Line("script").kv("enabled", script->enabled).kv("path", script->path).str() << '\n';
     }
-    if (e.audioSource) {
-        const AudioSource& a = *e.audioSource;
+    if (const AudioSource* audioSourceP = scene.get<AudioSource>(id)) {
+        const AudioSource& a = *audioSourceP;
         out << "  " << Line("audio").kv("enabled", a.enabled).kv("clip", a.clip).kv("volume", a.volume)
                            .kv("pitch", a.pitch).kv("loop", a.loop).kv("play_on_start", a.playOnStart).str() << '\n';
     }
@@ -266,7 +267,7 @@ ColliderShape2D parseShape(Cursor& c) {
     c.fail("unknown collider shape '" + s + "'");
 }
 
-void parseComponent(const std::string& kind, Cursor& c, Entity& e) {
+void parseComponent(const std::string& kind, Cursor& c, Scene& scene, EntityId e) {
     if (kind == "camera") {
         CameraComponent v;
         while (c.more()) {
@@ -281,7 +282,7 @@ void parseComponent(const std::string& kind, Cursor& c, Entity& e) {
             else if (k == "view_height") v.viewHeight = c.number();
             else c.unknown(k, "camera");
         }
-        e.camera = v;
+        scene.set(e, v);
     } else if (kind == "light") {
         Light v;
         while (c.more()) {
@@ -291,7 +292,7 @@ void parseComponent(const std::string& kind, Cursor& c, Entity& e) {
             else if (k == "intensity") v.intensity = c.number();
             else c.unknown(k, "light");
         }
-        e.light = v;
+        scene.set(e, v);
     } else if (kind == "mesh") {
         MeshRenderer v;
         while (c.more()) {
@@ -304,7 +305,7 @@ void parseComponent(const std::string& kind, Cursor& c, Entity& e) {
             else if (k == "roughness") v.material.roughness = c.number();
             else c.unknown(k, "mesh");
         }
-        e.meshRenderer = v;
+        scene.set(e, v);
     } else if (kind == "sprite") {
         SpriteRenderer v;
         while (c.more()) {
@@ -322,7 +323,7 @@ void parseComponent(const std::string& kind, Cursor& c, Entity& e) {
             else if (k == "ppu") v.pixelsPerUnit = c.number();
             else c.unknown(k, "sprite");
         }
-        e.sprite = v;
+        scene.set(e, v);
     } else if (kind == "tilemap") {
         Tilemap v;
         while (c.more()) {
@@ -334,9 +335,10 @@ void parseComponent(const std::string& kind, Cursor& c, Entity& e) {
             else if (k == "active") v.activeLayer = c.integer();
             else c.unknown(k, "tilemap");
         }
-        e.tilemap = std::move(v);
+        scene.set(e, std::move(v));
     } else if (kind == "layer") {
-        if (!e.tilemap) c.fail("'layer' before 'tilemap'");
+        Tilemap* tilemap = scene.get<Tilemap>(e);
+        if (!tilemap) c.fail("'layer' before 'tilemap'");
         TileLayer v;
         while (c.more()) {
             const std::string k = c.word();
@@ -346,10 +348,11 @@ void parseComponent(const std::string& kind, Cursor& c, Entity& e) {
             else if (k == "collision") v.collision = c.boolean();
             else c.unknown(k, "layer");
         }
-        e.tilemap->layers.push_back(std::move(v));
+        tilemap->layers.push_back(std::move(v));
     } else if (kind == "cells") {
-        if (!e.tilemap || e.tilemap->layers.empty()) c.fail("'cells' before 'layer'");
-        TileLayer& layer = e.tilemap->layers.back();
+        Tilemap* tilemap = scene.get<Tilemap>(e);
+        if (!tilemap || tilemap->layers.empty()) c.fail("'cells' before 'layer'");
+        TileLayer& layer = tilemap->layers.back();
         while (c.more()) {
             const i32 x = c.integer(), y = c.integer();
             layer.set(x, y, c.integer());
@@ -365,7 +368,7 @@ void parseComponent(const std::string& kind, Cursor& c, Entity& e) {
             else if (k == "fixed_rotation") v.fixedRotation = c.boolean();
             else c.unknown(k, "rigidbody2d");
         }
-        e.rigidBody2D = v;
+        scene.set(e, v);
     } else if (kind == "collider2d") {
         Collider2D v;
         while (c.more()) {
@@ -381,7 +384,7 @@ void parseComponent(const std::string& kind, Cursor& c, Entity& e) {
             else if (k == "sensor") v.sensor = c.boolean();
             else c.unknown(k, "collider2d");
         }
-        e.collider2D = v;
+        scene.set(e, v);
     } else if (kind == "rotator") {
         Rotator v;
         while (c.more()) {
@@ -391,7 +394,7 @@ void parseComponent(const std::string& kind, Cursor& c, Entity& e) {
             else if (k == "speed") v.degreesPerSecond = c.number();
             else c.unknown(k, "rotator");
         }
-        e.rotator = v;
+        scene.set(e, v);
     } else if (kind == "script") {
         LuaScript v;
         while (c.more()) {
@@ -400,7 +403,7 @@ void parseComponent(const std::string& kind, Cursor& c, Entity& e) {
             else if (k == "path") v.path = c.string();
             else c.unknown(k, "script");
         }
-        e.script = v;
+        scene.set(e, v);
     } else if (kind == "audio") {
         AudioSource v;
         while (c.more()) {
@@ -413,7 +416,7 @@ void parseComponent(const std::string& kind, Cursor& c, Entity& e) {
             else if (k == "play_on_start") v.playOnStart = c.boolean();
             else c.unknown(k, "audio");
         }
-        e.audioSource = v;
+        scene.set(e, v);
     } else {
         c.fail("unknown entry '" + kind + "'");
     }
@@ -431,9 +434,8 @@ std::string writeScene(const Scene& scene) {
     // Parents before children, siblings in order.
     auto visit = [&](auto&& self, EntityId parent) -> void {
         for (EntityId id : scene.children(parent)) {
-            const Entity& e = *scene.get(id);
             fileIds[id] = next;
-            writeEntity(out, e, next++, parent == kNoEntity ? -1 : fileIds.at(parent));
+            writeEntity(out, scene, id, next++, parent == kNoEntity ? -1 : fileIds.at(parent));
             self(self, id);
         }
     };
@@ -447,7 +449,7 @@ std::optional<Scene> readScene(std::string_view text, std::string* error) {
     int lineNo = 0;
     std::optional<Scene> scene;
     std::unordered_map<i32, EntityId> ids; // file id -> scene id
-    Entity* current = nullptr;
+    EntityId current = kNoEntity;
     try {
         while (std::getline(in, line)) {
             ++lineNo;
@@ -464,42 +466,40 @@ std::optional<Scene> readScene(std::string_view text, std::string* error) {
                 scene.emplace("Untitled");
                 continue;
             }
-            if (head == "name" && !current) {
-                *scene = Scene(c.string());
+            if (head == "name" && current == kNoEntity) {
+                scene->setName(c.string());
             } else if (head == "entity") {
-                if (current) c.fail("'entity' inside an entity (missing 'end')");
+                if (current != kNoEntity) c.fail("'entity' inside an entity (missing 'end')");
                 const i32 fileId = c.integer();
                 const EntityId id = scene->create(c.string());
                 ids[fileId] = id;
-                current = scene->get(id);
+                current = id;
             } else if (head == "end") {
-                if (!current) c.fail("'end' outside an entity");
-                current = nullptr;
-            } else if (!current) {
+                if (current == kNoEntity) c.fail("'end' outside an entity");
+                current = kNoEntity;
+            } else if (current == kNoEntity) {
                 c.fail("unexpected '" + head + "' outside an entity");
             } else if (head == "parent") {
                 const i32 p = c.integer();
                 if (p >= 0) {
                     const auto it = ids.find(p);
                     if (it == ids.end()) c.fail(std::format("parent {} is not defined before its child", p));
-                    const EntityId self = current->id;
-                    scene->setParent(self, it->second, kNoEntity, false); // keeps file order (appended last)
-                    current = scene->get(self);
+                    scene->setParent(current, it->second, kNoEntity, false); // keeps file order (appended last)
                 }
             } else if (head == "active") {
-                current->active = c.boolean();
+                scene->info(current).active = c.boolean();
             } else if (head == "tag") {
-                current->tag = c.string();
+                scene->info(current).tag = c.string();
             } else if (head == "transform") {
-                current->transform.position = c.vec3();
+                scene->transform(current).position = c.vec3();
                 const math::vec4 q = c.vec4();
                 math::quat rot{q.x, q.y, q.z, q.w};
                 // Keep the written value (exact round trip) unless it is clearly not a unit quaternion.
                 if (std::abs(math::dot(rot, rot) - 1.0f) > 1e-4f) rot = math::normalize(rot);
-                current->transform.rotation = rot;
-                current->transform.scale = c.vec3();
+                scene->transform(current).rotation = rot;
+                scene->transform(current).scale = c.vec3();
             } else {
-                parseComponent(head, c, *current);
+                parseComponent(head, c, *scene, current);
             }
         }
     } catch (const ParseError& e) {
@@ -510,7 +510,7 @@ std::optional<Scene> readScene(std::string_view text, std::string* error) {
         if (error) *error = "empty file";
         return std::nullopt;
     }
-    if (current) {
+    if (current != kNoEntity) {
         if (error) *error = "missing 'end' at the end of the file";
         return std::nullopt;
     }

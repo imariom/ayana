@@ -11,10 +11,7 @@
 
 namespace ayana::editor {
 
-scene::Entity* activeTilemapEntity(EditorContext& ctx) {
-    scene::Entity* e = ctx.scene->get(ctx.selected);
-    return e && e->tilemap ? e : nullptr;
-}
+scene::Tilemap* activeTilemap(EditorContext& ctx) { return ctx.scene->get<scene::Tilemap>(ctx.selected); }
 
 TilePalettePanel::TilePalettePanel() : Panel("TilePalette", "Tile Palette", icons::kGrid2x2) {}
 
@@ -31,21 +28,21 @@ void TilePalettePanel::onHeaderAction(EditorContext&, int index) {
 void TilePalettePanel::draw(EditorContext& ctx) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
-    scene::Entity* e = activeTilemapEntity(ctx);
-    if (!e) {
+    scene::Tilemap* active = activeTilemap(ctx);
+    if (!active) {
         // Offer the first tilemap in the scene.
         ImGui::Dummy({0, 6.0f});
         ui::text("Select a tilemap to paint with its tiles.", fonts().regular, m.fontUi, c.textMuted.u32());
-        for (const scene::Entity& t : ctx.scene->entities()) {
-            if (!t.tilemap) continue;
+        for (const scene::EntityId t : ctx.scene->all()) {
+            if (!ctx.scene->has<scene::Tilemap>(t)) continue;
             ImGui::Dummy({0, 6.0f});
-            const std::string label = "Select " + t.name;
-            if (ui::secondaryButton("##selecttm", icons::kGrid2x2, label, {0.0f, m.fieldHeight})) ctx.selected = t.id;
+            const std::string label = "Select " + ctx.scene->name(t);
+            if (ui::secondaryButton("##selecttm", icons::kGrid2x2, label, {0.0f, m.fieldHeight})) ctx.selected = t;
             break;
         }
         return;
     }
-    scene::Tilemap& tm = *e->tilemap;
+    scene::Tilemap& tm = *active;
     const render::CachedTexture* tex = ctx.textures ? ctx.textures->get(tm.tileset) : nullptr;
 
     // Header row: tileset, grid size, active layer (mockup 05: "Forest_Tiles · 16x16").

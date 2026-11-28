@@ -28,7 +28,7 @@ the modules to its left, so CMake rejects any dependency that points the wrong w
 | rhi | `engine/rhi` | Render Hardware Interface: `Device`, `CommandList`, `Swapchain`, handles, backend registry | core, platform (for the native surface type) |
 | rhi/metal | `engine/rhi/metal` | Metal backend (metal-cpp) | rhi, metal-cpp |
 | render | `engine/render` | Camera + fly controls, meshes, forward renderer, screenshots, built-in shaders | rhi, math |
-| scene | `engine/scene` | Minimal entity list (stable ids, sibling order) with Transform, mesh, sprite, tilemap, 2D body/collider, light, camera, Lua script components; builds a `RenderWorld`; `PhysicsSystem2D` | render, physics |
+| scene | `engine/scene` | `Scene`: an entity tree on an `ecs::World` (EntityInfo, Hierarchy, Transform on every entity; reflected optional components in `Components.h`); builds a `RenderWorld`; `PhysicsSystem2D`; v1 scene files | render, physics, ecs, reflect |
 | scripting | `engine/scripting` | `ScriptSystem`: Luau VM, one sandboxed thread per script, the Lua engine API (docs/SCRIPTING.md); starts Audio Sources on Play | scene, platform, audio, Luau |
 | editor | `editor/` | Editor application (Dear ImGui), theme, panels | everything above + Dear ImGui + SDL3 |
 | runtime | `runtime/` | `ayana-player`, the standalone game runtime | everything above, **not** editor |
@@ -36,7 +36,7 @@ the modules to its left, so CMake rejects any dependency that points the wrong w
 Rules:
 
 * **render does not know about scene.** The scene produces a plain `render::RenderWorld` (draw items + light)
-  each frame, and the renderer consumes it. This keeps the renderer reusable once the ECS replaces `scene/`.
+  each frame, and the renderer consumes it. The renderer knows nothing about the ECS or the scene.
 * **runtime never links editor code.** The player and the editor share the engine libraries only.
   The editor's Scene panel calls the same `Renderer::render()` as the player, so both show the same scene.
 * **The editor UI is drawn through the RHI.** `editor/app/ImGuiRenderer` renders Dear ImGui with its own Slang

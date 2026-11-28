@@ -29,7 +29,7 @@ struct Files {
 
 EntityId scripted(Scene& s, const char* name, const char* path) {
     const EntityId id = s.create(name);
-    s.get(id)->script = LuaScript{path, true};
+    s.set(id, LuaScript{path, true});
     return id;
 }
 
@@ -37,7 +37,7 @@ EntityId scripted(Scene& s, const char* name, const char* path) {
 
 TEST_CASE("console evaluates expressions and statements") {
     Scene s;
-    s.create("Cube");
+    const EntityId cube = s.create("Cube");
     scripting::ScriptSystem lua;
     lua.init(s, nullptr, nullptr, {});
     CHECK(lua.execute("1 + 2").text == "3");
@@ -46,7 +46,7 @@ TEST_CASE("console evaluates expressions and statements") {
     CHECK(lua.execute("scene.find('Cube').name").text == "Cube");
     CHECK(lua.execute("scene.find('Nope')").text == "nil");
     lua.execute("scene.find('Cube').position = vec(1, 2, 3)");
-    CHECK(s.get(0)->transform.position.y == doctest::Approx(2.0f));
+    CHECK(s.transform(cube).position.y == doctest::Approx(2.0f));
     const auto err = lua.execute("scene.find('Cube').missing");
     CHECK_FALSE(err.ok);
     CHECK(err.text.find("no member 'missing'") != std::string::npos);
@@ -64,14 +64,14 @@ TEST_CASE("on_start / on_update run per entity with their own globals") {
     Scene s;
     const EntityId a = scripted(s, "A", "mover.lua");
     const EntityId b = scripted(s, "B", "mover.lua");
-    s.get(b)->transform.position = {5, 5, 5};
+    s.transform(b).position = {5, 5, 5};
     scripting::ScriptSystem lua;
     lua.init(s, nullptr, nullptr, fs.loader());
     lua.startScripts();
     CHECK(lua.instanceCount() == 2);
     lua.update(0.5f);
-    CHECK(s.get(a)->transform.position.x == doctest::Approx(1.0f));
-    CHECK(s.get(b)->transform.position.y == doctest::Approx(0.0f));
+    CHECK(s.transform(a).position.x == doctest::Approx(1.0f));
+    CHECK(s.transform(b).position.y == doctest::Approx(0.0f));
 
     SUBCASE("hot reload replaces functions and keeps state") {
         fs.files["mover.lua"] = R"(
@@ -79,8 +79,8 @@ TEST_CASE("on_start / on_update run per entity with their own globals") {
         )";
         lua.reload("mover.lua");
         lua.update(0.5f);
-        CHECK(s.get(a)->transform.position.x == doctest::Approx(1.0f));
-        CHECK(s.get(a)->transform.position.y == doctest::Approx(1.0f)); // `speed` survived the reload
+        CHECK(s.transform(a).position.x == doctest::Approx(1.0f));
+        CHECK(s.transform(a).position.y == doctest::Approx(1.0f)); // `speed` survived the reload
     }
 }
 
@@ -88,7 +88,7 @@ TEST_CASE("a failing script is paused until its file changes") {
     Files fs;
     fs.files["bad.lua"] = "count = 0\nfunction on_update(self) count = count + 1; error('boom') end";
     Scene s;
-    scripted(s, "A", "bad.lua");
+    const EntityId bad = scripted(s, "A", "bad.lua");
     scripting::ScriptSystem lua;
     lua.init(s, nullptr, nullptr, fs.loader());
     lua.startScripts();
@@ -97,7 +97,7 @@ TEST_CASE("a failing script is paused until its file changes") {
     fs.files["bad.lua"] = "function on_update(self) self.name = 'fixed ' .. count end";
     lua.reload("bad.lua");
     lua.update(0.1f);
-    CHECK(s.get(0)->name == "fixed 1");
+    CHECK(s.info(bad).name == "fixed 1");
 }
 
 TEST_CASE("an endless loop is stopped by the time budget") {
@@ -124,7 +124,7 @@ TEST_CASE("spawn copies an entity with its script; destroy removes it after the 
     Scene s;
     scripted(s, "Spawner", "spawner.lua");
     const EntityId templ = scripted(s, "Template", "tick.lua");
-    s.get(templ)->active = false; // an inactive template doesn't run; spawned copies are activated
+    s.info(templ).active = false; // an inactive template doesn't run; spawned copies are activated
     scripting::ScriptSystem lua;
     lua.init(s, nullptr, nullptr, fs.loader());
     lua.startScripts();
@@ -149,29 +149,29 @@ TEST_CASE("trigger callbacks and velocity with physics") {
     trigger.shape = ColliderShape2D::Circle;
     trigger.radius = 0.5f;
     trigger.sensor = true;
-    s.get(coin)->collider2D = trigger;
+    s.set(coin, trigger);
     const EntityId ball = scripted(s, "Ball", "faller.lua");
-    s.get(ball)->transform.position = {0, 3, 0};
-    s.get(ball)->rigidBody2D = RigidBody2D{};
-    s.get(ball)->rigidBody2D->gravityScale = 0.0f;
+    s.transform(ball).position = {0, 3, 0};
+    s.set<RigidBody2D>(ball);
+    s.get<RigidBody2D>(ball)->gravityScale = 0.0f;
     Collider2D body;
     body.shape = ColliderShape2D::Circle;
     body.radius = 0.25f;
-    s.get(ball)->collider2D = body;
+    s.set(ball, body);
 
     PhysicsSystem2D physics;
     physics.start(s);
     scripting::ScriptSystem lua;
     lua.init(s, &physics, nullptr, fs.loader());
     lua.startScripts();
-    for (int i = 0; i < 90 && s.get(coin); ++i) {
+    for (int i = 0; i < 90 && s.exists(coin); ++i) {
         lua.update(1.0f / 60.0f);
         physics.step(s, 1.0f / 60.0f);
         lua.dispatchPhysicsEvents();
     }
-    CHECK(s.get(coin) == nullptr);
-    CHECK(s.get(ball)->name == "Collector");
-    CHECK(s.get(ball)->transform.position.y < 1.0f);
+    CHECK(!s.exists(coin));
+    CHECK(s.info(ball).name == "Collector");
+    CHECK(s.transform(ball).position.y < 1.0f);
 }
 
 TEST_CASE("audio sources start on play and scripts control them") {
@@ -203,15 +203,15 @@ TEST_CASE("audio sources start on play and scripts control them") {
     )";
     Scene s;
     const EntityId music = s.create("Music");
-    s.get(music)->audioSource = AudioSource{.clip = "tone.wav", .loop = true, .playOnStart = true};
+    s.set(music, AudioSource{.clip = "tone.wav", .loop = true, .playOnStart = true});
     const EntityId fx = scripted(s, "Fx", "boom.lua");
-    s.get(fx)->audioSource = AudioSource{.clip = "tone.wav", .loop = false, .playOnStart = false};
+    s.set(fx, AudioSource{.clip = "tone.wav", .loop = false, .playOnStart = false});
 
     scripting::ScriptSystem lua;
     lua.init(s, nullptr, nullptr, fs.loader(), &sound);
     lua.startScripts();
     CHECK(sound.activeVoices() == 2); // music (play on start) + audio.play
-    CHECK(sound.isPlaying({s.get(music)->audioSource->voice}));
+    CHECK(sound.isPlaying({s.get<AudioSource>(music)->voice}));
     lua.update(0.1f);
     CHECK(sound.activeVoices() == 3);
     lua.update(0.1f); // play_sound restarts its own voice instead of stacking
@@ -223,10 +223,10 @@ TEST_CASE("audio sources start on play and scripts control them") {
 TEST_CASE("tags: get, set, find_tag and find_all") {
     Scene s;
     const EntityId a = s.create("A");
-    s.get(a)->tag = "Coin";
+    s.info(a).tag = "Coin";
     s.create("B");
     const EntityId c = s.create("C");
-    s.get(c)->tag = "Coin";
+    s.info(c).tag = "Coin";
     scripting::ScriptSystem lua;
     lua.init(s, nullptr, nullptr, {});
     CHECK(lua.execute("#scene.find_all('Coin')").text == "2");

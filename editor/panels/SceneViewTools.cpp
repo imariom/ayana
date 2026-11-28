@@ -82,8 +82,8 @@ vec2 mouseWorld2D(const EditorContext& ctx, const ViewInfo& v, ImVec2 mouse) {
     return ctx.camera2D->screenToWorld({mouse.x - v.min.x, mouse.y - v.min.y}, {v.w, v.h}, ctx.framebufferScale);
 }
 
-mat4 parentWorld(const scene::Scene& s, const scene::Entity& e) {
-    return e.parent != scene::kNoEntity ? s.worldMatrix(e.parent) : mat4::identity();
+mat4 parentWorld(const scene::Scene& s, scene::EntityId e) {
+    return s.parent(e) != scene::kNoEntity ? s.worldMatrix(s.parent(e)) : mat4::identity();
 }
 
 quat rotationOf(const mat4& m) {
@@ -93,8 +93,8 @@ quat rotationOf(const mat4& m) {
     return quat::fromBasis(x / lx, y / ly, z / lz);
 }
 
-void setWorldPosition(scene::Scene& s, scene::Entity& e, vec3 world) {
-    e.transform.position = math::transformPoint(math::inverse(parentWorld(s, e)), world);
+void setWorldPosition(scene::Scene& s, scene::EntityId e, vec3 world) {
+    s.transform(e).position = math::transformPoint(math::inverse(parentWorld(s, e)), world);
 }
 
 float snap(float v, float step) { return std::round(v / step) * step; }
@@ -117,16 +117,17 @@ struct SpriteQuad {
     float angle = 0;
 };
 
-std::optional<SpriteQuad> spriteQuad(const EditorContext& ctx, const scene::Entity& e) {
-    if (!e.sprite || !ctx.textures) return std::nullopt;
-    const render::CachedTexture* tex = ctx.textures->get(e.sprite->texture);
+std::optional<SpriteQuad> spriteQuad(const EditorContext& ctx, scene::EntityId e) {
+    const scene::Scene& s = *ctx.scene;
+    if (!s.has<scene::SpriteRenderer>(e) || !ctx.textures) return std::nullopt;
+    const render::CachedTexture* tex = ctx.textures->get(s.get<scene::SpriteRenderer>(e)->texture);
     if (!tex || tex->failed) return std::nullopt;
-    const mat4 w = ctx.scene->worldMatrix(e.id);
-    const float fw = static_cast<float>(tex->width) / static_cast<float>(std::max(1, e.sprite->columns));
-    const float fh = static_cast<float>(tex->height) / static_cast<float>(std::max(1, e.sprite->rows));
+    const mat4 w = s.worldMatrix(e);
+    const float fw = static_cast<float>(tex->width) / static_cast<float>(std::max(1, s.get<scene::SpriteRenderer>(e)->columns));
+    const float fh = static_cast<float>(tex->height) / static_cast<float>(std::max(1, s.get<scene::SpriteRenderer>(e)->rows));
     const vec2 scale{math::length(w.cols[0].xyz()), math::length(w.cols[1].xyz())};
     return SpriteQuad{w.cols[3].xyz(),
-                      {fw / e.sprite->pixelsPerUnit * scale.x * 0.5f, fh / e.sprite->pixelsPerUnit * scale.y * 0.5f},
+                      {fw / s.get<scene::SpriteRenderer>(e)->pixelsPerUnit * scale.x * 0.5f, fh / s.get<scene::SpriteRenderer>(e)->pixelsPerUnit * scale.y * 0.5f},
                       std::atan2(w.cols[0].y, w.cols[0].x)};
 }
 
@@ -138,21 +139,21 @@ bool quadContains(const SpriteQuad& q, vec2 p) {
 }
 
 // Highest visible tile layer order at a world point, if any tile is there.
-std::optional<i32> tileOrderAt(const scene::Scene& s, const scene::Entity& e, vec2 p) {
-    if (!e.tilemap) return std::nullopt;
-    const mat4 w = s.worldMatrix(e.id);
+std::optional<i32> tileOrderAt(const scene::Scene& s, scene::EntityId e, vec2 p) {
+    if (!s.has<scene::Tilemap>(e)) return std::nullopt;
+    const mat4 w = s.worldMatrix(e);
     const vec2 scale{math::length(w.cols[0].xyz()), math::length(w.cols[1].xyz())};
     if (scale.x < 1e-6f || scale.y < 1e-6f) return std::nullopt;
     const i32 cx = static_cast<i32>(std::floor((p.x - w.cols[3].x) / scale.x));
     const i32 cy = static_cast<i32>(std::floor((p.y - w.cols[3].y) / scale.y));
     std::optional<i32> best;
-    for (const scene::TileLayer& layer : e.tilemap->layers)
+    for (const scene::TileLayer& layer : s.get<scene::Tilemap>(e)->layers)
         if (layer.visible && layer.get(cx, cy) != scene::TileLayer::kEmpty && (!best || layer.order > *best))
             best = layer.order;
     return best;
 }
 
-bool hasIcon(const scene::Entity& e) { return e.camera || e.light; }
+bool hasIcon(const scene::Scene& s, scene::EntityId e) { return s.has<scene::CameraComponent>(e) || s.has<scene::Light>(e); }
 
 } // namespace
 
@@ -190,20 +191,20 @@ scene::EntityId SceneViewPanel::pick(EditorContext& ctx, ImVec2 min, ImVec2 max,
                 best = id;
             }
         };
-        for (const scene::Entity& e : s.entities()) {
-            if (!s.isActiveInHierarchy(e.id)) continue;
-            if (const auto q = spriteQuad(ctx, e); q && quadContains(*q, p)) consider(e.id, e.sprite->order);
-            if (const auto order = tileOrderAt(s, e, p)) consider(e.id, *order);
-            if (e.collider2D && !e.sprite) { // collider-only objects (e.g. triggers)
-                const mat4 w = s.worldMatrix(e.id);
+        for (const scene::EntityId e : s.all()) {
+            if (!s.isActiveInHierarchy(e)) continue;
+            if (const auto q = spriteQuad(ctx, e); q && quadContains(*q, p)) consider(e, ctx.scene->get<scene::SpriteRenderer>(e)->order);
+            if (const auto order = tileOrderAt(s, e, p)) consider(e, *order);
+            if (ctx.scene->has<scene::Collider2D>(e) && !ctx.scene->has<scene::SpriteRenderer>(e)) { // collider-only objects (e.g. triggers)
+                const mat4 w = s.worldMatrix(e);
                 const vec2 scale{math::length(w.cols[0].xyz()), math::length(w.cols[1].xyz())};
-                const scene::Collider2D& c = *e.collider2D;
+                const scene::Collider2D& c = *ctx.scene->get<scene::Collider2D>(e);
                 const vec2 half = c.shape == scene::ColliderShape2D::Circle
                                       ? vec2{c.radius * scale.x, c.radius * scale.y}
                                       : vec2{c.size.x * scale.x * 0.5f, c.size.y * scale.y * 0.5f};
                 const SpriteQuad q{{w.cols[3].x + c.offset.x * scale.x, w.cols[3].y + c.offset.y * scale.y, 0.0f}, half,
                                    std::atan2(w.cols[0].y, w.cols[0].x)};
-                if (quadContains(q, p)) consider(e.id, INT32_MAX - 1);
+                if (quadContains(q, p)) consider(e, INT32_MAX - 1);
             }
         }
         return best;
@@ -211,29 +212,29 @@ scene::EntityId SceneViewPanel::pick(EditorContext& ctx, ImVec2 min, ImVec2 max,
 
     // 3D: camera / light icons first, then the nearest surface along the mouse ray.
     float bestPx = 14.0f;
-    for (const scene::Entity& e : s.entities()) {
-        if (!hasIcon(e) || !s.isActiveInHierarchy(e.id)) continue;
+    for (const scene::EntityId e : s.all()) {
+        if (!hasIcon(s, e) || !s.isActiveInHierarchy(e)) continue;
         ImVec2 sp;
-        if (!v.toScreen(s.worldMatrix(e.id).cols[3].xyz(), sp)) continue;
+        if (!v.toScreen(s.worldMatrix(e).cols[3].xyz(), sp)) continue;
         const float d = ImSqrt(ImLengthSqr(ImVec2(sp.x - mouse.x, sp.y - mouse.y)));
         if (d < bestPx) {
             bestPx = d;
-            best = e.id;
+            best = e;
         }
     }
     if (best != scene::kNoEntity) return best;
 
     const Ray ray = mouseRay(ctx, v, mouse);
     float bestT = FLT_MAX;
-    for (const scene::Entity& e : s.entities()) {
-        if (!s.isActiveInHierarchy(e.id)) continue;
-        const mat4 w = s.worldMatrix(e.id);
-        if (e.meshRenderer) {
+    for (const scene::EntityId e : s.all()) {
+        if (!s.isActiveInHierarchy(e)) continue;
+        const mat4 w = s.worldMatrix(e);
+        if (ctx.scene->has<scene::MeshRenderer>(e)) {
             // Ray in the mesh's local space: unit cube / sphere of radius 0.5, or a model's bounds.
             vec3 boxMin{-0.5f, -0.5f, -0.5f}, boxMax{0.5f, 0.5f, 0.5f};
-            const bool isModel = !e.meshRenderer->model.empty();
+            const bool isModel = !ctx.scene->get<scene::MeshRenderer>(e)->model.empty();
             if (isModel) {
-                const render::CachedModel* m = ctx.models ? ctx.models->get(e.meshRenderer->model) : nullptr;
+                const render::CachedModel* m = ctx.models ? ctx.models->get(ctx.scene->get<scene::MeshRenderer>(e)->model) : nullptr;
                 if (!m || m->failed) continue;
                 boxMin = m->boundsMin;
                 boxMax = m->boundsMax;
@@ -242,7 +243,7 @@ scene::EntityId SceneViewPanel::pick(EditorContext& ctx, ImVec2 min, ImVec2 max,
             const vec3 o = math::transformPoint(inv, ray.origin);
             const vec3 d = math::transformDir(inv, ray.dir);
             std::optional<float> hit;
-            if (!isModel && e.meshRenderer->mesh == render::MeshId::Sphere) {
+            if (!isModel && ctx.scene->get<scene::MeshRenderer>(e)->mesh == render::MeshId::Sphere) {
                 const float a = math::dot(d, d), b = math::dot(o, d), c = math::dot(o, o) - 0.25f;
                 const float disc = b * b - a * c;
                 if (disc >= 0.0f) {
@@ -267,18 +268,18 @@ scene::EntityId SceneViewPanel::pick(EditorContext& ctx, ImVec2 min, ImVec2 max,
             }
             if (hit && *hit < bestT) {
                 bestT = *hit;
-                best = e.id;
+                best = e;
             }
         }
         // Sprites and tilemaps lie in their z plane.
-        if (e.sprite || e.tilemap) {
+        if (ctx.scene->has<scene::SpriteRenderer>(e) || ctx.scene->has<scene::Tilemap>(e)) {
             const auto t = rayPlane(ray, w.cols[3].xyz(), {0.0f, 0.0f, 1.0f});
             if (!t || *t >= bestT) continue;
             const vec3 p = ray.origin + ray.dir * *t;
             const auto q = spriteQuad(ctx, e);
             if ((q && quadContains(*q, {p.x, p.y})) || tileOrderAt(s, e, {p.x, p.y})) {
                 bestT = *t - 1e-4f; // sprites in front of their tilemap on ties
-                best = e.id;
+                best = e;
             }
         }
     }
@@ -298,14 +299,14 @@ void SceneViewPanel::handlePicking(EditorContext& ctx, ImVec2 min, ImVec2 max, b
         ctx.selected = pick(ctx, min, max, mouse);
         m_freeDrag = false;
         // 2D: dragging the picked object moves it (tilemaps stay put: they are usually the level).
-        if (const scene::Entity* e = ctx.scene->get(ctx.selected); flat && e && !e->tilemap) {
-            const mat4 w = ctx.scene->worldMatrix(e->id);
+        if (const scene::EntityId e = ctx.scene->exists(ctx.selected) ? ctx.selected : scene::kNoEntity; flat && e && !ctx.scene->has<scene::Tilemap>(e)) {
+            const mat4 w = ctx.scene->worldMatrix(e);
             m_freeDrag = true;
             m_freeOffset = mouseWorld2D(ctx, v, mouse) - vec2{w.cols[3].x, w.cols[3].y};
         }
     }
     if (!m_freeDrag) return;
-    scene::Entity* e = ctx.scene->get(ctx.selected);
+    const scene::EntityId e = ctx.scene->exists(ctx.selected) ? ctx.selected : scene::kNoEntity;
     if (!e || !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
         m_freeDrag = false;
         return;
@@ -313,9 +314,9 @@ void SceneViewPanel::handlePicking(EditorContext& ctx, ImVec2 min, ImVec2 max, b
     if (!ImGui::IsMouseDragging(ImGuiMouseButton_Left, 3.0f)) return;
     vec2 target = mouseWorld2D(ctx, v, mouse) - m_freeOffset;
     if (ctx.snapEnabled != ImGui::GetIO().KeyCtrl) target = {snap(target.x, ctx.snapMove), snap(target.y, ctx.snapMove)};
-    const vec3 current = ctx.scene->worldMatrix(e->id).cols[3].xyz();
+    const vec3 current = ctx.scene->worldMatrix(e).cols[3].xyz();
     if (std::abs(current.x - target.x) < 1e-5f && std::abs(current.y - target.y) < 1e-5f) return;
-    setWorldPosition(*ctx.scene, *e, {target.x, target.y, current.z});
+    setWorldPosition(*ctx.scene, e, {target.x, target.y, current.z});
     ctx.commands->markEdit();
     ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
 }
@@ -323,7 +324,7 @@ void SceneViewPanel::handlePicking(EditorContext& ctx, ImVec2 min, ImVec2 max, b
 // --- Transform gizmo --------------------------------------------------------------
 
 bool SceneViewPanel::drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 max) {
-    scene::Entity* e = ctx.scene->get(ctx.selected);
+    const scene::EntityId e = ctx.scene->exists(ctx.selected) ? ctx.selected : scene::kNoEntity;
     const bool flat = ctx.is2D();
     if (!e || ctx.flying || (flat && ctx.tileTool != kTileSelect)) {
         m_gizmoPart = -1;
@@ -335,7 +336,7 @@ bool SceneViewPanel::drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 m
     const ThemeColors& c = colors();
     const ViewInfo v = makeView(ctx, min, max);
     scene::Scene& s = *ctx.scene;
-    const mat4 world = s.worldMatrix(e->id);
+    const mat4 world = s.worldMatrix(e);
     const vec3 origin = world.cols[3].xyz();
     ImVec2 o;
     if (!v.toScreen(origin, o)) return false;
@@ -405,8 +406,8 @@ bool SceneViewPanel::drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 m
         m_gizmoMode = mode;
         m_dragStartMouse = mouse;
         m_startWorld = origin;
-        m_startScale = e->transform.scale;
-        m_startRotation = e->transform.rotation;
+        m_startScale = ctx.scene->transform(e).scale;
+        m_startRotation = ctx.scene->transform(e).rotation;
         m_startAngle = std::atan2(-(mouse.y - o.y), mouse.x - o.x);
         if (!flat) {
             const vec3 normal = ctx.camera->forward();
@@ -426,7 +427,7 @@ bool SceneViewPanel::drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 m
             const float kSnapAngle = math::radians(ctx.snapAngleDegrees);
             const float kSnapScale = ctx.snapScale;
             const int part = m_gizmoPart;
-            const scene::Transform before = e->transform;
+            const scene::Transform before = ctx.scene->transform(e);
             if (mode == kMove) {
                 vec3 target = m_startWorld;
                 if (part == 3) { // free move: in the view plane
@@ -453,16 +454,16 @@ bool SceneViewPanel::drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 m
                         target = m_startWorld + axes[part] * d;
                     }
                 }
-                setWorldPosition(s, *e, target);
+                setWorldPosition(s, e, target);
             } else if (mode == kRotate) {
                 const float now = std::atan2(-(mouse.y - o.y), mouse.x - o.x);
                 float angle = wrapAngle(now - m_startAngle);
                 // On screen, counter-clockwise is positive when the axis points at the viewer.
                 if (!flat && math::dot(axes[part], ctx.camera->position - origin) < 0.0f) angle = -angle;
                 if (snapping) angle = snap(angle, kSnapAngle);
-                const quat parentRot = rotationOf(parentWorld(s, *e));
+                const quat parentRot = rotationOf(parentWorld(s, e));
                 const quat delta = quat::fromAxisAngle(axes[part], angle);
-                e->transform.rotation = math::normalize(math::conjugate(parentRot) * delta * parentRot * m_startRotation);
+                ctx.scene->transform(e).rotation = math::normalize(math::conjugate(parentRot) * delta * parentRot * m_startRotation);
             } else { // scale
                 vec3 scale = m_startScale;
                 if (part == 3) {
@@ -481,9 +482,9 @@ bool SceneViewPanel::drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 m
                         if (snapping) scale[part] = std::max(kSnapScale, snap(scale[part], kSnapScale));
                     }
                 }
-                e->transform.scale = scale;
+                ctx.scene->transform(e).scale = scale;
             }
-            const scene::Transform& after = e->transform;
+            const scene::Transform& after = ctx.scene->transform(e);
             if (!(math::nearlyEqual(after.position, before.position, 0.0f) &&
                   math::nearlyEqualRotation(after.rotation, before.rotation, 0.0f) &&
                   math::nearlyEqual(after.scale, before.scale, 0.0f)))
@@ -517,7 +518,7 @@ bool SceneViewPanel::drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 m
             const ImU32 col = isHot(i) ? hotColor : cols[i];
             ImVec2 tip = tips[i];
             if (mode == kScale && m_gizmoPart == i) { // the handle follows the scale factor
-                const float f = e->transform.scale[i] / (std::abs(m_startScale[i]) > 1e-6f ? m_startScale[i] : 1.0f);
+                const float f = ctx.scene->transform(e).scale[i] / (std::abs(m_startScale[i]) > 1e-6f ? m_startScale[i] : 1.0f);
                 tip = {o.x + (tips[i].x - o.x) * f, o.y + (tips[i].y - o.y) * f};
             }
             const ImVec2 d{tip.x - o.x, tip.y - o.y};
@@ -552,14 +553,14 @@ void SceneViewPanel::drawSceneIcons(EditorContext& ctx, ImVec2 min, ImVec2 max) 
     const ViewInfo v = makeView(ctx, min, max);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->PushClipRect(min, max, true);
-    for (const scene::Entity& e : ctx.scene->entities()) {
-        if (!hasIcon(e) || !ctx.scene->isActiveInHierarchy(e.id)) continue;
+    for (const scene::EntityId e : ctx.scene->all()) {
+        if (!hasIcon(*ctx.scene, e) || !ctx.scene->isActiveInHierarchy(e)) continue;
         ImVec2 p;
-        if (!v.toScreen(ctx.scene->worldMatrix(e.id).cols[3].xyz(), p)) continue;
-        const bool selected = ctx.selected == e.id;
+        if (!v.toScreen(ctx.scene->worldMatrix(e).cols[3].xyz(), p)) continue;
+        const bool selected = ctx.selected == e;
         dl->AddCircleFilled(p, 12.0f, c.bgWindow.withAlpha(0.85f).u32(), 24);
         dl->AddCircle(p, 12.0f, selected ? c.accent.u32() : c.borderControl.u32(), 24, selected ? 2.0f : 1.0f);
-        ui::drawIcon(dl, entityIcon(e), p, 14.0f, entityIconColor(e));
+        ui::drawIcon(dl, entityIcon(*ctx.scene, e), p, 14.0f, entityIconColor(*ctx.scene, e));
     }
     dl->PopClipRect();
 }

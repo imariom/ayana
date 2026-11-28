@@ -46,7 +46,7 @@ public:
     void copySelected();
     void cutSelected();
     void paste(scene::EntityId parent);
-    bool canPaste() const { return !m_clipboard.empty(); }
+    bool canPaste() const { return m_clipboard && !m_clipboard->roots().empty(); }
     bool hasSelection() const;
 
     // --- Hierarchy edits ---
@@ -80,7 +80,7 @@ private:
     void select(scene::EntityId id);
 
     EditorContext& m_ctx;
-    std::vector<scene::Entity> m_clipboard;
+    std::optional<scene::Scene> m_clipboard; // copied entities (one root)
     std::vector<Snapshot> m_undo;
     std::vector<Snapshot> m_redo;
     std::optional<Snapshot> m_stable;

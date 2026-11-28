@@ -19,6 +19,6 @@ private:
 };
 
 // The tilemap the tile tools work on: the selected entity's, or null.
-scene::Entity* activeTilemapEntity(EditorContext& ctx);
+scene::Tilemap* activeTilemap(EditorContext& ctx);
 
 } // namespace ayana::editor

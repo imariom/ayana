@@ -102,8 +102,8 @@ void ConsolePanel::execute(EditorContext& ctx, const std::string& cmd) {
     } else if (cmd.rfind("select ", 0) == 0) {
         const std::string name = cmd.substr(7);
         ctx.selected = scene::kNoEntity;
-        for (const scene::Entity& e : ctx.scene->entities())
-            if (e.name == name) ctx.selected = e.id;
+        for (const scene::EntityId e : ctx.scene->all())
+            if (ctx.scene->name(e) == name) ctx.selected = e;
         if (ctx.selected == scene::kNoEntity) log::warn("No object named '{}'", name);
     } else if (cmd == "quit") {
         if (ctx.requestQuit) ctx.requestQuit();

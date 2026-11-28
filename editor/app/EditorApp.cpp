@@ -205,9 +205,9 @@ bool EditorApp::init() {
     m_ctx.requestQuit = [this] { requestQuit(); };
     m_ctx.openSceneAsset = [this](const std::string& asset) { openScene(m_assets.absolutePath(asset).string()); };
     installAssetOps();
-    for (const scene::Entity& e : m_scene.entities())
-        if (e.meshRenderer) {
-            m_ctx.selected = e.id; // the first mesh (the demo cube)
+    for (const scene::EntityId e : m_scene.all())
+        if (m_scene.has<scene::MeshRenderer>(e)) {
+            m_ctx.selected = e; // the first mesh (the demo cube)
             break;
         }
 
@@ -244,7 +244,7 @@ bool EditorApp::init() {
     }
 
     log::info("Engine initialized · {} · {}", rhi::toString(m_device->info().backend), m_device->info().adapterName);
-    log::info("Loaded {} with {} objects", m_ctx.sceneFile, m_scene.entities().size());
+    log::info("Loaded {} with {} objects", m_ctx.sceneFile, m_scene.size());
     log::info("Tip: hold the right mouse button in the Scene view and use WASD to fly");
     return true;
 }
@@ -523,8 +523,8 @@ void EditorApp::renderThumbnails(rhi::CommandList& cmd) {
 
     // Use the scene's cube material so the thumbnails match the viewport.
     render::Material mat;
-    for (const scene::Entity& e : m_scene.entities())
-        if (e.meshRenderer) mat = e.meshRenderer->material;
+    for (const scene::EntityId e : m_scene.all())
+        if (const scene::MeshRenderer* mr = m_scene.get<scene::MeshRenderer>(e)) mat = mr->material;
 
     const std::array<std::pair<render::MeshId, rhi::TextureHandle*>, 3> jobs = {{
         {render::MeshId::Cube, &m_ctx.thumbnailCube},
@@ -810,8 +810,8 @@ void EditorApp::drawStatusBar() {
 
 void EditorApp::debugPlay(u64 frame) {
     auto crateY = [this] {
-        for (const scene::Entity& e : m_scene.entities())
-            if (e.name.rfind("Crate", 0) == 0) return m_scene.worldMatrix(e.id)[3][1];
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e).rfind("Crate", 0) == 0) return m_scene.worldMatrix(e)[3][1];
         return 0.0f;
     };
     auto key = [this](platform::Key k, bool down) {
@@ -821,8 +821,8 @@ void EditorApp::debugPlay(u64 frame) {
         m_input.handle(e);
     };
     auto playerPos = [this] {
-        for (const scene::Entity& e : m_scene.entities())
-            if (e.name == "Player") return m_scene.worldMatrix(e.id).cols[3].xyz();
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == "Player") return m_scene.worldMatrix(e).cols[3].xyz();
         return math::vec3{};
     };
     if (frame == 5) {
@@ -939,8 +939,8 @@ void EditorApp::debugEdit(u64 frame) {
     // Scripted mouse/keyboard input into ImGui: picking, gizmos and undo.
     ImGuiIO& io = ImGui::GetIO();
     auto find = [&](const char* name) {
-        for (const scene::Entity& e : m_scene.entities())
-            if (e.name == name) return e.id;
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == name) return e;
         return scene::kNoEntity;
     };
     auto worldPos = [&](scene::EntityId id) { return m_scene.worldMatrix(id).cols[3].xyz(); };
@@ -957,7 +957,7 @@ void EditorApp::debugEdit(u64 frame) {
     auto down = [&] { io.AddMouseButtonEvent(ImGuiMouseButton_Left, true); };
     auto up = [&] { io.AddMouseButtonEvent(ImGuiMouseButton_Left, false); };
     auto key = [&](ImGuiKey k, bool d) { io.AddKeyEvent(k, d); };
-    auto name = [&] { const scene::Entity* e = m_scene.get(m_ctx.selected); return e ? e->name : std::string("(none)"); };
+    auto name = [&] { return m_scene.exists(m_ctx.selected) ? m_scene.name(m_ctx.selected) : std::string("(none)"); };
     static math::vec3 start;
     static math::vec2 gizmo;
     const scene::EntityId player = find("Player");
@@ -987,7 +987,7 @@ void EditorApp::debugEdit(u64 frame) {
     case 39: io.AddMousePosEvent(gizmo.x, gizmo.y - 64.0f); break;
     case 40: up(); break;
     case 41: {
-        const math::vec3 e = math::toEuler(m_scene.get(player)->transform.rotation);
+        const math::vec3 e = math::toEuler(m_scene.transform(player).rotation);
         log::info("edit: tool {} rotated Player z = {:.1f} deg", m_ctx.activeTool, math::degrees(e.z));
         m_ctx.activeTool = 1;
         break;
@@ -1040,13 +1040,14 @@ void EditorApp::debugEdit(u64 frame) {
 void EditorApp::debugPaint(u64 frame) {
     // Scripted mouse input into ImGui (SDL reads the real cursor): exercises
     // brush, rectangle, eraser, bucket fill and picker on the demo tilemap.
-    scene::Entity* level = nullptr;
-    for (const scene::Entity& e : m_scene.entities())
-        if (e.tilemap) level = m_scene.get(e.id);
-    if (!level) return;
-    scene::TileLayer& ground = level->tilemap->layers[1];
+    scene::EntityId level = scene::kNoEntity;
+    for (const scene::EntityId e : m_scene.all())
+        if (m_scene.has<scene::Tilemap>(e)) level = e;
+    if (level == scene::kNoEntity) return;
+    scene::Tilemap& levelMap = *m_scene.get<scene::Tilemap>(level);
+    scene::TileLayer& ground = levelMap.layers[1];
     ImGuiIO& io = ImGui::GetIO();
-    const math::mat4 w = m_scene.worldMatrix(level->id);
+    const math::mat4 w = m_scene.worldMatrix(level);
     auto at = [&](i32 x, i32 y) { // screen point at the center of a tilemap cell
         const math::vec2 s = m_camera2D.worldToScreen(
             {w.cols[3].x + static_cast<float>(x) + 0.5f, w.cols[3].y + static_cast<float>(y) + 0.5f}, m_ctx.viewportSize,
@@ -1057,7 +1058,7 @@ void EditorApp::debugPaint(u64 frame) {
     auto up = [&] { io.AddMouseButtonEvent(ImGuiMouseButton_Left, false); };
     switch (frame) {
     case 18: m_camera2D.zoom = 32.0f; m_camera2D.position = {0.0f, 1.0f}; break; // whole level in view
-    case 20: m_ctx.selected = level->id; level->tilemap->activeLayer = 1; m_ctx.tileTool = kTileBrush; m_ctx.brushTile = 13; break;
+    case 20: m_ctx.selected = level; levelMap.activeLayer = 1; m_ctx.tileTool = kTileBrush; m_ctx.brushTile = 13; break;
     case 22: at(-3, 5); break;
     case 23: down(); break;
     case 24: case 25: case 26: case 27: case 28: case 29: at(-3 + static_cast<i32>(frame - 23), 5); break;

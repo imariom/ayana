@@ -138,8 +138,8 @@ struct ScriptSystem::Impl {
     // Calls `fn(self, args...)` if the script defines it. `pushArgs` pushes the extra arguments.
     template <typename PushArgs>
     void call(Instance& inst, const char* fn, int nargs, PushArgs&& pushArgs) {
-        if (!inst.loaded || inst.failed || !inst.thread || !scene->get(inst.entity)) return;
-        if (const scene::Entity* e = scene->get(inst.entity); !e->script || !e->script->enabled) return;
+        if (!inst.loaded || inst.failed || !inst.thread || !scene->exists(inst.entity)) return;
+        if (const scene::LuaScript* sc = scene->get<scene::LuaScript>(inst.entity); !sc || !sc->enabled) return;
         lua_State* T = inst.thread;
         lua_getglobal(T, fn);
         if (!lua_isfunction(T, -1)) {
@@ -173,54 +173,62 @@ struct ScriptSystem::Impl {
 
     // --- Audio sources ---------------------------------------------------------------
 
-    void playSource(scene::Entity& e) {
-        if (!audio || !e.audioSource || !e.audioSource->enabled || e.audioSource->clip.empty()) return;
-        scene::AudioSource& src = *e.audioSource;
+    void playSource(EntityId e) {
+        scene::AudioSource* a = scene->get<scene::AudioSource>(e);
+        if (!audio || !a || !a->enabled || a->clip.empty()) return;
+        scene::AudioSource& src = *a;
         audio->stop({src.voice});
         src.voice = audio->play(src.clip, {.volume = src.volume, .pitch = src.pitch, .loop = src.loop}).id;
     }
 
-    void stopSource(scene::Entity& e) {
-        if (!audio || !e.audioSource) return;
-        audio->stop({e.audioSource->voice});
-        e.audioSource->voice = 0;
+    void stopSource(EntityId e) {
+        scene::AudioSource* a = scene->get<scene::AudioSource>(e);
+        if (!audio || !a) return;
+        audio->stop({a->voice});
+        a->voice = 0;
     }
 
     void startSources(const std::vector<EntityId>& ids) {
         for (EntityId id : ids)
-            if (scene::Entity* e = scene->get(id);
-                e && e->audioSource && e->audioSource->enabled && e->audioSource->playOnStart &&
-                scene->isActiveInHierarchy(id))
-                playSource(*e);
+            if (const scene::AudioSource* a = scene->get<scene::AudioSource>(id);
+                a && a->enabled && a->playOnStart && scene->isActiveInHierarchy(id))
+                playSource(id);
     }
 
     // --- Spawn / destroy ------------------------------------------------------------
 
     EntityId spawn(EntityId templ, std::optional<math::vec3> position) {
-        const scene::Entity* src = scene->get(templ);
-        if (!src) return kNoEntity;
-        const EntityId parent = src->parent;
-        const std::string name = src->name; // `src` dangles once instantiate() grows the entity list
+        if (!scene->exists(templ)) return kNoEntity;
+        const EntityId parent = scene->parent(templ);
+        const std::string name = scene->name(templ);
         const EntityId root = scene->instantiate(scene->subtree(templ), parent);
-        scene->get(root)->name = scene->uniqueName(name, parent);
-        scene->get(root)->active = true; // templates are often kept inactive
+        scene->info(root).name = scene->uniqueName(name, parent);
+        scene->info(root).active = true; // templates are often kept inactive
         if (position) {
-            scene::Entity& e = *scene->get(root);
             const math::mat4 pw = parent != kNoEntity ? scene->worldMatrix(parent) : math::mat4::identity();
-            e.transform.position = math::transformPoint(math::inverse(pw), *position);
+            scene->transform(root).position = math::transformPoint(math::inverse(pw), *position);
         }
-        std::vector<EntityId> created;
-        for (const scene::Entity& e : scene->subtree(root)) created.push_back(e.id);
+        std::vector<EntityId> created = subtreeIds(root);
         if (physics)
             for (EntityId id : created) physics->addEntity(*scene, id);
         startSources(created);
         // Scripts on the copy start right away.
         std::vector<Instance*> fresh;
         for (EntityId id : created)
-            if (const scene::Entity* e = scene->get(id); e && e->script && e->script->enabled && !e->script->path.empty())
-                fresh.push_back(&createInstance(id, e->script->path));
+            if (const scene::LuaScript* sc = scene->get<scene::LuaScript>(id); sc && sc->enabled && !sc->path.empty())
+                fresh.push_back(&createInstance(id, sc->path));
         for (Instance* inst : fresh) start(*inst);
         return root;
+    }
+
+    // The entity and its descendants, parents first.
+    std::vector<EntityId> subtreeIds(EntityId root) const {
+        std::vector<EntityId> out{root};
+        for (usize i = 0; i < out.size(); ++i) {
+            const std::vector<EntityId>& kids = scene->children(out[i]);
+            out.insert(out.end(), kids.begin(), kids.end());
+        }
+        return out;
     }
 
     void flushDestroyed() {
@@ -228,12 +236,10 @@ struct ScriptSystem::Impl {
         std::vector<EntityId> ids;
         ids.swap(pendingDestroy);
         for (EntityId id : ids) {
-            if (!scene->get(id)) continue;
-            std::vector<EntityId> doomed;
-            for (const scene::Entity& e : scene->subtree(id)) doomed.push_back(e.id);
-            for (EntityId d : doomed) {
+            if (!scene->exists(id)) continue;
+            for (EntityId d : subtreeIds(id)) {
                 if (physics) physics->removeEntity(*scene, d);
-                if (scene::Entity* e = scene->get(d)) stopSource(*e);
+                stopSource(d);
                 for (auto& inst : instances)
                     if (inst->entity == d) releaseInstance(*inst);
             }
@@ -261,11 +267,11 @@ struct ScriptSystem::Impl {
         return static_cast<EntityRef*>(luaL_checkudata(L, idx, kEntityMeta))->id;
     }
 
-    static scene::Entity& checkEntity(lua_State* L, int idx) {
+    // The entity at `idx`; raises a Lua error if it was destroyed.
+    static EntityId checkEntity(lua_State* L, int idx) {
         const EntityId id = checkEntityId(L, idx);
-        scene::Entity* e = from(L)->scene->get(id);
-        if (!e) luaL_error(L, "the entity was destroyed");
-        return *e;
+        if (!from(L)->scene->exists(id)) luaL_error(L, "the entity was destroyed");
+        return id;
     }
 
     static math::vec3 checkVec(lua_State* L, int idx) {
@@ -284,29 +290,32 @@ float worldAngle(const math::mat4& w) { return std::atan2(w.cols[0].y, w.cols[0]
 
 int entityApplyImpulse(lua_State* L) {
     Impl* m = Impl::from(L);
-    const scene::Entity& e = Impl::checkEntity(L, 1);
+    const EntityId e = Impl::checkEntity(L, 1);
     const math::vec3 v = Impl::checkVec(L, 2);
-    if (!m->physics || !e.rigidBody2D || !e.rigidBody2D->body.valid())
-        luaL_error(L, "apply_impulse: '%s' has no Rigidbody 2D", e.name.c_str());
-    m->physics->world()->applyImpulse(e.rigidBody2D->body, {v.x, v.y});
+    const scene::RigidBody2D* rb = m->scene->get<scene::RigidBody2D>(e);
+    if (!m->physics || !rb || !rb->body.valid())
+        luaL_error(L, "apply_impulse: '%s' has no Rigidbody 2D", m->scene->name(e).c_str());
+    m->physics->world()->applyImpulse(rb->body, {v.x, v.y});
     return 0;
 }
 
 int entityDestroy(lua_State* L) {
     Impl* m = Impl::from(L);
-    const EntityId id = Impl::checkEntity(L, 1).id;
+    const EntityId id = Impl::checkEntity(L, 1);
     if (std::find(m->pendingDestroy.begin(), m->pendingDestroy.end(), id) == m->pendingDestroy.end())
         m->pendingDestroy.push_back(id);
     return 0;
 }
 
 int entityPlay(lua_State* L) {
-    scene::Entity& e = Impl::checkEntity(L, 1);
-    if (!e.sprite) luaL_error(L, "play: '%s' has no Sprite Renderer", e.name.c_str());
+    Impl* m = Impl::from(L);
+    const EntityId e = Impl::checkEntity(L, 1);
+    scene::SpriteRenderer* sprite = m->scene->get<scene::SpriteRenderer>(e);
+    if (!sprite) luaL_error(L, "play: '%s' has no Sprite Renderer", m->scene->name(e).c_str());
     const i32 first = luaL_checkinteger(L, 2);
     const i32 count = luaL_optinteger(L, 3, 1);
-    const float fps = static_cast<float>(luaL_optnumber(L, 4, e.sprite->fps));
-    scene::SpriteRenderer& s = *e.sprite;
+    const float fps = static_cast<float>(luaL_optnumber(L, 4, sprite->fps));
+    scene::SpriteRenderer& s = *sprite;
     if (s.firstFrame != first || s.frameCount != count) s.time = 0.0f; // restart only on change
     s.firstFrame = first;
     s.frameCount = std::max(1, count);
@@ -315,24 +324,25 @@ int entityPlay(lua_State* L) {
 }
 
 int entityPlaySound(lua_State* L) {
-    scene::Entity& e = Impl::checkEntity(L, 1);
-    if (!e.audioSource) luaL_error(L, "play_sound: '%s' has no Audio Source", e.name.c_str());
-    Impl::from(L)->playSource(e);
+    Impl* m = Impl::from(L);
+    const EntityId e = Impl::checkEntity(L, 1);
+    if (!m->scene->has<scene::AudioSource>(e))
+        luaL_error(L, "play_sound: '%s' has no Audio Source", m->scene->name(e).c_str());
+    m->playSource(e);
     return 0;
 }
 
 int entityStopSound(lua_State* L) {
-    scene::Entity& e = Impl::checkEntity(L, 1);
-    Impl::from(L)->stopSource(e);
+    Impl::from(L)->stopSource(Impl::checkEntity(L, 1));
     return 0;
 }
 
 int entityFindChild(lua_State* L) {
     Impl* m = Impl::from(L);
-    const EntityId id = Impl::checkEntity(L, 1).id;
+    const EntityId id = Impl::checkEntity(L, 1);
     const char* name = luaL_checkstring(L, 2);
     for (EntityId c : m->scene->children(id))
-        if (m->scene->get(c)->name == name) {
+        if (m->scene->name(c) == name) {
             Impl::pushEntity(L, c);
             return 1;
         }
@@ -342,24 +352,29 @@ int entityFindChild(lua_State* L) {
 
 int entityIndex(lua_State* L) {
     Impl* m = Impl::from(L);
-    scene::Entity& e = Impl::checkEntity(L, 1);
+    const EntityId e = Impl::checkEntity(L, 1);
     const char* key = luaL_checkstring(L, 2);
-    const math::mat4 w = m->scene->worldMatrix(e.id);
-    if (!std::strcmp(key, "name")) lua_pushstring(L, e.name.c_str());
-    else if (!std::strcmp(key, "id")) lua_pushnumber(L, e.id);
-    else if (!std::strcmp(key, "tag")) lua_pushstring(L, e.tag.c_str());
-    else if (!std::strcmp(key, "active")) lua_pushboolean(L, e.active);
+    const scene::Scene& s = *m->scene;
+    const scene::EntityInfo& info = s.info(e);
+    const scene::Transform& t = s.transform(e);
+    const math::mat4 w = s.worldMatrix(e);
+    if (!std::strcmp(key, "name")) lua_pushstring(L, info.name.c_str());
+    else if (!std::strcmp(key, "id")) lua_pushnumber(L, static_cast<double>(e.index));
+    else if (!std::strcmp(key, "tag")) lua_pushstring(L, info.tag.c_str());
+    else if (!std::strcmp(key, "active")) lua_pushboolean(L, info.active);
     else if (!std::strcmp(key, "position")) lua_pushvector(L, w.cols[3].x, w.cols[3].y, w.cols[3].z);
-    else if (!std::strcmp(key, "local_position"))
-        lua_pushvector(L, e.transform.position.x, e.transform.position.y, e.transform.position.z);
+    else if (!std::strcmp(key, "local_position")) lua_pushvector(L, t.position.x, t.position.y, t.position.z);
     else if (!std::strcmp(key, "rotation")) lua_pushnumber(L, math::degrees(worldAngle(w)));
-    else if (!std::strcmp(key, "scale")) lua_pushvector(L, e.transform.scale.x, e.transform.scale.y, e.transform.scale.z);
+    else if (!std::strcmp(key, "scale")) lua_pushvector(L, t.scale.x, t.scale.y, t.scale.z);
     else if (!std::strcmp(key, "velocity")) {
         math::vec2 v{};
-        if (m->physics && e.rigidBody2D && e.rigidBody2D->body.valid()) v = m->physics->world()->velocity(e.rigidBody2D->body);
+        const scene::RigidBody2D* rb = s.get<scene::RigidBody2D>(e);
+        if (m->physics && rb && rb->body.valid()) v = m->physics->world()->velocity(rb->body);
         lua_pushvector(L, v.x, v.y, 0.0f);
-    } else if (!std::strcmp(key, "flip_x")) lua_pushboolean(L, e.sprite && e.sprite->flipX);
-    else if (!std::strcmp(key, "parent")) Impl::pushEntity(L, e.parent);
+    } else if (!std::strcmp(key, "flip_x")) {
+        const scene::SpriteRenderer* sprite = s.get<scene::SpriteRenderer>(e);
+        lua_pushboolean(L, sprite && sprite->flipX);
+    } else if (!std::strcmp(key, "parent")) Impl::pushEntity(L, s.parent(e));
     else if (!std::strcmp(key, "apply_impulse")) lua_pushcfunction(L, entityApplyImpulse, "apply_impulse");
     else if (!std::strcmp(key, "destroy")) lua_pushcfunction(L, entityDestroy, "destroy");
     else if (!std::strcmp(key, "play")) lua_pushcfunction(L, entityPlay, "play");
@@ -372,36 +387,39 @@ int entityIndex(lua_State* L) {
 
 int entityNewIndex(lua_State* L) {
     Impl* m = Impl::from(L);
-    scene::Entity& e = Impl::checkEntity(L, 1);
+    const EntityId e = Impl::checkEntity(L, 1);
     const char* key = luaL_checkstring(L, 2);
     scene::Scene& s = *m->scene;
     auto syncBody = [&] {
-        if (m->physics) m->physics->syncTransform(s, e.id);
+        if (m->physics) m->physics->syncTransform(s, e);
     };
-    if (!std::strcmp(key, "name")) e.name = luaL_checkstring(L, 3);
-    else if (!std::strcmp(key, "tag")) e.tag = luaL_checkstring(L, 3);
-    else if (!std::strcmp(key, "active")) e.active = luaL_checkboolean(L, 3) != 0;
+    if (!std::strcmp(key, "name")) s.info(e).name = luaL_checkstring(L, 3);
+    else if (!std::strcmp(key, "tag")) s.info(e).tag = luaL_checkstring(L, 3);
+    else if (!std::strcmp(key, "active")) s.info(e).active = luaL_checkboolean(L, 3) != 0;
     else if (!std::strcmp(key, "position")) {
         const math::vec3 p = Impl::checkVec(L, 3);
-        const math::mat4 pw = e.parent != kNoEntity ? s.worldMatrix(e.parent) : math::mat4::identity();
-        e.transform.position = math::transformPoint(math::inverse(pw), p);
+        const EntityId parent = s.parent(e);
+        const math::mat4 pw = parent != kNoEntity ? s.worldMatrix(parent) : math::mat4::identity();
+        s.transform(e).position = math::transformPoint(math::inverse(pw), p);
         syncBody();
     } else if (!std::strcmp(key, "local_position")) {
-        e.transform.position = Impl::checkVec(L, 3);
+        s.transform(e).position = Impl::checkVec(L, 3);
         syncBody();
     } else if (!std::strcmp(key, "rotation")) {
-        const math::mat4 w = s.worldMatrix(e.id);
-        s.setWorldPose2D(e.id, {w.cols[3].x, w.cols[3].y}, math::radians(static_cast<float>(luaL_checknumber(L, 3))));
+        const math::mat4 w = s.worldMatrix(e);
+        s.setWorldPose2D(e, {w.cols[3].x, w.cols[3].y}, math::radians(static_cast<float>(luaL_checknumber(L, 3))));
         syncBody();
-    } else if (!std::strcmp(key, "scale")) e.transform.scale = Impl::checkVec(L, 3);
+    } else if (!std::strcmp(key, "scale")) s.transform(e).scale = Impl::checkVec(L, 3);
     else if (!std::strcmp(key, "velocity")) {
         const math::vec3 v = Impl::checkVec(L, 3);
-        if (!m->physics || !e.rigidBody2D || !e.rigidBody2D->body.valid())
-            luaL_error(L, "velocity: '%s' has no Rigidbody 2D (or Play mode is off)", e.name.c_str());
-        m->physics->world()->setVelocity(e.rigidBody2D->body, {v.x, v.y});
+        const scene::RigidBody2D* rb = s.get<scene::RigidBody2D>(e);
+        if (!m->physics || !rb || !rb->body.valid())
+            luaL_error(L, "velocity: '%s' has no Rigidbody 2D (or Play mode is off)", s.name(e).c_str());
+        m->physics->world()->setVelocity(rb->body, {v.x, v.y});
     } else if (!std::strcmp(key, "flip_x")) {
-        if (!e.sprite) luaL_error(L, "flip_x: '%s' has no Sprite Renderer", e.name.c_str());
-        e.sprite->flipX = luaL_checkboolean(L, 3) != 0;
+        scene::SpriteRenderer* sprite = s.get<scene::SpriteRenderer>(e);
+        if (!sprite) luaL_error(L, "flip_x: '%s' has no Sprite Renderer", s.name(e).c_str());
+        sprite->flipX = luaL_checkboolean(L, 3) != 0;
     } else luaL_error(L, "Entity member '%s' can't be set", key);
     return 0;
 }
@@ -413,8 +431,8 @@ int entityEq(lua_State* L) {
 
 int entityToString(lua_State* L) {
     const EntityId id = Impl::checkEntityId(L, 1);
-    const scene::Entity* e = Impl::from(L)->scene->get(id);
-    lua_pushfstring(L, "Entity(%s #%d)", e ? e->name.c_str() : "destroyed", static_cast<int>(id));
+    const scene::Scene& s = *Impl::from(L)->scene;
+    lua_pushfstring(L, "Entity(%s #%d)", s.exists(id) ? s.name(id).c_str() : "destroyed", static_cast<int>(id.index));
     return 1;
 }
 
@@ -528,9 +546,9 @@ int inputAxis(lua_State* L) {
 int sceneFind(lua_State* L) {
     Impl* m = Impl::from(L);
     const char* name = luaL_checkstring(L, 1);
-    for (const scene::Entity& e : m->scene->entities())
-        if (e.name == name) {
-            Impl::pushEntity(L, e.id);
+    for (const EntityId id : m->scene->all())
+        if (m->scene->name(id) == name) {
+            Impl::pushEntity(L, id);
             return 1;
         }
     lua_pushnil(L);
@@ -543,9 +561,9 @@ int sceneFindAll(lua_State* L) {
     const char* tag = luaL_checkstring(L, 1);
     lua_newtable(L);
     int n = 0;
-    for (const scene::Entity& e : m->scene->entities())
-        if (e.tag == tag && m->scene->isActiveInHierarchy(e.id)) {
-            Impl::pushEntity(L, e.id);
+    for (const EntityId id : m->scene->all())
+        if (m->scene->info(id).tag == tag && m->scene->isActiveInHierarchy(id)) {
+            Impl::pushEntity(L, id);
             lua_rawseti(L, -2, ++n);
         }
     return 1;
@@ -555,9 +573,9 @@ int sceneFindAll(lua_State* L) {
 int sceneFindTag(lua_State* L) {
     Impl* m = Impl::from(L);
     const char* tag = luaL_checkstring(L, 1);
-    for (const scene::Entity& e : m->scene->entities())
-        if (e.tag == tag) {
-            Impl::pushEntity(L, e.id);
+    for (const EntityId id : m->scene->all())
+        if (m->scene->info(id).tag == tag) {
+            Impl::pushEntity(L, id);
             return 1;
         }
     lua_pushnil(L);
@@ -566,7 +584,7 @@ int sceneFindTag(lua_State* L) {
 
 int sceneSpawn(lua_State* L) {
     Impl* m = Impl::from(L);
-    const EntityId templ = Impl::checkEntity(L, 1).id;
+    const EntityId templ = Impl::checkEntity(L, 1);
     std::optional<math::vec3> at;
     if (!lua_isnoneornil(L, 2)) at = Impl::checkVec(L, 2);
     Impl::pushEntity(L, m->spawn(templ, at));
@@ -715,13 +733,13 @@ void ScriptSystem::shutdown() {
 
 void ScriptSystem::startScripts() {
     if (!initialized()) return;
-    std::vector<EntityId> all;
-    for (const scene::Entity& e : m->scene->entities()) all.push_back(e.id);
+    const std::vector<EntityId> all = m->scene->all();
     m->startSources(all);
     std::vector<std::pair<EntityId, std::string>> todo;
-    for (const scene::Entity& e : m->scene->entities())
-        if (e.script && e.script->enabled && !e.script->path.empty() && m->scene->isActiveInHierarchy(e.id))
-            todo.emplace_back(e.id, e.script->path);
+    for (const EntityId id : all)
+        if (const scene::LuaScript* sc = m->scene->get<scene::LuaScript>(id);
+            sc && sc->enabled && !sc->path.empty() && m->scene->isActiveInHierarchy(id))
+            todo.emplace_back(id, sc->path);
     for (const auto& [id, path] : todo) m->createInstance(id, path);
     // on_start after every script is loaded, so scripts can find each other.
     const usize count = m->instances.size();
