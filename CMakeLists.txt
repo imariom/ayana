@@ -25,8 +25,10 @@ option(AYANA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 option(AYANA_BUILD_TESTS "Build unit tests" ON)
 option(AYANA_ENABLE_TRACY "Enable Tracy profiler instrumentation" OFF)
 
-# Platform/RHI availability. Only Apple has a working backend in M0.
-if(APPLE)
+# Platform/RHI availability: Metal on Apple, Vulkan everywhere (loaded at runtime,
+# so building needs no Vulkan SDK). Without Vulkan, only Apple has a backend.
+option(AYANA_RHI_VULKAN "Build the Vulkan RHI backend (loads Vulkan at runtime via volk)" ON)
+if(APPLE OR AYANA_RHI_VULKAN)
     set(_ayana_has_backend ON)
 else()
     set(_ayana_has_backend OFF)
@@ -35,7 +37,6 @@ option(AYANA_BUILD_PLATFORM "Build the SDL3 platform layer" ${_ayana_has_backend
 option(AYANA_BUILD_RENDERER "Build render/scene modules (needs an RHI backend)" ${_ayana_has_backend})
 option(AYANA_BUILD_EDITOR "Build the editor executable" ${_ayana_has_backend})
 option(AYANA_BUILD_PLAYER "Build the standalone player executable" ${_ayana_has_backend})
-option(AYANA_RHI_VULKAN "Build the Vulkan RHI backend (loads Vulkan at runtime via volk)" ON)
 
 # Out-of-tree modules (e.g. private console backends). A list of directories.
 set(AYANA_EXTERNAL_MODULES "" CACHE STRING "Semicolon-separated list of external module directories")

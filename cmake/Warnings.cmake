@@ -3,10 +3,13 @@
 
 function(ayana_set_warnings target)
     if(MSVC)
-        set(_flags /W4 /permissive- /utf-8)
+        # /wd4324: "structure was padded due to alignment specifier" is what alignas() is for.
+        set(_flags /W4 /permissive- /utf-8 /Zc:preprocessor /wd4324)
         if(AYANA_WARNINGS_AS_ERRORS)
             list(APPEND _flags /WX)
         endif()
+        # The CRT's "unsafe function" deprecations (getenv, fopen, ...) and windows.h's min/max macros.
+        target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
     else()
         set(_flags
             -Wall -Wextra -Wpedantic
