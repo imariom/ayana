@@ -3,6 +3,7 @@
 
 #include "../panels/Panel.h"
 #include "EditorApp.h"
+#include "MenuModel.h"
 #include "Fonts.h"
 #include "Widgets.h"
 
@@ -58,7 +59,7 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
     {
         std::vector<MenuItem> file = {
             later("New Project...", "Mod+Shift+N"), later("Open Project...", "Mod+O"), later("Recent Projects"),
-            sep(), later("New Scene", "Mod+N"), later("Open Scene..."), later("Save", "Mod+S"),
+            sep(), item("New Scene", "Mod+N", [this] { newScene(); }), later("Open Scene..."), later("Save", "Mod+S"),
             later("Save As...", "Mod+Shift+S"), sep(), later("Project Settings...")};
         if (!mac) {
             file.push_back(later("Preferences...", "Mod+,"));
@@ -67,28 +68,32 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
         }
         menus.push_back(submenu("File", std::move(file)));
     }
-    // Edit
+    // Edit. Mod+Z/X/C/V/A stay with text fields while typing (enabled() is
+    // false then, so the native menu lets the key through to ImGui).
+    auto editing = [] { return !ImGui::GetIO().WantTextInput; };
+    auto withSelection = [this, editing] { return editing() && m_commands.hasSelection(); };
     menus.push_back(submenu(
-        "Edit", {later("Undo", "Mod+Z"), later("Redo", mac ? "Mod+Shift+Z" : "Mod+Y"), later("Undo History..."), sep(),
-                 later("Cut", "Mod+X"), later("Copy", "Mod+C"), later("Paste", "Mod+V"), later("Duplicate", "Mod+D"),
-                 later("Delete", "Del"), sep(), later("Select All", "Mod+A"),
-                 item("Frame Selected", "F", [this] { frameSelected(); },
-                      [this] { return m_ctx.selected != scene::kNoEntity && !ImGui::GetIO().WantTextInput; }),
-                 later("Find in Scene...", "Mod+F")}));
+        "Edit", {item("Undo", "Mod+Z", [this] { m_commands.undo(); }, [this, editing] { return editing() && m_commands.canUndo(); }),
+                 item("Redo", mac ? "Mod+Shift+Z" : "Mod+Y", [this] { m_commands.redo(); },
+                      [this, editing] { return editing() && m_commands.canRedo(); }),
+                 later("Undo History..."), sep(),
+                 item("Cut", "Mod+X", [this] { m_commands.cutSelected(); }, withSelection),
+                 item("Copy", "Mod+C", [this] { m_commands.copySelected(); }, withSelection),
+                 item("Paste", "Mod+V", [this] { m_commands.paste(m_ctx.scene->get(m_ctx.selected) ? m_ctx.scene->get(m_ctx.selected)->parent : scene::kNoEntity); },
+                      [this, editing] { return editing() && m_commands.canPaste(); }),
+                 item("Duplicate", "Mod+D", [this] { m_commands.duplicateSelected(); }, withSelection),
+                 item("Rename", "F2", [this] { m_ctx.renameRequest = true; }, withSelection),
+                 item("Delete", "Del", [this] { m_commands.deleteSelected(); }, withSelection), sep(),
+                 later("Select All", "Mod+A"),
+                 item("Frame Selected", "F", [this] { frameSelected(); }, withSelection),
+                 item("Find in Scene...", "Mod+F", [this] { m_ctx.findRequest = true; }, editing)}));
     // Assets
     menus.push_back(submenu("Assets", {later("Import...", "Mod+I"), later("Reimport"), later("Reimport All"), sep(),
                                        later("Create Material"), later("Create Prefab"), later("Create Scene"), sep(),
                                        later(mac ? "Show in Finder" : "Show in Explorer"),
                                        later("Find References", "Shift+F12"), sep(), later("Refresh", "Mod+R")}));
     // Create
-    menus.push_back(submenu(
-        "Create", {later("Empty Object", "Mod+Shift+E"), submenu("3D Object", {later("Cube"), later("Sphere"), later("Plane")}),
-                   submenu("2D Object", {later("Sprite"), later("Tilemap")}),
-                   submenu("Light", {later("Directional Light"), later("Point Light"), later("Spot Light")}),
-                   later("Camera"), later("Audio Source"), later("Particle System"), submenu("UI", {later("Canvas")}),
-                   sep(),
-                   submenu("Script", {later("C# Script"), later("Lua Script"), later("C++ Component"), sep(),
-                                      later("Visual Script Graph"), later("Shader (Slang)")})}));
+    menus.push_back(submenu("Create", createMenuItems(false)));
     // View
     menus.push_back(submenu(
         "View",
@@ -148,10 +153,47 @@ void EditorApp::showAbout() {
     log::info("Ayana {} · MIT License · Dear ImGui {}", versionString(), ImGui::GetVersion());
 }
 
+std::vector<MenuItem> EditorApp::createMenuItems(bool asChild) {
+    using C = EditorCommands::Create;
+    auto make = [this, asChild](C what) {
+        return [this, asChild, what] {
+            m_commands.create(what, asChild ? m_ctx.selected : scene::kNoEntity);
+        };
+    };
+    return {item("Empty Object", asChild ? "" : "Mod+Shift+E", make(C::Empty)),
+            submenu("3D Object", {item("Cube", {}, make(C::Cube)), item("Sphere", {}, make(C::Sphere))}),
+            submenu("2D Object", {item("Sprite", {}, make(C::Sprite)), item("Tilemap", {}, make(C::Tilemap))}),
+            submenu("Light", {item("Directional Light", {}, make(C::DirectionalLight)), later("Point Light"),
+                              later("Spot Light")}),
+            item("Camera", {}, make(C::Camera)), later("Audio Source"), later("Particle System"),
+            submenu("UI", {later("Canvas")}), sep(),
+            submenu("Script", {later("C# Script"), later("Lua Script"), later("C++ Component"), sep(),
+                               later("Visual Script Graph"), later("Shader (Slang)")})};
+}
+
+void EditorApp::newScene() {
+    if (m_ctx.playing) stop();
+    m_scene = scene::Scene("Untitled");
+    const scene::EntityId cam = m_scene.create("Main Camera");
+    m_scene.get(cam)->camera = scene::CameraComponent{};
+    m_scene.get(cam)->transform.position = {0.0f, 1.0f, 6.0f};
+    const scene::EntityId sun = m_scene.create("Directional Light");
+    m_scene.get(sun)->light = scene::Light{};
+    m_scene.get(sun)->transform.rotation = math::quat::fromEuler({math::radians(-50.0f), math::radians(30.0f), 0.0f});
+    m_ctx.selected = scene::kNoEntity;
+    m_ctx.sceneFile = "Untitled.scene";
+    m_commands.clearHistory();
+    log::info("New scene (saving scenes arrives with serialization in M2)");
+}
+
 void EditorApp::frameSelected() {
     const scene::Entity* e = m_scene.get(m_ctx.selected);
     if (!e) return;
     const math::vec3 target = math::transformPoint(m_scene.worldMatrix(e->id), {0, 0, 0});
+    if (m_ctx.is2D()) {
+        m_camera2D.position = {target.x, target.y};
+        return;
+    }
     const float distance = 4.0f + math::length(e->transform.scale);
     m_camera.position = target - m_camera.forward() * distance;
 }
@@ -253,6 +295,8 @@ void dispatch(const std::vector<MenuItem>& items) {
 }
 
 } // namespace
+
+void drawMenuItems(const std::vector<MenuItem>& items) { drawItems(items); }
 
 void EditorApp::drawImGuiMenus() {
     for (const MenuItem& top : m_menus) {

@@ -2,14 +2,18 @@
 
 #include <imgui_internal.h>
 
+#include "../app/EditorCommands.h"
 #include "../app/Fonts.h"
 #include "../app/Icons.h"
+#include "../app/MenuModel.h"
 #include "../app/Widgets.h"
 
 #include <ayana/core/Log.h>
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
+#include <cstring>
 #include <string>
 
 namespace ayana::editor {
@@ -45,7 +49,8 @@ std::vector<HeaderAction> HierarchyPanel::headerActions() const {
 }
 
 void HierarchyPanel::onHeaderAction(EditorContext&, int index) {
-    if (index == 0) log::info("Creating objects arrives with the editor v1 (M2)");
+    if (index == 0) m_showCreateMenu = true;
+    if (index == 1) m_showMoreMenu = true;
 }
 
 bool HierarchyPanel::matchesFilter(const scene::Scene& s, scene::EntityId id) const {
@@ -106,6 +111,100 @@ bool HierarchyPanel::row(EditorContext&, const char* id, int depth, const char* 
     return clicked && !toggled;
 }
 
+void HierarchyPanel::rowInteractions(EditorContext& ctx, scene::EntityId id, int depth, ImRect rect) {
+    scene::Scene& s = *ctx.scene;
+    EditorCommands& cmd = *ctx.commands;
+    const ThemeMetrics& m = metrics();
+    // Double-click renames.
+    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+        m_renaming = id;
+        m_renameFocus = true;
+    }
+    // Right-click: select and open the context menu.
+    if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) ctx.selected = id;
+    if (ImGui::BeginPopupContextItem("##ctx")) {
+        contextMenu(ctx, id);
+        ImGui::EndPopup();
+    }
+    // Drag source: the entity.
+    if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) {
+        ImGui::SetDragDropPayload(kPayloadEntity, &id, sizeof(id));
+        if (const scene::Entity* e = s.get(id)) ImGui::TextUnformatted(e->name.c_str());
+        ImGui::EndDragDropSource();
+    }
+    // Drop target: top quarter = before, bottom quarter = after, middle = child.
+    if (ImGui::BeginDragDropTarget()) {
+        const float y = ImGui::GetIO().MousePos.y;
+        const float t = (y - rect.Min.y) / ImMax(1.0f, rect.GetHeight());
+        const int zone = t < 0.25f ? 0 : (t > 0.75f ? 2 : 1);
+        const scene::Entity* target = s.get(id);
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImU32 accent = colors().accent.u32();
+        const float indentX = rect.Min.x + 8.0f + static_cast<float>(depth) * m.treeIndent + 20.0f;
+        if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(
+                kPayloadEntity, ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect)) {
+            scene::EntityId dragged;
+            std::memcpy(&dragged, p->Data, sizeof(dragged));
+            const bool valid = target && !s.isDescendantOf(id, dragged);
+            if (valid) {
+                if (zone == 1) dl->AddRect(rect.Min, rect.Max, accent, m.radiusInput, 2.0f);
+                else {
+                    const float ly = zone == 0 ? rect.Min.y : rect.Max.y;
+                    dl->AddLine({indentX, ly}, {rect.Max.x, ly}, accent, 2.0f);
+                }
+            }
+            if (valid && p->IsDelivery()) {
+                scene::EntityId parent = zone == 1 ? id : target->parent;
+                scene::EntityId before = scene::kNoEntity;
+                if (zone == 0) before = id;
+                if (zone == 2) { // before the next sibling
+                    const std::vector<scene::EntityId> sib = s.children(target->parent);
+                    for (usize i = 0; i < sib.size(); ++i)
+                        if (sib[i] == id && i + 1 < sib.size()) before = sib[i + 1];
+                    if (before == dragged) return; // already there
+                }
+                m_pending = [&cmd, &ctx, dragged, parent, before] {
+                    if (cmd.reparent(dragged, parent, before)) ctx.selected = dragged;
+                };
+                if (zone == 1) m_collapsed.erase(id);
+            }
+        }
+        // Assets dropped on a row: a texture becomes a child sprite.
+        if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kPayloadAsset)) {
+            std::string path(static_cast<const char*>(p->Data), static_cast<usize>(p->DataSize));
+            const assets::AssetInfo* a = ctx.assets ? ctx.assets->find(path) : nullptr;
+            if (a && a->type == assets::AssetType::Texture) {
+                const math::vec3 at = math::transformPoint(s.worldMatrix(id), {0, 0, 0});
+                m_pending = [&cmd, path, id, at] { cmd.createSprite(path, id, at); };
+                m_collapsed.erase(id);
+            }
+        }
+        ImGui::EndDragDropTarget();
+    }
+}
+
+void HierarchyPanel::contextMenu(EditorContext& ctx, scene::EntityId id) {
+    EditorCommands& cmd = *ctx.commands;
+    const bool onEntity = ctx.scene->get(id) != nullptr;
+    if (ImGui::BeginMenu(onEntity ? "Create Child" : "Create")) {
+        drawMenuItems(ctx.createMenu(onEntity));
+        ImGui::EndMenu();
+    }
+    ImGui::Separator();
+    if (ImGui::MenuItem("Rename", "F2", false, onEntity)) {
+        m_renaming = id;
+        m_renameFocus = true;
+    }
+    if (ImGui::MenuItem("Duplicate", nullptr, false, onEntity)) m_pending = [&cmd] { cmd.duplicateSelected(); };
+    if (ImGui::MenuItem("Cut", nullptr, false, onEntity)) m_pending = [&cmd] { cmd.cutSelected(); };
+    if (ImGui::MenuItem("Copy", nullptr, false, onEntity)) cmd.copySelected();
+    if (ImGui::MenuItem(onEntity ? "Paste as Child" : "Paste", nullptr, false, cmd.canPaste()))
+        m_pending = [&cmd, id] { cmd.paste(id); };
+    ImGui::Separator();
+    if (ImGui::MenuItem("Frame Selected", "F", false, onEntity) && ctx.frameSelected) ctx.frameSelected();
+    if (ImGui::MenuItem("Delete", nullptr, false, onEntity)) m_pending = [&cmd] { cmd.deleteSelected(); };
+}
+
 void HierarchyPanel::drawEntity(EditorContext& ctx, scene::EntityId id, int depth) {
     scene::Scene& s = *ctx.scene;
     const scene::Entity* e = s.get(id);
@@ -114,9 +213,41 @@ void HierarchyPanel::drawEntity(EditorContext& ctx, scene::EntityId id, int dept
     const bool hasLayers = e->tilemap && !e->tilemap->layers.empty();
     bool expanded = !m_collapsed.contains(id) || m_filter[0] != 0;
     const std::string rowId = "##e" + std::to_string(id);
-    if (row(ctx, rowId.c_str(), depth, entityIcon(*e), entityIconColor(*e), e->name.c_str(), ctx.selected == id,
-            !kids.empty() || hasLayers, expanded))
+    const bool renaming = m_renaming == id;
+    ImGui::PushID(static_cast<int>(id));
+    const ImVec2 rowPos = ImGui::GetCursorScreenPos();
+    if (row(ctx, rowId.c_str(), depth, entityIcon(*e), entityIconColor(*e), renaming ? "" : e->name.c_str(),
+            ctx.selected == id, !kids.empty() || hasLayers, expanded))
         ctx.selected = id;
+    const ImRect rect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+    rowInteractions(ctx, id, depth, rect);
+    if (renaming) {
+        const ThemeMetrics& m = metrics();
+        const float x = rowPos.x + 8.0f + static_cast<float>(depth) * m.treeIndent + 20.0f + m.iconSize + 4.0f;
+        ImGui::SetCursorScreenPos({x, rowPos.y + 1.0f});
+        if (m_renameFocus) {
+            std::snprintf(m_renameBuf, sizeof(m_renameBuf), "%s", e->name.c_str());
+            ImGui::SetKeyboardFocusHere();
+        }
+        ImGui::SetNextItemWidth(rect.Max.x - x - 6.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {4.0f, (m.rowHeight - 2.0f - m.fontUi) * 0.5f});
+        const bool enter = ImGui::InputText("##rename", m_renameBuf, sizeof(m_renameBuf),
+                                            ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+        ImGui::PopStyleVar();
+        const bool cancel = ImGui::IsKeyPressed(ImGuiKey_Escape);
+        const bool lostFocus = !m_renameFocus && !ImGui::IsItemActive();
+        m_renameFocus = false;
+        if (enter || lostFocus || cancel) {
+            if (!cancel) {
+                const std::string name = m_renameBuf;
+                EditorCommands& cmd = *ctx.commands;
+                m_pending = [&cmd, id, name] { cmd.rename(id, name); };
+            }
+            m_renaming = scene::kNoEntity;
+        }
+        ImGui::SetCursorScreenPos({rowPos.x, rect.Max.y});
+    }
+    ImGui::PopID();
     if (expanded) m_collapsed.erase(id);
     else m_collapsed.insert(id);
     if (!expanded) return;
@@ -141,9 +272,50 @@ void HierarchyPanel::drawEntity(EditorContext& ctx, scene::EntityId id, int dept
 
 void HierarchyPanel::draw(EditorContext& ctx) {
     const ThemeMetrics& m = metrics();
+    EditorCommands& cmd = *ctx.commands;
+    if (ctx.findRequest) {
+        ctx.findRequest = false;
+        ImGui::SetWindowFocus();
+        m_focusFilter = true;
+    }
+    if (ctx.renameRequest) {
+        ctx.renameRequest = false;
+        if (ctx.scene->get(ctx.selected)) {
+            m_renaming = ctx.selected;
+            m_renameFocus = true;
+            // Make sure the row is visible.
+            for (scene::EntityId p = ctx.scene->get(ctx.selected)->parent; ctx.scene->get(p); p = ctx.scene->get(p)->parent)
+                m_collapsed.erase(p);
+        }
+    }
+    if (m_focusFilter) {
+        ImGui::SetKeyboardFocusHere();
+        m_focusFilter = false;
+    }
     ui::searchField("##filter", m_filter, sizeof(m_filter), "Filter (t:Light, l:Default)",
                     ImGui::GetContentRegionAvail().x, m.fieldHeight);
     ImGui::Dummy({0, 2.0f});
+
+    // Header "+" and "More" popups (opened from onHeaderAction in this window's ID stack).
+    if (ImGui::BeginPopup("##createRoot")) {
+        drawMenuItems(ctx.createMenu(false));
+        ImGui::EndPopup();
+    }
+    if (m_showCreateMenu) {
+        ImGui::OpenPopup("##createRoot");
+        m_showCreateMenu = false;
+    }
+    if (m_showMoreMenu) {
+        ImGui::OpenPopup("##more");
+        m_showMoreMenu = false;
+    }
+    if (ImGui::BeginPopup("##more")) {
+        if (ImGui::MenuItem("Expand All")) m_collapsed.clear();
+        if (ImGui::MenuItem("Collapse All"))
+            for (const scene::Entity& e : ctx.scene->entities()) m_collapsed.insert(e.id);
+        ImGui::EndPopup();
+    }
+
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 0.0f});
     if (ImGui::BeginChild("##tree", {0, 0}, ImGuiChildFlags_None, ImGuiWindowFlags_None)) {
         bool rootExpanded = m_rootExpanded;
@@ -152,15 +324,43 @@ void HierarchyPanel::draw(EditorContext& ctx) {
                 rootExpanded, true))
             ctx.selected = scene::kNoEntity;
         m_rootExpanded = rootExpanded;
+        // Dropping on the scene row moves the entity to the root (last).
+        if (ImGui::BeginDragDropTarget()) {
+            if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kPayloadEntity)) {
+                scene::EntityId dragged;
+                std::memcpy(&dragged, p->Data, sizeof(dragged));
+                m_pending = [&cmd, dragged] { cmd.reparent(dragged, scene::kNoEntity, scene::kNoEntity); };
+            }
+            if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kPayloadAsset)) {
+                std::string path(static_cast<const char*>(p->Data), static_cast<usize>(p->DataSize));
+                const assets::AssetInfo* a = ctx.assets ? ctx.assets->find(path) : nullptr;
+                if (a && a->type == assets::AssetType::Texture)
+                    m_pending = [&cmd, path] { cmd.createSprite(path); };
+            }
+            ImGui::EndDragDropTarget();
+        }
         if (m_rootExpanded)
             for (scene::EntityId id : ctx.scene->children(scene::kNoEntity)) drawEntity(ctx, id, 1);
-        // Click on empty space clears the selection.
+        // Click on empty space clears the selection; right-click there opens Create / Paste.
         if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsAnyItemHovered())
             ctx.selected = scene::kNoEntity;
+        if (ImGui::BeginPopupContextWindow("##ctxEmpty", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
+            contextMenu(ctx, scene::kNoEntity);
+            ImGui::EndPopup();
+        }
+        // Delete / Backspace while the tree has focus (also in the Edit menu).
+        if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput &&
+            m_renaming == scene::kNoEntity && ImGui::IsKeyPressed(ImGuiKey_Delete))
+            m_pending = [&cmd] { cmd.deleteSelected(); };
         ImGui::Dummy({0, m.unit});
     }
     ImGui::EndChild();
     ImGui::PopStyleVar();
+    if (m_pending) {
+        auto run = std::move(m_pending);
+        m_pending = nullptr;
+        run();
+    }
 }
 
 } // namespace ayana::editor

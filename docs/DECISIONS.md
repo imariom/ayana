@@ -240,3 +240,31 @@ adds code.
   and Inspector headers (`Panel::headerBadge`). "Keep selected changes" needs undo/serialization and
   only logs a message until M2.
 * Editing stays enabled while playing, as the banner says it is discarded on Stop.
+
+## D-020 Editing in M1: snapshot undo, picking, gizmos (2026-11-28)
+
+The editor needs real editing before scripting is useful (attaching a script is "add a component" or
+a drag and drop), so this lands in M1 rather than M2:
+
+* **Scene model**: stable entity ids through an id → index map; the vector order is the sibling order.
+  `destroy`, `setParent` (keeps the world transform, rejects cycles), `duplicate`, `subtree` /
+  `instantiate` (clipboard).
+* **Undo / redo** (`editor/app/EditorCommands`): the scene is plain data, so a history entry is a full
+  scene copy. Each idle frame refreshes a "stable" copy; the first frame of an edit pushes it. Edits are
+  ImGui value changes in the Inspector (detected from ImGui's edited flag) or explicit `markEdit()` from
+  tools and commands. Holding a widget or the viewport keeps a drag as one step. 100 steps, no history
+  in Play mode. The M2 command stack replaces this when the ECS lands (scene copies get expensive with
+  large worlds).
+* **Commands**: Edit menu (Undo, Redo, Cut, Copy, Paste, Duplicate, Rename F2, Delete, Frame Selected,
+  Find in Scene), Create menu, Hierarchy "+" / context menus, File > New Scene (saving waits for
+  serialization, M2). On macOS Mod+Z/X/C/V and Delete fall through to text fields while typing.
+* **Hierarchy**: double-click / F2 rename, drag and drop (top/bottom quarter = before/after, middle =
+  child, scene row = root), texture assets dropped on a row become a child sprite.
+* **Scene view**: click picking (2D: topmost sprite / tile / trigger by draw order; 3D: camera and light
+  icons, then ray vs. cube / sphere / sprite and tile planes), Move / Rotate / Scale gizmo (Q W E R T,
+  Ctrl snaps 0.5 / 15° / 0.1), center handle = free move or uniform scale, dragging a picked 2D object
+  moves it, Esc deselects, texture assets dropped on the view become sprites.
+* In the 2D view WASD now pans only while RMB / MMB is held (arrows always pan), so W/E/R reach the tools.
+* **Inspector**: Add Component, Remove Component (⋮ menu), mesh picker, texture / tileset fields with
+  a project asset list and drop targets.
+* Not yet: multi-selection, Select All, Undo History window, scene save/load (M2).

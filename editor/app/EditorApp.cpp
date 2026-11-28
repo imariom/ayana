@@ -48,6 +48,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-drag-splitter") o.debugDragSplitter = true;
         else if (a == "--debug-play") o.debugPlay = true;
         else if (a == "--play") o.play = true;
+        else if (a == "--debug-edit") o.debugEdit = true;
         else if (a == "--project") o.projectPath = next();
         else if (a == "--assets-folder") o.assetsFolder = next();
         else if (a == "--view") o.start2D = std::string_view(next()) == "2d";
@@ -138,6 +139,9 @@ bool EditorApp::init() {
 
     // --- Context & panels ---
     m_ctx.scene = &m_scene;
+    m_ctx.commands = &m_commands;
+    m_ctx.createMenu = [this](bool asChild) { return createMenuItems(asChild); };
+    m_ctx.frameSelected = [this] { frameSelected(); };
     m_ctx.device = m_device.get();
     m_ctx.renderer = &m_renderer;
     m_ctx.camera = &m_camera;
@@ -342,8 +346,10 @@ void EditorApp::frame(f32 dt) {
     m_imgui->newFrame();
     if (m_options.debugDragSplitter) debugDragSplitter(m_timer.frameIndex());
     if (m_options.debugPaint) debugPaint(m_timer.frameIndex());
+    if (m_options.debugEdit) debugEdit(m_timer.frameIndex());
     ImGui::NewFrame();
     drawUi();
+    m_commands.endFrame();
     ImGui::Render();
 
     // GPU
@@ -866,6 +872,108 @@ void EditorApp::debugDragSplitter(u64 frame) {
             log::info("drag context: split width {:.0f}, other side {:.0f} (central={}), viewport width {:.0f}",
                       parent->Size.x, parent->ChildNodes[1]->Size.x, parent->ChildNodes[1]->IsCentralNode(),
                       ImGui::GetMainViewport()->Size.x);
+    }
+}
+
+void EditorApp::debugEdit(u64 frame) {
+    // Scripted mouse/keyboard input into ImGui: picking, gizmos and undo.
+    ImGuiIO& io = ImGui::GetIO();
+    auto find = [&](const char* name) {
+        for (const scene::Entity& e : m_scene.entities())
+            if (e.name == name) return e.id;
+        return scene::kNoEntity;
+    };
+    auto worldPos = [&](scene::EntityId id) { return m_scene.worldMatrix(id).cols[3].xyz(); };
+    auto at2D = [&](math::vec2 w) {
+        const math::vec2 s = m_camera2D.worldToScreen(w, m_ctx.viewportSize, m_ctx.framebufferScale);
+        io.AddMousePosEvent(m_ctx.viewportPos.x + s.x, m_ctx.viewportPos.y + s.y);
+    };
+    auto at3D = [&](math::vec3 w) {
+        const float aspect = m_ctx.viewportSize.x / m_ctx.viewportSize.y;
+        const math::vec4 c = m_camera.projection(aspect) * m_camera.view() * math::vec4(w, 1.0f);
+        io.AddMousePosEvent(m_ctx.viewportPos.x + (c.x / c.w * 0.5f + 0.5f) * m_ctx.viewportSize.x,
+                            m_ctx.viewportPos.y + (0.5f - c.y / c.w * 0.5f) * m_ctx.viewportSize.y);
+    };
+    auto down = [&] { io.AddMouseButtonEvent(ImGuiMouseButton_Left, true); };
+    auto up = [&] { io.AddMouseButtonEvent(ImGuiMouseButton_Left, false); };
+    auto key = [&](ImGuiKey k, bool d) { io.AddKeyEvent(k, d); };
+    auto name = [&] { const scene::Entity* e = m_scene.get(m_ctx.selected); return e ? e->name : std::string("(none)"); };
+    static math::vec3 start;
+    static math::vec2 gizmo;
+    const scene::EntityId player = find("Player");
+    switch (frame) {
+    case 18: m_ctx.dimension = 1; m_camera2D.zoom = 32.0f; m_camera2D.position = {0.0f, 1.0f}; break;
+    case 20: start = worldPos(player); at2D({start.x, start.y}); break;
+    case 21: down(); break;
+    case 22: up(); break;
+    case 23: log::info("edit: 2D click selected '{}'", name()); break;
+    case 25: down(); break;
+    case 26: case 27: case 28: case 29: at2D({start.x + 0.5f * static_cast<float>(frame - 25), start.y}); break;
+    case 30: up(); break;
+    case 31: log::info("edit: dragged Player x {:.2f} -> {:.2f} (undo steps {})", start.x, worldPos(player).x, m_commands.undoCount()); break;
+    case 32: m_commands.undo(); break;
+    case 33: log::info("edit: after undo x = {:.2f}", worldPos(player).x); m_commands.redo(); break;
+    case 34: log::info("edit: after redo x = {:.2f}", worldPos(player).x); key(ImGuiKey_E, true); break;
+    case 35: key(ImGuiKey_E, false); break;
+    case 36: { // grab the rotate ring at its right side (64 points from the center)
+        const math::vec3 p = worldPos(player);
+        const math::vec2 s = m_camera2D.worldToScreen({p.x, p.y}, m_ctx.viewportSize, m_ctx.framebufferScale);
+        gizmo = {m_ctx.viewportPos.x + s.x, m_ctx.viewportPos.y + s.y};
+        io.AddMousePosEvent(gizmo.x + 64.0f, gizmo.y);
+        break;
+    }
+    case 37: down(); break;
+    case 38: io.AddMousePosEvent(gizmo.x + 45.0f, gizmo.y - 45.0f); break;
+    case 39: io.AddMousePosEvent(gizmo.x, gizmo.y - 64.0f); break;
+    case 40: up(); break;
+    case 41: {
+        const math::vec3 e = math::toEuler(m_scene.get(player)->transform.rotation);
+        log::info("edit: tool {} rotated Player z = {:.1f} deg", m_ctx.activeTool, math::degrees(e.z));
+        m_ctx.activeTool = 1;
+        break;
+    }
+    case 43: {
+        const usize n = m_scene.size();
+        m_commands.duplicateSelected();
+        log::info("edit: duplicate -> '{}' ({} -> {} entities)", name(), n, m_scene.size());
+        m_commands.deleteSelected();
+        log::info("edit: delete -> {} entities, selection '{}'", m_scene.size(), name());
+        m_ctx.selected = player;
+        m_commands.copySelected();
+        m_commands.paste(scene::kNoEntity);
+        log::info("edit: paste -> '{}' at root, {} entities", name(), m_scene.size());
+        break;
+    }
+    case 45: m_ctx.dimension = 0; m_scene.applyMainCamera(m_camera); break;
+    case 47: at3D(worldPos(find("Cube"))); break;
+    case 48: down(); break;
+    case 49: up(); break;
+    case 50: log::info("edit: 3D click selected '{}'", name()); break;
+    case 52: { // drag the X arrow halfway along
+        const math::vec3 o = worldPos(find("Cube"));
+        start = o;
+        const float len = math::length(o - m_camera.position) * 0.24f;
+        at3D(o + math::vec3{len * 0.6f, 0.0f, 0.0f});
+        break;
+    }
+    case 53: down(); break;
+    case 54: case 55: case 56: {
+        const float len = math::length(start - m_camera.position) * 0.24f;
+        at3D(start + math::vec3{len * (0.6f + 0.3f * static_cast<float>(frame - 53)), 0.0f, 0.0f});
+        break;
+    }
+    case 57: up(); break;
+    case 58: {
+        const math::vec3 p = worldPos(find("Cube"));
+        log::info("edit: X drag moved Cube ({:.2f}, {:.2f}, {:.2f}) -> ({:.2f}, {:.2f}, {:.2f})", start.x, start.y, start.z,
+                  p.x, p.y, p.z);
+        break;
+    }
+    case 60: io.AddMousePosEvent(m_ctx.viewportPos.x + 20.0f, m_ctx.viewportPos.y + m_ctx.viewportSize.y * 0.5f); break;
+    case 61: down(); break;
+    case 62: up(); break;
+    case 63: log::info("edit: click on empty space -> '{}'", name()); break;
+    default: break;
     }
 }
 

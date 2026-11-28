@@ -11,6 +11,7 @@
 #include <ayana/render/Renderer.h>
 #include <ayana/render/TextureCache.h>
 #include <ayana/rhi/Device.h>
+#include <ayana/platform/Platform.h>
 #include <ayana/scene/Scene.h>
 
 #include <functional>
@@ -18,12 +19,21 @@
 
 namespace ayana::editor {
 
+class EditorCommands;
+
+// Drag and drop payload types.
+inline constexpr const char* kPayloadEntity = "AYANA_ENTITY"; // scene::EntityId
+inline constexpr const char* kPayloadAsset = "AYANA_ASSET";   // asset path (chars, no terminator)
+
 enum TileTool : int { kTileSelect = 0, kTileBrush, kTileRect, kTileFill, kTileErase, kTilePick };
 
 // State shared between the editor shell and its panels.
 struct EditorContext {
     scene::Scene* scene = nullptr;
     scene::EntityId selected = scene::kNoEntity;
+    EditorCommands* commands = nullptr; // scene edits + undo (EditorCommands.h)
+    bool findRequest = false;           // Edit > Find in Scene: focus the Hierarchy filter
+    bool renameRequest = false;         // F2 / context menu: rename the selection in the Hierarchy
 
     rhi::Device* device = nullptr;
     render::Renderer* renderer = nullptr;
@@ -68,6 +78,11 @@ struct EditorContext {
     std::string sceneFile = "Main.scene";
     std::string targetLabel; // e.g. "macOS · Metal"
 
+    // Create menu items (Create menu, Hierarchy "+" and context menu); `asChild`
+    // parents new objects to the selection.
+    std::function<std::vector<platform::MenuItem>(bool asChild)> createMenu;
+
+    std::function<void()> frameSelected;
     std::function<void(ThemeMode)> setTheme;
     std::function<void()> resetLayout;
     std::function<void()> requestQuit;

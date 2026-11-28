@@ -13,6 +13,8 @@
 #include <ayana/render/Screenshot.h>
 #include <ayana/render/TextureCache.h>
 #include <ayana/rhi/Device.h>
+#include "EditorCommands.h"
+
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scene/Scene.h>
 
@@ -44,6 +46,7 @@ struct EditorOptions {
     bool debugDockSizes = false;         // --debug-dock-sizes: stress the panel limits, log sizes at exit
     bool debugPlay = false;              // --debug-play: Play, let crates fall, Stop, log positions
     bool play = false;                   // --play: enter Play mode on startup (for screenshots)
+    bool debugEdit = false;              // --debug-edit: scripted picking, gizmo drags, undo, edit commands
 
     static EditorOptions parse(int argc, char** argv);
 };
@@ -80,12 +83,15 @@ private:
     void logDockSizes() const;
     void debugDragSplitter(u64 frame);
     void debugPlay(u64 frame);
+    void debugEdit(u64 frame);
     void debugPaint(u64 frame);
     void applyTheme(ThemeMode mode);
     std::vector<platform::MenuItem> buildMenuModel();
     void drawImGuiMenus();
     void dispatchMenuShortcuts();
     void frameSelected();
+    void newScene();
+    std::vector<platform::MenuItem> createMenuItems(bool asChildOfSelection);
     void showAbout();
     void loadSettings();
     void saveSettings() const;
@@ -117,6 +123,7 @@ private:
     platform::InputState m_input;
     FrameTimer m_timer;
     EditorContext m_ctx;
+    EditorCommands m_commands{m_ctx};
 
     std::vector<std::unique_ptr<Panel>> m_panels;
     SceneViewPanel* m_sceneView = nullptr;

@@ -303,6 +303,15 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
         return;
     }
 
+    // Files drag into the Scene view, the Hierarchy and Inspector asset fields.
+    auto dragSource = [&](const AssetInfo& a) {
+        if (a.type == AssetType::Folder) return;
+        if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) {
+            ImGui::SetDragDropPayload(kPayloadAsset, a.path.data(), a.path.size());
+            ImGui::TextUnformatted(a.path.c_str());
+            ImGui::EndDragDropSource();
+        }
+    };
     auto open = [&](const AssetInfo& a) {
         if (a.type == AssetType::Folder) {
             m_folder = a.path;
@@ -324,6 +333,7 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
             const bool hovered = ImGui::IsItemHovered();
             if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) open(*a);
             if (hovered) ImGui::SetTooltip("%s", a->path.c_str());
+            dragSource(*a);
             ImGui::PopID();
             const bool sel = m_selected == a->path;
             if (sel) dl->AddRectFilled(p, {p.x + w, p.y + rh}, c.bgSelected.u32(), m.radiusInput);
@@ -370,6 +380,7 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
                 ImGui::SetTooltip("%s", a->path.c_str());
             }
         }
+        dragSource(*a);
         ImGui::PopID();
         if (dbl) open(*a);
     }

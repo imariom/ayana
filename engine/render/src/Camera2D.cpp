@@ -70,10 +70,13 @@ bool Camera2DController::update(Camera2D& cam, const platform::InputState& input
     }
     if (active) {
         vec2 move{};
-        if (input.keyDown(Key::A) || input.keyDown(Key::Left)) move.x -= 1.0f;
-        if (input.keyDown(Key::D) || input.keyDown(Key::Right)) move.x += 1.0f;
-        if (input.keyDown(Key::S) || input.keyDown(Key::Down)) move.y -= 1.0f;
-        if (input.keyDown(Key::W) || input.keyDown(Key::Up)) move.y += 1.0f;
+        // Arrows always pan; WASD only while a pan button is held (as in the 3D
+        // fly camera), so W/E/R stay free for the transform tools.
+        const bool wasd = m_panning;
+        if ((wasd && input.keyDown(Key::A)) || input.keyDown(Key::Left)) move.x -= 1.0f;
+        if ((wasd && input.keyDown(Key::D)) || input.keyDown(Key::Right)) move.x += 1.0f;
+        if ((wasd && input.keyDown(Key::S)) || input.keyDown(Key::Down)) move.y -= 1.0f;
+        if ((wasd && input.keyDown(Key::W)) || input.keyDown(Key::Up)) move.y += 1.0f;
         float speed = keyPanSpeed / pointsPerUnit;
         if (input.keyDown(Key::LeftShift) || input.keyDown(Key::RightShift)) speed *= 3.0f;
         cam.position += move * (speed * dt);

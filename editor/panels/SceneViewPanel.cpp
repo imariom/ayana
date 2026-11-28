@@ -1,5 +1,6 @@
 #include "SceneViewPanel.h"
 
+#include "../app/EditorCommands.h"
 #include "../app/Fonts.h"
 #include "../app/Icons.h"
 #include "../app/Widgets.h"
@@ -65,6 +66,7 @@ void SceneViewPanel::draw(EditorContext& ctx) {
                                ImGuiButtonFlags_MouseButtonMiddle);
     ctx.viewportHovered = ImGui::IsItemHovered();
     m_viewportId = ImGui::GetItemID();
+    handleDrop(ctx, min, {min.x + avail.x, min.y + avail.y});
     if (ctx.viewportHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) ImGui::SetWindowFocus();
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -76,8 +78,12 @@ void SceneViewPanel::draw(EditorContext& ctx) {
     if (ctx.is2D()) {
         if (ctx.showColliders) drawColliders(ctx, min, max);
         handleTileTools(ctx, min, max);
+    } else {
+        drawSceneIcons(ctx, min, max);
     }
-    if (!ctx.is2D() || ctx.tileTool == kTileSelect) drawMoveGizmo(ctx, min, max);
+    handleShortcuts(ctx);
+    const bool gizmoHot = drawTransformGizmo(ctx, min, max);
+    handlePicking(ctx, min, max, gizmoHot);
     drawOverlays(ctx, min, max);
 }
 
@@ -202,18 +208,23 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
             m_painting = false;
         } else if (tool == kTileFill) {
             layer->floodFill(cx, cy, ctx.brushTile, 2);
+            ctx.commands->markEdit();
             m_painting = false;
         }
     }
     if (m_painting && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
         if ((tool == kTileBrush || tool == kTileErase) && (cx != m_lastCell[0] || cy != m_lastCell[1])) {
             layer->set(cx, cy, tool == kTileErase ? scene::TileLayer::kEmpty : ctx.brushTile);
+            ctx.commands->markEdit();
             m_lastCell[0] = cx;
             m_lastCell[1] = cy;
         }
     }
     if (m_painting && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
-        if (tool == kTileRect) layer->fillRect(m_rectStart[0], m_rectStart[1], cx, cy, ctx.brushTile);
+        if (tool == kTileRect) {
+            layer->fillRect(m_rectStart[0], m_rectStart[1], cx, cy, ctx.brushTile);
+            ctx.commands->markEdit();
+        }
         m_painting = false;
     }
 
@@ -243,101 +254,6 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
         for (float t = 0.0f; t < len; t += 6.0f)
             dl->AddLine(ImLerp(a, b, t / len), ImLerp(a, b, ImMin(t + 3.5f, len) / len), outline, 1.5f);
     }
-    dl->PopClipRect();
-}
-
-void SceneViewPanel::drawMoveGizmo(EditorContext& ctx, ImVec2 min, ImVec2 max) {
-    scene::Entity* e = ctx.scene->get(ctx.selected);
-    if (!e || ctx.flying || (ctx.activeTool != 0 && ctx.activeTool != 1)) {
-        m_dragAxis = -1;
-        return;
-    }
-    const ThemeColors& c = colors();
-    const float w = max.x - min.x, h = max.y - min.y;
-    const bool flat = ctx.is2D();
-    const math::mat4 view = flat ? math::mat4::identity() : ctx.camera->view();
-    const math::mat4 viewProj = flat ? ctx.camera2D->viewProj(ctx.viewportWidth, ctx.viewportHeight, ctx.framebufferScale)
-                                     : ctx.camera->projection(w / h) * view;
-    auto toScreen = [&](math::vec3 p, ImVec2& out) {
-        const math::vec4 clip = viewProj * math::vec4(p, 1.0f);
-        if (clip.w <= 1e-4f) return false;
-        out = {min.x + (clip.x / clip.w * 0.5f + 0.5f) * w, min.y + (0.5f - clip.y / clip.w * 0.5f) * h};
-        return true;
-    };
-
-    const math::vec3 origin = math::transformPoint(ctx.scene->worldMatrix(e->id), {0, 0, 0});
-    ImVec2 o;
-    if (!toScreen(origin, o)) return;
-    // Constant on-screen size: 3D scales with the camera distance, 2D with the zoom.
-    const float len = flat ? 64.0f / (ctx.camera2D->screenPixelsPerUnit(ctx.framebufferScale) / ctx.framebufferScale)
-                           : math::length(origin - ctx.camera->position) * 0.24f;
-    const math::vec3 axes[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
-    const ImU32 cols[3] = {c.axisX.u32(), c.axisY.u32(), c.axisZ.u32()};
-    ImVec2 tips[3];
-    bool visible[3];
-    for (int i = 0; i < 3; ++i) visible[i] = toScreen(origin + axes[i] * len, tips[i]);
-    if (flat) visible[2] = false; // no depth axis in 2D
-
-    // Hover: distance from the mouse to each axis segment.
-    const ImVec2 mouse = ImGui::GetIO().MousePos;
-    int hovered = -1;
-    float best = 8.0f;
-    if (m_dragAxis < 0 && ctx.viewportHovered) {
-        for (int i = 0; i < 3; ++i) {
-            if (!visible[i]) continue;
-            const ImVec2 closest = ImLineClosestPoint(o, tips[i], mouse);
-            const float d = ImSqrt(ImLengthSqr(ImVec2(mouse.x - closest.x, mouse.y - closest.y)));
-            if (d < best) {
-                best = d;
-                hovered = i;
-            }
-        }
-    }
-
-    // Drag along the axis: project mouse motion onto the axis' screen direction.
-    if (hovered >= 0 && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-        m_dragAxis = hovered;
-        m_dragStartPos = e->transform.position;
-        m_dragStartMouse = mouse;
-    }
-    if (m_dragAxis >= 0) {
-        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-            m_dragAxis = -1;
-        } else if (visible[m_dragAxis]) {
-            const ImVec2 axisPx{tips[m_dragAxis].x - o.x, tips[m_dragAxis].y - o.y};
-            const float pxLen = ImSqrt(ImLengthSqr(axisPx));
-            if (pxLen > 1.0f) {
-                const ImVec2 dir{axisPx.x / pxLen, axisPx.y / pxLen};
-                const float movedPx = (mouse.x - m_dragStartMouse.x) * dir.x + (mouse.y - m_dragStartMouse.y) * dir.y;
-                e->transform.position = m_dragStartPos + axes[m_dragAxis] * (movedPx / pxLen * len);
-            }
-            ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
-        }
-    }
-
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->PushClipRect(min, max, true);
-    // Draw back-to-front by depth so the nearest axis is on top.
-    int order[3] = {0, 1, 2};
-    float depth[3];
-    for (int i = 0; i < 3; ++i) depth[i] = math::transformDir(view, axes[i]).z;
-    std::sort(order, order + 3, [&](int a, int b) { return depth[a] < depth[b]; });
-    for (int k = 0; k < 3; ++k) {
-        const int i = order[k];
-        if (!visible[i]) continue;
-        const bool hot = i == hovered || i == m_dragAxis;
-        const ImU32 col = hot ? c.gizmoCenter.u32() : cols[i];
-        const ImVec2 d{tips[i].x - o.x, tips[i].y - o.y};
-        const float l = ImSqrt(ImLengthSqr(d));
-        if (l < 4.0f) continue;
-        const ImVec2 u{d.x / l, d.y / l}, n{-u.y, u.x};
-        const float head = 12.0f, half = 6.0f;
-        const ImVec2 base{tips[i].x - u.x * head, tips[i].y - u.y * head};
-        dl->AddLine(o, base, col, 3.0f);
-        dl->AddTriangleFilled(tips[i], {base.x + n.x * half, base.y + n.y * half}, {base.x - n.x * half, base.y - n.y * half},
-                              col);
-    }
-    dl->AddCircleFilled(o, 7.0f, c.gizmoCenter.u32(), 24);
     dl->PopClipRect();
 }
 

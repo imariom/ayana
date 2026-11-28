@@ -1,5 +1,6 @@
 #include "InspectorPanel.h"
 
+#include "../app/EditorCommands.h"
 #include "../app/Fonts.h"
 #include "../app/Icons.h"
 #include "../app/Widgets.h"
@@ -29,7 +30,7 @@ void sectionDivider() {
 
 // Collapsible component header: chevron, optional enable checkbox, icon, title, badge, trailing icon.
 bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyph, ImU32 iconColor, const char* title,
-                     const char* badge, ImU32 badgeColor, const char* trailingIcon) {
+                     const char* badge, ImU32 badgeColor, const char* trailingIcon, bool* removeRequested = nullptr) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     ImGui::PushID(id);
@@ -69,7 +70,12 @@ bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyp
     if (ImGui::InvisibleButton("##title", {ImMax(1.0f, w - (restX - pos.x) - 32.0f), h})) open = !open;
     if (trailingIcon) {
         ImGui::SetCursorScreenPos({pos.x + w - m.iconButton, cy - m.iconButton * 0.5f});
-        ui::iconButton("##more", trailingIcon, m.iconButton, "More");
+        if (ui::iconButton("##more", trailingIcon, m.iconButton, "More")) ImGui::OpenPopup("##componentMenu");
+        if (ImGui::BeginPopup("##componentMenu")) {
+            if (ImGui::MenuItem("Remove Component", nullptr, false, removeRequested != nullptr) && removeRequested)
+                *removeRequested = true;
+            ImGui::EndPopup();
+        }
     }
     ImGui::SetCursorScreenPos({pos.x, pos.y + h});
     ImGui::Dummy({0, 0});
@@ -190,6 +196,50 @@ bool comboField(const char* id, const char* value, float width) {
     return open;
 }
 
+// An asset reference: a combo listing the project's assets of `type`, and a
+// drop target for assets dragged from the Assets panel. Returns true on change.
+bool assetField(EditorContext& ctx, const char* label, std::string& path, assets::AssetType type) {
+    const ThemeMetrics& m = metrics();
+    ImGui::PushID(label);
+    propertyLabel(label);
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {10.0f, (m.inputHeight - m.fontUi) * 0.5f});
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, m.radiusInput + 1.0f);
+    ImGui::PushStyleColor(ImGuiCol_Border, colors().borderControl.u32());
+    bool changed = false;
+    if (ImGui::BeginCombo("##asset", path.empty() ? "None" : path.c_str(), ImGuiComboFlags_HeightLarge)) {
+        if (ImGui::Selectable("None", path.empty()) && !path.empty()) {
+            path.clear();
+            changed = true;
+        }
+        if (ctx.assets)
+            for (const assets::AssetInfo* a : ctx.assets->all()) {
+                if (a->type != type) continue;
+                if (ImGui::Selectable(a->path.c_str(), a->path == path) && a->path != path) {
+                    path = a->path;
+                    changed = true;
+                }
+            }
+        ImGui::EndCombo();
+    }
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(2);
+    if (ImGui::BeginDragDropTarget()) {
+        if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kPayloadAsset)) {
+            const std::string dropped(static_cast<const char*>(p->Data), static_cast<usize>(p->DataSize));
+            const assets::AssetInfo* a = ctx.assets ? ctx.assets->find(dropped) : nullptr;
+            if (a && a->type == type && dropped != path) {
+                path = dropped;
+                changed = true;
+            }
+        }
+        ImGui::EndDragDropTarget();
+    }
+    ImGui::PopID();
+    if (changed) ctx.commands->markEdit();
+    return changed;
+}
+
 } // namespace
 
 InspectorPanel::InspectorPanel() : Panel("Inspector", "Inspector", icons::kBox) {}
@@ -263,6 +313,34 @@ void InspectorPanel::draw(EditorContext& ctx) {
     ImGui::Dummy({0, 6.0f});
     sectionDivider();
 
+    // Enum picker drawn like the other fields; returns true on change.
+    auto choice = [&](const char* label, int& value, std::initializer_list<const char*> names) {
+        ImGui::PushID(label);
+        propertyLabel(label);
+        const ThemeMetrics& mm = metrics();
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {10.0f, (mm.inputHeight - mm.fontUi) * 0.5f});
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, mm.radiusInput);
+        ImGui::PushStyleColor(ImGuiCol_Border, colors().borderControl.u32());
+        const char* current = value >= 0 && value < static_cast<int>(names.size()) ? names.begin()[value] : "?";
+        bool changed = false;
+        if (ImGui::BeginCombo("##c", current)) {
+            int i = 0;
+            for (const char* n : names) {
+                if (ImGui::Selectable(n, i == value) && i != value) {
+                    value = i;
+                    changed = true;
+                }
+                ++i;
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar(2);
+        ImGui::PopID();
+        if (changed) ctx.commands->markEdit();
+        return changed;
+    };
     // --- Transform ---
     static bool transformOpen = true;
     if (componentHeader("transform", transformOpen, nullptr, nullptr, 0, "Transform", nullptr, 0, icons::kCircleHelp)) {
@@ -280,23 +358,31 @@ void InspectorPanel::draw(EditorContext& ctx) {
     if (e->meshRenderer) {
         static bool open = true;
         bool enabled = true;
+        bool remove = false;
         if (componentHeader("mesh", open, &enabled, icons::kBox, c.iconDefault.u32(), "Mesh Renderer", nullptr, 0,
-                            icons::kEllipsisVertical)) {
-            readonlyRow("Mesh", icons::kBox, "Cube");
+                            icons::kEllipsisVertical, &remove)) {
+            int mesh = e->meshRenderer->mesh == render::MeshId::Sphere ? 1 : 0;
+            if (choice("Mesh", mesh, {"Cube", "Sphere"}))
+                e->meshRenderer->mesh = mesh == 1 ? render::MeshId::Sphere : render::MeshId::Cube;
             colorRow("Base Color", e->meshRenderer->material.baseColor);
             floatRow("Metallic", e->meshRenderer->material.metallic, 0.01f, 0.0f, 1.0f, "%.2f");
             floatRow("Roughness", e->meshRenderer->material.roughness, 0.01f, 0.04f, 1.0f, "%.2f");
             ImGui::Dummy({0, 4.0f});
         }
         sectionDivider();
+        if (remove) {
+            e->meshRenderer.reset();
+            ctx.commands->markEdit();
+        }
     }
     if (e->sprite) {
         static bool open = true;
         bool enabled = true;
+        bool remove = false;
         scene::SpriteRenderer& sr = *e->sprite;
         if (componentHeader("sprite", open, &enabled, icons::kSquare, c.iconDefault.u32(), "Sprite Renderer", nullptr, 0,
-                            icons::kEllipsisVertical)) {
-            readonlyRow("Texture", icons::kSquare, sr.texture.c_str());
+                            icons::kEllipsisVertical, &remove)) {
+            assetField(ctx, "Texture", sr.texture, assets::AssetType::Texture);
             auto intRow = [&](const char* label, i32& v, i32 lo, i32 hi) {
                 float f = static_cast<float>(v);
                 if (floatRow(label, f, 0.1f, static_cast<float>(lo), static_cast<float>(hi), "%.0f"))
@@ -323,14 +409,25 @@ void InspectorPanel::draw(EditorContext& ctx) {
             ImGui::Dummy({0, 4.0f});
         }
         sectionDivider();
+        if (remove) {
+            e->sprite.reset();
+            ctx.commands->markEdit();
+        }
     }
     if (e->tilemap) {
         static bool open = true;
         bool enabled = true;
+        bool remove = false;
         scene::Tilemap& tm = *e->tilemap;
         if (componentHeader("tilemap", open, &enabled, icons::kGrid2x2, c.iconTerrain.u32(), "Tilemap", nullptr, 0,
-                            icons::kEllipsisVertical)) {
-            readonlyRow("Tileset", icons::kSquare, tm.tileset.c_str());
+                            icons::kEllipsisVertical, &remove)) {
+            if (assetField(ctx, "Tileset", tm.tileset, assets::AssetType::Texture) && ctx.textures) {
+                // 16 px tiles (the sample art); per-tileset tile size arrives with tileset assets.
+                if (const render::CachedTexture* t = ctx.textures->get(tm.tileset); t && !t->failed) {
+                    tm.columns = std::max<i32>(1, static_cast<i32>(t->width / 16));
+                    tm.rows = std::max<i32>(1, static_cast<i32>(t->height / 16));
+                }
+            }
             const std::string grid = std::to_string(tm.columns) + " × " + std::to_string(tm.rows) + " tiles";
             readonlyRow("Grid", icons::kGrid2x2, grid.c_str());
 
@@ -409,40 +506,18 @@ void InspectorPanel::draw(EditorContext& ctx) {
             ImGui::Dummy({0, 4.0f});
         }
         sectionDivider();
-    }
-    // Enum picker drawn like the other fields; returns true on change.
-    auto choice = [&](const char* label, int& value, std::initializer_list<const char*> names) {
-        ImGui::PushID(label);
-        propertyLabel(label);
-        const ThemeMetrics& mm = metrics();
-        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {10.0f, (mm.inputHeight - mm.fontUi) * 0.5f});
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, mm.radiusInput);
-        ImGui::PushStyleColor(ImGuiCol_Border, colors().borderControl.u32());
-        const char* current = value >= 0 && value < static_cast<int>(names.size()) ? names.begin()[value] : "?";
-        bool changed = false;
-        if (ImGui::BeginCombo("##c", current)) {
-            int i = 0;
-            for (const char* n : names) {
-                if (ImGui::Selectable(n, i == value)) {
-                    value = i;
-                    changed = true;
-                }
-                ++i;
-            }
-            ImGui::EndCombo();
+        if (remove) {
+            e->tilemap.reset();
+            ctx.commands->markEdit();
         }
-        ImGui::PopStyleColor();
-        ImGui::PopStyleVar(2);
-        ImGui::PopID();
-        return changed;
-    };
+    }
     if (e->rigidBody2D) {
         static bool open = true;
         bool enabled = true;
+        bool remove = false;
         scene::RigidBody2D& rb = *e->rigidBody2D;
         if (componentHeader("rigidbody2d", open, &enabled, icons::kActivity, c.iconDefault.u32(), "Rigidbody 2D", nullptr,
-                            0, icons::kEllipsisVertical)) {
+                            0, icons::kEllipsisVertical, &remove)) {
             int type = static_cast<int>(rb.type);
             if (choice("Body Type", type, {"Static", "Kinematic", "Dynamic"}))
                 rb.type = static_cast<physics::BodyType>(type);
@@ -453,13 +528,18 @@ void InspectorPanel::draw(EditorContext& ctx) {
             ImGui::Dummy({0, 4.0f});
         }
         sectionDivider();
+        if (remove) {
+            e->rigidBody2D.reset();
+            ctx.commands->markEdit();
+        }
     }
     if (e->collider2D) {
         static bool open = true;
         bool enabled = true;
+        bool remove = false;
         scene::Collider2D& col = *e->collider2D;
         if (componentHeader("collider2d", open, &enabled, icons::kShield, c.iconDefault.u32(),
-                            col.sensor ? "Trigger 2D" : "Collider 2D", nullptr, 0, icons::kEllipsisVertical)) {
+                            col.sensor ? "Trigger 2D" : "Collider 2D", nullptr, 0, icons::kEllipsisVertical, &remove)) {
             int shape = static_cast<int>(col.shape);
             if (choice("Shape", shape, {"Box", "Circle", "Capsule"})) col.shape = static_cast<scene::ColliderShape2D>(shape);
             if (col.shape == scene::ColliderShape2D::Circle) {
@@ -478,45 +558,99 @@ void InspectorPanel::draw(EditorContext& ctx) {
             ImGui::Dummy({0, 4.0f});
         }
         sectionDivider();
+        if (remove) {
+            e->collider2D.reset();
+            ctx.commands->markEdit();
+        }
     }
     if (e->light) {
         static bool open = true;
         bool enabled = true;
+        bool remove = false;
         if (componentHeader("light", open, &enabled, icons::kSun, c.iconLight.u32(), "Directional Light", nullptr, 0,
-                            icons::kEllipsisVertical)) {
+                            icons::kEllipsisVertical, &remove)) {
             colorRow("Color", e->light->color);
             floatRow("Intensity", e->light->intensity, 0.02f, 0.0f, 20.0f, "%.2f");
             ImGui::Dummy({0, 4.0f});
         }
         sectionDivider();
+        if (remove) {
+            e->light.reset();
+            ctx.commands->markEdit();
+        }
     }
     if (e->camera) {
         static bool open = true;
         bool enabled = true;
+        bool remove = false;
         if (componentHeader("camera", open, &enabled, icons::kVideo, c.iconCamera.u32(), "Camera", nullptr, 0,
-                            icons::kEllipsisVertical)) {
+                            icons::kEllipsisVertical, &remove)) {
             floatRow("Field of View", e->camera->fovYDegrees, 0.2f, 10.0f, 150.0f, "%.1f");
             floatRow("Near", e->camera->nearPlane, 0.01f, 0.01f, 10.0f, "%.2f");
             floatRow("Far", e->camera->farPlane, 1.0f, 1.0f, 10000.0f, "%.0f");
             ImGui::Dummy({0, 4.0f});
         }
         sectionDivider();
+        if (remove) {
+            e->camera.reset();
+            ctx.commands->markEdit();
+        }
     }
     if (e->rotator) {
         static bool open = true;
         bool enabled = true;
+        bool remove = false;
         if (componentHeader("rotator", open, &enabled, nullptr, 0, "Rotator", "C++", c.iconCpp.u32(),
-                            icons::kEllipsisVertical)) {
+                            icons::kEllipsisVertical, &remove)) {
             vec3Row("Axis", e->rotator->axis, 0.01f, "%.2f");
             floatRow("Speed (°/s)", e->rotator->degreesPerSecond, 0.5f, -720.0f, 720.0f, "%.1f");
             ImGui::Dummy({0, 4.0f});
         }
         sectionDivider();
+        if (remove) {
+            e->rotator.reset();
+            ctx.commands->markEdit();
+        }
     }
 
     ImGui::Dummy({0, 6.0f});
     if (ui::dashedButton("##addcomp", icons::kPlus, "Add Component", m.fieldHeight + 10.0f))
-        log::info("Adding components arrives with the ECS and reflection (M2)");
+        ImGui::OpenPopup("##addComponent");
+    ImGui::SetNextWindowSizeConstraints({ImGui::GetItemRectSize().x, 0.0f}, {FLT_MAX, FLT_MAX});
+    if (ImGui::BeginPopup("##addComponent")) {
+        bool added = false;
+        auto add = [&](const char* label, bool present) { return ImGui::MenuItem(label, nullptr, false, !present); };
+        ImGui::TextDisabled("Rendering");
+        if (add("Mesh Renderer", e->meshRenderer.has_value())) { e->meshRenderer = scene::MeshRenderer{}; added = true; }
+        if (add("Sprite Renderer", e->sprite.has_value())) { e->sprite = scene::SpriteRenderer{}; added = true; }
+        if (add("Tilemap", e->tilemap.has_value())) {
+            scene::Tilemap tm;
+            tm.layers.push_back({});
+            tm.layers.back().name = "Ground";
+            e->tilemap = std::move(tm);
+            added = true;
+        }
+        if (add("Directional Light", e->light.has_value())) { e->light = scene::Light{}; added = true; }
+        if (add("Camera", e->camera.has_value())) { e->camera = scene::CameraComponent{}; added = true; }
+        ImGui::Separator();
+        ImGui::TextDisabled("Physics 2D");
+        if (add("Rigidbody 2D", e->rigidBody2D.has_value())) { e->rigidBody2D = scene::RigidBody2D{}; added = true; }
+        for (auto [label, shape] : {std::pair{"Box Collider 2D", scene::ColliderShape2D::Box},
+                                    std::pair{"Circle Collider 2D", scene::ColliderShape2D::Circle},
+                                    std::pair{"Capsule Collider 2D", scene::ColliderShape2D::Capsule}}) {
+            if (add(label, e->collider2D.has_value())) {
+                scene::Collider2D col;
+                col.shape = shape;
+                e->collider2D = col;
+                added = true;
+            }
+        }
+        ImGui::Separator();
+        ImGui::TextDisabled("Behaviour");
+        if (add("Rotator", e->rotator.has_value())) { e->rotator = scene::Rotator{}; added = true; }
+        if (added) ctx.commands->markEdit();
+        ImGui::EndPopup();
+    }
     ImGui::PopID();
 }
 

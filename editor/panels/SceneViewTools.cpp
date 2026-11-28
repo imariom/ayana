@@ -1,0 +1,584 @@
+// Scene view interaction: picking, the Move / Rotate / Scale gizmo, dragging
+// objects in 2D, asset drops and the camera / light icons.
+
+#include "SceneViewPanel.h"
+
+#include "../app/EditorCommands.h"
+#include "../app/Fonts.h"
+#include "../app/Icons.h"
+#include "../app/Widgets.h"
+#include "HierarchyPanel.h"
+
+#include <ayana/core/Log.h>
+
+#include <imgui_internal.h>
+
+#include <algorithm>
+#include <cmath>
+#include <optional>
+
+namespace ayana::editor {
+
+using math::mat4;
+using math::quat;
+using math::vec2;
+using math::vec3;
+
+namespace {
+
+constexpr float kSnapMove = 0.5f;
+constexpr float kSnapAngle = math::kPi / 12.0f; // 15 degrees
+constexpr float kSnapScale = 0.1f;
+
+enum Tool : int { kSelect = 0, kMove = 1, kRotate = 2, kScale = 3, kRect = 4 };
+
+struct ViewInfo {
+    ImVec2 min, max;
+    float w = 1, h = 1;
+    bool flat = false;
+    mat4 view, viewProj;
+
+    bool toScreen(vec3 p, ImVec2& out) const {
+        const math::vec4 clip = viewProj * math::vec4(p, 1.0f);
+        if (clip.w <= 1e-4f) return false;
+        out = {min.x + (clip.x / clip.w * 0.5f + 0.5f) * w, min.y + (0.5f - clip.y / clip.w * 0.5f) * h};
+        return true;
+    }
+};
+
+ViewInfo makeView(const EditorContext& ctx, ImVec2 min, ImVec2 max) {
+    ViewInfo v;
+    v.min = min;
+    v.max = max;
+    v.w = max.x - min.x;
+    v.h = max.y - min.y;
+    v.flat = ctx.is2D();
+    v.view = v.flat ? mat4::identity() : ctx.camera->view();
+    v.viewProj = v.flat ? ctx.camera2D->viewProj(ctx.viewportWidth, ctx.viewportHeight, ctx.framebufferScale)
+                        : ctx.camera->projection(v.w / v.h) * v.view;
+    return v;
+}
+
+struct Ray {
+    vec3 origin, dir;
+};
+
+// 3D ray through a screen point.
+Ray mouseRay(const EditorContext& ctx, const ViewInfo& v, ImVec2 mouse) {
+    const float nx = (mouse.x - v.min.x) / v.w * 2.0f - 1.0f;
+    const float ny = 1.0f - (mouse.y - v.min.y) / v.h * 2.0f;
+    const mat4 inv = math::inverse(v.viewProj);
+    const math::vec4 p = inv * math::vec4(nx, ny, 0.5f, 1.0f); // reverse-Z: any depth in (0, 1]
+    const vec3 world{p.x / p.w, p.y / p.w, p.z / p.w};
+    return {ctx.camera->position, math::normalize(world - ctx.camera->position)};
+}
+
+std::optional<float> rayPlane(const Ray& r, vec3 point, vec3 normal) {
+    const float d = math::dot(r.dir, normal);
+    if (std::abs(d) < 1e-6f) return std::nullopt;
+    const float t = math::dot(point - r.origin, normal) / d;
+    if (t < 0.0f) return std::nullopt;
+    return t;
+}
+
+vec2 mouseWorld2D(const EditorContext& ctx, const ViewInfo& v, ImVec2 mouse) {
+    return ctx.camera2D->screenToWorld({mouse.x - v.min.x, mouse.y - v.min.y}, {v.w, v.h}, ctx.framebufferScale);
+}
+
+mat4 parentWorld(const scene::Scene& s, const scene::Entity& e) {
+    return e.parent != scene::kNoEntity ? s.worldMatrix(e.parent) : mat4::identity();
+}
+
+quat rotationOf(const mat4& m) {
+    const vec3 x = m.cols[0].xyz(), y = m.cols[1].xyz(), z = m.cols[2].xyz();
+    const float lx = math::length(x), ly = math::length(y), lz = math::length(z);
+    if (lx < 1e-6f || ly < 1e-6f || lz < 1e-6f) return {};
+    return quat::fromBasis(x / lx, y / ly, z / lz);
+}
+
+void setWorldPosition(scene::Scene& s, scene::Entity& e, vec3 world) {
+    e.transform.position = math::transformPoint(math::inverse(parentWorld(s, e)), world);
+}
+
+float snap(float v, float step) { return std::round(v / step) * step; }
+
+float wrapAngle(float a) {
+    while (a > math::kPi) a -= 2.0f * math::kPi;
+    while (a < -math::kPi) a += 2.0f * math::kPi;
+    return a;
+}
+
+float distToSegment(ImVec2 p, ImVec2 a, ImVec2 b) {
+    const ImVec2 c = ImLineClosestPoint(a, b, p);
+    return ImSqrt(ImLengthSqr(ImVec2(p.x - c.x, p.y - c.y)));
+}
+
+// World-space quad of a sprite (center, half extents, rotation), as drawn by Scene::buildRenderWorld.
+struct SpriteQuad {
+    vec3 center;
+    vec2 half;
+    float angle = 0;
+};
+
+std::optional<SpriteQuad> spriteQuad(const EditorContext& ctx, const scene::Entity& e) {
+    if (!e.sprite || !ctx.textures) return std::nullopt;
+    const render::CachedTexture* tex = ctx.textures->get(e.sprite->texture);
+    if (!tex || tex->failed) return std::nullopt;
+    const mat4 w = ctx.scene->worldMatrix(e.id);
+    const float fw = static_cast<float>(tex->width) / static_cast<float>(std::max(1, e.sprite->columns));
+    const float fh = static_cast<float>(tex->height) / static_cast<float>(std::max(1, e.sprite->rows));
+    const vec2 scale{math::length(w.cols[0].xyz()), math::length(w.cols[1].xyz())};
+    return SpriteQuad{w.cols[3].xyz(),
+                      {fw / e.sprite->pixelsPerUnit * scale.x * 0.5f, fh / e.sprite->pixelsPerUnit * scale.y * 0.5f},
+                      std::atan2(w.cols[0].y, w.cols[0].x)};
+}
+
+bool quadContains(const SpriteQuad& q, vec2 p) {
+    const float c = std::cos(-q.angle), s = std::sin(-q.angle);
+    const vec2 d{p.x - q.center.x, p.y - q.center.y};
+    const vec2 local{d.x * c - d.y * s, d.x * s + d.y * c};
+    return std::abs(local.x) <= q.half.x && std::abs(local.y) <= q.half.y;
+}
+
+// Highest visible tile layer order at a world point, if any tile is there.
+std::optional<i32> tileOrderAt(const scene::Scene& s, const scene::Entity& e, vec2 p) {
+    if (!e.tilemap) return std::nullopt;
+    const mat4 w = s.worldMatrix(e.id);
+    const vec2 scale{math::length(w.cols[0].xyz()), math::length(w.cols[1].xyz())};
+    if (scale.x < 1e-6f || scale.y < 1e-6f) return std::nullopt;
+    const i32 cx = static_cast<i32>(std::floor((p.x - w.cols[3].x) / scale.x));
+    const i32 cy = static_cast<i32>(std::floor((p.y - w.cols[3].y) / scale.y));
+    std::optional<i32> best;
+    for (const scene::TileLayer& layer : e.tilemap->layers)
+        if (layer.visible && layer.get(cx, cy) != scene::TileLayer::kEmpty && (!best || layer.order > *best))
+            best = layer.order;
+    return best;
+}
+
+bool hasIcon(const scene::Entity& e) { return e.camera || e.light; }
+
+} // namespace
+
+// --- Shortcuts --------------------------------------------------------------------
+
+void SceneViewPanel::handleShortcuts(EditorContext& ctx) {
+    const ImGuiIO& io = ImGui::GetIO();
+    if (io.WantTextInput || ctx.flying || io.KeyCtrl || io.KeySuper || io.KeyAlt) return;
+    if (ImGui::IsMouseDown(ImGuiMouseButton_Right) || ImGui::IsMouseDown(ImGuiMouseButton_Middle)) return;
+    const std::pair<ImGuiKey, int> keys[] = {
+        {ImGuiKey_Q, kSelect}, {ImGuiKey_W, kMove}, {ImGuiKey_E, kRotate}, {ImGuiKey_R, kScale}, {ImGuiKey_T, kRect}};
+    for (auto [key, tool] : keys) {
+        if (!ImGui::IsKeyPressed(key, false)) continue;
+        ctx.activeTool = tool;
+        if (ctx.is2D()) ctx.tileTool = kTileSelect; // the gizmo shows with the 2D Select tool
+    }
+    if (ctx.viewportHovered && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) ctx.selected = scene::kNoEntity;
+}
+
+// --- Picking ----------------------------------------------------------------------
+
+scene::EntityId SceneViewPanel::pick(EditorContext& ctx, ImVec2 min, ImVec2 max, ImVec2 mouse) const {
+    const scene::Scene& s = *ctx.scene;
+    const ViewInfo v = makeView(ctx, min, max);
+    scene::EntityId best = scene::kNoEntity;
+
+    if (v.flat) {
+        // 2D: the topmost thing under the cursor (draw order, later entities on ties).
+        const vec2 p = mouseWorld2D(ctx, v, mouse);
+        i32 bestOrder = INT32_MIN;
+        auto consider = [&](scene::EntityId id, i32 order) {
+            if (order >= bestOrder) {
+                bestOrder = order;
+                best = id;
+            }
+        };
+        for (const scene::Entity& e : s.entities()) {
+            if (!s.isActiveInHierarchy(e.id)) continue;
+            if (const auto q = spriteQuad(ctx, e); q && quadContains(*q, p)) consider(e.id, e.sprite->order);
+            if (const auto order = tileOrderAt(s, e, p)) consider(e.id, *order);
+            if (e.collider2D && !e.sprite) { // collider-only objects (e.g. triggers)
+                const mat4 w = s.worldMatrix(e.id);
+                const vec2 scale{math::length(w.cols[0].xyz()), math::length(w.cols[1].xyz())};
+                const scene::Collider2D& c = *e.collider2D;
+                const vec2 half = c.shape == scene::ColliderShape2D::Circle
+                                      ? vec2{c.radius * scale.x, c.radius * scale.y}
+                                      : vec2{c.size.x * scale.x * 0.5f, c.size.y * scale.y * 0.5f};
+                const SpriteQuad q{{w.cols[3].x + c.offset.x * scale.x, w.cols[3].y + c.offset.y * scale.y, 0.0f}, half,
+                                   std::atan2(w.cols[0].y, w.cols[0].x)};
+                if (quadContains(q, p)) consider(e.id, INT32_MAX - 1);
+            }
+        }
+        return best;
+    }
+
+    // 3D: camera / light icons first, then the nearest surface along the mouse ray.
+    float bestPx = 14.0f;
+    for (const scene::Entity& e : s.entities()) {
+        if (!hasIcon(e) || !s.isActiveInHierarchy(e.id)) continue;
+        ImVec2 sp;
+        if (!v.toScreen(s.worldMatrix(e.id).cols[3].xyz(), sp)) continue;
+        const float d = ImSqrt(ImLengthSqr(ImVec2(sp.x - mouse.x, sp.y - mouse.y)));
+        if (d < bestPx) {
+            bestPx = d;
+            best = e.id;
+        }
+    }
+    if (best != scene::kNoEntity) return best;
+
+    const Ray ray = mouseRay(ctx, v, mouse);
+    float bestT = FLT_MAX;
+    for (const scene::Entity& e : s.entities()) {
+        if (!s.isActiveInHierarchy(e.id)) continue;
+        const mat4 w = s.worldMatrix(e.id);
+        if (e.meshRenderer) {
+            // Ray in the mesh's local space (unit cube / sphere of radius 0.5).
+            const mat4 inv = math::inverse(w);
+            const vec3 o = math::transformPoint(inv, ray.origin);
+            const vec3 d = math::transformDir(inv, ray.dir);
+            std::optional<float> hit;
+            if (e.meshRenderer->mesh == render::MeshId::Sphere) {
+                const float a = math::dot(d, d), b = math::dot(o, d), c = math::dot(o, o) - 0.25f;
+                const float disc = b * b - a * c;
+                if (disc >= 0.0f) {
+                    const float t = (-b - std::sqrt(disc)) / a;
+                    if (t > 0.0f) hit = t;
+                }
+            } else {
+                float t0 = 0.0f, t1 = FLT_MAX;
+                bool ok = true;
+                for (int i = 0; i < 3 && ok; ++i) {
+                    if (std::abs(d[i]) < 1e-8f) {
+                        ok = std::abs(o[i]) <= 0.5f;
+                        continue;
+                    }
+                    float a = (-0.5f - o[i]) / d[i], b = (0.5f - o[i]) / d[i];
+                    if (a > b) std::swap(a, b);
+                    t0 = std::max(t0, a);
+                    t1 = std::min(t1, b);
+                    ok = t0 <= t1;
+                }
+                if (ok) hit = t0;
+            }
+            if (hit && *hit < bestT) {
+                bestT = *hit;
+                best = e.id;
+            }
+        }
+        // Sprites and tilemaps lie in their z plane.
+        if (e.sprite || e.tilemap) {
+            const auto t = rayPlane(ray, w.cols[3].xyz(), {0.0f, 0.0f, 1.0f});
+            if (!t || *t >= bestT) continue;
+            const vec3 p = ray.origin + ray.dir * *t;
+            const auto q = spriteQuad(ctx, e);
+            if ((q && quadContains(*q, {p.x, p.y})) || tileOrderAt(s, e, {p.x, p.y})) {
+                bestT = *t - 1e-4f; // sprites in front of their tilemap on ties
+                best = e.id;
+            }
+        }
+    }
+    return best;
+}
+
+void SceneViewPanel::handlePicking(EditorContext& ctx, ImVec2 min, ImVec2 max, bool gizmoHot) {
+    const bool flat = ctx.is2D();
+    if (flat && ctx.tileTool != kTileSelect) {
+        m_freeDrag = false;
+        return;
+    }
+    const bool overViewport = ctx.viewportHovered && GImGui->HoveredId == m_viewportId;
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    const ViewInfo v = makeView(ctx, min, max);
+    if (!gizmoHot && overViewport && !ctx.flying && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        ctx.selected = pick(ctx, min, max, mouse);
+        m_freeDrag = false;
+        // 2D: dragging the picked object moves it (tilemaps stay put: they are usually the level).
+        if (const scene::Entity* e = ctx.scene->get(ctx.selected); flat && e && !e->tilemap) {
+            const mat4 w = ctx.scene->worldMatrix(e->id);
+            m_freeDrag = true;
+            m_freeOffset = mouseWorld2D(ctx, v, mouse) - vec2{w.cols[3].x, w.cols[3].y};
+        }
+    }
+    if (!m_freeDrag) return;
+    scene::Entity* e = ctx.scene->get(ctx.selected);
+    if (!e || !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+        m_freeDrag = false;
+        return;
+    }
+    if (!ImGui::IsMouseDragging(ImGuiMouseButton_Left, 3.0f)) return;
+    vec2 target = mouseWorld2D(ctx, v, mouse) - m_freeOffset;
+    if (ImGui::GetIO().KeyCtrl) target = {snap(target.x, kSnapMove), snap(target.y, kSnapMove)};
+    const vec3 current = ctx.scene->worldMatrix(e->id).cols[3].xyz();
+    if (std::abs(current.x - target.x) < 1e-5f && std::abs(current.y - target.y) < 1e-5f) return;
+    setWorldPosition(*ctx.scene, *e, {target.x, target.y, current.z});
+    ctx.commands->markEdit();
+    ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+}
+
+// --- Transform gizmo --------------------------------------------------------------
+
+bool SceneViewPanel::drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 max) {
+    scene::Entity* e = ctx.scene->get(ctx.selected);
+    const bool flat = ctx.is2D();
+    if (!e || ctx.flying || (flat && ctx.tileTool != kTileSelect)) {
+        m_gizmoPart = -1;
+        return false;
+    }
+    int mode = ctx.activeTool == kRotate || ctx.activeTool == kScale ? ctx.activeTool : kMove;
+    if (m_gizmoPart >= 0) mode = m_gizmoMode;
+
+    const ThemeColors& c = colors();
+    const ViewInfo v = makeView(ctx, min, max);
+    scene::Scene& s = *ctx.scene;
+    const mat4 world = s.worldMatrix(e->id);
+    const vec3 origin = world.cols[3].xyz();
+    ImVec2 o;
+    if (!v.toScreen(origin, o)) return false;
+    // Constant on-screen size: 3D scales with the camera distance, 2D with the zoom.
+    const float len = flat ? 64.0f / (ctx.camera2D->screenPixelsPerUnit(ctx.framebufferScale) / ctx.framebufferScale)
+                           : math::length(origin - ctx.camera->position) * 0.24f;
+    vec3 axes[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    if (mode == kScale) // scale works along the object's own axes
+        for (int i = 0; i < 3; ++i) {
+            const vec3 a = world.cols[i].xyz();
+            if (math::length(a) > 1e-6f) axes[i] = math::normalize(a);
+        }
+    const ImU32 cols[3] = {c.axisX.u32(), c.axisY.u32(), c.axisZ.u32()};
+    ImVec2 tips[3];
+    bool visible[3];
+    for (int i = 0; i < 3; ++i) visible[i] = v.toScreen(origin + axes[i] * len, tips[i]);
+    if (flat) visible[2] = false; // no depth axis in 2D
+
+    // Rotation rings: projected circles around each axis (2D: only Z).
+    std::vector<ImVec2> rings[3];
+    if (mode == kRotate) {
+        for (int i = 0; i < 3; ++i) {
+            if (flat && i != 2) continue;
+            const vec3 n = axes[i];
+            const vec3 u = std::abs(n.y) < 0.9f ? math::normalize(math::cross(n, {0, 1, 0})) : vec3{1, 0, 0};
+            const vec3 w = math::cross(n, u);
+            for (int k = 0; k <= 64; ++k) {
+                const float a = 2.0f * math::kPi * static_cast<float>(k) / 64.0f;
+                ImVec2 sp;
+                if (v.toScreen(origin + (u * std::cos(a) + w * std::sin(a)) * len, sp)) rings[i].push_back(sp);
+            }
+        }
+    }
+
+    // Hover.
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    const bool overViewport = ctx.viewportHovered && GImGui->HoveredId == m_viewportId;
+    int hovered = -1;
+    if (m_gizmoPart < 0 && overViewport) {
+        float best = 8.0f;
+        if (mode == kRotate) {
+            for (int i = 0; i < 3; ++i)
+                for (usize k = 1; k < rings[i].size(); ++k) {
+                    const float d = distToSegment(mouse, rings[i][k - 1], rings[i][k]);
+                    if (d < best) {
+                        best = d;
+                        hovered = i;
+                    }
+                }
+        } else {
+            if (ImSqrt(ImLengthSqr(ImVec2(mouse.x - o.x, mouse.y - o.y))) < 9.0f) hovered = 3;
+            else
+                for (int i = 0; i < 3; ++i) {
+                    if (!visible[i]) continue;
+                    const float d = distToSegment(mouse, o, tips[i]);
+                    if (d < best) {
+                        best = d;
+                        hovered = i;
+                    }
+                }
+        }
+    }
+
+    // Start a drag.
+    if (hovered >= 0 && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        m_gizmoPart = hovered;
+        m_gizmoMode = mode;
+        m_dragStartMouse = mouse;
+        m_startWorld = origin;
+        m_startScale = e->transform.scale;
+        m_startRotation = e->transform.rotation;
+        m_startAngle = std::atan2(-(mouse.y - o.y), mouse.x - o.x);
+        if (!flat) {
+            const vec3 normal = ctx.camera->forward();
+            const Ray r = mouseRay(ctx, v, mouse);
+            const auto t = rayPlane(r, origin, normal);
+            m_startHit = t ? r.origin + r.dir * *t : origin;
+        }
+    }
+
+    // Drag.
+    if (m_gizmoPart >= 0) {
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            m_gizmoPart = -1;
+        } else {
+            const bool snapping = ImGui::GetIO().KeyCtrl;
+            const int part = m_gizmoPart;
+            const scene::Transform before = e->transform;
+            if (mode == kMove) {
+                vec3 target = m_startWorld;
+                if (part == 3) { // free move: in the view plane
+                    if (flat) {
+                        const vec2 d = mouseWorld2D(ctx, v, mouse) - mouseWorld2D(ctx, v, m_dragStartMouse);
+                        target = m_startWorld + vec3{d.x, d.y, 0.0f};
+                    } else {
+                        const Ray r = mouseRay(ctx, v, mouse);
+                        if (const auto t = rayPlane(r, m_startWorld, ctx.camera->forward()))
+                            target = m_startWorld + (r.origin + r.dir * *t - m_startHit);
+                    }
+                    if (snapping)
+                        for (int i = 0; i < 3; ++i)
+                            if (!flat || i < 2) target[i] = snap(target[i], kSnapMove);
+                } else if (visible[part]) {
+                    const ImVec2 axisPx{tips[part].x - o.x, tips[part].y - o.y};
+                    const float pxLen = ImSqrt(ImLengthSqr(axisPx));
+                    if (pxLen > 1.0f) {
+                        const ImVec2 dir{axisPx.x / pxLen, axisPx.y / pxLen};
+                        // The gizmo moves with the object: measure from the drag start.
+                        const float movedPx = (mouse.x - m_dragStartMouse.x) * dir.x + (mouse.y - m_dragStartMouse.y) * dir.y;
+                        float d = movedPx / pxLen * len;
+                        if (snapping) d = snap(m_startWorld[part] + d, kSnapMove) - m_startWorld[part];
+                        target = m_startWorld + axes[part] * d;
+                    }
+                }
+                setWorldPosition(s, *e, target);
+            } else if (mode == kRotate) {
+                const float now = std::atan2(-(mouse.y - o.y), mouse.x - o.x);
+                float angle = wrapAngle(now - m_startAngle);
+                // On screen, counter-clockwise is positive when the axis points at the viewer.
+                if (!flat && math::dot(axes[part], ctx.camera->position - origin) < 0.0f) angle = -angle;
+                if (snapping) angle = snap(angle, kSnapAngle);
+                const quat parentRot = rotationOf(parentWorld(s, *e));
+                const quat delta = quat::fromAxisAngle(axes[part], angle);
+                e->transform.rotation = math::normalize(math::conjugate(parentRot) * delta * parentRot * m_startRotation);
+            } else { // scale
+                vec3 scale = m_startScale;
+                if (part == 3) {
+                    const float f = std::max(0.01f, 1.0f + ((mouse.x - m_dragStartMouse.x) - (mouse.y - m_dragStartMouse.y)) / 120.0f);
+                    scale = m_startScale * f;
+                    if (snapping)
+                        for (int i = 0; i < 3; ++i) scale[i] = std::max(kSnapScale, snap(scale[i], kSnapScale));
+                } else if (visible[part]) {
+                    // Tip position at drag start (the gizmo doesn't move while scaling).
+                    const ImVec2 axisPx{tips[part].x - o.x, tips[part].y - o.y};
+                    const float pxLen = ImSqrt(ImLengthSqr(axisPx));
+                    if (pxLen > 1.0f) {
+                        const ImVec2 dir{axisPx.x / pxLen, axisPx.y / pxLen};
+                        const float movedPx = (mouse.x - m_dragStartMouse.x) * dir.x + (mouse.y - m_dragStartMouse.y) * dir.y;
+                        scale[part] = m_startScale[part] * std::max(0.01f, 1.0f + movedPx / pxLen);
+                        if (snapping) scale[part] = std::max(kSnapScale, snap(scale[part], kSnapScale));
+                    }
+                }
+                e->transform.scale = scale;
+            }
+            const scene::Transform& after = e->transform;
+            if (!(math::nearlyEqual(after.position, before.position, 0.0f) &&
+                  math::nearlyEqualRotation(after.rotation, before.rotation, 0.0f) &&
+                  math::nearlyEqual(after.scale, before.scale, 0.0f)))
+                ctx.commands->markEdit();
+            ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+        }
+    }
+
+    // Draw.
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->PushClipRect(min, max, true);
+    const ImU32 hotColor = c.gizmoCenter.u32();
+    auto isHot = [&](int part) { return part == hovered || part == m_gizmoPart; };
+    if (mode == kRotate) {
+        for (int i = 0; i < 3; ++i) {
+            if (rings[i].size() < 2) continue;
+            dl->AddPolyline(rings[i].data(), static_cast<int>(rings[i].size()), isHot(i) ? hotColor : cols[i],
+                            isHot(i) ? 3.5f : 2.0f, ImDrawFlags_None);
+        }
+        if (m_gizmoPart >= 0) dl->AddLine(o, mouse, c.textFaint.u32(), 1.0f);
+        dl->AddCircleFilled(o, 4.0f, hotColor, 16);
+    } else {
+        // Back-to-front by depth so the nearest axis is on top.
+        int order[3] = {0, 1, 2};
+        float depth[3];
+        for (int i = 0; i < 3; ++i) depth[i] = math::transformDir(v.view, axes[i]).z;
+        std::sort(order, order + 3, [&](int a, int b) { return depth[a] < depth[b]; });
+        for (int k = 0; k < 3; ++k) {
+            const int i = order[k];
+            if (!visible[i]) continue;
+            const ImU32 col = isHot(i) ? hotColor : cols[i];
+            ImVec2 tip = tips[i];
+            if (mode == kScale && m_gizmoPart == i) { // the handle follows the scale factor
+                const float f = e->transform.scale[i] / (std::abs(m_startScale[i]) > 1e-6f ? m_startScale[i] : 1.0f);
+                tip = {o.x + (tips[i].x - o.x) * f, o.y + (tips[i].y - o.y) * f};
+            }
+            const ImVec2 d{tip.x - o.x, tip.y - o.y};
+            const float l = ImSqrt(ImLengthSqr(d));
+            if (l < 4.0f) continue;
+            const ImVec2 u{d.x / l, d.y / l}, n{-u.y, u.x};
+            if (mode == kScale) {
+                dl->AddLine(o, tip, col, 3.0f);
+                dl->AddRectFilled({tip.x - 5.5f, tip.y - 5.5f}, {tip.x + 5.5f, tip.y + 5.5f}, col, 1.5f);
+            } else {
+                const float head = 12.0f, half = 6.0f;
+                const ImVec2 base{tip.x - u.x * head, tip.y - u.y * head};
+                dl->AddLine(o, base, col, 3.0f);
+                dl->AddTriangleFilled(tip, {base.x + n.x * half, base.y + n.y * half},
+                                      {base.x - n.x * half, base.y - n.y * half}, col);
+            }
+        }
+        const bool centerHot = isHot(3);
+        if (mode == kScale)
+            dl->AddRectFilled({o.x - 7.0f, o.y - 7.0f}, {o.x + 7.0f, o.y + 7.0f}, centerHot ? c.accent.u32() : hotColor, 2.0f);
+        else
+            dl->AddCircleFilled(o, centerHot ? 8.5f : 7.0f, centerHot ? c.accent.u32() : hotColor, 24);
+    }
+    dl->PopClipRect();
+    return hovered >= 0 || m_gizmoPart >= 0;
+}
+
+// --- Icons --------------------------------------------------------------------------
+
+void SceneViewPanel::drawSceneIcons(EditorContext& ctx, ImVec2 min, ImVec2 max) {
+    const ThemeColors& c = colors();
+    const ViewInfo v = makeView(ctx, min, max);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->PushClipRect(min, max, true);
+    for (const scene::Entity& e : ctx.scene->entities()) {
+        if (!hasIcon(e) || !ctx.scene->isActiveInHierarchy(e.id)) continue;
+        ImVec2 p;
+        if (!v.toScreen(ctx.scene->worldMatrix(e.id).cols[3].xyz(), p)) continue;
+        const bool selected = ctx.selected == e.id;
+        dl->AddCircleFilled(p, 12.0f, c.bgWindow.withAlpha(0.85f).u32(), 24);
+        dl->AddCircle(p, 12.0f, selected ? c.accent.u32() : c.borderControl.u32(), 24, selected ? 2.0f : 1.0f);
+        ui::drawIcon(dl, entityIcon(e), p, 14.0f, entityIconColor(e));
+    }
+    dl->PopClipRect();
+}
+
+// --- Drop -------------------------------------------------------------------------
+
+void SceneViewPanel::handleDrop(EditorContext& ctx, ImVec2 min, ImVec2 max) {
+    if (!ImGui::BeginDragDropTarget()) return;
+    if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kPayloadAsset)) {
+        const std::string path(static_cast<const char*>(p->Data), static_cast<usize>(p->DataSize));
+        const assets::AssetInfo* a = ctx.assets ? ctx.assets->find(path) : nullptr;
+        if (a && a->type == assets::AssetType::Texture) {
+            const ViewInfo v = makeView(ctx, min, max);
+            const ImVec2 mouse = ImGui::GetIO().MousePos;
+            vec3 at = ctx.commands->spawnPoint();
+            if (v.flat) {
+                const vec2 w = mouseWorld2D(ctx, v, mouse);
+                at = {w.x, w.y, 0.0f};
+            } else {
+                const Ray r = mouseRay(ctx, v, mouse);
+                if (const auto t = rayPlane(r, {0, 0, 0}, {0, 1, 0}); t && *t < 200.0f) at = r.origin + r.dir * *t;
+            }
+            ctx.commands->createSprite(path, scene::kNoEntity, at);
+        } else if (a) {
+            log::info("Dropping {} assets into the scene arrives with their importers", assets::toString(a->type));
+        }
+    }
+    ImGui::EndDragDropTarget();
+}
+
+} // namespace ayana::editor

@@ -22,6 +22,7 @@ add_executable(ayana-editor
     app/DockChrome.cpp
     app/DockConstraints.cpp
     app/EditorApp.cpp
+    app/EditorCommands.cpp
     app/EditorMenus.cpp
     app/Fonts.cpp
     app/SystemInfo.cpp
@@ -33,6 +34,7 @@ add_executable(ayana-editor
     panels/InspectorPanel.cpp
     panels/Panel.cpp
     panels/SceneViewPanel.cpp
+    panels/SceneViewTools.cpp
     panels/TilePalettePanel.cpp)
 if(APPLE)
     target_sources(ayana-editor PRIVATE app/ImGuiBackendMetal.cpp)

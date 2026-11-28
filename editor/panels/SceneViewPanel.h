@@ -31,17 +31,35 @@ private:
     void ensureTarget(EditorContext& ctx, u32 width, u32 height);
     void drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max);
     void drawAxisGizmo(EditorContext& ctx, ImVec2 center, float radius);
-    // Translate gizmo on the selected object (Select and Move tools).
-    void drawMoveGizmo(EditorContext& ctx, ImVec2 min, ImVec2 max);
+    // Move / Rotate / Scale gizmo on the selection (SceneViewTools.cpp).
+    // Returns true while the mouse is over a handle or dragging one.
+    bool drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 max);
+    // Click to select (and in 2D drag to move) objects under the cursor.
+    void handlePicking(EditorContext& ctx, ImVec2 min, ImVec2 max, bool gizmoHot);
+    scene::EntityId pick(EditorContext& ctx, ImVec2 min, ImVec2 max, ImVec2 mouse) const;
+    // Camera and light icons in the 3D view.
+    void drawSceneIcons(EditorContext& ctx, ImVec2 min, ImVec2 max);
+    // Assets dropped on the view (textures become sprites).
+    void handleDrop(EditorContext& ctx, ImVec2 min, ImVec2 max);
+    void handleShortcuts(EditorContext& ctx);
     // 2D tilemap tools (brush, rect, fill, eraser, picker) on the selected tilemap.
     void handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max);
     // Collider outlines (2D view): all faint, the selected entity's bright.
     void drawColliders(EditorContext& ctx, ImVec2 min, ImVec2 max);
 
     bool m_lit = true;
-    int m_dragAxis = -1;          // axis being dragged by the move gizmo, or -1
-    math::vec3 m_dragStartPos{};  // object position when the drag started
+    // Gizmo drag state.
+    int m_gizmoPart = -1;         // 0..2 = axis, 3 = center (free move / uniform scale), -1 = none
+    int m_gizmoMode = 1;          // tool when the drag started: 1 move, 2 rotate, 3 scale
     ImVec2 m_dragStartMouse{};
+    math::vec3 m_startWorld{};    // world position when the drag started
+    math::vec3 m_startScale{1, 1, 1};
+    math::quat m_startRotation{};
+    math::vec3 m_startHit{};      // 3D free move: point on the camera plane
+    float m_startAngle = 0.0f;    // rotate: mouse angle around the gizmo center
+    // 2D: dragging the picked object itself.
+    bool m_freeDrag = false;
+    math::vec2 m_freeOffset{};
     ImGuiID m_viewportId = 0;
     bool m_painting = false;      // a tile tool stroke is in progress
     i32 m_lastCell[2] = {0, 0};

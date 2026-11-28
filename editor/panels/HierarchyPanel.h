@@ -2,8 +2,11 @@
 
 #include "Panel.h"
 
+#include <imgui_internal.h>
+
 #include <ayana/scene/Scene.h>
 
+#include <functional>
 #include <unordered_set>
 
 namespace ayana::editor {
@@ -22,6 +25,18 @@ private:
     bool row(EditorContext& ctx, const char* id, int depth, const char* icon, ImU32 iconColor, const char* label,
              bool selected, bool hasChildren, bool& expanded, bool bold = false, const char* trailing = nullptr);
     bool matchesFilter(const scene::Scene& s, scene::EntityId id) const;
+    void rowInteractions(EditorContext& ctx, scene::EntityId id, int depth, ImRect rect);
+    void contextMenu(EditorContext& ctx, scene::EntityId id);
+
+    // Scene changes requested while drawing the tree run after it (the tree
+    // holds entity pointers while it is drawn).
+    std::function<void()> m_pending;
+    scene::EntityId m_renaming = scene::kNoEntity;
+    char m_renameBuf[128] = {};
+    bool m_renameFocus = false;
+    bool m_focusFilter = false;
+    bool m_showMoreMenu = false;
+    bool m_showCreateMenu = false;
 
     char m_filter[128] = {};
     bool m_rootExpanded = true;
