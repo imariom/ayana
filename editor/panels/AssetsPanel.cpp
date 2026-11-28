@@ -312,7 +312,7 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
             ImGui::EndDragDropSource();
         }
     };
-    auto open = [&](const AssetInfo& a) {
+    auto openAsset = [&](const AssetInfo& a) {
         if (a.type == AssetType::Folder) {
             m_folder = a.path;
             m_search[0] = 0;
@@ -343,7 +343,7 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
             ImGui::PushID(a->path.c_str());
             if (ImGui::InvisibleButton("##row", {w, rh})) m_selected = a->path;
             const bool hovered = ImGui::IsItemHovered();
-            if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) open(*a);
+            if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) openAsset(*a);
             if (hovered) ImGui::SetTooltip("%s", a->path.c_str());
             dragSource(*a);
             itemContextMenu(ctx, *a);
@@ -396,7 +396,7 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
         dragSource(*a);
         itemContextMenu(ctx, *a);
         ImGui::PopID();
-        if (dbl) open(*a);
+        if (dbl) openAsset(*a);
     }
     for (const BuiltinAsset* b : builtins) {
         place();

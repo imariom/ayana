@@ -204,8 +204,8 @@ private:
     }
 
     SDL_Window* m_window = nullptr;
-    SurfaceKind m_surfaceKind = SurfaceKind::None;
-    bool m_integratedTitleBar = false;
+    [[maybe_unused]] SurfaceKind m_surfaceKind = SurfaceKind::None; // read only on macOS
+    [[maybe_unused]] bool m_integratedTitleBar = false;              // read only on macOS
     bool m_customChrome = false;
     RectF m_drag;
     std::vector<RectF> m_interactive;
