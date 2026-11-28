@@ -165,7 +165,7 @@ std::vector<MenuItem> EditorApp::createMenuItems(bool asChild) {
             submenu("2D Object", {item("Sprite", {}, make(C::Sprite)), item("Tilemap", {}, make(C::Tilemap))}),
             submenu("Light", {item("Directional Light", {}, make(C::DirectionalLight)), later("Point Light"),
                               later("Spot Light")}),
-            item("Camera", {}, make(C::Camera)), later("Audio Source"), later("Particle System"),
+            item("Camera", {}, make(C::Camera)), item("Audio Source", {}, make(C::AudioSource)), later("Particle System"),
             submenu("UI", {later("Canvas")}), sep(),
             submenu("Script", {later("C# Script"),
                                item("Lua Script", {},

@@ -316,6 +316,16 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
         if (a.type == AssetType::Folder) {
             m_folder = a.path;
             m_search[0] = 0;
+        } else if (a.type == AssetType::Audio && ctx.audio) {
+            // Preview: double-click plays, double-click again stops.
+            const bool same = m_previewPath == a.path && ctx.audio->isPlaying(m_preview);
+            ctx.audio->stop(m_preview);
+            m_preview = {};
+            m_previewPath.clear();
+            if (!same) {
+                m_preview = ctx.audio->play(a.path);
+                m_previewPath = a.path;
+            }
         } else {
             log::info("Opening {} assets in the editor arrives later in M1", assets::toString(a.type));
         }

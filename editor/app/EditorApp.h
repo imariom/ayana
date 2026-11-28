@@ -47,6 +47,7 @@ struct EditorOptions {
     bool debugDockSizes = false;         // --debug-dock-sizes: stress the panel limits, log sizes at exit
     bool debugPlay = false;              // --debug-play: Play, let crates fall, Stop, log positions
     bool play = false;                   // --play: enter Play mode on startup (for screenshots)
+    bool mute = false;                   // --mute (implied by --frames: scripted runs stay quiet)
     bool debugEdit = false;              // --debug-edit: scripted picking, gizmo drags, undo, edit commands
 
     static EditorOptions parse(int argc, char** argv);
@@ -116,6 +117,7 @@ private:
     scene::Scene m_scene;
     scene::Scene m_sceneBeforePlay;   // restored on Stop
     scene::PhysicsSystem2D m_physics;
+    audio::AudioEngine m_audio;
     scripting::ScriptSystem m_scripts;     // Play mode scripts
     scripting::ScriptSystem m_consoleLua;  // Console Lua while editing
     scripting::ScriptSystem::SourceLoader scriptLoader();

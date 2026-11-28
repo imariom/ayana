@@ -23,7 +23,7 @@ struct EditorContext;
 // M2 replaces this with a command stack once the ECS lands.
 class EditorCommands {
 public:
-    enum class Create { Empty, Cube, Sphere, Sprite, Tilemap, DirectionalLight, Camera };
+    enum class Create { Empty, Cube, Sphere, Sprite, Tilemap, DirectionalLight, Camera, AudioSource };
 
     explicit EditorCommands(EditorContext& ctx) : m_ctx(ctx) {}
 
@@ -34,6 +34,8 @@ public:
                            std::optional<math::vec3> at = std::nullopt);
     scene::EntityId createSprite(const std::string& texturePath, scene::EntityId parent = scene::kNoEntity,
                                  std::optional<math::vec3> at = std::nullopt);
+    scene::EntityId createAudioSource(const std::string& clipPath, scene::EntityId parent = scene::kNoEntity,
+                                      std::optional<math::vec3> at = std::nullopt);
     math::vec3 spawnPoint() const;
 
     // --- Selection-based edits ---

@@ -13,6 +13,7 @@
 #include <ayana/rhi/Device.h>
 #include <ayana/assets/AssetDatabase.h>
 #include <ayana/assets/Project.h>
+#include <ayana/audio/AudioEngine.h>
 #include <ayana/render/TextureCache.h>
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scripting/ScriptSystem.h>
@@ -84,8 +85,14 @@ int main(int argc, char** argv) {
 #endif
     assets::AssetDatabase assetDb;
     render::TextureCache textures;
-    if (auto project = assets::openProject(options.projectPath); project && assetDb.open(project->assetsDir()))
+    audio::AudioEngine sound;
+    if (auto project = assets::openProject(options.projectPath); project && assetDb.open(project->assetsDir())) {
         textures.init(*device, assetDb);
+        if (sound.init()) {
+            sound.setAssetRoot(project->assetsDir());
+            if (options.maxFrames > 0) sound.setMasterVolume(0.0f); // scripted runs stay quiet
+        }
+    }
 
     scene::Scene scene = scene::Scene::makeDefault();
     scene::PhysicsSystem2D physics;
@@ -103,7 +110,7 @@ int main(int argc, char** argv) {
         std::ifstream f(assetDb.absolutePath(path), std::ios::binary);
         if (!f) return std::nullopt;
         return std::string(std::istreambuf_iterator<char>(f), {});
-    });
+    }, sound.initialized() ? &sound : nullptr);
     scripts.startScripts();
     FrameTimer timer;
     render::ScreenshotCapture screenshot;
@@ -129,6 +136,7 @@ int main(int argc, char** argv) {
         scene.update(dt);
         physics.step(scene, dt);
         scripts.dispatchPhysicsEvents();
+        sound.update();
         scene.buildRenderWorld(world, assetDb.isOpen() ? &textures : nullptr);
         world.time = static_cast<f32>(timer.totalSeconds());
 
@@ -171,6 +179,7 @@ int main(int argc, char** argv) {
     }
     device->waitIdle();
     scripts.shutdown();
+    sound.shutdown();
     physics.stop(scene);
     textures.shutdown();
     renderer.shutdown();

@@ -24,7 +24,7 @@ Each milestone ends with a runnable build, passing tests, and updated docs.
 * Minimal Play / Stop in the editor (scene copied on Play, restored on Stop). ✅
 * Editing: picking, Move/Rotate/Scale gizmos, Hierarchy drag and drop, edit commands, snapshot undo (D-020). ✅
 * Lua scripting with **Luau** (`engine/scripting`), plus the Console's "Run Lua" prompt and script hot reload. ✅
-* Audio with **miniaudio** (`engine/audio`).
+* Audio with **miniaudio** (`engine/audio`): Audio Source component, Lua `audio.play`, editor previews. ✅
 * glTF static mesh import via **cgltf**.
 * A small 2D platformer sample built from all of the above.
 

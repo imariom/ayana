@@ -21,6 +21,8 @@ public:
     static constexpr const char* kEngineFolder = "#engine"; // virtual folder for built-in assets
 
 private:
+    audio::Voice m_preview;   // audio asset previewed by double-click
+    std::string m_previewPath;
     void drawFolderTree(EditorContext& ctx);
     void drawFolderRow(EditorContext& ctx, const std::string& path, const std::string& label, int depth,
                        bool hasChildren, const char* icon, ImU32 iconColor);

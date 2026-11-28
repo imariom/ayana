@@ -55,6 +55,7 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     case Create::Tilemap: base = "Tilemap"; break;
     case Create::DirectionalLight: base = "Directional Light"; break;
     case Create::Camera: base = "Camera"; break;
+    case Create::AudioSource: base = "Audio Source"; break;
     }
     markEdit();
     const EntityId id = s.create(s.uniqueName(base, parent), parent);
@@ -97,6 +98,7 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
         e.transform.rotation = math::quat::fromEuler({math::radians(-50.0f), math::radians(30.0f), 0.0f});
         break;
     case Create::Camera: e.camera = scene::CameraComponent{}; break;
+    case Create::AudioSource: e.audioSource = scene::AudioSource{}; break;
     }
     select(id);
     return id;
@@ -120,6 +122,19 @@ EntityId EditorCommands::createSprite(const std::string& texturePath, EntityId p
             sr.frameCount = sr.columns;
             sr.fps = 8.0f;
         }
+    }
+    return id;
+}
+
+EntityId EditorCommands::createAudioSource(const std::string& clip, EntityId parent, std::optional<math::vec3> at) {
+    const EntityId id = create(Create::AudioSource, parent, at);
+    scene::Entity& e = *m_ctx.scene->get(id);
+    e.audioSource->clip = clip;
+    std::string name = clip.substr(clip.find_last_of('/') + 1);
+    name = name.substr(0, name.find_last_of('.'));
+    if (!name.empty()) {
+        name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+        e.name = m_ctx.scene->uniqueName(name, parent);
     }
     return id;
 }

@@ -50,6 +50,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-drag-splitter") o.debugDragSplitter = true;
         else if (a == "--debug-play") o.debugPlay = true;
         else if (a == "--play") o.play = true;
+        else if (a == "--mute") o.mute = true;
         else if (a == "--debug-edit") o.debugEdit = true;
         else if (a == "--project") o.projectPath = next();
         else if (a == "--assets-folder") o.assetsFolder = next();
@@ -81,6 +82,9 @@ EditorApp::~EditorApp() {
     for (rhi::TextureHandle* t : {&m_ctx.thumbnailCube, &m_ctx.thumbnailSphere, &m_ctx.thumbnailMaterial})
         if (*t && m_device) m_device->destroy(*t);
     m_panels.clear();
+    m_scripts.shutdown();
+    m_consoleLua.shutdown();
+    m_audio.shutdown();
     m_textures.shutdown();
     m_renderer.shutdown();
     if (ImGui::GetCurrentContext()) {
@@ -269,6 +273,11 @@ void EditorApp::openProject() {
         return;
     }
     m_textures.init(*m_device, m_assets);
+    if (!m_audio.initialized() && m_audio.init()) {
+        if (m_options.mute || m_options.maxFrames > 0) m_audio.setMasterVolume(0.0f);
+        m_ctx.audio = &m_audio;
+    }
+    m_audio.setAssetRoot(m_project->assetsDir());
     m_ctx.project = &*m_project;
     m_ctx.assets = &m_assets;
     m_ctx.textures = &m_textures;
@@ -295,6 +304,7 @@ void EditorApp::pollAssets(f32 dt) {
     m_textures.onAssetsChanged(changes);
     for (const assets::AssetChange& c : changes)
         if (c.type == assets::AssetType::Script && c.kind != assets::AssetChange::Kind::Removed) m_scripts.reload(c.path);
+        else if (c.type == assets::AssetType::Audio) m_audio.invalidate(c.path);
 }
 
 scripting::ScriptSystem::SourceLoader EditorApp::scriptLoader() {
@@ -392,6 +402,8 @@ void EditorApp::frame(f32 dt) {
     }
     m_stepRequested = false;
     m_pan2D.keyboardPan = !m_ctx.playing;
+    m_audio.setPaused(m_ctx.playing && m_ctx.paused);
+    m_audio.update();
     if (!m_ctx.playing || !m_ctx.paused) m_scene.update(dt);
 
     // UI
@@ -503,7 +515,7 @@ void EditorApp::play() {
     if (m_ctx.playing) return;
     m_sceneBeforePlay = m_scene; // the scene is plain data: a copy is the snapshot
     m_physics.start(m_scene);
-    m_scripts.init(m_scene, &m_physics, &m_input, scriptLoader());
+    m_scripts.init(m_scene, &m_physics, &m_input, scriptLoader(), m_audio.initialized() ? &m_audio : nullptr);
     m_scripts.startScripts();
     m_ctx.playing = true;
     m_ctx.paused = false;
@@ -513,6 +525,8 @@ void EditorApp::play() {
 void EditorApp::stop() {
     if (!m_ctx.playing) return;
     m_scripts.shutdown();
+    m_audio.stopAll();
+    m_audio.setPaused(false);
     m_physics.stop(m_scene);
     m_scene = m_sceneBeforePlay; // discard everything that happened while playing
     m_ctx.playing = false;
@@ -902,6 +916,7 @@ void EditorApp::debugPlay(u64 frame) {
         key(platform::Key::Space, true);
     } else if (frame == 41) {
         key(platform::Key::Space, false);
+        log::info("debug-play: audio voices after the jump = {} (music + jump)", m_audio.activeVoices());
     } else if (frame == 52) {
         log::info("debug-play: player y during the jump = {:.2f}", playerPos().y);
     } else if (frame == 65) {

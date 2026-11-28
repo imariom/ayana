@@ -1,5 +1,5 @@
 add_library(ayana_scripting STATIC src/ScriptSystem.cpp)
 add_library(ayana::scripting ALIAS ayana_scripting)
 target_include_directories(ayana_scripting PUBLIC include)
-target_link_libraries(ayana_scripting PUBLIC ayana::scene ayana::platform PRIVATE Luau.VM Luau.Compiler)
+target_link_libraries(ayana_scripting PUBLIC ayana::scene ayana::platform ayana::audio PRIVATE Luau.VM Luau.Compiler)
 ayana_set_warnings(ayana_scripting)

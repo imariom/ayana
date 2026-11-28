@@ -156,3 +156,10 @@ foreach(_t Luau.VM Luau.Compiler Luau.Ast Luau.Common Luau.Bytecode Luau.Config)
         ayana_disable_warnings(${_t})
     endif()
 endforeach()
+
+# --- miniaudio 0.11.26 (MIT-0 or public domain): audio playback ------------------
+CPMAddPackage(
+    NAME miniaudio
+    GITHUB_REPOSITORY mackron/miniaudio
+    GIT_TAG 0.11.26
+    DOWNLOAD_ONLY YES)

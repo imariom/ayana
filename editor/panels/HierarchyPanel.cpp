@@ -19,6 +19,7 @@
 namespace ayana::editor {
 
 const char* entityIcon(const scene::Entity& e) {
+    if (e.kind() == scene::EntityKind::Empty && e.audioSource) return icons::kVolume;
     switch (e.kind()) {
     case scene::EntityKind::Camera: return icons::kVideo;
     case scene::EntityKind::Light: return icons::kSun;
@@ -177,6 +178,15 @@ void HierarchyPanel::rowInteractions(EditorContext& ctx, scene::EntityId id, int
                 const math::vec3 at = math::transformPoint(s.worldMatrix(id), {0, 0, 0});
                 m_pending = [&cmd, path, id, at] { cmd.createSprite(path, id, at); };
                 m_collapsed.erase(id);
+            } else if (a && a->type == assets::AssetType::Audio) { // add / set its Audio Source
+                m_pending = [&cmd, &ctx, path, id] {
+                    if (scene::Entity* e = ctx.scene->get(id)) {
+                        cmd.markEdit();
+                        if (!e->audioSource) e->audioSource = scene::AudioSource{};
+                        e->audioSource->clip = path;
+                        ctx.selected = id;
+                    }
+                };
             } else if (a && a->type == assets::AssetType::Script) { // attach the script
                 m_pending = [&cmd, &ctx, path, id] {
                     if (scene::Entity* e = ctx.scene->get(id)) {
@@ -344,6 +354,8 @@ void HierarchyPanel::draw(EditorContext& ctx) {
                 const assets::AssetInfo* a = ctx.assets ? ctx.assets->find(path) : nullptr;
                 if (a && a->type == assets::AssetType::Texture)
                     m_pending = [&cmd, path] { cmd.createSprite(path); };
+                else if (a && a->type == assets::AssetType::Audio)
+                    m_pending = [&cmd, path] { cmd.createAudioSource(path); };
             }
             ImGui::EndDragDropTarget();
         }

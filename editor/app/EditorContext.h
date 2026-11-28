@@ -3,6 +3,7 @@
 #include "Theme.h"
 
 #include <ayana/assets/AssetDatabase.h>
+#include <ayana/audio/AudioEngine.h>
 #include <ayana/assets/Project.h>
 #include <ayana/core/Time.h>
 #include <ayana/platform/InputState.h>
@@ -72,6 +73,7 @@ struct EditorContext {
     const assets::Project* project = nullptr;
     assets::AssetDatabase* assets = nullptr;
     render::TextureCache* textures = nullptr;
+    audio::AudioEngine* audio = nullptr;   // previews in the editor; Play mode sounds
     std::string assetsFolderRequest; // folder the Assets panel should show next (consumed by the panel)
 
     std::string projectName = "Untitled";

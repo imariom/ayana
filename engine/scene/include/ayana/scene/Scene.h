@@ -88,6 +88,17 @@ struct Collider2D {
     bool sensor = false;          // trigger: reports overlaps, doesn't collide
 };
 
+// Plays a sound asset (engine/audio). Started by the script system on Play when
+// `playOnStart` is set, or from Lua with self:play_sound().
+struct AudioSource {
+    std::string clip;      // asset path, e.g. "Audio/music.wav"
+    float volume = 1.0f;
+    float pitch = 1.0f;
+    bool loop = false;
+    bool playOnStart = true;
+    u32 voice = 0;         // runtime: playing voice id (0 = none)
+};
+
 // A Luau script asset attached to the entity (engine/scripting runs it in Play mode).
 struct LuaScript {
     std::string path;     // asset path, e.g. "Scripts/player.lua"
@@ -117,6 +128,7 @@ struct Entity {
     std::optional<CameraComponent> camera;
     std::optional<Rotator> rotator;
     std::optional<LuaScript> script;
+    std::optional<AudioSource> audioSource;
 
     EntityKind kind() const;
 };

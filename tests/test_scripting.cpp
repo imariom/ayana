@@ -1,8 +1,13 @@
+#include <ayana/audio/AudioEngine.h>
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scripting/ScriptSystem.h>
 #include <doctest/doctest.h>
 
+#include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <map>
+#include <vector>
 #include <string>
 
 using namespace ayana;
@@ -167,4 +172,50 @@ TEST_CASE("trigger callbacks and velocity with physics") {
     CHECK(s.get(coin) == nullptr);
     CHECK(s.get(ball)->name == "Collector");
     CHECK(s.get(ball)->transform.position.y < 1.0f);
+}
+
+TEST_CASE("audio sources start on play and scripts control them") {
+    // A 1 s mono tone in the temp folder.
+    const auto dir = std::filesystem::temp_directory_path() / "ayana_script_audio";
+    std::filesystem::create_directories(dir);
+    {
+        std::ofstream f(dir / "tone.wav", std::ios::binary);
+        const u32 rate = 8000, frames = rate, bytes = frames * 2;
+        auto u32le = [&](u32 v) { f.write(reinterpret_cast<const char*>(&v), 4); };
+        auto u16le = [&](u16 v) { f.write(reinterpret_cast<const char*>(&v), 2); };
+        f.write("RIFF", 4); u32le(36 + bytes); f.write("WAVEfmt ", 8); u32le(16); u16le(1); u16le(1);
+        u32le(rate); u32le(rate * 2); u16le(2); u16le(16); f.write("data", 4); u32le(bytes);
+        for (u32 i = 0; i < frames; ++i) {
+            const i16 v = static_cast<i16>(std::sin(i * 0.3) * 8000.0);
+            f.write(reinterpret_cast<const char*>(&v), 2);
+        }
+    }
+    audio::AudioEngine sound;
+    audio::AudioEngine::Options opts;
+    opts.noDevice = true;
+    REQUIRE(sound.init(opts));
+    sound.setAssetRoot(dir);
+
+    Files fs;
+    fs.files["boom.lua"] = R"(
+        function on_start(self) audio.play('tone.wav', 0.5) end
+        function on_update(self) self:play_sound() end
+    )";
+    Scene s;
+    const EntityId music = s.create("Music");
+    s.get(music)->audioSource = AudioSource{"tone.wav", 1.0f, 1.0f, true, true, 0};
+    const EntityId fx = scripted(s, "Fx", "boom.lua");
+    s.get(fx)->audioSource = AudioSource{"tone.wav", 1.0f, 1.0f, false, false, 0};
+
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, fs.loader(), &sound);
+    lua.startScripts();
+    CHECK(sound.activeVoices() == 2); // music (play on start) + audio.play
+    CHECK(sound.isPlaying({s.get(music)->audioSource->voice}));
+    lua.update(0.1f);
+    CHECK(sound.activeVoices() == 3);
+    lua.update(0.1f); // play_sound restarts its own voice instead of stacking
+    CHECK(sound.activeVoices() == 3);
+    lua.execute("scene.find('Music'):destroy()");
+    CHECK(sound.activeVoices() == 2); // destroying an object stops its source
 }

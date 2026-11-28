@@ -1,5 +1,6 @@
 #include "ayana/scripting/ScriptSystem.h"
 
+#include "ayana/audio/AudioEngine.h"
 #include "ayana/core/Log.h"
 #include "ayana/platform/InputState.h"
 
@@ -48,7 +49,7 @@ struct ScriptSystem::Impl {
     const platform::InputState* input = nullptr;
     bool inputEnabled = true;
     SourceLoader loader;
-    SoundPlayer sound;
+    audio::AudioEngine* audio = nullptr;
     std::vector<std::unique_ptr<Instance>> instances;
     std::vector<EntityId> pendingDestroy;
     lua_State* console = nullptr;
@@ -167,6 +168,28 @@ struct ScriptSystem::Impl {
                 call(*instances[i], fn, 1, [other](lua_State* T) { pushEntity(T, other); });
     }
 
+    // --- Audio sources ---------------------------------------------------------------
+
+    void playSource(scene::Entity& e) {
+        if (!audio || !e.audioSource || e.audioSource->clip.empty()) return;
+        scene::AudioSource& src = *e.audioSource;
+        audio->stop({src.voice});
+        src.voice = audio->play(src.clip, {.volume = src.volume, .pitch = src.pitch, .loop = src.loop}).id;
+    }
+
+    void stopSource(scene::Entity& e) {
+        if (!audio || !e.audioSource) return;
+        audio->stop({e.audioSource->voice});
+        e.audioSource->voice = 0;
+    }
+
+    void startSources(const std::vector<EntityId>& ids) {
+        for (EntityId id : ids)
+            if (scene::Entity* e = scene->get(id);
+                e && e->audioSource && e->audioSource->playOnStart && scene->isActiveInHierarchy(id))
+                playSource(*e);
+    }
+
     // --- Spawn / destroy ------------------------------------------------------------
 
     EntityId spawn(EntityId templ, std::optional<math::vec3> position) {
@@ -186,6 +209,7 @@ struct ScriptSystem::Impl {
         for (const scene::Entity& e : scene->subtree(root)) created.push_back(e.id);
         if (physics)
             for (EntityId id : created) physics->addEntity(*scene, id);
+        startSources(created);
         // Scripts on the copy start right away.
         std::vector<Instance*> fresh;
         for (EntityId id : created)
@@ -205,6 +229,7 @@ struct ScriptSystem::Impl {
             for (const scene::Entity& e : scene->subtree(id)) doomed.push_back(e.id);
             for (EntityId d : doomed) {
                 if (physics) physics->removeEntity(*scene, d);
+                if (scene::Entity* e = scene->get(d)) stopSource(*e);
                 for (auto& inst : instances)
                     if (inst->entity == d) releaseInstance(*inst);
             }
@@ -285,6 +310,19 @@ int entityPlay(lua_State* L) {
     return 0;
 }
 
+int entityPlaySound(lua_State* L) {
+    scene::Entity& e = Impl::checkEntity(L, 1);
+    if (!e.audioSource) luaL_error(L, "play_sound: '%s' has no Audio Source", e.name.c_str());
+    Impl::from(L)->playSource(e);
+    return 0;
+}
+
+int entityStopSound(lua_State* L) {
+    scene::Entity& e = Impl::checkEntity(L, 1);
+    Impl::from(L)->stopSource(e);
+    return 0;
+}
+
 int entityFindChild(lua_State* L) {
     Impl* m = Impl::from(L);
     const EntityId id = Impl::checkEntity(L, 1).id;
@@ -321,6 +359,8 @@ int entityIndex(lua_State* L) {
     else if (!std::strcmp(key, "destroy")) lua_pushcfunction(L, entityDestroy, "destroy");
     else if (!std::strcmp(key, "play")) lua_pushcfunction(L, entityPlay, "play");
     else if (!std::strcmp(key, "find_child")) lua_pushcfunction(L, entityFindChild, "find_child");
+    else if (!std::strcmp(key, "play_sound")) lua_pushcfunction(L, entityPlaySound, "play_sound");
+    else if (!std::strcmp(key, "stop_sound")) lua_pushcfunction(L, entityStopSound, "stop_sound");
     else luaL_error(L, "Entity has no member '%s'", key);
     return 1;
 }
@@ -529,7 +569,13 @@ int audioPlay(lua_State* L) {
     Impl* m = Impl::from(L);
     const char* path = luaL_checkstring(L, 1);
     const float volume = static_cast<float>(luaL_optnumber(L, 2, 1.0));
-    if (m->sound) m->sound(path, volume);
+    const float pitch = static_cast<float>(luaL_optnumber(L, 3, 1.0));
+    if (m->audio) m->audio->play(path, {.volume = volume, .pitch = pitch});
+    return 0;
+}
+
+int audioStopAll(lua_State* L) {
+    if (Impl* m = Impl::from(L); m->audio) m->audio->stopAll();
     return 0;
 }
 
@@ -562,14 +608,14 @@ ScriptSystem::~ScriptSystem() { shutdown(); }
 bool ScriptSystem::initialized() const { return m && m->L; }
 
 void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, const platform::InputState* input,
-                        SourceLoader loader, SoundPlayer sound) {
+                        SourceLoader loader, audio::AudioEngine* audio) {
     shutdown();
     m = std::make_unique<Impl>();
     m->scene = &scene;
     m->physics = physics;
     m->input = input;
     m->loader = std::move(loader);
-    m->sound = std::move(sound);
+    m->audio = audio;
     lua_State* L = m->L = luaL_newstate();
     lua_callbacks(L)->userdata = m.get();
     lua_callbacks(L)->interrupt = interrupt;
@@ -599,7 +645,7 @@ void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, co
     registerLib(L, "input", {{"down", inputDown}, {"pressed", inputPressed}, {"axis", inputAxis}});
     registerLib(L, "scene", {{"find", sceneFind}, {"spawn", sceneSpawn}});
     registerLib(L, "physics", {{"raycast", physicsRaycast}});
-    registerLib(L, "audio", {{"play", audioPlay}});
+    registerLib(L, "audio", {{"play", audioPlay}, {"stop_all", audioStopAll}});
     luaL_sandbox(L); // engine globals become read-only; scripts get their own via sandboxed threads
 
     m->console = lua_newthread(L);
@@ -616,6 +662,9 @@ void ScriptSystem::shutdown() {
 
 void ScriptSystem::startScripts() {
     if (!initialized()) return;
+    std::vector<EntityId> all;
+    for (const scene::Entity& e : m->scene->entities()) all.push_back(e.id);
+    m->startSources(all);
     std::vector<std::pair<EntityId, std::string>> todo;
     for (const scene::Entity& e : m->scene->entities())
         if (e.script && e.script->enabled && !e.script->path.empty() && m->scene->isActiveInHierarchy(e.id))

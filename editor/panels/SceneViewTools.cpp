@@ -575,6 +575,8 @@ void SceneViewPanel::handleDrop(EditorContext& ctx, ImVec2 min, ImVec2 max) {
                 if (const auto t = rayPlane(r, {0, 0, 0}, {0, 1, 0}); t && *t < 200.0f) at = r.origin + r.dir * *t;
             }
             ctx.commands->createSprite(path, scene::kNoEntity, at);
+        } else if (a && a->type == assets::AssetType::Audio) {
+            ctx.commands->createAudioSource(path);
         } else if (a) {
             log::info("Dropping {} assets into the scene arrives with their importers", assets::toString(a->type));
         }

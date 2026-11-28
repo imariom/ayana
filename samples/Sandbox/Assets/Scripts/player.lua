@@ -32,6 +32,7 @@ function on_update(self, dt)
     local vy = v.y
     if on_ground and (input.pressed("space") or input.pressed("w") or input.pressed("up")) then
         vy = jump_speed
+        audio.play("Audio/jump.wav", 0.6)
     end
     self.velocity = vec(move * speed, vy, 0)
 

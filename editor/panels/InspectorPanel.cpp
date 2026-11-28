@@ -596,6 +596,39 @@ void InspectorPanel::draw(EditorContext& ctx) {
             ctx.commands->markEdit();
         }
     }
+    if (e->audioSource) {
+        static bool open = true;
+        bool enabled = true;
+        bool remove = false;
+        scene::AudioSource& src = *e->audioSource;
+        if (componentHeader("audiosource", open, &enabled, icons::kVolume, c.iconDefault.u32(), "Audio Source", nullptr,
+                            0, icons::kEllipsisVertical, &remove)) {
+            assetField(ctx, "Clip", src.clip, assets::AssetType::Audio);
+            floatRow("Volume", src.volume, 0.01f, 0.0f, 2.0f, "%.2f");
+            floatRow("Pitch", src.pitch, 0.01f, 0.1f, 3.0f, "%.2f");
+            propertyLabel("Loop");
+            ui::checkbox("##loop", src.loop);
+            propertyLabel("Play on Start");
+            ui::checkbox("##playonstart", src.playOnStart);
+            // Preview in the editor (Play mode drives the real voice).
+            if (ctx.audio && !ctx.playing) {
+                propertyLabel("");
+                const bool previewing = ctx.audio->isPlaying(m_preview);
+                if (ui::secondaryButton("##preview", previewing ? icons::kSquare : icons::kPlay,
+                                        previewing ? "Stop" : "Preview", {0.0f, m.inputHeight}, src.clip.empty())) {
+                    ctx.audio->stop(m_preview);
+                    m_preview = previewing ? audio::Voice{}
+                                           : ctx.audio->play(src.clip, {.volume = src.volume, .pitch = src.pitch});
+                }
+            }
+            ImGui::Dummy({0, 4.0f});
+        }
+        sectionDivider();
+        if (remove) {
+            e->audioSource.reset();
+            ctx.commands->markEdit();
+        }
+    }
     if (e->script) {
         static bool open = true;
         bool remove = false;
@@ -676,6 +709,9 @@ void InspectorPanel::draw(EditorContext& ctx) {
         ImGui::Separator();
         ImGui::TextDisabled("Behaviour");
         if (add("Lua Script", e->script.has_value())) { e->script = scene::LuaScript{}; added = true; }
+        ImGui::Separator();
+        ImGui::TextDisabled("Audio");
+        if (add("Audio Source", e->audioSource.has_value())) { e->audioSource = scene::AudioSource{}; added = true; }
         if (add("Rotator", e->rotator.has_value())) { e->rotator = scene::Rotator{}; added = true; }
         if (added) ctx.commands->markEdit();
         ImGui::EndPopup();

@@ -28,3 +28,10 @@ font assets only. See docs/DECISIONS.md (D-003).
 * Source: https://github.com/luau-lang/luau (tag `0.748`), MIT License.
 * Use: Lua scripting (`engine/scripting`), VM and compiler only.
 * Copyright (c) 2019-2026 Roblox Corporation; Copyright (c) 1994-2019 Lua.org, PUC-Rio.
+
+## miniaudio 0.11.26
+
+* Source: https://github.com/mackron/miniaudio (tag `0.11.26`).
+* License: dual-licensed public domain (Unlicense) or **MIT No Attribution**; Ayana uses it under MIT-0.
+* Use: audio playback (`engine/audio`).
+* Copyright 2025 David Reid.

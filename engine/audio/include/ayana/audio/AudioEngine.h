@@ -1,0 +1,79 @@
+#pragma once
+
+#include "ayana/core/Types.h"
+
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <string_view>
+
+// Audio playback on miniaudio, behind an engine API (no miniaudio types leak).
+
+namespace ayana::audio {
+
+// A playing sound. 0 = none. Stale handles are safe to use (they do nothing).
+struct Voice {
+    u32 id = 0;
+    bool valid() const { return id != 0; }
+    friend bool operator==(Voice a, Voice b) = default;
+};
+
+struct PlayParams {
+    float volume = 1.0f; // linear gain
+    float pitch = 1.0f;  // playback rate
+    float pan = 0.0f;    // -1 left .. 1 right
+    bool loop = false;
+};
+
+class AudioEngine {
+public:
+    struct Options {
+        bool noDevice = false; // mix without an output device (tests); pull with readFrames()
+        u32 sampleRate = 48000;
+        u32 channels = 2;
+    };
+
+    AudioEngine();
+    ~AudioEngine();
+    AudioEngine(const AudioEngine&) = delete;
+    AudioEngine& operator=(const AudioEngine&) = delete;
+
+    // Returns false (and stays a silent no-op) if no audio device is available.
+    bool init(const Options& options);
+    bool init() { return init(Options{}); }
+    void shutdown();
+    bool initialized() const;
+
+    // Relative paths ("Audio/coin.wav") resolve against this folder.
+    void setAssetRoot(std::filesystem::path root);
+
+    // Starts a sound (WAV, FLAC, MP3). Short files are decoded up front, long ones streamed.
+    Voice play(std::string_view path, const PlayParams& params = {});
+    void stop(Voice voice);
+    void stopAll();
+    // Stops voices playing `path` and forgets that a load failed, so a changed file is read again.
+    void invalidate(std::string_view path);
+    bool isPlaying(Voice voice) const;
+    void setVolume(Voice voice, float volume);
+
+    // Pauses / resumes every voice (Play mode pause).
+    void setPaused(bool paused);
+    bool paused() const;
+    void setMasterVolume(float volume);
+
+    // Frees voices that finished. Call once per frame.
+    void update();
+    usize activeVoices() const;
+
+    // No-device mode only: mixes `frameCount` frames into `out` (interleaved
+    // float, `channels` per frame). Returns the frames produced.
+    u64 readFrames(float* out, u64 frameCount);
+
+    static constexpr usize kMaxVoices = 64;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m;
+};
+
+} // namespace ayana::audio

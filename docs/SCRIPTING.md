@@ -59,6 +59,7 @@ function on_collision_exit(self, other) end
 | `e:apply_impulse(v)` | | needs a Rigidbody 2D |
 | `e:play(first, count, fps)` | | sprite animation: frames `first .. first+count-1`; restarts only when it changes |
 | `e:find_child(name)` | entity or nil | |
+| `e:play_sound()` / `e:stop_sound()` | | plays / stops the object's Audio Source (restarts if playing) |
 | `e:destroy()` | | removed (with children) at the end of the current update |
 
 Entities compare with `==`. Using an entity after it was destroyed raises an error.
@@ -73,7 +74,10 @@ Entities compare with `==`. Using an entity after it was destroyed raises an err
 * `scene.spawn(template, position?)`: copies an object (with its children, components and scripts) next to the
   template and returns it. The copy is made active, so templates can be kept inactive.
 * `physics.raycast(from, to)`: nil or `{ entity, point, normal, fraction }`. A ray ignores the shape it starts in.
-* `audio.play(path, volume?)`: plays a sound asset, e.g. `audio.play("Audio/coin.wav")`.
+* `audio.play(path, volume?, pitch?)`: plays a sound asset once, e.g. `audio.play("Audio/coin.wav")`.
+  WAV, FLAC and MP3. `audio.stop_all()` stops every sound.
+* Objects with an **Audio Source** component (clip, volume, pitch, loop, play on start) start playing
+  when Play starts if "Play on Start" is set; destroying the object stops its sound.
 
 ## Console
 

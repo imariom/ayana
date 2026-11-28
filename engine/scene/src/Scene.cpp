@@ -124,7 +124,8 @@ EntityId Scene::instantiate(const std::vector<Entity>& entities, EntityId parent
             const auto it = remap.find(src.parent);
             e.parent = it != remap.end() ? it->second : root;
         }
-        if (e.rigidBody2D) e.rigidBody2D->body = {}; // runtime handle
+        if (e.rigidBody2D) e.rigidBody2D->body = {}; // runtime handles
+        if (e.audioSource) e.audioSource->voice = 0;
         m_index[e.id] = static_cast<u32>(m_entities.size());
         m_entities.push_back(std::move(e));
     }
@@ -440,6 +441,15 @@ Scene Scene::makeDefault() {
         col.offset = {0.0f, -0.2f};
         s.get(slime)->collider2D = col;
         s.get(slime)->script = LuaScript{"Scripts/slime.lua", true};
+    }
+    {
+        // Background music, started by Play.
+        const EntityId music = s.create("Music", demo);
+        AudioSource src;
+        src.clip = "Audio/music.wav";
+        src.volume = 0.35f;
+        src.loop = true;
+        s.get(music)->audioSource = src;
     }
     // Crates that fall onto the level when physics runs.
     for (int i = 0; i < 3; ++i) {
