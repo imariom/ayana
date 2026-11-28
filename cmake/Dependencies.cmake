@@ -172,3 +172,25 @@ CPMAddPackage(
     GITHUB_REPOSITORY jkuhlmann/cgltf
     GIT_TAG v1.15
     DOWNLOAD_ONLY YES)
+
+# --- Vulkan backend (M2): Vulkan-Headers (Apache-2.0 / MIT), volk (MIT), VMA (MIT) ---
+# volk loads the Vulkan loader at runtime, so nothing links against libvulkan and
+# builds work without a Vulkan SDK; the backend reports "no Vulkan" where there's none.
+if(AYANA_BUILD_RENDERER AND AYANA_RHI_VULKAN)
+    # Release archives pinned by SHA256 (smaller and sturdier than cloning Vulkan-Headers).
+    CPMAddPackage(
+        NAME VulkanHeaders
+        URL https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/vulkan-sdk-1.4.363.0.tar.gz
+        URL_HASH SHA256=4a078be12bef21cfebc09d878b77a63cff9d68f899254a0b00d0e37ef73e7f7e
+        DOWNLOAD_ONLY YES)
+    CPMAddPackage(
+        NAME volk
+        URL https://github.com/zeux/volk/archive/refs/tags/vulkan-sdk-1.4.363.0.tar.gz
+        URL_HASH SHA256=1547d8d74395d4048fb3f4a6313da56db626e89b55db238d0d7e8944c8a645f3
+        DOWNLOAD_ONLY YES)
+    CPMAddPackage(
+        NAME VulkanMemoryAllocator
+        URL https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/archive/refs/tags/v3.5.0.tar.gz
+        URL_HASH SHA256=c5f3db848fca9cb9726b41f256cc3007773321fa92a86d1e0902e66474e8a9e3
+        DOWNLOAD_ONLY YES)
+endif()

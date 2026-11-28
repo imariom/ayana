@@ -424,3 +424,24 @@ with script properties, (10) command-stack undo, multi-selection, Undo History, 
   truth; no libclang.
 * **Asset IDs:** a `.meta` sidecar next to each asset (GUID + import settings), merge-friendly, survives
   renames done in the editor or in git.
+
+## D-029 The Vulkan backend (2026-11-28, M2 step 3)
+
+* **Vulkan 1.3** with dynamic rendering and synchronization2 (no VkRenderPass / framebuffer objects),
+  Vulkan 1.1 `shaderDrawParameters` (Slang's SPIR-V uses it). Memory through VMA. volk loads the loader at
+  runtime, so the backend builds everywhere (no SDK, no link dependency) and simply isn't available where there
+  is no Vulkan. Dependencies are pinned as release archives with SHA256 (cloning Vulkan-Headers kept failing).
+* **Clip space:** a negative-height viewport gives Vulkan Metal's y-up convention, so shaders, matrices and
+  winding are shared unchanged (verified: identical 3D and 2D screenshots).
+* **Image layouts are tracked by the backend** per texture at record time. Render passes, copies and present
+  transition what they need; after a render pass, attachments that can be sampled move to
+  SHADER_READ_ONLY. The engine's explicit `barrier()` calls (written for Metal, which ignores them) stay valid
+  but aren't required. Barriers use conservative stages for now (refine when profiling).
+* Frames: 3 in flight, a fence per frame slot signaled by an empty submit in `endFrame()`, deferred deletion
+  per slot, a semaphore per swapchain image for presentation. Descriptor sets come from growable pools.
+* **Choosing a backend:** `--rhi metal|vulkan`, or `AYANA_RHI`. Validation: `AYANA_VALIDATION=1` (falls back
+  to no validation when the layer can't load). On macOS (MoltenVK, development only):
+  `AYANA_VALIDATION=1 DYLD_LIBRARY_PATH=/opt/homebrew/lib
+  VK_LAYER_PATH=/opt/homebrew/opt/vulkan-validationlayers/share/vulkan/explicit_layer.d`.
+* Verified on MoltenVK: GPU pixel tests (also as `render2d_gpu_vulkan` in CTest), the player (2D and 3D),
+  the editor in Play mode, `--debug-edit` and `--debug-platformer`, all with zero validation messages.

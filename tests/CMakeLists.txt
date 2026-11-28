@@ -52,4 +52,13 @@ if(TARGET ayana_render)
     ayana_set_warnings(ayana_gpu_tests)
     add_test(NAME render2d_gpu COMMAND ayana_gpu_tests)
     set_tests_properties(render2d_gpu PROPERTIES LABELS gpu TIMEOUT 60)
+    # The same pixel tests on the Vulkan backend where a Vulkan loader exists
+    # (MoltenVK on macOS for development; lavapipe in Linux CI).
+    if(TARGET ayana_rhi_vulkan)
+        find_library(AYANA_VULKAN_LOADER NAMES vulkan vulkan-1 PATHS /opt/homebrew/lib /usr/local/lib)
+        if(AYANA_VULKAN_LOADER)
+            add_test(NAME render2d_gpu_vulkan COMMAND ayana_gpu_tests)
+            set_tests_properties(render2d_gpu_vulkan PROPERTIES LABELS gpu TIMEOUT 60 ENVIRONMENT "AYANA_RHI=vulkan")
+        endif()
+    endif()
 endif()

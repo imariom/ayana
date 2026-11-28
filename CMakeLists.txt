@@ -35,6 +35,7 @@ option(AYANA_BUILD_PLATFORM "Build the SDL3 platform layer" ${_ayana_has_backend
 option(AYANA_BUILD_RENDERER "Build render/scene modules (needs an RHI backend)" ${_ayana_has_backend})
 option(AYANA_BUILD_EDITOR "Build the editor executable" ${_ayana_has_backend})
 option(AYANA_BUILD_PLAYER "Build the standalone player executable" ${_ayana_has_backend})
+option(AYANA_RHI_VULKAN "Build the Vulkan RHI backend (loads Vulkan at runtime via volk)" ON)
 
 # Out-of-tree modules (e.g. private console backends). A list of directories.
 set(AYANA_EXTERNAL_MODULES "" CACHE STRING "Semicolon-separated list of external module directories")
