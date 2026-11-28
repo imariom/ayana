@@ -53,8 +53,20 @@ jobs:
         run: cmake --preset linux-debug -DAYANA_WARNINGS_AS_ERRORS=ON
       - name: Build (engine, editor, player)
         run: cmake --build --preset linux-debug -- -k 0
+      - name: Test (unit)
+        run: ctest --preset linux-debug -LE gpu --output-on-failure
+      # AYANA_REQUIRE_GPU=1: the GPU tests fail instead of skipping when no device is available.
       - name: Test (GPU tests on lavapipe, smoke tests on Xvfb)
-        run: xvfb-run -a -s "-screen 0 1920x1080x24" ctest --preset linux-debug --output-on-failure
+        env:
+          AYANA_REQUIRE_GPU: "1"
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" ctest --preset linux-debug -L gpu -V
+      - name: Upload smoke-test screenshots
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: linux-smoke-screenshots
+          path: build/linux-debug/smoke-*.png
+          if-no-files-found: warn
 
   windows:
     name: Windows - build + test (no GPU)
