@@ -2,6 +2,7 @@
 
 #include "Theme.h"
 
+#include <ayana/rhi/Types.h>
 #include <imgui.h>
 
 #include <span>
@@ -54,6 +55,10 @@ void badge(std::string_view text, ImU32 bg, ImU32 fg, ImFont* font = nullptr);
 // Combo-like chip used in toolbars and viewport overlays: label + chevron.
 bool dropdownChip(const char* id, const char* icon, std::string_view label, float height, ImU32 bg, ImU32 border,
                   float radius, float minWidth = 0.0f);
+
+// An engine texture as an ImGui texture id (0 for an invalid handle): for
+// ImGui::Image / ImDrawList::AddImage. Drawn by ImGuiRenderer through the RHI.
+ImTextureID texture(rhi::TextureHandle handle);
 
 // Hover/press helper for custom items: returns the color for a background.
 ImU32 hoverColor(bool hovered, bool held, ImU32 normal, ImU32 hover);

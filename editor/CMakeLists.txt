@@ -9,11 +9,6 @@ add_library(ayana_imgui STATIC
 target_include_directories(ayana_imgui SYSTEM PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
 target_compile_definitions(ayana_imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS)
 target_link_libraries(ayana_imgui PUBLIC SDL3::SDL3-static)
-if(APPLE)
-    target_sources(ayana_imgui PRIVATE ${imgui_SOURCE_DIR}/backends/imgui_impl_metal.mm)
-    target_compile_definitions(ayana_imgui PUBLIC IMGUI_IMPL_METAL_CPP)
-    target_link_libraries(ayana_imgui PUBLIC metal_cpp::metal_cpp "-framework QuartzCore")
-endif()
 ayana_disable_warnings(ayana_imgui)
 
 # --- Editor executable ------------------------------------------------------------
@@ -26,6 +21,8 @@ add_executable(ayana-editor
     app/EditorCommands.cpp
     app/EditorMenus.cpp
     app/Fonts.cpp
+    app/ImGuiBackend.cpp
+    app/ImGuiRenderer.cpp
     app/Layouts.cpp
     app/SceneFiles.cpp
     app/TopBar.cpp
@@ -41,9 +38,7 @@ add_executable(ayana-editor
     panels/SceneViewPanel.cpp
     panels/SceneViewTools.cpp
     panels/TilePalettePanel.cpp)
-if(APPLE)
-    target_sources(ayana-editor PRIVATE app/ImGuiBackendMetal.cpp)
-endif()
+ayana_add_shaders(ayana-editor SOURCES ${PROJECT_SOURCE_DIR}/shaders/imgui.slang INCLUDE_DIRS ${PROJECT_SOURCE_DIR}/shaders)
 target_link_libraries(ayana-editor PRIVATE ayana::scene ayana::scripting ayana::audio ayana::assets ayana_imgui SDL3::SDL3-static)
 # The editor opens this project when no --project is given.
 target_compile_definitions(ayana-editor PRIVATE AYANA_DEFAULT_PROJECT="${PROJECT_SOURCE_DIR}/samples/Sandbox"

@@ -37,9 +37,10 @@ Rules:
   each frame, and the renderer consumes it. This keeps the renderer reusable once the ECS replaces `scene/`.
 * **runtime never links editor code.** The player and the editor share the engine libraries only.
   The editor's Scene panel calls the same `Renderer::render()` as the player, so both show the same scene.
-* **The editor UI glue is backend-specific.** `editor/app/ImGuiBackendMetal.cpp` connects Dear ImGui to SDL3 and
-  Metal. A new RHI backend adds its own `ImGuiBackend<Name>.cpp`. M2 replaces this with an ImGui renderer built
-  on the RHI.
+* **The editor UI is drawn through the RHI.** `editor/app/ImGuiRenderer` renders Dear ImGui with its own Slang
+  shader and supports ImGui's dynamic textures (uploads via `CommandList::copyBufferToTexture`); `ImGuiBackend`
+  pairs it with SDL3 input. ImGui texture ids are RHI texture handles (`ui::texture()`), so a new RHI backend
+  needs no editor code.
 
 ## Frame flow
 

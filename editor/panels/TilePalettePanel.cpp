@@ -75,7 +75,7 @@ void TilePalettePanel::draw(EditorContext& ctx) {
         ui::text("Tileset texture not found: " + tm.tileset, fonts().regular, m.fontUi, c.statusError.u32());
         return;
     }
-    void* native = ctx.device->nativeTexture(tex->preview);
+    const ImTextureID native = ui::texture(tex->preview);
     ImGui::BeginChild("##tiles", {0, 0}, ImGuiChildFlags_None);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float size = m_tileSize;
@@ -100,7 +100,7 @@ void TilePalettePanel::draw(EditorContext& ctx) {
         const float u0 = static_cast<float>(i % tm.columns) * cw;
         const float v0 = static_cast<float>(i / tm.columns) * ch;
         if (native)
-            dl->AddImage(reinterpret_cast<ImTextureID>(native), {p.x + 2, p.y + 2}, {q.x - 2, q.y - 2}, {u0, v0},
+            dl->AddImage(native, {p.x + 2, p.y + 2}, {q.x - 2, q.y - 2}, {u0, v0},
                          {u0 + cw, v0 + ch});
         if (ctx.brushTile == i) dl->AddRect({p.x - 1, p.y - 1}, {q.x + 1, q.y + 1}, c.accent.u32(), m.radiusSmall, 2.0f);
         else if (hovered) dl->AddRect(p, q, c.borderDashed.u32(), m.radiusSmall);

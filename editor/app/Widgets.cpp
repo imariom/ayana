@@ -1,5 +1,7 @@
 #include "Widgets.h"
 
+#include "ImGuiRenderer.h"
+
 #include "Fonts.h"
 #include "Icons.h"
 
@@ -205,6 +207,10 @@ bool segmented(const char* id, std::span<const char* const> labels, int& selecte
     ImGui::Dummy({w, height});
     ImGui::PopID();
     return changed;
+}
+
+ImTextureID texture(rhi::TextureHandle handle) {
+    return handle ? ImGuiRenderer::textureId(handle) : ImTextureID_Invalid;
 }
 
 bool checkbox(const char* id, bool& value) {

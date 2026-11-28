@@ -84,14 +84,14 @@ void drawAssetThumbnail(ImDrawList* dl, EditorContext& ctx, const AssetInfo& a, 
     const float s = max.x - min.x;
     if (a.type == AssetType::Texture && ctx.textures) {
         if (const render::CachedTexture* t = ctx.textures->get(a.path); t && !t->failed) {
-            if (void* native = ctx.device->nativeTexture(t->preview)) {
+            if (const ImTextureID native = ui::texture(t->preview)) {
                 // Fit inside the tile, keeping the aspect ratio.
                 const float pad = 8.0f;
                 const float aw = s - pad * 2.0f;
                 const float aspect = static_cast<float>(t->width) / static_cast<float>(t->height);
                 const ImVec2 size = aspect >= 1.0f ? ImVec2{aw, aw / aspect} : ImVec2{aw * aspect, aw};
                 const ImVec2 p0{center.x - size.x * 0.5f, center.y - size.y * 0.5f};
-                dl->AddImage(reinterpret_cast<ImTextureID>(native), p0, {p0.x + size.x, p0.y + size.y});
+                dl->AddImage(native, p0, {p0.x + size.x, p0.y + size.y});
                 return;
             }
         }
@@ -112,8 +112,8 @@ void drawAssetThumbnail(ImDrawList* dl, EditorContext& ctx, const AssetInfo& a, 
 void drawBuiltinThumbnail(ImDrawList* dl, EditorContext& ctx, const BuiltinAsset& b, ImVec2 min, ImVec2 max) {
     rhi::TextureHandle tex = b.kind == 0 ? ctx.thumbnailCube : b.kind == 1 ? ctx.thumbnailSphere
                              : b.kind == 2 ? ctx.thumbnailMaterial : rhi::TextureHandle{};
-    if (void* native = tex ? ctx.device->nativeTexture(tex) : nullptr) {
-        dl->AddImageRounded(reinterpret_cast<ImTextureID>(native), min, max, {0, 0}, {1, 1}, IM_COL32_WHITE,
+    if (const ImTextureID native = ui::texture(tex)) {
+        dl->AddImageRounded(native, min, max, {0, 0}, {1, 1}, IM_COL32_WHITE,
                             metrics().radiusButton);
         return;
     }

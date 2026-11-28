@@ -164,7 +164,7 @@ bool EditorApp::init() {
     else setTheme(theme().mode);
     loadFonts();
 
-    m_imgui = ImGuiBackend::create(*m_platform, *m_window, *m_device);
+    m_imgui = ImGuiBackend::create(*m_platform, *m_window, *m_device, m_swapchain->format());
     if (!m_imgui) return false;
 
     // --- Context & panels ---
@@ -582,6 +582,7 @@ void EditorApp::renderFrame() {
         cmd->barrier(b);
     }
 
+    m_imgui->prepare(*cmd, ImGui::GetDrawData()); // texture uploads happen outside the render pass
     const rhi::TextureHandle backbuffer = m_swapchain->acquireNextImage();
     if (backbuffer) {
         const ThemeColors& c = colors();

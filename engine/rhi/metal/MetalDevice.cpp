@@ -244,6 +244,8 @@ public:
     }
     void copyBuffer(BufferHandle src, u64 srcOffset, BufferHandle dst, u64 dstOffset, u64 size) override;
     void copyTextureToBuffer(TextureHandle src, BufferHandle dst, u64 dstOffset) override;
+    void copyBufferToTexture(BufferHandle src, u64 srcOffset, u32 bytesPerRow, TextureHandle dst,
+                             const Rect& region) override;
     void pushDebugGroup(std::string_view name) override;
     void popDebugGroup() override;
     NativeCommandList native() const override { return {m_cb, m_render, m_passDesc}; }
@@ -901,6 +903,17 @@ void MetalCommandList::copyTextureToBuffer(TextureHandle src, BufferHandle dst, 
     const NS::UInteger bpr = w * formatBytesPerPixel(t->desc.format);
     blit()->copyFromTexture(t->texture, 0, 0, MTL::Origin(0, 0, 0), MTL::Size(w, h, 1), d->buffer, dstOffset, bpr,
                             bpr * h);
+}
+
+void MetalCommandList::copyBufferToTexture(BufferHandle src, u64 srcOffset, u32 bytesPerRow, TextureHandle dst,
+                                           const Rect& region) {
+    Buffer* s = m_device.buffer(src);
+    Texture* t = m_device.texture(dst);
+    AYANA_VERIFY(s && t, "invalid resource in copyBufferToTexture");
+    AYANA_VERIFY(!m_render, "copyBufferToTexture inside a render pass");
+    const auto w = static_cast<NS::UInteger>(region.width), h = static_cast<NS::UInteger>(region.height);
+    blit()->copyFromBuffer(s->buffer, srcOffset, bytesPerRow, bytesPerRow * h, MTL::Size(w, h, 1), t->texture, 0, 0,
+                           MTL::Origin(static_cast<NS::UInteger>(region.x), static_cast<NS::UInteger>(region.y), 0));
 }
 
 void MetalCommandList::pushDebugGroup(std::string_view name) {

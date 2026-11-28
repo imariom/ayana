@@ -3,6 +3,7 @@
 #include <doctest/doctest.h>
 
 #include <array>
+#include <cstring>
 #include <memory>
 #include <vector>
 
@@ -125,4 +126,46 @@ TEST_CASE("render2D sorts sprites by order") {
     CHECK(rgbAt(px, 80, 40, 40) == RGB{255, 0, 0});
     gpu.device->destroy(red);
     gpu.device->destroy(green);
+}
+
+TEST_CASE("copyBufferToTexture updates a region of a texture") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    rhi::Device& d = *gpu.device;
+    const std::array<u8, 4 * 4 * 4> zeros{};
+    const rhi::TextureHandle tex = d.createTexture({.width = 4,
+                                                   .height = 4,
+                                                   .format = rhi::Format::RGBA8Unorm,
+                                                   .usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::CopyDst |
+                                                            rhi::TextureUsage::CopySrc,
+                                                   .initialData = zeros.data()});
+    // A 2 x 2 block of opaque red at (1, 2), uploaded from offset 16 with 16-byte rows.
+    std::array<u8, 64> staging{};
+    for (int row = 0; row < 2; ++row)
+        for (int px = 0; px < 2; ++px) {
+            u8* p = staging.data() + 16 + row * 16 + px * 4;
+            p[0] = 255;
+            p[3] = 255;
+        }
+    const rhi::BufferHandle upload = d.createBuffer(
+        {.size = staging.size(), .usage = rhi::BufferUsage::CopySrc, .memory = rhi::MemoryType::Upload});
+    std::memcpy(d.mappedPointer(upload), staging.data(), staging.size());
+    const rhi::BufferHandle readback = d.createBuffer(
+        {.size = 64, .usage = rhi::BufferUsage::CopyDst, .memory = rhi::MemoryType::Readback});
+    d.beginFrame();
+    rhi::CommandList* cmd = d.beginCommandList();
+    cmd->copyBufferToTexture(upload, 16, 16, tex, {.x = 1, .y = 2, .width = 2, .height = 2});
+    cmd->copyTextureToBuffer(tex, readback, 0);
+    d.submit(cmd);
+    d.endFrame();
+    d.waitIdle();
+    const auto* px = static_cast<const u8*>(d.mappedPointer(readback));
+    auto red = [&](int x, int y) { return px[(y * 4 + x) * 4] == 255 && px[(y * 4 + x) * 4 + 3] == 255; };
+    CHECK(red(1, 2));
+    CHECK(red(2, 3));
+    CHECK_FALSE(red(0, 2));
+    CHECK_FALSE(red(1, 1));
+    d.destroy(upload);
+    d.destroy(readback);
+    d.destroy(tex);
 }

@@ -71,8 +71,8 @@ void SceneViewPanel::draw(EditorContext& ctx) {
     if (ctx.viewportHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) ImGui::SetWindowFocus();
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    if (void* tex = ctx.device->nativeTexture(ctx.viewportTexture)) {
-        const ImTextureID id = reinterpret_cast<ImTextureID>(tex);
+    if (const ImTextureID tex = ui::texture(ctx.viewportTexture)) {
+        const ImTextureID id = tex;
         dl->AddImageRounded(id, min, max, {0, 0}, {1, 1}, IM_COL32_WHITE, metrics().radiusPanel - 1.0f,
                             (ImDrawFlags_RoundBottomLeft | ImDrawFlags_RoundBottomRight));
     }
@@ -237,12 +237,12 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
     const ImRect r = rectDrag ? cellRect(m_rectStart[0], m_rectStart[1], cx, cy) : cellRect(cx, cy, cx, cy);
     const render::CachedTexture* tex = ctx.textures ? ctx.textures->get(tm.tileset) : nullptr;
     if (tool != kTileErase && tool != kTilePick && tex && !tex->failed) {
-        if (void* native = ctx.device->nativeTexture(tex->preview)) {
+        if (const ImTextureID native = ui::texture(tex->preview)) {
             const float cw = 1.0f / static_cast<float>(tm.columns), chh = 1.0f / static_cast<float>(tm.rows);
             const float u0 = static_cast<float>(ctx.brushTile % tm.columns) * cw;
             const float v0 = static_cast<float>(ctx.brushTile / tm.columns) * chh;
             const ImRect one = cellRect(cx, cy, cx, cy);
-            dl->AddImage(reinterpret_cast<ImTextureID>(native), one.Min, one.Max, {u0, v0}, {u0 + cw, v0 + chh},
+            dl->AddImage(native, one.Min, one.Max, {u0, v0}, {u0 + cw, v0 + chh},
                          IM_COL32(255, 255, 255, 150));
         }
     }

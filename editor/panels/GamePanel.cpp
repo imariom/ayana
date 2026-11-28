@@ -41,8 +41,8 @@ void GamePanel::draw(EditorContext& ctx) {
     ImGui::InvisibleButton("##game", avail);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 max{min.x + avail.x, min.y + avail.y};
-    if (void* tex = ctx.device->nativeTexture(ctx.gameTexture))
-        dl->AddImageRounded(reinterpret_cast<ImTextureID>(tex), min, max, {0, 0}, {1, 1}, IM_COL32_WHITE,
+    if (const ImTextureID tex = ui::texture(ctx.gameTexture))
+        dl->AddImageRounded(tex, min, max, {0, 0}, {1, 1}, IM_COL32_WHITE,
                             metrics().radiusPanel - 1.0f, ImDrawFlags_RoundBottomLeft | ImDrawFlags_RoundBottomRight);
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
