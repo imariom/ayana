@@ -22,3 +22,9 @@ pinned in `cmake/Dependencies.cmake`; vendored files live in the paths listed.
 The full license texts of the vendored fonts and icons are in `editor/assets/fonts/`. Licenses of fetched
 dependencies are included in their source archives (`.cache/cpm/…` after configuring). OFL is accepted for
 font assets only. See docs/DECISIONS.md (D-003).
+
+## Luau 0.748
+
+* Source: https://github.com/luau-lang/luau (tag `0.748`), MIT License.
+* Use: Lua scripting (`engine/scripting`), VM and compiler only.
+* Copyright (c) 2019-2026 Roblox Corporation; Copyright (c) 1994-2019 Lua.org, PUC-Rio.

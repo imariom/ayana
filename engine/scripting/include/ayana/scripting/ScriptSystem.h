@@ -1,0 +1,74 @@
+#pragma once
+
+#include "ayana/core/Types.h"
+#include "ayana/scene/PhysicsSystem2D.h"
+#include "ayana/scene/Scene.h"
+
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace ayana::platform {
+class InputState;
+}
+
+namespace ayana::scripting {
+
+// Runs Luau scripts against a scene (docs/SCRIPTING.md has the Lua API).
+//
+// One Luau VM per system. Every LuaScript component gets its own sandboxed
+// thread, so a script's globals belong to its entity. Callbacks: on_start(self),
+// on_update(self, dt), on_trigger_enter/exit(self, other) and
+// on_collision_enter/exit(self, other). A script that raises an error is
+// paused (logged once) until its file changes. Each call has a 1 s budget so
+// an endless loop can't freeze the editor.
+class ScriptSystem {
+public:
+    // Returns the source of a script asset, or nullopt if it can't be read.
+    using SourceLoader = std::function<std::optional<std::string>(const std::string& path)>;
+    // Plays a sound asset (audio.play in Lua); may be empty.
+    using SoundPlayer = std::function<void(const std::string& path, float volume)>;
+
+    ScriptSystem();
+    ~ScriptSystem();
+    ScriptSystem(const ScriptSystem&) = delete;
+    ScriptSystem& operator=(const ScriptSystem&) = delete;
+
+    // Creates the VM bound to `scene`. `physics` and `input` are optional
+    // (the editor's Console VM runs on the edit scene without them).
+    void init(scene::Scene& scene, scene::PhysicsSystem2D* physics, const platform::InputState* input,
+              SourceLoader loader, SoundPlayer sound = {});
+    void shutdown();
+    bool initialized() const;
+
+    // Loads every enabled LuaScript in the scene and calls on_start.
+    void startScripts();
+    // Calls on_update on every script, then applies destroy() requests.
+    void update(float dt);
+    // Calls trigger / collision callbacks for the last physics step.
+    void dispatchPhysicsEvents();
+    // Reloads a changed script file in every instance that uses it (state kept).
+    void reload(const std::string& path);
+
+    // When false, input.* reports nothing (e.g. while typing in an editor field).
+    void setInputEnabled(bool enabled);
+
+    struct Result {
+        bool ok = true;
+        std::string text; // returned values (tostring'd, tab separated) or the error
+    };
+    // Runs a chunk in a shared Console environment. An expression is
+    // evaluated and its value returned ("1 + 2" -> "3").
+    Result execute(std::string_view source);
+
+    usize instanceCount() const;
+
+    struct Impl; // opaque (the Lua bindings in ScriptSystem.cpp use it)
+
+private:
+    std::unique_ptr<Impl> m;
+};
+
+} // namespace ayana::scripting

@@ -1,0 +1,170 @@
+#include <ayana/scene/PhysicsSystem2D.h>
+#include <ayana/scripting/ScriptSystem.h>
+#include <doctest/doctest.h>
+
+#include <map>
+#include <string>
+
+using namespace ayana;
+using namespace ayana::scene;
+
+namespace {
+
+// Scripts served from memory instead of the Assets folder.
+struct Files {
+    std::map<std::string, std::string> files;
+    scripting::ScriptSystem::SourceLoader loader() {
+        return [this](const std::string& path) -> std::optional<std::string> {
+            const auto it = files.find(path);
+            if (it == files.end()) return std::nullopt;
+            return it->second;
+        };
+    }
+};
+
+EntityId scripted(Scene& s, const char* name, const char* path) {
+    const EntityId id = s.create(name);
+    s.get(id)->script = LuaScript{path, true};
+    return id;
+}
+
+} // namespace
+
+TEST_CASE("console evaluates expressions and statements") {
+    Scene s;
+    s.create("Cube");
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, {});
+    CHECK(lua.execute("1 + 2").text == "3");
+    CHECK(lua.execute("x = 40").ok);
+    CHECK(lua.execute("x + 2").text == "42"); // console globals persist
+    CHECK(lua.execute("scene.find('Cube').name").text == "Cube");
+    CHECK(lua.execute("scene.find('Nope')").text == "nil");
+    lua.execute("scene.find('Cube').position = vec(1, 2, 3)");
+    CHECK(s.get(0)->transform.position.y == doctest::Approx(2.0f));
+    const auto err = lua.execute("scene.find('Cube').missing");
+    CHECK_FALSE(err.ok);
+    CHECK(err.text.find("no member 'missing'") != std::string::npos);
+    CHECK_FALSE(lua.execute("math.pi = 1").ok); // engine libraries are read-only
+    CHECK_FALSE(lua.execute("input.down = nil").ok);
+}
+
+TEST_CASE("on_start / on_update run per entity with their own globals") {
+    Files fs;
+    fs.files["mover.lua"] = R"(
+        speed = 2
+        function on_start(self) self.position = vec(0, 0, 0) end
+        function on_update(self, dt) self.position = self.position + vec(speed * dt, 0, 0) end
+    )";
+    Scene s;
+    const EntityId a = scripted(s, "A", "mover.lua");
+    const EntityId b = scripted(s, "B", "mover.lua");
+    s.get(b)->transform.position = {5, 5, 5};
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, fs.loader());
+    lua.startScripts();
+    CHECK(lua.instanceCount() == 2);
+    lua.update(0.5f);
+    CHECK(s.get(a)->transform.position.x == doctest::Approx(1.0f));
+    CHECK(s.get(b)->transform.position.y == doctest::Approx(0.0f));
+
+    SUBCASE("hot reload replaces functions and keeps state") {
+        fs.files["mover.lua"] = R"(
+            function on_update(self, dt) self.position = self.position + vec(0, speed * dt, 0) end
+        )";
+        lua.reload("mover.lua");
+        lua.update(0.5f);
+        CHECK(s.get(a)->transform.position.x == doctest::Approx(1.0f));
+        CHECK(s.get(a)->transform.position.y == doctest::Approx(1.0f)); // `speed` survived the reload
+    }
+}
+
+TEST_CASE("a failing script is paused until its file changes") {
+    Files fs;
+    fs.files["bad.lua"] = "count = 0\nfunction on_update(self) count = count + 1; error('boom') end";
+    Scene s;
+    scripted(s, "A", "bad.lua");
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, fs.loader());
+    lua.startScripts();
+    lua.update(0.1f);
+    lua.update(0.1f); // paused: no second call
+    fs.files["bad.lua"] = "function on_update(self) self.name = 'fixed ' .. count end";
+    lua.reload("bad.lua");
+    lua.update(0.1f);
+    CHECK(s.get(0)->name == "fixed 1");
+}
+
+TEST_CASE("an endless loop is stopped by the time budget") {
+    Files fs;
+    fs.files["loop.lua"] = "function on_update(self) while true do end end";
+    Scene s;
+    scripted(s, "A", "loop.lua");
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, fs.loader());
+    lua.startScripts();
+    lua.update(0.1f); // returns after ~1 s instead of hanging
+    CHECK(lua.execute("1").ok);
+}
+
+TEST_CASE("spawn copies an entity with its script; destroy removes it after the update") {
+    Files fs;
+    fs.files["spawner.lua"] = R"(
+        function on_start(self)
+            local copy = scene.spawn(scene.find('Template'), vec(3, 0, 0))
+            copy.name = 'Spawned'
+        end
+    )";
+    fs.files["tick.lua"] = "ticks = 0\nfunction on_update(self) ticks = ticks + 1; if ticks == 2 then self:destroy() end end";
+    Scene s;
+    scripted(s, "Spawner", "spawner.lua");
+    const EntityId templ = scripted(s, "Template", "tick.lua");
+    s.get(templ)->active = false; // an inactive template doesn't run; spawned copies are activated
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, fs.loader());
+    lua.startScripts();
+    REQUIRE(s.size() == 3);
+    CHECK(lua.instanceCount() == 2); // spawner + the copy
+    CHECK(lua.execute("scene.find('Spawned').position.x").text == "3");
+    lua.update(0.1f);
+    CHECK(s.size() == 3);
+    lua.update(0.1f);
+    CHECK(s.size() == 2);
+    CHECK(lua.execute("scene.find('Spawned')").text == "nil");
+    CHECK(lua.instanceCount() == 1);
+}
+
+TEST_CASE("trigger callbacks and velocity with physics") {
+    Files fs;
+    fs.files["coin.lua"] = "function on_trigger_enter(self, other) other.name = 'Collector'; self:destroy() end";
+    fs.files["faller.lua"] = "function on_start(self) self.velocity = vec(0, -5, 0) end";
+    Scene s;
+    const EntityId coin = scripted(s, "Coin", "coin.lua");
+    Collider2D trigger;
+    trigger.shape = ColliderShape2D::Circle;
+    trigger.radius = 0.5f;
+    trigger.sensor = true;
+    s.get(coin)->collider2D = trigger;
+    const EntityId ball = scripted(s, "Ball", "faller.lua");
+    s.get(ball)->transform.position = {0, 3, 0};
+    s.get(ball)->rigidBody2D = RigidBody2D{};
+    s.get(ball)->rigidBody2D->gravityScale = 0.0f;
+    Collider2D body;
+    body.shape = ColliderShape2D::Circle;
+    body.radius = 0.25f;
+    s.get(ball)->collider2D = body;
+
+    PhysicsSystem2D physics;
+    physics.start(s);
+    scripting::ScriptSystem lua;
+    lua.init(s, &physics, nullptr, fs.loader());
+    lua.startScripts();
+    for (int i = 0; i < 90 && s.get(coin); ++i) {
+        lua.update(1.0f / 60.0f);
+        physics.step(s, 1.0f / 60.0f);
+        lua.dispatchPhysicsEvents();
+    }
+    CHECK(s.get(coin) == nullptr);
+    CHECK(s.get(ball)->name == "Collector");
+    CHECK(s.get(ball)->transform.position.y < 1.0f);
+}

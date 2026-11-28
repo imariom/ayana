@@ -19,11 +19,12 @@ endforeach()
 
 # Renderer CPU-side tests (only where the renderer is built).
 if(TARGET ayana_render)
-    target_sources(ayana_tests PRIVATE test_render2d.cpp test_tilemap.cpp test_scene.cpp)
-    target_link_libraries(ayana_tests PRIVATE ayana::render ayana::scene)
+    target_sources(ayana_tests PRIVATE test_render2d.cpp test_tilemap.cpp test_scene.cpp test_scripting.cpp)
+    target_link_libraries(ayana_tests PRIVATE ayana::render ayana::scene ayana::scripting)
     add_test(NAME render2d COMMAND ayana_tests --source-file=*test_render2d.cpp)
     add_test(NAME tilemap COMMAND ayana_tests --source-file=*test_tilemap.cpp)
     add_test(NAME scene COMMAND ayana_tests --source-file=*test_scene.cpp)
+    add_test(NAME scripting COMMAND ayana_tests --source-file=*test_scripting.cpp)
 endif()
 
 # GPU smoke tests: launch the real executables for a few frames and save a

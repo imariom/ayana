@@ -88,6 +88,12 @@ struct Collider2D {
     bool sensor = false;          // trigger: reports overlaps, doesn't collide
 };
 
+// A Luau script asset attached to the entity (engine/scripting runs it in Play mode).
+struct LuaScript {
+    std::string path;     // asset path, e.g. "Scripts/player.lua"
+    bool enabled = true;
+};
+
 // Spins the entity around `axis` (placeholder for scripting).
 struct Rotator {
     math::vec3 axis{0.0f, 1.0f, 0.0f};
@@ -110,6 +116,7 @@ struct Entity {
     std::optional<Light> light;
     std::optional<CameraComponent> camera;
     std::optional<Rotator> rotator;
+    std::optional<LuaScript> script;
 
     EntityKind kind() const;
 };
