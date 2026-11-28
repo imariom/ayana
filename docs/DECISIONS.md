@@ -468,3 +468,24 @@ with script properties, (10) command-stack undo, multi-selection, Undo History, 
   own min/max/close (D-026); the Linux CI screenshot confirms it.
 * Not covered yet: running the editor on a real Windows GPU, Wayland (CI uses X11 via Xvfb), Steam Deck.
 
+## D-031 The ECS core (2026-11-28, M2 step 5)
+
+`engine/ecs` (depends only on core), as agreed in D-028. Step 7 moves the scene onto it.
+
+* **Entity** = 32-bit slot index + 32-bit generation. Destroying bumps the slot's generation, so stale
+  handles are never `alive()`, even after the slot is reused. Free slots are reused last-in first-out.
+* **Guid per entity** (`ayana::Guid` in core, 128-bit random, RFC 4122 v4 layout; text form is 32 hex digits).
+  `World::create(guid)` restores a known id (loading, undo) and refuses duplicates; `find(guid)` maps back.
+  Handles are runtime-only; files and cross-references will use Guids (step 8).
+* **Storage:** one sparse set per component type (`Pool<T>`: sparse index → dense slot, components packed in
+  a vector). O(1) add / get / has / remove; removal swaps the last slot in. Components must be copyable.
+* **Views:** `world.view<A, B>().each(f)` walks the smallest pool backwards and checks the others. Walking
+  backwards makes removing/destroying the *current* entity and adding new ones safe during iteration.
+* **Determinism:** iteration order depends only on the sequence of operations (no hashing, addresses or
+  timing), so the same edits give the same order on every machine; a test checks this.
+* **Copyable World:** a deep copy keeps handles and Guids. Play mode and undo snapshots build on that.
+* **Not yet:** component reflection and names (step 6), hierarchy/transform components and the scene port
+  (step 7), multithreaded systems, archetype-style grouping. The ECS stays single-threaded per World.
+* Measured (Apple M1, release build, 1M entities): create + add 1M ≈ 320 ms (mostly Guid generation), a two-component
+  view over 500k matches ≈ 1.3 ms, a full World copy ≈ 75 ms.
+

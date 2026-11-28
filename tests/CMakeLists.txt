@@ -9,15 +9,16 @@ add_executable(ayana_tests
     test_assets.cpp
     test_physics.cpp
     test_audio.cpp
-    test_model.cpp)
+    test_model.cpp
+    test_ecs.cpp)
 # DOCTEST_CONFIG_USE_STD_HEADERS: MSVC needs <ostream> to stringify std::string_view in CHECKs.
 target_compile_definitions(ayana_tests PRIVATE AYANA_SOURCE_DIR="${PROJECT_SOURCE_DIR}" DOCTEST_CONFIG_USE_STD_HEADERS)
-target_link_libraries(ayana_tests PRIVATE ayana::core ayana::math ayana::assets ayana::audio ayana::physics doctest::doctest)
+target_link_libraries(ayana_tests PRIVATE ayana::core ayana::ecs ayana::math ayana::assets ayana::audio ayana::physics doctest::doctest)
 ayana_set_warnings(ayana_tests)
 
 # Register each test file as its own ctest entry (by doctest source-file filter)
 # so failures are easy to locate in CTest output.
-foreach(_suite core math log memory jobs assets audio model physics)
+foreach(_suite core math log memory jobs assets audio model physics ecs)
     add_test(NAME ${_suite} COMMAND ayana_tests --source-file=*test_${_suite}.cpp)
 endforeach()
 
