@@ -1795,3 +1795,11 @@ The Console's filter chips were 30px buttons with "N errors" labels, Clear a ful
 26px apart and the command line a boxed input. Now, closer to VS Code's panels: 20px filter pills with an icon and
 the count (the label in the tooltip), a "Clear" text pill on the same row, 17px rows with no spacing between them,
 and the command line on the panel background with only a hairline above it (mono, like the log).
+
+## D-076 A compact Inspector (2026-11-30, the owner's change)
+
+The Inspector draws with compact metrics (`compactMetrics()`, applied by a `ScopedMetrics` for its draw only):
+22px inputs (27 elsewhere), 26px component headers, 22px rows, 12px UI text, 11px mono numbers, 14px checkboxes
+and 4px between rows, with ImGui's frame padding, spacing and font pushed to match, so text inputs and combos
+follow. Comfortable density adds 2px. Other panels and dialogs keep the standard metrics. The theme gained a
+small metrics scope so other panels can opt in the same way.

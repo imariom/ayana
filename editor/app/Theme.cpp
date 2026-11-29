@@ -187,6 +187,24 @@ const Theme& theme() { return g_theme; }
 const ThemeColors& colors() { return g_theme.colors; }
 const ThemeMetrics& metrics() { return g_theme.metrics; }
 
+ThemeMetrics compactMetrics() {
+    ThemeMetrics m = g_theme.metrics; // the user's density, then smaller fields and text
+    m.fontUi = 12.0f;
+    m.fontMono = 11.0f;
+    m.fontCaption = 10.5f;
+    m.inputHeight = 22.0f + (g_theme.comfortable ? 2.0f : 0.0f);
+    m.componentRow = 26.0f + (g_theme.comfortable ? 2.0f : 0.0f);
+    m.rowHeight = 22.0f + (g_theme.comfortable ? 2.0f : 0.0f);
+    m.fieldHeight = 24.0f + (g_theme.comfortable ? 2.0f : 0.0f);
+    m.checkboxSize = 14.0f;
+    m.iconSize = 13.0f;
+    m.iconButton = 22.0f;
+    return m;
+}
+
+ScopedMetrics::ScopedMetrics(const ThemeMetrics& m) : m_saved(g_theme.metrics) { g_theme.metrics = m; }
+ScopedMetrics::~ScopedMetrics() { g_theme.metrics = m_saved; }
+
 const char* toString(ThemeMode mode) {
     switch (mode) {
     case ThemeMode::Dark: return "dark";

@@ -62,7 +62,20 @@ void InspectorPanel::onHeaderAction(EditorContext& ctx, int index) {
     }
 }
 
+// The Inspector draws with compact, VS Code-like metrics (D-076): smaller inputs, rows and text. ImGui's own
+// widgets (text inputs, combos) follow through the frame padding, spacing and font pushed here.
 void InspectorPanel::draw(EditorContext& ctx) {
+    const ScopedMetrics compact(compactMetrics());
+    const ThemeMetrics& m = metrics();
+    ImGui::PushFont(fonts().regular, m.fontUi);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {7.0f, (m.inputHeight - m.fontUi) * 0.5f});
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {6.0f, 4.0f});
+    drawContent(ctx);
+    ImGui::PopStyleVar(2);
+    ImGui::PopFont();
+}
+
+void InspectorPanel::drawContent(EditorContext& ctx) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     const scene::EntityId id = m_locked ? m_lockedEntity : ctx.selected;

@@ -142,6 +142,18 @@ struct Theme {
 const Theme& theme();
 const ThemeColors& colors();
 const ThemeMetrics& metrics();
+// A panel can draw with other metrics (the compact Inspector, D-076): metrics() returns them until the scope ends.
+ThemeMetrics compactMetrics(); // VS Code-like density: 22px inputs, 12px text
+class ScopedMetrics {
+public:
+    explicit ScopedMetrics(const ThemeMetrics& m);
+    ~ScopedMetrics();
+    ScopedMetrics(const ScopedMetrics&) = delete;
+    ScopedMetrics& operator=(const ScopedMetrics&) = delete;
+
+private:
+    ThemeMetrics m_saved;
+};
 
 // Switches the active theme and re-applies the Dear ImGui style.
 void setTheme(ThemeMode mode);
