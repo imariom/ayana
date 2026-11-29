@@ -695,7 +695,7 @@ void EditorApp::drawHubNewProject(const std::vector<HubTemplate>& templates) {
     }
     ImGui::SetNextWindowSize({560.0f, 0.0f});
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
-    if (!ImGui::BeginPopupModal("New Project", &m_hub.newOpen, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings))
+    if (!ui::beginDialog("New Project", &m_hub.newOpen, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings))
         return;
     ui::text("Template", fonts().semibold, m.fontUi, c.textSecondary.u32());
     for (usize i = 0; i < templates.size(); ++i) {

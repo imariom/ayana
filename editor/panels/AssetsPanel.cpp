@@ -532,7 +532,7 @@ void AssetsPanel::drawDialogs(EditorContext& ctx) {
     }
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {16.0f, 14.0f});
     ImGui::SetNextWindowSize({380.0f, 0.0f});
-    if (ImGui::BeginPopupModal("Rename Asset", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings)) {
+    if (ui::beginDialog("Rename Asset", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings)) {
         ImGui::TextDisabled("%s", m_renameTarget.c_str());
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
         ImGui::SetNextItemWidth(-1.0f);
@@ -549,7 +549,7 @@ void AssetsPanel::drawDialogs(EditorContext& ctx) {
         ImGui::EndPopup();
     }
     ImGui::SetNextWindowSize({380.0f, 0.0f});
-    if (ImGui::BeginPopupModal("Delete Asset", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings)) {
+    if (ui::beginDialog("Delete Asset", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings)) {
 #if defined(__APPLE__)
         ImGui::TextWrapped("Move %s to the Trash?", m_deleteTarget.c_str());
 #else

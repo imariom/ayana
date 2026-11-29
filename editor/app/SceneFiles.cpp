@@ -194,7 +194,7 @@ void EditorApp::drawSceneDialogs() {
     }
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {16.0f, 14.0f});
     ImGui::SetNextWindowSize({400.0f, 0.0f});
-    if (ImGui::BeginPopupModal("Unsaved Changes", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings)) {
+    if (ui::beginDialog("Unsaved Changes", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings, false)) {
         ImGui::TextWrapped("Save changes to %s before continuing?", m_ctx.sceneFile.c_str());
         ImGui::Dummy({0, 8.0f});
         auto finish = [this](bool run) {

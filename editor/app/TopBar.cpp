@@ -664,7 +664,7 @@ void EditorApp::drawLayoutDialogs() {
     }
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {16.0f, 14.0f});
     ImGui::SetNextWindowSize({360.0f, 0.0f});
-    if (ImGui::BeginPopupModal("Save Layout", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings)) {
+    if (ui::beginDialog("Save Layout", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings)) {
         ImGui::TextUnformatted("Name");
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
         ImGui::SetNextItemWidth(-1.0f);
@@ -684,7 +684,7 @@ void EditorApp::drawLayoutDialogs() {
         ImGui::EndPopup();
     }
     ImGui::SetNextWindowSize({420.0f, 0.0f});
-    if (ImGui::BeginPopupModal("Manage Layouts", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings)) {
+    if (ui::beginDialog("Manage Layouts", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings)) {
         const std::vector<std::string> user = m_layoutStore.userLayouts();
         if (user.empty()) ImGui::TextDisabled("No saved layouts. Use View > Layout > Save Layout As...");
         bool changed = false;

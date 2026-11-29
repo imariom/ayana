@@ -356,4 +356,63 @@ bool dropdownChip(const char* id, const char* glyph, std::string_view label, flo
     return pressed;
 }
 
+void dialogShadow(ImDrawList* dl, ImVec2 min, ImVec2 max) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    // Four bands around the card, so the shadow never darkens the card itself.
+    const float reach = 70.0f;
+    const ImVec2 lo{min.x - reach, min.y - reach}, hi{max.x + reach, max.y + reach};
+    const ImRect bands[4] = {{lo, {hi.x, min.y}}, {{lo.x, max.y}, hi}, {{lo.x, min.y}, {min.x, max.y}}, {{max.x, min.y}, {hi.x, max.y}}};
+    constexpr int kSteps = 12;
+    for (const ImRect& band : bands) {
+        dl->PushClipRect(band.Min, band.Max, false);
+        for (int i = kSteps; i >= 1; --i) {
+            const float t = static_cast<float>(i) / kSteps;
+            const float spread = 60.0f * t;
+            dl->AddRectFilled({min.x - spread * 0.5f, min.y + 18.0f * t - spread * 0.4f},
+                              {max.x + spread * 0.5f, max.y + 18.0f * t + spread * 0.5f},
+                              c.shadow.withAlpha(0.09f / kSteps * static_cast<float>(kSteps - i + 1)).u32(),
+                              m.radiusDialog + spread * 0.5f);
+        }
+        dl->PopClipRect();
+    }
+}
+
+bool beginDialog(const char* name, bool* open, ImGuiWindowFlags flags, bool closeButton) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, m.radiusDialog);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, c.bgPanel.u32());
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, c.bgPanel.u32());
+    ImGui::PushStyleColor(ImGuiCol_Border, c.borderControl.u32());
+    ImGui::PushStyleColor(ImGuiCol_ModalWindowDimBg, c.shadow.u32());
+    const bool visible = ImGui::BeginPopupModal(name, open, flags | ImGuiWindowFlags_NoTitleBar);
+    ImGui::PopStyleColor(4);
+    ImGui::PopStyleVar(2);
+    if (!visible) return false;
+    ImGuiWindow* w = ImGui::GetCurrentWindow();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->PushClipRectFullScreen();
+    dialogShadow(dl, w->Pos, {w->Pos.x + w->Size.x, w->Pos.y + w->Size.y});
+    dl->PopClipRect();
+    // Title row: the name (up to "##"), a close button on the right.
+    std::string_view title = name;
+    if (const auto hash = title.find("##"); hash != std::string_view::npos) title = title.substr(0, hash);
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float rowH = 26.0f;
+    const ImVec2 ts = textSize(fonts().semibold, m.fontUi + 2.5f, title);
+    drawText(dl, fonts().semibold, m.fontUi + 2.5f, {p.x, IM_ROUND(p.y + (rowH - ts.y) * 0.5f)}, c.textPrimary.u32(), title);
+    if (closeButton) {
+        const float bs = 24.0f;
+        ImGui::SetCursorScreenPos({w->Pos.x + w->Size.x - w->WindowPadding.x - bs + 4.0f, p.y + (rowH - bs) * 0.5f});
+        if (iconButton("##dialogClose", icons::kX, bs, "Close (Esc)")) {
+            if (open) *open = false;
+            ImGui::CloseCurrentPopup();
+        }
+    }
+    ImGui::SetCursorScreenPos({p.x, p.y + rowH + 10.0f});
+    return true;
+}
+
 } // namespace ayana::editor::ui

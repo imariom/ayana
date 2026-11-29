@@ -828,3 +828,15 @@ Mockup 08 (`editor/app/Preferences.{h,cpp}`).
   layer. Sensors follow the same rules. Raycasts still hit every layer (a layer mask for `physics.raycast`
   can come later), and Lua doesn't set layers yet.
 * Changes apply on the next Play; the editor and the player read the matrix from the project.
+
+## D-042 Floating windows: dialogs restyled, floating panels unchanged (2026-11-29, M2 step 15)
+
+* **Dialogs** (Project Settings, New Project, Save / Manage Layouts, Rename / Delete Asset, Unsaved Changes) go
+  through `ui::beginDialog()`: a `bg.panel` card with a `border.control` outline and the dialog radius, our own
+  title row (semibold, with a close button; Unsaved Changes has none, its buttons decide), the `shadow` token
+  as the dim, and STYLE.md's large soft shadow. ImGui's title bar stays off: its colors are cleared for the
+  dock headers, so dialog titles used to draw over nothing.
+* **Undocked panels keep the card look without a shadow:** STYLE.md says "Panels have no shadow", and a
+  floating panel is still a panel (card fill, outline and the tab-style header, as before).
+* The shadow is drawn in four bands around the card so it never darkens the card itself (ImGui can't put
+  draw commands under a window's own background).

@@ -37,6 +37,14 @@ bool dashedButton(const char* id, const char* icon, std::string_view label, floa
 // Text link in accent.text.
 bool linkButton(const char* id, std::string_view label);
 
+// --- Dialogs ---
+// A modal dialog in the editor's style (STYLE.md: floating card, radius 6, soft shadow): BeginPopupModal
+// without ImGui's title bar, then our title row with a close button (sets *open = false when given).
+// End it with ImGui::EndPopup() like any popup.
+bool beginDialog(const char* name, bool* open = nullptr, ImGuiWindowFlags flags = 0, bool closeButton = true);
+// The large soft shadow around a floating card at `min`..`max`, drawn only outside the card.
+void dialogShadow(ImDrawList* dl, ImVec2 min, ImVec2 max);
+
 // --- Toggles ---
 // Segmented control (3D | 2D). Returns true when the selection changed.
 bool segmented(const char* id, std::span<const char* const> labels, int& selected, float height, float segmentWidth,

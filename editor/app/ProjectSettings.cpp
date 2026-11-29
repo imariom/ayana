@@ -25,7 +25,7 @@ void EditorApp::drawProjectSettings() {
     ImGui::SetNextWindowSize({std::min(760.0f, vp->Size.x - 40.0f), std::min(640.0f, vp->Size.y - 80.0f)}, ImGuiCond_Appearing);
     ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {20.0f, 16.0f});
-    const bool open = ImGui::BeginPopupModal("Project Settings", nullptr, ImGuiWindowFlags_NoSavedSettings);
+    const bool open = ui::beginDialog("Project Settings", nullptr, ImGuiWindowFlags_NoSavedSettings);
     ImGui::PopStyleVar();
     if (!open) return;
     assets::Project& p = *m_project;
