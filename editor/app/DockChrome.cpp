@@ -64,17 +64,19 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
             const float x1 = x0 + tab.Width;
             tabsEnd = ImMax(tabsEnd, x1);
             if (x0 > r.Max.x) continue;
-            const ImVec2 tMin{x0, headerBottom - m.tabHeight};
+            // The tab spans the whole strip, from the card's top edge to the content (D-071).
+            const ImVec2 tMin{x0, ImMin(r.Min.y, headerBottom - m.tabHeight)};
             const ImVec2 tMax{x1, headerBottom};
             const bool hover = headerHoverable && !dragging && ImRect(tMin, tMax).Contains(mouse);
-            const ImU32 tabBg = selected ? c.bgTabActive.u32() : c.bgHover.u32();
+            const ImU32 tabBg = selected ? c.bgPanel.u32() : c.bgHover.u32();
             if (selected) {
-                dl->AddRectFilled(tMin, tMax, tabBg, m.radiusTab, ImDrawFlags_RoundTop);
-                // Subtle 1px top/side highlight.
-                dl->PathLineTo({tMin.x + 0.5f, tMax.y});
+                // Like VS Code: the active tab is the content's own background and runs into it (it covers the
+                // strip's bottom line), with a 1px outline on its top and sides.
+                dl->AddRectFilled(tMin, {tMax.x, tMax.y + 1.0f}, tabBg, m.radiusTab, ImDrawFlags_RoundTop);
+                dl->PathLineTo({tMin.x + 0.5f, tMax.y + 1.0f});
                 dl->PathArcToFast({tMin.x + m.radiusTab + 0.5f, tMin.y + m.radiusTab + 0.5f}, m.radiusTab, 6, 9);
                 dl->PathArcToFast({tMax.x - m.radiusTab - 0.5f, tMin.y + m.radiusTab + 0.5f}, m.radiusTab, 9, 12);
-                dl->PathLineTo({tMax.x - 0.5f, tMax.y});
+                dl->PathLineTo({tMax.x - 0.5f, tMax.y + 1.0f});
                 dl->PathStroke(c.borderPanel.u32(), 1.0f);
             } else if (hover) {
                 dl->AddRectFilled(tMin, tMax, tabBg, m.radiusTab, ImDrawFlags_RoundTop);

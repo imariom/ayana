@@ -1743,3 +1743,9 @@ STYLE.md's tab rules are updated to match.
 
 D-069's [icon] [title] [×] tabs, close buttons on every tab and 2px corners stay. Inter Bold, added for the
 active tab in D-069, is removed again.
+
+## D-071 The active tab runs into its panel (2026-11-30, the owner's change)
+
+As in VS Code, the active tab is the panel content's own background (`bg.panel`, not `bg.tab.active`), spans
+the whole header strip from the card's top edge, and covers the strip's bottom line, so tab and content read as
+one surface; it keeps a 1px outline on its top and sides. Inactive tabs stay flat on `bg.tabstrip`.

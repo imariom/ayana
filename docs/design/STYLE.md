@@ -263,8 +263,9 @@ The window can't shrink below what the panels need, and never below 980 × 560.
 Right: panel actions, in this order: view toggles (grid/list) → ⋮ more → maximize →
 × close panel.
 
-**Tab.** 24px, fills the strip. Title 11.5px, icon 13px. Active: `bg.tab.active`,
-2px top corners, subtle 1px top/side highlight, `text.primary` 600. Content:
+**Tab.** 24px, fills the strip. Title 11.5px, icon 13px. Active: `bg.panel` (the content's own background,
+VS Code-like: it runs into the content with no line under it, D-071), 2px top corners, 1px top/side outline,
+`text.primary` 600. Content:
 type icon (14px) · title · × (18px hit area, `text.muted`, brightens on hover). Inactive tabs: flat,
 `text.muted`, icon + title + × (`text.faint`). Every tab shows its ×; there is no grip: the whole tab is the
 drag handle (owner's change, D-069). Titles are Inter 600 on every tab, 11.5px; no dividers
