@@ -3,6 +3,7 @@
 // (an escaping exception would end the process), so each one catches and reports through the Console.
 
 using System;
+using System.Globalization;
 using System.Runtime.InteropServices;
 
 namespace Ayana.Runtime;
@@ -19,6 +20,12 @@ public static unsafe class Host
             return -1;
         Api.Table = api;
         Api.Context = context;
+        // Scripts format numbers the same on every machine (playtest reports, saves): "0.5", not "0,5". Code that
+        // wants the user's locale passes a CultureInfo explicitly.
+        CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
+        CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
         return 0;
     }
 

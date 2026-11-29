@@ -85,6 +85,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-reload") o.debugReload = true;
         else if (a == "--debug-file-undo") o.debugFileUndo = true;
         else if (a == "--debug-csharp") o.debugCSharp = true;
+        else if (a == "--debug-hotreload") o.debugHotReload = true;
         else if (a == "--debug-assets") o.debugAssets = true;
         else if (a == "--debug-platformer") o.debugPlatformer = true;
         else if (a == "--debug-topbar-level") o.debugTopBarLevel = std::atoi(next());
@@ -106,7 +107,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
     // user's settings: their clicks and output must not depend on (or change) them.
     const bool scripted = o.debugFloating || o.debugClickSearch || o.debugPaint || o.debugDragSplitter ||
                           o.debugDockSizes || o.debugPlay || o.debugEdit || o.debugPlatformer || o.debugAssets ||
-                          o.debugSceneIo || o.debugPrefab || o.debugPalette || o.debugConsole || o.debugReload || o.debugFileUndo || o.debugCSharp || !o.debugHubDir.empty() || o.debugLayouts || !o.debugChromePath.empty();
+                          o.debugSceneIo || o.debugPrefab || o.debugPalette || o.debugConsole || o.debugReload || o.debugFileUndo || o.debugCSharp || o.debugHotReload || !o.debugHubDir.empty() || o.debugLayouts || !o.debugChromePath.empty();
     if (!o.screenshotPath.empty() || scripted) o.defaultLayout = true;
     return o;
 }
@@ -532,18 +533,11 @@ void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& change
             scripts.push_back(c.path);
         else if (c.type == assets::AssetType::Audio) m_audio.invalidate(c.path);
     reloadLuaScripts(scripts);
-    // C# (D-057): rebuild the game code; while playing, on Stop (hot reload: M3 step 9).
+    // C# (D-057, D-058): rebuild the game code.
     const bool csChanged = std::any_of(changes.begin(), changes.end(), [](const assets::AssetChange& c) {
         return c.path.ends_with(".cs") || c.from.ends_with(".cs");
     });
-    if (csChanged) {
-        if (m_ctx.playing) {
-            if (!m_csharpPending) log::info("C# scripts changed: they're rebuilt when you stop");
-            m_csharpPending = true;
-        } else {
-            compileCSharp(true); // files changed: build again even after a failed build
-        }
-    }
+    if (csChanged) startCSharpBuild(); // in the background; hot reload while playing (D-058)
 }
 
 void EditorApp::reloadLuaScripts(const std::vector<std::string>& paths) {
@@ -648,6 +642,7 @@ void EditorApp::frame(f32 dt) {
     m_events.clear();
     if (!m_platform->pollEvents(m_events)) requestQuit();
     m_bus.dispatchQueued(); // events posted by background work (builds)
+    pollCSharpBuild();      // a finished C# build: errors, hot reload
     const ImGuiIO& io = ImGui::GetIO();
     for (const platform::Event& e : m_events) {
         if (e.type == platform::EventType::WindowCloseRequested) requestQuit();
@@ -733,6 +728,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugReload) debugReload(m_timer.frameIndex());
     if (m_options.debugFileUndo) debugFileUndo(m_timer.frameIndex());
     if (m_options.debugCSharp) debugCSharp(m_timer.frameIndex());
+    if (m_options.debugHotReload) debugHotReload(m_timer.frameIndex());
     if (!m_options.debugHubDir.empty()) debugHub(m_timer.frameIndex());
     if (m_options.debugEdit) debugEdit(m_timer.frameIndex());
     if (m_options.debugLayouts) debugLayouts(m_timer.frameIndex());
@@ -1060,7 +1056,6 @@ void EditorApp::stop() {
     m_ctx.paused = false;
     if (keptCount) log::info("Stop: scene restored, kept {} component(s)", keptCount);
     else log::info("Stop: scene restored");
-    if (m_csharpPending && !m_restartRequested) compileCSharp(true); // .cs edits made while playing
 }
 
 void EditorApp::togglePause() {

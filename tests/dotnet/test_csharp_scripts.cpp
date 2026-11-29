@@ -223,3 +223,100 @@ TEST_CASE("C# scripts: compile errors are located") {
     CHECK(d.code == "CS1002"); // ; expected
     CHECK((d.severity == DiagnosticSeverity::Error));
 }
+
+TEST_CASE("C# hot reload: state kept, new code runs, old code unloaded") {
+    LogCapture log;
+    scene::registerReflection();
+    const fs::path project = fs::path(AYANA_TEST_PROJECTS) / "CSharpReload";
+    fs::remove_all(project);
+    const fs::path file = project / "Assets" / "Scripts" / "Counter.cs";
+    write(file, R"(using Ayana;
+public enum Mode { Slow, Fast }
+public class Counter : Behaviour
+{
+    public int Count;
+    float total;
+    public Mode Mode = Mode.Fast;
+    public static int Statics;
+    public override void OnStart() => Engine.Print("Counter start");
+    public override void OnUpdate(float dt)
+    {
+        Count += 1;
+        total += dt;
+        Statics++;
+        Entity.Tag = $"v1 {Count}";
+    }
+}
+public class Gone : Behaviour { }
+public class Crash : Behaviour
+{
+    public override void OnUpdate(float dt) => throw new System.Exception("v1 bug");
+}
+)");
+    dotnet::BuildResult build = dotnet::buildGame(project, AYANA_MANAGED_DIR);
+    REQUIRE_MESSAGE(build.ok, build.output);
+
+    dotnet::Host host;
+    std::string error;
+    REQUIRE(host.start(AYANA_MANAGED_DIR, error));
+    dotnet::CSharpScripts csharp(host);
+    REQUIRE_MESSAGE(csharp.loadGame(dotnet::gameAssembly(project), error), error);
+
+    scene::Scene s{"Main"};
+    const scene::EntityId counter = s.create("Counter");
+    s.set(counter, scene::CSharpScript{"Counter", true, {}});
+    const scene::EntityId gone = s.create("Gone");
+    s.set(gone, scene::CSharpScript{"Gone", true, {}});
+    const scene::EntityId crash = s.create("Crash");
+    s.set(crash, scene::CSharpScript{"Crash", true, {}});
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, [](const std::string&) { return std::nullopt; });
+    REQUIRE(csharp.attach(lua, error));
+    lua.startScripts();
+    for (int i = 0; i < 3; ++i) lua.update(0.1f);
+    CHECK(s.info(counter).tag == "v1 3");
+    CHECK(log.find("v1 bug")); // Crash is paused
+
+    // Version 2: new behaviour, a new field, the enum reordered, Gone removed, Crash fixed.
+    write(file, R"(using Ayana;
+public enum Mode { Fast, Slow }
+public class Counter : Behaviour
+{
+    public int Count;
+    float total;
+    public Mode Mode = Mode.Slow;
+    public string Added = "new";
+    public static int Statics;
+    public override void OnStart() => Engine.Print("Counter start");
+    public override void OnUpdate(float dt)
+    {
+        Count += 10;
+        Statics++;
+        Entity.Tag = $"v2 {Count} {Mode} {Added} {Statics} {total:0.0}";
+    }
+}
+public class Crash : Behaviour
+{
+    public override void OnUpdate(float dt) => Entity.Name = "fixed";
+}
+)");
+    build = dotnet::buildGame(project, AYANA_MANAGED_DIR);
+    REQUIRE_MESSAGE(build.ok, build.output);
+    MESSAGE("C# rebuild: " << build.milliseconds << " ms");
+    dotnet::CSharpScripts::ReloadStats stats;
+    REQUIRE_MESSAGE(csharp.reloadGame(dotnet::gameAssembly(project), error, &stats), error);
+    CHECK(stats.kept == 2);
+    CHECK(stats.dropped == 1); // Gone
+    CHECK_FALSE(csharp.findClass("Gone"));
+    lua.update(0.1f);
+    // Count kept (3 + 10), Mode kept by name, the new field's initializer, statics start over, total kept.
+    CHECK(s.info(counter).tag == "v2 13 Fast new 1 0.3");
+    CHECK(s.name(crash) == "fixed"); // the paused script runs again with the fix
+    int starts = 0;
+    for (const LogEntry& e : log.entries()) starts += e.message == "Counter start";
+    CHECK(starts == 1); // no OnStart on reload
+    CHECK(csharp.oldContextsAlive() == 0); // the old code was unloaded
+
+    csharp.detach();
+    lua.shutdown();
+}

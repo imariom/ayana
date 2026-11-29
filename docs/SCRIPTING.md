@@ -245,6 +245,13 @@ public class Spinner : Behaviour
 * **Building:** the editor builds `Assets/**/*.cs` into `Library/ScriptAssemblies/Game.dll` when the
   project opens, when a `.cs` file changes, and before Play (Run > Compile C# Scripts forces it). For an IDE,
   open `Library/Game/Game.csproj`.
-  * Changes made while playing are built on Stop; hot reload while playing comes next.
+  * Saving a `.cs` file builds in the background; the editor keeps running. **While playing, the new code is
+    hot-reloaded:**
+    * every script keeps its fields by name (enums by name);
+    * the scripts continue without `OnStart`, and static fields start over;
+    * a script that had paused on an exception runs again.
+
+    The status bar shows "C# scripts reloaded · N ms". If the new code doesn't compile, the game keeps
+    running the last good build and the errors are in the Console.
   * `ayana-player` runs `Game.dll` as built. `--build-scripts` rebuilds it first when the .NET SDK is
     installed.

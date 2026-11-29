@@ -83,6 +83,8 @@ bool CSharpScripts::bind(std::string& error) {
     if (m_fn.loadGame) return true;
     const auto get = [&](const char* name) { return m_host.function(kRuntimeType, name, error); };
     m_fn.loadGame = reinterpret_cast<decltype(m_fn.loadGame)>(get("LoadGame"));
+    m_fn.reloadGame = reinterpret_cast<decltype(m_fn.reloadGame)>(get("ReloadGame"));
+    m_fn.oldContextsAlive = reinterpret_cast<decltype(m_fn.oldContextsAlive)>(get("OldContextsAlive"));
     m_fn.freeText = reinterpret_cast<decltype(m_fn.freeText)>(get("FreeText"));
     m_fn.create = reinterpret_cast<decltype(m_fn.create)>(get("Create"));
     m_fn.startAll = reinterpret_cast<decltype(m_fn.startAll)>(get("StartAll"));
@@ -91,7 +93,7 @@ bool CSharpScripts::bind(std::string& error) {
     m_fn.entityDestroyed = reinterpret_cast<decltype(m_fn.entityDestroyed)>(get("EntityDestroyed"));
     m_fn.destroyAll = reinterpret_cast<decltype(m_fn.destroyAll)>(get("DestroyAll"));
     m_fn.instanceCount = reinterpret_cast<decltype(m_fn.instanceCount)>(get("InstanceCount"));
-    const bool ok = m_fn.loadGame && m_fn.freeText && m_fn.create && m_fn.startAll && m_fn.updateAll && m_fn.physicsEvent &&
+    const bool ok = m_fn.loadGame && m_fn.reloadGame && m_fn.oldContextsAlive && m_fn.freeText && m_fn.create && m_fn.startAll && m_fn.updateAll && m_fn.physicsEvent &&
                     m_fn.entityDestroyed && m_fn.destroyAll && m_fn.instanceCount;
     if (!ok) m_fn = {};
     return ok;
@@ -114,6 +116,27 @@ bool CSharpScripts::loadGame(const fs::path& assembly, std::string& error) {
     log::info("C#: {} script class{} in {}", m_classes.size(), m_classes.size() == 1 ? "" : "es", assembly.filename().string());
     return true;
 }
+
+bool CSharpScripts::reloadGame(const fs::path& assembly, std::string& error, ReloadStats* stats) {
+    if (!m_loaded || !m_scripts) return loadGame(assembly, error); // nothing running: a plain load
+    if (!bind(error)) return false;
+    const std::string path = assembly.string();
+    unsigned char* text = m_fn.reloadGame(path.c_str());
+    if (!text) {
+        error = "couldn't load the new " + assembly.filename().string() + "; the old code keeps running";
+        return false;
+    }
+    std::string_view all(reinterpret_cast<const char*>(text));
+    const usize nl = all.find('\n');
+    ReloadStats s;
+    if (std::sscanf(std::string(all.substr(0, nl)).c_str(), "reloaded %d %d", &s.kept, &s.dropped) != 2) s = {};
+    m_classes = parseClasses(nl == std::string_view::npos ? std::string_view() : all.substr(nl + 1));
+    m_fn.freeText(text);
+    if (stats) *stats = s;
+    return true;
+}
+
+int CSharpScripts::oldContextsAlive() const { return m_fn.oldContextsAlive ? m_fn.oldContextsAlive() : 0; }
 
 const ScriptClass* CSharpScripts::findClass(std::string_view name) const {
     for (const ScriptClass& c : m_classes)

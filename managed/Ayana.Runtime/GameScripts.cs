@@ -41,6 +41,7 @@ public static unsafe class GameScripts
     }
 
     static GameContext? s_context;
+    static readonly List<WeakReference> s_oldContexts = new(); // unloaded contexts, until collected (tests)
     static Assembly? s_game;
     static readonly Dictionary<string, Type> s_classes = new();
     static readonly List<Instance> s_instances = new();
@@ -58,18 +59,9 @@ public static unsafe class GameScripts
         {
             DestroyAllScripts();
             Unload();
-            string path = Utf8(pathUtf8);
-            var context = new GameContext();
-            using (var dll = File.OpenRead(path))
-            {
-                string pdb = Path.ChangeExtension(path, ".pdb");
-                using var symbols = File.Exists(pdb) ? File.OpenRead(pdb) : null;
-                s_game = context.LoadFromStream(dll, symbols); // from bytes: the file stays free for the next build
-            }
-            s_context = context;
-            foreach (Type t in s_game.GetTypes())
-                if (t.IsClass && !t.IsAbstract && typeof(Behaviour).IsAssignableFrom(t))
-                    s_classes[t.Name] = t;
+            s_context = LoadInto(Utf8(pathUtf8), out Assembly game);
+            s_game = game;
+            IndexClasses();
             return Text(Describe());
         }
         catch (ReflectionTypeLoadException ex)
@@ -260,8 +252,153 @@ public static unsafe class GameScripts
     {
         s_classes.Clear();
         s_game = null;
-        s_context?.Unload(); // collected once nothing references the old code
+        if (s_context != null)
+        {
+            s_context.Unload(); // collected once nothing references the old code
+            s_oldContexts.Add(new WeakReference(s_context));
+        }
         s_context = null;
+    }
+
+    static GameContext LoadInto(string path, out Assembly game)
+    {
+        var context = new GameContext();
+        using (var dll = File.OpenRead(path))
+        {
+            string pdb = Path.ChangeExtension(path, ".pdb");
+            using var symbols = File.Exists(pdb) ? File.OpenRead(pdb) : null;
+            game = context.LoadFromStream(dll, symbols); // from bytes: the file stays free for the next build
+        }
+        return context;
+    }
+
+    static void IndexClasses()
+    {
+        s_classes.Clear();
+        foreach (Type t in s_game!.GetTypes())
+            if (t.IsClass && !t.IsAbstract && typeof(Behaviour).IsAssignableFrom(t))
+                s_classes[t.Name] = t;
+    }
+
+    // --- Hot reload (M3 step 9, D-058) ---------------------------------------------------------------------------
+
+    /// <summary>Swaps the game code while it runs: every instance's fields are kept by name (values of the same
+    /// type; enums by name, else by value), the old code is unloaded, and the instances continue with the new code without
+    /// OnStart. Static fields start over. Returns the new description, like LoadGame; null if the new code can't
+    /// load (the old code keeps running).</summary>
+    [UnmanagedCallersOnly]
+    public static byte* ReloadGame(byte* pathUtf8)
+    {
+        try
+        {
+            // 1. Load the new code first: if it fails, nothing changes.
+            GameContext context = LoadInto(Utf8(pathUtf8), out Assembly game);
+            // 2. Capture the state.
+            var saved = new List<(Instance Old, Dictionary<string, object?> Fields)>();
+            foreach (Instance inst in s_instances) saved.Add((inst, Capture(inst.Script)));
+            // 3. Switch.
+            s_instances.Clear();
+            Unload();
+            s_context = context;
+            s_game = game;
+            IndexClasses();
+            // 4. Recreate and restore.
+            int kept = 0, dropped = 0;
+            foreach (var (old, fields) in saved)
+            {
+                string name = old.Script.GetType().Name;
+                if (!s_classes.TryGetValue(name, out Type? type))
+                {
+                    ++dropped;
+                    Engine.Warn($"C#: '{name}' is gone from the scripts; '{SafeName(old.Entity)}' runs without it until Stop");
+                    continue;
+                }
+                var script = (Behaviour)Activator.CreateInstance(type)!;
+                script.Attach(new Entity(old.Entity));
+                Restore(script, fields);
+                s_instances.Add(new Instance { Script = script, Entity = old.Entity, Started = old.Started });
+                ++kept;
+            }
+            return Text($"reloaded {kept} {dropped}\n" + Describe());
+        }
+        catch (ReflectionTypeLoadException ex)
+        {
+            foreach (Exception? inner in ex.LoaderExceptions)
+                if (inner != null) Host.Report(inner);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            Host.Report(ex);
+            return null;
+        }
+    }
+
+    // Fields of the script's own classes (not Behaviour's), whatever their visibility.
+    static IEnumerable<FieldInfo> StateFields(Type type)
+    {
+        for (Type? t = type; t != null && t != typeof(Behaviour); t = t.BaseType)
+            foreach (FieldInfo f in t.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic |
+                                                BindingFlags.DeclaredOnly))
+                if (!f.IsInitOnly && !f.Name.Contains('<')) // not readonly, not compiler-generated
+                    yield return f;
+    }
+
+    static Dictionary<string, object?> Capture(Behaviour script)
+    {
+        var fields = new Dictionary<string, object?>();
+        foreach (FieldInfo f in StateFields(script.GetType()))
+            if (Transferable(f.FieldType)) fields[f.Name] = f.GetValue(script);
+        return fields;
+    }
+
+    // Values that mean the same after a reload: framework and engine types (their Type objects don't change),
+    // and the game's enums (converted by value). References to the game's own classes can't be carried.
+    static bool Transferable(Type t) =>
+        t.IsEnum || t.Assembly == typeof(object).Assembly || t.Assembly == typeof(Vector3).Assembly ||
+        t.Assembly == typeof(Behaviour).Assembly && !typeof(Behaviour).IsAssignableFrom(t);
+
+    static void Restore(Behaviour script, Dictionary<string, object?> fields)
+    {
+        foreach (FieldInfo f in StateFields(script.GetType()))
+        {
+            if (!fields.TryGetValue(f.Name, out object? value)) continue; // a new field keeps its initializer
+            try
+            {
+                if (value == null)
+                {
+                    if (!f.FieldType.IsValueType) f.SetValue(script, null);
+                }
+                else if (f.FieldType.IsEnum && value.GetType().IsEnum)
+                {
+                    // By name (reordered members keep their meaning), else by value.
+                    string? name = Enum.GetName(value.GetType(), value);
+                    f.SetValue(script, name != null && Enum.IsDefined(f.FieldType, name)
+                                           ? Enum.Parse(f.FieldType, name)
+                                           : Enum.ToObject(f.FieldType, Convert.ToInt64(value, CultureInfo.InvariantCulture)));
+                }
+                else if (f.FieldType == value.GetType())
+                {
+                    f.SetValue(script, value);
+                }
+                // else: the field's type changed: it keeps its initializer
+            }
+            catch (ArgumentException) { /* incompatible: keep the initializer */ }
+        }
+    }
+
+    /// <summary>How many unloaded game-code contexts are still alive after a full collection (tests: 0 means the
+    /// old code really went away).</summary>
+    [UnmanagedCallersOnly]
+    public static int OldContextsAlive()
+    {
+        for (int i = 0; i < 4; ++i)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        s_oldContexts.RemoveAll(w => !w.IsAlive);
+        return s_oldContexts.Count;
     }
 
     // Runs a callback; an exception is reported where it happened and pauses that script.

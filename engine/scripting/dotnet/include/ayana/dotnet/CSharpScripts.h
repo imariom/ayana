@@ -34,6 +34,15 @@ public:
     // Loads (or reloads) the game assembly and reads its classes. Running scripts are destroyed first.
     bool loadGame(const std::filesystem::path& assembly, std::string& error);
     bool loaded() const { return m_loaded; }
+    // Hot reload (D-058): swaps the game code while scripts run. Every instance keeps its fields (by name, same
+    // type; enums by value) and continues without OnStart; static fields start over; scripts whose class is gone
+    // are dropped (warned). If the new code can't load, the old keeps running and this returns false.
+    struct ReloadStats {
+        int kept = 0, dropped = 0;
+    };
+    bool reloadGame(const std::filesystem::path& assembly, std::string& error, ReloadStats* stats = nullptr);
+    // Unloaded game-code contexts still alive after a full collection (tests: 0 = the old code went away).
+    int oldContextsAlive() const;
     const std::vector<ScriptClass>& classes() const { return m_classes; }
     const ScriptClass* findClass(std::string_view name) const;
 
@@ -60,6 +69,8 @@ private:
     std::vector<ScriptClass> m_classes;
     struct Fns {
         unsigned char* (*loadGame)(const char*) = nullptr;
+        unsigned char* (*reloadGame)(const char*) = nullptr;
+        int (*oldContextsAlive)() = nullptr;
         void (*freeText)(unsigned char*) = nullptr;
         int (*create)(u64, const char*, const char*) = nullptr;
         void (*startAll)() = nullptr;

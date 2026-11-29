@@ -1351,3 +1351,55 @@ builds on it:
     scene, the rotation and the tag.
   * `--debug-csharp` covers, in the editor: the build on open, Play with an override, a broken save →
     located errors and "Failed", and Play refused.
+
+## D-058 C# hot reload (2026-11-29, M3 step 9)
+
+* **Saving a `.cs` file builds in the background.** `std::async` runs `dotnet build`, and the editor checks
+  every frame whether it has finished. A save during a build queues one more build. On the main thread,
+  the result:
+  * logs located errors;
+  * publishes `ScriptReloadEvent`s (Compiling, then Reloaded or Failed, with the time);
+  * then hot-reloads while playing, or reloads the classes for the Inspector otherwise.
+
+  The synchronous build (project open, Play, Run > Compile C# Scripts) first waits for a background build
+  in flight.
+* **Hot reload** (`GameScripts.ReloadGame`, `CSharpScripts::reloadGame`):
+  1. Load the new assembly. If that fails, nothing changes and the old code keeps running.
+  2. Capture every instance's fields: the class's own fields, any visibility, except readonly and
+     compiler-generated ones.
+  3. Drop the instances and unload the old `AssemblyLoadContext`.
+  4. Recreate each instance on the same object, with `Started` kept, so `OnStart` doesn't run again.
+  5. Restore the fields by name.
+
+  How fields carry over:
+  * Values carry when the field's type is unchanged and comes from the framework, `System.Numerics` or
+    `Ayana.Engine`. Those types are the same objects across reloads, unlike the game's own types.
+  * The game's enums are matched by member name, else by value, so reordering an enum keeps the meaning.
+  * References to the game's own classes, fields whose type changed, and new fields get the new code's
+    initializer.
+  * Static fields start over.
+  * Scripts that paused on an exception run again.
+  * Instances whose class is gone are dropped with a warning. Their object stays without the script until
+    Stop.
+* **A failed build while playing** leaves the last good build running. The errors are in the Console and
+  the status bar.
+* **Invariant culture.** `Host.Initialize` sets `CultureInfo` to invariant for scripts, so numbers format
+  the same on every machine (headless reports, saves). A test caught "0,3" on a machine with a comma
+  locale. Code that wants a locale passes one.
+* **Measured on this machine:**
+  * a background rebuild takes about 300–450 ms;
+  * the swap itself takes about 2.5 ms;
+  * the longest frame while building was 17 ms (vsync).
+
+  An earlier "100 ms" reading was the frames right after Play starts, not the build.
+* **Unloading is verified.** `GameScripts.OldContextsAlive` forces collections and counts the unloaded
+  contexts still alive. The test requires 0 after a reload, i.e. nothing holds on to the old code.
+* **Tests:**
+  * The `csharp_scripts` hot reload case: v1 counts and has an enum, a static, a removed class and a class
+    that throws. v2 changes the behaviour, adds a field, reorders the enum and fixes the throwing class.
+    After the reload it checks the count, the enum by name, the new field's initializer, the statics, the
+    fixed script running again, the dropped class, no second `OnStart`, and no old context alive.
+  * `--debug-hotreload` in the editor: Play, save v2 while playing (built in the background, applied with
+    the rotation continuing and the Speed override kept), then a broken save (the game keeps running v2).
+    It also checks the longest frame while building.
+* **Hot reload of C++ modules** is step 12.

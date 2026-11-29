@@ -32,6 +32,7 @@
 
 #include <array>
 #include <functional>
+#include <future>
 #include <memory>
 #include <optional>
 #include <string>
@@ -78,6 +79,7 @@ struct EditorOptions {
     bool debugPlatformer = false;        // --debug-platformer: play Main.scene with scripted input and Lua checks
     bool debugAssets = false;            // --debug-assets: new folder, rename, new scene, open (use a project copy)
     bool debugReload = false;            // --debug-reload (on a project copy): Lua reload events and the status bar
+    bool debugHotReload = false;         // --debug-hotreload (on a project copy with Spinner.cs): C# hot reload in Play
     bool debugCSharp = false;            // --debug-csharp (on a project copy with a Spinner.cs): build, Play, errors
     bool debugFileUndo = false;          // --debug-file-undo (on a project copy): asset ops, settings, prefab Apply undo
     bool debugConsole = false;           // --debug-console: clickable diagnostics in the Console (M3 step 1)
@@ -162,6 +164,8 @@ private:
     // instances on Play. False when there are compile errors (logged; Play refuses to start).
     bool compileCSharp(bool force = false);
     bool projectHasCSharp() const;
+    void startCSharpBuild(); // background build (a .cs file changed)
+    void pollCSharpBuild();  // applies a finished background build (every frame)
     void installAssetOps(); // AssetOps.cpp: Import, Rename, Delete, Show in Finder, ... for the panels
     void logDockSizes() const;
     void debugDragSplitter(u64 frame);
@@ -173,6 +177,13 @@ private:
     void debugReload(u64 frame);
     void debugFileUndo(u64 frame);
     void debugCSharp(u64 frame);
+    void debugHotReload(u64 frame);
+    struct DebugHotReload {
+        int stage = 0;
+        u64 frameAtSave = 0;
+        float rotationBefore = 0.0f;
+        double longestFrameMs = 0.0;
+    } m_debugHot;
     int m_debugCSharpStage = 0;
     void saveProjectSettings(); // undoable (D-052)
     struct DebugReload {
@@ -272,8 +283,12 @@ private:
     dotnet::Host m_dotnet;
     std::unique_ptr<dotnet::CSharpScripts> m_csharp;
 #endif
-    bool m_csharpPending = false; // .cs files changed while playing: rebuild on Stop
     bool m_csharpFailed = false;  // the last build had errors
+#if AYANA_HAS_DOTNET
+    std::future<dotnet::BuildResult> m_csharpBuild; // a background build (D-058)
+    bool applyCSharpBuild(const dotnet::BuildResult& result);
+#endif
+    bool m_csharpBuildQueued = false; // .cs files changed during a build: build again after it
     scripting::ScriptSystem::SourceLoader scriptLoader();
     std::string createScriptAsset(const std::string& name);
     bool m_stepRequested = false;
