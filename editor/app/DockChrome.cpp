@@ -8,6 +8,7 @@
 
 #include <imgui_internal.h>
 
+#include <cstddef>
 #include <cstring>
 #include <vector>
 
@@ -157,6 +158,38 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
 
 } // namespace
 
+// The splitter between two dock nodes, like VS Code's sash (D-073): ImGui still does the hit-testing and
+// resizing (its own fill is transparent), and a thin rounded bar in the theme's neutral gray is drawn in the
+// middle of the gap while it's hovered or dragged. The splitter's ID is recomputed the way ImGui makes it
+// (PushID(node->ID) in the host window, then "##Splitter").
+void drawSplitter(ImGuiDockNode* node) {
+    ImGuiContext& g = *GImGui;
+    ImGuiDockNode* a = node->ChildNodes[0];
+    ImGuiDockNode* b = node->ChildNodes[1];
+    if (!a || !b || !a->IsVisible || !b->IsVisible || !node->HostWindow) return;
+    const std::size_t axis = node->SplitAxis == ImGuiAxis_X ? 0u : 1u;
+    ImRect bb;
+    bb.Min = a->Pos;
+    bb.Max = b->Pos;
+    bb.Min[axis] += a->Size[axis];
+    bb.Max[axis ^ 1] += b->Size[axis ^ 1];
+    const int nodeId = static_cast<int>(node->ID);
+    const ImGuiID seed = ImHashData(&nodeId, sizeof(nodeId), node->HostWindow->ID);
+    const ImGuiID id = ImHashStr("##Splitter", 0, seed);
+    const bool active = g.ActiveId == id;
+    const bool hovered = g.HoveredId == id && g.HoveredIdTimer >= 0.08f;
+    if (!active && !hovered) return;
+    const ThemeColors& c = colors();
+    const float thickness = 3.0f;
+    const ImVec2 center = bb.GetCenter();
+    ImRect bar = bb;
+    bar.Min[axis] = center[axis] - thickness * 0.5f;
+    bar.Max[axis] = center[axis] + thickness * 0.5f;
+    bar.Min[axis ^ 1] += 4.0f; // short of the cards' rounded corners
+    bar.Max[axis ^ 1] -= 4.0f;
+    node->HostWindow->DrawList->AddRectFilled(bar.Min, bar.Max, (active ? c.textMuted : c.textFaint).u32(), thickness * 0.5f);
+}
+
 DockChromeResult drawDockChrome(ImGuiID dockspaceId, std::span<Panel* const> panels, EditorContext& ctx) {
     DockChromeResult result;
     ImGuiContext& g = *GImGui;
@@ -170,6 +203,10 @@ DockChromeResult drawDockChrome(ImGuiID dockspaceId, std::span<Panel* const> pan
         // Floating node: on top of its host window's background and ImGui's invisible tabs.
         ImDrawList* dl = inMain ? background : node->HostWindow->DrawList;
         drawNode(dl, node, inMain, panels, ctx, result);
+    }
+    for (int n = 0; n < g.DockContext.Nodes.Data.Size; ++n) {
+        auto* node = static_cast<ImGuiDockNode*>(g.DockContext.Nodes.Data[n].val_p);
+        if (node && node->IsSplitNode() && node->IsVisible) drawSplitter(node);
     }
     return result;
 }

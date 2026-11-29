@@ -181,7 +181,8 @@ The editor is compact: sizes below are about 10% smaller than a typical desktop 
 rounder than 6px.
 
 - Base unit 4px. Common steps: 3, 4, 6, 8, 10, 12, 16, 24.
-- **Gap between panels:** 6px. Outer window padding: 6px (sides and bottom).
+- **Gap between panels:** 6px. Hovering or dragging the gap shows a 3px rounded bar in its middle, in the
+  theme's neutral gray (`text.faint`, `text.muted` while dragging), like VS Code's sash (D-073). Outer window padding: 6px (sides and bottom).
 - **Corner radius (maximum 6px):** panels 6 · tabs 2 (top corners, D-069) · buttons 6 · menus, dialogs and tag
   pills 6 · inputs 5 · chips/key caps 4 · small elements (checkboxes, progress bars, small hover
   backgrounds) 3.

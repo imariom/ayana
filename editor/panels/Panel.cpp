@@ -37,14 +37,14 @@ void pushDockChromeStyle() {
     // Tab bars and title bars take the frame height: make it the panel header height.
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {tabs::kFramePaddingX, (m.panelHeader - m.fontUi) * 0.5f});
     ImGui::PushStyleVar(ImGuiStyleVar_ItemInnerSpacing, {tabs::kInnerSpacingX, ImGui::GetStyle().ItemInnerSpacing.y});
-    // ImGui only provides interaction for tabs and close buttons; DockChrome
-    // draws them. Splitters are painted with Border / ResizeGrip* colors.
+    // ImGui only provides interaction for tabs, close buttons and splitters; DockChrome draws them.
     ImGui::PushStyleColor(ImGuiCol_Text, 0);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, 0);
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, 0);
     ImGui::PushStyleColor(ImGuiCol_Border, 0);
-    ImGui::PushStyleColor(ImGuiCol_ResizeGripHovered, colors().accent.withAlpha(0.45f).u32());
-    ImGui::PushStyleColor(ImGuiCol_ResizeGripActive, colors().accent.u32());
+    // Splitters and resize borders: no fill of their own; DockChrome draws a thin neutral bar (D-073).
+    ImGui::PushStyleColor(ImGuiCol_ResizeGripHovered, 0);
+    ImGui::PushStyleColor(ImGuiCol_ResizeGripActive, 0);
 }
 
 void popDockChromeStyle() {
@@ -55,7 +55,14 @@ void popDockChromeStyle() {
 bool Panel::begin() {
     const ThemeColors& c = colors();
     ImGuiWindow* existing = ImGui::FindWindowByName(windowId().c_str());
-    const bool floating = existing && !existing->DockIsActive;
+    // Floating: not docked, or alone in a floating dock node. A window alone in a node of the main dock space has
+    // DockIsActive false too (the Hierarchy, the Inspector), but it's docked: its card (and outline) come from
+    // DockChrome and its own background must stay transparent, or it paints over the outline.
+    bool floating = false;
+    if (existing) {
+        if (!existing->DockNode) floating = true;
+        else floating = !existing->DockIsActive && ImGui::DockNodeGetRootNode(existing->DockNode)->IsFloatingNode();
+    }
 
     pushDockChromeStyle();
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, windowPadding());

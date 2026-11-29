@@ -1758,3 +1758,15 @@ starts at the panel's left edge (its top-left corner follows the card's rounded 
 button sits at the tab's right edge. Each drawn tab also covers the 4px ImGui leaves before the next tab, so
 tabs touch like VS Code's and the × keeps a margin. `--debug-tabs` clicks the × drawn on an inactive tab and
 checks that the panel closes (and logs the first tab's distance from the edge: 1pt, the border).
+
+## D-073 Side panels' borders; a thin, neutral splitter (2026-11-30, the owner's change)
+
+* **The Hierarchy and Inspector lost their card outline.** A window alone in a node of the main dock space has
+  `DockIsActive == false` in Dear ImGui, and `Panel::begin` took that for "floating" and gave the window an
+  opaque `bg.panel` background, which covered DockChrome's outline. A panel is now floating only when it isn't
+  in a dock node, or is alone in a floating one.
+* **The splitter between panels** is drawn like VS Code's sash: ImGui still hit-tests and resizes (its fills,
+  `Separator*` around `DockSpace()` and `ResizeGrip*` in the dock chrome style, are transparent), and
+  DockChrome draws a 3px rounded bar in the middle of the 6px gap, short of the cards' corners, only while it's
+  hovered (`text.faint`) or dragged (`text.muted`): the theme's own neutral gray, never the accent. The
+  splitter's ID is recomputed the way ImGui makes it; `--debug-tabs` checks that it matches ImGui's hovered ID.

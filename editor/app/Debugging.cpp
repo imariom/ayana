@@ -343,6 +343,23 @@ void EditorApp::debugTabs(u64 frame) {
         if (frame == 34) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
     } else if (frame == 40) {
         log::info("tabs: after clicking its x, FileSystem open {}", fileSystemOpen());
+        // Then the splitter between the Hierarchy and its neighbour (D-073): hover it, then hold it.
+        ImGuiWindow* h = ImGui::FindWindowByName("###Hierarchy");
+        ImGuiDockNode* split = h && h->DockNode ? h->DockNode->ParentNode : nullptr;
+        if (!split) return;
+        const ImGuiDockNode* a = split->ChildNodes[0];
+        at = {a->Pos.x + a->Size.x + 3.0f, a->Pos.y + a->Size.y * 0.5f};
+    } else if (frame > 40 && frame <= 70) {
+        io.AddMousePosEvent(at.x, at.y);
+        ImGuiWindow* h = ImGui::FindWindowByName("###Hierarchy");
+        ImGuiDockNode* split = h && h->DockNode ? h->DockNode->ParentNode : nullptr;
+        if (frame == 55 && split && split->HostWindow) {
+            const int nodeId = static_cast<int>(split->ID);
+            const ImGuiID id = ImHashStr("##Splitter", 0, ImHashData(&nodeId, sizeof(nodeId), split->HostWindow->ID));
+            log::info("tabs: splitter hovered by ImGui {}, our id matches {}", GImGui->HoveredId != 0,
+                      GImGui->HoveredId == id);
+        }
+        if (frame == 60) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
     }
 }
 

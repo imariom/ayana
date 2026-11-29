@@ -1906,7 +1906,12 @@ void EditorApp::drawDockSpace() {
 
     pushDockChromeStyle();
     ImGui::PushStyleColor(ImGuiCol_WindowBg, colors().bgWindow.u32()); // splitter background
+    // ImGui fills a hovered / dragged splitter's whole gap; DockChrome draws a thin bar instead (D-073).
+    ImGui::PushStyleColor(ImGuiCol_Separator, 0);
+    ImGui::PushStyleColor(ImGuiCol_SeparatorHovered, 0);
+    ImGui::PushStyleColor(ImGuiCol_SeparatorActive, 0);
     ImGui::DockSpace(dockspace, {0.0f, 0.0f}, ImGuiDockNodeFlags_NoWindowMenuButton | ImGuiDockNodeFlags_NoCloseButton);
+    ImGui::PopStyleColor(3);
     if (m_assignHiddenPanels) { // node positions are known once DockSpace() laid the tree out
         assignHiddenPanels();
         m_assignHiddenPanels = false;
