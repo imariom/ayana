@@ -83,7 +83,7 @@ and renders through the scene's 2D game camera (else its perspective camera) str
 * `Preferences`: the per-user settings (`editor-settings.txt`), applied through `Theme` and the ImGui backend
   (interface scale).
 * `EditorContext`: the state panels share (scene, selection, cameras, viewports, callbacks into the app).
-* `EditorCommands`: every scene edit and the undo history.
+* `EditorCommands`: every scene edit and the undo history: named steps (grouped with `beginStep` / `endStep`) that hold scene deltas and file changes (asset operations, prefab files, project settings; D-052).
 * `Layouts`: dock layouts as a small tree format, built-in presets, the user's saved layouts.
 * Panels (`editor/panels`): Hierarchy, Scene (+ `SceneViewTools.cpp`: picking, gizmos, the Rect tool, drops),
   Game, Inspector (+ `InspectorFields.cpp`: fields generated from reflection), Assets, Tile Palette, Console,

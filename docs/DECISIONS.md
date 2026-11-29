@@ -1047,3 +1047,48 @@ builds on it:
 * `--debug-reload` runs on a copy of a project, because it writes scripts. It goes through: a new script,
   a syntax error, a reload in Play mode, a broken and then a restored `player.lua`, then an error left in
   the status bar for the screenshot. It logs every event.
+
+## D-052 Grouped undo steps and undoable file changes (2026-11-29, M3 step 3, readiness item c)
+
+* **Steps.** `EditorCommands::beginStep(name)` / `endStep()` make everything in between one named undo step:
+  scene edits, commands and file changes. Steps nest, and the outermost name wins.
+  * An edit that was in progress before `beginStep` becomes its own step.
+  * Frames that end inside a step don't commit it.
+  * Undo and redo wait until the step is closed.
+  * An Assist proposal (D-044) will apply inside one step.
+* **File changes are part of a step.** A step holds its scene delta plus a list of file operations. There are
+  only two kinds:
+  * a **move** (`from` → `to`; a file's `.meta` sidecar moves with it);
+  * a **text write** (`before` / `after`; `nullopt` means the file didn't exist). Writes to the same file
+    within one step merge, so typing in a Project Settings field stays one step.
+
+  Undo reverses the file operations (last first), then restores the scene, so the asset refresh can rewrite
+  moved paths first. Redo runs them in the opposite order.
+* **What's recorded:**
+
+  | Change | Recorded as |
+  |---|---|
+  | Asset rename | a move |
+  | Delete | a move into `<project>/Library/Deleted/` |
+  | New Folder / New Scene / New Script, Import, Create Prefab | a creation, which is a move *out of* the staging folder (undo moves the new file into staging, redo brings it back). Import of several files is one step |
+  | Apply Prefab | the prefab file's text before and after, in the same step as the instances' scene delta |
+  | Project Settings | `project.ayana`'s text before and after (the editor re-reads the project on undo) |
+* **Deletes are staged, not trashed right away.** The file and its `.meta` stay in `Library/Deleted` while
+  the step can still be undone. When the history is dropped (closing or opening a project, quitting), the
+  folder goes to the OS Trash; it's emptied the same way on open in case the editor crashed.
+  `Library/.gitignore` (`*`) keeps the editor's per-machine folder out of version control.
+* **No echo steps.** Files written by undo / redo are flagged for the asset refresh that follows. A
+  restored prefab then only refreshes the prefab cache, instead of merging into the instances and creating
+  an "Update instances" step that would clear the redo stack.
+* **Limits:**
+  * Changes made while playing aren't recorded, as before.
+  * Writing over an asset outside the editor isn't recorded; it's not an editor change.
+  * If a file was changed outside the editor in the meantime, an undo that can't move it logs an error and
+    continues.
+* **Tests:** `ayana_editor_tests` is a new test executable. It builds `EditorCommands.cpp` against a bare
+  Dear ImGui context, with no window and no GPU, and covers steps, nesting, creations, deletes and purging,
+  renames, merged writes, and mixed scene and file steps. `--debug-file-undo` runs on a copy of a project and
+  covers rename, delete, Project Settings and Apply Prefab undo and redo in the real editor.
+* **Bug found by that check (fixed in its own commit):** applying a prefab from an instance renamed the
+  other instances that still had the prefab root's old name. An instance root's name now never follows the
+  prefab, like its Transform.

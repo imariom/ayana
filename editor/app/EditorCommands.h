@@ -4,6 +4,8 @@
 #include <ayana/scene/Scene.h>
 #include <ayana/scene/SceneDelta.h>
 
+#include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -66,6 +68,33 @@ public:
     void rename(scene::EntityId id, const std::string& name);
     bool reparent(scene::EntityId id, scene::EntityId parent, scene::EntityId before);
 
+    // --- Steps (M3-B readiness item c, D-052) ---
+    // Everything between beginStep and the matching endStep (scene edits, commands, file changes) is ONE
+    // named undo step: Assist proposals, multi-part tools. Nests; the outermost name wins.
+    void beginStep(std::string_view name);
+    void endStep();
+    bool inStep() const { return m_stepDepth > 0; }
+
+    // --- File changes (asset operations, prefab files, project settings) ---
+    // Call after the change was made, inside a command (beginCommand / markEdit / beginStep), so it
+    // undoes with that step. Paths are absolute. A file's .meta sidecar moves with it when undone / redone.
+    void recordMove(const std::filesystem::path& from, const std::filesystem::path& to);
+    void recordCreated(const std::filesystem::path& path); // a new file or folder (undo moves it to staging)
+    // A text file rewritten (nullopt: it didn't exist / was removed). Writes to the same file within one
+    // step merge, keeping the first `before`.
+    void recordWrite(const std::filesystem::path& path, std::optional<std::string> before, std::optional<std::string> after);
+    // Deletes an asset undoably: moves it (and its .meta) into <project>/Library/Deleted and records the move.
+    // Returns an error message or "".
+    std::string removeToStaging(const std::filesystem::path& path);
+    // Sends everything in the staging folder to the OS Trash (`trash`; permanent delete when it fails).
+    // Called when the history is dropped: project close, quit, open.
+    void purgeStaging(const std::function<bool(const std::string&)>& trash);
+    // Set by the app: called after undo / redo restored a file (reload project settings, ...).
+    std::function<void(const std::filesystem::path&)> onFileRestored;
+    // True once for a path that undo / redo just wrote, so the asset-change handler doesn't turn it into a
+    // new edit (prefab instance updates).
+    bool takeRestored(const std::filesystem::path& path);
+
     // --- Undo ---
     // Marks the scene as edited this frame. `name` labels the undo step ("Create Cube");
     // without one the step is named from what changed ("Change Light on Sun").
@@ -100,9 +129,16 @@ public:
     void renameAssetReferences(std::string_view from, std::string_view to);
 
 private:
+    struct FileOp {
+        enum class Kind : u8 { Move, Write } kind = Kind::Move;
+        std::filesystem::path from, to; // Move: redo moves from -> to, undo to -> from
+        std::filesystem::path path;     // Write
+        std::optional<std::string> before, after;
+    };
     struct Step {
         std::string name;
         scene::SceneDelta delta;
+        std::vector<FileOp> files; // applied after the scene on redo, undone before it
         std::vector<Guid> selectionBefore; // the primary last
         std::vector<Guid> selectionAfter;
     };
@@ -110,6 +146,8 @@ private:
 
     // Turns the difference to the baseline into an undo step (if there is one).
     void commit();
+    void applyFiles(const std::vector<FileOp>& ops, bool undo);
+    std::filesystem::path stagingDir() const;
     void flushEdit();
     void resetBaseline();
     std::string describe(const scene::SceneDelta& d) const;
@@ -127,6 +165,10 @@ private:
     std::optional<scene::Scene> m_baseline; // the scene as of the last step
     std::vector<Guid> m_baselineSelection;
     std::string m_pendingName;
+    std::vector<FileOp> m_pendingFiles;
+    std::vector<std::filesystem::path> m_restored;
+    int m_stepDepth = 0;
+    std::string m_stepName;
     bool m_editedThisFrame = false;
     bool m_sessionOpen = false;
     bool m_dirty = false;

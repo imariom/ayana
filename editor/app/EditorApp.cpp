@@ -83,6 +83,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-palette") o.debugPalette = true;
         else if (a == "--debug-console") o.debugConsole = true;
         else if (a == "--debug-reload") o.debugReload = true;
+        else if (a == "--debug-file-undo") o.debugFileUndo = true;
         else if (a == "--debug-assets") o.debugAssets = true;
         else if (a == "--debug-platformer") o.debugPlatformer = true;
         else if (a == "--debug-topbar-level") o.debugTopBarLevel = std::atoi(next());
@@ -104,7 +105,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
     // user's settings: their clicks and output must not depend on (or change) them.
     const bool scripted = o.debugFloating || o.debugClickSearch || o.debugPaint || o.debugDragSplitter ||
                           o.debugDockSizes || o.debugPlay || o.debugEdit || o.debugPlatformer || o.debugAssets ||
-                          o.debugSceneIo || o.debugPrefab || o.debugPalette || o.debugConsole || o.debugReload || !o.debugHubDir.empty() || o.debugLayouts || !o.debugChromePath.empty();
+                          o.debugSceneIo || o.debugPrefab || o.debugPalette || o.debugConsole || o.debugReload || o.debugFileUndo || !o.debugHubDir.empty() || o.debugLayouts || !o.debugChromePath.empty();
     if (!o.screenshotPath.empty() || scripted) o.defaultLayout = true;
     return o;
 }
@@ -114,6 +115,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
 EditorApp::EditorApp(EditorOptions options) : m_options(std::move(options)), m_scene(scene::Scene::makeDefault()) {}
 
 EditorApp::~EditorApp() {
+    m_commands.purgeStaging([this](const std::string& p) { return m_platform && m_platform->moveToTrash(p); });
     if (m_device) m_device->waitIdle();
     if (m_sceneView) m_sceneView->releaseTarget(m_ctx);
     if (m_gamePanel) m_gamePanel->releaseTarget(m_ctx);
@@ -250,6 +252,16 @@ bool EditorApp::init() {
     m_ctx.openSceneAsset = [this](const std::string& asset) { openScene(m_assets.absolutePath(asset).string()); };
     m_ctx.openDiagnostic = [this](const Diagnostic& d) { openDiagnostic(d); };
     m_ctx.events = &m_bus;
+    // Undo / redo restored a file: the project settings are re-read (D-052); prefabs and other assets
+    // follow through the asset refresh.
+    m_commands.onFileRestored = [this](const std::filesystem::path& file) {
+        if (!m_project || file != m_project->root / "project.ayana") return;
+        if (std::optional<assets::Project> p = assets::openProject(m_project->root)) {
+            *m_project = std::move(*p);
+            m_ctx.projectName = m_project->name;
+            updateWindowTitle();
+        }
+    };
     m_reloadSubscription = m_bus.subscribe<ScriptReloadEvent>([this](const ScriptReloadEvent& e) {
         m_reloadStatus = e;
         m_hasReloadStatus = true;
@@ -484,6 +496,10 @@ void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& change
         if (c.type != assets::AssetType::Prefab) continue;
         if (c.kind == assets::AssetChange::Kind::Moved) m_prefabs.forget(c.from);
         if (c.kind != assets::AssetChange::Kind::Modified) continue;
+        if (m_commands.takeRestored(m_assets.absolutePath(c.path))) {
+            m_prefabs.get(c.path); // undo / redo wrote it and restores the instances itself (D-052)
+            continue;
+        }
         const scene::Scene* cached = m_prefabs.cached(c.path);
         if (!cached) continue; // never loaded: nothing in the scene uses it
         const scene::Scene before = *cached;
@@ -565,6 +581,9 @@ std::string EditorApp::createScriptAsset(const std::string& base) {
          "end\n";
     if (!f) return {};
     f.close();
+    // Undoable with whatever else this edit did (e.g. the Inspector's Lua Script > New Script; D-052).
+    m_commands.markEdit("New Script " + name + ".lua");
+    m_commands.recordCreated(dir / (name + ".lua"));
     m_assets.refresh();
     log::info("Created Scripts/{}.lua", name);
     return "Scripts/" + name + ".lua";
@@ -694,6 +713,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugPalette) debugPalette(m_timer.frameIndex());
     if (m_options.debugConsole) debugConsole(m_timer.frameIndex());
     if (m_options.debugReload) debugReload(m_timer.frameIndex());
+    if (m_options.debugFileUndo) debugFileUndo(m_timer.frameIndex());
     if (!m_options.debugHubDir.empty()) debugHub(m_timer.frameIndex());
     if (m_options.debugEdit) debugEdit(m_timer.frameIndex());
     if (m_options.debugLayouts) debugLayouts(m_timer.frameIndex());
@@ -1920,6 +1940,94 @@ void EditorApp::debugReload(u64 frame) {
     default: break;
     }
     ++st.stage;
+}
+
+// --debug-file-undo (on a project copy: it renames, deletes and applies). Each change is undone and
+// redone through the history like Ctrl+Z / Ctrl+Shift+Z, and the log says what's on disk (D-052).
+void EditorApp::debugFileUndo(u64 frame) {
+    namespace fs = std::filesystem;
+    EditorContext::AssetOps& ops = m_ctx.assetOps;
+    const auto on = [this](const char* asset) { return fs::exists(m_assets.absolutePath(asset)) ? "yes" : "no"; };
+    const auto guid = [this](const char* asset) {
+        const assets::AssetInfo* a = m_assets.find(asset);
+        return a ? a->guid.toString().substr(0, 8) : std::string("-");
+    };
+    const auto read = [](const fs::path& p) {
+        std::ifstream f(p, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(f), {});
+    };
+    const auto find = [this](const char* name) {
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == name) return e;
+        return scene::kNoEntity;
+    };
+    const auto fps = [&](const char* name) {
+        const scene::SpriteRenderer* sr = m_scene.get<scene::SpriteRenderer>(find(name));
+        return sr ? sr->fps : -1.0f;
+    };
+    static std::string guidBefore, prefabBefore;
+    switch (frame) {
+    case 10:
+        guidBefore = guid("Scripts/coin.lua");
+        log::info("file-undo: rename -> '{}', coin2.lua {}, coin.lua {}", ops.rename("Scripts/coin.lua", "coin2"),
+                  on("Scripts/coin2.lua"), on("Scripts/coin.lua"));
+        break;
+    case 12:
+        m_commands.undo();
+        log::info("file-undo: undo '{}' -> coin.lua {}, coin2.lua {}, same guid {}", m_commands.redoName(0),
+                  on("Scripts/coin.lua"), on("Scripts/coin2.lua"), guid("Scripts/coin.lua") == guidBefore);
+        break;
+    case 14:
+        log::info("file-undo: delete -> '{}', goal.lua {}", ops.remove("Scripts/goal.lua"), on("Scripts/goal.lua"));
+        break;
+    case 16:
+        m_commands.undo();
+        log::info("file-undo: undo '{}' -> goal.lua {}, goal.lua.meta {}", m_commands.redoName(0), on("Scripts/goal.lua"),
+                  on("Scripts/goal.lua.meta"));
+        break;
+    case 18:
+        m_commands.redo();
+        log::info("file-undo: redo -> goal.lua {}", on("Scripts/goal.lua"));
+        m_commands.undo();
+        break;
+    case 20:
+        m_project->layerNames[7] = "Hazards";
+        saveProjectSettings();
+        break;
+    case 22:
+        m_commands.undo();
+        log::info("file-undo: undo '{}' -> layer 7 '{}'", m_commands.redoName(0), m_project->layerNames[7]);
+        m_commands.redo();
+        log::info("file-undo: redo -> layer 7 '{}'", m_project->layerNames[7]);
+        break;
+    case 24:
+        prefabBefore = read(m_assets.absolutePath("Prefabs/Coin.prefab"));
+        log::info("file-undo: before apply: Coin (1) fps {}, Coin (3) fps {}", fps("Coin (1)"), fps("Coin (3)"));
+        m_scene.get<scene::SpriteRenderer>(find("Coin (2)"))->fps = 20.0f;
+        {
+            const std::string error = m_commands.applyPrefab(find("Coin (2)"));
+            log::info("file-undo: apply -> '{}', Coin (3) fps {}, Coin (1) still named so {}", error, fps("Coin (3)"),
+                      find("Coin (1)") != scene::kNoEntity);
+        }
+        break;
+    case 27: {
+        const usize steps = m_commands.undoCount();
+        m_commands.undo();
+        log::info("file-undo: undo '{}' -> prefab file restored {}, Coin (3) fps {}, Coin (2) fps {}", m_commands.redoName(0),
+                  read(m_assets.absolutePath("Prefabs/Coin.prefab")) == prefabBefore, fps("Coin (3)"), fps("Coin (2)"));
+        log::info("file-undo: steps {} -> {} (no new step), redo available {}", steps, m_commands.undoCount(),
+                  m_commands.canRedo());
+        break;
+    }
+    case 30:
+        log::info("file-undo: after the asset scan: redo still available {}, steps {}", m_commands.canRedo(),
+                  m_commands.undoCount());
+        m_commands.redo();
+        log::info("file-undo: redo -> Coin (3) fps {}, prefab changed {}", fps("Coin (3)"),
+                  read(m_assets.absolutePath("Prefabs/Coin.prefab")) != prefabBefore);
+        break;
+    default: break;
+    }
 }
 
 } // namespace ayana::editor

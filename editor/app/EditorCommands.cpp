@@ -10,6 +10,9 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <chrono>
+#include <fstream>
+#include <iterator>
 #include <filesystem>
 #include <cstring>
 #include <format>
@@ -18,6 +21,41 @@ namespace ayana::editor {
 
 using scene::EntityId;
 using scene::kNoEntity;
+
+namespace fs = std::filesystem;
+
+namespace {
+
+std::optional<std::string> readText(const fs::path& p) {
+    std::ifstream f(p, std::ios::binary);
+    if (!f) return std::nullopt;
+    return std::string(std::istreambuf_iterator<char>(f), {});
+}
+
+fs::path withMeta(const fs::path& p) { return fs::path(p) += assets::kMetaExtension; }
+
+// Moves `from` to `to` (creating the parent folder) with its .meta sidecar when there is one.
+bool moveWithMeta(const fs::path& from, const fs::path& to, std::string& error) {
+    std::error_code ec;
+    if (!fs::exists(from, ec)) {
+        error = std::format("{} is missing", from.string());
+        return false;
+    }
+    if (fs::exists(to, ec)) {
+        error = std::format("{} already exists", to.string());
+        return false;
+    }
+    fs::create_directories(to.parent_path(), ec);
+    fs::rename(from, to, ec);
+    if (ec) {
+        error = std::format("{}: {}", from.string(), ec.message());
+        return false;
+    }
+    if (fs::exists(withMeta(from), ec) && !fs::exists(withMeta(to), ec)) fs::rename(withMeta(from), withMeta(to), ec);
+    return true;
+}
+
+} // namespace
 
 namespace {
 
@@ -262,6 +300,7 @@ std::string EditorCommands::createPrefab(EntityId root) {
         for (const EntityId e : scene::instanceEntities(s, root)) s.remove<scene::PrefabLink>(e);
         return error;
     }
+    recordCreated(m_ctx.assets->absolutePath(path)); // undo removes the new prefab file too (D-052)
     if (m_ctx.assetOps.refresh) m_ctx.assetOps.refresh();
     log::info("Created {}", path);
     return {};
@@ -275,8 +314,11 @@ std::string EditorCommands::applyPrefab(EntityId e) {
     m_ctx.prefabs->get(path); // cache the current version: the asset-change handler merges from it
     beginCommand("Apply Prefab " + path.substr(path.find_last_of('/') + 1));
     const scene::Scene prefab = scene::prefabFromInstance(s, root);
+    const fs::path file = m_ctx.assets->absolutePath(path);
+    std::optional<std::string> before = readText(file);
     std::string error;
-    if (!scene::saveSceneFile(prefab, m_ctx.assets->absolutePath(path), &error, m_ctx.assets, m_ctx.prefabs)) return error;
+    if (!scene::saveSceneFile(prefab, file, &error, m_ctx.assets, m_ctx.prefabs)) return error;
+    recordWrite(file, std::move(before), readText(file)); // undo restores the prefab file too (D-052)
     // The refresh reports the prefab as modified; EditorApp::applyAssetChanges updates the other instances.
     if (m_ctx.assetOps.refresh) m_ctx.assetOps.refresh();
     log::info("Applied {}", path);
@@ -408,7 +450,8 @@ std::string EditorCommands::describe(const scene::SceneDelta& d) const {
 }
 
 void EditorCommands::flushEdit() {
-    if (!m_sessionOpen && !m_editedThisFrame) return;
+    if (m_stepDepth > 0) return; // a step in progress collects everything until endStep
+    if (!m_sessionOpen && !m_editedThisFrame && m_pendingFiles.empty()) return;
     m_sessionOpen = false;
     m_editedThisFrame = false;
     commit();
@@ -416,9 +459,32 @@ void EditorCommands::flushEdit() {
 
 void EditorCommands::beginCommand(std::string_view name) {
     if (playing()) return;
+    if (m_stepDepth > 0) { // part of the step; it keeps its own name
+        m_editedThisFrame = true;
+        return;
+    }
     flushEdit();
     m_pendingName = name;
     m_editedThisFrame = true;
+}
+
+void EditorCommands::beginStep(std::string_view name) {
+    if (playing()) return;
+    if (m_stepDepth == 0) {
+        flushEdit(); // what was edited before is its own step (before the depth goes up: flushEdit waits for steps)
+        m_stepName = name;
+    }
+    ++m_stepDepth;
+}
+
+void EditorCommands::endStep() {
+    if (m_stepDepth == 0) return;
+    if (--m_stepDepth > 0) return;
+    m_pendingName = m_stepName;
+    m_stepName.clear();
+    m_sessionOpen = false;
+    m_editedThisFrame = false;
+    commit();
 }
 
 void EditorCommands::commit() {
@@ -427,10 +493,12 @@ void EditorCommands::commit() {
         return;
     }
     scene::SceneDelta delta = scene::diffScenes(*m_baseline, *m_ctx.scene);
-    if (!delta.empty()) {
+    if (!delta.empty() || !m_pendingFiles.empty()) {
         Step step;
-        step.name = m_pendingName.empty() ? describe(delta) : m_pendingName;
+        step.name = !m_pendingName.empty() ? m_pendingName : !delta.empty() ? describe(delta) : "Change files";
         step.delta = std::move(delta);
+        step.files = std::move(m_pendingFiles);
+        m_pendingFiles.clear();
         step.selectionBefore = m_baselineSelection;
         step.selectionAfter = selectionGuids();
         m_undo.push_back(std::move(step));
@@ -455,6 +523,8 @@ void EditorCommands::endFrame() {
     }
     // The edit lasts while a widget or the viewport is held (drags, typing).
     const bool held = GImGui->ActiveId != 0;
+    if (m_stepDepth > 0) return; // endStep commits
+    if (!m_sessionOpen && !m_pendingFiles.empty()) m_sessionOpen = true; // a file change without a scene edit
     if (m_sessionOpen && !held) {
         m_sessionOpen = false;
         commit();
@@ -463,9 +533,10 @@ void EditorCommands::endFrame() {
 
 void EditorCommands::undo() {
     flushEdit(); // finish the edit in progress first, so it's what gets undone
-    if (!canUndo()) return;
+    if (!canUndo() || m_stepDepth > 0) return;
     Step step = std::move(m_undo.back());
     m_undo.pop_back();
+    applyFiles(step.files, true); // files first: the asset refresh may rewrite references in the scene
     scene::applyStates(*m_ctx.scene, step.delta.before);
     restoreSelection(step.selectionBefore);
     m_redo.push_back(std::move(step));
@@ -474,9 +545,10 @@ void EditorCommands::undo() {
 }
 
 void EditorCommands::redo() {
-    if (!canRedo()) return;
+    if (!canRedo() || m_stepDepth > 0) return;
     Step step = std::move(m_redo.back());
     m_redo.pop_back();
+    applyFiles(step.files, false);
     scene::applyStates(*m_ctx.scene, step.delta.after);
     restoreSelection(step.selectionAfter);
     m_undo.push_back(std::move(step));
@@ -496,6 +568,9 @@ void EditorCommands::clearHistory() {
     m_baseline.reset();
     m_sessionOpen = false;
     m_pendingName.clear();
+    m_pendingFiles.clear();
+    m_stepDepth = 0;
+    m_stepName.clear();
 }
 
 void EditorCommands::renameAssetReferences(std::string_view from, std::string_view to) {
@@ -509,6 +584,115 @@ void EditorCommands::renameAssetReferences(std::string_view from, std::string_vi
             inStates(step.delta.after);
         }
     if (m_baseline) scene::renameAssetReferences(*m_baseline, from, to);
+}
+
+// --- File changes (D-052) ---------------------------------------------------------------
+
+
+fs::path EditorCommands::stagingDir() const {
+    if (!m_ctx.project) return {};
+    return m_ctx.project->root / "Library" / "Deleted";
+}
+
+void EditorCommands::recordMove(const fs::path& from, const fs::path& to) {
+    if (playing()) return;
+    FileOp op;
+    op.kind = FileOp::Kind::Move;
+    op.from = from;
+    op.to = to;
+    m_pendingFiles.push_back(std::move(op));
+}
+
+void EditorCommands::recordCreated(const fs::path& path) {
+    const fs::path dir = stagingDir();
+    if (dir.empty()) return;
+    // Undoing a creation moves the new file into staging; redo brings it back.
+    static u64 counter = 0;
+    recordMove(dir / std::format("{}-{}-{}", std::chrono::system_clock::now().time_since_epoch().count(), ++counter,
+                                 path.filename().string()),
+               path);
+}
+
+void EditorCommands::recordWrite(const fs::path& path, std::optional<std::string> before, std::optional<std::string> after) {
+    if (playing()) return;
+    for (FileOp& op : m_pendingFiles)
+        if (op.kind == FileOp::Kind::Write && op.path == path) {
+            op.after = std::move(after); // typing in a field: one change from the first `before`
+            return;
+        }
+    FileOp op;
+    op.kind = FileOp::Kind::Write;
+    op.path = path;
+    op.before = std::move(before);
+    op.after = std::move(after);
+    m_pendingFiles.push_back(std::move(op));
+}
+
+std::string EditorCommands::removeToStaging(const fs::path& path) {
+    const fs::path dir = stagingDir();
+    if (dir.empty()) return "no project";
+    std::error_code ec;
+    if (!fs::exists(dir, ec)) {
+        fs::create_directories(dir, ec);
+        // Library/ is the editor's per-machine folder: keep it out of version control.
+        std::ofstream(dir.parent_path() / ".gitignore") << "# Ayana editor cache (per machine)\n*\n";
+    }
+    static u64 counter = 0;
+    const fs::path staged = dir / std::format("{}-{}-{}", std::chrono::system_clock::now().time_since_epoch().count(),
+                                              ++counter, path.filename().string());
+    std::string error;
+    if (!moveWithMeta(path, staged, error)) return error;
+    recordMove(path, staged);
+    return {};
+}
+
+void EditorCommands::purgeStaging(const std::function<bool(const std::string&)>& trash) {
+    const fs::path dir = stagingDir();
+    std::error_code ec;
+    if (dir.empty() || !fs::exists(dir, ec)) return;
+    usize n = 0;
+    for (const fs::directory_entry& e : fs::directory_iterator(dir, ec)) {
+        if (!trash || !trash(e.path().string())) fs::remove_all(e.path(), ec);
+        ++n;
+    }
+    if (n) log::info("Moved {} deleted item(s) to the Trash", n);
+}
+
+bool EditorCommands::takeRestored(const fs::path& path) {
+    const auto it = std::find(m_restored.begin(), m_restored.end(), path);
+    if (it == m_restored.end()) return false;
+    m_restored.erase(it);
+    return true;
+}
+
+void EditorCommands::applyFiles(const std::vector<FileOp>& ops, bool undo) {
+    if (ops.empty()) return;
+    const auto apply = [&](const FileOp& op) {
+        std::string error;
+        if (op.kind == FileOp::Kind::Move) {
+            const fs::path& a = undo ? op.to : op.from;
+            const fs::path& b = undo ? op.from : op.to;
+            if (!moveWithMeta(a, b, error)) log::error("{} failed: {}", undo ? "Undo" : "Redo", error);
+            return;
+        }
+        const std::optional<std::string>& text = undo ? op.before : op.after;
+        std::error_code ec;
+        if (text) {
+            std::ofstream f(op.path, std::ios::binary | std::ios::trunc);
+            f << *text;
+            if (!f) log::error("{} failed: couldn't write {}", undo ? "Undo" : "Redo", op.path.string());
+        } else {
+            fs::remove(op.path, ec);
+        }
+        m_restored.push_back(op.path);
+        if (onFileRestored) onFileRestored(op.path);
+    };
+    if (undo)
+        for (auto it = ops.rbegin(); it != ops.rend(); ++it) apply(*it);
+    else
+        for (const FileOp& op : ops) apply(op);
+    if (m_ctx.assetOps.refresh) m_ctx.assetOps.refresh();
+    m_restored.clear(); // the refresh consumed what it needed
 }
 
 } // namespace ayana::editor

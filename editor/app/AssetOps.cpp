@@ -71,14 +71,20 @@ void EditorApp::installAssetOps() {
         const fs::path dest = m_assets.absolutePath(folder);
         m_platform->showOpenFileDialog(m_window.get(), {}, {}, true, [this, dest](std::vector<std::string> paths) {
             int copied = 0;
+            m_commands.beginStep(paths.size() == 1 ? "Import " + fs::path(paths[0]).filename().string()
+                                                   : std::format("Import {} files", paths.size()));
             for (const std::string& src : paths) {
                 const fs::path from(src);
                 const fs::path to = uniquePath(dest, from.stem().string(), from.extension().string());
                 std::error_code ec;
                 fs::copy(from, to, fs::copy_options::recursive, ec);
                 if (ec) log::error("Import {}: {}", src, ec.message());
-                else ++copied;
+                else {
+                    ++copied;
+                    m_commands.recordCreated(to);
+                }
             }
+            m_commands.endStep();
             if (copied) log::info("Imported {} file(s) into {}", copied, relativeTo(m_assets.root(), dest));
             applyAssetChanges(m_assets.refresh());
         });
@@ -114,6 +120,8 @@ void EditorApp::installAssetOps() {
         std::error_code ec;
         fs::rename(from, to, ec);
         if (ec) return ec.message();
+        m_commands.beginCommand(std::format("Rename {} to {}", from.filename().string(), to.filename().string()));
+        m_commands.recordMove(from, to); // undo moves it (and its .meta) back (D-052)
         // The .meta sidecar moves with the file, so the asset keeps its Guid (D-034).
         if (const fs::path meta = fs::path(from) += assets::kMetaExtension; fs::exists(meta, ec)) {
             fs::rename(meta, fs::path(to) += assets::kMetaExtension, ec);
@@ -131,16 +139,10 @@ void EditorApp::installAssetOps() {
     ops.remove = [this](const std::string& path) -> std::string {
         if (!m_assets.isOpen() || path.empty()) return "nothing to delete";
         const fs::path p = m_assets.absolutePath(path);
-        if (!m_platform->moveToTrash(p.string())) {
-            std::error_code ec;
-            fs::remove_all(p, ec); // no Trash on this platform: the dialog said it's permanent
-            if (ec) return ec.message();
-        }
-        // The sidecar goes too (restoring from the Trash brings both back with the same Guid).
-        std::error_code mec;
-        if (const fs::path meta = fs::path(p) += assets::kMetaExtension; fs::exists(meta, mec) &&
-                                                                         !m_platform->moveToTrash(meta.string()))
-            fs::remove(meta, mec);
+        // Undoable (D-052): the file and its .meta wait in Library/Deleted, and go to the Trash when the
+        // project closes.
+        m_commands.beginCommand("Delete " + p.filename().string());
+        if (std::string error = m_commands.removeToStaging(p); !error.empty()) return error;
         log::info("Deleted {}", path);
         applyAssetChanges(m_assets.refresh());
         return {};
@@ -152,6 +154,8 @@ void EditorApp::installAssetOps() {
         std::error_code ec;
         fs::create_directory(p, ec);
         if (ec) return ec.message();
+        m_commands.beginCommand("New Folder");
+        m_commands.recordCreated(p);
         applyAssetChanges(m_assets.refresh());
         return {};
     };
@@ -167,6 +171,8 @@ void EditorApp::installAssetOps() {
         s.set<scene::Light>(sun);
         std::string error;
         if (!scene::saveSceneFile(s, p, &error, &m_assets, &m_prefabs)) return error;
+        m_commands.beginCommand("New Scene " + p.filename().string());
+        m_commands.recordCreated(p);
         log::info("Created {}", relativeTo(m_assets.root(), p));
         applyAssetChanges(m_assets.refresh());
         return {};

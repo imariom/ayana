@@ -145,6 +145,8 @@ std::vector<HubTemplate> EditorApp::hubTemplates() const {
 void EditorApp::closeProject() {
     if (m_ctx.playing) stop();
     m_commands.clearHistory();
+    // Deletes waiting for undo (Library/Deleted) can't come back now: send them to the Trash (D-052).
+    m_commands.purgeStaging([this](const std::string& p) { return m_platform->moveToTrash(p); });
     m_ctx.selectOnly(scene::kNoEntity);
     m_textures.shutdown();
     m_models.shutdown();
@@ -184,6 +186,7 @@ bool EditorApp::openProjectAt(const fs::path& dir) {
     }
     m_audio.setAssetRoot(m_project->assetsDir());
     m_ctx.project = &*m_project;
+    m_commands.purgeStaging([this](const std::string& p) { return m_platform->moveToTrash(p); }); // left by a crash
     m_ctx.assets = &m_assets;
     m_ctx.textures = &m_textures;
     m_ctx.models = &m_models;

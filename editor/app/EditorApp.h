@@ -75,6 +75,7 @@ struct EditorOptions {
     bool debugPlatformer = false;        // --debug-platformer: play Main.scene with scripted input and Lua checks
     bool debugAssets = false;            // --debug-assets: new folder, rename, new scene, open (use a project copy)
     bool debugReload = false;            // --debug-reload (on a project copy): Lua reload events and the status bar
+    bool debugFileUndo = false;          // --debug-file-undo (on a project copy): asset ops, settings, prefab Apply undo
     bool debugConsole = false;           // --debug-console: clickable diagnostics in the Console (M3 step 1)
     bool debugPalette = false;           // --debug-palette: searches, runs a command, stays open (screenshots)
     bool debugPrefab = false;            // --debug-prefab: apply, revert, create, instantiate (use a project copy)
@@ -162,6 +163,8 @@ private:
     void debugPalette(u64 frame);
     void debugConsole(u64 frame);
     void debugReload(u64 frame);
+    void debugFileUndo(u64 frame);
+    void saveProjectSettings(); // undoable (D-052)
     struct DebugReload {
         int stage = 0;
         bool done = false; // the current stage's Reloaded / Failed event arrived

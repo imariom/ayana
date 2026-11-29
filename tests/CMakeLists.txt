@@ -71,3 +71,15 @@ if(TARGET ayana_render)
         endif()
     endif()
 endif()
+
+# Editor logic without a window or GPU (EditorCommands: steps, file undo; D-052).
+if(TARGET ayana-editor)
+    add_executable(ayana_editor_tests
+        editor/main.cpp
+        editor/test_editor_commands.cpp
+        ${PROJECT_SOURCE_DIR}/editor/app/EditorCommands.cpp)
+    target_include_directories(ayana_editor_tests PRIVATE ${PROJECT_SOURCE_DIR}/editor/app)
+    target_link_libraries(ayana_editor_tests PRIVATE ayana::scene ayana::scripting ayana::assets ayana_imgui doctest::doctest)
+    ayana_set_warnings(ayana_editor_tests)
+    add_test(NAME editor_commands COMMAND ayana_editor_tests)
+endif()

@@ -9,7 +9,11 @@
 
 #include <imgui_internal.h>
 
+#include <filesystem>
 #include <format>
+#include <fstream>
+#include <iterator>
+#include <optional>
 
 namespace ayana::editor {
 
@@ -139,11 +143,27 @@ void EditorApp::drawProjectSettings() {
         ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 
-    if (changed) {
-        updateWindowTitle();
-        if (assets::saveProject(p)) log::info("Saved project settings");
-        else log::error("Couldn't write {}", (p.root / "project.ayana").string());
+    if (changed) saveProjectSettings();
+}
+
+// Writes project.ayana undoably (D-052): the file's text before and after; typing in a field stays one step.
+void EditorApp::saveProjectSettings() {
+    if (!m_project) return;
+    updateWindowTitle();
+    const std::filesystem::path file = m_project->root / "project.ayana";
+    const auto read = [&file]() -> std::optional<std::string> {
+        std::ifstream in(file, std::ios::binary);
+        if (!in) return std::nullopt;
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    std::optional<std::string> before = read();
+    if (!assets::saveProject(*m_project)) {
+        log::error("Couldn't write {}", file.string());
+        return;
     }
+    log::info("Saved project settings");
+    m_commands.markEdit("Change Project Settings");
+    m_commands.recordWrite(file, std::move(before), read());
 }
 
 } // namespace ayana::editor
