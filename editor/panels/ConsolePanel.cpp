@@ -16,6 +16,9 @@ namespace ayana::editor {
 
 namespace {
 
+constexpr float kConsoleBarHeight = 20.0f; // filter pills (D-075)
+constexpr float kInputHeight = 24.0f;      // the command line
+
 ImU32 levelColor(LogLevel l) {
     const ThemeColors& c = colors();
     switch (l) {
@@ -56,28 +59,47 @@ std::string timeOfDay(std::chrono::system_clock::time_point tp) {
     return std::format("{:02}:{:02}:{:02}", tm.tm_hour, tm.tm_min, tm.tm_sec);
 }
 
-// Filter chip: colored icon + "N label"; toggles `on`.
-void filterChip(const char* id, const char* glyph, ImU32 iconCol, const std::string& label, bool& on) {
+// A small filter pill (D-075): the level's icon and its count; toggles `on`. The full label is the tooltip.
+void filterChip(const char* id, const char* glyph, Color iconCol, int count, const char* what, bool& on) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
-    const float h = m.fieldHeight;
-    const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi + 0.5f, label);
-    const float w = ts.x + m.iconSize + 28.0f;
+    const float h = kConsoleBarHeight;
+    ImFont* font = fonts().medium;
+    const float fs = m.fontCaption;
+    const std::string label = std::to_string(count);
+    const ImVec2 ts = ui::textSize(font, fs, label);
+    const float icon = 12.0f;
+    const float w = 7.0f + icon + 5.0f + ts.x + 8.0f;
     const ImVec2 p = ImGui::GetCursorScreenPos();
     if (ImGui::InvisibleButton(id, {w, h})) on = !on;
     const bool hovered = ImGui::IsItemHovered();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(p, {p.x + w, p.y + h}, hovered ? c.bgHover.u32() : (on ? c.bgTabActive.u32() : c.bgPanel.u32()),
-                      m.radiusInput + 1.0f);
-    dl->AddRect(p, {p.x + w, p.y + h}, c.borderControl.u32(), m.radiusInput + 1.0f);
-    const float alpha = on ? 1.0f : 0.45f;
-    ImVec4 ic = ImGui::ColorConvertU32ToFloat4(iconCol);
-    ic.w *= alpha;
-    ui::drawIcon(dl, glyph, {p.x + 10.0f + m.iconSize * 0.5f, p.y + h * 0.5f}, m.iconSize, ImGui::ColorConvertFloat4ToU32(ic));
-    ImVec4 tc = c.textPrimary.vec4();
-    tc.w *= alpha;
-    ui::drawText(dl, fonts().regular, m.fontUi + 0.5f, {p.x + m.iconSize + 18.0f, IM_ROUND(p.y + (h - ts.y) * 0.5f)},
-                 ImGui::ColorConvertFloat4ToU32(tc), label);
+    if (hovered || on)
+        dl->AddRectFilled(p, {p.x + w, p.y + h}, hovered ? c.bgHover.u32() : c.bgTabActive.u32(), m.radiusChip);
+    const float alpha = on ? 1.0f : 0.4f;
+    ui::drawIcon(dl, glyph, {p.x + 7.0f + icon * 0.5f, p.y + h * 0.5f}, icon, iconCol.withAlpha(alpha).u32());
+    ui::drawText(dl, font, fs, {p.x + 7.0f + icon + 5.0f, IM_ROUND(p.y + (h - ts.y) * 0.5f)},
+                 c.textSecondary.withAlpha(alpha).u32(), label);
+    if (hovered && !ui::anyPopupOpen())
+        ImGui::SetTooltip("%d %s (%s)", count, what, on ? "shown; click to hide" : "hidden; click to show");
+}
+
+// A small text pill (Clear).
+bool textChip(const char* id, const char* label, const char* tip) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    const float h = kConsoleBarHeight;
+    const ImVec2 ts = ui::textSize(fonts().medium, m.fontCaption, label);
+    const float w = ts.x + 16.0f;
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const bool pressed = ImGui::InvisibleButton(id, {w, h});
+    const bool hovered = ImGui::IsItemHovered();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    if (hovered) dl->AddRectFilled(p, {p.x + w, p.y + h}, c.bgHover.u32(), m.radiusChip);
+    ui::drawText(dl, fonts().medium, m.fontCaption, {p.x + 8.0f, IM_ROUND(p.y + (h - ts.y) * 0.5f)},
+                 hovered ? c.textPrimary.u32() : c.textMuted.u32(), label);
+    if (hovered && tip && !ui::anyPopupOpen()) ImGui::SetTooltip("%s", tip);
+    return pressed;
 }
 
 } // namespace
@@ -141,30 +163,32 @@ void ConsolePanel::draw(EditorContext& ctx) {
         else ++infos;
     }
 
-    // --- Filter chips + Clear ---
-    filterChip("##err", icons::kCircleAlert, c.statusError.u32(), std::format("{} errors", errors), m_showErrors);
+    // --- Filter pills + Clear: one compact row (D-075) ---
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {4.0f, 0.0f});
+    filterChip("##err", icons::kCircleAlert, c.statusError, errors, "errors", m_showErrors);
+    ImGui::SameLine();
+    filterChip("##warn", icons::kTriangleAlert, c.statusWarning, warnings, "warnings", m_showWarnings);
+    ImGui::SameLine();
+    filterChip("##info", icons::kInfo, c.statusInfo, infos, "info messages", m_showInfo);
     ImGui::SameLine(0.0f, 8.0f);
-    filterChip("##warn", icons::kTriangleAlert, c.statusWarning.u32(), std::format("{} warnings", warnings), m_showWarnings);
-    ImGui::SameLine(0.0f, 8.0f);
-    filterChip("##info", icons::kInfo, c.statusInfo.u32(), std::format("{} info", infos), m_showInfo);
-    ImGui::SameLine(0.0f, 8.0f);
-    if (ImGui::GetContentRegionAvail().x < 70.0f) ImGui::NewLine();
-    if (ui::secondaryButton("##clear", nullptr, "Clear", {0.0f, m.fieldHeight})) clear();
-    ImGui::Dummy({0, 2.0f});
+    if (textChip("##clear", "Clear", "Clear the Console")) clear();
+    ImGui::PopStyleVar();
 
     // --- Log rows ---
-    const float inputH = m.fieldHeight + 2.0f;
+    const float inputH = kInputHeight;
     {
+        ImGui::Dummy({0, 2.0f});
         const ImVec2 p = ImGui::GetCursorScreenPos();
         ImGuiWindow* w = ImGui::GetCurrentWindow();
         ImGui::GetWindowDrawList()->AddLine({w->Pos.x, p.y}, {w->Pos.x + w->Size.x, p.y}, c.borderPanel.u32());
-        ImGui::Dummy({0, 4.0f});
+        ImGui::Dummy({0, 2.0f});
     }
-    ImGui::BeginChild("##log", {0, -(inputH + 10.0f)}, ImGuiChildFlags_None);
+    ImGui::BeginChild("##log", {0, -(inputH + 4.0f)}, ImGuiChildFlags_None);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 0.0f}); // rows touch (D-075)
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImFont* mono = fonts().mono;
-    const float fs = m.fontMono + 0.5f;
-    const float rowH = std::max(m.rowHeight - 1.0f, std::round(fs + 10.0f)); // taller for a large code font
+    const float fs = m.fontMono;
+    const float rowH = std::round(fs + 5.0f); // ~17px: a compact log, like VS Code's output
     m_linkRows.clear();
     for (const LogEntry& e : m_entries) {
         if (e.level == LogLevel::Error && !m_showErrors) continue;
@@ -207,13 +231,13 @@ void ConsolePanel::draw(EditorContext& ctx) {
         ImU32 iconCol = e.level == LogLevel::Error ? c.statusError.u32()
                         : e.level == LogLevel::Warn ? c.statusWarning.u32()
                                                     : c.statusInfo.u32();
-        ui::drawIcon(dl, levelIcon(e.level), {p.x + 12.0f, cy}, m.iconSize, iconCol);
+        ui::drawIcon(dl, levelIcon(e.level), {p.x + 9.0f, cy}, 12.0f, iconCol);
         const char* lvl = toString(e.level);
         const ImVec2 ls = ui::textSize(mono, fs, lvl);
-        ui::drawText(dl, mono, fs, {p.x + 28.0f, IM_ROUND(cy - ls.y * 0.5f)}, levelColor(e.level), lvl);
+        ui::drawText(dl, mono, fs, {p.x + 22.0f, IM_ROUND(cy - ls.y * 0.5f)}, levelColor(e.level), lvl);
         const std::string ts = timeOfDay(e.time);
         const ImVec2 tss = ui::textSize(mono, fs, ts);
-        const float msgX = p.x + 28.0f + ui::textSize(mono, fs, "ERROR").x + 10.0f;
+        const float msgX = p.x + 22.0f + ui::textSize(mono, fs, "ERROR").x + 10.0f;
         float msgMax = p.x + w - tss.x - 16.0f;
         if (link) {
             // The location, right-aligned before the time: muted, accent and underlined on hover.
@@ -251,22 +275,24 @@ void ConsolePanel::draw(EditorContext& ctx) {
         ImGui::SetScrollHereY(1.0f);
         m_scrollToBottom = false;
     }
+    ImGui::PopStyleVar();
     ImGui::EndChild();
 
     // --- Command input ---
     {
-        ImGui::Dummy({0, 2.0f});
+        // VS Code-like: on the panel's own background, a hairline above it and a chevron (D-075).
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const float w = ImGui::GetContentRegionAvail().x;
         ImDrawList* wdl = ImGui::GetWindowDrawList();
-        wdl->AddRectFilled(p, {p.x + w, p.y + inputH}, c.bgInput.u32(), m.radiusButton);
-        wdl->AddRect(p, {p.x + w, p.y + inputH}, c.borderControl.u32(), m.radiusButton);
-        ui::drawIcon(wdl, icons::kChevronRight, {p.x + 16.0f, p.y + inputH * 0.5f}, m.iconSize - 1.0f, c.textMuted.u32());
-        ImGui::SetCursorScreenPos({p.x + 32.0f, p.y + 1.0f});
+        ImGuiWindow* win = ImGui::GetCurrentWindow();
+        wdl->AddLine({win->Pos.x, p.y + 0.5f}, {win->Pos.x + win->Size.x, p.y + 0.5f}, c.borderPanel.u32());
+        ui::drawIcon(wdl, icons::kChevronRight, {p.x + 7.0f, p.y + inputH * 0.5f + 1.0f}, 12.0f, c.textMuted.u32());
+        ImGui::SetCursorScreenPos({p.x + 18.0f, p.y + 1.0f});
         ImGui::PushStyleColor(ImGuiCol_FrameBg, 0);
         ImGui::PushStyleColor(ImGuiCol_Border, 0);
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.0f, (inputH - 2.0f - m.fontUi) * 0.5f});
-        ImGui::SetNextItemWidth(w - 42.0f);
+        ImGui::PushFont(fonts().mono, m.fontMono);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.0f, (inputH - 1.0f - m.fontMono) * 0.5f});
+        ImGui::SetNextItemWidth(w - 22.0f);
         if (ImGui::InputTextWithHint("##cmd", "Run Lua or a console command…", m_command, sizeof(m_command),
                                      ImGuiInputTextFlags_EnterReturnsTrue)) {
             std::string cmd = m_command;
@@ -275,6 +301,7 @@ void ConsolePanel::draw(EditorContext& ctx) {
             ImGui::SetKeyboardFocusHere(-1);
         }
         ImGui::PopStyleVar();
+        ImGui::PopFont();
         ImGui::PopStyleColor(2);
     }
 }

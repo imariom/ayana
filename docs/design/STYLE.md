@@ -300,10 +300,11 @@ uses colored X/Y/Z labels before each field. Ends with the dashed "Add Component
 small caps (`text.faint`). Selected: `bg.selected` + 2px accent outline. Scripts
 without a thumbnail show the language glyph large in its color.
 
-**Console.** Filter chips for errors / warnings / info (each with a colored
-round/triangle icon and count) + Clear. Rows: icon · level (colored) · message ·
-timestamp (right, `text.faint`). Warnings tint the message amber. Bottom: command
-input "Run Lua or a console command…".
+**Console (compact, D-075).** One 20px row of filter pills for errors / warnings / info (a 12px colored icon
+and the count in 11px; the label is the tooltip; dimmed when hidden) + a "Clear" text pill. Rows 17px, touching:
+12px icon · level (colored) · message · timestamp (right, `text.faint`), mono 11.5px. Warnings tint the message
+amber. Bottom: the command line on the panel's own background, VS Code-like: a hairline above it, a "›" and a
+mono input "Run Lua or a console command…".
 
 **Viewport toolbar (D-074, Unreal-like).** One row of 24px pills (`bg.window` at 85%, `border.control`, fully
 rounded) across the top. Left: ☰ view options (2D: pixels per unit, pixel-perfect, zoom; 3D: camera speed;

@@ -1788,3 +1788,10 @@ viewport toolbar:
   Coordinates shows only while a tile tool is active. The camera hint is gone (the owner's request).
 * The toggles are per-user settings (`snap_rotate_on`, `snap_scale_on`, `show_colliders`, `show_stats`,
   `show_cell`), and the main View menu's "Gizmos" submenu is now "Show" with the same items.
+
+## D-075 A compact Console (2026-11-30, the owner's change)
+
+The Console's filter chips were 30px buttons with "N errors" labels, Clear a full button on its own line, rows
+26px apart and the command line a boxed input. Now, closer to VS Code's panels: 20px filter pills with an icon and
+the count (the label in the tooltip), a "Clear" text pill on the same row, 17px rows with no spacing between them,
+and the command line on the panel background with only a hairline above it (mono, like the log).
