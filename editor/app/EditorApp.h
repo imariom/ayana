@@ -56,6 +56,7 @@ struct EditorOptions {
     bool debugDockSizes = false;         // --debug-dock-sizes: stress the panel limits, log sizes at exit
     bool debugPlay = false;              // --debug-play: Play, let crates fall, Stop, log positions
     bool play = false;                   // --play: enter Play mode on startup (for screenshots)
+    bool debugLive = false;              // --debug-live: Play, edit Player's sprite FPS as if in the Inspector (screenshots)
     bool projectSettings = false;        // --project-settings: open File > Project Settings (screenshots)
     bool playFromCamera = false;         // --play-from-camera: the same through Run > Play From Camera
     bool mute = false;                   // --mute (implied by --frames: scripted runs stay quiet)

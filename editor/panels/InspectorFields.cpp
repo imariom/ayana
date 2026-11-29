@@ -544,7 +544,7 @@ bool drawField(EditorContext& ctx, const FieldInfo& f, const TypeDesc& t, void* 
 }
 
 bool drawFields(EditorContext& ctx, const TypeInfo& type, void* object, FieldFilter filter, const FieldChanged& onChanged,
-                const FieldMarked& marked) {
+                const FieldMarked& marked, const FieldMarked& live) {
     bool changed = false;
     for (const FieldInfo& f : type.fields) {
         if (f.attributes.flag("Hidden")) continue;
@@ -556,9 +556,17 @@ bool drawFields(EditorContext& ctx, const TypeInfo& type, void* object, FieldFil
             ImGui::GetWindowDrawList()->AddRectFilled({p.x - 6.0f, p.y + 4.0f}, {p.x - 4.0f, p.y + metrics().inputHeight - 4.0f},
                                                       colors().accent.u32(), 1.0f);
         }
+        const ImVec2 rowStart = ImGui::GetCursorScreenPos();
+        const float rowW = ImGui::GetContentRegionAvail().x;
         if (drawField(ctx, f, *f.type, f.get(object), label.c_str())) {
             changed = true;
             if (onChanged) onChanged(f);
+        }
+        if (live && live(f)) { // around the value, not the label
+            const float bottom = std::max(ImGui::GetItemRectMax().y, rowStart.y + metrics().inputHeight);
+            ImGui::GetWindowDrawList()->AddRect({rowStart.x + kLabelWidth - 3.0f, rowStart.y - 2.0f},
+                                                {rowStart.x + rowW + 1.0f, bottom + 2.0f}, colors().playTint.u32(),
+                                                metrics().radiusInput + 1.0f, 1.5f);
         }
     }
     return changed;

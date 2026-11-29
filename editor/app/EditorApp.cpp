@@ -63,6 +63,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--play") o.play = true;
         else if (a == "--play-from-camera") o.playFromCamera = true;
         else if (a == "--project-settings") o.projectSettings = true;
+        else if (a == "--debug-live") o.debugLive = true;
         else if (a == "--mute") o.mute = true;
         else if (a == "--chrome") o.customChrome = std::string_view(next()) == "custom";
         else if (a == "--layout") o.layout = next();
@@ -603,6 +604,16 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugPlay) debugPlay(m_timer.frameIndex());
     if (m_options.play && m_timer.frameIndex() == 2) play();
     if (m_options.playFromCamera && m_timer.frameIndex() == 2) playFromCamera();
+    if (m_options.debugLive && m_timer.frameIndex() == 4) {
+        play();
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == "Player") {
+                m_ctx.selectOnly(e);
+                if (auto* sr = m_scene.get<scene::SpriteRenderer>(e)) sr->fps = 12.0f;
+                m_ctx.liveEdits.push_back({m_scene.guid(e), reflect::typeId<scene::SpriteRenderer>(), "fps"});
+            }
+        log::info("debug-live: {} live edit(s)", m_ctx.liveEdits.size());
+    }
     if (m_options.projectSettings && m_timer.frameIndex() == 8) m_openProjectSettings = true; // after the startup tab focus
     // Play mode: scripts, then physics, then trigger/collision callbacks (Step while paused).
     const bool advance = m_ctx.playing && (!m_ctx.paused || m_stepRequested);
@@ -783,6 +794,7 @@ void EditorApp::updateGameView() {
 void EditorApp::play(bool runScripts) {
     if (m_ctx.playing) return;
     m_sceneBeforePlay = m_scene; // the scene is plain data: a copy is the snapshot
+    m_ctx.liveEdits.clear();
     m_physics.start(m_scene, {0.0f, -20.0f}, m_project ? m_project->layerMasks : physics::allLayersCollide());
     m_ctx.simulating = !runScripts;
     // Show the game: bring the Game tab forward (Stop brings the Scene tab back).
@@ -866,6 +878,7 @@ void EditorApp::stop() {
         if (const void* c = t->component->get(m_scene.world(), e)) kept.push_back({guid, t, scene::ComponentValue(*t, c)});
     }
     m_ctx.keepOnStop.clear();
+    m_ctx.liveEdits.clear();
     m_scene = m_sceneBeforePlay; // discard everything else that happened while playing
     usize keptCount = 0;
     for (Kept& k : kept) {
@@ -947,13 +960,31 @@ void EditorApp::drawPlayBanner() {
         const char* msg = "Edits made now are discarded on Stop.";
         const ImVec2 ms = ui::textSize(f, fs, msg);
         ui::drawText(dl, f, fs, {p0.x + 32.0f + ss.x + 10.0f, IM_ROUND(cy - ms.y * 0.5f)}, c.textPrimary.u32(), msg);
+        // Keeps every component the user edited in the Inspector since Play (D-036's "Keep Values After Play").
         const char* keep = "Keep selected changes";
         const ImVec2 ks = ui::textSize(fonts().semibold, fs, keep);
         ImGui::SetCursorScreenPos({p1.x - ks.x - 16.0f, IM_ROUND(cy - ks.y * 0.5f)});
-        ImGui::InvisibleButton("##keep", ks); // not implemented yet: shown faint, explained on hover
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Keeping changes made in Play mode arrives with M2's undo system");
+        const bool any = !m_ctx.liveEdits.empty();
+        if (ImGui::InvisibleButton("##keep", ks) && any) {
+            usize added = 0;
+            for (const EditorContext::LiveEdit& l : m_ctx.liveEdits) {
+                const std::pair key{l.entity, l.type};
+                if (std::find(m_ctx.keepOnStop.begin(), m_ctx.keepOnStop.end(), key) == m_ctx.keepOnStop.end()) {
+                    m_ctx.keepOnStop.push_back(key);
+                    ++added;
+                }
+            }
+            log::info("Keeping {} edited component(s) on Stop", added);
+        }
+        const bool hovered = ImGui::IsItemHovered();
+        if (hovered)
+            ImGui::SetTooltip("%s", any ? "Keep the components you edited in the Inspector when you press Stop"
+                                        : "Edit values in the Inspector first; this keeps them on Stop");
         ui::drawText(dl, fonts().semibold, fs, {p1.x - ks.x - 16.0f, IM_ROUND(cy - ks.y * 0.5f)},
-                     c.playTint.withAlpha(0.45f).u32(), keep);
+                     c.playTint.withAlpha(any ? (hovered ? 1.0f : 0.85f) : 0.45f).u32(), keep);
+        if (any && hovered)
+            dl->AddLine({p1.x - ks.x - 16.0f, IM_ROUND(cy + ks.y * 0.5f)}, {p1.x - 16.0f, IM_ROUND(cy + ks.y * 0.5f)},
+                        c.playTint.u32());
     }
     ImGui::End();
 }

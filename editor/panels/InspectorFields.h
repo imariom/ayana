@@ -61,8 +61,9 @@ using FieldChanged = std::function<void(const reflect::FieldInfo& field)>;
 // flag the component header shows). Returns true if anything changed.
 // Fields for which `marked` returns true get an accent bar (prefab overrides).
 using FieldMarked = std::function<bool(const reflect::FieldInfo& field)>;
+// Fields for which `live` returns true get an amber outline (edited during Play, mockup 06).
 bool drawFields(EditorContext& ctx, const reflect::TypeInfo& type, void* object, FieldFilter filter = nullptr,
-                const FieldChanged& onChanged = {}, const FieldMarked& marked = {});
+                const FieldChanged& onChanged = {}, const FieldMarked& marked = {}, const FieldMarked& live = {});
 // One field; `value` points at the member. Returns true on change.
 bool drawField(EditorContext& ctx, const reflect::FieldInfo& field, const reflect::TypeDesc& type, void* value,
                const char* label);

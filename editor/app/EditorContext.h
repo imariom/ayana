@@ -48,6 +48,19 @@ struct EditorContext {
         return std::find(keepOnStop.begin(), keepOnStop.end(), std::pair{g, type}) != keepOnStop.end();
     }
 
+    // Play mode: fields edited in the Inspector since Play started (mockup 06: amber outline and a note).
+    struct LiveEdit {
+        Guid entity;
+        const void* type = nullptr;
+        std::string field;
+        friend bool operator==(const LiveEdit&, const LiveEdit&) = default;
+    };
+    std::vector<LiveEdit> liveEdits;
+    bool editedLive(scene::EntityId e, const void* type, std::string_view field) const {
+        const Guid g = scene ? scene->guid(e) : Guid{};
+        return std::ranges::any_of(liveEdits, [&](const LiveEdit& l) { return l.entity == g && l.type == type && l.field == field; });
+    }
+
     // Every selected object that still exists (the primary included), in selection order.
     std::vector<scene::EntityId> selectedEntities() const {
         std::vector<scene::EntityId> out;

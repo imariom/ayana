@@ -277,8 +277,33 @@ void InspectorPanel::draw(EditorContext& ctx) {
                 const FieldMarked overridden = [&](const reflect::FieldInfo& f) {
                     return scene::isOverridden(scn, id, *prefab, *t, &f);
                 };
+                // Play mode: remember what the user changed (amber outline, note below).
+                const FieldChanged changed = [&](const reflect::FieldInfo& f) {
+                    if (selectedNow.size() > 1) propagate(f);
+                    if (!ctx.playing) return;
+                    for (const scene::EntityId o : selectedNow.empty() ? std::vector<scene::EntityId>{id} : selectedNow) {
+                        const EditorContext::LiveEdit edit{scn.guid(o), t->id, std::string(f.name)};
+                        if (std::find(ctx.liveEdits.begin(), ctx.liveEdits.end(), edit) == ctx.liveEdits.end())
+                            ctx.liveEdits.push_back(edit);
+                    }
+                };
+                const FieldMarked live = [&](const reflect::FieldInfo& f) { return ctx.playing && ctx.editedLive(id, t->id, f.name); };
                 drawFields(ctx, *t, comp, t->id == reflect::typeId<scene::Collider2D>() ? colliderFieldVisible : nullptr,
-                           selectedNow.size() > 1 ? propagate : FieldChanged{}, prefab ? overridden : FieldMarked{});
+                           changed, prefab ? overridden : FieldMarked{}, live);
+                if (ctx.playing) {
+                    std::string names;
+                    int count = 0;
+                    for (const reflect::FieldInfo& f : t->fields)
+                        if (ctx.editedLive(id, t->id, f.name)) {
+                            names += (names.empty() ? "" : ", ") + std::string(f.displayName);
+                            ++count;
+                        }
+                    if (count) {
+                        ImGui::Dummy({0.0f, 2.0f});
+                        ui::text(std::format("{} changed in play mode{}", names, kept ? " (kept on Stop)" : ""), fonts().regular,
+                                 m.fontUi + 0.5f, tc.playTint.u32());
+                    }
+                }
                 if (t->id == reflect::typeId<scene::AudioSource>())
                     drawAudioSourceExtras(ctx, *static_cast<scene::AudioSource*>(comp));
                 if (t->id == reflect::typeId<scene::LuaScript>())
