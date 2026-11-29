@@ -840,3 +840,86 @@ Mockup 08 (`editor/app/Preferences.{h,cpp}`).
   floating panel is still a panel (card fill, outline and the tab-style header, as before).
 * The shadow is drawn in four bands around the card so it never darkens the card itself (ImGui can't put
   draw commands under a window's own background).
+
+## D-043 The AI layer is editor-only (2026-11-29, M3-B planning, from the project owner)
+
+* Ayana Assist, the code editor's AI actions and Flow's AI editing (M3-B) live in editor modules only. The
+  planned home is `editor/assist/`, plus the code editor and Flow editor panels.
+* `ayana-player` and the engine libraries never link them, and CMake enforces it the same way it keeps editor
+  code out of the runtime (ARCHITECTURE.md). Games never contain AI code, provider SDKs, keys or prompts.
+* What the AI produces is ordinary project data: scenes, prefabs, scripts and Flow graphs, plus the Luau that
+  Flow compiles to. A shipped game can't tell whether a person or the AI made it.
+
+**Would change if:** never, for shipped games. A runtime AI feature would be a separate, opt-in engine
+module with its own decision.
+
+## D-044 The AI never edits silently: Proposals (2026-11-29, M3-B planning, from the project owner)
+
+* Every change the AI wants to make is a **Proposal**: a list of operations (create / delete / modify an
+  object, set a field, edit text as a diff, edit a Flow graph). You see it as a card with a preview, then
+  **accept or reject** it. Nothing changes before you accept.
+* An accepted Proposal applies as **one named undo step** ("Assist: Create Crate"), so one Ctrl+Z undoes all
+  of it. This needs the grouped steps from M3 readiness item c, on top of today's diff-based undo (D-036).
+* Proposals only use the same commands as the UI (`EditorCommands`, asset ops, the code editor's buffers).
+  The AI has no other way to change the project, and there is no hidden code generation.
+* Proposals that touch files outside the scene (scripts, assets, project settings) also have to be
+  undoable. Today's undo covers the scene only (see the M3 readiness audit), so M3 extends it first.
+
+## D-045 Flow compiles to Luau; no Flow interpreter ships (2026-11-29, M3-B planning, from the project owner)
+
+* A Flow graph is a text asset with a stable Guid (`.flow` + `.meta`, D-034) that diffs and merges.
+* The editor compiles each graph to **readable Luau**: named locals, one function per event, comments that
+  name the nodes. The output is a generated file the editor regenerates (never edited by hand) and shows in
+  a split view. A **source map** links each Luau line back to its node, so errors, breakpoints and the
+  "pulsing wires" while playing point at nodes.
+* The player runs only the generated Luau through the existing `ScriptSystem`. **No Flow interpreter ships**,
+  so Flow costs nothing at runtime and its behavior matches hand-written Lua exactly.
+* Flow nodes come from the reflection manifest (M3 readiness item a), so new engine API appears in Flow
+  without node code.
+
+## D-046 AI providers and data consent (2026-11-29, M3-B planning, from the project owner)
+
+* **`IAIProvider`** is the one interface Assist uses (requests, streamed replies, tool calls). It has three
+  implementations:
+  * **Cloud:** you bring your own API key, and the editor stores it in the OS keychain, never in project
+    or settings files.
+  * **Local:** a model running on your machine (later).
+  * **Mock:** scripted replies, used by tests, CI and every M3-B definition of done. No network involved.
+* **Consent:** no project data (scene contents, scripts, asset names, console output) is sent anywhere until
+  you explicitly opt in. Opting in is per project and can be withdrawn in Preferences. Without it, the cloud
+  provider can't be used.
+* **Open before B1** (plan first):
+  * Which cloud providers to support.
+  * The HTTP / TLS client: the OS APIs on macOS and Windows; on Linux a permissive library such as libcurl,
+    whose curl license is MIT-style.
+  * The Linux keychain. The common library, libsecret, is **LGPL**, so it needs the owner's approval, or we
+    talk to the Secret Service over D-Bus without it.
+
+## D-047 The code editor is lightweight and engine-aware (2026-11-29, M3-B planning, from the project owner)
+
+* The built-in code editor is for quick, engine-aware edits:
+  * Highlighting and diagnostics (squiggles from the structured errors, readiness item e).
+  * Completion and hover from the generated stubs and type definitions (items a and b).
+  * Jumping to Console errors, and save that triggers hot reload.
+  * AI actions ("Fix with AI", "Explain") that return diff Proposals (D-044).
+* It is **not an IDE**. Heavy C# / C++ debugging, refactoring and project-wide navigation stay in external
+  IDEs. Preferences > External Tools (D-040) and "Attach Debugger" (M3) hand off to them.
+* Whether to use full language servers (C#, clangd) or the generated type definitions alone is decided in
+  the B2 plan, with license checks for any server that ships with the editor.
+
+## D-048 M3 readiness requirements for M3-B (2026-11-29, from the project owner)
+
+The M3 roadmap section lists seven requirements (a to g) that M3 must meet so M3-B can build on them.
+Interpretations made here:
+
+* **The manifest and the runtime registry.** The manifest is JSON written by the same generator that
+  writes today's C++ reflection tables (`tools/reflect`, D-032), so they can't disagree. The engine keeps
+  using the compiled registry at runtime. The editor reads the JSON.
+* **Lua bindings.** Lua component access stays registry-driven at runtime (D-035), with no generated Lua glue
+  code. The new generated output is the Luau type definitions. The hand-written entity API in
+  `ScriptSystem.cpp` (`position`, `apply_impulse`, ...) has to be described in the manifest too.
+* **Attributes and functions.** `[Expose]` is the C# spelling of an attribute that C++ writes as
+  `AYANA_FIELD(...)` / `AYANA_FUNCTION(...)`. Functions and doc comments are new in the generator, which skips
+  member functions today.
+* **Headless mode.** "Deterministic" means a fixed timestep for scripts, scene and physics; a seeded random
+  generator; and a simulated `time()`. It does not mean identical results across CPUs or compilers.

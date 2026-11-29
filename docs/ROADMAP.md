@@ -1,6 +1,6 @@
 # Roadmap
 
-Each milestone ends with a runnable build, passing tests, and updated docs.
+Each milestone ends with a runnable build, passing tests, and updated docs. Order: M0, M1, M2, M3, M3-B, M4, M5, M6.
 
 ## M0: "it runs" ✅
 
@@ -60,7 +60,62 @@ Summary, verification and known limitations: [milestones/M2.md](milestones/M2.md
 
 * C# scripting by hosting .NET through **hostfxr** on desktop. **NativeAOT** builds for consoles and iOS.
 * C++ gameplay modules as hot-reloadable shared libraries.
+* A **binding generator**: the C#, Lua and C++ bindings come from one reflection manifest (readiness item a).
+* A **2D platformer template** written in C#, next to the Lua Sandbox template.
 * Script debugging hooks ("Attach Debugger").
+
+### M3-B readiness requirements
+
+M3 is done only when these hold too, because M3-B builds on them (D-048):
+
+* **a. One reflection manifest.** One machine-readable reflection manifest (JSON), regenerated at build time
+  and at every hot reload. It lists types, fields, attributes (`[Expose]`, later `[Replicated]`), functions
+  and doc comments. The C#, Lua and C++ bindings are generated from it, and so will be M3-B's AI tools,
+  language server type definitions and Flow nodes.
+* **b. Generated API stubs as build outputs:** Luau type definitions, C# stubs and C++ headers.
+* **c. Every editor change goes through the command / undo system**, including edits to script components.
+  Several edits can also be grouped into one named undo step.
+* **d. A headless playtest mode** in `ayana-player`: `--headless --scene X --max-seconds N --report json`.
+  It is deterministic (a fixed timestep and a seeded random generator) and time-limited, and its report holds
+  the console output and the values of variables the caller asked for.
+* **e. Structured errors.** Compiler and hot-reload errors are records (file, line, column, severity, code,
+  message). The Console shows them, and clicking one opens its location.
+* **f. Hot-reload status events** (Compiling / Reloaded in N ms / Failed), published on an editor event bus.
+* **g. Script assets are plain text files with stable GUIDs** (`.meta` sidecars, D-034), in every scripting
+  language.
+
+## M3-B: AI-assisted creation (editor only)
+
+Between M3 and M4. Everything in M3-B is editor-only: none of it is linked into `ayana-player` or shipped
+in games (D-043). The AI never changes anything silently. Every change it makes is a Proposal, which you
+preview, then accept or reject, and which applies as one undo step (D-044).
+
+### M3-B1: Ayana Assist
+
+An Assist panel that turns requests into Proposals. It works through an `IAIProvider` with three providers:
+a cloud provider (your own API key, kept in the OS keychain), a local one (later) and a mock (D-046). Project
+data is sent only after you opt in (D-046). The tools the AI can call come from the reflection manifest.
+
+**Done when:** in the Assist panel, using the MockProvider, "create a cube called Crate at (2,0,0)"
+produces a proposal card. Accept applies it, and a single Ctrl+Z undoes it.
+
+### M3-B2: Engine-aware code editor
+
+A lightweight code editor docked in the editor. It has highlighting and diagnostics for Luau, C# and C++,
+completion from the generated stubs, structured errors (readiness item e), and AI actions such as "Fix with
+AI" that produce a diff Proposal. Heavy C# / C++ debugging stays in external IDEs (D-047).
+
+**Done when:** you open `PlayerController.cs`, see highlighting and a squiggle under an unknown name, and use
+"Fix with AI" (mock). You accept the diff, save, and see the change hot-reload in a running game.
+
+### M3-B3: Ayana Flow
+
+No-code visual scripting. Flow graphs compile to readable Luau with a source map, and no Flow interpreter
+ships (D-045). You can edit a graph by hand, or the AI can edit it through Proposals. Nodes come from the
+reflection manifest.
+
+**Done when:** you build CoinPickup both by hand and through the Assist panel, see the generated Luau in a
+split view, press Play, and watch the wires pulse as the graph runs.
 
 ## M4: 3D
 
