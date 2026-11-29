@@ -62,6 +62,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-play") o.debugPlay = true;
         else if (a == "--play") o.play = true;
         else if (a == "--play-from-camera") o.playFromCamera = true;
+        else if (a == "--project-settings") o.projectSettings = true;
         else if (a == "--mute") o.mute = true;
         else if (a == "--chrome") o.customChrome = std::string_view(next()) == "custom";
         else if (a == "--layout") o.layout = next();
@@ -209,6 +210,7 @@ bool EditorApp::init() {
     m_ctx.prefabs = &m_prefabs;
     m_ctx.createMenu = [this](bool asChild) { return createMenuItems(asChild); };
     m_ctx.frameSelected = [this] { frameSelected(); };
+    m_ctx.openProjectSettings = [this] { m_openProjectSettings = true; };
     m_ctx.runLua = [this](const std::string& source, std::string& out) {
         scripting::ScriptSystem& vm = m_ctx.playing ? m_scripts : m_consoleLua;
         if (!vm.initialized()) m_consoleLua.init(m_scene, nullptr, nullptr, scriptLoader());
@@ -601,6 +603,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugPlay) debugPlay(m_timer.frameIndex());
     if (m_options.play && m_timer.frameIndex() == 2) play();
     if (m_options.playFromCamera && m_timer.frameIndex() == 2) playFromCamera();
+    if (m_options.projectSettings && m_timer.frameIndex() == 8) m_openProjectSettings = true; // after the startup tab focus
     // Play mode: scripts, then physics, then trigger/collision callbacks (Step while paused).
     const bool advance = m_ctx.playing && (!m_ctx.paused || m_stepRequested);
     if (advance) {
@@ -780,7 +783,7 @@ void EditorApp::updateGameView() {
 void EditorApp::play(bool runScripts) {
     if (m_ctx.playing) return;
     m_sceneBeforePlay = m_scene; // the scene is plain data: a copy is the snapshot
-    m_physics.start(m_scene);
+    m_physics.start(m_scene, {0.0f, -20.0f}, m_project ? m_project->layerMasks : physics::allLayersCollide());
     m_ctx.simulating = !runScripts;
     // Show the game: bring the Game tab forward (Stop brings the Scene tab back).
     if (m_gamePanel && m_gamePanel->open && !m_options.debugPlay && !m_options.debugEdit) {
@@ -904,6 +907,7 @@ void EditorApp::drawUi() {
     drawDockSpace();
     drawLayoutDialogs();
     drawSceneDialogs();
+    drawProjectSettings();
     if (m_commands.dirty() != m_ctx.sceneDirty) updateWindowTitle();
     if (m_ctx.playing && m_prefs.tintWhilePlaying) drawPlayFrame();
     drawPalette();

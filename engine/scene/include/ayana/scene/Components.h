@@ -25,6 +25,8 @@ struct EntityInfo {
     std::string name;
     std::string tag; // free-form label for scripts ("Player", "Enemy", ...); empty = untagged
     bool active = true;
+    AYANA_FIELD(Min = 0, Max = 15, Tooltip = "Collision layer (Project Settings names them)")
+    i32 layer = 0;
 };
 
 // Parent and children (in display order). The Scene keeps both sides in sync;

@@ -50,6 +50,7 @@ Summary, verification and known limitations: [milestones/M1.md](milestones/M1.md
   (mockup 08, D-040) with a Dark Gray theme, accent presets, interface scale and density.
 * Full Play mode UI: amber frame, banner, LIVE values (mockup 06), and a Game view. (M1 has a minimal
   Play/Stop.)
+* ✅ Collision layers (D-041), Focus Mode / Fullscreen Panel, Play From Camera.
 * Dear ImGui renderer on top of the RHI (it replaces the per-backend ImGui glue). Restyle floating windows.
 
 ## M3: C# and C++ hot reload

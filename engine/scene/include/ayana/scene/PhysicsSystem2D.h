@@ -13,7 +13,8 @@ namespace ayana::scene {
 // step() advances it and writes dynamic poses back to the transforms.
 class PhysicsSystem2D {
 public:
-    void start(Scene& scene, math::vec2 gravity = {0.0f, -20.0f});
+    // `layers`: which collision layers collide (D-041); all of them by default.
+    void start(Scene& scene, math::vec2 gravity = {0.0f, -20.0f}, const physics::LayerMasks& layers = physics::allLayersCollide());
     void stop(Scene& scene);
     bool running() const { return m_world != nullptr; }
 
@@ -36,6 +37,7 @@ public:
 private:
     std::unique_ptr<physics::World2D> m_world;
     std::unordered_map<EntityId, std::vector<physics::BodyId>> m_bodies;
+    physics::LayerMasks m_layers = physics::allLayersCollide();
 };
 
 } // namespace ayana::scene

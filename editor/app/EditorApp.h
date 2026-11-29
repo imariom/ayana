@@ -56,6 +56,7 @@ struct EditorOptions {
     bool debugDockSizes = false;         // --debug-dock-sizes: stress the panel limits, log sizes at exit
     bool debugPlay = false;              // --debug-play: Play, let crates fall, Stop, log positions
     bool play = false;                   // --play: enter Play mode on startup (for screenshots)
+    bool projectSettings = false;        // --project-settings: open File > Project Settings (screenshots)
     bool playFromCamera = false;         // --play-from-camera: the same through Run > Play From Camera
     bool mute = false;                   // --mute (implied by --frames: scripted runs stay quiet)
     std::string rhi;                     // --rhi metal|vulkan (default: AYANA_RHI or the first backend)
@@ -178,6 +179,8 @@ private:
     std::vector<platform::MenuItem> layoutMenu();
     void rebuildMenus(); // after the list of saved layouts changes
     void showAbout();
+    void drawProjectSettings(); // ProjectSettings.cpp
+    bool m_openProjectSettings = false;
     void loadSettings();
     void saveSettings() const;
     // Preferences (Preferences.cpp, mockup 08, D-040).

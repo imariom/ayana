@@ -40,6 +40,8 @@ b2ShapeDef shapeDef(const ShapeDef& d) {
     s.material.friction = d.friction;
     s.material.restitution = d.restitution;
     s.isSensor = d.sensor;
+    s.filter.categoryBits = d.category;
+    s.filter.maskBits = d.mask;
     s.enableSensorEvents = true;   // let this shape be seen by sensors
     s.enableContactEvents = true;
     return s;

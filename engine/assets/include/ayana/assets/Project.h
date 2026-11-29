@@ -2,6 +2,7 @@
 
 #include "ayana/core/Types.h"
 
+#include <array>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -17,6 +18,16 @@ struct Project {
     std::string startScene;               // asset path, may be empty
     std::string engineVersion;            // the engine version that last saved the project ("" = unknown)
     std::vector<std::string> targets;     // build targets ("macOS", "Windows", ...)
+    // Collision layers (D-041): names (0 is "Default"; empty = unused) and, per layer, a bit mask
+    // of the layers it collides with. Kept symmetric by setLayersCollide().
+    std::array<std::string, 16> layerNames{"Default"};
+    std::array<u16, 16> layerMasks = [] {
+        std::array<u16, 16> m;
+        m.fill(0xFFFF);
+        return m;
+    }();
+    bool layersCollide(int a, int b) const { return (layerMasks[static_cast<usize>(a)] >> b) & 1u; }
+    void setLayersCollide(int a, int b, bool collide);
     std::filesystem::path root;
 
     std::filesystem::path assetsDir() const { return root / "Assets"; }

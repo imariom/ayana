@@ -1,0 +1,149 @@
+// File > Project Settings: name, start scene and the collision layers (D-041).
+// Saved to project.ayana as soon as something changes.
+
+#include "EditorApp.h"
+#include "Fonts.h"
+#include "Widgets.h"
+
+#include <ayana/core/Log.h>
+
+#include <imgui_internal.h>
+
+#include <format>
+
+namespace ayana::editor {
+
+void EditorApp::drawProjectSettings() {
+    if (m_openProjectSettings) {
+        ImGui::OpenPopup("Project Settings");
+        m_openProjectSettings = false;
+    }
+    if (!m_project) return;
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowSize({std::min(760.0f, vp->Size.x - 40.0f), std::min(640.0f, vp->Size.y - 80.0f)}, ImGuiCond_Appearing);
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {20.0f, 16.0f});
+    const bool open = ImGui::BeginPopupModal("Project Settings", nullptr, ImGuiWindowFlags_NoSavedSettings);
+    ImGui::PopStyleVar();
+    if (!open) return;
+    assets::Project& p = *m_project;
+    bool changed = false;
+    auto heading = [&](const char* text) {
+        ImGui::Dummy({0.0f, 4.0f});
+        ui::text(text, fonts().semibold, m.fontUi + 2.0f, c.textPrimary.u32());
+        ImGui::Dummy({0.0f, 2.0f});
+    };
+    auto label = [&](const char* text) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(c.textSecondary.vec4(), "%s", text);
+        ImGui::SameLine(140.0f);
+    };
+
+    heading("General");
+    {
+        char name[128];
+        std::snprintf(name, sizeof(name), "%s", p.name.c_str());
+        label("Name");
+        ImGui::SetNextItemWidth(320.0f);
+        if (ImGui::InputText("##projName", name, sizeof(name)) && name[0]) {
+            p.name = name;
+            m_ctx.projectName = p.name;
+        }
+        if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+        label("Start scene");
+        ImGui::SetNextItemWidth(320.0f);
+        if (ImGui::BeginCombo("##startScene", p.startScene.empty() ? "(none)" : p.startScene.c_str())) {
+            for (const assets::AssetInfo* a : m_assets.all())
+                if (a->type == assets::AssetType::Scene && ImGui::Selectable(a->path.c_str(), a->path == p.startScene)) {
+                    p.startScene = a->path;
+                    changed = true;
+                }
+            ImGui::EndCombo();
+        }
+        label("Engine version");
+        ImGui::TextColored(c.textMuted.vec4(), "%s", p.engineVersion.c_str());
+    }
+
+    ImGui::Dummy({0.0f, 6.0f});
+    heading("Collision Layers");
+    ImGui::TextColored(c.textMuted.vec4(), "Objects pick a layer in the Inspector. Name a layer to use it; changes apply on the next Play.");
+    ImGui::Dummy({0.0f, 4.0f});
+    // Names: four columns of four.
+    if (ImGui::BeginTable("##layerNames", 4, ImGuiTableFlags_SizingStretchSame)) {
+        for (int row = 0; row < 4; ++row) {
+            for (int col = 0; col < 4; ++col) {
+                ImGui::TableNextColumn();
+                const int l = row + col * 4;
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextColored(c.textFaint.vec4(), "%2d", l);
+                ImGui::SameLine(0.0f, 6.0f);
+                ImGui::SetNextItemWidth(-12.0f);
+                char buf[64];
+                std::snprintf(buf, sizeof(buf), "%s", p.layerNames[static_cast<usize>(l)].c_str());
+                ImGui::BeginDisabled(l == 0);
+                if (ImGui::InputTextWithHint(std::format("##layer{}", l).c_str(), "unused", buf, sizeof(buf)))
+                    p.layerNames[static_cast<usize>(l)] = buf;
+                if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+                ImGui::EndDisabled();
+            }
+        }
+        ImGui::EndTable();
+    }
+
+    // The matrix: named layers only, one triangle (it is symmetric).
+    std::vector<int> used;
+    for (int l = 0; l < 16; ++l)
+        if (!p.layerNames[static_cast<usize>(l)].empty()) used.push_back(l);
+    ImGui::Dummy({0.0f, 8.0f});
+    ui::text("Which layers collide", fonts().semibold, m.fontUi + 0.5f, c.textPrimary.u32());
+    ImGui::Dummy({0.0f, 2.0f});
+    {
+        const float nameW = 150.0f, cell = 26.0f;
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 o = ImGui::GetCursorScreenPos();
+        // Column headers: the layer numbers (names on hover).
+        for (usize j = 0; j < used.size(); ++j) {
+            const std::string n = std::to_string(used[j]);
+            const ImVec2 ts = ui::textSize(fonts().medium, m.fontCaption, n);
+            const ImVec2 at{o.x + nameW + cell * static_cast<float>(j) + (cell - ts.x) * 0.5f, o.y};
+            ui::drawText(dl, fonts().medium, m.fontCaption, at, c.textMuted.u32(), n);
+        }
+        float y = o.y + 20.0f;
+        for (usize i = 0; i < used.size(); ++i) {
+            const int a = used[i];
+            const std::string rowLabel = std::format("{}  {}", a, p.layerNames[static_cast<usize>(a)]);
+            ui::drawText(dl, fonts().regular, m.fontUi + 0.5f, {o.x, y + 4.0f}, c.textSecondary.u32(), rowLabel);
+            for (usize j = i; j < used.size(); ++j) {
+                const int b = used[j];
+                ImGui::SetCursorScreenPos({o.x + nameW + cell * static_cast<float>(j) + (cell - m.checkboxSize) * 0.5f, y + 4.0f});
+                bool on = p.layersCollide(a, b);
+                if (ui::checkbox(std::format("##c{}_{}", a, b).c_str(), on)) {
+                    p.setLayersCollide(a, b, on);
+                    changed = true;
+                }
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("%s and %s %s", p.layerNames[static_cast<usize>(a)].c_str(),
+                                      p.layerNames[static_cast<usize>(b)].c_str(), on ? "collide" : "pass through each other");
+            }
+            y += cell;
+        }
+        ImGui::SetCursorScreenPos({o.x, y + 4.0f});
+        ImGui::Dummy({nameW + cell * static_cast<float>(used.size()), 4.0f});
+    }
+
+    ImGui::Dummy({0.0f, 8.0f});
+    if (ui::secondaryButton("##psClose", nullptr, "Close", {90.0f, m.inputHeight}) ||
+        (ImGui::IsKeyPressed(ImGuiKey_Escape) && !ImGui::IsAnyItemActive()))
+        ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+
+    if (changed) {
+        updateWindowTitle();
+        if (assets::saveProject(p)) log::info("Saved project settings");
+        else log::error("Couldn't write {}", (p.root / "project.ayana").string());
+    }
+}
+
+} // namespace ayana::editor

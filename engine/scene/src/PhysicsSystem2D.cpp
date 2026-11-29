@@ -2,6 +2,7 @@
 
 #include "ayana/core/Log.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace ayana::scene {
@@ -10,8 +11,19 @@ using namespace math;
 
 namespace {
 
-void addCollider(physics::World2D& world, physics::BodyId body, const Collider2D& c, vec2 scale) {
-    const physics::ShapeDef def{c.density, c.friction, c.restitution, c.sensor};
+physics::ShapeDef layerShape(const physics::LayerMasks& layers, i32 layer) {
+    const usize l = static_cast<usize>(std::clamp(layer, 0, physics::kLayerCount - 1));
+    physics::ShapeDef def;
+    def.category = static_cast<u16>(1u << l);
+    def.mask = layers[l];
+    return def;
+}
+
+void addCollider(physics::World2D& world, physics::BodyId body, const Collider2D& c, vec2 scale, physics::ShapeDef def) {
+    def.density = c.density;
+    def.friction = c.friction;
+    def.restitution = c.restitution;
+    def.sensor = c.sensor;
     const vec2 offset{c.offset.x * scale.x, c.offset.y * scale.y};
     switch (c.shape) {
     case ColliderShape2D::Box:
@@ -33,8 +45,9 @@ void addCollider(physics::World2D& world, physics::BodyId body, const Collider2D
 
 } // namespace
 
-void PhysicsSystem2D::start(Scene& scene, vec2 gravity) {
+void PhysicsSystem2D::start(Scene& scene, vec2 gravity, const physics::LayerMasks& layers) {
     stop(scene);
+    m_layers = layers;
     m_world = std::make_unique<physics::World2D>(gravity);
     for (const EntityId id : scene.all())
         if (scene.isActiveInHierarchy(id)) addEntity(scene, id);
@@ -54,6 +67,7 @@ void PhysicsSystem2D::addEntity(Scene& scene, EntityId id) {
     const vec2 scale{length(w.cols[0].xyz()), length(w.cols[1].xyz())};
     const u64 user = id.bits(); // never 0: generations start at 1
     std::vector<physics::BodyId>& list = m_bodies[id];
+    const physics::ShapeDef layerDef = layerShape(m_layers, scene.info(id).layer);
 
     // Disabled components count as absent (a disabled body with a collider is static).
     const bool hasCollider = collider && collider->enabled;
@@ -72,7 +86,7 @@ void PhysicsSystem2D::addEntity(Scene& scene, EntityId id) {
             def.type = physics::BodyType::Static;
         }
         const physics::BodyId body = m_world->createBody(def);
-        if (hasCollider) addCollider(*m_world, body, *collider, scale);
+        if (hasCollider) addCollider(*m_world, body, *collider, scale, layerDef);
         if (hasBody) rb->body = body;
         list.push_back(body);
     }
@@ -88,7 +102,7 @@ void PhysicsSystem2D::addEntity(Scene& scene, EntityId id) {
                 const vec2 half{static_cast<float>(r.x1 - r.x0 + 1) * 0.5f * scale.x,
                                 static_cast<float>(r.y1 - r.y0 + 1) * 0.5f * scale.y};
                 const vec2 center{static_cast<float>(r.x0) * scale.x + half.x, static_cast<float>(r.y0) * scale.y + half.y};
-                m_world->addBox(body, half, center, 0.0f, {});
+                m_world->addBox(body, half, center, 0.0f, layerDef);
             }
             list.push_back(body);
         }

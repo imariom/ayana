@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <format>
 #include <fstream>
 #include <sstream>
 
@@ -39,7 +40,19 @@ std::optional<Project> openProject(const std::filesystem::path& dir) {
         if (key == "name") project.name = value;
         else if (key == "start_scene") project.startScene = value;
         else if (key == "engine_version") project.engineVersion = value;
-        else if (key == "targets") {
+        else if (key.starts_with("layer.") || key.starts_with("collides.")) {
+            const bool name = key[0] == 'l';
+            int index = -1;
+            const std::string_view n = std::string_view(key).substr(name ? 6 : 9);
+            std::from_chars(n.data(), n.data() + n.size(), index);
+            if (index < 0 || index >= 16) continue;
+            if (name) project.layerNames[static_cast<usize>(index)] = value;
+            else {
+                unsigned mask = 0xFFFF;
+                std::from_chars(value.data() + (value.starts_with("0x") ? 2 : 0), value.data() + value.size(), mask, 16);
+                project.layerMasks[static_cast<usize>(index)] = static_cast<u16>(mask);
+            }
+        } else if (key == "targets") {
             std::istringstream list(value);
             for (std::string t; std::getline(list, t, ',');)
                 if (!trim(t).empty()) project.targets.push_back(trim(t));
@@ -49,7 +62,20 @@ std::optional<Project> openProject(const std::filesystem::path& dir) {
         log::error("Project {} has no Assets folder", project.name);
         return std::nullopt;
     }
+    // A hand-edited file may disagree with itself: a pair collides only if both sides say so.
+    for (int a = 0; a < 16; ++a)
+        for (int b = 0; b < 16; ++b)
+            if (!project.layersCollide(b, a)) project.setLayersCollide(a, b, false);
+    if (project.layerNames[0].empty()) project.layerNames[0] = "Default";
     return project;
+}
+
+void Project::setLayersCollide(int a, int b, bool collide) {
+    const auto bitA = static_cast<u16>(1u << a), bitB = static_cast<u16>(1u << b);
+    u16& ma = layerMasks[static_cast<usize>(a)];
+    u16& mb = layerMasks[static_cast<usize>(b)];
+    ma = static_cast<u16>(collide ? ma | bitB : ma & ~bitB);
+    mb = static_cast<u16>(collide ? mb | bitA : mb & ~bitA);
 }
 
 bool saveProject(const Project& project) {
@@ -63,6 +89,11 @@ bool saveProject(const Project& project) {
         for (usize i = 0; i < project.targets.size(); ++i) f << (i ? ", " : "") << project.targets[i];
         f << '\n';
     }
+    for (usize i = 0; i < 16; ++i)
+        if (!project.layerNames[i].empty() && (i > 0 || project.layerNames[i] != "Default"))
+            f << "layer." << i << " = " << project.layerNames[i] << '\n';
+    for (usize i = 0; i < 16; ++i)
+        if (project.layerMasks[i] != 0xFFFF) f << "collides." << i << " = " << std::format("0x{:04x}", project.layerMasks[i]) << '\n';
     return static_cast<bool>(f);
 }
 

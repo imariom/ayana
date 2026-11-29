@@ -4,6 +4,7 @@
 #include "ayana/math/Math.h"
 #include "ayana/reflect/Annotations.h"
 
+#include <array>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -41,7 +42,20 @@ struct ShapeDef {
     float friction = 0.6f;
     float restitution = 0.0f;
     bool sensor = false;          // detects overlaps, no collision response
+    // Collision layers (D-041): the shape's layer bit and the layers it collides with.
+    // Two shapes touch when each one's mask has the other's category.
+    u16 category = 1;
+    u16 mask = 0xFFFF;
 };
+
+// Collision layers: 16, each with the mask of layers it collides with (symmetric).
+inline constexpr int kLayerCount = 16;
+using LayerMasks = std::array<u16, kLayerCount>;
+inline LayerMasks allLayersCollide() {
+    LayerMasks m;
+    m.fill(0xFFFF);
+    return m;
+}
 
 struct RayHit {
     BodyId body;

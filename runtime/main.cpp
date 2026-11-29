@@ -93,7 +93,9 @@ int main(int argc, char** argv) {
     render::ModelCache models;
     audio::AudioEngine sound;
     std::string startScene = options.scene;
+    physics::LayerMasks layerMasks = physics::allLayersCollide(); // the project's collision layers (D-041)
     if (auto project = assets::openProject(options.projectPath); project && assetDb.open(project->assetsDir())) {
+        layerMasks = project->layerMasks;
         if (startScene.empty()) startScene = project->startScene;
         textures.init(*device, assetDb);
         models.init(*device, assetDb);
@@ -115,7 +117,7 @@ int main(int argc, char** argv) {
     }
     const scene::Scene initialScene = scene; // game.restart() goes back to this
     scene::PhysicsSystem2D physics;
-    physics.start(scene);
+    physics.start(scene, {0.0f, -20.0f}, layerMasks);
     render::Camera2D camera2D;
     camera2D.position = {0.0f, 1.5f};
     render::Camera camera;
@@ -170,7 +172,7 @@ int main(int argc, char** argv) {
             sound.stopAll();
             physics.stop(scene);
             scene = initialScene;
-            physics.start(scene);
+            physics.start(scene, {0.0f, -20.0f}, layerMasks);
             startGame();
         }
         sound.update();

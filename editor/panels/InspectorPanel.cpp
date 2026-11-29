@@ -137,12 +137,27 @@ void InspectorPanel::draw(EditorContext& ctx) {
         ui::drawText(ImGui::GetWindowDrawList(), fonts().regular, m.fontUi + 0.5f,
                      {lp.x, IM_ROUND(lp.y + (m.inputHeight - ts.y) * 0.5f)}, c.textSecondary.u32(), "Layer");
         ImGui::SetCursorScreenPos({lp.x + 44.0f, lp.y});
-        ImGui::BeginDisabled();
+        // Layer: the project's collision layers (D-041); unnamed slots stay hidden.
+        auto layerName = [&](i32 l) -> std::string {
+            const std::string& n = ctx.project && l >= 0 && l < 16 ? ctx.project->layerNames[static_cast<usize>(l)] : std::string();
+            return !n.empty() ? n : l == 0 ? std::string("Default") : std::format("Layer {}", l);
+        };
+        const i32 current = scn.info(id).layer;
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-        if (ImGui::BeginCombo("##layer", "Default")) ImGui::EndCombo();
-        ImGui::EndDisabled();
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-            ImGui::SetTooltip("Layers arrive with collision layers (M2)");
+        if (ImGui::BeginCombo("##layer", layerName(current).c_str())) {
+            for (i32 l = 0; l < 16; ++l) {
+                const bool named = l == 0 || (ctx.project && !ctx.project->layerNames[static_cast<usize>(l)].empty());
+                if (!named && l != current) continue;
+                if (ImGui::Selectable(std::format("{}  {}", l, layerName(l)).c_str(), l == current) && l != current) {
+                    for (const scene::EntityId o : ctx.selectedEntities()) scn.info(o).layer = l;
+                    ctx.commands->markEdit();
+                }
+            }
+            ImGui::Separator();
+            if (ImGui::Selectable("Edit Layers...") && ctx.openProjectSettings) ctx.openProjectSettings();
+            ImGui::EndCombo();
+        }
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Collision layer: which objects collide is set in Project Settings");
     }
     ImGui::Dummy({0, 6.0f});
     sectionDivider();

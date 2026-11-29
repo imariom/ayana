@@ -812,3 +812,19 @@ Mockup 08 (`editor/app/Preferences.{h,cpp}`).
   status bar; graphics backend and GPU validation at next launch (`--rhi` and `AYANA_RHI` still win); about
   10 fps while the window isn't focused (not while playing).
 * The mockup's "Scripting (C#, C++, Lua)" page is "Scripting (Lua)" until C# and C++ arrive in M3.
+
+## D-041 Collision layers (2026-11-29, M2 step 15)
+
+* **16 layers**, an index on `EntityInfo::layer` (0 = Default), so every object has exactly one and it
+  saves with the scene (old scenes load as Default). The Inspector's Layer dropdown lists the named layers.
+* **The project owns names and the matrix** (`project.ayana`: `layer.N = Name`, `collides.N = 0xMASK`, written
+  only when not the default), because they're game rules shared by every scene. File > Project Settings
+  edits both; unnamed layers are hidden from the matrix and the dropdown.
+* **The matrix is symmetric** (one triangle of checkboxes): Box2D v3 only lets two shapes touch when each
+  one's mask has the other's category, so a one-sided entry would do nothing. Loading a hand-edited file
+  keeps a pair colliding only if both sides say so.
+* **Physics:** each shape's `category` is its entity's layer bit and its `mask` the layer's row
+  (`ShapeDef::category/mask`, `PhysicsSystem2D::start(..., layers)`); tilemap collision uses the tilemap's
+  layer. Sensors follow the same rules. Raycasts still hit every layer (a layer mask for `physics.raycast`
+  can come later), and Lua doesn't set layers yet.
+* Changes apply on the next Play; the editor and the player read the matrix from the project.

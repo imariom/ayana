@@ -239,6 +239,24 @@ TEST_CASE("projects: settings round trip, template copy, version compare") {
     REQUIRE(r);
     CHECK(r->targets == std::vector<std::string>{"macOS", "Linux"});
 
+    // Collision layers (D-041): names and a symmetric matrix survive a save.
+    Project l = *r;
+    CHECK(l.layerNames[0] == "Default");
+    CHECK(l.layersCollide(3, 5));
+    l.layerNames[3] = "Player";
+    l.layerNames[5] = "Pickups";
+    l.setLayersCollide(3, 5, false);
+    CHECK_FALSE(l.layersCollide(5, 3));
+    REQUIRE(saveProject(l));
+    const auto lr = openProject(dir.path / "Game");
+    REQUIRE(lr);
+    CHECK(lr->layerNames[3] == "Player");
+    CHECK(lr->layerNames[5] == "Pickups");
+    CHECK_FALSE(lr->layersCollide(3, 5));
+    CHECK_FALSE(lr->layersCollide(5, 3));
+    CHECK(lr->layersCollide(3, 3));
+    CHECK(lr->layersCollide(0, 5));
+
     CHECK(compareVersions("0.1.0", "0.1.0") == 0);
     CHECK(compareVersions("0.0.9", "0.1.0") < 0);
     CHECK(compareVersions("0.10.0", "0.9.9") > 0);

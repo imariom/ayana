@@ -27,6 +27,7 @@ add_executable(ayana-editor
     app/Layouts.cpp
     app/ProjectHub.cpp
     app/Preferences.cpp
+    app/ProjectSettings.cpp
     app/SceneFiles.cpp
     app/TopBar.cpp
     app/SystemInfo.cpp

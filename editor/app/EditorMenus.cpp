@@ -65,7 +65,7 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
             item("Open Scene...", "Mod+O", [this] { openSceneDialog(); }),
             item("Save", "Mod+S", [this] { saveScene(); }, [this] { return !m_ctx.playing; }),
             item("Save As...", "Mod+Shift+S", [this] { saveSceneAs(); }, [this] { return !m_ctx.playing; }), sep(),
-            later("Project Settings...")};
+            item("Project Settings...", {}, [this] { m_openProjectSettings = true; }, [this] { return m_project.has_value(); })};
         if (!mac) {
             file.push_back(item("Preferences...", "Mod+,", [this] { openPreferences(); }));
             file.push_back(sep());

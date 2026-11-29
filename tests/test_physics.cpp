@@ -26,6 +26,19 @@ TEST_CASE("a dynamic box falls and comes to rest on the ground") {
     CHECK(std::abs(w.velocity(box).y) < 0.05f);
 }
 
+TEST_CASE("collision layers: shapes on layers that don't collide pass through") {
+    World2D w({0.0f, -10.0f});
+    const BodyId ground = w.createBody({.type = BodyType::Static, .position = {0.0f, -0.5f}});
+    w.addBox(ground, {50.0f, 0.5f}, {}, 0.0f, {.category = 1u << 0, .mask = 0xFFFF & ~(1u << 2)}); // not layer 2
+    const BodyId lands = w.createBody({.position = {-2.0f, 3.0f}});
+    w.addBox(lands, {0.5f, 0.5f}, {}, 0.0f, {.category = 1u << 1});
+    const BodyId falls = w.createBody({.position = {2.0f, 3.0f}});
+    w.addBox(falls, {0.5f, 0.5f}, {}, 0.0f, {.category = 1u << 2, .mask = 0xFFFF & ~(1u << 0)});
+    for (int i = 0; i < 180; ++i) w.stepOnce();
+    CHECK(w.position(lands).y == doctest::Approx(0.5f).epsilon(0.02));
+    CHECK(w.position(falls).y < -5.0f);
+}
+
 TEST_CASE("step() uses fixed 60 Hz steps and keeps the remainder") {
     World2D w;
     CHECK(w.step(1.0f / 60.0f + 0.001f) == 1);
