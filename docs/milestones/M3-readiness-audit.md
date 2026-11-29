@@ -5,7 +5,9 @@ Audited on 2026-11-29 at commit `2133fe2`, by reading the code. It checks what M
 first.
 
 **Baseline:** the macOS debug build has no warnings, and `ctest` passes 20 of 20 tests. That includes the
-GPU tests on Metal and Vulkan and the editor and player smoke tests. CI passed on macOS, Linux and Windows.
+GPU tests on Metal and Vulkan and the editor and player smoke tests. CI last passed on macOS, Linux and
+Windows at `73a71a1`. From `89ea31a` to `e414762`, GitHub didn't start the jobs because of the account's
+billing. The repo was then made public, and CI runs again from the commit that corrected this paragraph.
 
 ## Audit
 
