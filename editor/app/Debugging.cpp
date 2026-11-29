@@ -100,22 +100,35 @@ std::string programOf(const std::string& command) {
 
 } // namespace
 
-// Writes Library/Game/Game.csproj (as a build would) and opens it. VS Code-style editors (a folder is the
-// workspace) get the project root, where the C# extension finds the project; others (Rider, Visual Studio)
-// open the .csproj; without a script editor the system opens it.
+// Writes Library/Game/Game.csproj and the project's .sln (as a build would) and opens the project (D-067):
+// VS Code-style editors (a folder is the workspace) get the project folder (its own window, or the one that
+// has it open), where the C#
+// extension loads the .sln; other editors (Rider, Visual Studio) get the .sln. With no script editor set, `code`
+// is used when it's installed, else the system opens the .sln.
 void EditorApp::openCSharpProject() {
 #if AYANA_HAS_DOTNET
     if (!m_project) return;
-    const fs::path csproj = dotnet::writeGameProject(m_project->root, AYANA_MANAGED_DIR);
-    log::info("C# project: {}", csproj.string());
-    const std::string program = programOf(m_prefs.scriptEditor);
+    dotnet::writeGameProject(m_project->root, AYANA_MANAGED_DIR);
+    const fs::path sln = dotnet::gameSolution(m_project->root);
+    std::string program = programOf(m_prefs.scriptEditor);
     if (program.empty()) {
-        if (!m_platform->openUrl("file://" + csproj.string())) m_platform->revealInFileManager(csproj.string());
+#if defined(_WIN32)
+        const bool haveCode = std::system("where code >nul 2>nul") == 0;
+#else
+        const bool haveCode = std::system("command -v code >/dev/null 2>&1") == 0;
+#endif
+        if (haveCode) program = "code";
+    }
+    if (program.empty()) {
+        log::info("C# project: {} (set a script editor in Preferences > External Tools to choose the IDE)", sln.string());
+        if (!m_platform->openUrl("file://" + sln.string())) m_platform->revealInFileManager(sln.string());
         return;
     }
     const std::string name = fs::path(program).stem().string();
     const bool folderEditor = name == "code" || name == "code-insiders" || name == "cursor" || name == "codium";
-    std::string cmd = "\"" + program + "\" \"" + (folderEditor ? m_project->root : csproj).string() + "\"";
+    const fs::path target = folderEditor ? m_project->root : sln;
+    log::info("C# project: opening {} with {}", target.string(), program);
+    std::string cmd = "\"" + program + "\" " + std::string() + "\"" + target.string() + "\"";
 #if defined(_WIN32)
     cmd = "start \"\" " + cmd;
 #else
@@ -211,7 +224,8 @@ void EditorApp::debugDebugger(u64 frame) {
         fs::remove(csproj, ec);
         m_prefs.scriptEditor = "true {file}";
         openCSharpProject();
-        log::info("debugger: Open C# Project wrote Game.csproj {}", fs::exists(csproj, ec));
+        log::info("debugger: Open C# Project wrote Game.csproj {} and the solution {}", fs::exists(csproj, ec),
+                  fs::exists(m_project->root / (m_project->root.filename().string() + ".sln"), ec));
         const std::string manifest = projectManifestJson();
         log::info("debugger: project manifest on disk {} has Spinner {} and the engine {}",
                   fs::exists(m_project->root / "Library" / "ayana-manifest.json", ec),

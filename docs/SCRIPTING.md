@@ -267,9 +267,10 @@ public class Spinner : Behaviour
   Compile errors appear in the Console and the status bar, and Play doesn't start until they're fixed.
 * **Building:** the editor builds `Assets/**/*.cs` into `Library/ScriptAssemblies/Game.dll` when the
   project opens, when a `.cs` file changes, and before Play (Run > Compile C# Scripts forces it). For an IDE,
-  use **Assets > Open C# Project**: it writes `Library/Game/Game.csproj` and opens it in the script editor from
-  Preferences > External Tools (VS Code-style editors get the project folder). The file is regenerated on every
-  build, so don't edit it.
+  use **Assets > Open C# Project**: it opens the project folder in VS Code (or your script editor from
+  Preferences > External Tools; Rider and Visual Studio get the solution). Every build writes
+  `Library/Game/Game.csproj` and a solution, `<project folder>.sln`, at the project root, so the C# extension
+  loads the game code when the folder opens. Both are regenerated on every build, so don't edit them.
   * Saving a `.cs` file builds in the background; the editor keeps running. **While playing, the new code is
     hot-reloaded:**
     * every script keeps its fields by name (enums by name);

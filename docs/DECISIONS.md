@@ -1682,3 +1682,16 @@ nothing. The **FileSystem** panel (like Godot's FileSystem dock) shows the proje
 Also: `managed/Directory.Build.props` now excludes `obj/` and `bin/` from compilation. An IDE building the managed
 projects writes them next to the sources, and the CMake build then compiled their generated assembly
 attributes twice (CS0579).
+
+## D-067 A solution at the project root; Open C# Project opens the folder (2026-11-30)
+
+Open C# Project handed `Library/Game/Game.csproj` to the system when no script editor was set. macOS opened it in
+the VS Code window already running (another workspace), and the C# extension asked to add a project that isn't
+part of the workspace.
+
+* **Every C# build also writes `<project>/<folder name>.sln`** (Visual Studio's classic format) referencing
+  `Library/Game/Game.csproj`, like Unity's generated solution. Opening the project folder in VS Code (C# Dev
+  Kit), Rider or Visual Studio loads the game code with no prompt. It is regenerated with the `.csproj`.
+* **Open C# Project** opens the **project folder** with VS Code-style editors (`code`, `code-insiders`, `codium`,
+  `cursor`; the window that has it open, else a new one) and the **solution** with other editors. With no script
+  editor set it uses `code` when installed, else the system opens the `.sln`.
