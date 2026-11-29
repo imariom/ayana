@@ -189,6 +189,9 @@ struct EditorContext {
     std::vector<ScriptClassInfo> csharpClasses;
     std::string csharpStatus; // why there are no classes ("" when there are)
     std::function<void()> compileCSharp;
+    // C++ gameplay module (D-060): its behaviour classes, for the C++ Script picker.
+    std::vector<ScriptClassInfo> nativeClasses;
+    std::string nativeStatus;
 
     // Project and assets (null when no project is open).
     const assets::Project* project = nullptr;

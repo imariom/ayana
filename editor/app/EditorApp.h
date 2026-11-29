@@ -23,6 +23,7 @@
 #include "Preferences.h"
 
 #include <ayana/scene/PhysicsSystem2D.h>
+#include <ayana/scripting/NativeModule.h>
 #include <ayana/scripting/ScriptSystem.h>
 #if AYANA_HAS_DOTNET
 #include <ayana/dotnet/CSharpScripts.h>
@@ -80,6 +81,7 @@ struct EditorOptions {
     bool debugAssets = false;            // --debug-assets: new folder, rename, new scene, open (use a project copy)
     bool debugReload = false;            // --debug-reload (on a project copy): Lua reload events and the status bar
     bool debugHotReload = false;         // --debug-hotreload (on a project copy with Spinner.cs): C# hot reload in Play
+    bool debugCpp = false;               // --debug-cpp (on a C++ module project copy): build, Play, errors
     bool debugCSharp = false;            // --debug-csharp (on a project copy with a Spinner.cs): build, Play, errors
     bool debugFileUndo = false;          // --debug-file-undo (on a project copy): asset ops, settings, prefab Apply undo
     bool debugConsole = false;           // --debug-console: clickable diagnostics in the Console (M3 step 1)
@@ -166,6 +168,14 @@ private:
     bool projectHasCSharp() const;
     void startCSharpBuild(); // background build (a .cs file changed)
     void pollCSharpBuild();  // applies a finished background build (every frame)
+    // C++ module: like C#. compileCpp builds synchronously if stale (false: errors), startCppBuild in the
+    // background (Source/ changed), pollCppBuild applies it.
+    bool compileCpp(bool force = false);
+    void startCppBuild();
+    void pollCppBuild();
+    bool applyCppBuild(const scripting::BuildResult& result);
+    bool loadCppModule();
+    bool projectHasCpp() const;
     void installAssetOps(); // AssetOps.cpp: Import, Rename, Delete, Show in Finder, ... for the panels
     void logDockSizes() const;
     void debugDragSplitter(u64 frame);
@@ -178,6 +188,8 @@ private:
     void debugFileUndo(u64 frame);
     void debugCSharp(u64 frame);
     void debugHotReload(u64 frame);
+    void debugCpp(u64 frame);
+    int m_debugCppStage = 0;
     struct DebugHotReload {
         int stage = 0;
         u64 frameAtSave = 0;
@@ -289,6 +301,13 @@ private:
     bool applyCSharpBuild(const dotnet::BuildResult& result);
 #endif
     bool m_csharpBuildQueued = false; // .cs files changed during a build: build again after it
+    // C++ gameplay module (CppModules.cpp, D-060).
+    scripting::NativeModule m_cppModule;
+    std::future<scripting::BuildResult> m_cppBuild;
+    bool m_cppBuildQueued = false;
+    bool m_cppFailed = false;
+    bool m_cppPendingLoad = false; // built while playing: load on Stop (hot reload: M3 step 12)
+    std::filesystem::file_time_type m_cppAttempt{}; // Source/ as of the last build attempt
     scripting::ScriptSystem::SourceLoader scriptLoader();
     std::string createScriptAsset(const std::string& name);
     bool m_stepRequested = false;

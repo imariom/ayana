@@ -161,6 +161,8 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                                     item("Simulate Physics", {}, [this] { play(false); }, [this] { return !m_ctx.playing; }),
                                     item("Compile C# Scripts", {}, [this] { compileCSharp(true); },
                                          [this] { return !m_ctx.playing && projectHasCSharp(); }),
+                                    item("Build C++ Module", {}, [this] { compileCpp(true); },
+                                         [this] { return !m_ctx.playing && projectHasCpp(); }),
                                     item("Hot Reload Scripts", {}, [this] { m_scripts.reloadAll(); },
                                          [this] { return m_ctx.playing && !m_ctx.simulating; }),
                                     sep(),

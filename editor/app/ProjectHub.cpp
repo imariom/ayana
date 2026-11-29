@@ -145,6 +145,9 @@ std::vector<HubTemplate> EditorApp::hubTemplates() const {
 void EditorApp::closeProject() {
     if (m_ctx.playing) stop();
     m_commands.clearHistory();
+    m_cppModule.unload(); // the project's game code goes with it
+    m_ctx.nativeClasses.clear();
+    m_ctx.csharpClasses.clear();
     // Deletes waiting for undo (Library/Deleted) can't come back now: send them to the Trash (D-052).
     m_commands.purgeStaging([this](const std::string& p) { return m_platform->moveToTrash(p); });
     m_ctx.selectOnly(scene::kNoEntity);
@@ -195,6 +198,7 @@ bool EditorApp::openProjectAt(const fs::path& dir) {
     m_window->setTitle("Ayana Editor - " + m_project->name);
     log::info("Opened project {} ({})", m_project->name, m_project->root.string());
     compileCSharp(); // C# game code (D-057): built if it changed, loaded for the Inspector
+    compileCpp();    // C++ gameplay module (D-060)
     if (!m_options.defaultLayout) { // scripted runs leave the recent list alone
         m_recent.touch(m_project->root, unixNow());
         m_hub.rowsDirty = true;

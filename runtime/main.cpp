@@ -8,6 +8,7 @@
 // C#: --csharp auto|jit|aot (NativeAOT library or the hosted runtime, D-059), --build-scripts.
 
 #include "CSharpGame.h"
+#include "CppGame.h"
 #include "Headless.h"
 
 #include <ayana/core/Backends.h>
@@ -172,13 +173,17 @@ int main(int argc, char** argv) {
         return std::string(std::istreambuf_iterator<char>(f), {});
     };
     runtime::CSharpGame csharp;
-    if (assetDb.isOpen())
+    runtime::CppGame cpp;
+    if (assetDb.isOpen()) {
         csharp.load(assetDb.root().parent_path(), options.buildScripts,
                     static_cast<runtime::CSharpGame::Mode>(options.playtest.csharpMode));
+        cpp.load(assetDb.root().parent_path(), options.buildScripts);
+    }
     bool restart = false;
     auto startGame = [&] {
         scripts.init(scene, &physics, &input, loader, sound.initialized() ? &sound : nullptr);
         csharp.attach(scripts);
+        cpp.attach(scripts);
         scripts.setRestartHandler([&restart] { restart = true; });
         scripts.startScripts();
     };
@@ -213,6 +218,7 @@ int main(int argc, char** argv) {
         if (restart) { // game.restart(): reload the start scene
             restart = false;
             csharp.detach();
+            cpp.detach();
             scripts.shutdown();
             sound.stopAll();
             physics.stop(scene);
@@ -272,6 +278,7 @@ int main(int argc, char** argv) {
     }
     device->waitIdle();
     csharp.detach();
+    cpp.detach();
     scripts.shutdown();
     sound.shutdown();
     physics.stop(scene);

@@ -122,3 +122,21 @@ if(TARGET ayana_dotnet)
         endif()
     endif()
 endif()
+
+# C++ gameplay modules (D-060): builds a project's Source/ with CMake against the staged SDK; leaves it for playtest_cpp.
+if(TARGET ayana_scripting)
+    add_executable(ayana_module_tests main.cpp modules/test_native_modules.cpp)
+    target_compile_definitions(ayana_module_tests PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS
+                                                          AYANA_TEST_PROJECTS="${CMAKE_BINARY_DIR}/test-projects")
+    target_link_libraries(ayana_module_tests PRIVATE ayana::scripting doctest::doctest)
+    ayana_set_warnings(ayana_module_tests)
+    add_dependencies(ayana_module_tests ayana_module_sdk)
+    add_test(NAME cpp_modules COMMAND ayana_module_tests)
+    set_tests_properties(cpp_modules PROPERTIES TIMEOUT 600 FIXTURES_SETUP cpp_project)
+endif()
+if(TARGET ayana_scripting AND TARGET ayana-player)
+    add_test(NAME playtest_cpp
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/playtest/test_playtest_cpp.py
+                $<TARGET_FILE:ayana-player> ${CMAKE_BINARY_DIR}/test-projects/CppBasics)
+    set_tests_properties(playtest_cpp PROPERTIES TIMEOUT 300 FIXTURES_REQUIRED cpp_project)
+endif()

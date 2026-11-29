@@ -25,6 +25,7 @@ add_executable(ayana-editor
     app/ImGuiRenderer.cpp
     app/CommandPalette.cpp
     app/CSharpScripts.cpp
+    app/CppModules.cpp
     app/Layouts.cpp
     app/ProjectHub.cpp
     app/Preferences.cpp

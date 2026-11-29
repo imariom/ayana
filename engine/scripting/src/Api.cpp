@@ -360,6 +360,10 @@ void log_print(Context&, std::string_view message) { log::info("{}", message); }
 void log_warn(Context&, std::string_view message) { log::warn("{}", message); }
 
 void log_error_at(Context&, std::string_view file, i32 line, std::string_view message) {
+    if (file.empty()) { // no source location (a C++ exception): a plain error
+        log::error("{}", message);
+        return;
+    }
     Diagnostic d{std::string(file), static_cast<u32>(std::max(0, line)), 0, DiagnosticSeverity::Error, {},
                  std::string(message)};
     log::diagnostic(line > 0 ? std::format("{}({}): {}", file, line, message) : std::format("{}: {}", file, message),

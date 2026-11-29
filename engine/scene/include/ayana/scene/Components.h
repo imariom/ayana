@@ -241,6 +241,18 @@ struct CSharpScript {
     }
 };
 
+// A C++ behaviour on the entity (M3, D-060): a class deriving from ayana::module::Behaviour, registered with
+// AYANA_BEHAVIOUR in the project's gameplay module (Source/, built into Library/Modules).
+AYANA_COMPONENT(DisplayName = "C++ Script", Category = "Scripting", Icon = "file-code")
+struct NativeScript {
+    AYANA_FIELD(DisplayName = "Class", Tooltip = "A class registered with AYANA_BEHAVIOUR", Hidden) // a picker
+    std::string className;
+    bool enabled = true;
+    // Values that differ from the class's defaults (edited in the Inspector, like Lua and C# script properties).
+    AYANA_FIELD(Hidden)
+    std::vector<ScriptProperty> properties;
+};
+
 // Spins the entity around `axis` (placeholder for scripting).
 AYANA_COMPONENT(Category = "Scripting")
 struct Rotator {

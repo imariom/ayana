@@ -1440,3 +1440,63 @@ builds on it:
 * **Test:** `playtest_csharp_aot` (not on Windows) runs the C# test project under the hosted runtime, then
   publishes it with NativeAOT and runs it again. The watched values must be identical, and the log must
   show the native library was used.
+
+## D-060 C++ gameplay modules (2026-11-29, M3 step 11)
+
+* **One protocol for C# and C++.** The C exports C# already speaks (`ayana_initialize`,
+  `ayana_load_static_game`, `ayana_create`, `ayana_start_all`, `ayana_update_all`, `ayana_physics_event`,
+  `ayana_entity_destroyed`, `ayana_destroy_all`, `ayana_instance_count`, `ayana_free_text`; D-057, D-059)
+  are exactly what a C++ module exports.
+  * The engine side moved out of `dotnet::CSharpScripts` into `scripting::BehaviourRuntime`. It is driven by
+    a resolver (the method or export name to a function pointer) and a component reader (C# Script or C++
+    Script), and is a `ScriptSystem::Listener`.
+  * `CSharpScripts` is now a thin subclass (hostfxr or NativeAOT resolvers) with the same API.
+  * `ScriptSystem` takes several listeners, so Lua, C# and C++ run in one game, in that order for each
+    callback.
+  * `NativeLibrary` moved to scripting too, and gained `close()` (C++ modules can be unloaded; NativeAOT
+    libraries can't).
+* **The module SDK** (`sdk/module/`, staged into `build/<preset>/sdk` with the generated `ayana_api.h` and
+  `ayana/module/Api.g.h`):
+  * `Module.h`: `Behaviour` (an `Entity` plus virtual callbacks), and `Property`, built from a member
+    pointer of type float, double, int, bool, `std::string` or `Vec3`, otherwise a `static_assert`.
+    `AYANA_BEHAVIOUR(Type, AYANA_PROPERTY(Type, field)...)` registers a class from a static initializer.
+  * `ModuleMain.cpp`: the protocol exports, compiled into every module by `ayana_add_module`. On
+    initialize it binds the API table and turns engine errors into `ScriptError` exceptions. A callback
+    that throws pauses its script and is reported (`engine::error_at` without a file, which logs a plain
+    error; `log_error_at` no longer prints a stray ": " for an empty file).
+  * `AyanaModuleConfig.cmake`: `find_package(AyanaModule)`, then `ayana_add_module(Game)`. That globs
+    `Source/**/*.cpp|h`, builds a shared library with hidden visibility, C++20 and warnings on, and puts it
+    in `AYANA_MODULE_OUTPUT_DIR`.
+* **Modules link no engine library** (D-049). They use the engine only through the C ABI table, so a
+  module is a small library with no duplicated engine state, which also keeps reloading simple (step 12).
+* **Building** (`scripting::buildNativeModule`): CMake configures `Source/` once into
+  `Library/Build/Native`, using the engine build's own CMake, Ninja and C++ compiler
+  (`AYANA_CMAKE_COMMAND` / `MAKE_PROGRAM` / `CXX_COMPILER`), in RelWithDebInfo, then `cmake --build`. The
+  compiler output is parsed into Diagnostics, and the library lands in
+  `Library/Modules/<lib>Game<ext>`. A first build takes about 1.5 s on this machine.
+* **Loading** (`scripting::NativeModule`): the built library is copied to
+  `Library/Modules/Loaded/Game-<pid>-<n><ext>` and loaded from there. The build can then replace the
+  original, even on Windows, while a copy runs, which step 12's hot reload needs. Unloading destroys the
+  instances, closes the library and deletes the copy. Copies left by earlier runs are removed on the next
+  load.
+* **Editor:**
+  * `Source/` isn't an asset folder, so the twice-a-second rescan checks its newest write time.
+  * A change starts a background build, but not again after a failed build until a file changes.
+  * The module is built on project open and before Play; compile errors refuse Play.
+  * Run > Build C++ Module.
+  * `ScriptReloadEvent`s ("C++ module: 1 error"), located Console errors.
+  * A build made while playing loads on Stop (until step 12).
+  * The Inspector's C++ Script picker shares its code with the C# one (`drawScriptClass`) and has a C++
+    badge.
+  * Closing a project unloads its module.
+* **Player:** `runtime/CppGame.h` loads the module when the project has `Source/`, windowed and headless.
+  `--build-scripts` builds it first when it's stale.
+* **Tests:**
+  * `cpp_modules` (CMake + compiler, so it's not in the unit test binary) builds a project and checks:
+    * classes and property defaults, and Inspector overrides;
+    * onStart and onUpdate (rotation and tag), spawning and self-destroying;
+    * an engine error and a C++ exception, each reported once and pausing its script;
+    * a located compile error.
+  * `playtest_cpp` runs that project in the headless player.
+  * `--debug-cpp` covers, in the editor: build on open, Play, a broken edit built in the background with a
+    located error, and Play refused.

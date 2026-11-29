@@ -30,6 +30,9 @@ private:
 
     void drawScriptProperties(EditorContext& ctx, scene::LuaScript& sc);
     void drawCSharpScriptExtras(EditorContext& ctx, scene::CSharpScript& sc);
+    void drawScriptClass(EditorContext& ctx, std::string& className, std::vector<scene::ScriptProperty>& overrides,
+                         const std::vector<EditorContext::ScriptClassInfo>& classes, const std::string& status,
+                         const char* tooltip);
     void drawPropertyOverrides(EditorContext& ctx, std::vector<scene::ScriptProperty>& overrides,
                                const std::vector<scene::ScriptProperty>& defaults);
 

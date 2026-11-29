@@ -52,7 +52,12 @@ struct EntityRef {
 struct ScriptSystem::Impl final : api::Host {
     lua_State* L = nullptr;
     api::Context ctx; // what the script API acts on (Api.h)
-    Listener* listener = nullptr; // C# (D-057)
+    std::vector<Listener*> listeners; // C# (D-057), C++ modules (D-060)
+    template <typename F>
+    void each(F&& f) {
+        const std::vector<Listener*> copy = listeners; // a callback may attach or detach
+        for (Listener* l : copy) f(*l);
+    }
     // While a reload runs: the errors it raises (ScriptSystem::reload's result) and the file they belong to.
     std::vector<Diagnostic>* collect = nullptr;
     std::string collectPath;
@@ -268,7 +273,7 @@ struct ScriptSystem::Impl final : api::Host {
             if (const scene::LuaScript* sc = scene->get<scene::LuaScript>(id); sc && sc->enabled && !sc->path.empty())
                 fresh.push_back(&createInstance(id, sc->path));
         for (Instance* inst : fresh) start(*inst);
-        if (listener) listener->spawned(created);
+        each([&](Listener& l) { l.spawned(created); });
         return root;
     }
 
@@ -289,7 +294,7 @@ struct ScriptSystem::Impl final : api::Host {
         for (EntityId id : ids) {
             if (!scene->exists(id)) continue;
             for (EntityId d : subtreeIds(id)) {
-                if (listener) listener->destroying(d);
+                each([&](Listener& l) { l.destroying(d); });
                 if (physics) physics->removeEntity(*scene, d);
                 stopSource(d);
                 for (auto& inst : instances)
@@ -778,7 +783,7 @@ void ScriptSystem::startScripts() {
     // on_start after every script is loaded, so scripts can find each other.
     const usize count = m->instances.size();
     for (usize i = 0; i < count && i < m->instances.size(); ++i) m->start(*m->instances[i]);
-    if (m->listener) m->listener->scriptsStarted();
+    m->each([](Listener& l) { l.scriptsStarted(); });
     m->flushDestroyed();
     if (!todo.empty()) log::info("Scripts started: {}", todo.size());
 }
@@ -791,7 +796,7 @@ void ScriptSystem::update(float dt) {
         if (!m->scene->isActiveInHierarchy(inst.entity)) continue;
         m->call(inst, "on_update", 1, [dt](lua_State* T) { lua_pushnumber(T, dt); });
     }
-    if (m->listener) m->listener->update(dt);
+    m->each([dt](Listener& l) { l.update(dt); });
     m->flushDestroyed();
     lua_gc(m->L, LUA_GCSTEP, 0);
 }
@@ -806,7 +811,7 @@ void ScriptSystem::dispatchPhysicsEvents() {
     const auto deliver = [this](EntityId self, EntityId other, const char* fn, Ev kind) {
         if (self == kNoEntity) return;
         m->notify(self, fn, other);
-        if (m->listener && m->scene->exists(self)) m->listener->physicsEvent(self, other, kind);
+        if (m->scene->exists(self)) m->each([&](Listener& l) { l.physicsEvent(self, other, kind); });
     };
     for (const physics::SensorEvent& ev : sensors) {
         const EntityId a = m->physics->entityOf(ev.sensor), b = m->physics->entityOf(ev.visitor);
@@ -1061,8 +1066,13 @@ void ScriptSystem::seedRandom(i32 seed) {
     lua_pop(L, 1);
 }
 
-void ScriptSystem::setListener(Listener* listener) {
-    if (m) m->listener = listener;
+void ScriptSystem::addListener(Listener* listener) {
+    if (m && std::find(m->listeners.begin(), m->listeners.end(), listener) == m->listeners.end())
+        m->listeners.push_back(listener);
+}
+
+void ScriptSystem::removeListener(Listener* listener) {
+    if (m) std::erase(m->listeners, listener);
 }
 
 api::Context& ScriptSystem::context() { return m->ctx; }

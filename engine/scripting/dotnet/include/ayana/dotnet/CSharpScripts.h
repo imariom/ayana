@@ -1,13 +1,14 @@
 #pragma once
 
-// C# gameplay scripts (M3 step 8, D-057): the project's game code, built from Assets/**/*.cs into
-// Library/ScriptAssemblies/Game.dll, run on objects with a CSharpScript component. CSharpScripts rides on the
-// Lua ScriptSystem (as its Listener): same frame order, same API context, same destroy queue and physics events.
+// C# gameplay scripts (M3 steps 8-10, D-057 - D-059): the project's game code, built from Assets/**/*.cs into
+// Library/ScriptAssemblies/Game.dll (or compiled ahead of time), run on objects with a CSharpScript component through
+// the shared behaviour protocol (scripting/BehaviourRuntime.h).
 
 #include "ayana/dotnet/DotNetHost.h"
 
 #include <ayana/core/Diagnostic.h>
 #include <ayana/scene/Components.h>
+#include <ayana/scripting/BehaviourRuntime.h>
 #include <ayana/scripting/ScriptSystem.h>
 
 #include <filesystem>
@@ -17,94 +18,34 @@
 
 namespace ayana::dotnet {
 
-// A Behaviour class in the game code and its script properties with their default values.
-struct ScriptClass {
-    std::string name;
-    std::vector<scene::ScriptProperty> properties;
-    const scene::ScriptProperty* find(std::string_view property) const;
-};
+using scripting::NativeLibrary;
+using scripting::ScriptClass;
 
-// The game code compiled ahead of time (NativeAOT, D-059): one native library holding the .NET runtime, Ayana's
-// runtime and engine assemblies and Game.dll, exporting the runtime's entry points (ayana_*). No .NET install needed.
-class NativeLibrary {
-public:
-    NativeLibrary() = default;
-    NativeLibrary(const NativeLibrary&) = delete;
-    NativeLibrary& operator=(const NativeLibrary&) = delete;
-    ~NativeLibrary(); // the library stays loaded: a NativeAOT runtime can't be unloaded
-    bool open(const std::filesystem::path& path, std::string& error);
-    void* symbol(const char* name) const;
-    bool isOpen() const { return m_handle != nullptr; }
-
-private:
-    void* m_handle = nullptr;
-};
-
-class CSharpScripts final : public scripting::ScriptSystem::Listener {
+// C# scripts: a BehaviourRuntime whose entry points come from the hosted .NET runtime (JIT: hot reload) or from
+// the NativeAOT library (D-059), reading CSharpScript components.
+class CSharpScripts final : public scripting::BehaviourRuntime {
 public:
     // JIT: the game code runs on the hosted .NET runtime (hot reload available).
-    explicit CSharpScripts(Host& host) : m_host(&host) {}
+    explicit CSharpScripts(Host& host);
     // NativeAOT: the game code is compiled into `library` (loadGame ignores its path; no hot reload).
-    explicit CSharpScripts(NativeLibrary& library) : m_native(&library) {}
-    bool isNative() const { return m_native != nullptr; }
-    ~CSharpScripts() override;
-    CSharpScripts(const CSharpScripts&) = delete;
-    CSharpScripts& operator=(const CSharpScripts&) = delete;
+    explicit CSharpScripts(NativeLibrary& library);
+    bool isNative() const { return m_native; }
 
     // Loads (or reloads) the game assembly and reads its classes. Running scripts are destroyed first.
-    bool loadGame(const std::filesystem::path& assembly, std::string& error);
-    bool loaded() const { return m_loaded; }
-    // Hot reload (D-058): swaps the game code while scripts run. Every instance keeps its fields (by name, same
-    // type; enums by value) and continues without OnStart; static fields start over; scripts whose class is gone
-    // are dropped (warned). If the new code can't load, the old keeps running and this returns false.
-    struct ReloadStats {
-        int kept = 0, dropped = 0;
-    };
-    bool reloadGame(const std::filesystem::path& assembly, std::string& error, ReloadStats* stats = nullptr);
-    // Unloaded game-code contexts still alive after a full collection (tests: 0 = the old code went away).
-    int oldContextsAlive() const;
-    const std::vector<ScriptClass>& classes() const { return m_classes; }
-    const ScriptClass* findClass(std::string_view name) const;
-
-    // Play: C# acts on `scripts`' API context and follows its callbacks (scriptsStarted creates the instances).
-    bool attach(scripting::ScriptSystem& scripts, std::string& error);
-    // Stop: every instance goes.
-    void detach();
-    int instanceCount() const;
-
-    // ScriptSystem::Listener
-    void scriptsStarted() override;
-    void update(float dt) override;
-    void spawned(const std::vector<scene::EntityId>& created) override;
-    void destroying(scene::EntityId e) override;
-    void physicsEvent(scene::EntityId self, scene::EntityId other, PhysicsEvent kind) override;
+    bool loadGame(const std::filesystem::path& assembly, std::string& error) {
+        return m_native ? loadStatic(error) : loadAssembly(assembly, error);
+    }
+    // Hot reload (D-058): swaps the game code while scripts run; see BehaviourRuntime::reloadAssembly.
+    bool reloadGame(const std::filesystem::path& assembly, std::string& error, ReloadStats* stats = nullptr) {
+        if (m_native) {
+            error = "the native (NativeAOT) game code can't be reloaded";
+            return false;
+        }
+        return reloadAssembly(assembly, error, stats);
+    }
 
 private:
-    bool bind(std::string& error);
-    void createFor(const std::vector<scene::EntityId>& entities);
-
-    void* resolve(std::string_view type, std::string_view method, const char* exportName, std::string& error);
-
-    Host* m_host = nullptr;
-    NativeLibrary* m_native = nullptr;
-    scripting::ScriptSystem* m_scripts = nullptr;
-    bool m_loaded = false;
-    std::vector<ScriptClass> m_classes;
-    struct Fns {
-        int (*initialize)(const AyanaApi*, AyanaContext*) = nullptr;
-        unsigned char* (*loadGame)(const char*) = nullptr;
-        unsigned char* (*loadStaticGame)() = nullptr;
-        unsigned char* (*reloadGame)(const char*) = nullptr;
-        int (*oldContextsAlive)() = nullptr;
-        void (*freeText)(unsigned char*) = nullptr;
-        int (*create)(u64, const char*, const char*) = nullptr;
-        void (*startAll)() = nullptr;
-        void (*updateAll)(float) = nullptr;
-        void (*physicsEvent)(u64, u64, int) = nullptr;
-        void (*entityDestroyed)(u64) = nullptr;
-        void (*destroyAll)() = nullptr;
-        int (*instanceCount)() = nullptr;
-    } m_fn;
+    bool m_native = false;
 };
 
 // --- Building the game code ------------------------------------------------------------------------------------

@@ -42,6 +42,7 @@ ImU32 componentIconColor(const reflect::TypeInfo& t) {
     if (t.id == reflect::typeId<scene::Tilemap>()) return c.iconTerrain.u32();
     if (t.id == reflect::typeId<scene::LuaScript>()) return c.iconLua.u32();
     if (t.id == reflect::typeId<scene::CSharpScript>()) return c.iconCSharp.u32();
+    if (t.id == reflect::typeId<scene::NativeScript>()) return c.iconCpp.u32();
     return c.iconDefault.u32();
 }
 
@@ -239,6 +240,12 @@ void InspectorPanel::draw(EditorContext& ctx) {
             badge = "C#";
             badgeColor = tc.iconCSharp.u32();
         }
+        if (t->id == reflect::typeId<scene::NativeScript>()) {
+            const std::string& cls = static_cast<scene::NativeScript*>(comp)->className;
+            if (!cls.empty()) title = cls;
+            badge = "C++";
+            badgeColor = tc.iconCpp.u32();
+        }
         if (t->id == reflect::typeId<scene::Rotator>()) {
             badge = "C++";
             badgeColor = tc.iconCpp.u32();
@@ -317,6 +324,11 @@ void InspectorPanel::draw(EditorContext& ctx) {
                     drawLuaScriptExtras(ctx, id, *static_cast<scene::LuaScript*>(comp));
                 if (t->id == reflect::typeId<scene::CSharpScript>())
                     drawCSharpScriptExtras(ctx, *static_cast<scene::CSharpScript*>(comp));
+                if (t->id == reflect::typeId<scene::NativeScript>()) {
+                    auto& ns = *static_cast<scene::NativeScript*>(comp);
+                    drawScriptClass(ctx, ns.className, ns.properties, ctx.nativeClasses, ctx.nativeStatus,
+                                    "A class registered with AYANA_BEHAVIOUR in the project's Source/ module");
+                }
             }
             ImGui::PopID();
             ImGui::Dummy({0, 4.0f});
@@ -658,35 +670,40 @@ void InspectorPanel::drawPropertyOverrides(EditorContext& ctx, std::vector<scene
     }
 }
 
-void InspectorPanel::drawCSharpScriptExtras(EditorContext& ctx, scene::CSharpScript& sc) {
+// A C# or C++ script's class: a picker over the built classes, then that class's properties.
+void InspectorPanel::drawScriptClass(EditorContext& ctx, std::string& className, std::vector<scene::ScriptProperty>& overrides,
+                                     const std::vector<EditorContext::ScriptClassInfo>& classes, const std::string& status,
+                                     const char* tooltip) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     const EditorContext::ScriptClassInfo* cls = nullptr;
-    for (const auto& info : ctx.csharpClasses)
-        if (info.name == sc.className) cls = &info;
-    // The class: a picker over the game code's Behaviour classes.
-    propertyLabel("Class", "A class deriving from Ayana.Behaviour in the project's .cs files");
+    for (const auto& info : classes)
+        if (info.name == className) cls = &info;
+    propertyLabel("Class", tooltip);
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-    const std::string preview = sc.className.empty() ? std::string("None")
-                                : cls                ? sc.className
-                                                     : sc.className + " (not found)";
+    const std::string preview = className.empty() ? std::string("None")
+                                : cls             ? className
+                                                  : className + " (not found)";
     {
         FieldStyle fs;
         if (ImGui::BeginCombo("##class", preview.c_str())) {
-            for (const auto& info : ctx.csharpClasses)
-                if (ImGui::Selectable(info.name.c_str(), info.name == sc.className) && info.name != sc.className) {
-                    sc.className = info.name;
-                    sc.properties.clear(); // another class: its own defaults
-                    ctx.commands->markEdit("Set C# Script class to " + info.name);
+            for (const auto& info : classes)
+                if (ImGui::Selectable(info.name.c_str(), info.name == className) && info.name != className) {
+                    className = info.name;
+                    overrides.clear(); // another class: its own defaults
+                    ctx.commands->markEdit("Set script class to " + info.name);
                 }
-            if (ctx.csharpClasses.empty())
-                ImGui::TextDisabled("%s", ctx.csharpStatus.empty() ? "No classes" : ctx.csharpStatus.c_str());
+            if (classes.empty()) ImGui::TextDisabled("%s", status.empty() ? "No classes" : status.c_str());
             ImGui::EndCombo();
         }
     }
-    if (ctx.csharpClasses.empty() && !ctx.csharpStatus.empty())
-        ui::text(ctx.csharpStatus.c_str(), fonts().regular, m.fontCaption, c.textMuted.u32());
-    if (cls) drawPropertyOverrides(ctx, sc.properties, cls->properties);
+    if (classes.empty() && !status.empty()) ui::text(status.c_str(), fonts().regular, m.fontCaption, c.textMuted.u32());
+    if (cls) drawPropertyOverrides(ctx, overrides, cls->properties);
+}
+
+void InspectorPanel::drawCSharpScriptExtras(EditorContext& ctx, scene::CSharpScript& sc) {
+    drawScriptClass(ctx, sc.className, sc.properties, ctx.csharpClasses, ctx.csharpStatus,
+                    "A class deriving from Ayana.Behaviour in the project's .cs files");
 }
 
 } // namespace ayana::editor

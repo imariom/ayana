@@ -2,6 +2,7 @@
 
 #include "Headless.h"
 #include "CSharpGame.h"
+#include "CppGame.h"
 
 #include <ayana/assets/AssetDatabase.h>
 #include <ayana/assets/Project.h>
@@ -172,6 +173,8 @@ int runHeadless(const HeadlessOptions& options) {
     scripting::ScriptSystem scripts;
     CSharpGame csharp;
     csharp.load(project->root, options.buildScripts, static_cast<CSharpGame::Mode>(options.csharpMode));
+    CppGame cpp;
+    cpp.load(project->root, options.buildScripts);
     auto loader = [&assetDb](const std::string& path) -> std::optional<std::string> {
         std::ifstream f(assetDb.absolutePath(path), std::ios::binary);
         if (!f) return std::nullopt;
@@ -183,6 +186,7 @@ int runHeadless(const HeadlessOptions& options) {
         physics.start(scene, {0.0f, -20.0f}, project->layerMasks);
         scripts.init(scene, &physics, &input, loader, nullptr); // no audio
         csharp.attach(scripts);
+        cpp.attach(scripts);
         scripts.setRestartHandler([&restart] { restart = true; });
         scripts.setSimulatedTime(now);
         scripts.seedRandom(options.seed);
@@ -221,6 +225,7 @@ int runHeadless(const HeadlessOptions& options) {
             restart = false;
             ++restarts;
             csharp.detach();
+            cpp.detach();
             scripts.shutdown();
             physics.stop(scene);
             scene = initialScene;
@@ -236,6 +241,7 @@ int runHeadless(const HeadlessOptions& options) {
         watches += "    " + jsonString(w) + ": " + evaluateWatch(scripts, scene, w);
     }
     csharp.detach();
+    cpp.detach();
     scripts.shutdown();
     physics.stop(scene);
     Logger::get().removeSink(capture.get());

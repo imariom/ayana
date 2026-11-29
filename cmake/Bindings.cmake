@@ -39,6 +39,27 @@ function(ayana_generate_bindings)
             PUBLIC $<BUILD_INTERFACE:${_d}/c/include>
             PRIVATE ${PROJECT_SOURCE_DIR}/engine/scripting/src)
     endif()
+    # The C++ module SDK (D-060), staged in <build>/sdk: Module.h, ModuleMain.cpp, AyanaModuleConfig.cmake and the
+    # generated headers (ayana_api.h, ayana/module/Api.g.h). Projects' Source/ folders build against it.
+    set(AYANA_MODULE_SDK ${CMAKE_BINARY_DIR}/sdk CACHE INTERNAL "The staged C++ module SDK")
+    file(GLOB_RECURSE _sdk_files CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/sdk/module/*)
+    set(_sdk_stamp ${AYANA_MODULE_SDK}/.staged)
+    add_custom_command(
+        OUTPUT ${_sdk_stamp}
+        COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/sdk/module ${AYANA_MODULE_SDK}
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_d}/c/include/ayana/ayana_api.h ${AYANA_MODULE_SDK}/include/ayana/ayana_api.h
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_d}/cpp/include/ayana/module/Api.g.h
+                ${AYANA_MODULE_SDK}/include/ayana/module/Api.g.h
+        COMMAND ${CMAKE_COMMAND} -E touch ${_sdk_stamp}
+        DEPENDS ${_sdk_files} ${_d}/c/include/ayana/ayana_api.h ${_d}/cpp/include/ayana/module/Api.g.h
+        COMMENT "C++ module SDK"
+        VERBATIM)
+    add_custom_target(ayana_module_sdk ALL DEPENDS ${_sdk_stamp})
+    if(TARGET ayana_scripting)
+        target_compile_definitions(ayana_scripting PRIVATE AYANA_MODULE_SDK="${AYANA_MODULE_SDK}"
+            AYANA_CMAKE_COMMAND="${CMAKE_COMMAND}" AYANA_MAKE_PROGRAM="${CMAKE_MAKE_PROGRAM}"
+            AYANA_CXX_COMPILER="${CMAKE_CXX_COMPILER}")
+    endif()
     # The generated C# compiles (warnings as errors). M3 step 8 builds it into Ayana.Engine.
     if(AYANA_BUILD_TESTS AND AYANA_ENABLE_DOTNET)
         set(_proj ${CMAKE_BINARY_DIR}/csharp-bindings-check/BindingsCompile.csproj)

@@ -261,3 +261,49 @@ public class Spinner : Behaviour
     is up to date, else the hosted runtime.
   * Under NativeAOT there's no hot reload, and exceptions report the script's class rather than a file and
     line. Verified on macOS and Linux; Windows and consoles come with packaging (M5).
+
+# C++ gameplay modules (M3)
+
+A project can also have gameplay code in C++: a `Source/` folder with a `CMakeLists.txt`, built into one shared
+library the editor and the player load. Behaviours derive from `ayana::module::Behaviour`, are registered with
+`AYANA_BEHAVIOUR`, and are attached with the **C++ Script** component (pick the class in the Inspector).
+
+```cmake
+# Source/CMakeLists.txt
+cmake_minimum_required(VERSION 3.28)
+project(Game CXX)
+find_package(AyanaModule REQUIRED)   # the editor points it at its SDK
+ayana_add_module(Game)                # every .cpp / .h under Source/
+```
+
+```cpp
+// Source/Spinner.cpp
+#include <ayana/module/Module.h>
+using namespace ayana::module;
+
+struct Spinner : Behaviour {
+    float speed = 90.0f;                 // properties: float, double, int, bool, std::string, Vec3
+    std::string label = "spin";
+    void onStart() override { engine::print("Spinner on " + entity.name()); }
+    void onUpdate(float dt) override { entity.set_rotation(entity.rotation() + speed * dt); }
+    void onTriggerEnter(Entity other) override { engine::print("hit " + other.name()); }
+};
+AYANA_BEHAVIOUR(Spinner, AYANA_PROPERTY(Spinner, speed), AYANA_PROPERTY(Spinner, label));
+```
+
+* **The API** is generated from the same manifest as Lua's and C#'s:
+  * `Entity` methods (`position()` / `set_position()`, `play()`, `destroy()`, …);
+  * components (`entity.getSpriteRenderer()->set_fps(12)`);
+  * `scene::`, `input::`, `physics::`, `game::`, `audio::`, and `engine::` (`print`, `warn`, `time`).
+
+  A module links no engine library: it talks to the engine only through the C ABI table it gets when it
+  loads.
+* **Errors:** an engine error inside a callback (a missing component, a destroyed object), or any C++
+  exception, is reported in the Console and pauses that script. A crash (a bad pointer) still takes the
+  process down.
+* **Building:** the editor builds `Source/` when the project opens, in the background when a file there
+  changes, and before Play (Run > Build C++ Module forces it).
+  * It needs CMake and a C++ compiler; the editor uses the ones it was built with.
+  * Compile errors are located in the Console, and Play waits until they're fixed.
+  * While playing, a new build loads on Stop; hot reload comes next.
+  * `ayana-player` loads `Library/Modules/<lib>Game<ext>`, and `--build-scripts` builds it first.

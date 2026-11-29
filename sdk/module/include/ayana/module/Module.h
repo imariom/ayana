@@ -1,0 +1,134 @@
+#pragma once
+
+// Ayana C++ gameplay modules (M3 step 11, D-060).
+//
+// A project's Source/ folder builds into one shared library (ayana_add_module, AyanaModuleConfig.cmake) that the
+// editor and the player load. Behaviours are classes deriving from ayana::module::Behaviour, registered with
+// AYANA_BEHAVIOUR, and attached to objects with a C++ Script component:
+//
+//     #include <ayana/module/Module.h>
+//     using namespace ayana::module;
+//
+//     struct Spinner : Behaviour {
+//         float speed = 90.0f;                       // a property: shown in the Inspector, overridable per object
+//         void onUpdate(float dt) override { entity.set_rotation(entity.rotation() + speed * dt); }
+//     };
+//     AYANA_BEHAVIOUR(Spinner, AYANA_PROPERTY(Spinner, speed));
+//
+// The engine API is the generated one (Api.g.h: Entity, components, scene::, input::, physics::, game::, audio::,
+// engine::). A module links no engine library: it reaches the engine only through the C ABI table handed to it
+// when it loads. An engine error inside a callback (a missing component, a destroyed object), or any C++
+// exception, pauses that script and is reported in the Console.
+
+#include <ayana/module/Api.g.h>
+
+#include <cstdio>
+#include <cstdlib>
+#include <functional>
+#include <initializer_list>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <vector>
+
+#if defined(_WIN32)
+#define AYANA_MODULE_EXPORT extern "C" __declspec(dllexport)
+#else
+#define AYANA_MODULE_EXPORT extern "C" __attribute__((visibility("default")))
+#endif
+
+namespace ayana::module {
+
+// The base class of C++ behaviours.
+class Behaviour {
+public:
+    virtual ~Behaviour() = default;
+    Entity entity; // the object this script is attached to
+
+    virtual void onStart() {}                      // once, when Play starts (or when spawned)
+    virtual void onUpdate(float /*dt*/) {}         // every frame, before physics; dt in seconds
+    virtual void onTriggerEnter(Entity /*other*/) {}
+    virtual void onTriggerExit(Entity /*other*/) {}
+    virtual void onCollisionEnter(Entity /*other*/) {}
+    virtual void onCollisionExit(Entity /*other*/) {}
+};
+
+// An engine error inside a module (thrown by the generated wrappers; see ModuleMain.cpp).
+struct ScriptError : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
+
+// A script property: a member of a behaviour the Inspector shows and objects override.
+struct Property {
+    std::string name;
+    const char* kind = "number"; // number, bool, string, vector
+    std::function<std::string(const Behaviour&)> get;
+    std::function<void(Behaviour&, std::string_view)> set;
+
+    template <typename T, typename V>
+    Property(const char* propertyName, V T::*member) : name(propertyName) {
+        static_assert(std::is_base_of_v<Behaviour, T>, "AYANA_PROPERTY: the class must derive from Behaviour");
+        if constexpr (std::is_same_v<V, bool>) {
+            kind = "bool";
+            get = [member](const Behaviour& b) { return std::string(static_cast<const T&>(b).*member ? "true" : "false"); };
+            set = [member](Behaviour& b, std::string_view v) { static_cast<T&>(b).*member = v == "true"; };
+        } else if constexpr (std::is_arithmetic_v<V>) {
+            get = [member](const Behaviour& b) {
+                char buf[64];
+                std::snprintf(buf, sizeof(buf), "%.17g", static_cast<double>(static_cast<const T&>(b).*member));
+                return std::string(buf);
+            };
+            set = [member](Behaviour& b, std::string_view v) {
+                static_cast<T&>(b).*member = static_cast<V>(std::strtod(std::string(v).c_str(), nullptr));
+            };
+        } else if constexpr (std::is_same_v<V, std::string>) {
+            kind = "string";
+            get = [member](const Behaviour& b) { return static_cast<const T&>(b).*member; };
+            set = [member](Behaviour& b, std::string_view v) { static_cast<T&>(b).*member = std::string(v); };
+        } else if constexpr (std::is_same_v<V, Vec3>) {
+            kind = "vector";
+            get = [member](const Behaviour& b) {
+                const Vec3& v = static_cast<const T&>(b).*member;
+                char buf[128];
+                std::snprintf(buf, sizeof(buf), "%.9g %.9g %.9g", static_cast<double>(v.x), static_cast<double>(v.y),
+                              static_cast<double>(v.z));
+                return std::string(buf);
+            };
+            set = [member](Behaviour& b, std::string_view v) {
+                Vec3& out = static_cast<T&>(b).*member;
+                std::sscanf(std::string(v).c_str(), "%f %f %f", &out.x, &out.y, &out.z);
+            };
+        } else {
+            static_assert(sizeof(V) == 0, "AYANA_PROPERTY: use float, double, int, bool, std::string or Vec3");
+        }
+    }
+};
+
+struct ClassInfo {
+    std::string name;
+    std::function<std::unique_ptr<Behaviour>()> create;
+    std::vector<Property> properties;
+};
+
+// Every behaviour class the module registers (AYANA_BEHAVIOUR).
+inline std::vector<ClassInfo>& classes() {
+    static std::vector<ClassInfo> list;
+    return list;
+}
+
+template <typename T>
+struct Registration {
+    Registration(const char* name, std::initializer_list<Property> properties) {
+        static_assert(std::is_base_of_v<Behaviour, T>, "AYANA_BEHAVIOUR: the class must derive from Behaviour");
+        classes().push_back({name, [] { return std::make_unique<T>(); }, std::vector<Property>(properties)});
+    }
+};
+
+} // namespace ayana::module
+
+// Registers a behaviour class and its script properties (AYANA_PROPERTY), once, at namespace scope.
+#define AYANA_BEHAVIOUR(Type, ...)                                                                                 \
+    static const ::ayana::module::Registration<Type> ayana_registration_##Type { #Type, { __VA_ARGS__ } }
+#define AYANA_PROPERTY(Type, member) ::ayana::module::Property(#member, &Type::member)

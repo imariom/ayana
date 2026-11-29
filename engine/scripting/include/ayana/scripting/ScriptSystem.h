@@ -35,8 +35,8 @@ struct Context;
 // an endless loop can't freeze the editor.
 class ScriptSystem {
 public:
-    // Another script runtime riding on this one's lifecycle: C# (D-057). Calls come in the same order as the
-    // Lua callbacks, so both languages see the same frame.
+    // Other script runtimes riding on this one's lifecycle: C# (D-057), C++ modules (D-060). Calls come in the same
+    // order as the Lua callbacks, so every language sees the same frame; listeners in the order they were added.
     class Listener {
     public:
         enum class PhysicsEvent : u8 { TriggerEnter, TriggerExit, CollisionEnter, CollisionExit };
@@ -47,7 +47,8 @@ public:
         virtual void destroying(scene::EntityId /*e*/) {} // each object (and descendant) about to be destroyed
         virtual void physicsEvent(scene::EntityId /*self*/, scene::EntityId /*other*/, PhysicsEvent /*kind*/) {}
     };
-    void setListener(Listener* listener);
+    void addListener(Listener* listener);
+    void removeListener(Listener* listener);
     // What the script API acts on; the C ABI (C#, C++ modules) uses the same context.
     api::Context& context();
 
