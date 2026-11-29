@@ -106,11 +106,6 @@ bool textChip(const char* id, const char* label, const char* tip) {
 
 ConsolePanel::ConsolePanel() : Panel("Console", "Console", icons::kTerminal) {}
 
-std::vector<HeaderAction> ConsolePanel::headerActions() const { return {{icons::kX, "Close panel"}}; }
-
-void ConsolePanel::onHeaderAction(EditorContext&, int index) {
-    if (index == 0) open = false;
-}
 
 void ConsolePanel::pullNewEntries() {
     const usize before = m_entries.size();

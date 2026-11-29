@@ -45,8 +45,7 @@ FileSystemPanel::FileSystemPanel() : Panel("FileSystem", "FileSystem", icons::kF
 
 std::vector<HeaderAction> FileSystemPanel::headerActions() const {
     return {{m_showHidden ? icons::kEye : icons::kEyeOff, "Show hidden files (.meta, dotfiles)", m_showHidden},
-            {icons::kRefreshCw, "Refresh"},
-            {icons::kX, "Close panel"}};
+            {icons::kRefreshCw, "Refresh"}};
 }
 
 void FileSystemPanel::onHeaderAction(EditorContext&, int index) {
@@ -57,8 +56,6 @@ void FileSystemPanel::onHeaderAction(EditorContext&, int index) {
     } else if (index == 1) {
         m_folders.clear();
         m_matchesAt = -1.0;
-    } else if (index == 2) {
-        open = false;
     }
 }
 

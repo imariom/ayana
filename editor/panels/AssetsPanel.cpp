@@ -177,14 +177,12 @@ ImU32 assetTypeColor(assets::AssetType t) {
 AssetsPanel::AssetsPanel() : Panel("Assets", "Assets", icons::kFolder) {}
 
 std::vector<HeaderAction> AssetsPanel::headerActions() const {
-    return {{icons::kLayoutGrid, "Grid view", !m_listView}, {icons::kList, "List view", m_listView},
-            {icons::kX, "Close panel"}};
+    return {{icons::kLayoutGrid, "Grid view", !m_listView}, {icons::kList, "List view", m_listView}};
 }
 
 void AssetsPanel::onHeaderAction(EditorContext&, int index) {
     if (index == 0) m_listView = false;
     if (index == 1) m_listView = true;
-    if (index == 2) open = false;
 }
 
 void AssetsPanel::drawFolderRow(EditorContext&, const std::string& path, const std::string& label, int depth,

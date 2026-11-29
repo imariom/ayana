@@ -16,13 +16,12 @@ scene::Tilemap* activeTilemap(EditorContext& ctx) { return ctx.scene->get<scene:
 TilePalettePanel::TilePalettePanel() : Panel("TilePalette", "Tile Palette", icons::kGrid2x2) {}
 
 std::vector<HeaderAction> TilePalettePanel::headerActions() const {
-    return {{icons::kMinus, "Smaller tiles"}, {icons::kPlus, "Larger tiles"}, {icons::kX, "Close panel"}};
+    return {{icons::kMinus, "Smaller tiles"}, {icons::kPlus, "Larger tiles"}};
 }
 
 void TilePalettePanel::onHeaderAction(EditorContext&, int index) {
     if (index == 0) m_tileSize = ImMax(20.0f, m_tileSize - 8.0f);
     if (index == 1) m_tileSize = ImMin(84.0f, m_tileSize + 8.0f);
-    if (index == 2) open = false;
 }
 
 void TilePalettePanel::draw(EditorContext& ctx) {

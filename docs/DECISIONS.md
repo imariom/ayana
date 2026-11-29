@@ -1803,3 +1803,8 @@ The Inspector draws with compact metrics (`compactMetrics()`, applied by a `Scop
 and 4px between rows, with ImGui's frame padding, spacing and font pushed to match, so text inputs and combos
 follow. Comfortable density adds 2px. Other panels and dialogs keep the standard metrics. The theme gained a
 small metrics scope so other panels can opt in the same way.
+
+## D-077 No "close panel" button in panel headers (2026-11-30, the owner's change)
+
+Since D-069 every tab has its own ×, so the × at the right of the Console, Assets, FileSystem and Tile Palette
+headers only repeated it. It's removed; the header keeps the panel's own actions (view toggles, refresh, ⋮, maximize).
