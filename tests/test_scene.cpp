@@ -685,4 +685,14 @@ TEST_CASE("prefabs: duplicate, revert, apply and update instances") {
     CHECK(s.get<Collider2D>(copy)->density == 5.0f);
     CHECK(s.children(copy).size() == 2); // the new part arrived
     CHECK(instanceRoot(s, named(s, "Added")) == root); // the added object is a part now
+
+    // Applying an instance with another name doesn't rename the other instances.
+    s.info(copy).name = "Crate (2)";
+    s.get<Collider2D>(copy)->density = 7.0f;
+    const Scene before2 = *lib.get("Prefabs/Crate.prefab");
+    p.save(prefabFromInstance(s, copy), "Prefabs/Crate.prefab");
+    updatePrefabInstances(s, "Prefabs/Crate.prefab", before2, *lib.get("Prefabs/Crate.prefab"));
+    CHECK(s.name(root) == "Crate");
+    CHECK(s.name(copy) == "Crate (2)");
+    CHECK(s.get<Collider2D>(root)->density == 7.0f);
 }

@@ -250,6 +250,9 @@ usize updatePrefabInstances(Scene& scene, std::string_view path, const Scene& ol
                     for (const reflect::FieldInfo& f : t->fields) {
                         if (f.attributes.flag("Transient")) continue;
                         if (i == root && t->id == reflect::typeId<Transform>()) continue;
+                        // An instance is called what its object is called: applying "Coin (2)" must not
+                        // rename the other coins (the root's name never follows the prefab).
+                        if (i == root && t->id == reflect::typeId<EntityInfo>() && f.name == "name") continue;
                         if (reflect::valuesEqual(*f.type, f.get(ci), f.get(co)))
                             reflect::copyValue(*f.type, f.get(ci), f.get(cn));
                     }
