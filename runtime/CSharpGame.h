@@ -19,8 +19,13 @@ namespace ayana::runtime {
 
 class CSharpGame {
 public:
-    // `build`: rebuild Game.dll first when it's stale (needs the .NET SDK; ayana-player --build-scripts).
-    bool load(const std::filesystem::path& projectRoot, bool build) {
+    // How C# runs (ayana-player --csharp): Auto uses the NativeAOT library when it's there and up to date, else
+    // the hosted .NET runtime (JIT; D-059).
+    enum class Mode { Auto, Jit, Aot };
+
+    // `build`: rebuild Game.dll first when it's stale, and in Aot mode publish the native library when it is
+    // (needs the .NET SDK; ayana-player --build-scripts).
+    bool load(const std::filesystem::path& projectRoot, bool build, Mode mode = Mode::Auto) {
 #if AYANA_HAS_DOTNET
         if (!dotnet::hasCSharpScripts(projectRoot)) return false;
         if (build && dotnet::gameAssemblyStale(projectRoot, AYANA_MANAGED_DIR)) {
@@ -42,6 +47,31 @@ public:
         if (dotnet::gameAssemblyStale(projectRoot, AYANA_MANAGED_DIR))
             log::warn("C# scripts changed since Game.dll was built; running the old build");
         std::string error;
+        if (mode == Mode::Aot && build && dotnet::nativeGameStale(projectRoot, AYANA_MANAGED_DIR)) {
+            log::info("Publishing the C# game code with NativeAOT...");
+            const dotnet::BuildResult r = dotnet::publishNativeGame(projectRoot, AYANA_MANAGED_DIR);
+            if (!r.ok) {
+                log::error("NativeAOT publish failed:\n{}", r.output);
+                return false;
+            }
+            log::info("NativeAOT publish: {:.0f} ms", r.milliseconds);
+        }
+        const std::filesystem::path native = dotnet::nativeGameLibrary(projectRoot);
+        const bool useNative = mode == Mode::Aot ||
+                               (mode == Mode::Auto && !dotnet::nativeGameStale(projectRoot, AYANA_MANAGED_DIR));
+        if (useNative) {
+            if (!m_native.open(native, error)) {
+                log::error("C# (NativeAOT): {}", error);
+                return false;
+            }
+            m_scripts = std::make_unique<dotnet::CSharpScripts>(m_native);
+            if (!m_scripts->loadGame({}, error)) {
+                log::error("C# (NativeAOT): {}", error);
+                m_scripts.reset();
+                return false;
+            }
+            return true;
+        }
         if (!m_host.start(AYANA_MANAGED_DIR, error)) {
             log::error("C#: {}", error);
             return false;
@@ -61,6 +91,7 @@ public:
                 break;
             }
         (void)build;
+        (void)mode;
         return false;
 #endif
     }
@@ -84,6 +115,7 @@ public:
 private:
 #if AYANA_HAS_DOTNET
     dotnet::Host m_host;
+    dotnet::NativeLibrary m_native;
     std::unique_ptr<dotnet::CSharpScripts> m_scripts;
 #endif
 };

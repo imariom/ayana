@@ -39,6 +39,7 @@ target_compile_definitions(ayana_dotnet PUBLIC AYANA_HAS_DOTNET=1 AYANA_MANAGED_
 get_filename_component(_dotnet_real ${AYANA_DOTNET_EXECUTABLE} REALPATH)
 get_filename_component(_dotnet_root ${_dotnet_real} DIRECTORY)
 target_compile_definitions(ayana_dotnet PRIVATE AYANA_DOTNET_ROOT="${_dotnet_root}"
-                                                AYANA_DOTNET_EXECUTABLE="${AYANA_DOTNET_EXECUTABLE}")
+                                                AYANA_DOTNET_EXECUTABLE="${AYANA_DOTNET_EXECUTABLE}"
+                                                AYANA_DOTNET_RID="${AYANA_DOTNET_RID}")
 ayana_set_warnings(ayana_dotnet)
 add_dependencies(ayana_dotnet ayana_managed)

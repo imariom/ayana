@@ -171,7 +171,7 @@ int runHeadless(const HeadlessOptions& options) {
     platform::InputState input;
     scripting::ScriptSystem scripts;
     CSharpGame csharp;
-    csharp.load(project->root, options.buildScripts);
+    csharp.load(project->root, options.buildScripts, static_cast<CSharpGame::Mode>(options.csharpMode));
     auto loader = [&assetDb](const std::string& path) -> std::optional<std::string> {
         std::ifstream f(assetDb.absolutePath(path), std::ios::binary);
         if (!f) return std::nullopt;

@@ -1403,3 +1403,40 @@ builds on it:
     the rotation continuing and the Speed override kept), then a broken save (the game keeps running v2).
     It also checks the longest frame while building.
 * **Hot reload of C++ modules** is step 12.
+
+## D-059 NativeAOT for the player (2026-11-29, M3 step 10)
+
+* **One native library per game.** `dotnet::publishNativeGame` writes `<project>/Library/Native/AyanaGame.csproj`
+  and runs `dotnet publish -c Release -r <rid>` with `PublishAot` and `NativeLib=Shared`. The project
+  references `Ayana.Engine`, `Ayana.Runtime` and the project's `Game.dll`. The output is
+  `Library/Native/<rid>/<lib>AyanaGame<ext>`: the .NET runtime, Ayana's managed assemblies and the game code
+  in one file, with no .NET install needed to run it.
+* **Exports.** The runtime's entry points carry `[UnmanagedCallersOnly(EntryPoint = "ayana_…")]`, which
+  hostfxr ignores. `UnmanagedEntryPointsAssembly Include="Ayana.Runtime"` exports them from the native
+  library. `GameScripts.LoadStaticGame` finds the compiled-in `Game` assembly, because NativeAOT can't load
+  assemblies at runtime, so there is no hot reload there. `InvariantGlobalization` matches the scripts'
+  invariant culture (D-058).
+* **No source generator** (a change from D-049 / D-057). `TrimmerRootAssembly Include="Game"` keeps every
+  script class, constructor and field through trimming, so the runtime's reflection-based discovery,
+  creation and property assignment work unchanged under NativeAOT. Scripts are small, so the size cost is
+  small; the test project's library is about 2 MB. This needs no Roslyn package pinned to the compiler.
+  `IL2104` (the runtime's own trim notice) is suppressed in the publish project only. Revisit if a game's
+  code becomes large enough for trimming to matter.
+* **One `CSharpScripts`, two sources of functions.** It resolves its entry points either through hostfxr
+  (`dotnet::Host`, JIT) or through `dlsym` / `GetProcAddress` on the native library (`NativeLibrary`).
+  Connecting C# to the engine (`ayana_initialize` with the C ABI table) is the same call in both.
+* **The player:** `--csharp auto|jit|aot`. Auto, the default, uses the native library when it's at least as
+  new as `Game.dll` and the managed runtime, otherwise the hosted runtime. `--build-scripts` with `aot`
+  publishes first when the library is stale.
+* **Costs:**
+  * The first publish took about 60 s on this machine, mostly downloading the ILCompiler package from
+    NuGet once.
+  * Later publishes take 3–5 s.
+  * Under NativeAOT, an exception reports the script's class name instead of a file and line (no PDB at
+    runtime).
+* **Platforms:** verified on macOS here and on Linux in CI (which needs `zlib1g-dev` for the native link).
+  Windows, iOS and consoles use the same entry points; packaging them is M5. The editor always uses the
+  hosted runtime, for hot reload.
+* **Test:** `playtest_csharp_aot` (not on Windows) runs the C# test project under the hosted runtime, then
+  publishes it with NativeAOT and runs it again. The watched values must be identical, and the log must
+  show the native library was used.

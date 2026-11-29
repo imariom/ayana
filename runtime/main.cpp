@@ -5,6 +5,7 @@
 // JSON (Headless.h, D-055):
 //   ayana-player --headless [--project DIR] [--scene ASSET] [--max-seconds N] [--seed S]
 //                [--watch EXPR]... [--hold KEY@START[-END]]... [--report json] [--report-file PATH]
+// C#: --csharp auto|jit|aot (NativeAOT library or the hosted runtime, D-059), --build-scripts.
 
 #include "CSharpGame.h"
 #include "Headless.h"
@@ -65,6 +66,11 @@ Options parseOptions(int argc, char** argv) {
         else if (a == "--rhi" && i + 1 < argc) o.rhi = argv[++i];
         else if (a == "--headless") o.headless = true;
         else if (a == "--build-scripts") o.buildScripts = o.playtest.buildScripts = true;
+        else if (a == "--csharp" && i + 1 < argc) {
+            const std::string_view v = argv[++i];
+            o.playtest.csharpMode = v == "jit" ? 1 : v == "aot" ? 2 : 0;
+            o.badOption |= v != "jit" && v != "aot" && v != "auto";
+        }
         else if (a == "--max-seconds" && i + 1 < argc) o.playtest.maxSeconds = std::strtod(argv[++i], nullptr);
         else if (a == "--seed" && i + 1 < argc) o.playtest.seed = std::atoi(argv[++i]);
         else if (a == "--watch" && i + 1 < argc) o.playtest.watch.emplace_back(argv[++i]);
@@ -166,7 +172,9 @@ int main(int argc, char** argv) {
         return std::string(std::istreambuf_iterator<char>(f), {});
     };
     runtime::CSharpGame csharp;
-    if (assetDb.isOpen()) csharp.load(assetDb.root().parent_path(), options.buildScripts);
+    if (assetDb.isOpen())
+        csharp.load(assetDb.root().parent_path(), options.buildScripts,
+                    static_cast<runtime::CSharpGame::Mode>(options.playtest.csharpMode));
     bool restart = false;
     auto startGame = [&] {
         scripts.init(scene, &physics, &input, loader, sound.initialized() ? &sound : nullptr);

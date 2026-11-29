@@ -255,3 +255,9 @@ public class Spinner : Behaviour
     running the last good build and the errors are in the Console.
   * `ayana-player` runs `Game.dll` as built. `--build-scripts` rebuilds it first when the .NET SDK is
     installed.
+  * **NativeAOT:** `ayana-player --csharp aot --build-scripts` compiles the game code ahead of time into
+    one native library (`Library/Native/<rid>/libAyanaGame.dylib|.so`). It contains the .NET runtime, so the
+    player then runs C# without any .NET installed. `--csharp auto`, the default, uses that library when it
+    is up to date, else the hosted runtime.
+  * Under NativeAOT there's no hot reload, and exceptions report the script's class rather than a file and
+    line. Verified on macOS and Linux; Windows and consoles come with packaging (M5).

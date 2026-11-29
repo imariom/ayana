@@ -10,7 +10,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
         libxkbcommon-dev libwayland-dev wayland-protocols libegl-dev libgl-dev libdecor-0-dev \
         libasound2-dev libpulse-dev libudev-dev libdbus-1-dev libibus-1.0-dev \
-        libvulkan1 mesa-vulkan-drivers vulkan-tools \
+        libvulkan1 mesa-vulkan-drivers vulkan-tools zlib1g-dev \
         xvfb xauth \
     && rm -rf /var/lib/apt/lists/*
 # .NET SDK for C# scripting (M3). Keep the version in sync with global.json.

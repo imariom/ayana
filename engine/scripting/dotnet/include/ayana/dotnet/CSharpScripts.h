@@ -24,9 +24,29 @@ struct ScriptClass {
     const scene::ScriptProperty* find(std::string_view property) const;
 };
 
+// The game code compiled ahead of time (NativeAOT, D-059): one native library holding the .NET runtime, Ayana's
+// runtime and engine assemblies and Game.dll, exporting the runtime's entry points (ayana_*). No .NET install needed.
+class NativeLibrary {
+public:
+    NativeLibrary() = default;
+    NativeLibrary(const NativeLibrary&) = delete;
+    NativeLibrary& operator=(const NativeLibrary&) = delete;
+    ~NativeLibrary(); // the library stays loaded: a NativeAOT runtime can't be unloaded
+    bool open(const std::filesystem::path& path, std::string& error);
+    void* symbol(const char* name) const;
+    bool isOpen() const { return m_handle != nullptr; }
+
+private:
+    void* m_handle = nullptr;
+};
+
 class CSharpScripts final : public scripting::ScriptSystem::Listener {
 public:
-    explicit CSharpScripts(Host& host) : m_host(host) {}
+    // JIT: the game code runs on the hosted .NET runtime (hot reload available).
+    explicit CSharpScripts(Host& host) : m_host(&host) {}
+    // NativeAOT: the game code is compiled into `library` (loadGame ignores its path; no hot reload).
+    explicit CSharpScripts(NativeLibrary& library) : m_native(&library) {}
+    bool isNative() const { return m_native != nullptr; }
     ~CSharpScripts() override;
     CSharpScripts(const CSharpScripts&) = delete;
     CSharpScripts& operator=(const CSharpScripts&) = delete;
@@ -63,12 +83,17 @@ private:
     bool bind(std::string& error);
     void createFor(const std::vector<scene::EntityId>& entities);
 
-    Host& m_host;
+    void* resolve(std::string_view type, std::string_view method, const char* exportName, std::string& error);
+
+    Host* m_host = nullptr;
+    NativeLibrary* m_native = nullptr;
     scripting::ScriptSystem* m_scripts = nullptr;
     bool m_loaded = false;
     std::vector<ScriptClass> m_classes;
     struct Fns {
+        int (*initialize)(const AyanaApi*, AyanaContext*) = nullptr;
         unsigned char* (*loadGame)(const char*) = nullptr;
+        unsigned char* (*loadStaticGame)() = nullptr;
         unsigned char* (*reloadGame)(const char*) = nullptr;
         int (*oldContextsAlive)() = nullptr;
         void (*freeText)(unsigned char*) = nullptr;
@@ -102,5 +127,15 @@ std::filesystem::path writeGameProject(const std::filesystem::path& projectRoot,
 // Runs `dotnet build` on it (synchronously). Needs the .NET SDK: `dotnet` is the build's (AYANA_DOTNET_EXECUTABLE)
 // or the one on the PATH.
 BuildResult buildGame(const std::filesystem::path& projectRoot, const std::filesystem::path& managedDir);
+
+// --- NativeAOT (D-059) -----------------------------------------------------------------------------------------
+// <project>/Library/Native/<rid>/<lib>AyanaGame<.dylib|.so|.dll>: the game code compiled ahead of time.
+std::filesystem::path nativeGameLibrary(const std::filesystem::path& projectRoot);
+// True when Game.dll (or the managed runtime) is newer than the native library, or it's missing.
+bool nativeGameStale(const std::filesystem::path& projectRoot, const std::filesystem::path& managedDir);
+// Publishes Game.dll (build it first) with NativeAOT into nativeGameLibrary(). Needs the .NET SDK, the platform's
+// native toolchain, and on the first run NuGet access (the ILCompiler package). Takes about a minute the first
+// time, seconds after.
+BuildResult publishNativeGame(const std::filesystem::path& projectRoot, const std::filesystem::path& managedDir);
 
 } // namespace ayana::dotnet

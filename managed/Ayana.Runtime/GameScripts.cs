@@ -52,7 +52,7 @@ public static unsafe class GameScripts
     /// returns a description of its scripts; null (and an error in the Console) if it can't.
     /// Text: "class Name" lines, each followed by "prop name kind default" lines (kind: number, bool, string,
     /// vector; vectors as "x y z").</summary>
-    [UnmanagedCallersOnly]
+    [UnmanagedCallersOnly(EntryPoint = "ayana_load_game")]
     public static byte* LoadGame(byte* pathUtf8)
     {
         try
@@ -77,8 +77,27 @@ public static unsafe class GameScripts
         }
     }
 
+    /// <summary>NativeAOT (D-059): the game code is compiled into the same native library, so there's nothing to
+    /// load: finds the "Game" assembly and describes it, like LoadGame. Hot reload isn't available.</summary>
+    [UnmanagedCallersOnly(EntryPoint = "ayana_load_static_game")]
+    public static byte* LoadStaticGame()
+    {
+        try
+        {
+            DestroyAllScripts();
+            s_game = Assembly.Load(new AssemblyName("Game"));
+            IndexClasses();
+            return Text(Describe());
+        }
+        catch (Exception ex)
+        {
+            Host.Report(ex);
+            return null;
+        }
+    }
+
     /// <summary>Releases text returned by this class.</summary>
-    [UnmanagedCallersOnly]
+    [UnmanagedCallersOnly(EntryPoint = "ayana_free_text")]
     public static void FreeText(byte* text) => Marshal.FreeCoTaskMem((nint)text);
 
     static string Describe()
@@ -152,7 +171,7 @@ public static unsafe class GameScripts
 
     /// <summary>Creates a script instance on an entity: `overrides` are "name\tvalue" lines (the object's
     /// Inspector values). Returns 0, or -1 for an unknown class (reported).</summary>
-    [UnmanagedCallersOnly]
+    [UnmanagedCallersOnly(EntryPoint = "ayana_create")]
     public static int Create(ulong entity, byte* classUtf8, byte* overridesUtf8)
     {
         try
@@ -187,7 +206,7 @@ public static unsafe class GameScripts
     }
 
     /// <summary>Calls OnStart on every instance that hasn't started yet (in creation order).</summary>
-    [UnmanagedCallersOnly]
+    [UnmanagedCallersOnly(EntryPoint = "ayana_start_all")]
     public static void StartAll()
     {
         for (int i = 0; i < s_instances.Count; ++i)
@@ -200,7 +219,7 @@ public static unsafe class GameScripts
     }
 
     /// <summary>OnUpdate on every running instance whose object is active.</summary>
-    [UnmanagedCallersOnly]
+    [UnmanagedCallersOnly(EntryPoint = "ayana_update_all")]
     public static void UpdateAll(float dt)
     {
         int count = s_instances.Count; // scripts spawned during the update start next frame
@@ -216,7 +235,7 @@ public static unsafe class GameScripts
 
     /// <summary>A physics event for the scripts on `entity`: 0 trigger enter, 1 trigger exit, 2 collision
     /// enter, 3 collision exit.</summary>
-    [UnmanagedCallersOnly]
+    [UnmanagedCallersOnly(EntryPoint = "ayana_physics_event")]
     public static void PhysicsEvent(ulong entity, ulong other, int kind)
     {
         var o = new Entity(other);
@@ -235,15 +254,15 @@ public static unsafe class GameScripts
     }
 
     /// <summary>The object is being destroyed: its scripts go.</summary>
-    [UnmanagedCallersOnly]
+    [UnmanagedCallersOnly(EntryPoint = "ayana_entity_destroyed")]
     public static void EntityDestroyed(ulong entity) => s_instances.RemoveAll(i => i.Entity == entity);
 
     /// <summary>Every script goes (Stop).</summary>
-    [UnmanagedCallersOnly]
+    [UnmanagedCallersOnly(EntryPoint = "ayana_destroy_all")]
     public static void DestroyAll() => DestroyAllScripts();
 
     /// <summary>How many instances exist (tests).</summary>
-    [UnmanagedCallersOnly]
+    [UnmanagedCallersOnly(EntryPoint = "ayana_instance_count")]
     public static int InstanceCount() => s_instances.Count;
 
     static void DestroyAllScripts() => s_instances.Clear();
@@ -286,7 +305,7 @@ public static unsafe class GameScripts
     /// type; enums by name, else by value), the old code is unloaded, and the instances continue with the new code without
     /// OnStart. Static fields start over. Returns the new description, like LoadGame; null if the new code can't
     /// load (the old code keeps running).</summary>
-    [UnmanagedCallersOnly]
+    [UnmanagedCallersOnly(EntryPoint = "ayana_reload_game")]
     public static byte* ReloadGame(byte* pathUtf8)
     {
         try
@@ -389,7 +408,7 @@ public static unsafe class GameScripts
 
     /// <summary>How many unloaded game-code contexts are still alive after a full collection (tests: 0 means the
     /// old code really went away).</summary>
-    [UnmanagedCallersOnly]
+    [UnmanagedCallersOnly(EntryPoint = "ayana_old_contexts_alive")]
     public static int OldContextsAlive()
     {
         for (int i = 0; i < 4; ++i)

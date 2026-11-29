@@ -112,5 +112,13 @@ if(TARGET ayana_dotnet)
             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/playtest/test_playtest_csharp.py
                     $<TARGET_FILE:ayana-player> ${CMAKE_BINARY_DIR}/test-projects/CSharpBasics)
         set_tests_properties(playtest_csharp PROPERTIES TIMEOUT 120 FIXTURES_REQUIRED csharp_project)
+        # NativeAOT (D-059): verified on macOS and Linux (Windows: with packaging, M5). The first run downloads the
+        # ILCompiler package from NuGet.
+        if(NOT WIN32)
+            add_test(NAME playtest_csharp_aot
+                COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/playtest/test_playtest_csharp.py
+                        $<TARGET_FILE:ayana-player> ${CMAKE_BINARY_DIR}/test-projects/CSharpBasics --aot)
+            set_tests_properties(playtest_csharp_aot PROPERTIES TIMEOUT 900 FIXTURES_REQUIRED csharp_project)
+        endif()
     endif()
 endif()

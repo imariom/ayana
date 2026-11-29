@@ -13,7 +13,7 @@ public static unsafe class Host
 {
     /// <summary>Connects C# to the engine: the function table and the context every call takes. Returns 0, or
     /// -1 if the table is older than these bindings.</summary>
-    [UnmanagedCallersOnly]
+    [UnmanagedCallersOnly(EntryPoint = "ayana_initialize")]
     public static int Initialize(AyanaApi* api, nint context)
     {
         if (api == null || api->Version != Api.Version || api->Size < (uint)sizeof(AyanaApi))
@@ -31,7 +31,7 @@ public static unsafe class Host
 
     /// <summary>A round trip for the host's test: renames the entity to "&lt;name&gt; (C#)" through the API, writes
     /// to the Console, and returns the new name's length; -1 when an engine call failed.</summary>
-    [UnmanagedCallersOnly]
+    [UnmanagedCallersOnly(EntryPoint = "ayana_ping")]
     public static int Ping(ulong entity)
     {
         try

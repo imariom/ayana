@@ -54,7 +54,7 @@ jobs:
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
             libxkbcommon-dev libwayland-dev wayland-protocols libegl-dev libgl-dev libdecor-0-dev \
             libasound2-dev libpulse-dev libudev-dev libdbus-1-dev libibus-1.0-dev \
-            libvulkan1 mesa-vulkan-drivers vulkan-tools xvfb xauth
+            libvulkan1 mesa-vulkan-drivers vulkan-tools xvfb xauth zlib1g-dev
       - name: Configure
         run: cmake --preset linux-debug -DAYANA_WARNINGS_AS_ERRORS=ON
       - name: Build (engine, editor, player)
