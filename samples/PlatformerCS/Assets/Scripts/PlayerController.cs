@@ -1,0 +1,92 @@
+using Ayana;
+using System;
+using System.Numerics;
+
+/// <summary>The platformer hero. A/D or arrows: run; Space / W / Up: jump; land on a slime: stomp it.
+/// Attached to "Player" (Sprite Renderer, Rigidbody 2D, capsule collider, tag "Player").</summary>
+public class PlayerController : Behaviour
+{
+    // Tuning: shown in the Inspector, where each object can override them.
+    public float Speed = 6f;
+    public float JumpSpeed = 12f;
+    public float StompBounce = 8f;
+
+    // Frames in Textures/player.png: 0 idle, 1-4 run, 5 jump.
+    const int Idle = 0, Run = 1, Jump = 5;
+
+    Vector3 spawn;
+    float hurtTimer;
+
+    public override void OnStart()
+    {
+        spawn = Position;
+        GameState.Score = 0;
+        Engine.Print("Player ready: A/D to run, Space to jump. Reach the door!");
+    }
+
+    // Two short rays from inside the capsule to just under its feet (a ray ignores the shape it starts in).
+    bool Grounded()
+    {
+        Vector3 p = Position;
+        foreach (float dx in stackalloc float[] { -0.2f, 0.2f })
+        {
+            RaycastHit? hit = Physics.Raycast(p + new Vector3(dx, -0.35f, 0), p + new Vector3(dx, -0.6f, 0));
+            if (hit is RaycastHit h && h.Entity != Entity) return true;
+        }
+        return false;
+    }
+
+    void Respawn()
+    {
+        Position = spawn;
+        Entity.Velocity = Vector3.Zero;
+        hurtTimer = 1f; // blink, and enemies can't hurt us again right away
+    }
+
+    public override void OnUpdate(float dt)
+    {
+        float move = Input.Axis("horizontal");
+        Vector3 v = Entity.Velocity;
+        bool onGround = Grounded();
+
+        float vy = v.Y;
+        if (onGround && (Input.Pressed("space") || Input.Pressed("w") || Input.Pressed("up")))
+        {
+            vy = JumpSpeed;
+            Audio.Play("Audio/jump.wav", 0.6f);
+        }
+        Entity.Velocity = new Vector3(move * Speed, vy, 0);
+
+        if (move < -0.1f) Entity.FlipX = true;
+        else if (move > 0.1f) Entity.FlipX = false;
+        if (!onGround) Entity.Play(Jump, 1, 0);
+        else if (Math.Abs(move) > 0.1f) Entity.Play(Run, 4, 10);
+        else Entity.Play(Idle, 1, 0);
+
+        // Fell into a pit.
+        if (Position.Y < -8)
+        {
+            Audio.Play("Audio/hit.wav", 0.7f);
+            Respawn();
+        }
+        if (hurtTimer > 0) hurtTimer -= dt;
+    }
+
+    public override void OnCollisionEnter(Entity other)
+    {
+        if (other.IsNone || other.Tag != "Enemy") return;
+        if (Position.Y > other.Position.Y + 0.35f)
+        {
+            // Landed on top: stomp.
+            other.Destroy();
+            Entity.Velocity = new Vector3(Entity.Velocity.X, StompBounce, 0);
+            Audio.Play("Audio/hit.wav", 0.8f);
+            GameState.Score += 5;
+        }
+        else if (hurtTimer <= 0)
+        {
+            Audio.Play("Audio/hit.wav", 0.8f);
+            Respawn();
+        }
+    }
+}

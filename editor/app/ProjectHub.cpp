@@ -134,6 +134,9 @@ std::vector<HubTemplate> EditorApp::hubTemplates() const {
 #endif
     if (!sandbox.empty()) {
         out.push_back({"2D Platformer", {"2D", "Lua"}, sandbox, "Scenes/Main.scene", images / "platformer-2d.png"});
+        // The same game in C# (D-063): the Sandbox with the samples/PlatformerCS overlay.
+        out.push_back({"2D Platformer (C#)", {"2D", "C#"}, sandbox, "Scenes/Main.scene", images / "platformer-2d.png",
+                       sandbox.parent_path() / "PlatformerCS"});
         out.push_back({"3D Showcase", {"3D", "Lua"}, sandbox, "Scenes/Showcase3D.scene", images / "showcase-3d.png"});
     }
     out.push_back({"Empty Project", {"2D or 3D"}, {}, {}, {}});
@@ -242,6 +245,8 @@ std::string EditorApp::createProject(const HubTemplate& tmpl, bool empty3D, cons
     if (!tmpl.source.empty()) {
         if (std::string error = assets::copyProjectFolder(tmpl.source, dir, name, versionString()); !error.empty())
             return error;
+        if (!tmpl.overlay.empty())
+            if (std::string error = assets::applyProjectOverlay(tmpl.overlay, dir); !error.empty()) return error;
         std::optional<assets::Project> p = assets::openProject(dir);
         if (!p) return "The copy isn't a valid project";
         if (!tmpl.startScene.empty()) p->startScene = tmpl.startScene;
@@ -766,6 +771,11 @@ void EditorApp::debugHub(u64 frame) {
                   m_project ? m_project->name : std::string("none"), m_project ? m_project->startScene : std::string(),
                   m_scene.size(), m_scene.hasCamera2D(), m_showHub);
     };
+    const auto byName = [&](std::string_view name) -> const HubTemplate& {
+        for (const HubTemplate& t : templates)
+            if (t.name == name) return t;
+        return templates.back();
+    };
     switch (frame) {
     case 5: log::info("hub: started in the Hub {}, {} template(s)", m_showHub, templates.size()); break;
     case 6: {
@@ -780,10 +790,23 @@ void EditorApp::debugHub(u64 frame) {
         break;
     }
     case 10: {
-        const std::string error = createProject(templates[1], false, "Showcase Copy", where);
+        const std::string error = createProject(byName("3D Showcase"), false, "Showcase Copy", where);
         report(error.empty() ? "3D Showcase template" : error.c_str());
-        const std::string again = createProject(templates[1], false, "Showcase Copy", where);
+        const std::string again = createProject(byName("3D Showcase"), false, "Showcase Copy", where);
         log::info("hub: creating it twice -> '{}'", again);
+        break;
+    }
+    case 12: { // the C# platformer (D-063): the Sandbox with the PlatformerCS overlay
+        const std::string error = createProject(byName("2D Platformer (C#)"), false, "Platformer CS", where);
+        report(error.empty() ? "2D Platformer (C#) template" : error.c_str());
+        if (!m_project) break;
+        const fs::path scripts = m_project->root / "Assets" / "Scripts";
+        usize csharp = 0;
+        for (const scene::EntityId e : m_scene.all()) csharp += m_scene.has<scene::CSharpScript>(e);
+        std::string classes;
+        for (const auto& c : m_ctx.csharpClasses) classes += c.name + " ";
+        log::info("hub: C# template: player.lua {}, PlayerController.cs {}, objects with a C# Script {}, classes [{}]",
+                  fs::exists(scripts / "player.lua"), fs::exists(scripts / "PlayerController.cs"), csharp, classes);
         break;
     }
     default: break;

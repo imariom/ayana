@@ -69,6 +69,11 @@ window): `tools/linux/build-and-test.sh`.
 `Scenes/Showcase3D.scene` shows the 3D side: a PBR cube and sphere and glTF models (File > Open Scene, or
 double-click it in Assets). The scripting API is documented in [docs/SCRIPTING.md](docs/SCRIPTING.md).
 
+
+The same game in **C#**: the Project Hub's "2D Platformer (C#)" template (`samples/PlatformerCS`) has its gameplay
+in `Assets/Scripts/*.cs` (`PlayerController`, `CoinPickup`, `Slime`, `Goal`, `CameraFollow`, `Hud`). It needs an
+editor built with the .NET SDK, and it plays exactly like the Lua version (the `platformer_cs` test checks).
+
 ## Editor basics
 
 * **Project Hub:** where the editor starts. Recent projects (search, sort, ⋮ for Show in Finder / Remove), **New

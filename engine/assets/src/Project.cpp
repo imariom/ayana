@@ -108,7 +108,8 @@ std::string copyProjectFolder(const std::filesystem::path& from, const std::file
     auto it = fs::recursive_directory_iterator(from, fs::directory_options::skip_permission_denied, ec);
     for (; !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
         const fs::path& p = it->path();
-        if (p.filename().string().starts_with('.')) { // .git, .DS_Store, editor caches
+        const bool library = it.depth() == 0 && p.filename() == "Library"; // the editor's per-machine cache
+        if (p.filename().string().starts_with('.') || library) { // .git, .DS_Store, editor caches
             if (it->is_directory(ec)) it.disable_recursion_pending();
             continue;
         }
@@ -123,6 +124,36 @@ std::string copyProjectFolder(const std::filesystem::path& from, const std::file
     project->name = name;
     project->engineVersion = engineVersion;
     return saveProject(*project) ? std::string() : "can't write project.ayana";
+}
+
+std::string applyProjectOverlay(const std::filesystem::path& overlay, const std::filesystem::path& to) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    if (!fs::is_directory(overlay, ec)) return "the template overlay is missing";
+    auto it = fs::recursive_directory_iterator(overlay, fs::directory_options::skip_permission_denied, ec);
+    for (; !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+        const fs::path& p = it->path();
+        if (p.filename().string().starts_with('.')) {
+            if (it->is_directory(ec)) it.disable_recursion_pending();
+            continue;
+        }
+        const fs::path rel = fs::relative(p, overlay, ec);
+        if (rel == "remove.txt") continue;
+        const fs::path target = to / rel;
+        if (it->is_directory(ec)) fs::create_directories(target, ec);
+        else fs::copy_file(p, target, fs::copy_options::overwrite_existing, ec);
+        if (ec) return ec.message();
+    }
+    if (ec) return ec.message();
+    std::ifstream list(overlay / "remove.txt");
+    std::string line;
+    while (std::getline(list, line)) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        if (line.empty() || line[0] == '#') continue;
+        fs::remove_all(to / line, ec);
+        fs::remove(fs::path(to / line) += ".meta", ec);
+    }
+    return {};
 }
 
 int compareVersions(std::string_view a, std::string_view b) {

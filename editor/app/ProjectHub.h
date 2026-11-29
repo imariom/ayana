@@ -20,6 +20,7 @@ struct HubTemplate {
     std::filesystem::path source;      // a project folder to copy (empty for the Empty Project)
     std::string startScene;            // overrides the source's start scene
     std::filesystem::path thumbnail;   // card image (none: the dashed box)
+    std::filesystem::path overlay;     // applied over the copy (assets::applyProjectOverlay; D-063)
 };
 
 struct HubState {

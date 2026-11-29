@@ -1,0 +1,7 @@
+# Paths removed from the Sandbox copy when the 2D Platformer (C#) template is created (with their .meta)
+Assets/Scripts/camera.lua
+Assets/Scripts/coin.lua
+Assets/Scripts/goal.lua
+Assets/Scripts/hud.lua
+Assets/Scripts/player.lua
+Assets/Scripts/slime.lua

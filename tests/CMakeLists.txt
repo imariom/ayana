@@ -114,6 +114,15 @@ if(TARGET ayana_dotnet)
         set_tests_properties(playtest_csharp PROPERTIES TIMEOUT 120 FIXTURES_REQUIRED csharp_project)
         # NativeAOT (D-059): verified on macOS and Linux (Windows: with packaging, M5). The first run downloads the
         # ILCompiler package from NuGet.
+        # The C# platformer template plays exactly like the Lua Sandbox (D-063); NativeAOT too where it's tested.
+        set(_aot_flag "")
+        if(NOT WIN32)
+            set(_aot_flag "--aot")
+        endif()
+        add_test(NAME platformer_cs
+            COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/playtest/test_platformer_cs.py
+                    $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR} ${_aot_flag})
+        set_tests_properties(platformer_cs PROPERTIES TIMEOUT 900)
         if(NOT WIN32)
             add_test(NAME playtest_csharp_aot
                 COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/playtest/test_playtest_csharp.py

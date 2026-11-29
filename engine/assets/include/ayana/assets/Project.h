@@ -44,6 +44,11 @@ bool saveProject(const Project& project);
 std::string copyProjectFolder(const std::filesystem::path& from, const std::filesystem::path& to,
                               const std::string& name, const std::string& engineVersion);
 
+// A template overlay (D-063): copies every file under `overlay` into the project at `to` (replacing what's there),
+// then deletes the project paths listed in `overlay`/remove.txt (one per line, '#' comments) with their .meta
+// sidecars. remove.txt itself isn't copied. Empty on success.
+std::string applyProjectOverlay(const std::filesystem::path& overlay, const std::filesystem::path& to);
+
 // "0.1.0" < "0.10.0": compares dotted numbers. -1, 0 or 1.
 int compareVersions(std::string_view a, std::string_view b);
 

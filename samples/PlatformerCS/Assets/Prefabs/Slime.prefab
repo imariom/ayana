@@ -1,0 +1,52 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+ayana-scene 2
+name "Slime (1)"
+
+entity 72fb60aa790042a38635d0d84372c7da {
+  EntityInfo {
+    name "Slime (1)"
+    tag "Enemy"
+    active true
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @1595972e9f9849c08a0611bed3c7bb5d "Textures/slime.png"
+    columns 2
+    rows 1
+    firstFrame 0
+    frameCount 2
+    fps 3
+    color (1 1 1 1)
+    order 9
+    flipX false
+    pixelsPerUnit 16
+  }
+  RigidBody2D {
+    enabled true
+    type Dynamic
+    gravityScale 1
+    linearDamping 0
+    fixedRotation true
+  }
+  Collider2D {
+    enabled true
+    shape Box
+    size (0.8 0.55)
+    radius 0.5
+    offset (0 -0.2)
+    friction 0.6
+    restitution 0
+    density 1
+    sensor false
+  }
+  CSharpScript {
+    className "Slime"
+    enabled true
+    properties []
+  }
+}
