@@ -43,4 +43,8 @@ private:
     char m_search[128] = {};
 };
 
+// Icon and color for an asset type (shared with the command palette).
+const char* assetTypeIcon(assets::AssetType type);
+ImU32 assetTypeColor(assets::AssetType type);
+
 } // namespace ayana::editor

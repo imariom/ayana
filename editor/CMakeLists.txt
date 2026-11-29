@@ -23,6 +23,7 @@ add_executable(ayana-editor
     app/Fonts.cpp
     app/ImGuiBackend.cpp
     app/ImGuiRenderer.cpp
+    app/CommandPalette.cpp
     app/Layouts.cpp
     app/ProjectHub.cpp
     app/SceneFiles.cpp

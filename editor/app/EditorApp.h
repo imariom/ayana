@@ -16,6 +16,7 @@
 #include <ayana/render/TextureCache.h>
 #include <ayana/rhi/Device.h>
 #include "EditorCommands.h"
+#include "CommandPalette.h"
 #include "ProjectHub.h"
 #include "Layouts.h"
 
@@ -68,6 +69,7 @@ struct EditorOptions {
     bool debugEdit = false;              // --debug-edit: scripted picking, gizmo drags, undo, edit commands
     bool debugPlatformer = false;        // --debug-platformer: play Main.scene with scripted input and Lua checks
     bool debugAssets = false;            // --debug-assets: new folder, rename, new scene, open (use a project copy)
+    bool debugPalette = false;           // --debug-palette: searches, runs a command, stays open (screenshots)
     bool debugPrefab = false;            // --debug-prefab: apply, revert, create, instantiate (use a project copy)
     bool debugSceneIo = false;           // --debug-scene-io: edit, save to a temp file, reopen, compare
     bool debugLayouts = false;           // --debug-layouts: panel toggles, presets, save / load a layout
@@ -114,6 +116,10 @@ private:
     void drawPlayBanner();
     void drawPlayFrame();
     void openProject(); // at startup: --project, the default project, or the Hub
+    // Command palette (CommandPalette.cpp, D-039).
+    void openPalette(int filter = 0);
+    void drawPalette();
+    std::vector<PaletteEntry> paletteEntries(std::string_view query, int filter);
     // Project Hub (ProjectHub.cpp, D-038).
     void drawHub();
     void drawHubNewProject(const std::vector<HubTemplate>& templates);
@@ -134,6 +140,7 @@ private:
     void debugPlay(u64 frame);
     void debugEdit(u64 frame);
     void debugPrefab(u64 frame);
+    void debugPalette(u64 frame);
     void debugHub(u64 frame);
     void debugLayouts(u64 frame);
     void debugSceneIo(u64 frame);
@@ -174,6 +181,7 @@ private:
     std::unique_ptr<ImGuiBackend> m_imgui;
     std::optional<assets::Project> m_project;
     bool m_showHub = false;
+    PaletteState m_palette;
     HubState m_hub;
     assets::RecentProjects m_recent{{}}; // its file is set once the settings folder is known
     assets::AssetDatabase m_assets;

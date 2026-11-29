@@ -62,6 +62,9 @@ double-click it in Assets). The scripting API is documented in [docs/SCRIPTING.m
   Project Hub, or the project menu in the top bar, comes back to it.
 * **Top bar:** project / scene switcher, 3D | 2D, Play · Pause · Step, run target, search (⌘K), and the
   left / bottom / right panel toggles (⌘1–3). On macOS the menus are in the system menu bar.
+* **Command palette (⌘K / Ctrl+K, or click Search):** one search over every menu command (with its shortcut),
+  scene objects (select and frame), assets (scenes and prefabs open) and the docs. Start with `>` `@` `#` `?`
+  (or press Tab) to search only commands, objects, assets or docs; ↑ ↓ and Enter run.
 * **Selection:** click to select; **⌘/Ctrl-click** adds or removes, **Shift-click** in the Hierarchy selects a
   range. Delete, duplicate, copy / paste, the move gizmo and Inspector edits apply to every selected object.
 * **Scene view:** **Q W E R** = select, move, rotate, scale gizmos; **F** frames the

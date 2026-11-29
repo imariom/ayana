@@ -92,7 +92,7 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                  later("Select All", "Mod+A"),
                  item("Frame Selected", "F", [this] { frameSelected(); }, withSelection),
                  item("Find in Scene...", "Mod+F", [this] { m_ctx.findRequest = true; }, editing),
-                 item("Search...", "Mod+K", [this] { m_focusSearch = true; })}));
+                 item("Search...", "Mod+K", [this] { openPalette(); })}));
     // Assets
     auto haveProject = [this] { return m_assets.isOpen(); };
     auto haveSelection = [this] { return m_assets.isOpen() && !m_ctx.selectedAsset.empty(); };

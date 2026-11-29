@@ -750,3 +750,34 @@ Mockup 02, drawn by the editor itself (one app, one window): `EditorApp` shows t
   (start scene, entities, 2D/3D camera) and refuses a second project in the same folder; Hub screenshots in
   both themes.
 
+## D-039 The command palette (2026-11-29, M2 step 13)
+
+Mockup 03 / STYLE.md section 6 (`editor/app/CommandPalette.cpp`).
+* **Opening it:** Cmd/Ctrl K (Edit > Search), clicking the top bar's search field (text typed there carries
+  over) or, in the narrow top bar, the search icon.
+* **What it searches** (built when needed, nothing to register):
+  * **Commands:** every enabled action in the menu model (`m_menus`), so anything added to a menu is in the
+    palette with its shortcut. The detail is the menu path ("View › Layout"), which is searched too.
+  * **Scene objects:** shown with their parent path; running one selects it and frames it.
+  * **Assets:** scenes and prefabs open; the rest is selected in the Assets panel, which is brought forward.
+  * **Docs:** the Markdown files in `docs/` and the README (titles from the first heading); they open in the
+    system viewer.
+* **Matching:** `ayana::fuzzyMatch` (core, unit-tested) is an in-order subsequence match, case-insensitive.
+  Its score favours prefixes, word starts (camel case too), consecutive runs and shorter texts, and it
+  returns the matched positions, which the rows draw in semibold. Commands run from the palette rank
+  higher (the footer shows the recent ones).
+* **Filters:** the chips All, > Commands, @ Scene objects, # Assets and ? Docs. A leading `>` `@` `#` `?` in
+  the query selects the filter too, and Tab / Shift+Tab cycles. "All" shows the best five per group; a
+  filter shows up to 40.
+* **Keys:** ↑ ↓ (wrapping) and Enter; hovering moves the active row and a click runs it. Esc or a click on
+  the dimmed editor closes it.
+* **Look:**
+  * The card is 620 px wide, 86 px from the top, with a 50 px search row, the filter chips, group headers,
+    36 px rows and 24 px icon tiles (accent tile for Play, "LUA" for scripts).
+  * The active row has a 2 px accent bar, matched letters are bold, shortcuts are drawn as keycaps, and the
+    footer shows key hints and the recent commands.
+  * The palette is one full-screen window: the dim (the `shadow` token: .6 dark, .22 light), a large soft
+    shadow and the card. A separate dim window ended up behind docked panels.
+* The mockup's "Play on Device · <console devkit>" row isn't there: device targets are M5 and console names
+  stay out of this repo; "Play From Camera" arrives with step 15.
+

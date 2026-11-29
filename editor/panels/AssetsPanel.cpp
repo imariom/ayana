@@ -53,33 +53,6 @@ std::string humanSize(u64 bytes) {
     return std::format("{:.1f} MB", static_cast<double>(bytes) / (1024.0 * 1024.0));
 }
 
-const char* typeIcon(AssetType t) {
-    switch (t) {
-    case AssetType::Folder: return icons::kFolder;
-    case AssetType::Texture: return icons::kSquare;
-    case AssetType::Model: return icons::kBox;
-    case AssetType::Script: return icons::kFileCode;
-    case AssetType::Audio: return icons::kVolume;
-    case AssetType::Scene: return icons::kCuboid;
-    case AssetType::Prefab: return icons::kBox;
-    case AssetType::Shader: return icons::kSparkles;
-    case AssetType::Unknown: return icons::kFile;
-    }
-    return icons::kFile;
-}
-
-ImU32 typeColor(AssetType t) {
-    const ThemeColors& c = colors();
-    switch (t) {
-    case AssetType::Folder: return c.iconFolder.u32();
-    case AssetType::Script: return c.iconLua.u32();
-    case AssetType::Scene: return c.iconFolderScene.u32();
-    case AssetType::Prefab: return c.accent.u32();
-    case AssetType::Audio: return c.iconLight.u32();
-    case AssetType::Shader: return c.iconCpp.u32();
-    default: return c.iconDefault.u32();
-    }
-}
 
 // Thumbnail content inside [min, max].
 void drawAssetThumbnail(ImDrawList* dl, EditorContext& ctx, const AssetInfo& a, ImVec2 min, ImVec2 max) {
@@ -109,7 +82,7 @@ void drawAssetThumbnail(ImDrawList* dl, EditorContext& ctx, const AssetInfo& a, 
                      colors().iconLua.u32(), "Lua");
         return;
     }
-    ui::drawIcon(dl, typeIcon(a.type), center, s * (a.type == AssetType::Folder ? 0.42f : 0.38f), typeColor(a.type));
+    ui::drawIcon(dl, assetTypeIcon(a.type), center, s * (a.type == AssetType::Folder ? 0.42f : 0.38f), assetTypeColor(a.type));
     (void)m;
 }
 
@@ -164,6 +137,34 @@ bool tile(const char* id, float tileSize, bool selected, const std::string& name
 }
 
 } // namespace
+
+const char* assetTypeIcon(assets::AssetType t) {
+    switch (t) {
+    case AssetType::Folder: return icons::kFolder;
+    case AssetType::Texture: return icons::kSquare;
+    case AssetType::Model: return icons::kBox;
+    case AssetType::Script: return icons::kFileCode;
+    case AssetType::Audio: return icons::kVolume;
+    case AssetType::Scene: return icons::kCuboid;
+    case AssetType::Prefab: return icons::kBox;
+    case AssetType::Shader: return icons::kSparkles;
+    case AssetType::Unknown: return icons::kFile;
+    }
+    return icons::kFile;
+}
+
+ImU32 assetTypeColor(assets::AssetType t) {
+    const ThemeColors& c = colors();
+    switch (t) {
+    case AssetType::Folder: return c.iconFolder.u32();
+    case AssetType::Script: return c.iconLua.u32();
+    case AssetType::Scene: return c.iconFolderScene.u32();
+    case AssetType::Prefab: return c.accent.u32();
+    case AssetType::Audio: return c.iconLight.u32();
+    case AssetType::Shader: return c.iconCpp.u32();
+    default: return c.iconDefault.u32();
+    }
+}
 
 AssetsPanel::AssetsPanel() : Panel("Assets", "Assets", icons::kFolder) {}
 
@@ -356,7 +357,7 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
             if (sel) dl->AddRectFilled(p, {p.x + w, p.y + rh}, c.bgSelected.u32(), m.radiusInput);
             else if (hovered) dl->AddRectFilled(p, {p.x + w, p.y + rh}, c.bgHover.u32(), m.radiusInput);
             const float cy = p.y + rh * 0.5f;
-            ui::drawIcon(dl, typeIcon(a->type), {p.x + 14.0f, cy}, m.iconSize, typeColor(a->type));
+            ui::drawIcon(dl, assetTypeIcon(a->type), {p.x + 14.0f, cy}, m.iconSize, assetTypeColor(a->type));
             const std::string label = m_search[0] ? a->path : a->name + (a->extension.empty() ? "" : "." + a->extension);
             const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi + 0.5f, label);
             ui::drawText(dl, fonts().regular, m.fontUi + 0.5f, {p.x + 30.0f, IM_ROUND(cy - ts.y * 0.5f)},

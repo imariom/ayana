@@ -257,26 +257,25 @@ void EditorApp::drawTopBar() {
         const char* keycap = mac ? "⌘K" : "Ctrl K";
         if (narrow) {
             ImGui::SetCursorScreenPos({right - ctrlH, ctrlY});
-            if (barIconButton("##searchIcon", icons::kSearch, mac ? "Search (⌘K)" : "Search (Ctrl+K)") || m_focusSearch) {
-                ImGui::OpenPopup("##searchPopup");
-            }
+            if (barIconButton("##searchIcon", icons::kSearch, mac ? "Search (⌘K)" : "Search (Ctrl+K)") || m_focusSearch)
+                openPalette();
             lastItem();
             m_searchRect = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
             right -= ctrlH + 10.0f;
-            ImGui::SetNextWindowPos({right + ctrlH + 10.0f, o.y + barH + 4.0f}, ImGuiCond_Always, {1.0f, 0.0f});
-            if (ImGui::BeginPopup("##searchPopup")) {
-                if (m_focusSearch || ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-                ui::searchField("##globalsearchPopup", m_search, sizeof(m_search), "Search", m.searchWidth, ctrlH, keycap);
-                ImGui::EndPopup();
-            }
         } else {
             const float w = compact ? m.searchWidthCompact : m.searchWidth;
             ImGui::SetCursorScreenPos({right - w, ctrlY});
-            if (m_focusSearch) ImGui::SetKeyboardFocusHere();
             ui::searchField("##globalsearch", m_search, sizeof(m_search), "Search", w, ctrlH, keycap);
             lastItem();
             m_searchRect = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
             if (GImGui->ActiveId == ImGui::GetID("##globalsearch")) m_searchActivated = true;
+            // The field opens the command palette (D-039); text typed before it opened carries over.
+            if (ImGui::IsItemActivated() || m_focusSearch) {
+                openPalette();
+                std::snprintf(m_palette.query, sizeof(m_palette.query), "%s", m_search);
+                m_search[0] = 0;
+                ImGui::ClearActiveID();
+            }
             right -= w + 12.0f;
         }
         m_focusSearch = false;
