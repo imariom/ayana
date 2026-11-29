@@ -1,6 +1,7 @@
 #include "EditorApp.h"
 
 #include "../panels/AssetsPanel.h"
+#include "../panels/FileSystemPanel.h"
 #include "../panels/ConsolePanel.h"
 #include "../panels/HistoryPanel.h"
 #include "../panels/GamePanel.h"
@@ -87,6 +88,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-file-undo") o.debugFileUndo = true;
         else if (a == "--debug-csharp") o.debugCSharp = true;
         else if (a == "--debug-debugger") o.debugDebugger = true;
+        else if (a == "--debug-filesystem") o.debugFileSystem = true;
         else if (a == "--debug-hotreload") o.debugHotReload = true;
         else if (a == "--debug-cpp") o.debugCpp = true;
         else if (a == "--debug-cpp-hotreload") o.debugCppHotReload = true;
@@ -112,7 +114,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
     // user's settings: their clicks and output must not depend on (or change) them.
     const bool scripted = o.debugFloating || o.debugClickSearch || o.debugPaint || o.debugDragSplitter ||
                           o.debugDockSizes || o.debugPlay || o.debugEdit || o.debugPlatformer || o.debugAssets ||
-                          o.debugSceneIo || o.debugPrefab || o.debugPalette || o.debugConsole || o.debugReload || o.debugFileUndo || o.debugCSharp || o.debugDebugger || o.debugHotReload || o.debugCpp || o.debugCppHotReload || o.debugScriptsUi || !o.debugHubDir.empty() || o.debugLayouts || !o.debugChromePath.empty();
+                          o.debugSceneIo || o.debugPrefab || o.debugPalette || o.debugConsole || o.debugReload || o.debugFileUndo || o.debugCSharp || o.debugDebugger || o.debugFileSystem || o.debugHotReload || o.debugCpp || o.debugCppHotReload || o.debugScriptsUi || !o.debugHubDir.empty() || o.debugLayouts || !o.debugChromePath.empty();
     if (!o.screenshotPath.empty() || scripted) o.defaultLayout = true;
     return o;
 }
@@ -262,6 +264,8 @@ bool EditorApp::init() {
     m_ctx.requestQuit = [this] { requestQuit(); };
     m_ctx.openSceneAsset = [this](const std::string& asset) { openScene(m_assets.absolutePath(asset).string()); };
     m_ctx.openDiagnostic = [this](const Diagnostic& d) { openDiagnostic(d); };
+    m_ctx.openFile = [this](const std::string& path) { openFile(path); };
+    m_ctx.revealFile = [this](const std::string& path) { m_platform->revealInFileManager(path); };
     m_ctx.events = &m_bus;
     m_ctx.compileCSharp = [this] { compileCSharp(true); };
     // Undo / redo restored a file: the project settings are re-read (D-052); prefabs and other assets
@@ -303,6 +307,7 @@ bool EditorApp::init() {
                                                          SizeLimits{{360.0f, 260.0f}, {FLT_MAX, FLT_MAX}}));
     m_panels.push_back(std::make_unique<InspectorPanel>());
     m_panels.push_back(std::make_unique<AssetsPanel>());
+    m_panels.push_back(std::make_unique<FileSystemPanel>());
     m_panels.push_back(std::make_unique<TilePalettePanel>());
     m_panels.push_back(std::make_unique<ConsolePanel>());
     m_consolePanel = static_cast<ConsolePanel*>(m_panels.back().get());
@@ -752,6 +757,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugFileUndo) debugFileUndo(m_timer.frameIndex());
     if (m_options.debugCSharp) debugCSharp(m_timer.frameIndex());
     if (m_options.debugDebugger) debugDebugger(m_timer.frameIndex());
+    if (m_options.debugFileSystem) debugFileSystem(m_timer.frameIndex());
     if (m_options.debugHotReload) debugHotReload(m_timer.frameIndex());
     if (m_options.debugCpp) debugCpp(m_timer.frameIndex());
     if (m_options.debugCppHotReload) debugCppHotReload(m_timer.frameIndex());

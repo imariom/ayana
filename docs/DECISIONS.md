@@ -1656,3 +1656,29 @@ the editor in Play mode (C# runs in its hosted .NET runtime, C++ modules are loa
 * **Assets > Open C# Project** writes `Library/Game/Game.csproj` and opens it with the script editor's program:
   the project folder for VS Code-style editors (`code`, `code-insiders`, `codium`, `cursor`), the `.csproj` for
   others (Rider, Visual Studio), the system's handler when no script editor is set.
+
+## D-066 The FileSystem panel (2026-11-29, after M3)
+
+The Assets panel shows the asset database, so C++ sources (`Source/`, a CMake project, not assets: D-060),
+`project.ayana` and the editor's `Library/` were invisible in the editor; New C++ Behaviour seemed to create
+nothing. The **FileSystem** panel (like Godot's FileSystem dock) shows the project folder as it is on disk.
+
+* **A tree, read lazily:** a folder is listed when it's expanded and re-read once a second while shown, so a
+  large `Library/` costs nothing until opened. Folders first, then files, case-insensitive. `Library/` is drawn
+  faint (a per-machine cache). The filter searches every name below the root except `Library/` (capped at 400).
+* **Hidden by default:** `.meta` sidecars, dotfiles and OS clutter; the header's eye shows them.
+* **Icons** by type, all from theme tokens: the language label in its color for code (C#, C++, H, Lua, as the
+  Assets tiles do), the Assets panel's icon and color for scenes, prefabs, audio, models and shaders, then
+  images, build files (CMake, csproj), data (JSON, YAML), text, binaries and archives.
+* **Opening:** scenes and prefabs under `Assets/` open in the editor; code, text and build files in the script
+  editor from Preferences > External Tools; images in the image editor; everything else (or with no tool set)
+  in the system's default app. The context menu adds Show in Finder / Explorer, Copy Path, Copy Relative Path.
+* **Not a file manager (yet):** no rename, move, delete or drag and drop; those stay in the Assets panel, where
+  they are undoable (D-052).
+* **Layouts:** a tab next to Assets in every preset; saved layouts that predate it put it next to Assets too.
+* **New C++ Behaviour** brings the panel forward with the new `Source/<Name>.cpp` selected.
+* Checked by `--debug-filesystem` (on a project copy).
+
+Also: `managed/Directory.Build.props` now excludes `obj/` and `bin/` from compilation. An IDE building the managed
+projects writes them next to the sources, and the CMake build then compiled their generated assembly
+attributes twice (CS0579).

@@ -11,5 +11,8 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Deterministic>true</Deterministic>
     <BaseIntermediateOutputPath Condition="'$(AyanaObjDir)' != ''">$(AyanaObjDir)/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+    <!-- An IDE build (no AyanaObjDir) writes obj/ and bin/ next to the sources: never compile those files in the
+         CMake build, or their generated assembly attributes are duplicated (CS0579). -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**</DefaultItemExcludes>
   </PropertyGroup>
 </Project>

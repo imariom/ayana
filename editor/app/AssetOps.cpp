@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <iterator>
+#include <string_view>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -231,6 +233,37 @@ void EditorApp::openDiagnostic(const Diagnostic& d) {
     if (!m_prefs.scriptEditor.empty()) {
         if (!runExternalTool(m_prefs.scriptEditor, file.string(), d.line, d.column))
             log::error("Couldn't run: {}", m_prefs.scriptEditor);
+        return;
+    }
+    if (!m_platform->openUrl("file://" + file.string())) log::error("Couldn't open {}", file.string());
+}
+
+// The FileSystem panel's double-click. Scenes and prefabs under Assets/ open in the editor; code, text and
+// build files go to the script editor (Preferences > External Tools), images to the image editor; anything
+// else (and everything without a configured tool) to the system's default app.
+void EditorApp::openFile(const std::string& absolutePath) {
+    const fs::path file = absolutePath;
+    std::string ext = file.extension().string();
+    for (char& ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    if ((ext == ".scene" || ext == ".prefab") && m_assets.isOpen()) {
+        std::error_code ec;
+        const fs::path rel = fs::relative(file, m_assets.root(), ec);
+        if (!ec && !rel.empty() && *rel.begin() != "..") {
+            openScene(file.string());
+            return;
+        }
+    }
+    static constexpr std::string_view kText[] = {".cs", ".lua", ".luau", ".cpp", ".cc", ".cxx", ".c", ".h", ".hpp",
+                                                 ".hh", ".hxx", ".inl", ".mm", ".json", ".txt", ".md", ".cmake",
+                                                 ".csproj", ".props", ".targets", ".sln", ".ayana", ".slang", ".hlsl",
+                                                 ".glsl", ".metal", ".xml", ".yaml", ".yml", ".toml", ".log", ".csv",
+                                                 ".gitignore", ".editorconfig"};
+    const bool text = std::find(std::begin(kText), std::end(kText), ext) != std::end(kText) ||
+                      file.filename() == "CMakeLists.txt" || file.filename().string().front() == '.';
+    const bool image = ext == ".png" || ext == ".jpg" || ext == ".jpeg";
+    const std::string& tool = text ? m_prefs.scriptEditor : image ? m_prefs.imageEditor : std::string();
+    if (!tool.empty()) {
+        if (!runExternalTool(tool, file.string(), 1, 1)) log::error("Couldn't run: {}", tool);
         return;
     }
     if (!m_platform->openUrl("file://" + file.string())) log::error("Couldn't open {}", file.string());

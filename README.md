@@ -107,6 +107,11 @@ editor built with the .NET SDK, and it plays exactly like the Lua version (the `
   Double-click a prefab to edit it like a scene. The Sandbox's coins and slimes are prefab instances.
 * **Assets:** drag textures, models, sounds, prefabs and scripts onto the Scene view, the Hierarchy or Inspector fields;
   right-click for Import, Rename, Delete, New Folder / Scene / Script, Show in Finder.
+* **FileSystem** (next to Assets): the whole project folder as it is on disk, with an icon for each file type:
+  `Assets/`, `Source/` (C++ modules), `project.ayana`, `Library/` (the editor's cache, shown faint). Double-click
+  opens a file (scenes in the editor, code in your script editor); right-click for Show in Finder and Copy Path.
+  `.meta` files and dotfiles are hidden unless the eye in its header is on. New C++ Behaviour selects the new
+  file here, since `Source/` isn't an asset folder.
 * **Files:** File > New / Open / Save / Save As (⌘N, ⌘O, ⌘S). Undo / Redo (⌘Z, ⇧⌘Z) cover all scene edits;
   the **History** panel (next to the Console) lists every step and jumps to any of them.
 * **Layouts:** View > Layout: Default, 2D, Animation, Scripting, Profiling (⌥1–5), or save your own.

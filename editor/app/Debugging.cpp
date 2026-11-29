@@ -17,6 +17,7 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <algorithm>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -221,6 +222,40 @@ void EditorApp::debugDebugger(u64 frame) {
     } else if (frame == 30) {
         log::info("debugger: started waiting {} instances {}", m_ctx.waitingForDebugger, instances());
         stop();
+    }
+}
+
+} // namespace ayana::editor
+
+#include "../panels/FileSystemPanel.h"
+
+namespace ayana::editor {
+
+// --debug-filesystem (on a project copy: it adds Source/): New C++ Behaviour brings the FileSystem panel forward
+// with Source/<Name>.cpp selected and visible; the filter finds it; project.ayana and Assets/ are listed; .meta
+// sidecars are hidden. The last frame shows the revealed file (for a screenshot).
+void EditorApp::debugFileSystem(u64 frame) {
+    FileSystemPanel* panel = nullptr;
+    for (auto& p : m_panels)
+        if (auto* f = dynamic_cast<FileSystemPanel*>(p.get())) panel = f;
+    if (!panel) return;
+    const auto has = [panel](std::string_view rel) {
+        const auto& rows = panel->visibleRows();
+        return std::find(rows.begin(), rows.end(), rel) != rows.end();
+    };
+    const auto anyMeta = [panel] {
+        for (const std::string& r : panel->visibleRows())
+            if (r.size() > 5 && r.ends_with(".meta")) return true;
+        return false;
+    };
+    if (frame == 5) {
+        log::info("filesystem: open {} rows {} project.ayana {} Assets {} .meta shown {}", panel->open,
+                  panel->visibleRows().size(), has("project.ayana"), has("Assets"), anyMeta());
+        const std::string name = createCppBehaviour("Lantern");
+        log::info("filesystem: created Source/{}.cpp", name);
+    } else if (frame == 12) {
+        log::info("filesystem: after New C++ Behaviour: selected '{}' visible {} Source expanded {} focused {}",
+                  panel->selected(), has(panel->selected()), has("Source/CMakeLists.txt"), panel->tabSelected());
     }
 }
 

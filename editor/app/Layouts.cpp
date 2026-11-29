@@ -141,32 +141,32 @@ Layout builtinLayout(const std::string& name) {
         // Tile painting: the Tile Palette under the Hierarchy, Assets and Console below.
         auto left = split(ImGuiAxis_Y, S::Ratio, 0.48f, leaf({"Hierarchy"}), leaf({"TilePalette"}));
         auto top = split(ImGuiAxis_X, S::First, 280.0f, std::move(left), viewport());
-        auto bottom = split(ImGuiAxis_X, S::Ratio, 0.64f, leaf({"Assets"}), leaf({"Console", "History", "Profiler"}));
+        auto bottom = split(ImGuiAxis_X, S::Ratio, 0.64f, leaf({"Assets", "FileSystem"}), leaf({"Console", "History", "Profiler"}));
         root = split(ImGuiAxis_X, S::Second, 320.0f, split(ImGuiAxis_Y, S::Second, 220.0f, std::move(top), std::move(bottom)),
                      leaf({"Inspector"}));
     } else if (name == "Animation") {
         // A tall Animation timeline under the viewport.
         auto top = split(ImGuiAxis_X, S::First, 260.0f, leaf({"Hierarchy"}), leaf({"Scene", "Game"}, true));
-        auto bottom = split(ImGuiAxis_X, S::Ratio, 0.72f, leaf({"Animation", "Assets", "TilePalette"}),
+        auto bottom = split(ImGuiAxis_X, S::Ratio, 0.72f, leaf({"Animation", "Assets", "FileSystem", "TilePalette"}),
                             leaf({"Console", "History", "Profiler"}));
         root = split(ImGuiAxis_X, S::Second, 320.0f, split(ImGuiAxis_Y, S::Second, 340.0f, std::move(top), std::move(bottom)),
                      leaf({"Inspector"}));
     } else if (name == "Scripting") {
         // Assets (scripts) under the Hierarchy, a tall Console under the viewport.
-        auto left = split(ImGuiAxis_Y, S::Ratio, 0.45f, leaf({"Hierarchy"}), leaf({"Assets", "TilePalette"}));
+        auto left = split(ImGuiAxis_Y, S::Ratio, 0.45f, leaf({"Hierarchy"}), leaf({"Assets", "FileSystem", "TilePalette"}));
         auto center = split(ImGuiAxis_Y, S::Second, 320.0f, viewport(), leaf({"Console", "History", "Profiler"}));
         root = split(ImGuiAxis_X, S::Second, 320.0f, split(ImGuiAxis_X, S::First, 280.0f, std::move(left), std::move(center)),
                      leaf({"Inspector"}));
     } else if (name == "Profiling") {
         // The Profiler across the bottom, wide.
         auto top = split(ImGuiAxis_X, S::First, 260.0f, leaf({"Hierarchy"}), viewport());
-        auto bottom = split(ImGuiAxis_X, S::Ratio, 0.7f, leaf({"Profiler", "Assets", "TilePalette"}), leaf({"Console", "History"}));
+        auto bottom = split(ImGuiAxis_X, S::Ratio, 0.7f, leaf({"Profiler", "Assets", "FileSystem", "TilePalette"}), leaf({"Console", "History"}));
         root = split(ImGuiAxis_X, S::Second, 320.0f, split(ImGuiAxis_Y, S::Second, 360.0f, std::move(top), std::move(bottom)),
                      leaf({"Inspector"}));
     } else { // Default (mockup 01)
         l.name = "Default";
         auto top = split(ImGuiAxis_X, S::First, 260.0f, leaf({"Hierarchy"}), viewport());
-        auto bottom = split(ImGuiAxis_X, S::Ratio, 0.64f, leaf({"Assets", "TilePalette"}), leaf({"Console", "History", "Profiler"}));
+        auto bottom = split(ImGuiAxis_X, S::Ratio, 0.64f, leaf({"Assets", "FileSystem", "TilePalette"}), leaf({"Console", "History", "Profiler"}));
         root = split(ImGuiAxis_X, S::Second, 320.0f, split(ImGuiAxis_Y, S::Second, 240.0f, std::move(top), std::move(bottom)),
                      leaf({"Inspector"}));
     }
@@ -255,9 +255,10 @@ Layout captureLayout(ImGuiID dockspace, const std::vector<std::string>& closedPa
 
 namespace {
 
-void buildNode(const LayoutNode& n, ImGuiID id, ImVec2 size, ImGuiID& centralId) {
+void buildNode(const LayoutNode& n, ImGuiID id, ImVec2 size, ImGuiID& centralId, ImGuiID& assetsId) {
     if (!n.split) {
         if (n.central) centralId = id;
+        if (std::find(n.panels.begin(), n.panels.end(), "Assets") != n.panels.end()) assetsId = id;
         for (const std::string& p : n.panels) ImGui::DockBuilderDockWindow(("###" + p).c_str(), id);
         if (!n.selected.empty())
             if (ImGuiDockNode* node = ImGui::DockBuilderGetNode(id))
@@ -283,8 +284,8 @@ void buildNode(const LayoutNode& n, ImGuiID id, ImVec2 size, ImGuiID& centralId)
     ImVec2 sa = size, sb = size;
     (xAxis ? sa.x : sa.y) = firstSize;
     (xAxis ? sb.x : sb.y) = total - firstSize;
-    buildNode(*n.first, a, sa, centralId);
-    buildNode(*n.second, b, sb, centralId);
+    buildNode(*n.first, a, sa, centralId, assetsId);
+    buildNode(*n.second, b, sb, centralId, assetsId);
 }
 
 void collectPanels(const LayoutNode& n, std::vector<std::string>& out) {
@@ -302,14 +303,15 @@ void applyLayout(const Layout& layout, ImGuiID dockspace, ImVec2 size, const std
     ImGui::DockBuilderRemoveNode(dockspace);
     ImGui::DockBuilderAddNode(dockspace, ImGuiDockNodeFlags_DockSpace);
     ImGui::DockBuilderSetNodeSize(dockspace, size);
-    ImGuiID central = dockspace;
-    buildNode(layout.root, dockspace, size, central);
-    // Panels the layout doesn't mention (newer panels, older saved layouts) go with the viewport.
+    ImGuiID central = dockspace, assets = 0;
+    buildNode(layout.root, dockspace, size, central, assets);
+    // Panels the layout doesn't mention (newer panels, older saved layouts) go with the viewport; the FileSystem
+    // panel goes next to Assets when the layout has it.
     std::vector<std::string> placed;
     collectPanels(layout.root, placed);
     for (const std::string& id : panelIds)
         if (std::find(placed.begin(), placed.end(), id) == placed.end())
-            ImGui::DockBuilderDockWindow(("###" + id).c_str(), central);
+            ImGui::DockBuilderDockWindow(("###" + id).c_str(), id == "FileSystem" && assets ? assets : central);
     ImGui::DockBuilderFinish(dockspace);
 }
 

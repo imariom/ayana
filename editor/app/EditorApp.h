@@ -84,6 +84,7 @@ struct EditorOptions {
     bool debugScriptsUi = false;         // --debug-scripts-ui (on a project copy): Create > Script > C# / C++, undo
     bool debugCppHotReload = false;      // --debug-cpp-hotreload (on a C++ module project copy): hot reload in Play
     bool debugCpp = false;               // --debug-cpp (on a C++ module project copy): build, Play, errors
+    bool debugFileSystem = false;        // --debug-filesystem (on a project copy): the FileSystem panel
     bool debugDebugger = false;          // --debug-debugger (on a C# project copy): Wait for Debugger, Attach Debugger
     bool debugCSharp = false;            // --debug-csharp (on a project copy with a Spinner.cs): build, Play, errors
     bool debugFileUndo = false;          // --debug-file-undo (on a project copy): asset ops, settings, prefab Apply undo
@@ -202,6 +203,7 @@ private:
     void debugFileUndo(u64 frame);
     void debugCSharp(u64 frame);
     void debugDebugger(u64 frame);
+    void debugFileSystem(u64 frame);
     void debugHotReload(u64 frame);
     void debugCpp(u64 frame);
     void debugCppHotReload(u64 frame);
@@ -263,6 +265,8 @@ private:
     // `command` with {file} (quoted path), {line} and {col} replaced; the path is appended when there's no {file}.
     bool runExternalTool(const std::string& command, const std::string& file, u32 line = 0, u32 column = 0);
     void openDiagnostic(const Diagnostic& d);
+    // Any project file (the FileSystem panel): scenes / prefabs in the editor, code and text in the script editor.
+    void openFile(const std::string& absolutePath);
     void setTitleDragRegion(platform::RectF drag, std::vector<platform::RectF> interactive); // ImGui coords
 
     EditorOptions m_options;

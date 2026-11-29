@@ -232,6 +232,11 @@ struct EditorContext {
 
     std::function<void()> frameSelected;
     std::function<void(const std::string& assetPath)> openSceneAsset;
+    // Any file in the project, by absolute path (the FileSystem panel): scenes and prefabs open in the editor,
+    // code and text in the script editor (Preferences > External Tools), the rest in the system's default app.
+    std::function<void(const std::string& absolutePath)> openFile;
+    std::function<void(const std::string& absolutePath)> revealFile; // Finder / Explorer
+    std::string fileSystemReveal; // an absolute path the FileSystem panel should expand to and select (then clears)
     // Opens a diagnostic's file at its line in the script editor (Console rows; M3-B readiness item e).
     std::function<void(const Diagnostic&)> openDiagnostic;
     // Runs Lua from the Console: the Play mode VM while playing, else an edit-mode VM on the scene.

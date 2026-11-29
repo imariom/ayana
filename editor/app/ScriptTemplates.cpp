@@ -131,6 +131,11 @@ std::string EditorApp::createCppBehaviour(const std::string& base) {
     m_commands.recordCreated(source / (name + ".cpp"));
     startCppBuild();
     log::info("Created Source/{}.cpp (class {})", name, name);
+    // Source/ isn't an asset folder, so the Assets panel can't show it: the FileSystem panel comes forward with
+    // the new file selected.
+    m_ctx.fileSystemReveal = (source / (name + ".cpp")).string();
+    m_focusPanels = {"FileSystem"};
+    m_focusFrames = 2;
     return name;
 }
 

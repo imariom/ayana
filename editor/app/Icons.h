@@ -86,6 +86,16 @@ inline constexpr const char* kLayers2 = "\xee\x94\xaa";
 inline constexpr const char* kMinus = "\xee\x84\x9c";
 inline constexpr const char* kTrash = "\xee\x86\x8e";
 inline constexpr const char* kGrid2x2 = "\xee\x93\xbf";
+// FileSystem panel: file types and actions.
+inline constexpr const char* kFolderTree = "\xee\x8c\xbc";
+inline constexpr const char* kImage = "\xee\x83\xb6";
+inline constexpr const char* kBraces = "\xee\x8d\xaa";
+inline constexpr const char* kCog = "\xee\x8c\x8b";
+inline constexpr const char* kFileText = "\xee\x83\x8c";
+inline constexpr const char* kBinary = "\xee\x87\xb2";
+inline constexpr const char* kArchive = "\xee\x81\x81";
+inline constexpr const char* kRefreshCw = "\xee\x85\x85";
+inline constexpr const char* kExternalLink = "\xee\x82\xb9";
 
 // First/last codepoint used, for building the icon font glyph range.
 inline constexpr unsigned kFirstCodepoint = 0xe038;
