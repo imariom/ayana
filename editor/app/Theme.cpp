@@ -15,6 +15,8 @@ ThemeColors makeShared() {
     c.axisY = H(0x5BE37D);
     c.axisZ = H(0x4C8DFF);
     c.gizmoCenter = H(0xFFFFFF);
+    c.viewportBrushTint = Color{255, 255, 255, 150};    // the tile image at ~59% opacity
+    c.viewportBrushOutline = Color{255, 255, 255, 230}; // dashed cell outline, 90%
     c.iconCamera = H(0x5AA9FF);
     c.iconLight = H(0xFFC24B);
     c.iconTerrain = H(0x3DDC97);

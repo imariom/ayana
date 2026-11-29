@@ -89,7 +89,7 @@ struct ScriptSystem::Impl {
         const std::string text = msg ? msg : "unknown error";
         lua_pop(T, 1);
         if (error) *error = text;
-        else log::error("{}", text);
+        else log::scriptError(text);
         return false;
     }
 
@@ -103,7 +103,7 @@ struct ScriptSystem::Impl {
         }
         std::string error;
         if (!loadChunk(inst.thread, "=" + inst.path, *source, error)) {
-            log::error("{}", error);
+            log::scriptError(error);
             inst.failed = true;
             return false;
         }

@@ -243,10 +243,10 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
             const float v0 = static_cast<float>(ctx.brushTile / tm.columns) * chh;
             const ImRect one = cellRect(cx, cy, cx, cy);
             dl->AddImage(native, one.Min, one.Max, {u0, v0}, {u0 + cw, v0 + chh},
-                         IM_COL32(255, 255, 255, 150));
+                         c.viewportBrushTint.u32());
         }
     }
-    const ImU32 outline = tool == kTileErase ? c.statusError.u32() : IM_COL32(255, 255, 255, 230);
+    const ImU32 outline = tool == kTileErase ? c.statusError.u32() : c.viewportBrushOutline.u32();
     // Dashed outline (mockup 05).
     const ImVec2 pts[4] = {r.Min, {r.Max.x, r.Min.y}, r.Max, {r.Min.x, r.Max.y}};
     for (int i = 0; i < 4; ++i) {

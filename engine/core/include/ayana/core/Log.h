@@ -1,11 +1,13 @@
 #pragma once
 
+#include "ayana/core/Diagnostic.h"
 #include "ayana/core/Types.h"
 
 #include <chrono>
 #include <format>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -21,6 +23,7 @@ struct LogEntry {
     LogLevel level = LogLevel::Info;
     std::chrono::system_clock::time_point time;
     std::string message;
+    std::optional<Diagnostic> diagnostic; // set for located errors (Console rows open the file)
 };
 
 // Receives every log entry. Implementations must be thread-safe or rely on
@@ -72,7 +75,7 @@ public:
     // The ring buffer installed by default (2048 entries).
     LogRingBuffer& ring() { return *m_ring; }
 
-    void write(LogLevel level, std::string message);
+    void write(LogLevel level, std::string message, std::optional<Diagnostic> diagnostic = std::nullopt);
 
 private:
     Logger();
@@ -101,6 +104,11 @@ template <typename... Args>
 void warn(std::format_string<Args...> fmt, Args&&... args) { write(LogLevel::Warn, fmt, std::forward<Args>(args)...); }
 template <typename... Args>
 void error(std::format_string<Args...> fmt, Args&&... args) { write(LogLevel::Error, fmt, std::forward<Args>(args)...); }
+
+// Logs `text` (shown as is) with a located diagnostic attached; the level follows its severity.
+void diagnostic(std::string text, Diagnostic d);
+// Logs a Luau error message; when it names a script file the entry carries a Diagnostic.
+void scriptError(std::string text);
 
 } // namespace log
 } // namespace ayana

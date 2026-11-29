@@ -613,8 +613,10 @@ void EditorApp::drawPreferences() {
                     }, "keys keyboard shortcut hotkey"});
 
     // Scripting, External Tools
-    textRow(4, "Script editor", "Command that opens .lua files ({file} is the path). Empty: the system default",
-            &m_prefs.scriptEditor, "e.g. code {file}", "lua vscode editor ide");
+    textRow(4, "Script editor",
+            "Command that opens scripts: {file} is the path, {line} and {col} the location of a Console error. "
+            "Empty: the system default",
+            &m_prefs.scriptEditor, "e.g. code -g {file}:{line}:{col}", "lua vscode editor ide line error");
     textRow(5, "Image editor", "Command that opens .png and .jpg files ({file} is the path). Empty: the system default",
             &m_prefs.imageEditor, "e.g. open -a Aseprite {file}", "png aseprite photoshop krita");
 

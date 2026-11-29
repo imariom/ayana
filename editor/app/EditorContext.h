@@ -5,6 +5,7 @@
 #include <ayana/assets/AssetDatabase.h>
 #include <ayana/audio/AudioEngine.h>
 #include <ayana/assets/Project.h>
+#include <ayana/core/Diagnostic.h>
 #include <ayana/core/Time.h>
 #include <ayana/platform/InputState.h>
 #include <ayana/render/Camera.h>
@@ -215,6 +216,8 @@ struct EditorContext {
 
     std::function<void()> frameSelected;
     std::function<void(const std::string& assetPath)> openSceneAsset;
+    // Opens a diagnostic's file at its line in the script editor (Console rows; M3-B readiness item e).
+    std::function<void(const Diagnostic&)> openDiagnostic;
     // Runs Lua from the Console: the Play mode VM while playing, else an edit-mode VM on the scene.
     // Returns false on error; `out` gets the values or the error message.
     std::function<bool(const std::string& source, std::string& out)> runLua;

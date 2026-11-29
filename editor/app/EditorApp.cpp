@@ -81,6 +81,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-scene-io") o.debugSceneIo = true;
         else if (a == "--debug-prefab") o.debugPrefab = true;
         else if (a == "--debug-palette") o.debugPalette = true;
+        else if (a == "--debug-console") o.debugConsole = true;
         else if (a == "--debug-assets") o.debugAssets = true;
         else if (a == "--debug-platformer") o.debugPlatformer = true;
         else if (a == "--debug-topbar-level") o.debugTopBarLevel = std::atoi(next());
@@ -102,7 +103,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
     // user's settings: their clicks and output must not depend on (or change) them.
     const bool scripted = o.debugFloating || o.debugClickSearch || o.debugPaint || o.debugDragSplitter ||
                           o.debugDockSizes || o.debugPlay || o.debugEdit || o.debugPlatformer || o.debugAssets ||
-                          o.debugSceneIo || o.debugPrefab || o.debugPalette || !o.debugHubDir.empty() || o.debugLayouts || !o.debugChromePath.empty();
+                          o.debugSceneIo || o.debugPrefab || o.debugPalette || o.debugConsole || !o.debugHubDir.empty() || o.debugLayouts || !o.debugChromePath.empty();
     if (!o.screenshotPath.empty() || scripted) o.defaultLayout = true;
     return o;
 }
@@ -246,6 +247,7 @@ bool EditorApp::init() {
     m_ctx.resetLayout = [this] { requestLayout(m_currentLayout); };
     m_ctx.requestQuit = [this] { requestQuit(); };
     m_ctx.openSceneAsset = [this](const std::string& asset) { openScene(m_assets.absolutePath(asset).string()); };
+    m_ctx.openDiagnostic = [this](const Diagnostic& d) { openDiagnostic(d); };
     installAssetOps();
     for (const scene::EntityId e : m_scene.all())
         if (m_scene.has<scene::MeshRenderer>(e)) {
@@ -272,6 +274,7 @@ bool EditorApp::init() {
     m_panels.push_back(std::make_unique<AssetsPanel>());
     m_panels.push_back(std::make_unique<TilePalettePanel>());
     m_panels.push_back(std::make_unique<ConsolePanel>());
+    m_consolePanel = static_cast<ConsolePanel*>(m_panels.back().get());
     m_panels.push_back(std::make_unique<HistoryPanel>());
     m_panels.push_back(std::make_unique<PlaceholderPanel>("Profiler", "Profiler", icons::kActivity, "M6",
                                                          SizeLimits{{300.0f, 150.0f}, {FLT_MAX, 640.0f}}));
@@ -653,6 +656,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugPaint) debugPaint(m_timer.frameIndex());
     if (m_options.debugPrefab) debugPrefab(m_timer.frameIndex());
     if (m_options.debugPalette) debugPalette(m_timer.frameIndex());
+    if (m_options.debugConsole) debugConsole(m_timer.frameIndex());
     if (!m_options.debugHubDir.empty()) debugHub(m_timer.frameIndex());
     if (m_options.debugEdit) debugEdit(m_timer.frameIndex());
     if (m_options.debugLayouts) debugLayouts(m_timer.frameIndex());
@@ -1698,6 +1702,44 @@ void EditorApp::drawDockSpace() {
     if (m_focusFrames > 0) {
         --m_focusFrames;
         for (const std::string& id : m_focusPanels) ImGui::SetWindowFocus(("###" + id).c_str());
+    }
+}
+
+// --debug-console: a Lua error and a C# compiler error appear as located rows; clicking the Lua row
+// "opens" its file (recorded instead of starting an editor); a plain row isn't a link. Then the mouse
+// rests on the C# row for the screenshot (hover, tooltip).
+void EditorApp::debugConsole(u64 frame) {
+    ImGuiIO& io = ImGui::GetIO();
+    const auto rowFor = [this](std::string_view file) -> const ConsolePanel::LinkRow* {
+        for (const ConsolePanel::LinkRow& r : m_consolePanel->linkRows())
+            if (r.file == file) return &r;
+        return nullptr;
+    };
+    if (frame == 5) {
+        showPanel("Console");
+        m_ctx.openDiagnostic = [](const Diagnostic& d) {
+            log::info("console: open requested for {} line {} column {}", d.file, d.line, d.column);
+        };
+        log::info("console: a plain message (not a link)");
+        log::scriptError("Scripts/player.lua:12: attempt to call a nil value (field 'jump')");
+        const std::string cs = "/Projects/Sandbox/Assets/Scripts/PlayerController.cs(14,9): error CS0103: The name "
+                               "'jumpForse' does not exist in the current context [/Projects/Sandbox/Game.csproj]";
+        if (std::optional<Diagnostic> d = parseCompilerLine(cs)) log::diagnostic(cs, *d);
+    } else if (frame == 9) {
+        // Nothing is logged between pointing and clicking: a new line would scroll the rows.
+        if (const ConsolePanel::LinkRow* r = rowFor("Scripts/player.lua"))
+            io.AddMousePosEvent((r->min.x + r->max.x) * 0.5f, (r->min.y + r->max.y) * 0.5f);
+        else
+            log::error("console: no link row for Scripts/player.lua");
+    } else if (frame == 10) {
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    } else if (frame == 11) {
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    } else if (frame == 13) {
+        log::info("console: {} link rows", m_consolePanel->linkRows().size());
+    } else if (frame == 16) {
+        if (const ConsolePanel::LinkRow* r = rowFor("/Projects/Sandbox/Assets/Scripts/PlayerController.cs"))
+            io.AddMousePosEvent(r->min.x + (r->max.x - r->min.x) * 0.35f, (r->min.y + r->max.y) * 0.5f);
     }
 }
 

@@ -981,3 +981,34 @@ builds on it:
   * State is carried over through reflection. Module types register as dynamic registry types and are
     removed before unloading.
 * **Attach Debugger:** the editor writes IDE attach configurations. It never ships a debugger.
+
+## D-050 Structured diagnostics (2026-11-29, M3 step 1, readiness item e)
+
+* **`ayana::Diagnostic`** (`core/Diagnostic.h`) has these fields: `file`, `line`, `column` (1-based, 0 if
+  unknown), `severity` (error / warning / info), `code` and `message`. A `LogEntry` can carry one, and the
+  entry's text stays the original message.
+  * `log::diagnostic(text, d)` logs a parsed record.
+  * `log::scriptError(text)` logs a Luau error and attaches a Diagnostic when the error names a
+    `.lua` / `.luau` file.
+* **Parsers** live in core so the editor, the player's headless report (step 6) and the C# / C++ build
+  steps can share them:
+  * `parseLuaError`
+  * `parseCompilerLine` handles MSBuild / C# `path(l,c): error CS0103: …`, MSVC `path(l): error C2065: …`,
+    and clang / gcc `path:l:c: error: … [-Wflag]`, including Windows drive letters.
+  * `parseCompilerOutput` also drops the duplicates that MSBuild repeats in its summary.
+  * They use `std::regex`. It's slow, but it only runs over error output.
+* **Console:**
+  * A located row shows `CODE: message` with the location (`player.lua:12`) on the right. The location is
+    muted, and accent-colored and underlined on hover.
+  * The hovered row gets `bg.hover` and a hand cursor, and its tooltip holds the full original text plus
+    where the click goes.
+  * Clicking calls `EditorContext::openDiagnostic`. Asset paths resolve against the Assets folder, and
+    absolute paths are used as they are.
+  * The click opens the file in Preferences > External Tools > Script editor, which now takes `{line}` and
+    `{col}` as well as `{file}` (e.g. `code -g {file}:{line}:{col}`). Without a command, the system opens
+    the file, and the line is lost.
+  * The built-in code editor (M3-B2, D-047) will take over the click.
+* **Audit fix:** the tile brush preview's tint and outline were hard-coded white. They are now
+  `viewport.brush.tint` / `viewport.brush.outline` tokens (Theme.cpp, STYLE.md), with the same values.
+* `--debug-console` logs a Lua error, a C# compiler error and a plain message, then clicks the Lua row and
+  logs what it opened. It then hovers the C# row for the screenshot.

@@ -145,6 +145,8 @@ is `bg.panel` mixed 20% (dark) / 10% (light) toward the accent, and folder icons
 ### Axes and gizmos (both themes)
 
 X `#FF5A5A` · Y `#5BE37D` · Z `#4C8DFF` · gizmo center `#FFFFFF`.
+Scene view overlays drawn over game art: `viewport.brush.tint` `#FFFFFF` at 59% (the tile brush preview
+image), `viewport.brush.outline` `#FFFFFF` at 90% (its dashed cell outline; the eraser uses `status.error`).
 Inspector field labels use X `#FF6B6B`, Y `#5BE37D`, Z `#5AA9FF` (light: `#C2362F`, `#2FAE55`, `#2F7FD6`).
 
 ### Icon colors (filled, small, consistent meaning)

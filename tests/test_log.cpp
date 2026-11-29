@@ -117,3 +117,86 @@ TEST_CASE("assert handler is invoked on failure") {
     CHECK(g_assertCount == 1);
     setAssertHandler(prev);
 }
+
+TEST_CASE("Lua errors become diagnostics when they name a script") {
+    const auto d = parseLuaError("Scripts/player.lua:12: attempt to index nil with 'x'\nstack traceback: ...");
+    REQUIRE(d);
+    CHECK(d->file == "Scripts/player.lua");
+    CHECK(d->line == 12);
+    CHECK(d->column == 0);
+    CHECK((d->severity == DiagnosticSeverity::Error));
+    CHECK(d->message == "attempt to index nil with 'x'");
+    CHECK(parseLuaError("Flow/coin.luau:3: Expected identifier")->file == "Flow/coin.luau");
+    CHECK_FALSE(parseLuaError("console:1: syntax error"));
+    CHECK_FALSE(parseLuaError("unknown error"));
+}
+
+TEST_CASE("compiler output lines become diagnostics") {
+    SUBCASE("MSBuild / C#") {
+        const auto d = parseCompilerLine(
+            "/p/Assets/Scripts/PlayerController.cs(14,9): error CS0103: The name 'jumpForse' does not exist in the "
+            "current context [/p/Library/Build/Game.csproj]");
+        REQUIRE(d);
+        CHECK(d->file == "/p/Assets/Scripts/PlayerController.cs");
+        CHECK(d->line == 14);
+        CHECK(d->column == 9);
+        CHECK(d->code == "CS0103");
+        CHECK(d->message == "The name 'jumpForse' does not exist in the current context");
+        const auto w = parseCompilerLine(R"(C:\p\A.cs(3,1,3,8): warning CS0168: The variable 'e' is declared but never used)");
+        REQUIRE(w);
+        CHECK(w->file == R"(C:\p\A.cs)");
+        CHECK((w->severity == DiagnosticSeverity::Warning));
+    }
+    SUBCASE("MSVC") {
+        const auto d = parseCompilerLine(R"(C:\proj\Source\Player.cpp(27): error C2065: 'speed': undeclared identifier)");
+        REQUIRE(d);
+        CHECK(d->file == R"(C:\proj\Source\Player.cpp)");
+        CHECK(d->line == 27);
+        CHECK(d->column == 0);
+        CHECK(d->code == "C2065");
+    }
+    SUBCASE("clang / gcc") {
+        const auto d = parseCompilerLine("/proj/Source/Player.cpp:27:5: error: use of undeclared identifier 'speed'");
+        REQUIRE(d);
+        CHECK(d->file == "/proj/Source/Player.cpp");
+        CHECK(d->line == 27);
+        CHECK(d->column == 5);
+        CHECK(d->code.empty());
+        const auto w = parseCompilerLine(R"(C:\proj\a.cpp:3:10: warning: unused variable 'x' [-Wunused-variable])");
+        REQUIRE(w);
+        CHECK(w->file == R"(C:\proj\a.cpp)");
+        CHECK((w->severity == DiagnosticSeverity::Warning));
+        CHECK(w->code == "-Wunused-variable");
+        CHECK(w->message == "unused variable 'x'");
+        CHECK((parseCompilerLine("/p/a.h:1:2: note: declared here")->severity == DiagnosticSeverity::Info));
+    }
+    SUBCASE("other lines are ignored and summaries don't duplicate") {
+        CHECK_FALSE(parseCompilerLine("Build succeeded."));
+        CHECK_FALSE(parseCompilerLine("[ 50%] Building CXX object Player.cpp.o"));
+        const std::string out = "/p/A.cs(1,2): error CS1002: ; expected [/p/G.csproj]\n"
+                                "Build FAILED.\n"
+                                "/p/A.cs(1,2): error CS1002: ; expected [/p/G.csproj]\n"
+                                "    0 Warning(s)\n";
+        CHECK(parseCompilerOutput(out).size() == 1);
+    }
+}
+
+TEST_CASE("log entries carry their diagnostic") {
+    auto ring = std::make_shared<LogRingBuffer>(8);
+    Logger::get().addSink(ring);
+    log::scriptError("Scripts/coin.lua:4: boom");
+    log::diagnostic("A.cs(1,2): warning CS0168: unused", Diagnostic{"A.cs", 1, 2, DiagnosticSeverity::Warning, "CS0168", "unused"});
+    log::scriptError("not located");
+    std::vector<LogEntry> got;
+    ring->copySince(0, got);
+    Logger::get().removeSink(ring.get());
+    REQUIRE(got.size() == 3);
+    REQUIRE(got[0].diagnostic);
+    CHECK(got[0].diagnostic->line == 4);
+    CHECK((got[0].level == LogLevel::Error));
+    CHECK(got[0].message == "Scripts/coin.lua:4: boom");
+    REQUIRE(got[1].diagnostic);
+    CHECK((got[1].level == LogLevel::Warn));
+    CHECK(got[1].diagnostic->code == "CS0168");
+    CHECK_FALSE(got[2].diagnostic);
+}

@@ -73,6 +73,7 @@ struct EditorOptions {
     bool debugEdit = false;              // --debug-edit: scripted picking, gizmo drags, undo, edit commands
     bool debugPlatformer = false;        // --debug-platformer: play Main.scene with scripted input and Lua checks
     bool debugAssets = false;            // --debug-assets: new folder, rename, new scene, open (use a project copy)
+    bool debugConsole = false;           // --debug-console: clickable diagnostics in the Console (M3 step 1)
     bool debugPalette = false;           // --debug-palette: searches, runs a command, stays open (screenshots)
     bool debugPrefab = false;            // --debug-prefab: apply, revert, create, instantiate (use a project copy)
     bool debugSceneIo = false;           // --debug-scene-io: edit, save to a temp file, reopen, compare
@@ -154,6 +155,7 @@ private:
     void debugEdit(u64 frame);
     void debugPrefab(u64 frame);
     void debugPalette(u64 frame);
+    void debugConsole(u64 frame);
     void debugHub(u64 frame);
     void debugLayouts(u64 frame);
     void debugSceneIo(u64 frame);
@@ -191,7 +193,9 @@ private:
     void openPreferences(int page = -1);
     void drawPreferences();
     void applyPreferences(); // theme, accent, scale, density, fonts, motion
-    bool runExternalTool(const std::string& command, const std::string& file);
+    // `command` with {file} (quoted path), {line} and {col} replaced; the path is appended when there's no {file}.
+    bool runExternalTool(const std::string& command, const std::string& file, u32 line = 0, u32 column = 0);
+    void openDiagnostic(const Diagnostic& d);
     void setTitleDragRegion(platform::RectF drag, std::vector<platform::RectF> interactive); // ImGui coords
 
     EditorOptions m_options;
@@ -235,6 +239,7 @@ private:
     scene::PhysicsSystem2D m_physics;
     audio::AudioEngine m_audio;
     scripting::ScriptSystem m_scripts;     // Play mode scripts
+    class ConsolePanel* m_consolePanel = nullptr; // owned by m_panels
     scripting::ScriptSystem m_consoleLua;  // Console Lua while editing
     scripting::ScriptSystem::SourceLoader scriptLoader();
     std::string createScriptAsset(const std::string& name);

@@ -35,6 +35,16 @@ const char* levelIcon(LogLevel l) {
     }
 }
 
+// "player.lua:12" / "PlayerController.cs:14:9": the file name and location a diagnostic row links to.
+std::string locationLabel(const Diagnostic& d) {
+    std::string_view file = d.file;
+    if (const usize slash = file.find_last_of("/\\"); slash != std::string_view::npos) file.remove_prefix(slash + 1);
+    std::string out(file);
+    if (d.line) out += std::format(":{}", d.line);
+    if (d.line && d.column) out += std::format(":{}", d.column);
+    return out;
+}
+
 std::string timeOfDay(std::chrono::system_clock::time_point tp) {
     const std::time_t t = std::chrono::system_clock::to_time_t(tp);
     std::tm tm{};
@@ -112,7 +122,7 @@ void ConsolePanel::execute(EditorContext& ctx, const std::string& cmd) {
         if (ctx.requestQuit) ctx.requestQuit();
     } else if (ctx.runLua) {
         std::string out;
-        if (!ctx.runLua(cmd, out)) log::error("{}", out);
+        if (!ctx.runLua(cmd, out)) log::scriptError(out);
         else if (!out.empty()) log::info("{}", out);
     } else {
         log::warn("Unknown command '{}'. Type 'help'.", cmd);
@@ -155,15 +165,44 @@ void ConsolePanel::draw(EditorContext& ctx) {
     ImFont* mono = fonts().mono;
     const float fs = m.fontMono + 0.5f;
     const float rowH = std::max(m.rowHeight - 1.0f, std::round(fs + 10.0f)); // taller for a large code font
+    m_linkRows.clear();
     for (const LogEntry& e : m_entries) {
         if (e.level == LogLevel::Error && !m_showErrors) continue;
         if (e.level == LogLevel::Warn && !m_showWarnings) continue;
         if (e.level <= LogLevel::Info && !m_showInfo) continue;
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const float w = ImGui::GetContentRegionAvail().x;
-        ImGui::Dummy({w, rowH});
+        // Rows with a diagnostic open its file at the line (M3-B readiness item e).
+        const bool link = e.diagnostic.has_value() && !e.diagnostic->file.empty();
+        bool hovered = false;
+        if (link) {
+            ImGui::PushID(static_cast<int>(e.sequence));
+            if (ImGui::InvisibleButton("##row", {w, rowH}) && ctx.openDiagnostic) ctx.openDiagnostic(*e.diagnostic);
+            hovered = ImGui::IsItemHovered();
+            ImGui::PopID();
+        } else {
+            ImGui::Dummy({w, rowH});
+        }
         if (!ImGui::IsItemVisible()) continue;
+        if (link) m_linkRows.push_back({e.sequence, e.diagnostic->file, p, {p.x + w, p.y + rowH}});
         if (e.level == LogLevel::Warn) dl->AddRectFilled(p, {p.x + w, p.y + rowH}, c.statusWarningRowBg.u32(), m.radiusSmall);
+        if (hovered) {
+            dl->AddRectFilled(p, {p.x + w, p.y + rowH}, c.bgHover.u32(), m.radiusSmall);
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            const Diagnostic& d = *e.diagnostic;
+            if (ImGui::BeginTooltip()) {
+                // Tooltips size to their content, so wrapping needs an explicit width.
+                ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::clamp(w * 0.8f, 320.0f, 560.0f));
+                ImGui::TextUnformatted(e.message.c_str());
+                ImGui::PushStyleColor(ImGuiCol_Text, c.textMuted.vec4());
+                const std::string hint = d.line ? std::format("Click to open {} at line {}", d.file, d.line)
+                                                : std::format("Click to open {}", d.file);
+                ImGui::TextUnformatted(hint.c_str());
+                ImGui::PopStyleColor();
+                ImGui::PopTextWrapPos();
+                ImGui::EndTooltip();
+            }
+        }
         const float cy = p.y + rowH * 0.5f;
         ImU32 iconCol = e.level == LogLevel::Error ? c.statusError.u32()
                         : e.level == LogLevel::Warn ? c.statusWarning.u32()
@@ -175,15 +214,35 @@ void ConsolePanel::draw(EditorContext& ctx) {
         const std::string ts = timeOfDay(e.time);
         const ImVec2 tss = ui::textSize(mono, fs, ts);
         const float msgX = p.x + 28.0f + ui::textSize(mono, fs, "ERROR").x + 10.0f;
-        const float msgMax = p.x + w - tss.x - 16.0f;
+        float msgMax = p.x + w - tss.x - 16.0f;
+        if (link) {
+            // The location, right-aligned before the time: muted, accent and underlined on hover.
+            const std::string loc = locationLabel(*e.diagnostic);
+            const ImVec2 lsz = ui::textSize(mono, fs, loc);
+            const float lx = std::max(msgX + 40.0f, msgMax - lsz.x);
+            const ImU32 lc = hovered ? c.accentText.u32() : c.textMuted.u32();
+            const float ly = IM_ROUND(cy - lsz.y * 0.5f);
+            dl->PushClipRect({lx, p.y}, {msgMax, p.y + rowH}, true);
+            ui::drawText(dl, mono, fs, {lx, ly}, lc, loc);
+            if (hovered) dl->AddLine({lx, ly + lsz.y}, {std::min(lx + lsz.x, msgMax), ly + lsz.y}, lc);
+            dl->PopClipRect();
+            msgMax = lx - 12.0f;
+        }
         const ImU32 msgCol = e.level == LogLevel::Warn ? c.statusWarning.u32()
                              : e.level == LogLevel::Error ? c.statusError.u32()
                                                           : c.textPrimary.u32();
+        // A located row shows "CODE: message"; its file and line are the link on the right, and the
+        // tooltip has the original text.
+        std::string compact;
+        if (link && !e.diagnostic->message.empty())
+            compact = e.diagnostic->code.empty() ? e.diagnostic->message
+                                                 : std::format("{}: {}", e.diagnostic->code, e.diagnostic->message);
+        const std::string& shown = compact.empty() ? e.message : compact;
         dl->PushClipRect({msgX, p.y}, {msgMax, p.y + rowH}, true);
-        ui::drawText(dl, mono, fs, {msgX, IM_ROUND(cy - ls.y * 0.5f)}, msgCol, e.message);
+        ui::drawText(dl, mono, fs, {msgX, IM_ROUND(cy - ls.y * 0.5f)}, msgCol, shown);
         dl->PopClipRect();
         // Fade long messages into an ellipsis-like gradient edge.
-        const float msgW = ui::textSize(mono, fs, e.message).x;
+        const float msgW = ui::textSize(mono, fs, shown).x;
         if (msgX + msgW > msgMax)
             ui::drawText(dl, mono, fs, {msgMax - ui::textSize(mono, fs, "…").x, IM_ROUND(cy - ls.y * 0.5f)}, msgCol, "…");
         ui::drawText(dl, mono, fs, {p.x + w - tss.x - 4.0f, IM_ROUND(cy - tss.y * 0.5f)}, c.textFaint.u32(), ts);

@@ -30,7 +30,9 @@ function on_collision_exit(self, other) end
 * Scripts run in **Play mode** (editor) and in `ayana-player`.
 * **Hot reload**: saving a script while playing re-runs the file in every object that uses it. Functions are
   replaced; globals keep their values (top-level assignments run again).
-* An error is logged with file and line, and that script **pauses until the file changes**.
+* An error is logged with file and line, and that script **pauses until the file changes**. In the editor's
+  Console the row shows the location (`player.lua:12`); click it to open the script at that line in your
+  script editor (Preferences > External Tools, e.g. `code -g {file}:{line}:{col}`).
 * Every call has a **1 second budget**; an endless loop is stopped with an error instead of freezing.
 
 ## The API

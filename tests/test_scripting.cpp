@@ -1,4 +1,5 @@
 #include <ayana/audio/AudioEngine.h>
+#include <ayana/core/Log.h>
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scripting/ScriptSystem.h>
 #include <doctest/doctest.h>
@@ -98,6 +99,36 @@ TEST_CASE("a failing script is paused until its file changes") {
     lua.reload("bad.lua");
     lua.update(0.1f);
     CHECK(s.info(bad).name == "fixed 1");
+}
+
+TEST_CASE("script errors are logged with their file and line (structured diagnostics)") {
+    auto ring = std::make_shared<LogRingBuffer>(64);
+    Logger::get().addSink(ring);
+    Files fs;
+    fs.files["Scripts/bad.lua"] = "local n = 0\nfunction on_update(self)\n  n = n + nil\nend";
+    fs.files["Scripts/broken.lua"] = "function on_start(self)\n  if then\nend";
+    Scene s;
+    scripted(s, "A", "Scripts/bad.lua");
+    scripted(s, "B", "Scripts/broken.lua");
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, fs.loader());
+    lua.startScripts();
+    lua.update(0.1f);
+    std::vector<LogEntry> got;
+    ring->copySince(0, got);
+    Logger::get().removeSink(ring.get());
+    const LogEntry* runtime = nullptr;
+    const LogEntry* compile = nullptr;
+    for (const LogEntry& e : got) {
+        if (!e.diagnostic) continue;
+        if (e.diagnostic->file == "Scripts/bad.lua") runtime = &e;
+        if (e.diagnostic->file == "Scripts/broken.lua") compile = &e;
+    }
+    REQUIRE(runtime);
+    CHECK(runtime->diagnostic->line == 3);
+    CHECK((runtime->level == LogLevel::Error));
+    REQUIRE(compile);
+    CHECK(compile->diagnostic->line == 2);
 }
 
 TEST_CASE("an endless loop is stopped by the time budget") {

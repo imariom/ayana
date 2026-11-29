@@ -6,6 +6,7 @@
 #include <ayana/core/Log.h>
 #include <ayana/scene/SceneFile.h>
 
+#include <algorithm>
 #include <cctype>
 #include <cstdlib>
 #include <filesystem>
@@ -188,11 +189,18 @@ void EditorApp::installAssetOps() {
     };
 }
 
-// `command` with {file} replaced by the quoted path (or the path appended), started without waiting.
-bool EditorApp::runExternalTool(const std::string& command, const std::string& file) {
+// `command` with {file} replaced by the quoted path (or the path appended) and {line} / {col} by the
+// location (1 when unknown), started without waiting.
+bool EditorApp::runExternalTool(const std::string& command, const std::string& file, u32 line, u32 column) {
     const std::string quoted = "\"" + file + "\"";
     std::string cmd = command;
-    if (const auto at = cmd.find("{file}"); at != std::string::npos) cmd.replace(at, 6, quoted);
+    const auto replaceAll = [&cmd](std::string_view key, const std::string& value) {
+        for (usize at = cmd.find(key); at != std::string::npos; at = cmd.find(key, at + value.size()))
+            cmd.replace(at, key.size(), value);
+    };
+    replaceAll("{line}", std::to_string(std::max<u32>(line, 1)));
+    replaceAll("{col}", std::to_string(std::max<u32>(column, 1)));
+    if (cmd.find("{file}") != std::string::npos) replaceAll("{file}", quoted);
     else cmd += " " + quoted;
 #if defined(_WIN32)
     cmd = "start \"\" " + cmd;
@@ -201,6 +209,25 @@ bool EditorApp::runExternalTool(const std::string& command, const std::string& f
 #endif
     log::info("Running {}", cmd);
     return std::system(cmd.c_str()) == 0;
+}
+
+// A Console diagnostic: asset paths ("Scripts/player.lua") resolve against the Assets folder, absolute
+// paths (compiler output) are used as they are. The script editor command gets the line and column
+// (Preferences > External Tools: "code -g {file}:{line}:{col}"); without one the system opens the file.
+void EditorApp::openDiagnostic(const Diagnostic& d) {
+    fs::path file = d.file;
+    if (file.is_relative() && m_assets.isOpen()) file = m_assets.absolutePath(d.file);
+    std::error_code ec;
+    if (!fs::exists(file, ec)) {
+        log::warn("Can't open {}: the file doesn't exist", file.string());
+        return;
+    }
+    if (!m_prefs.scriptEditor.empty()) {
+        if (!runExternalTool(m_prefs.scriptEditor, file.string(), d.line, d.column))
+            log::error("Couldn't run: {}", m_prefs.scriptEditor);
+        return;
+    }
+    if (!m_platform->openUrl("file://" + file.string())) log::error("Couldn't open {}", file.string());
 }
 
 } // namespace ayana::editor

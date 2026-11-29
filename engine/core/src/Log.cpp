@@ -113,7 +113,7 @@ void Logger::removeSink(const LogSink* sink) {
     std::erase_if(m_sinks, [sink](const auto& s) { return s.get() == sink; });
 }
 
-void Logger::write(LogLevel level, std::string message) {
+void Logger::write(LogLevel level, std::string message, std::optional<Diagnostic> diagnostic) {
     if (level < m_minLevel) return;
     std::scoped_lock lock(m_mutex);
     LogEntry entry;
@@ -121,7 +121,23 @@ void Logger::write(LogLevel level, std::string message) {
     entry.level = level;
     entry.time = std::chrono::system_clock::now();
     entry.message = std::move(message);
+    entry.diagnostic = std::move(diagnostic);
     for (const auto& sink : m_sinks) sink->write(entry);
 }
 
+namespace log {
+
+void diagnostic(std::string text, Diagnostic d) {
+    const LogLevel level = d.severity == DiagnosticSeverity::Error     ? LogLevel::Error
+                           : d.severity == DiagnosticSeverity::Warning ? LogLevel::Warn
+                                                                       : LogLevel::Info;
+    Logger::get().write(level, std::move(text), std::move(d));
+}
+
+void scriptError(std::string text) {
+    std::optional<Diagnostic> d = parseLuaError(text);
+    Logger::get().write(LogLevel::Error, std::move(text), std::move(d));
+}
+
+} // namespace log
 } // namespace ayana

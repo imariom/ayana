@@ -53,6 +53,8 @@ struct ThemeColors {
     Color windowCloseHover, windowCloseHoverText;
     // Axes & gizmos
     Color axisX, axisY, axisZ, gizmoCenter;
+    // Scene view overlays drawn over game art (all themes): tile brush preview tint and outline
+    Color viewportBrushTint, viewportBrushOutline;
     Color fieldX, fieldY, fieldZ;
     // Object-type icon colors
     Color iconCamera, iconLight, iconTerrain, iconFolder, iconFolderScene, iconEnemy, iconRocks;
