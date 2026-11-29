@@ -405,13 +405,7 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
             ImGui::SetCursorScreenPos({p0.x + 4.0f, p0.y + 6.0f + bw * static_cast<float>(i)});
             ImGui::PushID(i);
             const auto idx = static_cast<std::size_t>(i);
-            const bool rectTool = !flat && i == 4; // not implemented yet
-            if (rectTool) {
-                const ImVec2 bp = ImGui::GetCursorScreenPos();
-                ImGui::InvisibleButton("##tool", {bw, bw});
-                ui::drawIcon(dl, tools3D[idx], {bp.x + bw * 0.5f, bp.y + bw * 0.5f}, m.iconSize, c.textFaint.u32());
-                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Rect tool arrives with M2's 2D/UI tools");
-            } else if (ui::iconButton("##tool", flat ? tools2D[idx] : tools3D[idx], bw, flat ? tips2D[idx] : tips3D[idx],
+            if (ui::iconButton("##tool", flat ? tools2D[idx] : tools3D[idx], bw, flat ? tips2D[idx] : tips3D[idx],
                                       current == i)) {
                 current = i;
             }

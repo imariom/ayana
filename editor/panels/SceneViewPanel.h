@@ -42,6 +42,9 @@ private:
     // Assets dropped on the view (textures become sprites).
     void handleDrop(EditorContext& ctx, ImVec2 min, ImVec2 max);
     void handleShortcuts(EditorContext& ctx);
+    // Rect tool (T): the selection's rectangle in its own XY plane, with corner / edge handles that
+    // resize it (the opposite side stays put; Alt: around the center, Shift: keep the aspect).
+    bool drawRectTool(EditorContext& ctx, ImVec2 min, ImVec2 max);
     // 2D tilemap tools (brush, rect, fill, eraser, picker) on the selected tilemap.
     void handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max);
     // Collider outlines (2D view): all faint, the selected entity's bright.
@@ -57,6 +60,11 @@ private:
     math::quat m_startRotation{};
     math::vec3 m_startHit{};      // 3D free move: point on the camera plane
     float m_startAngle = 0.0f;    // rotate: mouse angle around the gizmo center
+    // Rect tool drag: the rectangle when it started (center, half size, its axes) and the grab point.
+    int m_rectPart = -1;          // 0..3 corners, 4..7 edges, 8 inside (move)
+    math::vec3 m_rectCenter{}, m_rectAxisX{1, 0, 0}, m_rectAxisY{0, 1, 0};
+    math::vec2 m_rectHalf{0.5f, 0.5f};
+    math::vec3 m_rectGrab{};
     // 2D: dragging the picked object itself.
     bool m_freeDrag = false;
     math::vec2 m_freeOffset{};

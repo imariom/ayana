@@ -165,7 +165,7 @@ void SceneViewPanel::handleShortcuts(EditorContext& ctx) {
     if (ctx.playing) return; // keys belong to the game while playing
     if (ImGui::IsMouseDown(ImGuiMouseButton_Right) || ImGui::IsMouseDown(ImGuiMouseButton_Middle)) return;
     const std::pair<ImGuiKey, int> keys[] = {
-        {ImGuiKey_Q, kSelect}, {ImGuiKey_W, kMove}, {ImGuiKey_E, kRotate}, {ImGuiKey_R, kScale}};
+        {ImGuiKey_Q, kSelect}, {ImGuiKey_W, kMove}, {ImGuiKey_E, kRotate}, {ImGuiKey_R, kScale}, {ImGuiKey_T, kRect}};
     for (auto [key, tool] : keys) {
         if (!ImGui::IsKeyPressed(key, false)) continue;
         ctx.activeTool = tool;
@@ -354,6 +354,7 @@ bool SceneViewPanel::drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 m
         m_gizmoPart = -1;
         return false;
     }
+    if ((ctx.activeTool == kRect && m_gizmoPart < 0) || m_rectPart >= 0) return drawRectTool(ctx, min, max);
     int mode = ctx.activeTool == kRotate || ctx.activeTool == kScale ? ctx.activeTool : kMove;
     if (m_gizmoPart >= 0) mode = m_gizmoMode;
 
@@ -570,6 +571,158 @@ bool SceneViewPanel::drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 m
     }
     dl->PopClipRect();
     return hovered >= 0 || m_gizmoPart >= 0;
+}
+
+// --- Rect tool -----------------------------------------------------------------------
+
+bool SceneViewPanel::drawRectTool(EditorContext& ctx, ImVec2 min, ImVec2 max) {
+    scene::Scene& s = *ctx.scene;
+    const scene::EntityId e = ctx.selected;
+    const ThemeColors& c = colors();
+    const ViewInfo v = makeView(ctx, min, max);
+    const bool flat = ctx.is2D();
+    const mat4 world = s.worldMatrix(e);
+
+    // The rectangle: a sprite's quad, else the unit square (a cube's front face) scaled with the object.
+    vec3 center = world.cols[3].xyz();
+    vec3 ax = world.cols[0].xyz(), ay = world.cols[1].xyz();
+    vec2 half{math::length(ax) * 0.5f, math::length(ay) * 0.5f};
+    ax = math::length(ax) > 1e-6f ? math::normalize(ax) : vec3{1, 0, 0};
+    ay = math::length(ay) > 1e-6f ? math::normalize(ay) : vec3{0, 1, 0};
+    if (const auto q = spriteQuad(ctx, e)) half = q->half;
+    if (m_rectPart >= 0) { // the frame of reference stays fixed while dragging
+        ax = m_rectAxisX;
+        ay = m_rectAxisY;
+    }
+    const vec3 normal = math::normalize(math::cross(ax, ay));
+    auto mouseOnPlane = [&](ImVec2 mouse, vec3 point) -> std::optional<vec3> {
+        if (flat) {
+            const vec2 p = mouseWorld2D(ctx, v, mouse);
+            return vec3{p.x, p.y, point.z};
+        }
+        const Ray r = mouseRay(ctx, v, mouse);
+        const auto t = rayPlane(r, point, normal);
+        if (!t) return std::nullopt;
+        return r.origin + r.dir * *t;
+    };
+
+    // Handles: corners (signs), edges, then the inside.
+    static constexpr float sx[8] = {-1, 1, 1, -1, 0, 1, 0, -1};
+    static constexpr float sy[8] = {-1, -1, 1, 1, -1, 0, 1, 0};
+    ImVec2 handle[8];
+    for (int i = 0; i < 8; ++i)
+        if (!v.toScreen(center + ax * (sx[i] * half.x) + ay * (sy[i] * half.y), handle[i])) return false;
+
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    const bool overViewport = ctx.viewportHovered && GImGui->HoveredId == m_viewportId;
+    int hovered = -1;
+    if (m_rectPart < 0 && overViewport) {
+        float best = 9.0f;
+        for (int i = 0; i < 8; ++i) {
+            const float d = ImSqrt(ImLengthSqr(ImVec2(mouse.x - handle[i].x, mouse.y - handle[i].y)));
+            if (d < best) {
+                best = d;
+                hovered = i;
+            }
+        }
+        if (hovered < 0) { // inside the (projected) quad
+            bool inside = true;
+            for (int i = 0; i < 4; ++i) {
+                const ImVec2 a = handle[i], b = handle[(i + 1) % 4];
+                const float cross = (b.x - a.x) * (mouse.y - a.y) - (b.y - a.y) * (mouse.x - a.x);
+                const ImVec2 a2 = handle[(i + 2) % 4];
+                const float ref = (b.x - a.x) * (a2.y - a.y) - (b.y - a.y) * (a2.x - a.x);
+                if (cross * ref < 0.0f) inside = false;
+            }
+            if (inside) hovered = 8;
+        }
+    }
+
+    if (hovered >= 0 && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        if (const auto grab = mouseOnPlane(mouse, center)) {
+            m_rectPart = hovered;
+            m_rectCenter = center;
+            m_rectAxisX = ax;
+            m_rectAxisY = ay;
+            m_rectHalf = half;
+            m_rectGrab = *grab;
+            m_startScale = s.transform(e).scale;
+            m_startWorld = center;
+            captureGroup(ctx);
+        }
+    }
+
+    if (m_rectPart >= 0) {
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) || !s.exists(e)) {
+            m_rectPart = -1;
+        } else if (const auto now = mouseOnPlane(mouse, m_rectCenter)) {
+            const ImGuiIO& io = ImGui::GetIO();
+            const bool snapping = ctx.snapEnabled != io.KeyCtrl;
+            const vec3 d = *now - m_rectGrab;
+            const vec2 local{math::dot(d, ax), math::dot(d, ay)};
+            const scene::Transform before = s.transform(e);
+            if (m_rectPart == 8) { // move inside the plane
+                vec3 target = m_startWorld + d;
+                if (snapping)
+                    for (int i = 0; i < 3; ++i)
+                        if (!flat || i < 2) target[i] = snap(target[i], ctx.snapMove);
+                setWorldPosition(s, e, target);
+                moveGroup(ctx, target - m_startWorld);
+            } else {
+                const float signX = sx[m_rectPart], signY = sy[m_rectPart];
+                const bool centered = io.KeyAlt;
+                const vec2 size0{m_rectHalf.x * 2.0f, m_rectHalf.y * 2.0f};
+                vec2 size = size0;
+                const float k = centered ? 2.0f : 1.0f; // around the center both sides move
+                if (signX != 0.0f) size.x = size0.x + signX * local.x * k;
+                if (signY != 0.0f) size.y = size0.y + signY * local.y * k;
+                if (snapping) {
+                    if (signX != 0.0f) size.x = snap(size.x, ctx.snapMove);
+                    if (signY != 0.0f) size.y = snap(size.y, ctx.snapMove);
+                }
+                if (io.KeyShift && signX != 0.0f && signY != 0.0f && size0.x > 1e-6f && size0.y > 1e-6f) {
+                    const float f = std::max(size.x / size0.x, size.y / size0.y); // keep the aspect
+                    size = {size0.x * f, size0.y * f};
+                }
+                const float minSize = 0.01f;
+                size = {std::max(size.x, minSize), std::max(size.y, minSize)};
+                // The opposite side stays where it was (or the center, with Alt).
+                const vec2 shift = centered ? vec2{0, 0}
+                                            : vec2{signX * (size.x - size0.x) * 0.5f, signY * (size.y - size0.y) * 0.5f};
+                scene::Transform& t = s.transform(e);
+                if (size0.x > 1e-6f) t.scale.x = m_startScale.x * size.x / size0.x;
+                if (size0.y > 1e-6f) t.scale.y = m_startScale.y * size.y / size0.y;
+                setWorldPosition(s, e, m_rectCenter + ax * shift.x + ay * shift.y);
+            }
+            const scene::Transform& after = s.transform(e);
+            if (!(math::nearlyEqual(after.position, before.position, 0.0f) && math::nearlyEqual(after.scale, before.scale, 0.0f)))
+                ctx.commands->markEdit();
+        }
+    }
+
+    // Draw: the outline, the handles, a center dot.
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->PushClipRect(min, max, true);
+    const int active = m_rectPart >= 0 ? m_rectPart : hovered;
+    dl->AddPolyline(handle, 4, active == 8 ? c.gizmoCenter.u32() : c.accent.u32(), 1.5f, ImDrawFlags_Closed);
+    for (int i = 0; i < 8; ++i) {
+        const float r = i < 4 ? 4.5f : 3.5f;
+        const ImVec2 h = handle[i];
+        dl->AddRectFilled({h.x - r, h.y - r}, {h.x + r, h.y + r}, i == active ? c.accent.u32() : c.gizmoCenter.u32(), 1.0f);
+        dl->AddRect({h.x - r, h.y - r}, {h.x + r, h.y + r}, c.accent.u32(), 1.0f, 1.0f);
+    }
+    ImVec2 o;
+    if (v.toScreen(center, o)) dl->AddCircle(o, 4.0f, c.accent.u32(), 16, 1.5f);
+    dl->PopClipRect();
+    if (active >= 0 && active < 8) {
+        const bool diag = active < 4;
+        const bool nwse = (sx[active] * sy[active]) > 0.0f;
+        ImGui::SetMouseCursor(diag ? (nwse ? ImGuiMouseCursor_ResizeNESW : ImGuiMouseCursor_ResizeNWSE)
+                                   : sx[active] != 0.0f ? ImGuiMouseCursor_ResizeEW : ImGuiMouseCursor_ResizeNS);
+    } else if (active == 8) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+    }
+    return active >= 0;
 }
 
 // --- Icons --------------------------------------------------------------------------

@@ -1321,6 +1321,37 @@ void EditorApp::debugEdit(u64 frame) {
         log::info("multi: last steps: {}", steps);
         break;
     }
+    // Rect tool (T) on the Player sprite in 2D: drag the right edge 1 unit; the left edge stays.
+    case 70:
+        m_ctx.dimension = 1;
+        m_camera2D.zoom = 32.0f;
+        m_camera2D.position = {0.0f, 1.0f};
+        m_ctx.selectOnly(player);
+        m_scene.transform(player).rotation = {};
+        key(ImGuiKey_T, true);
+        break;
+    case 71: key(ImGuiKey_T, false); break;
+    case 72: {
+        const scene::SpriteRenderer* sr = m_scene.get<scene::SpriteRenderer>(player);
+        const render::CachedTexture* tex = sr ? m_textures.get(sr->texture) : nullptr;
+        const float unitHalf = tex ? static_cast<float>(tex->width) / static_cast<float>(std::max(1, sr->columns)) / sr->pixelsPerUnit * 0.5f : 0.5f;
+        start = {worldPos(player).x, m_scene.transform(player).scale.x, unitHalf};
+        const math::vec3 p = worldPos(player);
+        at2D({p.x + unitHalf * start.y, p.y});
+        break;
+    }
+    case 73: down(); break;
+    case 74: case 75: case 76: {
+        at2D({start.x + start.z * start.y + 0.25f * static_cast<float>(frame - 72), worldPos(player).y});
+        break;
+    }
+    case 77: up(); break;
+    case 78: {
+        const float x = worldPos(player).x, sx = m_scene.transform(player).scale.x;
+        log::info("rect: tool {} right edge +1 -> scale x {:.2f} -> {:.2f}, left edge {:.2f} -> {:.2f}", m_ctx.activeTool,
+                  start.y, sx, start.x - start.z * start.y, x - start.z * sx);
+        break;
+    }
     default: break;
     }
 }
