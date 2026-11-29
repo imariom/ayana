@@ -40,6 +40,16 @@ BuildResult buildNativeModule(const std::filesystem::path& projectRoot);
 
 class NativeModule {
 public:
+    // A build copied and opened, ready to swap in (prepare() may run on a background thread: opening a newly
+    // written library is slow the first time, D-061).
+    struct Prepared {
+        std::unique_ptr<NativeLibrary> library;
+        std::unique_ptr<BehaviourRuntime> runtime;
+        std::filesystem::path copy;
+        ~Prepared();
+    };
+    static std::unique_ptr<Prepared> prepare(const std::filesystem::path& projectRoot, std::string& error);
+
     NativeModule() = default;
     ~NativeModule();
     NativeModule(const NativeModule&) = delete;
@@ -47,6 +57,13 @@ public:
 
     // Loads the project's built module (a uniquely named copy) and reads its classes. Unloads the previous one.
     bool load(const std::filesystem::path& projectRoot, std::string& error);
+    // Hot reload (D-061): loads the project's new build next to the running one; if it loads, the running
+    // instances move into it (registered fields kept, no onStart) and the old build is unloaded. If it doesn't,
+    // the old build keeps running and this returns false. Not attached to a game: a plain load().
+    bool reload(const std::filesystem::path& projectRoot, std::string& error, BehaviourRuntime::ReloadStats* stats = nullptr);
+    // The same with a build prepare()d earlier (the swap itself is quick).
+    bool load(std::unique_ptr<Prepared> prepared, std::string& error);
+    bool reload(std::unique_ptr<Prepared> prepared, std::string& error, BehaviourRuntime::ReloadStats* stats = nullptr);
     // Destroys every instance and unloads the library.
     void unload();
     bool loaded() const { return m_runtime && m_runtime->loaded(); }
@@ -54,7 +71,8 @@ public:
     const std::filesystem::path& loadedCopy() const { return m_copy; }
 
 private:
-    NativeLibrary m_library;
+
+    std::unique_ptr<NativeLibrary> m_library;
     std::unique_ptr<BehaviourRuntime> m_runtime;
     std::filesystem::path m_copy;
 };

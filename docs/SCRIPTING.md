@@ -305,5 +305,11 @@ AYANA_BEHAVIOUR(Spinner, AYANA_PROPERTY(Spinner, speed), AYANA_PROPERTY(Spinner,
   changes, and before Play (Run > Build C++ Module forces it).
   * It needs CMake and a C++ compiler; the editor uses the ones it was built with.
   * Compile errors are located in the Console, and Play waits until they're fixed.
-  * While playing, a new build loads on Stop; hot reload comes next.
+  * **Hot reload:** a build that finishes while playing replaces the running module.
+    * Every script keeps its registered fields: `AYANA_PROPERTY`, plus `AYANA_STATE(Type, field)` for state
+      the Inspector shouldn't show.
+    * Scripts continue without `onStart`; other members start from their initializers, and statics start
+      over.
+    * A class that's gone is dropped with a warning.
+    * If the new build doesn't compile or load, the game keeps running the old one.
   * `ayana-player` loads `Library/Modules/<lib>Game<ext>`, and `--build-scripts` builds it first.

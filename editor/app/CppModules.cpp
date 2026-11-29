@@ -1,6 +1,6 @@
-// The C++ gameplay module in the editor (M3 step 11, D-060): build the project's Source/ (CMake, in the background
-// when files change), load it (classes for the Inspector's C++ Script picker), run it on Play. Builds made while
-// playing are loaded on Stop until hot reload (M3 step 12).
+// The C++ gameplay module in the editor (M3 steps 11-12, D-060, D-061): build the project's Source/ (CMake, in the
+// background when files change), load it (classes for the Inspector's C++ Script picker), run it on Play. A build
+// made while playing is hot-reloaded: the running scripts move into it with their registered fields.
 
 #include "EditorApp.h"
 
@@ -28,14 +28,19 @@ bool EditorApp::loadCppModule() {
         log::error("C++: {}", error);
         return false;
     }
+    refreshCppClasses();
+    return true;
+}
+
+void EditorApp::refreshCppClasses() {
     m_ctx.nativeClasses.clear();
     for (const scripting::ScriptClass& c : m_cppModule.runtime().classes())
         m_ctx.nativeClasses.push_back({c.name, c.properties});
     m_ctx.nativeStatus = m_ctx.nativeClasses.empty() ? "No classes registered with AYANA_BEHAVIOUR" : "";
-    return true;
 }
 
-bool EditorApp::applyCppBuild(const scripting::BuildResult& r) {
+bool EditorApp::applyCppBuild(const scripting::BuildResult& r, std::unique_ptr<scripting::NativeModule::Prepared> prepared,
+                              const std::string& prepareError) {
     ScriptReloadEvent e;
     e.language = "C++";
     e.files = {"C++ module"};
@@ -57,15 +62,40 @@ bool EditorApp::applyCppBuild(const scripting::BuildResult& r) {
         m_bus.publish(e);
         return false;
     }
-    log::info("C++ module built in {:.0f} ms", r.milliseconds);
-    if (m_ctx.playing) { // the running game keeps the loaded build until Stop (hot reload: step 12)
-        m_cppPendingLoad = true;
-        log::info("C++: the new build loads when you stop");
+    if (m_ctx.playing && m_cppModule.loaded() && m_cppModule.runtime().attached()) {
+        // Hot reload (D-061): the running scripts move into the new build with their registered fields.
+        const auto start = std::chrono::steady_clock::now();
+        scripting::BehaviourRuntime::ReloadStats stats;
+        std::string error = prepareError;
+        const bool ok = prepared ? m_cppModule.reload(std::move(prepared), error, &stats)
+                                 : m_cppModule.reload(m_project->root, error, &stats);
+        const double swapMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        e.milliseconds = r.milliseconds + swapMs;
+        e.instances = static_cast<usize>(stats.kept);
+        if (!ok) {
+            log::error("C++: {}", error);
+            e.state = ScriptReloadEvent::State::Failed;
+            e.diagnostics.push_back({"C++ module", 0, 0, DiagnosticSeverity::Error, {}, error});
+            m_bus.publish(e);
+            return false;
+        }
+        refreshCppClasses();
+        log::info("C++ hot reload: {} script(s) kept their state (build {:.0f} ms in the background, swap {:.1f} ms)",
+                  stats.kept, r.milliseconds, swapMs);
         e.state = ScriptReloadEvent::State::Reloaded;
         m_bus.publish(e);
         return true;
     }
-    const bool ok = loadCppModule();
+    log::info("C++ module built in {:.0f} ms", r.milliseconds);
+    bool ok;
+    if (prepared) {
+        std::string error;
+        ok = m_cppModule.load(std::move(prepared), error);
+        if (ok) refreshCppClasses();
+        else log::error("C++: {}", error);
+    } else {
+        ok = loadCppModule();
+    }
     e.state = ok ? ScriptReloadEvent::State::Reloaded : ScriptReloadEvent::State::Failed;
     m_bus.publish(e);
     return ok;
@@ -82,13 +112,18 @@ void EditorApp::startCppBuild() {
     e.language = "C++";
     e.files = {"C++ module"};
     m_bus.publish(e);
-    m_cppBuild = std::async(std::launch::async, [root = m_project->root] { return scripting::buildNativeModule(root); });
+    m_cppBuild = std::async(std::launch::async, [root = m_project->root] {
+        CppBuildJob job;
+        job.result = scripting::buildNativeModule(root);
+        if (job.result.ok) job.prepared = scripting::NativeModule::prepare(root, job.prepareError); // the slow part of loading
+        return job;
+    });
 }
 
 void EditorApp::pollCppBuild() {
     if (!m_cppBuild.valid() || m_cppBuild.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
-    const scripting::BuildResult r = m_cppBuild.get();
-    if (m_project) applyCppBuild(r);
+    CppBuildJob job = m_cppBuild.get();
+    if (m_project) applyCppBuild(job.result, std::move(job.prepared), job.prepareError);
     if (std::exchange(m_cppBuildQueued, false)) startCppBuild();
 }
 
@@ -153,6 +188,71 @@ void EditorApp::debugCpp(u64 frame) {
         for (ImGuiWindow* w : GImGui->Windows)
             if (std::strstr(w->Name, "###Inspector") && w->ScrollMax.y > 0.0f) ImGui::SetScrollY(w, w->ScrollMax.y);
         ++stage;
+    }
+}
+
+// --debug-cpp-hotreload: on a copy of the cpp_modules test's project (Source/Spinner.cpp: speed, label; the scene's
+// Wheel overrides speed to 180). Play, rewrite Spinner.cpp while it runs, then break it.
+void EditorApp::debugCppHotReload(u64 frame) {
+    DebugHotReload& st = m_debugHot;
+    const auto wheel = [this] {
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == "Wheel") return e;
+        return scene::kNoEntity;
+    };
+    const auto angle = [&] { return scripting::api::entity_rotation(m_scripts.context(), wheel()); };
+    const std::filesystem::path file = m_project->root / "Source" / "Spinner.cpp";
+    if (st.stage == 2) st.longestFrameMs = std::max(st.longestFrameMs, static_cast<double>(m_timer.deltaSeconds()) * 1000.0);
+    if (frame == 5) {
+        play();
+        st.stage = 1;
+    } else if (st.stage == 1 && frame == 40) {
+        st.rotationBefore = angle();
+        std::ofstream(file, std::ios::binary) << R"(#include <ayana/module/Module.h>
+
+using namespace ayana::module;
+
+struct Spinner : Behaviour {
+    float speed = 90.0f;
+    bool loud = false;
+    std::string label = "spin";
+    Vec3 offset{1, 2, 3};
+    int ticks = 0;
+
+    void onUpdate(float dt) override {
+        entity.set_rotation(entity.rotation() + speed * dt);
+        ++ticks;
+        entity.set_tag("v2 speed " + std::to_string(static_cast<int>(speed)) + " ticks " + std::to_string(ticks));
+    }
+};
+AYANA_BEHAVIOUR(Spinner, AYANA_PROPERTY(Spinner, speed), AYANA_PROPERTY(Spinner, loud), AYANA_PROPERTY(Spinner, label),
+                AYANA_PROPERTY(Spinner, offset), AYANA_STATE(Spinner, ticks));
+)";
+        st.frameAtSave = frame;
+        log::info("cpp-hotreload: saved v2 at frame {}, rotation {:.1f}", frame, st.rotationBefore);
+        st.stage = 2;
+    } else if (st.stage == 2 && m_hasReloadStatus && m_reloadStatus.language == "C++" &&
+               m_reloadStatus.state == ScriptReloadEvent::State::Reloaded) {
+        log::info("cpp-hotreload: reloaded after {} frames ({:.0f} ms, {} script(s) kept); still playing {}",
+                  frame - st.frameAtSave, m_reloadStatus.milliseconds, m_reloadStatus.instances, m_ctx.playing);
+        st.frameAtSave = frame;
+        st.stage = 3;
+    } else if (st.stage == 3 && frame == st.frameAtSave + 10) {
+        log::info("cpp-hotreload: 10 frames later: tag '{}', rotation {:.1f} (was {:.1f} before the save)",
+                  m_scene.info(wheel()).tag, angle(), st.rotationBefore);
+        std::ofstream(file, std::ios::app) << "\nstatic int broken = ;\n";
+        st.stage = 4;
+    } else if (st.stage == 4 && m_hasReloadStatus && m_reloadStatus.language == "C++" &&
+               m_reloadStatus.state == ScriptReloadEvent::State::Failed) {
+        st.frameAtSave = frame;
+        st.rotationBefore = angle();
+        st.stage = 5;
+    } else if (st.stage == 5 && frame == st.frameAtSave + 10) {
+        log::info("cpp-hotreload: after a failed build: playing {}, rotation {:.1f} -> {:.1f}, tag '{}'", m_ctx.playing,
+                  st.rotationBefore, angle(), m_scene.info(wheel()).tag);
+        log::info("cpp-hotreload: longest frame while building: {:.1f} ms", st.longestFrameMs);
+        stop();
+        st.stage = 6;
     }
 }
 

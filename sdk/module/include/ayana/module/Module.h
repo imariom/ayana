@@ -15,6 +15,10 @@
 //     };
 //     AYANA_BEHAVIOUR(Spinner, AYANA_PROPERTY(Spinner, speed));
 //
+// Hot reload (D-061): when the module is rebuilt while playing, every script carries its registered fields
+// (AYANA_PROPERTY, and AYANA_STATE for state the Inspector doesn't show) into the new build, without onStart.
+// Other members start from their initializers; statics start over (it's new code).
+//
 // The engine API is the generated one (Api.g.h: Entity, components, scene::, input::, physics::, game::, audio::,
 // engine::). A module links no engine library: it reaches the engine only through the C ABI table handed to it
 // when it loads. An engine error inside a callback (a missing component, a destroyed object), or any C++
@@ -64,6 +68,7 @@ struct ScriptError : std::runtime_error {
 struct Property {
     std::string name;
     const char* kind = "number"; // number, bool, string, vector
+    bool inspector = true;       // false: AYANA_STATE (kept across hot reloads, not shown)
     std::function<std::string(const Behaviour&)> get;
     std::function<void(Behaviour&, std::string_view)> set;
 
@@ -132,3 +137,12 @@ struct Registration {
 #define AYANA_BEHAVIOUR(Type, ...)                                                                                 \
     static const ::ayana::module::Registration<Type> ayana_registration_##Type { #Type, { __VA_ARGS__ } }
 #define AYANA_PROPERTY(Type, member) ::ayana::module::Property(#member, &Type::member)
+// A field kept across hot reloads but not shown in the Inspector.
+#define AYANA_STATE(Type, member) ::ayana::module::statePropertyOf(::ayana::module::Property(#member, &Type::member))
+
+namespace ayana::module {
+inline Property statePropertyOf(Property p) {
+    p.inspector = false;
+    return p;
+}
+} // namespace ayana::module

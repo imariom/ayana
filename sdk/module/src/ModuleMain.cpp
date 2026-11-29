@@ -83,7 +83,8 @@ AYANA_MODULE_EXPORT unsigned char* ayana_load_static_game() {
     for (const ClassInfo& c : classes()) {
         out += "class " + c.name + "\n";
         std::unique_ptr<Behaviour> defaults = c.create();
-        for (const Property& p : c.properties) out += "prop " + p.name + " " + p.kind + " " + p.get(*defaults) + "\n";
+        for (const Property& p : c.properties)
+            if (p.inspector) out += "prop " + p.name + " " + p.kind + " " + p.get(*defaults) + "\n";
     }
     return text(out);
 }
@@ -166,3 +167,71 @@ AYANA_MODULE_EXPORT void ayana_entity_destroyed(uint64_t entity) {
 AYANA_MODULE_EXPORT void ayana_destroy_all() { instances().clear(); }
 
 AYANA_MODULE_EXPORT int ayana_instance_count() { return static_cast<int>(instances().size()); }
+
+// --- Hot reload (D-061) -------------------------------------------------------------------------------------------
+// The old build captures its instances as text; the new build restores them. Lines:
+//   instance <entity> <started 0|1> <class>
+//   field <name>\t<value>          (registered fields: AYANA_PROPERTY and AYANA_STATE)
+
+AYANA_MODULE_EXPORT unsigned char* ayana_capture_state() {
+    std::string out;
+    for (const Instance& inst : instances()) {
+        out += "instance " + std::to_string(inst.entity) + " " + (inst.started ? "1" : "0") + " " + inst.className + "\n";
+        const ClassInfo* c = findClass(inst.className);
+        if (!c) continue;
+        for (const Property& p : c->properties) {
+            std::string value = p.get(*inst.script);
+            std::replace(value.begin(), value.end(), '\n', ' ');
+            out += "field " + p.name + "\t" + value + "\n";
+        }
+    }
+    return text(out);
+}
+
+AYANA_MODULE_EXPORT int ayana_restore_state(const char* state, int* dropped) {
+    int kept = 0, gone = 0;
+    Instance* current = nullptr;
+    const ClassInfo* cls = nullptr;
+    std::string_view rest = state ? state : "";
+    while (!rest.empty()) {
+        const size_t nl = rest.find('\n');
+        const std::string_view line = rest.substr(0, nl);
+        rest = nl == std::string_view::npos ? std::string_view() : rest.substr(nl + 1);
+        if (line.rfind("instance ", 0) == 0) {
+            current = nullptr;
+            const std::string fields(line.substr(9));
+            unsigned long long entity = 0;
+            int started = 0;
+            int consumed = 0;
+            if (std::sscanf(fields.c_str(), "%llu %d %n", &entity, &started, &consumed) < 2) continue;
+            const std::string name = fields.substr(static_cast<size_t>(consumed));
+            cls = findClass(name);
+            if (!cls) {
+                ++gone;
+                try {
+                    engine::warn("C++: '" + name + "' is gone from the module; '" + safeName(entity) +
+                                 "' runs without it until Stop");
+                } catch (...) {
+                }
+                continue;
+            }
+            Instance inst;
+            inst.script = cls->create();
+            inst.script->entity = Entity{entity};
+            inst.className = cls->name;
+            inst.entity = entity;
+            inst.started = started != 0; // no onStart again
+            instances().push_back(std::move(inst));
+            current = &instances().back();
+            ++kept;
+        } else if (line.rfind("field ", 0) == 0 && current && cls) {
+            const std::string_view rest2 = line.substr(6);
+            const size_t tab = rest2.find('\t');
+            if (tab == std::string_view::npos) continue;
+            for (const Property& p : cls->properties)
+                if (p.name == rest2.substr(0, tab)) p.set(*current->script, rest2.substr(tab + 1));
+        }
+    }
+    if (dropped) *dropped = gone;
+    return kept;
+}

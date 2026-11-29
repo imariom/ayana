@@ -78,6 +78,11 @@ public:
     bool reloadAssembly(const std::filesystem::path& path, std::string& error, ReloadStats* stats = nullptr);
     // Code that was unloaded and is still alive after a full collection (C# tests; 0 elsewhere).
     int oldContextsAlive() const;
+    // C++ module hot reload (D-061): the running instances as text (ayana_capture_state; "" if unsupported), and
+    // recreating them from that text in this (new) code without OnStart (ayana_restore_state).
+    std::string captureState();
+    bool restoreState(const std::string& state, ReloadStats& stats);
+    ScriptSystem* attachedTo() const { return m_scripts; }
 
     bool loaded() const { return m_loaded; }
     const std::vector<ScriptClass>& classes() const { return m_classes; }
@@ -117,6 +122,8 @@ private:
         unsigned char* (*loadGame)(const char*) = nullptr;   // optional
         unsigned char* (*reloadGame)(const char*) = nullptr; // optional
         int (*oldContextsAlive)() = nullptr;                 // optional
+        unsigned char* (*captureState)() = nullptr;          // optional (C++ modules)
+        int (*restoreState)(const char*, int*) = nullptr;    // optional (C++ modules)
         void (*freeText)(unsigned char*) = nullptr;
         int (*create)(u64, const char*, const char*) = nullptr;
         void (*startAll)() = nullptr;

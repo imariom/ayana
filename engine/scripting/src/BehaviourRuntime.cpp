@@ -142,6 +142,8 @@ bool BehaviourRuntime::bind(std::string& error) {
     m_fn.reloadGame = reinterpret_cast<decltype(m_fn.reloadGame)>(m_resolve("ReloadGame", "ayana_reload_game", optional));
     m_fn.oldContextsAlive =
         reinterpret_cast<decltype(m_fn.oldContextsAlive)>(m_resolve("OldContextsAlive", "ayana_old_contexts_alive", optional));
+    m_fn.captureState = reinterpret_cast<decltype(m_fn.captureState)>(m_resolve("CaptureState", "ayana_capture_state", optional));
+    m_fn.restoreState = reinterpret_cast<decltype(m_fn.restoreState)>(m_resolve("RestoreState", "ayana_restore_state", optional));
     m_fn.freeText = reinterpret_cast<decltype(m_fn.freeText)>(get("FreeText", "ayana_free_text"));
     m_fn.create = reinterpret_cast<decltype(m_fn.create)>(get("Create", "ayana_create"));
     m_fn.startAll = reinterpret_cast<decltype(m_fn.startAll)>(get("StartAll", "ayana_start_all"));
@@ -218,6 +220,24 @@ bool BehaviourRuntime::reloadAssembly(const fs::path& path, std::string& error, 
 }
 
 int BehaviourRuntime::oldContextsAlive() const { return m_fn.oldContextsAlive ? m_fn.oldContextsAlive() : 0; }
+
+std::string BehaviourRuntime::captureState() {
+    if (!m_fn.captureState) return {};
+    unsigned char* text = m_fn.captureState();
+    if (!text) return {};
+    std::string out(reinterpret_cast<const char*>(text));
+    m_fn.freeText(text);
+    return out;
+}
+
+bool BehaviourRuntime::restoreState(const std::string& state, ReloadStats& stats) {
+    if (!m_fn.restoreState) return false;
+    int dropped = 0;
+    stats.kept = m_fn.restoreState(state.c_str(), &dropped);
+    stats.dropped = dropped;
+    m_fn.startAll(); // restored instances are started already; only ones captured before their onStart run it
+    return true;
+}
 
 const ScriptClass* BehaviourRuntime::findClass(std::string_view name) const {
     for (const ScriptClass& c : m_classes)

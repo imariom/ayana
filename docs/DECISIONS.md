@@ -1500,3 +1500,48 @@ builds on it:
   * `playtest_cpp` runs that project in the headless player.
   * `--debug-cpp` covers, in the editor: build on open, Play, a broken edit built in the background with a
     located error, and Play refused.
+
+## D-061 C++ hot reload (2026-11-29, M3 step 12)
+
+* **State crosses as text, through registered fields.** C++ has no reflection of arbitrary members, and a
+  rebuilt class may have a new layout, so objects can't move between builds. Two optional protocol exports
+  carry the state instead:
+  * `ayana_capture_state()` (old build) writes, per instance, its entity, started flag, class and every
+    registered field;
+  * `ayana_restore_state(text, &dropped)` (new build) recreates the instances, sets the fields and keeps
+    `started`, so `onStart` doesn't run again.
+
+  Registered fields are the Inspector's `AYANA_PROPERTY`s, plus a new `AYANA_STATE(Type, field)` (a
+  `Property` with `inspector = false`) for state that should survive a reload without appearing in the
+  Inspector. Unregistered members start from their initializers. Module statics start over, because it's
+  a new library. Classes that are gone are dropped with a warning, and scripts that paused on an error run
+  again.
+* **The swap** (`NativeModule::reload`):
+  1. Open the new build next to the running one, from its own unique copy (D-060). If it fails, nothing
+     changes.
+  2. Capture the old build's instances.
+  3. Unload the old build: destroy its instances, `dlclose`, delete its copy.
+  4. Attach the new build to the same `ScriptSystem` (its listener and API context) and restore.
+* **The slow part runs off the main thread.** Opening a newly written library costs about 60–90 ms the
+  first time macOS sees the file, presumably checking the new code, and about 0.6 ms after. In the editor
+  the first swap took 370 ms on the main thread. `NativeModule::prepare()` (copy, `dlopen`, describe) now
+  runs on the build thread right after a successful build, and the main thread only swaps: 0.5–1.2 ms.
+* **The compiler runs at lower priority.** The background CMake build runs under `nice -n 10` on macOS
+  and Linux, so the compiler yields to the running game. Measured while building and reloading: vsync
+  frames (17 ms) in most runs; in about one run in three, a single 31–32 ms frame. Probably the
+  background `dlopen` briefly holding the loader lock, but not investigated further. Fine for development
+  hot reload.
+* **Editor:** a C++ build that finishes while playing hot-reloads. The status bar shows "C++ module
+  reloaded · N ms" with the instances kept, and the Console logs the build and swap times separately. A
+  failed build leaves the game running the old one. The earlier load-on-Stop is gone.
+* **Tests:**
+  * The `cpp_modules` hot reload case: v1 has a counter, a float total, an overridden label, a static, a
+    class that will be removed and a class that throws; v2 changes the logic and adds a state field.
+    After the reload: the count, total and override are kept, the new field has its initializer, statics
+    start over, `onStart` doesn't run again, the gone class is dropped (warned), the thrower runs its
+    fix, and the old copy is deleted. A reload whose build is missing keeps the running one.
+  * `--debug-cpp-hotreload` in the editor: Play, save a new `Spinner.cpp` while playing (applied with the
+    speed override kept and the rotation continuing), then a broken save (the game keeps running). It
+    also reports the longest frame while building.
+* **Not covered:** a crash inside module code (a bad pointer) still takes the editor down. Isolating it
+  would need a separate process. Breakpoints in reloaded code are step 15.

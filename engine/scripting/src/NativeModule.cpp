@@ -4,7 +4,9 @@
 
 #include <ayana/core/Log.h>
 
+#include <atomic>
 #include <chrono>
+#include <utility>
 #include <cstdio>
 #include <cstdlib>
 #include <format>
@@ -117,7 +119,13 @@ BuildResult buildNativeModule(const fs::path& projectRoot) {
                                         quoted(projectRoot / "Library" / "Modules")),
                             r.output);
     }
-    if (status == 0) status = runProcess(std::format("{} --build {}", quoted(AYANA_CMAKE_COMMAND), quoted(buildDir)), r.output);
+#if defined(_WIN32)
+    const std::string lowPriority;
+#else
+    const std::string lowPriority = "nice -n 10 "; // the compiler yields to the running game (D-061)
+#endif
+    if (status == 0)
+        status = runProcess(std::format("{}{} --build {}", lowPriority, quoted(AYANA_CMAKE_COMMAND), quoted(buildDir)), r.output);
     r.diagnostics = parseCompilerOutput(r.output);
     r.ok = status == 0 && fs::exists(nativeModuleLibrary(projectRoot), ec);
     if (r.ok) fs::last_write_time(nativeModuleLibrary(projectRoot), fs::file_time_type::clock::now(), ec); // newer than Source/
@@ -129,45 +137,102 @@ BuildResult buildNativeModule(const fs::path& projectRoot) {
 
 NativeModule::~NativeModule() { unload(); }
 
-bool NativeModule::load(const fs::path& projectRoot, std::string& error) {
-    unload();
+NativeModule::Prepared::~Prepared() {
+    runtime.reset();
+    if (library) library->close();
+    std::error_code ec;
+    if (!copy.empty()) fs::remove(copy, ec);
+}
+
+std::unique_ptr<NativeModule::Prepared> NativeModule::prepare(const fs::path& projectRoot, std::string& error) {
     const fs::path lib = nativeModuleLibrary(projectRoot);
     std::error_code ec;
     if (!fs::exists(lib, ec)) {
         error = lib.string() + " isn't built";
-        return false;
+        return nullptr;
     }
     // A copy under a unique name: the build can replace the original (and a later copy load) while this one runs.
-    static int counter = 0;
+    static std::atomic<int> counter = 0;
     const fs::path dir = projectRoot / "Library" / "Modules" / "Loaded";
     fs::create_directories(dir, ec);
-    for (const fs::directory_entry& e : fs::directory_iterator(dir, ec)) fs::remove(e.path(), ec); // earlier runs' copies
-    m_copy = dir / std::format("Game-{}-{}{}", processId(), ++counter, lib.extension().string());
-    fs::copy_file(lib, m_copy, fs::copy_options::overwrite_existing, ec);
+    auto p = std::make_unique<Prepared>();
+    p->copy = dir / std::format("Game-{}-{}{}", processId(), ++counter, lib.extension().string());
+    fs::copy_file(lib, p->copy, fs::copy_options::overwrite_existing, ec);
     if (ec) {
         error = std::format("can't copy {}: {}", lib.string(), ec.message());
-        return false;
+        p->copy.clear();
+        return nullptr;
     }
-    if (!m_library.open(m_copy, error)) return false;
-    m_runtime = std::make_unique<BehaviourRuntime>(
+    p->library = std::make_unique<NativeLibrary>();
+    if (!p->library->open(p->copy, error)) return nullptr;
+    NativeLibrary* opened = p->library.get();
+    p->runtime = std::make_unique<BehaviourRuntime>(
         "C++",
-        [this](std::string_view, const char* exportName, std::string& err) {
-            void* fn = m_library.symbol(exportName);
+        [opened](std::string_view, const char* exportName, std::string& err) {
+            void* fn = opened->symbol(exportName);
             if (!fn) err = std::format("{} isn't exported by the module (was it built with ayana_add_module?)", exportName);
             return fn;
         },
         readNativeScript);
-    if (!m_runtime->loadStatic(error)) {
-        unload();
+    if (!p->runtime->loadStatic(error)) return nullptr;
+    return p;
+}
+
+bool NativeModule::load(const fs::path& projectRoot, std::string& error) {
+    unload();
+    std::error_code ec;
+    const fs::path dir = projectRoot / "Library" / "Modules" / "Loaded";
+    for (const fs::directory_entry& e : fs::directory_iterator(dir, ec)) fs::remove(e.path(), ec); // earlier runs' copies
+    return load(prepare(projectRoot, error), error);
+}
+
+bool NativeModule::load(std::unique_ptr<Prepared> prepared, std::string& error) {
+    if (!prepared) {
+        if (error.empty()) error = "no build to load";
         return false;
     }
+    unload();
+    m_library = std::move(prepared->library);
+    m_runtime = std::move(prepared->runtime);
+    m_copy = std::exchange(prepared->copy, {});
+    return true;
+}
+
+bool NativeModule::reload(const fs::path& projectRoot, std::string& error, BehaviourRuntime::ReloadStats* stats) {
+    if (!m_runtime || !m_runtime->attachedTo()) return load(projectRoot, error);
+    std::unique_ptr<Prepared> prepared = prepare(projectRoot, error);
+    if (!prepared) {
+        error += " (the old build keeps running)";
+        return false;
+    }
+    return reload(std::move(prepared), error, stats);
+}
+
+bool NativeModule::reload(std::unique_ptr<Prepared> prepared, std::string& error, BehaviourRuntime::ReloadStats* stats) {
+    if (!m_runtime || !m_runtime->attachedTo()) return load(std::move(prepared), error);
+    if (!prepared) {
+        error = "the new build couldn't load (the old build keeps running)";
+        return false;
+    }
+    ScriptSystem& scripts = *m_runtime->attachedTo();
+    // The running instances, as text; then the old build goes and the new one takes over the same game.
+    const std::string state = m_runtime->captureState();
+    unload();
+    m_library = std::move(prepared->library);
+    m_runtime = std::move(prepared->runtime);
+    m_copy = std::exchange(prepared->copy, {});
+    if (!m_runtime->attach(scripts, error)) return false;
+    BehaviourRuntime::ReloadStats s;
+    if (!m_runtime->restoreState(state, s)) log::warn("C++: the new build can't restore state (built without ModuleMain?)");
+    if (stats) *stats = s;
     return true;
 }
 
 void NativeModule::unload() {
     if (m_runtime) m_runtime->unbind(); // instances go while their code is still loaded
     m_runtime.reset();
-    m_library.close();
+    if (m_library) m_library->close();
+    m_library.reset();
     std::error_code ec;
     if (!m_copy.empty()) fs::remove(m_copy, ec);
     m_copy.clear();

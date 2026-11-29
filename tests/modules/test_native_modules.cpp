@@ -206,3 +206,117 @@ TEST_CASE("C++ modules: compile errors are located") {
     CHECK(d->file.find("Broken.cpp") != std::string::npos);
     CHECK(d->line == 3);
 }
+
+TEST_CASE("C++ hot reload: state kept, new code runs, old build unloaded") {
+    LogCapture log;
+    scene::registerReflection();
+    const fs::path project = fs::path(AYANA_TEST_PROJECTS) / "CppReload";
+    fs::remove_all(project);
+    write(project / "Source" / "CMakeLists.txt", kCMake);
+    const fs::path file = project / "Source" / "Counter.cpp";
+    write(file, R"(#include <ayana/module/Module.h>
+#include <cstdio>
+using namespace ayana::module;
+static int statics = 0;
+struct Counter : Behaviour {
+    int count = 0;
+    float total = 0;
+    std::string label = "plain";
+    void onStart() override { engine::print("Counter start"); }
+    void onUpdate(float dt) override {
+        ++count;
+        total += dt;
+        ++statics;
+        entity.set_tag("v1 " + std::to_string(count));
+    }
+};
+AYANA_BEHAVIOUR(Counter, AYANA_PROPERTY(Counter, label), AYANA_STATE(Counter, count), AYANA_STATE(Counter, total));
+struct Gone : Behaviour {};
+AYANA_BEHAVIOUR(Gone);
+struct Crash : Behaviour {
+    void onUpdate(float) override { throw std::runtime_error("v1 bug"); }
+};
+AYANA_BEHAVIOUR(Crash);
+)");
+    scripting::BuildResult build = scripting::buildNativeModule(project);
+    REQUIRE_MESSAGE(build.ok, build.output);
+
+    scripting::NativeModule module;
+    std::string error;
+    REQUIRE_MESSAGE(module.load(project, error), error);
+    CHECK_FALSE(module.runtime().findClass("Counter")->find("count")); // AYANA_STATE: not an Inspector property
+    CHECK(module.runtime().findClass("Counter")->find("label"));
+
+    scene::Scene s{"Main"};
+    const scene::EntityId counter = s.create("Counter");
+    scene::NativeScript ns{"Counter", true, {}};
+    scene::ScriptProperty label;
+    label.name = "label";
+    label.type = scene::ScriptValueType::String;
+    label.text = "fast";
+    ns.properties = {label};
+    s.set(counter, ns);
+    s.set(s.create("Gone"), scene::NativeScript{"Gone", true, {}});
+    const scene::EntityId crash = s.create("Crash");
+    s.set(crash, scene::NativeScript{"Crash", true, {}});
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, [](const std::string&) { return std::nullopt; });
+    REQUIRE(module.runtime().attach(lua, error));
+    lua.startScripts();
+    for (int i = 0; i < 3; ++i) lua.update(0.1f);
+    CHECK(s.info(counter).tag == "v1 3");
+    CHECK(log.count("v1 bug") == 1);
+    const fs::path firstCopy = module.loadedCopy();
+
+    write(file, R"(#include <ayana/module/Module.h>
+#include <cstdio>
+using namespace ayana::module;
+static int statics = 0;
+struct Counter : Behaviour {
+    int count = 0;
+    float total = 0;
+    std::string label = "plain";
+    std::string added = "new";
+    void onStart() override { engine::print("Counter start"); }
+    void onUpdate(float) override {
+        count += 10;
+        ++statics;
+        char t[16];
+        std::snprintf(t, sizeof(t), "%.1f", static_cast<double>(total));
+        entity.set_tag("v2 " + std::to_string(count) + " " + label + " " + added + " " + std::to_string(statics) + " " + t);
+    }
+};
+AYANA_BEHAVIOUR(Counter, AYANA_PROPERTY(Counter, label), AYANA_STATE(Counter, count), AYANA_STATE(Counter, total),
+                AYANA_STATE(Counter, added));
+struct Crash : Behaviour {
+    void onUpdate(float) override { entity.set_name("fixed"); }
+};
+AYANA_BEHAVIOUR(Crash);
+)");
+    build = scripting::buildNativeModule(project);
+    REQUIRE_MESSAGE(build.ok, build.output);
+    MESSAGE("C++ rebuild: " << build.milliseconds << " ms");
+    scripting::BehaviourRuntime::ReloadStats stats;
+    REQUIRE_MESSAGE(module.reload(project, error, &stats), error);
+    CHECK(stats.kept == 2);
+    CHECK(stats.dropped == 1); // Gone
+    CHECK(log.count("'Gone' is gone from the module") == 1);
+    lua.update(0.1f);
+    // count kept (3 + 10), the override kept, the new field's initializer, statics start over, total kept.
+    CHECK(s.info(counter).tag == "v2 13 fast new 1 0.3");
+    CHECK(s.name(crash) == "fixed"); // runs again with the fix
+    CHECK(log.count("Counter start") == 1); // no onStart on reload
+    CHECK_FALSE(fs::exists(firstCopy));     // the old build was unloaded and its copy deleted
+    CHECK(module.runtime().instanceCount() == 2);
+
+    // A build that can't load (here: missing) leaves the running one in place.
+    fs::remove(scripting::nativeModuleLibrary(project));
+    CHECK_FALSE(module.reload(project, error, &stats));
+    CHECK(error.find("keeps running") != std::string::npos);
+    CHECK(module.runtime().instanceCount() == 2);
+    lua.update(0.1f);
+    CHECK(s.info(counter).tag == "v2 23 fast new 2 0.3");
+
+    module.runtime().detach();
+    lua.shutdown();
+}
