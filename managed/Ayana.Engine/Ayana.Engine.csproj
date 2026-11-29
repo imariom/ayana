@@ -6,6 +6,7 @@
     <RootNamespace>Ayana</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Ayana.Runtime" />
     <Compile Include="$(AyanaBindingsDir)/csharp/Ayana.Engine.g.cs" Condition="'$(AyanaBindingsDir)' != ''" />
   </ItemGroup>
 </Project>

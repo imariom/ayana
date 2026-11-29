@@ -97,10 +97,20 @@ endif()
 
 # .NET hosting (D-056), when the SDK is there: start the runtime, connect C# to the C ABI, call it and back.
 if(TARGET ayana_dotnet)
-    add_executable(ayana_dotnet_tests main.cpp dotnet/test_dotnet.cpp)
-    target_compile_definitions(ayana_dotnet_tests PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)
+    add_executable(ayana_dotnet_tests main.cpp dotnet/test_dotnet.cpp dotnet/test_csharp_scripts.cpp)
+    target_compile_definitions(ayana_dotnet_tests PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS
+                                                          AYANA_TEST_PROJECTS="${CMAKE_BINARY_DIR}/test-projects")
     target_link_libraries(ayana_dotnet_tests PRIVATE ayana::dotnet ayana::scripting doctest::doctest)
     ayana_set_warnings(ayana_dotnet_tests)
-    add_test(NAME dotnet_host COMMAND ayana_dotnet_tests)
+    add_test(NAME dotnet_host COMMAND ayana_dotnet_tests --source-file=*test_dotnet.cpp)
     set_tests_properties(dotnet_host PROPERTIES TIMEOUT 120)
+    # Builds a project with dotnet (needs the SDK); leaves it for playtest_csharp.
+    add_test(NAME csharp_scripts COMMAND ayana_dotnet_tests --source-file=*test_csharp_scripts.cpp)
+    set_tests_properties(csharp_scripts PROPERTIES TIMEOUT 300 FIXTURES_SETUP csharp_project)
+    if(TARGET ayana-player)
+        add_test(NAME playtest_csharp
+            COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/playtest/test_playtest_csharp.py
+                    $<TARGET_FILE:ayana-player> ${CMAKE_BINARY_DIR}/test-projects/CSharpBasics)
+        set_tests_properties(playtest_csharp PROPERTIES TIMEOUT 120 FIXTURES_REQUIRED csharp_project)
+    endif()
 endif()

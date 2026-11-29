@@ -50,6 +50,7 @@ TEST_CASE("asset types come from extensions") {
     CHECK((typeFromExtension(".png") == AssetType::Texture));
     CHECK((typeFromExtension("PNG") == AssetType::Texture));
     CHECK((typeFromExtension("lua") == AssetType::Script));
+    CHECK((typeFromExtension(".cs") == AssetType::Script)); // C# (D-057)
     CHECK((typeFromExtension(".glb") == AssetType::Model));
     CHECK((typeFromExtension("ogg") == AssetType::Audio));
     CHECK((typeFromExtension("scene") == AssetType::Scene));
@@ -143,9 +144,14 @@ TEST_CASE("assets get a .meta Guid that survives reopening") {
     TempDir dir;
     writeFile(dir.path / "Textures/a.png", "x");
     writeFile(dir.path / "Scripts/b.lua", "y");
+    writeFile(dir.path / "Scripts/Player.cs", "public class Player {}");
     AssetDatabase db;
     REQUIRE(db.open(dir.path));
     const Guid a = db.guidOf("Textures/a.png");
+    // Script assets are plain text with stable Guids in every language (M3-B readiness item g).
+    const Guid cs = db.guidOf("Scripts/Player.cs");
+    CHECK_FALSE(cs.isNull());
+    CHECK((db.find("Scripts/Player.cs")->type == AssetType::Script));
     const Guid b = db.guidOf("Scripts/b.lua");
     CHECK_FALSE(a.isNull());
     CHECK_FALSE(b.isNull());
@@ -160,6 +166,7 @@ TEST_CASE("assets get a .meta Guid that survives reopening") {
     REQUIRE(again.open(dir.path));
     CHECK(again.guidOf("Textures/a.png") == a);
     CHECK(again.guidOf("Scripts/b.lua") == b);
+    CHECK(again.guidOf("Scripts/Player.cs") == cs);
 }
 
 TEST_CASE("moving a file with its .meta keeps the Guid and reports a move") {

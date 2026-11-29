@@ -84,6 +84,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-console") o.debugConsole = true;
         else if (a == "--debug-reload") o.debugReload = true;
         else if (a == "--debug-file-undo") o.debugFileUndo = true;
+        else if (a == "--debug-csharp") o.debugCSharp = true;
         else if (a == "--debug-assets") o.debugAssets = true;
         else if (a == "--debug-platformer") o.debugPlatformer = true;
         else if (a == "--debug-topbar-level") o.debugTopBarLevel = std::atoi(next());
@@ -105,7 +106,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
     // user's settings: their clicks and output must not depend on (or change) them.
     const bool scripted = o.debugFloating || o.debugClickSearch || o.debugPaint || o.debugDragSplitter ||
                           o.debugDockSizes || o.debugPlay || o.debugEdit || o.debugPlatformer || o.debugAssets ||
-                          o.debugSceneIo || o.debugPrefab || o.debugPalette || o.debugConsole || o.debugReload || o.debugFileUndo || !o.debugHubDir.empty() || o.debugLayouts || !o.debugChromePath.empty();
+                          o.debugSceneIo || o.debugPrefab || o.debugPalette || o.debugConsole || o.debugReload || o.debugFileUndo || o.debugCSharp || !o.debugHubDir.empty() || o.debugLayouts || !o.debugChromePath.empty();
     if (!o.screenshotPath.empty() || scripted) o.defaultLayout = true;
     return o;
 }
@@ -252,6 +253,7 @@ bool EditorApp::init() {
     m_ctx.openSceneAsset = [this](const std::string& asset) { openScene(m_assets.absolutePath(asset).string()); };
     m_ctx.openDiagnostic = [this](const Diagnostic& d) { openDiagnostic(d); };
     m_ctx.events = &m_bus;
+    m_ctx.compileCSharp = [this] { compileCSharp(true); };
     // Undo / redo restored a file: the project settings are re-read (D-052); prefabs and other assets
     // follow through the asset refresh.
     m_commands.onFileRestored = [this](const std::filesystem::path& file) {
@@ -468,6 +470,10 @@ void EditorApp::pollAssets(f32 dt) {
     applyAssetChanges(m_assets.refresh());
 }
 
+namespace {
+bool isLuaPath(std::string_view path) { return path.ends_with(".lua") || path.ends_with(".luau"); }
+} // namespace
+
 void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& changes) {
     if (changes.empty()) return;
     for (const assets::AssetChange& c : changes) {
@@ -522,10 +528,22 @@ void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& change
     std::vector<std::string> scripts;
     for (const assets::AssetChange& c : changes)
         if (c.type == assets::AssetType::Script && c.kind != assets::AssetChange::Kind::Removed &&
-            c.kind != assets::AssetChange::Kind::Moved)
+            c.kind != assets::AssetChange::Kind::Moved && isLuaPath(c.path))
             scripts.push_back(c.path);
         else if (c.type == assets::AssetType::Audio) m_audio.invalidate(c.path);
     reloadLuaScripts(scripts);
+    // C# (D-057): rebuild the game code; while playing, on Stop (hot reload: M3 step 9).
+    const bool csChanged = std::any_of(changes.begin(), changes.end(), [](const assets::AssetChange& c) {
+        return c.path.ends_with(".cs") || c.from.ends_with(".cs");
+    });
+    if (csChanged) {
+        if (m_ctx.playing) {
+            if (!m_csharpPending) log::info("C# scripts changed: they're rebuilt when you stop");
+            m_csharpPending = true;
+        } else {
+            compileCSharp(true); // files changed: build again even after a failed build
+        }
+    }
 }
 
 void EditorApp::reloadLuaScripts(const std::vector<std::string>& paths) {
@@ -714,6 +732,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugConsole) debugConsole(m_timer.frameIndex());
     if (m_options.debugReload) debugReload(m_timer.frameIndex());
     if (m_options.debugFileUndo) debugFileUndo(m_timer.frameIndex());
+    if (m_options.debugCSharp) debugCSharp(m_timer.frameIndex());
     if (!m_options.debugHubDir.empty()) debugHub(m_timer.frameIndex());
     if (m_options.debugEdit) debugEdit(m_timer.frameIndex());
     if (m_options.debugLayouts) debugLayouts(m_timer.frameIndex());
@@ -920,6 +939,11 @@ void EditorApp::updateGameView() {
 
 void EditorApp::play(bool runScripts) {
     if (m_ctx.playing) return;
+    // C# game code must build first (D-057): Play waits for it and doesn't start over compile errors.
+    if (runScripts && projectHasCSharp() && !compileCSharp()) {
+        log::error("Fix the C# compile errors before playing (click an error to open it)");
+        return;
+    }
     m_sceneBeforePlay = m_scene; // the scene is plain data: a copy is the snapshot
     m_ctx.liveEdits.clear();
     m_physics.start(m_scene, {0.0f, -20.0f}, m_project ? m_project->layerMasks : physics::allLayersCollide());
@@ -932,6 +956,12 @@ void EditorApp::play(bool runScripts) {
     if (runScripts) {
         m_scripts.init(m_scene, &m_physics, &m_input, scriptLoader(), m_audio.initialized() ? &m_audio : nullptr);
         m_scripts.setRestartHandler([this] { m_restartRequested = true; });
+#if AYANA_HAS_DOTNET
+        if (m_csharp && m_csharp->loaded()) {
+            std::string error;
+            if (!m_csharp->attach(m_scripts, error)) log::error("C#: {}", error);
+        }
+#endif
         updateGameView();
         m_scripts.startScripts();
     }
@@ -983,6 +1013,9 @@ void EditorApp::playFromCamera() {
 
 void EditorApp::stop() {
     if (!m_ctx.playing) return;
+#if AYANA_HAS_DOTNET
+    if (m_csharp) m_csharp->detach();
+#endif
     m_scripts.shutdown();
     if (m_gamePanel && m_gamePanel->open && !m_restartRequested) {
         m_focusPanels = {"Scene"};
@@ -1027,6 +1060,7 @@ void EditorApp::stop() {
     m_ctx.paused = false;
     if (keptCount) log::info("Stop: scene restored, kept {} component(s)", keptCount);
     else log::info("Stop: scene restored");
+    if (m_csharpPending && !m_restartRequested) compileCSharp(true); // .cs edits made while playing
 }
 
 void EditorApp::togglePause() {

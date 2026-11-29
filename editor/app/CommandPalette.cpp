@@ -209,7 +209,7 @@ std::vector<PaletteEntry> EditorApp::paletteEntries(std::string_view query, int 
             pe.detail = "Assets" + (slash == std::string::npos ? std::string() : "/" + a->path.substr(0, slash));
             pe.icon = assetTypeIcon(a->type);
             pe.iconColor = assetTypeColor(a->type);
-            if (a->type == assets::AssetType::Script) pe.tileText = "LUA";
+            if (a->type == assets::AssetType::Script) pe.tileText = a->extension == "cs" ? "C#" : "LUA";
             const std::string path = a->path;
             const bool opens = a->type == assets::AssetType::Scene || a->type == assets::AssetType::Prefab;
             pe.run = [this, path, opens] {

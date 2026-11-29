@@ -194,6 +194,7 @@ bool EditorApp::openProjectAt(const fs::path& dir) {
     m_ctx.assetsFolderRequest = m_options.assetsFolder;
     m_window->setTitle("Ayana Editor - " + m_project->name);
     log::info("Opened project {} ({})", m_project->name, m_project->root.string());
+    compileCSharp(); // C# game code (D-057): built if it changed, loaded for the Inspector
     if (!m_options.defaultLayout) { // scripted runs leave the recent list alone
         m_recent.touch(m_project->root, unixNow());
         m_hub.rowsDirty = true;

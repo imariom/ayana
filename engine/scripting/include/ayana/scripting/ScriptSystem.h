@@ -21,6 +21,10 @@ class AudioEngine;
 
 namespace ayana::scripting {
 
+namespace api {
+struct Context;
+}
+
 // Runs Luau scripts against a scene (docs/SCRIPTING.md has the Lua API).
 //
 // One Luau VM per system. Every LuaScript component gets its own sandboxed
@@ -31,6 +35,22 @@ namespace ayana::scripting {
 // an endless loop can't freeze the editor.
 class ScriptSystem {
 public:
+    // Another script runtime riding on this one's lifecycle: C# (D-057). Calls come in the same order as the
+    // Lua callbacks, so both languages see the same frame.
+    class Listener {
+    public:
+        enum class PhysicsEvent : u8 { TriggerEnter, TriggerExit, CollisionEnter, CollisionExit };
+        virtual ~Listener() = default;
+        virtual void scriptsStarted() {}  // after the Lua scripts' on_start (startScripts)
+        virtual void update(float /*dt*/) {} // after the Lua scripts' on_update, before destroyed objects go
+        virtual void spawned(const std::vector<scene::EntityId>& /*created*/) {} // scene.spawn copies
+        virtual void destroying(scene::EntityId /*e*/) {} // each object (and descendant) about to be destroyed
+        virtual void physicsEvent(scene::EntityId /*self*/, scene::EntityId /*other*/, PhysicsEvent /*kind*/) {}
+    };
+    void setListener(Listener* listener);
+    // What the script API acts on; the C ABI (C#, C++ modules) uses the same context.
+    api::Context& context();
+
     // Returns the source of a script asset, or nullopt if it can't be read.
     using SourceLoader = std::function<std::optional<std::string>(const std::string& path)>;
 

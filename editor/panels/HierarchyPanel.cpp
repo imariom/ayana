@@ -244,10 +244,13 @@ void HierarchyPanel::rowInteractions(EditorContext& ctx, scene::EntityId id, int
                     }
                 };
             } else if (a && a->type == assets::AssetType::Script) { // attach the script
-                m_pending = [&cmd, &ctx, path, id] {
+                const bool csharp = a->extension == "cs";
+                const std::string className = a->name; // a .cs file's class has the file's name (D-057)
+                m_pending = [&cmd, &ctx, path, id, csharp, className] {
                     if (ctx.scene->exists(id)) {
                         cmd.markEdit();
-                        ctx.scene->set(id, scene::LuaScript{path, true});
+                        if (csharp) ctx.scene->set(id, scene::CSharpScript{className, true, {}});
+                        else ctx.scene->set(id, scene::LuaScript{path, true});
                         ctx.selected = id;
                     }
                 };

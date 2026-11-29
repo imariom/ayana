@@ -1,5 +1,8 @@
 add_executable(ayana-player main.cpp Headless.cpp)
 target_link_libraries(ayana-player PRIVATE ayana::scene ayana::scripting ayana::audio ayana::assets)
+if(TARGET ayana_dotnet)
+    target_link_libraries(ayana-player PRIVATE ayana::dotnet) # C# scripts (D-057)
+endif()
 target_compile_definitions(ayana-player PRIVATE AYANA_DEFAULT_PROJECT="${PROJECT_SOURCE_DIR}/samples/Sandbox")
 ayana_link_backends(ayana-player)
 ayana_set_warnings(ayana-player)

@@ -32,7 +32,7 @@ AssetType typeFromExtension(std::string_view extension) {
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     if (ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "tga" || ext == "bmp") return AssetType::Texture;
     if (ext == "gltf" || ext == "glb") return AssetType::Model;
-    if (ext == "lua" || ext == "luau") return AssetType::Script;
+    if (ext == "lua" || ext == "luau" || ext == "cs") return AssetType::Script; // C# (D-057)
     if (ext == "wav" || ext == "ogg" || ext == "mp3" || ext == "flac") return AssetType::Audio;
     if (ext == "scene") return AssetType::Scene;
     if (ext == "prefab") return AssetType::Prefab;

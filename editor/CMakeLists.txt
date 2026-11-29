@@ -24,6 +24,7 @@ add_executable(ayana-editor
     app/ImGuiBackend.cpp
     app/ImGuiRenderer.cpp
     app/CommandPalette.cpp
+    app/CSharpScripts.cpp
     app/Layouts.cpp
     app/ProjectHub.cpp
     app/Preferences.cpp
@@ -46,6 +47,9 @@ add_executable(ayana-editor
     panels/TilePalettePanel.cpp)
 ayana_add_shaders(ayana-editor SOURCES ${PROJECT_SOURCE_DIR}/shaders/imgui.slang INCLUDE_DIRS ${PROJECT_SOURCE_DIR}/shaders)
 target_link_libraries(ayana-editor PRIVATE ayana::scene ayana::scripting ayana::audio ayana::assets ayana_imgui SDL3::SDL3-static)
+if(TARGET ayana_dotnet)
+    target_link_libraries(ayana-editor PRIVATE ayana::dotnet) # C# scripts (D-057)
+endif()
 # The editor opens this project when no --project is given.
 target_compile_definitions(ayana-editor PRIVATE AYANA_DEFAULT_PROJECT="${PROJECT_SOURCE_DIR}/samples/Sandbox"
     AYANA_EDITOR_TEMPLATES="${PROJECT_SOURCE_DIR}/editor/assets/templates" AYANA_DOCS_DIR="${PROJECT_SOURCE_DIR}/docs"

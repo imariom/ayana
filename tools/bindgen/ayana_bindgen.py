@@ -483,7 +483,8 @@ def gen_lua(model: Model) -> str:
             L.append(f"    lua_setfield(L, -2, \"{fl['name']}\");")
         L.append("}")
     L.append("")
-    lua_fns = [f for f in model.functions if not f["attributes"].get("CustomLua") and not f["attributes"].get("Property")]
+    lua_fns = [f for f in model.functions if not f["attributes"].get("CustomLua") and not f["attributes"].get("Property")
+               and not f["attributes"].get("NoLua")]
     for f in lua_fns:
         is_method = model.group(f) == "Entity"
         L.append(f"int {f['name']}(lua_State* L) {{")
@@ -531,7 +532,7 @@ def gen_lua(model: Model) -> str:
     for g in model.groups():
         if g == "Entity":
             continue
-        fns = [f for f in model.library(g) if not f["attributes"].get("CustomLua")]
+        fns = [f for f in model.library(g) if not f["attributes"].get("CustomLua") and not f["attributes"].get("NoLua")]
         if g == "global":
             for f in fns:
                 for n in [model.script_name(f)] + ([f["attributes"]["Alias"]] if f["attributes"].get("Alias") else []):
@@ -642,6 +643,8 @@ def gen_luau(model: Model) -> str:
         L.append("}")
         L.append("")
     for f in model.library("global"):
+        if f["attributes"].get("NoLua"):
+            continue
         L += luau_doc(f["doc"])
         if f["attributes"].get("Varargs"):
             params = "...: any"

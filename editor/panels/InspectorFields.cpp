@@ -220,6 +220,12 @@ bool choiceRow(const char* label, int& value, std::initializer_list<const char*>
     return changed;
 }
 
+// Script asset fields are Lua scripts (LuaScript.path); C# classes are picked by name (CSharpScript, D-057).
+static bool assetMatches(const assets::AssetInfo& a, assets::AssetType type) {
+    if (a.type != type) return false;
+    return type != assets::AssetType::Script || a.extension == "lua" || a.extension == "luau";
+}
+
 bool assetField(EditorContext& ctx, const char* label, std::string& path, assets::AssetType type,
                 std::string_view tooltip) {
     ImGui::PushID(label);
@@ -235,7 +241,7 @@ bool assetField(EditorContext& ctx, const char* label, std::string& path, assets
             }
             if (ctx.assets)
                 for (const assets::AssetInfo* a : ctx.assets->all()) {
-                    if (a->type != type) continue;
+                    if (!assetMatches(*a, type)) continue;
                     if (ImGui::Selectable(a->path.c_str(), a->path == path) && a->path != path) {
                         path = a->path;
                         changed = true;
@@ -248,7 +254,7 @@ bool assetField(EditorContext& ctx, const char* label, std::string& path, assets
         if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kPayloadAsset)) {
             const std::string dropped(static_cast<const char*>(p->Data), static_cast<usize>(p->DataSize));
             const assets::AssetInfo* a = ctx.assets ? ctx.assets->find(dropped) : nullptr;
-            if (a && a->type == type && dropped != path) {
+            if (a && assetMatches(*a, type) && dropped != path) {
                 path = dropped;
                 changed = true;
             }

@@ -43,7 +43,13 @@ public static unsafe class Host
 
     internal static void Report(Exception ex)
     {
-        try { Engine.Warn($"C#: {ex.GetType().Name}: {ex.Message}"); }
-        catch { /* the engine connection itself failed: nothing left to report to */ }
+        string text = $"C#: {ex.GetType().Name}: {ex.Message}";
+        if (Api.Table == null)
+        {
+            Console.Error.WriteLine(text); // not connected to the engine yet
+            return;
+        }
+        try { Engine.Warn(text); }
+        catch { Console.Error.WriteLine(text); }
     }
 }

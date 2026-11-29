@@ -24,6 +24,9 @@
 
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scripting/ScriptSystem.h>
+#if AYANA_HAS_DOTNET
+#include <ayana/dotnet/CSharpScripts.h>
+#endif
 #include <ayana/scene/Prefab.h>
 #include <ayana/scene/Scene.h>
 
@@ -75,6 +78,7 @@ struct EditorOptions {
     bool debugPlatformer = false;        // --debug-platformer: play Main.scene with scripted input and Lua checks
     bool debugAssets = false;            // --debug-assets: new folder, rename, new scene, open (use a project copy)
     bool debugReload = false;            // --debug-reload (on a project copy): Lua reload events and the status bar
+    bool debugCSharp = false;            // --debug-csharp (on a project copy with a Spinner.cs): build, Play, errors
     bool debugFileUndo = false;          // --debug-file-undo (on a project copy): asset ops, settings, prefab Apply undo
     bool debugConsole = false;           // --debug-console: clickable diagnostics in the Console (M3 step 1)
     bool debugPalette = false;           // --debug-palette: searches, runs a command, stays open (screenshots)
@@ -154,6 +158,10 @@ private:
     // Lua files that changed: reloaded in Play mode, syntax-checked otherwise; publishes ScriptReloadEvents.
     void reloadLuaScripts(const std::vector<std::string>& paths);
     void drawReloadStatus(float& x, float cy);
+    // Builds the project's C# scripts if they changed (or `force`), then loads them: classes for the Inspector,
+    // instances on Play. False when there are compile errors (logged; Play refuses to start).
+    bool compileCSharp(bool force = false);
+    bool projectHasCSharp() const;
     void installAssetOps(); // AssetOps.cpp: Import, Rename, Delete, Show in Finder, ... for the panels
     void logDockSizes() const;
     void debugDragSplitter(u64 frame);
@@ -164,6 +172,8 @@ private:
     void debugConsole(u64 frame);
     void debugReload(u64 frame);
     void debugFileUndo(u64 frame);
+    void debugCSharp(u64 frame);
+    int m_debugCSharpStage = 0;
     void saveProjectSettings(); // undoable (D-052)
     struct DebugReload {
         int stage = 0;
@@ -257,6 +267,13 @@ private:
     scripting::ScriptSystem m_scripts;     // Play mode scripts
     class ConsolePanel* m_consolePanel = nullptr; // owned by m_panels
     scripting::ScriptSystem m_consoleLua;  // Console Lua while editing
+    // C# game code (CSharpScripts.cpp, D-057).
+#if AYANA_HAS_DOTNET
+    dotnet::Host m_dotnet;
+    std::unique_ptr<dotnet::CSharpScripts> m_csharp;
+#endif
+    bool m_csharpPending = false; // .cs files changed while playing: rebuild on Stop
+    bool m_csharpFailed = false;  // the last build had errors
     scripting::ScriptSystem::SourceLoader scriptLoader();
     std::string createScriptAsset(const std::string& name);
     bool m_stepRequested = false;

@@ -6,6 +6,7 @@
 //   ayana-player --headless [--project DIR] [--scene ASSET] [--max-seconds N] [--seed S]
 //                [--watch EXPR]... [--hold KEY@START[-END]]... [--report json] [--report-file PATH]
 
+#include "CSharpGame.h"
 #include "Headless.h"
 
 #include <ayana/core/Backends.h>
@@ -47,6 +48,7 @@ struct Options {
     std::string scene;          // --scene <asset path>: instead of the project's start scene
     std::string rhi;            // --rhi metal|vulkan
     bool headless = false;      // --headless (D-055)
+    bool buildScripts = false;  // --build-scripts: rebuild the C# game code first (D-057)
     runtime::HeadlessOptions playtest;
     bool badOption = false;
 };
@@ -62,6 +64,7 @@ Options parseOptions(int argc, char** argv) {
         else if (a == "--scene" && i + 1 < argc) o.scene = argv[++i];
         else if (a == "--rhi" && i + 1 < argc) o.rhi = argv[++i];
         else if (a == "--headless") o.headless = true;
+        else if (a == "--build-scripts") o.buildScripts = o.playtest.buildScripts = true;
         else if (a == "--max-seconds" && i + 1 < argc) o.playtest.maxSeconds = std::strtod(argv[++i], nullptr);
         else if (a == "--seed" && i + 1 < argc) o.playtest.seed = std::atoi(argv[++i]);
         else if (a == "--watch" && i + 1 < argc) o.playtest.watch.emplace_back(argv[++i]);
@@ -162,9 +165,12 @@ int main(int argc, char** argv) {
         if (!f) return std::nullopt;
         return std::string(std::istreambuf_iterator<char>(f), {});
     };
+    runtime::CSharpGame csharp;
+    if (assetDb.isOpen()) csharp.load(assetDb.root().parent_path(), options.buildScripts);
     bool restart = false;
     auto startGame = [&] {
         scripts.init(scene, &physics, &input, loader, sound.initialized() ? &sound : nullptr);
+        csharp.attach(scripts);
         scripts.setRestartHandler([&restart] { restart = true; });
         scripts.startScripts();
     };
@@ -198,6 +204,7 @@ int main(int argc, char** argv) {
         scripts.processRequests();
         if (restart) { // game.restart(): reload the start scene
             restart = false;
+            csharp.detach();
             scripts.shutdown();
             sound.stopAll();
             physics.stop(scene);
@@ -256,6 +263,7 @@ int main(int argc, char** argv) {
         }
     }
     device->waitIdle();
+    csharp.detach();
     scripts.shutdown();
     sound.shutdown();
     physics.stop(scene);

@@ -159,6 +159,8 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                                     sep(), item("Play From Camera", {}, [this] { playFromCamera(); }, [this] { return !m_ctx.playing; }),
                                     later("Play on Device"), sep(),
                                     item("Simulate Physics", {}, [this] { play(false); }, [this] { return !m_ctx.playing; }),
+                                    item("Compile C# Scripts", {}, [this] { compileCSharp(true); },
+                                         [this] { return !m_ctx.playing && projectHasCSharp(); }),
                                     item("Hot Reload Scripts", {}, [this] { m_scripts.reloadAll(); },
                                          [this] { return m_ctx.playing && !m_ctx.simulating; }),
                                     sep(),

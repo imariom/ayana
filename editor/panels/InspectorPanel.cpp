@@ -41,6 +41,7 @@ ImU32 componentIconColor(const reflect::TypeInfo& t) {
     if (t.id == reflect::typeId<scene::CameraComponent>()) return c.iconCamera.u32();
     if (t.id == reflect::typeId<scene::Tilemap>()) return c.iconTerrain.u32();
     if (t.id == reflect::typeId<scene::LuaScript>()) return c.iconLua.u32();
+    if (t.id == reflect::typeId<scene::CSharpScript>()) return c.iconCSharp.u32();
     return c.iconDefault.u32();
 }
 
@@ -232,6 +233,12 @@ void InspectorPanel::draw(EditorContext& ctx) {
             badge = "Lua";
             badgeColor = tc.iconLua.u32();
         }
+        if (t->id == reflect::typeId<scene::CSharpScript>()) {
+            const std::string& cls = static_cast<scene::CSharpScript*>(comp)->className;
+            if (!cls.empty()) title = cls;
+            badge = "C#";
+            badgeColor = tc.iconCSharp.u32();
+        }
         if (t->id == reflect::typeId<scene::Rotator>()) {
             badge = "C++";
             badgeColor = tc.iconCpp.u32();
@@ -308,6 +315,8 @@ void InspectorPanel::draw(EditorContext& ctx) {
                     drawAudioSourceExtras(ctx, *static_cast<scene::AudioSource*>(comp));
                 if (t->id == reflect::typeId<scene::LuaScript>())
                     drawLuaScriptExtras(ctx, id, *static_cast<scene::LuaScript*>(comp));
+                if (t->id == reflect::typeId<scene::CSharpScript>())
+                    drawCSharpScriptExtras(ctx, *static_cast<scene::CSharpScript*>(comp));
             }
             ImGui::PopID();
             ImGui::Dummy({0, 4.0f});
@@ -568,11 +577,25 @@ void InspectorPanel::drawScriptProperties(EditorContext& ctx, scene::LuaScript& 
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     if (decls.properties.empty() && decls.problems.empty()) return;
+    drawPropertyOverrides(ctx, sc.properties, decls.properties);
+    for (const std::string& problem : decls.problems)
+        ui::text(problem.c_str(), fonts().regular, m.fontCaption, c.textMuted.u32());
+}
+
+// Script properties (Lua or C#): each default, or this object's override of it (accent marker, reset button).
+// Only values that differ from the default are stored, so scene files stay small and follow later default changes.
+void InspectorPanel::drawPropertyOverrides(EditorContext& ctx, std::vector<scene::ScriptProperty>& overrides,
+                                           const std::vector<scene::ScriptProperty>& defaults) {
+    if (defaults.empty()) return;
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
     ImGui::Dummy({0, 4.0f});
     ui::text("Properties", fonts().semibold, m.fontUi, c.textSecondary.u32());
     ImGui::Dummy({0, 2.0f});
-    for (const scene::ScriptProperty& def : decls.properties) {
-        const scene::ScriptProperty* over = sc.findProperty(def.name);
+    for (const scene::ScriptProperty& def : defaults) {
+        const scene::ScriptProperty* over = nullptr;
+        for (const scene::ScriptProperty& p : overrides)
+            if (p.name == def.name) over = &p;
         if (over && over->type != def.type) over = nullptr; // the script changed the property's type
         scene::ScriptProperty value = over ? *over : def;
         const std::string label = propertyLabelText(def.name);
@@ -617,24 +640,53 @@ void InspectorPanel::drawScriptProperties(EditorContext& ctx, scene::LuaScript& 
         if (over) {
             ImGui::SameLine(0.0f, 4.0f);
             if (ui::iconButton("##reset", icons::kRotateCw, m.inputHeight, "Reset to the script's default")) {
-                std::erase_if(sc.properties, [&](const scene::ScriptProperty& p) { return p.name == def.name; });
+                std::erase_if(overrides, [&](const scene::ScriptProperty& p) { return p.name == def.name; });
                 ctx.commands->markEdit();
             }
         }
         if (changed) {
             // Store only values that differ from the script's default: scene files stay small and
             // follow later changes to the defaults.
-            std::erase_if(sc.properties, [&](const scene::ScriptProperty& p) { return p.name == def.name; });
+            std::erase_if(overrides, [&](const scene::ScriptProperty& p) { return p.name == def.name; });
             if (!sameValue(value, def)) {
                 value.name = def.name;
-                sc.properties.push_back(value);
+                overrides.push_back(value);
             }
             ctx.commands->markEdit();
         }
         ImGui::PopID();
     }
-    for (const std::string& problem : decls.problems)
-        ui::text(problem.c_str(), fonts().regular, m.fontCaption, c.textMuted.u32());
+}
+
+void InspectorPanel::drawCSharpScriptExtras(EditorContext& ctx, scene::CSharpScript& sc) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    const EditorContext::ScriptClassInfo* cls = nullptr;
+    for (const auto& info : ctx.csharpClasses)
+        if (info.name == sc.className) cls = &info;
+    // The class: a picker over the game code's Behaviour classes.
+    propertyLabel("Class", "A class deriving from Ayana.Behaviour in the project's .cs files");
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+    const std::string preview = sc.className.empty() ? std::string("None")
+                                : cls                ? sc.className
+                                                     : sc.className + " (not found)";
+    {
+        FieldStyle fs;
+        if (ImGui::BeginCombo("##class", preview.c_str())) {
+            for (const auto& info : ctx.csharpClasses)
+                if (ImGui::Selectable(info.name.c_str(), info.name == sc.className) && info.name != sc.className) {
+                    sc.className = info.name;
+                    sc.properties.clear(); // another class: its own defaults
+                    ctx.commands->markEdit("Set C# Script class to " + info.name);
+                }
+            if (ctx.csharpClasses.empty())
+                ImGui::TextDisabled("%s", ctx.csharpStatus.empty() ? "No classes" : ctx.csharpStatus.c_str());
+            ImGui::EndCombo();
+        }
+    }
+    if (ctx.csharpClasses.empty() && !ctx.csharpStatus.empty())
+        ui::text(ctx.csharpStatus.c_str(), fonts().regular, m.fontCaption, c.textMuted.u32());
+    if (cls) drawPropertyOverrides(ctx, sc.properties, cls->properties);
 }
 
 } // namespace ayana::editor

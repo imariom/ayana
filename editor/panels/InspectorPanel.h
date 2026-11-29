@@ -29,6 +29,9 @@ private:
     void addComponentMenu(EditorContext& ctx, scene::EntityId id);
 
     void drawScriptProperties(EditorContext& ctx, scene::LuaScript& sc);
+    void drawCSharpScriptExtras(EditorContext& ctx, scene::CSharpScript& sc);
+    void drawPropertyOverrides(EditorContext& ctx, std::vector<scene::ScriptProperty>& overrides,
+                               const std::vector<scene::ScriptProperty>& defaults);
 
     // Properties declared by script files, parsed when the file changes.
     struct ScriptDecls {

@@ -1284,3 +1284,70 @@ builds on it:
   caught `ScriptException`, that a second host reuses the runtime, and that a missing method is an error.
 * **Not yet:** script classes, game assemblies and the editor / player integration (step 8), hot reload
   (step 9), NativeAOT (step 10).
+
+## D-057 C# gameplay scripts (2026-11-29, M3 step 8)
+
+* **Model:**
+  * A C# script is a class deriving from `Ayana.Behaviour`, attached with the reflected `CSharpScript`
+    component (`className`, `enabled`, `properties` overrides), like Lua's behaviour scripts (D-049).
+  * Callbacks: `OnStart`, `OnUpdate`, trigger / collision enter / exit.
+  * `Behaviour.Entity` is a `ref readonly` property: `Entity` is a struct, and this lets
+    `Entity.Name = "x"` compile (a plain property would hit CS1612).
+* **Script properties:** public fields of type float, double, int, bool, string, `Vector2` or `Vector3`
+  (private fields with `[Expose]`; `[Hide]` excludes one). They map onto the existing `ScriptProperty`
+  overrides (D-035), so the Inspector, prefab overrides, undo and scene files need no new code. The
+  Inspector's property rows are now shared by Lua and C# (`drawPropertyOverrides`).
+* **Runtime: C# rides on the Lua ScriptSystem.** `ScriptSystem::Listener` gets `scriptsStarted`, `update`,
+  `spawned`, `destroying` and `physicsEvent`. `dotnet::CSharpScripts` implements it, so both languages
+  share:
+  * one frame order (C# after Lua for each callback);
+  * one API context (also used by the C ABI);
+  * one destroy queue, and spawned copies start their C# scripts too;
+  * one set of physics events.
+* **Managed side** (`Ayana.Runtime/GameScripts.cs`):
+  * The game assembly is loaded from bytes, PDB included, into a collectible `AssemblyLoadContext`. That
+    context resolves `Ayana.Engine` to the runtime's own copy: hostfxr loads component assemblies into an
+    isolated context, so falling back to the default context failed with a `ReflectionTypeLoadException`.
+  * It describes the classes as simple text lines and creates and runs the instances.
+  * An exception is reported with the first stack frame that has a source file (`log_error_at`, a new
+    `NoLua` API function) and pauses that script.
+  * Errors before C# is connected to the engine go to stderr.
+* **Discovery by reflection, for now.** The plan (D-049) put a Roslyn source generator here. Reflection is
+  enough for JIT, and a generator needs a pinned `Microsoft.CodeAnalysis` package that matches the SDK's
+  compiler. The generator moves to step 10, where NativeAOT needs trim-safe registration.
+* **Building the game code** (`dotnet::buildGame`):
+  * It writes `<project>/Library/Game/Game.csproj`, per machine and ignored by git (`Library/.gitignore`).
+    The project compiles `Assets/**/*.cs` and references `Ayana.Engine.dll` (not copied), and it's
+    rewritten only when its text changes.
+  * It runs `dotnet build`, the build's SDK or the one on the PATH, and parses its output into
+    Diagnostics (D-050).
+  * Output: `Library/ScriptAssemblies/Game.dll`.
+  * Times on this machine: about 1–2.5 s for a first build, under 0.4 s when nothing changed.
+  * `gameAssemblyStale` compares the newest `.cs` (and `Ayana.Engine.dll`) with `Game.dll`.
+* **The editor**
+  * **When it builds:** on project open, when a `.cs` file changes, before Play, and from Run > Compile
+    C# Scripts. Each build publishes `ScriptReloadEvent`s for the status bar ("C# scripts: 2 errors")
+    and logs located errors.
+  * **Play refuses to start** over compile errors (Unity does the same), with a message.
+  * **After a failed build** it doesn't rebuild until a file changes.
+  * **While playing**, `.cs` changes are built on Stop; hot reload is step 9.
+  * **Inspector:** a class picker instead of the text field (`className` is `Hidden`), the C# badge, and
+    the shared property rows.
+  * **`.cs` files are Script assets** with `.meta` Guids (readiness item g). Every place that assumed
+    Script meant Lua now checks the extension: the Lua reload, the Lua Script picker, the Assets panel
+    tile ("C#" in `icon.csharp`), the palette, dropping a script on an object (which adds a C# Script for
+    the file's class), and the external editor.
+* **The player** loads `Game.dll` when the project has C# scripts (`runtime/CSharpGame.h`), in both the
+  windowed and headless paths. It doesn't need the SDK. `--build-scripts` builds first when the SDK is
+  there. Without .NET support built in, it runs the Lua scripts and warns.
+* **Tests:**
+  * `csharp_scripts` writes a project with `.cs` files, builds it, and checks:
+    * the classes and properties ([Expose], [Hide]) and the Inspector overrides;
+    * OnStart and OnUpdate (rotation and tag);
+    * spawning and self-destroying from C#;
+    * a NullReferenceException at its file and line, paused after the first;
+    * a compile error parsed as CS1002 at its line.
+  * `playtest_csharp` runs that project in the headless player and checks the overrides from the saved
+    scene, the rotation and the tag.
+  * `--debug-csharp` covers, in the editor: the build on open, Play with an override, a broken save →
+    located errors and "Failed", and Play refused.

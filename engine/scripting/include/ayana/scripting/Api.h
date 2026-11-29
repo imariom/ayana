@@ -11,7 +11,8 @@
 // Attributes: Group = the table or type the function belongs to in scripts (Entity, scene, input, physics,
 // game, audio, global); Name = its name there; Property = a property of an Entity (the getter; the setter adds
 // Setter); Method = an Entity method. Lua details: Varargs (the last string parameter takes every argument,
-// joined with spaces: print(a, b)), Alias = another name, CustomLua (the Lua binding is hand-written).
+// joined with spaces: print(a, b)), Alias = another name, CustomLua (the Lua binding is hand-written), NoLua
+// (C ABI, C# and C++ only).
 //
 // Errors: a function that can't do what was asked calls ctx.fail(message) and returns a default value. The
 // binding turns the message into a script error (Lua: an error with the script's file and line).
@@ -264,6 +265,10 @@ void log_print(Context& ctx, std::string_view message);
 /// Writes a warning to the Console.
 AYANA_FUNCTION(Group = global, Name = warn, Varargs)
 void log_warn(Context& ctx, std::string_view message);
+
+/// Writes an error located in a source file (C# and C++ exceptions); the Console row opens it there.
+AYANA_FUNCTION(Group = global, Name = error_at, NoLua)
+void log_error_at(Context& ctx, std::string_view file, i32 line, std::string_view message);
 
 /// Seconds since scripting started.
 AYANA_FUNCTION(Group = global, Name = time)

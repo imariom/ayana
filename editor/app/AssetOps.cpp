@@ -99,7 +99,7 @@ void EditorApp::installAssetOps() {
         // Preferences > Scripting / External Tools: a command for scripts and images.
         std::string ext = fs::path(path).extension().string();
         for (char& ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-        const std::string& tool = ext == ".lua" ? m_prefs.scriptEditor
+        const std::string& tool = ext == ".lua" || ext == ".luau" || ext == ".cs" ? m_prefs.scriptEditor
                                   : (ext == ".png" || ext == ".jpg" || ext == ".jpeg") ? m_prefs.imageEditor
                                                                                        : std::string();
         if (!tool.empty()) {

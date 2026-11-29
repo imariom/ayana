@@ -25,11 +25,11 @@ if(WIN32)
 else()
     set(_nethost ${AYANA_NETHOST_DIR}/libnethost.a)
 endif()
-add_library(ayana_dotnet STATIC src/DotNetHost.cpp)
+add_library(ayana_dotnet STATIC src/DotNetHost.cpp src/CSharpScripts.cpp)
 add_library(ayana::dotnet ALIAS ayana_dotnet)
 target_include_directories(ayana_dotnet PUBLIC include SYSTEM PRIVATE ${AYANA_NETHOST_DIR})
 target_include_directories(ayana_dotnet PUBLIC $<BUILD_INTERFACE:${AYANA_BINDINGS_DIR}/c/include>)
-target_link_libraries(ayana_dotnet PUBLIC ayana::core PRIVATE ${_nethost} ${CMAKE_DL_LIBS})
+target_link_libraries(ayana_dotnet PUBLIC ayana::core ayana::scripting PRIVATE ${_nethost} ${CMAKE_DL_LIBS})
 if(WIN32)
     target_compile_definitions(ayana_dotnet PRIVATE NETHOST_USE_AS_STATIC)
     target_link_libraries(ayana_dotnet PRIVATE advapi32) # nethost reads the install location from the registry
@@ -38,6 +38,7 @@ target_compile_definitions(ayana_dotnet PUBLIC AYANA_HAS_DOTNET=1 AYANA_MANAGED_
 # Where the build's .NET lives: the host falls back to it when DOTNET_ROOT and the global install have none.
 get_filename_component(_dotnet_real ${AYANA_DOTNET_EXECUTABLE} REALPATH)
 get_filename_component(_dotnet_root ${_dotnet_real} DIRECTORY)
-target_compile_definitions(ayana_dotnet PRIVATE AYANA_DOTNET_ROOT="${_dotnet_root}")
+target_compile_definitions(ayana_dotnet PRIVATE AYANA_DOTNET_ROOT="${_dotnet_root}"
+                                                AYANA_DOTNET_EXECUTABLE="${AYANA_DOTNET_EXECUTABLE}")
 ayana_set_warnings(ayana_dotnet)
 add_dependencies(ayana_dotnet ayana_managed)

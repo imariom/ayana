@@ -223,6 +223,24 @@ struct LuaScript {
     }
 };
 
+// A C# script on the entity (M3, D-057): a class deriving from Ayana.Behaviour in the project's game code
+// (Assets/**/*.cs, built into Game.dll). Runs in Play mode and in the player when .NET is available.
+AYANA_COMPONENT(DisplayName = "C# Script", Category = "Scripting", Icon = "file-code")
+struct CSharpScript {
+    AYANA_FIELD(DisplayName = "Class", Tooltip = "A class deriving from Ayana.Behaviour", Hidden) // the Inspector shows a picker
+    std::string className;
+    bool enabled = true;
+    // Values that differ from the class's defaults (edited in the Inspector, like Lua script properties).
+    AYANA_FIELD(Hidden)
+    std::vector<ScriptProperty> properties;
+
+    const ScriptProperty* findProperty(std::string_view propertyName) const {
+        for (const ScriptProperty& p : properties)
+            if (p.name == propertyName) return &p;
+        return nullptr;
+    }
+};
+
 // Spins the entity around `axis` (placeholder for scripting).
 AYANA_COMPONENT(Category = "Scripting")
 struct Rotator {

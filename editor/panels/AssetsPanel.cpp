@@ -83,9 +83,11 @@ void drawAssetThumbnail(ImDrawList* dl, EditorContext& ctx, const AssetInfo& a, 
         // Scripts without a thumbnail show the language glyph large in its color (STYLE.md).
         ImFont* mono = fonts().monoMedium;
         const float fs = s * 0.26f;
-        const ImVec2 ts = ui::textSize(mono, fs, "Lua");
+        const bool cs = a.extension == "cs";
+        const char* glyph = cs ? "C#" : "Lua";
+        const ImVec2 ts = ui::textSize(mono, fs, glyph);
         ui::drawText(dl, mono, fs, {IM_ROUND(center.x - ts.x * 0.5f), IM_ROUND(center.y - ts.y * 0.5f)},
-                     colors().iconLua.u32(), "Lua");
+                     cs ? colors().iconCSharp.u32() : colors().iconLua.u32(), glyph);
         return;
     }
     ui::drawIcon(dl, assetTypeIcon(a.type), center, s * (a.type == AssetType::Folder ? 0.42f : 0.38f), assetTypeColor(a.type));

@@ -200,3 +200,51 @@ follow something with a script, and parent HUD sprites to the camera so they mov
 | `coin.lua` | each Coin (trigger) | bobs; +1 score, sound, destroy |
 | `slime.lua` | each Slime (tag Enemy) | patrols around its start |
 | `goal.lua` | Goal (trigger) | shows "CLEAR!", restarts after 3 s |
+
+# C# scripts (M3)
+
+When the editor is built with the .NET SDK (D-049), gameplay code can also be written in C#. A class deriving
+from `Ayana.Behaviour` in any `.cs` file under `Assets/` is a script. Attach it with the **C# Script**
+component (Inspector > Add Component > Scripting, then pick the class), or drop the `.cs` file on an object in
+the Hierarchy.
+
+```csharp
+using Ayana;
+using System.Numerics;
+
+public class Spinner : Behaviour
+{
+    public float Speed = 90;              // a property: shown in the Inspector, overridable per object
+    [Expose] int bonus = 1;               // private fields need [Expose]; [Hide] keeps a public one out
+
+    public override void OnStart() => Engine.Print($"{Name} spins at {Speed}");
+
+    public override void OnUpdate(float dt)
+    {
+        Entity.Rotation += Speed * dt;                 // the same API as Lua, in C# naming
+        if (Input.Down("space")) Entity.Position += new Vector3(0, dt, 0);
+        if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;
+    }
+
+    public override void OnTriggerEnter(Entity other) => Engine.Print($"hit {other.Name}");
+}
+```
+
+* **Callbacks:** `OnStart`, `OnUpdate(float dt)`, `OnTriggerEnter` / `OnTriggerExit`, `OnCollisionEnter` /
+  `OnCollisionExit`. They run in the same frame order as Lua's, after the Lua callbacks.
+* **The API** is generated from the same manifest as Lua's (D-054):
+  * `Entity` properties and methods (`Position`, `Rotation`, `Velocity`, `Play`, `Destroy`, …);
+  * every component as a typed struct (`Entity.SpriteRenderer?.Fps`);
+  * `Scene`, `Input`, `Physics`, `Game`, `Audio`, and `Engine` (`Print`, `Warn`, `Time`).
+
+  An engine error throws a `ScriptException`.
+* **Properties:** public fields of type `float`, `double`, `int`, `bool`, `string`, `Vector2` and
+  `Vector3`. The Inspector shows them and stores only what an object changes.
+* **Errors:** an exception is logged at its file and line (click it in the Console), and that script pauses.
+  Compile errors appear in the Console and the status bar, and Play doesn't start until they're fixed.
+* **Building:** the editor builds `Assets/**/*.cs` into `Library/ScriptAssemblies/Game.dll` when the
+  project opens, when a `.cs` file changes, and before Play (Run > Compile C# Scripts forces it). For an IDE,
+  open `Library/Game/Game.csproj`.
+  * Changes made while playing are built on Stop; hot reload while playing comes next.
+  * `ayana-player` runs `Game.dll` as built. `--build-scripts` rebuilds it first when the .NET SDK is
+    installed.

@@ -181,6 +181,15 @@ struct EditorContext {
         return {};
     }
 
+    // C# game code (D-057): the classes of the last successful build, for the Inspector's C# Script picker.
+    struct ScriptClassInfo {
+        std::string name;
+        std::vector<scene::ScriptProperty> properties; // with their default values
+    };
+    std::vector<ScriptClassInfo> csharpClasses;
+    std::string csharpStatus; // why there are no classes ("" when there are)
+    std::function<void()> compileCSharp;
+
     // Project and assets (null when no project is open).
     const assets::Project* project = nullptr;
     std::function<void()> openProjectSettings; // Project Settings (collision layers, ...)

@@ -52,6 +52,7 @@ struct EntityRef {
 struct ScriptSystem::Impl final : api::Host {
     lua_State* L = nullptr;
     api::Context ctx; // what the script API acts on (Api.h)
+    Listener* listener = nullptr; // C# (D-057)
     // While a reload runs: the errors it raises (ScriptSystem::reload's result) and the file they belong to.
     std::vector<Diagnostic>* collect = nullptr;
     std::string collectPath;
@@ -267,6 +268,7 @@ struct ScriptSystem::Impl final : api::Host {
             if (const scene::LuaScript* sc = scene->get<scene::LuaScript>(id); sc && sc->enabled && !sc->path.empty())
                 fresh.push_back(&createInstance(id, sc->path));
         for (Instance* inst : fresh) start(*inst);
+        if (listener) listener->spawned(created);
         return root;
     }
 
@@ -287,6 +289,7 @@ struct ScriptSystem::Impl final : api::Host {
         for (EntityId id : ids) {
             if (!scene->exists(id)) continue;
             for (EntityId d : subtreeIds(id)) {
+                if (listener) listener->destroying(d);
                 if (physics) physics->removeEntity(*scene, d);
                 stopSource(d);
                 for (auto& inst : instances)
@@ -775,6 +778,7 @@ void ScriptSystem::startScripts() {
     // on_start after every script is loaded, so scripts can find each other.
     const usize count = m->instances.size();
     for (usize i = 0; i < count && i < m->instances.size(); ++i) m->start(*m->instances[i]);
+    if (m->listener) m->listener->scriptsStarted();
     m->flushDestroyed();
     if (!todo.empty()) log::info("Scripts started: {}", todo.size());
 }
@@ -787,6 +791,7 @@ void ScriptSystem::update(float dt) {
         if (!m->scene->isActiveInHierarchy(inst.entity)) continue;
         m->call(inst, "on_update", 1, [dt](lua_State* T) { lua_pushnumber(T, dt); });
     }
+    if (m->listener) m->listener->update(dt);
     m->flushDestroyed();
     lua_gc(m->L, LUA_GCSTEP, 0);
 }
@@ -797,17 +802,25 @@ void ScriptSystem::dispatchPhysicsEvents() {
     // Copy first: callbacks may spawn or destroy bodies.
     const std::vector<physics::SensorEvent> sensors = world.sensorEvents();
     const std::vector<physics::ContactEvent> contacts = world.contactEvents();
+    using Ev = Listener::PhysicsEvent;
+    const auto deliver = [this](EntityId self, EntityId other, const char* fn, Ev kind) {
+        if (self == kNoEntity) return;
+        m->notify(self, fn, other);
+        if (m->listener && m->scene->exists(self)) m->listener->physicsEvent(self, other, kind);
+    };
     for (const physics::SensorEvent& ev : sensors) {
         const EntityId a = m->physics->entityOf(ev.sensor), b = m->physics->entityOf(ev.visitor);
         const char* fn = ev.begin ? "on_trigger_enter" : "on_trigger_exit";
-        if (a != kNoEntity) m->notify(a, fn, b);
-        if (b != kNoEntity) m->notify(b, fn, a);
+        const Ev kind = ev.begin ? Ev::TriggerEnter : Ev::TriggerExit;
+        deliver(a, b, fn, kind);
+        deliver(b, a, fn, kind);
     }
     for (const physics::ContactEvent& ev : contacts) {
         const EntityId a = m->physics->entityOf(ev.a), b = m->physics->entityOf(ev.b);
         const char* fn = ev.begin ? "on_collision_enter" : "on_collision_exit";
-        if (a != kNoEntity) m->notify(a, fn, b);
-        if (b != kNoEntity) m->notify(b, fn, a);
+        const Ev kind = ev.begin ? Ev::CollisionEnter : Ev::CollisionExit;
+        deliver(a, b, fn, kind);
+        deliver(b, a, fn, kind);
     }
     m->flushDestroyed();
 }
@@ -1048,5 +1061,10 @@ void ScriptSystem::seedRandom(i32 seed) {
     lua_pop(L, 1);
 }
 
-} // namespace ayana::scripting
+void ScriptSystem::setListener(Listener* listener) {
+    if (m) m->listener = listener;
+}
 
+api::Context& ScriptSystem::context() { return m->ctx; }
+
+} // namespace ayana::scripting
