@@ -16,6 +16,7 @@
 #include "Widgets.h"
 
 #include <ayana/core/Backends.h>
+#include <ayana/core/Debugger.h>
 #include <ayana/core/Log.h>
 #include <ayana/core/Profile.h>
 #include <ayana/scene/SampleScenes.h>
@@ -85,6 +86,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-reload") o.debugReload = true;
         else if (a == "--debug-file-undo") o.debugFileUndo = true;
         else if (a == "--debug-csharp") o.debugCSharp = true;
+        else if (a == "--debug-debugger") o.debugDebugger = true;
         else if (a == "--debug-hotreload") o.debugHotReload = true;
         else if (a == "--debug-cpp") o.debugCpp = true;
         else if (a == "--debug-cpp-hotreload") o.debugCppHotReload = true;
@@ -110,7 +112,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
     // user's settings: their clicks and output must not depend on (or change) them.
     const bool scripted = o.debugFloating || o.debugClickSearch || o.debugPaint || o.debugDragSplitter ||
                           o.debugDockSizes || o.debugPlay || o.debugEdit || o.debugPlatformer || o.debugAssets ||
-                          o.debugSceneIo || o.debugPrefab || o.debugPalette || o.debugConsole || o.debugReload || o.debugFileUndo || o.debugCSharp || o.debugHotReload || o.debugCpp || o.debugCppHotReload || o.debugScriptsUi || !o.debugHubDir.empty() || o.debugLayouts || !o.debugChromePath.empty();
+                          o.debugSceneIo || o.debugPrefab || o.debugPalette || o.debugConsole || o.debugReload || o.debugFileUndo || o.debugCSharp || o.debugDebugger || o.debugHotReload || o.debugCpp || o.debugCppHotReload || o.debugScriptsUi || !o.debugHubDir.empty() || o.debugLayouts || !o.debugChromePath.empty();
     if (!o.screenshotPath.empty() || scripted) o.defaultLayout = true;
     return o;
 }
@@ -713,8 +715,10 @@ void EditorApp::frame(f32 dt) {
         log::info("debug-live: {} live edit(s)", m_ctx.liveEdits.size());
     }
     if (m_options.projectSettings && m_timer.frameIndex() == 8) m_openProjectSettings = true; // after the startup tab focus
+    // "Wait for debugger": nothing runs until one attaches (or the option is turned off).
+    if (m_ctx.waitingForDebugger && (!m_ctx.waitForDebugger || debuggerAttached())) startHeldScripts();
     // Play mode: scripts, then physics, then trigger/collision callbacks (Step while paused).
-    const bool advance = m_ctx.playing && (!m_ctx.paused || m_stepRequested);
+    const bool advance = m_ctx.playing && !m_ctx.waitingForDebugger && (!m_ctx.paused || m_stepRequested);
     if (advance) {
         const float step = m_stepRequested ? physics::World2D::kFixedStep : dt;
         m_scripts.setInputEnabled(!ImGui::GetIO().WantTextInput);
@@ -734,7 +738,8 @@ void EditorApp::frame(f32 dt) {
     m_pan2D.keyboardPan = !m_ctx.playing;
     m_audio.setPaused(m_ctx.playing && m_ctx.paused);
     m_audio.update();
-    if (!m_ctx.playing || !m_ctx.paused) m_scene.update(dt, m_ctx.playing); // edit mode: sprite previews only
+    if (!m_ctx.waitingForDebugger && (!m_ctx.playing || !m_ctx.paused))
+        m_scene.update(dt, m_ctx.playing); // edit mode: sprite previews only
 
     // UI
     m_imgui->newFrame();
@@ -746,6 +751,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugReload) debugReload(m_timer.frameIndex());
     if (m_options.debugFileUndo) debugFileUndo(m_timer.frameIndex());
     if (m_options.debugCSharp) debugCSharp(m_timer.frameIndex());
+    if (m_options.debugDebugger) debugDebugger(m_timer.frameIndex());
     if (m_options.debugHotReload) debugHotReload(m_timer.frameIndex());
     if (m_options.debugCpp) debugCpp(m_timer.frameIndex());
     if (m_options.debugCppHotReload) debugCppHotReload(m_timer.frameIndex());
@@ -988,7 +994,13 @@ void EditorApp::play(bool runScripts) {
             if (!m_cppModule.runtime().attach(m_scripts, error)) log::error("C++: {}", error);
         }
         updateGameView();
-        m_scripts.startScripts();
+        if (m_ctx.waitForDebugger && !debuggerAttached()) {
+            m_ctx.waitingForDebugger = true; // OnStart waits (update() polls)
+            log::info("Waiting for a debugger: attach to process {} (Run > Attach Debugger). Stop cancels.",
+                      currentProcessId());
+        } else {
+            m_scripts.startScripts();
+        }
     }
     m_ctx.playing = true;
     m_ctx.paused = false;
@@ -1038,6 +1050,7 @@ void EditorApp::playFromCamera() {
 
 void EditorApp::stop() {
     if (!m_ctx.playing) return;
+    m_ctx.waitingForDebugger = false;
 #if AYANA_HAS_DOTNET
     if (m_csharp) m_csharp->detach();
 #endif
@@ -1086,6 +1099,23 @@ void EditorApp::stop() {
     m_ctx.paused = false;
     if (keptCount) log::info("Stop: scene restored, kept {} component(s)", keptCount);
     else log::info("Stop: scene restored");
+}
+
+bool EditorApp::debuggerAttached() const {
+    if (nativeDebuggerAttached()) return true;
+#if AYANA_HAS_DOTNET
+    if (m_csharp && m_csharp->debuggerAttached()) return true;
+#endif
+    return false;
+}
+
+void EditorApp::startHeldScripts() {
+    m_ctx.waitingForDebugger = false;
+    if (!m_ctx.playing) return;
+    if (debuggerAttached()) log::info("Debugger attached: starting the scripts");
+    else log::info("Starting the scripts without a debugger");
+    updateGameView();
+    m_scripts.startScripts();
 }
 
 void EditorApp::togglePause() {
@@ -1140,10 +1170,16 @@ void EditorApp::drawPlayBanner() {
         dl->AddCircleFilled({p0.x + 18.0f, cy}, 4.5f, c.playTint.u32());
         ImFont* f = fonts().regular;
         const float fs = m.fontUi + 0.5f;
-        const char* state = m_ctx.paused ? "Paused" : m_ctx.simulating ? "Simulating physics" : "Playing";
+        const char* state = m_ctx.waitingForDebugger ? "Waiting for debugger"
+                            : m_ctx.paused           ? "Paused"
+                            : m_ctx.simulating       ? "Simulating physics"
+                                                     : "Playing";
         const ImVec2 ss = ui::textSize(fonts().semibold, fs, state);
         ui::drawText(dl, fonts().semibold, fs, {p0.x + 32.0f, IM_ROUND(cy - ss.y * 0.5f)}, c.playTint.u32(), state);
-        const char* msg = "Edits made now are discarded on Stop.";
+        const std::string waitMsg =
+            std::format("Attach to process {} (Run > Attach Debugger, F5). Scripts start when it attaches.",
+                        currentProcessId());
+        const char* msg = m_ctx.waitingForDebugger ? waitMsg.c_str() : "Edits made now are discarded on Stop.";
         const ImVec2 ms = ui::textSize(f, fs, msg);
         ui::drawText(dl, f, fs, {p0.x + 32.0f + ss.x + 10.0f, IM_ROUND(cy - ms.y * 0.5f)}, c.textPrimary.u32(), msg);
         // Keeps every component the user edited in the Inspector since Play (D-036's "Keep Values After Play").

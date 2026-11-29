@@ -406,6 +406,11 @@ public static unsafe class GameScripts
         }
     }
 
+    /// <summary>1 while a managed debugger (VS Code's coreclr, Visual Studio, Rider) is attached: Play's "Wait for
+    /// debugger" holds OnStart until it is (D-064).</summary>
+    [UnmanagedCallersOnly(EntryPoint = "ayana_debugger_attached")]
+    public static int DebuggerAttached() => System.Diagnostics.Debugger.IsAttached ? 1 : 0;
+
     /// <summary>How many unloaded game-code contexts are still alive after a full collection (tests: 0 means the
     /// old code really went away).</summary>
     [UnmanagedCallersOnly(EntryPoint = "ayana_old_contexts_alive")]

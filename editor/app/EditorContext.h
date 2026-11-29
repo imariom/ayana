@@ -148,6 +148,8 @@ struct EditorContext {
     bool playing = false;   // Play mode: scene copied, physics running; Stop restores the copy
     bool paused = false;
     bool simulating = false; // Play without scripts (Run > Simulate Physics)
+    bool waitForDebugger = false;    // Run > Wait for Debugger: Play holds OnStart until one attaches (D-064)
+    bool waitingForDebugger = false; // Play started and is holding OnStart
     bool showGrid = true;
     bool showColliders = true;
     bool snapEnabled = false;      // gizmo snapping (Ctrl inverts while dragging)

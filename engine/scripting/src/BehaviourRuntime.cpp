@@ -144,6 +144,8 @@ bool BehaviourRuntime::bind(std::string& error) {
         reinterpret_cast<decltype(m_fn.oldContextsAlive)>(m_resolve("OldContextsAlive", "ayana_old_contexts_alive", optional));
     m_fn.captureState = reinterpret_cast<decltype(m_fn.captureState)>(m_resolve("CaptureState", "ayana_capture_state", optional));
     m_fn.restoreState = reinterpret_cast<decltype(m_fn.restoreState)>(m_resolve("RestoreState", "ayana_restore_state", optional));
+    m_fn.debuggerAttached =
+        reinterpret_cast<decltype(m_fn.debuggerAttached)>(m_resolve("DebuggerAttached", "ayana_debugger_attached", optional));
     m_fn.freeText = reinterpret_cast<decltype(m_fn.freeText)>(get("FreeText", "ayana_free_text"));
     m_fn.create = reinterpret_cast<decltype(m_fn.create)>(get("Create", "ayana_create"));
     m_fn.startAll = reinterpret_cast<decltype(m_fn.startAll)>(get("StartAll", "ayana_start_all"));

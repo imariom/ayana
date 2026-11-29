@@ -6,9 +6,11 @@
 //   ayana-player --headless [--project DIR] [--scene ASSET] [--max-seconds N] [--seed S]
 //                [--watch EXPR]... [--hold KEY@START[-END]]... [--report json] [--report-file PATH]
 // C#: --csharp auto|jit|aot (NativeAOT library or the hosted runtime, D-059), --build-scripts.
+// Debugging: --wait-for-debugger [--debugger-timeout S] holds OnStart until a debugger attaches (D-064).
 
 #include "CSharpGame.h"
 #include "CppGame.h"
+#include "DebuggerWait.h"
 #include "Headless.h"
 
 #include <ayana/core/Backends.h>
@@ -72,6 +74,8 @@ Options parseOptions(int argc, char** argv) {
             o.playtest.csharpMode = v == "jit" ? 1 : v == "aot" ? 2 : 0;
             o.badOption |= v != "jit" && v != "aot" && v != "auto";
         }
+        else if (a == "--wait-for-debugger") o.playtest.waitForDebugger = true;
+        else if (a == "--debugger-timeout" && i + 1 < argc) o.playtest.debuggerTimeout = std::strtod(argv[++i], nullptr);
         else if (a == "--max-seconds" && i + 1 < argc) o.playtest.maxSeconds = std::strtod(argv[++i], nullptr);
         else if (a == "--seed" && i + 1 < argc) o.playtest.seed = std::atoi(argv[++i]);
         else if (a == "--watch" && i + 1 < argc) o.playtest.watch.emplace_back(argv[++i]);
@@ -180,11 +184,16 @@ int main(int argc, char** argv) {
         cpp.load(assetDb.root().parent_path(), options.buildScripts);
     }
     bool restart = false;
+    bool waitedForDebugger = false;
     auto startGame = [&] {
         scripts.init(scene, &physics, &input, loader, sound.initialized() ? &sound : nullptr);
         csharp.attach(scripts);
         cpp.attach(scripts);
         scripts.setRestartHandler([&restart] { restart = true; });
+        if (options.playtest.waitForDebugger && !waitedForDebugger) {
+            waitedForDebugger = true; // the first start only, not game.restart()
+            runtime::waitForDebugger([&csharp] { return csharp.debuggerAttached(); }, options.playtest.debuggerTimeout);
+        }
         scripts.startScripts();
     };
     startGame();

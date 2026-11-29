@@ -53,6 +53,11 @@ if(TARGET ayana-player)
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/playtest/test_playtest.py
                 $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR}/samples/Sandbox)
     set_tests_properties(playtest PROPERTIES TIMEOUT 300)
+    # Run > Wait for Debugger's player side (D-064): the timeout, and detection under lldb / gdb where installed.
+    add_test(NAME debugger_wait
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/playtest/test_debugger_wait.py
+                $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR}/samples/Sandbox)
+    set_tests_properties(debugger_wait PROPERTIES TIMEOUT 240)
     add_test(NAME smoke_player
         COMMAND ayana-player --frames 30 --screenshot ${CMAKE_BINARY_DIR}/smoke-player.png)
     set_tests_properties(smoke_player PROPERTIES LABELS gpu TIMEOUT 60)

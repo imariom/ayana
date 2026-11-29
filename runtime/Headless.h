@@ -19,6 +19,8 @@ struct HeadlessOptions {
     std::vector<std::string> hold;   // --hold KEY@START[-END] (repeatable): a key held from START to END s
     bool buildScripts = false;       // --build-scripts: rebuild the C# game code first (needs the .NET SDK)
     int csharpMode = 0;              // --csharp auto|jit|aot (CSharpGame::Mode)
+    bool waitForDebugger = false;    // --wait-for-debugger: hold OnStart until a debugger attaches (D-064)
+    double debuggerTimeout = 0.0;    // --debugger-timeout S: give up waiting after S seconds (0: wait forever)
 };
 
 // Runs the playtest and writes the report. Exit code: 0 ran without errors, 1 ran but errors were logged,

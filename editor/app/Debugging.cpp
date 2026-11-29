@@ -1,0 +1,188 @@
+// Run > Attach Debugger (M3 step 15, D-064).
+//
+// Ayana doesn't ship a debugger: the user's IDE attaches to the editor process (C# game code runs in the
+// editor's hosted .NET runtime, C++ modules are loaded into it). This writes the attach configurations to the
+// project's .vscode/launch.json with this process's id, copies the id to the clipboard and opens the project in
+// the script editor from Preferences > External Tools. With Run > Wait for Debugger on, Play holds OnStart
+// until the debugger is attached.
+
+#include "EditorApp.h"
+
+#include <ayana/core/Debugger.h>
+#include <ayana/core/Log.h>
+
+#include <imgui.h>
+
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <iterator>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+namespace ayana::editor {
+namespace fs = std::filesystem;
+
+namespace {
+
+constexpr const char* kMarker = "// Written by Ayana (Run > Attach Debugger)";
+
+// The launch.json text: attach configurations for this process, plus "pick a process" ones for ayana-player.
+std::string launchJson(u32 pid, bool csharp, bool cpp) {
+    std::vector<std::string> configs;
+    if (csharp) {
+        // The C# extension's coreclr debugger. The game code is a Debug build with portable PDBs.
+        configs.push_back(std::format(R"j(    {{
+      "name": "Ayana: Attach C# (editor)",
+      "type": "coreclr",
+      "request": "attach",
+      "processId": {},
+      "justMyCode": true
+    }})j",
+                                      pid));
+        configs.push_back(R"j(    {
+      "name": "Ayana: Attach C# (player)",
+      "type": "coreclr",
+      "request": "attach",
+      "processId": "${command:pickProcess}"
+    })j");
+    }
+    if (cpp) {
+#if defined(_WIN32)
+        configs.push_back(std::format(R"j(    {{
+      "name": "Ayana: Attach C++ (editor)",
+      "type": "cppvsdbg",
+      "request": "attach",
+      "processId": {}
+    }})j",
+                                      pid));
+        configs.push_back(R"j(    {
+      "name": "Ayana: Attach C++ (player)",
+      "type": "cppvsdbg",
+      "request": "attach",
+      "processId": "${command:pickProcess}"
+    })j");
+#else
+        // CodeLLDB.
+        configs.push_back(std::format(R"j(    {{
+      "name": "Ayana: Attach C++ (editor)",
+      "type": "lldb",
+      "request": "attach",
+      "pid": {}
+    }})j",
+                                      pid));
+        configs.push_back(R"j(    {
+      "name": "Ayana: Attach C++ (player)",
+      "type": "lldb",
+      "request": "attach",
+      "pid": "${command:pickMyProcess}"
+    })j");
+#endif
+    }
+    std::string out = std::string(kMarker) + std::format(": the editor's process id was {} when it was written.\n", pid);
+    out += "{\n  \"version\": \"0.2.0\",\n  \"configurations\": [\n";
+    for (usize i = 0; i < configs.size(); ++i) out += configs[i] + (i + 1 < configs.size() ? ",\n" : "\n");
+    out += "  ]\n}\n";
+    return out;
+}
+
+// The program of an editor command line ("code -g {file}:{line}" → code; "\"C:/x/y.exe\" {file}" → C:/x/y.exe).
+std::string programOf(const std::string& command) {
+    if (command.empty()) return {};
+    if (command.front() == '"') {
+        const usize end = command.find('"', 1);
+        return end == std::string::npos ? command.substr(1) : command.substr(1, end - 1);
+    }
+    return command.substr(0, command.find(' '));
+}
+
+} // namespace
+
+void EditorApp::attachDebugger() {
+    if (!m_project) return;
+    const u32 pid = currentProcessId();
+    const bool csharp = projectHasCSharp(), cpp = projectHasCpp();
+    if (!m_options.debugDebugger) ImGui::SetClipboardText(std::to_string(pid).c_str()); // scripted runs leave it
+    if (!csharp && !cpp) {
+        log::info("Attach Debugger: this project has no C# or C++ scripts. The editor is process {} (copied).", pid);
+        return;
+    }
+    const fs::path dir = m_project->root / ".vscode";
+    const fs::path file = dir / "launch.json";
+    std::error_code ec;
+    bool ours = !fs::exists(file, ec);
+    if (!ours) { // only replace a launch.json Ayana wrote; never the user's own
+        std::ifstream in(file);
+        std::string first;
+        std::getline(in, first);
+        ours = first.rfind(kMarker, 0) == 0;
+    }
+    const std::string text = launchJson(pid, csharp, cpp);
+    if (ours) {
+        fs::create_directories(dir, ec);
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        out << text;
+        if (!out) {
+            log::error("Attach Debugger: couldn't write {}", file.string());
+            return;
+        }
+        log::info("Attach Debugger: wrote {} for process {} (copied). In the IDE: Run and Debug > \"Ayana: Attach {} "
+                  "(editor)\".",
+                  file.string(), pid, csharp ? "C#" : "C++");
+    } else {
+        log::warn("Attach Debugger: {} is your own, so it wasn't changed. Attach to process {} (copied), or add these "
+                  "configurations:\n{}",
+                  file.string(), pid, text);
+    }
+    if (csharp) log::info("C# needs VS Code's C# extension (or Rider / Visual Studio); C++ needs CodeLLDB on macOS and Linux.");
+    // Open the project folder in the script editor (its program, without the file / line arguments).
+    if (const std::string program = programOf(m_prefs.scriptEditor); !program.empty()) {
+        std::string cmd = "\"" + program + "\" \"" + m_project->root.string() + "\"";
+#if defined(_WIN32)
+        cmd = "start \"\" " + cmd;
+#else
+        cmd += " >/dev/null 2>&1 &";
+#endif
+        if (std::system(cmd.c_str()) != 0) log::warn("Couldn't run {}", program);
+    } else {
+        log::info("Set a script editor in Preferences > External Tools to open the project from here.");
+    }
+}
+
+} // namespace ayana::editor
+
+namespace ayana::editor {
+
+// --debug-debugger (run it on a copy of a C# project: it writes .vscode/launch.json). Play with Wait for
+// Debugger holds OnStart (no instances, the scene doesn't move); Attach Debugger writes launch.json with this
+// process id; turning the option off (as a debugger attaching would) starts the scripts.
+void EditorApp::debugDebugger(u64 frame) {
+    const auto instances = [this] {
+#if AYANA_HAS_DOTNET
+        return m_csharp ? m_csharp->instanceCount() : -1;
+#else
+        return -1;
+#endif
+    };
+    if (frame == 5) {
+        m_ctx.waitForDebugger = true;
+        play();
+        log::info("debugger: playing {} waiting {} instances {}", m_ctx.playing, m_ctx.waitingForDebugger, instances());
+    } else if (frame == 20) {
+        log::info("debugger: after 15 frames waiting {} instances {}", m_ctx.waitingForDebugger, instances());
+        attachDebugger();
+        std::ifstream in(m_project->root / ".vscode" / "launch.json");
+        const std::string text((std::istreambuf_iterator<char>(in)), {});
+        log::info("debugger: launch.json has this process {} coreclr {}",
+                  text.find(std::format("\"processId\": {}", currentProcessId())) != std::string::npos,
+                  text.find("\"coreclr\"") != std::string::npos);
+    } else if (frame == 25) {
+        m_ctx.waitForDebugger = false; // what an attaching debugger does for the wait
+    } else if (frame == 30) {
+        log::info("debugger: started waiting {} instances {}", m_ctx.waitingForDebugger, instances());
+        stop();
+    }
+}
+
+} // namespace ayana::editor

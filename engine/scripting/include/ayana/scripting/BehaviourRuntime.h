@@ -8,6 +8,7 @@
 //   ayana_load_game(path) / ayana_reload_game(path)    load / hot-reload code from a file (C#, optional)
 //   ayana_create(entity, class, overrides)             a script instance; overrides are "name\tvalue" lines
 //   ayana_start_all / update_all / physics_event / entity_destroyed / destroy_all / instance_count / free_text
+//   ayana_debugger_attached()                          1 while a managed debugger is attached (C#, optional)
 //
 // BehaviourRuntime drives one such library on a ScriptSystem's lifecycle (as its Listener): same frame order as
 // Lua, the same API context, destroy queue and physics events.
@@ -83,6 +84,8 @@ public:
     std::string captureState();
     bool restoreState(const std::string& state, ReloadStats& stats);
     ScriptSystem* attachedTo() const { return m_scripts; }
+    // A debugger the runtime can see is attached (C#: Debugger.IsAttached). False without the entry point.
+    bool debuggerAttached() const { return m_fn.debuggerAttached && m_fn.debuggerAttached() != 0; }
 
     bool loaded() const { return m_loaded; }
     const std::vector<ScriptClass>& classes() const { return m_classes; }
@@ -124,6 +127,7 @@ private:
         int (*oldContextsAlive)() = nullptr;                 // optional
         unsigned char* (*captureState)() = nullptr;          // optional (C++ modules)
         int (*restoreState)(const char*, int*) = nullptr;    // optional (C++ modules)
+        int (*debuggerAttached)() = nullptr;                 // optional (C#)
         void (*freeText)(unsigned char*) = nullptr;
         int (*create)(u64, const char*, const char*) = nullptr;
         void (*startAll)() = nullptr;

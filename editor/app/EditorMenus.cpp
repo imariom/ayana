@@ -170,7 +170,10 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                                     item("Hot Reload Scripts", {}, [this] { m_scripts.reloadAll(); },
                                          [this] { return m_ctx.playing && !m_ctx.simulating; }),
                                     sep(),
-                                    later("Attach Debugger", "F5")}));
+                                    item("Attach Debugger", "F5", [this] { attachDebugger(); },
+                                         [this] { return m_project.has_value(); }),
+                                    item("Wait for Debugger", {}, [this] { m_ctx.waitForDebugger = !m_ctx.waitForDebugger; },
+                                         {}, [this] { return m_ctx.waitForDebugger; })}));
     // Build
     menus.push_back(submenu("Build", {item("Build & Run", "Mod+B",
                                            [] { log::info("Build & Run arrives with the packaging pipeline (M5)"); }), later("Build Settings...", "Mod+Shift+B"),

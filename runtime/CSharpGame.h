@@ -105,6 +105,14 @@ public:
         (void)scripts;
 #endif
     }
+    // A managed debugger is attached (Debugger.IsAttached; false without C#).
+    bool debuggerAttached() const {
+#if AYANA_HAS_DOTNET
+        return m_scripts && m_scripts->debuggerAttached();
+#else
+        return false;
+#endif
+    }
     // Before scripts.shutdown().
     void detach() {
 #if AYANA_HAS_DOTNET

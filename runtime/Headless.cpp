@@ -1,6 +1,8 @@
 // ayana-player --headless (D-055). See Headless.h.
 
 #include "Headless.h"
+
+#include "DebuggerWait.h"
 #include "CSharpGame.h"
 #include "CppGame.h"
 
@@ -195,6 +197,8 @@ int runHeadless(const HeadlessOptions& options) {
             const float ppu = camera.screenPixelsPerUnit(1.0f);
             scripts.setViewSize({kViewWidth / ppu, kViewHeight / ppu});
         }
+        if (options.waitForDebugger && restarts == 0)
+            waitForDebugger([&csharp] { return csharp.debuggerAttached(); }, options.debuggerTimeout);
         scripts.startScripts();
     };
     log::info("Playtest: {} for {} s (seed {})", sceneAsset, options.maxSeconds, options.seed);

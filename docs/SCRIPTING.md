@@ -169,6 +169,17 @@ end
 * Objects with an **Audio Source** component (clip, volume, pitch, loop, play on start) start playing
   when Play starts if "Play on Start" is set; destroying the object stops its sound.
 
+## Debugging (C# and C++)
+
+* **Run > Attach Debugger (F5)** writes `.vscode/launch.json` in the project with the editor's process id and
+  opens the project in your script editor. In VS Code, pick "Ayana: Attach C# (editor)" (needs the C#
+  extension) or "Ayana: Attach C++ (editor)" (needs CodeLLDB on macOS and Linux) in Run and Debug. Rider and
+  Visual Studio attach to the same process id, which is also copied to the clipboard.
+* **Run > Wait for Debugger:** Play holds before `OnStart` until a debugger is attached, so breakpoints in
+  `OnStart` are hit. Stop cancels; turning the option off starts the scripts without one.
+* The player: `ayana-player --wait-for-debugger [--debugger-timeout S]`, then attach to the process id it logs.
+* Ayana doesn't ship a debugger: use your IDE's (D-064).
+
 ## Console
 
 Anything typed into the Console that isn't a built-in command runs as Lua. An expression prints its value:

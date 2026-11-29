@@ -1608,3 +1608,31 @@ builds on it:
     coins left, position (8.2516, 0.4999).
   * The test takes the Lua scripts from git HEAD when it can, so local experiments with the sample (this
     working copy has `jump_speed = 15`) don't break the comparison.
+
+## D-064 Attach Debugger and Wait for Debugger (2026-11-29, M3 step 15)
+
+Ayana ships no debugger and no debug adapter. The user's IDE attaches to the process that runs the game code:
+the editor in Play mode (C# runs in its hosted .NET runtime, C++ modules are loaded into it) or `ayana-player`.
+
+* **Run > Attach Debugger (F5)** writes `<project>/.vscode/launch.json` with attach configurations for the
+  editor's process id: `coreclr` for C# (VS Code's C# extension; also how Rider and Visual Studio attach),
+  CodeLLDB's `lldb` for C++ on macOS and Linux, `cppvsdbg` on Windows, plus "pick a process" variants for
+  the player. It copies the id to the clipboard and opens the project folder with the script editor's program
+  from Preferences > External Tools. A launch.json that Ayana didn't write (no marker on its first line) is never
+  changed: the configurations go to the Console instead.
+* **Run > Wait for Debugger** makes Play set everything up (scene copy, physics, script instances' runtime)
+  and hold before `OnStart` until a debugger is attached, so a breakpoint in `OnStart` is hit. The editor stays
+  responsive; the play banner shows "Waiting for debugger" with the process id; Stop cancels; turning the
+  option off starts the scripts without one.
+* **Detection:** native debuggers through the OS (`P_TRACED` from `sysctl` on macOS, `TracerPid` on Linux,
+  `IsDebuggerPresent` on Windows; `core/Debugger.h`), managed ones through `Debugger.IsAttached` via a new
+  optional protocol entry point, `ayana_debugger_attached` (D-060). Either one ends the wait.
+* **ayana-player --wait-for-debugger [--debugger-timeout S]** does the same for the player (and headless runs:
+  the wait is wall-clock time before the first simulated frame, so reports stay deterministic). The first start
+  only; `game.restart()` doesn't wait again.
+* The C# game code is a Debug build with portable PDBs, loaded from bytes with its symbols (D-058), so
+  breakpoints bind and rebind after a hot reload.
+* Tested: `debugger_wait` (ctest: the timeout path everywhere; launched under lldb / gdb where installed, the
+  wait ends at once) and `--debug-debugger` in the editor (on a C# project copy: the hold, launch.json, the
+  release). Attaching lldb to a waiting player was checked by hand on macOS. Attaching VS Code's coreclr
+  debugger needs the owner's IDE and is checked by hand (M3 report).

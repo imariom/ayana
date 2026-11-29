@@ -84,6 +84,7 @@ struct EditorOptions {
     bool debugScriptsUi = false;         // --debug-scripts-ui (on a project copy): Create > Script > C# / C++, undo
     bool debugCppHotReload = false;      // --debug-cpp-hotreload (on a C++ module project copy): hot reload in Play
     bool debugCpp = false;               // --debug-cpp (on a C++ module project copy): build, Play, errors
+    bool debugDebugger = false;          // --debug-debugger (on a C# project copy): Wait for Debugger, Attach Debugger
     bool debugCSharp = false;            // --debug-csharp (on a project copy with a Spinner.cs): build, Play, errors
     bool debugFileUndo = false;          // --debug-file-undo (on a project copy): asset ops, settings, prefab Apply undo
     bool debugConsole = false;           // --debug-console: clickable diagnostics in the Console (M3 step 1)
@@ -180,6 +181,10 @@ private:
     bool loadCppModule();
     void refreshCppClasses();
     bool projectHasCpp() const;
+    // Run > Attach Debugger (D-064): writes the project's .vscode/launch.json for this process and opens the IDE.
+    void attachDebugger();
+    bool debuggerAttached() const; // native, or managed (C#)
+    void startHeldScripts();       // "Wait for debugger": the debugger came (or the wait was turned off)
     void installAssetOps(); // AssetOps.cpp: Import, Rename, Delete, Show in Finder, ... for the panels
     void logDockSizes() const;
     void debugDragSplitter(u64 frame);
@@ -191,6 +196,7 @@ private:
     void debugReload(u64 frame);
     void debugFileUndo(u64 frame);
     void debugCSharp(u64 frame);
+    void debugDebugger(u64 frame);
     void debugHotReload(u64 frame);
     void debugCpp(u64 frame);
     void debugCppHotReload(u64 frame);
