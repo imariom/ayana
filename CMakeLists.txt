@@ -48,6 +48,7 @@ include(Dependencies)
 include(Shaders)
 include(Reflection)
 include(DotNet)
+include(Bindings)
 
 if(AYANA_BUILD_TESTS)
     enable_testing()
@@ -74,3 +75,8 @@ endif()
 # The reflection manifest (ayana-manifest.json in the build folder): every module's reflected types, enums and
 # script API functions in one JSON file (D-053).
 ayana_write_manifest()
+# Bindings generated from it: the C ABI, Lua, Luau type definitions, C#, C++ module headers (D-054).
+ayana_generate_bindings()
+if(TARGET Luau.Analysis)
+    add_subdirectory(tools/luau-check)
+endif()

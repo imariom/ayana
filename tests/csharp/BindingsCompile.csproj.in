@@ -1,0 +1,16 @@
+<!-- Compiles the generated C# bindings (Ayana.Engine.g.cs) on their own, warnings as errors (ctest "csharp_bindings",
+     D-054). Configured into the build folder so dotnet's obj/ stays out of the source tree. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="@AYANA_BINDINGS_DIR@/csharp/Ayana.Engine.g.cs" />
+  </ItemGroup>
+</Project>

@@ -10,7 +10,8 @@
 //
 // Attributes: Group = the table or type the function belongs to in scripts (Entity, scene, input, physics,
 // game, audio, global); Name = its name there; Property = a property of an Entity (the getter; the setter adds
-// Setter); Method = an Entity method.
+// Setter); Method = an Entity method. Lua details: Varargs (the last string parameter takes every argument,
+// joined with spaces: print(a, b)), Alias = another name, CustomLua (the Lua binding is hand-written).
 //
 // Errors: a function that can't do what was asked calls ctx.fail(message) and returns a default value. The
 // binding turns the message into a script error (Lua: an error with the script's file and line).
@@ -181,8 +182,9 @@ void entity_destroy(Context& ctx, EntityId e);
 AYANA_FUNCTION(Group = Entity, Method = has)
 bool entity_has(Context& ctx, EntityId e, std::string_view component);
 
-/// Adds a component of this type with default values (nothing happens if there is one).
-AYANA_FUNCTION(Group = Entity, Method = add)
+/// Adds a component of this type with default values (nothing happens if there is one). In Lua it returns
+/// the component.
+AYANA_FUNCTION(Group = Entity, Method = add, CustomLua)
 bool entity_add(Context& ctx, EntityId e, std::string_view component);
 
 /// Removes a component of this type; true if there was one. Every object keeps its EntityInfo and Transform.
@@ -252,11 +254,11 @@ void audio_stop_all(Context& ctx);
 // --- global ------------------------------------------------------------------------------------------------
 
 /// Writes a line to the Console.
-AYANA_FUNCTION(Group = global, Name = print)
+AYANA_FUNCTION(Group = global, Name = print, Alias = log, Varargs)
 void log_print(Context& ctx, std::string_view message);
 
 /// Writes a warning to the Console.
-AYANA_FUNCTION(Group = global, Name = warn)
+AYANA_FUNCTION(Group = global, Name = warn, Varargs)
 void log_warn(Context& ctx, std::string_view message);
 
 /// Seconds since scripting started.

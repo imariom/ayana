@@ -34,12 +34,14 @@ add_test(NAME manifest
 
 # Renderer CPU-side tests (only where the renderer is built).
 if(TARGET ayana_render)
-    target_sources(ayana_tests PRIVATE test_render2d.cpp test_tilemap.cpp test_scene.cpp test_scripting.cpp)
+    target_sources(ayana_tests PRIVATE test_render2d.cpp test_tilemap.cpp test_scene.cpp test_scripting.cpp test_capi.cpp)
+    target_include_directories(ayana_tests PRIVATE ${AYANA_BINDINGS_DIR}/cpp/include)
     target_link_libraries(ayana_tests PRIVATE ayana::render ayana::scene ayana::scripting)
     add_test(NAME render2d COMMAND ayana_tests --source-file=*test_render2d.cpp)
     add_test(NAME tilemap COMMAND ayana_tests --source-file=*test_tilemap.cpp)
     add_test(NAME scene COMMAND ayana_tests --source-file=*test_scene.cpp)
     add_test(NAME scripting COMMAND ayana_tests --source-file=*test_scripting.cpp)
+    add_test(NAME capi COMMAND ayana_tests --source-file=*test_capi.cpp)
 endif()
 
 # GPU smoke tests: launch the real executables for a few frames and save a
@@ -86,3 +88,4 @@ if(TARGET ayana-editor)
     ayana_set_warnings(ayana_editor_tests)
     add_test(NAME editor_commands COMMAND ayana_editor_tests)
 endif()
+

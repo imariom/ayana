@@ -1,0 +1,39 @@
+#pragma once
+
+// What the generated Lua bindings (LuaApi.g.cpp, from the manifest; D-054) need from ScriptSystem.cpp, and
+// what they give back. Internal to the scripting module.
+
+#include "ayana/scripting/Api.h"
+
+#include <lua.h>
+#include <lualib.h>
+
+#include <string>
+
+namespace ayana::scripting::lua {
+
+// --- Implemented in ScriptSystem.cpp ---
+api::Context& context(lua_State* L);
+scene::EntityId checkEntity(lua_State* L, int idx); // a live entity (an error otherwise)
+math::vec3 checkVec(lua_State* L, int idx);
+math::vec2 checkVec2(lua_State* L, int idx);
+void pushEntity(lua_State* L, scene::EntityId e); // nil for no entity
+void pushVec(lua_State* L, const math::vec3& v);
+void pushVec2(lua_State* L, const math::vec2& v); // a vector with z = 0
+// Raises the API's error, if the last call failed, as a Lua error.
+void raise(lua_State* L);
+// Every argument from `first` on, tostring'd and joined with spaces (print(a, b)).
+std::string joinArgs(lua_State* L, int first);
+// Hand-written bindings of CustomLua functions.
+int custom_entity_add(lua_State* L); // e:add("Light") returns the component
+
+// --- Generated (LuaApi.g.cpp) ---
+// e.<key>: pushes an API property's value or method and returns true; false if `key` isn't one.
+bool entityIndex(lua_State* L, scene::EntityId self, const char* key);
+// e.<key> = <value at index 3>; false if `key` isn't a settable property.
+bool entityNewIndex(lua_State* L, scene::EntityId self, const char* key);
+// The library tables and global functions.
+void registerApi(lua_State* L);
+extern const char* const kLibraries[]; // null-terminated
+
+} // namespace ayana::scripting::lua

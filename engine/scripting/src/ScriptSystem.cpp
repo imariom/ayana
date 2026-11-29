@@ -1,5 +1,6 @@
 #include "ayana/scripting/ScriptSystem.h"
 #include "ayana/scripting/Api.h"
+#include "LuaGlue.h"
 #include <ayana/generated/reflect_scripting.h>
 
 #include "ayana/audio/AudioEngine.h"
@@ -581,141 +582,28 @@ int componentToString(lua_State* L) {
     return 1;
 }
 
-// --- Entity and library bindings: thin calls into the script API (Api.h, D-053) ------------------------------
-
-// Raises the API's error, if the call failed, as a Lua error (with the script's file and line).
-void raise(lua_State* L, Impl* m) {
-    if (!m->ctx.failed()) return;
-    const std::string error = m->ctx.takeError();
-    luaL_error(L, "%s", error.c_str());
-}
-
-void pushOptEntity(lua_State* L, const std::optional<EntityId>& e) { Impl::pushEntity(L, e.value_or(kNoEntity)); }
-
-// e:has("Light")
-int entityHas(lua_State* L) {
-    Impl* m = Impl::from(L);
-    const bool has = api::entity_has(m->ctx, Impl::checkEntity(L, 1), luaL_checkstring(L, 2));
-    raise(L, m);
-    lua_pushboolean(L, has);
-    return 1;
-}
-
-// e:add("Light"): the component (the existing one if there is one)
-int entityAdd(lua_State* L) {
-    Impl* m = Impl::from(L);
-    const EntityId e = Impl::checkEntity(L, 1);
-    const char* name = luaL_checkstring(L, 2);
-    api::entity_add(m->ctx, e, name);
-    raise(L, m);
-    pushComponent(L, e, scriptableComponent(name));
-    return 1;
-}
-
-// e:remove("Light"): true if it had one
-int entityRemove(lua_State* L) {
-    Impl* m = Impl::from(L);
-    const bool had = api::entity_remove(m->ctx, Impl::checkEntity(L, 1), luaL_checkstring(L, 2));
-    raise(L, m);
-    lua_pushboolean(L, had);
-    return 1;
-}
-
-int entityApplyImpulse(lua_State* L) {
-    Impl* m = Impl::from(L);
-    api::entity_apply_impulse(m->ctx, Impl::checkEntity(L, 1), Impl::checkVec(L, 2));
-    raise(L, m);
-    return 0;
-}
-
-int entityDestroy(lua_State* L) {
-    Impl* m = Impl::from(L);
-    api::entity_destroy(m->ctx, Impl::checkEntity(L, 1));
-    return 0;
-}
-
-int entityPlay(lua_State* L) {
-    Impl* m = Impl::from(L);
-    const EntityId e = Impl::checkEntity(L, 1);
-    const i32 first = luaL_checkinteger(L, 2);
-    const i32 count = luaL_optinteger(L, 3, 1);
-    std::optional<float> fps;
-    if (!lua_isnoneornil(L, 4)) fps = static_cast<float>(luaL_checknumber(L, 4));
-    api::entity_play(m->ctx, e, first, count, fps);
-    raise(L, m);
-    return 0;
-}
-
-int entityPlaySound(lua_State* L) {
-    Impl* m = Impl::from(L);
-    api::entity_play_sound(m->ctx, Impl::checkEntity(L, 1));
-    raise(L, m);
-    return 0;
-}
-
-int entityStopSound(lua_State* L) {
-    Impl* m = Impl::from(L);
-    api::entity_stop_sound(m->ctx, Impl::checkEntity(L, 1));
-    return 0;
-}
-
-int entityFindChild(lua_State* L) {
-    Impl* m = Impl::from(L);
-    pushOptEntity(L, api::entity_find_child(m->ctx, Impl::checkEntity(L, 1), luaL_checkstring(L, 2)));
-    return 1;
-}
-
-void pushVec3(lua_State* L, const math::vec3& v) { lua_pushvector(L, v.x, v.y, v.z); }
+// --- Entity metatable ---------------------------------------------------------------------------------------
+// API properties and methods come from the generated bindings (LuaApi.g.cpp, D-054); components by name from the
+// registry (D-035).
 
 int entityIndex(lua_State* L) {
     Impl* m = Impl::from(L);
     const EntityId e = Impl::checkEntity(L, 1);
     const char* key = luaL_checkstring(L, 2);
-    api::Context& c = m->ctx;
-    if (!std::strcmp(key, "name")) lua_pushstring(L, api::entity_name(c, e).c_str());
-    else if (!std::strcmp(key, "id")) lua_pushnumber(L, static_cast<double>(api::entity_id(c, e)));
-    else if (!std::strcmp(key, "tag")) lua_pushstring(L, api::entity_tag(c, e).c_str());
-    else if (!std::strcmp(key, "active")) lua_pushboolean(L, api::entity_active(c, e));
-    else if (!std::strcmp(key, "position")) pushVec3(L, api::entity_position(c, e));
-    else if (!std::strcmp(key, "local_position")) pushVec3(L, api::entity_local_position(c, e));
-    else if (!std::strcmp(key, "rotation")) lua_pushnumber(L, api::entity_rotation(c, e));
-    else if (!std::strcmp(key, "scale")) pushVec3(L, api::entity_scale(c, e));
-    else if (!std::strcmp(key, "velocity")) pushVec3(L, api::entity_velocity(c, e));
-    else if (!std::strcmp(key, "flip_x")) lua_pushboolean(L, api::entity_flip_x(c, e));
-    else if (!std::strcmp(key, "parent")) pushOptEntity(L, api::entity_parent(c, e));
-    else if (!std::strcmp(key, "apply_impulse")) lua_pushcfunction(L, entityApplyImpulse, "apply_impulse");
-    else if (!std::strcmp(key, "destroy")) lua_pushcfunction(L, entityDestroy, "destroy");
-    else if (!std::strcmp(key, "play")) lua_pushcfunction(L, entityPlay, "play");
-    else if (!std::strcmp(key, "find_child")) lua_pushcfunction(L, entityFindChild, "find_child");
-    else if (!std::strcmp(key, "play_sound")) lua_pushcfunction(L, entityPlaySound, "play_sound");
-    else if (!std::strcmp(key, "stop_sound")) lua_pushcfunction(L, entityStopSound, "stop_sound");
-    else if (!std::strcmp(key, "has")) lua_pushcfunction(L, entityHas, "has");
-    else if (!std::strcmp(key, "add")) lua_pushcfunction(L, entityAdd, "add");
-    else if (!std::strcmp(key, "remove")) lua_pushcfunction(L, entityRemove, "remove");
-    else if (const reflect::TypeInfo* ct = scriptableComponent(key)) { // e.SpriteRenderer: the component or nil
+    if (lua::entityIndex(L, e, key)) return 1;
+    if (const reflect::TypeInfo* ct = scriptableComponent(key)) { // e.SpriteRenderer: the component or nil
         if (ct->component->has(m->scene->world(), e)) pushComponent(L, e, ct);
         else lua_pushnil(L);
-    } else luaL_error(L, "Entity has no member '%s'", key);
-    raise(L, m);
-    return 1;
+        return 1;
+    }
+    luaL_error(L, "Entity has no member '%s'", key);
+    return 0;
 }
 
 int entityNewIndex(lua_State* L) {
-    Impl* m = Impl::from(L);
     const EntityId e = Impl::checkEntity(L, 1);
     const char* key = luaL_checkstring(L, 2);
-    api::Context& c = m->ctx;
-    if (!std::strcmp(key, "name")) api::entity_set_name(c, e, luaL_checkstring(L, 3));
-    else if (!std::strcmp(key, "tag")) api::entity_set_tag(c, e, luaL_checkstring(L, 3));
-    else if (!std::strcmp(key, "active")) api::entity_set_active(c, e, luaL_checkboolean(L, 3) != 0);
-    else if (!std::strcmp(key, "position")) api::entity_set_position(c, e, Impl::checkVec(L, 3));
-    else if (!std::strcmp(key, "local_position")) api::entity_set_local_position(c, e, Impl::checkVec(L, 3));
-    else if (!std::strcmp(key, "rotation")) api::entity_set_rotation(c, e, static_cast<float>(luaL_checknumber(L, 3)));
-    else if (!std::strcmp(key, "scale")) api::entity_set_scale(c, e, Impl::checkVec(L, 3));
-    else if (!std::strcmp(key, "velocity")) api::entity_set_velocity(c, e, Impl::checkVec(L, 3));
-    else if (!std::strcmp(key, "flip_x")) api::entity_set_flip_x(c, e, luaL_checkboolean(L, 3) != 0);
-    else luaL_error(L, "Entity member '%s' can't be set", key);
-    raise(L, m);
+    if (!lua::entityNewIndex(L, e, key)) luaL_error(L, "Entity member '%s' can't be set", key);
     return 0;
 }
 
@@ -731,31 +619,6 @@ int entityToString(lua_State* L) {
     return 1;
 }
 
-// --- Globals --------------------------------------------------------------------------
-
-std::string joinArgs(lua_State* L) {
-    std::string out;
-    const int n = lua_gettop(L);
-    for (int i = 1; i <= n; ++i) {
-        usize len = 0;
-        const char* s = luaL_tolstring(L, i, &len);
-        if (i > 1) out += ' ';
-        out.append(s, len);
-        lua_pop(L, 1);
-    }
-    return out;
-}
-
-int luaPrint(lua_State* L) {
-    api::log_print(Impl::from(L)->ctx, joinArgs(L));
-    return 0;
-}
-
-int luaWarn(lua_State* L) {
-    api::log_warn(Impl::from(L)->ctx, joinArgs(L));
-    return 0;
-}
-
 // vec(x, y, z): Luau's vector type (a Lua helper, not part of the API).
 int luaVec(lua_State* L) {
     lua_pushvector(L, static_cast<float>(luaL_optnumber(L, 1, 0.0)), static_cast<float>(luaL_optnumber(L, 2, 0.0)),
@@ -763,118 +626,6 @@ int luaVec(lua_State* L) {
     return 1;
 }
 
-int luaTime(lua_State* L) {
-    lua_pushnumber(L, api::time(Impl::from(L)->ctx));
-    return 1;
-}
-
-int inputDown(lua_State* L) {
-    Impl* m = Impl::from(L);
-    const bool down = api::input_down(m->ctx, luaL_checkstring(L, 1));
-    raise(L, m);
-    lua_pushboolean(L, down);
-    return 1;
-}
-
-int inputPressed(lua_State* L) {
-    Impl* m = Impl::from(L);
-    const bool pressed = api::input_pressed(m->ctx, luaL_checkstring(L, 1));
-    raise(L, m);
-    lua_pushboolean(L, pressed);
-    return 1;
-}
-
-int inputAxis(lua_State* L) {
-    Impl* m = Impl::from(L);
-    const float v = api::input_axis(m->ctx, luaL_checkstring(L, 1));
-    raise(L, m);
-    lua_pushnumber(L, v);
-    return 1;
-}
-
-int sceneFind(lua_State* L) {
-    pushOptEntity(L, api::scene_find(Impl::from(L)->ctx, luaL_checkstring(L, 1)));
-    return 1;
-}
-
-// scene.find_all(tag): every active entity with that tag, as an array.
-int sceneFindAll(lua_State* L) {
-    const std::vector<EntityId> found = api::scene_find_all(Impl::from(L)->ctx, luaL_checkstring(L, 1));
-    lua_createtable(L, static_cast<int>(found.size()), 0);
-    int n = 0;
-    for (const EntityId id : found) {
-        Impl::pushEntity(L, id);
-        lua_rawseti(L, -2, ++n);
-    }
-    return 1;
-}
-
-// scene.find_tag(tag): the first entity with that tag, or nil.
-int sceneFindTag(lua_State* L) {
-    pushOptEntity(L, api::scene_find_tag(Impl::from(L)->ctx, luaL_checkstring(L, 1)));
-    return 1;
-}
-
-int sceneSpawn(lua_State* L) {
-    Impl* m = Impl::from(L);
-    const EntityId templ = Impl::checkEntity(L, 1);
-    std::optional<math::vec3> at;
-    if (!lua_isnoneornil(L, 2)) at = Impl::checkVec(L, 2);
-    pushOptEntity(L, api::scene_spawn(m->ctx, templ, at));
-    raise(L, m);
-    return 1;
-}
-
-int physicsRaycast(lua_State* L) {
-    const std::optional<api::RaycastHit> hit =
-        api::physics_raycast(Impl::from(L)->ctx, Impl::checkVec(L, 1), Impl::checkVec(L, 2));
-    if (!hit) {
-        lua_pushnil(L);
-        return 1;
-    }
-    lua_createtable(L, 0, 4);
-    Impl::pushEntity(L, hit->entity);
-    lua_setfield(L, -2, "entity");
-    pushVec3(L, hit->point);
-    lua_setfield(L, -2, "point");
-    pushVec3(L, hit->normal);
-    lua_setfield(L, -2, "normal");
-    lua_pushnumber(L, hit->fraction);
-    lua_setfield(L, -2, "fraction");
-    return 1;
-}
-
-int gameViewSize(lua_State* L) {
-    const math::vec2 v = api::game_view_size(Impl::from(L)->ctx);
-    lua_pushvector(L, v.x, v.y, 0.0f);
-    return 1;
-}
-
-int gameRestart(lua_State* L) {
-    api::game_restart(Impl::from(L)->ctx);
-    return 0;
-}
-
-int audioPlay(lua_State* L) {
-    api::audio_play(Impl::from(L)->ctx, luaL_checkstring(L, 1), static_cast<float>(luaL_optnumber(L, 2, 1.0)),
-                    static_cast<float>(luaL_optnumber(L, 3, 1.0)));
-    return 0;
-}
-
-int audioStopAll(lua_State* L) {
-    api::audio_stop_all(Impl::from(L)->ctx);
-    return 0;
-}
-
-void registerLib(lua_State* L, const char* name, std::initializer_list<luaL_Reg> fns) {
-    lua_createtable(L, 0, static_cast<int>(fns.size()));
-    for (const luaL_Reg& r : fns) {
-        lua_pushcfunction(L, r.func, r.name);
-        lua_setfield(L, -2, r.name);
-    }
-    lua_setreadonly(L, -1, true);
-    lua_setglobal(L, name);
-}
 
 void interrupt(lua_State* L, int gc) {
     if (gc >= 0) return; // GC safepoints
@@ -886,6 +637,53 @@ void interrupt(lua_State* L, int gc) {
 }
 
 } // namespace
+
+// --- What the generated Lua bindings use (LuaGlue.h) -----------------------------------------------------------
+
+namespace lua {
+
+api::Context& context(lua_State* L) { return Impl::from(L)->ctx; }
+EntityId checkEntity(lua_State* L, int idx) { return Impl::checkEntity(L, idx); }
+math::vec3 checkVec(lua_State* L, int idx) { return Impl::checkVec(L, idx); }
+math::vec2 checkVec2(lua_State* L, int idx) {
+    const math::vec3 v = Impl::checkVec(L, idx);
+    return {v.x, v.y};
+}
+void pushEntity(lua_State* L, EntityId e) { Impl::pushEntity(L, e); }
+void pushVec(lua_State* L, const math::vec3& v) { lua_pushvector(L, v.x, v.y, v.z); }
+void pushVec2(lua_State* L, const math::vec2& v) { lua_pushvector(L, v.x, v.y, 0.0f); }
+
+void raise(lua_State* L) {
+    api::Context& c = context(L);
+    if (!c.failed()) return;
+    const std::string error = c.takeError();
+    luaL_error(L, "%s", error.c_str());
+}
+
+std::string joinArgs(lua_State* L, int first) {
+    std::string out;
+    const int n = lua_gettop(L);
+    for (int i = first; i <= n; ++i) {
+        usize len = 0;
+        const char* s = luaL_tolstring(L, i, &len);
+        if (i > first) out += ' ';
+        out.append(s, len);
+        lua_pop(L, 1);
+    }
+    return out;
+}
+
+// e:add("Light"): the component (the existing one if there is one). Lua returns the component itself.
+int custom_entity_add(lua_State* L) {
+    const EntityId e = Impl::checkEntity(L, 1);
+    const char* name = luaL_checkstring(L, 2);
+    api::entity_add(context(L), e, name);
+    raise(L);
+    pushComponent(L, e, scriptableComponent(name));
+    return 1;
+}
+
+} // namespace lua
 
 // --- ScriptSystem ----------------------------------------------------------------------
 
@@ -936,29 +734,20 @@ void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, co
     scene::registerReflection();
     reflect::generated::register_scripting(reflect::registry()); // api::RaycastHit
 
-    lua_pushcfunction(L, luaPrint, "print");
-    lua_setglobal(L, "print");
-    lua_pushcfunction(L, luaPrint, "log");
-    lua_setglobal(L, "log");
-    lua_pushcfunction(L, luaWarn, "warn");
-    lua_setglobal(L, "warn");
+    lua::registerApi(L); // the API's libraries and globals (generated from the manifest, D-054)
     lua_pushcfunction(L, luaVec, "vec");
     lua_setglobal(L, "vec");
-    lua_pushcfunction(L, luaTime, "time");
-    lua_setglobal(L, "time");
-    registerLib(L, "input", {{"down", inputDown}, {"pressed", inputPressed}, {"axis", inputAxis}});
-    registerLib(L, "scene", {{"find", sceneFind}, {"find_tag", sceneFindTag}, {"find_all", sceneFindAll}, {"spawn", sceneSpawn}});
-    registerLib(L, "physics", {{"raycast", physicsRaycast}});
-    registerLib(L, "audio", {{"play", audioPlay}, {"stop_all", audioStopAll}});
-    // game: view_size(), restart(), and `state`, a table every script shares (score, flags, ...).
-    lua_createtable(L, 0, 3);
-    lua_pushcfunction(L, gameViewSize, "view_size");
-    lua_setfield(L, -2, "view_size");
-    lua_pushcfunction(L, gameRestart, "restart");
-    lua_setfield(L, -2, "restart");
+    // game.state: a table every script shares (score, flags, ...). It stays writable: only the library tables
+    // themselves are frozen.
+    lua_getglobal(L, "game");
     lua_newtable(L);
-    lua_setfield(L, -2, "state"); // stays writable: luaL_sandbox only freezes the globals and libraries
-    lua_setglobal(L, "game");
+    lua_setfield(L, -2, "state");
+    lua_pop(L, 1);
+    for (const char* const* lib = lua::kLibraries; *lib; ++lib) {
+        lua_getglobal(L, *lib);
+        lua_setreadonly(L, -1, true);
+        lua_pop(L, 1);
+    }
     luaL_sandbox(L); // engine globals become read-only; scripts get their own via sandboxed threads
 
     m->console = lua_newthread(L);

@@ -1152,3 +1152,60 @@ builds on it:
     Transform's field kinds, `entity_play`'s parameters and defaults, `physics_raycast` returning an
     optional `RaycastHit`, the seven API groups, and a doc comment on every getter, method and library
     function.
+
+## D-054 Bindings generated from the manifest; the C ABI (2026-11-29, M3 step 5, readiness item b)
+
+* **One generator:** `tools/bindgen/ayana_bindgen.py`. It reads `ayana-manifest.json` and writes six files
+  under `build/<preset>/generated/bindings/`, all of them build outputs (the `ayana_bindings` target).
+  Adding an `AYANA_FUNCTION` or a component field updates every language.
+
+  | File | What |
+  |---|---|
+  | `c/include/ayana/ayana_api.h`, `c/AyanaApi.g.cpp` | **The C ABI:** `AyanaApi`, a table of function pointers (`version`, `size`, `take_error`, the 44 API functions, typed get / set accessors for every component field), filled by `scripting::cApi()` (`CApi.h`) |
+  | `lua/LuaApi.g.cpp` | **The Lua bindings** of the API: Entity properties and methods, the library tables, globals |
+  | `luau/ayana.d.luau` | **Luau type definitions:** Entity, every struct and component, the libraries |
+  | `csharp/Ayana.Engine.g.cs` | **C# wrappers** over the table: `Entity` properties and methods, component structs, `Scene`, `Input`, `Physics`, `Game`, `Audio`, `Engine` |
+  | `cpp/include/ayana/module/Api.g.h` | **C++ wrappers** for gameplay modules |
+* **C ABI conventions** (`AYANA_API_VERSION 1`):
+  * Every function takes an `AyanaContext*` first (an `api::Context`).
+  * An entity is a `uint64_t`: `generation << 32 | index`, and `AYANA_NULL_ENTITY` means none.
+  * Strings are `{data, size}` UTF-8. Strings passed in are borrowed for the call; returned strings and
+    lists live in a per-thread ring until a later call reuses the slot.
+  * Vectors are plain float structs and enums are their index.
+  * Optional parameters are pointers (null means none). An optional result is `bool f(..., T* out)`.
+  * A failure records a message (`take_error` returns it once) and the call returns a default value.
+  * `size` lets newer engines append functions without breaking older callers.
+* **Component accessors cover** bool, ints, floats, strings, vectors, quaternions, enums and entities.
+  Lists, nested structs (e.g. `MeshRenderer.material`) and Guids stay Lua / registry-only for now; they're
+  added when C# needs them.
+* **Lua is now generated.** The hand-written API glue in `ScriptSystem.cpp` is gone: the metatables call
+  `lua::entityIndex` / `entityNewIndex` / `registerApi`, generated from the manifest, through a small
+  internal interface (`src/LuaGlue.h`). What stays hand-written:
+  * component access by name (registry-driven, D-035);
+  * `vec()`, `game.state`, entity equality and `tostring`;
+  * `e:add()`, which returns the component in Lua (the `CustomLua` attribute).
+
+  Two new attributes cover other Lua details: `Varargs` (`print(a, b)`) and `Alias = log`. Behavior is
+  unchanged: the scripting tests, `--debug-platformer` and `--debug-play` give the same results.
+* **Luau types:**
+  * enum fields are unions of their names (`"Box" | "Circle" | "Capsule"`);
+  * `vec2` / `vec3` are `vector`, `vec4` / quaternions are `{x, y, z, w}`;
+  * entity references are `Entity?`;
+  * properties without a setter are `read` (`id`, `parent`);
+  * every component is an optional property of `Entity`;
+  * doc comments become `---` comments.
+* **`ayana-luau-check`** (`tools/luau-check`) type-checks scripts against the definitions with
+  Luau.Analysis (MIT, the same pinned Luau; it isn't linked into the editor or the player). Its output
+  lines are `file:line:col: error: …`, which the Console parses (D-050). The M3-B2 code editor will reuse
+  this setup.
+* **Build graph:** the scripting library compiles code generated from the manifest, and one of the
+  manifest's inputs is the scripting module's reflection. The dependencies are therefore file-level only;
+  target-level dependencies between the manifest and module targets would form a cycle.
+* **Tests:**
+  * `capi` drives the table against a real scene (names, positions, optional results and parameters,
+    lists, component fields, enums, errors) and the C++ module wrappers on top of it.
+  * `luau_definitions` checks the Sandbox scripts plus `tests/luau/typed_api.lua`, a strict, typed use of
+    the whole API.
+  * `luau_definitions_catch_errors`: `tests/luau/bad_api.lua` must report exactly its 5 mistakes.
+  * `csharp_bindings` (when .NET is on) compiles `Ayana.Engine.g.cs` with warnings as errors, in a
+    project the build configures into the build folder.

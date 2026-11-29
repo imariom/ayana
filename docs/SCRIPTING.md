@@ -42,7 +42,21 @@ function on_collision_exit(self, other) end
 
 Every function below is declared once in C++ (`engine/scripting/include/ayana/scripting/Api.h`) and described,
 with its documentation, in the reflection manifest the build writes (`build/<preset>/ayana-manifest.json`,
-D-053). The C# and C++ bindings and the Luau type definitions are generated from that manifest.
+D-053). The C# and C++ bindings and the Luau type definitions are generated from that manifest (D-054).
+
+**Types.** The build writes Luau type definitions for the whole API, every component included
+(`build/<preset>/generated/bindings/luau/ayana.d.luau`). Scripts may add types and `--!strict`:
+
+```lua
+--!strict
+function on_update(self: Entity, dt: number)
+    local sprite = self.SpriteRenderer   -- SpriteRenderer? (nil without one)
+    if sprite then sprite.fps = 12 end
+end
+```
+
+`ayana-luau-check --definitions ayana.d.luau Scripts/*.lua` type-checks scripts against them (misspelled
+functions and properties, wrong argument types, read-only properties like `id`).
 
 ### Values
 

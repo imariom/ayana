@@ -27,7 +27,7 @@
 // Enum attributes:  DisplayName = ".."
 // Function attributes: Group = .. (the table or type in scripts), Name = .., Property = .. (an Entity
 //                   property; Setter marks the setter), Method = .. (an Entity method), Hidden, Tooltip,
-//                   DisplayName, Category
+//                   DisplayName, Category; Lua details: Varargs, Alias = .., CustomLua
 //
 // Doc comments: the comment lines right above a declaration (or above its annotation), else a comment that
 // trails it on the same line, go into the manifest as "doc".

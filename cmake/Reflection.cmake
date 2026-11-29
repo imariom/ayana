@@ -42,7 +42,6 @@ function(ayana_reflect target)
     target_include_directories(${target} PUBLIC $<BUILD_INTERFACE:${_dir}/include>)
     if(NOT ARG_NO_MANIFEST)
         set_property(GLOBAL APPEND PROPERTY AYANA_MANIFEST_PARTS ${_json})
-        set_property(GLOBAL APPEND PROPERTY AYANA_MANIFEST_TARGETS ${target})
     endif()
 endfunction()
 
@@ -50,7 +49,6 @@ endfunction()
 # field or API parameter whose type the bindings can't represent fails the build.
 function(ayana_write_manifest)
     get_property(_parts GLOBAL PROPERTY AYANA_MANIFEST_PARTS)
-    get_property(_targets GLOBAL PROPERTY AYANA_MANIFEST_TARGETS)
     if(NOT _parts)
         return()
     endif()
@@ -61,6 +59,7 @@ function(ayana_write_manifest)
         DEPENDS ${_parts} ${AYANA_MANIFEST_TOOL}
         COMMENT "Reflection manifest: ayana-manifest.json"
         VERBATIM)
+    # File-level dependencies on the parts only: the scripting library compiles bindings generated from the
+    # manifest, so the manifest can't wait for the module targets.
     add_custom_target(ayana_manifest ALL DEPENDS ${AYANA_MANIFEST})
-    add_dependencies(ayana_manifest ${_targets})
 endfunction()
