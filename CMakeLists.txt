@@ -70,3 +70,7 @@ endif()
 if(AYANA_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
+
+# The reflection manifest (ayana-manifest.json in the build folder): every module's reflected types, enums and
+# script API functions in one JSON file (D-053).
+ayana_write_manifest()

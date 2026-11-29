@@ -17,7 +17,7 @@ add_executable(ayana_tests
 target_compile_definitions(ayana_tests PRIVATE AYANA_SOURCE_DIR="${PROJECT_SOURCE_DIR}" DOCTEST_CONFIG_USE_STD_HEADERS)
 target_link_libraries(ayana_tests PRIVATE ayana::core ayana::ecs ayana::reflect ayana::math ayana::assets ayana::audio ayana::physics doctest::doctest)
 ayana_set_warnings(ayana_tests)
-ayana_reflect(ayana_tests NAME test_types HEADERS reflect/TestTypes.h)
+ayana_reflect(ayana_tests NAME test_types HEADERS reflect/TestTypes.h NO_MANIFEST)
 
 # Register each test file as its own ctest entry (by doctest source-file filter)
 # so failures are easy to locate in CTest output.
@@ -28,6 +28,9 @@ endforeach()
 # The reflection generator's own tests (parser edge cases and error messages).
 add_test(NAME reflect_generator
     COMMAND Python3::Interpreter ${PROJECT_SOURCE_DIR}/tools/reflect/test_ayana_reflect.py)
+# The manifest merger, and the engine's built ayana-manifest.json (D-053).
+add_test(NAME manifest
+    COMMAND Python3::Interpreter ${PROJECT_SOURCE_DIR}/tools/reflect/test_ayana_manifest.py --manifest ${AYANA_MANIFEST})
 
 # Renderer CPU-side tests (only where the renderer is built).
 if(TARGET ayana_render)

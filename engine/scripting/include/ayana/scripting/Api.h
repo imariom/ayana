@@ -1,0 +1,266 @@
+#pragma once
+
+// The script API: what gameplay code can do, as plain C++ functions (M3, D-053).
+//
+// Every function here is marked AYANA_FUNCTION and so is described in the reflection manifest
+// (ayana-manifest.json): its group and name in scripts, parameters, defaults and the doc comment above it.
+// The Lua bindings call these functions; the C# and C++ bindings and the Luau type definitions are generated
+// from the manifest (M3 step 5). Component data (self.SpriteRenderer.fps) isn't listed here: scripts reach
+// every reflected component through the registry (D-035).
+//
+// Attributes: Group = the table or type the function belongs to in scripts (Entity, scene, input, physics,
+// game, audio, global); Name = its name there; Property = a property of an Entity (the getter; the setter adds
+// Setter); Method = an Entity method.
+//
+// Errors: a function that can't do what was asked calls ctx.fail(message) and returns a default value. The
+// binding turns the message into a script error (Lua: an error with the script's file and line).
+
+#include "ayana/core/Types.h"
+#include "ayana/math/Math.h"
+#include "ayana/reflect/Annotations.h"
+#include "ayana/scene/Scene.h"
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace ayana::platform {
+class InputState;
+}
+namespace ayana::audio {
+class AudioEngine;
+}
+namespace ayana::scene {
+class PhysicsSystem2D;
+}
+namespace ayana::reflect {
+struct TypeInfo;
+}
+
+namespace ayana::scripting::api {
+
+using scene::EntityId;
+
+// The parts of a running game the API can't reach through the scene alone (the script runtime implements it).
+class Host {
+public:
+    virtual ~Host() = default;
+    virtual EntityId spawn(EntityId templ, std::optional<math::vec3> position) = 0;
+    virtual void destroy(EntityId e) = 0;   // at the end of the current update
+    virtual void playSound(EntityId e) = 0; // the entity's Audio Source
+    virtual void stopSound(EntityId e) = 0;
+    virtual void restart() = 0;             // after the current update
+};
+
+// What the API functions act on. ScriptSystem owns one per VM.
+struct Context {
+    scene::Scene* scene = nullptr;
+    scene::PhysicsSystem2D* physics = nullptr;   // null outside Play mode
+    const platform::InputState* input = nullptr; // null: no input (the Console VM)
+    bool inputEnabled = true;                    // false while the editor has keyboard focus
+    audio::AudioEngine* audio = nullptr;
+    Host* host = nullptr;
+    math::vec2 viewSize{16.0f, 9.0f}; // the game camera's visible size in world units
+    double startTime = 0.0;           // steady-clock seconds when scripting started
+
+    std::string error; // the last failure, for the binding to raise
+    void fail(std::string message) {
+        if (error.empty()) error = std::move(message);
+    }
+    bool failed() const { return !error.empty(); }
+    std::string takeError() { return std::exchange(error, {}); }
+};
+
+// A physics.raycast hit.
+AYANA_STRUCT()
+struct RaycastHit {
+    EntityId entity;          // the object hit
+    math::vec3 point{};       // where, in world space
+    math::vec3 normal{};      // the surface normal there
+    float fraction = 0.0f;    // 0 at `from`, 1 at `to`
+};
+
+// The reflected component type scripts may use by this name (not Transient, e.g. the Hierarchy), or null.
+const reflect::TypeInfo* scriptableComponent(std::string_view name);
+
+// --- Entity: properties ------------------------------------------------------------------------------------
+
+/// The object's name, as shown in the Hierarchy.
+AYANA_FUNCTION(Group = Entity, Property = name)
+std::string entity_name(Context& ctx, EntityId e);
+AYANA_FUNCTION(Group = Entity, Property = name, Setter)
+void entity_set_name(Context& ctx, EntityId e, std::string_view name);
+
+/// A free-form label ("Player", "Enemy"), set in the Inspector; scene.find_tag looks for it.
+AYANA_FUNCTION(Group = Entity, Property = tag)
+std::string entity_tag(Context& ctx, EntityId e);
+AYANA_FUNCTION(Group = Entity, Property = tag, Setter)
+void entity_set_tag(Context& ctx, EntityId e, std::string_view tag);
+
+/// A number that identifies the object while the game runs.
+AYANA_FUNCTION(Group = Entity, Property = id)
+i64 entity_id(Context& ctx, EntityId e);
+
+/// Whether the object is active (inactive objects aren't drawn and don't collide).
+AYANA_FUNCTION(Group = Entity, Property = active)
+bool entity_active(Context& ctx, EntityId e);
+AYANA_FUNCTION(Group = Entity, Property = active, Setter)
+void entity_set_active(Context& ctx, EntityId e, bool active);
+
+/// The position in world space.
+AYANA_FUNCTION(Group = Entity, Property = position)
+math::vec3 entity_position(Context& ctx, EntityId e);
+AYANA_FUNCTION(Group = Entity, Property = position, Setter)
+void entity_set_position(Context& ctx, EntityId e, math::vec3 position);
+
+/// The position relative to the parent.
+AYANA_FUNCTION(Group = Entity, Property = local_position)
+math::vec3 entity_local_position(Context& ctx, EntityId e);
+AYANA_FUNCTION(Group = Entity, Property = local_position, Setter)
+void entity_set_local_position(Context& ctx, EntityId e, math::vec3 position);
+
+/// The rotation around Z in degrees (2D), in world space.
+AYANA_FUNCTION(Group = Entity, Property = rotation)
+float entity_rotation(Context& ctx, EntityId e);
+AYANA_FUNCTION(Group = Entity, Property = rotation, Setter)
+void entity_set_rotation(Context& ctx, EntityId e, float degrees);
+
+/// The local scale.
+AYANA_FUNCTION(Group = Entity, Property = scale)
+math::vec3 entity_scale(Context& ctx, EntityId e);
+AYANA_FUNCTION(Group = Entity, Property = scale, Setter)
+void entity_set_scale(Context& ctx, EntityId e, math::vec3 scale);
+
+/// The Rigidbody 2D's velocity in world units per second (zero without one, or outside Play mode).
+AYANA_FUNCTION(Group = Entity, Property = velocity)
+math::vec3 entity_velocity(Context& ctx, EntityId e);
+/// Sets the Rigidbody 2D's velocity (an error without one).
+AYANA_FUNCTION(Group = Entity, Property = velocity, Setter)
+void entity_set_velocity(Context& ctx, EntityId e, math::vec3 velocity);
+
+/// Whether the Sprite Renderer is mirrored horizontally.
+AYANA_FUNCTION(Group = Entity, Property = flip_x)
+bool entity_flip_x(Context& ctx, EntityId e);
+AYANA_FUNCTION(Group = Entity, Property = flip_x, Setter)
+void entity_set_flip_x(Context& ctx, EntityId e, bool flip);
+
+/// The parent object, or nothing at the top of the Hierarchy.
+AYANA_FUNCTION(Group = Entity, Property = parent)
+std::optional<EntityId> entity_parent(Context& ctx, EntityId e);
+
+// --- Entity: methods ---------------------------------------------------------------------------------------
+
+/// Pushes the Rigidbody 2D (an instant change of velocity scaled by its mass).
+AYANA_FUNCTION(Group = Entity, Method = apply_impulse)
+void entity_apply_impulse(Context& ctx, EntityId e, math::vec3 impulse);
+
+/// Plays a sprite animation: frames first .. first + count - 1 at `fps` (default: the sprite's). It restarts
+/// only when the frames change, so calling it every frame is fine.
+AYANA_FUNCTION(Group = Entity, Method = play)
+void entity_play(Context& ctx, EntityId e, i32 first, i32 count = 1, std::optional<float> fps = std::nullopt);
+
+/// The direct child with this name, or nothing.
+AYANA_FUNCTION(Group = Entity, Method = find_child)
+std::optional<EntityId> entity_find_child(Context& ctx, EntityId e, std::string_view name);
+
+/// Plays the object's Audio Source (from the start if it's playing).
+AYANA_FUNCTION(Group = Entity, Method = play_sound)
+void entity_play_sound(Context& ctx, EntityId e);
+
+/// Stops the object's Audio Source.
+AYANA_FUNCTION(Group = Entity, Method = stop_sound)
+void entity_stop_sound(Context& ctx, EntityId e);
+
+/// Removes the object (and its children) at the end of the current update.
+AYANA_FUNCTION(Group = Entity, Method = destroy)
+void entity_destroy(Context& ctx, EntityId e);
+
+/// Whether the object has a component of this type ("SpriteRenderer", "Light", ...).
+AYANA_FUNCTION(Group = Entity, Method = has)
+bool entity_has(Context& ctx, EntityId e, std::string_view component);
+
+/// Adds a component of this type with default values (nothing happens if there is one).
+AYANA_FUNCTION(Group = Entity, Method = add)
+bool entity_add(Context& ctx, EntityId e, std::string_view component);
+
+/// Removes a component of this type; true if there was one. Every object keeps its EntityInfo and Transform.
+AYANA_FUNCTION(Group = Entity, Method = remove)
+bool entity_remove(Context& ctx, EntityId e, std::string_view component);
+
+// --- scene -------------------------------------------------------------------------------------------------
+
+/// The first object with this name, or nothing.
+AYANA_FUNCTION(Group = scene, Name = find)
+std::optional<EntityId> scene_find(Context& ctx, std::string_view name);
+
+/// The first object with this tag, or nothing.
+AYANA_FUNCTION(Group = scene, Name = find_tag)
+std::optional<EntityId> scene_find_tag(Context& ctx, std::string_view tag);
+
+/// Every active object with this tag, in Hierarchy order.
+AYANA_FUNCTION(Group = scene, Name = find_all)
+std::vector<EntityId> scene_find_all(Context& ctx, std::string_view tag);
+
+/// A copy of `template` (with its children and scripts, active), at `at` in world space or where the
+/// template is. Its scripts start right away.
+AYANA_FUNCTION(Group = scene, Name = spawn)
+std::optional<EntityId> scene_spawn(Context& ctx, EntityId templ, std::optional<math::vec3> at = std::nullopt);
+
+// --- input -------------------------------------------------------------------------------------------------
+
+/// Whether a key is held: "a" .. "z", "0" .. "9", "space", "enter", "escape", "tab", "left", "right", "up",
+/// "down", "shift", "ctrl", "alt", "backspace".
+AYANA_FUNCTION(Group = input, Name = down)
+bool input_down(Context& ctx, std::string_view key);
+
+/// Whether a key went down this frame.
+AYANA_FUNCTION(Group = input, Name = pressed)
+bool input_pressed(Context& ctx, std::string_view key);
+
+/// "horizontal" or "vertical": the arrows, WASD and the left stick, in -1 .. 1.
+AYANA_FUNCTION(Group = input, Name = axis)
+float input_axis(Context& ctx, std::string_view axis);
+
+// --- physics -----------------------------------------------------------------------------------------------
+
+/// The first collider on the segment from `from` to `to` (2D), or nothing.
+AYANA_FUNCTION(Group = physics, Name = raycast)
+std::optional<RaycastHit> physics_raycast(Context& ctx, math::vec3 from, math::vec3 to);
+
+// --- game --------------------------------------------------------------------------------------------------
+
+/// The game camera's visible size in world units.
+AYANA_FUNCTION(Group = game, Name = view_size)
+math::vec2 game_view_size(Context& ctx);
+
+/// Restarts the scene after the current update.
+AYANA_FUNCTION(Group = game, Name = restart)
+void game_restart(Context& ctx);
+
+// --- audio -------------------------------------------------------------------------------------------------
+
+/// Plays a sound asset once ("Audio/coin.wav").
+AYANA_FUNCTION(Group = audio, Name = play)
+void audio_play(Context& ctx, std::string_view path, float volume = 1.0f, float pitch = 1.0f);
+
+/// Stops every sound.
+AYANA_FUNCTION(Group = audio, Name = stop_all)
+void audio_stop_all(Context& ctx);
+
+// --- global ------------------------------------------------------------------------------------------------
+
+/// Writes a line to the Console.
+AYANA_FUNCTION(Group = global, Name = print)
+void log_print(Context& ctx, std::string_view message);
+
+/// Writes a warning to the Console.
+AYANA_FUNCTION(Group = global, Name = warn)
+void log_warn(Context& ctx, std::string_view message);
+
+/// Seconds since scripting started.
+AYANA_FUNCTION(Group = global, Name = time)
+double time(Context& ctx);
+
+} // namespace ayana::scripting::api

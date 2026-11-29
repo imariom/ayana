@@ -1092,3 +1092,63 @@ builds on it:
 * **Bug found by that check (fixed in its own commit):** applying a prefab from an instance renamed the
   other instances that still had the prefab root's old name. An instance root's name now never follows the
   prefab, like its Transform.
+
+## D-053 The reflection manifest and the script API header (2026-11-29, M3 step 4, readiness item a)
+
+* **One manifest, a build output.** `ayana_reflect.py` now also writes one JSON part per module
+  (`--out-json`). `ayana_manifest.py` merges the parts into `build/<preset>/ayana-manifest.json` with every
+  build (the `ayana_manifest` target, built by default). Part of the manifest's text:
+  `{"format": "ayana-manifest", "version": 1, "modules", "enums", "types", "functions"}`.
+  * **Types:** name, qualified name, component or struct, display name, attributes, doc comment, and source
+    `file:line` (relative to the repository).
+  * **Fields:** the type, both as written and resolved, the default value as written, attributes and doc
+    comment.
+  * **Functions:** group and name attributes, parameters with types and defaults, the return type, and
+    whether the first parameter is the API `Context`.
+* **Types are resolved at merge time,** because only then is every module's enum and struct known. A
+  spelling becomes a kind:
+  * scalars: `bool`, `int` / `uint`, `float` / `double`, `string`;
+  * math and IDs: `vec2/3/4`, `quat`, `guid`, `entity`;
+  * references: `enum` / `struct` with a `ref`;
+  * containers: `list` / `optional` with an `element`;
+  * `context`, or `unknown`.
+
+  The merge runs with `--strict`: a reflected field or API parameter whose type the bindings can't
+  represent fails the build, pointing at its `file:line`.
+* **C++ stays the source of truth.** The engine still uses the compiled registry at runtime (D-032). The
+  manifest is generated from the same parse, for tools: the M3 binding generator, and later M3-B's AI
+  tools, language-server stubs and Flow nodes. Game code's types join the project's own manifest at hot
+  reload (steps 9 and 12).
+* **Doc comments** are the comment lines directly above a declaration or its annotation, as `//` or `///`
+  lines (or a `/* */` block); separator lines like `// ----` are dropped. Otherwise a comment trailing the
+  declaration on its line is used. Enum values get theirs too.
+* **Attributes keep their JSON types:** `Min = 0` is a number, a flag like `Color` is `true`, and
+  `Asset = Texture` is a string.
+* **`AYANA_FUNCTION(...)`** marks a free function for the manifest; it gets no C++ registration code.
+  Attributes:
+  * `Group`: the table or type it belongs to in scripts (`Entity`, `scene`, `input`, `physics`, `game`,
+    `audio`, `global`);
+  * `Name`;
+  * `Property` (with `Setter` on the setter), or `Method`;
+  * `Hidden`, `Tooltip`, `DisplayName`, `Category`.
+
+  A first parameter of type `Context&` is recorded as `"context": true` and left out of the script
+  parameters.
+* **The script API header** is `engine/scripting/include/ayana/scripting/Api.h`. It has 44 functions, one
+  for each thing the Lua bindings did: every Entity property and method, plus `scene`, `input`, `physics`,
+  `game`, `audio`, `print` / `warn` / `time`. Each takes an `api::Context` (the scene, physics, input,
+  audio, and a `Host` for what only the runtime can do: spawn, destroy, sounds, restart).
+  * The logic moved there unchanged from `ScriptSystem.cpp`, whose Lua functions are now thin calls.
+  * A failing call sets `ctx.fail(message)`, and the binding raises it as a script error, so error texts
+    and behavior are unchanged; the scripting tests and `--debug-platformer` / `--debug-play` pass.
+  * `api::RaycastHit` is a reflected struct (the scripting module now runs `ayana_reflect`).
+  * `vec()` stays a Lua-only helper.
+  * Component data (`self.SpriteRenderer.fps`) stays registry-driven (D-035, D-048), so it isn't in
+    `Api.h`.
+* **Tests:**
+  * `reflect_generator` covers doc comments, field types and defaults, functions (with `[[nodiscard]]`,
+    defaults, `(void)`, missing names) and the JSON part.
+  * The new `manifest` ctest covers the merger and checks the built manifest: modules, no unknown kinds,
+    Transform's field kinds, `entity_play`'s parameters and defaults, `physics_raycast` returning an
+    optional `RaycastHit`, the seven API groups, and a doc comment on every getter, method and library
+    function.

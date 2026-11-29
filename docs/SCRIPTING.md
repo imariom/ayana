@@ -40,6 +40,10 @@ function on_collision_exit(self, other) end
 
 ## The API
 
+Every function below is declared once in C++ (`engine/scripting/include/ayana/scripting/Api.h`) and described,
+with its documentation, in the reflection manifest the build writes (`build/<preset>/ayana-manifest.json`,
+D-053). The C# and C++ bindings and the Luau type definitions are generated from that manifest.
+
 ### Values
 
 * `vec(x, y, z?)` makes a Luau `vector`. Vectors support `+ - * /` and `.x .y .z`.

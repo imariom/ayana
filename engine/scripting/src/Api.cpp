@@ -1,0 +1,366 @@
+// The script API (Api.h; D-053). Behaviour moved here unchanged from the hand-written Lua bindings, which now
+// call these functions.
+
+#include "ayana/scripting/Api.h"
+
+#include "ayana/audio/AudioEngine.h"
+#include "ayana/core/Log.h"
+#include "ayana/platform/InputState.h"
+#include "ayana/reflect/Registry.h"
+#include "ayana/scene/PhysicsSystem2D.h"
+
+#include <algorithm>
+#include <cctype>
+#include <chrono>
+#include <cmath>
+#include <format>
+
+namespace ayana::scripting::api {
+
+namespace {
+
+using scene::kNoEntity;
+
+// Every entity function starts here: false (and an error) if the entity is gone.
+bool alive(Context& ctx, EntityId e) {
+    if (ctx.scene && ctx.scene->exists(e)) return true;
+    ctx.fail("the entity was destroyed");
+    return false;
+}
+
+float worldAngle(const math::mat4& w) { return std::atan2(w.cols[0].y, w.cols[0].x); }
+
+const physics::BodyId* bodyOf(Context& ctx, EntityId e) {
+    const scene::RigidBody2D* rb = ctx.scene->get<scene::RigidBody2D>(e);
+    if (!ctx.physics || !ctx.physics->world() || !rb || !rb->body.valid()) return nullptr;
+    return &rb->body;
+}
+
+void syncBody(Context& ctx, EntityId e) {
+    if (ctx.physics) ctx.physics->syncTransform(*ctx.scene, e);
+}
+
+// After adding or removing a component during Play: rebuild the entity's physics bodies.
+void refreshPhysics(Context& ctx, EntityId e) {
+    if (!ctx.physics || !ctx.physics->running()) return;
+    ctx.physics->removeEntity(*ctx.scene, e);
+    ctx.physics->addEntity(*ctx.scene, e);
+}
+
+std::optional<EntityId> some(EntityId e) { return e == kNoEntity ? std::nullopt : std::optional<EntityId>(e); }
+
+std::optional<platform::Key> keyFromName(std::string_view keyName) {
+    using platform::Key;
+    std::string name(keyName);
+    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (name.size() == 1 && name[0] >= 'a' && name[0] <= 'z')
+        return static_cast<Key>(static_cast<int>(Key::A) + (name[0] - 'a'));
+    if (name.size() == 1 && name[0] >= '0' && name[0] <= '9')
+        return static_cast<Key>(static_cast<int>(Key::Num0) + (name[0] - '0'));
+    static const std::pair<const char*, Key> named[] = {
+        {"space", Key::Space}, {"enter", Key::Enter},       {"escape", Key::Escape},  {"tab", Key::Tab},
+        {"left", Key::Left},   {"right", Key::Right},       {"up", Key::Up},          {"down", Key::Down},
+        {"shift", Key::LeftShift}, {"ctrl", Key::LeftCtrl}, {"alt", Key::LeftAlt},    {"backspace", Key::Backspace}};
+    for (const auto& [n, k] : named)
+        if (name == n) return k;
+    return std::nullopt;
+}
+
+bool inputActive(const Context& ctx) { return ctx.input && ctx.inputEnabled; }
+
+bool keyDownAny(const platform::InputState& in, platform::Key k) {
+    if (in.keyDown(k)) return true;
+    // Modifier names cover both sides.
+    if (k == platform::Key::LeftShift) return in.keyDown(platform::Key::RightShift);
+    if (k == platform::Key::LeftCtrl) return in.keyDown(platform::Key::RightCtrl);
+    if (k == platform::Key::LeftAlt) return in.keyDown(platform::Key::RightAlt);
+    return false;
+}
+
+} // namespace
+
+// The component types scripts may use: reflected components, except the Scene-managed Hierarchy (Transient).
+const reflect::TypeInfo* scriptableComponent(std::string_view name) {
+    const reflect::TypeInfo* t = reflect::registry().find(name);
+    return t && t->isComponent() && !t->attributes.flag("Transient") ? t : nullptr;
+}
+
+// --- Entity: properties ------------------------------------------------------------------------------------
+
+std::string entity_name(Context& ctx, EntityId e) { return alive(ctx, e) ? ctx.scene->info(e).name : std::string(); }
+void entity_set_name(Context& ctx, EntityId e, std::string_view name) {
+    if (alive(ctx, e)) ctx.scene->info(e).name = name;
+}
+
+std::string entity_tag(Context& ctx, EntityId e) { return alive(ctx, e) ? ctx.scene->info(e).tag : std::string(); }
+void entity_set_tag(Context& ctx, EntityId e, std::string_view tag) {
+    if (alive(ctx, e)) ctx.scene->info(e).tag = tag;
+}
+
+i64 entity_id(Context& ctx, EntityId e) { return alive(ctx, e) ? static_cast<i64>(e.index) : 0; }
+
+bool entity_active(Context& ctx, EntityId e) { return alive(ctx, e) && ctx.scene->info(e).active; }
+void entity_set_active(Context& ctx, EntityId e, bool active) {
+    if (alive(ctx, e)) ctx.scene->info(e).active = active;
+}
+
+math::vec3 entity_position(Context& ctx, EntityId e) {
+    if (!alive(ctx, e)) return {};
+    const math::mat4 w = ctx.scene->worldMatrix(e);
+    return {w.cols[3].x, w.cols[3].y, w.cols[3].z};
+}
+void entity_set_position(Context& ctx, EntityId e, math::vec3 position) {
+    if (!alive(ctx, e)) return;
+    scene::Scene& s = *ctx.scene;
+    const EntityId parent = s.parent(e);
+    const math::mat4 pw = parent != kNoEntity ? s.worldMatrix(parent) : math::mat4::identity();
+    s.transform(e).position = math::transformPoint(math::inverse(pw), position);
+    syncBody(ctx, e);
+}
+
+math::vec3 entity_local_position(Context& ctx, EntityId e) {
+    return alive(ctx, e) ? ctx.scene->transform(e).position : math::vec3{};
+}
+void entity_set_local_position(Context& ctx, EntityId e, math::vec3 position) {
+    if (!alive(ctx, e)) return;
+    ctx.scene->transform(e).position = position;
+    syncBody(ctx, e);
+}
+
+float entity_rotation(Context& ctx, EntityId e) {
+    return alive(ctx, e) ? math::degrees(worldAngle(ctx.scene->worldMatrix(e))) : 0.0f;
+}
+void entity_set_rotation(Context& ctx, EntityId e, float degrees) {
+    if (!alive(ctx, e)) return;
+    const math::mat4 w = ctx.scene->worldMatrix(e);
+    ctx.scene->setWorldPose2D(e, {w.cols[3].x, w.cols[3].y}, math::radians(degrees));
+    syncBody(ctx, e);
+}
+
+math::vec3 entity_scale(Context& ctx, EntityId e) { return alive(ctx, e) ? ctx.scene->transform(e).scale : math::vec3{}; }
+void entity_set_scale(Context& ctx, EntityId e, math::vec3 scale) {
+    if (alive(ctx, e)) ctx.scene->transform(e).scale = scale;
+}
+
+math::vec3 entity_velocity(Context& ctx, EntityId e) {
+    if (!alive(ctx, e)) return {};
+    const physics::BodyId* body = bodyOf(ctx, e);
+    if (!body) return {};
+    const math::vec2 v = ctx.physics->world()->velocity(*body);
+    return {v.x, v.y, 0.0f};
+}
+void entity_set_velocity(Context& ctx, EntityId e, math::vec3 velocity) {
+    if (!alive(ctx, e)) return;
+    const physics::BodyId* body = bodyOf(ctx, e);
+    if (!body)
+        return ctx.fail(std::format("velocity: '{}' has no Rigidbody 2D (or Play mode is off)", ctx.scene->name(e)));
+    ctx.physics->world()->setVelocity(*body, {velocity.x, velocity.y});
+}
+
+bool entity_flip_x(Context& ctx, EntityId e) {
+    if (!alive(ctx, e)) return false;
+    const scene::SpriteRenderer* sprite = ctx.scene->get<scene::SpriteRenderer>(e);
+    return sprite && sprite->flipX;
+}
+void entity_set_flip_x(Context& ctx, EntityId e, bool flip) {
+    if (!alive(ctx, e)) return;
+    scene::SpriteRenderer* sprite = ctx.scene->get<scene::SpriteRenderer>(e);
+    if (!sprite) return ctx.fail(std::format("flip_x: '{}' has no Sprite Renderer", ctx.scene->name(e)));
+    sprite->flipX = flip;
+}
+
+std::optional<EntityId> entity_parent(Context& ctx, EntityId e) {
+    return alive(ctx, e) ? some(ctx.scene->parent(e)) : std::nullopt;
+}
+
+// --- Entity: methods ---------------------------------------------------------------------------------------
+
+void entity_apply_impulse(Context& ctx, EntityId e, math::vec3 impulse) {
+    if (!alive(ctx, e)) return;
+    const physics::BodyId* body = bodyOf(ctx, e);
+    if (!body) return ctx.fail(std::format("apply_impulse: '{}' has no Rigidbody 2D", ctx.scene->name(e)));
+    ctx.physics->world()->applyImpulse(*body, {impulse.x, impulse.y});
+}
+
+void entity_play(Context& ctx, EntityId e, i32 first, i32 count, std::optional<float> fps) {
+    if (!alive(ctx, e)) return;
+    scene::SpriteRenderer* sprite = ctx.scene->get<scene::SpriteRenderer>(e);
+    if (!sprite) return ctx.fail(std::format("play: '{}' has no Sprite Renderer", ctx.scene->name(e)));
+    scene::SpriteRenderer& s = *sprite;
+    if (s.firstFrame != first || s.frameCount != count) s.time = 0.0f; // restart only on change
+    s.firstFrame = first;
+    s.frameCount = std::max(1, count);
+    s.fps = fps.value_or(s.fps);
+}
+
+std::optional<EntityId> entity_find_child(Context& ctx, EntityId e, std::string_view name) {
+    if (!alive(ctx, e)) return std::nullopt;
+    for (const EntityId c : ctx.scene->children(e))
+        if (ctx.scene->name(c) == name) return c;
+    return std::nullopt;
+}
+
+void entity_play_sound(Context& ctx, EntityId e) {
+    if (!alive(ctx, e)) return;
+    if (!ctx.scene->has<scene::AudioSource>(e))
+        return ctx.fail(std::format("play_sound: '{}' has no Audio Source", ctx.scene->name(e)));
+    if (ctx.host) ctx.host->playSound(e);
+}
+
+void entity_stop_sound(Context& ctx, EntityId e) {
+    if (alive(ctx, e) && ctx.host) ctx.host->stopSound(e);
+}
+
+void entity_destroy(Context& ctx, EntityId e) {
+    if (alive(ctx, e) && ctx.host) ctx.host->destroy(e);
+}
+
+bool entity_has(Context& ctx, EntityId e, std::string_view component) {
+    if (!alive(ctx, e)) return false;
+    const reflect::TypeInfo* t = scriptableComponent(component);
+    if (!t) {
+        ctx.fail(std::format("'{}' isn't a component type", component));
+        return false;
+    }
+    return t->component->has(ctx.scene->world(), e);
+}
+
+bool entity_add(Context& ctx, EntityId e, std::string_view component) {
+    if (!alive(ctx, e)) return false;
+    const reflect::TypeInfo* t = scriptableComponent(component);
+    if (!t) {
+        ctx.fail(std::format("'{}' isn't a component type", component));
+        return false;
+    }
+    if (!t->component->has(ctx.scene->world(), e)) {
+        t->component->add(ctx.scene->world(), e);
+        refreshPhysics(ctx, e);
+    }
+    return true;
+}
+
+bool entity_remove(Context& ctx, EntityId e, std::string_view component) {
+    if (!alive(ctx, e)) return false;
+    const reflect::TypeInfo* t = scriptableComponent(component);
+    if (!t) {
+        ctx.fail(std::format("'{}' isn't a component type", component));
+        return false;
+    }
+    if (t->id == reflect::typeId<scene::EntityInfo>() || t->id == reflect::typeId<scene::Transform>()) {
+        ctx.fail(std::format("every entity keeps its {}", t->name));
+        return false;
+    }
+    if (t->id == reflect::typeId<scene::RigidBody2D>() && ctx.physics) ctx.physics->removeEntity(*ctx.scene, e);
+    const bool had = t->component->remove(ctx.scene->world(), e);
+    refreshPhysics(ctx, e);
+    return had;
+}
+
+// --- scene -------------------------------------------------------------------------------------------------
+
+std::optional<EntityId> scene_find(Context& ctx, std::string_view name) {
+    for (const EntityId id : ctx.scene->all())
+        if (ctx.scene->name(id) == name) return id;
+    return std::nullopt;
+}
+
+std::optional<EntityId> scene_find_tag(Context& ctx, std::string_view tag) {
+    for (const EntityId id : ctx.scene->all())
+        if (ctx.scene->info(id).tag == tag) return id;
+    return std::nullopt;
+}
+
+std::vector<EntityId> scene_find_all(Context& ctx, std::string_view tag) {
+    std::vector<EntityId> out;
+    for (const EntityId id : ctx.scene->all())
+        if (ctx.scene->info(id).tag == tag && ctx.scene->isActiveInHierarchy(id)) out.push_back(id);
+    return out;
+}
+
+std::optional<EntityId> scene_spawn(Context& ctx, EntityId templ, std::optional<math::vec3> at) {
+    if (!alive(ctx, templ) || !ctx.host) return std::nullopt;
+    return some(ctx.host->spawn(templ, at));
+}
+
+// --- input -------------------------------------------------------------------------------------------------
+
+bool input_down(Context& ctx, std::string_view key) {
+    const auto k = keyFromName(key);
+    if (!k) {
+        ctx.fail(std::format("input.down: unknown key '{}'", key));
+        return false;
+    }
+    return inputActive(ctx) && keyDownAny(*ctx.input, *k);
+}
+
+bool input_pressed(Context& ctx, std::string_view key) {
+    const auto k = keyFromName(key);
+    if (!k) {
+        ctx.fail(std::format("input.pressed: unknown key '{}'", key));
+        return false;
+    }
+    return inputActive(ctx) && ctx.input->keyPressed(*k);
+}
+
+float input_axis(Context& ctx, std::string_view axis) {
+    using platform::Key;
+    if (axis != "horizontal" && axis != "vertical") {
+        ctx.fail(std::format("input.axis: unknown axis '{}' (use \"horizontal\" or \"vertical\")", axis));
+        return 0.0f;
+    }
+    if (!inputActive(ctx)) return 0.0f;
+    const platform::InputState& in = *ctx.input;
+    const auto stick = [&](platform::GamepadAxis a) {
+        const float x = in.gamepadAxis(a);
+        return std::abs(x) > 0.2f ? x : 0.0f;
+    };
+    float v = 0.0f;
+    if (axis == "horizontal") {
+        v = static_cast<float>((in.keyDown(Key::D) || in.keyDown(Key::Right)) - (in.keyDown(Key::A) || in.keyDown(Key::Left)));
+        v += stick(platform::GamepadAxis::LeftX);
+    } else {
+        v = static_cast<float>((in.keyDown(Key::W) || in.keyDown(Key::Up)) - (in.keyDown(Key::S) || in.keyDown(Key::Down)));
+        v -= stick(platform::GamepadAxis::LeftY); // stick y points down
+    }
+    return std::clamp(v, -1.0f, 1.0f);
+}
+
+// --- physics -----------------------------------------------------------------------------------------------
+
+std::optional<RaycastHit> physics_raycast(Context& ctx, math::vec3 from, math::vec3 to) {
+    if (!ctx.physics || !ctx.physics->world()) return std::nullopt;
+    const auto hit = ctx.physics->world()->raycast({from.x, from.y}, {to.x, to.y});
+    if (!hit) return std::nullopt;
+    return RaycastHit{ctx.physics->entityOf(hit->body), {hit->point.x, hit->point.y, 0.0f},
+                      {hit->normal.x, hit->normal.y, 0.0f}, hit->fraction};
+}
+
+// --- game --------------------------------------------------------------------------------------------------
+
+math::vec2 game_view_size(Context& ctx) { return ctx.viewSize; }
+
+void game_restart(Context& ctx) {
+    if (ctx.host) ctx.host->restart();
+}
+
+// --- audio -------------------------------------------------------------------------------------------------
+
+void audio_play(Context& ctx, std::string_view path, float volume, float pitch) {
+    if (ctx.audio) ctx.audio->play(path, {.volume = volume, .pitch = pitch});
+}
+
+void audio_stop_all(Context& ctx) {
+    if (ctx.audio) ctx.audio->stopAll();
+}
+
+// --- global ------------------------------------------------------------------------------------------------
+
+void log_print(Context&, std::string_view message) { log::info("{}", message); }
+void log_warn(Context&, std::string_view message) { log::warn("{}", message); }
+
+double time(Context& ctx) {
+    const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    return now - ctx.startTime;
+}
+
+} // namespace ayana::scripting::api

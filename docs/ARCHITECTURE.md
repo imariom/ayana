@@ -17,7 +17,7 @@ the modules to its left, so CMake rejects any dependency that points the wrong w
 | Module | Path | Responsibility | May use |
 |---|---|---|---|
 | core | `engine/core` | Types, asserts, `Guid`, logger + ring buffer, structured diagnostics (`Diagnostic`, compiler / Lua error parsers), `EventBus`, linear arena, job system, time, profiling macros | C++ standard library only |
-| reflect | `engine/reflect` | `Registry` of reflected types (fields, attributes, enums, ECS component ops), filled by code generated from annotated headers (`tools/reflect`) | core, math, ecs |
+| reflect | `engine/reflect` | `Registry` of reflected types (fields, attributes, enums, ECS component ops), filled by code generated from annotated headers (`tools/reflect`), which also write the reflection manifest (`ayana-manifest.json`: types, fields, enums, script API functions, doc comments; D-053) | core, math, ecs |
 | ecs | `engine/ecs` | `World`: entities (index + generation handles, a `Guid` each), sparse-set component pools, views; copyable | core |
 | math | `engine/math` | `vec2/3/4`, `quat`, `mat4` (column-major, reverse-Z projection) | core |
 | assets | `engine/assets` | Project file, asset database (scan, change and move detection, a Guid per asset from `.meta` sidecars), image decoding (stb_image), glTF import (cgltf) | core, math |
@@ -30,7 +30,7 @@ the modules to its left, so CMake rejects any dependency that points the wrong w
 | rhi/vulkan | `engine/rhi/vulkan` | Vulkan 1.3 backend (volk, VMA; D-029) | rhi, Vulkan-Headers, volk, VMA |
 | render | `engine/render` | Camera + fly controls, meshes, forward renderer, screenshots, built-in shaders | rhi, math |
 | scene | `engine/scene` | `Scene`: an entity tree on an `ecs::World` (EntityInfo, Hierarchy, Transform on every entity; reflected optional components in `Components.h`); builds a `RenderWorld`; `PhysicsSystem2D` with collision layers; scene files v2 (and the v1 reader); prefabs and scene deltas (undo) | render, physics, ecs, reflect |
-| scripting | `engine/scripting` | `ScriptSystem`: Luau VM, one sandboxed thread per script, the Lua engine API (docs/SCRIPTING.md); starts Audio Sources on Play | scene, platform, audio, Luau |
+| scripting | `engine/scripting` | The script API (`Api.h`: `AYANA_FUNCTION`s on an `api::Context`, described in the manifest; D-053); `ScriptSystem`: Luau VM, one sandboxed thread per script, Lua bindings that call the API (docs/SCRIPTING.md); starts Audio Sources on Play | scene, platform, audio, Luau |
 | editor | `editor/` | Editor application (Dear ImGui), theme, panels | everything above + Dear ImGui + SDL3 |
 | runtime | `runtime/` | `ayana-player`, the standalone game runtime | everything above, **not** editor |
 

@@ -10,7 +10,8 @@ import ayana_reflect as ar  # noqa: E402
 
 
 def parse(src: str):
-    p = ar.Parser(ar.tokenize(src, "t.h"), "t.h")
+    comments = []
+    p = ar.Parser(ar.tokenize(src, "t.h", comments), "t.h", comments)
     p.parse()
     return p
 
@@ -190,6 +191,88 @@ class GenerateTests(unittest.TestCase):
         self.assertIn('TypeInfo& t = r.addStruct<T>("C", "n::C", "C", {{"Icon", "i"}}, true);', cpp)
         self.assertIn('r.addField<&T::rgb>(t, "rgb", "Rgb", {{"Color", ""}});', cpp)
         self.assertIn("void register_mod(Registry& r);", header)
+
+
+class ManifestTests(unittest.TestCase):
+    """Doc comments, field types and defaults, functions, and the JSON part (D-053)."""
+
+    def test_doc_comments(self):
+        p = parse("""
+            // Unrelated comment.
+
+            /// A body.
+            /// Two lines.
+            AYANA_COMPONENT()
+            struct Body {
+                // Mass in kg.
+                AYANA_FIELD(Min = 0) float mass = 1.0f;
+                int count = 0;  // how many
+                // -----------
+                bool flag;
+            };
+            AYANA_ENUM() enum class Shape {
+                Box,  // square
+                // Round.
+                Circle,
+                Capsule,
+            };
+        """)
+        s = p.structs[0]
+        self.assertEqual(s.doc, "A body.\nTwo lines.")
+        self.assertEqual([f.doc for f in s.fields], ["Mass in kg.", "how many", ""])
+        self.assertEqual(p.enums[0].value_docs, ["square", "Round.", ""])
+
+    def test_field_types_and_defaults(self):
+        p = parse("""AYANA_STRUCT() struct S {
+            const char* a = "x";
+            std::vector<std::pair<int, float>> b;
+            math::vec3 c{1.0f, 2.0f, 3.0f};
+            unsigned int d = 0u;
+        };""")
+        got = [(f.name, f.type, f.default) for f in p.structs[0].fields]
+        self.assertEqual(got, [("a", "const char*", '"x"'), ("b", "std::vector<std::pair<int, float>>", None),
+                               ("c", "math::vec3", "{1.0f, 2.0f, 3.0f}"), ("d", "unsigned int", "0u")])
+
+    def test_functions(self):
+        p = parse("""namespace a::api {
+            struct Context;
+            /// Finds things.
+            AYANA_FUNCTION(Group = scene, Name = find)
+            std::optional<EntityId> scene_find(Context& ctx, std::string_view name);
+
+            AYANA_FUNCTION(Group = Entity, Method = play)
+            [[nodiscard]] inline void entity_play(Context& ctx, EntityId e, i32 count = 1,
+                                                  std::optional<float> fps = std::nullopt) { body(); }
+
+            AYANA_FUNCTION() int plain(void);
+        }""")
+        f, g, h = p.functions
+        self.assertEqual((f.name, f.qualified, f.returns, f.context, f.doc),
+                         ("scene_find", "a::api::scene_find", "std::optional<EntityId>", True, "Finds things."))
+        self.assertEqual([(x.name, x.type, x.default) for x in f.params], [("name", "std::string_view", None)])
+        self.assertEqual([(x.name, x.type, x.default) for x in g.params],
+                         [("e", "EntityId", None), ("count", "i32", "1"), ("fps", "std::optional<float>", "std::nullopt")])
+        self.assertEqual((h.returns, h.params, h.context), ("int", [], False))
+        with self.assertRaisesRegex(ar.ReflectError, "need names"):
+            parse("AYANA_FUNCTION() void f(int);")
+        with self.assertRaisesRegex(ar.ReflectError, "unknown attribute 'Nope'"):
+            parse("AYANA_FUNCTION(Nope) void f();")
+
+    def test_json_part(self):
+        p = parse("""namespace n {
+            AYANA_ENUM() enum class E { A };
+            AYANA_COMPONENT(Category = "Physics") struct C { AYANA_FIELD(Min = 0, Max = 2.5f, Color, Asset = Texture,
+                Tooltip = "t") float v = 1; };
+            AYANA_FUNCTION(Group = g) void f(int x = 3);
+        }""")
+        part = ar.manifest_part("mod", p.structs, p.enums, p.functions)
+        self.assertEqual(part["module"], "mod")
+        field = part["types"][0]["fields"][0]
+        self.assertEqual(field["attributes"], {"Min": 0, "Max": 2.5, "Color": True, "Asset": "Texture", "Tooltip": "t"})
+        self.assertEqual((field["type"], field["default"]), ("float", "1"))
+        self.assertEqual(part["types"][0]["attributes"], {"Category": "Physics"})
+        self.assertEqual(part["functions"][0]["params"], [{"name": "x", "type": "int", "default": "3"}])
+        self.assertEqual(part["enums"][0]["values"], [{"name": "A", "doc": ""}])
 
 
 if __name__ == "__main__":

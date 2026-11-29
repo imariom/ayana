@@ -24,13 +24,25 @@ classes, one data member per declaration, no bit-fields or C arrays (ignore
 those members). Member functions, static members, nested types, using/typedef
 and templates are skipped.
 
+Free functions marked AYANA_FUNCTION(...) are described too (M3, D-053): the
+script API in <ayana/scripting/Api.h>. They don't get C++ registration code;
+they go into the JSON manifest, which the binding generator reads.
+
+Doc comments: the comment lines directly above a declaration (or above its
+annotation), or else a trailing comment on its line.
+
+--out-json writes this module's part of the reflection manifest: types, fields
+(with their type as written and default value), enums, functions, attributes
+and doc comments. ayana_manifest.py merges the modules into ayana-manifest.json.
+
 Usage:
-    ayana_reflect.py --name NAME --out-cpp FILE --out-header FILE HEADER...
+    ayana_reflect.py --name NAME --out-cpp FILE --out-header FILE [--out-json FILE] HEADER...
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import sys
@@ -41,7 +53,9 @@ TYPE_KEYS = {"DisplayName", "Category", "Icon", "Hidden", "Tooltip", "Transient"
 FIELD_KEYS = {"DisplayName", "Tooltip", "Min", "Max", "Step", "Hidden", "ReadOnly", "Transient", "Color",
               "Multiline", "Category", "Asset"}
 ENUM_KEYS = {"DisplayName"}
+FUNCTION_KEYS = {"Group", "Name", "Property", "Setter", "Method", "Hidden", "Tooltip", "DisplayName", "Category"}
 TYPE_MACROS = {"AYANA_COMPONENT", "AYANA_STRUCT", "AYANA_ENUM"}
+FUNCTION_MACRO = "AYANA_FUNCTION"
 MEMBER_MACROS = {"AYANA_FIELD", "AYANA_IGNORE"}
 ACCESS = {"public", "private", "protected"}
 SKIP_DECL = {"using", "typedef", "friend", "static_assert", "template"}
@@ -62,6 +76,7 @@ class Tok:
 class Attr:
     key: str
     value: Optional[str]  # a C++ string literal, ready to emit; None for flags
+    word: bool = False    # written as a number or a word, not a string literal (JSON: number / bool / string)
 
 
 @dataclass
@@ -69,6 +84,37 @@ class Field:
     name: str
     attrs: List[Attr]
     line: int
+    type: str = ""                 # as written ("float", "std::vector<ScriptProperty>")
+    default: Optional[str] = None  # the initializer as written ("1.0f"), if any
+    doc: str = ""
+
+
+@dataclass
+class Comment:
+    first: int       # line numbers
+    last: int
+    text: str
+    standalone: bool  # nothing else on its first line
+
+
+@dataclass
+class Param:
+    name: str
+    type: str
+    default: Optional[str] = None
+
+
+@dataclass
+class Function:
+    name: str
+    qualified: str
+    attrs: List[Attr]
+    returns: str
+    params: List[Param] = field(default_factory=list)
+    context: bool = False  # the first parameter is the API Context (not a script argument)
+    doc: str = ""
+    path: str = ""
+    line: int = 0
 
 
 @dataclass
@@ -80,6 +126,7 @@ class Struct:
     fields: List[Field] = field(default_factory=list)
     path: str = ""
     line: int = 0
+    doc: str = ""
 
 
 @dataclass
@@ -90,6 +137,8 @@ class Enum:
     values: List[str] = field(default_factory=list)
     path: str = ""
     line: int = 0
+    doc: str = ""
+    value_docs: List[str] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -100,7 +149,7 @@ _NUMBER = re.compile(
     r"[uUlLfF]*")
 
 
-def tokenize(src: str, path: str) -> List[Tok]:
+def tokenize(src: str, path: str, comments: Optional[List[Comment]] = None) -> List[Tok]:
     toks: List[Tok] = []
     i, n, line = 0, len(src), 1
     at_line_start = True
@@ -126,15 +175,23 @@ def tokenize(src: str, path: str) -> List[Tok]:
                     continue
                 i += 1
             continue
+        standalone = at_line_start
         at_line_start = False
         if src.startswith("//", i):
             j = src.find("\n", i)
-            i = n if j < 0 else j
+            end = n if j < 0 else j
+            if comments is not None:
+                comments.append(Comment(line, line, src[i + 2:end].lstrip("/!").strip(), standalone))
+            i = end
             continue
         if src.startswith("/*", i):
             j = src.find("*/", i + 2)
             if j < 0:
                 fail("unterminated comment")
+            if comments is not None:
+                body = src[i + 2:j].lstrip("*!")
+                text = "\n".join(l.strip().lstrip("*").strip() for l in body.splitlines()).strip()
+                comments.append(Comment(line, line + src.count("\n", i, j), text, standalone))
             line += src.count("\n", i, j)
             i = j + 2
             continue
@@ -190,13 +247,36 @@ _CLOSE = {"{": "}", "(": ")", "[": "]"}
 
 
 class Parser:
-    def __init__(self, toks: List[Tok], path: str):
+    def __init__(self, toks: List[Tok], path: str, comments: Optional[List[Comment]] = None):
         self.t = toks
         self.i = 0
         self.path = path
         self.ns: List[str] = []
         self.structs: List[Struct] = []
         self.enums: List[Enum] = []
+        self.functions: List[Function] = []
+        self.comments = comments or []
+        self.token_lines = {tok.line for tok in toks}
+
+    def doc_for(self, first_line: int, decl_line: int) -> str:
+        """The comment lines directly above `first_line` (a block of comment-only lines), else a comment that
+        trails the declaration on `decl_line`."""
+        block: List[str] = []
+        want = first_line - 1
+        for c in reversed(self.comments):
+            if c.last > want:
+                continue
+            if c.last < want or not c.standalone:
+                break
+            block.insert(0, c.text)
+            want = c.first - 1
+        text = "\n".join(l for l in block if not re.fullmatch(r"[-=*/ ]*", l)).strip()
+        if text:
+            return text
+        for c in self.comments:
+            if c.first == decl_line and not c.standalone:
+                return c.text
+        return ""
 
     # -- helpers --
 
@@ -306,6 +386,8 @@ class Parser:
                 if not re.fullmatch(r"[-+]?[0-9.eE+\-xXa-fA-F']+[uUlLfF]*|true|false|[A-Za-z_][A-Za-z_0-9]*", text):
                     self.fail(f"attribute values must be a number, a string literal or a word: '{text}'", rest[0])
                 value = cpp_string(text)
+                attrs.append(Attr(key, value, word=True))
+                continue
             attrs.append(Attr(key, value))
         return attrs
 
@@ -345,6 +427,12 @@ class Parser:
                 continue
             if tok.kind == "id" and tok.text in MEMBER_MACROS:
                 self.fail(f"{tok.text} outside a reflected struct", tok)
+            if tok.kind == "id" and tok.text == FUNCTION_MACRO:
+                if pending:
+                    self.fail(f"{pending[0].text} isn't followed by a type", pending[0])
+                self.i += 1
+                self.parse_function(tok, self.parse_args(tok, FUNCTION_KEYS))
+                continue
             if pending:
                 macro, attrs = pending
                 pending = None
@@ -394,12 +482,14 @@ class Parser:
                 self.fail("AYANA_ENUM needs the enum's definition, not a declaration", name_tok)
             self.next()  # underlying type
         self.expect("{")
-        e = Enum(name_tok.text, self.qualified(outer, name_tok.text), attrs, path=self.path, line=name_tok.line)
+        e = Enum(name_tok.text, self.qualified(outer, name_tok.text), attrs, path=self.path, line=name_tok.line,
+                 doc=self.doc_for(macro.line, name_tok.line))
         while not self.at("}"):
             item = self.next()
             if item.kind != "id":
                 self.fail(f"expected an enumerator, found '{item.text}'", item)
             e.values.append(item.text)
+            e.value_docs.append(self.doc_for(item.line, item.line))
             while not (self.at(",") or self.at("}")):
                 if self.peek().text in _CLOSE:
                     self.skip_balanced()
@@ -433,7 +523,7 @@ class Parser:
         self.expect("{")
 
         s = Struct(name_tok.text, self.qualified(outer, name_tok.text), macro.text == "AYANA_COMPONENT", attrs,
-                   path=self.path, line=name_tok.line)
+                   path=self.path, line=name_tok.line, doc=self.doc_for(macro.line, name_tok.line))
         self.structs.append(s)
         inner = outer + [name_tok.text]
         public = kw.text == "struct"
@@ -473,6 +563,7 @@ class Parser:
                 self.i += 1
                 continue
 
+            first_line = pending[0].line if pending else tok.line
             member = self.parse_member()
             if pending and pending[0].text == "AYANA_IGNORE":
                 if member is None:
@@ -483,19 +574,21 @@ class Parser:
                 if pending:
                     self.fail("AYANA_FIELD(...) isn't followed by a data member", pending[0])
                 continue
-            name, problem, line = member
+            name, problem, line, type_text, default = member
             if problem:
                 self.fail(f"member '{name}' of '{s.name}': {problem}; mark it AYANA_IGNORE() to skip it",
                           Tok("id", name, line))
             if not public:
                 self.fail(f"member '{name}' of '{s.name}' isn't public; reflected members must be public "
                           f"(or AYANA_IGNORE())", Tok("id", name, line))
-            s.fields.append(Field(name, pending[1] if pending else [], line))
+            s.fields.append(Field(name, pending[1] if pending else [], line, type_text, default,
+                                  self.doc_for(first_line, line)))
             pending = None
 
-    def parse_member(self) -> Optional[Tuple[str, Optional[str], int]]:
-        """Parses one member declaration. Returns (name, problem, line) for a data member, None for anything
-        that isn't one (functions, static members, nested types, aliases)."""
+    def parse_member(self) -> Optional[Tuple[str, Optional[str], int, str, Optional[str]]]:
+        """Parses one member declaration. Returns (name, problem, line, type as written, default as written)
+        for a data member, None for anything that isn't one (functions, static members, nested types,
+        aliases)."""
         first = self.peek()
         if first.text in SKIP_DECL:
             self.skip_declaration()
@@ -546,7 +639,8 @@ class Parser:
         if not names:
             self.fail("couldn't parse a member declaration", first)
         name_tok = names[-1]
-
+        type_text = spell(decl[:decl.index(name_tok)])
+        init_start = self.i
         problem = None
         stop = self.peek().text
         if stop == ":":
@@ -575,7 +669,78 @@ class Parser:
                     problem = "declare one member per line"
                 if tok.text == ";":
                     break
-        return name_tok.text, problem, name_tok.line
+        init = self.t[init_start:self.i - 1]  # without the ';'
+        if init and init[0].text == "=":
+            init = init[1:]
+        default = spell(init) if init else None
+        return name_tok.text, problem, name_tok.line, type_text, default
+
+    def parse_function(self, macro: Tok, attrs: List[Attr]) -> None:
+        """After AYANA_FUNCTION(...): a free function declaration or definition."""
+        if "" in self.ns:
+            self.fail("AYANA_FUNCTION inside an anonymous namespace", macro)
+        decl: List[Tok] = []
+        angle = 0
+        while True:
+            tok = self.peek()
+            if tok is None or tok.text in (";", "{"):
+                self.fail("AYANA_FUNCTION must be followed by a function", macro)
+            if tok.text == "<":
+                angle += 1
+            elif tok.text == ">":
+                angle -= 1
+            elif tok.text == "(" and angle == 0:
+                break
+            elif tok.text == "[" and self.at("[", 1):
+                self.skip_balanced()  # [[nodiscard]]
+                continue
+            decl.append(self.next())
+        specifiers = {"inline", "static", "constexpr", "extern", "AYANA_API"}
+        decl = [d for d in decl if d.text not in specifiers]
+        if len(decl) < 2 or decl[-1].kind != "id":
+            self.fail("couldn't read the function's return type and name", macro)
+        name_tok = decl[-1]
+        fn = Function(name_tok.text, "::".join(self.ns + [name_tok.text]), attrs, spell(decl[:-1]),
+                      path=self.path, line=name_tok.line, doc=self.doc_for(macro.line, name_tok.line))
+        # Parameters: split the list at top-level commas.
+        open_i = self.i
+        self.skip_balanced()
+        inner = self.t[open_i + 1:self.i - 1]
+        parts: List[List[Tok]] = [[]]
+        depth = 0
+        for tok in inner:
+            if tok.text in ("(", "[", "{", "<"):
+                depth += 1
+            elif tok.text in (")", "]", "}", ">"):
+                depth -= 1
+            if tok.text == "," and depth == 0:
+                parts.append([])
+            else:
+                parts[-1].append(tok)
+        if parts == [[]] or (len(parts) == 1 and len(parts[0]) == 1 and parts[0][0].text == "void"):
+            parts = []
+        for part in parts:
+            eq = next((k for k, tok in enumerate(part) if tok.text == "="), len(part))
+            head, default = part[:eq], part[eq + 1:]
+            if len(head) < 2 or head[-1].kind != "id":
+                self.fail(f"parameters of '{fn.name}' need names", head[0] if head else name_tok)
+            fn.params.append(Param(head[-1].text, spell(head[:-1]), spell(default) if default else None))
+        if fn.params and re.search(r"\bContext\s*&", fn.params[0].type):
+            fn.context = True
+            fn.params = fn.params[1:]
+        # The rest: qualifiers, then ';' or a body.
+        while True:
+            tok = self.peek()
+            if tok is None:
+                self.fail("unexpected end of file in a function", name_tok)
+            if tok.text == ";":
+                self.i += 1
+                break
+            if tok.text == "{":
+                self.skip_balanced()
+                break
+            self.i += 1
+        self.functions.append(fn)
 
     def skip_function(self) -> None:
         """At or before a function's parameter list: skips the declaration or definition."""
@@ -630,6 +795,80 @@ class Parser:
 
 # ---------------------------------------------------------------------------
 # Output
+
+def spell(toks: List[Tok]) -> str:
+    """Tokens back to text: a space only between two words ("const std::string&", "unsigned int")."""
+    out = ""
+    prev: Optional[Tok] = None
+    for tok in toks:
+        if prev is not None and prev.kind in ("id", "num") and tok.kind in ("id", "num"):
+            out += " "
+        elif prev is not None and prev.text == "," :
+            out += " "
+        out += tok.text
+        prev = tok
+    return out
+
+
+def attr_value(a: Attr):
+    """An attribute for JSON: true for flags, else the value (string literals decoded)."""
+    if a.value is None:
+        return True
+    v = a.value
+    try:
+        text = json.loads(v)
+    except ValueError:
+        text = v[1:-1]
+    if a.word:
+        if text in ("true", "false"):
+            return text == "true"
+        number = text.replace("'", "").rstrip("fFuUlL") if not text.lower().startswith("0x") else text
+        try:
+            return int(number, 0)
+        except ValueError:
+            try:
+                return float(number)
+            except ValueError:
+                return text  # a word (Asset = Texture)
+    return text
+
+
+def attrs_json(attrs: List[Attr]) -> dict:
+    return {a.key: attr_value(a) for a in attrs}
+
+
+def manifest_part(name: str, structs: List[Struct], enums: List[Enum], functions: List[Function]) -> dict:
+    """This module's part of the reflection manifest (ayana_manifest.py merges and resolves the types)."""
+    def where(path: str, line: int) -> str:
+        return f"{path}:{line}"
+    return {
+        "module": name,
+        "enums": [{
+            "name": e.name, "qualified": e.qualified, "doc": e.doc, "attributes": attrs_json(e.attrs),
+            "values": [{"name": v, "doc": d} for v, d in zip(e.values, e.value_docs)],
+            "source": where(e.path, e.line),
+        } for e in enums],
+        "types": [{
+            "name": s.name, "qualified": s.qualified, "kind": "component" if s.component else "struct",
+            "displayName": attr_value(next(a for a in s.attrs if a.key == "DisplayName"))
+            if any(a.key == "DisplayName" for a in s.attrs) else display_name(s.name),
+            "doc": s.doc, "attributes": attrs_json(s.attrs),
+            "fields": [{
+                "name": f.name,
+                "displayName": attr_value(next(a for a in f.attrs if a.key == "DisplayName"))
+                if any(a.key == "DisplayName" for a in f.attrs) else display_name(f.name),
+                "type": f.type, "default": f.default, "doc": f.doc, "attributes": attrs_json(f.attrs),
+            } for f in s.fields],
+            "source": where(s.path, s.line),
+        } for s in structs],
+        "functions": [{
+            "name": fn.name, "qualified": fn.qualified, "doc": fn.doc, "attributes": attrs_json(fn.attrs),
+            "returns": fn.returns, "context": fn.context,
+            "params": [{"name": p.name, "type": p.type, "default": p.default} for p in fn.params],
+            "source": where(fn.path, fn.line),
+        } for fn in functions],
+    }
+
 
 def cpp_string(s: str) -> str:
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
@@ -698,16 +937,20 @@ def generate(name: str, headers: List[str], structs: List[Struct], enums: List[E
     return "\n".join(lines), header
 
 
-def parse_headers(headers: List[str]) -> Tuple[List[Struct], List[Enum]]:
+def parse_headers(headers: List[str], functions: Optional[List[Function]] = None) -> Tuple[List[Struct], List[Enum]]:
     structs: List[Struct] = []
     enums: List[Enum] = []
     for h in headers:
         with open(h, encoding="utf-8") as f:
             src = f.read()
-        p = Parser(tokenize(src, h), h)
+        comments: List[Comment] = []
+        toks = tokenize(src, h, comments)
+        p = Parser(toks, h, comments)
         p.parse()
         structs += p.structs
         enums += p.enums
+        if functions is not None:
+            functions += p.functions
     # Short names must be unique: they're what files and scripts refer to.
     seen = {}
     for item in [*structs, *enums]:
@@ -736,20 +979,24 @@ def main(argv: List[str]) -> int:
     ap.add_argument("--name", required=True, help="module name; the function is register_<name>()")
     ap.add_argument("--out-cpp", required=True)
     ap.add_argument("--out-header", required=True)
+    ap.add_argument("--out-json", help="this module's part of the reflection manifest")
     ap.add_argument("headers", nargs="+")
     args = ap.parse_args(argv)
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", args.name):
         print(f"error: --name must be a C identifier: {args.name}", file=sys.stderr)
         return 2
     headers = [os.path.abspath(h).replace("\\", "/") for h in args.headers]
+    functions: List[Function] = []
     try:
-        structs, enums = parse_headers(headers)
+        structs, enums = parse_headers(headers, functions)
     except ReflectError as e:
         print(e, file=sys.stderr)
         return 1
     cpp, header = generate(args.name, headers, structs, enums)
     write(args.out_cpp, cpp)
     write(args.out_header, header)
+    if args.out_json:
+        write(args.out_json, json.dumps(manifest_part(args.name, structs, enums, functions), indent=1) + "\n")
     return 0
 
 
