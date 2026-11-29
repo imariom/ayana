@@ -1635,7 +1635,8 @@ the editor in Play mode (C# runs in its hosted .NET runtime, C++ modules are loa
 * Tested: `debugger_wait` (ctest: the timeout path everywhere; launched under lldb / gdb where installed, the
   wait ends at once) and `--debug-debugger` in the editor (on a C# project copy: the hold, launch.json, the
   release). Attaching lldb to a waiting player was checked by hand on macOS. Attaching VS Code's coreclr
-  debugger needs the owner's IDE and is checked by hand (M3 report).
+  debugger was verified by the owner on 2026-11-30 (macOS): breakpoints in game scripts stop, and Wait for
+  Debugger releases Play when it attaches.
 
 ## D-065 M3 close-out: the project manifest, the C# API reference, Open C# Project (2026-11-29, M3 step 16)
 
