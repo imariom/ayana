@@ -11,6 +11,9 @@ endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+# No C++20 modules here: skip CMake's module dependency scanning. On clang 18 / Linux the scan ran before generated
+# headers (ayana_api.h, made by a custom command in another directory) existed and failed the build.
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
