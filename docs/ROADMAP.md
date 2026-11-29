@@ -46,7 +46,8 @@ Summary, verification and known limitations: [milestones/M1.md](milestones/M1.md
   D-034). ✅ Prefabs (D-037). ✅ Project files (engine version, targets) and the Project Hub (mockup 02, D-038).
 * ✅ Undo/redo as a stack of named scene deltas (replacing M1's scene snapshots), multi-selection, Undo History
   panel, keeping Play mode changes (D-036).
-* ✅ Command palette (Cmd/Ctrl K, mockup 03, D-039), full menus with shortcuts (mockup 04), Preferences (mockup 08).
+* ✅ Command palette (Cmd/Ctrl K, mockup 03, D-039), full menus with shortcuts (mockup 04), ✅ Preferences
+  (mockup 08, D-040) with a Dark Gray theme, accent presets, interface scale and density.
 * Full Play mode UI: amber frame, banner, LIVE values (mockup 06), and a Game view. (M1 has a minimal
   Play/Stop.)
 * Dear ImGui renderer on top of the RHI (it replaces the per-backend ImGui glue). Restyle floating windows.

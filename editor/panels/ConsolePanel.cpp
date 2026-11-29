@@ -6,6 +6,8 @@
 
 #include <imgui_internal.h>
 
+#include <algorithm>
+#include <cmath>
 #include <ctime>
 #include <format>
 #include <string>
@@ -91,12 +93,13 @@ void ConsolePanel::clear() { m_entries.clear(); }
 void ConsolePanel::execute(EditorContext& ctx, const std::string& cmd) {
     log::info("> {}", cmd);
     if (cmd == "help") {
-        log::info("Commands: help, clear, theme dark|light, grid on|off, select <name>, quit");
+        log::info("Commands: help, clear, theme dark|gray|light, grid on|off, select <name>, quit");
         log::info("Anything else runs as Lua (Play mode: the running game), e.g. scene.find('Cube').position");
     } else if (cmd == "clear") {
         clear();
-    } else if (cmd == "theme dark" || cmd == "theme light") {
-        if (ctx.setTheme) ctx.setTheme(cmd == "theme dark" ? ThemeMode::Dark : ThemeMode::Light);
+    } else if (cmd == "theme dark" || cmd == "theme gray" || cmd == "theme light") {
+        if (ctx.setTheme)
+            ctx.setTheme(cmd == "theme light" ? ThemeMode::Light : cmd == "theme gray" ? ThemeMode::DarkGray : ThemeMode::Dark);
     } else if (cmd == "grid on" || cmd == "grid off") {
         ctx.showGrid = cmd == "grid on";
     } else if (cmd.rfind("select ", 0) == 0) {
@@ -151,7 +154,7 @@ void ConsolePanel::draw(EditorContext& ctx) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImFont* mono = fonts().mono;
     const float fs = m.fontMono + 0.5f;
-    const float rowH = m.rowHeight - 1.0f;
+    const float rowH = std::max(m.rowHeight - 1.0f, std::round(fs + 10.0f)); // taller for a large code font
     for (const LogEntry& e : m_entries) {
         if (e.level == LogLevel::Error && !m_showErrors) continue;
         if (e.level == LogLevel::Warn && !m_showWarnings) continue;

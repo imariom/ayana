@@ -67,7 +67,7 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
             item("Save As...", "Mod+Shift+S", [this] { saveSceneAs(); }, [this] { return !m_ctx.playing; }), sep(),
             later("Project Settings...")};
         if (!mac) {
-            file.push_back(later("Preferences...", "Mod+,"));
+            file.push_back(item("Preferences...", "Mod+,", [this] { openPreferences(); }));
             file.push_back(sep());
             file.push_back(item("Exit", "Alt+F4", [this] { requestQuit(); }));
         }
@@ -133,6 +133,8 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
          later("Focus Mode", "Mod+Shift+F"), later("Fullscreen Panel", "Shift+Space"), sep(),
          submenu("Theme", {item("Dark", {}, [this] { applyTheme(ThemeMode::Dark); }, {},
                                 [] { return theme().mode == ThemeMode::Dark; }),
+                           item("Dark Gray", {}, [this] { applyTheme(ThemeMode::DarkGray); }, {},
+                                [] { return theme().mode == ThemeMode::DarkGray; }),
                            item("Light", {}, [this] { applyTheme(ThemeMode::Light); }, {},
                                 [] { return theme().mode == ThemeMode::Light; })})}));
     // Run
@@ -241,7 +243,7 @@ void EditorApp::rebuildMenus() {
     if (m_nativeMenus) {
         platform::AppMenuInfo app;
         app.about = [this] { showAbout(); };
-        app.preferences = [] { log::info("Preferences arrive in M2 (mockup 08)"); };
+        app.preferences = [this] { openPreferences(); };
         m_platform->setNativeMenuBar(m_menus, app);
     }
 }
@@ -308,7 +310,7 @@ bool beginStyledMenu(const char* label, bool enabled) {
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {9.0f, metrics().menuRow - metrics().fontMenu});
     // Light theme's highlight is near-black (button.strong) and ImGui can't switch the
     // text to white on hover, so the fallback uses the neutral hover color there.
-    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, theme().mode == ThemeMode::Dark ? colors().menuHighlight.u32()
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, isDarkMode(theme().mode) ? colors().menuHighlight.u32()
                                                                                  : colors().bgHover.u32());
     ImGui::PushStyleColor(ImGuiCol_TextDisabled, colors().textMuted.u32());
     const bool open = ImGui::BeginMenu(label, enabled);

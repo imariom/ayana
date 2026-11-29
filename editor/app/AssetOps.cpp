@@ -6,6 +6,8 @@
 #include <ayana/core/Log.h>
 #include <ayana/scene/SceneFile.h>
 
+#include <cctype>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 
@@ -87,6 +89,16 @@ void EditorApp::installAssetOps() {
 
     ops.openExternally = [this](const std::string& path) {
         if (!m_assets.isOpen()) return;
+        // Preferences > Scripting / External Tools: a command for scripts and images.
+        std::string ext = fs::path(path).extension().string();
+        for (char& ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        const std::string& tool = ext == ".lua" ? m_prefs.scriptEditor
+                                  : (ext == ".png" || ext == ".jpg" || ext == ".jpeg") ? m_prefs.imageEditor
+                                                                                       : std::string();
+        if (!tool.empty()) {
+            if (!runExternalTool(tool, m_assets.absolutePath(path).string())) log::error("Couldn't run: {}", tool);
+            return;
+        }
         const std::string url = "file://" + m_assets.absolutePath(path).string();
         if (!m_platform->openUrl(url)) log::error("Couldn't open {}", path);
     };
@@ -174,6 +186,21 @@ void EditorApp::installAssetOps() {
         applyAssetChanges(changes);
         log::info("Reimported {} asset(s)", changes.size());
     };
+}
+
+// `command` with {file} replaced by the quoted path (or the path appended), started without waiting.
+bool EditorApp::runExternalTool(const std::string& command, const std::string& file) {
+    const std::string quoted = "\"" + file + "\"";
+    std::string cmd = command;
+    if (const auto at = cmd.find("{file}"); at != std::string::npos) cmd.replace(at, 6, quoted);
+    else cmd += " " + quoted;
+#if defined(_WIN32)
+    cmd = "start \"\" " + cmd;
+#else
+    cmd += " >/dev/null 2>&1 &";
+#endif
+    log::info("Running {}", cmd);
+    return std::system(cmd.c_str()) == 0;
 }
 
 } // namespace ayana::editor

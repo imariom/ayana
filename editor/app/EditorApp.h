@@ -19,6 +19,7 @@
 #include "CommandPalette.h"
 #include "ProjectHub.h"
 #include "Layouts.h"
+#include "Preferences.h"
 
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scripting/ScriptSystem.h>
@@ -73,6 +74,8 @@ struct EditorOptions {
     bool debugPrefab = false;            // --debug-prefab: apply, revert, create, instantiate (use a project copy)
     bool debugSceneIo = false;           // --debug-scene-io: edit, save to a temp file, reopen, compare
     bool debugLayouts = false;           // --debug-layouts: panel toggles, presets, save / load a layout
+    int preferencesPage = -1;            // --preferences <page 0..9>: open Preferences (screenshots)
+    std::vector<std::string> prefs;      // --pref key=value: override one preference (repeatable)
     int debugTopBarLevel = -1;           // --debug-topbar-level <0..3>: force a responsive level (screenshots)
 
     static EditorOptions parse(int argc, char** argv);
@@ -172,6 +175,12 @@ private:
     void showAbout();
     void loadSettings();
     void saveSettings() const;
+    // Preferences (Preferences.cpp, mockup 08, D-040).
+    void openPreferences(int page = -1);
+    void drawPreferences();
+    void applyPreferences(); // theme, accent, scale, density, fonts, motion
+    bool runExternalTool(const std::string& command, const std::string& file);
+    void setTitleDragRegion(platform::RectF drag, std::vector<platform::RectF> interactive); // ImGui coords
 
     EditorOptions m_options;
     std::unique_ptr<platform::Platform> m_platform;
@@ -183,6 +192,15 @@ private:
     bool m_showHub = false;
     PaletteState m_palette;
     HubState m_hub;
+    Preferences m_prefs;
+    struct PrefsUi {
+        bool open = false;
+        int page = 1; // Appearance
+        char search[128] = {};
+    } m_prefsUi;
+    bool m_systemDark = true; // the OS appearance, for Match system
+    bool m_windowFocused = true;
+    f32 m_autosaveTimer = 0.0f;
     assets::RecentProjects m_recent{{}}; // its file is set once the settings folder is known
     assets::AssetDatabase m_assets;
     scene::PrefabLibrary m_prefabs{&m_assets}; // prefab assets, reloaded when their files change

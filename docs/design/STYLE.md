@@ -83,6 +83,42 @@ tokens. Never hard-code a color in a panel.
 | `icon.default` | `#4A4A55` |
 | `button.strong` | `#1F1F24` with white text (where dark uses a neutral filled button) |
 
+### Dark Gray theme
+
+Charcoal surfaces a step lighter than Dark (Preferences > Appearance, D-040). Tokens not listed are Dark's.
+
+| Token | Hex |
+|---|---|
+| `bg.window` | `#1C1C1F` |
+| `bg.panel` | `#252529` |
+| `bg.statusbar` | `#2C2C31` |
+| `bg.tabstrip` | `#212125` |
+| `bg.tab.active` | `#2D2D32` |
+| `bg.raised` | `#2F2F35` |
+| `bg.input` | `#1A1A1D` |
+| `bg.hover` | `#36363D` (also the menu highlight) |
+| `bg.selected` | `#3A3354` |
+| `bg.badge` | `#434350` |
+| `border.panel` | `#34343B` |
+| `border.control` | `#3D3D45` |
+| `border.dashed` | `#5C5C68` |
+| `text.primary` | `#EDEDF0` |
+| `text.secondary` | `#CBCBD3` |
+| `text.muted` | `#A6A6B2` |
+| `text.faint` | `#92929E` |
+| `icon.default` | `#BEBEC7` |
+| `icon.grip` | `#8C8C98` |
+| `button.strong` | `#2D2D32` |
+| status warning row / play banner / play chrome | `#3A321E` / `#46351A` / `#2A241B` |
+| `shadow` | black at .5 |
+
+### Accent presets
+
+Violet (below) is the default. Preferences > Appearance also offers Blue `#3B82F6`, Teal `#14A38B`, Orange
+`#E8772E` and Graphite `#6E6E7A`. For those, `accent.text` is the accent mixed 35% toward white (dark
+themes) or 25% toward black (light), `logo.crossbar` is the accent mixed 60% toward white, `bg.selected`
+is `bg.panel` mixed 20% (dark) / 10% (light) toward the accent, and folder icons take the accent.
+
 ### Shared accents (both themes)
 
 | Token | Hex | Use |

@@ -9,7 +9,13 @@
 
 namespace ayana::editor {
 
-enum class ThemeMode : std::uint8_t { Dark, Light };
+// Dark (default), Light, and Dark Gray (charcoal surfaces; D-040).
+enum class ThemeMode : std::uint8_t { Dark, Light, DarkGray };
+inline bool isDarkMode(ThemeMode m) { return m != ThemeMode::Light; }
+
+// Accent presets (Preferences > Appearance). Violet is STYLE.md's; the others
+// derive the link color, selection tint and logo crossbar from their accent.
+enum class AccentPreset : std::uint8_t { Violet, Blue, Teal, Orange, Graphite };
 
 struct Color {
     std::uint8_t r = 0, g = 0, b = 0, a = 255;
@@ -123,6 +129,8 @@ struct ThemeMetrics {
 
 struct Theme {
     ThemeMode mode = ThemeMode::Dark;
+    AccentPreset accent = AccentPreset::Violet;
+    bool comfortable = false; // density: taller rows and fields
     ThemeColors colors;
     ThemeMetrics metrics;
 };
@@ -133,6 +141,17 @@ const ThemeMetrics& metrics();
 
 // Switches the active theme and re-applies the Dear ImGui style.
 void setTheme(ThemeMode mode);
+void setAccent(AccentPreset accent);
+// Compact (STYLE.md) or comfortable density: row, input and field heights.
+void setDensity(bool comfortable);
+// The code font size (Console, script fields, the Lua prompt).
+void setCodeFontSize(float points);
+// Another theme's colors (the Preferences theme cards preview them).
+ThemeColors themeColors(ThemeMode mode, AccentPreset accent);
+// Linear blend of two colors (t = 0: a, 1: b).
+Color mixColors(Color a, Color b, float t);
+// The accent's own color, for the Preferences swatches.
+Color accentSwatch(AccentPreset accent);
 // Maps theme tokens onto ImGuiStyle (called by setTheme()).
 void applyImGuiStyle(const Theme& t);
 

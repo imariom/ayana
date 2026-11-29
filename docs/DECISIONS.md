@@ -781,3 +781,34 @@ Mockup 03 / STYLE.md section 6 (`editor/app/CommandPalette.cpp`).
 * The mockup's "Play on Device · <console devkit>" row isn't there: device targets are M5 and console names
   stay out of this repo; "Play From Camera" arrives with step 15.
 
+## D-040 Preferences and the Dark Gray theme (2026-11-29, M2 step 14)
+
+Mockup 08 (`editor/app/Preferences.{h,cpp}`).
+* **The page:** File > Preferences (Ctrl+,) or, on macOS, Ayana > Settings (⌘,), and the command palette.
+  Like the mockup it fills the window: a sidebar with the ten pages and a search, the page on the right, a
+  Done button in the title strip. Esc clears the search, then closes. Changes apply at once.
+* **Storage:** per user, as `key=value` lines in `<settings>/editor-settings.txt` (the file that already held
+  `theme=` and `layout=`; old files still load). Unknown keys are ignored. Scripted runs (`--default-layout`,
+  screenshots) ignore the file and use the defaults; `--pref key=value` overrides one setting and
+  `--preferences <page>` opens the page, for screenshots.
+* **Dark Gray** is a third theme next to Dark and Light (the user asked for it): Dark's text, accent and status
+  colors on charcoal surfaces a step lighter. Its tokens are in STYLE.md. **Match system** follows the OS
+  (`SDL_GetSystemTheme`, checked again when the window regains focus) and picks Dark or Light.
+* **Accent presets:** Violet (STYLE.md), Blue, Teal, Orange, Graphite. Link text, selection tint, logo crossbar
+  and folder icons are derived from the accent (formulas in STYLE.md), so there is one value per preset.
+* **Interface scale (75–200%)** is done in the ImGui backend: ImGui gets a display `1/scale` of the window in
+  points and a framebuffer scale `scale` times larger, and queued mouse positions are divided by the scale.
+  Everything, including the many hand-placed sizes in our panels, grows without touching them, and fonts are
+  rasterized at the final pixel size, so text stays sharp. Native title-bar coordinates (drag regions,
+  traffic-light inset) are converted. The slider applies on release.
+* **Density:** Compact (STYLE.md) or Comfortable (+4 pt rows, inputs, fields and menu rows, +2 pt tabs).
+* **Code font:** JetBrains Mono at 10–16 pt (Console, script fields, the Lua prompt); Console rows grow with it.
+* **Tint while playing** turns the amber window frame and top-bar tint on or off; the banner stays.
+* **Reduce motion** stops the text cursor blinking; the editor has no other animations yet.
+* **Other pages:** startup (Project Hub or the last project) and autosave (open scene, only with unsaved
+  changes and a file, never in Play); Scene View grid and snap steps (shared with the Scene toolbar, so those
+  persist now too); Keyboard Shortcuts lists every menu command (editing them comes later); script and image
+  editor commands for opening assets (`{file}` is the path; empty uses the system default); Git status in the
+  status bar; graphics backend and GPU validation at next launch (`--rhi` and `AYANA_RHI` still win); about
+  10 fps while the window isn't focused (not while playing).
+* The mockup's "Scripting (C#, C++, Lua)" page is "Scripting (Lua)" until C# and C++ arrive in M3.

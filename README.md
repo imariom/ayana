@@ -85,7 +85,9 @@ double-click it in Assets). The scripting API is documented in [docs/SCRIPTING.m
 * **Files:** File > New / Open / Save / Save As (⌘N, ⌘O, ⌘S). Undo / Redo (⌘Z, ⇧⌘Z) cover all scene edits;
   the **History** panel (next to the Console) lists every step and jumps to any of them.
 * **Layouts:** View > Layout: Default, 2D, Animation, Scripting, Profiling (⌥1–5), or save your own.
-* **Themes:** View > Theme switches dark and light.
+* **Preferences** (⌘, / File > Preferences): theme (Dark, Dark Gray, Light, Match system), accent color,
+  interface scale, density, code font size, startup, autosave, snapping, external editors, graphics backend and
+  more, saved per user in `editor-settings.txt`. View > Theme switches themes too.
 
 ### Useful options
 
@@ -94,7 +96,8 @@ double-click it in Assets). The scripting API is documented in [docs/SCRIPTING.m
 | `--project <dir>` | Open another project folder (default: `samples/Sandbox`) |
 | `--scene <asset path>` | Open a scene instead of the project's start scene (editor and player) |
 | `--screenshot out.png --frames N` | Render N frames, save the window to a PNG and exit (editor and player; muted) |
-| `--theme dark\|light`, `--size 1440x900`, `--layout <name>` | Start-up theme, window size, layout |
+| `--theme dark\|gray\|light`, `--size 1440x900`, `--layout <name>` | Start-up theme, window size, layout |
+| `--pref key=value`, `--preferences <page>` | Override one preference (as in `editor-settings.txt`); open Preferences on a page (0–9) |
 | `--default-layout` | Ignore the saved layout |
 | `--chrome custom` | macOS: try the Windows / Linux top bar (borderless window, inline menus) |
 | `--no-native-menus` | macOS: draw the menus in the window instead of the system menu bar |

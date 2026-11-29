@@ -31,6 +31,8 @@
 #include <cstdlib>
 #include <filesystem>
 #include <format>
+#include <thread>
+#include <chrono>
 #include <fstream>
 #include <iterator>
 #include <string_view>
@@ -46,7 +48,10 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         auto next = [&]() -> const char* { return i + 1 < argc ? argv[++i] : ""; };
         if (a == "--screenshot") o.screenshotPath = next();
         else if (a == "--frames") o.maxFrames = std::strtoull(next(), nullptr, 10);
-        else if (a == "--theme") o.theme = std::string_view(next()) == "light" ? ThemeMode::Light : ThemeMode::Dark;
+        else if (a == "--theme") {
+            const std::string_view t = next();
+            o.theme = t == "light" ? ThemeMode::Light : t == "gray" ? ThemeMode::DarkGray : ThemeMode::Dark;
+        }
         else if (a == "--default-layout") o.defaultLayout = true;
         else if (a == "--debug-floating") o.debugFloating = true;
         else if (a == "--debug-chrome") o.debugChromePath = next();
@@ -61,6 +66,8 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--layout") o.layout = next();
         else if (a == "--scene") o.scene = next();
         else if (a == "--rhi") o.rhi = next();
+        else if (a == "--preferences") o.preferencesPage = std::atoi(next());
+        else if (a == "--pref") o.prefs.emplace_back(next());
         else if (a == "--write-sample-scenes") o.writeSampleScenes = true;
         else if (a == "--upgrade-project") o.upgradeProject = true;
         else if (a == "--hub") o.hub = true;
@@ -129,8 +136,17 @@ bool EditorApp::init() {
     registerAllBackends();
     log::info("Ayana Editor {}", versionString());
 
+    m_settingsDir = userSettingsDir();
+    if (!m_options.defaultLayout) m_prefs.load(m_settingsDir + "editor-settings.txt"); // scripted runs: defaults
+    for (const std::string& kv : m_options.prefs)
+        if (!m_prefs.set(kv)) log::warn("--pref {}: unknown setting", kv);
+
     m_platform = platform::createPlatform();
+    // --rhi, then AYANA_RHI, then Preferences > Platforms & SDKs, then the first backend.
+    const char* envRhi = std::getenv("AYANA_RHI");
     const rhi::BackendInfo* backend = rhi::findBackend(m_options.rhi);
+    if (m_options.rhi.empty() && !(envRhi && *envRhi) && !m_prefs.rhi.empty())
+        if (const rhi::BackendInfo* preferred = rhi::findBackend(m_prefs.rhi)) backend = preferred;
     if (!m_platform || !backend) return false;
 
     platform::WindowDesc wd;
@@ -146,7 +162,9 @@ bool EditorApp::init() {
     m_window = m_platform->createWindow(wd);
     if (!m_window) return false;
 
-    m_device = rhi::createDevice(*backend);
+    rhi::DeviceDesc deviceDesc;
+    deviceDesc.enableValidation = m_prefs.gpuValidation;
+    m_device = rhi::createDevice(*backend, deviceDesc);
     i32 pw = 0, ph = 0;
     m_window->sizeInPixels(pw, ph);
     m_swapchain = m_device->createSwapchain(
@@ -154,7 +172,6 @@ bool EditorApp::init() {
     if (!m_swapchain) return false;
     if (!m_renderer.init(*m_device, rhi::Format::BGRA8Unorm)) return false;
 
-    m_settingsDir = userSettingsDir();
     m_recent = assets::RecentProjects(std::filesystem::path(m_settingsDir) / "recent-projects.txt");
     m_recent.load();
     openProject();
@@ -175,12 +192,15 @@ bool EditorApp::init() {
         m_currentLayout = m_options.layout;
         m_pendingLayout = m_options.layout; // --layout: rebuild even when an ini exists
     }
-    if (m_options.theme) setTheme(*m_options.theme);
-    else setTheme(theme().mode);
+    if (m_options.theme) m_prefs.theme = *m_options.theme == ThemeMode::Light      ? Preferences::ThemeChoice::Light
+                                         : *m_options.theme == ThemeMode::DarkGray ? Preferences::ThemeChoice::DarkGray
+                                                                                   : Preferences::ThemeChoice::Dark;
     loadFonts();
 
     m_imgui = ImGuiBackend::create(*m_platform, *m_window, *m_device, m_swapchain->format());
     if (!m_imgui) return false;
+    applyPreferences();
+    if (m_options.preferencesPage >= 0) openPreferences(m_options.preferencesPage);
 
     // --- Context & panels ---
     m_ctx.scene = &m_scene;
@@ -260,7 +280,7 @@ bool EditorApp::init() {
     if (m_nativeMenus) {
         platform::AppMenuInfo app;
         app.about = [this] { showAbout(); };
-        app.preferences = [] { log::info("Preferences arrive in M2 (mockup 08)"); };
+        app.preferences = [this] { openPreferences(); };
         m_nativeMenus = m_platform->setNativeMenuBar(m_menus, app);
         if (!m_nativeMenus) m_menus = buildMenuModel();
     }
@@ -362,6 +382,9 @@ int EditorApp::run() {
         }
         if (m_options.debugClickSearch && n == 30) m_window->postTestClick(140.0f, 300.0f); // content area control
         if (m_options.maxFrames != 0 && n >= m_options.maxFrames) m_running = false;
+        // Preferences > Performance: about 10 fps in the background (not while playing).
+        if (m_prefs.throttleUnfocused && !m_windowFocused && !m_ctx.playing && m_options.maxFrames == 0)
+            std::this_thread::sleep_for(std::chrono::milliseconds(90));
     }
     if (m_options.debugClickSearch)
         log::info("debug-click-search: search field {}", m_searchActivated ? "received the click" : "did NOT receive the click");
@@ -392,7 +415,13 @@ void EditorApp::openProject() {
 #else
     const std::string fallback;
 #endif
-    const std::string dir = m_options.projectPath.empty() ? fallback : m_options.projectPath;
+    std::string dir = m_options.projectPath.empty() ? fallback : m_options.projectPath;
+    // Preferences > General: reopen the last project instead of the Hub.
+    if (dir.empty() && !tooling && !m_prefs.startInHub && !m_recent.entries().empty()) {
+        std::error_code ec;
+        const std::filesystem::path last = m_recent.entries().front().path;
+        if (std::filesystem::exists(last / "project.ayana", ec)) dir = last.string();
+    }
     if (m_options.hub || dir.empty()) {
         m_showHub = true;
         m_window->setTitle("Ayana");
@@ -491,24 +520,34 @@ std::string EditorApp::createScriptAsset(const std::string& base) {
 }
 
 void EditorApp::loadSettings() {
-    std::ifstream f(m_settingsDir + "editor-settings.txt");
-    std::string line;
-    while (std::getline(f, line)) {
-        if (line == "theme=light") setTheme(ThemeMode::Light);
-        else if (line == "theme=dark") setTheme(ThemeMode::Dark);
-        else if (line.rfind("layout=", 0) == 0 && !m_options.defaultLayout) m_currentLayout = line.substr(7);
-    }
+    // Scripted runs (--default-layout, screenshots) use the defaults on every machine.
+    m_currentLayout = m_prefs.layout;
+    m_systemDark = m_platform->systemPrefersDark();
+    m_ctx.showGrid = m_prefs.showGrid;
+    m_ctx.snapEnabled = m_prefs.snapEnabled;
+    m_ctx.snapMove = m_prefs.snapMove;
+    m_ctx.snapAngleDegrees = m_prefs.snapAngle;
+    m_ctx.snapScale = m_prefs.snapScale;
 }
 
 void EditorApp::saveSettings() const {
     if (m_settingsDir.empty() || m_options.defaultLayout) return;
-    std::ofstream f(m_settingsDir + "editor-settings.txt");
-    f << "theme=" << toString(theme().mode) << "\n";
-    f << "layout=" << m_currentLayout << "\n";
+    Preferences p = m_prefs; // plus what the editor changes outside the dialog
+    p.layout = m_currentLayout;
+    p.showGrid = m_ctx.showGrid;
+    p.snapEnabled = m_ctx.snapEnabled;
+    p.snapMove = m_ctx.snapMove;
+    p.snapAngle = m_ctx.snapAngleDegrees;
+    p.snapScale = m_ctx.snapScale;
+    if (!p.save(m_settingsDir + "editor-settings.txt")) log::warn("Could not save {}editor-settings.txt", m_settingsDir);
 }
 
 void EditorApp::applyTheme(ThemeMode mode) {
+    m_prefs.theme = mode == ThemeMode::Light      ? Preferences::ThemeChoice::Light
+                    : mode == ThemeMode::DarkGray ? Preferences::ThemeChoice::DarkGray
+                                                  : Preferences::ThemeChoice::Dark;
     setTheme(mode);
+    saveSettings();
     log::info("Theme: {}", toString(mode));
 }
 
@@ -523,6 +562,14 @@ void EditorApp::frame(f32 dt) {
     const ImGuiIO& io = ImGui::GetIO();
     for (const platform::Event& e : m_events) {
         if (e.type == platform::EventType::WindowCloseRequested) requestQuit();
+        if (e.type == platform::EventType::WindowFocusGained || e.type == platform::EventType::WindowFocusLost) {
+            m_windowFocused = e.type == platform::EventType::WindowFocusGained;
+            // Match system: the OS appearance may have changed while we were away.
+            if (m_prefs.theme == Preferences::ThemeChoice::System && m_platform->systemPrefersDark() != m_systemDark) {
+                m_systemDark = !m_systemDark;
+                applyPreferences();
+            }
+        }
         const bool isKey = e.type == platform::EventType::KeyDown || e.type == platform::EventType::KeyUp;
         if (isKey && io.WantTextInput && !m_ctx.flying) continue; // typing into a field
         if (m_options.debugClickSearch && e.type == platform::EventType::MouseButtonDown)
@@ -531,6 +578,14 @@ void EditorApp::frame(f32 dt) {
     }
 
     pollAssets(dt);
+    // Preferences > General: autosave the open scene (only one that has a file and unsaved changes).
+    if (m_prefs.autosaveMinutes > 0 && !m_ctx.playing && !m_showHub) {
+        m_autosaveTimer += dt;
+        if (m_autosaveTimer >= static_cast<f32>(m_prefs.autosaveMinutes) * 60.0f) {
+            m_autosaveTimer = 0.0f;
+            if (m_commands.dirty() && !m_scenePath.empty() && saveScene()) log::info("Autosaved {}", m_ctx.sceneFile);
+        }
+    }
 
     // Simulation
     if (m_ctx.is2D()) {
@@ -583,6 +638,7 @@ void EditorApp::frame(f32 dt) {
     ImGui::NewFrame();
     if (m_showHub) drawHub();
     else drawUi();
+    drawPreferences();
     m_commands.endFrame();
     ImGui::Render();
 
@@ -806,7 +862,7 @@ void EditorApp::drawUi() {
     drawLayoutDialogs();
     drawSceneDialogs();
     if (m_commands.dirty() != m_ctx.sceneDirty) updateWindowTitle();
-    if (m_ctx.playing) drawPlayFrame();
+    if (m_ctx.playing && m_prefs.tintWhilePlaying) drawPlayFrame();
     drawPalette();
 }
 
@@ -903,7 +959,7 @@ void EditorApp::drawStatusBar() {
         dl->AddRectFilled({x, cy - 2.5f}, {x + fill, cy + 2.5f}, c.accent.u32(), m.radiusSmall);
 
         // Right: git · memory · version (1px dividers)
-        const GitStatus::Info gi = m_git.info();
+        const GitStatus::Info gi = m_prefs.gitStatus ? m_git.info() : GitStatus::Info{};
         std::string git = gi.branch.empty() ? "Git: none" : "Git: " + gi.branch;
         if (!gi.branch.empty() && gi.changes >= 0)
             git += gi.changes == 0 ? " · clean" : std::format(" · {} change{}", gi.changes, gi.changes == 1 ? "" : "s");
@@ -926,7 +982,7 @@ void EditorApp::drawStatusBar() {
         };
         rightItem(ver, nullptr, true);
         rightItem(mem, icons::kMemoryStick, true);
-        rightItem(git, icons::kGitBranch, false);
+        if (m_prefs.gitStatus) rightItem(git, icons::kGitBranch, false);
     }
     ImGui::End();
 }

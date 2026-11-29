@@ -398,6 +398,8 @@ public:
 
     void setClipboardText(std::string_view text) override { SDL_SetClipboardText(std::string(text).c_str()); }
 
+    bool systemPrefersDark() const override { return SDL_GetSystemTheme() != SDL_SYSTEM_THEME_LIGHT; }
+
     std::string clipboardText() const override {
         char* t = SDL_GetClipboardText();
         std::string s = t ? t : "";

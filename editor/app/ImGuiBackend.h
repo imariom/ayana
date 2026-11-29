@@ -20,9 +20,17 @@ public:
     // Records ImGui draw data into the open render pass of `cmd`.
     virtual void render(rhi::CommandList& cmd, ImDrawData* drawData) = 0;
     virtual void newFrame() = 0;
+    // Interface scale (Preferences > Appearance): ImGui lays out a display
+    // 1/scale the window's size in points and draws it `scale` times larger,
+    // so every size grows and text stays sharp. Mouse input is mapped to match.
+    void setScale(float scale) { m_scale = scale; }
+    float scale() const { return m_scale; }
 
     static std::unique_ptr<ImGuiBackend> create(platform::Platform& platform, platform::Window& window,
                                                 rhi::Device& device, rhi::Format colorFormat);
+
+protected:
+    float m_scale = 1.0f;
 };
 
 } // namespace ayana::editor

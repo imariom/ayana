@@ -29,6 +29,27 @@ namespace {
 constexpr const char* kGroupNames[] = {"COMMANDS", "SCENE OBJECTS", "ASSETS", "DOCS"};
 constexpr const char* kChips[] = {"All", "> Commands", "@ Scene objects", "# Assets", "? Docs"};
 
+// Icons for commands, by the words in their label.
+const char* commandIcon(const std::string& label) {
+    struct Rule {
+        const char* word;
+        const char* icon;
+    };
+    static constexpr Rule rules[] = {
+        {"Play", icons::kPlay},   {"Pause", icons::kPause},     {"Step", icons::kStepForward}, {"Stop", icons::kSquare},
+        {"Save", icons::kFile},   {"Open", icons::kFolderOpen}, {"New", icons::kPlus},         {"Undo", icons::kRotateCw},
+        {"Redo", icons::kRotateCw}, {"Layout", icons::kLayoutGrid}, {"Theme", icons::kSun},    {"Delete", icons::kTrash},
+        {"Duplicate", icons::kCopy}, {"Copy", icons::kCopy},     {"Import", icons::kUpload},    {"Prefab", icons::kBox},
+        {"Hub", icons::kLayoutGrid}, {"Project", icons::kFolder}, {"Panel", icons::kPanelLeft},  {"Frame", icons::kMaximize},
+        {"Preferences", icons::kSettings},
+    };
+    for (const Rule& r : rules)
+        if (label.find(r.word) != std::string::npos) return r.icon;
+    return icons::kTerminal;
+}
+
+} // namespace
+
 // "Mod+Shift+S" -> "⇧⌘S" (macOS) / "Ctrl Shift S".
 std::string displayShortcut(const std::string& s, bool mac) {
     if (s.empty()) return {};
@@ -64,26 +85,6 @@ std::string displayShortcut(const std::string& s, bool mac) {
     }
     return out;
 }
-
-// Icons for commands, by the words in their label.
-const char* commandIcon(const std::string& label) {
-    struct Rule {
-        const char* word;
-        const char* icon;
-    };
-    static constexpr Rule rules[] = {
-        {"Play", icons::kPlay},   {"Pause", icons::kPause},     {"Step", icons::kStepForward}, {"Stop", icons::kSquare},
-        {"Save", icons::kFile},   {"Open", icons::kFolderOpen}, {"New", icons::kPlus},         {"Undo", icons::kRotateCw},
-        {"Redo", icons::kRotateCw}, {"Layout", icons::kLayoutGrid}, {"Theme", icons::kSun},    {"Delete", icons::kTrash},
-        {"Duplicate", icons::kCopy}, {"Copy", icons::kCopy},     {"Import", icons::kUpload},    {"Prefab", icons::kBox},
-        {"Hub", icons::kLayoutGrid}, {"Project", icons::kFolder}, {"Panel", icons::kPanelLeft},  {"Frame", icons::kMaximize},
-    };
-    for (const Rule& r : rules)
-        if (label.find(r.word) != std::string::npos) return r.icon;
-    return icons::kTerminal;
-}
-
-} // namespace
 
 void EditorApp::openPalette(int filter) {
     m_palette.open = true;
@@ -169,6 +170,13 @@ std::vector<PaletteEntry> EditorApp::paletteEntries(std::string_view query, int 
     };
     if (!m_showHub)
         for (const platform::MenuItem& top : m_menus) walk(top, {});
+    if (m_nativeMenus) { // macOS keeps Settings in the app menu, outside m_menus
+        platform::MenuItem prefs;
+        prefs.label = "Preferences...";
+        prefs.shortcut = "Mod+,";
+        prefs.action = [this] { openPreferences(); };
+        walk(prefs, "Ayana");
+    }
 
     // Scene objects, with their parent path.
     if (!m_showHub)

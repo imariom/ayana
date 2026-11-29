@@ -84,7 +84,7 @@ void EditorApp::drawTopBar() {
     //   0 full · 1 no scene name, short search · 2 menus behind ☰ · 3 search icon, target dot
     const std::string target = m_ctx.targetLabel.empty() ? std::string("macOS · Metal") : m_ctx.targetLabel;
     auto groupWidths = [&](int level) {
-        const float inset = m_integratedTitle ? m_window->titleBarLeftInset() : 12.0f;
+        const float inset = m_integratedTitle ? (m_window->titleBarLeftInset() / m_imgui->scale()) : 12.0f;
         float left = inset + m.logoSize + 12.0f;
         if (haveMenus) left += level >= 2 ? ctrlH + 16.0f : m_menusWidth + 24.0f;
         const std::string sceneLabel = level >= 1 ? std::string() : " / " + m_ctx.sceneFile;
@@ -109,7 +109,7 @@ void EditorApp::drawTopBar() {
     const bool menuButton = haveMenus && level >= 2; // menus behind the menu button
     const bool narrow = level >= 3;                  // search icon, target dot only
     const bool inlineMenus = haveMenus && !menuButton;
-    const ImU32 barBg = m_ctx.playing ? c.playChrome.u32() : c.bgWindow.u32();
+    const ImU32 barBg = m_ctx.playing && m_prefs.tintWhilePlaying ? c.playChrome.u32() : c.bgWindow.u32();
 
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {10.0f, (barH - fs) * 0.5f});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
@@ -138,7 +138,7 @@ void EditorApp::drawTopBar() {
     ImGui::PushClipRect(o, {o.x + width, o.y + barH}, false);
 
     // --- Left: [traffic lights] logo, [menus | menu button], project / scene, 3D|2D ---
-    float x = o.x + (m_integratedTitle ? m_window->titleBarLeftInset() : 12.0f);
+    float x = o.x + (m_integratedTitle ? (m_window->titleBarLeftInset() / m_imgui->scale()) : 12.0f);
     ui::drawLogo(dl, {x, IM_ROUND(cy - m.logoSize * 0.5f)}, m.logoSize, barBg);
     x += m.logoSize + 12.0f;
     if (inlineMenus && ImGui::BeginMenuBar()) {
@@ -395,7 +395,7 @@ void EditorApp::drawTopBar() {
     if (m_integratedTitle || m_customChrome) {
         std::vector<platform::RectF> rects;
         for (const ImRect& r : controls) rects.push_back({r.Min.x - o.x, r.Min.y - o.y, r.GetWidth(), r.GetHeight()});
-        m_window->setTitleBarDragRegion({0.0f, 0.0f, width, barH}, rects);
+        setTitleDragRegion({0.0f, 0.0f, width, barH}, rects);
     }
     if (m_customChrome && ImGui::IsWindowHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
         const ImVec2 mp = ImGui::GetIO().MousePos;

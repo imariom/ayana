@@ -35,6 +35,7 @@ inline constexpr const char* kCopy = "\xee\x82\x9e";
 inline constexpr const char* kCircleHelp = "\xee\x82\x82";
 inline constexpr const char* kVideo = "\xee\x86\xa5";
 inline constexpr const char* kSun = "\xee\x85\xb8";
+inline constexpr const char* kSettings = "\xee\x85\x94"; // U+E154 settings
 inline constexpr const char* kCloud = "\xee\x82\x88";
 inline constexpr const char* kMountain = "\xee\x88\xb1";
 inline constexpr const char* kWaves = "\xee\x8a\x83";

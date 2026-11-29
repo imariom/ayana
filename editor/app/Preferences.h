@@ -1,0 +1,56 @@
+#pragma once
+
+// Per-user editor preferences (mockup 08, D-040), saved as key=value lines in
+// <settings folder>/editor-settings.txt. Scripted runs and screenshots ignore
+// them (defaults) so their output stays the same on every machine.
+
+#include "Theme.h"
+
+#include <ayana/core/Types.h>
+
+#include <filesystem>
+#include <string>
+
+namespace ayana::editor {
+
+struct Preferences {
+    enum class ThemeChoice : u8 { Dark, DarkGray, Light, System };
+
+    // General
+    bool startInHub = true;  // false: reopen the last project
+    int autosaveMinutes = 0; // 0: off
+    // Appearance
+    ThemeChoice theme = ThemeChoice::Dark;
+    AccentPreset accent = AccentPreset::Violet;
+    float uiScale = 1.0f; // 0.75 .. 2.0
+    bool comfortable = false;
+    float codeFontSize = 11.5f;
+    bool tintWhilePlaying = true;
+    bool reduceMotion = false;
+    // Scene View (defaults for new sessions)
+    bool showGrid = true;
+    bool snapEnabled = false;
+    float snapMove = 0.5f;
+    float snapAngle = 15.0f;
+    float snapScale = 0.1f;
+    // External tools ("" = the system's default application)
+    std::string scriptEditor;
+    std::string imageEditor;
+    // Source control
+    bool gitStatus = true;
+    // Platforms & SDKs (next launch)
+    std::string rhi; // "" = the platform default, "metal", "vulkan"
+    bool gpuValidation = false;
+    // Performance
+    bool throttleUnfocused = true; // about 10 fps while the window isn't focused
+    // Layout (View > Layout)
+    std::string layout = "Default";
+
+    void load(const std::filesystem::path& file);
+    bool set(const std::string& keyEqualsValue); // one line of the file; false: unknown key
+    bool save(const std::filesystem::path& file) const;
+};
+
+const char* toString(Preferences::ThemeChoice t);
+
+} // namespace ayana::editor

@@ -118,7 +118,66 @@ ThemeColors makeLight() {
     return c;
 }
 
-Theme g_theme = {ThemeMode::Dark, makeDark(), {}};
+// Dark Gray (D-040): charcoal surfaces a step lighter than Dark, same text and status hues.
+ThemeColors makeDarkGray() {
+    ThemeColors c = makeDark();
+    c.bgWindow = H(0x1C1C1F);
+    c.bgStatusBar = H(0x2C2C31);
+    c.bgPanel = H(0x252529);
+    c.bgTabstrip = H(0x212125);
+    c.bgTabActive = H(0x2D2D32);
+    c.bgRaised = H(0x2F2F35);
+    c.bgInput = H(0x1A1A1D);
+    c.bgHover = H(0x36363D);
+    c.bgSelected = H(0x3A3354);
+    c.bgBadge = H(0x434350);
+    c.borderPanel = H(0x34343B);
+    c.borderControl = H(0x3D3D45);
+    c.borderDashed = H(0x5C5C68);
+    c.textPrimary = H(0xEDEDF0);
+    c.textSecondary = H(0xCBCBD3);
+    c.textMuted = H(0xA6A6B2);
+    c.textFaint = H(0x92929E);
+    c.iconDefault = H(0xBEBEC7);
+    c.iconGrip = H(0x8C8C98);
+    c.buttonStrong = H(0x2D2D32);
+    c.buttonStrongText = H(0xEDEDF0);
+    c.menuHighlight = H(0x36363D);
+    c.statusWarningRowBg = H(0x3A321E);
+    c.playBanner = H(0x46351A);
+    c.playChrome = H(0x2A241B);
+    c.shadow = Color{0, 0, 0, 128}; // rgba(0,0,0,.5)
+    return c;
+}
+
+Theme g_theme = {ThemeMode::Dark, AccentPreset::Violet, false, makeDark(), {}};
+
+Color mix(Color a, Color b, float t) {
+    auto ch = [&](std::uint8_t x, std::uint8_t y) {
+        return static_cast<std::uint8_t>(static_cast<float>(x) + (static_cast<float>(y) - static_cast<float>(x)) * t + 0.5f);
+    };
+    return {ch(a.r, b.r), ch(a.g, b.g), ch(a.b, b.b), 255};
+}
+
+constexpr std::uint32_t kAccents[] = {0x7C5CFF, 0x3B82F6, 0x14A38B, 0xE8772E, 0x6E6E7A};
+
+// Accent-derived tokens. Violet keeps STYLE.md's exact values.
+void applyAccent(ThemeColors& c, ThemeMode mode, AccentPreset accent) {
+    if (accent == AccentPreset::Violet) return;
+    const Color a = H(kAccents[static_cast<int>(accent)]);
+    const bool dark = isDarkMode(mode);
+    c.accent = a;
+    c.iconFolder = a;
+    c.accentText = dark ? mix(a, H(0xFFFFFF), 0.35f) : mix(a, H(0x000000), 0.25f);
+    c.logoCrossbar = mix(a, H(0xFFFFFF), 0.6f);
+    c.bgSelected = mix(c.bgPanel, a, dark ? 0.2f : 0.1f);
+}
+
+ThemeColors build(ThemeMode mode, AccentPreset accent) {
+    ThemeColors c = mode == ThemeMode::Light ? makeLight() : mode == ThemeMode::DarkGray ? makeDarkGray() : makeDark();
+    applyAccent(c, mode, accent);
+    return c;
+}
 
 } // namespace
 
@@ -126,11 +185,47 @@ const Theme& theme() { return g_theme; }
 const ThemeColors& colors() { return g_theme.colors; }
 const ThemeMetrics& metrics() { return g_theme.metrics; }
 
-const char* toString(ThemeMode mode) { return mode == ThemeMode::Dark ? "dark" : "light"; }
+const char* toString(ThemeMode mode) {
+    switch (mode) {
+    case ThemeMode::Dark: return "dark";
+    case ThemeMode::Light: return "light";
+    case ThemeMode::DarkGray: return "gray";
+    }
+    return "dark";
+}
 
 void setTheme(ThemeMode mode) {
     g_theme.mode = mode;
-    g_theme.colors = mode == ThemeMode::Dark ? makeDark() : makeLight();
+    g_theme.colors = build(mode, g_theme.accent);
+    applyImGuiStyle(g_theme);
+}
+
+void setAccent(AccentPreset accent) {
+    g_theme.accent = accent;
+    setTheme(g_theme.mode);
+}
+
+ThemeColors themeColors(ThemeMode mode, AccentPreset accent) { return build(mode, accent); }
+Color mixColors(Color a, Color b, float t) { return mix(a, b, t); }
+
+Color accentSwatch(AccentPreset accent) { return H(kAccents[static_cast<int>(accent)]); }
+
+void setDensity(bool comfortable) {
+    g_theme.comfortable = comfortable;
+    const ThemeMetrics d{};
+    ThemeMetrics& m = g_theme.metrics;
+    const float extra = comfortable ? 4.0f : 0.0f;
+    m.rowHeight = d.rowHeight + extra;
+    m.componentRow = d.componentRow + extra;
+    m.inputHeight = d.inputHeight + extra;
+    m.fieldHeight = d.fieldHeight + extra;
+    m.menuRow = d.menuRow + extra;
+    m.tabHeight = d.tabHeight + extra * 0.5f;
+    applyImGuiStyle(g_theme);
+}
+
+void setCodeFontSize(float points) {
+    g_theme.metrics.fontMono = points;
     applyImGuiStyle(g_theme);
 }
 

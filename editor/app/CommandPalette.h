@@ -13,6 +13,9 @@
 
 namespace ayana::editor {
 
+// "Mod+Shift+S" as shown in menus: "⇧⌘S" on macOS, "Ctrl Shift S" elsewhere.
+std::string displayShortcut(const std::string& shortcut, bool mac);
+
 struct PaletteEntry {
     enum Group : u8 { Commands, Objects, Assets, Docs };
     Group group = Commands;

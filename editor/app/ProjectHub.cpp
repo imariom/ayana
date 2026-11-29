@@ -334,7 +334,7 @@ void EditorApp::drawHub() {
         if (m_integratedTitle || m_customChrome) {
             std::vector<platform::RectF> rects;
             for (const ImRect& r : controls) rects.push_back({r.Min.x - o.x, r.Min.y - o.y, r.GetWidth(), r.GetHeight()});
-            m_window->setTitleBarDragRegion({0.0f, 0.0f, W, barH}, rects);
+            setTitleDragRegion({0.0f, 0.0f, W, barH}, rects);
         }
         dl->AddLine({o.x, o.y + barH - 0.5f}, {o.x + W, o.y + barH - 0.5f}, c.borderPanel.u32());
     }
