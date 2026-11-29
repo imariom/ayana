@@ -35,24 +35,26 @@ Summary, verification and known limitations: [milestones/M1.md](milestones/M1.md
 * Every control works or says when it arrives (D-026). ✅
 * A small 2D platformer sample built from all of the above, with a Game view and a 2D game camera (D-027). ✅
 
-## M2: Editor v1: undo, serialization, ECS, Vulkan (in progress, D-028)
+## M2: Editor v1: undo, serialization, ECS, Vulkan ✅
 
-* ✅ **Vulkan backend** (Linux/Steam Deck, Windows) and SPIR-V output from `ayana_add_shaders()`; the editor and
-  player build and run on Linux in CI (lavapipe + Xvfb) and build on Windows. (Moved from M1, D-017; D-029, D-030.)
-* ✅ ECS (`engine/ecs`, D-031) with code-generated reflection (`tools/reflect` + `engine/reflect`, D-032); the scene
+Summary, verification and known limitations: [milestones/M2.md](milestones/M2.md). Plan: D-028.
+
+* **Vulkan backend** (Linux/Steam Deck, Windows; MoltenVK on macOS for development) and SPIR-V output from
+  `ayana_add_shaders()`. The editor and player build and run on Linux and Windows, with CI on all three
+  platforms (D-029, D-030). ✅
+* Dear ImGui drawn through the RHI (replaces the per-backend ImGui glue). ✅
+* ECS (`engine/ecs`, D-031) with code-generated reflection (`tools/reflect` + `engine/reflect`, D-032). The scene
   runs on it (D-033), scene files are written through it (D-034), and the Inspector and Lua bindings are
-  generated from it, with script properties (D-035).
-* ✅ Scene serialization v2 (reflection-driven text, entity and asset Guids, `.meta` sidecars, v1 still loads;
-  D-034). ✅ Prefabs (D-037). ✅ Project files (engine version, targets) and the Project Hub (mockup 02, D-038).
-* ✅ Undo/redo as a stack of named scene deltas (replacing M1's scene snapshots), multi-selection, Undo History
-  panel, keeping Play mode changes (D-036).
-* ✅ Command palette (Cmd/Ctrl K, mockup 03, D-039), full menus with shortcuts (mockup 04), ✅ Preferences
-  (mockup 08, D-040) with a Dark Gray theme, accent presets, interface scale and density.
-* Full Play mode UI: amber frame, banner, LIVE values (mockup 06), and a Game view. (M1 has a minimal
-  Play/Stop.)
-* ✅ Collision layers (D-041), Focus Mode / Fullscreen Panel, Play From Camera, Rect tool, LIVE value outlines,
-  model thumbnails, restyled dialogs (D-042).
-* Dear ImGui renderer on top of the RHI (it replaces the per-backend ImGui glue). Restyle floating windows.
+  generated from it, with script properties (D-035). ✅
+* Scene serialization v2 (reflection-driven text, entity and asset Guids, `.meta` sidecars, v1 still loads;
+  D-034). Prefabs (D-037). Project files and the Project Hub (mockup 02, D-038). ✅
+* Undo/redo as a stack of named scene deltas, multi-selection, Undo History panel, keeping Play mode changes
+  (D-036). ✅
+* Command palette (mockup 03, D-039), full menus with shortcuts (mockup 04), Preferences with a Dark Gray theme,
+  accent presets, interface scale and density (mockup 08, D-040). ✅
+* Collision layers and Project Settings (D-041), Focus Mode / Fullscreen Panel, Play From Camera, Rect tool,
+  LIVE value outlines (mockup 06), model thumbnails, restyled dialogs (D-042). ✅
+* Moved on: the Profiler panel and the rest of mockup 06's Play mode UI (M6).
 
 ## M3: C# and C++ hot reload
 

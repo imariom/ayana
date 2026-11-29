@@ -8,7 +8,7 @@ new backends (including private console modules) plug in.
 ```
 core ─► math ─► assets ─► audio ─► physics ─► platform ─► rhi ─► render ─► scene ─► scripting ─┬─► editor  (ayana-editor)
   │                                               │          │                                 └─► runtime (ayana-player)
-  └─► ecs ─► reflect  (M2: the scene moves onto them in step 7)    └─ sdl3/   └─ metal/, vulkan/  (backends; d3d12/, webgpu/ reserved)
+  └─► ecs ─► reflect  (used by scene and up)                        └─ sdl3/   └─ metal/, vulkan/  (backends; d3d12/, webgpu/ reserved)
 ```
 
 Every module is a static library target (`ayana::core`, `ayana::math`, …). A module links **only** to
@@ -27,8 +27,9 @@ the modules to its left, so CMake rejects any dependency that points the wrong w
 | platform/sdl3 | `engine/platform/sdl3` | SDL3 implementation of the platform interface | platform, SDL3 |
 | rhi | `engine/rhi` | Render Hardware Interface: `Device`, `CommandList`, `Swapchain`, handles, backend registry | core, platform (for the native surface type) |
 | rhi/metal | `engine/rhi/metal` | Metal backend (metal-cpp) | rhi, metal-cpp |
+| rhi/vulkan | `engine/rhi/vulkan` | Vulkan 1.3 backend (volk, VMA; D-029) | rhi, Vulkan-Headers, volk, VMA |
 | render | `engine/render` | Camera + fly controls, meshes, forward renderer, screenshots, built-in shaders | rhi, math |
-| scene | `engine/scene` | `Scene`: an entity tree on an `ecs::World` (EntityInfo, Hierarchy, Transform on every entity; reflected optional components in `Components.h`); builds a `RenderWorld`; `PhysicsSystem2D`; v1 scene files | render, physics, ecs, reflect |
+| scene | `engine/scene` | `Scene`: an entity tree on an `ecs::World` (EntityInfo, Hierarchy, Transform on every entity; reflected optional components in `Components.h`); builds a `RenderWorld`; `PhysicsSystem2D` with collision layers; scene files v2 (and the v1 reader); prefabs and scene deltas (undo) | render, physics, ecs, reflect |
 | scripting | `engine/scripting` | `ScriptSystem`: Luau VM, one sandboxed thread per script, the Lua engine API (docs/SCRIPTING.md); starts Audio Sources on Play | scene, platform, audio, Luau |
 | editor | `editor/` | Editor application (Dear ImGui), theme, panels | everything above + Dear ImGui + SDL3 |
 | runtime | `runtime/` | `ayana-player`, the standalone game runtime | everything above, **not** editor |
@@ -78,12 +79,15 @@ and renders through the scene's 2D game camera (else its perspective camera) str
   Play-mode systems (physics, scripts) and the panels. Split across `EditorApp.cpp` (frame, rendering,
   Play mode), `TopBar.cpp` (top bar, layouts, panel toggles), `EditorMenus.cpp` (the menu model shared by the
   macOS menu bar and the in-window menus), `SceneFiles.cpp` (New / Open / Save), `AssetOps.cpp` (asset
-  file operations).
+  file operations), `ProjectHub.cpp`, `CommandPalette.cpp`, `Preferences.cpp`, `ProjectSettings.cpp`.
+* `Preferences`: the per-user settings (`editor-settings.txt`), applied through `Theme` and the ImGui backend
+  (interface scale).
 * `EditorContext`: the state panels share (scene, selection, cameras, viewports, callbacks into the app).
 * `EditorCommands`: every scene edit and the undo history.
 * `Layouts`: dock layouts as a small tree format, built-in presets, the user's saved layouts.
-* Panels (`editor/panels`): Hierarchy, Scene (+ `SceneViewTools.cpp`: picking, gizmos, drops), Game,
-  Inspector, Assets, Tile Palette, Console; Animation and Profiler are placeholders (M4, M6).
+* Panels (`editor/panels`): Hierarchy, Scene (+ `SceneViewTools.cpp`: picking, gizmos, the Rect tool, drops),
+  Game, Inspector (+ `InspectorFields.cpp`: fields generated from reflection), Assets, Tile Palette, Console,
+  History; Animation and Profiler are placeholders (M4, M6).
 
 ## RHI design
 
@@ -118,27 +122,27 @@ reverse-Z depth (clear to 0, `GREATER` test), clip-space z in [0, 1].
 
 ## Adding an RHI backend
 
-Example: Vulkan.
+Example: D3D12. Metal and Vulkan (`engine/rhi/metal`, `engine/rhi/vulkan`) are complete references.
 
-1. Create `engine/rhi/vulkan/CMakeLists.txt`:
+1. Create `engine/rhi/d3d12/CMakeLists.txt`:
    ```cmake
-   add_library(ayana_rhi_vulkan STATIC VulkanDevice.cpp ...)
-   target_link_libraries(ayana_rhi_vulkan PUBLIC ayana::rhi PRIVATE <vulkan loader>)
-   ayana_set_warnings(ayana_rhi_vulkan)
-   ayana_register_rhi_backend(ayana_rhi_vulkan)
+   add_library(ayana_rhi_d3d12 STATIC D3D12Device.cpp ...)
+   target_link_libraries(ayana_rhi_d3d12 PUBLIC ayana::rhi PRIVATE d3d12 dxgi)
+   ayana_set_warnings(ayana_rhi_d3d12)
+   ayana_register_rhi_backend(ayana_rhi_d3d12)
    ```
-2. Implement `rhi::Device`, `rhi::CommandList` and `rhi::Swapchain` (see `engine/rhi/metal/MetalDevice.cpp`
-   for a complete reference).
+2. Implement `rhi::Device`, `rhi::CommandList` and `rhi::Swapchain`.
 3. Export the registration function. Its name is derived from the target name:
    ```cpp
-   extern "C" void ayana_register_ayana_rhi_vulkan() {
-       ayana::rhi::registerBackend({"vulkan", ayana::rhi::Backend::Vulkan,
-                                    ayana::platform::SurfaceKind::XlibWindow, &createVulkanDevice});
+   extern "C" void ayana_register_ayana_rhi_d3d12() {
+       ayana::rhi::registerBackend({"d3d12", ayana::rhi::Backend::D3D12,
+                                    ayana::platform::SurfaceKind::Win32Window, &createD3D12Device});
    }
    ```
-4. Add `add_subdirectory(vulkan)` in `engine/rhi/CMakeLists.txt` behind the right platform check, add the
-   matching Slang target in `ayana_add_shaders()`, and add `editor/app/ImGuiBackendVulkan.cpp`.
-5. Teach the platform layer to provide the native surface (`platform::SurfaceKind`) for that backend.
+4. Add `add_subdirectory(d3d12)` in `engine/rhi/CMakeLists.txt` behind the right platform check, and the
+   matching Slang target (DXIL) in `ayana_add_shaders()` plus a `ShaderCodeFormat` for it. The editor needs
+   nothing: Dear ImGui is drawn through the RHI.
+5. Teach the platform layer to provide the native surface (`platform::SurfaceKind`) for that backend if it's new.
 
 `ayana_link_backends(<exe>)` links every registered backend into an executable and generates
 `ayana::registerAllBackends()`, which calls each registration function. No static-initializer tricks are needed.

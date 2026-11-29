@@ -826,7 +826,7 @@ Mockup 08 (`editor/app/Preferences.{h,cpp}`).
 * **Physics:** each shape's `category` is its entity's layer bit and its `mask` the layer's row
   (`ShapeDef::category/mask`, `PhysicsSystem2D::start(..., layers)`); tilemap collision uses the tilemap's
   layer. Sensors follow the same rules. Raycasts still hit every layer (a layer mask for `physics.raycast`
-  can come later), and Lua doesn't set layers yet.
+  can come later). Scripts can change `EntityInfo.layer`, but a running body keeps its filter until the next Play.
 * Changes apply on the next Play; the editor and the player read the matrix from the project.
 
 ## D-042 Floating windows: dialogs restyled, floating panels unchanged (2026-11-29, M2 step 15)

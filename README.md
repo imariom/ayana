@@ -1,12 +1,20 @@
 # Ayana
 
 Ayana is a 2D/3D game engine and editor written in C++20. Long-term targets are Windows, Linux/Steam Deck,
-macOS, consoles, iOS, Android and the Web. The first graphics backend is Metal.
+macOS, consoles, iOS, Android and the Web. It renders with Metal (macOS) and Vulkan (Linux, Windows, and macOS
+through MoltenVK for development).
 
-The engine is at the end of milestone **M1**: you can build and play a small 2D game in the editor (tilemaps,
-sprites, 2D physics, Lua scripts, sound), save it as a scene, and run it in the standalone player. 3D is
-limited to static meshes and glTF models with simple lighting (full 3D is M4). See
-[docs/milestones/M1.md](docs/milestones/M1.md) for everything M1 contains.
+The engine is at the end of milestone **M2**:
+* **From M1:** you can build and play a small 2D game in the editor (tilemaps, sprites, 2D physics, Lua
+  scripts, sound), save it as a scene, and run it in the standalone player.
+* **New in M2:**
+  * The editor runs on macOS, Linux and Windows.
+  * Scenes live on an ECS with generated reflection.
+  * Prefabs, an undo history, a Project Hub, a command palette, Preferences and collision layers.
+
+3D is limited to static meshes and glTF models with simple lighting (full 3D is M4). See
+[docs/milestones/M2.md](docs/milestones/M2.md) and [docs/milestones/M1.md](docs/milestones/M1.md) for everything
+the milestones contain.
 
 ![Ayana editor](docs/design/mockups/dark/01-main-editor.png)
 *Target design (mockup). Run the editor to see the current state.*
@@ -67,7 +75,8 @@ double-click it in Assets). The scripting API is documented in [docs/SCRIPTING.m
   (or press Tab) to search only commands, objects, assets or docs; ↑ ↓ and Enter run.
 * **Selection:** click to select; **⌘/Ctrl-click** adds or removes, **Shift-click** in the Hierarchy selects a
   range. Delete, duplicate, copy / paste, the move gizmo and Inspector edits apply to every selected object.
-* **Scene view:** **Q W E R** = select, move, rotate, scale gizmos; **F** frames the
+* **Scene view:** **Q W E R T** = select, move, rotate, scale and rect tools (Rect: drag corners / edges to
+  resize, Alt from the center, Shift keeps the aspect); **F** frames the
   selection; the **Snap** chip sets grid steps (Ctrl inverts while dragging). 3D: hold the **right mouse button**
   and use **W A S D Q E** to fly. 2D: **right/middle drag** pans, the **wheel** zooms, the left tool strip paints
   tiles (with the Tile Palette).
@@ -85,6 +94,12 @@ double-click it in Assets). The scripting API is documented in [docs/SCRIPTING.m
 * **Files:** File > New / Open / Save / Save As (⌘N, ⌘O, ⌘S). Undo / Redo (⌘Z, ⇧⌘Z) cover all scene edits;
   the **History** panel (next to the Console) lists every step and jumps to any of them.
 * **Layouts:** View > Layout: Default, 2D, Animation, Scripting, Profiling (⌥1–5), or save your own.
+  **Focus Mode** (⇧⌘F) hides the panels around the viewport; **Fullscreen Panel** (⇧Space) lets the panel
+  under the mouse fill the window. Both toggle back.
+* **Play mode:** Run > **Play From Camera** plays from the Scene view's viewpoint. Fields you change in the
+  Inspector while playing get an amber outline; the banner's **Keep selected changes** keeps them on Stop.
+* **Project Settings** (File menu): the project name, start scene and **collision layers**: name up to 16
+  layers and tick which ones collide. Objects pick their layer in the Inspector.
 * **Preferences** (⌘, / File > Preferences): theme (Dark, Dark Gray, Light, Match system), accent color,
   interface scale, density, code font size, startup, autosave, snapping, external editors, graphics backend and
   more, saved per user in `editor-settings.txt`. View > Theme switches themes too.
@@ -104,7 +119,7 @@ double-click it in Assets). The scripting API is documented in [docs/SCRIPTING.m
 | `--write-sample-scenes` | Regenerate the Sandbox scenes from `engine/scene/src/SampleScenes.cpp` |
 | `--project <folder>` / `--hub` | Open that project directly / start in the Project Hub |
 | `--upgrade-project` | Create missing `.meta` files and resave every scene in the current format (D-034), then exit |
-| `--debug-*` | Scripted checks used during development (`--debug-platformer`, `--debug-edit`, ...; see the M1 notes) |
+| `--debug-*` | Scripted checks used during development (`--debug-platformer`, `--debug-edit`, `--debug-prefab`, ...; see the M1 and M2 reports) |
 | `-DAYANA_ENABLE_TRACY=ON` (CMake) | Enable Tracy profiling |
 | `-DAYANA_WARNINGS_AS_ERRORS=ON` (CMake) | Treat warnings as errors (used in CI) |
 
@@ -133,7 +148,8 @@ docs/             ARCHITECTURE, DECISIONS, ROADMAP, SCRIPTING, STYLE (code), mil
 
 ## Documentation
 
-* [docs/milestones/M1.md](docs/milestones/M1.md): what M1 delivered, how it was verified, known limitations
+* [docs/milestones/M2.md](docs/milestones/M2.md): what M2 delivered, how it was verified, known limitations
+* [docs/milestones/M1.md](docs/milestones/M1.md): the same for M1
 * [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): module boundaries, frame flow, RHI design, adding backends
 * [docs/SCRIPTING.md](docs/SCRIPTING.md): the Lua API
 * [docs/DECISIONS.md](docs/DECISIONS.md): decisions and their reasons

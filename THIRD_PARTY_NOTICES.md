@@ -12,12 +12,18 @@ pinned in `cmake/Dependencies.cmake`; vendored files live in the paths listed.
 | [Slang](https://github.com/shader-slang/slang) | v2026.23 prebuilt, SHA256 per host | Apache-2.0 WITH LLVM-exception | Shader compiler (build time) | No |
 | [stb](https://github.com/nothings/stb) (`stb_image.h`, `stb_image_write.h`) | commit `6b5799b` | MIT or public domain | Image import, PNG screenshots | Yes |
 | [Box2D](https://github.com/erincatto/box2d) | v3.2.0 | MIT | 2D physics | Yes |
+| [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) | `vulkan-sdk-1.4.363.0` (archive + SHA256) | Apache-2.0 or MIT | Vulkan API headers | Yes (headers) |
+| [volk](https://github.com/zeux/volk) | `vulkan-sdk-1.4.363.0` (archive + SHA256) | MIT | Loads Vulkan at runtime | Yes |
+| [Vulkan Memory Allocator](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator) | v3.5.0 (archive + SHA256) | MIT | Vulkan GPU memory | Yes |
 | [doctest](https://github.com/doctest/doctest) | v2.5.3 | MIT | Unit tests | No |
 | [Tracy](https://github.com/wolfpld/tracy) | v0.15.0 (only with `AYANA_ENABLE_TRACY=ON`) | BSD-3-Clause | Profiling | Only if enabled |
 | [Inter](https://github.com/rsms/inter) | v4.1 (vendored) | SIL OFL 1.1 | Editor UI font | Editor only |
 | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | v2.304 (vendored) | SIL OFL 1.1 | Editor mono font | Editor only |
 | [Space Grotesk](https://github.com/floriankarsten/space-grotesk) | 2.0.0 (vendored) | SIL OFL 1.1 | Editor headings | Editor only |
 | [Lucide](https://github.com/lucide-icons/lucide) | 1.82.0 (vendored icon font) | ISC (parts MIT) | Editor icons | Editor only |
+
+Development only, never fetched by the build or shipped (D-028): MoltenVK and the Vulkan loader (Apache-2.0,
+from Homebrew) to run the Vulkan backend on macOS, and Mesa lavapipe (MIT) for GPU tests in Linux CI.
 
 The full license texts of the vendored fonts and icons are in `editor/assets/fonts/`. Licenses of fetched
 dependencies are included in their source archives (`.cache/cpm/…` after configuring). OFL is accepted for
