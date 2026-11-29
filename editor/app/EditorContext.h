@@ -237,6 +237,9 @@ struct EditorContext {
     std::function<bool(const std::string& source, std::string& out)> runLua;
     // Writes a new script asset from a template; returns its asset path ("" on failure).
     std::function<std::string(const std::string& name)> createScriptAsset;
+    // C# / C++ scripts from templates (D-062): the new class's name, "" on failure.
+    std::function<std::string(const std::string& name, const std::string& folder)> createCSharpScript;
+    std::function<std::string(const std::string& name)> createCppBehaviour;
     std::function<void(ThemeMode)> setTheme;
     std::function<void()> resetLayout;
     std::function<void()> requestQuit;

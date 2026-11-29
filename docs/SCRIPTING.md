@@ -201,6 +201,15 @@ follow something with a script, and parent HUD sprites to the camera so they mov
 | `slime.lua` | each Slime (tag Enemy) | patrols around its start |
 | `goal.lua` | Goal (trigger) | shows "CLEAR!", restarts after 3 s |
 
+# Creating scripts
+
+* **Create > Script** (or the Hierarchy's "+") > Lua Script, C# Script or C++ Behaviour creates a script from a
+  template and attaches it to the selected object. The script is named after the object.
+* The **Assets** menu and the Assets panel's right-click menu create one without attaching it.
+* An empty Lua, C# or C++ Script component has a **New Script** button in the Inspector.
+* The first C++ Behaviour also creates the project's module (`Source/CMakeLists.txt`). Everything is
+  undoable, files included (D-052).
+
 # C# scripts (M3)
 
 When the editor is built with the .NET SDK (D-049), gameplay code can also be written in C#. A class deriving

@@ -322,12 +322,18 @@ void InspectorPanel::draw(EditorContext& ctx) {
                     drawAudioSourceExtras(ctx, *static_cast<scene::AudioSource*>(comp));
                 if (t->id == reflect::typeId<scene::LuaScript>())
                     drawLuaScriptExtras(ctx, id, *static_cast<scene::LuaScript*>(comp));
-                if (t->id == reflect::typeId<scene::CSharpScript>())
-                    drawCSharpScriptExtras(ctx, *static_cast<scene::CSharpScript*>(comp));
+                if (t->id == reflect::typeId<scene::CSharpScript>()) {
+                    auto& cs = *static_cast<scene::CSharpScript*>(comp);
+                    drawCSharpScriptExtras(ctx, cs);
+                    newScriptButton(ctx, id, "##newcs", cs.className, [&ctx](const std::string& n) {
+                        return ctx.createCSharpScript ? ctx.createCSharpScript(n, {}) : std::string();
+                    });
+                }
                 if (t->id == reflect::typeId<scene::NativeScript>()) {
                     auto& ns = *static_cast<scene::NativeScript*>(comp);
                     drawScriptClass(ctx, ns.className, ns.properties, ctx.nativeClasses, ctx.nativeStatus,
                                     "A class registered with AYANA_BEHAVIOUR in the project's Source/ module");
+                    newScriptButton(ctx, id, "##newcpp", ns.className, ctx.createCppBehaviour);
                 }
             }
             ImGui::PopID();
@@ -704,6 +710,20 @@ void InspectorPanel::drawScriptClass(EditorContext& ctx, std::string& className,
 void InspectorPanel::drawCSharpScriptExtras(EditorContext& ctx, scene::CSharpScript& sc) {
     drawScriptClass(ctx, sc.className, sc.properties, ctx.csharpClasses, ctx.csharpStatus,
                     "A class deriving from Ayana.Behaviour in the project's .cs files");
+}
+
+// An empty C# / C++ Script: a button that creates a script named after the object and picks it (D-062).
+bool InspectorPanel::newScriptButton(EditorContext& ctx, scene::EntityId id, const char* idText, std::string& className,
+                                     const std::function<std::string(const std::string&)>& create) {
+    if (!className.empty() || !create) return false;
+    propertyLabel("");
+    if (!ui::secondaryButton(idText, icons::kPlus, "New Script", {0.0f, metrics().inputHeight})) return false;
+    const std::string& name = ctx.scene->name(id);
+    const std::string cls = create(name.empty() ? std::string("NewScript") : name);
+    if (cls.empty()) return false;
+    className = cls;
+    ctx.commands->markEdit();
+    return true;
 }
 
 } // namespace ayana::editor

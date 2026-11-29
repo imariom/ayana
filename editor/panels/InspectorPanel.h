@@ -2,6 +2,8 @@
 
 #include "Panel.h"
 
+#include <functional>
+
 #include <ayana/reflect/Type.h>
 #include <ayana/scene/Components.h>
 
@@ -30,6 +32,8 @@ private:
 
     void drawScriptProperties(EditorContext& ctx, scene::LuaScript& sc);
     void drawCSharpScriptExtras(EditorContext& ctx, scene::CSharpScript& sc);
+    bool newScriptButton(EditorContext& ctx, scene::EntityId id, const char* idText, std::string& className,
+                         const std::function<std::string(const std::string&)>& create);
     void drawScriptClass(EditorContext& ctx, std::string& className, std::vector<scene::ScriptProperty>& overrides,
                          const std::vector<EditorContext::ScriptClassInfo>& classes, const std::string& status,
                          const char* tooltip);

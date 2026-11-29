@@ -26,6 +26,7 @@ add_executable(ayana-editor
     app/CommandPalette.cpp
     app/CSharpScripts.cpp
     app/CppModules.cpp
+    app/ScriptTemplates.cpp
     app/Layouts.cpp
     app/ProjectHub.cpp
     app/Preferences.cpp

@@ -88,6 +88,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-hotreload") o.debugHotReload = true;
         else if (a == "--debug-cpp") o.debugCpp = true;
         else if (a == "--debug-cpp-hotreload") o.debugCppHotReload = true;
+        else if (a == "--debug-scripts-ui") o.debugScriptsUi = true;
         else if (a == "--debug-assets") o.debugAssets = true;
         else if (a == "--debug-platformer") o.debugPlatformer = true;
         else if (a == "--debug-topbar-level") o.debugTopBarLevel = std::atoi(next());
@@ -109,7 +110,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
     // user's settings: their clicks and output must not depend on (or change) them.
     const bool scripted = o.debugFloating || o.debugClickSearch || o.debugPaint || o.debugDragSplitter ||
                           o.debugDockSizes || o.debugPlay || o.debugEdit || o.debugPlatformer || o.debugAssets ||
-                          o.debugSceneIo || o.debugPrefab || o.debugPalette || o.debugConsole || o.debugReload || o.debugFileUndo || o.debugCSharp || o.debugHotReload || o.debugCpp || o.debugCppHotReload || !o.debugHubDir.empty() || o.debugLayouts || !o.debugChromePath.empty();
+                          o.debugSceneIo || o.debugPrefab || o.debugPalette || o.debugConsole || o.debugReload || o.debugFileUndo || o.debugCSharp || o.debugHotReload || o.debugCpp || o.debugCppHotReload || o.debugScriptsUi || !o.debugHubDir.empty() || o.debugLayouts || !o.debugChromePath.empty();
     if (!o.screenshotPath.empty() || scripted) o.defaultLayout = true;
     return o;
 }
@@ -232,6 +233,10 @@ bool EditorApp::init() {
         return r.ok;
     };
     m_ctx.createScriptAsset = [this](const std::string& name) { return createScriptAsset(name); };
+    m_ctx.createCSharpScript = [this](const std::string& name, const std::string& folder) {
+        return createCSharpScript(name, folder);
+    };
+    m_ctx.createCppBehaviour = [this](const std::string& name) { return createCppBehaviour(name); };
     m_ctx.device = m_device.get();
     m_ctx.renderer = &m_renderer;
     m_ctx.camera = &m_camera;
@@ -471,7 +476,13 @@ void EditorApp::pollAssets(f32 dt) {
     if (m_assetPollTimer < 0.5) return;
     m_assetPollTimer = 0.0;
     applyAssetChanges(m_assets.refresh());
-    // Source/ isn't an asset folder: the C++ module is checked here (D-060).
+    // Source/ isn't an asset folder: the C++ module is checked here (D-060). Gone (deleted, undone): unloaded.
+    if (m_cppModule.loaded() && !projectHasCpp() && !m_ctx.playing) {
+        m_cppModule.unload();
+        m_ctx.nativeClasses.clear();
+        m_ctx.nativeStatus = "No C++ module: add Source/CMakeLists.txt (see docs/SCRIPTING.md)";
+        log::info("C++: the project has no module any more; unloaded");
+    }
     if (m_project && !m_cppBuild.valid() && projectHasCpp() &&
         scripting::nativeModuleSourceTime(m_project->root) > m_cppAttempt && scripting::nativeModuleStale(m_project->root))
         startCppBuild();
@@ -738,6 +749,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugHotReload) debugHotReload(m_timer.frameIndex());
     if (m_options.debugCpp) debugCpp(m_timer.frameIndex());
     if (m_options.debugCppHotReload) debugCppHotReload(m_timer.frameIndex());
+    if (m_options.debugScriptsUi) debugScriptsUi(m_timer.frameIndex());
     if (!m_options.debugHubDir.empty()) debugHub(m_timer.frameIndex());
     if (m_options.debugEdit) debugEdit(m_timer.frameIndex());
     if (m_options.debugLayouts) debugLayouts(m_timer.frameIndex());

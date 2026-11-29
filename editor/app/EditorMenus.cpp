@@ -114,7 +114,11 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
               },
               [this] { return m_assets.isOpen() && !m_ctx.playing && m_scene.exists(m_ctx.selected); }),
          item("Create Scene", {}, [this] { m_ctx.assetOps.newScene(m_ctx.currentAssetFolder); }, haveProject),
-         item("Create Lua Script", {}, [this] { m_ctx.assetOps.newScript({}); }, haveProject), sep(),
+         item("Create Lua Script", {}, [this] { m_ctx.assetOps.newScript({}); }, haveProject),
+         item("Create C# Script", {}, [this] { createCSharpScript("NewScript", m_ctx.currentAssetFolder); }, haveProject),
+         item("Create C++ Behaviour", {}, [this] { createCppBehaviour("NewBehaviour"); }, haveProject),
+         item("Show C++ Source", {}, [this] { if (m_project) m_platform->revealInFileManager((m_project->root / "Source").string()); },
+              [this] { return projectHasCpp(); }), sep(),
          item(mac ? "Show in Finder" : "Show in Explorer", {},
               [this] { m_ctx.assetOps.reveal(m_ctx.selectedAsset.empty() ? m_ctx.currentAssetFolder : m_ctx.selectedAsset); },
               haveProject),
@@ -221,7 +225,8 @@ std::vector<MenuItem> EditorApp::createMenuItems(bool asChild) {
                               later("Spot Light")}),
             item("Camera", {}, make(C::Camera)), item("Audio Source", {}, make(C::AudioSource)), later("Particle System"),
             submenu("UI", {later("Canvas")}), sep(),
-            submenu("Script", {later("C# Script"),
+            submenu("Script", {item("C# Script", {}, [this] { createScriptForSelection(true); },
+                                    [this] { return m_assets.isOpen() && !m_ctx.playing; }),
                                item("Lua Script", {},
                                     [this] {
                                         const std::string path = createScriptAsset("NewScript");
@@ -230,7 +235,9 @@ std::vector<MenuItem> EditorApp::createMenuItems(bool asChild) {
                                             m_scene.set(m_ctx.selected, scene::LuaScript{path, true});
                                         }
                                     }),
-                               later("C++ Component"), sep(), later("Shader (Slang)")})};
+                               item("C++ Behaviour", {}, [this] { createScriptForSelection(false); },
+                                    [this] { return m_project.has_value() && !m_ctx.playing; }),
+                               sep(), later("Shader (Slang)")})};
 }
 
 // View > Layout: the presets (Alt/Option + 1..5), the user's saved layouts, and layout commands.

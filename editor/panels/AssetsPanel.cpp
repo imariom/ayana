@@ -472,6 +472,10 @@ void AssetsPanel::draw(EditorContext& ctx) {
         if (ImGui::MenuItem("New Folder")) report(ctx.assetOps.newFolder(m_folder));
         if (ImGui::MenuItem("New Scene")) report(ctx.assetOps.newScene(m_folder));
         if (ImGui::MenuItem("New Lua Script")) report(ctx.assetOps.newScript(m_folder));
+        if (ImGui::MenuItem("New C# Script") && ctx.createCSharpScript && ctx.createCSharpScript("NewScript", m_folder).empty())
+            report("couldn't create the script");
+        if (ImGui::MenuItem("New C++ Behaviour") && ctx.createCppBehaviour && ctx.createCppBehaviour("NewBehaviour").empty())
+            report("couldn't create the behaviour");
         ImGui::Separator();
         if (ImGui::MenuItem("Import...")) ctx.assetOps.importFiles(m_folder);
         if (ImGui::MenuItem(revealLabel())) ctx.assetOps.reveal(m_folder);

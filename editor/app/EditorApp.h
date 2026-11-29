@@ -81,6 +81,7 @@ struct EditorOptions {
     bool debugAssets = false;            // --debug-assets: new folder, rename, new scene, open (use a project copy)
     bool debugReload = false;            // --debug-reload (on a project copy): Lua reload events and the status bar
     bool debugHotReload = false;         // --debug-hotreload (on a project copy with Spinner.cs): C# hot reload in Play
+    bool debugScriptsUi = false;         // --debug-scripts-ui (on a project copy): Create > Script > C# / C++, undo
     bool debugCppHotReload = false;      // --debug-cpp-hotreload (on a C++ module project copy): hot reload in Play
     bool debugCpp = false;               // --debug-cpp (on a C++ module project copy): build, Play, errors
     bool debugCSharp = false;            // --debug-csharp (on a project copy with a Spinner.cs): build, Play, errors
@@ -193,6 +194,8 @@ private:
     void debugHotReload(u64 frame);
     void debugCpp(u64 frame);
     void debugCppHotReload(u64 frame);
+    void debugScriptsUi(u64 frame);
+    int m_debugUiStage = 0;
     int m_debugCppStage = 0;
     struct DebugHotReload {
         int stage = 0;
@@ -318,6 +321,10 @@ private:
     std::filesystem::file_time_type m_cppAttempt{}; // Source/ as of the last build attempt
     scripting::ScriptSystem::SourceLoader scriptLoader();
     std::string createScriptAsset(const std::string& name);
+    // ScriptTemplates.cpp (D-062): a new script from a template; returns its class name ("" on failure).
+    std::string createCSharpScript(const std::string& name, const std::string& folder);
+    std::string createCppBehaviour(const std::string& name);
+    void createScriptForSelection(bool csharp);
     bool m_stepRequested = false;
     std::string m_scenePath;                  // absolute path of the open scene file ("" = never saved)
     std::function<void()> m_afterDiscard;     // waiting for the "Save changes?" answer

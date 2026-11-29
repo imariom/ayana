@@ -1545,3 +1545,32 @@ builds on it:
     also reports the longest frame while building.
 * **Not covered:** a crash inside module code (a bad pointer) still takes the editor down. Isolating it
   would need a separate process. Breakpoints in reloaded code are step 15.
+
+## D-062 Editor UI for C# and C++ scripts (2026-11-29, M3 step 13)
+
+* **Templates** (`editor/app/ScriptTemplates.cpp`):
+  * **C#:** a `Behaviour` with a `Speed` property, `OnStart` printing and an empty `OnUpdate`, in
+    `Assets/Scripts/` or the Assets panel's current folder.
+  * **C++:** a `Behaviour` with a `speed` property, registered with `AYANA_BEHAVIOUR`, in `Source/`.
+    The first one also writes the project's `Source/CMakeLists.txt` (`find_package(AyanaModule)` +
+    `ayana_add_module(Game)`).
+* **Names** are the selected object's name as a PascalCase identifier ("Coin (1)" → `Coin1`), else
+  `NewScript` / `NewBehaviour`, made unique with 2, 3, …. A C# file's class has the file's name, which the
+  Hierarchy drop relies on (D-057).
+* **Where:**
+  * Create > Script > C# Script / C++ Behaviour, no longer placeholders (D-026), creates the file and
+    attaches the component to the selected object.
+  * The Assets menu has Create C# Script, Create C++ Behaviour and Show C++ Source.
+  * The Assets panel's right-click menu has New C# Script and New C++ Behaviour.
+  * An empty C# or C++ Script component has a "New Script" button in the Inspector, like Lua's.
+* **Every creation is one undo step,** files included (`recordCreated`, D-052). Undoing the first C++
+  Behaviour also removes the module's CMakeLists. When a project no longer has a module (deleted or undone),
+  the rescan unloads it and clears the C++ class list.
+* **A new script builds right away:** C# through the asset refresh, C++ through `startCppBuild`. The
+  Inspector shows the class as "(not found)" for the second or so until the build lands.
+* **Still for later:** Attach Debugger (step 15); Shader (Slang) and the other non-M3 placeholders.
+* **Test:** `--debug-scripts-ui` on a copy of the Sandbox:
+  * Create > Script > C# Script on Coin (1): the file, the component, the background build, the class.
+  * Then C++ Behaviour: CMakeLists, `.cpp`, the background module build, the class.
+  * One undo removes the whole C++ step.
+  * Play runs the C# template ("Coin (1) started").
