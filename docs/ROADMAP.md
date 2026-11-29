@@ -58,6 +58,8 @@ Summary, verification and known limitations: [milestones/M2.md](milestones/M2.md
 
 ## M3: C# and C++ hot reload
 
+Plan: D-049.
+
 * C# scripting by hosting .NET through **hostfxr** on desktop. **NativeAOT** builds for consoles and iOS.
 * C++ gameplay modules as hot-reloadable shared libraries.
 * A **binding generator**: the C#, Lua and C++ bindings come from one reflection manifest (readiness item a).

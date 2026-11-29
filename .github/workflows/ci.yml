@@ -18,6 +18,9 @@ jobs:
         with:
           path: .cache/cpm
           key: cpm-macos-${{ hashFiles('cmake/Dependencies.cmake', 'cmake/patches/**') }}
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          global-json-file: global.json
       - name: Install Ninja
         run: brew install ninja
       - name: Configure
@@ -40,6 +43,9 @@ jobs:
         with:
           path: .cache/cpm
           key: cpm-linux-${{ hashFiles('cmake/Dependencies.cmake', 'cmake/patches/**') }}
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          global-json-file: global.json
       # The same packages as tools/linux/Dockerfile (run that locally to reproduce).
       - name: Install tools and libraries
         run: |
@@ -77,6 +83,9 @@ jobs:
         with:
           path: .cache/cpm
           key: cpm-windows-${{ hashFiles('cmake/Dependencies.cmake', 'cmake/patches/**') }}
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          global-json-file: global.json
       - uses: ilammy/msvc-dev-cmd@v1.13.0
       - name: Configure
         run: cmake --preset windows-debug -DAYANA_WARNINGS_AS_ERRORS=ON

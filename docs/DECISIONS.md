@@ -923,3 +923,61 @@ Interpretations made here:
   member functions today.
 * **Headless mode.** "Deterministic" means a fixed timestep for scripts, scene and physics; a seeded random
   generator; and a simulated `time()`. It does not mean identical results across CPUs or compilers.
+
+## D-049 M3 plan and choices (2026-11-29, agreed with the project owner)
+
+M3 ("C# and C++ hot reload") in 17 steps. The M3-B readiness work (D-048) comes first, because the rest
+builds on it:
+0. setup
+1. structured diagnostics and clickable Console rows (e), plus the two hard-coded colors from the audit
+2. the editor event bus (f)
+3. grouped and file undo (c)
+4. the reflection manifest (a)
+5. the binding generator and generated stubs (b)
+6. the headless playtest player (d)
+7. .NET hosting
+8. C# scripting
+9. C# hot reload
+10. the NativeAOT player
+11. C++ modules
+12. C++ hot reload
+13. editor UI for scripts
+14. the C# 2D platformer template
+15. Attach Debugger
+16. docs
+
+* **.NET 11** (SDK `11.0.100`, MIT), pinned in `global.json`. It's the latest stable release (2026-11-10) and
+  is supported to 2028-11-14, as long as .NET 10 LTS.
+  * `rollForward: latestPatch` lets a machine with a newer 11.0.1xx patch build. CI installs exactly the
+    pinned version (`actions/setup-dotnet` reads `global.json`).
+  * Developers install it with Microsoft's `dotnet-install.sh` into `~/.dotnet`, with no system-wide
+    install. The Linux Dockerfile installs the same version.
+* **.NET is optional at build time.** `cmake/DotNet.cmake` finds `dotnet` (from `DOTNET_ROOT`, `~/.dotnet`,
+  the standard locations or `PATH`) and the SDK's native hosting pack for the host's runtime identifier. It
+  turns on `AYANA_ENABLE_DOTNET` when both are found. Without them the engine, editor and player build
+  without C#.
+* **One C ABI for native and managed scripts.**
+  * A generated function table (`AyanaApi`) is the only way C# (`delegate* unmanaged` pointers) and C++
+    gameplay modules call the engine.
+  * Modules link no engine libraries, so nothing depends on symbols from the editor or the player. This
+    also avoids duplicated statics and ECS template instances across library boundaries.
+* **Script model:** behaviour classes per entity, like Lua (`Ayana.Behaviour` in C#, `ayana::Behaviour` in
+  C++).
+  * `CSharpScript` and `NativeScript` components reuse `ScriptProperty` (D-035) for values edited in the
+    Inspector.
+  * Script state lives in the script runtime. Modules don't define ECS component types in M3.
+* **C# hot reload:**
+  * The game assembly is loaded from bytes into a collectible `AssemblyLoadContext`.
+  * On reload, fields are carried over by name. Static fields reset.
+  * The editor builds with `dotnet build` in the background. If warm rebuilds are slow, compiling with
+    Roslyn in the hosted process is the follow-up.
+  * A Roslyn source generator lists the scripts and their fields, so JIT and NativeAOT share one code path
+    with no runtime reflection.
+* **NativeAOT** for the player: one shared library that exports `ayana_managed_init`. It is verified on
+  macOS and in Linux CI; iOS and console packaging is M5.
+* **C++ hot reload:**
+  * The editor builds a project's `Source/` folder with CMake and a staged module SDK.
+  * Each build is loaded under a unique file name.
+  * State is carried over through reflection. Module types register as dynamic registry types and are
+    removed before unloading.
+* **Attach Debugger:** the editor writes IDE attach configurations. It never ships a debugger.

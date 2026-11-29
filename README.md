@@ -32,6 +32,12 @@ dependencies into `.cache/cpm`).
 * **Windows** (Vulkan): Visual Studio 2022+ (MSVC) and a GPU driver with Vulkan 1.3. Configure from a
   Developer Command Prompt so CMake finds `cl.exe`.
 
+**Optional, for C# scripting (M3):** the .NET SDK version in [global.json](global.json), currently 11.0.100.
+Install it without admin rights with Microsoft's script:
+`curl -fsSL https://dot.net/v1/dotnet-install.sh | bash -s -- --version 11.0.100`. It goes into `~/.dotnet`,
+where CMake finds it. Without the SDK, everything else builds, and configure prints "C# scripting OFF"
+(D-049).
+
 ## Build and run
 
 ```sh

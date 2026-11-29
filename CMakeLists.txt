@@ -47,6 +47,7 @@ include(Modules)
 include(Dependencies)
 include(Shaders)
 include(Reflection)
+include(DotNet)
 
 if(AYANA_BUILD_TESTS)
     enable_testing()
