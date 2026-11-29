@@ -10,7 +10,8 @@ namespace ayana::editor {
 struct Fonts {
     ImFont* regular = nullptr;    // Inter 400: rows, labels
     ImFont* medium = nullptr;     // Inter 500: captions
-    ImFont* semibold = nullptr;   // Inter 600: titles, active tabs, buttons
+    ImFont* semibold = nullptr;   // Inter 600: titles, tabs, buttons
+    ImFont* bold = nullptr;       // Inter 700: the active tab
     ImFont* mono = nullptr;       // JetBrains Mono 400: numbers, logs, key caps
     ImFont* monoMedium = nullptr; // JetBrains Mono 500
     ImFont* heading = nullptr;    // Space Grotesk 700: headings, logo

@@ -53,6 +53,10 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
 
         float tabsEnd = bar->BarRect.Min.x;
         bool wantsAddButton = false;
+        // Dividers between stacked tabs (D-069): a hairline in the gap between two neighbours, left out next to
+        // the selected tab, which has its own outline.
+        float prevRight = -1.0f;
+        bool prevSelected = false;
         for (const ImGuiTabItem& tab : bar->Tabs) {
             Panel* panel = findPanel(panels, tab.Window);
             if (!panel || tab.Width <= 0.0f) continue;
@@ -66,6 +70,12 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
             if (x0 > r.Max.x) continue;
             const ImVec2 tMin{x0, headerBottom - m.tabHeight};
             const ImVec2 tMax{x1, headerBottom};
+            if (prevRight >= 0.0f && !selected && !prevSelected) {
+                const float dx = IM_ROUND((prevRight + x0) * 0.5f) + 0.5f;
+                dl->AddLine({dx, tMin.y + 8.0f}, {dx, tMax.y - 7.0f}, c.borderControl.u32(), 1.0f);
+            }
+            prevRight = x1;
+            prevSelected = selected;
             const bool hover = headerHoverable && !dragging && ImRect(tMin, tMax).Contains(mouse);
             const ImU32 tabBg = selected ? c.bgTabActive.u32() : c.bgHover.u32();
             if (selected) {
@@ -82,30 +92,23 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
 
             const float cy = (tMin.y + tMax.y) * 0.5f;
             float x = x0 + tabs::kLeftPad;
-            if (selected) {
-                ui::drawIcon(dl, icons::kGripVertical, {x + m.gripWidth * 0.5f, cy}, m.gripWidth + 1.0f,
-                             c.iconGrip.u32());
-                x += m.gripWidth + tabs::kGripGap;
-            }
             ui::drawIcon(dl, panel->icon(), {x + m.iconSize * 0.5f, cy}, m.iconSize,
                          selected ? panel->iconColor() : c.textMuted.u32());
             x += m.iconSize + tabs::kIconGap;
-            ImFont* font = selected ? fonts().semibold : fonts().regular;
+            ImFont* font = selected ? fonts().bold : fonts().semibold; // D-069
             const float fs = m.fontUi + 0.5f;
             const ImVec2 ts = ui::textSize(font, fs, panel->title());
             const ImU32 textCol = selected ? c.textPrimary.u32() : (hover ? c.textSecondary.u32() : c.textMuted.u32());
             ui::drawText(dl, font, fs, {x, IM_ROUND(cy - ts.y * 0.5f)}, textCol, panel->title());
 
-            // Close button: always on the active tab, on hover for inactive ones
-            // (ImGui handles the click; its own glyph is invisible).
-            if (selected || hover) {
+            // Close button on every tab (D-069); ImGui handles the click, its own glyph is invisible.
+            {
                 const ImVec2 xc{x1 - tabs::closeCenterFromRight(), cy};
                 const ImRect hit({xc.x - 9.0f, xc.y - 9.0f}, {xc.x + 9.0f, xc.y + 9.0f});
-                const bool hot = headerHoverable && hit.Contains(mouse);
-                if (!selected) // fade the end of the title under the button
-                    dl->AddRectFilled({xc.x - 11.0f, tMin.y + 4.0f}, {xc.x + 9.0f, tMax.y - 4.0f}, tabBg, m.radiusSmall);
+                const bool hot = headerHoverable && !dragging && hit.Contains(mouse);
                 if (hot) dl->AddRectFilled(hit.Min, hit.Max, c.bgHover.u32(), m.radiusSmall);
-                ui::drawIcon(dl, icons::kX, xc, m.iconSize - 1.0f, hot ? c.textPrimary.u32() : c.textFaint.u32());
+                ui::drawIcon(dl, icons::kX, xc, m.iconSize - 1.0f,
+                             hot ? c.textPrimary.u32() : selected ? c.textMuted.u32() : c.textFaint.u32());
             }
         }
 

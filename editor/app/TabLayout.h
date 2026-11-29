@@ -13,22 +13,16 @@ namespace ayana::editor::tabs {
 inline constexpr float kFramePaddingX = 6.0f; // pushed while dock tab bars update
 inline constexpr float kInnerSpacingX = 4.0f; // also the gap between tabs
 inline constexpr float kLeftPad = 9.0f;
-inline constexpr float kGripGap = 6.0f;
 inline constexpr float kIconGap = 8.0f;
-inline constexpr float kCloseGap = 8.0f; // title -> close button (selected tab)
-inline constexpr float kRightPadUnselected = 9.0f;
+inline constexpr float kCloseGap = 8.0f; // title -> close button
 
 inline float closeSize() { return metrics().fontUi; }
 inline float imguiOverhead() { return 2.0f * kFramePaddingX + kInnerSpacingX + closeSize(); }
 
-// Full tab width wanted for a title of width `titleW`.
-inline float selectedWidth(float titleW) {
-    const ThemeMetrics& m = metrics();
-    return kLeftPad + m.gripWidth + kGripGap + m.iconSize + kIconGap + titleW + kCloseGap + closeSize() +
-           kFramePaddingX;
-}
-inline float unselectedWidth(float titleW) {
-    return kLeftPad + metrics().iconSize + kIconGap + titleW + kRightPadUnselected;
+// Full tab width wanted for a title of width `titleW`: [icon] [title] [x] (D-069). Every tab shows its close
+// button, selected or not.
+inline float tabWidth(float titleW) {
+    return kLeftPad + metrics().iconSize + kIconGap + titleW + kCloseGap + closeSize() + kFramePaddingX;
 }
 // Center x of ImGui's close button relative to the tab's right edge.
 inline float closeCenterFromRight() { return kFramePaddingX + closeSize() * 0.5f; }

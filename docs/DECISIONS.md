@@ -1716,3 +1716,21 @@ submenus and closing; ImGui's own drawing of the row is made invisible and the r
 sites use them (Hierarchy, Assets, FileSystem, Inspector, Scene view chips, top bar, Project Hub, Add Tab), so a
 new menu gets the style by using `ui::`. Icon-button and panel-header tooltips no longer draw over an open menu.
 `--debug-menus` opens the Hierarchy's context menu and a submenu for screenshots.
+
+## D-069 Panel tabs: icon, title, close; 2px corners (2026-11-30, the owner's change)
+
+Every dock tab is now [icon] [title] [×]:
+
+* **Every tab shows its close button,** not only the selected one or the hovered one, and ImGui's close hit
+  area is active on every tab (`TabCloseButtonMinWidthUnselected = -1`). Unselected tabs draw the × in
+  `text.faint`, the selected one in `text.muted`; both brighten on hover.
+* **No six-dot grip** before the icon, on docked tabs and floating windows' titles: the whole tab is the drag
+  handle, as in other editors.
+* **Tab corners are 2px** (`radiusTab`; STYLE.md had 6).
+* All tabs use one width formula (`tabs::tabWidth`); the title's font decides the rest.
+* **Titles:** Inter SemiBold on inactive tabs, Inter **Bold** on the active one. Inter Bold is vendored from the
+  same Inter 4.1 release as the other weights (archive checksum unchanged; OFL, D-003).
+* **Dividers:** a 1px vertical hairline (`border.control`) between neighbouring tabs, left out next to the
+  active tab (which has its own outline), so stacked panels read as separate tabs.
+
+STYLE.md's tab rules are updated to match.

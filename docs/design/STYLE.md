@@ -182,7 +182,7 @@ rounder than 6px.
 
 - Base unit 4px. Common steps: 3, 4, 6, 8, 10, 12, 16, 24.
 - **Gap between panels:** 6px. Outer window padding: 6px (sides and bottom).
-- **Corner radius (maximum 6px):** panels 6 · tabs 6 (top corners) · buttons 6 · menus, dialogs and tag
+- **Corner radius (maximum 6px):** panels 6 · tabs 2 (top corners, D-069) · buttons 6 · menus, dialogs and tag
   pills 6 · inputs 5 · chips/key caps 4 · small elements (checkboxes, progress bars, small hover
   backgrounds) 3.
 - **Heights:** top bar 40px (28px controls) · status bar 30px · panel header 36px ·
@@ -264,10 +264,12 @@ Right: panel actions, in this order: view toggles (grid/list) → ⋮ more → m
 × close panel.
 
 **Tab.** 30px, sits on the bottom edge of the strip. Active: `bg.tab.active`,
-rounded top corners, subtle 1px top/side highlight, `text.primary` 600. Content:
-six-dot grip (11px, `icon.grip`) · type icon (14px) · title · × (18px hit area,
-`text.faint`, brightens on hover). Inactive tabs: flat, `text.muted`, icon +
-title; show × on hover. Cursor: grab. Dragging shows docking drop targets.
+2px top corners, subtle 1px top/side highlight, `text.primary` 700. Content:
+type icon (14px) · title · × (18px hit area, `text.muted`, brightens on hover). Inactive tabs: flat,
+`text.muted`, icon + title + × (`text.faint`). Every tab shows its ×; there is no grip: the whole tab is the
+drag handle (owner's change, D-069). Titles are Inter 600 (inactive) and 700 (active); neighbouring tabs are
+separated by a 1px vertical hairline (`border.control`), except next to the active tab. Dragging shows
+docking drop targets.
 
 **Buttons.**
 - Primary (one per screen): `accent` fill, white 600 text, radius 6.

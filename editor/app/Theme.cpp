@@ -263,8 +263,8 @@ void applyImGuiStyle(const Theme& t) {
     s.TabRounding = m.radiusTab;
 
     s.WindowMenuButtonPosition = ImGuiDir_None;
-    s.TabCloseButtonMinWidthSelected = -1.0f; // always visible on the active tab
-    s.TabCloseButtonMinWidthUnselected = 0.0f; // on hover for inactive tabs
+    s.TabCloseButtonMinWidthSelected = -1.0f; // every tab's close button is always clickable (D-069)
+    s.TabCloseButtonMinWidthUnselected = -1.0f;
     s.SeparatorTextBorderSize = 1.0f;
     s.SelectableTextAlign = {0.0f, 0.5f};
     s.DisabledAlpha = 0.4f; // STYLE.md section 7

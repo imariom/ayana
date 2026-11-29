@@ -110,7 +110,7 @@ struct ThemeMetrics {
     float gripWidth = 11.0f;
     // Radii (maximum 6 pt)
     float radiusPanel = 6.0f;
-    float radiusTab = 6.0f;
+    float radiusTab = 2.0f; // D-069 (STYLE.md had 6)
     float radiusButton = 6.0f;
     float radiusInput = 5.0f;
     float radiusChip = 4.0f;
