@@ -1,5 +1,8 @@
 # M3 readiness audit (M0 to M2)
 
+> **Closed at the end of M3:** every item below that was Partial or Missing is done. See
+> [M3.md](M3.md#m3-b-readiness) for each item's implementation and tests.
+
 Audited on 2026-11-29 at commit `2133fe2`, by reading the code. It checks what M3 and M3-B
 ([ROADMAP.md](../ROADMAP.md), readiness items a to g; D-043 to D-048) can build on, and what M3 has to fix
 first.

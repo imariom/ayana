@@ -53,6 +53,13 @@ if(TARGET ayana-player)
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/playtest/test_playtest.py
                 $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR}/samples/Sandbox)
     set_tests_properties(playtest PROPERTIES TIMEOUT 300)
+    # docs/api/csharp.md is generated from the manifest (M3 step 16): fails with the command to run when it's stale.
+    if(DEFINED AYANA_MANIFEST)
+        add_test(NAME csharp_api_docs
+            COMMAND Python3::Interpreter ${PROJECT_SOURCE_DIR}/tools/bindgen/ayana_apidocs.py
+                    --manifest ${AYANA_MANIFEST} --behaviour ${PROJECT_SOURCE_DIR}/managed/Ayana.Engine/Behaviour.cs
+                    --check ${PROJECT_SOURCE_DIR}/docs/api/csharp.md)
+    endif()
     # Run > Wait for Debugger's player side (D-064): the timeout, and detection under lldb / gdb where installed.
     add_test(NAME debugger_wait
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/playtest/test_debugger_wait.py

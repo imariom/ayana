@@ -81,6 +81,7 @@ bool EditorApp::applyCSharpBuild(const dotnet::BuildResult& r) {
     m_ctx.csharpClasses.clear();
     for (const dotnet::ScriptClass& c : m_csharp->classes()) m_ctx.csharpClasses.push_back({c.name, c.properties});
     m_ctx.csharpStatus = m_ctx.csharpClasses.empty() ? "No classes deriving from Ayana.Behaviour" : "";
+    writeProjectManifest();
     e.state = ScriptReloadEvent::State::Reloaded;
     m_bus.publish(e);
     if (m_ctx.playing)

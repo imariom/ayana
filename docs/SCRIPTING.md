@@ -252,6 +252,9 @@ public class Spinner : Behaviour
 
 * **Callbacks:** `OnStart`, `OnUpdate(float dt)`, `OnTriggerEnter` / `OnTriggerExit`, `OnCollisionEnter` /
   `OnCollisionExit`. They run in the same frame order as Lua's, after the Lua callbacks.
+* **The full API reference** is [api/csharp.md](api/csharp.md), generated from the manifest (every class,
+  property and method with its doc comment). In an IDE the same comments show on hover, from
+  `Ayana.Engine.xml` next to the referenced `Ayana.Engine.dll`.
 * **The API** is generated from the same manifest as Lua's (D-054):
   * `Entity` properties and methods (`Position`, `Rotation`, `Velocity`, `Play`, `Destroy`, …);
   * every component as a typed struct (`Entity.SpriteRenderer?.Fps`);
@@ -264,7 +267,9 @@ public class Spinner : Behaviour
   Compile errors appear in the Console and the status bar, and Play doesn't start until they're fixed.
 * **Building:** the editor builds `Assets/**/*.cs` into `Library/ScriptAssemblies/Game.dll` when the
   project opens, when a `.cs` file changes, and before Play (Run > Compile C# Scripts forces it). For an IDE,
-  open `Library/Game/Game.csproj`.
+  use **Assets > Open C# Project**: it writes `Library/Game/Game.csproj` and opens it in the script editor from
+  Preferences > External Tools (VS Code-style editors get the project folder). The file is regenerated on every
+  build, so don't edit it.
   * Saving a `.cs` file builds in the background; the editor keeps running. **While playing, the new code is
     hot-reloaded:**
     * every script keeps its fields by name (enums by name);
@@ -281,6 +286,13 @@ public class Spinner : Behaviour
     is up to date, else the hosted runtime.
   * Under NativeAOT there's no hot reload, and exceptions report the script's class rather than a file and
     line. Verified on macOS and Linux; Windows and consoles come with packaging (M5).
+
+# The project manifest
+
+The editor writes `Library/ayana-manifest.json` whenever the C# game code or the C++ module loads or
+hot-reloads: the engine's reflection manifest (types, components, the script API with doc comments) plus the
+game code's script classes and their properties, by language (D-053, readiness item a). Tools read it; it's a
+per-machine cache, like the rest of `Library/`.
 
 # C++ gameplay modules (M3)
 

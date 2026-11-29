@@ -4,17 +4,21 @@ Ayana is a 2D/3D game engine and editor written in C++20. Long-term targets are 
 macOS, consoles, iOS, Android and the Web. It renders with Metal (macOS) and Vulkan (Linux, Windows, and macOS
 through MoltenVK for development).
 
-The engine is at the end of milestone **M2**:
+The engine is at the end of milestone **M3**:
 * **From M1:** you can build and play a small 2D game in the editor (tilemaps, sprites, 2D physics, Lua
   scripts, sound), save it as a scene, and run it in the standalone player.
-* **New in M2:**
-  * The editor runs on macOS, Linux and Windows.
-  * Scenes live on an ECS with generated reflection.
-  * Prefabs, an undo history, a Project Hub, a command palette, Preferences and collision layers.
+* **From M2:** the editor runs on macOS, Linux and Windows; scenes live on an ECS with generated reflection;
+  prefabs, an undo history, a Project Hub, a command palette, Preferences and collision layers.
+* **New in M3:**
+  * Gameplay code in **C#** (.NET 11, hot reload while playing, NativeAOT for the player) and **C++** (gameplay
+    modules, hot reload while playing), next to Lua. One API for all three, generated from the reflection
+    manifest.
+  * A C# version of the 2D platformer template, Attach Debugger, clickable compile errors, grouped and
+    file-level undo, and a deterministic headless playtest mode.
 
 3D is limited to static meshes and glTF models with simple lighting (full 3D is M4). See
-[docs/milestones/M2.md](docs/milestones/M2.md) and [docs/milestones/M1.md](docs/milestones/M1.md) for everything
-the milestones contain.
+[docs/milestones/M3.md](docs/milestones/M3.md), [docs/milestones/M2.md](docs/milestones/M2.md) and
+[docs/milestones/M1.md](docs/milestones/M1.md) for everything the milestones contain.
 
 ![Ayana editor](docs/design/mockups/dark/01-main-editor.png)
 *Target design (mockup). Run the editor to see the current state.*
@@ -67,7 +71,8 @@ window): `tools/linux/build-and-test.sh`.
   in place.
 
 `Scenes/Showcase3D.scene` shows the 3D side: a PBR cube and sphere and glTF models (File > Open Scene, or
-double-click it in Assets). The scripting API is documented in [docs/SCRIPTING.md](docs/SCRIPTING.md).
+double-click it in Assets). The scripting API is documented in [docs/SCRIPTING.md](docs/SCRIPTING.md); the C#
+API reference is [docs/api/csharp.md](docs/api/csharp.md).
 
 
 The same game in **C#**: the Project Hub's "2D Platformer (C#)" template (`samples/PlatformerCS`) has its gameplay

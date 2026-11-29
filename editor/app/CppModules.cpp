@@ -37,6 +37,7 @@ void EditorApp::refreshCppClasses() {
     for (const scripting::ScriptClass& c : m_cppModule.runtime().classes())
         m_ctx.nativeClasses.push_back({c.name, c.properties});
     m_ctx.nativeStatus = m_ctx.nativeClasses.empty() ? "No classes registered with AYANA_BEHAVIOUR" : "";
+    writeProjectManifest();
 }
 
 bool EditorApp::applyCppBuild(const scripting::BuildResult& r, std::unique_ptr<scripting::NativeModule::Prepared> prepared,

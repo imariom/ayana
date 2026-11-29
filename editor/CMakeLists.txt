@@ -27,6 +27,7 @@ add_executable(ayana-editor
     app/CSharpScripts.cpp
     app/CppModules.cpp
     app/Debugging.cpp
+    app/ProjectManifest.cpp
     app/ScriptTemplates.cpp
     app/Layouts.cpp
     app/ProjectHub.cpp
@@ -56,7 +57,8 @@ endif()
 # The editor opens this project when no --project is given.
 target_compile_definitions(ayana-editor PRIVATE AYANA_DEFAULT_PROJECT="${PROJECT_SOURCE_DIR}/samples/Sandbox"
     AYANA_EDITOR_TEMPLATES="${PROJECT_SOURCE_DIR}/editor/assets/templates" AYANA_DOCS_DIR="${PROJECT_SOURCE_DIR}/docs"
-                                               AYANA_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+                                               AYANA_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
+                                               AYANA_ENGINE_MANIFEST="${AYANA_MANIFEST}")
 ayana_link_backends(ayana-editor)
 ayana_set_warnings(ayana-editor)
 

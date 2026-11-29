@@ -183,6 +183,11 @@ private:
     bool projectHasCpp() const;
     // Run > Attach Debugger (D-064): writes the project's .vscode/launch.json for this process and opens the IDE.
     void attachDebugger();
+    // Assets > Open C# Project: Library/Game/Game.csproj in the script editor (M3 step 16).
+    void openCSharpProject();
+    // <project>/Library/ayana-manifest.json: the engine manifest plus the game code's script classes (D-053).
+    std::string projectManifestJson() const;
+    void writeProjectManifest();
     bool debuggerAttached() const; // native, or managed (C#)
     void startHeldScripts();       // "Wait for debugger": the debugger came (or the wait was turned off)
     void installAssetOps(); // AssetOps.cpp: Import, Rename, Delete, Show in Finder, ... for the panels

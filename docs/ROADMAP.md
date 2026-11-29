@@ -56,34 +56,36 @@ Summary, verification and known limitations: [milestones/M2.md](milestones/M2.md
   LIVE value outlines (mockup 06), model thumbnails, restyled dialogs (D-042). ✅
 * Moved on: the Profiler panel and the rest of mockup 06's Play mode UI (M6).
 
-## M3: C# and C++ hot reload
+## M3: C# and C++ hot reload ✅
 
-Plan: D-049.
+Summary, verification and known limitations: [milestones/M3.md](milestones/M3.md). Plan: D-049.
 
-* C# scripting by hosting .NET through **hostfxr** on desktop. **NativeAOT** builds for consoles and iOS.
-* C++ gameplay modules as hot-reloadable shared libraries.
-* A **binding generator**: the C#, Lua and C++ bindings come from one reflection manifest (readiness item a).
-* A **2D platformer template** written in C#, next to the Lua Sandbox template.
-* Script debugging hooks ("Attach Debugger").
+* C# scripting by hosting .NET through **hostfxr** on desktop (D-056–D-058). **NativeAOT** for the player,
+  verified on macOS and Linux; console and iOS packaging is M5 (D-059). ✅
+* C++ gameplay modules as hot-reloadable shared libraries (D-060, D-061). ✅
+* A **binding generator**: the C#, Lua and C++ bindings come from one reflection manifest (D-053, D-054). ✅
+* A **2D platformer template** written in C#, next to the Lua Sandbox template (D-063). ✅
+* Script debugging hooks: Attach Debugger and Wait for Debugger (D-064). ✅
 
 ### M3-B readiness requirements
 
-M3 is done only when these hold too, because M3-B builds on them (D-048):
+M3 is done only when these hold too, because M3-B builds on them (D-048). **All seven hold** at the end of M3;
+[milestones/M3.md](milestones/M3.md#m3-b-readiness) maps each to its implementation and test.
 
-* **a. One reflection manifest.** One machine-readable reflection manifest (JSON), regenerated at build time
+* ✅ **a. One reflection manifest.** One machine-readable reflection manifest (JSON), regenerated at build time
   and at every hot reload. It lists types, fields, attributes (`[Expose]`, later `[Replicated]`), functions
   and doc comments. The C#, Lua and C++ bindings are generated from it, and so will be M3-B's AI tools,
   language server type definitions and Flow nodes.
-* **b. Generated API stubs as build outputs:** Luau type definitions, C# stubs and C++ headers.
-* **c. Every editor change goes through the command / undo system**, including edits to script components.
+* ✅ **b. Generated API stubs as build outputs:** Luau type definitions, C# stubs and C++ headers.
+* ✅ **c. Every editor change goes through the command / undo system**, including edits to script components.
   Several edits can also be grouped into one named undo step.
-* **d. A headless playtest mode** in `ayana-player`: `--headless --scene X --max-seconds N --report json`.
+* ✅ **d. A headless playtest mode** in `ayana-player`: `--headless --scene X --max-seconds N --report json`.
   It is deterministic (a fixed timestep and a seeded random generator) and time-limited, and its report holds
   the console output and the values of variables the caller asked for.
-* **e. Structured errors.** Compiler and hot-reload errors are records (file, line, column, severity, code,
+* ✅ **e. Structured errors.** Compiler and hot-reload errors are records (file, line, column, severity, code,
   message). The Console shows them, and clicking one opens its location.
-* **f. Hot-reload status events** (Compiling / Reloaded in N ms / Failed), published on an editor event bus.
-* **g. Script assets are plain text files with stable GUIDs** (`.meta` sidecars, D-034), in every scripting
+* ✅ **f. Hot-reload status events** (Compiling / Reloaded in N ms / Failed), published on an editor event bus.
+* ✅ **g. Script assets are plain text files with stable GUIDs** (`.meta` sidecars, D-034), in every scripting
   language.
 
 ## M3-B: AI-assisted creation (editor only)

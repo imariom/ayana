@@ -44,10 +44,10 @@ public abstract class Behaviour
     /// <summary>Two solid colliders stopped touching.</summary>
     public virtual void OnCollisionExit(Entity other) { }
 
-    /// <summary>Shortcuts to the object's commonly used properties.</summary>
+    /// <summary>The object's name (a shortcut for Entity.Name).</summary>
     public string Name { get => Entity.Name; set => Entity.Name = value; }
 
-    /// <inheritdoc cref="Entity.Position"/>
+    /// <summary>The object's position in world space (a shortcut for Entity.Position).</summary>
     public Vector3 Position { get => Entity.Position; set => Entity.Position = value; }
 }
 

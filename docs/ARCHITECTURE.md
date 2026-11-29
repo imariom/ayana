@@ -81,7 +81,12 @@ and renders through the scene's 2D game camera (else its perspective camera) str
   Play-mode systems (physics, scripts) and the panels. Split across `EditorApp.cpp` (frame, rendering,
   Play mode), `TopBar.cpp` (top bar, layouts, panel toggles), `EditorMenus.cpp` (the menu model shared by the
   macOS menu bar and the in-window menus), `SceneFiles.cpp` (New / Open / Save), `AssetOps.cpp` (asset
-  file operations), `ProjectHub.cpp`, `CommandPalette.cpp`, `Preferences.cpp`, `ProjectSettings.cpp`.
+  file operations), `ProjectHub.cpp`, `CommandPalette.cpp`, `Preferences.cpp`, `ProjectSettings.cpp`,
+  `CSharpScripts.cpp` and `CppModules.cpp` (background builds, loads and hot reloads of game code),
+  `ScriptTemplates.cpp` (Create > Script), `Debugging.cpp` (Attach Debugger, Wait for Debugger, Open C#
+  Project) and `ProjectManifest.cpp` (`Library/ayana-manifest.json`).
+* `EventBus` (`engine/core`): typed, main-thread events; background builds post `ScriptReloadEvent`s that the
+  status bar and the Console show (D-051).
 * `Preferences`: the per-user settings (`editor-settings.txt`), applied through `Theme` and the ImGui backend
   (interface scale).
 * `EditorContext`: the state panels share (scene, selection, cameras, viewports, callbacks into the app).
@@ -90,6 +95,37 @@ and renders through the scene's 2D game camera (else its perspective camera) str
 * Panels (`editor/panels`): Hierarchy, Scene (+ `SceneViewTools.cpp`: picking, gizmos, the Rect tool, drops),
   Game, Inspector (+ `InspectorFields.cpp`: fields generated from reflection), Assets, Tile Palette, Console,
   History; Animation and Profiler are placeholders (M4, M6).
+
+## Scripting languages and the C ABI (M3)
+
+```
+                    reflection manifest (tools/reflect → ayana-manifest.json, D-053)
+                                         │  tools/bindgen (D-054)
+        ┌───────────────────┬────────────┴───────┬──────────────────────┬───────────────────────┐
+   Lua bindings        C ABI: AyanaApi       C#: Ayana.Engine.g.cs   C++: ayana/module/Api.g.h   Luau types,
+   (LuaApi.g.cpp)      (ayana_api.h)         (delegate* unmanaged)   (module SDK)                docs/api/csharp.md
+        │                  │  ▲                       │                       │
+   ScriptSystem ──────────►│  └──────── calls ────────┴───────────────────────┘
+   (Luau VM; owns the       │
+    frame order)      BehaviourRuntime (ayana_* protocol, D-060) ── one per language:
+                        • C#: hostfxr + Ayana.Runtime (JIT, collectible AssemblyLoadContext) or a NativeAOT library
+                        • C++: NativeModule (a CMake-built shared library, loaded under a unique name)
+```
+
+* **One API, three languages.** `engine/scripting/include/ayana/scripting/Api.h` declares every script API
+  function once (`AYANA_FUNCTION` on an `api::Context`). The generator turns it and the reflected components
+  into the Lua bindings, the C ABI table and its C# and C++ wrappers. Game code links no engine library: it gets
+  the `AyanaApi` table when it initializes.
+* **Behaviour runtimes** follow the ScriptSystem's lifecycle as listeners (Lua first, then C#, then C++), so
+  every language sees the same frame order, destroy queue and physics callbacks. Their instances live in the
+  runtime, not in ECS pools; their per-object settings are the `CSharpScript` / `NativeScript` components
+  (class name and property overrides, the same `ScriptProperty` storage as `LuaScript`).
+* **Builds and hot reload** run in the editor's background threads: `dotnet build` for C# (D-057, D-058),
+  CMake for C++ (D-061). The main thread only swaps the code and moves the instances' fields across.
+* **The player** loads the same code: the C# game through hostfxr, or a NativeAOT library with no .NET installed
+  (D-059); the C++ module from `Library/Modules`. `--headless` runs a deterministic playtest (D-055).
+* **Tools** read the project manifest the editor writes at every load and reload
+  (`<project>/Library/ayana-manifest.json`: the engine manifest plus the game code's classes).
 
 ## RHI design
 

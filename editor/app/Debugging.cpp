@@ -1,4 +1,4 @@
-// Run > Attach Debugger (M3 step 15, D-064).
+// The external IDE: Run > Attach Debugger (M3 step 15, D-064) and Assets > Open C# Project (M3 step 16).
 //
 // Ayana doesn't ship a debugger: the user's IDE attaches to the editor process (C# game code runs in the
 // editor's hosted .NET runtime, C++ modules are loaded into it). This writes the attach configurations to the
@@ -99,6 +99,31 @@ std::string programOf(const std::string& command) {
 
 } // namespace
 
+// Writes Library/Game/Game.csproj (as a build would) and opens it. VS Code-style editors (a folder is the
+// workspace) get the project root, where the C# extension finds the project; others (Rider, Visual Studio)
+// open the .csproj; without a script editor the system opens it.
+void EditorApp::openCSharpProject() {
+#if AYANA_HAS_DOTNET
+    if (!m_project) return;
+    const fs::path csproj = dotnet::writeGameProject(m_project->root, AYANA_MANAGED_DIR);
+    log::info("C# project: {}", csproj.string());
+    const std::string program = programOf(m_prefs.scriptEditor);
+    if (program.empty()) {
+        if (!m_platform->openUrl("file://" + csproj.string())) m_platform->revealInFileManager(csproj.string());
+        return;
+    }
+    const std::string name = fs::path(program).stem().string();
+    const bool folderEditor = name == "code" || name == "code-insiders" || name == "cursor" || name == "codium";
+    std::string cmd = "\"" + program + "\" \"" + (folderEditor ? m_project->root : csproj).string() + "\"";
+#if defined(_WIN32)
+    cmd = "start \"\" " + cmd;
+#else
+    cmd += " >/dev/null 2>&1 &";
+#endif
+    if (std::system(cmd.c_str()) != 0) log::warn("Couldn't run {}", program);
+#endif
+}
+
 void EditorApp::attachDebugger() {
     if (!m_project) return;
     const u32 pid = currentProcessId();
@@ -156,7 +181,8 @@ namespace ayana::editor {
 
 // --debug-debugger (run it on a copy of a C# project: it writes .vscode/launch.json). Play with Wait for
 // Debugger holds OnStart (no instances, the scene doesn't move); Attach Debugger writes launch.json with this
-// process id; turning the option off (as a debugger attaching would) starts the scripts.
+// process id; Open C# Project writes Game.csproj; turning the option off (as a debugger attaching would) starts
+// the scripts.
 void EditorApp::debugDebugger(u64 frame) {
     const auto instances = [this] {
 #if AYANA_HAS_DOTNET
@@ -177,6 +203,19 @@ void EditorApp::debugDebugger(u64 frame) {
         log::info("debugger: launch.json has this process {} coreclr {}",
                   text.find(std::format("\"processId\": {}", currentProcessId())) != std::string::npos,
                   text.find("\"coreclr\"") != std::string::npos);
+    } else if (frame == 22) {
+        // Assets > Open C# Project, with a harmless "editor" (true) so the run doesn't open an IDE.
+        const fs::path csproj = m_project->root / "Library" / "Game" / "Game.csproj";
+        std::error_code ec;
+        fs::remove(csproj, ec);
+        m_prefs.scriptEditor = "true {file}";
+        openCSharpProject();
+        log::info("debugger: Open C# Project wrote Game.csproj {}", fs::exists(csproj, ec));
+        const std::string manifest = projectManifestJson();
+        log::info("debugger: project manifest on disk {} has Spinner {} and the engine {}",
+                  fs::exists(m_project->root / "Library" / "ayana-manifest.json", ec),
+                  manifest.find("\"class\": \"Spinner\"") != std::string::npos,
+                  manifest.find("\"functions\"") != std::string::npos);
     } else if (frame == 25) {
         m_ctx.waitForDebugger = false; // what an attaching debugger does for the wait
     } else if (frame == 30) {

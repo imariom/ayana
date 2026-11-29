@@ -117,6 +117,7 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
          item("Create Lua Script", {}, [this] { m_ctx.assetOps.newScript({}); }, haveProject),
          item("Create C# Script", {}, [this] { createCSharpScript("NewScript", m_ctx.currentAssetFolder); }, haveProject),
          item("Create C++ Behaviour", {}, [this] { createCppBehaviour("NewBehaviour"); }, haveProject),
+         item("Open C# Project", {}, [this] { openCSharpProject(); }, [this] { return projectHasCSharp(); }),
          item("Show C++ Source", {}, [this] { if (m_project) m_platform->revealInFileManager((m_project->root / "Source").string()); },
               [this] { return projectHasCpp(); }), sep(),
          item(mac ? "Show in Finder" : "Show in Explorer", {},
