@@ -597,8 +597,7 @@ int entityIndex(lua_State* L) {
         else lua_pushnil(L);
         return 1;
     }
-    luaL_error(L, "Entity has no member '%s'", key);
-    return 0;
+    luaL_error(L, "Entity has no member '%s'", key); // doesn't return
 }
 
 int entityNewIndex(lua_State* L) {
