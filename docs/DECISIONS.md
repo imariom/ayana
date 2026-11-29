@@ -1012,3 +1012,38 @@ builds on it:
   `viewport.brush.tint` / `viewport.brush.outline` tokens (Theme.cpp, STYLE.md), with the same values.
 * `--debug-console` logs a Lua error, a C# compiler error and a plain message, then clicks the Lua row and
   logs what it opened. It then hovers the C# row for the screenshot.
+
+## D-051 The editor event bus and the reload status (2026-11-29, M3 step 2, readiness item f)
+
+* **`ayana::EventBus`** (`core/EventBus.h`) is header-only, so it can be tested without the editor. Events are
+  plain structs keyed by their C++ type.
+  * `publish()` delivers synchronously on the owner thread (the editor's main thread), in subscription
+    order.
+  * `post()` can be called from any thread. It queues the event for `dispatchQueued()`, which the editor
+    calls once per frame right after polling platform events. C# and C++ builds will post from their
+    threads.
+  * `subscribe()` returns an RAII `Subscription` that may outlive the bus. Handlers may subscribe or
+    unsubscribe during delivery; the change applies from the next publish.
+* The editor owns one bus (`EditorContext::events`). Its events live in `editor/app/EditorEvents.h`; the
+  first is `ScriptReloadEvent {state: Compiling | Reloaded | Failed, language, files, milliseconds,
+  instances, diagnostics}`.
+* **Lua reloads publish it.** When the asset scan reports changed `.lua` files, the editor:
+  1. publishes Compiling;
+  2. reloads the files in Play mode, or compiles them without running them in edit mode or when no
+     object uses them (`ScriptSystem::checkSyntax`). Syntax errors therefore show up when you save, not
+     at the next Play;
+  3. publishes Reloaded or Failed, with the time taken and the diagnostics.
+* `ScriptSystem::reload()` now returns a `ReloadResult`: how many objects run the file, and the errors from
+  compiling, re-running the file or a first `on_start`. An error raised by several objects is reported
+  once.
+* **Status bar**, after the shader progress:
+  * "Compiling player.lua…"
+  * "player.lua reloaded · 2 ms" (`status.ok` check), shown for 6 s
+  * "player.lua: 1 error" (`status.error`), kept until the next reload. Clicking it opens the first error
+    (D-050).
+
+  The tooltip opens above the bar. It lists the files and whether running objects were reloaded, or the
+  errors.
+* `--debug-reload` runs on a copy of a project, because it writes scripts. It goes through: a new script,
+  a syntax error, a reload in Play mode, a broken and then a restored `player.lua`, then an error left in
+  the status bar for the screenshot. It logs every event.

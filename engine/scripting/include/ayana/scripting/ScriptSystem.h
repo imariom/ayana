@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ayana/core/Diagnostic.h"
 #include "ayana/core/Types.h"
 #include "ayana/scene/PhysicsSystem2D.h"
 #include "ayana/scene/Scene.h"
@@ -9,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace ayana::platform {
 class InputState;
@@ -51,8 +53,17 @@ public:
     void update(float dt);
     // Calls trigger / collision callbacks for the last physics step.
     void dispatchPhysicsEvents();
+    // What a reload did: how many objects run the file, and the errors it raised (compile errors, and
+    // runtime errors from re-running the file or a first on_start). Errors are logged as well.
+    struct ReloadResult {
+        usize instances = 0;
+        std::vector<Diagnostic> diagnostics;
+        bool ok() const { return diagnostics.empty(); }
+    };
     // Reloads a changed script file in every instance that uses it (state kept).
-    void reload(const std::string& path);
+    ReloadResult reload(const std::string& path);
+    // Compiles `source` without running it: the syntax error, if any, located in `path`.
+    static std::optional<Diagnostic> checkSyntax(const std::string& path, std::string_view source);
     // Reloads every script file in use.
     void reloadAll();
 

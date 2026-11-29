@@ -33,6 +33,9 @@ function on_collision_exit(self, other) end
 * An error is logged with file and line, and that script **pauses until the file changes**. In the editor's
   Console the row shows the location (`player.lua:12`); click it to open the script at that line in your
   script editor (Preferences > External Tools, e.g. `code -g {file}:{line}:{col}`).
+* Saving a script shows its status at the bottom of the editor: "player.lua reloaded · 2 ms", or
+  "player.lua: 1 error" (click it to open the error). Outside Play mode the file is compiled, not run, so
+  syntax errors appear as soon as you save.
 * Every call has a **1 second budget**; an endless loop is stopped with an error instead of freezing.
 
 ## The API

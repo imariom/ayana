@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EditorContext.h"
+#include "EditorEvents.h"
 
 #include <imgui_internal.h>
 #include "ImGuiBackend.h"
@@ -73,6 +74,7 @@ struct EditorOptions {
     bool debugEdit = false;              // --debug-edit: scripted picking, gizmo drags, undo, edit commands
     bool debugPlatformer = false;        // --debug-platformer: play Main.scene with scripted input and Lua checks
     bool debugAssets = false;            // --debug-assets: new folder, rename, new scene, open (use a project copy)
+    bool debugReload = false;            // --debug-reload (on a project copy): Lua reload events and the status bar
     bool debugConsole = false;           // --debug-console: clickable diagnostics in the Console (M3 step 1)
     bool debugPalette = false;           // --debug-palette: searches, runs a command, stays open (screenshots)
     bool debugPrefab = false;            // --debug-prefab: apply, revert, create, instantiate (use a project copy)
@@ -148,6 +150,9 @@ private:
                               const std::filesystem::path& location);
     void pollAssets(f32 dt);
     void applyAssetChanges(const std::vector<assets::AssetChange>& changes); // reload caches, scripts, audio
+    // Lua files that changed: reloaded in Play mode, syntax-checked otherwise; publishes ScriptReloadEvents.
+    void reloadLuaScripts(const std::vector<std::string>& paths);
+    void drawReloadStatus(float& x, float cy);
     void installAssetOps(); // AssetOps.cpp: Import, Rename, Delete, Show in Finder, ... for the panels
     void logDockSizes() const;
     void debugDragSplitter(u64 frame);
@@ -156,6 +161,14 @@ private:
     void debugPrefab(u64 frame);
     void debugPalette(u64 frame);
     void debugConsole(u64 frame);
+    void debugReload(u64 frame);
+    struct DebugReload {
+        int stage = 0;
+        bool done = false; // the current stage's Reloaded / Failed event arrived
+        ScriptReloadEvent last;
+        std::string playerSource;
+        EventBus::Subscription subscription;
+    } m_debugReloadState;
     void debugHub(u64 frame);
     void debugLayouts(u64 frame);
     void debugSceneIo(u64 frame);
@@ -286,6 +299,12 @@ private:
     bool m_searchActivated = false;  // for --debug-click-search
 
     GitStatus m_git;
+    // Editor events (D-051) and the status bar's view of the last script reload.
+    EventBus m_bus;
+    EventBus::Subscription m_reloadSubscription;
+    ScriptReloadEvent m_reloadStatus;
+    bool m_hasReloadStatus = false;
+    double m_reloadStatusTime = 0.0; // ImGui time it arrived
     std::string m_settingsDir;
     std::string m_iniPath;
     bool m_running = true;

@@ -16,7 +16,7 @@ the modules to its left, so CMake rejects any dependency that points the wrong w
 
 | Module | Path | Responsibility | May use |
 |---|---|---|---|
-| core | `engine/core` | Types, asserts, `Guid`, logger + ring buffer, structured diagnostics (`Diagnostic`, compiler / Lua error parsers), linear arena, job system, time, profiling macros | C++ standard library only |
+| core | `engine/core` | Types, asserts, `Guid`, logger + ring buffer, structured diagnostics (`Diagnostic`, compiler / Lua error parsers), `EventBus`, linear arena, job system, time, profiling macros | C++ standard library only |
 | reflect | `engine/reflect` | `Registry` of reflected types (fields, attributes, enums, ECS component ops), filled by code generated from annotated headers (`tools/reflect`) | core, math, ecs |
 | ecs | `engine/ecs` | `World`: entities (index + generation handles, a `Guid` each), sparse-set component pools, views; copyable | core |
 | math | `engine/math` | `vec2/3/4`, `quat`, `mat4` (column-major, reverse-Z projection) | core |

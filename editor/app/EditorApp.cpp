@@ -82,6 +82,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-prefab") o.debugPrefab = true;
         else if (a == "--debug-palette") o.debugPalette = true;
         else if (a == "--debug-console") o.debugConsole = true;
+        else if (a == "--debug-reload") o.debugReload = true;
         else if (a == "--debug-assets") o.debugAssets = true;
         else if (a == "--debug-platformer") o.debugPlatformer = true;
         else if (a == "--debug-topbar-level") o.debugTopBarLevel = std::atoi(next());
@@ -103,7 +104,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
     // user's settings: their clicks and output must not depend on (or change) them.
     const bool scripted = o.debugFloating || o.debugClickSearch || o.debugPaint || o.debugDragSplitter ||
                           o.debugDockSizes || o.debugPlay || o.debugEdit || o.debugPlatformer || o.debugAssets ||
-                          o.debugSceneIo || o.debugPrefab || o.debugPalette || o.debugConsole || !o.debugHubDir.empty() || o.debugLayouts || !o.debugChromePath.empty();
+                          o.debugSceneIo || o.debugPrefab || o.debugPalette || o.debugConsole || o.debugReload || !o.debugHubDir.empty() || o.debugLayouts || !o.debugChromePath.empty();
     if (!o.screenshotPath.empty() || scripted) o.defaultLayout = true;
     return o;
 }
@@ -248,6 +249,12 @@ bool EditorApp::init() {
     m_ctx.requestQuit = [this] { requestQuit(); };
     m_ctx.openSceneAsset = [this](const std::string& asset) { openScene(m_assets.absolutePath(asset).string()); };
     m_ctx.openDiagnostic = [this](const Diagnostic& d) { openDiagnostic(d); };
+    m_ctx.events = &m_bus;
+    m_reloadSubscription = m_bus.subscribe<ScriptReloadEvent>([this](const ScriptReloadEvent& e) {
+        m_reloadStatus = e;
+        m_hasReloadStatus = true;
+        m_reloadStatusTime = ImGui::GetCurrentContext() ? ImGui::GetTime() : 0.0;
+    });
     installAssetOps();
     for (const scene::EntityId e : m_scene.all())
         if (m_scene.has<scene::MeshRenderer>(e)) {
@@ -496,11 +503,39 @@ void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& change
                 if (it->second.texture) m_device->destroy(it->second.texture);
                 m_ctx.modelThumbnails.erase(it);
             }
+    std::vector<std::string> scripts;
     for (const assets::AssetChange& c : changes)
         if (c.type == assets::AssetType::Script && c.kind != assets::AssetChange::Kind::Removed &&
             c.kind != assets::AssetChange::Kind::Moved)
-            m_scripts.reload(c.path);
+            scripts.push_back(c.path);
         else if (c.type == assets::AssetType::Audio) m_audio.invalidate(c.path);
+    reloadLuaScripts(scripts);
+}
+
+void EditorApp::reloadLuaScripts(const std::vector<std::string>& paths) {
+    if (paths.empty()) return;
+    ScriptReloadEvent e;
+    e.language = "Lua";
+    e.files = paths;
+    m_bus.publish(e);
+    const auto start = std::chrono::steady_clock::now();
+    const scripting::ScriptSystem::SourceLoader load = scriptLoader();
+    for (const std::string& path : paths) {
+        scripting::ScriptSystem::ReloadResult r;
+        if (m_ctx.playing && m_scripts.initialized()) r = m_scripts.reload(path);
+        e.instances += r.instances;
+        e.diagnostics.insert(e.diagnostics.end(), r.diagnostics.begin(), r.diagnostics.end());
+        if (r.instances) continue;
+        // Not running (edit mode, or no object uses it): compile only, so syntax errors show on save.
+        if (const std::optional<std::string> source = load(path))
+            if (std::optional<Diagnostic> d = scripting::ScriptSystem::checkSyntax(path, *source)) {
+                log::diagnostic(d->line ? std::format("{}:{}: {}", d->file, d->line, d->message) : d->message, *d);
+                e.diagnostics.push_back(std::move(*d));
+            }
+    }
+    e.milliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    e.state = e.diagnostics.empty() ? ScriptReloadEvent::State::Reloaded : ScriptReloadEvent::State::Failed;
+    m_bus.publish(e);
 }
 
 scripting::ScriptSystem::SourceLoader EditorApp::scriptLoader() {
@@ -575,6 +610,7 @@ void EditorApp::frame(f32 dt) {
     m_input.beginFrame();
     m_events.clear();
     if (!m_platform->pollEvents(m_events)) requestQuit();
+    m_bus.dispatchQueued(); // events posted by background work (builds)
     const ImGuiIO& io = ImGui::GetIO();
     for (const platform::Event& e : m_events) {
         if (e.type == platform::EventType::WindowCloseRequested) requestQuit();
@@ -657,6 +693,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugPrefab) debugPrefab(m_timer.frameIndex());
     if (m_options.debugPalette) debugPalette(m_timer.frameIndex());
     if (m_options.debugConsole) debugConsole(m_timer.frameIndex());
+    if (m_options.debugReload) debugReload(m_timer.frameIndex());
     if (!m_options.debugHubDir.empty()) debugHub(m_timer.frameIndex());
     if (m_options.debugEdit) debugEdit(m_timer.frameIndex());
     if (m_options.debugLayouts) debugLayouts(m_timer.frameIndex());
@@ -1066,6 +1103,86 @@ void EditorApp::drawPlayFrame() {
                                                colors().playTint.u32(), 0.0f, 2.0f);
 }
 
+// Status bar: the last script reload (ScriptReloadEvent). "Compiling …" while a build runs, "… reloaded ·
+// N ms" for a few seconds, "…: N errors" until the next reload (click: open the first error).
+void EditorApp::drawReloadStatus(float& x, float cy) {
+    if (!m_hasReloadStatus) return;
+    using State = ScriptReloadEvent::State;
+    const ScriptReloadEvent& e = m_reloadStatus;
+    constexpr double kShowReloaded = 6.0; // seconds
+    if (e.state == State::Reloaded && ImGui::GetTime() - m_reloadStatusTime > kShowReloaded) return;
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImFont* f = fonts().regular;
+    const float fs = m.fontUi + 0.5f;
+
+    std::string what = e.files.size() == 1 ? e.files[0].substr(e.files[0].find_last_of('/') + 1)
+                                           : std::format("{} {} scripts", e.files.size(), e.language);
+    std::string label;
+    const char* glyph = icons::kCheck;
+    ImU32 iconCol = c.statusOk.u32(), textCol = c.textPrimary.u32();
+    switch (e.state) {
+    case State::Compiling:
+        label = std::format("Compiling {}…", what);
+        glyph = icons::kLoaderCircle;
+        iconCol = c.textSecondary.u32();
+        break;
+    case State::Reloaded: label = std::format("{} reloaded · {:.0f} ms", what, std::max(1.0, e.milliseconds)); break;
+    case State::Failed:
+        label = std::format("{}: {} error{}", what, e.diagnostics.size(), e.diagnostics.size() == 1 ? "" : "s");
+        glyph = icons::kCircleAlert;
+        iconCol = textCol = c.statusError.u32();
+        break;
+    }
+    x += 14.0f;
+    dl->AddLine({x, cy - 9.0f}, {x, cy + 9.0f}, c.borderPanel.u32());
+    x += 14.0f;
+    const ImVec2 ts = ui::textSize(f, fs, label);
+    const float w = 22.0f + ts.x;
+    const float h = m.statusBarHeight - 4.0f;
+    const ImVec2 at{x - 4.0f, cy - h * 0.5f};
+    ImGui::SetCursorScreenPos(at);
+    const bool clicked = ImGui::InvisibleButton("##reloadStatus", {w + 8.0f, h});
+    const bool hovered = ImGui::IsItemHovered();
+    const bool canOpen = e.state == State::Failed && !e.diagnostics.empty() && !e.diagnostics[0].file.empty();
+    if (hovered && canOpen) {
+        dl->AddRectFilled(at, {at.x + w + 8.0f, at.y + h}, c.bgHover.u32(), m.radiusSmall);
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    }
+    if (clicked && canOpen) openDiagnostic(e.diagnostics[0]);
+    if (hovered) {
+        // Above the status bar, so it doesn't cover the item it explains.
+        ImGui::SetNextWindowPos({at.x, at.y - 6.0f}, ImGuiCond_Always, {0.0f, 1.0f});
+        if (ImGui::BeginTooltip()) {
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 480.0f);
+            if (e.state == State::Failed) {
+                for (const Diagnostic& d : e.diagnostics)
+                    ImGui::TextUnformatted(
+                        (d.line ? std::format("{}:{}: {}", d.file, d.line, d.message) : d.message).c_str());
+                ImGui::PushStyleColor(ImGuiCol_Text, c.textMuted.vec4());
+                if (canOpen) ImGui::TextUnformatted("Click to open the first error");
+                ImGui::PopStyleColor();
+            } else {
+                for (const std::string& file : e.files) ImGui::TextUnformatted(file.c_str());
+                if (e.state == State::Reloaded) {
+                    ImGui::PushStyleColor(ImGuiCol_Text, c.textMuted.vec4());
+                    const std::string where = e.instances ? std::format("Reloaded in {} running object{}", e.instances,
+                                                                        e.instances == 1 ? "" : "s")
+                                                          : std::string("Checked (not running)");
+                    ImGui::TextUnformatted(where.c_str());
+                    ImGui::PopStyleColor();
+                }
+            }
+            ImGui::PopTextWrapPos();
+            ImGui::EndTooltip();
+        }
+    }
+    ui::drawIcon(dl, glyph, {x + 7.0f, cy}, m.iconSize - 1.0f, iconCol);
+    ui::drawText(dl, f, fs, {x + 22.0f, IM_ROUND(cy - ts.y * 0.5f)}, textCol, label);
+    x += w;
+}
+
 void EditorApp::drawStatusBar() {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
@@ -1105,6 +1222,8 @@ void EditorApp::drawStatusBar() {
         const float fill = total ? m.progressWidth * static_cast<float>(ready) / static_cast<float>(total) : 0.0f;
         dl->AddRectFilled({x, cy - 2.5f}, {x + m.progressWidth, cy + 2.5f}, c.bgBadge.u32(), m.radiusSmall);
         dl->AddRectFilled({x, cy - 2.5f}, {x + fill, cy + 2.5f}, c.accent.u32(), m.radiusSmall);
+        x += m.progressWidth;
+        drawReloadStatus(x, cy);
 
         // Right: git · memory · version (1px dividers)
         const GitStatus::Info gi = m_prefs.gitStatus ? m_git.info() : GitStatus::Info{};
@@ -1741,6 +1860,66 @@ void EditorApp::debugConsole(u64 frame) {
         if (const ConsolePanel::LinkRow* r = rowFor("/Projects/Sandbox/Assets/Scripts/PlayerController.cs"))
             io.AddMousePosEvent(r->min.x + (r->max.x - r->min.x) * 0.35f, (r->min.y + r->max.y) * 0.5f);
     }
+}
+
+// --debug-reload (run it on a copy of a project: it writes scripts). Each stage writes a file, waits for
+// the asset scan to report it and for the reload event, and logs what arrived:
+//   1 a new valid script (edit mode: checked)   2 a syntax error in it (Failed, line 2)
+//   3 Play, player.lua edited (Reloaded in its running object)   4 player.lua broken (Failed)
+//   5 player.lua restored (Reloaded)   6 Stop, the new script broken again (the status bar keeps the error;
+//   the mouse rests on it for the screenshot).
+void EditorApp::debugReload(u64 frame) {
+    DebugReload& st = m_debugReloadState;
+    const auto write = [this](const std::string& asset, const std::string& text) {
+        std::ofstream(m_assets.absolutePath(asset), std::ios::binary) << text;
+    };
+    if (frame == 5) {
+        if (!m_assets.isOpen()) {
+            log::error("reload: no project open");
+            return;
+        }
+        st.subscription = m_bus.subscribe<ScriptReloadEvent>([&st](const ScriptReloadEvent& e) {
+            static const char* names[] = {"Compiling", "Reloaded", "Failed"};
+            std::string files;
+            for (const std::string& f : e.files) files += (files.empty() ? "" : ", ") + f;
+            log::info("reload: {} {} [{}] instances {} errors {}{}", e.language, names[static_cast<int>(e.state)], files,
+                      e.instances, e.diagnostics.size(),
+                      e.diagnostics.empty() ? std::string() : std::format(" (first at line {})", e.diagnostics[0].line));
+            if (e.state != ScriptReloadEvent::State::Compiling) {
+                st.last = e;
+                st.done = true;
+            }
+        });
+        if (std::optional<std::string> src = scriptLoader()("Scripts/player.lua")) st.playerSource = *src;
+        write("Scripts/reload_probe.lua", "local speed = 4\nfunction on_update(self, dt) end\n");
+        st.stage = 1;
+        return;
+    }
+    if (st.stage == 0 || st.stage > 6 || !st.done) return;
+    st.done = false;
+    switch (st.stage) {
+    case 1: write("Scripts/reload_probe.lua", "local speed = 4\nlocal = 5\n"); break;
+    case 2:
+        play(true);
+        write("Scripts/player.lua", st.playerSource + "\n-- edited by --debug-reload\n");
+        break;
+    case 3: write("Scripts/player.lua", st.playerSource + "\nfunction on_update(self, dt\n"); break;
+    case 4: write("Scripts/player.lua", st.playerSource); break;
+    case 5:
+        stop();
+        write("Scripts/reload_probe.lua", "local speed = 4\nlocal = 6\n");
+        break;
+    case 6: {
+        log::info("reload: done; status shows {}", m_hasReloadStatus && m_reloadStatus.state == ScriptReloadEvent::State::Failed
+                                                       ? "the error"
+                                                       : "something else");
+        ImGuiViewport* vp = ImGui::GetMainViewport();
+        ImGui::GetIO().AddMousePosEvent(vp->Pos.x + 520.0f, vp->Pos.y + vp->Size.y - metrics().statusBarHeight * 0.5f);
+        break;
+    }
+    default: break;
+    }
+    ++st.stage;
 }
 
 } // namespace ayana::editor

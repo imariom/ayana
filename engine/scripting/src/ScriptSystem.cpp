@@ -46,6 +46,9 @@ struct EntityRef {
 
 struct ScriptSystem::Impl {
     lua_State* L = nullptr;
+    // While a reload runs: the errors it raises (ScriptSystem::reload's result) and the file they belong to.
+    std::vector<Diagnostic>* collect = nullptr;
+    std::string collectPath;
     scene::Scene* scene = nullptr;
     scene::PhysicsSystem2D* physics = nullptr;
     const platform::InputState* input = nullptr;
@@ -89,8 +92,16 @@ struct ScriptSystem::Impl {
         const std::string text = msg ? msg : "unknown error";
         lua_pop(T, 1);
         if (error) *error = text;
-        else log::scriptError(text);
+        else reportError(text);
         return false;
+    }
+
+    // Logs a Luau error (located when it names a file) and, during a reload, records it.
+    void reportError(const std::string& text) {
+        log::scriptError(text);
+        if (!collect) return;
+        Diagnostic d = parseLuaError(text).value_or(Diagnostic{collectPath, 0, 0, DiagnosticSeverity::Error, {}, text});
+        if (std::find(collect->begin(), collect->end(), d) == collect->end()) collect->push_back(std::move(d));
     }
 
     // Runs the script file in the instance's thread (defines its callbacks).
@@ -103,7 +114,7 @@ struct ScriptSystem::Impl {
         }
         std::string error;
         if (!loadChunk(inst.thread, "=" + inst.path, *source, error)) {
-            log::scriptError(error);
+            reportError(error);
             inst.failed = true;
             return false;
         }
@@ -1123,18 +1134,34 @@ void ScriptSystem::dispatchPhysicsEvents() {
     m->flushDestroyed();
 }
 
-void ScriptSystem::reload(const std::string& path) {
-    if (!initialized()) return;
-    bool any = false;
+ScriptSystem::ReloadResult ScriptSystem::reload(const std::string& path) {
+    ReloadResult result;
+    if (!initialized()) return result;
+    m->collect = &result.diagnostics;
+    m->collectPath = path;
     const usize count = m->instances.size();
     for (usize i = 0; i < count && i < m->instances.size(); ++i) {
         Instance& inst = *m->instances[i];
         if (inst.path != path) continue;
-        any = true;
+        ++result.instances;
         // Re-running the file redefines the callbacks; the instance's globals stay.
         if (m->loadInstance(inst) && !inst.started) m->start(inst);
     }
-    if (any) log::info("Reloaded {}", path);
+    m->collect = nullptr;
+    if (result.instances) {
+        if (result.ok()) log::info("Reloaded {}", path);
+        else log::warn("Reloaded {} with {} error(s)", path, result.diagnostics.size());
+    }
+    return result;
+}
+
+std::optional<Diagnostic> ScriptSystem::checkSyntax(const std::string& path, std::string_view source) {
+    lua_State* L = luaL_newstate();
+    std::string error;
+    const bool ok = Impl::loadChunk(L, "=" + path, source, error);
+    lua_close(L);
+    if (ok) return std::nullopt;
+    return parseLuaError(error).value_or(Diagnostic{path, 0, 0, DiagnosticSeverity::Error, {}, error});
 }
 
 void ScriptSystem::reloadAll() {

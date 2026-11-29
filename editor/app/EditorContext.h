@@ -6,6 +6,7 @@
 #include <ayana/audio/AudioEngine.h>
 #include <ayana/assets/Project.h>
 #include <ayana/core/Diagnostic.h>
+#include <ayana/core/EventBus.h>
 #include <ayana/core/Time.h>
 #include <ayana/platform/InputState.h>
 #include <ayana/render/Camera.h>
@@ -115,6 +116,7 @@ struct EditorContext {
         return out;
     }
     EditorCommands* commands = nullptr; // scene edits + undo (EditorCommands.h)
+    EventBus* events = nullptr;          // editor events (EditorEvents.h)
     scene::PrefabLibrary* prefabs = nullptr; // prefab assets (D-037)
     bool findRequest = false;           // Edit > Find in Scene: focus the Hierarchy filter
     bool renameRequest = false;         // F2 / context menu: rename the selection in the Hierarchy

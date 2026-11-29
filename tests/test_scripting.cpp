@@ -131,6 +131,45 @@ TEST_CASE("script errors are logged with their file and line (structured diagnos
     CHECK(compile->diagnostic->line == 2);
 }
 
+TEST_CASE("reload reports what it did: instances and errors (for the reload status)") {
+    Files fs;
+    fs.files["Scripts/a.lua"] = "function on_update(self) end";
+    Scene s;
+    scripted(s, "A", "Scripts/a.lua");
+    scripted(s, "B", "Scripts/a.lua");
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, fs.loader());
+    lua.startScripts();
+
+    fs.files["Scripts/a.lua"] = "-- edited\nfunction on_update(self) end";
+    auto ok = lua.reload("Scripts/a.lua");
+    CHECK(ok.instances == 2);
+    CHECK(ok.ok());
+
+    fs.files["Scripts/a.lua"] = "function on_update(self)\n  if then\nend";
+    auto bad = lua.reload("Scripts/a.lua");
+    CHECK(bad.instances == 2);
+    REQUIRE(bad.diagnostics.size() == 1); // the same error from both objects is reported once
+    CHECK(bad.diagnostics[0].file == "Scripts/a.lua");
+    CHECK(bad.diagnostics[0].line == 2);
+
+    fs.files["Scripts/a.lua"] = "local x = nil\nx.y = 1";
+    auto runtime = lua.reload("Scripts/a.lua");
+    REQUIRE(runtime.diagnostics.size() == 1);
+    CHECK(runtime.diagnostics[0].line == 2);
+
+    CHECK(lua.reload("Scripts/unused.lua").instances == 0);
+}
+
+TEST_CASE("checkSyntax compiles without running") {
+    CHECK_FALSE(scripting::ScriptSystem::checkSyntax("Scripts/ok.lua", "error('not run')"));
+    const auto d = scripting::ScriptSystem::checkSyntax("Scripts/bad.lua", "local a = 1\nlocal = 2");
+    REQUIRE(d);
+    CHECK(d->file == "Scripts/bad.lua");
+    CHECK(d->line == 2);
+    CHECK_FALSE(d->message.empty());
+}
+
 TEST_CASE("an endless loop is stopped by the time budget") {
     Files fs;
     fs.files["loop.lua"] = "function on_update(self) while true do end end";
