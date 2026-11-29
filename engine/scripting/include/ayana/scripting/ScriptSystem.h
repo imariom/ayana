@@ -84,6 +84,18 @@ public:
     // evaluated and its value returned ("1 + 2" -> "3").
     Result execute(std::string_view source);
 
+    // Values as JSON (headless playtest reports, D-055): the value of a Lua expression in the Console
+    // environment ("scene.find('Player').position", "game.state.score"), and a script's own top-level
+    // variable on an object. Vectors are [x, y, z], entities {"entity": name}, tables objects or arrays;
+    // `text` holds the JSON (or the error).
+    Result evaluateJson(std::string_view expression);
+    Result scriptVariableJson(scene::EntityId entity, std::string_view variable);
+
+    // Deterministic runs (headless playtests): time() returns `seconds` instead of the clock, and
+    // math.random starts from `seed`.
+    void setSimulatedTime(std::optional<double> seconds);
+    void seedRandom(i32 seed);
+
     usize instanceCount() const;
 
     struct Impl; // opaque (the Lua bindings in ScriptSystem.cpp use it)

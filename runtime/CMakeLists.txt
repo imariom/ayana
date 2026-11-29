@@ -1,4 +1,4 @@
-add_executable(ayana-player main.cpp)
+add_executable(ayana-player main.cpp Headless.cpp)
 target_link_libraries(ayana-player PRIVATE ayana::scene ayana::scripting ayana::audio ayana::assets)
 target_compile_definitions(ayana-player PRIVATE AYANA_DEFAULT_PROJECT="${PROJECT_SOURCE_DIR}/samples/Sandbox")
 ayana_link_backends(ayana-player)

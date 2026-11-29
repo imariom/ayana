@@ -1,0 +1,26 @@
+#pragma once
+
+// ayana-player --headless: a deterministic, time-limited playtest with no window, GPU or audio, reporting
+// as JSON (M3-B readiness item d; D-055).
+
+#include <string>
+#include <vector>
+
+namespace ayana::runtime {
+
+struct HeadlessOptions {
+    std::string projectPath;         // --project (default: the Sandbox)
+    std::string scene;               // --scene <asset path> (default: the project's start scene)
+    double maxSeconds = 10.0;        // --max-seconds N (simulated)
+    int seed = 0;                    // --seed S: math.random
+    std::string reportFile;          // --report-file PATH; empty: --report json writes to stdout
+    bool reportToStdout = false;     // --report json
+    std::vector<std::string> watch;  // --watch EXPR (repeatable)
+    std::vector<std::string> hold;   // --hold KEY@START[-END] (repeatable): a key held from START to END s
+};
+
+// Runs the playtest and writes the report. Exit code: 0 ran without errors, 1 ran but errors were logged,
+// 2 couldn't run (no project / scene, bad options).
+int runHeadless(const HeadlessOptions& options);
+
+} // namespace ayana::runtime

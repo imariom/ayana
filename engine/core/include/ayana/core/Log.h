@@ -61,6 +61,8 @@ private:
 class ConsoleLogSink final : public LogSink {
 public:
     void write(const LogEntry& entry) override;
+    // Every level to stderr (stdout stays free for machine output, e.g. ayana-player --report json).
+    static void sendAllToStderr(bool on);
 };
 
 class Logger {

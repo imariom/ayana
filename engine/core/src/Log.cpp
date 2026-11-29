@@ -1,5 +1,7 @@
 #include "ayana/core/Log.h"
 
+#include <atomic>
+
 #include <algorithm>
 #include <cstdio>
 #include <ctime>
@@ -65,6 +67,12 @@ void LogRingBuffer::clear() {
 
 // --- ConsoleLogSink ----------------------------------------------------------
 
+namespace {
+std::atomic<bool> g_consoleToStderr{false};
+}
+
+void ConsoleLogSink::sendAllToStderr(bool on) { g_consoleToStderr = on; }
+
 void ConsoleLogSink::write(const LogEntry& entry) {
     const std::time_t t = std::chrono::system_clock::to_time_t(entry.time);
     std::tm tm{};
@@ -73,8 +81,8 @@ void ConsoleLogSink::write(const LogEntry& entry) {
 #else
     localtime_r(&t, &tm);
 #endif
-    FILE* stream = entry.level >= LogLevel::Warn ? stderr : stdout;
-    static const bool colored = AYANA_ISATTY(AYANA_FILENO(stdout)) != 0;
+    FILE* stream = entry.level >= LogLevel::Warn || g_consoleToStderr ? stderr : stdout;
+    const bool colored = AYANA_ISATTY(AYANA_FILENO(stream)) != 0;
     const char* color = "";
     const char* reset = "";
     if (colored) {

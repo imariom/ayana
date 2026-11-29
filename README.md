@@ -126,8 +126,31 @@ double-click it in Assets). The scripting API is documented in [docs/SCRIPTING.m
 | `--project <folder>` / `--hub` | Open that project directly / start in the Project Hub |
 | `--upgrade-project` | Create missing `.meta` files and resave every scene in the current format (D-034), then exit |
 | `--debug-*` | Scripted checks used during development (`--debug-platformer`, `--debug-edit`, `--debug-prefab`, ...; see the M1 and M2 reports) |
+| `ayana-player --headless ...` | A deterministic playtest without a window or GPU, reported as JSON (below) |
 | `-DAYANA_ENABLE_TRACY=ON` (CMake) | Enable Tracy profiling |
 | `-DAYANA_WARNINGS_AS_ERRORS=ON` (CMake) | Treat warnings as errors (used in CI) |
+
+### Headless playtests
+
+`ayana-player --headless` plays a scene with no window, GPU or audio. It runs at a fixed 1/60 s step with a
+simulated `time()` and a seeded `math.random`, so the same options always give the same result. It writes a
+JSON report: frames, every log line (script errors with file and line), and the values you asked to watch.
+
+```sh
+ayana-player --headless --max-seconds 4 --seed 3 \
+    --hold d@0.2-2.5 --hold space@3.0-3.1 \
+    --watch Player.position --watch Player.script.properties --watch '=game.state.score' \
+    --report json            # or --report-file out.json
+```
+
+* `--hold KEY@START[-END]` holds a key (script key names: `d`, `space`, `left`, …) between two times, in
+  seconds.
+* `--watch` takes three forms:
+  * `Name.path`: an object's property or component field (`Player.position`, `Player.SpriteRenderer.fps`);
+  * `Name.script.var`: a variable of the object's script;
+  * `=expr`: any Lua expression.
+* Exit code: 0 ran cleanly, 1 errors were logged, 2 couldn't run. The log goes to stderr; stdout has only
+  the report. See D-055.
 
 ## Repository layout
 

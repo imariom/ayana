@@ -18,6 +18,7 @@
 
 #include "ayana/core/Types.h"
 #include "ayana/math/Math.h"
+#include "ayana/platform/Input.h"
 #include "ayana/reflect/Annotations.h"
 #include "ayana/scene/Scene.h"
 
@@ -65,6 +66,7 @@ struct Context {
     Host* host = nullptr;
     math::vec2 viewSize{16.0f, 9.0f}; // the game camera's visible size in world units
     double startTime = 0.0;           // steady-clock seconds when scripting started
+    std::optional<double> simulatedTime; // set: time() returns it (headless playtests: deterministic, D-055)
 
     std::string error; // the last failure, for the binding to raise
     void fail(std::string message) {
@@ -85,6 +87,8 @@ struct RaycastHit {
 
 // The reflected component type scripts may use by this name (not Transient, e.g. the Hierarchy), or null.
 const reflect::TypeInfo* scriptableComponent(std::string_view name);
+// A key by its script name ("a", "space", "left", ...), as input.down takes it.
+std::optional<platform::Key> keyFromName(std::string_view name);
 
 // --- Entity: properties ------------------------------------------------------------------------------------
 

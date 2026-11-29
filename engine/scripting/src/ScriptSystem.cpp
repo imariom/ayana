@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <format>
 #include <string>
 #include <vector>
 
@@ -894,4 +895,159 @@ ScriptSystem::Result ScriptSystem::execute(std::string_view source) {
 
 usize ScriptSystem::instanceCount() const { return m ? m->instances.size() : 0; }
 
+// --- JSON values (headless playtests, D-055) ---------------------------------------------------------------------
+
+namespace {
+
+void appendJsonString(std::string& out, std::string_view s) {
+    out += '"';
+    for (const char ch : s) {
+        const auto u = static_cast<unsigned char>(ch);
+        switch (ch) {
+        case '"': out += "\\\""; break;
+        case '\\': out += "\\\\"; break;
+        case '\n': out += "\\n"; break;
+        case '\r': out += "\\r"; break;
+        case '\t': out += "\\t"; break;
+        default:
+            if (u < 0x20) out += std::format("\\u{:04x}", u);
+            else out += ch;
+        }
+    }
+    out += '"';
+}
+
+void appendJsonNumber(std::string& out, double v) {
+    if (!std::isfinite(v)) out += "null";
+    else if (v == std::floor(v) && std::abs(v) < 1e15) out += std::format("{}", static_cast<i64>(v));
+    else out += std::format("{:.9g}", v);
+}
+
+void toJson(lua_State* L, int idx, std::string& out, int depth) {
+    idx = lua_absindex(L, idx);
+    switch (lua_type(L, idx)) {
+    case LUA_TNIL: out += "null"; return;
+    case LUA_TBOOLEAN: out += lua_toboolean(L, idx) ? "true" : "false"; return;
+    case LUA_TNUMBER: appendJsonNumber(out, lua_tonumber(L, idx)); return;
+    case LUA_TSTRING: {
+        usize len = 0;
+        const char* s = lua_tolstring(L, idx, &len);
+        appendJsonString(out, std::string_view(s, len));
+        return;
+    }
+    case LUA_TVECTOR: {
+        const float* v = lua_tovector(L, idx);
+        out += '[';
+        for (int i = 0; i < 3; ++i) {
+            if (i) out += ", ";
+            appendJsonNumber(out, static_cast<double>(v[i]));
+        }
+        out += ']';
+        return;
+    }
+    case LUA_TTABLE: {
+        if (depth > 4) {
+            out += "\"<table>\"";
+            return;
+        }
+        const int n = lua_objlen(L, idx);
+        if (n > 0) { // an array
+            out += '[';
+            for (int i = 1; i <= n; ++i) {
+                if (i > 1) out += ", ";
+                lua_rawgeti(L, idx, i);
+                toJson(L, -1, out, depth + 1);
+                lua_pop(L, 1);
+            }
+            out += ']';
+            return;
+        }
+        out += '{';
+        bool first = true;
+        lua_pushnil(L);
+        while (lua_next(L, idx)) {
+            if (!first) out += ", ";
+            first = false;
+            usize len = 0;
+            lua_pushvalue(L, -2);
+            const char* key = luaL_tolstring(L, -1, &len);
+            appendJsonString(out, std::string_view(key, len));
+            lua_pop(L, 2); // the tostring'd key and its copy
+            out += ": ";
+            toJson(L, -1, out, depth + 1);
+            lua_pop(L, 1);
+        }
+        out += '}';
+        return;
+    }
+    default: break;
+    }
+    if (lua_isuserdata(L, idx)) {
+        lua_getmetatable(L, idx);
+        luaL_getmetatable(L, kEntityMeta);
+        const bool entity = lua_rawequal(L, -1, -2);
+        lua_pop(L, 2);
+        if (entity) {
+            const EntityId id = static_cast<const EntityRef*>(lua_touserdata(L, idx))->id;
+            const scene::Scene& s = *Impl::from(L)->scene;
+            out += "{\"entity\": ";
+            appendJsonString(out, s.exists(id) ? s.name(id) : std::string("destroyed"));
+            out += '}';
+            return;
+        }
+    }
+    usize len = 0;
+    const char* s = luaL_tolstring(L, idx, &len);
+    appendJsonString(out, std::string_view(s, len));
+    lua_pop(L, 1);
+}
+
+} // namespace
+
+ScriptSystem::Result ScriptSystem::evaluateJson(std::string_view expression) {
+    if (!initialized()) return {false, "scripting is not initialized"};
+    lua_State* T = m->console;
+    std::string error;
+    const int top = lua_gettop(T);
+    if (!Impl::loadChunk(T, "=watch", "return " + std::string(expression), error)) return {false, error};
+    if (!m->protectedCall(T, 0, 1, &error)) {
+        lua_settop(T, top);
+        return {false, error};
+    }
+    std::string json;
+    toJson(T, -1, json, 0);
+    lua_settop(T, top);
+    return {true, json};
+}
+
+ScriptSystem::Result ScriptSystem::scriptVariableJson(EntityId entity, std::string_view variable) {
+    if (!initialized()) return {false, "scripting is not initialized"};
+    for (const auto& inst : m->instances) {
+        if (inst->entity != entity || !inst->thread) continue;
+        lua_State* T = inst->thread;
+        const std::string name(variable);
+        lua_getglobal(T, name.c_str()); // the script's own environment
+        std::string json;
+        toJson(T, -1, json, 0);
+        lua_pop(T, 1);
+        return {true, json};
+    }
+    return {false, "the object runs no script"};
+}
+
+void ScriptSystem::setSimulatedTime(std::optional<double> seconds) {
+    if (m) m->ctx.simulatedTime = seconds;
+}
+
+void ScriptSystem::seedRandom(i32 seed) {
+    if (!initialized()) return;
+    lua_State* L = m->L;
+    lua_getglobal(L, "math");
+    lua_getfield(L, -1, "randomseed");
+    lua_pushinteger(L, seed);
+    if (lua_pcall(L, 1, 0, 0) != LUA_OK) lua_pop(L, 1);
+    lua_pop(L, 1);
+}
+
 } // namespace ayana::scripting
+

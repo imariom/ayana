@@ -1,5 +1,12 @@
 // ayana-player: standalone runtime without the editor. Renders the same
 // scene as the editor's Scene view, full window.
+//
+// --headless runs a deterministic, time-limited playtest instead (no window, GPU or audio) and reports as
+// JSON (Headless.h, D-055):
+//   ayana-player --headless [--project DIR] [--scene ASSET] [--max-seconds N] [--seed S]
+//                [--watch EXPR]... [--hold KEY@START[-END]]... [--report json] [--report-file PATH]
+
+#include "Headless.h"
 
 #include <ayana/core/Backends.h>
 #include <ayana/core/Log.h>
@@ -20,6 +27,7 @@
 #include <ayana/scripting/ScriptSystem.h>
 #include <ayana/scene/Scene.h>
 
+#include <cstdio>
 #include <cstdlib>
 #include <format>
 #include <fstream>
@@ -38,6 +46,9 @@ struct Options {
     std::string projectPath;    // --project <dir>
     std::string scene;          // --scene <asset path>: instead of the project's start scene
     std::string rhi;            // --rhi metal|vulkan
+    bool headless = false;      // --headless (D-055)
+    runtime::HeadlessOptions playtest;
+    bool badOption = false;
 };
 
 Options parseOptions(int argc, char** argv) {
@@ -50,6 +61,19 @@ Options parseOptions(int argc, char** argv) {
         else if (a == "--project" && i + 1 < argc) o.projectPath = argv[++i];
         else if (a == "--scene" && i + 1 < argc) o.scene = argv[++i];
         else if (a == "--rhi" && i + 1 < argc) o.rhi = argv[++i];
+        else if (a == "--headless") o.headless = true;
+        else if (a == "--max-seconds" && i + 1 < argc) o.playtest.maxSeconds = std::strtod(argv[++i], nullptr);
+        else if (a == "--seed" && i + 1 < argc) o.playtest.seed = std::atoi(argv[++i]);
+        else if (a == "--watch" && i + 1 < argc) o.playtest.watch.emplace_back(argv[++i]);
+        else if (a == "--hold" && i + 1 < argc) o.playtest.hold.emplace_back(argv[++i]);
+        else if (a == "--report-file" && i + 1 < argc) o.playtest.reportFile = argv[++i];
+        else if (a == "--report" && i + 1 < argc) {
+            o.playtest.reportToStdout = std::string_view(argv[++i]) == "json";
+            o.badOption |= !o.playtest.reportToStdout;
+        } else if (!a.empty() && a.front() == '-' && a != "-NSDocumentRevisionsDebugMode") {
+            o.badOption = true;
+            std::fprintf(stderr, "ayana-player: unknown option %s\n", argv[i]);
+        }
     }
     if (!o.screenshotPath.empty() && o.maxFrames == 0) o.maxFrames = 60;
     return o;
@@ -58,6 +82,15 @@ Options parseOptions(int argc, char** argv) {
 
 int main(int argc, char** argv) {
     Options options = parseOptions(argc, argv);
+#ifdef AYANA_DEFAULT_PROJECT
+    if (options.projectPath.empty()) options.projectPath = AYANA_DEFAULT_PROJECT;
+#endif
+    if (options.headless) {
+        if (options.badOption || options.playtest.maxSeconds <= 0.0) return 2;
+        options.playtest.projectPath = options.projectPath;
+        options.playtest.scene = options.scene;
+        return runtime::runHeadless(options.playtest);
+    }
     registerAllBackends();
     log::info("Ayana Player {}", versionString());
 
@@ -85,9 +118,6 @@ int main(int argc, char** argv) {
     if (!renderer.init(*device, kBackbufferFormat)) return 1;
 
     // Project assets (textures for sprites and tilemaps).
-#ifdef AYANA_DEFAULT_PROJECT
-    if (options.projectPath.empty()) options.projectPath = AYANA_DEFAULT_PROJECT;
-#endif
     assets::AssetDatabase assetDb;
     render::TextureCache textures;
     render::ModelCache models;

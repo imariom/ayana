@@ -49,22 +49,6 @@ void refreshPhysics(Context& ctx, EntityId e) {
 
 std::optional<EntityId> some(EntityId e) { return e == kNoEntity ? std::nullopt : std::optional<EntityId>(e); }
 
-std::optional<platform::Key> keyFromName(std::string_view keyName) {
-    using platform::Key;
-    std::string name(keyName);
-    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    if (name.size() == 1 && name[0] >= 'a' && name[0] <= 'z')
-        return static_cast<Key>(static_cast<int>(Key::A) + (name[0] - 'a'));
-    if (name.size() == 1 && name[0] >= '0' && name[0] <= '9')
-        return static_cast<Key>(static_cast<int>(Key::Num0) + (name[0] - '0'));
-    static const std::pair<const char*, Key> named[] = {
-        {"space", Key::Space}, {"enter", Key::Enter},       {"escape", Key::Escape},  {"tab", Key::Tab},
-        {"left", Key::Left},   {"right", Key::Right},       {"up", Key::Up},          {"down", Key::Down},
-        {"shift", Key::LeftShift}, {"ctrl", Key::LeftCtrl}, {"alt", Key::LeftAlt},    {"backspace", Key::Backspace}};
-    for (const auto& [n, k] : named)
-        if (name == n) return k;
-    return std::nullopt;
-}
 
 bool inputActive(const Context& ctx) { return ctx.input && ctx.inputEnabled; }
 
@@ -83,6 +67,23 @@ bool keyDownAny(const platform::InputState& in, platform::Key k) {
 const reflect::TypeInfo* scriptableComponent(std::string_view name) {
     const reflect::TypeInfo* t = reflect::registry().find(name);
     return t && t->isComponent() && !t->attributes.flag("Transient") ? t : nullptr;
+}
+
+std::optional<platform::Key> keyFromName(std::string_view keyName) {
+    using platform::Key;
+    std::string name(keyName);
+    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (name.size() == 1 && name[0] >= 'a' && name[0] <= 'z')
+        return static_cast<Key>(static_cast<int>(Key::A) + (name[0] - 'a'));
+    if (name.size() == 1 && name[0] >= '0' && name[0] <= '9')
+        return static_cast<Key>(static_cast<int>(Key::Num0) + (name[0] - '0'));
+    static const std::pair<const char*, Key> named[] = {
+        {"space", Key::Space}, {"enter", Key::Enter},       {"escape", Key::Escape},  {"tab", Key::Tab},
+        {"left", Key::Left},   {"right", Key::Right},       {"up", Key::Up},          {"down", Key::Down},
+        {"shift", Key::LeftShift}, {"ctrl", Key::LeftCtrl}, {"alt", Key::LeftAlt},    {"backspace", Key::Backspace}};
+    for (const auto& [n, k] : named)
+        if (name == n) return k;
+    return std::nullopt;
 }
 
 // --- Entity: properties ------------------------------------------------------------------------------------
@@ -359,6 +360,7 @@ void log_print(Context&, std::string_view message) { log::info("{}", message); }
 void log_warn(Context&, std::string_view message) { log::warn("{}", message); }
 
 double time(Context& ctx) {
+    if (ctx.simulatedTime) return *ctx.simulatedTime;
     const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     return now - ctx.startTime;
 }

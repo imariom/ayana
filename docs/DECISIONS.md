@@ -1209,3 +1209,44 @@ builds on it:
   * `luau_definitions_catch_errors`: `tests/luau/bad_api.lua` must report exactly its 5 mistakes.
   * `csharp_bindings` (when .NET is on) compiles `Ayana.Engine.g.cs` with warnings as errors, in a
     project the build configures into the build folder.
+
+## D-055 Headless playtests (2026-11-29, M3 step 6, readiness item d)
+
+* `ayana-player --headless` runs a scene without a window, GPU device or audio (`runtime/Headless.cpp`), so
+  it works in CI on every platform, and later for M3-B's AI playtests. Options: `--project`, `--scene`,
+  `--max-seconds N` (simulated time, default 10), `--seed S`, `--watch EXPR` (repeatable),
+  `--hold KEY@START[-END]` (repeatable scripted input), and `--report json` (stdout) and / or
+  `--report-file PATH`.
+* **Deterministic** means the same options give a byte-identical report, on the same build. Results across
+  CPUs or compilers are not promised. What makes it deterministic:
+  * a fixed 1/60 s step for scripts, the scene and physics;
+  * `time()` returns the simulated time (`api::Context::simulatedTime`, `ScriptSystem::setSimulatedTime`);
+  * `math.random` is seeded (`ScriptSystem::seedRandom`), because Luau otherwise seeds it from the clock
+    and a pointer;
+  * input comes only from `--hold`, fed through `InputState` as key events;
+  * there is no audio.
+
+  A 2D game camera is sized as if for a 1280×720 window, so `game.view_size()` has a value.
+  `game.restart()` reloads the scene, as in the player, and the report counts restarts.
+* **Watches** are evaluated at the end. Three forms:
+  * `Name.path` evaluates `scene.find("Name").path` in the Console Lua environment, so API properties and
+    component fields work (`Player.position`, `Player.SpriteRenderer.fps`);
+  * `Name.script.var` reads a top-level variable of the object's script environment;
+  * `=expr` evaluates any Lua expression (`=game.state.score`).
+
+  Values are JSON (`ScriptSystem::evaluateJson` / `scriptVariableJson`): numbers, booleans, strings,
+  vectors as `[x, y, z]`, entities as `{"entity": name}`, tables as objects or arrays. A watch that fails is
+  `{"error": …}`.
+* **The report** (`"format": "ayana-playtest"`, version 1) has project, scene, seed, step, frames, seconds,
+  exit reason, restarts, error and warning counts, the watches, and every log entry with its simulated
+  time and its Diagnostic when located (D-050).
+* **Exit codes:** 0 ran with no errors logged, 1 errors were logged, 2 the run couldn't start (no project
+  or scene, bad options).
+* **Output:** the log goes to stderr in this mode (`ConsoleLogSink::sendAllToStderr`), so stdout carries
+  only the report.
+* **Test:** the `playtest` ctest (no GPU) runs the Sandbox with scripted input twice and requires identical
+  reports. It also checks the content (frames, movement, watches of each kind), that a different seed
+  changes `math.random`, that a project whose script fails reports exit 1 with the error's file and line,
+  and that bad options exit 2.
+* A first version of that test jumped mid-run and the player "didn't move". That was the game, not the
+  playtest: landing on a slime respawns the player. The test now jumps after the run.

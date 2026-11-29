@@ -48,6 +48,11 @@ endif()
 # screenshot. They need a GPU and a window server, so CI skips the "gpu" label
 # (ctest -LE gpu).
 if(TARGET ayana-player)
+    # Headless playtests (D-055): no GPU, so CI runs them everywhere.
+    add_test(NAME playtest
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/playtest/test_playtest.py
+                $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR}/samples/Sandbox)
+    set_tests_properties(playtest PROPERTIES TIMEOUT 300)
     add_test(NAME smoke_player
         COMMAND ayana-player --frames 30 --screenshot ${CMAKE_BINARY_DIR}/smoke-player.png)
     set_tests_properties(smoke_player PROPERTIES LABELS gpu TIMEOUT 60)
