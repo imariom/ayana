@@ -116,6 +116,9 @@ EditorApp::~EditorApp() {
     if (m_sceneView) m_sceneView->releaseTarget(m_ctx);
     if (m_gamePanel) m_gamePanel->releaseTarget(m_ctx);
     if (m_gameRendererReady) m_gameRenderer.shutdown();
+    if (m_modelThumbRendererReady) m_modelThumbRenderer.shutdown();
+    for (auto& [path, thumb] : m_ctx.modelThumbnails)
+        if (thumb.texture && m_device) m_device->destroy(thumb.texture);
     for (rhi::TextureHandle* t : {&m_ctx.thumbnailCube, &m_ctx.thumbnailSphere, &m_ctx.thumbnailMaterial})
         if (*t && m_device) m_device->destroy(*t);
     m_panels.clear();
@@ -484,6 +487,12 @@ void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& change
     }
     m_textures.onAssetsChanged(changes);
     m_models.onAssetsChanged(changes);
+    for (const assets::AssetChange& c : changes) // model thumbnails are rendered again when asked for
+        for (const std::string& p : {c.path, c.from})
+            if (const auto it = m_ctx.modelThumbnails.find(p); it != m_ctx.modelThumbnails.end()) {
+                if (it->second.texture) m_device->destroy(it->second.texture);
+                m_ctx.modelThumbnails.erase(it);
+            }
     for (const assets::AssetChange& c : changes)
         if (c.type == assets::AssetType::Script && c.kind != assets::AssetChange::Kind::Removed &&
             c.kind != assets::AssetChange::Kind::Moved)
@@ -706,6 +715,62 @@ void EditorApp::renderThumbnails(rhi::CommandList& cmd) {
     m_thumbnailRenderer.shutdown(); // destruction is deferred until the GPU is done
 }
 
+void EditorApp::renderModelThumbnails(rhi::CommandList& cmd) {
+    if (!m_assets.isOpen()) {
+        m_ctx.modelThumbnailRequests.clear();
+        return;
+    }
+    if (!m_modelThumbRendererReady) {
+        if (!m_modelThumbRenderer.init(*m_device, rhi::Format::BGRA8Unorm)) {
+            m_ctx.modelThumbnailRequests.clear();
+            return;
+        }
+        m_modelThumbRendererReady = true;
+    }
+    const auto size = static_cast<u32>(std::lround(metrics().assetTile * ImGui::GetIO().DisplayFramebufferScale.x));
+    render::RenderWorld world;
+    world.drawGrid = false;
+    world.drawSky = false;
+    world.clearColor = {0.035f, 0.036f, 0.042f};
+    world.sun.direction = math::normalize(math::vec3{-0.5f, -0.8f, -0.4f});
+    world.sun.intensity = 2.6f;
+    constexpr usize kPerFrame = 2; // loading a model can take a while: spread them out
+    for (usize n = 0; n < kPerFrame && !m_ctx.modelThumbnailRequests.empty(); ++n) {
+        const std::string path = m_ctx.modelThumbnailRequests.front();
+        m_ctx.modelThumbnailRequests.erase(m_ctx.modelThumbnailRequests.begin());
+        EditorContext::ModelThumbnail& thumb = m_ctx.modelThumbnails[path];
+        const render::CachedModel* model = m_models.get(path);
+        if (!model || model->failed || model->parts.empty()) {
+            thumb.failed = true; // the Assets panel keeps the icon
+            continue;
+        }
+        // Frame the bounds from the usual three-quarter view.
+        const math::vec3 center = (model->boundsMin + model->boundsMax) * 0.5f;
+        const float radius = std::max(0.01f, math::length(model->boundsMax - model->boundsMin) * 0.5f);
+        render::Camera cam;
+        cam.fovY = math::radians(32.0f);
+        cam.nearPlane = radius * 0.01f;
+        cam.farPlane = radius * 100.0f;
+        const float dist = radius / std::sin(cam.fovY * 0.5f) * 1.05f;
+        cam.position = center + math::normalize(math::vec3{2.15f, 1.6f, 2.85f}) * dist;
+        cam.lookAt(center);
+        world.draws.clear();
+        for (const render::CachedModel::Part& part : model->parts)
+            world.draws.push_back({render::MeshId::None, &part.mesh, math::mat4::identity(), part.material});
+        if (thumb.texture) m_device->destroy(thumb.texture); // reloaded: replace (destruction is deferred)
+        thumb.texture = m_device->createTexture({.width = size,
+                                                 .height = size,
+                                                 .format = rhi::Format::BGRA8Unorm,
+                                                 .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::Sampled,
+                                                 .debugName = "ModelThumbnail"});
+        thumb.revision = model->revision;
+        thumb.failed = false;
+        m_modelThumbRenderer.render(cmd, world, cam, thumb.texture, size, size);
+        const rhi::TextureBarrier b[] = {{thumb.texture, rhi::ResourceState::RenderTarget, rhi::ResourceState::ShaderRead}};
+        cmd.barrier(b);
+    }
+}
+
 void EditorApp::renderFrame() {
     i32 pw = 0, ph = 0;
     m_window->sizeInPixels(pw, ph);
@@ -714,6 +779,7 @@ void EditorApp::renderFrame() {
     m_device->beginFrame();
     rhi::CommandList* cmd = m_device->beginCommandList();
     if (!m_thumbnailsRendered) renderThumbnails(*cmd);
+    if (!m_ctx.modelThumbnailRequests.empty()) renderModelThumbnails(*cmd);
 
     if (m_ctx.viewportTexture) {
         m_scene.buildRenderWorld(m_world, m_assets.isOpen() ? &m_textures : nullptr,

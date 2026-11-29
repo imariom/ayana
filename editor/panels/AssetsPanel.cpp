@@ -73,6 +73,12 @@ void drawAssetThumbnail(ImDrawList* dl, EditorContext& ctx, const AssetInfo& a, 
             }
         }
     }
+    if (a.type == AssetType::Model) {
+        if (const ImTextureID native = ui::texture(ctx.modelThumbnail(a.path))) {
+            dl->AddImageRounded(native, min, max, {0, 0}, {1, 1}, IM_COL32_WHITE, metrics().radiusButton);
+            return;
+        }
+    }
     if (a.type == AssetType::Script) {
         // Scripts without a thumbnail show the language glyph large in its color (STYLE.md).
         ImFont* mono = fonts().monoMedium;

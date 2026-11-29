@@ -117,6 +117,9 @@ private:
 
     void renderFrame();
     void renderThumbnails(rhi::CommandList& cmd);
+    void renderModelThumbnails(rhi::CommandList& cmd); // a few requested ones per frame
+    render::Renderer m_modelThumbRenderer;
+    bool m_modelThumbRendererReady = false;
     void updateWindowMinimumSize(ImVec2 dockMin);
     void play(bool runScripts = true); // false: Run > Simulate Physics
     void stop();

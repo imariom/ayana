@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <functional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace ayana::editor {
@@ -160,6 +161,22 @@ struct EditorContext {
     rhi::TextureHandle thumbnailCube;
     rhi::TextureHandle thumbnailSphere;
     rhi::TextureHandle thumbnailMaterial;
+    // Model assets: rendered on demand (the Assets panel asks, EditorApp renders a few per frame).
+    struct ModelThumbnail {
+        rhi::TextureHandle texture;
+        u64 revision = 0;
+        bool failed = false;
+    };
+    std::unordered_map<std::string, ModelThumbnail> modelThumbnails;
+    std::vector<std::string> modelThumbnailRequests;
+    // The thumbnail of a model asset, or a null handle (and a request) when it isn't ready.
+    rhi::TextureHandle modelThumbnail(const std::string& path) {
+        const auto it = modelThumbnails.find(path);
+        if (it != modelThumbnails.end()) return it->second.texture;
+        if (std::find(modelThumbnailRequests.begin(), modelThumbnailRequests.end(), path) == modelThumbnailRequests.end())
+            modelThumbnailRequests.push_back(path);
+        return {};
+    }
 
     // Project and assets (null when no project is open).
     const assets::Project* project = nullptr;
