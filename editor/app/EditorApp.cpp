@@ -90,6 +90,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-debugger") o.debugDebugger = true;
         else if (a == "--debug-filesystem") o.debugFileSystem = true;
         else if (a == "--debug-menus") o.debugMenus = true;
+        else if (a == "--debug-tabs") o.debugTabs = true;
         else if (a == "--debug-hotreload") o.debugHotReload = true;
         else if (a == "--debug-cpp") o.debugCpp = true;
         else if (a == "--debug-cpp-hotreload") o.debugCppHotReload = true;
@@ -115,7 +116,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
     // user's settings: their clicks and output must not depend on (or change) them.
     const bool scripted = o.debugFloating || o.debugClickSearch || o.debugPaint || o.debugDragSplitter ||
                           o.debugDockSizes || o.debugPlay || o.debugEdit || o.debugPlatformer || o.debugAssets ||
-                          o.debugSceneIo || o.debugPrefab || o.debugPalette || o.debugConsole || o.debugReload || o.debugFileUndo || o.debugCSharp || o.debugDebugger || o.debugFileSystem || o.debugMenus || o.debugHotReload || o.debugCpp || o.debugCppHotReload || o.debugScriptsUi || !o.debugHubDir.empty() || o.debugLayouts || !o.debugChromePath.empty();
+                          o.debugSceneIo || o.debugPrefab || o.debugPalette || o.debugConsole || o.debugReload || o.debugFileUndo || o.debugCSharp || o.debugDebugger || o.debugFileSystem || o.debugMenus || o.debugTabs || o.debugHotReload || o.debugCpp || o.debugCppHotReload || o.debugScriptsUi || !o.debugHubDir.empty() || o.debugLayouts || !o.debugChromePath.empty();
     if (!o.screenshotPath.empty() || scripted) o.defaultLayout = true;
     return o;
 }
@@ -760,6 +761,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugDebugger) debugDebugger(m_timer.frameIndex());
     if (m_options.debugFileSystem) debugFileSystem(m_timer.frameIndex());
     if (m_options.debugMenus) debugMenus(m_timer.frameIndex());
+    if (m_options.debugTabs) debugTabs(m_timer.frameIndex());
     if (m_options.debugHotReload) debugHotReload(m_timer.frameIndex());
     if (m_options.debugCpp) debugCpp(m_timer.frameIndex());
     if (m_options.debugCppHotReload) debugCppHotReload(m_timer.frameIndex());

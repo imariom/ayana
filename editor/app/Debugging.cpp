@@ -307,3 +307,43 @@ void EditorApp::debugMenus(u64 frame) {
 }
 
 } // namespace ayana::editor
+
+#include "TabLayout.h"
+
+namespace ayana::editor {
+
+// --debug-tabs: clicks the × drawn on the inactive FileSystem tab (where DockChrome draws it, D-072) and checks
+// that ImGui's close button is really there: the panel closes. Then the first tab's left edge vs its panel's.
+void EditorApp::debugTabs(u64 frame) {
+    ImGuiIO& io = ImGui::GetIO();
+    static ImVec2 at;
+    const auto fileSystemOpen = [this] {
+        for (auto& p : m_panels)
+            if (std::string_view(p->id()) == "FileSystem") return p->open;
+        return false;
+    };
+    if (frame == 30) {
+        ImGuiWindow* w = ImGui::FindWindowByName("###FileSystem");
+        if (!w || !w->DockNode || !w->DockNode->TabBar) {
+            log::error("tabs: no docked FileSystem tab");
+            return;
+        }
+        ImGuiTabBar* bar = w->DockNode->TabBar;
+        for (const ImGuiTabItem& t : bar->Tabs)
+            if (t.Window == w) {
+                const float x1 = bar->BarRect.Min.x + t.Offset + t.Width;
+                at = {x1 - tabs::closeCenterFromRight(), (bar->BarRect.Min.y + bar->BarRect.Max.y) * 0.5f};
+            }
+        const float firstTab = bar->BarRect.Min.x + bar->Tabs[0].Offset;
+        log::info("tabs: FileSystem open {}, first tab {:.1f} pt from the panel's left edge", fileSystemOpen(),
+                  firstTab - w->DockNode->Pos.x);
+    } else if (frame >= 31 && frame <= 36) {
+        io.AddMousePosEvent(at.x, at.y);
+        if (frame == 33) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        if (frame == 34) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    } else if (frame == 40) {
+        log::info("tabs: after clicking its x, FileSystem open {}", fileSystemOpen());
+    }
+}
+
+} // namespace ayana::editor

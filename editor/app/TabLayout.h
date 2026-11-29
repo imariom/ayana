@@ -10,8 +10,9 @@
 
 namespace ayana::editor::tabs {
 
-inline constexpr float kFramePaddingX = 6.0f; // pushed while dock tab bars update
-inline constexpr float kInnerSpacingX = 4.0f; // also the gap between tabs
+inline constexpr float kFramePaddingX = 0.0f; // pushed while dock tab bars update: tabs start at the panel's edge
+                                               // and ImGui's close button sits at a tab's right edge (D-072)
+inline constexpr float kInnerSpacingX = 4.0f; // also ImGui's gap between tabs (the drawn tab covers it)
 inline constexpr float kLeftPad = 10.0f;
 inline constexpr float kIconGap = 6.0f;
 inline constexpr float kCloseGap = 6.0f; // title -> close button

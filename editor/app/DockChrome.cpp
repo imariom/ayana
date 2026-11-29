@@ -64,22 +64,31 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
             const float x1 = x0 + tab.Width;
             tabsEnd = ImMax(tabsEnd, x1);
             if (x0 > r.Max.x) continue;
-            // The tab spans the whole strip, from the card's top edge to the content (D-071).
+            // The tab spans the whole strip, from the card's top edge to the content (D-071), and from ImGui's
+            // tab to the next one: ImGui leaves kInnerSpacingX between tabs, the drawn tabs touch (VS Code). With
+            // no frame padding the first tab starts at the card's edge; its top-left corner follows the card's.
             const ImVec2 tMin{x0, ImMin(r.Min.y, headerBottom - m.tabHeight)};
-            const ImVec2 tMax{x1, headerBottom};
+            const ImVec2 tMax{ImMin(x1 + tabs::kInnerSpacingX, r.Max.x - 1.0f), headerBottom};
+            const bool flush = x0 <= r.Min.x + 1.5f;
+            const float rl = flush ? m.radiusPanel - 1.0f : m.radiusTab, rr = m.radiusTab;
+            const auto shape = [&](ImVec2 a, ImVec2 b, bool leftSide) { // bottom-left → top → bottom-right
+                if (leftSide) dl->PathLineTo({a.x, b.y});
+                dl->PathArcToFast({a.x + rl, a.y + rl}, rl, 6, 9);
+                dl->PathArcToFast({b.x - rr, a.y + rr}, rr, 9, 12);
+                dl->PathLineTo(b);
+            };
             const bool hover = headerHoverable && !dragging && ImRect(tMin, tMax).Contains(mouse);
             const ImU32 tabBg = selected ? c.bgPanel.u32() : c.bgHover.u32();
             if (selected) {
                 // Like VS Code: the active tab is the content's own background and runs into it (it covers the
                 // strip's bottom line), with a 1px outline on its top and sides.
-                dl->AddRectFilled(tMin, {tMax.x, tMax.y + 1.0f}, tabBg, m.radiusTab, ImDrawFlags_RoundTop);
-                dl->PathLineTo({tMin.x + 0.5f, tMax.y + 1.0f});
-                dl->PathArcToFast({tMin.x + m.radiusTab + 0.5f, tMin.y + m.radiusTab + 0.5f}, m.radiusTab, 6, 9);
-                dl->PathArcToFast({tMax.x - m.radiusTab - 0.5f, tMin.y + m.radiusTab + 0.5f}, m.radiusTab, 9, 12);
-                dl->PathLineTo({tMax.x - 0.5f, tMax.y + 1.0f});
+                shape(tMin, {tMax.x, tMax.y + 1.0f}, true);
+                dl->PathFillConvex(tabBg);
+                shape({tMin.x + 0.5f, tMin.y + 0.5f}, {tMax.x - 0.5f, tMax.y + 1.0f}, !flush);
                 dl->PathStroke(c.borderPanel.u32(), 1.0f);
             } else if (hover) {
-                dl->AddRectFilled(tMin, tMax, tabBg, m.radiusTab, ImDrawFlags_RoundTop);
+                shape(tMin, tMax, true);
+                dl->PathFillConvex(tabBg);
             }
 
             const float cy = (tMin.y + tMax.y) * 0.5f;

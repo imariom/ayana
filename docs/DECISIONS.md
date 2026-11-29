@@ -1749,3 +1749,12 @@ active tab in D-069, is removed again.
 As in VS Code, the active tab is the panel content's own background (`bg.panel`, not `bg.tab.active`), spans
 the whole header strip from the card's top edge, and covers the strip's bottom line, so tab and content read as
 one surface; it keeps a 1px outline on its top and sides. Inactive tabs stay flat on `bg.tabstrip`.
+
+## D-072 Tabs start at the panel's edge and touch (2026-11-30, the owner's change)
+
+Dear ImGui starts a dock node's tab bar `FramePadding.x` in from its edge, and uses the same padding to place
+each tab's close button. The dock chrome's tab frame padding is now 0 (`tabs::kFramePaddingX`): the first tab
+starts at the panel's left edge (its top-left corner follows the card's rounded corner), and ImGui's close
+button sits at the tab's right edge. Each drawn tab also covers the 4px ImGui leaves before the next tab, so
+tabs touch like VS Code's and the × keeps a margin. `--debug-tabs` clicks the × drawn on an inactive tab and
+checks that the panel closes (and logs the first tab's distance from the edge: 1pt, the border).

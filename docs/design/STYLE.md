@@ -265,7 +265,8 @@ Right: panel actions, in this order: view toggles (grid/list) → ⋮ more → m
 
 **Tab.** 24px, fills the strip. Title 11.5px, icon 13px. Active: `bg.panel` (the content's own background,
 VS Code-like: it runs into the content with no line under it, D-071), 2px top corners, 1px top/side outline,
-`text.primary` 600. Content:
+`text.primary` 600. Tabs touch each other and the first starts at the panel's left edge (no gap, D-072).
+Content:
 type icon (14px) · title · × (18px hit area, `text.muted`, brightens on hover). Inactive tabs: flat,
 `text.muted`, icon + title + × (`text.faint`). Every tab shows its ×; there is no grip: the whole tab is the
 drag handle (owner's change, D-069). Titles are Inter 600 on every tab, 11.5px; no dividers
