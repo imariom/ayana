@@ -37,7 +37,7 @@ Summary, verification and known limitations: [milestones/M1.md](milestones/M1.md
 
 ## M2: Editor v1: undo, serialization, ECS, Vulkan ✅
 
-Summary, verification and known limitations: [milestones/M2.md](milestones/M2.md). Plan: D-028.
+Summary, verification and known limitations: [milestones/M2.md](milestones/M2.md). Plan: D-028. Readiness for M3 / M3-B: [milestones/M3-readiness-audit.md](milestones/M3-readiness-audit.md).
 
 * **Vulkan backend** (Linux/Steam Deck, Windows; MoltenVK on macOS for development) and SPIR-V output from
   `ayana_add_shaders()`. The editor and player build and run on Linux and Windows, with CI on all three
