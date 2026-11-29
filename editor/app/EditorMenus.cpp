@@ -81,7 +81,7 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
         "Edit", {item("Undo", "Mod+Z", [this] { m_commands.undo(); }, [this, editing] { return editing() && m_commands.canUndo(); }),
                  item("Redo", mac ? "Mod+Shift+Z" : "Mod+Y", [this] { m_commands.redo(); },
                       [this, editing] { return editing() && m_commands.canRedo(); }),
-                 later("Undo History..."), sep(),
+                 item("Undo History...", {}, [this] { showPanel("History"); }), sep(),
                  item("Cut", "Mod+X", [this] { m_commands.cutSelected(); }, withSelection),
                  item("Copy", "Mod+C", [this] { m_commands.copySelected(); }, withSelection),
                  item("Paste", "Mod+V", [this] { m_commands.paste(m_ctx.scene->parent(m_ctx.selected)); },
@@ -89,7 +89,12 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                  item("Duplicate", "Mod+D", [this] { m_commands.duplicateSelected(); }, withSelection),
                  item("Rename", "F2", [this] { m_ctx.renameRequest = true; }, withSelection),
                  item("Delete", "Del", [this] { m_commands.deleteSelected(); }, withSelection), sep(),
-                 later("Select All", "Mod+A"),
+                 item("Select All", "Mod+A",
+                      [this] {
+                          const std::vector<scene::EntityId> all = m_scene.all();
+                          m_ctx.setSelection(all, all.empty() ? scene::kNoEntity : all.back());
+                      },
+                      [this, editing] { return editing() && !ImGui::GetIO().WantTextInput && !m_scene.all().empty(); }),
                  item("Frame Selected", "F", [this] { frameSelected(); }, withSelection),
                  item("Find in Scene...", "Mod+F", [this] { m_ctx.findRequest = true; }, editing),
                  item("Search...", "Mod+K", [this] { openPalette(); })}));
@@ -101,7 +106,13 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
         {item("Import...", "Mod+I", [this] { m_ctx.assetOps.importFiles(m_ctx.currentAssetFolder); }, haveProject),
          item("Reimport", {}, [this] { m_ctx.assetOps.reimport(m_ctx.selectedAsset); }, haveSelection),
          item("Reimport All", {}, [this] { m_ctx.assetOps.reimport({}); }, haveProject), sep(),
-         later("Create Material"), later("Create Prefab"),
+         later("Create Material"),
+         item("Create Prefab", {},
+              [this] {
+                  if (const std::string error = m_commands.createPrefab(m_ctx.selected); !error.empty())
+                      log::error("Create Prefab: {}", error);
+              },
+              [this] { return m_assets.isOpen() && !m_ctx.playing && m_scene.exists(m_ctx.selected); }),
          item("Create Scene", {}, [this] { m_ctx.assetOps.newScene(m_ctx.currentAssetFolder); }, haveProject),
          item("Create Lua Script", {}, [this] { m_ctx.assetOps.newScript({}); }, haveProject), sep(),
          item(mac ? "Show in Finder" : "Show in Explorer", {},
@@ -125,12 +136,14 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                             item("Colliders", {}, [this] { m_ctx.showColliders = !m_ctx.showColliders; }, {},
                                  [this] { return m_ctx.showColliders; })}),
          item("Grid", "G", [this] { m_ctx.showGrid = !m_ctx.showGrid; }, notTyping(), [this] { return m_ctx.showGrid; }),
-         later("Snap Settings..."), sep(),
+         item("Snap Settings...", {}, [this] { openPreferences(2); }), sep(),
          submenu("Layout", layoutMenu()),
          item("Left Panels", "Mod+1", [this] { togglePanelArea(0); }, {}, [this] { return panelAreaVisible(0); }),
          item("Bottom Panels", "Mod+2", [this] { togglePanelArea(1); }, {}, [this] { return panelAreaVisible(1); }),
          item("Right Panels", "Mod+3", [this] { togglePanelArea(2); }, {}, [this] { return panelAreaVisible(2); }),
-         later("Focus Mode", "Mod+Shift+F"), later("Fullscreen Panel", "Shift+Space"), sep(),
+         item("Focus Mode", "Mod+Shift+F", [this] { toggleFocusMode(); }, {}, [this] { return m_focusMode; }),
+         item("Fullscreen Panel", "Shift+Space", [this] { toggleFullscreenPanel(); }, notTyping(),
+              [this] { return m_fullscreenRestore.has_value(); }), sep(),
          submenu("Theme", {item("Dark", {}, [this] { applyTheme(ThemeMode::Dark); }, {},
                                 [] { return theme().mode == ThemeMode::Dark; }),
                            item("Dark Gray", {}, [this] { applyTheme(ThemeMode::DarkGray); }, {},

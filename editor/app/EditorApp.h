@@ -104,6 +104,9 @@ private:
     void assignHiddenPanels();
     bool panelAreaVisible(int area) const;
     void togglePanelArea(int area);
+    void toggleFocusMode();      // View > Focus Mode: hide every panel area around the viewport, or bring them back
+    void toggleFullscreenPanel(); // View > Fullscreen Panel: the hovered panel fills the window, or the layout returns
+    void showPanel(const std::string& id); // open (where it was) and select its tab
     std::vector<std::string> panelIds() const;
     std::vector<std::string> closedPanelIds() const;
     void drawStatusBar();
@@ -254,6 +257,12 @@ private:
     LayoutStore m_layoutStore;
     std::string m_currentLayout = "Default";
     std::string m_pendingLayout;     // applied by drawDockSpace() on the next frame
+    std::optional<Layout> m_pendingLayoutData; // or this one (fullscreen panel and its restore)
+    std::optional<Layout> m_fullscreenRestore; // the layout before Fullscreen Panel
+    std::array<std::vector<std::string>, 3> m_fullscreenHidden;
+    std::string m_fullscreenPanel;
+    std::array<bool, 3> m_focusModeHid{};      // the areas Focus Mode hid
+    bool m_focusMode = false;
     std::array<std::vector<std::string>, 3> m_hiddenPanels; // closed by the left/bottom/right toggles
     bool m_openSaveLayout = false, m_openManageLayouts = false;
     char m_layoutName[64] = {};

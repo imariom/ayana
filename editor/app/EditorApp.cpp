@@ -1431,8 +1431,10 @@ void EditorApp::drawDockSpace() {
     m_dockspace = dockspace;
     if (!m_layoutBuilt && ImGui::DockBuilderGetNode(dockspace) == nullptr && m_pendingLayout.empty())
         m_pendingLayout = m_currentLayout; // first run (no saved ini): build the current preset
-    if (!m_pendingLayout.empty()) {
-        std::optional<Layout> layout = m_layoutStore.load(m_pendingLayout);
+    if (!m_pendingLayout.empty() || m_pendingLayoutData) {
+        std::optional<Layout> layout = m_pendingLayoutData ? std::move(m_pendingLayoutData) : m_layoutStore.load(m_pendingLayout);
+        const bool temporary = m_pendingLayoutData.has_value() || m_pendingLayout.empty();
+        m_pendingLayoutData.reset();
         if (!layout) {
             log::warn("Layout '{}' not found; using Default", m_pendingLayout);
             layout = builtinLayout("Default");
@@ -1455,7 +1457,12 @@ void EditorApp::drawDockSpace() {
             ImGui::DockBuilderDockWindow("###Hierarchy", lone);
             ImGui::DockBuilderFinish(lone);
         }
-        m_currentLayout = layout->name;
+        if (!temporary) {
+            m_currentLayout = layout->name;
+            m_fullscreenRestore.reset(); // a chosen layout ends Fullscreen Panel / Focus Mode
+            m_fullscreenPanel.clear();
+            m_focusMode = false;
+        }
         for (auto& h : m_hiddenPanels) h.clear();
         m_focusPanels = selectedPanels(*layout);
         m_assignHiddenPanels = true;

@@ -529,6 +529,71 @@ void EditorApp::togglePanelArea(int area) {
         if (std::find(hidden.begin(), hidden.end(), p->id()) != hidden.end()) p->open = false;
 }
 
+void EditorApp::toggleFocusMode() {
+    if (!m_focusMode) {
+        for (int a = 0; a < 3; ++a) {
+            m_focusModeHid[static_cast<usize>(a)] = panelAreaVisible(a) && std::ranges::any_of(m_panels, [&](const auto& p) {
+                return p->open && panelArea(*p) == a;
+            });
+            if (m_focusModeHid[static_cast<usize>(a)]) togglePanelArea(a);
+        }
+        m_focusMode = true;
+    } else {
+        for (int a = 0; a < 3; ++a)
+            if (m_focusModeHid[static_cast<usize>(a)] && !panelAreaVisible(a)) togglePanelArea(a);
+        m_focusMode = false;
+    }
+    log::info("Focus mode {}", m_focusMode ? "on" : "off");
+}
+
+void EditorApp::toggleFullscreenPanel() {
+    if (m_fullscreenRestore) { // back to the layout from before
+        m_pendingLayoutData = std::move(m_fullscreenRestore);
+        m_fullscreenRestore.reset();
+        m_hiddenPanels = m_fullscreenHidden;
+        m_focusPanels = {m_fullscreenPanel};
+        m_focusFrames = 3;
+        m_fullscreenPanel.clear();
+        return;
+    }
+    // The panel under the mouse, else the focused one, else the viewport.
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+    const ImGuiWindow* hovered = g.HoveredWindow ? g.HoveredWindow->RootWindow : nullptr;
+    const ImGuiWindow* focused = g.NavWindow ? g.NavWindow->RootWindow : nullptr;
+    std::string target;
+    for (const ImGuiWindow* w : {hovered, focused}) {
+        if (!w || !target.empty()) continue;
+        for (const auto& p : m_panels)
+            if (p->open && ImGui::FindWindowByName(p->windowId().c_str()) == w) target = p->id();
+    }
+    if (target.empty()) target = m_ctx.dimension == 1 || !m_ctx.playing ? "Scene" : "Game";
+    std::vector<std::string> closed = closedPanelIds();
+    Layout restore = captureLayout(m_dockspace, closed);
+    restore.name = m_currentLayout;
+    Layout full;
+    full.name = m_currentLayout;
+    full.root.panels = {target};
+    full.root.selected = target;
+    full.root.central = true;
+    for (const auto& p : m_panels)
+        if (p->id() != target) full.closed.emplace_back(p->id());
+    m_fullscreenHidden = m_hiddenPanels;
+    m_fullscreenRestore = std::move(restore);
+    m_fullscreenPanel = target;
+    m_pendingLayoutData = std::move(full);
+    m_focusPanels = {target};
+    m_focusFrames = 3;
+    log::info("Fullscreen panel: {}", target);
+}
+
+void EditorApp::showPanel(const std::string& id) {
+    for (auto& p : m_panels)
+        if (p->id() == id) p->open = true;
+    for (auto& hidden : m_hiddenPanels) std::erase(hidden, id);
+    m_focusPanels = {id};
+    m_focusFrames = 2;
+}
+
 void EditorApp::debugLayouts(u64 frame) {
     auto sceneWidth = [] {
         const ImGuiWindow* w = ImGui::FindWindowByName("###Scene");
@@ -564,6 +629,22 @@ void EditorApp::debugLayouts(u64 frame) {
         requestLayout("Default");
         break;
     case 35: log::info("layouts: '{}' -> scene {}", m_currentLayout, sceneWidth()); break;
+    case 36: toggleFocusMode(); break;
+    case 39: log::info("layouts: focus mode -> scene {}, open [{}]", sceneWidth(), openPanels()); break;
+    case 40: toggleFocusMode(); break;
+    case 43:
+        log::info("layouts: focus mode off -> scene {}, open [{}]", sceneWidth(), openPanels());
+        ImGui::SetWindowFocus("###Console");
+        break;
+    case 44: toggleFullscreenPanel(); break;
+    case 48: {
+        const ImGuiWindow* w = ImGui::FindWindowByName("###Console");
+        log::info("layouts: fullscreen '{}' -> console {}, open [{}]", m_fullscreenPanel,
+                  w ? std::format("{:.0f} x {:.0f}", w->Size.x, w->Size.y) : "?", openPanels());
+        toggleFullscreenPanel();
+        break;
+    }
+    case 52: log::info("layouts: fullscreen off -> '{}' scene {}, open [{}]", m_currentLayout, sceneWidth(), openPanels()); break;
     default: break;
     }
 }
