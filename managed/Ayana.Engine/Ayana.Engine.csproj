@@ -1,0 +1,11 @@
+<!-- The C# script API: the wrappers generated from the reflection manifest (Ayana.Engine.g.cs, D-054) plus
+     hand-written helpers. Scripts reference this assembly. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <RootNamespace>Ayana</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(AyanaBindingsDir)/csharp/Ayana.Engine.g.cs" Condition="'$(AyanaBindingsDir)' != ''" />
+  </ItemGroup>
+</Project>

@@ -5,3 +5,6 @@ target_link_libraries(ayana_scripting PUBLIC ayana::scene ayana::platform ayana:
 ayana_set_warnings(ayana_scripting)
 # The script API (Api.h) is described in the reflection manifest (D-053); RaycastHit is a reflected struct.
 ayana_reflect(ayana_scripting NAME scripting HEADERS include/ayana/scripting/Api.h)
+if(AYANA_ENABLE_DOTNET)
+    add_subdirectory(dotnet)
+endif()

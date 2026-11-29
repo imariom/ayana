@@ -9,3 +9,6 @@ compile_commands.json
 /screenshots/
 __pycache__/
 *.pyc
+# dotnet builds started from an IDE (CMake puts them in the build tree)
+managed/**/obj/
+managed/**/bin/

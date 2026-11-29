@@ -1250,3 +1250,37 @@ builds on it:
   and that bad options exit 2.
 * A first version of that test jumped mid-run and the player "didn't move". That was the game, not the
   playtest: landing on a slime respawns the player. The test now jumps after the run.
+
+## D-056 Hosting .NET (2026-11-29, M3 step 7)
+
+* **Native host:** `engine/scripting/dotnet` builds `ayana_dotnet` (`dotnet::Host`), only when
+  `AYANA_ENABLE_DOTNET` is on. It works in three steps:
+  1. nethost's `get_hostfxr_path` finds hostfxr, from `DOTNET_ROOT` or the global install. If neither has
+     one, it falls back to the .NET root of the SDK the build used (`AYANA_DOTNET_ROOT`), e.g. a per-user
+     `~/.dotnet` (D-049).
+  2. `hostfxr_initialize_for_runtime_config` starts .NET from `Ayana.Runtime.runtimeconfig.json`. The
+     runtime is framework-dependent: the installed Microsoft.NETCore.App 11.
+  3. `load_assembly_and_get_function_pointer` with `UNMANAGEDCALLERSONLY_METHOD` gives function pointers
+     to static C# methods.
+
+  nethost is the SDK pack's static library (MIT; `NETHOST_USE_AS_STATIC` and `advapi32` on Windows).
+* **One runtime per process.** .NET can't be unloaded, so the first `start()` wins and later hosts for
+  the same folder reuse it. Game code will be reloaded in collectible `AssemblyLoadContext`s (step 9), not
+  by restarting .NET.
+* **The managed code** lives in `managed/`, in two projects that share `Directory.Build.props`: net11.0,
+  nullable on, unsafe allowed, warnings as errors, XML docs required.
+  * `Ayana.Engine` compiles the generated `Ayana.Engine.g.cs` (D-054). It is what scripts will reference.
+  * `Ayana.Runtime` holds the entry points (`Host.Initialize(AyanaApi*, context)` checks the table's
+    version and size, then stores it) and `EnableDynamicLoading`, which writes the runtimeconfig.
+* **CMake builds the managed code** with `dotnet build` (the `ayana_managed` target) into
+  `build/<preset>/bin/managed`, next to the executables. It passes `AyanaObjDir`, so `obj/` stays in the
+  build tree, and `AyanaBindingsDir`. It rebuilds when the C# sources or the generated bindings change.
+* **Entry points** are `[UnmanagedCallersOnly]` and never let an exception escape, because that would end
+  the process. They catch it and report it through the Console. Engine errors reach C# as a
+  `ScriptException` (from `take_error`).
+* **Test:** `dotnet_host` starts .NET, connects C# to a real scene through the C ABI, and calls
+  `Host.Ping`. C# renames the entity through the API and prints through the Console ("Hello from C#: Crate
+  (C#) at <1 2 0> (.NET 11.0.0)"). The test also checks that an engine error inside C# comes back as a
+  caught `ScriptException`, that a second host reuses the runtime, and that a missing method is an error.
+* **Not yet:** script classes, game assemblies and the editor / player integration (step 8), hot reload
+  (step 9), NativeAOT (step 10).

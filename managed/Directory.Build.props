@@ -1,0 +1,15 @@
+<!-- Shared settings for Ayana's managed code (M3, D-056). The CMake build passes AyanaObjDir so dotnet's obj/
+     folders go to the build tree, and AyanaBindingsDir for the generated C# bindings. -->
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Deterministic>true</Deterministic>
+    <BaseIntermediateOutputPath Condition="'$(AyanaObjDir)' != ''">$(AyanaObjDir)/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+  </PropertyGroup>
+</Project>

@@ -21,6 +21,8 @@ pinned in `cmake/Dependencies.cmake`; vendored files live in the paths listed.
 | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | v2.304 (vendored) | SIL OFL 1.1 | Editor mono font | Editor only |
 | [Space Grotesk](https://github.com/floriankarsten/space-grotesk) | 2.0.0 (vendored) | SIL OFL 1.1 | Editor headings | Editor only |
 | [Lucide](https://github.com/lucide-icons/lucide) | 1.82.0 (vendored icon font) | ISC (parts MIT) | Editor icons | Editor only |
+| [.NET](https://github.com/dotnet/runtime) nethost (`libnethost`, `nethost.h`, `hostfxr.h`, `coreclr_delegates.h`) | from the .NET SDK `11.0.100` in `global.json` (the `Microsoft.NETCore.App.Host.<rid>` pack) | MIT | Hosting .NET for C# scripts (D-056) | Yes, when C# scripting is built |
+| .NET runtime (Microsoft.NETCore.App 11) | the installed runtime (not redistributed; NativeAOT builds in M3 step 10) | MIT | Runs C# scripts | No (installed separately) |
 
 Development only, never fetched by the build or shipped (D-028): MoltenVK and the Vulkan loader (Apache-2.0,
 from Homebrew) to run the Vulkan backend on macOS, and Mesa lavapipe (MIT) for GPU tests in Linux CI.
@@ -32,7 +34,8 @@ font assets only. See docs/DECISIONS.md (D-003).
 ## Luau 0.748
 
 * Source: https://github.com/luau-lang/luau (tag `0.748`), MIT License.
-* Use: Lua scripting (`engine/scripting`), VM and compiler only.
+* Use: Lua scripting (`engine/scripting`), VM and compiler; Luau.Analysis in the `ayana-luau-check` tool
+  (D-054), which isn't shipped.
 * Copyright (c) 2019-2026 Roblox Corporation; Copyright (c) 1994-2019 Lua.org, PUC-Rio.
 
 ## miniaudio 0.11.26

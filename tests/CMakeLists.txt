@@ -94,3 +94,13 @@ if(TARGET ayana-editor)
     add_test(NAME editor_commands COMMAND ayana_editor_tests)
 endif()
 
+
+# .NET hosting (D-056), when the SDK is there: start the runtime, connect C# to the C ABI, call it and back.
+if(TARGET ayana_dotnet)
+    add_executable(ayana_dotnet_tests main.cpp dotnet/test_dotnet.cpp)
+    target_compile_definitions(ayana_dotnet_tests PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)
+    target_link_libraries(ayana_dotnet_tests PRIVATE ayana::dotnet ayana::scripting doctest::doctest)
+    ayana_set_warnings(ayana_dotnet_tests)
+    add_test(NAME dotnet_host COMMAND ayana_dotnet_tests)
+    set_tests_properties(dotnet_host PROPERTIES TIMEOUT 120)
+endif()

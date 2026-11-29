@@ -31,6 +31,7 @@ the modules to its left, so CMake rejects any dependency that points the wrong w
 | render | `engine/render` | Camera + fly controls, meshes, forward renderer, screenshots, built-in shaders | rhi, math |
 | scene | `engine/scene` | `Scene`: an entity tree on an `ecs::World` (EntityInfo, Hierarchy, Transform on every entity; reflected optional components in `Components.h`); builds a `RenderWorld`; `PhysicsSystem2D` with collision layers; scene files v2 (and the v1 reader); prefabs and scene deltas (undo) | render, physics, ecs, reflect |
 | scripting | `engine/scripting` | The script API (`Api.h`: `AYANA_FUNCTION`s on an `api::Context`, described in the manifest; D-053) and its bindings generated from the manifest (D-054): the C ABI (`CApi.h`, `ayana_api.h`) for C# and C++ modules, and the Lua bindings; `ScriptSystem`: Luau VM, one sandboxed thread per script (docs/SCRIPTING.md); starts Audio Sources on Play | scene, platform, audio, Luau |
+| scripting/dotnet | `engine/scripting/dotnet` + `managed/` | `dotnet::Host`: hosts .NET through nethost / hostfxr (only with `AYANA_ENABLE_DOTNET`); `Ayana.Engine` (generated C# API) and `Ayana.Runtime` (entry points) (D-056) | scripting, core, nethost |
 | editor | `editor/` | Editor application (Dear ImGui), theme, panels | everything above + Dear ImGui + SDL3 |
 | runtime | `runtime/` | `ayana-player`, the standalone game runtime | everything above, **not** editor |
 

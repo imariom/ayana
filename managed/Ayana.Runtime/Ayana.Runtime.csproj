@@ -1,0 +1,12 @@
+<!-- The managed side of the engine's .NET host (D-056): the entry points the engine calls through hostfxr.
+     EnableDynamicLoading writes the runtimeconfig.json the host initializes .NET from. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <RootNamespace>Ayana.Runtime</RootNamespace>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Ayana.Engine/Ayana.Engine.csproj" />
+  </ItemGroup>
+</Project>
