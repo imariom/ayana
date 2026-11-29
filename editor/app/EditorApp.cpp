@@ -61,6 +61,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-drag-splitter") o.debugDragSplitter = true;
         else if (a == "--debug-play") o.debugPlay = true;
         else if (a == "--play") o.play = true;
+        else if (a == "--play-from-camera") o.playFromCamera = true;
         else if (a == "--mute") o.mute = true;
         else if (a == "--chrome") o.customChrome = std::string_view(next()) == "custom";
         else if (a == "--layout") o.layout = next();
@@ -599,6 +600,7 @@ void EditorApp::frame(f32 dt) {
     m_window->setRelativeMouseMode(m_ctx.flying && !m_ctx.is2D());
     if (m_options.debugPlay) debugPlay(m_timer.frameIndex());
     if (m_options.play && m_timer.frameIndex() == 2) play();
+    if (m_options.playFromCamera && m_timer.frameIndex() == 2) playFromCamera();
     // Play mode: scripts, then physics, then trigger/collision callbacks (Step while paused).
     const bool advance = m_ctx.playing && (!m_ctx.paused || m_stepRequested);
     if (advance) {
@@ -794,6 +796,47 @@ void EditorApp::play(bool runScripts) {
     m_ctx.playing = true;
     m_ctx.paused = false;
     log::info("Play");
+}
+
+// Run > Play From Camera: Play with the game's main camera moved to where the Scene view looks from
+// (the 2D view's center in 2D). Only the Play copy changes; Stop restores the camera.
+void EditorApp::playFromCamera() {
+    if (m_ctx.playing) return;
+    const bool twoD = m_ctx.dimension == 1;
+    const auto wanted = twoD ? scene::CameraComponent::Mode::Orthographic2D : scene::CameraComponent::Mode::Perspective;
+    play();
+    scene::EntityId camera = scene::kNoEntity;
+    for (const scene::EntityId e : m_scene.all())
+        if (const auto* c = m_scene.get<scene::CameraComponent>(e);
+            c && c->enabled && c->mode == wanted && m_scene.isActiveInHierarchy(e)) {
+            camera = e;
+            break;
+        }
+    if (camera == scene::kNoEntity) {
+        log::warn("Play From Camera: the scene has no {} camera; playing from its own view", twoD ? "2D" : "3D");
+        return;
+    }
+    // The wanted world position / rotation, then into the parent's space.
+    math::vec3 position = m_scene.transform(camera).position;
+    math::quat rotation = m_scene.transform(camera).rotation;
+    const scene::EntityId parent = m_scene.parent(camera);
+    const math::mat4 parentWorld = parent != scene::kNoEntity ? m_scene.worldMatrix(parent) : math::mat4::identity();
+    math::quat parentRotation{};
+    for (scene::EntityId p = parent; p != scene::kNoEntity; p = m_scene.parent(p))
+        parentRotation = m_scene.transform(p).rotation * parentRotation;
+    if (twoD) {
+        const math::vec3 world = math::transformPoint(m_scene.worldMatrix(camera), {0, 0, 0});
+        position = math::transformPoint(math::inverse(parentWorld), {m_camera2D.position.x, m_camera2D.position.y, world.z});
+    } else {
+        position = math::transformPoint(math::inverse(parentWorld), m_camera.position);
+        const math::quat world = math::quat::fromAxisAngle({0, 1, 0}, m_camera.yaw) *
+                                 math::quat::fromAxisAngle({1, 0, 0}, m_camera.pitch);
+        rotation = math::conjugate(parentRotation) * world;
+    }
+    m_scene.transform(camera).position = position;
+    m_scene.transform(camera).rotation = rotation;
+    updateGameView();
+    log::info("Play From Camera: {} at ({:.2f}, {:.2f}, {:.2f})", m_scene.name(camera), position.x, position.y, position.z);
 }
 
 void EditorApp::stop() {

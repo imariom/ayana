@@ -56,6 +56,7 @@ struct EditorOptions {
     bool debugDockSizes = false;         // --debug-dock-sizes: stress the panel limits, log sizes at exit
     bool debugPlay = false;              // --debug-play: Play, let crates fall, Stop, log positions
     bool play = false;                   // --play: enter Play mode on startup (for screenshots)
+    bool playFromCamera = false;         // --play-from-camera: the same through Run > Play From Camera
     bool mute = false;                   // --mute (implied by --frames: scripted runs stay quiet)
     std::string rhi;                     // --rhi metal|vulkan (default: AYANA_RHI or the first backend)
     std::string scene;                   // --scene <asset path>: open this scene instead of the start scene
@@ -117,6 +118,7 @@ private:
     void updateWindowMinimumSize(ImVec2 dockMin);
     void play(bool runScripts = true); // false: Run > Simulate Physics
     void stop();
+    void playFromCamera();
     void togglePause();
     void stepFrame();
     void drawPlayBanner();
