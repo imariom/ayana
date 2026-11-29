@@ -448,7 +448,9 @@ bool SceneViewPanel::drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 m
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
             m_gizmoPart = -1;
         } else {
-            const bool snapping = ctx.snapEnabled != ImGui::GetIO().KeyCtrl; // Ctrl inverts the Snap setting
+            // Each transform has its own snap toggle (D-074); Ctrl inverts it while dragging.
+            const bool snapOn = mode == kRotate ? ctx.snapRotateEnabled : mode == kScale ? ctx.snapScaleEnabled : ctx.snapEnabled;
+            const bool snapping = snapOn != ImGui::GetIO().KeyCtrl;
             const float kSnapMove = ctx.snapMove;
             const float kSnapAngle = math::radians(ctx.snapAngleDegrees);
             const float kSnapScale = ctx.snapScale;

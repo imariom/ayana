@@ -305,11 +305,15 @@ round/triangle icon and count) + Clear. Rows: icon · level (colored) · message
 timestamp (right, `text.faint`). Warnings tint the message amber. Bottom: command
 input "Run Lua or a console command…".
 
-**Viewport overlays.** Chips: `bg.window` at 85% opacity, `border.control`,
-radius 5, 27px. Top-left: Perspective, Lit, Gizmos, Snap. Top-right: stats in mono,
-axis gizmo below. Left: vertical tool strip (Select, Move, Rotate, Scale, Rect,
-LOC); the active tool is filled with `accent`. Bottom-left: camera hint. The selected object shows a
-move gizmo: X/Y/Z arrows in the axis colors around a white center.
+**Viewport toolbar (D-074, Unreal-like).** One row of 24px pills (`bg.window` at 85%, `border.control`, fully
+rounded) across the top. Left: ☰ view options (2D: pixels per unit, pixel-perfect, zoom; 3D: camera speed;
+Frame Selected) · Projection ▾ (Perspective = the 3D view, Orthographic = the 2D view) · Lit ▾ (3D) · Show ▾
+(Grid, Colliders; overlays: Stats, Cell Coordinates). Right: one snap control per transform (move; in 3D also
+rotate and scale): the icon toggles it (on: `bg.selected` with an accent icon and outline), the mono value opens
+its steps. Under the toolbar, top-right and only when enabled: the stats and (while a tile tool is active) the
+hovered cell, small mono labels; in 3D the axis gizmo. Left: vertical tool strip (Select, Move, Rotate, Scale,
+Rect, LOC); the active tool is filled with `accent`. No camera hint (the zoom is in ☰). The frame rate is in the
+status bar. The selected object shows a move gizmo: X/Y/Z arrows in the axis colors around a white center.
 
 **Status bar.** 30px on `bg.window`, top hairline. Left: status dot + text, task
 progress bar (180px, accent). Right: Git, memory, version, separated by 1px dividers.

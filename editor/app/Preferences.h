@@ -30,6 +30,11 @@ struct Preferences {
     // Scene View (defaults for new sessions)
     bool showGrid = true;
     bool snapEnabled = false;
+    bool snapRotateEnabled = false;
+    bool snapScaleEnabled = false;
+    bool showColliders = true;
+    bool showStats = false;
+    bool showCellCoords = true;
     float snapMove = 0.5f;
     float snapAngle = 15.0f;
     float snapScale = 0.1f;

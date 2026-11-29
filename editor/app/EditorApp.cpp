@@ -633,6 +633,11 @@ void EditorApp::loadSettings() {
     m_systemDark = m_platform->systemPrefersDark();
     m_ctx.showGrid = m_prefs.showGrid;
     m_ctx.snapEnabled = m_prefs.snapEnabled;
+    m_ctx.snapRotateEnabled = m_prefs.snapRotateEnabled;
+    m_ctx.snapScaleEnabled = m_prefs.snapScaleEnabled;
+    m_ctx.showColliders = m_prefs.showColliders;
+    m_ctx.showStats = m_prefs.showStats;
+    m_ctx.showCellCoords = m_prefs.showCellCoords;
     m_ctx.snapMove = m_prefs.snapMove;
     m_ctx.snapAngleDegrees = m_prefs.snapAngle;
     m_ctx.snapScale = m_prefs.snapScale;
@@ -644,6 +649,11 @@ void EditorApp::saveSettings() const {
     p.layout = m_currentLayout;
     p.showGrid = m_ctx.showGrid;
     p.snapEnabled = m_ctx.snapEnabled;
+    p.snapRotateEnabled = m_ctx.snapRotateEnabled;
+    p.snapScaleEnabled = m_ctx.snapScaleEnabled;
+    p.showColliders = m_ctx.showColliders;
+    p.showStats = m_ctx.showStats;
+    p.showCellCoords = m_ctx.showCellCoords;
     p.snapMove = m_ctx.snapMove;
     p.snapAngle = m_ctx.snapAngleDegrees;
     p.snapScale = m_ctx.snapScale;
@@ -1357,6 +1367,8 @@ void EditorApp::drawStatusBar() {
             git += gi.changes == 0 ? " · clean" : std::format(" · {} change{}", gi.changes, gi.changes == 1 ? "" : "s");
         const std::string mem = std::format("Memory {:.0f} MB", static_cast<double>(processMemoryBytes()) / (1024.0 * 1024.0));
         const std::string ver = std::format("Ayana {}", versionString());
+        // The editor's frame rate (moved here from the Scene view, D-074; Show > Stats has the details).
+        const std::string fps = std::format("{:.0f} fps", m_timer.framesPerSecond());
         float rx = o.x + w - 22.0f;
         auto rightItem = [&](std::string_view s, const char* glyph, bool divider) {
             const float tw = ui::textSize(f, fs, s).x;
@@ -1374,6 +1386,7 @@ void EditorApp::drawStatusBar() {
         };
         rightItem(ver, nullptr, true);
         rightItem(mem, icons::kMemoryStick, true);
+        rightItem(fps, icons::kActivity, true);
         if (m_prefs.gitStatus) rightItem(git, icons::kGitBranch, false);
     }
     ImGui::End();

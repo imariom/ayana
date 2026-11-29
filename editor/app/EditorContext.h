@@ -152,7 +152,11 @@ struct EditorContext {
     bool waitingForDebugger = false; // Play started and is holding OnStart
     bool showGrid = true;
     bool showColliders = true;
-    bool snapEnabled = false;      // gizmo snapping (Ctrl inverts while dragging)
+    bool snapEnabled = false;       // move snapping (also the Rect tool and 2D dragging); Ctrl inverts while dragging
+    bool snapRotateEnabled = false; // rotate snapping (D-074)
+    bool snapScaleEnabled = false;  // scale snapping
+    bool showStats = false;         // Scene view overlays (Show menu, D-074)
+    bool showCellCoords = true;     // 2D: the hovered tile cell, while a tile tool is active
     float snapMove = 0.5f;         // world units
     float snapAngleDegrees = 15.0f;
     float snapScale = 0.1f;

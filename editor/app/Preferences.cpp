@@ -68,6 +68,11 @@ bool Preferences::set(const std::string& line) {
         else if (k == "autosave_minutes") autosaveMinutes = static_cast<int>(number(v, 0.0f, 0.0f, 60.0f));
         else if (k == "show_grid") showGrid = flag(v);
         else if (k == "snap") snapEnabled = flag(v);
+        else if (k == "snap_rotate_on") snapRotateEnabled = flag(v);
+        else if (k == "snap_scale_on") snapScaleEnabled = flag(v);
+        else if (k == "show_colliders") showColliders = flag(v);
+        else if (k == "show_stats") showStats = flag(v);
+        else if (k == "show_cell") showCellCoords = flag(v);
         else if (k == "snap_move") snapMove = number(v, snapMove, 0.01f, 100.0f);
         else if (k == "snap_angle") snapAngle = number(v, snapAngle, 1.0f, 90.0f);
         else if (k == "snap_scale") snapScale = number(v, snapScale, 0.01f, 10.0f);
@@ -98,6 +103,11 @@ bool Preferences::save(const std::filesystem::path& file) const {
       << "autosave_minutes=" << autosaveMinutes << '\n'
       << "show_grid=" << showGrid << '\n'
       << "snap=" << snapEnabled << '\n'
+      << "snap_rotate_on=" << snapRotateEnabled << '\n'
+      << "snap_scale_on=" << snapScaleEnabled << '\n'
+      << "show_colliders=" << showColliders << '\n'
+      << "show_stats=" << showStats << '\n'
+      << "show_cell=" << showCellCoords << '\n'
       << "snap_move=" << snapMove << '\n'
       << "snap_angle=" << snapAngle << '\n'
       << "snap_scale=" << snapScale << '\n'
@@ -541,8 +551,11 @@ void EditorApp::drawPreferences() {
 
     // Scene View
     toggleRow(2, "Show grid", "The ground grid in the Scene view (G)", &m_ctx.showGrid, "grid");
-    toggleRow(2, "Snap", "Gizmo moves, rotations and scales snap to the steps below (Ctrl inverts)",
-              &m_ctx.snapEnabled, "snapping");
+    toggleRow(2, "Snap moves", "Moving snaps to the move step below (Ctrl inverts)", &m_ctx.snapEnabled, "snapping");
+    toggleRow(2, "Snap rotations", "Rotating snaps to the angle step below (Ctrl inverts)", &m_ctx.snapRotateEnabled,
+              "snapping rotate");
+    toggleRow(2, "Snap scales", "Scaling snaps to the scale step below (Ctrl inverts)", &m_ctx.snapScaleEnabled,
+              "snapping scale");
     auto stepRow = [&](const char* id, const char* title, const char* desc, float* value, std::vector<float> steps,
                        const char* unit) {
         std::vector<std::string> labels;

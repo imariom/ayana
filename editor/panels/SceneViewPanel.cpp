@@ -264,68 +264,128 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     const ImU32 chipBg = c.bgWindow.withAlpha(0.85f).u32();
     const ImU32 chipBorder = c.borderControl.u32();
     const float pad = 12.0f;
-    const float h = m.chipHeight;
+    const float h = m.chipHeight - 3.0f; // the toolbar's pills
 
-    // --- Top-left view chips (mockup 01 in 3D, mockup 05 in 2D) ---
-    ImGui::SetCursorScreenPos({min.x + pad, min.y + pad});
+    // --- Toolbar (D-074, Unreal-like): [☰] [Projection ▾] [Lit ▾] [Show ▾] ......... [move] [rotate] [scale] snap ---
     render::Camera2D& cam2 = *ctx.camera2D;
-    if (ctx.is2D()) {
-        ui::dropdownChip("##ortho", nullptr, "Orthographic", h, chipBg, chipBorder, m.radiusOverlayChip);
-        ImGui::SameLine(0.0f, 10.0f);
-        const std::string ppu = std::format("{:.0f} px per unit{}", cam2.pixelsPerUnit, cam2.pixelPerfect ? " · Pixel-perfect" : "");
-        if (ui::dropdownChip("##ppu", nullptr, ppu, h, chipBg, chipBorder, m.radiusOverlayChip)) ImGui::OpenPopup("##ppuMenu");
-        ImGui::SameLine(0.0f, 10.0f);
-        if (ui::dropdownChip("##grid2d", nullptr, ctx.showGrid ? "Grid 1×1 · On" : "Grid 1×1 · Off", h, chipBg,
-                             chipBorder, m.radiusOverlayChip))
-            ctx.showGrid = !ctx.showGrid;
-    } else {
-        if (ui::dropdownChip("##persp", nullptr, "Perspective", h, chipBg, chipBorder, m.radiusOverlayChip))
-            ImGui::OpenPopup("##perspMenu");
-        ImGui::SameLine(0.0f, 10.0f);
-        if (ui::dropdownChip("##lit", nullptr, m_lit ? "Lit" : "Unlit", h, chipBg, chipBorder, m.radiusOverlayChip))
-            ImGui::OpenPopup("##litMenu");
-        ImGui::SameLine(0.0f, 10.0f);
-        if (ui::dropdownChip("##gizmos", nullptr, "Gizmos", h, chipBg, chipBorder, m.radiusOverlayChip))
-            ImGui::OpenPopup("##gizmoMenu");
-        ImGui::SameLine(0.0f, 10.0f);
-    }
-    {
-        // Snap (both views): grid steps for the gizmos; Ctrl inverts while dragging.
-        ImGui::SameLine(0.0f, 10.0f);
-        const std::string label = ctx.snapEnabled ? std::format("Snap {:g}", ctx.snapMove) : std::string("Snap Off");
-        if (ui::dropdownChip("##snap", nullptr, label, h, chipBg, chipBorder, m.radiusOverlayChip)) ImGui::OpenPopup("##snapMenu");
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("Snapping (hold Ctrl to invert while dragging)");
-    }
-    if (ui::beginPopup("##snapMenu")) {
-        ui::menuItem("Snap", nullptr, &ctx.snapEnabled);
-        ui::menuSeparator();
-        ui::menuHeading("Move");
-        for (float v : {1.0f / 16.0f, 0.25f, 0.5f, 1.0f, 2.0f})
-            if (ui::menuItem(v < 0.1f ? "1/16 (one art pixel)" : std::format("{:g}", v).c_str(), nullptr, ctx.snapMove == v))
-                ctx.snapMove = v;
-        ui::menuSeparator();
-        ui::menuHeading("Rotate");
-        for (float v : {5.0f, 15.0f, 45.0f, 90.0f})
-            if (ui::menuItem(std::format("{:g}°", v).c_str(), nullptr, ctx.snapAngleDegrees == v)) ctx.snapAngleDegrees = v;
-        ui::menuSeparator();
-        ui::menuHeading("Scale");
-        for (float v : {0.05f, 0.1f, 0.25f, 0.5f})
-            if (ui::menuItem(std::format("{:g}", v).c_str(), nullptr, ctx.snapScale == v)) ctx.snapScale = v;
-        ui::endPopup();
-    }
-    if (ui::beginPopup("##ppuMenu")) {
-        ui::menuItem("Pixel-perfect", nullptr, &cam2.pixelPerfect);
-        ui::menuSeparator();
-        for (float ppu : {8.0f, 16.0f, 32.0f, 64.0f}) {
-            const std::string label = std::format("{:.0f} px per unit", ppu);
-            if (ui::menuItem(label.c_str(), nullptr, cam2.pixelsPerUnit == ppu)) cam2.pixelsPerUnit = ppu;
+    const float y0 = min.y + pad;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    // A rounded pill: optional icon, optional label, optional chevron. Returns true when clicked.
+    const auto pill = [&](const char* id, const char* icon, std::string_view label, bool chevron, bool on,
+                          const char* tip) {
+        ImFont* font = fonts().regular;
+        const float fs = m.fontUi;
+        const float iconW = icon ? m.iconSize : 0.0f;
+        const float textW = label.empty() ? 0.0f : ui::textSize(font, fs, label).x;
+        const float w = 10.0f + iconW + (icon && !label.empty() ? 6.0f : 0.0f) + textW + (chevron ? 16.0f : 0.0f) + 10.0f;
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const bool pressed = ImGui::InvisibleButton(id, {w, h});
+        const bool hovered = ImGui::IsItemHovered();
+        const ImU32 bg = on ? c.bgSelected.u32() : hovered ? c.bgHover.u32() : chipBg;
+        dl->AddRectFilled(p, {p.x + w, p.y + h}, bg, h * 0.5f);
+        dl->AddRect(p, {p.x + w, p.y + h}, on ? c.accent.withAlpha(0.6f).u32() : chipBorder, h * 0.5f);
+        float x = p.x + 10.0f;
+        const float cy = p.y + h * 0.5f;
+        if (icon) {
+            ui::drawIcon(dl, icon, {x + iconW * 0.5f, cy}, m.iconSize, on ? c.accent.u32() : c.iconDefault.u32());
+            x += iconW + (label.empty() ? 0.0f : 6.0f);
         }
-        ui::endPopup();
+        if (!label.empty()) {
+            const ImVec2 ts = ui::textSize(font, fs, label);
+            ui::drawText(dl, font, fs, {x, IM_ROUND(cy - ts.y * 0.5f)}, c.textPrimary.u32(), label);
+            x += textW;
+        }
+        if (chevron) ui::drawIcon(dl, icons::kChevronDown, {x + 9.0f, cy}, m.iconSize - 3.0f, c.textSecondary.u32());
+        if (tip && hovered && !ui::anyPopupOpen()) ImGui::SetTooltip("%s", tip);
+        return pressed;
+    };
+    // A snap control: the icon toggles snapping for one transform, the value opens its steps.
+    const auto snapControl = [&](const char* id, const char* icon, bool& on, const std::string& value, const char* menu,
+                                 const char* tip) {
+        ImGui::PushID(id);
+        ImFont* font = fonts().mono;
+        const float fs = m.fontMono;
+        const float valueW = ui::textSize(font, fs, value).x + 26.0f;
+        const float iconW = h + 2.0f;
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const bool toggled = ImGui::InvisibleButton("##on", {iconW, h});
+        const bool hoverIcon = ImGui::IsItemHovered();
+        ImGui::SameLine(0.0f, 0.0f);
+        const bool opened = ImGui::InvisibleButton("##value", {valueW, h});
+        const bool hoverValue = ImGui::IsItemHovered();
+        const ImVec2 q{p.x + iconW + valueW, p.y + h};
+        dl->AddRectFilled(p, q, chipBg, h * 0.5f);
+        if (on) dl->AddRectFilled(p, {p.x + iconW, q.y}, c.bgSelected.u32(), h * 0.5f, (ImDrawFlags_RoundTopLeft | ImDrawFlags_RoundBottomLeft));
+        if (hoverIcon) dl->AddRectFilled(p, {p.x + iconW, q.y}, c.bgHover.u32(), h * 0.5f, (ImDrawFlags_RoundTopLeft | ImDrawFlags_RoundBottomLeft));
+        if (hoverValue) dl->AddRectFilled({p.x + iconW, p.y}, q, c.bgHover.u32(), h * 0.5f, (ImDrawFlags_RoundTopRight | ImDrawFlags_RoundBottomRight));
+        dl->AddRect(p, q, on ? c.accent.withAlpha(0.6f).u32() : chipBorder, h * 0.5f);
+        dl->AddLine({p.x + iconW + 0.5f, p.y + 5.0f}, {p.x + iconW + 0.5f, q.y - 5.0f}, chipBorder);
+        ui::drawIcon(dl, icon, {p.x + iconW * 0.5f + 1.0f, p.y + h * 0.5f}, m.iconSize, on ? c.accent.u32() : c.textMuted.u32());
+        const ImVec2 ts = ui::textSize(font, fs, value);
+        ui::drawText(dl, font, fs, {p.x + iconW + 9.0f, IM_ROUND(p.y + (h - ts.y) * 0.5f)},
+                     on ? c.textPrimary.u32() : c.textMuted.u32(), value);
+        ui::drawIcon(dl, icons::kChevronDown, {q.x - 11.0f, p.y + h * 0.5f}, m.iconSize - 4.0f, c.textSecondary.u32());
+        if (toggled) on = !on;
+        if ((hoverIcon || hoverValue) && !ui::anyPopupOpen())
+            ImGui::SetTooltip("%s %s (Ctrl inverts while dragging)", tip, on ? "on" : "off");
+        ImGui::PopID();
+        if (opened) ImGui::OpenPopup(menu);
+        return q.x;
+    };
+
+    // Left group.
+    ImGui::SetCursorScreenPos({min.x + pad, y0});
+    if (pill("##viewMenu", icons::kMenu, {}, false, false, "View options")) ImGui::OpenPopup("##viewOptions");
+    ImGui::SameLine(0.0f, 6.0f);
+    if (pill("##projection", ctx.is2D() ? icons::kSquare : icons::kCuboid, ctx.is2D() ? "Orthographic" : "Perspective",
+             true, false, "Projection"))
+        ImGui::OpenPopup("##projectionMenu");
+    if (!ctx.is2D()) {
+        ImGui::SameLine(0.0f, 6.0f);
+        if (pill("##lit", icons::kSun, m_lit ? "Lit" : "Unlit", true, false, "Shading")) ImGui::OpenPopup("##litMenu");
+    }
+    ImGui::SameLine(0.0f, 6.0f);
+    if (pill("##show", icons::kEye, "Show", true, false, "What the view shows")) ImGui::OpenPopup("##showMenu");
+
+    // Right group: snapping per transform.
+    {
+        const auto valueW = [&](const std::string& v) { return ui::textSize(fonts().mono, m.fontMono, v).x + 26.0f + h + 2.0f; };
+        const std::string mv = ctx.snapMove < 0.1f ? std::string("1/16") : std::format("{:g}", ctx.snapMove);
+        const std::string rv = std::format("{:g}°", ctx.snapAngleDegrees);
+        const std::string sv = std::format("{:g}", ctx.snapScale);
+        const float total = valueW(mv) + 6.0f + (ctx.is2D() ? 0.0f : valueW(rv) + 6.0f + valueW(sv));
+        ImGui::SetCursorScreenPos({max.x - pad - total, y0});
+        snapControl("##snapMove", icons::kGrid, ctx.snapEnabled, mv, "##snapMoveMenu", "Move snapping");
+        if (!ctx.is2D()) {
+            ImGui::SameLine(0.0f, 6.0f);
+            snapControl("##snapRotate", icons::kRotate, ctx.snapRotateEnabled, rv, "##snapRotateMenu", "Rotate snapping");
+            ImGui::SameLine(0.0f, 6.0f);
+            snapControl("##snapScale", icons::kScale, ctx.snapScaleEnabled, sv, "##snapScaleMenu", "Scale snapping");
+        }
     }
 
-    if (ui::beginPopup("##perspMenu")) {
-        ui::menuItem("Perspective", nullptr, true);
-        ui::menuItem("Orthographic", nullptr, false, false);
+    // Menus.
+    if (ui::beginPopup("##viewOptions")) {
+        if (ctx.is2D()) {
+            ui::menuHeading(std::format("2D view · zoom {}×", cam2.pixelScale(ctx.framebufferScale)));
+            ui::menuItem("Pixel-perfect", nullptr, &cam2.pixelPerfect);
+            ui::menuSeparator();
+            ui::menuHeading("Pixels per unit");
+            for (float ppu : {8.0f, 16.0f, 32.0f, 64.0f}) {
+                const std::string label = std::format("{:.0f} px per unit", ppu);
+                if (ui::menuItem(label.c_str(), nullptr, cam2.pixelsPerUnit == ppu)) cam2.pixelsPerUnit = ppu;
+            }
+        } else {
+            ui::menuHeading(std::format("3D view · camera speed {:.1f}×", ctx.fly->speedMultiplier()));
+        }
+        ui::menuSeparator();
+        if (ui::menuItem("Frame Selected", "F", false, ctx.scene->exists(ctx.selected)) && ctx.frameSelected) ctx.frameSelected();
+        ui::endPopup();
+    }
+    if (ui::beginPopup("##projectionMenu")) {
+        // The 2D view is orthographic and the 3D view perspective: picking one switches the view (also "2").
+        if (ui::menuItem("Perspective", "2", !ctx.is2D()) && ctx.is2D()) ctx.dimension = 0;
+        if (ui::menuItem("Orthographic", "2", ctx.is2D()) && !ctx.is2D()) ctx.dimension = 1;
         ui::endPopup();
     }
     if (ui::beginPopup("##litMenu")) {
@@ -334,52 +394,72 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         ui::menuItem("Wireframe", nullptr, false, false);
         ui::endPopup();
     }
-    if (ui::beginPopup("##gizmoMenu")) {
+    if (ui::beginPopup("##showMenu")) {
         ui::menuItem("Grid", "G", &ctx.showGrid);
+        ui::menuItem("Colliders", nullptr, &ctx.showColliders);
+        ui::menuSeparator();
+        ui::menuHeading("Overlays");
+        ui::menuItem("Stats", nullptr, &ctx.showStats);
+        ui::menuItem("Cell Coordinates", nullptr, &ctx.showCellCoords, ctx.is2D());
+        ui::endPopup();
+    }
+    if (ui::beginPopup("##snapMoveMenu")) {
+        ui::menuItem("Snap Moves", nullptr, &ctx.snapEnabled);
+        ui::menuSeparator();
+        for (float v : {1.0f / 16.0f, 0.25f, 0.5f, 1.0f, 2.0f})
+            if (ui::menuItem(v < 0.1f ? "1/16 (one art pixel)" : std::format("{:g}", v).c_str(), nullptr, ctx.snapMove == v))
+                ctx.snapMove = v;
+        ui::endPopup();
+    }
+    if (ui::beginPopup("##snapRotateMenu")) {
+        ui::menuItem("Snap Rotations", nullptr, &ctx.snapRotateEnabled);
+        ui::menuSeparator();
+        for (float v : {5.0f, 10.0f, 15.0f, 45.0f, 90.0f})
+            if (ui::menuItem(std::format("{:g}°", v).c_str(), nullptr, ctx.snapAngleDegrees == v)) ctx.snapAngleDegrees = v;
+        ui::endPopup();
+    }
+    if (ui::beginPopup("##snapScaleMenu")) {
+        ui::menuItem("Snap Scales", nullptr, &ctx.snapScaleEnabled);
+        ui::menuSeparator();
+        for (float v : {0.05f, 0.1f, 0.25f, 0.5f})
+            if (ui::menuItem(std::format("{:g}", v).c_str(), nullptr, ctx.snapScale == v)) ctx.snapScale = v;
         ui::endPopup();
     }
 
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-
-    // --- Top-right stats (mono) ---
+    // --- Overlays (top-right, under the toolbar): stats and the hovered tile cell, each optional ---
     {
-        const render::RenderStats& st = ctx.renderer->stats();
-        const std::string stats = std::format("{:.0f} fps · {:.1f} ms · {} draws", ctx.timer->framesPerSecond(),
-                                              ctx.timer->smoothedMilliseconds(), st.drawCalls);
         ImFont* mono = fonts().mono;
-        const ImVec2 ts = ui::textSize(mono, m.fontMono + 0.5f, stats);
-        const ImVec2 p0{max.x - pad - ts.x - 28.0f, min.y + pad};
-        const ImVec2 p1{max.x - pad, min.y + pad + h};
-        dl->AddRectFilled(p0, p1, chipBg, m.radiusOverlayChip);
-        dl->AddRect(p0, p1, chipBorder, m.radiusOverlayChip);
-        ui::drawText(dl, mono, m.fontMono + 0.5f, {p0.x + 14.0f, IM_ROUND(p0.y + (h - ts.y) * 0.5f)},
-                     c.textPrimary.u32(), stats);
-        if (ctx.is2D()) {
-            // Hovered cell (mockup 05), in world tiles.
-            const ImVec2 mouse = ImGui::GetIO().MousePos;
-            std::string cell = "Cell -";
-            if (ctx.viewportHovered) {
-                const math::vec2 wpos = cam2.screenToWorld({mouse.x - min.x, mouse.y - min.y}, {max.x - min.x, max.y - min.y},
-                                                           ctx.framebufferScale);
-                cell = std::format("Cell ({}, {})", static_cast<int>(std::floor(wpos.x)), static_cast<int>(std::floor(wpos.y)));
-                if (scene::Tilemap* te = activeTilemap(ctx)) {
-                    const math::mat4 tw = ctx.scene->worldMatrix(ctx.selected);
-                    const int lx = static_cast<int>(std::floor(wpos.x - tw.cols[3].x));
-                    const int ly = static_cast<int>(std::floor(wpos.y - tw.cols[3].y));
-                    const scene::TileLayer* tl = te->active();
-                    cell = std::format("Cell ({}, {}){}{}", lx, ly, tl ? " · " : "", tl ? tl->name : "");
-                }
-            }
-            const ImVec2 cs = ui::textSize(mono, m.fontMono + 0.5f, cell);
-            const ImVec2 c0{max.x - pad - cs.x - 28.0f, p1.y + 8.0f};
-            const ImVec2 c1{max.x - pad, c0.y + h};
-            dl->AddRectFilled(c0, c1, chipBg, m.radiusOverlayChip);
-            dl->AddRect(c0, c1, chipBorder, m.radiusOverlayChip);
-            ui::drawText(dl, mono, m.fontMono + 0.5f, {c0.x + 14.0f, IM_ROUND(c0.y + (h - cs.y) * 0.5f)},
-                         c.textPrimary.u32(), cell);
-        } else {
-            drawAxisGizmo(ctx, {max.x - pad - 46.0f, min.y + pad + h + 54.0f}, 30.0f);
+        const float fs = m.fontMono;
+        float y = y0 + h + 8.0f;
+        const auto label = [&](const std::string& text) {
+            const ImVec2 ts = ui::textSize(mono, fs, text);
+            const ImVec2 p0{max.x - pad - ts.x - 20.0f, y};
+            const ImVec2 p1{max.x - pad, y + h - 2.0f};
+            dl->AddRectFilled(p0, p1, chipBg, m.radiusOverlayChip);
+            ui::drawText(dl, mono, fs, {p0.x + 10.0f, IM_ROUND(p0.y + (p1.y - p0.y - ts.y) * 0.5f)}, c.textSecondary.u32(), text);
+            y = p1.y + 6.0f;
+        };
+        if (ctx.showStats) {
+            const render::RenderStats& st = ctx.renderer->stats();
+            label(std::format("{:.0f} fps · {:.1f} ms · {} draws", ctx.timer->framesPerSecond(), ctx.timer->smoothedMilliseconds(),
+                              st.drawCalls));
         }
+        // The hovered cell, while a tile tool (not Select) is active.
+        if (ctx.is2D() && ctx.showCellCoords && ctx.tileTool != 0 && ctx.viewportHovered) {
+            const ImVec2 mouse = ImGui::GetIO().MousePos;
+            const math::vec2 wpos = cam2.screenToWorld({mouse.x - min.x, mouse.y - min.y}, {max.x - min.x, max.y - min.y},
+                                                       ctx.framebufferScale);
+            std::string cell = std::format("Cell ({}, {})", static_cast<int>(std::floor(wpos.x)), static_cast<int>(std::floor(wpos.y)));
+            if (scene::Tilemap* te = activeTilemap(ctx)) {
+                const math::mat4 tw = ctx.scene->worldMatrix(ctx.selected);
+                const int lx = static_cast<int>(std::floor(wpos.x - tw.cols[3].x));
+                const int ly = static_cast<int>(std::floor(wpos.y - tw.cols[3].y));
+                const scene::TileLayer* tl = te->active();
+                cell = std::format("Cell ({}, {}){}{}", lx, ly, tl ? " · " : "", tl ? tl->name : "");
+            }
+            label(cell);
+        }
+        if (!ctx.is2D()) drawAxisGizmo(ctx, {max.x - pad - 38.0f, y + 40.0f}, 28.0f);
     }
 
     // --- Left tool strip (3D: transform tools + LOC; 2D: tile tools, mockup 05) ---
@@ -387,8 +467,8 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         const bool flat = ctx.is2D();
         const int count = flat ? 6 : 5;
         const int rows = 6; // 2D: six tools; 3D: five tools plus the LOC label
-        const float stripTop = min.y + pad + h + 14.0f;
-        const float stripRoom = (max.y - pad - h - 10.0f) - stripTop;
+        const float stripTop = min.y + pad + h + 10.0f;
+        const float stripRoom = (max.y - pad) - stripTop;
         const float bw = ImClamp((stripRoom - 12.0f) / static_cast<float>(rows), 22.0f, m.toolStripButton);
         static constexpr std::array<const char*, 6> tools3D = {icons::kPointer, icons::kMove, icons::kRotate,
                                                                icons::kScale, icons::kSquareDashed, nullptr};
@@ -420,20 +500,6 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
                          {IM_ROUND(lp.x + (bw - ts.x) * 0.5f), IM_ROUND(lp.y + (bw - ts.y) * 0.5f)}, c.textPrimary.u32(),
                          "LOC");
         }
-    }
-
-    // --- Bottom-left camera hint ---
-    {
-        const std::string hint =
-            ctx.is2D() ? std::format("Zoom {}× · RMB / MMB drag to pan · Wheel to zoom", cam2.pixelScale(ctx.framebufferScale))
-                       : std::format("Camera speed {:.1f}× · RMB + WASD to fly", ctx.fly->speedMultiplier());
-        const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi + 0.5f, hint);
-        const ImVec2 p0{min.x + pad, max.y - pad - h};
-        const ImVec2 p1{p0.x + ts.x + 28.0f, max.y - pad};
-        dl->AddRectFilled(p0, p1, chipBg, m.radiusOverlayChip);
-        dl->AddRect(p0, p1, chipBorder, m.radiusOverlayChip);
-        ui::drawText(dl, fonts().regular, m.fontUi + 0.5f, {p0.x + 14.0f, IM_ROUND(p0.y + (h - ts.y) * 0.5f)},
-                     c.textPrimary.u32(), hint);
     }
 }
 

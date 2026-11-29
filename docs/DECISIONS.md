@@ -1770,3 +1770,21 @@ checks that the panel closes (and logs the first tab's distance from the edge: 1
   DockChrome draws a 3px rounded bar in the middle of the 6px gap, short of the cards' corners, only while it's
   hovered (`text.faint`) or dragged (`text.muted`): the theme's own neutral gray, never the accent. The
   splitter's ID is recomputed the way ImGui makes it; `--debug-tabs` checks that it matches ImGui's hovered ID.
+
+## D-074 An Unreal-like Scene view toolbar (2026-11-30, the owner's change)
+
+The Scene view had four wide chips (projection, pixels per unit, grid, snap), a stats card, a cell card and a
+camera hint, most for settings rarely changed. They become one compact toolbar of pills, after Unreal's
+viewport toolbar:
+
+* **Left:** ☰ (view options: pixels per unit and pixel-perfect in 2D, the zoom and camera speed as headings,
+  Frame Selected), **Projection ▾** (Perspective / Orthographic; they are the 3D and 2D views, so picking one
+  switches the view), **Lit ▾** (3D), **Show ▾** (Grid, Colliders, and the overlays Stats and Cell Coordinates).
+* **Right:** **snapping per transform**: move, and in 3D rotate and scale, each its own toggle (the icon) with
+  its step (the value opens the steps). Snapping used to be one switch for all three; the gizmos now use the
+  one for the transform being done, and Ctrl still inverts it while dragging. Preferences > Scene View has the
+  three toggles.
+* **Overlays are optional:** Stats is off by default (the frame rate moved to the status bar); Cell
+  Coordinates shows only while a tile tool is active. The camera hint is gone (the owner's request).
+* The toggles are per-user settings (`snap_rotate_on`, `snap_scale_on`, `show_colliders`, `show_stats`,
+  `show_cell`), and the main View menu's "Gizmos" submenu is now "Show" with the same items.
