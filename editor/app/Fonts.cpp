@@ -7,7 +7,6 @@
 #include <ayana/embedded/Inter-Medium.h>
 #include <ayana/embedded/Inter-Regular.h>
 #include <ayana/embedded/Inter-SemiBold.h>
-#include <ayana/embedded/Inter-Bold.h>
 #include <ayana/embedded/JetBrainsMono-Medium.h>
 #include <ayana/embedded/JetBrainsMono-Regular.h>
 #include <ayana/embedded/SpaceGrotesk-Bold.h>
@@ -37,7 +36,6 @@ void loadFonts() {
     g_fonts.regular = addFont(embedded::Inter_RegularCode(), m.fontUi, "Inter Regular");
     g_fonts.medium = addFont(embedded::Inter_MediumCode(), m.fontUi, "Inter Medium");
     g_fonts.semibold = addFont(embedded::Inter_SemiBoldCode(), m.fontUi, "Inter SemiBold");
-    g_fonts.bold = addFont(embedded::Inter_BoldCode(), m.fontUi, "Inter Bold");
     g_fonts.mono = addFont(embedded::JetBrainsMono_RegularCode(), m.fontMono, "JetBrains Mono");
     g_fonts.monoMedium = addFont(embedded::JetBrainsMono_MediumCode(), m.fontMono, "JetBrains Mono Medium");
     g_fonts.heading = addFont(embedded::SpaceGrotesk_BoldCode(), m.fontHeading, "Space Grotesk Bold");

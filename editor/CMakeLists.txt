@@ -69,7 +69,6 @@ ayana_embed_files(ayana-editor
         assets/fonts/Inter-Regular.ttf
         assets/fonts/Inter-Medium.ttf
         assets/fonts/Inter-SemiBold.ttf
-        assets/fonts/Inter-Bold.ttf
         assets/fonts/JetBrainsMono-Regular.ttf
         assets/fonts/JetBrainsMono-Medium.ttf
         assets/fonts/SpaceGrotesk-Bold.ttf

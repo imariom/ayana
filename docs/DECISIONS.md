@@ -1728,9 +1728,18 @@ Every dock tab is now [icon] [title] [×]:
   handle, as in other editors.
 * **Tab corners are 2px** (`radiusTab`; STYLE.md had 6).
 * All tabs use one width formula (`tabs::tabWidth`); the title's font decides the rest.
-* **Titles:** Inter SemiBold on inactive tabs, Inter **Bold** on the active one. Inter Bold is vendored from the
-  same Inter 4.1 release as the other weights (archive checksum unchanged; OFL, D-003).
-* **Dividers:** a 1px vertical hairline (`border.control`) between neighbouring tabs, left out next to the
-  active tab (which has its own outline), so stacked panels read as separate tabs.
+* Titles and dividers: superseded by D-070.
 
 STYLE.md's tab rules are updated to match.
+
+## D-070 Compact, VS Code-like panel headers (2026-11-30, the owner's change)
+
+* **The header strip is 24px** (STYLE.md had 36), a third lower, and the tab fills it (24px; it was a 30px tab
+  on the strip's bottom edge). Comfortable density no longer grows tabs.
+* **Tab titles are 11.5px Inter SemiBold on every tab,** selected or not (the selected tab is told apart by its
+  background, outline and brighter text); icons 13px, the close glyph 12px.
+* **No dividers between tabs.**
+* **Header actions** (view toggles, ⋮, maximize, close, the "+" add tab) are 20px buttons with 13px icons.
+
+D-069's [icon] [title] [×] tabs, close buttons on every tab and 2px corners stay. Inter Bold, added for the
+active tab in D-069, is removed again.

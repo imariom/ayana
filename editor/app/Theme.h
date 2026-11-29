@@ -80,8 +80,10 @@ struct ThemeMetrics {
     float topBarHeight = 40.0f;  // the single top bar (STYLE.md section 5)
     float topBarControl = 28.0f; // its buttons, fields, segmented toggle
     float statusBarHeight = 30.0f;
-    float panelHeader = 36.0f;
-    float tabHeight = 30.0f;
+    float panelHeader = 24.0f; // D-070: VS Code-like, a third lower than STYLE.md's 36
+    float tabHeight = 24.0f;   // the active tab fills the strip
+    float fontTab = 11.5f;     // tab titles
+    float headerButton = 20.0f; // panel header actions and "+"
     float rowHeight = 26.0f;
     float componentRow = 30.0f;
     float inputHeight = 27.0f;

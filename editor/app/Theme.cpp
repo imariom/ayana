@@ -222,7 +222,7 @@ void setDensity(bool comfortable) {
     m.inputHeight = d.inputHeight + extra;
     m.fieldHeight = d.fieldHeight + extra;
     m.menuRow = d.menuRow + extra;
-    m.tabHeight = d.tabHeight + extra * 0.5f;
+    m.tabHeight = d.tabHeight; // fills the (fixed) header strip
     applyImGuiStyle(g_theme);
 }
 

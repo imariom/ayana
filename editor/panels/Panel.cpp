@@ -18,8 +18,8 @@ ImVec2 Panel::windowPadding() const { return {metrics().windowPadding + 6.0f, me
 const std::string& Panel::windowName() {
     if (m_windowName.empty() || m_nameSelected != m_tabSelected) {
         const ThemeMetrics& m = metrics();
-        ImFont* font = m_tabSelected ? fonts().bold : fonts().semibold; // D-069
-        const float titleW = ui::textSize(font, m.fontUi + 0.5f, m_title).x;
+        ImFont* font = fonts().semibold; // every tab title (D-070)
+        const float titleW = ui::textSize(font, m.fontTab, m_title).x;
         const float wanted = tabs::tabWidth(titleW);
         const float labelW = ImMax(1.0f, wanted - tabs::imguiOverhead());
         const float space = ui::textSize(fonts().regular, m.fontUi, " ").x;
@@ -84,14 +84,14 @@ bool Panel::begin() {
         dl->AddLine({title.Min.x, title.Max.y - 0.5f}, {title.Max.x, title.Max.y - 0.5f}, c.borderPanel.u32());
         const float cy = (title.Min.y + title.Max.y) * 0.5f;
         float x = title.Min.x + tabs::kLeftPad;
-        ui::drawIcon(dl, m_icon, {x + m.iconSize * 0.5f, cy}, m.iconSize, iconColor());
-        x += m.iconSize + tabs::kIconGap;
-        const ImVec2 ts = ui::textSize(fonts().bold, m.fontUi + 0.5f, m_title);
-        ui::drawText(dl, fonts().bold, m.fontUi + 0.5f, {x, IM_ROUND(cy - ts.y * 0.5f)}, c.textPrimary.u32(), m_title);
+        ui::drawIcon(dl, m_icon, {x + tabs::tabIconSize() * 0.5f, cy}, tabs::tabIconSize(), iconColor());
+        x += tabs::tabIconSize() + tabs::kIconGap;
+        const ImVec2 ts = ui::textSize(fonts().semibold, m.fontTab, m_title);
+        ui::drawText(dl, fonts().semibold, m.fontTab, {x, IM_ROUND(cy - ts.y * 0.5f)}, c.textPrimary.u32(), m_title);
         const ImVec2 xc{title.Max.x - tabs::closeCenterFromRight(), cy};
         const bool hot = ImGui::IsMouseHoveringRect({xc.x - 10, xc.y - 10}, {xc.x + 10, xc.y + 10}) &&
                          GImGui->HoveredWindow == w;
-        ui::drawIcon(dl, icons::kX, xc, m.iconSize - 1.0f, hot ? c.textPrimary.u32() : c.textFaint.u32());
+        ui::drawIcon(dl, icons::kX, xc, m.iconSize - 2.0f, hot ? c.textPrimary.u32() : c.textFaint.u32());
         dl->PopClipRect();
         dl->PushClipRect(w->Pos, {w->Pos.x + w->Size.x, w->Pos.y + w->Size.y}, false);
         dl->AddRect(w->Pos, {w->Pos.x + w->Size.x, w->Pos.y + w->Size.y}, c.borderPanel.u32(), w->WindowRounding, 1.0f);

@@ -53,10 +53,6 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
 
         float tabsEnd = bar->BarRect.Min.x;
         bool wantsAddButton = false;
-        // Dividers between stacked tabs (D-069): a hairline in the gap between two neighbours, left out next to
-        // the selected tab, which has its own outline.
-        float prevRight = -1.0f;
-        bool prevSelected = false;
         for (const ImGuiTabItem& tab : bar->Tabs) {
             Panel* panel = findPanel(panels, tab.Window);
             if (!panel || tab.Width <= 0.0f) continue;
@@ -70,12 +66,6 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
             if (x0 > r.Max.x) continue;
             const ImVec2 tMin{x0, headerBottom - m.tabHeight};
             const ImVec2 tMax{x1, headerBottom};
-            if (prevRight >= 0.0f && !selected && !prevSelected) {
-                const float dx = IM_ROUND((prevRight + x0) * 0.5f) + 0.5f;
-                dl->AddLine({dx, tMin.y + 8.0f}, {dx, tMax.y - 7.0f}, c.borderControl.u32(), 1.0f);
-            }
-            prevRight = x1;
-            prevSelected = selected;
             const bool hover = headerHoverable && !dragging && ImRect(tMin, tMax).Contains(mouse);
             const ImU32 tabBg = selected ? c.bgTabActive.u32() : c.bgHover.u32();
             if (selected) {
@@ -92,11 +82,11 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
 
             const float cy = (tMin.y + tMax.y) * 0.5f;
             float x = x0 + tabs::kLeftPad;
-            ui::drawIcon(dl, panel->icon(), {x + m.iconSize * 0.5f, cy}, m.iconSize,
+            ui::drawIcon(dl, panel->icon(), {x + tabs::tabIconSize() * 0.5f, cy}, tabs::tabIconSize(),
                          selected ? panel->iconColor() : c.textMuted.u32());
-            x += m.iconSize + tabs::kIconGap;
-            ImFont* font = selected ? fonts().bold : fonts().semibold; // D-069
-            const float fs = m.fontUi + 0.5f;
+            x += tabs::tabIconSize() + tabs::kIconGap;
+            ImFont* font = fonts().semibold; // every tab title (D-070)
+            const float fs = m.fontTab;
             const ImVec2 ts = ui::textSize(font, fs, panel->title());
             const ImU32 textCol = selected ? c.textPrimary.u32() : (hover ? c.textSecondary.u32() : c.textMuted.u32());
             ui::drawText(dl, font, fs, {x, IM_ROUND(cy - ts.y * 0.5f)}, textCol, panel->title());
@@ -104,22 +94,22 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
             // Close button on every tab (D-069); ImGui handles the click, its own glyph is invisible.
             {
                 const ImVec2 xc{x1 - tabs::closeCenterFromRight(), cy};
-                const ImRect hit({xc.x - 9.0f, xc.y - 9.0f}, {xc.x + 9.0f, xc.y + 9.0f});
+                const ImRect hit({xc.x - 8.0f, xc.y - 8.0f}, {xc.x + 8.0f, xc.y + 8.0f});
                 const bool hot = headerHoverable && !dragging && hit.Contains(mouse);
                 if (hot) dl->AddRectFilled(hit.Min, hit.Max, c.bgHover.u32(), m.radiusSmall);
-                ui::drawIcon(dl, icons::kX, xc, m.iconSize - 1.0f,
+                ui::drawIcon(dl, icons::kX, xc, m.iconSize - 2.0f,
                              hot ? c.textPrimary.u32() : selected ? c.textMuted.u32() : c.textFaint.u32());
             }
         }
 
         // "+" (add tab) after the tabs.
         if (wantsAddButton) {
-            const float size = m.iconButton - 2.0f;
-            const ImRect br({tabsEnd + 8.0f, headerBottom - m.tabHeight + (m.tabHeight - size) * 0.5f},
-                            {tabsEnd + 8.0f + size, headerBottom - (m.tabHeight - size) * 0.5f});
+            const float size = m.headerButton;
+            const ImRect br({tabsEnd + 6.0f, headerBottom - m.tabHeight + (m.tabHeight - size) * 0.5f},
+                            {tabsEnd + 6.0f + size, headerBottom - (m.tabHeight - size) * 0.5f});
             const bool hot = headerHoverable && br.Contains(mouse);
             if (hot) dl->AddRectFilled(br.Min, br.Max, c.bgHover.u32(), m.radiusInput);
-            ui::drawIcon(dl, icons::kPlus, br.GetCenter(), m.iconSize, hot ? c.textPrimary.u32() : c.iconDefault.u32());
+            ui::drawIcon(dl, icons::kPlus, br.GetCenter(), m.iconSize - 1.0f, hot ? c.textPrimary.u32() : c.iconDefault.u32());
             if (hot && !ui::anyPopupOpen()) ImGui::SetTooltip("Open a panel in this group");
             if (clickedIn(br, headerHoverable)) result.addTabClicked = true;
         }
@@ -127,8 +117,8 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
         // Header actions (right aligned) for the selected panel.
         if (Panel* active = findPanel(panels, node->VisibleWindow)) {
             const std::vector<HeaderAction> actions = active->headerActions();
-            const float size = m.iconButton;
-            float x = r.Max.x - 8.0f - size * static_cast<float>(actions.size());
+            const float size = m.headerButton;
+            float x = r.Max.x - 6.0f - size * static_cast<float>(actions.size());
             const float y = r.Min.y + (headerBottom - r.Min.y - size) * 0.5f;
             if (const char* badge = active->headerBadge(ctx)) { // mockup 06: "LIVE" in play.tint
                 const ImVec2 bs = ui::textSize(fonts().semibold, m.fontCaption, badge);
@@ -142,7 +132,7 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
                 const bool hover = over && !a.disabled;
                 if (a.active) dl->AddRectFilled(br.Min, br.Max, c.bgSelected.u32(), m.radiusInput);
                 else if (hover) dl->AddRectFilled(br.Min, br.Max, c.bgHover.u32(), m.radiusInput);
-                ui::drawIcon(dl, a.icon, br.GetCenter(), m.iconSize,
+                ui::drawIcon(dl, a.icon, br.GetCenter(), m.iconSize - 1.0f,
                              a.disabled ? c.textFaint.u32() : hover ? c.textPrimary.u32() : c.iconDefault.u32());
                 if (over && !ui::anyPopupOpen()) ImGui::SetTooltip("%s", a.tooltip);
                 if (!a.disabled && clickedIn(br, headerHoverable)) active->onHeaderAction(ctx, i);

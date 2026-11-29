@@ -185,8 +185,8 @@ rounder than 6px.
 - **Corner radius (maximum 6px):** panels 6 · tabs 2 (top corners, D-069) · buttons 6 · menus, dialogs and tag
   pills 6 · inputs 5 · chips/key caps 4 · small elements (checkboxes, progress bars, small hover
   backgrounds) 3.
-- **Heights:** top bar 40px (28px controls) · status bar 30px · panel header 36px ·
-  tab 30px · tree/list row 26px · inspector component row 30px · inputs 27px · search and command fields,
+- **Heights:** top bar 40px (28px controls) · status bar 30px · panel header 24px ·
+  tab 24px · tree/list row 26px · inspector component row 30px · inputs 27px · search and command fields,
   filter chips 30px · viewport chips 27px · icon buttons 26px.
 - **Other sizes:** checkbox 16px · avatar 24px · logo mark 18px · asset tile 84px · drag grip 11px ·
   tree indent 16px · top bar: Play 66px wide, 3D|2D segments 36px, search 240px (168px compact), window
@@ -259,17 +259,16 @@ The window can't shrink below what the panels need, and never below 980 × 560.
 
 **Panel (card).** `bg.panel`, `border.panel`, radius 6, clipped content.
 
-**Panel header / tab strip.** 36px, `bg.tabstrip`, bottom border. Left: tabs.
+**Panel header / tab strip.** 24px (VS Code-like, D-070), `bg.tabstrip`, bottom border. Left: tabs.
 Right: panel actions, in this order: view toggles (grid/list) → ⋮ more → maximize →
 × close panel.
 
-**Tab.** 30px, sits on the bottom edge of the strip. Active: `bg.tab.active`,
-2px top corners, subtle 1px top/side highlight, `text.primary` 700. Content:
+**Tab.** 24px, fills the strip. Title 11.5px, icon 13px. Active: `bg.tab.active`,
+2px top corners, subtle 1px top/side highlight, `text.primary` 600. Content:
 type icon (14px) · title · × (18px hit area, `text.muted`, brightens on hover). Inactive tabs: flat,
 `text.muted`, icon + title + × (`text.faint`). Every tab shows its ×; there is no grip: the whole tab is the
-drag handle (owner's change, D-069). Titles are Inter 600 (inactive) and 700 (active); neighbouring tabs are
-separated by a 1px vertical hairline (`border.control`), except next to the active tab. Dragging shows
-docking drop targets.
+drag handle (owner's change, D-069). Titles are Inter 600 on every tab, 11.5px; no dividers
+between tabs (D-070). Header actions are 20px buttons with 13px icons. Dragging shows docking drop targets.
 
 **Buttons.**
 - Primary (one per screen): `accent` fill, white 600 text, radius 6.
