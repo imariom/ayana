@@ -296,45 +296,47 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         if (ui::dropdownChip("##snap", nullptr, label, h, chipBg, chipBorder, m.radiusOverlayChip)) ImGui::OpenPopup("##snapMenu");
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("Snapping (hold Ctrl to invert while dragging)");
     }
-    if (ImGui::BeginPopup("##snapMenu")) {
-        ImGui::MenuItem("Snap", nullptr, &ctx.snapEnabled);
-        ImGui::Separator();
-        ImGui::TextDisabled("Move");
+    if (ui::beginPopup("##snapMenu")) {
+        ui::menuItem("Snap", nullptr, &ctx.snapEnabled);
+        ui::menuSeparator();
+        ui::menuHeading("Move");
         for (float v : {1.0f / 16.0f, 0.25f, 0.5f, 1.0f, 2.0f})
-            if (ImGui::MenuItem(v < 0.1f ? "1/16 (one art pixel)" : std::format("{:g}", v).c_str(), nullptr, ctx.snapMove == v))
+            if (ui::menuItem(v < 0.1f ? "1/16 (one art pixel)" : std::format("{:g}", v).c_str(), nullptr, ctx.snapMove == v))
                 ctx.snapMove = v;
-        ImGui::TextDisabled("Rotate");
+        ui::menuSeparator();
+        ui::menuHeading("Rotate");
         for (float v : {5.0f, 15.0f, 45.0f, 90.0f})
-            if (ImGui::MenuItem(std::format("{:g}°", v).c_str(), nullptr, ctx.snapAngleDegrees == v)) ctx.snapAngleDegrees = v;
-        ImGui::TextDisabled("Scale");
+            if (ui::menuItem(std::format("{:g}°", v).c_str(), nullptr, ctx.snapAngleDegrees == v)) ctx.snapAngleDegrees = v;
+        ui::menuSeparator();
+        ui::menuHeading("Scale");
         for (float v : {0.05f, 0.1f, 0.25f, 0.5f})
-            if (ImGui::MenuItem(std::format("{:g}", v).c_str(), nullptr, ctx.snapScale == v)) ctx.snapScale = v;
-        ImGui::EndPopup();
+            if (ui::menuItem(std::format("{:g}", v).c_str(), nullptr, ctx.snapScale == v)) ctx.snapScale = v;
+        ui::endPopup();
     }
-    if (ImGui::BeginPopup("##ppuMenu")) {
-        ImGui::MenuItem("Pixel-perfect", nullptr, &cam2.pixelPerfect);
-        ImGui::Separator();
+    if (ui::beginPopup("##ppuMenu")) {
+        ui::menuItem("Pixel-perfect", nullptr, &cam2.pixelPerfect);
+        ui::menuSeparator();
         for (float ppu : {8.0f, 16.0f, 32.0f, 64.0f}) {
             const std::string label = std::format("{:.0f} px per unit", ppu);
-            if (ImGui::MenuItem(label.c_str(), nullptr, cam2.pixelsPerUnit == ppu)) cam2.pixelsPerUnit = ppu;
+            if (ui::menuItem(label.c_str(), nullptr, cam2.pixelsPerUnit == ppu)) cam2.pixelsPerUnit = ppu;
         }
-        ImGui::EndPopup();
+        ui::endPopup();
     }
 
-    if (ImGui::BeginPopup("##perspMenu")) {
-        ImGui::MenuItem("Perspective", nullptr, true);
-        ImGui::MenuItem("Orthographic", nullptr, false, false);
-        ImGui::EndPopup();
+    if (ui::beginPopup("##perspMenu")) {
+        ui::menuItem("Perspective", nullptr, true);
+        ui::menuItem("Orthographic", nullptr, false, false);
+        ui::endPopup();
     }
-    if (ImGui::BeginPopup("##litMenu")) {
-        if (ImGui::MenuItem("Lit", nullptr, m_lit)) m_lit = true;
-        ImGui::MenuItem("Unlit", nullptr, false, false);
-        ImGui::MenuItem("Wireframe", nullptr, false, false);
-        ImGui::EndPopup();
+    if (ui::beginPopup("##litMenu")) {
+        if (ui::menuItem("Lit", nullptr, m_lit)) m_lit = true;
+        ui::menuItem("Unlit", nullptr, false, false);
+        ui::menuItem("Wireframe", nullptr, false, false);
+        ui::endPopup();
     }
-    if (ImGui::BeginPopup("##gizmoMenu")) {
-        ImGui::MenuItem("Grid", "G", &ctx.showGrid);
-        ImGui::EndPopup();
+    if (ui::beginPopup("##gizmoMenu")) {
+        ui::menuItem("Grid", "G", &ctx.showGrid);
+        ui::endPopup();
     }
 
     ImDrawList* dl = ImGui::GetWindowDrawList();

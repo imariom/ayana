@@ -555,10 +555,10 @@ void EditorApp::drawHub() {
             ui::drawIcon(mdl, icons::kChevronDown, {lp.x + ts.x + 12.0f, lp.y + ts.y * 0.5f}, 13.0f, c.textSecondary.u32());
             ImGui::SetCursorScreenPos(lp);
             if (ImGui::InvisibleButton("##sort", {ts.x + 22.0f, ts.y})) ImGui::OpenPopup("##sortMenu");
-            if (ImGui::BeginPopup("##sortMenu")) {
-                if (ImGui::MenuItem("Last opened", nullptr, !m_hub.sortByName)) m_hub.sortByName = false;
-                if (ImGui::MenuItem("Name", nullptr, m_hub.sortByName)) m_hub.sortByName = true;
-                ImGui::EndPopup();
+            if (ui::beginPopup("##sortMenu")) {
+                if (ui::menuItem("Last opened", nullptr, !m_hub.sortByName)) m_hub.sortByName = false;
+                if (ui::menuItem("Name", nullptr, m_hub.sortByName)) m_hub.sortByName = true;
+                ui::endPopup();
             }
         }
         cy += 44.0f;
@@ -656,9 +656,9 @@ void EditorApp::drawHub() {
             if (ui::iconButton("##more", icons::kEllipsisVertical, 32.0f, "More")) ImGui::OpenPopup("##rowMenu");
             const fs::path path = r->path;
             bool remove = false;
-            if (ImGui::BeginPopup("##rowMenu")) {
-                if (ImGui::MenuItem("Open", nullptr, false, !missing)) openProjectFromHub(path);
-                if (ImGui::MenuItem(
+            if (ui::beginPopup("##rowMenu")) {
+                if (ui::menuItem("Open", nullptr, false, !missing)) openProjectFromHub(path);
+                if (ui::menuItem(
 #if defined(__APPLE__)
                         "Show in Finder",
 #else
@@ -666,9 +666,9 @@ void EditorApp::drawHub() {
 #endif
                         nullptr, false, !missing))
                     m_platform->revealInFileManager(path.string());
-                ImGui::Separator();
-                if (ImGui::MenuItem("Remove from List")) remove = true;
-                ImGui::EndPopup();
+                ui::menuSeparator();
+                if (ui::menuItem("Remove from List")) remove = true;
+                ui::endPopup();
             }
             if (clicked && !missing) openProjectFromHub(path);
             else if (clicked) log::warn("{} isn't there any more (moved or deleted?)", path.string());

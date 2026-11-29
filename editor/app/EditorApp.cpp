@@ -89,6 +89,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-csharp") o.debugCSharp = true;
         else if (a == "--debug-debugger") o.debugDebugger = true;
         else if (a == "--debug-filesystem") o.debugFileSystem = true;
+        else if (a == "--debug-menus") o.debugMenus = true;
         else if (a == "--debug-hotreload") o.debugHotReload = true;
         else if (a == "--debug-cpp") o.debugCpp = true;
         else if (a == "--debug-cpp-hotreload") o.debugCppHotReload = true;
@@ -114,7 +115,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
     // user's settings: their clicks and output must not depend on (or change) them.
     const bool scripted = o.debugFloating || o.debugClickSearch || o.debugPaint || o.debugDragSplitter ||
                           o.debugDockSizes || o.debugPlay || o.debugEdit || o.debugPlatformer || o.debugAssets ||
-                          o.debugSceneIo || o.debugPrefab || o.debugPalette || o.debugConsole || o.debugReload || o.debugFileUndo || o.debugCSharp || o.debugDebugger || o.debugFileSystem || o.debugHotReload || o.debugCpp || o.debugCppHotReload || o.debugScriptsUi || !o.debugHubDir.empty() || o.debugLayouts || !o.debugChromePath.empty();
+                          o.debugSceneIo || o.debugPrefab || o.debugPalette || o.debugConsole || o.debugReload || o.debugFileUndo || o.debugCSharp || o.debugDebugger || o.debugFileSystem || o.debugMenus || o.debugHotReload || o.debugCpp || o.debugCppHotReload || o.debugScriptsUi || !o.debugHubDir.empty() || o.debugLayouts || !o.debugChromePath.empty();
     if (!o.screenshotPath.empty() || scripted) o.defaultLayout = true;
     return o;
 }
@@ -758,6 +759,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugCSharp) debugCSharp(m_timer.frameIndex());
     if (m_options.debugDebugger) debugDebugger(m_timer.frameIndex());
     if (m_options.debugFileSystem) debugFileSystem(m_timer.frameIndex());
+    if (m_options.debugMenus) debugMenus(m_timer.frameIndex());
     if (m_options.debugHotReload) debugHotReload(m_timer.frameIndex());
     if (m_options.debugCpp) debugCpp(m_timer.frameIndex());
     if (m_options.debugCppHotReload) debugCppHotReload(m_timer.frameIndex());
@@ -1922,22 +1924,20 @@ void EditorApp::drawDockSpace() {
     std::vector<Panel*> raw;
     for (auto& p : m_panels) raw.push_back(p.get());
     if (drawDockChrome(dockspace, raw, m_ctx).addTabClicked) ImGui::OpenPopup("##AddTab");
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {metrics().menuPadding, metrics().menuPadding});
-    if (ImGui::BeginPopup("##AddTab")) {
+    if (ui::beginPopup("##AddTab")) {
         bool any = false;
         for (auto& p : m_panels) {
             if (p->open) continue;
             any = true;
-            if (ImGui::MenuItem(p->title())) {
+            if (ui::menuItem(p->title())) {
                 p->open = true;
                 if (ImGuiDockNode* center = ImGui::DockBuilderGetCentralNode(dockspace))
                     ImGui::SetWindowDock(ImGui::FindWindowByName(p->windowId().c_str()), center->ID, ImGuiCond_Always);
             }
         }
-        if (!any) ImGui::TextDisabled("All panels are open");
-        ImGui::EndPopup();
+        if (!any) ui::menuItem("All panels are open", nullptr, false, false);
+        ui::endPopup();
     }
-    ImGui::PopStyleVar();
     // Newly created windows grab focus; select the default tabs explicitly.
     if (m_focusFrames > 0) {
         --m_focusFrames;

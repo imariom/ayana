@@ -145,7 +145,7 @@ void EditorApp::drawTopBar() {
         const float menusX = x - 6.0f;
         ImGui::SetCursorScreenPos({menusX, o.y});
         ImGui::PushStyleColor(ImGuiCol_Text, c.textPrimary.u32());
-        drawImGuiMenus();
+        drawImGuiMenus(false);
         ImGui::PopStyleColor();
         x = ImGui::GetCursorScreenPos().x + 6.0f;
         m_menusWidth = x - menusX;
@@ -157,12 +157,10 @@ void EditorApp::drawTopBar() {
         lastItem();
         x += ctrlH - 2.0f;
         ImGui::SetNextWindowPos({ImGui::GetItemRectMin().x, o.y + barH + 2.0f});
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {m.menuPadding, m.menuPadding});
-        if (ImGui::BeginPopup("##menuPopup")) {
-            drawImGuiMenus();
-            ImGui::EndPopup();
+        if (ui::beginPopup("##menuPopup")) {
+            drawImGuiMenus(true);
+            ui::endPopup();
         }
-        ImGui::PopStyleVar();
     }
     if (haveMenus) {
         // Separator between the menus and the project switcher.
@@ -333,44 +331,43 @@ void EditorApp::drawTopBar() {
     }
 
     // --- Popups ---
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {m.menuPadding + 3.0f, m.menuPadding + 3.0f});
-    if (ImGui::BeginPopup("##projectMenu")) {
-        ImGui::TextDisabled("Project");
-        ImGui::TextUnformatted(m_project ? m_project->root.string().c_str() : "No project open");
-        ImGui::Separator();
-        ImGui::TextDisabled("Scenes");
+    if (ui::beginPopup("##projectMenu")) {
+        ui::menuHeading("Project");
+        ui::menuItem((m_project ? m_project->root.string() : std::string("No project open")).c_str(), nullptr, false, false);
+        ui::menuSeparator();
+        ui::menuHeading("Scenes");
         const std::string current = sceneAssetPath();
         if (m_assets.isOpen())
             for (const assets::AssetInfo* a : m_assets.all())
-                if (a->type == assets::AssetType::Scene && ImGui::MenuItem(a->path.c_str(), nullptr, a->path == current))
+                if (a->type == assets::AssetType::Scene && ui::menuItem(a->path.c_str(), nullptr, a->path == current))
                     openScene(m_assets.absolutePath(a->path).string());
-        if (current.empty()) ImGui::MenuItem((m_ctx.sceneFile + " (not saved)").c_str(), nullptr, true, false);
-        ImGui::Separator();
-        if (ImGui::MenuItem("New Scene", mac ? "⌘N" : "Ctrl+N")) newScene();
-        if (ImGui::MenuItem("Open Scene...", mac ? "⌘O" : "Ctrl+O")) openSceneDialog();
-        if (ImGui::MenuItem("Save", mac ? "⌘S" : "Ctrl+S", false, !m_ctx.playing)) saveScene();
-        ImGui::Separator();
-        if (ImGui::MenuItem("Open Project...")) openProjectDialog();
-        if (ImGui::MenuItem("Project Hub")) showHub();
+        if (current.empty()) ui::menuItem((m_ctx.sceneFile + " (not saved)").c_str(), nullptr, true, false);
+        ui::menuSeparator();
+        if (ui::menuItem("New Scene", mac ? "⌘N" : "Ctrl+N")) newScene();
+        if (ui::menuItem("Open Scene...", mac ? "⌘O" : "Ctrl+O")) openSceneDialog();
+        if (ui::menuItem("Save", mac ? "⌘S" : "Ctrl+S", false, !m_ctx.playing)) saveScene();
+        ui::menuSeparator();
+        if (ui::menuItem("Open Project...")) openProjectDialog();
+        if (ui::menuItem("Project Hub")) showHub();
         // The most recent other projects.
         int shown = 0;
         for (const assets::RecentProjects::Entry& e : m_recent.entries()) {
             if (shown == 5) break;
             if (m_project && e.path == m_project->root) continue;
             if (shown++ == 0) {
-                ImGui::Separator();
-                ImGui::TextDisabled("Recent");
+                ui::menuSeparator();
+                ui::menuHeading("Recent");
             }
             const std::string label = e.path.filename().string() + "##" + e.path.string();
-            if (ImGui::MenuItem(label.c_str())) {
+            if (ui::menuItem(label.c_str())) {
                 const std::filesystem::path dir = e.path;
                 confirmDiscard([this, dir] { openProjectFromHub(dir); });
             }
         }
-        ImGui::EndPopup();
+        ui::endPopup();
     }
-    if (ImGui::BeginPopup("##targetMenu")) {
-        ImGui::TextDisabled("Run target");
+    if (ui::beginPopup("##targetMenu")) {
+        ui::menuHeading("Run target");
 #if defined(__APPLE__)
         constexpr const char* kThisMachine = "This Mac · ";
 #elif defined(_WIN32)
@@ -378,15 +375,14 @@ void EditorApp::drawTopBar() {
 #else
         constexpr const char* kThisMachine = "This computer · ";
 #endif
-        ImGui::MenuItem((kThisMachine + (m_ctx.targetLabel.empty() ? std::string("macOS · Metal") : m_ctx.targetLabel)).c_str(),
+        ui::menuItem((kThisMachine + (m_ctx.targetLabel.empty() ? std::string("macOS · Metal") : m_ctx.targetLabel)).c_str(),
                         nullptr, true);
-        ImGui::Separator();
-        ImGui::MenuItem("Linux · Vulkan (M2)", nullptr, false, false);
-        ImGui::MenuItem("Windows · Vulkan (M2)", nullptr, false, false);
-        ImGui::MenuItem("Devices and consoles (M5)", nullptr, false, false);
-        ImGui::EndPopup();
+        ui::menuSeparator();
+        ui::menuItem("Linux · Vulkan (M2)", nullptr, false, false);
+        ui::menuItem("Windows · Vulkan (M2)", nullptr, false, false);
+        ui::menuItem("Devices and consoles (M5)", nullptr, false, false);
+        ui::endPopup();
     }
-    ImGui::PopStyleVar();
 
     // Bottom hairline.
     dl->AddLine({o.x, o.y + barH - 0.5f}, {o.x + width, o.y + barH - 0.5f}, c.borderPanel.u32());

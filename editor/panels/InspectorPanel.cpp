@@ -125,13 +125,13 @@ void InspectorPanel::draw(EditorContext& ctx) {
             if (ImGui::ArrowButton("##tags", ImGuiDir_Down)) ImGui::OpenPopup("##tagMenu");
             ImGui::PopStyleColor();
             ImGui::PopStyleVar(2);
-            if (ImGui::BeginPopup("##tagMenu")) {
+            if (ui::beginPopup("##tagMenu")) {
                 for (const char* t : {"", "Player", "Enemy", "Collectible", "Ground", "Hazard", "Goal", "MainCamera"})
-                    if (ImGui::Selectable(*t ? t : "Untagged", scn.info(id).tag == t) && scn.info(id).tag != t) {
+                    if (ui::menuItem(*t ? t : "Untagged", nullptr, scn.info(id).tag == t) && scn.info(id).tag != t) {
                         for (const scene::EntityId o : ctx.selectedEntities()) scn.info(o).tag = t;
                         ctx.commands->markEdit();
                     }
-                ImGui::EndPopup();
+                ui::endPopup();
             }
         }
         ImGui::SameLine(0.0f, 10.0f);
@@ -261,7 +261,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
         }
         const std::function<void()> keepItem = [&] {
             if (!ctx.playing) return;
-            if (ImGui::MenuItem("Keep Values After Play", nullptr, kept)) {
+            if (ui::menuItem("Keep Values After Play", nullptr, kept)) {
                 for (const scene::EntityId o : selectedNow.empty() ? std::vector<scene::EntityId>{id} : selectedNow) {
                     if (!t->component->has(world, o)) continue;
                     const std::pair key{scn.guid(o), static_cast<const void*>(t->id)};
@@ -270,7 +270,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
                         ctx.keepOnStop.push_back(key);
                 }
             }
-            ImGui::Separator();
+            ui::menuSeparator();
         };
         if (componentHeader(headerId.c_str(), expanded, enabled, iconByName(t->attributes.text("Icon")), componentIconColor(*t),
                             title.c_str(), badge, badgeColor, icons::kEllipsisVertical, isTransform ? nullptr : &remove,
@@ -382,7 +382,7 @@ void InspectorPanel::addComponentMenu(EditorContext& ctx, scene::EntityId id) {
                 t->attributes.text("Category") != categories[i])
                 continue;
             const std::string label(t->displayName);
-            if (ImGui::MenuItem(label.c_str(), nullptr, false, !t->component->has(world, id))) added = t;
+            if (ui::menuItem(label.c_str(), nullptr, false, !t->component->has(world, id))) added = t;
         }
     }
     if (added) {

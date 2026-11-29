@@ -169,9 +169,9 @@ void HierarchyPanel::rowInteractions(EditorContext& ctx, scene::EntityId id, int
     }
     // Right-click: select and open the context menu.
     if (ImGui::IsItemClicked(ImGuiMouseButton_Right) && !ctx.isSelected(id)) ctx.selectOnly(id);
-    if (ImGui::BeginPopupContextItem("##ctx")) {
+    if (ui::beginPopupContextItem("##ctx")) {
         contextMenu(ctx, id);
-        ImGui::EndPopup();
+        ui::endPopup();
     }
     // Drag source: the entity.
     if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) {
@@ -263,43 +263,43 @@ void HierarchyPanel::rowInteractions(EditorContext& ctx, scene::EntityId id, int
 void HierarchyPanel::contextMenu(EditorContext& ctx, scene::EntityId id) {
     EditorCommands& cmd = *ctx.commands;
     const bool onEntity = ctx.scene->exists(id);
-    if (ImGui::BeginMenu(onEntity ? "Create Child" : "Create")) {
+    if (ui::beginMenu(onEntity ? "Create Child" : "Create")) {
         drawMenuItems(ctx.createMenu(onEntity));
-        ImGui::EndMenu();
+        ui::endMenu();
     }
-    ImGui::Separator();
-    if (ImGui::MenuItem("Rename", "F2", false, onEntity)) {
+    ui::menuSeparator();
+    if (ui::menuItem("Rename", "F2", false, onEntity)) {
         m_renaming = id;
         m_renameFocus = true;
     }
-    if (ImGui::MenuItem("Duplicate", nullptr, false, onEntity)) m_pending = [&cmd] { cmd.duplicateSelected(); };
-    if (ImGui::MenuItem("Cut", nullptr, false, onEntity)) m_pending = [&cmd] { cmd.cutSelected(); };
-    if (ImGui::MenuItem("Copy", nullptr, false, onEntity)) cmd.copySelected();
-    if (ImGui::MenuItem(onEntity ? "Paste as Child" : "Paste", nullptr, false, cmd.canPaste()))
+    if (ui::menuItem("Duplicate", nullptr, false, onEntity)) m_pending = [&cmd] { cmd.duplicateSelected(); };
+    if (ui::menuItem("Cut", nullptr, false, onEntity)) m_pending = [&cmd] { cmd.cutSelected(); };
+    if (ui::menuItem("Copy", nullptr, false, onEntity)) cmd.copySelected();
+    if (ui::menuItem(onEntity ? "Paste as Child" : "Paste", nullptr, false, cmd.canPaste()))
         m_pending = [&cmd, id] { cmd.paste(id); };
-    ImGui::Separator();
+    ui::menuSeparator();
     // Prefabs (D-037).
     const bool instance = onEntity && scene::instanceRoot(*ctx.scene, id) != scene::kNoEntity;
-    if (ImGui::MenuItem("Create Prefab", nullptr, false, onEntity && !ctx.playing))
+    if (ui::menuItem("Create Prefab", nullptr, false, onEntity && !ctx.playing))
         m_pending = [&cmd, id] {
             if (const std::string error = cmd.createPrefab(id); !error.empty()) log::error("Create Prefab: {}", error);
         };
-    if (instance && ImGui::BeginMenu("Prefab")) {
+    if (instance && ui::beginMenu("Prefab")) {
         const std::string path = ctx.scene->get<scene::PrefabLink>(id)->prefab;
-        if (ImGui::MenuItem("Open Prefab") && ctx.openSceneAsset) ctx.openSceneAsset(path);
-        if (ImGui::MenuItem("Select Prefab Asset")) ctx.selectedAsset = path;
-        ImGui::Separator();
-        if (ImGui::MenuItem("Apply to Prefab", nullptr, false, !ctx.playing))
+        if (ui::menuItem("Open Prefab") && ctx.openSceneAsset) ctx.openSceneAsset(path);
+        if (ui::menuItem("Select Prefab Asset")) ctx.selectedAsset = path;
+        ui::menuSeparator();
+        if (ui::menuItem("Apply to Prefab", nullptr, false, !ctx.playing))
             m_pending = [&cmd, id] {
                 if (const std::string error = cmd.applyPrefab(id); !error.empty()) log::error("Apply Prefab: {}", error);
             };
-        if (ImGui::MenuItem("Revert to Prefab", nullptr, false, !ctx.playing)) m_pending = [&cmd, id] { cmd.revertPrefab(id); };
-        if (ImGui::MenuItem("Unpack", nullptr, false, !ctx.playing)) m_pending = [&cmd, id] { cmd.unpackPrefab(id); };
-        ImGui::EndMenu();
+        if (ui::menuItem("Revert to Prefab", nullptr, false, !ctx.playing)) m_pending = [&cmd, id] { cmd.revertPrefab(id); };
+        if (ui::menuItem("Unpack", nullptr, false, !ctx.playing)) m_pending = [&cmd, id] { cmd.unpackPrefab(id); };
+        ui::endMenu();
     }
-    ImGui::Separator();
-    if (ImGui::MenuItem("Frame Selected", "F", false, onEntity) && ctx.frameSelected) ctx.frameSelected();
-    if (ImGui::MenuItem("Delete", nullptr, false, onEntity)) m_pending = [&cmd] { cmd.deleteSelected(); };
+    ui::menuSeparator();
+    if (ui::menuItem("Frame Selected", "F", false, onEntity) && ctx.frameSelected) ctx.frameSelected();
+    if (ui::menuItem("Delete", nullptr, false, onEntity)) m_pending = [&cmd] { cmd.deleteSelected(); };
 }
 
 void HierarchyPanel::drawEntity(EditorContext& ctx, scene::EntityId id, int depth) {
@@ -414,9 +414,9 @@ void HierarchyPanel::draw(EditorContext& ctx) {
     ImGui::Dummy({0, 2.0f});
 
     // Header "+" and "More" popups (opened from onHeaderAction in this window's ID stack).
-    if (ImGui::BeginPopup("##createRoot")) {
+    if (ui::beginPopup("##createRoot")) {
         drawMenuItems(ctx.createMenu(false));
-        ImGui::EndPopup();
+        ui::endPopup();
     }
     if (m_showCreateMenu) {
         ImGui::OpenPopup("##createRoot");
@@ -426,11 +426,11 @@ void HierarchyPanel::draw(EditorContext& ctx) {
         ImGui::OpenPopup("##more");
         m_showMoreMenu = false;
     }
-    if (ImGui::BeginPopup("##more")) {
-        if (ImGui::MenuItem("Expand All")) m_collapsed.clear();
-        if (ImGui::MenuItem("Collapse All"))
+    if (ui::beginPopup("##more")) {
+        if (ui::menuItem("Expand All")) m_collapsed.clear();
+        if (ui::menuItem("Collapse All"))
             for (const scene::EntityId e : ctx.scene->all()) m_collapsed.insert(e);
-        ImGui::EndPopup();
+        ui::endPopup();
     }
 
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 0.0f});
@@ -467,9 +467,9 @@ void HierarchyPanel::draw(EditorContext& ctx) {
         // Click on empty space clears the selection; right-click there opens Create / Paste.
         if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsAnyItemHovered())
             ctx.selected = scene::kNoEntity;
-        if (ImGui::BeginPopupContextWindow("##ctxEmpty", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
+        if (ui::beginPopupContextWindow("##ctxEmpty", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
             contextMenu(ctx, scene::kNoEntity);
-            ImGui::EndPopup();
+            ui::endPopup();
         }
         // Delete / Backspace while the tree has focus (also in the Edit menu).
         if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput &&

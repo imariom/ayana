@@ -71,11 +71,11 @@ bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyp
     if (trailingIcon) {
         ImGui::SetCursorScreenPos({pos.x + w - m.iconButton, cy - m.iconButton * 0.5f});
         if (ui::iconButton("##more", trailingIcon, m.iconButton, "More")) ImGui::OpenPopup("##componentMenu");
-        if (ImGui::BeginPopup("##componentMenu")) {
+        if (ui::beginPopup("##componentMenu")) {
             if (extraMenuItems) extraMenuItems();
-            if (ImGui::MenuItem("Remove Component", nullptr, false, removeRequested != nullptr) && removeRequested)
+            if (ui::menuItem("Remove Component", nullptr, false, removeRequested != nullptr) && removeRequested)
                 *removeRequested = true;
-            ImGui::EndPopup();
+            ui::endPopup();
         }
     }
     ImGui::SetCursorScreenPos({pos.x, pos.y + h});

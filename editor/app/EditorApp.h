@@ -84,6 +84,7 @@ struct EditorOptions {
     bool debugScriptsUi = false;         // --debug-scripts-ui (on a project copy): Create > Script > C# / C++, undo
     bool debugCppHotReload = false;      // --debug-cpp-hotreload (on a C++ module project copy): hot reload in Play
     bool debugCpp = false;               // --debug-cpp (on a C++ module project copy): build, Play, errors
+    bool debugMenus = false;             // --debug-menus: a context menu and its submenu open (screenshot)
     bool debugFileSystem = false;        // --debug-filesystem (on a project copy): the FileSystem panel
     bool debugDebugger = false;          // --debug-debugger (on a C# project copy): Wait for Debugger, Attach Debugger
     bool debugCSharp = false;            // --debug-csharp (on a project copy with a Spinner.cs): build, Play, errors
@@ -204,6 +205,7 @@ private:
     void debugCSharp(u64 frame);
     void debugDebugger(u64 frame);
     void debugFileSystem(u64 frame);
+    void debugMenus(u64 frame);
     void debugHotReload(u64 frame);
     void debugCpp(u64 frame);
     void debugCppHotReload(u64 frame);
@@ -233,7 +235,7 @@ private:
     void debugPaint(u64 frame);
     void applyTheme(ThemeMode mode);
     std::vector<platform::MenuItem> buildMenuModel();
-    void drawImGuiMenus();
+    void drawImGuiMenus(bool inPopup);
     void dispatchMenuShortcuts();
     void frameSelected();
     void newScene();

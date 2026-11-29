@@ -1696,3 +1696,23 @@ part of the workspace.
 * **Open C# Project** opens the **project folder** with VS Code-style editors (`code`, `code-insiders`, `codium`,
   `cursor`; the window that has it open, else a new one) and the **solution** with other editors. With no script
   editor set it uses `code` when installed, else the system opens the `.sln`.
+
+## D-068 One menu style for every menu and context menu (2026-11-30)
+
+Menus were Dear ImGui's defaults (small rows in the UI font, ImGui's own highlight, checks and arrows); only
+the in-window main menus had a little styling. Every menu now follows STYLE.md section 7 and mockup 04 through
+`ui::beginPopup` / `beginPopupContextItem` / `beginPopupContextWindow` / `beginMenu` / `beginMenuBarMenu` /
+`menuItem` / `menuSeparator` / `menuHeading` (`editor/app/Widgets.h`):
+
+* a card with radius 6, 5px padding, a 1px border and a soft shadow; at least 180px wide;
+* 26px rows, the label in Inter 13 (`text.secondary`), the shortcut right-aligned in JetBrains Mono
+  (`text.muted`), a chevron for submenus, an accent check for checked items, disabled rows in `text.faint`;
+* the highlight in `menu.highlight` with `menu.highlight.text` (dark: the neutral hover; light: near-black with
+  white text), radius 4, inset from the card;
+* separators as 1px hairlines inset 6px; section labels small, uppercase, `text.muted`.
+
+They wrap ImGui's popups and menu items, which still do the hit-testing, keyboard navigation, hover-to-open
+submenus and closing; ImGui's own drawing of the row is made invisible and the row is drawn on top. All call
+sites use them (Hierarchy, Assets, FileSystem, Inspector, Scene view chips, top bar, Project Hub, Add Tab), so a
+new menu gets the style by using `ui::`. Icon-button and panel-header tooltips no longer draw over an open menu.
+`--debug-menus` opens the Hierarchy's context menu and a submenu for screenshots.

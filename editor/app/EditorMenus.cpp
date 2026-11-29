@@ -332,45 +332,21 @@ ImGuiKeyChord parseChord(const std::string& s) {
     return k == ImGuiKey_None ? ImGuiKey_None : (mods | k);
 }
 
-void drawItems(const std::vector<MenuItem>& items);
-
-bool beginStyledMenu(const char* label, bool enabled) {
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {metrics().menuPadding, metrics().menuPadding});
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {9.0f, metrics().menuRow - metrics().fontMenu});
-    // Light theme's highlight is near-black (button.strong) and ImGui can't switch the
-    // text to white on hover, so the fallback uses the neutral hover color there.
-    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, isDarkMode(theme().mode) ? colors().menuHighlight.u32()
-                                                                                 : colors().bgHover.u32());
-    ImGui::PushStyleColor(ImGuiCol_TextDisabled, colors().textMuted.u32());
-    const bool open = ImGui::BeginMenu(label, enabled);
-    if (!open) {
-        ImGui::PopStyleColor(2);
-        ImGui::PopStyleVar(2);
-    }
-    return open;
-}
-
-void endStyledMenu() {
-    ImGui::EndMenu();
-    ImGui::PopStyleColor(2);
-    ImGui::PopStyleVar(2);
-}
-
 void drawItems(const std::vector<MenuItem>& items) {
     for (const MenuItem& m : items) {
         if (m.separator) {
-            ImGui::Separator();
+            ui::menuSeparator();
             continue;
         }
         if (!m.children.empty()) {
-            if (beginStyledMenu(m.label.c_str(), m.isEnabled())) {
+            if (ui::beginMenu(m.label.c_str(), m.isEnabled())) {
                 drawItems(m.children);
-                endStyledMenu();
+                ui::endMenu();
             }
             continue;
         }
         const std::string sc = displayShortcut(m.shortcut);
-        if (ImGui::MenuItem(m.label.c_str(), sc.empty() ? nullptr : sc.c_str(), m.isChecked(), m.isEnabled()) && m.action)
+        if (ui::menuItem(m.label.c_str(), sc.empty() ? nullptr : sc.c_str(), m.isChecked(), m.isEnabled()) && m.action)
             m.action();
     }
 }
@@ -388,11 +364,18 @@ void dispatch(const std::vector<MenuItem>& items) {
 
 void drawMenuItems(const std::vector<MenuItem>& items) { drawItems(items); }
 
-void EditorApp::drawImGuiMenus() {
+// The main menus inside Ayana's window (Windows / Linux): in the top bar's menu bar, or as submenus of the
+// ☰ button's menu when the bar is too narrow (inPopup).
+void EditorApp::drawImGuiMenus(bool inPopup) {
     for (const MenuItem& top : m_menus) {
-        if (beginStyledMenu(top.label.c_str(), true)) {
+        if (inPopup) {
+            if (ui::beginMenu(top.label.c_str())) {
+                drawItems(top.children);
+                ui::endMenu();
+            }
+        } else if (ui::beginMenuBarMenu(top.label.c_str())) {
             drawItems(top.children);
-            endStyledMenu();
+            ui::endMenuBarMenu();
         }
     }
 }

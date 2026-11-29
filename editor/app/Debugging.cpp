@@ -7,6 +7,9 @@
 // until the debugger is attached.
 
 #include "EditorApp.h"
+#include "Widgets.h"
+
+#include <imgui_internal.h>
 
 #include <ayana/core/Debugger.h>
 #include <ayana/core/Log.h>
@@ -270,6 +273,36 @@ void EditorApp::debugFileSystem(u64 frame) {
     } else if (frame == 12) {
         log::info("filesystem: after New C++ Behaviour: selected '{}' visible {} Source expanded {} focused {}",
                   panel->selected(), has(panel->selected()), has("Source/CMakeLists.txt"), panel->tabSelected());
+    }
+}
+
+} // namespace ayana::editor
+
+namespace ayana::editor {
+
+// --debug-menus: right-clicks the Hierarchy's first object (Level) and hovers its "Create Child" submenu, so a screenshot
+// shows a context menu (shortcuts, separators, disabled rows, a submenu row) and an open submenu (STYLE.md 7).
+void EditorApp::debugMenus(u64 frame) {
+    ImGuiIO& io = ImGui::GetIO();
+    static ImVec2 click;
+    if (frame == 30) {
+        ImGuiWindow* w = ImGui::FindWindowByName("###Hierarchy");
+        if (!w) return;
+        const ImRect r = w->ContentRegionRect;
+        // The second row: the first object (the first row is the scene itself, which has no context menu).
+        click = {r.Min.x + 90.0f, r.Min.y + metrics().fieldHeight + 16.0f + metrics().rowHeight};
+        io.AddMousePosEvent(click.x, click.y);
+    } else if (frame >= 31 && frame <= 35) {
+        // The platform backend may move the mouse to the real cursor: keep it on the row while clicking.
+        io.AddMousePosEvent(click.x, click.y);
+        if (frame == 32) io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
+        if (frame == 34) io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
+    } else if (frame >= 38 && frame <= 60) {
+        // The first row of the menu (Create Child), which opens at the click.
+        io.AddMousePosEvent(click.x + 60.0f, click.y + metrics().menuPadding + metrics().menuRow * 0.5f);
+        if (frame == 40) log::info("menus: popups open {}", GImGui->OpenPopupStack.Size);
+    } else if (frame == 99999) {
+        log::info("menus: popup open {}", ui::anyPopupOpen());
     }
 }
 

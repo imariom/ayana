@@ -117,7 +117,7 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
             const bool hot = headerHoverable && br.Contains(mouse);
             if (hot) dl->AddRectFilled(br.Min, br.Max, c.bgHover.u32(), m.radiusInput);
             ui::drawIcon(dl, icons::kPlus, br.GetCenter(), m.iconSize, hot ? c.textPrimary.u32() : c.iconDefault.u32());
-            if (hot) ImGui::SetTooltip("Open a panel in this group");
+            if (hot && !ui::anyPopupOpen()) ImGui::SetTooltip("Open a panel in this group");
             if (clickedIn(br, headerHoverable)) result.addTabClicked = true;
         }
 
@@ -141,7 +141,7 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
                 else if (hover) dl->AddRectFilled(br.Min, br.Max, c.bgHover.u32(), m.radiusInput);
                 ui::drawIcon(dl, a.icon, br.GetCenter(), m.iconSize,
                              a.disabled ? c.textFaint.u32() : hover ? c.textPrimary.u32() : c.iconDefault.u32());
-                if (over) ImGui::SetTooltip("%s", a.tooltip);
+                if (over && !ui::anyPopupOpen()) ImGui::SetTooltip("%s", a.tooltip);
                 if (!a.disabled && clickedIn(br, headerHoverable)) active->onHeaderAction(ctx, i);
             }
         }

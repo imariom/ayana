@@ -304,10 +304,10 @@ void FileSystemPanel::drawFiltered(EditorContext& ctx, const fs::path& root) {
 }
 
 void FileSystemPanel::contextMenu(EditorContext& ctx, const fs::path& abs, const std::string& rel, bool directory) {
-    if (!ImGui::BeginPopupContextItem("##fsctx")) return;
+    if (!ui::beginPopupContextItem("##fsctx")) return;
     if (!rel.empty()) m_selected = rel;
-    if (!directory && ImGui::MenuItem("Open") && ctx.openFile) ctx.openFile(abs.string());
-    if (directory && ImGui::MenuItem(m_expanded.contains(rel) ? "Collapse" : "Expand")) {
+    if (!directory && ui::menuItem("Open") && ctx.openFile) ctx.openFile(abs.string());
+    if (directory && ui::menuItem(m_expanded.contains(rel) ? "Collapse" : "Expand")) {
         if (m_expanded.contains(rel)) m_expanded.erase(rel);
         else m_expanded.insert(rel);
     }
@@ -316,11 +316,11 @@ void FileSystemPanel::contextMenu(EditorContext& ctx, const fs::path& abs, const
 #else
     const char* revealLabel = "Show in Explorer";
 #endif
-    if (ImGui::MenuItem(revealLabel) && ctx.revealFile) ctx.revealFile(abs.string());
-    ImGui::Separator();
-    if (ImGui::MenuItem("Copy Path")) ImGui::SetClipboardText(abs.string().c_str());
-    if (ImGui::MenuItem("Copy Relative Path")) ImGui::SetClipboardText((rel.empty() ? "." : rel).c_str());
-    ImGui::EndPopup();
+    if (ui::menuItem(revealLabel) && ctx.revealFile) ctx.revealFile(abs.string());
+    ui::menuSeparator();
+    if (ui::menuItem("Copy Path")) ImGui::SetClipboardText(abs.string().c_str());
+    if (ui::menuItem("Copy Relative Path")) ImGui::SetClipboardText((rel.empty() ? "." : rel).c_str());
+    ui::endPopup();
 }
 
 } // namespace ayana::editor

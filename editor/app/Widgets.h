@@ -13,6 +13,28 @@
 
 namespace ayana::editor::ui {
 
+// --- Menus and context menus (STYLE.md section 7, mockup 04) ---
+// A floating card (radius 6, 5px padding, soft shadow) of 26px rows: the label in Inter 13 (text.secondary),
+// the shortcut right-aligned in JetBrains Mono (text.muted), "›" for submenus, a check for checked items, the
+// highlighted row in menu.highlight (light theme: button.strong with white text). They wrap Dear ImGui's popups
+// and menu items, so hover-to-open submenus, keyboard navigation and closing behave as ImGui's do.
+// Pair each begin that returns true with its end: beginPopup*/endPopup, beginMenu/endMenu,
+// beginMenuBarMenu/endMenuBarMenu.
+bool beginPopup(const char* id, ImGuiWindowFlags flags = 0);
+bool beginPopupContextItem(const char* id = nullptr, ImGuiPopupFlags flags = ImGuiPopupFlags_MouseButtonRight);
+bool beginPopupContextWindow(const char* id = nullptr, ImGuiPopupFlags flags = ImGuiPopupFlags_MouseButtonRight);
+void endPopup();
+bool beginMenu(const char* label, bool enabled = true); // a submenu row inside a menu
+void endMenu();
+bool beginMenuBarMenu(const char* label, bool enabled = true); // a top-level menu in an ImGui menu bar
+void endMenuBarMenu();
+bool menuItem(const char* label, const char* shortcut = nullptr, bool checked = false, bool enabled = true);
+bool menuItem(const char* label, const char* shortcut, bool* checked, bool enabled = true); // toggles *checked
+void menuSeparator();
+void menuHeading(std::string_view text); // a small uppercase section label ("SCENES")
+// True while any popup or menu is open: buttons don't show their tooltips over it.
+bool anyPopupOpen();
+
 // --- Text & icons ---
 ImVec2 textSize(ImFont* font, float size, std::string_view text);
 void drawText(ImDrawList* dl, ImFont* font, float size, ImVec2 pos, ImU32 color, std::string_view text);

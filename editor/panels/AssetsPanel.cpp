@@ -468,19 +468,19 @@ void AssetsPanel::draw(EditorContext& ctx) {
     drawContents(ctx);
     // Right-click on empty space: create / import / reveal in this folder.
     if (m_folder != kEngineFolder && ctx.assets &&
-        ImGui::BeginPopupContextWindow("##folderCtx", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
-        if (ImGui::MenuItem("New Folder")) report(ctx.assetOps.newFolder(m_folder));
-        if (ImGui::MenuItem("New Scene")) report(ctx.assetOps.newScene(m_folder));
-        if (ImGui::MenuItem("New Lua Script")) report(ctx.assetOps.newScript(m_folder));
-        if (ImGui::MenuItem("New C# Script") && ctx.createCSharpScript && ctx.createCSharpScript("NewScript", m_folder).empty())
+        ui::beginPopupContextWindow("##folderCtx", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
+        if (ui::menuItem("New Folder")) report(ctx.assetOps.newFolder(m_folder));
+        if (ui::menuItem("New Scene")) report(ctx.assetOps.newScene(m_folder));
+        if (ui::menuItem("New Lua Script")) report(ctx.assetOps.newScript(m_folder));
+        if (ui::menuItem("New C# Script") && ctx.createCSharpScript && ctx.createCSharpScript("NewScript", m_folder).empty())
             report("couldn't create the script");
-        if (ImGui::MenuItem("New C++ Behaviour") && ctx.createCppBehaviour && ctx.createCppBehaviour("NewBehaviour").empty())
+        if (ui::menuItem("New C++ Behaviour") && ctx.createCppBehaviour && ctx.createCppBehaviour("NewBehaviour").empty())
             report("couldn't create the behaviour");
-        ImGui::Separator();
-        if (ImGui::MenuItem("Import...")) ctx.assetOps.importFiles(m_folder);
-        if (ImGui::MenuItem(revealLabel())) ctx.assetOps.reveal(m_folder);
-        if (ImGui::MenuItem("Refresh")) ctx.assetOps.refresh();
-        ImGui::EndPopup();
+        ui::menuSeparator();
+        if (ui::menuItem("Import...")) ctx.assetOps.importFiles(m_folder);
+        if (ui::menuItem(revealLabel())) ctx.assetOps.reveal(m_folder);
+        if (ui::menuItem("Refresh")) ctx.assetOps.refresh();
+        ui::endPopup();
     }
     ImGui::EndChild();
     ctx.selectedAsset = m_selected.rfind("#", 0) == 0 ? std::string() : m_selected;
@@ -501,29 +501,29 @@ void AssetsPanel::report(const std::string& error) {
 }
 
 void AssetsPanel::itemContextMenu(EditorContext& ctx, const assets::AssetInfo& a) {
-    if (!ImGui::BeginPopupContextItem("##assetCtx")) return;
+    if (!ui::beginPopupContextItem("##assetCtx")) return;
     m_selected = a.path;
-    if (a.type == assets::AssetType::Scene && ImGui::MenuItem("Open Scene") && ctx.openSceneAsset) ctx.openSceneAsset(a.path);
+    if (a.type == assets::AssetType::Scene && ui::menuItem("Open Scene") && ctx.openSceneAsset) ctx.openSceneAsset(a.path);
     if (a.type == assets::AssetType::Prefab) {
-        if (ImGui::MenuItem("Open Prefab") && ctx.openSceneAsset) ctx.openSceneAsset(a.path); // edited like a scene
-        if (ImGui::MenuItem("Instantiate", nullptr, false, !ctx.playing)) ctx.commands->instantiatePrefab(a.path);
+        if (ui::menuItem("Open Prefab") && ctx.openSceneAsset) ctx.openSceneAsset(a.path); // edited like a scene
+        if (ui::menuItem("Instantiate", nullptr, false, !ctx.playing)) ctx.commands->instantiatePrefab(a.path);
     }
-    if (a.type == assets::AssetType::Folder && ImGui::MenuItem("Open")) m_folder = a.path;
-    if (a.type != assets::AssetType::Folder && ImGui::MenuItem("Open in Default App")) ctx.assetOps.openExternally(a.path);
-    if (ImGui::MenuItem(revealLabel())) ctx.assetOps.reveal(a.path);
-    ImGui::Separator();
-    if (ImGui::MenuItem("Rename...")) {
+    if (a.type == assets::AssetType::Folder && ui::menuItem("Open")) m_folder = a.path;
+    if (a.type != assets::AssetType::Folder && ui::menuItem("Open in Default App")) ctx.assetOps.openExternally(a.path);
+    if (ui::menuItem(revealLabel())) ctx.assetOps.reveal(a.path);
+    ui::menuSeparator();
+    if (ui::menuItem("Rename...")) {
         m_renameTarget = a.path;
         std::snprintf(m_nameBuf, sizeof(m_nameBuf), "%s", a.type == assets::AssetType::Folder ? a.name.c_str()
                                                                                                 : (a.name + "." + a.extension).c_str());
         m_openRename = true;
     }
-    if (ImGui::MenuItem("Delete...")) {
+    if (ui::menuItem("Delete...")) {
         m_deleteTarget = a.path;
         m_openDelete = true;
     }
-    if (a.type != assets::AssetType::Folder && ImGui::MenuItem("Reimport")) ctx.assetOps.reimport(a.path);
-    ImGui::EndPopup();
+    if (a.type != assets::AssetType::Folder && ui::menuItem("Reimport")) ctx.assetOps.reimport(a.path);
+    ui::endPopup();
 }
 
 void AssetsPanel::drawDialogs(EditorContext& ctx) {

@@ -8,6 +8,7 @@
 #include <imgui_internal.h>
 
 #include <array>
+#include <cctype>
 #include <string>
 
 namespace ayana::editor::ui {
@@ -55,7 +56,7 @@ bool iconButton(const char* id, const char* glyph, float size, const char* toolt
     else if (hovered) dl->AddRectFilled(pos, {pos.x + size, pos.y + size}, c.bgHover.u32(), metrics().radiusInput);
     const ImU32 iconCol = active ? c.onAccent.u32() : (hovered ? c.textPrimary.u32() : c.iconDefault.u32());
     drawIcon(dl, glyph, {pos.x + size * 0.5f, pos.y + size * 0.5f}, metrics().iconSize, iconCol);
-    if (tooltip && hovered) ImGui::SetTooltip("%s", tooltip);
+    if (tooltip && hovered && !anyPopupOpen()) ImGui::SetTooltip("%s", tooltip);
     return pressed;
 }
 
@@ -413,6 +414,252 @@ bool beginDialog(const char* name, bool* open, ImGuiWindowFlags flags, bool clos
     }
     ImGui::SetCursorScreenPos({p.x, p.y + rowH + 10.0f});
     return true;
+}
+
+// --- Menus ------------------------------------------------------------------------------------
+
+namespace {
+
+constexpr int kMenuStyleVars = 4;
+constexpr float kMenuMinWidth = 180.0f;
+constexpr float kMenuTextInset = 10.0f; // label / shortcut distance from the highlight's edges
+
+// Before a menu window begins: padding (5px around the rows' highlights; the rows' half spacing sits inside
+// it vertically), row pitch (menuRow), rounding and border. Read by ImGui at Begin().
+void pushMenuWindowStyle() {
+    const ThemeMetrics& m = metrics();
+    const float halfGap = (m.menuRow - m.fontMenu) * 0.5f;
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {m.menuPadding, m.menuPadding + halfGap});
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {14.0f, m.menuRow - m.fontMenu});
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, m.radiusMenu);
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
+}
+
+// A soft shadow around the current (menu) window, outside its card.
+void menuShadow() {
+    ImGuiWindow* w = ImGui::GetCurrentWindow();
+    ImDrawList* dl = w->DrawList;
+    const ImVec2 min = w->Pos, max{w->Pos.x + w->Size.x, w->Pos.y + w->Size.y};
+    const float reach = 28.0f;
+    const ImVec2 lo{min.x - reach, min.y - reach}, hi{max.x + reach, max.y + reach};
+    const ImRect bands[4] = {{lo, {hi.x, min.y}}, {{lo.x, max.y}, hi}, {{lo.x, min.y}, {min.x, max.y}}, {{max.x, min.y}, {hi.x, max.y}}};
+    constexpr int kSteps = 8;
+    for (const ImRect& band : bands) {
+        dl->PushClipRect(band.Min, band.Max, false);
+        for (int i = kSteps; i >= 1; --i) {
+            const float t = static_cast<float>(i) / kSteps;
+            const float spread = 22.0f * t;
+            dl->AddRectFilled({min.x - spread * 0.5f, min.y + 8.0f * t - spread * 0.3f},
+                              {max.x + spread * 0.5f, max.y + 8.0f * t + spread * 0.5f},
+                              colors().shadow.withAlpha(0.11f / kSteps * static_cast<float>(kSteps - i + 1)).u32(),
+                              metrics().radiusMenu + spread * 0.5f);
+        }
+        dl->PopClipRect();
+    }
+}
+
+// Inside a menu window that just began: its font and shadow.
+void openedMenuWindow() {
+    ImGui::PushFont(fonts().regular, metrics().fontMenu);
+    menuShadow();
+}
+
+// ImGui draws the row (hit-testing, navigation, the reserved column widths) with invisible colors; the visible
+// row is drawn by drawMenuRow on top.
+void pushInvisibleRow() {
+    const ImVec4 clear{0, 0, 0, 0};
+    ImGui::PushStyleColor(ImGuiCol_Text, clear);
+    ImGui::PushStyleColor(ImGuiCol_TextDisabled, clear);
+    ImGui::PushStyleColor(ImGuiCol_Header, clear);
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, clear);
+    ImGui::PushStyleColor(ImGuiCol_HeaderActive, clear);
+    ImGui::PushStyleColor(ImGuiCol_NavCursor, clear);
+}
+constexpr int kInvisibleRowColors = 6;
+
+std::string_view visibleLabel(const char* label) {
+    const std::string_view s(label);
+    const size_t hash = s.find("##");
+    return hash == std::string_view::npos ? s : s.substr(0, hash);
+}
+
+struct RowPlace {
+    ImGuiWindow* window = nullptr;
+    ImVec2 textPos; // ImGui's text position for the row (the line's top-left)
+};
+
+RowPlace placeRow() {
+    ImGuiWindow* w = ImGui::GetCurrentWindow();
+    return {w, w->DC.CursorPos};
+}
+
+ImRect rowRect(const RowPlace& r) {
+    const ThemeMetrics& m = metrics();
+    const float halfGap = (m.menuRow - m.fontMenu) * 0.5f;
+    return {{r.window->WorkRect.Min.x, r.textPos.y - halfGap}, {r.window->WorkRect.Max.x, r.textPos.y + m.fontMenu + halfGap}};
+}
+
+void drawMenuRow(const RowPlace& place, std::string_view label, const char* shortcut, bool checked, bool enabled,
+                 bool highlighted, bool submenu) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    ImDrawList* dl = place.window->DrawList;
+    const ImRect r = rowRect(place);
+    const float cy = (r.Min.y + r.Max.y) * 0.5f;
+    const bool hl = highlighted && enabled;
+    if (hl) dl->AddRectFilled(r.Min, r.Max, c.menuHighlight.u32(), m.radiusButton - 2.0f);
+    const ImU32 labelCol = !enabled ? c.textFaint.u32() : hl ? c.menuHighlightText.u32() : c.textSecondary.u32();
+    const ImU32 dimCol = !enabled ? c.textFaint.u32() : hl ? c.menuHighlightText.withAlpha(0.7f).u32() : c.textMuted.u32();
+    ImFont* font = fonts().regular;
+    const ImVec2 ls = textSize(font, m.fontMenu, label);
+    drawText(dl, font, m.fontMenu, {IM_ROUND(r.Min.x + kMenuTextInset), IM_ROUND(cy - ls.y * 0.5f)}, labelCol, label);
+    float right = r.Max.x - kMenuTextInset;
+    if (submenu) {
+        drawIcon(dl, icons::kChevronRight, {right - 5.0f, cy}, 12.0f, dimCol);
+        right -= 16.0f;
+    }
+    if (checked) {
+        drawIcon(dl, icons::kCheck, {right - 6.0f, cy}, 13.0f, enabled ? (hl ? labelCol : c.accent.u32()) : dimCol);
+        right -= 20.0f;
+    }
+    if (shortcut && *shortcut) {
+        const ImVec2 ss = textSize(fonts().mono, m.fontMono, shortcut);
+        drawText(dl, fonts().mono, m.fontMono, {IM_ROUND(right - ss.x), IM_ROUND(cy - ss.y * 0.5f)}, dimCol, shortcut);
+    }
+}
+
+// The row's highlight: hovered with the mouse, or the keyboard-navigation cursor on it.
+bool rowHighlighted() {
+    ImGuiContext& g = *GImGui;
+    return ImGui::IsItemHovered() || (g.NavCursorVisible && g.NavId == g.LastItemData.ID && g.NavWindow == g.CurrentWindow);
+}
+
+// Reserves width for ImGui's column layout (the icon column) so the label's inset and a mono shortcut fit.
+constexpr const char* kReserve = "  ";
+
+} // namespace
+
+bool anyPopupOpen() { return ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel); }
+
+bool beginPopup(const char* id, ImGuiWindowFlags flags) {
+    pushMenuWindowStyle();
+    ImGui::SetNextWindowSizeConstraints({kMenuMinWidth, 0.0f}, {FLT_MAX, FLT_MAX});
+    if (!ImGui::BeginPopup(id, flags)) {
+        ImGui::PopStyleVar(kMenuStyleVars);
+        return false;
+    }
+    openedMenuWindow();
+    return true;
+}
+
+bool beginPopupContextItem(const char* id, ImGuiPopupFlags flags) {
+    pushMenuWindowStyle();
+    ImGui::SetNextWindowSizeConstraints({kMenuMinWidth, 0.0f}, {FLT_MAX, FLT_MAX});
+    if (!ImGui::BeginPopupContextItem(id, flags)) {
+        ImGui::PopStyleVar(kMenuStyleVars);
+        return false;
+    }
+    openedMenuWindow();
+    return true;
+}
+
+bool beginPopupContextWindow(const char* id, ImGuiPopupFlags flags) {
+    pushMenuWindowStyle();
+    ImGui::SetNextWindowSizeConstraints({kMenuMinWidth, 0.0f}, {FLT_MAX, FLT_MAX});
+    if (!ImGui::BeginPopupContextWindow(id, flags)) {
+        ImGui::PopStyleVar(kMenuStyleVars);
+        return false;
+    }
+    openedMenuWindow();
+    return true;
+}
+
+void endPopup() {
+    ImGui::PopFont();
+    ImGui::EndPopup();
+    ImGui::PopStyleVar(kMenuStyleVars);
+}
+
+bool beginMenu(const char* label, bool enabled) {
+    const RowPlace place = placeRow();
+    ImGui::SetNextWindowSizeConstraints({kMenuMinWidth, 0.0f}, {FLT_MAX, FLT_MAX});
+    pushInvisibleRow();
+    const bool open = ImGui::BeginMenuEx(label, kReserve, enabled);
+    ImGui::PopStyleColor(kInvisibleRowColors);
+    // When open, the current window is now the submenu: draw the row into the parent menu's list.
+    const ImRect r = rowRect(place);
+    const bool hovered = enabled && ImGui::IsMouseHoveringRect(r.Min, r.Max, false);
+    drawMenuRow(place, visibleLabel(label), nullptr, false, enabled, open || hovered, true);
+    if (open) {
+        ImGui::PushFont(fonts().regular, metrics().fontMenu);
+        menuShadow();
+    }
+    return open;
+}
+
+void endMenu() {
+    ImGui::PopFont();
+    ImGui::EndMenu();
+}
+
+bool beginMenuBarMenu(const char* label, bool enabled) {
+    pushMenuWindowStyle();
+    ImGui::SetNextWindowSizeConstraints({kMenuMinWidth + 40.0f, 0.0f}, {FLT_MAX, FLT_MAX});
+    // The bar's own label keeps ImGui's look (the top bar styles it); only the popup is a menu card.
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, colors().bgHover.u32());
+    ImGui::PushStyleColor(ImGuiCol_Header, colors().bgHover.u32());
+    const bool open = ImGui::BeginMenu(label, enabled);
+    ImGui::PopStyleColor(2);
+    if (!open) {
+        ImGui::PopStyleVar(kMenuStyleVars);
+        return false;
+    }
+    openedMenuWindow();
+    return true;
+}
+
+void endMenuBarMenu() {
+    ImGui::PopFont();
+    ImGui::EndMenu();
+    ImGui::PopStyleVar(kMenuStyleVars);
+}
+
+bool menuItem(const char* label, const char* shortcut, bool checked, bool enabled) {
+    const RowPlace place = placeRow();
+    pushInvisibleRow();
+    const bool pressed = ImGui::MenuItemEx(label, kReserve, shortcut, checked, enabled);
+    ImGui::PopStyleColor(kInvisibleRowColors);
+    drawMenuRow(place, visibleLabel(label), shortcut, checked, enabled, rowHighlighted(), false);
+    return pressed;
+}
+
+bool menuItem(const char* label, const char* shortcut, bool* checked, bool enabled) {
+    const bool on = checked && *checked;
+    if (!menuItem(label, shortcut, on, enabled)) return false;
+    if (checked) *checked = !*checked;
+    return true;
+}
+
+void menuSeparator() {
+    // Between two rows: a 1px hairline, inset 6px, in a 14px band.
+    ImGuiWindow* w = ImGui::GetCurrentWindow();
+    const ImVec2 p = w->DC.CursorPos;
+    const float y = IM_ROUND(p.y) + 0.5f;
+    w->DrawList->AddLine({w->WorkRect.Min.x + 6.0f, y}, {w->WorkRect.Max.x - 6.0f, y}, colors().borderPanel.u32(), 1.0f);
+    ImGui::Dummy({0.0f, 1.0f});
+}
+
+void menuHeading(std::string_view text) {
+    // A small uppercase label above a group of rows, like the mockup's section titles.
+    const ThemeMetrics& m = metrics();
+    ImGuiWindow* w = ImGui::GetCurrentWindow();
+    const ImVec2 p = w->DC.CursorPos;
+    std::string upper(text);
+    for (char& ch : upper) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+    const ImVec2 ts = textSize(fonts().semibold, m.fontCaption, upper);
+    drawText(w->DrawList, fonts().semibold, m.fontCaption, {IM_ROUND(w->WorkRect.Min.x + kMenuTextInset), IM_ROUND(p.y + (m.fontMenu - ts.y) * 0.5f)},
+             colors().textMuted.u32(), upper);
+    ImGui::Dummy({ts.x + kMenuTextInset * 2.0f, m.fontMenu});
 }
 
 } // namespace ayana::editor::ui
