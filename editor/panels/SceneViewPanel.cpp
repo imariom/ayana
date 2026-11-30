@@ -278,7 +278,7 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         float x = p.x + 10.0f;
         const float cy = p.y + h * 0.5f;
         if (icon) {
-            ui::drawIcon(dl, icon, {x + iconW * 0.5f, cy}, m.iconSize, on ? c.accent.u32() : c.iconDefault.u32());
+            ui::drawIcon(dl, icon, {x + iconW * 0.5f, cy}, m.iconSize, on ? c.accentText.u32() : c.iconDefault.u32());
             x += iconW + (label.empty() ? 0.0f : 6.0f);
         }
         if (!label.empty()) {
@@ -311,7 +311,7 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         if (hoverValue) dl->AddRectFilled({p.x + iconW, p.y}, q, c.bgHover.u32(), h * 0.5f, (ImDrawFlags_RoundTopRight | ImDrawFlags_RoundBottomRight));
         dl->AddRect(p, q, on ? c.accent.withAlpha(0.6f).u32() : chipBorder, h * 0.5f);
         dl->AddLine({p.x + iconW + 0.5f, p.y + 5.0f}, {p.x + iconW + 0.5f, q.y - 5.0f}, chipBorder);
-        ui::drawIcon(dl, icon, {p.x + iconW * 0.5f + 1.0f, p.y + h * 0.5f}, m.iconSize, on ? c.accent.u32() : c.textMuted.u32());
+        ui::drawIcon(dl, icon, {p.x + iconW * 0.5f + 1.0f, p.y + h * 0.5f}, m.iconSize, on ? c.accentText.u32() : c.textMuted.u32());
         const ImVec2 ts = ui::textSize(font, fs, value);
         ui::drawText(dl, font, fs, {p.x + iconW + 9.0f, IM_ROUND(p.y + (h - ts.y) * 0.5f)},
                      on ? c.textPrimary.u32() : c.textMuted.u32(), value);

@@ -21,7 +21,7 @@ struct Preferences {
     int autosaveMinutes = 0; // 0: off
     // Appearance
     ThemeChoice theme = ThemeChoice::Dark;
-    AccentPreset accent = AccentPreset::Violet;
+    AccentPreset accent = AccentPreset::Neutral;
     float uiScale = 1.0f; // 0.75 .. 2.0
     bool comfortable = false;
     float codeFontSize = 11.5f;

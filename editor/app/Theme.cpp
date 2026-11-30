@@ -8,7 +8,8 @@ constexpr Color H(std::uint32_t rgb) { return Color::hex(rgb); }
 
 ThemeColors makeShared() {
     ThemeColors c{};
-    c.accent = H(0x7C5CFF);
+    c.accent = H(0x6E6E7A); // Neutral (D-083); the themes below tune it
+    c.logoBody = H(0x7C5CFF); // the brand mark keeps its violet
     c.logoCrossbar = H(0xC9BBFF);
     c.onAccent = H(0xFFFFFF);
     c.axisX = H(0xFF5A5A);
@@ -20,11 +21,11 @@ ThemeColors makeShared() {
     c.iconCamera = H(0x5AA9FF);
     c.iconLight = H(0xFFC24B);
     c.iconTerrain = H(0x3DDC97);
-    c.iconFolder = H(0x7C5CFF);
+    c.iconFolder = H(0xB5B5BE);
     c.iconFolderScene = H(0xE3A64A);
     c.iconEnemy = H(0xFF6B6B);
     c.iconRocks = H(0xC9A27A);
-    c.iconCSharp = H(0xA996FF);
+    c.iconCSharp = H(0xC4C4CC);
     c.iconLua = H(0x8FB8FF);
     c.iconCpp = H(0x6FD3A8);
     return c;
@@ -40,7 +41,7 @@ ThemeColors makeDark() {
     c.bgRaised = H(0x1D1D22);
     c.bgInput = H(0x0C0C0F);
     c.bgHover = H(0x242429);
-    c.bgSelected = H(0x2A2440);
+    c.bgSelected = H(0x2C2C33);
     c.textOnSelected = H(0xFFFFFF);
     c.bgBadge = H(0x34343C);
     c.borderPanel = H(0x24242A);
@@ -56,7 +57,7 @@ ThemeColors makeDark() {
     c.buttonStrongText = H(0xE8E8EC);
     c.menuHighlight = H(0x242429);
     c.menuHighlightText = H(0xE8E8EC);
-    c.accentText = H(0xA996FF);
+    c.accentText = H(0xE8E8EC);
     c.statusOk = H(0x3DDC97);
     c.statusWarning = H(0xFFC24B);
     c.statusWarningRowBg = H(0x2A2412);
@@ -85,7 +86,10 @@ ThemeColors makeLight() {
     c.bgRaised = H(0xF1F1F4);
     c.bgInput = H(0xFFFFFF);
     c.bgHover = H(0xE6E6EB);
-    c.bgSelected = H(0xECEAFB);
+    c.accent = H(0x55555F);
+    c.iconFolder = H(0x4A4A55);
+    c.iconCSharp = H(0x3F3F4A);
+    c.bgSelected = H(0xDCDCE3);
     c.textOnSelected = H(0x17171B);
     c.bgBadge = H(0xE6E6EB);
     c.borderPanel = H(0xE2E2E7);
@@ -101,7 +105,7 @@ ThemeColors makeLight() {
     c.buttonStrongText = H(0xFFFFFF);
     c.menuHighlight = H(0x1F1F24);
     c.menuHighlightText = H(0xFFFFFF);
-    c.accentText = H(0x5B3FD6);
+    c.accentText = H(0x17171B);
     c.statusOk = H(0x1F9D63);
     c.statusWarning = H(0x9A6400);
     c.statusWarningRowBg = H(0xFFF4DA);
@@ -131,7 +135,11 @@ ThemeColors makeDarkGray() {
     c.bgRaised = H(0x2F2F35);
     c.bgInput = H(0x1A1A1D);
     c.bgHover = H(0x36363D);
-    c.bgSelected = H(0x3A3354);
+    c.accent = H(0x7A7A86);
+    c.accentText = H(0xEDEDF0);
+    c.iconFolder = H(0xBEBEC7);
+    c.iconCSharp = H(0xCBCBD3);
+    c.bgSelected = H(0x3E3E48);
     c.bgBadge = H(0x434350);
     c.borderPanel = H(0x34343B);
     c.borderControl = H(0x3D3D45);
@@ -152,7 +160,7 @@ ThemeColors makeDarkGray() {
     return c;
 }
 
-Theme g_theme = {ThemeMode::Dark, AccentPreset::Violet, false, makeDark(), {}};
+Theme g_theme = {ThemeMode::Dark, AccentPreset::Neutral, false, makeDark(), {}};
 
 Color mix(Color a, Color b, float t) {
     auto ch = [&](std::uint8_t x, std::uint8_t y) {
@@ -161,15 +169,16 @@ Color mix(Color a, Color b, float t) {
     return {ch(a.r, b.r), ch(a.g, b.g), ch(a.b, b.b), 255};
 }
 
-constexpr std::uint32_t kAccents[] = {0x7C5CFF, 0x3B82F6, 0x14A38B, 0xE8772E, 0x6E6E7A};
+constexpr std::uint32_t kAccents[] = {0x6E6E7A, 0x7C5CFF, 0x3B82F6, 0x14A38B, 0xE8772E};
 
-// Accent-derived tokens. Violet keeps STYLE.md's exact values.
+// Accent-derived tokens. Neutral is each theme's own values (D-083); the others derive from their color.
 void applyAccent(ThemeColors& c, ThemeMode mode, AccentPreset accent) {
-    if (accent == AccentPreset::Violet) return;
+    if (accent == AccentPreset::Neutral) return;
     const Color a = H(kAccents[static_cast<int>(accent)]);
     const bool dark = isDarkMode(mode);
     c.accent = a;
     c.iconFolder = a;
+    c.iconCSharp = dark ? mix(a, H(0xFFFFFF), 0.35f) : mix(a, H(0x000000), 0.25f);
     c.accentText = dark ? mix(a, H(0xFFFFFF), 0.35f) : mix(a, H(0x000000), 0.25f);
     c.logoCrossbar = mix(a, H(0xFFFFFF), 0.6f);
     c.bgSelected = mix(c.bgPanel, a, dark ? 0.2f : 0.1f);

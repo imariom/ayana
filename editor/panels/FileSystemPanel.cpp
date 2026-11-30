@@ -90,8 +90,8 @@ FileSystemPanel::FileIcon FileSystemPanel::iconFor(const std::string& name) {
     if (ext == "lua" || ext == "luau") return {nullptr, "Lua", c.iconLua.u32()};
     // Ayana's own formats, matching the Assets panel.
     if (ext == "scene") return {icons::kCuboid, nullptr, c.iconFolderScene.u32()};
-    if (ext == "prefab") return {icons::kPackage, nullptr, c.accent.u32()};
-    if (ext == "ayana") return {icons::kCog, nullptr, c.accent.u32()};
+    if (ext == "prefab") return {icons::kPackage, nullptr, c.accentText.u32()};
+    if (ext == "ayana") return {icons::kCog, nullptr, c.accentText.u32()};
     if (ext == "slang" || ext == "hlsl" || ext == "glsl" || ext == "metal" || ext == "wgsl")
         return {icons::kSparkles, nullptr, c.iconCpp.u32()};
     // Media.

@@ -177,7 +177,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
         const float bw = m.inputHeight + 4.0f;
         ImDrawList* dl = ImGui::GetWindowDrawList();
         dl->AddRectFilled(p, {p.x + w - 4.0f * bw - 4.0f, p.y + m.inputHeight}, c.bgSelected.u32(), m.radiusInput + 1.0f);
-        ui::drawIcon(dl, icons::kBox, {p.x + 14.0f, p.y + m.inputHeight * 0.5f}, m.iconSize, c.accent.u32());
+        ui::drawIcon(dl, icons::kBox, {p.x + 14.0f, p.y + m.inputHeight * 0.5f}, m.iconSize, c.accentText.u32());
         const std::string label = path.substr(path.find_last_of('/') + 1) + (prefab ? "" : "  (missing)") +
                                   (prefabRoot != id ? "  · part" : "");
         const ImVec2 ts = ui::textSize(fonts().medium, m.fontUi + 0.5f, label);
@@ -259,7 +259,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
         const bool kept = ctx.playing && ctx.keepsOnStop(id, t->id);
         if (kept) {
             badge = "KEEP";
-            badgeColor = tc.accent.u32();
+            badgeColor = tc.accentText.u32();
         }
         const std::function<void()> keepItem = [&] {
             if (!ctx.playing) return;

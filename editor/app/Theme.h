@@ -15,7 +15,7 @@ inline bool isDarkMode(ThemeMode m) { return m != ThemeMode::Light; }
 
 // Accent presets (Preferences > Appearance). Violet is STYLE.md's; the others
 // derive the link color, selection tint and logo crossbar from their accent.
-enum class AccentPreset : std::uint8_t { Violet, Blue, Teal, Orange, Graphite };
+enum class AccentPreset : std::uint8_t { Neutral, Violet, Blue, Teal, Orange };
 
 struct Color {
     std::uint8_t r = 0, g = 0, b = 0, a = 255;
@@ -45,6 +45,7 @@ struct ThemeColors {
     Color buttonStrong, buttonStrongText; // light: neutral filled button
     Color menuHighlight, menuHighlightText;
     // Accents
+    Color logoBody;
     Color accent, accentText, logoCrossbar, onAccent;
     // Status
     Color statusOk, statusWarning, statusWarningRowBg, statusError, statusInfo, statusInfoText;
@@ -133,7 +134,7 @@ struct ThemeMetrics {
 
 struct Theme {
     ThemeMode mode = ThemeMode::Dark;
-    AccentPreset accent = AccentPreset::Violet;
+    AccentPreset accent = AccentPreset::Neutral;
     bool comfortable = false; // density: taller rows and fields
     ThemeColors colors;
     ThemeMetrics metrics;

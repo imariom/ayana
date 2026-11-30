@@ -106,9 +106,9 @@ ImU32 lighten(ImU32 col, float amount) {
 
 void drawLogo(ImDrawList* dl, ImVec2 pos, float size, ImU32 background) {
     const ThemeColors& c = colors();
-    // "A" mark: accent triangle with a light crossbar (logo.crossbar).
+    // "A" mark: the brand violet triangle with a light crossbar (logo.body / logo.crossbar).
     dl->AddTriangleFilled({pos.x + size * 0.5f, pos.y}, {pos.x, pos.y + size}, {pos.x + size, pos.y + size},
-                          c.accent.u32());
+                          c.logoBody.u32());
     dl->AddTriangleFilled({pos.x + size * 0.5f, pos.y + size * 0.42f}, {pos.x + size * 0.28f, pos.y + size},
                           {pos.x + size * 0.72f, pos.y + size}, background);
     dl->AddLine({pos.x + size * 0.18f, pos.y + size * 0.74f}, {pos.x + size * 0.82f, pos.y + size * 0.74f},
@@ -520,7 +520,7 @@ void drawMenuRow(const RowPlace& place, std::string_view label, const char* shor
         right -= 16.0f;
     }
     if (checked) {
-        drawIcon(dl, icons::kCheck, {right - 6.0f, cy}, 13.0f, enabled ? (hl ? labelCol : c.accent.u32()) : dimCol);
+        drawIcon(dl, icons::kCheck, {right - 6.0f, cy}, 13.0f, enabled ? (hl ? labelCol : c.accentText.u32()) : dimCol);
         right -= 20.0f;
     }
     if (shortcut && *shortcut) {

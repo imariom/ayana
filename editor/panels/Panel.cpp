@@ -143,7 +143,7 @@ void Panel::drawActions(EditorContext& ctx) {
         if (a.active) dl->AddRectFilled(p, {p.x + size, p.y + size}, c.bgSelected.u32(), size * 0.5f);
         else if (hover) dl->AddRectFilled(p, {p.x + size, p.y + size}, c.bgHover.u32(), size * 0.5f);
         ui::drawIcon(dl, a.icon, {p.x + size * 0.5f, p.y + size * 0.5f}, m.iconSize,
-                     a.disabled ? c.textFaint.u32() : a.active ? c.accent.u32() : hover ? c.textPrimary.u32() : c.iconDefault.u32());
+                     a.disabled ? c.textFaint.u32() : a.active ? c.accentText.u32() : hover ? c.textPrimary.u32() : c.iconDefault.u32());
         if (over && a.tooltip && !ui::anyPopupOpen()) ImGui::SetTooltip("%s", a.tooltip);
         if (pressed && !a.disabled) onHeaderAction(ctx, static_cast<int>(i));
         ImGui::PopID();

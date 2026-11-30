@@ -20,9 +20,8 @@ tokens. Never hard-code a color in a panel.
 
 ## 1. Principles
 
-1. **Neutral first, violet sparingly.** The UI is charcoal/graphite (dark) or
-   off-white (light). Brand violet marks only what matters: the
-   one primary action per screen, selection, checkboxes, progress, folder icons.
+1. **Neutral.** The UI is charcoal/graphite (dark) or off-white (light), including selection, checkboxes,
+   progress and folder icons (D-083). Brand violet is only the logo.
 2. **Panels are objects.** Every dockable panel is a floating rounded card with a
    draggable tab and a close button, so it is obvious it can be moved or closed.
 3. **The viewport is content, not chrome.** The 3D/2D view and game view look the
@@ -47,7 +46,7 @@ tokens. Never hard-code a color in a panel.
 | `bg.raised` | `#1D1D22` | Asset tiles, script tiles |
 | `bg.input` | `#0C0C0F` | Text fields, search, number fields |
 | `bg.hover` | `#242429` | Row/button hover, key-cap badges |
-| `bg.selected` | `#2A2440` | Selected row/tile fill (violet-tinted) |
+| `bg.selected` | `#2C2C33` | Selected row/tile fill (neutral; Dark Gray `#3E3E48`, Light `#DCDCE3`) |
 | `bg.badge` | `#34343C` | Neutral badges (e.g. PREFAB) |
 | `border.panel` | `#24242A` | Panel outline, internal dividers |
 | `border.control` | `#2B2B32` | Inputs, buttons, chips |
@@ -114,46 +113,20 @@ Charcoal surfaces a step lighter than Dark (Preferences > Appearance, D-040). To
 
 ### Accent presets
 
-Violet (below) is the default. Preferences > Appearance also offers Blue `#3B82F6`, Teal `#14A38B`, Orange
-`#E8772E` and Graphite `#6E6E7A`. For those, `accent.text` is the accent mixed 35% toward white (dark
-themes) or 25% toward black (light), `logo.crossbar` is the accent mixed 60% toward white, `bg.selected`
-is `bg.panel` mixed 20% (dark) / 10% (light) toward the accent, and folder icons take the accent.
-
-### Shared accents (both themes)
-
-| Token | Hex | Use |
-|---|---|---|
-| `accent` | `#7C5CFF` | Play, primary button, selection outline (1px), checkboxes, progress bars, folder icons, active tool, avatar |
-| `accent.text` | dark `#A996FF` / light `#5B3FD6` | Links ("Open", "All templates →"), the `C#` label |
-| `logo.crossbar` | `#C9BBFF` | Light stroke inside the logo |
-
-### Status colors
-
-| Token | Dark | Light |
-|---|---|---|
-| `status.ok` | `#3DDC97` | `#1F9D63` |
-| `status.warning` | `#FFC24B` | `#9A6400` |
-| `status.warning.rowbg` | `#2A2412` | `#FFF4DA` |
-| `status.error` | `#FF6B6B` | `#C2362F` |
-| `status.info` | `#5AA9FF` (text `#8FB8FF`) | `#2F64C4` |
-| `play.tint` | `#F4A46A` | `#9A4E12` |
-| `play.banner` | `#3A2A12` | `#F3DDB5` |
-| `play.chrome` | `#17130C` | `#F6E9D2` |
-| `window.close.hover` | `#C42B1C` | `#C42B1C` |
-| `window.close.hover.text` | `#FFFFFF` | `#FFFFFF` |
-
-### Axes and gizmos (both themes)
-
-X `#FF5A5A` · Y `#5BE37D` · Z `#4C8DFF` · gizmo center `#FFFFFF`.
-Scene view overlays drawn over game art: `viewport.brush.tint` `#FFFFFF` at 59% (the tile brush preview
-image), `viewport.brush.outline` `#FFFFFF` at 90% (its dashed cell outline; the eraser uses `status.error`).
+**Neutral** is the default (D-083): no color in selection, outlines, checkboxes, folders or icons. `accent`
+is `#6E6E7A` (Dark Gray `#7A7A86`, Light `#55555F`), `accent.text` `#E8E8EC` / `#EDEDF0` / `#17171B` (icons
+and text drawn in the accent use it), folder and C# icons are grays, and white sits on accent fills.
+Preferences > Appearance also offers Violet `#7C5CFF`, Blue `#3B82F6`, Teal `#14A38B` and Orange `#E8772E`; for
+those, `accent.text` is the accent mixed 35% toward white (dark themes) or 25% toward black (light),
+`bg.selected` is `bg.panel` mixed 20% (dark) / 10% (light) toward the accent, and folder icons take the accent.
+The logo is always the brand violet (`logo.body` `#7C5CFF`).
 Inspector field labels use X `#FF6B6B`, Y `#5BE37D`, Z `#5AA9FF` (light: `#C2362F`, `#2FAE55`, `#2F7FD6`).
 
 ### Icon colors (filled, small, consistent meaning)
 
 Camera blue `#5AA9FF` · Light amber `#FFC24B` · Terrain/foliage green `#3DDC97` ·
-Folder (assets) violet `#7C5CFF` · Folder (scene group) amber `#E3A64A` ·
-Enemy red `#FF6B6B` · Rocks tan `#C9A27A` · Script tiles: C# `#A996FF`,
+Folder (assets) neutral gray (the accent when one is chosen) · Folder (scene group) amber `#E3A64A` ·
+Enemy red `#FF6B6B` · Rocks tan `#C9A27A` · Script tiles: C# neutral gray,
 Lua `#8FB8FF`, C++ `#6FD3A8`.
 
 ---
@@ -192,8 +165,7 @@ rounder than 6px.
 - **Other sizes:** checkbox 16px · avatar 24px · logo mark 18px · asset tile 84px · drag grip 11px ·
   tree indent 16px · top bar: Play 66px wide, 3D|2D segments 36px, search 240px (168px compact), window
   buttons 46 × 40px.
-- **Borders:** 1px everywhere; 1px violet inset outline for selection; 2px violet outline for a selected
-  asset tile.
+- **Borders:** 1px everywhere; 1px `accent` (gray) inset outline for selection; 2px for a selected asset tile.
 - **Icons:** 14px in rows and toolbars; line icons 1.8–2px stroke, or small filled glyphs for object types.
 - **Shadows:** only on floating things (menus, command palette, dialogs):
   large, soft, dark (`0 30px 80px rgba(0,0,0,.6)` dark / `.22` light). Panels have no shadow.
@@ -354,7 +326,7 @@ footer 58px with actions right-aligned (text → secondary → primary).
 
 ## 8. Do / Don't
 
-- Do keep violet to the listed uses. Don't tint panels or text purple.
+- Keep the chrome neutral: violet is only the logo's (and an optional accent). Don't tint panels or text purple.
 - Do use the same icon and color for an object type everywhere (Hierarchy, Assets,
   command palette).
 - Don't use emoji, gradients on chrome, or glow effects.

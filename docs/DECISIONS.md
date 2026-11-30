@@ -1850,3 +1850,15 @@ buttons in groups separated by hairlines: [Save · Undo · Redo] │ [Play · Pa
 filled red square and "Stop" while playing (one width for both). Save, Undo and Redo are new in the bar (the same
 commands as the menus) and are faint when unavailable. The run target is a flat dropdown instead of a bordered
 pill. The responsive levels (compact, menu button, narrow) are unchanged.
+
+## D-083 A neutral default accent (2026-11-30, the owner's change)
+
+Selection, outlines, checkboxes, active tools, the 3D|2D underline, progress, folder and prefab icons and the C#
+glyph are neutral grays, tuned per theme (dark, dark gray, light), instead of violet. This is a new **Neutral**
+accent preset and the default; Violet, Blue, Teal and Orange remain choices (Graphite is gone: Neutral covers it).
+Where the accent colors an icon or text it uses `accent.text` (near-white or near-black), because the mid-gray
+fill is too dim as a foreground. The logo keeps the brand violet (`logo.body`). The Rect tool's handles on the
+viewport are white so they stay visible over any scene.
+
+The accent preference moved to the key `accent_color`: the editor always wrote the old `accent` key, so its
+`violet` (the old default) and `graphite` are ignored; a Blue, Teal or Orange chosen before is kept.

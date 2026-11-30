@@ -33,7 +33,7 @@ const char* toString(Preferences::ThemeChoice t) {
 }
 
 namespace {
-constexpr const char* kAccentNames[] = {"violet", "blue", "teal", "orange", "graphite"};
+constexpr const char* kAccentNames[] = {"neutral", "violet", "blue", "teal", "orange"};
 float number(const std::string& v, float fallback, float lo, float hi) {
     char* end = nullptr;
     const float f = std::strtof(v.c_str(), &end);
@@ -56,7 +56,8 @@ bool Preferences::set(const std::string& line) {
         if (k == "theme") {
             for (auto t : {ThemeChoice::Dark, ThemeChoice::DarkGray, ThemeChoice::Light, ThemeChoice::System})
                 if (v == toString(t)) theme = t;
-        } else if (k == "accent") {
+        } else if (k == "accent_color" || (k == "accent" && v != "violet")) {
+            // "accent" is the pre-D-083 key, always written: only a color chosen then (blue, teal, orange) counts.
             for (int i = 0; i < 5; ++i)
                 if (v == kAccentNames[i]) accent = static_cast<AccentPreset>(i);
         } else if (k == "ui_scale") uiScale = number(v, uiScale, 0.75f, 2.0f);
@@ -93,7 +94,7 @@ bool Preferences::save(const std::filesystem::path& file) const {
     std::filesystem::create_directories(file.parent_path(), ec);
     std::ofstream f(file, std::ios::binary | std::ios::trunc);
     f << "theme=" << toString(theme) << '\n'
-      << "accent=" << kAccentNames[static_cast<int>(accent)] << '\n'
+      << "accent_color=" << kAccentNames[static_cast<int>(accent)] << '\n'
       << "ui_scale=" << uiScale << '\n'
       << "density=" << (comfortable ? "comfortable" : "compact") << '\n'
       << "code_font_size=" << codeFontSize << '\n'
@@ -491,7 +492,7 @@ void EditorApp::drawPreferences() {
                         sectionLabel("Accent color");
                         const ImVec2 start = ImGui::GetCursorScreenPos();
                         ImDrawList* d = ImGui::GetWindowDrawList();
-                        static constexpr const char* names[] = {"Violet", "Blue", "Teal", "Orange", "Graphite"};
+                        static constexpr const char* names[] = {"Neutral", "Violet", "Blue", "Teal", "Orange"};
                         const float r = 14.0f, step = 38.0f;
                         for (int i = 0; i < 5; ++i) {
                             const ImVec2 center{start.x + r + 4.0f + step * static_cast<float>(i), start.y + r + 4.0f};
@@ -507,13 +508,13 @@ void EditorApp::drawPreferences() {
                             d->AddCircleFilled(center, r, accentSwatch(static_cast<AccentPreset>(i)).u32(), 32);
                             if (static_cast<int>(m_prefs.accent) == i) d->AddCircle(center, r + 3.0f, c.textPrimary.u32(), 32, 2.0f);
                         }
-                        const char* note = "Used only for Play, primary buttons and selection outlines.";
+                        const char* note = "Selection, primary buttons and highlights.";
                         const ImVec2 ns = ui::textSize(fonts().regular, m.fontUi + 0.5f, note);
                         ui::drawText(d, fonts().regular, m.fontUi + 0.5f, {start.x + step * 5.0f + 14.0f, IM_ROUND(start.y + r + 4.0f - ns.y * 0.5f)},
                                      c.textSecondary.u32(), note);
                         ImGui::SetCursorScreenPos({start.x, start.y + r * 2.0f + 8.0f});
                         ImGui::Dummy({width, 12.0f});
-                    }, "accent color violet blue teal orange graphite"});
+                    }, "accent color neutral gray violet blue teal orange"});
     uiScaleRow(1);
     rows.push_back({1, "Density", "Row height in panels and lists", [] { return 230.0f; },
                     [this](ImVec2 at) {

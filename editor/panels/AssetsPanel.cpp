@@ -167,7 +167,7 @@ ImU32 assetTypeColor(assets::AssetType t) {
     case AssetType::Folder: return c.iconFolder.u32();
     case AssetType::Script: return c.iconLua.u32();
     case AssetType::Scene: return c.iconFolderScene.u32();
-    case AssetType::Prefab: return c.accent.u32();
+    case AssetType::Prefab: return c.accentText.u32();
     case AssetType::Audio: return c.iconLight.u32();
     case AssetType::Shader: return c.iconCpp.u32();
     default: return c.iconDefault.u32();

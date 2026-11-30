@@ -706,7 +706,7 @@ bool SceneViewPanel::drawRectTool(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->PushClipRect(min, max, true);
     const int active = m_rectPart >= 0 ? m_rectPart : hovered;
-    dl->AddPolyline(handle, 4, active == 8 ? c.gizmoCenter.u32() : c.accent.u32(), 1.5f, ImDrawFlags_Closed);
+    dl->AddPolyline(handle, 4, c.gizmoCenter.u32(), active == 8 ? 2.5f : 1.5f, ImDrawFlags_Closed);
     for (int i = 0; i < 8; ++i) {
         const float r = i < 4 ? 4.5f : 3.5f;
         const ImVec2 h = handle[i];

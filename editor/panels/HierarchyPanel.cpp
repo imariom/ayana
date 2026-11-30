@@ -36,7 +36,7 @@ const char* entityIcon(const scene::Scene& s, scene::EntityId id) {
 
 ImU32 entityIconColor(const scene::Scene& s, scene::EntityId id) {
     const ThemeColors& c = colors();
-    if (s.has<scene::PrefabLink>(id)) return c.accent.u32(); // part of a prefab instance (D-037)
+    if (s.has<scene::PrefabLink>(id)) return c.accentText.u32(); // part of a prefab instance (D-037)
     switch (s.kind(id)) {
     case scene::EntityKind::Camera: return c.iconCamera.u32();
     case scene::EntityKind::Light: return c.iconLight.u32();
