@@ -11,13 +11,16 @@ public class CanopyFade : Behaviour
 
     float alpha = 1f;
     Vector3 center;
+    PlayerController player = null!;
 
-    public override void OnStart() => center = Position;
+    public override void OnStart()
+    {
+        center = Position;
+        player = World.Player();
+    }
 
     public override void OnUpdate(float dt)
     {
-        PlayerController? player = World.Player;
-        if (player == null) return;
         Vector3 p = player.Position;
         // "Behind" means the hero's feet are above the tree's foot and under its crown.
         bool behind = MathF.Abs(p.X - center.X) < HalfWidth && p.Y - 0.65f > center.Y - HalfHeight

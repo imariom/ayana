@@ -16,11 +16,12 @@ public class PlayerController : Behaviour
 
     Vector3 spawn;
     float hurtTimer;
+    Hud hud = null!;
 
     public override void OnStart()
     {
         spawn = Position;
-        GameState.Score = 0;
+        hud = Hud.Find();
         Engine.Print("Player ready: A/D to run, Space to jump. Reach the door!");
     }
 
@@ -81,7 +82,7 @@ public class PlayerController : Behaviour
             other.Destroy();
             Entity.Velocity = new Vector3(Entity.Velocity.X, StompBounce, 0);
             Audio.Play("Audio/hit.wav", 0.8f);
-            GameState.Score += 5;
+            hud.Add(5);
         }
         else if (hurtTimer <= 0)
         {

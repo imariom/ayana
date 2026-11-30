@@ -348,24 +348,31 @@ bool EditorApp::init() {
 
 int EditorApp::run() {
     if (m_options.upgradeProject) {
-        // Opening the project already created any missing .meta files; now resave
-        // every scene so it refers to entities and assets by Guid (D-034).
+        // Opening the project already created any missing .meta files; now resave every prefab and scene in
+        // the current form: entities and assets by Guid (D-034), scripts as lists (D-095). Prefabs first:
+        // scenes save their instances against them.
         if (!m_assets.isOpen()) return 1;
         int failures = 0, upgraded = 0;
-        for (const assets::AssetInfo* a : m_assets.all()) {
-            if (a->type != assets::AssetType::Scene) continue;
-            std::string error;
-            const auto path = m_assets.absolutePath(a->path);
-            auto sc = scene::loadSceneFile(path, &error, &m_assets, nullptr, &m_prefabs);
-            if (sc && scene::saveSceneFile(*sc, path, &error, &m_assets, &m_prefabs)) {
-                log::info("Upgraded {}", a->path);
-                ++upgraded;
-            } else {
-                log::error("{}: {}", a->path, error);
-                ++failures;
+        for (const assets::AssetType type : {assets::AssetType::Prefab, assets::AssetType::Scene}) {
+            std::vector<std::string> paths; // saving rescans nothing, but keep the list apart from the database
+            for (const assets::AssetInfo* a : m_assets.all())
+                if (a->type == type) paths.push_back(a->path);
+            for (const std::string& asset : paths) {
+                std::string error;
+                const auto path = m_assets.absolutePath(asset);
+                auto sc = scene::loadSceneFile(path, &error, &m_assets, nullptr, &m_prefabs);
+                if (sc && scene::saveSceneFile(*sc, path, &error, &m_assets, &m_prefabs)) {
+                    log::info("Upgraded {}", asset);
+                    ++upgraded;
+                } else {
+                    log::error("{}: {}", asset, error);
+                    ++failures;
+                }
             }
+            m_assets.refresh();
+            m_prefabs.clear();
         }
-        log::info("Upgraded {} scene(s), {} failed", upgraded, failures);
+        log::info("Upgraded {} prefab(s) and scene(s), {} failed", upgraded, failures);
         return failures == 0 ? 0 : 1;
     }
     if (m_options.writeSampleScenes) {

@@ -6,8 +6,13 @@ using System.Numerics;
 public class CoinPickup : Behaviour
 {
     float baseY;
+    Hud hud = null!;
 
-    public override void OnStart() => baseY = Position.Y;
+    public override void OnStart()
+    {
+        baseY = Position.Y;
+        hud = Hud.Find();
+    }
 
     public override void OnUpdate(float dt)
     {
@@ -18,7 +23,7 @@ public class CoinPickup : Behaviour
     public override void OnTriggerEnter(Entity other)
     {
         if (other.IsNone || other.Tag != "Player") return;
-        GameState.Score += 1;
+        hud.Add(1);
         Audio.Play("Audio/coin.wav", 0.8f);
         Entity.Destroy();
     }

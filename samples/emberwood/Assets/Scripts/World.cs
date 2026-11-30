@@ -3,25 +3,30 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 
-/// <summary>What the scripts share: the game's state, the seeded random generator and the live wolves.</summary>
+/// <summary>The map's measures, how the scripts find each other, and small helpers. There's no state here: it
+/// lives in the scripts (the game's in GameManager), so it carries through a hot reload, which resets statics.
+/// </summary>
 public static class World
 {
     public const float MapWidth = 48, MapHeight = 32;
     public const int EmbersNeeded = 3;
 
-    public static Random Random = new(36); // one seeded generator: the same input plays the same game
-    public static PlayerController? Player;
-    public static readonly List<WolfAI> Wolves = new(16);
-    public static int Embers;
-    public static bool Won;
+    // A script finds another once, in OnStart, and keeps it.
+    public static GameManager Game() =>
+        Scene.Find("Game")?.GetScript<GameManager>()
+        ?? throw new InvalidOperationException("Emberwood needs the object 'Game' with a GameManager script");
 
-    public static void Reset()
+    public static PlayerController Player() =>
+        Scene.FindTag("Player")?.GetScript<PlayerController>()
+        ?? throw new InvalidOperationException("Emberwood needs an object tagged 'Player' with a PlayerController");
+
+    /// <summary>The wolves still standing, in Hierarchy order.</summary>
+    public static List<WolfAI> Wolves()
     {
-        Random = new Random(36);
-        Player = null;
-        Wolves.Clear();
-        Embers = 0;
-        Won = false;
+        var wolves = new List<WolfAI>();
+        foreach (Entity e in Scene.FindAll("Enemy"))
+            if (e.GetScript<WolfAI>() is { Alive: true } wolf) wolves.Add(wolf);
+        return wolves;
     }
 
     /// <summary>The y-sort order of something whose feet are at `footY`: lower on screen draws later. The

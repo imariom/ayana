@@ -135,12 +135,22 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
         }
 
         // The selected panel's badge ("LIVE" in Play mode, mockup 06), right-aligned. Its actions moved into
-        // the panel's first line (D-080).
+        // the panel's first line (D-080). It never covers a tab: with too little room after them it shortens to
+        // its first word, then to a dot.
         if (Panel* active = findPanel(panels, node->VisibleWindow)) {
             if (const char* badge = active->headerBadge(ctx)) {
-                const ImVec2 bs = ui::textSize(fonts().semibold, m.fontCaption, badge);
-                ui::drawText(dl, fonts().semibold, m.fontCaption,
-                             {r.Max.x - 10.0f - bs.x, IM_ROUND((r.Min.y + headerBottom - bs.y) * 0.5f)}, c.playTint.u32(), badge);
+                const float used = tabsEnd + (wantsAddButton ? 6.0f + m.headerButton : 0.0f);
+                const float room = r.Max.x - 10.0f - (used + 8.0f);
+                std::string_view text(badge);
+                const auto width = [&](std::string_view t) { return ui::textSize(fonts().semibold, m.fontCaption, t).x; };
+                if (width(text) > room) text = text.substr(0, text.find(' '));
+                const ImVec2 size = ui::textSize(fonts().semibold, m.fontCaption, text);
+                if (size.x <= room)
+                    ui::drawText(dl, fonts().semibold, m.fontCaption,
+                                 {r.Max.x - 10.0f - size.x, IM_ROUND((r.Min.y + headerBottom - size.y) * 0.5f)},
+                                 c.playTint.u32(), text);
+                else if (r.Max.x - 6.0f - used >= 8.0f)
+                    dl->AddCircleFilled({r.Max.x - 9.0f, (r.Min.y + headerBottom) * 0.5f}, 3.0f, c.playTint.u32());
             }
         }
     }

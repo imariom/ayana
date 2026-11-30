@@ -30,6 +30,7 @@ you wake in the village. The chest in the south-west clearing heals you.
 | Scenery, effects, HUD | `scenery.py`, `fx.py`, `ui.py` (the banners use a 5×7 font drawn there) |
 | Layout and effect settings | `build.py` |
 | Gameplay | `samples/emberwood/Assets/Scripts/` (10 scripts: player, wolves, pickups, chest, shrine, camera and HUD, banners, firelight, canopy fade) |
+| How scripts share | `GameManager` (on the object "Game") holds the game's state and random generator. The others find it and the player once, with [`GetScript`](../SCRIPTING.md#scripts-finding-each-other) (`World.Game()`, `World.Player()`), and ask for the wolves when they need them (`World.Wolves()`). No static state, so everything carries through a hot reload |
 | Night, fire and magic | The engine's [2D effects](../SCRIPTING.md#2d-lights-and-particles) (D-088): the camera's night color and bloom, Light 2D, particle emitters, emissive and additive sprites |
 | Y-sorting | `World.Order(footY)`, used by the generator for scenery and by moving scripts |
 | Collision | a "Collision" tilemap with an invisible "Bounds" layer round the forest and pond, and boxes at the feet of houses and props |
@@ -46,8 +47,9 @@ python3 -m venv .venv && .venv/bin/pip install -r tools/emberwood-assets/require
 .venv/bin/python tools/emberwood-assets/build.py
 ```
 
-The scripts are deterministic: movement and combat use the frame's time step, one seeded `Random` (`World.Random`)
-and no wall clock, so a headless run repeats exactly.
+The scripts are deterministic: movement and combat use the frame's time step, one seeded `Random` (the game
+manager's) and no wall clock, so a headless run repeats exactly. The camera moves in `OnLateUpdate`, after
+physics, so it follows where the hero is, not where the hero was.
 
 ## Not in this basic version
 

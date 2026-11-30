@@ -1,5 +1,5 @@
 -- camera.lua: follows the player smoothly and stays inside the level.
--- Attached to "Game Camera" (Camera, 2D).
+-- Attached to "Game Camera" (Camera, 2D). In on_late_update: after the player has moved this frame.
 
 local level_left, level_right = -1, 64   -- tile columns the camera may show
 local level_bottom = -4                  -- lowest row worth showing
@@ -9,7 +9,7 @@ function on_start(self)
     target = scene.find_tag("Player")
 end
 
-function on_update(self, dt)
+function on_late_update(self, dt)
     if not target then return end
     local view = game.view_size()
     local p, t = self.position, target.position

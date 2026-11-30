@@ -7,6 +7,7 @@ entity 72fb60aa790042a38635d0d84372c7da {
     name "Slime (1)"
     tag "Enemy"
     active true
+    layer 0
   }
   Transform {
     position (0 0 0)
@@ -24,6 +25,9 @@ entity 72fb60aa790042a38635d0d84372c7da {
     color (1 1 1 1)
     order 9
     flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
     pixelsPerUnit 16
   }
   RigidBody2D {
@@ -44,9 +48,16 @@ entity 72fb60aa790042a38635d0d84372c7da {
     density 1
     sensor false
   }
-  LuaScript {
-    path @16066b98ba284c548a1828b8a9b03579 "Scripts/slime.lua"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id 6179616e610000000000000000000001
+        language Lua
+        path @16066b98ba284c548a1828b8a9b03579 "Scripts/slime.lua"
+        className ""
+        enabled true
+        properties []
+      }
+    ]
   }
 }

@@ -463,6 +463,7 @@ public class Bomb : Behaviour { public override void OnStart() => Entity.AddScri
 public class Picky : Behaviour { public Picky() => throw new System.InvalidOperationException("no thanks"); }
 public class Keeper : Behaviour
 {
+    public int Swings { get; private set; } // kept in a field the compiler makes
     Health? health;            // cached in OnStart, which a hot reload doesn't run again
     IDamageable? anything;
     Behaviour? gone;
@@ -483,7 +484,7 @@ public class Keeper : Behaviour
         Out.Say($"picky {Entity.AddScript<Picky>() == null}");
     }
     public override void OnUpdate(float dt) =>
-        Out.Say($")") + version + R"( {health?.Damage(1)} {anything?.Damage(1)} {gone != null} {health == Scene.Find("Player")!.Value.GetScript<Health>()}");
+        Out.Say($")") + version + R"( {health?.Damage(1)} {anything?.Damage(1)} {gone != null} {health == Scene.Find("Player")!.Value.GetScript<Health>()} {++Swings}");
 }
 )";
     };
@@ -522,7 +523,7 @@ public class Keeper : Behaviour
     CHECK(s.get<scene::Scripts>(keeper)->entries.size() == 1); // the one that threw isn't left on the list
     s.info(sleeper).active = true;
     lua.update(0.1f);
-    CHECK(takeEvents(log.ring, seen) == "health enable, health start, v1 69 68 True True");
+    CHECK(takeEvents(log.ring, seen) == "health enable, health start, v1 69 68 True True 1");
 
     write(file, source("v2"));
     build = dotnet::buildGame(project, AYANA_MANAGED_DIR);
@@ -532,7 +533,7 @@ public class Keeper : Behaviour
     takeEvents(log.ring, seen);
     lua.update(0.1f);
     // The references point at the new objects (their Hp came along); the one to a removed script is null.
-    CHECK(takeEvents(log.ring, seen) == "v2 67 66 False True");
+    CHECK(takeEvents(log.ring, seen) == "v2 67 66 False True 2");
     CHECK(csharp.oldContextsAlive() == 0); // nothing holds on to the old code
 
     const scene::EntityId once = add("Once", {"Once"});

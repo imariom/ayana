@@ -20,10 +20,11 @@ public class PlayerController : Behaviour
     float attackLeft, cooldown, invulnerable, knockLeft;
     Vector2 knock;
     Entity slash = Entity.None;
+    GameManager game = null!;
 
     public override void OnStart()
     {
-        World.Player = this;
+        game = World.Game();
         spawn = Position;
         Health = MaxHealth;
         if (Scene.Find("Slash") is Entity s) slash = s;
@@ -71,12 +72,11 @@ public class PlayerController : Behaviour
     {
         attackLeft = AttackTime;
         cooldown = AttackCooldown;
-        Audio.Play("Audio/slash.wav", 0.6f, 0.95f + (float)World.Random.NextDouble() * 0.1f);
+        Audio.Play("Audio/slash.wav", 0.6f, 0.95f + (float)game.Random.NextDouble() * 0.1f);
         var at = new Vector2(Position.X, Position.Y - 0.2f);
         AimAt(at); // turn to the nearest wolf in reach, as top-down action games do
-        for (int i = World.Wolves.Count - 1; i >= 0; --i)
+        foreach (WolfAI wolf in World.Wolves())
         {
-            WolfAI wolf = World.Wolves[i];
             var to = new Vector2(wolf.Position.X, wolf.Position.Y - 0.2f) - at;
             float distance = to.Length();
             if (distance > AttackReach) continue;
@@ -89,7 +89,7 @@ public class PlayerController : Behaviour
     {
         float best = AttackReach + 0.2f;
         Vector2 aim = Vector2.Zero;
-        foreach (WolfAI wolf in World.Wolves)
+        foreach (WolfAI wolf in World.Wolves())
         {
             var to = new Vector2(wolf.Position.X, wolf.Position.Y - 0.2f) - at;
             float distance = to.Length();
@@ -114,7 +114,7 @@ public class PlayerController : Behaviour
 
     public void Hurt(Vector2 away)
     {
-        if (invulnerable > 0f || World.Won) return;
+        if (invulnerable > 0f || game.Won) return;
         Health--;
         invulnerable = InvulnerableTime;
         knockLeft = 0.14f;
@@ -126,8 +126,8 @@ public class PlayerController : Behaviour
         Entity.Velocity = Vector3.Zero;
         knockLeft = 0f;
         invulnerable = 2f;
-        GameManager.Instance?.Show("Fallen", 3f);
-        foreach (WolfAI wolf in World.Wolves) wolf.Calm();
+        game.Show("Fallen", 3f);
+        foreach (WolfAI wolf in World.Wolves()) wolf.Calm();
         Engine.Print("The hero fell and woke in the village");
     }
 

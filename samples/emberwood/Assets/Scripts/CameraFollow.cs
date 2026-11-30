@@ -3,26 +3,29 @@ using System;
 using System.Numerics;
 
 /// <summary>Follows the hero smoothly, stays inside the map and keeps the HUD (hearts, ember slots and the
-/// banner) in place on screen.</summary>
+/// banner) in place on screen. In OnLateUpdate: after the hero has moved this frame.</summary>
 public class CameraFollow : Behaviour
 {
     public float Smoothing = 8f;
 
-    readonly Entity[] hearts = new Entity[5];
-    readonly Entity[] slots = new Entity[3];
+    // Filled in OnStart, so not readonly: a hot reload sets readonly fields up afresh and doesn't run OnStart.
+    Entity[] hearts = new Entity[5];
+    Entity[] slots = new Entity[3];
     Entity panel = Entity.None;
+    GameManager game = null!;
+    PlayerController player = null!;
 
     public override void OnStart()
     {
+        game = World.Game();
+        player = World.Player();
         for (int i = 0; i < hearts.Length; ++i) hearts[i] = Scene.Find($"Heart {i + 1}") ?? Entity.None;
         for (int i = 0; i < slots.Length; ++i) slots[i] = Scene.Find($"Ember Slot {i + 1}") ?? Entity.None;
         panel = Scene.Find("Hud Panel") ?? Entity.None;
     }
 
-    public override void OnUpdate(float dt)
+    public override void OnLateUpdate(float dt)
     {
-        PlayerController? player = World.Player;
-        if (player == null) return;
         Vector2 view = Game.ViewSize();
         float halfW = view.X / 2f, halfH = view.Y / 2f;
         Vector3 target = player.Position;
@@ -48,9 +51,9 @@ public class CameraFollow : Behaviour
         {
             if (slots[i].IsNone) continue;
             slots[i].Position = new Vector3(left + i * 0.86f, top - 1.04f, 0);
-            World.SetFrame(slots[i], i < World.Embers ? 1 : 0);
+            World.SetFrame(slots[i], i < game.Embers ? 1 : 0);
         }
-        if (GameManager.Instance?.Banner is Entity banner)
+        if (game.Banner is Entity banner)
             banner.Position = new Vector3(p.X, p.Y + halfH - 3.4f, 0);
     }
 }

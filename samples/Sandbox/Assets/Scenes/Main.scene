@@ -96,6 +96,9 @@ entity a2a2840399ab440db3b8984841acf92a {
     color (1 1 1 1)
     order 10
     flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
     pixelsPerUnit 16
   }
   RigidBody2D {
@@ -116,10 +119,17 @@ entity a2a2840399ab440db3b8984841acf92a {
     density 1
     sensor false
   }
-  LuaScript {
-    path @820284db9ef640848c2ca2ae7367584f "Scripts/player.lua"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id 6179616e610000000000000000000001
+        language Lua
+        path @820284db9ef640848c2ca2ae7367584f "Scripts/player.lua"
+        className ""
+        enabled true
+        properties []
+      }
+    ]
   }
 }
 
@@ -396,6 +406,9 @@ entity c2654c9c35ed4dacafe314f6020bbb83 {
     color (1 1 1 1)
     order 1
     flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
     pixelsPerUnit 16
   }
   RigidBody2D {
@@ -441,6 +454,9 @@ entity 928d57c7bcfa429fa12694211bba838b {
     color (1 1 1 1)
     order 1
     flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
     pixelsPerUnit 16
   }
   RigidBody2D {
@@ -486,6 +502,9 @@ entity 8083ea4d682d4bde9753a64137914a92 {
     color (1 1 1 1)
     order 4
     flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
     pixelsPerUnit 16
   }
   Collider2D {
@@ -499,10 +518,17 @@ entity 8083ea4d682d4bde9753a64137914a92 {
     density 1
     sensor true
   }
-  LuaScript {
-    path @c1af4c85e3e04a38ae834e78c0415323 "Scripts/goal.lua"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id 6179616e610000000000000000000001
+        language Lua
+        path @c1af4c85e3e04a38ae834e78c0415323 "Scripts/goal.lua"
+        className ""
+        enabled true
+        properties []
+      }
+    ]
   }
 }
 
@@ -527,11 +553,21 @@ entity 33dcf76f059b4e7c894e3e04443b9306 {
     fovYDegrees 60
     nearPlane 0.05
     farPlane 500
+    ambientColor (1 1 1)
+    bloomStrength 0
+    bloomSpread 0.7
   }
-  LuaScript {
-    path @aedd67932db246a78efa11622f7a8903 "Scripts/camera.lua"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id 6179616e610000000000000000000001
+        language Lua
+        path @aedd67932db246a78efa11622f7a8903 "Scripts/camera.lua"
+        className ""
+        enabled true
+        properties []
+      }
+    ]
   }
 }
 
@@ -559,6 +595,9 @@ entity 6e347bf968534f5f9de9558986274af6 {
     color (1 1 1 1)
     order -100
     flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
     pixelsPerUnit 16
   }
 }
@@ -576,10 +615,17 @@ entity 344645fe212e40c2a6cf4cd2348678dc {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  LuaScript {
-    path @6d72f3a443554cbf905da73afd2d3d84 "Scripts/hud.lua"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id 6179616e610000000000000000000001
+        language Lua
+        path @6d72f3a443554cbf905da73afd2d3d84 "Scripts/hud.lua"
+        className ""
+        enabled true
+        properties []
+      }
+    ]
   }
 }
 
@@ -607,6 +653,9 @@ entity 1500c56a8f03487ab6957699723b6d1e {
     color (1 1 1 1)
     order 100
     flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
     pixelsPerUnit 16
   }
 }
@@ -635,6 +684,9 @@ entity a9987fd7424c4ab0bdf964cbee03e83e {
     color (1 1 1 1)
     order 100
     flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
     pixelsPerUnit 16
   }
 }
@@ -663,6 +715,9 @@ entity ff3f5f1bfe764b5ea0c4e593f65aa976 {
     color (1 1 1 1)
     order 100
     flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
     pixelsPerUnit 16
   }
 }
@@ -691,6 +746,9 @@ entity 899ec704371248d6a5743fa2882e0cb9 {
     color (1 1 1 1)
     order 100
     flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
     pixelsPerUnit 16
   }
 }
@@ -719,6 +777,9 @@ entity 3def90860b214d769d64e4cd87942e01 {
     color (1 1 1 1)
     order 110
     flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
     pixelsPerUnit 16
   }
 }

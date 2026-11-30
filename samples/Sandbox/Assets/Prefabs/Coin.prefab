@@ -7,6 +7,7 @@ entity 038fbed1b72d42ce994728a64996d294 {
     name "Coin (1)"
     tag "Collectible"
     active true
+    layer 0
   }
   Transform {
     position (0 0 0)
@@ -24,6 +25,9 @@ entity 038fbed1b72d42ce994728a64996d294 {
     color (1 1 1 1)
     order 8
     flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
     pixelsPerUnit 16
   }
   Collider2D {
@@ -37,9 +41,16 @@ entity 038fbed1b72d42ce994728a64996d294 {
     density 1
     sensor true
   }
-  LuaScript {
-    path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id 6179616e610000000000000000000001
+        language Lua
+        path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
+        className ""
+        enabled true
+        properties []
+      }
+    ]
   }
 }

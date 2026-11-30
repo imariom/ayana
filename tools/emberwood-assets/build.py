@@ -334,7 +334,7 @@ class Scene:
                       f"    offset ({num(k['offset'][0])} {num(k['offset'][1])})", "    friction 0",
                       "    restitution 0", "    density 1", f"    sensor {num(k['sensor'])}", "  }"]
         if script:
-            lines += ["  CSharpScript {", f'    className "{script}"', "    enabled true", "    properties []", "  }"]
+            lines.append(scripts(name, script))
         if light:
             lines.append(component("Light2D", {"enabled": True, "intensity": 1, "radius": 4, "falloff": 2} | light))
         if particles:
@@ -369,8 +369,17 @@ def tile_layer(name, order, cells, collision):
 
 
 def number_property(name: str, v: float) -> str:
-    return "\n".join(["      {", f'        name "{name}"', "        type Number", f"        number {num(v)}",
-                      "        flag false", '        text ""', "        vector (0 0 0)", "      }"])
+    return "\n".join(["          {", f'            name "{name}"', "            type Number",
+                      f"            number {num(v)}", "            flag false", '            text ""',
+                      "            vector (0 0 0)", "          }"])
+
+
+def scripts(entity: str, cls: str, properties: list = []) -> str:
+    """A Scripts list holding one C# script, as the engine writes it (D-095). `properties`: number_property()s."""
+    values = ["        properties []"] if not properties else ["        properties [", *properties, "        ]"]
+    return "\n".join(["  Scripts {", "    entries [", "      {", f"        id {guid('script/' + entity)}",
+                      "        language CSharp", '        path ""', f'        className "{cls}"',
+                      "        enabled true", *values, "      }", "    ]", "  }"])
 
 
 # Where each house's chimney top and ground-floor windows are, in image pixels from the left and top.
@@ -578,9 +587,8 @@ def build_scene(rng, textures) -> str:
             covers = any(0 <= int(tx) + dx < MAP_W and 0 <= cy + dy < MAP_H and walk[cy + dy][int(tx) + dx]
                          for dx in (-1, 0, 1) for dy in (-1, 0, 1))
             if covers:  # its crown can cover the hero: it turns see-through then
-                extra = "\n".join(["  CSharpScript {", '    className "CanopyFade"', "    enabled true",
-                                   "    properties [", number_property("HalfWidth", w / 32 * 0.7),
-                                   number_property("HalfHeight", h / 32), "    ]", "  }"])
+                extra = scripts(f"Tree {trees}", "CanopyFade", [number_property("HalfWidth", w / 32 * 0.7),
+                                                                number_property("HalfHeight", h / 32)])
             prop(f"Tree {trees}", variant, tx, foot, tag="Tree", shadow=(w / 32 * 0.8, 0.45, 0.35), extra=extra,
                  sprite={"flipX": flip})
 

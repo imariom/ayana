@@ -366,11 +366,15 @@ follow something with a script, and parent HUD sprites to the camera so they mov
 | Script | On | Does |
 |---|---|---|
 | `player.lua` | Player | run / jump (ground check with two raycasts), animation, stomp enemies from above, respawn when hurt or falling |
-| `camera.lua` | Game Camera | smooth follow, clamped to the level |
+| `camera.lua` | Game Camera | smooth follow, clamped to the level, in `on_late_update` (after the player has moved) |
 | `hud.lua` | HUD (child of the camera) | pins itself to the top-left with `game.view_size()`, shows `game.state.score` with sprite digits |
 | `coin.lua` | each Coin (trigger) | bobs; +1 score, sound, destroy |
 | `slime.lua` | each Slime (tag Enemy) | patrols around its start |
 | `goal.lua` | Goal (trigger) | shows "CLEAR!", restarts after 3 s |
+
+They share the score through `game.state`. The [C# version](../samples/PlatformerCS) keeps it in the HUD's
+script, which the others find with `GetScript`. For a larger C# example, see
+[Emberwood](samples/emberwood.md).
 
 # Creating scripts
 
@@ -436,9 +440,14 @@ public class Spinner : Behaviour
   loads the game code when the folder opens. Both are regenerated on every build, so don't edit them.
   * Saving a `.cs` file builds in the background; the editor keeps running. **While playing, the new code is
     hot-reloaded:**
-    * every script keeps its fields by name (enums by name);
-    * the scripts continue without `OnStart`, and static fields start over;
+    * every script keeps its fields and `{ get; set; }` properties by name (enums by name);
+    * the scripts continue without `OnStart`;
     * a script that had paused on an exception runs again.
+
+    **What starts over:** `static` fields, and `readonly` fields (they're set up as the new code says). So keep
+    what changes during a game in ordinary fields or properties of a script, and don't mark `readonly` a list or
+    array you fill in `OnStart`. A script that others need can be [found](#scripts-finding-each-other) and kept
+    in a field; that reference is carried. Both C# samples are written this way.
 
     The status bar shows "C# scripts reloaded · N ms". If the new code doesn't compile, the game keeps
     running the last good build and the errors are in the Console.

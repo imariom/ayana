@@ -17,13 +17,19 @@ public class WolfAI : Behaviour
     Vector2 heading;
     float timer;
     Entity healthBar = Entity.None;
+    GameManager game = null!;
+    PlayerController player = null!;
+
+    /// <summary>Still standing: not being scattered.</summary>
+    public bool Alive => state != State.Dying;
 
     public override void OnStart()
     {
+        game = World.Game();
+        player = World.Player();
         den = Position;
         healthBar = Entity.FindChild("Wolf Health " + Name[Name.LastIndexOf(' ')..].Trim()) ?? Entity.None;
-        World.Wolves.Add(this);
-        timer = (float)World.Random.NextDouble() * 2f;
+        timer = (float)game.Random.NextDouble() * 2f;
     }
 
     public void Calm()
@@ -45,7 +51,6 @@ public class WolfAI : Behaviour
         timer = Health > 0 ? 0.22f : 0.35f;
         if (state == State.Dying)
         {
-            World.Wolves.Remove(this);
             World.Burst("Wolf Burst", Position + new Vector3(0, -0.2f, 0), 48);
         }
     }
@@ -62,10 +67,9 @@ public class WolfAI : Behaviour
     public override void OnUpdate(float dt)
     {
         timer -= dt;
-        PlayerController? player = World.Player;
         var toPlayer = Vector2.Zero;
         float distance = float.MaxValue;
-        if (player != null && !World.Won)
+        if (!game.Won)
         {
             toPlayer = new Vector2(player.Position.X - Position.X, player.Position.Y - Position.Y);
             distance = toPlayer.Length();
@@ -80,10 +84,10 @@ public class WolfAI : Behaviour
             case State.Wander:
                 if (timer <= 0f)
                 {
-                    timer = 1f + (float)World.Random.NextDouble() * 2f;
+                    timer = 1f + (float)game.Random.NextDouble() * 2f;
                     var home = new Vector2(den.X - Position.X, den.Y - Position.Y);
-                    float angle = (float)World.Random.NextDouble() * MathF.Tau;
-                    heading = World.Random.Next(3) == 0 ? Vector2.Zero
+                    float angle = (float)game.Random.NextDouble() * MathF.Tau;
+                    heading = game.Random.Next(3) == 0 ? Vector2.Zero
                         : home.Length() > 2.5f ? Vector2.Normalize(home) : new Vector2(MathF.Cos(angle), MathF.Sin(angle));
                 }
                 velocity = heading * 0.8f;
@@ -91,7 +95,7 @@ public class WolfAI : Behaviour
                 if (distance < SightRange)
                 {
                     state = State.Chase;
-                    Audio.Play("Audio/howl.wav", 0.35f, 0.9f + (float)World.Random.NextDouble() * 0.2f);
+                    Audio.Play("Audio/howl.wav", 0.35f, 0.9f + (float)game.Random.NextDouble() * 0.2f);
                 }
                 break;
             case State.Chase:
@@ -107,7 +111,7 @@ public class WolfAI : Behaviour
             case State.Lunge:
                 velocity = heading * 7f;
                 frame = 4;
-                if (player != null && distance < 0.85f) player.Hurt(toPlayer);
+                if (distance < 0.85f) player.Hurt(toPlayer);
                 if (timer <= 0f) { state = State.Recover; timer = 0.7f; }
                 break;
             case State.Recover:

@@ -13,7 +13,7 @@ public class Goal : Behaviour
         timer = 3f;
         if (Scene.Find("Clear Banner") is Entity banner) banner.Active = true;
         Audio.Play("Audio/coin.wav", 1f, 1.5f);
-        Engine.Print($"Level clear! Score: {GameState.Score}");
+        Engine.Print($"Level clear! Score: {Hud.Find().Score}");
     }
 
     public override void OnUpdate(float dt)

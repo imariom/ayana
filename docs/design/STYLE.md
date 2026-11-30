@@ -346,7 +346,8 @@ as full-width rows. While "thinking": three dots, still with Reduce motion. Last
 - **Play mode:** 2px `play.tint` frame around the window, the top bar
   on `play.chrome`, a floating `play.banner` strip under the top bar ("Playing —
   Edits made now are discarded on Stop." + "Keep selected changes"), the Play
-  button becomes "Stop", and LIVE labels in Hierarchy/Inspector. Values changed
+  button becomes "Stop", and LIVE labels in Hierarchy/Inspector (a header label never covers a tab: it shortens
+  to "LIVE", then to a dot). Values changed
   during play get an amber outline.
 - **Dirty / unsaved:** a dot on the tab title.
 

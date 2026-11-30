@@ -7,6 +7,7 @@ entity 49aef7d954c04d819044f46da478ad1a {
     name "Main Camera"
     tag ""
     active true
+    layer 0
   }
   Transform {
     position (4.2 2.6 5.4)
@@ -22,6 +23,9 @@ entity 49aef7d954c04d819044f46da478ad1a {
     fovYDegrees 60
     nearPlane 0.05
     farPlane 500
+    ambientColor (1 1 1)
+    bloomStrength 0
+    bloomSpread 0.7
   }
 }
 
@@ -30,6 +34,7 @@ entity 2d1939a609b7466a99045087b756bd4a {
     name "Directional Light"
     tag ""
     active true
+    layer 0
   }
   Transform {
     position (0 5 0)
@@ -48,6 +53,7 @@ entity db2b7efe6dc342d3ad6cb9ffc8770d94 {
     name "Cube"
     tag ""
     active true
+    layer 0
   }
   Transform {
     position (0 0.75 0)
@@ -76,6 +82,7 @@ entity b99ecadac8f9405d99fb161ee1fbb3b8 {
     name "Sphere"
     tag ""
     active true
+    layer 0
   }
   Transform {
     position (2.1 0.5 -0.8)
@@ -99,6 +106,7 @@ entity 3d2e87327aa6422ca2296055c4d0802d {
     name "Props"
     tag ""
     active true
+    layer 0
   }
   Transform {
     position (0 0 0)
@@ -113,6 +121,7 @@ entity 5fd8fe90f60542d9af7f3c54be627f55 {
     name "Tree"
     tag ""
     active true
+    layer 0
   }
   Transform {
     position (-2.2 0 0.6)
@@ -137,6 +146,7 @@ entity 571f1cdbc4d140eab972222d694c8cc9 {
     name "Tree (1)"
     tag ""
     active true
+    layer 0
   }
   Transform {
     position (-3 0 -1.2)
@@ -161,6 +171,7 @@ entity d48584c4e97746cdac80e06b6064f0a1 {
     name "Tree (2)"
     tag ""
     active true
+    layer 0
   }
   Transform {
     position (3.4 0 -2.6)
@@ -185,6 +196,7 @@ entity 278a89752e68450883fb4101a7606237 {
     name "Rock"
     tag ""
     active true
+    layer 0
   }
   Transform {
     position (1.9 0 1.2)
@@ -209,6 +221,7 @@ entity fbf698767f3249a2947bf6bcb1640803 {
     name "Rock (1)"
     tag ""
     active true
+    layer 0
   }
   Transform {
     position (-1 0 2.2)

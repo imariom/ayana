@@ -2,8 +2,8 @@
 """Regenerates the "2D Platformer (C#)" template overlay (samples/PlatformerCS, D-063) from the Sandbox.
 
 The C# template is the Sandbox with its Lua scripts replaced by C# ones (written by hand in
-samples/PlatformerCS/Assets/Scripts). The scene and the prefabs are the Sandbox's with each LuaScript component
-turned into a CSharpScript naming the matching class. Run this after changing the Sandbox's Main.scene or prefabs:
+samples/PlatformerCS/Assets/Scripts). The scene and the prefabs are the Sandbox's with each Lua script in their
+Scripts lists turned into the C# class that does the same. Run this after changing the Sandbox's Main.scene or prefabs:
 
     python3 tools/gen_platformer_cs.py
 """
@@ -26,11 +26,13 @@ CLASSES = {
 }
 FILES = ["Assets/Scenes/Main.scene", "Assets/Prefabs/Coin.prefab", "Assets/Prefabs/Slime.prefab"]
 
-BLOCK = re.compile(r'^(?P<indent>[ \t]*)LuaScript \{\n'
-                   r'(?P=indent)  path @[0-9a-f]+ "(?P<path>[^"]+)"\n'
-                   r'(?P=indent)  enabled (?P<enabled>true|false)\n'
-                   r'(?P=indent)  properties \[\]\n'
-                   r'(?P=indent)\}\n', re.M)
+# One Lua entry of a Scripts list, as the engine writes it: its language, script and class lines.
+ENTRY = re.compile(r'^(?P<id>[ \t]*id )[0-9a-f]+\n'
+                   r'(?P<indent>[ \t]*)language Lua\n'
+                   r'(?P=indent)path @[0-9a-f]+ "(?P<path>[^"]+)"\n'
+                   r'(?P=indent)className ""\n', re.M)
+# The id the engine gives a script converted from an old C# Script component (scene/ScriptList.cpp).
+CSHARP_ID = "6179616e610000000000000000000002"
 
 
 def convert(text: str, source: str) -> str:
@@ -39,11 +41,10 @@ def convert(text: str, source: str) -> str:
         if path not in CLASSES:
             raise SystemExit(f"{source}: no C# class for {path}")
         i = m.group("indent")
-        return (f'{i}CSharpScript {{\n{i}  className "{CLASSES[path]}"\n{i}  enabled {m.group("enabled")}\n'
-                f'{i}  properties []\n{i}}}\n')
-    out, n = BLOCK.subn(replace, text)
-    if "LuaScript" in out:
-        raise SystemExit(f"{source}: a LuaScript block this script doesn't understand (property overrides?)")
+        return f'{m.group("id")}{CSHARP_ID}\n{i}language CSharp\n{i}path ""\n{i}className "{CLASSES[path]}"\n'
+    out = ENTRY.sub(replace, text)
+    if "language Lua" in out or "LuaScript" in out:
+        raise SystemExit(f"{source}: a Lua script this script doesn't understand (an override on a prefab instance?)")
     return out
 
 

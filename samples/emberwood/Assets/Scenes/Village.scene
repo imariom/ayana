@@ -130,10 +130,17 @@ entity fca6dc7b589d2eb053e1c9b7a45c1b28 {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  CSharpScript {
-    className "GameManager"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id f4ed3bbf3e4ec351078fb1de2d2d5d88
+        language CSharp
+        path ""
+        className "GameManager"
+        enabled true
+        properties []
+      }
+    ]
   }
   AudioSource {
     enabled true
@@ -157,10 +164,17 @@ entity f29c355155efad762d5ef5d7d7021910 {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  CSharpScript {
-    className "CameraFollow"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id 1defb46540ae4dcb7591ea92364dacc6
+        language CSharp
+        path ""
+        className "CameraFollow"
+        enabled true
+        properties []
+      }
+    ]
   }
   CameraComponent {
     enabled true
@@ -257,10 +271,17 @@ entity 1008b4438f34d55a816fc6f6fbab5a7a {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  CSharpScript {
-    className "Flicker"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id a3d38f7545364033bd8903d73542f1e8
+        language CSharp
+        path ""
+        className "Flicker"
+        enabled true
+        properties []
+      }
+    ]
   }
   Light2D {
     enabled true
@@ -390,10 +411,17 @@ entity 217e597caafff7f386224b5b8afcbd14 {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  CSharpScript {
-    className "Flicker"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id 880941c7665e6b515748bc01be89735b
+        language CSharp
+        path ""
+        className "Flicker"
+        enabled true
+        properties []
+      }
+    ]
   }
   Light2D {
     enabled true
@@ -523,10 +551,17 @@ entity 29805c9cb3e50cac1aca3c2b4c75ba49 {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  CSharpScript {
-    className "Flicker"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id 2beb3f6dd6ef1a4366dbb8385dc0a8c1
+        language CSharp
+        path ""
+        className "Flicker"
+        enabled true
+        properties []
+      }
+    ]
   }
   Light2D {
     enabled true
@@ -840,10 +875,17 @@ entity 4f7accd99d4bd0b9f6dbf936c7de6194 {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  CSharpScript {
-    className "Flicker"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id dd3598a1774f400e3b0a751c9b37cc92
+        language CSharp
+        path ""
+        className "Flicker"
+        enabled true
+        properties []
+      }
+    ]
   }
   Light2D {
     enabled true
@@ -1014,10 +1056,17 @@ entity 8dc5db8bf49f8abcf3e54c4e87fda02b {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  CSharpScript {
-    className "Flicker"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id f50d2cfc4579407e7f01cf08006eedf9
+        language CSharp
+        path ""
+        className "Flicker"
+        enabled true
+        properties []
+      }
+    ]
   }
   Light2D {
     enabled true
@@ -1188,10 +1237,17 @@ entity 6e19de8291031608669d262aafcd5425 {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  CSharpScript {
-    className "Flicker"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id ba0d70db2c0d68a6ad981d3587b5b307
+        language CSharp
+        path ""
+        className "Flicker"
+        enabled true
+        properties []
+      }
+    ]
   }
   Light2D {
     enabled true
@@ -1362,10 +1418,17 @@ entity 01f4ab2809906d34e65586a90c8db508 {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  CSharpScript {
-    className "Flicker"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id 3ac46d91a6ab7e5e022814d8a6937668
+        language CSharp
+        path ""
+        className "Flicker"
+        enabled true
+        properties []
+      }
+    ]
   }
   Light2D {
     enabled true
@@ -1536,10 +1599,17 @@ entity 5f85dc98a13214fd5c311557cc6c7762 {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  CSharpScript {
-    className "Flicker"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id 249ba0e07c41913b49e0ed0b88958a21
+        language CSharp
+        path ""
+        className "Flicker"
+        enabled true
+        properties []
+      }
+    ]
   }
   Light2D {
     enabled true
@@ -1710,10 +1780,17 @@ entity 0973cdbb18548456e9945478f9630725 {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  CSharpScript {
-    className "Flicker"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id 7c05b78a5d21d7556439eb37f568bf30
+        language CSharp
+        path ""
+        className "Flicker"
+        enabled true
+        properties []
+      }
+    ]
   }
   Light2D {
     enabled true
@@ -1884,10 +1961,17 @@ entity ef647fde1efeec61f7bef9a9c21191bc {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  CSharpScript {
-    className "Flicker"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id 67f908e44484fdeb4ecfcc4325ea5841
+        language CSharp
+        path ""
+        className "Flicker"
+        enabled true
+        properties []
+      }
+    ]
   }
   Light2D {
     enabled true
@@ -1981,10 +2065,17 @@ entity 815f61a5b0bcd0f7bb15eb4c79190835 {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  CSharpScript {
-    className "Flicker"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id a861e835412259e16ea0b1c2160fba1a
+        language CSharp
+        path ""
+        className "Flicker"
+        enabled true
+        properties []
+      }
+    ]
   }
   Light2D {
     enabled true
@@ -2078,10 +2169,17 @@ entity 88cbc2440c2d05c4f4d3d5b97862f89e {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  CSharpScript {
-    className "Flicker"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id ebca0e8140c91c773aa89c3ed7a66854
+        language CSharp
+        path ""
+        className "Flicker"
+        enabled true
+        properties []
+      }
+    ]
   }
   Light2D {
     enabled true
@@ -2175,10 +2273,17 @@ entity dd0a8880f8ca2d491d2de76236601ca0 {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  CSharpScript {
-    className "Flicker"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id fa8d240dea049464e6c30d1a143b315f
+        language CSharp
+        path ""
+        className "Flicker"
+        enabled true
+        properties []
+      }
+    ]
   }
   Light2D {
     enabled true
@@ -2272,10 +2377,17 @@ entity 6f84e937ca72e5157888cc7d68e85153 {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  CSharpScript {
-    className "Flicker"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id f55b825a026103a97c089df54dfdf64a
+        language CSharp
+        path ""
+        className "Flicker"
+        enabled true
+        properties []
+      }
+    ]
   }
   Light2D {
     enabled true
@@ -3473,10 +3585,17 @@ entity 71156fc1e85ebd52e99bbdb23f2a22b5 {
     density 1
     sensor false
   }
-  CSharpScript {
-    className "Shrine"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id e32a666a76677dee3a09374c6148026e
+        language CSharp
+        path ""
+        className "Shrine"
+        enabled true
+        properties []
+      }
+    ]
   }
 }
 
@@ -3492,10 +3611,17 @@ entity 5eccd06eec153816ec48ec079d87c199 {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  CSharpScript {
-    className "Flicker"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id 3776fb0c750e3926029cda95ae6f62d9
+        language CSharp
+        path ""
+        className "Flicker"
+        enabled true
+        properties []
+      }
+    ]
   }
   Light2D {
     enabled true
@@ -3567,10 +3693,17 @@ entity 3e906724540ae8a605e36904254807a6 {
     density 1
     sensor true
   }
-  CSharpScript {
-    className "EmberShard"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id 933e7b62514b05cd0daeca3c610635a4
+        language CSharp
+        path ""
+        className "EmberShard"
+        enabled true
+        properties []
+      }
+    ]
   }
 }
 
@@ -3586,10 +3719,17 @@ entity 99107145e97dc76e8b0fb7bafa954ba5 {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  CSharpScript {
-    className "Flicker"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id 36549584f65317d732470820edd0f5e3
+        language CSharp
+        path ""
+        className "Flicker"
+        enabled true
+        properties []
+      }
+    ]
   }
   Light2D {
     enabled true
@@ -3661,10 +3801,17 @@ entity 23baaa4fed4580e87ef80ea3560f5654 {
     density 1
     sensor true
   }
-  CSharpScript {
-    className "EmberShard"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id 931f7cc44ca8039b0d62051b43578819
+        language CSharp
+        path ""
+        className "EmberShard"
+        enabled true
+        properties []
+      }
+    ]
   }
 }
 
@@ -3680,10 +3827,17 @@ entity 577c0d5a670d497df305434d7e70c65b {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  CSharpScript {
-    className "Flicker"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id 7f202f04d72ade27455ee7ca29f19085
+        language CSharp
+        path ""
+        className "Flicker"
+        enabled true
+        properties []
+      }
+    ]
   }
   Light2D {
     enabled true
@@ -3755,10 +3909,17 @@ entity 63b3ecd54300dc9e910e38b4f8fd02ef {
     density 1
     sensor true
   }
-  CSharpScript {
-    className "EmberShard"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id 01cacc03afbae665deb3336972098a92
+        language CSharp
+        path ""
+        className "EmberShard"
+        enabled true
+        properties []
+      }
+    ]
   }
 }
 
@@ -3774,10 +3935,17 @@ entity 0eace0057bedb18cbe8fe2c770fb5840 {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  CSharpScript {
-    className "Flicker"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id 30920841539df40e8fa099e328d8d14f
+        language CSharp
+        path ""
+        className "Flicker"
+        enabled true
+        properties []
+      }
+    ]
   }
   Light2D {
     enabled true
@@ -3849,10 +4017,17 @@ entity cdc4a19e2cf760d31a667a4ce66f5255 {
     density 1
     sensor false
   }
-  CSharpScript {
-    className "Chest"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id f28d6698ddbac96c6f483b30fc5c9f0f
+        language CSharp
+        path ""
+        className "Chest"
+        enabled true
+        properties []
+      }
+    ]
   }
 }
 
@@ -3902,10 +4077,17 @@ entity 08112ed3d08a880fe75c4b412c77f223 {
     density 1
     sensor false
   }
-  CSharpScript {
-    className "PlayerController"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id 55a87db17c62a60be34a606101a0acbf
+        language CSharp
+        path ""
+        className "PlayerController"
+        enabled true
+        properties []
+      }
+    ]
   }
 }
 
@@ -4108,10 +4290,17 @@ entity d79771bf79dec5c8b05e977d9e03f5da {
     density 1
     sensor false
   }
-  CSharpScript {
-    className "WolfAI"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id b01c779d63d75fb69d463cb270269a0a
+        language CSharp
+        path ""
+        className "WolfAI"
+        enabled true
+        properties []
+      }
+    ]
   }
 }
 
@@ -4267,10 +4456,17 @@ entity 94212e40b70487ef4b1d316c1aa159e4 {
     density 1
     sensor false
   }
-  CSharpScript {
-    className "WolfAI"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id b78fb77e02f8a45ffad78bd32e635d54
+        language CSharp
+        path ""
+        className "WolfAI"
+        enabled true
+        properties []
+      }
+    ]
   }
 }
 
@@ -4426,10 +4622,17 @@ entity 6bd02a1e25ea7706e7182b210a48c6c8 {
     density 1
     sensor false
   }
-  CSharpScript {
-    className "WolfAI"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id 9b1bcd6a86d2c8a9eb30ab0219fa0318
+        language CSharp
+        path ""
+        className "WolfAI"
+        enabled true
+        properties []
+      }
+    ]
   }
 }
 
@@ -4585,10 +4788,17 @@ entity 603af6baff6893f8fa0120eefdcf8190 {
     density 1
     sensor false
   }
-  CSharpScript {
-    className "WolfAI"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id 7be5a5d64716f1977be140fb8377ccd2
+        language CSharp
+        path ""
+        className "WolfAI"
+        enabled true
+        properties []
+      }
+    ]
   }
 }
 
@@ -4744,10 +4954,17 @@ entity 214ae6220a04dec27cd6ed170b33fac6 {
     density 1
     sensor false
   }
-  CSharpScript {
-    className "WolfAI"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id 98424797ffcc1c42e5fe036e2c8aa3c1
+        language CSharp
+        path ""
+        className "WolfAI"
+        enabled true
+        properties []
+      }
+    ]
   }
 }
 
@@ -4903,10 +5120,17 @@ entity 2033e60f9d23622520b7c840eb533f1f {
     density 1
     sensor false
   }
-  CSharpScript {
-    className "WolfAI"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id a492fe9f661a62156fdcf6c0ec09fb78
+        language CSharp
+        path ""
+        className "WolfAI"
+        enabled true
+        properties []
+      }
+    ]
   }
 }
 
@@ -5062,10 +5286,17 @@ entity 2127d4daaee96de90b79e1a8f1a11b2a {
     density 1
     sensor false
   }
-  CSharpScript {
-    className "WolfAI"
-    enabled true
-    properties []
+  Scripts {
+    entries [
+      {
+        id 53207fb7270314b121a03baed0419c85
+        language CSharp
+        path ""
+        className "WolfAI"
+        enabled true
+        properties []
+      }
+    ]
   }
 }
 
@@ -9133,25 +9364,32 @@ entity c3ffa90adbe5fc368a14add77f97d9aa {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 6f752b42985c0012cfd094e8c34cab82
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -9185,25 +9423,32 @@ entity 73acaea79a6cfec10ee9796f0535709a {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 1.225
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.625
-        flag false
-        text ""
-        vector (0 0 0)
+        id e87934f011228647db7f6aa3b61be750
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 1.225
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -9447,25 +9692,32 @@ entity a7e743c68413849855e1d1ed7dce951e {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 4177530f77fc6145596143a1cbae9e5d
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -9499,25 +9751,32 @@ entity 8c810a2044be7c5e27feb3c273f0ab11 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 094c2935234e9bb4a31423004d896e78
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -9641,25 +9900,32 @@ entity 2b80e09504a775a177256d445ba03e2a {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id e87ecf29f4344d6adb57b78611959c4f
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -9693,25 +9959,32 @@ entity cb13f88ccde9062945fdde3ae6bca154 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id aab03a39a0d14b821abca95544402e13
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -10045,25 +10318,32 @@ entity ca1045975e6e2a761f6c874b28bd88a7 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id c52bd1bc05675e963fe6209e78e82544
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -10097,25 +10377,32 @@ entity d2c804df51582dacf67562ae5fd53324 {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 378e049ef9b3a228786f8d011b77ef79
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -10149,25 +10436,32 @@ entity 5a4e0cea89fff2cd639fc9ddad8ac2c5 {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 8cf5cd6aacb9eaa89a46c8c3bf18aefb
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -10201,25 +10495,32 @@ entity aaf3dab35529c27cb8bd7fb53de92578 {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 1.05
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.25
-        flag false
-        text ""
-        vector (0 0 0)
+        id 03f83d25508c53dbaa273f8231e37d54
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 1.05
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.25
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -10343,25 +10644,32 @@ entity 3ee8c9225e51c0f6e17d218f68598733 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 9c3597247d6056c7360e27cbb161f540
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -10485,25 +10793,32 @@ entity 08905b6ed31e26c0685ff3780eeebc63 {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 259cf3686eba605874887384403bc5f9
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -10537,25 +10852,32 @@ entity cd83f8a76edbcb237db0e6deb1c6e92b {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 90016aff8f00f1aa508c95db401678c0
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -10709,25 +11031,32 @@ entity 5e494ffd08d112b82115ebdf53b6831d {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 947fc784b683583d87d0461914bedced
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -10761,25 +11090,32 @@ entity e576b5cf8de54b832c0979bdcfddd025 {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 73378294bc5c54645d9b35490a009c74
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -10813,25 +11149,32 @@ entity bc819a34c2b93905fb285214252f1e4f {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 1.225
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 015e5d7f16ee3f1ba126d11d090f26d6
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 1.225
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -11015,25 +11358,32 @@ entity 66d9ac72558e61896ee1f524e3e0caad {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 5054b98a6d5dae4e4f3e06a7ba9d744f
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -11067,25 +11417,32 @@ entity 1c9e3b807c12feb89f0a1a15629e2b53 {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 768edcd5f6e9f6e6cd023e7f7bb388fd
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -11119,25 +11476,32 @@ entity 2993a143745fd0d95816292e260d74b7 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 581b4bce1d897c3d2bc4274e9f9d2113
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -11381,25 +11745,32 @@ entity 36c0aa2ae9ee8483988d154d5e30e7aa {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 92a461bf3ab244ae4ceae3a641abce51
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -11433,25 +11804,32 @@ entity f429bf2978a5a75e4b72dc7e2f656457 {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 3b33b0557146c35503fd795c47588a71
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -11545,25 +11923,32 @@ entity 158f8eed88a24973f662550e8ee58318 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 101facac95869d700c9490fdc50c96a4
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -11597,25 +11982,32 @@ entity 90edfa15e405189cc796b73387611522 {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 6748a76fb7767fa472ec240b11fc2bd6
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -11649,25 +12041,32 @@ entity 69a927209277233170829907037b48c1 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 3cc3224b5f34242a57f34baa475ef8f5
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -11821,25 +12220,32 @@ entity 296bbc0b431e8ee009fa458d62556988 {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id e3d60da5d82460d541ab84872059c332
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -11873,25 +12279,32 @@ entity 3b8a39b6ed0b6102345a2d6db8ffd70d {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id f6b42c381887a73caf5cef84c0e55fba
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -11925,25 +12338,32 @@ entity 09df2536eb1464d9c5e5c4c5e995427b {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 1.225
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 83e273fa50d8cc5c96b34ff3ff70b7d5
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 1.225
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -12007,25 +12427,32 @@ entity 0ed4147c5b9fc0f36b9b9f788312b60a {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id a207d4e5e9605ea111ba97225f6d1a61
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -12059,25 +12486,32 @@ entity 53edc376da124a0350db5f13897da428 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id be41ec78d2600e05f33fe264df7726ad
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -12111,25 +12545,32 @@ entity 996b2f2155128f57ddb2d10d6acfeee5 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 6d426e811fb949f8bb886c79437a1e98
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -12193,25 +12634,32 @@ entity 029162af7b17c449c911641a8031906a {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 875d9bbd52ccc574e9b67336080a7d57
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -12245,25 +12693,32 @@ entity e275400ff7e0d609b50303fc4da90848 {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id fc768685b303df7eced2661e5ff0c61a
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -12297,25 +12752,32 @@ entity bf558ebbdf78dc63dff7b10df34854d1 {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 1.225
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 8b8d55055ffc6a639a934e1a9e55950a
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 1.225
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -12439,25 +12901,32 @@ entity 0754c2d7f7deedb4f2ee1ad38e4287bc {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 1.05
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.25
-        flag false
-        text ""
-        vector (0 0 0)
+        id b5602355ca6c626d25550b3127559b1f
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 1.05
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.25
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -12491,25 +12960,32 @@ entity 834aeddada16876439a22b0d9562808e {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 89ab503618195ec3f29fa6a7c428cc4c
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -12543,25 +13019,32 @@ entity 45925c13d612101fff4d27df6cbeb95c {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 4fc08eff11489b67acfe623ac5116668
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -12595,25 +13078,32 @@ entity 7b063f0be9e382e8aeb08b107946e0bc {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 0e69f3415987cf256ba35df130cbf8b4
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -12647,25 +13137,32 @@ entity ab261435aa70db546110bd3eae033a08 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 446399e23d2cc32722bf464759df26fd
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -12849,25 +13346,32 @@ entity 230a83dc16b29e19ca1527795ccfc2e6 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 9d0d2c7c3ba61226481474802deeffb3
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -12901,25 +13405,32 @@ entity d36fd56c7096366005358d89f0bd868c {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id d43fe4f893dd86959c85f00f4351bf19
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -12953,25 +13464,32 @@ entity 9ad3aa9b1786b0ca3c5e0788756bf9c7 {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id fe440ca04e06f274d6c9515089a679cd
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -13005,25 +13523,32 @@ entity 1a361962847b76418f57c3e05ecc4912 {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id caa00cbb6d1cccc8e8bc2e7d3938dabe
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -13297,25 +13822,32 @@ entity bcb745ada0f7dbe9e707b3d2d2e1119d {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 5081e10e5c50675ad60943b1d577ce61
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -13349,25 +13881,32 @@ entity c28c57015cf247fa31460364bdb51bcd {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 2b203c07e55421466cb46714cecd722f
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -13401,25 +13940,32 @@ entity c88440c05715becc00b26737d1c1d170 {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 6a568d04cf98dfe4ffd75752a3c7427b
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -13663,25 +14209,32 @@ entity 58c6a72f5e03de8b0a36c7667ad5b0c4 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 198e64f4898dc5e61d008236644f47bc
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -13715,25 +14268,32 @@ entity fd6562d422d4356f90f9be6d2b800db7 {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id b126cdb2083e8c9df33bedbd7a2ba17b
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -13767,25 +14327,32 @@ entity d967e02ec15f03d8f9c127a7e3441185 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id c0f0536f89cbfcf7a67a200612b8d8cc
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -14089,25 +14656,32 @@ entity efb3a9ba6fbbeb9090ac34f4609697f3 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 1.05
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.25
-        flag false
-        text ""
-        vector (0 0 0)
+        id 871c967d09600b45d78ee8de3202c68f
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 1.05
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.25
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -14141,25 +14715,32 @@ entity 74b2b332bb435bb9f6e8212511b10a1c {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 1.225
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 21881763ac989b3a6c5525de2dee8c9a
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 1.225
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -15123,25 +15704,32 @@ entity ea75c2c9b707449304bbf8ac9cb2a1cd {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 1.225
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 52dd92c33a4fd2ca07f00ce299459621
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 1.225
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -15475,25 +16063,32 @@ entity 2bc98717f4633e50979365fb608fcd42 {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 1.225
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.625
-        flag false
-        text ""
-        vector (0 0 0)
+        id bdfd22ef0dadbf7aeb9dac948e5b03d2
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 1.225
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -16247,25 +16842,32 @@ entity 8f415f03de4ee681969108b1b41de4b9 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 59b4fbf6ec0e50f634d8317d65b89ca4
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -16479,25 +17081,32 @@ entity 46af9dd6e643863fcd7b1ac419279207 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 4f1c12b681c8bd7ef8fa28d3e0b765bf
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -16651,25 +17260,32 @@ entity 0bee44f43058530cccb51cd189565ac2 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 1.225
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 4e9b86520f4f96f4a0b82362dd668802
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 1.225
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -16703,25 +17319,32 @@ entity 84789c299e77cd691b733c2542cb293c {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 33b983fb8268f541b3598a7744ff3957
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -16755,25 +17378,32 @@ entity 554cf5245588f71e09920b47d9e4c289 {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id ebcd432d76008f49ea3f5f6b14df4ed1
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -16807,25 +17437,32 @@ entity c5fb8d9d5e11e2e9472fe61cfea7692e {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id a22f77f8fa7d059ab6d15888f0266902
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -16859,25 +17496,32 @@ entity a638986aefc7f11f34cf9d48d7192de5 {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id bd49a8d7756d338f9dac41ca3da31295
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -16911,25 +17555,32 @@ entity 628be94ec671f45706863ff463e58640 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 4b214f5fcd4664354a62640cf96ad67f
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -17113,25 +17764,32 @@ entity 6a6dbcaace529722a27350e67d3f26c2 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 16b58250d1c2eb7a0bb4d9d3ad02536d
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -17165,25 +17823,32 @@ entity cd6d22d26204b1f2bcfd6cd059d37d7c {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id a9fecb94fb00effcd0fe854e17d8573f
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -17217,25 +17882,32 @@ entity a8b18e1694b8a95aa818233542a9bd93 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 1.225
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.625
-        flag false
-        text ""
-        vector (0 0 0)
+        id c2a8123970f73979deddf09e81003f62
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 1.225
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -17299,25 +17971,32 @@ entity ca204dbcdc7f9ccd5452a5bdcc5b88bc {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id edc2951dac014594efd22f4772c08a26
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -17351,25 +18030,32 @@ entity f33f4e87f298b121ef83be67d5fd2a45 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 4153aff6bb1b4f1657aa261b85de8f2c
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -17403,25 +18089,32 @@ entity 07b19a41e9ff0e5d9d2bcc7ec998a2dd {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id e4f9acc7104c24a5d1af076a9dd0d11f
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -17455,25 +18148,32 @@ entity 2ed83a1b798d87a55aada3af717ec2a8 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 4abcdfcc12f537959f85009245937a4f
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -17507,25 +18207,32 @@ entity 017fef758eccc7aacf8f87c8bfffb09d {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id b8f0dabe1edf8460d596c02d5d8e47fd
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -17559,25 +18266,32 @@ entity 12757505b8c949463f121d6eb8e32053 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id a81acbe329c2259acc313f1e6ea59568
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -17611,25 +18325,32 @@ entity 0ab423de7b648492913c4fe358cc4b56 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 1.225
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 891dcedebaffd7a0ef1632c3a2c4d302
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 1.225
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -17663,25 +18384,32 @@ entity 8228e2e29c30a0630a324d7f19d4da7e {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 0edc276a55bf77d999fb4d4514f0001d
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -17715,25 +18443,32 @@ entity dca38b8dadfa09d93034c1189ad0f360 {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 2d3e900e44dc5f397b29e96033d5b733
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -17857,25 +18592,32 @@ entity 8bf9ed91d1275d0dca303b9fa303ed39 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 1.225
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 99ee059052ab68c555cd17f689b7437a
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 1.225
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -17909,25 +18651,32 @@ entity 3abd050ca21d73864b3fa0a9180aab65 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 1c0e90349c216caff377a22d170fb46c
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -17961,25 +18710,32 @@ entity 0c8addb43a1583facde7ba3169736489 {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 2a56dce1331b1d030657013f9175c212
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -18013,25 +18769,32 @@ entity bb0658cc86a4d858e9d15d4b3bb41ade {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 1.225
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 6f5fc005c342372426f6eb9b09b1d5b5
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 1.225
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -18155,25 +18918,32 @@ entity 852cb5ad2f523de4b80fda7b0dd3711a {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 1.1375
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.4375
-        flag false
-        text ""
-        vector (0 0 0)
+        id e598ae5d2c104bb127853216492366d9
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 1.1375
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.4375
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -18207,25 +18977,32 @@ entity b7415a079342634ff867abd152f95e14 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 1.1375
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.4375
-        flag false
-        text ""
-        vector (0 0 0)
+        id 20d25cc9b7a214783c4baf69e017cd32
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 1.1375
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.4375
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -18289,25 +19066,32 @@ entity 4d51aab507faab8517cdfa8e08cb28e0 {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 1.1375
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.4375
-        flag false
-        text ""
-        vector (0 0 0)
+        id bf31cb025039d1b8417887a6784d677b
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 1.1375
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.4375
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -18341,25 +19125,32 @@ entity 88f764a175a91be2262c6c2a3a080b0b {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 1.05
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.25
-        flag false
-        text ""
-        vector (0 0 0)
+        id 419938c8fed6fa7b8a4830ba2bc82a36
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 1.05
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.25
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -18393,25 +19184,32 @@ entity eb323808788f27f15861e02e385266e2 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 1.1375
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.4375
-        flag false
-        text ""
-        vector (0 0 0)
+        id ad20ecf1df9e28485fa63f23e7501164
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 1.1375
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.4375
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -18505,25 +19303,32 @@ entity b389ad5f7462f459af8d0ee0fdc601d0 {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 1.05
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.25
-        flag false
-        text ""
-        vector (0 0 0)
+        id d7d16329104ed18f77c7346e6a424ec7
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 1.05
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.25
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -18557,25 +19362,32 @@ entity 7f6dd03fe81979f399d49b8abd406714 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 95440f6f2228b6b0abb8d7c07276ac8a
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -18609,25 +19421,32 @@ entity 8e7d736179fa467b81d62e1c9e1f24da {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 94974517f81c0233aaf473545377a5c4
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -18811,25 +19630,32 @@ entity 6348027f4990dfaf0ea649e592172fc7 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 9204e58b459c49eff249538db0ed3092
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -18863,25 +19689,32 @@ entity 70d52e85f1dbb334372f6295a2939e4b {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 7653ccaee8443a8e64eed68e2f12457b
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -18915,25 +19748,32 @@ entity 094fc8ee570bbe2be45e9a6de2006950 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 0dc4b758c992aab2b2373e8bee265e4b
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -19327,25 +20167,32 @@ entity 54b208e9048d23d56b9a023bafb7ffca {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 1.225
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.625
-        flag false
-        text ""
-        vector (0 0 0)
+        id bfec0af49b9862f8dadece420ae40943
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 1.225
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -19379,25 +20226,32 @@ entity d838719d6e019ae59b85357eb90f5188 {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id b0f672c0b7bd2b2b4ba698aab4700c93
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -19431,25 +20285,32 @@ entity 0ba30aa335e2817e118abf74328250d1 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 6fac90252e09396e858d131f4a27f070
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -19483,25 +20344,32 @@ entity d3674466d69b094d7157525a267e39cd {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id dca91441f4810b94ccd6a69b3e825c66
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -19625,25 +20493,32 @@ entity 463e884ccdf55ff254826f1e3c286cd9 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 77813ba39bbd25083f6adf1e0d6d781f
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -19677,25 +20552,32 @@ entity 25922c85ed3117c1f9e58aaa660a9bc1 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 1.1375
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.4375
-        flag false
-        text ""
-        vector (0 0 0)
+        id 4472c6fbd11970f9f3638d8281a6e828
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 1.1375
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.4375
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -19729,25 +20611,32 @@ entity 6e6ce03da420f192ff1bfe4f9b14ca01 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 6d21ab2a6f7ca34ada576913be7860f0
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -20171,25 +21060,32 @@ entity 40697ab0a2a591e7feef866fce6b84f4 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 75c3a04312e4267ba466b54a8d027c08
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -20223,25 +21119,32 @@ entity 1df1d9835118f6d4533c28a92d657118 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id 721e1f0a8d3e8b5a14f1875578080e2e
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -20275,25 +21178,32 @@ entity 2cf47ca9030b90a78182ad6a5202b4a0 {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 3b7312deb773217fbdc0ed0cf95df1bd
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -20327,25 +21237,32 @@ entity bbcc75e92342da814ad7a42d0c050311 {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.7
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 1.5
-        flag false
-        text ""
-        vector (0 0 0)
+        id c4c9a489b2932734c95a158afabaf095
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.7
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 1.5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -21039,25 +21956,32 @@ entity 938b01c781c45f767a6746f382d0bf09 {
     flipX false
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id 091f41471d32c2a07ec128e076326afa
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }
@@ -21091,25 +22015,32 @@ entity 261b3a8175c26d3d5c07f9b5bcd3ac6f {
     flipX true
     pixelsPerUnit 16
   }
-  CSharpScript {
-    className "CanopyFade"
-    enabled true
-    properties [
+  Scripts {
+    entries [
       {
-        name "HalfWidth"
-        type Number
-        number 0.9625
-        flag false
-        text ""
-        vector (0 0 0)
-      }
-      {
-        name "HalfHeight"
-        type Number
-        number 2.0625
-        flag false
-        text ""
-        vector (0 0 0)
+        id ba470ec053289b9146966039bee8aa79
+        language CSharp
+        path ""
+        className "CanopyFade"
+        enabled true
+        properties [
+          {
+            name "HalfWidth"
+            type Number
+            number 0.9625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+          {
+            name "HalfHeight"
+            type Number
+            number 2.0625
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
       }
     ]
   }

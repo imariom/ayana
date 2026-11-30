@@ -442,13 +442,15 @@ public static unsafe class GameScripts
         }
     }
 
-    // Fields of the script's own classes (not Behaviour's), whatever their visibility.
+    // Fields of the script's own classes (not Behaviour's), whatever their visibility, auto-properties' included.
     static IEnumerable<FieldInfo> StateFields(Type type)
     {
         for (Type? t = type; t != null && t != typeof(Behaviour); t = t.BaseType)
             foreach (FieldInfo f in t.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic |
                                                 BindingFlags.DeclaredOnly))
-                if (!f.IsInitOnly && !f.Name.Contains('<')) // not readonly, not compiler-generated
+                // Not readonly. Of what the compiler generates, only the fields behind auto-properties
+                // ({ get; set; }) are the script's state.
+                if (!f.IsInitOnly && (!f.Name.Contains('<') || f.Name.EndsWith(">k__BackingField", StringComparison.Ordinal)))
                     yield return f;
     }
 

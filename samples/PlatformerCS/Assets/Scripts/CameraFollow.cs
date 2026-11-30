@@ -2,7 +2,8 @@ using Ayana;
 using System;
 using System.Numerics;
 
-/// <summary>Follows the player smoothly and stays inside the level. Attached to "Game Camera" (Camera, 2D).</summary>
+/// <summary>Follows the player smoothly and stays inside the level. Attached to "Game Camera" (Camera, 2D).
+/// In OnLateUpdate: after the player has moved this frame.</summary>
 public class CameraFollow : Behaviour
 {
     const float LevelLeft = -1, LevelRight = 64; // tile columns the camera may show
@@ -11,7 +12,7 @@ public class CameraFollow : Behaviour
 
     public override void OnStart() => target = Scene.FindTag("Player");
 
-    public override void OnUpdate(float dt)
+    public override void OnLateUpdate(float dt)
     {
         if (target is not Entity t) return;
         Vector2 view = Game.ViewSize();
