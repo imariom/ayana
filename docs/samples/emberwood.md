@@ -38,6 +38,11 @@ python3 -m venv .venv && .venv/bin/pip install -r tools/emberwood-assets/require
 The scripts are deterministic: movement and combat use the frame's time step, one seeded `Random` (`World.Random`)
 and no wall clock, so a headless run repeats exactly.
 
+## Planned: better visuals
+
+[emberwood-visuals-plan.md](emberwood-visuals-plan.md) plans 2D lighting, bloom and particles in the engine, then new
+art and a new map. It's waiting for the owner's OK.
+
 ## Not in this basic version
 
 The full brief ([emberwood-plan.md](emberwood-plan.md)) needs engine features that don't exist yet
