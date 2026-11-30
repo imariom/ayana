@@ -755,10 +755,12 @@ void EditorApp::frame(f32 dt) {
     if (advance) {
         const float step = m_stepRequested ? physics::World2D::kFixedStep : dt;
         m_scripts.setInputEnabled(!ImGui::GetIO().WantTextInput);
-        m_scripts.update(step);
-        m_physics.step(m_scene, step);
-        m_scripts.dispatchPhysicsEvents();
-        m_scripts.processRequests();
+        if (m_scripts.initialized()) {
+            m_scripts.runFrame(step, m_physics);
+        } else { // Run > Simulate Physics: no scripts
+            m_physics.syncActive(m_scene);
+            m_physics.step(m_scene, step);
+        }
     }
     if (m_restartRequested) { // game.restart(): back to the scene as it was when Play started
         m_restartRequested = false;

@@ -12,10 +12,19 @@ Each object's script runs in its own environment: top-level variables and global
 ```lua
 local speed = 6              -- per object
 
-function on_start(self)                  -- once, when Play starts (or when spawned)
+function on_enable(self)                 -- each time it turns on (enabled, on an active object)
 end
-
+function on_start(self)                  -- once, the first time it's on, before its first update
+end
 function on_update(self, dt)             -- every frame, before physics; dt in seconds
+end
+function on_fixed_update(self, step)     -- before each physics step; step is always 1/60 s
+end
+function on_late_update(self, dt)        -- every frame, after physics and every on_update (cameras, followers)
+end
+function on_disable(self)                -- each time it turns off, including just before it's destroyed
+end
+function on_destroy(self)                -- removed, or its object destroyed (only if it was ever on)
 end
 
 function on_trigger_enter(self, other)   -- a trigger collider started overlapping (either side)
@@ -26,6 +35,19 @@ function on_collision_enter(self, other) -- two solid colliders started touching
 end
 function on_collision_exit(self, other) end
 ```
+
+**A frame, in order** (D-094): scripts are matched to the scene (new ones created, switched ones enabled or
+disabled, removed ones destroyed), then `on_update`; then the physics steps, each with `on_fixed_update` just
+before it (none, one or several, depending on the frame's length); triggers and collisions; `on_late_update`.
+
+**When a script starts:** the first time it's enabled on an active object, whether that's when Play starts, when
+the object is spawned or activated, or when the script is added during Play. A change made during a frame takes
+effect when scripts are next matched, at the start of the following frame; spawned copies start at once.
+`on_enable` always comes before `on_start`, and every new script is enabled before any of them starts, so they
+can find each other. Stopping Play doesn't call `on_disable` or `on_destroy`.
+
+An **inactive object** doesn't update, draw or collide. Activating it again gives it fresh physics bodies (at
+rest).
 
 * Scripts run in **Play mode** (editor) and in `ayana-player`.
 * **Hot reload**: saving a script while playing re-runs the file in every object that uses it. Functions are
@@ -303,8 +325,10 @@ public class Spinner : Behaviour
 }
 ```
 
-* **Callbacks:** `OnStart`, `OnUpdate(float dt)`, `OnTriggerEnter` / `OnTriggerExit`, `OnCollisionEnter` /
-  `OnCollisionExit`. They run in the same frame order as Lua's, after the Lua callbacks.
+* **Callbacks:** the same lifecycle as Lua's: `OnEnable`, `OnStart`, `OnUpdate(float dt)`,
+  `OnFixedUpdate(float step)`, `OnLateUpdate(float dt)`, `OnDisable`, `OnDestroy`, plus `OnTriggerEnter` /
+  `OnTriggerExit` and `OnCollisionEnter` / `OnCollisionExit`. In each phase, all Lua scripts run before all C#
+  scripts, then C++ (until each object's ordered script list, D-094).
 * **The full API reference** is [api/csharp.md](api/csharp.md), generated from the manifest (every class,
   property and method with its doc comment). In an IDE the same comments show on hover, from
   `Ayana.Engine.xml` next to the referenced `Ayana.Engine.dll`.
@@ -377,6 +401,8 @@ struct Spinner : Behaviour {
 AYANA_BEHAVIOUR(Spinner, AYANA_PROPERTY(Spinner, speed), AYANA_PROPERTY(Spinner, label));
 ```
 
+* **Callbacks:** `onEnable`, `onStart`, `onUpdate`, `onFixedUpdate`, `onLateUpdate`, `onDisable`, `onDestroy`,
+  and the trigger and collision ones, as in [Lifecycle](#lifecycle).
 * **The API** is generated from the same manifest as Lua's and C#'s:
   * `Entity` methods (`position()` / `set_position()`, `play()`, `destroy()`, …);
   * components (`entity.getSpriteRenderer()->set_fps(12)`);

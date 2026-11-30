@@ -28,8 +28,13 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | Member | Description |
 |---|---|
 | `ref readonly Entity Entity` | The object this script is attached to. (A reference, so `Entity.Name = "x"` works on the struct.) |
-| `void OnStart()` | Once, when Play starts (or when the object is spawned). |
+| `void OnEnable()` | Each time the script turns on: it's enabled and its object is active. The first time, before OnStart. |
+| `void OnStart()` | Once, the first time the script is on, before its first update: when Play starts, when the object is spawned or activated, or when the script is added. |
 | `void OnUpdate(float dt)` | Every frame, before physics; dt in seconds. |
+| `void OnFixedUpdate(float step)` | Before each physics step; `step` is always 1/60 s, whatever the frame rate. For forces and movement that must behave the same on every machine. |
+| `void OnLateUpdate(float dt)` | Every frame after physics and every OnUpdate; for cameras and anything that follows. |
+| `void OnDisable()` | Each time the script turns off, including just before it's destroyed. |
+| `void OnDestroy()` | The script was removed or its object destroyed (only if it was ever on). Not called when Play stops. |
 | `void OnTriggerEnter(Entity other)` | A trigger collider started overlapping (on either side). |
 | `void OnTriggerExit(Entity other)` | A trigger collider stopped overlapping. |
 | `void OnCollisionEnter(Entity other)` | Two solid colliders started touching. |

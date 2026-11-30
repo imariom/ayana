@@ -153,7 +153,7 @@ void World2D::stepOnce() {
     }
 }
 
-int World2D::step(float dt) {
+int World2D::step(float dt, const std::function<void()>& before, const std::function<void()>& after) {
     m->sensorEvents.clear();
     m->contactEvents.clear();
     if (!finite(dt) || dt <= 0.0f) return 0;
@@ -161,9 +161,11 @@ int World2D::step(float dt) {
     m->accumulator += std::min(dt, 0.25f);
     int steps = 0;
     while (m->accumulator >= kFixedStep) {
+        if (before) before();
         stepOnce();
         m->accumulator -= kFixedStep;
         ++steps;
+        if (after) after();
     }
     return steps;
 }

@@ -21,6 +21,9 @@ struct Entity {
     constexpr bool isNull() const { return index == kInvalidIndex; }
     constexpr explicit operator bool() const { return !isNull(); }
     constexpr u64 bits() const { return (static_cast<u64>(generation) << 32) | index; }
+    static constexpr Entity fromBits(u64 bits) {
+        return {static_cast<u32>(bits & 0xFFFFFFFFu), static_cast<u32>(bits >> 32)};
+    }
 
     friend constexpr bool operator==(const Entity&, const Entity&) = default;
 };

@@ -7,7 +7,11 @@
 //   ayana_load_static_game()                           describe the compiled-in classes ("class"/"prop" lines)
 //   ayana_load_game(path) / ayana_reload_game(path)    load / hot-reload code from a file (C#, optional)
 //   ayana_create(entity, class, overrides)             a script instance; overrides are "name\tvalue" lines
-//   ayana_start_all / update_all / physics_event / entity_destroyed / destroy_all / instance_count / free_text
+//   ayana_set_enabled(entity, on)                      switch its script on or off (OnEnable / OnDisable)
+//   ayana_start_all                                    OnStart on enabled scripts that haven't started
+//   ayana_update_all / fixed_update_all / late_update_all
+//   ayana_entity_destroyed(entity)                     its script goes (OnDisable, OnDestroy)
+//   ayana_physics_event / destroy_all / instance_count / free_text
 //   ayana_debugger_attached()                          1 while a managed debugger is attached (C#, optional)
 //
 // BehaviourRuntime drives one such library on a ScriptSystem's lifecycle (as its Listener): same frame order as
@@ -23,6 +27,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace ayana::scripting {
@@ -79,10 +84,19 @@ public:
     bool reloadAssembly(const std::filesystem::path& path, std::string& error, ReloadStats* stats = nullptr);
     // Code that was unloaded and is still alive after a full collection (C# tests; 0 elsewhere).
     int oldContextsAlive() const;
+    // What this runtime has made of each object's script, so sync() can see what changed.
+    struct Tracked {
+        std::string className;
+        bool created = false; // false: it couldn't be (unknown class, a throwing constructor); not retried
+        bool on = false;
+    };
+    using Tracking = std::unordered_map<u64, Tracked>;
     // C++ module hot reload (D-061): the running instances as text (ayana_capture_state; "" if unsupported), and
-    // recreating them from that text in this (new) code without OnStart (ayana_restore_state).
+    // recreating them from that text in this (new) code without OnStart (ayana_restore_state). The old runtime's
+    // tracking() comes along, or sync() would create every script a second time.
     std::string captureState();
-    bool restoreState(const std::string& state, ReloadStats& stats);
+    Tracking tracking() const { return m_tracked; }
+    bool restoreState(const std::string& state, Tracking tracking, ReloadStats& stats);
     ScriptSystem* attachedTo() const { return m_scripts; }
     // A debugger the runtime can see is attached (C#: Debugger.IsAttached). False without the entry point.
     bool debuggerAttached() const { return m_fn.debuggerAttached && m_fn.debuggerAttached() != 0; }
@@ -103,7 +117,10 @@ public:
 
     // ScriptSystem::Listener
     void scriptsStarted() override;
+    void sync() override;
     void update(float dt) override;
+    void fixedUpdate(float step) override;
+    void lateUpdate(float dt) override;
     void spawned(const std::vector<scene::EntityId>& created) override;
     void destroying(scene::EntityId e) override;
     void physicsEvent(scene::EntityId self, scene::EntityId other, PhysicsEvent kind) override;
@@ -111,7 +128,9 @@ public:
 private:
     bool bind(std::string& error);
     bool describe(unsigned char* text, const std::string& source, std::string& error);
+    // Creates and enables scripts for those of `entities` that want one and have none, then starts them.
     void createFor(const std::vector<scene::EntityId>& entities);
+    Tracking m_tracked;
 
     std::string m_language;
     Resolver m_resolve;
@@ -130,8 +149,11 @@ private:
         int (*debuggerAttached)() = nullptr;                 // optional (C#)
         void (*freeText)(unsigned char*) = nullptr;
         int (*create)(u64, const char*, const char*) = nullptr;
+        void (*setEnabled)(u64, int) = nullptr;
         void (*startAll)() = nullptr;
         void (*updateAll)(float) = nullptr;
+        void (*fixedUpdateAll)(float) = nullptr;
+        void (*lateUpdateAll)(float) = nullptr;
         void (*physicsEvent)(u64, u64, int) = nullptr;
         void (*entityDestroyed)(u64) = nullptr;
         void (*destroyAll)() = nullptr;

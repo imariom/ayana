@@ -26,11 +26,30 @@ public abstract class Behaviour
 
     internal void Attach(Entity entity) => _entity = entity;
 
-    /// <summary>Once, when Play starts (or when the object is spawned).</summary>
+    /// <summary>Each time the script turns on: it's enabled and its object is active. The first time, before
+    /// OnStart.</summary>
+    public virtual void OnEnable() { }
+
+    /// <summary>Once, the first time the script is on, before its first update: when Play starts, when the object
+    /// is spawned or activated, or when the script is added.</summary>
     public virtual void OnStart() { }
 
     /// <summary>Every frame, before physics; dt in seconds.</summary>
     public virtual void OnUpdate(float dt) { }
+
+    /// <summary>Before each physics step; `step` is always 1/60 s, whatever the frame rate. For forces and
+    /// movement that must behave the same on every machine.</summary>
+    public virtual void OnFixedUpdate(float step) { }
+
+    /// <summary>Every frame after physics and every OnUpdate; for cameras and anything that follows.</summary>
+    public virtual void OnLateUpdate(float dt) { }
+
+    /// <summary>Each time the script turns off, including just before it's destroyed.</summary>
+    public virtual void OnDisable() { }
+
+    /// <summary>The script was removed or its object destroyed (only if it was ever on). Not called when Play
+    /// stops.</summary>
+    public virtual void OnDestroy() { }
 
     /// <summary>A trigger collider started overlapping (on either side).</summary>
     public virtual void OnTriggerEnter(Entity other) { }

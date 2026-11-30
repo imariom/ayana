@@ -6,6 +6,7 @@
 
 #include <ayana/core/Log.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <format>
@@ -148,14 +149,18 @@ bool BehaviourRuntime::bind(std::string& error) {
         reinterpret_cast<decltype(m_fn.debuggerAttached)>(m_resolve("DebuggerAttached", "ayana_debugger_attached", optional));
     m_fn.freeText = reinterpret_cast<decltype(m_fn.freeText)>(get("FreeText", "ayana_free_text"));
     m_fn.create = reinterpret_cast<decltype(m_fn.create)>(get("Create", "ayana_create"));
+    m_fn.setEnabled = reinterpret_cast<decltype(m_fn.setEnabled)>(get("SetEnabled", "ayana_set_enabled"));
     m_fn.startAll = reinterpret_cast<decltype(m_fn.startAll)>(get("StartAll", "ayana_start_all"));
+    m_fn.fixedUpdateAll =
+        reinterpret_cast<decltype(m_fn.fixedUpdateAll)>(get("FixedUpdateAll", "ayana_fixed_update_all"));
+    m_fn.lateUpdateAll = reinterpret_cast<decltype(m_fn.lateUpdateAll)>(get("LateUpdateAll", "ayana_late_update_all"));
     m_fn.updateAll = reinterpret_cast<decltype(m_fn.updateAll)>(get("UpdateAll", "ayana_update_all"));
     m_fn.physicsEvent = reinterpret_cast<decltype(m_fn.physicsEvent)>(get("PhysicsEvent", "ayana_physics_event"));
     m_fn.entityDestroyed = reinterpret_cast<decltype(m_fn.entityDestroyed)>(get("EntityDestroyed", "ayana_entity_destroyed"));
     m_fn.destroyAll = reinterpret_cast<decltype(m_fn.destroyAll)>(get("DestroyAll", "ayana_destroy_all"));
     m_fn.instanceCount = reinterpret_cast<decltype(m_fn.instanceCount)>(get("InstanceCount", "ayana_instance_count"));
     const bool ok = m_fn.initialize && m_fn.loadStaticGame && m_fn.freeText && m_fn.create && m_fn.startAll &&
-                    m_fn.updateAll && m_fn.physicsEvent && m_fn.entityDestroyed && m_fn.destroyAll && m_fn.instanceCount;
+                    m_fn.setEnabled && m_fn.updateAll && m_fn.fixedUpdateAll && m_fn.lateUpdateAll && m_fn.physicsEvent && m_fn.entityDestroyed && m_fn.destroyAll && m_fn.instanceCount;
     if (!ok) m_fn = {};
     return ok;
 }
@@ -232,11 +237,12 @@ std::string BehaviourRuntime::captureState() {
     return out;
 }
 
-bool BehaviourRuntime::restoreState(const std::string& state, ReloadStats& stats) {
+bool BehaviourRuntime::restoreState(const std::string& state, Tracking tracking, ReloadStats& stats) {
     if (!m_fn.restoreState) return false;
     int dropped = 0;
     stats.kept = m_fn.restoreState(state.c_str(), &dropped);
     stats.dropped = dropped;
+    m_tracked = std::move(tracking);
     m_fn.startAll(); // restored instances are started already; only ones captured before their onStart run it
     return true;
 }
@@ -264,6 +270,7 @@ bool BehaviourRuntime::attach(ScriptSystem& scripts, std::string& error) {
 
 void BehaviourRuntime::detach() {
     if (m_fn.destroyAll) m_fn.destroyAll();
+    m_tracked.clear();
     if (m_scripts) m_scripts->removeListener(this);
     m_scripts = nullptr;
 }
@@ -273,16 +280,67 @@ int BehaviourRuntime::instanceCount() const { return m_fn.instanceCount ? m_fn.i
 void BehaviourRuntime::createFor(const std::vector<scene::EntityId>& entities) {
     if (!m_scripts) return;
     const scene::Scene& s = *m_scripts->context().scene;
-    int created = 0;
+    std::vector<u64> created;
     for (const scene::EntityId e : entities) {
+        if (!s.exists(e) || m_tracked.contains(e.bits())) continue;
         const std::optional<ScriptBinding> b = m_reader(s, e);
         if (!b || !b->enabled || b->className.empty() || !s.isActiveInHierarchy(e)) continue;
         std::string overrides;
         if (b->properties)
             for (const scene::ScriptProperty& p : *b->properties) overrides += p.name + '\t' + formatValue(p) + '\n';
-        created += m_fn.create(e.bits(), std::string(b->className).c_str(), overrides.c_str()) == 0;
+        const std::string name(b->className);
+        // Tracked before the constructor runs: it may spawn, and come back here.
+        m_tracked[e.bits()] = {name, false, false};
+        const bool ok = m_fn.create(e.bits(), name.c_str(), overrides.c_str()) == 0;
+        if (const auto it = m_tracked.find(e.bits()); it != m_tracked.end()) it->second.created = ok;
+        if (ok) created.push_back(e.bits());
     }
-    if (created) m_fn.startAll();
+    // Every OnEnable before any OnStart, so scripts can find each other.
+    for (const u64 e : created)
+        if (const auto it = m_tracked.find(e); it != m_tracked.end() && !it->second.on) {
+            it->second.on = true;
+            m_fn.setEnabled(e, 1);
+        }
+    if (!created.empty()) m_fn.startAll();
+}
+
+void BehaviourRuntime::sync() {
+    if (!m_scripts) return;
+    scene::Scene& s = *m_scripts->context().scene;
+    // What changed since last time. Collected first: the callbacks below can change the scene again.
+    std::vector<u64> gone;
+    std::vector<std::pair<u64, bool>> switched;
+    for (const auto& [bits, tracked] : m_tracked) {
+        const scene::EntityId e = scene::EntityId::fromBits(bits);
+        const std::optional<ScriptBinding> b = s.exists(e) ? m_reader(s, e) : std::nullopt;
+        if (!b || b->className != tracked.className) {
+            gone.push_back(bits);
+            continue;
+        }
+        const bool on = b->enabled && s.isActiveInHierarchy(e);
+        if (tracked.created && on != tracked.on) switched.emplace_back(bits, on);
+    }
+    std::sort(gone.begin(), gone.end()); // a fixed order: runs repeat exactly
+    std::sort(switched.begin(), switched.end());
+    for (const u64 e : gone) {
+        const bool created = m_tracked[e].created;
+        m_tracked.erase(e);
+        if (created) m_fn.entityDestroyed(e);
+    }
+    for (const auto& [e, on] : switched)
+        if (const auto it = m_tracked.find(e); it != m_tracked.end() && it->second.on != on) {
+            it->second.on = on;
+            m_fn.setEnabled(e, on ? 1 : 0);
+        }
+    // New on an active object: activated, or the component added, during Play.
+    std::vector<scene::EntityId> wanted;
+    for (const scene::EntityId e : s.all()) {
+        if (m_tracked.contains(e.bits())) continue;
+        const std::optional<ScriptBinding> b = m_reader(s, e);
+        if (b && b->enabled && !b->className.empty() && s.isActiveInHierarchy(e)) wanted.push_back(e);
+    }
+    createFor(wanted);
+    if (!switched.empty()) m_fn.startAll(); // switched on before their first start
 }
 
 void BehaviourRuntime::scriptsStarted() {
@@ -295,10 +353,20 @@ void BehaviourRuntime::update(float dt) {
     if (m_scripts) m_fn.updateAll(dt);
 }
 
+void BehaviourRuntime::fixedUpdate(float step) {
+    if (m_scripts) m_fn.fixedUpdateAll(step);
+}
+
+void BehaviourRuntime::lateUpdate(float dt) {
+    if (m_scripts) m_fn.lateUpdateAll(dt);
+}
+
 void BehaviourRuntime::spawned(const std::vector<scene::EntityId>& created) { createFor(created); }
 
 void BehaviourRuntime::destroying(scene::EntityId e) {
-    if (m_scripts) m_fn.entityDestroyed(e.bits());
+    if (!m_scripts) return;
+    m_tracked.erase(e.bits());
+    m_fn.entityDestroyed(e.bits());
 }
 
 void BehaviourRuntime::physicsEvent(scene::EntityId self, scene::EntityId other, PhysicsEvent kind) {

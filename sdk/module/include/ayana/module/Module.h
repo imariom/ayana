@@ -51,8 +51,13 @@ public:
     virtual ~Behaviour() = default;
     Entity entity; // the object this script is attached to
 
-    virtual void onStart() {}                      // once, when Play starts (or when spawned)
+    virtual void onEnable() {}                     // each time it turns on (enabled, on an active object)
+    virtual void onStart() {}                      // once, the first time it's on, before its first update
     virtual void onUpdate(float /*dt*/) {}         // every frame, before physics; dt in seconds
+    virtual void onFixedUpdate(float /*step*/) {}  // before each physics step; always 1/60 s
+    virtual void onLateUpdate(float /*dt*/) {}     // every frame, after physics and every onUpdate
+    virtual void onDisable() {}                    // each time it turns off
+    virtual void onDestroy() {}                    // removed or destroyed (if ever on); not at Stop
     virtual void onTriggerEnter(Entity /*other*/) {}
     virtual void onTriggerExit(Entity /*other*/) {}
     virtual void onCollisionEnter(Entity /*other*/) {}

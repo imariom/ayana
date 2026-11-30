@@ -40,6 +40,8 @@ struct Instance {
     int threadRef = LUA_NOREF;
     bool loaded = false;
     bool started = false;
+    bool on = false;     // enabled on an active object: on_enable ran (D-094)
+    bool wasOn = false;  // at some point: only then is there an on_destroy
     bool failed = false; // paused after an error until the file changes
 };
 
@@ -191,10 +193,12 @@ struct ScriptSystem::Impl final : api::Host {
     }
 
     // Calls `fn(self, args...)` if the script defines it. `pushArgs` pushes the extra arguments.
+    // `leaving`: on_disable and on_destroy, which reach a script already switched off or removed.
     template <typename PushArgs>
-    void call(Instance& inst, const char* fn, int nargs, PushArgs&& pushArgs) {
+    void call(Instance& inst, const char* fn, int nargs, PushArgs&& pushArgs, bool leaving = false) {
         if (!inst.loaded || inst.failed || !inst.thread || !scene->exists(inst.entity)) return;
-        if (const scene::LuaScript* sc = scene->get<scene::LuaScript>(inst.entity); !sc || !sc->enabled) return;
+        if (const scene::LuaScript* sc = scene->get<scene::LuaScript>(inst.entity); !leaving && (!sc || !sc->enabled))
+            return;
         lua_State* T = inst.thread;
         lua_getglobal(T, fn);
         if (!lua_isfunction(T, -1)) {
@@ -213,16 +217,95 @@ struct ScriptSystem::Impl final : api::Host {
     }
 
     void start(Instance& inst) {
-        if (inst.started || !inst.loaded) return;
+        if (inst.started || !inst.loaded || !inst.on) return;
         inst.started = true;
         call(inst, "on_start");
+    }
+
+    void setOn(Instance& inst, bool on) {
+        if (inst.on == on) return;
+        inst.on = on;
+        if (on) {
+            inst.wasOn = true;
+            call(inst, "on_enable");
+        } else {
+            call(inst, "on_disable", 0, [](lua_State*) {}, true);
+        }
+    }
+
+    // The script is going (its object destroyed, or the component removed or pointed at another file).
+    void retire(Instance& inst) {
+        if (!inst.thread) return;
+        setOn(inst, false);
+        if (inst.wasOn) call(inst, "on_destroy", 0, [](lua_State*) {}, true);
+        releaseInstance(inst);
+    }
+
+    bool hasInstance(EntityId e) const {
+        return std::any_of(instances.begin(), instances.end(),
+                           [e](const std::unique_ptr<Instance>& i) { return i->thread && i->entity == e; });
+    }
+
+    // Calls `fn` on every script that is on and started, in the order they were created.
+    template <typename PushArgs>
+    void callRunning(const char* fn, int nargs, PushArgs&& pushArgs) {
+        const usize count = instances.size(); // ones created during the loop wait for the next call
+        for (usize i = 0; i < count && i < instances.size(); ++i) {
+            Instance& inst = *instances[i];
+            if (inst.on && inst.started && inst.thread && scene->exists(inst.entity) &&
+                scene->isActiveInHierarchy(inst.entity))
+                call(inst, fn, nargs, pushArgs);
+        }
+    }
+
+    void forgetReleased() {
+        std::erase_if(instances, [](const std::unique_ptr<Instance>& i) { return i->thread == nullptr; });
+    }
+
+    // The Lua side of sync(): instances match the scene.
+    void syncScripts() {
+        // Removed, or now another file.
+        for (usize i = 0; i < instances.size(); ++i) {
+            Instance& inst = *instances[i];
+            if (!inst.thread) continue;
+            if (!scene->exists(inst.entity)) {
+                releaseInstance(inst);
+                continue;
+            }
+            const scene::LuaScript* sc = scene->get<scene::LuaScript>(inst.entity);
+            if (!sc || sc->path != inst.path) retire(inst);
+        }
+        forgetReleased();
+        // New on an active object (activated, or the component added during Play).
+        std::vector<EntityId> wanted;
+        scene->world().view<scene::LuaScript>().each([&](EntityId id, scene::LuaScript& sc) {
+            if (sc.enabled && !sc.path.empty() && scene->isActiveInHierarchy(id)) wanted.push_back(id);
+        });
+        std::erase_if(wanted, [this](EntityId id) { return hasInstance(id); });
+        if (!wanted.empty()) { // in Hierarchy order
+            std::vector<EntityId> ordered;
+            ordered.reserve(wanted.size());
+            for (const EntityId id : scene->all())
+                if (std::find(wanted.begin(), wanted.end(), id) != wanted.end()) ordered.push_back(id);
+            for (const EntityId id : ordered)
+                if (const scene::LuaScript* sc = scene->get<scene::LuaScript>(id)) createInstance(id, sc->path);
+        }
+        // Switched on or off: every on_enable before any on_start, so scripts can find each other.
+        const usize count = instances.size();
+        for (usize i = 0; i < count && i < instances.size(); ++i) {
+            Instance& inst = *instances[i];
+            if (!inst.thread || !scene->exists(inst.entity)) continue;
+            const scene::LuaScript* sc = scene->get<scene::LuaScript>(inst.entity);
+            setOn(inst, sc && sc->enabled && scene->isActiveInHierarchy(inst.entity));
+        }
+        for (usize i = 0; i < count && i < instances.size(); ++i) start(*instances[i]);
     }
 
     // Calls `fn(self, other)` on every instance attached to `entity`.
     void notify(EntityId entity, const char* fn, EntityId other) {
         const usize count = instances.size();
         for (usize i = 0; i < count && i < instances.size(); ++i)
-            if (instances[i]->entity == entity)
+            if (instances[i]->entity == entity && instances[i]->on)
                 call(*instances[i], fn, 1, [other](lua_State* T) { pushEntity(T, other); });
     }
 
@@ -292,8 +375,11 @@ struct ScriptSystem::Impl final : api::Host {
         // Scripts on the copy start right away.
         std::vector<Instance*> fresh;
         for (EntityId id : created)
-            if (const scene::LuaScript* sc = scene->get<scene::LuaScript>(id); sc && sc->enabled && !sc->path.empty())
+            if (const scene::LuaScript* sc = scene->get<scene::LuaScript>(id);
+                sc && sc->enabled && !sc->path.empty() && scene->isActiveInHierarchy(id))
                 fresh.push_back(&createInstance(id, sc->path));
+        for (Instance* inst : fresh)
+            if (inst->thread && scene->exists(inst->entity)) setOn(*inst, scene->isActiveInHierarchy(inst->entity));
         for (Instance* inst : fresh) start(*inst);
         each([&](Listener& l) { l.spawned(created); });
         return root;
@@ -309,22 +395,27 @@ struct ScriptSystem::Impl final : api::Host {
         return out;
     }
 
+    bool flushing = false;
     void flushDestroyed() {
-        if (pendingDestroy.empty()) return;
-        std::vector<EntityId> ids;
-        ids.swap(pendingDestroy);
-        for (EntityId id : ids) {
-            if (!scene->exists(id)) continue;
-            for (EntityId d : subtreeIds(id)) {
-                each([&](Listener& l) { l.destroying(d); });
-                if (physics) physics->removeEntity(*scene, d);
-                stopSource(d);
-                for (auto& inst : instances)
-                    if (inst->entity == d) releaseInstance(*inst);
+        if (flushing) return; // the outer call takes what its callbacks add
+        flushing = true;
+        while (!pendingDestroy.empty()) {
+            std::vector<EntityId> ids;
+            ids.swap(pendingDestroy);
+            for (EntityId id : ids) {
+                if (!scene->exists(id)) continue;
+                for (EntityId d : subtreeIds(id)) {
+                    for (usize k = 0; k < instances.size(); ++k)
+                        if (instances[k]->thread && instances[k]->entity == d) retire(*instances[k]);
+                    each([&](Listener& l) { l.destroying(d); });
+                    if (physics) physics->removeEntity(*scene, d);
+                    stopSource(d);
+                }
+                scene->destroy(id);
             }
-            std::erase_if(instances, [](const std::unique_ptr<Instance>& i) { return i->thread == nullptr; });
-            scene->destroy(id);
         }
+        forgetReleased();
+        flushing = false;
     }
 
     // --- Lua helpers ----------------------------------------------------------------
@@ -794,34 +885,53 @@ void ScriptSystem::shutdown() {
 
 void ScriptSystem::startScripts() {
     if (!initialized()) return;
-    const std::vector<EntityId> all = m->scene->all();
-    m->startSources(all);
-    std::vector<std::pair<EntityId, std::string>> todo;
-    for (const EntityId id : all)
-        if (const scene::LuaScript* sc = m->scene->get<scene::LuaScript>(id);
-            sc && sc->enabled && !sc->path.empty() && m->scene->isActiveInHierarchy(id))
-            todo.emplace_back(id, sc->path);
-    for (const auto& [id, path] : todo) m->createInstance(id, path);
-    // on_start after every script is loaded, so scripts can find each other.
-    const usize count = m->instances.size();
-    for (usize i = 0; i < count && i < m->instances.size(); ++i) m->start(*m->instances[i]);
+    m->startSources(m->scene->all());
+    m->syncScripts(); // every script is created and enabled before the first on_start
+    const usize lua = m->instances.size();
     m->each([](Listener& l) { l.scriptsStarted(); });
     m->flushDestroyed();
-    if (!todo.empty()) log::info("Scripts started: {}", todo.size());
+    if (lua) log::info("Scripts started: {}", lua);
+}
+
+void ScriptSystem::runFrame(float dt, scene::PhysicsSystem2D& physics) {
+    if (!initialized()) return;
+    update(dt);
+    physics.syncActive(*m->scene); // what this frame's scripts switched on or off
+    physics.step(*m->scene, dt, [this](float step) { fixedUpdate(step); });
+    dispatchPhysicsEvents();
+    lateUpdate(dt);
+    processRequests(); // may shut this system down: nothing after it
+}
+
+void ScriptSystem::sync() {
+    if (!initialized()) return;
+    m->syncScripts();
+    m->each([](Listener& l) { l.sync(); });
+    m->flushDestroyed();
 }
 
 void ScriptSystem::update(float dt) {
     if (!initialized()) return;
     m->nestedSpawns = 0;
-    const usize count = m->instances.size();
-    for (usize i = 0; i < count && i < m->instances.size(); ++i) {
-        Instance& inst = *m->instances[i];
-        if (!m->scene->isActiveInHierarchy(inst.entity)) continue;
-        m->call(inst, "on_update", 1, [dt](lua_State* T) { lua_pushnumber(T, dt); });
-    }
+    sync();
+    m->callRunning("on_update", 1, [dt](lua_State* T) { lua_pushnumber(T, dt); });
     m->each([dt](Listener& l) { l.update(dt); });
     m->flushDestroyed();
     lua_gc(m->L, LUA_GCSTEP, 0);
+}
+
+void ScriptSystem::fixedUpdate(float step) {
+    if (!initialized()) return;
+    m->callRunning("on_fixed_update", 1, [step](lua_State* T) { lua_pushnumber(T, step); });
+    m->each([step](Listener& l) { l.fixedUpdate(step); });
+    m->flushDestroyed();
+}
+
+void ScriptSystem::lateUpdate(float dt) {
+    if (!initialized()) return;
+    m->callRunning("on_late_update", 1, [dt](lua_State* T) { lua_pushnumber(T, dt); });
+    m->each([dt](Listener& l) { l.lateUpdate(dt); });
+    m->flushDestroyed();
 }
 
 void ScriptSystem::dispatchPhysicsEvents() {

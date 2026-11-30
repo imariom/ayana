@@ -17,6 +17,8 @@ struct Instance {
     std::string className;
     AyanaEntity entity = AYANA_NULL_ENTITY;
     bool started = false;
+    bool enabled = false; // on: onEnable ran and onDisable hasn't since
+    bool wasEnabled = false;
     bool failed = false; // paused after an error, until the module is rebuilt
 };
 
@@ -49,16 +51,19 @@ void report(const Instance& inst, const char* what) {
 }
 
 template <typename F>
-void run(Instance& inst, F&& f) {
+void runAt(size_t index, F&& f) {
+    Behaviour& script = *instances()[index].script; // stays put if the list grows
+    std::string what;
     try {
-        f(*inst.script);
+        f(script);
+        return;
     } catch (const std::exception& e) {
-        inst.failed = true;
-        report(inst, e.what());
+        what = e.what();
     } catch (...) {
-        inst.failed = true;
-        report(inst, "an exception");
+        what = "an exception";
     }
+    instances()[index].failed = true;
+    report(instances()[index], what.c_str());
 }
 
 unsigned char* text(const std::string& s) {
@@ -120,36 +125,69 @@ AYANA_MODULE_EXPORT int ayana_create(uint64_t entity, const char* className, con
     return 0;
 }
 
-AYANA_MODULE_EXPORT void ayana_start_all() {
-    for (size_t i = 0; i < instances().size(); ++i) {
-        Instance& inst = instances()[i];
-        if (inst.started) continue;
-        inst.started = true;
-        run(inst, [](Behaviour& b) { b.onStart(); });
-    }
+namespace {
+
+// A callback can create instances (spawn), which moves the list: instances are reached by index, and a script
+// object keeps its address.
+void switchScript(size_t index, bool on) {
+    Instance& inst = instances()[index];
+    if (inst.enabled == on) return;
+    inst.enabled = on;
+    if (on) inst.wasEnabled = true;
+    if (inst.failed) return;
+    runAt(index, [on](Behaviour& b) { on ? b.onEnable() : b.onDisable(); });
 }
 
-AYANA_MODULE_EXPORT void ayana_update_all(float dt) {
-    const size_t count = instances().size(); // scripts spawned during the update start next frame
+template <typename F>
+void callRunning(F&& f) {
+    const size_t count = instances().size(); // scripts created during the loop wait for the next call
     for (size_t i = 0; i < count && i < instances().size(); ++i) {
-        Instance& inst = instances()[i];
-        if (!inst.started || inst.failed) continue;
+        const Instance& inst = instances()[i];
+        if (!inst.started || !inst.enabled || inst.failed) continue;
         bool active = false;
         try {
             active = inst.script->entity.active();
         } catch (...) {
             continue;
         }
-        if (active) run(inst, [dt](Behaviour& b) { b.onUpdate(dt); });
+        if (active) runAt(i, f);
     }
+}
+
+} // namespace
+
+AYANA_MODULE_EXPORT void ayana_set_enabled(uint64_t entity, int on) {
+    for (size_t i = 0; i < instances().size(); ++i)
+        if (instances()[i].entity == entity) switchScript(i, on != 0);
+}
+
+AYANA_MODULE_EXPORT void ayana_start_all() {
+    for (size_t i = 0; i < instances().size(); ++i) {
+        Instance& inst = instances()[i];
+        if (inst.started || !inst.enabled || inst.failed) continue;
+        inst.started = true;
+        runAt(i, [](Behaviour& b) { b.onStart(); });
+    }
+}
+
+AYANA_MODULE_EXPORT void ayana_update_all(float dt) {
+    callRunning([dt](Behaviour& b) { b.onUpdate(dt); });
+}
+
+AYANA_MODULE_EXPORT void ayana_fixed_update_all(float step) {
+    callRunning([step](Behaviour& b) { b.onFixedUpdate(step); });
+}
+
+AYANA_MODULE_EXPORT void ayana_late_update_all(float dt) {
+    callRunning([dt](Behaviour& b) { b.onLateUpdate(dt); });
 }
 
 AYANA_MODULE_EXPORT void ayana_physics_event(uint64_t entity, uint64_t other, int kind) {
     const Entity o{other};
     for (size_t i = 0; i < instances().size(); ++i) {
-        Instance& inst = instances()[i];
-        if (inst.entity != entity || !inst.started || inst.failed) continue;
-        run(inst, [&](Behaviour& b) {
+        const Instance& inst = instances()[i];
+        if (inst.entity != entity || !inst.enabled || inst.failed) continue;
+        runAt(i, [&](Behaviour& b) {
             switch (kind) {
             case 0: b.onTriggerEnter(o); break;
             case 1: b.onTriggerExit(o); break;
@@ -161,6 +199,11 @@ AYANA_MODULE_EXPORT void ayana_physics_event(uint64_t entity, uint64_t other, in
 }
 
 AYANA_MODULE_EXPORT void ayana_entity_destroyed(uint64_t entity) {
+    for (size_t i = 0; i < instances().size(); ++i) {
+        if (instances()[i].entity != entity) continue;
+        switchScript(i, false);
+        if (instances()[i].wasEnabled && !instances()[i].failed) runAt(i, [](Behaviour& b) { b.onDestroy(); });
+    }
     std::erase_if(instances(), [entity](const Instance& i) { return i.entity == entity; });
 }
 
@@ -170,13 +213,14 @@ AYANA_MODULE_EXPORT int ayana_instance_count() { return static_cast<int>(instanc
 
 // --- Hot reload (D-061) -------------------------------------------------------------------------------------------
 // The old build captures its instances as text; the new build restores them. Lines:
-//   instance <entity> <started 0|1> <class>
+//   instance <entity> <started 0|1> <enabled 0|1> <ever enabled 0|1> <class>
 //   field <name>\t<value>          (registered fields: AYANA_PROPERTY and AYANA_STATE)
 
 AYANA_MODULE_EXPORT unsigned char* ayana_capture_state() {
     std::string out;
     for (const Instance& inst : instances()) {
-        out += "instance " + std::to_string(inst.entity) + " " + (inst.started ? "1" : "0") + " " + inst.className + "\n";
+        out += "instance " + std::to_string(inst.entity) + " " + (inst.started ? "1" : "0") + " " +
+               (inst.enabled ? "1" : "0") + " " + (inst.wasEnabled ? "1" : "0") + " " + inst.className + "\n";
         const ClassInfo* c = findClass(inst.className);
         if (!c) continue;
         for (const Property& p : c->properties) {
@@ -201,9 +245,10 @@ AYANA_MODULE_EXPORT int ayana_restore_state(const char* state, int* dropped) {
             current = nullptr;
             const std::string fields(line.substr(9));
             unsigned long long entity = 0;
-            int started = 0;
+            int started = 0, enabled = 0, wasEnabled = 0;
             int consumed = 0;
-            if (std::sscanf(fields.c_str(), "%llu %d %n", &entity, &started, &consumed) < 2) continue;
+            if (std::sscanf(fields.c_str(), "%llu %d %d %d %n", &entity, &started, &enabled, &wasEnabled, &consumed) < 4)
+                continue;
             const std::string name = fields.substr(static_cast<size_t>(consumed));
             cls = findClass(name);
             if (!cls) {
@@ -220,7 +265,9 @@ AYANA_MODULE_EXPORT int ayana_restore_state(const char* state, int* dropped) {
             inst.script->entity = Entity{entity};
             inst.className = cls->name;
             inst.entity = entity;
-            inst.started = started != 0; // no onStart again
+            inst.started = started != 0; // no onStart or onEnable again
+            inst.enabled = enabled != 0;
+            inst.wasEnabled = wasEnabled != 0;
             instances().push_back(std::move(inst));
             current = &instances().back();
             ++kept;

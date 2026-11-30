@@ -3,8 +3,10 @@
 #include "ayana/physics/World2D.h"
 #include "ayana/scene/Scene.h"
 
+#include <functional>
 #include <memory>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace ayana::scene {
 
@@ -18,7 +20,12 @@ public:
     void stop(Scene& scene);
     bool running() const { return m_world != nullptr; }
 
-    void step(Scene& scene, float dt);
+    // Advances in fixed 1/60 s steps. `fixedUpdate(step)` runs before each one (scripts' fixed update); the
+    // bodies' poses are written to the transforms after each, so it reads where things are now.
+    void step(Scene& scene, float dt, const std::function<void(float)>& fixedUpdate = {});
+    // Makes physics match what's active: bodies for objects activated (or given a collider) since, none for
+    // objects deactivated.
+    void syncActive(Scene& scene);
 
     // Creates / destroys the bodies of one entity while running (spawn and
     // destroy from scripts). Descendants are not included.
@@ -37,6 +44,8 @@ public:
 private:
     std::unique_ptr<physics::World2D> m_world;
     std::unordered_map<EntityId, std::vector<physics::BodyId>> m_bodies;
+    std::unordered_set<EntityId> m_added; // active objects already looked at (with or without a body)
+    void writePoses(Scene& scene);
     physics::LayerMasks m_layers = physics::allLayersCollide();
 };
 

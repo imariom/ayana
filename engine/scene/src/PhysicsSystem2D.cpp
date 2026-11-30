@@ -76,6 +76,7 @@ void PhysicsSystem2D::start(Scene& scene, vec2 gravity, const physics::LayerMask
 
 void PhysicsSystem2D::addEntity(Scene& scene, EntityId id) {
     if (!m_world || !scene.exists(id) || m_bodies.contains(id)) return;
+    m_added.insert(id);
     const Collider2D* collider = scene.get<Collider2D>(id);
     RigidBody2D* rb = scene.get<RigidBody2D>(id);
     const Tilemap* tilemap = scene.get<Tilemap>(id);
@@ -138,6 +139,7 @@ void PhysicsSystem2D::addEntity(Scene& scene, EntityId id) {
 }
 
 void PhysicsSystem2D::removeEntity(Scene& scene, EntityId id) {
+    m_added.erase(id);
     const auto it = m_bodies.find(id);
     if (!m_world || it == m_bodies.end()) return;
     for (physics::BodyId b : it->second) m_world->destroyBody(b);
@@ -153,16 +155,45 @@ void PhysicsSystem2D::syncTransform(const Scene& scene, EntityId id) {
         m_world->setTransform(b, {w.cols[3].x, w.cols[3].y}, std::atan2(w.cols[0].y, w.cols[0].x));
 }
 
+void PhysicsSystem2D::syncActive(Scene& scene) {
+    if (!m_world) return;
+    std::vector<EntityId> gone;
+    for (const EntityId id : m_added)
+        if (!scene.exists(id) || !scene.isActiveInHierarchy(id)) gone.push_back(id);
+    // The set's order isn't fixed; Box2D reuses ids, so remove in a fixed order to keep runs repeatable.
+    const auto byId = [](EntityId a, EntityId b) { return a.bits() < b.bits(); };
+    std::sort(gone.begin(), gone.end(), byId);
+    for (const EntityId id : gone) removeEntity(scene, id);
+
+    std::vector<EntityId> fresh;
+    const auto consider = [&](EntityId id) {
+        if (!m_added.contains(id) && scene.isActiveInHierarchy(id)) fresh.push_back(id);
+    };
+    scene.world().view<Collider2D>().each([&](EntityId id, Collider2D&) { consider(id); });
+    scene.world().view<RigidBody2D>().each([&](EntityId id, RigidBody2D&) { consider(id); });
+    scene.world().view<Tilemap>().each([&](EntityId id, Tilemap&) { consider(id); });
+    std::sort(fresh.begin(), fresh.end(), byId);
+    fresh.erase(std::unique(fresh.begin(), fresh.end()), fresh.end());
+    for (const EntityId id : fresh) addEntity(scene, id);
+}
+
 void PhysicsSystem2D::stop(Scene& scene) {
+    m_added.clear();
     m_bodies.clear();
     if (!m_world) return;
     scene.world().view<RigidBody2D>().each([](RigidBody2D& rb) { rb.body = {}; });
     m_world.reset();
 }
 
-void PhysicsSystem2D::step(Scene& scene, float dt) {
+void PhysicsSystem2D::step(Scene& scene, float dt, const std::function<void(float)>& fixedUpdate) {
     if (!m_world) return;
-    m_world->step(dt);
+    std::function<void()> before;
+    if (fixedUpdate) before = [&fixedUpdate] { fixedUpdate(physics::World2D::kFixedStep); };
+    m_world->step(dt, before, [this, &scene] { writePoses(scene); });
+    writePoses(scene); // also on frames too short for a step: the bodies stay in charge of their objects
+}
+
+void PhysicsSystem2D::writePoses(Scene& scene) {
     // Display order (parents first), so a dynamic child sees its parent's new pose.
     for (const EntityId id : scene.all()) {
         const RigidBody2D* rb = scene.get<RigidBody2D>(id);

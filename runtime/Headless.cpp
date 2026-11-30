@@ -220,11 +220,8 @@ int runHeadless(const HeadlessOptions& options) {
         }
         scripts.setSimulatedTime(now);
         const float dt = static_cast<float>(kStep);
-        scripts.update(dt);
-        scene.update(dt, true);
-        physics.step(scene, dt);
-        scripts.dispatchPhysicsEvents();
-        scripts.processRequests();
+        scripts.runFrame(dt, physics);
+        scene.update(dt, true); // sprite clocks, rotators and particles
         if (restart) { // game.restart(): back to the scene as it was loaded
             restart = false;
             ++restarts;

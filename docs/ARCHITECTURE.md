@@ -56,8 +56,9 @@ Editor (`EditorApp::frame`):
 2. Rescan the Assets folder twice a second; changed textures, models, sounds and scripts reload
    (`applyAssetChanges`).
 3. Update the editor cameras when the Scene view is hovered or flying. In Play mode:
-   `ScriptSystem::update()`, `PhysicsSystem2D::step()`, trigger / collision callbacks, then requests from
-   scripts (`game.restart()`). Then `Scene::update()` (sprite animation, behaviours).
+   `ScriptSystem::runFrame()` (D-094; the player and headless runs use the same): scripts matched to the scene,
+   updates, physics steps with fixed updates, trigger / collision callbacks, late updates, then requests from
+   scripts (`game.restart()`). Then `Scene::update()` (sprite animation, particles, behaviours).
 4. Build the UI: the top bar (`TopBar.cpp`), the play banner, the status bar and the dock space with the
    panels. Panels edit the scene through `EditorCommands` (create, delete, reparent, clipboard) and
    `EditorCommands::endFrame()` turns edits into undo snapshots (D-020). `SceneViewPanel` and `GamePanel`

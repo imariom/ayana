@@ -2012,3 +2012,22 @@ editor limits what they cost.
   `*.unreadable` and never deleted; restoring first re-saves it as the new session's copy.
 * **Not covered:** the last minute of edits if the editor itself crashes while editing, and anything but the open
   scene.
+
+## D-094 The script lifecycle (2026-11-30, approved with the scripting design; polish 2.3)
+
+* **Callbacks:** enable, start, update, fixed update, late update, disable, destroy (plus triggers and
+  collisions), the same in Lua, C# and C++.
+* **One mechanism, `sync`,** at the start of each frame's scripts: it makes instances match the scene. That's
+  what fixes scripts on objects activated during Play, and scripts added during Play, which never ran. It also
+  handles disabling, removal and a changed file or class. Changes take effect at the next sync, not mid-callback;
+  spawned copies still start at once.
+* **Frame order:** update, then the physics steps (each after a fixed update), physics events, late update. Update
+  stays before physics, so existing games behave as before; late update is after physics, so cameras see final
+  positions.
+* **No callbacks at Stop.** The running game is simply thrown away.
+* **Physics follows `active`** (`PhysicsSystem2D::syncActive`). Before, deactivating an object left its body
+  colliding, though the docs said inactive objects don't collide, and activating one gave it no body.
+* **C++ hot reload** carries each script's on / off state, and the engine's record of what exists, into the new
+  build. The module protocol gained `set_enabled`, `fixed_update_all` and `late_update_all`: modules are rebuilt
+  against the new SDK.
+* **Headless and the player** now advance sprite clocks and particles after physics, as the editor does.

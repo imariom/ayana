@@ -5,6 +5,7 @@
 #include "ayana/reflect/Annotations.h"
 
 #include <array>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -98,7 +99,8 @@ public:
 
     // Advances by `dt` seconds in fixed 1/60 s steps (the remainder carries over).
     // Events from all steps are collected. Returns the number of steps taken.
-    int step(float dt);
+    // `before` and `after` run around each step (never inside Box2D's own step).
+    int step(float dt, const std::function<void()>& before = {}, const std::function<void()>& after = {});
     // Steps exactly once (tests, deterministic replays).
     void stepOnce();
 

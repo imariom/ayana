@@ -217,13 +217,14 @@ bool NativeModule::reload(std::unique_ptr<Prepared> prepared, std::string& error
     ScriptSystem& scripts = *m_runtime->attachedTo();
     // The running instances, as text; then the old build goes and the new one takes over the same game.
     const std::string state = m_runtime->captureState();
+    BehaviourRuntime::Tracking tracking = m_runtime->tracking();
     unload();
     m_library = std::move(prepared->library);
     m_runtime = std::move(prepared->runtime);
     m_copy = std::exchange(prepared->copy, {});
     if (!m_runtime->attach(scripts, error)) return false;
     BehaviourRuntime::ReloadStats s;
-    if (!m_runtime->restoreState(state, s)) log::warn("C++: the new build can't restore state (built without ModuleMain?)");
+    if (!m_runtime->restoreState(state, std::move(tracking), s)) log::warn("C++: the new build can't restore state (built without ModuleMain?)");
     if (stats) *stats = s;
     return true;
 }

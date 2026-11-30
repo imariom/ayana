@@ -4,6 +4,7 @@
 
 #include <ayana/assets/Project.h>
 #include <ayana/core/Log.h>
+#include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scene/Scene.h>
 #include <ayana/scene/SceneFile.h>
 #include <ayana/scripting/Api.h>
@@ -103,6 +104,20 @@ struct LogCapture {
         return n;
     }
 };
+
+// The events scripts reported since the last take(), as "Name event" joined by ", ".
+std::string takeEvents(const std::shared_ptr<LogRingBuffer>& ring, u64& seen) {
+    std::vector<LogEntry> entries;
+    seen = ring->copySince(seen, entries);
+    std::string out;
+    for (const LogEntry& e : entries) {
+        const auto at = e.message.find("@ ");
+        if (at == std::string::npos) continue;
+        if (!out.empty()) out += ", ";
+        out += e.message.substr(at + 2);
+    }
+    return out;
+}
 
 } // namespace
 
@@ -319,4 +334,88 @@ AYANA_BEHAVIOUR(Crash);
 
     module.runtime().detach();
     lua.shutdown();
+}
+TEST_CASE("C++ modules: the lifecycle (activation, enabling, fixed and late updates, destroying)") {
+    LogCapture log;
+    scene::registerReflection();
+    const fs::path project = fs::path(AYANA_TEST_PROJECTS) / "CppLifecycle";
+    fs::remove_all(project);
+    write(project / "Source" / "CMakeLists.txt", kCMake);
+    write(project / "Source" / "Life.cpp", R"(#include <ayana/module/Module.h>
+using namespace ayana::module;
+struct Life : Behaviour {
+    std::string who;
+    void say(const std::string& what) { engine::print("@ " + who + " " + what); }
+    void onEnable() override { who = entity.name(); say("enable"); }
+    void onStart() override { say("start"); }
+    void onUpdate(float) override { say("update"); }
+    void onFixedUpdate(float step) override {
+        char t[32];
+        std::snprintf(t, sizeof(t), "fixed %.4f", static_cast<double>(step));
+        say(t);
+    }
+    void onLateUpdate(float) override { say("late"); }
+    void onDisable() override { say("disable"); }
+    void onDestroy() override { say("destroy"); }
+};
+AYANA_BEHAVIOUR(Life);
+)");
+    const scripting::BuildResult build = scripting::buildNativeModule(project);
+    REQUIRE_MESSAGE(build.ok, build.output);
+    scripting::NativeModule module;
+    std::string error;
+    REQUIRE_MESSAGE(module.load(project, error), error);
+
+    scene::Scene s{"Main"};
+    const auto add = [&s](const char* name, bool active) {
+        const scene::EntityId id = s.create(name);
+        s.info(id).active = active;
+        s.set(id, scene::NativeScript{"Life", true, {}});
+        return id;
+    };
+    const scene::EntityId a = add("A", true);
+    const scene::EntityId sleeper = add("Sleeper", false);
+    const scene::EntityId plain = s.create("Plain");
+    scene::PhysicsSystem2D physics;
+    physics.start(s);
+    scripting::ScriptSystem lua;
+    lua.init(s, &physics, nullptr, [](const std::string&) { return std::nullopt; });
+    REQUIRE_MESSAGE(module.runtime().attach(lua, error), error);
+    u64 seen = 0;
+    takeEvents(log.ring, seen);
+    lua.startScripts();
+    CHECK(takeEvents(log.ring, seen) == "A enable, A start");
+    const auto frame = [&](float dt = 1.0f / 60.0f) {
+        lua.runFrame(dt, physics);
+        return takeEvents(log.ring, seen);
+    };
+    CHECK(frame() == "A update, A fixed 0.0167, A late");
+    CHECK(frame(2.0f / 60.0f) == "A update, A fixed 0.0167, A fixed 0.0167, A late");
+    // Activated during Play, in Hierarchy order from then on.
+    s.info(sleeper).active = true;
+    CHECK(frame() == "Sleeper enable, Sleeper start, A update, Sleeper update, A fixed 0.0167, "
+                     "Sleeper fixed 0.0167, A late, Sleeper late");
+    s.info(sleeper).active = false;
+    CHECK(frame() == "Sleeper disable, A update, A fixed 0.0167, A late");
+    s.get<scene::NativeScript>(a)->enabled = false;
+    CHECK(frame() == "A disable");
+    s.info(sleeper).active = true; // on again: enabled, not started again
+    CHECK(frame() == "Sleeper enable, Sleeper update, Sleeper fixed 0.0167, Sleeper late");
+    // Added during Play, then removed.
+    s.set(plain, scene::NativeScript{"Life", true, {}});
+    CHECK(frame().starts_with("Plain enable, Plain start, "));
+    s.remove<scene::NativeScript>(plain);
+    CHECK(frame().starts_with("Plain disable, Plain destroy, "));
+    // Destroyed: told, whether on or off. Stop tells nothing.
+    scripting::api::entity_destroy(lua.context(), sleeper);
+    scripting::api::entity_destroy(lua.context(), a);
+    const std::string last = frame();
+    CHECK(last.find("Sleeper disable, Sleeper destroy") != std::string::npos);
+    CHECK(last.find("A destroy") != std::string::npos);
+    CHECK(module.runtime().instanceCount() == 0);
+    s.set(plain, scene::NativeScript{"Life", true, {}});
+    frame();
+    module.runtime().detach();
+    lua.shutdown();
+    CHECK(takeEvents(log.ring, seen).empty());
 }

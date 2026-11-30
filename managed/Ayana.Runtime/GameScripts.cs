@@ -38,6 +38,8 @@ public static unsafe class GameScripts
         public required Behaviour Script;
         public required ulong Entity;
         public bool Started;
+        public bool Enabled; // on: OnEnable ran and OnDisable hasn't since
+        public bool WasEnabled;
         public bool Failed; // paused after an exception, until the game code is reloaded
     }
 
@@ -233,20 +235,27 @@ public static unsafe class GameScripts
 
     static GameThread Context => s_gameThread ??= new GameThread();
 
-    /// <summary>Calls OnStart on every instance that hasn't started yet (in creation order).</summary>
+    /// <summary>Switches an object's script on or off: OnEnable / OnDisable.</summary>
+    [UnmanagedCallersOnly(EntryPoint = "ayana_set_enabled")]
+    public static void SetEnabled(ulong entity, int on)
+    {
+        foreach (Instance inst in InstancesOn(entity)) Switch(inst, on != 0);
+    }
+
+    /// <summary>Calls OnStart on every enabled instance that hasn't started yet (in creation order).</summary>
     [UnmanagedCallersOnly(EntryPoint = "ayana_start_all")]
     public static void StartAll()
     {
         for (int i = 0; i < s_instances.Count; ++i)
         {
             Instance inst = s_instances[i];
-            if (inst.Started) continue;
+            if (inst.Started || !inst.Enabled || inst.Failed) continue;
             inst.Started = true;
             Run(inst, static s => s.OnStart());
         }
     }
 
-    /// <summary>OnUpdate on every running instance whose object is active.</summary>
+    /// <summary>Code waiting after an await, then OnUpdate on every running script.</summary>
     [UnmanagedCallersOnly(EntryPoint = "ayana_update_all")]
     public static void UpdateAll(float dt)
     {
@@ -261,15 +270,46 @@ public static unsafe class GameScripts
             catch (Exception ex) { ReportAt(ex, "script", "in code continuing after an await"); }
         });
         if (Api.TakeThreadViolation() is string violation) Engine.ErrorAt("", 0, violation);
-        int count = s_instances.Count; // scripts spawned during the update start next frame
+        CallRunning(s => s.OnUpdate(dt));
+    }
+
+    /// <summary>OnFixedUpdate on every running script, before a physics step.</summary>
+    [UnmanagedCallersOnly(EntryPoint = "ayana_fixed_update_all")]
+    public static void FixedUpdateAll(float step) => CallRunning(s => s.OnFixedUpdate(step));
+
+    /// <summary>OnLateUpdate on every running script.</summary>
+    [UnmanagedCallersOnly(EntryPoint = "ayana_late_update_all")]
+    public static void LateUpdateAll(float dt) => CallRunning(s => s.OnLateUpdate(dt));
+
+    static void CallRunning(Action<Behaviour> callback)
+    {
+        int count = s_instances.Count; // scripts created during the loop wait for the next call
         for (int i = 0; i < count && i < s_instances.Count; ++i)
         {
             Instance inst = s_instances[i];
-            if (!inst.Started || inst.Failed) continue;
+            if (!inst.Started || !inst.Enabled || inst.Failed) continue;
             bool active;
             try { active = inst.Script.Entity.Active; } catch (ScriptException) { continue; }
-            if (active) Run(inst, s => s.OnUpdate(dt));
+            if (active) Run(inst, callback);
         }
+    }
+
+    static List<Instance> InstancesOn(ulong entity)
+    {
+        var found = new List<Instance>(1);
+        foreach (Instance inst in s_instances)
+            if (inst.Entity == entity) found.Add(inst);
+        return found;
+    }
+
+    static void Switch(Instance inst, bool on)
+    {
+        if (inst.Enabled == on) return;
+        inst.Enabled = on;
+        if (on) inst.WasEnabled = true;
+        if (inst.Failed) return;
+        if (on) Run(inst, static s => s.OnEnable());
+        else Run(inst, static s => s.OnDisable());
     }
 
     /// <summary>A physics event for the scripts on `entity`: 0 trigger enter, 1 trigger exit, 2 collision
@@ -281,7 +321,7 @@ public static unsafe class GameScripts
         for (int i = 0; i < s_instances.Count; ++i)
         {
             Instance inst = s_instances[i];
-            if (inst.Entity != entity || !inst.Started || inst.Failed) continue;
+            if (inst.Entity != entity || !inst.Enabled || inst.Failed) continue;
             switch (kind)
             {
                 case 0: Run(inst, s => s.OnTriggerEnter(o)); break;
@@ -292,9 +332,17 @@ public static unsafe class GameScripts
         }
     }
 
-    /// <summary>The object is being destroyed: its scripts go.</summary>
+    /// <summary>The object is being destroyed, or its script removed: OnDisable, OnDestroy, and it's gone.</summary>
     [UnmanagedCallersOnly(EntryPoint = "ayana_entity_destroyed")]
-    public static void EntityDestroyed(ulong entity) => s_instances.RemoveAll(i => i.Entity == entity);
+    public static void EntityDestroyed(ulong entity)
+    {
+        foreach (Instance inst in InstancesOn(entity))
+        {
+            Switch(inst, false);
+            if (inst.WasEnabled && !inst.Failed) Run(inst, static s => s.OnDestroy());
+            s_instances.Remove(inst);
+        }
+    }
 
     /// <summary>Every script goes (Stop).</summary>
     [UnmanagedCallersOnly(EntryPoint = "ayana_destroy_all")]
@@ -386,7 +434,11 @@ public static unsafe class GameScripts
                 }
                 script.Attach(new Entity(old.Entity));
                 Restore(script, fields);
-                s_instances.Add(new Instance { Script = script, Entity = old.Entity, Started = old.Started });
+                s_instances.Add(new Instance
+                {
+                    Script = script, Entity = old.Entity, Started = old.Started, Enabled = old.Enabled,
+                    WasEnabled = old.WasEnabled,
+                });
                 ++kept;
             }
             return Text($"reloaded {kept} {dropped}\n" + Describe());

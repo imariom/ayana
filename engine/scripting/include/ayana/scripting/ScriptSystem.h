@@ -28,9 +28,10 @@ struct Context;
 // Runs Luau scripts against a scene (docs/SCRIPTING.md has the Lua API).
 //
 // One Luau VM per system. Every LuaScript component gets its own sandboxed
-// thread, so a script's globals belong to its entity. Callbacks: on_start(self),
-// on_update(self, dt), on_trigger_enter/exit(self, other) and
-// on_collision_enter/exit(self, other). A script that raises an error is
+// thread, so a script's globals belong to its entity. Callbacks (D-094):
+// on_enable, on_start, on_fixed_update(step), on_update(dt), on_late_update(dt),
+// on_disable, on_destroy, on_trigger_enter/exit(other) and
+// on_collision_enter/exit(other); each gets `self` first. A script that raises an error is
 // paused (logged once) until its file changes. Each call has a 1 s budget so
 // an endless loop can't freeze the editor.
 class ScriptSystem {
@@ -42,7 +43,11 @@ public:
         enum class PhysicsEvent : u8 { TriggerEnter, TriggerExit, CollisionEnter, CollisionExit };
         virtual ~Listener() = default;
         virtual void scriptsStarted() {}  // after the Lua scripts' on_start (startScripts)
+        // Make the instances match the scene: create, enable, start, disable and remove (D-094).
+        virtual void sync() {}
         virtual void update(float /*dt*/) {} // after the Lua scripts' on_update, before destroyed objects go
+        virtual void fixedUpdate(float /*step*/) {}
+        virtual void lateUpdate(float /*dt*/) {}
         virtual void spawned(const std::vector<scene::EntityId>& /*created*/) {} // scene.spawn copies
         virtual void destroying(scene::EntityId /*e*/) {} // each object (and descendant) about to be destroyed
         virtual void physicsEvent(scene::EntityId /*self*/, scene::EntityId /*other*/, PhysicsEvent /*kind*/) {}
@@ -70,8 +75,15 @@ public:
     // Starts Audio Sources marked "play on start", loads every enabled
     // LuaScript in the scene and calls on_start.
     void startScripts();
-    // Calls on_update on every script, then applies destroy() requests.
+    // One frame of a running game, in order: sync, on_update, then each physics step with on_fixed_update before
+    // it, trigger / collision callbacks, on_late_update, and the game.restart() request.
+    void runFrame(float dt, scene::PhysicsSystem2D& physics);
+    // The parts of a frame (runFrame calls them; tests may call them alone).
+    void sync(); // scripts match the scene: new ones start, switched off ones are disabled, removed ones destroyed
+    // sync(), then on_update on every script, then destroy() requests.
     void update(float dt);
+    void fixedUpdate(float step);
+    void lateUpdate(float dt);
     // Calls trigger / collision callbacks for the last physics step.
     void dispatchPhysicsEvents();
     // What a reload did: how many objects run the file, and the errors it raised (compile errors, and

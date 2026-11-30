@@ -219,11 +219,8 @@ int main(int argc, char** argv) {
 
         const bool flying = fly.update(camera, input, dt, true);
         window->setRelativeMouseMode(flying);
-        scripts.update(dt);
-        scene.update(dt);
-        physics.step(scene, dt);
-        scripts.dispatchPhysicsEvents();
-        scripts.processRequests();
+        scripts.runFrame(dt, physics);
+        scene.update(dt, true); // sprite clocks, rotators and particles
         if (restart) { // game.restart(): reload the start scene
             restart = false;
             csharp.detach();
