@@ -7,6 +7,7 @@
 
 #include <ayana/shaders/grid.h>
 #include <ayana/shaders/grid2d.h>
+#include <ayana/shaders/light2d.h>
 #include <ayana/shaders/mesh_pbr.h>
 #include <ayana/shaders/sky.h>
 #include <ayana/shaders/sprite.h>
@@ -30,7 +31,7 @@ struct alignas(16) FrameUniforms {
 };
 struct alignas(16) SpriteFrameUniforms {
     mat4 viewProj;
-    vec4 params; // x = alpha cutoff, y = index of the batch's first sprite
+    vec4 params; // x = alpha cutoff, y = index of the batch's first sprite, zw = 1 / target size
 };
 struct alignas(16) Grid2DUniforms {
     mat4 invViewProj;
@@ -182,7 +183,7 @@ bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
 
     const auto spriteVs = loadShader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Vertex, "vsMain", "sprite.vs");
     const auto spriteFs = loadShader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Fragment, "fsMain", "sprite.fs");
-    const rhi::DescriptorSetLayoutHandle spriteLayouts[] = {m_spriteLayout, m_tonemapLayout};
+    const rhi::DescriptorSetLayoutHandle spriteLayouts[] = {m_spriteLayout, m_tonemapLayout, m_tonemapLayout};
     // Additive: add the sprite's color, weighted by its alpha, and leave the target's alpha alone.
     const rhi::BlendState additiveBlend[] = {{.enable = true,
                                               .srcColor = rhi::BlendFactor::SrcAlpha,
@@ -210,6 +211,35 @@ bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
     spriteDesc.debugName = "Sprites2D";
     m_spritePipelines2D[0] = device.createGraphicsPipeline(spriteDesc);
 
+    // 2D lights: added into the light buffer.
+    const std::array<u8, 4> whitePixel = {255, 255, 255, 255};
+    m_white = device.createTexture({.width = 1,
+                                    .height = 1,
+                                    .format = rhi::Format::RGBA8Unorm,
+                                    .usage = rhi::TextureUsage::Sampled,
+                                    .initialData = whitePixel.data(),
+                                    .debugName = "White"});
+    m_whiteSet = device.createDescriptorSet(m_tonemapLayout);
+    const rhi::DescriptorWrite whiteWrites[] = {{.binding = 0, .texture = m_white},
+                                                {.binding = 1, .sampler = m_linearClamp}};
+    device.updateDescriptorSet(m_whiteSet, whiteWrites);
+
+    const auto lightVs = loadShader(shaders::light2d::metalCode(), shaders::light2d::spirvCode(), ShaderStage::Vertex, "vsMain", "light2d.vs");
+    const auto lightFs = loadShader(shaders::light2d::metalCode(), shaders::light2d::spirvCode(), ShaderStage::Fragment, "fsMain", "light2d.fs");
+    const rhi::BlendState sumBlend[] = {{.enable = true,
+                                         .srcColor = rhi::BlendFactor::One,
+                                         .dstColor = rhi::BlendFactor::One,
+                                         .srcAlpha = rhi::BlendFactor::Zero,
+                                         .dstAlpha = rhi::BlendFactor::One}};
+    const rhi::DescriptorSetLayoutHandle lightLayouts[] = {m_spriteLayout};
+    m_lightPipeline = device.createGraphicsPipeline({.vertexShader = lightVs,
+                                                     .fragmentShader = lightFs,
+                                                     .setLayouts = lightLayouts,
+                                                     .cullMode = rhi::CullMode::None,
+                                                     .colorFormats = hdrFormats,
+                                                     .blend = sumBlend,
+                                                     .debugName = "Lights2D"});
+
     const auto grid2DVs = loadShader(shaders::grid2d::metalCode(), shaders::grid2d::spirvCode(), ShaderStage::Vertex, "vsMain", "grid2d.vs");
     const auto grid2DFs = loadShader(shaders::grid2d::metalCode(), shaders::grid2d::spirvCode(), ShaderStage::Fragment, "fsMain", "grid2d.fs");
     m_grid2DPipeline = device.createGraphicsPipeline({.vertexShader = grid2DVs,
@@ -235,7 +265,7 @@ bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
 
     const bool ok = m_skyPipeline && m_meshPipeline && m_gridPipeline && m_tonemapPipeline && m_passthroughPipeline &&
                     m_spritePipelines3D[0] && m_spritePipelines3D[1] && m_spritePipelines2D[0] &&
-                    m_spritePipelines2D[1] && m_grid2DPipeline;
+                    m_spritePipelines2D[1] && m_lightPipeline && m_grid2DPipeline;
     if (!ok) log::error("Renderer: failed to create pipelines");
     return ok;
 }
@@ -248,9 +278,16 @@ void Renderer::shutdown() {
     if (m_hdr) d.destroy(m_hdr);
     if (m_depth) d.destroy(m_depth);
     if (m_tonemapSet) d.destroy(m_tonemapSet);
+    if (m_light) d.destroy(m_light);
+    if (m_lightSet) d.destroy(m_lightSet);
+    m_light = {};
+    m_lightSet = {};
+    m_lightWidth = m_lightHeight = 0;
+    d.destroy(m_whiteSet);
+    d.destroy(m_white);
     for (auto p : {m_skyPipeline, m_meshPipeline, m_gridPipeline, m_tonemapPipeline, m_passthroughPipeline,
                    m_spritePipelines3D[0], m_spritePipelines3D[1], m_spritePipelines2D[0], m_spritePipelines2D[1],
-                   m_grid2DPipeline})
+                   m_lightPipeline, m_grid2DPipeline})
         if (p) d.destroy(p);
     for (auto& [key, set] : m_spriteSets) d.destroy(set);
     m_spriteSets.clear();
@@ -310,7 +347,7 @@ std::pair<u32, u32> Renderer::pipelineStatus() const {
     const rhi::PipelineHandle all[] = {m_skyPipeline,          m_meshPipeline,         m_gridPipeline,
                                        m_tonemapPipeline,      m_passthroughPipeline,  m_spritePipelines3D[0],
                                        m_spritePipelines3D[1], m_spritePipelines2D[0], m_spritePipelines2D[1],
-                                       m_grid2DPipeline};
+                                       m_lightPipeline,        m_grid2DPipeline};
     u32 ready = 0;
     for (const rhi::PipelineHandle& p : all) ready += p ? 1u : 0u;
     return {ready, static_cast<u32>(std::size(all))};
@@ -391,7 +428,7 @@ void Renderer::render(rhi::CommandList& cmd, const RenderWorld& world, const Cam
             m_stats.triangles += gm->indexCount / 3;
         }
 
-        if (!world.sprites.empty()) drawSprites(cmd, world.sprites, fu.viewProj, m_spritePipelines3D);
+        if (!world.sprites.empty()) drawSprites(cmd, world.sprites, fu.viewProj, m_spritePipelines3D, m_whiteSet);
 
         if (world.drawGrid) {
             offsets[1] = frameAlloc.offset;
@@ -448,24 +485,18 @@ void Renderer::releaseStaleSpriteSets() {
 }
 
 void Renderer::drawSprites(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites, const mat4& viewProj,
-                           const SpritePipelines& pipelines) {
+                           const SpritePipelines& pipelines, rhi::DescriptorSetHandle light) {
     const std::vector<SpriteBatch> batches = buildSpriteBatches(sprites, m_spriteOrder);
     if (batches.empty()) return;
     releaseStaleSpriteSets();
 
-    const u64 frame = m_device->frameNumber();
-    if (frame != m_instanceFrame) {
-        m_instanceFrame = frame;
-        m_instanceHead = 0;
-    }
-    const u32 room = kSpritesPerFrame - m_instanceHead;
-    const auto count = static_cast<u32>(std::min<usize>(m_spriteOrder.size(), room));
+    auto count = static_cast<u32>(m_spriteOrder.size());
+    void* cpu = nullptr;
+    const u32 regionFirst = allocInstances(count, cpu);
     if (count < m_spriteOrder.size()) log::warn("Sprite budget exceeded: drawing {} of {}", count, m_spriteOrder.size());
     if (count == 0) return;
 
-    const u64 base = u64{m_device->frameIndex()} * kSpritesPerFrame * kSpriteInstanceBytes +
-                     u64{m_instanceHead} * kSpriteInstanceBytes;
-    auto* out = reinterpret_cast<SpriteInstance*>(m_instanceCpu + base);
+    auto* out = static_cast<SpriteInstance*>(cpu);
     for (u32 i = 0; i < count; ++i) {
         const SpriteDraw& s = sprites[m_spriteOrder[i]];
         out[i] = {{s.center.x, s.center.y},
@@ -476,9 +507,7 @@ void Renderer::drawSprites(rhi::CommandList& cmd, std::span<const SpriteDraw> sp
                   s.emissive,
                   0.0f};
     }
-    m_instanceHead += count;
     // One small uniform per batch carries the batch's first sprite index.
-    const u32 regionFirst = static_cast<u32>(base / kSpriteInstanceBytes);
     rhi::PipelineHandle bound;
     for (const SpriteBatch& b : batches) {
         if (b.first >= count) break;
@@ -488,16 +517,92 @@ void Renderer::drawSprites(rhi::CommandList& cmd, std::span<const SpriteDraw> sp
             bound = pipeline;
         }
         const u32 n = std::min(b.count, count - b.first);
-        SpriteFrameUniforms fu{viewProj, {0.01f, static_cast<float>(regionFirst + b.first), 0, 0}};
+        SpriteFrameUniforms fu{viewProj,
+                               {0.01f, static_cast<float>(regionFirst + b.first), 1.0f / static_cast<float>(m_width),
+                                1.0f / static_cast<float>(m_height)}};
         const UniformAlloc alloc = allocUniform(sizeof(fu));
         std::memcpy(alloc.cpu, &fu, sizeof(fu));
         const u32 offsets[1] = {alloc.offset};
         cmd.bindDescriptorSet(0, m_spriteSet, offsets);
         cmd.bindDescriptorSet(1, spriteSet(b.texture, b.filter));
+        cmd.bindDescriptorSet(2, light);
         cmd.draw(6, n, 0, 0);
         ++m_stats.drawCalls;
         m_stats.triangles += 2 * n;
     }
+}
+
+u32 Renderer::allocInstances(u32& count, void*& cpu) {
+    const u64 frame = m_device->frameNumber();
+    if (frame != m_instanceFrame) {
+        m_instanceFrame = frame;
+        m_instanceHead = 0;
+    }
+    count = std::min(count, kSpritesPerFrame - m_instanceHead);
+    const u32 first = m_device->frameIndex() * kSpritesPerFrame + m_instanceHead;
+    cpu = m_instanceCpu + u64{first} * kSpriteInstanceBytes;
+    m_instanceHead += count;
+    return first;
+}
+
+void Renderer::ensureLightTarget(u32 width, u32 height) {
+    const u32 w = std::max(1u, width / 2), h = std::max(1u, height / 2);
+    if (w == m_lightWidth && h == m_lightHeight && m_light) return;
+    rhi::Device& d = *m_device;
+    if (m_light) d.destroy(m_light);
+    if (m_lightSet) d.destroy(m_lightSet);
+    m_lightWidth = w;
+    m_lightHeight = h;
+    m_light = d.createTexture({.width = w,
+                               .height = h,
+                               .format = kHdrFormat,
+                               .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::Sampled,
+                               .debugName = "Light2D"});
+    m_lightSet = d.createDescriptorSet(m_tonemapLayout);
+    const rhi::DescriptorWrite writes[] = {{.binding = 0, .texture = m_light},
+                                           {.binding = 1, .sampler = m_linearClamp}};
+    d.updateDescriptorSet(m_lightSet, writes);
+}
+
+void Renderer::drawLights(rhi::CommandList& cmd, const RenderWorld& world, const mat4& viewProj) {
+    ensureLightTarget(m_width, m_height);
+    const rhi::TextureBarrier toTarget[] = {{m_light, rhi::ResourceState::Undefined, rhi::ResourceState::RenderTarget}};
+    cmd.barrier(toTarget);
+    const vec3 a = world.ambient2D;
+    const rhi::ColorAttachment color{m_light, rhi::LoadOp::Clear, rhi::StoreOp::Store, {a.x, a.y, a.z, 1}};
+    cmd.beginRenderPass({.colors = {&color, 1}, .depth = {}, .debugName = "Lights2D"});
+    cmd.setViewport({0, 0, static_cast<float>(m_lightWidth), static_cast<float>(m_lightHeight), 0, 1});
+    cmd.setScissor({0, 0, m_lightWidth, m_lightHeight});
+
+    auto count = static_cast<u32>(world.lights2D.size());
+    void* cpu = nullptr;
+    const u32 first = count > 0 ? allocInstances(count, cpu) : 0;
+    if (count > 0) {
+        auto* out = static_cast<SpriteInstance*>(cpu);
+        for (u32 i = 0; i < count; ++i) {
+            const Light2DDraw& l = world.lights2D[i];
+            out[i] = {{l.center.x, l.center.y},
+                      {l.radius * 2.0f, l.radius * 2.0f},
+                      {0.0f, 0.0f, 0.0f, 0.0f},
+                      {l.color.x, l.color.y, l.color.z, 1.0f},
+                      {l.falloff, 0.0f},
+                      0.0f,
+                      0.0f};
+        }
+        const SpriteFrameUniforms fu{viewProj, {0.0f, static_cast<float>(first), 0.0f, 0.0f}};
+        const UniformAlloc alloc = allocUniform(sizeof(fu));
+        std::memcpy(alloc.cpu, &fu, sizeof(fu));
+        const u32 offsets[1] = {alloc.offset};
+        cmd.setPipeline(m_lightPipeline);
+        cmd.bindDescriptorSet(0, m_spriteSet, offsets);
+        cmd.draw(6, count, 0, 0);
+        ++m_stats.drawCalls;
+        m_stats.triangles += 2 * count;
+    }
+    cmd.endRenderPass();
+    const rhi::TextureBarrier toRead[] = {
+        {m_light, rhi::ResourceState::RenderTarget, rhi::ResourceState::ShaderRead}};
+    cmd.barrier(toRead);
 }
 
 void Renderer::render2D(rhi::CommandList& cmd, const RenderWorld& world, const Camera2D& camera,
@@ -508,10 +613,14 @@ void Renderer::render2D(rhi::CommandList& cmd, const RenderWorld& world, const C
     m_stats = {};
     const mat4 viewProj = camera.viewProj(width, height, framebufferScale);
 
+    const bool lit = world.lit2D();
+    if (lit) drawLights(cmd, world, viewProj);
+
     const rhi::TextureBarrier toTarget[] = {{m_hdr, rhi::ResourceState::Undefined, rhi::ResourceState::RenderTarget},
                                             {m_depth, rhi::ResourceState::Undefined, rhi::ResourceState::DepthWrite}};
     cmd.barrier(toTarget);
-    const vec3 cc = world.clearColor;
+    // The empty background takes the ambient light too.
+    const vec3 cc = lit ? world.clearColor * world.ambient2D : world.clearColor;
     const rhi::ColorAttachment color{m_hdr, rhi::LoadOp::Clear, rhi::StoreOp::Store, {cc.x, cc.y, cc.z, 1}};
     cmd.beginRenderPass({.colors = {&color, 1},
                          .depth = {m_depth, rhi::LoadOp::Clear, rhi::StoreOp::DontCare, 0.0f},
@@ -519,7 +628,7 @@ void Renderer::render2D(rhi::CommandList& cmd, const RenderWorld& world, const C
     cmd.setViewport({0, 0, static_cast<float>(width), static_cast<float>(height), 0, 1});
     cmd.setScissor({0, 0, width, height});
 
-    drawSprites(cmd, world.sprites, viewProj, m_spritePipelines2D);
+    drawSprites(cmd, world.sprites, viewProj, m_spritePipelines2D, lit ? m_lightSet : m_whiteSet);
 
     if (world.drawGrid) {
         Grid2DUniforms gu{inverse(viewProj),

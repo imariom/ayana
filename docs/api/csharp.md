@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Scene](#scene)
-* [Components](#components): [AudioSource](#audiosource), [CSharpScript](#csharpscript), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [LuaScript](#luascript), [MeshRenderer](#meshrenderer), [NativeScript](#nativescript), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform)
+* [Components](#components): [AudioSource](#audiosource), [CSharpScript](#csharpscript), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [LuaScript](#luascript), [MeshRenderer](#meshrenderer), [NativeScript](#nativescript), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -84,7 +84,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`AudioSource?`, `CSharpScript?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `LuaScript?`, `MeshRenderer?`, `NativeScript?`, `RigidBody2D?`, `Rotator?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`
+`AudioSource?`, `CSharpScript?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `LuaScript?`, `MeshRenderer?`, `NativeScript?`, `RigidBody2D?`, `Rotator?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`
 
 ## Audio
 
@@ -185,6 +185,7 @@ A game camera. Perspective cameras use the entity's transform; 2D cameras look d
 | `FovYDegrees` | `float` | get, set |  |
 | `NearPlane` | `float` | get, set |  |
 | `FarPlane` | `float` | get, set |  |
+| `AmbientColor` | `Vector3` | get, set | sRGB |
 
 ### Collider2D
 
@@ -222,6 +223,18 @@ Directional light; shines along the entity's local -Z axis.
 | `Enabled` | `bool` | get, set |  |
 | `Color` | `Vector3` | get, set |  |
 | `Intensity` | `float` | get, set |  |
+
+### Light2D
+
+A 2D point light (D-088). It lights sprites and tiles in the 2D view; emissive sprites ignore it.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Color` | `Vector3` | get, set | sRGB |
+| `Intensity` | `float` | get, set |  |
+| `Radius` | `float` | get, set |  |
+| `Falloff` | `float` | get, set |  |
 
 ### LuaScript
 

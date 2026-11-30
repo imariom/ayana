@@ -38,12 +38,28 @@ struct DirectionalLight {
     float intensity = 3.0f;
 };
 
+// A 2D point light (D-088). Position and radius in world units.
+struct Light2DDraw {
+    math::vec2 center{};
+    float radius = 4.0f;
+    float falloff = 2.0f;           // 1 = broad, higher = tighter around the center
+    math::vec3 color{1, 1, 1};      // linear, already multiplied by the intensity
+};
+
 // Everything the renderer needs for one view, produced by the scene each
 // frame. The renderer never sees scene/entity types (render sits below scene).
 struct RenderWorld {
     std::vector<DrawItem> draws;
     std::vector<SpriteDraw> sprites; // 2D sprites (also drawn as world-space quads in 3D)
     DirectionalLight sun;
+    // 2D lighting: every sprite's color is multiplied by ambient2D plus the lights at that pixel,
+    // unless the sprite is emissive. White ambient and no lights draw exactly as without lighting.
+    std::vector<Light2DDraw> lights2D;
+    math::vec3 ambient2D{1.0f, 1.0f, 1.0f}; // linear
+    bool lighting2D = true;                 // off: full brightness (the Scene view's toggle)
+    bool lit2D() const {
+        return lighting2D && (!lights2D.empty() || ambient2D.x != 1.0f || ambient2D.y != 1.0f || ambient2D.z != 1.0f);
+    }
     math::vec3 skyAmbient{0.22f, 0.28f, 0.38f};
     math::vec3 groundAmbient{0.10f, 0.09f, 0.08f};
     bool drawGrid = true;
@@ -56,6 +72,8 @@ struct RenderWorld {
     void clear() {
         draws.clear();
         sprites.clear();
+        lights2D.clear();
+        ambient2D = {1.0f, 1.0f, 1.0f};
     }
 };
 

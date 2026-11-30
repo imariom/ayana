@@ -103,6 +103,22 @@ struct CameraComponent {
     AYANA_FIELD(Min = 0.001)
     float nearPlane = 0.05f;
     float farPlane = 500.0f;
+    AYANA_FIELD(Color, Tooltip = "2D: the light everywhere without a Light 2D; white = unlit")
+    math::vec3 ambientColor{1.0f, 1.0f, 1.0f}; // sRGB
+};
+
+// A 2D point light (D-088). It lights sprites and tiles in the 2D view; emissive sprites ignore it.
+AYANA_COMPONENT(DisplayName = "Light 2D", Category = "Rendering", Icon = "lightbulb")
+struct Light2D {
+    bool enabled = true;
+    AYANA_FIELD(Color)
+    math::vec3 color{1.0f, 0.72f, 0.4f}; // sRGB
+    AYANA_FIELD(Min = 0, Max = 16, Step = 0.05)
+    float intensity = 1.0f;
+    AYANA_FIELD(Min = 0, Step = 0.1, Tooltip = "World units")
+    float radius = 4.0f;
+    AYANA_FIELD(Min = 0.25, Max = 8, Step = 0.05, Tooltip = "1 is broad; higher keeps the light near the center")
+    float falloff = 2.0f;
 };
 
 // A 2D sprite drawn from a texture asset. The texture is a sprite sheet of

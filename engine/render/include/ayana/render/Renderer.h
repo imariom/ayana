@@ -53,7 +53,12 @@ private:
     // One pipeline per blend mode, indexed by SpriteBlend.
     using SpritePipelines = std::array<rhi::PipelineHandle, 2>;
     void drawSprites(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites, const math::mat4& viewProj,
-                     const SpritePipelines& pipelines);
+                     const SpritePipelines& pipelines, rhi::DescriptorSetHandle light);
+    // Space in this frame's instance ring: `count` is lowered to what fits. Returns the first instance's index.
+    u32 allocInstances(u32& count, void*& cpu);
+    void ensureLightTarget(u32 width, u32 height);
+    // Fills the light buffer for a 2D view.
+    void drawLights(rhi::CommandList& cmd, const RenderWorld& world, const math::mat4& viewProj);
     rhi::DescriptorSetHandle spriteSet(rhi::TextureHandle texture, SpriteFilter filter);
     void releaseStaleSpriteSets();
     void resolve(rhi::CommandList& cmd, rhi::TextureHandle target, u32 width, u32 height, rhi::PipelineHandle pipeline);
@@ -97,6 +102,15 @@ private:
     u32 m_instanceHead = 0;
     std::unordered_map<u64, rhi::DescriptorSetHandle> m_spriteSets; // (texture, filter) -> set
     std::vector<u32> m_spriteOrder;
+
+    // 2D lighting (D-088): a half-resolution HDR buffer; sprites multiply by it. The white texture stands
+    // in when a view is unlit, which leaves colors exactly as they were.
+    rhi::PipelineHandle m_lightPipeline;
+    rhi::TextureHandle m_light;
+    rhi::DescriptorSetHandle m_lightSet;
+    u32 m_lightWidth = 0, m_lightHeight = 0;
+    rhi::TextureHandle m_white;
+    rhi::DescriptorSetHandle m_whiteSet;
 
     rhi::TextureHandle m_hdr;
     rhi::TextureHandle m_depth;

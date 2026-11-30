@@ -268,7 +268,7 @@ bool assetField(EditorContext& ctx, const char* label, std::string& path, assets
 
 const char* iconByName(std::string_view name) {
     static constexpr std::pair<std::string_view, const char*> kIcons[] = {
-        {"box", icons::kBox},         {"sun", icons::kSun},           {"video", icons::kVideo},
+        {"box", icons::kBox},         {"sun", icons::kSun},           {"video", icons::kVideo}, {"lightbulb", icons::kLightbulb},
         {"square", icons::kSquare},   {"activity", icons::kActivity}, {"shield", icons::kShield},
         {"volume", icons::kVolume},   {"file-code", icons::kFileCode}, {"grid-2x2", icons::kGrid2x2},
         {"move", icons::kMove},       {"rotate-cw", icons::kRotateCw}, {"camera", icons::kCamera},

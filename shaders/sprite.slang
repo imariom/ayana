@@ -5,7 +5,7 @@ import common;
 
 struct SpriteFrame {
     float4x4 viewProj;
-    float4 params; // x = alpha cutoff, y = index of this batch's first sprite in `sprites`
+    float4 params; // x = alpha cutoff, y = index of this batch's first sprite in `sprites`, zw = 1 / target size
 };
 
 // One sprite (64 bytes, mirrors SpriteInstance in Renderer.cpp).
@@ -26,11 +26,15 @@ struct SpriteData {
 [[vk::binding(1, 0)]] StructuredBuffer<SpriteData> sprites;
 [[vk::binding(0, 1)]] Texture2D spriteTexture;
 [[vk::binding(1, 1)]] SamplerState spriteSampler;
+// 2D lighting: the light buffer for this view, or 1x1 white when it's unlit.
+[[vk::binding(0, 2)]] Texture2D lightTexture;
+[[vk::binding(1, 2)]] SamplerState lightSampler;
 
 struct VSOut {
     float4 position : SV_Position;
     float2 uv : TEXCOORD0;
     float4 color : COLOR;
+    nointerpolation float emissive : TEXCOORD1;
 };
 
 [shader("vertex")]
@@ -47,6 +51,7 @@ VSOut vsMain(uint vid : SV_VertexID, uint iid : SV_InstanceID) {
     // Texture v grows downward; quad y grows upward.
     o.uv = float2(lerp(inst.uvRect.x, inst.uvRect.z, c.x), lerp(inst.uvRect.w, inst.uvRect.y, c.y));
     o.color = inst.color;
+    o.emissive = inst.emissive;
     return o;
 }
 
@@ -55,5 +60,7 @@ float4 fsMain(VSOut i) : SV_Target {
     float4 texel = spriteTexture.Sample(spriteSampler, i.uv) * i.color;
     if (texel.a <= frame.params.x)
         discard;
+    const float3 light = lightTexture.SampleLevel(lightSampler, i.position.xy * frame.params.zw, 0.0).rgb;
+    texel.rgb *= lerp(light, float3(1.0), i.emissive);
     return texel;
 }

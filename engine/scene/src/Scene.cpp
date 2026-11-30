@@ -274,6 +274,7 @@ void Scene::update(float dt, bool simulate) {
 void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* textures, render::ModelCache* models) const {
     out.clear();
     bool haveSun = false;
+    bool haveAmbient = false;
     for (const EntityId id : all()) {
         if (!isActiveInHierarchy(id)) continue;
         const SpriteRenderer* sprite = get<SpriteRenderer>(id);
@@ -349,6 +350,19 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     });
                 }
             }
+        }
+        // The ambient light comes from the 2D game camera (the first one, as in mainCamera2D), so the Scene
+        // view shows the same night.
+        if (const CameraComponent* cam = get<CameraComponent>(id);
+            !haveAmbient && cam && cam->enabled && cam->mode == CameraComponent::Mode::Orthographic2D) {
+            out.ambient2D = {srgbToLinear(cam->ambientColor.x), srgbToLinear(cam->ambientColor.y),
+                             srgbToLinear(cam->ambientColor.z)};
+            haveAmbient = true;
+        }
+        if (const Light2D* l = get<Light2D>(id); l && l->enabled && l->radius > 0.0f && l->intensity > 0.0f) {
+            const mat4 w = worldMatrix(id);
+            const vec3 color{srgbToLinear(l->color.x), srgbToLinear(l->color.y), srgbToLinear(l->color.z)};
+            out.lights2D.push_back({{w.cols[3].x, w.cols[3].y}, l->radius, l->falloff, color * l->intensity});
         }
         const Light* light = get<Light>(id);
         if (light && light->enabled && !haveSun) {

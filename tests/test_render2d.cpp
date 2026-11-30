@@ -93,6 +93,7 @@ TEST_CASE("view-projection puts the camera position at the view center") {
 
 #include <ayana/shaders/grid.h>
 #include <ayana/shaders/grid2d.h>
+#include <ayana/shaders/light2d.h>
 #include <ayana/shaders/mesh_pbr.h>
 #include <ayana/shaders/sky.h>
 #include <ayana/shaders/sprite.h>
@@ -108,6 +109,7 @@ TEST_CASE("every shader is embedded as Metal source and as SPIR-V") {
     namespace sh = ayana::shaders;
     for (auto [metal, spirv] : {std::pair{sh::grid::metalCode(), sh::grid::spirvCode()},
                                 std::pair{sh::grid2d::metalCode(), sh::grid2d::spirvCode()},
+                                std::pair{sh::light2d::metalCode(), sh::light2d::spirvCode()},
                                 std::pair{sh::mesh_pbr::metalCode(), sh::mesh_pbr::spirvCode()},
                                 std::pair{sh::sky::metalCode(), sh::sky::spirvCode()},
                                 std::pair{sh::sprite::metalCode(), sh::sprite::spirvCode()},

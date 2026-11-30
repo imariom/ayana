@@ -153,6 +153,54 @@ TEST_CASE("additive sprites add their color; alpha sprites cover") {
     gpu.device->destroy(red);
 }
 
+TEST_CASE("2D lighting: ambient darkens, lights add, emissive ignores it") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    const rhi::TextureHandle white = solidTexture(*gpu.device, 255, 255, 255);
+    render::Camera2D cam;
+    cam.pixelPerfect = false;
+    cam.zoom = 10.0f; // 160 x 80 pixels: x -8..8
+    render::RenderWorld world;
+    world.drawGrid = false;
+    world.clearColor = {0.0f, 0.0f, 0.0f};
+    // A white strip across the view, and an emissive square above its dark end.
+    world.sprites.push_back({.texture = white, .center = {0, 0}, .size = {16, 2}});
+    world.sprites.push_back({.texture = white, .center = {6, 2.5f}, .size = {2, 2}, .emissive = 1.0f});
+
+    // Unlit: white ambient and no lights are exactly the old output.
+    CHECK_FALSE(world.lit2D());
+    auto px = render2D(gpu, world, cam, 160, 80);
+    CHECK(rgbAt(px, 160, 40, 40) == RGB{255, 255, 255});
+
+    // Dim ambient (linear 0.25 encodes to sRGB 137) and a red light of radius 3 at x = -4.
+    world.ambient2D = {0.25f, 0.25f, 0.25f};
+    world.lights2D.push_back({.center = {-4, 0}, .radius = 3.0f, .falloff = 1.0f, .color = {1, 0, 0}});
+    px = render2D(gpu, world, cam, 160, 80);
+    const RGB center = rgbAt(px, 160, 40, 40), outside = rgbAt(px, 160, 120, 40);
+    CHECK(center[0] == 255);
+    CHECK(center[1] >= 136);
+    CHECK(center[1] <= 138);
+    for (const u8 channel : outside) {
+        CHECK(channel >= 136);
+        CHECK(channel <= 138);
+    }
+    // Part-way to the edge the red is between the two.
+    CHECK(rgbAt(px, 160, 60, 40)[0] > outside[0]);
+    CHECK(rgbAt(px, 160, 60, 40)[0] < 255);
+    CHECK(rgbAt(px, 160, 140, 15) == RGB{255, 255, 255}); // emissive
+
+    // The light sits at the same place after a resize (a new light buffer).
+    px = render2D(gpu, world, cam, 320, 160); // x -16..16 now
+    CHECK(rgbAt(px, 320, 120, 80)[0] == 255);
+    CHECK(rgbAt(px, 320, 220, 80)[0] <= 138);
+
+    // The editor's toggle shows full brightness.
+    world.lighting2D = false;
+    px = render2D(gpu, world, cam, 160, 80);
+    CHECK(rgbAt(px, 160, 120, 40) == RGB{255, 255, 255});
+    gpu.device->destroy(white);
+}
+
 TEST_CASE("copyBufferToTexture updates a region of a texture") {
     Gpu gpu;
     REQUIRE(gpu.ok);
