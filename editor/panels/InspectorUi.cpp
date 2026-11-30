@@ -520,5 +520,115 @@ void uiScriptAccess(EditorContext& ctx, scene::EntityId id) {
     ImGui::Dummy({0, 0});
 }
 
+void uiButtonSection(EditorContext& ctx, const reflect::TypeInfo& type, scene::UiButton& button, const FieldChanged& changed) {
+    const ThemeMetrics& m = metrics();
+    const auto field = [&](const char* name, const char* label) {
+        const reflect::FieldInfo* f = type.field(name);
+        if (!f) return false;
+        const bool did = drawField(ctx, *f, *f->type, f->get(&button), label);
+        if (did && changed) changed(*f);
+        return did;
+    };
+    field("transition", "Transition");
+    static int tab = 0;
+    static constexpr const char* kTabs[] = {"Normal", "Hover", "Pressed", "Focused", "Disabled"};
+    ImGui::Dummy({0, 2.0f});
+    const float w = ImGui::GetContentRegionAvail().x;
+    ui::segmented("##stateTabs", kTabs, tab, m.inputHeight, w / 5.0f, m.fontUi);
+    ImGui::Dummy({0, 2.0f});
+    static constexpr const char* kTint[] = {"normalColor", "hoverColor", "pressedColor", "focusedColor", "disabledColor"};
+    static constexpr const char* kImage[] = {nullptr, "hoverImage", "pressedImage", "focusedImage", "disabledImage"};
+    static constexpr const char* kText[] = {"normalText", "hoverText", "pressedText", "focusedText", "disabledText"};
+    static constexpr const char* kScale[] = {"normalScale", "hoverScale", "pressedScale", "focusedScale", "disabledScale"};
+    static constexpr const char* kSound[] = {nullptr, "hoverSound", "pressedSound", "focusedSound", nullptr};
+    ImGui::PushID(tab);
+    if (button.transition == scene::UiTransition::Tint) field(kTint[tab], "Tint");
+    else if (kImage[tab]) field(kImage[tab], "Image");
+    else {
+        propertyLabel("Image");
+        ui::text("The Image's own sprite", fonts().regular, m.fontUi, colors().textMuted.u32());
+    }
+    field(kText[tab], "Text color");
+    // Scale, and over how long (shared by the states).
+    {
+        propertyLabel("Scale", "The button's size in this state (from its centre, with everything on it)");
+        const reflect::FieldInfo* f = type.field(kScale[tab]);
+        float* v = static_cast<float*>(f->get(&button));
+        const float half = (ImGui::GetContentRegionAvail().x - 46.0f) * 0.5f;
+        FieldStyle fs;
+        ImGui::SetNextItemWidth(half);
+        if (ImGui::DragFloat("##scale", v, 0.005f, 0.1f, 4.0f, "%.2f")) {
+            if (changed) changed(*f);
+            ctx.commands->markEdit();
+        }
+        ImGui::SameLine(0.0f, 8.0f);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("over");
+        ImGui::SameLine(0.0f, 8.0f);
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+        if (ImGui::DragFloat("##time", &button.scaleTime, 0.005f, 0.0f, 2.0f, "%.2f s")) {
+            if (const reflect::FieldInfo* t = type.field("scaleTime"); t && changed) changed(*t);
+            ctx.commands->markEdit();
+        }
+    }
+    if (kSound[tab]) field(kSound[tab], "Sound");
+    ImGui::PopID();
+}
+
+namespace {
+// Elements switched to Explicit before any neighbour is named (otherwise they'd read as Automatic).
+bool& explicitChosen(scene::EntityId id) {
+    static std::unordered_map<u64, bool> chosen;
+    return chosen[id.bits()];
+}
+} // namespace
+
+void uiNavigationSection(EditorContext& ctx, scene::EntityId id) {
+    scene::Scene& s = *ctx.scene;
+    const ThemeColors& c = colors();
+    static bool open = true;
+    if (!componentHeader("##navigation", open, nullptr, icons::kMove, c.iconDefault.u32(), "Navigation", nullptr, 0, nullptr)) return;
+    const reflect::TypeInfo* navType = reflect::registry().find(reflect::typeId<scene::UiNavigation>());
+    scene::UiNavigation* nav = s.get<scene::UiNavigation>(id);
+    const bool hasExplicit = nav && (nav->up != ecs::Entity{} || nav->down != ecs::Entity{} || nav->left != ecs::Entity{} ||
+                                     nav->right != ecs::Entity{});
+    int mode = nav && nav->skip ? 2 : hasExplicit || (nav && explicitChosen(id)) ? 1 : 0;
+    static constexpr const char* kModes[] = {"Automatic", "Explicit", "Skip"};
+    propertyLabel("Mode", "Automatic: the nearest element each way. Explicit: the ones named here. Skip: never focused");
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+    if (ImGui::BeginCombo("##navMode", kModes[mode])) {
+        for (int i = 0; i < 3; ++i)
+            if (ImGui::Selectable(kModes[i], mode == i) && i != mode) {
+                if (i == 0) {
+                    s.remove<scene::UiNavigation>(id);
+                } else {
+                    scene::UiNavigation& n = s.has<scene::UiNavigation>(id) ? *s.get<scene::UiNavigation>(id) : s.set<scene::UiNavigation>(id);
+                    n.skip = i == 2;
+                    if (i == 1) explicitChosen(id) = true;
+                }
+                ctx.commands->markEdit("Navigation");
+                mode = i;
+            }
+        ImGui::EndCombo();
+    }
+    nav = s.get<scene::UiNavigation>(id);
+    if (mode == 1 && nav && navType)
+        for (const char* name : {"up", "down", "left", "right"})
+            if (const reflect::FieldInfo* f = navType->field(name)) {
+                std::string label(f->displayName);
+                if (drawField(ctx, *f, *f->type, f->get(nav), label.c_str())) ctx.commands->markEdit("Navigation");
+            }
+    // First Focus: the canvas's first selected element (focused when the canvas shows).
+    const scene::EntityId canvas = scene::canvasOf(s, id);
+    if (scene::UiCanvas* cv = canvas != scene::kNoEntity ? s.get<scene::UiCanvas>(canvas) : nullptr) {
+        propertyLabel("First focus", "Focused for the keyboard and gamepad when the canvas shows (a menu's first button)");
+        bool first = cv->firstSelected == id;
+        if (ui::checkbox("##firstFocus", first)) {
+            cv->firstSelected = first ? id : scene::kNoEntity;
+            ctx.commands->markEdit("First Focus");
+        }
+    }
+}
+
 } // namespace ayana::editor::inspector
 

@@ -151,6 +151,7 @@ struct EditorContext {
     u32 uiWidth = 0, uiHeight = 0;
     bool uiVisible = false; // reset every frame; set while the designer's tab is shown
     scene::EntityId uiCanvas = scene::kNoEntity;
+    int uiForceState = -1; // the UI Designer's State preview: every button drawn in this state (polish 3.16)
     bool flying = false;
     bool playing = false;   // Play mode: scene copied, physics running; Stop restores the copy
     bool paused = false;

@@ -51,6 +51,7 @@ struct ThemeColors {
     // Status
     Color statusOk, statusWarning, statusWarningRowBg, statusError, statusInfo, statusInfoText;
     Color playTint, playBanner, playChrome;
+    Color uiNavArrow; // the UI Designer's keyboard and gamepad navigation arrows (polish 3.16)
     // Window buttons drawn by the editor (custom chrome on Windows / Linux)
     Color windowCloseHover, windowCloseHoverText;
     // Axes & gizmos

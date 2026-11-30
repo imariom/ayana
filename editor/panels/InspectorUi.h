@@ -36,6 +36,12 @@ void uiImageBorders(EditorContext& ctx, scene::UiImage& image, const std::vector
 // `fontsButton` draws the font picker's button, under the Font row.
 void uiTextSection(EditorContext& ctx, const reflect::TypeInfo& type, scene::UiText& text, const FieldChanged& changed,
                    const std::function<void()>& fontsButton);
+// The Button section as drawn (polish 3.16, mockup 11): Transition, then tabs for the five states with each
+// one's tint (or image), text color, scale with the time it takes, and sound.
+void uiButtonSection(EditorContext& ctx, const reflect::TypeInfo& type, scene::UiButton& button, const FieldChanged& changed);
+// The Navigation section for a selectable element: Automatic, Explicit (its neighbours) or Skip, and First Focus
+// (its canvas's first selected element).
+void uiNavigationSection(EditorContext& ctx, scene::EntityId id);
 // Script access: the lines that reach this element from C# and Lua (mockup 09).
 void uiScriptAccess(EditorContext& ctx, scene::EntityId id);
 

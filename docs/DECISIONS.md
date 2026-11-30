@@ -2391,3 +2391,22 @@ editor limits what they cost.
 * **Script access** closes a UI element's Inspector: the C# and Lua lines that reach its main value (a text's
   text, a bar's value, a toggle's state ...), with a copy button.
 * A text input's own text is never shortened or shrunk (the field scrolls instead).
+
+## D-116 Button states as drawn; navigation in the editor (2026-11-30, polish 3.16)
+
+* **Each button state has a look, a text color, a scale and a sound** (mockup 11). Text color multiplies the color
+  of every text on the button; the scale grows or shrinks the button and everything on it from its centre, easing
+  to the new state's scale over **Scale Time** (0.08 s by default); Hover, Pressed and Focused can each play a
+  sound when the button enters them (through the game's audio, like scripts' sounds). Defaults change nothing, so
+  existing buttons look the same.
+* **The Inspector's Button section** shows Transition, then tabs for Normal, Hover, Pressed, Focused and Disabled,
+  each with Tint (or Image), Text color, Scale "over" the time, and Sound.
+* **The UI Designer's State preview** (toolbar) draws every button in one state, so each look can be judged
+  without hovering or pressing; Live is the default.
+* **Navigation:** a Navigation section for buttons (and the controls built on them): **Automatic** (the nearest
+  each way), **Explicit** (Up, Down, Left, Right named) or **Skip**, and **First focus** (the canvas's first
+  selected element). Selecting a button draws the **navigation arrows** on the canvas: curved ones for Down,
+  straight ones for Right along a row, for the selected element's siblings (one menu) or, on a crowded canvas,
+  only the selected element's own. The arrow color is a theme token (`uiNavArrow`).
+* **Fit Content fix found here:** a row or column whose children stretch across it no longer fits its cross axis
+  to them (it collapsed Emberwood's pause menu to nothing: the playtest now checks the button's width).

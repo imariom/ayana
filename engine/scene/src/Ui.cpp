@@ -161,6 +161,13 @@ bool editText(UiTextInput& in, const UiInput::Edit& k, UiFrame& out) {
     return changed;
 }
 
+// Whether Fit Content sizes this axis: not the cross axis of a row or column whose children stretch across it
+// (they take its size; fitting it to theirs would shrink both to nothing).
+bool fitsAxis(const UiLayout& l, int axis) {
+    if (l.mode == UiLayoutMode::Grid || l.align != UiAlign::Stretch) return true;
+    return axis == (l.mode == UiLayoutMode::Row ? 0 : 1);
+}
+
 // The size an element asks its parent's layout for: its own, or with Fit Content what its children take (on the
 // axes its anchors don't stretch), all the way down (D-106, fixed in 3.11).
 vec2 ownSize(const Scene& scene, EntityId e) {
@@ -173,7 +180,7 @@ vec2 ownSize(const Scene& scene, EntityId e) {
     const vec2 content = layoutContentSize(*l, sizes);
     vec2 out = r.size;
     for (int axis = 0; axis < 2; ++axis)
-        if (std::abs(r.anchorMax[axis] - r.anchorMin[axis]) <= 1e-6f) out[axis] = content[axis];
+        if (std::abs(r.anchorMax[axis] - r.anchorMin[axis]) <= 1e-6f && fitsAxis(*l, axis)) out[axis] = content[axis];
     return out;
 }
 
@@ -232,6 +239,7 @@ struct Drawer {
     render::TextureCache* textures;
     render::FontCache* fonts;
     vec4 clip{0, 0, -1, -1}; // the scroll views' (D-110)
+    int forceState = -1;     // the UI Designer's State preview
 
     void quad(rhi::TextureHandle texture, vec4 rect, vec4 uv, vec4 color, render::SpriteFilter filter) {
         if (rect.z <= 0.0f || rect.w <= 0.0f || color.w <= 0.0f) return;
@@ -245,7 +253,7 @@ struct Drawer {
         std::string_view path = img.texture;
         vec4 tint{1.0f, 1.0f, 1.0f, 1.0f};
         if (button) {
-            const int state = buttonState(*button);
+            const int state = forceState >= 0 && button->enabled ? forceState : buttonState(*button);
             if (button->transition == UiTransition::Tint) {
                 const vec4 colors[5] = {button->normalColor, button->hoverColor, button->pressedColor, button->focusedColor,
                                         button->disabledColor};
@@ -643,6 +651,21 @@ vec2 layoutContentSize(const UiLayout& l, const std::vector<vec2>& sizes) {
         }
     }
     return {content.x + l.padding.x + l.padding.z, content.y + l.padding.y + l.padding.w};
+}
+
+math::vec4 buttonTextColor(const UiButton& b, int state) {
+    const vec4 c[5] = {b.normalText, b.hoverText, b.pressedText, b.focusedText, b.disabledText};
+    return c[std::clamp(state, 0, 4)];
+}
+
+float buttonScale(const UiButton& b, int state) {
+    const float s[5] = {b.normalScale, b.hoverScale, b.pressedScale, b.focusedScale, b.disabledScale};
+    return s[std::clamp(state, 0, 4)];
+}
+
+const std::string& buttonSound(const UiButton& b, int state) {
+    static const std::string none;
+    return state == 1 ? b.hoverSound : state == 2 ? b.pressedSound : state == 3 ? b.focusedSound : none;
 }
 
 float sliderClamp(const UiSlider& s, float value) {
@@ -1050,6 +1073,27 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
             clampScroll(*sv);
         }
 
+    // Each button's scale moves to its state's over Scale Time; entering a state plays its sound (polish 3.16).
+    for (const EntityId e : scene.all()) {
+        UiButton* b = scene.get<UiButton>(e);
+        if (!b) continue;
+        const int state = buttonState(*b);
+        const float goal = buttonScale(*b, state);
+        if (goal != b->scaleTo) {
+            b->scaleFrom = b->scaleNow;
+            b->scaleTo = goal;
+            b->scaleT = 0.0f;
+        }
+        b->scaleT = b->scaleTime > 0.0f ? std::min(1.0f, b->scaleT + in.dt / b->scaleTime) : 1.0f;
+        const float t = b->scaleT * b->scaleT * (3.0f - 2.0f * b->scaleT); // eased
+        b->scaleNow = b->scaleFrom + (b->scaleTo - b->scaleFrom) * t;
+        if (state != b->lastState) {
+            if (const std::string& sound = buttonSound(*b, state); !sound.empty() && scene.isActiveInHierarchy(e))
+                out.sounds.push_back(sound);
+            b->lastState = state;
+        }
+    }
+
     // Hierarchy order, so a run repeats exactly.
     std::vector<EntityId> all = scene.all();
     std::sort(clicked.begin(), clicked.end(), [&](EntityId a, EntityId b) {
@@ -1137,6 +1181,19 @@ void consumeUiKeys(platform::InputState& input, bool typing) {
     input.consumeGamepad();
 }
 
+std::vector<EntityId> uiSelectables(const Scene& scene) { return selectables(scene, uiDrawOrder(scene)); }
+
+EntityId uiNavigateFrom(const Scene& scene, EntityId from, int direction) {
+    const std::vector<EntityId> list = uiSelectables(scene);
+    if (std::find(list.begin(), list.end(), from) == list.end()) return kNoEntity;
+    if (const UiNavigation* nav = scene.get<UiNavigation>(from)) {
+        const ecs::Entity explicitTo = direction == 0 ? nav->up : direction == 1 ? nav->down : direction == 2 ? nav->left : nav->right;
+        if (explicitTo != ecs::Entity{} && std::find(list.begin(), list.end(), explicitTo) != list.end()) return explicitTo;
+    }
+    static constexpr vec2 kDirs[4] = {{0, -1}, {0, 1}, {-1, 0}, {1, 0}};
+    return nearest(scene, list, from, kDirs[std::clamp(direction, 0, 3)]);
+}
+
 bool drivenByLayout(const Scene& scene, EntityId e) {
     const EntityId parent = scene.parent(e);
     if (parent == kNoEntity || !scene.has<UiRect>(e)) return false;
@@ -1202,7 +1259,7 @@ const AnchorPreset* matchingPreset(const UiRect& r) {
 }
 
 void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::TextureCache* textures,
-              render::FontCache* fonts, EntityId only) {
+              render::FontCache* fonts, EntityId only, int forceState) {
     if (screen.x <= 0.0f || screen.y <= 0.0f) return;
     // Each element's canvas: its rectangle in canvas units and the canvas's scale, parents first.
     struct Placed {
@@ -1272,7 +1329,8 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
             UiRect fitted = *r;
             const vec2 content = layoutContentSize(*layout, sizes);
             for (int axis = 0; axis < 2; ++axis)
-                if (std::abs(r->anchorMax[axis] - r->anchorMin[axis]) <= 1e-6f) fitted.size[axis] = content[axis];
+                if (std::abs(r->anchorMax[axis] - r->anchorMin[axis]) <= 1e-6f && fitsAxis(*layout, axis))
+                    fitted.size[axis] = content[axis];
             r->rect = layoutRect(fitted, p.rect);
         } else {
             r->rect = layoutRect(*r, p.rect);
@@ -1322,6 +1380,13 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
     for (usize i = 0; i < order.size(); ++i) order[i] = i;
     std::stable_sort(order.begin(), order.end(), [&](usize a, usize b) { return canvases[a].first < canvases[b].first; });
     Drawer draw{*out, textures, fonts};
+    draw.forceState = std::clamp(forceState, -1, 4);
+    // The button an element belongs to (itself, or the nearest above it): its state's text color and scale.
+    const auto buttonOf = [&](EntityId e) -> std::pair<EntityId, const UiButton*> {
+        for (EntityId at = e; at != kNoEntity && scene.has<UiRect>(at); at = scene.parent(at))
+            if (const UiButton* b = scene.get<UiButton>(at)) return {at, b};
+        return {kNoEntity, nullptr};
+    };
     const std::unordered_set<u64> off = offCheckmarks(scene);
     for (const usize i : order) {
         if (canvases[i].first == INT32_MIN) continue;
@@ -1330,6 +1395,9 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
             const Placed& p = placed.at(e.bits());
             const vec4 px = scaled(p.rect, p.scale);
             draw.clip = p.clip;
+            const auto [buttonEntity, button] = buttonOf(e);
+            const int state = !button ? 0 : draw.forceState >= 0 && button->enabled ? draw.forceState : buttonState(*button);
+            const usize firstQuad = out->ui.size();
             if (const UiImage* img = scene.get<UiImage>(e); img && img->enabled) {
                 const auto f = shows.fills.find(e.bits());
                 if (f != shows.fills.end() && img->mode == UiImageMode::Filled) {
@@ -1342,10 +1410,26 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
                 }
             }
             if (const UiText* t = scene.get<UiText>(e); t && t->enabled) {
-                if (const auto ti = inputs.find(e.bits()); ti != inputs.end())
+                if (const auto ti = inputs.find(e.bits()); ti != inputs.end()) {
                     draw.textInput(*t, *scene.get<UiTextInput>(ti->second), px, p.scale);
-                else
+                } else if (button) { // the button's state colors its texts (polish 3.16)
+                    UiText tinted = *t;
+                    tinted.color = t->color * buttonTextColor(*button, state);
+                    draw.text(tinted, px, p.scale);
+                } else {
                     draw.text(*t, px, p.scale);
+                }
+            }
+            // The button's scale, from its centre, for everything on it.
+            const float k = !button ? 1.0f : draw.forceState >= 0 ? buttonScale(*button, state) : button->scaleNow;
+            if (k != 1.0f && placed.contains(buttonEntity.bits())) {
+                const Placed& bp = placed.at(buttonEntity.bits());
+                const vec4 br = scaled(bp.rect, bp.scale);
+                const vec2 c{br.x + br.z * 0.5f, br.y + br.w * 0.5f};
+                for (usize qi = firstQuad; qi < out->ui.size(); ++qi) {
+                    vec4& q = out->ui[qi].rect;
+                    q = {c.x + (q.x - c.x) * k, c.y + (q.y - c.y) * k, q.z * k, q.w * k};
+                }
             }
         }
     }

@@ -71,6 +71,8 @@ public:
     // Game UI events (D-108), delivered at the start of the next update, after new scripts are made: a button's
     // click calls its On Click method on the target's scripts, every language, in the list's order.
     void queueUiEvents(const std::vector<scene::UiEvent>& events);
+    // Plays the UI's sounds (buttons' state sounds, polish 3.16) on the game's audio engine.
+    void playUiSounds(const std::vector<std::string>& sounds);
     // What the script API acts on; the C ABI (C#, C++ modules) uses the same context.
     api::Context& context();
 

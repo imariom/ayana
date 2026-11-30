@@ -60,7 +60,7 @@ def main(player: str, repo: str) -> int:
         for t in (2.4, 2.9, 3.4, 3.9, 4.4, 4.9, 5.4, 5.9, 6.4):
             args += ["--hold", f"space@{t}-{t + 0.1:.1f}"]
         args += ["--watch", "Player.position", "--watch", '=#scene.find_all("Enemy")',
-                 "--watch", "Title Screen.active", "--watch", "Pause Menu.active"]
+                 "--watch", "Title Screen.active", "--watch", "Pause Menu.active", "--watch", "Resume.UiRect.rect"]
         for i in range(1, 6):
             args += ["--watch", f"Heart {i}.UiImage.frame"]
         a = play(player, combat, args)
@@ -74,6 +74,9 @@ def main(player: str, repo: str) -> int:
             failed.append(f"Enter should press Start on the title screen: {w}")
         if w["Pause Menu.active"] is not True:
             failed.append(f"Escape should open the pause menu: {w}")
+        rect = w["Resume.UiRect.rect"]  # laid out: the menu's column is as wide as drawn (D-116)
+        if not isinstance(rect, dict) or rect.get("z", 0) < 100:  # x, y, z (width), w (height)
+            failed.append(f"the pause menu's Resume button should be laid out across its panel: {rect}")
         # (The scripts are C#: a watch reads Lua variables only. The hearts show what the hero has left: full
         # ones first.)
         frames = [w[f"Heart {i}.UiImage.frame"] for i in range(1, 6)]

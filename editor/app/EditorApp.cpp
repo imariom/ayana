@@ -819,6 +819,7 @@ void EditorApp::frame(f32 dt) {
             if (uiFrame.usedWheel) m_input.consumeWheel();
             if (uiFrame.usedKeys) scene::consumeUiKeys(m_input, uiFrame.typing);
             m_scripts.queueUiEvents(uiFrame.events);
+            m_scripts.playUiSounds(uiFrame.sounds);
         }
         if (m_scripts.initialized()) {
             m_scripts.runFrame(step, m_physics);
@@ -1028,7 +1029,8 @@ void EditorApp::renderFrame() {
         m_uiWorld.time = static_cast<f32>(m_timer.totalSeconds());
         m_uiWorld.clearColor = hasCamera ? math::vec3{0.030f, 0.040f, 0.075f} : math::vec3{0.045f, 0.045f, 0.055f};
         scene::updateUi(m_scene, {static_cast<float>(m_ctx.uiWidth), static_cast<float>(m_ctx.uiHeight)}, &m_uiWorld,
-                        m_assets.isOpen() ? &m_textures : nullptr, m_assets.isOpen() ? &m_fonts : nullptr, m_ctx.uiCanvas);
+                        m_assets.isOpen() ? &m_textures : nullptr, m_assets.isOpen() ? &m_fonts : nullptr, m_ctx.uiCanvas,
+                        m_ctx.uiForceState);
         if (m_uiRendererReady) m_uiRenderer.render2D(*cmd, m_uiWorld, cam2, m_ctx.uiTexture, m_ctx.uiWidth, m_ctx.uiHeight, 1.0f);
         const rhi::TextureBarrier b[] = {{m_ctx.uiTexture, rhi::ResourceState::RenderTarget, rhi::ResourceState::ShaderRead}};
         cmd->barrier(b);

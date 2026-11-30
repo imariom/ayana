@@ -184,6 +184,55 @@ void UiDesignerPanel::previewInput(EditorContext& ctx, EntityId canvas, bool hov
     (void)canvas;
 }
 
+// The keyboard and gamepad's way through the canvas's buttons (mockup 11): from each one, a curved arrow to the
+// one Down reaches (on the right), and a straight one to the one Right reaches when that's on the same row.
+void UiDesignerPanel::drawNavigation(EditorContext& ctx, EntityId canvas) {
+    const scene::Scene& s = *ctx.scene;
+    m_showingArrows = navigationArrows && s.exists(ctx.selected) && s.has<scene::UiButton>(ctx.selected) &&
+                      scene::canvasOf(s, ctx.selected) == canvas;
+    if (!m_showingArrows) return;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImU32 col = colors().uiNavArrow.u32();
+    const auto box = [&](EntityId e) {
+        const vec4 r = s.get<scene::UiRect>(e)->screenRect;
+        return std::pair{ImVec2{m_origin.x + r.x * m_shown, m_origin.y + r.y * m_shown},
+                         ImVec2{m_origin.x + (r.x + r.z) * m_shown, m_origin.y + (r.y + r.w) * m_shown}};
+    };
+    const auto head = [&](ImVec2 at, ImVec2 dir) {
+        const float l = std::sqrt(dir.x * dir.x + dir.y * dir.y);
+        if (l < 1e-3f) return;
+        const ImVec2 d{dir.x / l, dir.y / l}, n{-d.y, d.x};
+        dl->AddTriangleFilled(at, {at.x - d.x * 8 + n.x * 4.5f, at.y - d.y * 8 + n.y * 4.5f},
+                              {at.x - d.x * 8 - n.x * 4.5f, at.y - d.y * 8 - n.y * 4.5f}, col);
+    };
+    // One menu's way: the selected element's siblings (a column of buttons), or only its own arrows when it
+    // sits straight on the canvas among everything else.
+    const EntityId group = s.parent(ctx.selected);
+    const bool siblings = group != canvas && s.exists(group);
+    for (const EntityId e : scene::uiSelectables(s)) {
+        if (scene::canvasOf(s, e) != canvas) continue;
+        if (siblings ? s.parent(e) != group : e != ctx.selected) continue;
+        const auto [a0, a1] = box(e);
+        if (const EntityId d = scene::uiNavigateFrom(s, e, 1); d != scene::kNoEntity && scene::canvasOf(s, d) == canvas) {
+            const auto [b0, b1] = box(d);
+            const ImVec2 from{a1.x + 6.0f, (a0.y + a1.y) * 0.5f + 4.0f}, to{b1.x + 6.0f, (b0.y + b1.y) * 0.5f - 4.0f};
+            const float bulge = 14.0f + std::min(40.0f, std::abs(to.y - from.y) * 0.25f);
+            const ImVec2 c1{std::max(from.x, to.x) + bulge, from.y}, c2{std::max(from.x, to.x) + bulge, to.y};
+            dl->AddBezierCubic(from, c1, c2, to, col, 2.0f);
+            head(to, {to.x - c2.x, to.y - c2.y});
+        }
+        if (const EntityId r = scene::uiNavigateFrom(s, e, 3); r != scene::kNoEntity && scene::canvasOf(s, r) == canvas) {
+            const auto [b0, b1] = box(r);
+            const float ya = (a0.y + a1.y) * 0.5f, yb = (b0.y + b1.y) * 0.5f;
+            if (std::abs(ya - yb) < (a1.y - a0.y) * 0.5f && b0.x > a1.x) { // a row
+                const ImVec2 from{a1.x + 3.0f, ya}, to{b0.x - 3.0f, yb};
+                dl->AddLine(from, to, col, 2.0f);
+                head(to, {to.x - from.x, to.y - from.y});
+            }
+        }
+    }
+}
+
 void UiDesignerPanel::dropTarget(EditorContext& ctx, EntityId canvas, EntityId under) {
     if (!ImGui::BeginDragDropTarget()) return;
     scene::Scene& s = *ctx.scene;
@@ -282,6 +331,7 @@ void UiDesignerPanel::draw(EditorContext& ctx) {
     }
     ctx.uiVisible = true;
     ctx.uiCanvas = canvas;
+    ctx.uiForceState = previewing ? -1 : stateShown;
     // Laid out at the previewed size, for the outlines and the mouse.
     scene::updateUi(s, m_preview);
     m_canvasScale = s.get<scene::UiCanvas>(canvas)->scale;
@@ -376,14 +426,34 @@ void UiDesignerPanel::toolbar(EditorContext& ctx, EntityId canvas) {
     const float zw = ui::textSize(fonts().medium, m.fontUi + 0.5f, zoom).x + 22.0f;
     const char* previewLabel = previewing ? "Stop Preview" : "Preview";
     const float pw = ui::textSize(fonts().medium, m.fontUi + 0.5f, previewLabel).x + 40.0f;
-    const float x0 = right - pw - 6.0f - zw - 2.0f * (h + 10.0f) - 50.0f;
-    if (ImGui::GetCursorScreenPos().x < x0) {
-        ImGui::SetCursorScreenPos({x0, ImGui::GetCursorScreenPos().y});
+    static constexpr const char* kStates[] = {"Normal", "Hover", "Pressed", "Focused", "Disabled"};
+    const std::string stateLabel = std::string("State: ") + (stateShown < 0 ? "Live" : kStates[stateShown]);
+    const float sw = ui::textSize(fonts().medium, m.fontUi + 0.5f, stateLabel).x + 22.0f;
+    // From the right edge: Preview always, then the State preview, then zoom while there's room.
+    const float cursorX = ImGui::GetCursorScreenPos().x, rowY = ImGui::GetCursorScreenPos().y;
+    const float previewX = right - pw;
+    const float stateX = previewX - 6.0f - sw;
+    const float zoomX = stateX - 6.0f - (zw + 2.0f * (h + 10.0f) + 50.0f);
+    if (zoomX >= cursorX) {
+        ImGui::SetCursorScreenPos({zoomX, rowY});
         if (chip("##fit", nullptr, "Fit", m_zoom == 0.0f, "Fit the canvas in the view")) m_zoom = 0.0f;
         if (chip("##out", icons::kMinus, "", false, "Zoom out")) m_zoom = std::max(0.05f, m_shown / 1.25f);
         chip("##zoom", nullptr, zoom, false, nullptr);
         if (chip("##in", icons::kPlus, "", false, "Zoom in")) m_zoom = std::min(8.0f, m_shown * 1.25f);
     }
+    if (stateX >= cursorX) {
+        ImGui::SetCursorScreenPos({stateX, rowY});
+        // The State preview (mockup 11).
+        if (chip("##state", nullptr, stateLabel, stateShown >= 0, "Show every button in one state")) ImGui::OpenPopup("##states");
+        if (ui::beginPopup("##states")) {
+            if (ui::menuItem("Live (as the pointer and keys make it)", nullptr, stateShown < 0)) stateShown = -1;
+            ui::menuSeparator();
+            for (int i = 0; i < 5; ++i)
+                if (ui::menuItem(kStates[i], nullptr, stateShown == i)) stateShown = i;
+            ui::endPopup();
+        }
+    }
+    ImGui::SetCursorScreenPos({std::max(previewX, cursorX), rowY});
     if (chip("##preview", previewing ? icons::kSquare : icons::kPlay, previewLabel, previewing,
              previewing ? "Stop, and put back everything the preview changed (Esc)"
                         : "Try the UI here: click, Tab, type, drag. Scripts don't run; changes are undone when you stop"))
@@ -460,6 +530,7 @@ void UiDesignerPanel::canvasView(EditorContext& ctx, EntityId canvas, ImVec2 min
             const auto [a, b] = screenRect(e);
             dl->AddRect(a, b, e == under ? c.accent.withAlpha(0.7f).u32() : c.textFaint.withAlpha(0.35f).u32());
         }
+    drawNavigation(ctx, canvas);
     const EntityId primary = std::find(list.begin(), list.end(), ctx.selected) != list.end() ? ctx.selected : scene::kNoEntity;
     for (const EntityId e : ctx.selectedEntities()) {
         if (std::find(list.begin(), list.end(), e) == list.end()) continue;
@@ -612,10 +683,12 @@ void UiDesignerPanel::statusLine(EditorContext& ctx, ImVec2 min, float width) {
         }
     const float y = IM_ROUND(min.y + 6.0f);
     ui::drawText(dl, fonts().regular, m.fontUi, {min.x + 14.0f, y}, c.textSecondary.u32(), what);
-    const char* hint = "Drag to move \xc2\xb7 handles resize \xc2\xb7 Alt: from the center \xc2\xb7 Arrows nudge 1 px, Shift 8 px";
+    const char* hint = m_showingArrows ? "Blue arrows: keyboard and gamepad navigation order"
+                                       : "Drag to move \xc2\xb7 handles resize \xc2\xb7 Alt: from the center \xc2\xb7 Arrows nudge 1 px, Shift 8 px";
     const ImVec2 hs = ui::textSize(fonts().regular, m.fontUi, hint);
     if (hs.x + ui::textSize(fonts().regular, m.fontUi, what).x + 60.0f < width)
-        ui::drawText(dl, fonts().regular, m.fontUi, {min.x + width - hs.x - 14.0f, y}, c.textMuted.u32(), hint);
+        ui::drawText(dl, fonts().regular, m.fontUi, {min.x + width - hs.x - 14.0f, y},
+                     m_showingArrows ? c.uiNavArrow.u32() : c.textMuted.u32(), hint);
 }
 
 } // namespace ayana::editor

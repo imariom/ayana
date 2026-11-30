@@ -373,6 +373,20 @@ Something to press (D-107): the mouse, a touch, or (3.8) the keyboard and gamepa
 | `PressedImage` | `string` | get, set |  |
 | `FocusedImage` | `string` | get, set |  |
 | `DisabledImage` | `string` | get, set |  |
+| `NormalText` | `Vector4` | get, set | Per state (polish 3.16, mockup 11): the color the button's texts take (multiplied), its scale (from its centre, with everything on it) and a sound when it enters the state. |
+| `HoverText` | `Vector4` | get, set |  |
+| `PressedText` | `Vector4` | get, set |  |
+| `FocusedText` | `Vector4` | get, set |  |
+| `DisabledText` | `Vector4` | get, set |  |
+| `NormalScale` | `float` | get, set |  |
+| `HoverScale` | `float` | get, set |  |
+| `PressedScale` | `float` | get, set |  |
+| `FocusedScale` | `float` | get, set |  |
+| `DisabledScale` | `float` | get, set |  |
+| `ScaleTime` | `float` | get, set |  |
+| `HoverSound` | `string` | get, set |  |
+| `PressedSound` | `string` | get, set |  |
+| `FocusedSound` | `string` | get, set |  |
 
 ### UiCanvas
 

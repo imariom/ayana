@@ -255,6 +255,7 @@ int main(int argc, char** argv) {
             if (frame.usedWheel) input.consumeWheel();
             if (frame.usedKeys) scene::consumeUiKeys(input, frame.typing);
             scripts.queueUiEvents(frame.events);
+            scripts.playUiSounds(frame.sounds);
         }
         scripts.runFrame(dt, physics);
         scene.update(dt, true); // sprite clocks, rotators and particles

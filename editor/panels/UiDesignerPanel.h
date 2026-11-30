@@ -34,6 +34,11 @@ public:
     // Preview (polish 3.13): the UI reacts to the mouse and keys here, without Play or scripts. Stopping puts back
     // every value it changed (toggles, sliders, text, scrolling, focus).
     bool previewing = false;
+    // The State preview (polish 3.16): -1 live, else every button drawn as Normal, Hover, Pressed, Focused or
+    // Disabled.
+    int stateShown = -1;
+    // Navigation arrows (polish 3.16): drawn while a selectable element is selected.
+    bool navigationArrows = true;
     void setPreview(EditorContext& ctx, bool on);
     // Debug: the last event the preview saw ("On Click: Resume").
     const std::string& previewMessage() const { return m_previewMessage; }
@@ -58,6 +63,8 @@ private:
     void nudge(EditorContext& ctx, math::vec2 by);
     void previewInput(EditorContext& ctx, scene::EntityId canvas, bool hovered);
     void dropTarget(EditorContext& ctx, scene::EntityId canvas, scene::EntityId under);
+    void drawNavigation(EditorContext& ctx, scene::EntityId canvas);
+    bool m_showingArrows = false;
     std::vector<scene::EntityId> elements(const EditorContext& ctx, scene::EntityId canvas) const;
 
     int m_preset = 0; // 0: the canvas's own resolution

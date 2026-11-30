@@ -148,6 +148,36 @@ struct UiButton {
     std::string focusedImage;
     AYANA_FIELD(Asset = Texture)
     std::string disabledImage;
+    // Per state (polish 3.16, mockup 11): the color the button's texts take (multiplied), its scale (from its
+    // centre, with everything on it) and a sound when it enters the state.
+    AYANA_FIELD(Color)
+    math::vec4 normalText{1.0f, 1.0f, 1.0f, 1.0f};
+    AYANA_FIELD(Color)
+    math::vec4 hoverText{1.0f, 1.0f, 1.0f, 1.0f};
+    AYANA_FIELD(Color)
+    math::vec4 pressedText{1.0f, 1.0f, 1.0f, 1.0f};
+    AYANA_FIELD(Color)
+    math::vec4 focusedText{1.0f, 1.0f, 1.0f, 1.0f};
+    AYANA_FIELD(Color)
+    math::vec4 disabledText{1.0f, 1.0f, 1.0f, 1.0f};
+    AYANA_FIELD(Min = 0.1, Max = 4, Step = 0.01)
+    float normalScale = 1.0f;
+    AYANA_FIELD(Min = 0.1, Max = 4, Step = 0.01)
+    float hoverScale = 1.0f;
+    AYANA_FIELD(Min = 0.1, Max = 4, Step = 0.01)
+    float pressedScale = 1.0f;
+    AYANA_FIELD(Min = 0.1, Max = 4, Step = 0.01)
+    float focusedScale = 1.0f;
+    AYANA_FIELD(Min = 0.1, Max = 4, Step = 0.01)
+    float disabledScale = 1.0f;
+    AYANA_FIELD(Min = 0, Step = 0.01, Tooltip = "Seconds a change of scale takes")
+    float scaleTime = 0.08f;
+    AYANA_FIELD(Asset = Audio)
+    std::string hoverSound;
+    AYANA_FIELD(Asset = Audio)
+    std::string pressedSound;
+    AYANA_FIELD(Asset = Audio)
+    std::string focusedSound;
 
     AYANA_FIELD(Tooltip = "Pressing it calls this method on the target's scripts")
     UiCall onClick;
@@ -158,6 +188,16 @@ struct UiButton {
     bool pressed = false; // pressed on it and not let go yet
     AYANA_FIELD(Hidden, Transient)
     bool focused = false; // the keyboard and gamepad act on it (D-108)
+    AYANA_FIELD(Hidden, Transient)
+    i32 lastState = 0; // for the sounds: the state last frame
+    AYANA_FIELD(Hidden, Transient)
+    float scaleNow = 1.0f; // the drawn scale, moving to the state's
+    AYANA_FIELD(Hidden, Transient)
+    float scaleFrom = 1.0f;
+    AYANA_FIELD(Hidden, Transient)
+    float scaleTo = 1.0f;
+    AYANA_FIELD(Hidden, Transient)
+    float scaleT = 1.0f; // 0..1 of the way
 };
 
 // Which element the keyboard and gamepad go to from this one (D-108). None: the nearest that way.
@@ -372,8 +412,10 @@ struct UiText {
 // when `out` is given, adds their quads to out->ui, canvases in order, elements in Hierarchy order. Textures and
 // fonts are optional: without them images draw as plain rectangles and text isn't drawn.
 // `only`: draw just this canvas (the UI Designer); all are laid out.
+// `forceState` (0..4, the UI Designer's State preview): every button drawn in that state.
 void updateUi(Scene& scene, math::vec2 screen, render::RenderWorld* out = nullptr,
-              render::TextureCache* textures = nullptr, render::FontCache* fonts = nullptr, EntityId only = EntityId{});
+              render::TextureCache* textures = nullptr, render::FontCache* fonts = nullptr, EntityId only = EntityId{},
+              int forceState = -1);
 
 // --- Input (D-107) ---
 
@@ -408,6 +450,7 @@ struct UiFrame {
     bool usedPointer = false;   // the UI took this frame's press: the game shouldn't see it
     bool usedKeys = false;      // something has the keyboard focus: the navigation keys are the UI's
     bool usedWheel = false;     // a scroll view took the wheel
+    std::vector<std::string> sounds; // buttons' state sounds to play (polish 3.16)
     bool typing = false;        // a text input is being edited: every key and the typed text are the UI's (D-111)
     bool copied = false;        // put `clipboard` on the clipboard
     std::string clipboard;
@@ -436,6 +479,15 @@ math::vec4 uiClip(const Scene& scene, EntityId e);
 bool hiddenByToggle(const Scene& scene, EntityId e);
 // The state a button shows: 0 normal, 1 hover, 2 pressed, 3 focused, 4 disabled.
 int buttonState(const UiButton& b);
+// A state's text color, scale and sound (none for normal and disabled).
+math::vec4 buttonTextColor(const UiButton& b, int state);
+float buttonScale(const UiButton& b, int state);
+const std::string& buttonSound(const UiButton& b, int state);
+// Where the keyboard and gamepad go from `from` (0 up, 1 down, 2 left, 3 right): its UI Navigation, else the
+// nearest selectable that way. None at the edge. (The UI Designer draws these as arrows.)
+EntityId uiNavigateFrom(const Scene& scene, EntityId from, int direction);
+// Selectable elements (enabled buttons not skipped), in draw order.
+std::vector<EntityId> uiSelectables(const Scene& scene);
 
 // Whether a layout on its parent places the element (its anchors and position are then not used).
 bool drivenByLayout(const Scene& scene, EntityId e);

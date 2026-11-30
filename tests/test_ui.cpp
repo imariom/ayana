@@ -1426,3 +1426,105 @@ TEST_CASE("ui: text: letter spacing, auto-fit, ellipsis, clipping, outline and t
     tt.shadow = false;
     CHECK(draw().size() == glyphs);
 }
+
+TEST_CASE("ui: button states: text color, scale over time, sounds, the forced state, and where navigation goes") {
+    Project p;
+    render::FontCache fonts;
+    fonts.init(nullptr, &p.db);
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const auto makeButton = [&](const char* name, float y) {
+        const EntityId b = s.create(name, canvas);
+        s.set(b, rect({0, 0}, {0, 0}, {0, 0}, {100, y}, {200, 40}));
+        s.set(b, plain());
+        UiButton bt;
+        bt.hoverText = {1, 0, 0, 1};
+        bt.hoverScale = 1.5f;
+        bt.scaleTime = 0.1f;
+        bt.hoverSound = "Audio/hover.wav";
+        bt.focusedSound = "Audio/move.wav";
+        s.set(b, bt);
+        const EntityId label = s.create("Label", b);
+        s.set(label, rect({0, 0}, {1, 1}, {.5f, .5f}, {0, 0}, {0, 0}));
+        UiText t;
+        t.text = "Go";
+        t.color = {1, 1, 1, 1};
+        s.set(label, t);
+        return b;
+    };
+    const EntityId a = makeButton("A", 100), b = makeButton("B", 200);
+    updateUi(s, {800, 600});
+
+    // Forced (the designer's State preview): the hover look at once, scaled from the centre.
+    render::RenderWorld world;
+    updateUi(s, {800, 600}, &world, nullptr, &fonts, kNoEntity, 1);
+    REQUIRE(world.ui.size() >= 2);
+    CHECK(near(world.ui[0].rect, {50, 90, 300, 60})); // 200 x 40 at (100, 100), 1.5x about (200, 120)
+    bool red = false;
+    for (usize i = 1; i < world.ui.size(); ++i) red |= world.ui[i].color.x > 0.9f && world.ui[i].color.y < 0.1f;
+    CHECK(red);
+    world.clear();
+    updateUi(s, {800, 600}, &world, nullptr, &fonts);
+    CHECK(near(world.ui[0].rect, {100, 100, 200, 40})); // live: normal
+
+    // Hovering: the sound once, the scale moving to 1.5 over 0.1 s.
+    UiInput hover = at({150, 120}, false, false, false);
+    hover.dt = 0.05f;
+    UiFrame f = updateUiInput(s, hover);
+    REQUIRE(f.sounds.size() == 1);
+    CHECK(f.sounds[0] == "Audio/hover.wav");
+    CHECK(s.get<UiButton>(a)->scaleNow == doctest::Approx(1.25f));
+    f = updateUiInput(s, hover);
+    CHECK(f.sounds.empty());
+    CHECK(s.get<UiButton>(a)->scaleNow == doctest::Approx(1.5f));
+    world.clear();
+    updateUi(s, {800, 600}, &world, nullptr, &fonts);
+    CHECK(near(world.ui[0].rect, {50, 90, 300, 60}));
+    UiInput away = at({600, 500}, false, false, false);
+    away.dt = 0.2f;
+    updateUiInput(s, away);
+    CHECK(s.get<UiButton>(a)->scaleNow == doctest::Approx(1.0f));
+
+    // Tab focuses A: its focused sound.
+    UiInput tab = keys(false, false, false, false, true);
+    f = updateUiInput(s, tab);
+    REQUIRE(focusedButton(s) == a);
+    CHECK(f.sounds == std::vector<std::string>{"Audio/move.wav"});
+
+    // Navigation targets: Down from A is B; nothing below B; an explicit neighbour wins.
+    CHECK(uiNavigateFrom(s, a, 1) == b);
+    CHECK(uiNavigateFrom(s, b, 1) == kNoEntity);
+    CHECK(uiNavigateFrom(s, b, 0) == a);
+    UiNavigation nav;
+    nav.down = a;
+    s.set(b, nav);
+    CHECK(uiNavigateFrom(s, b, 1) == a);
+    CHECK(uiSelectables(s).size() == 2);
+}
+
+TEST_CASE("ui: a column that fits its content and stretches its children keeps its own width") {
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const EntityId panel = s.create("Panel", canvas);
+    s.set(panel, rect({0, 0}, {0, 0}, {0, 0}, {0, 0}, {150, 10}));
+    UiLayout l;
+    l.mode = UiLayoutMode::Column;
+    l.spacing = 6;
+    l.padding = {12, 10, 12, 12};
+    l.align = UiAlign::Stretch;
+    l.fitContent = true;
+    s.set(panel, l);
+    for (const char* name : {"A", "B"}) {
+        const EntityId b = s.create(name, panel);
+        s.set(b, rect({0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 24})); // width from the column
+    }
+    updateUi(s, {800, 600});
+    CHECK(near(s.get<UiRect>(panel)->rect, {0, 0, 150, 10 + 24 + 6 + 24 + 12}));
+    CHECK(near(s.get<UiRect>(s.children(panel)[0])->rect, {12, 10, 126, 24}));
+}

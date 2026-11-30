@@ -939,6 +939,8 @@ void EditorApp::debugUiDesigner(u64 frame) {
             if (m_scene.name(e) == "Play Button") play = e;
         }
     }
+    if (frame == 103) m_uiDesigner->stateShown = 3; // 3.16: every button as Focused, for the screenshot at 104
+    if (frame == 105) m_uiDesigner->stateShown = -1;
     if (frame == 104 && m_scene.exists(m_ctx.selected)) { // laid out since
         const math::vec4 r = m_scene.get<scene::UiRect>(m_ctx.selected)->rect;
         log::info("ui-designer: dropped '{}' centred at ({:.0f}, {:.0f})", m_scene.name(m_ctx.selected), r.x + r.z * 0.5f,
@@ -982,6 +984,28 @@ void EditorApp::debugUiInspector(u64 frame) {
             if (std::string_view(p.name) == name) return p;
         return scene::anchorPresets()[4];
     };
+    // "menu" (an Emberwood copy): the pause menu shown, Resume selected, every button as Focused (mockup 11).
+    if (m_options.debugUiInspector == "menu") {
+        if (frame == 6)
+            for (const scene::EntityId e : m_scene.all()) {
+                if (m_scene.name(e) == "Pause Menu") m_scene.info(e).active = true;
+                if (m_scene.name(e) == "Title Screen") m_scene.info(e).active = false;
+            }
+        if (frame == 8)
+            for (const scene::EntityId e : m_scene.all())
+                if (m_scene.name(e) == "Resume") {
+                    m_ctx.selectOnly(e);
+                    m_focusPanels = {"UiDesigner"};
+                    m_focusFrames = 2;
+                }
+        if (frame == 30) {
+            m_uiDesigner->stateShown = 3;
+            for (const scene::EntityId e : m_scene.all())
+                if (m_scene.name(e) == "Resume" && scene::uiNavigateFrom(m_scene, e, 1) != scene::kNoEntity)
+                    log::info("ui-inspector: Down from Resume goes to '{}'", m_scene.name(scene::uiNavigateFrom(m_scene, e, 1)));
+        }
+        return;
+    }
     if (frame == 6) {
         for (const scene::EntityId e : m_scene.all()) {
             if (m_scene.name(e) == "Play Button") play = e;

@@ -1360,6 +1360,11 @@ void ScriptSystem::sync() {
     m->flushDestroyed();
 }
 
+void ScriptSystem::playUiSounds(const std::vector<std::string>& sounds) {
+    if (!m || !m->audio) return;
+    for (const std::string& s : sounds) m->audio->play(s, {.volume = 1.0f, .pitch = 1.0f, .loop = false});
+}
+
 void ScriptSystem::queueUiEvents(const std::vector<scene::UiEvent>& events) {
     if (m) m->uiEvents.insert(m->uiEvents.end(), events.begin(), events.end());
 }

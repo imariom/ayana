@@ -238,6 +238,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
         if (!comp) continue;
         const bool isTransform = t->id == reflect::typeId<scene::Transform>();
         if (isTransform && scn.kind(id) == scene::EntityKind::Ui) continue; // placed by its UI Rect (D-102)
+        if (uiElement && t->id == reflect::typeId<scene::UiNavigation>()) continue; // the Navigation section shows it
         // Header: enable flag, icon, title, badge.
         bool* enabled = nullptr;
         if (const reflect::FieldInfo* f = t->field("enabled"); f && f->type->kind == reflect::Kind::Bool)
@@ -334,7 +335,12 @@ void InspectorPanel::draw(EditorContext& ctx) {
                 };
                 if (t->id == reflect::typeId<scene::UiText>())
                     uiTextSection(ctx, *t, *static_cast<scene::UiText*>(comp), changed, fontsButton);
-                else
+                else if (t->id == reflect::typeId<scene::UiButton>()) {
+                    uiButtonSection(ctx, *t, *static_cast<scene::UiButton*>(comp), changed);
+                    if (const reflect::FieldInfo* f = t->field("onClick")) {
+                        if (drawField(ctx, *f, *f->type, f->get(comp), "On Click")) changed(*f);
+                    }
+                } else
                     drawFields(ctx, *t, comp, filter, changed, prefab ? overridden : FieldMarked{}, live);
                 if (t->id == reflect::typeId<scene::UiImage>()) uiImageBorders(ctx, *static_cast<scene::UiImage*>(comp), targets);
                 if (ctx.playing) {
@@ -365,6 +371,10 @@ void InspectorPanel::draw(EditorContext& ctx) {
         }
         sectionDivider();
         if (remove) removeType = t;
+    }
+    if (uiElement && scn.has<scene::UiButton>(id)) { // keyboard and gamepad (mockup 11)
+        uiNavigationSection(ctx, id);
+        sectionDivider();
     }
     if (uiElement) { // how scripts reach it (mockup 09)
         uiScriptAccess(ctx, id);
