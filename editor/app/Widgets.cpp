@@ -206,7 +206,7 @@ bool segmented(const char* id, std::span<const char* const> labels, int& selecte
         if (on) {
             dl->AddRectFilled(sp, smax, c.bgSelected.u32(), m.radiusInput);
             // 2px accent bottom inset line
-            dl->AddRectFilled({sp.x + 4.0f, smax.y - 2.0f}, {smax.x - 4.0f, smax.y}, c.accent.u32(), 1.0f);
+            dl->AddRectFilled({sp.x + 4.0f, smax.y - 2.0f}, {smax.x - 4.0f, smax.y}, c.brand.u32(), 1.0f);
         } else if (hovered) {
             dl->AddRectFilled(sp, smax, c.bgHover.u32(), m.radiusInput);
         }
@@ -235,7 +235,7 @@ bool checkbox(const char* id, bool& value) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 max{pos.x + size, pos.y + size};
     if (value) {
-        dl->AddRectFilled(pos, max, c.accent.u32(), metrics().radiusSmall);
+        dl->AddRectFilled(pos, max, c.brand.u32(), metrics().radiusSmall);
         // check mark
         const float s = size;
         dl->AddPolyline(std::array{ImVec2{pos.x + s * 0.25f, pos.y + s * 0.52f}, ImVec2{pos.x + s * 0.43f, pos.y + s * 0.70f},
@@ -293,7 +293,7 @@ bool dragFloat(const char* id, float* v, float speed, float lo, float hi, const 
         ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
     }
     if (editing || ImGui::IsItemActive())
-        ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), colors().accent.u32(),
+        ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), colors().brand.u32(),
                                             ImGui::GetStyle().FrameRounding);
     else if (ImGui::IsItemHovered())
         ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), colors().borderDashed.u32(),

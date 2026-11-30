@@ -9,8 +9,9 @@ constexpr Color H(std::uint32_t rgb) { return Color::hex(rgb); }
 ThemeColors makeShared() {
     ThemeColors c{};
     c.accent = H(0x6E6E7A); // Neutral (D-083); the themes below tune it
-    c.logoBody = H(0xD4D4DC); // the mark is neutral (D-083); light themes darken it
-    c.logoCrossbar = H(0x8A8A96);
+    c.brand = H(0x7C5CFF); // violet, in a few places only (D-086)
+    c.logoBody = c.brand;
+    c.logoCrossbar = H(0xC9BBFF);
     c.onAccent = H(0xFFFFFF);
     c.axisX = H(0xFF5A5A);
     c.axisY = H(0x5BE37D);
@@ -87,8 +88,8 @@ ThemeColors makeLight() {
     c.bgInput = H(0xFFFFFF);
     c.bgHover = H(0xE6E6EB);
     c.accent = H(0x55555F);
-    c.logoBody = H(0x2D2D32);
-    c.logoCrossbar = H(0x8A8A96);
+    c.brand = H(0x6A4BE0);
+    c.logoBody = c.brand;
     c.iconFolder = H(0x4A4A55);
     c.iconCSharp = H(0x3F3F4A);
     c.bgSelected = H(0xDCDCE3);
@@ -179,6 +180,7 @@ void applyAccent(ThemeColors& c, ThemeMode mode, AccentPreset accent) {
     const Color a = H(kAccents[static_cast<int>(accent)]);
     const bool dark = isDarkMode(mode);
     c.accent = a;
+    c.brand = a; // another accent preset takes the highlights too; the logo stays violet
     c.iconFolder = a;
     c.iconCSharp = dark ? mix(a, H(0xFFFFFF), 0.35f) : mix(a, H(0x000000), 0.25f);
     c.accentText = dark ? mix(a, H(0xFFFFFF), 0.35f) : mix(a, H(0x000000), 0.25f);

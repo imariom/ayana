@@ -1884,3 +1884,11 @@ shader pipelines compile at startup. It now shows what's going on: the editor st
 from the simulated time, so Pause and Step are honest), the script reload status, the newest Console message
 (debug lines skipped; click opens the Console), the selection or object count, and an "Unsaved" dot that saves
 on click. The shader line appears only if a pipeline fails. The pulse and flash follow "Reduce motion".
+
+## D-086 Violet back, sparingly (2026-11-30, the owner's change)
+
+All-neutral (D-083) read as flat and lifeless. Brand violet returns as a `brand` theme token in a few places: the
+logo, a 2px line on the focused panel group's active tab (the viewport's when nothing has focus), the 3D | 2D
+underline, checked checkboxes, the outline of the number field being edited, and the avatar. Selected rows,
+hover, menus, buttons, folder and prefab icons stay neutral. A non-neutral accent preset replaces `brand`; the
+logo stays violet.

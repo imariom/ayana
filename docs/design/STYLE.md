@@ -21,7 +21,7 @@ tokens. Never hard-code a color in a panel.
 ## 1. Principles
 
 1. **Neutral.** The UI is charcoal/graphite (dark) or off-white (light), including selection, checkboxes,
-   progress, folder icons and the logo (D-083).
+   progress and folder icons. Brand violet marks only a few things (D-086).
 2. **Panels are objects.** Every dockable panel is a floating rounded card with a
    draggable tab and a close button, so it is obvious it can be moved or closed.
 3. **The viewport is content, not chrome.** The 3D/2D view and game view look the
@@ -119,8 +119,10 @@ and text drawn in the accent use it), folder and C# icons are grays, and white s
 Preferences > Appearance also offers Violet `#7C5CFF`, Blue `#3B82F6`, Teal `#14A38B` and Orange `#E8772E`; for
 those, `accent.text` is the accent mixed 35% toward white (dark themes) or 25% toward black (light),
 `bg.selected` is `bg.panel` mixed 20% (dark) / 10% (light) toward the accent, and folder icons take the accent.
-The logo is neutral too, whatever the accent: `logo.body` `#D4D4DC` (light: `#2D2D32`) with a `#8A8A96`
-crossbar.
+**Brand violet, sparingly (D-086):** `brand` `#7C5CFF` (light `#6A4BE0`; the chosen accent when it isn't
+Neutral) is used only for: the logo (always violet), a 2px line on top of the focused panel group's tab (the
+viewport's when nothing is focused), the 3D | 2D underline, checked checkboxes, the outline of the number field
+being edited, and the avatar. Selection, hover, menus, buttons and icons stay neutral.
 Inspector field labels use X `#FF6B6B`, Y `#5BE37D`, Z `#5AA9FF` (light: `#C2362F`, `#2FAE55`, `#2F7FD6`).
 
 ### Icon colors (filled, small, consistent meaning)
@@ -332,7 +334,7 @@ footer 58px with actions right-aligned (text → secondary → primary).
 
 ## 8. Do / Don't
 
-- Keep the chrome neutral: violet is only an optional accent. Don't tint panels or text purple.
+- Keep the chrome neutral: brand violet only for D-086's short list. Don't tint panels or text purple.
 - Do use the same icon and color for an object type everywhere (Hierarchy, Assets,
   command palette).
 - Don't use emoji, gradients on chrome, or glow effects.

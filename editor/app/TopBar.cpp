@@ -200,7 +200,7 @@ void EditorApp::drawTopBar() {
     {
         const float r = m.avatarSize * 0.5f;
         const ImVec2 ac{right - r, cy};
-        dl->AddCircleFilled(ac, r, c.accent.u32(), 32);
+        dl->AddCircleFilled(ac, r, c.brand.u32(), 32);
         const ImVec2 is = ui::textSize(fonts().semibold, m.fontCaption - 0.5f, "AY");
         ui::drawText(dl, fonts().semibold, m.fontCaption - 0.5f, {IM_ROUND(ac.x - is.x * 0.5f), IM_ROUND(ac.y - is.y * 0.5f)},
                      c.onAccent.u32(), "AY");

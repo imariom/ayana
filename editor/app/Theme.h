@@ -46,6 +46,7 @@ struct ThemeColors {
     Color menuHighlight, menuHighlightText;
     // Accents
     Color logoBody;
+    Color brand; // Ayana violet, used sparingly (D-086): logo, focused tab, 3D|2D, checkboxes, focus, avatar
     Color accent, accentText, logoCrossbar, onAccent;
     // Status
     Color statusOk, statusWarning, statusWarningRowBg, statusError, statusInfo, statusInfoText;

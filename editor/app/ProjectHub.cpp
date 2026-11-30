@@ -434,7 +434,7 @@ void EditorApp::drawHub() {
         dl->AddLine({o.x + 14.0f, uy}, {o.x + sideW - 14.0f, uy}, c.borderPanel.u32());
         const std::string user = userName();
         const ImVec2 ac{o.x + 38.0f, uy + 36.0f};
-        dl->AddCircleFilled(ac, 18.0f, c.accent.u32());
+        dl->AddCircleFilled(ac, 18.0f, c.brand.u32());
         const std::string ini = initials(user);
         const ImVec2 is = ui::textSize(fonts().semibold, 13.0f, ini);
         ui::drawText(dl, fonts().semibold, 13.0f, {IM_ROUND(ac.x - is.x * 0.5f), IM_ROUND(ac.y - is.y * 0.5f)},

@@ -87,6 +87,11 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
                 dl->PathFillConvex(tabBg);
                 shape({tMin.x + 0.5f, tMin.y + 0.5f}, {tMax.x - 0.5f, tMax.y + 1.0f}, !flush);
                 dl->PathStroke(c.borderPanel.u32(), 1.0f);
+                // A violet line on the focused group's tab only, like VS Code's (D-086).
+                const ImGuiWindow* nav = GImGui->NavWindow;
+                const ImGuiDockNode* focused = nav ? nav->RootWindow->DockNode : nullptr;
+                if (node == focused || (!focused && node->IsCentralNode()))
+                    dl->AddRectFilled({tMin.x + rl, tMin.y}, {tMax.x - rr, tMin.y + 2.0f}, c.brand.u32(), 1.0f);
             } else if (hover) {
                 shape(tMin, tMax, true);
                 dl->PathFillConvex(tabBg);
