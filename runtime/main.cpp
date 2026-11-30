@@ -248,6 +248,7 @@ int main(int argc, char** argv) {
             scene::readUiKeys(input, pad, ui);
             const scene::UiFrame frame = scene::updateUiInput(scene, ui);
             if (frame.usedPointer) input.consumeMouse();
+            if (frame.usedWheel) input.consumeWheel();
             if (frame.usedKeys) scene::consumeUiKeys(input);
             scripts.queueUiEvents(frame.events);
         }

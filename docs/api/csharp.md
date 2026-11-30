@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Scene](#scene)
-* [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiImage](#uiimage), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiSlider](#uislider), [UiText](#uitext), [UiToggle](#uitoggle)
+* [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiImage](#uiimage), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiSlider](#uislider), [UiText](#uitext), [UiToggle](#uitoggle)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -103,7 +103,7 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiImage?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiSlider?`, `UiText?`, `UiToggle?`
+`AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiImage?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiSlider?`, `UiText?`, `UiToggle?`
 
 ## Audio
 
@@ -457,6 +457,19 @@ Where an element is, relative to its parent's rectangle. Anchors and pivot are f
 | `Pivot` | `Vector2` | get, set |  |
 | `Position` | `Vector2` | get, set |  |
 | `Size` | `Vector2` | get, set |  |
+
+### UiScrollView
+
+A window onto bigger content (D-110): its Content element moves inside it, and everything under the scroll view is clipped to its rectangle. Scrolled by the wheel, by dragging, by the gamepad's right stick, and to keep the keyboard and gamepad focus in view.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Content` | `Entity` | get, set |  |
+| `Horizontal` | `bool` | get, set |  |
+| `Vertical` | `bool` | get, set |  |
+| `Scroll` | `Vector2` | get, set |  |
+| `WheelSpeed` | `float` | get, set |  |
+| `FollowFocus` | `bool` | get, set |  |
 
 ### UiSlider
 

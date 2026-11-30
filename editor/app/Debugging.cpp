@@ -901,7 +901,16 @@ void EditorApp::debugUiDesigner(u64 frame) {
             if (scene::UiProgressBar* b = m_scene.get<scene::UiProgressBar>(e)) b->value = 0.7f;
             log::info("ui-designer: created '{}'", m_scene.name(e));
         }
+        // A scroll view, scrolled partway: its items are clipped at its edges (D-110).
+        const scene::EntityId sv = m_commands.create(C::UiScrollView, canvas);
+        if (scene::UiRect* r = m_scene.get<scene::UiRect>(sv)) r->position = {560.0f, -60.0f};
+        if (scene::UiScrollView* v = m_scene.get<scene::UiScrollView>(sv)) v->scroll.y = 100.0f;
+        log::info("ui-designer: created '{}'", m_scene.name(sv));
     }
+    if (frame == 100)
+        for (const scene::EntityId e : m_scene.all())
+            if (const scene::UiScrollView* v = m_scene.get<scene::UiScrollView>(e))
+                log::info("ui-designer: '{}' scrolls up to {:.0f}", m_scene.name(e), v->maxScroll.y);
 }
 
 } // namespace ayana::editor

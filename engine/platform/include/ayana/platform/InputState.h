@@ -37,6 +37,7 @@ public:
         m_keys[static_cast<usize>(k)] = false;
         m_pressed[static_cast<usize>(k)] = false;
     }
+    void consumeWheel() { m_wheelY = 0.0f; }
     void consumeGamepad() {
         m_pad.fill(false);
         m_axes.fill(0.0f);

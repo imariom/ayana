@@ -42,6 +42,15 @@ vec4 cut(vec4 r, float t, UiFillDirection d) {
     return r;
 }
 
+// The overlap of two clip rectangles (width < 0: none).
+vec4 intersectClip(vec4 a, vec4 b) {
+    if (a.z < 0.0f) return b;
+    if (b.z < 0.0f) return a;
+    const float x0 = std::max(a.x, b.x), y0 = std::max(a.y, b.y);
+    const float x1 = std::min(a.x + a.z, b.x + b.z), y1 = std::min(a.y + a.w, b.y + b.w);
+    return {x0, y0, std::max(0.0f, x1 - x0), std::max(0.0f, y1 - y0)};
+}
+
 // Off toggles' checkmarks: hidden with what they hold.
 std::unordered_set<u64> offCheckmarks(const Scene& scene) {
     std::unordered_set<u64> out;
@@ -92,10 +101,14 @@ struct Drawer {
     render::RenderWorld& out;
     render::TextureCache* textures;
     render::FontCache* fonts;
+    vec4 clip{0, 0, -1, -1}; // the scroll views' (D-110)
 
     void quad(rhi::TextureHandle texture, vec4 rect, vec4 uv, vec4 color, render::SpriteFilter filter) {
         if (rect.z <= 0.0f || rect.w <= 0.0f || color.w <= 0.0f) return;
-        out.ui.push_back({texture, rect, uv, color, {0, 0, -1, -1}, filter});
+        if (clip.z >= 0.0f && (rect.x >= clip.x + clip.z || rect.y >= clip.y + clip.w || rect.x + rect.z <= clip.x ||
+                               rect.y + rect.w <= clip.y))
+            return; // scrolled out of view
+        out.ui.push_back({texture, rect, uv, color, clip, filter});
     }
 
     void image(const UiImage& img, vec4 px, float scale, const UiButton* button = nullptr) {
@@ -386,6 +399,16 @@ float sliderValueAt(const UiSlider& s, vec4 r, vec2 p) {
     return sliderClamp(s, s.min + std::clamp(t, 0.0f, 1.0f) * (s.max - s.min));
 }
 
+vec4 uiClip(const Scene& scene, EntityId e) {
+    vec4 clip{0, 0, -1, -1};
+    for (EntityId at = scene.parent(e); at != kNoEntity && scene.exists(at); at = scene.parent(at)) {
+        if (scene.has<UiScrollView>(at) && canvasOf(scene, at) != at)
+            if (const UiRect* r = scene.get<UiRect>(at)) clip = intersectClip(clip, r->screenRect);
+        if (!scene.has<UiRect>(at)) break;
+    }
+    return clip;
+}
+
 bool hiddenByToggle(const Scene& scene, EntityId e) { return hiddenBy(scene, offCheckmarks(scene), e); }
 
 int buttonState(const UiButton& b) {
@@ -472,8 +495,12 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
             const UiImage* img = scene.get<UiImage>(e);
             const bool blocks = (img && img->enabled) || scene.has<UiButton>(e);
             const vec4 r = scene.get<UiRect>(e)->screenRect;
-            if (blocks && in.pointer.x >= r.x && in.pointer.x < r.x + r.z && in.pointer.y >= r.y && in.pointer.y < r.y + r.w)
-                hit = e;
+            const auto inside = [&](vec4 q) {
+                return in.pointer.x >= q.x && in.pointer.x < q.x + q.z && in.pointer.y >= q.y && in.pointer.y < q.y + q.w;
+            };
+            if (!blocks || !inside(r)) continue;
+            if (const vec4 clip = uiClip(scene, e); clip.z >= 0.0f && !inside(clip)) continue; // scrolled out of view
+            hit = e;
         }
     out.pointerOverUi = hit != kNoEntity;
     // The button that takes it: the nearest one from there up.
@@ -485,6 +512,62 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
         }
     if (target != kNoEntity && !scene.get<UiButton>(target)->enabled) target = kNoEntity;
 
+    // Scroll views (D-110): the one under the pointer is the nearest from what's hit up, else the topmost whose
+    // rectangle has the pointer.
+    EntityId scrollUnder = kNoEntity;
+    for (EntityId e = hit; e != kNoEntity && scene.has<UiRect>(e); e = scene.parent(e))
+        if (scene.has<UiScrollView>(e)) {
+            scrollUnder = e;
+            break;
+        }
+    if (scrollUnder == kNoEntity && in.pointerInside)
+        for (const EntityId e : order)
+            if (scene.has<UiScrollView>(e)) {
+                const vec4 r = scene.get<UiRect>(e)->screenRect;
+                if (in.pointer.x >= r.x && in.pointer.x < r.x + r.z && in.pointer.y >= r.y && in.pointer.y < r.y + r.w) scrollUnder = e;
+            }
+    const auto clampScroll = [](UiScrollView& sv) {
+        sv.scroll = {std::clamp(sv.scroll.x, 0.0f, sv.maxScroll.x), std::clamp(sv.scroll.y, 0.0f, sv.maxScroll.y)};
+    };
+    const auto scaleOf = [&](EntityId e) {
+        const UiCanvas* c = scene.get<UiCanvas>(canvasOf(scene, e));
+        return c && c->scale > 0.0f ? c->scale : 1.0f;
+    };
+    if (scrollUnder != kNoEntity && in.wheel != 0.0f) {
+        UiScrollView& sv = *scene.get<UiScrollView>(scrollUnder);
+        const float by = -in.wheel * sv.wheelSpeed;
+        if (sv.vertical) sv.scroll.y += by;
+        else if (sv.horizontal) sv.scroll.x += by;
+        clampScroll(sv);
+        out.usedWheel = true;
+    }
+    // Dragging: a press inside arms it (not on a slider, which drags itself); moving 8 pixels starts it, and the
+    // press then no longer clicks.
+    bool scrollDragging = false;
+    for (const EntityId e : scene.all()) {
+        UiScrollView* sv = scene.get<UiScrollView>(e);
+        if (!sv) continue;
+        if (in.pressed) {
+            sv->armed = e == scrollUnder && !(target != kNoEntity && scene.has<UiSlider>(target));
+            sv->dragging = false;
+            sv->dragPointer = in.pointer;
+            sv->dragScroll = sv->scroll;
+        }
+        if (!in.down) sv->armed = sv->dragging = false;
+        if (sv->armed && !sv->dragging) {
+            const vec2 moved = in.pointer - sv->dragPointer;
+            const float along = (sv->horizontal ? std::abs(moved.x) : 0.0f) + (sv->vertical ? std::abs(moved.y) : 0.0f);
+            if (along >= 8.0f) sv->dragging = true;
+        }
+        if (sv->dragging) {
+            const vec2 moved = (in.pointer - sv->dragPointer) / scaleOf(e);
+            if (sv->horizontal) sv->scroll.x = sv->dragScroll.x - moved.x;
+            if (sv->vertical) sv->scroll.y = sv->dragScroll.y - moved.y;
+            clampScroll(*sv);
+            scrollDragging = true;
+        }
+    }
+
     bool anyPressed = false;
     std::vector<EntityId> clicked;
     scene.world().view<UiButton>().each([&](EntityId e, UiButton& b) {
@@ -493,6 +576,7 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
             b.pressed = e == target;
             b.focused = false; // the mouse ends keyboard focus: Space in the game mustn't press a button
         }
+        if (scrollDragging && b.pressed && !scene.has<UiSlider>(e)) b.pressed = false; // the press became a scroll
         if (b.pressed && in.released) {
             if (b.hovered && b.enabled && scene.isActiveInHierarchy(e)) clicked.push_back(e);
             b.pressed = false;
@@ -501,7 +585,7 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
         if (b.pressed) anyPressed = true;
         if (!b.enabled || !scene.isActiveInHierarchy(e)) b.pressed = b.hovered = b.focused = false;
     });
-    out.usedPointer = (in.pressed && hit != kNoEntity) || anyPressed;
+    out.usedPointer = (in.pressed && hit != kNoEntity) || anyPressed || scrollDragging;
 
     // Sliders follow the pointer while pressed (D-109).
     std::vector<EntityId> changed;
@@ -519,6 +603,9 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
 
     // Keyboard and gamepad (D-108).
     const std::vector<EntityId> list = selectables(scene, order);
+    EntityId focusedBefore = kNoEntity;
+    for (const EntityId e : list)
+        if (scene.get<UiButton>(e)->focused) focusedBefore = e;
     EntityId focused = kNoEntity;
     for (const EntityId e : list)
         if (scene.get<UiButton>(e)->focused) focused = e;
@@ -606,6 +693,46 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
         out.usedKeys = true; // a menu has the focus: the navigation keys are its
     }
 
+    // The right stick scrolls the scroll view holding the focus, else the one under the pointer; the focus is kept
+    // in view (D-110).
+    EntityId focusNow = kNoEntity;
+    for (const EntityId e : list)
+        if (scene.get<UiButton>(e)->focused) focusNow = e;
+    if (in.stick.x != 0.0f || in.stick.y != 0.0f) {
+        EntityId sv = kNoEntity;
+        for (EntityId at = focusNow != kNoEntity ? scene.parent(focusNow) : kNoEntity; at != kNoEntity && scene.has<UiRect>(at);
+             at = scene.parent(at))
+            if (scene.has<UiScrollView>(at)) {
+                sv = at;
+                break;
+            }
+        if (sv == kNoEntity) sv = scrollUnder;
+        if (sv != kNoEntity) {
+            UiScrollView& v = *scene.get<UiScrollView>(sv);
+            const float speed = v.wheelSpeed * 0.25f; // per frame at full tilt
+            if (v.horizontal) v.scroll.x += in.stick.x * speed;
+            if (v.vertical) v.scroll.y += in.stick.y * speed;
+            clampScroll(v);
+        }
+    }
+    if (focusNow != kNoEntity && focusNow != focusedBefore)
+        for (EntityId at = scene.parent(focusNow); at != kNoEntity && scene.has<UiRect>(at); at = scene.parent(at)) {
+            UiScrollView* sv = scene.get<UiScrollView>(at);
+            if (!sv || !sv->followFocus || !scene.exists(sv->content)) continue;
+            // In canvas units, as of the last layout: the element against the view, moved by the difference.
+            const vec4 view = scene.get<UiRect>(at)->rect, el = scene.get<UiRect>(focusNow)->rect;
+            const float margin = 8.0f;
+            if (sv->vertical) {
+                if (el.y < view.y + margin) sv->scroll.y -= view.y + margin - el.y;
+                else if (el.y + el.w > view.y + view.w - margin) sv->scroll.y += el.y + el.w - (view.y + view.w - margin);
+            }
+            if (sv->horizontal) {
+                if (el.x < view.x + margin) sv->scroll.x -= view.x + margin - el.x;
+                else if (el.x + el.z > view.x + view.z - margin) sv->scroll.x += el.x + el.z - (view.x + view.z - margin);
+            }
+            clampScroll(*sv);
+        }
+
     // Hierarchy order, so a run repeats exactly.
     std::vector<EntityId> all = scene.all();
     std::sort(clicked.begin(), clicked.end(), [&](EntityId a, EntityId b) {
@@ -657,6 +784,11 @@ void readUiKeys(const platform::InputState& input, UiPadMemory& memory, UiInput&
     out.right |= right && !memory.right;
     out.submit |= submit && !memory.submit;
     memory = {up, down, left, right, submit};
+    out.wheel += input.wheelY();
+    // The right stick scrolls (D-110), past a dead zone.
+    const float rx = input.gamepadAxis(GamepadAxis::RightX), ry = input.gamepadAxis(GamepadAxis::RightY);
+    if (std::abs(rx) > 0.2f) out.stick.x += rx;
+    if (std::abs(ry) > 0.2f) out.stick.y += ry;
 }
 
 void consumeUiKeys(platform::InputState& input) {
@@ -737,12 +869,17 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
         vec4 rect;
         float scale;
         EntityId canvas;
+        vec4 clip{0, 0, -1, -1}; // screen pixels; width < 0: none
     };
     std::unordered_map<u64, Placed> placed;
     std::vector<std::pair<i32, std::vector<EntityId>>> canvases; // order, its elements in Hierarchy order
     std::unordered_map<u64, usize> canvasIndex;
     std::unordered_map<u64, vec4> driven; // children placed by their parent's layout
     const ValueShows shows = valueShows(scene);
+    std::unordered_map<u64, EntityId> scrolled; // content -> its scroll view (D-110)
+    for (const EntityId e : scene.all())
+        if (const UiScrollView* sv = scene.get<UiScrollView>(e); sv && scene.exists(sv->content) && sv->content != e)
+            scrolled[sv->content.bits()] = e;
     // The active children with a rect, and their own sizes: what a layout places.
     const auto laidOut = [&](EntityId container, std::vector<EntityId>& kids, std::vector<vec2>& sizes) {
         for (const EntityId k : scene.children(container))
@@ -813,12 +950,26 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
             case UiFillDirection::BottomToTop: r->rect.y = sr.y + sr.w * (1.0f - t) - r->rect.w * 0.5f; break;
             }
         }
+        // Scrolled content (D-110): moved by the scroll view's offset, kept within what there is to see.
+        if (const auto sc = scrolled.find(e.bits()); sc != scrolled.end()) {
+            UiScrollView& sv = *scene.get<UiScrollView>(sc->second);
+            const auto vp = placed.find(sc->second.bits());
+            const vec4 view = vp != placed.end() ? vp->second.rect : p.rect;
+            sv.maxScroll = {sv.horizontal ? std::max(0.0f, r->rect.z - view.z) : 0.0f,
+                            sv.vertical ? std::max(0.0f, r->rect.w - view.w) : 0.0f};
+            r->rect.x -= std::clamp(sv.scroll.x, 0.0f, sv.maxScroll.x);
+            r->rect.y -= std::clamp(sv.scroll.y, 0.0f, sv.maxScroll.y);
+        }
         if (layout) {
             const std::vector<vec4> rects = layoutChildren(*layout, r->rect, sizes);
             for (usize i = 0; i < kids.size(); ++i) driven[kids[i].bits()] = rects[i];
         }
         r->screenRect = scaled(r->rect, p.scale);
-        placed[e.bits()] = {r->rect, p.scale, p.canvas};
+        // Under a scroll view: clipped to it.
+        const vec4 clip = scene.has<UiScrollView>(parent) && canvasOf(scene, parent) != parent
+                              ? intersectClip(p.clip, scaled(p.rect, p.scale))
+                              : p.clip;
+        placed[e.bits()] = {r->rect, p.scale, p.canvas, clip};
         canvases[canvasIndex.at(p.canvas.bits())].second.push_back(e);
     }
     if (!out) return;
@@ -835,6 +986,7 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
             if (!scene.isActiveInHierarchy(e) || hiddenBy(scene, off, e)) continue;
             const Placed& p = placed.at(e.bits());
             const vec4 px = scaled(p.rect, p.scale);
+            draw.clip = p.clip;
             if (const UiImage* img = scene.get<UiImage>(e); img && img->enabled) {
                 const auto f = shows.fills.find(e.bits());
                 if (f != shows.fills.end() && img->mode == UiImageMode::Filled) {

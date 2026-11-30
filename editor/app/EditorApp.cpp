@@ -800,6 +800,7 @@ void EditorApp::frame(f32 dt) {
             scene::readUiKeys(m_input, m_uiPad, ui);
             const scene::UiFrame uiFrame = scene::updateUiInput(m_scene, ui);
             if (uiFrame.usedPointer) m_input.consumeMouse();
+            if (uiFrame.usedWheel) m_input.consumeWheel();
             if (uiFrame.usedKeys) scene::consumeUiKeys(m_input);
             m_scripts.queueUiEvents(uiFrame.events);
         }

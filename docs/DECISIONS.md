@@ -2289,3 +2289,18 @@ editor limits what they cost.
   reads the value from the sender (`sender.UiSlider.value`, `sender.UiToggle.isOn`). It runs when the user
   changes the value, not when a script sets it. A toggle's click also runs its button's On Click, first.
 * The UI Designer's add chips become one **Add** menu when they don't fit beside the zoom controls.
+
+## D-110 Scroll views (2026-11-30, polish 3.10)
+
+* **A UI Scroll View moves its Content element** by `scroll` (canvas units from the content's top-left) on the axes
+  it allows. The content's size is whatever layout gives it, usually a Column with Fit Content, so adding items
+  needs no settings. A scroll past the end shows the end; the field keeps what was set (no edits behind the user's
+  back), and `maxScroll` says how far it goes.
+* **Everything under a scroll view is clipped to it**, nested ones to the overlap. Quads entirely out of view
+  aren't drawn, and hit-testing ignores what's clipped away, as does picking in the UI Designer.
+* **Scrolling:** the wheel (Wheel Speed canvas units a notch) over the view; dragging, which starts after 8 pixels
+  and then cancels the press, so a button pressed to drag never clicks (a slider inside keeps its own drag);
+  the gamepad's right stick; and **Follow Focus**, which scrolls so the keyboard or gamepad focus is in view with
+  an 8-unit margin. A UI that took the wheel takes it from the game.
+* **No scrollbars yet.** A Slider or Progress Bar driven from a script can stand in; built-in bars can come with
+  the next round of controls.

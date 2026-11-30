@@ -922,3 +922,123 @@ TEST_CASE("ui: On Value Changed calls the target's scripts, which read the new v
     CHECK(lua.execute("game.state.volume").text == "0.5");
     CHECK(lua.execute("game.state.music").text == "false");
 }
+
+namespace {
+// A 200 x 100 scroll view at (100, 100) holding a column of ten 40-high buttons (content 400 + 9 * 0 spacing).
+struct ScrollScene {
+    Scene s;
+    EntityId view, content;
+    std::vector<EntityId> items;
+    ScrollScene() {
+        const EntityId canvas = s.create("Canvas");
+        UiCanvas c;
+        c.scaleMode = UiScaleMode::ConstantPixels;
+        s.set(canvas, c);
+        view = s.create("View", canvas);
+        s.set(view, rect({0, 0}, {0, 0}, {0, 0}, {100, 100}, {200, 100}));
+        s.set(view, plain());
+        content = s.create("Content", view);
+        s.set(content, rect({0, 0}, {1, 0}, {.5f, 0}, {0, 0}, {0, 0}));
+        UiLayout l;
+        l.mode = UiLayoutMode::Column;
+        l.spacing = 0.0f;
+        l.align = UiAlign::Stretch;
+        l.fitContent = true;
+        s.set(content, l);
+        for (int i = 0; i < 10; ++i) {
+            const EntityId item = s.create("Item " + std::to_string(i), content);
+            s.set(item, rect({0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 40}));
+            s.set(item, plain());
+            s.set<UiButton>(item);
+            items.push_back(item);
+        }
+        UiScrollView sv;
+        sv.content = content;
+        s.set(view, sv);
+    }
+    UiScrollView& sv() { return *s.get<UiScrollView>(view); }
+};
+} // namespace
+
+TEST_CASE("ui: a scroll view moves its content, keeps it in range, and clips what's under it") {
+    ScrollScene t;
+    updateUi(t.s, {800, 600});
+    CHECK(t.sv().maxScroll == vec2{0, 300});
+    CHECK(near(t.s.get<UiRect>(t.items[0])->rect, {100, 100, 200, 40}));
+    t.sv().scroll = {50, 120}; // not horizontal: x does nothing
+    updateUi(t.s, {800, 600});
+    CHECK(near(t.s.get<UiRect>(t.items[3])->rect, {100, 100, 200, 40}));
+    t.sv().scroll.y = 1000; // past the end: shown at the end, the field left as set
+    render::RenderWorld world;
+    updateUi(t.s, {800, 600}, &world);
+    CHECK(near(t.s.get<UiRect>(t.items[9])->rect, {100, 160, 200, 40}));
+    CHECK(t.sv().scroll.y == 1000.0f);
+    // Only what's in view is drawn (the view, items 7, 8 and 9 and part of 6), clipped to the view.
+    REQUIRE(world.ui.size() == 4);
+    CHECK(world.ui[0].clip.z < 0.0f);
+    for (usize i = 1; i < world.ui.size(); ++i) CHECK(near(world.ui[i].clip, {100, 100, 200, 100}));
+    CHECK(near(uiClip(t.s, t.items[0]), {100, 100, 200, 100}));
+    CHECK(uiClip(t.s, t.view).z < 0.0f);
+}
+
+TEST_CASE("ui: scroll views take the wheel, drags (which don't click), the right stick, and follow the focus") {
+    ScrollScene t;
+    updateUi(t.s, {800, 600});
+    // Out of view items aren't hit: below the view, item 3 would be at y 220.
+    UiFrame f = updateUiInput(t.s, at({150, 230}, false, false, false));
+    CHECK_FALSE(t.s.get<UiButton>(t.items[3])->hovered);
+    CHECK_FALSE(f.pointerOverUi);
+
+    // The wheel: 60 per notch, down is positive scroll.
+    UiInput wheel = at({150, 150}, false, false, false);
+    wheel.wheel = -2.0f;
+    f = updateUiInput(t.s, wheel);
+    CHECK(f.usedWheel);
+    CHECK(t.sv().scroll.y == 120.0f);
+    wheel.wheel = 10.0f;
+    updateUiInput(t.s, wheel);
+    CHECK(t.sv().scroll.y == 0.0f);
+    wheel.pointer = {500, 500}; // not over it
+    wheel.wheel = -1.0f;
+    CHECK_FALSE(updateUiInput(t.s, wheel).usedWheel);
+
+    // A drag scrolls and the button pressed doesn't click; a short move still clicks.
+    updateUiInput(t.s, at({150, 195}, true, true, false));
+    updateUiInput(t.s, at({150, 190}, true, false, false));
+    f = updateUiInput(t.s, at({150, 190}, false, false, true));
+    REQUIRE(f.events.size() == 1);
+    CHECK(f.events[0].element == t.items[2]);
+    CHECK(t.sv().scroll.y == 0.0f);
+    updateUiInput(t.s, at({150, 180}, true, true, false));
+    updateUiInput(t.s, at({150, 160}, true, false, false));
+    f = updateUiInput(t.s, at({150, 100}, true, false, false));
+    CHECK(f.usedPointer);
+    CHECK(t.sv().scroll.y == 80.0f);
+    f = updateUiInput(t.s, at({150, 100}, false, false, true));
+    CHECK(f.events.empty());
+    CHECK_FALSE(t.sv().dragging);
+
+    // The right stick.
+    t.sv().scroll.y = 0.0f;
+    UiInput stick;
+    stick.pointerInside = true;
+    stick.pointer = {150, 150};
+    stick.stick = {0.0f, 1.0f};
+    updateUiInput(t.s, stick);
+    CHECK(t.sv().scroll.y == 15.0f);
+
+    // Following the focus: Tab to item 0, then Down to item 4 one at a time; the view scrolls to keep each in view.
+    t.sv().scroll.y = 0.0f;
+    updateUi(t.s, {800, 600});
+    updateUiInput(t.s, keys(false, false, false, false, true));
+    REQUIRE(focusedButton(t.s) == t.items[0]);
+    for (int i = 1; i <= 4; ++i) {
+        updateUiInput(t.s, keys(false, true, false, false));
+        updateUi(t.s, {800, 600});
+    }
+    REQUIRE(focusedButton(t.s) == t.items[4]);
+    // Item 4 spans 160..200 in the content; the view shows 100 less 8 at each side.
+    CHECK(t.sv().scroll.y == doctest::Approx(108.0f));
+    const vec4 r = t.s.get<UiRect>(t.items[4])->rect;
+    CHECK(r.y + r.w <= 200.0f - 8.0f + 0.01f);
+}

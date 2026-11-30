@@ -219,6 +219,34 @@ struct UiSlider {
     UiCall onValueChanged;
 };
 
+// A window onto bigger content (D-110): its Content element moves inside it, and everything under the scroll
+// view is clipped to its rectangle. Scrolled by the wheel, by dragging, by the gamepad's right stick, and to keep
+// the keyboard and gamepad focus in view.
+AYANA_COMPONENT(DisplayName = "UI Scroll View", Category = "UI", Icon = "scroll")
+struct UiScrollView {
+    AYANA_FIELD(Tooltip = "The element that scrolls (usually a Column that fits its content)")
+    ecs::Entity content{};
+    bool horizontal = false;
+    bool vertical = true;
+    AYANA_FIELD(Tooltip = "How far the content is scrolled, in canvas units (0, 0: its top-left showing)")
+    math::vec2 scroll{};
+    AYANA_FIELD(Min = 0, Tooltip = "Canvas units per wheel notch")
+    float wheelSpeed = 60.0f;
+    AYANA_FIELD(Tooltip = "Scroll so the element the keyboard or gamepad focuses is in view")
+    bool followFocus = true;
+
+    AYANA_FIELD(Hidden, Transient)
+    math::vec2 maxScroll{}; // as of the last layout
+    AYANA_FIELD(Hidden, Transient)
+    bool armed = false; // pressed inside: moving far enough starts a drag
+    AYANA_FIELD(Hidden, Transient)
+    bool dragging = false;
+    AYANA_FIELD(Hidden, Transient)
+    math::vec2 dragPointer{};
+    AYANA_FIELD(Hidden, Transient)
+    math::vec2 dragScroll{};
+};
+
 AYANA_ENUM()
 enum class UiImageMode : u8 {
     Simple, // stretched to the rectangle
@@ -291,6 +319,8 @@ struct UiInput {
     // Navigation (D-108), pressed this frame: arrows or the D-pad and left stick, Tab and Shift+Tab, Enter or Space
     // or the gamepad's south button.
     bool up = false, downKey = false, left = false, right = false, next = false, previous = false, submit = false;
+    float wheel = 0.0f;     // notches, positive away from the user (up)
+    math::vec2 stick{};     // the gamepad's right stick, for scrolling (D-110)
 };
 struct UiEvent {
     enum class Kind : u8 { Click, ValueChanged };
@@ -302,6 +332,7 @@ struct UiFrame {
     bool pointerOverUi = false; // the pointer is over an element that stops it (an image or a button)
     bool usedPointer = false;   // the UI took this frame's press: the game shouldn't see it
     bool usedKeys = false;      // something has the keyboard focus: the navigation keys are the UI's
+    bool usedWheel = false;     // a scroll view took the wheel
 };
 // This frame's navigation from the keyboard and a gamepad. `memory` remembers last frame's gamepad (it reports
 // held buttons only).
@@ -321,6 +352,8 @@ std::vector<EntityId> uiDrawOrder(const Scene& scene);
 float sliderValueAt(const UiSlider& s, math::vec4 screenRect, math::vec2 point);
 // Clamped and rounded as the slider says.
 float sliderClamp(const UiSlider& s, float value);
+// The screen rectangle `e` is clipped to by the scroll views above it (width < 0: none).
+math::vec4 uiClip(const Scene& scene, EntityId e);
 // Whether `e` is hidden by a toggle that's off (it or something above it is the toggle's checkmark).
 bool hiddenByToggle(const Scene& scene, EntityId e);
 // The state a button shows: 0 normal, 1 hover, 2 pressed, 3 focused, 4 disabled.

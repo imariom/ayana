@@ -129,13 +129,14 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     case Create::UiToggle: base = "Toggle"; break;
     case Create::UiSlider: base = "Slider"; break;
     case Create::UiProgressBar: base = "Progress Bar"; break;
+    case Create::UiScrollView: base = "Scroll View"; break;
     }
     beginCommand();
     // A UI element goes under the selected element or canvas, else the scene's first canvas, else a new one.
     const bool element = what == Create::UiPanel || what == Create::UiImage || what == Create::UiText ||
                          what == Create::UiRow || what == Create::UiColumn || what == Create::UiGrid ||
                          what == Create::UiButton || what == Create::UiToggle || what == Create::UiSlider ||
-                         what == Create::UiProgressBar;
+                         what == Create::UiProgressBar || what == Create::UiScrollView;
     if (element && !(s.exists(parent) && (s.has<scene::UiCanvas>(parent) || s.has<scene::UiRect>(parent)))) {
         parent = kNoEntity;
         for (const EntityId c : s.all())
@@ -327,6 +328,52 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
             bar.fill = fill;
             s.set(e, bar);
         }
+        break;
+    }
+    case Create::UiScrollView: {
+        // A panel with a Content column that fits its items, and a few items to scroll through (D-110).
+        scene::UiRect r;
+        r.size = {480.0f, 360.0f};
+        s.set(e, r);
+        scene::UiImage panel;
+        panel.color = {0.09f, 0.09f, 0.12f, 0.85f};
+        s.set(e, panel);
+        const EntityId content = s.create("Content", e);
+        scene::UiRect cr;
+        cr.anchorMin = {0.0f, 0.0f};
+        cr.anchorMax = {1.0f, 0.0f};
+        cr.pivot = {0.5f, 0.0f};
+        cr.size = {0.0f, 0.0f};
+        s.set(content, cr);
+        scene::UiLayout column;
+        column.mode = scene::UiLayoutMode::Column;
+        column.align = scene::UiAlign::Stretch;
+        column.padding = {12.0f, 12.0f, 12.0f, 12.0f};
+        column.fitContent = true;
+        s.set(content, column);
+        for (int i = 1; i <= 8; ++i) {
+            const EntityId item = s.create(std::format("Item {}", i), content);
+            scene::UiRect ir;
+            ir.size = {0.0f, 56.0f};
+            s.set(item, ir);
+            scene::UiImage plate;
+            plate.color = {0.16f, 0.16f, 0.22f, 1.0f};
+            s.set(item, plate);
+            const EntityId label = s.create("Label", item);
+            scene::UiRect lr;
+            lr.anchorMin = {0.0f, 0.0f};
+            lr.anchorMax = {1.0f, 1.0f};
+            lr.size = {-32.0f, 0.0f};
+            s.set(label, lr);
+            scene::UiText t;
+            t.text = std::format("Item {}", i);
+            t.size = 26.0f;
+            t.verticalAlign = render::TextVAlign::Middle;
+            s.set(label, t);
+        }
+        scene::UiScrollView sv;
+        sv.content = content;
+        s.set(e, sv);
         break;
     }
     case Create::UiRow:

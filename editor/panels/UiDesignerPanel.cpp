@@ -190,7 +190,8 @@ void UiDesignerPanel::toolbar(EditorContext& ctx, EntityId canvas) {
         {"Panel", C::UiPanel, icons::kSquare},           {"Image", C::UiImage, icons::kImage},
         {"Text", C::UiText, icons::kType},               {"Button", C::UiButton, icons::kMousePointerClick},
         {"Toggle", C::UiToggle, icons::kToggleLeft},     {"Slider", C::UiSlider, icons::kSlidersHorizontal},
-        {"Progress Bar", C::UiProgressBar, icons::kGauge}, {"Row", C::UiRow, icons::kColumns3},
+        {"Progress Bar", C::UiProgressBar, icons::kGauge}, {"Scroll View", C::UiScrollView, icons::kScrollText},
+        {"Row", C::UiRow, icons::kColumns3},
         {"Column", C::UiColumn, icons::kRows2},          {"Grid", C::UiGrid, icons::kGrid},
     };
     float named = 0.0f;
@@ -265,13 +266,25 @@ void UiDesignerPanel::canvasView(EditorContext& ctx, EntityId canvas, ImVec2 min
     ImGui::InvisibleButton("##designer", size);
     const bool hovered = ImGui::IsItemHovered();
     const ImVec2 mouse = ImGui::GetIO().MousePos;
+    // What a scroll view shows of an element (D-110): picked and outlined only there.
+    const auto visible = [&](EntityId e, ImVec2 p) {
+        const vec4 clip = scene::uiClip(s, e);
+        if (clip.z < 0.0f) return true;
+        const float x = (p.x - m_origin.x) / m_shown, y = (p.y - m_origin.y) / m_shown;
+        return x >= clip.x && x < clip.x + clip.z && y >= clip.y && y < clip.y + clip.w;
+    };
+    const auto inView = [&](EntityId e) {
+        const vec4 clip = scene::uiClip(s, e), r = s.get<scene::UiRect>(e)->screenRect;
+        return clip.z < 0.0f || (r.x < clip.x + clip.z && r.x + r.z > clip.x && r.y < clip.y + clip.w && r.y + r.w > clip.y);
+    };
     EntityId under = scene::kNoEntity;
     for (const EntityId e : list) {
         const auto [a, b] = screenRect(e);
-        if (mouse.x >= a.x && mouse.x < b.x && mouse.y >= a.y && mouse.y < b.y) under = e; // the last drawn wins
+        if (mouse.x >= a.x && mouse.x < b.x && mouse.y >= a.y && mouse.y < b.y && visible(e, mouse)) under = e; // the last drawn wins
     }
     if (hovered)
         for (const EntityId e : list) {
+            if (!inView(e)) continue;
             const auto [a, b] = screenRect(e);
             dl->AddRect(a, b, e == under ? c.accent.withAlpha(0.7f).u32() : c.textFaint.withAlpha(0.35f).u32());
         }
