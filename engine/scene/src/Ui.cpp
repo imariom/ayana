@@ -653,6 +653,58 @@ vec2 layoutContentSize(const UiLayout& l, const std::vector<vec2>& sizes) {
     return {content.x + l.padding.x + l.padding.z, content.y + l.padding.y + l.padding.w};
 }
 
+UiEventKind uiEventKind(UiEvent::Kind kind) {
+    switch (kind) {
+    case UiEvent::Kind::Click: return UiEventKind::Click;
+    case UiEvent::Kind::ValueChanged: return UiEventKind::ValueChanged;
+    case UiEvent::Kind::Submit: return UiEventKind::Submit;
+    case UiEvent::Kind::Hover: return UiEventKind::Hover;
+    case UiEvent::Kind::Press: return UiEventKind::Press;
+    case UiEvent::Kind::Release: return UiEventKind::Release;
+    case UiEvent::Kind::Focus: return UiEventKind::Focus;
+    }
+    return UiEventKind::Click;
+}
+
+const char* uiEventName(UiEventKind kind) {
+    switch (kind) {
+    case UiEventKind::Click: return "On Click";
+    case UiEventKind::Hover: return "On Hover";
+    case UiEventKind::Press: return "On Press";
+    case UiEventKind::Release: return "On Release";
+    case UiEventKind::Focus: return "On Focus";
+    case UiEventKind::ValueChanged: return "On Value Changed";
+    case UiEventKind::Submit: return "On Submit";
+    }
+    return "";
+}
+
+std::vector<UiResolvedCall> uiCallsFor(const Scene& scene, const UiEvent& event) {
+    std::vector<UiResolvedCall> out;
+    if (!scene.exists(event.element)) return out;
+    const auto add = [&](const UiCall& c) {
+        if (!c.method.empty()) out.push_back({scene.exists(c.target) ? EntityId(c.target) : event.element, c.method});
+    };
+    switch (event.kind) {
+    case UiEvent::Kind::Click:
+        if (const UiButton* b = scene.get<UiButton>(event.element)) add(b->onClick);
+        break;
+    case UiEvent::Kind::ValueChanged:
+        if (const UiToggle* t = scene.get<UiToggle>(event.element)) add(t->onValueChanged);
+        else if (const UiSlider* sl = scene.get<UiSlider>(event.element)) add(sl->onValueChanged);
+        else if (const UiTextInput* ti = scene.get<UiTextInput>(event.element)) add(ti->onValueChanged);
+        break;
+    case UiEvent::Kind::Submit:
+        if (const UiTextInput* ti = scene.get<UiTextInput>(event.element)) add(ti->onSubmit);
+        break;
+    default: break;
+    }
+    if (const UiEvents* handlers = scene.get<UiEvents>(event.element))
+        for (const UiEventHandler& h : handlers->handlers)
+            if (h.kind == uiEventKind(event.kind)) add(h.call);
+    return out;
+}
+
 math::vec4 buttonTextColor(const UiButton& b, int state) {
     const vec4 c[5] = {b.normalText, b.hoverText, b.pressedText, b.focusedText, b.disabledText};
     return c[std::clamp(state, 0, 4)];
@@ -857,13 +909,18 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
 
     bool anyPressed = false;
     std::vector<EntityId> clicked;
+    std::vector<UiEvent> pointerEvents; // Hover, Press, Release (polish 3.17)
     scene.world().view<UiButton>().each([&](EntityId e, UiButton& b) {
+        const bool wasHovered = b.hovered;
         b.hovered = e == target;
+        if (b.hovered && !wasHovered && b.enabled) pointerEvents.push_back({UiEvent::Kind::Hover, e});
         if (in.pressed) {
             b.pressed = e == target;
             b.focused = false; // the mouse ends keyboard focus: Space in the game mustn't press a button
+            if (b.pressed && b.enabled) pointerEvents.push_back({UiEvent::Kind::Press, e});
         }
         if (scrollDragging && b.pressed && !scene.has<UiSlider>(e)) b.pressed = false; // the press became a scroll
+        if (b.pressed && in.released && b.enabled) pointerEvents.push_back({UiEvent::Kind::Release, e});
         if (b.pressed && in.released) {
             if (b.hovered && b.enabled && scene.isActiveInHierarchy(e)) clicked.push_back(e);
             b.pressed = false;
@@ -1099,6 +1156,20 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
     std::sort(clicked.begin(), clicked.end(), [&](EntityId a, EntityId b) {
         return std::find(all.begin(), all.end(), a) < std::find(all.begin(), all.end(), b);
     });
+    // Hover, Press, Release and Focus only for elements that listen to them (a UI Events handler of the kind).
+    const auto listens = [&](EntityId e, UiEvent::Kind kind) {
+        if (const UiEvents* h = scene.get<UiEvents>(e))
+            for (const UiEventHandler& handler : h->handlers)
+                if (handler.kind == uiEventKind(kind)) return true;
+        return false;
+    };
+    std::erase_if(pointerEvents, [&](const UiEvent& ev) { return !listens(ev.element, ev.kind); });
+    std::stable_sort(pointerEvents.begin(), pointerEvents.end(), [&](const UiEvent& a, const UiEvent& b) {
+        return std::find(all.begin(), all.end(), a.element) < std::find(all.begin(), all.end(), b.element);
+    });
+    out.events.insert(out.events.end(), pointerEvents.begin(), pointerEvents.end());
+    if (focusNow != kNoEntity && focusNow != focusedBefore && scene.exists(focusNow) && listens(focusNow, UiEvent::Kind::Focus))
+        out.events.push_back({UiEvent::Kind::Focus, focusNow});
     for (const EntityId e : clicked) out.events.push_back({UiEvent::Kind::Click, e});
 
     // Toggles flip when clicked; in a group, turning one on turns the others off (D-109).

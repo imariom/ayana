@@ -2410,3 +2410,20 @@ editor limits what they cost.
   only the selected element's own. The arrow color is a theme token (`uiNavArrow`).
 * **Fit Content fix found here:** a row or column whose children stretch across it no longer fits its cross axis
   to them (it collapsed Emberwood's pause menu to nothing: the playtest now checks the button's width).
+
+## D-117 Events as drawn (2026-11-30, polish 3.17)
+
+* **Seven events:** Click, Hover (the pointer comes over), Press, Release (let go after pressing, anywhere), Focus
+  (the keyboard or gamepad comes to it), Value Changed and Submit. Buttons keep On Click, toggles, sliders and
+  text inputs On Value Changed, text inputs On Submit; **UI Events** (a component the Inspector adds with
+  "+ Add event") holds any number of further handlers, each an event kind and a call. Hover, Press, Release and
+  Focus are only produced for elements that listen for them, so a plain button adds nothing to the queue.
+* **One resolution for everyone** (`uiCallsFor`): an event's calls are the element's own slot, then its handlers
+  of that kind, in order; a call without a target goes to the element. Scripts, the UI Designer's Preview and the
+  warnings all use it.
+* **The Events section** (mockup 11) lists the element's calls as "Target · Script.Method" pickers. The picker
+  shows the methods the element's own scripts have first, then every other object's, filtered as you type, read
+  from the script files (Lua `function name(self, ...)`, C# `public void Name()` or `Name(Entity sender)`, C++
+  `AYANA_METHOD(Type, name)` in `Source/`), cached until a file changes, so a method appears as soon as it's saved.
+  A name can also be typed. x clears a slot or removes a handler. The raw call fields and the UI Events component
+  aren't shown elsewhere for UI elements.

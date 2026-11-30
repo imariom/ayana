@@ -238,7 +238,8 @@ void InspectorPanel::draw(EditorContext& ctx) {
         if (!comp) continue;
         const bool isTransform = t->id == reflect::typeId<scene::Transform>();
         if (isTransform && scn.kind(id) == scene::EntityKind::Ui) continue; // placed by its UI Rect (D-102)
-        if (uiElement && t->id == reflect::typeId<scene::UiNavigation>()) continue; // the Navigation section shows it
+        if (uiElement && (t->id == reflect::typeId<scene::UiNavigation>() || t->id == reflect::typeId<scene::UiEvents>()))
+            continue; // the Navigation and Events sections show them
         // Header: enable flag, icon, title, badge.
         bool* enabled = nullptr;
         if (const reflect::FieldInfo* f = t->field("enabled"); f && f->type->kind == reflect::Kind::Bool)
@@ -314,6 +315,9 @@ void InspectorPanel::draw(EditorContext& ctx) {
                 if (t->id == reflect::typeId<scene::Collider2D>()) filter = colliderFieldVisible;
                 if (t->id == reflect::typeId<scene::UiRect>()) filter = uiRectFieldVisible;
                 if (t->id == reflect::typeId<scene::UiImage>()) filter = uiImageFieldVisible;
+                if (uiElement && (t->id == reflect::typeId<scene::UiToggle>() || t->id == reflect::typeId<scene::UiSlider>() ||
+                                  t->id == reflect::typeId<scene::UiTextInput>()))
+                    filter = uiControlFieldVisible; // their calls are in the Events section
                 const auto fontsButton = [&] {
                     if (!ctx.openFontPicker) return;
                     // The font picker (D-103): the choice goes to every selected text.
@@ -335,12 +339,9 @@ void InspectorPanel::draw(EditorContext& ctx) {
                 };
                 if (t->id == reflect::typeId<scene::UiText>())
                     uiTextSection(ctx, *t, *static_cast<scene::UiText*>(comp), changed, fontsButton);
-                else if (t->id == reflect::typeId<scene::UiButton>()) {
+                else if (t->id == reflect::typeId<scene::UiButton>())
                     uiButtonSection(ctx, *t, *static_cast<scene::UiButton*>(comp), changed);
-                    if (const reflect::FieldInfo* f = t->field("onClick")) {
-                        if (drawField(ctx, *f, *f->type, f->get(comp), "On Click")) changed(*f);
-                    }
-                } else
+                else
                     drawFields(ctx, *t, comp, filter, changed, prefab ? overridden : FieldMarked{}, live);
                 if (t->id == reflect::typeId<scene::UiImage>()) uiImageBorders(ctx, *static_cast<scene::UiImage*>(comp), targets);
                 if (ctx.playing) {
@@ -372,8 +373,10 @@ void InspectorPanel::draw(EditorContext& ctx) {
         sectionDivider();
         if (remove) removeType = t;
     }
-    if (uiElement && scn.has<scene::UiButton>(id)) { // keyboard and gamepad (mockup 11)
+    if (uiElement && scn.has<scene::UiButton>(id)) { // keyboard and gamepad, then events (mockup 11)
         uiNavigationSection(ctx, id);
+        sectionDivider();
+        uiEventsSection(ctx, id);
         sectionDivider();
     }
     if (uiElement) { // how scripts reach it (mockup 09)

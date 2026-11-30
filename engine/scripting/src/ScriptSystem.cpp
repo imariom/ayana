@@ -517,29 +517,19 @@ struct ScriptSystem::Impl final : api::Host {
         std::vector<scene::UiEvent> events;
         events.swap(uiEvents);
         for (const scene::UiEvent& ev : events) {
-            if (!scene->exists(ev.element)) continue;
-            // Copied: the call may change or remove the component.
-            scene::UiCall call;
-            const char* what = "On Click";
-            if (ev.kind == scene::UiEvent::Kind::Click) {
-                if (const scene::UiButton* b = scene->get<scene::UiButton>(ev.element)) call = b->onClick;
-            } else if (ev.kind == scene::UiEvent::Kind::Submit) {
-                what = "On Submit";
-                if (const scene::UiTextInput* ti = scene->get<scene::UiTextInput>(ev.element)) call = ti->onSubmit;
-            } else {
-                what = "On Value Changed";
-                if (const scene::UiToggle* t = scene->get<scene::UiToggle>(ev.element)) call = t->onValueChanged;
-                else if (const scene::UiSlider* sl = scene->get<scene::UiSlider>(ev.element)) call = sl->onValueChanged;
-                else if (const scene::UiTextInput* ti = scene->get<scene::UiTextInput>(ev.element)) call = ti->onValueChanged;
-            }
-            if (call.method.empty()) continue;
-            const EntityId target = scene->exists(call.target) ? call.target : ev.element;
-            if (callMethod(target, call.method, ev.element) == 0) {
-                const std::string key = scene->name(target) + "." + call.method;
-                if (std::find(uiWarned.begin(), uiWarned.end(), key) == uiWarned.end()) {
-                    uiWarned.push_back(key);
-                    log::warn("{}: {} calls {}, but no script on '{}' has a method of that name", scene->name(ev.element), what,
-                              call.method, scene->name(target));
+            // Resolved first: a call may change or remove the components (polish 3.17: every event kind, the
+            // element's own slots and its UI Events handlers).
+            const std::vector<scene::UiResolvedCall> calls = scene::uiCallsFor(*scene, ev);
+            const char* what = scene::uiEventName(scene::uiEventKind(ev.kind));
+            for (const scene::UiResolvedCall& call : calls) {
+                if (!scene->exists(call.target) || !scene->exists(ev.element)) continue;
+                if (callMethod(call.target, call.method, ev.element) == 0) {
+                    const std::string key = scene->name(call.target) + "." + call.method;
+                    if (std::find(uiWarned.begin(), uiWarned.end(), key) == uiWarned.end()) {
+                        uiWarned.push_back(key);
+                        log::warn("{}: {} calls {}, but no script on '{}' has a method of that name", scene->name(ev.element),
+                                  what, call.method, scene->name(call.target));
+                    }
                 }
             }
         }

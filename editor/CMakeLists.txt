@@ -20,6 +20,7 @@ add_executable(ayana-editor
     app/EditorApp.cpp
     app/EditorCommands.cpp
     app/UiKinds.cpp
+    app/ScriptMethods.cpp
     app/EditorMenus.cpp
     app/Fonts.cpp
     app/FontPicker.cpp

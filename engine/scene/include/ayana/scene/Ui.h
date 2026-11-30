@@ -117,6 +117,31 @@ struct UiCall {
     std::string method;
 };
 
+// What happens to an element that scripts can answer (polish 3.17).
+AYANA_ENUM()
+enum class UiEventKind : u8 {
+    Click,        // pressed and released over it (Enter, Space, the south button)
+    Hover,        // the pointer came over it
+    Press,        // pressed on it
+    Release,      // let go after pressing on it (over it or not)
+    Focus,        // the keyboard and gamepad came to it
+    ValueChanged, // a toggle, slider or text input's value, changed by the user
+    Submit,       // Enter in a text input
+};
+
+// One more method to call when something happens to the element (the Inspector's "+ Add event").
+AYANA_STRUCT()
+struct UiEventHandler {
+    UiEventKind kind = UiEventKind::Click;
+    UiCall call;
+};
+
+// The element's other event handlers (polish 3.17), beside its On Click, On Value Changed and On Submit.
+AYANA_COMPONENT(DisplayName = "UI Events", Category = "UI", Icon = "pointer-click")
+struct UiEvents {
+    std::vector<UiEventHandler> handlers;
+};
+
 AYANA_ENUM()
 enum class UiTransition : u8 {
     Tint,   // the element's image takes the state's color
@@ -440,7 +465,7 @@ struct UiInput {
     } edit;
 };
 struct UiEvent {
-    enum class Kind : u8 { Click, ValueChanged, Submit };
+    enum class Kind : u8 { Click, ValueChanged, Submit, Hover, Press, Release, Focus };
     Kind kind = Kind::Click;
     EntityId element;
 };
@@ -463,6 +488,16 @@ struct UiPadMemory {
 void readUiKeys(const platform::InputState& input, UiPadMemory& memory, UiInput& out);
 // Takes the keys a focused UI used away from the game (all of them while typing).
 void consumeUiKeys(platform::InputState& input, bool typing = false);
+// The methods an event calls: the element's own (On Click, On Value Changed, On Submit) and its UI Events'
+// handlers of that kind, in order. Each call's target is resolved (none: the element). (polish 3.17)
+struct UiResolvedCall {
+    EntityId target;
+    std::string method;
+};
+std::vector<UiResolvedCall> uiCallsFor(const Scene& scene, const UiEvent& event);
+UiEventKind uiEventKind(UiEvent::Kind kind);
+const char* uiEventName(UiEventKind kind); // "On Click", "On Hover", ...
+
 // Hover, press and click, from the last layout (call updateUi first). A press goes to the topmost element under the
 // pointer that has an image or a button; the nearest button from there up the Hierarchy takes it. A click is a
 // release over the button that was pressed.

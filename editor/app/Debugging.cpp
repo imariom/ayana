@@ -998,6 +998,8 @@ void EditorApp::debugUiInspector(u64 frame) {
                     m_focusPanels = {"UiDesigner"};
                     m_focusFrames = 2;
                 }
+        if (frame >= 40 && m_options.debugUiInspector == "menu") // the Inspector's end: Navigation, Events (mockup 11)
+            if (ImGuiWindow* w = ImGui::FindWindowByName("###Inspector")) ImGui::SetScrollY(w, w->ScrollMax.y);
         if (frame == 30) {
             m_uiDesigner->stateShown = 3;
             for (const scene::EntityId e : m_scene.all())

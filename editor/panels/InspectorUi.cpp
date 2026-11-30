@@ -7,16 +7,19 @@
 #include "../app/EditorCommands.h"
 #include "../app/Fonts.h"
 #include "../app/Icons.h"
+#include "../app/ScriptMethods.h"
 #include "../app/Widgets.h"
 
 #include <ayana/assets/AssetDatabase.h>
 #include <ayana/render/Font.h>
 #include <ayana/render/TextureCache.h>
+#include <ayana/scene/Components.h>
 #include <ayana/scene/Scene.h>
 
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cmath>
 #include <format>
@@ -627,6 +630,167 @@ void uiNavigationSection(EditorContext& ctx, scene::EntityId id) {
             cv->firstSelected = first ? id : scene::kNoEntity;
             ctx.commands->markEdit("First Focus");
         }
+    }
+}
+
+bool uiControlFieldVisible(const reflect::FieldInfo& f, const void*) {
+    return f.name != "onClick" && f.name != "onValueChanged" && f.name != "onSubmit";
+}
+
+namespace {
+
+// One event's row: its name, the picker, and x (clear or remove).
+void callRow(EditorContext& ctx, const char* label, scene::UiCall& call, scene::EntityId element, bool& remove) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    scene::Scene& s = *ctx.scene;
+    ImGui::PushID(label);
+    ImGui::PushID(&call);
+    propertyLabel(label);
+    const scene::EntityId target = s.exists(call.target) ? scene::EntityId(call.target) : element;
+    std::string preview = "None";
+    if (!call.method.empty()) {
+        std::string script;
+        for (const ScriptMethod& sm : scriptMethods(ctx, target))
+            if (sm.method == call.method) script = sm.script;
+        preview = script.empty() ? std::format("{} \xc2\xb7 {} (not in its scripts)", s.name(target), call.method)
+                                 : std::format("{} \xc2\xb7 {}.{}", s.name(target), script, call.method);
+    }
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - m.iconButton - 6.0f);
+    if (ImGui::BeginCombo("##call", preview.c_str(), ImGuiComboFlags_HeightLarge)) {
+        static char filter[64] = {};
+        if (ImGui::IsWindowAppearing()) {
+            filter[0] = 0;
+            ImGui::SetKeyboardFocusHere();
+        }
+        ImGui::SetNextItemWidth(-1.0f);
+        ImGui::InputTextWithHint("##filter", "Filter methods", filter, sizeof(filter));
+        std::string f = filter;
+        std::transform(f.begin(), f.end(), f.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+        if (ImGui::Selectable("None", call.method.empty())) {
+            call = {};
+            ctx.commands->markEdit("Set Event");
+        }
+        // The element's own scripts first, then every other object with scripts.
+        std::vector<scene::EntityId> owners{element};
+        for (const scene::EntityId e : s.all())
+            if (e != element && s.has<scene::Scripts>(e)) owners.push_back(e);
+        bool any = false;
+        for (const scene::EntityId o : owners) {
+            std::vector<ScriptMethod> methods = scriptMethods(ctx, o);
+            std::erase_if(methods, [&](const ScriptMethod& sm) {
+                std::string key = s.name(o) + " " + sm.script + "." + sm.method;
+                std::transform(key.begin(), key.end(), key.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+                return !f.empty() && key.find(f) == std::string::npos;
+            });
+            if (methods.empty()) continue;
+            any = true;
+            ImGui::PushStyleColor(ImGuiCol_Text, c.textMuted.vec4());
+            ImGui::TextUnformatted(o == element ? (s.name(o) + " (this element)").c_str() : s.name(o).c_str());
+            ImGui::PopStyleColor();
+            for (const ScriptMethod& sm : methods) {
+                const std::string item = std::format("    {}.{}##{}", sm.script, sm.method, o.bits());
+                const bool on = target == o && call.method == sm.method;
+                if (ImGui::Selectable(item.c_str(), on)) {
+                    call.target = o == element ? scene::kNoEntity : o;
+                    call.method = sm.method;
+                    ctx.commands->markEdit("Set Event");
+                }
+            }
+        }
+        if (!any) {
+            ImGui::PushStyleColor(ImGuiCol_Text, c.textMuted.vec4());
+            ImGui::TextWrapped("No script methods found. Add a script with a method (Lua: function name(self, sender); "
+                               "C#: public void Name(); C++: AYANA_METHOD), or type the name:");
+            ImGui::PopStyleColor();
+        }
+        ImGui::Separator();
+        static char typed[64] = {};
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::InputTextWithHint("##typed", "Or type a method name and press Enter", typed, sizeof(typed),
+                                     ImGuiInputTextFlags_EnterReturnsTrue) &&
+            typed[0]) {
+            call.method = typed;
+            typed[0] = 0;
+            ctx.commands->markEdit("Set Event");
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine(0.0f, 6.0f);
+    if (ui::iconButton("##remove", icons::kX, m.iconButton, "Remove")) remove = true;
+    ImGui::PopID();
+    ImGui::PopID();
+}
+
+} // namespace
+
+void uiEventsSection(EditorContext& ctx, scene::EntityId id) {
+    scene::Scene& s = *ctx.scene;
+    const ThemeMetrics& m = metrics();
+    static bool open = true;
+    if (!componentHeader("##events", open, nullptr, icons::kMousePointerClick, colors().iconDefault.u32(), "Events", nullptr, 0, nullptr))
+        return;
+    bool remove = false;
+    if (scene::UiButton* b = s.get<scene::UiButton>(id)) {
+        callRow(ctx, "On click", b->onClick, id, remove);
+        if (remove) {
+            b->onClick = {};
+            ctx.commands->markEdit("Remove Event");
+            remove = false;
+        }
+    }
+    scene::UiCall* changed = nullptr;
+    if (scene::UiToggle* t = s.get<scene::UiToggle>(id)) changed = &t->onValueChanged;
+    else if (scene::UiSlider* sl = s.get<scene::UiSlider>(id)) changed = &sl->onValueChanged;
+    else if (scene::UiTextInput* ti = s.get<scene::UiTextInput>(id)) changed = &ti->onValueChanged;
+    if (changed) {
+        callRow(ctx, "On value changed", *changed, id, remove);
+        if (remove) {
+            *changed = {};
+            ctx.commands->markEdit("Remove Event");
+            remove = false;
+        }
+    }
+    if (scene::UiTextInput* ti = s.get<scene::UiTextInput>(id)) {
+        callRow(ctx, "On submit", ti->onSubmit, id, remove);
+        if (remove) {
+            ti->onSubmit = {};
+            ctx.commands->markEdit("Remove Event");
+            remove = false;
+        }
+    }
+    if (scene::UiEvents* ev = s.get<scene::UiEvents>(id)) {
+        for (usize i = 0; i < ev->handlers.size(); ++i) {
+            std::string label = scene::uiEventName(ev->handlers[i].kind);
+            std::transform(label.begin() + 3, label.end(), label.begin() + 3, [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+            ImGui::PushID(static_cast<int>(i));
+            bool gone = false;
+            callRow(ctx, label.c_str(), ev->handlers[i].call, id, gone);
+            ImGui::PopID();
+            if (gone) {
+                ev->handlers.erase(ev->handlers.begin() + static_cast<std::ptrdiff_t>(i));
+                if (ev->handlers.empty()) s.remove<scene::UiEvents>(id);
+                ctx.commands->markEdit("Remove Event");
+                break;
+            }
+        }
+    }
+    // + Add event.
+    ImGui::Dummy({0, 2.0f});
+    if (ui::secondaryButton("##addEvent", icons::kPlus, "Add event", {0.0f, m.inputHeight + 2.0f})) ImGui::OpenPopup("##eventKinds");
+    if (ui::beginPopup("##eventKinds")) {
+        std::vector<scene::UiEventKind> kinds{scene::UiEventKind::Click, scene::UiEventKind::Hover, scene::UiEventKind::Press,
+                                              scene::UiEventKind::Release, scene::UiEventKind::Focus};
+        if (changed) kinds.push_back(scene::UiEventKind::ValueChanged);
+        if (s.has<scene::UiTextInput>(id)) kinds.push_back(scene::UiEventKind::Submit);
+        for (const scene::UiEventKind k : kinds)
+            if (ui::menuItem(scene::uiEventName(k))) {
+                scene::UiEvents& ev = s.has<scene::UiEvents>(id) ? *s.get<scene::UiEvents>(id) : s.set<scene::UiEvents>(id);
+                ev.handlers.push_back({k, {}});
+                ctx.commands->markEdit("Add Event");
+            }
+        ui::endPopup();
     }
 }
 

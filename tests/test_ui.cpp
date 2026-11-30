@@ -1528,3 +1528,69 @@ TEST_CASE("ui: a column that fits its content and stretches its children keeps i
     CHECK(near(s.get<UiRect>(panel)->rect, {0, 0, 150, 10 + 24 + 6 + 24 + 12}));
     CHECK(near(s.get<UiRect>(s.children(panel)[0])->rect, {12, 10, 126, 24}));
 }
+
+TEST_CASE("ui: UI Events: hover, press, release and focus handlers, and every call an event makes") {
+    registerReflection();
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const EntityId menu = s.create("Menu");
+    const EntityId play = s.create("Play", canvas);
+    s.set(play, rect({0, 0}, {0, 0}, {0, 0}, {0, 0}, {100, 40}));
+    UiButton b;
+    b.onClick.method = "clicked";
+    s.set(play, b);
+    UiEvents ev;
+    ev.handlers.push_back({UiEventKind::Hover, {menu, "hovered"}});
+    ev.handlers.push_back({UiEventKind::Press, {menu, "pressed"}});
+    ev.handlers.push_back({UiEventKind::Release, {{}, "released"}});
+    ev.handlers.push_back({UiEventKind::Focus, {menu, "focused"}});
+    ev.handlers.push_back({UiEventKind::Click, {menu, "also_clicked"}});
+    s.set(play, ev);
+    updateUi(s, {800, 600});
+
+    const auto kinds = [](const UiFrame& f) {
+        std::vector<UiEvent::Kind> k;
+        for (const UiEvent& e : f.events) k.push_back(e.kind);
+        return k;
+    };
+    UiFrame f = updateUiInput(s, at({50, 20}, false, false, false));
+    CHECK(kinds(f) == std::vector{UiEvent::Kind::Hover});
+    CHECK(updateUiInput(s, at({50, 20}, false, false, false)).events.empty()); // still over it: once
+    f = updateUiInput(s, at({50, 20}, true, true, false));
+    CHECK(kinds(f) == std::vector{UiEvent::Kind::Press});
+    f = updateUiInput(s, at({50, 20}, false, false, true));
+    CHECK(kinds(f) == std::vector{UiEvent::Kind::Release, UiEvent::Kind::Click});
+    // The click calls the button's On Click, then the handler; the release's handler has no target: the button.
+    const std::vector<UiResolvedCall> calls = uiCallsFor(s, {UiEvent::Kind::Click, play});
+    REQUIRE(calls.size() == 2);
+    CHECK(calls[0].target == play);
+    CHECK(calls[0].method == "clicked");
+    CHECK(calls[1].target == menu);
+    CHECK(calls[1].method == "also_clicked");
+    CHECK(uiCallsFor(s, {UiEvent::Kind::Release, play}).front().target == play);
+    // Focus by Tab.
+    updateUiInput(s, at({600, 500}, false, false, false));
+    f = updateUiInput(s, keys(false, false, false, false, true));
+    CHECK(kinds(f) == std::vector{UiEvent::Kind::Focus});
+    CHECK(std::string(uiEventName(UiEventKind::ValueChanged)) == "On Value Changed");
+
+    // Delivered to Lua like On Click.
+    addScript(s, menu, ScriptLanguage::Lua, "menu.lua");
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, [](const std::string&) -> std::optional<std::string> {
+        return "log = ''\n"
+               "function hovered(self, sender) log = log .. 'h' end\n"
+               "function pressed(self, sender) log = log .. 'p' end\n"
+               "function also_clicked(self, sender) log = log .. 'c' end\n"
+               "function focused(self, sender) log = log .. 'f' end";
+    });
+    lua.startScripts();
+    lua.queueUiEvents({{UiEvent::Kind::Hover, play}, {UiEvent::Kind::Press, play}, {UiEvent::Kind::Click, play},
+                       {UiEvent::Kind::Focus, play}});
+    lua.update(1.0f / 60.0f);
+    lua.update(1.0f / 60.0f);
+    CHECK(lua.scriptVariableJson(menu, "log").text == "\"hpcf\"");
+}

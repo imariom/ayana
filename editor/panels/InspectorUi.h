@@ -42,6 +42,11 @@ void uiButtonSection(EditorContext& ctx, const reflect::TypeInfo& type, scene::U
 // The Navigation section for a selectable element: Automatic, Explicit (its neighbours) or Skip, and First Focus
 // (its canvas's first selected element).
 void uiNavigationSection(EditorContext& ctx, scene::EntityId id);
+// The Events section (polish 3.17, mockup 11): On click (and On value changed, On submit) and the element's
+// other handlers, each a "Target · Script.Method" picker of the methods the scene's scripts have; + Add event.
+void uiEventsSection(EditorContext& ctx, scene::EntityId id);
+// Fields the UI controls' own sections hide: their calls are in the Events section.
+bool uiControlFieldVisible(const reflect::FieldInfo& f, const void* object);
 // Script access: the lines that reach this element from C# and Lua (mockup 09).
 void uiScriptAccess(EditorContext& ctx, scene::EntityId id);
 

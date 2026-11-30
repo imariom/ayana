@@ -156,27 +156,22 @@ void UiDesignerPanel::previewInput(EditorContext& ctx, EntityId canvas, bool hov
     const scene::UiFrame f = scene::updateUiInput(s, in);
     if (f.copied) ImGui::SetClipboardText(f.clipboard.c_str());
     if (f.typing) ImGui::GetCurrentContext()->WantTextInputNextFrame = 1; // the OS sends typed text
-    // What scripts would be called: shown in the status line.
+    // What scripts would be called: shown in the status line (polish 3.17: every event kind).
     for (const scene::UiEvent& ev : f.events) {
         if (!s.exists(ev.element)) continue;
-        const std::string name = s.name(ev.element);
-        const auto call = [&](const scene::UiCall& c, const char* what) {
-            if (c.method.empty()) return std::format("{}: {} (calls nothing yet)", name, what);
-            const EntityId target = s.exists(c.target) ? c.target : ev.element;
-            return std::format("{}: {} calls {} on {}'s scripts", name, what, c.method, s.name(target));
-        };
-        if (ev.kind == scene::UiEvent::Kind::Click) {
-            if (const scene::UiButton* b = s.get<scene::UiButton>(ev.element)) m_previewMessage = call(b->onClick, "On Click");
-        } else if (ev.kind == scene::UiEvent::Kind::Submit) {
-            if (const scene::UiTextInput* t = s.get<scene::UiTextInput>(ev.element))
-                m_previewMessage = call(t->onSubmit, "On Submit") + std::format(" (\"{}\")", t->text);
-        } else if (const scene::UiToggle* t = s.get<scene::UiToggle>(ev.element)) {
-            m_previewMessage = call(t->onValueChanged, t->isOn ? "on" : "off");
-        } else if (const scene::UiSlider* sl = s.get<scene::UiSlider>(ev.element)) {
-            m_previewMessage = call(sl->onValueChanged, std::format("{:g}", sl->value).c_str());
-        } else if (const scene::UiTextInput* field = s.get<scene::UiTextInput>(ev.element)) {
-            m_previewMessage = call(field->onValueChanged, std::format("\"{}\"", field->text).c_str());
+        const char* what = scene::uiEventName(scene::uiEventKind(ev.kind));
+        std::string value;
+        if (ev.kind == scene::UiEvent::Kind::ValueChanged || ev.kind == scene::UiEvent::Kind::Submit) {
+            if (const scene::UiToggle* t = s.get<scene::UiToggle>(ev.element)) value = t->isOn ? " (on)" : " (off)";
+            else if (const scene::UiSlider* sl = s.get<scene::UiSlider>(ev.element)) value = std::format(" ({:g})", sl->value);
+            else if (const scene::UiTextInput* ti = s.get<scene::UiTextInput>(ev.element)) value = std::format(" (\"{}\")", ti->text);
         }
+        const std::vector<scene::UiResolvedCall> calls = scene::uiCallsFor(s, ev);
+        std::string targets;
+        for (const scene::UiResolvedCall& c : calls)
+            targets += std::format("{}{}.{}", targets.empty() ? "" : ", ", s.name(c.target), c.method);
+        m_previewMessage = calls.empty() ? std::format("{}: {}{} (calls nothing yet)", s.name(ev.element), what, value)
+                                         : std::format("{}: {}{} calls {}", s.name(ev.element), what, value, targets);
         m_previewMessageTime = ImGui::GetTime();
     }
     // Esc stops (after it ends typing, the first time).
