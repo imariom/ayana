@@ -1876,3 +1876,11 @@ The accent preference moved to the key `accent_color`: the editor always wrote t
 * **Undo keeps the selection.** A step stored the selection as of the previous edit, so selecting an object and
   editing it, then undoing, could deselect it. The stored selection now follows the selection while no edit is open.
 * Checked by `--debug-inspector` (on a project copy): click, type, Tab, Enter, one undo, drag.
+
+## D-085 A live status bar (2026-11-30, the owner's request)
+
+The status bar's left side showed "Ready · Shaders 8/8" and a progress bar that was always full, because the
+shader pipelines compile at startup. It now shows what's going on: the editor state with a play clock (counted
+from the simulated time, so Pause and Step are honest), the script reload status, the newest Console message
+(debug lines skipped; click opens the Console), the selection or object count, and an "Unsaved" dot that saves
+on click. The shader line appears only if a pipeline fails. The pulse and flash follow "Reduce motion".

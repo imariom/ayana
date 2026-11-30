@@ -294,8 +294,12 @@ hovered cell, small mono labels; in 3D the axis gizmo. Left: vertical tool strip
 Rect, LOC); the active tool is filled with `accent`. No camera hint (the zoom is in ☰). The frame rate is in the
 status bar. The selected object shows a move gizmo: X/Y/Z arrows in the axis colors around a white center.
 
-**Status bar.** 30px on `bg.window`, top hairline. Left: status dot + text, task
-progress bar (180px, accent). Right: Git, memory, version, separated by 1px dividers.
+**Status bar (live, D-085).** 30px, top hairline. Left, divided by 1px lines: the state dot and text (Ready green;
+Playing / Simulating with a mm:ss clock, `play.tint`, pulsing; Paused and Waiting for debugger amber); script
+reload status; the newest Console message (level icon, truncated, flashes for ~1.5s when new, fades to
+`text.muted` after 8s, click opens the Console); the selection ("Player", "3 selected", "35 objects"); and
+"● Unsaved" (amber, click saves). A shader line shows only if a pipeline fails. Right: Git, fps, memory,
+version. "Reduce motion" stops the pulse and flash.
 
 **Menus and context menus.** Floating card, radius 6, 5px padding, shadow.
 Rows 26px: label left, shortcut right in mono `text.muted`, submenu "›".

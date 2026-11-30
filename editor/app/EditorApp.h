@@ -17,6 +17,7 @@
 #include <ayana/render/TextureCache.h>
 #include <ayana/rhi/Device.h>
 #include "EditorCommands.h"
+#include <ayana/core/Log.h>
 #include "CommandPalette.h"
 #include "ProjectHub.h"
 #include "Layouts.h"
@@ -168,6 +169,7 @@ private:
     void applyAssetChanges(const std::vector<assets::AssetChange>& changes); // reload caches, scripts, audio
     // Lua files that changed: reloaded in Play mode, syntax-checked otherwise; publishes ScriptReloadEvents.
     void reloadLuaScripts(const std::vector<std::string>& paths);
+    void drawStatusActivity(float x, float cy, float limit);
     void drawReloadStatus(float& x, float cy);
     // Builds the project's C# scripts if they changed (or `force`), then loads them: classes for the Inspector,
     // instances on Play. False when there are compile errors (logged; Play refuses to start).
@@ -392,6 +394,12 @@ private:
     // Editor events (D-051) and the status bar's view of the last script reload.
     EventBus m_bus;
     EventBus::Subscription m_reloadSubscription;
+    // The status bar's live area (D-085): the newest Console line, and the play clock.
+    u64 m_statusSequence = 0;
+    LogEntry m_statusEntry;
+    bool m_hasStatusEntry = false;
+    double m_statusEntryTime = 0.0;
+    double m_playSeconds = 0.0;
     ScriptReloadEvent m_reloadStatus;
     bool m_hasReloadStatus = false;
     double m_reloadStatusTime = 0.0; // ImGui time it arrived

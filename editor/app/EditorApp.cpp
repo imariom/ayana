@@ -739,6 +739,8 @@ void EditorApp::frame(f32 dt) {
     if (m_ctx.waitingForDebugger && (!m_ctx.waitForDebugger || debuggerAttached())) startHeldScripts();
     // Play mode: scripts, then physics, then trigger/collision callbacks (Step while paused).
     const bool advance = m_ctx.playing && !m_ctx.waitingForDebugger && (!m_ctx.paused || m_stepRequested);
+    if (!m_ctx.playing) m_playSeconds = 0.0;
+    else if (advance) m_playSeconds += m_stepRequested ? physics::World2D::kFixedStep : dt;
     if (advance) {
         const float step = m_stepRequested ? physics::World2D::kFixedStep : dt;
         m_scripts.setInputEnabled(!ImGui::GetIO().WantTextInput);
@@ -1244,6 +1246,141 @@ void EditorApp::drawPlayFrame() {
 
 // Status bar: the last script reload (ScriptReloadEvent). "Compiling …" while a build runs, "… reloaded ·
 // N ms" for a few seconds, "…: N errors" until the next reload (click: open the first error).
+// The status bar's left side is live (D-085): the editor's state, script reloads, the newest Console message and
+// what's selected. `limit` is where the right side starts.
+void EditorApp::drawStatusActivity(float x, float cy, float limit) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImFont* f = fonts().regular;
+    const float fs = m.fontUi + 0.5f;
+    const double now = ImGui::GetTime();
+    const auto text = [&](float at, std::string_view s, ImU32 col) {
+        const ImVec2 ts = ui::textSize(f, fs, s);
+        ui::drawText(dl, f, fs, {at, IM_ROUND(cy - ts.y * 0.5f)}, col, s);
+        return ts.x;
+    };
+    const auto divider = [&] {
+        x += 14.0f;
+        dl->AddLine({x, cy - 9.0f}, {x, cy + 9.0f}, c.borderPanel.u32());
+        x += 14.0f;
+    };
+    // A clickable stretch of the bar, with a hover fill and a hand cursor.
+    const auto hotspot = [&](const char* id, float width, const char* tip) {
+        const float h = m.statusBarHeight - 6.0f;
+        const ImVec2 at{x - 6.0f, cy - h * 0.5f};
+        ImGui::SetCursorScreenPos(at);
+        const bool pressed = ImGui::InvisibleButton(id, {width + 12.0f, h});
+        if (ImGui::IsItemHovered()) {
+            dl->AddRectFilled(at, {at.x + width + 12.0f, at.y + h}, c.bgHover.u32(), m.radiusSmall);
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            if (tip && !ui::anyPopupOpen()) ImGui::SetTooltip("%s", tip);
+        }
+        return pressed;
+    };
+
+    // 1. State: what the editor is doing, with the play clock while a game runs.
+    std::string state = "Ready";
+    ImU32 dot = c.statusOk.u32();
+    bool pulse = false;
+    const auto clock = [this] {
+        const int s = static_cast<int>(m_playSeconds);
+        return std::format("{}:{:02}", s / 60, s % 60);
+    };
+    if (m_ctx.waitingForDebugger) {
+        state = "Waiting for debugger", dot = c.statusWarning.u32(), pulse = true;
+    } else if (m_ctx.playing && m_ctx.paused) {
+        state = "Paused · " + clock(), dot = c.statusWarning.u32();
+    } else if (m_ctx.playing) {
+        state = (m_ctx.simulating ? "Simulating · " : "Playing · ") + clock(), dot = c.playTint.u32(), pulse = true;
+    }
+    float radius = 4.5f;
+    if (pulse && !m_prefs.reduceMotion) {
+        const float t = 0.5f + 0.5f * std::sin(static_cast<float>(now) * 4.5f);
+        dl->AddCircleFilled({x + 4.0f, cy}, radius + 1.0f + 3.0f * t, ImGui::ColorConvertFloat4ToU32(
+            {ImGui::ColorConvertU32ToFloat4(dot).x, ImGui::ColorConvertU32ToFloat4(dot).y,
+             ImGui::ColorConvertU32ToFloat4(dot).z, 0.25f * (1.0f - t)}), 24);
+    }
+    dl->AddCircleFilled({x + 4.0f, cy}, radius, dot, 24);
+    x += 18.0f;
+    x += text(x, state, c.textPrimary.u32());
+
+    // Shader pipelines compile at startup: only a failure is worth showing.
+    if (const auto [ready, total] = m_renderer.pipelineStatus(); ready != total) {
+        divider();
+        ui::drawIcon(dl, icons::kCircleAlert, {x + 7.0f, cy}, m.iconSize - 1.0f, c.statusError.u32());
+        x += 22.0f;
+        x += text(x, std::format("Shaders {}/{}", ready, total), c.statusError.u32());
+    }
+    drawReloadStatus(x, cy);
+
+    // 2. The selection and unsaved changes (right of the message, so their width is reserved first).
+    const std::vector<scene::EntityId> selected = m_ctx.selectedEntities();
+    const std::string selection = selected.size() > 1 ? std::format("{} selected", selected.size())
+                                  : m_scene.exists(m_ctx.selected) ? m_scene.name(m_ctx.selected)
+                                                                   : std::format("{} objects", m_scene.all().size());
+    const bool unsaved = m_commands.dirty() && !m_ctx.playing;
+    const float selectionW = 22.0f + ui::textSize(f, fs, selection).x +
+                             (unsaved ? 28.0f + 12.0f + ui::textSize(f, fs, "Unsaved").x : 0.0f) + 28.0f;
+
+    // 3. The newest Console message (debug lines skipped), flashing briefly when it arrives.
+    static std::vector<LogEntry> fresh;
+    fresh.clear();
+    m_statusSequence = Logger::get().ring().copySince(m_statusSequence, fresh);
+    for (const LogEntry& e : fresh)
+        if (e.level != LogLevel::Debug) {
+            m_statusEntry = e;
+            m_statusEntryTime = now;
+            m_hasStatusEntry = true;
+        }
+    const float room = limit - x - 28.0f - selectionW;
+    if (m_hasStatusEntry && room > 120.0f) {
+        divider();
+        const LogEntry& e = m_statusEntry;
+        const bool bad = e.level == LogLevel::Error, warn = e.level == LogLevel::Warn;
+        const char* glyph = bad ? icons::kCircleAlert : warn ? icons::kTriangleAlert : icons::kInfo;
+        const ImU32 iconCol = bad ? c.statusError.u32() : warn ? c.statusWarning.u32() : c.statusInfo.u32();
+        std::string msg = e.message.substr(0, e.message.find('\n'));
+        const float maxText = room - 22.0f;
+        if (ui::textSize(f, fs, msg).x > maxText) {
+            while (!msg.empty() && ui::textSize(f, fs, msg + "…").x > maxText) {
+                msg.pop_back();
+                while (!msg.empty() && (static_cast<unsigned char>(msg.back()) & 0xC0) == 0x80) msg.pop_back();
+            }
+            msg += "…";
+        }
+        const float w2 = 22.0f + ui::textSize(f, fs, msg).x;
+        const double age = now - m_statusEntryTime;
+        if (age < 1.6 && !m_prefs.reduceMotion) { // a soft flash behind a new message
+            ImVec4 flash = ImGui::ColorConvertU32ToFloat4(iconCol);
+            flash.w = 0.22f * static_cast<float>(1.0 - age / 1.6);
+            dl->AddRectFilled({x - 6.0f, cy - 11.0f}, {x + w2 + 6.0f, cy + 11.0f},
+                              ImGui::ColorConvertFloat4ToU32(flash), m.radiusSmall);
+        }
+        if (hotspot("##statusMessage", w2, "Show in the Console")) showPanel("Console");
+        ui::drawIcon(dl, glyph, {x + 7.0f, cy}, m.iconSize - 1.0f, iconCol);
+        text(x + 22.0f, msg, bad ? c.statusError.u32() : warn ? c.statusWarning.u32()
+                                  : age < 8.0 ? c.textPrimary.u32() : c.textMuted.u32());
+        x += w2;
+    }
+
+    // The selection, and "Unsaved" (click to save).
+    if (x + selectionW <= limit) {
+        divider();
+        ui::drawIcon(dl, selected.empty() ? icons::kLayers : icons::kSquare, {x + 7.0f, cy}, m.iconSize - 1.0f,
+                     c.textSecondary.u32());
+        x += 22.0f;
+        x += text(x, selection, c.textMuted.u32());
+        if (unsaved) {
+            divider();
+            const float w3 = 12.0f + ui::textSize(f, fs, "Unsaved").x;
+            if (hotspot("##unsaved", w3, "Unsaved changes: click to save")) saveScene();
+            dl->AddCircleFilled({x + 3.0f, cy}, 3.5f, c.statusWarning.u32(), 16);
+            text(x + 12.0f, "Unsaved", c.textPrimary.u32());
+        }
+    }
+}
+
 void EditorApp::drawReloadStatus(float& x, float cy) {
     if (!m_hasReloadStatus) return;
     using State = ScriptReloadEvent::State;
@@ -1346,25 +1483,7 @@ void EditorApp::drawStatusBar() {
             ui::drawText(dl, f, fs, {x, IM_ROUND(cy - ts.y * 0.5f)}, col, s);
             return ts.x;
         };
-        // Left: status + shader task
-        float x = o.x + 22.0f;
-        dl->AddCircleFilled({x + 4.0f, cy}, 5.0f, c.statusOk.u32());
-        x += 18.0f;
-        x += textAt(x, "Ready", c.textPrimary.u32()) + 24.0f;
-        // Shader pipelines (compiled from the embedded Slang output at startup).
-        const auto [ready, total] = m_renderer.pipelineStatus();
-        ui::drawIcon(dl, ready == total ? icons::kCheck : icons::kLoaderCircle, {x + 7.0f, cy}, m.iconSize - 1.0f,
-                     ready == total ? c.statusOk.u32() : c.textSecondary.u32());
-        x += 24.0f;
-        x += textAt(x, std::format("Shaders {}/{}", ready, total), ready == total ? c.textPrimary.u32() : c.statusError.u32()) +
-             14.0f;
-        const float fill = total ? m.progressWidth * static_cast<float>(ready) / static_cast<float>(total) : 0.0f;
-        dl->AddRectFilled({x, cy - 2.5f}, {x + m.progressWidth, cy + 2.5f}, c.bgBadge.u32(), m.radiusSmall);
-        dl->AddRectFilled({x, cy - 2.5f}, {x + fill, cy + 2.5f}, c.accent.u32(), m.radiusSmall);
-        x += m.progressWidth;
-        drawReloadStatus(x, cy);
-
-        // Right: git · memory · version (1px dividers)
+        // Right: git · fps · memory · version (1px dividers)
         const GitStatus::Info gi = m_prefs.gitStatus ? m_git.info() : GitStatus::Info{};
         std::string git = gi.branch.empty() ? "Git: none" : "Git: " + gi.branch;
         if (!gi.branch.empty() && gi.changes >= 0)
@@ -1392,6 +1511,7 @@ void EditorApp::drawStatusBar() {
         rightItem(mem, icons::kMemoryStick, true);
         rightItem(fps, icons::kActivity, true);
         if (m_prefs.gitStatus) rightItem(git, icons::kGitBranch, false);
+        drawStatusActivity(o.x + 22.0f, cy, rx - 36.0f);
     }
     ImGui::End();
 }
