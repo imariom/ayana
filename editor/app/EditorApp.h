@@ -93,6 +93,7 @@ struct EditorOptions {
     bool debugInspector = false;         // --debug-inspector: click, type, tab and drag the Inspector's number fields
     bool debugScriptCards = false;       // --debug-script-cards: reorder, switch, remove and add scripts by mouse
     bool debugFonts = false;
+    std::string debugUiInspector; // --debug-ui-inspector anchors|borders: presets with Alt and Shift; the popover or the 9-slice editor
     bool debugUiDesigner = false;        // --debug-ui-designer: drag, resize, snap, undo and nudge with the mouse             // --debug-fonts: the font picker: tabs, the confirmation, the copy, undo
     bool debugLighting = false;          // --debug-lighting: a light and an emitter: preview, undo, the Lit toggle
     bool debugAssist = false;            // --debug-assist: the mock Assist panel; nothing in the project changes
@@ -227,6 +228,7 @@ private:
     void debugScriptCards(u64 frame);
     void debugFonts(u64 frame);
     void debugUiDesigner(u64 frame);
+    void debugUiInspector(u64 frame);
     void debugLighting(u64 frame);
     void debugAssist(u64 frame);
     class AssistPanel* m_assistPanel = nullptr;

@@ -1,0 +1,32 @@
+#pragma once
+
+// The Inspector's game UI parts (polish 3.14, mockups 09 and 11): the Rect's anchor row with its preset popover,
+// the Image's 9-slice border preview and editor, and which fields each UI component shows.
+
+#include "../app/EditorContext.h"
+
+#include <ayana/reflect/Registry.h>
+#include <ayana/scene/Ui.h>
+
+#include <vector>
+
+namespace ayana::editor::inspector {
+
+// The Anchor row: an icon showing the anchors (a click opens the 4x4 preset popover: Alt also moves the element
+// there, Shift also sets its pivot) and the presets by name.
+void uiAnchorRow(EditorContext& ctx, scene::UiRect& rect, const std::vector<scene::EntityId>& targets);
+// A preset applied to `targets` as the popover does: `move` (Alt) also puts the element there, `pivot` (Shift)
+// also sets its pivot. One undo step.
+void applyAnchorPreset(EditorContext& ctx, const scene::AnchorPreset& preset, const std::vector<scene::EntityId>& targets,
+                       bool move, bool pivot);
+// Scripted checks (--debug-ui-inspector): open the popover or the border editor on the next draw.
+inline bool g_openAnchorPresets = false, g_openBorderEditor = false;
+
+// Fields a UI Rect shows: the anchor values only when no preset matches.
+bool uiRectFieldVisible(const reflect::FieldInfo& f, const void* object);
+// Fields a UI Image shows for its Draw As mode.
+bool uiImageFieldVisible(const reflect::FieldInfo& f, const void* object);
+// Sliced images: the borders over a thumbnail, and Edit... for the border editor.
+void uiImageBorders(EditorContext& ctx, scene::UiImage& image, const std::vector<scene::EntityId>& targets);
+
+} // namespace ayana::editor::inspector

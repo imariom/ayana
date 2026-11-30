@@ -16,6 +16,7 @@
 #include <ayana/core/Log.h>
 #include <ayana/scene/ScriptList.h>
 #include <ayana/scene/Ui.h>
+#include "../panels/InspectorUi.h"
 #include "../panels/UiDesignerPanel.h"
 
 #include <imgui.h>
@@ -962,4 +963,68 @@ void EditorApp::debugUiDesigner(u64 frame) {
                   m_scene.get<scene::UiToggle>(toggle)->isOn ? "on" : "off", m_commands.undoName(m_commands.undoCount() - 1));
 }
 
+// --debug-ui-inspector anchors|borders (polish 3.14; the Sandbox copy of --debug-ui-designer, --frames 60): the
+// "Play Button" given anchor presets as the popover does (plain, Alt: also move, Shift: also the pivot), then the
+// popover opened ("anchors") or "Coins" made a sliced image and the border editor opened ("borders"), for a
+// screenshot.
+void EditorApp::debugUiInspector(u64 frame) {
+    static scene::EntityId play = scene::kNoEntity, coins = scene::kNoEntity;
+    const auto rect = [this] {
+        const scene::UiRect* r = m_scene.get<scene::UiRect>(play);
+        return r ? std::format("anchors ({:.1f}, {:.1f})-({:.1f}, {:.1f}) pivot ({:.1f}, {:.1f}) position ({:.0f}, {:.0f}) size ({:.0f}, {:.0f}) "
+                               "rect ({:.0f}, {:.0f}, {:.0f}, {:.0f})",
+                               r->anchorMin.x, r->anchorMin.y, r->anchorMax.x, r->anchorMax.y, r->pivot.x, r->pivot.y,
+                               r->position.x, r->position.y, r->size.x, r->size.y, r->rect.x, r->rect.y, r->rect.z, r->rect.w)
+                 : std::string("(gone)");
+    };
+    const auto preset = [](const char* name) -> const scene::AnchorPreset& {
+        for (const scene::AnchorPreset& p : scene::anchorPresets())
+            if (std::string_view(p.name) == name) return p;
+        return scene::anchorPresets()[4];
+    };
+    if (frame == 6) {
+        for (const scene::EntityId e : m_scene.all()) {
+            if (m_scene.name(e) == "Play Button") play = e;
+            if (m_scene.name(e) == "Coins") coins = e;
+        }
+        if (play == scene::kNoEntity || coins == scene::kNoEntity) {
+            log::error("ui-inspector: the scene needs 'Play Button' and 'Coins'");
+            return;
+        }
+        m_ctx.selectOnly(play);
+        m_focusPanels = {"UiDesigner"};
+        m_focusFrames = 2;
+    }
+    if (play == scene::kNoEntity) return;
+    if (frame == 20) log::info("ui-inspector: start: {}", rect());
+    if (frame == 22) inspector::applyAnchorPreset(m_ctx, preset("Bottom Left"), {play}, false, false);
+    if (frame == 24) log::info("ui-inspector: Bottom Left (stays put, pivot kept): {}", rect());
+    if (frame == 26) inspector::applyAnchorPreset(m_ctx, preset("Bottom Left"), {play}, true, true);
+    if (frame == 28) log::info("ui-inspector: Bottom Left with Alt and Shift (moved there): {}", rect());
+    if (frame == 30) inspector::applyAnchorPreset(m_ctx, preset("Stretch Top"), {play}, true, false);
+    if (frame == 32) log::info("ui-inspector: Stretch Top with Alt (fills the width): {}", rect());
+    if (frame == 34) {
+        m_commands.undo();
+        m_commands.undo();
+        m_commands.undo();
+    }
+    if (frame == 36) log::info("ui-inspector: three undos: {}", rect());
+    if (frame == 40) {
+        if (m_options.debugUiInspector == "borders") {
+            m_ctx.selectOnly(coins);
+            if (scene::UiImage* img = m_scene.get<scene::UiImage>(coins)) {
+                img->mode = scene::UiImageMode::Sliced;
+                img->border = {4, 4, 4, 4};
+                img->columns = 1;
+            }
+            m_commands.markEdit("Slice");
+        }
+    }
+    if (frame == 44) {
+        if (m_options.debugUiInspector == "borders") inspector::g_openBorderEditor = true;
+        else inspector::g_openAnchorPresets = true;
+    }
+}
+
 } // namespace ayana::editor
+

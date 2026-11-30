@@ -65,14 +65,14 @@ struct UiCanvas {
 // `size` is then how much bigger (or, negative, smaller) than the anchored area it is.
 AYANA_COMPONENT(DisplayName = "UI Rect", Category = "UI", Icon = "frame")
 struct UiRect {
+    math::vec2 position{};
+    math::vec2 size{100.0f, 100.0f};
     AYANA_FIELD(Step = 0.01)
+    math::vec2 pivot{0.5f, 0.5f};
+    AYANA_FIELD(Step = 0.01, Tooltip = "Shown when no anchor preset matches")
     math::vec2 anchorMin{0.5f, 0.5f};
     AYANA_FIELD(Step = 0.01)
     math::vec2 anchorMax{0.5f, 0.5f};
-    AYANA_FIELD(Step = 0.01)
-    math::vec2 pivot{0.5f, 0.5f};
-    math::vec2 position{};
-    math::vec2 size{100.0f, 100.0f};
 
     AYANA_FIELD(Hidden, Transient)
     math::vec4 rect{}; // where layout put it: x, y, width, height in canvas units
@@ -301,10 +301,11 @@ enum class UiImageMode : u8 {
 AYANA_COMPONENT(DisplayName = "UI Image", Category = "UI", Icon = "image")
 struct UiImage {
     bool enabled = true;
-    AYANA_FIELD(Asset = Texture)
+    AYANA_FIELD(Asset = Texture, DisplayName = "Sprite")
     std::string texture; // none: a plain rectangle of the color
     AYANA_FIELD(Color)
     math::vec4 color{1.0f, 1.0f, 1.0f, 1.0f};
+    AYANA_FIELD(DisplayName = "Draw As")
     UiImageMode mode = UiImageMode::Simple;
     AYANA_FIELD(Tooltip = "Sliced: the border widths in the image's pixels (left, top, right, bottom)")
     math::vec4 border{};

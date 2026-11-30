@@ -2361,3 +2361,18 @@ editor limits what they cost.
 * **Preview** makes the UI live in the designer without Play: clicks, Tab and the arrows, typing, dragging sliders
   and scrolling work; scripts don't run, and the status line says which method an event would call. Stopping
   (or Esc) puts back every value the UI changed, so a preview never edits the document or leaves an undo step.
+
+## D-114 The Inspector for UI elements (2026-11-30, polish 3.14)
+
+* **A UI element's Inspector is the UI's** (mockups 09 and 11): a type badge next to its name ("Text", "Button"),
+  no Tag or Layer (they're for gameplay objects), and section names without "UI " (Rect, Image, Text, Button).
+  The Add Component menu keeps the full names.
+* **Rect:** the Anchor row has an icon showing the anchors; a click opens the 4×4 **preset popover** (the last row
+  and column stretch). A preset keeps the element where it is and its pivot; **Shift** also sets the pivot,
+  **Alt** also puts it there: against the anchor as the preset's pivot would place it (whatever its own pivot), or
+  filling the parent on a stretched axis. The name list sets anchors and pivot as before. Position, Size and
+  Pivot come first; the raw anchor values show only when no preset matches.
+* **Image:** "Sprite" and "Draw As". Each mode shows only its fields (Filled: fill and direction; Sliced:
+  pixel scale and the borders; Tiled: pixel scale). A sliced image shows its borders as dashed lines over a
+  thumbnail; **Edit...** opens the 9-slice editor: the image large on a checkerboard, the four borders dragged or
+  typed (image pixels), applied to every selected image as one undo step per change.

@@ -6,6 +6,9 @@
 #include "../app/Widgets.h"
 #include "HierarchyPanel.h"
 #include "InspectorFields.h"
+#include "InspectorUi.h"
+
+#include "../app/UiKinds.h"
 
 #include <ayana/core/Log.h>
 #include <ayana/math/Math.h>
@@ -72,6 +75,10 @@ void InspectorPanel::draw(EditorContext& ctx) {
     if (id != m_lastEntity) m_modelPicked = false; // "Model" chosen but no file picked yet: per selection
     m_lastEntity = id;
     ImGui::PushID(static_cast<int>(id.index));
+    // A game UI element (polish 3.14): a type badge, no tag or layer, shorter section names.
+    const bool uiElement = isUiElement(scn, id);
+    const char* uiBadge = uiElement ? uiTypeName(scn, id) : nullptr;
+    const float badgeW = uiBadge ? ui::textSize(fonts().medium, m.fontCaption, uiBadge).x + 18.0f : 0.0f;
 
     // --- Header: active checkbox, name, copy ---
     {
@@ -85,7 +92,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
         ImGui::SetCursorScreenPos({start.x + m.checkboxSize + 10.0f, start.y});
         char name[128];
         std::snprintf(name, sizeof(name), "%s", scn.info(id).name.c_str());
-        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 40.0f - actionsWidth() - 4.0f);
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 40.0f - actionsWidth() - 4.0f - (uiBadge ? badgeW + 8.0f : 0.0f));
         ImGui::PushFont(fonts().semibold, m.fontUi + 1.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {10.0f, (h - m.fontUi - 1.0f) * 0.5f});
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, m.radiusButton);
@@ -95,6 +102,16 @@ void InspectorPanel::draw(EditorContext& ctx) {
         ImGui::PopStyleVar(2);
         ImGui::PopFont();
         ImGui::SameLine(0.0f, 8.0f);
+        if (uiBadge) { // mockup 09: "Text", "Button"
+            const ImVec2 bp{ImGui::GetCursorScreenPos().x, start.y + (h - 20.0f) * 0.5f};
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            dl->AddRectFilled(bp, {bp.x + badgeW, bp.y + 20.0f}, c.bgBadge.u32(), 4.0f);
+            const ImVec2 bs = ui::textSize(fonts().medium, m.fontCaption, uiBadge);
+            ui::drawText(dl, fonts().medium, m.fontCaption, {bp.x + 9.0f, IM_ROUND(bp.y + (20.0f - bs.y) * 0.5f)},
+                         c.textSecondary.u32(), uiBadge);
+            ImGui::Dummy({badgeW, h});
+            ImGui::SameLine(0.0f, 8.0f);
+        }
         ImGui::SetCursorScreenPos({ImGui::GetCursorScreenPos().x, start.y + 2.0f});
         if (ui::iconButton("##copy", icons::kCopy, m.iconButton + 2.0f, "Copy name")) ImGui::SetClipboardText(scn.info(id).name.c_str());
         ImGui::SameLine(0.0f, 4.0f);
@@ -103,8 +120,8 @@ void InspectorPanel::draw(EditorContext& ctx) {
         ImGui::SetCursorScreenPos({start.x, start.y + h + 8.0f});
     }
 
-    // --- Tag / Layer ---
-    {
+    // --- Tag / Layer (not for UI elements) ---
+    if (!uiElement) {
         const float avail = ImGui::GetContentRegionAvail().x;
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi + 0.5f, "Tag");
@@ -227,6 +244,8 @@ void InspectorPanel::draw(EditorContext& ctx) {
             enabled = static_cast<bool*>(f->get(comp));
         const bool enabledBefore = enabled && *enabled;
         std::string title(t->displayName);
+        // A UI element's sections drop the "UI " (mockup 09: Rect, Text, Button).
+        if (uiElement && title.starts_with("UI ")) title = title.substr(3);
         const char* badge = nullptr;
         ImU32 badgeColor = 0;
         if (t->id == reflect::typeId<scene::Collider2D>() && static_cast<scene::Collider2D*>(comp)->sensor) title = "Trigger 2D";
@@ -286,26 +305,16 @@ void InspectorPanel::draw(EditorContext& ctx) {
                     }
                 };
                 const FieldMarked live = [&](const reflect::FieldInfo& f) { return ctx.playing && ctx.editedLive(id, t->id, f.name); };
-                if (t->id == reflect::typeId<scene::UiRect>()) {
-                    // Anchor presets (D-105): the element stays where it is; its position and size are worked out again.
-                    auto& r = *static_cast<scene::UiRect*>(comp);
-                    const scene::AnchorPreset* now = scene::matchingPreset(r);
-                    propertyLabel("Anchor", "Where the element is pinned in its parent; Stretch follows the parent's size");
-                    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-                    FieldStyle fs;
-                    if (ImGui::BeginCombo("##anchor", now ? now->name : "Custom")) {
-                        for (const scene::AnchorPreset& p : scene::anchorPresets())
-                            if (ImGui::Selectable(p.name, &p == now) && &p != now) {
-                                for (const scene::EntityId o : selectedNow.empty() ? std::vector<scene::EntityId>{id} : selectedNow)
-                                    if (scene::UiRect* other = scn.get<scene::UiRect>(o))
-                                        scene::setAnchors(*other, scene::parentRect(scn, o), p.min, p.max, p.pivot);
-                                ctx.commands->markEdit(std::string("Anchor ") + p.name);
-                            }
-                        ImGui::EndCombo();
-                    }
-                }
-                drawFields(ctx, *t, comp, t->id == reflect::typeId<scene::Collider2D>() ? colliderFieldVisible : nullptr,
-                           changed, prefab ? overridden : FieldMarked{}, live);
+                const std::vector<scene::EntityId> targets = selectedNow.empty() ? std::vector<scene::EntityId>{id} : selectedNow;
+                // Anchor presets (D-105, polish 3.14): the element stays where it is; its position and size are
+                // worked out again.
+                if (t->id == reflect::typeId<scene::UiRect>()) uiAnchorRow(ctx, *static_cast<scene::UiRect*>(comp), targets);
+                FieldFilter filter = nullptr;
+                if (t->id == reflect::typeId<scene::Collider2D>()) filter = colliderFieldVisible;
+                if (t->id == reflect::typeId<scene::UiRect>()) filter = uiRectFieldVisible;
+                if (t->id == reflect::typeId<scene::UiImage>()) filter = uiImageFieldVisible;
+                drawFields(ctx, *t, comp, filter, changed, prefab ? overridden : FieldMarked{}, live);
+                if (t->id == reflect::typeId<scene::UiImage>()) uiImageBorders(ctx, *static_cast<scene::UiImage*>(comp), targets);
                 if (ctx.playing) {
                     std::string names;
                     int count = 0;
@@ -327,12 +336,11 @@ void InspectorPanel::draw(EditorContext& ctx) {
                     propertyLabel("");
                     if (ui::secondaryButton("##fonts", icons::kType, "Choose Font...", {0.0f, m.inputHeight})) {
                         const auto& text = *static_cast<scene::UiText*>(comp);
-                        std::vector<Guid> targets;
-                        for (const scene::EntityId o : selectedNow.empty() ? std::vector<scene::EntityId>{id} : selectedNow)
-                            targets.push_back(scn.guid(o));
+                        std::vector<Guid> fontTargets;
+                        for (const scene::EntityId o : targets) fontTargets.push_back(scn.guid(o));
                         ctx.openFontPicker(text.font, scn.name(id), !text.smooth,
-                                           [&ctx, targets](const std::string& asset, bool crisp) {
-                                               for (const Guid& g : targets)
+                                           [&ctx, fontTargets](const std::string& asset, bool crisp) {
+                                               for (const Guid& g : fontTargets)
                                                    if (scene::UiText* t2 = ctx.scene->get<scene::UiText>(ctx.scene->find(g))) {
                                                        t2->font = asset;
                                                        t2->smooth = !crisp;

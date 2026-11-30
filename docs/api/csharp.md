@@ -452,11 +452,11 @@ Where an element is, relative to its parent's rectangle. Anchors and pivot are f
 
 | Property | Type | Access | Description |
 |---|---|---|---|
-| `AnchorMin` | `Vector2` | get, set |  |
-| `AnchorMax` | `Vector2` | get, set |  |
-| `Pivot` | `Vector2` | get, set |  |
 | `Position` | `Vector2` | get, set |  |
 | `Size` | `Vector2` | get, set |  |
+| `Pivot` | `Vector2` | get, set |  |
+| `AnchorMin` | `Vector2` | get, set |  |
+| `AnchorMax` | `Vector2` | get, set |  |
 
 ### UiScrollView
 

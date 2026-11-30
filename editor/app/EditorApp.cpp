@@ -101,6 +101,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-script-cards") o.debugScriptCards = true;
         else if (a == "--debug-fonts") o.debugFonts = true;
         else if (a == "--debug-ui-designer") o.debugUiDesigner = true;
+        else if (a == "--debug-ui-inspector") o.debugUiInspector = next();
         else if (a == "--debug-lighting") o.debugLighting = o.start2D = true;
         else if (a == "--debug-assist") o.debugAssist = true;
         else if (a == "--debug-recovery") o.debugRecovery = next();
@@ -858,6 +859,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugScriptCards) debugScriptCards(m_timer.frameIndex());
     if (m_options.debugFonts) debugFonts(m_timer.frameIndex());
     if (m_options.debugUiDesigner) debugUiDesigner(m_timer.frameIndex());
+    if (!m_options.debugUiInspector.empty()) debugUiInspector(m_timer.frameIndex());
     if (m_options.debugLighting) debugLighting(m_timer.frameIndex());
     if (m_options.debugAssist) debugAssist(m_timer.frameIndex());
     if (!m_options.debugRecovery.empty()) debugRecovery(m_timer.frameIndex());
