@@ -34,6 +34,7 @@ struct Preferences {
     bool snapScaleEnabled = false;
     bool showColliders = true;
     bool showStats = false;
+    bool sceneLighting2D = true;
     bool showCellCoords = true;
     float snapMove = 0.5f;
     float snapAngle = 15.0f;

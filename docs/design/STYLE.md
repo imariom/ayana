@@ -295,6 +295,9 @@ its steps. Under the toolbar, top-right and only when enabled: the stats and (wh
 hovered cell, small mono labels; in 3D the axis gizmo. Left: vertical tool strip (Select, Move, Rotate, Scale,
 Rect, LOC); the active tool is filled with `accent`. No camera hint (the zoom is in ☰). The frame rate is in the
 status bar. The selected object shows a move gizmo: X/Y/Z arrows in the axis colors around a white center.
+In 2D, a selected Light 2D shows its radius, and a selected Particle Emitter 2D its spawn area and direction, in
+`gizmo.light` (`#FFD166` in every theme: it sits over game art). The Lit pill switches the view between the
+scene's lighting (with bloom) and full brightness (D-088).
 
 **Status bar (live, D-085).** 30px, top hairline. Left, divided by 1px lines: the state dot and text (Ready green;
 Playing / Simulating with a mm:ss clock, `play.tint`, pulsing; Paused and Waiting for debugger amber); script

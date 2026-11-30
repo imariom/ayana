@@ -438,3 +438,72 @@ void EditorApp::debugInspector(u64 frame) {
 }
 
 } // namespace ayana::editor
+
+namespace ayana::editor {
+
+// --debug-lighting (D-088; use --frames 90, with --screenshot to see the view): a lamp with a Light 2D and a
+// particle emitter, at night. The emitter previews outside Play without making undo steps, the Lit toggle
+// switches the view's lighting, and undo removes what was added.
+void EditorApp::debugLighting(u64 frame) {
+    static scene::EntityId lamp = scene::kNoEntity;
+    static usize before = 0;
+    const auto find = [this](std::string_view name) {
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == name) return e;
+        return scene::kNoEntity;
+    };
+    const auto particles = [this, &find] {
+        const scene::ParticleEmitter2D* e = m_scene.get<scene::ParticleEmitter2D>(find("Lamp"));
+        return e ? e->state.particles.size() : usize{0};
+    };
+    if (frame == 10) {
+        before = m_commands.undoCount();
+        m_commands.beginStep("Add Lamp");
+        lamp = m_commands.create(EditorCommands::Create::Empty);
+        m_commands.rename(lamp, "Lamp");
+        const scene::EntityId player = find("Player");
+        const math::vec3 at = player != scene::kNoEntity ? m_scene.transform(player).position : math::vec3{};
+        m_scene.transform(lamp).position = {at.x + 2.0f, at.y + 1.0f, 0.0f};
+        scene::Light2D light;
+        light.radius = 5.0f;
+        light.intensity = 1.6f;
+        m_scene.set(lamp, light);
+        scene::ParticleEmitter2D flame;
+        flame.rate = 40.0f;
+        flame.spawnArea = {0.3f, 0.1f};
+        flame.speed = {0.6f, 1.4f};
+        flame.startColor = {1.0f, 0.8f, 0.3f, 1.0f};
+        flame.endColor = {1.0f, 0.2f, 0.05f, 0.0f};
+        flame.startSize = 0.25f;
+        flame.blend = render::SpriteBlend::Additive;
+        flame.brightness = 2.0f;
+        flame.order = 5000;
+        m_scene.set(lamp, flame);
+        for (const scene::EntityId e : m_scene.all())
+            if (auto* cam = m_scene.get<scene::CameraComponent>(e)) {
+                cam->ambientColor = {0.42f, 0.42f, 0.62f};
+                cam->bloomStrength = 0.8f;
+            }
+        m_commands.markEdit("Add Lamp");
+        m_commands.endStep();
+        m_ctx.selectOnly(lamp);
+        m_camera2D.position = {at.x + 2.0f, at.y + 1.0f};
+    }
+    if (frame == 20) log::info("lighting: {} undo step(s) added, particles {}", m_commands.undoCount() - before, particles());
+    if (frame == 60)
+        log::info("lighting: after 40 more frames of preview, {} step(s) added, particles {}, lights {}, lit {}",
+                  m_commands.undoCount() - before, particles(), m_world.lights2D.size(), m_world.lit2D());
+    if (frame == 62) m_ctx.sceneLighting2D = false;
+    if (frame == 64) log::info("lighting: Unlit -> lit {}", m_world.lit2D());
+    if (frame == 65) m_ctx.sceneLighting2D = true;
+    if (frame == 67) log::info("lighting: Lit -> lit {}", m_world.lit2D());
+    if (frame == 70) m_commands.undo();
+    if (frame == 73)
+        log::info("lighting: undo -> lamp gone {}, lights {}, lit {}", find("Lamp") == scene::kNoEntity,
+                  m_world.lights2D.size(), m_world.lit2D());
+    if (frame == 75) m_commands.redo();
+    if (frame == 80) m_ctx.selectOnly(find("Lamp")); // selected for the screenshot
+    if (frame == 85) log::info("lighting: redo -> lights {}, particles {}", m_world.lights2D.size(), particles());
+}
+
+} // namespace ayana::editor

@@ -55,6 +55,7 @@ struct ThemeColors {
     Color windowCloseHover, windowCloseHoverText;
     // Axes & gizmos
     Color axisX, axisY, axisZ, gizmoCenter;
+    Color gizmoLight; // a selected 2D light's radius and a particle emitter's outline (D-088)
     // Scene view overlays drawn over game art (all themes): tile brush preview tint and outline
     Color viewportBrushTint, viewportBrushOutline;
     Color fieldX, fieldY, fieldZ;

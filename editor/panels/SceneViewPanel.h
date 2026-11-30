@@ -48,6 +48,9 @@ private:
     // Collider outlines (2D view): all faint, the selected entity's bright.
     void drawColliders(EditorContext& ctx, ImVec2 min, ImVec2 max);
 
+    // A selected light's radius, and a selected emitter's spawn area and direction (2D view).
+    void drawEffectGizmos(EditorContext& ctx, ImVec2 min, ImVec2 max);
+
     bool m_lit = true;
     // Gizmo drag state.
     int m_gizmoPart = -1;         // 0..2 = axis, 3 = center (free move / uniform scale), -1 = none

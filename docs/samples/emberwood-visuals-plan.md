@@ -62,7 +62,8 @@ if that is exceeded.
 
 * The Scene view shows the lighting, with a **Lighting** toggle in its toolbar so you can edit at full brightness.
 * A selected light shows its radius. Its color comes from a theme token.
-* A selected emitter previews in the Scene view without entering Play.
+* Emitters preview in the editor without entering Play (all of them, like sprite animations, so fires show while
+  you edit). A selected emitter shows its spawn area and direction.
 
 ### Steps
 

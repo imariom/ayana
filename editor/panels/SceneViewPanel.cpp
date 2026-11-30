@@ -69,6 +69,7 @@ void SceneViewPanel::draw(EditorContext& ctx) {
     }
     if (ctx.is2D()) {
         if (ctx.showColliders) drawColliders(ctx, min, max);
+        drawEffectGizmos(ctx, min, max);
         handleTileTools(ctx, min, max);
     } else {
         drawSceneIcons(ctx, min, max);
@@ -146,6 +147,45 @@ void SceneViewPanel::drawColliders(EditorContext& ctx, ImVec2 min, ImVec2 max) {
                     const ImVec2 b = toScreen({pos.x + static_cast<float>(r.x1 + 1) * scale.x, pos.y + static_cast<float>(r.y0) * scale.y});
                     dl->AddRect(a, b, colorFor(false, selected), 0.0f, selected ? 2.0f : 1.0f);
                 }
+            }
+        }
+    }
+    dl->PopClipRect();
+}
+
+void SceneViewPanel::drawEffectGizmos(EditorContext& ctx, ImVec2 min, ImVec2 max) {
+    const ThemeColors& c = colors();
+    const render::Camera2D& cam = *ctx.camera2D;
+    const math::vec2 view{max.x - min.x, max.y - min.y};
+    const auto toScreen = [&](math::vec2 w) {
+        const math::vec2 s = cam.worldToScreen(w, view, ctx.framebufferScale);
+        return ImVec2{min.x + s.x, min.y + s.y};
+    };
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->PushClipRect(min, max, true);
+    const ImU32 color = c.gizmoLight.u32();
+    for (const scene::EntityId e : ctx.scene->all()) {
+        if (!ctx.isSelected(e) || !ctx.scene->isActiveInHierarchy(e)) continue;
+        const math::mat4 w = ctx.scene->worldMatrix(e);
+        const math::vec2 pos{w.cols[3].x, w.cols[3].y};
+        const ImVec2 center = toScreen(pos);
+        const float unit = toScreen({pos.x + 1.0f, pos.y}).x - center.x; // points per world unit
+        if (const scene::Light2D* light = ctx.scene->get<scene::Light2D>(e)) {
+            dl->AddCircle(center, light->radius * unit, color, 96, 1.5f);
+            dl->AddCircleFilled(center, 3.5f, color);
+        }
+        if (const scene::ParticleEmitter2D* emitter = ctx.scene->get<scene::ParticleEmitter2D>(e)) {
+            // The spawn area (at least a small mark), and an arrow along the emission direction.
+            const float hw = std::max(5.0f, std::abs(emitter->spawnArea.x) * 0.5f * unit);
+            const float hh = std::max(5.0f, std::abs(emitter->spawnArea.y) * 0.5f * unit);
+            dl->AddRect({center.x - hw, center.y - hh}, {center.x + hw, center.y + hh}, color, 0.0f, 1.5f);
+            const float angle = std::atan2(w.cols[0].y, w.cols[0].x) + math::radians(emitter->direction);
+            const ImVec2 dir{std::cos(angle), -std::sin(angle)}; // screen y points down
+            const ImVec2 tip{center.x + dir.x * 40.0f, center.y + dir.y * 40.0f};
+            dl->AddLine(center, tip, color, 1.5f);
+            for (const float side : {2.6f, -2.6f}) {
+                const float a = std::atan2(dir.y, dir.x) + side;
+                dl->AddLine(tip, {tip.x + std::cos(a) * 7.0f, tip.y + std::sin(a) * 7.0f}, color, 1.5f);
             }
         }
     }
@@ -331,10 +371,11 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     if (pill("##projection", ctx.is2D() ? icons::kSquare : icons::kCuboid, ctx.is2D() ? "Orthographic" : "Perspective",
              true, false, "Projection"))
         ImGui::OpenPopup("##projectionMenu");
-    if (!ctx.is2D()) {
-        ImGui::SameLine(0.0f, 6.0f);
-        if (pill("##lit", icons::kSun, m_lit ? "Lit" : "Unlit", true, false, "Shading")) ImGui::OpenPopup("##litMenu");
-    }
+    ImGui::SameLine(0.0f, 6.0f);
+    const bool litNow = ctx.is2D() ? ctx.sceneLighting2D : m_lit;
+    if (pill("##lit", icons::kSun, litNow ? "Lit" : "Unlit", true, false,
+             ctx.is2D() ? "2D lights and bloom" : "Shading"))
+        ImGui::OpenPopup("##litMenu");
     ImGui::SameLine(0.0f, 6.0f);
     if (pill("##show", icons::kEye, "Show", true, false, "What the view shows")) ImGui::OpenPopup("##showMenu");
 
@@ -380,9 +421,14 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         ui::endPopup();
     }
     if (ui::beginPopup("##litMenu")) {
-        if (ui::menuItem("Lit", nullptr, m_lit)) m_lit = true;
-        ui::menuItem("Unlit", nullptr, false, false);
-        ui::menuItem("Wireframe", nullptr, false, false);
+        if (ctx.is2D()) {
+            if (ui::menuItem("Lit", nullptr, ctx.sceneLighting2D)) ctx.sceneLighting2D = true;
+            if (ui::menuItem("Unlit (full brightness)", nullptr, !ctx.sceneLighting2D)) ctx.sceneLighting2D = false;
+        } else {
+            if (ui::menuItem("Lit", nullptr, m_lit)) m_lit = true;
+            ui::menuItem("Unlit", nullptr, false, false);
+            ui::menuItem("Wireframe", nullptr, false, false);
+        }
         ui::endPopup();
     }
     if (ui::beginPopup("##showMenu")) {

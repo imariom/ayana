@@ -92,6 +92,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-menus") o.debugMenus = true;
         else if (a == "--debug-tabs") o.debugTabs = true;
         else if (a == "--debug-inspector") o.debugInspector = true;
+        else if (a == "--debug-lighting") o.debugLighting = o.start2D = true;
         else if (a == "--debug-hotreload") o.debugHotReload = true;
         else if (a == "--debug-cpp") o.debugCpp = true;
         else if (a == "--debug-cpp-hotreload") o.debugCppHotReload = true;
@@ -117,7 +118,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
     // user's settings: their clicks and output must not depend on (or change) them.
     const bool scripted = o.debugFloating || o.debugClickSearch || o.debugPaint || o.debugDragSplitter ||
                           o.debugDockSizes || o.debugPlay || o.debugEdit || o.debugPlatformer || o.debugAssets ||
-                          o.debugSceneIo || o.debugPrefab || o.debugPalette || o.debugConsole || o.debugReload || o.debugFileUndo || o.debugCSharp || o.debugDebugger || o.debugFileSystem || o.debugMenus || o.debugTabs || o.debugInspector || o.debugHotReload || o.debugCpp || o.debugCppHotReload || o.debugScriptsUi || !o.debugHubDir.empty() || o.debugLayouts || !o.debugChromePath.empty();
+                          o.debugSceneIo || o.debugPrefab || o.debugPalette || o.debugConsole || o.debugReload || o.debugFileUndo || o.debugCSharp || o.debugDebugger || o.debugFileSystem || o.debugMenus || o.debugTabs || o.debugInspector || o.debugLighting || o.debugHotReload || o.debugCpp || o.debugCppHotReload || o.debugScriptsUi || !o.debugHubDir.empty() || o.debugLayouts || !o.debugChromePath.empty();
     if (!o.screenshotPath.empty() || scripted) o.defaultLayout = true;
     return o;
 }
@@ -642,6 +643,7 @@ void EditorApp::loadSettings() {
     m_ctx.snapScaleEnabled = m_prefs.snapScaleEnabled;
     m_ctx.showColliders = m_prefs.showColliders;
     m_ctx.showStats = m_prefs.showStats;
+    m_ctx.sceneLighting2D = m_prefs.sceneLighting2D;
     m_ctx.showCellCoords = m_prefs.showCellCoords;
     m_ctx.snapMove = m_prefs.snapMove;
     m_ctx.snapAngleDegrees = m_prefs.snapAngle;
@@ -658,6 +660,7 @@ void EditorApp::saveSettings() const {
     p.snapScaleEnabled = m_ctx.snapScaleEnabled;
     p.showColliders = m_ctx.showColliders;
     p.showStats = m_ctx.showStats;
+    p.sceneLighting2D = m_ctx.sceneLighting2D;
     p.showCellCoords = m_ctx.showCellCoords;
     p.snapMove = m_ctx.snapMove;
     p.snapAngle = m_ctx.snapAngleDegrees;
@@ -781,6 +784,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugMenus) debugMenus(m_timer.frameIndex());
     if (m_options.debugTabs) debugTabs(m_timer.frameIndex());
     if (m_options.debugInspector) debugInspector(m_timer.frameIndex());
+    if (m_options.debugLighting) debugLighting(m_timer.frameIndex());
     if (m_options.debugHotReload) debugHotReload(m_timer.frameIndex());
     if (m_options.debugCpp) debugCpp(m_timer.frameIndex());
     if (m_options.debugCppHotReload) debugCppHotReload(m_timer.frameIndex());
@@ -917,6 +921,7 @@ void EditorApp::renderFrame() {
         m_scene.buildRenderWorld(m_world, m_assets.isOpen() ? &m_textures : nullptr,
                                  m_assets.isOpen() ? &m_models : nullptr);
         m_world.drawGrid = m_ctx.showGrid;
+        m_world.lighting2D = m_ctx.sceneLighting2D; // the Game view and player are always lit
         m_world.time = static_cast<f32>(m_timer.totalSeconds());
         if (m_ctx.is2D()) {
             m_world.clearColor = {0.030f, 0.040f, 0.075f};

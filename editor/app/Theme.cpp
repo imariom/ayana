@@ -17,6 +17,7 @@ ThemeColors makeShared() {
     c.axisY = H(0x5BE37D);
     c.axisZ = H(0x4C8DFF);
     c.gizmoCenter = H(0xFFFFFF);
+    c.gizmoLight = H(0xFFD166); // drawn over game art, so the same in every theme
     c.viewportBrushTint = Color{255, 255, 255, 150};    // the tile image at ~59% opacity
     c.viewportBrushOutline = Color{255, 255, 255, 230}; // dashed cell outline, 90%
     c.iconCamera = H(0x5AA9FF);

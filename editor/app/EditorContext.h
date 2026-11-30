@@ -152,6 +152,7 @@ struct EditorContext {
     bool waitingForDebugger = false; // Play started and is holding OnStart
     bool showGrid = true;
     bool showColliders = true;
+    bool sceneLighting2D = true;    // Scene view, 2D: lighting and bloom, or full brightness (D-088)
     bool snapEnabled = false;       // move snapping (also the Rect tool and 2D dragging); Ctrl inverts while dragging
     bool snapRotateEnabled = false; // rotate snapping (D-074)
     bool snapScaleEnabled = false;  // scale snapping

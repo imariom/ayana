@@ -86,6 +86,7 @@ struct EditorOptions {
     bool debugCppHotReload = false;      // --debug-cpp-hotreload (on a C++ module project copy): hot reload in Play
     bool debugCpp = false;               // --debug-cpp (on a C++ module project copy): build, Play, errors
     bool debugInspector = false;         // --debug-inspector: click, type, tab and drag the Inspector's number fields
+    bool debugLighting = false;          // --debug-lighting: a light and an emitter: preview, undo, the Lit toggle
     bool debugTabs = false;              // --debug-tabs: click an inactive tab's close button
     bool debugMenus = false;             // --debug-menus: a context menu and its submenu open (screenshot)
     bool debugFileSystem = false;        // --debug-filesystem (on a project copy): the FileSystem panel
@@ -214,6 +215,7 @@ private:
     void debugMenus(u64 frame);
     void debugTabs(u64 frame);
     void debugInspector(u64 frame);
+    void debugLighting(u64 frame);
     void debugHotReload(u64 frame);
     void debugCpp(u64 frame);
     void debugCppHotReload(u64 frame);
