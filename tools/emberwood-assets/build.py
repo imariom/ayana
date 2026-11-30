@@ -32,6 +32,7 @@ import fx  # noqa: E402
 import scenery  # noqa: E402
 import ui  # noqa: E402
 from ground import Ground, water_glints  # noqa: E402
+from palette import c  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MAP_W, MAP_H = 48, 32
@@ -228,11 +229,21 @@ def ref(rel: str) -> str:
 
 
 def value(v) -> str:
+    if isinstance(v, dict):  # a nested struct
+        return "{ " + " ".join(f"{k} {value(x)}" for k, x in v.items()) + " }"
     if isinstance(v, (tuple, list)):
         return "(" + " ".join(num(x) for x in v) + ")"
     if isinstance(v, str):
         return v  # an enum name or an asset reference
     return num(v)
+
+
+def quoted(text: str) -> str:
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+
+
+def entity_ref(name: str) -> str:
+    return guid("entity/" + name)
 
 
 def component(name: str, fields: dict) -> str:
@@ -632,26 +643,126 @@ def build_scene(rng, textures) -> str:
 
     textures["ground"] = ground.paint(shadows)
 
-    # The HUD: sprites the camera script keeps in the corners.
-    s.add("Hud Panel", sprite={"texture": "Textures/hud_panel.png", "order": 4999, "emissive": 1})
-    for i in range(1, 6):
-        s.add(f"Heart {i}", sprite={"texture": "Textures/hearts.png", "columns": 2, "order": 5000, "emissive": 1})
-    for i in range(1, 4):
-        s.add(f"Ember Slot {i}", sprite={"texture": "Textures/slots.png", "columns": 2, "order": 5000, "emissive": 1})
-    for name in ("Banner Title", "Banner Chest", "Banner Shrine", "Banner Win", "Banner Fallen"):
-        s.add(name, active=name == "Banner Title",
-              sprite={"texture": f"Textures/{name.lower().replace(' ', '_')}.png", "order": 6000, "emissive": 1})
+    build_ui(s)
     return s.text()
 
 
-BANNERS = {
-    "banner_title": [("EMBERWOOD: FIRST NIGHT", "fire4"), ("MOVE: WASD   SWORD: SPACE", "white"),
-                     ("FIND THE 3 EMBERS", "spirit4")],
-    "banner_chest": [("THE CHEST HEALS YOU", "fire4")],
-    "banner_shrine": [("CARRY ALL 3 EMBERS HERE", "spirit4")],
-    "banner_win": [("THE SHRINE BURNS AGAIN!", "spirit4"), ("EMBERWOOD IS SAFE", "fire4"), ("PRESS R TO PLAY AGAIN", "white")],
-    "banner_fallen": [("YOU FELL...", "red3"), ("BACK AT THE VILLAGE", "white")],
-}
+# --- The game UI (polish 3.11, D-112) -------------------------------------------------------------------------
+
+UI_RES = (480, 270)  # canvas units: 1920 x 1080 shows them 4x, crisp
+
+
+def color(name: str, a: float = 1.0) -> tuple:
+    r, g, b = c(name)[:3]
+    return (round(r / 255, 3), round(g / 255, 3), round(b / 255, 3), a)
+
+
+def ui_rect(anchor_min=(0.5, 0.5), anchor_max=None, pivot=None, pos=(0, 0), size=(100, 100)) -> str:
+    return component("UiRect", {"anchorMin": anchor_min, "anchorMax": anchor_max or anchor_min,
+                                "pivot": pivot or anchor_min, "position": pos, "size": size})
+
+
+def panel_image(tex="ui_panel", tint=(1, 1, 1, 1)) -> str:
+    border = 6 if tex == "ui_panel" else 5
+    return component("UiImage", {"texture": ref(f"Textures/{tex}.png"), "color": tint, "mode": "Sliced",
+                                 "border": (border, border, border, border)})
+
+
+def ui_text(text, size, col=(1, 1, 1, 1), align="Center", valign="Middle", shadow=True) -> str:
+    fields = {"text": quoted(text), "size": size, "color": col, "align": align, "verticalAlign": valign}
+    if shadow:
+        fields |= {"shadowColor": (0.03, 0.02, 0.08, 0.85), "shadowOffset": (1, 1)}
+    return component("UiText", fields)
+
+
+def ui_button(s, name, parent, label, method, rect):
+    """A wood plate that brightens under the pointer and glows warm when the keyboard or gamepad is on it."""
+    s.add(name, parent=parent, extra="\n".join([
+        rect, panel_image("ui_button"),
+        component("UiButton", {"normalColor": (1, 1, 1, 1), "hoverColor": (1, 0.93, 0.82, 1),
+                               "pressedColor": (0.75, 0.68, 0.64, 1), "focusedColor": (1, 0.84, 0.55, 1),
+                               "onClick": {"target": entity_ref("Game"), "method": quoted(method)}})]))
+    s.add(f"{name} Label", parent=name, extra="\n".join([
+        ui_rect((0, 0), (1, 1), (0.5, 0.5), size=(0, -2)), ui_text(label, 11, color("white"))]))
+
+
+def canvas_root(s, name, order, active=True, first=None):
+    fields = {"resolution": UI_RES, "scaleMode": "WholeSteps", "order": order}
+    if first:
+        fields["firstSelected"] = entity_ref(first)
+    s.add(name, active=active, extra=component("UiCanvas", fields))
+
+
+def shade(s, name, parent, alpha):
+    s.add(name, parent=parent, extra="\n".join([ui_rect((0, 0), (1, 1), (0.5, 0.5), size=(0, 0)),
+                                               component("UiImage", {"color": (0.02, 0.015, 0.06, alpha)})]))
+
+
+def build_ui(s):
+    """Canvases come last in the scene, so they draw over the world. Entity references (a canvas's first
+    selected button) are written before the entity exists, which the scene format allows."""
+    # The HUD: hearts and ember slots in a framed column in the top-left corner; a banner at the top and a
+    # prompt at the bottom, which GameManager fills in and shows for a while.
+    canvas_root(s, "HUD", 0)
+    s.add("Hud Panel", parent="HUD", extra="\n".join([
+        ui_rect((0, 0), pos=(6, 6), size=(10, 10)), panel_image(),
+        component("UiLayout", {"mode": "Column", "spacing": 3, "padding": (7, 7, 7, 7), "align": "Start",
+                               "fitContent": True})]))
+    for row, (sheet_name, count, size) in {"Hearts": ("hearts", 5, (13, 11)), "Embers": ("slots", 3, (13, 16))}.items():
+        s.add(row, parent="Hud Panel", extra="\n".join([
+            ui_rect((0, 0), size=(10, 10)),
+            component("UiLayout", {"mode": "Row", "spacing": 2, "align": "Center", "fitContent": True})]))
+        for i in range(1, count + 1):
+            name = f"Heart {i}" if row == "Hearts" else f"Ember Slot {i}"
+            s.add(name, parent=row, extra="\n".join([
+                ui_rect(size=size), component("UiImage", {"texture": ref(f"Textures/{sheet_name}.png"),
+                                                          "columns": 2, "frame": 0})]))
+    s.add("Banner", parent="HUD", active=False, extra="\n".join([
+        ui_rect((0.5, 0), pos=(0, 18), size=(300, 56)), panel_image()]))
+    s.add("Banner Title", parent="Banner", extra="\n".join([
+        ui_rect((0, 0), (1, 0), (0.5, 0), pos=(0, 9), size=(-20, 20)), ui_text("Emberwood", 16, color("fire4"))]))
+    s.add("Banner Text", parent="Banner", extra="\n".join([
+        ui_rect((0, 0), (1, 0), (0.5, 0), pos=(0, 30), size=(-20, 16)), ui_text("", 9.5, color("white"))]))
+    s.add("Prompt", parent="HUD", active=False, extra="\n".join([
+        ui_rect((0.5, 1), pos=(0, -12), size=(230, 24)), panel_image()]))
+    s.add("Prompt Text", parent="Prompt", extra="\n".join([
+        ui_rect((0, 0), (1, 1), (0.5, 0.5), size=(-16, 0)), ui_text("", 9.5, color("white"))]))
+
+    # The title screen, over the village at night until Start is pressed.
+    canvas_root(s, "Title Screen", 10, first="Start")
+    shade(s, "Title Shade", "Title Screen", 0.62)
+    s.add("Title", parent="Title Screen", extra="\n".join([
+        ui_rect(pos=(0, -58), size=(420, 48)), ui_text("Emberwood", 40, color("fire4"))]))
+    s.add("Subtitle", parent="Title Screen", extra="\n".join([
+        ui_rect(pos=(0, -24), size=(420, 20)), ui_text("First Night", 14, color("spirit4"))]))
+    s.add("How To Play", parent="Title Screen", extra="\n".join([
+        ui_rect(pos=(0, 10), size=(420, 30)),
+        ui_text("Move with WASD or the arrows, swing your sword with Space.\n"
+                "Find the three ember shards and light the shrine.", 9, color("white", 0.9))]))
+    ui_button(s, "Start", "Title Screen", "Start", "StartGame", ui_rect(pos=(0, 56), size=(96, 26)))
+
+    # The pause menu (Escape) and the end of the game.
+    canvas_root(s, "Pause Menu", 20, active=False, first="Resume")
+    shade(s, "Pause Shade", "Pause Menu", 0.5)
+    s.add("Pause Panel", parent="Pause Menu", extra="\n".join([
+        ui_rect(size=(150, 10)), panel_image(),
+        component("UiLayout", {"mode": "Column", "spacing": 6, "padding": (12, 10, 12, 12), "align": "Stretch",
+                               "fitContent": True})]))
+    s.add("Paused", parent="Pause Panel", extra="\n".join([ui_rect(size=(0, 22)), ui_text("Paused", 16, color("fire4"))]))
+    ui_button(s, "Resume", "Pause Panel", "Resume", "Resume", ui_rect(size=(0, 24)))
+    ui_button(s, "Restart", "Pause Panel", "Start Over", "StartOver", ui_rect(size=(0, 24)))
+
+    canvas_root(s, "Win Menu", 20, active=False, first="Play Again")
+    shade(s, "Win Shade", "Win Menu", 0.35)
+    s.add("Win Panel", parent="Win Menu", extra="\n".join([
+        ui_rect(pos=(0, -40), size=(250, 10)), panel_image(),
+        component("UiLayout", {"mode": "Column", "spacing": 5, "padding": (12, 10, 12, 12), "align": "Center",
+                               "fitContent": True})]))
+    s.add("Win Title", parent="Win Panel", extra="\n".join([
+        ui_rect(size=(226, 22)), ui_text("The shrine burns again!", 16, color("spirit4"))]))
+    s.add("Win Text", parent="Win Panel", extra="\n".join([
+        ui_rect(size=(226, 16)), ui_text("Emberwood is safe for the night.", 10, color("fire4"))]))
+    ui_button(s, "Play Again", "Win Panel", "Play Again", "StartOver", ui_rect(size=(110, 24)))
 
 
 def textures_for_the_village() -> dict:
@@ -669,15 +780,13 @@ def textures_for_the_village() -> dict:
         "chest": scenery.chest_sheet(), "shard": scenery.shard_sheet(), "shrine": scenery.shrine_sheet(),
         "slash": fx.slash_sheet(), "fire_large": fx.flame_core(16, 22), "fire_small": fx.flame_core(10, 14),
         "fx_flame": fx.flame_particles(), "fx_soft": fx.soft_particles(),
-        "hearts": ui.hearts_sheet(), "slots": ui.slot_sheet(), "hud_panel": ui.panel(78, 40),
+        "hearts": ui.hearts_sheet(), "slots": ui.slot_sheet(), "ui_panel": ui.panel(24, 24), "ui_button": ui.button(),
         "wolf_health": ui.health_bar_sheet(),
         "collision": Image.new("RGBA", (16, 16), (0, 0, 0, 0)),  # the Bounds layer's tile: invisible
     }
     textures["house_violet"], textures["house_violet_windows"] = scenery.house_gable(21, "violet")
     textures["house_slate"], textures["house_slate_windows"] = scenery.house_wide(22, "slate")
     textures["lamp_post"], textures["lamp_post_glass"] = scenery.lamp_post()
-    for name, lines in BANNERS.items():
-        textures[name] = ui.banner(lines)
     return textures
 
 

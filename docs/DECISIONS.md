@@ -2325,3 +2325,19 @@ editor limits what they cost.
 * The caret is placed with `render::caretStops`, which matches layoutText's advances and kerning. Positions are in
   characters (code points), not bytes. Not yet: multi-line fields, undo inside a field, and an on-screen keyboard
   for gamepads.
+
+## D-112 Emberwood's game UI (2026-11-30, polish 3.11)
+
+* **Emberwood's HUD, banners, prompts and menus are game UI**, built by the asset generator (`build_ui`) like the
+  rest of the scene. Canvases are 480 × 270 in Whole Steps, so the pixel art stays crisp (4× at 1080p); the words
+  are Inter. The pre-drawn banner images and their 5×7 pixel font are gone.
+* **Title screen:** Start has the focus, so Enter, Space, the gamepad or a click start the game. Until then the
+  hero and the wolves wait (`GameManager.Playing`). GameManager's Show Title turns it off.
+* **Escape pauses** with a menu (Resume, Start Over). Emberwood pauses its own scripts; the engine has no time
+  scale yet, so fires and fireflies keep moving behind the menu, which suits a night scene.
+* **Messages:** banners (the opening, falling) at the top, prompts (the chest, the shrine, all embers found) at the
+  bottom; the win opens an end menu with Play Again. GameManager writes the text into UI Text elements.
+* **Layout fix found here:** a layout now sizes a child that fits its content by that content, recursively (a
+  column of rows that fit), instead of by the child's stored size.
+* **A canvas offers its First Selected again each time it shows**, so a menu opened twice gets the focus both
+  times.

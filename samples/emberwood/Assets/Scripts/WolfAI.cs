@@ -66,6 +66,11 @@ public class WolfAI : Behaviour
 
     public override void OnUpdate(float dt)
     {
+        if (!game.Playing) // the title screen or the pause menu
+        {
+            Entity.Velocity = Vector3.Zero;
+            return;
+        }
         timer -= dt;
         var toPlayer = Vector2.Zero;
         float distance = float.MaxValue;

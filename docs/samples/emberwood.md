@@ -27,18 +27,19 @@ you wake in the village. The chest in the south-west clearing heals you.
 | Colors and drawing helpers | `palette.py`: a dark-to-light color ramp per material |
 | Characters | `characters.py`: the hero is placed pixel by pixel; wolves are shaped, lit and given spirit flames |
 | Ground | `ground.py` paints one image: grass, winding paths, cobbles, the pond, the forest floor and soft shadows |
-| Scenery, effects, HUD | `scenery.py`, `fx.py`, `ui.py` (the banners use a 5×7 font drawn there) |
+| Scenery, effects, HUD art | `scenery.py`, `fx.py`, `ui.py` (hearts, ember slots, and the panel and button plates the UI 9-slices) |
+| Game UI | `build.py`'s `build_ui`: the HUD, banner and prompt, title screen, pause menu and end menu, as [UI canvases](../SCRIPTING.md) at 480 × 270 in whole steps, with Inter for the words (D-112) |
 | Layout and effect settings | `build.py` |
-| Gameplay | `samples/emberwood/Assets/Scripts/` (10 scripts: player, wolves, pickups, chest, shrine, camera and HUD, banners, firelight, canopy fade) |
+| Gameplay | `samples/emberwood/Assets/Scripts/` (player, wolves, pickups, chest, shrine, camera, firelight, canopy fade, and `GameManager` for the state and the UI: Start, Escape to pause, banners and prompts, the HUD) |
 | How scripts share | `GameManager` (on the object "Game") holds the game's state and random generator. The others find it and the player once, with [`GetScript`](../SCRIPTING.md#scripts-finding-each-other) (`World.Game()`, `World.Player()`), and ask for the wolves when they need them (`World.Wolves()`). No static state, so everything carries through a hot reload |
 | Night, fire and magic | The engine's [2D effects](../SCRIPTING.md#2d-lights-and-particles) (D-088): the camera's night color and bloom, Light 2D, particle emitters, emissive and additive sprites |
 | Y-sorting | `World.Order(footY)`, used by the generator for scenery and by moving scripts |
 | Collision | a "Collision" tilemap with an invisible "Bounds" layer round the forest and pond, and boxes at the feet of houses and props |
-| Test | `tests/playtest/test_emberwood.py` (ctest `emberwood`): a sword fight that must be identical twice, the whole quest on a test copy, and the generator's determinism when Pillow is installed |
+| Test | `tests/playtest/test_emberwood.py` (ctest `emberwood`): Start on the title screen, a sword fight that must be identical twice, the HUD's hearts and the pause menu, the whole quest (to the end menu) on a test copy, and the generator's determinism when Pillow is installed |
 
 The ground is a single painted picture, not tiles, so its edges can wind. To see tile painting at work, use the
-Sandbox sample. The HUD and banner objects sit at the map's corner while editing; the camera script moves them
-into place in Play.
+Sandbox sample. The UI is ordinary objects under its canvases: open the UI Designer to see and change it. Turn off
+GameManager's **Show Title** (on the object "Game") to play at once.
 
 Regenerate the assets (only needed when changing the generator):
 
@@ -54,6 +55,6 @@ physics, so it follows where the hero is, not where the hero was.
 ## Not in this basic version
 
 The full brief ([emberwood-plan.md](emberwood-plan.md)) needs engine features that don't exist yet
-([emberwood-gaps.md](../emberwood-gaps.md)): dialogue and quest text (a game UI), a minimap, shadows cast by
+([emberwood-gaps.md](../emberwood-gaps.md)): dialogue and quest text, a minimap, shadows cast by
 lights (the shadows here are painted), hit-stop, input actions, the bow, bombs and potions,
-and NPCs. The banners are pre-drawn images, because there's no text rendering yet.
+and NPCs.

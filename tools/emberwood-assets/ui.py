@@ -1,9 +1,9 @@
-"""The HUD: hearts, ember slots, their frame, the wolves' health bars and the banners (with a 5x7 pixel font
-drawn here: the engine has no text yet). CC0."""
+"""The HUD's pictures: hearts, ember slots, the panel and button plates the game UI slices, and the wolves'
+health bars. The words are the engine's own text (Inter). CC0."""
 
 from __future__ import annotations
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
 from palette import c, canvas, new, outline, put, sheet
 
@@ -82,39 +82,12 @@ def health_bar_sheet() -> Image.Image:
     return sheet(frames, 3)
 
 
-FONT = {
-    "A": "01110 10001 10001 11111 10001 10001 10001", "B": "11110 10001 11110 10001 10001 10001 11110",
-    "C": "01110 10001 10000 10000 10000 10001 01110", "D": "11110 10001 10001 10001 10001 10001 11110",
-    "E": "11111 10000 11110 10000 10000 10000 11111", "F": "11111 10000 11110 10000 10000 10000 10000",
-    "G": "01110 10001 10000 10111 10001 10001 01110", "H": "10001 10001 11111 10001 10001 10001 10001",
-    "I": "11111 00100 00100 00100 00100 00100 11111", "J": "00111 00010 00010 00010 00010 10010 01100",
-    "K": "10001 10010 11100 10010 10001 10001 10001", "L": "10000 10000 10000 10000 10000 10000 11111",
-    "M": "10001 11011 10101 10101 10001 10001 10001", "N": "10001 11001 10101 10011 10001 10001 10001",
-    "O": "01110 10001 10001 10001 10001 10001 01110", "P": "11110 10001 10001 11110 10000 10000 10000",
-    "R": "11110 10001 10001 11110 10100 10010 10001", "S": "01111 10000 01110 00001 00001 00001 11110",
-    "T": "11111 00100 00100 00100 00100 00100 00100", "U": "10001 10001 10001 10001 10001 10001 01110",
-    "V": "10001 10001 10001 10001 10001 01010 00100", "W": "10001 10001 10001 10101 10101 11011 10001",
-    "X": "10001 01010 00100 00100 00100 01010 10001", "Y": "10001 01010 00100 00100 00100 00100 00100",
-    "0": "01110 10011 10101 10101 11001 10001 01110", "1": "00100 01100 00100 00100 00100 00100 01110",
-    "2": "01110 10001 00001 00110 01000 10000 11111", "3": "11110 00001 01110 00001 00001 00001 11110",
-    "4": "10010 10010 10010 11111 00010 00010 00010", "!": "00100 00100 00100 00100 00100 00000 00100",
-    ".": "00000 00000 00000 00000 00000 00000 00100", ":": "00000 00100 00000 00000 00000 00100 00000",
-    "-": "00000 00000 00000 11111 00000 00000 00000", "/": "00001 00010 00010 00100 01000 01000 10000",
-}
-
-
-def banner(lines: list, width: int = 220) -> Image.Image:
-    height = 11 * len(lines) + 12
-    img = panel(width, height, 225)
-    for i, (text, color) in enumerate(lines):
-        total = len(text) * 6 - 1
-        x = (width - total) // 2
-        for ch in text:
-            if ch != " ":
-                for ry, row in enumerate(FONT[ch].split()):
-                    for rx, bit in enumerate(row):
-                        if bit == "1":
-                            put(img, x + rx + 1, 8 + i * 11 + ry, "ink")
-                            put(img, x + rx, 7 + i * 11 + ry, color)
-            x += 6
+def button() -> Image.Image:
+    """A button plate for 9-slicing (border 5): warm wood with a lighter top edge. The engine tints it per state."""
+    w, h = 24, 16
+    img, d = canvas(w, h)
+    d.rounded_rectangle([0, 0, w - 1, h - 1], radius=3, fill=c("wood2"), outline=c("ink"))
+    d.rounded_rectangle([1, 1, w - 2, h - 3], radius=2, fill=c("wood3"))
+    d.line([(3, 2), (w - 4, 2)], fill=c("wood4"))
+    d.line([(2, h - 2), (w - 3, h - 2)], fill=c("wood1"))
     return img

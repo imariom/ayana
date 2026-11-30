@@ -161,6 +161,22 @@ bool editText(UiTextInput& in, const UiInput::Edit& k, UiFrame& out) {
     return changed;
 }
 
+// The size an element asks its parent's layout for: its own, or with Fit Content what its children take (on the
+// axes its anchors don't stretch), all the way down (D-106, fixed in 3.11).
+vec2 ownSize(const Scene& scene, EntityId e) {
+    const UiRect& r = *scene.get<UiRect>(e);
+    const UiLayout* l = scene.get<UiLayout>(e);
+    if (!l || !l->enabled || !l->fitContent) return r.size;
+    std::vector<vec2> sizes;
+    for (const EntityId k : scene.children(e))
+        if (scene.has<UiRect>(k) && scene.info(k).active) sizes.push_back(ownSize(scene, k));
+    const vec2 content = layoutContentSize(*l, sizes);
+    vec2 out = r.size;
+    for (int axis = 0; axis < 2; ++axis)
+        if (std::abs(r.anchorMax[axis] - r.anchorMin[axis]) <= 1e-6f) out[axis] = content[axis];
+    return out;
+}
+
 // Off toggles' checkmarks: hidden with what they hold.
 std::unordered_set<u64> offCheckmarks(const Scene& scene) {
     std::unordered_set<u64> out;
@@ -840,6 +856,9 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
     EntityId focused = kNoEntity;
     for (const EntityId e : list)
         if (scene.get<UiButton>(e)->focused) focused = e;
+    // A hidden canvas offers its first selected element again when it next shows (a menu opened twice).
+    for (const EntityId e : scene.all())
+        if (UiCanvas* c = scene.get<UiCanvas>(e); c && (!c->enabled || !scene.isActiveInHierarchy(e))) c->offeredFocus = false;
     if (focused == kNoEntity) {
         focus(scene, kNoEntity); // one that went away (hidden, disabled)
         // A canvas's first selected element, the topmost canvas first.
@@ -1149,9 +1168,9 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
     // The active children with a rect, and their own sizes: what a layout places.
     const auto laidOut = [&](EntityId container, std::vector<EntityId>& kids, std::vector<vec2>& sizes) {
         for (const EntityId k : scene.children(container))
-            if (const UiRect* kr = scene.get<UiRect>(k); kr && scene.info(k).active) {
+            if (scene.has<UiRect>(k) && scene.info(k).active) {
                 kids.push_back(k);
-                sizes.push_back(kr->size);
+                sizes.push_back(ownSize(scene, k));
             }
     };
     for (const EntityId e : scene.all()) {

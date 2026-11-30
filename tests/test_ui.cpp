@@ -621,6 +621,13 @@ TEST_CASE("ui: a canvas's first selected element is focused when it shows; keys 
     const UiFrame f = updateUiInput(s, UiInput{});
     CHECK(focusedButton(s) == resume);
     CHECK(f.usedKeys);
+    // Closed and opened again (a pause menu's second time): focused again.
+    s.info(menu).active = false;
+    updateUiInput(s, UiInput{});
+    CHECK(focusedButton(s) == kNoEntity);
+    s.info(menu).active = true;
+    updateUiInput(s, UiInput{});
+    CHECK(focusedButton(s) == resume);
 
     platform::InputState input;
     platform::Event e;
@@ -1314,4 +1321,38 @@ TEST_CASE("input: typed text, key repeat, and taking every key while a field is 
     consumeUiKeys(input, true);
     CHECK(input.text().empty());
     CHECK_FALSE(input.keyDown(platform::Key::Backspace));
+}
+
+TEST_CASE("ui: a layout sizes a child that fits its content by that content, all the way down") {
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const EntityId panel = s.create("Panel", canvas);
+    s.set(panel, rect({0, 0}, {0, 0}, {0, 0}, {0, 0}, {10, 10}));
+    UiLayout column;
+    column.mode = UiLayoutMode::Column;
+    column.spacing = 3;
+    column.padding = {5, 5, 5, 5};
+    column.align = UiAlign::Start;
+    column.fitContent = true;
+    s.set(panel, column);
+    const EntityId row = s.create("Row", panel);
+    s.set(row, rect({0, 0}, {0, 0}, {0, 0}, {0, 0}, {10, 10})); // its size is a placeholder
+    UiLayout r;
+    r.mode = UiLayoutMode::Row;
+    r.spacing = 2;
+    r.fitContent = true;
+    s.set(row, r);
+    for (int i = 0; i < 3; ++i) {
+        const EntityId item = s.create("Item " + std::to_string(i), row);
+        s.set(item, rect({0, 0}, {0, 0}, {0, 0}, {0, 0}, {13, 11}));
+    }
+    const EntityId below = s.create("Below", panel);
+    s.set(below, rect({0, 0}, {0, 0}, {0, 0}, {0, 0}, {20, 16}));
+    updateUi(s, {800, 600});
+    CHECK(near(s.get<UiRect>(row)->rect, {5, 5, 43, 11}));
+    CHECK(near(s.get<UiRect>(below)->rect, {5, 19, 20, 16}));
+    CHECK(near(s.get<UiRect>(panel)->rect, {0, 0, 53, 40}));
 }

@@ -32,6 +32,11 @@ public class PlayerController : Behaviour
 
     public override void OnUpdate(float dt)
     {
+        if (!game.Playing) // the title screen or the pause menu
+        {
+            Entity.Velocity = Vector3.Zero;
+            return;
+        }
         var move = new Vector2(Input.Axis("horizontal"), Input.Axis("vertical"));
         if (move.LengthSquared() > 1f) move = Vector2.Normalize(move);
 

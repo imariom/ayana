@@ -3,7 +3,11 @@
 
     test_emberwood.py PLAYER REPO_DIR
 
+Each run presses Start on the title screen first (Enter: the Start button has the keyboard focus).
+
 1. Combat: the hero walks north into a wolf and swings; the wolf dies, no errors, and two runs are identical.
+   The game UI (D-112): the title screen goes away, the HUD's hearts follow the hero's health, and Escape opens
+   the pause menu.
 2. Quest: on a copy whose wolves are off and whose shards and shrine are lined up north of the start, walking
    north collects all three embers and lights the shrine (the win message).
 3. Assets: the generator (needs Pillow; skipped without it) writes exactly the committed files.
@@ -52,16 +56,29 @@ def main(player: str, repo: str) -> int:
     with tempfile.TemporaryDirectory() as tmp:
         combat = os.path.join(tmp, "combat")
         copy_sample(repo, combat)
-        args = ["--max-seconds", "9", "--hold", "w@0.5-3.2"]
+        args = ["--max-seconds", "9", "--hold", "enter@0.1-0.2", "--hold", "w@0.5-3.2", "--hold", "escape@8.5-8.6"]
         for t in (2.4, 2.9, 3.4, 3.9, 4.4, 4.9, 5.4, 5.9, 6.4):
             args += ["--hold", f"space@{t}-{t + 0.1:.1f}"]
-        args += ["--watch", "Player.position", "--watch", '=#scene.find_all("Enemy")']
+        args += ["--watch", "Player.position", "--watch", '=#scene.find_all("Enemy")',
+                 "--watch", "Title Screen.active", "--watch", "Pause Menu.active"]
+        for i in range(1, 6):
+            args += ["--watch", f"Heart {i}.UiImage.frame"]
         a = play(player, combat, args)
         b = play(player, combat, args)
         if a["errors"]:
             failed.append(f"combat run logged {a['errors']} error(s)")
-        if a["watch"]['=#scene.find_all("Enemy")'] != 6:
-            failed.append(f"the sword should kill one wolf of 7, left: {a['watch']}")
+        w = a["watch"]
+        if w['=#scene.find_all("Enemy")'] != 6:
+            failed.append(f"the sword should kill one wolf of 7, left: {w}")
+        if w["Title Screen.active"] is not False:
+            failed.append(f"Enter should press Start on the title screen: {w}")
+        if w["Pause Menu.active"] is not True:
+            failed.append(f"Escape should open the pause menu: {w}")
+        # (The scripts are C#: a watch reads Lua variables only. The hearts show what the hero has left: full
+        # ones first.)
+        frames = [w[f"Heart {i}.UiImage.frame"] for i in range(1, 6)]
+        if frames[0] != 0 or frames != sorted(frames):
+            failed.append(f"the HUD's hearts should show the hero's health: {frames}")
         if a["watch"] != b["watch"]:
             failed.append(f"two identical runs differ: {a['watch']} / {b['watch']}")
         print("combat:", a["watch"])
@@ -78,12 +95,15 @@ def main(player: str, repo: str) -> int:
         text = edit_entity(text, "Shrine", position=(24, 20.5))
         with open(scene, "w", encoding="utf-8") as f:
             f.write(text)
-        q = play(player, quest, ["--max-seconds", "5", "--hold", "w@0.5-2.6", "--watch", '=#scene.find_all("Ember")'])
+        q = play(player, quest, ["--max-seconds", "5", "--hold", "enter@0.1-0.2", "--hold", "w@0.5-2.6",
+                                 "--watch", '=#scene.find_all("Ember")', "--watch", "Win Menu.active"])
         messages = [e["message"] for e in q["log"]]
         if not any("shrine burns again" in m for m in messages):
             failed.append("the quest run should light the shrine; log: " + " | ".join(messages[-8:]))
         if q["errors"]:
             failed.append(f"quest run logged {q['errors']} error(s)")
+        if q["watch"]["Win Menu.active"] is not True:
+            failed.append(f"winning should open the end menu: {q['watch']}")
         print("quest:", q["watch"], "won" if any("shrine burns" in m for m in messages) else "not won")
 
         try:
