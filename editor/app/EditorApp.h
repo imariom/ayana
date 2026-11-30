@@ -163,6 +163,8 @@ private:
     void openProjectDialog();
     void closeProject();
     void showHub();
+    void openDefaultSample();
+    bool m_openSampleOnStart = false;
     std::string createProject(const HubTemplate& tmpl, bool empty3D, const std::string& name,
                               const std::filesystem::path& location);
     void pollAssets(f32 dt);

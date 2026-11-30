@@ -79,6 +79,14 @@ The same game in **C#**: the Project Hub's "2D Platformer (C#)" template (`sampl
 in `Assets/Scripts/*.cs` (`PlayerController`, `CoinPickup`, `Slime`, `Goal`, `CameraFollow`, `Hud`). It needs an
 editor built with the .NET SDK, and it plays exactly like the Lua version (the `platformer_cs` test checks).
 
+## The default sample: Emberwood
+
+![Emberwood](docs/images/emberwood-village.png)
+
+A small top-down action RPG in C#, with generated pixel art: the editor opens it on first launch, and it's the
+Project Hub's **Top-Down RPG** template. `ayana-player --project samples/emberwood` plays it. See
+[docs/samples/emberwood.md](docs/samples/emberwood.md).
+
 ## Editor basics
 
 * **Project Hub:** where the editor starts. Recent projects (search, sort, ⋮ for Show in Finder / Remove), **New

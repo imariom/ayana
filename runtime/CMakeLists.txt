@@ -7,3 +7,14 @@ target_compile_definitions(ayana-player PRIVATE AYANA_DEFAULT_PROJECT="${PROJECT
 ayana_link_backends(ayana-player)
 ayana_set_warnings(ayana-player)
 ayana_embed_info_plist(ayana-player NAME "Ayana Player" ID "dev.ayana.player" TEMPLATE ${CMAKE_CURRENT_SOURCE_DIR}/macos/Info.plist.in)
+
+# The default sample (D-087): builds Emberwood's C# game code and plays a second of it headless, so
+# `cmake --build <dir> --target ayana-sample-emberwood` leaves it ready to run:
+#   ayana-player --project samples/emberwood
+if(TARGET ayana_dotnet)
+    add_custom_target(ayana-sample-emberwood
+        COMMAND ayana-player --headless --project ${PROJECT_SOURCE_DIR}/samples/emberwood --build-scripts --max-seconds 1
+        DEPENDS ayana-player
+        COMMENT "Building the Emberwood sample"
+        VERBATIM)
+endif()

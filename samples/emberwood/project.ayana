@@ -1,0 +1,5 @@
+# Ayana project settings (key = value)
+name = Emberwood
+start_scene = Scenes/Village.scene
+engine_version = 0.1.0
+targets = macOS, Windows, Linux

@@ -1892,3 +1892,22 @@ logo, a 2px line on the focused panel group's active tab (the viewport's when no
 underline, checked checkboxes, the outline of the number field being edited, and the avatar. Selected rows,
 hover, menus, buttons, folder and prefab icons stay neutral. A non-neutral accent preset replaces `brand`; the
 logo stays violet.
+
+## D-087 Emberwood, the basic version, as the default sample (2026-11-30, approved by the project owner)
+
+The owner approved the Emberwood plan and asked for "only the basic" as the engine's default sample. What was
+built uses only what the engine already does; nothing missing was faked in the game (emberwood-gaps.md stays open).
+
+* **In:** the generated art, sounds and 48×32 village (Pillow, pinned, development only; no numpy was needed; a
+  5×7 font drawn by the generator), eight-way movement, sword with aim assist, wolf AI (wander, chase, wind-up,
+  lunge), health and respawn, the three-ember quest and shrine, a healing chest, HUD hearts and ember slots,
+  banners as images, y-sorting, canopy fade, firelight glow sprites, sound and ambience, and a camera clamped to
+  the map. 480×270 virtual resolution isn't there (G10): the camera shows 15 units tall, pixel-perfect.
+* **Left out** until their engine gaps close: dialogue and NPCs, minimap, 2D lights, particles, hit-stop, input
+  actions, bow, bombs, potions. The C# unit-test project and fixed-step gameplay (G7) were left for the full
+  version.
+* **Integration:** the Hub's "Top-Down RPG" template (when built with .NET), opened on the very first launch as a
+  copy in `~/Ayana Projects/Emberwood`; scripted runs and `--project` are unaffected (tests keep the Sandbox as the
+  default). CMake target `ayana-sample-emberwood`, ctest `emberwood`.
+* The scripts live in `Assets/Scripts` (where the asset database and C# project look), not `Scripts/` as the brief
+  had it.

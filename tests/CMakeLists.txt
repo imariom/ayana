@@ -131,6 +131,11 @@ if(TARGET ayana_dotnet)
         if(NOT WIN32)
             set(_aot_flag "--aot")
         endif()
+        # The Emberwood sample (D-087): combat, the quest, and (with Pillow) the asset generator.
+        add_test(NAME emberwood
+            COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/playtest/test_emberwood.py
+                    $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+        set_tests_properties(emberwood PROPERTIES TIMEOUT 900)
         add_test(NAME platformer_cs
             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/playtest/test_platformer_cs.py
                     $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR} ${_aot_flag})

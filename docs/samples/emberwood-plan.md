@@ -1,5 +1,8 @@
 # Emberwood: First Night — plan (step 0)
 
+> **Status:** the owner approved the plan and asked for a basic version first. It's built and is the default
+> sample: see [emberwood.md](emberwood.md) and D-087. The rest of this plan waits for the engine gaps.
+
 A top-down pixel-art action RPG vertical slice, written in C#, which becomes Ayana's default sample. This is
 the plan for the owner's OK. The audit and the engine gaps are in [../emberwood-gaps.md](../emberwood-gaps.md).
 **No game code is written until the plan is approved and the gaps are decided.**

@@ -1,0 +1,4 @@
+# Per-machine files the editor writes
+Library/
+*.sln
+.vscode/

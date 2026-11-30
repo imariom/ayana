@@ -133,6 +133,11 @@ std::vector<HubTemplate> EditorApp::hubTemplates() const {
     const fs::path images;
 #endif
     if (!sandbox.empty()) {
+#if AYANA_HAS_DOTNET
+        // The engine's default sample (D-087): a small night-time action RPG in C#.
+        out.push_back({"Top-Down RPG", {"2D", "C#"}, sandbox.parent_path() / "emberwood", "Scenes/Village.scene",
+                       images / "top-down-rpg.png"});
+#endif
         out.push_back({"2D Platformer", {"2D", "Lua"}, sandbox, "Scenes/Main.scene", images / "platformer-2d.png"});
         // The same game in C# (D-063): the Sandbox with the samples/PlatformerCS overlay.
         out.push_back({"2D Platformer (C#)", {"2D", "C#"}, sandbox, "Scenes/Main.scene", images / "platformer-2d.png",
@@ -234,6 +239,28 @@ void EditorApp::openProjectDialog() {
                                        if (m_showHub) openProjectFromHub(dir);
                                        else confirmDiscard([this, dir] { openProjectFromHub(dir); });
                                    });
+}
+
+// First launch: the user's own copy of Emberwood in ~/Ayana Projects (or the one already there). Without C#
+// support (no .NET SDK at build time) there is no such template and the Hub stays.
+void EditorApp::openDefaultSample() {
+    m_openSampleOnStart = false;
+    for (const HubTemplate& t : hubTemplates()) {
+        if (t.name != "Top-Down RPG") continue;
+        const char* home = std::getenv("HOME");
+        if (!home) home = std::getenv("USERPROFILE");
+        if (!home) return;
+        const fs::path where = fs::path(home) / "Ayana Projects";
+        std::error_code ec;
+        if (fs::exists(where / "Emberwood" / "project.ayana", ec)) {
+            openProjectFromHub(where / "Emberwood");
+            return;
+        }
+        fs::create_directories(where, ec);
+        if (const std::string error = createProject(t, false, "Emberwood", where); !error.empty())
+            log::warn("Couldn't create the sample project: {}", error);
+        return;
+    }
 }
 
 std::string EditorApp::createProject(const HubTemplate& tmpl, bool empty3D, const std::string& name, const fs::path& location) {

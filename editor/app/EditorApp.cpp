@@ -473,6 +473,8 @@ void EditorApp::openProject() {
         const std::filesystem::path last = m_recent.entries().front().path;
         if (std::filesystem::exists(last / "project.ayana", ec)) dir = last.string();
     }
+    // The very first launch opens the default sample (D-087), on the first frame once the editor is up.
+    m_openSampleOnStart = dir.empty() && !tooling && !m_options.hub && m_recent.entries().empty();
     if (m_options.hub || dir.empty()) {
         m_showHub = true;
         m_window->setTitle("Ayana");
@@ -721,6 +723,7 @@ void EditorApp::frame(f32 dt) {
         m_ctx.flying = m_fly.update(m_camera, m_input, dt, m_ctx.viewportHovered || m_ctx.flying);
     }
     m_window->setRelativeMouseMode(m_ctx.flying && !m_ctx.is2D());
+    if (m_openSampleOnStart && m_timer.frameIndex() == 1) openDefaultSample();
     if (m_options.debugPlay) debugPlay(m_timer.frameIndex());
     if (m_options.play && m_timer.frameIndex() == 2) play();
     if (m_options.playFromCamera && m_timer.frameIndex() == 2) playFromCamera();

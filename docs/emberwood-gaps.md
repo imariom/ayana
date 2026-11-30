@@ -1,5 +1,8 @@
 # Emberwood: precondition audit and engine gaps
 
+> The basic version ([samples/emberwood.md](samples/emberwood.md), D-087) was built without closing any gap. The
+> gaps below remain for the full slice.
+
 Audit for "Emberwood: First Night" (plan: [samples/emberwood-plan.md](samples/emberwood-plan.md)), done
 2026-11-29 at `93d2fab` by reading the code. Following the brief, nothing missing is worked around in the
 game. Each gap has the smallest engine change that would close it, and **waits for the owner's decision**.
