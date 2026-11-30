@@ -7,6 +7,7 @@
 #include <ayana/scene/Ui.h>
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <random>
 #include <string>
