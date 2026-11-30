@@ -79,6 +79,7 @@ Testing Windows last means problems that only show there are found late. CI keep
   show you a screenshot to adjust. Making it real is M3-B.
 
 ### 2. Scripting
+* **Findings and design:** [scripting-design.md](scripting-design.md), waiting for the owner's OK.
 * **Several scripts per object.** Today: at most one Lua, one C# and one C++. Proposed: each object has an ordered
   list of scripts, any language, the same one more than once if wanted. The Inspector shows each as its own card:
   add, remove, reorder, enable. Undo, prefabs, hot reload, collision callbacks and headless tests follow.
