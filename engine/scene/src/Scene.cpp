@@ -1,4 +1,5 @@
 #include "ayana/scene/Scene.h"
+#include "ayana/scene/Ui.h"
 #include "ayana/scene/ScriptList.h"
 #include "ayana/scene/Particles.h"
 
@@ -20,6 +21,7 @@ EntityKind Scene::kind(EntityId id) const {
     if (has<Tilemap>(id)) return EntityKind::Tilemap;
     if (has<Light2D>(id)) return EntityKind::Light;
     if (has<ParticleEmitter2D>(id)) return EntityKind::Particles;
+    if (has<UiCanvas>(id) || has<UiRect>(id)) return EntityKind::Ui;
     return EntityKind::Empty;
 }
 

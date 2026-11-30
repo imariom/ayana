@@ -1,0 +1,41 @@
+# Appended to a copy of the Sandbox's Main.scene by test_ui_render.py.
+
+entity 00000000000000000000000000c0ffee {
+  EntityInfo { name "Canvas" }
+  UiCanvas { resolution (1920 1080) }
+}
+
+entity 00000000000000000000000000c0ff01 {
+  parent 00000000000000000000000000c0ffee
+  EntityInfo { name "Panel" }
+  UiRect { anchorMin (0 0) anchorMax (0 0) pivot (0 0) position (40 40) size (620 220) }
+  UiImage { color (0.08 0.08 0.12 0.8) }
+}
+
+entity 00000000000000000000000000c0ff02 {
+  parent 00000000000000000000000000c0ff01
+  EntityInfo { name "Title" }
+  UiRect { anchorMin (0 0) anchorMax (1 1) pivot (0.5 0.5) position (0 0) size (-48 -48) }
+  UiText { text "Ayana game UI\nText wraps inside its rectangle, in any size." size 44 color (1 0.85 0.4 1) shadowColor (0 0 0 0.8) }
+}
+
+entity 00000000000000000000000000c0ff03 {
+  parent 00000000000000000000000000c0ffee
+  EntityInfo { name "Coins" }
+  UiRect { anchorMin (1 0) anchorMax (1 0) pivot (1 0) position (-40 40) size (256 64) }
+  UiImage { texture "Textures/coin.png" mode Tiled columns 4 frame 0 pixelScale 0.25 }
+}
+
+entity 00000000000000000000000000c0ff04 {
+  parent 00000000000000000000000000c0ffee
+  EntityInfo { name "Health" }
+  UiRect { anchorMin (0.5 1) anchorMax (0.5 1) pivot (0.5 1) position (0 -40) size (600 32) }
+  UiImage { color (0.9 0.2 0.25 1) mode Filled fill 0.65 }
+}
+
+entity 00000000000000000000000000c0ff05 {
+  parent 00000000000000000000000000c0ffee
+  EntityInfo { name "Centered" }
+  UiRect { size (900 120) }
+  UiText { text "CENTERED" size 96 align Center verticalAlign Middle color (1 1 1 1) shadowColor (0 0 0 0.6) shadowOffset (4 4) }
+}

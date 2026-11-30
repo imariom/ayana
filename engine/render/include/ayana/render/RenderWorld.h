@@ -46,6 +46,17 @@ struct Light2DDraw {
     math::vec3 color{1, 1, 1};      // linear, already multiplied by the intensity
 };
 
+// A game UI quad (D-102), in screen pixels with the origin at the top-left. Drawn after everything else, over
+// the final image, in the order given.
+struct UiQuad {
+    rhi::TextureHandle texture;
+    math::vec4 rect{};             // x, y, width, height
+    math::vec4 uv{0, 0, 1, 1};     // u0, v0, u1, v1 (v down)
+    math::vec4 color{1, 1, 1, 1};  // linear, straight alpha
+    math::vec4 clip{0, 0, -1, -1}; // a scissor rectangle; width < 0: none
+    SpriteFilter filter = SpriteFilter::Linear;
+};
+
 // Everything the renderer needs for one view, produced by the scene each
 // frame. The renderer never sees scene/entity types (render sits below scene).
 struct RenderWorld {
@@ -55,6 +66,7 @@ struct RenderWorld {
     // 2D lighting: every sprite's color is multiplied by ambient2D plus the lights at that pixel,
     // unless the sprite is emissive. White ambient and no lights draw exactly as without lighting.
     std::vector<Light2DDraw> lights2D;
+    std::vector<UiQuad> ui; // over everything, unlit
     math::vec3 ambient2D{1.0f, 1.0f, 1.0f}; // linear
     bool lighting2D = true;                 // off: full brightness, no bloom (the Scene view's toggle)
     float bloomStrength = 0.0f;             // 2D: a halo around what's brighter than white; 0 = off
@@ -75,6 +87,7 @@ struct RenderWorld {
         draws.clear();
         sprites.clear();
         lights2D.clear();
+        ui.clear();
         ambient2D = {1.0f, 1.0f, 1.0f};
         bloomStrength = 0.0f;
         bloomSpread = 0.7f;

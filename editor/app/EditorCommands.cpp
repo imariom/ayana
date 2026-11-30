@@ -1,5 +1,6 @@
 #include "EditorCommands.h"
 
+#include <ayana/scene/Ui.h>
 #include <ayana/reflect/Registry.h>
 #include <ayana/scene/SceneFile.h>
 
@@ -117,8 +118,26 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     case Create::AudioSource: base = "Audio Source"; break;
     case Create::Light2D: base = "Light 2D"; break;
     case Create::ParticleEmitter: base = "Particles"; break;
+    case Create::UiCanvas: base = "Canvas"; break;
+    case Create::UiPanel: base = "Panel"; break;
+    case Create::UiImage: base = "Image"; break;
+    case Create::UiText: base = "Text"; break;
     }
     beginCommand();
+    // A UI element goes under the selected element or canvas, else the scene's first canvas, else a new one.
+    const bool element = what == Create::UiPanel || what == Create::UiImage || what == Create::UiText;
+    if (element && !(s.exists(parent) && (s.has<scene::UiCanvas>(parent) || s.has<scene::UiRect>(parent)))) {
+        parent = kNoEntity;
+        for (const EntityId c : s.all())
+            if (s.has<scene::UiCanvas>(c)) {
+                parent = c;
+                break;
+            }
+        if (parent == kNoEntity) {
+            parent = s.create(s.uniqueName("Canvas", kNoEntity), kNoEntity);
+            s.set<scene::UiCanvas>(parent);
+        }
+    }
     const EntityId id = s.create(s.uniqueName(base, parent), parent);
     const EntityId e = id;
     // Position given in world space: convert to the parent's space.
@@ -173,6 +192,26 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
         emitter.blend = render::SpriteBlend::Additive;
         emitter.order = 100;
         s.set(e, std::move(emitter));
+        break;
+    }
+    case Create::UiCanvas: s.set<scene::UiCanvas>(e); break;
+    case Create::UiPanel: {
+        scene::UiRect r;
+        r.size = {480.0f, 320.0f};
+        s.set(e, r);
+        scene::UiImage panel;
+        panel.color = {0.09f, 0.09f, 0.12f, 0.85f};
+        s.set(e, panel);
+        break;
+    }
+    case Create::UiImage: s.set<scene::UiRect>(e); s.set<scene::UiImage>(e); break;
+    case Create::UiText: {
+        scene::UiRect r;
+        r.size = {400.0f, 60.0f};
+        s.set(e, r);
+        scene::UiText t;
+        t.text = "New Text";
+        s.set(e, t);
         break;
     }
     }

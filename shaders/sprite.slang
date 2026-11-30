@@ -64,3 +64,17 @@ float4 fsMain(VSOut i) : SV_Target {
     texel.rgb *= lerp(light, float3(1.0), i.emissive);
     return texel;
 }
+
+// Game UI (D-102): drawn last, straight onto the final image (8-bit, not sRGB), so the color is encoded here.
+// No lighting, no alpha cutoff.
+float3 encodeSrgb(float3 c) {
+    float3 lo = c * 12.92;
+    float3 hi = 1.055 * pow(c, 1.0 / 2.4) - 0.055;
+    return select(c <= 0.0031308, lo, hi);
+}
+
+[shader("fragment")]
+float4 fsUi(VSOut i) : SV_Target {
+    float4 texel = spriteTexture.Sample(spriteSampler, i.uv) * i.color;
+    return float4(encodeSrgb(saturate(texel.rgb)), texel.a);
+}

@@ -21,6 +21,8 @@ struct HeadlessOptions {
     int csharpMode = 0;              // --csharp auto|jit|aot (CSharpGame::Mode)
     bool waitForDebugger = false;    // --wait-for-debugger: hold OnStart until a debugger attaches (D-064)
     double debuggerTimeout = 0.0;    // --debugger-timeout S: give up waiting after S seconds (0: wait forever)
+    int screenWidth = 1920;          // --screen WxH: the screen game UI is laid out for (D-102)
+    int screenHeight = 1080;
 };
 
 // Runs the playtest and writes the report. Exit code: 0 ran without errors, 1 ran but errors were logged,

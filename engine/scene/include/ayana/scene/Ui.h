@@ -1,0 +1,137 @@
+#pragma once
+
+// Game UI (polish phase 3, D-102): UI elements are scene objects with UI components, under an object with a UI
+// Canvas. Layout runs each frame (updateUi) and turns them into screen-space quads the renderer draws over the
+// game. Coordinates are canvas units with the origin at the top-left and y down; a canvas unit is one pixel at
+// the canvas's resolution.
+
+#include "ayana/math/Math.h"
+#include "ayana/reflect/Annotations.h"
+#include "ayana/render/Font.h"
+
+#include <string>
+
+namespace ayana::render {
+struct RenderWorld;
+class TextureCache;
+class FontCache;
+} // namespace ayana::render
+
+namespace ayana::scene {
+
+class Scene;
+
+AYANA_ENUM()
+enum class UiScaleMode : u8 {
+    ScaleWithScreen, // the canvas's resolution fills the screen (by width, height or between, per Match)
+    WholeSteps,      // the same, rounded down to whole steps: crisp pixel art (never below 1)
+    ConstantPixels,  // one canvas unit is one screen pixel
+};
+
+// The root of a UI: everything under it with a UI Rect is laid out on the screen.
+AYANA_COMPONENT(DisplayName = "UI Canvas", Category = "UI", Icon = "app-window")
+struct UiCanvas {
+    bool enabled = true;
+    AYANA_FIELD(Tooltip = "The size the UI is designed at, in canvas units")
+    math::vec2 resolution{1920.0f, 1080.0f};
+    UiScaleMode scaleMode = UiScaleMode::ScaleWithScreen;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.05, Tooltip = "Scale with Screen: 0 follows the width, 1 the height")
+    float match = 0.5f;
+    AYANA_FIELD(Tooltip = "Canvases with a higher order draw over lower ones")
+    i32 order = 0;
+
+    AYANA_FIELD(Hidden, Transient)
+    float scale = 1.0f; // screen pixels per canvas unit, as of the last layout
+};
+
+// Where an element is, relative to its parent's rectangle. Anchors and pivot are fractions of the parent (0, 0 =
+// top-left; 1, 1 = bottom-right). With both anchors at one point, `position` is the pivot's offset from it and
+// `size` the element's size. When the anchors are apart on an axis, the element stretches with the parent:
+// `size` is then how much bigger (or, negative, smaller) than the anchored area it is.
+AYANA_COMPONENT(DisplayName = "UI Rect", Category = "UI", Icon = "frame")
+struct UiRect {
+    AYANA_FIELD(Step = 0.01)
+    math::vec2 anchorMin{0.5f, 0.5f};
+    AYANA_FIELD(Step = 0.01)
+    math::vec2 anchorMax{0.5f, 0.5f};
+    AYANA_FIELD(Step = 0.01)
+    math::vec2 pivot{0.5f, 0.5f};
+    math::vec2 position{};
+    math::vec2 size{100.0f, 100.0f};
+
+    AYANA_FIELD(Hidden, Transient)
+    math::vec4 rect{}; // where layout put it: x, y, width, height in canvas units
+    AYANA_FIELD(Hidden, Transient)
+    math::vec4 screenRect{}; // the same in screen pixels
+};
+
+AYANA_ENUM()
+enum class UiImageMode : u8 {
+    Simple, // stretched to the rectangle
+    Sliced, // 9-slice: the borders keep their size, the middle stretches
+    Tiled,  // repeated at its own size
+    Filled, // cut to a fraction (progress bars)
+};
+
+AYANA_ENUM()
+enum class UiFillDirection : u8 { LeftToRight, RightToLeft, TopToBottom, BottomToTop };
+
+// An image, or a plain color without one (a panel).
+AYANA_COMPONENT(DisplayName = "UI Image", Category = "UI", Icon = "image")
+struct UiImage {
+    bool enabled = true;
+    AYANA_FIELD(Asset = Texture)
+    std::string texture; // none: a plain rectangle of the color
+    AYANA_FIELD(Color)
+    math::vec4 color{1.0f, 1.0f, 1.0f, 1.0f};
+    UiImageMode mode = UiImageMode::Simple;
+    AYANA_FIELD(Tooltip = "Sliced: the border widths in the image's pixels (left, top, right, bottom)")
+    math::vec4 border{};
+    AYANA_FIELD(Min = 0.01, Step = 0.1, Tooltip = "Sliced and Tiled: image pixels per canvas unit is 1 / this")
+    float pixelScale = 1.0f;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "Filled: how much is shown")
+    float fill = 1.0f;
+    UiFillDirection fillDirection = UiFillDirection::LeftToRight;
+    AYANA_FIELD(Tooltip = "A sprite sheet's grid, and the cell shown (counted from the top-left)")
+    i32 columns = 1;
+    i32 rows = 1;
+    i32 frame = 0;
+    AYANA_FIELD(Tooltip = "Smooth filtering; off keeps pixel art crisp")
+    bool smooth = false;
+};
+
+AYANA_COMPONENT(DisplayName = "UI Text", Category = "UI", Icon = "type")
+struct UiText {
+    bool enabled = true;
+    AYANA_FIELD(Multiline)
+    std::string text = "Text";
+    AYANA_FIELD(Asset = Font, Tooltip = "None: Fonts/Inter-Regular.ttf, or the project's first font")
+    std::string font;
+    AYANA_FIELD(Min = 1, Max = 1000, Tooltip = "The em size, in canvas units")
+    float size = 32.0f;
+    AYANA_FIELD(Color)
+    math::vec4 color{1.0f, 1.0f, 1.0f, 1.0f};
+    render::TextAlign align = render::TextAlign::Left;
+    render::TextVAlign verticalAlign = render::TextVAlign::Top;
+    AYANA_FIELD(Min = 0.1, Step = 0.05)
+    float lineSpacing = 1.0f;
+    bool wrap = true;
+    AYANA_FIELD(Color, Tooltip = "A drop shadow (transparent: none)")
+    math::vec4 shadowColor{0.0f, 0.0f, 0.0f, 0.0f};
+    math::vec2 shadowOffset{2.0f, 2.0f};
+    AYANA_FIELD(Tooltip = "Smooth edges; off for pixel fonts at whole sizes")
+    bool smooth = true;
+};
+
+// Lays out every canvas for a screen of `screen` pixels (writes UiRect::rect and screenRect, UiCanvas::scale) and,
+// when `out` is given, adds their quads to out->ui, canvases in order, elements in Hierarchy order. Textures and
+// fonts are optional: without them images draw as plain rectangles and text isn't drawn.
+void updateUi(Scene& scene, math::vec2 screen, render::RenderWorld* out = nullptr,
+              render::TextureCache* textures = nullptr, render::FontCache* fonts = nullptr);
+
+// The rectangle an element gets inside its parent's (x, y, width, height). Exposed for tests and the designer.
+math::vec4 layoutRect(const UiRect& r, math::vec4 parent);
+// Screen pixels per canvas unit.
+float canvasScale(const UiCanvas& c, math::vec2 screen);
+
+} // namespace ayana::scene

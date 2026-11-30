@@ -219,6 +219,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
         void* comp = t->component->get(world, id);
         if (!comp) continue;
         const bool isTransform = t->id == reflect::typeId<scene::Transform>();
+        if (isTransform && scn.kind(id) == scene::EntityKind::Ui) continue; // placed by its UI Rect (D-102)
         // Header: enable flag, icon, title, badge.
         bool* enabled = nullptr;
         if (const reflect::FieldInfo* f = t->field("enabled"); f && f->type->kind == reflect::Kind::Bool)

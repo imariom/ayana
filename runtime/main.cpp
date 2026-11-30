@@ -3,7 +3,7 @@
 //
 // --headless runs a deterministic, time-limited playtest instead (no window, GPU or audio) and reports as
 // JSON (Headless.h, D-055):
-//   ayana-player --headless [--project DIR] [--scene ASSET] [--max-seconds N] [--seed S]
+//   ayana-player --headless [--project DIR] [--scene ASSET] [--max-seconds N] [--seed S] [--screen WxH]
 //                [--watch EXPR]... [--hold KEY@START[-END]]... [--report json] [--report-file PATH]
 // C#: --csharp auto|jit|aot (NativeAOT library or the hosted runtime, D-059), --build-scripts.
 // Debugging: --wait-for-debugger [--debugger-timeout S] holds OnStart until a debugger attaches (D-064).
@@ -13,6 +13,7 @@
 #include "DebuggerWait.h"
 #include "Headless.h"
 
+#include <ayana/scene/Ui.h>
 #include <ayana/core/Backends.h>
 #include <ayana/core/Log.h>
 #include <ayana/core/Profile.h>
@@ -26,6 +27,7 @@
 #include <ayana/assets/AssetDatabase.h>
 #include <ayana/assets/Project.h>
 #include <ayana/audio/AudioEngine.h>
+#include <ayana/render/FontCache.h>
 #include <ayana/render/TextureCache.h>
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scene/SceneFile.h>
@@ -79,6 +81,14 @@ Options parseOptions(int argc, char** argv) {
         else if (a == "--max-seconds" && i + 1 < argc) o.playtest.maxSeconds = std::strtod(argv[++i], nullptr);
         else if (a == "--seed" && i + 1 < argc) o.playtest.seed = std::atoi(argv[++i]);
         else if (a == "--watch" && i + 1 < argc) o.playtest.watch.emplace_back(argv[++i]);
+        else if (a == "--screen" && i + 1 < argc) {
+            const std::string v = argv[++i];
+            const auto x = v.find('x');
+            if (x != std::string::npos) {
+                o.playtest.screenWidth = std::max(1, std::atoi(v.substr(0, x).c_str()));
+                o.playtest.screenHeight = std::max(1, std::atoi(v.substr(x + 1).c_str()));
+            }
+        }
         else if (a == "--hold" && i + 1 < argc) o.playtest.hold.emplace_back(argv[++i]);
         else if (a == "--report-file" && i + 1 < argc) o.playtest.reportFile = argv[++i];
         else if (a == "--report" && i + 1 < argc) {
@@ -134,6 +144,7 @@ int main(int argc, char** argv) {
     // Project assets (textures for sprites and tilemaps).
     assets::AssetDatabase assetDb;
     render::TextureCache textures;
+    render::FontCache fonts; // game UI text (D-101)
     render::ModelCache models;
     audio::AudioEngine sound;
     std::string startScene = options.scene;
@@ -142,6 +153,7 @@ int main(int argc, char** argv) {
         layerMasks = project->layerMasks;
         if (startScene.empty()) startScene = project->startScene;
         textures.init(*device, assetDb);
+        fonts.init(device.get(), &assetDb);
         models.init(*device, assetDb);
         if (sound.init()) {
             sound.setAssetRoot(project->assetsDir());
@@ -238,6 +250,8 @@ int main(int argc, char** argv) {
 
         window->sizeInPixels(pw, ph);
         swapchain->resize(static_cast<u32>(pw), static_cast<u32>(ph));
+        scene::updateUi(scene, {static_cast<float>(swapchain->width()), static_cast<float>(swapchain->height())}, &world,
+                        assetDb.isOpen() ? &textures : nullptr, assetDb.isOpen() ? &fonts : nullptr);
 
         device->beginFrame();
         if (rhi::TextureHandle backbuffer = swapchain->acquireNextImage()) {
@@ -289,6 +303,7 @@ int main(int argc, char** argv) {
     sound.shutdown();
     physics.stop(scene);
     models.shutdown();
+    fonts.shutdown();
     textures.shutdown();
     renderer.shutdown();
     return exitCode;

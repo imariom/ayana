@@ -6,6 +6,7 @@
 #include "CSharpGame.h"
 #include "CppGame.h"
 
+#include <ayana/scene/Ui.h>
 #include <ayana/assets/AssetDatabase.h>
 #include <ayana/assets/Project.h>
 #include <ayana/core/Log.h>
@@ -227,6 +228,7 @@ int runHeadless(const HeadlessOptions& options) {
         const float dt = static_cast<float>(kStep);
         scripts.runFrame(dt, physics);
         scene.update(dt, true); // sprite clocks, rotators and particles
+        scene::updateUi(scene, {static_cast<float>(options.screenWidth), static_cast<float>(options.screenHeight)});
         if (restart) { // game.restart(): back to the scene as it was loaded
             restart = false;
             ++restarts;

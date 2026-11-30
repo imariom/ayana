@@ -1,6 +1,6 @@
-add_library(ayana_scene STATIC src/Particles.cpp src/PhysicsSystem2D.cpp src/Prefab.cpp src/Reflection.cpp src/SampleScenes.cpp src/Scene.cpp src/SceneDelta.cpp src/SceneFile.cpp src/SceneFileV1.cpp src/ScriptList.cpp src/Tilemap.cpp)
+add_library(ayana_scene STATIC src/Particles.cpp src/PhysicsSystem2D.cpp src/Prefab.cpp src/Reflection.cpp src/SampleScenes.cpp src/Scene.cpp src/SceneDelta.cpp src/SceneFile.cpp src/SceneFileV1.cpp src/ScriptList.cpp src/Tilemap.cpp src/Ui.cpp)
 add_library(ayana::scene ALIAS ayana_scene)
 target_include_directories(ayana_scene PUBLIC include)
 target_link_libraries(ayana_scene PUBLIC ayana::render ayana::physics ayana::ecs ayana::reflect)
 ayana_set_warnings(ayana_scene)
-ayana_reflect(ayana_scene NAME scene HEADERS include/ayana/scene/Components.h include/ayana/scene/Tilemap.h)
+ayana_reflect(ayana_scene NAME scene HEADERS include/ayana/scene/Components.h include/ayana/scene/Tilemap.h include/ayana/scene/Ui.h)

@@ -1,0 +1,235 @@
+// Game UI: layout, canvas scaling and the quads images and text become (polish 3.2, D-102). No GPU.
+#include <ayana/assets/AssetDatabase.h>
+#include <ayana/render/FontCache.h>
+#include <ayana/render/RenderWorld.h>
+#include <ayana/render/TextureCache.h>
+#include <ayana/scene/Scene.h>
+#include <ayana/scene/Ui.h>
+#include <doctest/doctest.h>
+
+#include <filesystem>
+#include <random>
+#include <string>
+
+using namespace ayana;
+using namespace ayana::scene;
+using math::vec2;
+using math::vec4;
+
+namespace {
+
+bool near(vec4 a, vec4 b) {
+    for (int i = 0; i < 4; ++i)
+        if (std::abs(a[i] - b[i]) > 0.01f) return false;
+    return true;
+}
+
+UiRect rect(vec2 anchorMin, vec2 anchorMax, vec2 pivot, vec2 position, vec2 size) {
+    UiRect r;
+    r.anchorMin = anchorMin;
+    r.anchorMax = anchorMax;
+    r.pivot = pivot;
+    r.position = position;
+    r.size = size;
+    return r;
+}
+
+} // namespace
+
+TEST_CASE("ui: anchors, pivot and stretching") {
+    const vec4 parent{100, 50, 800, 600};
+    // Anchored to the center, pivot in the middle.
+    CHECK(near(layoutRect(rect({.5f, .5f}, {.5f, .5f}, {.5f, .5f}, {0, 0}, {200, 100}), parent), {400, 300, 200, 100}));
+    // The top-left corner, pivot top-left, 10 right and 20 down.
+    CHECK(near(layoutRect(rect({0, 0}, {0, 0}, {0, 0}, {10, 20}, {50, 40}), parent), {110, 70, 50, 40}));
+    // The bottom-right corner, pivot bottom-right, moved in by 10.
+    CHECK(near(layoutRect(rect({1, 1}, {1, 1}, {1, 1}, {-10, -10}, {50, 40}), parent), {840, 600, 50, 40}));
+    // Stretched across: size is the difference; full stretch with size 0 fills the parent.
+    CHECK(near(layoutRect(rect({0, 0}, {1, 1}, {.5f, .5f}, {0, 0}, {0, 0}), parent), parent));
+    CHECK(near(layoutRect(rect({0, 0}, {1, 1}, {.5f, .5f}, {0, 0}, {-40, -20}), parent), {120, 60, 760, 580}));
+    // A bar along the top: stretched in x, fixed height, pinned to the top.
+    CHECK(near(layoutRect(rect({0, 0}, {1, 0}, {.5f, 0}, {0, 0}, {0, 64}), parent), {100, 50, 800, 64}));
+}
+
+TEST_CASE("ui: canvas scale for each mode") {
+    UiCanvas c;
+    c.resolution = {1920, 1080};
+    CHECK(canvasScale(c, {1920, 1080}) == doctest::Approx(1));
+    CHECK(canvasScale(c, {3840, 2160}) == doctest::Approx(2));
+    c.match = 0;
+    CHECK(canvasScale(c, {960, 2000}) == doctest::Approx(0.5f)); // by width
+    c.match = 1;
+    CHECK(canvasScale(c, {960, 2160}) == doctest::Approx(2)); // by height
+    c.match = 0.5f;
+    CHECK(canvasScale(c, {3840, 540}) == doctest::Approx(1)); // 2x and 0.5x meet at 1x
+    c.scaleMode = UiScaleMode::WholeSteps;
+    c.resolution = {320, 180};
+    CHECK(canvasScale(c, {1500, 840}) == doctest::Approx(4));
+    CHECK(canvasScale(c, {200, 100}) == doctest::Approx(1)); // never below 1
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    CHECK(canvasScale(c, {1500, 840}) == doctest::Approx(1));
+}
+
+TEST_CASE("ui: layout through the Hierarchy, inactive and disabled elements, canvas order") {
+    registerReflection();
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    s.set<UiCanvas>(canvas); // 1920 x 1080
+    const EntityId panel = s.create("Panel", canvas);
+    s.set(panel, rect({0, 0}, {0, 0}, {0, 0}, {100, 100}, {400, 300}));
+    s.set<UiImage>(panel);
+    const EntityId child = s.create("Child", panel);
+    s.set(child, rect({1, 1}, {1, 1}, {1, 1}, {0, 0}, {50, 50}));
+    s.set<UiImage>(child);
+    const EntityId outside = s.create("Not UI"); // not under a canvas: never laid out
+    s.set<UiRect>(outside);
+    s.set<UiImage>(outside);
+
+    render::RenderWorld world;
+    updateUi(s, {3840, 2160}, &world); // scale 2
+    CHECK(s.get<UiCanvas>(canvas)->scale == doctest::Approx(2));
+    CHECK(near(s.get<UiRect>(panel)->rect, {100, 100, 400, 300}));
+    CHECK(near(s.get<UiRect>(child)->rect, {450, 350, 50, 50}));
+    CHECK(near(s.get<UiRect>(child)->screenRect, {900, 700, 100, 100}));
+    REQUIRE(world.ui.size() == 2); // panel, then child: Hierarchy order
+    CHECK(near(world.ui[0].rect, {200, 200, 800, 600}));
+    CHECK(near(world.ui[1].rect, {900, 700, 100, 100}));
+
+    world.clear();
+    s.get<UiImage>(panel)->enabled = false; // the image goes, its child stays
+    updateUi(s, {3840, 2160}, &world);
+    CHECK(world.ui.size() == 1);
+    world.clear();
+    s.info(panel).active = false; // the element and everything under it
+    updateUi(s, {3840, 2160}, &world);
+    CHECK(world.ui.empty());
+    s.info(panel).active = true;
+    s.get<UiImage>(panel)->enabled = true;
+
+    // A second canvas with a lower order draws first, whatever its Hierarchy place.
+    const EntityId back = s.create("Back Canvas");
+    UiCanvas behind;
+    behind.order = -1;
+    behind.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(back, behind);
+    const EntityId bg = s.create("Background", back);
+    s.set(bg, rect({0, 0}, {1, 1}, {.5f, .5f}, {0, 0}, {0, 0}));
+    UiImage bgImage;
+    bgImage.color = {0, 0, 0, 1};
+    s.set(bg, bgImage);
+    world.clear();
+    updateUi(s, {3840, 2160}, &world);
+    REQUIRE(world.ui.size() == 3);
+    CHECK(near(world.ui[0].rect, {0, 0, 3840, 2160}));
+    CHECK(world.ui[0].color.x == 0.0f);
+    // Colors are sRGB as picked; quads carry linear values.
+    UiImage& grey = *s.get<UiImage>(panel);
+    grey.color = {0.5f, 0.5f, 0.5f, 0.5f};
+    world.clear();
+    updateUi(s, {3840, 2160}, &world);
+    CHECK(world.ui[1].color.x == doctest::Approx(0.214f).epsilon(0.01));
+    CHECK(world.ui[1].color.w == doctest::Approx(0.5f));
+    // A disabled canvas draws nothing, but is still laid out.
+    s.get<UiCanvas>(canvas)->enabled = false;
+    world.clear();
+    updateUi(s, {3840, 2160}, &world);
+    CHECK(world.ui.size() == 1);
+}
+
+namespace {
+
+// A project with a 30 x 30 texture and Inter.
+struct Project {
+    std::filesystem::path dir;
+    assets::AssetDatabase db;
+    Project() {
+        dir = std::filesystem::temp_directory_path() / ("ayana-ui-test-" + std::to_string(std::random_device{}()));
+        std::filesystem::create_directories(dir / "Fonts");
+        std::filesystem::copy_file(std::string(AYANA_SOURCE_DIR) + "/editor/assets/fonts/Inter-Regular.ttf",
+                                   dir / "Fonts" / "Inter-Regular.ttf");
+        REQUIRE(db.open(dir));
+    }
+    ~Project() {
+        std::error_code ec;
+        std::filesystem::remove_all(dir, ec);
+    }
+    Project(const Project&) = delete;
+    Project& operator=(const Project&) = delete;
+};
+
+} // namespace
+
+TEST_CASE("ui: filled images, and text through the project's default font") {
+    registerReflection();
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const EntityId bar = s.create("Bar", canvas);
+    s.set(bar, rect({0, 0}, {0, 0}, {0, 0}, {0, 0}, {200, 20}));
+    UiImage fill;
+    fill.mode = UiImageMode::Filled;
+    fill.fill = 0.25f;
+    s.set(bar, fill);
+    render::RenderWorld world;
+    updateUi(s, {800, 600}, &world);
+    REQUIRE(world.ui.size() == 1);
+    CHECK(near(world.ui[0].rect, {0, 0, 50, 20}));
+    s.get<UiImage>(bar)->fillDirection = UiFillDirection::RightToLeft;
+    world.clear();
+    updateUi(s, {800, 600}, &world);
+    CHECK(near(world.ui[0].rect, {150, 0, 50, 20}));
+
+    Project p;
+    render::FontCache fonts;
+    fonts.init(nullptr, &p.db);
+    const EntityId label = s.create("Label", canvas);
+    s.set(label, rect({0, 0}, {0, 0}, {0, 0}, {10, 300}, {400, 100}));
+    UiText t;
+    t.text = "Hi there";
+    t.size = 40;
+    t.shadowColor = {0, 0, 0, 1};
+    s.set(label, t);
+    world.clear();
+    updateUi(s, {800, 600}, &world, nullptr, &fonts);
+    REQUIRE(world.ui.size() == 1 + 7 * 2); // the bar, then 7 glyphs twice (shadow first)
+    const render::UiQuad& shadowH = world.ui[1];
+    const render::UiQuad& h = world.ui[8];
+    CHECK(shadowH.rect.x - h.rect.x == doctest::Approx(2)); // the shadow, offset by (2, 2)
+    CHECK(h.rect.x >= 10);
+    CHECK(h.rect.y > 300);
+    CHECK(h.rect.y < 340);
+    CHECK(h.rect.x == std::round(h.rect.x)); // whole pixels
+    CHECK((h.filter == render::SpriteFilter::Linear));
+    fonts.shutdown();
+}
+
+#include <ayana/scripting/ScriptSystem.h>
+
+TEST_CASE("ui: scripts change text, images and visibility like any component") {
+    registerReflection();
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    s.set<UiCanvas>(canvas);
+    const EntityId score = s.create("Score", canvas);
+    s.set<UiRect>(score);
+    s.set<UiText>(score);
+    const EntityId bar = s.create("Bar", canvas);
+    s.set<UiRect>(bar);
+    s.set<UiImage>(bar);
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, [](const std::string&) { return std::nullopt; });
+    for (const char* line : {"scene.find('Score').UiText.text = 'Score: 12'", "scene.find('Bar').UiImage.fill = 0.5",
+                             "scene.find('Bar').UiImage.mode = 'Filled'", "scene.find('Score').UiRect.position = vec(4, 8)",
+                             "scene.find('Bar').active = false"})
+        CHECK_MESSAGE(lua.execute(line).ok, line);
+    CHECK(s.get<UiText>(score)->text == "Score: 12");
+    CHECK(s.get<UiImage>(bar)->fill == 0.5f);
+    CHECK((s.get<UiImage>(bar)->mode == UiImageMode::Filled));
+    CHECK(s.get<UiRect>(score)->position.y == 8.0f);
+    CHECK_FALSE(s.info(bar).active);
+    // Laid out already: a script can read where an element is.
+    updateUi(s, {1920, 1080});
+    CHECK(lua.execute("scene.find('Score').UiRect.rect.z").text == "100");
+}

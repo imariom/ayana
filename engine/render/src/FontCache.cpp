@@ -63,8 +63,8 @@ const AtlasGlyph& GlyphAtlas::glyph(const Font& font, u32 glyph, float px) {
 
 // --- FontCache -----------------------------------------------------------------------------------------------
 
-void FontCache::init(rhi::Device& device, const assets::AssetDatabase* database) {
-    m_device = &device;
+void FontCache::init(rhi::Device* device, const assets::AssetDatabase* database) {
+    m_device = device;
     m_database = database;
 }
 
@@ -76,7 +76,10 @@ void FontCache::releaseTextures(Entry& e) {
 }
 
 void FontCache::shutdown() {
-    if (!m_device) return;
+    if (!m_device) {
+        m_fonts.clear();
+        return;
+    }
     for (auto& [path, e] : m_fonts)
         for (rhi::TextureHandle t : e->pages)
             if (t) m_device->destroy(t);

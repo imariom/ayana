@@ -293,10 +293,21 @@ bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
                                                            .colorFormats = outFormats,
                                                            .debugName = "Passthrough"});
 
+    // Game UI: the sprite shader onto the output format, alpha-blended, no depth (D-102).
+    const auto uiFs = loadShader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Fragment, "fsUi", "ui.fs");
+    m_uiPipeline = device.createGraphicsPipeline({.vertexShader = spriteVs,
+                                                  .fragmentShader = uiFs,
+                                                  .setLayouts = spriteLayouts,
+                                                  .cullMode = rhi::CullMode::None,
+                                                  .colorFormats = outFormats,
+                                                  .blend = alphaBlend,
+                                                  .debugName = "UI"});
+
     m_cube = uploadMesh(device, makeCube(0.5f), "Cube");
     m_sphere = uploadMesh(device, makeSphere(0.5f), "Sphere");
 
     const bool ok = m_skyPipeline && m_meshPipeline && m_gridPipeline && m_tonemapPipeline && m_passthroughPipeline &&
+                    m_uiPipeline &&
                     m_spritePipelines3D[0] && m_spritePipelines3D[1] && m_spritePipelines2D[0] &&
                     m_spritePipelines2D[1] && m_lightPipeline && m_bloomBrightPipeline &&
                     m_bloomDownPipeline && m_bloomUpPipeline && m_grid2DPipeline;
@@ -322,7 +333,7 @@ void Renderer::shutdown() {
     d.destroy(m_bloomParamsLayout);
     d.destroy(m_whiteSet);
     d.destroy(m_white);
-    for (auto p : {m_skyPipeline, m_meshPipeline, m_gridPipeline, m_tonemapPipeline, m_passthroughPipeline,
+    for (auto p : {m_skyPipeline, m_meshPipeline, m_gridPipeline, m_tonemapPipeline, m_passthroughPipeline, m_uiPipeline,
                    m_spritePipelines3D[0], m_spritePipelines3D[1], m_spritePipelines2D[0], m_spritePipelines2D[1],
                    m_lightPipeline, m_bloomBrightPipeline, m_bloomDownPipeline, m_bloomUpPipeline, m_grid2DPipeline})
         if (p) d.destroy(p);
@@ -479,6 +490,7 @@ void Renderer::render(rhi::CommandList& cmd, const RenderWorld& world, const Cam
     }
 
     resolve(cmd, target, width, height, m_tonemapPipeline);
+    drawUi(cmd, world, target, width, height);
 }
 
 void Renderer::resolve(rhi::CommandList& cmd, rhi::TextureHandle target, u32 width, u32 height,
@@ -780,6 +792,70 @@ void Renderer::render2D(rhi::CommandList& cmd, const RenderWorld& world, const C
     }
     cmd.endRenderPass();
     resolve(cmd, target, width, height, m_passthroughPipeline);
+    drawUi(cmd, world, target, width, height);
+}
+
+void Renderer::drawUi(rhi::CommandList& cmd, const RenderWorld& world, rhi::TextureHandle target, u32 width,
+                      u32 height) {
+    if (world.ui.empty()) return;
+    releaseStaleSpriteSets();
+    auto count = static_cast<u32>(world.ui.size());
+    void* cpu = nullptr;
+    const u32 regionFirst = allocInstances(count, cpu);
+    if (count < world.ui.size()) log::warn("UI budget exceeded: drawing {} of {} quads", count, world.ui.size());
+    if (count == 0) return;
+    auto* out = static_cast<SpriteInstance*>(cpu);
+    for (u32 i = 0; i < count; ++i) {
+        const UiQuad& q = world.ui[i];
+        // The sprite shader puts uv.w at the quad's first row; with y down that row is the top.
+        out[i] = {{q.rect.x + q.rect.z * 0.5f, q.rect.y + q.rect.w * 0.5f},
+                  {q.rect.z, q.rect.w},
+                  {q.uv.x, q.uv.w, q.uv.z, q.uv.y},
+                  {q.color.x, q.color.y, q.color.z, q.color.w},
+                  {0.0f, 0.0f},
+                  1.0f,
+                  0.0f};
+    }
+    const rhi::ColorAttachment color{target, rhi::LoadOp::Load, rhi::StoreOp::Store, {}};
+    cmd.beginRenderPass({.colors = {&color, 1}, .depth = {}, .debugName = "UI"});
+    cmd.setViewport({0, 0, static_cast<float>(width), static_cast<float>(height), 0, 1});
+    cmd.setPipeline(m_uiPipeline);
+    // Pixels, y down.
+    const mat4 proj = orthographicReverseZ(0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, -1.0f, 1.0f);
+    const auto scissorOf = [&](const vec4& clip) -> rhi::Rect {
+        if (clip.z < 0.0f) return {0, 0, width, height};
+        const float x0 = std::clamp(clip.x, 0.0f, static_cast<float>(width));
+        const float y0 = std::clamp(clip.y, 0.0f, static_cast<float>(height));
+        const float x1 = std::clamp(clip.x + clip.z, x0, static_cast<float>(width));
+        const float y1 = std::clamp(clip.y + clip.w, y0, static_cast<float>(height));
+        return {static_cast<i32>(x0), static_cast<i32>(y0), static_cast<u32>(x1 - x0), static_cast<u32>(y1 - y0)};
+    };
+    // Runs of quads that share a texture, filter and clip are one draw.
+    for (u32 first = 0; first < count;) {
+        const UiQuad& q = world.ui[first];
+        u32 end = first + 1;
+        while (end < count && world.ui[end].texture == q.texture && world.ui[end].filter == q.filter &&
+               world.ui[end].clip == q.clip)
+            ++end;
+        if (q.texture) {
+            const rhi::Rect sc = scissorOf(q.clip);
+            if (sc.width > 0 && sc.height > 0) {
+                cmd.setScissor(sc);
+                SpriteFrameUniforms fu{proj, {-1.0f, static_cast<float>(regionFirst + first), 0.0f, 0.0f}};
+                const UniformAlloc alloc = allocUniform(sizeof(fu));
+                std::memcpy(alloc.cpu, &fu, sizeof(fu));
+                const u32 offsets[1] = {alloc.offset};
+                cmd.bindDescriptorSet(0, m_spriteSet, offsets);
+                cmd.bindDescriptorSet(1, spriteSet(q.texture, q.filter));
+                cmd.bindDescriptorSet(2, m_whiteSet);
+                cmd.draw(6, end - first, 0, 0);
+                ++m_stats.drawCalls;
+                m_stats.triangles += 2 * (end - first);
+            }
+        }
+        first = end;
+    }
+    cmd.endRenderPass();
 }
 
 } // namespace ayana::render

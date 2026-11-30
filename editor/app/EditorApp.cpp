@@ -17,6 +17,7 @@
 #include "SystemInfo.h"
 #include "Widgets.h"
 
+#include <ayana/scene/Ui.h>
 #include <ayana/core/Backends.h>
 #include <ayana/core/Debugger.h>
 #include <ayana/core/Log.h>
@@ -148,6 +149,7 @@ EditorApp::~EditorApp() {
     m_consoleLua.shutdown();
     m_audio.shutdown();
     m_models.shutdown();
+    m_fonts.shutdown();
     m_textures.shutdown();
     m_renderer.shutdown();
     if (ImGui::GetCurrentContext()) {
@@ -563,6 +565,7 @@ void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& change
         }
     }
     m_textures.onAssetsChanged(changes);
+    m_fonts.onAssetsChanged(changes);
     m_models.onAssetsChanged(changes);
     for (const assets::AssetChange& c : changes) // model thumbnails are rendered again when asked for
         for (const std::string& p : {c.path, c.from})
@@ -961,6 +964,9 @@ void EditorApp::renderFrame() {
                                  m_assets.isOpen() ? &m_models : nullptr);
         m_gameWorld.drawGrid = false;
         m_gameWorld.time = static_cast<f32>(m_timer.totalSeconds());
+        // Game UI (D-102), at the Game view's size in pixels.
+        scene::updateUi(m_scene, {static_cast<float>(m_ctx.gameWidth), static_cast<float>(m_ctx.gameHeight)},
+                        &m_gameWorld, m_assets.isOpen() ? &m_textures : nullptr, m_assets.isOpen() ? &m_fonts : nullptr);
         render::Camera2D cam2;
         render::Camera cam3;
         if (m_gameRendererReady && m_scene.mainCamera2D(cam2, m_ctx.gameViewSize.y)) {

@@ -2151,3 +2151,25 @@ editor limits what they cost.
 * **Not done:** shaping (ligatures, Arabic, Indic scripts), GPOS kerning (`kern` only), variable-font styles,
   color emoji, as the design says.
 * **The default font** is `Fonts/Inter-Regular.ttf` when a project has it, else its first font.
+
+## D-102 Game UI in the game (2026-11-30, polish 3.2)
+
+* **UI elements are scene objects** with UI components: UI Canvas (the root: resolution, scale mode, order), UI
+  Rect (anchors, pivot, position, size), UI Image and UI Text. So the Hierarchy, Inspector, undo, prefabs, scene
+  files and every script language work on UI with no code of their own: `scene.find("Score").UiText.text = "12"`.
+  An element's Transform means nothing, and the Inspector doesn't show it.
+* **Canvas units, top-left origin, y down**, as on a screen. A unit is one pixel at the canvas's resolution;
+  Scale with Screen interpolates between the width's and height's scale in log space (Unity's "match"), Whole
+  Steps rounds that down for crisp pixel art, Constant Pixels uses 1.
+* **Anchors as in Unity**: at one point, `position` and `size` place the element; apart on an axis, it stretches
+  and `size` is the difference. 0, 0 is the parent's top-left.
+* **Drawn last, over the final image**, after tonemapping and bloom, so UI isn't lit, tinted or blurred. It uses
+  the sprite shader with a fragment entry that writes sRGB, through one alpha-blended pipeline in the output
+  format. Quads that share a texture and clip are one draw call.
+* **Colors are sRGB as picked**, made linear for drawing, so a UI color looks like its swatch.
+* **Images:** simple, 9-slice (borders in the image's pixels, scaled by Pixel Scale), tiled, and filled in four
+  directions; a sprite sheet's cell; a plain rectangle without a texture (Create > UI > Panel).
+* **Text:** wrapped and aligned in its rectangle, an optional drop shadow, laid out at the canvas's scale in whole
+  pixels so it stays sharp at any screen size.
+* **Headless runs lay UI out every frame** (`--screen WxH`, 1920×1080 by default), so watches can read element
+  rectangles and clicks (3.7) can find elements.

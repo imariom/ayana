@@ -153,7 +153,7 @@ anyone made for scripting.
 * **Menus:** Create Material, Find References, Shading Mode (Unlit, Wireframe), Play on Device, the whole Build
   menu (Build & Run, Build Settings, Cook Content, Platform, Package for Store, Clean Build Cache, Open Build
   Folder), Search Docs, What's New, Sample Projects, Report a Bug, Check for Updates, Point Light, Spot Light,
-  Canvas (back in phase 3), Shader (Slang). Particle System came back in phase 1 as Particle Emitter 2D.
+  Shader (Slang). Canvas came back in phase 3 as Create > UI. Particle System came back in phase 1 as Particle Emitter 2D.
 * **Panels and layouts:** Animation (M4) and Profiler (M6), with the "Animation" and "Profiling" layout presets.
 * **Top bar:** the Build & Run button (M5), the account button, and the run target's menu (other platforms and
   devices).

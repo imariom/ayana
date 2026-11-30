@@ -162,6 +162,7 @@ void EditorApp::closeProject() {
     // Deletes waiting for undo (Library/Deleted) can't come back now: send them to the Trash (D-052).
     m_commands.purgeStaging([this](const std::string& p) { return m_platform->moveToTrash(p); });
     m_ctx.selectOnly(scene::kNoEntity);
+    m_fonts.shutdown();
     m_textures.shutdown();
     m_models.shutdown();
     m_prefabs.clear();
@@ -193,6 +194,7 @@ bool EditorApp::openProjectAt(const fs::path& dir) {
         assets::saveProject(*m_project);
     }
     m_textures.init(*m_device, m_assets);
+    m_fonts.init(m_device.get(), &m_assets);
     m_models.init(*m_device, m_assets);
     if (!m_audio.initialized() && m_audio.init()) {
         if (m_options.mute || m_options.maxFrames > 0) m_audio.setMasterVolume(0.0f);

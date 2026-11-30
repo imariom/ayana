@@ -56,7 +56,8 @@ private:
 
 class FontCache {
 public:
-    void init(rhi::Device& device, const assets::AssetDatabase* database);
+    // Without a device (headless runs, tests) fonts load and glyphs are placed, but page() gives no texture.
+    void init(rhi::Device* device, const assets::AssetDatabase* database);
     void shutdown();
 
     struct Entry {

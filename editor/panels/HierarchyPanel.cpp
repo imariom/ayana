@@ -1,5 +1,6 @@
 #include "HierarchyPanel.h"
 
+#include <ayana/scene/Ui.h>
 #include <ayana/scene/ScriptList.h>
 #include <imgui_internal.h>
 
@@ -32,6 +33,11 @@ const char* entityIcon(const scene::Scene& s, scene::EntityId id) {
     case scene::EntityKind::Sprite: return icons::kSquare;
     case scene::EntityKind::Tilemap: return icons::kGrid2x2;
     case scene::EntityKind::Empty: return icons::kHexagon;
+    case scene::EntityKind::Ui:
+        if (s.has<scene::UiCanvas>(id)) return icons::kAppWindow;
+        if (s.has<scene::UiText>(id)) return icons::kType;
+        if (s.has<scene::UiImage>(id)) return icons::kImage;
+        return icons::kFrame;
     }
     return icons::kBox;
 }
@@ -93,6 +99,8 @@ bool hasComponent(const scene::Scene& s, scene::EntityId e, const std::string& t
                });
     }
     if (type == "audio") return s.has<scene::AudioSource>(e);
+    if (type == "ui") return s.has<scene::UiCanvas>(e) || s.has<scene::UiRect>(e);
+    if (type == "text") return s.has<scene::UiText>(e);
     if (type == "rotator") return s.has<scene::Rotator>(e);
     return false;
 }

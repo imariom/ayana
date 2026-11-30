@@ -52,6 +52,8 @@ private:
     const GpuMesh* mesh(MeshId id) const;
     // One pipeline per blend mode, indexed by SpriteBlend.
     using SpritePipelines = std::array<rhi::PipelineHandle, 2>;
+    // Game UI over the finished image (D-102); leaves `target` a render target.
+    void drawUi(rhi::CommandList& cmd, const RenderWorld& world, rhi::TextureHandle target, u32 width, u32 height);
     void drawSprites(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites, const math::mat4& viewProj,
                      const SpritePipelines& pipelines, rhi::DescriptorSetHandle light);
     // Space in this frame's instance ring: `count` is lowered to what fits. Returns the first instance's index.
@@ -93,6 +95,7 @@ private:
     rhi::PipelineHandle m_gridPipeline;
     rhi::PipelineHandle m_tonemapPipeline;
     rhi::PipelineHandle m_passthroughPipeline;
+    rhi::PipelineHandle m_uiPipeline;
     SpritePipelines m_spritePipelines3D;
     SpritePipelines m_spritePipelines2D;
     rhi::PipelineHandle m_grid2DPipeline;

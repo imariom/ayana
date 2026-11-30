@@ -344,7 +344,7 @@ bool stringField(EditorContext& ctx, const FieldInfo& f, std::string& s, const c
     }
     const ThemeMetrics& m = metrics();
     propertyLabel(label, tooltip);
-    char buf[512];
+    char buf[4096]; // game UI text can be a paragraph
     std::snprintf(buf, sizeof(buf), "%s", s.c_str());
     ComboStyle cs;
     bool changed = false;

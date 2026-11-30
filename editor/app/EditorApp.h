@@ -7,6 +7,7 @@
 #include "ImGuiBackend.h"
 #include "SystemInfo.h"
 
+#include <ayana/render/FontCache.h>
 #include <ayana/platform/InputState.h>
 #include <ayana/platform/Menu.h>
 #include <ayana/assets/AssetDatabase.h>
@@ -323,6 +324,7 @@ private:
     assets::AssetDatabase m_assets;
     scene::PrefabLibrary m_prefabs{&m_assets}; // prefab assets, reloaded when their files change
     render::TextureCache m_textures;
+    render::FontCache m_fonts; // game UI text (D-101)
     render::ModelCache m_models;
     f64 m_assetPollTimer = 0.0;
     render::Renderer m_renderer;

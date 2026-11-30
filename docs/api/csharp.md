@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Scene](#scene)
-* [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform)
+* [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiCanvas](#uicanvas), [UiImage](#uiimage), [UiRect](#uirect), [UiText](#uitext)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -103,7 +103,7 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`
+`AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiCanvas?`, `UiImage?`, `UiRect?`, `UiText?`
 
 ## Audio
 
@@ -356,6 +356,66 @@ A grid of tiles drawn from one tileset texture (a sprite sheet of columns x rows
 | `Rotation` | `Quaternion` | get, set |  |
 | `Scale` | `Vector3` | get, set |  |
 
+### UiCanvas
+
+The root of a UI: everything under it with a UI Rect is laid out on the screen.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Resolution` | `Vector2` | get, set |  |
+| `ScaleMode` | `UiScaleMode` | get, set |  |
+| `Match` | `float` | get, set |  |
+| `Order` | `int` | get, set |  |
+
+### UiImage
+
+An image, or a plain color without one (a panel).
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Texture` | `string` | get, set | none: a plain rectangle of the color |
+| `Color` | `Vector4` | get, set |  |
+| `Mode` | `UiImageMode` | get, set |  |
+| `Border` | `Vector4` | get, set |  |
+| `PixelScale` | `float` | get, set |  |
+| `Fill` | `float` | get, set |  |
+| `FillDirection` | `UiFillDirection` | get, set |  |
+| `Columns` | `int` | get, set |  |
+| `Rows` | `int` | get, set |  |
+| `Frame` | `int` | get, set |  |
+| `Smooth` | `bool` | get, set |  |
+
+### UiRect
+
+Where an element is, relative to its parent's rectangle. Anchors and pivot are fractions of the parent (0, 0 = top-left; 1, 1 = bottom-right). With both anchors at one point, `position` is the pivot's offset from it and `size` the element's size. When the anchors are apart on an axis, the element stretches with the parent: `size` is then how much bigger (or, negative, smaller) than the anchored area it is.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `AnchorMin` | `Vector2` | get, set |  |
+| `AnchorMax` | `Vector2` | get, set |  |
+| `Pivot` | `Vector2` | get, set |  |
+| `Position` | `Vector2` | get, set |  |
+| `Size` | `Vector2` | get, set |  |
+
+### UiText
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Text` | `string` | get, set |  |
+| `Font` | `string` | get, set |  |
+| `Size` | `float` | get, set |  |
+| `Color` | `Vector4` | get, set |  |
+| `Align` | `TextAlign` | get, set |  |
+| `VerticalAlign` | `TextVAlign` | get, set |  |
+| `LineSpacing` | `float` | get, set |  |
+| `Wrap` | `bool` | get, set |  |
+| `ShadowColor` | `Vector4` | get, set |  |
+| `ShadowOffset` | `Vector2` | get, set |  |
+| `Smooth` | `bool` | get, set |  |
+
 ## Structs and enums
 
 ### RaycastHit
@@ -398,3 +458,23 @@ A physics.raycast hit.
 How a sprite combines with what's already drawn (D-088).
 
 `Alpha`, `Additive`
+
+### TextAlign
+
+`Left`, `Center`, `Right`
+
+### TextVAlign
+
+`Top`, `Middle`, `Bottom`
+
+### UiFillDirection
+
+`LeftToRight`, `RightToLeft`, `TopToBottom`, `BottomToTop`
+
+### UiImageMode
+
+`Simple`, `Sliced`, `Tiled`, `Filled`
+
+### UiScaleMode
+
+`ScaleWithScreen`, `WholeSteps`, `ConstantPixels`
