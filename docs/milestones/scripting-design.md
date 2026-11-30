@@ -1,7 +1,7 @@
 # Polish phase 2, scripting: findings and design
 
 > **Status:** approved (all three questions: yes). Step 2.1 is done (D-092): S1 to S3, S6, S9 and S10 are fixed and
-> tested. The findings below describe `bfcb06f`, before the fixes.
+> tested. Step 2.2, the recovery copy, is done (D-093). The findings below describe `bfcb06f`, before the fixes.
 
 ## What breaking it showed (at `bfcb06f`, macOS, headless player)
 

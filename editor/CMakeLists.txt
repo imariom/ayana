@@ -41,6 +41,8 @@ add_executable(ayana-editor
     panels/AssetsPanel.cpp
     panels/AssistPanel.cpp
     app/AssistMock.cpp
+    app/Recovery.cpp
+    app/RecoveryUi.cpp
     panels/FileSystemPanel.cpp
     panels/ConsolePanel.cpp
     panels/GamePanel.cpp

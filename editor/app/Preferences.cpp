@@ -66,6 +66,7 @@ bool Preferences::set(const std::string& line) {
         else if (k == "play_tint") tintWhilePlaying = flag(v);
         else if (k == "reduce_motion") reduceMotion = flag(v);
         else if (k == "startup") startInHub = v != "last_project";
+        else if (k == "recovery_copy") recoveryCopy = flag(v);
         else if (k == "autosave_minutes") autosaveMinutes = static_cast<int>(number(v, 0.0f, 0.0f, 60.0f));
         else if (k == "show_grid") showGrid = flag(v);
         else if (k == "snap") snapEnabled = flag(v);
@@ -103,6 +104,7 @@ bool Preferences::save(const std::filesystem::path& file) const {
       << "reduce_motion=" << reduceMotion << '\n'
       << "startup=" << (startInHub ? "hub" : "last_project") << '\n'
       << "autosave_minutes=" << autosaveMinutes << '\n'
+      << "recovery_copy=" << recoveryCopy << '\n'
       << "show_grid=" << showGrid << '\n'
       << "snap=" << snapEnabled << '\n'
       << "snap_rotate_on=" << snapRotateEnabled << '\n'
@@ -413,6 +415,8 @@ void EditorApp::drawPreferences() {
                               }),
                         {}, "save backup"});
     }
+    toggleRow(0, "Recovery copy", "Keeps unsaved work to restore after a crash. It never changes your scene files",
+              &m_prefs.recoveryCopy, "crash backup restore autosave");
 
     // Appearance
     rows.push_back({1, "Theme", "", {}, {}, [&, this](float width) {

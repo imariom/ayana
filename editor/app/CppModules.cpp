@@ -63,6 +63,7 @@ bool EditorApp::applyCppBuild(const scripting::BuildResult& r, std::unique_ptr<s
         m_bus.publish(e);
         return false;
     }
+    writeRecovery(); // loading a C++ module runs its code in the editor's process
     if (m_ctx.playing && m_cppModule.loaded() && m_cppModule.runtime().attached()) {
         // Hot reload (D-061): the running scripts move into the new build with their registered fields.
         const auto start = std::chrono::steady_clock::now();

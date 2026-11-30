@@ -76,6 +76,11 @@ if(TARGET ayana-editor)
     add_test(NAME smoke_editor
         COMMAND ayana-editor --frames 30 --size 1280x800 --screenshot ${CMAKE_BINARY_DIR}/smoke-editor.png)
     set_tests_properties(smoke_editor PROPERTIES LABELS gpu TIMEOUT 60)
+    # The recovery copy (D-093): the editor dies with unsaved work, and the next run restores it.
+    add_test(NAME editor_recovery
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/editor/test_recovery.py
+                $<TARGET_FILE:ayana-editor> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(editor_recovery PROPERTIES LABELS gpu TIMEOUT 400)
 endif()
 
 # GPU integration tests (real device, pixel checks). Label "gpu": CI skips them.
@@ -103,6 +108,8 @@ if(TARGET ayana-editor)
         editor/main.cpp
         editor/test_editor_commands.cpp
         editor/test_assist.cpp
+        editor/test_recovery.cpp
+        ${PROJECT_SOURCE_DIR}/editor/app/Recovery.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/AssistMock.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/EditorCommands.cpp)
     target_include_directories(ayana_editor_tests PRIVATE ${PROJECT_SOURCE_DIR}/editor/app)

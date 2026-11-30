@@ -95,6 +95,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-inspector") o.debugInspector = true;
         else if (a == "--debug-lighting") o.debugLighting = o.start2D = true;
         else if (a == "--debug-assist") o.debugAssist = true;
+        else if (a == "--debug-recovery") o.debugRecovery = next();
         else if (a == "--debug-hotreload") o.debugHotReload = true;
         else if (a == "--debug-cpp") o.debugCpp = true;
         else if (a == "--debug-cpp-hotreload") o.debugCppHotReload = true;
@@ -454,6 +455,7 @@ int EditorApp::run() {
         exitCode = 1;
     }
     saveSettings();
+    m_recovery.close(true);
     return exitCode;
 }
 
@@ -709,6 +711,7 @@ void EditorApp::frame(f32 dt) {
     }
 
     pollAssets(dt);
+    updateRecovery(dt);
     // Preferences > General: autosave the open scene (only one that has a file and unsaved changes).
     if (m_prefs.autosaveMinutes > 0 && !m_ctx.playing && !m_showHub) {
         m_autosaveTimer += dt;
@@ -788,6 +791,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugInspector) debugInspector(m_timer.frameIndex());
     if (m_options.debugLighting) debugLighting(m_timer.frameIndex());
     if (m_options.debugAssist) debugAssist(m_timer.frameIndex());
+    if (!m_options.debugRecovery.empty()) debugRecovery(m_timer.frameIndex());
     m_ctx.reduceMotion = m_prefs.reduceMotion;
     if (m_options.debugHotReload) debugHotReload(m_timer.frameIndex());
     if (m_options.debugCpp) debugCpp(m_timer.frameIndex());
@@ -1000,6 +1004,7 @@ void EditorApp::updateGameView() {
 
 void EditorApp::play(bool runScripts) {
     if (m_ctx.playing) return;
+    writeRecovery(); // before the game's code is built, loaded or run (D-093)
     // C# game code must build first (D-057): Play waits for it and doesn't start over compile errors.
     if (runScripts && projectHasCSharp() && !compileCSharp()) {
         log::error("Fix the C# compile errors before playing (click an error to open it)");
@@ -1175,6 +1180,7 @@ void EditorApp::drawUi() {
     drawDockSpace();
     drawLayoutDialogs();
     drawSceneDialogs();
+    drawRecoveryDialog();
     drawProjectSettings();
     if (m_commands.dirty() != m_ctx.sceneDirty) updateWindowTitle();
     if (m_ctx.playing && m_prefs.tintWhilePlaying) drawPlayFrame();

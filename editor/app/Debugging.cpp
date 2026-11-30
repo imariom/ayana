@@ -21,6 +21,7 @@
 #include <fstream>
 #include <iterator>
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -550,6 +551,60 @@ void EditorApp::debugAssist(u64 frame) {
     if (frame == 196) m_commands.undo();
     if (frame == 197) m_commands.undo();
     if (frame == 199) log::info("create: after two undos, objects as before {}", m_scene.size() == entities);
+}
+
+} // namespace ayana::editor
+
+namespace ayana::editor {
+
+// --debug-recovery <stage> (D-093; on a project copy; tests/editor/test_recovery.py runs the stages):
+//   crash-edit   an unsaved object, kept by the timer, then the process dies
+//   crash-play   an unsaved object, kept as Play starts, then the process dies mid-game
+//   show         what an earlier crash left: the dialog stays up (for --screenshot)
+//   restore      restores it, checks the file on disk is untouched, saves, and the copy goes
+void EditorApp::debugRecovery(u64 frame) {
+    const std::string& stage = m_options.debugRecovery;
+    const auto has = [this] {
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == "Recovered Cube") return true;
+        return false;
+    };
+    const auto onDisk = [this] {
+        std::ifstream f(m_scenePath, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(f), {}).find("Recovered Cube") != std::string::npos;
+    };
+    if (stage.starts_with("crash")) {
+        if (frame == 10) {
+            const scene::EntityId cube = m_commands.create(EditorCommands::Create::Cube);
+            m_commands.rename(cube, "Recovered Cube");
+        }
+        if (frame == 14) {
+            if (stage == "crash-edit") updateRecovery(Recovery::kIntervalSeconds + 1.0f);
+            else play();
+        }
+        if (frame == 20) {
+            log::info("recovery: copy kept {}, playing {}, in the file {}; now the process dies", m_recovery.hasCopy(),
+                      m_ctx.playing, onDisk());
+            std::fflush(nullptr);
+            std::abort();
+        }
+        return;
+    }
+    if (frame == 10)
+        log::info("recovery: found {} cop{}, object in the opened scene {}, dirty {}", m_foundCopies.size(),
+                  m_foundCopies.size() == 1 ? "y" : "ies", has(), m_commands.dirty());
+    if (stage != "restore") return;
+    if (frame == 12) {
+        const bool ok = restoreRecovery();
+        log::info("recovery: restored {}, object {}, dirty {}, in the file {}", ok, has(), m_commands.dirty(), onDisk());
+    }
+    if (frame == 20)
+        log::info("recovery: this session keeps a copy {}, older copies left {}", m_recovery.hasCopy(),
+                  m_recovery.orphans().size());
+    if (frame == 22) saveScene();
+    if (frame == 28)
+        log::info("recovery: after Save: in the file {}, dirty {}, copy {}", onDisk(), m_commands.dirty(),
+                  m_recovery.hasCopy());
 }
 
 } // namespace ayana::editor

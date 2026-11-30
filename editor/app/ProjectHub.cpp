@@ -153,6 +153,9 @@ std::vector<HubTemplate> EditorApp::hubTemplates() const {
 void EditorApp::closeProject() {
     if (m_ctx.playing) stop();
     m_commands.clearHistory();
+    m_recovery.close(true); // the project is left properly: nothing to recover
+    m_foundCopies.clear();
+    m_recoveryText.clear();
     m_cppModule.unload(); // the project's game code goes with it
     m_ctx.nativeClasses.clear();
     m_ctx.csharpClasses.clear();
@@ -197,6 +200,9 @@ bool EditorApp::openProjectAt(const fs::path& dir) {
     }
     m_audio.setAssetRoot(m_project->assetsDir());
     m_ctx.project = &*m_project;
+    m_recovery.open(m_project->root);
+    // Before any game code builds or loads: what an earlier session didn't get to save.
+    if (recoveryEnabled()) m_foundCopies = m_recovery.orphans();
     m_commands.purgeStaging([this](const std::string& p) { return m_platform->moveToTrash(p); }); // left by a crash
     m_ctx.assets = &m_assets;
     m_ctx.textures = &m_textures;

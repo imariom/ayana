@@ -19,6 +19,7 @@ struct Preferences {
     // General
     bool startInHub = true;  // false: reopen the last project
     int autosaveMinutes = 0; // 0: off
+    bool recoveryCopy = true; // keep unsaved work to restore after a crash (D-093)
     // Appearance
     ThemeChoice theme = ThemeChoice::Dark;
     AccentPreset accent = AccentPreset::Neutral;

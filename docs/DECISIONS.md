@@ -1994,3 +1994,21 @@ mistakes that crashed or froze the engine, and so the editor with unsaved work. 
   .NET keeps it.
 * **Still fatal:** C# endless loops and stack overflows, and C++ memory errors. Step 2.2's recovery copy limits
   the damage.
+
+## D-093 A recovery copy of unsaved work (2026-11-30, approved with the scripting design)
+
+Some script mistakes can't be caught in-process (C# endless loops and stack overflows, C++ memory errors), so the
+editor limits what they cost.
+
+* **On by default and separate from Autosave** (which stays off and overwrites the scene file; this never does).
+* **When:** as Play starts (before game code builds, loads or runs), before a C++ module loads or reloads, and
+  every 60 s while there are unsaved edits. Never during Play. Removed once nothing is unsaved, or on a normal
+  close.
+* **Telling a dead session from a running editor:** each session holds an exclusive lock on its own lock file
+  (`flock` / a handle without sharing), which the system releases however the process ends. Process ids are
+  reused, so they weren't used. The lock isn't inherited by child processes: .NET build servers outlive the
+  editor.
+* **Safety:** copies are written aside and renamed over the old one; a truncated or unreadable copy is renamed to
+  `*.unreadable` and never deleted; restoring first re-saves it as the new session's copy.
+* **Not covered:** the last minute of edits if the editor itself crashes while editing, and anything but the open
+  scene.

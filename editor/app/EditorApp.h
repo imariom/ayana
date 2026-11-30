@@ -22,6 +22,7 @@
 #include "ProjectHub.h"
 #include "Layouts.h"
 #include "Preferences.h"
+#include "Recovery.h"
 
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scripting/NativeModule.h>
@@ -72,6 +73,7 @@ struct EditorOptions {
     bool writeSampleScenes = false;      // --write-sample-scenes: regenerate the Sandbox scenes and exit
     std::string selectName;              // --select <name>: select that object at startup (screenshots)
     bool hub = false;
+    std::string debugRecovery;           // --debug-recovery <stage> (a project copy): see debugRecovery()
     std::string debugHubDir;             // --debug-hub <folder>: create projects from the templates there                    // --hub: start in the Project Hub even with a default project
     bool upgradeProject = false;         // --upgrade-project: rewrite every .scene in the current format and exit
     bool customChrome = false;           // --chrome custom: borderless window + our own window buttons
@@ -263,6 +265,18 @@ private:
     void requestQuit();
     void loadStartScene();
     void drawSceneDialogs();
+
+    // The recovery copy of unsaved work (D-093, RecoveryUi.cpp).
+    bool recoveryEnabled() const;
+    void writeRecovery();            // now, if there's unsaved work (not during Play)
+    void updateRecovery(float dt);   // every frame: on time, and gone once saved
+    bool restoreRecovery();          // the first of m_foundCopies
+    void drawRecoveryDialog();
+    void debugRecovery(u64 frame);
+    Recovery m_recovery;
+    std::vector<Recovery::Found> m_foundCopies; // from sessions that didn't close properly
+    std::string m_recoveryText;                 // what the copy holds
+    bool m_recoveryFailed = false;
     void updateWindowTitle();
     std::string sceneAssetPath() const; // "Scenes/Main.scene" when the file is in the Assets folder
     std::vector<platform::MenuItem> createMenuItems(bool asChildOfSelection);

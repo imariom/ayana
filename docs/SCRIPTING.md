@@ -210,7 +210,17 @@ end
 * **Constructors:** if a script's constructor or static constructor throws, the error points at that line and the
   object runs without the script.
 * **What can't be caught:** an endless loop or endless recursion in C# freezes or ends the process, and so can a
-  bad pointer in a C++ module. Lua's endless loops stop after 1 s.
+  bad pointer in a C++ module. Lua's endless loops stop after 1 s. For these, the editor keeps a **recovery
+  copy** (below).
+
+### The recovery copy (D-093)
+
+The editor keeps a copy of unsaved work in the project's `Library/Recovery`: as Play starts, before a C++ module
+loads, and every minute while there are unsaved edits. If the editor crashes or has to be force quit, the next
+time you open the project it offers to **Restore** it, **Discard** it, or ask again later (**Not Now**).
+Restoring loads the work as unsaved changes: no file changes until you save. Saving, choosing "Don't Save" or
+closing normally removes the copy. It holds the open scene (asset operations, prefabs and project settings are
+written to disk as you make them). Preferences > General turns it off.
 
 ## Debugging (C# and C++)
 
