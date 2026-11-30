@@ -130,13 +130,15 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     case Create::UiSlider: base = "Slider"; break;
     case Create::UiProgressBar: base = "Progress Bar"; break;
     case Create::UiScrollView: base = "Scroll View"; break;
+    case Create::UiTextInput: base = "Text Input"; break;
     }
     beginCommand();
     // A UI element goes under the selected element or canvas, else the scene's first canvas, else a new one.
     const bool element = what == Create::UiPanel || what == Create::UiImage || what == Create::UiText ||
                          what == Create::UiRow || what == Create::UiColumn || what == Create::UiGrid ||
                          what == Create::UiButton || what == Create::UiToggle || what == Create::UiSlider ||
-                         what == Create::UiProgressBar || what == Create::UiScrollView;
+                         what == Create::UiProgressBar || what == Create::UiScrollView ||
+                         what == Create::UiTextInput;
     if (element && !(s.exists(parent) && (s.has<scene::UiCanvas>(parent) || s.has<scene::UiRect>(parent)))) {
         parent = kNoEntity;
         for (const EntityId c : s.all())
@@ -328,6 +330,31 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
             bar.fill = fill;
             s.set(e, bar);
         }
+        break;
+    }
+    case Create::UiTextInput: {
+        // A field with its text inside, inset from the edges (D-111).
+        scene::UiRect r;
+        r.size = {420.0f, 64.0f};
+        s.set(e, r);
+        scene::UiImage field;
+        field.color = {0.12f, 0.12f, 0.16f, 1.0f};
+        s.set(e, field);
+        s.set<scene::UiButton>(e);
+        const EntityId text = s.create("Text", e);
+        scene::UiRect tr;
+        tr.anchorMin = {0.0f, 0.0f};
+        tr.anchorMax = {1.0f, 1.0f};
+        tr.size = {-32.0f, 0.0f};
+        s.set(text, tr);
+        scene::UiText t;
+        t.text = "";
+        t.size = 28.0f;
+        t.verticalAlign = render::TextVAlign::Middle;
+        s.set(text, t);
+        scene::UiTextInput input;
+        input.textElement = text;
+        s.set(e, input);
         break;
     }
     case Create::UiScrollView: {

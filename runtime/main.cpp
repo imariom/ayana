@@ -245,11 +245,15 @@ int main(int argc, char** argv) {
             ui.pressed = input.mousePressed(platform::MouseButton::Left);
             ui.released = previousDown && !ui.down;
             previousDown = ui.down;
+            ui.dt = dt;
             scene::readUiKeys(input, pad, ui);
+            if (ui.edit.paste) ui.edit.pasteText = platform->clipboardText();
             const scene::UiFrame frame = scene::updateUiInput(scene, ui);
+            if (frame.copied) platform->setClipboardText(frame.clipboard);
+            window->setTextInput(frame.typing); // typed text arrives only while a field is edited (D-111)
             if (frame.usedPointer) input.consumeMouse();
             if (frame.usedWheel) input.consumeWheel();
-            if (frame.usedKeys) scene::consumeUiKeys(input);
+            if (frame.usedKeys) scene::consumeUiKeys(input, frame.typing);
             scripts.queueUiEvents(frame.events);
         }
         scripts.runFrame(dt, physics);

@@ -341,6 +341,7 @@ private:
     render::RenderWorld m_uiWorld;
     bool m_uiRendererReady = false;
     bool m_uiMouseWasDown = false; // the left button last frame, for game UI clicks (on release)
+    bool m_uiTyping = false;       // a game text input is being edited: the window's text input is on (D-111)
     scene::UiPadMemory m_uiPad;    // the gamepad last frame (UI navigation, D-108)
     class UiDesignerPanel* m_uiDesigner = nullptr;
     bool m_gameRendererReady = false;

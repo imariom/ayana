@@ -219,6 +219,48 @@ struct UiSlider {
     UiCall onValueChanged;
 };
 
+// A one-line text field (D-111). The UI Button on the same element gives it hover, focus and its look; a click,
+// or Enter on it while focused, starts editing. Its Text element (a UI Text) shows the text, the placeholder when
+// empty, a caret and the selection, scrolled to keep the caret in view.
+AYANA_COMPONENT(DisplayName = "UI Text Input", Category = "UI", Icon = "text-input")
+struct UiTextInput {
+    std::string text;
+    std::string placeholder = "Type here...";
+    AYANA_FIELD(Tooltip = "The UI Text that shows it (none: this element's)")
+    ecs::Entity textElement{};
+    AYANA_FIELD(Min = 0, Tooltip = "Characters at most (0: no limit)")
+    i32 maxLength = 0;
+    AYANA_FIELD(Tooltip = "Shows dots instead of the characters")
+    bool password = false;
+    AYANA_FIELD(Color)
+    math::vec4 placeholderColor{1.0f, 1.0f, 1.0f, 0.45f};
+    AYANA_FIELD(Color)
+    math::vec4 caretColor{1.0f, 1.0f, 1.0f, 1.0f};
+    AYANA_FIELD(Color)
+    math::vec4 selectionColor{0.45f, 0.5f, 1.0f, 0.45f};
+    AYANA_FIELD(Tooltip = "Called on the target's scripts as the user types")
+    UiCall onValueChanged;
+    AYANA_FIELD(Tooltip = "Called when the user presses Enter")
+    UiCall onSubmit;
+
+    AYANA_FIELD(Hidden, Transient)
+    bool editing = false;
+    AYANA_FIELD(Hidden, Transient)
+    i32 caret = 0; // in characters
+    AYANA_FIELD(Hidden, Transient)
+    i32 anchor = 0; // the selection's other end (== caret: none)
+    AYANA_FIELD(Hidden, Transient)
+    float scroll = 0.0f; // how far the text is moved left, canvas units
+    AYANA_FIELD(Hidden, Transient)
+    float blink = 0.0f; // seconds since the caret last moved
+    AYANA_FIELD(Hidden, Transient)
+    bool clickPending = false; // place the caret at clickX when next drawn (needs the font)
+    AYANA_FIELD(Hidden, Transient)
+    bool clickExtend = false; // ... moving only the caret (a drag or Shift+click), not the anchor
+    AYANA_FIELD(Hidden, Transient)
+    float clickX = 0.0f; // screen pixels
+};
+
 // A window onto bigger content (D-110): its Content element moves inside it, and everything under the scroll
 // view is clipped to its rectangle. Scrolled by the wheel, by dragging, by the gamepad's right stick, and to keep
 // the keyboard and gamepad focus in view.
@@ -321,9 +363,18 @@ struct UiInput {
     bool up = false, downKey = false, left = false, right = false, next = false, previous = false, submit = false;
     float wheel = 0.0f;     // notches, positive away from the user (up)
     math::vec2 stick{};     // the gamepad's right stick, for scrolling (D-110)
+    float dt = 1.0f / 60.0f;
+    // Editing text (D-111): the text typed, and the editing keys this frame (with key repeat).
+    struct Edit {
+        std::string typed;
+        bool left = false, right = false, home = false, end = false, backspace = false, del = false;
+        bool shift = false, word = false; // word: Alt (macOS) or Ctrl elsewhere, moving by words
+        bool selectAll = false, copy = false, cut = false, paste = false, enter = false, escape = false;
+        std::string pasteText; // the clipboard, filled by the caller when paste is set
+    } edit;
 };
 struct UiEvent {
-    enum class Kind : u8 { Click, ValueChanged };
+    enum class Kind : u8 { Click, ValueChanged, Submit };
     Kind kind = Kind::Click;
     EntityId element;
 };
@@ -333,6 +384,9 @@ struct UiFrame {
     bool usedPointer = false;   // the UI took this frame's press: the game shouldn't see it
     bool usedKeys = false;      // something has the keyboard focus: the navigation keys are the UI's
     bool usedWheel = false;     // a scroll view took the wheel
+    bool typing = false;        // a text input is being edited: every key and the typed text are the UI's (D-111)
+    bool copied = false;        // put `clipboard` on the clipboard
+    std::string clipboard;
 };
 // This frame's navigation from the keyboard and a gamepad. `memory` remembers last frame's gamepad (it reports
 // held buttons only).
@@ -340,8 +394,8 @@ struct UiPadMemory {
     bool up = false, down = false, left = false, right = false, submit = false;
 };
 void readUiKeys(const platform::InputState& input, UiPadMemory& memory, UiInput& out);
-// Takes the keys a focused UI used away from the game.
-void consumeUiKeys(platform::InputState& input);
+// Takes the keys a focused UI used away from the game (all of them while typing).
+void consumeUiKeys(platform::InputState& input, bool typing = false);
 // Hover, press and click, from the last layout (call updateUi first). A press goes to the topmost element under the
 // pointer that has an image or a button; the nearest button from there up the Hierarchy takes it. A click is a
 // release over the button that was pressed.

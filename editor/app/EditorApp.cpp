@@ -734,7 +734,8 @@ void EditorApp::frame(f32 dt) {
                 applyPreferences();
             }
         }
-        const bool isKey = e.type == platform::EventType::KeyDown || e.type == platform::EventType::KeyUp;
+        const bool isKey = e.type == platform::EventType::KeyDown || e.type == platform::EventType::KeyUp ||
+                           e.type == platform::EventType::TextInput;
         if (isKey && io.WantTextInput && !m_ctx.flying) continue; // typing into a field
         if (m_options.debugClickSearch && e.type == platform::EventType::MouseButtonDown)
             log::info("debug-click-search: mouse down at ({:.0f}, {:.0f})", e.x, e.y);
@@ -797,11 +798,19 @@ void EditorApp::frame(f32 dt) {
             ui.pressed = m_input.mousePressed(platform::MouseButton::Left);
             ui.released = m_uiMouseWasDown && !ui.down;
             m_uiMouseWasDown = ui.down;
+            ui.dt = step;
             scene::readUiKeys(m_input, m_uiPad, ui);
+            if (ui.edit.paste) ui.edit.pasteText = m_platform->clipboardText();
             const scene::UiFrame uiFrame = scene::updateUiInput(m_scene, ui);
+            if (uiFrame.copied) m_platform->setClipboardText(uiFrame.clipboard);
+            // Typed text arrives only with the window's text input on; ImGui's own fields switch it too, so it's
+            // switched off only when the game stops typing and no editor field wants it.
+            if (uiFrame.typing) m_window->setTextInput(true);
+            else if (m_uiTyping && !ImGui::GetIO().WantTextInput) m_window->setTextInput(false);
+            m_uiTyping = uiFrame.typing;
             if (uiFrame.usedPointer) m_input.consumeMouse();
             if (uiFrame.usedWheel) m_input.consumeWheel();
-            if (uiFrame.usedKeys) scene::consumeUiKeys(m_input);
+            if (uiFrame.usedKeys) scene::consumeUiKeys(m_input, uiFrame.typing);
             m_scripts.queueUiEvents(uiFrame.events);
         }
         if (m_scripts.initialized()) {

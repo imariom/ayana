@@ -10,6 +10,9 @@
 #include "ayana/render/TextureCache.h"
 
 #include <algorithm>
+#include <cctype>
+#include <climits>
+#include <cstdint>
 #include <cmath>
 #include <unordered_map>
 #include <unordered_set>
@@ -49,6 +52,113 @@ vec4 intersectClip(vec4 a, vec4 b) {
     const float x0 = std::max(a.x, b.x), y0 = std::max(a.y, b.y);
     const float x1 = std::min(a.x + a.z, b.x + b.z), y1 = std::min(a.y + a.w, b.y + b.w);
     return {x0, y0, std::max(0.0f, x1 - x0), std::max(0.0f, y1 - y0)};
+}
+
+// --- Text editing (D-111) ---
+
+std::vector<char32_t> codepoints(std::string_view utf8) {
+    std::vector<char32_t> out;
+    for (usize i = 0; i < utf8.size();) out.push_back(render::nextCodepoint(utf8, i));
+    return out;
+}
+
+void appendUtf8(std::string& out, char32_t c) {
+    if (c < 0x80) {
+        out += static_cast<char>(c);
+    } else if (c < 0x800) {
+        out += static_cast<char>(0xC0 | (c >> 6));
+        out += static_cast<char>(0x80 | (c & 0x3F));
+    } else if (c < 0x10000) {
+        out += static_cast<char>(0xE0 | (c >> 12));
+        out += static_cast<char>(0x80 | ((c >> 6) & 0x3F));
+        out += static_cast<char>(0x80 | (c & 0x3F));
+    } else {
+        out += static_cast<char>(0xF0 | (c >> 18));
+        out += static_cast<char>(0x80 | ((c >> 12) & 0x3F));
+        out += static_cast<char>(0x80 | ((c >> 6) & 0x3F));
+        out += static_cast<char>(0x80 | (c & 0x3F));
+    }
+}
+
+std::string toUtf8(const std::vector<char32_t>& cps, usize from, usize to) {
+    std::string out;
+    for (usize i = from; i < std::min(to, cps.size()); ++i) appendUtf8(out, cps[i]);
+    return out;
+}
+
+bool isWordChar(char32_t c) { return c == U'_' || c >= 0x80 || (c < 0x80 && std::isalnum(static_cast<int>(c))); }
+
+// Applies a frame's editing to `in` (its caret and selection in characters). Returns whether the text changed.
+bool editText(UiTextInput& in, const UiInput::Edit& k, UiFrame& out) {
+    std::vector<char32_t> t = codepoints(in.text);
+    const i32 n = static_cast<i32>(t.size());
+    in.caret = std::clamp(in.caret, 0, n);
+    in.anchor = std::clamp(in.anchor, 0, n);
+    bool changed = false, moved = false;
+    const auto lo = [&] { return std::min(in.caret, in.anchor); };
+    const auto hi = [&] { return std::max(in.caret, in.anchor); };
+    const auto erase = [&](i32 a, i32 b) {
+        if (a >= b) return;
+        t.erase(t.begin() + a, t.begin() + b);
+        in.caret = in.anchor = a;
+        changed = true;
+    };
+    const auto insert = [&](std::string_view utf8) {
+        std::vector<char32_t> add;
+        for (const char32_t c : codepoints(utf8))
+            if (c >= 0x20 && c != 0x7F) add.push_back(c); // one line: no line breaks or control characters
+        const i32 kept = static_cast<i32>(t.size()) - (hi() - lo());
+        if (in.maxLength > 0) add.resize(static_cast<usize>(std::clamp(in.maxLength - kept, 0, static_cast<i32>(add.size()))));
+        if (add.empty()) return;
+        erase(lo(), hi());
+        t.insert(t.begin() + in.caret, add.begin(), add.end());
+        in.caret = in.anchor = in.caret + static_cast<i32>(add.size());
+        changed = true;
+    };
+    const auto wordLeft = [&](i32 at) {
+        while (at > 0 && !isWordChar(t[static_cast<usize>(at - 1)])) --at;
+        while (at > 0 && isWordChar(t[static_cast<usize>(at - 1)])) --at;
+        return at;
+    };
+    const auto wordRight = [&](i32 at) {
+        const i32 size = static_cast<i32>(t.size());
+        while (at < size && !isWordChar(t[static_cast<usize>(at)])) ++at;
+        while (at < size && isWordChar(t[static_cast<usize>(at)])) ++at;
+        return at;
+    };
+    const auto moveTo = [&](i32 at) {
+        in.caret = std::clamp(at, 0, static_cast<i32>(t.size()));
+        if (!k.shift) in.anchor = in.caret;
+        moved = true;
+    };
+
+    if (k.selectAll) {
+        in.anchor = 0;
+        in.caret = static_cast<i32>(t.size());
+        moved = true;
+    }
+    if ((k.copy || k.cut) && lo() < hi() && !in.password) { // a password isn't copied
+        out.clipboard = toUtf8(t, static_cast<usize>(lo()), static_cast<usize>(hi()));
+        out.copied = true;
+        if (k.cut) erase(lo(), hi());
+    }
+    if (k.paste) insert(k.pasteText);
+    if (!k.typed.empty()) insert(k.typed);
+    if (k.backspace) {
+        if (lo() < hi()) erase(lo(), hi());
+        else if (in.caret > 0) erase(k.word ? wordLeft(in.caret) : in.caret - 1, in.caret);
+    }
+    if (k.del) {
+        if (lo() < hi()) erase(lo(), hi());
+        else if (in.caret < static_cast<i32>(t.size())) erase(in.caret, k.word ? wordRight(in.caret) : in.caret + 1);
+    }
+    if (k.left) moveTo(lo() < hi() && !k.shift ? lo() : k.word ? wordLeft(in.caret) : in.caret - 1);
+    if (k.right) moveTo(lo() < hi() && !k.shift ? hi() : k.word ? wordRight(in.caret) : in.caret + 1);
+    if (k.home) moveTo(0);
+    if (k.end) moveTo(static_cast<i32>(t.size()));
+    if (changed) in.text = toUtf8(t, 0, SIZE_MAX);
+    if (changed || moved) in.blink = 0.0f;
+    return changed;
 }
 
 // Off toggles' checkmarks: hidden with what they hold.
@@ -96,6 +206,10 @@ ValueShows valueShows(const Scene& scene) {
     }
     return out;
 }
+
+std::vector<char32_t> codepoints(std::string_view utf8);
+std::string toUtf8(const std::vector<char32_t>& cps, usize from, usize to);
+vec4 intersectClip(vec4 a, vec4 b);
 
 struct Drawer {
     render::RenderWorld& out;
@@ -217,10 +331,86 @@ struct Drawer {
         }
     }
 
+    render::FontCache::Entry* fontFor(const UiText& t) {
+        if (!fonts) return nullptr;
+        render::FontCache::Entry* entry = !t.font.empty() ? fonts->get(t.font) : nullptr;
+        return entry ? entry : fonts->defaultFont();
+    }
+
+    // A text input's text (D-111): one line, left-aligned, scrolled to keep the caret in view, with the
+    // selection behind it and a blinking caret. Places a pending click's caret (it needs the font).
+    void textInput(const UiText& t, UiTextInput& in, vec4 px, float scale) {
+        render::FontCache::Entry* entry = fontFor(t);
+        if (!entry) return;
+        const vec4 saved = clip;
+        clip = intersectClip(clip, px);
+        if (in.text.empty() && !in.editing) {
+            UiText hint = t;
+            hint.text = in.placeholder;
+            hint.color = in.placeholderColor;
+            hint.wrap = false;
+            text(hint, px, scale);
+            in.scroll = 0.0f;
+            clip = saved;
+            return;
+        }
+        std::string shown = in.text;
+        if (in.password) {
+            shown.clear();
+            for (usize i = 0, n = codepoints(in.text).size(); i < n; ++i) shown += "\xE2\x80\xA2"; // •
+        }
+        const float size = std::round(std::max(1.0f, t.size * scale));
+        const std::vector<float> stops = render::caretStops(*entry->font, shown, size);
+        const i32 last = static_cast<i32>(stops.size()) - 1;
+        if (in.clickPending) {
+            const float x = in.clickX - (px.x - in.scroll * scale);
+            i32 best = 0;
+            for (i32 i = 1; i <= last; ++i)
+                if (std::abs(stops[static_cast<usize>(i)] - x) < std::abs(stops[static_cast<usize>(best)] - x)) best = i;
+            in.caret = best;
+            if (!in.clickExtend) in.anchor = best;
+            in.clickPending = false;
+        }
+        in.caret = std::clamp(in.caret, 0, last);
+        in.anchor = std::clamp(in.anchor, 0, last);
+        // Keep the caret in view (2 pixels for the caret itself at the right edge).
+        float sc = in.editing ? in.scroll * scale : 0.0f;
+        const float cx = stops[static_cast<usize>(in.caret)];
+        if (cx - sc > px.z - 2.0f) sc = cx - px.z + 2.0f;
+        if (cx - sc < 0.0f) sc = cx;
+        sc = std::clamp(sc, 0.0f, std::max(0.0f, stops.back() - px.z + 2.0f));
+        in.scroll = sc / scale;
+
+        render::TextStyle style;
+        style.size = size;
+        style.valign = t.verticalAlign;
+        style.wrap = false;
+        const render::TextLayout layout = render::layoutText(*entry->font, "Ag", style, {0.0f, px.w});
+        const render::Font::VMetrics vm = entry->font->vmetrics(size);
+        const float baseline = layout.lines.empty() ? vm.ascent : layout.lines[0].baseline;
+        const float top = std::round(px.y + baseline - vm.ascent), height = std::round(vm.ascent - vm.descent);
+        const render::CachedTexture* white = textures ? textures->white() : nullptr;
+        const rhi::TextureHandle plain = white ? white->texture : rhi::TextureHandle{};
+        const float x0 = px.x - sc;
+        if (in.editing && in.caret != in.anchor) {
+            const float a = stops[static_cast<usize>(std::min(in.caret, in.anchor))];
+            const float b = stops[static_cast<usize>(std::max(in.caret, in.anchor))];
+            quad(plain, {x0 + a, top, b - a, height}, {0, 0, 1, 1}, toLinear(in.selectionColor), render::SpriteFilter::Linear);
+        }
+        UiText line = t;
+        line.text = shown;
+        line.align = render::TextAlign::Left;
+        line.wrap = false;
+        text(line, {x0, px.y, std::max(px.z, stops.back() + 4.0f), px.w}, scale);
+        if (in.editing && std::fmod(in.blink, 1.0f) < 0.5f)
+            quad(plain, {std::round(x0 + cx), top, std::max(1.0f, std::round(scale * 2.0f)), height}, {0, 0, 1, 1},
+                 toLinear(in.caretColor), render::SpriteFilter::Nearest);
+        clip = saved;
+    }
+
     void text(const UiText& t, vec4 px, float scale) {
         if (!fonts || t.text.empty()) return;
-        render::FontCache::Entry* entry = !t.font.empty() ? fonts->get(t.font) : nullptr;
-        if (!entry) entry = fonts->defaultFont();
+        render::FontCache::Entry* entry = fontFor(t);
         if (!entry) return;
         render::TextStyle style;
         style.size = std::round(std::max(1.0f, t.size * scale));
@@ -601,6 +791,47 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
             }
         }
 
+    // Text inputs (D-111): a press on one starts editing it (placing the caret where it was pressed, once the font
+    // is known when it's next drawn) and a press anywhere else ends it; dragging selects.
+    EntityId editingNow = kNoEntity;
+    for (const EntityId e : scene.all()) {
+        UiTextInput* ti = scene.get<UiTextInput>(e);
+        if (!ti) continue;
+        const UiButton* b = scene.get<UiButton>(e);
+        if (in.pressed) {
+            const bool was = ti->editing;
+            ti->editing = e == target;
+            if (ti->editing) {
+                ti->clickPending = true;
+                ti->clickExtend = was && in.edit.shift;
+                ti->clickX = in.pointer.x;
+                ti->blink = 0.0f;
+            }
+        } else if (ti->editing && b && b->pressed && in.down) {
+            ti->clickPending = true; // dragging: the caret follows, the anchor stays
+            ti->clickExtend = true;
+            ti->clickX = in.pointer.x;
+        }
+        if (!b || !b->enabled || !scene.isActiveInHierarchy(e)) ti->editing = false;
+        if (ti->editing) editingNow = e;
+    }
+    // What navigation sees: while typing, only Tab (which ends it); the arrows, Enter and Space are the text's.
+    UiInput keysIn = in;
+    if (editingNow != kNoEntity) {
+        UiTextInput& ti = *scene.get<UiTextInput>(editingNow);
+        ti.blink += in.dt;
+        if (editText(ti, in.edit, out)) changed.push_back(editingNow);
+        if (in.edit.enter) {
+            ti.editing = false;
+            out.events.push_back({UiEvent::Kind::Submit, editingNow});
+        }
+        if (in.edit.escape || in.next || in.previous) ti.editing = false;
+        keysIn.up = keysIn.downKey = keysIn.left = keysIn.right = keysIn.submit = false;
+        keysIn.stick = {};
+        out.typing = true;
+        out.usedKeys = true;
+    }
+
     // Keyboard and gamepad (D-108).
     const std::vector<EntityId> list = selectables(scene, order);
     EntityId focusedBefore = kNoEntity;
@@ -631,8 +862,8 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
                 break;
             }
         }
-        if (focused == kNoEntity && !list.empty() && (in.next || in.previous || in.up || in.downKey || in.left || in.right) &&
-            !in.pressed) {
+        if (focused == kNoEntity && !list.empty() && (keysIn.next || keysIn.previous || keysIn.up || keysIn.downKey || keysIn.left || keysIn.right) &&
+            !keysIn.pressed) {
             // Tab or a direction with nothing focused: the topmost canvas's first selectable.
             const EntityId topCanvas = canvasOf(scene, list.back());
             for (const EntityId e : list)
@@ -650,7 +881,7 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
         // Moving.
         const UiNavigation* nav = scene.get<UiNavigation>(focused);
         EntityId to = kNoEntity;
-        bool up = in.up, down = in.downKey, left = in.left, right = in.right;
+        bool up = keysIn.up, down = keysIn.downKey, left = keysIn.left, right = keysIn.right;
         if (UiSlider* sl = scene.get<UiSlider>(focused); sl && scene.get<UiButton>(focused)->enabled) {
             // The arrows along the slider step it instead of moving away.
             int dir = 0;
@@ -680,25 +911,34 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
         way(down, nav ? nav->down : ecs::Entity{}, {0, 1});
         way(left, nav ? nav->left : ecs::Entity{}, {-1, 0});
         way(right, nav ? nav->right : ecs::Entity{}, {1, 0});
-        if (to == kNoEntity && (in.next || in.previous)) { // Tab: the next in draw order, around
+        if (to == kNoEntity && (keysIn.next || keysIn.previous)) { // Tab: the next in draw order, around
             const auto at = std::find(list.begin(), list.end(), focused) - list.begin();
             const auto n = static_cast<std::ptrdiff_t>(list.size());
-            to = list[static_cast<usize>(((at + (in.next ? 1 : -1)) % n + n) % n)];
+            to = list[static_cast<usize>(((at + (keysIn.next ? 1 : -1)) % n + n) % n)];
         }
         if (to != kNoEntity) {
             focus(scene, to);
             focused = to;
         }
-        if (in.submit) clicked.push_back(focused);
+        if (keysIn.submit) {
+            clicked.push_back(focused);
+            if (UiTextInput* ti = scene.get<UiTextInput>(focused); ti && !ti->editing) {
+                ti->editing = true; // Enter on a focused field: type at its end
+                ti->caret = ti->anchor = static_cast<i32>(codepoints(ti->text).size());
+                ti->blink = 0.0f;
+                out.typing = true;
+            }
+        }
         out.usedKeys = true; // a menu has the focus: the navigation keys are its
     }
 
     // The right stick scrolls the scroll view holding the focus, else the one under the pointer; the focus is kept
     // in view (D-110).
+    const UiInput& stickIn = keysIn;
     EntityId focusNow = kNoEntity;
     for (const EntityId e : list)
         if (scene.get<UiButton>(e)->focused) focusNow = e;
-    if (in.stick.x != 0.0f || in.stick.y != 0.0f) {
+    if (stickIn.stick.x != 0.0f || stickIn.stick.y != 0.0f) {
         EntityId sv = kNoEntity;
         for (EntityId at = focusNow != kNoEntity ? scene.parent(focusNow) : kNoEntity; at != kNoEntity && scene.has<UiRect>(at);
              at = scene.parent(at))
@@ -710,8 +950,8 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
         if (sv != kNoEntity) {
             UiScrollView& v = *scene.get<UiScrollView>(sv);
             const float speed = v.wheelSpeed * 0.25f; // per frame at full tilt
-            if (v.horizontal) v.scroll.x += in.stick.x * speed;
-            if (v.vertical) v.scroll.y += in.stick.y * speed;
+            if (v.horizontal) v.scroll.x += stickIn.stick.x * speed;
+            if (v.vertical) v.scroll.y += stickIn.stick.y * speed;
             clampScroll(v);
         }
     }
@@ -783,16 +1023,39 @@ void readUiKeys(const platform::InputState& input, UiPadMemory& memory, UiInput&
     out.left |= left && !memory.left;
     out.right |= right && !memory.right;
     out.submit |= submit && !memory.submit;
+    const bool padSubmit = submit && !memory.submit;
     memory = {up, down, left, right, submit};
     out.wheel += input.wheelY();
+    // Editing text (D-111), with key repeat. Cmd (macOS) or Ctrl with A, C, X, V; Cmd+arrows go to the ends.
+    const bool super = input.keyDown(Key::LeftSuper) || input.keyDown(Key::RightSuper);
+    const bool ctrl = input.keyDown(Key::LeftCtrl) || input.keyDown(Key::RightCtrl);
+    const bool alt = input.keyDown(Key::LeftAlt) || input.keyDown(Key::RightAlt);
+    const bool command = super || ctrl;
+    UiInput::Edit& e = out.edit;
+    e.typed += input.text();
+    e.shift |= shift;
+    e.word |= alt || (ctrl && !super);
+    e.left |= input.keyTyped(Key::Left) && !super;
+    e.right |= input.keyTyped(Key::Right) && !super;
+    e.home |= input.keyTyped(Key::Home) || (super && input.keyTyped(Key::Left)) || input.keyTyped(Key::Up);
+    e.end |= input.keyTyped(Key::End) || (super && input.keyTyped(Key::Right)) || input.keyTyped(Key::Down);
+    e.backspace |= input.keyTyped(Key::Backspace);
+    e.del |= input.keyTyped(Key::Delete);
+    e.selectAll |= command && input.keyPressed(Key::A);
+    e.copy |= command && input.keyPressed(Key::C);
+    e.cut |= command && input.keyPressed(Key::X);
+    e.paste |= command && input.keyTyped(Key::V);
+    e.enter |= input.keyPressed(Key::Enter) || padSubmit;
+    e.escape |= input.keyPressed(Key::Escape);
     // The right stick scrolls (D-110), past a dead zone.
     const float rx = input.gamepadAxis(GamepadAxis::RightX), ry = input.gamepadAxis(GamepadAxis::RightY);
     if (std::abs(rx) > 0.2f) out.stick.x += rx;
     if (std::abs(ry) > 0.2f) out.stick.y += ry;
 }
 
-void consumeUiKeys(platform::InputState& input) {
+void consumeUiKeys(platform::InputState& input, bool typing) {
     using platform::Key;
+    if (typing) input.consumeKeys(); // every key and the typed text are the field's
     for (const Key k : {Key::Up, Key::Down, Key::Left, Key::Right, Key::Tab, Key::Enter, Key::Space}) input.consumeKey(k);
     input.consumeGamepad();
 }
@@ -876,6 +1139,9 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
     std::unordered_map<u64, usize> canvasIndex;
     std::unordered_map<u64, vec4> driven; // children placed by their parent's layout
     const ValueShows shows = valueShows(scene);
+    std::unordered_map<u64, EntityId> inputs; // text element -> its text input (D-111)
+    for (const EntityId e : scene.all())
+        if (const UiTextInput* ti = scene.get<UiTextInput>(e)) inputs[(scene.exists(ti->textElement) ? ti->textElement : e).bits()] = e;
     std::unordered_map<u64, EntityId> scrolled; // content -> its scroll view (D-110)
     for (const EntityId e : scene.all())
         if (const UiScrollView* sv = scene.get<UiScrollView>(e); sv && scene.exists(sv->content) && sv->content != e)
@@ -998,7 +1264,12 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
                     draw.image(*img, px, p.scale, scene.get<UiButton>(e));
                 }
             }
-            if (const UiText* t = scene.get<UiText>(e); t && t->enabled) draw.text(*t, px, p.scale);
+            if (const UiText* t = scene.get<UiText>(e); t && t->enabled) {
+                if (const auto ti = inputs.find(e.bits()); ti != inputs.end())
+                    draw.textInput(*t, *scene.get<UiTextInput>(ti->second), px, p.scale);
+                else
+                    draw.text(*t, px, p.scale);
+            }
         }
     }
 }

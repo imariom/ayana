@@ -906,6 +906,18 @@ void EditorApp::debugUiDesigner(u64 frame) {
         if (scene::UiRect* r = m_scene.get<scene::UiRect>(sv)) r->position = {560.0f, -60.0f};
         if (scene::UiScrollView* v = m_scene.get<scene::UiScrollView>(sv)) v->scroll.y = 100.0f;
         log::info("ui-designer: created '{}'", m_scene.name(sv));
+        // Two text inputs (D-111): one showing its placeholder, one with text, a selection and the caret.
+        for (int i = 0; i < 2; ++i) {
+            const scene::EntityId field = m_commands.create(C::UiTextInput, canvas);
+            if (scene::UiRect* r = m_scene.get<scene::UiRect>(field)) r->position = {-500.0f + 480.0f * static_cast<float>(i), 180.0f};
+            if (scene::UiTextInput* ti = m_scene.get<scene::UiTextInput>(field); ti && i == 1) {
+                ti->text = "Ada Lovelace";
+                ti->editing = true;
+                ti->anchor = 4;
+                ti->caret = 12;
+            }
+            log::info("ui-designer: created '{}'", m_scene.name(field));
+        }
     }
     if (frame == 100)
         for (const scene::EntityId e : m_scene.all())

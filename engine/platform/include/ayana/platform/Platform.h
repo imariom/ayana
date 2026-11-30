@@ -53,6 +53,9 @@ public:
     virtual f32 displayScale() const = 0;
 
     virtual void setTitle(std::string_view title) = 0;
+    // Typed text arrives as TextInput events while this is on (the OS may show an on-screen keyboard or an
+    // input method window). Cheap to call every frame.
+    virtual void setTextInput(bool /*on*/) {}
     // Smallest size (points) the user can resize the window to. Grows the window if needed.
     virtual void setMinimumSize(i32 /*w*/, i32 /*h*/) {}
 

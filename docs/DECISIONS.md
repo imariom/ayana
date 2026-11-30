@@ -2304,3 +2304,24 @@ editor limits what they cost.
   an 8-unit margin. A UI that took the wheel takes it from the game.
 * **No scrollbars yet.** A Slider or Progress Bar driven from a script can stand in; built-in bars can come with
   the next round of controls.
+
+## D-111 Text input (2026-11-30, polish 3.10)
+
+* **A UI Text Input is one line of text** with a placeholder, a character limit and a password mode (dots; never
+  copied). Like Toggle and Slider (D-109) it uses the UI Button on its element for hover, focus and look, and its
+  Text element (a UI Text) for the font, size, color and vertical alignment. The text is always left-aligned and
+  doesn't wrap; it scrolls to keep the caret in view, clipped to the Text element.
+* **Editing starts** with a click (the caret goes where it was clicked; dragging or Shift+click selects) or with
+  Enter, Space or the south button on the focused field (the caret at the end). **It ends** with Enter or the south
+  button (On Submit), Escape, Tab (which moves the focus on) or a press elsewhere. On Value Changed runs on each
+  change the user makes.
+* **While a field is edited, every key and the typed text are the UI's** (`UiFrame::typing`): the game sees none,
+  and the arrows, Enter and Space edit instead of navigating. Keys: arrows, Home / End (and Up / Down, Cmd+arrows),
+  Backspace / Delete, Alt (macOS) or Ctrl for words, Shift to select, Cmd or Ctrl with A, C, X and V.
+* **Typed text comes from the platform** as TextInput events, which arrive only while the window's text input is
+  on (`Window::setTextInput`): the player turns it on while a field is edited; the editor also leaves it to ImGui's
+  own fields. Key repeat is read as `keyTyped`. The OS input method (accents, CJK) works through the same events;
+  showing its window at the caret is for later.
+* The caret is placed with `render::caretStops`, which matches layoutText's advances and kerning. Positions are in
+  characters (code points), not bytes. Not yet: multi-line fields, undo inside a field, and an on-screen keyboard
+  for gamepads.

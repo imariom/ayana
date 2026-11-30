@@ -190,7 +190,8 @@ void UiDesignerPanel::toolbar(EditorContext& ctx, EntityId canvas) {
         {"Panel", C::UiPanel, icons::kSquare},           {"Image", C::UiImage, icons::kImage},
         {"Text", C::UiText, icons::kType},               {"Button", C::UiButton, icons::kMousePointerClick},
         {"Toggle", C::UiToggle, icons::kToggleLeft},     {"Slider", C::UiSlider, icons::kSlidersHorizontal},
-        {"Progress Bar", C::UiProgressBar, icons::kGauge}, {"Scroll View", C::UiScrollView, icons::kScrollText},
+        {"Progress Bar", C::UiProgressBar, icons::kGauge}, {"Text Input", C::UiTextInput, icons::kTextCursorInput},
+        {"Scroll View", C::UiScrollView, icons::kScrollText},
         {"Row", C::UiRow, icons::kColumns3},
         {"Column", C::UiColumn, icons::kRows2},          {"Grid", C::UiGrid, icons::kGrid},
     };

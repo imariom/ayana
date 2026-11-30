@@ -371,6 +371,22 @@ char32_t nextCodepoint(std::string_view text, usize& i) {
     return cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF) ? 0xFFFD : cp;
 }
 
+std::vector<float> caretStops(const Font& font, std::string_view utf8, float px) {
+    std::vector<float> out{0.0f};
+    float pen = 0.0f;
+    u32 previous = 0;
+    for (usize i = 0; i < utf8.size();) {
+        const char32_t cp = nextCodepoint(utf8, i);
+        const char32_t shown = cp == U'\t' ? U' ' : cp;
+        const u32 glyph = font.glyphIndex(shown);
+        if (previous && glyph) pen += font.kerning(previous, glyph, px);
+        pen += font.advance(glyph, px) * (cp == U'\t' ? 4.0f : 1.0f);
+        previous = glyph;
+        out.push_back(pen);
+    }
+    return out;
+}
+
 TextLayout layoutText(const Font& font, std::string_view utf8, const TextStyle& style, math::vec2 box) {
     TextLayout out;
     const float px = std::max(1.0f, style.size);

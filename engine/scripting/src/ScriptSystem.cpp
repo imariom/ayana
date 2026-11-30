@@ -523,10 +523,14 @@ struct ScriptSystem::Impl final : api::Host {
             const char* what = "On Click";
             if (ev.kind == scene::UiEvent::Kind::Click) {
                 if (const scene::UiButton* b = scene->get<scene::UiButton>(ev.element)) call = b->onClick;
+            } else if (ev.kind == scene::UiEvent::Kind::Submit) {
+                what = "On Submit";
+                if (const scene::UiTextInput* ti = scene->get<scene::UiTextInput>(ev.element)) call = ti->onSubmit;
             } else {
                 what = "On Value Changed";
                 if (const scene::UiToggle* t = scene->get<scene::UiToggle>(ev.element)) call = t->onValueChanged;
                 else if (const scene::UiSlider* sl = scene->get<scene::UiSlider>(ev.element)) call = sl->onValueChanged;
+                else if (const scene::UiTextInput* ti = scene->get<scene::UiTextInput>(ev.element)) call = ti->onValueChanged;
             }
             if (call.method.empty()) continue;
             const EntityId target = scene->exists(call.target) ? call.target : ev.element;

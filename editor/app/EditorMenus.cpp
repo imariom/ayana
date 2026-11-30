@@ -228,7 +228,7 @@ std::vector<MenuItem> EditorApp::createMenuItems(bool asChild) {
                            item("Image", {}, make(C::UiImage)), item("Text", {}, make(C::UiText)),
                            item("Button", {}, make(C::UiButton)), item("Toggle", {}, make(C::UiToggle)),
                            item("Slider", {}, make(C::UiSlider)), item("Progress Bar", {}, make(C::UiProgressBar)),
-                           item("Scroll View", {}, make(C::UiScrollView)), sep(),
+                           item("Text Input", {}, make(C::UiTextInput)), item("Scroll View", {}, make(C::UiScrollView)), sep(),
                            item("Row", {}, make(C::UiRow)), item("Column", {}, make(C::UiColumn)),
                            item("Grid", {}, make(C::UiGrid))}),
             sep(),

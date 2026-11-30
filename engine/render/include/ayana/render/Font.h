@@ -130,4 +130,8 @@ struct TextLayout {
 // height vertical alignment uses.
 TextLayout layoutText(const Font& font, std::string_view utf8, const TextStyle& style, math::vec2 box = {});
 
+// Where a caret can go in one line of text (D-111): before each character and at the end, as x from the text's
+// start in pixels at `px` (size: the characters + 1). Matches layoutText's left-aligned placement.
+std::vector<float> caretStops(const Font& font, std::string_view utf8, float px);
+
 } // namespace ayana::render

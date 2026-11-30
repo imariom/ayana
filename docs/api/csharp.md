@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Scene](#scene)
-* [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiImage](#uiimage), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiSlider](#uislider), [UiText](#uitext), [UiToggle](#uitoggle)
+* [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiImage](#uiimage), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -103,7 +103,7 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiImage?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiSlider?`, `UiText?`, `UiToggle?`
+`AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiImage?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`
 
 ## Audio
 
@@ -502,6 +502,21 @@ A value the user drags or steps (D-109), between Min and Max. The UI Button on t
 | `ShadowColor` | `Vector4` | get, set |  |
 | `ShadowOffset` | `Vector2` | get, set |  |
 | `Smooth` | `bool` | get, set |  |
+
+### UiTextInput
+
+A one-line text field (D-111). The UI Button on the same element gives it hover, focus and its look; a click, or Enter on it while focused, starts editing. Its Text element (a UI Text) shows the text, the placeholder when empty, a caret and the selection, scrolled to keep the caret in view.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Text` | `string` | get, set |  |
+| `Placeholder` | `string` | get, set |  |
+| `TextElement` | `Entity` | get, set |  |
+| `MaxLength` | `int` | get, set |  |
+| `Password` | `bool` | get, set |  |
+| `PlaceholderColor` | `Vector4` | get, set |  |
+| `CaretColor` | `Vector4` | get, set |  |
+| `SelectionColor` | `Vector4` | get, set |  |
 
 ### UiToggle
 

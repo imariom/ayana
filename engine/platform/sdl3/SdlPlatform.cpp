@@ -103,6 +103,11 @@ public:
     f32 pixelDensity() const override { return SDL_GetWindowPixelDensity(m_window); }
     f32 displayScale() const override { return SDL_GetWindowDisplayScale(m_window); }
     void setTitle(std::string_view title) override { SDL_SetWindowTitle(m_window, std::string(title).c_str()); }
+    void setTextInput(bool on) override {
+        if (on == SDL_TextInputActive(m_window)) return;
+        if (on) SDL_StartTextInput(m_window);
+        else SDL_StopTextInput(m_window);
+    }
     void setMinimumSize(i32 w, i32 h) override {
         SDL_SetWindowMinimumSize(m_window, w, h);
         i32 cw = 0, ch = 0;
@@ -288,6 +293,11 @@ public:
                 e.key = translateScancode(se.key.scancode);
                 e.repeat = se.key.repeat;
                 e.mods = translateMods(se.key.mod);
+                break;
+            case SDL_EVENT_TEXT_INPUT:
+                e.type = EventType::TextInput;
+                e.windowId = se.text.windowID;
+                e.text = se.text.text ? se.text.text : "";
                 break;
             case SDL_EVENT_MOUSE_MOTION:
                 e.type = EventType::MouseMove;

@@ -2,6 +2,8 @@
 
 #include "ayana/platform/Input.h"
 
+#include <string>
+
 namespace ayana::platform {
 
 enum class EventType : u8 {
@@ -24,6 +26,7 @@ enum class EventType : u8 {
     GamepadButtonDown,
     GamepadButtonUp,
     GamepadAxisMoved,     // axisValue in [-1, 1] (triggers [0, 1])
+    TextInput,            // text typed (UTF-8), while the window's text input is on
 };
 
 // A translated platform event. Only the fields relevant to `type` are set.
@@ -46,6 +49,8 @@ struct Event {
     f32 axisValue = 0;
 
     i32 width = 0, height = 0;
+
+    std::string text; // TextInput
 };
 
 } // namespace ayana::platform

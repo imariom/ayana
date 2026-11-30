@@ -4,6 +4,8 @@ namespace ayana::platform {
 
 void InputState::beginFrame() {
     m_pressed.fill(false);
+    m_typed.fill(false);
+    m_text.clear();
     m_mousePressed.fill(false);
     m_deltaX = m_deltaY = 0.0f;
     m_wheelY = 0.0f;
@@ -19,6 +21,7 @@ void InputState::handle(const Event& e) {
     switch (e.type) {
     case EventType::KeyDown:
         if (!e.repeat) m_pressed[static_cast<usize>(e.key)] = true;
+        m_typed[static_cast<usize>(e.key)] = true;
         m_keys[static_cast<usize>(e.key)] = true;
         break;
     case EventType::KeyUp: m_keys[static_cast<usize>(e.key)] = false; break;
@@ -37,6 +40,7 @@ void InputState::handle(const Event& e) {
     case EventType::GamepadButtonDown: m_pad[static_cast<usize>(e.gamepadButton)] = true; break;
     case EventType::GamepadButtonUp: m_pad[static_cast<usize>(e.gamepadButton)] = false; break;
     case EventType::GamepadAxisMoved: m_axes[static_cast<usize>(e.gamepadAxis)] = e.axisValue; break;
+    case EventType::TextInput: m_text += e.text; break;
     case EventType::WindowFocusLost: releaseAll(); break;
     default: break;
     }

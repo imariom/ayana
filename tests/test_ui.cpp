@@ -1042,3 +1042,275 @@ TEST_CASE("ui: scroll views take the wheel, drags (which don't click), the right
     const vec4 r = t.s.get<UiRect>(t.items[4])->rect;
     CHECK(r.y + r.w <= 200.0f - 8.0f + 0.01f);
 }
+
+namespace {
+UiInput typing(const std::string& text) {
+    UiInput in;
+    in.edit.typed = text;
+    return in;
+}
+UiInput editKeys(void (*set)(UiInput::Edit&)) {
+    UiInput in;
+    set(in.edit);
+    return in;
+}
+} // namespace
+
+TEST_CASE("ui: text inputs: start editing, type, move, select, delete, clipboard, limits and submit") {
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const EntityId field = s.create("Name", canvas);
+    s.set(field, rect({0, 0}, {0, 0}, {0, 0}, {0, 0}, {300, 40}));
+    s.set(field, plain());
+    s.set<UiButton>(field);
+    s.set(field, UiTextInput{});
+    const EntityId other = s.create("Other", canvas);
+    s.set(other, rect({0, 0}, {0, 0}, {0, 0}, {0, 100}, {300, 40}));
+    s.set<UiButton>(other);
+    UiTextInput& ti = *s.get<UiTextInput>(field);
+    updateUi(s, {800, 600});
+
+    // Not editing: typing does nothing and the game keeps its keys.
+    UiFrame f = updateUiInput(s, typing("x"));
+    CHECK(ti.text.empty());
+    CHECK_FALSE(f.typing);
+
+    // A click starts editing; typing inserts (control characters dropped), and each change is an event.
+    updateUiInput(s, at({50, 20}, true, true, false));
+    updateUiInput(s, at({50, 20}, false, false, true));
+    CHECK(ti.editing);
+    f = updateUiInput(s, typing("Héllo\n"));
+    CHECK(f.typing);
+    CHECK(f.usedKeys);
+    CHECK(ti.text == "Héllo");
+    CHECK(ti.caret == 5);
+    REQUIRE(f.events.size() == 1);
+    CHECK(f.events[0].kind == UiEvent::Kind::ValueChanged);
+    f = updateUiInput(s, editKeys([](UiInput::Edit& e) { e.left = true; }));
+    CHECK(f.events.empty()); // moving isn't a change
+    updateUiInput(s, typing("!"));
+    CHECK(ti.text == "Héll!o");
+    // Arrows and Enter don't navigate while typing; Shift+Home selects to the start.
+    UiInput down = keys(false, true, false, false);
+    updateUiInput(s, down);
+    CHECK(ti.editing);
+    CHECK(focusedButton(s) == kNoEntity);
+    updateUiInput(s, editKeys([](UiInput::Edit& e) {
+        e.home = true;
+        e.shift = true;
+    }));
+    CHECK(ti.caret == 0);
+    CHECK(ti.anchor == 5); // the caret was after the "!"
+    f = updateUiInput(s, editKeys([](UiInput::Edit& e) { e.copy = true; }));
+    CHECK(f.copied);
+    CHECK(f.clipboard == "Héll!");
+
+    // Select all, cut, paste, word deletion.
+    f = updateUiInput(s, editKeys([](UiInput::Edit& e) {
+        e.selectAll = true;
+        e.cut = true;
+    }));
+    CHECK(f.copied);
+    CHECK(f.clipboard == "Héll!o");
+    CHECK(ti.text.empty());
+    updateUiInput(s, editKeys([](UiInput::Edit& e) {
+        e.paste = true;
+        e.pasteText = "one two\tthree";
+    }));
+    CHECK(ti.text == "one twothree"); // the tab is a control character
+    updateUiInput(s, editKeys([](UiInput::Edit& e) {
+        e.backspace = true;
+        e.word = true;
+    }));
+    CHECK(ti.text == "one ");
+    updateUiInput(s, editKeys([](UiInput::Edit& e) {
+        e.left = true;
+        e.word = true;
+    }));
+    CHECK(ti.caret == 0);
+    updateUiInput(s, editKeys([](UiInput::Edit& e) { e.del = true; }));
+    CHECK(ti.text == "ne ");
+
+    // Max length.
+    ti.maxLength = 5;
+    updateUiInput(s, editKeys([](UiInput::Edit& e) { e.end = true; }));
+    updateUiInput(s, typing("abcdef"));
+    CHECK(ti.text == "ne ab");
+
+    // Enter submits and stops editing.
+    f = updateUiInput(s, editKeys([](UiInput::Edit& e) { e.enter = true; }));
+    REQUIRE(f.events.size() == 1);
+    CHECK(f.events[0].kind == UiEvent::Kind::Submit);
+    CHECK_FALSE(ti.editing);
+
+    // From the keyboard: Tab to it, Enter starts editing at the end, Tab leaves for the next.
+    updateUiInput(s, keys(false, false, false, false, true));
+    REQUIRE(focusedButton(s) == field);
+    f = updateUiInput(s, keys(false, false, false, false, false, true));
+    CHECK(ti.editing);
+    CHECK(f.typing);
+    CHECK(ti.caret == 5);
+    UiInput space = keys(false, false, false, false, false, true); // Space is submit for buttons...
+    space.edit.typed = " ";
+    updateUiInput(s, space);
+    CHECK(ti.editing); // ...but types a space here (the limit holds)
+    updateUiInput(s, keys(false, false, false, false, true));
+    CHECK_FALSE(ti.editing);
+    CHECK(focusedButton(s) == other);
+
+    // A click elsewhere ends editing; Escape does too.
+    updateUiInput(s, at({50, 20}, true, true, false));
+    CHECK(ti.editing);
+    updateUiInput(s, at({50, 20}, false, false, true));
+    updateUiInput(s, editKeys([](UiInput::Edit& e) { e.escape = true; }));
+    CHECK_FALSE(ti.editing);
+    updateUiInput(s, at({50, 20}, true, true, false));
+    updateUiInput(s, at({600, 500}, true, true, false));
+    CHECK_FALSE(ti.editing);
+}
+
+TEST_CASE("ui: a text input draws its placeholder, text, selection and caret, scrolled; clicks place the caret") {
+    Project p;
+    render::FontCache fonts;
+    fonts.init(nullptr, &p.db);
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const EntityId field = s.create("Field", canvas);
+    s.set(field, rect({0, 0}, {0, 0}, {0, 0}, {100, 100}, {200, 40}));
+    s.set<UiButton>(field);
+    const EntityId text = s.create("Text", field);
+    s.set(text, rect({0, 0}, {1, 1}, {.5f, .5f}, {0, 0}, {0, 0}));
+    UiText t;
+    t.text = "ignored";
+    t.size = 20;
+    t.verticalAlign = render::TextVAlign::Middle;
+    s.set(text, t);
+    UiTextInput input;
+    input.textElement = text;
+    input.placeholder = "Name";
+    s.set(field, input);
+    UiTextInput& ti = *s.get<UiTextInput>(field);
+
+    render::RenderWorld world;
+    updateUi(s, {800, 600}, &world, nullptr, &fonts);
+    CHECK(world.ui.size() == 4); // "Name", in the placeholder color
+    for (const render::UiQuad& q : world.ui) CHECK(near(q.clip, {100, 100, 200, 40}));
+    CHECK(s.get<UiText>(text)->text == "ignored"); // the scene isn't changed
+
+    // Editing with some text: the glyphs, then the caret at the end.
+    ti.text = "abc";
+    ti.editing = true;
+    ti.caret = ti.anchor = 3;
+    world.clear();
+    updateUi(s, {800, 600}, &world, nullptr, &fonts);
+    REQUIRE(world.ui.size() == 4);
+    const render::UiQuad caret = world.ui.back();
+    CHECK(caret.rect.x > world.ui[2].rect.x); // after the c
+    CHECK(caret.rect.w >= 1.0f);
+    // A selection goes behind the text.
+    ti.anchor = 0;
+    world.clear();
+    updateUi(s, {800, 600}, &world, nullptr, &fonts);
+    REQUIRE(world.ui.size() == 5);
+    CHECK(world.ui[0].rect.x == doctest::Approx(100));
+    CHECK(world.ui[0].rect.x + world.ui[0].rect.z == doctest::Approx(caret.rect.x).epsilon(0.02));
+
+    // A click near the start of the b puts the caret before it.
+    ti.anchor = ti.caret;
+    const float bx = world.ui[2].rect.x; // the b glyph's left
+    updateUiInput(s, at({bx + 1.0f, 120}, true, true, false));
+    updateUiInput(s, at({bx + 1.0f, 120}, false, false, true));
+    world.clear();
+    updateUi(s, {800, 600}, &world, nullptr, &fonts);
+    CHECK(ti.caret == 1);
+    CHECK(ti.anchor == 1);
+
+    // Long text scrolls left to keep the caret (at the end) in view, and passwords show dots.
+    ti.text = std::string(60, 'm');
+    ti.caret = ti.anchor = 60;
+    world.clear();
+    updateUi(s, {800, 600}, &world, nullptr, &fonts);
+    CHECK(ti.scroll > 0.0f);
+    CHECK(world.ui.back().rect.x <= 300.0f);
+    CHECK(world.ui.back().rect.x >= 290.0f);
+    ti.password = true;
+    ti.text = "secret";
+    ti.caret = ti.anchor = 6;
+    world.clear();
+    updateUi(s, {800, 600}, &world, nullptr, &fonts);
+    REQUIRE(world.ui.size() == 7); // six dots and the caret
+    CHECK(world.ui[0].rect.z == doctest::Approx(world.ui[5].rect.z));
+}
+
+TEST_CASE("ui: On Submit and On Value Changed reach a text input's scripts") {
+    registerReflection();
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const EntityId field = s.create("Name", canvas);
+    s.set(field, rect({0, 0}, {0, 0}, {0, 0}, {0, 0}, {300, 40}));
+    s.set<UiButton>(field);
+    UiTextInput ti;
+    ti.onValueChanged.method = "changed";
+    ti.onSubmit.method = "submitted";
+    s.set(field, ti);
+    addScript(s, field, ScriptLanguage::Lua, "name.lua");
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, [](const std::string&) -> std::optional<std::string> {
+        return "changes = 0\nfunction changed(self, sender) changes = changes + 1 end\n"
+               "function submitted(self, sender) game.state.name = sender.UiTextInput.text end";
+    });
+    lua.startScripts();
+    updateUi(s, {800, 600});
+    updateUiInput(s, at({50, 20}, true, true, false));
+    updateUiInput(s, at({50, 20}, false, false, true));
+    lua.queueUiEvents(updateUiInput(s, typing("Ada")).events);
+    lua.queueUiEvents(updateUiInput(s, typing("!")).events);
+    lua.queueUiEvents(updateUiInput(s, editKeys([](UiInput::Edit& e) { e.enter = true; })).events);
+    lua.update(1.0f / 60.0f);
+    lua.update(1.0f / 60.0f);
+    CHECK(lua.execute("game.state.name").text == "Ada!");
+    CHECK(lua.scriptVariableJson(field, "changes").text == "2");
+}
+
+TEST_CASE("input: typed text, key repeat, and taking every key while a field is edited") {
+    platform::InputState input;
+    input.beginFrame();
+    platform::Event down;
+    down.type = platform::EventType::KeyDown;
+    down.key = platform::Key::Backspace;
+    input.handle(down);
+    platform::Event text;
+    text.type = platform::EventType::TextInput;
+    text.text = "é";
+    input.handle(text);
+    text.text = "a";
+    input.handle(text);
+    CHECK(input.text() == "éa");
+    CHECK(input.keyPressed(platform::Key::Backspace));
+    CHECK(input.keyTyped(platform::Key::Backspace));
+    input.beginFrame();
+    CHECK(input.text().empty());
+    down.repeat = true; // held: repeats are typed, not pressed
+    input.handle(down);
+    CHECK_FALSE(input.keyPressed(platform::Key::Backspace));
+    CHECK(input.keyTyped(platform::Key::Backspace));
+
+    UiInput ui;
+    UiPadMemory pad;
+    input.handle(text);
+    readUiKeys(input, pad, ui);
+    CHECK(ui.edit.typed == "a");
+    CHECK(ui.edit.backspace);
+    consumeUiKeys(input, true);
+    CHECK(input.text().empty());
+    CHECK_FALSE(input.keyDown(platform::Key::Backspace));
+}

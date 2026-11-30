@@ -282,7 +282,7 @@ int runHeadless(const HeadlessOptions& options) {
             }
             scene::readUiKeys(input, pad, ui); // --hold tab@1, down@1.2, enter@1.4 ...
             const scene::UiFrame uiFrame = scene::updateUiInput(scene, ui);
-            if (uiFrame.usedKeys) scene::consumeUiKeys(input);
+            if (uiFrame.usedKeys) scene::consumeUiKeys(input, uiFrame.typing);
             scripts.queueUiEvents(uiFrame.events);
         }
         scripts.runFrame(dt, physics);
