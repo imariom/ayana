@@ -556,8 +556,10 @@ struct Finder : Behaviour {
         say("sleeper " + std::to_string(sleeper.get_script<Health>()->damage(1)));
         Health* added = entity.add_script<Health>();
         say("added " + std::to_string(added != nullptr && added == entity.get_script<Health>()));
-        say("removed " + std::to_string(entity.remove_script(added)) + " " +
-            std::to_string(entity.get_script<Health>() == nullptr));
+        // One call a line where order matters: C++ doesn't say which side of a + runs first.
+        const bool removed = entity.remove_script(added);
+        const bool gone = entity.get_script<Health>() == nullptr;
+        say("removed " + std::to_string(removed) + " " + std::to_string(gone));
         say("not mine " + std::to_string(entity.remove_script(health)) + " " + std::to_string(entity.remove_script(nullptr)));
         try {
             entity.add_script<Unregistered>();
