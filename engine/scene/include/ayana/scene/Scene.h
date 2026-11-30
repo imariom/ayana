@@ -30,6 +30,8 @@ inline constexpr EntityId kNoEntity = ecs::kNullEntity;
 
 enum class EntityKind : u8 { Empty, Folder, Camera, Light, Mesh, Sprite, Tilemap };
 
+struct ParticleOrigin;
+
 class Scene {
 public:
     explicit Scene(std::string name = "Untitled");
@@ -125,10 +127,15 @@ public:
 
     // ---- Runtime ----
 
-    // Advances sprite animation clocks, and with `simulate` the behaviours
+    // Advances sprite animation clocks and particles, and with `simulate` the behaviours
     // (Rotator). The editor passes simulate = false outside Play mode, so
     // editing never changes the scene on its own (and undo sees only edits).
     void update(float dt, bool simulate = true);
+
+    // Particle Emitter 2D (D-088): emit now, where the emitter is; drop every live particle (Play starts
+    // from nothing, so it looks the same each time).
+    void emitParticles(EntityId id, i32 count);
+    void resetParticles();
 
     // Fills `out` with draw items, sprites and the main light. Sprite textures
     // are resolved through `textures` (sprites are skipped without it).
@@ -148,6 +155,7 @@ public:
     static Scene makeDefault();
 
 private:
+    ParticleOrigin particleOrigin(EntityId id) const;
     std::vector<EntityId>& siblingsOf(EntityId parent);
     void unlink(EntityId id);
     void link(EntityId id, EntityId parent, EntityId before);

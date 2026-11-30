@@ -1001,6 +1001,7 @@ void EditorApp::play(bool runScripts) {
         return;
     }
     m_sceneBeforePlay = m_scene; // the scene is plain data: a copy is the snapshot
+    m_scene.resetParticles();    // the edit-mode preview doesn't carry into the game
     m_ctx.liveEdits.clear();
     m_physics.start(m_scene, {0.0f, -20.0f}, m_project ? m_project->layerMasks : physics::allLayersCollide());
     m_ctx.simulating = !runScripts;

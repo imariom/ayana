@@ -1,4 +1,5 @@
 #include "ayana/scene/Scene.h"
+#include "ayana/scene/Particles.h"
 
 #include <ayana/reflect/Registry.h>
 
@@ -6,6 +7,7 @@
 #include <cmath>
 
 namespace ayana::scene {
+
 
 using namespace math;
 
@@ -36,6 +38,40 @@ i32 SpriteRenderer::currentFrame() const {
 
 namespace {
 float srgbToLinear(float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); }
+
+void appendParticles(render::RenderWorld& out, const ParticleEmitter2D& e, const render::CachedTexture& tex,
+                     const math::mat4& w) {
+    const i32 cols = std::max(1, e.columns), rows = std::max(1, e.rows);
+    const i32 frames = cols * rows;
+    const float cw = 1.0f / static_cast<float>(cols), ch = 1.0f / static_cast<float>(rows);
+    // The height of a particle 1 unit wide.
+    const float aspect = (static_cast<float>(tex.height) * ch) / std::max(1.0f, static_cast<float>(tex.width) * cw);
+    const bool local = e.space == ParticleEmitter2D::ParticleSpace::Local;
+    for (const Particle2D& p : e.state.particles) {
+        const float t = std::clamp(p.age / p.life, 0.0f, 1.0f);
+        const float size = e.startSize + (e.endSize - e.startSize) * t;
+        const math::vec4 color = e.startColor + (e.endColor - e.startColor) * t;
+        if (size <= 0.0f || color.w <= 0.0f) continue;
+        const i32 frame = e.frames == ParticleEmitter2D::ParticleFrames::Random
+                              ? static_cast<i32>(p.frame) % frames
+                              : std::min(frames - 1, static_cast<i32>(t * static_cast<float>(frames)));
+        render::SpriteDraw d;
+        d.texture = tex.texture;
+        d.center = local ? math::vec2{w.cols[3].x + p.position.x, w.cols[3].y + p.position.y} : p.position;
+        d.depth = w.cols[3].z;
+        d.size = {size, size * aspect};
+        const float u0 = static_cast<float>(frame % cols) * cw, v0 = static_cast<float>(frame / cols) * ch;
+        d.uvRect = {u0, v0, u0 + cw, v0 + ch};
+        const float k = std::max(0.0f, e.brightness);
+        d.color = {srgbToLinear(color.x) * k, srgbToLinear(color.y) * k, srgbToLinear(color.z) * k,
+                   color.w};
+        d.order = e.order;
+        d.blend = e.blend;
+        d.emissive = std::clamp(e.emissive, 0.0f, 1.0f);
+        out.sprites.push_back(d);
+    }
+}
+
 } // namespace
 
 Scene::Scene(std::string name) : m_name(std::move(name)) {
@@ -155,6 +191,7 @@ EntityId Scene::copyTreeRec(const Scene& src, EntityId srcId, EntityId parent, E
     // Runtime handles don't carry over.
     if (RigidBody2D* rb = get<RigidBody2D>(id)) rb->body = {};
     if (AudioSource* a = get<AudioSource>(id)) a->voice = 0;
+    if (ParticleEmitter2D* p = get<ParticleEmitter2D>(id)) p->state = {};
 
     Hierarchy& h = m_world.get<Hierarchy>(id);
     const std::vector<EntityId> srcChildren = h.children;
@@ -263,12 +300,33 @@ void Scene::update(float dt, bool simulate) {
     m_world.view<SpriteRenderer>().each([&](SpriteRenderer& s) {
         if (s.fps > 0.0f) s.time += dt;
     });
+    m_world.view<ParticleEmitter2D>().each([&](EntityId id, ParticleEmitter2D& e) {
+        if (!e.enabled || !isActiveInHierarchy(id)) {
+            e.state = {}; // it starts afresh when it comes back
+            return;
+        }
+        updateParticles(e, e.state, particleOrigin(id), dt);
+    });
     if (!simulate) return;
     m_world.view<Rotator, Transform>().each([&](EntityId id, Rotator& r, Transform& t) {
         if (!r.enabled || !isActiveInHierarchy(id)) return;
         const quat delta = quat::fromAxisAngle(r.axis, radians(r.degreesPerSecond) * dt);
         t.rotation = normalize(delta * t.rotation);
     });
+}
+
+ParticleOrigin Scene::particleOrigin(EntityId id) const {
+    const mat4 w = worldMatrix(id);
+    return {{w.cols[3].x, w.cols[3].y}, std::atan2(w.cols[0].y, w.cols[0].x)};
+}
+
+void Scene::resetParticles() {
+    m_world.view<ParticleEmitter2D>().each([](ParticleEmitter2D& e) { e.state = {}; });
+}
+
+void Scene::emitParticles(EntityId id, i32 count) {
+    ParticleEmitter2D* e = get<ParticleEmitter2D>(id);
+    if (e && e->enabled && isActiveInHierarchy(id)) scene::emitParticles(*e, e->state, particleOrigin(id), count);
 }
 
 void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* textures, render::ModelCache* models) const {
@@ -305,6 +363,11 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                 d.emissive = std::clamp(s.emissive, 0.0f, 1.0f);
                 out.sprites.push_back(d);
             }
+        }
+        if (const ParticleEmitter2D* e = get<ParticleEmitter2D>(id);
+            e && e->enabled && textures && !e->state.particles.empty()) {
+            const render::CachedTexture* tex = e->texture.empty() ? textures->white() : textures->get(e->texture);
+            if (tex && !tex->failed) appendParticles(out, *e, *tex, worldMatrix(id));
         }
         if (const MeshRenderer* mr = get<MeshRenderer>(id); mr && mr->enabled) {
             if (mr->model.empty()) {

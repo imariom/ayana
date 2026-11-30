@@ -29,6 +29,9 @@ public:
     // Loads on demand. Returns nullptr if `path` is not a texture asset.
     const CachedTexture* get(std::string_view path);
 
+    // A 1 x 1 white texture, for things drawn in a plain color (particles without a texture).
+    const CachedTexture* white();
+
     // Reloads modified textures and drops removed ones (call after AssetDatabase::refresh()).
     void onAssetsChanged(std::span<const assets::AssetChange> changes);
 
@@ -39,6 +42,7 @@ private:
     rhi::Device* m_device = nullptr;
     const assets::AssetDatabase* m_database = nullptr;
     std::unordered_map<std::string, CachedTexture> m_textures;
+    CachedTexture m_white;
 };
 
 } // namespace ayana::render

@@ -216,6 +216,19 @@ void entity_destroy(Context& ctx, EntityId e) {
     if (alive(ctx, e) && ctx.host) ctx.host->destroy(e);
 }
 
+void entity_emit(Context& ctx, EntityId e, i32 count) {
+    if (!alive(ctx, e)) return;
+    if (!ctx.scene->has<scene::ParticleEmitter2D>(e))
+        return ctx.fail(std::format("emit: '{}' has no Particle Emitter 2D", ctx.scene->name(e)));
+    ctx.scene->emitParticles(e, std::clamp(count, 0, 4096));
+}
+
+i32 entity_particle_count(Context& ctx, EntityId e) {
+    if (!alive(ctx, e)) return 0;
+    const scene::ParticleEmitter2D* emitter = ctx.scene->get<scene::ParticleEmitter2D>(e);
+    return emitter ? static_cast<i32>(emitter->state.particles.size()) : 0;
+}
+
 bool entity_has(Context& ctx, EntityId e, std::string_view component) {
     if (!alive(ctx, e)) return false;
     const reflect::TypeInfo* t = scriptableComponent(component);

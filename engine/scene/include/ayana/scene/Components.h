@@ -9,6 +9,7 @@
 #include "ayana/physics/World2D.h"
 #include "ayana/reflect/Annotations.h"
 #include "ayana/render/RenderWorld.h"
+#include "ayana/scene/ParticleState.h"
 #include "ayana/scene/Tilemap.h"
 
 #include <string>
@@ -159,6 +160,75 @@ struct SpriteRenderer {
     float pixelsPerUnit = 16.0f; // art pixels per world unit
 
     i32 currentFrame() const;
+};
+
+// CPU particles in the 2D view (D-088): flames, sparks, smoke, fireflies. Visual only. Scripts can emit
+// with Emit(count), and turn Emitting on and off.
+AYANA_COMPONENT(DisplayName = "Particle Emitter 2D", Category = "Rendering", Icon = "sparkles")
+struct ParticleEmitter2D {
+    AYANA_ENUM()
+    enum class ParticleSpace : u8 {
+        Local, // particles move with the object
+        World, // particles stay where they are when the object moves
+    };
+    AYANA_ENUM()
+    enum class ParticleFrames : u8 {
+        OverLife, // play the sheet's frames once over each particle's life
+        Random,   // each particle keeps one frame, picked at random
+    };
+
+    bool enabled = true;
+    AYANA_FIELD(Tooltip = "Emit by the rate and bursts; off still lets live particles finish")
+    bool emitting = true;
+    AYANA_FIELD(Min = 0, Max = 1000, Step = 0.5, Tooltip = "Particles per second")
+    float rate = 10.0f;
+    AYANA_FIELD(Min = 0, Max = 4096, Tooltip = "Particles emitted at once when it starts")
+    i32 burst = 0;
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "Seconds between repeats of the burst; 0 = only at the start")
+    float burstInterval = 0.0f;
+    AYANA_FIELD(DisplayName = "Max Particles", Min = 0, Max = 4096)
+    i32 maxParticles = 64;
+    i32 seed = 1;
+    AYANA_FIELD(Tooltip = "Start as if it had been running")
+    bool prewarm = false;
+    ParticleSpace space = ParticleSpace::Local;
+    AYANA_FIELD(DisplayName = "Spawn Area", Step = 0.05, Tooltip = "Width and height of the box particles start in")
+    math::vec2 spawnArea{0.0f, 0.0f};
+    AYANA_FIELD(Step = 0.05, Tooltip = "Seconds: shortest and longest")
+    math::vec2 lifetime{0.6f, 1.2f};
+    AYANA_FIELD(Step = 0.05, Tooltip = "World units per second: slowest and fastest")
+    math::vec2 speed{0.5f, 1.0f};
+    AYANA_FIELD(Min = -360, Max = 360, Tooltip = "Degrees; 90 is up. The object's rotation turns it")
+    float direction = 90.0f;
+    AYANA_FIELD(Min = 0, Max = 360, Tooltip = "Degrees around the direction")
+    float spread = 30.0f;
+    AYANA_FIELD(Step = 0.05)
+    math::vec2 gravity{0.0f, 0.0f};
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "Slows particles down")
+    float drag = 0.0f;
+    AYANA_FIELD(Asset = Texture, Tooltip = "Empty: a plain square")
+    std::string texture;
+    AYANA_FIELD(Min = 1)
+    i32 columns = 1;
+    AYANA_FIELD(Min = 1)
+    i32 rows = 1;
+    ParticleFrames frames = ParticleFrames::OverLife;
+    AYANA_FIELD(DisplayName = "Start Color", Color)
+    math::vec4 startColor{1.0f, 1.0f, 1.0f, 1.0f}; // sRGB, alpha
+    AYANA_FIELD(DisplayName = "End Color", Color)
+    math::vec4 endColor{1.0f, 1.0f, 1.0f, 0.0f};
+    AYANA_FIELD(DisplayName = "Start Size", Min = 0, Step = 0.01, Tooltip = "Width in world units")
+    float startSize = 0.125f;
+    AYANA_FIELD(DisplayName = "End Size", Min = 0, Step = 0.01)
+    float endSize = 0.0625f;
+    render::SpriteBlend blend = render::SpriteBlend::Alpha;
+    AYANA_FIELD(Min = 0, Max = 1, Tooltip = "2D lighting: 0 takes the scene's light, 1 ignores it")
+    float emissive = 1.0f;
+    AYANA_FIELD(Min = 0, Max = 16, Step = 0.05, Tooltip = "Multiplies the color; above 1 is brighter than white")
+    float brightness = 1.0f;
+    i32 order = 0; // draw order, like a sprite's
+    AYANA_IGNORE()
+    ParticleState state; // runtime
 };
 
 // 2D physics body. Entities with a Collider2D but no RigidBody2D are static.

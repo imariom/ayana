@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Scene](#scene)
-* [Components](#components): [AudioSource](#audiosource), [CSharpScript](#csharpscript), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [LuaScript](#luascript), [MeshRenderer](#meshrenderer), [NativeScript](#nativescript), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform)
+* [Components](#components): [AudioSource](#audiosource), [CSharpScript](#csharpscript), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [LuaScript](#luascript), [MeshRenderer](#meshrenderer), [NativeScript](#nativescript), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -72,8 +72,10 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `Add(string component)` | `bool` | Adds a component of this type with default values (nothing happens if there is one). In Lua it returns the component. |
 | `ApplyImpulse(Vector3 impulse)` | `void` | Pushes the Rigidbody 2D (an instant change of velocity scaled by its mass). |
 | `Destroy()` | `void` | Removes the object (and its children) at the end of the current update. |
+| `Emit(int count = 1)` | `void` | Emits particles from the object's Particle Emitter 2D now, whether or not it's emitting (up to its maximum). |
 | `FindChild(string name)` | `Entity?` | The direct child with this name, or nothing. |
 | `Has(string component)` | `bool` | Whether the object has a component of this type ("SpriteRenderer", "Light", ...). |
+| `ParticleCount()` | `int` | How many particles of the object's Particle Emitter 2D are alive. |
 | `Play(int first, int count = 1, float? fps = null)` | `void` | Plays a sprite animation: frames first .. first + count - 1 at `fps` (default: the sprite's). It restarts only when the frames change, so calling it every frame is fine. |
 | `PlaySound()` | `void` | Plays the object's Audio Source (from the start if it's playing). |
 | `Remove(string component)` | `bool` | Removes a component of this type; true if there was one. Every object keeps its EntityInfo and Transform. |
@@ -84,7 +86,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`AudioSource?`, `CSharpScript?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `LuaScript?`, `MeshRenderer?`, `NativeScript?`, `RigidBody2D?`, `Rotator?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`
+`AudioSource?`, `CSharpScript?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `LuaScript?`, `MeshRenderer?`, `NativeScript?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`
 
 ## Audio
 
@@ -266,6 +268,41 @@ A C++ behaviour on the entity (M3, D-060): a class deriving from ayana::module::
 | `ClassName` | `string` | get, set |  |
 | `Enabled` | `bool` | get, set |  |
 
+### ParticleEmitter2D
+
+CPU particles in the 2D view (D-088): flames, sparks, smoke, fireflies. Visual only. Scripts can emit with Emit(count), and turn Emitting on and off.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Emitting` | `bool` | get, set |  |
+| `Rate` | `float` | get, set |  |
+| `Burst` | `int` | get, set |  |
+| `BurstInterval` | `float` | get, set |  |
+| `MaxParticles` | `int` | get, set |  |
+| `Seed` | `int` | get, set |  |
+| `Prewarm` | `bool` | get, set |  |
+| `Space` | `ParticleSpace` | get, set |  |
+| `SpawnArea` | `Vector2` | get, set |  |
+| `Lifetime` | `Vector2` | get, set |  |
+| `Speed` | `Vector2` | get, set |  |
+| `Direction` | `float` | get, set |  |
+| `Spread` | `float` | get, set |  |
+| `Gravity` | `Vector2` | get, set |  |
+| `Drag` | `float` | get, set |  |
+| `Texture` | `string` | get, set |  |
+| `Columns` | `int` | get, set |  |
+| `Rows` | `int` | get, set |  |
+| `Frames` | `ParticleFrames` | get, set |  |
+| `StartColor` | `Vector4` | get, set | sRGB, alpha |
+| `EndColor` | `Vector4` | get, set |  |
+| `StartSize` | `float` | get, set |  |
+| `EndSize` | `float` | get, set |  |
+| `Blend` | `SpriteBlend` | get, set |  |
+| `Emissive` | `float` | get, set |  |
+| `Brightness` | `float` | get, set |  |
+| `Order` | `int` | get, set | draw order, like a sprite's |
+
 ### RigidBody2D
 
 2D physics body. Entities with a Collider2D but no RigidBody2D are static.
@@ -357,6 +394,14 @@ A physics.raycast hit.
 ### Mode
 
 `Perspective`, `Orthographic2D`
+
+### ParticleFrames
+
+`OverLife`, `Random`
+
+### ParticleSpace
+
+`Local`, `World`
 
 ### SpriteBlend
 

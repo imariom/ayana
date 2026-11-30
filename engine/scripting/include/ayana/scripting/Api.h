@@ -183,6 +183,15 @@ void entity_stop_sound(Context& ctx, EntityId e);
 AYANA_FUNCTION(Group = Entity, Method = destroy)
 void entity_destroy(Context& ctx, EntityId e);
 
+/// Emits particles from the object's Particle Emitter 2D now, whether or not it's emitting (up to its
+/// maximum).
+AYANA_FUNCTION(Group = Entity, Method = emit)
+void entity_emit(Context& ctx, EntityId e, i32 count = 1);
+
+/// How many particles of the object's Particle Emitter 2D are alive.
+AYANA_FUNCTION(Group = Entity, Method = particle_count)
+i32 entity_particle_count(Context& ctx, EntityId e);
+
 /// Whether the object has a component of this type ("SpriteRenderer", "Light", ...).
 AYANA_FUNCTION(Group = Entity, Method = has)
 bool entity_has(Context& ctx, EntityId e, std::string_view component);

@@ -70,6 +70,18 @@ public class Spawner : Behaviour
     }
 }
 
+public class Sparker : Behaviour
+{
+    public override void OnStart()
+    {
+        var sparks = new ParticleEmitter2D(Entity);
+        sparks.Space = ParticleSpace.World;
+        sparks.Emitting = false;
+        Entity.Emit(5);
+        Engine.Print($"sparks {Entity.ParticleCount()}");
+    }
+}
+
 public class SelfDestruct : Behaviour
 {
     int frames;
@@ -165,6 +177,9 @@ TEST_CASE("C# scripts: build, describe, run, spawn, destroy, errors") {
     s.set(spawner, scene::CSharpScript{"Spawner", true, {}});
     const scene::EntityId crasher = s.create("Crasher");
     s.set(crasher, scene::CSharpScript{"Crasher", true, {}});
+    const scene::EntityId sparks = s.create("Sparks"); // particles from C# (D-088)
+    s.set(sparks, scene::ParticleEmitter2D{});
+    s.set(sparks, scene::CSharpScript{"Sparker", true, {}});
 
     scripting::ScriptSystem lua;
     lua.init(s, nullptr, nullptr, [](const std::string&) { return std::nullopt; });
@@ -172,7 +187,9 @@ TEST_CASE("C# scripts: build, describe, run, spawn, destroy, errors") {
     lua.startScripts();
     CHECK(log.find("Spinner start: Wheel speed 180 label fast loud False hidden 7"));
     CHECK(log.find("spawned Template"));
-    CHECK(csharp.instanceCount() == 4); // Wheel, SpawnPoint, Crasher, the spawned copy (the template is inactive)
+    CHECK(log.find("sparks 5"));
+    CHECK((s.get<scene::ParticleEmitter2D>(sparks)->space == scene::ParticleEmitter2D::ParticleSpace::World));
+    CHECK(csharp.instanceCount() == 5); // Wheel, SpawnPoint, Crasher, Sparks, the spawned copy (not the template)
 
     for (int i = 0; i < 3; ++i) lua.update(0.5f);
     CHECK(s.info(wheel).tag == "spun");
@@ -180,15 +197,15 @@ TEST_CASE("C# scripts: build, describe, run, spawn, destroy, errors") {
     lua.context();
     CHECK(std::abs(scripting::api::entity_rotation(lua.context(), wheel) - (270.0f - 360.0f)) < 0.01f);
     // The copy destroyed itself on its second update; its instance went with it.
-    CHECK(csharp.instanceCount() == 3);
-    CHECK(s.size() == 4);
+    CHECK(csharp.instanceCount() == 4);
+    CHECK(s.size() == 5);
 
     // The crasher's NullReferenceException: reported at its file and line, then paused.
     const LogEntry* crash = log.find("NullReferenceException");
     REQUIRE(crash);
     REQUIRE(crash->diagnostic);
     CHECK(crash->diagnostic->file.find("Spawner.cs") != std::string::npos);
-    CHECK(crash->diagnostic->line == 31); // Engine.Print(nothing!.Length...)
+    CHECK(crash->diagnostic->line == 43); // Engine.Print(nothing!.Length...)
     int crashes = 0;
     for (const LogEntry& e : log.entries()) crashes += e.message.find("NullReferenceException") != std::string::npos;
     CHECK(crashes == 1); // paused after the first

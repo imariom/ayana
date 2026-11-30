@@ -15,6 +15,8 @@ void TextureCache::init(rhi::Device& device, const assets::AssetDatabase& databa
 void TextureCache::shutdown() {
     for (auto& [path, t] : m_textures) release(t);
     m_textures.clear();
+    if (m_device) release(m_white);
+    m_white = {};
     m_device = nullptr;
 }
 
@@ -62,6 +64,22 @@ const CachedTexture* TextureCache::get(std::string_view path) {
         load(it->first, it->second);
     }
     return &it->second;
+}
+
+const CachedTexture* TextureCache::white() {
+    if (!m_device) return nullptr;
+    if (!m_white.texture) {
+        const u8 pixel[4] = {255, 255, 255, 255};
+        m_white.texture = m_device->createTexture({.width = 1,
+                                                   .height = 1,
+                                                   .format = rhi::Format::RGBA8UnormSrgb,
+                                                   .usage = rhi::TextureUsage::Sampled,
+                                                   .initialData = pixel,
+                                                   .debugName = "ParticleWhite"});
+        m_white.width = m_white.height = 1;
+        m_white.failed = !m_white.texture;
+    }
+    return &m_white;
 }
 
 void TextureCache::onAssetsChanged(std::span<const assets::AssetChange> changes) {

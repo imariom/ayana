@@ -102,6 +102,13 @@ TEST_CASE("the C ABI table: component field accessors") {
 TEST_CASE("the C++ module wrappers") {
     Game g;
     module::bind(g.api, g.c);
+    // Particles (D-088).
+    scene::ParticleEmitter2D sparks;
+    sparks.rate = 0.0f;
+    g.scene.set(g.player, sparks);
+    module::Entity{g.player.bits()}.emit(4);
+    CHECK(module::Entity{g.player.bits()}.particle_count() == 4);
+    CHECK(g.api->entity_particle_count(g.c, g.player.bits()) == 4);
     static std::string lastError;
     module::detail::onError = [](std::string_view e) { lastError = e; };
     const auto hero = module::scene::find("Player");
