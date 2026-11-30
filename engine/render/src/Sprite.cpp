@@ -19,10 +19,11 @@ std::vector<SpriteBatch> buildSpriteBatches(std::span<const SpriteDraw> sprites,
     std::vector<SpriteBatch> batches;
     for (u32 i = 0; i < sorted.size(); ++i) {
         const SpriteDraw& s = sprites[sorted[i]];
-        if (!batches.empty() && batches.back().texture == s.texture && batches.back().filter == s.filter) {
+        if (!batches.empty() && batches.back().texture == s.texture && batches.back().filter == s.filter &&
+            batches.back().blend == s.blend) {
             ++batches.back().count;
         } else {
-            batches.push_back({s.texture, s.filter, i, 1});
+            batches.push_back({s.texture, s.filter, s.blend, i, 1});
         }
     }
     return batches;

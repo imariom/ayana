@@ -15,7 +15,8 @@ struct SpriteData {
     float4 uvRect;   // u0, v0, u1, v1
     float4 color;    // linear tint, straight alpha
     float2 rotDepth; // x = rotation (radians), y = depth (z)
-    float2 pad;
+    float emissive;  // 2D lighting: 0 takes the scene's light, 1 ignores it
+    float pad;
 };
 
 // Vertex pulling: sprites are read by index instead of through instance-rate

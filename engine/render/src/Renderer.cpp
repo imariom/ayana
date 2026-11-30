@@ -44,7 +44,8 @@ struct SpriteInstance {
     float uvRect[4];
     float color[4];
     float rotDepth[2];
-    float pad[2];
+    float emissive;
+    float pad;
 };
 static_assert(sizeof(SpriteInstance) == 64);
 
@@ -182,6 +183,12 @@ bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
     const auto spriteVs = loadShader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Vertex, "vsMain", "sprite.vs");
     const auto spriteFs = loadShader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Fragment, "fsMain", "sprite.fs");
     const rhi::DescriptorSetLayoutHandle spriteLayouts[] = {m_spriteLayout, m_tonemapLayout};
+    // Additive: add the sprite's color, weighted by its alpha, and leave the target's alpha alone.
+    const rhi::BlendState additiveBlend[] = {{.enable = true,
+                                              .srcColor = rhi::BlendFactor::SrcAlpha,
+                                              .dstColor = rhi::BlendFactor::One,
+                                              .srcAlpha = rhi::BlendFactor::Zero,
+                                              .dstAlpha = rhi::BlendFactor::One}};
     rhi::GraphicsPipelineDesc spriteDesc{.vertexShader = spriteVs,
                                          .fragmentShader = spriteFs,
                                          .setLayouts = spriteLayouts,
@@ -191,10 +198,17 @@ bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
                                          .blend = alphaBlend,
                                          .depthFormat = kDepthFormat,
                                          .debugName = "Sprites3D"};
-    m_spritePipeline3D = device.createGraphicsPipeline(spriteDesc);
+    m_spritePipelines3D[0] = device.createGraphicsPipeline(spriteDesc);
+    spriteDesc.blend = additiveBlend;
+    spriteDesc.depth = {true, false, rhi::CompareOp::Greater}; // glows don't hide what's behind them
+    spriteDesc.debugName = "Sprites3DAdditive";
+    m_spritePipelines3D[1] = device.createGraphicsPipeline(spriteDesc);
     spriteDesc.depth = {false, false, rhi::CompareOp::Always};
+    spriteDesc.debugName = "Sprites2DAdditive";
+    m_spritePipelines2D[1] = device.createGraphicsPipeline(spriteDesc);
+    spriteDesc.blend = alphaBlend;
     spriteDesc.debugName = "Sprites2D";
-    m_spritePipeline2D = device.createGraphicsPipeline(spriteDesc);
+    m_spritePipelines2D[0] = device.createGraphicsPipeline(spriteDesc);
 
     const auto grid2DVs = loadShader(shaders::grid2d::metalCode(), shaders::grid2d::spirvCode(), ShaderStage::Vertex, "vsMain", "grid2d.vs");
     const auto grid2DFs = loadShader(shaders::grid2d::metalCode(), shaders::grid2d::spirvCode(), ShaderStage::Fragment, "fsMain", "grid2d.fs");
@@ -220,7 +234,8 @@ bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
     m_sphere = uploadMesh(device, makeSphere(0.5f), "Sphere");
 
     const bool ok = m_skyPipeline && m_meshPipeline && m_gridPipeline && m_tonemapPipeline && m_passthroughPipeline &&
-                    m_spritePipeline3D && m_spritePipeline2D && m_grid2DPipeline;
+                    m_spritePipelines3D[0] && m_spritePipelines3D[1] && m_spritePipelines2D[0] &&
+                    m_spritePipelines2D[1] && m_grid2DPipeline;
     if (!ok) log::error("Renderer: failed to create pipelines");
     return ok;
 }
@@ -234,7 +249,8 @@ void Renderer::shutdown() {
     if (m_depth) d.destroy(m_depth);
     if (m_tonemapSet) d.destroy(m_tonemapSet);
     for (auto p : {m_skyPipeline, m_meshPipeline, m_gridPipeline, m_tonemapPipeline, m_passthroughPipeline,
-                   m_spritePipeline3D, m_spritePipeline2D, m_grid2DPipeline})
+                   m_spritePipelines3D[0], m_spritePipelines3D[1], m_spritePipelines2D[0], m_spritePipelines2D[1],
+                   m_grid2DPipeline})
         if (p) d.destroy(p);
     for (auto& [key, set] : m_spriteSets) d.destroy(set);
     m_spriteSets.clear();
@@ -291,9 +307,10 @@ void Renderer::ensureTargets(u32 width, u32 height) {
 }
 
 std::pair<u32, u32> Renderer::pipelineStatus() const {
-    const rhi::PipelineHandle all[] = {m_skyPipeline,        m_meshPipeline,       m_gridPipeline,
-                                       m_tonemapPipeline,    m_passthroughPipeline, m_spritePipeline3D,
-                                       m_spritePipeline2D,   m_grid2DPipeline};
+    const rhi::PipelineHandle all[] = {m_skyPipeline,          m_meshPipeline,         m_gridPipeline,
+                                       m_tonemapPipeline,      m_passthroughPipeline,  m_spritePipelines3D[0],
+                                       m_spritePipelines3D[1], m_spritePipelines2D[0], m_spritePipelines2D[1],
+                                       m_grid2DPipeline};
     u32 ready = 0;
     for (const rhi::PipelineHandle& p : all) ready += p ? 1u : 0u;
     return {ready, static_cast<u32>(std::size(all))};
@@ -374,7 +391,7 @@ void Renderer::render(rhi::CommandList& cmd, const RenderWorld& world, const Cam
             m_stats.triangles += gm->indexCount / 3;
         }
 
-        if (!world.sprites.empty()) drawSprites(cmd, world.sprites, fu.viewProj, m_spritePipeline3D);
+        if (!world.sprites.empty()) drawSprites(cmd, world.sprites, fu.viewProj, m_spritePipelines3D);
 
         if (world.drawGrid) {
             offsets[1] = frameAlloc.offset;
@@ -431,7 +448,7 @@ void Renderer::releaseStaleSpriteSets() {
 }
 
 void Renderer::drawSprites(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites, const mat4& viewProj,
-                           rhi::PipelineHandle pipeline) {
+                           const SpritePipelines& pipelines) {
     const std::vector<SpriteBatch> batches = buildSpriteBatches(sprites, m_spriteOrder);
     if (batches.empty()) return;
     releaseStaleSpriteSets();
@@ -456,14 +473,20 @@ void Renderer::drawSprites(rhi::CommandList& cmd, std::span<const SpriteDraw> sp
                   {s.uvRect.x, s.uvRect.y, s.uvRect.z, s.uvRect.w},
                   {s.color.x, s.color.y, s.color.z, s.color.w},
                   {s.rotation, s.depth},
-                  {0.0f, 0.0f}};
+                  s.emissive,
+                  0.0f};
     }
     m_instanceHead += count;
     // One small uniform per batch carries the batch's first sprite index.
     const u32 regionFirst = static_cast<u32>(base / kSpriteInstanceBytes);
-    cmd.setPipeline(pipeline);
+    rhi::PipelineHandle bound;
     for (const SpriteBatch& b : batches) {
         if (b.first >= count) break;
+        const rhi::PipelineHandle pipeline = pipelines[static_cast<usize>(b.blend)];
+        if (pipeline != bound) {
+            cmd.setPipeline(pipeline);
+            bound = pipeline;
+        }
         const u32 n = std::min(b.count, count - b.first);
         SpriteFrameUniforms fu{viewProj, {0.01f, static_cast<float>(regionFirst + b.first), 0, 0}};
         const UniformAlloc alloc = allocUniform(sizeof(fu));
@@ -496,7 +519,7 @@ void Renderer::render2D(rhi::CommandList& cmd, const RenderWorld& world, const C
     cmd.setViewport({0, 0, static_cast<float>(width), static_cast<float>(height), 0, 1});
     cmd.setScissor({0, 0, width, height});
 
-    drawSprites(cmd, world.sprites, viewProj, m_spritePipeline2D);
+    drawSprites(cmd, world.sprites, viewProj, m_spritePipelines2D);
 
     if (world.drawGrid) {
         Grid2DUniforms gu{inverse(viewProj),

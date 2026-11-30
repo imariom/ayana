@@ -36,6 +36,17 @@ TEST_CASE("different filters split a batch") {
     CHECK(buildSpriteBatches(s, sorted).size() == 2);
 }
 
+TEST_CASE("a different blend mode splits a batch and keeps the draw order") {
+    std::vector<SpriteDraw> s(3);
+    for (SpriteDraw& d : s) d.texture = tex(3);
+    s[1].blend = SpriteBlend::Additive;
+    std::vector<u32> sorted;
+    const auto batches = buildSpriteBatches(s, sorted);
+    CHECK(sorted == std::vector<u32>{0, 1, 2});
+    REQUIRE(batches.size() == 3);
+    CHECK(batches[1].blend == SpriteBlend::Additive);
+}
+
 TEST_CASE("pixel-perfect camera uses integer art-pixel scales") {
     Camera2D cam;
     cam.pixelsPerUnit = 16.0f;

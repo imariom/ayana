@@ -296,8 +296,12 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                 const float u0 = static_cast<float>(frame % cols) / static_cast<float>(cols);
                 const float v0 = static_cast<float>(frame / cols) / static_cast<float>(rows);
                 d.uvRect = {u0, v0, u0 + 1.0f / static_cast<float>(cols), v0 + 1.0f / static_cast<float>(rows)};
-                d.color = {srgbToLinear(s.color.x), srgbToLinear(s.color.y), srgbToLinear(s.color.z), s.color.w};
+                const float k = std::max(0.0f, s.brightness);
+                d.color = {srgbToLinear(s.color.x) * k, srgbToLinear(s.color.y) * k, srgbToLinear(s.color.z) * k,
+                           s.color.w};
                 d.order = s.order;
+                d.blend = s.blend;
+                d.emissive = std::clamp(s.emissive, 0.0f, 1.0f);
                 out.sprites.push_back(d);
             }
         }

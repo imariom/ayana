@@ -6,6 +6,7 @@
 #include "ayana/render/RenderWorld.h"
 #include "ayana/rhi/Device.h"
 
+#include <array>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -49,8 +50,10 @@ private:
     rhi::ShaderHandle loadShader(std::span<const u8> msl, std::span<const u8> spirv, rhi::ShaderStage stage, std::string_view entry,
                                  std::string_view name);
     const GpuMesh* mesh(MeshId id) const;
+    // One pipeline per blend mode, indexed by SpriteBlend.
+    using SpritePipelines = std::array<rhi::PipelineHandle, 2>;
     void drawSprites(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites, const math::mat4& viewProj,
-                     rhi::PipelineHandle pipeline);
+                     const SpritePipelines& pipelines);
     rhi::DescriptorSetHandle spriteSet(rhi::TextureHandle texture, SpriteFilter filter);
     void releaseStaleSpriteSets();
     void resolve(rhi::CommandList& cmd, rhi::TextureHandle target, u32 width, u32 height, rhi::PipelineHandle pipeline);
@@ -81,8 +84,8 @@ private:
     rhi::PipelineHandle m_gridPipeline;
     rhi::PipelineHandle m_tonemapPipeline;
     rhi::PipelineHandle m_passthroughPipeline;
-    rhi::PipelineHandle m_spritePipeline3D;
-    rhi::PipelineHandle m_spritePipeline2D;
+    SpritePipelines m_spritePipelines3D;
+    SpritePipelines m_spritePipelines2D;
     rhi::PipelineHandle m_grid2DPipeline;
 
     // Per-frame sprite instance ring (one region per frame in flight).

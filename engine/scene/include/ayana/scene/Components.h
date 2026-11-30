@@ -129,6 +129,12 @@ struct SpriteRenderer {
     math::vec4 color{1, 1, 1, 1}; // sRGB tint, alpha
     i32 order = 0;                // draw order: lower first
     bool flipX = false;
+    AYANA_FIELD(Tooltip = "Additive adds light to what's underneath: glows, flames")
+    render::SpriteBlend blend = render::SpriteBlend::Alpha;
+    AYANA_FIELD(Min = 0, Max = 1, Tooltip = "2D lighting: 0 takes the scene's light, 1 ignores it")
+    float emissive = 0.0f;
+    AYANA_FIELD(Min = 0, Max = 16, Step = 0.05, Tooltip = "Multiplies the color; above 1 is brighter than white")
+    float brightness = 1.0f;
     AYANA_FIELD(DisplayName = "Pixels/Unit", Min = 1, Step = 0.5)
     float pixelsPerUnit = 16.0f; // art pixels per world unit
 

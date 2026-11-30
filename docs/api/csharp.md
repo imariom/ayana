@@ -289,6 +289,9 @@ A 2D sprite drawn from a texture asset. The texture is a sprite sheet of columns
 | `Color` | `Vector4` | get, set | sRGB tint, alpha |
 | `Order` | `int` | get, set | draw order: lower first |
 | `FlipX` | `bool` | get, set |  |
+| `Blend` | `SpriteBlend` | get, set |  |
+| `Emissive` | `float` | get, set |  |
+| `Brightness` | `float` | get, set |  |
 | `PixelsPerUnit` | `float` | get, set | art pixels per world unit |
 
 ### Tilemap
@@ -339,3 +342,9 @@ A physics.raycast hit.
 ### Mode
 
 `Perspective`, `Orthographic2D`
+
+### SpriteBlend
+
+How a sprite combines with what's already drawn (D-088).
+
+`Alpha`, `Additive`

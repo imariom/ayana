@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ayana/math/Math.h"
+#include "ayana/reflect/Annotations.h"
 #include "ayana/rhi/Types.h"
 
 #include <span>
@@ -9,6 +10,13 @@
 namespace ayana::render {
 
 enum class SpriteFilter : u8 { Nearest, Linear };
+
+// How a sprite combines with what's already drawn (D-088).
+AYANA_ENUM()
+enum class SpriteBlend : u8 {
+    Alpha,    // covers what's underneath, by its alpha
+    Additive, // adds its light to what's underneath: glows, flames, sparks
+};
 
 // One textured quad. Sizes and positions in world units (2D: 1 unit = 1 tile).
 struct SpriteDraw {
@@ -21,17 +29,20 @@ struct SpriteDraw {
     math::vec4 color{1, 1, 1, 1};      // linear tint, straight alpha
     i32 order = 0;                     // draw order: lower first
     SpriteFilter filter = SpriteFilter::Nearest;
+    SpriteBlend blend = SpriteBlend::Alpha;
+    float emissive = 0.0f; // 2D lighting: 0 takes the scene's light, 1 ignores it
 };
 
-// A run of consecutive sprites (after sorting) that share texture and filter.
+// A run of consecutive sprites (after sorting) that share texture, filter and blend.
 struct SpriteBatch {
     rhi::TextureHandle texture;
     SpriteFilter filter = SpriteFilter::Nearest;
+    SpriteBlend blend = SpriteBlend::Alpha;
     u32 first = 0; // index into the sorted order
     u32 count = 0;
 };
 
-// Sorts sprites by (order, depth, texture) - stable, so equal sprites keep
+// Sorts sprites by (order, depth) - stable, so equal sprites keep
 // their submission order - and groups them into batches. `sorted` receives
 // sprite indices in draw order. Sprites without a texture are skipped.
 std::vector<SpriteBatch> buildSpriteBatches(std::span<const SpriteDraw> sprites, std::vector<u32>& sorted);

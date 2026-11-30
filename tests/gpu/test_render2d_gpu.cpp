@@ -128,6 +128,31 @@ TEST_CASE("render2D sorts sprites by order") {
     gpu.device->destroy(green);
 }
 
+TEST_CASE("additive sprites add their color; alpha sprites cover") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    const rhi::TextureHandle red = solidTexture(*gpu.device, 255, 0, 0);
+    render::Camera2D cam;
+    cam.pixelPerfect = false;
+    cam.zoom = 10.0f; // 160 x 80 pixels: x -8..8
+    render::RenderWorld world;
+    world.drawGrid = false;
+    world.clearColor = {0.0f, 0.0f, 1.0f};
+    world.sprites.push_back({.texture = red, .center = {-4, 0}, .size = {2, 2}});
+    world.sprites.push_back(
+        {.texture = red, .center = {4, 0}, .size = {2, 2}, .blend = render::SpriteBlend::Additive});
+    // Half-strength: linear 0.5 encodes to sRGB 188.
+    world.sprites.push_back({.texture = red, .center = {0, 0}, .size = {2, 2}, .color = {0.5f, 0.5f, 0.5f, 1.0f}});
+    const auto px = render2D(gpu, world, cam, 160, 80);
+    CHECK(rgbAt(px, 160, 40, 40) == RGB{255, 0, 0});    // covers the blue
+    CHECK(rgbAt(px, 160, 120, 40) == RGB{255, 0, 255}); // adds to the blue
+    const RGB half = rgbAt(px, 160, 80, 40);
+    CHECK(half[0] >= 187);
+    CHECK(half[0] <= 189);
+    CHECK(half[2] == 0);
+    gpu.device->destroy(red);
+}
+
 TEST_CASE("copyBufferToTexture updates a region of a texture") {
     Gpu gpu;
     REQUIRE(gpu.ok);
