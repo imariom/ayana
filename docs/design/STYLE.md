@@ -21,7 +21,7 @@ tokens. Never hard-code a color in a panel.
 ## 1. Principles
 
 1. **Neutral first, violet sparingly.** The UI is charcoal/graphite (dark) or
-   off-white (light). Brand violet marks only what matters: the Play button, the
+   off-white (light). Brand violet marks only what matters: the
    one primary action per screen, selection, checkboxes, progress, folder icons.
 2. **Panels are objects.** Every dockable panel is a floating rounded card with a
    draggable tab and a close button, so it is obvious it can be moved or closed.
@@ -201,7 +201,7 @@ rounder than 6px.
 ## 5. Window layout (main editor)
 
 ```
-┌ Top bar (40px): [●●●|logo menus] logo Project / Scene ▾ [3D|2D]   [▶ Play][❚❚][▶|] │ [● target ▾][⚒]   [Search ⌘K][◧][⬓][◨](AY)[– □ ×] ┐
+┌ Top bar (40px): [●●●|logo menus] logo Project / Scene ▾ [3D|2D]   [💾][↶][↷]│[▶ Play][❚❚][▶|]│[● target ▾]│[⚒]   [Search ⌘K][◧][⬓][◨](AY)[– □ ×] ┐
 │ ┌Hierarchy┐ ┌Scene · Game · Animation · + ────────────┐ ┌Inspector · History┐ │
 │ │         │ │                                          │ │                   │ │
 │ │  (full  │ │            viewport                      │ │   (full height)   │ │
@@ -218,10 +218,11 @@ Default layout (D-081): Hierarchy 236px and Inspector + History 314px, both full
 1px `border.panel` hairline below it; controls 28px tall, 12.5px text.
 - Left: the logo, the project / scene switcher (`Sandbox` 600 · ` / ` `text.faint` · `Main.scene`
   `text.secondary` · chevron) and the 3D | 2D segmented toggle.
-- Center (centered on the window): Play (accent, the one primary button), Pause and Step (28px icon
-  buttons; Pause shows `bg.selected` + `accent.text` while paused), a 1px separator, the run-target pill
-  (`bg.panel` + `border.control`, `status.ok` dot, label, chevron) and Build & Run as a hammer icon
-  (Cmd/Ctrl B).
+- Center (centered on the window), Visual Studio-like (D-082): flat 28px icon buttons in groups split by 18px
+  hairlines: [Save · Undo · Redo] │ [Play · Pause · Step] │ [run target ▾] │ [Build & Run]. Play is flat: a
+  filled `status.ok` triangle and "Play"; while playing a filled `status.error` square and "Stop". Pause shows
+  `bg.selected` + `accent.text` while paused; Save, Undo and Redo are faint when unavailable (and in Play mode).
+  The run target is a flat dropdown (`status.ok` dot, label, chevron); Build & Run a hammer icon (Cmd/Ctrl B).
 - Right: search (Cmd/Ctrl K), the left / bottom / right panel toggles (Cmd/Ctrl 1–3; a hidden area's
   icon is `text.faint`) and the avatar.
 - **macOS (A):** the native traffic lights stay, vertically centered in the bar (close button centered

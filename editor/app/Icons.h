@@ -96,6 +96,10 @@ inline constexpr const char* kBinary = "\xee\x87\xb2";
 inline constexpr const char* kArchive = "\xee\x81\x81";
 inline constexpr const char* kRefreshCw = "\xee\x85\x85";
 inline constexpr const char* kExternalLink = "\xee\x82\xb9";
+// Top bar (D-082).
+inline constexpr const char* kSave = "\xee\x85\x8d";
+inline constexpr const char* kUndo2 = "\xee\x8a\xa1";
+inline constexpr const char* kRedo2 = "\xee\x8a\xa0";
 
 // First/last codepoint used, for building the icon font glyph range.
 inline constexpr unsigned kFirstCodepoint = 0xe038;

@@ -49,21 +49,6 @@ bool barIconButton(const char* id, const char* icon, const char* tooltip, bool a
     return pressed;
 }
 
-// A bordered dropdown pill (run target).
-bool pill(const char* id, float width, ImU32& outBorder) {
-    const ThemeColors& c = colors();
-    const ThemeMetrics& m = metrics();
-    const ImVec2 p = ImGui::GetCursorScreenPos();
-    const bool pressed = ImGui::InvisibleButton(id, {width, m.topBarControl});
-    const bool hovered = ImGui::IsItemHovered();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(p, {p.x + width, p.y + m.topBarControl}, hovered ? c.bgHover.u32() : c.bgPanel.u32(),
-                      m.radiusButton);
-    outBorder = c.borderControl.u32();
-    dl->AddRect(p, {p.x + width, p.y + m.topBarControl}, outBorder, m.radiusButton);
-    return pressed;
-}
-
 std::string shortcut(bool mac, const char* macText, const char* otherText) { return mac ? macText : otherText; }
 
 } // namespace
@@ -91,8 +76,10 @@ void EditorApp::drawTopBar() {
         left += 8.0f + ui::textSize(fonts().semibold, fs + 0.5f, m_ctx.projectName).x +
                 ui::textSize(fonts().regular, fs, sceneLabel).x + 28.0f + 4.0f;
         left += m.segmentWidth * 2.0f + 6.0f;
-        const float targetW = level >= 3 ? ctrlH : 44.0f + ui::textSize(fonts().regular, fs, target).x + 10.0f;
-        const float center = m.playButtonWidth + 6.0f + ctrlH + 2.0f + ctrlH + 21.0f + targetW + 6.0f + ctrlH;
+        const float targetW = level >= 3 ? ctrlH : 30.0f + ui::textSize(fonts().regular, fs, target).x + 22.0f;
+        const float playW = 34.0f + ui::textSize(fonts().regular, fs, "Stop").x;
+        // [save undo redo] │ [▶ Play ❚❚ ▶|] │ [● target ▾] │ [⚒]  (D-082)
+        const float center = 3.0f * ctrlH + 4.0f + 17.0f + playW + 2.0f * (ctrlH + 2.0f) + 17.0f + targetW + 17.0f + ctrlH;
         const float search = level >= 3 ? ctrlH + 10.0f : (level >= 1 ? m.searchWidthCompact : m.searchWidth) + 12.0f;
         const float right = (m_customChrome ? 3.0f * m.windowButtonWidth : 0.0f) + 12.0f + m.avatarSize + 10.0f +
                             3.0f * ctrlH + 12.0f + search;
@@ -280,23 +267,67 @@ void EditorApp::drawTopBar() {
     }
     const float rightStart = right;
 
-    // --- Center: Play, Pause, Step │ run target, Build & Run ---
+    // --- Center, Visual Studio-like (D-082): flat icon groups split by hairlines:
+    //     [Save Undo Redo] │ [▶ Play  ❚❚  ▶|] │ [● target ▾] │ [⚒ Build & Run]
     {
-        const float playW = m.playButtonWidth, sq = ctrlH;
-        const float targetW = narrow ? sq : 44.0f + ui::textSize(fonts().regular, fs, target).x + 10.0f;
-        const float groupW = playW + 6.0f + sq + 2.0f + sq + 10.0f + 1.0f + 10.0f + targetW + 6.0f + sq;
+        const float sq = ctrlH;
+        const ImU32 green = c.statusOk.u32(), red = c.statusError.u32();
+        const char* playLabel = m_ctx.playing ? "Stop" : "Play";
+        const float playW = 34.0f + ui::textSize(fonts().regular, fs, "Stop").x; // fixed: Play and Stop the same width
+        const float targetW = narrow ? sq : 30.0f + ui::textSize(fonts().regular, fs, target).x + 22.0f;
+        const float sepW = 17.0f;
+        const float groupW = 3.0f * sq + 4.0f + sepW + playW + 2.0f * (sq + 2.0f) + sepW + targetW + sepW + sq;
         // Centered on the window; if that collides, centered in the free space between the sides.
         float gx = o.x + (width - groupW) * 0.5f;
         if (gx < leftEnd + 16.0f || gx + groupW > rightStart - 16.0f)
             gx = leftEnd + ImMax(16.0f, (rightStart - leftEnd - groupW) * 0.5f);
-        ImGui::SetCursorScreenPos({gx, ctrlY});
-        if (ui::primaryButton("##play", m_ctx.playing ? icons::kSquare : icons::kPlay, m_ctx.playing ? "Stop" : "Play",
-                              {playW, ctrlH}))
-            m_ctx.playing ? stop() : play();
+        float cx = gx;
+        const auto separator = [&] {
+            const float x = IM_ROUND(cx + sepW * 0.5f) + 0.5f;
+            dl->AddLine({x, cy - 9.0f}, {x, cy + 9.0f}, c.borderPanel.u32());
+            cx += sepW;
+        };
+        const auto flatHover = [&](ImVec2 p0, float w, bool hovered) {
+            if (hovered) dl->AddRectFilled(p0, {p0.x + w, p0.y + ctrlH}, c.bgHover.u32(), m.radiusButton);
+        };
+        // File and history.
+        ImGui::SetCursorScreenPos({cx, ctrlY});
+        const std::string saveTip = "Save Scene (" + shortcut(mac, "⌘S", "Ctrl+S") + ")";
+        if (barIconButton("##save", icons::kSave, saveTip.c_str(), false, m_ctx.playing)) saveScene();
         lastItem();
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
-            ImGui::SetTooltip("%s (%s)", m_ctx.playing ? "Stop" : "Play", mac ? "⌘P" : "Ctrl+P");
-        float cx = gx + playW + 6.0f;
+        cx += sq + 2.0f;
+        ImGui::SetCursorScreenPos({cx, ctrlY});
+        const std::string undoTip = "Undo (" + shortcut(mac, "⌘Z", "Ctrl+Z") + ")";
+        if (barIconButton("##undo", icons::kUndo2, undoTip.c_str(), false, !m_commands.canUndo())) m_commands.undo();
+        lastItem();
+        cx += sq + 2.0f;
+        ImGui::SetCursorScreenPos({cx, ctrlY});
+        const std::string redoTip = "Redo (" + shortcut(mac, "⇧⌘Z", "Ctrl+Y") + ")";
+        if (barIconButton("##redo", icons::kRedo2, redoTip.c_str(), false, !m_commands.canRedo())) m_commands.redo();
+        lastItem();
+        cx += sq;
+        separator();
+        // Play / Stop: a filled green triangle or red square with its label, flat like Visual Studio's Start.
+        {
+            const ImVec2 p0{cx, ctrlY};
+            ImGui::SetCursorScreenPos(p0);
+            const bool pressed = ImGui::InvisibleButton("##play", {playW, ctrlH});
+            const bool hovered = ImGui::IsItemHovered();
+            lastItem();
+            flatHover(p0, playW, hovered);
+            const ImVec2 ic{p0.x + 15.0f, cy};
+            if (m_ctx.playing) {
+                dl->AddRectFilled({ic.x - 5.0f, ic.y - 5.0f}, {ic.x + 5.0f, ic.y + 5.0f}, red, 1.5f);
+            } else {
+                dl->AddTriangleFilled({ic.x - 5.0f, ic.y - 6.5f}, {ic.x - 5.0f, ic.y + 6.5f}, {ic.x + 6.5f, ic.y}, green);
+            }
+            const ImVec2 ts = ui::textSize(fonts().regular, fs, playLabel);
+            ui::drawText(dl, fonts().regular, fs, {p0.x + 27.0f, IM_ROUND(cy - ts.y * 0.5f)}, c.textPrimary.u32(), playLabel);
+            if (hovered && !ui::anyPopupOpen())
+                ImGui::SetTooltip("%s (%s)", m_ctx.playing ? "Stop" : "Play", mac ? "⌘P" : "Ctrl+P");
+            if (pressed) m_ctx.playing ? stop() : play();
+            cx += playW + 2.0f;
+        }
         ImGui::SetCursorScreenPos({cx, ctrlY});
         const std::string pauseTip = "Pause (" + shortcut(mac, "⇧⌘P", "Ctrl+Shift+P") + ")";
         if (barIconButton("##pause", icons::kPause, pauseTip.c_str(), m_ctx.paused, !m_ctx.playing)) togglePause();
@@ -306,23 +337,27 @@ void EditorApp::drawTopBar() {
         const std::string stepTip = "Step Frame (" + shortcut(mac, "⌥⌘P", "Ctrl+Alt+P") + ")";
         if (barIconButton("##step", icons::kStepForward, stepTip.c_str())) stepFrame();
         lastItem();
-        cx += sq + 10.0f;
-        dl->AddLine({cx, cy - 9.0f}, {cx, cy + 9.0f}, c.borderPanel.u32());
-        cx += 11.0f;
-        // Run target
-        ImGui::SetCursorScreenPos({cx, ctrlY});
-        ImU32 border = 0;
-        if (pill("##target", targetW, border)) ImGui::OpenPopup("##targetMenu");
-        lastItem();
-        if (narrow && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("Run target: %s", target.c_str());
-        const float dotX = narrow ? cx + sq * 0.5f : cx + 14.0f;
-        dl->AddCircleFilled({dotX, cy}, 3.5f, c.statusOk.u32(), 16);
-        if (!narrow) {
-            const ImVec2 ts = ui::textSize(fonts().regular, fs, target);
-            ui::drawText(dl, fonts().regular, fs, {cx + 24.0f, IM_ROUND(cy - ts.y * 0.5f)}, c.textPrimary.u32(), target);
-            ui::drawIcon(dl, icons::kChevronDown, {cx + targetW - 16.0f, cy}, 12.0f, c.textSecondary.u32());
+        cx += sq;
+        separator();
+        // Run target: a flat dropdown.
+        {
+            const ImVec2 p0{cx, ctrlY};
+            ImGui::SetCursorScreenPos(p0);
+            if (ImGui::InvisibleButton("##target", {targetW, ctrlH})) ImGui::OpenPopup("##targetMenu");
+            const bool hovered = ImGui::IsItemHovered();
+            lastItem();
+            flatHover(p0, targetW, hovered);
+            if (narrow && hovered && !ui::anyPopupOpen()) ImGui::SetTooltip("Run target: %s", target.c_str());
+            const float dotX = narrow ? cx + sq * 0.5f : cx + 13.0f;
+            dl->AddCircleFilled({dotX, cy}, 3.5f, c.statusOk.u32(), 16);
+            if (!narrow) {
+                const ImVec2 ts = ui::textSize(fonts().regular, fs, target);
+                ui::drawText(dl, fonts().regular, fs, {cx + 24.0f, IM_ROUND(cy - ts.y * 0.5f)}, c.textPrimary.u32(), target);
+                ui::drawIcon(dl, icons::kChevronDown, {cx + targetW - 13.0f, cy}, 12.0f, c.textSecondary.u32());
+            }
+            cx += targetW;
         }
-        cx += targetW + 6.0f;
+        separator();
         ImGui::SetCursorScreenPos({cx, ctrlY});
         const std::string buildTip = "Build & Run (" + shortcut(mac, "⌘B", "Ctrl+B") + ") arrives in M5";
         if (barIconButton("##build", icons::kHammer, buildTip.c_str()))

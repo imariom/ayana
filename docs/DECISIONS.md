@@ -1841,3 +1841,12 @@ viewport (Scene, Game, Animation) is in the middle with a 216pt strip under it: 
 (45%, FileSystem selected) next to Console / Profiler (Console selected). The FileSystem panel is created before
 Assets, because ImGui orders a dock group's tabs by window creation. The other built-in layouts (2D, Animation,
 Scripting, Profiling) are unchanged.
+
+## D-082 A Visual Studio-like top bar center (2026-11-30, the owner's change)
+
+The top bar's center group follows Visual Studio's standard toolbar, at the same 40px height: flat 28px icon
+buttons in groups separated by hairlines: [Save · Undo · Redo] │ [Play · Pause · Step] │ [run target ▾] │
+[Build & Run]. Play is no longer the violet primary button: it's flat, a filled green triangle and "Play", or a
+filled red square and "Stop" while playing (one width for both). Save, Undo and Redo are new in the bar (the same
+commands as the menus) and are faint when unavailable. The run target is a flat dropdown instead of a bordered
+pill. The responsive levels (compact, menu button, narrow) are unchanged.
