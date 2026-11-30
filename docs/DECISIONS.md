@@ -2137,3 +2137,17 @@ editor limits what they cost.
   * It's an asset like any other: replaceable, and removable when a project uses its own fonts.
   * Other fonts keep the picker's rules: their embedding setting is shown, and the user confirms their right to
     ship them.
+
+## D-101 Fonts and text (2026-11-30, polish 3.1)
+
+* **stb_truetype**, part of the already pinned stb: `.ttf`, `.otf` and the first face of a `.ttc`. A new asset
+  type, Font. Text sizes are em sizes in pixels, as in CSS.
+* **Layout** is CPU-only and tested without a GPU: lines, word wrap (a word longer than the line breaks between
+  characters), left / center / right and top / middle / bottom alignment, line spacing, kerning from the font's
+  `kern` table, UTF-8 with bad bytes as U+FFFD. A missing character draws the font's own "missing" glyph.
+* **Glyphs are rasterized at whole-pixel sizes** into 512×512 atlas pages when first used, white with the coverage
+  as alpha, so text goes through the sprite pipeline. The RHI can't update a texture, so a page that gains glyphs
+  is made again and the old texture is destroyed a few frames later, once the GPU can't be using it.
+* **Not done:** shaping (ligatures, Arabic, Indic scripts), GPOS kerning (`kern` only), variable-font styles,
+  color emoji, as the design says.
+* **The default font** is `Fonts/Inter-Regular.ttf` when a project has it, else its first font.

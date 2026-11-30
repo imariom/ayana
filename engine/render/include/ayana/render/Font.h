@@ -1,0 +1,104 @@
+#pragma once
+
+// Fonts and text layout for game UI (polish phase 3, D-101). CPU only: no GPU types here, so layout is tested
+// without a device. GlyphAtlas (FontCache.h) puts the glyphs on the GPU.
+
+#include "ayana/core/Types.h"
+#include "ayana/math/Math.h"
+#include "ayana/reflect/Annotations.h"
+
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace ayana::render {
+
+// A .ttf / .otf font, or the first face of a .ttc, read with stb_truetype. Sizes are em sizes in pixels, as in
+// CSS: "16 px" text has a 16-pixel em. Glyphs are found by glyph index (0 is the font's "missing" glyph).
+class Font {
+public:
+    static std::shared_ptr<const Font> load(const std::filesystem::path& file, std::string* error = nullptr);
+    static std::shared_ptr<const Font> fromMemory(std::vector<u8> data, std::string* error = nullptr);
+    ~Font();
+    Font(const Font&) = delete;
+    Font& operator=(const Font&) = delete;
+
+    struct VMetrics {
+        float ascent = 0;  // above the baseline (positive)
+        float descent = 0; // below it (negative)
+        float lineGap = 0;
+        float lineHeight() const { return ascent - descent + lineGap; }
+    };
+    VMetrics vmetrics(float px) const;
+    u32 glyphIndex(char32_t codepoint) const; // 0: the font doesn't have it
+    float advance(u32 glyph, float px) const;
+    float kerning(u32 left, u32 right, float px) const;
+
+    struct Bitmap {
+        i32 width = 0, height = 0;
+        i32 left = 0, top = 0;   // offset of the bitmap's top-left from the pen at the baseline (y down)
+        std::vector<u8> coverage; // width * height, 0..255
+    };
+    Bitmap rasterize(u32 glyph, float px) const;
+
+    // The OS/2 table's fsType: 0 = installable (may be embedded), bit 1 = restricted (may not be embedded),
+    // bit 2 = preview & print, bit 3 = editable; bit 9 = bitmap embedding only. Absent: 0.
+    u16 embeddingFlags() const { return m_fsType; }
+    // "Inter", "Regular" (from the name table; empty if it has none in English or Unicode).
+    const std::string& family() const { return m_family; }
+    const std::string& style() const { return m_style; }
+
+private:
+    Font() = default;
+    std::vector<u8> m_data;
+    struct Info;
+    std::unique_ptr<Info> m_info;
+    u16 m_fsType = 0;
+    std::string m_family, m_style;
+};
+
+// What an embeddingFlags() value means for shipping the font inside a game.
+enum class Embedding : u8 { Installable, Editable, PreviewAndPrint, Restricted };
+Embedding embeddingOf(u16 fsType);
+const char* toString(Embedding e);
+
+// The next code point of UTF-8 text (advancing `i`); invalid bytes become U+FFFD.
+char32_t nextCodepoint(std::string_view text, usize& i);
+
+AYANA_ENUM()
+enum class TextAlign : u8 { Left, Center, Right };
+AYANA_ENUM()
+enum class TextVAlign : u8 { Top, Middle, Bottom };
+
+struct TextStyle {
+    float size = 16.0f;       // em, pixels
+    float lineSpacing = 1.0f; // times the font's line height
+    TextAlign align = TextAlign::Left;
+    TextVAlign valign = TextVAlign::Top;
+    bool wrap = true; // break lines to fit the box's width (words, else characters)
+};
+
+// Text placed in a box: each glyph's pen position (at the baseline), relative to the box's top-left, y down.
+struct TextLayout {
+    struct Glyph {
+        u32 glyph = 0;
+        char32_t codepoint = 0;
+        math::vec2 pen{};
+    };
+    struct Line {
+        usize first = 0, count = 0; // in `glyphs`
+        float width = 0;
+        float baseline = 0;
+    };
+    std::vector<Glyph> glyphs; // spaces and line breaks aren't included
+    std::vector<Line> lines;
+    math::vec2 size{};         // the text's own width and height
+};
+
+// `box`: the width wrapping and alignment use (0 = no limit, and alignment is to the widest line) and the
+// height vertical alignment uses.
+TextLayout layoutText(const Font& font, std::string_view utf8, const TextStyle& style, math::vec2 box = {});
+
+} // namespace ayana::render

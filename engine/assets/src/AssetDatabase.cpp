@@ -21,6 +21,8 @@ const char* toString(AssetType type) {
     case AssetType::Scene: return "SCENE";
     case AssetType::Prefab: return "PREFAB";
     case AssetType::Shader: return "SHADER";
+    case AssetType::Font: return "FONT";
+    case AssetType::Ui: return "UI";
     case AssetType::Unknown: return "FILE";
     }
     return "FILE";
@@ -37,6 +39,8 @@ AssetType typeFromExtension(std::string_view extension) {
     if (ext == "scene") return AssetType::Scene;
     if (ext == "prefab") return AssetType::Prefab;
     if (ext == "slang") return AssetType::Shader;
+    if (ext == "ttf" || ext == "otf" || ext == "ttc") return AssetType::Font; // D-101
+    if (ext == "ui") return AssetType::Ui;                                     // a UI document (D-104)
     return AssetType::Unknown;
 }
 

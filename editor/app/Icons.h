@@ -100,6 +100,26 @@ inline constexpr const char* kExternalLink = "\xee\x82\xb9";
 inline constexpr const char* kSave = "\xee\x85\x8d";
 inline constexpr const char* kUndo2 = "\xee\x8a\xa1";
 inline constexpr const char* kRedo2 = "\xee\x8a\xa0";
+// Game UI (polish phase 3).
+inline constexpr const char* kType = "\xee\x86\x98";
+inline constexpr const char* kTextCursorInput = "\xee\x89\xa5";
+inline constexpr const char* kMousePointerClick = "\xee\x84\xa0";
+inline constexpr const char* kRectangleHorizontal = "\xee\x8d\xb6";
+inline constexpr const char* kLayoutTemplate = "\xee\x88\x87";
+inline constexpr const char* kToggleLeft = "\xee\x86\x8b";
+inline constexpr const char* kSlidersHorizontal = "\xee\x8a\x9a";
+inline constexpr const char* kScrollText = "\xee\x91\x9f";
+inline constexpr const char* kColumns3 = "\xee\x82\x99";
+inline constexpr const char* kRows2 = "\xee\x90\xb9";
+inline constexpr const char* kGauge = "\xee\x86\xbf";
+inline constexpr const char* kAnchor = "\xee\x80\xbf";
+inline constexpr const char* kFrame = "\xee\x8a\x91";
+inline constexpr const char* kAppWindow = "\xee\x90\xa6";
+inline constexpr const char* kMonitorSmartphone = "\xee\x8e\xa2";
+inline constexpr const char* kAlignLeft = "\xee\x86\x85";
+inline constexpr const char* kAlignCenter = "\xee\x86\x82";
+inline constexpr const char* kAlignRight = "\xee\x86\x83";
+inline constexpr const char* kComponent = "\xee\x8a\xad";
 
 // First/last codepoint used, for building the icon font glyph range.
 inline constexpr unsigned kFirstCodepoint = 0xe038;

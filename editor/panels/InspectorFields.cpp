@@ -279,6 +279,12 @@ const char* iconByName(std::string_view name) {
         {"move", icons::kMove},       {"rotate-cw", icons::kRotateCw}, {"camera", icons::kCamera},
         {"circle", icons::kCircle},   {"hexagon", icons::kHexagon},   {"layers", icons::kLayers},
         {"sparkles", icons::kSparkles}, {"gamepad", icons::kGamepad}, {"user", icons::kUser},
+        {"type", icons::kType},       {"image", icons::kImage},       {"frame", icons::kFrame},
+        {"app-window", icons::kAppWindow}, {"pointer-click", icons::kMousePointerClick},
+        {"rectangle", icons::kRectangleHorizontal}, {"toggle", icons::kToggleLeft},
+        {"sliders", icons::kSlidersHorizontal}, {"text-input", icons::kTextCursorInput},
+        {"scroll", icons::kScrollText}, {"columns", icons::kColumns3}, {"rows", icons::kRows2},
+        {"gauge", icons::kGauge},     {"layout", icons::kLayoutTemplate}, {"component", icons::kComponent},
     };
     for (const auto& [n, glyph] : kIcons)
         if (n == name) return glyph;
@@ -292,6 +298,8 @@ assets::AssetType assetTypeByName(std::string_view name) {
     if (name == "Script") return assets::AssetType::Script;
     if (name == "Scene") return assets::AssetType::Scene;
     if (name == "Prefab") return assets::AssetType::Prefab;
+    if (name == "Font") return assets::AssetType::Font;
+    if (name == "Ui") return assets::AssetType::Ui;
     return assets::AssetType::Unknown;
 }
 
