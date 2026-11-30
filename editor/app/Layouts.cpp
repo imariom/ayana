@@ -131,7 +131,8 @@ const std::vector<std::string>& builtinLayoutNames() {
     return names;
 }
 
-// STYLE.md section 5: Hierarchy 260 · Inspector 320 · bottom dock 240 (Assets ~64%, Console ~36%).
+// Default (D-081): Hierarchy 236 full height · Inspector + History 314 full height · under the viewport a 216 strip
+// with FileSystem / Assets / Tile Palette (45%) and Console / Profiler (55%).
 Layout builtinLayout(const std::string& name) {
     Layout l;
     l.name = name;
@@ -165,10 +166,18 @@ Layout builtinLayout(const std::string& name) {
                      leaf({"Inspector"}));
     } else { // Default (mockup 01)
         l.name = "Default";
-        auto top = split(ImGuiAxis_X, S::First, 260.0f, leaf({"Hierarchy"}), viewport());
-        auto bottom = split(ImGuiAxis_X, S::Ratio, 0.64f, leaf({"Assets", "FileSystem", "TilePalette"}), leaf({"Console", "History", "Profiler"}));
-        root = split(ImGuiAxis_X, S::Second, 320.0f, split(ImGuiAxis_Y, S::Second, 240.0f, std::move(top), std::move(bottom)),
-                     leaf({"Inspector"}));
+        // The owner's layout (D-081): the Hierarchy and the Inspector run the full height on either side; under the
+        // viewport, the files (FileSystem first) next to the Console.
+        auto files = leaf({"FileSystem", "Assets", "TilePalette"});
+        files->selected = "FileSystem";
+        auto console = leaf({"Console", "Profiler"});
+        console->selected = "Console";
+        auto inspector = leaf({"Inspector", "History"});
+        inspector->selected = "Inspector";
+        auto center = split(ImGuiAxis_Y, S::Second, 216.0f, viewport(),
+                            split(ImGuiAxis_X, S::Ratio, 0.45f, std::move(files), std::move(console)));
+        root = split(ImGuiAxis_X, S::First, 236.0f, leaf({"Hierarchy"}),
+                     split(ImGuiAxis_X, S::Second, 314.0f, std::move(center), std::move(inspector)));
     }
     l.root = std::move(*root);
     return l;

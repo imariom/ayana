@@ -1832,3 +1832,12 @@ Import on the search row; Tile Palette (tile size −/+) after the tileset bar; 
 field and the copy button. The tab strip keeps only the tabs and the "LIVE" badge. Actions that did nothing yet
 were dropped (the Scene view's maximize and ⋮, the Inspector's ⋮). Every search box (`ui::searchField`) is now
 fully rounded.
+
+## D-081 A new Default layout (2026-11-30, the owner's layout)
+
+The built-in Default layout (also what Reset Layout applies while it is the current one) is now the owner's:
+the Hierarchy (236pt) and the Inspector with History (314pt) run the full height on the left and right; the
+viewport (Scene, Game, Animation) is in the middle with a 216pt strip under it: FileSystem / Assets / Tile Palette
+(45%, FileSystem selected) next to Console / Profiler (Console selected). The FileSystem panel is created before
+Assets, because ImGui orders a dock group's tabs by window creation. The other built-in layouts (2D, Animation,
+Scripting, Profiling) are unchanged.

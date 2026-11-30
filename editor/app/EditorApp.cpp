@@ -308,8 +308,9 @@ bool EditorApp::init() {
     m_panels.push_back(std::make_unique<PlaceholderPanel>("Animation", "Animation", icons::kPlay, "M4",
                                                          SizeLimits{{360.0f, 260.0f}, {FLT_MAX, FLT_MAX}}));
     m_panels.push_back(std::make_unique<InspectorPanel>());
-    m_panels.push_back(std::make_unique<AssetsPanel>());
+    // FileSystem before Assets: ImGui orders a dock group's tabs by window creation (the Default layout, D-081).
     m_panels.push_back(std::make_unique<FileSystemPanel>());
+    m_panels.push_back(std::make_unique<AssetsPanel>());
     m_panels.push_back(std::make_unique<TilePalettePanel>());
     m_panels.push_back(std::make_unique<ConsolePanel>());
     m_consolePanel = static_cast<ConsolePanel*>(m_panels.back().get());

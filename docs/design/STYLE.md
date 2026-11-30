@@ -202,17 +202,17 @@ rounder than 6px.
 
 ```
 ┌ Top bar (40px): [●●●|logo menus] logo Project / Scene ▾ [3D|2D]   [▶ Play][❚❚][▶|] │ [● target ▾][⚒]   [Search ⌘K][◧][⬓][◨](AY)[– □ ×] ┐
-│ ┌Hierarchy┐ ┌Scene · Game · Animation · + ────────────┐ ┌Inspector──────┐ │
-│ │         │ │                                          │ │               │ │
-│ │         │ │            viewport                      │ │  (full height)│ │
-│ └─────────┘ └──────────────────────────────────────────┘ │               │ │
-│ ┌Assets──────────────────────────┐ ┌Console · Profiler─┐ │               │ │
-│ └────────────────────────────────┘ └───────────────────┘ └───────────────┘ │
+│ ┌Hierarchy┐ ┌Scene · Game · Animation · + ────────────┐ ┌Inspector · History┐ │
+│ │         │ │                                          │ │                   │ │
+│ │  (full  │ │            viewport                      │ │   (full height)   │ │
+│ │ height) │ └──────────────────────────────────────────┘ │                   │ │
+│ │         │ ┌FileSystem · Assets · Tile┐ ┌Console · Prof┐ │                   │ │
+│ └─────────┘ └──────────────────────────┘ └──────────────┘ └───────────────────┘ │
 └ Status bar: ● Ready · Compiling shaders ▬▬ · Git · Memory · Version         ┘
 ```
 
-Default sizes: Hierarchy 260px · Inspector 320px · bottom dock 240px (Assets ≈ 64%,
-Console ≈ 36%).
+Default layout (D-081): Hierarchy 236px and Inspector + History 314px, both full height; under the viewport a
+216px strip with FileSystem / Assets / Tile Palette (≈ 45%, FileSystem selected) and Console / Profiler (≈ 55%).
 
 **Top bar** (mockups `docs/design/mockups/topbar`, "Compact top bar"). One 40px row on `bg.window` with a
 1px `border.panel` hairline below it; controls 28px tall, 12.5px text.
