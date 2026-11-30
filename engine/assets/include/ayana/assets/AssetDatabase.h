@@ -15,6 +15,8 @@ namespace ayana::assets {
 enum class AssetType : u8 { Folder, Texture, Model, Script, Audio, Scene, Prefab, Shader, Font, Ui, Unknown };
 
 const char* toString(AssetType type);
+// Prefabs and UI documents (D-104): object trees placed in scenes as linked instances.
+inline bool isPrefabLike(AssetType t) { return t == AssetType::Prefab || t == AssetType::Ui; }
 // Classifies a file extension (".png", "png", ".LUA", ...).
 AssetType typeFromExtension(std::string_view extension);
 

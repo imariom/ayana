@@ -2194,3 +2194,15 @@ editor limits what they cost.
   collection's first face. The new file is named after the family and style, `Assets/Fonts/AvenirNext-DemiBold.ttf`.
 * **Copying the file and setting the font are one undo step.** A project without fonts gets an "Add Inter" button.
 * The Pixel filter in the mockup isn't there: fonts don't record it.
+
+## D-104 UI documents (2026-11-30, polish 3.4)
+
+* **A UI document (`.ui`) is a prefab whose root is a canvas.** It's a scene file holding one tree, so it's saved,
+  loaded, placed, overridden, applied, reverted and updated by the prefab code (D-037) with no code of its own.
+  `assets::isPrefabLike` lets every place that handled prefabs take documents too.
+* **The canvas is the document's root**, not a component pointing at a document: placing a document in a scene
+  makes a canvas; several placed documents are stacked by their canvases' order (a HUD under a pause menu).
+* **Documents nest:** a document placed inside another is an element there, because a canvas under UI is laid out
+  by its rect. New documents' roots are stretched over their parent, so a nested one fills where it's put.
+* **Where they come from:** Assets > New UI Document (in a `UI` folder of its own when made from a canvas), and
+  the Hierarchy's "Save as UI Document" on a canvas, which is Create Prefab for canvases.

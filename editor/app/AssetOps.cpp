@@ -3,6 +3,7 @@
 
 #include "EditorApp.h"
 
+#include <ayana/scene/Ui.h>
 #include <ayana/core/Log.h>
 #include <ayana/scene/SceneFile.h>
 
@@ -180,6 +181,20 @@ void EditorApp::installAssetOps() {
         return {};
     };
 
+    // A UI document (D-104): a canvas root, opened in the UI Designer.
+    ops.newUi = [this](const std::string& folder) -> std::string {
+        if (!m_assets.isOpen()) return "no project";
+        const fs::path p = uniquePath(m_assets.absolutePath(folder), "New UI", ".ui");
+        const scene::Scene s = scene::makeUiDocument(p.stem().string());
+        std::string error;
+        if (!scene::saveSceneFile(s, p, &error, &m_assets, &m_prefabs)) return error;
+        m_commands.beginCommand("New UI Document " + p.filename().string());
+        m_commands.recordCreated(p);
+        log::info("Created {}", relativeTo(m_assets.root(), p));
+        applyAssetChanges(m_assets.refresh());
+        return {};
+    };
+
     ops.newScript = [this](const std::string& folder) -> std::string {
         (void)folder; // scripts go to Scripts/ (createScriptAsset)
         return createScriptAsset("NewScript").empty() ? "couldn't create the script" : "";
@@ -245,7 +260,7 @@ void EditorApp::openFile(const std::string& absolutePath) {
     const fs::path file = absolutePath;
     std::string ext = file.extension().string();
     for (char& ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-    if ((ext == ".scene" || ext == ".prefab") && m_assets.isOpen()) {
+    if ((ext == ".scene" || ext == ".prefab" || ext == ".ui") && m_assets.isOpen()) {
         std::error_code ec;
         const fs::path rel = fs::relative(file, m_assets.root(), ec);
         if (!ec && !rel.empty() && *rel.begin() != "..") {

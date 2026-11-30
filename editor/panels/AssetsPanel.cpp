@@ -330,7 +330,7 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
         if (a.type == AssetType::Folder) {
             m_folder = a.path;
             m_search[0] = 0;
-        } else if ((a.type == AssetType::Scene || a.type == AssetType::Prefab) && ctx.openSceneAsset) {
+        } else if ((a.type == AssetType::Scene || assets::isPrefabLike(a.type)) && ctx.openSceneAsset) {
             ctx.openSceneAsset(a.path);
         } else if (a.type == AssetType::Audio && ctx.audio) {
             // Preview: double-click plays, double-click again stops.
@@ -475,6 +475,7 @@ void AssetsPanel::draw(EditorContext& ctx) {
         ui::beginPopupContextWindow("##folderCtx", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
         if (ui::menuItem("New Folder")) report(ctx.assetOps.newFolder(m_folder));
         if (ui::menuItem("New Scene")) report(ctx.assetOps.newScene(m_folder));
+        if (ui::menuItem("New UI Document") && ctx.assetOps.newUi) report(ctx.assetOps.newUi(m_folder));
         if (ui::menuItem("New Lua Script")) report(ctx.assetOps.newScript(m_folder));
         if (ui::menuItem("New C# Script") && ctx.createCSharpScript && ctx.createCSharpScript("NewScript", m_folder).empty())
             report("couldn't create the script");
@@ -508,9 +509,10 @@ void AssetsPanel::itemContextMenu(EditorContext& ctx, const assets::AssetInfo& a
     if (!ui::beginPopupContextItem("##assetCtx")) return;
     m_selected = a.path;
     if (a.type == assets::AssetType::Scene && ui::menuItem("Open Scene") && ctx.openSceneAsset) ctx.openSceneAsset(a.path);
-    if (a.type == assets::AssetType::Prefab) {
-        if (ui::menuItem("Open Prefab") && ctx.openSceneAsset) ctx.openSceneAsset(a.path); // edited like a scene
-        if (ui::menuItem("Instantiate", nullptr, false, !ctx.playing)) ctx.commands->instantiatePrefab(a.path);
+    if (assets::isPrefabLike(a.type)) {
+        const bool ui = a.type == assets::AssetType::Ui;
+        if (ui::menuItem(ui ? "Open in UI Designer" : "Open Prefab") && ctx.openSceneAsset) ctx.openSceneAsset(a.path); // edited like a scene
+        if (ui::menuItem(ui ? "Add to Scene" : "Instantiate", nullptr, false, !ctx.playing)) ctx.commands->instantiatePrefab(a.path);
     }
     if (a.type == assets::AssetType::Folder && ui::menuItem("Open")) m_folder = a.path;
     if (a.type != assets::AssetType::Folder && ui::menuItem("Open in Default App")) ctx.assetOps.openExternally(a.path);

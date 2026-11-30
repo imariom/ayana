@@ -248,7 +248,7 @@ void HierarchyPanel::rowInteractions(EditorContext& ctx, scene::EntityId id, int
                 const math::vec3 at = math::transformPoint(s.worldMatrix(id), {0, 0, 0});
                 m_pending = [&cmd, path, id, at] { cmd.createModel(path, id, at); };
                 m_collapsed.erase(id);
-            } else if (a && a->type == assets::AssetType::Prefab) {
+            } else if (a && assets::isPrefabLike(a->type)) {
                 const math::vec3 at = math::transformPoint(s.worldMatrix(id), {0, 0, 0});
                 m_pending = [&cmd, path, id, at] { cmd.instantiatePrefab(path, id, at); };
                 m_collapsed.erase(id);
@@ -300,7 +300,8 @@ void HierarchyPanel::contextMenu(EditorContext& ctx, scene::EntityId id) {
     ui::menuSeparator();
     // Prefabs (D-037).
     const bool instance = onEntity && scene::instanceRoot(*ctx.scene, id) != scene::kNoEntity;
-    if (ui::menuItem("Create Prefab", nullptr, false, onEntity && !ctx.playing))
+    const bool canvas = onEntity && ctx.scene->has<scene::UiCanvas>(id);
+    if (ui::menuItem(canvas ? "Save as UI Document" : "Create Prefab", nullptr, false, onEntity && !ctx.playing))
         m_pending = [&cmd, id] {
             if (const std::string error = cmd.createPrefab(id); !error.empty()) log::error("Create Prefab: {}", error);
         };
@@ -480,7 +481,7 @@ void HierarchyPanel::draw(EditorContext& ctx) {
                     m_pending = [&cmd, path] { cmd.createAudioSource(path); };
                 else if (a && a->type == assets::AssetType::Model)
                     m_pending = [&cmd, path] { cmd.createModel(path); };
-                else if (a && a->type == assets::AssetType::Prefab)
+                else if (a && assets::isPrefabLike(a->type))
                     m_pending = [&cmd, path] { cmd.instantiatePrefab(path); };
             }
             ImGui::EndDragDropTarget();

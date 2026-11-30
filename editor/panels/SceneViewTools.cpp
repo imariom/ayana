@@ -770,7 +770,7 @@ void SceneViewPanel::handleDrop(EditorContext& ctx, ImVec2 min, ImVec2 max) {
             ctx.commands->createAudioSource(path);
         } else if (a && a->type == assets::AssetType::Model) {
             ctx.commands->createModel(path, scene::kNoEntity, at);
-        } else if (a && a->type == assets::AssetType::Prefab) {
+        } else if (a && assets::isPrefabLike(a->type)) {
             ctx.commands->instantiatePrefab(path, scene::kNoEntity, at);
         } else if (a) {
             log::info("{} files can't be placed in a scene", assets::toString(a->type));

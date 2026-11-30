@@ -211,7 +211,7 @@ std::vector<PaletteEntry> EditorApp::paletteEntries(std::string_view query, int 
             pe.iconColor = assetTypeColor(a->type);
             if (a->type == assets::AssetType::Script) pe.tileText = a->extension == "cs" ? "C#" : "LUA";
             const std::string path = a->path;
-            const bool opens = a->type == assets::AssetType::Scene || a->type == assets::AssetType::Prefab;
+            const bool opens = a->type == assets::AssetType::Scene || assets::isPrefabLike(a->type);
             pe.run = [this, path, opens] {
                 if (opens) {
                     openScene(m_assets.absolutePath(path).string());

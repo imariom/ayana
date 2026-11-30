@@ -204,6 +204,23 @@ vec4 layoutRect(const UiRect& r, vec4 parent) {
     return out;
 }
 
+void makeUiRoot(Scene& scene, EntityId root) {
+    if (!scene.has<UiCanvas>(root)) scene.set<UiCanvas>(root);
+    if (!scene.has<UiRect>(root)) {
+        UiRect r;
+        r.anchorMin = {0.0f, 0.0f};
+        r.anchorMax = {1.0f, 1.0f};
+        r.size = {0.0f, 0.0f};
+        scene.set(root, r);
+    }
+}
+
+Scene makeUiDocument(std::string_view name) {
+    Scene s{std::string(name)};
+    makeUiRoot(s, s.create(std::string(name)));
+    return s;
+}
+
 void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::TextureCache* textures,
               render::FontCache* fonts) {
     if (screen.x <= 0.0f || screen.y <= 0.0f) return;

@@ -5,11 +5,13 @@
 // game. Coordinates are canvas units with the origin at the top-left and y down; a canvas unit is one pixel at
 // the canvas's resolution.
 
+#include "ayana/ecs/Entity.h"
 #include "ayana/math/Math.h"
 #include "ayana/reflect/Annotations.h"
 #include "ayana/render/Font.h"
 
 #include <string>
+#include <string_view>
 
 namespace ayana::render {
 struct RenderWorld;
@@ -20,6 +22,7 @@ class FontCache;
 namespace ayana::scene {
 
 class Scene;
+using EntityId = ecs::Entity;
 
 AYANA_ENUM()
 enum class UiScaleMode : u8 {
@@ -128,6 +131,11 @@ struct UiText {
 // fonts are optional: without them images draw as plain rectangles and text isn't drawn.
 void updateUi(Scene& scene, math::vec2 screen, render::RenderWorld* out = nullptr,
               render::TextureCache* textures = nullptr, render::FontCache* fonts = nullptr);
+
+// A new UI document (D-104): one root with a UI Canvas, stretched over whatever holds it, so it works on its own
+// (a canvas) and inside another document (an element).
+Scene makeUiDocument(std::string_view name);
+void makeUiRoot(Scene& scene, EntityId root); // gives an object the root's components
 
 // The rectangle an element gets inside its parent's (x, y, width, height). Exposed for tests and the designer.
 math::vec4 layoutRect(const UiRect& r, math::vec4 parent);

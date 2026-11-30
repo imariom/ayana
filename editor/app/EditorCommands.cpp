@@ -344,12 +344,16 @@ std::string EditorCommands::createPrefab(EntityId root) {
     if (!s.exists(root) || !m_ctx.assets || !m_ctx.assets->isOpen()) return "no project";
     namespace fs = std::filesystem;
     std::error_code ec;
-    fs::create_directories(m_ctx.assets->absolutePath("Prefabs"), ec);
-    std::string base = s.name(root).empty() ? std::string("Prefab") : s.name(root);
+    // A canvas becomes a UI document (D-104), anything else a prefab.
+    const bool ui = s.has<scene::UiCanvas>(root);
+    const std::string folder = ui ? "UI" : "Prefabs", ext = ui ? ".ui" : ".prefab";
+    fs::create_directories(m_ctx.assets->absolutePath(folder), ec);
+    std::string base = s.name(root).empty() ? std::string(ui ? "UI" : "Prefab") : s.name(root);
     std::erase_if(base, [](char c) { return std::string_view("/\\:*?\"<>|").find(c) != std::string_view::npos; });
-    std::string path = "Prefabs/" + base + ".prefab";
-    for (int i = 1; fs::exists(m_ctx.assets->absolutePath(path)); ++i) path = std::format("Prefabs/{} {}.prefab", base, i);
-    beginCommand("Create Prefab " + path.substr(8));
+    std::string path = folder + "/" + base + ext;
+    for (int i = 1; fs::exists(m_ctx.assets->absolutePath(path)); ++i) path = std::format("{}/{} {}{}", folder, base, i, ext);
+    if (ui) scene::makeUiRoot(s, root);
+    beginCommand((ui ? "Create UI Document " : "Create Prefab ") + path.substr(folder.size() + 1));
     const scene::Scene prefab = scene::makePrefab(s, root, path);
     std::string error;
     if (!scene::saveSceneFile(prefab, m_ctx.assets->absolutePath(path), &error, m_ctx.assets, m_ctx.prefabs)) {

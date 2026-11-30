@@ -222,6 +222,7 @@ struct EditorContext {
         std::function<std::string(const std::string& path)> remove;  // Trash where available
         std::function<std::string(const std::string& folder)> newFolder;
         std::function<std::string(const std::string& folder)> newScene;
+        std::function<std::string(const std::string& folder)> newUi; // a UI document (D-104)
         std::function<std::string(const std::string& folder)> newScript;
         std::function<void(const std::string& path)> reimport;      // "" = everything
         std::function<void()> refresh;

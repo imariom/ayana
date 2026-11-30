@@ -145,6 +145,7 @@ struct Project {
     Project() {
         dir = std::filesystem::temp_directory_path() / ("ayana-ui-test-" + std::to_string(std::random_device{}()));
         std::filesystem::create_directories(dir / "Fonts");
+        std::filesystem::create_directories(dir / "UI");
         std::filesystem::copy_file(std::string(AYANA_SOURCE_DIR) + "/editor/assets/fonts/Inter-Regular.ttf",
                                    dir / "Fonts" / "Inter-Regular.ttf");
         REQUIRE(db.open(dir));
@@ -232,4 +233,84 @@ TEST_CASE("ui: scripts change text, images and visibility like any component") {
     // Laid out already: a script can read where an element is.
     updateUi(s, {1920, 1080});
     CHECK(lua.execute("scene.find('Score').UiRect.rect.z").text == "100");
+}
+
+#include <ayana/scene/Prefab.h>
+#include <ayana/scene/SceneFile.h>
+
+TEST_CASE("ui: documents are placed like prefabs, keep overrides, follow changes, and nest") {
+    registerReflection();
+    Project p;
+    const auto save = [&](const Scene& s, const char* path) {
+        std::string error;
+        REQUIRE_MESSAGE(saveSceneFile(s, p.db.absolutePath(path), &error, &p.db), error);
+        p.db.refresh();
+    };
+    // A button document, and a menu document holding two of them.
+    Scene button = makeUiDocument("Button");
+    const EntityId buttonRoot = button.roots().front();
+    CHECK(button.has<UiCanvas>(buttonRoot));
+    const EntityId label = button.create("Label", buttonRoot);
+    button.set(label, rect({0, 0}, {1, 1}, {.5f, .5f}, {0, 0}, {0, 0}));
+    UiText caption;
+    caption.text = "Button";
+    caption.size = 24;
+    button.set(label, caption);
+    save(button, "UI/Button.ui");
+    CHECK((p.db.find("UI/Button.ui")->type == assets::AssetType::Ui));
+    CHECK(assets::isPrefabLike(assets::AssetType::Ui));
+
+    PrefabLibrary lib(&p.db);
+    Scene menu = makeUiDocument("Menu");
+    const EntityId menuRoot = menu.roots().front();
+    for (const char* name : {"Play", "Quit"}) {
+        const EntityId b = instantiatePrefab(menu, *lib.get("UI/Button.ui"), "UI/Button.ui", menuRoot);
+        menu.info(b).name = name;
+        // Inside another document the root is an element: placed by its rect, here 300 x 60 at the top-left.
+        *menu.get<UiRect>(b) = rect({0, 0}, {0, 0}, {0, 0}, {0, name[0] == 'P' ? 0.0f : 80.0f}, {300, 60});
+    }
+    save(menu, "UI/Menu.ui");
+
+    // The menu in a level; the Quit button's text overridden there.
+    Scene level("Level");
+    const EntityId placed = instantiatePrefab(level, *lib.get("UI/Menu.ui"), "UI/Menu.ui", kNoEntity);
+    REQUIRE(placed != kNoEntity);
+    EntityId quitLabel = kNoEntity;
+    for (const EntityId e : level.all())
+        if (level.name(e) == "Label" && level.name(level.parent(e)) == "Quit") quitLabel = e;
+    REQUIRE(quitLabel != kNoEntity);
+    level.get<UiText>(quitLabel)->text = "Leave";
+    const Guid quitGuid = level.guid(quitLabel);
+    std::string error;
+    const std::string text = writeScene(level, &p.db, &lib);
+    CHECK(text.find("prefab @") != std::string::npos); // saved as the document plus overrides
+
+    // The document changes: the label's size follows everywhere, the overridden text stays.
+    Scene changed = *lib.get("UI/Button.ui");
+    for (const EntityId e : changed.all())
+        if (UiText* t = changed.get<UiText>(e)) t->size = 30;
+    save(changed, "UI/Button.ui");
+    lib.forget("UI/Button.ui");
+    lib.forget("UI/Menu.ui");
+    std::optional<Scene> again = readScene(text, &error, &p.db, nullptr, &lib);
+    REQUIRE_MESSAGE(again, error);
+    const EntityId quitAgain = again->find(quitGuid);
+    REQUIRE(quitAgain != kNoEntity);
+    CHECK(again->get<UiText>(quitAgain)->text == "Leave");
+    CHECK(again->get<UiText>(quitAgain)->size == 30);
+    usize labels = 0;
+    for (const EntityId e : again->all())
+        if (const UiText* t = again->get<UiText>(e)) {
+            ++labels;
+            CHECK(t->size == 30);
+        }
+    CHECK(labels == 2);
+
+    // Layout: the placed menu is a canvas; the nested buttons are elements.
+    render::RenderWorld world;
+    updateUi(*again, {1920, 1080}, &world);
+    const EntityId quitButton = again->parent(quitAgain);
+    CHECK(near(again->get<UiRect>(quitButton)->rect, {0, 80, 300, 60}));
+    CHECK(near(again->get<UiRect>(quitAgain)->rect, {0, 80, 300, 60}));
+    CHECK(near(again->get<UiRect>(again->find(again->guid(placed)))->rect, {0, 0, 1920, 1080}));
 }

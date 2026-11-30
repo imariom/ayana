@@ -367,7 +367,7 @@ int EditorApp::run() {
         // scenes save their instances against them.
         if (!m_assets.isOpen()) return 1;
         int failures = 0, upgraded = 0;
-        for (const assets::AssetType type : {assets::AssetType::Prefab, assets::AssetType::Scene}) {
+        for (const assets::AssetType type : {assets::AssetType::Prefab, assets::AssetType::Ui, assets::AssetType::Scene}) {
             std::vector<std::string> paths; // saving rescans nothing, but keep the list apart from the database
             for (const assets::AssetInfo* a : m_assets.all())
                 if (a->type == type) paths.push_back(a->path);
@@ -558,7 +558,7 @@ void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& change
     // A prefab changed (saved from Open Prefab, applied, or edited outside): its instances follow,
     // except where they override it (D-037). The library still has the previous version cached.
     for (const assets::AssetChange& c : changes) {
-        if (c.type != assets::AssetType::Prefab) continue;
+        if (!assets::isPrefabLike(c.type)) continue; // UI documents too (D-104)
         if (c.kind == assets::AssetChange::Kind::Moved) m_prefabs.forget(c.from);
         if (c.kind != assets::AssetChange::Kind::Modified) continue;
         if (m_commands.takeRestored(m_assets.absolutePath(c.path))) {

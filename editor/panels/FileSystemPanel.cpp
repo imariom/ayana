@@ -91,6 +91,8 @@ FileSystemPanel::FileIcon FileSystemPanel::iconFor(const std::string& name) {
     // Ayana's own formats, matching the Assets panel.
     if (ext == "scene") return {icons::kCuboid, nullptr, c.iconFolderScene.u32()};
     if (ext == "prefab") return {icons::kPackage, nullptr, c.accentText.u32()};
+    if (ext == "ui") return {icons::kLayoutTemplate, nullptr, c.accentText.u32()};
+    if (ext == "ttf" || ext == "otf" || ext == "ttc") return {icons::kType, nullptr, c.iconDefault.u32()};
     if (ext == "ayana") return {icons::kCog, nullptr, c.accentText.u32()};
     if (ext == "slang" || ext == "hlsl" || ext == "glsl" || ext == "metal" || ext == "wgsl")
         return {icons::kSparkles, nullptr, c.iconCpp.u32()};
