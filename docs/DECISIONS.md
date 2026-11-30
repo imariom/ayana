@@ -1808,3 +1808,9 @@ small metrics scope so other panels can opt in the same way.
 
 Since D-069 every tab has its own ×, so the × at the right of the Console, Assets, FileSystem and Tile Palette
 headers only repeated it. It's removed; the header keeps the panel's own actions (view toggles, refresh, ⋮, maximize).
+
+## D-078 Compact Hierarchy and Assets panels (2026-11-30, the owner's change)
+
+The Hierarchy and Assets panels draw with the same compact metrics as the Inspector (D-076): 22px rows, 12px
+text, a 24px search field, 14px tree indents, and 68px asset tiles (84 before) with their name and type
+captions placed from the font sizes.

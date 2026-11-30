@@ -199,6 +199,8 @@ ThemeMetrics compactMetrics() {
     m.checkboxSize = 14.0f;
     m.iconSize = 13.0f;
     m.iconButton = 22.0f;
+    m.assetTile = 68.0f;
+    m.treeIndent = 14.0f;
     return m;
 }
 

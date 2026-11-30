@@ -143,7 +143,7 @@ const Theme& theme();
 const ThemeColors& colors();
 const ThemeMetrics& metrics();
 // A panel can draw with other metrics (the compact Inspector, D-076): metrics() returns them until the scope ends.
-ThemeMetrics compactMetrics(); // VS Code-like density: 22px inputs, 12px text
+ThemeMetrics compactMetrics(); // VS Code-like density: 22px inputs and rows, 12px text, 68px asset tiles
 class ScopedMetrics {
 public:
     explicit ScopedMetrics(const ThemeMetrics& m);

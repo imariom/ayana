@@ -116,7 +116,7 @@ bool tile(const char* id, float tileSize, bool selected, const std::string& name
           const std::function<void(ImDrawList*, ImVec2, ImVec2)>& thumb, bool& doubleClicked) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
-    const float tileH = tileSize + 36.0f;
+    const float tileH = tileSize + m.fontUi + m.fontCaption + 12.0f;
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const bool clicked = ImGui::InvisibleButton(id, {tileSize, tileH});
     doubleClicked = ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
@@ -138,7 +138,7 @@ bool tile(const char* id, float tileSize, bool selected, const std::string& name
     ui::drawText(dl, fonts().regular, m.fontUi, {IM_ROUND(p.x + ImMax(0.0f, (tileSize - ns.x) * 0.5f)), p.y + tileSize + 3.0f},
                  selected ? c.textOnSelected.u32() : c.textPrimary.u32(), name);
     const ImVec2 cs = ui::textSize(fonts().medium, m.fontCaption - 1.0f, caption);
-    ui::drawText(dl, fonts().medium, m.fontCaption - 1.0f, {IM_ROUND(p.x + (tileSize - cs.x) * 0.5f), p.y + tileSize + 19.0f},
+    ui::drawText(dl, fonts().medium, m.fontCaption - 1.0f, {IM_ROUND(p.x + (tileSize - cs.x) * 0.5f), p.y + tileSize + 5.0f + m.fontUi},
                  c.textFaint.u32(), caption);
     dl->PopClipRect();
     return clicked;
@@ -422,7 +422,19 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
     }
 }
 
+// Compact, VS Code-like metrics like the Inspector's (D-076, D-078).
 void AssetsPanel::draw(EditorContext& ctx) {
+    const ScopedMetrics compact(compactMetrics());
+    const ThemeMetrics& m = metrics();
+    ImGui::PushFont(fonts().regular, m.fontUi);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {7.0f, (m.inputHeight - m.fontUi) * 0.5f});
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {6.0f, 4.0f});
+    drawContent(ctx);
+    ImGui::PopStyleVar(2);
+    ImGui::PopFont();
+}
+
+void AssetsPanel::drawContent(EditorContext& ctx) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     ImDrawList* dl = ImGui::GetWindowDrawList();

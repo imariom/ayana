@@ -295,7 +295,8 @@ Tag/Layer dropdowns in one row; prefab strip (`bg.tab.active`, "Open" link,
 "Apply" button). Components are collapsible sections with a chevron, enable
 checkbox, icon, language badge for scripts (C#, LUA, C++), and a ⋮ menu. Transform
 uses colored X/Y/Z labels before each field. Ends with the dashed "Add Component". Compact, VS Code-like density
-(D-076): 22px inputs, 26px component headers, 12px text and 11px mono numbers, 14px checkboxes, 4px between rows.
+(D-076): 22px inputs, 26px component headers, 12px text and 11px mono numbers, 14px checkboxes, 4px between rows. The Hierarchy and
+Assets panels use the same density (D-078): 22px rows, 14px indents, 68px asset tiles.
 
 **Asset tile.** 84px thumbnail (radius 6, `border.control`), name below, file type in
 small caps (`text.faint`). Selected: `bg.selected` + 2px accent outline. Scripts

@@ -14,6 +14,7 @@ class AssetsPanel final : public Panel {
 public:
     AssetsPanel();
     void draw(EditorContext& ctx) override;
+    void drawContent(EditorContext& ctx);
     std::vector<HeaderAction> headerActions() const override;
     void onHeaderAction(EditorContext& ctx, int index) override;
     SizeLimits sizeLimits() const override { return {{340.0f, 150.0f}, {FLT_MAX, 640.0f}}; }
