@@ -337,3 +337,119 @@ public class Crash : Behaviour
     csharp.detach();
     lua.shutdown();
 }
+
+TEST_CASE("C# scripts: faults are reported, not fatal (async, constructors, threads, spawning, bad numbers)") {
+    LogCapture log;
+    scene::registerReflection();
+    const fs::path project = fs::path(AYANA_TEST_PROJECTS) / "CSharpSafety";
+    fs::remove_all(project);
+    write(project / "Assets" / "Scripts" / "Faults.cs", R"(using Ayana;
+using System;
+using System.Numerics;
+using System.Threading.Tasks;
+
+public class AsyncBoom : Behaviour
+{
+    public override async void OnStart()
+    {
+        await Task.Yield();
+        Engine.Print($"after await on {Name}");
+        throw new InvalidOperationException("async boom");
+    }
+}
+
+public class ThrowsAtOnce : Behaviour
+{
+    public override async void OnStart() => throw new InvalidOperationException("at once boom");
+}
+
+public class CtorBoom : Behaviour
+{
+    public CtorBoom() { throw new InvalidOperationException("ctor boom"); }
+}
+
+public class StaticBoom : Behaviour
+{
+    static StaticBoom() { throw new InvalidOperationException("static boom"); }
+}
+
+public class OtherThread : Behaviour
+{
+    public override void OnStart()
+    {
+        Task.Run(() => Entity.Name = "from another thread").ContinueWith(_ => { }).Wait();
+    }
+}
+
+public class NotANumber : Behaviour
+{
+    public override void OnUpdate(float dt) => Position = new Vector3(0f / 0f, 0, 0);
+}
+
+public class Spawns : Behaviour
+{
+    public override void OnStart() { if (Scene.Find("Template") is Entity t) Scene.Spawn(t); }
+}
+
+public class Fine : Behaviour
+{
+    public override void OnUpdate(float dt) => Entity.Rotation += 90 * dt;
+}
+)");
+    const dotnet::BuildResult build = dotnet::buildGame(project, AYANA_MANAGED_DIR);
+    REQUIRE_MESSAGE(build.ok, build.output);
+    dotnet::Host host;
+    std::string error;
+    REQUIRE_MESSAGE(host.start(AYANA_MANAGED_DIR, error), error);
+    dotnet::CSharpScripts csharp(host);
+    REQUIRE_MESSAGE(csharp.loadGame(dotnet::gameAssembly(project), error), error);
+
+    scene::Scene s{"Main"};
+    const auto add = [&s](const char* name, const char* cls) {
+        const scene::EntityId id = s.create(name);
+        s.set(id, scene::CSharpScript{cls, true, {}});
+        return id;
+    };
+    for (const char* cls : {"AsyncBoom", "ThrowsAtOnce", "CtorBoom", "StaticBoom", "OtherThread", "NotANumber", "Spawns"})
+        add(cls, cls);
+    const scene::EntityId templ = add("Template", "Spawns");
+    s.info(templ).active = false;
+    const scene::EntityId fine = add("Fine", "Fine");
+
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, [](const std::string&) { return std::nullopt; });
+    REQUIRE_MESSAGE(csharp.attach(lua, error), error);
+    lua.startScripts();
+    for (int i = 0; i < 4; ++i) lua.update(0.25f);
+
+    // Each is an error with its cause; where there's a line of game code, it points there.
+    const auto errorAbout = [&log](const char* text) -> const LogEntry* {
+        const LogEntry* e = log.find(text);
+        CAPTURE(text);
+        REQUIRE(e);
+        CHECK((e->level == LogLevel::Error));
+        return e;
+    };
+    CHECK(log.find("after await on AsyncBoom")); // await continues on the game's thread, where the engine works
+    for (const char* text : {"async boom", "at once boom", "ctor boom", "static boom"}) {
+        const LogEntry* e = errorAbout(text);
+        REQUIRE(e->diagnostic);
+        CHECK(e->diagnostic->file.find("Faults.cs") != std::string::npos);
+        CHECK(e->diagnostic->line > 0);
+    }
+    errorAbout("another thread");
+    // Errors from engine calls point at the game's line, not into the engine's generated code.
+    for (const char* text : {"not a finite number", "spawn: stopped"}) {
+        const LogEntry* e = errorAbout(text);
+        REQUIRE(e->diagnostic);
+        CHECK(e->diagnostic->file.find("Faults.cs") != std::string::npos);
+        CHECK(e->diagnostic->line > 0);
+    }
+    CHECK(s.name(s.find(s.guid(fine))) == "Fine");
+    CHECK(s.size() < 80);
+    CHECK(std::isfinite(s.transform(fine).rotation.z));
+    CHECK(std::abs(scripting::api::entity_rotation(lua.context(), fine) - 90.0f) < 0.01f);
+    csharp.detach();
+    lua.shutdown();
+}
+

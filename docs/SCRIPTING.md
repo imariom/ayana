@@ -190,6 +190,28 @@ end
 * Objects with an **Audio Source** component (clip, volume, pitch, loop, play on start) start playing
   when Play starts if "Play on Start" is set; destroying the object stops its sound.
 
+## When something goes wrong (D-092)
+
+* **A script error** is reported once with its file and line, and that script pauses (Lua: until its file
+  changes; C#: until the scripts are rebuilt). The game carries on.
+* **Values that aren't finite numbers** (NaN or infinity, usually from a division by zero) are refused by
+  `position`, `local_position`, `rotation`, `scale`, `velocity`, `apply_impulse`, `physics.raycast` and
+  `scene.spawn`, as a script error.
+* **Colliders with no size** (scale 0, a zero or negative size or radius) and values that aren't numbers never
+  stop the game: physics clamps or skips them and names the object in a warning.
+* **Runaway spawning** stops with an error: more than 32 spawns inside one another (a spawned script that spawns
+  from its start, and so on), or more than 1,000 spawns made by starting scripts in one frame.
+* **C# `await`** continues on the game's thread, at the start of a following update, so the engine can be used
+  after it, and an exception there (including in `async void`) is an ordinary script error. What's still waiting
+  when Play stops or code reloads never runs. `Task.Delay` counts real time, so don't use it in headless
+  playtests; count `dt` instead.
+* **Other threads** (`Task.Run`, `new Thread`) can compute, but can't call the engine: that raises an error. An
+  unhandled exception on a thread you start yourself still ends the process.
+* **Constructors:** if a script's constructor or static constructor throws, the error points at that line and the
+  object runs without the script.
+* **What can't be caught:** an endless loop or endless recursion in C# freezes or ends the process, and so can a
+  bad pointer in a C++ module. Lua's endless loops stop after 1 s.
+
 ## Debugging (C# and C++)
 
 * **Run > Attach Debugger (F5)** writes `.vscode/launch.json` in the project with the editor's process id and

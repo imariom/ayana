@@ -283,8 +283,11 @@ void Scene::setWorldPose2D(EntityId id, vec2 position, float angle) {
     const mat4 parentWorld = par != kNoEntity ? worldMatrix(par) : mat4::identity();
     const float worldZ = worldMatrix(id).cols[3].z;
     const mat4 invParent = inverse(parentWorld);
+    const vec3 local = transformPoint(invParent, {position.x, position.y, worldZ});
+    // A parent scaled to zero can't be inverted: leave the object where it is.
+    if (!std::isfinite(local.x) || !std::isfinite(local.y) || !std::isfinite(local.z)) return;
     Transform& t = transform(id);
-    t.position = transformPoint(invParent, {position.x, position.y, worldZ});
+    t.position = local;
     // Parent rotation around z (2D): subtract it.
     const float parentAngle = std::atan2(parentWorld.cols[0].y, parentWorld.cols[0].x);
     t.rotation = quat::fromAxisAngle({0.0f, 0.0f, 1.0f}, angle - parentAngle);

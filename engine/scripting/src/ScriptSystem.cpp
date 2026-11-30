@@ -252,8 +252,30 @@ struct ScriptSystem::Impl final : api::Host {
 
     // --- Spawn / destroy ------------------------------------------------------------
 
+    // Scripts on a spawned copy start inside the spawn, so a script that spawns from on_start another that does
+    // the same never ends. Both limits are far above what a game needs.
+    static constexpr int kMaxSpawnDepth = 32;
+    static constexpr int kMaxNestedSpawnsPerFrame = 1000;
+    int spawnDepth = 0;
+    int nestedSpawns = 0; // spawns made while another spawn was starting scripts, this frame
+
     EntityId spawnCopy(EntityId templ, std::optional<math::vec3> position) {
         if (!scene->exists(templ)) return kNoEntity;
+        if (spawnDepth > 0) ++nestedSpawns;
+        if (spawnDepth >= kMaxSpawnDepth || nestedSpawns > kMaxNestedSpawnsPerFrame) {
+            ctx.fail(std::format("spawn: stopped after {}. Is a script that spawns when it starts spawning an "
+                                 "object whose script spawns again?",
+                                 spawnDepth >= kMaxSpawnDepth
+                                     ? std::format("{} spawns inside one another", kMaxSpawnDepth)
+                                     : std::format("{} spawns from starting scripts in one frame",
+                                                   kMaxNestedSpawnsPerFrame)));
+            return kNoEntity;
+        }
+        ++spawnDepth;
+        const struct Leave {
+            int& depth;
+            ~Leave() { --depth; }
+        } leave{spawnDepth};
         const EntityId parent = scene->parent(templ);
         const std::string name = scene->name(templ);
         const EntityId root = scene->instantiate(scene->subtree(templ), parent);
@@ -790,6 +812,7 @@ void ScriptSystem::startScripts() {
 
 void ScriptSystem::update(float dt) {
     if (!initialized()) return;
+    m->nestedSpawns = 0;
     const usize count = m->instances.size();
     for (usize i = 0; i < count && i < m->instances.size(); ++i) {
         Instance& inst = *m->instances[i];

@@ -14,6 +14,7 @@
 #include <chrono>
 #include <cmath>
 #include <format>
+#include <initializer_list>
 
 namespace ayana::scripting::api {
 
@@ -27,6 +28,17 @@ bool alive(Context& ctx, EntityId e) {
     ctx.fail("the entity was destroyed");
     return false;
 }
+
+// NaN and infinity (a division by zero, usually) are refused where a script writes them.
+bool finite(Context& ctx, std::string_view what, std::initializer_list<float> values) {
+    for (const float v : values)
+        if (!std::isfinite(v)) {
+            ctx.fail(std::format("{}: a value is not a finite number (NaN or infinity; a division by zero?)", what));
+            return false;
+        }
+    return true;
+}
+bool finite(Context& ctx, std::string_view what, math::vec3 v) { return finite(ctx, what, {v.x, v.y, v.z}); }
 
 float worldAngle(const math::mat4& w) { return std::atan2(w.cols[0].y, w.cols[0].x); }
 
@@ -111,6 +123,7 @@ math::vec3 entity_position(Context& ctx, EntityId e) {
     return {w.cols[3].x, w.cols[3].y, w.cols[3].z};
 }
 void entity_set_position(Context& ctx, EntityId e, math::vec3 position) {
+    if (!finite(ctx, "position", position)) return;
     if (!alive(ctx, e)) return;
     scene::Scene& s = *ctx.scene;
     const EntityId parent = s.parent(e);
@@ -123,6 +136,7 @@ math::vec3 entity_local_position(Context& ctx, EntityId e) {
     return alive(ctx, e) ? ctx.scene->transform(e).position : math::vec3{};
 }
 void entity_set_local_position(Context& ctx, EntityId e, math::vec3 position) {
+    if (!finite(ctx, "local position", position)) return;
     if (!alive(ctx, e)) return;
     ctx.scene->transform(e).position = position;
     syncBody(ctx, e);
@@ -132,6 +146,7 @@ float entity_rotation(Context& ctx, EntityId e) {
     return alive(ctx, e) ? math::degrees(worldAngle(ctx.scene->worldMatrix(e))) : 0.0f;
 }
 void entity_set_rotation(Context& ctx, EntityId e, float degrees) {
+    if (!finite(ctx, "rotation", {degrees})) return;
     if (!alive(ctx, e)) return;
     const math::mat4 w = ctx.scene->worldMatrix(e);
     ctx.scene->setWorldPose2D(e, {w.cols[3].x, w.cols[3].y}, math::radians(degrees));
@@ -140,6 +155,7 @@ void entity_set_rotation(Context& ctx, EntityId e, float degrees) {
 
 math::vec3 entity_scale(Context& ctx, EntityId e) { return alive(ctx, e) ? ctx.scene->transform(e).scale : math::vec3{}; }
 void entity_set_scale(Context& ctx, EntityId e, math::vec3 scale) {
+    if (!finite(ctx, "scale", scale)) return;
     if (alive(ctx, e)) ctx.scene->transform(e).scale = scale;
 }
 
@@ -151,6 +167,7 @@ math::vec3 entity_velocity(Context& ctx, EntityId e) {
     return {v.x, v.y, 0.0f};
 }
 void entity_set_velocity(Context& ctx, EntityId e, math::vec3 velocity) {
+    if (!finite(ctx, "velocity", velocity)) return;
     if (!alive(ctx, e)) return;
     const physics::BodyId* body = bodyOf(ctx, e);
     if (!body)
@@ -177,6 +194,7 @@ std::optional<EntityId> entity_parent(Context& ctx, EntityId e) {
 // --- Entity: methods ---------------------------------------------------------------------------------------
 
 void entity_apply_impulse(Context& ctx, EntityId e, math::vec3 impulse) {
+    if (!finite(ctx, "apply_impulse", impulse)) return;
     if (!alive(ctx, e)) return;
     const physics::BodyId* body = bodyOf(ctx, e);
     if (!body) return ctx.fail(std::format("apply_impulse: '{}' has no Rigidbody 2D", ctx.scene->name(e)));
@@ -292,6 +310,7 @@ std::vector<EntityId> scene_find_all(Context& ctx, std::string_view tag) {
 }
 
 std::optional<EntityId> scene_spawn(Context& ctx, EntityId templ, std::optional<math::vec3> at) {
+    if (at && !finite(ctx, "spawn", *at)) return std::nullopt;
     if (!alive(ctx, templ) || !ctx.host) return std::nullopt;
     return some(ctx.host->spawn(templ, at));
 }
@@ -342,6 +361,7 @@ float input_axis(Context& ctx, std::string_view axis) {
 // --- physics -----------------------------------------------------------------------------------------------
 
 std::optional<RaycastHit> physics_raycast(Context& ctx, math::vec3 from, math::vec3 to) {
+    if (!finite(ctx, "physics.raycast", from) || !finite(ctx, "physics.raycast", to)) return std::nullopt;
     if (!ctx.physics || !ctx.physics->world()) return std::nullopt;
     const auto hit = ctx.physics->world()->raycast({from.x, from.y}, {to.x, to.y});
     if (!hit) return std::nullopt;

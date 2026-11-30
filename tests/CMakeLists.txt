@@ -34,13 +34,15 @@ add_test(NAME manifest
 
 # Renderer CPU-side tests (only where the renderer is built).
 if(TARGET ayana_render)
-    target_sources(ayana_tests PRIVATE test_render2d.cpp test_tilemap.cpp test_scene.cpp test_scripting.cpp test_capi.cpp test_particles.cpp)
+    target_sources(ayana_tests PRIVATE test_render2d.cpp test_tilemap.cpp test_scene.cpp test_scripting.cpp test_capi.cpp test_particles.cpp test_script_safety.cpp)
     target_include_directories(ayana_tests PRIVATE ${AYANA_BINDINGS_DIR}/cpp/include)
     target_link_libraries(ayana_tests PRIVATE ayana::render ayana::scene ayana::scripting)
     add_test(NAME render2d COMMAND ayana_tests --source-file=*test_render2d.cpp)
     add_test(NAME tilemap COMMAND ayana_tests --source-file=*test_tilemap.cpp)
     add_test(NAME scene COMMAND ayana_tests --source-file=*test_scene.cpp)
     add_test(NAME scripting COMMAND ayana_tests --source-file=*test_scripting.cpp)
+    add_test(NAME script_safety COMMAND ayana_tests --source-file=*test_script_safety.cpp)
+    set_tests_properties(script_safety PROPERTIES TIMEOUT 60)
     add_test(NAME particles COMMAND ayana_tests --source-file=*test_particles.cpp)
     add_test(NAME capi COMMAND ayana_tests --source-file=*test_capi.cpp)
 endif()

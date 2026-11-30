@@ -16,6 +16,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 using System.Text;
+using System.Threading;
 
 namespace Ayana.Runtime;
 
@@ -45,6 +46,9 @@ public static unsafe class GameScripts
     static Assembly? s_game;
     static readonly Dictionary<string, Type> s_classes = new();
     static readonly List<Instance> s_instances = new();
+    static GameThread? s_gameThread; // where scripts' awaits continue (GameThread.cs)
+    // Where a class's static constructor threw. .NET runs it once; later attempts rethrow without the stack.
+    static readonly Dictionary<string, (string File, int Line)> s_brokenClasses = new();
 
     // --- Loading ---------------------------------------------------------------------------------------------
 
@@ -107,7 +111,13 @@ public static unsafe class GameScripts
         {
             sb.Append("class ").Append(name).Append('\n');
             object? defaults = null;
-            try { defaults = Activator.CreateInstance(type); } catch { /* a constructor that needs the engine */ }
+            try { defaults = Activator.CreateInstance(type); }
+            catch (Exception ex)
+            {
+                // A constructor that needs the engine, or a broken one: reported when an object uses it. A static
+                // constructor only fails with its stack now, so remember where.
+                if (UserLine(Unwrap(ex)) is { } at) s_brokenClasses[name] = at;
+            }
             foreach (FieldInfo f in Properties(type))
             {
                 string? kind = KindOf(f.FieldType);
@@ -182,7 +192,7 @@ public static unsafe class GameScripts
                 Engine.Warn($"C#: no script class '{name}' (on '{new Entity(entity).Name}')");
                 return -1;
             }
-            var script = (Behaviour)Activator.CreateInstance(type)!;
+            if (Construct(type, entity) is not Behaviour script) return -1;
             script.Attach(new Entity(entity));
             var fields = new Dictionary<string, FieldInfo>();
             foreach (FieldInfo f in Properties(type)) fields[f.Name] = f;
@@ -205,6 +215,24 @@ public static unsafe class GameScripts
         }
     }
 
+    // A new script object, or null when its constructor (or the class's static one) threw: reported where it
+    // happened, not as the reflection wrapper around it.
+    static Behaviour? Construct(Type type, ulong entity)
+    {
+        SynchronizationContext? before = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(Context);
+        try { return (Behaviour)Activator.CreateInstance(type)!; }
+        catch (Exception ex)
+        {
+            ex = Unwrap(ex);
+            ReportAt(ex, type.Name, $"creating {type.Name} for '{SafeName(entity)}'; the object runs without it");
+            return null;
+        }
+        finally { SynchronizationContext.SetSynchronizationContext(before); }
+    }
+
+    static GameThread Context => s_gameThread ??= new GameThread();
+
     /// <summary>Calls OnStart on every instance that hasn't started yet (in creation order).</summary>
     [UnmanagedCallersOnly(EntryPoint = "ayana_start_all")]
     public static void StartAll()
@@ -222,6 +250,17 @@ public static unsafe class GameScripts
     [UnmanagedCallersOnly(EntryPoint = "ayana_update_all")]
     public static void UpdateAll(float dt)
     {
+        s_gameThread?.Run(static (owner, work) =>
+        {
+            if (owner is Instance inst)
+            {
+                if (!inst.Failed) Run(inst, _ => work());
+                return;
+            }
+            try { work(); }
+            catch (Exception ex) { ReportAt(ex, "script", "in code continuing after an await"); }
+        });
+        if (Api.TakeThreadViolation() is string violation) Engine.ErrorAt("", 0, violation);
         int count = s_instances.Count; // scripts spawned during the update start next frame
         for (int i = 0; i < count && i < s_instances.Count; ++i)
         {
@@ -265,11 +304,17 @@ public static unsafe class GameScripts
     [UnmanagedCallersOnly(EntryPoint = "ayana_instance_count")]
     public static int InstanceCount() => s_instances.Count;
 
-    static void DestroyAllScripts() => s_instances.Clear();
+    static void DestroyAllScripts()
+    {
+        s_instances.Clear();
+        s_gameThread?.Close(); // whatever was still waiting belongs to the game that's ending
+        s_gameThread = null;
+    }
 
     static void Unload()
     {
         s_classes.Clear();
+        s_brokenClasses.Clear();
         s_game = null;
         if (s_context != null)
         {
@@ -317,6 +362,8 @@ public static unsafe class GameScripts
             foreach (Instance inst in s_instances) saved.Add((inst, Capture(inst.Script)));
             // 3. Switch.
             s_instances.Clear();
+            s_gameThread?.Close(); // old code mustn't continue
+            s_gameThread = null;
             Unload();
             s_context = context;
             s_game = game;
@@ -332,7 +379,11 @@ public static unsafe class GameScripts
                     Engine.Warn($"C#: '{name}' is gone from the scripts; '{SafeName(old.Entity)}' runs without it until Stop");
                     continue;
                 }
-                var script = (Behaviour)Activator.CreateInstance(type)!;
+                if (Construct(type, old.Entity) is not Behaviour script)
+                {
+                    ++dropped;
+                    continue;
+                }
                 script.Attach(new Entity(old.Entity));
                 Restore(script, fields);
                 s_instances.Add(new Instance { Script = script, Entity = old.Entity, Started = old.Started });
@@ -428,29 +479,67 @@ public static unsafe class GameScripts
     // Runs a callback; an exception is reported where it happened and pauses that script.
     static void Run(Instance inst, Action<Behaviour> callback)
     {
+        GameThread context = Context;
+        SynchronizationContext? before = SynchronizationContext.Current;
+        object? owner = context.Owner;
+        SynchronizationContext.SetSynchronizationContext(context);
+        context.Owner = inst;
         try { callback(inst.Script); }
         catch (Exception ex)
         {
             inst.Failed = true;
-            ReportAt(ex, inst);
+            string cls = inst.Script.GetType().Name;
+            ReportAt(ex, cls, $"in {cls} on '{SafeName(inst.Entity)}'; paused until the scripts are rebuilt");
+        }
+        finally
+        {
+            context.Owner = owner;
+            SynchronizationContext.SetSynchronizationContext(before);
         }
     }
 
-    static void ReportAt(Exception ex, Instance inst)
+    static Exception Unwrap(Exception ex)
     {
-        string what = $"{ex.GetType().Name}: {ex.Message} (in {inst.Script.GetType().Name} on '{SafeName(inst.Entity)}'; " +
-                      "paused until the scripts are rebuilt)";
+        while (ex is TargetInvocationException or TypeInitializationException && ex.InnerException != null)
+            ex = ex.InnerException;
+        return ex;
+    }
+
+    // The first stack frame in the game's own code with a source line (from its .pdb). Engine calls throw from
+    // inside Ayana.Engine, whose generated source is no place to send anyone.
+    static (string File, int Line)? UserLine(Exception ex)
+    {
+        foreach (StackFrame frame in new StackTrace(ex, true).GetFrames())
+        {
+            string? file = frame.GetFileName();
+            if (string.IsNullOrEmpty(file)) continue;
+            string? assembly = DiagnosticMethodInfo.Create(frame)?.DeclaringAssemblyName;
+            if (assembly != null && (assembly.StartsWith("Ayana.Engine", StringComparison.Ordinal) ||
+                                     assembly.StartsWith("Ayana.Runtime", StringComparison.Ordinal)))
+                continue;
+            return (file, frame.GetFileLineNumber());
+        }
+        // An exception from a static constructor arrives with its stack only as text:
+        // "   at Boom..cctor() in /path/Faults.cs:line 28".
+        foreach (string text in (ex.StackTrace ?? "").Split('\n'))
+        {
+            if (text.Contains("at Ayana.", StringComparison.Ordinal)) continue;
+            int start = text.IndexOf(") in ", StringComparison.Ordinal);
+            int end = text.LastIndexOf(":line ", StringComparison.Ordinal);
+            if (start >= 0 && end > start && int.TryParse(text[(end + 6)..].Trim(), out int line))
+                return (text[(start + 5)..end], line);
+        }
+        return null;
+    }
+
+    static void ReportAt(Exception ex, string scriptClass, string where)
+    {
+        string what = $"{ex.GetType().Name}: {ex.Message} ({where})";
         try
         {
-            // The first stack frame with a source file (the game code, from its .pdb).
-            foreach (StackFrame frame in new StackTrace(ex, true).GetFrames())
-            {
-                string? file = frame.GetFileName();
-                if (string.IsNullOrEmpty(file)) continue;
-                Engine.ErrorAt(file, frame.GetFileLineNumber(), what);
-                return;
-            }
-            Engine.ErrorAt(inst.Script.GetType().Name + ".cs", 0, what);
+            (string File, int Line) at = UserLine(ex)
+                ?? (s_brokenClasses.TryGetValue(scriptClass, out var broken) ? broken : (scriptClass + ".cs", 0));
+            Engine.ErrorAt(at.File, at.Line, what);
         }
         catch (Exception) { Host.Report(ex); }
     }

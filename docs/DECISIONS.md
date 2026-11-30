@@ -1974,3 +1974,23 @@ view's Lit menu. A saved layout naming a removed preset falls back to Default.
   Accept only changes the card. It says so on screen. This respects D-043 to D-046: editor-only, nothing silent.
 * **Fixed on the way:** only a hand-kept list of `--debug-*` flags counted as automated runs, so `--debug-live`
   wrote to the user's recent projects. Now every `--debug-*` flag does.
+
+## D-092 A game's mistakes must not take the process down (2026-11-30, polish phase 2.1)
+
+Scripting's break-it pass ([milestones/scripting-design.md](milestones/scripting-design.md)) found ordinary
+mistakes that crashed or froze the engine, and so the editor with unsaved work. Each now has a test.
+
+* **The Box2D wrapper (`World2D`) accepts any value:** sizes are clamped to a tiny minimum, non-finite values are
+  ignored or replaced. It's the one door to Box2D, whose assertions end the process. `PhysicsSystem2D` warns,
+  naming the object, and skips objects whose transform isn't finite. A parent scaled to zero no longer writes NaN
+  into its children.
+* **The script API refuses non-finite numbers** with an error at the script's line. Component fields written
+  directly aren't checked; physics' own guard covers them.
+* **Spawn limits:** 32 nested, and 1,000 nested spawns a frame. Far above real use.
+* **C# runs under a per-Play `SynchronizationContext`** that runs continuations at the start of the next update
+  and drops them when the scripts go. The generated bridge checks the thread on every engine call.
+* **Errors point at the game's code:** engine and runtime frames are skipped (before, an error from an engine
+  call pointed into generated source). A static constructor's line is read from the textual stack, the only place
+  .NET keeps it.
+* **Still fatal:** C# endless loops and stack overflows, and C++ memory errors. Step 2.2's recovery copy limits
+  the damage.

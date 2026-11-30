@@ -43,6 +43,24 @@ void addCollider(physics::World2D& world, physics::BodyId body, const Collider2D
     }
 }
 
+bool finite(vec2 v) { return std::isfinite(v.x) && std::isfinite(v.y); }
+
+// What's wrong with a collider's size, or null. The physics world clamps it to something tiny; this names it.
+const char* sizeProblem(const Collider2D& c, vec2 scale) {
+    constexpr float kTiny = 0.01f;
+    const auto usable = [](float v) { return std::isfinite(v) && v >= kTiny; };
+    if (!finite(c.offset)) return "its collider's offset isn't a number";
+    if (c.shape == ColliderShape2D::Circle) {
+        if (!std::isfinite(c.radius) || c.radius <= 0.0f) return "its circle collider's radius isn't above zero";
+        if (!usable(c.radius * std::max(std::abs(scale.x), std::abs(scale.y))))
+            return "its circle collider has no size (check the object's scale)";
+        return nullptr;
+    }
+    if (!usable(std::abs(c.size.x * scale.x)) || !usable(std::abs(c.size.y * scale.y)))
+        return "its collider has no size (check the collider's size and the object's scale)";
+    return nullptr;
+}
+
 } // namespace
 
 void PhysicsSystem2D::start(Scene& scene, vec2 gravity, const physics::LayerMasks& layers) {
@@ -65,6 +83,12 @@ void PhysicsSystem2D::addEntity(Scene& scene, EntityId id) {
     const vec2 pos{w.cols[3].x, w.cols[3].y};
     const float angle = std::atan2(w.cols[0].y, w.cols[0].x);
     const vec2 scale{length(w.cols[0].xyz()), length(w.cols[1].xyz())};
+    if (!finite(pos) || !std::isfinite(angle) || !finite(scale)) {
+        if (collider || rb || tilemap)
+            log::warn("Physics: '{}' has a position, rotation or scale that isn't a number, so it gets no physics",
+                      scene.name(id));
+        return;
+    }
     const u64 user = id.bits(); // never 0: generations start at 1
     std::vector<physics::BodyId>& list = m_bodies[id];
     const physics::ShapeDef layerDef = layerShape(m_layers, scene.info(id).layer);
@@ -72,6 +96,9 @@ void PhysicsSystem2D::addEntity(Scene& scene, EntityId id) {
     // Disabled components count as absent (a disabled body with a collider is static).
     const bool hasCollider = collider && collider->enabled;
     const bool hasBody = rb && rb->enabled;
+    if (hasCollider)
+        if (const char* problem = sizeProblem(*collider, scale))
+            log::warn("Physics: '{}': {}", scene.name(id), problem);
     if (hasCollider || hasBody) {
         physics::BodyDef def;
         def.position = pos;
