@@ -2269,3 +2269,23 @@ editor limits what they cost.
   are made, so a menu that just appeared can take them.
 * **`AYANA_BEHAVIOUR` takes properties and methods in any order.** The C protocol gained an optional
   `ayana_call`; modules built before it run, without UI calls.
+
+## D-109 Progress bars, toggles and sliders (2026-11-30, polish 3.9)
+
+* **Toggle and Slider are behaviours on a UI Button.** The button on the same element gives them hover, press,
+  focus, navigation and their look (Tint or Images), so there's one focus system. Create > UI makes them complete:
+  a Toggle is a row with a Box, a Checkmark and a Label; a Slider and a Progress Bar a track with a Fill (and a
+  Handle).
+* **Values show through other elements, worked out each frame, never written to them.** A Fill that is a Filled
+  image is cut to the fraction; any other fill is shortened along the direction, so a Sliced bar keeps its ends.
+  A Handle is centred on the value. An off toggle's Checkmark is hidden with what it holds (not drawn, not hit).
+  The scene keeps what the user set, so the designer, undo and saving see no changes they didn't make.
+* **Toggles** flip on a click, Enter or the south button. Toggles with the same **Group** object are radio
+  buttons: turning one on turns the others off, and clicking the one that's on keeps it on.
+* **Sliders** follow the pointer while pressed (even off the track), and the arrows along their direction step
+  them while focused (Step; 0 is a tenth of the range, 1 with Whole Numbers). The arrows across still move the
+  focus. Min above Max is allowed (a reversed range).
+* **On Value Changed** names a target and method like On Click (D-108), with the same signature: the handler
+  reads the value from the sender (`sender.UiSlider.value`, `sender.UiToggle.isOn`). It runs when the user
+  changes the value, not when a script sets it. A toggle's click also runs its button's On Click, first.
+* The UI Designer's add chips become one **Add** menu when they don't fit beside the zoom controls.

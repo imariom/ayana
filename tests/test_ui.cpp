@@ -685,3 +685,240 @@ TEST_CASE("ui: a click calls the On Click method on the target's Lua scripts") {
     CHECK(lua.execute("game.state.self").text == "Self");
     CHECK(lua.scriptVariableJson(menu, "clicks").text == "1");
 }
+
+namespace {
+UiImage plain(UiImageMode mode = UiImageMode::Simple) {
+    UiImage i;
+    i.mode = mode;
+    return i;
+}
+} // namespace
+
+TEST_CASE("ui: a progress bar's fill shows the value: shortened, or cut when Filled") {
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const EntityId bar = s.create("Bar", canvas);
+    s.set(bar, rect({0, 0}, {0, 0}, {0, 0}, {100, 100}, {400, 20}));
+    s.set(bar, plain());
+    const EntityId fill = s.create("Fill", bar);
+    s.set(fill, rect({0, 0}, {1, 1}, {.5f, .5f}, {0, 0}, {0, 0}));
+    s.set(fill, plain());
+    UiProgressBar pb;
+    pb.value = 25.0f;
+    pb.min = 0.0f;
+    pb.max = 100.0f;
+    pb.fill = fill;
+    s.set(bar, pb);
+
+    updateUi(s, {800, 600});
+    CHECK(near(s.get<UiRect>(fill)->rect, {100, 100, 100, 20}));
+    s.get<UiProgressBar>(bar)->direction = UiFillDirection::RightToLeft;
+    updateUi(s, {800, 600});
+    CHECK(near(s.get<UiRect>(fill)->rect, {400, 100, 100, 20}));
+    s.get<UiProgressBar>(bar)->value = 150.0f; // clamped
+    updateUi(s, {800, 600});
+    CHECK(near(s.get<UiRect>(fill)->rect, {100, 100, 400, 20}));
+
+    // A Filled image keeps its rectangle and is cut when drawn.
+    s.get<UiProgressBar>(bar)->value = 50.0f;
+    s.get<UiProgressBar>(bar)->direction = UiFillDirection::LeftToRight;
+    s.get<UiImage>(fill)->mode = UiImageMode::Filled;
+    s.get<UiImage>(fill)->fill = 1.0f;
+    render::RenderWorld world;
+    updateUi(s, {800, 600}, &world);
+    CHECK(near(s.get<UiRect>(fill)->rect, {100, 100, 400, 20}));
+    REQUIRE(world.ui.size() == 2);
+    CHECK(near(world.ui[1].rect, {100, 100, 200, 20}));
+    CHECK(s.get<UiImage>(fill)->fill == 1.0f); // the scene isn't changed
+}
+
+TEST_CASE("ui: toggles flip on click, hide their checkmark when off, and radio groups keep one on") {
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const auto makeToggle = [&](const char* name, float y, bool on, EntityId group) {
+        const EntityId t = s.create(name, canvas);
+        s.set(t, rect({0, 0}, {0, 0}, {0, 0}, {0, y}, {100, 40}));
+        s.set(t, plain());
+        s.set<UiButton>(t);
+        const EntityId check = s.create("Check", t);
+        s.set(check, rect({0, 0}, {1, 1}, {.5f, .5f}, {0, 0}, {-10, -10}));
+        s.set(check, plain());
+        const EntityId dot = s.create("Dot", check); // hidden with it
+        s.set(dot, rect({0, 0}, {1, 1}, {.5f, .5f}, {0, 0}, {-10, -10}));
+        s.set(dot, plain());
+        UiToggle tg;
+        tg.isOn = on;
+        tg.checkmark = check;
+        tg.group = group;
+        s.set(t, tg);
+        return std::pair{t, dot};
+    };
+    const auto [box, dot] = makeToggle("Box", 0, true, EntityId{});
+    const auto click = [&](vec2 p) {
+        updateUiInput(s, at(p, true, true, false));
+        return updateUiInput(s, at(p, false, false, true));
+    };
+
+    updateUi(s, {800, 600});
+    CHECK(std::ranges::count(uiDrawOrder(s), dot) == 1);
+    UiFrame f = click({50, 20});
+    CHECK_FALSE(s.get<UiToggle>(box)->isOn);
+    REQUIRE(f.events.size() == 2);
+    CHECK(f.events[0].kind == UiEvent::Kind::Click);
+    CHECK(f.events[1].kind == UiEvent::Kind::ValueChanged);
+    CHECK(f.events[1].element == box);
+    CHECK(hiddenByToggle(s, dot));
+    CHECK(std::ranges::count(uiDrawOrder(s), dot) == 0);
+    render::RenderWorld world;
+    updateUi(s, {800, 600}, &world);
+    CHECK(world.ui.size() == 1); // the box only
+    click({50, 20});
+    CHECK(s.get<UiToggle>(box)->isOn);
+
+    // Radio buttons.
+    const EntityId group = s.create("Difficulty", canvas);
+    const auto [easy, easyDot] = makeToggle("Easy", 100, true, group);
+    const auto [hard, hardDot] = makeToggle("Hard", 150, false, group);
+    updateUi(s, {800, 600});
+    f = click({50, 170});
+    CHECK(s.get<UiToggle>(hard)->isOn);
+    CHECK_FALSE(s.get<UiToggle>(easy)->isOn);
+    CHECK(f.events.size() == 3); // Click, then both changed
+    f = click({50, 170}); // already on: stays on
+    CHECK(s.get<UiToggle>(hard)->isOn);
+    CHECK(f.events.size() == 1);
+    // Enter on a focused toggle flips it too.
+    UiInput tab = keys(false, false, false, false, true);
+    updateUiInput(s, tab);
+    const EntityId focused = focusedButton(s);
+    const bool was = s.get<UiToggle>(focused)->isOn;
+    updateUiInput(s, keys(false, false, false, false, false, true));
+    CHECK(s.get<UiToggle>(focused)->isOn != was);
+    (void)easyDot;
+    (void)hardDot;
+}
+
+TEST_CASE("ui: sliders follow the pointer, step with the arrows, round, and move their handle") {
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const EntityId slider = s.create("Volume", canvas);
+    s.set(slider, rect({0, 0}, {0, 0}, {0, 0}, {100, 100}, {400, 20}));
+    s.set(slider, plain());
+    s.set<UiButton>(slider);
+    const EntityId fill = s.create("Fill", slider);
+    s.set(fill, rect({0, 0}, {1, 1}, {.5f, .5f}, {0, 0}, {0, 0}));
+    s.set(fill, plain());
+    const EntityId handle = s.create("Handle", slider);
+    s.set(handle, rect({0, .5f}, {0, .5f}, {0, .5f}, {0, 0}, {20, 30}));
+    s.set(handle, plain());
+    UiSlider sl;
+    sl.value = 0.0f;
+    sl.fill = fill;
+    sl.handle = handle;
+    s.set(slider, sl);
+    const EntityId below = s.create("Below", canvas);
+    s.set(below, rect({0, 0}, {0, 0}, {0, 0}, {100, 200}, {400, 40}));
+    s.set<UiButton>(below);
+
+    updateUi(s, {800, 600});
+    CHECK(near(s.get<UiRect>(handle)->rect, {90, 95, 20, 30}));
+    // Press at a quarter (on the handle's side of the track), drag to three quarters, then past the end.
+    UiFrame f = updateUiInput(s, at({200, 110}, true, true, false));
+    CHECK(s.get<UiSlider>(slider)->value == doctest::Approx(0.25f));
+    REQUIRE(f.events.size() == 1);
+    CHECK(f.events[0].kind == UiEvent::Kind::ValueChanged);
+    updateUiInput(s, at({400, 150}, true, false, false)); // off the track: it still follows
+    CHECK(s.get<UiSlider>(slider)->value == doctest::Approx(0.75f));
+    f = updateUiInput(s, at({400, 150}, true, false, false));
+    CHECK(f.events.empty()); // no change, no event
+    updateUiInput(s, at({900, 110}, true, false, false));
+    CHECK(s.get<UiSlider>(slider)->value == doctest::Approx(1.0f));
+    updateUiInput(s, at({900, 110}, false, false, true));
+    updateUiInput(s, at({200, 110}, false, false, false)); // released: hovering doesn't move it
+    CHECK(s.get<UiSlider>(slider)->value == doctest::Approx(1.0f));
+    updateUi(s, {800, 600});
+    CHECK(near(s.get<UiRect>(fill)->rect, {100, 100, 400, 20}));
+    CHECK(near(s.get<UiRect>(handle)->rect, {490, 95, 20, 30}));
+
+    // Focused: Left and Right step it (a tenth), Down still moves the focus.
+    updateUiInput(s, keys(false, false, false, false, true)); // Tab: the slider
+    REQUIRE(focusedButton(s) == slider);
+    f = updateUiInput(s, keys(false, false, true, false));
+    CHECK(s.get<UiSlider>(slider)->value == doctest::Approx(0.9f));
+    CHECK(f.events.size() == 1);
+    CHECK(focusedButton(s) == slider);
+    updateUiInput(s, keys(false, false, false, true));
+    updateUiInput(s, keys(false, false, false, true)); // at the end already
+    CHECK(s.get<UiSlider>(slider)->value == doctest::Approx(1.0f));
+    updateUiInput(s, keys(false, true, false, false));
+    CHECK(focusedButton(s) == below);
+
+    // Whole numbers.
+    UiSlider& w = *s.get<UiSlider>(slider);
+    w.min = 0.0f;
+    w.max = 10.0f;
+    w.wholeNumbers = true;
+    updateUiInput(s, at({100 + 400 * 0.33f, 110}, true, true, false));
+    CHECK(s.get<UiSlider>(slider)->value == 3.0f);
+    updateUiInput(s, at({100, 110}, false, false, true));
+    CHECK(sliderClamp(w, 7.6f) == 8.0f);
+    CHECK(sliderClamp(w, -2.0f) == 0.0f);
+
+    // Vertical, bottom to top: the bottom is Min; Up steps it up.
+    w.direction = UiFillDirection::BottomToTop;
+    CHECK(sliderValueAt(w, {0, 0, 20, 400}, {10, 400}) == 0.0f);
+    CHECK(sliderValueAt(w, {0, 0, 20, 400}, {10, 100}) == 8.0f);
+    w.value = 5.0f;
+    updateUiInput(s, keys(false, false, false, false, true));
+    REQUIRE(focusedButton(s) == slider);
+    updateUiInput(s, keys(true, false, false, false));
+    CHECK(s.get<UiSlider>(slider)->value == 6.0f);
+}
+
+TEST_CASE("ui: On Value Changed calls the target's scripts, which read the new value") {
+    registerReflection();
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const EntityId slider = s.create("Volume", canvas);
+    s.set(slider, rect({0, 0}, {0, 0}, {0, 0}, {0, 0}, {100, 20}));
+    s.set<UiButton>(slider);
+    UiSlider sl;
+    sl.value = 0.0f;
+    sl.onValueChanged.method = "volume_changed";
+    s.set(slider, sl);
+    const EntityId toggle = s.create("Music", canvas);
+    s.set(toggle, rect({0, 0}, {0, 0}, {0, 0}, {0, 100}, {100, 40}));
+    s.set<UiButton>(toggle);
+    UiToggle tg;
+    tg.onValueChanged = {slider, "music_changed"};
+    s.set(toggle, tg);
+    addScript(s, slider, ScriptLanguage::Lua, "settings.lua");
+
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, [](const std::string&) -> std::optional<std::string> {
+        return "function volume_changed(self, sender) game.state.volume = sender.UiSlider.value end\n"
+               "function music_changed(self, sender) game.state.music = sender.UiToggle.isOn end";
+    });
+    lua.startScripts();
+    updateUi(s, {800, 600});
+    lua.queueUiEvents(updateUiInput(s, at({50, 10}, true, true, false)).events);
+    lua.queueUiEvents(updateUiInput(s, at({50, 10}, false, false, true)).events);
+    updateUiInput(s, at({50, 120}, true, true, false));
+    lua.queueUiEvents(updateUiInput(s, at({50, 120}, false, false, true)).events);
+    lua.update(1.0f / 60.0f);
+    lua.update(1.0f / 60.0f);
+    CHECK(lua.execute("game.state.volume").text == "0.5");
+    CHECK(lua.execute("game.state.music").text == "false");
+}

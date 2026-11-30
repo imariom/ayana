@@ -126,12 +126,16 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     case Create::UiColumn: base = "Column"; break;
     case Create::UiGrid: base = "Grid"; break;
     case Create::UiButton: base = "Button"; break;
+    case Create::UiToggle: base = "Toggle"; break;
+    case Create::UiSlider: base = "Slider"; break;
+    case Create::UiProgressBar: base = "Progress Bar"; break;
     }
     beginCommand();
     // A UI element goes under the selected element or canvas, else the scene's first canvas, else a new one.
     const bool element = what == Create::UiPanel || what == Create::UiImage || what == Create::UiText ||
                          what == Create::UiRow || what == Create::UiColumn || what == Create::UiGrid ||
-                         what == Create::UiButton;
+                         what == Create::UiButton || what == Create::UiToggle || what == Create::UiSlider ||
+                         what == Create::UiProgressBar;
     if (element && !(s.exists(parent) && (s.has<scene::UiCanvas>(parent) || s.has<scene::UiRect>(parent)))) {
         parent = kNoEntity;
         for (const EntityId c : s.all())
@@ -240,6 +244,89 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
         t.align = render::TextAlign::Center;
         t.verticalAlign = render::TextVAlign::Middle;
         s.set(label, t);
+        break;
+    }
+    case Create::UiToggle: {
+        // A checkbox with a label; the whole row takes presses (D-109).
+        scene::UiRect r;
+        r.size = {320.0f, 56.0f};
+        s.set(e, r);
+        scene::UiImage plate;
+        plate.color = {1.0f, 1.0f, 1.0f, 0.0f}; // invisible: the row is just the place to press
+        s.set(e, plate);
+        s.set<scene::UiButton>(e);
+        const EntityId box = s.create("Box", e);
+        scene::UiRect br;
+        br.anchorMin = br.anchorMax = br.pivot = {0.0f, 0.5f};
+        br.size = {40.0f, 40.0f};
+        br.position = {8.0f, 0.0f};
+        s.set(box, br);
+        scene::UiImage boxImage;
+        boxImage.color = {0.16f, 0.16f, 0.22f, 1.0f};
+        s.set(box, boxImage);
+        const EntityId check = s.create("Checkmark", box);
+        scene::UiRect cr;
+        cr.anchorMin = {0.0f, 0.0f};
+        cr.anchorMax = {1.0f, 1.0f};
+        cr.size = {-16.0f, -16.0f};
+        s.set(check, cr);
+        scene::UiImage checkImage;
+        checkImage.color = {0.55f, 0.52f, 0.98f, 1.0f};
+        s.set(check, checkImage);
+        const EntityId label = s.create("Label", e);
+        scene::UiRect lr;
+        lr.anchorMin = {0.0f, 0.0f};
+        lr.anchorMax = {1.0f, 1.0f};
+        lr.size = {-64.0f, 0.0f};
+        lr.position = {32.0f, 0.0f};
+        s.set(label, lr);
+        scene::UiText t;
+        t.text = "Toggle";
+        t.verticalAlign = render::TextVAlign::Middle;
+        s.set(label, t);
+        scene::UiToggle toggle;
+        toggle.checkmark = check;
+        s.set(e, toggle);
+        break;
+    }
+    case Create::UiSlider:
+    case Create::UiProgressBar: {
+        // A track, a fill and (a slider) a handle (D-109).
+        const bool slider = what == Create::UiSlider;
+        scene::UiRect r;
+        r.size = {400.0f, slider ? 16.0f : 28.0f};
+        s.set(e, r);
+        scene::UiImage track;
+        track.color = {0.16f, 0.16f, 0.22f, 1.0f};
+        s.set(e, track);
+        const EntityId fill = s.create("Fill", e);
+        scene::UiRect fr;
+        fr.anchorMin = {0.0f, 0.0f};
+        fr.anchorMax = {1.0f, 1.0f};
+        fr.size = {0.0f, 0.0f};
+        s.set(fill, fr);
+        scene::UiImage fillImage;
+        fillImage.color = {0.55f, 0.52f, 0.98f, 1.0f};
+        s.set(fill, fillImage);
+        if (slider) {
+            s.set<scene::UiButton>(e);
+            const EntityId handle = s.create("Handle", e);
+            scene::UiRect hr;
+            hr.anchorMin = hr.anchorMax = hr.pivot = {0.0f, 0.5f};
+            hr.size = {28.0f, 40.0f};
+            s.set(handle, hr);
+            scene::UiImage handleImage;
+            handleImage.color = {0.94f, 0.94f, 0.98f, 1.0f};
+            s.set(handle, handleImage);
+            scene::UiSlider sl;
+            sl.fill = fill;
+            sl.handle = handle;
+            s.set(e, sl);
+        } else {
+            scene::UiProgressBar bar;
+            bar.fill = fill;
+            s.set(e, bar);
+        }
         break;
     }
     case Create::UiRow:

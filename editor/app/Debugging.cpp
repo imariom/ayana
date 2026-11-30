@@ -889,6 +889,19 @@ void EditorApp::debugUiDesigner(u64 frame) {
     if (frame == 80) io.AddKeyEvent(ImGuiKey_RightArrow, true);
     if (frame == 81) io.AddKeyEvent(ImGuiKey_RightArrow, false);
     if (frame == 86) log::info("ui-designer: the right arrow: {}, selected '{}'", rect(), m_scene.name(m_ctx.selected));
+    // 3.9 (D-109): a toggle, a slider and a progress bar from Create, placed below the panel.
+    if (frame == 90) {
+        const scene::EntityId canvas = scene::canvasOf(m_scene, panel);
+        using C = EditorCommands::Create;
+        const C kinds[] = {C::UiToggle, C::UiSlider, C::UiProgressBar};
+        for (int i = 0; i < 3; ++i) {
+            const scene::EntityId e = m_commands.create(kinds[i], canvas);
+            if (scene::UiRect* r = m_scene.get<scene::UiRect>(e)) r->position = {-500.0f + 480.0f * static_cast<float>(i), 300.0f};
+            if (scene::UiSlider* sl = m_scene.get<scene::UiSlider>(e)) sl->value = 0.3f;
+            if (scene::UiProgressBar* b = m_scene.get<scene::UiProgressBar>(e)) b->value = 0.7f;
+            log::info("ui-designer: created '{}'", m_scene.name(e));
+        }
+    }
 }
 
 } // namespace ayana::editor

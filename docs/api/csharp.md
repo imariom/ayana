@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Scene](#scene)
-* [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiImage](#uiimage), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiRect](#uirect), [UiText](#uitext)
+* [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiImage](#uiimage), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiSlider](#uislider), [UiText](#uitext), [UiToggle](#uitoggle)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -103,7 +103,7 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiImage?`, `UiLayout?`, `UiNavigation?`, `UiRect?`, `UiText?`
+`AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiImage?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiSlider?`, `UiText?`, `UiToggle?`
 
 ## Audio
 
@@ -434,6 +434,18 @@ Which element the keyboard and gamepad go to from this one (D-108). None: the ne
 | `Right` | `Entity` | get, set |  |
 | `Skip` | `bool` | get, set |  |
 
+### UiProgressBar
+
+A bar that shows a value (D-109). Its Fill element shows the fraction: a Filled image is cut to it, any other is shortened to it along the direction (so a Sliced fill keeps its ends).
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Value` | `float` | get, set |  |
+| `Min` | `float` | get, set |  |
+| `Max` | `float` | get, set |  |
+| `Direction` | `UiFillDirection` | get, set |  |
+| `Fill` | `Entity` | get, set |  |
+
 ### UiRect
 
 Where an element is, relative to its parent's rectangle. Anchors and pivot are fractions of the parent (0, 0 = top-left; 1, 1 = bottom-right). With both anchors at one point, `position` is the pivot's offset from it and `size` the element's size. When the anchors are apart on an axis, the element stretches with the parent: `size` is then how much bigger (or, negative, smaller) than the anchored area it is.
@@ -445,6 +457,21 @@ Where an element is, relative to its parent's rectangle. Anchors and pivot are f
 | `Pivot` | `Vector2` | get, set |  |
 | `Position` | `Vector2` | get, set |  |
 | `Size` | `Vector2` | get, set |  |
+
+### UiSlider
+
+A value the user drags or steps (D-109), between Min and Max. The UI Button on the same element takes the presses; the arrows along its direction step it while it's focused. Fill shows the value as a Progress Bar's does, and Handle is moved to it.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Value` | `float` | get, set |  |
+| `Min` | `float` | get, set |  |
+| `Max` | `float` | get, set |  |
+| `WholeNumbers` | `bool` | get, set |  |
+| `Step` | `float` | get, set |  |
+| `Direction` | `UiFillDirection` | get, set |  |
+| `Fill` | `Entity` | get, set |  |
+| `Handle` | `Entity` | get, set |  |
 
 ### UiText
 
@@ -462,6 +489,16 @@ Where an element is, relative to its parent's rectangle. Anchors and pivot are f
 | `ShadowColor` | `Vector4` | get, set |  |
 | `ShadowOffset` | `Vector2` | get, set |  |
 | `Smooth` | `bool` | get, set |  |
+
+### UiToggle
+
+On or off (D-109): a checkbox, or a radio button with a group. Pressing it (a UI Button on the same element) flips it. Its Checkmark element shows only while it's on.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `IsOn` | `bool` | get, set |  |
+| `Checkmark` | `Entity` | get, set |  |
+| `Group` | `Entity` | get, set |  |
 
 ## Structs and enums
 

@@ -172,15 +172,60 @@ struct UiNavigation {
 };
 
 AYANA_ENUM()
+enum class UiFillDirection : u8 { LeftToRight, RightToLeft, TopToBottom, BottomToTop };
+
+// A bar that shows a value (D-109). Its Fill element shows the fraction: a Filled image is cut to it, any other
+// is shortened to it along the direction (so a Sliced fill keeps its ends).
+AYANA_COMPONENT(DisplayName = "UI Progress Bar", Category = "UI", Icon = "gauge")
+struct UiProgressBar {
+    float value = 0.5f;
+    float min = 0.0f;
+    float max = 1.0f;
+    UiFillDirection direction = UiFillDirection::LeftToRight;
+    AYANA_FIELD(Tooltip = "The element that shows the value (none: this one)")
+    ecs::Entity fill{};
+};
+
+// On or off (D-109): a checkbox, or a radio button with a group. Pressing it (a UI Button on the same element)
+// flips it. Its Checkmark element shows only while it's on.
+AYANA_COMPONENT(DisplayName = "UI Toggle", Category = "UI", Icon = "toggle")
+struct UiToggle {
+    bool isOn = true;
+    AYANA_FIELD(Tooltip = "Shown while on (with what it holds)")
+    ecs::Entity checkmark{};
+    AYANA_FIELD(Tooltip = "Toggles with the same group are radio buttons: one is on at a time")
+    ecs::Entity group{};
+    AYANA_FIELD(Tooltip = "Called on the target's scripts when the user changes it")
+    UiCall onValueChanged;
+};
+
+// A value the user drags or steps (D-109), between Min and Max. The UI Button on the same element takes the
+// presses; the arrows along its direction step it while it's focused. Fill shows the value as a Progress Bar's
+// does, and Handle is moved to it.
+AYANA_COMPONENT(DisplayName = "UI Slider", Category = "UI", Icon = "sliders")
+struct UiSlider {
+    float value = 0.5f;
+    float min = 0.0f;
+    float max = 1.0f;
+    AYANA_FIELD(Tooltip = "Only whole numbers")
+    bool wholeNumbers = false;
+    AYANA_FIELD(Min = 0, Tooltip = "How far an arrow key or the D-pad moves it (0: a tenth of the range; 1 with whole numbers)")
+    float step = 0.0f;
+    UiFillDirection direction = UiFillDirection::LeftToRight;
+    ecs::Entity fill{};
+    AYANA_FIELD(Tooltip = "Moved to the value along the slider")
+    ecs::Entity handle{};
+    AYANA_FIELD(Tooltip = "Called on the target's scripts when the user changes it")
+    UiCall onValueChanged;
+};
+
+AYANA_ENUM()
 enum class UiImageMode : u8 {
     Simple, // stretched to the rectangle
     Sliced, // 9-slice: the borders keep their size, the middle stretches
     Tiled,  // repeated at its own size
     Filled, // cut to a fraction (progress bars)
 };
-
-AYANA_ENUM()
-enum class UiFillDirection : u8 { LeftToRight, RightToLeft, TopToBottom, BottomToTop };
 
 // An image, or a plain color without one (a panel).
 AYANA_COMPONENT(DisplayName = "UI Image", Category = "UI", Icon = "image")
@@ -248,7 +293,7 @@ struct UiInput {
     bool up = false, downKey = false, left = false, right = false, next = false, previous = false, submit = false;
 };
 struct UiEvent {
-    enum class Kind : u8 { Click };
+    enum class Kind : u8 { Click, ValueChanged };
     Kind kind = Kind::Click;
     EntityId element;
 };
@@ -272,6 +317,12 @@ void consumeUiKeys(platform::InputState& input);
 UiFrame updateUiInput(Scene& scene, const UiInput& input);
 // Active elements of enabled canvases, in the order they're drawn (the last is on top).
 std::vector<EntityId> uiDrawOrder(const Scene& scene);
+// A slider's value from a point (screen pixels) on its rectangle, clamped and rounded as it says.
+float sliderValueAt(const UiSlider& s, math::vec4 screenRect, math::vec2 point);
+// Clamped and rounded as the slider says.
+float sliderClamp(const UiSlider& s, float value);
+// Whether `e` is hidden by a toggle that's off (it or something above it is the toggle's checkmark).
+bool hiddenByToggle(const Scene& scene, EntityId e);
 // The state a button shows: 0 normal, 1 hover, 2 pressed, 3 focused, 4 disabled.
 int buttonState(const UiButton& b);
 

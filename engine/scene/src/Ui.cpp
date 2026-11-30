@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace ayana::scene {
@@ -27,6 +28,65 @@ float srgbToLinear(float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 
 vec4 toLinear(vec4 c) { return {srgbToLinear(c.x), srgbToLinear(c.y), srgbToLinear(c.z), c.w}; }
 
 vec4 scaled(vec4 r, float s) { return {r.x * s, r.y * s, r.z * s, r.w * s}; }
+
+float fraction(float value, float lo, float hi) { return hi != lo ? std::clamp((value - lo) / (hi - lo), 0.0f, 1.0f) : 0.0f; }
+
+// The part of `r` a fraction `t` fills, from the direction's start.
+vec4 cut(vec4 r, float t, UiFillDirection d) {
+    switch (d) {
+    case UiFillDirection::LeftToRight: r.z *= t; break;
+    case UiFillDirection::RightToLeft: r.x += r.z * (1.0f - t); r.z *= t; break;
+    case UiFillDirection::TopToBottom: r.w *= t; break;
+    case UiFillDirection::BottomToTop: r.y += r.w * (1.0f - t); r.w *= t; break;
+    }
+    return r;
+}
+
+// Off toggles' checkmarks: hidden with what they hold.
+std::unordered_set<u64> offCheckmarks(const Scene& scene) {
+    std::unordered_set<u64> out;
+    for (const EntityId e : scene.all())
+        if (const UiToggle* t = scene.get<UiToggle>(e); t && !t->isOn && t->checkmark != ecs::Entity{}) out.insert(t->checkmark.bits());
+    return out;
+}
+
+bool hiddenBy(const Scene& scene, const std::unordered_set<u64>& off, EntityId e) {
+    if (off.empty()) return false;
+    for (EntityId at = e; at != kNoEntity && scene.exists(at); at = scene.parent(at))
+        if (off.contains(at.bits())) return true;
+    return false;
+}
+
+// What value displays do to other elements this frame (D-109): fills cut to a fraction, handles moved to one.
+struct ValueShows {
+    struct Fill {
+        float t;
+        UiFillDirection direction;
+    };
+    struct Handle {
+        EntityId slider;
+        float t;
+        UiFillDirection direction;
+    };
+    std::unordered_map<u64, Fill> fills;
+    std::unordered_map<u64, Handle> handles;
+};
+
+ValueShows valueShows(const Scene& scene) {
+    ValueShows out;
+    for (const EntityId e : scene.all()) {
+        if (const UiProgressBar* b = scene.get<UiProgressBar>(e)) {
+            const EntityId f = scene.exists(b->fill) ? b->fill : e;
+            out.fills[f.bits()] = {fraction(b->value, b->min, b->max), b->direction};
+        }
+        if (const UiSlider* sl = scene.get<UiSlider>(e)) {
+            const float t = fraction(sl->value, sl->min, sl->max);
+            if (scene.exists(sl->fill)) out.fills[sl->fill.bits()] = {t, sl->direction};
+            if (scene.exists(sl->handle) && sl->handle != e) out.handles[sl->handle.bits()] = {e, t, sl->direction};
+        }
+    }
+    return out;
+}
 
 struct Drawer {
     render::RenderWorld& out;
@@ -308,6 +368,26 @@ vec2 layoutContentSize(const UiLayout& l, const std::vector<vec2>& sizes) {
     return {content.x + l.padding.x + l.padding.z, content.y + l.padding.y + l.padding.w};
 }
 
+float sliderClamp(const UiSlider& s, float value) {
+    const float lo = std::min(s.min, s.max), hi = std::max(s.min, s.max);
+    value = std::clamp(value, lo, hi);
+    if (s.wholeNumbers) value = std::clamp(std::round(value), std::ceil(lo), std::floor(hi));
+    return value;
+}
+
+float sliderValueAt(const UiSlider& s, vec4 r, vec2 p) {
+    float t = 0.0f;
+    switch (s.direction) {
+    case UiFillDirection::LeftToRight: t = r.z > 0.0f ? (p.x - r.x) / r.z : 0.0f; break;
+    case UiFillDirection::RightToLeft: t = r.z > 0.0f ? 1.0f - (p.x - r.x) / r.z : 0.0f; break;
+    case UiFillDirection::TopToBottom: t = r.w > 0.0f ? (p.y - r.y) / r.w : 0.0f; break;
+    case UiFillDirection::BottomToTop: t = r.w > 0.0f ? 1.0f - (p.y - r.y) / r.w : 0.0f; break;
+    }
+    return sliderClamp(s, s.min + std::clamp(t, 0.0f, 1.0f) * (s.max - s.min));
+}
+
+bool hiddenByToggle(const Scene& scene, EntityId e) { return hiddenBy(scene, offCheckmarks(scene), e); }
+
 int buttonState(const UiButton& b) {
     if (!b.enabled) return 4;
     if (b.pressed && b.hovered) return 2;
@@ -317,6 +397,7 @@ int buttonState(const UiButton& b) {
 }
 
 std::vector<EntityId> uiDrawOrder(const Scene& scene) {
+    const std::unordered_set<u64> off = offCheckmarks(scene);
     std::vector<std::pair<i32, std::vector<EntityId>>> canvases;
     std::unordered_map<u64, usize> index;
     for (const EntityId e : scene.all()) {
@@ -329,7 +410,7 @@ std::vector<EntityId> uiDrawOrder(const Scene& scene) {
             canvases.push_back({cv.enabled ? cv.order : INT32_MIN, {}});
             continue;
         }
-        if (scene.isActiveInHierarchy(e) && scene.has<UiRect>(e)) canvases[index.at(c.bits())].second.push_back(e);
+        if (scene.isActiveInHierarchy(e) && scene.has<UiRect>(e) && !hiddenBy(scene, off, e)) canvases[index.at(c.bits())].second.push_back(e);
     }
     std::stable_sort(canvases.begin(), canvases.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
     std::vector<EntityId> out;
@@ -422,6 +503,20 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
     });
     out.usedPointer = (in.pressed && hit != kNoEntity) || anyPressed;
 
+    // Sliders follow the pointer while pressed (D-109).
+    std::vector<EntityId> changed;
+    if (in.pointerInside)
+        for (const EntityId e : scene.all()) {
+            UiSlider* sl = scene.get<UiSlider>(e);
+            const UiButton* b = scene.get<UiButton>(e);
+            if (!sl || !b || !b->enabled || !b->pressed) continue;
+            const float v = sliderValueAt(*sl, scene.get<UiRect>(e)->screenRect, in.pointer);
+            if (v != sl->value) {
+                sl->value = v;
+                changed.push_back(e);
+            }
+        }
+
     // Keyboard and gamepad (D-108).
     const std::vector<EntityId> list = selectables(scene, order);
     EntityId focused = kNoEntity;
@@ -468,16 +563,36 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
         // Moving.
         const UiNavigation* nav = scene.get<UiNavigation>(focused);
         EntityId to = kNoEntity;
+        bool up = in.up, down = in.downKey, left = in.left, right = in.right;
+        if (UiSlider* sl = scene.get<UiSlider>(focused); sl && scene.get<UiButton>(focused)->enabled) {
+            // The arrows along the slider step it instead of moving away.
+            int dir = 0;
+            switch (sl->direction) {
+            case UiFillDirection::LeftToRight: dir = (right ? 1 : 0) - (left ? 1 : 0); left = right = false; break;
+            case UiFillDirection::RightToLeft: dir = (left ? 1 : 0) - (right ? 1 : 0); left = right = false; break;
+            case UiFillDirection::TopToBottom: dir = (down ? 1 : 0) - (up ? 1 : 0); up = down = false; break;
+            case UiFillDirection::BottomToTop: dir = (up ? 1 : 0) - (down ? 1 : 0); up = down = false; break;
+            }
+            const float step = sl->step > 0.0f ? sl->step : sl->wholeNumbers ? 1.0f : std::abs(sl->max - sl->min) * 0.1f;
+            const float sign = sl->max >= sl->min ? 1.0f : -1.0f;
+            if (dir != 0) {
+                const float v = sliderClamp(*sl, sl->value + static_cast<float>(dir) * step * sign);
+                if (v != sl->value) {
+                    sl->value = v;
+                    changed.push_back(focused);
+                }
+            }
+        }
         const auto way = [&](bool pressed, ecs::Entity explicitTo, vec2 dir) {
             if (!pressed || to != kNoEntity) return;
             to = explicitTo != ecs::Entity{} && std::find(list.begin(), list.end(), explicitTo) != list.end()
                      ? explicitTo
                      : nearest(scene, list, focused, dir);
         };
-        way(in.up, nav ? nav->up : ecs::Entity{}, {0, -1});
-        way(in.downKey, nav ? nav->down : ecs::Entity{}, {0, 1});
-        way(in.left, nav ? nav->left : ecs::Entity{}, {-1, 0});
-        way(in.right, nav ? nav->right : ecs::Entity{}, {1, 0});
+        way(up, nav ? nav->up : ecs::Entity{}, {0, -1});
+        way(down, nav ? nav->down : ecs::Entity{}, {0, 1});
+        way(left, nav ? nav->left : ecs::Entity{}, {-1, 0});
+        way(right, nav ? nav->right : ecs::Entity{}, {1, 0});
         if (to == kNoEntity && (in.next || in.previous)) { // Tab: the next in draw order, around
             const auto at = std::find(list.begin(), list.end(), focused) - list.begin();
             const auto n = static_cast<std::ptrdiff_t>(list.size());
@@ -497,6 +612,23 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
         return std::find(all.begin(), all.end(), a) < std::find(all.begin(), all.end(), b);
     });
     for (const EntityId e : clicked) out.events.push_back({UiEvent::Kind::Click, e});
+
+    // Toggles flip when clicked; in a group, turning one on turns the others off (D-109).
+    for (const EntityId e : clicked) {
+        UiToggle* t = scene.get<UiToggle>(e);
+        if (!t) continue;
+        const bool grouped = t->group != ecs::Entity{};
+        if (grouped && t->isOn) continue; // a radio button stays on
+        t->isOn = !t->isOn;
+        changed.push_back(e);
+        if (grouped && t->isOn)
+            for (const EntityId o : all)
+                if (UiToggle* other = scene.get<UiToggle>(o); other && o != e && other->group == t->group && other->isOn) {
+                    other->isOn = false;
+                    changed.push_back(o);
+                }
+    }
+    for (const EntityId e : changed) out.events.push_back({UiEvent::Kind::ValueChanged, e});
     return out;
 }
 
@@ -610,6 +742,7 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
     std::vector<std::pair<i32, std::vector<EntityId>>> canvases; // order, its elements in Hierarchy order
     std::unordered_map<u64, usize> canvasIndex;
     std::unordered_map<u64, vec4> driven; // children placed by their parent's layout
+    const ValueShows shows = valueShows(scene);
     // The active children with a rect, and their own sizes: what a layout places.
     const auto laidOut = [&](EntityId container, std::vector<EntityId>& kids, std::vector<vec2>& sizes) {
         for (const EntityId k : scene.children(container))
@@ -664,6 +797,22 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
         } else {
             r->rect = layoutRect(*r, p.rect);
         }
+        // Value displays (D-109): a fill that isn't a Filled image is shortened; a handle goes to the value.
+        if (const auto f = shows.fills.find(e.bits()); f != shows.fills.end()) {
+            const UiImage* img = scene.get<UiImage>(e);
+            if (!img || img->mode != UiImageMode::Filled) r->rect = cut(r->rect, f->second.t, f->second.direction);
+        }
+        if (const auto h = shows.handles.find(e.bits()); h != shows.handles.end()) {
+            const auto sp = placed.find(h->second.slider.bits());
+            const vec4 sr = sp != placed.end() ? sp->second.rect : scene.get<UiRect>(h->second.slider) ? scene.get<UiRect>(h->second.slider)->rect : r->rect;
+            const float t = h->second.t;
+            switch (h->second.direction) {
+            case UiFillDirection::LeftToRight: r->rect.x = sr.x + sr.z * t - r->rect.z * 0.5f; break;
+            case UiFillDirection::RightToLeft: r->rect.x = sr.x + sr.z * (1.0f - t) - r->rect.z * 0.5f; break;
+            case UiFillDirection::TopToBottom: r->rect.y = sr.y + sr.w * t - r->rect.w * 0.5f; break;
+            case UiFillDirection::BottomToTop: r->rect.y = sr.y + sr.w * (1.0f - t) - r->rect.w * 0.5f; break;
+            }
+        }
         if (layout) {
             const std::vector<vec4> rects = layoutChildren(*layout, r->rect, sizes);
             for (usize i = 0; i < kids.size(); ++i) driven[kids[i].bits()] = rects[i];
@@ -679,13 +828,24 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
     for (usize i = 0; i < order.size(); ++i) order[i] = i;
     std::stable_sort(order.begin(), order.end(), [&](usize a, usize b) { return canvases[a].first < canvases[b].first; });
     Drawer draw{*out, textures, fonts};
+    const std::unordered_set<u64> off = offCheckmarks(scene);
     for (const usize i : order) {
         if (canvases[i].first == INT32_MIN) continue;
         for (const EntityId e : canvases[i].second) {
-            if (!scene.isActiveInHierarchy(e)) continue;
+            if (!scene.isActiveInHierarchy(e) || hiddenBy(scene, off, e)) continue;
             const Placed& p = placed.at(e.bits());
             const vec4 px = scaled(p.rect, p.scale);
-            if (const UiImage* img = scene.get<UiImage>(e); img && img->enabled) draw.image(*img, px, p.scale, scene.get<UiButton>(e));
+            if (const UiImage* img = scene.get<UiImage>(e); img && img->enabled) {
+                const auto f = shows.fills.find(e.bits());
+                if (f != shows.fills.end() && img->mode == UiImageMode::Filled) {
+                    UiImage shown = *img; // a Filled image shows the value
+                    shown.fill = f->second.t;
+                    shown.fillDirection = f->second.direction;
+                    draw.image(shown, px, p.scale, scene.get<UiButton>(e));
+                } else {
+                    draw.image(*img, px, p.scale, scene.get<UiButton>(e));
+                }
+            }
             if (const UiText* t = scene.get<UiText>(e); t && t->enabled) draw.text(*t, px, p.scale);
         }
     }

@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <tuple>
 
 namespace ayana::editor {
 
@@ -144,14 +145,18 @@ void UiDesignerPanel::toolbar(EditorContext& ctx, EntityId canvas) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const auto chip = [&](const char* id, const char* icon, const std::string& label, bool active, const char* tip) {
         const ImVec2 ts = ui::textSize(fonts().medium, m.fontUi + 0.5f, label);
-        const ImVec2 size{ts.x + (icon ? 40.0f : 22.0f), h};
+        const bool iconOnly = icon && label.empty();
+        const ImVec2 size{iconOnly ? h + 4.0f : ts.x + (icon ? 40.0f : 22.0f), h};
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const bool pressed = ImGui::InvisibleButton(id, size);
         const bool hovered = ImGui::IsItemHovered();
         dl->AddRectFilled(p, {p.x + size.x, p.y + size.y}, active ? c.bgSelected.u32() : hovered ? c.bgHover.u32() : c.bgRaised.u32(),
                           m.radiusButton);
         float x = p.x + 11.0f;
-        if (icon) {
+        if (iconOnly) {
+            ui::drawIcon(dl, icon, {p.x + size.x * 0.5f, p.y + h * 0.5f}, m.iconSize - 1.0f,
+                         active ? c.accentText.u32() : c.textSecondary.u32());
+        } else if (icon) {
             ui::drawIcon(dl, icon, {x + 7.0f, p.y + h * 0.5f}, m.iconSize - 1.0f, active ? c.accentText.u32() : c.textSecondary.u32());
             x += 20.0f;
         }
@@ -180,12 +185,29 @@ void UiDesignerPanel::toolbar(EditorContext& ctx, EntityId canvas) {
     // Add an element under the selected one (or the canvas).
     const EntityId parent = s.exists(ctx.selected) && scene::canvasOf(s, ctx.selected) == canvas ? ctx.selected : canvas;
     using C = EditorCommands::Create;
-    for (const auto& [label, what, icon] : {std::tuple{"Panel", C::UiPanel, icons::kSquare}, std::tuple{"Image", C::UiImage, icons::kImage},
-                                           std::tuple{"Text", C::UiText, icons::kType}, std::tuple{"Button", C::UiButton, icons::kMousePointerClick},
-                                           std::tuple{"Row", C::UiRow, icons::kColumns3},
-                                           std::tuple{"Column", C::UiColumn, icons::kRows2}, std::tuple{"Grid", C::UiGrid, icons::kGrid}}) {
-        const std::string id = std::string("##add") + label;
-        if (chip(id.c_str(), icon, label, false, "Add under the selected element")) ctx.commands->create(what, parent);
+    // One chip per kind; when they don't fit next to the zoom controls, one Add chip with a menu.
+    static constexpr std::tuple<const char*, EditorCommands::Create, const char*> kAdd[] = {
+        {"Panel", C::UiPanel, icons::kSquare},           {"Image", C::UiImage, icons::kImage},
+        {"Text", C::UiText, icons::kType},               {"Button", C::UiButton, icons::kMousePointerClick},
+        {"Toggle", C::UiToggle, icons::kToggleLeft},     {"Slider", C::UiSlider, icons::kSlidersHorizontal},
+        {"Progress Bar", C::UiProgressBar, icons::kGauge}, {"Row", C::UiRow, icons::kColumns3},
+        {"Column", C::UiColumn, icons::kRows2},          {"Grid", C::UiGrid, icons::kGrid},
+    };
+    float named = 0.0f;
+    for (const auto& [label, what, icon] : kAdd) named += ui::textSize(fonts().medium, m.fontUi + 0.5f, label).x + 46.0f;
+    const bool compact = ImGui::GetCursorScreenPos().x + named > ImGui::GetWindowPos().x + ImGui::GetWindowSize().x - 230.0f;
+    if (compact) {
+        if (chip("##add", icons::kPlus, "Add", false, "Add an element under the selected one")) ImGui::OpenPopup("##addMenu");
+        if (ui::beginPopup("##addMenu")) {
+            for (const auto& [label, what, icon] : kAdd)
+                if (ui::menuItem(label, nullptr, false)) ctx.commands->create(what, parent);
+            ui::endPopup();
+        }
+    } else {
+        for (const auto& [label, what, icon] : kAdd) {
+            const std::string id = std::string("##add") + label;
+            if (chip(id.c_str(), icon, label, false, "Add under the selected element")) ctx.commands->create(what, parent);
+        }
     }
     // Zoom, right-aligned.
     const float right = ImGui::GetWindowPos().x + ImGui::GetWindowSize().x - 10.0f;
