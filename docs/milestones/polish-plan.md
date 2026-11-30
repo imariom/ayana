@@ -19,6 +19,7 @@ misleading message, a crash or a stale doc. Automated checks prove as much of th
 4. **Several scripts per object:** yes, as an ordered, Unity-like list.
 5. **Game UI:** can use fonts installed on the computer and imported font files.
 6. **Effects:** include 2D shadows and reflections.
+7. **Game UI:** the UI Designer design and mockups are approved; Inter (OFL) is the default game font (D-100).
 
 ## Where it stands (audit at `dc8389e`, macOS on an Apple M1)
 
@@ -145,8 +146,8 @@ Ayana's per-language limit comes from its entity system (one component of each t
 anyone made for scripting.
 
 ## Open for the owner
-* Approval of the [UI Designer design and mockups](../design/ui-designer.md) (before phase 3).
-* May new projects include **Inter** (OFL) as the default game font? (before phase 3)
+* Nothing at the moment. (Phase 3's questions were answered on 2026-11-30: the [UI Designer
+  design](../design/ui-designer.md) is approved, and Inter is the default game font, D-100.)
 
 ## Hidden until built (bring each back with its feature)
 * **Menus:** Create Material, Find References, Shading Mode (Unlit, Wireframe), Play on Device, the whole Build

@@ -32,6 +32,8 @@ changes the build step.
 Code dependencies must be MIT, BSD, zlib or Apache-2.0. Agreed exceptions:
 * SIL OFL 1.1 for the font files required by `docs/design/STYLE.md` (Inter, JetBrains Mono, Space Grotesk).
   They are vendored in `editor/assets/fonts/` with their license texts and embedded in the editor binary.
+* SIL OFL 1.1 for **Inter as the default game font** (D-100): new projects and shipped games may carry it, always
+  with `Inter-OFL.txt` beside it.
 * ISC (equivalent to MIT) for the Lucide icon font.
 * Apache-2.0 WITH LLVM-exception for the Slang compiler, which is only a build tool.
 
@@ -2121,3 +2123,17 @@ editor limits what they cost.
     reload, without an error, because the statics they used were reset.
 * **A panel header's badge** ("LIVE VALUES") was drawn over the Assist tab during Play. It now fits the room
   after the tabs: the whole text, its first word, or a dot.
+
+## D-100 Game UI: design approved; Inter is the default game font (2026-11-30, approved by the project owner)
+
+* **The UI Designer design and its three mockups are approved** as drawn (docs/design/ui-designer.md), with the
+  five delivery stages there.
+* **Inter (SIL OFL 1.1) is the default font of game UI**, an exception to D-003 asked of the owner, who chose "the
+  best approach". The reasons: text works in a new project with no setup, it looks the same on every platform,
+  and installed system fonts mostly may not be shipped inside a game. The rules:
+  * The same Inter file the editor uses. A new project gets it in `Assets/Fonts/` with `Inter-OFL.txt`, and a
+    packaged game carries both. The license allows bundling and selling the game; it forbids selling the font
+    by itself and reusing its reserved name for a modified font. Ayana doesn't modify it.
+  * It's an asset like any other: replaceable, and removable when a project uses its own fonts.
+  * Other fonts keep the picker's rules: their embedding setting is shown, and the user confirms their right to
+    ship them.

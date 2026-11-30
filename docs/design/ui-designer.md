@@ -1,7 +1,7 @@
 # Game UI and the UI Designer: design
 
-> **Status:** mockups for the owner's approval. Nothing is built. These are drawings: the names, fonts, counts and
-> embedding setting shown in them are examples.
+> **Status:** approved by the owner (2026-11-30, D-100), with Inter as the default game font. Not built yet. The
+> mockups are drawings: the names, fonts, counts and embedding setting shown in them are examples.
 
 | Mockup | Shows |
 |---|---|
@@ -47,7 +47,6 @@
 4. Progress bars, toggles, sliders, text input, scroll views, reusable documents.
 5. Emberwood's HUD, title, pause menu and prompts.
 
-## Open for the owner
-* Are the layout and workflow right? Anything missing?
-* May new projects include **Inter** (OFL) as the default game font? D-003 allows OFL only for the editor's fonts,
-  so this needs approval. Without it, a new project has no font until you add one.
+## Decided by the owner
+* The layout and workflow: approved as drawn.
+* **Inter** (OFL) is the default game font: new projects include it with its license (D-100).
