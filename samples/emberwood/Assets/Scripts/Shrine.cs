@@ -1,4 +1,5 @@
 using Ayana;
+using System.Numerics;
 
 /// <summary>The shrine north of the village: bring it all the embers to win.</summary>
 public class Shrine : Behaviour
@@ -21,6 +22,8 @@ public class Shrine : Behaviour
         }
         World.Won = true;
         World.SetFrame(Entity, 1);
+        if (Entity.SpriteRenderer is SpriteRenderer stone) stone.Emissive = 0.6f; // the lit stone shines
+        World.Burst("Wolf Burst", Position + new Vector3(0, 0.6f, 0), 96);
         if (Scene.Find("Shrine Glow") is Entity glow) glow.Active = true;
         Audio.Play("Audio/shrine.wav", 1f);
         GameManager.Instance?.Show("Win", 600f);

@@ -30,6 +30,14 @@ public static class World
 
     public static float Distance(Vector3 a, Vector3 b) => Vector2.Distance(new Vector2(a.X, a.Y), new Vector2(b.X, b.Y));
 
+    /// <summary>Moves one of the scene's burst emitters to `at` and emits `count` particles from it.</summary>
+    public static void Burst(string emitter, Vector3 at, int count)
+    {
+        if (Scene.Find(emitter) is not Entity e) return;
+        e.Position = at;
+        e.Emit(count);
+    }
+
     public static void SetFrame(Entity e, int frame)
     {
         if (e.SpriteRenderer is SpriteRenderer r) r.FirstFrame = frame;

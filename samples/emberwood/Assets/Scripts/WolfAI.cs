@@ -38,9 +38,14 @@ public class WolfAI : Behaviour
         Health--;
         heading = direction;
         Audio.Play("Audio/hit.wav", 0.8f);
+        World.Burst("Hit Sparks", Position + new Vector3(-direction.X * 0.35f, -direction.Y * 0.35f - 0.15f, 0), 18);
         state = Health > 0 ? State.Hurt : State.Dying;
         timer = Health > 0 ? 0.22f : 0.35f;
-        if (state == State.Dying) World.Wolves.Remove(this);
+        if (state == State.Dying)
+        {
+            World.Wolves.Remove(this);
+            World.Burst("Wolf Burst", Position + new Vector3(0, -0.2f, 0), 48);
+        }
     }
 
     public override void OnUpdate(float dt)

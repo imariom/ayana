@@ -3,6 +3,7 @@ deterministic (a seeded random.Random, no time or platform input). CC0."""
 
 from __future__ import annotations
 
+import math
 import random
 from PIL import Image, ImageDraw
 
@@ -377,42 +378,111 @@ def fence() -> Image.Image:
     return outline(img)
 
 
-def flame(d, cx, base, size, step, rng):
-    for col, s in (("fire0", 1.0), ("fire1", 0.78), ("fire2", 0.55), ("fire3", 0.3)):
-        hh = int(size * s) + (step % 2 if col != "fire0" else 0)
-        ww = max(1, int(size * 0.42 * s))
-        lean = rng.choice([-1, 0, 1])
-        d.polygon([(cx - ww, base), (cx + lean, base - hh), (cx + ww, base)], fill=c(col))
-        d.ellipse([cx - ww, base - 3, cx + ww, base + 1], fill=c(col))
+# The flames themselves are particles (D-088); these are what they burn on.
+
+def campfire() -> Image.Image:
+    img = new(24, 24)
+    d = ImageDraw.Draw(img)
+    for x, y in ((3, 18), (7, 21), (13, 21), (18, 18), (5, 16), (16, 16)):
+        d.ellipse([x, y, x + 3, y + 2], fill=c("stone2"))
+    d.line([(6, 19), (18, 16)], fill=c("wood1"), width=2)
+    d.line([(6, 16), (18, 19)], fill=c("wood2"), width=2)
+    return outline(img)
 
 
-def campfire_sheet() -> Image.Image:
-    frames = []
-    for i in range(4):
-        rng = random.Random(900 + i)
-        img = new(24, 24)
+def campfire_coals() -> Image.Image:
+    """The glowing coals, drawn over the logs as an emissive sprite."""
+    img = new(24, 24)
+    d = ImageDraw.Draw(img)
+    d.ellipse([8, 15, 16, 19], fill=c("fire0"))
+    d.ellipse([9, 16, 15, 18], fill=c("fire1"))
+    for x, y, col in ((10, 16, "fire3"), (13, 17, "fire2"), (12, 15, "fire2"), (8, 17, "fire1"), (16, 18, "fire1")):
+        px(d, x, y, col)
+    return img
+
+
+def torch() -> Image.Image:
+    img = new(12, 28)
+    d = ImageDraw.Draw(img)
+    d.rectangle([5, 12, 6, 26], fill=c("wood1"))
+    d.rectangle([3, 11, 8, 13], fill=c("stone1"))
+    d.line([(4, 10), (7, 10)], fill=c("fire1"))
+    return outline(img)
+
+
+def flame_core(w: int, h: int, frames: int = 8) -> Image.Image:
+    """The heart of a fire as an animated pixel flame: nested teardrops, dark red outside to pale yellow inside,
+    leaning in a wave that climbs, with a tongue that breaks off the tip. The sheet loops."""
+    out = []
+    base = h - 1
+    for i in range(frames):
+        phase = 2 * math.pi * i / frames
+        img = new(w, h)
         d = ImageDraw.Draw(img)
-        for x, y in ((3, 18), (7, 21), (13, 21), (18, 18), (5, 16), (16, 16)):
-            d.ellipse([x, y, x + 3, y + 2], fill=c("stone2"))
-        d.line([(6, 19), (18, 16)], fill=c("wood1"), width=2)
-        d.line([(6, 16), (18, 19)], fill=c("wood2"), width=2)
-        flame(d, 12, 17, 12, i, rng)
-        px(d, 8 + i * 2, 4 + (i % 2) * 2, "fire3")
-        frames.append(outline(img))
-    return sheet(frames, 4)
+        for color, wide, tall in (("fire0", 1.0, 1.0), ("fire1", 0.80, 0.80), ("fire2", 0.58, 0.57),
+                                  ("fire3", 0.36, 0.34), ("white", 0.15, 0.16)):
+            height = (h - 4) * tall * (0.9 + 0.1 * math.sin(phase * 2 + wide * 4))
+            for row in range(int(height) + 1):
+                u = row / max(1.0, height)
+                # Widest a little above the base, then thinning to a point.
+                half = (w / 2 - 1) * wide * min(1.0, 0.55 + 3.2 * u) * (0.8 + 0.7 * u) * max(0.0, 1.0 - u) ** 0.75
+                half *= 1.0 + 0.16 * math.sin(u * 9.0 - phase * 2 + wide * 3)
+                lean = math.sin(u * 4.6 - phase) * u * w * 0.13
+                x0, x1 = round(w / 2 - 0.5 + lean - half), round(w / 2 - 0.5 + lean + half)
+                if x1 >= x0:
+                    d.line([(x0, base - row), (x1, base - row)], fill=c(color))
+        # The tongue that has broken off, rising.
+        rise = i / frames
+        tx = round(w / 2 - 0.5 + math.sin(phase + 1.3) * w * 0.16)
+        ty = round(h * 0.42 - rise * h * 0.38)
+        size = 1 if rise < 0.6 else 0
+        d.rectangle([tx, ty, tx + size, ty + size], fill=c("fire1" if rise < 0.5 else "fire0"))
+        out.append(img)
+    return sheet(out, frames)
 
 
-def torch_sheet() -> Image.Image:
+def particle_sheet(rows: list) -> Image.Image:
+    """Frames of white pixels with a few alpha steps ('#' solid, '+' soft, '-' faint); emitters tint them."""
+    levels = {"#": 255, "+": 165, "-": 80}
     frames = []
-    for i in range(4):
-        rng = random.Random(700 + i)
-        img = new(12, 28)
+    for pattern in rows:
+        img = new(8, 8)
         d = ImageDraw.Draw(img)
-        d.rectangle([5, 12, 6, 26], fill=c("wood1"))
-        d.rectangle([3, 11, 8, 13], fill=c("stone1"))
-        flame(d, 6, 10, 9, i, rng)
-        frames.append(outline(img))
-    return sheet(frames, 4)
+        for y, line in enumerate(pattern.split()):
+            for x, ch in enumerate(line):
+                if ch in levels:
+                    d.point((x, y), fill=(255, 255, 255, levels[ch]))
+        frames.append(img)
+    return sheet(frames, len(frames))
+
+
+def flame_particles() -> Image.Image:
+    """Tongues of flame that thin out over a particle's life."""
+    return particle_sheet([
+        "........ ..-++-.. .-+##+-. .+####+. -######- -######- .+####+. ..-++-..",
+        "...--... ...++... ..+##+.. .-####-. .+####+. .+####+. ..+##+.. ...--...",
+        "........ ...-.... ...++... ..+##+.. ..+###-. ..-##+.. ...++... ........",
+        "........ ........ ...-.... ...+#... ..-##-.. ...+-... ........ ........",
+    ])
+
+
+def soft_particles() -> Image.Image:
+    """A soft round puff: smoke, wisps and halos."""
+    return particle_sheet([
+        "..----.. .-++++-. -++##++- -+####+- -+####+- -++##++- .-++++-. ..----..",
+    ])
+
+
+def window_light(house_image: Image.Image) -> Image.Image:
+    """The lit panes of a house, alone: an emissive overlay, so windows stay bright at night."""
+    lit = {c("fire2"), c("fire3")}
+    out = new(*house_image.size)
+    src, dst = house_image.load(), out.load()
+    for y in range(54, 64):
+        for x in range(house_image.size[0]):
+            if src[x, y] in lit and not 34 <= x <= 47:
+                dst[x, y] = src[x, y]
+    return out
 
 
 def chest_sheet() -> Image.Image:
@@ -479,21 +549,6 @@ def slash_sheet() -> Image.Image:
         d.arc([8, 8, 23, 23], start + 20, end - 18, fill=c("white"), width=1)
         frames.append(img)
     return sheet(frames, 3)
-
-
-def glow(color: str, size: int = 64, strength: int = 70) -> Image.Image:
-    """A soft, banded pool of light, drawn as a translucent sprite over its surroundings."""
-    img = new(size, size)
-    pixels = img.load()
-    r = size / 2
-    for y in range(size):
-        for x in range(size):
-            dist = ((x + 0.5 - r) ** 2 + (y + 0.5 - r) ** 2) ** 0.5 / r
-            if dist < 1.0:
-                band = int((1.0 - dist) * 6) / 5.0
-                alpha = int(strength * min(1.0, band))
-                pixels[x, y] = c(color, alpha)
-    return img
 
 
 def hearts_sheet() -> Image.Image:
