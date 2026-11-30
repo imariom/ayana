@@ -118,4 +118,37 @@ void PlaceholderPanel::draw(EditorContext&) {
     ui::text(msg, fonts().regular, metrics().fontUi, c.textMuted.u32());
 }
 
+float Panel::actionsWidth() const {
+    const std::size_t n = headerActions().size();
+    if (n == 0) return 0.0f;
+    const float size = metrics().fieldHeight;
+    return size * static_cast<float>(n) + 2.0f * static_cast<float>(n - 1);
+}
+
+void Panel::drawActions(EditorContext& ctx) {
+    const std::vector<HeaderAction> actions = headerActions();
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    const float size = m.fieldHeight;
+    ImGui::PushID("##panelActions");
+    for (std::size_t i = 0; i < actions.size(); ++i) {
+        const HeaderAction& a = actions[i];
+        if (i) ImGui::SameLine(0.0f, 2.0f);
+        ImGui::PushID(static_cast<int>(i));
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const bool pressed = ImGui::InvisibleButton("##a", {size, size});
+        const bool over = ImGui::IsItemHovered();
+        const bool hover = over && !a.disabled;
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        if (a.active) dl->AddRectFilled(p, {p.x + size, p.y + size}, c.bgSelected.u32(), size * 0.5f);
+        else if (hover) dl->AddRectFilled(p, {p.x + size, p.y + size}, c.bgHover.u32(), size * 0.5f);
+        ui::drawIcon(dl, a.icon, {p.x + size * 0.5f, p.y + size * 0.5f}, m.iconSize,
+                     a.disabled ? c.textFaint.u32() : a.active ? c.accent.u32() : hover ? c.textPrimary.u32() : c.iconDefault.u32());
+        if (over && a.tooltip && !ui::anyPopupOpen()) ImGui::SetTooltip("%s", a.tooltip);
+        if (pressed && !a.disabled) onHeaderAction(ctx, static_cast<int>(i));
+        ImGui::PopID();
+    }
+    ImGui::PopID();
+}
+
 } // namespace ayana::editor

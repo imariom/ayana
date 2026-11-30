@@ -161,9 +161,12 @@ void FileSystemPanel::draw(EditorContext& ctx) {
         ctx.fileSystemReveal.clear();
     }
 
-    ui::searchField("##fsfilter", m_filter, sizeof(m_filter), "Filter files...", ImGui::GetContentRegionAvail().x,
-                    m.fieldHeight);
-    ImGui::Dummy({0.0f, 6.0f});
+    // First line: the filter and the panel's actions (D-080).
+    ui::searchField("##fsfilter", m_filter, sizeof(m_filter), "Filter files...",
+                    ImGui::GetContentRegionAvail().x - actionsWidth() - 6.0f, m.fieldHeight);
+    ImGui::SameLine(0.0f, 6.0f);
+    drawActions(ctx);
+    ImGui::Dummy({0.0f, 2.0f});
     ImGui::BeginChild("##fstree", {0.0f, 0.0f}, ImGuiChildFlags_None);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 0.0f});
     if (m_filter[0] != 0) {

@@ -261,8 +261,9 @@ The window can't shrink below what the panels need, and never below 980 × 560.
 **Panel (card).** `bg.panel`, `border.panel`, radius 6, clipped content.
 
 **Panel header / tab strip.** 24px (VS Code-like, D-070), `bg.tabstrip`, bottom border. Left: tabs.
-Right: panel actions, in this order: view toggles (grid/list) → ⋮ more → maximize. No close button there: each
-tab has its own × (D-077).
+Only the tabs (and the "LIVE" badge in Play mode, right). A panel's own actions (view toggles, refresh, create, ⋮,
+lock) are compact round icon buttons on its first line, right of its search box or main field, as in Unreal
+(D-080). Search boxes are fully rounded pills.
 
 **Tab.** 24px, fills the strip. Title 11.5px, icon 13px. Active: `bg.panel` (the content's own background,
 VS Code-like: it runs into the content with no line under it, D-071), 2px top corners, 1px top/side outline,

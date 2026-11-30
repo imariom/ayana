@@ -409,8 +409,11 @@ void HierarchyPanel::draw(EditorContext& ctx) {
         ImGui::SetKeyboardFocusHere();
         m_focusFilter = false;
     }
+    // First line: the filter and the panel's actions (+ Create, ⋮ More; D-080).
     ui::searchField("##filter", m_filter, sizeof(m_filter), "Filter (t:Sprite, tag:Enemy)",
-                    ImGui::GetContentRegionAvail().x, m.fieldHeight);
+                    ImGui::GetContentRegionAvail().x - actionsWidth() - 6.0f, m.fieldHeight);
+    ImGui::SameLine(0.0f, 6.0f);
+    drawActions(ctx);
     ImGui::Dummy({0, 2.0f});
 
     // Header "+" and "More" popups (opened from onHeaderAction in this window's ID stack).

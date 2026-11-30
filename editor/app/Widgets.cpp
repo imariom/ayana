@@ -302,8 +302,9 @@ bool searchField(const char* id, char* buffer, int bufferSize, const char* hint,
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 max{pos.x + width, pos.y + height};
-    dl->AddRectFilled(pos, max, c.bgInput.u32(), m.radiusButton);
-    dl->AddRect(pos, max, c.borderControl.u32(), m.radiusButton);
+    // Fully rounded (a pill), like Unreal's search boxes (D-080).
+    dl->AddRectFilled(pos, max, c.bgInput.u32(), (max.y - pos.y) * 0.5f);
+    dl->AddRect(pos, max, c.borderControl.u32(), (max.y - pos.y) * 0.5f);
     drawIcon(dl, icons::kSearch, {pos.x + 15.0f, pos.y + height * 0.5f}, m.iconSize - 1.0f, c.textMuted.u32());
     float keyW = 0.0f;
     if (key) {

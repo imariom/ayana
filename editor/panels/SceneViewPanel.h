@@ -16,8 +16,6 @@ public:
     ~SceneViewPanel() override;
 
     void draw(EditorContext& ctx) override;
-    std::vector<HeaderAction> headerActions() const override;
-    void onHeaderAction(EditorContext& ctx, int index) override;
     void releaseTarget(EditorContext& ctx);
     bool showsAddTabButton() const override { return true; }
 

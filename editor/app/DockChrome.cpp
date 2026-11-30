@@ -126,28 +126,13 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
             if (clickedIn(br, headerHoverable)) result.addTabClicked = true;
         }
 
-        // Header actions (right aligned) for the selected panel.
+        // The selected panel's badge ("LIVE" in Play mode, mockup 06), right-aligned. Its actions moved into
+        // the panel's first line (D-080).
         if (Panel* active = findPanel(panels, node->VisibleWindow)) {
-            const std::vector<HeaderAction> actions = active->headerActions();
-            const float size = m.headerButton;
-            float x = r.Max.x - 6.0f - size * static_cast<float>(actions.size());
-            const float y = r.Min.y + (headerBottom - r.Min.y - size) * 0.5f;
-            if (const char* badge = active->headerBadge(ctx)) { // mockup 06: "LIVE" in play.tint
+            if (const char* badge = active->headerBadge(ctx)) {
                 const ImVec2 bs = ui::textSize(fonts().semibold, m.fontCaption, badge);
-                ui::drawText(dl, fonts().semibold, m.fontCaption, {x - bs.x - 10.0f, IM_ROUND(y + (size - bs.y) * 0.5f)},
-                             c.playTint.u32(), badge);
-            }
-            for (int i = 0; i < static_cast<int>(actions.size()); ++i, x += size) {
-                const HeaderAction& a = actions[static_cast<std::size_t>(i)];
-                const ImRect br({x, y}, {x + size, y + size});
-                const bool over = headerHoverable && br.Contains(mouse);
-                const bool hover = over && !a.disabled;
-                if (a.active) dl->AddRectFilled(br.Min, br.Max, c.bgSelected.u32(), m.radiusInput);
-                else if (hover) dl->AddRectFilled(br.Min, br.Max, c.bgHover.u32(), m.radiusInput);
-                ui::drawIcon(dl, a.icon, br.GetCenter(), m.iconSize - 1.0f,
-                             a.disabled ? c.textFaint.u32() : hover ? c.textPrimary.u32() : c.iconDefault.u32());
-                if (over && !ui::anyPopupOpen()) ImGui::SetTooltip("%s", a.tooltip);
-                if (!a.disabled && clickedIn(br, headerHoverable)) active->onHeaderAction(ctx, i);
+                ui::drawText(dl, fonts().semibold, m.fontCaption,
+                             {r.Max.x - 10.0f - bs.x, IM_ROUND((r.Min.y + headerBottom - bs.y) * 0.5f)}, c.playTint.u32(), badge);
             }
         }
     }

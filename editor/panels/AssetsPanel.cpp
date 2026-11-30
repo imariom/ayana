@@ -438,16 +438,19 @@ void AssetsPanel::draw(EditorContext& ctx) {
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const float rowW = ImGui::GetContentRegionAvail().x;
         const float rowH = m.fieldHeight;
-        const float importW = 96.0f;
+        const float importW = 84.0f;
+        const float actionsW = actionsWidth(); // grid / list view (D-080)
         drawBreadcrumb(ctx);
         const float searchX = ImGui::GetCursorScreenPos().x + 12.0f;
-        const float searchW = ImMax(120.0f, p.x + rowW - importW - 12.0f - searchX);
+        const float searchW = ImMax(120.0f, p.x + rowW - importW - actionsW - 18.0f - searchX);
         ImGui::SetCursorScreenPos({searchX, p.y});
         ui::searchField("##assetsearch", m_search, sizeof(m_search), "Search assets...", searchW, rowH);
-        ImGui::SetCursorScreenPos({p.x + rowW - importW, p.y});
+        ImGui::SetCursorScreenPos({p.x + rowW - importW - actionsW - 6.0f, p.y});
         if (ui::secondaryButton("##import", icons::kUpload, "Import", {importW, rowH}) && ctx.assetOps.importFiles)
             ctx.assetOps.importFiles(m_folder == kEngineFolder ? std::string() : m_folder);
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("Copy files into this folder");
+        ImGui::SetCursorScreenPos({p.x + rowW - actionsW, p.y});
+        drawActions(ctx);
         ImGui::SetCursorScreenPos({p.x, p.y + rowH + 10.0f});
     }
 

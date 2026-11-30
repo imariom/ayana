@@ -52,8 +52,10 @@ void TilePalettePanel::draw(EditorContext& ctx) {
         const std::string name = tm.tileset.substr(tm.tileset.find_last_of('/') + 1);
         const u32 cellPx = tex && tm.columns > 0 ? tex->width / static_cast<u32>(tm.columns) : 0;
         const std::string info = std::format("{}  ·  {}×{}", name, cellPx, cellPx);
-        dl->AddRectFilled(p, {p.x + ImGui::GetContentRegionAvail().x, p.y + rowH}, c.bgInput.u32(), m.radiusInput);
-        dl->AddRect(p, {p.x + ImGui::GetContentRegionAvail().x, p.y + rowH}, c.borderControl.u32(), m.radiusInput);
+        // The bar, then the panel's actions (tile size −/+) on the same line (D-080).
+        const float barW = ImGui::GetContentRegionAvail().x - actionsWidth() - 6.0f;
+        dl->AddRectFilled(p, {p.x + barW, p.y + rowH}, c.bgInput.u32(), m.radiusInput);
+        dl->AddRect(p, {p.x + barW, p.y + rowH}, c.borderControl.u32(), m.radiusInput);
         ui::drawIcon(dl, icons::kGrid2x2, {p.x + 15.0f, p.y + rowH * 0.5f}, m.iconSize - 1.0f, c.iconTerrain.u32());
         const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi + 0.5f, info);
         ui::drawText(dl, fonts().regular, m.fontUi + 0.5f, {p.x + 30.0f, IM_ROUND(p.y + (rowH - ts.y) * 0.5f)},
@@ -61,10 +63,12 @@ void TilePalettePanel::draw(EditorContext& ctx) {
         const scene::TileLayer* layer = tm.active();
         const std::string right = layer ? "Painting into " + layer->name : "No layer";
         const ImVec2 rs = ui::textSize(fonts().regular, m.fontCaption, right);
-        ui::drawText(dl, fonts().regular, m.fontCaption,
-                     {p.x + ImGui::GetContentRegionAvail().x - rs.x - 10.0f, IM_ROUND(p.y + (rowH - rs.y) * 0.5f)},
+        ui::drawText(dl, fonts().regular, m.fontCaption, {p.x + barW - rs.x - 10.0f, IM_ROUND(p.y + (rowH - rs.y) * 0.5f)},
                      c.textFaint.u32(), right);
-        ImGui::Dummy({0, rowH + 6.0f});
+        ImGui::SetCursorScreenPos({p.x + barW + 6.0f, p.y});
+        drawActions(ctx);
+        ImGui::SetCursorScreenPos({p.x, p.y + rowH + 6.0f});
+        ImGui::Dummy({0, 0});
     }
 
     if (!tex || tex->failed) {

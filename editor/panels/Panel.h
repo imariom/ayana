@@ -54,7 +54,11 @@ public:
     // Minimum and maximum size in points, docked or floating (DockConstraints).
     virtual SizeLimits sizeLimits() const { return {{240.0f, 140.0f}, {FLT_MAX, FLT_MAX}}; }
 
+    // The panel's own actions (view toggles, refresh, create, lock...). Panels draw them on their first line, next
+    // to their search box or field, with drawActions (D-080, Unreal-like); the tab strip only holds the tabs.
     virtual std::vector<HeaderAction> headerActions() const { return {}; }
+    float actionsWidth() const;              // the width drawActions takes (0 without actions)
+    void drawActions(EditorContext& ctx);    // at the cursor, on one line, fieldHeight tall
     // Short status label drawn in the header before the actions (e.g. "LIVE" in Play mode).
     virtual const char* headerBadge(const EditorContext&) const { return nullptr; }
     virtual void onHeaderAction(EditorContext&, int) {}

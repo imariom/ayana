@@ -1822,3 +1822,13 @@ panel inside a `ScopedMetrics(compactMetrics())` with the matching font, frame p
 so new panels are compact without doing anything. The per-panel wrappers of the Inspector, Hierarchy and Assets
 are gone. The dock chrome (tabs, headers), the Scene view toolbar, the top bar, the status bar and dialogs keep
 their own sizes.
+
+## D-080 Panel actions on the panel's first line; pill search boxes (2026-11-30, the owner's change)
+
+A panel's actions moved from the right of its tab strip into the panel, like Unreal's Details panel: `Panel` draws
+them as compact round icon buttons (`drawActions`, `actionsWidth`) and each panel places them on its first line:
+FileSystem (show hidden, refresh) and Hierarchy (+ Create, ⋮ More) right of the filter; Assets (grid / list) after
+Import on the search row; Tile Palette (tile size −/+) after the tileset bar; the Inspector's lock after the name
+field and the copy button. The tab strip keeps only the tabs and the "LIVE" badge. Actions that did nothing yet
+were dropped (the Scene view's maximize and ⋮, the Inspector's ⋮). Every search box (`ui::searchField`) is now
+fully rounded.

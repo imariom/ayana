@@ -51,8 +51,7 @@ ImU32 componentIconColor(const reflect::TypeInfo& t) {
 InspectorPanel::InspectorPanel() : Panel("Inspector", "Inspector", icons::kBox) {}
 
 std::vector<HeaderAction> InspectorPanel::headerActions() const {
-    return {{icons::kLockOpen, m_locked ? "Unlock" : "Lock to current selection", m_locked},
-            {icons::kEllipsisVertical, "More"}};
+    return {{icons::kLockOpen, m_locked ? "Unlock" : "Lock to current selection", m_locked}};
 }
 
 void InspectorPanel::onHeaderAction(EditorContext& ctx, int index) {
@@ -87,7 +86,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
         ImGui::SetCursorScreenPos({start.x + m.checkboxSize + 10.0f, start.y});
         char name[128];
         std::snprintf(name, sizeof(name), "%s", scn.info(id).name.c_str());
-        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 40.0f);
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 40.0f - actionsWidth() - 4.0f);
         ImGui::PushFont(fonts().semibold, m.fontUi + 1.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {10.0f, (h - m.fontUi - 1.0f) * 0.5f});
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, m.radiusButton);
@@ -99,6 +98,9 @@ void InspectorPanel::draw(EditorContext& ctx) {
         ImGui::SameLine(0.0f, 8.0f);
         ImGui::SetCursorScreenPos({ImGui::GetCursorScreenPos().x, start.y + 2.0f});
         if (ui::iconButton("##copy", icons::kCopy, m.iconButton + 2.0f, "Copy name")) ImGui::SetClipboardText(scn.info(id).name.c_str());
+        ImGui::SameLine(0.0f, 4.0f);
+        ImGui::SetCursorScreenPos({ImGui::GetCursorScreenPos().x, start.y});
+        drawActions(ctx); // the lock (D-080)
         ImGui::SetCursorScreenPos({start.x, start.y + h + 8.0f});
     }
 

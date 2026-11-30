@@ -20,15 +20,6 @@ namespace ayana::editor {
 SceneViewPanel::SceneViewPanel() : Panel("Scene", "Scene", icons::kBox) {}
 SceneViewPanel::~SceneViewPanel() = default;
 
-std::vector<HeaderAction> SceneViewPanel::headerActions() const {
-    return {{icons::kMaximize, "Maximize panel arrives with layout work (M2)", false, true},
-            {icons::kEllipsisVertical, "More"}};
-}
-
-void SceneViewPanel::onHeaderAction(EditorContext&, int index) {
-    (void)index;
-}
-
 void SceneViewPanel::releaseTarget(EditorContext& ctx) {
     if (ctx.viewportTexture) ctx.device->destroy(ctx.viewportTexture);
     ctx.viewportTexture = {};
