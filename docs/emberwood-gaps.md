@@ -1,5 +1,8 @@
 # Emberwood: precondition audit and engine gaps
 
+> **Update (D-088):** G2 (CPU particles) is closed, and G1 is **partly** closed: 2D point lights and an ambient
+> color exist, shadow casting doesn't. G12's vignette and flash are still open (the engine gained bloom).
+>
 > The basic version ([samples/emberwood.md](samples/emberwood.md), D-087) was built without closing any gap. The
 > gaps below remain for the full slice.
 

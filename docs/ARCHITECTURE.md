@@ -66,11 +66,27 @@ Editor (`EditorApp::frame`):
    destroyed 3 frames ago.
 6. Record one command list:
    * The Scene view: `Renderer::render()` (HDR pass with sky, meshes, sprites, grid, then tonemap) or
-     `Renderer::render2D()` (sprites and tilemaps, pixel-perfect), from the editor camera.
+     `Renderer::render2D()` (below), from the editor camera.
    * The Game view, when its tab is visible: the same through the scene's game camera, with a second
      `Renderer` instance (different target size).
    * The ImGui pass draws into the swapchain image.
 7. Submit with present, then `Device::endFrame()`.
+
+### The 2D frame (D-088)
+
+`render2D` draws sprites, tiles and particles in one sorted, batched list (a batch shares texture, filter and
+blend; alpha and additive have their own pipelines).
+
+1. **Light buffer** (only when the view is lit: a non-white ambient or any Light 2D): half resolution,
+   RGBA16F, cleared to the ambient color; each light is a quad added into it (`light2d.slang`).
+2. **Sprite pass** into RGBA16F: each fragment multiplies by the light buffer, mixed toward 1 by the sprite's
+   emissive value. Unlit views sample a 1×1 white texture.
+3. **Bloom** (only with strength above 0): the part above white goes down a five-level chain, back up it, and
+   is added onto the scene (`bloom.slang`).
+4. The editor grid, then the sRGB encode into the target (no tone curve, so colors up to white are as authored).
+
+Particles are simulated on the CPU by `Scene::update` (`engine/scene/Particles.h`) and appended to the sprite
+list by `buildRenderWorld`.
 
 Player (`runtime/main.cpp`): opens the project's start scene, runs scripts, physics and audio every frame,
 and renders through the scene's 2D game camera (else its perspective camera) straight into the swapchain.

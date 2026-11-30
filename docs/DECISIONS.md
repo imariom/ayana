@@ -1911,3 +1911,26 @@ built uses only what the engine already does; nothing missing was faked in the g
   default). CMake target `ayana-sample-emberwood`, ctest `emberwood`.
 * The scripts live in `Assets/Scripts` (where the asset database and C# project look), not `Scripts/` as the brief
   had it.
+
+## D-088 2D lighting, bloom and particles (2026-11-30, the owner approved the plan)
+
+The owner found Emberwood's fire and look beginner-like and approved
+[samples/emberwood-visuals-plan.md](samples/emberwood-visuals-plan.md): engine effects first, then new art.
+These are general engine features; nothing is specific to Emberwood.
+
+* **Light inside the sprite pass.** Lights are added into a half-resolution HDR buffer cleared to the camera's
+  ambient color, and each sprite multiplies by it, unless emissive. A separate darkening layer would have broken
+  draw order (a flame behind a tree) or darkened the HUD. An unlit view binds a 1×1 white texture, so existing
+  projects render the same pixels (GPU test).
+* **Ambient and bloom live on the 2D camera**, so the Scene view, which has its own camera, shows the game's
+  night. Defaults: white ambient, bloom 0.
+* **Bloom takes only what is brighter than white** (a down and up chain of five levels). Ordinary art can't
+  bloom; sprites and particles opt in with Brightness above 1, and light that pushes a surface past white blooms.
+* **Particles are CPU, deterministic and visual only.** Each emitter has a PCG32 generator seeded from its seed
+  and start position. Live particles are not reflected: never saved, never an undo step. Every emitter previews
+  in the editor outside Play (the plan said only the selected one; fires that vanish while editing were worse),
+  and Play starts them from nothing.
+* **Smooth light.** Stepped light was compared on Emberwood: it brought back visible rings, so there's no option
+  for it.
+* **Not done:** shadow casting (the rest of gap G1), non-point lights, normal maps, particle collisions, GPU
+  particles, curves over a particle's life (color and size go from start to end).

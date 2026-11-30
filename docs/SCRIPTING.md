@@ -85,6 +85,8 @@ functions and properties, wrong argument types, read-only properties like `id`).
 | `e:find_child(name)` | entity or nil | |
 | `e:play_sound()` / `e:stop_sound()` | | plays / stops the object's Audio Source (restarts if playing) |
 | `e:destroy()` | | removed (with children) at the end of the current update |
+| `e:emit(count)` | | emits particles now from its Particle Emitter 2D (default 1) |
+| `e:particle_count()` | number | the live particles of its Particle Emitter 2D |
 
 Entities compare with `==`. Using an entity after it was destroyed raises an error.
 
@@ -121,8 +123,27 @@ self:remove("Rotator")                      -- true if there was one
 A component value is a live reference: it reads and writes the component each time, and raises an error
 once the component or its entity is gone. Adding or removing a component during Play rebuilds the object's
 physics bodies. Type names: `Transform`, `SpriteRenderer`, `MeshRenderer`, `Tilemap`, `Light`,
-`CameraComponent`, `RigidBody2D`, `Collider2D`, `AudioSource`, `LuaScript`, `Rotator`, `EntityInfo`.
+`CameraComponent`, `RigidBody2D`, `Collider2D`, `AudioSource`, `LuaScript`, `Rotator`, `EntityInfo`,
+`Light2D`, `ParticleEmitter2D`, `CSharpScript`, `NativeScript`.
 (Transform and EntityInfo can't be removed.)
+
+### 2D lights and particles
+
+A 2D camera's `ambientColor` is the light everywhere (white means unlit) and `bloomStrength` adds a halo to
+whatever is brighter than white. `Light2D` is a point light. A sprite's `emissive` (0 to 1) keeps it bright in
+the dark, `brightness` above 1 makes it bloom, and `blend = "Additive"` makes it add light.
+
+```lua
+local light = self.Light2D
+light.intensity = 1.5 + math.sin(time()) * 0.2
+
+local sparks = scene.find("Hit Sparks")     -- an emitter with rate 0, in World space
+sparks.position = self.position
+sparks:emit(18)
+```
+
+In C#: `Entity.Light2D is Light2D light`, `Entity.ParticleEmitter2D`, `Entity.Emit(18)`. In C++:
+`entity.emit(18)`. Particles are visual only: gameplay and playtest reports never depend on them.
 
 ### Properties
 

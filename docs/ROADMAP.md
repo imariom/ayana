@@ -88,6 +88,11 @@ M3 is done only when these hold too, because M3-B builds on them (D-048). **All 
 * ✅ **g. Script assets are plain text files with stable GUIDs** (`.meta` sidecars, D-034), in every scripting
   language.
 
+## Between M3 and M3-B: 2D effects (D-088) ✅
+
+Done early, for the default sample: 2D point lights with an ambient color, additive and emissive sprites, bloom
+and CPU particles. Plan: [samples/emberwood-visuals-plan.md](samples/emberwood-visuals-plan.md).
+
 ## M3-B: AI-assisted creation (editor only)
 
 Between M3 and M4. Everything in M3-B is editor-only: none of it is linked into `ayana-player` or shipped

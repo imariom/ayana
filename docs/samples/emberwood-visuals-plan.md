@@ -1,6 +1,8 @@
 # Emberwood visuals: plan (stage 1, then stage 2)
 
-> **Status:** waiting for the owner's OK. No engine, art or game code has changed.
+> **Status:** approved. Stage 1 is done (D-088); the owner asked to continue through stage 2 without stopping
+> at the approval gates. Screenshots: before in [../images/emberwood-village.png](../images/emberwood-village.png)
+> (as of D-087), after stage 1 in [../images/emberwood-stage1.png](../images/emberwood-stage1.png).
 
 **Why:** the owner played the basic version (D-087). It plays fine, but the fire effects and the overall look seem
 beginner-level. The target mood is [the reference art](../design/reference/emberwood.png).
