@@ -9,7 +9,10 @@
 
 #include <ayana/core/Guid.h>
 #include <ayana/math/Math.h>
+#include <ayana/scene/Scene.h>
 #include <ayana/scene/Ui.h>
+
+#include <memory>
 
 #include <string>
 #include <vector>
@@ -28,6 +31,12 @@ public:
     ImVec2 toScreen(math::vec2 canvasPoint) const;
     bool snap = true;
     bool safeArea = true;
+    // Preview (polish 3.13): the UI reacts to the mouse and keys here, without Play or scripts. Stopping puts back
+    // every value it changed (toggles, sliders, text, scrolling, focus).
+    bool previewing = false;
+    void setPreview(EditorContext& ctx, bool on);
+    // Debug: the last event the preview saw ("On Click: Resume").
+    const std::string& previewMessage() const { return m_previewMessage; }
 
 protected:
     ImGuiWindowFlags windowFlags() const override {
@@ -47,6 +56,8 @@ private:
     void statusLine(EditorContext& ctx, ImVec2 min, float width);
     void drag(EditorContext& ctx);
     void nudge(EditorContext& ctx, math::vec2 by);
+    void previewInput(EditorContext& ctx, scene::EntityId canvas, bool hovered);
+    void dropTarget(EditorContext& ctx, scene::EntityId canvas, scene::EntityId under);
     std::vector<scene::EntityId> elements(const EditorContext& ctx, scene::EntityId canvas) const;
 
     int m_preset = 0; // 0: the canvas's own resolution
@@ -60,6 +71,10 @@ private:
     int m_handle = -1; // 0..7: corners and edges, clockwise from the top-left
     ImVec2 m_dragStart{};
     std::vector<Grab> m_grabs;
+    std::unique_ptr<scene::Scene> m_previewBackup;
+    std::string m_previewMessage;
+    double m_previewMessageTime = -100.0;
+    bool m_previewMouseWasDown = false;
 };
 
 } // namespace ayana::editor

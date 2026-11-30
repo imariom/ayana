@@ -2341,3 +2341,23 @@ editor limits what they cost.
   column of rows that fit), instead of by the child's stored size.
 * **A canvas offers its First Selected again each time it shows**, so a menu opened twice gets the focus both
   times.
+
+## D-113 The UI workspace (2026-11-30, polish 3.13)
+
+* **The UI Designer has its own workspace** (mockup 09), as Godot switches between its 2D, 3D and script screens:
+  while the UI Designer's tab shows, the editor uses the built-in **UI** layout (UI Elements over Add Element on
+  the left, the designer, Assets and the Console under it, the Inspector on the right). Choosing Scene or Game
+  brings back the layout from before. Each keeps the changes made to it during the session. The other presets keep
+  the two panels behind the Hierarchy, closed; a layout saved before they existed doesn't open them.
+* **UI Elements** is the Hierarchy in a UI mode: the scene's canvases as roots, only UI elements under them, each
+  row with its kind on the right ("Canvas", "Row", "Button", ...) or "hidden". Selecting, renaming, dragging to
+  reorder, copy and paste and the context menu are the Hierarchy's, so they behave the same.
+* **Add Element** shows the twelve kinds as tiles. A click adds one under the selected element (else the canvas);
+  a drag drops it onto the UI Elements tree (inside the row's element) or the designer's canvas (inside the panel
+  or layout under the pointer, centred where it was dropped, snapped). One undo step either way.
+* **The designer's toolbar is the drawn one:** the document (the open `.ui` file or the canvas; its menu lists the
+  scene's canvases and the project's UI documents), the preview resolution, the scale mode (now changeable there),
+  Snap 8, Safe area, zoom and **Preview**.
+* **Preview** makes the UI live in the designer without Play: clicks, Tab and the arrows, typing, dragging sliders
+  and scrolling work; scripts don't run, and the status line says which method an event would call. Stopping
+  (or Esc) puts back every value the UI changed, so a preview never edits the document or leaves an undo step.

@@ -7,6 +7,7 @@
 // until the debugger is attached.
 
 #include "EditorApp.h"
+#include "UiKinds.h"
 #include "Widgets.h"
 
 #include <imgui_internal.h>
@@ -831,7 +832,7 @@ void EditorApp::debugFonts(u64 frame) {
 
 namespace ayana::editor {
 
-// --debug-ui-designer (D-105; a Sandbox copy with tests/ui/ui_overlay.scene.part appended; --frames 160): the
+// --debug-ui-designer (D-105; a Sandbox copy with tests/ui/ui_overlay.scene.part appended; --frames 140): the
 // "Panel" element (620 x 220 at 40, 40 from the top-left) dragged 103 canvas units right and 58 down with the
 // mouse (snapping to 144, 96), resized from its bottom-right corner, both undone, then nudged with an arrow key.
 void EditorApp::debugUiDesigner(u64 frame) {
@@ -923,6 +924,42 @@ void EditorApp::debugUiDesigner(u64 frame) {
         for (const scene::EntityId e : m_scene.all())
             if (const scene::UiScrollView* v = m_scene.get<scene::UiScrollView>(e))
                 log::info("ui-designer: '{}' scrolls up to {:.0f}", m_scene.name(e), v->maxScroll.y);
+    // 3.13: an element dropped at a point (what the Add Element panel's drag does), then Preview.
+    static scene::EntityId toggle = scene::kNoEntity, play = scene::kNoEntity;
+    const auto centre = [&](scene::EntityId e) {
+        const math::vec4 r = m_scene.get<scene::UiRect>(e)->rect;
+        return at({r.x + r.z * 0.5f, r.y + r.w * 0.5f});
+    };
+    if (frame == 102) {
+        const scene::EntityId canvas = scene::canvasOf(m_scene, panel);
+        createUiElement(m_ctx, EditorCommands::Create::UiButton, canvas, math::vec2{960, 160});
+        for (const scene::EntityId e : m_scene.all()) {
+            if (m_scene.name(e) == "Toggle") toggle = e;
+            if (m_scene.name(e) == "Play Button") play = e;
+        }
+    }
+    if (frame == 104 && m_scene.exists(m_ctx.selected)) { // laid out since
+        const math::vec4 r = m_scene.get<scene::UiRect>(m_ctx.selected)->rect;
+        log::info("ui-designer: dropped '{}' centred at ({:.0f}, {:.0f})", m_scene.name(m_ctx.selected), r.x + r.z * 0.5f,
+                  r.y + r.w * 0.5f);
+    }
+    if (frame == 106) m_uiDesigner->setPreview(m_ctx, true);
+    const auto click = [&](u64 start, scene::EntityId e) {
+        if (e == scene::kNoEntity) return;
+        if (frame == start) io.AddMousePosEvent(centre(e).x, centre(e).y);
+        if (frame == start + 2) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        if (frame == start + 4) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    };
+    click(110, play);
+    if (frame == 118) log::info("ui-designer: preview: {}", m_uiDesigner->previewMessage());
+    click(120, toggle);
+    if (frame == 128 && toggle != scene::kNoEntity)
+        log::info("ui-designer: preview: {}; the toggle is {}", m_uiDesigner->previewMessage(),
+                  m_scene.get<scene::UiToggle>(toggle)->isOn ? "on" : "off");
+    if (frame == 130) m_uiDesigner->setPreview(m_ctx, false);
+    if (frame == 132 && toggle != scene::kNoEntity)
+        log::info("ui-designer: preview stopped: the toggle is {} again, undo step '{}'",
+                  m_scene.get<scene::UiToggle>(toggle)->isOn ? "on" : "off", m_commands.undoName(m_commands.undoCount() - 1));
 }
 
 } // namespace ayana::editor

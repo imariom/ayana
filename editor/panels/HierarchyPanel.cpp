@@ -8,6 +8,7 @@
 #include "../app/Fonts.h"
 #include "../app/Icons.h"
 #include "../app/MenuModel.h"
+#include "../app/UiKinds.h"
 #include "../app/Widgets.h"
 
 #include <ayana/core/Log.h>
@@ -55,10 +56,24 @@ ImU32 entityIconColor(const scene::Scene& s, scene::EntityId id) {
     }
 }
 
-HierarchyPanel::HierarchyPanel() : Panel("Hierarchy", "Hierarchy", icons::kNetwork) {}
+HierarchyPanel::HierarchyPanel(bool uiElements)
+    : Panel(uiElements ? "UiElements" : "Hierarchy", uiElements ? "UI Elements" : "Hierarchy",
+            uiElements ? icons::kLayers : icons::kNetwork),
+      m_ui(uiElements) {}
 
 std::vector<HeaderAction> HierarchyPanel::headerActions() const {
-    return {{icons::kPlus, "Create object"}, {icons::kEllipsisVertical, "More"}};
+    return {{icons::kPlus, m_ui ? "Add an element" : "Create object"}, {icons::kEllipsisVertical, "More"}};
+}
+
+// The UI kinds, added under `parent` (none: the selection's canvas or the scene's first).
+void HierarchyPanel::uiCreateItems(EditorContext& ctx, scene::EntityId parent) {
+    if (ui::menuItem("Canvas")) m_pending = [&ctx] { createUiElement(ctx, EditorCommands::Create::UiCanvas, scene::kNoEntity); };
+    ui::menuSeparator();
+    for (const UiKind& k : uiKinds())
+        if (ui::menuItem(k.label)) {
+            const EditorCommands::Create what = k.create;
+            m_pending = [&ctx, what, parent] { createUiElement(ctx, what, parent); };
+        }
 }
 
 void HierarchyPanel::onHeaderAction(EditorContext&, int index) {
@@ -236,6 +251,15 @@ void HierarchyPanel::rowInteractions(EditorContext& ctx, scene::EntityId id, int
                 if (zone == 1) m_collapsed.erase(id);
             }
         }
+        // An element from the Add Element panel: added inside the row's element (polish 3.13).
+        if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kPayloadUiKind)) {
+            EditorCommands::Create what;
+            std::memcpy(&what, p->Data, sizeof(what));
+            if (isUiElement(s, id)) {
+                m_pending = [&ctx, what, id] { createUiElement(ctx, what, id); };
+                m_collapsed.erase(id);
+            }
+        }
         // Assets dropped on a row: a texture becomes a child sprite.
         if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kPayloadAsset)) {
             std::string path(static_cast<const char*>(p->Data), static_cast<usize>(p->DataSize));
@@ -283,8 +307,9 @@ void HierarchyPanel::rowInteractions(EditorContext& ctx, scene::EntityId id, int
 void HierarchyPanel::contextMenu(EditorContext& ctx, scene::EntityId id) {
     EditorCommands& cmd = *ctx.commands;
     const bool onEntity = ctx.scene->exists(id);
-    if (ui::beginMenu(onEntity ? "Create Child" : "Create")) {
-        drawMenuItems(ctx.createMenu(onEntity));
+    if (ui::beginMenu(onEntity ? (m_ui ? "Add Child" : "Create Child") : (m_ui ? "Add" : "Create"))) {
+        if (m_ui) uiCreateItems(ctx, onEntity ? id : scene::kNoEntity);
+        else drawMenuItems(ctx.createMenu(onEntity));
         ui::endMenu();
     }
     ui::menuSeparator();
@@ -326,8 +351,9 @@ void HierarchyPanel::contextMenu(EditorContext& ctx, scene::EntityId id) {
 void HierarchyPanel::drawEntity(EditorContext& ctx, scene::EntityId id, int depth) {
     scene::Scene& s = *ctx.scene;
     if (!s.exists(id) || !matchesFilter(s, id)) return;
-    const std::vector<scene::EntityId> kids = s.children(id);
-    const scene::Tilemap* tilemap = s.get<scene::Tilemap>(id);
+    std::vector<scene::EntityId> kids = s.children(id);
+    if (m_ui) std::erase_if(kids, [&](scene::EntityId k) { return !isUiElement(s, k); });
+    const scene::Tilemap* tilemap = m_ui ? nullptr : s.get<scene::Tilemap>(id);
     const bool hasLayers = tilemap && !tilemap->layers.empty();
     const std::string& entityName = s.name(id);
     bool expanded = !m_collapsed.contains(id) || m_filter[0] != 0;
@@ -335,8 +361,11 @@ void HierarchyPanel::drawEntity(EditorContext& ctx, scene::EntityId id, int dept
     const bool renaming = m_renaming == id;
     ImGui::PushID(static_cast<int>(id.index));
     const ImVec2 rowPos = ImGui::GetCursorScreenPos();
-    if (row(ctx, rowId.c_str(), depth, entityIcon(s, id), entityIconColor(s, id), renaming ? "" : entityName.c_str(),
-            ctx.isSelected(id), !kids.empty() || hasLayers, expanded))
+    // UI Elements: the element's kind on the right, or "hidden" (mockup 09).
+    const char* trailing = m_ui ? (s.info(id).active ? uiTypeName(s, id) : "hidden") : nullptr;
+    if (row(ctx, rowId.c_str(), depth, m_ui ? uiTypeIcon(s, id) : entityIcon(s, id),
+            m_ui ? colors().iconDefault.u32() : entityIconColor(s, id), renaming ? "" : entityName.c_str(),
+            ctx.isSelected(id), !kids.empty() || hasLayers, expanded, false, trailing))
         clickRow(ctx, id);
     m_rowOrderNext.push_back(id);
     const ImRect rect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
@@ -411,12 +440,12 @@ void HierarchyPanel::draw(EditorContext& ctx) {
     m_rowOrder.swap(m_rowOrderNext);
     m_rowOrderNext.clear();
     EditorCommands& cmd = *ctx.commands;
-    if (ctx.findRequest) {
+    if (!m_ui && ctx.findRequest) {
         ctx.findRequest = false;
         ImGui::SetWindowFocus();
         m_focusFilter = true;
     }
-    if (ctx.renameRequest) {
+    if (!m_ui && ctx.renameRequest) {
         ctx.renameRequest = false;
         if (ctx.scene->exists(ctx.selected)) {
             m_renaming = ctx.selected;
@@ -431,7 +460,7 @@ void HierarchyPanel::draw(EditorContext& ctx) {
         m_focusFilter = false;
     }
     // First line: the filter and the panel's actions (+ Create, ⋮ More; D-080).
-    ui::searchField("##filter", m_filter, sizeof(m_filter), "Filter (t:Sprite, tag:Enemy)",
+    ui::searchField("##filter", m_filter, sizeof(m_filter), m_ui ? "Filter elements" : "Filter (t:Sprite, tag:Enemy)",
                     ImGui::GetContentRegionAvail().x - actionsWidth() - 6.0f, m.fieldHeight);
     ImGui::SameLine(0.0f, 6.0f);
     drawActions(ctx);
@@ -439,7 +468,8 @@ void HierarchyPanel::draw(EditorContext& ctx) {
 
     // Header "+" and "More" popups (opened from onHeaderAction in this window's ID stack).
     if (ui::beginPopup("##createRoot")) {
-        drawMenuItems(ctx.createMenu(false));
+        if (m_ui) uiCreateItems(ctx, isUiElement(*ctx.scene, ctx.selected) ? ctx.selected : scene::kNoEntity);
+        else drawMenuItems(ctx.createMenu(false));
         ui::endPopup();
     }
     if (m_showCreateMenu) {
@@ -458,7 +488,35 @@ void HierarchyPanel::draw(EditorContext& ctx) {
     }
 
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 0.0f});
-    if (ImGui::BeginChild("##tree", {0, 0}, ImGuiChildFlags_None, ImGuiWindowFlags_None)) {
+    if (m_ui && ImGui::BeginChild("##tree", {0, 0}, ImGuiChildFlags_None, ImGuiWindowFlags_None)) {
+        // The UI canvases as roots: no scene row (mockup 09).
+        bool any = false;
+        for (const scene::EntityId id : ctx.scene->all())
+            if (ctx.scene->has<scene::UiCanvas>(id) && scene::canvasOf(*ctx.scene, id) == id) {
+                any = true;
+                drawEntity(ctx, id, 0);
+            }
+        if (!any) {
+            const ThemeColors& c = colors();
+            ImGui::Dummy({0, 8.0f});
+            ImGui::PushStyleColor(ImGuiCol_Text, c.textMuted.vec4());
+            ImGui::TextWrapped("No UI in this scene. Add a canvas, or open a UI document.");
+            ImGui::PopStyleColor();
+            ImGui::Dummy({0, 6.0f});
+            if (ui::secondaryButton("##newCanvas", icons::kPlus, "Canvas", {110.0f, m.fieldHeight + 4.0f}))
+                m_pending = [&ctx] { createUiElement(ctx, EditorCommands::Create::UiCanvas, scene::kNoEntity); };
+        }
+        if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsAnyItemHovered())
+            ctx.selected = scene::kNoEntity;
+        if (ui::beginPopupContextWindow("##ctxEmpty", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
+            contextMenu(ctx, scene::kNoEntity);
+            ui::endPopup();
+        }
+        if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput &&
+            m_renaming == scene::kNoEntity && ImGui::IsKeyPressed(ImGuiKey_Delete))
+            m_pending = [&cmd] { cmd.deleteSelected(); };
+        ImGui::Dummy({0, m.unit});
+    } else if (!m_ui && ImGui::BeginChild("##tree", {0, 0}, ImGuiChildFlags_None, ImGuiWindowFlags_None)) {
         bool rootExpanded = m_rootExpanded;
         const std::string sceneName = ctx.scene->name();
         if (row(ctx, "##scene", 0, icons::kCuboid, colors().iconDefault.u32(), sceneName.c_str(), false, true,

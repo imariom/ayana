@@ -6,6 +6,7 @@
 #include "../panels/ConsolePanel.h"
 #include "../panels/HistoryPanel.h"
 #include "../panels/GamePanel.h"
+#include "../panels/AddElementPanel.h"
 #include "../panels/UiDesignerPanel.h"
 #include "../panels/HierarchyPanel.h"
 #include "../panels/InspectorPanel.h"
@@ -325,6 +326,11 @@ bool EditorApp::init() {
             }
 
     m_panels.push_back(std::make_unique<HierarchyPanel>());
+    // The UI workspace (polish 3.13): shown with the UI Designer.
+    m_panels.push_back(std::make_unique<HierarchyPanel>(true));
+    m_panels.push_back(std::make_unique<AddElementPanel>());
+    m_panels.back()->open = false;
+    m_panels[m_panels.size() - 2]->open = false;
     auto sceneView = std::make_unique<SceneViewPanel>();
     m_sceneView = sceneView.get();
     m_panels.push_back(std::move(sceneView));
@@ -2105,8 +2111,14 @@ void EditorApp::drawDockSpace() {
             log::warn("Layout '{}' not found; using Default", m_pendingLayout);
             layout = builtinLayout("Default");
         }
-        for (auto& p : m_panels)
+        for (auto& p : m_panels) {
             p->open = std::find(layout->closed.begin(), layout->closed.end(), p->id()) == layout->closed.end();
+            // The UI workspace's panels (polish 3.13) only where a layout gives them a place: one saved before
+            // they existed would otherwise get them in the viewport.
+            if ((std::strcmp(p->id(), "UiElements") == 0 || std::strcmp(p->id(), "AddElement") == 0) &&
+                !layoutHasPanel(*layout, p->id()))
+                p->open = false;
+        }
         applyLayout(*layout, dockspace, size, panelIds());
         if (m_options.debugFloating) {
             // Floating chrome check: Assets + Profiler in a floating node, Hierarchy alone in another.
@@ -2191,6 +2203,8 @@ void EditorApp::drawDockSpace() {
         }
         p->end();
     }
+
+    updateUiWorkspace();
 
     // Chrome after all panels began, so floating dock hosts exist this frame.
     std::vector<Panel*> raw;

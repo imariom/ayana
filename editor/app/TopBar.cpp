@@ -8,7 +8,9 @@
 // the system menu bar; Windows / Linux use a borderless window with the menus
 // inline and our own window buttons. Also: layout presets and panel toggles.
 
+#include "../panels/GamePanel.h"
 #include "../panels/Panel.h"
+#include "../panels/UiDesignerPanel.h"
 #include "EditorApp.h"
 #include "Fonts.h"
 #include "Icons.h"
@@ -574,6 +576,34 @@ void EditorApp::toggleFullscreenPanel() {
     m_focusPanels = {target};
     m_focusFrames = 3;
     log::info("Fullscreen panel: {}", target);
+}
+
+void EditorApp::updateUiWorkspace() {
+    // Not while a layout is being applied or focused, nor in Fullscreen Panel or Focus Mode.
+    if (!m_layoutBuilt || m_focusFrames > 0 || !m_pendingLayout.empty() || m_pendingLayoutData || m_fullscreenRestore ||
+        m_focusMode || !m_uiDesigner)
+        return;
+    const bool designer = m_uiDesigner->open && m_uiDesigner->tabSelected();
+    if (designer == m_uiWorkspace) return;
+    Layout now = captureLayout(m_dockspace, closedPanelIds());
+    if (designer) {
+        now.name = m_currentLayout;
+        m_layoutBeforeUi = std::move(now);
+        // (Layouts own their trees: copied through their text form.)
+        Layout ui = m_uiLayout ? parseLayout(serializeLayout(*m_uiLayout)).value_or(builtinLayout("UI")) : builtinLayout("UI");
+        ui.name = "UI";
+        selectCentralTab(ui, "UiDesigner");
+        m_pendingLayoutData = std::move(ui);
+    } else {
+        now.name = "UI";
+        m_uiLayout = std::move(now);
+        Layout back = m_layoutBeforeUi ? parseLayout(serializeLayout(*m_layoutBeforeUi)).value_or(builtinLayout(m_currentLayout))
+                                       : builtinLayout(m_currentLayout);
+        back.name = m_currentLayout;
+        selectCentralTab(back, m_gamePanel && m_gamePanel->tabSelected() ? "Game" : "Scene");
+        m_pendingLayoutData = std::move(back);
+    }
+    m_uiWorkspace = designer;
 }
 
 void EditorApp::showPanel(const std::string& id) {

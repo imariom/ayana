@@ -414,6 +414,11 @@ private:
     ImGuiID m_dockspace = 0;
     LayoutStore m_layoutStore;
     std::string m_currentLayout = "Default";
+    // The UI workspace (polish 3.13): the "UI" layout while the UI Designer's tab is showing, the layout from
+    // before when it isn't. Each keeps the changes made to it.
+    void updateUiWorkspace();
+    bool m_uiWorkspace = false;
+    std::optional<Layout> m_layoutBeforeUi, m_uiLayout;
     std::string m_pendingLayout;     // applied by drawDockSpace() on the next frame
     std::optional<Layout> m_pendingLayoutData; // or this one (fullscreen panel and its restore)
     std::optional<Layout> m_fullscreenRestore; // the layout before Fullscreen Panel

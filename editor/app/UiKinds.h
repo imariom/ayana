@@ -1,0 +1,40 @@
+#pragma once
+
+// The game UI's element kinds as the editor shows them (polish 3.13): the Add Element panel's tiles, the UI
+// Elements panel's type labels and icons, and placing a new element where it was dropped.
+
+#include "EditorCommands.h"
+
+#include <ayana/math/Math.h>
+#include <ayana/scene/Scene.h>
+
+#include <optional>
+#include <span>
+
+namespace ayana::editor {
+
+struct EditorContext;
+
+struct UiKind {
+    const char* label;
+    EditorCommands::Create create;
+    const char* icon;
+};
+// The twelve kinds in the Add Element panel's order (mockup 09).
+std::span<const UiKind> uiKinds();
+
+// Dragged from the Add Element panel: an EditorCommands::Create.
+inline constexpr const char* kPayloadUiKind = "AYANA_UI_KIND";
+
+// What an element is, for its row: "Canvas", "Panel", "Image", "Text", "Button", "Row", "Progress", ...
+const char* uiTypeName(const scene::Scene& s, scene::EntityId e);
+const char* uiTypeIcon(const scene::Scene& s, scene::EntityId e);
+// Whether the element belongs in the UI Elements tree (a canvas, or something with a UI Rect under one).
+bool isUiElement(const scene::Scene& s, scene::EntityId e);
+
+// Adds `kind` under `parent` (a UI element or canvas; none: the usual choice) and, when `at` is given (canvas
+// units, the canvas's coordinates), centres it there unless a layout places it. Selects it. One undo step.
+scene::EntityId createUiElement(EditorContext& ctx, EditorCommands::Create kind, scene::EntityId parent,
+                                std::optional<math::vec2> at = std::nullopt);
+
+} // namespace ayana::editor

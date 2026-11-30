@@ -5,12 +5,14 @@
 #include "../app/EditorCommands.h"
 #include "../app/Fonts.h"
 #include "../app/Icons.h"
+#include "../app/UiKinds.h"
 #include "../app/Widgets.h"
 
 #include <imgui_internal.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <format>
 #include <tuple>
 
@@ -55,7 +57,161 @@ ImVec2 handleAt(int h, ImVec2 a, ImVec2 b) {
     return at[h];
 }
 
+// Copies one component type's values from `from` to the same objects in `to` (the preview's undo).
+template <typename T>
+void restoreAll(scene::Scene& to, const scene::Scene& from) {
+    for (const EntityId e : from.all())
+        if (const T* c = from.get<T>(e); c && to.exists(e))
+            if (T* now = to.get<T>(e)) *now = *c;
+}
+
+void appendUtf8(std::string& out, unsigned c) {
+    if (c < 0x80) {
+        out += static_cast<char>(c);
+    } else if (c < 0x800) {
+        out += static_cast<char>(0xC0 | (c >> 6));
+        out += static_cast<char>(0x80 | (c & 0x3F));
+    } else if (c < 0x10000) {
+        out += static_cast<char>(0xE0 | (c >> 12));
+        out += static_cast<char>(0x80 | ((c >> 6) & 0x3F));
+        out += static_cast<char>(0x80 | (c & 0x3F));
+    } else {
+        out += static_cast<char>(0xF0 | (c >> 18));
+        out += static_cast<char>(0x80 | ((c >> 12) & 0x3F));
+        out += static_cast<char>(0x80 | ((c >> 6) & 0x3F));
+        out += static_cast<char>(0x80 | (c & 0x3F));
+    }
+}
+
 } // namespace
+
+void UiDesignerPanel::setPreview(EditorContext& ctx, bool on) {
+    if (on == previewing) return;
+    scene::Scene& s = *ctx.scene;
+    if (on) {
+        if (ctx.playing) return;
+        m_previewBackup = std::make_unique<scene::Scene>(s);
+        m_previewMessage = "Preview: click, Tab, type and drag as a player would. Esc stops.";
+        m_previewMessageTime = ImGui::GetTime();
+        m_previewMouseWasDown = false;
+        m_drag = Drag::None;
+        previewing = true;
+        return;
+    }
+    previewing = false;
+    if (m_previewBackup) {
+        // Everything the UI changes by itself: values, text, scrolling, and the transient hover, press and focus.
+        restoreAll<scene::UiButton>(s, *m_previewBackup);
+        restoreAll<scene::UiToggle>(s, *m_previewBackup);
+        restoreAll<scene::UiSlider>(s, *m_previewBackup);
+        restoreAll<scene::UiTextInput>(s, *m_previewBackup);
+        restoreAll<scene::UiScrollView>(s, *m_previewBackup);
+        restoreAll<scene::UiCanvas>(s, *m_previewBackup);
+    }
+    m_previewBackup.reset();
+    m_previewMessage.clear();
+}
+
+void UiDesignerPanel::previewInput(EditorContext& ctx, EntityId canvas, bool hovered) {
+    scene::Scene& s = *ctx.scene;
+    ImGuiIO& io = ImGui::GetIO();
+    scene::UiInput in;
+    in.pointerInside = hovered;
+    in.pointer = {(io.MousePos.x - m_origin.x) / m_shown, (io.MousePos.y - m_origin.y) / m_shown}; // the texture's pixels
+    in.down = io.MouseDown[0] && (hovered || m_previewMouseWasDown);
+    in.pressed = hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+    in.released = m_previewMouseWasDown && !io.MouseDown[0];
+    m_previewMouseWasDown = in.down;
+    in.wheel = hovered ? io.MouseWheel : 0.0f;
+    in.dt = io.DeltaTime;
+    if (ImGui::IsWindowFocused()) {
+        const auto pressed = [](ImGuiKey k, bool repeat = false) { return ImGui::IsKeyPressed(k, repeat); };
+        in.up = pressed(ImGuiKey_UpArrow);
+        in.downKey = pressed(ImGuiKey_DownArrow);
+        in.left = pressed(ImGuiKey_LeftArrow);
+        in.right = pressed(ImGuiKey_RightArrow);
+        in.next = pressed(ImGuiKey_Tab) && !io.KeyShift;
+        in.previous = pressed(ImGuiKey_Tab) && io.KeyShift;
+        in.submit = pressed(ImGuiKey_Enter) || pressed(ImGuiKey_KeypadEnter) || pressed(ImGuiKey_Space);
+        scene::UiInput::Edit& e = in.edit;
+        for (const ImWchar ch : io.InputQueueCharacters) appendUtf8(e.typed, static_cast<unsigned>(ch));
+        const bool command = io.KeySuper || io.KeyCtrl;
+        e.shift = io.KeyShift;
+        e.word = io.KeyAlt || (io.KeyCtrl && !io.KeySuper);
+        e.left = pressed(ImGuiKey_LeftArrow, true) && !io.KeySuper;
+        e.right = pressed(ImGuiKey_RightArrow, true) && !io.KeySuper;
+        e.home = pressed(ImGuiKey_Home, true) || (io.KeySuper && pressed(ImGuiKey_LeftArrow, true)) || pressed(ImGuiKey_UpArrow, true);
+        e.end = pressed(ImGuiKey_End, true) || (io.KeySuper && pressed(ImGuiKey_RightArrow, true)) || pressed(ImGuiKey_DownArrow, true);
+        e.backspace = pressed(ImGuiKey_Backspace, true);
+        e.del = pressed(ImGuiKey_Delete, true);
+        e.selectAll = command && pressed(ImGuiKey_A);
+        e.copy = command && pressed(ImGuiKey_C);
+        e.cut = command && pressed(ImGuiKey_X);
+        e.paste = command && pressed(ImGuiKey_V, true);
+        if (e.paste)
+            if (const char* clip = ImGui::GetClipboardText()) e.pasteText = clip;
+        e.enter = pressed(ImGuiKey_Enter) || pressed(ImGuiKey_KeypadEnter);
+        e.escape = pressed(ImGuiKey_Escape);
+    }
+    const scene::UiFrame f = scene::updateUiInput(s, in);
+    if (f.copied) ImGui::SetClipboardText(f.clipboard.c_str());
+    if (f.typing) ImGui::GetCurrentContext()->WantTextInputNextFrame = 1; // the OS sends typed text
+    // What scripts would be called: shown in the status line.
+    for (const scene::UiEvent& ev : f.events) {
+        if (!s.exists(ev.element)) continue;
+        const std::string name = s.name(ev.element);
+        const auto call = [&](const scene::UiCall& c, const char* what) {
+            if (c.method.empty()) return std::format("{}: {} (calls nothing yet)", name, what);
+            const EntityId target = s.exists(c.target) ? c.target : ev.element;
+            return std::format("{}: {} calls {} on {}'s scripts", name, what, c.method, s.name(target));
+        };
+        if (ev.kind == scene::UiEvent::Kind::Click) {
+            if (const scene::UiButton* b = s.get<scene::UiButton>(ev.element)) m_previewMessage = call(b->onClick, "On Click");
+        } else if (ev.kind == scene::UiEvent::Kind::Submit) {
+            if (const scene::UiTextInput* t = s.get<scene::UiTextInput>(ev.element))
+                m_previewMessage = call(t->onSubmit, "On Submit") + std::format(" (\"{}\")", t->text);
+        } else if (const scene::UiToggle* t = s.get<scene::UiToggle>(ev.element)) {
+            m_previewMessage = call(t->onValueChanged, t->isOn ? "on" : "off");
+        } else if (const scene::UiSlider* sl = s.get<scene::UiSlider>(ev.element)) {
+            m_previewMessage = call(sl->onValueChanged, std::format("{:g}", sl->value).c_str());
+        } else if (const scene::UiTextInput* field = s.get<scene::UiTextInput>(ev.element)) {
+            m_previewMessage = call(field->onValueChanged, std::format("\"{}\"", field->text).c_str());
+        }
+        m_previewMessageTime = ImGui::GetTime();
+    }
+    // Esc stops (after it ends typing, the first time).
+    if (ImGui::IsWindowFocused() && !f.typing && ImGui::IsKeyPressed(ImGuiKey_Escape)) setPreview(ctx, false);
+    (void)canvas;
+}
+
+void UiDesignerPanel::dropTarget(EditorContext& ctx, EntityId canvas, EntityId under) {
+    if (!ImGui::BeginDragDropTarget()) return;
+    scene::Scene& s = *ctx.scene;
+    // Into the container under the pointer: a panel, a row, column or grid, else the canvas.
+    EntityId parent = under;
+    const auto container = [&](EntityId e) {
+        const std::string_view t = uiTypeName(s, e);
+        return t == "Panel" || t == "Row" || t == "Column" || t == "Grid" || t == "Canvas";
+    };
+    while (parent != scene::kNoEntity && parent != canvas && !container(parent)) parent = s.parent(parent);
+    if (parent == scene::kNoEntity) parent = canvas;
+    if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kPayloadUiKind, ImGuiDragDropFlags_AcceptNoDrawDefaultRect |
+                                                                                 ImGuiDragDropFlags_AcceptBeforeDelivery)) {
+        const vec4 r = s.get<scene::UiRect>(parent) && parent != canvas ? s.get<scene::UiRect>(parent)->screenRect
+                                                                         : vec4{0, 0, m_preview.x, m_preview.y};
+        ImGui::GetWindowDrawList()->AddRect({m_origin.x + r.x * m_shown, m_origin.y + r.y * m_shown},
+                                            {m_origin.x + (r.x + r.z) * m_shown, m_origin.y + (r.y + r.w) * m_shown},
+                                            colors().accent.u32(), 0.0f, 2.0f);
+        if (p->IsDelivery()) {
+            EditorCommands::Create what;
+            std::memcpy(&what, p->Data, sizeof(what));
+            const ImVec2 mouse = ImGui::GetIO().MousePos;
+            const vec2 at{(mouse.x - m_origin.x) / m_shown / m_canvasScale, (mouse.y - m_origin.y) / m_shown / m_canvasScale};
+            createUiElement(ctx, what, parent, vec2{snapTo(at.x, snap), snapTo(at.y, snap)});
+        }
+    }
+    ImGui::EndDragDropTarget();
+}
 
 UiDesignerPanel::UiDesignerPanel() : Panel("UiDesigner", "UI Designer", icons::kLayoutTemplate) {}
 UiDesignerPanel::~UiDesignerPanel() = default;
@@ -94,6 +250,7 @@ void UiDesignerPanel::draw(EditorContext& ctx) {
     const ImVec2 min = ImGui::GetCursorScreenPos();
     const ImVec2 avail = ImGui::GetContentRegionAvail();
     ImDrawList* dl = ImGui::GetWindowDrawList();
+    if (canvas == scene::kNoEntity && previewing) setPreview(ctx, false);
     if (canvas == scene::kNoEntity) {
         ctx.uiCanvas = scene::kNoEntity;
         const char* a = "No UI here yet.";
@@ -133,6 +290,7 @@ void UiDesignerPanel::draw(EditorContext& ctx) {
     ImGui::SetCursorScreenPos({min.x + 10.0f, min.y + (barH - m.fieldHeight - 6.0f) * 0.5f});
     toolbar(ctx, canvas);
     if (!s.exists(canvas)) return; // the toolbar can change the scene
+    if (previewing && ctx.playing) setPreview(ctx, false);
     canvasView(ctx, canvas, {min.x, min.y + barH}, {avail.x, avail.y - barH - statusH});
     statusLine(ctx, {min.x, min.y + avail.y - statusH}, avail.x);
 }
@@ -166,7 +324,28 @@ void UiDesignerPanel::toolbar(EditorContext& ctx, EntityId canvas) {
         ImGui::SameLine(0.0f, 6.0f);
         return pressed;
     };
-    chip("##doc", icons::kAppWindow, s.name(canvas), false, "The canvas shown (the selection's, else the scene's first)");
+    // The document (mockup 09): the open .ui file, else the canvas; its menu lists the scene's canvases and the
+    // project's UI documents.
+    const bool document = ctx.sceneFile.ends_with(".ui");
+    if (chip("##doc", icons::kFile, document ? ctx.sceneFile : s.name(canvas), false, "The UI shown: a canvas or a UI document"))
+        ImGui::OpenPopup("##docs");
+    if (ui::beginPopup("##docs")) {
+        ui::menuItem("Canvases in this scene", nullptr, false, false);
+        for (const EntityId e : s.all())
+            if (s.has<scene::UiCanvas>(e) && scene::canvasOf(s, e) == e && ui::menuItem(s.name(e).c_str(), nullptr, e == canvas))
+                ctx.selectOnly(e);
+        if (ctx.assets && ctx.openSceneAsset) {
+            std::vector<std::string> docs;
+            for (const assets::AssetInfo* a : ctx.assets->all())
+                if (a->type == assets::AssetType::Ui) docs.push_back(a->path);
+            std::sort(docs.begin(), docs.end());
+            ui::menuSeparator();
+            ui::menuItem(docs.empty() ? "No UI documents yet" : "UI documents", nullptr, false, false);
+            for (const std::string& d : docs)
+                if (ui::menuItem(d.c_str(), nullptr, document && d.ends_with(ctx.sceneFile))) ctx.openSceneAsset(d);
+        }
+        ui::endPopup();
+    }
     // Resolution.
     const std::string res = m_preset == 0 ? std::format("{:.0f} x {:.0f} \xc2\xb7 canvas", m_preview.x, m_preview.y)
                                           : std::string(kResolutions[m_preset].name);
@@ -178,44 +357,26 @@ void UiDesignerPanel::toolbar(EditorContext& ctx, EntityId canvas) {
         }
         ui::endPopup();
     }
-    chip("##scale", nullptr, scaleModeName(s.get<scene::UiCanvas>(canvas)->scaleMode), false,
-         "The canvas's scale mode (in its Inspector)");
+    if (chip("##scale", nullptr, scaleModeName(s.get<scene::UiCanvas>(canvas)->scaleMode), false, "How the canvas fits the screen"))
+        ImGui::OpenPopup("##scales");
+    if (ui::beginPopup("##scales")) {
+        for (const scene::UiScaleMode mode : {scene::UiScaleMode::ScaleWithScreen, scene::UiScaleMode::WholeSteps,
+                                              scene::UiScaleMode::ConstantPixels})
+            if (ui::menuItem(scaleModeName(mode), nullptr, s.get<scene::UiCanvas>(canvas)->scaleMode == mode)) {
+                s.get<scene::UiCanvas>(canvas)->scaleMode = mode;
+                ctx.commands->markEdit("Change Scale Mode");
+            }
+        ui::endPopup();
+    }
     if (chip("##snap", icons::kGrid, "Snap 8", snap, "Snap moves and resizes to 8 canvas units")) snap = !snap;
     if (chip("##safe", icons::kFrame, "Safe area", safeArea, "Show where TVs and phones may cut the edges")) safeArea = !safeArea;
-    // Add an element under the selected one (or the canvas).
-    const EntityId parent = s.exists(ctx.selected) && scene::canvasOf(s, ctx.selected) == canvas ? ctx.selected : canvas;
-    using C = EditorCommands::Create;
-    // One chip per kind; when they don't fit next to the zoom controls, one Add chip with a menu.
-    static constexpr std::tuple<const char*, EditorCommands::Create, const char*> kAdd[] = {
-        {"Panel", C::UiPanel, icons::kSquare},           {"Image", C::UiImage, icons::kImage},
-        {"Text", C::UiText, icons::kType},               {"Button", C::UiButton, icons::kMousePointerClick},
-        {"Toggle", C::UiToggle, icons::kToggleLeft},     {"Slider", C::UiSlider, icons::kSlidersHorizontal},
-        {"Progress Bar", C::UiProgressBar, icons::kGauge}, {"Text Input", C::UiTextInput, icons::kTextCursorInput},
-        {"Scroll View", C::UiScrollView, icons::kScrollText},
-        {"Row", C::UiRow, icons::kColumns3},
-        {"Column", C::UiColumn, icons::kRows2},          {"Grid", C::UiGrid, icons::kGrid},
-    };
-    float named = 0.0f;
-    for (const auto& [label, what, icon] : kAdd) named += ui::textSize(fonts().medium, m.fontUi + 0.5f, label).x + 46.0f;
-    const bool compact = ImGui::GetCursorScreenPos().x + named > ImGui::GetWindowPos().x + ImGui::GetWindowSize().x - 230.0f;
-    if (compact) {
-        if (chip("##add", icons::kPlus, "Add", false, "Add an element under the selected one")) ImGui::OpenPopup("##addMenu");
-        if (ui::beginPopup("##addMenu")) {
-            for (const auto& [label, what, icon] : kAdd)
-                if (ui::menuItem(label, nullptr, false)) ctx.commands->create(what, parent);
-            ui::endPopup();
-        }
-    } else {
-        for (const auto& [label, what, icon] : kAdd) {
-            const std::string id = std::string("##add") + label;
-            if (chip(id.c_str(), icon, label, false, "Add under the selected element")) ctx.commands->create(what, parent);
-        }
-    }
-    // Zoom, right-aligned.
+    // Right-aligned: zoom, then Preview.
     const float right = ImGui::GetWindowPos().x + ImGui::GetWindowSize().x - 10.0f;
     const std::string zoom = std::format("{:.0f}%", m_shown * ImGui::GetIO().DisplayFramebufferScale.x * 100.0f);
     const float zw = ui::textSize(fonts().medium, m.fontUi + 0.5f, zoom).x + 22.0f;
-    const float x0 = right - zw - 2.0f * (h + 6.0f) - 50.0f;
+    const char* previewLabel = previewing ? "Stop Preview" : "Preview";
+    const float pw = ui::textSize(fonts().medium, m.fontUi + 0.5f, previewLabel).x + 40.0f;
+    const float x0 = right - pw - 6.0f - zw - 2.0f * (h + 10.0f) - 50.0f;
     if (ImGui::GetCursorScreenPos().x < x0) {
         ImGui::SetCursorScreenPos({x0, ImGui::GetCursorScreenPos().y});
         if (chip("##fit", nullptr, "Fit", m_zoom == 0.0f, "Fit the canvas in the view")) m_zoom = 0.0f;
@@ -223,6 +384,10 @@ void UiDesignerPanel::toolbar(EditorContext& ctx, EntityId canvas) {
         chip("##zoom", nullptr, zoom, false, nullptr);
         if (chip("##in", icons::kPlus, "", false, "Zoom in")) m_zoom = std::min(8.0f, m_shown * 1.25f);
     }
+    if (chip("##preview", previewing ? icons::kSquare : icons::kPlay, previewLabel, previewing,
+             previewing ? "Stop, and put back everything the preview changed (Esc)"
+                        : "Try the UI here: click, Tab, type, drag. Scripts don't run; changes are undone when you stop"))
+        setPreview(ctx, !previewing);
     ImGui::NewLine();
 }
 
@@ -283,6 +448,12 @@ void UiDesignerPanel::canvasView(EditorContext& ctx, EntityId canvas, ImVec2 min
         const auto [a, b] = screenRect(e);
         if (mouse.x >= a.x && mouse.x < b.x && mouse.y >= a.y && mouse.y < b.y && visible(e, mouse)) under = e; // the last drawn wins
     }
+    if (previewing) { // the UI is live: no outlines, handles or editing
+        dl->PopClipRect();
+        previewInput(ctx, canvas, hovered);
+        return;
+    }
+    dropTarget(ctx, canvas, under);
     if (hovered)
         for (const EntityId e : list) {
             if (!inView(e)) continue;
@@ -420,6 +591,14 @@ void UiDesignerPanel::statusLine(EditorContext& ctx, ImVec2 min, float width) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const scene::Scene& s = *ctx.scene;
     std::string what = "Click an element to select it";
+    if (previewing) {
+        const float y = IM_ROUND(min.y + 6.0f);
+        ui::drawText(dl, fonts().regular, m.fontUi, {min.x + 14.0f, y}, c.accentText.u32(), m_previewMessage);
+        const char* hint = "Previewing \xc2\xb7 scripts don't run \xc2\xb7 Esc stops";
+        const ImVec2 hs = ui::textSize(fonts().regular, m.fontUi, hint);
+        ui::drawText(dl, fonts().regular, m.fontUi, {min.x + width - hs.x - 14.0f, y}, c.textMuted.u32(), hint);
+        return;
+    }
     if (s.exists(ctx.selected))
         if (const scene::UiRect* r = s.get<scene::UiRect>(ctx.selected); r && !s.has<scene::UiCanvas>(ctx.selected)) {
             const scene::AnchorPreset* preset = scene::matchingPreset(*r);

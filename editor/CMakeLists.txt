@@ -19,6 +19,7 @@ add_executable(ayana-editor
     app/DockConstraints.cpp
     app/EditorApp.cpp
     app/EditorCommands.cpp
+    app/UiKinds.cpp
     app/EditorMenus.cpp
     app/Fonts.cpp
     app/FontPicker.cpp
@@ -39,6 +40,7 @@ add_executable(ayana-editor
     app/SystemInfo.cpp
     app/Theme.cpp
     app/Widgets.cpp
+    panels/AddElementPanel.cpp
     panels/AssetsPanel.cpp
     panels/AssistPanel.cpp
     app/AssistMock.cpp

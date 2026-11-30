@@ -13,7 +13,9 @@ namespace ayana::editor {
 
 class HierarchyPanel final : public Panel {
 public:
-    HierarchyPanel();
+    // `uiElements`: the UI Elements panel (polish 3.13): the scene's UI canvases and their elements only, with
+    // type labels, adding from the Add Element panel.
+    explicit HierarchyPanel(bool uiElements = false);
     SizeLimits sizeLimits() const override { return {{200.0f, 140.0f}, {520.0f, FLT_MAX}}; }
     void draw(EditorContext& ctx) override;
     std::vector<HeaderAction> headerActions() const override;
@@ -38,6 +40,8 @@ private:
     bool m_showMoreMenu = false;
     bool m_showCreateMenu = false;
 
+    void uiCreateItems(EditorContext& ctx, scene::EntityId parent);
+    bool m_ui = false;
     char m_filter[128] = {};
     bool m_rootExpanded = true;
     std::unordered_set<scene::EntityId> m_collapsed;

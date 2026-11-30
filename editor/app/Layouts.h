@@ -45,6 +45,10 @@ const std::vector<std::string>& builtinLayoutNames();
 Layout builtinLayout(const std::string& name);
 // The selected tab of every leaf (to focus after applying, viewport last).
 std::vector<std::string> selectedPanels(const Layout& layout);
+// Whether a panel has a place in the layout's tree.
+bool layoutHasPanel(const Layout& layout, const std::string& id);
+// Selects `id` in the viewport (central) node, when it's one of its tabs.
+void selectCentralTab(Layout& layout, const std::string& id);
 
 // Captures the dock tree under `dockspace` (panels found by their "###id" window
 // names). Closed panels keep their place in the tree and are listed in `closed`.

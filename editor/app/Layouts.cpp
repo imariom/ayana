@@ -127,7 +127,7 @@ using S = LayoutNode::Size;
 } // namespace
 
 const std::vector<std::string>& builtinLayoutNames() {
-    static const std::vector<std::string> names = {"Default", "2D", "Scripting"};
+    static const std::vector<std::string> names = {"Default", "2D", "Scripting", "UI"};
     return names;
 }
 
@@ -144,16 +144,38 @@ Layout builtinLayout(const std::string& name) {
         return n;
     };
     std::unique_ptr<LayoutNode> root;
+    // The UI workspace's panels (polish 3.13) sit behind the Hierarchy in the other presets, closed.
+    const auto hierarchy = [] {
+        auto n = leaf({"Hierarchy", "UiElements", "AddElement"});
+        n->selected = "Hierarchy";
+        return n;
+    };
+    if (name == "UI") {
+        // Mockup 09: UI Elements over Add Element on the left, the designer, Assets and the Console below it.
+        auto elements = leaf({"UiElements", "Hierarchy"});
+        auto left = split(ImGuiAxis_Y, S::Second, 282.0f, std::move(elements), leaf({"AddElement"}));
+        auto view = viewport();
+        view->selected = "UiDesigner";
+        auto files = leaf({"Assets", "FileSystem", "Console", "TilePalette"});
+        l.closed = {"TilePalette"}; // tiles aren't UI: kept in place, closed
+        auto inspector = leaf({"Inspector", "History", "Assist"});
+        auto center = split(ImGuiAxis_Y, S::Second, 216.0f, std::move(view), std::move(files));
+        root = split(ImGuiAxis_X, S::First, 236.0f, std::move(left),
+                     split(ImGuiAxis_X, S::Second, 314.0f, std::move(center), std::move(inspector)));
+        l.root = std::move(*root);
+        return l;
+    }
+    l.closed = {"UiElements", "AddElement"};
     if (name == "2D") {
         // Tile painting: the Tile Palette under the Hierarchy, Assets and Console below.
-        auto left = split(ImGuiAxis_Y, S::Ratio, 0.48f, leaf({"Hierarchy"}), leaf({"TilePalette"}));
+        auto left = split(ImGuiAxis_Y, S::Ratio, 0.48f, hierarchy(), leaf({"TilePalette"}));
         auto top = split(ImGuiAxis_X, S::First, 280.0f, std::move(left), viewport());
         auto bottom = split(ImGuiAxis_X, S::Ratio, 0.64f, leaf({"Assets", "FileSystem"}), leaf({"Console", "History"}));
         root = split(ImGuiAxis_X, S::Second, 320.0f, split(ImGuiAxis_Y, S::Second, 220.0f, std::move(top), std::move(bottom)),
                      side());
     } else if (name == "Scripting") {
         // Assets (scripts) under the Hierarchy, a tall Console under the viewport.
-        auto left = split(ImGuiAxis_Y, S::Ratio, 0.45f, leaf({"Hierarchy"}), leaf({"Assets", "FileSystem", "TilePalette"}));
+        auto left = split(ImGuiAxis_Y, S::Ratio, 0.45f, hierarchy(), leaf({"Assets", "FileSystem", "TilePalette"}));
         auto center = split(ImGuiAxis_Y, S::Second, 320.0f, viewport(), leaf({"Console", "History"}));
         root = split(ImGuiAxis_X, S::Second, 320.0f, split(ImGuiAxis_X, S::First, 280.0f, std::move(left), std::move(center)),
                      side());
@@ -166,7 +188,7 @@ Layout builtinLayout(const std::string& name) {
         inspector->selected = "Inspector";
         auto center = split(ImGuiAxis_Y, S::Second, 216.0f, viewport(),
                             split(ImGuiAxis_X, S::Ratio, 0.45f, std::move(files), leaf({"Console"})));
-        root = split(ImGuiAxis_X, S::First, 236.0f, leaf({"Hierarchy"}),
+        root = split(ImGuiAxis_X, S::First, 236.0f, hierarchy(),
                      split(ImGuiAxis_X, S::Second, 314.0f, std::move(center), std::move(inspector)));
     }
     l.root = std::move(*root);
@@ -188,6 +210,26 @@ std::vector<std::string> selectedPanels(const Layout& layout) {
     walk(layout.root);
     if (!central.empty()) out.push_back(central);
     return out;
+}
+
+bool layoutHasPanel(const Layout& layout, const std::string& id) {
+    std::function<bool(const LayoutNode&)> walk = [&](const LayoutNode& n) {
+        if (n.split) return walk(*n.first) || walk(*n.second);
+        return std::find(n.panels.begin(), n.panels.end(), id) != n.panels.end();
+    };
+    return walk(layout.root);
+}
+
+void selectCentralTab(Layout& layout, const std::string& id) {
+    std::function<void(LayoutNode&)> walk = [&](LayoutNode& n) {
+        if (n.split) {
+            walk(*n.first);
+            walk(*n.second);
+        } else if (n.central && std::find(n.panels.begin(), n.panels.end(), id) != n.panels.end()) {
+            n.selected = id;
+        }
+    };
+    walk(layout.root);
 }
 
 // --- Capture / apply ------------------------------------------------------------------------
