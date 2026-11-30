@@ -153,6 +153,7 @@ bool BehaviourRuntime::bind(std::string& error) {
     m_fn.setEnabled = reinterpret_cast<decltype(m_fn.setEnabled)>(get("SetEnabled", "ayana_set_enabled"));
     m_fn.run = reinterpret_cast<decltype(m_fn.run)>(get("Run", "ayana_run"));
     m_fn.beginUpdate = reinterpret_cast<decltype(m_fn.beginUpdate)>(m_resolve("BeginUpdate", "ayana_begin_update", optional));
+    m_fn.call = reinterpret_cast<decltype(m_fn.call)>(m_resolve("CallMethod", "ayana_call", optional));
     m_fn.physicsEvent = reinterpret_cast<decltype(m_fn.physicsEvent)>(get("PhysicsEvent", "ayana_physics_event"));
     m_fn.destroy = reinterpret_cast<decltype(m_fn.destroy)>(get("Destroy", "ayana_destroy"));
     m_fn.destroyAll = reinterpret_cast<decltype(m_fn.destroyAll)>(get("DestroyAll", "ayana_destroy_all"));
@@ -300,6 +301,12 @@ void BehaviourRuntime::destroyScript(u64 handle) { m_fn.destroy(handle); }
 
 void BehaviourRuntime::scriptPhysicsEvent(u64 handle, scene::EntityId other, PhysicsEvent kind) {
     m_fn.physicsEvent(handle, other.bits(), static_cast<int>(kind));
+}
+
+bool BehaviourRuntime::callMethod(u64 handle, std::string_view method, scene::EntityId sender) {
+    if (!m_fn.call) return false;
+    const std::string name(method);
+    return m_fn.call(handle, name.c_str(), sender.bits()) != 0;
 }
 
 void BehaviourRuntime::beginUpdate() {

@@ -797,8 +797,11 @@ void EditorApp::frame(f32 dt) {
             ui.pressed = m_input.mousePressed(platform::MouseButton::Left);
             ui.released = m_uiMouseWasDown && !ui.down;
             m_uiMouseWasDown = ui.down;
+            scene::readUiKeys(m_input, m_uiPad, ui);
             const scene::UiFrame uiFrame = scene::updateUiInput(m_scene, ui);
             if (uiFrame.usedPointer) m_input.consumeMouse();
+            if (uiFrame.usedKeys) scene::consumeUiKeys(m_input);
+            m_scripts.queueUiEvents(uiFrame.events);
         }
         if (m_scripts.initialized()) {
             m_scripts.runFrame(step, m_physics);

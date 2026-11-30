@@ -32,6 +32,15 @@ public:
         m_mouse.fill(false);
         m_mousePressed.fill(false);
     }
+    // ... and these keys, and the gamepad's buttons (navigating a menu, D-108).
+    void consumeKey(Key k) {
+        m_keys[static_cast<usize>(k)] = false;
+        m_pressed[static_cast<usize>(k)] = false;
+    }
+    void consumeGamepad() {
+        m_pad.fill(false);
+        m_axes.fill(0.0f);
+    }
 
 private:
     std::array<bool, static_cast<usize>(Key::Count)> m_keys{};

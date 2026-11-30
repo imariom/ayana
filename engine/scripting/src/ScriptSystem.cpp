@@ -127,6 +127,8 @@ struct ScriptSystem::Impl final : api::Host {
     audio::AudioEngine* audio = nullptr;
     std::vector<std::unique_ptr<Instance>> instances; // every language's, in running order
     std::vector<EntityId> pendingDestroy;
+    std::vector<scene::UiEvent> uiEvents; // delivered at the start of the next update
+    std::vector<std::string> uiWarned;    // "object.method" with no script to take it, said once
     lua_State* console = nullptr;
     int consoleRef = LUA_NOREF;
     double deadline = 0.0; // lua_clock() limit for the running call (0 = none)
@@ -489,6 +491,46 @@ struct ScriptSystem::Impl final : api::Host {
             if (entry) setOn(*inst, entry->enabled && scene->isActiveInHierarchy(inst->entity));
         }
         run(existing(), Backend::Phase::Start, 0.0f);
+    }
+
+    // Calls `method` on every script of `target` that has it (UI events, D-108). Returns how many had it.
+    int callMethod(EntityId target, const std::string& method, EntityId sender) {
+        int found = 0;
+        for (Instance* inst : scriptsOn(target)) {
+            if (!usable(inst) || !inst->on) continue;
+            if (inst->isLua()) {
+                lua_State* T = inst->thread;
+                lua_getglobal(T, method.c_str());
+                const bool has = lua_isfunction(T, -1);
+                lua_pop(T, 1);
+                if (!has) continue;
+                ++found;
+                call(*inst, method.c_str(), 1, [sender](lua_State* L2) { pushEntity(L2, sender); });
+            } else if (inst->backend->callMethod(inst->handle, method, sender)) {
+                ++found;
+            }
+        }
+        return found;
+    }
+
+    void deliverUiEvents() {
+        std::vector<scene::UiEvent> events;
+        events.swap(uiEvents);
+        for (const scene::UiEvent& ev : events) {
+            if (!scene->exists(ev.element)) continue;
+            const scene::UiButton* b = scene->get<scene::UiButton>(ev.element);
+            if (!b || b->onClick.method.empty()) continue;
+            const EntityId target = scene->exists(b->onClick.target) ? b->onClick.target : ev.element;
+            if (callMethod(target, b->onClick.method, ev.element) == 0) {
+                const std::string key = scene->name(target) + "." + b->onClick.method;
+                if (std::find(uiWarned.begin(), uiWarned.end(), key) == uiWarned.end()) {
+                    uiWarned.push_back(key);
+                    log::warn("{}: On Click calls {}, but no script on '{}' has a method of that name", scene->name(ev.element),
+                              b->onClick.method, scene->name(target));
+                }
+            }
+        }
+        flushDestroyed();
     }
 
     // Trigger / collision callbacks for the scripts on `entity`.
@@ -1305,6 +1347,10 @@ void ScriptSystem::sync() {
     m->flushDestroyed();
 }
 
+void ScriptSystem::queueUiEvents(const std::vector<scene::UiEvent>& events) {
+    if (m) m->uiEvents.insert(m->uiEvents.end(), events.begin(), events.end());
+}
+
 void ScriptSystem::startPending() {
     if (initialized()) m->run(m->existing(), Backend::Phase::Start, 0.0f);
 }
@@ -1315,6 +1361,7 @@ void ScriptSystem::update(float dt) {
     ++m->updates;
     sync();
     for (Backend* b : std::vector<Backend*>(m->backends)) b->beginUpdate();
+    m->deliverUiEvents();
     m->run(m->existing(), Backend::Phase::Update, dt);
     m->flushDestroyed();
     lua_gc(m->L, LUA_GCSTEP, 0);

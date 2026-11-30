@@ -20,6 +20,9 @@ def main(player, repo):
         shutil.copytree(os.path.join(repo, "samples", "Sandbox"), project, ignore=lambda d, n: [x for x in n if x == "Library"])
         with open(os.path.join(project, "Assets", "Scenes", "Main.scene"), "a", encoding="utf-8") as f:
             f.write("\n" + open(os.path.join(here, "ui_overlay.scene.part"), encoding="utf-8").read())
+        # The Play button's On Click handler.
+        with open(os.path.join(project, "Assets", "Scripts", "ui_clicks.lua"), "w", encoding="utf-8") as f:
+            f.write("function count(self, sender)\n  game.state.clicks = (game.state.clicks or 0) + 1\nend\n")
 
         def run(*extra):
             r = subprocess.run([player, "--headless", "--project", project, "--max-seconds", "1", "--report", "json", *extra],
@@ -29,21 +32,23 @@ def main(player, repo):
                 raise SystemExit("no report")
             return json.loads(r.stdout)
 
-        watch = ["--watch", "=scene.find('Play Button').UiButton.focused",
+        watch = ["--watch", "=game.state.clicks", "--watch", "=scene.find('Play Button').UiButton.focused",
                  "--watch", "Play Button.UiRect.screenRect", "--watch", "Coin Row.UiRect.rect"]
         failed = []
-        # 1920 x 1080: the button's right edge 40 in from the right, 140 down.
-        r = run("--click", "Play Button@0.5", *watch)
+        # A mouse click on it (by name), then Tab to focus it and Enter to press it: On Click runs twice.
+        r = run("--click", "Play Button@0.3", "--hold", "tab@0.5-0.55", "--hold", "enter@0.7-0.75", *watch)
         w = r["watch"]
+        if w["=game.state.clicks"] != 2:
+            failed.append(f"a click and Tab, Enter should call On Click twice: {w}")
         if w["=scene.find('Play Button').UiButton.focused"] is not True:
-            failed.append(f"clicking the button by name should focus it: {w}")
+            failed.append(f"Tab should leave the button focused: {w}")
         # Laid out at the default 1920 x 1080: 40 in from the right, 140 down.
         rect = w["Play Button.UiRect.screenRect"]
         if [round(rect[k]) for k in "xyzw"] != [1600, 140, 280, 72]:
             failed.append(f"the button's rectangle: {rect}")
-        # A click on empty space afterwards takes the focus away.
-        r = run("--click", "Play Button@0.3", "--click", "960,700@0.6", *watch)
-        if r["watch"]["=scene.find('Play Button').UiButton.focused"] is not False:
+        # A click on empty space afterwards takes the focus away, and Enter then is the game's.
+        r = run("--hold", "tab@0.2-0.25", "--click", "960,700@0.4", "--hold", "enter@0.6-0.65", *watch)
+        if r["watch"]["=scene.find('Play Button').UiButton.focused"] is not False or r["watch"]["=game.state.clicks"] is not None:
             failed.append(f"a click elsewhere should take the focus away: {r['watch']}")
         # Fit Content: the coin row is as wide as its padding, two 48 coins, the label and the spacing.
         row = r["watch"]["Coin Row.UiRect.rect"]

@@ -214,6 +214,23 @@ AYANA_MODULE_EXPORT void ayana_destroy(uint64_t handle) {
     if (i = indexOf(handle); i >= 0) instances().erase(instances().begin() + i);
 }
 
+// A method registered with AYANA_METHOD, by name (game UI events, D-108). 1 if the script's class has it.
+AYANA_MODULE_EXPORT int ayana_call(uint64_t handle, const char* method, uint64_t sender) {
+    const int found = indexOf(handle);
+    if (found < 0 || !method) return 0;
+    const size_t i = static_cast<size_t>(found);
+    if (!instances()[i].enabled || instances()[i].failed) return 0;
+    const ClassInfo* c = findClass(instances()[i].className);
+    if (!c) return 0;
+    for (const Method& m : c->methods)
+        if (m.name == method) {
+            const Entity from{sender};
+            runAt(i, [&](Behaviour& b) { m.call(b, from); });
+            return 1;
+        }
+    return 0;
+}
+
 AYANA_MODULE_EXPORT void ayana_destroy_all() { instances().clear(); }
 
 AYANA_MODULE_EXPORT int ayana_instance_count() { return static_cast<int>(instances().size()); }

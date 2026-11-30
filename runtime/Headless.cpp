@@ -168,6 +168,7 @@ int runHeadless(const HeadlessOptions& options) {
         int stage = 0; // 0 waiting, 1 pressed, 2 done
     };
     std::vector<Click> clicks;
+    scene::UiPadMemory pad;
     for (const std::string& spec : options.click) {
         const usize at = spec.rfind('@');
         Click c;
@@ -279,7 +280,10 @@ int runHeadless(const HeadlessOptions& options) {
                 ++c.stage;
                 break; // one at a time
             }
-            scene::updateUiInput(scene, ui);
+            scene::readUiKeys(input, pad, ui); // --hold tab@1, down@1.2, enter@1.4 ...
+            const scene::UiFrame uiFrame = scene::updateUiInput(scene, ui);
+            if (uiFrame.usedKeys) scene::consumeUiKeys(input);
+            scripts.queueUiEvents(uiFrame.events);
         }
         scripts.runFrame(dt, physics);
         scene.update(dt, true); // sprite clocks, rotators and particles

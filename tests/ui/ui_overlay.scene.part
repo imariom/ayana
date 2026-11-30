@@ -74,7 +74,12 @@ entity 00000000000000000000000000c0ff20 {
   EntityInfo { name "Play Button" }
   UiRect { anchorMin (1 0) anchorMax (1 0) pivot (1 0) position (-40 140) size (280 72) }
   UiImage { color (0.32 0.30 0.62 1) }
-  UiButton { }
+  UiButton { onClick { method "count" } }
+  Scripts {
+    entries [
+      { id 000000000000000000000000c0ff2001 language Lua path "Scripts/ui_clicks.lua" enabled true properties [] }
+    ]
+  }
 }
 
 entity 00000000000000000000000000c0ff21 {

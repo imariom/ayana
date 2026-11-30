@@ -12,6 +12,7 @@
 //   ayana_run(scripts, count, phase, dt)               OnStart (phase 0), OnUpdate (1), OnFixedUpdate (2) or
 //                                                      OnLateUpdate (3) on these, in this order
 //   ayana_begin_update()                               once a frame, before any OnUpdate (C#, optional)
+//   ayana_call(script, method, sender)                 a method by name (game UI events); 1 if it has it
 //   ayana_destroy(script)                              it goes (OnDisable, OnDestroy)
 //   ayana_physics_event(script, other, kind) / destroy_all / instance_count / free_text
 //   ayana_debugger_attached()                          1 while a managed debugger is attached (C#, optional)
@@ -111,6 +112,7 @@ public:
     void destroyScript(u64 handle) override;
     void scriptPhysicsEvent(u64 handle, scene::EntityId other, PhysicsEvent kind) override;
     void beginUpdate() override;
+    bool callMethod(u64 handle, std::string_view method, scene::EntityId sender) override;
     void scriptsStarted(usize count) override;
 
 private:
@@ -139,6 +141,7 @@ private:
         void (*setEnabled)(u64, int) = nullptr;
         void (*run)(const u64*, int, int, float) = nullptr;
         void (*beginUpdate)() = nullptr; // optional (C#)
+        int (*call)(u64, const char*, u64) = nullptr; // optional (modules built before D-108)
         void (*physicsEvent)(u64, u64, int) = nullptr;
         void (*destroy)(u64) = nullptr;
         void (*destroyAll)() = nullptr;

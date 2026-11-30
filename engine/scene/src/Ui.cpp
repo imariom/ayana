@@ -4,6 +4,7 @@
 
 #include "ayana/scene/Scene.h"
 
+#include "ayana/platform/InputState.h"
 #include "ayana/render/FontCache.h"
 #include "ayana/render/RenderWorld.h"
 #include "ayana/render/TextureCache.h"
@@ -337,12 +338,56 @@ std::vector<EntityId> uiDrawOrder(const Scene& scene) {
     return out;
 }
 
+namespace {
+
+// What the keyboard and gamepad can focus, in draw order: enabled buttons not skipped.
+std::vector<EntityId> selectables(const Scene& scene, const std::vector<EntityId>& order) {
+    std::vector<EntityId> out;
+    for (const EntityId e : order) {
+        const UiButton* b = scene.get<UiButton>(e);
+        const UiNavigation* n = scene.get<UiNavigation>(e);
+        if (b && b->enabled && !(n && n->skip)) out.push_back(e);
+    }
+    return out;
+}
+
+vec2 center(const Scene& s, EntityId e) {
+    const vec4 r = s.get<UiRect>(e)->screenRect;
+    return {r.x + r.z * 0.5f, r.y + r.w * 0.5f};
+}
+
+// The nearest selectable from `from` in direction `dir`: ahead of it, weighing sideways distance double.
+EntityId nearest(const Scene& s, const std::vector<EntityId>& list, EntityId from, vec2 dir) {
+    const vec2 c = center(s, from);
+    EntityId best = kNoEntity;
+    float bestScore = 1e30f;
+    for (const EntityId e : list) {
+        if (e == from) continue;
+        const vec2 v = center(s, e) - c;
+        const float along = v.x * dir.x + v.y * dir.y;
+        if (along <= 0.5f) continue;
+        const float score = along + 2.0f * std::abs(v.x * dir.y - v.y * dir.x);
+        if (score < bestScore) {
+            bestScore = score;
+            best = e;
+        }
+    }
+    return best;
+}
+
+void focus(Scene& scene, EntityId e) {
+    scene.world().view<UiButton>().each([&](EntityId b, UiButton& button) { button.focused = b == e; });
+}
+
+} // namespace
+
 UiFrame updateUiInput(Scene& scene, const UiInput& in) {
     UiFrame out;
+    const std::vector<EntityId> order = uiDrawOrder(scene);
     // What's under the pointer: the topmost element that stops it.
     EntityId hit = kNoEntity;
     if (in.pointerInside)
-        for (const EntityId e : uiDrawOrder(scene)) {
+        for (const EntityId e : order) {
             const UiImage* img = scene.get<UiImage>(e);
             const bool blocks = (img && img->enabled) || scene.has<UiButton>(e);
             const vec4 r = scene.get<UiRect>(e)->screenRect;
@@ -360,25 +405,132 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
     if (target != kNoEntity && !scene.get<UiButton>(target)->enabled) target = kNoEntity;
 
     bool anyPressed = false;
+    std::vector<EntityId> clicked;
     scene.world().view<UiButton>().each([&](EntityId e, UiButton& b) {
         b.hovered = e == target;
         if (in.pressed) {
             b.pressed = e == target;
-            if (e == target) b.focused = true;
-            else b.focused = false;
+            b.focused = false; // the mouse ends keyboard focus: Space in the game mustn't press a button
         }
         if (b.pressed && in.released) {
-            if (b.hovered && b.enabled && scene.isActiveInHierarchy(e)) out.events.push_back({UiEvent::Kind::Click, e});
+            if (b.hovered && b.enabled && scene.isActiveInHierarchy(e)) clicked.push_back(e);
             b.pressed = false;
             anyPressed = true;
         }
         if (b.pressed) anyPressed = true;
-        if (!b.enabled || !scene.isActiveInHierarchy(e)) b.pressed = b.hovered = false;
+        if (!b.enabled || !scene.isActiveInHierarchy(e)) b.pressed = b.hovered = b.focused = false;
     });
     out.usedPointer = (in.pressed && hit != kNoEntity) || anyPressed;
-    // The same order every run: Hierarchy order, not the pool's.
-    std::sort(out.events.begin(), out.events.end(), [](const UiEvent& a, const UiEvent& b) { return a.element.bits() < b.element.bits(); });
+
+    // Keyboard and gamepad (D-108).
+    const std::vector<EntityId> list = selectables(scene, order);
+    EntityId focused = kNoEntity;
+    for (const EntityId e : list)
+        if (scene.get<UiButton>(e)->focused) focused = e;
+    if (focused == kNoEntity) {
+        focus(scene, kNoEntity); // one that went away (hidden, disabled)
+        // A canvas's first selected element, the topmost canvas first.
+        std::vector<EntityId> canvases;
+        for (const EntityId e : scene.all())
+            if (const UiCanvas* c = scene.get<UiCanvas>(e); c && c->enabled && canvasOf(scene, e) == e && scene.isActiveInHierarchy(e))
+                canvases.push_back(e);
+        std::stable_sort(canvases.begin(), canvases.end(), [&](EntityId a, EntityId b) {
+            return scene.get<UiCanvas>(a)->order > scene.get<UiCanvas>(b)->order;
+        });
+        for (const EntityId c : canvases) {
+            const EntityId first = scene.get<UiCanvas>(c)->firstSelected;
+            if (std::find(list.begin(), list.end(), first) != list.end() && !scene.get<UiButton>(first)->hovered) {
+                // Shown the first time the canvas appears; after the mouse took it away, Tab or the D-pad brings it.
+                UiCanvas& cv = *scene.get<UiCanvas>(c);
+                if (!cv.offeredFocus) {
+                    cv.offeredFocus = true;
+                    focused = first;
+                }
+                break;
+            }
+        }
+        if (focused == kNoEntity && !list.empty() && (in.next || in.previous || in.up || in.downKey || in.left || in.right) &&
+            !in.pressed) {
+            // Tab or a direction with nothing focused: the topmost canvas's first selectable.
+            const EntityId topCanvas = canvasOf(scene, list.back());
+            for (const EntityId e : list)
+                if (canvasOf(scene, e) == topCanvas) {
+                    focused = e;
+                    break;
+                }
+            out.usedKeys = true;
+        }
+        if (focused != kNoEntity) {
+            focus(scene, focused);
+            out.usedKeys = true; // from now on the navigation keys are the menu's
+        }
+    } else {
+        // Moving.
+        const UiNavigation* nav = scene.get<UiNavigation>(focused);
+        EntityId to = kNoEntity;
+        const auto way = [&](bool pressed, ecs::Entity explicitTo, vec2 dir) {
+            if (!pressed || to != kNoEntity) return;
+            to = explicitTo != ecs::Entity{} && std::find(list.begin(), list.end(), explicitTo) != list.end()
+                     ? explicitTo
+                     : nearest(scene, list, focused, dir);
+        };
+        way(in.up, nav ? nav->up : ecs::Entity{}, {0, -1});
+        way(in.downKey, nav ? nav->down : ecs::Entity{}, {0, 1});
+        way(in.left, nav ? nav->left : ecs::Entity{}, {-1, 0});
+        way(in.right, nav ? nav->right : ecs::Entity{}, {1, 0});
+        if (to == kNoEntity && (in.next || in.previous)) { // Tab: the next in draw order, around
+            const auto at = std::find(list.begin(), list.end(), focused) - list.begin();
+            const auto n = static_cast<std::ptrdiff_t>(list.size());
+            to = list[static_cast<usize>(((at + (in.next ? 1 : -1)) % n + n) % n)];
+        }
+        if (to != kNoEntity) {
+            focus(scene, to);
+            focused = to;
+        }
+        if (in.submit) clicked.push_back(focused);
+        out.usedKeys = true; // a menu has the focus: the navigation keys are its
+    }
+
+    // Hierarchy order, so a run repeats exactly.
+    std::vector<EntityId> all = scene.all();
+    std::sort(clicked.begin(), clicked.end(), [&](EntityId a, EntityId b) {
+        return std::find(all.begin(), all.end(), a) < std::find(all.begin(), all.end(), b);
+    });
+    for (const EntityId e : clicked) out.events.push_back({UiEvent::Kind::Click, e});
     return out;
+}
+
+void readUiKeys(const platform::InputState& input, UiPadMemory& memory, UiInput& out) {
+    using platform::GamepadAxis;
+    using platform::GamepadButton;
+    using platform::Key;
+    const bool shift = input.keyDown(Key::LeftShift) || input.keyDown(Key::RightShift);
+    out.up |= input.keyPressed(Key::Up);
+    out.downKey |= input.keyPressed(Key::Down);
+    out.left |= input.keyPressed(Key::Left);
+    out.right |= input.keyPressed(Key::Right);
+    out.next |= input.keyPressed(Key::Tab) && !shift;
+    out.previous |= input.keyPressed(Key::Tab) && shift;
+    out.submit |= input.keyPressed(Key::Enter) || input.keyPressed(Key::Space);
+    // The gamepad reports what's held: a press is held now and not last frame.
+    const float lx = input.gamepadAxis(GamepadAxis::LeftX), ly = input.gamepadAxis(GamepadAxis::LeftY);
+    const bool up = input.gamepadDown(GamepadButton::DpadUp) || ly < -0.6f;
+    const bool down = input.gamepadDown(GamepadButton::DpadDown) || ly > 0.6f;
+    const bool left = input.gamepadDown(GamepadButton::DpadLeft) || lx < -0.6f;
+    const bool right = input.gamepadDown(GamepadButton::DpadRight) || lx > 0.6f;
+    const bool submit = input.gamepadDown(GamepadButton::South);
+    out.up |= up && !memory.up;
+    out.downKey |= down && !memory.down;
+    out.left |= left && !memory.left;
+    out.right |= right && !memory.right;
+    out.submit |= submit && !memory.submit;
+    memory = {up, down, left, right, submit};
+}
+
+void consumeUiKeys(platform::InputState& input) {
+    using platform::Key;
+    for (const Key k : {Key::Up, Key::Down, Key::Left, Key::Right, Key::Tab, Key::Enter, Key::Space}) input.consumeKey(k);
+    input.consumeGamepad();
 }
 
 bool drivenByLayout(const Scene& scene, EntityId e) {

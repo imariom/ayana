@@ -4,6 +4,7 @@
 #include "ayana/core/Types.h"
 #include "ayana/scene/PhysicsSystem2D.h"
 #include "ayana/scene/Scene.h"
+#include "ayana/scene/Ui.h"
 
 #include <functional>
 #include <memory>
@@ -54,6 +55,8 @@ public:
         virtual void runScripts(Phase phase, std::span<const u64> handles, float dt) = 0;
         virtual void destroyScript(u64 handle) = 0; // OnDisable, OnDestroy, and it's gone
         virtual void scriptPhysicsEvent(u64 handle, scene::EntityId other, PhysicsEvent kind) = 0;
+        // Calls a method by name with the element that sent it (game UI events, D-108). False if the script has none.
+        virtual bool callMethod(u64 /*handle*/, std::string_view /*method*/, scene::EntityId /*sender*/) { return false; }
         virtual void beginUpdate() {}    // once a frame, before any OnUpdate
         virtual void scriptsStarted(usize /*count*/) {} // after startScripts, with how many of its scripts run
     };
@@ -65,6 +68,9 @@ public:
     void replaceBackend(Backend* from, Backend* to);
     // OnStart on the scripts that are on and haven't started.
     void startPending();
+    // Game UI events (D-108), delivered at the start of the next update, after new scripts are made: a button's
+    // click calls its On Click method on the target's scripts, every language, in the list's order.
+    void queueUiEvents(const std::vector<scene::UiEvent>& events);
     // What the script API acts on; the C ABI (C#, C++ modules) uses the same context.
     api::Context& context();
 

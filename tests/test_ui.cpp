@@ -462,7 +462,7 @@ TEST_CASE("ui: buttons: hover, press, click on release, disabled, and what's on 
     f = updateUiInput(s, at({50, 30}, false, false, true));
     REQUIRE(f.events.size() == 1);
     CHECK(f.events[0].element == play);
-    CHECK(s.get<UiButton>(play)->focused);
+    CHECK_FALSE(s.get<UiButton>(play)->focused); // the mouse doesn't give keyboard focus (D-108)
     CHECK(buttonState(*s.get<UiButton>(play)) == 1);
 
     // Pressed on one, let go over another (or nowhere): no click.
@@ -473,12 +473,10 @@ TEST_CASE("ui: buttons: hover, press, click on release, disabled, and what's on 
     f = updateUiInput(s, at({600, 500}, false, false, true));
     CHECK(f.events.empty());
     CHECK_FALSE(f.pointerOverUi);
-    CHECK(s.get<UiButton>(quit)->focused);
 
     // A press on empty space: the game's.
     f = updateUiInput(s, at({600, 500}, true, true, false));
     CHECK_FALSE(f.usedPointer);
-    CHECK_FALSE(s.get<UiButton>(quit)->focused);
 
     // Disabled: shown so, and can't be pressed; a plain image on top takes the pointer away from a button.
     s.get<UiButton>(play)->enabled = false;
@@ -508,4 +506,182 @@ TEST_CASE("ui: buttons: hover, press, click on release, disabled, and what's on 
     bool red = false;
     for (const render::UiQuad& q : world.ui) red |= q.rect.y == 60 && q.color.x == 1 && q.color.y == 0;
     CHECK(red);
+}
+
+#include <ayana/platform/InputState.h>
+#include <ayana/scene/ScriptList.h>
+
+namespace {
+UiInput keys(bool up, bool down, bool left, bool right, bool next = false, bool submit = false) {
+    UiInput in;
+    in.up = up;
+    in.downKey = down;
+    in.left = left;
+    in.right = right;
+    in.next = next;
+    in.submit = submit;
+    return in;
+}
+EntityId focusedButton(const Scene& s) {
+    for (const EntityId e : s.all())
+        if (const UiButton* b = s.get<UiButton>(e); b && b->focused) return e;
+    return kNoEntity;
+}
+} // namespace
+
+TEST_CASE("ui: keyboard and gamepad navigation and submit") {
+    registerReflection();
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    // A 2 x 2 grid of buttons: A B / C D, and an image (not focusable).
+    std::vector<EntityId> b;
+    for (int i = 0; i < 4; ++i) {
+        const EntityId e = s.create(std::string(1, static_cast<char>('A' + i)), canvas);
+        s.set(e, rect({0, 0}, {0, 0}, {0, 0}, {float(100 + (i % 2) * 200), float(100 + (i / 2) * 100)}, {150, 60}));
+        s.set<UiImage>(e);
+        s.set<UiButton>(e);
+        b.push_back(e);
+    }
+    updateUi(s, {800, 600});
+    // Nothing focused: a direction alone does nothing unless it's Tab... any navigation key focuses the first.
+    UiFrame f = updateUiInput(s, UiInput{});
+    CHECK(focusedButton(s) == kNoEntity);
+    CHECK_FALSE(f.usedKeys);
+    f = updateUiInput(s, keys(false, false, false, false, true));
+    CHECK(focusedButton(s) == b[0]);
+    CHECK(f.usedKeys);
+    CHECK(buttonState(*s.get<UiButton>(b[0])) == 3);
+    updateUiInput(s, keys(false, false, false, true));
+    CHECK(focusedButton(s) == b[1]);
+    updateUiInput(s, keys(false, true, false, false));
+    CHECK(focusedButton(s) == b[3]);
+    updateUiInput(s, keys(false, false, true, false));
+    CHECK(focusedButton(s) == b[2]);
+    updateUiInput(s, keys(false, false, true, false)); // nothing further left: stays
+    CHECK(focusedButton(s) == b[2]);
+    updateUiInput(s, keys(false, false, false, false, true)); // Tab: the next in order, around
+    CHECK(focusedButton(s) == b[3]);
+    updateUiInput(s, keys(false, false, false, false, true));
+    CHECK(focusedButton(s) == b[0]);
+    // An explicit neighbour wins.
+    UiNavigation nav;
+    nav.down = b[3];
+    s.set(b[0], nav);
+    updateUiInput(s, keys(false, true, false, false));
+    CHECK(focusedButton(s) == b[3]);
+    // Submit clicks the focused one.
+    f = updateUiInput(s, keys(false, false, false, false, false, true));
+    REQUIRE(f.events.size() == 1);
+    CHECK(f.events[0].element == b[3]);
+    // The mouse ends keyboard focus.
+    updateUiInput(s, at({700, 500}, true, true, false));
+    CHECK(focusedButton(s) == kNoEntity);
+    f = updateUiInput(s, keys(false, false, false, false, false, true));
+    CHECK(f.events.empty());
+    CHECK_FALSE(f.usedKeys); // Space reaches the game again
+    // A hidden or disabled focus goes away; skipped elements are never focused.
+    updateUiInput(s, keys(false, false, false, false, true));
+    s.get<UiButton>(b[0])->enabled = false;
+    updateUiInput(s, UiInput{});
+    CHECK(focusedButton(s) == kNoEntity);
+    s.get<UiButton>(b[0])->enabled = true;
+    UiNavigation skip;
+    skip.skip = true;
+    s.set(b[0], skip);
+    updateUiInput(s, keys(false, false, false, false, true));
+    CHECK(focusedButton(s) == b[1]);
+}
+
+TEST_CASE("ui: a canvas's first selected element is focused when it shows; keys are taken from the game") {
+    registerReflection();
+    Scene s;
+    const EntityId hud = s.create("HUD");
+    s.set<UiCanvas>(hud);
+    const EntityId hudButton = s.create("Map", hud);
+    s.set<UiRect>(hudButton);
+    s.set<UiButton>(hudButton);
+    const EntityId menu = s.create("Menu");
+    UiCanvas mc;
+    mc.order = 10;
+    s.set(menu, mc);
+    const EntityId resume = s.create("Resume", menu);
+    s.set<UiRect>(resume);
+    s.set<UiButton>(resume);
+    s.get<UiCanvas>(menu)->firstSelected = resume;
+    s.info(menu).active = false;
+    updateUi(s, {800, 600});
+    updateUiInput(s, UiInput{});
+    CHECK(focusedButton(s) == kNoEntity); // the HUD has no first selected: the arrows stay the game's
+    s.info(menu).active = true;
+    updateUi(s, {800, 600});
+    const UiFrame f = updateUiInput(s, UiInput{});
+    CHECK(focusedButton(s) == resume);
+    CHECK(f.usedKeys);
+
+    platform::InputState input;
+    platform::Event e;
+    e.type = platform::EventType::KeyDown;
+    for (const platform::Key k : {platform::Key::Space, platform::Key::A, platform::Key::Down}) {
+        e.key = k;
+        input.handle(e);
+    }
+    UiPadMemory pad;
+    UiInput in;
+    readUiKeys(input, pad, in);
+    CHECK(in.submit);
+    CHECK(in.downKey);
+    consumeUiKeys(input);
+    CHECK_FALSE(input.keyDown(platform::Key::Space));
+    CHECK_FALSE(input.keyPressed(platform::Key::Down));
+    CHECK(input.keyDown(platform::Key::A)); // not a navigation key
+}
+
+TEST_CASE("ui: a click calls the On Click method on the target's Lua scripts") {
+    registerReflection();
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const EntityId menu = s.create("Menu"); // the scripts live here
+    addScript(s, menu, ScriptLanguage::Lua, "menu.lua");
+    addScript(s, menu, ScriptLanguage::Lua, "other.lua");
+    const EntityId play = s.create("Play", canvas);
+    s.set(play, rect({0, 0}, {0, 0}, {0, 0}, {0, 0}, {100, 40}));
+    UiButton pb;
+    pb.onClick = {menu, "start_game"};
+    s.set(play, pb);
+    const EntityId self = s.create("Self", canvas); // no target: its own scripts
+    s.set(self, rect({0, 0}, {0, 0}, {0, 0}, {0, 100}, {100, 40}));
+    UiButton sb;
+    sb.onClick.method = "pressed";
+    s.set(self, sb);
+    addScript(s, self, ScriptLanguage::Lua, "self.lua");
+    const EntityId missing = s.create("Missing", canvas);
+    s.set(missing, rect({0, 0}, {0, 0}, {0, 0}, {0, 200}, {100, 40}));
+    UiButton mb;
+    mb.onClick.method = "nobody_has_this";
+    s.set(missing, mb);
+
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, [](const std::string& path) -> std::optional<std::string> {
+        if (path == "menu.lua") return "clicks = 0 function start_game(self, sender) clicks = clicks + 1 game.state.from = sender.name end";
+        if (path == "other.lua") return "function start_game(self) game.state.other = true end";
+        return "function pressed(self, sender) game.state.self = sender.name end";
+    });
+    lua.startScripts();
+    updateUi(s, {800, 600});
+    for (const vec2 p : {vec2{50, 20}, vec2{50, 120}, vec2{50, 220}}) {
+        updateUiInput(s, at(p, true, true, false));
+        lua.queueUiEvents(updateUiInput(s, at(p, false, false, true)).events);
+        lua.update(1.0f / 60.0f);
+        lua.update(1.0f / 60.0f);
+    }
+    CHECK(lua.execute("game.state.from").text == "Play");
+    CHECK(lua.execute("game.state.other").text == "true"); // every script on the target that has it
+    CHECK(lua.execute("game.state.self").text == "Self");
+    CHECK(lua.scriptVariableJson(menu, "clicks").text == "1");
 }

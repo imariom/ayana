@@ -316,6 +316,48 @@ public static unsafe class GameScripts
         }
     }
 
+    static readonly Dictionary<(Type, string), MethodInfo?> s_methods = new();
+
+    /// <summary>Calls a public method by name with the element that sent it (game UI events, D-108): one with no
+    /// parameters, or one taking an Entity. 1 if the script has it.</summary>
+    [UnmanagedCallersOnly(EntryPoint = "ayana_call")]
+    public static int CallMethod(ulong handle, byte* methodUtf8, ulong sender)
+    {
+        try
+        {
+            if (!s_instances.TryGetValue(handle, out Instance? inst) || inst.Failed || !inst.Enabled) return 0;
+            string name = Utf8(methodUtf8);
+            Type type = inst.Script.GetType();
+            if (!s_methods.TryGetValue((type, name), out MethodInfo? method))
+            {
+                method = null;
+                foreach (MethodInfo m in type.GetMethods(BindingFlags.Instance | BindingFlags.Public))
+                {
+                    if (m.Name != name || m.ReturnType != typeof(void)) continue;
+                    ParameterInfo[] p = m.GetParameters();
+                    if (p.Length == 0 || (p.Length == 1 && p[0].ParameterType == typeof(Entity))) method = m;
+                }
+                s_methods[(type, name)] = method;
+            }
+            if (method == null) return 0;
+            object[]? args = method.GetParameters().Length == 1 ? new object[] { new Entity(sender) } : null;
+            Invoke(inst, static (s, call) =>
+            {
+                try { call.Method.Invoke(s, call.Args); }
+                catch (TargetInvocationException ex) when (ex.InnerException != null)
+                {
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
+                }
+            }, (Method: method, Args: args));
+            return 1;
+        }
+        catch (Exception ex)
+        {
+            Host.Report(ex);
+            return 0;
+        }
+    }
+
     /// <summary>The object is being destroyed, or the script removed: OnDisable, OnDestroy, and it's gone.</summary>
     [UnmanagedCallersOnly(EntryPoint = "ayana_destroy")]
     public static void Destroy(ulong handle)
@@ -368,6 +410,7 @@ public static unsafe class GameScripts
 
     static void IndexClasses()
     {
+        s_methods.Clear(); // the types are new
         // What Entity.GetScript and friends hand out (Ayana.Engine/Scripts.cs).
         ScriptObjects.Find = static handle => s_instances.TryGetValue(handle, out Instance? inst) ? inst.Script : null;
         s_classes.Clear();

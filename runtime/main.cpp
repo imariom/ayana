@@ -220,6 +220,7 @@ int main(int argc, char** argv) {
     int exitCode = 0;
     f64 titleTimer = 0.0;
     bool previousDown = false; // the left button, last frame (UI clicks are on release)
+    scene::UiPadMemory pad;    // the gamepad, last frame (UI navigation, D-108)
     while (running) {
         AYANA_PROFILE_FRAME();
         const f32 dt = timer.tick();
@@ -244,8 +245,11 @@ int main(int argc, char** argv) {
             ui.pressed = input.mousePressed(platform::MouseButton::Left);
             ui.released = previousDown && !ui.down;
             previousDown = ui.down;
+            scene::readUiKeys(input, pad, ui);
             const scene::UiFrame frame = scene::updateUiInput(scene, ui);
             if (frame.usedPointer) input.consumeMouse();
+            if (frame.usedKeys) scene::consumeUiKeys(input);
+            scripts.queueUiEvents(frame.events);
         }
         scripts.runFrame(dt, physics);
         scene.update(dt, true); // sprite clocks, rotators and particles

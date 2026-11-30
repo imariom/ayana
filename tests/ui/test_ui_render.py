@@ -27,6 +27,9 @@ def main(player, repo):
         shutil.copy(os.path.join(repo, "editor", "assets", "fonts", "Inter-Regular.ttf"), fonts)
         with open(os.path.join(project, "Assets", "Scenes", "Main.scene"), "a", encoding="utf-8") as f:
             f.write("\n" + open(os.path.join(here, "ui_overlay.scene.part"), encoding="utf-8").read())
+        # The Play button's On Click handler.
+        with open(os.path.join(project, "Assets", "Scripts", "ui_clicks.lua"), "w", encoding="utf-8") as f:
+            f.write("function count(self, sender)\n  game.state.clicks = (game.state.clicks or 0) + 1\nend\n")
         shot = os.path.join(tmp, "ui.png")
         r = subprocess.run([player, "--project", project, "--frames", "10", "--screenshot", shot],
                            capture_output=True, text=True, timeout=120)

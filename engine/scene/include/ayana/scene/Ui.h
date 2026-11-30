@@ -15,6 +15,9 @@
 #include <string_view>
 #include <vector>
 
+namespace ayana::platform {
+class InputState;
+}
 namespace ayana::render {
 struct RenderWorld;
 class TextureCache;
@@ -44,6 +47,11 @@ struct UiCanvas {
     float match = 0.5f;
     AYANA_FIELD(Tooltip = "Canvases with a higher order draw over lower ones")
     i32 order = 0;
+    AYANA_FIELD(Tooltip = "Focused for the keyboard and gamepad when the canvas shows (a menu's first button)")
+    ecs::Entity firstSelected{};
+
+    AYANA_FIELD(Hidden, Transient)
+    bool offeredFocus = false; // its first selected element was focused once
 
     AYANA_FIELD(Hidden, Transient)
     float scale = 1.0f; // screen pixels per canvas unit, as of the last layout
@@ -100,6 +108,15 @@ struct UiLayout {
     bool fitContent = false;
 };
 
+// A method to call on an object's scripts (D-108): Lua `function name(self, sender)`, C# `public void Name()` or
+// `Name(Entity sender)`, C++ `void name()` or `name(Entity)` registered with AYANA_METHOD.
+AYANA_STRUCT()
+struct UiCall {
+    AYANA_FIELD(Tooltip = "Whose scripts; none: this element's")
+    ecs::Entity target{};
+    std::string method;
+};
+
 AYANA_ENUM()
 enum class UiTransition : u8 {
     Tint,   // the element's image takes the state's color
@@ -132,12 +149,26 @@ struct UiButton {
     AYANA_FIELD(Asset = Texture)
     std::string disabledImage;
 
+    AYANA_FIELD(Tooltip = "Pressing it calls this method on the target's scripts")
+    UiCall onClick;
+
     AYANA_FIELD(Hidden, Transient)
     bool hovered = false;
     AYANA_FIELD(Hidden, Transient)
     bool pressed = false; // pressed on it and not let go yet
     AYANA_FIELD(Hidden, Transient)
-    bool focused = false; // the keyboard and gamepad act on it
+    bool focused = false; // the keyboard and gamepad act on it (D-108)
+};
+
+// Which element the keyboard and gamepad go to from this one (D-108). None: the nearest that way.
+AYANA_COMPONENT(DisplayName = "UI Navigation", Category = "UI", Icon = "move")
+struct UiNavigation {
+    ecs::Entity up{};
+    ecs::Entity down{};
+    ecs::Entity left{};
+    ecs::Entity right{};
+    AYANA_FIELD(Tooltip = "Never focused by the keyboard or gamepad (the mouse still works)")
+    bool skip = false;
 };
 
 AYANA_ENUM()
@@ -212,6 +243,9 @@ struct UiInput {
     bool pointerInside = false; // over the game's screen
     math::vec2 pointer{};
     bool down = false, pressed = false, released = false; // the left button, or a touch
+    // Navigation (D-108), pressed this frame: arrows or the D-pad and left stick, Tab and Shift+Tab, Enter or Space
+    // or the gamepad's south button.
+    bool up = false, downKey = false, left = false, right = false, next = false, previous = false, submit = false;
 };
 struct UiEvent {
     enum class Kind : u8 { Click };
@@ -222,7 +256,16 @@ struct UiFrame {
     std::vector<UiEvent> events;
     bool pointerOverUi = false; // the pointer is over an element that stops it (an image or a button)
     bool usedPointer = false;   // the UI took this frame's press: the game shouldn't see it
+    bool usedKeys = false;      // something has the keyboard focus: the navigation keys are the UI's
 };
+// This frame's navigation from the keyboard and a gamepad. `memory` remembers last frame's gamepad (it reports
+// held buttons only).
+struct UiPadMemory {
+    bool up = false, down = false, left = false, right = false, submit = false;
+};
+void readUiKeys(const platform::InputState& input, UiPadMemory& memory, UiInput& out);
+// Takes the keys a focused UI used away from the game.
+void consumeUiKeys(platform::InputState& input);
 // Hover, press and click, from the last layout (call updateUi first). A press goes to the topmost element under the
 // pointer that has an image or a button; the nearest button from there up the Hierarchy takes it. A click is a
 // release over the button that was pressed.

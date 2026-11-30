@@ -118,11 +118,27 @@ struct Property {
     }
 };
 
+// A method game UI can call by name (D-108): `void name()` or `void name(Entity sender)`.
+struct Method {
+    std::string name;
+    std::function<void(Behaviour&, Entity)> call;
+
+    template <typename T>
+    Method(const char* methodName, void (T::*fn)()) : name(methodName) {
+        call = [fn](Behaviour& b, Entity) { (static_cast<T&>(b).*fn)(); };
+    }
+    template <typename T>
+    Method(const char* methodName, void (T::*fn)(Entity)) : name(methodName) {
+        call = [fn](Behaviour& b, Entity sender) { (static_cast<T&>(b).*fn)(sender); };
+    }
+};
+
 struct ClassInfo {
     std::string name;
     std::function<std::unique_ptr<Behaviour>()> create;
     std::vector<Property> properties;
     const std::type_info* type = nullptr;
+    std::vector<Method> methods;
 };
 
 // Every behaviour class the module registers (AYANA_BEHAVIOUR).
@@ -133,11 +149,18 @@ inline std::vector<ClassInfo>& classes() {
 
 template <typename T>
 struct Registration {
-    Registration(const char* name, std::initializer_list<Property> properties) {
+    // Its properties (AYANA_PROPERTY, AYANA_STATE) and methods (AYANA_METHOD), in any order.
+    template <typename... Members>
+    Registration(const char* name, Members&&... members) { // not explicit: AYANA_BEHAVIOUR list-initializes it
         static_assert(std::is_base_of_v<Behaviour, T>, "AYANA_BEHAVIOUR: the class must derive from Behaviour");
-        classes().push_back(
-            {name, [] { return std::make_unique<T>(); }, std::vector<Property>(properties), &typeid(T)});
+        ClassInfo info{name, [] { return std::make_unique<T>(); }, {}, &typeid(T), {}};
+        (add(info, std::forward<Members>(members)), ...);
+        classes().push_back(std::move(info));
     }
+
+private:
+    static void add(ClassInfo& info, Property p) { info.properties.push_back(std::move(p)); }
+    static void add(ClassInfo& info, Method m) { info.methods.push_back(std::move(m)); }
 };
 
 // --- Scripts finding each other (D-097) -----------------------------------------------------------------------
@@ -192,8 +215,10 @@ inline bool Entity::remove_script(const Behaviour* script) const {
 
 // Registers a behaviour class and its script properties (AYANA_PROPERTY), once, at namespace scope.
 #define AYANA_BEHAVIOUR(Type, ...)                                                                                 \
-    static const ::ayana::module::Registration<Type> ayana_registration_##Type { #Type, { __VA_ARGS__ } }
+    static const ::ayana::module::Registration<Type> ayana_registration_##Type { #Type, __VA_ARGS__ } /* a braced list may end in a comma */
 #define AYANA_PROPERTY(Type, member) ::ayana::module::Property(#member, &Type::member)
+// A method game UI can call by name (a button's On Click): void Type::method() or void Type::method(Entity).
+#define AYANA_METHOD(Type, method) ::ayana::module::Method(#method, &Type::method)
 // A field kept across hot reloads but not shown in the Inspector.
 #define AYANA_STATE(Type, member) ::ayana::module::statePropertyOf(::ayana::module::Property(#member, &Type::member))
 

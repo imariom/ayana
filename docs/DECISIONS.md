@@ -2251,3 +2251,21 @@ editor limits what they cost.
 * **Where the pointer comes from:** the player's window (points to pixels), the editor's Game view during Play
   (relative to the view, in its pixels), and in headless runs `--click NAME@T` (an element's center) or
   `--click X,Y@T` (screen pixels), at the screen `--screen` sets (1920×1080 by default).
+
+## D-108 Keyboard and gamepad navigation; events to scripts (2026-11-30, polish 3.8)
+
+* **Focus comes from the keyboard and gamepad only:** Tab, a direction or the D-pad with nothing focused takes the
+  topmost canvas's first button, and a canvas's First Selected is focused the first time the canvas shows (a menu
+  opening). **The mouse ends focus**, so Space or Enter in the game can't press a button the mouse used before.
+  A HUD without First Selected never takes the arrow keys from the game until Tab is pressed.
+* **Moving:** arrows, the D-pad or the left stick go to the nearest button that way (sideways distance counts
+  double); UI Navigation names a neighbour instead, or Skip leaves an element out. Tab and Shift+Tab go through
+  the buttons in draw order, around. **Enter, Space or the gamepad's south button press it.**
+* **While something has focus, those keys and the gamepad are the UI's**: scripts don't see them.
+* **On Click** names an object (none: the button's) and a method. Every script on that object that has the method
+  runs it, whatever the language: Lua `function name(self, sender)`, C# a public `void Name()` or
+  `Name(Entity sender)`, C++ one registered with `AYANA_METHOD(Type, name)`. The name is written as in the script.
+  Nobody having it is a warning, once. Events are delivered at the start of the next update, after new scripts
+  are made, so a menu that just appeared can take them.
+* **`AYANA_BEHAVIOUR` takes properties and methods in any order.** The C protocol gained an optional
+  `ayana_call`; modules built before it run, without UI calls.

@@ -615,3 +615,79 @@ AYANA_BEHAVIOUR(Finder);
     module.runtime().detach();
     lua.shutdown();
 }
+
+TEST_CASE("C++ modules: a UI button's On Click calls a method registered with AYANA_METHOD") {
+    LogCapture log;
+    scene::registerReflection();
+    const fs::path project = fs::path(AYANA_TEST_PROJECTS) / "CppUi";
+    fs::remove_all(project);
+    write(project / "Source" / "CMakeLists.txt", kCMake);
+    write(project / "Source" / "Menu.cpp", R"(#include <ayana/module/Module.h>
+#include <string>
+using namespace ayana::module;
+struct Menu : Behaviour {
+    int plays = 0;
+    void play() { engine::print("@ play " + std::to_string(++plays)); }
+    void quit(Entity sender) { engine::print("@ quit from " + sender.name()); }
+    void secret() {}
+};
+AYANA_BEHAVIOUR(Menu, AYANA_METHOD(Menu, play), AYANA_PROPERTY(Menu, plays), AYANA_METHOD(Menu, quit));
+struct Plain : Behaviour {};
+AYANA_BEHAVIOUR(Plain);
+)");
+    const scripting::BuildResult build = scripting::buildNativeModule(project);
+    REQUIRE_MESSAGE(build.ok, build.output);
+    scripting::NativeModule module;
+    std::string error;
+    REQUIRE_MESSAGE(module.load(project, error), error);
+    CHECK(module.runtime().findClass("Menu")->find("plays")); // properties and methods in any order
+
+    scene::Scene s{"Main"};
+    const scene::EntityId menu = s.create("Menu");
+    scene::addScript(s, menu, scene::ScriptLanguage::Cpp, "Menu");
+    scene::addScript(s, menu, scene::ScriptLanguage::Cpp, "Plain");
+    const scene::EntityId canvas = s.create("Canvas");
+    scene::UiCanvas c;
+    c.scaleMode = scene::UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const auto button = [&](const char* name, float y, const char* method) {
+        const scene::EntityId b = s.create(name, canvas);
+        scene::UiRect r;
+        r.anchorMin = r.anchorMax = r.pivot = {0, 0};
+        r.position = {0, y};
+        r.size = {100, 40};
+        s.set(b, r);
+        scene::UiButton ub;
+        ub.onClick = {menu, method};
+        s.set(b, ub);
+    };
+    button("Play", 0, "play");
+    button("Quit", 100, "quit");
+    button("Secret", 200, "secret");
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, [](const std::string&) { return std::nullopt; });
+    REQUIRE_MESSAGE(module.runtime().attach(lua, error), error);
+    lua.startScripts();
+    scene::updateUi(s, {800, 600});
+    const auto click = [&](float y) {
+        scene::UiInput in;
+        in.pointerInside = true;
+        in.pointer = {50, y};
+        in.down = in.pressed = true;
+        scene::updateUiInput(s, in);
+        in.down = in.pressed = false;
+        in.released = true;
+        lua.queueUiEvents(scene::updateUiInput(s, in).events);
+        lua.update(0.1f);
+    };
+    u64 seen = 0;
+    takeEvents(log.ring, seen);
+    click(20);
+    click(20);
+    click(120);
+    click(220);
+    CHECK(takeEvents(log.ring, seen) == "play 1, play 2, quit from Quit");
+    CHECK(log.count("no script on 'Menu' has a method of that name") == 1); // not registered
+    module.runtime().detach();
+    lua.shutdown();
+}

@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Scene](#scene)
-* [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiImage](#uiimage), [UiLayout](#uilayout), [UiRect](#uirect), [UiText](#uitext)
+* [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiImage](#uiimage), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiRect](#uirect), [UiText](#uitext)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -103,7 +103,7 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiImage?`, `UiLayout?`, `UiRect?`, `UiText?`
+`AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiImage?`, `UiLayout?`, `UiNavigation?`, `UiRect?`, `UiText?`
 
 ## Audio
 
@@ -385,6 +385,7 @@ The root of a UI: everything under it with a UI Rect is laid out on the screen.
 | `ScaleMode` | `UiScaleMode` | get, set |  |
 | `Match` | `float` | get, set |  |
 | `Order` | `int` | get, set |  |
+| `FirstSelected` | `Entity` | get, set |  |
 
 ### UiImage
 
@@ -420,6 +421,18 @@ Places the element's children (D-106), in Hierarchy order, instead of their anch
 | `Columns` | `int` | get, set |  |
 | `CellSize` | `Vector2` | get, set |  |
 | `FitContent` | `bool` | get, set |  |
+
+### UiNavigation
+
+Which element the keyboard and gamepad go to from this one (D-108). None: the nearest that way.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Up` | `Entity` | get, set |  |
+| `Down` | `Entity` | get, set |  |
+| `Left` | `Entity` | get, set |  |
+| `Right` | `Entity` | get, set |  |
+| `Skip` | `bool` | get, set |  |
 
 ### UiRect
 

@@ -635,6 +635,91 @@ public class Other : Behaviour
     lua.shutdown();
 }
 
+TEST_CASE("C# scripts: a UI button's On Click calls a public method, with or without the sender") {
+    LogCapture log;
+    scene::registerReflection();
+    const fs::path project = fs::path(AYANA_TEST_PROJECTS) / "CSharpUi";
+    fs::remove_all(project);
+    write(project / "Assets" / "Menu.cs", R"(using Ayana;
+public class Menu : Behaviour
+{
+    public int Plays;
+    public void Play() => Plays++;
+    public void Quit(Entity sender) => Engine.Print($"@ quit from {sender.Name}");
+    void Hidden() { }
+}
+)");
+    const dotnet::BuildResult build = dotnet::buildGame(project, AYANA_MANAGED_DIR);
+    REQUIRE_MESSAGE(build.ok, build.output);
+    dotnet::Host host;
+    std::string error;
+    REQUIRE_MESSAGE(host.start(AYANA_MANAGED_DIR, error), error);
+    dotnet::CSharpScripts csharp(host);
+    REQUIRE_MESSAGE(csharp.loadGame(dotnet::gameAssembly(project), error), error);
+    scene::Scene s{"Main"};
+    const scene::EntityId menu = s.create("Menu");
+    scene::addScript(s, menu, scene::ScriptLanguage::CSharp, "Menu");
+    const scene::EntityId canvas = s.create("Canvas");
+    scene::UiCanvas c;
+    c.scaleMode = scene::UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const auto button = [&](const char* name, float y, const char* method) {
+        const scene::EntityId b = s.create(name, canvas);
+        scene::UiRect r;
+        r.anchorMin = r.anchorMax = r.pivot = {0, 0};
+        r.position = {0, y};
+        r.size = {100, 40};
+        s.set(b, r);
+        scene::UiButton ub;
+        ub.onClick = {menu, method};
+        s.set(b, ub);
+    };
+    button("Play", 0, "Play");
+    button("Quit", 100, "Quit");
+    button("Nope", 200, "Hidden");
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, [](const std::string&) { return std::nullopt; });
+    REQUIRE_MESSAGE(csharp.attach(lua, error), error);
+    lua.startScripts();
+    scene::updateUi(s, {800, 600});
+    const auto click = [&](float y) {
+        scene::UiInput in;
+        in.pointerInside = true;
+        in.pointer = {50, y};
+        in.down = in.pressed = true;
+        scene::updateUiInput(s, in);
+        in.down = in.pressed = false;
+        in.released = true;
+        lua.queueUiEvents(scene::updateUiInput(s, in).events);
+        lua.update(0.1f);
+    };
+    u64 seen = 0;
+    takeEvents(log.ring, seen);
+    click(20);
+    click(20);
+    click(120);
+    click(220);
+    CHECK(takeEvents(log.ring, seen) == "quit from Quit");
+    int warned = 0;
+    for (const LogEntry& e : log.entries()) warned += e.message.find("no script on 'Menu' has a method of that name") != std::string::npos;
+    CHECK(warned == 1); // a private method isn't callable
+    // Plays went up twice: read it through a hot reload's state capture would be overkill; ask the script.
+    write(project / "Assets" / "Menu.cs", R"(using Ayana;
+public class Menu : Behaviour
+{
+    public int Plays;
+    public void Play() => Plays++;
+    public void Quit(Entity sender) => Engine.Print($"@ plays {Plays}");
+}
+)");
+    REQUIRE(dotnet::buildGame(project, AYANA_MANAGED_DIR).ok);
+    REQUIRE_MESSAGE(csharp.reloadGame(dotnet::gameAssembly(project), error), error);
+    click(120);
+    CHECK(takeEvents(log.ring, seen) == "plays 2");
+    csharp.detach();
+    lua.shutdown();
+}
+
 TEST_CASE("C# scripts: faults are reported, not fatal (async, constructors, threads, spawning, bad numbers)") {
     LogCapture log;
     scene::registerReflection();

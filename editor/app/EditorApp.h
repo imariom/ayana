@@ -8,6 +8,7 @@
 #include "ImGuiBackend.h"
 #include "SystemInfo.h"
 
+#include <ayana/scene/Ui.h>
 #include <ayana/render/FontCache.h>
 #include <ayana/platform/InputState.h>
 #include <ayana/platform/Menu.h>
@@ -340,6 +341,7 @@ private:
     render::RenderWorld m_uiWorld;
     bool m_uiRendererReady = false;
     bool m_uiMouseWasDown = false; // the left button last frame, for game UI clicks (on release)
+    scene::UiPadMemory m_uiPad;    // the gamepad last frame (UI navigation, D-108)
     class UiDesignerPanel* m_uiDesigner = nullptr;
     bool m_gameRendererReady = false;
     render::RenderWorld m_gameWorld;
