@@ -1,4 +1,7 @@
 #include "AssetsPanel.h"
+#include <unordered_map>
+#include <ayana/scene/Ui.h>
+#include <ayana/render/Font.h>
 
 #include "../app/EditorCommands.h"
 
@@ -436,6 +439,12 @@ void AssetsPanel::draw(EditorContext& ctx) {
     // A folder that disappeared on disk falls back to the root.
     if (!m_folder.empty() && m_folder != kEngineFolder && ctx.assets && !ctx.assets->find(m_folder)) m_folder.clear();
 
+    if (ctx.uiWorkspace && !m_allFiles) {
+        drawUiAssets(ctx);
+        ctx.selectedAsset = m_selected.rfind("#", 0) == 0 ? std::string() : m_selected;
+        drawDialogs(ctx);
+        return;
+    }
     // --- Top row: breadcrumb, search, Import ---
     {
         const ImVec2 p = ImGui::GetCursorScreenPos();
@@ -454,6 +463,10 @@ void AssetsPanel::draw(EditorContext& ctx) {
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("Copy files into this folder");
         ImGui::SetCursorScreenPos({p.x + rowW - actionsW, p.y});
         drawActions(ctx);
+        if (ctx.uiWorkspace) { // back to the UI view
+            ImGui::SetCursorScreenPos({p.x + rowW - importW - actionsW - 6.0f - 96.0f, p.y});
+            if (ui::secondaryButton("##uiAssets", icons::kLayers, "UI assets", {90.0f, rowH})) m_allFiles = false;
+        }
         ImGui::SetCursorScreenPos({p.x, p.y + rowH + 10.0f});
     }
 
@@ -491,6 +504,100 @@ void AssetsPanel::draw(EditorContext& ctx) {
     ctx.selectedAsset = m_selected.rfind("#", 0) == 0 ? std::string() : m_selected;
     ctx.currentAssetFolder = m_folder == kEngineFolder ? std::string() : m_folder;
     drawDialogs(ctx);
+}
+
+void AssetsPanel::drawUiAssets(EditorContext& ctx) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    // The top row: filter, then + UI Document, Add Font... and All files on the right.
+    {
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const float rowW = ImGui::GetContentRegionAvail().x, rowH = m.fieldHeight;
+        const float docW = 118.0f, fontW = 112.0f, allW = 86.0f;
+        const float searchW = ImMax(140.0f, std::min(360.0f, rowW - docW - fontW - allW - 30.0f));
+        ui::searchField("##uisearch", m_search, sizeof(m_search), "Filter UI assets", searchW, rowH);
+        ImGui::SetCursorScreenPos({p.x + rowW - docW - fontW - allW - 12.0f, p.y});
+        if (ui::secondaryButton("##newUi", icons::kPlus, "UI Document", {docW, rowH}) && ctx.assetOps.newUi)
+            report(ctx.assetOps.newUi("UI"));
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("A new UI document in UI/");
+        ImGui::SetCursorScreenPos({p.x + rowW - fontW - allW - 6.0f, p.y});
+        if (ui::secondaryButton("##addFont", icons::kUpload, "Add Font...", {fontW, rowH}) && ctx.openFontPicker)
+            ctx.openFontPicker("", "", false, [](const std::string&, bool) {}); // the picker copies it into the project
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("Choose an installed font or a font file");
+        ImGui::SetCursorScreenPos({p.x + rowW - allW, p.y});
+        if (ui::secondaryButton("##allFiles", icons::kFolder, "All files", {allW, rowH})) m_allFiles = true;
+        ImGui::SetCursorScreenPos({p.x, p.y + rowH + 10.0f});
+    }
+    if (!ctx.assets || !ctx.assets->isOpen()) {
+        ui::text("No project open.", fonts().regular, m.fontUi, c.textMuted.u32());
+        return;
+    }
+    // UI documents, then fonts, then images; each with what it is under its name (mockup 09).
+    struct Item {
+        const assets::AssetInfo* asset;
+        std::string name, caption;
+        int group;
+    };
+    static std::unordered_map<std::string, std::string> fontNames; // path -> "Inter SemiBold"
+    std::vector<Item> items;
+    for (const assets::AssetInfo* a : ctx.assets->all()) {
+        int group = -1;
+        std::string name = a->name + (a->extension.empty() ? "" : "." + a->extension), caption;
+        if (a->type == assets::AssetType::Ui) {
+            group = 0;
+            caption = "UI document";
+            if (const scene::Scene* doc = ctx.prefabs ? ctx.prefabs->get(a->path) : nullptr; doc && !doc->roots().empty())
+                if (const scene::UiRect* r = doc->get<scene::UiRect>(doc->roots().front());
+                    r && (r->anchorMin != math::vec2{0, 0} || r->anchorMax != math::vec2{1, 1}))
+                    caption = "UI component"; // a group of elements made reusable (Save as UI Component)
+        } else if (a->type == assets::AssetType::Font) {
+            group = 1;
+            auto it = fontNames.find(a->path);
+            if (it == fontNames.end()) {
+                const render::FontFileInfo info = render::describeFontFile(ctx.assets->absolutePath(a->path));
+                std::string n = info.faces.empty() ? a->name : info.faces.front().family + " " + info.faces.front().style;
+                it = fontNames.emplace(a->path, std::move(n)).first;
+            }
+            name = it->second;
+            caption = "Font";
+        } else if (a->type == assets::AssetType::Texture) {
+            group = 2;
+            const render::CachedTexture* t = ctx.textures ? ctx.textures->get(a->path) : nullptr;
+            caption = t && !t->failed ? std::format("{} \xc3\x97 {}", t->width, t->height) : std::string("Image");
+        }
+        if (group < 0) continue;
+        if (m_search[0] && !containsNoCase(a->path, m_search) && !containsNoCase(name, m_search)) continue;
+        items.push_back({a, std::move(name), std::move(caption), group});
+    }
+    std::stable_sort(items.begin(), items.end(), [](const Item& x, const Item& y) {
+        return x.group != y.group ? x.group < y.group : x.name < y.name;
+    });
+    ImGui::BeginChild("##uiAssets", {0, 0}, ImGuiChildFlags_None);
+    if (items.empty())
+        ui::text(m_search[0] ? "No UI assets match the filter." : "No UI documents, fonts or images yet.", fonts().regular, m.fontUi,
+                 c.textMuted.u32());
+    const float tileSize = m.assetTile, spacing = 10.0f;
+    const int perRow = std::max(1, static_cast<int>((ImGui::GetContentRegionAvail().x + spacing) / (tileSize + spacing)));
+    int shown = 0;
+    for (const Item& it : items) {
+        if (shown++ % perRow != 0) ImGui::SameLine(0.0f, spacing);
+        const assets::AssetInfo& a = *it.asset;
+        bool dbl = false;
+        ImGui::PushID(a.path.c_str());
+        if (tile("##tile", tileSize, m_selected == a.path, it.name, it.caption,
+                 [&](ImDrawList* dl, ImVec2 t0, ImVec2 t1) { drawAssetThumbnail(dl, ctx, a, t0, t1); }, dbl))
+            m_selected = a.path;
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", a.path.c_str());
+        if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) { // onto the canvas or the UI Elements tree
+            ImGui::SetDragDropPayload(kPayloadAsset, a.path.data(), a.path.size());
+            ImGui::TextUnformatted(a.path.c_str());
+            ImGui::EndDragDropSource();
+        }
+        itemContextMenu(ctx, a);
+        ImGui::PopID();
+        if (dbl && a.type == assets::AssetType::Ui && ctx.openSceneAsset) ctx.openSceneAsset(a.path);
+    }
+    ImGui::EndChild();
 }
 
 const char* AssetsPanel::revealLabel() {

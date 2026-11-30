@@ -75,15 +75,10 @@ public class GameManager : Behaviour
         Hide();
         shown = m.Prompt ? prompt : banner;
         if (shown.IsNone) return;
-        SetText(m.Prompt ? "Prompt Text" : "Banner Text", m.Text);
-        if (!m.Prompt) SetText("Banner Title", m.Title);
+        UI.SetText(m.Prompt ? "Prompt Text" : "Banner Text", m.Text);
+        if (!m.Prompt) UI.SetText("Banner Title", m.Title);
         shown.Active = true;
         timeLeft = seconds;
-    }
-
-    static void SetText(string element, string text)
-    {
-        if (Scene.Find(element)?.UiText is UiText t) t.Text = text;
     }
 
     void Hide()

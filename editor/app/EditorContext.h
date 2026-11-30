@@ -150,6 +150,7 @@ struct EditorContext {
     rhi::TextureHandle uiTexture;
     u32 uiWidth = 0, uiHeight = 0;
     bool uiVisible = false; // reset every frame; set while the designer's tab is shown
+    bool uiWorkspace = false; // the UI layout is in use (polish 3.13): the Assets panel shows UI assets (3.18)
     scene::EntityId uiCanvas = scene::kNoEntity;
     int uiForceState = -1; // the UI Designer's State preview: every button drawn in this state (polish 3.16)
     bool flying = false;

@@ -2427,3 +2427,21 @@ editor limits what they cost.
   `AYANA_METHOD(Type, name)` in `Source/`), cached until a file changes, so a method appears as soon as it's saved.
   A name can also be typed. x clears a slot or removes a handler. The raw call fields and the UI Events component
   aren't shown elsewhere for UI elements.
+
+## D-118 UI assets and components (2026-11-30, polish 3.18)
+
+* **The Assets panel has a UI view** in the UI workspace (mockup 09): UI documents and components, then fonts
+  (by family and style: "Inter Regular"), then images (with their size), in one grid, filtered as you type, with
+  **+ UI Document** and **Add Font...** (the font picker, which copies the font into the project). **All files**
+  goes back to the folders, and **UI assets** returns.
+* **UI components:** any UI element can be made reusable with **Save as UI Component** (the UI Elements or
+  Hierarchy context menu). It's wrapped in a small canvas that takes its place (its rectangle, in a layout too),
+  the element sits in it at its own size, and the wrapper is saved as `UI/<name>.ui`: one undo step. In another UI
+  a component is laid out like any element (a canvas inside a UI is an element, D-104), shown as "Component" in
+  the tree; on its own it opens in the designer at its own size. Whole canvases are still saved as UI documents.
+* **Placing them:** drag a `.ui` from the Assets panel onto the designer's canvas (inside the panel or layout under
+  the pointer, centred where it was dropped) or onto a row of the UI Elements tree. They're prefab instances:
+  overrides stay, changes to the file reach every copy.
+* **`UI` for C# scripts** (`managed/Ayana.Engine/UI.cs`): `UI.Find`, typed getters (`UI.Text`, `UI.Image`,
+  `UI.Button`, `UI.ProgressBar`, `UI.Slider`, `UI.Toggle`, `UI.TextInput`), `UI.SetText`, `UI.Show` and `UI.Hide`,
+  over `Scene.Find`. Emberwood uses it; Script access shows it.

@@ -30,6 +30,10 @@ private:
     void drawContents(EditorContext& ctx);
     void itemContextMenu(EditorContext& ctx, const assets::AssetInfo& asset);
     void drawDialogs(EditorContext& ctx);
+    // The UI workspace's view (polish 3.18, mockup 09): UI documents, fonts and images in one grid, with
+    // + UI Document and Add Font...; "All files" goes back to the folders.
+    void drawUiAssets(EditorContext& ctx);
+    bool m_allFiles = false;
     static const char* revealLabel();
     static void report(const std::string& error);
     std::string m_renameTarget, m_deleteTarget;

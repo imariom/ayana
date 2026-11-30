@@ -36,5 +36,10 @@ bool isUiElement(const scene::Scene& s, scene::EntityId e);
 // units, the canvas's coordinates), centres it there unless a layout places it. Selects it. One undo step.
 scene::EntityId createUiElement(EditorContext& ctx, EditorCommands::Create kind, scene::EntityId parent,
                                 std::optional<math::vec2> at = std::nullopt);
+// Centres an element at `at` (canvas units) on the axes its anchors don't stretch, unless a layout places it.
+void placeUiElementAt(EditorContext& ctx, scene::EntityId e, math::vec2 at);
+// Makes a UI element reusable (polish 3.18): wraps it in a small canvas that takes its place (its rectangle) and
+// saves that as a UI document in UI/. Returns an error, or "".
+std::string saveUiComponent(EditorContext& ctx, scene::EntityId element);
 
 } // namespace ayana::editor

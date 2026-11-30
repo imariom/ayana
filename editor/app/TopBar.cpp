@@ -604,6 +604,7 @@ void EditorApp::updateUiWorkspace() {
         m_pendingLayoutData = std::move(back);
     }
     m_uiWorkspace = designer;
+    m_ctx.uiWorkspace = designer;
 }
 
 void EditorApp::showPanel(const std::string& id) {

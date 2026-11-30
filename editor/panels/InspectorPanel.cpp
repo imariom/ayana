@@ -240,6 +240,8 @@ void InspectorPanel::draw(EditorContext& ctx) {
         if (isTransform && scn.kind(id) == scene::EntityKind::Ui) continue; // placed by its UI Rect (D-102)
         if (uiElement && (t->id == reflect::typeId<scene::UiNavigation>() || t->id == reflect::typeId<scene::UiEvents>()))
             continue; // the Navigation and Events sections show them
+        if (t->id == reflect::typeId<scene::UiCanvas>() && scene::canvasOf(scn, id) != id)
+            continue; // a UI component inside another UI: its canvas settings don't apply there (polish 3.18)
         // Header: enable flag, icon, title, badge.
         bool* enabled = nullptr;
         if (const reflect::FieldInfo* f = t->field("enabled"); f && f->type->kind == reflect::Kind::Bool)

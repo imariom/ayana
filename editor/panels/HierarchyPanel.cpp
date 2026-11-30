@@ -325,10 +325,13 @@ void HierarchyPanel::contextMenu(EditorContext& ctx, scene::EntityId id) {
     ui::menuSeparator();
     // Prefabs (D-037).
     const bool instance = onEntity && scene::instanceRoot(*ctx.scene, id) != scene::kNoEntity;
-    const bool canvas = onEntity && ctx.scene->has<scene::UiCanvas>(id);
-    if (ui::menuItem(canvas ? "Save as UI Document" : "Create Prefab", nullptr, false, onEntity && !ctx.playing))
-        m_pending = [&cmd, id] {
-            if (const std::string error = cmd.createPrefab(id); !error.empty()) log::error("Create Prefab: {}", error);
+    const bool canvas = onEntity && ctx.scene->has<scene::UiCanvas>(id) && scene::canvasOf(*ctx.scene, id) == id;
+    const bool uiPart = onEntity && !canvas && isUiElement(*ctx.scene, id) && !instance;
+    if (ui::menuItem(canvas ? "Save as UI Document" : uiPart ? "Save as UI Component" : "Create Prefab", nullptr, false,
+                     onEntity && !ctx.playing))
+        m_pending = [&cmd, &ctx, id, uiPart] {
+            const std::string error = uiPart ? saveUiComponent(ctx, id) : cmd.createPrefab(id);
+            if (!error.empty()) log::error("{}: {}", uiPart ? "Save as UI Component" : "Create Prefab", error);
         };
     if (instance && ui::beginMenu("Prefab")) {
         const std::string path = ctx.scene->get<scene::PrefabLink>(id)->prefab;

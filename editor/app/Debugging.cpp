@@ -1035,6 +1035,36 @@ void EditorApp::debugUiInspector(u64 frame) {
         m_commands.undo();
     }
     if (frame == 36) log::info("ui-inspector: three undos: {}", rect());
+    // "component" (3.18): the Play Button saved as a UI component (it stays where it was, in a wrapper), then a
+    // second copy placed from the asset; the Assets panel shows the UI view.
+    if (m_options.debugUiInspector == "component") {
+        static math::vec4 before{};
+        if (frame == 40) {
+            before = m_scene.get<scene::UiRect>(play)->rect;
+            const std::string error = saveUiComponent(m_ctx, play);
+            log::info("ui-inspector: saved as a component{}; undo step '{}'", error.empty() ? "" : " FAILED: " + error,
+                      m_commands.undoName(m_commands.undoCount() - 1));
+        }
+        if (frame == 43) {
+            const math::vec4 r = m_scene.get<scene::UiRect>(play)->rect;
+            log::info("ui-inspector: the button is still at ({:.0f}, {:.0f}, {:.0f}, {:.0f}) (was ({:.0f}, {:.0f}, {:.0f}, {:.0f})), "
+                      "inside '{}' ({})",
+                      r.x, r.y, r.z, r.w, before.x, before.y, before.z, before.w, m_scene.name(m_scene.parent(play)),
+                      uiTypeName(m_scene, m_scene.parent(play)));
+            const scene::EntityId canvas = scene::canvasOf(m_scene, play);
+            const scene::EntityId copy = m_commands.instantiatePrefab("UI/Play Button.ui", canvas);
+            if (m_scene.exists(copy)) {
+                placeUiElementAt(m_ctx, copy, {960, 600});
+                m_ctx.selectOnly(copy);
+            }
+        }
+        if (frame == 46 && m_scene.exists(m_ctx.selected)) {
+            const math::vec4 r = m_scene.get<scene::UiRect>(m_ctx.selected)->rect;
+            log::info("ui-inspector: placed a copy: '{}' centred at ({:.0f}, {:.0f}), size ({:.0f}, {:.0f})", m_scene.name(m_ctx.selected),
+                      r.x + r.z * 0.5f, r.y + r.w * 0.5f, r.z, r.w);
+        }
+        return;
+    }
     if (frame == 40 && m_options.debugUiInspector == "text") { // the Text section, its Outline and Script access
         for (const scene::EntityId e : m_scene.all())
             if (m_scene.name(e) == "Label" && m_scene.has<scene::UiText>(e)) {

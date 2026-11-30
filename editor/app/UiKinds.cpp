@@ -31,6 +31,7 @@ std::span<const UiKind> uiKinds() {
 
 const char* uiTypeName(const scene::Scene& s, scene::EntityId e) {
     if (s.has<scene::UiCanvas>(e) && scene::canvasOf(s, e) == e) return "Canvas";
+    if (s.has<scene::UiCanvas>(e)) return "Component"; // a UI document placed inside another UI
     if (s.has<scene::UiTextInput>(e)) return "Text Input";
     if (s.has<scene::UiScrollView>(e)) return "Scroll View";
     if (s.has<scene::UiSlider>(e)) return "Slider";
@@ -48,6 +49,7 @@ const char* uiTypeName(const scene::Scene& s, scene::EntityId e) {
 const char* uiTypeIcon(const scene::Scene& s, scene::EntityId e) {
     const std::string_view name = uiTypeName(s, e);
     if (name == "Canvas") return icons::kLayers;
+    if (name == "Component") return icons::kComponent;
     for (const UiKind& k : uiKinds())
         if (name == k.label) return k.icon;
     return icons::kSquare;
@@ -63,17 +65,51 @@ scene::EntityId createUiElement(EditorContext& ctx, C kind, scene::EntityId pare
     scene::Scene& s = *ctx.scene;
     const scene::EntityId e = ctx.commands->create(kind, parent);
     if (!s.exists(e)) return e;
-    if (at)
-        if (scene::UiRect* r = s.get<scene::UiRect>(e); r && !scene::drivenByLayout(s, e)) {
-            // The rectangle it gets inside its parent, then moved so its centre is at the point.
-            const math::vec4 pr = scene::parentRect(s, e);
-            const math::vec4 now = scene::layoutRect(*r, pr);
-            const math::vec2 shift{at->x - (now.x + now.z * 0.5f), at->y - (now.y + now.w * 0.5f)};
-            r->position += shift;
-            ctx.commands->markEdit();
-        }
+    if (at) placeUiElementAt(ctx, e, *at);
     ctx.selectOnly(e);
     return e;
+}
+
+void placeUiElementAt(EditorContext& ctx, scene::EntityId e, math::vec2 at) {
+    scene::Scene& s = *ctx.scene;
+    scene::UiRect* r = s.get<scene::UiRect>(e);
+    if (!r || scene::drivenByLayout(s, e)) return;
+    // The rectangle it gets inside its parent, then moved so its centre is at the point.
+    const math::vec4 pr = scene::parentRect(s, e);
+    const math::vec4 now = scene::layoutRect(*r, pr);
+    for (int axis = 0; axis < 2; ++axis)
+        if (std::abs(r->anchorMax[axis] - r->anchorMin[axis]) <= 1e-6f)
+            r->position[axis] += at[axis] - (axis == 0 ? now.x + now.z * 0.5f : now.y + now.w * 0.5f);
+    ctx.commands->markEdit();
+}
+
+std::string saveUiComponent(EditorContext& ctx, scene::EntityId element) {
+    scene::Scene& s = *ctx.scene;
+    if (!s.exists(element) || !s.has<scene::UiRect>(element)) return "not a UI element";
+    if (s.has<scene::UiCanvas>(element)) return ctx.commands->createPrefab(element); // a canvas: as it is
+    const scene::UiRect old = *s.get<scene::UiRect>(element);
+    const scene::EntityId parent = s.parent(element);
+    ctx.commands->beginStep("Save as UI Component"); // one undo step: the wrapper, the move, the file
+    // The wrapper: the element's place (its rectangle), as a canvas (a UI document's root).
+    std::vector<scene::EntityId> siblings = s.children(parent);
+    scene::EntityId after = scene::kNoEntity;
+    for (usize i = 0; i < siblings.size(); ++i)
+        if (siblings[i] == element && i + 1 < siblings.size()) after = siblings[i + 1];
+    const scene::EntityId wrapper = s.create(s.uniqueName(s.name(element), parent), parent);
+    ctx.commands->reparent(wrapper, parent, after); // where the element was
+    scene::UiCanvas canvas;
+    s.set(wrapper, canvas);
+    s.set(wrapper, old);
+    ctx.commands->reparent(element, wrapper, scene::kNoEntity);
+    s.info(wrapper).name = s.name(element); // the component's (and its file's) name: the element's, now free
+    // The element: its own size, centred in the wrapper (so the document, opened on its own, shows it as it is).
+    scene::UiRect inner;
+    inner.size = {old.rect.z, old.rect.w};
+    s.set(element, inner);
+    ctx.commands->markEdit("Save as UI Component");
+    const std::string error = ctx.commands->createPrefab(wrapper);
+    ctx.commands->endStep();
+    return error;
 }
 
 } // namespace ayana::editor

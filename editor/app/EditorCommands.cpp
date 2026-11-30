@@ -556,7 +556,7 @@ std::string EditorCommands::createPrefab(EntityId root) {
     std::erase_if(base, [](char c) { return std::string_view("/\\:*?\"<>|").find(c) != std::string_view::npos; });
     std::string path = folder + "/" + base + ext;
     for (int i = 1; fs::exists(m_ctx.assets->absolutePath(path)); ++i) path = std::format("{}/{} {}{}", folder, base, i, ext);
-    if (ui) scene::makeUiRoot(s, root);
+    if (ui && scene::canvasOf(s, root) == root) scene::makeUiRoot(s, root); // a component inside a UI keeps its place
     beginCommand((ui ? "Create UI Document " : "Create Prefab ") + path.substr(folder.size() + 1));
     const scene::Scene prefab = scene::makePrefab(s, root, path);
     std::string error;

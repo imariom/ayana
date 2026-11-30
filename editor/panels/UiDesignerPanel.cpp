@@ -254,6 +254,20 @@ void UiDesignerPanel::dropTarget(EditorContext& ctx, EntityId canvas, EntityId u
             createUiElement(ctx, what, parent, vec2{snapTo(at.x, snap), snapTo(at.y, snap)});
         }
     }
+    // A UI document or component from the Assets panel: placed inside, where it was dropped (polish 3.18).
+    if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kPayloadAsset)) {
+        const std::string path(static_cast<const char*>(p->Data), static_cast<usize>(p->DataSize));
+        const assets::AssetInfo* a = ctx.assets ? ctx.assets->find(path) : nullptr;
+        if (a && a->type == assets::AssetType::Ui) {
+            const ImVec2 mouse = ImGui::GetIO().MousePos;
+            const vec2 at{(mouse.x - m_origin.x) / m_shown / m_canvasScale, (mouse.y - m_origin.y) / m_shown / m_canvasScale};
+            const EntityId e = ctx.commands->instantiatePrefab(path, parent);
+            if (s.exists(e)) {
+                placeUiElementAt(ctx, e, {snapTo(at.x, snap), snapTo(at.y, snap)});
+                ctx.selectOnly(e);
+            }
+        }
+    }
     ImGui::EndDragDropTarget();
 }
 

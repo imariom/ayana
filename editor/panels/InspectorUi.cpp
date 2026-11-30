@@ -476,25 +476,25 @@ void uiScriptAccess(EditorContext& ctx, scene::EntityId id) {
     const std::string name = s.name(id);
     std::string cs, lua;
     if (s.has<scene::UiText>(id) && !s.has<scene::UiButton>(id)) {
-        cs = std::format("if (Scene.Find(\"{}\")?.UiText is UiText text)\n    text.Text = $\"Coins: {{coins}}\";", name);
+        cs = std::format("UI.SetText(\"{}\", $\"Coins: {{coins}}\");", name);
         lua = std::format("scene.find(\"{}\").UiText.text = \"Coins: \" .. coins", name);
     } else if (s.has<scene::UiProgressBar>(id)) {
-        cs = std::format("if (Scene.Find(\"{}\")?.UiProgressBar is UiProgressBar bar)\n    bar.Value = health / maxHealth;", name);
+        cs = std::format("if (UI.ProgressBar(\"{}\") is UiProgressBar bar)\n    bar.Value = health / maxHealth;", name);
         lua = std::format("scene.find(\"{}\").UiProgressBar.value = health / max_health", name);
     } else if (s.has<scene::UiSlider>(id)) {
-        cs = std::format("float volume = Scene.Find(\"{}\")?.UiSlider?.Value ?? 1f;", name);
+        cs = std::format("float volume = UI.Slider(\"{}\")?.Value ?? 1f;", name);
         lua = std::format("local volume = scene.find(\"{}\").UiSlider.value", name);
     } else if (s.has<scene::UiToggle>(id)) {
-        cs = std::format("bool on = Scene.Find(\"{}\")?.UiToggle?.IsOn ?? false;", name);
+        cs = std::format("bool on = UI.Toggle(\"{}\")?.IsOn ?? false;", name);
         lua = std::format("local on = scene.find(\"{}\").UiToggle.isOn", name);
     } else if (s.has<scene::UiTextInput>(id)) {
-        cs = std::format("string typed = Scene.Find(\"{}\")?.UiTextInput?.Text ?? \"\";", name);
+        cs = std::format("string typed = UI.TextInput(\"{}\")?.Text ?? \"\";", name);
         lua = std::format("local typed = scene.find(\"{}\").UiTextInput.text", name);
     } else if (s.has<scene::UiImage>(id) && !s.has<scene::UiButton>(id)) {
-        cs = std::format("if (Scene.Find(\"{}\")?.UiImage is UiImage image)\n    image.Frame = 1;", name);
+        cs = std::format("if (UI.Image(\"{}\") is UiImage image)\n    image.Frame = 1;", name);
         lua = std::format("scene.find(\"{}\").UiImage.frame = 1", name);
     } else {
-        cs = std::format("if (Scene.Find(\"{}\") is Entity e)\n    e.Active = true;", name);
+        cs = std::format("UI.Show(\"{}\"); // UI.Hide to hide it", name);
         lua = std::format("scene.find(\"{}\").active = true", name);
     }
     const std::string code = "// C#\n" + cs + "\n\n-- Lua\n" + lua;
