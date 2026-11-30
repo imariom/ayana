@@ -13,6 +13,7 @@
 #include <string>
 #include <span>
 #include <string_view>
+#include <vector>
 
 namespace ayana::render {
 struct RenderWorld;
@@ -69,6 +70,34 @@ struct UiRect {
     math::vec4 rect{}; // where layout put it: x, y, width, height in canvas units
     AYANA_FIELD(Hidden, Transient)
     math::vec4 screenRect{}; // the same in screen pixels
+};
+
+AYANA_ENUM()
+enum class UiLayoutMode : u8 { Row, Column, Grid };
+
+AYANA_ENUM()
+enum class UiAlign : u8 { Start, Center, End, Stretch };
+
+// Places the element's children (D-106), in Hierarchy order, instead of their anchors: in a row, a column or a
+// grid. Inactive children take no room. Children keep their own size, except where Stretch says otherwise.
+AYANA_COMPONENT(DisplayName = "UI Layout", Category = "UI", Icon = "columns")
+struct UiLayout {
+    bool enabled = true;
+    UiLayoutMode mode = UiLayoutMode::Row;
+    AYANA_FIELD(Min = 0, Tooltip = "Between children (Grid: both ways)")
+    float spacing = 8.0f;
+    AYANA_FIELD(Tooltip = "Inside the edges: left, top, right, bottom")
+    math::vec4 padding{};
+    AYANA_FIELD(Tooltip = "Along the row or column: Start, Center, End, or Stretch to share the room")
+    UiAlign justify = UiAlign::Start;
+    AYANA_FIELD(Tooltip = "Across it: Start, Center, End, or Stretch to fill it")
+    UiAlign align = UiAlign::Center;
+    AYANA_FIELD(Min = 1, Tooltip = "Grid: cells in a row")
+    i32 columns = 3;
+    AYANA_FIELD(Tooltip = "Grid: every cell's size")
+    math::vec2 cellSize{100.0f, 100.0f};
+    AYANA_FIELD(Tooltip = "The element takes the size of what it holds (on axes its anchors don't stretch)")
+    bool fitContent = false;
 };
 
 AYANA_ENUM()
@@ -135,6 +164,13 @@ struct UiText {
 // `only`: draw just this canvas (the UI Designer); all are laid out.
 void updateUi(Scene& scene, math::vec2 screen, render::RenderWorld* out = nullptr,
               render::TextureCache* textures = nullptr, render::FontCache* fonts = nullptr, EntityId only = EntityId{});
+
+// Whether a layout on its parent places the element (its anchors and position are then not used).
+bool drivenByLayout(const Scene& scene, EntityId e);
+// Where a layout puts the children of `container` (rectangle `inner`, its padding not yet taken off): one rectangle
+// per entry of `sizes` (the children's own sizes), in canvas units. Also the content's size, for Fit Content.
+std::vector<math::vec4> layoutChildren(const UiLayout& layout, math::vec4 container, const std::vector<math::vec2>& sizes);
+math::vec2 layoutContentSize(const UiLayout& layout, const std::vector<math::vec2>& sizes);
 
 // The root canvas an element belongs to (itself for one), or no entity.
 EntityId canvasOf(const Scene& scene, EntityId e);

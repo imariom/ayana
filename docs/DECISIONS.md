@@ -2223,3 +2223,17 @@ editor limits what they cost.
   each control joins the toolbar when it's built.
 * **Layout runs twice a frame when both views are open**: the designer's at its size, then the game's last, so
   scripts and headless runs read the game's rectangles.
+
+## D-106 Rows, columns and grids (2026-11-30, polish 3.6)
+
+* **A UI Layout component places its element's children** in Hierarchy order: a row, a column, or a grid of fixed
+  cells. Their anchors and positions aren't used then; their sizes are. Inactive children take no room. This is
+  what a HUD's hearts, a menu's buttons and an inventory need, and it's one component, not three.
+* **Along the row or column**, children go at the start, the center or the end, or Stretch gives them equal shares;
+  **across it**, the same four choices, Stretch filling the row's height or the column's width. Spacing and padding
+  in canvas units.
+* **Fit Content** gives the container its content's size on the axes its anchors don't stretch (a panel behind a
+  row of hearts that grows with them). Content isn't measured from text: a text's rect size is its size.
+* **In the designer,** an element a layout places can be selected and resized, and the status line says so; a drag
+  doesn't move it.
+* Create > UI and the designer's toolbar make Row, Column and Grid containers with Fit Content on.

@@ -122,10 +122,14 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     case Create::UiPanel: base = "Panel"; break;
     case Create::UiImage: base = "Image"; break;
     case Create::UiText: base = "Text"; break;
+    case Create::UiRow: base = "Row"; break;
+    case Create::UiColumn: base = "Column"; break;
+    case Create::UiGrid: base = "Grid"; break;
     }
     beginCommand();
     // A UI element goes under the selected element or canvas, else the scene's first canvas, else a new one.
-    const bool element = what == Create::UiPanel || what == Create::UiImage || what == Create::UiText;
+    const bool element = what == Create::UiPanel || what == Create::UiImage || what == Create::UiText ||
+                         what == Create::UiRow || what == Create::UiColumn || what == Create::UiGrid;
     if (element && !(s.exists(parent) && (s.has<scene::UiCanvas>(parent) || s.has<scene::UiRect>(parent)))) {
         parent = kNoEntity;
         for (const EntityId c : s.all())
@@ -212,6 +216,21 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
         scene::UiText t;
         t.text = "New Text";
         s.set(e, t);
+        break;
+    }
+    case Create::UiRow:
+    case Create::UiColumn:
+    case Create::UiGrid: {
+        // A container that fits what it holds (D-106).
+        scene::UiRect r;
+        r.size = {300.0f, 100.0f};
+        s.set(e, r);
+        scene::UiLayout l;
+        l.mode = what == Create::UiRow ? scene::UiLayoutMode::Row
+                 : what == Create::UiColumn ? scene::UiLayoutMode::Column
+                                            : scene::UiLayoutMode::Grid;
+        l.fitContent = true;
+        s.set(e, l);
         break;
     }
     }

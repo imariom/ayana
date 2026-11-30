@@ -181,7 +181,8 @@ void UiDesignerPanel::toolbar(EditorContext& ctx, EntityId canvas) {
     const EntityId parent = s.exists(ctx.selected) && scene::canvasOf(s, ctx.selected) == canvas ? ctx.selected : canvas;
     using C = EditorCommands::Create;
     for (const auto& [label, what, icon] : {std::tuple{"Panel", C::UiPanel, icons::kSquare}, std::tuple{"Image", C::UiImage, icons::kImage},
-                                           std::tuple{"Text", C::UiText, icons::kType}}) {
+                                           std::tuple{"Text", C::UiText, icons::kType}, std::tuple{"Row", C::UiRow, icons::kColumns3},
+                                           std::tuple{"Column", C::UiColumn, icons::kRows2}, std::tuple{"Grid", C::UiGrid, icons::kGrid}}) {
         const std::string id = std::string("##add") + label;
         if (chip(id.c_str(), icon, label, false, "Add under the selected element")) ctx.commands->create(what, parent);
     }
@@ -330,8 +331,11 @@ void UiDesignerPanel::drag(EditorContext& ctx) {
     if (m_drag == Drag::Move) {
         // The primary's top-left snaps; the others move with it.
         const vec2 by{snapTo(first.rect.x + d.x, snap) - first.rect.x, snapTo(first.rect.y + d.y, snap) - first.rect.y};
-        for (const Grab& g : m_grabs)
-            if (scene::UiRect* r = s.get<scene::UiRect>(s.find(g.element))) r->position = g.position + by;
+        for (const Grab& g : m_grabs) {
+            const EntityId e = s.find(g.element);
+            if (scene::drivenByLayout(s, e)) continue; // its layout places it (D-106)
+            if (scene::UiRect* r = s.get<scene::UiRect>(e)) r->position = g.position + by;
+        }
         ctx.commands->markEdit("Move UI Element");
         return;
     }
@@ -386,6 +390,9 @@ void UiDesignerPanel::statusLine(EditorContext& ctx, ImVec2 min, float width) {
             std::transform(from.begin(), from.end(), from.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
             what = std::format("{} \xc2\xb7 {:.0f} \xc3\x97 {:.0f} at ({:.0f}, {:.0f}) from the {}", s.name(ctx.selected), r->rect.z,
                                r->rect.w, r->position.x, r->position.y, from);
+            if (scene::drivenByLayout(s, ctx.selected))
+                what = std::format("{} \xc2\xb7 {:.0f} \xc3\x97 {:.0f}, placed by the layout on {}", s.name(ctx.selected), r->rect.z,
+                                   r->rect.w, s.name(s.parent(ctx.selected)));
         }
     const float y = IM_ROUND(min.y + 6.0f);
     ui::drawText(dl, fonts().regular, m.fontUi, {min.x + 14.0f, y}, c.textSecondary.u32(), what);

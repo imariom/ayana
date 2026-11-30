@@ -28,7 +28,7 @@ class EditorCommands {
 public:
     enum class Create {
         Empty, Cube, Sphere, Sprite, Tilemap, DirectionalLight, Camera, AudioSource, Light2D, ParticleEmitter,
-        UiCanvas, UiPanel, UiImage, UiText
+        UiCanvas, UiPanel, UiImage, UiText, UiRow, UiColumn, UiGrid
     };
 
     explicit EditorCommands(EditorContext& ctx) : m_ctx(ctx) {}

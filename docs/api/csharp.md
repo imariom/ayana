@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Scene](#scene)
-* [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiCanvas](#uicanvas), [UiImage](#uiimage), [UiRect](#uirect), [UiText](#uitext)
+* [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiCanvas](#uicanvas), [UiImage](#uiimage), [UiLayout](#uilayout), [UiRect](#uirect), [UiText](#uitext)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -103,7 +103,7 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiCanvas?`, `UiImage?`, `UiRect?`, `UiText?`
+`AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiCanvas?`, `UiImage?`, `UiLayout?`, `UiRect?`, `UiText?`
 
 ## Audio
 
@@ -387,6 +387,22 @@ An image, or a plain color without one (a panel).
 | `Frame` | `int` | get, set |  |
 | `Smooth` | `bool` | get, set |  |
 
+### UiLayout
+
+Places the element's children (D-106), in Hierarchy order, instead of their anchors: in a row, a column or a grid. Inactive children take no room. Children keep their own size, except where Stretch says otherwise.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Mode` | `UiLayoutMode` | get, set |  |
+| `Spacing` | `float` | get, set |  |
+| `Padding` | `Vector4` | get, set |  |
+| `Justify` | `UiAlign` | get, set |  |
+| `Align` | `UiAlign` | get, set |  |
+| `Columns` | `int` | get, set |  |
+| `CellSize` | `Vector2` | get, set |  |
+| `FitContent` | `bool` | get, set |  |
+
 ### UiRect
 
 Where an element is, relative to its parent's rectangle. Anchors and pivot are fractions of the parent (0, 0 = top-left; 1, 1 = bottom-right). With both anchors at one point, `position` is the pivot's offset from it and `size` the element's size. When the anchors are apart on an axis, the element stretches with the parent: `size` is then how much bigger (or, negative, smaller) than the anchored area it is.
@@ -467,6 +483,10 @@ How a sprite combines with what's already drawn (D-088).
 
 `Top`, `Middle`, `Bottom`
 
+### UiAlign
+
+`Start`, `Center`, `End`, `Stretch`
+
 ### UiFillDirection
 
 `LeftToRight`, `RightToLeft`, `TopToBottom`, `BottomToTop`
@@ -474,6 +494,10 @@ How a sprite combines with what's already drawn (D-088).
 ### UiImageMode
 
 `Simple`, `Sliced`, `Tiled`, `Filled`
+
+### UiLayoutMode
+
+`Row`, `Column`, `Grid`
 
 ### UiScaleMode
 

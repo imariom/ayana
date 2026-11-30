@@ -331,3 +331,87 @@ TEST_CASE("ui: anchor presets keep the element where it is") {
     r.anchorMin = {0.3f, 0.3f};
     CHECK(matchingPreset(r) == nullptr);
 }
+
+TEST_CASE("ui: rows, columns and grids") {
+    UiLayout row;
+    row.spacing = 10;
+    row.padding = {5, 5, 5, 5};
+    const std::vector<vec2> sizes{{100, 40}, {50, 20}, {30, 60}};
+    // Start, centered across.
+    std::vector<vec4> r = layoutChildren(row, {0, 0, 400, 100}, sizes);
+    CHECK(near(r[0], {5, 30, 100, 40}));
+    CHECK(near(r[1], {115, 40, 50, 20}));
+    CHECK(near(r[2], {175, 20, 30, 60}));
+    CHECK(layoutContentSize(row, sizes) == vec2{100 + 50 + 30 + 20 + 10, 60 + 10});
+    // Centered along, stretched across.
+    row.justify = UiAlign::Center;
+    row.align = UiAlign::Stretch;
+    r = layoutChildren(row, {0, 0, 400, 100}, sizes);
+    CHECK(r[0].x == doctest::Approx(5 + (390 - 200) / 2.0f));
+    CHECK(r[1].y == doctest::Approx(5));
+    CHECK(r[1].w == doctest::Approx(90));
+    row.justify = UiAlign::End;
+    CHECK(layoutChildren(row, {0, 0, 400, 100}, sizes)[2].x + 30 == doctest::Approx(395));
+    // Stretch along: equal shares.
+    row.justify = UiAlign::Stretch;
+    r = layoutChildren(row, {0, 0, 400, 100}, sizes);
+    for (const vec4& x : r) CHECK(x.z == doctest::Approx((390 - 20) / 3.0f));
+    CHECK(r[2].x + r[2].z == doctest::Approx(395));
+
+    UiLayout column;
+    column.mode = UiLayoutMode::Column;
+    column.spacing = 4;
+    column.align = UiAlign::Start;
+    r = layoutChildren(column, {10, 20, 200, 300}, sizes);
+    CHECK(near(r[0], {10, 20, 100, 40}));
+    CHECK(near(r[1], {10, 64, 50, 20}));
+    CHECK(near(r[2], {10, 88, 30, 60}));
+
+    UiLayout grid;
+    grid.mode = UiLayoutMode::Grid;
+    grid.columns = 2;
+    grid.cellSize = {64, 32};
+    grid.spacing = 8;
+    grid.align = UiAlign::Start;
+    r = layoutChildren(grid, {0, 0, 500, 500}, {{1, 1}, {1, 1}, {1, 1}});
+    CHECK(near(r[0], {0, 0, 64, 32}));
+    CHECK(near(r[1], {72, 0, 64, 32}));
+    CHECK(near(r[2], {0, 40, 64, 32}));
+    CHECK(layoutContentSize(grid, {{1, 1}, {1, 1}, {1, 1}}) == vec2{136, 72});
+}
+
+TEST_CASE("ui: a layout places its children in the scene; inactive ones take no room; fit content") {
+    registerReflection();
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const EntityId bar = s.create("Bar", canvas);
+    s.set(bar, rect({0, 0}, {0, 0}, {0, 0}, {10, 10}, {999, 999}));
+    UiLayout l;
+    l.spacing = 4;
+    l.padding = {2, 2, 2, 2};
+    l.align = UiAlign::Start;
+    l.fitContent = true;
+    s.set(bar, l);
+    std::vector<EntityId> hearts;
+    for (int i = 0; i < 4; ++i) {
+        hearts.push_back(s.create("Heart", bar));
+        s.set(hearts.back(), rect({.5f, .5f}, {.5f, .5f}, {.5f, .5f}, {500, 500}, {20, 20})); // anchors ignored
+    }
+    s.info(hearts[1]).active = false;
+    updateUi(s, {800, 600});
+    CHECK(near(s.get<UiRect>(bar)->rect, {10, 10, 2 + 20 * 3 + 4 * 2 + 2, 24}));
+    CHECK(near(s.get<UiRect>(hearts[0])->rect, {12, 12, 20, 20}));
+    CHECK(near(s.get<UiRect>(hearts[2])->rect, {36, 12, 20, 20}));
+    CHECK(near(s.get<UiRect>(hearts[3])->rect, {60, 12, 20, 20}));
+    CHECK(drivenByLayout(s, hearts[0]));
+    CHECK_FALSE(drivenByLayout(s, bar));
+    // Switched off, the layout lets the anchors decide again.
+    s.get<UiLayout>(bar)->enabled = false;
+    updateUi(s, {800, 600});
+    // The bar's center (509.5) + 500, less half the size.
+    CHECK(near(s.get<UiRect>(hearts[0])->rect, {999.5f, 999.5f, 20, 20}));
+    CHECK(near(s.get<UiRect>(bar)->rect, {10, 10, 999, 999}));
+}

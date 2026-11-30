@@ -39,3 +39,32 @@ entity 00000000000000000000000000c0ff05 {
   UiRect { size (900 120) }
   UiText { text "CENTERED" size 96 align Center verticalAlign Middle color (1 1 1 1) shadowColor (0 0 0 0.6) shadowOffset (4 4) }
 }
+
+entity 00000000000000000000000000c0ff10 {
+  parent 00000000000000000000000000c0ffee
+  EntityInfo { name "Coin Row" }
+  UiRect { anchorMin (0 0) anchorMax (0 0) pivot (0 0) position (40 290) size (10 10) }
+  UiImage { color (0.08 0.08 0.12 0.8) }
+  UiLayout { mode Row spacing 12 padding (12 12 12 12) align Center fitContent true }
+}
+
+entity 00000000000000000000000000c0ff11 {
+  parent 00000000000000000000000000c0ff10
+  EntityInfo { name "Coin A" }
+  UiRect { size (48 48) }
+  UiImage { texture "Textures/coin.png" columns 4 frame 0 }
+}
+
+entity 00000000000000000000000000c0ff12 {
+  parent 00000000000000000000000000c0ff10
+  EntityInfo { name "Coin B" }
+  UiRect { size (48 48) }
+  UiImage { texture "Textures/coin.png" columns 4 frame 1 }
+}
+
+entity 00000000000000000000000000c0ff13 {
+  parent 00000000000000000000000000c0ff10
+  EntityInfo { name "Label" }
+  UiRect { size (160 48) }
+  UiText { text "x 12" size 40 verticalAlign Middle }
+}

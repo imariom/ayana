@@ -221,6 +221,85 @@ Scene makeUiDocument(std::string_view name) {
     return s;
 }
 
+std::vector<vec4> layoutChildren(const UiLayout& l, vec4 container, const std::vector<vec2>& sizes) {
+    std::vector<vec4> out(sizes.size());
+    if (sizes.empty()) return out;
+    const vec4 in{container.x + l.padding.x, container.y + l.padding.y, std::max(0.0f, container.z - l.padding.x - l.padding.z),
+                  std::max(0.0f, container.w - l.padding.y - l.padding.w)};
+    const float gap = std::max(0.0f, l.spacing);
+    const auto place = [](UiAlign a, float start, float room, float size) {
+        switch (a) {
+        case UiAlign::Start: return std::pair{start, size};
+        case UiAlign::Center: return std::pair{start + (room - size) * 0.5f, size};
+        case UiAlign::End: return std::pair{start + room - size, size};
+        case UiAlign::Stretch: return std::pair{start, room};
+        }
+        return std::pair{start, size};
+    };
+    if (l.mode == UiLayoutMode::Grid) {
+        const usize cols = static_cast<usize>(std::max(1, l.columns));
+        const usize rows = (sizes.size() + cols - 1) / cols;
+        const usize usedCols = std::min(cols, sizes.size());
+        const float gridW = static_cast<float>(usedCols) * l.cellSize.x + static_cast<float>(usedCols - 1) * gap;
+        const float gridH = static_cast<float>(rows) * l.cellSize.y + static_cast<float>(rows - 1) * gap;
+        const float x0 = place(l.justify == UiAlign::Stretch ? UiAlign::Start : l.justify, in.x, in.z, gridW).first;
+        const float y0 = place(l.align == UiAlign::Stretch ? UiAlign::Start : l.align, in.y, in.w, gridH).first;
+        for (usize i = 0; i < sizes.size(); ++i)
+            out[i] = {x0 + static_cast<float>(i % cols) * (l.cellSize.x + gap), y0 + static_cast<float>(i / cols) * (l.cellSize.y + gap),
+                      l.cellSize.x, l.cellSize.y};
+        return out;
+    }
+    const int main = l.mode == UiLayoutMode::Row ? 0 : 1, cross = 1 - main;
+    const float mainStart = main == 0 ? in.x : in.y, mainRoom = main == 0 ? in.z : in.w;
+    const float crossStart = cross == 0 ? in.x : in.y, crossRoom = cross == 0 ? in.z : in.w;
+    const float gaps = gap * static_cast<float>(sizes.size() - 1);
+    float total = gaps;
+    for (const vec2& s : sizes) total += s[main];
+    const float shared = (mainRoom - gaps) / static_cast<float>(sizes.size()); // Stretch: equal shares
+    float at = l.justify == UiAlign::Center ? mainStart + (mainRoom - total) * 0.5f
+               : l.justify == UiAlign::End  ? mainStart + mainRoom - total
+                                            : mainStart;
+    for (usize i = 0; i < sizes.size(); ++i) {
+        const float length = l.justify == UiAlign::Stretch ? std::max(0.0f, shared) : sizes[i][main];
+        const auto [c0, cLen] = place(l.align, crossStart, crossRoom, sizes[i][cross]);
+        vec4 r;
+        r[main] = at;
+        r[main + 2] = length;
+        r[cross] = c0;
+        r[cross + 2] = cLen;
+        out[i] = r;
+        at += length + gap;
+    }
+    return out;
+}
+
+vec2 layoutContentSize(const UiLayout& l, const std::vector<vec2>& sizes) {
+    const float gap = std::max(0.0f, l.spacing);
+    vec2 content{};
+    if (sizes.empty()) return {l.padding.x + l.padding.z, l.padding.y + l.padding.w};
+    if (l.mode == UiLayoutMode::Grid) {
+        const usize cols = static_cast<usize>(std::max(1, l.columns));
+        const usize usedCols = std::min(cols, sizes.size()), rows = (sizes.size() + cols - 1) / cols;
+        content = {static_cast<float>(usedCols) * l.cellSize.x + static_cast<float>(usedCols - 1) * gap,
+                   static_cast<float>(rows) * l.cellSize.y + static_cast<float>(rows - 1) * gap};
+    } else {
+        const int main = l.mode == UiLayoutMode::Row ? 0 : 1, cross = 1 - main;
+        content[main] = gap * static_cast<float>(sizes.size() - 1);
+        for (const vec2& s : sizes) {
+            content[main] += s[main];
+            content[cross] = std::max(content[cross], s[cross]);
+        }
+    }
+    return {content.x + l.padding.x + l.padding.z, content.y + l.padding.y + l.padding.w};
+}
+
+bool drivenByLayout(const Scene& scene, EntityId e) {
+    const EntityId parent = scene.parent(e);
+    if (parent == kNoEntity || !scene.has<UiRect>(e)) return false;
+    const UiLayout* l = scene.get<UiLayout>(parent);
+    return l && l->enabled && canvasOf(scene, e) != e;
+}
+
 EntityId canvasOf(const Scene& scene, EntityId e) {
     EntityId found = kNoEntity;
     for (EntityId at = e; at != kNoEntity; at = scene.parent(at)) {
@@ -290,6 +369,15 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
     std::unordered_map<u64, Placed> placed;
     std::vector<std::pair<i32, std::vector<EntityId>>> canvases; // order, its elements in Hierarchy order
     std::unordered_map<u64, usize> canvasIndex;
+    std::unordered_map<u64, vec4> driven; // children placed by their parent's layout
+    // The active children with a rect, and their own sizes: what a layout places.
+    const auto laidOut = [&](EntityId container, std::vector<EntityId>& kids, std::vector<vec2>& sizes) {
+        for (const EntityId k : scene.children(container))
+            if (const UiRect* kr = scene.get<UiRect>(k); kr && scene.info(k).active) {
+                kids.push_back(k);
+                sizes.push_back(kr->size);
+            }
+    };
     for (const EntityId e : scene.all()) {
         const EntityId parent = scene.parent(e);
         const auto up = parent != kNoEntity ? placed.find(parent.bits()) : placed.end();
@@ -307,12 +395,39 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
             canvases.push_back({canvas->order, {}});
             // Marked: drawn nowhere (switched off, or not the one asked for).
             if (!canvas->enabled || (only != kNoEntity && only != e)) canvases.back().first = INT32_MIN;
+            if (const UiLayout* layout = scene.get<UiLayout>(e); layout && layout->enabled) {
+                std::vector<EntityId> kids;
+                std::vector<vec2> sizes;
+                laidOut(e, kids, sizes);
+                const std::vector<vec4> rects = layoutChildren(*layout, rect, sizes);
+                for (usize i = 0; i < kids.size(); ++i) driven[kids[i].bits()] = rects[i];
+            }
             continue;
         }
         UiRect* r = scene.get<UiRect>(e);
         if (!r || up == placed.end()) continue;
         const Placed& p = up->second;
-        r->rect = layoutRect(*r, p.rect);
+        const UiLayout* layout = scene.get<UiLayout>(e);
+        if (layout && !layout->enabled) layout = nullptr;
+        std::vector<EntityId> kids;
+        std::vector<vec2> sizes;
+        if (layout) laidOut(e, kids, sizes);
+        if (const auto d = driven.find(e.bits()); d != driven.end()) {
+            r->rect = d->second;
+        } else if (layout && layout->fitContent) {
+            // Its content's size on the axes its anchors don't stretch.
+            UiRect fitted = *r;
+            const vec2 content = layoutContentSize(*layout, sizes);
+            for (int axis = 0; axis < 2; ++axis)
+                if (std::abs(r->anchorMax[axis] - r->anchorMin[axis]) <= 1e-6f) fitted.size[axis] = content[axis];
+            r->rect = layoutRect(fitted, p.rect);
+        } else {
+            r->rect = layoutRect(*r, p.rect);
+        }
+        if (layout) {
+            const std::vector<vec4> rects = layoutChildren(*layout, r->rect, sizes);
+            for (usize i = 0; i < kids.size(); ++i) driven[kids[i].bits()] = rects[i];
+        }
         r->screenRect = scaled(r->rect, p.scale);
         placed[e.bits()] = {r->rect, p.scale, p.canvas};
         canvases[canvasIndex.at(p.canvas.bits())].second.push_back(e);
