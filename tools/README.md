@@ -11,6 +11,7 @@ Python scripts used at build time or to regenerate sample content. They use only
 | `reflect/test_ayana_manifest.py` | `ctest` (`manifest`) | Tests for the merger, and checks of the built manifest |
 | `bindgen/ayana_bindgen.py` | Every build (the `ayana_bindings` target), when the manifest changes | Generates the script bindings from the manifest: the C ABI (`ayana_api.h` + implementation), the Lua bindings, Luau type definitions (`ayana.d.luau`), C# wrappers, C++ module wrappers (D-054) |
 | `luau-check/` (C++, `ayana-luau-check`) | `ctest` (`luau_definitions*`) | Type-checks Luau scripts against `ayana.d.luau` with Luau.Analysis |
+| `emberwood-assets/build.py` | By hand, rarely | Regenerate the Emberwood sample's art, sounds, map and scene (needs Pillow) |
 | `gen_sample_art.py`, `gen_sample_audio.py`, `gen_sample_models.py` | By hand, rarely | Regenerate the Sandbox sample's textures, sounds and models |
 | `gen_platformer_cs.py` | By hand, after changing the Sandbox's scene or prefabs | Regenerates the "2D Platformer (C#)" overlay's scene and prefabs from the Sandbox's (LuaScript → CSharpScript; D-063) |
 | `linux/build-and-test.sh` | By hand | Reproduces the Linux CI job in Docker (D-030) |

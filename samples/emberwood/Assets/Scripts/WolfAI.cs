@@ -16,10 +16,12 @@ public class WolfAI : Behaviour
     Vector3 den;
     Vector2 heading;
     float timer;
+    Entity healthBar = Entity.None;
 
     public override void OnStart()
     {
         den = Position;
+        healthBar = Entity.FindChild("Wolf Health " + Name[Name.LastIndexOf(' ')..].Trim()) ?? Entity.None;
         World.Wolves.Add(this);
         timer = (float)World.Random.NextDouble() * 2f;
     }
@@ -46,6 +48,15 @@ public class WolfAI : Behaviour
             World.Wolves.Remove(this);
             World.Burst("Wolf Burst", Position + new Vector3(0, -0.2f, 0), 48);
         }
+    }
+
+    /// <summary>The bar over a wolf that is fighting.</summary>
+    void ShowHealth()
+    {
+        if (healthBar.IsNone) return;
+        bool show = state != State.Dying && (state != State.Wander || Health < 2);
+        healthBar.Active = show;
+        if (show) World.SetFrame(healthBar, Math.Clamp(2 - Health, 0, 2));
     }
 
     public override void OnUpdate(float dt)
@@ -88,9 +99,9 @@ public class WolfAI : Behaviour
                 if (distance > SightRange * 1.7f) { state = State.Wander; timer = 0f; }
                 else if (distance < 1.6f) { state = State.WindUp; timer = 0.42f; }
                 break;
-            case State.WindUp: // a short warning: it crouches and reddens
+            case State.WindUp: // a short warning: it crouches and flashes red
                 frame = 5;
-                tint = new Vector4(1f, 0.7f, 0.6f, 1f);
+                tint = (int)(timer * 16f) % 2 == 0 ? new Vector4(1f, 0.42f, 0.34f, 1f) : new Vector4(1f, 0.74f, 0.66f, 1f);
                 if (timer <= 0f) { state = State.Lunge; timer = 0.24f; heading = toPlayer; }
                 break;
             case State.Lunge:
@@ -124,6 +135,9 @@ public class WolfAI : Behaviour
         if (frame < 0) Entity.Play(0, 4, 9);
         else Entity.Play(frame, 1, 0);
         World.SetColor(Entity, tint);
+        // Flashing bright in the dark makes the warning easy to see.
+        if (Entity.SpriteRenderer is SpriteRenderer body) body.Emissive = state == State.WindUp ? 1f : 0.55f;
+        ShowHealth();
         World.SetOrder(Entity, World.Order(Position.Y - 0.6f));
     }
 }

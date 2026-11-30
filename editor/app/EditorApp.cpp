@@ -198,6 +198,7 @@ bool EditorApp::init() {
     m_recent = assets::RecentProjects(std::filesystem::path(m_settingsDir) / "recent-projects.txt");
     m_recent.load();
     openProject();
+    m_camera2D.position = {0.0f, 1.5f}; // a scene with a 2D camera moves the view there (setScene)
     if (!m_options.writeSampleScenes && !m_options.upgradeProject && !m_showHub) loadStartScene();
 
     // --- Dear ImGui ---
@@ -252,7 +253,6 @@ bool EditorApp::init() {
     m_ctx.fly = &m_fly;
     m_ctx.camera2D = &m_camera2D;
     m_ctx.pan2D = &m_pan2D;
-    m_camera2D.position = {0.0f, 1.5f};
     if (m_options.start2D) m_ctx.dimension = 1; // else the opened scene chose (setScene)
     m_ctx.input = &m_input;
     m_ctx.timer = &m_timer;

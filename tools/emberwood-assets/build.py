@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Generates the Emberwood sample's art, sounds, map and scene (D-087).
+"""Generates the Emberwood sample's art, sounds, map and scene (D-087, D-089). This file lays out the village and
+makes the sounds; the art is in palette, ground, characters, scenery, fx and ui.
 
     python3 -m venv .venv && .venv/bin/pip install -r tools/emberwood-assets/requirements.txt
     .venv/bin/python tools/emberwood-assets/build.py                # writes samples/emberwood/Assets
@@ -23,7 +24,14 @@ import sys
 import wave
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import art  # noqa: E402
+sys.dont_write_bytecode = True
+from PIL import Image  # noqa: E402
+
+import characters  # noqa: E402
+import fx  # noqa: E402
+import scenery  # noqa: E402
+import ui  # noqa: E402
+from ground import Ground, water_glints  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MAP_W, MAP_H = 48, 32
@@ -179,55 +187,31 @@ def walkable_mask():
     return walk
 
 
-def ground_layers(walk, rng):
-    path = [[False] * MAP_W for _ in range(MAP_H)]
+POND = (30.5, 8.5, 2.9, 1.9)  # center and radii, in tiles
+PLAZA = [(24.0, 14.0, 5.0, 3.3), (21.4, 12.9, 3.1, 2.3), (27.0, 15.2, 3.0, 2.2), (24.1, 26.4, 3.0, 1.9)]
+PATHS = [  # (points, half width): winding, but never leaving the walkable ground
+    ([(24.0, 6.4), (23.6, 9.0), (24.3, 11.4), (24.0, 14.0), (24.4, 17.2), (23.7, 20.0), (24.3, 23.0), (24.0, 25.6)], 1.05),
+    ([(23.0, 14.4), (19.0, 15.2), (15.0, 15.0), (11.8, 18.4), (9.4, 21.0), (6.8, 23.6)], 0.8),
+    ([(25.0, 14.6), (29.6, 14.4), (33.2, 15.2), (36.6, 18.0), (39.2, 20.0), (41.0, 22.6)], 0.8),
+    ([(33.0, 15.0), (33.8, 11.6), (36.4, 9.0), (38.2, 7.2), (39.8, 6.0)], 0.7),
+    ([(23.2, 12.4), (20.0, 12.3), (16.0, 12.7), (12.6, 11.0), (9.4, 7.2)], 0.7),
+]
 
-    def line(points, radius):
-        for (x0, y0), (x1, y1) in zip(points, points[1:]):
-            steps = int(max(abs(x1 - x0), abs(y1 - y0)) * 3) + 1
-            for s in range(steps + 1):
-                cx, cy = x0 + (x1 - x0) * s / steps, y0 + (y1 - y0) * s / steps
-                for y in range(MAP_H):
-                    for x in range(MAP_W):
-                        if (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= radius ** 2 and walk[y][x]:
-                            path[y][x] = True
 
-    line([(24, 7), (24, 14), (24, 25)], 1.2)
-    line([(24, 14), (15, 15), (9, 21), (6.5, 23.5)], 0.9)
-    line([(24, 14), (33, 15), (39, 20), (41, 22.5)], 0.9)
-    line([(33, 13), (38, 7.5), (39.5, 6)], 0.8)
-    line([(24, 12), (14, 11), (9.5, 7)], 0.8)
+def collision_cells(walk):
+    """The pond, and the forest cells that touch walkable ground (and the border): enough to fence the play
+    area in without thousands of shapes."""
     pond = {(x, y) for y in range(7, 10) for x in range(28, 33) if ((x + 0.5 - 30.5) / 2.6) ** 2 + ((y + 0.5 - 8.5) / 1.7) ** 2 <= 1}
-    cobble = {(x, y) for y in range(11, 18) for x in range(19, 30) if ((x + 0.5 - 24) / 5.2) ** 2 + ((y + 0.5 - 14) / 3.4) ** 2 <= 1}
-    cobble |= {(x, y) for y in range(25, 29) for x in range(22, 27) if walk[y][x]}
-
-    base, bounds = {}, {}
+    bounds = {cell: 0 for cell in pond}
     for y in range(MAP_H):
         for x in range(MAP_W):
-            if (x, y) in pond:
-                base[(x, y)] = 8 if (x + y) % 2 else 9
-                bounds[(x, y)] = 11
-            elif (x, y) in cobble:
-                base[(x, y)] = 5 if rng.random() < 0.85 else 6
-            elif path[y][x]:
-                mask = 0
-                for bit, (dx, dy) in enumerate(((0, 1), (1, 0), (0, -1), (-1, 0))):
-                    nx, ny = x + dx, y + dy
-                    inside = 0 <= nx < MAP_W and 0 <= ny < MAP_H
-                    if not (inside and (path[ny][nx] or (nx, ny) in cobble)):
-                        mask |= 1 << bit
-                base[(x, y)] = 16 + mask
-            elif walk[y][x]:
-                base[(x, y)] = rng.choices([0, 1, 2, 3], weights=[52, 30, 6, 12])[0]
-            else:
-                base[(x, y)] = 7 if rng.random() < 0.8 else 10
-                # Collision on the forest cells that touch walkable ground (and the border): enough to fence
-                # the play area in without thousands of shapes.
-                near = any(0 <= x + dx < MAP_W and 0 <= y + dy < MAP_H and walk[y + dy][x + dx]
-                           for dx in (-1, 0, 1) for dy in (-1, 0, 1))
-                if near or x in (0, MAP_W - 1) or y in (0, MAP_H - 1):
-                    bounds[(x, y)] = 11
-    return base, bounds, path, pond
+            if walk[y][x]:
+                continue
+            near = any(0 <= x + dx < MAP_W and 0 <= y + dy < MAP_H and walk[y + dy][x + dx]
+                       for dx in (-1, 0, 1) for dy in (-1, 0, 1))
+            if near or x in (0, MAP_W - 1) or y in (0, MAP_H - 1):
+                bounds[(x, y)] = 0
+    return bounds, pond
 
 
 # --- The scene ---------------------------------------------------------------------------------------------
@@ -384,14 +368,34 @@ def tile_layer(name, order, cells, collision):
                       f"        collision {num(collision)}", "        cells [", *flat, "        ]", "      }"])
 
 
-def build_scene(rng) -> str:
+def number_property(name: str, v: float) -> str:
+    return "\n".join(["      {", f'        name "{name}"', "        type Number", f"        number {num(v)}",
+                      "        flag false", '        text ""', "        vector (0 0 0)", "      }"])
+
+
+# Where each house's chimney top and ground-floor windows are, in image pixels from the left and top.
+HOUSES = {"house_violet": (73, 10), "house_slate": (21, 6)}
+# Tree variants: image width and height.
+TREES = {"pine_a": (56, 84), "pine_b": (44, 66), "pine_c": (32, 48), "pine_far": (44, 66), "pine_far_small": (32, 48),
+         "pine_d": (48, 72), "pine_far_tall": (52, 78)}
+
+
+def build_scene(rng, textures) -> str:
     walk = walkable_mask()
-    base, bounds, path, pond = ground_layers(walk, rng)
+    bounds, pond = collision_cells(walk)
+    ground = Ground(MAP_W, MAP_H, walk, PATHS, PLAZA, POND)
+    shadows = []  # baked into the ground under everything that doesn't move
     s = Scene()
-    tilemap = "\n".join(["  Tilemap {", "    enabled true", f"    tileset {ref('Textures/tiles.png')}",
-                         "    columns 8", "    rows 4", "    layers [", tile_layer("Ground", -20, base, False),
-                         tile_layer("Bounds", -19, bounds, True), "    ]", "    activeLayer 0", "  }"])
-    s.add("Ground", tag="Ground", extra=tilemap)
+    s.add("Ground", pos=(MAP_W / 2, MAP_H / 2), tag="Ground", sprite={"texture": "Textures/ground.png", "order": -20})
+    glints, pond_x, pond_y = water_glints(ground)
+    textures["pond_ripples"] = glints
+    s.add("Pond Ripples", pos=(pond_x, pond_y),
+          sprite={"texture": "Textures/pond_ripples.png", "columns": 4, "frameCount": 4, "fps": 3, "order": -19,
+                  "emissive": 0.12})
+    tilemap = "\n".join(["  Tilemap {", "    enabled true", f"    tileset {ref('Textures/collision.png')}",
+                         "    columns 1", "    rows 1", "    layers [", tile_layer("Bounds", -19, bounds, True),
+                         "    ]", "    activeLayer 0", "  }"])
+    s.add("Collision", extra=tilemap)
 
     s.add("Game", script="GameManager", extra="\n".join(
         ["  AudioSource {", "    enabled true", f"    clip {ref('Audio/ambience.wav')}", "    volume 0.55",
@@ -401,30 +405,45 @@ def build_scene(rng) -> str:
          "    pixelsPerUnit 16", "    pixelPerfect true", f"    ambientColor {value(NIGHT)}",
          "    bloomStrength 0.85", "    bloomSpread 0.68", "  }"]))
 
-    def prop(name, texture, x, foot, w, h, order_offset=0, columns=1, **kw):
-        """A standing sprite w x h pixels whose feet are at (x, foot) in world units."""
-        sprite = {"texture": texture, "columns": columns, "order": sort_order(foot) + order_offset}
+    def prop(name, texture, x, foot, order_offset=0, columns=1, shadow=None, **kw):
+        """A standing sprite whose feet are at (x, foot) in world units; its size comes from the image."""
+        img = textures[texture]
+        w, h = img.width // columns, img.height
+        sprite = {"texture": f"Textures/{texture}.png", "columns": columns, "order": sort_order(foot) + order_offset}
         sprite |= kw.pop("sprite", {})
         s.add(name, pos=(x, foot + h / 32), sprite=sprite, **kw)
+        if shadow is None:
+            shadow = (w / 32 * 0.82, min(0.6, w / 90), 0.42)
+        if shadow:
+            shadows.append((x + 0.18, foot + 0.14, shadow[0], shadow[1], shadow[2]))
+        return h
 
-    def solid(w, h, sprite_h, lift=0.0):
+    def solid(w, h, sprite_h, lift=0.0, dx=0.0):
         """A box at the sprite's feet, so characters can pass behind its upper part."""
-        return {"shape": "Box", "size": (w, h), "offset": (0, -sprite_h / 32 + h / 2 + lift)}
+        return {"shape": "Box", "size": (w, h), "offset": (dx, -sprite_h / 32 + h / 2 + lift)}
 
-    # Village.
+    def glass(name, texture, x, foot, h, brightness=1.35):
+        """The emissive overlay of a prop's lit panes."""
+        s.add(name, pos=(x, foot + h / 32),
+              sprite={"texture": f"Textures/{texture}.png", "order": sort_order(foot) + 1, "emissive": 1,
+                      "brightness": brightness})
+
+    # Houses: windows that stay lit, light spilling out of them, and smoking chimneys.
     for i, (x, foot, tex) in enumerate([(15.5, 17.0, "house_violet"), (32.5, 17.5, "house_slate"),
-                                        (16.0, 9.0, "house_slate")], 1):
-        prop(f"House {i}", f"Textures/{tex}.png", x, foot, 80, 72, collider=solid(4.2, 1.9, 72, 0.1))
-        s.add(f"Window Light {i}", pos=(x, foot + 72 / 32), script=None,
-              sprite={"texture": f"Textures/{tex}_windows.png", "order": sort_order(foot) + 1, "emissive": 1,
-                      "brightness": 1.45})
-        s.add(f"Window Glow {i}", pos=(x, foot + 0.2), script="Flicker",
-              light={"color": FIRE_LIGHT, "intensity": 1.1, "radius": 3.6, "falloff": 2.2})
-    prop("Well", "Textures/well.png", 29.0, 14.6, 32, 40, collider=solid(1.6, 0.8, 40, 0.1))
+                                        (17.0, 6.8, "house_slate")], 1):
+        h = prop(f"House {i}", tex, x, foot, shadow=(3.1, 0.75, 0.5), collider=solid(4.5, 1.9, 96, 0.15))
+        glass(f"Window Light {i}", tex + "_windows", x, foot, h)
+        s.add(f"Window Glow {i}", pos=(x, foot + 0.6), script="Flicker",
+              light={"color": FIRE_LIGHT, "intensity": 1.15, "radius": 4.2, "falloff": 2.2})
+        cx, cy = HOUSES[tex]
+        s.add(f"Chimney Smoke {i}", pos=(x + (cx - 48) / 16, foot + (96 - cy) / 16),
+              particles=smoke(sort_order(foot) + 2, 2.0, 0.34))
+
+    prop("Well", "well", 29.0, 14.4, shadow=(1.5, 0.55, 0.45), collider=solid(2.1, 0.9, 54, 0.15))
     fire = (19.5, 11.6)
-    prop("Campfire", "Textures/campfire.png", fire[0], fire[1], 24, 24, collider=solid(1.0, 0.6, 24, 0.1))
+    prop("Campfire", "campfire", fire[0], fire[1], shadow=False, collider=solid(1.3, 0.7, 24, 0.15))
     base_order = sort_order(fire[1])
-    s.add("Campfire Coals", pos=(fire[0], fire[1] + 0.75), script=None,
+    s.add("Campfire Coals", pos=(fire[0], fire[1] + 0.75),
           sprite={"texture": "Textures/campfire_coals.png", "order": base_order + 1, "emissive": 1, "brightness": 1.8})
     s.add("Campfire Fire", pos=(fire[0], fire[1] + 1.2),
           sprite={"texture": "Textures/fire_large.png", "columns": 8, "frameCount": 8, "fps": 12,
@@ -434,8 +453,8 @@ def build_scene(rng) -> str:
     s.add("Campfire Smoke", pos=(fire[0], fire[1] + 2.3), particles=smoke(base_order + 5, 2.6, 0.4))
     s.add("Campfire Glow", pos=(fire[0], fire[1] + 0.8), script="Flicker",
           light={"color": FIRE_LIGHT, "intensity": 2.3, "radius": 7.0, "falloff": 2.0})
-    for i, (x, y) in enumerate([(22.2, 19.2), (25.8, 19.2), (22.4, 23.0), (25.6, 23.0), (12.6, 12.6), (35.4, 12.6)], 1):
-        prop(f"Torch {i}", "Textures/torch.png", x, y, 12, 28,
+    for i, (x, y) in enumerate([(22.0, 19.2), (26.0, 19.2), (22.2, 23.0), (25.9, 23.0), (12.6, 12.6), (35.4, 12.6)], 1):
+        prop(f"Torch {i}", "torch", x, y, shadow=(0.3, 0.18, 0.4),
              collider={"shape": "Box", "size": (0.3, 0.3), "offset": (0, -0.7)})
         s.add(f"Torch Fire {i}", pos=(x, y + 1.5),
               sprite={"texture": "Textures/fire_small.png", "columns": 8, "frameCount": 8, "fps": 11 + i % 3,
@@ -444,18 +463,35 @@ def build_scene(rng) -> str:
         s.add(f"Torch Sparks {i}", pos=(x, y + 1.7), particles=sparks(sort_order(y) + 3, 2.2, 0.15, 40 + i))
         s.add(f"Torch Glow {i}", pos=(x, y + 1.35), script="Flicker",
               light={"color": FIRE_LIGHT, "intensity": 1.7, "radius": 4.6, "falloff": 2.0})
+    for i, (x, y) in enumerate([(20.7, 16.9), (27.4, 11.6), (30.9, 16.0), (20.9, 8.7)], 1):
+        h = prop(f"Lamp {i}", "lamp_post", x, y, shadow=(0.4, 0.2, 0.4),
+                 collider=solid(0.35, 0.3, 44, 0.1, -0.18))
+        glass(f"Lamp Glass {i}", "lamp_post_glass", x, y, h, 1.7)
+        s.add(f"Lamp Glow {i}", pos=(x + 0.3, y + 1.6), script="Flicker",
+              light={"color": (1.0, 0.74, 0.42), "intensity": 1.3, "radius": 3.8, "falloff": 2.0})
+
+    # Fences, with gaps where the paths pass.
     n = 0
-    for x in range(26, 34):
+    for x in list(range(26, 33)) + list(range(10, 13)) + [17, 18, 29, 30]:
         n += 1
-        prop(f"Fence {n}", "Textures/fence.png", x + 0.5, 10.2, 16, 16, collider=solid(1.0, 0.35, 16, 0.1))
-    for x in range(10, 14):
-        n += 1
-        prop(f"Fence {n}", "Textures/fence.png", x + 0.5, 15.6, 16, 16, collider=solid(1.0, 0.35, 16, 0.1))
+        foot = 15.6 if x < 13 else 10.9 if x >= 26 and n <= 7 else (18.9 if x < 20 else 18.4)
+        prop(f"Fence {n}", "fence", x + 0.5, foot, shadow=(0.55, 0.18, 0.3), collider=solid(1.0, 0.35, 18, 0.1))
+
+    # The odds and ends of a lived-in village.
+    clutter = [  # texture, x, foot, collider width
+        ("barrel", 18.8, 17.5, 0.8), ("barrel", 19.5, 17.0, 0.8), ("crate", 12.4, 17.0, 0.9),
+        ("crate", 29.2, 17.4, 0.9), ("barrel", 28.6, 17.9, 0.8), ("cart", 34.9, 12.5, 2.2),
+        ("barrel", 20.4, 7.3, 0.8), ("crate", 13.6, 7.9, 0.9), ("log_pile", 13.0, 9.1, 1.6),
+        ("bench", 19.1, 9.8, 1.8), ("stump", 21.3, 10.4, 0.8), ("crate", 36.2, 12.2, 0.9),
+        ("stump", 10.6, 20.0, 0.8), ("log_pile", 37.4, 18.0, 1.6),
+    ]
+    for i, (tex, x, foot, w) in enumerate(clutter, 1):
+        prop(f"Clutter {i}", tex, x, foot, collider=solid(w, 0.45, textures[tex].height, 0.1))
 
     # The shrine and its (dark until lit) glow.
-    prop("Shrine", "Textures/shrine.png", SHRINE[0], SHRINE[1], 40, 48, columns=2, script="Shrine",
-         collider=solid(1.8, 0.9, 48, 0.1))
-    s.add("Shrine Glow", pos=(SHRINE[0], SHRINE[1] + 1.6), active=False, script="Flicker",
+    prop("Shrine", "shrine", SHRINE[0], SHRINE[1], columns=2, script="Shrine", shadow=(2.0, 0.55, 0.45),
+         collider=solid(2.6, 1.0, 62, 0.15))
+    s.add("Shrine Glow", pos=(SHRINE[0], SHRINE[1] + 2.4), active=False, script="Flicker",
           light={"color": SPIRIT_LIGHT, "intensity": 2.6, "radius": 8.5, "falloff": 1.8},
           particles=motes(sort_order(SHRINE[1]) + 1, (0.45, 0.92, 1.0), (1.8, 1.4), 22, 2.0, 2.2))
 
@@ -465,20 +501,22 @@ def build_scene(rng) -> str:
               sprite={"texture": "Textures/shard.png", "columns": 4, "frameCount": 4, "fps": 6,
                       "order": sort_order(y - 0.5), "emissive": 1, "brightness": 1.35},
               collider={"shape": "Circle", "radius": 0.55, "sensor": True})
+        shadows.append((x, y - 0.65, 0.4, 0.18, 0.4))
         s.add(f"Shard Glow {i}", pos=(x, y), script="Flicker",
               light={"color": (1.0, 0.7, 0.3), "intensity": 1.4, "radius": 3.0, "falloff": 2.0},
               particles=motes(sort_order(y - 0.5) + 1, (1.0, 0.62, 0.2), (0.6, 0.5), 6, 0.8))
-    prop("Chest", "Textures/chest.png", CHEST[0], CHEST[1] - 0.4, 20, 20, columns=2, script="Chest",
-         collider=solid(1.0, 0.55, 20, 0.1))
+    prop("Chest", "chest", CHEST[0], CHEST[1] - 0.4, columns=2, script="Chest",
+         collider=solid(1.3, 0.6, 22, 0.1))
 
-    # The hero and the wolves.
+    # The hero and the wolves, each with a shadow of its own.
     px_, py_ = SPAWN
     s.add("Player", pos=SPAWN, tag="Player", script="PlayerController", body="Dynamic",
           sprite={"texture": "Textures/hero.png", "columns": 7, "rows": 3, "order": sort_order(py_ - 0.6)},
           collider={"shape": "Circle", "radius": 0.34, "offset": (0, -0.38)})
+    s.add("Hero Shadow", parent="Player", pos=(0, -0.64), sprite={"texture": "Textures/shadow_hero.png", "order": -5})
     s.add("Lantern", parent="Player", pos=(0, 0.1),
           light={"color": (1.0, 0.82, 0.62), "intensity": 0.55, "radius": 3.6, "falloff": 1.6})
-    s.add("Slash", pos=(px_, py_), active=False, scale=(1.15, 1.15),
+    s.add("Slash", pos=(px_, py_), active=False,
           sprite={"texture": "Textures/slash.png", "columns": 3, "order": 1400, "blend": "Additive", "emissive": 1,
                   "brightness": 1.7})
     # Bursts the scripts move into place and Emit().
@@ -487,65 +525,107 @@ def build_scene(rng) -> str:
     wolves = [(7.5, 23.0), (5.5, 25.8), (42.5, 22.0), (40.0, 25.2), (41.5, 6.6), (38.6, 4.6), (24.0, 22.5)]
     for i, (x, y) in enumerate(wolves, 1):
         s.add(f"Wolf {i}", pos=(x, y), tag="Enemy", script="WolfAI", body="Dynamic",
-              sprite={"texture": "Textures/wolf.png", "columns": 6, "order": sort_order(y - 0.6), "emissive": 0.35},
+              sprite={"texture": "Textures/wolf.png", "columns": 6, "order": sort_order(y - 0.6), "emissive": 0.55},
               collider={"shape": "Circle", "radius": 0.38, "offset": (0, -0.38)})
+        s.add(f"Wolf Shadow {i}", parent=f"Wolf {i}", pos=(0, -0.52),
+              sprite={"texture": "Textures/shadow_wolf.png", "order": -5})
+        s.add(f"Wolf Health {i}", parent=f"Wolf {i}", pos=(0.1, 1.15), active=False,
+              sprite={"texture": "Textures/wolf_health.png", "columns": 3, "order": 4500, "emissive": 1})
         # Its spectral light and the wisps that trail behind it.
         s.add(f"Wolf Spirit {i}", parent=f"Wolf {i}", pos=(0, 0),
-              light={"color": SPIRIT_LIGHT, "intensity": 1.1, "radius": 2.2, "falloff": 1.8},
-              particles={"rate": 13, "maxParticles": 24, "seed": 60 + i, "space": "World", "spawnArea": (1.3, 0.35),
+              light={"color": SPIRIT_LIGHT, "intensity": 1.15, "radius": 2.4, "falloff": 1.8},
+              particles={"rate": 13, "maxParticles": 24, "seed": 60 + i, "space": "World", "spawnArea": (1.9, 0.35),
                          "lifetime": (0.35, 0.8), "speed": (0.3, 0.8), "direction": 90, "spread": 35,
-                         "texture": ref("Textures/fx_soft.png"), "startColor": (0.28, 0.7, 1.0, 0.65),
-                         "endColor": (0.15, 0.25, 0.9, 0.0), "startSize": 0.26, "endSize": 0.08,
+                         "texture": ref("Textures/fx_soft.png"), "startColor": (0.28, 0.7, 1.0, 0.55),
+                         "endColor": (0.15, 0.25, 0.9, 0.0), "startSize": 0.28, "endSize": 0.08,
                          "blend": "Additive", "emissive": 1, "brightness": 1.5, "order": 1390})
 
-    # Forest: trees on the non-walkable cells, in staggered rows; ones near the paths fade when you're behind.
+    # The forest: tall firs near the paths, darker ones behind them, rows staggered so crowns overlap.
+    def distance_to_walk(x, y, limit=4):
+        for d in range(1, limit):
+            if any(0 <= x + dx < MAP_W and 0 <= y + dy < MAP_H and walk[y + dy][x + dx]
+                   for dx in range(-d, d + 1) for dy in range(-d, d + 1)):
+                return d
+        return limit
+
     trees = 0
     for y in range(MAP_H - 1, -1, -1):
         for x in range(MAP_W):
-            if walk[y][x] or (x + (y % 2)) % 2 or any((x + dx, y + dy) in pond for dx in (-1, 0, 1) for dy in (0, 1, 2)):
+            if walk[y][x] or (x + (y % 2)) % 2:
                 continue
-            below_walkable = any(0 <= y - k < MAP_H and walk[y - k][x] for k in (1, 2))
-            jx, jy = rng.uniform(-0.25, 0.25), rng.uniform(0.0, 0.35)
+            if any(((x + 0.5 + dx - POND[0]) / (POND[2] + 0.7)) ** 2 + ((y + 0.5 + dy - POND[1]) / (POND[3] + 0.7)) ** 2 < 1
+                   for dx in (-1, 0, 1) for dy in (0, 1, 2)):
+                continue
+            if 13.5 <= x + 0.5 <= 20.5 and 5.5 <= y + 0.5 <= 8.5:
+                continue  # the third house stands here
+            depth = distance_to_walk(x, y)
+            south_of_open = any(0 <= y + k < MAP_H and walk[y + k][x] for k in (1, 2, 3))
+            if depth >= 3:
+                variant = rng.choice(["pine_far", "pine_far", "pine_far_small", "pine_far_tall", "pine_d"])
+            elif south_of_open:  # in front of the play area: smaller, so they hide less
+                variant = rng.choice(["pine_b", "pine_c", "pine_c", "pine_c"])
+            else:
+                variant = rng.choice(["pine_a", "pine_a", "pine_b", "pine_c", "pine_d"])
+            # Scattered widely and mirrored at random, so the rows don't show.
+            jx, jy = rng.uniform(-0.6, 0.6), rng.uniform(-0.1 if depth > 1 else 0.0, 0.75)
+            flip = rng.random() < 0.5
             trees += 1
-            variant = rng.choice(["pine_a", "pine_a", "pine_b"])
             foot = y + 0.1 + jy
-            prop(f"Tree {trees}", f"Textures/{variant}.png", x + 0.5 + jx, foot, 32, 48, tag="Tree")
-    # Trees just south of walkable ground get the fade script: their crowns cover the hero.
-    faded = 0
-    text_blocks = s.blocks
-    for i, block in enumerate(text_blocks):
-        if '    tag "Tree"' not in block:
-            continue
-        pos_line = next(l for l in block.splitlines() if l.strip().startswith("position"))
-        tx, ty = [float(v) for v in pos_line.split("(")[1].split()[:2]]
-        cx, cy = int(tx), int(ty)
-        covers = any(0 <= cx + dx < MAP_W and 0 <= cy + dy < MAP_H and walk[cy + dy][cx + dx]
-                     for dx in (-1, 0, 1) for dy in (0, 1))
-        if covers:
-            faded += 1
-            text_blocks[i] = block[:-1] + '  CSharpScript {\n    className "CanopyFade"\n    enabled true\n    properties []\n  }\n}'
+            w, h = TREES[variant]
+            script, extra = None, ""
+            tx = x + 0.5 + jx
+            cy = int(foot + h / 32)
+            covers = any(0 <= int(tx) + dx < MAP_W and 0 <= cy + dy < MAP_H and walk[cy + dy][int(tx) + dx]
+                         for dx in (-1, 0, 1) for dy in (-1, 0, 1))
+            if covers:  # its crown can cover the hero: it turns see-through then
+                extra = "\n".join(["  CSharpScript {", '    className "CanopyFade"', "    enabled true",
+                                   "    properties [", number_property("HalfWidth", w / 32 * 0.7),
+                                   number_property("HalfHeight", h / 32), "    ]", "  }"])
+            prop(f"Tree {trees}", variant, tx, foot, tag="Tree", shadow=(w / 32 * 0.8, 0.45, 0.35), extra=extra,
+                 sprite={"flipX": flip})
 
-    # Bushes, rocks and a few details on the walkable grass.
-    occupied = [SPAWN, SHRINE, CHEST, (19.5, 12), (29, 15), (15.5, 18), (32.5, 18.5), (16, 10)] + SHARDS
+    # Undergrowth along the forest's edge, then bushes, rocks and mushrooms on the open grass.
+    edge = 0
+    for y in range(2, MAP_H - 2):
+        for x in range(2, MAP_W - 2):
+            if walk[y][x] or distance_to_walk(x, y) != 1 or rng.random() > 0.3:
+                continue
+            if ((x + 0.5 - POND[0]) / 4.0) ** 2 + ((y + 0.5 - POND[1]) / 3.0) ** 2 < 1:
+                continue
+            edge += 1
+            tex = rng.choice(["bush_a", "bush_b", "bush_a", "bush_berry"])
+            prop(f"Undergrowth {edge}", tex, x + 0.5 + rng.uniform(-0.3, 0.3), y + rng.uniform(0.0, 0.4),
+                 shadow=(0.7, 0.25, 0.3))
+    occupied = [SPAWN, SHRINE, CHEST, fire, (29, 15), (15.5, 18), (32.5, 18.5), (17, 8)] + SHARDS
+    occupied += [(x, y) for _, x, y, _ in clutter]
     count = 0
-    for _ in range(4000):  # a fixed number of tries: up to 34 fit
-        if count == 34:
+    for _ in range(4000):  # a fixed number of tries: up to 36 fit
+        if count == 36:
             break
         x, y = rng.randrange(2, MAP_W - 2), rng.randrange(2, MAP_H - 2)
-        if not walk[y][x] or path[y][x] or (x, y) in pond or base[(x, y)] in (5, 6) or any(abs(x - ox) < 2 and abs(y - oy) < 2 for ox, oy in occupied):
+        if (not walk[y][x] or ground.path_distance(x + 0.5, y + 0.5) < 0.9
+                or ground.plaza_distance(x + 0.5, y + 0.5) < 0.9 or ground.ellipse_distance(x + 0.5, y + 0.5, POND) < 1.0
+                or 22 <= x <= 25 or any(abs(x - ox) < 2 and abs(y - oy) < 2 for ox, oy in occupied)):
             continue
         count += 1
         occupied.append((x, y))
         if count % 4 == 0:
-            prop(f"Rock {count}", "Textures/rock.png", x + 0.5, y + 0.2, 16, 12, collider=solid(0.8, 0.45, 12, 0.05))
+            prop(f"Rock {count}", "rock", x + 0.5, y + 0.2, collider=solid(0.9, 0.45, 15, 0.05))
+        elif count % 4 == 1:
+            prop(f"Mushrooms {count}", f"mushrooms_{'a' if count % 8 == 1 else 'b'}", x + 0.5, y + 0.3,
+                 shadow=(0.45, 0.16, 0.3))
         else:
-            prop(f"Bush {count}", f"Textures/bush_{'a' if count % 2 else 'b'}.png", x + 0.5, y + 0.2, 16, 14)
+            prop(f"Bush {count}", rng.choice(["bush_a", "bush_b", "bush_berry"]), x + 0.5, y + 0.2,
+                 shadow=(0.75, 0.28, 0.35))
 
     for i, (x, y, w, h) in enumerate([(28.0, 8.8, 8, 4), (14.0, 12.0, 6, 5), (34.0, 15.0, 7, 5), (20.0, 20.0, 5, 4),
                                       (10.0, 22.0, 7, 5), (39.0, 20.0, 7, 5), (37.0, 7.0, 7, 4), (24.0, 26.0, 7, 3)], 1):
         s.add(f"Fireflies {i}", pos=(x, y), particles=fireflies((w, h), 80 + i))
 
-    # The HUD: sprites the Hud script keeps in the camera's corners.
+    textures["ground"] = ground.paint(shadows)
+
+    # The HUD: sprites the camera script keeps in the corners.
+    s.add("Hud Panel", sprite={"texture": "Textures/hud_panel.png", "order": 4999, "emissive": 1})
     for i in range(1, 6):
         s.add(f"Heart {i}", sprite={"texture": "Textures/hearts.png", "columns": 2, "order": 5000, "emissive": 1})
     for i in range(1, 4):
@@ -557,36 +637,56 @@ def build_scene(rng) -> str:
 
 
 BANNERS = {
-    "banner_title": [("EMBERWOOD: FIRST NIGHT", "fire2"), ("MOVE: WASD   SWORD: SPACE", "white"),
-                     ("FIND THE 3 EMBERS", "cyan")],
-    "banner_chest": [("THE CHEST HEALS YOU", "fire3")],
-    "banner_shrine": [("CARRY ALL 3 EMBERS HERE", "cyan")],
-    "banner_win": [("THE SHRINE BURNS AGAIN!", "cyan"), ("EMBERWOOD IS SAFE", "fire3"), ("PRESS R TO PLAY AGAIN", "white")],
-    "banner_fallen": [("YOU FELL...", "red"), ("BACK AT THE VILLAGE", "white")],
+    "banner_title": [("EMBERWOOD: FIRST NIGHT", "fire4"), ("MOVE: WASD   SWORD: SPACE", "white"),
+                     ("FIND THE 3 EMBERS", "spirit4")],
+    "banner_chest": [("THE CHEST HEALS YOU", "fire4")],
+    "banner_shrine": [("CARRY ALL 3 EMBERS HERE", "spirit4")],
+    "banner_win": [("THE SHRINE BURNS AGAIN!", "spirit4"), ("EMBERWOOD IS SAFE", "fire4"), ("PRESS R TO PLAY AGAIN", "white")],
+    "banner_fallen": [("YOU FELL...", "red3"), ("BACK AT THE VILLAGE", "white")],
 }
+
+
+def textures_for_the_village() -> dict:
+    textures = {
+        "hero": characters.hero_sheet(), "wolf": characters.wolf_sheet(),
+        "shadow_hero": characters.shadow(18, 8), "shadow_wolf": characters.shadow(32, 10),
+        "pine_a": scenery.pine(3, 56, 84, 6), "pine_b": scenery.pine(8, 44, 66, 5), "pine_c": scenery.pine(5, 32, 48, 4),
+        "pine_far": scenery.pine(12, 44, 66, 5, 0.42), "pine_far_small": scenery.pine(9, 32, 48, 4, 0.42),
+        "pine_d": scenery.pine(21, 48, 72, 7, 0.12), "pine_far_tall": scenery.pine(27, 52, 78, 6, 0.55),
+        "bush_a": scenery.bush(11), "bush_b": scenery.bush(12), "bush_berry": scenery.bush(13, 24, 18, "red3"),
+        "rock": scenery.rock(1), "mushrooms_a": scenery.mushrooms(1), "mushrooms_b": scenery.mushrooms(2),
+        "barrel": scenery.barrel(), "crate": scenery.crate(), "stump": scenery.stump(), "log_pile": scenery.log_pile(),
+        "bench": scenery.bench(), "cart": scenery.cart(), "well": scenery.well(), "fence": scenery.fence(),
+        "campfire": scenery.campfire(), "campfire_coals": scenery.campfire_coals(), "torch": scenery.torch(),
+        "chest": scenery.chest_sheet(), "shard": scenery.shard_sheet(), "shrine": scenery.shrine_sheet(),
+        "slash": fx.slash_sheet(), "fire_large": fx.flame_core(16, 22), "fire_small": fx.flame_core(10, 14),
+        "fx_flame": fx.flame_particles(), "fx_soft": fx.soft_particles(),
+        "hearts": ui.hearts_sheet(), "slots": ui.slot_sheet(), "hud_panel": ui.panel(78, 40),
+        "wolf_health": ui.health_bar_sheet(),
+        "collision": Image.new("RGBA", (16, 16), (0, 0, 0, 0)),  # the Bounds layer's tile: invisible
+    }
+    textures["house_violet"], textures["house_violet_windows"] = scenery.house_gable(21, "violet")
+    textures["house_slate"], textures["house_slate_windows"] = scenery.house_wide(22, "slate")
+    textures["lamp_post"], textures["lamp_post_glass"] = scenery.lamp_post()
+    for name, lines in BANNERS.items():
+        textures[name] = ui.banner(lines)
+    return textures
 
 
 def build(out: str) -> None:
     rng = random.Random(36)
-    textures = {
-        "tiles": art.tileset(1), "hero": art.hero_sheet(), "wolf": art.wolf_sheet(), "pine_a": art.pine(3),
-        "pine_b": art.pine(8), "bush_a": art.bush(11), "bush_b": art.bush(12), "rock": art.rock(),
-        "house_violet": art.house(21, "violet"), "house_slate": art.house(22, "slate"), "well": art.well(),
-        "fence": art.fence(), "campfire": art.campfire(), "campfire_coals": art.campfire_coals(), "torch": art.torch(),
-        "chest": art.chest_sheet(), "shard": art.shard_sheet(), "shrine": art.shrine_sheet(),
-        "slash": art.slash_sheet(), "fire_large": art.flame_core(16, 22), "fire_small": art.flame_core(10, 14),
-        "fx_flame": art.flame_particles(), "fx_soft": art.soft_particles(),
-        "hearts": art.hearts_sheet(), "slots": art.slot_sheet(),
-    }
-    for house in ("house_violet", "house_slate"):
-        textures[house + "_windows"] = art.window_light(textures[house])
-    for name, lines in BANNERS.items():
-        textures[name] = art.banner(lines)
+    textures = textures_for_the_village()
+    scene = build_scene(rng, textures)  # also paints the ground, with the shadows of what stands on it
     for name, img in textures.items():
         asset(out, f"Textures/{name}.png", png(img))
     for name, make in SOUNDS.items():
         asset(out, f"Audio/{name}.wav", wav(make()))
-    asset(out, "Scenes/Village.scene", build_scene(rng).encode())
+    asset(out, "Scenes/Village.scene", scene.encode())
+    # Textures an earlier version made and this one doesn't.
+    folder = os.path.join(out, "Textures")
+    for file in sorted(os.listdir(folder)):
+        if file.split(".")[0] not in textures:
+            os.remove(os.path.join(folder, file))
 
 
 def main() -> int:

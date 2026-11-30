@@ -107,7 +107,7 @@ public class PlayerController : Behaviour
         bool on = attackLeft > 0.05f;
         slash.Active = on;
         if (!on) return;
-        slash.Position = Position + new Vector3(facing.X * 0.75f, facing.Y * 0.75f - 0.2f, 0);
+        slash.Position = Position + new Vector3(facing.X * 0.3f, facing.Y * 0.3f - 0.2f, 0);
         slash.Rotation = MathF.Atan2(facing.Y, facing.X) * 180f / MathF.PI;
         World.SetFrame(slash, Math.Clamp((int)((AttackTime - attackLeft) / (AttackTime - 0.05f) * 3), 0, 2));
     }

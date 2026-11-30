@@ -1934,3 +1934,20 @@ These are general engine features; nothing is specific to Emberwood.
   for it.
 * **Not done:** shadow casting (the rest of gap G1), non-point lights, normal maps, particle collisions, GPU
   particles, curves over a particle's life (color and size go from start to end).
+
+## D-089 Emberwood's second art pass (2026-11-30, stage 2 of the approved plan)
+
+The owner asked to continue through stage 2 without stopping at its approval gate. Gameplay is unchanged: the
+same walkable area, spawn points, speeds and timings; collision boxes follow the new sizes of what stands on the
+map.
+
+* **The ground is one painted image** (768×512), not tiles: winding paths, irregular cobbles, an organic pond and
+  soft shadows without repetition. The cost is that this sample no longer shows tile painting (the Sandbox does);
+  its tilemap holds only the invisible collision layer.
+* **Characters grew** (hero 32×32, wolves 48×32 pixels) with feet in the same places. The hero is placed pixel by
+  pixel.
+* **The art is split into modules** (`palette`, `ground`, `characters`, `scenery`, `fx`, `ui`), replacing
+  `art.py`. The 36-color "Ember36" palette became a ramp per material.
+* **Wolves show health bars** while fighting and flash bright red before lunging.
+* **Editor fix found on the way:** startup reset the Scene view's 2D position after the opened scene had centered
+  it on its camera, so the sample opened on an empty corner of the map.

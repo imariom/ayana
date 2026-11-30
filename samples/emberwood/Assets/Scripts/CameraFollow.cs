@@ -10,11 +10,13 @@ public class CameraFollow : Behaviour
 
     readonly Entity[] hearts = new Entity[5];
     readonly Entity[] slots = new Entity[3];
+    Entity panel = Entity.None;
 
     public override void OnStart()
     {
         for (int i = 0; i < hearts.Length; ++i) hearts[i] = Scene.Find($"Heart {i + 1}") ?? Entity.None;
         for (int i = 0; i < slots.Length; ++i) slots[i] = Scene.Find($"Ember Slot {i + 1}") ?? Entity.None;
+        panel = Scene.Find("Hud Panel") ?? Entity.None;
     }
 
     public override void OnUpdate(float dt)
@@ -32,17 +34,20 @@ public class CameraFollow : Behaviour
         p.Y = halfH * 2f >= World.MapHeight ? World.MapHeight / 2f : Math.Clamp(p.Y, halfH, World.MapHeight - halfH);
         Position = p;
 
-        float top = p.Y + halfH - 0.75f, left = p.X - halfW + 0.75f;
+        // The HUD's frame sits in the top-left corner (4.9 x 2.5 units); the hearts and embers go inside it.
+        float cornerX = p.X - halfW + 0.3f, cornerY = p.Y + halfH - 0.3f;
+        if (!panel.IsNone) panel.Position = new Vector3(cornerX + 2.44f, cornerY - 1.25f, 0);
+        float top = cornerY - 0.72f, left = cornerX + 0.72f;
         for (int i = 0; i < hearts.Length; ++i)
         {
             if (hearts[i].IsNone) continue;
-            hearts[i].Position = new Vector3(left + i * 0.8f, top, 0);
+            hearts[i].Position = new Vector3(left + i * 0.86f, top, 0);
             World.SetFrame(hearts[i], i < player.Health ? 0 : 1);
         }
         for (int i = 0; i < slots.Length; ++i)
         {
             if (slots[i].IsNone) continue;
-            slots[i].Position = new Vector3(left + i * 0.85f, top - 0.95f, 0);
+            slots[i].Position = new Vector3(left + i * 0.86f, top - 1.04f, 0);
             World.SetFrame(slots[i], i < World.Embers ? 1 : 0);
         }
         if (GameManager.Instance?.Banner is Entity banner)

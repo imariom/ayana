@@ -1,8 +1,10 @@
 # Emberwood visuals: plan (stage 1, then stage 2)
 
-> **Status:** approved. Stage 1 is done (D-088); the owner asked to continue through stage 2 without stopping
-> at the approval gates. Screenshots: before in [../images/emberwood-village.png](../images/emberwood-village.png)
-> (as of D-087), after stage 1 in [../images/emberwood-stage1.png](../images/emberwood-stage1.png).
+> **Status:** done: stage 1 (D-088) and stage 2 (D-089). The owner asked to run through both without stopping at
+> the approval gates, so they haven't judged either yet. Screenshots: before, in git history
+> (`docs/images/emberwood-village.png` at `98bb492`); after stage 1,
+> [../images/emberwood-stage1.png](../images/emberwood-stage1.png); after stage 2,
+> [../images/emberwood-village.png](../images/emberwood-village.png).
 
 **Why:** the owner played the basic version (D-087). It plays fine, but the fire effects and the overall look seem
 beginner-level. The target mood is [the reference art](../design/reference/emberwood.png).
