@@ -7,6 +7,7 @@ entity 4cad37ee09ec415296d2039fdb4b987b {
     name "Level"
     tag "Ground"
     active true
+    layer 0
   }
   Transform {
     position (0 0 0)
@@ -77,9 +78,10 @@ entity a2a2840399ab440db3b8984841acf92a {
     name "Player"
     tag "Player"
     active true
+    layer 0
   }
   Transform {
-    position (2 0.5 0)
+    position (3.2291656 0.5 0)
     rotation (0 0 0 1)
     scale (1 1 1)
   }
@@ -126,6 +128,7 @@ entity 387664de4591494d8b62912449cc41fa {
     name "Coins"
     tag ""
     active true
+    layer 0
   }
   Transform {
     position (0 0 0)
@@ -328,6 +331,7 @@ entity c634d5be67654da0a51277d3fe4fbd8c {
     name "Enemies"
     tag ""
     active true
+    layer 0
   }
   Transform {
     position (0 0 0)
@@ -374,6 +378,7 @@ entity c2654c9c35ed4dacafe314f6020bbb83 {
     name "Crate (1)"
     tag ""
     active true
+    layer 0
   }
   Transform {
     position (5.5 0.5 0)
@@ -418,6 +423,7 @@ entity 928d57c7bcfa429fa12694211bba838b {
     name "Crate (2)"
     tag ""
     active true
+    layer 0
   }
   Transform {
     position (35.5 0.5 0)
@@ -462,6 +468,7 @@ entity 8083ea4d682d4bde9753a64137914a92 {
     name "Goal"
     tag "Goal"
     active true
+    layer 0
   }
   Transform {
     position (60.5 5.5 0)
@@ -504,6 +511,7 @@ entity 33dcf76f059b4e7c894e3e04443b9306 {
     name "Game Camera"
     tag "MainCamera"
     active true
+    layer 0
   }
   Transform {
     position (8 3.5 0)
@@ -533,6 +541,7 @@ entity 6e347bf968534f5f9de9558986274af6 {
     name "Sky"
     tag ""
     active true
+    layer 0
   }
   Transform {
     position (0 0 0)
@@ -560,6 +569,7 @@ entity 344645fe212e40c2a6cf4cd2348678dc {
     name "HUD"
     tag ""
     active true
+    layer 0
   }
   Transform {
     position (0 0 0)
@@ -579,6 +589,7 @@ entity 1500c56a8f03487ab6957699723b6d1e {
     name "Coin Icon"
     tag ""
     active true
+    layer 0
   }
   Transform {
     position (0 0 0)
@@ -606,6 +617,7 @@ entity a9987fd7424c4ab0bdf964cbee03e83e {
     name "Digit 1"
     tag ""
     active true
+    layer 0
   }
   Transform {
     position (0.8 0 0)
@@ -633,6 +645,7 @@ entity ff3f5f1bfe764b5ea0c4e593f65aa976 {
     name "Digit 2"
     tag ""
     active true
+    layer 0
   }
   Transform {
     position (1.35 0 0)
@@ -660,6 +673,7 @@ entity 899ec704371248d6a5743fa2882e0cb9 {
     name "Digit 3"
     tag ""
     active true
+    layer 0
   }
   Transform {
     position (1.9000001 0 0)
@@ -687,6 +701,7 @@ entity 3def90860b214d769d64e4cd87942e01 {
     name "Clear Banner"
     tag ""
     active false
+    layer 0
   }
   Transform {
     position (0 1.5 0)
@@ -713,6 +728,7 @@ entity 4b2adee261a2410a9e8d3151a1cf2df6 {
     name "Music"
     tag ""
     active true
+    layer 0
   }
   Transform {
     position (0 0 0)

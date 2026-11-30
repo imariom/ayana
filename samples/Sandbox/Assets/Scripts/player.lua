@@ -5,7 +5,7 @@
 -- Tuning: shown in the Inspector, where each object can override them (docs/SCRIPTING.md).
 properties = {
     speed = 6.0,
-    jump_speed = 12.0,
+    jump_speed = 15.0,
     stomp_bounce = 8.0,
 }
 

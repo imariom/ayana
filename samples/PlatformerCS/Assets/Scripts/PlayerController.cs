@@ -8,7 +8,7 @@ public class PlayerController : Behaviour
 {
     // Tuning: shown in the Inspector, where each object can override them.
     public float Speed = 6f;
-    public float JumpSpeed = 12f;
+    public float JumpSpeed = 15f;
     public float StompBounce = 8f;
 
     // Frames in Textures/player.png: 0 idle, 1-4 run, 5 jump.
