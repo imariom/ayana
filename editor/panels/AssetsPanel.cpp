@@ -422,19 +422,7 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
     }
 }
 
-// Compact, VS Code-like metrics like the Inspector's (D-076, D-078).
 void AssetsPanel::draw(EditorContext& ctx) {
-    const ScopedMetrics compact(compactMetrics());
-    const ThemeMetrics& m = metrics();
-    ImGui::PushFont(fonts().regular, m.fontUi);
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {7.0f, (m.inputHeight - m.fontUi) * 0.5f});
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {6.0f, 4.0f});
-    drawContent(ctx);
-    ImGui::PopStyleVar(2);
-    ImGui::PopFont();
-}
-
-void AssetsPanel::drawContent(EditorContext& ctx) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     ImDrawList* dl = ImGui::GetWindowDrawList();

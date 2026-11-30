@@ -1934,9 +1934,21 @@ void EditorApp::drawDockSpace() {
 
     ImGui::End();
 
+    // Every panel's content draws with compact, VS Code-like metrics (D-076, D-079): smaller rows, inputs and
+    // text; ImGui's own widgets follow through the font, frame padding and spacing pushed here. The dock chrome
+    // (tabs, headers) and the top and status bars keep their own sizes.
     for (auto& p : m_panels) {
         if (!p->open) continue;
-        if (p->begin()) p->draw(m_ctx);
+        if (p->begin()) {
+            const ScopedMetrics compact(compactMetrics());
+            const ThemeMetrics& cm = metrics();
+            ImGui::PushFont(fonts().regular, cm.fontUi);
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {7.0f, (cm.inputHeight - cm.fontUi) * 0.5f});
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {6.0f, 4.0f});
+            p->draw(m_ctx);
+            ImGui::PopStyleVar(2);
+            ImGui::PopFont();
+        }
         p->end();
     }
 

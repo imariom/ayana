@@ -16,7 +16,6 @@ public:
     HierarchyPanel();
     SizeLimits sizeLimits() const override { return {{200.0f, 140.0f}, {520.0f, FLT_MAX}}; }
     void draw(EditorContext& ctx) override;
-    void drawContent(EditorContext& ctx);
     std::vector<HeaderAction> headerActions() const override;
     const char* headerBadge(const EditorContext& ctx) const override { return ctx.playing ? "LIVE" : nullptr; }
     void onHeaderAction(EditorContext& ctx, int index) override;

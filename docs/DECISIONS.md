@@ -1814,3 +1814,11 @@ headers only repeated it. It's removed; the header keeps the panel's own actions
 The Hierarchy and Assets panels draw with the same compact metrics as the Inspector (D-076): 22px rows, 12px
 text, a 24px search field, 14px tree indents, and 68px asset tiles (84 before) with their name and type
 captions placed from the font sizes.
+
+## D-079 Every panel is compact (2026-11-30, the owner's change)
+
+The compact metrics of D-076 / D-078 now apply to every panel's content, in one place: `EditorApp` draws each
+panel inside a `ScopedMetrics(compactMetrics())` with the matching font, frame padding and item spacing pushed,
+so new panels are compact without doing anything. The per-panel wrappers of the Inspector, Hierarchy and Assets
+are gone. The dock chrome (tabs, headers), the Scene view toolbar, the top bar, the status bar and dialogs keep
+their own sizes.

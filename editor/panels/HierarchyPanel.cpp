@@ -385,19 +385,7 @@ void HierarchyPanel::clickRow(EditorContext& ctx, scene::EntityId id) {
     else ctx.selectOnly(id);
 }
 
-// Compact, VS Code-like metrics like the Inspector's (D-076, D-078).
 void HierarchyPanel::draw(EditorContext& ctx) {
-    const ScopedMetrics compact(compactMetrics());
-    const ThemeMetrics& m = metrics();
-    ImGui::PushFont(fonts().regular, m.fontUi);
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {7.0f, (m.inputHeight - m.fontUi) * 0.5f});
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {6.0f, 4.0f});
-    drawContent(ctx);
-    ImGui::PopStyleVar(2);
-    ImGui::PopFont();
-}
-
-void HierarchyPanel::drawContent(EditorContext& ctx) {
     const ThemeMetrics& m = metrics();
     m_rowOrder.swap(m_rowOrderNext);
     m_rowOrderNext.clear();

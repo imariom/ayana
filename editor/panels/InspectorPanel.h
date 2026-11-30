@@ -18,7 +18,6 @@ public:
     InspectorPanel();
     SizeLimits sizeLimits() const override { return {{310.0f, 200.0f}, {600.0f, FLT_MAX}}; }
     void draw(EditorContext& ctx) override;
-    void drawContent(EditorContext& ctx);
     std::vector<HeaderAction> headerActions() const override;
     const char* headerBadge(const EditorContext& ctx) const override { return ctx.playing ? "LIVE VALUES" : nullptr; }
     void onHeaderAction(EditorContext& ctx, int index) override;
