@@ -14,6 +14,7 @@
 #include <ayana/shaders/sprite.h>
 #include <ayana/shaders/tonemap.h>
 
+#include <algorithm>
 #include <cstring>
 
 namespace ayana::render {
