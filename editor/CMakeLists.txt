@@ -21,6 +21,7 @@ add_executable(ayana-editor
     app/EditorCommands.cpp
     app/EditorMenus.cpp
     app/Fonts.cpp
+    app/FontPicker.cpp
     app/ImGuiBackend.cpp
     app/ImGuiRenderer.cpp
     app/CommandPalette.cpp
@@ -74,6 +75,7 @@ ayana_embed_files(ayana-editor
         assets/fonts/Inter-Regular.ttf
         assets/fonts/Inter-Medium.ttf
         assets/fonts/Inter-SemiBold.ttf
+        assets/fonts/Inter-OFL.txt
         assets/fonts/JetBrainsMono-Regular.ttf
         assets/fonts/JetBrainsMono-Medium.ttf
         assets/fonts/SpaceGrotesk-Bold.ttf

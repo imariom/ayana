@@ -59,6 +59,35 @@ private:
     std::string m_family, m_style;
 };
 
+// One face of a font file, described without loading it (the font picker, D-103).
+struct FontFace {
+    i32 index = 0;              // in a .ttc; 0 otherwise
+    std::string family, style;  // "Avenir Next", "Demi Bold"
+    u16 fsType = 0;             // the OS/2 embedding setting (embeddingOf)
+    bool monospace = false;     // post.isFixedPitch
+    u8 familyClass = 0;         // OS/2 sFamilyClass's class: 1-5 and 7 serif, 8 sans, 10 script, 9 and 12 display
+};
+enum class FontFormat : u8 { Unknown, TrueType, OpenType, Collection };
+const char* toString(FontFormat f); // "TTF", "OTF", "TTC"
+struct FontFileInfo {
+    FontFormat format = FontFormat::Unknown;
+    std::vector<FontFace> faces;
+};
+// Reads only the headers and the name, OS/2 and post tables, so scanning hundreds of files is quick.
+FontFileInfo describeFontFile(const std::filesystem::path& file);
+FontFileInfo describeFont(const std::vector<u8>& data);
+// One face as a file of its own: a .ttc's face `index` with its tables, or the data unchanged for other files.
+// Empty if it can't be read. (stb_truetype reads a collection's first face only, so other faces are copied out.)
+std::vector<u8> extractFontFace(const std::vector<u8>& data, i32 index);
+// The fonts installed on this computer (the system's and the user's font folders), sorted by family and style.
+struct InstalledFont {
+    std::filesystem::path file;
+    FontFormat format = FontFormat::Unknown;
+    FontFace face;
+};
+std::vector<std::filesystem::path> systemFontFolders();
+std::vector<InstalledFont> findInstalledFonts(const std::vector<std::filesystem::path>& folders = systemFontFolders());
+
 // What an embeddingFlags() value means for shipping the font inside a game.
 enum class Embedding : u8 { Installable, Editable, PreviewAndPrint, Restricted };
 Embedding embeddingOf(u16 fsType);

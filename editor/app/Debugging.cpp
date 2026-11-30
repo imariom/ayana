@@ -14,6 +14,7 @@
 #include <ayana/core/Debugger.h>
 #include <ayana/core/Log.h>
 #include <ayana/scene/ScriptList.h>
+#include <ayana/scene/Ui.h>
 
 #include <imgui.h>
 
@@ -769,6 +770,60 @@ void EditorApp::debugScriptCards(u64 frame) {
     if (frame > 282 && frame < 320)
         for (ImGuiWindow* w : GImGui->Windows)
             if (std::strstr(w->Name, "###Inspector") && w->ScrollMax.y > 0.0f) ImGui::SetScrollY(w, w->ScrollMax.y);
+}
+
+} // namespace ayana::editor
+
+namespace ayana::editor {
+
+// --debug-fonts (D-103; a Sandbox copy; --frames 200, with --screenshot to see the picker): a new UI Text, then the
+// font picker on it. The "installed" fonts are the editor's own font files, so the run is the same everywhere.
+// Project tab, System tab, the confirmation it asks for, the copy into Assets/Fonts, the text's font, and undo.
+void EditorApp::debugFonts(u64 frame) {
+    namespace fs = std::filesystem;
+    static Guid text;
+    const auto font = [this] {
+        const scene::UiText* t = m_scene.get<scene::UiText>(m_scene.find(text));
+        return t ? t->font : std::string("(no text)");
+    };
+    const auto openPicker = [this] {
+        m_ctx.openFontPicker("", "Title", false, [this](const std::string& asset, bool crisp) {
+            if (scene::UiText* t = m_scene.get<scene::UiText>(m_scene.find(text))) {
+                t->font = asset;
+                t->smooth = !crisp;
+            }
+            m_commands.markEdit("Set Font");
+        });
+    };
+    const fs::path copied = m_assets.absolutePath("Fonts/JetBrainsMono-Regular.ttf");
+    if (frame == 8) {
+        m_fontPicker.systemFolders = {fs::path(AYANA_SOURCE_DIR) / "editor" / "assets" / "fonts"};
+        text = m_scene.guid(m_commands.create(EditorCommands::Create::UiText));
+        openPicker();
+    }
+    if (frame == 14) {
+        log::info("fonts: project tab: {} famil{}", m_fontPicker.familyCount(), m_fontPicker.familyCount() == 1 ? "y" : "ies");
+        m_fontPicker.tab = FontPicker::kSystem;
+    }
+    static u64 scanned = 0;
+    if (frame > 14 && !scanned && m_fontPicker.systemScanned()) {
+        scanned = frame;
+        log::info("fonts: system tab: {} families; JetBrains Mono found {}", m_fontPicker.familyCount(),
+                  m_fontPicker.select("JetBrains Mono", "Regular"));
+        log::info("fonts: without confirming: '{}'", m_fontPicker.commit(m_ctx));
+        m_fontPicker.confirmed = true;
+        const std::string error = m_fontPicker.commit(m_ctx);
+        log::info("fonts: confirmed: '{}' -> copied {}, text font '{}', picker open {}", error, fs::exists(copied), font(),
+                  m_fontPicker.isOpen());
+    }
+    if (scanned && frame == scanned + 6) {
+        m_commands.undo();
+        log::info("fonts: undo '{}' -> copied {}, text font '{}'", m_commands.redoName(0), fs::exists(copied), font());
+        // Left open on the System tab for the screenshot.
+        openPicker();
+        m_fontPicker.tab = FontPicker::kSystem;
+    }
+    if (scanned && frame == scanned + 8) m_fontPicker.select("Space Grotesk");
 }
 
 } // namespace ayana::editor

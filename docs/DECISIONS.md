@@ -2173,3 +2173,24 @@ editor limits what they cost.
   pixels so it stays sharp at any screen size.
 * **Headless runs lay UI out every frame** (`--screen WxH`, 1920×1080 by default), so watches can read element
   rectangles and clicks (3.7) can find elements.
+
+## D-103 Fonts in projects; the font picker (2026-11-30, polish 3.3)
+
+* **Inter and its license** are in the Sandbox and Emberwood samples (so the templates copied from them) and in
+  every new empty project (`Assets/Fonts`), from the copy embedded in the editor (D-100).
+* **The picker** (mockup 10) has three tabs: the project's fonts, the ones installed on this computer, and files
+  chosen with the system's file dialog. The mockup's drop area is a button for now: the platform layer has no file
+  drops yet. Search, Serif / Sans / Monospace / Display filters (from the fonts' own `OS/2` class and `post`
+  table; most fonts don't say, and show under All only), previews drawn in each font, the styles of a family,
+  the file, and its embedding setting.
+* **Installed fonts are found by reading only headers and three small tables**, on a background thread, so the
+  System tab doesn't freeze while it looks. On this Mac that's the system, library and user font folders; on
+  Windows the Windows and per-user Fonts folders; on Linux `/usr/share/fonts`, `/usr/local/share/fonts` and the
+  user's.
+* **Adding a font from outside the project needs the user's confirmation**, every time, with a warning that a
+  font installed on a computer usually isn't theirs to ship and that the file's setting isn't a license. A file
+  whose setting forbids embedding can't be added.
+* **One face of a collection becomes a file of its own** (its tables copied out), because stb_truetype reads only a
+  collection's first face. The new file is named after the family and style, `Assets/Fonts/AvenirNext-DemiBold.ttf`.
+* **Copying the file and setting the font are one undo step.** A project without fonts gets an "Add Inter" button.
+* The Pixel filter in the mockup isn't there: fonts don't record it.

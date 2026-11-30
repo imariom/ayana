@@ -6,6 +6,8 @@
 #include "Icons.h"
 #include "Widgets.h"
 
+#include <ayana/embedded/Inter-OFL.h>
+#include <ayana/embedded/Inter-Regular.h>
 #include <ayana/assets/Image.h>
 #include <ayana/core/Log.h>
 #include <ayana/scene/SceneFile.h>
@@ -17,6 +19,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <format>
+#include <fstream>
 
 namespace ayana::editor {
 
@@ -289,9 +292,14 @@ std::string EditorApp::createProject(const HubTemplate& tmpl, bool empty3D, cons
         assets::saveProject(*p);
         if (!tmpl.thumbnail.empty()) fs::copy_file(tmpl.thumbnail, dir / "thumbnail.png", fs::copy_options::overwrite_existing, ec);
     } else { // Empty Project: folders, a camera (and a light in 3D)
-        for (const char* sub : {"Assets/Scenes", "Assets/Textures", "Assets/Scripts", "Assets/Audio", "Assets/Prefabs"})
+        for (const char* sub : {"Assets/Scenes", "Assets/Textures", "Assets/Scripts", "Assets/Audio", "Assets/Prefabs", "Assets/Fonts"})
             fs::create_directories(dir / sub, ec);
         if (ec) return ec.message();
+        // The default game font and its license (D-100): text works without setup, and the game may ship it.
+        for (const auto& [file, bytes] : {std::pair{"Inter-Regular.ttf", embedded::Inter_RegularCode()},
+                                          std::pair{"Inter-OFL.txt", embedded::Inter_OFLCode()}})
+            std::ofstream(dir / "Assets/Fonts" / file, std::ios::binary)
+                .write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
         assets::Project p;
         p.root = dir;
         p.name = name;

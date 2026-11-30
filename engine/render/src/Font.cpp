@@ -3,6 +3,9 @@
 #include "ayana/render/Font.h"
 
 #include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <tuple>
 #include <cmath>
 #include <fstream>
 #include <iterator>
@@ -49,43 +52,67 @@ u32 readU32(const u8* p) {
     return (static_cast<u32>(p[0]) << 24) | (static_cast<u32>(p[1]) << 16) | (static_cast<u32>(p[2]) << 8) | p[3];
 }
 
-// A table of the face at `faceOffset`: its offset in the file and length, or {0, 0}.
-std::pair<u32, u32> findTable(const std::vector<u8>& data, u32 faceOffset, const char* tag) {
-    if (data.size() < faceOffset + 12) return {0, 0};
-    const u16 count = readU16(&data[faceOffset + 4]);
-    for (u32 i = 0; i < count; ++i) {
-        const u32 rec = faceOffset + 12 + i * 16;
-        if (rec + 16 > data.size()) break;
-        if (std::equal(tag, tag + 4, reinterpret_cast<const char*>(&data[rec]))) {
-            const u32 off = readU32(&data[rec + 8]), len = readU32(&data[rec + 12]);
-            if (static_cast<u64>(off) + len <= data.size()) return {off, len};
+// Bytes of a font: all in memory, or read from a file on demand (scanning installed fonts reads a few KB each).
+struct Source {
+    const std::vector<u8>* memory = nullptr;
+    std::ifstream* file = nullptr;
+    u64 size = 0;
+    std::vector<u8> read(u64 offset, u64 length) const {
+        if (offset >= size) return {};
+        length = std::min(length, size - offset);
+        if (memory) return {memory->begin() + static_cast<std::ptrdiff_t>(offset),
+                            memory->begin() + static_cast<std::ptrdiff_t>(offset + length)};
+        std::vector<u8> out(length);
+        file->clear();
+        file->seekg(static_cast<std::streamoff>(offset));
+        file->read(reinterpret_cast<char*>(out.data()), static_cast<std::streamsize>(length));
+        out.resize(static_cast<usize>(std::max<std::streamsize>(0, file->gcount())));
+        return out;
+    }
+};
+
+// A table of the face whose offset table is at `faceOffset`: its offset and length, or {0, 0}.
+std::pair<u32, u32> findTable(const Source& src, u32 faceOffset, const char* tag) {
+    const std::vector<u8> head = src.read(faceOffset, 12);
+    if (head.size() < 12) return {0, 0};
+    const u16 count = readU16(&head[4]);
+    const std::vector<u8> dir = src.read(faceOffset + 12, u64{count} * 16);
+    for (u32 i = 0; i + 1 <= count && (i + 1) * 16 <= dir.size(); ++i) {
+        const u8* rec = &dir[i * 16];
+        if (std::equal(tag, tag + 4, reinterpret_cast<const char*>(rec))) {
+            const u32 off = readU32(rec + 8), len = readU32(rec + 12);
+            if (static_cast<u64>(off) + len <= src.size) return {off, len};
         }
     }
     return {0, 0};
 }
 
+std::vector<u8> table(const Source& src, u32 faceOffset, const char* tag) {
+    const auto [off, len] = findTable(src, faceOffset, tag);
+    return off ? src.read(off, len) : std::vector<u8>{};
+}
+
 // A name-table string (UTF-16 BE from Unicode / Windows records, else Mac Roman as ASCII) as UTF-8.
-std::string nameString(const std::vector<u8>& data, u32 faceOffset, u16 nameId) {
-    const auto [off, len] = findTable(data, faceOffset, "name");
-    if (!off || len < 6) return {};
-    const u8* t = &data[off];
-    const u16 count = readU16(t + 2), strings = readU16(t + 4);
+std::string nameString(const std::vector<u8>& t, u16 nameId) {
+    const usize len = t.size();
+    if (len < 6) return {};
+    const u16 count = readU16(&t[2]), strings = readU16(&t[4]);
     std::string best;
     int bestRank = -1;
     for (u16 i = 0; i < count; ++i) {
         if (6u + (i + 1u) * 12u > len) break;
-        const u8* r = t + 6 + i * 12;
+        const u8* r = &t[6 + i * 12];
         const u16 platform = readU16(r), encoding = readU16(r + 2), language = readU16(r + 4), id = readU16(r + 6);
         const u16 length = readU16(r + 8), offset = readU16(r + 10);
-        if (id != nameId || static_cast<u32>(strings) + offset + length > len) continue;
-        const u8* s = t + strings + offset;
+        if (id != nameId || static_cast<usize>(strings) + offset + length > len) continue;
+        const u8* str = &t[strings + offset];
         const bool utf16 = platform == 0 || (platform == 3 && (encoding == 1 || encoding == 10));
         const int rank = platform == 3 && language == 0x409 ? 3 : platform == 0 ? 2 : platform == 1 ? 1 : 0;
         if (rank <= bestRank || (!utf16 && platform != 1)) continue;
         std::string out;
         if (utf16) {
             for (u16 k = 0; k + 1 < length; k += 2) {
-                const u16 c = readU16(s + k);
+                const u16 c = readU16(str + k);
                 if (c < 0x80) out += static_cast<char>(c);
                 else if (c < 0x800) {
                     out += static_cast<char>(0xC0 | (c >> 6));
@@ -97,12 +124,59 @@ std::string nameString(const std::vector<u8>& data, u32 faceOffset, u16 nameId) 
                 }
             }
         } else {
-            for (u16 k = 0; k < length; ++k) out += s[k] < 0x80 ? static_cast<char>(s[k]) : '?';
+            for (u16 k = 0; k < length; ++k) out += str[k] < 0x80 ? static_cast<char>(str[k]) : '?';
         }
         best = std::move(out);
         bestRank = rank;
     }
     return best;
+}
+
+// The offset tables of every face: one for a plain font, several for a collection.
+std::vector<u32> faceOffsets(const Source& src, FontFormat& format) {
+    const std::vector<u8> head = src.read(0, 12);
+    format = FontFormat::Unknown;
+    if (head.size() < 12) return {};
+    if (std::equal(head.begin(), head.begin() + 4, "ttcf")) {
+        format = FontFormat::Collection;
+        const u32 n = std::min<u32>(readU32(&head[8]), 256);
+        const std::vector<u8> offs = src.read(12, u64{n} * 4);
+        std::vector<u32> out;
+        for (u32 i = 0; i * 4 + 4 <= offs.size(); ++i) out.push_back(readU32(&offs[i * 4]));
+        return out;
+    }
+    const u32 tag = readU32(&head[0]);
+    if (tag == 0x00010000 || tag == 0x74727565 /* 'true' */) format = FontFormat::TrueType;
+    else if (tag == 0x4F54544F /* 'OTTO' */) format = FontFormat::OpenType;
+    else return {};
+    return {0};
+}
+
+FontFace describeFace(const Source& src, u32 offset, i32 index) {
+    FontFace f;
+    f.index = index;
+    const std::vector<u8> name = table(src, offset, "name");
+    f.family = nameString(name, 16);
+    if (f.family.empty()) f.family = nameString(name, 1);
+    f.style = nameString(name, 17);
+    if (f.style.empty()) f.style = nameString(name, 2);
+    const std::vector<u8> os2 = table(src, offset, "OS/2");
+    if (os2.size() >= 10) f.fsType = readU16(&os2[8]);
+    if (os2.size() >= 32) f.familyClass = os2[30];
+    const std::vector<u8> post = table(src, offset, "post");
+    if (post.size() >= 16) f.monospace = readU32(&post[12]) != 0;
+    return f;
+}
+
+FontFileInfo describe(const Source& src) {
+    FontFileInfo info;
+    const std::vector<u32> offsets = faceOffsets(src, info.format);
+    for (usize i = 0; i < offsets.size(); ++i) {
+        FontFace f = describeFace(src, offsets[i], static_cast<i32>(i));
+        if (!f.family.empty()) info.faces.push_back(std::move(f));
+    }
+    if (info.faces.empty()) info.format = FontFormat::Unknown;
+    return info;
 }
 
 } // namespace
@@ -126,13 +200,11 @@ std::shared_ptr<const Font> Font::fromMemory(std::vector<u8> data, std::string* 
         if (error) *error = "not a font file stb_truetype can read (TrueType or OpenType)";
         return nullptr;
     }
-    const u32 face = static_cast<u32>(offset);
-    if (const auto [off, len] = findTable(font->m_data, face, "OS/2"); off && len >= 10)
-        font->m_fsType = readU16(&font->m_data[off + 8]);
-    font->m_family = nameString(font->m_data, face, 16); // typographic family
-    if (font->m_family.empty()) font->m_family = nameString(font->m_data, face, 1);
-    font->m_style = nameString(font->m_data, face, 17);
-    if (font->m_style.empty()) font->m_style = nameString(font->m_data, face, 2);
+    const Source src{&font->m_data, nullptr, font->m_data.size()};
+    const FontFace face = describeFace(src, static_cast<u32>(offset), 0);
+    font->m_fsType = face.fsType;
+    font->m_family = face.family;
+    font->m_style = face.style;
     return font;
 }
 
@@ -174,6 +246,97 @@ Font::Bitmap Font::rasterize(u32 glyph, float px) const {
     stbtt_MakeGlyphBitmap(&m_info->font, b.coverage.data(), b.width, b.height, b.width, scale, scale,
                           static_cast<int>(glyph));
     return b;
+}
+
+const char* toString(FontFormat f) {
+    switch (f) {
+    case FontFormat::TrueType: return "TTF";
+    case FontFormat::OpenType: return "OTF";
+    case FontFormat::Collection: return "TTC";
+    case FontFormat::Unknown: break;
+    }
+    return "?";
+}
+
+FontFileInfo describeFont(const std::vector<u8>& data) { return describe({&data, nullptr, data.size()}); }
+
+FontFileInfo describeFontFile(const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary | std::ios::ate);
+    if (!in) return {};
+    const auto size = static_cast<u64>(std::max<std::streamoff>(0, in.tellg()));
+    return describe({nullptr, &in, size});
+}
+
+std::vector<u8> extractFontFace(const std::vector<u8>& data, i32 index) {
+    const Source src{&data, nullptr, data.size()};
+    FontFormat format = FontFormat::Unknown;
+    const std::vector<u32> offsets = faceOffsets(src, format);
+    if (index < 0 || static_cast<usize>(index) >= offsets.size()) return {};
+    if (format != FontFormat::Collection) return data;
+    // The face's offset table and table records, then each table, 4-byte aligned, with the records' offsets made
+    // relative to the new file.
+    const u32 at = offsets[static_cast<usize>(index)];
+    if (at + 12 > data.size()) return {};
+    const u16 count = readU16(&data[at + 4]);
+    const usize headerSize = 12 + usize{count} * 16;
+    if (at + headerSize > data.size()) return {};
+    std::vector<u8> out(data.begin() + at, data.begin() + static_cast<std::ptrdiff_t>(at + headerSize));
+    for (u16 i = 0; i < count; ++i) {
+        u8* rec = &out[12 + usize{i} * 16];
+        const u32 off = readU32(rec + 8), len = readU32(rec + 12);
+        if (static_cast<u64>(off) + len > data.size()) return {};
+        while (out.size() % 4) out.push_back(0);
+        const u32 now = static_cast<u32>(out.size());
+        rec[8] = static_cast<u8>(now >> 24);
+        rec[9] = static_cast<u8>(now >> 16);
+        rec[10] = static_cast<u8>(now >> 8);
+        rec[11] = static_cast<u8>(now);
+        out.insert(out.end(), data.begin() + off, data.begin() + off + len);
+    }
+    while (out.size() % 4) out.push_back(0);
+    return out;
+}
+
+std::vector<std::filesystem::path> systemFontFolders() {
+    namespace fs = std::filesystem;
+    std::vector<fs::path> out;
+    const char* home = std::getenv("HOME");
+#if defined(_WIN32)
+    if (const char* windir = std::getenv("WINDIR")) out.push_back(fs::path(windir) / "Fonts");
+    else out.emplace_back("C:/Windows/Fonts");
+    if (const char* local = std::getenv("LOCALAPPDATA")) out.push_back(fs::path(local) / "Microsoft/Windows/Fonts");
+#elif defined(__APPLE__)
+    out = {"/System/Library/Fonts", "/Library/Fonts"};
+    if (home) out.push_back(fs::path(home) / "Library/Fonts");
+#else
+    out = {"/usr/share/fonts", "/usr/local/share/fonts"};
+    if (home) {
+        out.push_back(fs::path(home) / ".local/share/fonts");
+        out.push_back(fs::path(home) / ".fonts");
+    }
+#endif
+    return out;
+}
+
+std::vector<InstalledFont> findInstalledFonts(const std::vector<std::filesystem::path>& folders) {
+    namespace fs = std::filesystem;
+    std::vector<InstalledFont> out;
+    for (const fs::path& folder : folders) {
+        std::error_code ec;
+        for (fs::recursive_directory_iterator it(folder, fs::directory_options::skip_permission_denied, ec), end;
+             !ec && it != end; it.increment(ec)) {
+            if (!it->is_regular_file(ec)) continue;
+            std::string ext = it->path().extension().string();
+            std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (ext != ".ttf" && ext != ".otf" && ext != ".ttc") continue;
+            const FontFileInfo info = describeFontFile(it->path());
+            for (const FontFace& face : info.faces) out.push_back({it->path(), info.format, face});
+        }
+    }
+    std::sort(out.begin(), out.end(), [](const InstalledFont& a, const InstalledFont& b) {
+        return std::tie(a.face.family, a.face.style, a.file) < std::tie(b.face.family, b.face.style, b.file);
+    });
+    return out;
 }
 
 Embedding embeddingOf(u16 fsType) {

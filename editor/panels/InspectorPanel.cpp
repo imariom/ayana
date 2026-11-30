@@ -9,6 +9,7 @@
 
 #include <ayana/core/Log.h>
 #include <ayana/math/Math.h>
+#include <ayana/scene/Ui.h>
 #include <ayana/reflect/Registry.h>
 
 #include <imgui_internal.h>
@@ -303,6 +304,25 @@ void InspectorPanel::draw(EditorContext& ctx) {
                 }
                 if (t->id == reflect::typeId<scene::AudioSource>())
                     drawAudioSourceExtras(ctx, *static_cast<scene::AudioSource*>(comp));
+                if (t->id == reflect::typeId<scene::UiText>() && ctx.openFontPicker) {
+                    // The font picker (D-103): the choice goes to every selected text.
+                    propertyLabel("");
+                    if (ui::secondaryButton("##fonts", icons::kType, "Choose Font...", {0.0f, m.inputHeight})) {
+                        const auto& text = *static_cast<scene::UiText*>(comp);
+                        std::vector<Guid> targets;
+                        for (const scene::EntityId o : selectedNow.empty() ? std::vector<scene::EntityId>{id} : selectedNow)
+                            targets.push_back(scn.guid(o));
+                        ctx.openFontPicker(text.font, scn.name(id), !text.smooth,
+                                           [&ctx, targets](const std::string& asset, bool crisp) {
+                                               for (const Guid& g : targets)
+                                                   if (scene::UiText* t2 = ctx.scene->get<scene::UiText>(ctx.scene->find(g))) {
+                                                       t2->font = asset;
+                                                       t2->smooth = !crisp;
+                                                   }
+                                               ctx.commands->markEdit("Set Font");
+                                           });
+                    }
+                }
             }
             ImGui::PopID();
             ImGui::Dummy({0, 4.0f});

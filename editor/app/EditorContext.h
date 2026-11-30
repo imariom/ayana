@@ -253,6 +253,11 @@ struct EditorContext {
     // C# / C++ scripts from templates (D-062): the new class's name, "" on failure.
     std::function<std::string(const std::string& name, const std::string& folder)> createCSharpScript;
     std::function<std::string(const std::string& name)> createCppBehaviour;
+    // The font picker (D-103) for a UI Text: its current font, the object's name, its crisp setting, and what to do
+    // with the choice.
+    std::function<void(const std::string& current, const std::string& forWhat, bool crisp,
+                       std::function<void(const std::string& asset, bool crisp)> apply)>
+        openFontPicker;
     std::function<void(ThemeMode)> setTheme;
     std::function<void()> resetLayout;
     std::function<void()> requestQuit;

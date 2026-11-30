@@ -151,3 +151,98 @@ TEST_CASE("text: the glyph atlas packs once per glyph and size, and adds pages w
     CHECK(atlas.pageCount() > 1);
     CHECK_FALSE(atlas.glyph(f, f.glyphIndex(U'W'), 400).visible);
 }
+
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <random>
+
+namespace {
+
+std::vector<u8> fileBytes(const std::string& name) {
+    std::ifstream in(std::string(AYANA_SOURCE_DIR) + "/editor/assets/fonts/" + name, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), {}};
+}
+
+void put32(std::vector<u8>& v, usize at, u32 x) {
+    for (int i = 0; i < 4; ++i) v[at + static_cast<usize>(i)] = static_cast<u8>(x >> (24 - 8 * i));
+}
+u32 get32(const std::vector<u8>& v, usize at) {
+    return (u32{v[at]} << 24) | (u32{v[at + 1]} << 16) | (u32{v[at + 2]} << 8) | v[at + 3];
+}
+
+// A .ttc of these fonts, as font tools write one: a header, each face's offset table and records, then the tables
+// (offsets absolute).
+std::vector<u8> collection(const std::vector<std::vector<u8>>& fonts) {
+    std::vector<u8> out(12 + 4 * fonts.size(), 0);
+    out[0] = 't';
+    out[1] = 't';
+    out[2] = 'c';
+    out[3] = 'f';
+    put32(out, 4, 0x00010000);
+    put32(out, 8, static_cast<u32>(fonts.size()));
+    std::vector<usize> headers;
+    for (usize f = 0; f < fonts.size(); ++f) {
+        put32(out, 12 + 4 * f, static_cast<u32>(out.size()));
+        headers.push_back(out.size());
+        const usize count = (usize{fonts[f][4]} << 8) | fonts[f][5];
+        out.insert(out.end(), fonts[f].begin(), fonts[f].begin() + static_cast<std::ptrdiff_t>(12 + 16 * count));
+    }
+    for (usize f = 0; f < fonts.size(); ++f) {
+        const usize count = (usize{fonts[f][4]} << 8) | fonts[f][5];
+        for (usize t = 0; t < count; ++t) {
+            const usize rec = headers[f] + 12 + 16 * t;
+            const u32 off = get32(out, rec + 8), len = get32(out, rec + 12);
+            while (out.size() % 4) out.push_back(0);
+            put32(out, rec + 8, static_cast<u32>(out.size()));
+            out.insert(out.end(), fonts[f].begin() + off, fonts[f].begin() + off + len);
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("text: describing font files, collections, and taking a face out of one") {
+    const std::vector<u8> inter = fileBytes("Inter-Regular.ttf"), mono = fileBytes("JetBrainsMono-Regular.ttf");
+    const FontFileInfo one = describeFont(inter);
+    CHECK((one.format == FontFormat::TrueType));
+    REQUIRE(one.faces.size() == 1);
+    CHECK(one.faces[0].family == "Inter");
+    CHECK_FALSE(one.faces[0].monospace);
+    CHECK(describeFont(mono).faces.at(0).monospace);
+    CHECK(describeFont({1, 2, 3}).faces.empty());
+
+    const std::vector<u8> ttc = collection({inter, mono});
+    const FontFileInfo both = describeFont(ttc);
+    CHECK((both.format == FontFormat::Collection));
+    REQUIRE(both.faces.size() == 2);
+    CHECK(both.faces[1].family == "JetBrains Mono");
+    CHECK(both.faces[1].index == 1);
+    // stb_truetype reads a collection's first face; the second, taken out, is a font of its own.
+    CHECK(Font::fromMemory(ttc)->family() == "Inter");
+    const std::shared_ptr<const Font> second = Font::fromMemory(extractFontFace(ttc, 1));
+    REQUIRE(second);
+    CHECK(second->family() == "JetBrains Mono");
+    CHECK(second->glyphIndex(U'M') != 0);
+    CHECK(extractFontFace(ttc, 2).empty());
+    CHECK(extractFontFace(inter, 0) == inter);
+
+    // Scanning folders: every face of every font file, sorted; other files skipped.
+    const auto dir = std::filesystem::temp_directory_path() / ("ayana-fonts-" + std::to_string(std::random_device{}()));
+    std::filesystem::create_directories(dir / "sub");
+    std::ofstream(dir / "Pair.TTC", std::ios::binary).write(reinterpret_cast<const char*>(ttc.data()),
+                                                             static_cast<std::streamsize>(ttc.size()));
+    std::ofstream(dir / "sub" / "Inter.ttf", std::ios::binary)
+        .write(reinterpret_cast<const char*>(inter.data()), static_cast<std::streamsize>(inter.size()));
+    std::ofstream(dir / "notes.txt") << "not a font";
+    std::ofstream(dir / "broken.otf") << "not a font either";
+    const std::vector<InstalledFont> found = findInstalledFonts({dir, dir / "missing"});
+    REQUIRE(found.size() == 3);
+    CHECK(found[0].face.family == "Inter");
+    CHECK(found[2].face.family == "JetBrains Mono");
+    CHECK((found[2].format == FontFormat::Collection));
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    CHECK_FALSE(systemFontFolders().empty());
+}

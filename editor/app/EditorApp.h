@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EditorContext.h"
+#include "FontPicker.h"
 #include "EditorEvents.h"
 
 #include <imgui_internal.h>
@@ -90,6 +91,7 @@ struct EditorOptions {
     bool debugCpp = false;               // --debug-cpp (on a C++ module project copy): build, Play, errors
     bool debugInspector = false;         // --debug-inspector: click, type, tab and drag the Inspector's number fields
     bool debugScriptCards = false;       // --debug-script-cards: reorder, switch, remove and add scripts by mouse
+    bool debugFonts = false;             // --debug-fonts: the font picker: tabs, the confirmation, the copy, undo
     bool debugLighting = false;          // --debug-lighting: a light and an emitter: preview, undo, the Lit toggle
     bool debugAssist = false;            // --debug-assist: the mock Assist panel; nothing in the project changes
     bool debugTabs = false;              // --debug-tabs: click an inactive tab's close button
@@ -221,6 +223,7 @@ private:
     void debugTabs(u64 frame);
     void debugInspector(u64 frame);
     void debugScriptCards(u64 frame);
+    void debugFonts(u64 frame);
     void debugLighting(u64 frame);
     void debugAssist(u64 frame);
     class AssistPanel* m_assistPanel = nullptr;
@@ -325,6 +328,7 @@ private:
     scene::PrefabLibrary m_prefabs{&m_assets}; // prefab assets, reloaded when their files change
     render::TextureCache m_textures;
     render::FontCache m_fonts; // game UI text (D-101)
+    FontPicker m_fontPicker;   // D-103
     render::ModelCache m_models;
     f64 m_assetPollTimer = 0.0;
     render::Renderer m_renderer;

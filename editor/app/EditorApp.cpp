@@ -18,6 +18,8 @@
 #include "Widgets.h"
 
 #include <ayana/scene/Ui.h>
+#include <ayana/embedded/Inter-OFL.h>
+#include <ayana/embedded/Inter-Regular.h>
 #include <ayana/core/Backends.h>
 #include <ayana/core/Debugger.h>
 #include <ayana/core/Log.h>
@@ -95,6 +97,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-tabs") o.debugTabs = true;
         else if (a == "--debug-inspector") o.debugInspector = true;
         else if (a == "--debug-script-cards") o.debugScriptCards = true;
+        else if (a == "--debug-fonts") o.debugFonts = true;
         else if (a == "--debug-lighting") o.debugLighting = o.start2D = true;
         else if (a == "--debug-assist") o.debugAssist = true;
         else if (a == "--debug-recovery") o.debugRecovery = next();
@@ -277,6 +280,15 @@ bool EditorApp::init() {
     m_ctx.openSceneAsset = [this](const std::string& asset) { openScene(m_assets.absolutePath(asset).string()); };
     m_ctx.openDiagnostic = [this](const Diagnostic& d) { openDiagnostic(d); };
     m_ctx.openFile = [this](const std::string& path) { openFile(path); };
+    m_ctx.openFontPicker = [this](const std::string& current, const std::string& forWhat, bool crisp,
+                                  std::function<void(const std::string&, bool)> apply) {
+        m_fontPicker.open({current, forWhat, crisp, std::move(apply)});
+    };
+    m_fontPicker.browse = [this](std::function<void(std::vector<std::string>)> done) {
+        m_platform->showOpenFileDialog(m_window.get(), {{"Fonts", "ttf;otf;ttc"}}, {}, true, std::move(done));
+    };
+    m_fontPicker.defaultFontData = embedded::Inter_RegularCode();
+    m_fontPicker.defaultFontLicense = embedded::Inter_OFLCode();
     m_ctx.revealFile = [this](const std::string& path) { m_platform->revealInFileManager(path); };
     m_ctx.events = &m_bus;
     m_ctx.compileCSharp = [this] { compileCSharp(true); };
@@ -804,6 +816,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugTabs) debugTabs(m_timer.frameIndex());
     if (m_options.debugInspector) debugInspector(m_timer.frameIndex());
     if (m_options.debugScriptCards) debugScriptCards(m_timer.frameIndex());
+    if (m_options.debugFonts) debugFonts(m_timer.frameIndex());
     if (m_options.debugLighting) debugLighting(m_timer.frameIndex());
     if (m_options.debugAssist) debugAssist(m_timer.frameIndex());
     if (!m_options.debugRecovery.empty()) debugRecovery(m_timer.frameIndex());
@@ -819,6 +832,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugAssets) debugAssets(m_timer.frameIndex());
     if (m_options.debugPlatformer) debugPlatformer(m_timer.frameIndex());
     m_ctx.gameVisible = false; // the Game panel sets it again if its tab is shown
+    m_fontPicker.loadPendingFonts(); // fonts can't be added to ImGui mid-frame
     ImGui::NewFrame();
     if (m_showHub) drawHub();
     else drawUi();
@@ -1200,6 +1214,7 @@ void EditorApp::drawUi() {
     drawSceneDialogs();
     drawRecoveryDialog();
     drawProjectSettings();
+    m_fontPicker.draw(m_ctx);
     if (m_commands.dirty() != m_ctx.sceneDirty) updateWindowTitle();
     if (m_ctx.playing && m_prefs.tintWhilePlaying) drawPlayFrame();
     drawPalette();
