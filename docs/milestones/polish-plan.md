@@ -41,7 +41,7 @@ misleading message, a crash or a stale doc. Automated checks prove as much of th
 | 9 | **`EditorApp.cpp` is 2,299 lines,** mixing the editor with its scripted checks | line count |
 | 10 | **Old limitation lists** still describe things since fixed (M1: interim scene format, whole-scene undo copies) | `M1.md` |
 
-**Not yet checked** (phase 1 does this): damaged or hand-edited project and scene files, missing assets, very
+**Not yet checked** (the break-it passes in phases 3 to 7 do this): damaged or hand-edited project and scene files, missing assets, very
 large scenes, long editing sessions (memory), window resizing and display scaling, and a first run on a clean
 user account. In the debug editor, Emberwood (713 objects) showed about 50 fps in a screenshot; that is one
 reading, not a measurement.
