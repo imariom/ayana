@@ -1,7 +1,9 @@
 # Polish phase 3, game UI: plan
 
-> **Status:** plan for the owner's check. The design and mockups are approved
-> ([../design/ui-designer.md](../design/ui-designer.md), D-100). Nothing is built yet.
+> **Status:** built (steps 3.1 to 3.12, D-102 to D-112), waiting for the owner's try-out. The guide is
+> [../UI.md](../UI.md). The design and mockups were approved first ([../design/ui-designer.md](../design/ui-designer.md),
+> D-100). Steps 3.10 and 3.11 found and fixed two engine issues (nested Fit Content, menus reopened without focus);
+> 3.10 was committed in two parts (scroll views, then text input).
 
 The design's five delivery stages, split into twelve steps. Each step is built, tested, committed and pushed on
 its own. After each stage you can try it.

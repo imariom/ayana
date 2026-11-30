@@ -338,6 +338,19 @@ as full-width rows. While "thinking": three dots, still with Reduce motion. Last
 
 ---
 
+**UI Designer (D-105, mockup 09).** A tab beside Game. Toolbar: one row of chips (`bg.raised`, radius of a button;
+active: `bg.selected` with `accentText` icon): the canvas, the preview resolution (a menu), the scale mode, Snap 8,
+Safe area, then one chip per element to add; when those don't fit beside the right-aligned zoom group (Fit, minus,
+percent, plus), they fold into a single **Add** chip with a menu. The canvas sits on `bg.window` with a
+`border.control` frame. Element outlines appear while hovering (`textFaint` at 35%; the one under the pointer
+`accent` at 70%), only where the element is visible (scroll views clip). The selection: a 1.5px `accent` outline
+and eight square handles (`bg.window` fill, `accent` border), plus the anchor as a small `accentText` diamond.
+A status line at the bottom names the selection and its size on the left and the gestures on the right
+(`textSecondary`).
+
+**Font picker (D-104, mockup 10).** A dialog: the project's fonts and the installed ones, each previewed in itself,
+with a license note when a font can't be embedded.
+
 ## 7. States
 
 - **Hover:** `bg.hover` on rows, icon buttons and inactive tabs.

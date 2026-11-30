@@ -91,6 +91,8 @@ Testing Windows last means problems that only show there are found late. CI keep
 * Break-it pass: script errors, infinite loops, destroying objects inside callbacks, hot reload during Play.
 
 ### 3. Game UI
+
+**Done** (2026-11-30, D-102 to D-112): everything below, and Emberwood's UI. Guide: [../UI.md](../UI.md).
 * **First, mockups and a design for your approval:** [../design/ui-designer.md](../design/ui-designer.md)
   (approved, D-100). The steps: [game-ui-plan.md](game-ui-plan.md).
 * **Fonts:** from the project, from those installed on the computer, or imported, with their licensing shown.

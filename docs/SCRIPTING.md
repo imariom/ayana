@@ -243,6 +243,21 @@ sparks:emit(18)
 In C#: `Entity.Light2D is Light2D light`, `Entity.ParticleEmitter2D`, `Entity.Emit(18)`. In C++:
 `entity.emit(18)`. Particles are visual only: gameplay and playtest reports never depend on them.
 
+### Game UI
+
+UI elements are objects with UI components ([UI.md](UI.md)), so scripts change them like any other:
+
+```lua
+self.UiText.text = "Coins: " .. coins
+scene.find("Health Bar").UiProgressBar.value = health / 5
+scene.find("Pause Menu").active = true
+```
+
+Buttons, toggles, sliders and text inputs call a method you name (On Click, On Value Changed, On Submit) on a
+target's scripts, in any language: Lua `function name(self, sender)`, C# `public void Name()` or
+`Name(Entity sender)`, C++ a method registered with `AYANA_METHOD`. The sender is the element: read its value
+with `sender.UiSlider.value`. See [UI.md](UI.md#events-calling-your-scripts).
+
 ### Properties
 
 A script can declare tunable values. The Inspector shows them on the script's card, and each object

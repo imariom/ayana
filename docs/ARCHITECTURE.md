@@ -28,8 +28,8 @@ the modules to its left, so CMake rejects any dependency that points the wrong w
 | rhi | `engine/rhi` | Render Hardware Interface: `Device`, `CommandList`, `Swapchain`, handles, backend registry | core, platform (for the native surface type) |
 | rhi/metal | `engine/rhi/metal` | Metal backend (metal-cpp) | rhi, metal-cpp |
 | rhi/vulkan | `engine/rhi/vulkan` | Vulkan 1.3 backend (volk, VMA; D-029) | rhi, Vulkan-Headers, volk, VMA |
-| render | `engine/render` | Camera + fly controls, meshes, forward renderer, screenshots, built-in shaders | rhi, math |
-| scene | `engine/scene` | `Scene`: an entity tree on an `ecs::World` (EntityInfo, Hierarchy, Transform on every entity; reflected optional components in `Components.h`); builds a `RenderWorld`; `PhysicsSystem2D` with collision layers; scene files v2 (and the v1 reader); prefabs and scene deltas (undo) | render, physics, ecs, reflect |
+| render | `engine/render` | Camera + fly controls, meshes, forward renderer, screenshots, built-in shaders; fonts (`Font`: stb_truetype, `layoutText`, `caretStops`; `FontCache`: glyph atlases) and the game UI pass (`drawUi`) | rhi, math |
+| scene | `engine/scene` | `Scene`: an entity tree on an `ecs::World` (EntityInfo, Hierarchy, Transform on every entity; reflected optional components in `Components.h`); builds a `RenderWorld`; `PhysicsSystem2D` with collision layers; scene files v2 (and the v1 reader); prefabs and scene deltas (undo); game UI (`Ui.h`: the UI components, `updateUi` layout to quads, `updateUiInput` pointer, focus, editing and events; docs/UI.md) | render, physics, ecs, reflect, platform |
 | scripting | `engine/scripting` | The script API (`Api.h`: `AYANA_FUNCTION`s on an `api::Context`, described in the manifest; D-053) and its bindings generated from the manifest (D-054): the C ABI (`CApi.h`, `ayana_api.h`) for C# and C++ modules, and the Lua bindings; `ScriptSystem`: Luau VM, one sandboxed thread per script (docs/SCRIPTING.md); starts Audio Sources on Play | scene, platform, audio, Luau |
 | scripting/dotnet | `engine/scripting/dotnet` + `managed/` | `dotnet::Host`: hosts .NET through nethost / hostfxr (only with `AYANA_ENABLE_DOTNET`); `dotnet::CSharpScripts`: C# Behaviours riding on the ScriptSystem, building the game code (D-057); `Ayana.Engine` (generated C# API + `Behaviour`) and `Ayana.Runtime` (entry points, the game code loader) (D-056) | scripting, core, nethost |
 | scripting (behaviours, modules) | `engine/scripting` + `sdk/module/` | `BehaviourRuntime`: the C protocol shared by C# and C++ behaviours; `NativeModule`: building (CMake) and loading C++ gameplay modules; the module SDK (D-060) | scripting |
@@ -72,6 +72,25 @@ Editor (`EditorApp::frame`):
      `Renderer` instance (different target size).
    * The ImGui pass draws into the swapchain image.
 7. Submit with present, then `Device::endFrame()`.
+
+### Game UI (D-102 to D-112)
+
+UI elements are scene objects with UI components (`engine/scene/include/ayana/scene/Ui.h`). Each frame, before
+scripts:
+
+1. `updateUi(scene, screen)` lays out every canvas (anchors, layouts, fit content, scroll offsets, value fills and
+   handles) and writes each element's `rect` (canvas units) and `screenRect` (pixels).
+2. `readUiKeys` turns `InputState` into a `UiInput` (navigation, wheel, the right stick, editing keys and typed
+   text); `updateUiInput` does hover, press, click, drags, focus and navigation, toggles, sliders and text editing,
+   and returns events plus what it used. The caller takes those from `InputState` (`consumeMouse`, `consumeWheel`,
+   `consumeUiKeys`), turns the window's text input on while a field is edited, and queues the events on the
+   `ScriptSystem`, which calls On Click / On Value Changed / On Submit at the start of the next update.
+3. When rendering, `updateUi(scene, screen, &renderWorld, textures, fonts)` adds `UiQuad`s (canvases by order,
+   elements in Hierarchy order, each with its scroll views' clip) and `Renderer::drawUi` draws them after
+   tonemapping, through the sprite shader's `fsUi` entry (sRGB out, scissored per clip).
+
+Nothing in the UI writes what the user set: value displays, hidden checkmarks and clamped scrolling are worked out
+at layout and draw time, and only transient fields (marked `Transient`) change.
 
 ### The 2D frame (D-088)
 

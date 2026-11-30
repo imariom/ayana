@@ -15,6 +15,10 @@ The engine is at the end of milestone **M3**:
     manifest.
   * A C# version of the 2D platformer template, Attach Debugger, clickable compile errors, grouped and
     file-level undo, and a deterministic headless playtest mode.
+* **Polish (in progress):** **game UI** with a UI Designer: canvases that scale to any screen, real fonts, images
+  with 9-slicing, rows, columns and grids, buttons, toggles, sliders, progress bars, text inputs and scroll
+  views, mouse, keyboard and gamepad navigation, and events to scripts in all three languages
+  ([docs/UI.md](docs/UI.md)). Emberwood uses it for its HUD and menus.
 
 3D is limited to static meshes and glTF models with simple lighting (full 3D is M4). See
 [docs/milestones/M3.md](docs/milestones/M3.md), [docs/milestones/M2.md](docs/milestones/M2.md) and
@@ -207,7 +211,8 @@ docs/             ARCHITECTURE, DECISIONS, ROADMAP, SCRIPTING, STYLE (code), mil
 * [docs/milestones/M2.md](docs/milestones/M2.md): what M2 delivered, how it was verified, known limitations
 * [docs/milestones/M1.md](docs/milestones/M1.md): the same for M1
 * [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): module boundaries, frame flow, RHI design, adding backends
-* [docs/SCRIPTING.md](docs/SCRIPTING.md): the Lua API
+* [docs/SCRIPTING.md](docs/SCRIPTING.md): scripting in Lua, C# and C++
+* [docs/UI.md](docs/UI.md): game UI and the UI Designer
 * [docs/DECISIONS.md](docs/DECISIONS.md): decisions and their reasons
 * [docs/ROADMAP.md](docs/ROADMAP.md): milestones M1–M6
 * [docs/STYLE.md](docs/STYLE.md): code style · [docs/design/STYLE.md](docs/design/STYLE.md): UI style guide
