@@ -62,15 +62,20 @@ const char* levelName(LogLevel l) {
     return "info";
 }
 
-// Every log entry of the run, stamped with the simulated time.
+// Every log entry of the run, stamped with the simulated time. A message repeated in a row is one item with a
+// count (a script printing every frame would otherwise fill the report).
 class Capture final : public LogSink {
 public:
     explicit Capture(const double& now) : m_now(now) {}
-    void write(const LogEntry& entry) override { m_entries.push_back({m_now, entry}); }
     struct Item {
-        double time;
+        double time; // the first time
         LogEntry entry;
+        u64 count = 1;
     };
+    void write(const LogEntry& entry) override {
+        if (!m_entries.empty() && sameMessage(m_entries.back().entry, entry)) ++m_entries.back().count;
+        else m_entries.push_back({m_now, entry});
+    }
     const std::vector<Item>& entries() const { return m_entries; }
 
 private:
@@ -251,11 +256,12 @@ int runHeadless(const HeadlessOptions& options) {
     std::string logJson;
     for (const Capture::Item& item : capture->entries()) {
         const LogEntry& e = item.entry;
-        errors += e.level == LogLevel::Error;
-        warnings += e.level == LogLevel::Warn;
+        errors += e.level == LogLevel::Error ? item.count : 0;
+        warnings += e.level == LogLevel::Warn ? item.count : 0;
         if (!logJson.empty()) logJson += ",\n";
         logJson += std::format("    {{\"time\": {:.4f}, \"level\": \"{}\", \"message\": {}", item.time, levelName(e.level),
                                jsonString(e.message));
+        if (item.count > 1) logJson += std::format(", \"count\": {}", item.count);
         if (e.diagnostic) {
             const Diagnostic& d = *e.diagnostic;
             logJson += std::format(", \"diagnostic\": {{\"file\": {}, \"line\": {}, \"column\": {}, \"severity\": \"{}\", "

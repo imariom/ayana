@@ -85,6 +85,52 @@ TEST_CASE("logger respects the minimum level") {
     CHECK(out[0].message == "kept");
 }
 
+TEST_CASE("a collapsing ring counts a message repeated in a row on one entry") {
+    LogRingBuffer ring(4, true);
+    ring.write(makeEntry(1, LogLevel::Info, "started"));
+    for (u64 i = 2; i <= 5001; ++i) ring.write(makeEntry(i, LogLevel::Info, "tick"));
+    std::vector<LogEntry> out;
+    CHECK(ring.copySince(0, out) == 5001);
+    REQUIRE(out.size() == 2); // 5000 repeats took one place: nothing was pushed out
+    CHECK(out[0].message == "started");
+    CHECK(out[0].repeats == 1);
+    CHECK(out[1].repeats == 5000);
+    CHECK(out[1].first == 2);
+    CHECK(out[1].sequence == 5001);
+
+    // A reader that had seen it gets the same entry again, counted further.
+    out.clear();
+    ring.write(makeEntry(5002, LogLevel::Info, "tick"));
+    ring.copySince(5001, out);
+    REQUIRE(out.size() == 1);
+    CHECK(out[0].first == 2);
+    CHECK(out[0].repeats == 5001);
+
+    // Only back to back, and only the same level and place.
+    ring.write(makeEntry(5003, LogLevel::Warn, "tick"));
+    LogEntry located = makeEntry(5004, LogLevel::Warn, "tick");
+    located.diagnostic = Diagnostic{"a.lua", 3, 0, DiagnosticSeverity::Warning, {}, "tick"};
+    ring.write(located);
+    ring.write(makeEntry(5005, LogLevel::Info, "tick"));
+    out.clear();
+    ring.copySince(0, out);
+    REQUIRE(out.size() == 4);
+    CHECK(out.back().repeats == 1);
+    // After endRepeats (the Console was cleared) the count starts again.
+    ring.endRepeats();
+    ring.write(makeEntry(5006, LogLevel::Info, "tick"));
+    out.clear();
+    ring.copySince(5005, out);
+    REQUIRE(out.size() == 1);
+    CHECK(out[0].repeats == 1);
+    CHECK(out[0].first == 5006);
+
+    LogRingBuffer plain(8);
+    plain.write(makeEntry(1, LogLevel::Info, "same"));
+    plain.write(makeEntry(2, LogLevel::Info, "same"));
+    CHECK(plain.size() == 2);
+}
+
 TEST_CASE("logger is thread-safe and sequence numbers are unique") {
     LogRingBuffer& ring = Logger::get().ring();
     std::vector<LogEntry> tmp;

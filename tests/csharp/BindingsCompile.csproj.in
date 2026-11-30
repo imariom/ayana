@@ -12,5 +12,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="@AYANA_BINDINGS_DIR@/csharp/Ayana.Engine.g.cs" />
+    <!-- The one hand-written type the generated wrappers use. -->
+    <Compile Include="@PROJECT_SOURCE_DIR@/managed/Ayana.Engine/Utf8Text.cs" />
   </ItemGroup>
 </Project>

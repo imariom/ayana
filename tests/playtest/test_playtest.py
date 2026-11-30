@@ -77,6 +77,22 @@ class PlaytestTests(unittest.TestCase):
             self.assertEqual(located[0]["file"], "Scripts/coin.lua")
             self.assertEqual(located[0]["line"], lines - 1)
 
+    def test_repeated_messages_are_counted_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = os.path.join(tmp, "Chatty")
+            shutil.copytree(SANDBOX, project, ignore=shutil.ignore_patterns("Library"))
+            # The HUD is one object: 100 identical lines a frame from it.
+            with open(os.path.join(project, "Assets", "Scripts", "hud.lua"), "w", encoding="utf-8") as f:
+                f.write("function on_update(self)\n  for i = 1, 100 do warn('chatter') end\nend\n")
+            report = os.path.join(tmp, "report.json")
+            code, _, _ = play("--max-seconds", "1", "--report-file", report, project=project)
+            with open(report, encoding="utf-8") as f:
+                r = json.load(f)
+            chatter = [e for e in r["log"] if "chatter" in e["message"]]
+            self.assertEqual((code, r["warnings"]), (0, 6000))  # every one is still counted
+            self.assertLess(len(chatter), 10)
+            self.assertEqual(sum(e.get("count", 1) for e in chatter), 6000)
+
     def test_bad_options(self):
         self.assertEqual(play("--hold", "nokey@1")[0], 2)
         self.assertEqual(play("--max-seconds", "0")[0], 2)

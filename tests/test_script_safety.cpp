@@ -156,3 +156,113 @@ TEST_CASE("scripts: spawns that never end stop with an error") {
     CHECK(run("function on_start(self) for i = 1, 2 do pcall(scene.spawn, scene.find('Template')) end "
               "scene.spawn(scene.find('Template')) end") < 3000);
 }
+
+// S12: nothing stopped a script from taking all the machine's memory.
+TEST_CASE("scripts: Lua memory is capped; the script that needs more is paused and its memory freed") {
+    registerReflection();
+    std::map<std::string, std::string> files{
+        {"hog.lua", "kept = {} function on_update() for i = 1, 1000 do kept[#kept + 1] = string.rep('x', 1048576) .. #kept end end"},
+        {"neighbour.lua", "frames = 0 function on_update(self) frames = frames + 1 local t = {} for i = 1, 100 do t[i] = tostring(i) end end"},
+        {"giant.lua", "local s = string.rep('x', 400000000)"},
+    };
+    Scene s;
+    const EntityId hog = s.create("Hog"), neighbour = s.create("Neighbour");
+    addScript(s, hog, ScriptLanguage::Lua, "hog.lua");
+    addScript(s, neighbour, ScriptLanguage::Lua, "neighbour.lua");
+    addScript(s, s.create("Giant"), ScriptLanguage::Lua, "giant.lua");
+    scripting::ScriptSystem lua;
+    lua.setLuaMemoryLimit(32u << 20);
+    Warnings warnings;
+    lua.init(s, nullptr, nullptr, [&files](const std::string& path) -> std::optional<std::string> { return files.at(path); });
+    lua.startScripts(); // one allocation far over the limit, while a file loads
+    CHECK(warnings.mention("out of memory: Lua scripts may use 32 MB"));
+    CHECK(warnings.mention("giant.lua is paused"));
+    for (int i = 0; i < 5; ++i) lua.update(1.0f / 60.0f);
+    CHECK(warnings.mention("hog.lua is paused"));
+    CHECK(lua.luaMemory() < (8u << 20)); // freed
+    CHECK(lua.scriptVariableJson(neighbour, "frames").text == "5"); // the others never noticed
+    CHECK_FALSE(warnings.mention("neighbour.lua is paused"));
+    CHECK(lua.execute("scene.find('Hog'):script('hog')").text == "nil");
+
+    // The Console runs into the same limit, and carries on.
+    const auto r = lua.execute("local t = {} while true do t[#t + 1] = string.rep('y', 1048576) .. #t end");
+    CHECK_FALSE(r.ok);
+    CHECK(r.text.find("out of memory") != std::string::npos);
+    CHECK(lua.execute("1 + 1").text == "2");
+    CHECK(lua.luaMemory() < (8u << 20));
+
+    // Fix the file: the script starts again from nothing.
+    files["hog.lua"] = "function on_enable(self) self.tag = 'enabled' end function on_start(self) self.tag = self.tag .. ' started' end";
+    CHECK(lua.reload("hog.lua").ok());
+    CHECK(s.info(hog).tag == "enabled started");
+    lua.update(1.0f / 60.0f);
+    CHECK(lua.scriptVariableJson(neighbour, "frames").text == "6");
+}
+
+TEST_CASE("scripts: running out of memory inside a spawn doesn't take the engine down") {
+    registerReflection();
+    Scene s;
+    const EntityId templ = s.create("Template");
+    s.info(templ).active = false;
+    addScript(s, templ, ScriptLanguage::Lua, "heavy.lua");
+    addScript(s, s.create("Spawner"), ScriptLanguage::Lua, "spawner.lua");
+    scripting::ScriptSystem lua;
+    lua.setLuaMemoryLimit(8u << 20);
+    Warnings warnings;
+    lua.init(s, nullptr, nullptr, [](const std::string& path) -> std::optional<std::string> {
+        if (path == "heavy.lua")
+            return "held = {} function on_start() for i = 1, 3 do held[#held + 1] = string.rep('z', 1048576) .. i end end";
+        return "function on_update() scene.spawn(scene.find('Template')) end";
+    });
+    lua.startScripts();
+    // Each copy keeps 3 MB: the third runs out in the middle of its spawn, and the ones after it find room.
+    for (int i = 0; i < 20; ++i) lua.update(1.0f / 60.0f);
+    CHECK(warnings.mention("out of memory"));
+    CHECK(lua.execute("1 + 1").text == "2");
+    CHECK(lua.luaMemory() <= (9u << 20));
+}
+
+// S12: game.restart() as a game starts restarted it every frame, for ever, without a word.
+TEST_CASE("scripts: a restart loop stops with an error; restarts that play a while are fine") {
+    registerReflection();
+    const auto run = [](const char* source, int frames) {
+        Scene s;
+        addScript(s, s.create("Game"), ScriptLanguage::Lua, "game.lua");
+        const Scene initial = s;
+        scripting::ScriptSystem lua;
+        PhysicsSystem2D physics;
+        bool restart = false;
+        int restarts = 0;
+        auto ring = std::make_shared<LogRingBuffer>(4096);
+        Logger::get().addSink(ring);
+        const auto start = [&] {
+            physics.start(s);
+            lua.init(s, &physics, nullptr, [source](const std::string&) -> std::optional<std::string> { return source; });
+            lua.setRestartHandler([&restart] { restart = true; });
+            lua.startScripts();
+        };
+        start();
+        for (int i = 0; i < frames; ++i) {
+            lua.runFrame(1.0f / 60.0f, physics);
+            if (!restart) continue;
+            restart = false;
+            ++restarts;
+            lua.shutdown();
+            physics.stop(s);
+            s = initial;
+            start();
+        }
+        std::vector<LogEntry> entries;
+        ring->copySince(0, entries);
+        Logger::get().removeSink(ring.get());
+        int errors = 0;
+        for (const LogEntry& e : entries)
+            errors += e.level == LogLevel::Error && e.message.find("game.restart()") != std::string::npos;
+        return std::pair{restarts, errors};
+    };
+    CHECK(run("function on_start() game.restart() end", 100) == std::pair{10, 1});
+    CHECK(run("function on_update() game.restart() end", 100) == std::pair{10, 1});
+    // Every half second, twenty times: a game that restarts, not a loop.
+    CHECK(run("local n = 0 function on_update() n = n + 1 if n == 30 then game.restart() end end", 610) ==
+          std::pair{20, 0});
+}

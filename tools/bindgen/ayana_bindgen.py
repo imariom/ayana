@@ -744,13 +744,13 @@ def cs_body(model: Model, f: dict, args: List[str], self_entity: bool) -> List[s
         else:
             native_args.append(cs_in(t, p["name"]))
     lines = []
-    for p in pins:
-        lines.append(f"var __{p['name']}Bytes = Encoding.UTF8.GetBytes({p['name']});")
+    for p in pins:  # Utf8Text.cs: no garbage per call
+        lines.append(f"using var __{p['name']}Text = new Utf8Text({p['name']}, stackalloc byte[Utf8Text.StackBytes]);")
     indent = ""
     for p in pins:
-        lines.append(f"{indent}fixed (byte* __{p['name']}Ptr = __{p['name']}Bytes) {{")
+        lines.append(f"{indent}fixed (byte* __{p['name']}Ptr = __{p['name']}Text.Bytes) {{")
         indent += "    "
-        lines.append(f"{indent}var __{p['name']} = new AyanaString(__{p['name']}Ptr, (nuint)__{p['name']}Bytes.Length);")
+        lines.append(f"{indent}var __{p['name']} = new AyanaString(__{p['name']}Ptr, (nuint)__{p['name']}Text.Bytes.Length);")
     for o in opt_locals:
         lines.append(indent + o)
     r = f["returns"]
@@ -928,9 +928,9 @@ def gen_csharp(model: Model) -> str:
             if not fl["attributes"].get("ReadOnly"):
                 if ft["kind"] == "string":
                     L.append("        set {")
-                    L.append("            var bytes = Encoding.UTF8.GetBytes(value);")
-                    L.append("            fixed (byte* p = bytes) {")
-                    L.append(f"                Api.Table->{t['name']}_set_{fl['name']}(Api.Context, Entity, new AyanaString(p, (nuint)bytes.Length));")
+                    L.append("            using var text = new Utf8Text(value, stackalloc byte[Utf8Text.StackBytes]);")
+                    L.append("            fixed (byte* p = text.Bytes) {")
+                    L.append(f"                Api.Table->{t['name']}_set_{fl['name']}(Api.Context, Entity, new AyanaString(p, (nuint)text.Bytes.Length));")
                     L.append("            }")
                     L.append("            Api.CheckError();")
                     L.append("        }")

@@ -288,7 +288,7 @@ end
 * Objects with an **Audio Source** component (clip, volume, pitch, loop, play on start) start playing
   when Play starts if "Play on Start" is set; destroying the object stops its sound.
 
-## When something goes wrong (D-092)
+## When something goes wrong (D-092, D-098)
 
 * **A script error** is reported once with its file and line, and that script pauses (Lua: until its file
   changes; C#: until the scripts are rebuilt). The game carries on.
@@ -305,6 +305,15 @@ end
   playtests; count `dt` instead.
 * **Other threads** (`Task.Run`, `new Thread`) can compute, but can't call the engine: that raises an error. An
   unhandled exception on a thread you start yourself still ends the process.
+* **Lua memory** is capped at 512 MB for all Lua scripts together. The script that needs more gets an "out of
+  memory" error, is paused, and what it held is freed; the others carry on. Fixing its file starts it afresh.
+  Values it left somewhere shared (`game.state`) stay. C# and C++ memory isn't capped.
+* **A restart loop:** if `game.restart()` is called as the game starts (in `on_start`, or the first updates) more
+  than 10 times in a row, it's ignored from then on and an error says so. Restarting after the game has played,
+  as often as you like, is fine.
+* **Repeated messages:** the same message again and again in a row is one Console row with a count, so a message
+  printed every frame doesn't push the others out. In a headless report it's one entry with a `count`; `errors`
+  and `warnings` still count each one. The terminal shows every line.
 * **Constructors:** if a script's constructor or static constructor throws, the error points at that line and the
   object runs without the script.
 * **What can't be caught:** an endless loop or endless recursion in C# freezes or ends the process, and so can a

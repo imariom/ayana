@@ -2087,3 +2087,20 @@ editor limits what they cost.
 * **C# hot reload** now carries fields that refer to a script: they point at its new object. Without this, a
   `GetScript` result cached in `OnStart` (which a reload doesn't run again) would silently turn null. Collections
   of scripts aren't carried. **C++** pointers can't be carried, so the guide says not to keep them.
+
+## D-098 Garbage-free text and limits (2026-11-30, approved with the scripting design; polish 2.7: S11, S12)
+
+* **Text from C#** is encoded into a 256-byte stack buffer, or a pooled one for longer strings. The scheduler's
+  calls into C# make no closures either (D-096 had added one per call, and `GameThread` had one per frame). A
+  test measures zero bytes, both for the calls and for a whole frame of C# scripts. Text the engine **returns**
+  (`Name`, `Tag`) is a new C# string each time: that can't be avoided.
+* **Lua memory: 512 MB for all scripts**, enforced by the VM's allocator **only while script code runs**. Refused
+  during the engine's own Lua work, an allocation would abort the process. The script that hits the limit loses
+  its environment at the end of the phase (freeing it mid-call could free a running thread). Until then the
+  others get a sixteenth more, so they aren't failed for its sake.
+* **Restart loops:** a restart requested within a run's first two updates counts; the eleventh in a row is
+  refused, and so is any later one in that run. Counting only quick restarts leaves "retry" and "next level"
+  restarts alone, however many there are.
+* **Repeats collapse only back to back**, so the order of messages never changes. The cost: two messages that
+  alternate don't collapse. It's done in the Console's ring buffer and the headless report; the terminal keeps
+  every line.

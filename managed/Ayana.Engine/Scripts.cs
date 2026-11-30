@@ -4,7 +4,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using System.Text;
 
 namespace Ayana;
 
@@ -47,10 +46,10 @@ public readonly unsafe partial struct Entity
     /// object is activated). Null if it couldn't be created.</summary>
     public T? AddScript<T>() where T : Behaviour
     {
-        byte[] name = Encoding.UTF8.GetBytes(typeof(T).Name);
+        using var name = new Utf8Text(typeof(T).Name, stackalloc byte[Utf8Text.StackBytes]);
         long handle;
-        fixed (byte* p = name)
-            handle = Api.Table->entity_add_script(Api.Context, this, CSharpScripts, new AyanaString(p, (nuint)name.Length));
+        fixed (byte* p = name.Bytes)
+            handle = Api.Table->entity_add_script(Api.Context, this, CSharpScripts, new AyanaString(p, (nuint)name.Bytes.Length));
         Api.CheckError();
         return handle != 0 ? ScriptObjects.Find((ulong)handle) as T : null;
     }

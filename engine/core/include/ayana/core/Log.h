@@ -24,7 +24,14 @@ struct LogEntry {
     std::chrono::system_clock::time_point time;
     std::string message;
     std::optional<Diagnostic> diagnostic; // set for located errors (Console rows open the file)
+    // Where a ring buffer collapses repeats (D-098): how many times in a row, and the first one's sequence
+    // (it stays while `sequence` and `time` follow the latest).
+    u64 first = 0;
+    u32 repeats = 1;
 };
+
+// The same message again: level, text and location.
+bool sameMessage(const LogEntry& a, const LogEntry& b);
 
 // Receives every log entry. Implementations must be thread-safe or rely on
 // the logger's lock (sinks are always called with the logger lock held).
@@ -37,7 +44,12 @@ public:
 // Fixed-capacity ring of recent log entries. The editor Console reads it.
 class LogRingBuffer final : public LogSink {
 public:
-    explicit LogRingBuffer(usize capacity);
+    // `collapseRepeats`: a message that repeats the newest entry is counted on it (repeats) instead of added,
+    // so a message printed every frame doesn't push everything else out. The entry takes the new sequence, so
+    // copySince returns it again.
+    explicit LogRingBuffer(usize capacity, bool collapseRepeats = false);
+    // The next message starts a new entry, even if it repeats the newest.
+    void endRepeats();
 
     void write(const LogEntry& entry) override;
 
@@ -53,6 +65,8 @@ public:
 private:
     mutable std::mutex m_mutex;
     std::vector<LogEntry> m_entries;
+    bool m_collapse = false;
+    bool m_open = false; // the newest entry may still be counted on
     usize m_head = 0;  // next write position
     usize m_count = 0; // number of valid entries
 };
@@ -74,7 +88,7 @@ public:
     void setMinLevel(LogLevel level) { m_minLevel = level; }
     LogLevel minLevel() const { return m_minLevel; }
 
-    // The ring buffer installed by default (2048 entries).
+    // The ring buffer installed by default (2048 entries, repeats collapsed).
     LogRingBuffer& ring() { return *m_ring; }
 
     void write(LogLevel level, std::string message, std::optional<Diagnostic> diagnostic = std::nullopt);

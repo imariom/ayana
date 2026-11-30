@@ -108,14 +108,23 @@ ConsolePanel::ConsolePanel() : Panel("Console", "Console", icons::kTerminal) {}
 
 
 void ConsolePanel::pullNewEntries() {
-    const usize before = m_entries.size();
-    m_lastSequence = Logger::get().ring().copySince(m_lastSequence, m_entries);
+    std::vector<LogEntry> fresh;
+    m_lastSequence = Logger::get().ring().copySince(m_lastSequence, fresh);
+    if (fresh.empty()) return;
+    for (LogEntry& e : fresh) {
+        // A repeat counted on a row that is here already: it replaces that row.
+        if (!m_entries.empty() && m_entries.back().first == e.first) m_entries.back() = std::move(e);
+        else m_entries.push_back(std::move(e));
+    }
     constexpr usize kMax = 4096;
     if (m_entries.size() > kMax) m_entries.erase(m_entries.begin(), m_entries.begin() + static_cast<long>(m_entries.size() - kMax));
-    if (m_entries.size() != before) m_scrollToBottom = true;
+    m_scrollToBottom = true;
 }
 
-void ConsolePanel::clear() { m_entries.clear(); }
+void ConsolePanel::clear() {
+    m_entries.clear();
+    Logger::get().ring().endRepeats(); // a message that goes on repeating starts a new row, counted from here
+}
 
 void ConsolePanel::execute(EditorContext& ctx, const std::string& cmd) {
     log::info("> {}", cmd);
@@ -153,9 +162,8 @@ void ConsolePanel::draw(EditorContext& ctx) {
 
     int errors = 0, warnings = 0, infos = 0;
     for (const LogEntry& e : m_entries) {
-        if (e.level == LogLevel::Error) ++errors;
-        else if (e.level == LogLevel::Warn) ++warnings;
-        else ++infos;
+        int& count = e.level == LogLevel::Error ? errors : e.level == LogLevel::Warn ? warnings : infos;
+        count += static_cast<int>(std::min<u32>(e.repeats, 1000000));
     }
 
     // --- Filter pills + Clear: one compact row (D-075) ---
@@ -195,7 +203,7 @@ void ConsolePanel::draw(EditorContext& ctx) {
         const bool link = e.diagnostic.has_value() && !e.diagnostic->file.empty();
         bool hovered = false;
         if (link) {
-            ImGui::PushID(static_cast<int>(e.sequence));
+            ImGui::PushID(static_cast<int>(e.first)); // stays while the row counts repeats
             if (ImGui::InvisibleButton("##row", {w, rowH}) && ctx.openDiagnostic) ctx.openDiagnostic(*e.diagnostic);
             hovered = ImGui::IsItemHovered();
             ImGui::PopID();
@@ -234,6 +242,16 @@ void ConsolePanel::draw(EditorContext& ctx) {
         const ImVec2 tss = ui::textSize(mono, fs, ts);
         const float msgX = p.x + 22.0f + ui::textSize(mono, fs, "ERROR").x + 10.0f;
         float msgMax = p.x + w - tss.x - 16.0f;
+        if (e.repeats > 1) { // a pill with the count, before the time
+            const std::string count = std::to_string(e.repeats);
+            const ImVec2 cs = ui::textSize(mono, fs, count);
+            const float pillW = std::max(cs.x + 10.0f, rowH);
+            const ImVec2 at{msgMax + 8.0f - pillW, p.y + 1.0f};
+            dl->AddRectFilled(at, {at.x + pillW, p.y + rowH - 1.0f}, c.bgBadge.u32(), (rowH - 2.0f) * 0.5f);
+            ui::drawText(dl, mono, fs, {IM_ROUND(at.x + (pillW - cs.x) * 0.5f), IM_ROUND(cy - cs.y * 0.5f)},
+                         c.textSecondary.u32(), count);
+            msgMax = at.x - 10.0f;
+        }
         if (link) {
             // The location, right-aligned before the time: muted, accent and underlined on hover.
             const std::string loc = locationLabel(*e.diagnostic);

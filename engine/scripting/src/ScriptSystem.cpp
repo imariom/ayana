@@ -22,6 +22,7 @@
 #include <format>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace ayana::scripting {
@@ -58,6 +59,7 @@ struct Instance {
     bool started = false;
     bool wasOn = false;  // at some point: only then is there an on_destroy
     bool failed = false; // paused after an error until the file changes
+    bool outOfMemory = false; // it hit the memory limit: its thread goes at the end of the phase
     bool isLua() const { return language == scene::ScriptLanguage::Lua; }
 };
 
@@ -65,9 +67,47 @@ struct EntityRef {
     EntityId id;
 };
 
+// The Lua heap, shared by every script (D-098). The limit applies only while script code runs: refused there,
+// an allocation is a script error; refused anywhere else, it would take the process down.
+struct LuaHeap {
+    usize used = 0;
+    usize limit = ScriptSystem::kLuaMemoryLimit;
+    bool enforce = false;
+    // After a script hits the limit, until its memory is freed: room for the other scripts to go on.
+    bool freeing = false;
+
+    usize allowed() const { return freeing ? limit + limit / 16 : limit; }
+
+    static void* allocate(void* userData, void* block, size_t oldSize, size_t newSize) {
+        LuaHeap& heap = *static_cast<LuaHeap*>(userData);
+        if (newSize == 0) {
+            std::free(block);
+            heap.used -= oldSize;
+            return nullptr;
+        }
+        if (heap.enforce && newSize > oldSize && heap.used - oldSize + newSize > heap.allowed()) return nullptr;
+        void* out = std::realloc(block, newSize);
+        if (out) heap.used = heap.used - oldSize + newSize;
+        return out;
+    }
+
+    // For the engine's own Lua allocations inside a script's call (a spawn that makes a thread, ...).
+    struct Unlimited {
+        LuaHeap& heap;
+        bool saved;
+        explicit Unlimited(LuaHeap& h) : heap(h), saved(h.enforce) { heap.enforce = false; }
+        ~Unlimited() { heap.enforce = saved; }
+        Unlimited(const Unlimited&) = delete;
+        Unlimited& operator=(const Unlimited&) = delete;
+    };
+};
+
 } // namespace
 
 struct ScriptSystem::Impl final : api::Host {
+    LuaHeap heap;
+    bool lastCallOutOfMemory = false;
+    bool collectMemory = false; // a call ran out: free what can be freed at the end of the phase
     lua_State* L = nullptr;
     api::Context ctx; // what the script API acts on (Api.h)
     std::vector<Backend*> backends; // C# (D-057), C++ modules (D-060)
@@ -92,6 +132,8 @@ struct ScriptSystem::Impl final : api::Host {
     double deadline = 0.0; // lua_clock() limit for the running call (0 = none)
     std::function<void()> restartHandler;
     bool restartRequested = false;
+    int updates = 0;             // since init: how long this run has played
+    bool restartRefused = false; // a restart loop: no more restarts this run
 
     // --- api::Host ---------------------------------------------------------------------
     EntityId spawn(EntityId templ, std::optional<math::vec3> position) override { return spawnCopy(templ, position); }
@@ -122,12 +164,19 @@ struct ScriptSystem::Impl final : api::Host {
     bool protectedCall(lua_State* T, int nargs, int nresults, std::string* error = nullptr) {
         const double saved = deadline;
         deadline = lua_clock() + kCallBudgetSeconds;
+        const bool enforced = std::exchange(heap.enforce, true);
         const int status = lua_pcall(T, nargs, nresults, 0);
+        heap.enforce = enforced;
         deadline = saved;
+        lastCallOutOfMemory = status == LUA_ERRMEM;
         if (status == LUA_OK) return true;
         const char* msg = lua_tostring(T, -1);
-        const std::string text = msg ? msg : "unknown error";
+        std::string text = msg ? msg : "unknown error";
         lua_pop(T, 1);
+        if (lastCallOutOfMemory) {
+            text = std::format("out of memory: Lua scripts may use {} MB between them", heap.limit >> 20);
+            heap.freeing = collectMemory = true;
+        }
         if (error) *error = text;
         else reportError(text);
         return false;
@@ -156,14 +205,42 @@ struct ScriptSystem::Impl final : api::Host {
             return false;
         }
         if (!protectedCall(inst.thread, 0, 0)) {
-            inst.failed = true;
-            log::warn("{} is paused until the file changes", inst.source);
+            pause(inst);
             return false;
         }
         inst.loaded = true;
         inst.failed = false;
         applyPropertyOverrides(inst);
         return true;
+    }
+
+    // After an error in the script's own code.
+    void pause(Instance& inst) {
+        inst.failed = true;
+        if (lastCallOutOfMemory) inst.outOfMemory = true;
+        log::warn("{} is paused until the file changes", inst.source);
+    }
+
+    void makeThread(Instance& inst) {
+        const LuaHeap::Unlimited unlimited(heap);
+        inst.thread = lua_newthread(L);
+        inst.threadRef = lua_ref(L, -1);
+        lua_pop(L, 1);
+        luaL_sandboxthread(inst.thread); // own globals, falling back to the read-only engine globals
+    }
+
+    // Frees what a script that ran out of memory held. Only between calls: its thread must not be running.
+    void freeMemory() {
+        if (!collectMemory) return;
+        collectMemory = false;
+        for (const std::unique_ptr<Instance>& inst : instances)
+            if (inst->outOfMemory && !inst->gone) {
+                inst->outOfMemory = false;
+                releaseInstance(*inst);
+                inst->loaded = inst->started = inst->wasOn = false; // a fixed file starts afresh
+            }
+        lua_gc(L, LUA_GCCOLLECT, 0);
+        heap.freeing = false;
     }
 
     // The entry an instance stands for, or null once it is off its object's list.
@@ -211,10 +288,7 @@ struct ScriptSystem::Impl final : api::Host {
         instances.push_back(std::move(owned));
         byEntity[entity.bits()].push_back(&inst);
         if (inst.isLua()) {
-            inst.thread = lua_newthread(L);
-            inst.threadRef = lua_ref(L, -1);
-            lua_pop(L, 1);
-            luaL_sandboxthread(inst.thread); // own globals, falling back to the read-only engine globals
+            makeThread(inst);
             inst.created = true;
             loadInstance(inst);
         } else {
@@ -274,12 +348,12 @@ struct ScriptSystem::Impl final : api::Host {
             lua_pop(T, 1);
             return;
         }
-        pushEntity(T, inst.entity);
-        pushArgs(T);
-        if (!protectedCall(T, 1 + nargs, 0)) {
-            inst.failed = true;
-            log::warn("{} is paused until the file changes", inst.source);
+        {
+            const LuaHeap::Unlimited unlimited(heap);
+            pushEntity(T, inst.entity);
+            pushArgs(T);
         }
+        if (!protectedCall(T, 1 + nargs, 0)) pause(inst);
     }
     void call(Instance& inst, const char* fn) {
         call(inst, fn, 0, [](lua_State*) {});
@@ -443,6 +517,7 @@ struct ScriptSystem::Impl final : api::Host {
             (entry->language != scene::ScriptLanguage::Lua && !backendFor(entry->language)))
             return nullptr;
         const scene::ScriptEntry copy = *entry;
+        const LuaHeap::Unlimited unlimited(heap);
         return &createInstance(e, copy, nextOrder++);
     }
 
@@ -471,6 +546,7 @@ struct ScriptSystem::Impl final : api::Host {
 
     // Like spawn, the new script is made, enabled and started at once.
     u64 addScript(EntityId e, scene::ScriptLanguage language, std::string_view source) override {
+        const LuaHeap::Unlimited unlimited(heap);
         if (source.empty()) {
             ctx.fail("add_script: no script named");
             return 0;
@@ -570,6 +646,7 @@ struct ScriptSystem::Impl final : api::Host {
     };
 
     EntityId spawnCopy(EntityId templ, std::optional<math::vec3> position) {
+        const LuaHeap::Unlimited unlimited(heap);
         if (!scene->exists(templ)) return kNoEntity;
         if (!mayNest("spawn", "spawns",
                      "Is a script that spawns when it starts spawning an object whose script spawns again?"))
@@ -642,6 +719,7 @@ struct ScriptSystem::Impl final : api::Host {
             }
         }
         forgetReleased();
+        freeMemory();
         flushing = false;
     }
 
@@ -1140,7 +1218,8 @@ void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, co
     m->ctx.audio = audio;
     m->ctx.host = m.get();
     m->ctx.startTime = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    lua_State* L = m->L = luaL_newstate();
+    m->heap.limit = m_luaMemoryLimit;
+    lua_State* L = m->L = lua_newstate(&LuaHeap::allocate, &m->heap);
     lua_callbacks(L)->userdata = m.get();
     lua_callbacks(L)->interrupt = interrupt;
     luaL_openlibs(L);
@@ -1233,6 +1312,7 @@ void ScriptSystem::startPending() {
 void ScriptSystem::update(float dt) {
     if (!initialized()) return;
     m->nestedSpawns = 0;
+    ++m->updates;
     sync();
     for (Backend* b : std::vector<Backend*>(m->backends)) b->beginUpdate();
     m->run(m->existing(), Backend::Phase::Update, dt);
@@ -1287,9 +1367,18 @@ ScriptSystem::ReloadResult ScriptSystem::reload(const std::string& path) {
     for (Instance* inst : m->existing()) {
         if (inst->gone || !inst->isLua() || inst->source != path) continue;
         ++result.instances;
-        // Re-running the file redefines the callbacks; the instance's globals stay.
-        if (m->loadInstance(*inst) && !inst->started) m->run({inst}, Backend::Phase::Start, 0.0f);
+        // Re-running the file redefines the callbacks; the instance's globals stay. (One that ran out of
+        // memory has no globals left: it starts afresh.)
+        const bool afresh = !inst->thread;
+        if (afresh) m->makeThread(*inst);
+        if (!m->loadInstance(*inst)) continue;
+        if (afresh && inst->on) {
+            inst->wasOn = true;
+            m->call(*inst, "on_enable");
+        }
+        if (!inst->started) m->run({inst}, Backend::Phase::Start, 0.0f);
     }
+    m->flushDestroyed();
     m->collect = nullptr;
     if (result.instances) {
         if (result.ok()) log::info("Reloaded {}", path);
@@ -1327,6 +1416,18 @@ void ScriptSystem::setRestartHandler(std::function<void()> handler) {
 void ScriptSystem::processRequests() {
     if (!m || !m->restartRequested) return;
     m->restartRequested = false;
+    if (m->restartRefused) return;
+    // A restart asked for before the game has played a moment, run after run, is a loop: it would restart
+    // every frame for ever. m_quickRestarts outlives the runs.
+    m_quickRestarts = m->updates <= 2 ? m_quickRestarts + 1 : 0;
+    if (m_quickRestarts > kMaxQuickRestarts) {
+        m_quickRestarts = 0;
+        m->restartRefused = true;
+        log::error("game.restart() was called as the game started, {} times in a row: ignored from now on. Look "
+                   "for a restart in on_start or on_update that nothing stops.",
+                   kMaxQuickRestarts + 1);
+        return;
+    }
     if (m->restartHandler) m->restartHandler(); // may shut this system down: nothing after this line
 }
 
@@ -1343,7 +1444,11 @@ ScriptSystem::Result ScriptSystem::execute(std::string_view source) {
     const int top = lua_gettop(T);
     if (!Impl::loadChunk(T, "=console", expr, error) && !Impl::loadChunk(T, "=console", source, error))
         return {false, error};
-    if (!m->protectedCall(T, 0, LUA_MULTRET, &error)) return {false, error};
+    if (!m->protectedCall(T, 0, LUA_MULTRET, &error)) {
+        lua_settop(T, top);
+        m->flushDestroyed();
+        return {false, error};
+    }
     std::string text;
     const int n = lua_gettop(T) - top;
     for (int i = 1; i <= n; ++i) {
@@ -1357,6 +1462,13 @@ ScriptSystem::Result ScriptSystem::execute(std::string_view source) {
     m->flushDestroyed();
     return {true, text};
 }
+
+void ScriptSystem::setLuaMemoryLimit(usize bytes) {
+    m_luaMemoryLimit = bytes;
+    if (m) m->heap.limit = bytes;
+}
+
+usize ScriptSystem::luaMemory() const { return m ? m->heap.used : 0; }
 
 usize ScriptSystem::instanceCount() const {
     if (!m) return 0;

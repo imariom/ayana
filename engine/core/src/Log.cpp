@@ -30,11 +30,33 @@ const char* toString(LogLevel level) {
 
 // --- LogRingBuffer ---------------------------------------------------------
 
-LogRingBuffer::LogRingBuffer(usize capacity) : m_entries(capacity > 0 ? capacity : 1) {}
+bool sameMessage(const LogEntry& a, const LogEntry& b) {
+    return a.level == b.level && a.message == b.message && a.diagnostic == b.diagnostic;
+}
+
+LogRingBuffer::LogRingBuffer(usize capacity, bool collapseRepeats)
+    : m_entries(capacity > 0 ? capacity : 1), m_collapse(collapseRepeats) {}
+
+void LogRingBuffer::endRepeats() {
+    std::scoped_lock lock(m_mutex);
+    m_open = false;
+}
 
 void LogRingBuffer::write(const LogEntry& entry) {
     std::scoped_lock lock(m_mutex);
+    if (m_collapse && m_open && m_count) {
+        LogEntry& newest = m_entries[(m_head + m_entries.size() - 1) % m_entries.size()];
+        if (sameMessage(newest, entry)) {
+            newest.sequence = entry.sequence;
+            newest.time = entry.time;
+            ++newest.repeats;
+            return;
+        }
+    }
+    m_open = true;
     m_entries[m_head] = entry;
+    m_entries[m_head].first = entry.sequence;
+    m_entries[m_head].repeats = 1;
     m_head = (m_head + 1) % m_entries.size();
     m_count = std::min(m_count + 1, m_entries.size());
 }
@@ -63,6 +85,7 @@ void LogRingBuffer::clear() {
     std::scoped_lock lock(m_mutex);
     m_head = 0;
     m_count = 0;
+    m_open = false;
 }
 
 // --- ConsoleLogSink ----------------------------------------------------------
@@ -101,7 +124,7 @@ void ConsoleLogSink::write(const LogEntry& entry) {
 
 // --- Logger ----------------------------------------------------------------
 
-Logger::Logger() : m_ring(std::make_shared<LogRingBuffer>(2048)) {
+Logger::Logger() : m_ring(std::make_shared<LogRingBuffer>(2048, true)) {
     m_sinks.push_back(m_ring);
     m_sinks.push_back(std::make_shared<ConsoleLogSink>());
 }

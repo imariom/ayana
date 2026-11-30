@@ -3,8 +3,8 @@
 > **Status:** approved (all three questions: yes). Step 2.1 is done (D-092): S1 to S3, S6, S9 and S10 are fixed and
 > tested. Step 2.2, the recovery copy, is done (D-093), and step 2.3, the lifecycle (D-094: S7 and S8 fixed). Step
 > 2.4, the data for the Scripts list (D-095), and step 2.5, running it with one card per script (D-096), are done:
-> an object can have several scripts. Step 2.6, scripts finding each other, is done (D-097). The findings below
-> describe `bfcb06f`, before the fixes.
+> an object can have several scripts. Step 2.6, scripts finding each other, is done (D-097), and so is 2.7, no
+> garbage and the limits (D-098: S11 and S12 fixed). The findings below describe `bfcb06f`, before the fixes.
 
 ## What breaking it showed (at `bfcb06f`, macOS, headless player)
 

@@ -41,8 +41,12 @@ sealed class GameThread : SynchronizationContext
     public void Run(Action<object?, Action> run)
     {
         for (int n = _queue.Count; n > 0 && !_closed && _queue.TryDequeue(out Work work); --n)
-            run(work.Owner, () => work.Callback(work.State));
+            RunOne(run, work);
     }
+
+    // Apart from the loop: a closure over its variable there would be made every frame, with nothing waiting.
+    static void RunOne(Action<object?, Action> run, Work work) =>
+        run(work.Owner, () => work.Callback(work.State));
 
     public void Close()
     {

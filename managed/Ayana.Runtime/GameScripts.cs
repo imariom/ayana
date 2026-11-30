@@ -248,13 +248,6 @@ public static unsafe class GameScripts
     [UnmanagedCallersOnly(EntryPoint = "ayana_run")]
     public static void Run(ulong* handles, int count, int phase, float dt)
     {
-        Action<Behaviour> callback = phase switch
-        {
-            0 => static s => s.OnStart(),
-            1 => s => s.OnUpdate(dt),
-            2 => s => s.OnFixedUpdate(dt),
-            _ => s => s.OnLateUpdate(dt),
-        };
         for (int i = 0; i < count; ++i)
         {
             if (!s_instances.TryGetValue(handles[i], out Instance? inst) || !inst.Enabled || inst.Failed) continue;
@@ -270,7 +263,13 @@ public static unsafe class GameScripts
                 try { active = inst.Script.Entity.Active; } catch (ScriptException) { continue; }
                 if (!active) continue;
             }
-            Invoke(inst, callback);
+            switch (phase)
+            {
+                case 0: Invoke(inst, static (s, _) => s.OnStart(), 0f); break;
+                case 1: Invoke(inst, static (s, step) => s.OnUpdate(step), dt); break;
+                case 2: Invoke(inst, static (s, step) => s.OnFixedUpdate(step), dt); break;
+                default: Invoke(inst, static (s, step) => s.OnLateUpdate(step), dt); break;
+            }
         }
     }
 
@@ -310,10 +309,10 @@ public static unsafe class GameScripts
         var o = new Entity(other);
         switch (kind)
         {
-            case 0: Invoke(inst, s => s.OnTriggerEnter(o)); break;
-            case 1: Invoke(inst, s => s.OnTriggerExit(o)); break;
-            case 2: Invoke(inst, s => s.OnCollisionEnter(o)); break;
-            default: Invoke(inst, s => s.OnCollisionExit(o)); break;
+            case 0: Invoke(inst, static (s, e) => s.OnTriggerEnter(e), o); break;
+            case 1: Invoke(inst, static (s, e) => s.OnTriggerExit(e), o); break;
+            case 2: Invoke(inst, static (s, e) => s.OnCollisionEnter(e), o); break;
+            default: Invoke(inst, static (s, e) => s.OnCollisionExit(e), o); break;
         }
     }
 
@@ -529,14 +528,18 @@ public static unsafe class GameScripts
     }
 
     // Runs a callback; an exception is reported where it happened and pauses that script.
-    static void Invoke(Instance inst, Action<Behaviour> callback)
+    static void Invoke(Instance inst, Action<Behaviour> callback) =>
+        Invoke(inst, static (s, run) => run(s), callback);
+
+    // The argument is passed along rather than captured, so a frame's callbacks make no garbage.
+    static void Invoke<TArgument>(Instance inst, Action<Behaviour, TArgument> callback, TArgument argument)
     {
         GameThread context = Context;
         SynchronizationContext? before = SynchronizationContext.Current;
         object? owner = context.Owner;
         SynchronizationContext.SetSynchronizationContext(context);
         context.Owner = inst;
-        try { callback(inst.Script); }
+        try { callback(inst.Script, argument); }
         catch (Exception ex)
         {
             inst.Failed = true;

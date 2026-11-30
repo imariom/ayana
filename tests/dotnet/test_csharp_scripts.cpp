@@ -550,6 +550,90 @@ public class Keeper : Behaviour
     lua.shutdown();
 }
 
+// S11: passing text to the engine made garbage on every call, for the game to collect later.
+TEST_CASE("C# scripts: passing text to the engine, and running scripts, make no garbage") {
+    LogCapture log;
+    scene::registerReflection();
+    const fs::path project = fs::path(AYANA_TEST_PROJECTS) / "CSharpGarbage";
+    fs::remove_all(project);
+    write(project / "Assets" / "Garbage.cs", R"(using System;
+using Ayana;
+
+public class Garbage : Behaviour
+{
+    // Longer than the stack buffer, with characters of every UTF-8 length.
+    static readonly string Long = string.Concat(System.Linq.Enumerable.Repeat("a é € 𝄞 ", 100));
+    long before;
+    int frames;
+
+    void Calls()
+    {
+        Input.Down("space");
+        Input.Pressed("a");
+        Input.Axis("horizontal");
+        Entity.Has("SpriteRenderer");
+        _ = Entity.SpriteRenderer;
+        Scene.Find("Nobody");
+        Scene.FindTag("Nothing");
+        Entity.Tag = "busy";
+        Entity.Tag = Long;
+    }
+
+    public override void OnStart()
+    {
+        for (int i = 0; i < 100; ++i) Calls(); // warm up: the JIT, and the pool for long text
+        long start = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; ++i) Calls();
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+        Engine.Print($"@ calls {bytes}");
+        Engine.Print($"@ arrived {Entity.Tag == Long}");
+    }
+
+    public override void OnUpdate(float dt) => Input.Down("space");
+
+    // From one late update to the next: a whole frame of the runtime calling scripts.
+    public override void OnLateUpdate(float dt)
+    {
+        long now = GC.GetAllocatedBytesForCurrentThread();
+        if (++frames > 100 && frames <= 110) Engine.Print($"@ frame {now - before}");
+        before = GC.GetAllocatedBytesForCurrentThread();
+    }
+}
+public class Other : Behaviour
+{
+    public override void OnUpdate(float dt) => Entity.Has("Light");
+}
+)");
+    const dotnet::BuildResult build = dotnet::buildGame(project, AYANA_MANAGED_DIR);
+    REQUIRE_MESSAGE(build.ok, build.output);
+    dotnet::Host host;
+    std::string error;
+    REQUIRE_MESSAGE(host.start(AYANA_MANAGED_DIR, error), error);
+    dotnet::CSharpScripts csharp(host);
+    REQUIRE_MESSAGE(csharp.loadGame(dotnet::gameAssembly(project), error), error);
+    scene::Scene s{"Main"};
+    const scene::EntityId e = s.create("Object");
+    scene::addScript(s, e, scene::ScriptLanguage::CSharp, "Garbage");
+    // Lua in between: C# is called twice per phase.
+    scene::addScript(s, e, scene::ScriptLanguage::Lua, "quiet.lua");
+    scene::addScript(s, e, scene::ScriptLanguage::CSharp, "Other");
+    scene::PhysicsSystem2D physics;
+    physics.start(s);
+    scripting::ScriptSystem lua;
+    lua.init(s, &physics, nullptr, [](const std::string&) { return std::optional<std::string>("function on_update() end"); });
+    REQUIRE_MESSAGE(csharp.attach(lua, error), error);
+    u64 seen = 0;
+    takeEvents(log.ring, seen);
+    lua.startScripts();
+    CHECK(takeEvents(log.ring, seen) == "calls 0, arrived True");
+    for (int i = 0; i < 110; ++i) lua.runFrame(1.0f / 60.0f, physics);
+    std::string quiet;
+    for (int i = 0; i < 10; ++i) quiet += (i ? ", " : "") + std::string("frame 0");
+    CHECK(takeEvents(log.ring, seen) == quiet);
+    csharp.detach();
+    lua.shutdown();
+}
+
 TEST_CASE("C# scripts: faults are reported, not fatal (async, constructors, threads, spawning, bad numbers)") {
     LogCapture log;
     scene::registerReflection();

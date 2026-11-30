@@ -142,10 +142,19 @@ public:
 
     usize instanceCount() const; // Lua scripts that exist
 
+    // The Lua scripts' memory, all together (D-098). A script that needs more than the limit gets an error, is
+    // paused, and what it held is freed. (C# and C++ memory isn't limited.)
+    static constexpr usize kLuaMemoryLimit = usize{512} << 20;
+    void setLuaMemoryLimit(usize bytes); // for tests; kept across init()
+    usize luaMemory() const;             // bytes in use
+
     struct Impl; // opaque (the Lua bindings in ScriptSystem.cpp use it)
 
 private:
     std::unique_ptr<Impl> m;
+    usize m_luaMemoryLimit = kLuaMemoryLimit;
+    static constexpr int kMaxQuickRestarts = 10;
+    int m_quickRestarts = 0; // restarts in a row that came as a run started
 };
 
 } // namespace ayana::scripting
