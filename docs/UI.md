@@ -16,7 +16,8 @@ react to them. The decisions behind it are D-102 to D-112 in [DECISIONS.md](DECI
 * [Changing the UI from scripts](#changing-the-ui-from-scripts)
 * [What the game sees](#what-the-game-sees)
 * [The UI Designer](#the-ui-designer)
-* [UI documents (.ui)](#ui-documents-ui)
+* [The Inspector for UI](#the-inspector-for-ui)
+* [UI documents and components (.ui)](#ui-documents-and-components-ui)
 * [Fonts](#fonts)
 * [Not yet](#not-yet)
 
@@ -28,8 +29,8 @@ everything under it with a **UI Rect** is laid out on the screen each frame and 
 2D lights, bloom and tonemapping, so the colors you pick are the colors you see.
 
 Make one with **Create > UI** (Canvas, Panel, Image, Text, Button, Toggle, Slider, Progress Bar, Text Input,
-Scroll View, Row, Column, Grid) or from the UI Designer's toolbar. An element goes under the selected UI element,
-else under the scene's first canvas, else a new canvas.
+Scroll View, Row, Column, Grid) or from the **Add Element** panel in the UI Designer's workspace. An element goes
+under the selected UI element, else under the scene's first canvas, else a new canvas.
 
 ## Canvases and rectangles
 
@@ -51,14 +52,15 @@ A **UI Rect** places an element inside its parent's rectangle:
 * With the anchors apart on an axis, the element **stretches** with its parent on that axis, and Size is how much
   bigger (or, negative, smaller) than the anchored area it is. A Size of (-32, 0) with anchors (0, 0) to (1, 1) is
   "fill the parent, 16 units in from the left and right".
-* The Inspector's **Anchor** presets (Top Left ... Stretch All) set anchors and pivot without moving the element.
+* The Inspector's **Anchor** presets (the icon's 4×4 popover, or the list) set the anchors without moving the
+  element: **Alt** also moves it there, **Shift** also sets its pivot.
 
 ## Elements
 
 | Component | What it shows |
 |---|---|
 | **UI Image** | A texture, or a plain rectangle of its Color (a panel). **Simple** stretches it; **Sliced** keeps the borders (in image pixels) and stretches the middle, so one small frame image fits any size; **Tiled** repeats it; **Filled** cuts it to a fraction (Fill, Fill Direction). Sprite-sheet cells with Columns, Rows and Frame. Smooth off keeps pixel art crisp |
-| **UI Text** | Text in the element's rectangle: font, size (em, in canvas units), color, alignment both ways, line spacing, wrapping, a drop shadow. Text is drawn at the screen's real resolution, so it stays sharp at any scale |
+| **UI Text** | Text in the element's rectangle: font (and the other styles of its family in the project), size (em, in canvas units) with **Auto-fit** (shrinks to fit, down to Min Size), color, alignment both ways, letter and line spacing, wrapping, **Overflow** (Visible, Clip or Ellipsis "…"), an **Outline** and a **Shadow**. Text is drawn at the screen's real resolution, so it stays sharp at any scale |
 
 An image (or a button) stops the pointer: clicks don't reach the game through it. Text doesn't.
 
@@ -74,10 +76,12 @@ grows as you add buttons. It works all the way down: a column of rows that fit t
 
 ## Buttons and the other controls
 
-A **UI Button** makes an element pressable by the mouse, a touch, the keyboard and a gamepad. Its look follows its
-state (Normal, Hover, Pressed, Focused, Disabled) by **Tint** (the element's image takes that state's color) or by
-**Images** (another picture per state). A click is a release over the button that was pressed. **Enabled** off
-shows it disabled and ignores it.
+A **UI Button** makes an element pressable by the mouse, a touch, the keyboard and a gamepad. Each state (Normal,
+Hover, Pressed, Focused, Disabled) has a look, by **Tint** (the element's image takes that state's color) or by
+**Images** (another picture per state), a **Text color** for the texts on it, a **Scale** (the button grows or
+shrinks from its centre, easing over **Scale Time**) and, for Hover, Pressed and Focused, a **Sound** played as it
+enters the state. A click is a release over the button that was pressed. **Enabled** off shows it disabled and
+ignores it.
 
 The other controls are behaviours on a button, which gives them hover, press, focus and look. Create > UI makes
 each one complete:
@@ -116,9 +120,21 @@ Menus work without a mouse:
 
 ## Events: calling your scripts
 
-**On Click** (buttons), **On Value Changed** (toggles, sliders, text inputs) and **On Submit** (text inputs) name a
-**Target** object (none: the element itself) and a **Method**. Every script on the target that has the method runs
-it, whatever its language, with the element as the sender. Events arrive at the start of the next update.
+An element's events call methods on scripts. In the Inspector's **Events** section, each event is a
+**Target · Script.Method** picker listing the methods the scene's scripts have (the element's own first); a name can
+also be typed. **+ Add event** adds more:
+
+| Event | When |
+|---|---|
+| On Click | pressed and released over it, or Enter, Space or the south button while it's focused |
+| On Hover | the pointer comes over it |
+| On Press / On Release | the mouse or touch goes down on it / lets go afterwards (over it or not) |
+| On Focus | the keyboard or gamepad comes to it |
+| On Value Changed | a toggle, slider or text input's value, changed by the user (not by a script) |
+| On Submit | Enter in a text input |
+
+A call with no target goes to the element itself. Every script on the target that has the method runs it,
+whatever its language, with the element as the sender. Events arrive at the start of the next update.
 
 ```lua
 -- Lua: function name(self, sender)
@@ -146,7 +162,6 @@ AYANA_BEHAVIOUR(Menu, AYANA_METHOD(Menu, start_game))
 ```
 
 The method name is written as it is in the script. If no script on the target has it, the Console says so once.
-On Value Changed runs when the **user** changes a value, not when a script sets it.
 
 ## Changing the UI from scripts
 
@@ -158,9 +173,16 @@ scene.find("Health Bar").UiProgressBar.value = health / max_health
 scene.find("Pause Menu").active = true      -- its First Selected gets the focus
 ```
 
+In C#, the `UI` class finds elements by name: `UI.Find`, `UI.Text`, `UI.Image`, `UI.Button`, `UI.ProgressBar`,
+`UI.Slider`, `UI.Toggle`, `UI.TextInput` (the component or null), `UI.SetText`, `UI.Show` and `UI.Hide`:
+
 ```csharp
-if (Scene.Find("Heart 1")?.UiImage is UiImage heart) heart.Frame = health > 0 ? 0 : 1;
+UI.SetText("Quest Text", $"Find the {left} ember shards");
+if (UI.Image("Heart 1") is UiImage heart) heart.Frame = health > 0 ? 0 : 1;
+UI.Show("Pause Menu");
 ```
+
+Each UI element's Inspector ends with **Script access**: these lines for that element, ready to copy.
 
 ## What the game sees
 
@@ -175,29 +197,57 @@ In the editor, the same happens in the Game view during Play.
 
 ## The UI Designer
 
-Open a canvas in the **UI Designer** tab (next to Game), or double-click a `.ui` file. It shows one canvas at a
-chosen **resolution** (the canvas's own, 16:9 sizes up to 2560 × 1440, a phone, portrait, 4:3 and 640 × 360
-pixel art), over the game camera's view when the
-scene has one, with a **safe area** guide.
+Open a canvas in the **UI Designer** tab (next to Game), or double-click a `.ui` file. The editor switches to the
+**UI workspace**: **UI Elements** (the canvases and their elements, each with its kind or "hidden") over
+**Add Element** (twelve tiles: click to add under the selection, or drag onto the canvas or the tree) on the left,
+the designer in the middle, the Assets panel's **UI view** below, the Inspector on the right. Choosing Scene or
+Game brings your layout back; both keep your changes.
+
+The designer shows one canvas at a chosen **resolution** (the canvas's own, 16:9 sizes up to 2560 × 1440, a phone,
+portrait, 4:3 and 640 × 360 pixel art), over the game camera's view when the scene has one, with a **safe area**
+guide. The toolbar's first chip picks the UI: the scene's canvases and the project's UI documents.
 
 * Click to select (the topmost element under the pointer); **drag** to move and the **handles** to resize, snapping
-  to 8 canvas units (**Snap 8** off: free). Alt resizes from the center.
-* The **arrow keys** nudge by 1 unit (Shift: 8).
-* The toolbar adds elements under the selection; when there isn't room for every name, it becomes one **Add** menu.
+  to 8 canvas units (**Snap 8** off: free). Alt resizes from the center. The **arrow keys** nudge by 1 unit
+  (Shift: 8). Elements dropped from Add Element or the Assets panel land where they're dropped.
+* **State** shows every button in one state (Normal, Hover, Pressed, Focused, Disabled), to judge each look.
+* With a button selected, **blue arrows** show where Down and Right go for the keyboard and gamepad.
+* **Preview** makes the UI live without Play: click, Tab, type, drag sliders and scroll. Scripts don't run; the
+  status line says which method each event would call. Stopping (or Esc) puts back every value it changed.
 * Everything is an ordinary edit: undo, the Hierarchy and the Inspector follow.
 
-## UI documents (.ui)
+## The Inspector for UI
 
-A UI you reuse (a pause menu, a dialog box) can be its own file: **Create Prefab** on a canvas saves
-`UI/<name>.ui`, and **New UI Document** in the Assets panel makes an empty one. A `.ui` file is a prefab whose root has a UI Canvas and
-stretches over whatever holds it, so it works as a canvas on its own and as an element inside another UI.
-Instances keep their overrides and follow changes to the file, like any prefab.
+A UI element's Inspector has a type badge by its name and short sections (mockups 09 and 11):
+
+* **Rect:** the anchor icon (the preset popover), Position, Size, Pivot; the raw anchors only when no preset fits.
+* **Image:** Sprite, **Draw As**, and each mode's settings; a sliced image shows its borders over a thumbnail, and
+  **Edit...** opens the 9-slice editor (drag the four borders, or type them).
+* **Text:** the text, Font (**Choose Font...** opens the picker) and **Style**, Size with Auto-fit, Color, Align and
+  Vertical buttons, Wrap with Overflow, Letter and Line spacing; then **Outline** and **Shadow**, each with a switch.
+* **Button:** Transition, and tabs for the five states (Tint or Image, Text color, Scale over a time, Sound).
+* **Navigation:** Automatic, Explicit (name the Up, Down, Left and Right neighbours) or Skip, and **First focus**.
+* **Events** and **Script access** (above).
+
+## UI documents and components (.ui)
+
+A UI you reuse can be its own file:
+
+* **A UI document** is a whole UI (a pause menu, a HUD): **Save as UI Document** on a canvas, or **+ UI Document**
+  in the Assets panel's UI view. Its root has a UI Canvas and stretches over whatever holds it, so it works as a
+  canvas on its own and as an element inside another UI.
+* **A UI component** is a group of elements (a button with its label, a health bar, a dialog box): **Save as UI
+  Component** on any element. It keeps its place, and the file opens in the designer at its own size.
+
+Both are `.ui` files in `UI/`, shown in the Assets panel's UI view. Drag one onto the designer's canvas or a row of
+UI Elements to place it. Copies keep their overrides and follow changes to the file, like prefabs.
 
 ## Fonts
 
 New projects get **Inter** (`Assets/Fonts/Inter-Regular.ttf`, SIL Open Font License); a UI Text with no font uses
 it, or the project's first font. **Choose Font...** in the Inspector opens the font picker, which can also copy an
-installed font into the project when its license allows embedding (it says when it doesn't). Any `.ttf` or `.otf`
+installed font into the project when its license allows embedding (it says when it doesn't); **Add Font...** in
+the Assets panel's UI view opens it too. Any `.ttf` or `.otf`
 in the Assets folder works.
 
 ## Not yet
@@ -205,4 +255,5 @@ in the Assets folder works.
 * Right-to-left and complex scripts, color emoji, variable-font styles.
 * Multi-line text inputs, undo inside a field, an on-screen keyboard for gamepads.
 * Scrollbars (a Slider driven by a script can stand in).
-* UI in the world (health bars over enemies stay sprites), animation and transitions between states.
+* UI in the world (health bars over enemies stay sprites); animation beyond a button's scale and colors.
+* A `UI` helper for Lua and C++ like C#'s (they use `scene.find` and the components directly).

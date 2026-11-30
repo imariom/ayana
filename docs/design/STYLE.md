@@ -348,6 +348,13 @@ and eight square handles (`bg.window` fill, `accent` border), plus the anchor as
 A status line at the bottom names the selection and its size on the left and the gestures on the right
 (`textSecondary`).
 
+**UI workspace (D-113, mockup 09).** With the UI Designer's tab showing, the UI layout: **UI Elements** (the
+Hierarchy's rows, each with its kind right-aligned in `textFaint` caption, or "hidden") over **Add Element** (tiles
+in three columns: `bg.raised`, `border.control`, radius of a button, a 16px icon over an 11px label, `bg.hover`
+under the pointer, `bg.selected` pressed; a muted hint below). Inspector sections for UI drop "UI ", a `bg.badge`
+type badge sits by the name, and the anchor popover is a 4×4 grid of 40px cells (`bg.input`; the current one
+`bg.selected` with an `accent` border). Navigation arrows use `uiNavArrow`; the Events rows are pickers with an x.
+
 **Font picker (D-104, mockup 10).** A dialog: the project's fonts and the installed ones, each previewed in itself,
 with a license note when a font can't be embedded.
 
