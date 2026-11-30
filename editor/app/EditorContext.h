@@ -142,6 +142,8 @@ struct EditorContext {
     rhi::TextureHandle gameTexture;
     u32 gameWidth = 0, gameHeight = 0;
     math::vec2 gameViewSize{};  // points
+    math::vec2 gameViewPos{};   // the Game view's top-left, in screen points (game UI input, D-107)
+    bool gameHovered = false;   // the mouse is over the Game view
     bool gameVisible = false;   // reset every frame; set while the Game tab is shown
     bool gameHasCamera = false;
     // The UI Designer (D-105): the canvas it shows, rendered by EditorApp at `uiPreview` (pixels) into uiTexture.

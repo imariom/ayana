@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Scene](#scene)
-* [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiCanvas](#uicanvas), [UiImage](#uiimage), [UiLayout](#uilayout), [UiRect](#uirect), [UiText](#uitext)
+* [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiImage](#uiimage), [UiLayout](#uilayout), [UiRect](#uirect), [UiText](#uitext)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -103,7 +103,7 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiCanvas?`, `UiImage?`, `UiLayout?`, `UiRect?`, `UiText?`
+`AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiImage?`, `UiLayout?`, `UiRect?`, `UiText?`
 
 ## Audio
 
@@ -356,6 +356,24 @@ A grid of tiles drawn from one tileset texture (a sprite sheet of columns x rows
 | `Rotation` | `Quaternion` | get, set |  |
 | `Scale` | `Vector3` | get, set |  |
 
+### UiButton
+
+Something to press (D-107): the mouse, a touch, or (3.8) the keyboard and gamepad. Its look follows its state, through the UI Image on the same element.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Transition` | `UiTransition` | get, set |  |
+| `NormalColor` | `Vector4` | get, set |  |
+| `HoverColor` | `Vector4` | get, set |  |
+| `PressedColor` | `Vector4` | get, set |  |
+| `FocusedColor` | `Vector4` | get, set |  |
+| `DisabledColor` | `Vector4` | get, set |  |
+| `HoverImage` | `string` | get, set |  |
+| `PressedImage` | `string` | get, set |  |
+| `FocusedImage` | `string` | get, set |  |
+| `DisabledImage` | `string` | get, set |  |
+
 ### UiCanvas
 
 The root of a UI: everything under it with a UI Rect is laid out on the screen.
@@ -502,3 +520,7 @@ How a sprite combines with what's already drawn (D-088).
 ### UiScaleMode
 
 `ScaleWithScreen`, `WholeSteps`, `ConstantPixels`
+
+### UiTransition
+
+`Tint`, `Images`

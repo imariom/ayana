@@ -68,3 +68,18 @@ entity 00000000000000000000000000c0ff13 {
   UiRect { size (160 48) }
   UiText { text "x 12" size 40 verticalAlign Middle }
 }
+
+entity 00000000000000000000000000c0ff20 {
+  parent 00000000000000000000000000c0ffee
+  EntityInfo { name "Play Button" }
+  UiRect { anchorMin (1 0) anchorMax (1 0) pivot (1 0) position (-40 140) size (280 72) }
+  UiImage { color (0.32 0.30 0.62 1) }
+  UiButton { }
+}
+
+entity 00000000000000000000000000c0ff21 {
+  parent 00000000000000000000000000c0ff20
+  EntityInfo { name "Play Label" }
+  UiRect { anchorMin (0 0) anchorMax (1 1) size (0 0) }
+  UiText { text "Play" size 36 align Center verticalAlign Middle }
+}

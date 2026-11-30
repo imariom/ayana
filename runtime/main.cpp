@@ -3,7 +3,7 @@
 //
 // --headless runs a deterministic, time-limited playtest instead (no window, GPU or audio) and reports as
 // JSON (Headless.h, D-055):
-//   ayana-player --headless [--project DIR] [--scene ASSET] [--max-seconds N] [--seed S] [--screen WxH]
+//   ayana-player --headless [--project DIR] [--scene ASSET] [--max-seconds N] [--seed S] [--screen WxH] [--click NAME|X,Y@T]
 //                [--watch EXPR]... [--hold KEY@START[-END]]... [--report json] [--report-file PATH]
 // C#: --csharp auto|jit|aot (NativeAOT library or the hosted runtime, D-059), --build-scripts.
 // Debugging: --wait-for-debugger [--debugger-timeout S] holds OnStart until a debugger attaches (D-064).
@@ -81,6 +81,7 @@ Options parseOptions(int argc, char** argv) {
         else if (a == "--max-seconds" && i + 1 < argc) o.playtest.maxSeconds = std::strtod(argv[++i], nullptr);
         else if (a == "--seed" && i + 1 < argc) o.playtest.seed = std::atoi(argv[++i]);
         else if (a == "--watch" && i + 1 < argc) o.playtest.watch.emplace_back(argv[++i]);
+        else if (a == "--click" && i + 1 < argc) o.playtest.click.emplace_back(argv[++i]);
         else if (a == "--screen" && i + 1 < argc) {
             const std::string v = argv[++i];
             const auto x = v.find('x');
@@ -218,6 +219,7 @@ int main(int argc, char** argv) {
     bool running = true;
     int exitCode = 0;
     f64 titleTimer = 0.0;
+    bool previousDown = false; // the left button, last frame (UI clicks are on release)
     while (running) {
         AYANA_PROFILE_FRAME();
         const f32 dt = timer.tick();
@@ -231,6 +233,20 @@ int main(int argc, char** argv) {
 
         const bool flying = fly.update(camera, input, dt, true);
         window->setRelativeMouseMode(flying);
+        // Game UI first (D-107): what it takes, the game doesn't see.
+        {
+            const float density = window->pixelDensity();
+            scene::updateUi(scene, {static_cast<float>(swapchain->width()), static_cast<float>(swapchain->height())});
+            scene::UiInput ui;
+            ui.pointerInside = true;
+            ui.pointer = {input.mouseX() * density, input.mouseY() * density};
+            ui.down = input.mouseDown(platform::MouseButton::Left);
+            ui.pressed = input.mousePressed(platform::MouseButton::Left);
+            ui.released = previousDown && !ui.down;
+            previousDown = ui.down;
+            const scene::UiFrame frame = scene::updateUiInput(scene, ui);
+            if (frame.usedPointer) input.consumeMouse();
+        }
         scripts.runFrame(dt, physics);
         scene.update(dt, true); // sprite clocks, rotators and particles
         if (restart) { // game.restart(): reload the start scene

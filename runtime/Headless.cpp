@@ -22,6 +22,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cctype>
 #include <format>
 #include <fstream>
 #include <iterator>
@@ -159,6 +160,31 @@ int runHeadless(const HeadlessOptions& options) {
         }
     }
 
+    // --click TARGET@T: an element's name, or "X,Y" in screen pixels.
+    struct Click {
+        std::string target;
+        math::vec2 at{-1.0f, -1.0f};
+        double time = 0.0;
+        int stage = 0; // 0 waiting, 1 pressed, 2 done
+    };
+    std::vector<Click> clicks;
+    for (const std::string& spec : options.click) {
+        const usize at = spec.rfind('@');
+        Click c;
+        try {
+            if (at == std::string::npos) throw std::invalid_argument("no @");
+            c.time = std::stod(spec.substr(at + 1));
+            c.target = spec.substr(0, at);
+            if (const usize comma = c.target.find(','); comma != std::string::npos && !c.target.empty() &&
+                                                        (std::isdigit(static_cast<unsigned char>(c.target[0])) != 0))
+                c.at = {std::stof(c.target.substr(0, comma)), std::stof(c.target.substr(comma + 1))};
+        } catch (...) {
+            log::error("--click {}: expected NAME@SECONDS or X,Y@SECONDS", spec);
+            return 2;
+        }
+        clicks.push_back(c);
+    }
+
     assets::AssetDatabase assetDb;
     std::optional<assets::Project> project = assets::openProject(options.projectPath);
     if (!project || !assetDb.open(project->assetsDir())) {
@@ -226,6 +252,35 @@ int runHeadless(const HeadlessOptions& options) {
         }
         scripts.setSimulatedTime(now);
         const float dt = static_cast<float>(kStep);
+        // Game UI (D-107): laid out, then the simulated clicks (pressed one frame, released the next).
+        {
+            const math::vec2 screen{static_cast<float>(options.screenWidth), static_cast<float>(options.screenHeight)};
+            scene::updateUi(scene, screen);
+            scene::UiInput ui;
+            for (Click& c : clicks) {
+                if (c.stage == 2 || now < c.time) continue;
+                if (c.at.x < 0.0f) // an element: its center
+                    for (const scene::EntityId e : scene.all())
+                        if (scene.name(e) == c.target)
+                            if (const scene::UiRect* r = scene.get<scene::UiRect>(e)) {
+                                c.at = {r->screenRect.x + r->screenRect.z * 0.5f, r->screenRect.y + r->screenRect.w * 0.5f};
+                                break;
+                            }
+                if (c.at.x < 0.0f) {
+                    log::warn("--click: no UI element named '{}'", c.target);
+                    c.stage = 2;
+                    continue;
+                }
+                ui.pointerInside = true;
+                ui.pointer = c.at;
+                ui.down = c.stage == 0;
+                ui.pressed = c.stage == 0;
+                ui.released = c.stage == 1;
+                ++c.stage;
+                break; // one at a time
+            }
+            scene::updateUiInput(scene, ui);
+        }
         scripts.runFrame(dt, physics);
         scene.update(dt, true); // sprite clocks, rotators and particles
         scene::updateUi(scene, {static_cast<float>(options.screenWidth), static_cast<float>(options.screenHeight)});

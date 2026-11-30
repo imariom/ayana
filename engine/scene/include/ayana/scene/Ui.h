@@ -101,6 +101,46 @@ struct UiLayout {
 };
 
 AYANA_ENUM()
+enum class UiTransition : u8 {
+    Tint,   // the element's image takes the state's color
+    Images, // the element's image shows the state's picture (none set: its own)
+};
+
+// Something to press (D-107): the mouse, a touch, or (3.8) the keyboard and gamepad. Its look follows its state,
+// through the UI Image on the same element.
+AYANA_COMPONENT(DisplayName = "UI Button", Category = "UI", Icon = "pointer-click")
+struct UiButton {
+    AYANA_FIELD(Tooltip = "Off: shown disabled and can't be pressed")
+    bool enabled = true;
+    UiTransition transition = UiTransition::Tint;
+    AYANA_FIELD(Color)
+    math::vec4 normalColor{1.0f, 1.0f, 1.0f, 1.0f};
+    AYANA_FIELD(Color)
+    math::vec4 hoverColor{0.9f, 0.9f, 0.95f, 1.0f};
+    AYANA_FIELD(Color)
+    math::vec4 pressedColor{0.72f, 0.72f, 0.78f, 1.0f};
+    AYANA_FIELD(Color)
+    math::vec4 focusedColor{0.95f, 0.95f, 1.0f, 1.0f};
+    AYANA_FIELD(Color)
+    math::vec4 disabledColor{0.6f, 0.6f, 0.6f, 0.55f};
+    AYANA_FIELD(Asset = Texture)
+    std::string hoverImage;
+    AYANA_FIELD(Asset = Texture)
+    std::string pressedImage;
+    AYANA_FIELD(Asset = Texture)
+    std::string focusedImage;
+    AYANA_FIELD(Asset = Texture)
+    std::string disabledImage;
+
+    AYANA_FIELD(Hidden, Transient)
+    bool hovered = false;
+    AYANA_FIELD(Hidden, Transient)
+    bool pressed = false; // pressed on it and not let go yet
+    AYANA_FIELD(Hidden, Transient)
+    bool focused = false; // the keyboard and gamepad act on it
+};
+
+AYANA_ENUM()
 enum class UiImageMode : u8 {
     Simple, // stretched to the rectangle
     Sliced, // 9-slice: the borders keep their size, the middle stretches
@@ -164,6 +204,33 @@ struct UiText {
 // `only`: draw just this canvas (the UI Designer); all are laid out.
 void updateUi(Scene& scene, math::vec2 screen, render::RenderWorld* out = nullptr,
               render::TextureCache* textures = nullptr, render::FontCache* fonts = nullptr, EntityId only = EntityId{});
+
+// --- Input (D-107) ---
+
+// This frame's pointer and keys, in screen pixels like updateUi's. Pressed and released are this frame only.
+struct UiInput {
+    bool pointerInside = false; // over the game's screen
+    math::vec2 pointer{};
+    bool down = false, pressed = false, released = false; // the left button, or a touch
+};
+struct UiEvent {
+    enum class Kind : u8 { Click };
+    Kind kind = Kind::Click;
+    EntityId element;
+};
+struct UiFrame {
+    std::vector<UiEvent> events;
+    bool pointerOverUi = false; // the pointer is over an element that stops it (an image or a button)
+    bool usedPointer = false;   // the UI took this frame's press: the game shouldn't see it
+};
+// Hover, press and click, from the last layout (call updateUi first). A press goes to the topmost element under the
+// pointer that has an image or a button; the nearest button from there up the Hierarchy takes it. A click is a
+// release over the button that was pressed.
+UiFrame updateUiInput(Scene& scene, const UiInput& input);
+// Active elements of enabled canvases, in the order they're drawn (the last is on top).
+std::vector<EntityId> uiDrawOrder(const Scene& scene);
+// The state a button shows: 0 normal, 1 hover, 2 pressed, 3 focused, 4 disabled.
+int buttonState(const UiButton& b);
 
 // Whether a layout on its parent places the element (its anchors and position are then not used).
 bool drivenByLayout(const Scene& scene, EntityId e);

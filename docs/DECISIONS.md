@@ -2237,3 +2237,17 @@ editor limits what they cost.
 * **In the designer,** an element a layout places can be selected and resized, and the status line says so; a drag
   doesn't move it.
 * Create > UI and the designer's toolbar make Row, Column and Grid containers with Fit Content on.
+
+## D-107 Buttons and the pointer (2026-11-30, polish 3.7)
+
+* **UI Button** shows five looks, Normal, Hover, Pressed, Focused and Disabled, as a tint of the element's own UI
+  Image or as another picture for it. Turning the component off is Disabled: shown greyed and not pressable.
+* **Hit-testing:** the topmost element under the pointer that has an image or a button stops it; the nearest button
+  from there up the Hierarchy takes it, so a button's label or icon is part of the button. A click is a release
+  over the button the press began on; pressing it gives the button the keyboard focus (3.8).
+* **The game doesn't see what the UI takes:** a press on any UI that stops the pointer, and the button held after
+  it, clear the mouse buttons from the input scripts read (`InputState::consumeMouse`). A press on empty space is
+  the game's. The order each frame is layout, UI input, then scripts.
+* **Where the pointer comes from:** the player's window (points to pixels), the editor's Game view during Play
+  (relative to the view, in its pixels), and in headless runs `--click NAME@T` (an element's center) or
+  `--click X,Y@T` (screen pixels), at the screen `--screen` sets (1920×1080 by default).

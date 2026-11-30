@@ -37,12 +37,26 @@ struct Drawer {
         out.ui.push_back({texture, rect, uv, color, {0, 0, -1, -1}, filter});
     }
 
-    void image(const UiImage& img, vec4 px, float scale) {
-        const render::CachedTexture* tex = !img.texture.empty() && textures ? textures->get(img.texture) : nullptr;
+    void image(const UiImage& img, vec4 px, float scale, const UiButton* button = nullptr) {
+        std::string_view path = img.texture;
+        vec4 tint{1.0f, 1.0f, 1.0f, 1.0f};
+        if (button) {
+            const int state = buttonState(*button);
+            if (button->transition == UiTransition::Tint) {
+                const vec4 colors[5] = {button->normalColor, button->hoverColor, button->pressedColor, button->focusedColor,
+                                        button->disabledColor};
+                tint = colors[state];
+            } else {
+                const std::string* images[5] = {nullptr, &button->hoverImage, &button->pressedImage, &button->focusedImage,
+                                                &button->disabledImage};
+                if (images[state] && !images[state]->empty()) path = *images[state];
+            }
+        }
+        const render::CachedTexture* tex = !path.empty() && textures ? textures->get(path) : nullptr;
         if (tex && tex->failed) tex = nullptr;
         const render::CachedTexture* plain = textures ? textures->white() : nullptr;
         const rhi::TextureHandle handle = tex ? tex->texture : plain ? plain->texture : rhi::TextureHandle{};
-        const vec4 color = toLinear(img.color);
+        const vec4 color = toLinear(img.color * tint);
         const render::SpriteFilter filter = img.smooth ? render::SpriteFilter::Linear : render::SpriteFilter::Nearest;
         // The sheet cell.
         const i32 cols = std::max(1, img.columns), rows = std::max(1, img.rows);
@@ -293,6 +307,80 @@ vec2 layoutContentSize(const UiLayout& l, const std::vector<vec2>& sizes) {
     return {content.x + l.padding.x + l.padding.z, content.y + l.padding.y + l.padding.w};
 }
 
+int buttonState(const UiButton& b) {
+    if (!b.enabled) return 4;
+    if (b.pressed && b.hovered) return 2;
+    if (b.hovered) return 1;
+    if (b.focused) return 3;
+    return 0;
+}
+
+std::vector<EntityId> uiDrawOrder(const Scene& scene) {
+    std::vector<std::pair<i32, std::vector<EntityId>>> canvases;
+    std::unordered_map<u64, usize> index;
+    for (const EntityId e : scene.all()) {
+        if (!scene.has<UiRect>(e) && !scene.has<UiCanvas>(e)) continue;
+        const EntityId c = canvasOf(scene, e);
+        if (c == kNoEntity) continue;
+        if (c == e) {
+            const UiCanvas& cv = *scene.get<UiCanvas>(e);
+            index[e.bits()] = canvases.size();
+            canvases.push_back({cv.enabled ? cv.order : INT32_MIN, {}});
+            continue;
+        }
+        if (scene.isActiveInHierarchy(e) && scene.has<UiRect>(e)) canvases[index.at(c.bits())].second.push_back(e);
+    }
+    std::stable_sort(canvases.begin(), canvases.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    std::vector<EntityId> out;
+    for (auto& [order, list] : canvases)
+        if (order != INT32_MIN) out.insert(out.end(), list.begin(), list.end());
+    return out;
+}
+
+UiFrame updateUiInput(Scene& scene, const UiInput& in) {
+    UiFrame out;
+    // What's under the pointer: the topmost element that stops it.
+    EntityId hit = kNoEntity;
+    if (in.pointerInside)
+        for (const EntityId e : uiDrawOrder(scene)) {
+            const UiImage* img = scene.get<UiImage>(e);
+            const bool blocks = (img && img->enabled) || scene.has<UiButton>(e);
+            const vec4 r = scene.get<UiRect>(e)->screenRect;
+            if (blocks && in.pointer.x >= r.x && in.pointer.x < r.x + r.z && in.pointer.y >= r.y && in.pointer.y < r.y + r.w)
+                hit = e;
+        }
+    out.pointerOverUi = hit != kNoEntity;
+    // The button that takes it: the nearest one from there up.
+    EntityId target = kNoEntity;
+    for (EntityId e = hit; e != kNoEntity && scene.has<UiRect>(e); e = scene.parent(e))
+        if (scene.has<UiButton>(e)) {
+            target = e;
+            break;
+        }
+    if (target != kNoEntity && !scene.get<UiButton>(target)->enabled) target = kNoEntity;
+
+    bool anyPressed = false;
+    scene.world().view<UiButton>().each([&](EntityId e, UiButton& b) {
+        b.hovered = e == target;
+        if (in.pressed) {
+            b.pressed = e == target;
+            if (e == target) b.focused = true;
+            else b.focused = false;
+        }
+        if (b.pressed && in.released) {
+            if (b.hovered && b.enabled && scene.isActiveInHierarchy(e)) out.events.push_back({UiEvent::Kind::Click, e});
+            b.pressed = false;
+            anyPressed = true;
+        }
+        if (b.pressed) anyPressed = true;
+        if (!b.enabled || !scene.isActiveInHierarchy(e)) b.pressed = b.hovered = false;
+    });
+    out.usedPointer = (in.pressed && hit != kNoEntity) || anyPressed;
+    // The same order every run: Hierarchy order, not the pool's.
+    std::sort(out.events.begin(), out.events.end(), [](const UiEvent& a, const UiEvent& b) { return a.element.bits() < b.element.bits(); });
+    return out;
+}
+
 bool drivenByLayout(const Scene& scene, EntityId e) {
     const EntityId parent = scene.parent(e);
     if (parent == kNoEntity || !scene.has<UiRect>(e)) return false;
@@ -445,7 +533,7 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
             if (!scene.isActiveInHierarchy(e)) continue;
             const Placed& p = placed.at(e.bits());
             const vec4 px = scaled(p.rect, p.scale);
-            if (const UiImage* img = scene.get<UiImage>(e); img && img->enabled) draw.image(*img, px, p.scale);
+            if (const UiImage* img = scene.get<UiImage>(e); img && img->enabled) draw.image(*img, px, p.scale, scene.get<UiButton>(e));
             if (const UiText* t = scene.get<UiText>(e); t && t->enabled) draw.text(*t, px, p.scale);
         }
     }

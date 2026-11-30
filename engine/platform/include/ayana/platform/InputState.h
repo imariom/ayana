@@ -27,6 +27,11 @@ public:
 
     // Releases every key and button (e.g. when the window loses focus).
     void releaseAll();
+    // The game UI took the mouse this frame (D-107): the game sees no buttons held or pressed.
+    void consumeMouse() {
+        m_mouse.fill(false);
+        m_mousePressed.fill(false);
+    }
 
 private:
     std::array<bool, static_cast<usize>(Key::Count)> m_keys{};

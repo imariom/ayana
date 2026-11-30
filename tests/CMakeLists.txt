@@ -77,6 +77,11 @@ if(TARGET ayana-player)
     add_test(NAME smoke_player
         COMMAND ayana-player --frames 30 --screenshot ${CMAKE_BINARY_DIR}/smoke-player.png)
     set_tests_properties(smoke_player PROPERTIES LABELS gpu TIMEOUT 60)
+    # Game UI in headless runs: clicks and layout (D-107). No GPU.
+    add_test(NAME ui_headless
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/ui/test_ui_headless.py
+                $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(ui_headless PROPERTIES TIMEOUT 180)
     # Game UI drawn over the game (D-102): pixels of a screenshot.
     add_test(NAME ui_render
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/ui/test_ui_render.py

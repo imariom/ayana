@@ -786,6 +786,20 @@ void EditorApp::frame(f32 dt) {
     if (advance) {
         const float step = m_stepRequested ? physics::World2D::kFixedStep : dt;
         m_scripts.setInputEnabled(!ImGui::GetIO().WantTextInput);
+        // Game UI (D-107): the Game view's pointer, in its pixels. What the UI takes, the game doesn't see.
+        if (m_ctx.gameWidth > 0 && m_ctx.gameHeight > 0) {
+            scene::updateUi(m_scene, {static_cast<float>(m_ctx.gameWidth), static_cast<float>(m_ctx.gameHeight)});
+            scene::UiInput ui;
+            ui.pointerInside = m_ctx.gameHovered;
+            ui.pointer = {(m_input.mouseX() - m_ctx.gameViewPos.x) * m_ctx.framebufferScale,
+                          (m_input.mouseY() - m_ctx.gameViewPos.y) * m_ctx.framebufferScale};
+            ui.down = m_input.mouseDown(platform::MouseButton::Left);
+            ui.pressed = m_input.mousePressed(platform::MouseButton::Left);
+            ui.released = m_uiMouseWasDown && !ui.down;
+            m_uiMouseWasDown = ui.down;
+            const scene::UiFrame uiFrame = scene::updateUiInput(m_scene, ui);
+            if (uiFrame.usedPointer) m_input.consumeMouse();
+        }
         if (m_scripts.initialized()) {
             m_scripts.runFrame(step, m_physics);
         } else { // Run > Simulate Physics: no scripts

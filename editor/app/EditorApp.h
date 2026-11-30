@@ -339,6 +339,7 @@ private:
     render::Renderer m_uiRenderer; // the UI Designer's canvas (D-105)
     render::RenderWorld m_uiWorld;
     bool m_uiRendererReady = false;
+    bool m_uiMouseWasDown = false; // the left button last frame, for game UI clicks (on release)
     class UiDesignerPanel* m_uiDesigner = nullptr;
     bool m_gameRendererReady = false;
     render::RenderWorld m_gameWorld;

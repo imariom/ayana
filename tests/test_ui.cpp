@@ -415,3 +415,97 @@ TEST_CASE("ui: a layout places its children in the scene; inactive ones take no 
     CHECK(near(s.get<UiRect>(hearts[0])->rect, {999.5f, 999.5f, 20, 20}));
     CHECK(near(s.get<UiRect>(bar)->rect, {10, 10, 999, 999}));
 }
+
+namespace {
+UiInput at(vec2 p, bool down, bool pressed, bool released) {
+    UiInput in;
+    in.pointerInside = true;
+    in.pointer = p;
+    in.down = down;
+    in.pressed = pressed;
+    in.released = released;
+    return in;
+}
+} // namespace
+
+TEST_CASE("ui: buttons: hover, press, click on release, disabled, and what's on top") {
+    registerReflection();
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const auto button = [&](const char* name, vec2 pos) {
+        const EntityId b = s.create(name, canvas);
+        s.set(b, rect({0, 0}, {0, 0}, {0, 0}, pos, {100, 40}));
+        s.set<UiImage>(b);
+        s.set<UiButton>(b);
+        // A label over it: a click on the label is the button's.
+        const EntityId label = s.create("Label", b);
+        s.set(label, rect({0, 0}, {1, 1}, {.5f, .5f}, {0, 0}, {0, 0}));
+        s.set<UiText>(label);
+        return b;
+    };
+    const EntityId play = button("Play", {10, 10});
+    const EntityId quit = button("Quit", {10, 60});
+    updateUi(s, {800, 600});
+
+    UiFrame f = updateUiInput(s, at({50, 30}, false, false, false));
+    CHECK(f.pointerOverUi);
+    CHECK_FALSE(f.usedPointer);
+    CHECK(s.get<UiButton>(play)->hovered);
+    CHECK(buttonState(*s.get<UiButton>(play)) == 1);
+    f = updateUiInput(s, at({50, 30}, true, true, false));
+    CHECK(f.usedPointer);
+    CHECK(f.events.empty());
+    CHECK(buttonState(*s.get<UiButton>(play)) == 2);
+    f = updateUiInput(s, at({50, 30}, false, false, true));
+    REQUIRE(f.events.size() == 1);
+    CHECK(f.events[0].element == play);
+    CHECK(s.get<UiButton>(play)->focused);
+    CHECK(buttonState(*s.get<UiButton>(play)) == 1);
+
+    // Pressed on one, let go over another (or nowhere): no click.
+    updateUiInput(s, at({50, 30}, true, true, false));
+    f = updateUiInput(s, at({50, 80}, false, false, true));
+    CHECK(f.events.empty());
+    updateUiInput(s, at({50, 80}, true, true, false));
+    f = updateUiInput(s, at({600, 500}, false, false, true));
+    CHECK(f.events.empty());
+    CHECK_FALSE(f.pointerOverUi);
+    CHECK(s.get<UiButton>(quit)->focused);
+
+    // A press on empty space: the game's.
+    f = updateUiInput(s, at({600, 500}, true, true, false));
+    CHECK_FALSE(f.usedPointer);
+    CHECK_FALSE(s.get<UiButton>(quit)->focused);
+
+    // Disabled: shown so, and can't be pressed; a plain image on top takes the pointer away from a button.
+    s.get<UiButton>(play)->enabled = false;
+    CHECK(buttonState(*s.get<UiButton>(play)) == 4);
+    updateUiInput(s, at({50, 30}, true, true, false));
+    f = updateUiInput(s, at({50, 30}, false, false, true));
+    CHECK(f.events.empty());
+    s.get<UiButton>(play)->enabled = true;
+    const EntityId cover = s.create("Cover", canvas);
+    s.set(cover, rect({0, 0}, {0, 0}, {0, 0}, {0, 0}, {800, 50}));
+    s.set<UiImage>(cover);
+    updateUi(s, {800, 600});
+    updateUiInput(s, at({50, 30}, true, true, false));
+    f = updateUiInput(s, at({50, 30}, false, false, true));
+    CHECK(f.events.empty());
+    CHECK(f.pointerOverUi);
+    s.info(cover).active = false;
+    updateUiInput(s, at({50, 30}, true, true, false));
+    CHECK(updateUiInput(s, at({50, 30}, false, false, true)).events.size() == 1);
+
+    // The tint follows the state.
+    render::RenderWorld world;
+    UiButton& b = *s.get<UiButton>(quit);
+    b.hoverColor = {1, 0, 0, 1};
+    updateUiInput(s, at({50, 80}, false, false, false));
+    updateUi(s, {800, 600}, &world);
+    bool red = false;
+    for (const render::UiQuad& q : world.ui) red |= q.rect.y == 60 && q.color.x == 1 && q.color.y == 0;
+    CHECK(red);
+}

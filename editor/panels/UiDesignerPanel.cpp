@@ -181,7 +181,8 @@ void UiDesignerPanel::toolbar(EditorContext& ctx, EntityId canvas) {
     const EntityId parent = s.exists(ctx.selected) && scene::canvasOf(s, ctx.selected) == canvas ? ctx.selected : canvas;
     using C = EditorCommands::Create;
     for (const auto& [label, what, icon] : {std::tuple{"Panel", C::UiPanel, icons::kSquare}, std::tuple{"Image", C::UiImage, icons::kImage},
-                                           std::tuple{"Text", C::UiText, icons::kType}, std::tuple{"Row", C::UiRow, icons::kColumns3},
+                                           std::tuple{"Text", C::UiText, icons::kType}, std::tuple{"Button", C::UiButton, icons::kMousePointerClick},
+                                           std::tuple{"Row", C::UiRow, icons::kColumns3},
                                            std::tuple{"Column", C::UiColumn, icons::kRows2}, std::tuple{"Grid", C::UiGrid, icons::kGrid}}) {
         const std::string id = std::string("##add") + label;
         if (chip(id.c_str(), icon, label, false, "Add under the selected element")) ctx.commands->create(what, parent);

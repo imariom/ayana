@@ -125,11 +125,13 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     case Create::UiRow: base = "Row"; break;
     case Create::UiColumn: base = "Column"; break;
     case Create::UiGrid: base = "Grid"; break;
+    case Create::UiButton: base = "Button"; break;
     }
     beginCommand();
     // A UI element goes under the selected element or canvas, else the scene's first canvas, else a new one.
     const bool element = what == Create::UiPanel || what == Create::UiImage || what == Create::UiText ||
-                         what == Create::UiRow || what == Create::UiColumn || what == Create::UiGrid;
+                         what == Create::UiRow || what == Create::UiColumn || what == Create::UiGrid ||
+                         what == Create::UiButton;
     if (element && !(s.exists(parent) && (s.has<scene::UiCanvas>(parent) || s.has<scene::UiRect>(parent)))) {
         parent = kNoEntity;
         for (const EntityId c : s.all())
@@ -216,6 +218,28 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
         scene::UiText t;
         t.text = "New Text";
         s.set(e, t);
+        break;
+    }
+    case Create::UiButton: {
+        // A rounded-looking plate with a label (D-107).
+        scene::UiRect r;
+        r.size = {280.0f, 72.0f};
+        s.set(e, r);
+        scene::UiImage plate;
+        plate.color = {0.32f, 0.30f, 0.62f, 1.0f};
+        s.set(e, plate);
+        s.set<scene::UiButton>(e);
+        const EntityId label = s.create("Label", e);
+        scene::UiRect fill;
+        fill.anchorMin = {0.0f, 0.0f};
+        fill.anchorMax = {1.0f, 1.0f};
+        fill.size = {0.0f, 0.0f};
+        s.set(label, fill);
+        scene::UiText t;
+        t.text = "Button";
+        t.align = render::TextAlign::Center;
+        t.verticalAlign = render::TextVAlign::Middle;
+        s.set(label, t);
         break;
     }
     case Create::UiRow:
