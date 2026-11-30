@@ -7,6 +7,7 @@
 #include "Fonts.h"
 #include "Widgets.h"
 
+#include <ayana/scene/ScriptList.h>
 #include <ayana/core/Log.h>
 
 #include <imgui_internal.h>
@@ -230,7 +231,7 @@ std::vector<MenuItem> EditorApp::createMenuItems(bool asChild) {
                                         const std::string path = createScriptAsset("NewScript");
                                         if (m_scene.exists(m_ctx.selected) && !path.empty()) {
                                             m_commands.markEdit();
-                                            m_scene.set(m_ctx.selected, scene::LuaScript{path, true});
+                                            scene::addScript(m_scene, m_ctx.selected, scene::ScriptLanguage::Lua, path);
                                         }
                                     }),
                                item("C++ Behaviour", {}, [this] { createScriptForSelection(false); },

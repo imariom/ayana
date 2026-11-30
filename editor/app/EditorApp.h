@@ -88,6 +88,7 @@ struct EditorOptions {
     bool debugCppHotReload = false;      // --debug-cpp-hotreload (on a C++ module project copy): hot reload in Play
     bool debugCpp = false;               // --debug-cpp (on a C++ module project copy): build, Play, errors
     bool debugInspector = false;         // --debug-inspector: click, type, tab and drag the Inspector's number fields
+    bool debugScriptCards = false;       // --debug-script-cards: reorder, switch, remove and add scripts by mouse
     bool debugLighting = false;          // --debug-lighting: a light and an emitter: preview, undo, the Lit toggle
     bool debugAssist = false;            // --debug-assist: the mock Assist panel; nothing in the project changes
     bool debugTabs = false;              // --debug-tabs: click an inactive tab's close button
@@ -218,6 +219,7 @@ private:
     void debugMenus(u64 frame);
     void debugTabs(u64 frame);
     void debugInspector(u64 frame);
+    void debugScriptCards(u64 frame);
     void debugLighting(u64 frame);
     void debugAssist(u64 frame);
     class AssistPanel* m_assistPanel = nullptr;

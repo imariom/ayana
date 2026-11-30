@@ -110,9 +110,9 @@ Project Hub's **Top-Down RPG** template. `ayana-player --project samples/emberwo
   tiles (with the Tile Palette).
 * **Hierarchy:** drag to reparent or reorder, double-click / F2 to rename, right-click for create / duplicate /
   delete. Filter with words, `t:sprite` or `tag:enemy`.
-* **Inspector:** edit components, **Add Component**, the ⋮ menu removes one, the checkbox disables it. A script's
-  `properties` appear under its Lua Script component, editable per object. In Play mode the ⋮ menu's
-  **Keep Values After Play** keeps that component's values when you press Stop.
+* **Inspector:** edit components, **Add Component**, the ⋮ menu removes one, the checkbox disables it. An object
+  can have any number of scripts, each a card with its own `properties`; reorder them from the ⋮ menu or by
+  dragging. In Play mode the ⋮ menu's **Keep Values After Play** keeps the values when you press Stop.
 * **Prefabs:** right-click an object > **Create Prefab** saves it to `Prefabs/` and links it; drag a `.prefab`
   into the scene to place an instance. The Inspector shows the prefab with **Open**, **Apply** (write this
   instance to the prefab; other instances follow) and **Revert**; an accent bar marks overridden fields.

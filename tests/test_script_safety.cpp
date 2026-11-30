@@ -2,6 +2,7 @@
 // used to crash or freeze it: docs/milestones/scripting-design.md, S1 to S3.
 #include <ayana/core/Log.h>
 #include <ayana/scene/PhysicsSystem2D.h>
+#include <ayana/scene/ScriptList.h>
 #include <ayana/scripting/ScriptSystem.h>
 #include <doctest/doctest.h>
 
@@ -139,8 +140,8 @@ TEST_CASE("scripts: spawns that never end stop with an error") {
         Scene s;
         const EntityId templ = s.create("Template");
         s.info(templ).active = false;
-        s.set(templ, LuaScript{"bomb.lua", true});
-        s.set(s.create("Starter"), LuaScript{"bomb.lua", true});
+        addScript(s, templ, ScriptLanguage::Lua, "bomb.lua");
+        addScript(s, s.create("Starter"), ScriptLanguage::Lua, "bomb.lua");
         scripting::ScriptSystem lua;
         Warnings warnings;
         lua.init(s, nullptr, nullptr, [source](const std::string&) -> std::optional<std::string> { return source; });

@@ -810,7 +810,11 @@ void EditorApp::debugHub(u64 frame) {
         if (!m_project) break;
         const fs::path scripts = m_project->root / "Assets" / "Scripts";
         usize csharp = 0;
-        for (const scene::EntityId e : m_scene.all()) csharp += m_scene.has<scene::CSharpScript>(e);
+        for (const scene::EntityId e : m_scene.all())
+            if (const scene::Scripts* list = m_scene.get<scene::Scripts>(e))
+                csharp += std::any_of(list->entries.begin(), list->entries.end(), [](const scene::ScriptEntry& entry) {
+                    return entry.language == scene::ScriptLanguage::CSharp;
+                });
         std::string classes;
         for (const auto& c : m_ctx.csharpClasses) classes += c.name + " ";
         log::info("hub: C# template: player.lua {}, PlayerController.cs {}, objects with a C# Script {}, classes [{}]",

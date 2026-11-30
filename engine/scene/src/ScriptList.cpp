@@ -93,6 +93,76 @@ const ScriptEntry* findScript(const Scripts& scripts, const Guid& id) {
     return i < scripts.entries.size() ? &scripts.entries[i] : nullptr;
 }
 
+ScriptEntry makeScript(ScriptLanguage language, std::string source) {
+    ScriptEntry e;
+    e.id = Guid::generate();
+    e.language = language;
+    (language == ScriptLanguage::Lua ? e.path : e.className) = std::move(source);
+    return e;
+}
+
+ScriptEntry& addScript(Scene& scene, EntityId id, ScriptEntry entry) {
+    Scripts* list = scene.get<Scripts>(id);
+    if (!list) list = &scene.set<Scripts>(id);
+    if (entry.id.isNull() || findScript(*list, entry.id)) entry.id = Guid::generate();
+    list->entries.push_back(std::move(entry));
+    return list->entries.back();
+}
+
+ScriptEntry& addScript(Scene& scene, EntityId id, ScriptLanguage language, std::string source) {
+    return addScript(scene, id, makeScript(language, std::move(source)));
+}
+
+bool removeScript(Scene& scene, EntityId id, const Guid& script) {
+    Scripts* list = scene.get<Scripts>(id);
+    if (!list) return false;
+    const usize i = indexOf(list->entries, script);
+    if (i == list->entries.size()) return false;
+    list->entries.erase(at(list->entries, i));
+    if (list->entries.empty()) scene.remove<Scripts>(id);
+    return true;
+}
+
+bool moveScript(Scripts& scripts, const Guid& id, usize index) {
+    const usize from = indexOf(scripts.entries, id);
+    if (from == scripts.entries.size()) return false;
+    index = std::min(index, scripts.entries.size() - 1);
+    if (index == from) return false;
+    ScriptEntry entry = std::move(scripts.entries[from]);
+    scripts.entries.erase(at(scripts.entries, from));
+    scripts.entries.insert(at(scripts.entries, index), std::move(entry));
+    return true;
+}
+
+ScriptEntry* matchingScript(Scripts& other, const Scripts& from, const Guid& id) {
+    const ScriptEntry* wanted = findScript(from, id);
+    if (!wanted) return nullptr;
+    const auto same = [&](const ScriptEntry& e) {
+        return e.language == wanted->language && scriptSource(e) == scriptSource(*wanted);
+    };
+    if (ScriptEntry* e = findScript(other, id); e && same(*e)) return e;
+    usize skip = 0;
+    for (const ScriptEntry& e : from.entries) {
+        if (e.id == id) break;
+        if (same(e)) ++skip;
+    }
+    for (ScriptEntry& e : other.entries)
+        if (same(e) && skip-- == 0) return &e;
+    return nullptr;
+}
+
+usize ensureScriptIds(Scripts& scripts) {
+    usize changed = 0;
+    for (usize i = 0; i < scripts.entries.size(); ++i) {
+        Guid& id = scripts.entries[i].id;
+        if (id.isNull() || indexOf(scripts.entries, id) < i) {
+            id = Guid::generate();
+            ++changed;
+        }
+    }
+    return changed;
+}
+
 ScriptListDiff diffScripts(const Scripts& base, const Scripts& mine) {
     ScriptListDiff diff;
     for (const ScriptEntry& b : base.entries)

@@ -128,8 +128,9 @@ void* NativeLibrary::symbol(const char* name) const {
 
 // --- BehaviourRuntime ---------------------------------------------------------------------------------------------
 
-BehaviourRuntime::BehaviourRuntime(std::string language, Resolver resolve, BindingReader reader)
-    : m_language(std::move(language)), m_resolve(std::move(resolve)), m_reader(reader) {}
+BehaviourRuntime::BehaviourRuntime(scene::ScriptLanguage language, Resolver resolve)
+    : m_language(language), m_languageName(language == scene::ScriptLanguage::CSharp ? "C#" : "C++"),
+      m_resolve(std::move(resolve)) {}
 
 BehaviourRuntime::~BehaviourRuntime() { detach(); }
 
@@ -150,17 +151,14 @@ bool BehaviourRuntime::bind(std::string& error) {
     m_fn.freeText = reinterpret_cast<decltype(m_fn.freeText)>(get("FreeText", "ayana_free_text"));
     m_fn.create = reinterpret_cast<decltype(m_fn.create)>(get("Create", "ayana_create"));
     m_fn.setEnabled = reinterpret_cast<decltype(m_fn.setEnabled)>(get("SetEnabled", "ayana_set_enabled"));
-    m_fn.startAll = reinterpret_cast<decltype(m_fn.startAll)>(get("StartAll", "ayana_start_all"));
-    m_fn.fixedUpdateAll =
-        reinterpret_cast<decltype(m_fn.fixedUpdateAll)>(get("FixedUpdateAll", "ayana_fixed_update_all"));
-    m_fn.lateUpdateAll = reinterpret_cast<decltype(m_fn.lateUpdateAll)>(get("LateUpdateAll", "ayana_late_update_all"));
-    m_fn.updateAll = reinterpret_cast<decltype(m_fn.updateAll)>(get("UpdateAll", "ayana_update_all"));
+    m_fn.run = reinterpret_cast<decltype(m_fn.run)>(get("Run", "ayana_run"));
+    m_fn.beginUpdate = reinterpret_cast<decltype(m_fn.beginUpdate)>(m_resolve("BeginUpdate", "ayana_begin_update", optional));
     m_fn.physicsEvent = reinterpret_cast<decltype(m_fn.physicsEvent)>(get("PhysicsEvent", "ayana_physics_event"));
-    m_fn.entityDestroyed = reinterpret_cast<decltype(m_fn.entityDestroyed)>(get("EntityDestroyed", "ayana_entity_destroyed"));
+    m_fn.destroy = reinterpret_cast<decltype(m_fn.destroy)>(get("Destroy", "ayana_destroy"));
     m_fn.destroyAll = reinterpret_cast<decltype(m_fn.destroyAll)>(get("DestroyAll", "ayana_destroy_all"));
     m_fn.instanceCount = reinterpret_cast<decltype(m_fn.instanceCount)>(get("InstanceCount", "ayana_instance_count"));
-    const bool ok = m_fn.initialize && m_fn.loadStaticGame && m_fn.freeText && m_fn.create && m_fn.startAll &&
-                    m_fn.setEnabled && m_fn.updateAll && m_fn.fixedUpdateAll && m_fn.lateUpdateAll && m_fn.physicsEvent && m_fn.entityDestroyed && m_fn.destroyAll && m_fn.instanceCount;
+    const bool ok = m_fn.initialize && m_fn.loadStaticGame && m_fn.freeText && m_fn.create && m_fn.setEnabled &&
+                    m_fn.run && m_fn.physicsEvent && m_fn.destroy && m_fn.destroyAll && m_fn.instanceCount;
     if (!ok) m_fn = {};
     return ok;
 }
@@ -180,7 +178,7 @@ bool BehaviourRuntime::describe(unsigned char* text, const std::string& source, 
     m_classes = parseClasses(reinterpret_cast<const char*>(text));
     m_fn.freeText(text);
     m_loaded = true;
-    log::info("{}: {} script class{} in {}", m_language, m_classes.size(), m_classes.size() == 1 ? "" : "es", source);
+    log::info("{}: {} script class{} in {}", m_languageName, m_classes.size(), m_classes.size() == 1 ? "" : "es", source);
     return true;
 }
 
@@ -195,7 +193,7 @@ bool BehaviourRuntime::loadStatic(std::string& error) {
 bool BehaviourRuntime::loadAssembly(const fs::path& path, std::string& error) {
     if (!bind(error)) return false;
     if (!m_fn.loadGame) {
-        error = m_language + " code here is compiled in; it can't be loaded from a file";
+        error = m_languageName + " code here is compiled in; it can't be loaded from a file";
         return false;
     }
     detach();
@@ -207,7 +205,7 @@ bool BehaviourRuntime::loadAssembly(const fs::path& path, std::string& error) {
 bool BehaviourRuntime::reloadAssembly(const fs::path& path, std::string& error, ReloadStats* stats) {
     if (!bind(error)) return false;
     if (!m_fn.reloadGame) {
-        error = m_language + " code here can't be hot-reloaded";
+        error = m_languageName + " code here can't be hot-reloaded";
         return false;
     }
     if (!m_loaded || !m_scripts) return loadAssembly(path, error); // nothing running: a plain load
@@ -237,13 +235,21 @@ std::string BehaviourRuntime::captureState() {
     return out;
 }
 
-bool BehaviourRuntime::restoreState(const std::string& state, Tracking tracking, ReloadStats& stats) {
-    if (!m_fn.restoreState) return false;
-    int dropped = 0;
-    stats.kept = m_fn.restoreState(state.c_str(), &dropped);
-    stats.dropped = dropped;
-    m_tracked = std::move(tracking);
-    m_fn.startAll(); // restored instances are started already; only ones captured before their onStart run it
+bool BehaviourRuntime::takeOver(BehaviourRuntime& old, const std::string& state, ReloadStats& stats, bool& restored,
+                                std::string& error) {
+    ScriptSystem* scripts = old.m_scripts;
+    if (!scripts || !m_loaded || !bind(error) || !initialize(*scripts, error)) return false;
+    scripts->replaceBackend(&old, this);
+    m_scripts = scripts;
+    old.m_scripts = nullptr; // so that its detach() leaves the scripts alone
+    old.detach();            // its instances go, without callbacks
+    restored = m_fn.restoreState != nullptr;
+    if (restored) {
+        int dropped = 0;
+        stats.kept = m_fn.restoreState(state.c_str(), &dropped);
+        stats.dropped = dropped;
+    }
+    scripts->startPending(); // restored instances are started already; only ones captured before OnStart run it
     return true;
 }
 
@@ -253,138 +259,55 @@ const ScriptClass* BehaviourRuntime::findClass(std::string_view name) const {
     return nullptr;
 }
 
+bool BehaviourRuntime::initialize(ScriptSystem& scripts, std::string& error) {
+    if (m_fn.initialize(cApi(), toC(scripts.context())) == 0) return true;
+    error = std::format("the {} bindings don't match this engine's API (version {})", m_languageName, AYANA_API_VERSION);
+    return false;
+}
+
 bool BehaviourRuntime::attach(ScriptSystem& scripts, std::string& error) {
     if (!m_loaded) {
-        error = "no " + m_language + " code loaded";
+        error = "no " + m_languageName + " code loaded";
         return false;
     }
-    if (!bind(error)) return false;
-    if (m_fn.initialize(cApi(), toC(scripts.context())) != 0) {
-        error = std::format("the {} bindings don't match this engine's API (version {})", m_language, AYANA_API_VERSION);
-        return false;
-    }
+    if (!bind(error) || !initialize(scripts, error)) return false;
     m_scripts = &scripts;
-    scripts.addListener(this);
+    scripts.addBackend(this);
     return true;
 }
 
 void BehaviourRuntime::detach() {
     if (m_fn.destroyAll) m_fn.destroyAll();
-    m_tracked.clear();
-    if (m_scripts) m_scripts->removeListener(this);
+    if (m_scripts) m_scripts->removeBackend(this);
     m_scripts = nullptr;
 }
 
 int BehaviourRuntime::instanceCount() const { return m_fn.instanceCount ? m_fn.instanceCount() : 0; }
 
-void BehaviourRuntime::createFor(const std::vector<scene::EntityId>& entities) {
-    if (!m_scripts) return;
-    const scene::Scene& s = *m_scripts->context().scene;
-    std::vector<u64> created;
-    for (const scene::EntityId e : entities) {
-        if (!s.exists(e) || m_tracked.contains(e.bits())) continue;
-        const std::optional<ScriptBinding> b = m_reader(s, e);
-        if (!b || !b->enabled || b->className.empty() || !s.isActiveInHierarchy(e)) continue;
-        std::string overrides;
-        if (b->properties)
-            for (const scene::ScriptProperty& p : *b->properties) overrides += p.name + '\t' + formatValue(p) + '\n';
-        const std::string name(b->className);
-        // Tracked before the constructor runs: it may spawn, and come back here.
-        m_tracked[e.bits()] = {name, false, false};
-        const bool ok = m_fn.create(e.bits(), name.c_str(), overrides.c_str()) == 0;
-        if (const auto it = m_tracked.find(e.bits()); it != m_tracked.end()) it->second.created = ok;
-        if (ok) created.push_back(e.bits());
-    }
-    // Every OnEnable before any OnStart, so scripts can find each other.
-    for (const u64 e : created)
-        if (const auto it = m_tracked.find(e); it != m_tracked.end() && !it->second.on) {
-            it->second.on = true;
-            m_fn.setEnabled(e, 1);
-        }
-    if (!created.empty()) m_fn.startAll();
+bool BehaviourRuntime::createScript(u64 handle, scene::EntityId e, const scene::ScriptEntry& entry) {
+    std::string overrides;
+    for (const scene::ScriptProperty& p : entry.properties) overrides += p.name + '\t' + formatValue(p) + '\n';
+    return m_fn.create(handle, e.bits(), entry.className.c_str(), overrides.c_str()) == 0;
 }
 
-void BehaviourRuntime::sync() {
-    if (!m_scripts) return;
-    scene::Scene& s = *m_scripts->context().scene;
-    // What changed since last time. Collected first: the callbacks below can change the scene again.
-    std::vector<u64> gone;
-    std::vector<std::pair<u64, bool>> switched;
-    for (const auto& [bits, tracked] : m_tracked) {
-        const scene::EntityId e = scene::EntityId::fromBits(bits);
-        const std::optional<ScriptBinding> b = s.exists(e) ? m_reader(s, e) : std::nullopt;
-        if (!b || b->className != tracked.className) {
-            gone.push_back(bits);
-            continue;
-        }
-        const bool on = b->enabled && s.isActiveInHierarchy(e);
-        if (tracked.created && on != tracked.on) switched.emplace_back(bits, on);
-    }
-    std::sort(gone.begin(), gone.end()); // a fixed order: runs repeat exactly
-    std::sort(switched.begin(), switched.end());
-    for (const u64 e : gone) {
-        const bool created = m_tracked[e].created;
-        m_tracked.erase(e);
-        if (created) m_fn.entityDestroyed(e);
-    }
-    for (const auto& [e, on] : switched)
-        if (const auto it = m_tracked.find(e); it != m_tracked.end() && it->second.on != on) {
-            it->second.on = on;
-            m_fn.setEnabled(e, on ? 1 : 0);
-        }
-    // New on an active object: activated, or the component added, during Play.
-    std::vector<scene::EntityId> wanted;
-    for (const scene::EntityId e : s.all()) {
-        if (m_tracked.contains(e.bits())) continue;
-        const std::optional<ScriptBinding> b = m_reader(s, e);
-        if (b && b->enabled && !b->className.empty() && s.isActiveInHierarchy(e)) wanted.push_back(e);
-    }
-    createFor(wanted);
-    if (!switched.empty()) m_fn.startAll(); // switched on before their first start
+void BehaviourRuntime::setScriptEnabled(u64 handle, bool on) { m_fn.setEnabled(handle, on ? 1 : 0); }
+
+void BehaviourRuntime::runScripts(Phase phase, std::span<const u64> handles, float dt) {
+    m_fn.run(handles.data(), static_cast<int>(handles.size()), static_cast<int>(phase), dt);
 }
 
-void BehaviourRuntime::scriptsStarted() {
-    if (!m_scripts) return;
-    createFor(m_scripts->context().scene->all());
-    if (const int n = instanceCount()) log::info("{} scripts started: {}", m_language, n);
+void BehaviourRuntime::destroyScript(u64 handle) { m_fn.destroy(handle); }
+
+void BehaviourRuntime::scriptPhysicsEvent(u64 handle, scene::EntityId other, PhysicsEvent kind) {
+    m_fn.physicsEvent(handle, other.bits(), static_cast<int>(kind));
 }
 
-void BehaviourRuntime::update(float dt) {
-    if (m_scripts) m_fn.updateAll(dt);
+void BehaviourRuntime::beginUpdate() {
+    if (m_fn.beginUpdate) m_fn.beginUpdate();
 }
 
-void BehaviourRuntime::fixedUpdate(float step) {
-    if (m_scripts) m_fn.fixedUpdateAll(step);
-}
-
-void BehaviourRuntime::lateUpdate(float dt) {
-    if (m_scripts) m_fn.lateUpdateAll(dt);
-}
-
-void BehaviourRuntime::spawned(const std::vector<scene::EntityId>& created) { createFor(created); }
-
-void BehaviourRuntime::destroying(scene::EntityId e) {
-    if (!m_scripts) return;
-    m_tracked.erase(e.bits());
-    m_fn.entityDestroyed(e.bits());
-}
-
-void BehaviourRuntime::physicsEvent(scene::EntityId self, scene::EntityId other, PhysicsEvent kind) {
-    if (m_scripts) m_fn.physicsEvent(self.bits(), other.bits(), static_cast<int>(kind));
-}
-
-// --- Component readers -----------------------------------------------------------------------------------------
-
-std::optional<ScriptBinding> readCSharpScript(const scene::Scene& scene, scene::EntityId e) {
-    const scene::CSharpScript* c = scene.get<scene::CSharpScript>(e);
-    if (!c) return std::nullopt;
-    return ScriptBinding{c->className, c->enabled, &c->properties};
-}
-
-std::optional<ScriptBinding> readNativeScript(const scene::Scene& scene, scene::EntityId e) {
-    const scene::NativeScript* c = scene.get<scene::NativeScript>(e);
-    if (!c) return std::nullopt;
-    return ScriptBinding{c->className, c->enabled, &c->properties};
+void BehaviourRuntime::scriptsStarted(usize count) {
+    if (count) log::info("{} scripts started: {}", m_languageName, count);
 }
 
 } // namespace ayana::scripting

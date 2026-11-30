@@ -13,6 +13,7 @@
 
 #include <ayana/core/Debugger.h>
 #include <ayana/core/Log.h>
+#include <ayana/scene/ScriptList.h>
 
 #include <imgui.h>
 
@@ -609,3 +610,164 @@ void EditorApp::debugRecovery(u64 frame) {
 
 } // namespace ayana::editor
 
+
+namespace ayana::editor {
+
+// --debug-script-cards (D-096; the Sandbox; use --frames 330, with --screenshot to see the cards): the Player
+// and a coin both get hud.lua and coin.lua, and are selected together. By mouse: a card is dragged to the top,
+// one is moved down from its menu, one switched off, one removed (then undone), and one added from Add
+// Component. Every step reaches both objects and logs their lists.
+void EditorApp::debugScriptCards(u64 frame) {
+    static std::vector<ui::DebugRect> rects;
+    static std::vector<ui::DebugRect> shown; // the last frame's
+    static scene::EntityId player = scene::kNoEntity, coin = scene::kNoEntity;
+    static usize undoStart = 0;
+    ImGuiIO& io = ImGui::GetIO();
+    shown = rects;
+    rects.clear();
+    const auto find = [this](std::string_view name) {
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == name) return e;
+        return scene::kNoEntity;
+    };
+    const auto list = [this](scene::EntityId e) { // "player coin(off)"
+        std::string out;
+        if (const scene::Scripts* scripts = m_scene.get<scene::Scripts>(e))
+            for (const scene::ScriptEntry& s : scripts->entries) {
+                const std::string& source = scene::scriptSource(s);
+                const std::string name = source.substr(source.find_last_of('/') + 1);
+                out += (out.empty() ? "" : " ") + name.substr(0, name.find('.')) + (s.enabled ? "" : "(off)");
+            }
+        return out;
+    };
+    const auto report = [&](const char* what) {
+        log::info("script-cards: {}: Player [{}], Coin (1) [{}], undo step '{}'", what, list(find("Player")),
+                  list(find("Coin (1)")),
+                  m_commands.undoCount() > undoStart ? m_commands.undoName(m_commands.undoCount() - 1) : "-");
+    };
+    // The middle of the `nth` item called `name` last frame.
+    const auto at = [&](std::string_view name, usize nth = 0) -> std::optional<ImVec2> {
+        for (const ui::DebugRect& r : shown)
+            if (r.name == name && nth-- == 0) return ImVec2{(r.min.x + r.max.x) * 0.5f, (r.min.y + r.max.y) * 0.5f};
+        return std::nullopt;
+    };
+    // The checkbox of card `index`: the last "header.check" drawn before the card's title.
+    const auto checkbox = [&](usize index) -> std::optional<ImVec2> {
+        std::optional<ImVec2> last;
+        for (const ui::DebugRect& r : shown) {
+            if (r.name == "header.check") last = ImVec2{(r.min.x + r.max.x) * 0.5f, (r.min.y + r.max.y) * 0.5f};
+            if (r.name == std::format("card.{}", index)) return last;
+        }
+        return std::nullopt;
+    };
+    const auto more = [&](usize index) -> std::optional<ImVec2> { // the first "header.more" after the title
+        bool found = false;
+        for (const ui::DebugRect& r : shown) {
+            if (found && r.name == "header.more") return ImVec2{(r.min.x + r.max.x) * 0.5f, (r.min.y + r.max.y) * 0.5f};
+            found |= r.name == std::format("card.{}", index);
+        }
+        return std::nullopt;
+    };
+    static std::optional<ImVec2> target;
+    const auto aim = [&](std::optional<ImVec2> p, const char* what) {
+        target = p;
+        if (!p) log::error("script-cards: no {} on screen", what);
+    };
+    const auto move = [&] {
+        if (target) io.AddMousePosEvent(target->x, target->y);
+    };
+    const auto press = [&](bool down) {
+        move();
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, down);
+    };
+    // A click that starts at `frame == start`: aim, wait a frame, press, release.
+    const auto click = [&](u64 start, const auto& where, const char* what) {
+        if (frame == start) aim(where(), what);
+        if (frame == start || frame == start + 1) move();
+        if (frame == start + 2) press(true);
+        if (frame == start + 4) press(false);
+    };
+
+    ui::collectDebugRects(&rects);
+    // The cards are at the bottom of the Inspector.
+    if (frame > 8 && frame < 30)
+        for (ImGuiWindow* w : GImGui->Windows)
+            if (std::strstr(w->Name, "###Inspector") && w->ScrollMax.y > 0.0f) ImGui::SetScrollY(w, w->ScrollMax.y);
+
+    if (frame == 8) {
+        player = find("Player");
+        coin = find("Coin (1)");
+        if (player == scene::kNoEntity || coin == scene::kNoEntity) return;
+        m_scene.remove<scene::Scripts>(coin);
+        scene::addScript(m_scene, coin, scene::ScriptLanguage::Lua, "Scripts/player.lua");
+        // The same two scripts on both, with ids of their own on each: they are matched by script.
+        for (const scene::EntityId e : {player, coin})
+            for (const char* path : {"Scripts/hud.lua", "Scripts/coin.lua"})
+                scene::addScript(m_scene, e, scene::ScriptLanguage::Lua, path);
+        m_commands.markEdit("Set up scripts");
+        m_ctx.setSelection({coin, player}, player);
+    }
+    if (frame == 30) {
+        undoStart = m_commands.undoCount();
+        report("start");
+    }
+    // Drag the third card's title onto the first.
+    if (frame == 32) aim(at("card.2"), "third card");
+    if (frame == 32 || frame == 33) move();
+    if (frame == 34) press(true);
+    if (frame >= 36 && frame <= 44) {
+        const auto from = at("card.2"), to = at("card.0");
+        if (from && to) {
+            const float t = std::min(1.0f, static_cast<float>(frame - 36) / 6.0f);
+            target = ImVec2{from->x + 6.0f, from->y + (to->y - from->y) * t};
+        }
+        move();
+    }
+    if (frame == 46) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    if (frame == 56) report("dragged the third card to the top");
+    // The first card's menu: Move Down.
+    click(60, [&] { return more(0); }, "first card's menu button");
+    click(74, [&] { return at("menu.Move Down"); }, "Move Down");
+    if (frame == 90) report("Move Down on the first card");
+    // The second card's checkbox.
+    click(94, [&] { return checkbox(1); }, "second card's checkbox");
+    if (frame == 110) report("clicked the second card's checkbox");
+    // The third card's menu: Remove Script; then undo.
+    click(114, [&] { return more(2); }, "third card's menu button");
+    click(128, [&] { return at("menu.Remove Script"); }, "Remove Script");
+    if (frame == 144) report("removed the third card");
+    if (frame == 148) m_commands.undo();
+    if (frame == 156) {
+        report("one undo");
+        m_ctx.setSelection({find("Coin (1)"), find("Player")}, find("Player"));
+    }
+    // Add Component > Lua Script > goal.lua. The button moves as the Inspector scrolls: go there first.
+    if (frame > 158 && frame < 176)
+        for (ImGuiWindow* w : GImGui->Windows)
+            if (std::strstr(w->Name, "###Inspector") && w->ScrollMax.y > 0.0f) ImGui::SetScrollY(w, w->ScrollMax.y);
+    click(178, [&] { return at("add"); }, "Add Component");
+    if (frame == 192) aim(at("add.Lua Script"), "Lua Script submenu");
+    if (frame >= 192 && frame <= 196) move();
+    click(210, [&] { return at("add.Scripts/goal.lua"); }, "goal.lua");
+    if (frame == 228) report("added goal.lua from Add Component");
+    // A component's header checkbox is a step of its own too: switch the Player's first component off and undo.
+    const auto sprite = [&] {
+        const scene::SpriteRenderer* s = m_scene.get<scene::SpriteRenderer>(find("Player"));
+        return s && s->enabled;
+    };
+    if (frame > 232 && frame < 250)
+        for (ImGuiWindow* w : GImGui->Windows)
+            if (std::strstr(w->Name, "###Inspector")) ImGui::SetScrollY(w, 0.0f);
+    click(254, [&] { return at("header.check", 0); }, "the Sprite Renderer's checkbox"); // Transform has none
+    if (frame == 270) log::info("script-cards: Sprite Renderer enabled {}, undo step '{}'", sprite(),
+                  m_commands.undoName(m_commands.undoCount() - 1));
+    if (frame == 272) m_commands.undo();
+    if (frame == 280) log::info("script-cards: Sprite Renderer enabled {}, undo step '{}'", sprite(),
+                  m_commands.undoName(m_commands.undoCount() - 1));
+    // Scrolled down again, for the screenshot.
+    if (frame > 282 && frame < 320)
+        for (ImGuiWindow* w : GImGui->Windows)
+            if (std::strstr(w->Name, "###Inspector") && w->ScrollMax.y > 0.0f) ImGui::SetScrollY(w, w->ScrollMax.y);
+}
+
+} // namespace ayana::editor

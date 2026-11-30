@@ -78,7 +78,7 @@ bool keyDownAny(const platform::InputState& in, platform::Key k) {
 // The component types scripts may use: reflected components, except the Scene-managed Hierarchy (Transient).
 const reflect::TypeInfo* scriptableComponent(std::string_view name) {
     const reflect::TypeInfo* t = reflect::registry().find(name);
-    return t && t->isComponent() && !t->attributes.flag("Transient") ? t : nullptr;
+    return t && t->isComponent() && !t->attributes.flag("Transient") && !t->attributes.flag("NoScript") ? t : nullptr;
 }
 
 std::optional<platform::Key> keyFromName(std::string_view keyName) {

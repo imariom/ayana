@@ -275,6 +275,14 @@ void badge(std::string_view label, ImU32 bg, ImU32 fg, ImFont* font) {
 }
 
 namespace {
+std::vector<DebugRect>* g_debugRects = nullptr;
+}
+void collectDebugRects(std::vector<DebugRect>* out) { g_debugRects = out; }
+void debugRect(std::string_view name) {
+    if (g_debugRects) g_debugRects->push_back({std::string(name), ImGui::GetItemRectMin(), ImGui::GetItemRectMax()});
+}
+
+namespace {
 std::vector<std::pair<ImVec2, ImVec2>>* g_dragRects = nullptr;
 }
 void collectDragFieldRects(std::vector<std::pair<ImVec2, ImVec2>>* out) { g_dragRects = out; }

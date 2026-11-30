@@ -327,15 +327,16 @@ struct ScriptEntry {
     }
 };
 
-// The scripts on an object, in the order they run (D-095). It replaces the three script components below;
-// the editor and the runtimes switch to it in polish step 2.5, so it stays hidden until then.
+// The scripts on an object, in the order they run (D-095). Hidden: the Inspector draws one card per script
+// rather than a component. Scripts get their own API for it in polish step 2.6.
 AYANA_COMPONENT(Hidden, NoScript, DisplayName = "Scripts", Category = "Scripting", Icon = "file-code")
 struct Scripts {
     std::vector<ScriptEntry> entries;
 };
 
-// A Luau script asset attached to the entity (engine/scripting runs it in Play mode).
-AYANA_COMPONENT(DisplayName = "Lua Script", Category = "Scripting", Icon = "file-code")
+// The three script components that Scripts replaced (D-095). They only appear in files saved before it:
+// loading turns them into entries of the list (convertLegacyScripts).
+AYANA_COMPONENT(Hidden, NoScript, DisplayName = "Lua Script", Category = "Scripting", Icon = "file-code")
 struct LuaScript {
     AYANA_FIELD(DisplayName = "Script", Asset = Script)
     std::string path; // asset path, e.g. "Scripts/player.lua"
@@ -351,9 +352,7 @@ struct LuaScript {
     }
 };
 
-// A C# script on the entity (M3, D-057): a class deriving from Ayana.Behaviour in the project's game code
-// (Assets/**/*.cs, built into Game.dll). Runs in Play mode and in the player when .NET is available.
-AYANA_COMPONENT(DisplayName = "C# Script", Category = "Scripting", Icon = "file-code")
+AYANA_COMPONENT(Hidden, NoScript, DisplayName = "C# Script", Category = "Scripting", Icon = "file-code")
 struct CSharpScript {
     AYANA_FIELD(DisplayName = "Class", Tooltip = "A class deriving from Ayana.Behaviour", Hidden) // the Inspector shows a picker
     std::string className;
@@ -369,9 +368,7 @@ struct CSharpScript {
     }
 };
 
-// A C++ behaviour on the entity (M3, D-060): a class deriving from ayana::module::Behaviour, registered with
-// AYANA_BEHAVIOUR in the project's gameplay module (Source/, built into Library/Modules).
-AYANA_COMPONENT(DisplayName = "C++ Script", Category = "Scripting", Icon = "file-code")
+AYANA_COMPONENT(Hidden, NoScript, DisplayName = "C++ Script", Category = "Scripting", Icon = "file-code")
 struct NativeScript {
     AYANA_FIELD(DisplayName = "Class", Tooltip = "A class registered with AYANA_BEHAVIOUR", Hidden) // a picker
     std::string className;

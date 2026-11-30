@@ -14,7 +14,7 @@ import sys
 
 def run(player: str, project: str, extra: list) -> dict:
     cmd = [player, "--headless", "--project", project, "--max-seconds", "1", "--watch", "Wheel.rotation",
-           "--watch", "Wheel.tag", "--watch", "Wheel.CSharpScript.className", "--report", "json", *extra]
+           "--watch", "Wheel.tag", "--report", "json", *extra]
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
     if r.returncode != 0:
         print(r.stdout, r.stderr)
@@ -40,7 +40,6 @@ def main(player: str, project: str, aot: bool) -> int:
         "Spinner ran with the scene's overrides": any("Spinner start: Wheel speed 180 label fast" in m for m in messages),
         "180 degrees/s for 1 s": abs(w["Wheel.rotation"] - 180.0) < 0.1,
         "OnUpdate ran (tag set on the third update)": w["Wheel.tag"] == "spun",
-        "the component is reflected": w["Wheel.CSharpScript.className"] == "Spinner",
         "no errors": report["errors"] == 0,
     }
     failed = [name for name, ok in checks.items() if not ok]

@@ -1,4 +1,5 @@
 #include <ayana/scene/Scene.h>
+#include <ayana/scene/ScriptList.h>
 #include <ayana/reflect/Registry.h>
 #include <doctest/doctest.h>
 
@@ -134,7 +135,7 @@ TEST_CASE("scene files round-trip every component and the hierarchy order") {
     const EntityId player = find(*loaded, "Player");
     REQUIRE(player);
     CHECK((loaded->get<Collider2D>(player)->shape == ColliderShape2D::Capsule));
-    CHECK(loaded->get<LuaScript>(player)->path == "Scripts/player.lua");
+    CHECK(loaded->get<Scripts>(player)->entries.at(0).path == "Scripts/player.lua");
 }
 
 TEST_CASE("scene files: strings with quotes, tags and disabled components") {
@@ -238,11 +239,11 @@ TEST_CASE("renameAssetReferences rewrites asset fields only") {
     Scene s;
     const EntityId a = s.create("A");
     s.set(a, SpriteRenderer{.texture = "Textures/old.png"});
-    s.set(a, LuaScript{"Textures/old.png", true}); // same string, different field: also an asset field
+    addScript(s, a, ScriptLanguage::Lua, "Textures/old.png"); // same string, different field: also an asset field
     const EntityId b = s.create("Textures/old.png"); // a name is not an asset field
     CHECK(renameAssetReferences(s, "Textures/old.png", "Art/new.png") == 2);
     CHECK(s.get<SpriteRenderer>(a)->texture == "Art/new.png");
-    CHECK(s.get<LuaScript>(a)->path == "Art/new.png");
+    CHECK(s.get<Scripts>(a)->entries.at(0).path == "Art/new.png");
     CHECK(s.name(b) == "Textures/old.png");
 }
 
@@ -301,7 +302,7 @@ TEST_CASE("the Sandbox's committed scenes load and keep their content") {
         const std::string& tag = main->info(e).tag;
         coins += tag == "Collectible";
         enemies += tag == "Enemy";
-        player |= tag == "Player" && main->has<LuaScript>(e) && main->has<RigidBody2D>(e);
+        player |= tag == "Player" && main->has<Scripts>(e) && main->has<RigidBody2D>(e);
         const CameraComponent* cam = main->get<CameraComponent>(e);
         camera2D |= cam && cam->mode == CameraComponent::Mode::Orthographic2D;
     }
@@ -319,7 +320,7 @@ TEST_CASE("scene components are reflected") {
     const ayana::reflect::Registry& r = ayana::reflect::registry();
     CHECK(r.validate().empty());
     for (const char* name : {"EntityInfo", "Hierarchy", "Transform", "MeshRenderer", "Light", "CameraComponent",
-                             "SpriteRenderer", "RigidBody2D", "Collider2D", "AudioSource", "LuaScript", "Rotator",
+                             "SpriteRenderer", "RigidBody2D", "Collider2D", "AudioSource", "LuaScript", "Scripts", "Rotator",
                              "Tilemap"}) {
         const ayana::reflect::TypeInfo* t = r.find(name);
         REQUIRE_MESSAGE(t != nullptr, name);

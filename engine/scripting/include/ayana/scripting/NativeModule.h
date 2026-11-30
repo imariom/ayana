@@ -3,7 +3,7 @@
 // C++ gameplay modules (M3 step 11, D-060): a project's Source/ folder (a CMakeLists.txt calling ayana_add_module,
 // against the staged module SDK) builds into <project>/Library/Modules/<lib>Game<ext>. NativeModule loads a copy of
 // it under a unique name (so the next build can replace the file while this one is loaded) and runs its
-// behaviours with a BehaviourRuntime on NativeScript components.
+// behaviours with a BehaviourRuntime for the C++ entries of objects' Scripts lists.
 
 #include "ayana/scripting/BehaviourRuntime.h"
 

@@ -134,10 +134,11 @@ and renders through the scene's 2D game camera (else its perspective camera) str
   function once (`AYANA_FUNCTION` on an `api::Context`). The generator turns it and the reflected components
   into the Lua bindings, the C ABI table and its C# and C++ wrappers. Game code links no engine library: it gets
   the `AyanaApi` table when it initializes.
-* **Behaviour runtimes** follow the ScriptSystem's lifecycle as listeners (Lua first, then C#, then C++), so
-  every language sees the same frame order, destroy queue and physics callbacks. Their instances live in the
-  runtime, not in ECS pools; their per-object settings are the `CSharpScript` / `NativeScript` components
-  (class name and property overrides, the same `ScriptProperty` storage as `LuaScript`).
+* **One scheduler** (D-096). An object's scripts are the ordered entries of its `Scripts` component (D-095).
+  `ScriptSystem` decides which of them exist and calls them all in one order, whatever the language. It runs
+  the Lua ones itself; `BehaviourRuntime` plugs C# and C++ in as backends, which take script handles
+  (neighbouring scripts of a language in one call). So every language sees the same frame order, destroy
+  queue and physics callbacks. Script instances live in their runtime, not in ECS pools.
 * **Builds and hot reload** run in the editor's background threads: `dotnet build` for C# (D-057, D-058),
   CMake for C++ (D-061). The main thread only swaps the code and moves the instances' fields across.
 * **The player** loads the same code: the C# game through hostfxr, or a NativeAOT library with no .NET installed

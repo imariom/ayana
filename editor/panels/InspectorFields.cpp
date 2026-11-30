@@ -30,7 +30,8 @@ void sectionDivider() {
 
 bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyph, ImU32 iconColor, const char* title,
                      const char* badge, ImU32 badgeColor, const char* trailingIcon, bool* removeRequested,
-                     const std::function<void()>& extraMenuItems) {
+                     const std::function<void()>& extraMenuItems, const char* removeLabel,
+                     const std::function<void()>& onTitle) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     ImGui::PushID(id);
@@ -48,6 +49,7 @@ bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyp
     if (enabled) {
         ImGui::SetCursorScreenPos({x, cy - m.checkboxSize * 0.5f});
         ui::checkbox("##enabled", *enabled);
+        ui::debugRect("header.check");
         x += m.checkboxSize + 10.0f;
     }
     if (glyph) {
@@ -68,13 +70,16 @@ bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyp
     const float restX = x;
     ImGui::SetCursorScreenPos({restX, pos.y});
     if (ImGui::InvisibleButton("##title", {ImMax(1.0f, w - (restX - pos.x) - 32.0f), h})) open = !open;
+    if (onTitle) onTitle();
     if (trailingIcon) {
         ImGui::SetCursorScreenPos({pos.x + w - m.iconButton, cy - m.iconButton * 0.5f});
         if (ui::iconButton("##more", trailingIcon, m.iconButton, "More")) ImGui::OpenPopup("##componentMenu");
+        ui::debugRect("header.more");
         if (ui::beginPopup("##componentMenu")) {
             if (extraMenuItems) extraMenuItems();
-            if (ui::menuItem("Remove Component", nullptr, false, removeRequested != nullptr) && removeRequested)
+            if (ui::menuItem(removeLabel, nullptr, false, removeRequested != nullptr) && removeRequested)
                 *removeRequested = true;
+            ui::debugRect(std::string("menu.") + removeLabel);
             ui::endPopup();
         }
     }
@@ -220,7 +225,7 @@ bool choiceRow(const char* label, int& value, std::initializer_list<const char*>
     return changed;
 }
 
-// Script asset fields are Lua scripts (LuaScript.path); C# classes are picked by name (CSharpScript, D-057).
+// Script asset fields are Lua scripts; C# classes are picked by name (D-057).
 static bool assetMatches(const assets::AssetInfo& a, assets::AssetType type) {
     if (a.type != type) return false;
     return type != assets::AssetType::Script || a.extension == "lua" || a.extension == "luau";
@@ -472,6 +477,7 @@ bool drawField(EditorContext& ctx, const FieldInfo& f, const TypeDesc& t, void* 
     case Kind::Bool:
         propertyLabel(label, tooltip);
         changed = ui::checkbox("##b", *static_cast<bool*>(value));
+        if (changed) ctx.commands->markEdit(); // ui::checkbox isn't an ImGui value widget: say it edited
         break;
     case Kind::Int:
         propertyLabel(label, tooltip);

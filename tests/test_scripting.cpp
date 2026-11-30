@@ -1,6 +1,7 @@
 #include <ayana/audio/AudioEngine.h>
 #include <ayana/core/Log.h>
 #include <ayana/scene/PhysicsSystem2D.h>
+#include <ayana/scene/ScriptList.h>
 #include <ayana/scripting/ScriptSystem.h>
 #include <doctest/doctest.h>
 
@@ -30,7 +31,7 @@ struct Files {
 
 EntityId scripted(Scene& s, const char* name, const char* path) {
     const EntityId id = s.create(name);
-    s.set(id, LuaScript{path, true});
+    addScript(s, id, ScriptLanguage::Lua, path);
     return id;
 }
 
@@ -424,7 +425,7 @@ TEST_CASE("an entity's property overrides replace the script's defaults before o
     Scene s;
     const EntityId a = scripted(s, "A", "tuned.lua");
     const EntityId b = scripted(s, "B", "tuned.lua");
-    LuaScript& sc = *s.get<LuaScript>(b);
+    ScriptEntry& sc = s.get<Scripts>(b)->entries[0];
     sc.properties.push_back({.name = "speed", .type = ScriptValueType::Number, .number = 5});
     sc.properties.push_back({.name = "label", .type = ScriptValueType::String, .text = "tuned"});
     sc.properties.push_back({.name = "on", .type = ScriptValueType::Bool, .flag = true});

@@ -8,6 +8,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -25,35 +26,45 @@ namespace api {
 struct Context;
 }
 
-// Runs Luau scripts against a scene (docs/SCRIPTING.md has the Lua API).
+// Runs a scene's scripts (docs/SCRIPTING.md). It runs the Luau ones itself, and decides for every language which
+// scripts exist and in what order they are called: the objects in Hierarchy order, and on each object the order
+// of its Scripts list, whatever the language (D-096). C# and C++ plug in as Backends.
 //
-// One Luau VM per system. Every LuaScript component gets its own sandboxed
-// thread, so a script's globals belong to its entity. Callbacks (D-094):
-// on_enable, on_start, on_fixed_update(step), on_update(dt), on_late_update(dt),
-// on_disable, on_destroy, on_trigger_enter/exit(other) and
-// on_collision_enter/exit(other); each gets `self` first. A script that raises an error is
-// paused (logged once) until its file changes. Each call has a 1 s budget so
-// an endless loop can't freeze the editor.
+// One Luau VM per system. Every Lua script gets its own sandboxed thread, so a script's globals belong to it.
+// Callbacks (D-094): on_enable, on_start, on_fixed_update(step), on_update(dt), on_late_update(dt),
+// on_disable, on_destroy, on_trigger_enter/exit(other) and on_collision_enter/exit(other); each gets `self`
+// first. A script that raises an error is paused (logged once) until its file changes. Each call has a 1 s
+// budget so an endless loop can't freeze the editor.
 class ScriptSystem {
 public:
-    // Other script runtimes riding on this one's lifecycle: C# (D-057), C++ modules (D-060). Calls come in the same
-    // order as the Lua callbacks, so every language sees the same frame; listeners in the order they were added.
-    class Listener {
+    // Another script language: C# (D-057), C++ modules (D-060). A script is known by a handle that this system
+    // gives it; calls for a handle the backend no longer has (or never made) are ignored.
+    class Backend {
     public:
+        enum class Phase : u8 { Start, Update, FixedUpdate, LateUpdate }; // the values the C protocol uses
         enum class PhysicsEvent : u8 { TriggerEnter, TriggerExit, CollisionEnter, CollisionExit };
-        virtual ~Listener() = default;
-        virtual void scriptsStarted() {}  // after the Lua scripts' on_start (startScripts)
-        // Make the instances match the scene: create, enable, start, disable and remove (D-094).
-        virtual void sync() {}
-        virtual void update(float /*dt*/) {} // after the Lua scripts' on_update, before destroyed objects go
-        virtual void fixedUpdate(float /*step*/) {}
-        virtual void lateUpdate(float /*dt*/) {}
-        virtual void spawned(const std::vector<scene::EntityId>& /*created*/) {} // scene.spawn copies
-        virtual void destroying(scene::EntityId /*e*/) {} // each object (and descendant) about to be destroyed
-        virtual void physicsEvent(scene::EntityId /*self*/, scene::EntityId /*other*/, PhysicsEvent /*kind*/) {}
+        virtual ~Backend() = default;
+        virtual scene::ScriptLanguage language() const = 0;
+        // Makes the script's object, switched off. False if it can't (unknown class, a throwing constructor):
+        // it isn't tried again while the entry stays the same.
+        virtual bool createScript(u64 handle, scene::EntityId e, const scene::ScriptEntry& entry) = 0;
+        virtual void setScriptEnabled(u64 handle, bool on) = 0; // OnEnable / OnDisable
+        // Calls the phase's callback on each of these, in order, skipping the ones that can't take it (off,
+        // paused, not started; for Start, already started).
+        virtual void runScripts(Phase phase, std::span<const u64> handles, float dt) = 0;
+        virtual void destroyScript(u64 handle) = 0; // OnDisable, OnDestroy, and it's gone
+        virtual void scriptPhysicsEvent(u64 handle, scene::EntityId other, PhysicsEvent kind) = 0;
+        virtual void beginUpdate() {}    // once a frame, before any OnUpdate
+        virtual void scriptsStarted(usize /*count*/) {} // after startScripts, with how many of its scripts run
     };
-    void addListener(Listener* listener);
-    void removeListener(Listener* listener);
+    // Adding one makes its language's scripts exist from the next sync() (or startScripts()). Removing one
+    // forgets its scripts without calling them: the backend destroys its own.
+    void addBackend(Backend* backend);
+    void removeBackend(Backend* backend);
+    // A new build of a backend takes over the running scripts, with their handles (C++ hot reload).
+    void replaceBackend(Backend* from, Backend* to);
+    // OnStart on the scripts that are on and haven't started.
+    void startPending();
     // What the script API acts on; the C ABI (C#, C++ modules) uses the same context.
     api::Context& context();
 
@@ -72,8 +83,8 @@ public:
     void shutdown();
     bool initialized() const;
 
-    // Starts Audio Sources marked "play on start", loads every enabled
-    // LuaScript in the scene and calls on_start.
+    // Starts Audio Sources marked "play on start", creates every enabled script in the scene, enables them all
+    // and then starts them all.
     void startScripts();
     // One frame of a running game, in order: sync, on_update, then each physics step with on_fixed_update before
     // it, trigger / collision callbacks, on_late_update, and the game.restart() request.
@@ -129,7 +140,7 @@ public:
     void setSimulatedTime(std::optional<double> seconds);
     void seedRandom(i32 seed);
 
-    usize instanceCount() const;
+    usize instanceCount() const; // Lua scripts that exist
 
     struct Impl; // opaque (the Lua bindings in ScriptSystem.cpp use it)
 

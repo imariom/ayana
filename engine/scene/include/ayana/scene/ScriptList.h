@@ -15,6 +15,26 @@ namespace ayana::scene {
 ScriptEntry* findScript(Scripts& scripts, const Guid& id);
 const ScriptEntry* findScript(const Scripts& scripts, const Guid& id);
 
+// The script an entry names: the Lua file's asset path, or the C# / C++ class.
+inline const std::string& scriptSource(const ScriptEntry& e) {
+    return e.language == ScriptLanguage::Lua ? e.path : e.className;
+}
+// A new enabled entry for `source` (a path or a class name), with a new id.
+ScriptEntry makeScript(ScriptLanguage language, std::string source);
+// Adds an entry at the end of the object's list (giving it the component if needed), with a new id if it has
+// none or one the list already uses.
+ScriptEntry& addScript(Scene& scene, EntityId e, ScriptEntry entry);
+ScriptEntry& addScript(Scene& scene, EntityId e, ScriptLanguage language, std::string source);
+// Removes the entry; the component goes with the last one. False if there is no such entry.
+bool removeScript(Scene& scene, EntityId e, const Guid& id);
+// Moves the entry to `index` (clamped). False if nothing moved.
+bool moveScript(Scripts& scripts, const Guid& id, usize index);
+// The entry of `other` that stands for `from`'s entry `id`, for editing several objects at once: the one with
+// the same id running the same script, else the same script by position (the second "Health" for the second).
+ScriptEntry* matchingScript(Scripts& other, const Scripts& from, const Guid& id);
+// Gives entries without an id, or with one used earlier in the same list, a new one. Returns how many.
+usize ensureScriptIds(Scripts& scripts);
+
 // ---- Prefab instances ----
 //
 // An instance's list is stored and updated as what it changed from its prefab's list, so everything it

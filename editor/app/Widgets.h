@@ -4,6 +4,7 @@
 
 #include <ayana/rhi/Types.h>
 #include <imgui.h>
+#include <string>
 
 #include <span>
 #include <string_view>
@@ -79,6 +80,14 @@ bool checkbox(const char* id, bool& value);
 // --- Fields ---
 // DragFloat with its value left-aligned (ImGui centers drag text). Uses the
 // current font; behaves exactly like ImGui::DragFloat.
+// For scripted checks: while a list is set, debugRect(name) appends the last item's rect under that name, so
+// a check can click it with the mouse. Does nothing otherwise.
+struct DebugRect {
+    std::string name;
+    ImVec2 min, max;
+};
+void collectDebugRects(std::vector<DebugRect>* out);
+void debugRect(std::string_view name);
 // For scripted checks: when set, dragFloat appends the rect of every field it draws.
 void collectDragFieldRects(std::vector<std::pair<ImVec2, ImVec2>>* out);
 bool dragFloat(const char* id, float* v, float speed, float lo, float hi, const char* format,

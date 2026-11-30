@@ -27,12 +27,13 @@ private:
     void drawMeshRenderer(EditorContext& ctx, scene::MeshRenderer& mr);
     void drawTilemap(EditorContext& ctx, scene::Tilemap& tm);
     void drawAudioSourceExtras(EditorContext& ctx, scene::AudioSource& src);
-    void drawLuaScriptExtras(EditorContext& ctx, scene::EntityId id, scene::LuaScript& sc);
     void addComponentMenu(EditorContext& ctx, scene::EntityId id);
 
-    void drawScriptProperties(EditorContext& ctx, scene::LuaScript& sc);
-    void drawCSharpScriptExtras(EditorContext& ctx, scene::CSharpScript& sc);
-    bool newScriptButton(EditorContext& ctx, scene::EntityId id, const char* idText, std::string& className,
+    // Scripts (InspectorScripts.cpp, D-096): a card per script, and the scripts under Add Component.
+    void drawScripts(EditorContext& ctx, scene::EntityId id, const scene::Scene* prefab);
+    void addScriptMenu(EditorContext& ctx, scene::EntityId id);
+    void drawLuaProperties(EditorContext& ctx, scene::ScriptEntry& entry);
+    void newScriptButton(EditorContext& ctx, scene::EntityId id, const char* idText, std::string& source,
                          const std::function<std::string(const std::string&)>& create);
     void drawScriptClass(EditorContext& ctx, std::string& className, std::vector<scene::ScriptProperty>& overrides,
                          const std::vector<EditorContext::ScriptClassInfo>& classes, const std::string& status,
@@ -48,6 +49,7 @@ private:
     };
     std::unordered_map<std::string, ScriptDecls> m_scriptDecls;
     std::unordered_map<reflect::TypeId, bool> m_expanded; // per component type; open by default
+    std::unordered_map<Guid, bool> m_expandedScripts;     // per script card
     bool m_locked = false;
     audio::Voice m_preview; // Audio Source preview
     bool m_modelPicked = false;

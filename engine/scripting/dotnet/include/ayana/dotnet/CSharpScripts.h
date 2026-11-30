@@ -1,7 +1,7 @@
 #pragma once
 
 // C# gameplay scripts (M3 steps 8-10, D-057 - D-059): the project's game code, built from Assets/**/*.cs into
-// Library/ScriptAssemblies/Game.dll (or compiled ahead of time), run on objects with a CSharpScript component through
+// Library/ScriptAssemblies/Game.dll (or compiled ahead of time), run for the C# entries of objects' Scripts lists through
 // the shared behaviour protocol (scripting/BehaviourRuntime.h).
 
 #include "ayana/dotnet/DotNetHost.h"
@@ -22,7 +22,7 @@ using scripting::NativeLibrary;
 using scripting::ScriptClass;
 
 // C# scripts: a BehaviourRuntime whose entry points come from the hosted .NET runtime (JIT: hot reload) or from
-// the NativeAOT library (D-059), reading CSharpScript components.
+// the NativeAOT library (D-059).
 class CSharpScripts final : public scripting::BehaviourRuntime {
 public:
     // JIT: the game code runs on the hosted .NET runtime (hot reload available).

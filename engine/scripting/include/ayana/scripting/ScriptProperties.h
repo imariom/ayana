@@ -22,7 +22,7 @@ namespace ayana::scripting {
 // (`local properties = { ... }` works too). Values must be literals (numbers,
 // booleans, strings, or vec(x, y, z) with number arguments); other entries are
 // skipped with a message in `problems`. Declaration order is kept. When the
-// script runs, the entity's overrides (LuaScript::properties) replace the
+// script runs, the entity's overrides (ScriptEntry::properties) replace the
 // defaults in that table before on_start.
 std::vector<scene::ScriptProperty> parseScriptProperties(std::string_view source,
                                                          std::vector<std::string>* problems = nullptr);

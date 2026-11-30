@@ -6,6 +6,7 @@
 #include <ayana/core/Log.h>
 #include <ayana/dotnet/CSharpScripts.h>
 #include <ayana/scene/PhysicsSystem2D.h>
+#include <ayana/scene/ScriptList.h>
 #include <ayana/scene/Scene.h>
 #include <ayana/scene/SceneFile.h>
 #include <ayana/scripting/Api.h>
@@ -175,7 +176,7 @@ TEST_CASE("C# scripts: build, describe, run, spawn, destroy, errors") {
     // A scene with scripts; the Inspector overrode Speed and Label on the spinner.
     scene::Scene s{"Main"};
     const scene::EntityId wheel = s.create("Wheel");
-    scene::CSharpScript cs{"Spinner", true, {}};
+    scene::ScriptEntry cs = scene::makeScript(scene::ScriptLanguage::CSharp, "Spinner");
     scene::ScriptProperty speed;
     speed.name = "Speed";
     speed.number = 180.0;
@@ -184,17 +185,17 @@ TEST_CASE("C# scripts: build, describe, run, spawn, destroy, errors") {
     label.type = scene::ScriptValueType::String;
     label.text = "fast";
     cs.properties = {speed, label};
-    s.set(wheel, cs);
+    scene::addScript(s, wheel, cs);
     const scene::EntityId templ = s.create("Template");
     s.info(templ).active = false;
-    s.set(templ, scene::CSharpScript{"SelfDestruct", true, {}});
+    scene::addScript(s, templ, scene::ScriptLanguage::CSharp, "SelfDestruct");
     const scene::EntityId spawner = s.create("SpawnPoint");
-    s.set(spawner, scene::CSharpScript{"Spawner", true, {}});
+    scene::addScript(s, spawner, scene::ScriptLanguage::CSharp, "Spawner");
     const scene::EntityId crasher = s.create("Crasher");
-    s.set(crasher, scene::CSharpScript{"Crasher", true, {}});
+    scene::addScript(s, crasher, scene::ScriptLanguage::CSharp, "Crasher");
     const scene::EntityId sparks = s.create("Sparks"); // particles from C# (D-088)
     s.set(sparks, scene::ParticleEmitter2D{});
-    s.set(sparks, scene::CSharpScript{"Sparker", true, {}});
+    scene::addScript(s, sparks, scene::ScriptLanguage::CSharp, "Sparker");
 
     scripting::ScriptSystem lua;
     lua.init(s, nullptr, nullptr, [](const std::string&) { return std::nullopt; });
@@ -237,7 +238,7 @@ TEST_CASE("C# scripts: build, describe, run, spawn, destroy, errors") {
     REQUIRE(assets::saveProject(p));
     scene::Scene main{"Main"};
     const scene::EntityId w = main.create("Wheel");
-    main.set(w, cs);
+    scene::addScript(main, w, cs);
     fs::create_directories(project / "Assets" / "Scenes");
     REQUIRE_MESSAGE(scene::saveSceneFile(main, project / "Assets" / "Scenes" / "Main.scene", &error), error);
 }
@@ -296,11 +297,11 @@ public class Crash : Behaviour
 
     scene::Scene s{"Main"};
     const scene::EntityId counter = s.create("Counter");
-    s.set(counter, scene::CSharpScript{"Counter", true, {}});
+    scene::addScript(s, counter, scene::ScriptLanguage::CSharp, "Counter");
     const scene::EntityId gone = s.create("Gone");
-    s.set(gone, scene::CSharpScript{"Gone", true, {}});
+    scene::addScript(s, gone, scene::ScriptLanguage::CSharp, "Gone");
     const scene::EntityId crash = s.create("Crash");
-    s.set(crash, scene::CSharpScript{"Crash", true, {}});
+    scene::addScript(s, crash, scene::ScriptLanguage::CSharp, "Crash");
     scripting::ScriptSystem lua;
     lua.init(s, nullptr, nullptr, [](const std::string&) { return std::nullopt; });
     REQUIRE(csharp.attach(lua, error));
@@ -350,6 +351,85 @@ public class Crash : Behaviour
     CHECK(csharp.oldContextsAlive() == 0); // the old code was unloaded
 
     csharp.detach();
+    lua.shutdown();
+}
+
+TEST_CASE("C# scripts: several on one object, in list order with Lua, kept apart through a hot reload") {
+    LogCapture log;
+    scene::registerReflection();
+    const fs::path project = fs::path(AYANA_TEST_PROJECTS) / "CSharpList";
+    fs::remove_all(project);
+    const auto source = [](const char* version) {
+        return std::string(R"(using Ayana;
+public class Mark : Behaviour
+{
+    public string Tag = "?";
+    int count;
+    void Say(string what) => Engine.Print($"@ {Tag} {what}");
+    public override void OnEnable() => Say("enable");
+    public override void OnStart() => Say("start");
+    public override void OnUpdate(float dt) => Say($")") + version + R"( {++count}");
+    public override void OnDisable() => Say("disable");
+    public override void OnDestroy() => Say("destroy");
+}
+)";
+    };
+    const fs::path file = project / "Assets" / "Mark.cs";
+    write(file, source("v1"));
+    dotnet::BuildResult build = dotnet::buildGame(project, AYANA_MANAGED_DIR);
+    REQUIRE_MESSAGE(build.ok, build.output);
+    dotnet::Host host;
+    std::string error;
+    REQUIRE_MESSAGE(host.start(AYANA_MANAGED_DIR, error), error);
+    dotnet::CSharpScripts csharp(host);
+    REQUIRE_MESSAGE(csharp.loadGame(dotnet::gameAssembly(project), error), error);
+
+    scene::Scene s{"Main"};
+    const scene::EntityId object = s.create("Object");
+    const auto mark = [&](const char* tag) {
+        scene::ScriptEntry e = scene::makeScript(scene::ScriptLanguage::CSharp, "Mark");
+        e.properties = {{.name = "Tag", .type = scene::ScriptValueType::String, .text = tag}};
+        return scene::addScript(s, object, e).id;
+    };
+    const Guid first = mark("first");
+    scene::addScript(s, object, scene::ScriptLanguage::Lua, "between.lua");
+    const Guid second = mark("second");
+
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, [](const std::string&) {
+        return std::optional<std::string>("function on_enable() print('@ lua enable') end "
+                                          "function on_start() print('@ lua start') end "
+                                          "function on_update() print('@ lua') end");
+    });
+    REQUIRE_MESSAGE(csharp.attach(lua, error), error);
+    u64 seen = 0;
+    takeEvents(log.ring, seen);
+    lua.startScripts();
+    CHECK(takeEvents(log.ring, seen) ==
+          "first enable, lua enable, second enable, first start, lua start, second start");
+    const auto frame = [&] {
+        lua.update(0.1f);
+        return takeEvents(log.ring, seen);
+    };
+    CHECK(frame() == "first v1 1, lua, second v1 1");
+    CHECK(scene::moveScript(*s.get<scene::Scripts>(object), second, 0));
+    CHECK(frame() == "second v1 2, first v1 2, lua");
+
+    write(file, source("v2"));
+    build = dotnet::buildGame(project, AYANA_MANAGED_DIR);
+    REQUIRE_MESSAGE(build.ok, build.output);
+    dotnet::CSharpScripts::ReloadStats stats;
+    REQUIRE_MESSAGE(csharp.reloadGame(dotnet::gameAssembly(project), error, &stats), error);
+    CHECK(stats.kept == 2);
+    takeEvents(log.ring, seen);
+    CHECK(frame() == "second v2 3, first v2 3, lua"); // each kept its own, in the same places
+
+    CHECK(scene::removeScript(s, object, first));
+    CHECK(frame() == "first disable, first destroy, second v2 4, lua");
+    CHECK(csharp.instanceCount() == 1);
+    csharp.detach();
+    CHECK(lua.instanceCount() == 1); // the Lua script goes on without C#
+    CHECK(frame() == "lua");
     lua.shutdown();
 }
 
@@ -422,7 +502,7 @@ public class Fine : Behaviour
     scene::Scene s{"Main"};
     const auto add = [&s](const char* name, const char* cls) {
         const scene::EntityId id = s.create(name);
-        s.set(id, scene::CSharpScript{cls, true, {}});
+        scene::addScript(s, id, scene::ScriptLanguage::CSharp, cls);
         return id;
     };
     for (const char* cls : {"AsyncBoom", "ThrowsAtOnce", "CtorBoom", "StaticBoom", "OtherThread", "NotANumber", "Spawns"})
@@ -498,7 +578,7 @@ public class Life : Behaviour
     const auto add = [&s](const char* name, bool active) {
         const scene::EntityId id = s.create(name);
         s.info(id).active = active;
-        s.set(id, scene::CSharpScript{"Life", true, {}});
+        scene::addScript(s, id, scene::ScriptLanguage::CSharp, "Life");
         return id;
     };
     const scene::EntityId a = add("A", true);
@@ -525,14 +605,14 @@ public class Life : Behaviour
                      "Sleeper fixed 0.0167, A late, Sleeper late");
     s.info(sleeper).active = false;
     CHECK(frame() == "Sleeper disable, A update, A fixed 0.0167, A late");
-    s.get<scene::CSharpScript>(a)->enabled = false;
+    s.get<scene::Scripts>(a)->entries[0].enabled = false;
     CHECK(frame() == "A disable");
     s.info(sleeper).active = true; // on again: enabled, not started again
     CHECK(frame() == "Sleeper enable, Sleeper update, Sleeper fixed 0.0167, Sleeper late");
     // Added during Play, then removed.
-    s.set(plain, scene::CSharpScript{"Life", true, {}});
+    scene::addScript(s, plain, scene::ScriptLanguage::CSharp, "Life");
     CHECK(frame().starts_with("Plain enable, Plain start, "));
-    s.remove<scene::CSharpScript>(plain);
+    s.remove<scene::Scripts>(plain);
     CHECK(frame().starts_with("Plain disable, Plain destroy, "));
     // Destroyed: told, whether on or off. Stop tells nothing.
     scripting::api::entity_destroy(lua.context(), sleeper);
@@ -541,7 +621,7 @@ public class Life : Behaviour
     CHECK(last.find("Sleeper disable, Sleeper destroy") != std::string::npos);
     CHECK(last.find("A destroy") != std::string::npos);
     CHECK(csharp.instanceCount() == 0);
-    s.set(plain, scene::CSharpScript{"Life", true, {}});
+    scene::addScript(s, plain, scene::ScriptLanguage::CSharp, "Life");
     frame();
     csharp.detach();
     lua.shutdown();

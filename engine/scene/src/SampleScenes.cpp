@@ -1,4 +1,5 @@
 #include "ayana/scene/SampleScenes.h"
+#include "ayana/scene/ScriptList.h"
 
 #include <cmath>
 #include <string>
@@ -155,7 +156,7 @@ Scene makePlatformer() {
         col.offset = {0.0f, -0.05f};
         col.friction = 0.0f;
         s.set(e, col);
-        s.set(e, LuaScript{"Scripts/player.lua", true});
+        addScript(s, e, ScriptLanguage::Lua, "Scripts/player.lua");
     }
 
     // --- Coins ---
@@ -179,7 +180,7 @@ Scene makePlatformer() {
         trigger.radius = 0.3f;
         trigger.sensor = true;
         s.set(e, trigger);
-        s.set(e, LuaScript{"Scripts/coin.lua", true});
+        addScript(s, e, ScriptLanguage::Lua, "Scripts/coin.lua");
     }
 
     // --- Enemies ---
@@ -200,7 +201,7 @@ Scene makePlatformer() {
         col.size = {0.8f, 0.55f};
         col.offset = {0.0f, -0.2f};
         s.set(e, col);
-        s.set(e, LuaScript{"Scripts/slime.lua", true});
+        addScript(s, e, ScriptLanguage::Lua, "Scripts/slime.lua");
     }
 
     // --- Crates (pushable) ---
@@ -238,7 +239,7 @@ Scene makePlatformer() {
         trigger.size = {0.8f, 1.0f};
         trigger.sensor = true;
         s.set(e, trigger);
-        s.set(e, LuaScript{"Scripts/goal.lua", true});
+        addScript(s, e, ScriptLanguage::Lua, "Scripts/goal.lua");
     }
 
     // --- Game camera, with the sky backdrop, the HUD and the clear banner ---
@@ -251,7 +252,7 @@ Scene makePlatformer() {
         c.mode = CameraComponent::Mode::Orthographic2D;
         c.viewHeight = 11.0f;
         s.set(e, c);
-        s.set(e, LuaScript{"Scripts/camera.lua", true});
+        addScript(s, e, ScriptLanguage::Lua, "Scripts/camera.lua");
     }
     {
         SpriteRenderer sky;
@@ -261,7 +262,7 @@ Scene makePlatformer() {
         s.transform(id).scale = {2.0f, 2.0f, 1.0f}; // 32 x 18 units: wider than any view
     }
     const EntityId hud = s.create("HUD", cam);
-    s.set(hud, LuaScript{"Scripts/hud.lua", true});
+    addScript(s, hud, ScriptLanguage::Lua, "Scripts/hud.lua");
     {
         SpriteRenderer icon;
         icon.texture = "Textures/coin.png";

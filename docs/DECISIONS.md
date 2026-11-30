@@ -2051,3 +2051,22 @@ editor limits what they cost.
   doesn't stop it getting scripts the prefab adds later.
 * **Old components convert with fixed ids**, one per language. A converted prefab therefore still matches its
   instances, and overrides saved for the old components (even partial ones) apply to the converted entries.
+
+## D-096 Running the Scripts list (2026-11-30, approved with the scripting design; polish 2.5)
+
+* **One scheduler.** `ScriptSystem` keeps the one record of the scripts that exist and calls them in one order:
+  objects in Hierarchy order, each object's list from the top, languages mixed. It takes the place of the
+  separate record each language kept, and of the three passes (all Lua, all C#, all C++).
+* **Backends take handles.** C# and C++ modules are told which scripts to make and call, by a handle that stays
+  through a hot reload. `ayana_run` takes a run of neighbouring handles, so a list that mixes languages costs a
+  call per change of language, not per script. Modules are rebuilt against the new SDK.
+* **A new order applies at the next sync** (the start of the next frame's scripts) and restarts nothing. A
+  spawned copy's scripts run after the existing ones until then.
+* **The old components are converted when a file loads** and exist only for that. They and `Scripts` are out of
+  the script bindings (`NoScript`), so `Entity.CSharpScript`, `self.LuaScript` and `add("LuaScript")` are gone;
+  2.6 adds the functions that replace them.
+* **Inspector:** a card per script after the components. With several objects selected, a change goes to the
+  script with the same id, else to the same script by position (the second `Health` to the second).
+* **"Keep Values After Play"** on a card keeps the object's whole list, as it does for a component.
+* **Found while testing the cards:** the editor's checkbox didn't mark an edit, so an object's and a component's
+  on / off boxes and boolean fields made no undo step of their own; they were folded into the next one. Fixed.

@@ -4,7 +4,7 @@
 //
 // A project's Source/ folder builds into one shared library (ayana_add_module, AyanaModuleConfig.cmake) that the
 // editor and the player load. Behaviours are classes deriving from ayana::module::Behaviour, registered with
-// AYANA_BEHAVIOUR, and attached to objects with a C++ Script component:
+// AYANA_BEHAVIOUR, and added to objects as scripts (Inspector > Add Component > C++ Script):
 //
 //     #include <ayana/module/Module.h>
 //     using namespace ayana::module;

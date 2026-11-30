@@ -4,6 +4,7 @@
 
 #include "EditorApp.h"
 
+#include <ayana/scene/ScriptList.h>
 #include <ayana/core/Log.h>
 
 #include <cctype>
@@ -139,15 +140,14 @@ std::string EditorApp::createCppBehaviour(const std::string& base) {
     return name;
 }
 
-// Create > Script > C# Script / C++ Behaviour: the file, and the component on the selected object.
+// Create > Script > C# Script / C++ Behaviour: the file, and the script added to the selected object.
 void EditorApp::createScriptForSelection(bool csharp) {
     const bool onObject = m_scene.exists(m_ctx.selected);
     const std::string base = onObject ? m_scene.name(m_ctx.selected) : (csharp ? "NewScript" : "NewBehaviour");
     const std::string cls = csharp ? createCSharpScript(base, {}) : createCppBehaviour(base);
     if (cls.empty() || !onObject) return;
     m_commands.markEdit();
-    if (csharp) m_scene.set(m_ctx.selected, scene::CSharpScript{cls, true, {}});
-    else m_scene.set(m_ctx.selected, scene::NativeScript{cls, true, {}});
+    scene::addScript(m_scene, m_ctx.selected, csharp ? scene::ScriptLanguage::CSharp : scene::ScriptLanguage::Cpp, cls);
 }
 
 // --debug-scripts-ui: on a copy of a project without C# / C++ (the Sandbox): Create > Script > C# Script and C++
@@ -163,6 +163,15 @@ void EditorApp::debugScriptsUi(u64 frame) {
         for (const auto& c : list) out += c.name + " ";
         return out;
     };
+    const auto scriptNames = [this](scene::EntityId e) { // "coin.lua Coin1"
+        std::string out;
+        if (const scene::Scripts* list = m_scene.get<scene::Scripts>(e))
+            for (const scene::ScriptEntry& entry : list->entries) {
+                const std::string& source = scene::scriptSource(entry);
+                out += (out.empty() ? "" : " ") + source.substr(source.find_last_of('/') + 1);
+            }
+        return out;
+    };
     int& stage = m_debugUiStage;
     const auto reloaded = [this](const char* language) {
         return m_hasReloadStatus && m_reloadStatus.language == language &&
@@ -171,17 +180,15 @@ void EditorApp::debugScriptsUi(u64 frame) {
     if (frame == 5) {
         m_ctx.selectOnly(coin());
         createScriptForSelection(true);
-        const scene::CSharpScript* cs = m_scene.get<scene::CSharpScript>(coin());
-        log::info("scripts-ui: C# Script on Coin (1): class '{}', file exists {}", cs ? cs->className : "-",
+        log::info("scripts-ui: scripts on Coin (1) [{}], file exists {}", scriptNames(coin()),
                   fs::exists(m_assets.absolutePath("Scripts/Coin1.cs")));
         stage = 1;
     } else if (stage == 1 && reloaded("C#")) {
         log::info("scripts-ui: C# build {} -> classes [{}]",
                   m_reloadStatus.state == ScriptReloadEvent::State::Reloaded ? "ok" : "FAILED", names(m_ctx.csharpClasses));
         createScriptForSelection(false);
-        const scene::NativeScript* ns = m_scene.get<scene::NativeScript>(coin());
-        log::info("scripts-ui: C++ Script on Coin (1): class '{}', Source/CMakeLists.txt {}, Source/Coin1.cpp {}",
-                  ns ? ns->className : "-", fs::exists(m_project->root / "Source" / "CMakeLists.txt"),
+        log::info("scripts-ui: scripts on Coin (1) [{}], Source/CMakeLists.txt {}, Source/Coin1.cpp {}",
+                  scriptNames(coin()), fs::exists(m_project->root / "Source" / "CMakeLists.txt"),
                   fs::exists(m_project->root / "Source" / "Coin1.cpp"));
         stage = 2;
     } else if (stage == 2 && reloaded("C++")) {
@@ -190,10 +197,9 @@ void EditorApp::debugScriptsUi(u64 frame) {
         stage = 3;
     } else if (stage == 3) {
         m_commands.undo();
-        log::info("scripts-ui: undo '{}' -> C++ Script {}, Source/Coin1.cpp {}, Source/CMakeLists.txt {}; C# Script {}",
-                  m_commands.redoName(0), m_scene.has<scene::NativeScript>(coin()),
-                  fs::exists(m_project->root / "Source" / "Coin1.cpp"),
-                  fs::exists(m_project->root / "Source" / "CMakeLists.txt"), m_scene.has<scene::CSharpScript>(coin()));
+        log::info("scripts-ui: undo '{}' -> scripts [{}], Source/Coin1.cpp {}, Source/CMakeLists.txt {}",
+                  m_commands.redoName(0), scriptNames(coin()), fs::exists(m_project->root / "Source" / "Coin1.cpp"),
+                  fs::exists(m_project->root / "Source" / "CMakeLists.txt"));
         play();
         stage = 4;
     } else if (stage == 4) {

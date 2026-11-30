@@ -167,13 +167,11 @@ std::unique_ptr<NativeModule::Prepared> NativeModule::prepare(const fs::path& pr
     if (!p->library->open(p->copy, error)) return nullptr;
     NativeLibrary* opened = p->library.get();
     p->runtime = std::make_unique<BehaviourRuntime>(
-        "C++",
-        [opened](std::string_view, const char* exportName, std::string& err) {
+        scene::ScriptLanguage::Cpp, [opened](std::string_view, const char* exportName, std::string& err) {
             void* fn = opened->symbol(exportName);
             if (!fn) err = std::format("{} isn't exported by the module (was it built with ayana_add_module?)", exportName);
             return fn;
-        },
-        readNativeScript);
+        });
     if (!p->runtime->loadStatic(error)) return nullptr;
     return p;
 }
@@ -214,17 +212,19 @@ bool NativeModule::reload(std::unique_ptr<Prepared> prepared, std::string& error
         error = "the new build couldn't load (the old build keeps running)";
         return false;
     }
-    ScriptSystem& scripts = *m_runtime->attachedTo();
-    // The running instances, as text; then the old build goes and the new one takes over the same game.
+    // The running instances, as text; then the new build takes over the same game and the old one goes.
     const std::string state = m_runtime->captureState();
-    BehaviourRuntime::Tracking tracking = m_runtime->tracking();
-    unload();
+    BehaviourRuntime::ReloadStats s;
+    bool restored = false;
+    if (!prepared->runtime->takeOver(*m_runtime, state, s, restored, error)) {
+        error += " (the old build keeps running)";
+        return false;
+    }
+    unload(); // the old one: detached already
     m_library = std::move(prepared->library);
     m_runtime = std::move(prepared->runtime);
     m_copy = std::exchange(prepared->copy, {});
-    if (!m_runtime->attach(scripts, error)) return false;
-    BehaviourRuntime::ReloadStats s;
-    if (!m_runtime->restoreState(state, std::move(tracking), s)) log::warn("C++: the new build can't restore state (built without ModuleMain?)");
+    if (!restored) log::warn("C++: the new build can't restore state (built without ModuleMain?)");
     if (stats) *stats = s;
     return true;
 }

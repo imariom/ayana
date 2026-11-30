@@ -50,6 +50,7 @@ add_executable(ayana-editor
     panels/HistoryPanel.cpp
     panels/InspectorFields.cpp
     panels/InspectorPanel.cpp
+    panels/InspectorScripts.cpp
     panels/Panel.cpp
     panels/SceneViewPanel.cpp
     panels/SceneViewTools.cpp

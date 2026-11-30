@@ -9,6 +9,7 @@
 #include <doctest/doctest.h>
 
 #include <filesystem>
+#include <fstream>
 #include <random>
 #include <string>
 #include <vector>
@@ -307,59 +308,114 @@ TEST_CASE("script list: the old components become entries in the order they ran"
     CHECK(list(*s.get<Scripts>(all)) == "Scripts/b.lua Health(off) Engine");
 }
 
-TEST_CASE("script list: overrides saved for the old components apply to a converted prefab") {
+TEST_CASE("script list: files saved with the old components load as lists, prefab overrides included") {
     Project p;
-    const Guid source = Guid::generate();
-    // The prefab as it was before the list.
-    Scene old("P");
-    const EntityId object = old.create("Object", kNoEntity, source);
-    old.set(object, LuaScript{"Scripts/a.lua", true, {number("speed", 1)}});
-    old.set(object, CSharpScript{"Health", true, {}});
-    p.save(old, "p.prefab");
-
-    Guid plain, edited, dropped, extended;
-    std::string text;
+    // A prefab and a scene as they were saved before the list: four instances, with the old per-component
+    // overrides (a partial one, a removed component and an added one).
     {
-        PrefabLibrary lib(&p.db);
-        const Scene* prefab = lib.get("p.prefab");
-        REQUIRE(prefab);
-        Scene scene("Level");
-        auto instance = [&](Guid& guid) {
-            const EntityId e = instantiatePrefab(scene, *prefab, "p.prefab", kNoEntity);
-            guid = scene.guid(e);
-            return e;
-        };
-        instance(plain);
-        const EntityId e = instance(edited);
-        scene.get<LuaScript>(e)->properties[0].number = 7;
-        scene.get<CSharpScript>(e)->enabled = false;
-        scene.remove<LuaScript>(instance(dropped));
-        scene.set(instance(extended), NativeScript{"Engine", true, {}});
-        text = writeScene(scene, &p.db, &lib);
+        std::ofstream(p.dir / "p.prefab") << R"(ayana-scene 2
+name "P"
+entity 000000000000000000000000000000a1 {
+  EntityInfo { name "Object" }
+  CSharpScript {
+    className "Health"
+    enabled true
+    properties []
+  }
+  LuaScript {
+    path "Scripts/a.lua"
+    enabled true
+    properties [
+      { name "speed" type Number number 1 }
+    ]
+  }
+}
+)";
+        p.db.refresh();
     }
+    const std::string text = R"(ayana-scene 2
+name "Level"
+entity 00000000000000000000000000000001 {
+  prefab "p.prefab"
+  source 000000000000000000000000000000a1
+}
+entity 00000000000000000000000000000002 {
+  prefab "p.prefab"
+  source 000000000000000000000000000000a1
+  LuaScript { properties [ { name "speed" type Number number 7 } ] }
+  CSharpScript { enabled false }
+}
+entity 00000000000000000000000000000003 {
+  prefab "p.prefab"
+  source 000000000000000000000000000000a1
+  removedComponent LuaScript
+}
+entity 00000000000000000000000000000004 {
+  prefab "p.prefab"
+  source 000000000000000000000000000000a1
+  NativeScript { className "Engine" enabled true properties [] }
+}
+entity 00000000000000000000000000000005 {
+  EntityInfo { name "Plain" }
+  CSharpScript { className "Door" enabled false properties [] }
+}
+)";
+    const Guid plain{0, 1}, edited{0, 2}, dropped{0, 3}, extended{0, 4}, alone{0, 5};
 
-    Scene converted = old;
-    convertLegacyScripts(converted);
-    p.save(converted, "p.prefab");
     PrefabLibrary lib(&p.db);
-    Scene scene = load(text, lib, &p.db);
-    convertLegacyScripts(scene);
-
+    const Scene scene = load(text, lib, &p.db);
     CHECK(list(scriptsOf(scene, plain)) == "Scripts/a.lua Health");
     CHECK(list(scriptsOf(scene, edited)) == "Scripts/a.lua Health(off)");
     CHECK(value(scriptsOf(scene, edited), legacyScriptId(ScriptLanguage::Lua), "speed") == 7);
     CHECK(list(scriptsOf(scene, dropped)) == "Health");
     CHECK(list(scriptsOf(scene, extended)) == "Scripts/a.lua Health Engine");
-    for (const Guid& g : {plain, edited, dropped, extended}) {
-        CHECK_FALSE(scene.has<LuaScript>(scene.find(g)));
-        CHECK_FALSE(scene.has<CSharpScript>(scene.find(g)));
-        CHECK_FALSE(scene.has<NativeScript>(scene.find(g)));
+    CHECK(list(scriptsOf(scene, alone)) == "Door(off)");
+    for (const EntityId e : scene.all()) {
+        CHECK_FALSE(scene.has<LuaScript>(e));
+        CHECK_FALSE(scene.has<CSharpScript>(e));
+        CHECK_FALSE(scene.has<NativeScript>(e));
     }
     // Written in the new form from now on.
     const std::string saved = writeScene(scene, &p.db, &lib);
     CHECK(saved.find("LuaScript") == std::string::npos);
     CHECK(saved.find("CSharpScript") == std::string::npos);
+    CHECK(saved.find("NativeScript") == std::string::npos);
     CHECK(list(scriptsOf(load(saved, lib, &p.db), edited)) == "Scripts/a.lua Health(off)");
+}
+
+TEST_CASE("script list: adding, removing, moving and matching entries") {
+    Scene s;
+    const EntityId a = s.create("A"), b = s.create("B");
+    const Guid first = addScript(s, a, ScriptLanguage::CSharp, "Health").id;
+    const Guid mover = addScript(s, a, ScriptLanguage::Lua, "Scripts/m.lua").id;
+    const Guid second = addScript(s, a, ScriptLanguage::CSharp, "Health").id;
+    CHECK(first != second);
+    // Adding an entry whose id is taken gives it a new one.
+    CHECK(addScript(s, a, *findScript(*s.get<Scripts>(a), mover)).id != mover);
+    CHECK(removeScript(s, a, s.get<Scripts>(a)->entries.back().id));
+    CHECK(moveScript(*s.get<Scripts>(a), mover, 0));
+    CHECK_FALSE(moveScript(*s.get<Scripts>(a), mover, 0));
+    CHECK(moveScript(*s.get<Scripts>(a), first, 99));
+    CHECK(list(*s.get<Scripts>(a)) == "Scripts/m.lua Health Health");
+
+    // Another object with the same scripts under other ids: matched by script, the second to the second.
+    addScript(s, b, ScriptLanguage::CSharp, "Health");
+    const Guid other = addScript(s, b, ScriptLanguage::CSharp, "Health").id;
+    Scripts& mine = *s.get<Scripts>(a);
+    CHECK(matchingScript(*s.get<Scripts>(b), mine, mine.entries[2].id)->id == other); // the second Health here
+    CHECK(matchingScript(*s.get<Scripts>(b), mine, mine.entries[1].id)->id != other); // and the first
+    CHECK_FALSE(matchingScript(*s.get<Scripts>(b), mine, mover));
+
+    Scripts copies{{lua("x", first), lua("y", first), lua("z", Guid{})}};
+    CHECK(ensureScriptIds(copies) == 2);
+    CHECK(copies.entries[0].id == first);
+    CHECK(copies.entries[1].id != first);
+    CHECK_FALSE(copies.entries[2].id.isNull());
+
+    CHECK(removeScript(s, b, other));
+    CHECK(removeScript(s, b, s.get<Scripts>(b)->entries[0].id));
+    CHECK_FALSE(s.has<Scripts>(b)); // the component goes with the last one
+    CHECK_FALSE(removeScript(s, b, other));
 }
 
 TEST_CASE("script list: plain objects, renamed script files and undo") {

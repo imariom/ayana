@@ -2,6 +2,7 @@
 // objects activated and scripts added during Play (docs/milestones/scripting-design.md, S7 and S8).
 #include <ayana/core/Log.h>
 #include <ayana/scene/PhysicsSystem2D.h>
+#include <ayana/scene/ScriptList.h>
 #include <ayana/scripting/ScriptSystem.h>
 #include <doctest/doctest.h>
 
@@ -60,7 +61,7 @@ struct Game {
     EntityId add(const char* name, const char* script = "life.lua", bool active = true) {
         const EntityId id = scene.create(name);
         scene.info(id).active = active;
-        if (script) scene.set(id, LuaScript{script, true});
+        if (script) addScript(scene, id, ScriptLanguage::Lua, script);
         return id;
     }
     void play() {
@@ -108,9 +109,9 @@ TEST_CASE("lifecycle: an object activated during Play starts its script; off and
     g.scene.info(sleeper).active = true;
     CHECK(g.frame() == "Sleeper enable, Sleeper update, Sleeper fixed 0.0167, Sleeper late");
     // The script's own switch does the same.
-    g.scene.get<LuaScript>(sleeper)->enabled = false;
+    g.scene.get<Scripts>(sleeper)->entries[0].enabled = false;
     CHECK(g.frame() == "Sleeper disable");
-    g.scene.get<LuaScript>(sleeper)->enabled = true;
+    g.scene.get<Scripts>(sleeper)->entries[0].enabled = true;
     CHECK(g.frame() == "Sleeper enable, Sleeper update, Sleeper fixed 0.0167, Sleeper late");
     // A parent's switch too.
     const EntityId parent = g.scene.create("Parent");
@@ -132,16 +133,16 @@ TEST_CASE("lifecycle: an object activated from on_start starts before the first 
 TEST_CASE("lifecycle: scripts added, swapped and removed during Play") {
     Game g;
     g.files["other.lua"] = "function on_start(self) print('@ ' .. self.name .. ' other start') end";
-    g.add("Plain", nullptr);
+    const EntityId plain = g.add("Plain", nullptr);
     g.play();
-    g.console("local s = scene.find('Plain'):add('LuaScript') s.path = 'life.lua'");
+    const Guid script = addScript(g.scene, plain, ScriptLanguage::Lua, "life.lua").id;
     CHECK(g.frame() == "Plain enable, Plain start, Plain update, Plain fixed 0.0167, Plain late");
     // Another file: the old script goes, the new one starts.
-    g.console("scene.find('Plain').LuaScript.path = 'other.lua'");
+    g.scene.get<Scripts>(plain)->entries[0].path = "other.lua";
     CHECK(g.frame() == "Plain disable, Plain destroy, Plain other start");
-    g.console("scene.find('Plain').LuaScript.path = 'life.lua'");
+    g.scene.get<Scripts>(plain)->entries[0].path = "life.lua";
     CHECK(g.frame().starts_with("Plain enable, Plain start"));
-    g.console("scene.find('Plain'):remove('LuaScript')");
+    CHECK(removeScript(g.scene, plain, script));
     CHECK(g.frame() == "Plain disable, Plain destroy");
     CHECK(g.lua.instanceCount() == 0);
 }
@@ -223,4 +224,56 @@ TEST_CASE("lifecycle: inactive objects don't collide; activated ones do") {
     std::string events;
     for (int i = 0; i < 5; ++i) events += g.frame() + ", ";
     CHECK(events.find("Zone trigger Visitor") != std::string::npos);
+}
+
+TEST_CASE("lifecycle: several scripts on one object run in the list's order, each with its own state") {
+    Game g;
+    g.files["mark.lua"] = R"(
+        properties = { tag = "?" }
+        local count = 0
+        local function say(what) print("@ " .. properties.tag .. " " .. what) end
+        function on_enable() say("enable") end
+        function on_start() say("start") end
+        function on_update() count = count + 1 say("update " .. count) end
+        function on_destroy() say("destroy") end
+        function on_disable() say("disable") end
+        seen = 1
+    )";
+    const auto mark = [&g](EntityId e, const char* tag) {
+        ScriptEntry entry = makeScript(ScriptLanguage::Lua, "mark.lua");
+        entry.properties = {{.name = "tag", .type = ScriptValueType::String, .text = tag}};
+        return addScript(g.scene, e, entry).id;
+    };
+    const EntityId a = g.add("A", nullptr), b = g.add("B", nullptr);
+    mark(b, "b"); // added first, but B comes after A in the Hierarchy
+    const Guid one = mark(a, "one");
+    const Guid two = mark(a, "two"); // the same file again
+    g.play();
+    CHECK(g.events.take() == "one enable, two enable, b enable, one start, two start, b start");
+    CHECK(g.frame() == "one update 1, two update 1, b update 1");
+
+    // Moved in the list: the new order, and nothing restarts.
+    CHECK(moveScript(*g.scene.get<Scripts>(a), two, 0));
+    CHECK(g.frame() == "two update 2, one update 2, b update 2");
+    // Moved in the Hierarchy.
+    CHECK(g.scene.setParent(b, ecs::Entity{}, a));
+    CHECK(g.frame() == "b update 3, two update 3, one update 3");
+
+    // One off, then removed: the others go on.
+    g.scene.get<Scripts>(a)->entries[0].enabled = false;
+    CHECK(g.frame() == "two disable, b update 4, one update 4");
+    CHECK(removeScript(g.scene, a, two));
+    CHECK(g.frame() == "two destroy, b update 5, one update 5");
+
+    // A spawned copy gets its own, started in order.
+    mark(a, "three");
+    g.frame();
+    g.console("scene.spawn(scene.find('A'))");
+    CHECK(g.events.take() == "one enable, three enable, one start, three start");
+    CHECK(g.frame() == "b update 7, one update 7, three update 2, one update 1, three update 1");
+    CHECK(removeScript(g.scene, a, one));
+    // Destroyed: each in the list's order.
+    g.frame();
+    g.console("scene.find('A'):destroy()");
+    CHECK(g.events.take() == "three disable, three destroy");
 }

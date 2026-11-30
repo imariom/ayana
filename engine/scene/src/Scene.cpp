@@ -1,4 +1,5 @@
 #include "ayana/scene/Scene.h"
+#include "ayana/scene/ScriptList.h"
 #include "ayana/scene/Particles.h"
 
 #include <ayana/reflect/Registry.h>
@@ -603,7 +604,7 @@ Scene Scene::makeDefault() {
         col.offset = {0.0f, -0.05f};
         col.friction = 0.0f;
         s.set(player, col);
-        s.set(player, LuaScript{"Scripts/player.lua", true});
+        addScript(s, player, ScriptLanguage::Lua, "Scripts/player.lua");
     }
     for (int i = 0; i < 3; ++i) {
         SpriteRenderer c;
@@ -618,7 +619,7 @@ Scene Scene::makeDefault() {
         trigger.radius = 0.3f;
         trigger.sensor = true;
         s.set(coin, trigger);
-        s.set(coin, LuaScript{"Scripts/coin.lua", true});
+        addScript(s, coin, ScriptLanguage::Lua, "Scripts/coin.lua");
     }
     {
         SpriteRenderer sl;
@@ -633,7 +634,7 @@ Scene Scene::makeDefault() {
         col.size = {0.8f, 0.55f};
         col.offset = {0.0f, -0.2f};
         s.set(slime, col);
-        s.set(slime, LuaScript{"Scripts/slime.lua", true});
+        addScript(s, slime, ScriptLanguage::Lua, "Scripts/slime.lua");
     }
     {
         // Background music, started by Play.

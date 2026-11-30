@@ -896,6 +896,18 @@ std::string writeScene(const Scene& scene, const assets::AssetDatabase* assets, 
     return Writer(scene, assets, prefabs).run();
 }
 
+namespace {
+
+// What every loaded scene goes through: old script components become the Scripts list (D-095), and every
+// entry ends up with an id of its own.
+void upgradeScripts(Scene& scene) {
+    convertLegacyScripts(scene);
+    for (const EntityId e : scene.all())
+        if (Scripts* list = scene.get<Scripts>(e)) ensureScriptIds(*list);
+}
+
+} // namespace
+
 std::optional<Scene> readScene(std::string_view text, std::string* error, const assets::AssetDatabase* assets,
                                std::vector<std::string>* warnings, PrefabLibrary* prefabs) {
     registerReflection();
@@ -906,12 +918,17 @@ std::optional<Scene> readScene(std::string_view text, std::string* error, const 
         if (tokens.size() < 3 || tokens[0].text != "ayana-scene" || tokens[1].kind != Token::Word)
             throw ParseError{"not an Ayana scene file"};
         const std::string version = tokens[1].text;
-        if (version == "1") return readSceneV1(text, error);
+        if (version == "1") {
+            std::optional<Scene> old = readSceneV1(text, error);
+            if (old) upgradeScripts(*old);
+            return old;
+        }
         if (version != std::to_string(kSceneFileVersion))
             throw ParseError{std::format("unsupported scene version {}", version)};
         std::optional<PrefabLibrary> local;
         if (!prefabs && assets) prefabs = &local.emplace(assets);
         Scene scene = readV2(std::move(tokens), assets, w, prefabs);
+        upgradeScripts(scene);
         if (!warnings)
             for (const std::string& msg : localWarnings) log::warn("Scene: {}", msg);
         return scene;

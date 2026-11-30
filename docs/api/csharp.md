@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Scene](#scene)
-* [Components](#components): [AudioSource](#audiosource), [CSharpScript](#csharpscript), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [LuaScript](#luascript), [MeshRenderer](#meshrenderer), [NativeScript](#nativescript), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform)
+* [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -91,7 +91,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`AudioSource?`, `CSharpScript?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `LuaScript?`, `MeshRenderer?`, `NativeScript?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`
+`AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`
 
 ## Audio
 
@@ -169,15 +169,6 @@ Plays a sound asset (engine/audio). Started by the script system on Play when `p
 | `Loop` | `bool` | get, set |  |
 | `PlayOnStart` | `bool` | get, set |  |
 
-### CSharpScript
-
-A C# script on the entity (M3, D-057): a class deriving from Ayana.Behaviour in the project's game code (Assets/**/*.cs, built into Game.dll). Runs in Play mode and in the player when .NET is available.
-
-| Property | Type | Access | Description |
-|---|---|---|---|
-| `ClassName` | `string` | get, set |  |
-| `Enabled` | `bool` | get, set |  |
-
 ### CameraComponent
 
 A game camera. Perspective cameras use the entity's transform; 2D cameras look down -Z at the entity's (x, y) and show `viewHeight` world units vertically (pixel-perfect: the nearest integer art-pixel scale).
@@ -245,15 +236,6 @@ A 2D point light (D-088). It lights sprites and tiles in the 2D view; emissive s
 | `Radius` | `float` | get, set |  |
 | `Falloff` | `float` | get, set |  |
 
-### LuaScript
-
-A Luau script asset attached to the entity (engine/scripting runs it in Play mode).
-
-| Property | Type | Access | Description |
-|---|---|---|---|
-| `Path` | `string` | get, set | asset path, e.g. "Scripts/player.lua" |
-| `Enabled` | `bool` | get, set |  |
-
 ### MeshRenderer
 
 A built-in mesh, or a model asset when `model` is set. For models the imported materials are used and `material.baseColor` tints them.
@@ -263,15 +245,6 @@ A built-in mesh, or a model asset when `model` is set. For models the imported m
 | `Enabled` | `bool` | get, set |  |
 | `Mesh` | `MeshId` | get, set |  |
 | `Model` | `string` | get, set | asset path, e.g. "Models/tree.gltf" |
-
-### NativeScript
-
-A C++ behaviour on the entity (M3, D-060): a class deriving from ayana::module::Behaviour, registered with AYANA_BEHAVIOUR in the project's gameplay module (Source/, built into Library/Modules).
-
-| Property | Type | Access | Description |
-|---|---|---|---|
-| `ClassName` | `string` | get, set |  |
-| `Enabled` | `bool` | get, set |  |
 
 ### ParticleEmitter2D
 

@@ -93,6 +93,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-menus") o.debugMenus = true;
         else if (a == "--debug-tabs") o.debugTabs = true;
         else if (a == "--debug-inspector") o.debugInspector = true;
+        else if (a == "--debug-script-cards") o.debugScriptCards = true;
         else if (a == "--debug-lighting") o.debugLighting = o.start2D = true;
         else if (a == "--debug-assist") o.debugAssist = true;
         else if (a == "--debug-recovery") o.debugRecovery = next();
@@ -379,7 +380,8 @@ int EditorApp::run() {
         auto prefabFor = [&](const char* script, const char* path) {
             std::vector<scene::EntityId> group;
             for (const scene::EntityId e : platformer.all())
-                if (const scene::LuaScript* sc = platformer.get<scene::LuaScript>(e); sc && sc->path == script) group.push_back(e);
+                if (const scene::Scripts* list = platformer.get<scene::Scripts>(e))
+                    if (!list->entries.empty() && list->entries.front().path == script) group.push_back(e);
             if (group.empty()) return;
             const scene::Scene prefab = scene::makePrefab(platformer, group.front(), path);
             std::string error;
@@ -791,6 +793,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugMenus) debugMenus(m_timer.frameIndex());
     if (m_options.debugTabs) debugTabs(m_timer.frameIndex());
     if (m_options.debugInspector) debugInspector(m_timer.frameIndex());
+    if (m_options.debugScriptCards) debugScriptCards(m_timer.frameIndex());
     if (m_options.debugLighting) debugLighting(m_timer.frameIndex());
     if (m_options.debugAssist) debugAssist(m_timer.frameIndex());
     if (!m_options.debugRecovery.empty()) debugRecovery(m_timer.frameIndex());

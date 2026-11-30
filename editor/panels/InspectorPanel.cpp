@@ -10,7 +10,6 @@
 #include <ayana/core/Log.h>
 #include <ayana/math/Math.h>
 #include <ayana/reflect/Registry.h>
-#include <ayana/scripting/ScriptProperties.h>
 
 #include <imgui_internal.h>
 
@@ -40,9 +39,6 @@ ImU32 componentIconColor(const reflect::TypeInfo& t) {
     if (t.id == reflect::typeId<scene::Light>()) return c.iconLight.u32();
     if (t.id == reflect::typeId<scene::CameraComponent>()) return c.iconCamera.u32();
     if (t.id == reflect::typeId<scene::Tilemap>()) return c.iconTerrain.u32();
-    if (t.id == reflect::typeId<scene::LuaScript>()) return c.iconLua.u32();
-    if (t.id == reflect::typeId<scene::CSharpScript>()) return c.iconCSharp.u32();
-    if (t.id == reflect::typeId<scene::NativeScript>()) return c.iconCpp.u32();
     return c.iconDefault.u32();
 }
 
@@ -81,8 +77,10 @@ void InspectorPanel::draw(EditorContext& ctx) {
         const ImVec2 start = ImGui::GetCursorScreenPos();
         const float h = m.fieldHeight;
         ImGui::SetCursorScreenPos({start.x, start.y + (h - m.checkboxSize) * 0.5f});
-        if (ui::checkbox("##active", scn.info(id).active))
+        if (ui::checkbox("##active", scn.info(id).active)) {
             for (const scene::EntityId o : ctx.selectedEntities()) scn.info(o).active = scn.info(id).active;
+            ctx.commands->markEdit(); // a click on a ui::checkbox is a step of its own
+        }
         ImGui::SetCursorScreenPos({start.x + m.checkboxSize + 10.0f, start.y});
         char name[128];
         std::snprintf(name, sizeof(name), "%s", scn.info(id).name.c_str());
@@ -230,24 +228,6 @@ void InspectorPanel::draw(EditorContext& ctx) {
         const char* badge = nullptr;
         ImU32 badgeColor = 0;
         if (t->id == reflect::typeId<scene::Collider2D>() && static_cast<scene::Collider2D*>(comp)->sensor) title = "Trigger 2D";
-        if (t->id == reflect::typeId<scene::LuaScript>()) {
-            const std::string& path = static_cast<scene::LuaScript*>(comp)->path;
-            if (!path.empty()) title = path.substr(path.find_last_of('/') + 1);
-            badge = "Lua";
-            badgeColor = tc.iconLua.u32();
-        }
-        if (t->id == reflect::typeId<scene::CSharpScript>()) {
-            const std::string& cls = static_cast<scene::CSharpScript*>(comp)->className;
-            if (!cls.empty()) title = cls;
-            badge = "C#";
-            badgeColor = tc.iconCSharp.u32();
-        }
-        if (t->id == reflect::typeId<scene::NativeScript>()) {
-            const std::string& cls = static_cast<scene::NativeScript*>(comp)->className;
-            if (!cls.empty()) title = cls;
-            badge = "C++";
-            badgeColor = tc.iconCpp.u32();
-        }
         if (t->id == reflect::typeId<scene::Rotator>()) {
             badge = "C++";
             badgeColor = tc.iconCpp.u32();
@@ -322,29 +302,16 @@ void InspectorPanel::draw(EditorContext& ctx) {
                 }
                 if (t->id == reflect::typeId<scene::AudioSource>())
                     drawAudioSourceExtras(ctx, *static_cast<scene::AudioSource*>(comp));
-                if (t->id == reflect::typeId<scene::LuaScript>())
-                    drawLuaScriptExtras(ctx, id, *static_cast<scene::LuaScript*>(comp));
-                if (t->id == reflect::typeId<scene::CSharpScript>()) {
-                    auto& cs = *static_cast<scene::CSharpScript*>(comp);
-                    drawCSharpScriptExtras(ctx, cs);
-                    newScriptButton(ctx, id, "##newcs", cs.className, [&ctx](const std::string& n) {
-                        return ctx.createCSharpScript ? ctx.createCSharpScript(n, {}) : std::string();
-                    });
-                }
-                if (t->id == reflect::typeId<scene::NativeScript>()) {
-                    auto& ns = *static_cast<scene::NativeScript*>(comp);
-                    drawScriptClass(ctx, ns.className, ns.properties, ctx.nativeClasses, ctx.nativeStatus,
-                                    "A class registered with AYANA_BEHAVIOUR in the project's Source/ module");
-                    newScriptButton(ctx, id, "##newcpp", ns.className, ctx.createCppBehaviour);
-                }
             }
             ImGui::PopID();
             ImGui::Dummy({0, 4.0f});
         }
-        if (enabled && *enabled != enabledBefore) // the header's enable checkbox: to every selected object
+        if (enabled && *enabled != enabledBefore) { // the header's enable checkbox: to every selected object
             for (const scene::EntityId o : selectedNow)
                 if (o != id)
                     if (void* other = t->component->get(world, o)) *static_cast<bool*>(t->field("enabled")->get(other)) = *enabled;
+            ctx.commands->markEdit();
+        }
         sectionDivider();
         if (remove) removeType = t;
     }
@@ -353,6 +320,8 @@ void InspectorPanel::draw(EditorContext& ctx) {
             removeType->component->remove(world, o);
         ctx.commands->markEdit();
     }
+
+    drawScripts(ctx, id, prefab);
 
     ImGui::Dummy({0, 6.0f});
     addComponentMenu(ctx, id);
@@ -363,6 +332,7 @@ void InspectorPanel::addComponentMenu(EditorContext& ctx, scene::EntityId id) {
     const ThemeMetrics& m = metrics();
     if (ui::dashedButton("##addcomp", icons::kPlus, "Add Component", m.fieldHeight + 10.0f))
         ImGui::OpenPopup("##addComponent");
+    ui::debugRect("add");
     ImGui::SetNextWindowSizeConstraints({ImGui::GetItemRectSize().x, 0.0f}, {FLT_MAX, FLT_MAX});
     if (!ImGui::BeginPopup("##addComponent")) return;
     // Every reflected component, grouped by its Category (in registration order).
@@ -403,6 +373,7 @@ void InspectorPanel::addComponentMenu(EditorContext& ctx, scene::EntityId id) {
         m_expanded[added->id] = true;
         ctx.commands->markEdit();
     }
+    addScriptMenu(ctx, id);
     ImGui::EndPopup();
 }
 
@@ -516,7 +487,7 @@ void InspectorPanel::drawTilemap(EditorContext& ctx, scene::Tilemap& tm) {
         if (floatRow("Order", order, 0.1f, -1000.0f, 1000.0f, "%.0f"))
             layer->order = static_cast<i32>(std::lround(order));
         propertyLabel("Collision");
-        ui::checkbox("##collision", layer->collision);
+        if (ui::checkbox("##collision", layer->collision)) ctx.commands->markEdit();
         ImGui::PopID();
     }
 }
@@ -532,200 +503,6 @@ void InspectorPanel::drawAudioSourceExtras(EditorContext& ctx, scene::AudioSourc
         ctx.audio->stop(m_preview);
         m_preview = previewing ? audio::Voice{} : ctx.audio->play(src.clip, {.volume = src.volume, .pitch = src.pitch});
     }
-}
-
-void InspectorPanel::drawLuaScriptExtras(EditorContext& ctx, scene::EntityId id, scene::LuaScript& sc) {
-    const ThemeMetrics& m = metrics();
-    drawScriptProperties(ctx, sc);
-    if (sc.path.empty()) {
-        propertyLabel("");
-        if (ui::secondaryButton("##newscript", icons::kPlus, "New Script", {0.0f, m.inputHeight}) && ctx.createScriptAsset) {
-            const std::string& name = ctx.scene->name(id);
-            const std::string path = ctx.createScriptAsset(name.empty() ? "NewScript" : name);
-            if (!path.empty()) {
-                sc.path = path;
-                ctx.commands->markEdit();
-            }
-        }
-    }
-}
-
-namespace {
-
-bool sameValue(const scene::ScriptProperty& a, const scene::ScriptProperty& b) {
-    if (a.type != b.type) return false;
-    switch (a.type) {
-    case scene::ScriptValueType::Number: return a.number == b.number;
-    case scene::ScriptValueType::Bool: return a.flag == b.flag;
-    case scene::ScriptValueType::String: return a.text == b.text;
-    case scene::ScriptValueType::Vector:
-        return a.vector.x == b.vector.x && a.vector.y == b.vector.y && a.vector.z == b.vector.z;
-    }
-    return false;
-}
-
-// "jump_height" -> "Jump Height"
-std::string propertyLabelText(const std::string& name) {
-    std::string out;
-    bool upper = true;
-    for (const char ch : name) {
-        if (ch == '_') {
-            out += ' ';
-            upper = true;
-            continue;
-        }
-        out += upper ? static_cast<char>(std::toupper(static_cast<unsigned char>(ch))) : ch;
-        upper = false;
-    }
-    return out;
-}
-
-} // namespace
-
-void InspectorPanel::drawScriptProperties(EditorContext& ctx, scene::LuaScript& sc) {
-    if (sc.path.empty() || !ctx.assets) return;
-    const assets::AssetInfo* asset = ctx.assets->find(sc.path);
-    if (!asset) return;
-    ScriptDecls& decls = m_scriptDecls[sc.path];
-    if (decls.modified != asset->modified) { // (re)parse when the file changes
-        decls = {};
-        decls.modified = asset->modified;
-        std::ifstream f(ctx.assets->absolutePath(sc.path), std::ios::binary);
-        const std::string source(std::istreambuf_iterator<char>(f), {});
-        decls.properties = scripting::parseScriptProperties(source, &decls.problems);
-    }
-    const ThemeColors& c = colors();
-    const ThemeMetrics& m = metrics();
-    if (decls.properties.empty() && decls.problems.empty()) return;
-    drawPropertyOverrides(ctx, sc.properties, decls.properties);
-    for (const std::string& problem : decls.problems)
-        ui::text(problem.c_str(), fonts().regular, m.fontCaption, c.textMuted.u32());
-}
-
-// Script properties (Lua or C#): each default, or this object's override of it (accent marker, reset button).
-// Only values that differ from the default are stored, so scene files stay small and follow later default changes.
-void InspectorPanel::drawPropertyOverrides(EditorContext& ctx, std::vector<scene::ScriptProperty>& overrides,
-                                           const std::vector<scene::ScriptProperty>& defaults) {
-    if (defaults.empty()) return;
-    const ThemeColors& c = colors();
-    const ThemeMetrics& m = metrics();
-    ImGui::Dummy({0, 4.0f});
-    ui::text("Properties", fonts().semibold, m.fontUi, c.textSecondary.u32());
-    ImGui::Dummy({0, 2.0f});
-    for (const scene::ScriptProperty& def : defaults) {
-        const scene::ScriptProperty* over = nullptr;
-        for (const scene::ScriptProperty& p : overrides)
-            if (p.name == def.name) over = &p;
-        if (over && over->type != def.type) over = nullptr; // the script changed the property's type
-        scene::ScriptProperty value = over ? *over : def;
-        const std::string label = propertyLabelText(def.name);
-        ImGui::PushID(def.name.c_str());
-        // Overridden values: an accent marker before the label, and a reset button after the field.
-        const ImVec2 rowStart = ImGui::GetCursorScreenPos();
-        if (over)
-            ImGui::GetWindowDrawList()->AddRectFilled({rowStart.x - 6.0f, rowStart.y + 4.0f},
-                                                      {rowStart.x - 4.0f, rowStart.y + m.inputHeight - 4.0f},
-                                                      c.accent.u32(), 1.0f);
-        const float resetW = over ? m.inputHeight + 4.0f : 0.0f;
-        bool changed = false;
-        if (def.type == scene::ScriptValueType::Vector) {
-            changed = vectorRow(label.c_str(), &value.vector.x, 3, 0.05f, "%.2f");
-        } else {
-            propertyLabel(label.c_str(), over ? "Overridden on this object (reset: the script's default)" : "");
-            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - resetW);
-            switch (def.type) {
-            case scene::ScriptValueType::Number: {
-                float v = static_cast<float>(value.number);
-                FieldStyle fs;
-                if (ui::dragFloat("##n", &v, 0.05f, 0.0f, 0.0f, "%.3g")) {
-                    value.number = v;
-                    changed = true;
-                }
-                break;
-            }
-            case scene::ScriptValueType::Bool: changed = ui::checkbox("##b", value.flag); break;
-            case scene::ScriptValueType::String: {
-                char buf[256];
-                std::snprintf(buf, sizeof(buf), "%s", value.text.c_str());
-                FieldStyle fs;
-                if (ImGui::InputText("##s", buf, sizeof(buf))) {
-                    value.text = buf;
-                    changed = true;
-                }
-                break;
-            }
-            case scene::ScriptValueType::Vector: break;
-            }
-        }
-        if (over) {
-            ImGui::SameLine(0.0f, 4.0f);
-            if (ui::iconButton("##reset", icons::kRotateCw, m.inputHeight, "Reset to the script's default")) {
-                std::erase_if(overrides, [&](const scene::ScriptProperty& p) { return p.name == def.name; });
-                ctx.commands->markEdit();
-            }
-        }
-        if (changed) {
-            // Store only values that differ from the script's default: scene files stay small and
-            // follow later changes to the defaults.
-            std::erase_if(overrides, [&](const scene::ScriptProperty& p) { return p.name == def.name; });
-            if (!sameValue(value, def)) {
-                value.name = def.name;
-                overrides.push_back(value);
-            }
-            ctx.commands->markEdit();
-        }
-        ImGui::PopID();
-    }
-}
-
-// A C# or C++ script's class: a picker over the built classes, then that class's properties.
-void InspectorPanel::drawScriptClass(EditorContext& ctx, std::string& className, std::vector<scene::ScriptProperty>& overrides,
-                                     const std::vector<EditorContext::ScriptClassInfo>& classes, const std::string& status,
-                                     const char* tooltip) {
-    const ThemeColors& c = colors();
-    const ThemeMetrics& m = metrics();
-    const EditorContext::ScriptClassInfo* cls = nullptr;
-    for (const auto& info : classes)
-        if (info.name == className) cls = &info;
-    propertyLabel("Class", tooltip);
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-    const std::string preview = className.empty() ? std::string("None")
-                                : cls             ? className
-                                                  : className + " (not found)";
-    {
-        FieldStyle fs;
-        if (ImGui::BeginCombo("##class", preview.c_str())) {
-            for (const auto& info : classes)
-                if (ImGui::Selectable(info.name.c_str(), info.name == className) && info.name != className) {
-                    className = info.name;
-                    overrides.clear(); // another class: its own defaults
-                    ctx.commands->markEdit("Set script class to " + info.name);
-                }
-            if (classes.empty()) ImGui::TextDisabled("%s", status.empty() ? "No classes" : status.c_str());
-            ImGui::EndCombo();
-        }
-    }
-    if (classes.empty() && !status.empty()) ui::text(status.c_str(), fonts().regular, m.fontCaption, c.textMuted.u32());
-    if (cls) drawPropertyOverrides(ctx, overrides, cls->properties);
-}
-
-void InspectorPanel::drawCSharpScriptExtras(EditorContext& ctx, scene::CSharpScript& sc) {
-    drawScriptClass(ctx, sc.className, sc.properties, ctx.csharpClasses, ctx.csharpStatus,
-                    "A class deriving from Ayana.Behaviour in the project's .cs files");
-}
-
-// An empty C# / C++ Script: a button that creates a script named after the object and picks it (D-062).
-bool InspectorPanel::newScriptButton(EditorContext& ctx, scene::EntityId id, const char* idText, std::string& className,
-                                     const std::function<std::string(const std::string&)>& create) {
-    if (!className.empty() || !create) return false;
-    propertyLabel("");
-    if (!ui::secondaryButton(idText, icons::kPlus, "New Script", {0.0f, metrics().inputHeight})) return false;
-    const std::string& name = ctx.scene->name(id);
-    const std::string cls = create(name.empty() ? std::string("NewScript") : name);
-    if (cls.empty()) return false;
-    className = cls;
-    ctx.commands->markEdit();
-    return true;
 }
 
 } // namespace ayana::editor

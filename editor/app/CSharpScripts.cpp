@@ -4,6 +4,7 @@
 
 #include "EditorApp.h"
 
+#include <ayana/scene/ScriptList.h>
 #include <ayana/core/Log.h>
 #include <ayana/scripting/Api.h>
 
@@ -172,12 +173,12 @@ void EditorApp::debugCSharp(u64 frame) {
         log::info("csharp: classes after opening the project: [{}] status '{}'", names, m_ctx.csharpStatus);
         const scene::EntityId coin = find("Coin (1)");
         if (coin == scene::kNoEntity) return;
-        scene::CSharpScript cs{"Spinner", true, {}};
+        scene::ScriptEntry cs = scene::makeScript(scene::ScriptLanguage::CSharp, "Spinner");
         scene::ScriptProperty speed;
         speed.name = "Speed";
         speed.number = 360.0;
         cs.properties = {speed};
-        m_scene.set(coin, cs);
+        scene::addScript(m_scene, coin, cs);
         m_commands.markEdit("Add C# Script");
         m_ctx.selectOnly(coin);
         play();
@@ -221,12 +222,12 @@ void EditorApp::debugHotReload(u64 frame) {
     const fs::path file = m_assets.absolutePath("Scripts/Spinner.cs");
     if (st.stage == 2) st.longestFrameMs = std::max(st.longestFrameMs, static_cast<double>(m_timer.deltaSeconds()) * 1000.0); // while building
     if (frame == 5) {
-        scene::CSharpScript cs{"Spinner", true, {}};
+        scene::ScriptEntry cs = scene::makeScript(scene::ScriptLanguage::CSharp, "Spinner");
         scene::ScriptProperty speed;
         speed.name = "Speed";
         speed.number = 90.0;
         cs.properties = {speed};
-        m_scene.set(coin(), cs);
+        scene::addScript(m_scene, coin(), cs);
         play();
         st.stage = 1;
     } else if (st.stage == 1 && frame == 40) {

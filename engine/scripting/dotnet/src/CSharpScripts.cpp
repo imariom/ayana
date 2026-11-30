@@ -36,22 +36,17 @@ constexpr const char* kHostType = "Ayana.Runtime.Host, Ayana.Runtime";
 } // namespace
 
 CSharpScripts::CSharpScripts(Host& host)
-    : BehaviourRuntime(
-          "C#",
-          [&host](std::string_view method, const char*, std::string& error) {
-              return host.function(method == "Initialize" ? kHostType : kRuntimeType, method, error);
-          },
-          scripting::readCSharpScript) {}
+    : BehaviourRuntime(scene::ScriptLanguage::CSharp, [&host](std::string_view method, const char*, std::string& error) {
+          return host.function(method == "Initialize" ? kHostType : kRuntimeType, method, error);
+      }) {}
 
 CSharpScripts::CSharpScripts(NativeLibrary& library)
-    : BehaviourRuntime(
-          "C#",
-          [&library](std::string_view, const char* exportName, std::string& error) {
-              void* fn = library.symbol(exportName);
-              if (!fn) error = std::format("{} isn't exported by the native game library", exportName);
-              return fn;
-          },
-          scripting::readCSharpScript),
+    : BehaviourRuntime(scene::ScriptLanguage::CSharp,
+                       [&library](std::string_view, const char* exportName, std::string& error) {
+                           void* fn = library.symbol(exportName);
+                           if (!fn) error = std::format("{} isn't exported by the native game library", exportName);
+                           return fn;
+                       }),
       m_native(true) {}
 
 // --- Building the game code ------------------------------------------------------------------------------------

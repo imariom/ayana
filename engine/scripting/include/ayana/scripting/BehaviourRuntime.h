@@ -6,16 +6,19 @@
 //   ayana_initialize(const AyanaApi*, AyanaContext*)   connect to the engine (the generated C ABI, D-054)
 //   ayana_load_static_game()                           describe the compiled-in classes ("class"/"prop" lines)
 //   ayana_load_game(path) / ayana_reload_game(path)    load / hot-reload code from a file (C#, optional)
-//   ayana_create(entity, class, overrides)             a script instance; overrides are "name\tvalue" lines
-//   ayana_set_enabled(entity, on)                      switch its script on or off (OnEnable / OnDisable)
-//   ayana_start_all                                    OnStart on enabled scripts that haven't started
-//   ayana_update_all / fixed_update_all / late_update_all
-//   ayana_entity_destroyed(entity)                     its script goes (OnDisable, OnDestroy)
-//   ayana_physics_event / destroy_all / instance_count / free_text
+//   ayana_create(script, entity, class, overrides)     a script instance, known by the handle `script` from
+//                                                      now on; overrides are "name\tvalue" lines
+//   ayana_set_enabled(script, on)                      switch it on or off (OnEnable / OnDisable)
+//   ayana_run(scripts, count, phase, dt)               OnStart (phase 0), OnUpdate (1), OnFixedUpdate (2) or
+//                                                      OnLateUpdate (3) on these, in this order
+//   ayana_begin_update()                               once a frame, before any OnUpdate (C#, optional)
+//   ayana_destroy(script)                              it goes (OnDisable, OnDestroy)
+//   ayana_physics_event(script, other, kind) / destroy_all / instance_count / free_text
 //   ayana_debugger_attached()                          1 while a managed debugger is attached (C#, optional)
 //
-// BehaviourRuntime drives one such library on a ScriptSystem's lifecycle (as its Listener): same frame order as
-// Lua, the same API context, destroy queue and physics events.
+// BehaviourRuntime plugs one such library into a ScriptSystem (as its Backend). The ScriptSystem decides which
+// scripts exist and in what order they run, together with the Lua ones; they share the API context, destroy
+// queue and physics events.
 
 #include "ayana/scripting/ScriptSystem.h"
 
@@ -27,7 +30,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <vector>
 
 namespace ayana::scripting {
@@ -55,20 +57,12 @@ private:
     void* m_handle = nullptr;
 };
 
-// What a runtime reads from an object: its script component's class, enabled flag and Inspector overrides.
-struct ScriptBinding {
-    std::string_view className;
-    bool enabled = false;
-    const std::vector<scene::ScriptProperty>* properties = nullptr;
-};
-using BindingReader = std::optional<ScriptBinding> (*)(const scene::Scene&, scene::EntityId);
-
-class BehaviourRuntime : public ScriptSystem::Listener {
+class BehaviourRuntime : public ScriptSystem::Backend {
 public:
     // `resolve(method, exportName, error)`: the entry point's function pointer (method: the C# method name, e.g.
     // "LoadGame"; exportName: "ayana_load_game").
     using Resolver = std::function<void*(std::string_view method, const char* exportName, std::string& error)>;
-    BehaviourRuntime(std::string language, Resolver resolve, BindingReader reader);
+    BehaviourRuntime(scene::ScriptLanguage language, Resolver resolve);
     ~BehaviourRuntime() override;
     BehaviourRuntime(const BehaviourRuntime&) = delete;
     BehaviourRuntime& operator=(const BehaviourRuntime&) = delete;
@@ -84,19 +78,13 @@ public:
     bool reloadAssembly(const std::filesystem::path& path, std::string& error, ReloadStats* stats = nullptr);
     // Code that was unloaded and is still alive after a full collection (C# tests; 0 elsewhere).
     int oldContextsAlive() const;
-    // What this runtime has made of each object's script, so sync() can see what changed.
-    struct Tracked {
-        std::string className;
-        bool created = false; // false: it couldn't be (unknown class, a throwing constructor); not retried
-        bool on = false;
-    };
-    using Tracking = std::unordered_map<u64, Tracked>;
-    // C++ module hot reload (D-061): the running instances as text (ayana_capture_state; "" if unsupported), and
-    // recreating them from that text in this (new) code without OnStart (ayana_restore_state). The old runtime's
-    // tracking() comes along, or sync() would create every script a second time.
+    // C++ module hot reload (D-061): the running instances as text (ayana_capture_state; "" if unsupported).
     std::string captureState();
-    Tracking tracking() const { return m_tracked; }
-    bool restoreState(const std::string& state, Tracking tracking, ReloadStats& stats);
+    // This build takes over `old`'s running game: its place in the ScriptSystem, with the same script handles,
+    // and the instances recreated from `state` without OnStart (ayana_restore_state). `old` ends up detached.
+    // False (and `old` untouched) if this build can't join the game; `restored` is false if it can't restore.
+    bool takeOver(BehaviourRuntime& old, const std::string& state, ReloadStats& stats, bool& restored,
+                  std::string& error);
     ScriptSystem* attachedTo() const { return m_scripts; }
     // A debugger the runtime can see is attached (C#: Debugger.IsAttached). False without the entry point.
     bool debuggerAttached() const { return m_fn.debuggerAttached && m_fn.debuggerAttached() != 0; }
@@ -104,7 +92,7 @@ public:
     bool loaded() const { return m_loaded; }
     const std::vector<ScriptClass>& classes() const { return m_classes; }
     const ScriptClass* findClass(std::string_view name) const;
-    const std::string& language() const { return m_language; }
+    const std::string& languageName() const { return m_languageName; }
 
     // Play: the scripts act on `scripts`' API context and follow its callbacks (scriptsStarted creates them).
     bool attach(ScriptSystem& scripts, std::string& error);
@@ -115,26 +103,25 @@ public:
     // Forgets the entry points (the library is about to be unloaded: C++ module reload). Instances go first.
     void unbind();
 
-    // ScriptSystem::Listener
-    void scriptsStarted() override;
-    void sync() override;
-    void update(float dt) override;
-    void fixedUpdate(float step) override;
-    void lateUpdate(float dt) override;
-    void spawned(const std::vector<scene::EntityId>& created) override;
-    void destroying(scene::EntityId e) override;
-    void physicsEvent(scene::EntityId self, scene::EntityId other, PhysicsEvent kind) override;
+    // ScriptSystem::Backend
+    scene::ScriptLanguage language() const override { return m_language; }
+    bool createScript(u64 handle, scene::EntityId e, const scene::ScriptEntry& entry) override;
+    void setScriptEnabled(u64 handle, bool on) override;
+    void runScripts(Phase phase, std::span<const u64> handles, float dt) override;
+    void destroyScript(u64 handle) override;
+    void scriptPhysicsEvent(u64 handle, scene::EntityId other, PhysicsEvent kind) override;
+    void beginUpdate() override;
+    void scriptsStarted(usize count) override;
 
 private:
     bool bind(std::string& error);
     bool describe(unsigned char* text, const std::string& source, std::string& error);
-    // Creates and enables scripts for those of `entities` that want one and have none, then starts them.
-    void createFor(const std::vector<scene::EntityId>& entities);
-    Tracking m_tracked;
+    // Connects the library to `scripts`' API context.
+    bool initialize(ScriptSystem& scripts, std::string& error);
 
-    std::string m_language;
+    scene::ScriptLanguage m_language;
+    std::string m_languageName;
     Resolver m_resolve;
-    BindingReader m_reader;
     ScriptSystem* m_scripts = nullptr;
     bool m_loaded = false;
     std::vector<ScriptClass> m_classes;
@@ -148,21 +135,15 @@ private:
         int (*restoreState)(const char*, int*) = nullptr;    // optional (C++ modules)
         int (*debuggerAttached)() = nullptr;                 // optional (C#)
         void (*freeText)(unsigned char*) = nullptr;
-        int (*create)(u64, const char*, const char*) = nullptr;
+        int (*create)(u64, u64, const char*, const char*) = nullptr;
         void (*setEnabled)(u64, int) = nullptr;
-        void (*startAll)() = nullptr;
-        void (*updateAll)(float) = nullptr;
-        void (*fixedUpdateAll)(float) = nullptr;
-        void (*lateUpdateAll)(float) = nullptr;
+        void (*run)(const u64*, int, int, float) = nullptr;
+        void (*beginUpdate)() = nullptr; // optional (C#)
         void (*physicsEvent)(u64, u64, int) = nullptr;
-        void (*entityDestroyed)(u64) = nullptr;
+        void (*destroy)(u64) = nullptr;
         void (*destroyAll)() = nullptr;
         int (*instanceCount)() = nullptr;
     } m_fn;
 };
-
-// The component readers for the built-in script components.
-std::optional<ScriptBinding> readCSharpScript(const scene::Scene& scene, scene::EntityId e);
-std::optional<ScriptBinding> readNativeScript(const scene::Scene& scene, scene::EntityId e);
 
 } // namespace ayana::scripting

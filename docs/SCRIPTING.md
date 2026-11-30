@@ -1,13 +1,30 @@
 # Lua scripting (Luau)
 
 Ayana runs gameplay scripts written in [Luau](https://luau.org), a fast, sandboxed dialect of Lua 5.1 with
-gradual types and a native `vector` type. Scripts are assets (`Assets/Scripts/*.lua`) attached to objects
-with a **Lua Script** component (Inspector > Add Component > Lua Script, or drag a script onto an object in
-the Hierarchy).
+gradual types and a native `vector` type. Scripts are assets (`Assets/Scripts/*.lua`). This page covers
+[C#](#c-scripts-m3) and C++ too.
+
+## Scripts on objects
+
+An object can have **any number of scripts**, in any mix of Lua, C# and C++, the same script more than once
+included. Each one is a card at the bottom of the Inspector (D-096):
+
+* **Add:** Inspector > Add Component > Lua Script, C# Script or C++ Script, then pick a script or make a new
+  one. Dropping a script file on an object in the Hierarchy adds it too.
+* **Each card** has its own on / off checkbox and property values, and its ⋮ menu has **Move Up**, **Move
+  Down**, **Open Script** and **Remove Script**. You can also drag a card by its title to another place.
+* **Order:** scripts run object by object in Hierarchy order, and on each object from the top card down,
+  whatever their language. This holds for every callback.
+* Everything is undoable. With several objects selected, a change reaches the same script on each of them.
+* **Prefabs:** an instance keeps what you changed, script by script and property by property, and follows the
+  prefab for the rest, scripts added to the prefab later included (D-095).
+
+Projects saved before this (one script per language) open unchanged, with their old run order (Lua, C#, C++),
+and are written in the new form when you next save.
 
 ## Lifecycle
 
-Each object's script runs in its own environment: top-level variables and globals belong to that object.
+Each script on an object runs in its own environment: top-level variables and globals belong to it alone.
 
 ```lua
 local speed = 6              -- per object
@@ -145,9 +162,10 @@ self:remove("Rotator")                      -- true if there was one
 A component value is a live reference: it reads and writes the component each time, and raises an error
 once the component or its entity is gone. Adding or removing a component during Play rebuilds the object's
 physics bodies. Type names: `Transform`, `SpriteRenderer`, `MeshRenderer`, `Tilemap`, `Light`,
-`CameraComponent`, `RigidBody2D`, `Collider2D`, `AudioSource`, `LuaScript`, `Rotator`, `EntityInfo`,
-`Light2D`, `ParticleEmitter2D`, `CSharpScript`, `NativeScript`.
-(Transform and EntityInfo can't be removed.)
+`CameraComponent`, `RigidBody2D`, `Collider2D`, `AudioSource`, `Rotator`, `EntityInfo`,
+`Light2D`, `ParticleEmitter2D`.
+(Transform and EntityInfo can't be removed.) Scripts aren't components: finding, adding and removing them from
+code is coming next (polish step 2.6). `LuaScript`, `CSharpScript` and `NativeScript` are gone (D-096).
 
 ### 2D lights and particles
 
@@ -169,7 +187,7 @@ In C#: `Entity.Light2D is Light2D light`, `Entity.ParticleEmitter2D`, `Entity.Em
 
 ### Properties
 
-A script can declare tunable values. The Inspector shows them under the Lua Script component, and each object
+A script can declare tunable values. The Inspector shows them on the script's card, and each object
 can override them (an accent bar marks an override; the reset button restores the script's value):
 
 ```lua
@@ -290,18 +308,19 @@ follow something with a script, and parent HUD sprites to the camera so they mov
 # Creating scripts
 
 * **Create > Script** (or the Hierarchy's "+") > Lua Script, C# Script or C++ Behaviour creates a script from a
-  template and attaches it to the selected object. The script is named after the object.
+  template and adds it to the selected object. The script is named after the object.
 * The **Assets** menu and the Assets panel's right-click menu create one without attaching it.
-* An empty Lua, C# or C++ Script component has a **New Script** button in the Inspector.
+* So does Inspector > **Add Component** > Lua / C# / C++ Script > New. A card whose script names nothing has a
+  **New Script** button.
 * The first C++ Behaviour also creates the project's module (`Source/CMakeLists.txt`). Everything is
   undoable, files included (D-052).
 
 # C# scripts (M3)
 
 When the editor is built with the .NET SDK (D-049), gameplay code can also be written in C#. A class deriving
-from `Ayana.Behaviour` in any `.cs` file under `Assets/` is a script. Attach it with the **C# Script**
-component (Inspector > Add Component > Scripting, then pick the class), or drop the `.cs` file on an object in
-the Hierarchy.
+from `Ayana.Behaviour` in any `.cs` file under `Assets/` is a script. Add it with Inspector > **Add
+Component** > C# Script, or drop the `.cs` file on an object in the Hierarchy ([Scripts on
+objects](#scripts-on-objects)).
 
 ```csharp
 using Ayana;
@@ -327,8 +346,8 @@ public class Spinner : Behaviour
 
 * **Callbacks:** the same lifecycle as Lua's: `OnEnable`, `OnStart`, `OnUpdate(float dt)`,
   `OnFixedUpdate(float step)`, `OnLateUpdate(float dt)`, `OnDisable`, `OnDestroy`, plus `OnTriggerEnter` /
-  `OnTriggerExit` and `OnCollisionEnter` / `OnCollisionExit`. In each phase, all Lua scripts run before all C#
-  scripts, then C++ (until each object's ordered script list, D-094).
+  `OnTriggerExit` and `OnCollisionEnter` / `OnCollisionExit`. They run in the same
+  [order](#scripts-on-objects) as every script's.
 * **The full API reference** is [api/csharp.md](api/csharp.md), generated from the manifest (every class,
   property and method with its doc comment). In an IDE the same comments show on hover, from
   `Ayana.Engine.xml` next to the referenced `Ayana.Engine.dll`.
@@ -376,7 +395,7 @@ per-machine cache, like the rest of `Library/`.
 
 A project can also have gameplay code in C++: a `Source/` folder with a `CMakeLists.txt`, built into one shared
 library the editor and the player load. Behaviours derive from `ayana::module::Behaviour`, are registered with
-`AYANA_BEHAVIOUR`, and are attached with the **C++ Script** component (pick the class in the Inspector).
+`AYANA_BEHAVIOUR`, and are added with Inspector > **Add Component** > C++ Script.
 
 ```cmake
 # Source/CMakeLists.txt

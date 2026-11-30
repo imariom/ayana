@@ -1,5 +1,6 @@
 #include "HierarchyPanel.h"
 
+#include <ayana/scene/ScriptList.h>
 #include <imgui_internal.h>
 
 #include "../app/EditorCommands.h"
@@ -82,7 +83,15 @@ bool hasComponent(const scene::Scene& s, scene::EntityId e, const std::string& t
         const scene::Collider2D* c = s.get<scene::Collider2D>(e);
         return c && c->sensor;
     }
-    if (type == "script" || type == "lua") return s.has<scene::LuaScript>(e);
+    if (type == "script" || type == "lua" || type == "csharp" || type == "cpp") {
+        const scene::Scripts* list = s.get<scene::Scripts>(e);
+        return list && std::any_of(list->entries.begin(), list->entries.end(), [type](const scene::ScriptEntry& entry) {
+                   return type == "script" ||
+                          entry.language == (type == "lua"      ? scene::ScriptLanguage::Lua
+                                             : type == "csharp" ? scene::ScriptLanguage::CSharp
+                                                                : scene::ScriptLanguage::Cpp);
+               });
+    }
     if (type == "audio") return s.has<scene::AudioSource>(e);
     if (type == "rotator") return s.has<scene::Rotator>(e);
     return false;
@@ -245,14 +254,15 @@ void HierarchyPanel::rowInteractions(EditorContext& ctx, scene::EntityId id, int
                         ctx.selected = id;
                     }
                 };
-            } else if (a && a->type == assets::AssetType::Script) { // attach the script
+            } else if (a && a->type == assets::AssetType::Script) { // add the script to the end of its list
                 const bool csharp = a->extension == "cs";
                 const std::string className = a->name; // a .cs file's class has the file's name (D-057)
                 m_pending = [&cmd, &ctx, path, id, csharp, className] {
                     if (ctx.scene->exists(id)) {
                         cmd.markEdit();
-                        if (csharp) ctx.scene->set(id, scene::CSharpScript{className, true, {}});
-                        else ctx.scene->set(id, scene::LuaScript{path, true});
+                        scene::addScript(*ctx.scene, id,
+                                         csharp ? scene::ScriptLanguage::CSharp : scene::ScriptLanguage::Lua,
+                                         csharp ? className : path);
                         ctx.selected = id;
                     }
                 };

@@ -5,6 +5,7 @@
 #include <ayana/assets/Project.h>
 #include <ayana/core/Log.h>
 #include <ayana/scene/PhysicsSystem2D.h>
+#include <ayana/scene/ScriptList.h>
 #include <ayana/scene/Scene.h>
 #include <ayana/scene/SceneFile.h>
 #include <ayana/scripting/Api.h>
@@ -153,7 +154,7 @@ TEST_CASE("C++ modules: build, describe, run, spawn, destroy, errors") {
 
     scene::Scene s{"Main"};
     const scene::EntityId wheel = s.create("Wheel");
-    scene::NativeScript ns{"Spinner", true, {}};
+    scene::ScriptEntry ns = scene::makeScript(scene::ScriptLanguage::Cpp, "Spinner");
     scene::ScriptProperty speed;
     speed.name = "speed";
     speed.number = 180.0;
@@ -162,13 +163,13 @@ TEST_CASE("C++ modules: build, describe, run, spawn, destroy, errors") {
     label.type = scene::ScriptValueType::String;
     label.text = "fast";
     ns.properties = {speed, label};
-    s.set(wheel, ns);
+    scene::addScript(s, wheel, ns);
     const scene::EntityId templ = s.create("Template");
     s.info(templ).active = false;
-    s.set(templ, scene::NativeScript{"SelfDestruct", true, {}});
-    s.set(s.create("SpawnPoint"), scene::NativeScript{"Spawner", true, {}});
-    s.set(s.create("NoSprite"), scene::NativeScript{"NoSprite", true, {}});
-    s.set(s.create("Thrower"), scene::NativeScript{"Thrower", true, {}});
+    scene::addScript(s, templ, scene::ScriptLanguage::Cpp, "SelfDestruct");
+    scene::addScript(s, s.create("SpawnPoint"), scene::ScriptLanguage::Cpp, "Spawner");
+    scene::addScript(s, s.create("NoSprite"), scene::ScriptLanguage::Cpp, "NoSprite");
+    scene::addScript(s, s.create("Thrower"), scene::ScriptLanguage::Cpp, "Thrower");
 
     scripting::ScriptSystem lua;
     lua.init(s, nullptr, nullptr, [](const std::string&) { return std::nullopt; });
@@ -200,7 +201,7 @@ TEST_CASE("C++ modules: build, describe, run, spawn, destroy, errors") {
     p.startScene = "Scenes/Main.scene";
     REQUIRE(assets::saveProject(p));
     scene::Scene main{"Main"};
-    main.set(main.create("Wheel"), ns);
+    scene::addScript(main, main.create("Wheel"), ns);
     fs::create_directories(project / "Assets" / "Scenes");
     REQUIRE_MESSAGE(scene::saveSceneFile(main, project / "Assets" / "Scenes" / "Main.scene", &error), error);
 }
@@ -264,16 +265,16 @@ AYANA_BEHAVIOUR(Crash);
 
     scene::Scene s{"Main"};
     const scene::EntityId counter = s.create("Counter");
-    scene::NativeScript ns{"Counter", true, {}};
+    scene::ScriptEntry ns = scene::makeScript(scene::ScriptLanguage::Cpp, "Counter");
     scene::ScriptProperty label;
     label.name = "label";
     label.type = scene::ScriptValueType::String;
     label.text = "fast";
     ns.properties = {label};
-    s.set(counter, ns);
-    s.set(s.create("Gone"), scene::NativeScript{"Gone", true, {}});
+    scene::addScript(s, counter, ns);
+    scene::addScript(s, s.create("Gone"), scene::ScriptLanguage::Cpp, "Gone");
     const scene::EntityId crash = s.create("Crash");
-    s.set(crash, scene::NativeScript{"Crash", true, {}});
+    scene::addScript(s, crash, scene::ScriptLanguage::Cpp, "Crash");
     scripting::ScriptSystem lua;
     lua.init(s, nullptr, nullptr, [](const std::string&) { return std::nullopt; });
     REQUIRE(module.runtime().attach(lua, error));
@@ -370,7 +371,7 @@ AYANA_BEHAVIOUR(Life);
     const auto add = [&s](const char* name, bool active) {
         const scene::EntityId id = s.create(name);
         s.info(id).active = active;
-        s.set(id, scene::NativeScript{"Life", true, {}});
+        scene::addScript(s, id, scene::ScriptLanguage::Cpp, "Life");
         return id;
     };
     const scene::EntityId a = add("A", true);
@@ -397,14 +398,14 @@ AYANA_BEHAVIOUR(Life);
                      "Sleeper fixed 0.0167, A late, Sleeper late");
     s.info(sleeper).active = false;
     CHECK(frame() == "Sleeper disable, A update, A fixed 0.0167, A late");
-    s.get<scene::NativeScript>(a)->enabled = false;
+    s.get<scene::Scripts>(a)->entries[0].enabled = false;
     CHECK(frame() == "A disable");
     s.info(sleeper).active = true; // on again: enabled, not started again
     CHECK(frame() == "Sleeper enable, Sleeper update, Sleeper fixed 0.0167, Sleeper late");
     // Added during Play, then removed.
-    s.set(plain, scene::NativeScript{"Life", true, {}});
+    scene::addScript(s, plain, scene::ScriptLanguage::Cpp, "Life");
     CHECK(frame().starts_with("Plain enable, Plain start, "));
-    s.remove<scene::NativeScript>(plain);
+    s.remove<scene::Scripts>(plain);
     CHECK(frame().starts_with("Plain disable, Plain destroy, "));
     // Destroyed: told, whether on or off. Stop tells nothing.
     scripting::api::entity_destroy(lua.context(), sleeper);
@@ -413,9 +414,87 @@ AYANA_BEHAVIOUR(Life);
     CHECK(last.find("Sleeper disable, Sleeper destroy") != std::string::npos);
     CHECK(last.find("A destroy") != std::string::npos);
     CHECK(module.runtime().instanceCount() == 0);
-    s.set(plain, scene::NativeScript{"Life", true, {}});
+    scene::addScript(s, plain, scene::ScriptLanguage::Cpp, "Life");
     frame();
     module.runtime().detach();
     lua.shutdown();
     CHECK(takeEvents(log.ring, seen).empty());
+}
+
+TEST_CASE("C++ modules: several scripts on one object, in list order with Lua, kept apart through a hot reload") {
+    LogCapture log;
+    scene::registerReflection();
+    const fs::path project = fs::path(AYANA_TEST_PROJECTS) / "CppList";
+    fs::remove_all(project);
+    write(project / "Source" / "CMakeLists.txt", kCMake);
+    const auto source = [](const char* version) {
+        return std::string(R"(#include <ayana/module/Module.h>
+using namespace ayana::module;
+struct Mark : Behaviour {
+    std::string tag = "?";
+    int count = 0;
+    void say(const std::string& what) { engine::print("@ " + tag + " " + what); }
+    void onEnable() override { say("enable"); }
+    void onStart() override { say("start"); }
+    void onUpdate(float) override { say(")") + version + R"( " + std::to_string(++count)); }
+    void onDisable() override { say("disable"); }
+    void onDestroy() override { say("destroy"); }
+};
+AYANA_BEHAVIOUR(Mark, AYANA_PROPERTY(Mark, tag), AYANA_STATE(Mark, count));
+)";
+    };
+    write(project / "Source" / "Mark.cpp", source("v1"));
+    scripting::BuildResult build = scripting::buildNativeModule(project);
+    REQUIRE_MESSAGE(build.ok, build.output);
+    scripting::NativeModule module;
+    std::string error;
+    REQUIRE_MESSAGE(module.load(project, error), error);
+
+    scene::Scene s{"Main"};
+    const scene::EntityId object = s.create("Object");
+    const auto mark = [&](const char* tag) {
+        scene::ScriptEntry e = scene::makeScript(scene::ScriptLanguage::Cpp, "Mark");
+        e.properties = {{.name = "tag", .type = scene::ScriptValueType::String, .text = tag}};
+        return scene::addScript(s, object, e).id;
+    };
+    const Guid first = mark("first");
+    scene::addScript(s, object, scene::ScriptLanguage::Lua, "between.lua");
+    const Guid second = mark("second");
+
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, [](const std::string&) {
+        return std::optional<std::string>("function on_enable() print('@ lua enable') end "
+                                          "function on_start() print('@ lua start') end "
+                                          "function on_update() print('@ lua') end");
+    });
+    REQUIRE_MESSAGE(module.runtime().attach(lua, error), error);
+    u64 seen = 0;
+    takeEvents(log.ring, seen);
+    lua.startScripts();
+    CHECK(takeEvents(log.ring, seen) ==
+          "first enable, lua enable, second enable, first start, lua start, second start");
+    const auto frame = [&] {
+        lua.update(0.1f);
+        return takeEvents(log.ring, seen);
+    };
+    CHECK(frame() == "first v1 1, lua, second v1 1");
+    CHECK(scene::moveScript(*s.get<scene::Scripts>(object), second, 0));
+    CHECK(frame() == "second v1 2, first v1 2, lua");
+
+    write(project / "Source" / "Mark.cpp", source("v2"));
+    build = scripting::buildNativeModule(project);
+    REQUIRE_MESSAGE(build.ok, build.output);
+    scripting::BehaviourRuntime::ReloadStats stats;
+    REQUIRE_MESSAGE(module.reload(project, error, &stats), error);
+    CHECK(stats.kept == 2);
+    takeEvents(log.ring, seen);
+    CHECK(frame() == "second v2 3, first v2 3, lua"); // each kept its own, in the same places
+
+    CHECK(scene::removeScript(s, object, first));
+    CHECK(frame() == "first disable, first destroy, second v2 4, lua");
+    CHECK(module.runtime().instanceCount() == 1);
+    module.runtime().detach();
+    CHECK(lua.instanceCount() == 1); // the Lua script goes on without the module
+    CHECK(frame() == "lua");
+    lua.shutdown();
 }
