@@ -79,6 +79,21 @@ its own. After each stage you can try it.
 | 3.11 | **Emberwood's UI:** the HUD, banners with real text instead of pre-drawn images, a title screen, a pause menu and prompts | The Emberwood headless test, extended |
 | 3.12 | **Docs and your try-out:** a UI guide, SCRIPTING, ARCHITECTURE and STYLE | |
 
+### Stage 6: the designer as drawn (added 2026-11-30, after the owner's review)
+
+The first five stages built the runtime and a basic designer. Mockups 09 and 11 show much more of the editor; this
+stage builds it as drawn.
+
+| Step | What | Tested by |
+|---|---|---|
+| 3.13 | **The UI workspace:** a **UI Elements** panel (the open document's tree with type labels, filter, add, hidden marks) and an **Add Element** panel (twelve tiles: click to add, drag onto the canvas or the tree), shown with the UI Designer. Toolbar as drawn: the document picker, **Preview** (try the UI in the designer without Play) | `--debug-ui-designer` extended; screenshot against mockup 09 |
+| 3.14 | **The Inspector for UI:** a type badge; **Rect** with the anchor icon and the 4×4 preset popover (Alt: also move, Shift: also the pivot), position, W / H, pivot; short section names; **Image** with "Draw as", a border preview and a **9-slice border editor** | Unit tests for the presets; scripted check; screenshot against mockup 11 |
+| 3.15 | **Text as drawn:** font styles (a family's weights), auto-fit size, overflow (wrap, clip, ellipsis), letter spacing, an **Outline**, color fields with swatches, aligned buttons, and the **Script access** snippet | Text layout tests; GPU image test |
+| 3.16 | **Button states as drawn:** state tabs with per-state tint, text color, **scale over a duration** and **sound**; the designer's **State** preview; **Navigation** (Automatic or explicit neighbours, First focus) with the **navigation arrows** drawn on the canvas | Unit tests; scripted check |
+| 3.17 | **Events as drawn:** several events per element (Click, Hover, Press, Release, Focus, Value Changed, Submit), each a **Target · Script.Method** picker listing the methods the target's scripts have (Lua, C#, C++), **+ Add event** | Event tests in all three languages; scripted check |
+| 3.18 | **UI assets and components:** the Assets panel in UI mode (UI filter, **+ UI Document**, **Add Font...**, tiles saying "UI document", "Font · imported", "9-slice", "N frames"); `.ui` documents as **reusable components** dragged into a document or the canvas; `UI.Find` for scripts | Asset tests; scripted check |
+| 3.19 | **Docs, screenshots against the mockups, and your try-out** | |
+
 ## Choices made (recorded as decisions in each step)
 
 * UI elements are scene objects with UI components, not a separate system (above).
