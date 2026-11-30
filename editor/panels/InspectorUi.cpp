@@ -9,15 +9,19 @@
 #include "../app/Icons.h"
 #include "../app/Widgets.h"
 
+#include <ayana/assets/AssetDatabase.h>
+#include <ayana/render/Font.h>
 #include <ayana/render/TextureCache.h>
 #include <ayana/scene/Scene.h>
 
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <cmath>
 #include <format>
 #include <span>
+#include <unordered_map>
 
 namespace ayana::editor::inspector {
 
@@ -267,4 +271,254 @@ void uiImageBorders(EditorContext& ctx, scene::UiImage& image, const std::vector
     }
 }
 
+namespace {
+
+// A font asset's family and style, read once per file.
+struct FontName {
+    std::string family, style;
+};
+const FontName& fontName(EditorContext& ctx, const std::string& asset) {
+    static std::unordered_map<std::string, FontName> cache;
+    if (const auto it = cache.find(asset); it != cache.end()) return it->second;
+    FontName n;
+    if (ctx.assets) {
+        const render::FontFileInfo info = render::describeFontFile(ctx.assets->absolutePath(asset));
+        if (!info.faces.empty()) n = {info.faces.front().family, info.faces.front().style};
+    }
+    return cache.emplace(asset, std::move(n)).first->second;
+}
+
+// Three (or so) buttons in a row for an enum's values; `value` is its index.
+bool buttonsRow(const char* label, std::initializer_list<const char*> names, int& value) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    propertyLabel(label);
+    const float w = (ImGui::GetContentRegionAvail().x - 4.0f * static_cast<float>(names.size() - 1)) / static_cast<float>(names.size());
+    bool changed = false;
+    int i = 0;
+    for (const char* n : names) {
+        if (i) ImGui::SameLine(0.0f, 4.0f);
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        ImGui::PushID(i);
+        if (ImGui::InvisibleButton("##b", {w, m.inputHeight}) && value != i) {
+            value = i;
+            changed = true;
+        }
+        const bool hov = ImGui::IsItemHovered();
+        ImGui::PopID();
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const bool on = value == i;
+        dl->AddRectFilled(p, {p.x + w, p.y + m.inputHeight}, on ? c.bgSelected.u32() : hov ? c.bgHover.u32() : c.bgInput.u32(),
+                          m.radiusInput);
+        if (on) dl->AddRect(p, {p.x + w, p.y + m.inputHeight}, c.accent.u32(), m.radiusInput);
+        const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, n);
+        ui::drawText(dl, fonts().regular, m.fontUi, {IM_ROUND(p.x + (w - ts.x) * 0.5f), IM_ROUND(p.y + (m.inputHeight - ts.y) * 0.5f)},
+                     on ? c.textOnSelected.u32() : c.textPrimary.u32(), n);
+        ++i;
+    }
+    return changed;
+}
+
+// A sub-section header (Outline, Shadow): chevron, switch, title.
+bool subSection(const char* id, bool& open, bool* enabled, const char* glyph, const char* title) {
+    return componentHeader(id, open, enabled, glyph, colors().iconDefault.u32(), title, nullptr, 0, nullptr);
+}
+
+} // namespace
+
+void uiTextSection(EditorContext& ctx, const reflect::TypeInfo& type, scene::UiText& text, const FieldChanged& changed,
+                   const std::function<void()>& fontsButton) {
+    const ThemeMetrics& m = metrics();
+    const auto field = [&](const char* name, const char* label) {
+        const reflect::FieldInfo* f = type.field(name);
+        if (!f) return false;
+        const bool did = drawField(ctx, *f, *f->type, f->get(&text), label);
+        if (did && changed) changed(*f);
+        return did;
+    };
+    const auto touched = [&](const char* name) {
+        if (const reflect::FieldInfo* f = type.field(name); f && changed) changed(*f);
+        ctx.commands->markEdit();
+    };
+    // The text itself, full width (mockup 09).
+    {
+        char buf[4096];
+        std::snprintf(buf, sizeof(buf), "%s", text.text.c_str());
+        FieldStyle fs;
+        if (ImGui::InputTextMultiline("##text", buf, sizeof(buf), {ImGui::GetContentRegionAvail().x, m.inputHeight * 2.6f})) {
+            text.text = buf;
+            touched("text");
+        }
+    }
+    field("font", "Font");
+    if (fontsButton) fontsButton();
+    // Style: the other fonts of the project in the same family (mockup 09: Inter Regular, SemiBold ...).
+    {
+        const std::string current = text.font.empty() ? std::string("Fonts/Inter-Regular.ttf") : text.font;
+        const FontName& now = fontName(ctx, current);
+        std::vector<std::pair<std::string, std::string>> styles; // style, asset
+        if (ctx.assets && !now.family.empty())
+            for (const assets::AssetInfo* a : ctx.assets->all())
+                if (a->type == assets::AssetType::Font)
+                    if (const FontName& n = fontName(ctx, a->path); n.family == now.family) styles.emplace_back(n.style, a->path);
+        std::sort(styles.begin(), styles.end());
+        propertyLabel("Style", "The weights and styles of this font's family in the project; Choose Font... adds more");
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+        ImGui::BeginDisabled(styles.size() < 2);
+        if (ImGui::BeginCombo("##style", now.style.empty() ? "Regular" : now.style.c_str())) {
+            for (const auto& [style, asset] : styles)
+                if (ImGui::Selectable(style.c_str(), asset == current) && asset != current) {
+                    text.font = asset;
+                    touched("font");
+                }
+            ImGui::EndCombo();
+        }
+        ImGui::EndDisabled();
+    }
+    // Size, with Auto-fit on the same row.
+    {
+        propertyLabel("Size", "The em size, in canvas units");
+        const float boxW = 86.0f;
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - boxW);
+        {
+            FieldStyle fs;
+            if (ImGui::DragFloat("##size", &text.size, 0.25f, 1.0f, 1000.0f, "%.1f")) touched("size");
+        }
+        ImGui::SameLine(0.0f, 10.0f);
+        if (ui::checkbox("##autofit", text.autoFit)) touched("autoFit");
+        ImGui::SameLine(0.0f, 6.0f);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("Auto-fit");
+        if (text.autoFit) field("minSize", "Min Size");
+    }
+    field("color", "Color");
+    int align = static_cast<int>(text.align);
+    if (buttonsRow("Align", {"Left", "Center", "Right"}, align)) {
+        text.align = static_cast<render::TextAlign>(align);
+        touched("align");
+    }
+    int valign = static_cast<int>(text.verticalAlign);
+    if (buttonsRow("Vertical", {"Top", "Middle", "Bottom"}, valign)) {
+        text.verticalAlign = static_cast<render::TextVAlign>(valign);
+        touched("verticalAlign");
+    }
+    // Wrap and Overflow on one row.
+    {
+        propertyLabel("Wrap", "Break lines to fit the width");
+        if (ui::checkbox("##wrap", text.wrap)) touched("wrap");
+        ImGui::SameLine(0.0f, 10.0f);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("Overflow");
+        ImGui::SameLine(0.0f, 8.0f);
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+        static constexpr const char* kOverflow[] = {"Visible", "Clip", "Ellipsis"};
+        if (ImGui::BeginCombo("##overflow", kOverflow[static_cast<int>(text.overflow)])) {
+            for (int i = 0; i < 3; ++i)
+                if (ImGui::Selectable(kOverflow[i], static_cast<int>(text.overflow) == i)) {
+                    text.overflow = static_cast<scene::UiTextOverflow>(i);
+                    touched("overflow");
+                }
+            ImGui::EndCombo();
+        }
+    }
+    // Spacing: letter and line.
+    {
+        propertyLabel("Spacing", "Letter: canvas units after each character. Line: times the font's line height");
+        const float w = (ImGui::GetContentRegionAvail().x - 8.0f) * 0.5f;
+        FieldStyle fs;
+        ImGui::SetNextItemWidth(w);
+        if (ImGui::DragFloat("##letter", &text.letterSpacing, 0.05f, -50.0f, 200.0f, "Letter %.1f")) touched("letterSpacing");
+        ImGui::SameLine(0.0f, 8.0f);
+        ImGui::SetNextItemWidth(w);
+        if (ImGui::DragFloat("##line", &text.lineSpacing, 0.01f, 0.1f, 10.0f, "Line %.2f")) touched("lineSpacing");
+    }
+    field("smooth", "Smooth");
+    ImGui::Dummy({0, 4.0f});
+
+    // Outline and Shadow: sections with switches (mockup 09).
+    static bool outlineOpen = true, shadowOpen = true;
+    const bool outlineBefore = text.outline;
+    if (subSection("##outline", outlineOpen, &text.outline, icons::kSquareDashed, "Outline")) {
+        ImGui::PushID("outline");
+        field("outlineColor", "Color");
+        field("outlineWidth", "Width");
+        ImGui::PopID();
+    }
+    if (text.outline != outlineBefore) touched("outline");
+    bool shadowOn = text.shadow && text.shadowColor.w > 0.0f;
+    const bool shadowBefore = shadowOn;
+    if (subSection("##shadow", shadowOpen, &shadowOn, icons::kLayers2, "Shadow")) {
+        ImGui::PushID("shadow");
+        field("shadowColor", "Color");
+        field("shadowOffset", "Offset");
+        ImGui::PopID();
+    }
+    if (shadowOn != shadowBefore) {
+        text.shadow = shadowOn;
+        if (shadowOn && text.shadowColor.w <= 0.0f) text.shadowColor = {0.0f, 0.0f, 0.0f, 0.8f}; // visible at once
+        touched("shadow");
+        touched("shadowColor");
+    }
+    (void)m;
+}
+
+void uiScriptAccess(EditorContext& ctx, scene::EntityId id) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    const scene::Scene& s = *ctx.scene;
+    static bool open = true;
+    if (!componentHeader("##scriptAccess", open, nullptr, icons::kBraces, c.iconDefault.u32(), "Script access", nullptr, 0, nullptr))
+        return;
+    // The element's main value, in each language.
+    const std::string name = s.name(id);
+    std::string cs, lua;
+    if (s.has<scene::UiText>(id) && !s.has<scene::UiButton>(id)) {
+        cs = std::format("if (Scene.Find(\"{}\")?.UiText is UiText text)\n    text.Text = $\"Coins: {{coins}}\";", name);
+        lua = std::format("scene.find(\"{}\").UiText.text = \"Coins: \" .. coins", name);
+    } else if (s.has<scene::UiProgressBar>(id)) {
+        cs = std::format("if (Scene.Find(\"{}\")?.UiProgressBar is UiProgressBar bar)\n    bar.Value = health / maxHealth;", name);
+        lua = std::format("scene.find(\"{}\").UiProgressBar.value = health / max_health", name);
+    } else if (s.has<scene::UiSlider>(id)) {
+        cs = std::format("float volume = Scene.Find(\"{}\")?.UiSlider?.Value ?? 1f;", name);
+        lua = std::format("local volume = scene.find(\"{}\").UiSlider.value", name);
+    } else if (s.has<scene::UiToggle>(id)) {
+        cs = std::format("bool on = Scene.Find(\"{}\")?.UiToggle?.IsOn ?? false;", name);
+        lua = std::format("local on = scene.find(\"{}\").UiToggle.isOn", name);
+    } else if (s.has<scene::UiTextInput>(id)) {
+        cs = std::format("string typed = Scene.Find(\"{}\")?.UiTextInput?.Text ?? \"\";", name);
+        lua = std::format("local typed = scene.find(\"{}\").UiTextInput.text", name);
+    } else if (s.has<scene::UiImage>(id) && !s.has<scene::UiButton>(id)) {
+        cs = std::format("if (Scene.Find(\"{}\")?.UiImage is UiImage image)\n    image.Frame = 1;", name);
+        lua = std::format("scene.find(\"{}\").UiImage.frame = 1", name);
+    } else {
+        cs = std::format("if (Scene.Find(\"{}\") is Entity e)\n    e.Active = true;", name);
+        lua = std::format("scene.find(\"{}\").active = true", name);
+    }
+    const std::string code = "// C#\n" + cs + "\n\n-- Lua\n" + lua;
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float w = ImGui::GetContentRegionAvail().x;
+    const float lineH = m.fontUi + 4.0f;
+    int lines = 1;
+    for (const char ch : code) lines += ch == '\n';
+    const float h = static_cast<float>(lines) * lineH + 16.0f;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(p, {p.x + w, p.y + h}, c.bgInput.u32(), m.radiusInput);
+    dl->AddRect(p, {p.x + w, p.y + h}, c.borderControl.u32(), m.radiusInput);
+    float y = p.y + 8.0f;
+    usize start = 0;
+    while (start <= code.size()) {
+        const usize end = std::min(code.find('\n', start), code.size());
+        const std::string_view line(code.data() + start, end - start);
+        const bool comment = line.starts_with("//") || line.starts_with("--");
+        ui::drawText(dl, fonts().mono, m.fontUi, {p.x + 10.0f, y}, comment ? c.textMuted.u32() : c.textPrimary.u32(), line);
+        y += lineH;
+        start = end + 1;
+    }
+    ImGui::SetCursorScreenPos({p.x + w - m.iconButton - 6.0f, p.y + 6.0f});
+    if (ui::iconButton("##copyCode", icons::kCopy, m.iconButton, "Copy")) ImGui::SetClipboardText(code.c_str());
+    ImGui::SetCursorScreenPos({p.x, p.y + h + 6.0f});
+    ImGui::Dummy({0, 0});
+}
+
 } // namespace ayana::editor::inspector
+

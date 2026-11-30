@@ -2376,3 +2376,18 @@ editor limits what they cost.
   pixel scale and the borders; Tiled: pixel scale). A sliced image shows its borders as dashed lines over a
   thumbnail; **Edit...** opens the 9-slice editor: the image large on a checkerboard, the four borders dragged or
   typed (image pixels), applied to every selected image as one undo step per change.
+
+## D-115 Text as drawn (2026-11-30, polish 3.15)
+
+* **New on UI Text:** Letter Spacing (canvas units after each character; layoutText and the caret follow it),
+  **Overflow** (Visible, Clip at the rectangle, or Ellipsis: the longest start that fits, ending in "…"),
+  **Auto-fit** (the largest whole-pixel size down to Min Size at which the text fits), an **Outline** (color and
+  width, drawn as eight copies around each glyph: simple and sharp at UI sizes) and a **Shadow** switch. Shadows
+  already in scenes keep showing (the switch defaults to on; a transparent shadow color still means none).
+* **The Text section is laid out as drawn** (mockup 09): the text full width, Font with the font picker's button
+  under it, **Style** (the project's other fonts of the same family: Inter Regular, SemiBold, ...), Size with
+  Auto-fit, Color, Align and Vertical as buttons, Wrap with Overflow, Letter and Line spacing, then **Outline** and
+  **Shadow** as sections with switches. Turning the shadow on gives it a visible color.
+* **Script access** closes a UI element's Inspector: the C# and Lua lines that reach its main value (a text's
+  text, a bar's value, a toggle's state ...), with a copy button.
+* A text input's own text is never shortened or shrunk (the field scrolls instead).

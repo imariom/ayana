@@ -498,7 +498,15 @@ A value the user drags or steps (D-109), between Min and Max. The UI Button on t
 | `Align` | `TextAlign` | get, set |  |
 | `VerticalAlign` | `TextVAlign` | get, set |  |
 | `LineSpacing` | `float` | get, set |  |
+| `LetterSpacing` | `float` | get, set |  |
 | `Wrap` | `bool` | get, set |  |
+| `Overflow` | `UiTextOverflow` | get, set |  |
+| `AutoFit` | `bool` | get, set |  |
+| `MinSize` | `float` | get, set |  |
+| `Outline` | `bool` | get, set |  |
+| `OutlineColor` | `Vector4` | get, set |  |
+| `OutlineWidth` | `float` | get, set |  |
+| `Shadow` | `bool` | get, set |  |
 | `ShadowColor` | `Vector4` | get, set |  |
 | `ShadowOffset` | `Vector2` | get, set |  |
 | `Smooth` | `bool` | get, set |  |
@@ -598,6 +606,10 @@ How a sprite combines with what's already drawn (D-088).
 ### UiScaleMode
 
 `ScaleWithScreen`, `WholeSteps`, `ConstantPixels`
+
+### UiTextOverflow
+
+`Visible`, `Clip`, `Ellipsis`
 
 ### UiTransition
 

@@ -1356,3 +1356,73 @@ TEST_CASE("ui: a layout sizes a child that fits its content by that content, all
     CHECK(near(s.get<UiRect>(below)->rect, {5, 19, 20, 16}));
     CHECK(near(s.get<UiRect>(panel)->rect, {0, 0, 53, 40}));
 }
+
+TEST_CASE("ui: text: letter spacing, auto-fit, ellipsis, clipping, outline and the shadow switch") {
+    Project p;
+    render::FontCache fonts;
+    fonts.init(nullptr, &p.db);
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const EntityId label = s.create("Label", canvas);
+    s.set(label, rect({0, 0}, {0, 0}, {0, 0}, {10, 10}, {400, 40}));
+    UiText t;
+    t.text = "Hello";
+    t.size = 20;
+    s.set(label, t);
+    const auto draw = [&] {
+        render::RenderWorld world;
+        updateUi(s, {800, 600}, &world, nullptr, &fonts);
+        return world.ui;
+    };
+    const auto right = [](const std::vector<render::UiQuad>& q) { return q.back().rect.x + q.back().rect.z; };
+    const float plain = right(draw());
+    s.get<UiText>(label)->letterSpacing = 4;
+    CHECK(right(draw()) == doctest::Approx(plain + 16).epsilon(0.02)); // four gaps before the o
+    s.get<UiText>(label)->letterSpacing = 0;
+
+    // Ellipsis: one line too long for 400 units ends in "…" and fits.
+    UiText& tt = *s.get<UiText>(label);
+    tt.text = "The quick brown fox jumps over the lazy dog, again and again and again";
+    tt.wrap = false;
+    CHECK(right(draw()) > 410); // visible: past the edge
+    tt.overflow = UiTextOverflow::Ellipsis;
+    std::vector<render::UiQuad> q = draw();
+    CHECK(right(q) <= 410.5f);
+    CHECK(q.size() < 60);
+    for (const render::UiQuad& g : q) CHECK(near(g.clip, {10, 10, 400, 40}));
+    tt.overflow = UiTextOverflow::Visible;
+    const std::vector<render::UiQuad> whole = draw();
+    const auto inside = std::count_if(whole.begin(), whole.end(), [](const render::UiQuad& g) { return g.rect.x < 410 && g.rect.x + g.rect.z > 10; });
+    tt.overflow = UiTextOverflow::Clip;
+    q = draw();
+    CHECK(static_cast<long>(q.size()) == inside); // not shortened: cut at the edge (glyphs wholly outside aren't drawn)
+    for (const render::UiQuad& g : q) CHECK(near(g.clip, {10, 10, 400, 40}));
+
+    // Auto-fit: shrinks until it fits, not below Min Size.
+    tt.overflow = UiTextOverflow::Visible;
+    tt.autoFit = true;
+    tt.size = 40;
+    q = draw();
+    CHECK(right(q) <= 410.5f);
+    const float fitHeight = q.front().rect.w;
+    tt.minSize = 39; // doesn't fit at 39 either: stays at 39
+    q = draw();
+    CHECK(right(q) > 410);
+    CHECK(q.front().rect.w > fitHeight);
+    tt.autoFit = false;
+
+    // Outline: eight copies around each glyph, then the glyph; the shadow only when switched on.
+    tt.text = "Hi";
+    tt.size = 20;
+    const usize glyphs = draw().size();
+    tt.outline = true;
+    CHECK(draw().size() == glyphs * 9);
+    tt.outline = false;
+    tt.shadowColor = {0, 0, 0, 1};
+    CHECK(draw().size() == glyphs * 2);
+    tt.shadow = false;
+    CHECK(draw().size() == glyphs);
+}

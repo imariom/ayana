@@ -371,7 +371,7 @@ char32_t nextCodepoint(std::string_view text, usize& i) {
     return cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF) ? 0xFFFD : cp;
 }
 
-std::vector<float> caretStops(const Font& font, std::string_view utf8, float px) {
+std::vector<float> caretStops(const Font& font, std::string_view utf8, float px, float letterSpacing) {
     std::vector<float> out{0.0f};
     float pen = 0.0f;
     u32 previous = 0;
@@ -380,7 +380,7 @@ std::vector<float> caretStops(const Font& font, std::string_view utf8, float px)
         const char32_t shown = cp == U'\t' ? U' ' : cp;
         const u32 glyph = font.glyphIndex(shown);
         if (previous && glyph) pen += font.kerning(previous, glyph, px);
-        pen += font.advance(glyph, px) * (cp == U'\t' ? 4.0f : 1.0f);
+        pen += font.advance(glyph, px) * (cp == U'\t' ? 4.0f : 1.0f) + letterSpacing;
         previous = glyph;
         out.push_back(pen);
     }
@@ -447,7 +447,7 @@ TextLayout layoutText(const Font& font, std::string_view utf8, const TextStyle& 
         const char32_t shown = cp == U'\t' ? U' ' : cp;
         const u32 glyph = font.glyphIndex(shown);
         if (previous && glyph) pen += font.kerning(previous, glyph, px);
-        const float adv = font.advance(glyph, px) * (cp == U'\t' ? 4.0f : 1.0f);
+        const float adv = font.advance(glyph, px) * (cp == U'\t' ? 4.0f : 1.0f) + style.letterSpacing;
         line.push_back({glyph, shown, pen, pen + adv});
         pen += adv;
         previous = glyph;

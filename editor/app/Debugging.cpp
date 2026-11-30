@@ -1009,6 +1009,17 @@ void EditorApp::debugUiInspector(u64 frame) {
         m_commands.undo();
     }
     if (frame == 36) log::info("ui-inspector: three undos: {}", rect());
+    if (frame == 40 && m_options.debugUiInspector == "text") { // the Text section, its Outline and Script access
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == "Label" && m_scene.has<scene::UiText>(e)) {
+                m_ctx.selectOnly(e);
+                scene::UiText& t = *m_scene.get<scene::UiText>(e);
+                t.outline = true;
+                t.letterSpacing = 1.5f;
+                m_commands.markEdit("Outline");
+                log::info("ui-inspector: text '{}' outlined", m_scene.name(e));
+            }
+    }
     if (frame == 40) {
         if (m_options.debugUiInspector == "borders") {
             m_ctx.selectOnly(coins);
@@ -1022,7 +1033,7 @@ void EditorApp::debugUiInspector(u64 frame) {
     }
     if (frame == 44) {
         if (m_options.debugUiInspector == "borders") inspector::g_openBorderEditor = true;
-        else inspector::g_openAnchorPresets = true;
+        else if (m_options.debugUiInspector == "anchors") inspector::g_openAnchorPresets = true;
     }
 }
 

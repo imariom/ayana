@@ -313,7 +313,29 @@ void InspectorPanel::draw(EditorContext& ctx) {
                 if (t->id == reflect::typeId<scene::Collider2D>()) filter = colliderFieldVisible;
                 if (t->id == reflect::typeId<scene::UiRect>()) filter = uiRectFieldVisible;
                 if (t->id == reflect::typeId<scene::UiImage>()) filter = uiImageFieldVisible;
-                drawFields(ctx, *t, comp, filter, changed, prefab ? overridden : FieldMarked{}, live);
+                const auto fontsButton = [&] {
+                    if (!ctx.openFontPicker) return;
+                    // The font picker (D-103): the choice goes to every selected text.
+                    propertyLabel("");
+                    if (ui::secondaryButton("##fonts", icons::kType, "Choose Font...", {0.0f, m.inputHeight})) {
+                        const auto& text = *static_cast<scene::UiText*>(comp);
+                        std::vector<Guid> fontTargets;
+                        for (const scene::EntityId o : targets) fontTargets.push_back(scn.guid(o));
+                        ctx.openFontPicker(text.font, scn.name(id), !text.smooth,
+                                           [&ctx, fontTargets](const std::string& asset, bool crisp) {
+                                               for (const Guid& g : fontTargets)
+                                                   if (scene::UiText* t2 = ctx.scene->get<scene::UiText>(ctx.scene->find(g))) {
+                                                       t2->font = asset;
+                                                       t2->smooth = !crisp;
+                                                   }
+                                               ctx.commands->markEdit("Set Font");
+                                           });
+                    }
+                };
+                if (t->id == reflect::typeId<scene::UiText>())
+                    uiTextSection(ctx, *t, *static_cast<scene::UiText*>(comp), changed, fontsButton);
+                else
+                    drawFields(ctx, *t, comp, filter, changed, prefab ? overridden : FieldMarked{}, live);
                 if (t->id == reflect::typeId<scene::UiImage>()) uiImageBorders(ctx, *static_cast<scene::UiImage*>(comp), targets);
                 if (ctx.playing) {
                     std::string names;
@@ -331,24 +353,6 @@ void InspectorPanel::draw(EditorContext& ctx) {
                 }
                 if (t->id == reflect::typeId<scene::AudioSource>())
                     drawAudioSourceExtras(ctx, *static_cast<scene::AudioSource*>(comp));
-                if (t->id == reflect::typeId<scene::UiText>() && ctx.openFontPicker) {
-                    // The font picker (D-103): the choice goes to every selected text.
-                    propertyLabel("");
-                    if (ui::secondaryButton("##fonts", icons::kType, "Choose Font...", {0.0f, m.inputHeight})) {
-                        const auto& text = *static_cast<scene::UiText*>(comp);
-                        std::vector<Guid> fontTargets;
-                        for (const scene::EntityId o : targets) fontTargets.push_back(scn.guid(o));
-                        ctx.openFontPicker(text.font, scn.name(id), !text.smooth,
-                                           [&ctx, fontTargets](const std::string& asset, bool crisp) {
-                                               for (const Guid& g : fontTargets)
-                                                   if (scene::UiText* t2 = ctx.scene->get<scene::UiText>(ctx.scene->find(g))) {
-                                                       t2->font = asset;
-                                                       t2->smooth = !crisp;
-                                                   }
-                                               ctx.commands->markEdit("Set Font");
-                                           });
-                    }
-                }
             }
             ImGui::PopID();
             ImGui::Dummy({0, 4.0f});
@@ -361,6 +365,10 @@ void InspectorPanel::draw(EditorContext& ctx) {
         }
         sectionDivider();
         if (remove) removeType = t;
+    }
+    if (uiElement) { // how scripts reach it (mockup 09)
+        uiScriptAccess(ctx, id);
+        sectionDivider();
     }
     if (removeType) { // after the loop: removing invalidates the pool being drawn
         for (const scene::EntityId o : selectedNow.empty() ? std::vector<scene::EntityId>{id} : selectedNow)

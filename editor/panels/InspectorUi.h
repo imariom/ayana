@@ -4,6 +4,7 @@
 // the Image's 9-slice border preview and editor, and which fields each UI component shows.
 
 #include "../app/EditorContext.h"
+#include "InspectorFields.h"
 
 #include <ayana/reflect/Registry.h>
 #include <ayana/scene/Ui.h>
@@ -28,5 +29,14 @@ bool uiRectFieldVisible(const reflect::FieldInfo& f, const void* object);
 bool uiImageFieldVisible(const reflect::FieldInfo& f, const void* object);
 // Sliced images: the borders over a thumbnail, and Edit... for the border editor.
 void uiImageBorders(EditorContext& ctx, scene::UiImage& image, const std::vector<scene::EntityId>& targets);
+
+// The Text section as drawn (polish 3.15, mockup 09): the text, font and its family's styles, size with
+// Auto-fit, color, alignment buttons, wrap and overflow, letter and line spacing; then Outline and Shadow as
+// sections of their own, with switches. `changed` copies a field to the other selected texts.
+// `fontsButton` draws the font picker's button, under the Font row.
+void uiTextSection(EditorContext& ctx, const reflect::TypeInfo& type, scene::UiText& text, const FieldChanged& changed,
+                   const std::function<void()>& fontsButton);
+// Script access: the lines that reach this element from C# and Lua (mockup 09).
+void uiScriptAccess(EditorContext& ctx, scene::EntityId id);
 
 } // namespace ayana::editor::inspector

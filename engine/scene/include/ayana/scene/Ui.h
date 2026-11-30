@@ -322,6 +322,13 @@ struct UiImage {
     bool smooth = false;
 };
 
+AYANA_ENUM()
+enum class UiTextOverflow : u8 {
+    Visible,  // drawn past the rectangle
+    Clip,     // cut at its edges
+    Ellipsis, // shortened to fit, ending in "…"
+};
+
 AYANA_COMPONENT(DisplayName = "UI Text", Category = "UI", Icon = "type")
 struct UiText {
     bool enabled = true;
@@ -337,8 +344,24 @@ struct UiText {
     render::TextVAlign verticalAlign = render::TextVAlign::Top;
     AYANA_FIELD(Min = 0.1, Step = 0.05)
     float lineSpacing = 1.0f;
+    AYANA_FIELD(Step = 0.1, Tooltip = "Canvas units added after each character (negative: tighter)")
+    float letterSpacing = 0.0f;
     bool wrap = true;
-    AYANA_FIELD(Color, Tooltip = "A drop shadow (transparent: none)")
+    AYANA_FIELD(Tooltip = "What happens to text that doesn't fit the rectangle")
+    UiTextOverflow overflow = UiTextOverflow::Visible;
+    AYANA_FIELD(Tooltip = "Shrinks the size (down to Min Size) until the text fits")
+    bool autoFit = false;
+    AYANA_FIELD(Min = 1)
+    float minSize = 8.0f;
+    AYANA_FIELD(Tooltip = "An outline around each character (polish 3.15)")
+    bool outline = false;
+    AYANA_FIELD(Color)
+    math::vec4 outlineColor{0.05f, 0.04f, 0.1f, 1.0f};
+    AYANA_FIELD(Min = 0, Step = 0.25, Tooltip = "In canvas units")
+    float outlineWidth = 1.0f;
+    AYANA_FIELD(Tooltip = "A drop shadow")
+    bool shadow = true;
+    AYANA_FIELD(Color, Tooltip = "Transparent: none")
     math::vec4 shadowColor{0.0f, 0.0f, 0.0f, 0.0f};
     math::vec2 shadowOffset{2.0f, 2.0f};
     AYANA_FIELD(Tooltip = "Smooth edges; off for pixel fonts at whole sizes")

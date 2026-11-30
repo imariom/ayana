@@ -376,7 +376,7 @@ struct Drawer {
             for (usize i = 0, n = codepoints(in.text).size(); i < n; ++i) shown += "\xE2\x80\xA2"; // •
         }
         const float size = std::round(std::max(1.0f, t.size * scale));
-        const std::vector<float> stops = render::caretStops(*entry->font, shown, size);
+        const std::vector<float> stops = render::caretStops(*entry->font, shown, size, t.letterSpacing * scale);
         const i32 last = static_cast<i32>(stops.size()) - 1;
         if (in.clickPending) {
             const float x = in.clickX - (px.x - in.scroll * scale);
@@ -401,6 +401,7 @@ struct Drawer {
         style.size = size;
         style.valign = t.verticalAlign;
         style.wrap = false;
+        style.letterSpacing = t.letterSpacing * scale;
         const render::TextLayout layout = render::layoutText(*entry->font, "Ag", style, {0.0f, px.w});
         const render::Font::VMetrics vm = entry->font->vmetrics(size);
         const float baseline = layout.lines.empty() ? vm.ascent : layout.lines[0].baseline;
@@ -417,6 +418,8 @@ struct Drawer {
         line.text = shown;
         line.align = render::TextAlign::Left;
         line.wrap = false;
+        line.overflow = UiTextOverflow::Visible; // the field clips it; what's typed is never shortened
+        line.autoFit = false;
         text(line, {x0, px.y, std::max(px.z, stops.back() + 4.0f), px.w}, scale);
         if (in.editing && std::fmod(in.blink, 1.0f) < 0.5f)
             quad(plain, {std::round(x0 + cx), top, std::max(1.0f, std::round(scale * 2.0f)), height}, {0, 0, 1, 1},
@@ -434,7 +437,53 @@ struct Drawer {
         style.valign = t.verticalAlign;
         style.lineSpacing = t.lineSpacing;
         style.wrap = t.wrap;
-        const render::TextLayout layout = render::layoutText(*entry->font, t.text, style, {px.z, px.w});
+        style.letterSpacing = t.letterSpacing * scale;
+        const vec2 box{px.z, px.w};
+        const auto layoutOf = [&](std::string_view text) { return render::layoutText(*entry->font, text, style, box); };
+        const auto fits = [&](const render::TextLayout& l) { return l.size.x <= box.x + 0.5f && l.size.y <= box.y + 0.5f; };
+        std::string shown = t.text;
+        render::TextLayout layout = layoutOf(shown);
+        // Auto-fit (polish 3.15): the largest whole-pixel size, down to Min Size, at which it fits.
+        if (t.autoFit && !fits(layout)) {
+            int lo = static_cast<int>(std::max(1.0f, std::round(std::min(t.minSize, t.size) * scale)));
+            int hi = static_cast<int>(style.size) - 1, best = lo;
+            while (lo <= hi) {
+                const int mid = (lo + hi) / 2;
+                style.size = static_cast<float>(mid);
+                if (fits(layoutOf(shown))) {
+                    best = mid;
+                    lo = mid + 1;
+                } else {
+                    hi = mid - 1;
+                }
+            }
+            style.size = static_cast<float>(best);
+            layout = layoutOf(shown);
+        }
+        // Ellipsis: the longest start that fits with "…" after it.
+        if (t.overflow == UiTextOverflow::Ellipsis && !fits(layout)) {
+            const std::vector<char32_t> cps = codepoints(t.text);
+            usize lo = 0, hi = cps.size(), best = 0;
+            const auto cut = [&](usize n) {
+                std::string out = toUtf8(cps, 0, n);
+                while (!out.empty() && (out.back() == ' ' || out.back() == '\n')) out.pop_back();
+                return out + "\xE2\x80\xA6";
+            };
+            while (lo <= hi) {
+                const usize mid = (lo + hi) / 2;
+                if (fits(layoutOf(cut(mid)))) {
+                    best = mid;
+                    lo = mid + 1;
+                } else {
+                    if (mid == 0) break;
+                    hi = mid - 1;
+                }
+            }
+            shown = cut(best);
+            layout = layoutOf(shown);
+        }
+        const vec4 saved = clip;
+        if (t.overflow != UiTextOverflow::Visible) clip = intersectClip(clip, px);
         // Every glyph in the atlas first, so each page's texture is made once this frame.
         std::vector<const render::AtlasGlyph*> glyphs;
         glyphs.reserve(layout.glyphs.size());
@@ -452,8 +501,17 @@ struct Drawer {
                 quad(fonts->page(*entry, a.page), r, a.uv, color, filter);
             }
         };
-        if (t.shadowColor.w > 0.0f) pass(t.shadowOffset * scale, toLinear(t.shadowColor));
+        if (t.shadow && t.shadowColor.w > 0.0f) pass(t.shadowOffset * scale, toLinear(t.shadowColor));
+        // The outline: the glyphs drawn around each one, eight ways.
+        if (t.outline && t.outlineColor.w > 0.0f && t.outlineWidth > 0.0f) {
+            const float w = std::max(1.0f, std::round(t.outlineWidth * scale));
+            const vec4 col = toLinear(t.outlineColor);
+            for (const vec2 d : {vec2{-1, 0}, vec2{1, 0}, vec2{0, -1}, vec2{0, 1}, vec2{-0.7071f, -0.7071f},
+                                 vec2{0.7071f, -0.7071f}, vec2{-0.7071f, 0.7071f}, vec2{0.7071f, 0.7071f}})
+                pass(d * w, col);
+        }
         pass({}, toLinear(t.color));
+        clip = saved;
     }
 };
 
