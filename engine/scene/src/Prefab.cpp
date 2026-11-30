@@ -4,6 +4,7 @@
 #include "ayana/reflect/Registry.h"
 #include "ayana/scene/SceneDelta.h"
 #include "ayana/scene/SceneFile.h"
+#include "ayana/scene/ScriptList.h"
 
 #include <algorithm>
 #include <unordered_set>
@@ -91,6 +92,18 @@ std::vector<EntityId> subtreeOf(const Scene& scene, EntityId root) {
         out.insert(out.end(), kids.begin(), kids.end());
     }
     return out;
+}
+
+// An instance's Scripts follow the prefab's entry by entry and property by property (D-095). A missing
+// component counts as an empty list.
+void mergeScriptList(Scene& scene, EntityId instance, const Scripts* oldPrefab, const Scripts* newPrefab) {
+    if (!oldPrefab && !newPrefab) return;
+    Scripts* mine = scene.get<Scripts>(instance);
+    Scripts merged = mergeScripts(oldPrefab ? *oldPrefab : Scripts{}, newPrefab ? *newPrefab : Scripts{},
+                                  mine ? *mine : Scripts{});
+    if (merged.entries.empty() && !newPrefab) scene.remove<Scripts>(instance);
+    else if (mine) *mine = std::move(merged);
+    else if (!merged.entries.empty()) scene.set(instance, std::move(merged));
 }
 
 EntityId createPart(Scene& scene, const Scene& prefab, EntityId src, EntityId parent, const Guid& guid,
@@ -238,7 +251,9 @@ usize updatePrefabInstances(Scene& scene, std::string_view path, const Scene& ol
                 continue;
             }
             const EntityId i = found->second;
+            mergeScriptList(scene, i, o != kNoEntity ? oldPrefab.get<Scripts>(o) : nullptr, newPrefab.get<Scripts>(n));
             for (const TypeInfo* t : prefabComponents()) {
+                if (t->id == reflect::typeId<Scripts>()) continue;
                 const void* cn = t->component->get(mutableWorld(newPrefab), n);
                 const void* co = o != kNoEntity ? t->component->get(mutableWorld(oldPrefab), o) : nullptr;
                 void* ci = t->component->get(world, i);

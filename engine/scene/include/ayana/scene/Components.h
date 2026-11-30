@@ -300,6 +300,38 @@ struct ScriptProperty {
     bool flag = false;
     std::string text;
     math::vec3 vector{};
+
+    bool operator==(const ScriptProperty&) const = default;
+};
+
+AYANA_ENUM()
+enum class ScriptLanguage : u8 { Lua, CSharp, Cpp };
+
+// One script on an object: an entry of its Scripts list (D-095).
+AYANA_STRUCT(NoScript)
+struct ScriptEntry {
+    // Permanent: prefab overrides follow an entry by it, wherever the entry moves. Unique within its list.
+    Guid id;
+    ScriptLanguage language = ScriptLanguage::Lua;
+    AYANA_FIELD(DisplayName = "Script", Asset = Script)
+    std::string path;      // Lua: the script asset, e.g. "Scripts/player.lua"
+    std::string className; // C# and C++: the behaviour class
+    bool enabled = true;
+    // Values that differ from the script's defaults.
+    std::vector<ScriptProperty> properties;
+
+    const ScriptProperty* findProperty(std::string_view propertyName) const {
+        for (const ScriptProperty& p : properties)
+            if (p.name == propertyName) return &p;
+        return nullptr;
+    }
+};
+
+// The scripts on an object, in the order they run (D-095). It replaces the three script components below;
+// the editor and the runtimes switch to it in polish step 2.5, so it stays hidden until then.
+AYANA_COMPONENT(Hidden, NoScript, DisplayName = "Scripts", Category = "Scripting", Icon = "file-code")
+struct Scripts {
+    std::vector<ScriptEntry> entries;
 };
 
 // A Luau script asset attached to the entity (engine/scripting runs it in Play mode).

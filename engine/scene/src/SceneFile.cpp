@@ -4,6 +4,7 @@
 
 #include "ayana/scene/Prefab.h"
 #include "ayana/scene/SceneDelta.h"
+#include "ayana/scene/ScriptList.h"
 
 #include "ayana/core/Log.h"
 #include "ayana/reflect/Registry.h"
@@ -122,6 +123,10 @@ private:
         for (const TypeInfo* t : components) {
             const void* mine = t->component->get(world, id);
             const void* theirs = t->component->get(prefabWorld, src);
+            if (t->id == reflect::typeId<Scripts>()) { // by entry and property, not as one field (D-095)
+                scriptOverrides(static_cast<const Scripts*>(theirs), static_cast<const Scripts*>(mine));
+                continue;
+            }
             if (!mine && theirs) {
                 m_out += std::format("  removedComponent {}\n", t->name);
             } else if (mine && !theirs) {
@@ -160,6 +165,66 @@ private:
         m_out += body;
         m_out += "}\n";
         return true;
+    }
+
+    // An instance's Scripts: what it changed from the prefab's list. Either may be absent (an empty list).
+    void scriptOverrides(const Scripts* prefab, const Scripts* instance) {
+        const ScriptListDiff diff = diffScripts(prefab ? *prefab : Scripts{}, instance ? *instance : Scripts{});
+        if (diff.empty()) return;
+        const TypeInfo& entry = *reflect::registry().find(reflect::typeId<ScriptEntry>());
+        auto line = [&](const char* name, const void* v, int depth) { // an entry field, under its own name
+            const FieldInfo& field = *entry.field(name);
+            indent(depth);
+            m_out += name;
+            m_out += ' ';
+            value(&field, *field.type, v, depth);
+            m_out += '\n';
+        };
+        auto ids = [&](const char* name, const std::vector<Guid>& list) {
+            if (list.empty()) return;
+            m_out += std::format("    {} [", name);
+            for (usize i = 0; i < list.size(); ++i) m_out += (i ? " " : "") + list[i].toString();
+            m_out += "]\n";
+        };
+
+        m_out += "  Scripts {\n";
+        if (!diff.changed.empty()) {
+            m_out += "    changed [\n";
+            for (const ScriptEntryChange& c : diff.changed) {
+                m_out += std::format("      {{\n        id {}\n        base {{\n", c.id.toString());
+                line("language", &c.base.language, 5);
+                if (c.base.language == ScriptLanguage::Lua) line("path", &c.base.path, 5);
+                else line("className", &c.base.className, 5);
+                m_out += "        }\n";
+                if (c.language) line("language", &*c.language, 4);
+                if (c.path) line("path", &*c.path, 4);
+                if (c.className) line("className", &*c.className, 4);
+                if (c.enabled) line("enabled", &*c.enabled, 4);
+                if (!c.properties.empty()) line("properties", &c.properties, 4);
+                if (!c.removedProperties.empty()) {
+                    m_out += "        removedProperties [";
+                    for (usize i = 0; i < c.removedProperties.size(); ++i)
+                        m_out += (i ? " " : "") + quote(c.removedProperties[i]);
+                    m_out += "]\n";
+                }
+                m_out += "      }\n";
+            }
+            m_out += "    ]\n";
+        }
+        if (!diff.added.empty()) {
+            m_out += "    added [\n";
+            for (const ScriptAddition& a : diff.added) {
+                m_out += "      {\n";
+                if (!a.after.isNull()) m_out += std::format("        after {}\n", a.after.toString());
+                else if (a.first) m_out += "        first true\n";
+                fields(entry, &a.entry, 4);
+                m_out += "      }\n";
+            }
+            m_out += "    ]\n";
+        }
+        ids("removed", diff.removed);
+        ids("order", diff.order);
+        m_out += "  }\n";
     }
 
     // One "key value" line per field (only the ones that differ from `base`, when given).
@@ -464,6 +529,89 @@ public:
         }
     }
 
+    // A Scripts block: the whole list (`entries`), or on a prefab instance the changes to the prefab's.
+    void scripts(Scripts& list, const Node& block) {
+        const auto isChange = [](const std::string& k) {
+            return k == "changed" || k == "added" || k == "removed" || k == "order";
+        };
+        if (std::none_of(block.keys.begin(), block.keys.end(), isChange)) {
+            fields(*reflect::registry().find(reflect::typeId<Scripts>()), &list, block);
+            return;
+        }
+        ScriptListDiff diff;
+        for (usize i = 0; i < block.keys.size(); ++i) {
+            const std::string& key = block.keys[i];
+            const Node& v = block.items[i];
+            if (!isChange(key)) {
+                warn(v, std::format("Scripts has no field '{}' (skipped)", key));
+                continue;
+            }
+            if (v.kind != Node::List) fail(v, std::format("{}: expected [ ... ]", key));
+            for (const Node& item : v.items) {
+                if (key == "removed") diff.removed.push_back(guid(item));
+                else if (key == "order") diff.order.push_back(guid(item));
+                else if (item.kind != Node::Block) fail(item, std::format("{}: expected {{ ... }}", key));
+                else if (key == "changed") diff.changed.push_back(scriptChange(item));
+                else diff.added.push_back(scriptAddition(item));
+            }
+        }
+        list = applyScripts(list, diff);
+    }
+
+    ScriptEntryChange scriptChange(const Node& block) {
+        const TypeInfo& entry = *reflect::registry().find(reflect::typeId<ScriptEntry>());
+        ScriptEntryChange c;
+        ScriptEntry read;
+        for (usize i = 0; i < block.keys.size(); ++i) {
+            const std::string& key = block.keys[i];
+            const Node& v = block.items[i];
+            auto field = [&](void* into) { value(entry.field(key), *entry.field(key)->type, into, v); };
+            if (key == "id") c.id = guid(v);
+            else if (key == "base") {
+                if (v.kind != Node::Block) fail(v, "base: expected { ... }");
+                fields(entry, &c.base, v);
+            } else if (key == "language") {
+                field(&read.language);
+                c.language = read.language;
+            } else if (key == "path") {
+                field(&read.path);
+                c.path = read.path;
+            } else if (key == "className") {
+                field(&read.className);
+                c.className = read.className;
+            } else if (key == "enabled") {
+                field(&read.enabled);
+                c.enabled = read.enabled;
+            } else if (key == "properties") {
+                field(&c.properties);
+            } else if (key == "removedProperties") {
+                if (v.kind != Node::List) fail(v, "removedProperties: expected [ names ]");
+                for (const Node& name : v.items) c.removedProperties.push_back(name.text);
+            } else {
+                warn(v, std::format("a changed script has no field '{}' (skipped)", key));
+            }
+        }
+        c.base.id = c.id;
+        return c;
+    }
+
+    ScriptAddition scriptAddition(const Node& block) {
+        ScriptAddition a;
+        Node entry;
+        entry.kind = Node::Block;
+        entry.line = block.line;
+        for (usize i = 0; i < block.keys.size(); ++i) {
+            if (block.keys[i] == "after") a.after = guid(block.items[i]);
+            else if (block.keys[i] == "first") a.first = block.items[i].text == "true";
+            else {
+                entry.keys.push_back(block.keys[i]);
+                entry.items.push_back(block.items[i]);
+            }
+        }
+        fields(*reflect::registry().find(reflect::typeId<ScriptEntry>()), &a.entry, entry);
+        return a;
+    }
+
     static void tileCells(TileLayer& layer, const Node& n) {
         if (n.kind != Node::List || n.items.size() % 3 != 0) fail(n, "cells: expected [x y tile ...]");
         layer.clear();
@@ -682,6 +830,11 @@ Scene readV2(std::vector<Token> tokens, const assets::AssetDatabase* assets, std
                 if (v.kind != Node::Word) Reader::fail(v, "removedComponent: expected a component name");
                 if (const TypeInfo* t = reflect::registry().find(v.text); t && t->isComponent())
                     t->component->remove(world, id);
+                // An override saved before the prefab was converted to a Scripts list (D-095).
+                if (const auto language = legacyScriptLanguage(v.text))
+                    if (Scripts* list = scene.get<Scripts>(id))
+                        std::erase_if(list->entries,
+                                      [&](const ScriptEntry& s) { return s.id == legacyScriptId(*language); });
                 continue;
             }
             const TypeInfo* t = reflect::registry().find(key);
@@ -690,9 +843,18 @@ Scene readV2(std::vector<Token> tokens, const assets::AssetDatabase* assets, std
                 continue;
             }
             if (v.kind != Node::Block) Reader::fail(v, std::format("{}: expected {{ ... }}", key));
+            if (const auto language = legacyScriptLanguage(key)) {
+                // The same: its fields change the entry made from the prefab's component.
+                if (Scripts* list = scene.get<Scripts>(id))
+                    if (ScriptEntry* entry = findScript(*list, legacyScriptId(*language))) {
+                        r.fields(*reflect::registry().find(reflect::typeId<ScriptEntry>()), entry, v);
+                        continue;
+                    }
+            }
             void* c = t->component->get(world, id);
             if (!c) c = t->component->add(world, id);
-            r.fields(*t, c, v);
+            if (t->id == reflect::typeId<Scripts>()) r.scripts(*static_cast<Scripts*>(c), v);
+            else r.fields(*t, c, v);
         }
     }
     return scene;

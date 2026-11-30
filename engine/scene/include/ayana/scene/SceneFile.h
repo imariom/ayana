@@ -34,6 +34,9 @@
 //     }
 //   }
 //
+// On a prefab instance the Scripts list (D-095) is written as what it changed in the prefab's list:
+// `changed [...]`, `added [...]`, `removed [ids]` and `order [ids]`; elsewhere as `entries [...]`.
+//
 // Values: numbers, true/false, "strings", enum names, Guids, (tuples),
 // [lists] and { nested structs }. `#` starts a comment. Entities are written
 // parents first and siblings in order, so loading keeps the hierarchy.

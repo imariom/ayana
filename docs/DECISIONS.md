@@ -2031,3 +2031,23 @@ editor limits what they cost.
   build. The module protocol gained `set_enabled`, `fixed_update_all` and `late_update_all`: modules are rebuilt
   against the new SDK.
 * **Headless and the player** now advance sprite clocks and particles after physics, as the editor does.
+
+## D-095 The Scripts list (2026-11-30, approved with the scripting design; polish 2.4)
+
+* **One `Scripts` component** holds an ordered list. An entry has a permanent id, a language, the script (a Lua
+  asset or a class name), enabled, and property values. It replaces `LuaScript`, `CSharpScript` and
+  `NativeScript`.
+* **Data first.** 2.4 adds the data, files, merging and conversion, and nothing uses them yet: the editor and
+  runtimes still run the three old components. The component is hidden, and its new attribute `NoScript` keeps it
+  out of the script bindings. 2.5 switches over and starts converting projects.
+* **Prefab instances merge by entry id and property name.** Prefab overrides are otherwise per field, and the
+  list is one field: one changed value would have frozen the whole list. A scene file stores an instance's
+  `changed`, `added`, `removed` and `order`. Loading a scene and updating live instances run the same code.
+* **Order:** an instance follows the prefab's order until you move an entry on it. Then it keeps its own, and a
+  script the prefab adds later goes after the one it follows in the prefab.
+* **A script the prefab removes** goes from instances that didn't change it, and stays on those that did, as
+  components do. So that a scene file can rebuild it, each changed entry also records which script it is.
+* **No component and an empty list mean the same** on a prefab instance, so removing all of an instance's scripts
+  doesn't stop it getting scripts the prefab adds later.
+* **Old components convert with fixed ids**, one per language. A converted prefab therefore still matches its
+  instances, and overrides saved for the old components (even partial ones) apply to the converted entries.

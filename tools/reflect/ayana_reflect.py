@@ -49,7 +49,8 @@ import sys
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
-TYPE_KEYS = {"DisplayName", "Category", "Icon", "Hidden", "Tooltip", "Transient"}
+# NoScript: the script bindings leave the type out (no wrapper, no stub).
+TYPE_KEYS = {"DisplayName", "Category", "Icon", "Hidden", "Tooltip", "Transient", "NoScript"}
 FIELD_KEYS = {"DisplayName", "Tooltip", "Min", "Max", "Step", "Hidden", "ReadOnly", "Transient", "Color",
               "Multiline", "Category", "Asset"}
 ENUM_KEYS = {"DisplayName"}

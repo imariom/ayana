@@ -53,8 +53,9 @@ class Model:
                 raise BindError(f"{f['source']}: {f['name']}: needs a Group attribute")
 
     def components(self) -> List[dict]:
-        """Components scripts may use (not Transient, e.g. the Hierarchy)."""
-        return [t for t in self.m["types"] if t["kind"] == "component" and not t["attributes"].get("Transient")]
+        """Components scripts may use (not Transient, e.g. the Hierarchy, nor marked NoScript)."""
+        return [t for t in self.m["types"] if t["kind"] == "component" and not t["attributes"].get("Transient")
+                and not t["attributes"].get("NoScript")]
 
     def group(self, f: dict) -> str:
         return f["attributes"]["Group"]
@@ -603,7 +604,7 @@ def gen_luau(model: Model) -> str:
     L = [f"-- {HEADER}", "-- Luau type definitions for Ayana scripts (D-054). Load with luau-analyze or the editor's checker.",
          "", "type Quad = {x: number, y: number, z: number, w: number}", ""]
     # Structs and components (nested structs first so components can name them).
-    structs = [t for t in model.m["types"] if t["kind"] == "struct"]
+    structs = [t for t in model.m["types"] if t["kind"] == "struct" and not t["attributes"].get("NoScript")]
     for t in structs + model.components():
         L += luau_doc(t["doc"])
         L.append(f"declare extern type {t['name']} with")
