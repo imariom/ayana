@@ -120,8 +120,8 @@ Preferences > Appearance also offers Violet `#7C5CFF`, Blue `#3B82F6`, Teal `#14
 those, `accent.text` is the accent mixed 35% toward white (dark themes) or 25% toward black (light),
 `bg.selected` is `bg.panel` mixed 20% (dark) / 10% (light) toward the accent, and folder icons take the accent.
 **Brand violet, sparingly (D-086):** `brand` `#7C5CFF` (light `#6A4BE0`; the chosen accent when it isn't
-Neutral) is used only for: the logo (always violet), a 2px line on top of the focused panel group's tab (the
-viewport's when nothing is focused), the 3D | 2D underline, checked checkboxes, the outline of the number field
+Neutral) is used only for: the logo (always violet), the active tab, meaning the focused panel group's (the
+viewport's when nothing is focused): a 2px line along its bottom and its title, not its icon (D-090), the 3D | 2D underline, checked checkboxes, the outline of the number field
 being edited, and the avatar. Selection, hover, menus, buttons and icons stay neutral.
 Inspector field labels use X `#FF6B6B`, Y `#5BE37D`, Z `#5AA9FF` (light: `#C2362F`, `#2FAE55`, `#2F7FD6`).
 
@@ -242,8 +242,9 @@ lock) are compact round icon buttons on its first line, right of its search box 
 (D-080). Search boxes are fully rounded pills.
 
 **Tab.** 24px, fills the strip. Title 11.5px, icon 13px. Active: `bg.panel` (the content's own background,
-VS Code-like: it runs into the content with no line under it, D-071), 2px top corners, 1px top/side outline,
-`text.primary` 600. Tabs touch each other and the first starts at the panel's left edge (no gap, D-072).
+VS Code-like: it runs into the content, D-071), 2px top corners, 1px top/side outline,
+`text.primary` 600. The focused group's active tab has a 2px `brand` line along its bottom and a `brand` title;
+its icon keeps its own color (D-090). Tabs touch each other and the first starts at the panel's left edge (no gap, D-072).
 Content:
 type icon (14px) · title · × (18px hit area, `text.muted`, brightens on hover). Inactive tabs: flat,
 `text.muted`, icon + title + × (`text.faint`). Every tab shows its ×; there is no grip: the whole tab is the
@@ -337,7 +338,7 @@ footer 58px with actions right-aligned (text → secondary → primary).
 
 ## 8. Do / Don't
 
-- Keep the chrome neutral: brand violet only for D-086's short list. Don't tint panels or text purple.
+- Keep the chrome neutral: brand violet only for D-086's short list. Don't tint panels or text purple (the active tab's title is on the list).
 - Do use the same icon and color for an object type everywhere (Hierarchy, Assets,
   command palette).
 - Don't use emoji, gradients on chrome, or glow effects.

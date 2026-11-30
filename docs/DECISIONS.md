@@ -1951,3 +1951,9 @@ map.
 * **Wolves show health bars** while fighting and flash bright red before lunging.
 * **Editor fix found on the way:** startup reset the Scene view's 2D position after the opened scene had centered
   it on its camera, so the sample opened on an empty corner of the map.
+
+## D-090 The active tab's line moves to the bottom, with a violet title (2026-11-30, the owner's change)
+
+Like VS Code: the focused panel group's active tab has its 2px `brand` line along the bottom, not the top, and its
+title is `brand`. The icon keeps its own color. "Active" is unchanged from D-086: the focused group's selected tab,
+or the viewport's when nothing has focus; other groups' selected tabs stay neutral.

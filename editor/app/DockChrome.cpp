@@ -80,6 +80,10 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
             };
             const bool hover = headerHoverable && !dragging && ImRect(tMin, tMax).Contains(mouse);
             const ImU32 tabBg = selected ? c.bgPanel.u32() : c.bgHover.u32();
+            // The active tab: the selected one of the focused panel group (the viewport's when nothing is focused).
+            const ImGuiWindow* nav = GImGui->NavWindow;
+            const ImGuiDockNode* focused = nav ? nav->RootWindow->DockNode : nullptr;
+            const bool active = selected && (node == focused || (!focused && node->IsCentralNode()));
             if (selected) {
                 // Like VS Code: the active tab is the content's own background and runs into it (it covers the
                 // strip's bottom line), with a 1px outline on its top and sides.
@@ -87,11 +91,8 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
                 dl->PathFillConvex(tabBg);
                 shape({tMin.x + 0.5f, tMin.y + 0.5f}, {tMax.x - 0.5f, tMax.y + 1.0f}, !flush);
                 dl->PathStroke(c.borderPanel.u32(), 1.0f);
-                // A violet line on the focused group's tab only, like VS Code's (D-086).
-                const ImGuiWindow* nav = GImGui->NavWindow;
-                const ImGuiDockNode* focused = nav ? nav->RootWindow->DockNode : nullptr;
-                if (node == focused || (!focused && node->IsCentralNode()))
-                    dl->AddRectFilled({tMin.x + rl, tMin.y}, {tMax.x - rr, tMin.y + 2.0f}, c.brand.u32(), 1.0f);
+                // Like VS Code, the active tab has a violet line along its bottom (D-090) and a violet title.
+                if (active) dl->AddRectFilled({tMin.x, tMax.y - 2.0f}, {tMax.x, tMax.y}, c.brand.u32());
             } else if (hover) {
                 shape(tMin, tMax, true);
                 dl->PathFillConvex(tabBg);
@@ -105,7 +106,9 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
             ImFont* font = fonts().semibold; // every tab title (D-070)
             const float fs = m.fontTab;
             const ImVec2 ts = ui::textSize(font, fs, panel->title());
-            const ImU32 textCol = selected ? c.textPrimary.u32() : (hover ? c.textSecondary.u32() : c.textMuted.u32());
+            const ImU32 textCol = active     ? c.brand.u32()
+                                  : selected ? c.textPrimary.u32()
+                                             : (hover ? c.textSecondary.u32() : c.textMuted.u32());
             ui::drawText(dl, font, fs, {x, IM_ROUND(cy - ts.y * 0.5f)}, textCol, panel->title());
 
             // Close button on every tab (D-069); ImGui handles the click, its own glyph is invisible.
