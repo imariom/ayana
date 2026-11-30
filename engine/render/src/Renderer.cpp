@@ -5,6 +5,7 @@
 #include "ayana/core/Memory.h"
 #include "ayana/core/Profile.h"
 
+#include <ayana/shaders/bloom.h>
 #include <ayana/shaders/grid.h>
 #include <ayana/shaders/grid2d.h>
 #include <ayana/shaders/light2d.h>
@@ -32,6 +33,9 @@ struct alignas(16) FrameUniforms {
 struct alignas(16) SpriteFrameUniforms {
     mat4 viewProj;
     vec4 params; // x = alpha cutoff, y = index of the batch's first sprite, zw = 1 / target size
+};
+struct alignas(16) BloomUniforms {
+    vec4 params; // x = the pass's output weight
 };
 struct alignas(16) Grid2DUniforms {
     mat4 invViewProj;
@@ -240,6 +244,34 @@ bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
                                                      .blend = sumBlend,
                                                      .debugName = "Lights2D"});
 
+    // 2D bloom.
+    const rhi::DescriptorBinding bloomBindings[] = {
+        {0, rhi::DescriptorType::UniformBufferDynamic, rhi::ShaderStage::Fragment}};
+    m_bloomParamsLayout = device.createDescriptorSetLayout({bloomBindings});
+    m_bloomParamsSet = device.createDescriptorSet(m_bloomParamsLayout);
+    const rhi::DescriptorWrite bloomWrites[] = {
+        {.binding = 0, .buffer = m_uniformRing, .offset = 0, .range = sizeof(BloomUniforms)}};
+    device.updateDescriptorSet(m_bloomParamsSet, bloomWrites);
+    const auto bloomVs = loadShader(shaders::bloom::metalCode(), shaders::bloom::spirvCode(), ShaderStage::Vertex, "vsMain", "bloom.vs");
+    const auto bloomBright = loadShader(shaders::bloom::metalCode(), shaders::bloom::spirvCode(), ShaderStage::Fragment, "fsBright", "bloom.bright");
+    const auto bloomDown = loadShader(shaders::bloom::metalCode(), shaders::bloom::spirvCode(), ShaderStage::Fragment, "fsDown", "bloom.down");
+    const auto bloomUp = loadShader(shaders::bloom::metalCode(), shaders::bloom::spirvCode(), ShaderStage::Fragment, "fsUp", "bloom.up");
+    const rhi::DescriptorSetLayoutHandle bloomLayouts[] = {m_tonemapLayout, m_bloomParamsLayout};
+    rhi::GraphicsPipelineDesc bloomDesc{.vertexShader = bloomVs,
+                                        .fragmentShader = bloomBright,
+                                        .setLayouts = bloomLayouts,
+                                        .cullMode = rhi::CullMode::None,
+                                        .colorFormats = hdrFormats,
+                                        .debugName = "BloomBright"};
+    m_bloomBrightPipeline = device.createGraphicsPipeline(bloomDesc);
+    bloomDesc.fragmentShader = bloomDown;
+    bloomDesc.debugName = "BloomDown";
+    m_bloomDownPipeline = device.createGraphicsPipeline(bloomDesc);
+    bloomDesc.fragmentShader = bloomUp;
+    bloomDesc.blend = sumBlend;
+    bloomDesc.debugName = "BloomUp";
+    m_bloomUpPipeline = device.createGraphicsPipeline(bloomDesc);
+
     const auto grid2DVs = loadShader(shaders::grid2d::metalCode(), shaders::grid2d::spirvCode(), ShaderStage::Vertex, "vsMain", "grid2d.vs");
     const auto grid2DFs = loadShader(shaders::grid2d::metalCode(), shaders::grid2d::spirvCode(), ShaderStage::Fragment, "fsMain", "grid2d.fs");
     m_grid2DPipeline = device.createGraphicsPipeline({.vertexShader = grid2DVs,
@@ -265,7 +297,8 @@ bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
 
     const bool ok = m_skyPipeline && m_meshPipeline && m_gridPipeline && m_tonemapPipeline && m_passthroughPipeline &&
                     m_spritePipelines3D[0] && m_spritePipelines3D[1] && m_spritePipelines2D[0] &&
-                    m_spritePipelines2D[1] && m_lightPipeline && m_grid2DPipeline;
+                    m_spritePipelines2D[1] && m_lightPipeline && m_bloomBrightPipeline &&
+                    m_bloomDownPipeline && m_bloomUpPipeline && m_grid2DPipeline;
     if (!ok) log::error("Renderer: failed to create pipelines");
     return ok;
 }
@@ -283,11 +316,14 @@ void Renderer::shutdown() {
     m_light = {};
     m_lightSet = {};
     m_lightWidth = m_lightHeight = 0;
+    destroyBloomTargets();
+    d.destroy(m_bloomParamsSet);
+    d.destroy(m_bloomParamsLayout);
     d.destroy(m_whiteSet);
     d.destroy(m_white);
     for (auto p : {m_skyPipeline, m_meshPipeline, m_gridPipeline, m_tonemapPipeline, m_passthroughPipeline,
                    m_spritePipelines3D[0], m_spritePipelines3D[1], m_spritePipelines2D[0], m_spritePipelines2D[1],
-                   m_lightPipeline, m_grid2DPipeline})
+                   m_lightPipeline, m_bloomBrightPipeline, m_bloomDownPipeline, m_bloomUpPipeline, m_grid2DPipeline})
         if (p) d.destroy(p);
     for (auto& [key, set] : m_spriteSets) d.destroy(set);
     m_spriteSets.clear();
@@ -347,7 +383,8 @@ std::pair<u32, u32> Renderer::pipelineStatus() const {
     const rhi::PipelineHandle all[] = {m_skyPipeline,          m_meshPipeline,         m_gridPipeline,
                                        m_tonemapPipeline,      m_passthroughPipeline,  m_spritePipelines3D[0],
                                        m_spritePipelines3D[1], m_spritePipelines2D[0], m_spritePipelines2D[1],
-                                       m_lightPipeline,        m_grid2DPipeline};
+                                       m_lightPipeline,        m_bloomBrightPipeline,  m_bloomDownPipeline,
+                                       m_bloomUpPipeline,      m_grid2DPipeline};
     u32 ready = 0;
     for (const rhi::PipelineHandle& p : all) ready += p ? 1u : 0u;
     return {ready, static_cast<u32>(std::size(all))};
@@ -605,6 +642,92 @@ void Renderer::drawLights(rhi::CommandList& cmd, const RenderWorld& world, const
     cmd.barrier(toRead);
 }
 
+void Renderer::destroyBloomTargets() {
+    for (BloomLevel& level : m_bloom) {
+        if (level.set) m_device->destroy(level.set);
+        if (level.texture) m_device->destroy(level.texture);
+        level = {};
+    }
+    m_bloomLevels = 0;
+    m_bloomWidth = m_bloomHeight = 0;
+}
+
+void Renderer::ensureBloomTargets(u32 width, u32 height) {
+    if (width == m_bloomWidth && height == m_bloomHeight && m_bloomLevels > 0) return;
+    destroyBloomTargets();
+    m_bloomWidth = width;
+    m_bloomHeight = height;
+    u32 w = width, h = height;
+    while (m_bloomLevels < kBloomLevels) {
+        w = std::max(1u, w / 2);
+        h = std::max(1u, h / 2);
+        BloomLevel& level = m_bloom[m_bloomLevels++];
+        level.width = w;
+        level.height = h;
+        level.texture = m_device->createTexture({.width = w,
+                                                 .height = h,
+                                                 .format = kHdrFormat,
+                                                 .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::Sampled,
+                                                 .debugName = "Bloom"});
+        level.set = m_device->createDescriptorSet(m_tonemapLayout);
+        const rhi::DescriptorWrite writes[] = {{.binding = 0, .texture = level.texture},
+                                               {.binding = 1, .sampler = m_linearClamp}};
+        m_device->updateDescriptorSet(level.set, writes);
+        if (w <= 2 || h <= 2) break;
+    }
+}
+
+void Renderer::applyBloom(rhi::CommandList& cmd, float strength, float spread) {
+    ensureBloomTargets(m_width, m_height);
+    spread = std::clamp(spread, 0.0f, 1.0f);
+
+    // One fullscreen pass into `target`, reading `source`.
+    const auto pass = [&](rhi::TextureHandle target, u32 width, u32 height, rhi::LoadOp load,
+                          rhi::PipelineHandle pipeline, rhi::DescriptorSetHandle source, float weight) {
+        const rhi::ColorAttachment color{target, load, rhi::StoreOp::Store, {}};
+        cmd.beginRenderPass({.colors = {&color, 1}, .depth = {}, .debugName = "Bloom"});
+        cmd.setViewport({0, 0, static_cast<float>(width), static_cast<float>(height), 0, 1});
+        cmd.setScissor({0, 0, width, height});
+        const BloomUniforms bu{{weight, 0.0f, 0.0f, 0.0f}};
+        const UniformAlloc alloc = allocUniform(sizeof(bu));
+        std::memcpy(alloc.cpu, &bu, sizeof(bu));
+        const u32 offsets[1] = {alloc.offset};
+        cmd.setPipeline(pipeline);
+        cmd.bindDescriptorSet(0, source);
+        cmd.bindDescriptorSet(1, m_bloomParamsSet, offsets);
+        cmd.draw(3);
+        ++m_stats.drawCalls;
+        cmd.endRenderPass();
+    };
+    const auto move = [&](rhi::TextureHandle texture, rhi::ResourceState before, rhi::ResourceState after) {
+        const rhi::TextureBarrier barrier[] = {{texture, before, after}};
+        cmd.barrier(barrier);
+    };
+    using State = rhi::ResourceState;
+
+    // Down: the bright parts, then smaller and smaller.
+    move(m_hdr, State::RenderTarget, State::ShaderRead);
+    for (u32 i = 0; i < m_bloomLevels; ++i) {
+        const BloomLevel& level = m_bloom[i];
+        move(level.texture, State::Undefined, State::RenderTarget);
+        pass(level.texture, level.width, level.height, rhi::LoadOp::DontCare,
+             i == 0 ? m_bloomBrightPipeline : m_bloomDownPipeline, i == 0 ? m_tonemapSet : m_bloom[i - 1].set, 1.0f);
+        move(level.texture, State::RenderTarget, State::ShaderRead);
+    }
+    // Up: each level adds the one below, scaled by the spread.
+    for (u32 i = m_bloomLevels - 1; i > 0; --i) {
+        const BloomLevel& level = m_bloom[i - 1];
+        move(level.texture, State::ShaderRead, State::RenderTarget);
+        pass(level.texture, level.width, level.height, rhi::LoadOp::Load, m_bloomUpPipeline, m_bloom[i].set, spread);
+        move(level.texture, State::RenderTarget, State::ShaderRead);
+    }
+    // Onto the scene. The levels' weights are normalized, so the spread changes the reach, not the amount.
+    float total = 0.0f, weight = 1.0f;
+    for (u32 i = 0; i < m_bloomLevels; ++i, weight *= spread) total += weight;
+    move(m_hdr, State::ShaderRead, State::RenderTarget);
+    pass(m_hdr, m_width, m_height, rhi::LoadOp::Load, m_bloomUpPipeline, m_bloom[0].set, strength / total);
+}
+
 void Renderer::render2D(rhi::CommandList& cmd, const RenderWorld& world, const Camera2D& camera,
                         rhi::TextureHandle target, u32 width, u32 height, float framebufferScale) {
     AYANA_PROFILE_FUNCTION();
@@ -629,6 +752,18 @@ void Renderer::render2D(rhi::CommandList& cmd, const RenderWorld& world, const C
     cmd.setScissor({0, 0, width, height});
 
     drawSprites(cmd, world.sprites, viewProj, m_spritePipelines2D, lit ? m_lightSet : m_whiteSet);
+
+    // Bloom comes before the grid, so editor lines don't glow.
+    if (world.lighting2D && world.bloomStrength > 0.0f) {
+        cmd.endRenderPass();
+        applyBloom(cmd, world.bloomStrength, world.bloomSpread);
+        const rhi::ColorAttachment keep{m_hdr, rhi::LoadOp::Load, rhi::StoreOp::Store, {}};
+        cmd.beginRenderPass({.colors = {&keep, 1},
+                             .depth = {m_depth, rhi::LoadOp::Clear, rhi::StoreOp::DontCare, 0.0f},
+                             .debugName = "Overlay2D"});
+        cmd.setViewport({0, 0, static_cast<float>(width), static_cast<float>(height), 0, 1});
+        cmd.setScissor({0, 0, width, height});
+    }
 
     if (world.drawGrid) {
         Grid2DUniforms gu{inverse(viewProj),

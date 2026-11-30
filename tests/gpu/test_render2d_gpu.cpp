@@ -3,6 +3,7 @@
 #include <doctest/doctest.h>
 
 #include <array>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <vector>
@@ -198,6 +199,44 @@ TEST_CASE("2D lighting: ambient darkens, lights add, emissive ignores it") {
     world.lighting2D = false;
     px = render2D(gpu, world, cam, 160, 80);
     CHECK(rgbAt(px, 160, 120, 40) == RGB{255, 255, 255});
+    gpu.device->destroy(white);
+}
+
+TEST_CASE("2D bloom: only what's brighter than white glows") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    const rhi::TextureHandle white = solidTexture(*gpu.device, 255, 255, 255);
+    render::Camera2D cam;
+    cam.pixelPerfect = false;
+    cam.zoom = 10.0f; // 160 x 160 pixels
+    render::RenderWorld world;
+    world.drawGrid = false;
+    world.clearColor = {0.0f, 0.0f, 0.0f};
+    world.sprites.push_back({.texture = white, .center = {0, 0}, .size = {2, 2}}); // pixels 70..90
+    const auto plain = render2D(gpu, world, cam, 160, 160);
+
+    // White doesn't bloom, at any strength.
+    world.bloomStrength = 4.0f;
+    CHECK(render2D(gpu, world, cam, 160, 160) == plain);
+
+    // Brighter than white does: light appears around the square, fading with distance.
+    world.sprites[0].color = {8.0f, 8.0f, 8.0f, 1.0f};
+    const auto glow = render2D(gpu, world, cam, 160, 160);
+    const u8 near = rgbAt(glow, 160, 94, 80)[0], far = rgbAt(glow, 160, 130, 80)[0];
+    CHECK(near > 20);
+    CHECK(far < near);
+    CHECK(rgbAt(glow, 160, 80, 80) == RGB{255, 255, 255});
+    // Symmetric: the chain doesn't shift the image.
+    CHECK(std::abs(int{rgbAt(glow, 160, 65, 80)[0]} - int{rgbAt(glow, 160, 94, 80)[0]}) <= 6);
+    CHECK(std::abs(int{rgbAt(glow, 160, 80, 65)[0]} - int{rgbAt(glow, 160, 80, 94)[0]}) <= 6);
+
+    // Strength 0 is the same as no bloom.
+    world.bloomStrength = 0.0f;
+    CHECK(render2D(gpu, world, cam, 160, 160) == plain);
+
+    // A different size makes a new chain.
+    world.bloomStrength = 1.0f;
+    CHECK(rgbAt(render2D(gpu, world, cam, 96, 64), 96, 61, 32)[0] > 0);
     gpu.device->destroy(white);
 }
 

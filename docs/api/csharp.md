@@ -186,6 +186,8 @@ A game camera. Perspective cameras use the entity's transform; 2D cameras look d
 | `NearPlane` | `float` | get, set |  |
 | `FarPlane` | `float` | get, set |  |
 | `AmbientColor` | `Vector3` | get, set | sRGB |
+| `BloomStrength` | `float` | get, set |  |
+| `BloomSpread` | `float` | get, set |  |
 
 ### Collider2D
 

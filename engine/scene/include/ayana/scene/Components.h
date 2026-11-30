@@ -105,6 +105,10 @@ struct CameraComponent {
     float farPlane = 500.0f;
     AYANA_FIELD(Color, Tooltip = "2D: the light everywhere without a Light 2D; white = unlit")
     math::vec3 ambientColor{1.0f, 1.0f, 1.0f}; // sRGB
+    AYANA_FIELD(Min = 0, Max = 4, Step = 0.05, Tooltip = "2D: a halo around what's brighter than white; 0 = off")
+    float bloomStrength = 0.0f;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "2D: how far the halo reaches")
+    float bloomSpread = 0.7f;
 };
 
 // A 2D point light (D-088). It lights sprites and tiles in the 2D view; emissive sprites ignore it.

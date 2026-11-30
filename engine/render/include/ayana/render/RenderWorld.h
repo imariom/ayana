@@ -56,7 +56,9 @@ struct RenderWorld {
     // unless the sprite is emissive. White ambient and no lights draw exactly as without lighting.
     std::vector<Light2DDraw> lights2D;
     math::vec3 ambient2D{1.0f, 1.0f, 1.0f}; // linear
-    bool lighting2D = true;                 // off: full brightness (the Scene view's toggle)
+    bool lighting2D = true;                 // off: full brightness, no bloom (the Scene view's toggle)
+    float bloomStrength = 0.0f;             // 2D: a halo around what's brighter than white; 0 = off
+    float bloomSpread = 0.7f;               // 0..1: how far the halo reaches
     bool lit2D() const {
         return lighting2D && (!lights2D.empty() || ambient2D.x != 1.0f || ambient2D.y != 1.0f || ambient2D.z != 1.0f);
     }
@@ -74,6 +76,8 @@ struct RenderWorld {
         sprites.clear();
         lights2D.clear();
         ambient2D = {1.0f, 1.0f, 1.0f};
+        bloomStrength = 0.0f;
+        bloomSpread = 0.7f;
     }
 };
 

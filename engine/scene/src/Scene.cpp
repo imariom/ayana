@@ -357,6 +357,8 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             !haveAmbient && cam && cam->enabled && cam->mode == CameraComponent::Mode::Orthographic2D) {
             out.ambient2D = {srgbToLinear(cam->ambientColor.x), srgbToLinear(cam->ambientColor.y),
                              srgbToLinear(cam->ambientColor.z)};
+            out.bloomStrength = std::max(0.0f, cam->bloomStrength);
+            out.bloomSpread = cam->bloomSpread;
             haveAmbient = true;
         }
         if (const Light2D* l = get<Light2D>(id); l && l->enabled && l->radius > 0.0f && l->intensity > 0.0f) {

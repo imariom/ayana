@@ -56,6 +56,10 @@ private:
                      const SpritePipelines& pipelines, rhi::DescriptorSetHandle light);
     // Space in this frame's instance ring: `count` is lowered to what fits. Returns the first instance's index.
     u32 allocInstances(u32& count, void*& cpu);
+    void ensureBloomTargets(u32 width, u32 height);
+    void destroyBloomTargets();
+    // Adds the halo of the HDR target's brighter-than-white parts onto it (it stays a render target).
+    void applyBloom(rhi::CommandList& cmd, float strength, float spread);
     void ensureLightTarget(u32 width, u32 height);
     // Fills the light buffer for a 2D view.
     void drawLights(rhi::CommandList& cmd, const RenderWorld& world, const math::mat4& viewProj);
@@ -111,6 +115,22 @@ private:
     u32 m_lightWidth = 0, m_lightHeight = 0;
     rhi::TextureHandle m_white;
     rhi::DescriptorSetHandle m_whiteSet;
+
+    // 2D bloom (D-088): a chain of half-size HDR levels.
+    static constexpr u32 kBloomLevels = 5;
+    struct BloomLevel {
+        rhi::TextureHandle texture;
+        rhi::DescriptorSetHandle set; // texture + sampler
+        u32 width = 0, height = 0;
+    };
+    rhi::DescriptorSetLayoutHandle m_bloomParamsLayout;
+    rhi::DescriptorSetHandle m_bloomParamsSet;
+    rhi::PipelineHandle m_bloomBrightPipeline;
+    rhi::PipelineHandle m_bloomDownPipeline;
+    rhi::PipelineHandle m_bloomUpPipeline; // additive: between levels and onto the scene
+    std::array<BloomLevel, kBloomLevels> m_bloom;
+    u32 m_bloomLevels = 0;
+    u32 m_bloomWidth = 0, m_bloomHeight = 0; // the scene size the chain was made for
 
     rhi::TextureHandle m_hdr;
     rhi::TextureHandle m_depth;
