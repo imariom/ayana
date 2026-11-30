@@ -1,12 +1,21 @@
 # Polish milestone: plan
 
-> **Status:** waiting for the owner's OK. No code has changed.
+> **Status:** revised 2026-11-30 with the owner's priorities; waiting for the OK. No code has changed.
 
-**Goal (the owner's):** make the engine as it is today excellent, **without new big features**. It comes before
-M3-B.
+**Goal (the owner's):** make the engine as it is today excellent. The owner's main concerns are **effects,
+particles, physics and scripting**, and they want two additions: a **game UI editor** (extremely important) and a
+**mock AI panel**.
 
-**"Done" means:** a new user can open the editor, learn from the samples and make a small 2D game without meeting
-a dead control, a misleading message, a crash or a stale doc. Automated checks prove as much of that as they can.
+The game UI editor is a large new system, not polish. It's included because the owner asked, and it's probably the
+biggest single part of this milestone. Everything else strengthens what exists. M3-B and M4 wait.
+
+**"Done" means:** a new user can make a small 2D game, with menus and a HUD, without meeting a dead control, a
+misleading message, a crash or a stale doc. Automated checks prove as much of that as they can.
+
+## Decided by the owner
+1. **Hide unbuilt UI,** and bring each piece back when it's built (list at the end).
+2. **Windows:** the owner has a Windows machine and will help test on it.
+3. **Website:** a later milestone.
 
 ## Where it stands (audit at `dc8389e`, macOS on an Apple M1)
 
@@ -39,56 +48,98 @@ reading, not a measurement.
 
 ## Phases
 
-Each step: regression baseline, build, test, commit, push. Fixes come with a test that fails without them.
+Every step: regression baseline, build, test, commit, push. Each fix comes with a test that fails without it.
+Each feature area (3 to 6) **starts by trying to break what exists** (damaged data, edge cases, measurements) and
+ends with a demonstration you can try. **You see each area's findings and design before I build it.**
 
-### 1. Break it on purpose (find what's left)
-* Damaged inputs: truncated and garbled `.scene`, `.prefab`, `project.ayana`, `.meta`; missing and renamed
-  assets; broken PNG and WAV files. Rule: **never crash, say what's wrong, never destroy the user's file.**
-* Run the tests and editor checks under AddressSanitizer and UndefinedBehaviorSanitizer.
-* Measure, in Release: editor and player frame time, startup, Play start, undo on Emberwood, memory over a long
-  scripted editing session.
-* A walkthrough as a new user: Hub, each template, create objects, script, Play, save, reopen.
-* Output: a findings list ranked by severity, added to this document. **You see it before phase 2.**
+| Order | Phase | Why here |
+|---|---|---|
+| 1 | Tidy the surface, mock AI panel | Small and visible |
+| 2 | First run on Windows | Finds platform problems before more is built on top |
+| 3 | Scripting | Game UI needs better events and script-to-script access |
+| 4 | Game UI | The most important addition |
+| 5 | Physics | |
+| 6 | Effects and particles | |
+| 7 | Stability, speed and docs | A last pass over everything |
 
-### 2. Make the checks real
-* The scripted editor checks assert their results and exit non-zero on failure; a wrong project gives a clear
-  message.
-* Register them in CTest, with their project setup, and run them on Linux CI (virtual display) and locally on
-  macOS.
-* Move them out of `EditorApp.cpp`.
+### 1. Tidy the surface, mock AI panel
+* Hide the 21 greyed-out items and the Animation and Profiler panels (this changes D-026 to "every visible control
+  works").
+* Create menu: Light 2D and Particle Emitter (restores "Particle System" as the real thing).
+* Fix stale messages.
+* **Assist panel, mock:** a docked chat panel following [design/STYLE.md](../design/STYLE.md): example prompts,
+  replies from fixed scripts, a thinking state, and a proposal card with Accept and Reject. It is **clearly marked
+  "Preview"**, calls no AI service, sends nothing anywhere and **never changes the project**. Editor only. I'll
+  show you a screenshot to adjust. Making it real is M3-B.
 
-### 3. Fix correctness
-* Everything severe from phase 1.
-* The three bugs in finding 6.
-* C# string arguments without allocations (G11), with an allocation test.
+### 2. First run on Windows
+* I write the steps and a short checklist (build, tests, editor, Emberwood, C# scripting, display scaling).
+* You run it and send me the logs and screenshots; I fix what fails. Repeated after phases 4 and 7.
 
-### 4. Finish the surface
-* Create menu: Light 2D and Particle Emitter, undoable, with sensible starting values.
-* Stale messages fixed. Greyed-out items: your decision below.
-* A pass over every panel, dialog, menu and tooltip against [design/STYLE.md](../design/STYLE.md), in all three
-  themes and at several window sizes and interface scales, with screenshots.
-* Error messages that say what happened and what to do.
+### 3. Scripting
+* **Several scripts per object.** Today: at most one Lua, one C# and one C++. Proposed: each object has an ordered
+  list of scripts, any language, the same one more than once if wanted. The Inspector shows each as its own card:
+  add, remove, reorder, enable. Undo, prefabs, hot reload, collision callbacks and headless tests follow.
+  **Existing scenes still open** and are converted.
+* **Scripts finding each other:** `GetComponent<Health>()` for a script, and the same in Lua and C++.
+* **Fixed-step update** (`OnFixedUpdate`) for steady physics and gameplay.
+* No memory allocations when C# passes text to the engine.
+* Break-it pass: script errors, infinite loops, destroying objects inside callbacks, hot reload during Play.
 
-### 5. Speed
-* Fix what phase 1's measurements show. Targets, in Release on the M1: Emberwood at a steady 60 fps in editor and
-  player; no visible stall on undo, save or Play.
+### 4. Game UI
+* **First, mockups and a design document for your approval.** Nothing is built before that.
+* **Runtime:** a UI canvas that scales to any screen; panels, images (stretchable borders), text (real fonts,
+  through `stb_truetype`, already a dependency), buttons and progress bars, then toggles, sliders, text input
+  and scrolling lists; anchors and row, column and grid layouts; mouse, keyboard and gamepad navigation.
+* **UI Designer panel:** a canvas where you drag, resize and snap elements, with an element tree, anchor presets,
+  preview resolutions, undo and reusable prefabs.
+* **Scripting:** click and change events; setting text, values and visibility from C#, Lua and C++.
+* **Proof:** Emberwood gets a real HUD, title and pause menus and shrine prompts, replacing its picture banners.
+* Delivered in stages you can try: text and images; layout and the designer; buttons and navigation; the rest.
 
-### 6. Docs and first impression
-* Follow Getting Started on a clean checkout and fix every wrong step.
-* README, scripting docs and samples match what the engine does; old limitation lists are updated.
-* The website matches, if you want it included.
+### 5. Physics (2D)
+* The two known bugs: raycasts ignore collision layers; changing a layer during Play does nothing.
+* **Gravity is fixed in the code** at -20: make it a project setting.
+* Scripts can only cast rays: add overlap checks (what's inside this circle or box).
+* Check fast objects passing through walls, stacking, jitter at high frame rates, moving platforms and collider
+  editing in the Scene view. Joints and polygon colliders are listed as findings, for you to decide.
+
+### 6. Effects and particles
+* Particle editing: restart and pause the preview, and ready-made starting points (fire, smoke, sparks, rain,
+  magic).
+* Missing basics: fading in, a middle color and size over a particle's life, particle rotation, circle-shaped
+  spawning, one-shot effects.
+* Lights and bloom: edge cases, many lights, large views, performance.
+* **2D shadows and reflections** only if you want them now (question 3).
+
+### 7. Stability, speed and docs
+* The fragile-input and memory-error checks over the whole engine; editor checks that pass or fail, run by CI, and
+  moved out of `EditorApp.cpp`; the remaining bug in finding 6 (Fullscreen Panel).
+* Measure and fix speed. Target, in Release on the M1: Emberwood at a steady 60 fps in editor and player.
+* Getting Started on a clean checkout; README, scripting docs and samples match the engine.
 
 ## Not in this milestone
-M3-B (Assist, code editor, Flow), M4 and M5 features; shadows, reflections and further effects (to be listed on
-the roadmap); the Animation and Profiler panels' contents; keyboard shortcut editing; isolating crashes in C++
-modules.
+The website; M3-B's real AI, code editor and Flow; M4's 3D and M5's packaging; the Animation and Profiler panels;
+keyboard shortcut editing; isolating crashes in C++ modules.
 
-## Decisions for the owner
-1. **Greyed-out items and empty panels.** Recommended: **hide** what isn't built (the 21 items, and the Animation
-   and Profiler tabs from the default layout). They make the editor look unfinished. This changes D-026
-   ("every control works or says when it arrives") to "every visible control works". The alternative is to keep
-   them as a preview of the roadmap.
-2. **Windows and Linux.** CI can build and run software-rendered checks, but "top notch" there needs a run on real
-   hardware. Do you have a machine you can try them on? Without one, the docs should call both untested on real
-   GPUs.
-3. **Website:** include it in phase 6?
+## Several scripts per object: other engines
+| Engine | Behaviour |
+|---|---|
+| Unity | Any number of script components on an object, including the same one twice |
+| Unreal | An actor has one class, plus any number of components with their own logic |
+| Godot | One script per node; you add child nodes for more |
+
+Ayana's per-language limit comes from its entity system (one component of each type), not from a design choice
+anyone made for scripting.
+
+## Questions for the owner
+1. **Scripts:** is the Unity-like ordered list right?
+2. **Game UI:** do you have mockups for the UI Designer, or should I draft them? And may games ship with **Inter**
+   as the default font (OFL license)? D-003 allows OFL only for the editor's fonts, so this needs your approval.
+3. **Effects:** include 2D shadows and reflections in phase 6, or keep them for later?
+
+## Hidden until built (bring each back with its feature)
+Create Material, Find References, Unlit, Wireframe, Play on Device, Build Settings, Cook Content, Platform, Package
+for Store, Clean Build Cache, Open Build Folder, Search Docs, What's New, Sample Projects, Report a Bug, Check for
+Updates, Point Light, Spot Light, Particle System (restored in phase 1), Canvas (restored in phase 4), Shader
+(Slang); the Animation panel (M4) and the Profiler panel (M6).
