@@ -300,15 +300,16 @@ std::vector<u8> extractFontFace(const std::vector<u8>& data, i32 index) {
 std::vector<std::filesystem::path> systemFontFolders() {
     namespace fs = std::filesystem;
     std::vector<fs::path> out;
-    const char* home = std::getenv("HOME");
 #if defined(_WIN32)
     if (const char* windir = std::getenv("WINDIR")) out.push_back(fs::path(windir) / "Fonts");
     else out.emplace_back("C:/Windows/Fonts");
     if (const char* local = std::getenv("LOCALAPPDATA")) out.push_back(fs::path(local) / "Microsoft/Windows/Fonts");
 #elif defined(__APPLE__)
+    const char* home = std::getenv("HOME");
     out = {"/System/Library/Fonts", "/Library/Fonts"};
     if (home) out.push_back(fs::path(home) / "Library/Fonts");
 #else
+    const char* home = std::getenv("HOME");
     out = {"/usr/share/fonts", "/usr/local/share/fonts"};
     if (home) {
         out.push_back(fs::path(home) / ".local/share/fonts");
