@@ -91,8 +91,8 @@ Testing Windows last means problems that only show there are found late. CI keep
 * Break-it pass: script errors, infinite loops, destroying objects inside callbacks, hot reload during Play.
 
 ### 3. Game UI
-* **First, mockups and a design for your approval:** [../design/ui-designer.md](../design/ui-designer.md).
-  Nothing is built before that.
+* **First, mockups and a design for your approval:** [../design/ui-designer.md](../design/ui-designer.md)
+  (approved, D-100). The steps: [game-ui-plan.md](game-ui-plan.md).
 * **Fonts:** from the project, from those installed on the computer, or imported, with their licensing shown.
 * **Runtime:** a UI canvas that scales to any screen; panels, images (stretchable borders), text (real fonts,
   through `stb_truetype`, already a dependency), buttons and progress bars, then toggles, sliders, text input
