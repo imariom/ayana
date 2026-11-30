@@ -15,6 +15,7 @@
 #include <ayana/core/Log.h>
 #include <ayana/scene/ScriptList.h>
 #include <ayana/scene/Ui.h>
+#include "../panels/UiDesignerPanel.h"
 
 #include <imgui.h>
 
@@ -824,6 +825,70 @@ void EditorApp::debugFonts(u64 frame) {
         m_fontPicker.tab = FontPicker::kSystem;
     }
     if (scanned && frame == scanned + 8) m_fontPicker.select("Space Grotesk");
+}
+
+} // namespace ayana::editor
+
+namespace ayana::editor {
+
+// --debug-ui-designer (D-105; a Sandbox copy with tests/ui/ui_overlay.scene.part appended; --frames 160): the
+// "Panel" element (620 x 220 at 40, 40 from the top-left) dragged 103 canvas units right and 58 down with the
+// mouse (snapping to 144, 96), resized from its bottom-right corner, both undone, then nudged with an arrow key.
+void EditorApp::debugUiDesigner(u64 frame) {
+    static scene::EntityId panel = scene::kNoEntity;
+    static ImVec2 from, to;
+    ImGuiIO& io = ImGui::GetIO();
+    const auto rect = [this] {
+        const scene::UiRect* r = m_scene.get<scene::UiRect>(panel);
+        return r ? std::format("position ({:.0f}, {:.0f}) size ({:.0f}, {:.0f})", r->position.x, r->position.y, r->size.x, r->size.y)
+                 : std::string("(gone)");
+    };
+    const auto at = [&](math::vec2 canvasPoint) { return m_uiDesigner->toScreen(canvasPoint); };
+    const auto drag = [&](u64 start, ImVec2 a, ImVec2 b) {
+        if (frame == start) io.AddMousePosEvent(a.x, a.y);
+        if (frame == start + 2) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        if (frame > start + 3 && frame <= start + 13) {
+            const float t = static_cast<float>(frame - start - 3) / 10.0f;
+            io.AddMousePosEvent(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+        }
+        if (frame == start + 16) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    };
+    if (frame == 6) {
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == "Panel") panel = e;
+        if (panel == scene::kNoEntity) {
+            log::error("ui-designer: no 'Panel' in the scene");
+            return;
+        }
+        m_ctx.selectOnly(panel);
+        m_focusPanels = {"UiDesigner"};
+        m_focusFrames = 2;
+    }
+    if (panel == scene::kNoEntity) return;
+    if (frame == 20) {
+        log::info("ui-designer: start: {}", rect());
+        const scene::UiRect& r = *m_scene.get<scene::UiRect>(panel);
+        // In the band along its top, a quarter across: the Title text covers the middle (a click picks the
+        // topmost element), and the corners and edge midpoints are resize handles.
+        from = at({r.rect.x + r.rect.z * 0.25f, r.rect.y + 12.0f});
+        to = at({r.rect.x + r.rect.z * 0.25f + 103.0f, r.rect.y + 12.0f + 58.0f});
+    }
+    drag(22, from, to);
+    if (frame == 42) {
+        log::info("ui-designer: dragged (snap 8): {}, undo step '{}'", rect(), m_commands.undoName(m_commands.undoCount() - 1));
+        const scene::UiRect& r = *m_scene.get<scene::UiRect>(panel);
+        from = at({r.rect.x + r.rect.z, r.rect.y + r.rect.w});
+        to = at({r.rect.x + r.rect.z + 50.0f, r.rect.y + r.rect.w + 30.0f});
+    }
+    drag(44, from, to);
+    if (frame == 64) log::info("ui-designer: resized from the corner: {}, undo step '{}'", rect(), m_commands.undoName(m_commands.undoCount() - 1));
+    if (frame == 66) m_commands.undo();
+    if (frame == 68) m_commands.undo();
+    if (frame == 72) log::info("ui-designer: two undos: {}", rect());
+    if (frame == 74) io.AddMousePosEvent(at({1200, 900}).x, at({1200, 900}).y); // over the canvas, off the panel
+    if (frame == 80) io.AddKeyEvent(ImGuiKey_RightArrow, true);
+    if (frame == 81) io.AddKeyEvent(ImGuiKey_RightArrow, false);
+    if (frame == 86) log::info("ui-designer: the right arrow: {}, selected '{}'", rect(), m_scene.name(m_ctx.selected));
 }
 
 } // namespace ayana::editor

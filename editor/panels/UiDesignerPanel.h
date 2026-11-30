@@ -1,0 +1,65 @@
+#pragma once
+
+// The UI Designer (polish 3.5, D-105; mockup docs/design/mockups/dark/09-ui-designer.png): one canvas at a chosen
+// resolution, over the game's camera view when the scene has one. Elements are selected, moved and resized with
+// the mouse (snapping to 8 canvas units), nudged with the arrow keys, and added from the toolbar. Every change is
+// an ordinary scene edit, so undo, the Hierarchy and the Inspector follow.
+
+#include "Panel.h"
+
+#include <ayana/core/Guid.h>
+#include <ayana/math/Math.h>
+#include <ayana/scene/Ui.h>
+
+#include <string>
+#include <vector>
+
+namespace ayana::editor {
+
+class UiDesignerPanel final : public Panel {
+public:
+    UiDesignerPanel();
+    ~UiDesignerPanel() override;
+    SizeLimits sizeLimits() const override { return {{420.0f, 300.0f}, {FLT_MAX, FLT_MAX}}; }
+    void draw(EditorContext& ctx) override;
+    void releaseTarget(EditorContext& ctx);
+
+    // For scripted checks (--debug-ui-designer): where a canvas point is on screen, last frame.
+    ImVec2 toScreen(math::vec2 canvasPoint) const;
+    bool snap = true;
+    bool safeArea = true;
+
+protected:
+    ImGuiWindowFlags windowFlags() const override {
+        return ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+    }
+    ImVec2 windowPadding() const override { return {0.0f, 0.0f}; }
+
+private:
+    enum class Drag : u8 { None, Move, Resize };
+    struct Grab {
+        Guid element;
+        math::vec2 position, size;
+        math::vec4 rect;
+    };
+    void toolbar(EditorContext& ctx, scene::EntityId canvas);
+    void canvasView(EditorContext& ctx, scene::EntityId canvas, ImVec2 min, ImVec2 size);
+    void statusLine(EditorContext& ctx, ImVec2 min, float width);
+    void drag(EditorContext& ctx);
+    void nudge(EditorContext& ctx, math::vec2 by);
+    std::vector<scene::EntityId> elements(const EditorContext& ctx, scene::EntityId canvas) const;
+
+    int m_preset = 0; // 0: the canvas's own resolution
+    float m_zoom = 0.0f; // 0: fit
+    math::vec2 m_preview{1920.0f, 1080.0f};
+    // Where the canvas texture is on screen, and its scale (points per texture pixel; canvas units per pixel).
+    ImVec2 m_origin{};
+    float m_shown = 1.0f;
+    float m_canvasScale = 1.0f;
+    Drag m_drag = Drag::None;
+    int m_handle = -1; // 0..7: corners and edges, clockwise from the top-left
+    ImVec2 m_dragStart{};
+    std::vector<Grab> m_grabs;
+};
+
+} // namespace ayana::editor

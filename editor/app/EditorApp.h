@@ -91,7 +91,8 @@ struct EditorOptions {
     bool debugCpp = false;               // --debug-cpp (on a C++ module project copy): build, Play, errors
     bool debugInspector = false;         // --debug-inspector: click, type, tab and drag the Inspector's number fields
     bool debugScriptCards = false;       // --debug-script-cards: reorder, switch, remove and add scripts by mouse
-    bool debugFonts = false;             // --debug-fonts: the font picker: tabs, the confirmation, the copy, undo
+    bool debugFonts = false;
+    bool debugUiDesigner = false;        // --debug-ui-designer: drag, resize, snap, undo and nudge with the mouse             // --debug-fonts: the font picker: tabs, the confirmation, the copy, undo
     bool debugLighting = false;          // --debug-lighting: a light and an emitter: preview, undo, the Lit toggle
     bool debugAssist = false;            // --debug-assist: the mock Assist panel; nothing in the project changes
     bool debugTabs = false;              // --debug-tabs: click an inactive tab's close button
@@ -224,6 +225,7 @@ private:
     void debugInspector(u64 frame);
     void debugScriptCards(u64 frame);
     void debugFonts(u64 frame);
+    void debugUiDesigner(u64 frame);
     void debugLighting(u64 frame);
     void debugAssist(u64 frame);
     class AssistPanel* m_assistPanel = nullptr;
@@ -334,6 +336,10 @@ private:
     render::Renderer m_renderer;
     render::Renderer m_thumbnailRenderer; // used once at startup, then shut down
     render::Renderer m_gameRenderer;      // the Game view (own targets: it is sized differently)
+    render::Renderer m_uiRenderer; // the UI Designer's canvas (D-105)
+    render::RenderWorld m_uiWorld;
+    bool m_uiRendererReady = false;
+    class UiDesignerPanel* m_uiDesigner = nullptr;
     bool m_gameRendererReady = false;
     render::RenderWorld m_gameWorld;
     bool m_restartRequested = false;      // game.restart() from a script

@@ -1,0 +1,398 @@
+// The UI Designer (D-105). See UiDesignerPanel.h.
+
+#include "UiDesignerPanel.h"
+
+#include "../app/EditorCommands.h"
+#include "../app/Fonts.h"
+#include "../app/Icons.h"
+#include "../app/Widgets.h"
+
+#include <imgui_internal.h>
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+
+namespace ayana::editor {
+
+using math::vec2;
+using math::vec4;
+using scene::EntityId;
+
+namespace {
+
+struct Resolution {
+    const char* name;
+    vec2 size;
+};
+// The first is the canvas's own resolution.
+constexpr Resolution kResolutions[] = {
+    {"Canvas", {0, 0}},          {"1920 x 1080 \xc2\xb7 16:9", {1920, 1080}}, {"1280 x 720 \xc2\xb7 16:9", {1280, 720}},
+    {"2560 x 1440 \xc2\xb7 16:9", {2560, 1440}}, {"1366 x 768", {1366, 768}},  {"2400 x 1080 \xc2\xb7 phone", {2400, 1080}},
+    {"1080 x 1920 \xc2\xb7 portrait", {1080, 1920}}, {"1024 x 768 \xc2\xb7 4:3", {1024, 768}},
+    {"640 x 360 \xc2\xb7 pixel art", {640, 360}},
+};
+
+constexpr float kSnap = 8.0f;    // canvas units
+constexpr float kHandle = 8.0f;  // points
+
+float snapTo(float v, bool on) { return on ? std::round(v / kSnap) * kSnap : v; }
+
+const char* scaleModeName(scene::UiScaleMode m) {
+    switch (m) {
+    case scene::UiScaleMode::ScaleWithScreen: return "Scale with screen";
+    case scene::UiScaleMode::WholeSteps: return "Whole steps";
+    case scene::UiScaleMode::ConstantPixels: return "Constant pixels";
+    }
+    return "";
+}
+
+// Where a handle is on a rectangle: corners and edge midpoints, clockwise from the top-left.
+ImVec2 handleAt(int h, ImVec2 a, ImVec2 b) {
+    const float mx = (a.x + b.x) * 0.5f, my = (a.y + b.y) * 0.5f;
+    const ImVec2 at[8] = {a, {mx, a.y}, {b.x, a.y}, {b.x, my}, b, {mx, b.y}, {a.x, b.y}, {a.x, my}};
+    return at[h];
+}
+
+} // namespace
+
+UiDesignerPanel::UiDesignerPanel() : Panel("UiDesigner", "UI Designer", icons::kLayoutTemplate) {}
+UiDesignerPanel::~UiDesignerPanel() = default;
+
+void UiDesignerPanel::releaseTarget(EditorContext& ctx) {
+    if (ctx.uiTexture) ctx.device->destroy(ctx.uiTexture);
+    ctx.uiTexture = {};
+    ctx.uiWidth = ctx.uiHeight = 0;
+}
+
+ImVec2 UiDesignerPanel::toScreen(vec2 p) const {
+    return {m_origin.x + p.x * m_canvasScale * m_shown, m_origin.y + p.y * m_canvasScale * m_shown};
+}
+
+std::vector<EntityId> UiDesignerPanel::elements(const EditorContext& ctx, EntityId canvas) const {
+    std::vector<EntityId> out;
+    const scene::Scene& s = *ctx.scene;
+    for (const EntityId e : s.all())
+        if (e != canvas && s.has<scene::UiRect>(e) && scene::canvasOf(s, e) == canvas && s.isActiveInHierarchy(e))
+            out.push_back(e);
+    return out;
+}
+
+void UiDesignerPanel::draw(EditorContext& ctx) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    scene::Scene& s = *ctx.scene;
+    // The canvas: the selection's, else the scene's first.
+    EntityId canvas = s.exists(ctx.selected) ? scene::canvasOf(s, ctx.selected) : scene::kNoEntity;
+    if (canvas == scene::kNoEntity)
+        for (const EntityId e : s.all())
+            if (s.has<scene::UiCanvas>(e) && scene::canvasOf(s, e) == e) {
+                canvas = e;
+                break;
+            }
+    const ImVec2 min = ImGui::GetCursorScreenPos();
+    const ImVec2 avail = ImGui::GetContentRegionAvail();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    if (canvas == scene::kNoEntity) {
+        ctx.uiCanvas = scene::kNoEntity;
+        const char* a = "No UI here yet.";
+        const char* b = "Create > UI > Canvas, or open a UI document from the Assets panel.";
+        const ImVec2 sa = ui::textSize(fonts().regular, m.fontUi + 1.0f, a), sb = ui::textSize(fonts().regular, m.fontUi, b);
+        const float cy = min.y + avail.y * 0.5f;
+        ui::drawText(dl, fonts().regular, m.fontUi + 1.0f, {IM_ROUND(min.x + (avail.x - sa.x) * 0.5f), cy - 40.0f}, c.textSecondary.u32(), a);
+        ui::drawText(dl, fonts().regular, m.fontUi, {IM_ROUND(min.x + (avail.x - sb.x) * 0.5f), cy - 16.0f}, c.textMuted.u32(), b);
+        ImGui::SetCursorScreenPos({IM_ROUND(min.x + avail.x * 0.5f - 70.0f), cy + 12.0f});
+        if (ui::secondaryButton("##newCanvas", icons::kPlus, "Create Canvas", {140.0f, m.fieldHeight + 6.0f}))
+            ctx.commands->create(EditorCommands::Create::UiCanvas);
+        return;
+    }
+    const scene::UiCanvas& cv = *s.get<scene::UiCanvas>(canvas);
+    m_preview = m_preset == 0 ? cv.resolution : kResolutions[m_preset].size;
+    m_preview = {std::clamp(std::round(m_preview.x), 16.0f, 8192.0f), std::clamp(std::round(m_preview.y), 16.0f, 8192.0f)};
+
+    // The texture the app renders the canvas into, at the previewed resolution.
+    const auto pw = static_cast<u32>(m_preview.x), ph = static_cast<u32>(m_preview.y);
+    if (!ctx.uiTexture || pw != ctx.uiWidth || ph != ctx.uiHeight) {
+        releaseTarget(ctx);
+        ctx.uiTexture = ctx.device->createTexture({.width = pw,
+                                                   .height = ph,
+                                                   .format = rhi::Format::BGRA8Unorm,
+                                                   .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::Sampled,
+                                                   .debugName = "UiDesigner"});
+        ctx.uiWidth = pw;
+        ctx.uiHeight = ph;
+    }
+    ctx.uiVisible = true;
+    ctx.uiCanvas = canvas;
+    // Laid out at the previewed size, for the outlines and the mouse.
+    scene::updateUi(s, m_preview);
+    m_canvasScale = s.get<scene::UiCanvas>(canvas)->scale;
+
+    const float barH = 40.0f, statusH = 28.0f;
+    ImGui::SetCursorScreenPos({min.x + 10.0f, min.y + (barH - m.fieldHeight - 6.0f) * 0.5f});
+    toolbar(ctx, canvas);
+    if (!s.exists(canvas)) return; // the toolbar can change the scene
+    canvasView(ctx, canvas, {min.x, min.y + barH}, {avail.x, avail.y - barH - statusH});
+    statusLine(ctx, {min.x, min.y + avail.y - statusH}, avail.x);
+}
+
+void UiDesignerPanel::toolbar(EditorContext& ctx, EntityId canvas) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    scene::Scene& s = *ctx.scene;
+    const float h = m.fieldHeight + 6.0f;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const auto chip = [&](const char* id, const char* icon, const std::string& label, bool active, const char* tip) {
+        const ImVec2 ts = ui::textSize(fonts().medium, m.fontUi + 0.5f, label);
+        const ImVec2 size{ts.x + (icon ? 40.0f : 22.0f), h};
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const bool pressed = ImGui::InvisibleButton(id, size);
+        const bool hovered = ImGui::IsItemHovered();
+        dl->AddRectFilled(p, {p.x + size.x, p.y + size.y}, active ? c.bgSelected.u32() : hovered ? c.bgHover.u32() : c.bgRaised.u32(),
+                          m.radiusButton);
+        float x = p.x + 11.0f;
+        if (icon) {
+            ui::drawIcon(dl, icon, {x + 7.0f, p.y + h * 0.5f}, m.iconSize - 1.0f, active ? c.accentText.u32() : c.textSecondary.u32());
+            x += 20.0f;
+        }
+        ui::drawText(dl, fonts().medium, m.fontUi + 0.5f, {x, IM_ROUND(p.y + (h - ts.y) * 0.5f)},
+                     active ? c.textOnSelected.u32() : c.textPrimary.u32(), label);
+        if (hovered && tip && !ui::anyPopupOpen()) ImGui::SetTooltip("%s", tip);
+        ImGui::SameLine(0.0f, 6.0f);
+        return pressed;
+    };
+    chip("##doc", icons::kAppWindow, s.name(canvas), false, "The canvas shown (the selection's, else the scene's first)");
+    // Resolution.
+    const std::string res = m_preset == 0 ? std::format("{:.0f} x {:.0f} \xc2\xb7 canvas", m_preview.x, m_preview.y)
+                                          : std::string(kResolutions[m_preset].name);
+    if (chip("##res", icons::kMonitorSmartphone, res, false, "Preview another screen size")) ImGui::OpenPopup("##resolutions");
+    if (ui::beginPopup("##resolutions")) {
+        for (int i = 0; i < static_cast<int>(std::size(kResolutions)); ++i) {
+            const std::string label = i == 0 ? "The canvas's resolution" : kResolutions[i].name;
+            if (ui::menuItem(label.c_str(), nullptr, m_preset == i)) m_preset = i;
+        }
+        ui::endPopup();
+    }
+    chip("##scale", nullptr, scaleModeName(s.get<scene::UiCanvas>(canvas)->scaleMode), false,
+         "The canvas's scale mode (in its Inspector)");
+    if (chip("##snap", icons::kGrid, "Snap 8", snap, "Snap moves and resizes to 8 canvas units")) snap = !snap;
+    if (chip("##safe", icons::kFrame, "Safe area", safeArea, "Show where TVs and phones may cut the edges")) safeArea = !safeArea;
+    // Add an element under the selected one (or the canvas).
+    const EntityId parent = s.exists(ctx.selected) && scene::canvasOf(s, ctx.selected) == canvas ? ctx.selected : canvas;
+    using C = EditorCommands::Create;
+    for (const auto& [label, what, icon] : {std::tuple{"Panel", C::UiPanel, icons::kSquare}, std::tuple{"Image", C::UiImage, icons::kImage},
+                                           std::tuple{"Text", C::UiText, icons::kType}}) {
+        const std::string id = std::string("##add") + label;
+        if (chip(id.c_str(), icon, label, false, "Add under the selected element")) ctx.commands->create(what, parent);
+    }
+    // Zoom, right-aligned.
+    const float right = ImGui::GetWindowPos().x + ImGui::GetWindowSize().x - 10.0f;
+    const std::string zoom = std::format("{:.0f}%", m_shown * ImGui::GetIO().DisplayFramebufferScale.x * 100.0f);
+    const float zw = ui::textSize(fonts().medium, m.fontUi + 0.5f, zoom).x + 22.0f;
+    const float x0 = right - zw - 2.0f * (h + 6.0f) - 50.0f;
+    if (ImGui::GetCursorScreenPos().x < x0) {
+        ImGui::SetCursorScreenPos({x0, ImGui::GetCursorScreenPos().y});
+        if (chip("##fit", nullptr, "Fit", m_zoom == 0.0f, "Fit the canvas in the view")) m_zoom = 0.0f;
+        if (chip("##out", icons::kMinus, "", false, "Zoom out")) m_zoom = std::max(0.05f, m_shown / 1.25f);
+        chip("##zoom", nullptr, zoom, false, nullptr);
+        if (chip("##in", icons::kPlus, "", false, "Zoom in")) m_zoom = std::min(8.0f, m_shown * 1.25f);
+    }
+    ImGui::NewLine();
+}
+
+void UiDesignerPanel::canvasView(EditorContext& ctx, EntityId canvas, ImVec2 min, ImVec2 size) {
+    const ThemeColors& c = colors();
+    scene::Scene& s = *ctx.scene;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    if (size.x < 20.0f || size.y < 20.0f) return;
+    const float fb = ImGui::GetIO().DisplayFramebufferScale.x;
+    const float fit = std::min((size.x - 40.0f) / m_preview.x, (size.y - 40.0f) / m_preview.y);
+    m_shown = m_zoom > 0.0f ? m_zoom : std::max(0.02f, fit);
+    const ImVec2 shownSize{m_preview.x * m_shown, m_preview.y * m_shown};
+    m_origin = {IM_ROUND(min.x + (size.x - shownSize.x) * 0.5f), IM_ROUND(min.y + (size.y - shownSize.y) * 0.5f)};
+    const ImVec2 end{m_origin.x + shownSize.x, m_origin.y + shownSize.y};
+    (void)fb;
+
+    dl->PushClipRect(min, {min.x + size.x, min.y + size.y}, true);
+    if (const ImTextureID tex = ui::texture(ctx.uiTexture)) dl->AddImage(tex, m_origin, end);
+    dl->AddRect({m_origin.x - 1.0f, m_origin.y - 1.0f}, {end.x + 1.0f, end.y + 1.0f}, c.borderControl.u32());
+    if (safeArea) { // 5% in from each edge, dashed
+        const ImVec2 a{m_origin.x + shownSize.x * 0.05f, m_origin.y + shownSize.y * 0.05f};
+        const ImVec2 b{end.x - shownSize.x * 0.05f, end.y - shownSize.y * 0.05f};
+        const ImU32 col = c.textFaint.withAlpha(0.7f).u32();
+        for (float x = a.x; x < b.x; x += 12.0f) {
+            dl->AddLine({x, a.y}, {std::min(x + 6.0f, b.x), a.y}, col);
+            dl->AddLine({x, b.y}, {std::min(x + 6.0f, b.x), b.y}, col);
+        }
+        for (float y = a.y; y < b.y; y += 12.0f) {
+            dl->AddLine({a.x, y}, {a.x, std::min(y + 6.0f, b.y)}, col);
+            dl->AddLine({b.x, y}, {b.x, std::min(y + 6.0f, b.y)}, col);
+        }
+    }
+
+    // Elements, their outlines, the selection's handles.
+    const std::vector<EntityId> list = elements(ctx, canvas);
+    const auto screenRect = [&](EntityId e) {
+        const vec4 r = s.get<scene::UiRect>(e)->screenRect; // texture pixels
+        return std::pair{ImVec2{m_origin.x + r.x * m_shown, m_origin.y + r.y * m_shown},
+                         ImVec2{m_origin.x + (r.x + r.z) * m_shown, m_origin.y + (r.y + r.w) * m_shown}};
+    };
+    ImGui::SetCursorScreenPos(min);
+    ImGui::InvisibleButton("##designer", size);
+    const bool hovered = ImGui::IsItemHovered();
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    EntityId under = scene::kNoEntity;
+    for (const EntityId e : list) {
+        const auto [a, b] = screenRect(e);
+        if (mouse.x >= a.x && mouse.x < b.x && mouse.y >= a.y && mouse.y < b.y) under = e; // the last drawn wins
+    }
+    if (hovered)
+        for (const EntityId e : list) {
+            const auto [a, b] = screenRect(e);
+            dl->AddRect(a, b, e == under ? c.accent.withAlpha(0.7f).u32() : c.textFaint.withAlpha(0.35f).u32());
+        }
+    const EntityId primary = std::find(list.begin(), list.end(), ctx.selected) != list.end() ? ctx.selected : scene::kNoEntity;
+    for (const EntityId e : ctx.selectedEntities()) {
+        if (std::find(list.begin(), list.end(), e) == list.end()) continue;
+        const auto [a, b] = screenRect(e);
+        dl->AddRect({a.x - 0.5f, a.y - 0.5f}, {b.x + 0.5f, b.y + 0.5f}, c.accent.u32(), 0.0f, 1.5f);
+    }
+    int overHandle = -1;
+    if (primary != scene::kNoEntity) {
+        const auto [a, b] = screenRect(primary);
+        for (int h = 0; h < 8; ++h) {
+            const ImVec2 p = handleAt(h, a, b);
+            const ImVec2 lo{p.x - kHandle * 0.5f, p.y - kHandle * 0.5f}, hi{p.x + kHandle * 0.5f, p.y + kHandle * 0.5f};
+            dl->AddRectFilled(lo, hi, c.bgWindow.u32());
+            dl->AddRect(lo, hi, c.accent.u32(), 0.0f, 1.5f);
+            if (std::abs(mouse.x - p.x) <= kHandle && std::abs(mouse.y - p.y) <= kHandle) overHandle = h;
+        }
+        // The anchor point, a small diamond.
+        const scene::UiRect& r = *s.get<scene::UiRect>(primary);
+        if (r.anchorMin == r.anchorMax) {
+            const vec4 pr = scene::parentRect(s, primary);
+            const ImVec2 ap = toScreen({pr.x + pr.z * r.anchorMin.x, pr.y + pr.w * r.anchorMin.y});
+            dl->AddQuadFilled({ap.x, ap.y - 5}, {ap.x + 5, ap.y}, {ap.x, ap.y + 5}, {ap.x - 5, ap.y}, c.accentText.u32());
+        }
+    }
+    if (hovered && overHandle >= 0)
+        ImGui::SetMouseCursor(overHandle == 1 || overHandle == 5 ? ImGuiMouseCursor_ResizeNS
+                              : overHandle == 3 || overHandle == 7 ? ImGuiMouseCursor_ResizeEW
+                              : overHandle == 0 || overHandle == 4 ? ImGuiMouseCursor_ResizeNWSE
+                                                                   : ImGuiMouseCursor_ResizeNESW);
+    dl->PopClipRect();
+
+    // Mouse: select, move, resize.
+    if (ImGui::IsItemActivated()) {
+        m_dragStart = mouse;
+        m_grabs.clear();
+        m_drag = Drag::None;
+        if (overHandle >= 0 && primary != scene::kNoEntity) {
+            m_drag = Drag::Resize;
+            m_handle = overHandle;
+        } else if (under != scene::kNoEntity) {
+            if (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeySuper) ctx.toggleSelected(under);
+            else if (!ctx.isSelected(under)) ctx.selectOnly(under);
+            if (ctx.isSelected(under)) m_drag = Drag::Move;
+        } else {
+            ctx.selectOnly(canvas);
+        }
+        if (m_drag != Drag::None) {
+            // The primary first: snapping follows it.
+            std::vector<EntityId> grab = m_drag == Drag::Resize ? std::vector<EntityId>{primary} : ctx.selectedEntities();
+            std::stable_partition(grab.begin(), grab.end(), [&](EntityId e) { return e == ctx.selected; });
+            for (const EntityId e : grab)
+                if (const scene::UiRect* r = s.get<scene::UiRect>(e); r && std::find(list.begin(), list.end(), e) != list.end())
+                    m_grabs.push_back({s.guid(e), r->position, r->size, r->rect});
+        }
+    }
+    if (ImGui::IsItemActive() && m_drag != Drag::None && !m_grabs.empty()) drag(ctx);
+    if (!ImGui::IsItemActive()) m_drag = Drag::None;
+    // Keys: nudge.
+    if (ImGui::IsWindowFocused() && !ImGui::GetIO().WantTextInput && primary != scene::kNoEntity) {
+        const float step = ImGui::GetIO().KeyShift ? kSnap : 1.0f;
+        vec2 by{};
+        if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow)) by.x -= step;
+        if (ImGui::IsKeyPressed(ImGuiKey_RightArrow)) by.x += step;
+        if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) by.y -= step;
+        if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) by.y += step;
+        if (by.x != 0.0f || by.y != 0.0f) nudge(ctx, by);
+    }
+}
+
+void UiDesignerPanel::drag(EditorContext& ctx) {
+    scene::Scene& s = *ctx.scene;
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    const float unit = std::max(1e-4f, m_shown * m_canvasScale); // points per canvas unit
+    const vec2 d{(mouse.x - m_dragStart.x) / unit, (mouse.y - m_dragStart.y) / unit};
+    if (std::abs(mouse.x - m_dragStart.x) < 1.0f && std::abs(mouse.y - m_dragStart.y) < 1.0f) return;
+    const Grab& first = m_grabs.front();
+    if (m_drag == Drag::Move) {
+        // The primary's top-left snaps; the others move with it.
+        const vec2 by{snapTo(first.rect.x + d.x, snap) - first.rect.x, snapTo(first.rect.y + d.y, snap) - first.rect.y};
+        for (const Grab& g : m_grabs)
+            if (scene::UiRect* r = s.get<scene::UiRect>(s.find(g.element))) r->position = g.position + by;
+        ctx.commands->markEdit("Move UI Element");
+        return;
+    }
+    scene::UiRect* r = s.get<scene::UiRect>(s.find(first.element));
+    if (!r) return;
+    const bool fromCenter = ImGui::GetIO().KeyAlt;
+    const int h = m_handle;
+    const bool left = h == 0 || h == 6 || h == 7, right = h == 2 || h == 3 || h == 4;
+    const bool top = h == 0 || h == 1 || h == 2, bottom = h == 4 || h == 5 || h == 6;
+    vec2 pos = first.position, size = first.size;
+    for (int axis = 0; axis < 2; ++axis) {
+        const bool lo = axis == 0 ? left : top, hi = axis == 0 ? right : bottom;
+        if (!lo && !hi) continue;
+        const float start = axis == 0 ? first.rect.x : first.rect.y, extent = axis == 0 ? first.rect.z : first.rect.w;
+        const float p = r->pivot[axis];
+        float dsize = 0.0f, dpos = 0.0f;
+        if (hi) {
+            const float moved = snapTo(start + extent + d[axis], snap) - (start + extent);
+            dsize = fromCenter ? 2.0f * moved : moved;
+            dpos = fromCenter ? moved * (2.0f * p - 1.0f) : moved * p;
+        } else {
+            const float moved = snapTo(start + d[axis], snap) - start;
+            dsize = fromCenter ? -2.0f * moved : -moved;
+            dpos = fromCenter ? -moved * (2.0f * p - 1.0f) : moved * (1.0f - p);
+        }
+        if (extent + dsize < 1.0f) continue; // not inside out
+        size[axis] += dsize;
+        pos[axis] += dpos;
+    }
+    r->position = pos;
+    r->size = size;
+    ctx.commands->markEdit("Resize UI Element");
+}
+
+void UiDesignerPanel::nudge(EditorContext& ctx, vec2 by) {
+    scene::Scene& s = *ctx.scene;
+    for (const EntityId e : ctx.selectedEntities())
+        if (scene::UiRect* r = s.get<scene::UiRect>(e); r && !s.has<scene::UiCanvas>(e)) r->position += by;
+    ctx.commands->markEdit("Nudge UI Element");
+}
+
+void UiDesignerPanel::statusLine(EditorContext& ctx, ImVec2 min, float width) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const scene::Scene& s = *ctx.scene;
+    std::string what = "Click an element to select it";
+    if (s.exists(ctx.selected))
+        if (const scene::UiRect* r = s.get<scene::UiRect>(ctx.selected); r && !s.has<scene::UiCanvas>(ctx.selected)) {
+            const scene::AnchorPreset* preset = scene::matchingPreset(*r);
+            std::string from = preset ? std::string(preset->name) : std::string("its anchors");
+            std::transform(from.begin(), from.end(), from.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+            what = std::format("{} \xc2\xb7 {:.0f} \xc3\x97 {:.0f} at ({:.0f}, {:.0f}) from the {}", s.name(ctx.selected), r->rect.z,
+                               r->rect.w, r->position.x, r->position.y, from);
+        }
+    const float y = IM_ROUND(min.y + 6.0f);
+    ui::drawText(dl, fonts().regular, m.fontUi, {min.x + 14.0f, y}, c.textSecondary.u32(), what);
+    const char* hint = "Drag to move \xc2\xb7 handles resize \xc2\xb7 Alt: from the center \xc2\xb7 Arrows nudge 1 px, Shift 8 px";
+    const ImVec2 hs = ui::textSize(fonts().regular, m.fontUi, hint);
+    if (hs.x + ui::textSize(fonts().regular, m.fontUi, what).x + 60.0f < width)
+        ui::drawText(dl, fonts().regular, m.fontUi, {min.x + width - hs.x - 14.0f, y}, c.textMuted.u32(), hint);
+}
+
+} // namespace ayana::editor

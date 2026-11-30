@@ -2206,3 +2206,20 @@ editor limits what they cost.
   by its rect. New documents' roots are stretched over their parent, so a nested one fills where it's put.
 * **Where they come from:** Assets > New UI Document (in a `UI` folder of its own when made from a canvas), and
   the Hierarchy's "Save as UI Document" on a canvas, which is Create Prefab for canvases.
+
+## D-105 The UI Designer (2026-11-30, polish 3.5)
+
+* **A panel next to Scene and Game** (mockup 09), in the default layout and added to older saved layouts. It shows
+  one canvas, the selection's or else the scene's first, rendered at a chosen resolution (the canvas's own, or a
+  phone, a TV, portrait, 4:3, pixel art) over the game camera's view when the scene has a 2D camera. A UI document
+  opens in it with its canvas selected.
+* **Mouse and keys:** click selects the topmost element (Ctrl or Cmd adds); drag moves the selection; eight handles
+  resize (Alt: from the center); the arrow keys nudge by 1 canvas unit, with Shift by 8. Moves and resizes snap the
+  edge being dragged to 8 canvas units (a toolbar toggle). A drag is one undo step.
+* **Anchor presets** (Top Left … Stretch All) in the Inspector keep the element where it is: its position and size
+  are worked out again for the new anchors. The pivot moves to the anchor.
+* **Elements are added from the designer's toolbar** under the selected element. The mockup's Add Element panel and
+  UI Elements tree are left out: the toolbar and the Hierarchy do the same without another panel to dock, and
+  each control joins the toolbar when it's built.
+* **Layout runs twice a frame when both views are open**: the designer's at its size, then the game's last, so
+  scripts and headless runs read the game's rectangles.

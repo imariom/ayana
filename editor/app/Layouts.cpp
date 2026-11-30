@@ -136,7 +136,7 @@ const std::vector<std::string>& builtinLayoutNames() {
 Layout builtinLayout(const std::string& name) {
     Layout l;
     l.name = name;
-    auto viewport = [] { return leaf({"Scene", "Game"}, true); };
+    auto viewport = [] { return leaf({"Scene", "Game", "UiDesigner"}, true); };
     // The right column of the other presets: the Inspector, with the Assist panel behind it.
     const auto side = [] {
         auto n = leaf({"Inspector", "Assist"});

@@ -11,6 +11,7 @@
 #include "ayana/render/Font.h"
 
 #include <string>
+#include <span>
 #include <string_view>
 
 namespace ayana::render {
@@ -45,6 +46,8 @@ struct UiCanvas {
 
     AYANA_FIELD(Hidden, Transient)
     float scale = 1.0f; // screen pixels per canvas unit, as of the last layout
+    AYANA_FIELD(Hidden, Transient)
+    math::vec2 area{}; // the canvas's size in canvas units, as of the last layout
 };
 
 // Where an element is, relative to its parent's rectangle. Anchors and pivot are fractions of the parent (0, 0 =
@@ -129,8 +132,26 @@ struct UiText {
 // Lays out every canvas for a screen of `screen` pixels (writes UiRect::rect and screenRect, UiCanvas::scale) and,
 // when `out` is given, adds their quads to out->ui, canvases in order, elements in Hierarchy order. Textures and
 // fonts are optional: without them images draw as plain rectangles and text isn't drawn.
+// `only`: draw just this canvas (the UI Designer); all are laid out.
 void updateUi(Scene& scene, math::vec2 screen, render::RenderWorld* out = nullptr,
-              render::TextureCache* textures = nullptr, render::FontCache* fonts = nullptr);
+              render::TextureCache* textures = nullptr, render::FontCache* fonts = nullptr, EntityId only = EntityId{});
+
+// The root canvas an element belongs to (itself for one), or no entity.
+EntityId canvasOf(const Scene& scene, EntityId e);
+// The rectangle an element is laid out in (its parent's, in canvas units, as of the last layout).
+math::vec4 parentRect(const Scene& scene, EntityId e);
+// Changes the anchors and pivot without moving the element: position and size are worked out again so the
+// rectangle stays where it is inside `parent`.
+void setAnchors(UiRect& r, math::vec4 parent, math::vec2 anchorMin, math::vec2 anchorMax, math::vec2 pivot);
+
+// The anchor presets the Inspector and the designer offer.
+struct AnchorPreset {
+    const char* name;
+    math::vec2 min, max, pivot;
+};
+std::span<const AnchorPreset> anchorPresets();
+// The preset `r` matches (anchors only), or null.
+const AnchorPreset* matchingPreset(const UiRect& r);
 
 // A new UI document (D-104): one root with a UI Canvas, stretched over whatever holds it, so it works on its own
 // (a canvas) and inside another document (an element).

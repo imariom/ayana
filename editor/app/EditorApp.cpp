@@ -6,6 +6,7 @@
 #include "../panels/ConsolePanel.h"
 #include "../panels/HistoryPanel.h"
 #include "../panels/GamePanel.h"
+#include "../panels/UiDesignerPanel.h"
 #include "../panels/HierarchyPanel.h"
 #include "../panels/InspectorPanel.h"
 #include "../panels/SceneViewPanel.h"
@@ -98,6 +99,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-inspector") o.debugInspector = true;
         else if (a == "--debug-script-cards") o.debugScriptCards = true;
         else if (a == "--debug-fonts") o.debugFonts = true;
+        else if (a == "--debug-ui-designer") o.debugUiDesigner = true;
         else if (a == "--debug-lighting") o.debugLighting = o.start2D = true;
         else if (a == "--debug-assist") o.debugAssist = true;
         else if (a == "--debug-recovery") o.debugRecovery = next();
@@ -142,6 +144,8 @@ EditorApp::~EditorApp() {
     if (m_sceneView) m_sceneView->releaseTarget(m_ctx);
     if (m_gamePanel) m_gamePanel->releaseTarget(m_ctx);
     if (m_gameRendererReady) m_gameRenderer.shutdown();
+    if (m_uiDesigner) m_uiDesigner->releaseTarget(m_ctx);
+    if (m_uiRendererReady) m_uiRenderer.shutdown();
     if (m_modelThumbRendererReady) m_modelThumbRenderer.shutdown();
     for (auto& [path, thumb] : m_ctx.modelThumbnails)
         if (thumb.texture && m_device) m_device->destroy(thumb.texture);
@@ -327,6 +331,9 @@ bool EditorApp::init() {
     auto game = std::make_unique<GamePanel>();
     m_gamePanel = game.get();
     m_panels.push_back(std::move(game));
+    auto designer = std::make_unique<UiDesignerPanel>();
+    m_uiDesigner = designer.get();
+    m_panels.push_back(std::move(designer));
     m_panels.push_back(std::make_unique<InspectorPanel>());
     // FileSystem before Assets: ImGui orders a dock group's tabs by window creation (the Default layout, D-081).
     m_panels.push_back(std::make_unique<FileSystemPanel>());
@@ -817,6 +824,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugInspector) debugInspector(m_timer.frameIndex());
     if (m_options.debugScriptCards) debugScriptCards(m_timer.frameIndex());
     if (m_options.debugFonts) debugFonts(m_timer.frameIndex());
+    if (m_options.debugUiDesigner) debugUiDesigner(m_timer.frameIndex());
     if (m_options.debugLighting) debugLighting(m_timer.frameIndex());
     if (m_options.debugAssist) debugAssist(m_timer.frameIndex());
     if (!m_options.debugRecovery.empty()) debugRecovery(m_timer.frameIndex());
@@ -832,6 +840,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugAssets) debugAssets(m_timer.frameIndex());
     if (m_options.debugPlatformer) debugPlatformer(m_timer.frameIndex());
     m_ctx.gameVisible = false; // the Game panel sets it again if its tab is shown
+    m_ctx.uiVisible = false;   // and the UI Designer
     m_fontPicker.loadPendingFonts(); // fonts can't be added to ImGui mid-frame
     ImGui::NewFrame();
     if (m_showHub) drawHub();
@@ -969,6 +978,24 @@ void EditorApp::renderFrame() {
         }
         const rhi::TextureBarrier b[] = {
             {m_ctx.viewportTexture, rhi::ResourceState::RenderTarget, rhi::ResourceState::ShaderRead}};
+        cmd->barrier(b);
+    }
+
+    // The UI Designer's canvas (D-105): the game's camera view behind it, when there is one. Before the Game view,
+    // so the layout scripts see last is the game's.
+    if (m_ctx.uiVisible && m_ctx.uiTexture && m_scene.exists(m_ctx.uiCanvas)) {
+        if (!m_uiRendererReady) m_uiRendererReady = m_uiRenderer.init(*m_device, rhi::Format::BGRA8Unorm);
+        render::Camera2D cam2;
+        const bool hasCamera = m_scene.mainCamera2D(cam2, static_cast<float>(m_ctx.uiHeight));
+        m_scene.buildRenderWorld(m_uiWorld, m_assets.isOpen() ? &m_textures : nullptr, m_assets.isOpen() ? &m_models : nullptr);
+        if (!hasCamera) m_uiWorld.clear(); // a UI document alone, or a 3D scene: the canvas on a plain background
+        m_uiWorld.drawGrid = false;
+        m_uiWorld.time = static_cast<f32>(m_timer.totalSeconds());
+        m_uiWorld.clearColor = hasCamera ? math::vec3{0.030f, 0.040f, 0.075f} : math::vec3{0.045f, 0.045f, 0.055f};
+        scene::updateUi(m_scene, {static_cast<float>(m_ctx.uiWidth), static_cast<float>(m_ctx.uiHeight)}, &m_uiWorld,
+                        m_assets.isOpen() ? &m_textures : nullptr, m_assets.isOpen() ? &m_fonts : nullptr, m_ctx.uiCanvas);
+        if (m_uiRendererReady) m_uiRenderer.render2D(*cmd, m_uiWorld, cam2, m_ctx.uiTexture, m_ctx.uiWidth, m_ctx.uiHeight, 1.0f);
+        const rhi::TextureBarrier b[] = {{m_ctx.uiTexture, rhi::ResourceState::RenderTarget, rhi::ResourceState::ShaderRead}};
         cmd->barrier(b);
     }
 
@@ -2119,6 +2146,10 @@ void EditorApp::drawDockSpace() {
         if (const ImGuiWindowSettings* inspector = ImGui::FindWindowSettingsByID(ImHashStr("###Inspector"));
             inspector && inspector->DockId)
             ImGui::DockBuilderDockWindow("###Assist", inspector->DockId);
+    // And the UI Designer (D-105), next to the Game view.
+    if (!ImGui::FindWindowByName("###UiDesigner") && !ImGui::FindWindowSettingsByID(ImHashStr("###UiDesigner")))
+        if (const ImGuiWindowSettings* game = ImGui::FindWindowSettingsByID(ImHashStr("###Game")); game && game->DockId)
+            ImGui::DockBuilderDockWindow("###UiDesigner", game->DockId);
     for (auto& p : m_panels) {
         if (!p->open) continue;
         if (p->begin()) {

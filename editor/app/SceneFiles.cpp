@@ -79,6 +79,12 @@ void EditorApp::openScene(const std::string& absolutePath) {
         }
         setScene(std::move(*s), absolutePath);
         log::info("Opened {}", sceneAssetPath().empty() ? absolutePath : sceneAssetPath());
+        // A UI document opens in the UI Designer, its canvas selected (D-105).
+        if (std::filesystem::path(absolutePath).extension() == ".ui") {
+            if (!m_scene.roots().empty()) m_ctx.selectOnly(m_scene.roots().front());
+            m_focusPanels = {"UiDesigner"};
+            m_focusFrames = 2;
+        }
     });
 }
 

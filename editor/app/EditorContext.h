@@ -144,6 +144,11 @@ struct EditorContext {
     math::vec2 gameViewSize{};  // points
     bool gameVisible = false;   // reset every frame; set while the Game tab is shown
     bool gameHasCamera = false;
+    // The UI Designer (D-105): the canvas it shows, rendered by EditorApp at `uiPreview` (pixels) into uiTexture.
+    rhi::TextureHandle uiTexture;
+    u32 uiWidth = 0, uiHeight = 0;
+    bool uiVisible = false; // reset every frame; set while the designer's tab is shown
+    scene::EntityId uiCanvas = scene::kNoEntity;
     bool flying = false;
     bool playing = false;   // Play mode: scene copied, physics running; Stop restores the copy
     bool paused = false;

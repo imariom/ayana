@@ -221,8 +221,65 @@ Scene makeUiDocument(std::string_view name) {
     return s;
 }
 
+EntityId canvasOf(const Scene& scene, EntityId e) {
+    EntityId found = kNoEntity;
+    for (EntityId at = e; at != kNoEntity; at = scene.parent(at)) {
+        if (scene.has<UiCanvas>(at)) found = at; // the outermost: a canvas inside UI is an element
+        else if (!scene.has<UiRect>(at)) break;
+    }
+    return found;
+}
+
+vec4 parentRect(const Scene& scene, EntityId e) {
+    const EntityId parent = scene.parent(e);
+    if (parent == kNoEntity) return {};
+    if (const UiRect* r = scene.get<UiRect>(parent); r && canvasOf(scene, parent) != parent) return r->rect;
+    if (const UiCanvas* c = scene.get<UiCanvas>(parent)) return {0.0f, 0.0f, c->area.x, c->area.y};
+    if (const UiRect* r = scene.get<UiRect>(parent)) return r->rect;
+    return {};
+}
+
+void setAnchors(UiRect& r, vec4 parent, vec2 anchorMin, vec2 anchorMax, vec2 pivot) {
+    const vec4 now = layoutRect(r, parent);
+    r.anchorMin = anchorMin;
+    r.anchorMax = anchorMax;
+    r.pivot = pivot;
+    for (int axis = 0; axis < 2; ++axis) {
+        const float origin = axis == 0 ? parent.x : parent.y, extent = axis == 0 ? parent.z : parent.w;
+        const float start = axis == 0 ? now.x : now.y, width = axis == 0 ? now.z : now.w;
+        const float a0 = origin + extent * anchorMin[axis], a1 = origin + extent * anchorMax[axis];
+        if (std::abs(anchorMax[axis] - anchorMin[axis]) > 1e-6f) {
+            r.size[axis] = width - (a1 - a0);
+            r.position[axis] = start + width * pivot[axis] - (a0 + (a1 - a0) * pivot[axis]);
+        } else {
+            r.size[axis] = width;
+            r.position[axis] = start + width * pivot[axis] - a0;
+        }
+    }
+}
+
+std::span<const AnchorPreset> anchorPresets() {
+    static constexpr AnchorPreset kPresets[] = {
+        {"Top Left", {0, 0}, {0, 0}, {0, 0}},          {"Top", {.5f, 0}, {.5f, 0}, {.5f, 0}},
+        {"Top Right", {1, 0}, {1, 0}, {1, 0}},         {"Left", {0, .5f}, {0, .5f}, {0, .5f}},
+        {"Center", {.5f, .5f}, {.5f, .5f}, {.5f, .5f}}, {"Right", {1, .5f}, {1, .5f}, {1, .5f}},
+        {"Bottom Left", {0, 1}, {0, 1}, {0, 1}},       {"Bottom", {.5f, 1}, {.5f, 1}, {.5f, 1}},
+        {"Bottom Right", {1, 1}, {1, 1}, {1, 1}},      {"Stretch Top", {0, 0}, {1, 0}, {.5f, 0}},
+        {"Stretch Middle", {0, .5f}, {1, .5f}, {.5f, .5f}}, {"Stretch Bottom", {0, 1}, {1, 1}, {.5f, 1}},
+        {"Stretch Left", {0, 0}, {0, 1}, {0, .5f}},    {"Stretch Center", {.5f, 0}, {.5f, 1}, {.5f, .5f}},
+        {"Stretch Right", {1, 0}, {1, 1}, {1, .5f}},   {"Stretch All", {0, 0}, {1, 1}, {.5f, .5f}},
+    };
+    return kPresets;
+}
+
+const AnchorPreset* matchingPreset(const UiRect& r) {
+    for (const AnchorPreset& p : anchorPresets())
+        if (p.min == r.anchorMin && p.max == r.anchorMax) return &p;
+    return nullptr;
+}
+
 void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::TextureCache* textures,
-              render::FontCache* fonts) {
+              render::FontCache* fonts, EntityId only) {
     if (screen.x <= 0.0f || screen.y <= 0.0f) return;
     // Each element's canvas: its rectangle in canvas units and the canvas's scale, parents first.
     struct Placed {
@@ -240,6 +297,7 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
         if (canvas && up == placed.end()) { // a root canvas (one inside a UI is just its parent's area)
             canvas->scale = canvasScale(*canvas, screen);
             const vec4 rect{0.0f, 0.0f, screen.x / canvas->scale, screen.y / canvas->scale};
+            canvas->area = {rect.z, rect.w};
             placed[e.bits()] = {rect, canvas->scale, e};
             if (UiRect* r = scene.get<UiRect>(e)) {
                 r->rect = rect;
@@ -247,7 +305,8 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
             }
             canvasIndex[e.bits()] = canvases.size();
             canvases.push_back({canvas->order, {}});
-            if (!canvas->enabled) canvases.back().first = INT32_MIN; // marked: drawn nowhere
+            // Marked: drawn nowhere (switched off, or not the one asked for).
+            if (!canvas->enabled || (only != kNoEntity && only != e)) canvases.back().first = INT32_MIN;
             continue;
         }
         UiRect* r = scene.get<UiRect>(e);

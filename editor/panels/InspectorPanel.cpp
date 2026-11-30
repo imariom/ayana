@@ -286,6 +286,24 @@ void InspectorPanel::draw(EditorContext& ctx) {
                     }
                 };
                 const FieldMarked live = [&](const reflect::FieldInfo& f) { return ctx.playing && ctx.editedLive(id, t->id, f.name); };
+                if (t->id == reflect::typeId<scene::UiRect>()) {
+                    // Anchor presets (D-105): the element stays where it is; its position and size are worked out again.
+                    auto& r = *static_cast<scene::UiRect*>(comp);
+                    const scene::AnchorPreset* now = scene::matchingPreset(r);
+                    propertyLabel("Anchor", "Where the element is pinned in its parent; Stretch follows the parent's size");
+                    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                    FieldStyle fs;
+                    if (ImGui::BeginCombo("##anchor", now ? now->name : "Custom")) {
+                        for (const scene::AnchorPreset& p : scene::anchorPresets())
+                            if (ImGui::Selectable(p.name, &p == now) && &p != now) {
+                                for (const scene::EntityId o : selectedNow.empty() ? std::vector<scene::EntityId>{id} : selectedNow)
+                                    if (scene::UiRect* other = scn.get<scene::UiRect>(o))
+                                        scene::setAnchors(*other, scene::parentRect(scn, o), p.min, p.max, p.pivot);
+                                ctx.commands->markEdit(std::string("Anchor ") + p.name);
+                            }
+                        ImGui::EndCombo();
+                    }
+                }
                 drawFields(ctx, *t, comp, t->id == reflect::typeId<scene::Collider2D>() ? colliderFieldVisible : nullptr,
                            changed, prefab ? overridden : FieldMarked{}, live);
                 if (ctx.playing) {

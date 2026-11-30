@@ -314,3 +314,20 @@ TEST_CASE("ui: documents are placed like prefabs, keep overrides, follow changes
     CHECK(near(again->get<UiRect>(quitAgain)->rect, {0, 80, 300, 60}));
     CHECK(near(again->get<UiRect>(again->find(again->guid(placed)))->rect, {0, 0, 1920, 1080}));
 }
+
+TEST_CASE("ui: anchor presets keep the element where it is") {
+    const vec4 parent{0, 0, 1000, 500};
+    UiRect r = rect({.5f, .5f}, {.5f, .5f}, {.5f, .5f}, {100, 50}, {200, 80});
+    const vec4 before = layoutRect(r, parent);
+    for (const AnchorPreset& p : anchorPresets()) {
+        setAnchors(r, parent, p.min, p.max, p.pivot);
+        CHECK_MESSAGE(near(layoutRect(r, parent), before), p.name);
+        CHECK(matchingPreset(r) == &p);
+    }
+    // Stretched across with the same rectangle, then the parent grows: it grows too.
+    setAnchors(r, parent, {0, 0}, {1, 1}, {.5f, .5f});
+    const vec4 wider = layoutRect(r, {0, 0, 1200, 500});
+    CHECK(wider.z == doctest::Approx(before.z + 200));
+    r.anchorMin = {0.3f, 0.3f};
+    CHECK(matchingPreset(r) == nullptr);
+}
