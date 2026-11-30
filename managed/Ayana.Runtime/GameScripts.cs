@@ -196,7 +196,7 @@ public static unsafe class GameScripts
                 return -1;
             }
             if (Construct(type, entity) is not Behaviour script) return -1;
-            script.Attach(new Entity(entity));
+            script.Attach(new Entity(entity), handle);
             var fields = new Dictionary<string, FieldInfo>();
             foreach (FieldInfo f in Properties(type)) fields[f.Name] = f;
             foreach (string line in Utf8(overridesUtf8).Split('\n', StringSplitOptions.RemoveEmptyEntries))
@@ -369,6 +369,8 @@ public static unsafe class GameScripts
 
     static void IndexClasses()
     {
+        // What Entity.GetScript and friends hand out (Ayana.Engine/Scripts.cs).
+        ScriptObjects.Find = static handle => s_instances.TryGetValue(handle, out Instance? inst) ? inst.Script : null;
         s_classes.Clear();
         foreach (Type t in s_game!.GetTypes())
             if (t.IsClass && !t.IsAbstract && typeof(Behaviour).IsAssignableFrom(t))
@@ -399,8 +401,9 @@ public static unsafe class GameScripts
             s_context = context;
             s_game = game;
             IndexClasses();
-            // 4. Recreate and restore.
+            // 4. Recreate every script, then restore: a field may refer to another script.
             int kept = 0, dropped = 0;
+            var restored = new List<(Behaviour Script, Dictionary<string, object?> Fields)>();
             foreach (var (old, fields) in saved)
             {
                 string name = old.Script.GetType().Name;
@@ -415,15 +418,16 @@ public static unsafe class GameScripts
                     ++dropped;
                     continue;
                 }
-                script.Attach(new Entity(old.Entity));
-                Restore(script, fields);
+                script.Attach(new Entity(old.Entity), old.Handle);
                 s_instances.Add(old.Handle, new Instance
                 {
                     Handle = old.Handle, Script = script, Entity = old.Entity, Started = old.Started,
                     Enabled = old.Enabled, WasEnabled = old.WasEnabled,
                 });
+                restored.Add((script, fields));
                 ++kept;
             }
+            foreach (var (script, fields) in restored) Restore(script, fields);
             return Text($"reloaded {kept} {dropped}\n" + Describe());
         }
         catch (ReflectionTypeLoadException ex)
@@ -449,11 +453,18 @@ public static unsafe class GameScripts
                     yield return f;
     }
 
+    // A field that refers to a script is carried as that script's handle, and points at its new object.
+    readonly record struct ScriptReference(ulong Handle);
+
     static Dictionary<string, object?> Capture(Behaviour script)
     {
         var fields = new Dictionary<string, object?>();
         foreach (FieldInfo f in StateFields(script.GetType()))
-            if (Transferable(f.FieldType)) fields[f.Name] = f.GetValue(script);
+        {
+            object? value = f.GetValue(script);
+            if (value is Behaviour other) fields[f.Name] = new ScriptReference(other.Handle);
+            else if (Transferable(f.FieldType)) fields[f.Name] = value;
+        }
         return fields;
     }
 
@@ -470,7 +481,13 @@ public static unsafe class GameScripts
             if (!fields.TryGetValue(f.Name, out object? value)) continue; // a new field keeps its initializer
             try
             {
-                if (value == null)
+                if (value is ScriptReference reference)
+                {
+                    // Null if that script is gone, or no longer fits the field.
+                    Behaviour? target = ScriptObjects.Find(reference.Handle);
+                    f.SetValue(script, target != null && f.FieldType.IsInstanceOfType(target) ? target : null);
+                }
+                else if (value == null)
                 {
                     if (!f.FieldType.IsValueType) f.SetValue(script, null);
                 }

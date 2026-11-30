@@ -1,5 +1,5 @@
-// Gameplay scripts in C# (M3 step 8, D-057): a class deriving from Behaviour, attached to an object with a
-// C# Script component (Inspector > Add Component). Like a Lua script, it gets callbacks and reaches the engine
+// Gameplay scripts in C# (M3 step 8, D-057): a class deriving from Behaviour, added to an object as one of its
+// scripts (Inspector > Add Component > C# Script). Like a Lua script, it gets callbacks and reaches the engine
 // through its Entity (the generated API, Ayana.Engine.g.cs).
 //
 //     public class Spinner : Behaviour
@@ -24,7 +24,13 @@ public abstract class Behaviour
     /// struct.)</summary>
     public ref readonly Entity Entity => ref _entity;
 
-    internal void Attach(Entity entity) => _entity = entity;
+    internal ulong Handle { get; private set; } // how the engine names this script
+
+    internal void Attach(Entity entity, ulong handle)
+    {
+        _entity = entity;
+        Handle = handle;
+    }
 
     /// <summary>Each time the script turns on: it's enabled and its object is active. The first time, before
     /// OnStart.</summary>

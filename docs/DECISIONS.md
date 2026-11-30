@@ -2070,3 +2070,20 @@ editor limits what they cost.
 * **"Keep Values After Play"** on a card keeps the object's whole list, as it does for a component.
 * **Found while testing the cards:** the editor's checkbox didn't mark an edit, so an object's and a component's
   on / off boxes and boolean fields made no undo step of their own; they were folded into the next one. Fixed.
+
+## D-097 Scripts finding each other (2026-11-30, approved with the scripting design; polish 2.6)
+
+* **Each language finds its own scripts.** Lua gets a script's environment (its top-level variables and
+  functions); C# and C++ get the object, by class, base class or interface. Calls between languages aren't
+  included.
+* **Found means on the list.** A lookup also finds a script that hasn't been made yet (switched off, on an
+  inactive object, added this frame). It's made on the spot, switched off, and enabled and started in its turn.
+  The alternative, returning nothing, would make a pooled or not-yet-active object look as if it had no script.
+* **Adding** is immediate, as `spawn` is, with the same limits on nesting.
+* **Removing** disables at once; destroying waits until the current callbacks are done. A C++ script can
+  therefore remove itself without deleting the object whose code is running.
+* **The engine calls** (`entity_script_handle`, `entity_add_script`, `entity_remove_script`) are in the C ABI
+  only. What scripts call is hand-written per language, since each returns that language's own script object.
+* **C# hot reload** now carries fields that refer to a script: they point at its new object. Without this, a
+  `GetScript` result cached in `OnStart` (which a reload doesn't run again) would silently turn null. Collections
+  of scripts aren't carried. **C++** pointers can't be carried, so the guide says not to keep them.

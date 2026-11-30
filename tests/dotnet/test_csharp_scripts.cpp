@@ -433,6 +433,123 @@ public class Mark : Behaviour
     lua.shutdown();
 }
 
+TEST_CASE("C# scripts: scripts find, add and remove each other, and references follow a hot reload") {
+    LogCapture log;
+    scene::registerReflection();
+    const fs::path project = fs::path(AYANA_TEST_PROJECTS) / "CSharpFinding";
+    fs::remove_all(project);
+    const auto source = [](const char* version) {
+        return std::string(R"(using System.Collections.Generic;
+using Ayana;
+
+public static class Out { public static void Say(string what) => Engine.Print($"@ {what}"); }
+public interface IDamageable { int Damage(int amount); }
+public class Health : Behaviour, IDamageable
+{
+    public int Hp = 100;
+    public int Damage(int amount) => Hp -= amount;
+    public override void OnEnable() => Out.Say("health enable");
+    public override void OnStart() => Out.Say("health start");
+    public override void OnDisable() => Out.Say("health disable");
+    public override void OnDestroy() => Out.Say("health destroy");
+}
+public class Once : Behaviour
+{
+    public override void OnUpdate(float dt) => Out.Say($"once {Entity.RemoveScript(this)} {Entity.RemoveScript(this)}");
+    public override void OnDisable() => Out.Say("once disable");
+    public override void OnDestroy() => Out.Say("once destroy");
+}
+public class Bomb : Behaviour { public override void OnStart() => Entity.AddScript<Bomb>(); }
+public class Picky : Behaviour { public Picky() => throw new System.InvalidOperationException("no thanks"); }
+public class Keeper : Behaviour
+{
+    Health? health;            // cached in OnStart, which a hot reload doesn't run again
+    IDamageable? anything;
+    Behaviour? gone;
+    public override void OnStart()
+    {
+        Entity player = Scene.Find("Player")!.Value;
+        health = player.GetScript<Health>();
+        Out.Say($"found {health != null} {player.TryGetScript(out Health? same) && same == health}");
+        anything = player.GetScript<IDamageable>();
+        Out.Say($"damaged {anything!.Damage(30)} {player.GetScripts<Health>().Count} {player.GetScripts<Behaviour>().Count}");
+        Out.Say($"none {Entity.GetScript<Health>() == null} {Entity.TryGetScript(out Health? _)}");
+        Out.Say($"sleeper {Scene.Find("Sleeper")!.Value.GetScript<Health>()!.Damage(1)}");
+        Health added = Entity.AddScript<Health>()!;
+        Out.Say($"added {added == Entity.GetScript<Health>()}");
+        gone = added;
+        Out.Say($"removed {Entity.RemoveScript(added)} {Entity.GetScript<Health>() == null}");
+        Out.Say($"not mine {Entity.RemoveScript(health!)}");
+        Out.Say($"picky {Entity.AddScript<Picky>() == null}");
+    }
+    public override void OnUpdate(float dt) =>
+        Out.Say($")") + version + R"( {health?.Damage(1)} {anything?.Damage(1)} {gone != null} {health == Scene.Find("Player")!.Value.GetScript<Health>()}");
+}
+)";
+    };
+    const fs::path file = project / "Assets" / "Finding.cs";
+    write(file, source("v1"));
+    dotnet::BuildResult build = dotnet::buildGame(project, AYANA_MANAGED_DIR);
+    REQUIRE_MESSAGE(build.ok, build.output);
+    dotnet::Host host;
+    std::string error;
+    REQUIRE_MESSAGE(host.start(AYANA_MANAGED_DIR, error), error);
+    dotnet::CSharpScripts csharp(host);
+    REQUIRE_MESSAGE(csharp.loadGame(dotnet::gameAssembly(project), error), error);
+
+    scene::Scene s{"Main"};
+    const auto add = [&s](const char* name, std::initializer_list<const char*> classes, bool active = true) {
+        const scene::EntityId id = s.create(name);
+        s.info(id).active = active;
+        for (const char* c : classes) scene::addScript(s, id, scene::ScriptLanguage::CSharp, c);
+        return id;
+    };
+    const scene::EntityId keeper = add("Keeper", {"Keeper"});
+    const scene::EntityId player = add("Player", {"Health", "Health"});
+    scene::addScript(s, player, scene::ScriptLanguage::Lua, "Health");
+    const scene::EntityId sleeper = add("Sleeper", {"Health"}, false);
+
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, [](const std::string&) { return std::nullopt; });
+    REQUIRE_MESSAGE(csharp.attach(lua, error), error);
+    u64 seen = 0;
+    takeEvents(log.ring, seen);
+    lua.startScripts();
+    CHECK(takeEvents(log.ring, seen) ==
+          "health enable, health enable, found True True, damaged 70 2 2, none True False, sleeper 99, "
+          "health enable, health start, added True, health disable, removed True True, not mine False, "
+          "picky True, health start, health start, health destroy");
+    CHECK(s.get<scene::Scripts>(keeper)->entries.size() == 1); // the one that threw isn't left on the list
+    s.info(sleeper).active = true;
+    lua.update(0.1f);
+    CHECK(takeEvents(log.ring, seen) == "health enable, health start, v1 69 68 True True");
+
+    write(file, source("v2"));
+    build = dotnet::buildGame(project, AYANA_MANAGED_DIR);
+    REQUIRE_MESSAGE(build.ok, build.output);
+    dotnet::CSharpScripts::ReloadStats stats;
+    REQUIRE_MESSAGE(csharp.reloadGame(dotnet::gameAssembly(project), error, &stats), error);
+    takeEvents(log.ring, seen);
+    lua.update(0.1f);
+    // The references point at the new objects (their Hp came along); the one to a removed script is null.
+    CHECK(takeEvents(log.ring, seen) == "v2 67 66 False True");
+    CHECK(csharp.oldContextsAlive() == 0); // nothing holds on to the old code
+
+    const scene::EntityId once = add("Once", {"Once"});
+    s.remove<scene::Scripts>(keeper);
+    lua.update(0.1f);
+    CHECK(takeEvents(log.ring, seen) == "once disable, once True False, once destroy");
+    CHECK_FALSE(s.has<scene::Scripts>(once));
+    add("Bomb", {"Bomb"});
+    lua.update(0.1f);
+    int stopped = 0;
+    for (const LogEntry& e : log.entries())
+        stopped += e.message.find("add_script: stopped after 32 add_script calls") != std::string::npos;
+    CHECK(stopped >= 1);
+    csharp.detach();
+    lua.shutdown();
+}
+
 TEST_CASE("C# scripts: faults are reported, not fatal (async, constructors, threads, spawning, bad numbers)") {
     LogCapture log;
     scene::registerReflection();

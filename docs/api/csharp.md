@@ -86,6 +86,18 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `Remove(string component)` | `bool` | Removes a component of this type; true if there was one. Every object keeps its EntityInfo and Transform. |
 | `StopSound()` | `void` | Stops the object's Audio Source. |
 
+### Entity scripts
+
+C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-other)).
+
+| Method | Description |
+|---|---|
+| `T? GetScript<T>() where T : class` | The object's first C# script that is a T (its class, a base class or an interface), or null. Switched-off scripts count too. |
+| `bool TryGetScript<T>([NotNullWhen(true)] out T? script) where T : class` | Whether the object has a C# script that is a T; `script` is the first. |
+| `IReadOnlyList<T> GetScripts<T>() where T : class` | Every C# script on the object that is a T, in the order of its list. |
+| `T? AddScript<T>() where T : Behaviour` | Adds a T to the end of the object's scripts. It starts at once (on an inactive object: when the object is activated). Null if it couldn't be created. |
+| `bool RemoveScript(Behaviour script)` | Removes one of the object's C# scripts: OnDisable at once, OnDestroy after the current callbacks. True if the object had it. |
+
 ### Entity components
 
 Each component is a property of the same name, `null` when the object has none:

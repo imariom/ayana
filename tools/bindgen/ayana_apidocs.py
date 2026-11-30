@@ -3,8 +3,8 @@
 
 The generated part of the `Ayana` namespace (Entity, the components, Scene, Input, Physics, Game, Audio, Engine)
 comes from the same manifest and model as the bindings (ayana_bindgen.py), so the reference matches
-Ayana.Engine.g.cs. The hand-written part (Behaviour, [Expose], [Hide]) is read from its doc comments in
-managed/Ayana.Engine/Behaviour.cs.
+Ayana.Engine.g.cs. The hand-written part (Behaviour, [Expose], [Hide], and Entity's script methods) is read from the doc comments in
+managed/Ayana.Engine/Behaviour.cs and Scripts.cs beside it.
 
 Usage:
     ayana_apidocs.py --manifest build/<preset>/ayana-manifest.json --behaviour managed/Ayana.Engine/Behaviour.cs
@@ -111,6 +111,14 @@ def generate(model: Model, behaviour_source: str) -> str:
     for f in model.methods():
         sig = ", ".join(cs_param(model, p) for p in f["params"][1:])
         L.append(f"| `{pascal(model.script_name(f))}({sig})` | `{cs_ret(model, f)}` | {one_line(f['doc'])} |")
+    # Hand-written next to Behaviour.cs: finding, adding and removing scripts (D-097).
+    scripts = os.path.join(os.path.dirname(behaviour_source), "Scripts.cs")
+    L += ["", "### Entity scripts", "",
+          "C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-other)).", "",
+          "| Method | Description |", "|---|---|"]
+    for decl, summary in behaviour_members(scripts):
+        if "Entity" not in decl.split("(")[0].split():  # not the struct itself
+            L.append(f"| `{decl}` | {one_line(summary)} |")
     L += ["", "### Entity components", "",
           "Each component is a property of the same name, `null` when the object has none:",
           "`if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`", ""]

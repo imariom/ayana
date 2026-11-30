@@ -35,6 +35,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <typeinfo>
 #include <vector>
 
 #if defined(_WIN32)
@@ -50,6 +51,7 @@ class Behaviour {
 public:
     virtual ~Behaviour() = default;
     Entity entity; // the object this script is attached to
+    std::uint64_t scriptHandle = 0; // how the engine names it (set by the module loader)
 
     virtual void onEnable() {}                     // each time it turns on (enabled, on an active object)
     virtual void onStart() {}                      // once, the first time it's on, before its first update
@@ -120,6 +122,7 @@ struct ClassInfo {
     std::string name;
     std::function<std::unique_ptr<Behaviour>()> create;
     std::vector<Property> properties;
+    const std::type_info* type = nullptr;
 };
 
 // Every behaviour class the module registers (AYANA_BEHAVIOUR).
@@ -132,9 +135,58 @@ template <typename T>
 struct Registration {
     Registration(const char* name, std::initializer_list<Property> properties) {
         static_assert(std::is_base_of_v<Behaviour, T>, "AYANA_BEHAVIOUR: the class must derive from Behaviour");
-        classes().push_back({name, [] { return std::make_unique<T>(); }, std::vector<Property>(properties)});
+        classes().push_back(
+            {name, [] { return std::make_unique<T>(); }, std::vector<Property>(properties), &typeid(T)});
     }
 };
+
+// --- Scripts finding each other (D-097) -----------------------------------------------------------------------
+// C++ scripts find C++ scripts. The pointer is good until that script is removed or the module is rebuilt, so
+// ask again where you use it rather than keeping it: a hot reload doesn't run onStart again.
+
+namespace detail {
+// The script object with this handle (set by the module loader).
+inline Behaviour* (*scriptByHandle)(std::uint64_t handle) = nullptr;
+inline constexpr std::int32_t kCppScripts = 2; // scene::ScriptLanguage::Cpp
+} // namespace detail
+
+template <typename T>
+std::vector<T*> Entity::get_scripts() const {
+    std::vector<T*> out;
+    for (std::int32_t i = 0;; ++i) {
+        const auto handle = detail::api->entity_script_handle(detail::ctx, bits, detail::kCppScripts, i);
+        detail::check();
+        if (!handle) return out;
+        if (T* script = dynamic_cast<T*>(detail::scriptByHandle(static_cast<std::uint64_t>(handle))))
+            out.push_back(script);
+    }
+}
+
+template <typename T>
+T* Entity::get_script() const {
+    const std::vector<T*> found = get_scripts<T>();
+    return found.empty() ? nullptr : found.front();
+}
+
+template <typename T>
+T* Entity::add_script() const {
+    static_assert(std::is_base_of_v<Behaviour, T>, "add_script: the class must derive from Behaviour");
+    for (const ClassInfo& c : classes()) {
+        if (*c.type != typeid(T)) continue;
+        const auto handle = detail::api->entity_add_script(detail::ctx, bits, detail::kCppScripts,
+                                                          AyanaString{c.name.data(), c.name.size()});
+        detail::check();
+        return handle ? static_cast<T*>(detail::scriptByHandle(static_cast<std::uint64_t>(handle))) : nullptr;
+    }
+    throw ScriptError("add_script: the class isn't registered with AYANA_BEHAVIOUR");
+}
+
+inline bool Entity::remove_script(const Behaviour* script) const {
+    if (!script) return false;
+    const bool removed = detail::api->entity_remove_script(detail::ctx, bits, static_cast<std::int64_t>(script->scriptHandle));
+    detail::check();
+    return removed;
+}
 
 } // namespace ayana::module
 

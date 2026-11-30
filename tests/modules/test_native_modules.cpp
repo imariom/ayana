@@ -498,3 +498,118 @@ AYANA_BEHAVIOUR(Mark, AYANA_PROPERTY(Mark, tag), AYANA_STATE(Mark, count));
     CHECK(frame() == "lua");
     lua.shutdown();
 }
+
+TEST_CASE("C++ modules: scripts find, add and remove each other") {
+    LogCapture log;
+    scene::registerReflection();
+    const fs::path project = fs::path(AYANA_TEST_PROJECTS) / "CppFinding";
+    fs::remove_all(project);
+    write(project / "Source" / "CMakeLists.txt", kCMake);
+    write(project / "Source" / "Finding.cpp", R"(#include <ayana/module/Module.h>
+#include <string>
+using namespace ayana::module;
+
+static void say(const std::string& what) { engine::print("@ " + what); }
+
+struct Damageable {
+    virtual ~Damageable() = default;
+    virtual int damage(int amount) = 0;
+};
+struct Health : Behaviour, Damageable {
+    int hp = 100;
+    int damage(int amount) override { return hp -= amount; }
+    void onEnable() override { say("health enable"); }
+    void onStart() override { say("health start"); }
+    void onDisable() override { say("health disable"); }
+    void onDestroy() override { say("health destroy"); }
+};
+AYANA_BEHAVIOUR(Health, AYANA_PROPERTY(Health, hp));
+struct Unregistered : Behaviour {};
+struct Once : Behaviour {
+    int ran = 0;
+    void onUpdate(float) override {
+        const bool first = entity.remove_script(this);
+        const bool second = entity.remove_script(this);
+        ++ran; // the object is still alive: it goes once this call is over
+        say("once " + std::to_string(first) + " " + std::to_string(second) + " " + std::to_string(ran));
+    }
+    void onDisable() override { say("once disable"); }
+    void onDestroy() override { say("once destroy"); }
+};
+AYANA_BEHAVIOUR(Once);
+struct Bomb : Behaviour {
+    void onStart() override { entity.add_script<Bomb>(); }
+};
+AYANA_BEHAVIOUR(Bomb);
+struct Finder : Behaviour {
+    void onStart() override {
+        const Entity player = *scene::find("Player");
+        Health* health = player.get_script<Health>();
+        say("found " + std::to_string(health != nullptr));
+        // By an interface the script implements, and every one of them.
+        say("damaged " + std::to_string(player.get_script<Damageable>()->damage(30)));
+        say("two " + std::to_string(player.get_scripts<Health>().size()) + " " +
+            std::to_string(player.get_scripts<Health>()[0] == health) + " first " + std::to_string(health->hp));
+        say("none " + std::to_string(entity.get_script<Health>() == nullptr));
+        // Switched off, on an inactive object: found all the same.
+        const Entity sleeper = *scene::find("Sleeper");
+        say("sleeper " + std::to_string(sleeper.get_script<Health>()->damage(1)));
+        Health* added = entity.add_script<Health>();
+        say("added " + std::to_string(added != nullptr && added == entity.get_script<Health>()));
+        say("removed " + std::to_string(entity.remove_script(added)) + " " +
+            std::to_string(entity.get_script<Health>() == nullptr));
+        say("not mine " + std::to_string(entity.remove_script(health)) + " " + std::to_string(entity.remove_script(nullptr)));
+        try {
+            entity.add_script<Unregistered>();
+        } catch (const ScriptError& e) {
+            say(e.what());
+        }
+    }
+};
+AYANA_BEHAVIOUR(Finder);
+)");
+    const scripting::BuildResult build = scripting::buildNativeModule(project);
+    REQUIRE_MESSAGE(build.ok, build.output);
+    scripting::NativeModule module;
+    std::string error;
+    REQUIRE_MESSAGE(module.load(project, error), error);
+
+    scene::Scene s{"Main"};
+    const auto add = [&s](const char* name, std::initializer_list<const char*> classes, bool active = true) {
+        const scene::EntityId id = s.create(name);
+        s.info(id).active = active;
+        for (const char* c : classes) scene::addScript(s, id, scene::ScriptLanguage::Cpp, c);
+        return id;
+    };
+    add("Finder", {"Finder"});
+    const scene::EntityId player = add("Player", {"Health", "Health"});
+    scene::addScript(s, player, scene::ScriptLanguage::Lua, "Health");
+    const scene::EntityId sleeper = add("Sleeper", {"Health"}, false);
+
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, [](const std::string&) { return std::nullopt; });
+    REQUIRE_MESSAGE(module.runtime().attach(lua, error), error);
+    u64 seen = 0;
+    takeEvents(log.ring, seen);
+    lua.startScripts();
+    CHECK(takeEvents(log.ring, seen) ==
+          "health enable, health enable, found 1, damaged 70, two 2 1 first 70, none 1, sleeper 99, "
+          "health enable, health start, added 1, health disable, removed 1 1, not mine 0 0, "
+          "add_script: the class isn't registered with AYANA_BEHAVIOUR, health start, health start, health destroy");
+    s.info(sleeper).active = true;
+    lua.update(0.1f);
+    CHECK(takeEvents(log.ring, seen) == "health enable, health start");
+
+    const scene::EntityId once = add("Once", {"Once"});
+    lua.update(0.1f);
+    CHECK(takeEvents(log.ring, seen) == "once disable, once 1 0 1, once destroy");
+    CHECK_FALSE(s.has<scene::Scripts>(once));
+    lua.update(0.1f);
+    CHECK(takeEvents(log.ring, seen).empty());
+
+    add("Bomb", {"Bomb"});
+    lua.update(0.1f);
+    CHECK(log.count("add_script: stopped after 32 add_script calls inside one another") >= 1);
+    module.runtime().detach();
+    lua.shutdown();
+}

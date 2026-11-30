@@ -234,6 +234,32 @@ void entity_destroy(Context& ctx, EntityId e) {
     if (alive(ctx, e) && ctx.host) ctx.host->destroy(e);
 }
 
+namespace {
+std::optional<scene::ScriptLanguage> scriptLanguage(Context& ctx, i32 language) {
+    if (language < 0 || language > static_cast<i32>(scene::ScriptLanguage::Cpp)) {
+        ctx.fail("unknown script language");
+        return std::nullopt;
+    }
+    return static_cast<scene::ScriptLanguage>(language);
+}
+} // namespace
+
+i64 entity_script_handle(Context& ctx, EntityId e, i32 language, i32 index) {
+    const auto l = scriptLanguage(ctx, language);
+    if (!l || !alive(ctx, e) || !ctx.host || index < 0) return 0;
+    return static_cast<i64>(ctx.host->scriptHandle(e, *l, index));
+}
+
+i64 entity_add_script(Context& ctx, EntityId e, i32 language, std::string_view source) {
+    const auto l = scriptLanguage(ctx, language);
+    if (!l || !alive(ctx, e) || !ctx.host) return 0;
+    return static_cast<i64>(ctx.host->addScript(e, *l, source));
+}
+
+bool entity_remove_script(Context& ctx, EntityId e, i64 script) {
+    return alive(ctx, e) && ctx.host && ctx.host->removeScript(e, static_cast<u64>(script));
+}
+
 void entity_emit(Context& ctx, EntityId e, i32 count) {
     if (!alive(ctx, e)) return;
     if (!ctx.scene->has<scene::ParticleEmitter2D>(e))

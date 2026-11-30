@@ -626,6 +626,13 @@ def gen_luau(model: Model) -> str:
         params = ["self"] + [luau_param(model, p) for p in f["params"][1:]]
         ret = "any" if f["attributes"].get("CustomLua") else luau_type(model, f["returns"])
         L.append(f"    function {model.script_name(f)}({', '.join(params)}): {ret}")
+    # Hand-written in ScriptSystem.cpp (D-097): a script is its top-level variables and functions.
+    L += ["    --- The object's first Lua script of this name (\"health\" or its path), or nil.",
+          "    function script(self, name: string): any",
+          "    --- Adds a Lua script to the object and starts it; returns it.",
+          "    function add_script(self, path: string): any",
+          "    --- Removes one of the object's Lua scripts (the script, or its name). True if it had it.",
+          "    function remove_script(self, script: any): boolean"]
     L.append("    -- Components (nil when the object has none)")
     for t in model.components():
         L.append(f"    {t['name']}: {t['name']}?")
@@ -1067,7 +1074,7 @@ def gen_cpp_module(model: Model) -> str:
          "using Vec2 = AyanaVec2;", "using Vec3 = AyanaVec3;", "using Vec4 = AyanaVec4;", "using Quat = AyanaQuat;", ""]
     for s in model.structs_used():
         L.append(f"using {s['name']} = Ayana{s['name']};")
-    L += ["", "struct Entity;", "inline std::vector<Entity> toVector(AyanaEntityList list);", ""]
+    L += ["", "struct Entity;", "class Behaviour; // Module.h", "inline std::vector<Entity> toVector(AyanaEntityList list);", ""]
     for t in model.components():
         L.append(f"struct {t['name']};")
     L += ["", "// An object in the scene.", "struct Entity {", "    AyanaEntity bits = AYANA_NULL_ENTITY;",
@@ -1096,6 +1103,15 @@ def gen_cpp_module(model: Model) -> str:
         L.append(f"    {ret} {model.script_name(f)}({sig}) const {{")
         L += ["        " + x for x in cpp_body(model, f, True)]
         L.append("    }")
+    # Scripts finding each other (D-097): defined in Module.h, which knows the module's scripts.
+    L += ["    /// The object's first C++ script that is a T, or null. Don't keep the pointer: ask again when needed.",
+          "    template <typename T> T* get_script() const;",
+          "    /// Every C++ script on the object that is a T, in the list's order.",
+          "    template <typename T> std::vector<T*> get_scripts() const;",
+          "    /// Adds a T (registered with AYANA_BEHAVIOUR) to the object and starts it.",
+          "    template <typename T> T* add_script() const;",
+          "    /// Removes one of the object's C++ scripts. True if it had it.",
+          "    bool remove_script(const Behaviour* script) const;"]
     for t in model.components():
         L.append(f"    std::optional<{t['name']}> get{t['name']}() const;")
     L += ["};", "", "inline std::vector<Entity> toVector(AyanaEntityList list) {",

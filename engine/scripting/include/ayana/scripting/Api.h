@@ -21,6 +21,7 @@
 #include "ayana/math/Math.h"
 #include "ayana/platform/Input.h"
 #include "ayana/reflect/Annotations.h"
+#include "ayana/scene/Components.h"
 #include "ayana/scene/Scene.h"
 
 #include <optional>
@@ -55,6 +56,10 @@ public:
     virtual void playSound(EntityId e) = 0; // the entity's Audio Source
     virtual void stopSound(EntityId e) = 0;
     virtual void restart() = 0;             // after the current update
+    // Scripts (D-097), by handle; 0 is no script.
+    virtual u64 scriptHandle(EntityId e, scene::ScriptLanguage language, i32 index) = 0;
+    virtual u64 addScript(EntityId e, scene::ScriptLanguage language, std::string_view source) = 0;
+    virtual bool removeScript(EntityId e, u64 handle) = 0;
 };
 
 // What the API functions act on. ScriptSystem owns one per VM.
@@ -204,6 +209,23 @@ bool entity_add(Context& ctx, EntityId e, std::string_view component);
 /// Removes a component of this type; true if there was one. Every object keeps its EntityInfo and Transform.
 AYANA_FUNCTION(Group = Entity, Method = remove)
 bool entity_remove(Context& ctx, EntityId e, std::string_view component);
+
+// --- Entity: scripts ---------------------------------------------------------------------------------------
+// What GetScript, AddScript and RemoveScript are built on in C# (Ayana.Engine/Scripts.cs) and C++ modules
+// (Module.h); Lua's script(), add_script() and remove_script() are in ScriptSystem.cpp. Neither a Method nor a
+// Property, and NoLua: they are in the C ABI only, not in any script API. `language` is a scene::ScriptLanguage.
+
+/// The handle of the object's index-th script of a language, in the list's order; 0 past the last one.
+AYANA_FUNCTION(Group = Entity, NoLua)
+i64 entity_script_handle(Context& ctx, EntityId e, i32 language, i32 index);
+
+/// Adds a script (a Lua path or a class name) to the object and starts it; 0 if it couldn't be made.
+AYANA_FUNCTION(Group = Entity, NoLua)
+i64 entity_add_script(Context& ctx, EntityId e, i32 language, std::string_view source);
+
+/// Removes the object's script with this handle. False if the object has no such script.
+AYANA_FUNCTION(Group = Entity, NoLua)
+bool entity_remove_script(Context& ctx, EntityId e, i64 script);
 
 // --- scene -------------------------------------------------------------------------------------------------
 

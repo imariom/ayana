@@ -85,6 +85,10 @@ unsigned char* text(const std::string& s) {
 AYANA_MODULE_EXPORT int ayana_initialize(const AyanaApi* api, AyanaContext* context) {
     if (!api || api->version != AYANA_API_VERSION || api->size < sizeof(AyanaApi)) return -1;
     bind(api, context);
+    detail::scriptByHandle = [](std::uint64_t handle) -> Behaviour* {
+        const int i = indexOf(handle);
+        return i >= 0 ? instances()[static_cast<size_t>(i)].script.get() : nullptr;
+    };
     // Engine errors (a missing component, a destroyed object) become exceptions: the script pauses, like C#.
     detail::onError = [](std::string_view message) { throw ScriptError(std::string(message)); };
     return 0;
@@ -116,6 +120,7 @@ AYANA_MODULE_EXPORT int ayana_create(uint64_t handle, uint64_t entity, const cha
     Instance inst;
     inst.script = c->create();
     inst.script->entity = Entity{entity};
+    inst.script->scriptHandle = handle;
     inst.className = c->name;
     inst.handle = handle;
     inst.entity = entity;
@@ -267,6 +272,7 @@ AYANA_MODULE_EXPORT int ayana_restore_state(const char* state, int* dropped) {
             Instance inst;
             inst.script = cls->create();
             inst.script->entity = Entity{entity};
+            inst.script->scriptHandle = handle;
             inst.className = cls->name;
             inst.handle = handle;
             inst.entity = entity;

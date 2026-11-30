@@ -48,6 +48,7 @@ struct Instance {
     usize order = 0;            // where it runs: its place as of the last sync
     bool created = false;       // false: the backend couldn't make it
     bool on = false;            // enabled on an active object: on_enable ran (D-094)
+    bool removed = false;       // taken off its list by a script: destroyed at the end of the phase
     bool leaving = false;       // being destroyed
     bool gone = false;          // destroyed: dropped from the list at the next chance
     // Lua
@@ -395,7 +396,11 @@ struct ScriptSystem::Impl final : api::Host {
         }
         nextOrder = order;
         for (const Wanted& w : wanted) { // an earlier one's constructor may have changed things
-            if (!scene->exists(w.entity) || find(w.entity, w.id)) continue;
+            if (!scene->exists(w.entity)) continue;
+            if (Instance* made = find(w.entity, w.id)) { // looked up by an earlier one: it keeps its place
+                made->order = w.order;
+                continue;
+            }
             const scene::Scripts* list = scene->get<scene::Scripts>(w.entity);
             const scene::ScriptEntry* entry = list ? scene::findScript(*list, w.id) : nullptr;
             if (entry && wants(w.entity, *entry)) createInstance(w.entity, *entry, w.order);
@@ -421,6 +426,95 @@ struct ScriptSystem::Impl final : api::Host {
             else
                 inst->backend->scriptPhysicsEvent(inst->handle, other, kind);
         }
+    }
+
+    // --- Scripts finding, adding and removing scripts (D-097) --------------------------
+
+    bool running = false; // from startScripts on: only a running game makes scripts
+
+    // The entry's script. One that doesn't exist yet (added this frame, switched off, on an inactive object)
+    // is made now, switched off: sync() enables and starts it when its turn comes.
+    Instance* ensure(EntityId e, const Guid& id) {
+        if (Instance* inst = find(e, id)) return inst;
+        if (!running || !scene->exists(e)) return nullptr;
+        const scene::Scripts* list = scene->get<scene::Scripts>(e);
+        const scene::ScriptEntry* entry = list ? scene::findScript(*list, id) : nullptr;
+        if (!entry || scene::scriptSource(*entry).empty() ||
+            (entry->language != scene::ScriptLanguage::Lua && !backendFor(entry->language)))
+            return nullptr;
+        const scene::ScriptEntry copy = *entry;
+        return &createInstance(e, copy, nextOrder++);
+    }
+
+    // A script others can use: it exists and isn't on its way out (a Lua file must have loaded).
+    static bool usable(const Instance* inst) {
+        return inst && !inst->gone && !inst->leaving && !inst->removed && inst->created &&
+               (!inst->isLua() || inst->loaded);
+    }
+
+    // The object's scripts of a language, in its list's order.
+    std::vector<Instance*> scriptsOf(EntityId e, scene::ScriptLanguage language) {
+        std::vector<Guid> ids;
+        if (const scene::Scripts* list = scene->get<scene::Scripts>(e))
+            for (const scene::ScriptEntry& entry : list->entries)
+                if (entry.language == language) ids.push_back(entry.id);
+        std::vector<Instance*> out;
+        for (const Guid& id : ids) // making one may change the list
+            if (Instance* inst = ensure(e, id); usable(inst)) out.push_back(inst);
+        return out;
+    }
+
+    u64 scriptHandle(EntityId e, scene::ScriptLanguage language, i32 index) override {
+        const std::vector<Instance*> found = scriptsOf(e, language);
+        return index >= 0 && static_cast<usize>(index) < found.size() ? found[static_cast<usize>(index)]->handle : 0;
+    }
+
+    // Like spawn, the new script is made, enabled and started at once.
+    u64 addScript(EntityId e, scene::ScriptLanguage language, std::string_view source) override {
+        if (source.empty()) {
+            ctx.fail("add_script: no script named");
+            return 0;
+        }
+        if (language == scene::ScriptLanguage::Lua && loader && !loader(std::string(source))) {
+            ctx.fail(std::format("add_script: script '{}' not found", source));
+            return 0;
+        }
+        if (!mayNest("add_script", "add_script calls", "Is a script adding a script that adds it again as soon as it starts?")) return 0;
+        const Nested nested(spawnDepth);
+        const Guid id = scene::addScript(*scene, e, language, std::string(source)).id;
+        Instance* inst = ensure(e, id);
+        if (!inst) return 0; // not running (the editor's Console): it's on the list for Play
+        if (!inst->created) { // no such class, or its constructor threw (reported)
+            drop(*inst);
+            scene::removeScript(*scene, e, id);
+            return 0;
+        }
+        if (usable(inst) && scene->isActiveInHierarchy(e)) {
+            setOn(*inst, true);
+            run({inst}, Backend::Phase::Start, 0.0f);
+        }
+        return usable(inst) ? inst->handle : 0;
+    }
+
+    std::vector<u64> pendingRemoval; // handles
+
+    // Off its list and switched off at once; on_destroy and the rest wait for the end of the phase, so a
+    // script may remove itself.
+    void remove(Instance& inst) {
+        inst.removed = true;
+        scene::removeScript(*scene, inst.entity, inst.id);
+        pendingRemoval.push_back(inst.handle);
+        setOn(inst, false);
+    }
+
+    bool removeScript(EntityId e, u64 handle) override {
+        for (Instance* inst : scriptsOn(e))
+            if (inst->handle == handle) {
+                if (inst->removed || inst->leaving) return false;
+                remove(*inst);
+                return true;
+            }
+        return false;
     }
 
     // --- Audio sources ---------------------------------------------------------------
@@ -456,23 +550,31 @@ struct ScriptSystem::Impl final : api::Host {
     int spawnDepth = 0;
     int nestedSpawns = 0; // spawns made while another spawn was starting scripts, this frame
 
+    // Counts one more spawn or add_script that may be nested in another; fails it (`what`, with `why`) past
+    // the limits.
+    bool mayNest(std::string_view what, std::string_view calls, std::string_view why) {
+        if (spawnDepth > 0) ++nestedSpawns;
+        if (spawnDepth < kMaxSpawnDepth && nestedSpawns <= kMaxNestedSpawnsPerFrame) return true;
+        ctx.fail(std::format("{}: stopped after {}. {}", what,
+                             spawnDepth >= kMaxSpawnDepth
+                                 ? std::format("{} {} inside one another", kMaxSpawnDepth, calls)
+                                 : std::format("{} {} from starting scripts in one frame", kMaxNestedSpawnsPerFrame,
+                                               calls),
+                             why));
+        return false;
+    }
+    struct Nested {
+        int& depth;
+        explicit Nested(int& d) : depth(d) { ++depth; }
+        ~Nested() { --depth; }
+    };
+
     EntityId spawnCopy(EntityId templ, std::optional<math::vec3> position) {
         if (!scene->exists(templ)) return kNoEntity;
-        if (spawnDepth > 0) ++nestedSpawns;
-        if (spawnDepth >= kMaxSpawnDepth || nestedSpawns > kMaxNestedSpawnsPerFrame) {
-            ctx.fail(std::format("spawn: stopped after {}. Is a script that spawns when it starts spawning an "
-                                 "object whose script spawns again?",
-                                 spawnDepth >= kMaxSpawnDepth
-                                     ? std::format("{} spawns inside one another", kMaxSpawnDepth)
-                                     : std::format("{} spawns from starting scripts in one frame",
-                                                   kMaxNestedSpawnsPerFrame)));
+        if (!mayNest("spawn", "spawns",
+                     "Is a script that spawns when it starts spawning an object whose script spawns again?"))
             return kNoEntity;
-        }
-        ++spawnDepth;
-        const struct Leave {
-            int& depth;
-            ~Leave() { --depth; }
-        } leave{spawnDepth};
+        const Nested nested(spawnDepth);
         const EntityId parent = scene->parent(templ);
         const std::string name = scene->name(templ);
         const EntityId root = scene->instantiate(scene->subtree(templ), parent);
@@ -521,7 +623,12 @@ struct ScriptSystem::Impl final : api::Host {
     void flushDestroyed() {
         if (flushing) return; // the outer call takes what its callbacks add
         flushing = true;
-        while (!pendingDestroy.empty()) {
+        while (!pendingDestroy.empty() || !pendingRemoval.empty()) {
+            std::vector<u64> removals;
+            removals.swap(pendingRemoval);
+            for (const u64 handle : removals)
+                for (Instance* inst : existing())
+                    if (inst->handle == handle) retire(*inst);
             std::vector<EntityId> ids;
             ids.swap(pendingDestroy);
             for (EntityId id : ids) {
@@ -828,11 +935,96 @@ int componentToString(lua_State* L) {
 // API properties and methods come from the generated bindings (LuaApi.g.cpp, D-054); components by name from the
 // registry (D-035).
 
+// --- Lua: scripts finding each other (D-097) ---------------------------------------------------------------
+
+// "Scripts/health.lua" is also "health".
+bool namesScript(std::string_view source, std::string_view name) {
+    if (source == name) return true;
+    std::string_view file = source.substr(source.find_last_of('/') + 1);
+    return file.substr(0, file.find_last_of('.')) == name;
+}
+
+// A script is, to another, its environment: its top-level variables and functions.
+void pushScript(lua_State* L, const Instance& inst) {
+    lua_rawcheckstack(inst.thread, 1);
+    lua_pushvalue(inst.thread, LUA_GLOBALSINDEX);
+    lua_xmove(inst.thread, L, 1);
+}
+
+// e:script(name): the object's first Lua script of that name, or nil.
+int entityScript(lua_State* L) {
+    Impl* m = Impl::from(L);
+    const EntityId e = Impl::checkEntity(L, 1);
+    const std::string name = luaL_checkstring(L, 2);
+    for (const Instance* inst : m->scriptsOf(e, scene::ScriptLanguage::Lua))
+        if (namesScript(inst->source, name)) {
+            pushScript(L, *inst);
+            return 1;
+        }
+    lua_pushnil(L);
+    return 1;
+}
+
+// e:add_script(path): adds and starts it; returns it (nil if it didn't load, or outside Play).
+int entityAddScript(lua_State* L) {
+    Impl* m = Impl::from(L);
+    const EntityId e = Impl::checkEntity(L, 1);
+    const std::string path = luaL_checkstring(L, 2);
+    const u64 handle = m->addScript(e, scene::ScriptLanguage::Lua, path);
+    lua::raise(L);
+    if (handle)
+        for (const Instance* inst : m->scriptsOn(e))
+            if (inst->handle == handle) {
+                pushScript(L, *inst);
+                return 1;
+            }
+    lua_pushnil(L);
+    return 1;
+}
+
+// e:remove_script(script or name): true if the object had it.
+int entityRemoveScript(lua_State* L) {
+    Impl* m = Impl::from(L);
+    const EntityId e = Impl::checkEntity(L, 1);
+    if (lua_istable(L, 2)) {
+        for (Instance* inst : m->scriptsOn(e)) {
+            if (!Impl::usable(inst) || !inst->isLua()) continue;
+            pushScript(L, *inst);
+            const bool same = lua_rawequal(L, 2, -1) != 0;
+            lua_pop(L, 1);
+            if (same) {
+                m->remove(*inst);
+                lua_pushboolean(L, 1);
+                return 1;
+            }
+        }
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const std::string name = luaL_checkstring(L, 2);
+    if (const scene::Scripts* list = m->scene->get<scene::Scripts>(e))
+        for (const scene::ScriptEntry& entry : list->entries) {
+            if (entry.language != scene::ScriptLanguage::Lua || !namesScript(entry.path, name)) continue;
+            if (Instance* inst = m->find(e, entry.id)) m->remove(*inst);
+            else scene::removeScript(*m->scene, e, Guid(entry.id)); // never made: only the list has it
+            lua_pushboolean(L, 1);
+            return 1;
+        }
+    lua_pushboolean(L, 0);
+    return 1;
+}
+
 int entityIndex(lua_State* L) {
     Impl* m = Impl::from(L);
     const EntityId e = Impl::checkEntity(L, 1);
     const char* key = luaL_checkstring(L, 2);
     if (lua::entityIndex(L, e, key)) return 1;
+    for (const luaL_Reg& r : {luaL_Reg{"script", entityScript}, luaL_Reg{"add_script", entityAddScript},
+                              luaL_Reg{"remove_script", entityRemoveScript}})
+        if (!std::strcmp(key, r.name)) {
+            lua_pushcfunction(L, r.func, r.name);
+            return 1;
+        }
     if (const reflect::TypeInfo* ct = scriptableComponent(key)) { // e.SpriteRenderer: the component or nil
         if (ct->component->has(m->scene->world(), e)) pushComponent(L, e, ct);
         else lua_pushnil(L);
@@ -1006,6 +1198,7 @@ void ScriptSystem::shutdown() {
 void ScriptSystem::startScripts() {
     if (!initialized()) return;
     m->startSources(m->scene->all());
+    m->running = true;
     m->syncScripts(); // every script is created and enabled before the first on_start
     const auto running = [this](Backend* backend) {
         usize n = 0;

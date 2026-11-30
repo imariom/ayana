@@ -22,6 +22,63 @@ included. Each one is a card at the bottom of the Inspector (D-096):
 Projects saved before this (one script per language) open unchanged, with their old run order (Lua, C#, C++),
 and are written in the new form when you next save.
 
+## Scripts finding each other
+
+A script can reach the others, on its own object or any other, and add or remove them (D-097). Each language
+finds **its own** scripts: Lua doesn't see C# scripts, nor the other way round. (Components, `game.state` and
+object tags work across languages.)
+
+**Lua.** Another script is its top-level variables and functions:
+
+```lua
+local health = other:script("health")      -- by name, or "Scripts/health.lua"; nil if it has none
+if health then
+    health.damage(10)                      -- its function (call it with a dot: it has no hidden self)
+    print(health.hp, health.properties.max)
+end
+
+local shield = self:add_script("Scripts/shield.lua")   -- starts at once, and is returned
+self:remove_script(shield)                             -- or by name: self:remove_script("shield")
+```
+
+**C#.** By class, base class or interface:
+
+```csharp
+Health? health = other.GetScript<Health>();            // the first, or null
+if (other.TryGetScript(out IDamageable? target)) target.Damage(10);
+foreach (Buff buff in Entity.GetScripts<Buff>()) { }   // all of them, in the list's order
+Shield? shield = Entity.AddScript<Shield>();           // starts at once
+if (shield != null) Entity.RemoveScript(shield);
+```
+
+A field that holds another script keeps working through a [hot reload](#c-scripts-m3): it points at the new
+object. Scripts inside a list, array or dictionary aren't carried over; look those up again.
+
+**C++** (`<ayana/module/Module.h>`):
+
+```cpp
+if (Health* health = other.get_script<Health>()) health->damage(10);
+std::vector<Buff*> buffs = entity.get_scripts<Buff>();
+Shield* shield = entity.add_script<Shield>();          // registered with AYANA_BEHAVIOUR
+entity.remove_script(shield);
+```
+
+**Don't keep a C++ script pointer.** It is only good until that script is removed or destroyed, or the module is
+rebuilt (a hot reload doesn't run `onStart` again). Call `get_script` where you use it.
+
+**The rules, in all three:**
+
+* A script is found as soon as it's on the object's list, even before its first update, switched off, or on an
+  inactive object. Such a script exists (its variables and functions work) but gets no callbacks until it's
+  switched on. In particular its `on_start` may not have run yet: set up what others read at the top of the file
+  or in the constructor, or in `on_enable`, not in `on_start`. (Every script is enabled before any starts.)
+* **Adding** a script during Play enables and starts it before the call returns (on an inactive object, when
+  the object is activated). A script that keeps adding itself is stopped with an error.
+* **Removing** a script disables it at once: it gets no more callbacks. `on_destroy` runs, and a C# or C++
+  object is released, when the current callbacks are done, so a script may remove itself.
+* Outside Play (the editor's Console), `add_script` and `remove_script` change the object's list and
+  `script()` returns nil.
+
 ## Lifecycle
 
 Each script on an object runs in its own environment: top-level variables and globals belong to it alone.
@@ -165,7 +222,8 @@ physics bodies. Type names: `Transform`, `SpriteRenderer`, `MeshRenderer`, `Tile
 `CameraComponent`, `RigidBody2D`, `Collider2D`, `AudioSource`, `Rotator`, `EntityInfo`,
 `Light2D`, `ParticleEmitter2D`.
 (Transform and EntityInfo can't be removed.) Scripts aren't components: finding, adding and removing them from
-code is coming next (polish step 2.6). `LuaScript`, `CSharpScript` and `NativeScript` are gone (D-096).
+code has [its own functions](#scripts-finding-each-other). `LuaScript`, `CSharpScript` and `NativeScript` are
+gone (D-096).
 
 ### 2D lights and particles
 
