@@ -340,7 +340,7 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
                 m_previewPath = a.path;
             }
         } else {
-            log::info("Opening {} assets in the editor arrives later in M1", assets::toString(a.type));
+            log::info("Ayana can't open {} files yet: {}", assets::toString(a.type), a.path);
         }
     };
 

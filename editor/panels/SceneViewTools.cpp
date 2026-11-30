@@ -773,7 +773,7 @@ void SceneViewPanel::handleDrop(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         } else if (a && a->type == assets::AssetType::Prefab) {
             ctx.commands->instantiatePrefab(path, scene::kNoEntity, at);
         } else if (a) {
-            log::info("Dropping {} assets into the scene arrives with their importers", assets::toString(a->type));
+            log::info("{} files can't be placed in a scene", assets::toString(a->type));
         }
     }
     ImGui::EndDragDropTarget();

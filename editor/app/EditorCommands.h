@@ -26,7 +26,9 @@ struct EditorContext;
 // commands); it stays one step while a widget or the viewport is held.
 class EditorCommands {
 public:
-    enum class Create { Empty, Cube, Sphere, Sprite, Tilemap, DirectionalLight, Camera, AudioSource };
+    enum class Create {
+        Empty, Cube, Sphere, Sprite, Tilemap, DirectionalLight, Camera, AudioSource, Light2D, ParticleEmitter
+    };
 
     explicit EditorCommands(EditorContext& ctx) : m_ctx(ctx) {}
 

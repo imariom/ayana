@@ -371,11 +371,11 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     if (pill("##projection", ctx.is2D() ? icons::kSquare : icons::kCuboid, ctx.is2D() ? "Orthographic" : "Perspective",
              true, false, "Projection"))
         ImGui::OpenPopup("##projectionMenu");
-    ImGui::SameLine(0.0f, 6.0f);
-    const bool litNow = ctx.is2D() ? ctx.sceneLighting2D : m_lit;
-    if (pill("##lit", icons::kSun, litNow ? "Lit" : "Unlit", true, false,
-             ctx.is2D() ? "2D lights and bloom" : "Shading"))
-        ImGui::OpenPopup("##litMenu");
+    if (ctx.is2D()) {
+        ImGui::SameLine(0.0f, 6.0f);
+        if (pill("##lit", icons::kSun, ctx.sceneLighting2D ? "Lit" : "Unlit", true, false, "2D lights and bloom"))
+            ImGui::OpenPopup("##litMenu");
+    }
     ImGui::SameLine(0.0f, 6.0f);
     if (pill("##show", icons::kEye, "Show", true, false, "What the view shows")) ImGui::OpenPopup("##showMenu");
 
@@ -421,14 +421,8 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         ui::endPopup();
     }
     if (ui::beginPopup("##litMenu")) {
-        if (ctx.is2D()) {
-            if (ui::menuItem("Lit", nullptr, ctx.sceneLighting2D)) ctx.sceneLighting2D = true;
-            if (ui::menuItem("Unlit (full brightness)", nullptr, !ctx.sceneLighting2D)) ctx.sceneLighting2D = false;
-        } else {
-            if (ui::menuItem("Lit", nullptr, m_lit)) m_lit = true;
-            ui::menuItem("Unlit", nullptr, false, false);
-            ui::menuItem("Wireframe", nullptr, false, false);
-        }
+        if (ui::menuItem("Lit", nullptr, ctx.sceneLighting2D)) ctx.sceneLighting2D = true;
+        if (ui::menuItem("Unlit (full brightness)", nullptr, !ctx.sceneLighting2D)) ctx.sceneLighting2D = false;
         ui::endPopup();
     }
     if (ui::beginPopup("##showMenu")) {

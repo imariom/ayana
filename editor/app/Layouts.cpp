@@ -127,55 +127,45 @@ using S = LayoutNode::Size;
 } // namespace
 
 const std::vector<std::string>& builtinLayoutNames() {
-    static const std::vector<std::string> names = {"Default", "2D", "Animation", "Scripting", "Profiling"};
+    static const std::vector<std::string> names = {"Default", "2D", "Scripting"};
     return names;
 }
 
-// Default (D-081): Hierarchy 236 full height · Inspector + History 314 full height · under the viewport a 216 strip
-// with FileSystem / Assets / Tile Palette (45%) and Console / Profiler (55%).
+// Default (D-081): the Hierarchy (236) and the Inspector (314, with History and Assist) run the full height; under
+// the viewport a 216 strip with FileSystem / Assets / Tile Palette (45%) and the Console (55%).
 Layout builtinLayout(const std::string& name) {
     Layout l;
     l.name = name;
-    auto viewport = [] { return leaf({"Scene", "Game", "Animation"}, true); };
+    auto viewport = [] { return leaf({"Scene", "Game"}, true); };
+    // The right column of the other presets: the Inspector, with the Assist panel behind it.
+    const auto side = [] {
+        auto n = leaf({"Inspector", "Assist"});
+        n->selected = "Inspector";
+        return n;
+    };
     std::unique_ptr<LayoutNode> root;
     if (name == "2D") {
         // Tile painting: the Tile Palette under the Hierarchy, Assets and Console below.
         auto left = split(ImGuiAxis_Y, S::Ratio, 0.48f, leaf({"Hierarchy"}), leaf({"TilePalette"}));
         auto top = split(ImGuiAxis_X, S::First, 280.0f, std::move(left), viewport());
-        auto bottom = split(ImGuiAxis_X, S::Ratio, 0.64f, leaf({"Assets", "FileSystem"}), leaf({"Console", "History", "Profiler"}));
+        auto bottom = split(ImGuiAxis_X, S::Ratio, 0.64f, leaf({"Assets", "FileSystem"}), leaf({"Console", "History"}));
         root = split(ImGuiAxis_X, S::Second, 320.0f, split(ImGuiAxis_Y, S::Second, 220.0f, std::move(top), std::move(bottom)),
-                     leaf({"Inspector"}));
-    } else if (name == "Animation") {
-        // A tall Animation timeline under the viewport.
-        auto top = split(ImGuiAxis_X, S::First, 260.0f, leaf({"Hierarchy"}), leaf({"Scene", "Game"}, true));
-        auto bottom = split(ImGuiAxis_X, S::Ratio, 0.72f, leaf({"Animation", "Assets", "FileSystem", "TilePalette"}),
-                            leaf({"Console", "History", "Profiler"}));
-        root = split(ImGuiAxis_X, S::Second, 320.0f, split(ImGuiAxis_Y, S::Second, 340.0f, std::move(top), std::move(bottom)),
-                     leaf({"Inspector"}));
+                     side());
     } else if (name == "Scripting") {
         // Assets (scripts) under the Hierarchy, a tall Console under the viewport.
         auto left = split(ImGuiAxis_Y, S::Ratio, 0.45f, leaf({"Hierarchy"}), leaf({"Assets", "FileSystem", "TilePalette"}));
-        auto center = split(ImGuiAxis_Y, S::Second, 320.0f, viewport(), leaf({"Console", "History", "Profiler"}));
+        auto center = split(ImGuiAxis_Y, S::Second, 320.0f, viewport(), leaf({"Console", "History"}));
         root = split(ImGuiAxis_X, S::Second, 320.0f, split(ImGuiAxis_X, S::First, 280.0f, std::move(left), std::move(center)),
-                     leaf({"Inspector"}));
-    } else if (name == "Profiling") {
-        // The Profiler across the bottom, wide.
-        auto top = split(ImGuiAxis_X, S::First, 260.0f, leaf({"Hierarchy"}), viewport());
-        auto bottom = split(ImGuiAxis_X, S::Ratio, 0.7f, leaf({"Profiler", "Assets", "FileSystem", "TilePalette"}), leaf({"Console", "History"}));
-        root = split(ImGuiAxis_X, S::Second, 320.0f, split(ImGuiAxis_Y, S::Second, 360.0f, std::move(top), std::move(bottom)),
-                     leaf({"Inspector"}));
+                     side());
     } else { // Default (mockup 01)
         l.name = "Default";
-        // The owner's layout (D-081): the Hierarchy and the Inspector run the full height on either side; under the
-        // viewport, the files (FileSystem first) next to the Console.
+        // The owner's layout (D-081): under the viewport, the files (FileSystem first) next to the Console.
         auto files = leaf({"FileSystem", "Assets", "TilePalette"});
         files->selected = "FileSystem";
-        auto console = leaf({"Console", "Profiler"});
-        console->selected = "Console";
-        auto inspector = leaf({"Inspector", "History"});
+        auto inspector = leaf({"Inspector", "History", "Assist"});
         inspector->selected = "Inspector";
         auto center = split(ImGuiAxis_Y, S::Second, 216.0f, viewport(),
-                            split(ImGuiAxis_X, S::Ratio, 0.45f, std::move(files), std::move(console)));
+                            split(ImGuiAxis_X, S::Ratio, 0.45f, std::move(files), leaf({"Console"})));
         root = split(ImGuiAxis_X, S::First, 236.0f, leaf({"Hierarchy"}),
                      split(ImGuiAxis_X, S::Second, 314.0f, std::move(center), std::move(inspector)));
     }

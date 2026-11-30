@@ -100,6 +100,8 @@ if(TARGET ayana-editor)
     add_executable(ayana_editor_tests
         editor/main.cpp
         editor/test_editor_commands.cpp
+        editor/test_assist.cpp
+        ${PROJECT_SOURCE_DIR}/editor/app/AssistMock.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/EditorCommands.cpp)
     target_include_directories(ayana_editor_tests PRIVATE ${PROJECT_SOURCE_DIR}/editor/app)
     target_link_libraries(ayana_editor_tests PRIVATE ayana::scene ayana::scripting ayana::assets ayana_imgui doctest::doctest)

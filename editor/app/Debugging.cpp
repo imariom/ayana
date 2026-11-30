@@ -507,3 +507,50 @@ void EditorApp::debugLighting(u64 frame) {
 }
 
 } // namespace ayana::editor
+
+#include "../panels/AssistPanel.h"
+
+namespace ayana::editor {
+
+// --debug-assist (D-091; --frames 200, with --screenshot to see the panel): the mock Assist panel answers two
+// requests, a proposal is accepted and another rejected, and the project is exactly as it was. Also creates a
+// Light 2D and a Particle Emitter 2D from the Create menu's commands, each one undo step.
+void EditorApp::debugAssist(u64 frame) {
+    static usize entities = 0, steps = 0;
+    const auto unchanged = [this] {
+        return m_scene.size() == entities && m_commands.undoCount() == steps && !m_commands.dirty();
+    };
+    if (frame == 10) {
+        entities = m_scene.size();
+        steps = m_commands.undoCount();
+        showPanel("Assist");
+    }
+    if (frame == 20) m_assistPanel->submit(assist::kExamplePrompts[0]);
+    if (frame == 100) {
+        log::info("assist: {} message(s), proposal {}", m_assistPanel->messageCount(), m_assistPanel->hasProposal(1));
+        m_assistPanel->decide(1, true);
+    }
+    if (frame == 105) log::info("assist: after Accept the project is unchanged {}", unchanged());
+    if (frame == 110) m_assistPanel->submit(assist::kExamplePrompts[1]);
+    if (frame == 190) {
+        m_assistPanel->decide(3, false);
+        log::info("assist: {} message(s), after Reject the project is unchanged {}", m_assistPanel->messageCount(),
+                  unchanged());
+    }
+    if (frame == 192) {
+        const scene::EntityId light = m_commands.create(EditorCommands::Create::Light2D);
+        log::info("create: '{}' has Light 2D {}", m_scene.name(light), m_scene.has<scene::Light2D>(light));
+    }
+    if (frame == 194) {
+        const scene::EntityId particles = m_commands.create(EditorCommands::Create::ParticleEmitter);
+        log::info("create: '{}' has Particle Emitter 2D {}", m_scene.name(particles),
+                  m_scene.has<scene::ParticleEmitter2D>(particles));
+    }
+    if (frame == 195) log::info("create: {} undo step(s) for the two", m_commands.undoCount() - steps);
+    if (frame == 196) m_commands.undo();
+    if (frame == 197) m_commands.undo();
+    if (frame == 199) log::info("create: after two undos, objects as before {}", m_scene.size() == entities);
+}
+
+} // namespace ayana::editor
+

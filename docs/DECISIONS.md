@@ -1957,3 +1957,20 @@ map.
 Like VS Code: the focused panel group's active tab has its 2px `brand` line along the bottom, not the top, and its
 title is `brand`. The icon keeps its own color. "Active" is unchanged from D-086: the focused group's selected tab,
 or the viewport's when nothing has focus; other groups' selected tabs stay neutral.
+
+## D-091 Only what works is shown; the Assist panel arrives as a mock (2026-11-30, the owner's decision)
+
+**Replaces D-026's "or is drawn disabled with a tooltip saying when it arrives":** every visible control works.
+Something is greyed out only when it can't be used right now. Hidden until built (each comes back with its
+feature; the list is in [milestones/polish-plan.md](milestones/polish-plan.md)): 21 menu items and the whole Build
+menu; the Animation and Profiler panels and their layout presets; the top bar's build and account buttons and the
+run target's menu (it's a label now); the Hub's Asset Store, Engine Versions and console-modules card; the 3D
+view's Lit menu. A saved layout naming a removed preset falls back to Default.
+
+* **Create** gained **2D Light** and **Particle Emitter 2D** (one undo step each; the emitter starts with visible
+  warm sparks).
+* **Assist is a mock.** Scripted replies and proposal cards to settle the design before M3-B. It calls nothing,
+  sends nothing and can't change the project: the panel gets no scene, asset or command access for that, and
+  Accept only changes the card. It says so on screen. This respects D-043 to D-046: editor-only, nothing silent.
+* **Fixed on the way:** only a hand-kept list of `--debug-*` flags counted as automated runs, so `--debug-live`
+  wrote to the user's recent projects. Now every `--debug-*` flag does.

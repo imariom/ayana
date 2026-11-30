@@ -122,7 +122,7 @@ those, `accent.text` is the accent mixed 35% toward white (dark themes) or 25% t
 **Brand violet, sparingly (D-086):** `brand` `#7C5CFF` (light `#6A4BE0`; the chosen accent when it isn't
 Neutral) is used only for: the logo (always violet), the active tab, meaning the focused panel group's (the
 viewport's when nothing is focused): a 2px line along its bottom and its title, not its icon (D-090), the 3D | 2D underline, checked checkboxes, the outline of the number field
-being edited, and the avatar. Selection, hover, menus, buttons and icons stay neutral.
+being edited, Assist's sparkle, and the Hub's profile circle. Selection, hover, menus, buttons and icons stay neutral.
 Inspector field labels use X `#FF6B6B`, Y `#5BE37D`, Z `#5AA9FF` (light: `#C2362F`, `#2FAE55`, `#2F7FD6`).
 
 ### Icon colors (filled, small, consistent meaning)
@@ -186,20 +186,24 @@ rounder than 6px.
 └ Status bar: ● Ready · Compiling shaders ▬▬ · Git · Memory · Version         ┘
 ```
 
-Default layout (D-081): Hierarchy 236px and Inspector + History 314px, both full height; under the viewport a
-216px strip with FileSystem / Assets / Tile Palette (≈ 45%, FileSystem selected) and Console / Profiler (≈ 55%).
+Default layout (D-081): Hierarchy 236px and Inspector + History + Assist 314px, both full height; under the
+viewport a 216px strip with FileSystem / Assets / Tile Palette (≈ 45%, FileSystem selected) and Console (≈ 55%).
+
+**Only what works is shown (D-091).** The editor has no greyed-out items for features that don't exist, no empty
+panels and no buttons that only explain what's coming. Something is greyed out only when it can't be used right
+now. Mockups show some controls that aren't built yet; they appear when their feature does.
 
 **Top bar** (mockups `docs/design/mockups/topbar`, "Compact top bar"). One 40px row on `bg.window` with a
 1px `border.panel` hairline below it; controls 28px tall, 12.5px text.
 - Left: the logo, the project / scene switcher (`Sandbox` 600 · ` / ` `text.faint` · `Main.scene`
   `text.secondary` · chevron) and the 3D | 2D segmented toggle.
 - Center (centered on the window), Visual Studio-like (D-082): flat 28px icon buttons in groups split by 18px
-  hairlines: [Save · Undo · Redo] │ [Play · Pause · Step] │ [run target ▾] │ [Build & Run]. Play is flat: a
+  hairlines: [Save · Undo · Redo] │ [Play · Pause · Step] │ run target. Play is flat: a
   filled `status.ok` triangle and "Play"; while playing a filled `status.error` square and "Stop". Pause shows
   `bg.selected` + `accent.text` while paused; Save, Undo and Redo are faint when unavailable (and in Play mode).
-  The run target is a flat dropdown (`status.ok` dot, label, chevron); Build & Run a hammer icon (Cmd/Ctrl B).
+  The run target is a label (`status.ok` dot and the machine Play runs on) until there is something to choose.
 - Right: search (Cmd/Ctrl K), the left / bottom / right panel toggles (Cmd/Ctrl 1–3; a hidden area's
-  icon is `text.faint`) and the avatar.
+  icon is `text.faint`).
 - **macOS (A):** the native traffic lights stay, vertically centered in the bar (close button centered
   20px from the left, 20px apart), with the logo 30px after them. The menus live in the system menu bar.
 - **Windows / Linux (B):** borderless window; the menus sit inline after the logo with a separator before
@@ -224,9 +228,10 @@ viewport is never capped, so spare space always goes to it.
 |---|---|---|
 | Hierarchy | 200 × 140 | 520 × unlimited |
 | Inspector | 310 × 200 | 600 × unlimited |
-| Scene, Game, Animation | 360 × 260 | unlimited |
+| Scene, Game | 360 × 260 | unlimited |
 | Assets | 340 × 150 | unlimited × 640 |
-| Console, Profiler | 300 × 150 | unlimited × 640 |
+| Console | 300 × 150 | unlimited × 640 |
+| Assist | 260 × 220 | unlimited |
 
 The window can't shrink below what the panels need, and never below 980 × 560.
 
@@ -319,6 +324,16 @@ grouped results (36px rows, 24px icon tile, matched letters bold), active row wi
 
 **Dialogs (Build & Platforms).** Radius 6, header 48px with title + close,
 footer 58px with actions right-aligned (text → secondary → primary).
+
+**Assist (mock, D-091).** A panel in the Inspector's group. First line: a `bg.badge` **PREVIEW** badge,
+"Scripted replies" in `text.muted` (tooltip: no service, nothing sent, project unchanged) and Clear. The
+conversation: the user's words in a `bg.selected` bubble at the right; Assist's replies as plain text after a
+`brand` sparkle, each scripted one captioned "Preview · scripted example". A proposal is a `bg.raised` card with
+a 1px `border.control`: "PROPOSAL", a title, one row per change (`status.ok` plus for additions, `status.info`
+for changes, a file icon for new files), any code in a `bg.input` mono block, then primary **Accept** and
+secondary **Reject**; after either, one line says what happened. Empty: a short explanation and example requests
+as full-width rows. While "thinking": three dots, still with Reduce motion. Last: the input, a send button, and
+"Nothing is sent. Your project isn't changed."
 
 ---
 

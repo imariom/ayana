@@ -17,6 +17,8 @@ EntityKind Scene::kind(EntityId id) const {
     if (has<MeshRenderer>(id)) return EntityKind::Mesh;
     if (has<SpriteRenderer>(id)) return EntityKind::Sprite;
     if (has<Tilemap>(id)) return EntityKind::Tilemap;
+    if (has<Light2D>(id)) return EntityKind::Light;
+    if (has<ParticleEmitter2D>(id)) return EntityKind::Particles;
     return EntityKind::Empty;
 }
 

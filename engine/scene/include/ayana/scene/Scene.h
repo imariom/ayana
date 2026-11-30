@@ -28,7 +28,7 @@ namespace ayana::scene {
 using EntityId = ecs::Entity;
 inline constexpr EntityId kNoEntity = ecs::kNullEntity;
 
-enum class EntityKind : u8 { Empty, Folder, Camera, Light, Mesh, Sprite, Tilemap };
+enum class EntityKind : u8 { Empty, Folder, Camera, Light, Mesh, Sprite, Tilemap, Particles };
 
 struct ParticleOrigin;
 

@@ -110,7 +110,8 @@ and renders through the scene's 2D game camera (else its perspective camera) str
 * `Layouts`: dock layouts as a small tree format, built-in presets, the user's saved layouts.
 * Panels (`editor/panels`): Hierarchy, Scene (+ `SceneViewTools.cpp`: picking, gizmos, the Rect tool, drops),
   Game, Inspector (+ `InspectorFields.cpp`: fields generated from reflection), Assets, Tile Palette, Console,
-  History; Animation and Profiler are placeholders (M4, M6).
+  History and Assist (a mock with scripted replies from `app/AssistMock`; it has no access to the scene or
+  the command stack, D-091).
 
 ## Scripting languages and the C ABI (M3)
 

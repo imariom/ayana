@@ -1,6 +1,7 @@
 #include "EditorApp.h"
 
 #include "../panels/AssetsPanel.h"
+#include "../panels/AssistPanel.h"
 #include "../panels/FileSystemPanel.h"
 #include "../panels/ConsolePanel.h"
 #include "../panels/HistoryPanel.h"
@@ -93,6 +94,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-tabs") o.debugTabs = true;
         else if (a == "--debug-inspector") o.debugInspector = true;
         else if (a == "--debug-lighting") o.debugLighting = o.start2D = true;
+        else if (a == "--debug-assist") o.debugAssist = true;
         else if (a == "--debug-hotreload") o.debugHotReload = true;
         else if (a == "--debug-cpp") o.debugCpp = true;
         else if (a == "--debug-cpp-hotreload") o.debugCppHotReload = true;
@@ -116,9 +118,10 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
     if (!o.screenshotPath.empty() && o.maxFrames == 0) o.maxFrames = 90;
     // Screenshots and scripted runs start from the default layout and never save the
     // user's settings: their clicks and output must not depend on (or change) them.
-    const bool scripted = o.debugFloating || o.debugClickSearch || o.debugPaint || o.debugDragSplitter ||
-                          o.debugDockSizes || o.debugPlay || o.debugEdit || o.debugPlatformer || o.debugAssets ||
-                          o.debugSceneIo || o.debugPrefab || o.debugPalette || o.debugConsole || o.debugReload || o.debugFileUndo || o.debugCSharp || o.debugDebugger || o.debugFileSystem || o.debugMenus || o.debugTabs || o.debugInspector || o.debugLighting || o.debugHotReload || o.debugCpp || o.debugCppHotReload || o.debugScriptsUi || !o.debugHubDir.empty() || o.debugLayouts || !o.debugChromePath.empty();
+    // Every --debug-* flag is a scripted run (a hand-kept list once missed one, which then wrote to the
+    // user's recent projects).
+    const bool scripted = std::any_of(argv + 1, argv + argc,
+                                      [](const char* arg) { return std::string_view(arg).starts_with("--debug-"); });
     if (!o.screenshotPath.empty() || scripted) o.defaultLayout = true;
     return o;
 }
@@ -308,8 +311,6 @@ bool EditorApp::init() {
     auto game = std::make_unique<GamePanel>();
     m_gamePanel = game.get();
     m_panels.push_back(std::move(game));
-    m_panels.push_back(std::make_unique<PlaceholderPanel>("Animation", "Animation", icons::kPlay, "M4",
-                                                         SizeLimits{{360.0f, 260.0f}, {FLT_MAX, FLT_MAX}}));
     m_panels.push_back(std::make_unique<InspectorPanel>());
     // FileSystem before Assets: ImGui orders a dock group's tabs by window creation (the Default layout, D-081).
     m_panels.push_back(std::make_unique<FileSystemPanel>());
@@ -318,8 +319,8 @@ bool EditorApp::init() {
     m_panels.push_back(std::make_unique<ConsolePanel>());
     m_consolePanel = static_cast<ConsolePanel*>(m_panels.back().get());
     m_panels.push_back(std::make_unique<HistoryPanel>());
-    m_panels.push_back(std::make_unique<PlaceholderPanel>("Profiler", "Profiler", icons::kActivity, "M6",
-                                                         SizeLimits{{300.0f, 150.0f}, {FLT_MAX, 640.0f}}));
+    m_panels.push_back(std::make_unique<AssistPanel>());
+    m_assistPanel = static_cast<AssistPanel*>(m_panels.back().get());
 
     // macOS: content under a transparent title bar + native menu bar (like VS Code).
     // Windows / Linux: borderless window; the top bar has the menus and window buttons.
@@ -636,6 +637,7 @@ std::string EditorApp::createScriptAsset(const std::string& base) {
 void EditorApp::loadSettings() {
     // Scripted runs (--default-layout, screenshots) use the defaults on every machine.
     m_currentLayout = m_prefs.layout;
+    if (!m_layoutStore.load(m_currentLayout)) m_currentLayout = "Default"; // e.g. a preset that's gone (D-091)
     m_systemDark = m_platform->systemPrefersDark();
     m_ctx.showGrid = m_prefs.showGrid;
     m_ctx.snapEnabled = m_prefs.snapEnabled;
@@ -785,6 +787,8 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugTabs) debugTabs(m_timer.frameIndex());
     if (m_options.debugInspector) debugInspector(m_timer.frameIndex());
     if (m_options.debugLighting) debugLighting(m_timer.frameIndex());
+    if (m_options.debugAssist) debugAssist(m_timer.frameIndex());
+    m_ctx.reduceMotion = m_prefs.reduceMotion;
     if (m_options.debugHotReload) debugHotReload(m_timer.frameIndex());
     if (m_options.debugCpp) debugCpp(m_timer.frameIndex());
     if (m_options.debugCppHotReload) debugCppHotReload(m_timer.frameIndex());
@@ -2018,7 +2022,7 @@ void EditorApp::drawDockSpace() {
             ImGui::DockBuilderSetNodePos(floating, {o.x + 420.0f, o.y + 240.0f});
             ImGui::DockBuilderSetNodeSize(floating, {420.0f, 320.0f});
             ImGui::DockBuilderDockWindow("###Assets", floating);
-            ImGui::DockBuilderDockWindow("###Profiler", floating);
+            ImGui::DockBuilderDockWindow("###Console", floating);
             ImGui::DockBuilderFinish(floating);
             const ImGuiID lone = ImGui::DockBuilderAddNode(0, ImGuiDockNodeFlags_None);
             ImGui::DockBuilderSetNodePos(lone, {o.x + 80.0f, o.y + 180.0f});
@@ -2070,6 +2074,12 @@ void EditorApp::drawDockSpace() {
     // Every panel's content draws with compact, VS Code-like metrics (D-076, D-079): smaller rows, inputs and
     // text; ImGui's own widgets follow through the font, frame padding and spacing pushed here. The dock chrome
     // (tabs, headers) and the top and status bars keep their own sizes.
+    // A layout saved before the Assist panel existed has no place for it: it joins the Inspector's tabs. This has
+    // to come from the saved settings, before the windows first exist.
+    if (!ImGui::FindWindowByName("###Assist") && !ImGui::FindWindowSettingsByID(ImHashStr("###Assist")))
+        if (const ImGuiWindowSettings* inspector = ImGui::FindWindowSettingsByID(ImHashStr("###Inspector"));
+            inspector && inspector->DockId)
+            ImGui::DockBuilderDockWindow("###Assist", inspector->DockId);
     for (auto& p : m_panels) {
         if (!p->open) continue;
         if (p->begin()) {

@@ -395,26 +395,23 @@ void EditorApp::drawHub() {
         };
         const Nav items[] = {{icons::kFolder, "Projects", 0, nullptr},
                              {icons::kLayoutGrid, "Templates", 1, nullptr},
-                             {icons::kGraduationCap, "Learn", -1, "Opens the documentation"},
-                             {icons::kShoppingBag, "Asset Store", -2, "Not available yet"},
-                             {icons::kCuboid, "Engine Versions", -2, "Not available yet: one engine version for now"}};
+                             {icons::kGraduationCap, "Learn", -1, "Opens the documentation"}};
         for (const Nav& n : items) {
             const ImVec2 p{o.x + 14.0f, y};
             const ImVec2 size{sideW - 28.0f, 38.0f};
             ImGui::SetCursorScreenPos(p);
             ImGui::PushID(n.label);
-            const bool disabled = n.page == -2;
-            const bool pressed = ImGui::InvisibleButton("##nav", size) && !disabled;
+            const bool pressed = ImGui::InvisibleButton("##nav", size);
             const bool hovered = ImGui::IsItemHovered();
             const bool active = n.page >= 0 && static_cast<int>(m_hub.page) == n.page;
             if (active) dl->AddRectFilled(p, {p.x + size.x, p.y + size.y}, c.bgSelected.u32(), m.radiusButton);
-            else if (hovered && !disabled) dl->AddRectFilled(p, {p.x + size.x, p.y + size.y}, c.bgHover.u32(), m.radiusButton);
-            const ImU32 col = disabled ? c.textFaint.u32() : active ? c.textOnSelected.u32() : c.textSecondary.u32();
+            else if (hovered) dl->AddRectFilled(p, {p.x + size.x, p.y + size.y}, c.bgHover.u32(), m.radiusButton);
+            const ImU32 col = active ? c.textOnSelected.u32() : c.textSecondary.u32();
             ui::drawIcon(dl, n.icon, {p.x + 22.0f, p.y + size.y * 0.5f}, 16.0f, col);
             ImFont* f = active ? fonts().semibold : fonts().regular;
             const ImVec2 ts = ui::textSize(f, 14.0f, n.label);
             ui::drawText(dl, f, 14.0f, {p.x + 44.0f, IM_ROUND(p.y + (size.y - ts.y) * 0.5f)},
-                         active ? c.textOnSelected.u32() : disabled ? c.textFaint.u32() : c.textPrimary.u32(), n.label);
+                         active ? c.textOnSelected.u32() : c.textPrimary.u32(), n.label);
             if (hovered && n.tip) ImGui::SetTooltip("%s", n.tip);
             if (pressed) {
                 if (n.page >= 0) m_hub.page = static_cast<HubState::Page>(n.page);
@@ -433,28 +430,6 @@ void EditorApp::drawHub() {
                 updateWindowTitle();
             }
         }
-
-        // Console modules card (platform names stay out of this repo: D-038).
-        const float cardH = 132.0f;
-        const ImVec2 cp{o.x + 14.0f, o.y + H - 72.0f - cardH - 14.0f};
-        const ImVec2 cq{o.x + sideW - 14.0f, cp.y + cardH};
-        dl->AddRectFilled(cp, cq, c.bgRaised.u32(), m.radiusPanel);
-        dl->AddRect(cp, cq, c.borderPanel.u32(), m.radiusPanel);
-        ui::drawIcon(dl, icons::kGamepad, {cp.x + 20.0f, cp.y + 24.0f}, 15.0f, c.textPrimary.u32());
-        ui::drawText(dl, fonts().semibold, 13.5f, {cp.x + 36.0f, cp.y + 15.0f}, c.textPrimary.u32(), "Console modules");
-        ImGui::SetCursorScreenPos({cp.x + 14.0f, cp.y + 40.0f});
-        ImGui::PushTextWrapPos(cq.x - 14.0f);
-        ImGui::PushStyleColor(ImGuiCol_Text, c.textSecondary.u32());
-        ImGui::PushFont(fonts().regular, 12.5f);
-        ImGui::TextWrapped("Console platforms come as separate modules that unlock after verifying your platform "
-                           "developer account.");
-        ImGui::PopFont();
-        ImGui::PopStyleColor();
-        ImGui::PopTextWrapPos();
-        ui::drawText(dl, fonts().semibold, 12.5f, {cp.x + 14.0f, cq.y - 26.0f}, c.textFaint.u32(), "Verify account");
-        ImGui::SetCursorScreenPos({cp.x + 14.0f, cq.y - 28.0f});
-        ImGui::InvisibleButton("##verify", {110.0f, 20.0f});
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Arrives with the console modules (M5)");
 
         // The local user.
         const float uy = o.y + H - 72.0f;

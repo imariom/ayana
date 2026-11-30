@@ -39,6 +39,8 @@ add_executable(ayana-editor
     app/Theme.cpp
     app/Widgets.cpp
     panels/AssetsPanel.cpp
+    panels/AssistPanel.cpp
+    app/AssistMock.cpp
     panels/FileSystemPanel.cpp
     panels/ConsolePanel.cpp
     panels/GamePanel.cpp

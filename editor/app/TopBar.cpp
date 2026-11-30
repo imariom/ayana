@@ -76,10 +76,10 @@ void EditorApp::drawTopBar() {
         left += 8.0f + ui::textSize(fonts().semibold, fs + 0.5f, m_ctx.projectName).x +
                 ui::textSize(fonts().regular, fs, sceneLabel).x + 28.0f + 4.0f;
         left += m.segmentWidth * 2.0f + 6.0f;
-        const float targetW = level >= 3 ? ctrlH : 30.0f + ui::textSize(fonts().regular, fs, target).x + 22.0f;
+        const float targetW = level >= 3 ? ctrlH : 24.0f + ui::textSize(fonts().regular, fs, target).x + 8.0f;
         const float playW = 34.0f + ui::textSize(fonts().regular, fs, "Stop").x;
         // [save undo redo] │ [▶ Play ❚❚ ▶|] │ [● target ▾] │ [⚒]  (D-082)
-        const float center = 3.0f * ctrlH + 4.0f + 17.0f + playW + 2.0f * (ctrlH + 2.0f) + 17.0f + targetW + 17.0f + ctrlH;
+        const float center = 3.0f * ctrlH + 4.0f + 17.0f + playW + 2.0f * (ctrlH + 2.0f) + 17.0f + targetW;
         const float search = level >= 3 ? ctrlH + 10.0f : (level >= 1 ? m.searchWidthCompact : m.searchWidth) + 12.0f;
         const float right = (m_customChrome ? 3.0f * m.windowButtonWidth : 0.0f) + 12.0f + m.avatarSize + 10.0f +
                             3.0f * ctrlH + 12.0f + search;
@@ -198,19 +198,6 @@ void EditorApp::drawTopBar() {
     }
     right -= 12.0f;
     {
-        const float r = m.avatarSize * 0.5f;
-        const ImVec2 ac{right - r, cy};
-        dl->AddCircleFilled(ac, r, c.brand.u32(), 32);
-        const ImVec2 is = ui::textSize(fonts().semibold, m.fontCaption - 0.5f, "AY");
-        ui::drawText(dl, fonts().semibold, m.fontCaption - 0.5f, {IM_ROUND(ac.x - is.x * 0.5f), IM_ROUND(ac.y - is.y * 0.5f)},
-                     c.onAccent.u32(), "AY");
-        ImGui::SetCursorScreenPos({ac.x - r, ac.y - r});
-        ImGui::InvisibleButton("##avatar", {r * 2.0f, r * 2.0f});
-        lastItem();
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("Account (sign-in arrives later)");
-        right = ac.x - r - 10.0f;
-    }
-    {
         // Panel toggles: left, bottom, right areas.
         static constexpr std::array<const char*, 3> toggleIcons = {icons::kPanelLeft, icons::kPanelBottom, icons::kPanelRight};
         const std::array<std::string, 3> tips = {
@@ -268,15 +255,15 @@ void EditorApp::drawTopBar() {
     const float rightStart = right;
 
     // --- Center, Visual Studio-like (D-082): flat icon groups split by hairlines:
-    //     [Save Undo Redo] │ [▶ Play  ❚❚  ▶|] │ [● target ▾] │ [⚒ Build & Run]
+    //     [Save Undo Redo] │ [▶ Play  ❚❚  ▶|] │ ● target
     {
         const float sq = ctrlH;
         const ImU32 green = c.statusOk.u32(), red = c.statusError.u32();
         const char* playLabel = m_ctx.playing ? "Stop" : "Play";
         const float playW = 34.0f + ui::textSize(fonts().regular, fs, "Stop").x; // fixed: Play and Stop the same width
-        const float targetW = narrow ? sq : 30.0f + ui::textSize(fonts().regular, fs, target).x + 22.0f;
+        const float targetW = narrow ? sq : 24.0f + ui::textSize(fonts().regular, fs, target).x + 8.0f;
         const float sepW = 17.0f;
-        const float groupW = 3.0f * sq + 4.0f + sepW + playW + 2.0f * (sq + 2.0f) + sepW + targetW + sepW + sq;
+        const float groupW = 3.0f * sq + 4.0f + sepW + playW + 2.0f * (sq + 2.0f) + sepW + targetW;
         // Centered on the window; if that collides, centered in the free space between the sides.
         float gx = o.x + (width - groupW) * 0.5f;
         if (gx < leftEnd + 16.0f || gx + groupW > rightStart - 16.0f)
@@ -339,30 +326,20 @@ void EditorApp::drawTopBar() {
         lastItem();
         cx += sq;
         separator();
-        // Run target: a flat dropdown.
+        // What Play runs on: this machine. A label, until there is something else to choose (D-091).
         {
             const ImVec2 p0{cx, ctrlY};
             ImGui::SetCursorScreenPos(p0);
-            if (ImGui::InvisibleButton("##target", {targetW, ctrlH})) ImGui::OpenPopup("##targetMenu");
-            const bool hovered = ImGui::IsItemHovered();
+            ImGui::Dummy({targetW, ctrlH});
             lastItem();
-            flatHover(p0, targetW, hovered);
-            if (narrow && hovered && !ui::anyPopupOpen()) ImGui::SetTooltip("Run target: %s", target.c_str());
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("Play runs on this computer: %s", target.c_str());
             const float dotX = narrow ? cx + sq * 0.5f : cx + 13.0f;
             dl->AddCircleFilled({dotX, cy}, 3.5f, c.statusOk.u32(), 16);
             if (!narrow) {
                 const ImVec2 ts = ui::textSize(fonts().regular, fs, target);
                 ui::drawText(dl, fonts().regular, fs, {cx + 24.0f, IM_ROUND(cy - ts.y * 0.5f)}, c.textPrimary.u32(), target);
-                ui::drawIcon(dl, icons::kChevronDown, {cx + targetW - 13.0f, cy}, 12.0f, c.textSecondary.u32());
             }
-            cx += targetW;
         }
-        separator();
-        ImGui::SetCursorScreenPos({cx, ctrlY});
-        const std::string buildTip = "Build & Run (" + shortcut(mac, "⌘B", "Ctrl+B") + ") arrives in M5";
-        if (barIconButton("##build", icons::kHammer, buildTip.c_str()))
-            log::info("Build & Run arrives with the packaging pipeline (M5)");
-        lastItem();
     }
 
     // --- Popups ---
@@ -401,24 +378,6 @@ void EditorApp::drawTopBar() {
         }
         ui::endPopup();
     }
-    if (ui::beginPopup("##targetMenu")) {
-        ui::menuHeading("Run target");
-#if defined(__APPLE__)
-        constexpr const char* kThisMachine = "This Mac · ";
-#elif defined(_WIN32)
-        constexpr const char* kThisMachine = "This PC · ";
-#else
-        constexpr const char* kThisMachine = "This computer · ";
-#endif
-        ui::menuItem((kThisMachine + (m_ctx.targetLabel.empty() ? std::string("macOS · Metal") : m_ctx.targetLabel)).c_str(),
-                        nullptr, true);
-        ui::menuSeparator();
-        ui::menuItem("Linux · Vulkan (M2)", nullptr, false, false);
-        ui::menuItem("Windows · Vulkan (M2)", nullptr, false, false);
-        ui::menuItem("Devices and consoles (M5)", nullptr, false, false);
-        ui::endPopup();
-    }
-
     // Bottom hairline.
     dl->AddLine({o.x, o.y + barH - 0.5f}, {o.x + width, o.y + barH - 0.5f}, c.borderPanel.u32());
 

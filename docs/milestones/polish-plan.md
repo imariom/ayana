@@ -1,7 +1,6 @@
 # Polish milestone: plan
 
-> **Status:** the owner answered the questions on 2026-11-30. No code has changed. UI Designer mockups are waiting
-> for approval: [../design/ui-designer.md](../design/ui-designer.md).
+> **Status:** phase 1 is done (D-091). The UI Designer mockups are waiting for approval: [../design/ui-designer.md](../design/ui-designer.md).
 
 **Goal (the owner's):** make the engine as it is today excellent. The owner's main concerns are **effects,
 particles, physics and scripting**, and they want two additions: a **game UI editor** (extremely important) and a
@@ -149,7 +148,12 @@ anyone made for scripting.
 * May new projects include **Inter** (OFL) as the default game font? (before phase 3)
 
 ## Hidden until built (bring each back with its feature)
-Create Material, Find References, Unlit, Wireframe, Play on Device, Build Settings, Cook Content, Platform, Package
-for Store, Clean Build Cache, Open Build Folder, Search Docs, What's New, Sample Projects, Report a Bug, Check for
-Updates, Point Light, Spot Light, Particle System (restored in phase 1), Canvas (restored in phase 3), Shader
-(Slang); the Animation panel (M4) and the Profiler panel (M6).
+* **Menus:** Create Material, Find References, Shading Mode (Unlit, Wireframe), Play on Device, the whole Build
+  menu (Build & Run, Build Settings, Cook Content, Platform, Package for Store, Clean Build Cache, Open Build
+  Folder), Search Docs, What's New, Sample Projects, Report a Bug, Check for Updates, Point Light, Spot Light,
+  Canvas (back in phase 3), Shader (Slang). Particle System came back in phase 1 as Particle Emitter 2D.
+* **Panels and layouts:** Animation (M4) and Profiler (M6), with the "Animation" and "Profiling" layout presets.
+* **Top bar:** the Build & Run button (M5), the account button, and the run target's menu (other platforms and
+  devices).
+* **Project Hub:** Asset Store, Engine Versions and the console-modules card (M5).
+* **Scene view:** the 3D view's Lit / Unlit / Wireframe menu.

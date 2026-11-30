@@ -92,8 +92,10 @@ Project Hub's **Top-Down RPG** template. `ayana-player --project samples/emberwo
 * **Project Hub:** where the editor starts. Recent projects (search, sort, ⋮ for Show in Finder / Remove), **New
   Project** from a template (2D Platformer, 3D Showcase, or an empty 2D / 3D project) and **Open...**. File >
   Project Hub, or the project menu in the top bar, comes back to it.
-* **Top bar:** project / scene switcher, 3D | 2D, Play · Pause · Step, run target, search (⌘K), and the
-  left / bottom / right panel toggles (⌘1–3). On macOS the menus are in the system menu bar.
+* **Top bar:** project / scene switcher, 3D | 2D, Play · Pause · Step, the machine Play runs on, search (⌘K), and
+  the left / bottom / right panel toggles (⌘1–3). On macOS the menus are in the system menu bar.
+* **Assist (preview):** a mock of the planned AI helper, beside the Inspector. Its answers are scripted, it
+  connects to no service, and it never changes your project.
 * **Command palette (⌘K / Ctrl+K, or click Search):** one search over every menu command (with its shortcut),
   scene objects (select and frame), assets (scenes and prefabs open) and the docs. Start with `>` `@` `#` `?`
   (or press Tab) to search only commands, objects, assets or docs; ↑ ↓ and Enter run.

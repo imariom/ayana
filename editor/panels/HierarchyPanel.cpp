@@ -24,7 +24,8 @@ const char* entityIcon(const scene::Scene& s, scene::EntityId id) {
     if (kind == scene::EntityKind::Empty && s.has<scene::AudioSource>(id)) return icons::kVolume;
     switch (kind) {
     case scene::EntityKind::Camera: return icons::kVideo;
-    case scene::EntityKind::Light: return icons::kSun;
+    case scene::EntityKind::Light: return s.has<scene::Light2D>(id) ? icons::kLightbulb : icons::kSun;
+    case scene::EntityKind::Particles: return icons::kSparkles;
     case scene::EntityKind::Mesh: return icons::kBox;
     case scene::EntityKind::Folder: return icons::kFolder;
     case scene::EntityKind::Sprite: return icons::kSquare;
@@ -40,6 +41,7 @@ ImU32 entityIconColor(const scene::Scene& s, scene::EntityId id) {
     switch (s.kind(id)) {
     case scene::EntityKind::Camera: return c.iconCamera.u32();
     case scene::EntityKind::Light: return c.iconLight.u32();
+    case scene::EntityKind::Particles: return c.iconLight.u32();
     case scene::EntityKind::Folder: return c.iconFolderScene.u32();
     case scene::EntityKind::Tilemap: return c.iconTerrain.u32();
     default: return c.iconDefault.u32();

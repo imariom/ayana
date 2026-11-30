@@ -109,15 +109,6 @@ bool Panel::begin() {
 
 void Panel::end() { ImGui::End(); }
 
-void PlaceholderPanel::draw(EditorContext&) {
-    const ThemeColors& c = colors();
-    const ImVec2 avail = ImGui::GetContentRegionAvail();
-    const std::string msg = std::string(title()) + " arrives in " + m_milestone + ".";
-    const ImVec2 ts = ui::textSize(fonts().regular, metrics().fontUi, msg);
-    ImGui::SetCursorPos({ImGui::GetCursorPosX() + (avail.x - ts.x) * 0.5f, ImGui::GetCursorPosY() + avail.y * 0.45f});
-    ui::text(msg, fonts().regular, metrics().fontUi, c.textMuted.u32());
-}
-
 float Panel::actionsWidth() const {
     const std::size_t n = headerActions().size();
     if (n == 0) return 0.0f;

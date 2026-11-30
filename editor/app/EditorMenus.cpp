@@ -30,11 +30,6 @@ MenuItem item(std::string label, std::string shortcut = {}, std::function<void()
     return m;
 }
 
-// Placeholder for commands that arrive in a later milestone: shown, disabled.
-MenuItem later(std::string label, std::string shortcut = {}) {
-    return item(std::move(label), std::move(shortcut), {}, [] { return false; });
-}
-
 MenuItem submenu(std::string label, std::vector<MenuItem> children) {
     MenuItem m;
     m.label = std::move(label);
@@ -106,7 +101,6 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
         {item("Import...", "Mod+I", [this] { m_ctx.assetOps.importFiles(m_ctx.currentAssetFolder); }, haveProject),
          item("Reimport", {}, [this] { m_ctx.assetOps.reimport(m_ctx.selectedAsset); }, haveSelection),
          item("Reimport All", {}, [this] { m_ctx.assetOps.reimport({}); }, haveProject), sep(),
-         later("Create Material"),
          item("Create Prefab", {},
               [this] {
                   if (const std::string error = m_commands.createPrefab(m_ctx.selected); !error.empty())
@@ -123,7 +117,7 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
          item(mac ? "Show in Finder" : "Show in Explorer", {},
               [this] { m_ctx.assetOps.reveal(m_ctx.selectedAsset.empty() ? m_ctx.currentAssetFolder : m_ctx.selectedAsset); },
               haveProject),
-         later("Find References", "Shift+F12"), sep(),
+         sep(),
          item("Refresh", "Mod+R", [this] { m_ctx.assetOps.refresh(); }, haveProject)}));
     // Create
     menus.push_back(submenu("Create", createMenuItems(false)));
@@ -135,7 +129,6 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                   m_ctx.dimension = 1 - m_ctx.dimension;
               },
               notTyping()),
-         submenu("Shading Mode", {item("Lit", {}, [] {}, {}, [] { return true; }), later("Unlit"), later("Wireframe")}),
          submenu("Show", {item("Grid", {}, [this] { m_ctx.showGrid = !m_ctx.showGrid; }, {},
                                [this] { return m_ctx.showGrid; }),
                           item("Colliders", {}, [this] { m_ctx.showColliders = !m_ctx.showColliders; }, {},
@@ -167,7 +160,7 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                                          [this] { return m_ctx.playing; }, [this] { return m_ctx.paused; }),
                                     item("Step Frame", "Mod+Alt+P", [this] { stepFrame(); }),
                                     sep(), item("Play From Camera", {}, [this] { playFromCamera(); }, [this] { return !m_ctx.playing; }),
-                                    later("Play on Device"), sep(),
+                                    sep(),
                                     item("Simulate Physics", {}, [this] { play(false); }, [this] { return !m_ctx.playing; }),
                                     item("Compile C# Scripts", {}, [this] { compileCSharp(true); },
                                          [this] { return !m_ctx.playing && projectHasCSharp(); }),
@@ -180,11 +173,6 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                                          [this] { return m_project.has_value(); }),
                                     item("Wait for Debugger", {}, [this] { m_ctx.waitForDebugger = !m_ctx.waitForDebugger; },
                                          {}, [this] { return m_ctx.waitForDebugger; })}));
-    // Build
-    menus.push_back(submenu("Build", {item("Build & Run", "Mod+B",
-                                           [] { log::info("Build & Run arrives with the packaging pipeline (M5)"); }), later("Build Settings...", "Mod+Shift+B"),
-                                      later("Cook Content"), sep(), later("Platform"), later("Package for Store..."), sep(),
-                                      later("Clean Build Cache"), later("Open Build Folder")}));
     // Window: layouts + one toggle per panel
     {
         std::vector<MenuItem> window;
@@ -207,10 +195,11 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
             };
         };
         std::vector<MenuItem> help = {item("Documentation", "F1", doc("README.md")),
-                                      item("Scripting API", {}, doc("docs/SCRIPTING.md")), later("Search Docs..."), sep(),
-                                      later("What's New"), later("Sample Projects"), later("Report a Bug..."), sep(),
-                                      later("Check for Updates")};
-        if (!mac) help.push_back(item("About Ayana", {}, [this] { showAbout(); }));
+                                      item("Scripting API", {}, doc("docs/SCRIPTING.md"))};
+        if (!mac) {
+            help.push_back(sep());
+            help.push_back(item("About Ayana", {}, [this] { showAbout(); }));
+        }
         menus.push_back(submenu("Help", std::move(help)));
     }
     return menus;
@@ -230,10 +219,10 @@ std::vector<MenuItem> EditorApp::createMenuItems(bool asChild) {
     return {item("Empty Object", asChild ? "" : "Mod+Shift+E", make(C::Empty)),
             submenu("3D Object", {item("Cube", {}, make(C::Cube)), item("Sphere", {}, make(C::Sphere))}),
             submenu("2D Object", {item("Sprite", {}, make(C::Sprite)), item("Tilemap", {}, make(C::Tilemap))}),
-            submenu("Light", {item("Directional Light", {}, make(C::DirectionalLight)), later("Point Light"),
-                              later("Spot Light")}),
-            item("Camera", {}, make(C::Camera)), item("Audio Source", {}, make(C::AudioSource)), later("Particle System"),
-            submenu("UI", {later("Canvas")}), sep(),
+            submenu("Light", {item("Directional Light", {}, make(C::DirectionalLight)),
+                              item("2D Light", {}, make(C::Light2D))}),
+            item("Camera", {}, make(C::Camera)), item("Audio Source", {}, make(C::AudioSource)),
+            item("Particle Emitter 2D", {}, make(C::ParticleEmitter)), sep(),
             submenu("Script", {item("C# Script", {}, [this] { createScriptForSelection(true); },
                                     [this] { return m_assets.isOpen() && !m_ctx.playing; }),
                                item("Lua Script", {},
@@ -245,8 +234,7 @@ std::vector<MenuItem> EditorApp::createMenuItems(bool asChild) {
                                         }
                                     }),
                                item("C++ Behaviour", {}, [this] { createScriptForSelection(false); },
-                                    [this] { return m_project.has_value() && !m_ctx.playing; }),
-                               sep(), later("Shader (Slang)")})};
+                                    [this] { return m_project.has_value() && !m_ctx.playing; })})};
 }
 
 // View > Layout: the presets (Alt/Option + 1..5), the user's saved layouts, and layout commands.

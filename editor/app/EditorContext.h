@@ -157,6 +157,7 @@ struct EditorContext {
     bool snapRotateEnabled = false; // rotate snapping (D-074)
     bool snapScaleEnabled = false;  // scale snapping
     bool showStats = false;         // Scene view overlays (Show menu, D-074)
+    bool reduceMotion = false;      // Preferences: no animation that carries no information
     bool showCellCoords = true;     // 2D: the hovered tile cell, while a tile tool is active
     float snapMove = 0.5f;         // world units
     float snapAngleDegrees = 15.0f;

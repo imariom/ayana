@@ -16,7 +16,7 @@ struct HeaderAction {
     const char* icon;
     const char* tooltip;
     bool active = false;
-    bool disabled = false; // drawn faint; tooltip explains when it arrives
+    bool disabled = false; // drawn faint: not available right now
 };
 
 // Base class for dockable panels. Each panel is a Dear ImGui window whose
@@ -80,18 +80,5 @@ private:
 // and Panel::begin()): header-height frames, invisible ImGui tab visuals.
 void pushDockChromeStyle();
 void popDockChromeStyle();
-
-// Placeholder for panels that arrive in later milestones (Game, Animation, Profiler).
-class PlaceholderPanel final : public Panel {
-public:
-    PlaceholderPanel(const char* id, const char* title, const char* icon, const char* milestone, SizeLimits limits)
-        : Panel(id, title, icon), m_milestone(milestone), m_limits(limits) {}
-    void draw(EditorContext& ctx) override;
-    SizeLimits sizeLimits() const override { return m_limits; }
-
-private:
-    const char* m_milestone;
-    SizeLimits m_limits;
-};
 
 } // namespace ayana::editor

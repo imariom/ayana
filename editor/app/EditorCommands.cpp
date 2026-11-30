@@ -115,6 +115,8 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     case Create::DirectionalLight: base = "Directional Light"; break;
     case Create::Camera: base = "Camera"; break;
     case Create::AudioSource: base = "Audio Source"; break;
+    case Create::Light2D: base = "Light 2D"; break;
+    case Create::ParticleEmitter: base = "Particles"; break;
     }
     beginCommand();
     const EntityId id = s.create(s.uniqueName(base, parent), parent);
@@ -158,6 +160,21 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
         break;
     case Create::Camera: s.set<scene::CameraComponent>(e); break;
     case Create::AudioSource: s.set<scene::AudioSource>(e); break;
+    case Create::Light2D: s.set<scene::Light2D>(e); break; // warm, radius 4
+    case Create::ParticleEmitter: {
+        // Something visible at once: soft warm sparks drifting up, drawn above ordinary sprites.
+        scene::ParticleEmitter2D emitter;
+        emitter.rate = 14.0f;
+        emitter.spawnArea = {0.4f, 0.1f};
+        emitter.lifetime = {0.8f, 1.6f};
+        emitter.speed = {0.6f, 1.4f};
+        emitter.startColor = {1.0f, 0.85f, 0.45f, 1.0f};
+        emitter.endColor = {1.0f, 0.35f, 0.1f, 0.0f};
+        emitter.blend = render::SpriteBlend::Additive;
+        emitter.order = 100;
+        s.set(e, std::move(emitter));
+        break;
+    }
     }
     select(id);
     return id;
