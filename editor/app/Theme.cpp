@@ -9,8 +9,8 @@ constexpr Color H(std::uint32_t rgb) { return Color::hex(rgb); }
 ThemeColors makeShared() {
     ThemeColors c{};
     c.accent = H(0x6E6E7A); // Neutral (D-083); the themes below tune it
-    c.logoBody = H(0x7C5CFF); // the brand mark keeps its violet
-    c.logoCrossbar = H(0xC9BBFF);
+    c.logoBody = H(0xD4D4DC); // the mark is neutral (D-083); light themes darken it
+    c.logoCrossbar = H(0x8A8A96);
     c.onAccent = H(0xFFFFFF);
     c.axisX = H(0xFF5A5A);
     c.axisY = H(0x5BE37D);
@@ -87,6 +87,8 @@ ThemeColors makeLight() {
     c.bgInput = H(0xFFFFFF);
     c.bgHover = H(0xE6E6EB);
     c.accent = H(0x55555F);
+    c.logoBody = H(0x2D2D32);
+    c.logoCrossbar = H(0x8A8A96);
     c.iconFolder = H(0x4A4A55);
     c.iconCSharp = H(0x3F3F4A);
     c.bgSelected = H(0xDCDCE3);
@@ -180,7 +182,6 @@ void applyAccent(ThemeColors& c, ThemeMode mode, AccentPreset accent) {
     c.iconFolder = a;
     c.iconCSharp = dark ? mix(a, H(0xFFFFFF), 0.35f) : mix(a, H(0x000000), 0.25f);
     c.accentText = dark ? mix(a, H(0xFFFFFF), 0.35f) : mix(a, H(0x000000), 0.25f);
-    c.logoCrossbar = mix(a, H(0xFFFFFF), 0.6f);
     c.bgSelected = mix(c.bgPanel, a, dark ? 0.2f : 0.1f);
 }
 

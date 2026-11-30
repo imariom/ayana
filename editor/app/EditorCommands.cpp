@@ -519,16 +519,25 @@ void EditorCommands::endFrame() {
     m_editedThisFrame = false;
     if (edited) {
         m_dirty = true;
+        // The widget that made the edit: on Tab, a field applies its value in the frame the next field is already
+        // active, so last frame's item is the one.
+        if (!m_sessionOpen) m_sessionWidget = m_previousActive != 0 ? m_previousActive : GImGui->ActiveId;
         m_sessionOpen = true;
     }
-    // The edit lasts while a widget or the viewport is held (drags, typing).
+    m_previousActive = GImGui->ActiveId;
+    // The edit lasts while a widget or the viewport is held (drags, typing). Focus moving straight to another
+    // widget (Tab between fields) ends it too, so each field is its own step (D-084).
     const bool held = GImGui->ActiveId != 0;
     if (m_stepDepth > 0) return; // endStep commits
     if (!m_sessionOpen && !m_pendingFiles.empty()) m_sessionOpen = true; // a file change without a scene edit
-    if (m_sessionOpen && !held) {
+    if (m_sessionOpen && (!held || (m_sessionWidget != 0 && GImGui->ActiveId != m_sessionWidget))) {
         m_sessionOpen = false;
+        m_sessionWidget = 0;
         commit();
     }
+    // Selecting something isn't an edit, but undo restores the selection as it was when the step began: keep the
+    // baseline's selection current while nothing is being edited (D-084).
+    if (!edited && !m_sessionOpen) m_baselineSelection = selectionGuids();
 }
 
 void EditorCommands::undo() {

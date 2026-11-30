@@ -364,3 +364,77 @@ void EditorApp::debugTabs(u64 frame) {
 }
 
 } // namespace ayana::editor
+
+namespace ayana::editor {
+
+// --debug-inspector: the Player's Position fields behave like an editor's (D-084): a click types into X (digits
+// don't trigger shortcuts), Enter commits as one undo step, Tab moves to the next field, and dragging Y scrubs it.
+void EditorApp::debugInspector(u64 frame) {
+    static std::vector<std::pair<ImVec2, ImVec2>> rects;
+    static std::vector<std::pair<ImVec2, ImVec2>> fields;
+    static float startX = 0.0f, startY = 0.0f;
+    static scene::EntityId player = scene::kNoEntity;
+    ImGuiIO& io = ImGui::GetIO();
+    const auto position = [this] { return m_scene.transform(player).position; };
+    const auto center = [](const std::pair<ImVec2, ImVec2>& r) {
+        return ImVec2{(r.first.x + r.second.x) * 0.5f, (r.first.y + r.second.y) * 0.5f};
+    };
+    const auto click = [&](int field, int phase) {
+        const ImVec2 c = center(fields[static_cast<usize>(field)]);
+        io.AddMousePosEvent(c.x, c.y);
+        if (phase == 1) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        if (phase == 2) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    };
+    const auto key = [&](ImGuiKey k, int phase) { io.AddKeyEvent(k, phase == 1); };
+    if (frame == 8) {
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == "Player") player = e;
+        if (player == scene::kNoEntity) return;
+        m_ctx.selectOnly(player);
+        ui::collectDragFieldRects(&rects);
+    }
+    if (player == scene::kNoEntity) return;
+    if (frame == 20) rects.clear(); // the next frame's fields only
+    if (frame == 22) {
+        fields = rects;
+        ui::collectDragFieldRects(nullptr);
+        startX = position().x;
+        startY = position().y;
+        log::info("inspector: {} number fields, Position X {:.2f} Y {:.2f}", fields.size(), startX, startY);
+    }
+    if (fields.size() < 3) return;
+    // One click on X: it types, no double click needed.
+    if (frame == 24) click(0, 0);
+    if (frame == 25) click(0, 1);
+    if (frame == 27) click(0, 2);
+    if (frame == 30) log::info("inspector: after one click, typing {}", io.WantTextInput);
+    if (frame == 31)
+        for (const char ch : std::string("12.5")) io.AddInputCharacter(static_cast<unsigned>(ch));
+    if (frame == 34) key(ImGuiKey_Tab, 1);
+    if (frame == 35) key(ImGuiKey_Tab, 0);
+    if (frame == 39) log::info("inspector: X typed {:.2f}, after Tab typing {}, 2D view {}", position().x, io.WantTextInput, m_ctx.is2D());
+    if (frame == 40)
+        for (const char ch : std::string("3.25")) io.AddInputCharacter(static_cast<unsigned>(ch));
+    if (frame == 43) key(ImGuiKey_Enter, 1);
+    if (frame == 44) key(ImGuiKey_Enter, 0);
+    if (frame == 50) log::info("inspector: Y typed {:.2f} (Enter), typing {}", position().y, io.WantTextInput);
+    // Undo restores one edit at a time.
+    if (frame == 52) m_commands.undo();
+    if (frame == 54) {
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == "Player") player = e;
+        log::info("inspector: one undo -> X {:.2f} Y {:.2f} (Y back, X kept), selection kept {}", position().x,
+                  position().y, m_ctx.selected == player);
+    }
+    // Dragging Y changes it without entering text.
+    if (frame == 56) click(1, 0);
+    if (frame == 57) click(1, 1);
+    if (frame >= 58 && frame <= 66) {
+        const ImVec2 c = center(fields[1]);
+        io.AddMousePosEvent(c.x + static_cast<float>(frame - 57) * 8.0f, c.y);
+    }
+    if (frame == 68) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    if (frame == 72) log::info("inspector: dragged Y {:.2f} (was {:.2f}), typing {}", position().y, startY, io.WantTextInput);
+}
+
+} // namespace ayana::editor

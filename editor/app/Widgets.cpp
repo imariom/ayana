@@ -106,7 +106,7 @@ ImU32 lighten(ImU32 col, float amount) {
 
 void drawLogo(ImDrawList* dl, ImVec2 pos, float size, ImU32 background) {
     const ThemeColors& c = colors();
-    // "A" mark: the brand violet triangle with a light crossbar (logo.body / logo.crossbar).
+    // "A" mark: a neutral triangle with a gray crossbar (logo.body / logo.crossbar).
     dl->AddTriangleFilled({pos.x + size * 0.5f, pos.y}, {pos.x, pos.y + size}, {pos.x + size, pos.y + size},
                           c.logoBody.u32());
     dl->AddTriangleFilled({pos.x + size * 0.5f, pos.y + size * 0.42f}, {pos.x + size * 0.28f, pos.y + size},
@@ -274,11 +274,30 @@ void badge(std::string_view label, ImU32 bg, ImU32 fg, ImFont* font) {
     drawText(dl, font, fs, {pos.x + 6.0f, pos.y + 3.0f}, fg, label);
 }
 
+namespace {
+std::vector<std::pair<ImVec2, ImVec2>>* g_dragRects = nullptr;
+}
+void collectDragFieldRects(std::vector<std::pair<ImVec2, ImVec2>>* out) { g_dragRects = out; }
+
 bool dragFloat(const char* id, float* v, float speed, float lo, float hi, const char* format, ImGuiSliderFlags flags) {
     const ImGuiID gid = ImGui::GetID(id);
     const bool typing = ImGui::TempInputIsActive(gid); // double-click / Ctrl+click text entry
     if (!typing) ImGui::PushStyleColor(ImGuiCol_Text, 0);
     const bool changed = ImGui::DragFloat(id, v, speed, lo, hi, format, flags);
+    if (g_dragRects) g_dragRects->emplace_back(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+    // The cursor says what the field does: drag left / right, or (while editing) type (D-084).
+    const bool editing = ImGui::TempInputIsActive(gid);
+    if (editing) {
+        if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_TextInput);
+    } else if (ImGui::IsItemHovered() || ImGui::IsItemActive()) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+    }
+    if (editing || ImGui::IsItemActive())
+        ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), colors().accent.u32(),
+                                            ImGui::GetStyle().FrameRounding);
+    else if (ImGui::IsItemHovered())
+        ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), colors().borderDashed.u32(),
+                                            ImGui::GetStyle().FrameRounding);
     if (!typing) {
         ImGui::PopStyleColor();
         char buf[64];

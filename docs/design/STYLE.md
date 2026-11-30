@@ -21,7 +21,7 @@ tokens. Never hard-code a color in a panel.
 ## 1. Principles
 
 1. **Neutral.** The UI is charcoal/graphite (dark) or off-white (light), including selection, checkboxes,
-   progress and folder icons (D-083). Brand violet is only the logo.
+   progress, folder icons and the logo (D-083).
 2. **Panels are objects.** Every dockable panel is a floating rounded card with a
    draggable tab and a close button, so it is obvious it can be moved or closed.
 3. **The viewport is content, not chrome.** The 3D/2D view and game view look the
@@ -119,7 +119,8 @@ and text drawn in the accent use it), folder and C# icons are grays, and white s
 Preferences > Appearance also offers Violet `#7C5CFF`, Blue `#3B82F6`, Teal `#14A38B` and Orange `#E8772E`; for
 those, `accent.text` is the accent mixed 35% toward white (dark themes) or 25% toward black (light),
 `bg.selected` is `bg.panel` mixed 20% (dark) / 10% (light) toward the accent, and folder icons take the accent.
-The logo is always the brand violet (`logo.body` `#7C5CFF`).
+The logo is neutral too, whatever the accent: `logo.body` `#D4D4DC` (light: `#2D2D32`) with a `#8A8A96`
+crossbar.
 Inspector field labels use X `#FF6B6B`, Y `#5BE37D`, Z `#5AA9FF` (light: `#C2362F`, `#2FAE55`, `#2F7FD6`).
 
 ### Icon colors (filled, small, consistent meaning)
@@ -269,7 +270,8 @@ Tag/Layer dropdowns in one row; prefab strip (`bg.tab.active`, "Open" link,
 "Apply" button). Components are collapsible sections with a chevron, enable
 checkbox, icon, language badge for scripts (C#, LUA, C++), and a ⋮ menu. Transform
 uses colored X/Y/Z labels before each field. Ends with the dashed "Add Component". Compact, VS Code-like density
-(D-076): 22px inputs, 26px component headers, 12px text and 11px mono numbers, 14px checkboxes, 4px between rows. Every panel's content
+(D-076): number fields take a click to type (value selected) and a drag to change it, with a resize or text
+cursor, a hover and an active outline, and Tab to the next field (D-084). 22px inputs, 26px component headers, 12px text and 11px mono numbers, 14px checkboxes, 4px between rows. Every panel's content
 uses this density (D-078, D-079): 22px rows, 14px indents, 68px asset tiles.
 
 **Asset tile.** 84px thumbnail (radius 6, `border.control`), name below, file type in
@@ -326,7 +328,7 @@ footer 58px with actions right-aligned (text → secondary → primary).
 
 ## 8. Do / Don't
 
-- Keep the chrome neutral: violet is only the logo's (and an optional accent). Don't tint panels or text purple.
+- Keep the chrome neutral: violet is only an optional accent. Don't tint panels or text purple.
 - Do use the same icon and color for an object type everywhere (Hierarchy, Assets,
   command palette).
 - Don't use emoji, gradients on chrome, or glow effects.

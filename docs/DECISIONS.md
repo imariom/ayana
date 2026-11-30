@@ -1862,3 +1862,17 @@ viewport are white so they stay visible over any scene.
 
 The accent preference moved to the key `accent_color`: the editor always wrote the old `accent` key, so its
 `violet` (the old default) and `graphite` are ignored; a Blue, Teal or Orange chosen before is kept.
+
+## D-084 Number fields that behave like an editor's, and undo that keeps up (2026-11-30)
+
+* **The logo is neutral** (D-083 left it violet): light on dark themes, dark on light, whatever the accent.
+* **Number fields:** one click types into the field with its value selected, dragging left or right changes it
+  (`io.ConfigDragClickToInputText`), the cursor shows which (resize / text), a hover outlines the field and the
+  one being edited is outlined in the accent. Tab moves to the next field, Enter commits, Escape cancels.
+  (ImGui's default needed a double click to type, so a single click seemed to do nothing.)
+* **Undo steps follow the fields.** A step used to end only when nothing was active, so typing X, Tab, typing Y
+  made one step. It now also ends when focus moves to another widget; the widget that made an edit is last
+  frame's active one, because a field applies its value on Tab when the next one is already active.
+* **Undo keeps the selection.** A step stored the selection as of the previous edit, so selecting an object and
+  editing it, then undoing, could deselect it. The stored selection now follows the selection while no edit is open.
+* Checked by `--debug-inspector` (on a project copy): click, type, Tab, Enter, one undo, drag.

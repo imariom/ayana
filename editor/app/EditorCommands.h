@@ -171,6 +171,8 @@ private:
     std::string m_stepName;
     bool m_editedThisFrame = false;
     bool m_sessionOpen = false;
+    unsigned m_previousActive = 0; // the ImGui item that was active last frame
+    unsigned m_sessionWidget = 0; // the ImGui item held when the open edit began (a focus move ends the step)
     bool m_dirty = false;
 };
 

@@ -7,6 +7,8 @@
 
 #include <span>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 // Small custom widgets that implement STYLE.md section 6 on top of Dear
 // ImGui. All colors come from theme tokens.
@@ -77,6 +79,8 @@ bool checkbox(const char* id, bool& value);
 // --- Fields ---
 // DragFloat with its value left-aligned (ImGui centers drag text). Uses the
 // current font; behaves exactly like ImGui::DragFloat.
+// For scripted checks: when set, dragFloat appends the rect of every field it draws.
+void collectDragFieldRects(std::vector<std::pair<ImVec2, ImVec2>>* out);
 bool dragFloat(const char* id, float* v, float speed, float lo, float hi, const char* format,
                ImGuiSliderFlags flags = 0);
 bool searchField(const char* id, char* buffer, int bufferSize, const char* hint, float width, float height,
