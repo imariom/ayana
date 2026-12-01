@@ -15,7 +15,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
-* Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Scene](#scene)
+* Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Scene](#scene), [Ui](#ui)
 * [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle)
 * [Structs and enums](#structs-and-enums)
 
@@ -162,6 +162,21 @@ Each component is a property of the same name, `null` when the object has none:
 | `FindAll(string tag)` | `Entity[]` | Every active object with this tag, in Hierarchy order. |
 | `FindTag(string tag)` | `Entity?` | The first object with this tag, or nothing. |
 | `Spawn(Entity templ, Vector3? at = null)` | `Entity?` | A copy of `template` (with its children and scripts, active), at `at` in world space or where the template is. Its scripts start right away. |
+
+## Ui
+
+`public static class Ui`
+
+| Method | Returns | Description |
+|---|---|---|
+| `Find(string name)` | `Entity?` | The UI element called `name` (the first in the Hierarchy), or nothing. |
+| `Hide(string name)` | `bool` | Hides an element and what it holds. False when there's no such element. |
+| `SetFrame(string name, int frame)` | `bool` | Shows a sprite sheet cell of a UI Image by name (counted from the top-left). False when there's none. |
+| `SetText(string name, string text)` | `bool` | Sets the text of a UI Text (or a text input) by name. False when there's no such element. |
+| `SetValue(string name, float value)` | `bool` | Sets a progress bar's or slider's value, or a toggle (non-zero: on), by name. False when there's none. |
+| `Show(string name, bool shown = true)` | `bool` | Shows (or hides) an element and what it holds: a menu, a prompt. False when there's no such element. |
+| `Text(string name)` | `string` | The text of a UI Text (or a text input) by name; empty when there's no such element. |
+| `Value(string name)` | `float` | A progress bar's or slider's value, or a toggle's (1 on, 0 off), by name; 0 when there's none. |
 
 ## Components
 

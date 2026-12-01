@@ -55,7 +55,7 @@ FIELD_KEYS = {"DisplayName", "Tooltip", "Min", "Max", "Step", "Hidden", "ReadOnl
               "Multiline", "Category", "Asset"}
 ENUM_KEYS = {"DisplayName"}
 FUNCTION_KEYS = {"Group", "Name", "Property", "Setter", "Method", "Hidden", "Tooltip", "DisplayName", "Category",
-                 "Varargs", "Alias", "CustomLua", "NoLua"}
+                 "Varargs", "Alias", "CustomLua", "NoLua", "NoCSharp"}
 TYPE_MACROS = {"AYANA_COMPONENT", "AYANA_STRUCT", "AYANA_ENUM"}
 FUNCTION_MACRO = "AYANA_FUNCTION"
 MEMBER_MACROS = {"AYANA_FIELD", "AYANA_IGNORE"}

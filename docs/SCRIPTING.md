@@ -253,6 +253,10 @@ scene.find("Health Bar").UiProgressBar.value = health / 5
 scene.find("Pause Menu").active = true
 ```
 
+The `ui` library (`UI` in C#, `ui::` in C++) does the same by name: `ui.set_text("Coins", ...)`,
+`ui.set_value("Health Bar", 0.5)`, `ui.show("Pause Menu")`, `ui.hide(...)`, `ui.text(...)`, `ui.value(...)`,
+`ui.set_frame(...)`, `ui.find(...)`. See [UI.md](UI.md#the-ui-helper).
+
 Buttons, toggles, sliders and text inputs call a method you name (On Click, On Value Changed, On Submit) on a
 target's scripts, in any language: Lua `function name(self, sender)`, C# `public void Name()` or
 `Name(Entity sender)`, C++ a method registered with `AYANA_METHOD`. The sender is the element: read its value

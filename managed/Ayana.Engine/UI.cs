@@ -30,8 +30,35 @@ public static class UI
     /// <summary>Sets a UI Text's text; false when there's no such text.</summary>
     public static bool SetText(string name, string text)
     {
-        if (Text(name) is not UiText t) return false;
-        t.Text = text;
+        if (TextInput(name) is UiTextInput input) input.Text = text;
+        else if (Text(name) is UiText t) t.Text = text;
+        else return false;
+        return true;
+    }
+
+    /// <summary>The text of a UI Text (or a text input); empty when there's none.</summary>
+    public static string GetText(string name) =>
+        TextInput(name)?.Text ?? Text(name)?.Text ?? "";
+
+    /// <summary>A progress bar's or slider's value, or a toggle's (1 on, 0 off); 0 when there's none.</summary>
+    public static float Value(string name) =>
+        ProgressBar(name)?.Value ?? Slider(name)?.Value ?? (Toggle(name) is UiToggle t ? (t.IsOn ? 1f : 0f) : 0f);
+
+    /// <summary>Sets a progress bar's or slider's value, or a toggle (non-zero: on); false when there's none.</summary>
+    public static bool SetValue(string name, float value)
+    {
+        if (ProgressBar(name) is UiProgressBar bar) bar.Value = value;
+        else if (Slider(name) is UiSlider slider) slider.Value = value;
+        else if (Toggle(name) is UiToggle toggle) toggle.IsOn = value != 0f;
+        else return false;
+        return true;
+    }
+
+    /// <summary>Shows a sprite sheet cell of a UI Image (counted from the top-left); false when there's none.</summary>
+    public static bool SetFrame(string name, int frame)
+    {
+        if (Image(name) is not UiImage image) return false;
+        image.Frame = frame;
         return true;
     }
 

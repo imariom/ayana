@@ -8,6 +8,7 @@
 #include "ayana/platform/InputState.h"
 #include "ayana/reflect/Registry.h"
 #include "ayana/scene/PhysicsSystem2D.h"
+#include "ayana/scene/Ui.h"
 
 #include <algorithm>
 #include <cctype>
@@ -320,6 +321,63 @@ std::optional<EntityId> scene_find(Context& ctx, std::string_view name) {
     for (const EntityId id : ctx.scene->all())
         if (ctx.scene->name(id) == name) return id;
     return std::nullopt;
+}
+
+// --- ui (polish 3.21) ---
+
+std::optional<EntityId> ui_find(Context& ctx, std::string_view name) { return scene_find(ctx, name); }
+
+bool ui_set_text(Context& ctx, std::string_view name, std::string_view text) {
+    const std::optional<EntityId> e = scene_find(ctx, name);
+    if (!e) return false;
+    if (scene::UiText* t = ctx.scene->get<scene::UiText>(*e)) t->text = text;
+    else if (scene::UiTextInput* ti = ctx.scene->get<scene::UiTextInput>(*e)) ti->text = text;
+    else return false;
+    return true;
+}
+
+std::string ui_text(Context& ctx, std::string_view name) {
+    const std::optional<EntityId> e = scene_find(ctx, name);
+    if (!e) return {};
+    if (const scene::UiTextInput* ti = ctx.scene->get<scene::UiTextInput>(*e)) return ti->text;
+    if (const scene::UiText* t = ctx.scene->get<scene::UiText>(*e)) return t->text;
+    return {};
+}
+
+bool ui_show(Context& ctx, std::string_view name, bool shown) {
+    const std::optional<EntityId> e = scene_find(ctx, name);
+    if (!e) return false;
+    entity_set_active(ctx, *e, shown);
+    return true;
+}
+
+bool ui_hide(Context& ctx, std::string_view name) { return ui_show(ctx, name, false); }
+
+bool ui_set_value(Context& ctx, std::string_view name, float value) {
+    const std::optional<EntityId> e = scene_find(ctx, name);
+    if (!e) return false;
+    if (scene::UiProgressBar* b = ctx.scene->get<scene::UiProgressBar>(*e)) b->value = value;
+    else if (scene::UiSlider* s = ctx.scene->get<scene::UiSlider>(*e)) s->value = scene::sliderClamp(*s, value);
+    else if (scene::UiToggle* t = ctx.scene->get<scene::UiToggle>(*e)) t->isOn = value != 0.0f;
+    else return false;
+    return true;
+}
+
+float ui_value(Context& ctx, std::string_view name) {
+    const std::optional<EntityId> e = scene_find(ctx, name);
+    if (!e) return 0.0f;
+    if (const scene::UiProgressBar* b = ctx.scene->get<scene::UiProgressBar>(*e)) return b->value;
+    if (const scene::UiSlider* s = ctx.scene->get<scene::UiSlider>(*e)) return s->value;
+    if (const scene::UiToggle* t = ctx.scene->get<scene::UiToggle>(*e)) return t->isOn ? 1.0f : 0.0f;
+    return 0.0f;
+}
+
+bool ui_set_frame(Context& ctx, std::string_view name, i32 frame) {
+    const std::optional<EntityId> e = scene_find(ctx, name);
+    scene::UiImage* img = e ? ctx.scene->get<scene::UiImage>(*e) : nullptr;
+    if (!img) return false;
+    img->frame = frame;
+    return true;
 }
 
 std::optional<EntityId> scene_find_tag(Context& ctx, std::string_view tag) {

@@ -644,8 +644,13 @@ TEST_CASE("C# scripts: a UI button's On Click calls a public method, with or wit
 public class Menu : Behaviour
 {
     public int Plays;
-    public void Play() => Plays++;
-    public void Quit(Entity sender) => Engine.Print($"@ quit from {sender.Name}");
+    public void Play()
+    {
+        Plays++;
+        UI.SetText("Label", $"played {Plays}"); // the UI helper (polish 3.21)
+        UI.SetValue("Bar", Plays / 4f);
+    }
+    public void Quit(Entity sender) => Engine.Print($"@ quit from {sender.Name} {UI.GetText("Label")} {UI.Value("Bar")}");
     void Hidden() { }
 }
 )");
@@ -677,6 +682,12 @@ public class Menu : Behaviour
     button("Play", 0, "Play");
     button("Quit", 100, "Quit");
     button("Nope", 200, "Hidden");
+    const scene::EntityId label = s.create("Label", canvas);
+    s.set<scene::UiRect>(label);
+    s.set<scene::UiText>(label);
+    const scene::EntityId bar = s.create("Bar", canvas);
+    s.set<scene::UiRect>(bar);
+    s.set<scene::UiProgressBar>(bar);
     scripting::ScriptSystem lua;
     lua.init(s, nullptr, nullptr, [](const std::string&) { return std::nullopt; });
     REQUIRE_MESSAGE(csharp.attach(lua, error), error);
@@ -699,7 +710,9 @@ public class Menu : Behaviour
     click(20);
     click(120);
     click(220);
-    CHECK(takeEvents(log.ring, seen) == "quit from Quit");
+    CHECK(takeEvents(log.ring, seen) == "quit from Quit played 2 0.5");
+    CHECK(s.get<scene::UiText>(label)->text == "played 2");
+    CHECK(s.get<scene::UiProgressBar>(bar)->value == doctest::Approx(0.5f));
     int warned = 0;
     for (const LogEntry& e : log.entries()) warned += e.message.find("no script on 'Menu' has a method of that name") != std::string::npos;
     CHECK(warned == 1); // a private method isn't callable

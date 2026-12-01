@@ -627,7 +627,12 @@ TEST_CASE("C++ modules: a UI button's On Click calls a method registered with AY
 using namespace ayana::module;
 struct Menu : Behaviour {
     int plays = 0;
-    void play() { engine::print("@ play " + std::to_string(++plays)); }
+    void play() {
+        engine::print("@ play " + std::to_string(++plays));
+        ui::set_text("Label", "played " + std::to_string(plays)); // the UI helper (polish 3.21)
+        ui::set_value("Bar", static_cast<float>(plays) / 4.0f);
+        if (plays == 2) engine::print("@ ui " + ui::text("Label") + " " + std::to_string(ui::value("Bar")).substr(0, 4));
+    }
     void quit(Entity sender) { engine::print("@ quit from " + sender.name()); }
     void secret() {}
 };
@@ -664,6 +669,12 @@ AYANA_BEHAVIOUR(Plain);
     button("Play", 0, "play");
     button("Quit", 100, "quit");
     button("Secret", 200, "secret");
+    const scene::EntityId label = s.create("Label", canvas);
+    s.set<scene::UiRect>(label);
+    s.set<scene::UiText>(label);
+    const scene::EntityId bar = s.create("Bar", canvas);
+    s.set<scene::UiRect>(bar);
+    s.set<scene::UiProgressBar>(bar);
     scripting::ScriptSystem lua;
     lua.init(s, nullptr, nullptr, [](const std::string&) { return std::nullopt; });
     REQUIRE_MESSAGE(module.runtime().attach(lua, error), error);
@@ -686,7 +697,8 @@ AYANA_BEHAVIOUR(Plain);
     click(20);
     click(120);
     click(220);
-    CHECK(takeEvents(log.ring, seen) == "play 1, play 2, quit from Quit");
+    CHECK(takeEvents(log.ring, seen) == "play 1, play 2, ui played 2 0.50, quit from Quit");
+    CHECK(s.get<scene::UiText>(label)->text == "played 2");
     CHECK(log.count("no script on 'Menu' has a method of that name") == 1); // not registered
     module.runtime().detach();
     lua.shutdown();

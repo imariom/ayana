@@ -1621,3 +1621,54 @@ TEST_CASE("ui: explicit-only navigation goes nowhere without a named neighbour")
     updateUiInput(s, keys(false, false, false, true)); // Right: C
     CHECK(focusedButton(s) == d);
 }
+
+TEST_CASE("ui: the ui helper for Lua scripts: find, text, show and hide, values, frames") {
+    registerReflection();
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    s.set<UiCanvas>(canvas);
+    const EntityId label = s.create("Score", canvas);
+    s.set<UiRect>(label);
+    s.set<UiText>(label);
+    const EntityId field = s.create("Name", canvas);
+    s.set<UiRect>(field);
+    s.set<UiTextInput>(field);
+    const EntityId bar = s.create("Health", canvas);
+    s.set<UiRect>(bar);
+    s.set<UiProgressBar>(bar);
+    const EntityId toggle = s.create("Music", canvas);
+    s.set<UiRect>(toggle);
+    s.set<UiToggle>(toggle);
+    const EntityId heart = s.create("Heart", canvas);
+    s.set<UiRect>(heart);
+    s.set<UiImage>(heart);
+    const EntityId menu = s.create("Menu", canvas);
+    s.set<UiRect>(menu);
+    const EntityId game = s.create("Game");
+    addScript(s, game, ScriptLanguage::Lua, "game.lua");
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, [](const std::string&) -> std::optional<std::string> {
+        return "function on_start(self)\n"
+               "  ui.set_text('Score', 'Coins: 3')\n"
+               "  ui.set_text('Name', 'Ada')\n"
+               "  ui.set_value('Health', 0.25)\n"
+               "  ui.set_value('Music', 0)\n"
+               "  ui.set_frame('Heart', 1)\n"
+               "  ui.hide('Menu')\n"
+               "  game.state.read = ui.text('Name') .. ' ' .. ui.value('Health') .. ' ' .. ui.value('Music')\n"
+               "  game.state.found = ui.find('Score') ~= nil and ui.find('Nobody') == nil\n"
+               "  game.state.missing = ui.set_text('Nobody', 'x')\n"
+               "end";
+    });
+    lua.startScripts();
+    lua.update(1.0f / 60.0f);
+    CHECK(s.get<UiText>(label)->text == "Coins: 3");
+    CHECK(s.get<UiTextInput>(field)->text == "Ada");
+    CHECK(s.get<UiProgressBar>(bar)->value == 0.25f);
+    CHECK_FALSE(s.get<UiToggle>(toggle)->isOn);
+    CHECK(s.get<UiImage>(heart)->frame == 1);
+    CHECK_FALSE(s.info(menu).active);
+    CHECK(lua.execute("game.state.read").text == "Ada 0.25 0");
+    CHECK(lua.execute("game.state.found").text == "true");
+    CHECK(lua.execute("game.state.missing").text == "false");
+}

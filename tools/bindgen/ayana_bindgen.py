@@ -944,8 +944,11 @@ def gen_csharp(model: Model) -> str:
         if g == "Entity":
             continue
         cls = "Engine" if g == "global" else pascal(g)
+        wrapped = [f for f in model.library(g) if not f["attributes"].get("NoCSharp")]  # C# has its own (UI.cs)
+        if not wrapped:
+            continue
         L.append(f"public static unsafe partial class {cls} {{")
-        for f in model.library(g):
+        for f in wrapped:
             L += cs_doc(f["doc"], "    ")
             sig = ", ".join(f"{cs_public(model, p['type'])} {p['name']}" + (" = null" if p["type"]["kind"] == "optional" else
                             (f" = {cs_default(p)}" if p["default"] is not None else "")) for p in f["params"])

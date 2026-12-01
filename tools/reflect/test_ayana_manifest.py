@@ -97,7 +97,7 @@ class BuiltManifestTests(unittest.TestCase):
         self.assertEqual((hit["kind"], hit["element"]["ref"]), ("optional", "RaycastHit"))
         self.assertEqual(self.types["RaycastHit"]["kind"], "struct")
         groups = {f["attributes"].get("Group") for f in self.m["functions"]}
-        self.assertEqual(groups, {"Entity", "scene", "input", "physics", "game", "audio", "global"})
+        self.assertEqual(groups, {"Entity", "scene", "input", "physics", "game", "audio", "ui", "global"})
         undocumented = [f["name"] for f in self.m["functions"]
                         if not f["doc"] and not f["attributes"].get("Setter")]
         self.assertEqual(undocumented, [])  # every getter, method and library function has a doc comment

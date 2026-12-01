@@ -277,6 +277,41 @@ math::vec2 game_view_size(Context& ctx);
 AYANA_FUNCTION(Group = game, Name = restart)
 void game_restart(Context& ctx);
 
+// --- ui (polish 3.21, docs/UI.md) --------------------------------------------------------------------------
+// Game UI elements by name. C# has the same as the UI class (managed/Ayana.Engine/UI.cs).
+
+/// The UI element called `name` (the first in the Hierarchy), or nothing.
+AYANA_FUNCTION(Group = ui, Name = find, NoCSharp)
+std::optional<EntityId> ui_find(Context& ctx, std::string_view name);
+
+/// Sets the text of a UI Text (or a text input) by name. False when there's no such element.
+AYANA_FUNCTION(Group = ui, Name = set_text, NoCSharp)
+bool ui_set_text(Context& ctx, std::string_view name, std::string_view text);
+
+/// The text of a UI Text (or a text input) by name; empty when there's no such element.
+AYANA_FUNCTION(Group = ui, Name = text, NoCSharp)
+std::string ui_text(Context& ctx, std::string_view name);
+
+/// Shows (or hides) an element and what it holds: a menu, a prompt. False when there's no such element.
+AYANA_FUNCTION(Group = ui, Name = show, NoCSharp)
+bool ui_show(Context& ctx, std::string_view name, bool shown = true);
+
+/// Hides an element and what it holds. False when there's no such element.
+AYANA_FUNCTION(Group = ui, Name = hide, NoCSharp)
+bool ui_hide(Context& ctx, std::string_view name);
+
+/// Sets a progress bar's or slider's value, or a toggle (non-zero: on), by name. False when there's none.
+AYANA_FUNCTION(Group = ui, Name = set_value, NoCSharp)
+bool ui_set_value(Context& ctx, std::string_view name, float value);
+
+/// A progress bar's or slider's value, or a toggle's (1 on, 0 off), by name; 0 when there's none.
+AYANA_FUNCTION(Group = ui, Name = value, NoCSharp)
+float ui_value(Context& ctx, std::string_view name);
+
+/// Shows a sprite sheet cell of a UI Image by name (counted from the top-left). False when there's none.
+AYANA_FUNCTION(Group = ui, Name = set_frame, NoCSharp)
+bool ui_set_frame(Context& ctx, std::string_view name, i32 frame);
+
 // --- audio -------------------------------------------------------------------------------------------------
 
 /// Plays a sound asset once ("Audio/coin.wav").

@@ -2458,3 +2458,13 @@ editor limits what they cost.
 * **Font row as drawn:** "Aa Inter" (the project's fonts by family and style) with **Fonts...** beside it.
 * Checked: typing in a field or dragging a number is one undo step (an edit lasts while its widget is active,
   D-084); nothing to change.
+
+## D-120 The UI helper in every language (2026-12-01, polish 3.21)
+
+* **A `ui` group in the script API** (Api.h): `find`, `set_text`, `text`, `show`, `hide`, `set_value`, `value`,
+  `set_frame`, by element name. Lua and C++ get it from the generated bindings (`ui.set_text`,
+  `ayana::module::ui::set_text`); C# keeps its hand-written `UI` class (D-118), which gains `GetText`, `Value`,
+  `SetValue` and `SetFrame` so the three match. A new `NoCSharp` flag keeps the generator from making a second
+  C# class for the group.
+* Text setters and getters work on UI Texts and text inputs; values on progress bars, sliders (clamped as the
+  slider says) and toggles (non-zero is on). Setters return false when there's no such element.

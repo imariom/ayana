@@ -173,13 +173,38 @@ scene.find("Health Bar").UiProgressBar.value = health / max_health
 scene.find("Pause Menu").active = true      -- its First Selected gets the focus
 ```
 
-In C#, the `UI` class finds elements by name: `UI.Find`, `UI.Text`, `UI.Image`, `UI.Button`, `UI.ProgressBar`,
-`UI.Slider`, `UI.Toggle`, `UI.TextInput` (the component or null), `UI.SetText`, `UI.Show` and `UI.Hide`:
+### The UI helper
+
+Every language has the same shortcuts for finding UI elements by name and changing them. They act on the first
+element with that name in the Hierarchy:
+
+| What | Lua | C# | C++ |
+|---|---|---|---|
+| The element | `ui.find(name)` | `UI.Find(name)` | `ui::find(name)` |
+| Set a text (a UI Text or a text input) | `ui.set_text(name, text)` | `UI.SetText(name, text)` | `ui::set_text(name, text)` |
+| Read a text | `ui.text(name)` | `UI.GetText(name)` | `ui::text(name)` |
+| Show / hide (with what it holds) | `ui.show(name)`, `ui.hide(name)` | `UI.Show(name)`, `UI.Hide(name)` | `ui::show(name)`, `ui::hide(name)` |
+| A bar's or slider's value, a toggle (1 or 0) | `ui.value(name)`, `ui.set_value(name, v)` | `UI.Value(name)`, `UI.SetValue(name, v)` | `ui::value(name)`, `ui::set_value(name, v)` |
+| A sprite sheet cell of an image | `ui.set_frame(name, n)` | `UI.SetFrame(name, n)` | `ui::set_frame(name, n)` |
+
+The setters return false when there's no such element, so a typo shows up. C# also has typed getters that return
+the component or null: `UI.Text`, `UI.Image`, `UI.Button`, `UI.ProgressBar`, `UI.Slider`, `UI.Toggle`,
+`UI.TextInput`.
+
+```lua
+ui.set_text("Coins", "Coins: " .. coins)
+ui.set_value("Health", health / max_health)
+if paused then ui.show("Pause Menu") end
+```
 
 ```csharp
 UI.SetText("Quest Text", $"Find the {left} ember shards");
 if (UI.Image("Heart 1") is UiImage heart) heart.Frame = health > 0 ? 0 : 1;
-UI.Show("Pause Menu");
+```
+
+```cpp
+ui::set_text("Coins", "Coins: " + std::to_string(coins));
+ui::set_value("Health", health / maxHealth);
 ```
 
 Each UI element's Inspector ends with **Script access**: these lines for that element, ready to copy.
@@ -258,4 +283,3 @@ in the Assets folder works.
 * Multi-line text inputs, undo inside a field, an on-screen keyboard for gamepads.
 * Scrollbars (a Slider driven by a script can stand in).
 * UI in the world (health bars over enemies stay sprites); animation beyond a button's scale and colors.
-* A `UI` helper for Lua and C++ like C#'s (they use `scene.find` and the components directly).
