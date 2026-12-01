@@ -95,6 +95,20 @@ stage builds it as drawn.
 | 3.18 | **UI assets and components:** the Assets panel in UI mode (UI filter, **+ UI Document**, **Add Font...**, tiles saying "UI document", "Font · imported", "9-slice", "N frames"); `.ui` documents as **reusable components** dragged into a document or the canvas; `UI.Find` for scripts | Asset tests; scripted check |
 | 3.19 | **Docs, screenshots against the mockups, and your try-out** | |
 
+### Stage 7: the "Not yet" list, group A (approved 2026-12-01)
+
+Each step documents its feature in [../UI.md](../UI.md) in words for users (the website's docs are made from it).
+
+| Step | What | Tested by |
+|---|---|---|
+| 3.21 | **A UI helper for Lua and C++**, like C#'s `UI` | Lua and C++ script tests |
+| 3.22 | **Scrollbars** for scroll views: drag, track clicks, sized to the view, auto-hide | Unit tests; designer check |
+| 3.23 | **Undo inside a text field** (Cmd/Ctrl+Z, Shift+Z), typed letters grouped into words | Unit tests |
+| 3.24 | **Multi-line text inputs**: new lines, Up/Down, vertical scrolling, the caret by click | Unit tests; GPU image |
+| 3.25 | **UI animation**: a Tween component (move, scale, fade, color, rotate; easing, delay, loop), played on show, on events or from scripts | Unit tests; Preview check |
+| 3.26 | **An on-screen keyboard for gamepads**, a ready-made restylable component | Unit tests; headless run |
+| 3.27 | **UI in the world**: world-space canvases sorted with sprites, clickable through the camera; Emberwood's wolf health bars | Unit tests; GPU image; playtest |
+
 ## Choices made (recorded as decisions in each step)
 
 * UI elements are scene objects with UI components, not a separate system (above).
