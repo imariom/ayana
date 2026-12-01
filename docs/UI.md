@@ -93,6 +93,7 @@ each one complete:
 | **UI Progress Bar** | Value between Min and Max, Direction, a **Fill** | Nothing: scripts set it (health, loading) |
 | **UI Text Input** | Text, Placeholder, Max Length, Password; a **Text Element** (a UI Text) | Click or Enter to type; see below |
 | **UI Scroll View** | A **Content** element, Horizontal / Vertical, Scroll, Wheel Speed, Follow Focus | Wheel, drag, the right stick |
+| **UI Scrollbar** | The **Scroll View** it scrolls, Direction, a **Handle**, Min Handle Size, Auto Hide | Drag the handle; press the track to jump there |
 
 **Fills and handles** show the value without changing those elements: a Filled image is cut to it; any other image
 is shortened (so a Sliced bar keeps its rounded ends); the handle is centred on it.
@@ -105,6 +106,13 @@ Passwords show dots and aren't copied. The OS input method (accents, Chinese, Ja
 **Scroll views** move their Content (usually a Column with Fit Content: add items and it scrolls further) and clip
 everything under them. A drag starts after 8 pixels and then doesn't click the button it started on. Follow Focus
 scrolls to keep the keyboard or gamepad focus in view.
+
+**Scrollbars** show how much of a scroll view's content is visible and where: the handle's length is the visible
+part, its place the scroll. Drag the handle, or press the track to jump the handle there (and keep dragging).
+**Auto Hide** hides the scrollbar while there's nothing to scroll. Scrollbars aren't stops for the keyboard and
+gamepad, which scroll the view by the right stick and by following the focus. **Create > UI > Scroll View** comes
+with a vertical scrollbar; **Create > UI > Scrollbar** adds one to the selected scroll view (horizontal for a view
+that only scrolls sideways). Style the track and handle like any image: a sliced picture, a color, rounded ends.
 
 ## Keyboard and gamepad
 
@@ -281,5 +289,4 @@ in the Assets folder works.
 
 * Right-to-left and complex scripts, color emoji, variable-font styles.
 * Multi-line text inputs, undo inside a field, an on-screen keyboard for gamepads.
-* Scrollbars (a Slider driven by a script can stand in).
 * UI in the world (health bars over enemies stay sprites); animation beyond a button's scale and colors.

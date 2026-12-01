@@ -3,6 +3,7 @@
 #include <ayana/math/Math.h>
 #include <ayana/scene/Scene.h>
 #include <ayana/scene/SceneDelta.h>
+#include <ayana/scene/Ui.h>
 
 #include <filesystem>
 #include <functional>
@@ -28,7 +29,7 @@ class EditorCommands {
 public:
     enum class Create {
         Empty, Cube, Sphere, Sprite, Tilemap, DirectionalLight, Camera, AudioSource, Light2D, ParticleEmitter,
-        UiCanvas, UiPanel, UiImage, UiText, UiRow, UiColumn, UiGrid, UiButton, UiToggle, UiSlider, UiProgressBar, UiScrollView, UiTextInput
+        UiCanvas, UiPanel, UiImage, UiText, UiRow, UiColumn, UiGrid, UiButton, UiToggle, UiSlider, UiProgressBar, UiScrollView, UiTextInput, UiScrollbar
     };
 
     explicit EditorCommands(EditorContext& ctx) : m_ctx(ctx) {}
@@ -36,6 +37,8 @@ public:
     // --- Creation (selects the new entity) ---
     // `at`: world position; default is in front of the editor camera (3D) or
     // the 2D view center.
+    // A scrollbar for a scroll view, wired to it (polish 3.22); used by create().
+    static scene::EntityId addScrollbar(scene::Scene& s, scene::EntityId view, scene::UiScrollbarDirection dir);
     scene::EntityId create(Create what, scene::EntityId parent = scene::kNoEntity,
                            std::optional<math::vec3> at = std::nullopt);
     scene::EntityId createSprite(const std::string& texturePath, scene::EntityId parent = scene::kNoEntity,

@@ -1672,3 +1672,52 @@ TEST_CASE("ui: the ui helper for Lua scripts: find, text, show and hide, values,
     CHECK(lua.execute("game.state.found").text == "true");
     CHECK(lua.execute("game.state.missing").text == "false");
 }
+
+TEST_CASE("ui: scrollbars: a handle sized to the view, dragging, jumping, hiding, and no keyboard focus") {
+    ScrollScene t;
+    // A 10-wide track along the view's right edge, its handle filling it across.
+    const EntityId bar = t.s.create("Scrollbar", t.view);
+    t.s.set(bar, rect({1, 0}, {1, 1}, {1, .5f}, {0, 0}, {10, 0}));
+    t.s.set(bar, plain());
+    t.s.set<UiButton>(bar);
+    const EntityId handle = t.s.create("Handle", bar);
+    t.s.set(handle, rect({0, 0}, {1, 1}, {.5f, .5f}, {0, 0}, {0, 0}));
+    t.s.set(handle, plain());
+    UiScrollbar sb;
+    sb.scrollView = t.view;
+    sb.handle = handle;
+    t.s.set(bar, sb);
+    updateUi(t.s, {800, 600});
+    updateUi(t.s, {800, 600}); // the second layout knows how far the view scrolls
+    // 100 of 400 visible: a quarter of the 100-long track.
+    CHECK(near(t.s.get<UiRect>(handle)->rect, {290, 100, 10, 25}));
+    t.sv().scroll.y = 150; // half way
+    updateUi(t.s, {800, 600});
+    CHECK(t.s.get<UiRect>(handle)->rect.y == doctest::Approx(137.5f));
+
+    // Dragging the handle by 15 pixels scrolls by 15 / 75 of the way.
+    UiFrame f = updateUiInput(t.s, at({295, 140}, true, true, false));
+    CHECK(t.s.get<UiScrollbar>(bar)->dragging);
+    CHECK_FALSE(t.sv().dragging); // not a scroll view drag
+    updateUiInput(t.s, at({295, 155}, true, false, false));
+    CHECK(t.sv().scroll.y == doctest::Approx(150.0f + 15.0f / 75.0f * 300.0f));
+    f = updateUiInput(t.s, at({295, 155}, false, false, true));
+    CHECK_FALSE(t.s.get<UiScrollbar>(bar)->dragging);
+    // Pressing the track above the handle: the handle's centre jumps there.
+    updateUi(t.s, {800, 600});
+    updateUiInput(t.s, at({295, 112.5f}, true, true, false));
+    CHECK(t.sv().scroll.y == doctest::Approx(0.0f));
+    updateUiInput(t.s, at({295, 112.5f}, false, false, true));
+
+    // Not a keyboard or gamepad stop.
+    for (const EntityId e : uiSelectables(t.s)) CHECK(e != bar);
+    // Nothing to scroll: hidden (not drawn, not hit).
+    for (usize i = 4; i < t.items.size(); ++i) t.s.info(t.items[i]).active = false; // content 160 > 100: still scrolls
+    for (usize i = 2; i < t.items.size(); ++i) t.s.info(t.items[i]).active = false; // content 80 < 100: nothing
+    updateUi(t.s, {800, 600});
+    updateUi(t.s, {800, 600});
+    CHECK(t.sv().maxScroll.y == 0.0f);
+    CHECK(std::ranges::count(uiDrawOrder(t.s), bar) == 0);
+    t.s.get<UiScrollbar>(bar)->autoHide = false;
+    CHECK(std::ranges::count(uiDrawOrder(t.s), bar) == 1);
+}

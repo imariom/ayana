@@ -34,6 +34,7 @@ const char* uiTypeName(const scene::Scene& s, scene::EntityId e) {
     if (s.has<scene::UiCanvas>(e)) return "Component"; // a UI document placed inside another UI
     if (s.has<scene::UiTextInput>(e)) return "Text Input";
     if (s.has<scene::UiScrollView>(e)) return "Scroll View";
+    if (s.has<scene::UiScrollbar>(e)) return "Scrollbar";
     if (s.has<scene::UiSlider>(e)) return "Slider";
     if (s.has<scene::UiToggle>(e)) return "Toggle";
     if (s.has<scene::UiProgressBar>(e)) return "Progress";
@@ -50,6 +51,7 @@ const char* uiTypeIcon(const scene::Scene& s, scene::EntityId e) {
     const std::string_view name = uiTypeName(s, e);
     if (name == "Canvas") return icons::kLayers;
     if (name == "Component") return icons::kComponent;
+    if (name == "Scrollbar") return icons::kGripVertical;
     for (const UiKind& k : uiKinds())
         if (name == k.label) return k.icon;
     return icons::kSquare;

@@ -2468,3 +2468,16 @@ editor limits what they cost.
   C# class for the group.
 * Text setters and getters work on UI Texts and text inputs; values on progress bars, sliders (clamped as the
   slider says) and toggles (non-zero is on). Setters return false when there's no such element.
+
+## D-121 Scrollbars (2026-12-01, polish 3.22)
+
+* **A UI Scrollbar** is a track element (with a UI Button, for the presses) linked to a Scroll View, and a Handle
+  the layout places along the track: its length is the visible part of the content (at least Min Handle Size), its
+  position the scroll. Dragging the handle scrolls by the same proportion; pressing the track centres the handle
+  there and keeps dragging. It never starts a scroll view drag.
+* **Auto Hide** (on by default) hides the scrollbar, with its handle, while the view has nothing to scroll: not
+  drawn, not hit, like an off toggle's checkmark.
+* Scrollbars are left out of keyboard and gamepad navigation: the view already scrolls by the right stick and to
+  follow the focus (D-110), and a stop that does nothing on Enter would only slow menus down.
+* Create > UI > Scroll View now includes a vertical scrollbar (its content leaves room for it); Create > UI >
+  Scrollbar adds one to the selected scroll view.

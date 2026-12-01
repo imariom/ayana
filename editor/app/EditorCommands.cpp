@@ -104,6 +104,38 @@ math::vec3 EditorCommands::spawnPoint() const {
     return p;
 }
 
+// A scrollbar for `view` (3.22): a thin track on its right (vertical) or bottom edge, with a handle.
+EntityId EditorCommands::addScrollbar(scene::Scene& s, EntityId view, scene::UiScrollbarDirection dir) {
+    const bool vertical = dir == scene::UiScrollbarDirection::Vertical;
+    const EntityId bar = s.create(s.uniqueName(vertical ? "Scrollbar" : "Horizontal Scrollbar", view), view);
+    scene::UiRect r;
+    r.anchorMin = vertical ? math::vec2{1, 0} : math::vec2{0, 1};
+    r.anchorMax = {1, 1};
+    r.pivot = vertical ? math::vec2{1, 0.5f} : math::vec2{0.5f, 1};
+    r.position = vertical ? math::vec2{-4, 0} : math::vec2{0, -4};
+    r.size = vertical ? math::vec2{10, -8} : math::vec2{-8, 10};
+    s.set(bar, r);
+    scene::UiImage track;
+    track.color = {0.05f, 0.05f, 0.08f, 0.6f};
+    s.set(bar, track);
+    s.set<scene::UiButton>(bar);
+    const EntityId handle = s.create("Handle", bar);
+    scene::UiRect hr;
+    hr.anchorMin = {0, 0};
+    hr.anchorMax = {1, 1};
+    hr.size = {0, 0};
+    s.set(handle, hr);
+    scene::UiImage h;
+    h.color = {0.62f, 0.62f, 0.72f, 0.9f};
+    s.set(handle, h);
+    scene::UiScrollbar sb;
+    sb.scrollView = view;
+    sb.direction = dir;
+    sb.handle = handle;
+    s.set(bar, sb);
+    return bar;
+}
+
 EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math::vec3> at) {
     scene::Scene& s = *m_ctx.scene;
     const char* base = "GameObject";
@@ -131,6 +163,7 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     case Create::UiProgressBar: base = "Progress Bar"; break;
     case Create::UiScrollView: base = "Scroll View"; break;
     case Create::UiTextInput: base = "Text Input"; break;
+    case Create::UiScrollbar: base = "Scrollbar"; break;
     }
     beginCommand();
     // A UI element goes under the selected element or canvas, else the scene's first canvas, else a new one.
@@ -138,7 +171,7 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
                          what == Create::UiRow || what == Create::UiColumn || what == Create::UiGrid ||
                          what == Create::UiButton || what == Create::UiToggle || what == Create::UiSlider ||
                          what == Create::UiProgressBar || what == Create::UiScrollView ||
-                         what == Create::UiTextInput;
+                         what == Create::UiTextInput || what == Create::UiScrollbar;
     if (element && !(s.exists(parent) && (s.has<scene::UiCanvas>(parent) || s.has<scene::UiRect>(parent)))) {
         parent = kNoEntity;
         for (const EntityId c : s.all())
@@ -401,7 +434,30 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
         scene::UiScrollView sv;
         sv.content = content;
         s.set(e, sv);
+        // Room on the right for its scrollbar (3.22).
+        scene::UiRect& contentRect = *s.get<scene::UiRect>(content);
+        contentRect.size.x = -20.0f;
+        contentRect.position.x = -10.0f;
+        addScrollbar(s, e, scene::UiScrollbarDirection::Vertical);
         break;
+    }
+    case Create::UiScrollbar: {
+        // For the selected scroll view (or the one above the selection); a bare track otherwise.
+        scene::EntityId view = kNoEntity;
+        for (EntityId up = parent; s.exists(up) && s.has<scene::UiRect>(up); up = s.parent(up))
+            if (s.has<scene::UiScrollView>(up)) {
+                view = up;
+                break;
+            }
+        const scene::UiScrollbarDirection dir = view != kNoEntity && !s.get<scene::UiScrollView>(view)->vertical &&
+                                                        s.get<scene::UiScrollView>(view)->horizontal
+                                                    ? scene::UiScrollbarDirection::Horizontal
+                                                    : scene::UiScrollbarDirection::Vertical;
+        s.destroy(e); // made by addScrollbar, under the scroll view
+        const EntityId bar = view != kNoEntity ? addScrollbar(s, view, dir) : addScrollbar(s, parent, dir);
+        if (view == kNoEntity) s.get<scene::UiScrollbar>(bar)->scrollView = scene::kNoEntity;
+        m_ctx.selectOnly(bar);
+        return bar;
     }
     case Create::UiRow:
     case Create::UiColumn:

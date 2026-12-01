@@ -184,12 +184,32 @@ vec2 ownSize(const Scene& scene, EntityId e) {
     return out;
 }
 
-// Off toggles' checkmarks: hidden with what they hold.
+// What isn't shown, with what it holds: off toggles' checkmarks, and scrollbars with nothing to scroll (3.22).
 std::unordered_set<u64> offCheckmarks(const Scene& scene) {
     std::unordered_set<u64> out;
-    for (const EntityId e : scene.all())
+    for (const EntityId e : scene.all()) {
         if (const UiToggle* t = scene.get<UiToggle>(e); t && !t->isOn && t->checkmark != ecs::Entity{}) out.insert(t->checkmark.bits());
+        if (const UiScrollbar* sb = scene.get<UiScrollbar>(e); sb && sb->autoHide) {
+            const UiScrollView* sv = scene.exists(sb->scrollView) ? scene.get<UiScrollView>(sb->scrollView) : nullptr;
+            const int axis = sb->direction == UiScrollbarDirection::Vertical ? 1 : 0;
+            if (!sv || sv->maxScroll[axis] <= 0.0f) out.insert(e.bits());
+        }
+    }
     return out;
+}
+
+// Where a scrollbar's handle goes along its track (canvas units): start and length.
+vec2 scrollbarHandle(const Scene& scene, const UiScrollbar& sb, vec4 track) {
+    const int axis = sb.direction == UiScrollbarDirection::Vertical ? 1 : 0;
+    const UiScrollView* sv = scene.exists(sb.scrollView) ? scene.get<UiScrollView>(sb.scrollView) : nullptr;
+    const float trackStart = axis ? track.y : track.x, trackLen = axis ? track.w : track.z;
+    if (!sv) return {trackStart, trackLen};
+    const UiRect* vr = scene.get<UiRect>(sb.scrollView);
+    const float view = vr ? (axis ? vr->rect.w : vr->rect.z) : trackLen;
+    const float most = sv->maxScroll[axis];
+    const float len = std::min(trackLen, std::max(sb.minHandleSize, trackLen * (view / std::max(1e-3f, view + most))));
+    const float t = most > 0.0f ? std::clamp(sv->scroll[axis] / most, 0.0f, 1.0f) : 0.0f;
+    return {trackStart + (trackLen - len) * t, len};
 }
 
 bool hiddenBy(const Scene& scene, const std::unordered_set<u64>& off, EntityId e) {
@@ -789,7 +809,7 @@ std::vector<EntityId> selectables(const Scene& scene, const std::vector<EntityId
     for (const EntityId e : order) {
         const UiButton* b = scene.get<UiButton>(e);
         const UiNavigation* n = scene.get<UiNavigation>(e);
-        if (b && b->enabled && !(n && n->skip)) out.push_back(e);
+        if (b && b->enabled && !(n && n->skip) && !scene.has<UiScrollbar>(e)) out.push_back(e);
     }
     return out;
 }
@@ -887,7 +907,7 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
         UiScrollView* sv = scene.get<UiScrollView>(e);
         if (!sv) continue;
         if (in.pressed) {
-            sv->armed = e == scrollUnder && !(target != kNoEntity && scene.has<UiSlider>(target));
+            sv->armed = e == scrollUnder && !(target != kNoEntity && (scene.has<UiSlider>(target) || scene.has<UiScrollbar>(target)));
             sv->dragging = false;
             sv->dragPointer = in.pointer;
             sv->dragScroll = sv->scroll;
@@ -919,7 +939,8 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
             b.focused = false; // the mouse ends keyboard focus: Space in the game mustn't press a button
             if (b.pressed && b.enabled) pointerEvents.push_back({UiEvent::Kind::Press, e});
         }
-        if (scrollDragging && b.pressed && !scene.has<UiSlider>(e)) b.pressed = false; // the press became a scroll
+        if (scrollDragging && b.pressed && !scene.has<UiSlider>(e) && !scene.has<UiScrollbar>(e))
+            b.pressed = false; // the press became a scroll
         if (b.pressed && in.released && b.enabled) pointerEvents.push_back({UiEvent::Kind::Release, e});
         if (b.pressed && in.released) {
             if (b.hovered && b.enabled && scene.isActiveInHierarchy(e)) clicked.push_back(e);
@@ -942,6 +963,35 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
             if (v != sl->value) {
                 sl->value = v;
                 changed.push_back(e);
+            }
+        }
+
+    // Scrollbars (3.22): pressing the handle drags it; pressing the track jumps the handle there and drags on.
+    if (in.pointerInside)
+        for (const EntityId e : scene.all()) {
+            UiScrollbar* sb = scene.get<UiScrollbar>(e);
+            const UiButton* b = scene.get<UiButton>(e);
+            if (!sb) continue;
+            if (!b || !b->pressed || !b->enabled) {
+                sb->dragging = false;
+                continue;
+            }
+            UiScrollView* sv = scene.exists(sb->scrollView) ? scene.get<UiScrollView>(sb->scrollView) : nullptr;
+            const int axis = sb->direction == UiScrollbarDirection::Vertical ? 1 : 0;
+            if (!sv || sv->maxScroll[axis] <= 0.0f) continue;
+            const UiCanvas* cv = scene.get<UiCanvas>(canvasOf(scene, e));
+            const float k = cv && cv->scale > 0.0f ? cv->scale : 1.0f;
+            const vec4 track = scene.get<UiRect>(e)->rect;
+            const vec2 h = scrollbarHandle(scene, *sb, track) * k; // screen pixels
+            const float trackStart = (axis ? track.y : track.x) * k, trackLen = (axis ? track.w : track.z) * k;
+            const float at = in.pointer[axis];
+            if (in.pressed) {
+                sb->dragging = true;
+                sb->grab = at >= h.x && at <= h.x + h.y ? at - h.x : h.y * 0.5f; // on the handle, or centre it there
+            }
+            if (sb->dragging) {
+                const float t = trackLen > h.y ? std::clamp((at - sb->grab - trackStart) / (trackLen - h.y), 0.0f, 1.0f) : 0.0f;
+                sv->scroll[axis] = t * sv->maxScroll[axis];
             }
         }
 
@@ -1347,6 +1397,10 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
     std::unordered_map<u64, EntityId> inputs; // text element -> its text input (D-111)
     for (const EntityId e : scene.all())
         if (const UiTextInput* ti = scene.get<UiTextInput>(e)) inputs[(scene.exists(ti->textElement) ? ti->textElement : e).bits()] = e;
+    std::unordered_map<u64, EntityId> scrollHandles; // scrollbar handle -> its scrollbar (3.22)
+    for (const EntityId e : scene.all())
+        if (const UiScrollbar* sb = scene.get<UiScrollbar>(e); sb && scene.exists(sb->handle) && sb->handle != e)
+            scrollHandles[sb->handle.bits()] = e;
     std::unordered_map<u64, EntityId> scrolled; // content -> its scroll view (D-110)
     for (const EntityId e : scene.all())
         if (const UiScrollView* sv = scene.get<UiScrollView>(e); sv && scene.exists(sv->content) && sv->content != e)
@@ -1420,6 +1474,20 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
             case UiFillDirection::RightToLeft: r->rect.x = sr.x + sr.z * (1.0f - t) - r->rect.z * 0.5f; break;
             case UiFillDirection::TopToBottom: r->rect.y = sr.y + sr.w * t - r->rect.w * 0.5f; break;
             case UiFillDirection::BottomToTop: r->rect.y = sr.y + sr.w * (1.0f - t) - r->rect.w * 0.5f; break;
+            }
+        }
+        // A scrollbar's handle (3.22): along the track, sized to how much is visible.
+        if (const auto sh = scrollHandles.find(e.bits()); sh != scrollHandles.end()) {
+            const UiScrollbar& sb = *scene.get<UiScrollbar>(sh->second);
+            const auto tp = placed.find(sh->second.bits());
+            const vec4 track = tp != placed.end() ? tp->second.rect : p.rect;
+            const vec2 h = scrollbarHandle(scene, sb, track);
+            if (sb.direction == UiScrollbarDirection::Vertical) {
+                r->rect.y = h.x;
+                r->rect.w = h.y;
+            } else {
+                r->rect.x = h.x;
+                r->rect.z = h.y;
             }
         }
         // Scrolled content (D-110): moved by the scroll view's offset, kept within what there is to see.

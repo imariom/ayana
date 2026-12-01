@@ -357,6 +357,30 @@ struct UiScrollView {
 };
 
 AYANA_ENUM()
+enum class UiScrollbarDirection : u8 { Vertical, Horizontal };
+
+// A scrollbar for a scroll view (polish 3.22): this element is the track, its Handle shows how much of the content
+// is visible and where. Drag the handle to scroll, or press the track to jump there. Needs a UI Button on the same
+// element (Create adds one); it isn't focused by the keyboard or gamepad, which scroll the view themselves.
+AYANA_COMPONENT(DisplayName = "UI Scrollbar", Category = "UI", Icon = "scroll")
+struct UiScrollbar {
+    AYANA_FIELD(Tooltip = "The scroll view it scrolls")
+    ecs::Entity scrollView{};
+    UiScrollbarDirection direction = UiScrollbarDirection::Vertical;
+    AYANA_FIELD(Tooltip = "Placed and sized along the track")
+    ecs::Entity handle{};
+    AYANA_FIELD(Min = 4, Tooltip = "The handle's smallest length, in canvas units")
+    float minHandleSize = 24.0f;
+    AYANA_FIELD(Tooltip = "Hidden while there's nothing to scroll")
+    bool autoHide = true;
+
+    AYANA_FIELD(Hidden, Transient)
+    bool dragging = false;
+    AYANA_FIELD(Hidden, Transient)
+    float grab = 0.0f; // where on the handle it was pressed, screen pixels from its start
+};
+
+AYANA_ENUM()
 enum class UiImageMode : u8 {
     Simple, // stretched to the rectangle
     Sliced, // 9-slice: the borders keep their size, the middle stretches
