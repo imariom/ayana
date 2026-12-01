@@ -234,6 +234,8 @@ struct UiNavigation {
     ecs::Entity right{};
     AYANA_FIELD(Tooltip = "Never focused by the keyboard or gamepad (the mouse still works)")
     bool skip = false;
+    AYANA_FIELD(Tooltip = "Only the neighbours named here: a direction without one goes nowhere (polish 3.20)")
+    bool explicitOnly = false;
 };
 
 AYANA_ENUM()

@@ -472,6 +472,7 @@ void UiDesignerPanel::toolbar(EditorContext& ctx, EntityId canvas) {
 
 void UiDesignerPanel::canvasView(EditorContext& ctx, EntityId canvas, ImVec2 min, ImVec2 size) {
     const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
     scene::Scene& s = *ctx.scene;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (size.x < 20.0f || size.y < 20.0f) return;
@@ -555,6 +556,33 @@ void UiDesignerPanel::canvasView(EditorContext& ctx, EntityId canvas, ImVec2 min
             dl->AddRectFilled(lo, hi, c.bgWindow.u32());
             dl->AddRect(lo, hi, c.accent.u32(), 0.0f, 1.5f);
             if (std::abs(mouse.x - p.x) <= kHandle && std::abs(mouse.y - p.y) <= kHandle) overHandle = h;
+        }
+        // Distance guides (mockup 09): from the element to its parent's edges on the sides its anchors pin it to
+        // (both when it stretches), in canvas units.
+        if (!scene::drivenByLayout(s, primary)) {
+            const scene::UiRect& rr = *s.get<scene::UiRect>(primary);
+            const vec4 pr = scene::parentRect(s, primary), er = rr.rect;
+            const ImU32 lineCol = c.accent.withAlpha(0.8f).u32();
+            const auto label = [&](ImVec2 at, float units) {
+                const std::string t = std::format("{:.0f}", units);
+                const ImVec2 ts = ui::textSize(fonts().medium, m.fontCaption, t);
+                const ImVec2 lo{at.x - ts.x * 0.5f - 4.0f, at.y - ts.y * 0.5f - 2.0f}, hi{at.x + ts.x * 0.5f + 4.0f, at.y + ts.y * 0.5f + 2.0f};
+                dl->AddRectFilled(lo, hi, c.bgWindow.withAlpha(0.85f).u32(), 3.0f);
+                ui::drawText(dl, fonts().medium, m.fontCaption, {lo.x + 4.0f, lo.y + 2.0f}, c.textPrimary.u32(), t);
+            };
+            const auto guide = [&](vec2 from, vec2 to, float units) {
+                if (std::abs(units) < 0.5f) return;
+                const ImVec2 p0 = toScreen(from), p1 = toScreen(to);
+                dl->AddLine(p0, p1, lineCol, 1.0f);
+                label({(p0.x + p1.x) * 0.5f, (p0.y + p1.y) * 0.5f}, units);
+            };
+            const float cy = er.y + er.w * 0.5f, cx = er.x + er.z * 0.5f;
+            const bool stretchX = rr.anchorMax.x - rr.anchorMin.x > 1e-4f, stretchY = rr.anchorMax.y - rr.anchorMin.y > 1e-4f;
+            const float midX = (rr.anchorMin.x + rr.anchorMax.x) * 0.5f, midY = (rr.anchorMin.y + rr.anchorMax.y) * 0.5f;
+            if (stretchX || midX < 0.5f) guide({pr.x, cy}, {er.x, cy}, er.x - pr.x);
+            if (stretchX || midX > 0.5f) guide({er.x + er.z, cy}, {pr.x + pr.z, cy}, pr.x + pr.z - (er.x + er.z));
+            if (stretchY || midY < 0.5f) guide({cx, pr.y}, {cx, er.y}, er.y - pr.y);
+            if (stretchY || midY > 0.5f) guide({cx, er.y + er.w}, {cx, pr.y + pr.w}, pr.y + pr.w - (er.y + er.w));
         }
         // The anchor point, a small diamond.
         const scene::UiRect& r = *s.get<scene::UiRect>(primary);

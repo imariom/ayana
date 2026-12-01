@@ -330,7 +330,7 @@ bool subSection(const char* id, bool& open, bool* enabled, const char* glyph, co
 } // namespace
 
 void uiTextSection(EditorContext& ctx, const reflect::TypeInfo& type, scene::UiText& text, const FieldChanged& changed,
-                   const std::function<void()>& fontsButton) {
+                   const std::function<void()>& openFonts) {
     const ThemeMetrics& m = metrics();
     const auto field = [&](const char* name, const char* label) {
         const reflect::FieldInfo* f = type.field(name);
@@ -353,8 +353,41 @@ void uiTextSection(EditorContext& ctx, const reflect::TypeInfo& type, scene::UiT
             touched("text");
         }
     }
-    field("font", "Font");
-    if (fontsButton) fontsButton();
+    // Font (mockup 09): "Aa Inter" (the project's fonts by family and style), and Fonts... beside it.
+    {
+        propertyLabel("Font", "None: Fonts/Inter-Regular.ttf, or the project's first font");
+        const std::string shownFont = text.font.empty() ? std::string("Fonts/Inter-Regular.ttf") : text.font;
+        const FontName& fn = fontName(ctx, shownFont);
+        const std::string preview = "Aa  " + (fn.family.empty() ? shownFont : fn.family);
+        const float buttonW = 78.0f;
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - (openFonts ? buttonW + 6.0f : 0.0f));
+        if (ImGui::BeginCombo("##font", preview.c_str())) {
+            if (ImGui::Selectable("Default (Inter)", text.font.empty()) && !text.font.empty()) {
+                text.font.clear();
+                touched("font");
+            }
+            std::vector<std::pair<std::string, std::string>> all; // name, asset
+            if (ctx.assets)
+                for (const assets::AssetInfo* a : ctx.assets->all())
+                    if (a->type == assets::AssetType::Font) {
+                        const FontName& n = fontName(ctx, a->path);
+                        all.emplace_back(n.family.empty() ? a->path : n.family + " " + n.style, a->path);
+                    }
+            std::sort(all.begin(), all.end());
+            for (const auto& [name, asset] : all)
+                if (ImGui::Selectable(std::format("{}##{}", name, asset).c_str(), asset == text.font) && asset != text.font) {
+                    text.font = asset;
+                    touched("font");
+                }
+            ImGui::EndCombo();
+        }
+        if (openFonts) {
+            ImGui::SameLine(0.0f, 6.0f);
+            if (ui::secondaryButton("##fonts", nullptr, "Fonts...", {buttonW, m.inputHeight})) openFonts();
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+                ImGui::SetTooltip("The font picker: the project's fonts, the ones installed on this computer, or a file");
+        }
+    }
     // Style: the other fonts of the project in the same family (mockup 09: Inter Regular, SemiBold ...).
     {
         const std::string current = text.font.empty() ? std::string("Fonts/Inter-Regular.ttf") : text.font;
@@ -578,14 +611,6 @@ void uiButtonSection(EditorContext& ctx, const reflect::TypeInfo& type, scene::U
     ImGui::PopID();
 }
 
-namespace {
-// Elements switched to Explicit before any neighbour is named (otherwise they'd read as Automatic).
-bool& explicitChosen(scene::EntityId id) {
-    static std::unordered_map<u64, bool> chosen;
-    return chosen[id.bits()];
-}
-} // namespace
-
 void uiNavigationSection(EditorContext& ctx, scene::EntityId id) {
     scene::Scene& s = *ctx.scene;
     const ThemeColors& c = colors();
@@ -595,7 +620,7 @@ void uiNavigationSection(EditorContext& ctx, scene::EntityId id) {
     scene::UiNavigation* nav = s.get<scene::UiNavigation>(id);
     const bool hasExplicit = nav && (nav->up != ecs::Entity{} || nav->down != ecs::Entity{} || nav->left != ecs::Entity{} ||
                                      nav->right != ecs::Entity{});
-    int mode = nav && nav->skip ? 2 : hasExplicit || (nav && explicitChosen(id)) ? 1 : 0;
+    int mode = nav && nav->skip ? 2 : hasExplicit || (nav && nav->explicitOnly) ? 1 : 0;
     static constexpr const char* kModes[] = {"Automatic", "Explicit", "Skip"};
     propertyLabel("Mode", "Automatic: the nearest element each way. Explicit: the ones named here. Skip: never focused");
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
@@ -607,7 +632,7 @@ void uiNavigationSection(EditorContext& ctx, scene::EntityId id) {
                 } else {
                     scene::UiNavigation& n = s.has<scene::UiNavigation>(id) ? *s.get<scene::UiNavigation>(id) : s.set<scene::UiNavigation>(id);
                     n.skip = i == 2;
-                    if (i == 1) explicitChosen(id) = true;
+                    n.explicitOnly = i == 1; // saved with the scene, so it reads as Explicit after reopening
                 }
                 ctx.commands->markEdit("Navigation");
                 mode = i;

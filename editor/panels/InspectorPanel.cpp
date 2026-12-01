@@ -320,11 +320,9 @@ void InspectorPanel::draw(EditorContext& ctx) {
                 if (uiElement && (t->id == reflect::typeId<scene::UiToggle>() || t->id == reflect::typeId<scene::UiSlider>() ||
                                   t->id == reflect::typeId<scene::UiTextInput>()))
                     filter = uiControlFieldVisible; // their calls are in the Events section
-                const auto fontsButton = [&] {
-                    if (!ctx.openFontPicker) return;
+                const std::function<void()> openFonts = !ctx.openFontPicker ? std::function<void()>{} : [&] {
                     // The font picker (D-103): the choice goes to every selected text.
-                    propertyLabel("");
-                    if (ui::secondaryButton("##fonts", icons::kType, "Choose Font...", {0.0f, m.inputHeight})) {
+                    {
                         const auto& text = *static_cast<scene::UiText*>(comp);
                         std::vector<Guid> fontTargets;
                         for (const scene::EntityId o : targets) fontTargets.push_back(scn.guid(o));
@@ -340,7 +338,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
                     }
                 };
                 if (t->id == reflect::typeId<scene::UiText>())
-                    uiTextSection(ctx, *t, *static_cast<scene::UiText*>(comp), changed, fontsButton);
+                    uiTextSection(ctx, *t, *static_cast<scene::UiText*>(comp), changed, openFonts);
                 else if (t->id == reflect::typeId<scene::UiButton>())
                     uiButtonSection(ctx, *t, *static_cast<scene::UiButton*>(comp), changed);
                 else

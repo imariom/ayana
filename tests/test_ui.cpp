@@ -1594,3 +1594,30 @@ TEST_CASE("ui: UI Events: hover, press, release and focus handlers, and every ca
     lua.update(1.0f / 60.0f);
     CHECK(lua.scriptVariableJson(menu, "log").text == "\"hpcf\"");
 }
+
+TEST_CASE("ui: explicit-only navigation goes nowhere without a named neighbour") {
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const EntityId a = s.create("A", canvas), b = s.create("B", canvas), d = s.create("C", canvas);
+    s.set(a, rect({0, 0}, {0, 0}, {0, 0}, {0, 0}, {100, 40}));
+    s.set(b, rect({0, 0}, {0, 0}, {0, 0}, {0, 100}, {100, 40}));
+    s.set(d, rect({0, 0}, {0, 0}, {0, 0}, {200, 0}, {100, 40}));
+    for (const EntityId e : {a, b, d}) s.set<UiButton>(e);
+    updateUi(s, {800, 600});
+    CHECK(uiNavigateFrom(s, a, 1) == b); // automatic
+    UiNavigation nav;
+    nav.explicitOnly = true;
+    nav.right = d;
+    s.set(a, nav);
+    CHECK(uiNavigateFrom(s, a, 1) == kNoEntity); // not named: nowhere
+    CHECK(uiNavigateFrom(s, a, 3) == d);
+    updateUiInput(s, keys(false, false, false, false, true)); // Tab: A
+    REQUIRE(focusedButton(s) == a);
+    updateUiInput(s, keys(false, true, false, false)); // Down: stays
+    CHECK(focusedButton(s) == a);
+    updateUiInput(s, keys(false, false, false, true)); // Right: C
+    CHECK(focusedButton(s) == d);
+}

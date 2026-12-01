@@ -209,7 +209,8 @@ guide. The toolbar's first chip picks the UI: the scene's canvases and the proje
 
 * Click to select (the topmost element under the pointer); **drag** to move and the **handles** to resize, snapping
   to 8 canvas units (**Snap 8** off: free). Alt resizes from the center. The **arrow keys** nudge by 1 unit
-  (Shift: 8). Elements dropped from Add Element or the Assets panel land where they're dropped.
+  (Shift: 8). Elements dropped from Add Element or the Assets panel land where they're dropped. The selected
+  element shows its **distances** to its parent's edges on the sides it's anchored to, in canvas units.
 * **State** shows every button in one state (Normal, Hover, Pressed, Focused, Disabled), to judge each look.
 * With a button selected, **blue arrows** show where Down and Right go for the keyboard and gamepad.
 * **Preview** makes the UI live without Play: click, Tab, type, drag sliders and scroll. Scripts don't run; the
@@ -223,10 +224,11 @@ A UI element's Inspector has a type badge by its name and short sections (mockup
 * **Rect:** the anchor icon (the preset popover), Position, Size, Pivot; the raw anchors only when no preset fits.
 * **Image:** Sprite, **Draw As**, and each mode's settings; a sliced image shows its borders over a thumbnail, and
   **Edit...** opens the 9-slice editor (drag the four borders, or type them).
-* **Text:** the text, Font (**Choose Font...** opens the picker) and **Style**, Size with Auto-fit, Color, Align and
+* **Text:** the text, Font (**Fonts...** beside it opens the picker) and **Style**, Size with Auto-fit, Color, Align and
   Vertical buttons, Wrap with Overflow, Letter and Line spacing; then **Outline** and **Shadow**, each with a switch.
 * **Button:** Transition, and tabs for the five states (Tint or Image, Text color, Scale over a time, Sound).
-* **Navigation:** Automatic, Explicit (name the Up, Down, Left and Right neighbours) or Skip, and **First focus**.
+* **Navigation:** Automatic (the nearest each way), Explicit (only the Up, Down, Left and Right neighbours you
+  name: a direction without one goes nowhere) or Skip, and **First focus**.
 * **Events** and **Script access** (above).
 
 ## UI documents and components (.ui)

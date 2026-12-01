@@ -1060,9 +1060,8 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
         }
         const auto way = [&](bool pressed, ecs::Entity explicitTo, vec2 dir) {
             if (!pressed || to != kNoEntity) return;
-            to = explicitTo != ecs::Entity{} && std::find(list.begin(), list.end(), explicitTo) != list.end()
-                     ? explicitTo
-                     : nearest(scene, list, focused, dir);
+            const bool named = explicitTo != ecs::Entity{} && std::find(list.begin(), list.end(), explicitTo) != list.end();
+            to = named ? explicitTo : nav && nav->explicitOnly ? kNoEntity : nearest(scene, list, focused, dir);
         };
         way(up, nav ? nav->up : ecs::Entity{}, {0, -1});
         way(down, nav ? nav->down : ecs::Entity{}, {0, 1});
@@ -1260,6 +1259,7 @@ EntityId uiNavigateFrom(const Scene& scene, EntityId from, int direction) {
     if (const UiNavigation* nav = scene.get<UiNavigation>(from)) {
         const ecs::Entity explicitTo = direction == 0 ? nav->up : direction == 1 ? nav->down : direction == 2 ? nav->left : nav->right;
         if (explicitTo != ecs::Entity{} && std::find(list.begin(), list.end(), explicitTo) != list.end()) return explicitTo;
+        if (nav->explicitOnly) return kNoEntity;
     }
     static constexpr vec2 kDirs[4] = {{0, -1}, {0, 1}, {-1, 0}, {1, 0}};
     return nearest(scene, list, from, kDirs[std::clamp(direction, 0, 3)]);

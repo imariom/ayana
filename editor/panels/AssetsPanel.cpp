@@ -1,4 +1,5 @@
 #include "AssetsPanel.h"
+#include <ayana/scene/Components.h>
 #include <unordered_map>
 #include <ayana/scene/Ui.h>
 #include <ayana/render/Font.h>
@@ -539,6 +540,19 @@ void AssetsPanel::drawUiAssets(EditorContext& ctx) {
         int group;
     };
     static std::unordered_map<std::string, std::string> fontNames; // path -> "Inter SemiBold"
+    // How the open scene uses each image (mockup 09): "9-slice" when an image draws it sliced, "N frames" when
+    // it's a sprite sheet; else its size.
+    std::unordered_map<std::string, std::string> uses;
+    for (const scene::EntityId e : ctx.scene->all()) {
+        if (const scene::UiImage* img = ctx.scene->get<scene::UiImage>(e); img && !img->texture.empty()) {
+            if (img->mode == scene::UiImageMode::Sliced) uses[img->texture] = "9-slice";
+            else if (img->columns * img->rows > 1 && !uses.contains(img->texture))
+                uses[img->texture] = std::format("{} frames", img->columns * img->rows);
+        }
+        if (const scene::SpriteRenderer* sr = ctx.scene->get<scene::SpriteRenderer>(e);
+            sr && !sr->texture.empty() && sr->columns * sr->rows > 1 && !uses.contains(sr->texture))
+            uses[sr->texture] = std::format("{} frames", sr->columns * sr->rows);
+    }
     std::vector<Item> items;
     for (const assets::AssetInfo* a : ctx.assets->all()) {
         int group = -1;
@@ -559,11 +573,12 @@ void AssetsPanel::drawUiAssets(EditorContext& ctx) {
                 it = fontNames.emplace(a->path, std::move(n)).first;
             }
             name = it->second;
-            caption = "Font";
+            caption = a->path == "Fonts/Inter-Regular.ttf" ? "Font" : "Font \xc2\xb7 imported"; // Inter comes with projects
         } else if (a->type == assets::AssetType::Texture) {
             group = 2;
             const render::CachedTexture* t = ctx.textures ? ctx.textures->get(a->path) : nullptr;
-            caption = t && !t->failed ? std::format("{} \xc3\x97 {}", t->width, t->height) : std::string("Image");
+            if (const auto u = uses.find(a->path); u != uses.end()) caption = u->second;
+            else caption = t && !t->failed ? std::format("{} \xc3\x97 {}", t->width, t->height) : std::string("Image");
         }
         if (group < 0) continue;
         if (m_search[0] && !containsNoCase(a->path, m_search) && !containsNoCase(name, m_search)) continue;

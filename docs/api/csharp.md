@@ -453,6 +453,7 @@ Which element the keyboard and gamepad go to from this one (D-108). None: the ne
 | `Left` | `Entity` | get, set |  |
 | `Right` | `Entity` | get, set |  |
 | `Skip` | `bool` | get, set |  |
+| `ExplicitOnly` | `bool` | get, set |  |
 
 ### UiProgressBar
 

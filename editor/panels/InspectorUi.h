@@ -33,9 +33,9 @@ void uiImageBorders(EditorContext& ctx, scene::UiImage& image, const std::vector
 // The Text section as drawn (polish 3.15, mockup 09): the text, font and its family's styles, size with
 // Auto-fit, color, alignment buttons, wrap and overflow, letter and line spacing; then Outline and Shadow as
 // sections of their own, with switches. `changed` copies a field to the other selected texts.
-// `fontsButton` draws the font picker's button, under the Font row.
+// `openFonts` opens the font picker (the Fonts... button beside the Font row).
 void uiTextSection(EditorContext& ctx, const reflect::TypeInfo& type, scene::UiText& text, const FieldChanged& changed,
-                   const std::function<void()>& fontsButton);
+                   const std::function<void()>& openFonts);
 // The Button section as drawn (polish 3.16, mockup 11): Transition, then tabs for the five states with each
 // one's tint (or image), text color, scale with the time it takes, and sound.
 void uiButtonSection(EditorContext& ctx, const reflect::TypeInfo& type, scene::UiButton& button, const FieldChanged& changed);

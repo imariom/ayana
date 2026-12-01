@@ -2445,3 +2445,16 @@ editor limits what they cost.
 * **`UI` for C# scripts** (`managed/Ayana.Engine/UI.cs`): `UI.Find`, typed getters (`UI.Text`, `UI.Image`,
   `UI.Button`, `UI.ProgressBar`, `UI.Slider`, `UI.Toggle`, `UI.TextInput`), `UI.SetText`, `UI.Show` and `UI.Hide`,
   over `Scene.Find`. Emberwood uses it; Script access shows it.
+
+## D-119 Designer polish after the review (2026-12-01, polish 3.20)
+
+* **Explicit navigation is saved** (`UiNavigation::explicitOnly`): an element switched to Explicit reads as Explicit
+  after reopening even before a neighbour is named, and a direction without a named neighbour goes nowhere (no
+  fallback to the nearest), which is what "explicit" promises. Old scenes behave as before.
+* **Distance guides** (mockup 09): the selected element shows lines and numbers (canvas units) to its parent's
+  edges on the sides its anchors pin it to, both sides when it stretches; none for elements a layout places.
+* **The Assets panel's UI view says how images are used** in the open scene: "9-slice" (drawn sliced), "N frames"
+  (a sprite sheet, UI or sprite), else the size. Fonts other than the bundled Inter say "Font · imported".
+* **Font row as drawn:** "Aa Inter" (the project's fonts by family and style) with **Fonts...** beside it.
+* Checked: typing in a field or dragging a number is one undo step (an edit lasts while its widget is active,
+  D-084); nothing to change.
