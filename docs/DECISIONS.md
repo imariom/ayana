@@ -2503,3 +2503,18 @@ editor limits what they cost.
   clicks already did (D-111).
 * The text is drawn from the top, left-aligned, wrapping as its UI Text says, and scrolls vertically to keep the
   caret's line in view (`scroll` is vertical for a multi-line field). The selection is a rectangle per line.
+
+## D-124 UI animation: tweens (2026-12-02, polish 3.25)
+
+* **A UI Tween** holds tracks (Move, Scale, Fade, Color), each with from and to, duration, delay, an easing (Linear,
+  In, Out, In-Out cubic; Back, Bounce, Elastic) and a loop (Once, Loop, Ping-Pong). Its tracks play together; it
+  starts **On Show** (each time the element becomes visible), **On Event** (one of its UI events: a tween trigger
+  counts as listening, so Hover and Press are produced for it) or **By Script** (`ui.play`, `ui.reverse`,
+  `ui.stop`; `UI.Play` ... in C#).
+* **Drawn, not laid out:** a tween transforms the element's quads and its children's at draw time (move, scale
+  from its centre, alpha, tint), nearest tween first, after a button's state scale. Layout, hit-testing and the
+  scene's values are untouched: clicks go to where the element is, and nothing animated is ever saved.
+* **As designed until it plays:** a track not yet played has no effect, so editing shows the layout; a finished
+  Once track holds its end. Tweens advance in `updateUiInput` (the game, headless runs and the designer's Preview,
+  which restores them when it stops), not while editing.
+* No rotation yet: UI quads are axis-aligned. Emberwood's menus, banners and prompts use tweens to appear.

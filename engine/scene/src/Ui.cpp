@@ -835,6 +835,103 @@ vec2 layoutContentSize(const UiLayout& l, const std::vector<vec2>& sizes) {
     return {content.x + l.padding.x + l.padding.z, content.y + l.padding.y + l.padding.w};
 }
 
+// --- Tweens (polish 3.25) ---
+
+bool UiTweenEffect::identity() const {
+    return offset.x == 0.0f && offset.y == 0.0f && scale.x == 1.0f && scale.y == 1.0f && alpha == 1.0f && tint == vec4{1, 1, 1, 1};
+}
+
+float uiEase(UiEase ease, float t) {
+    t = std::clamp(t, 0.0f, 1.0f);
+    constexpr float kPi = 3.14159265f;
+    switch (ease) {
+    case UiEase::Linear: return t;
+    case UiEase::In: return t * t * t;
+    case UiEase::Out: return 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
+    case UiEase::InOut: return t < 0.5f ? 4.0f * t * t * t : 1.0f - std::pow(-2.0f * t + 2.0f, 3.0f) * 0.5f;
+    case UiEase::Back: { // overshoots, then settles
+        const float c1 = 1.70158f, c3 = c1 + 1.0f;
+        return 1.0f + c3 * std::pow(t - 1.0f, 3.0f) + c1 * std::pow(t - 1.0f, 2.0f);
+    }
+    case UiEase::Bounce: {
+        const float n = 7.5625f, d = 2.75f;
+        if (t < 1.0f / d) return n * t * t;
+        if (t < 2.0f / d) { t -= 1.5f / d; return n * t * t + 0.75f; }
+        if (t < 2.5f / d) { t -= 2.25f / d; return n * t * t + 0.9375f; }
+        t -= 2.625f / d;
+        return n * t * t + 0.984375f;
+    }
+    case UiEase::Elastic:
+        if (t <= 0.0f || t >= 1.0f) return t;
+        return std::pow(2.0f, -10.0f * t) * std::sin((t * 10.0f - 0.75f) * (2.0f * kPi / 3.0f)) + 1.0f;
+    }
+    return t;
+}
+
+UiTweenEffect uiTweenEffect(const UiTween& tween) {
+    UiTweenEffect fx;
+    if (!tween.enabled) return fx;
+    for (const UiTweenTrack& tr : tween.tracks) {
+        if (tr.state == 0) continue; // as designed
+        float t = 1.0f;
+        if (tr.state == 1) {
+            const float local = std::max(0.0f, tr.time - tr.delay) / std::max(0.001f, tr.duration);
+            if (tr.loop == UiTweenLoop::Loop) t = local - std::floor(local);
+            else if (tr.loop == UiTweenLoop::PingPong) t = 1.0f - std::abs(std::fmod(local, 2.0f) - 1.0f);
+            else t = std::min(local, 1.0f);
+        }
+        if (tr.reversed) t = 1.0f - t;
+        const float e = uiEase(tr.ease, t);
+        switch (tr.property) {
+        case UiTweenProperty::Move: fx.offset += tr.from + (tr.to - tr.from) * e; break;
+        case UiTweenProperty::Scale: {
+            const vec2 sc = tr.from + (tr.to - tr.from) * e;
+            fx.scale = {fx.scale.x * sc.x, fx.scale.y * sc.y};
+            break;
+        }
+        case UiTweenProperty::Fade: fx.alpha *= tr.fromAlpha + (tr.toAlpha - tr.fromAlpha) * e; break;
+        case UiTweenProperty::Color: fx.tint = fx.tint * (tr.fromColor + (tr.toColor - tr.fromColor) * e); break;
+        }
+    }
+    return fx;
+}
+
+void uiTweenPlay(UiTween& tween, bool reverse) {
+    for (UiTweenTrack& tr : tween.tracks) {
+        tr.time = 0.0f;
+        tr.state = 1;
+        tr.reversed = reverse;
+    }
+}
+
+void uiTweenStop(UiTween& tween) {
+    for (UiTweenTrack& tr : tween.tracks) {
+        tr.time = 0.0f;
+        tr.state = 0;
+        tr.reversed = false;
+    }
+}
+
+void updateUiTweens(Scene& scene, float dt, const std::vector<UiEvent>& events) {
+    for (const EntityId e : scene.all()) {
+        UiTween* tw = scene.get<UiTween>(e);
+        if (!tw) continue;
+        const bool shown = tw->enabled && scene.isActiveInHierarchy(e);
+        if (tw->start == UiTweenStart::OnShow && shown && !tw->wasShown) uiTweenPlay(*tw);
+        if (!shown && tw->start == UiTweenStart::OnShow) uiTweenStop(*tw); // shown again: plays again
+        tw->wasShown = shown;
+        if (tw->start == UiTweenStart::OnEvent)
+            for (const UiEvent& ev : events)
+                if (ev.element == e && uiEventKind(ev.kind) == tw->trigger) uiTweenPlay(*tw);
+        if (!shown) continue;
+        for (UiTweenTrack& tr : tw->tracks) {
+            if (tr.state != 1) continue;
+            tr.time += dt;
+            if (tr.loop == UiTweenLoop::Once && tr.time >= tr.delay + tr.duration) tr.state = 2;
+        }
+    }
+}
+
 UiEventKind uiEventKind(UiEvent::Kind kind) {
     switch (kind) {
     case UiEvent::Kind::Click: return UiEventKind::Click;
@@ -1375,6 +1472,8 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
     });
     // Hover, Press, Release and Focus only for elements that listen to them (a UI Events handler of the kind).
     const auto listens = [&](EntityId e, UiEvent::Kind kind) {
+        if (const UiTween* tw = scene.get<UiTween>(e); tw && tw->start == UiTweenStart::OnEvent && tw->trigger == uiEventKind(kind))
+            return true; // a tween plays on it (3.25)
         if (const UiEvents* h = scene.get<UiEvents>(e))
             for (const UiEventHandler& handler : h->handlers)
                 if (handler.kind == uiEventKind(kind)) return true;
@@ -1405,6 +1504,7 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
                 }
     }
     for (const EntityId e : changed) out.events.push_back({UiEvent::Kind::ValueChanged, e});
+    updateUiTweens(scene, in.dt, out.events); // 3.25
     return out;
 }
 
@@ -1746,6 +1846,26 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
                     q = {c.x + (q.x - c.x) * k, c.y + (q.y - c.y) * k, q.z * k, q.w * k};
                 }
             }
+            // Tweens on it and above it (3.25), the nearest first: move, scale from the tweened element's centre,
+            // fade, tint.
+            if (firstQuad < out->ui.size())
+                for (EntityId at = e; at != kNoEntity && scene.has<UiRect>(at); at = scene.parent(at)) {
+                    const UiTween* tw = scene.get<UiTween>(at);
+                    if (!tw) continue;
+                    const UiTweenEffect fx = uiTweenEffect(*tw);
+                    if (fx.identity() || !placed.contains(at.bits())) continue;
+                    const Placed& tp = placed.at(at.bits());
+                    const vec4 tr = scaled(tp.rect, tp.scale);
+                    const vec2 c{tr.x + tr.z * 0.5f, tr.y + tr.w * 0.5f};
+                    const vec2 move = fx.offset * tp.scale;
+                    const vec4 tint = toLinear(fx.tint);
+                    for (usize qi = firstQuad; qi < out->ui.size(); ++qi) {
+                        render::UiQuad& q = out->ui[qi];
+                        q.rect = {c.x + (q.rect.x - c.x) * fx.scale.x + move.x, c.y + (q.rect.y - c.y) * fx.scale.y + move.y,
+                                  q.rect.z * fx.scale.x, q.rect.w * fx.scale.y};
+                        q.color = {q.color.x * tint.x, q.color.y * tint.y, q.color.z * tint.z, q.color.w * tint.w * fx.alpha};
+                    }
+                }
         }
     }
 }

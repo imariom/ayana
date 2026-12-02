@@ -7,7 +7,7 @@
 namespace Ayana;
 
 /// <summary>Game UI elements by name: the element, one of its UI components, or null when there's none.</summary>
-public static class UI
+public static unsafe class UI
 {
     /// <summary>The element called `name` (the first in the Hierarchy), or null.</summary>
     public static Entity? Find(string name) => Scene.Find(name);
@@ -70,4 +70,27 @@ public static class UI
 
     /// <summary>Hides an element and what it holds.</summary>
     public static void Hide(string name) => Show(name, false);
+
+    /// <summary>Plays the element's UI Tween from the start; false when it has none.</summary>
+    public static bool Play(string name) => Tween(name, 0);
+
+    /// <summary>Plays the element's UI Tween backwards (a menu closing); false when it has none.</summary>
+    public static bool Reverse(string name) => Tween(name, 1);
+
+    /// <summary>Stops the element's UI Tween: it looks as designed again; false when it has none.</summary>
+    public static bool Stop(string name) => Tween(name, 2);
+
+    static bool Tween(string name, int what)
+    {
+        using var text = new Utf8Text(name, stackalloc byte[Utf8Text.StackBytes]);
+        fixed (byte* p = text.Bytes)
+        {
+            var s = new AyanaString(p, (nuint)text.Bytes.Length);
+            byte r = what == 0 ? Api.Table->ui_play(Api.Context, s)
+                   : what == 1 ? Api.Table->ui_reverse(Api.Context, s)
+                               : Api.Table->ui_stop(Api.Context, s);
+            Api.CheckError();
+            return r != 0;
+        }
+    }
 }

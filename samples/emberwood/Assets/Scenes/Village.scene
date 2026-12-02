@@ -25635,6 +25635,10 @@ entity bf5a489c856e179bf9b3d7a1b36ca174 {
     mode Sliced
     border (6 6 6 6)
   }
+  UiTween {
+    start OnShow
+    tracks [ { property Move from (0 -10) to (0 0) duration 0.28 ease Out } { property Fade fromAlpha 0 toAlpha 1 duration 0.28 ease Out } ]
+  }
 }
 
 entity ebcf38dd8f44e1858b1fe70cc47bf7c1 {
@@ -25724,6 +25728,10 @@ entity d8dd6f2fc75cb30ffc3db5ff82de9847 {
     color (1 1 1 1)
     mode Sliced
     border (6 6 6 6)
+  }
+  UiTween {
+    start OnShow
+    tracks [ { property Move from (0 8) to (0 0) duration 0.28 ease Out } { property Fade fromAlpha 0 toAlpha 1 duration 0.28 ease Out } ]
   }
 }
 
@@ -26033,6 +26041,10 @@ entity 19e69a78e8da550feab47c5124fd7c38 {
     mode Sliced
     border (6 6 6 6)
   }
+  UiTween {
+    start OnShow
+    tracks [ { property Move from (0 16) to (0 0) duration 0.28 ease Out } { property Fade fromAlpha 0 toAlpha 1 duration 0.28 ease Out } ]
+  }
   UiLayout {
     mode Column
     spacing 6
@@ -26275,6 +26287,10 @@ entity ed78cac67ac50d685d8ee6c8d2b426bc {
     color (1 1 1 1)
     mode Sliced
     border (6 6 6 6)
+  }
+  UiTween {
+    start OnShow
+    tracks [ { property Move from (0 24) to (0 0) duration 0.4 ease Out } { property Fade fromAlpha 0 toAlpha 1 duration 0.4 ease Out } ]
   }
   UiLayout {
     mode Column

@@ -231,6 +231,8 @@ def ref(rel: str) -> str:
 def value(v) -> str:
     if isinstance(v, dict):  # a nested struct
         return "{ " + " ".join(f"{k} {value(x)}" for k, x in v.items()) + " }"
+    if isinstance(v, list) and v and isinstance(v[0], dict):  # a list of structs
+        return "[ " + " ".join(value(x) for x in v) + " ]"
     if isinstance(v, (tuple, list)):
         return "(" + " ".join(num(x) for x in v) + ")"
     if isinstance(v, str):
@@ -693,6 +695,13 @@ def canvas_root(s, name, order, active=True, first=None):
     s.add(name, active=active, extra=component("UiCanvas", fields))
 
 
+def appear(rise=16, duration=0.28):
+    """A UI Tween (D-124): slides up a little and fades in each time the element shows."""
+    return component("UiTween", {"start": "OnShow", "tracks": [
+        {"property": "Move", "from": (0, rise), "to": (0, 0), "duration": duration, "ease": "Out"},
+        {"property": "Fade", "fromAlpha": 0, "toAlpha": 1, "duration": duration, "ease": "Out"}]})
+
+
 def shade(s, name, parent, alpha):
     s.add(name, parent=parent, extra="\n".join([ui_rect((0, 0), (1, 1), (0.5, 0.5), size=(0, 0)),
                                                component("UiImage", {"color": (0.02, 0.015, 0.06, alpha)})]))
@@ -718,13 +727,13 @@ def build_ui(s):
                 ui_rect(size=size), component("UiImage", {"texture": ref(f"Textures/{sheet_name}.png"),
                                                           "columns": 2, "frame": 0})]))
     s.add("Banner", parent="HUD", active=False, extra="\n".join([
-        ui_rect((0.5, 0), pos=(0, 18), size=(300, 56)), panel_image()]))
+        ui_rect((0.5, 0), pos=(0, 18), size=(300, 56)), panel_image(), appear(-10)]))
     s.add("Banner Title", parent="Banner", extra="\n".join([
         ui_rect((0, 0), (1, 0), (0.5, 0), pos=(0, 9), size=(-20, 20)), ui_text("Emberwood", 16, color("fire4"))]))
     s.add("Banner Text", parent="Banner", extra="\n".join([
         ui_rect((0, 0), (1, 0), (0.5, 0), pos=(0, 30), size=(-20, 16)), ui_text("", 9.5, color("white"))]))
     s.add("Prompt", parent="HUD", active=False, extra="\n".join([
-        ui_rect((0.5, 1), pos=(0, -12), size=(230, 24)), panel_image()]))
+        ui_rect((0.5, 1), pos=(0, -12), size=(230, 24)), panel_image(), appear(8)]))
     s.add("Prompt Text", parent="Prompt", extra="\n".join([
         ui_rect((0, 0), (1, 1), (0.5, 0.5), size=(-16, 0)), ui_text("", 9.5, color("white"))]))
 
@@ -745,7 +754,7 @@ def build_ui(s):
     canvas_root(s, "Pause Menu", 20, active=False, first="Resume")
     shade(s, "Pause Shade", "Pause Menu", 0.5)
     s.add("Pause Panel", parent="Pause Menu", extra="\n".join([
-        ui_rect(size=(150, 10)), panel_image(),
+        ui_rect(size=(150, 10)), panel_image(), appear(),
         component("UiLayout", {"mode": "Column", "spacing": 6, "padding": (12, 10, 12, 12), "align": "Stretch",
                                "fitContent": True})]))
     s.add("Paused", parent="Pause Panel", extra="\n".join([ui_rect(size=(0, 22)), ui_text("Paused", 16, color("fire4"))]))
@@ -755,7 +764,7 @@ def build_ui(s):
     canvas_root(s, "Win Menu", 20, active=False, first="Play Again")
     shade(s, "Win Shade", "Win Menu", 0.35)
     s.add("Win Panel", parent="Win Menu", extra="\n".join([
-        ui_rect(pos=(0, -40), size=(250, 10)), panel_image(),
+        ui_rect(pos=(0, -40), size=(250, 10)), panel_image(), appear(24, 0.4),
         component("UiLayout", {"mode": "Column", "spacing": 5, "padding": (12, 10, 12, 12), "align": "Center",
                                "fitContent": True})]))
     s.add("Win Title", parent="Win Panel", extra="\n".join([

@@ -380,6 +380,31 @@ bool ui_set_frame(Context& ctx, std::string_view name, i32 frame) {
     return true;
 }
 
+namespace {
+scene::UiTween* tweenNamed(Context& ctx, std::string_view name) {
+    const std::optional<EntityId> e = scene_find(ctx, name);
+    return e ? ctx.scene->get<scene::UiTween>(*e) : nullptr;
+}
+} // namespace
+
+bool ui_play(Context& ctx, std::string_view name) {
+    scene::UiTween* tw = tweenNamed(ctx, name);
+    if (tw) scene::uiTweenPlay(*tw);
+    return tw != nullptr;
+}
+
+bool ui_reverse(Context& ctx, std::string_view name) {
+    scene::UiTween* tw = tweenNamed(ctx, name);
+    if (tw) scene::uiTweenPlay(*tw, true);
+    return tw != nullptr;
+}
+
+bool ui_stop(Context& ctx, std::string_view name) {
+    scene::UiTween* tw = tweenNamed(ctx, name);
+    if (tw) scene::uiTweenStop(*tw);
+    return tw != nullptr;
+}
+
 std::optional<EntityId> scene_find_tag(Context& ctx, std::string_view tag) {
     for (const EntityId id : ctx.scene->all())
         if (ctx.scene->info(id).tag == tag) return id;

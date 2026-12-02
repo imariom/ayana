@@ -1919,3 +1919,143 @@ TEST_CASE("text: caret positions for every character, across line breaks and wra
     CHECK(w.carets[5].line == 1); // the second word starts the second line
     CHECK(w.carets[5].x == 0.0f);
 }
+
+TEST_CASE("ui: tweens: easing, move, scale, fade and tint drawn over the element, on show, events and scripts") {
+    CHECK(uiEase(UiEase::Linear, 0.25f) == 0.25f);
+    CHECK(uiEase(UiEase::Out, 0.5f) > 0.5f);
+    CHECK(uiEase(UiEase::In, 0.5f) < 0.5f);
+    CHECK(uiEase(UiEase::Back, 0.6f) > 1.0f); // overshoots
+    for (const UiEase e : {UiEase::In, UiEase::Out, UiEase::InOut, UiEase::Back, UiEase::Bounce, UiEase::Elastic}) {
+        CHECK(uiEase(e, 0.0f) == doctest::Approx(0.0f));
+        CHECK(uiEase(e, 1.0f) == doctest::Approx(1.0f));
+    }
+
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const EntityId menu = s.create("Menu", canvas);
+    s.set(menu, rect({0, 0}, {0, 0}, {0, 0}, {100, 100}, {200, 100}));
+    s.set(menu, plain());
+    const EntityId child = s.create("Child", menu);
+    s.set(child, rect({0, 0}, {0, 0}, {0, 0}, {0, 0}, {20, 20}));
+    s.set(child, plain());
+    UiTween tw;
+    UiTweenTrack move; // from 40 below to its place, linear over 1 s
+    move.from = {0, 40};
+    move.ease = UiEase::Linear;
+    move.duration = 1.0f;
+    UiTweenTrack fade;
+    fade.property = UiTweenProperty::Fade;
+    fade.ease = UiEase::Linear;
+    fade.duration = 1.0f;
+    tw.tracks = {move, fade};
+    s.set(menu, tw);
+    const auto draw = [&] {
+        render::RenderWorld w;
+        updateUi(s, {800, 600}, &w);
+        return w.ui;
+    };
+    // Not played yet (the editor): as designed.
+    std::vector<render::UiQuad> q = draw();
+    CHECK(near(q[0].rect, {100, 100, 200, 100}));
+    // Shown in the game: plays. Half way: 20 below, half faded; the child moves with it.
+    UiInput half;
+    half.dt = 0.0f;
+    updateUiInput(s, half); // starts (shown)
+    half.dt = 0.5f;
+    updateUiInput(s, half);
+    q = draw();
+    CHECK(near(q[0].rect, {100, 120, 200, 100}));
+    CHECK(near(q[1].rect, {100, 120, 20, 20}));
+    CHECK(q[0].color.w == doctest::Approx(0.5f));
+    updateUiInput(s, half);
+    updateUiInput(s, half);
+    q = draw();
+    CHECK(near(q[0].rect, {100, 100, 200, 100})); // done: holds its end
+    CHECK(q[0].color.w == doctest::Approx(1.0f));
+    CHECK(s.get<UiTween>(menu)->tracks[0].state == 2);
+    // Hidden and shown again: plays again.
+    s.info(menu).active = false;
+    updateUiInput(s, half);
+    s.info(menu).active = true;
+    half.dt = 0.0f;
+    updateUiInput(s, half);
+    CHECK(s.get<UiTween>(menu)->tracks[0].state == 1);
+    // Reverse: from its end back to its start.
+    uiTweenPlay(*s.get<UiTween>(menu), true);
+    half.dt = 0.25f;
+    updateUiInput(s, half);
+    q = draw();
+    CHECK(near(q[0].rect, {100, 110, 200, 100}));
+    uiTweenStop(*s.get<UiTween>(menu));
+    q = draw();
+    CHECK(near(q[0].rect, {100, 100, 200, 100}));
+
+    // Scale from its centre and a tint; ping-pong.
+    UiTween& t2 = *s.get<UiTween>(menu);
+    t2.tracks.clear();
+    UiTweenTrack grow;
+    grow.property = UiTweenProperty::Scale;
+    grow.from = {1, 1};
+    grow.to = {2, 2};
+    grow.ease = UiEase::Linear;
+    grow.duration = 1.0f;
+    grow.loop = UiTweenLoop::PingPong;
+    UiTweenTrack tint;
+    tint.property = UiTweenProperty::Color;
+    tint.fromColor = {1, 1, 1, 1};
+    tint.toColor = {1, 0, 0, 1};
+    tint.ease = UiEase::Linear;
+    tint.duration = 1.0f;
+    t2.tracks = {grow, tint};
+    uiTweenPlay(t2);
+    half.dt = 1.0f;
+    updateUiInput(s, half);
+    q = draw();
+    CHECK(near(q[0].rect, {0, 50, 400, 200})); // twice the size about (200, 150)
+    CHECK(q[0].color.y == doctest::Approx(0.0f));
+    updateUiInput(s, half); // ping-pong: back
+    q = draw();
+    CHECK(near(q[0].rect, {100, 100, 200, 100}));
+
+    // On an event: a button's click plays it.
+    s.set<UiButton>(menu);
+    t2.start = UiTweenStart::OnEvent;
+    t2.trigger = UiEventKind::Click;
+    uiTweenStop(t2);
+    updateUi(s, {800, 600});
+    updateUiInput(s, at({150, 150}, true, true, false));
+    CHECK(s.get<UiTween>(menu)->tracks[0].state == 0);
+    updateUiInput(s, at({150, 150}, false, false, true));
+    CHECK(s.get<UiTween>(menu)->tracks[0].state == 1);
+}
+
+TEST_CASE("ui: ui.play, ui.reverse and ui.stop from Lua") {
+    registerReflection();
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    s.set<UiCanvas>(canvas);
+    const EntityId menu = s.create("Menu", canvas);
+    s.set<UiRect>(menu);
+    UiTween tw;
+    tw.start = UiTweenStart::ByScript;
+    tw.tracks.push_back({});
+    s.set(menu, tw);
+    const EntityId game = s.create("Game");
+    addScript(s, game, ScriptLanguage::Lua, "game.lua");
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, [](const std::string&) -> std::optional<std::string> {
+        return "function on_start(self) game.state.ok = ui.play('Menu') and not ui.play('Nobody') end";
+    });
+    lua.startScripts();
+    lua.update(1.0f / 60.0f);
+    CHECK(lua.execute("game.state.ok").text == "true");
+    CHECK(s.get<UiTween>(menu)->tracks[0].state == 1);
+    CHECK_FALSE(s.get<UiTween>(menu)->tracks[0].reversed);
+    lua.execute("ui.reverse('Menu')");
+    CHECK(s.get<UiTween>(menu)->tracks[0].reversed);
+    lua.execute("ui.stop('Menu')");
+    CHECK(s.get<UiTween>(menu)->tracks[0].state == 0);
+}

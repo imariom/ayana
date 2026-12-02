@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Scene](#scene), [Ui](#ui)
-* [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle)
+* [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -103,7 +103,7 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`
+`AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`
 
 ## Audio
 
@@ -171,10 +171,13 @@ Each component is a property of the same name, `null` when the object has none:
 |---|---|---|
 | `Find(string name)` | `Entity?` | The UI element called `name` (the first in the Hierarchy), or nothing. |
 | `Hide(string name)` | `bool` | Hides an element and what it holds. False when there's no such element. |
+| `Play(string name)` | `bool` | Plays an element's UI Tween from the start (polish 3.25). False when it has none. |
+| `Reverse(string name)` | `bool` | Plays an element's UI Tween backwards, from its end to its start (a menu closing). False when it has none. |
 | `SetFrame(string name, int frame)` | `bool` | Shows a sprite sheet cell of a UI Image by name (counted from the top-left). False when there's none. |
 | `SetText(string name, string text)` | `bool` | Sets the text of a UI Text (or a text input) by name. False when there's no such element. |
 | `SetValue(string name, float value)` | `bool` | Sets a progress bar's or slider's value, or a toggle (non-zero: on), by name. False when there's none. |
 | `Show(string name, bool shown = true)` | `bool` | Shows (or hides) an element and what it holds: a menu, a prompt. False when there's no such element. |
+| `Stop(string name)` | `bool` | Stops an element's UI Tween: the element looks as designed again. False when it has none. |
 | `Text(string name)` | `string` | The text of a UI Text (or a text input) by name; empty when there's no such element. |
 | `Value(string name)` | `float` | A progress bar's or slider's value, or a toggle's (1 on, 0 off), by name; 0 when there's none. |
 
@@ -585,6 +588,16 @@ On or off (D-109): a checkbox, or a radio button with a group. Pressing it (a UI
 | `Checkmark` | `Entity` | get, set |  |
 | `Group` | `Entity` | get, set |  |
 
+### UiTween
+
+Animates an element and everything on it (polish 3.25): moves, scales, fades and tints, drawn over where layout put it (clicks still go to that place). Before it first plays the element looks as designed; after a Once track finishes it holds its end. Plays in the game and in the UI Designer's Preview.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Start` | `UiTweenStart` | get, set |  |
+| `Trigger` | `UiEventKind` | get, set |  |
+
 ## Structs and enums
 
 ### RaycastHit
@@ -640,6 +653,12 @@ How a sprite combines with what's already drawn (D-088).
 
 `Start`, `Center`, `End`, `Stretch`
 
+### UiEventKind
+
+What happens to an element that scripts can answer (polish 3.17).
+
+`Click`, `Hover`, `Press`, `Release`, `Focus`, `ValueChanged`, `Submit`
+
 ### UiFillDirection
 
 `LeftToRight`, `RightToLeft`, `TopToBottom`, `BottomToTop`
@@ -667,3 +686,7 @@ How a sprite combines with what's already drawn (D-088).
 ### UiTransition
 
 `Tint`, `Images`
+
+### UiTweenStart
+
+`OnShow`, `OnEvent`, `ByScript`

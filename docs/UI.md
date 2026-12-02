@@ -11,6 +11,7 @@ react to them. The decisions behind it are D-102 to D-112 in [DECISIONS.md](DECI
 * [Elements](#elements)
 * [Rows, columns and grids](#rows-columns-and-grids)
 * [Buttons and the other controls](#buttons-and-the-other-controls)
+* [Animation](#animation)
 * [Keyboard and gamepad](#keyboard-and-gamepad)
 * [Events: calling your scripts](#events-calling-your-scripts)
 * [Changing the UI from scripts](#changing-the-ui-from-scripts)
@@ -122,6 +123,41 @@ part, its place the scroll. Drag the handle, or press the track to jump the hand
 gamepad, which scroll the view by the right stick and by following the focus. **Create > UI > Scroll View** comes
 with a vertical scrollbar; **Create > UI > Scrollbar** adds one to the selected scroll view (horizontal for a view
 that only scrolls sideways). Style the track and handle like any image: a sliced picture, a color, rounded ends.
+
+## Animation
+
+A **UI Tween** animates an element and everything on it: menus that slide in, prompts that fade, a pulsing
+button. Add it with Add Component > UI Tween, then add **tracks**, each one property:
+
+| Track | From / To | Example |
+|---|---|---|
+| **Move** | an offset from the element's place, in canvas units | from (0, 40) to (0, 0): rises into place |
+| **Scale** | x and y, from the element's centre | from (0.9, 0.9) to (1, 1): pops in |
+| **Fade** | From Alpha and To Alpha, 0 to 1 | from 0 to 1: fades in |
+| **Color** | a tint on everything it shows | from white to red: flashes |
+
+Each track has a **Duration** and a **Delay** (seconds), an **Ease** (Linear, In, Out, In-Out, Back for a little
+overshoot, Bounce, Elastic) and a **Loop**: Once (it holds its end), Loop, or Ping-Pong (there and back, forever).
+Tracks of one tween play together; give them different delays to stagger them.
+
+**When it plays (Start):**
+
+* **On Show:** each time the element (or the menu it's in) shows: a pause menu animates every time it opens.
+* **On Event:** on one of the element's events (**Trigger**): a button that bounces when clicked, a card that grows
+  on hover.
+* **By Script:** when a script says:
+
+| | Lua | C# | C++ |
+|---|---|---|---|
+| Play from the start | `ui.play(name)` | `UI.Play(name)` | `ui::play(name)` |
+| Play backwards (a menu closing) | `ui.reverse(name)` | `UI.Reverse(name)` | `ui::reverse(name)` |
+| Stop (as designed again) | `ui.stop(name)` | `UI.Stop(name)` | `ui::stop(name)` |
+
+Before a tween first plays, the element looks exactly as designed, so the designer shows your layout, not an
+animation frame. Press **Preview** in the UI Designer to watch it play. Tweens are drawn on top of the layout:
+clicks go to where the element really is, and the scene's values never change. (Rotation isn't available yet.)
+
+Emberwood's banners, prompts, pause menu and end menu rise and fade in with tweens.
 
 ## Keyboard and gamepad
 
@@ -298,4 +334,5 @@ in the Assets folder works.
 
 * Right-to-left and complex scripts, color emoji, variable-font styles.
 * An on-screen keyboard for gamepads.
-* UI in the world (health bars over enemies stay sprites); animation beyond a button's scale and colors.
+* UI in the world (health bars over enemies stay sprites).
+* Rotating UI elements (and so rotation tweens).

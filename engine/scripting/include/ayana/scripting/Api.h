@@ -312,6 +312,18 @@ float ui_value(Context& ctx, std::string_view name);
 AYANA_FUNCTION(Group = ui, Name = set_frame, NoCSharp)
 bool ui_set_frame(Context& ctx, std::string_view name, i32 frame);
 
+/// Plays an element's UI Tween from the start (polish 3.25). False when it has none.
+AYANA_FUNCTION(Group = ui, Name = play, NoCSharp)
+bool ui_play(Context& ctx, std::string_view name);
+
+/// Plays an element's UI Tween backwards, from its end to its start (a menu closing). False when it has none.
+AYANA_FUNCTION(Group = ui, Name = reverse, NoCSharp)
+bool ui_reverse(Context& ctx, std::string_view name);
+
+/// Stops an element's UI Tween: the element looks as designed again. False when it has none.
+AYANA_FUNCTION(Group = ui, Name = stop, NoCSharp)
+bool ui_stop(Context& ctx, std::string_view name);
+
 // --- audio -------------------------------------------------------------------------------------------------
 
 /// Plays a sound asset once ("Audio/coin.wav").

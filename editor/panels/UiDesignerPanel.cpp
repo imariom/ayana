@@ -107,6 +107,8 @@ void UiDesignerPanel::setPreview(EditorContext& ctx, bool on) {
         restoreAll<scene::UiTextInput>(s, *m_previewBackup);
         restoreAll<scene::UiScrollView>(s, *m_previewBackup);
         restoreAll<scene::UiCanvas>(s, *m_previewBackup);
+        restoreAll<scene::UiTween>(s, *m_previewBackup);
+        restoreAll<scene::UiScrollbar>(s, *m_previewBackup);
     }
     m_previewBackup.reset();
     m_previewMessage.clear();

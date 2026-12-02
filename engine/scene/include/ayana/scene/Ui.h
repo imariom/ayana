@@ -142,6 +142,91 @@ struct UiEvents {
     std::vector<UiEventHandler> handlers;
 };
 
+// --- Animation (polish 3.25) ---
+
+AYANA_ENUM()
+enum class UiTweenProperty : u8 {
+    Move,  // From and To: offsets from the element's place, in canvas units
+    Scale, // From and To: x and y scale, from its centre
+    Fade,  // From Alpha and To Alpha: 0 (invisible) to 1
+    Color, // From Color and To Color: a tint on everything it shows
+};
+
+AYANA_ENUM()
+enum class UiEase : u8 { Linear, In, Out, InOut, Back, Bounce, Elastic };
+
+AYANA_ENUM()
+enum class UiTweenLoop : u8 { Once, Loop, PingPong };
+
+AYANA_ENUM()
+enum class UiTweenStart : u8 {
+    OnShow,   // each time the element shows (a menu opening)
+    OnEvent,  // on one of its UI events (Trigger)
+    ByScript, // ui.play / UI.Play
+};
+
+// One animated property of a UI Tween.
+AYANA_STRUCT()
+struct UiTweenTrack {
+    UiTweenProperty property = UiTweenProperty::Move;
+    AYANA_FIELD(Tooltip = "Move: an offset in canvas units. Scale: x and y")
+    math::vec2 from{0.0f, 40.0f};
+    math::vec2 to{0.0f, 0.0f};
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01)
+    float fromAlpha = 0.0f;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01)
+    float toAlpha = 1.0f;
+    AYANA_FIELD(Color)
+    math::vec4 fromColor{1.0f, 1.0f, 1.0f, 1.0f};
+    AYANA_FIELD(Color)
+    math::vec4 toColor{1.0f, 1.0f, 1.0f, 1.0f};
+    AYANA_FIELD(Min = 0.01, Step = 0.01, Tooltip = "Seconds")
+    float duration = 0.3f;
+    AYANA_FIELD(Min = 0, Step = 0.01, Tooltip = "Seconds before it starts")
+    float delay = 0.0f;
+    UiEase ease = UiEase::Out;
+    UiTweenLoop loop = UiTweenLoop::Once;
+
+    AYANA_FIELD(Hidden, Transient)
+    float time = 0.0f;
+    AYANA_FIELD(Hidden, Transient)
+    i32 state = 0; // 0 not played (as designed), 1 playing, 2 done (holds its end)
+    AYANA_FIELD(Hidden, Transient)
+    bool reversed = false; // playing To back to From
+};
+
+// Animates an element and everything on it (polish 3.25): moves, scales, fades and tints, drawn over where layout
+// put it (clicks still go to that place). Before it first plays the element looks as designed; after a Once track
+// finishes it holds its end. Plays in the game and in the UI Designer's Preview.
+AYANA_COMPONENT(DisplayName = "UI Tween", Category = "UI", Icon = "sparkles")
+struct UiTween {
+    bool enabled = true;
+    UiTweenStart start = UiTweenStart::OnShow;
+    AYANA_FIELD(Tooltip = "On Event: which of the element's events plays it")
+    UiEventKind trigger = UiEventKind::Click;
+    std::vector<UiTweenTrack> tracks;
+
+    AYANA_FIELD(Hidden, Transient)
+    bool wasShown = false;
+};
+
+// What a tween does to its element right now, all tracks together.
+struct UiTweenEffect {
+    math::vec2 offset{};       // canvas units
+    math::vec2 scale{1, 1};
+    float alpha = 1.0f;
+    math::vec4 tint{1, 1, 1, 1};
+    bool identity() const;
+};
+UiTweenEffect uiTweenEffect(const UiTween& tween);
+float uiEase(UiEase ease, float t);
+// Plays every track from its start (`reverse`: from its end back), or stops it (the element as designed).
+void uiTweenPlay(UiTween& tween, bool reverse = false);
+void uiTweenStop(UiTween& tween);
+struct UiEvent;
+// Moves the tweens on by `dt` and starts those that show or whose event happened (updateUiInput calls it).
+void updateUiTweens(Scene& scene, float dt, const std::vector<UiEvent>& events);
+
 AYANA_ENUM()
 enum class UiTransition : u8 {
     Tint,   // the element's image takes the state's color
