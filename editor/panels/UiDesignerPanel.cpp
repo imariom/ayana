@@ -140,8 +140,13 @@ void UiDesignerPanel::previewInput(EditorContext& ctx, EntityId canvas, bool hov
         e.word = io.KeyAlt || (io.KeyCtrl && !io.KeySuper);
         e.left = pressed(ImGuiKey_LeftArrow, true) && !io.KeySuper;
         e.right = pressed(ImGuiKey_RightArrow, true) && !io.KeySuper;
-        e.home = pressed(ImGuiKey_Home, true) || (io.KeySuper && pressed(ImGuiKey_LeftArrow, true)) || pressed(ImGuiKey_UpArrow, true);
-        e.end = pressed(ImGuiKey_End, true) || (io.KeySuper && pressed(ImGuiKey_RightArrow, true)) || pressed(ImGuiKey_DownArrow, true);
+        e.home = pressed(ImGuiKey_Home, true) || (io.KeySuper && pressed(ImGuiKey_LeftArrow, true));
+        e.end = pressed(ImGuiKey_End, true) || (io.KeySuper && pressed(ImGuiKey_RightArrow, true));
+        e.up = pressed(ImGuiKey_UpArrow, true) && !io.KeySuper;
+        e.down = pressed(ImGuiKey_DownArrow, true) && !io.KeySuper;
+        e.docStart = io.KeySuper && pressed(ImGuiKey_UpArrow, true);
+        e.docEnd = io.KeySuper && pressed(ImGuiKey_DownArrow, true);
+        e.command = command;
         e.backspace = pressed(ImGuiKey_Backspace, true);
         e.del = pressed(ImGuiKey_Delete, true);
         e.selectAll = command && pressed(ImGuiKey_A);

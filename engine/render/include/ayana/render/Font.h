@@ -124,6 +124,13 @@ struct TextLayout {
     };
     std::vector<Glyph> glyphs; // spaces and line breaks aren't included
     std::vector<Line> lines;
+    // Where a caret goes before each character (by code point) and after the last (polish 3.24, multi-line text
+    // inputs): x from the box's left and the line it's on.
+    struct Caret {
+        float x = 0;
+        u32 line = 0;
+    };
+    std::vector<Caret> carets;
     math::vec2 size{};         // the text's own width and height
 };
 

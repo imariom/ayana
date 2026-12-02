@@ -98,11 +98,18 @@ each one complete:
 **Fills and handles** show the value without changing those elements: a Filled image is cut to it; any other image
 is shortened (so a Sliced bar keeps its rounded ends); the handle is centred on it.
 
-**Text inputs** are one line. Editing starts with a click (the caret goes where you click; drag or Shift+click to
+**Text inputs** are one line, or several with **Multiline** on. Editing starts with a click (the caret goes where you click; drag or Shift+click to
 select) or Enter on the focused field. Arrows, Home / End, Backspace / Delete, Alt (macOS) or Ctrl for whole words,
 Shift to select, Cmd or Ctrl with A, C, X and V. **Cmd/Ctrl+Z** undoes and **Cmd/Ctrl+Shift+Z** (or Ctrl+Y)
 redoes, a word at a time: typed letters group into words, and a deletion, a paste or a move of the caret is a step
 of its own. Enter submits; Escape, Tab or a click elsewhere ends editing.
+
+**Multi-line text inputs** (Multiline on: notes, chat, a letter to a character): Enter starts a new line, and
+**Cmd/Ctrl+Enter** (or the gamepad's south button) submits. Up and Down move between lines, keeping to the same
+column; Home and End go to the line's start and end, Cmd+Up and Cmd+Down (Ctrl+Home and Ctrl+End) to the text's.
+The text wraps when its UI Text wraps, reads from the top, and scrolls up and down to keep the caret in view; a
+selection can span lines, and pasted text keeps its line breaks. Make the field tall enough for a few lines.
+(A password field is always one line.)
 Passwords show dots and aren't copied. The OS input method (accents, Chinese, Japanese ...) works.
 
 **Scroll views** move their Content (usually a Column with Fit Content: add items and it scrolls further) and clip
@@ -290,5 +297,5 @@ in the Assets folder works.
 ## Not yet
 
 * Right-to-left and complex scripts, color emoji, variable-font styles.
-* Multi-line text inputs, an on-screen keyboard for gamepads.
+* An on-screen keyboard for gamepads.
 * UI in the world (health bars over enemies stay sprites); animation beyond a button's scale and colors.

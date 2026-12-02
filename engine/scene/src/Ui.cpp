@@ -134,7 +134,8 @@ bool editText(UiTextInput& in, const UiInput::Edit& k, UiFrame& out) {
     const auto insert = [&](std::string_view utf8) {
         std::vector<char32_t> add;
         for (const char32_t c : codepoints(utf8))
-            if (c >= 0x20 && c != 0x7F) add.push_back(c); // one line: no line breaks or control characters
+            if ((c >= 0x20 && c != 0x7F) || (c == U'\n' && in.multiline && !in.password))
+                add.push_back(c); // no control characters; line breaks only in a multi-line field
         const i32 kept = static_cast<i32>(t.size()) - (hi() - lo());
         if (in.maxLength > 0) add.resize(static_cast<usize>(std::clamp(in.maxLength - kept, 0, static_cast<i32>(add.size()))));
         if (add.empty()) return;
@@ -190,8 +191,25 @@ bool editText(UiTextInput& in, const UiInput::Edit& k, UiFrame& out) {
     }
     if (k.left) moveTo(lo() < hi() && !k.shift ? lo() : k.word ? wordLeft(in.caret) : in.caret - 1);
     if (k.right) moveTo(lo() < hi() && !k.shift ? hi() : k.word ? wordRight(in.caret) : in.caret + 1);
-    if (k.home) moveTo(0);
-    if (k.end) moveTo(static_cast<i32>(t.size()));
+    const bool lines = in.multiline && !in.password;
+    if (lines) { // the layout knows where lines are: done when the field is next drawn (polish 3.24)
+        if (k.up || k.down) {
+            in.pendingLines += (k.down ? 1 : 0) - (k.up ? 1 : 0);
+            in.pendingExtend = k.shift;
+            in.blink = 0.0f;
+        }
+        if (k.home || k.end) {
+            in.pendingEdge = k.end ? 1 : -1;
+            in.pendingExtend = k.shift;
+            in.blink = 0.0f;
+        }
+        if (k.docStart) moveTo(0);
+        if (k.docEnd) moveTo(static_cast<i32>(t.size()));
+    } else {
+        if (k.home || k.up || k.docStart) moveTo(0);
+        if (k.end || k.down || k.docEnd) moveTo(static_cast<i32>(t.size()));
+    }
+    if (changed || k.left || k.right || k.home || k.end || k.docStart || k.docEnd) in.wantX = -1.0f;
     if (changed) in.text = toUtf8(t, 0, SIZE_MAX);
     if (moved && !changed) in.lastEdit = 0; // the caret moved: the next edit is a new step
     if (changed || moved) in.blink = 0.0f;
@@ -418,6 +436,108 @@ struct Drawer {
         return entry ? entry : fonts->defaultFont();
     }
 
+    // A multi-line text input (polish 3.24): wrapped as its UI Text says, left-aligned from the top, scrolled up
+    // and down to keep the caret in view; clicks, Up / Down and the line's Home / End placed here (they need the
+    // layout). `clip` is already the field's.
+    void multilineInput(render::FontCache::Entry& entry, const UiText& t, UiTextInput& in, vec4 px, float scale) {
+        render::TextStyle style;
+        style.size = std::round(std::max(1.0f, t.size * scale));
+        style.align = render::TextAlign::Left;
+        style.valign = render::TextVAlign::Top;
+        style.lineSpacing = t.lineSpacing;
+        style.wrap = t.wrap;
+        style.letterSpacing = t.letterSpacing * scale;
+        const render::TextLayout layout = render::layoutText(*entry.font, in.text, style, {px.z, 0.0f});
+        const std::vector<render::TextLayout::Caret>& carets = layout.carets;
+        const i32 last = static_cast<i32>(carets.size()) - 1;
+        const render::Font::VMetrics vm = entry.font->vmetrics(style.size);
+        const auto baseline = [&](u32 line) {
+            return line < layout.lines.size() ? layout.lines[line].baseline : vm.ascent;
+        };
+        const u32 lineCount = static_cast<u32>(std::max<usize>(1, layout.lines.size()));
+        float sc = in.scroll * scale; // vertical, screen pixels
+        // The nearest caret on a line to x.
+        const auto onLine = [&](u32 line, float x) {
+            i32 best = -1;
+            for (i32 i = 0; i <= last; ++i)
+                if (carets[static_cast<usize>(i)].line == line &&
+                    (best < 0 || std::abs(carets[static_cast<usize>(i)].x - x) < std::abs(carets[static_cast<usize>(best)].x - x)))
+                    best = i;
+            return std::max(best, 0);
+        };
+        if (in.clickPending) {
+            const float x = in.clickX - px.x, y = in.clickY - (px.y - sc);
+            u32 line = 0;
+            for (u32 n = 1; n < lineCount; ++n)
+                if (std::abs(y - (baseline(n) - vm.ascent * 0.5f)) < std::abs(y - (baseline(line) - vm.ascent * 0.5f))) line = n;
+            in.caret = onLine(line, x);
+            if (!in.clickExtend) in.anchor = in.caret;
+            in.clickPending = false;
+            in.wantX = -1.0f;
+        }
+        in.caret = std::clamp(in.caret, 0, last);
+        in.anchor = std::clamp(in.anchor, 0, last);
+        if (in.pendingLines != 0) {
+            const render::TextLayout::Caret now = carets[static_cast<usize>(in.caret)];
+            if (in.wantX < 0.0f) in.wantX = now.x;
+            const i64 target = static_cast<i64>(now.line) + in.pendingLines;
+            if (target < 0) in.caret = 0;                                  // above the first line: its start
+            else if (target >= static_cast<i64>(lineCount)) in.caret = last; // below the last: the end
+            else in.caret = onLine(static_cast<u32>(target), in.wantX);
+            if (!in.pendingExtend) in.anchor = in.caret;
+            in.pendingLines = 0;
+        }
+        if (in.pendingEdge != 0) {
+            const u32 line = carets[static_cast<usize>(in.caret)].line;
+            i32 lo = in.caret, hi = in.caret;
+            while (lo > 0 && carets[static_cast<usize>(lo - 1)].line == line) --lo;
+            while (hi < last && carets[static_cast<usize>(hi + 1)].line == line) ++hi;
+            in.caret = in.pendingEdge < 0 ? lo : hi;
+            if (!in.pendingExtend) in.anchor = in.caret;
+            in.pendingEdge = 0;
+            in.wantX = -1.0f;
+        }
+        // Keep the caret's line in view.
+        const render::TextLayout::Caret c = carets[static_cast<usize>(in.caret)];
+        const float caretTop = baseline(c.line) - vm.ascent, caretBottom = baseline(c.line) - vm.descent;
+        if (in.editing) {
+            if (caretTop - sc < 0.0f) sc = caretTop;
+            if (caretBottom - sc > px.w) sc = caretBottom - px.w;
+            const float most = std::max(0.0f, baseline(lineCount - 1) - vm.descent - px.w);
+            sc = std::clamp(sc, 0.0f, most);
+        } else {
+            sc = 0.0f;
+        }
+        in.scroll = sc / scale;
+
+        const render::CachedTexture* white = textures ? textures->white() : nullptr;
+        const rhi::TextureHandle plain = white ? white->texture : rhi::TextureHandle{};
+        const float height = std::round(vm.ascent - vm.descent);
+        // The selection: a rectangle per line it covers.
+        if (in.editing && in.caret != in.anchor) {
+            const render::TextLayout::Caret a = carets[static_cast<usize>(std::min(in.caret, in.anchor))];
+            const render::TextLayout::Caret b = carets[static_cast<usize>(std::max(in.caret, in.anchor))];
+            for (u32 line = a.line; line <= b.line; ++line) {
+                float lineEnd = 0.0f;
+                for (const render::TextLayout::Caret& k : carets)
+                    if (k.line == line) lineEnd = std::max(lineEnd, k.x);
+                const float x0 = line == a.line ? a.x : 0.0f, x1 = line == b.line ? b.x : std::max(lineEnd, x0 + 4.0f);
+                quad(plain, {px.x + x0, std::round(px.y - sc + baseline(line) - vm.ascent), x1 - x0, height}, {0, 0, 1, 1},
+                     toLinear(in.selectionColor), render::SpriteFilter::Linear);
+            }
+        }
+        UiText lines = t;
+        lines.align = render::TextAlign::Left;
+        lines.verticalAlign = render::TextVAlign::Top;
+        lines.overflow = UiTextOverflow::Visible;
+        lines.autoFit = false;
+        lines.text = in.text;
+        text(lines, {px.x, px.y - sc, px.z, std::max(px.w, layout.size.y)}, scale);
+        if (in.editing && std::fmod(in.blink, 1.0f) < 0.5f)
+            quad(plain, {std::round(px.x + c.x), std::round(px.y - sc + caretTop), std::max(1.0f, std::round(scale * 2.0f)), height},
+                 {0, 0, 1, 1}, toLinear(in.caretColor), render::SpriteFilter::Nearest);
+    }
+
     // A text input's text (D-111): one line, left-aligned, scrolled to keep the caret in view, with the
     // selection behind it and a blinking caret. Places a pending click's caret (it needs the font).
     void textInput(const UiText& t, UiTextInput& in, vec4 px, float scale) {
@@ -432,6 +552,11 @@ struct Drawer {
             hint.wrap = false;
             text(hint, px, scale);
             in.scroll = 0.0f;
+            clip = saved;
+            return;
+        }
+        if (in.multiline && !in.password) {
+            multilineInput(*entry, t, in, px, scale);
             clip = saved;
             return;
         }
@@ -1046,12 +1171,14 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
                 ti->clickPending = true;
                 ti->clickExtend = was && in.edit.shift;
                 ti->clickX = in.pointer.x;
+                ti->clickY = in.pointer.y;
                 ti->blink = 0.0f;
             }
         } else if (ti->editing && b && b->pressed && in.down) {
             ti->clickPending = true; // dragging: the caret follows, the anchor stays
             ti->clickExtend = true;
             ti->clickX = in.pointer.x;
+            ti->clickY = in.pointer.y;
         }
         if (!b || !b->enabled || !scene.isActiveInHierarchy(e)) ti->editing = false;
         if (ti->editing) editingNow = e;
@@ -1061,8 +1188,12 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
     if (editingNow != kNoEntity) {
         UiTextInput& ti = *scene.get<UiTextInput>(editingNow);
         ti.blink += in.dt;
-        if (editText(ti, in.edit, out)) changed.push_back(editingNow);
-        if (in.edit.enter) {
+        // Enter: a new line in a multi-line field (Cmd/Ctrl+Enter submits there), else submits.
+        UiInput::Edit k = in.edit;
+        const bool submitNow = k.padSubmit || (k.enter && (!ti.multiline || ti.password || k.command));
+        if (k.enter && ti.multiline && !ti.password && !k.command) k.typed += "\n";
+        if (editText(ti, k, out)) changed.push_back(editingNow);
+        if (submitNow) {
             ti.editing = false;
             out.events.push_back({UiEvent::Kind::Submit, editingNow});
         }
@@ -1315,15 +1446,21 @@ void readUiKeys(const platform::InputState& input, UiPadMemory& memory, UiInput&
     e.word |= alt || (ctrl && !super);
     e.left |= input.keyTyped(Key::Left) && !super;
     e.right |= input.keyTyped(Key::Right) && !super;
-    e.home |= input.keyTyped(Key::Home) || (super && input.keyTyped(Key::Left)) || input.keyTyped(Key::Up);
-    e.end |= input.keyTyped(Key::End) || (super && input.keyTyped(Key::Right)) || input.keyTyped(Key::Down);
+    e.home |= input.keyTyped(Key::Home) || (super && input.keyTyped(Key::Left));
+    e.end |= input.keyTyped(Key::End) || (super && input.keyTyped(Key::Right));
+    e.up |= input.keyTyped(Key::Up) && !super;
+    e.down |= input.keyTyped(Key::Down) && !super;
+    e.docStart |= (super && input.keyTyped(Key::Up)) || (ctrl && !super && input.keyTyped(Key::Home));
+    e.docEnd |= (super && input.keyTyped(Key::Down)) || (ctrl && !super && input.keyTyped(Key::End));
+    e.command |= command;
     e.backspace |= input.keyTyped(Key::Backspace);
     e.del |= input.keyTyped(Key::Delete);
     e.selectAll |= command && input.keyPressed(Key::A);
     e.copy |= command && input.keyPressed(Key::C);
     e.cut |= command && input.keyPressed(Key::X);
     e.paste |= command && input.keyTyped(Key::V);
-    e.enter |= input.keyPressed(Key::Enter) || padSubmit;
+    e.enter |= input.keyPressed(Key::Enter);
+    e.padSubmit |= padSubmit;
     e.escape |= input.keyPressed(Key::Escape);
     e.undo |= command && input.keyTyped(Key::Z) && !shift;
     e.redo |= (command && input.keyTyped(Key::Z) && shift) || (ctrl && !super && input.keyTyped(Key::Y));

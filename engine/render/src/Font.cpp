@@ -400,7 +400,11 @@ TextLayout layoutText(const Font& font, std::string_view utf8, const TextStyle& 
         char32_t cp;
         float x;   // pen
         float end; // x + advance
+        u32 index; // which code point of the text
     };
+    std::vector<std::pair<u32, usize>> breaks; // line breaks: the code point, the line it ends
+    std::vector<u32> returns;                  // '\r' code points: their caret is the next character's
+    u32 index = 0;
     std::vector<Item> line;
     float pen = 0.0f;
     u32 previous = 0;
@@ -437,10 +441,14 @@ TextLayout layoutText(const Font& font, std::string_view utf8, const TextStyle& 
         line = std::move(rest);
     };
 
-    for (usize i = 0; i < utf8.size();) {
+    for (usize i = 0; i < utf8.size(); ++index) {
         const char32_t cp = nextCodepoint(utf8, i);
-        if (cp == U'\r') continue;
+        if (cp == U'\r') {
+            returns.push_back(index);
+            continue;
+        }
         if (cp == U'\n') {
+            breaks.emplace_back(index, lines.size());
             newLine();
             continue;
         }
@@ -448,7 +456,7 @@ TextLayout layoutText(const Font& font, std::string_view utf8, const TextStyle& 
         const u32 glyph = font.glyphIndex(shown);
         if (previous && glyph) pen += font.kerning(previous, glyph, px);
         const float adv = font.advance(glyph, px) * (cp == U'\t' ? 4.0f : 1.0f) + style.letterSpacing;
-        line.push_back({glyph, shown, pen, pen + adv});
+        line.push_back({glyph, shown, pen, pen + adv, index});
         pen += adv;
         previous = glyph;
         if (shown != U' ') wrapIfNeeded();
@@ -485,6 +493,21 @@ TextLayout layoutText(const Font& font, std::string_view utf8, const TextStyle& 
         l.count = out.glyphs.size() - l.first;
         out.lines.push_back(l);
     }
+    // Carets: before each character on its line; a line break's at the end of the line it ends; the last after
+    // the last character.
+    out.carets.assign(static_cast<usize>(index) + 1, {});
+    std::vector<float> lineStart(lines.size()), lineEnd(lines.size());
+    for (usize n = 0; n < lines.size(); ++n) {
+        const float x0 = style.align == TextAlign::Center ? (alignWidth - widths[n]) * 0.5f
+                         : style.align == TextAlign::Right ? alignWidth - widths[n]
+                                                            : 0.0f;
+        lineStart[n] = x0;
+        lineEnd[n] = x0 + (lines[n].empty() ? 0.0f : lines[n].back().end);
+        for (const Item& it : lines[n]) out.carets[it.index] = {x0 + it.x, static_cast<u32>(n)};
+    }
+    for (const auto& [at, n] : breaks) out.carets[at] = {lineEnd[n], static_cast<u32>(n)};
+    out.carets[index] = {lineEnd.back(), static_cast<u32>(lines.size() - 1)};
+    for (auto it = returns.rbegin(); it != returns.rend(); ++it) out.carets[*it] = out.carets[*it + 1];
     return out;
 }
 

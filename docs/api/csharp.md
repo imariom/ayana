@@ -570,6 +570,7 @@ A one-line text field (D-111). The UI Button on the same element gives it hover,
 | `TextElement` | `Entity` | get, set |  |
 | `MaxLength` | `int` | get, set |  |
 | `Password` | `bool` | get, set |  |
+| `Multiline` | `bool` | get, set |  |
 | `PlaceholderColor` | `Vector4` | get, set |  |
 | `CaretColor` | `Vector4` | get, set |  |
 | `SelectionColor` | `Vector4` | get, set |  |

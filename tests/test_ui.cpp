@@ -1798,3 +1798,124 @@ TEST_CASE("ui: undo inside a text field: words, deletions, pastes and caret move
     readUiKeys(input, pad, shifted);
     CHECK(shifted.edit.redo);
 }
+
+TEST_CASE("ui: multi-line text inputs: new lines, submit, Up and Down, the line's ends, clicks, scrolling") {
+    Project p;
+    render::FontCache fonts;
+    fonts.init(nullptr, &p.db);
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const EntityId field = s.create("Notes", canvas);
+    s.set(field, rect({0, 0}, {0, 0}, {0, 0}, {100, 100}, {300, 60}));
+    s.set<UiButton>(field);
+    UiText t;
+    t.text = "";
+    t.size = 20;
+    s.set(field, t);
+    UiTextInput ti0;
+    ti0.multiline = true;
+    s.set(field, ti0);
+    UiTextInput& ti = *s.get<UiTextInput>(field);
+    const auto draw = [&] {
+        render::RenderWorld world;
+        updateUi(s, {800, 600}, &world, nullptr, &fonts);
+        return world.ui;
+    };
+    draw();
+    updateUiInput(s, at({150, 120}, true, true, false));
+    updateUiInput(s, at({150, 120}, false, false, true));
+    draw();
+    REQUIRE(ti.editing);
+    updateUiInput(s, typing("one"));
+    UiFrame f = updateUiInput(s, editKeys([](UiInput::Edit& e) { e.enter = true; }));
+    CHECK(f.events.size() == 1); // the change, not a submit
+    CHECK(ti.editing);
+    updateUiInput(s, typing("two"));
+    updateUiInput(s, editKeys([](UiInput::Edit& e) { e.enter = true; }));
+    updateUiInput(s, typing("three"));
+    CHECK(ti.text == "one\ntwo\nthree");
+    draw();
+
+    // Up from the end of "three" goes to the line above, near the same x; again to the first.
+    updateUiInput(s, editKeys([](UiInput::Edit& e) { e.up = true; }));
+    draw();
+    CHECK(ti.caret == 7); // after "two" (x of "thr" is past "two")
+    updateUiInput(s, editKeys([](UiInput::Edit& e) {
+        e.up = true;
+        e.shift = true;
+    }));
+    draw();
+    CHECK(ti.caret == 3); // after "one"
+    CHECK(ti.anchor == 7); // Shift: selecting
+    // Home and End: the line's ends.
+    updateUiInput(s, editKeys([](UiInput::Edit& e) { e.home = true; }));
+    draw();
+    CHECK(ti.caret == 0);
+    updateUiInput(s, editKeys([](UiInput::Edit& e) { e.down = true; }));
+    updateUiInput(s, editKeys([](UiInput::Edit& e) { e.end = true; }));
+    draw();
+    CHECK(ti.caret == 7);
+    // Below the last line: the end; above the first: the start.
+    updateUiInput(s, editKeys([](UiInput::Edit& e) { e.down = true; }));
+    updateUiInput(s, editKeys([](UiInput::Edit& e) { e.down = true; }));
+    draw();
+    CHECK(ti.caret == 13);
+
+    // Three lines of 20 in 60 units: the field scrolls to keep the caret in view.
+    CHECK(ti.scroll > 0.0f);
+    // A click on the first line's start, while scrolled.
+    updateUiInput(s, editKeys([](UiInput::Edit& e) { e.docStart = true; }));
+    draw();
+    CHECK(ti.caret == 0);
+    CHECK(ti.scroll == 0.0f);
+    updateUiInput(s, at({101, 105}, true, true, false));
+    updateUiInput(s, at({101, 105}, false, false, true));
+    draw();
+    CHECK(ti.caret == 0);
+
+    // Cmd/Ctrl+Enter submits (the gamepad's south button too).
+    f = updateUiInput(s, editKeys([](UiInput::Edit& e) {
+        e.enter = true;
+        e.command = true;
+    }));
+    REQUIRE(f.events.size() == 1);
+    CHECK(f.events[0].kind == UiEvent::Kind::Submit);
+    CHECK(ti.text == "one\ntwo\nthree");
+    // A paste keeps its line breaks; a one-line field drops them.
+    ti.editing = true;
+    ti.caret = ti.anchor = 13;
+    updateUiInput(s, editKeys([](UiInput::Edit& e) {
+        e.paste = true;
+        e.pasteText = "\nfour";
+    }));
+    CHECK(ti.text == "one\ntwo\nthree\nfour");
+}
+
+TEST_CASE("text: caret positions for every character, across line breaks and wrapping") {
+    Project p;
+    render::FontCache fonts;
+    fonts.init(nullptr, &p.db);
+    render::FontCache::Entry* e = fonts.defaultFont();
+    REQUIRE(e);
+    render::TextStyle style;
+    style.size = 20;
+    const render::TextLayout a = render::layoutText(*e->font, "ab\ncd", style);
+    REQUIRE(a.carets.size() == 6);
+    CHECK(a.carets[0].line == 0);
+    CHECK(a.carets[0].x == 0.0f);
+    CHECK(a.carets[2].line == 0); // the line break: at the end of its line
+    CHECK(a.carets[2].x > a.carets[1].x);
+    CHECK(a.carets[3].line == 1);
+    CHECK(a.carets[3].x == 0.0f);
+    CHECK(a.carets[5].line == 1);
+    style.wrap = true;
+    const render::TextLayout w = render::layoutText(*e->font, "word word word", style, {70, 0});
+    CHECK(w.lines.size() > 1);
+    CHECK(w.carets.size() == 15);
+    CHECK(w.carets.back().line == w.lines.size() - 1);
+    CHECK(w.carets[5].line == 1); // the second word starts the second line
+    CHECK(w.carets[5].x == 0.0f);
+}

@@ -2490,3 +2490,16 @@ editor limits what they cost.
 * **Steps are words:** typed letters group until a space or punctuation follows them; deleting groups with
   deleting; a paste, a cut, typing over a selection, or moving the caret starts a new step. A new edit drops what
   could be redone. Undo and redo raise On Value Changed when they change the text.
+
+## D-123 Multi-line text inputs (2026-12-02, polish 3.24)
+
+* **UI Text Input gains Multiline:** Enter inserts a line break, Cmd/Ctrl+Enter or the gamepad's south button
+  submits (so a gamepad can still finish), Up / Down move a line keeping the column (a remembered x, as text
+  editors do), Home / End go to the line's ends and Cmd+Up / Down or Ctrl+Home / End to the text's. Typed and
+  pasted line breaks are kept; one-line fields still drop them. Password fields stay one line.
+* **The layout gives every caret position** (`TextLayout::carets`: x and line for each code point and the end),
+  from the same pass that breaks and wraps the lines, so clicks, the caret, the selection and Up / Down always agree
+  with what's drawn. Moves that need it (Up, Down, the line's ends, clicks) wait for the field's next draw, as
+  clicks already did (D-111).
+* The text is drawn from the top, left-aligned, wrapping as its UI Text says, and scrolls vertically to keep the
+  caret's line in view (`scroll` is vertical for a multi-line field). The selection is a rectangle per line.

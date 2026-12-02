@@ -305,8 +305,10 @@ struct UiTextInput {
     ecs::Entity textElement{};
     AYANA_FIELD(Min = 0, Tooltip = "Characters at most (0: no limit)")
     i32 maxLength = 0;
-    AYANA_FIELD(Tooltip = "Shows dots instead of the characters")
+    AYANA_FIELD(Tooltip = "Shows dots instead of the characters (one line)")
     bool password = false;
+    AYANA_FIELD(Tooltip = "Several lines: Enter adds one, Cmd/Ctrl+Enter submits (polish 3.24)")
+    bool multiline = false;
     AYANA_FIELD(Color)
     math::vec4 placeholderColor{1.0f, 1.0f, 1.0f, 0.45f};
     AYANA_FIELD(Color)
@@ -334,6 +336,17 @@ struct UiTextInput {
     bool clickExtend = false; // ... moving only the caret (a drag or Shift+click), not the anchor
     AYANA_FIELD(Hidden, Transient)
     float clickX = 0.0f; // screen pixels
+    AYANA_FIELD(Hidden, Transient)
+    float clickY = 0.0f;
+    // Multi-line moves that need the layout, done when the field is next drawn (polish 3.24).
+    AYANA_FIELD(Hidden, Transient)
+    i32 pendingLines = 0; // Up (-1) and Down (+1)
+    AYANA_FIELD(Hidden, Transient)
+    i32 pendingEdge = 0; // the line's start (-1) or end (+1): Home and End
+    AYANA_FIELD(Hidden, Transient)
+    bool pendingExtend = false; // with Shift: the anchor stays
+    AYANA_FIELD(Hidden, Transient)
+    float wantX = -1.0f; // the x Up and Down keep to, screen pixels from the field's left (-1: the caret's)
     // Undo inside the field (polish 3.23): the states before each step, and the ones undone.
     AYANA_FIELD(Hidden, Transient)
     std::vector<UiTextSnapshot> undoStack;
@@ -503,6 +516,9 @@ struct UiInput {
         bool shift = false, word = false; // word: Alt (macOS) or Ctrl elsewhere, moving by words
         bool selectAll = false, copy = false, cut = false, paste = false, enter = false, escape = false;
         bool undo = false, redo = false; // Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z or Ctrl+Y (polish 3.23)
+        // Multi-line (polish 3.24): the arrows up and down, Cmd/Ctrl held (Cmd/Ctrl+Enter submits), Cmd+Up / Down
+        // (the text's start and end), and the gamepad's south button (submits).
+        bool up = false, down = false, command = false, docStart = false, docEnd = false, padSubmit = false;
         std::string pasteText; // the clipboard, filled by the caller when paste is set
     } edit;
 };

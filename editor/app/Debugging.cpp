@@ -913,10 +913,15 @@ void EditorApp::debugUiDesigner(u64 frame) {
             const scene::EntityId field = m_commands.create(C::UiTextInput, canvas);
             if (scene::UiRect* r = m_scene.get<scene::UiRect>(field)) r->position = {-500.0f + 480.0f * static_cast<float>(i), 180.0f};
             if (scene::UiTextInput* ti = m_scene.get<scene::UiTextInput>(field); ti && i == 1) {
-                ti->text = "Ada Lovelace";
+                // Multi-line (3.24): two lines, the selection across them.
+                ti->multiline = true;
+                ti->text = "Ada Lovelace\nCharles Babbage";
                 ti->editing = true;
                 ti->anchor = 4;
-                ti->caret = 12;
+                ti->caret = 20;
+                if (scene::UiRect* r = m_scene.get<scene::UiRect>(field)) r->size.y = 96.0f;
+                for (const scene::EntityId k : m_scene.children(field))
+                    if (scene::UiText* t = m_scene.get<scene::UiText>(k)) t->verticalAlign = render::TextVAlign::Top;
             }
             log::info("ui-designer: created '{}'", m_scene.name(field));
         }
