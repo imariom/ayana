@@ -2545,3 +2545,10 @@ editor limits what they cost.
   toggles on them can be clicked. They're not keyboard or gamepad stops, and clipping, scroll views and dragging
   controls are for screen canvases (their pointer maths is the screen's).
 * Emberwood's wolves carry their health bars as world canvases (a progress bar), replacing the sprite sheet.
+
+## D-127 The designer's selection, Figma-like (2026-12-02)
+
+* At the owner's request the UI Designer's hover and selection look like a design tool's: one blue (`uiSelection`)
+  for the hover outline (only the element under the pointer: the faint outlines on every element are gone), the
+  selection outline, the handles' borders (white `uiHandleFill` squares, 7 px, still grabbed in a larger area), the
+  distance guides and labels, and a size label under the selection. New theme tokens, light and dark.

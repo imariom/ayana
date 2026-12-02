@@ -70,6 +70,9 @@ ThemeColors makeDark() {
     c.playBanner = H(0x3A2A12);
     c.playChrome = H(0x17130C);
     c.uiNavArrow = H(0x6FB2FF);
+    c.uiSelection = H(0x0D99FF);
+    c.uiSelectionText = H(0xFFFFFF);
+    c.uiHandleFill = H(0xFFFFFF);
     c.windowCloseHover = H(0xC42B1C);
     c.windowCloseHoverText = H(0xFFFFFF);
     c.fieldX = H(0xFF6B6B);
@@ -121,6 +124,9 @@ ThemeColors makeLight() {
     c.playBanner = H(0xF3DDB5);
     c.playChrome = H(0xF6E9D2);
     c.uiNavArrow = H(0x2F64C4);
+    c.uiSelection = H(0x0C8CE9);
+    c.uiSelectionText = H(0xFFFFFF);
+    c.uiHandleFill = H(0xFFFFFF);
     c.windowCloseHover = H(0xC42B1C);
     c.windowCloseHoverText = H(0xFFFFFF);
     c.fieldX = H(0xC2362F);

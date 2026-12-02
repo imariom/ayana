@@ -543,47 +543,50 @@ void UiDesignerPanel::canvasView(EditorContext& ctx, EntityId canvas, ImVec2 min
         return;
     }
     dropTarget(ctx, canvas, under);
-    if (hovered)
-        for (const EntityId e : list) {
-            if (!inView(e)) continue;
-            const auto [a, b] = screenRect(e);
-            dl->AddRect(a, b, e == under ? c.accent.withAlpha(0.7f).u32() : c.textFaint.withAlpha(0.35f).u32());
-        }
+    // Hover (Figma-like): a blue outline on the element under the pointer, and nothing on the others.
+    if (hovered && under != scene::kNoEntity && !ctx.isSelected(under) && inView(under)) {
+        const auto [a, b] = screenRect(under);
+        dl->AddRect({a.x - 0.5f, a.y - 0.5f}, {b.x + 0.5f, b.y + 0.5f}, c.uiSelection.u32(), 0.0f, 1.0f);
+    }
     drawNavigation(ctx, canvas);
     const EntityId primary = std::find(list.begin(), list.end(), ctx.selected) != list.end() ? ctx.selected : scene::kNoEntity;
-    for (const EntityId e : ctx.selectedEntities()) {
-        if (std::find(list.begin(), list.end(), e) == list.end()) continue;
-        const auto [a, b] = screenRect(e);
-        dl->AddRect({a.x - 0.5f, a.y - 0.5f}, {b.x + 0.5f, b.y + 0.5f}, c.accent.u32(), 0.0f, 1.5f);
-    }
     int overHandle = -1;
+    // The selection (Figma-like): first its distance guides and anchor, under it; then a blue outline, white
+    // handles with blue borders on the primary one, and its size in a blue label below.
     if (primary != scene::kNoEntity) {
-        const auto [a, b] = screenRect(primary);
-        for (int h = 0; h < 8; ++h) {
-            const ImVec2 p = handleAt(h, a, b);
-            const ImVec2 lo{p.x - kHandle * 0.5f, p.y - kHandle * 0.5f}, hi{p.x + kHandle * 0.5f, p.y + kHandle * 0.5f};
-            dl->AddRectFilled(lo, hi, c.bgWindow.u32());
-            dl->AddRect(lo, hi, c.accent.u32(), 0.0f, 1.5f);
-            if (std::abs(mouse.x - p.x) <= kHandle && std::abs(mouse.y - p.y) <= kHandle) overHandle = h;
-        }
         // Distance guides (mockup 09): from the element to its parent's edges on the sides its anchors pin it to
         // (both when it stretches), in canvas units.
         if (!scene::drivenByLayout(s, primary)) {
             const scene::UiRect& rr = *s.get<scene::UiRect>(primary);
             const vec4 pr = scene::parentRect(s, primary), er = rr.rect;
-            const ImU32 lineCol = c.accent.withAlpha(0.8f).u32();
+            const ImU32 lineCol = c.uiSelection.u32();
             const auto label = [&](ImVec2 at, float units) {
                 const std::string t = std::format("{:.0f}", units);
                 const ImVec2 ts = ui::textSize(fonts().medium, m.fontCaption, t);
                 const ImVec2 lo{at.x - ts.x * 0.5f - 4.0f, at.y - ts.y * 0.5f - 2.0f}, hi{at.x + ts.x * 0.5f + 4.0f, at.y + ts.y * 0.5f + 2.0f};
-                dl->AddRectFilled(lo, hi, c.bgWindow.withAlpha(0.85f).u32(), 3.0f);
-                ui::drawText(dl, fonts().medium, m.fontCaption, {lo.x + 4.0f, lo.y + 2.0f}, c.textPrimary.u32(), t);
+                dl->AddRectFilled(lo, hi, c.uiSelection.u32(), 3.0f);
+                ui::drawText(dl, fonts().medium, m.fontCaption, {lo.x + 4.0f, lo.y + 2.0f}, c.uiSelectionText.u32(), t);
             };
             const auto guide = [&](vec2 from, vec2 to, float units) {
                 if (std::abs(units) < 0.5f) return;
                 const ImVec2 p0 = toScreen(from), p1 = toScreen(to);
                 dl->AddLine(p0, p1, lineCol, 1.0f);
-                label({(p0.x + p1.x) * 0.5f, (p0.y + p1.y) * 0.5f}, units);
+                // The number in the middle; past the far end when the guide is too short for it (clear of the
+                // handles).
+                const float len = std::abs(p1.x - p0.x) + std::abs(p1.y - p0.y);
+                const ImVec2 ts = ui::textSize(fonts().medium, m.fontCaption, std::format("{:.0f}", units));
+                const bool horizontal = std::abs(p1.x - p0.x) > std::abs(p1.y - p0.y);
+                const float need = (horizontal ? ts.x : ts.y) + 24.0f;
+                ImVec2 at{(p0.x + p1.x) * 0.5f, (p0.y + p1.y) * 0.5f};
+                if (len < need) { // past the parent's edge: the end farther from the element
+                    const ImVec2 ec = toScreen({er.x + er.z * 0.5f, er.y + er.w * 0.5f});
+                    const auto dist = [&](ImVec2 q) { return std::abs(q.x - ec.x) + std::abs(q.y - ec.y); };
+                    const ImVec2 far = dist(p0) > dist(p1) ? p0 : p1, near = dist(p0) > dist(p1) ? p1 : p0;
+                    const float dx = far.x > near.x ? 1.0f : far.x < near.x ? -1.0f : 0.0f;
+                    const float dy = far.y > near.y ? 1.0f : far.y < near.y ? -1.0f : 0.0f;
+                    at = {far.x + dx * (ts.x * 0.5f + 8.0f), far.y + dy * (ts.y * 0.5f + 6.0f)};
+                }
+                label(at, units);
             };
             const float cy = er.y + er.w * 0.5f, cx = er.x + er.z * 0.5f;
             const bool stretchX = rr.anchorMax.x - rr.anchorMin.x > 1e-4f, stretchY = rr.anchorMax.y - rr.anchorMin.y > 1e-4f;
@@ -598,8 +601,31 @@ void UiDesignerPanel::canvasView(EditorContext& ctx, EntityId canvas, ImVec2 min
         if (r.anchorMin == r.anchorMax) {
             const vec4 pr = scene::parentRect(s, primary);
             const ImVec2 ap = toScreen({pr.x + pr.z * r.anchorMin.x, pr.y + pr.w * r.anchorMin.y});
-            dl->AddQuadFilled({ap.x, ap.y - 5}, {ap.x + 5, ap.y}, {ap.x, ap.y + 5}, {ap.x - 5, ap.y}, c.accentText.u32());
+            dl->AddQuadFilled({ap.x, ap.y - 5}, {ap.x + 5, ap.y}, {ap.x, ap.y + 5}, {ap.x - 5, ap.y}, c.uiSelection.u32());
         }
+    }
+    for (const EntityId e : ctx.selectedEntities()) {
+        if (std::find(list.begin(), list.end(), e) == list.end()) continue;
+        const auto [a, b] = screenRect(e);
+        dl->AddRect({a.x - 0.5f, a.y - 0.5f}, {b.x + 0.5f, b.y + 0.5f}, c.uiSelection.u32(), 0.0f, 1.5f);
+    }
+    if (primary != scene::kNoEntity) {
+        const auto [a, b] = screenRect(primary);
+        constexpr float kSquare = 7.0f; // the handle drawn; kHandle is the area that grabs it
+        for (int h = 0; h < 8; ++h) {
+            const ImVec2 p = handleAt(h, a, b);
+            const ImVec2 lo{IM_ROUND(p.x - kSquare * 0.5f), IM_ROUND(p.y - kSquare * 0.5f)}, hi{lo.x + kSquare, lo.y + kSquare};
+            dl->AddRectFilled(lo, hi, c.uiHandleFill.u32());
+            dl->AddRect(lo, hi, c.uiSelection.u32(), 0.0f, 1.0f);
+            if (std::abs(mouse.x - p.x) <= kHandle && std::abs(mouse.y - p.y) <= kHandle) overHandle = h;
+        }
+        // The size, in canvas units, in a label under it.
+        const scene::UiRect& sr = *s.get<scene::UiRect>(primary);
+        const std::string dims = std::format("{:.0f} \xc3\x97 {:.0f}", sr.rect.z, sr.rect.w);
+        const ImVec2 ts = ui::textSize(fonts().medium, m.fontCaption, dims);
+        const ImVec2 lo{IM_ROUND((a.x + b.x) * 0.5f - ts.x * 0.5f - 6.0f), b.y + 8.0f}, hi{lo.x + ts.x + 12.0f, lo.y + ts.y + 4.0f};
+        dl->AddRectFilled(lo, hi, c.uiSelection.u32(), 3.0f);
+        ui::drawText(dl, fonts().medium, m.fontCaption, {lo.x + 6.0f, lo.y + 2.0f}, c.uiSelectionText.u32(), dims);
     }
     if (hovered && overHandle >= 0)
         ImGui::SetMouseCursor(overHandle == 1 || overHandle == 5 ? ImGuiMouseCursor_ResizeNS

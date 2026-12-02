@@ -342,9 +342,12 @@ as full-width rows. While "thinking": three dots, still with Reduce motion. Last
 active: `bg.selected` with `accentText` icon): the canvas, the preview resolution (a menu), the scale mode, Snap 8,
 Safe area, then one chip per element to add; when those don't fit beside the right-aligned zoom group (Fit, minus,
 percent, plus), they fold into a single **Add** chip with a menu. The canvas sits on `bg.window` with a
-`border.control` frame. Element outlines appear while hovering (`textFaint` at 35%; the one under the pointer
-`accent` at 70%), only where the element is visible (scroll views clip). The selection: a 1.5px `accent` outline
-and eight square handles (`bg.window` fill, `accent` border), plus the anchor as a small `accentText` diamond.
+`border.control` frame. The selection reads like a design tool's (Figma), in `uiSelection` blue: hovering shows a
+1px outline on the element under the pointer only (where it's visible: scroll views clip); the selection is a
+1.5px outline with eight 7px square handles (`uiHandleFill` white, 1px `uiSelection` border), its size in a
+`uiSelection` label under it ("126 × 24", `uiSelectionText`), and the distance guides and their numbers in the
+same blue (a number goes past the parent's edge when its guide is too short), plus the anchor as a small blue
+diamond.
 A status line at the bottom names the selection and its size on the left and the gestures on the right
 (`textSecondary`).
 

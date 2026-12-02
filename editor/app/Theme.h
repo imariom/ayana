@@ -52,6 +52,9 @@ struct ThemeColors {
     Color statusOk, statusWarning, statusWarningRowBg, statusError, statusInfo, statusInfoText;
     Color playTint, playBanner, playChrome;
     Color uiNavArrow; // the UI Designer's keyboard and gamepad navigation arrows (polish 3.16)
+    // The UI Designer's selection, as design tools draw it (Figma-like blue): hover and selection outlines, the
+    // handles' border, the distance guides and the size label; text on it, and the handles' fill.
+    Color uiSelection, uiSelectionText, uiHandleFill;
     // Window buttons drawn by the editor (custom chrome on Windows / Linux)
     Color windowCloseHover, windowCloseHoverText;
     // Axes & gizmos
