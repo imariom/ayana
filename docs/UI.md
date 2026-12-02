@@ -12,6 +12,7 @@ react to them. The decisions behind it are D-102 to D-112 in [DECISIONS.md](DECI
 * [Rows, columns and grids](#rows-columns-and-grids)
 * [Buttons and the other controls](#buttons-and-the-other-controls)
 * [Animation](#animation)
+* [The on-screen keyboard](#the-on-screen-keyboard)
 * [Keyboard and gamepad](#keyboard-and-gamepad)
 * [Events: calling your scripts](#events-calling-your-scripts)
 * [Changing the UI from scripts](#changing-the-ui-from-scripts)
@@ -158,6 +159,24 @@ animation frame. Press **Preview** in the UI Designer to watch it play. Tweens a
 clicks go to where the element really is, and the scene's values never change. (Rotation isn't available yet.)
 
 Emberwood's banners, prompts, pause menu and end menu rise and fade in with tweens.
+
+## The on-screen keyboard
+
+A gamepad has no letters, so text inputs need an **on-screen keyboard** when the player uses one. Add one with
+**Create > UI > On-Screen Keyboard** (one per UI is enough; put it in your UI document to reuse it): a panel along
+the bottom with digits, three rows of letters, Backspace, and Shift, punctuation, Space and Done. It starts hidden.
+
+* When a **gamepad** starts typing in a text input (the south button on a focused field), the keyboard shows with
+  its first key focused. The D-pad moves between keys and the south button presses one; Shift capitalises the
+  next letter (the keys show capitals while it's on).
+* **Done** submits the field (On Submit) and hides the keyboard; the **East** button (or Escape) cancels. Either way
+  the focus goes back to the field.
+* With a mouse or a keyboard, it never shows.
+
+It's ordinary UI: restyle the keys (sliced images, colors, button states, a font), move them, or remove the ones
+you don't need. Each key is a button with a **UI Keyboard Key**: **Character** keys type their Text (letters are
+capitalised by Shift), and the others are Backspace, Space, Shift, Enter (a new line in a multi-line field,
+otherwise it submits) and Done. The root has the **UI Keyboard** component.
 
 ## Keyboard and gamepad
 
@@ -333,6 +352,5 @@ in the Assets folder works.
 ## Not yet
 
 * Right-to-left and complex scripts, color emoji, variable-font styles.
-* An on-screen keyboard for gamepads.
 * UI in the world (health bars over enemies stay sprites).
 * Rotating UI elements (and so rotation tweens).

@@ -2059,3 +2059,89 @@ TEST_CASE("ui: ui.play, ui.reverse and ui.stop from Lua") {
     lua.execute("ui.stop('Menu')");
     CHECK(s.get<UiTween>(menu)->tracks[0].state == 0);
 }
+
+TEST_CASE("ui: the on-screen keyboard: a gamepad opens it on a text input, types, shifts, deletes, submits, cancels") {
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const EntityId field = s.create("Name", canvas);
+    s.set(field, rect({0, 0}, {0, 0}, {0, 0}, {0, 0}, {300, 40}));
+    s.set<UiButton>(field);
+    s.set<UiTextInput>(field);
+    const EntityId kb = s.create("Keyboard", canvas);
+    s.set(kb, rect({0, 0}, {0, 0}, {0, 0}, {0, 200}, {400, 100}));
+    s.set<UiKeyboard>(kb);
+    s.info(kb).active = false;
+    const auto key = [&](const char* name, float x, UiKeyAction action, const char* text) {
+        const EntityId k = s.create(name, kb);
+        s.set(k, rect({0, 0}, {0, 0}, {0, 0}, {x, 0}, {40, 40}));
+        s.set<UiButton>(k);
+        s.set(k, UiKeyboardKey{action, text});
+        return k;
+    };
+    const EntityId a = key("A", 0, UiKeyAction::Character, "a");
+    const EntityId b = key("B", 50, UiKeyAction::Character, "b");
+    const EntityId shift = key("Shift", 100, UiKeyAction::Shift, "");
+    const EntityId back = key("Back", 150, UiKeyAction::Backspace, "");
+    const EntityId done = key("Done", 200, UiKeyAction::Done, "");
+    UiTextInput& ti = *s.get<UiTextInput>(field);
+    const auto pad = [] {
+        UiInput in;
+        in.submit = true;
+        in.edit.padSubmit = true;
+        return in;
+    };
+    const auto press = [&](EntityId k) { // focus a key, then the south button
+        for (const EntityId e : s.all())
+            if (UiButton* bt = s.get<UiButton>(e)) bt->focused = e == k;
+        return updateUiInput(s, pad());
+    };
+    updateUi(s, {800, 600});
+    updateUiInput(s, keys(false, false, false, false, true)); // Tab: the field
+    REQUIRE(focusedButton(s) == field);
+    // The south button on the field: editing, the keyboard shown with its first key focused.
+    updateUiInput(s, pad());
+    CHECK(ti.editing);
+    CHECK(s.info(kb).active);
+    CHECK(s.get<UiKeyboard>(kb)->open);
+    CHECK(focusedButton(s) == a);
+    updateUi(s, {800, 600});
+    UiFrame f = updateUiInput(s, pad()); // types "a"; doesn't submit
+    CHECK(ti.text == "a");
+    CHECK(ti.editing);
+    updateUiInput(s, keys(false, false, false, true)); // the D-pad moves along the keys
+    CHECK(focusedButton(s) == b);
+    press(shift);
+    CHECK(s.get<UiKeyboard>(kb)->shift);
+    press(b);
+    CHECK(ti.text == "aB");
+    CHECK_FALSE(s.get<UiKeyboard>(kb)->shift); // for one character
+    press(back);
+    CHECK(ti.text == "a");
+    f = press(done);
+    CHECK_FALSE(ti.editing);
+    bool submitted = false;
+    for (const UiEvent& e : f.events) submitted |= e.kind == UiEvent::Kind::Submit && e.element == field;
+    CHECK(submitted);
+    CHECK_FALSE(s.info(kb).active);
+    CHECK(focusedButton(s) == field); // back to the field
+    // Again, then East cancels: no submit, the text kept.
+    updateUiInput(s, pad());
+    CHECK(s.info(kb).active);
+    UiInput east;
+    east.cancel = true;
+    f = updateUiInput(s, east);
+    CHECK_FALSE(ti.editing);
+    CHECK_FALSE(s.info(kb).active);
+    CHECK(ti.text == "a");
+    for (const UiEvent& e : f.events) CHECK(e.kind != UiEvent::Kind::Submit);
+    // A mouse click on the field doesn't bring the keyboard.
+    updateUi(s, {800, 600});
+    updateUiInput(s, at({50, 20}, true, true, false));
+    updateUiInput(s, at({50, 20}, false, false, true));
+    CHECK(ti.editing);
+    CHECK_FALSE(s.info(kb).active);
+    (void)done;
+}

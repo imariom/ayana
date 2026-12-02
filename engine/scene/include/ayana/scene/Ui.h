@@ -142,6 +142,41 @@ struct UiEvents {
     std::vector<UiEventHandler> handlers;
 };
 
+// --- The on-screen keyboard (polish 3.26) ---
+
+AYANA_ENUM()
+enum class UiKeyAction : u8 {
+    Character, // types its Text (capitalised while Shift is on)
+    Backspace,
+    Space,
+    Shift,     // capitals for the next character
+    Enter,     // a new line in a multi-line field, else submits
+    Done,      // submits and closes the keyboard
+};
+
+// A key of an on-screen keyboard: a button that types into the field the keyboard is open for.
+AYANA_COMPONENT(DisplayName = "UI Keyboard Key", Category = "UI", Icon = "type")
+struct UiKeyboardKey {
+    UiKeyAction action = UiKeyAction::Character;
+    AYANA_FIELD(Tooltip = "Character: what it types (lower case; Shift capitalises letters)")
+    std::string text;
+};
+
+// An on-screen keyboard (polish 3.26): shown, with its first key focused, when a gamepad starts typing in a text
+// input; its keys (UI Keyboard Key) type into that field. Done submits, the gamepad's East button (or Escape)
+// cancels; either way it hides and the focus goes back to the field. Create > UI > On-Screen Keyboard makes one.
+AYANA_COMPONENT(DisplayName = "UI Keyboard", Category = "UI", Icon = "type")
+struct UiKeyboard {
+    bool enabled = true;
+
+    AYANA_FIELD(Hidden, Transient)
+    bool open = false;
+    AYANA_FIELD(Hidden, Transient)
+    ecs::Entity target{}; // the text input it types into
+    AYANA_FIELD(Hidden, Transient)
+    bool shift = false;
+};
+
 // --- Animation (polish 3.25) ---
 
 AYANA_ENUM()
@@ -594,6 +629,7 @@ struct UiInput {
     float wheel = 0.0f;     // notches, positive away from the user (up)
     math::vec2 stick{};     // the gamepad's right stick, for scrolling (D-110)
     float dt = 1.0f / 60.0f;
+    bool cancel = false; // the gamepad's East button: closes an on-screen keyboard (polish 3.26)
     // Editing text (D-111): the text typed, and the editing keys this frame (with key repeat).
     struct Edit {
         std::string typed;
@@ -626,7 +662,7 @@ struct UiFrame {
 // This frame's navigation from the keyboard and a gamepad. `memory` remembers last frame's gamepad (it reports
 // held buttons only).
 struct UiPadMemory {
-    bool up = false, down = false, left = false, right = false, submit = false;
+    bool up = false, down = false, left = false, right = false, submit = false, cancel = false;
 };
 void readUiKeys(const platform::InputState& input, UiPadMemory& memory, UiInput& out);
 // Takes the keys a focused UI used away from the game (all of them while typing).

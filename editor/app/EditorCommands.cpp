@@ -164,6 +164,7 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     case Create::UiScrollView: base = "Scroll View"; break;
     case Create::UiTextInput: base = "Text Input"; break;
     case Create::UiScrollbar: base = "Scrollbar"; break;
+    case Create::UiKeyboard: base = "On-Screen Keyboard"; break;
     }
     beginCommand();
     // A UI element goes under the selected element or canvas, else the scene's first canvas, else a new one.
@@ -171,7 +172,7 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
                          what == Create::UiRow || what == Create::UiColumn || what == Create::UiGrid ||
                          what == Create::UiButton || what == Create::UiToggle || what == Create::UiSlider ||
                          what == Create::UiProgressBar || what == Create::UiScrollView ||
-                         what == Create::UiTextInput || what == Create::UiScrollbar;
+                         what == Create::UiTextInput || what == Create::UiScrollbar || what == Create::UiKeyboard;
     if (element && !(s.exists(parent) && (s.has<scene::UiCanvas>(parent) || s.has<scene::UiRect>(parent)))) {
         parent = kNoEntity;
         for (const EntityId c : s.all())
@@ -439,6 +440,84 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
         contentRect.size.x = -20.0f;
         contentRect.position.x = -10.0f;
         addScrollbar(s, e, scene::UiScrollbarDirection::Vertical);
+        break;
+    }
+    case Create::UiKeyboard: {
+        // A keyboard along the bottom of its canvas (3.26): digits, three rows of letters, and Shift, punctuation,
+        // Space, Backspace and Done; hidden until a gamepad starts typing. Sized to the canvas's resolution.
+        const EntityId cv = scene::canvasOf(s, e);
+        const float unit = cv != kNoEntity && s.has<scene::UiCanvas>(cv) ? s.get<scene::UiCanvas>(cv)->resolution.y / 1080.0f : 1.0f;
+        scene::UiRect r;
+        r.anchorMin = {0, 1};
+        r.anchorMax = {1, 1};
+        r.pivot = {0.5f, 1};
+        r.size = {0, 0};
+        s.set(e, r);
+        scene::UiImage panel;
+        panel.color = {0.07f, 0.07f, 0.1f, 0.94f};
+        s.set(e, panel);
+        scene::UiLayout column;
+        column.mode = scene::UiLayoutMode::Column;
+        column.spacing = 8 * unit;
+        column.padding = {16 * unit, 16 * unit, 16 * unit, 20 * unit};
+        column.align = scene::UiAlign::Center;
+        column.fitContent = true;
+        s.set(e, column);
+        s.set<scene::UiKeyboard>(e);
+        const auto row = [&](const char* name) {
+            const EntityId rowE = s.create(name, e);
+            scene::UiRect rr;
+            rr.size = {10, 10};
+            s.set(rowE, rr);
+            scene::UiLayout l;
+            l.mode = scene::UiLayoutMode::Row;
+            l.spacing = 8 * unit;
+            l.fitContent = true;
+            s.set(rowE, l);
+            return rowE;
+        };
+        const auto key = [&](EntityId rowE, const std::string& name, const std::string& label, scene::UiKeyAction action,
+                             const std::string& text, float width) {
+            const EntityId k = s.create(name, rowE);
+            scene::UiRect kr;
+            kr.size = {width * unit, 64 * unit};
+            s.set(k, kr);
+            scene::UiImage plate;
+            plate.color = action == scene::UiKeyAction::Character ? math::vec4{0.2f, 0.2f, 0.26f, 1} : math::vec4{0.28f, 0.27f, 0.42f, 1};
+            s.set(k, plate);
+            scene::UiButton b;
+            b.focusedColor = {1.45f, 1.35f, 1.0f, 1}; // the focused key stands out
+            b.focusedScale = 1.08f;
+            s.set(k, b);
+            s.set(k, scene::UiKeyboardKey{action, text});
+            const EntityId l = s.create("Label", k);
+            scene::UiRect lr;
+            lr.anchorMin = {0, 0};
+            lr.anchorMax = {1, 1};
+            lr.size = {0, 0};
+            s.set(l, lr);
+            scene::UiText t;
+            t.text = label;
+            t.size = 30 * unit;
+            t.align = render::TextAlign::Center;
+            t.verticalAlign = render::TextVAlign::Middle;
+            s.set(l, t);
+        };
+        const char* rows[] = {"1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"};
+        for (int i = 0; i < 4; ++i) {
+            const EntityId rowE = row(std::format("Row {}", i + 1).c_str());
+            for (const char ch : std::string_view(rows[i])) {
+                const std::string c(1, ch);
+                key(rowE, "Key " + c, c, scene::UiKeyAction::Character, c, 72);
+            }
+            if (i == 3) key(rowE, "Backspace", "\xe2\x8c\xab", scene::UiKeyAction::Backspace, "", 120);
+        }
+        const EntityId last = row("Row 5");
+        key(last, "Shift", "Shift", scene::UiKeyAction::Shift, "", 120);
+        for (const char* p : {",", ".", "-", "'", "!", "?"}) key(last, std::string("Key ") + p, p, scene::UiKeyAction::Character, p, 72);
+        key(last, "Space", "Space", scene::UiKeyAction::Space, "", 280);
+        key(last, "Done", "Done", scene::UiKeyAction::Done, "", 140);
+        s.info(e).active = false; // shown when a gamepad starts typing
         break;
     }
     case Create::UiScrollbar: {

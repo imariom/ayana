@@ -1254,6 +1254,16 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
             }
         }
 
+    // The on-screen keyboard (3.26): the scene's first, and whether a press landed on it.
+    EntityId keyboardEntity = kNoEntity;
+    for (const EntityId e : scene.all())
+        if (const UiKeyboard* k = scene.get<UiKeyboard>(e); k && k->enabled) {
+            keyboardEntity = e;
+            break;
+        }
+    UiKeyboard* keyboard = keyboardEntity != kNoEntity ? scene.get<UiKeyboard>(keyboardEntity) : nullptr;
+    const bool pressOnKeyboard = keyboard && keyboard->open && target != kNoEntity && scene.isDescendantOf(target, keyboardEntity);
+
     // Text inputs (D-111): a press on one starts editing it (placing the caret where it was pressed, once the font
     // is known when it's next drawn) and a press anywhere else ends it; dragging selects.
     EntityId editingNow = kNoEntity;
@@ -1261,7 +1271,7 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
         UiTextInput* ti = scene.get<UiTextInput>(e);
         if (!ti) continue;
         const UiButton* b = scene.get<UiButton>(e);
-        if (in.pressed) {
+        if (in.pressed && !pressOnKeyboard) {
             const bool was = ti->editing;
             ti->editing = e == target;
             if (ti->editing) {
@@ -1287,16 +1297,20 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
         ti.blink += in.dt;
         // Enter: a new line in a multi-line field (Cmd/Ctrl+Enter submits there), else submits.
         UiInput::Edit k = in.edit;
-        const bool submitNow = k.padSubmit || (k.enter && (!ti.multiline || ti.password || k.command));
+        // Typed through the on-screen keyboard: the gamepad works the keys, so it neither submits nor stops here.
+        const bool viaKeyboard = keyboard && keyboard->open && keyboard->target == editingNow;
+        const bool submitNow = (k.padSubmit && !viaKeyboard) || (k.enter && (!ti.multiline || ti.password || k.command));
         if (k.enter && ti.multiline && !ti.password && !k.command) k.typed += "\n";
         if (editText(ti, k, out)) changed.push_back(editingNow);
         if (submitNow) {
             ti.editing = false;
             out.events.push_back({UiEvent::Kind::Submit, editingNow});
         }
-        if (in.edit.escape || in.next || in.previous) ti.editing = false;
-        keysIn.up = keysIn.downKey = keysIn.left = keysIn.right = keysIn.submit = false;
-        keysIn.stick = {};
+        if (in.edit.escape || in.next || in.previous || (viaKeyboard && in.cancel)) ti.editing = false;
+        if (!viaKeyboard) {
+            keysIn.up = keysIn.downKey = keysIn.left = keysIn.right = keysIn.submit = false;
+            keysIn.stick = {};
+        }
         out.typing = true;
         out.usedKeys = true;
     }
@@ -1398,6 +1412,19 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
                 ti->caret = ti->anchor = static_cast<i32>(codepoints(ti->text).size());
                 ti->blink = 0.0f;
                 out.typing = true;
+                // A gamepad has no letters: the on-screen keyboard, its first key focused (3.26).
+                if (keyboard && keysIn.edit.padSubmit) {
+                    keyboard->open = true;
+                    keyboard->target = focused;
+                    keyboard->shift = false;
+                    scene.info(keyboardEntity).active = true;
+                    for (const EntityId k : scene.all())
+                        if (scene.has<UiKeyboardKey>(k) && scene.has<UiButton>(k) && scene.isDescendantOf(k, keyboardEntity)) {
+                            focus(scene, k);
+                            focused = k;
+                            break;
+                        }
+                }
             }
         }
         out.usedKeys = true; // a menu has the focus: the navigation keys are its
@@ -1503,6 +1530,42 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
                     changed.push_back(o);
                 }
     }
+    // The on-screen keyboard's keys type into its field (3.26); it closes when the field stops editing.
+    if (keyboard && keyboard->open) {
+        const EntityId field = keyboard->target;
+        UiTextInput* ti = scene.exists(field) ? scene.get<UiTextInput>(field) : nullptr;
+        for (const EntityId e : clicked) {
+            const UiKeyboardKey* key = scene.get<UiKeyboardKey>(e);
+            if (!key || !ti || !ti->editing) continue;
+            UiInput::Edit k;
+            switch (key->action) {
+            case UiKeyAction::Character: {
+                std::string typed = key->text;
+                if (keyboard->shift)
+                    for (char& ch : typed) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+                k.typed = typed;
+                keyboard->shift = false; // for one character, as phones do
+                break;
+            }
+            case UiKeyAction::Backspace: k.backspace = true; break;
+            case UiKeyAction::Space: k.typed = " "; break;
+            case UiKeyAction::Shift: keyboard->shift = !keyboard->shift; break;
+            case UiKeyAction::Enter:
+                if (ti->multiline && !ti->password) k.typed = "\n";
+                else ti->editing = false;
+                break;
+            case UiKeyAction::Done: ti->editing = false; break;
+            }
+            if (editText(*ti, k, out)) changed.push_back(field);
+            if (!ti->editing) out.events.push_back({UiEvent::Kind::Submit, field});
+        }
+        if (!ti || !ti->editing) {
+            keyboard->open = false;
+            keyboard->target = scene::kNoEntity;
+            scene.info(keyboardEntity).active = false;
+            if (ti && scene.has<UiButton>(field)) focus(scene, field); // back to the field
+        }
+    }
     for (const EntityId e : changed) out.events.push_back({UiEvent::Kind::ValueChanged, e});
     updateUiTweens(scene, in.dt, out.events); // 3.25
     return out;
@@ -1533,7 +1596,9 @@ void readUiKeys(const platform::InputState& input, UiPadMemory& memory, UiInput&
     out.right |= right && !memory.right;
     out.submit |= submit && !memory.submit;
     const bool padSubmit = submit && !memory.submit;
-    memory = {up, down, left, right, submit};
+    const bool cancel = input.gamepadDown(GamepadButton::East);
+    out.cancel |= cancel && !memory.cancel;
+    memory = {up, down, left, right, submit, cancel};
     out.wheel += input.wheelY();
     // Editing text (D-111), with key repeat. Cmd (macOS) or Ctrl with A, C, X, V; Cmd+arrows go to the ends.
     const bool super = input.keyDown(Key::LeftSuper) || input.keyDown(Key::RightSuper);
@@ -1795,6 +1860,9 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
     for (usize i = 0; i < order.size(); ++i) order[i] = i;
     std::stable_sort(order.begin(), order.end(), [&](usize a, usize b) { return canvases[a].first < canvases[b].first; });
     Drawer draw{*out, textures, fonts};
+    bool keyboardShift = false; // the on-screen keyboard's (3.26)
+    for (const EntityId e : scene.all())
+        if (const UiKeyboard* k = scene.get<UiKeyboard>(e); k && k->open) keyboardShift = k->shift;
     draw.forceState = std::clamp(forceState, -1, 4);
     // The button an element belongs to (itself, or the nearest above it): its state's text color and scale.
     const auto buttonOf = [&](EntityId e) -> std::pair<EntityId, const UiButton*> {
@@ -1830,6 +1898,10 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
                 } else if (button) { // the button's state colors its texts (polish 3.16)
                     UiText tinted = *t;
                     tinted.color = t->color * buttonTextColor(*button, state);
+                    // An on-screen keyboard's letter keys show capitals while Shift is on (3.26).
+                    if (const UiKeyboardKey* key = scene.get<UiKeyboardKey>(buttonEntity);
+                        key && key->action == UiKeyAction::Character && keyboardShift)
+                        for (char& ch : tinted.text) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
                     draw.text(tinted, px, p.scale);
                 } else {
                     draw.text(*t, px, p.scale);

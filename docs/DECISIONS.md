@@ -2518,3 +2518,16 @@ editor limits what they cost.
   Once track holds its end. Tweens advance in `updateUiInput` (the game, headless runs and the designer's Preview,
   which restores them when it stops), not while editing.
 * No rotation yet: UI quads are axis-aligned. Emberwood's menus, banners and prompts use tweens to appear.
+
+## D-125 The on-screen keyboard (2026-12-02, polish 3.26)
+
+* **An on-screen keyboard is ordinary UI**: a root with a **UI Keyboard** and buttons with a **UI Keyboard Key**
+  (Character with its text, Backspace, Space, Shift, Enter, Done). Create > UI > On-Screen Keyboard builds a full
+  one (digits, letters, punctuation, Shift, Space, Backspace, Done), sized to the canvas's resolution and hidden; it
+  can be restyled, rearranged or trimmed like any UI, and kept in a UI document.
+* **It's for gamepads only:** it shows when the gamepad's south button starts editing a focused text input (the
+  scene's first enabled keyboard is used), with its first key focused. Mouse and keyboard users never see it.
+* **While it's open,** the gamepad works the keys (navigation isn't taken by the field, and the south button
+  presses keys instead of submitting); key presses edit the field as typing would (undo included). Shift is
+  one-shot, and character keys show capitals while it's on (drawn, not written). Done submits; East or Escape
+  cancels; either way it hides and the focus returns to the field. A press on the keyboard doesn't end editing.

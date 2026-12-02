@@ -1040,6 +1040,22 @@ void EditorApp::debugUiInspector(u64 frame) {
         m_commands.undo();
     }
     if (frame == 36) log::info("ui-inspector: three undos: {}", rect());
+    // "keyboard" (3.26): the ready-made on-screen keyboard, shown with a key focused.
+    if (m_options.debugUiInspector == "keyboard") {
+        if (frame == 40) {
+            const scene::EntityId kb = m_commands.create(EditorCommands::Create::UiKeyboard, scene::canvasOf(m_scene, play));
+            m_scene.info(kb).active = true;
+            for (const scene::EntityId e : m_scene.all())
+                if (m_scene.name(e) == "Key g")
+                    if (scene::UiButton* b = m_scene.get<scene::UiButton>(e)) b->focused = true;
+            log::info("ui-inspector: keyboard '{}' with {} keys", m_scene.name(kb), [&] {
+                int n = 0;
+                for (const scene::EntityId e : m_scene.all()) n += m_scene.has<scene::UiKeyboardKey>(e) ? 1 : 0;
+                return n;
+            }());
+        }
+        return;
+    }
     // "component" (3.18): the Play Button saved as a UI component (it stays where it was, in a wrapper), then a
     // second copy placed from the asset; the Assets panel shows the UI view.
     if (m_options.debugUiInspector == "component") {
