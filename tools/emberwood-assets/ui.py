@@ -1,5 +1,4 @@
-"""The HUD's pictures: hearts, ember slots, the panel and button plates the game UI slices, and the wolves'
-health bars. The words are the engine's own text (Inter). CC0."""
+"""The HUD's pictures: hearts, ember slots, the panel and button plates the game UI slices. The words are the engine's own text (Inter). CC0."""
 
 from __future__ import annotations
 
@@ -66,20 +65,6 @@ def panel(w: int, h: int, fill_alpha: int = 205) -> Image.Image:
         d.rectangle([x, y, x + 2, y + 2], fill=c("gold"))
         d.point((x, y), fill=c("fire5"))
     return img
-
-
-def health_bar_sheet() -> Image.Image:
-    """A wolf's health: full, one hit left, none."""
-    frames = []
-    for filled in (16, 8, 0):
-        img, d = canvas(20, 5)
-        d.rectangle([0, 0, 19, 4], fill=c("ink"))
-        d.rectangle([2, 2, 17, 2], fill=c("cloak0"))
-        if filled:
-            d.rectangle([2, 1, 1 + filled, 3], fill=c("red2"))
-            d.line([(2, 1), (1 + filled, 1)], fill=c("red4"))
-        frames.append(img)
-    return sheet(frames, 3)
 
 
 def button() -> Image.Image:

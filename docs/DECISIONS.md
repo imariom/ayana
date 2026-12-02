@@ -2531,3 +2531,17 @@ editor limits what they cost.
   presses keys instead of submitting); key presses edit the field as typing would (undo included). Shift is
   one-shot, and character keys show capitals while it's on (drawn, not written). Done submits; East or Escape
   cancels; either way it hides and the focus returns to the field. A press on the keyboard doesn't end editing.
+
+## D-126 UI in the world (2026-12-02, polish 3.27)
+
+* **A canvas's Render Mode can be World:** laid out at its own resolution and drawn as sprites at its object's
+  place (centred on it, following it as a child), sized by Pixels Per Unit (canvas units per world unit), sorted
+  with the scene's sprites by its Order, and lit by the 2D lights only when Lit is on. Text and images are laid out
+  at twice the canvas units, so small world text stays sharp. Making them sprites reuses the 2D pass's sorting,
+  lighting, bloom and batching, with no new render path.
+* **Where it shows:** the Game view and the player (with the rest of the UI), and the Scene view (`drawWorldUi`,
+  world canvases only). The UI Designer draws a world canvas flat, like a screen one, so it's edited the same way.
+* **Input:** the pointer reaches world canvases through the game's 2D camera (`UiInput::world`), so buttons and
+  toggles on them can be clicked. They're not keyboard or gamepad stops, and clipping, scroll views and dragging
+  controls are for screen canvases (their pointer maths is the screen's).
+* Emberwood's wolves carry their health bars as world canvases (a progress bar), replacing the sprite sheet.

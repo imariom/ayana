@@ -551,8 +551,16 @@ def build_scene(rng, textures) -> str:
               collider={"shape": "Circle", "radius": 0.38, "offset": (0, -0.38)})
         s.add(f"Wolf Shadow {i}", parent=f"Wolf {i}", pos=(0, -0.52),
               sprite={"texture": "Textures/shadow_wolf.png", "order": -5})
+        # Its health bar: game UI in the world (D-126), a canvas over the wolf with a progress bar.
         s.add(f"Wolf Health {i}", parent=f"Wolf {i}", pos=(0.1, 1.15), active=False,
-              sprite={"texture": "Textures/wolf_health.png", "columns": 3, "order": 4500, "emissive": 1})
+              extra=component("UiCanvas", {"resolution": (20, 5), "renderMode": "World", "pixelsPerUnit": 16, "order": 4500}))
+        s.add(f"Wolf Health Track {i}", parent=f"Wolf Health {i}", extra="\n".join([
+            ui_rect((0, 0), (1, 1), (0.5, 0.5), size=(0, 0)),
+            component("UiImage", {"color": color("ink")}),
+            component("UiProgressBar", {"value": 2, "min": 0, "max": 2, "fill": entity_ref(f"Wolf Health Fill {i}")})]))
+        s.add(f"Wolf Health Fill {i}", parent=f"Wolf Health Track {i}", extra="\n".join([
+            ui_rect((0, 0), (1, 1), (0.5, 0.5), size=(-4, -2)),
+            component("UiImage", {"color": color("red2")})]))
         # Its spectral light and the wisps that trail behind it.
         s.add(f"Wolf Spirit {i}", parent=f"Wolf {i}", pos=(0, 0),
               light={"color": SPIRIT_LIGHT, "intensity": 1.15, "radius": 2.4, "falloff": 1.8},
@@ -790,7 +798,6 @@ def textures_for_the_village() -> dict:
         "slash": fx.slash_sheet(), "fire_large": fx.flame_core(16, 22), "fire_small": fx.flame_core(10, 14),
         "fx_flame": fx.flame_particles(), "fx_soft": fx.soft_particles(),
         "hearts": ui.hearts_sheet(), "slots": ui.slot_sheet(), "ui_panel": ui.panel(24, 24), "ui_button": ui.button(),
-        "wolf_health": ui.health_bar_sheet(),
         "collision": Image.new("RGBA", (16, 16), (0, 0, 0, 0)),  # the Bounds layer's tile: invisible
     }
     textures["house_violet"], textures["house_violet_windows"] = scenery.house_gable(21, "violet")

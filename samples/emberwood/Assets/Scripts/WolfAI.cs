@@ -61,7 +61,9 @@ public class WolfAI : Behaviour
         if (healthBar.IsNone) return;
         bool show = state != State.Dying && (state != State.Wander || Health < 2);
         healthBar.Active = show;
-        if (show) World.SetFrame(healthBar, Math.Clamp(2 - Health, 0, 2));
+        // The bar is game UI in the world (D-126): its progress bar shows what's left.
+        if (show && healthBar.FindChild("Wolf Health Track " + Name[Name.LastIndexOf(' ')..].Trim())?.UiProgressBar is UiProgressBar bar)
+            bar.Value = Math.Clamp(Health, 0, 2);
     }
 
     public override void OnUpdate(float dt)

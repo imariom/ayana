@@ -47,6 +47,19 @@ y going down. How the canvas fits the screen is its **Scale Mode**:
 
 Canvases draw in **Order** (higher on top). A canvas inside another UI is just an element of it.
 
+### UI in the world
+
+Set a canvas's **Render Mode** to **World** to put it in the scene instead of over the screen: a health bar over
+an enemy, a name tag, a sign, a speech bubble. It sits at its object's place (make it a child of the enemy and it
+follows), centred there, and its **Resolution** is its size in canvas units; **Pixels Per Unit** says how many
+canvas units make one world unit (16 matches 16-pixel art). It's drawn with the sprites, sorted by its **Order**
+like a sprite's, and **Lit** makes the scene's 2D lights and night fall on it (off: always full brightness). It
+shows in the Scene view as you edit, and the UI Designer shows it flat, like a screen canvas.
+
+Buttons and toggles on a world canvas are clicked through the game camera. World UI isn't a stop for the
+keyboard and gamepad, and dragging controls (sliders, scrollbars, text inputs) and scroll views are for screen
+canvases. Emberwood's wolves carry their health bars this way.
+
 A **UI Rect** places an element inside its parent's rectangle:
 
 * **Anchors** (min and max) are fractions of the parent: (0, 0) is its top-left, (1, 1) its bottom-right. With both
@@ -352,5 +365,4 @@ in the Assets folder works.
 ## Not yet
 
 * Right-to-left and complex scripts, color emoji, variable-font styles.
-* UI in the world (health bars over enemies stay sprites).
 * Rotating UI elements (and so rotation tweens).

@@ -418,6 +418,9 @@ The root of a UI: everything under it with a UI Rect is laid out on the screen.
 | `Match` | `float` | get, set |  |
 | `Order` | `int` | get, set |  |
 | `FirstSelected` | `Entity` | get, set |  |
+| `RenderMode` | `UiRenderMode` | get, set |  |
+| `PixelsPerUnit` | `float` | get, set |  |
+| `Lit` | `bool` | get, set |  |
 
 ### UiEvents
 
@@ -691,6 +694,10 @@ What happens to an element that scripts can answer (polish 3.17).
 ### UiLayoutMode
 
 `Row`, `Column`, `Grid`
+
+### UiRenderMode
+
+`Screen`, `World`
 
 ### UiScaleMode
 

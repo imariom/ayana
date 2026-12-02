@@ -28,7 +28,7 @@ you wake in the village. The chest in the south-west clearing heals you.
 | Characters | `characters.py`: the hero is placed pixel by pixel; wolves are shaped, lit and given spirit flames |
 | Ground | `ground.py` paints one image: grass, winding paths, cobbles, the pond, the forest floor and soft shadows |
 | Scenery, effects, HUD art | `scenery.py`, `fx.py`, `ui.py` (hearts, ember slots, and the panel and button plates the UI 9-slices) |
-| Game UI | `build.py`'s `build_ui`: the HUD, banner and prompt, title screen, pause menu and end menu, as [UI canvases](../SCRIPTING.md) at 480 × 270 in whole steps, with Inter for the words (D-112) |
+| Game UI | `build.py`'s `build_ui`: the HUD, banner and prompt, title screen, pause menu and end menu, as [UI canvases](../UI.md) at 480 × 270 in whole steps, with Inter for the words (D-112); they appear with tweens (D-124). The wolves' health bars are world-space canvases (D-126) |
 | Layout and effect settings | `build.py` |
 | Gameplay | `samples/emberwood/Assets/Scripts/` (player, wolves, pickups, chest, shrine, camera, firelight, canopy fade, and `GameManager` for the state and the UI: Start, Escape to pause, banners and prompts, the HUD) |
 | How scripts share | `GameManager` (on the object "Game") holds the game's state and random generator. The others find it and the player once, with [`GetScript`](../SCRIPTING.md#scripts-finding-each-other) (`World.Game()`, `World.Player()`), and ask for the wolves when they need them (`World.Wolves()`). No static state, so everything carries through a hot reload |

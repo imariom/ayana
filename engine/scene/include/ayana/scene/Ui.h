@@ -36,6 +36,12 @@ enum class UiScaleMode : u8 {
     ConstantPixels,  // one canvas unit is one screen pixel
 };
 
+AYANA_ENUM()
+enum class UiRenderMode : u8 {
+    Screen, // over the game, scaled to the screen
+    World,  // in the scene at the canvas object's place, sorted with the sprites (polish 3.27)
+};
+
 // The root of a UI: everything under it with a UI Rect is laid out on the screen.
 AYANA_COMPONENT(DisplayName = "UI Canvas", Category = "UI", Icon = "app-window")
 struct UiCanvas {
@@ -49,6 +55,12 @@ struct UiCanvas {
     i32 order = 0;
     AYANA_FIELD(Tooltip = "Focused for the keyboard and gamepad when the canvas shows (a menu's first button)")
     ecs::Entity firstSelected{};
+    AYANA_FIELD(Tooltip = "World: in the scene at this object's place (health bars, signs), sorted with sprites by Order")
+    UiRenderMode renderMode = UiRenderMode::Screen;
+    AYANA_FIELD(Min = 0.01, Tooltip = "World: canvas units per world unit (16 matches 16-pixel art)")
+    float pixelsPerUnit = 16.0f;
+    AYANA_FIELD(Tooltip = "World: lit by the scene's 2D lights, like a sprite (off: always full brightness)")
+    bool lit = false;
 
     AYANA_FIELD(Hidden, Transient)
     bool offeredFocus = false; // its first selected element was focused once
@@ -611,10 +623,16 @@ struct UiText {
 // when `out` is given, adds their quads to out->ui, canvases in order, elements in Hierarchy order. Textures and
 // fonts are optional: without them images draw as plain rectangles and text isn't drawn.
 // `only`: draw just this canvas (the UI Designer); all are laid out.
+// World canvases (polish 3.27) are laid out at their resolution and added to out->sprites, at the canvas object's
+// place, instead of out->ui; with `only` (the UI Designer) they're drawn like a screen canvas.
 // `forceState` (0..4, the UI Designer's State preview): every button drawn in that state.
 void updateUi(Scene& scene, math::vec2 screen, render::RenderWorld* out = nullptr,
               render::TextureCache* textures = nullptr, render::FontCache* fonts = nullptr, EntityId only = EntityId{},
               int forceState = -1);
+
+// Only the world canvases, as sprites (the Scene view): screen canvases aren't laid out or drawn.
+void drawWorldUi(Scene& scene, render::RenderWorld& out, render::TextureCache* textures = nullptr,
+                 render::FontCache* fonts = nullptr);
 
 // --- Input (D-107) ---
 
@@ -629,6 +647,14 @@ struct UiInput {
     float wheel = 0.0f;     // notches, positive away from the user (up)
     math::vec2 stick{};     // the gamepad's right stick, for scrolling (D-110)
     float dt = 1.0f / 60.0f;
+    // The game's 2D camera, for the pointer over world canvases (polish 3.27): the world point at the screen's
+    // centre and screen pixels per world unit; without it world UI isn't hit.
+    struct WorldView {
+        bool valid = false;
+        math::vec2 center{};
+        float pixelsPerUnit = 1.0f;
+        math::vec2 screen{};
+    } world;
     bool cancel = false; // the gamepad's East button: closes an on-screen keyboard (polish 3.26)
     // Editing text (D-111): the text typed, and the editing keys this frame (with key repeat).
     struct Edit {

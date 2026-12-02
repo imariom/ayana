@@ -1,6 +1,7 @@
 # Polish phase 3, game UI: plan
 
-> **Status:** built (steps 3.1 to 3.19, D-102 to D-118), waiting for the owner's try-out. Stage 6 (3.13 to 3.18)
+> **Status:** built (steps 3.1 to 3.27, D-102 to D-126), waiting for the owner's try-out. Stage 7 (3.21 to 3.27)
+> built the approved "Not yet" items. Stage 6 (3.13 to 3.18)
 > built the editor as mockups 09 and 11 draw it, after the owner's review. The guide is
 > [../UI.md](../UI.md). The design and mockups were approved first ([../design/ui-designer.md](../design/ui-designer.md),
 > D-100). Steps 3.10 and 3.11 found and fixed two engine issues (nested Fit Content, menus reopened without focus);

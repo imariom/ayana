@@ -805,6 +805,10 @@ void EditorApp::frame(f32 dt) {
             ui.pressed = m_input.mousePressed(platform::MouseButton::Left);
             ui.released = m_uiMouseWasDown && !ui.down;
             m_uiMouseWasDown = ui.down;
+            // World canvases (3.27) are hit through the game's 2D camera.
+            if (render::Camera2D cam; m_scene.mainCamera2D(cam, m_ctx.gameViewSize.y))
+                ui.world = {true, cam.renderPosition(m_ctx.framebufferScale), cam.screenPixelsPerUnit(m_ctx.framebufferScale),
+                            {static_cast<float>(m_ctx.gameWidth), static_cast<float>(m_ctx.gameHeight)}};
             ui.dt = step;
             scene::readUiKeys(m_input, m_uiPad, ui);
             if (ui.edit.paste) ui.edit.pasteText = m_platform->clipboardText();
@@ -1004,6 +1008,8 @@ void EditorApp::renderFrame() {
                                  m_assets.isOpen() ? &m_models : nullptr);
         m_world.drawGrid = m_ctx.showGrid;
         m_world.lighting2D = m_ctx.sceneLighting2D; // the Game view and player are always lit
+        // UI in the world (3.27) shows in the Scene view too.
+        scene::drawWorldUi(m_scene, m_world, m_assets.isOpen() ? &m_textures : nullptr, m_assets.isOpen() ? &m_fonts : nullptr);
         m_world.time = static_cast<f32>(m_timer.totalSeconds());
         if (m_ctx.is2D()) {
             m_world.clearColor = {0.030f, 0.040f, 0.075f};

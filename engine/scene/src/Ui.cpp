@@ -25,6 +25,16 @@ using math::vec4;
 
 namespace {
 
+constexpr float kWorldUiScale = 2.0f; // world canvases are drawn at twice their canvas units: sharper text (3.27)
+bool isWorldCanvas(const UiCanvas& c) { return c.renderMode == UiRenderMode::World; }
+
+// Whether an element is on a world canvas (polish 3.27).
+bool onWorldCanvas(const Scene& scene, EntityId e) {
+    const EntityId c = canvasOf(scene, e);
+    const UiCanvas* cv = c != kNoEntity ? scene.get<UiCanvas>(c) : nullptr;
+    return cv && isWorldCanvas(*cv);
+}
+
 float srgbToLinear(float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); }
 
 // UI colors are what's shown (sRGB, as in a color picker); the renderer works in linear.
@@ -1068,7 +1078,7 @@ std::vector<EntityId> selectables(const Scene& scene, const std::vector<EntityId
     for (const EntityId e : order) {
         const UiButton* b = scene.get<UiButton>(e);
         const UiNavigation* n = scene.get<UiNavigation>(e);
-        if (b && b->enabled && !(n && n->skip) && !scene.has<UiScrollbar>(e)) out.push_back(e);
+        if (b && b->enabled && !(n && n->skip) && !scene.has<UiScrollbar>(e) && !onWorldCanvas(scene, e)) out.push_back(e);
     }
     return out;
 }
@@ -1113,9 +1123,19 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
             const UiImage* img = scene.get<UiImage>(e);
             const bool blocks = (img && img->enabled) || scene.has<UiButton>(e);
             const vec4 r = scene.get<UiRect>(e)->screenRect;
-            const auto inside = [&](vec4 q) {
-                return in.pointer.x >= q.x && in.pointer.x < q.x + q.z && in.pointer.y >= q.y && in.pointer.y < q.y + q.w;
-            };
+            // The pointer in this element's canvas's terms: the screen's, or through the camera for a world canvas
+            // (3.27; without the camera, world UI isn't hit).
+            vec2 ptr = in.pointer;
+            if (const EntityId cvE = canvasOf(scene, e); cvE != kNoEntity)
+                if (const UiCanvas* cv = scene.get<UiCanvas>(cvE); cv && isWorldCanvas(*cv)) {
+                    if (!in.world.valid) continue;
+                    const vec2 w{in.world.center.x + (in.pointer.x - in.world.screen.x * 0.5f) / in.world.pixelsPerUnit,
+                                 in.world.center.y - (in.pointer.y - in.world.screen.y * 0.5f) / in.world.pixelsPerUnit};
+                    const math::vec3 o = math::transformPoint(scene.worldMatrix(cvE), {0.0f, 0.0f, 0.0f});
+                    ptr = {((w.x - o.x) * cv->pixelsPerUnit + cv->resolution.x * 0.5f) * kWorldUiScale,
+                           (-(w.y - o.y) * cv->pixelsPerUnit + cv->resolution.y * 0.5f) * kWorldUiScale};
+                }
+            const auto inside = [&](vec4 q) { return ptr.x >= q.x && ptr.x < q.x + q.z && ptr.y >= q.y && ptr.y < q.y + q.w; };
             if (!blocks || !inside(r)) continue;
             if (const vec4 clip = uiClip(scene, e); clip.z >= 0.0f && !inside(clip)) continue; // scrolled out of view
             hit = e;
@@ -1720,8 +1740,23 @@ const AnchorPreset* matchingPreset(const UiRect& r) {
     return nullptr;
 }
 
+namespace {
+void updateUiImpl(Scene& scene, vec2 screen, render::RenderWorld* out, render::TextureCache* textures,
+                  render::FontCache* fonts, EntityId only, int forceState, bool worldOnly);
+} // namespace
+
 void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::TextureCache* textures,
               render::FontCache* fonts, EntityId only, int forceState) {
+    updateUiImpl(scene, screen, out, textures, fonts, only, forceState, false);
+}
+
+void drawWorldUi(Scene& scene, render::RenderWorld& out, render::TextureCache* textures, render::FontCache* fonts) {
+    updateUiImpl(scene, {1.0f, 1.0f}, &out, textures, fonts, kNoEntity, -1, true);
+}
+
+namespace {
+void updateUiImpl(Scene& scene, vec2 screen, render::RenderWorld* out, render::TextureCache* textures,
+                  render::FontCache* fonts, EntityId only, int forceState, bool worldOnly) {
     if (screen.x <= 0.0f || screen.y <= 0.0f) return;
     // Each element's canvas: its rectangle in canvas units and the canvas's scale, parents first.
     struct Placed {
@@ -1733,6 +1768,7 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
     std::unordered_map<u64, Placed> placed;
     std::vector<std::pair<i32, std::vector<EntityId>>> canvases; // order, its elements in Hierarchy order
     std::unordered_map<u64, usize> canvasIndex;
+    std::vector<EntityId> canvasOwners; // each entry of `canvases`: its canvas
     std::unordered_map<u64, vec4> driven; // children placed by their parent's layout
     const ValueShows shows = valueShows(scene);
     std::unordered_map<u64, EntityId> inputs; // text element -> its text input (D-111)
@@ -1759,8 +1795,12 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
         const auto up = parent != kNoEntity ? placed.find(parent.bits()) : placed.end();
         UiCanvas* canvas = scene.get<UiCanvas>(e);
         if (canvas && up == placed.end()) { // a root canvas (one inside a UI is just its parent's area)
-            canvas->scale = canvasScale(*canvas, screen);
-            const vec4 rect{0.0f, 0.0f, screen.x / canvas->scale, screen.y / canvas->scale};
+            // In the world (3.27): its own resolution, at a fixed scale; the designer shows it like a screen.
+            const bool world = isWorldCanvas(*canvas) && only == kNoEntity;
+            if (worldOnly && !world) continue;
+            canvas->scale = world ? kWorldUiScale : canvasScale(*canvas, screen);
+            const vec4 rect = world ? vec4{0.0f, 0.0f, canvas->resolution.x, canvas->resolution.y}
+                                    : vec4{0.0f, 0.0f, screen.x / canvas->scale, screen.y / canvas->scale};
             canvas->area = {rect.z, rect.w};
             placed[e.bits()] = {rect, canvas->scale, e};
             if (UiRect* r = scene.get<UiRect>(e)) {
@@ -1769,6 +1809,7 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
             }
             canvasIndex[e.bits()] = canvases.size();
             canvases.push_back({canvas->order, {}});
+            canvasOwners.push_back(e);
             // Marked: drawn nowhere (switched off, or not the one asked for).
             if (!canvas->enabled || (only != kNoEntity && only != e)) canvases.back().first = INT32_MIN;
             if (const UiLayout* layout = scene.get<UiLayout>(e); layout && layout->enabled) {
@@ -1873,6 +1914,7 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
     const std::unordered_set<u64> off = offCheckmarks(scene);
     for (const usize i : order) {
         if (canvases[i].first == INT32_MIN) continue;
+        const usize canvasFirstQuad = out->ui.size();
         for (const EntityId e : canvases[i].second) {
             if (!scene.isActiveInHierarchy(e) || hiddenBy(scene, off, e)) continue;
             const Placed& p = placed.at(e.bits());
@@ -1939,7 +1981,33 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
                     }
                 }
         }
+        // A world canvas (3.27): its quads become sprites at the canvas object's place, centred on it.
+        const EntityId owner = canvasOwners[i];
+        if (const UiCanvas* cv = scene.get<UiCanvas>(owner); cv && isWorldCanvas(*cv) && only == kNoEntity) {
+            const math::vec3 origin = math::transformPoint(scene.worldMatrix(owner), {0.0f, 0.0f, 0.0f});
+            const vec2 at{origin.x, origin.y};
+            const float depth = origin.z;
+            const float k = kWorldUiScale * std::max(0.01f, cv->pixelsPerUnit); // quad units per world unit
+            const vec2 half{cv->resolution.x * kWorldUiScale * 0.5f, cv->resolution.y * kWorldUiScale * 0.5f};
+            for (usize qi = canvasFirstQuad; qi < out->ui.size(); ++qi) {
+                const render::UiQuad& q = out->ui[qi];
+                render::SpriteDraw sd;
+                sd.texture = q.texture;
+                sd.center = {at.x + (q.rect.x + q.rect.z * 0.5f - half.x) / k, at.y - (q.rect.y + q.rect.w * 0.5f - half.y) / k};
+                sd.size = {q.rect.z / k, q.rect.w / k};
+                sd.depth = depth;
+                sd.uvRect = q.uv;
+                sd.color = q.color;
+                sd.order = cv->order;
+                sd.filter = q.filter;
+                sd.emissive = cv->lit ? 0.0f : 1.0f;
+                out->sprites.push_back(sd);
+            }
+            out->ui.resize(canvasFirstQuad);
+        }
     }
 }
+
+} // namespace
 
 } // namespace ayana::scene

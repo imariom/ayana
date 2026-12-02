@@ -4348,21 +4348,67 @@ entity 856501782e4a564f9aea7681fd39bf88 {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  SpriteRenderer {
-    enabled true
-    texture @6f2b7913b5205eb4d2e467a9d61b68c0 "Textures/wolf_health.png"
-    blend Alpha
-    emissive 1
-    brightness 1
-    columns 3
-    rows 1
-    firstFrame 0
-    frameCount 1
-    fps 0
-    color (1 1 1 1)
-    order 4500
-    flipX false
+  UiCanvas {
+    resolution (20 5)
+    renderMode World
     pixelsPerUnit 16
+    order 4500
+  }
+}
+
+entity 89777a2d476ce290bedd35e1a1133dac {
+  parent 856501782e4a564f9aea7681fd39bf88
+  EntityInfo {
+    name "Wolf Health Track 1"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (0 0)
+  }
+  UiImage {
+    color (0.055 0.039 0.102 1)
+  }
+  UiProgressBar {
+    value 2
+    min 0
+    max 2
+    fill 413379720070bfa7bc40f951fb583e16
+  }
+}
+
+entity 413379720070bfa7bc40f951fb583e16 {
+  parent 89777a2d476ce290bedd35e1a1133dac
+  EntityInfo {
+    name "Wolf Health Fill 1"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (-4 -2)
+  }
+  UiImage {
+    color (0.714 0.157 0.212 1)
   }
 }
 
@@ -4514,21 +4560,67 @@ entity f8669267fa832d5875afe6635e8a586f {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  SpriteRenderer {
-    enabled true
-    texture @6f2b7913b5205eb4d2e467a9d61b68c0 "Textures/wolf_health.png"
-    blend Alpha
-    emissive 1
-    brightness 1
-    columns 3
-    rows 1
-    firstFrame 0
-    frameCount 1
-    fps 0
-    color (1 1 1 1)
-    order 4500
-    flipX false
+  UiCanvas {
+    resolution (20 5)
+    renderMode World
     pixelsPerUnit 16
+    order 4500
+  }
+}
+
+entity 0256f67566330a7ceeb1c40da2ecb16d {
+  parent f8669267fa832d5875afe6635e8a586f
+  EntityInfo {
+    name "Wolf Health Track 2"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (0 0)
+  }
+  UiImage {
+    color (0.055 0.039 0.102 1)
+  }
+  UiProgressBar {
+    value 2
+    min 0
+    max 2
+    fill 0de463c7fefa9de930754cefa29df837
+  }
+}
+
+entity 0de463c7fefa9de930754cefa29df837 {
+  parent 0256f67566330a7ceeb1c40da2ecb16d
+  EntityInfo {
+    name "Wolf Health Fill 2"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (-4 -2)
+  }
+  UiImage {
+    color (0.714 0.157 0.212 1)
   }
 }
 
@@ -4680,21 +4772,67 @@ entity 14f74e9e99287216fee9ccea894a880c {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  SpriteRenderer {
-    enabled true
-    texture @6f2b7913b5205eb4d2e467a9d61b68c0 "Textures/wolf_health.png"
-    blend Alpha
-    emissive 1
-    brightness 1
-    columns 3
-    rows 1
-    firstFrame 0
-    frameCount 1
-    fps 0
-    color (1 1 1 1)
-    order 4500
-    flipX false
+  UiCanvas {
+    resolution (20 5)
+    renderMode World
     pixelsPerUnit 16
+    order 4500
+  }
+}
+
+entity 445b7939818f4b17fe42a3c5612e28b1 {
+  parent 14f74e9e99287216fee9ccea894a880c
+  EntityInfo {
+    name "Wolf Health Track 3"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (0 0)
+  }
+  UiImage {
+    color (0.055 0.039 0.102 1)
+  }
+  UiProgressBar {
+    value 2
+    min 0
+    max 2
+    fill 31f84f6a9e174e941c2d79256b3030cb
+  }
+}
+
+entity 31f84f6a9e174e941c2d79256b3030cb {
+  parent 445b7939818f4b17fe42a3c5612e28b1
+  EntityInfo {
+    name "Wolf Health Fill 3"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (-4 -2)
+  }
+  UiImage {
+    color (0.714 0.157 0.212 1)
   }
 }
 
@@ -4846,21 +4984,67 @@ entity f8a0945cb969a132ab76a96606a972cf {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  SpriteRenderer {
-    enabled true
-    texture @6f2b7913b5205eb4d2e467a9d61b68c0 "Textures/wolf_health.png"
-    blend Alpha
-    emissive 1
-    brightness 1
-    columns 3
-    rows 1
-    firstFrame 0
-    frameCount 1
-    fps 0
-    color (1 1 1 1)
-    order 4500
-    flipX false
+  UiCanvas {
+    resolution (20 5)
+    renderMode World
     pixelsPerUnit 16
+    order 4500
+  }
+}
+
+entity c08b78f56ae5bf7355b362ebaae33f83 {
+  parent f8a0945cb969a132ab76a96606a972cf
+  EntityInfo {
+    name "Wolf Health Track 4"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (0 0)
+  }
+  UiImage {
+    color (0.055 0.039 0.102 1)
+  }
+  UiProgressBar {
+    value 2
+    min 0
+    max 2
+    fill 0ec0a17bf4bc1012af4af837cf8c416a
+  }
+}
+
+entity 0ec0a17bf4bc1012af4af837cf8c416a {
+  parent c08b78f56ae5bf7355b362ebaae33f83
+  EntityInfo {
+    name "Wolf Health Fill 4"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (-4 -2)
+  }
+  UiImage {
+    color (0.714 0.157 0.212 1)
   }
 }
 
@@ -5012,21 +5196,67 @@ entity 392743e3a3cfba91cbcb579d81ccc4ce {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  SpriteRenderer {
-    enabled true
-    texture @6f2b7913b5205eb4d2e467a9d61b68c0 "Textures/wolf_health.png"
-    blend Alpha
-    emissive 1
-    brightness 1
-    columns 3
-    rows 1
-    firstFrame 0
-    frameCount 1
-    fps 0
-    color (1 1 1 1)
-    order 4500
-    flipX false
+  UiCanvas {
+    resolution (20 5)
+    renderMode World
     pixelsPerUnit 16
+    order 4500
+  }
+}
+
+entity da5e8871a82d2f542d4b8b7a83c99814 {
+  parent 392743e3a3cfba91cbcb579d81ccc4ce
+  EntityInfo {
+    name "Wolf Health Track 5"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (0 0)
+  }
+  UiImage {
+    color (0.055 0.039 0.102 1)
+  }
+  UiProgressBar {
+    value 2
+    min 0
+    max 2
+    fill eac4e62650f0a6ac4103cf6aa4a0a43a
+  }
+}
+
+entity eac4e62650f0a6ac4103cf6aa4a0a43a {
+  parent da5e8871a82d2f542d4b8b7a83c99814
+  EntityInfo {
+    name "Wolf Health Fill 5"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (-4 -2)
+  }
+  UiImage {
+    color (0.714 0.157 0.212 1)
   }
 }
 
@@ -5178,21 +5408,67 @@ entity e0e7b3fe48acd8fe4b3f04a43cfe1dda {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  SpriteRenderer {
-    enabled true
-    texture @6f2b7913b5205eb4d2e467a9d61b68c0 "Textures/wolf_health.png"
-    blend Alpha
-    emissive 1
-    brightness 1
-    columns 3
-    rows 1
-    firstFrame 0
-    frameCount 1
-    fps 0
-    color (1 1 1 1)
-    order 4500
-    flipX false
+  UiCanvas {
+    resolution (20 5)
+    renderMode World
     pixelsPerUnit 16
+    order 4500
+  }
+}
+
+entity 1e48b727a78902aa61b4ffc56b879b00 {
+  parent e0e7b3fe48acd8fe4b3f04a43cfe1dda
+  EntityInfo {
+    name "Wolf Health Track 6"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (0 0)
+  }
+  UiImage {
+    color (0.055 0.039 0.102 1)
+  }
+  UiProgressBar {
+    value 2
+    min 0
+    max 2
+    fill 4844ac7870c47582da59730464b1751a
+  }
+}
+
+entity 4844ac7870c47582da59730464b1751a {
+  parent 1e48b727a78902aa61b4ffc56b879b00
+  EntityInfo {
+    name "Wolf Health Fill 6"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (-4 -2)
+  }
+  UiImage {
+    color (0.714 0.157 0.212 1)
   }
 }
 
@@ -5344,21 +5620,67 @@ entity 54271d7e20c2c7c95a3df66836343b29 {
     rotation (0 0 0 1)
     scale (1 1 1)
   }
-  SpriteRenderer {
-    enabled true
-    texture @6f2b7913b5205eb4d2e467a9d61b68c0 "Textures/wolf_health.png"
-    blend Alpha
-    emissive 1
-    brightness 1
-    columns 3
-    rows 1
-    firstFrame 0
-    frameCount 1
-    fps 0
-    color (1 1 1 1)
-    order 4500
-    flipX false
+  UiCanvas {
+    resolution (20 5)
+    renderMode World
     pixelsPerUnit 16
+    order 4500
+  }
+}
+
+entity c1050747cd27276d658e4f770c938c2b {
+  parent 54271d7e20c2c7c95a3df66836343b29
+  EntityInfo {
+    name "Wolf Health Track 7"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (0 0)
+  }
+  UiImage {
+    color (0.055 0.039 0.102 1)
+  }
+  UiProgressBar {
+    value 2
+    min 0
+    max 2
+    fill aef84ab6563ee73f63cd130ad7cfa329
+  }
+}
+
+entity aef84ab6563ee73f63cd130ad7cfa329 {
+  parent c1050747cd27276d658e4f770c938c2b
+  EntityInfo {
+    name "Wolf Health Fill 7"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (-4 -2)
+  }
+  UiImage {
+    color (0.714 0.157 0.212 1)
   }
 }
 

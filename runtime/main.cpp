@@ -246,6 +246,10 @@ int main(int argc, char** argv) {
             ui.released = previousDown && !ui.down;
             previousDown = ui.down;
             ui.dt = dt;
+            // World canvases (3.27) are hit through the game's 2D camera.
+            if (render::Camera2D cam; scene.mainCamera2D(cam, static_cast<float>(swapchain->height()) / density))
+                ui.world = {true, cam.renderPosition(density), cam.screenPixelsPerUnit(density),
+                            {static_cast<float>(swapchain->width()), static_cast<float>(swapchain->height())}};
             scene::readUiKeys(input, pad, ui);
             if (ui.edit.paste) ui.edit.pasteText = platform->clipboardText();
             const scene::UiFrame frame = scene::updateUiInput(scene, ui);

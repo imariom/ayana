@@ -2145,3 +2145,80 @@ TEST_CASE("ui: the on-screen keyboard: a gamepad opens it on a text input, types
     CHECK_FALSE(s.info(kb).active);
     (void)done;
 }
+
+TEST_CASE("ui: world canvases: drawn as sprites at their object's place, lit or not, clicked through the camera") {
+    Scene s;
+    const EntityId screenCanvas = s.create("HUD");
+    UiCanvas hud;
+    hud.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(screenCanvas, hud);
+    const EntityId hudPanel = s.create("Panel", screenCanvas);
+    s.set(hudPanel, rect({0, 0}, {0, 0}, {0, 0}, {0, 0}, {100, 40}));
+    s.set(hudPanel, plain());
+
+    // A 20 x 4 canvas at (5, 3), 10 canvas units per world unit: 2 x 0.4 world units, centred there.
+    const EntityId bar = s.create("Health Bar");
+    s.transform(bar).position = {5, 3, 0};
+    UiCanvas wc;
+    wc.renderMode = UiRenderMode::World;
+    wc.resolution = {20, 4};
+    wc.pixelsPerUnit = 10;
+    wc.order = 4500;
+    s.set(bar, wc);
+    const EntityId track = s.create("Track", bar);
+    s.set(track, rect({0, 0}, {1, 1}, {.5f, .5f}, {0, 0}, {0, 0}));
+    s.set(track, plain());
+    s.set<UiButton>(track);
+    const EntityId fill = s.create("Fill", track);
+    s.set(fill, rect({0, 0}, {.5f, 1}, {0, .5f}, {0, 0}, {0, 0})); // the left half
+    s.set(fill, plain());
+
+    render::RenderWorld w;
+    updateUi(s, {800, 600}, &w);
+    REQUIRE(w.ui.size() == 1); // the HUD's panel: screen UI as before
+    REQUIRE(w.sprites.size() == 2);
+    CHECK(w.sprites[0].center.x == doctest::Approx(5.0f));
+    CHECK(w.sprites[0].center.y == doctest::Approx(3.0f));
+    CHECK(w.sprites[0].size.x == doctest::Approx(2.0f));
+    CHECK(w.sprites[0].size.y == doctest::Approx(0.4f));
+    CHECK(w.sprites[1].center.x == doctest::Approx(4.5f)); // the fill: the left half
+    CHECK(w.sprites[1].size.x == doctest::Approx(1.0f));
+    CHECK(w.sprites[0].order == 4500);
+    CHECK(w.sprites[0].emissive == 1.0f); // not lit
+    s.get<UiCanvas>(bar)->lit = true;
+    w.clear();
+    updateUi(s, {800, 600}, &w);
+    CHECK(w.sprites[0].emissive == 0.0f);
+
+    // The Scene view: world canvases only.
+    render::RenderWorld sceneView;
+    drawWorldUi(s, sceneView);
+    CHECK(sceneView.ui.empty());
+    CHECK(sceneView.sprites.size() == 2);
+    // The designer shows a world canvas like a screen one.
+    w.clear();
+    updateUi(s, {200, 40}, &w, nullptr, nullptr, bar);
+    CHECK(w.sprites.empty());
+    CHECK(w.ui.size() == 2);
+
+    // Clicks through the camera: centred on (5, 3) at 100 screen pixels per world unit on 800 x 600.
+    updateUi(s, {800, 600});
+    UiInput in = at({400, 300}, true, true, false);
+    in.world = {true, {5, 3}, 100.0f, {800, 600}};
+    updateUiInput(s, in);
+    CHECK(s.get<UiButton>(track)->pressed);
+    in = at({400, 300}, false, false, true);
+    in.world = {true, {5, 3}, 100.0f, {800, 600}};
+    const UiFrame f = updateUiInput(s, in);
+    REQUIRE(f.events.size() == 1);
+    CHECK(f.events[0].element == track);
+    UiInput away = at({400, 100}, false, false, false); // 2 world units above: not on it
+    away.world = in.world;
+    updateUiInput(s, away);
+    CHECK_FALSE(s.get<UiButton>(track)->hovered);
+    UiInput noCamera = at({400, 300}, false, false, false);
+    updateUiInput(s, noCamera);
+    CHECK_FALSE(s.get<UiButton>(track)->hovered);
+    // Not a keyboard or gamepad stop.
+    CHECK(uiSelectables(s).empty());
+}
