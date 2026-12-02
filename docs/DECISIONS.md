@@ -2481,3 +2481,12 @@ editor limits what they cost.
   follow the focus (D-110), and a stop that does nothing on Enter would only slow menus down.
 * Create > UI > Scroll View now includes a vertical scrollbar (its content leaves room for it); Create > UI >
   Scrollbar adds one to the selected scroll view.
+
+## D-122 Undo inside a text field (2026-12-02, polish 3.23)
+
+* **Cmd/Ctrl+Z undoes, Cmd/Ctrl+Shift+Z or Ctrl+Y redoes** while a game's text input is being edited (the editor's
+  own undo is off in Play, so they don't collide). Each field keeps its own history (transient: not saved, up to
+  100 steps).
+* **Steps are words:** typed letters group until a space or punctuation follows them; deleting groups with
+  deleting; a paste, a cut, typing over a selection, or moving the caret starts a new step. A new edit drops what
+  could be redone. Undo and redo raise On Value Changed when they change the text.

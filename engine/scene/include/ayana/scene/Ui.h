@@ -286,6 +286,14 @@ struct UiSlider {
     UiCall onValueChanged;
 };
 
+// A text input's state at one point, for undo inside the field (polish 3.23).
+AYANA_STRUCT()
+struct UiTextSnapshot {
+    std::string text;
+    i32 caret = 0;
+    i32 anchor = 0;
+};
+
 // A one-line text field (D-111). The UI Button on the same element gives it hover, focus and its look; a click,
 // or Enter on it while focused, starts editing. Its Text element (a UI Text) shows the text, the placeholder when
 // empty, a caret and the selection, scrolled to keep the caret in view.
@@ -326,6 +334,13 @@ struct UiTextInput {
     bool clickExtend = false; // ... moving only the caret (a drag or Shift+click), not the anchor
     AYANA_FIELD(Hidden, Transient)
     float clickX = 0.0f; // screen pixels
+    // Undo inside the field (polish 3.23): the states before each step, and the ones undone.
+    AYANA_FIELD(Hidden, Transient)
+    std::vector<UiTextSnapshot> undoStack;
+    AYANA_FIELD(Hidden, Transient)
+    std::vector<UiTextSnapshot> redoStack;
+    AYANA_FIELD(Hidden, Transient)
+    i32 lastEdit = 0; // 0: none (a new step next), 1 typing, 2 deleting, 3 paste or cut
 };
 
 // A window onto bigger content (D-110): its Content element moves inside it, and everything under the scroll
@@ -487,6 +502,7 @@ struct UiInput {
         bool left = false, right = false, home = false, end = false, backspace = false, del = false;
         bool shift = false, word = false; // word: Alt (macOS) or Ctrl elsewhere, moving by words
         bool selectAll = false, copy = false, cut = false, paste = false, enter = false, escape = false;
+        bool undo = false, redo = false; // Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z or Ctrl+Y (polish 3.23)
         std::string pasteText; // the clipboard, filled by the caller when paste is set
     } edit;
 };

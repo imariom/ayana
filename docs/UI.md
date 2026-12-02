@@ -100,7 +100,9 @@ is shortened (so a Sliced bar keeps its rounded ends); the handle is centred on 
 
 **Text inputs** are one line. Editing starts with a click (the caret goes where you click; drag or Shift+click to
 select) or Enter on the focused field. Arrows, Home / End, Backspace / Delete, Alt (macOS) or Ctrl for whole words,
-Shift to select, Cmd or Ctrl with A, C, X and V. Enter submits; Escape, Tab or a click elsewhere ends editing.
+Shift to select, Cmd or Ctrl with A, C, X and V. **Cmd/Ctrl+Z** undoes and **Cmd/Ctrl+Shift+Z** (or Ctrl+Y)
+redoes, a word at a time: typed letters group into words, and a deletion, a paste or a move of the caret is a step
+of its own. Enter submits; Escape, Tab or a click elsewhere ends editing.
 Passwords show dots and aren't copied. The OS input method (accents, Chinese, Japanese ...) works.
 
 **Scroll views** move their Content (usually a Column with Fit Content: add items and it scrolls further) and clip
@@ -288,5 +290,5 @@ in the Assets folder works.
 ## Not yet
 
 * Right-to-left and complex scripts, color emoji, variable-font styles.
-* Multi-line text inputs, undo inside a field, an on-screen keyboard for gamepads.
+* Multi-line text inputs, an on-screen keyboard for gamepads.
 * UI in the world (health bars over enemies stay sprites); animation beyond a button's scale and colors.

@@ -1721,3 +1721,80 @@ TEST_CASE("ui: scrollbars: a handle sized to the view, dragging, jumping, hiding
     t.s.get<UiScrollbar>(bar)->autoHide = false;
     CHECK(std::ranges::count(uiDrawOrder(t.s), bar) == 1);
 }
+
+TEST_CASE("ui: undo inside a text field: words, deletions, pastes and caret moves are steps; redo") {
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const EntityId field = s.create("Field", canvas);
+    s.set(field, rect({0, 0}, {0, 0}, {0, 0}, {0, 0}, {300, 40}));
+    s.set<UiButton>(field);
+    s.set<UiTextInput>(field);
+    UiTextInput& ti = *s.get<UiTextInput>(field);
+    updateUi(s, {800, 600});
+    updateUiInput(s, at({50, 20}, true, true, false));
+    updateUiInput(s, at({50, 20}, false, false, true));
+    REQUIRE(ti.editing);
+    const auto type = [&](const char* text) { updateUiInput(s, typing(text)); };
+    const auto undo = [&] { return updateUiInput(s, editKeys([](UiInput::Edit& e) { e.undo = true; })); };
+    const auto redo = [&] { updateUiInput(s, editKeys([](UiInput::Edit& e) { e.redo = true; })); };
+    for (const char* ch : {"H", "e", "l", "l", "o", " ", "w", "o", "r", "l", "d"}) type(ch);
+    CHECK(ti.text == "Hello world");
+    const UiFrame f = undo(); // the second word
+    CHECK(ti.text == "Hello");
+    CHECK(ti.caret == 5);
+    REQUIRE(f.events.size() == 1);
+    CHECK(f.events[0].kind == UiEvent::Kind::ValueChanged);
+    undo(); // the first
+    CHECK(ti.text.empty());
+    CHECK(undo().events.empty()); // nothing left
+    redo();
+    CHECK(ti.text == "Hello");
+    redo();
+    CHECK(ti.text == "Hello world");
+
+    // Deleting is a step of its own; a caret move ends a step.
+    updateUiInput(s, editKeys([](UiInput::Edit& e) { e.backspace = true; }));
+    updateUiInput(s, editKeys([](UiInput::Edit& e) { e.backspace = true; }));
+    CHECK(ti.text == "Hello wor");
+    updateUiInput(s, editKeys([](UiInput::Edit& e) { e.home = true; }));
+    type("A");
+    type("h");
+    CHECK(ti.text == "AhHello wor");
+    undo();
+    CHECK(ti.text == "Hello wor");
+    undo();
+    CHECK(ti.text == "Hello world");
+    // A paste is one step; a new edit drops the redo.
+    updateUiInput(s, editKeys([](UiInput::Edit& e) {
+        e.paste = true;
+        e.pasteText = "!!";
+    }));
+    CHECK(ti.text == "Hello world!!");
+    undo();
+    CHECK(ti.text == "Hello world");
+    type("?");
+    redo(); // nothing to redo after a new edit
+    CHECK(ti.text == "Hello world?");
+
+    // The keys: Cmd/Ctrl+Z, with Shift (or Ctrl+Y) to redo.
+    platform::InputState input;
+    platform::Event e;
+    e.type = platform::EventType::KeyDown;
+    e.key = platform::Key::LeftCtrl;
+    input.handle(e);
+    e.key = platform::Key::Z;
+    input.handle(e);
+    UiInput keysIn;
+    UiPadMemory pad;
+    readUiKeys(input, pad, keysIn);
+    CHECK(keysIn.edit.undo);
+    CHECK_FALSE(keysIn.edit.redo);
+    e.key = platform::Key::LeftShift;
+    input.handle(e);
+    UiInput shifted;
+    readUiKeys(input, pad, shifted);
+    CHECK(shifted.edit.redo);
+}

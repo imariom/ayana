@@ -152,6 +152,8 @@ void UiDesignerPanel::previewInput(EditorContext& ctx, EntityId canvas, bool hov
             if (const char* clip = ImGui::GetClipboardText()) e.pasteText = clip;
         e.enter = pressed(ImGuiKey_Enter) || pressed(ImGuiKey_KeypadEnter);
         e.escape = pressed(ImGuiKey_Escape);
+        e.undo = command && pressed(ImGuiKey_Z, true) && !io.KeyShift;
+        e.redo = (command && pressed(ImGuiKey_Z, true) && io.KeyShift) || (io.KeyCtrl && !io.KeySuper && pressed(ImGuiKey_Y, true));
     }
     const scene::UiFrame f = scene::updateUiInput(s, in);
     if (f.copied) ImGui::SetClipboardText(f.clipboard.c_str());

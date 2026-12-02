@@ -88,8 +88,36 @@ std::string toUtf8(const std::vector<char32_t>& cps, usize from, usize to) {
 
 bool isWordChar(char32_t c) { return c == U'_' || c >= 0x80 || (c < 0x80 && std::isalnum(static_cast<int>(c))); }
 
+// Undo inside the field (polish 3.23): before an edit, the state is saved when it starts a new step. Typed letters
+// group into words (a space or punctuation after letters starts the next), deletions group with deletions; a
+// paste, a cut, replacing a selection or moving the caret starts a new step.
+void beginTextStep(UiTextInput& in, int kind, std::string_view typed) {
+    const bool wordBreak = kind == 1 && !typed.empty() && !isWordChar(static_cast<unsigned char>(typed.front()));
+    if (kind != 3 && kind == in.lastEdit && !wordBreak && in.caret == in.anchor) return; // the same step goes on
+    in.undoStack.push_back({in.text, in.caret, in.anchor});
+    if (in.undoStack.size() > 100) in.undoStack.erase(in.undoStack.begin());
+    in.redoStack.clear();
+    in.lastEdit = kind;
+}
+
 // Applies a frame's editing to `in` (its caret and selection in characters). Returns whether the text changed.
 bool editText(UiTextInput& in, const UiInput::Edit& k, UiFrame& out) {
+    // Undo and redo first: they put back the text and caret.
+    if (k.undo || k.redo) {
+        std::vector<UiTextSnapshot>& from = k.undo ? in.undoStack : in.redoStack;
+        std::vector<UiTextSnapshot>& to = k.undo ? in.redoStack : in.undoStack;
+        if (from.empty()) return false;
+        to.push_back({in.text, in.caret, in.anchor});
+        const UiTextSnapshot back = from.back();
+        from.pop_back();
+        const bool textChanged = back.text != in.text;
+        in.text = back.text;
+        in.caret = back.caret;
+        in.anchor = back.anchor;
+        in.lastEdit = 0;
+        in.blink = 0.0f;
+        return textChanged;
+    }
     std::vector<char32_t> t = codepoints(in.text);
     const i32 n = static_cast<i32>(t.size());
     in.caret = std::clamp(in.caret, 0, n);
@@ -132,6 +160,14 @@ bool editText(UiTextInput& in, const UiInput::Edit& k, UiFrame& out) {
         moved = true;
     };
 
+    // Which undo step this frame's change belongs to, if it changes anything.
+    {
+        const bool deleting = (k.backspace && (in.caret > 0 || in.caret != in.anchor)) ||
+                              (k.del && (in.caret < n || in.caret != in.anchor));
+        if (k.paste || (k.cut && in.caret != in.anchor && !in.password)) beginTextStep(in, 3, {});
+        else if (!k.typed.empty()) beginTextStep(in, 1, k.typed);
+        else if (deleting) beginTextStep(in, 2, {});
+    }
     if (k.selectAll) {
         in.anchor = 0;
         in.caret = static_cast<i32>(t.size());
@@ -157,6 +193,7 @@ bool editText(UiTextInput& in, const UiInput::Edit& k, UiFrame& out) {
     if (k.home) moveTo(0);
     if (k.end) moveTo(static_cast<i32>(t.size()));
     if (changed) in.text = toUtf8(t, 0, SIZE_MAX);
+    if (moved && !changed) in.lastEdit = 0; // the caret moved: the next edit is a new step
     if (changed || moved) in.blink = 0.0f;
     return changed;
 }
@@ -1288,6 +1325,8 @@ void readUiKeys(const platform::InputState& input, UiPadMemory& memory, UiInput&
     e.paste |= command && input.keyTyped(Key::V);
     e.enter |= input.keyPressed(Key::Enter) || padSubmit;
     e.escape |= input.keyPressed(Key::Escape);
+    e.undo |= command && input.keyTyped(Key::Z) && !shift;
+    e.redo |= (command && input.keyTyped(Key::Z) && shift) || (ctrl && !super && input.keyTyped(Key::Y));
     // The right stick scrolls (D-110), past a dead zone.
     const float rx = input.gamepadAxis(GamepadAxis::RightX), ry = input.gamepadAxis(GamepadAxis::RightY);
     if (std::abs(rx) > 0.2f) out.stick.x += rx;
