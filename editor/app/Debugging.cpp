@@ -16,6 +16,7 @@
 #include <ayana/core/Log.h>
 #include <ayana/scene/ScriptList.h>
 #include <ayana/scene/Ui.h>
+#include "../panels/HierarchyPanel.h"
 #include "../panels/InspectorUi.h"
 #include "../panels/UiDesignerPanel.h"
 
@@ -989,6 +990,41 @@ void EditorApp::debugUiInspector(u64 frame) {
             if (std::string_view(p.name) == name) return p;
         return scene::anchorPresets()[4];
     };
+    // "eye" (an Emberwood copy; D-128): the UI Elements tree collapsed, the Pause Menu shown with the eye (the game
+    // still starts with it hidden), the HUD's panel locked, then Resume selected as a click on the canvas does: the
+    // tree opens down to it.
+    if (m_options.debugUiInspector == "eye") {
+        const auto named = [this](std::string_view name) {
+            for (const scene::EntityId e : m_scene.all())
+                if (m_scene.name(e) == name) return e;
+            return scene::kNoEntity;
+        };
+        if (frame == 4) {
+            m_ctx.selected = scene::kNoEntity;
+            for (const auto& p : m_panels)
+                if (auto* h = dynamic_cast<HierarchyPanel*>(p.get()); h && h->uiElements()) h->collapseAll(m_scene);
+        }
+        if (frame == 8) // out of the way
+            if (const scene::EntityId title = named("Title Screen"); m_scene.exists(title) && m_scene.info(title).active)
+                toggleUiShownInDesigner(m_ctx, title);
+        if (frame == 9) toggleUiShownInDesigner(m_ctx, named("Pause Menu")); // one undo step each
+        if (frame == 10) toggleUiLocked(m_ctx, named("Hud Panel"));
+        if (frame == 12) {
+            m_ctx.selectOnly(named("Resume"));
+            m_focusPanels = {"UiDesigner"};
+            m_focusFrames = 2;
+        }
+        if (frame == 30) {
+            const scene::EntityId menu = named("Pause Menu"), resume = named("Resume"), hud = named("Hud Panel");
+            log::info("ui-inspector: Pause Menu active in the game: {}, shown in the designer: {}; Resume shown: {}",
+                      m_scene.info(menu).active, uiShownInDesigner(m_scene, menu), uiShownInDesigner(m_scene, resume));
+            log::info("ui-inspector: Hud Panel locked: {}, its first child locked: {}", uiLockedSelf(m_scene, hud),
+                      !m_scene.children(hud).empty() && uiLocked(m_scene, m_scene.children(hud).front()));
+            log::info("ui-inspector: undo steps: '{}', '{}'", m_commands.undoName(m_commands.undoCount() - 2),
+                      m_commands.undoName(m_commands.undoCount() - 1));
+        }
+        return;
+    }
     // "menu" (an Emberwood copy): the pause menu shown, Resume selected, every button as Focused (mockup 11).
     if (m_options.debugUiInspector == "menu") {
         if (frame == 6)

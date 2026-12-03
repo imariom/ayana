@@ -2552,3 +2552,30 @@ editor limits what they cost.
   for the hover outline (only the element under the pointer: the faint outlines on every element are gone), the
   selection outline, the handles' borders (white `uiHandleFill` squares, 7 px, still grabbed in a larger area), the
   distance guides and labels, and a size label under the selection. New theme tokens, light and dark.
+
+## D-128 The UI Elements panel's eye and lock, and revealing the selection (2026-12-03)
+
+* **The owner asked** for an eye and a lock on each UI element, and for the tree to open down to an element
+  clicked on the canvas.
+* **The eye is a designer view, not the game's visibility.** Elements a game shows later (menus, banners) are
+  inactive in the scene. Toggling their Active flag to edit them risked saving a menu that is open from the start.
+  The eye shows an inactive element, or hides an active one, in the designer only. The game, the player and the
+  Game view keep the real flags; in the tree, "hidden" still describes the game.
+* **How the eye works:** a small editor-only component, `UiEditorFlags {show, hide, locked}`, marked Hidden and
+  NoScript. It exists only on elements that have a flag set, so scene files and diffs don't change otherwise.
+  While the designer lays out, draws and previews its canvas, a scoped `UiDesignerView` swaps in the flags the
+  eye shows, then restores the game's. The restore leaves a flag alone if something else changed it in the
+  meantime, such as a previewed button. Undo snapshots and the Game view never see the swap. During Play the eye
+  isn't applied.
+* **Lock:** an element is locked when it or any element above it is. A locked element:
+  * isn't picked on the canvas; clicks go through, as in design tools;
+  * isn't moved, resized, nudged or dragged in the tree;
+  * is read-only in the Inspector, with an Unlock button.
+
+  It can still be selected in the tree, renamed from the context menu and deleted, as in Figma.
+* **Saved, not per-user:** both are saved with the scene and undoable, like Figma's hide and lock, so the whole
+  team sees the same view. Unity keeps scene visibility per user; that can come later if shared state gets in the
+  way.
+* **Revealing the selection:** when the selection changes, the Hierarchy and UI Elements panels expand the new
+  selection's parents and scroll its row into view. This happens once per change, so collapsing a parent
+  afterwards sticks.

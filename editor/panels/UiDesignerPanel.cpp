@@ -162,7 +162,10 @@ void UiDesignerPanel::previewInput(EditorContext& ctx, EntityId canvas, bool hov
         e.undo = command && pressed(ImGuiKey_Z, true) && !io.KeyShift;
         e.redo = (command && pressed(ImGuiKey_Z, true) && io.KeyShift) || (io.KeyCtrl && !io.KeySuper && pressed(ImGuiKey_Y, true));
     }
-    const scene::UiFrame f = scene::updateUiInput(s, in);
+    const scene::UiFrame f = [&] {
+        const UiDesignerView view(s, !ctx.playing); // what the eye shows is what the preview clicks (D-128)
+        return scene::updateUiInput(s, in);
+    }();
     if (f.copied) ImGui::SetClipboardText(f.clipboard.c_str());
     if (f.typing) ImGui::GetCurrentContext()->WantTextInputNextFrame = 1; // the OS sends typed text
     // What scripts would be called: shown in the status line (polish 3.17: every event kind).
@@ -297,7 +300,8 @@ std::vector<EntityId> UiDesignerPanel::elements(const EditorContext& ctx, Entity
     std::vector<EntityId> out;
     const scene::Scene& s = *ctx.scene;
     for (const EntityId e : s.all())
-        if (e != canvas && s.has<scene::UiRect>(e) && scene::canvasOf(s, e) == canvas && s.isActiveInHierarchy(e))
+        if (e != canvas && s.has<scene::UiRect>(e) && scene::canvasOf(s, e) == canvas &&
+            (ctx.playing ? s.isActiveInHierarchy(e) : uiShownInDesigner(s, e))) // the eye (D-128)
             out.push_back(e);
     return out;
 }
@@ -350,8 +354,11 @@ void UiDesignerPanel::draw(EditorContext& ctx) {
     ctx.uiVisible = true;
     ctx.uiCanvas = canvas;
     ctx.uiForceState = previewing ? -1 : stateShown;
-    // Laid out at the previewed size, for the outlines and the mouse.
-    scene::updateUi(s, m_preview);
+    // Laid out at the previewed size, for the outlines and the mouse; as the eye shows it (D-128).
+    {
+        const UiDesignerView view(s, !ctx.playing);
+        scene::updateUi(s, m_preview);
+    }
     m_canvasScale = s.get<scene::UiCanvas>(canvas)->scale;
 
     const float barH = 40.0f, statusH = 28.0f;
@@ -535,7 +542,8 @@ void UiDesignerPanel::canvasView(EditorContext& ctx, EntityId canvas, ImVec2 min
     EntityId under = scene::kNoEntity;
     for (const EntityId e : list) {
         const auto [a, b] = screenRect(e);
-        if (mouse.x >= a.x && mouse.x < b.x && mouse.y >= a.y && mouse.y < b.y && visible(e, mouse)) under = e; // the last drawn wins
+        if (mouse.x >= a.x && mouse.x < b.x && mouse.y >= a.y && mouse.y < b.y && visible(e, mouse) && !uiLocked(s, e))
+            under = e; // the last drawn wins; a locked one is clicked through (D-128)
     }
     if (previewing) { // the UI is live: no outlines, handles or editing
         dl->PopClipRect();
@@ -550,6 +558,7 @@ void UiDesignerPanel::canvasView(EditorContext& ctx, EntityId canvas, ImVec2 min
     }
     drawNavigation(ctx, canvas);
     const EntityId primary = std::find(list.begin(), list.end(), ctx.selected) != list.end() ? ctx.selected : scene::kNoEntity;
+    const bool primaryLocked = primary != scene::kNoEntity && uiLocked(s, primary); // outlined, no handles (D-128)
     int overHandle = -1;
     // The selection (Figma-like): first its distance guides and anchor, under it; then a blue outline, white
     // handles with blue borders on the primary one, and its size in a blue label below.
@@ -612,7 +621,7 @@ void UiDesignerPanel::canvasView(EditorContext& ctx, EntityId canvas, ImVec2 min
     if (primary != scene::kNoEntity) {
         const auto [a, b] = screenRect(primary);
         constexpr float kSquare = 7.0f; // the handle drawn; kHandle is the area that grabs it
-        for (int h = 0; h < 8; ++h) {
+        for (int h = 0; h < 8 && !primaryLocked; ++h) {
             const ImVec2 p = handleAt(h, a, b);
             const ImVec2 lo{IM_ROUND(p.x - kSquare * 0.5f), IM_ROUND(p.y - kSquare * 0.5f)}, hi{lo.x + kSquare, lo.y + kSquare};
             dl->AddRectFilled(lo, hi, c.uiHandleFill.u32());
@@ -654,7 +663,8 @@ void UiDesignerPanel::canvasView(EditorContext& ctx, EntityId canvas, ImVec2 min
             std::vector<EntityId> grab = m_drag == Drag::Resize ? std::vector<EntityId>{primary} : ctx.selectedEntities();
             std::stable_partition(grab.begin(), grab.end(), [&](EntityId e) { return e == ctx.selected; });
             for (const EntityId e : grab)
-                if (const scene::UiRect* r = s.get<scene::UiRect>(e); r && std::find(list.begin(), list.end(), e) != list.end())
+                if (const scene::UiRect* r = s.get<scene::UiRect>(e);
+                    r && std::find(list.begin(), list.end(), e) != list.end() && !uiLocked(s, e))
                     m_grabs.push_back({s.guid(e), r->position, r->size, r->rect});
         }
     }
@@ -724,7 +734,7 @@ void UiDesignerPanel::drag(EditorContext& ctx) {
 void UiDesignerPanel::nudge(EditorContext& ctx, vec2 by) {
     scene::Scene& s = *ctx.scene;
     for (const EntityId e : ctx.selectedEntities())
-        if (scene::UiRect* r = s.get<scene::UiRect>(e); r && !s.has<scene::UiCanvas>(e)) r->position += by;
+        if (scene::UiRect* r = s.get<scene::UiRect>(e); r && !s.has<scene::UiCanvas>(e) && !uiLocked(s, e)) r->position += by;
     ctx.commands->markEdit("Nudge UI Element");
 }
 
@@ -752,6 +762,7 @@ void UiDesignerPanel::statusLine(EditorContext& ctx, ImVec2 min, float width) {
             if (scene::drivenByLayout(s, ctx.selected))
                 what = std::format("{} \xc2\xb7 {:.0f} \xc3\x97 {:.0f}, placed by the layout on {}", s.name(ctx.selected), r->rect.z,
                                    r->rect.w, s.name(s.parent(ctx.selected)));
+            if (uiLocked(s, ctx.selected)) what += " \xc2\xb7 locked"; // D-128
         }
     const float y = IM_ROUND(min.y + 6.0f);
     ui::drawText(dl, fonts().regular, m.fontUi, {min.x + 14.0f, y}, c.textSecondary.u32(), what);

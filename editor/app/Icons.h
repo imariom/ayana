@@ -30,6 +30,7 @@ inline constexpr const char* kStepForward = "\xee\x8f\xaa";
 inline constexpr const char* kChevronDown = "\xee\x81\xad";
 inline constexpr const char* kChevronRight = "\xee\x81\xaf";
 inline constexpr const char* kMaximize = "\xee\x84\x92";
+inline constexpr const char* kLock = "\xee\x84\x8b";
 inline constexpr const char* kLockOpen = "\xee\x84\x8c";
 inline constexpr const char* kCopy = "\xee\x82\x9e";
 inline constexpr const char* kCircleHelp = "\xee\x82\x82";

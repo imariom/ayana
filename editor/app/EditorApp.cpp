@@ -17,6 +17,7 @@
 #include "Fonts.h"
 #include "Icons.h"
 #include "SystemInfo.h"
+#include "UiKinds.h"
 #include "Widgets.h"
 
 #include <ayana/scene/Ui.h>
@@ -1034,9 +1035,12 @@ void EditorApp::renderFrame() {
         m_uiWorld.drawGrid = false;
         m_uiWorld.time = static_cast<f32>(m_timer.totalSeconds());
         m_uiWorld.clearColor = hasCamera ? math::vec3{0.030f, 0.040f, 0.075f} : math::vec3{0.045f, 0.045f, 0.055f};
-        scene::updateUi(m_scene, {static_cast<float>(m_ctx.uiWidth), static_cast<float>(m_ctx.uiHeight)}, &m_uiWorld,
-                        m_assets.isOpen() ? &m_textures : nullptr, m_assets.isOpen() ? &m_fonts : nullptr, m_ctx.uiCanvas,
-                        m_ctx.uiForceState);
+        {
+            const UiDesignerView view(m_scene, !m_ctx.playing); // the UI Elements panel's eye (D-128)
+            scene::updateUi(m_scene, {static_cast<float>(m_ctx.uiWidth), static_cast<float>(m_ctx.uiHeight)}, &m_uiWorld,
+                            m_assets.isOpen() ? &m_textures : nullptr, m_assets.isOpen() ? &m_fonts : nullptr,
+                            m_ctx.uiCanvas, m_ctx.uiForceState);
+        }
         if (m_uiRendererReady) m_uiRenderer.render2D(*cmd, m_uiWorld, cam2, m_ctx.uiTexture, m_ctx.uiWidth, m_ctx.uiHeight, 1.0f);
         const rhi::TextureBarrier b[] = {{m_ctx.uiTexture, rhi::ResourceState::RenderTarget, rhi::ResourceState::ShaderRead}};
         cmd->barrier(b);

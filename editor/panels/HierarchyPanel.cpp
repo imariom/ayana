@@ -149,7 +149,7 @@ bool HierarchyPanel::matchesFilter(const scene::Scene& s, scene::EntityId id) co
 
 bool HierarchyPanel::row(EditorContext&, const char* id, int depth, const char* glyph, ImU32 iconColor,
                          const char* label, bool selected, bool hasChildren, bool& expanded, bool bold,
-                         const char* trailing) {
+                         const char* trailing, float trailingInset, bool faint) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     const float w = ImGui::GetContentRegionAvail().x;
@@ -182,13 +182,15 @@ bool HierarchyPanel::row(EditorContext&, const char* id, int depth, const char* 
     ImFont* font = bold ? fonts().semibold : fonts().regular;
     const float fs = m.fontUi + 0.5f;
     const ImVec2 ts = ui::textSize(font, fs, label);
-    ui::drawText(dl, font, fs, {x, IM_ROUND(cy - ts.y * 0.5f)}, selected ? c.textOnSelected.u32() : c.textPrimary.u32(),
-                 label);
-    if (trailing) {
-        const ImVec2 rs = ui::textSize(fonts().regular, m.fontCaption, trailing);
-        ui::drawText(dl, fonts().regular, m.fontCaption, {max.x - rs.x - 10.0f, IM_ROUND(cy - rs.y * 0.5f)},
-                     c.textFaint.u32(), trailing);
-    }
+    // The name stops before the trailing label (or the row's end): clipped, not drawn over it.
+    const ImVec2 rs = trailing ? ui::textSize(fonts().regular, m.fontCaption, trailing) : ImVec2{};
+    const float trailingX = max.x - 10.0f - trailingInset - rs.x;
+    dl->PushClipRect({x, pos.y}, {trailing ? trailingX - 8.0f : max.x - 4.0f - trailingInset, max.y}, true);
+    ui::drawText(dl, font, fs, {x, IM_ROUND(cy - ts.y * 0.5f)},
+                 faint ? c.textMuted.u32() : selected ? c.textOnSelected.u32() : c.textPrimary.u32(), label);
+    dl->PopClipRect();
+    if (trailing)
+        ui::drawText(dl, fonts().regular, m.fontCaption, {trailingX, IM_ROUND(cy - rs.y * 0.5f)}, c.textFaint.u32(), trailing);
     return clicked && !toggled;
 }
 
@@ -208,7 +210,7 @@ void HierarchyPanel::rowInteractions(EditorContext& ctx, scene::EntityId id, int
         ui::endPopup();
     }
     // Drag source: the entity.
-    if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) {
+    if (!(m_ui && uiLocked(s, id)) && ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) { // a locked element stays (D-128)
         ImGui::SetDragDropPayload(kPayloadEntity, &id, sizeof(id));
         if (s.exists(id)) ImGui::TextUnformatted(s.name(id).c_str());
         ImGui::EndDragDropSource();
@@ -366,12 +368,28 @@ void HierarchyPanel::drawEntity(EditorContext& ctx, scene::EntityId id, int dept
     const ImVec2 rowPos = ImGui::GetCursorScreenPos();
     // UI Elements: the element's kind on the right, or "hidden" (mockup 09).
     const char* trailing = m_ui ? (s.info(id).active ? uiTypeName(s, id) : "hidden") : nullptr;
-    if (row(ctx, rowId.c_str(), depth, m_ui ? uiTypeIcon(s, id) : entityIcon(s, id),
-            m_ui ? colors().iconDefault.u32() : entityIconColor(s, id), renaming ? "" : entityName.c_str(),
-            ctx.isSelected(id), !kids.empty() || hasLayers, expanded, false, trailing))
-        clickRow(ctx, id);
-    m_rowOrderNext.push_back(id);
+    // UI Elements: room on the right for the lock and the eye, and faint when the designer doesn't show it (D-128).
+    // (Only on a row that shows them: pointed at, or locked / hidden / shown by the eye. Others keep the width.)
+    const bool iconsShown = m_ui && [&] {
+        const ImVec2 p = ImGui::GetCursorScreenPos(), mouse = ImGui::GetIO().MousePos;
+        const bool pointed = ImGui::IsWindowHovered() && mouse.x >= p.x && mouse.x < p.x + ImGui::GetContentRegionAvail().x &&
+                             mouse.y >= p.y && mouse.y < p.y + metrics().rowHeight;
+        return pointed || uiLocked(s, id) ||
+               (s.has<scene::UiEditorFlags>(id) && uiShownInDesignerSelf(s, id) != s.info(id).active);
+    }();
+    const float inset = iconsShown ? 44.0f : 0.0f;
+    const bool faint = m_ui && !ctx.playing && !uiShownInDesigner(s, id);
+    const bool clicked = row(ctx, rowId.c_str(), depth, m_ui ? uiTypeIcon(s, id) : entityIcon(s, id),
+                             m_ui ? colors().iconDefault.u32() : entityIconColor(s, id), renaming ? "" : entityName.c_str(),
+                             ctx.isSelected(id), !kids.empty() || hasLayers, expanded, false, trailing, inset, faint);
     const ImRect rect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+    if (m_scrollTo == id) { // selected elsewhere: into view
+        if (!ImGui::GetCurrentWindow()->ClipRect.Contains(rect)) ImGui::SetScrollHereY(0.5f);
+        m_scrollTo = scene::kNoEntity;
+    }
+    const bool toggled = m_ui && rowToggles(ctx, id, rect, clicked);
+    if (clicked && !toggled) clickRow(ctx, id);
+    m_rowOrderNext.push_back(id);
     rowInteractions(ctx, id, depth, rect);
     if (renaming) {
         const ThemeMetrics& m = metrics();
@@ -422,6 +440,52 @@ void HierarchyPanel::drawEntity(EditorContext& ctx, scene::EntityId id, int dept
     for (scene::EntityId k : kids) drawEntity(ctx, k, depth + 1);
 }
 
+bool HierarchyPanel::rowToggles(EditorContext& ctx, scene::EntityId id, ImRect rect, bool clicked) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    const scene::Scene& s = *ctx.scene;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    const bool rowHovered = ImGui::IsWindowHovered() && rect.Contains(mouse);
+    const float cy = (rect.Min.y + rect.Max.y) * 0.5f;
+    const bool ownLock = uiLockedSelf(s, id), inheritedLock = !ownLock && uiLocked(s, id);
+    const bool shown = uiShownInDesignerSelf(s, id);
+    const bool eyeChanged = s.has<scene::UiEditorFlags>(id) && shown != s.info(id).active; // the eye differs from the game
+    // Figma-like: both on hover; otherwise only what differs from the game (locked, or the eye changed). A row the
+    // game hides already says "hidden".
+    struct Toggle {
+        const char* icon;
+        bool show;
+        bool strong; // set on this element (not only from a parent)
+        const char* tip;
+    };
+    const Toggle toggles[2] = {
+        {ownLock || inheritedLock ? icons::kLock : icons::kLockOpen, rowHovered || ownLock || inheritedLock, !inheritedLock,
+         ownLock ? "Unlock" : inheritedLock ? "Locked by a parent" : "Lock: not picked, moved or edited"},
+        {shown ? icons::kEye : icons::kEyeOff, rowHovered || eyeChanged, true,
+         shown ? (s.info(id).active ? "Hide in the designer (the game still shows it)" : "Hide again in the designer")
+               : (s.info(id).active ? "Show in the designer" : "Show in the designer (the game still starts with it hidden)")},
+    };
+    bool hit = false;
+    for (int i = 0; i < 2; ++i) {
+        const Toggle& t = toggles[i];
+        const ImVec2 center{rect.Max.x - 18.0f - static_cast<float>(1 - i) * 22.0f, cy};
+        const ImRect area({center.x - 10.0f, rect.Min.y}, {center.x + 10.0f, rect.Max.y});
+        const bool over = rowHovered && area.Contains(mouse);
+        if (t.show)
+            ui::drawIcon(dl, t.icon, center, m.iconSize - 1.0f,
+                         over ? c.textPrimary.u32() : t.strong ? c.textSecondary.u32() : c.textFaint.u32());
+        if (over) ImGui::SetTooltip("%s", t.tip);
+        if (clicked && over) {
+            hit = true;
+            if (ctx.playing) continue; // edit mode only, like other edits to the designer's view
+            if (i == 0 && !inheritedLock) m_pending = [&ctx, id] { toggleUiLocked(ctx, id); };
+            if (i == 1) m_pending = [&ctx, id] { toggleUiShownInDesigner(ctx, id); };
+        }
+    }
+    return hit;
+}
+
 void HierarchyPanel::clickRow(EditorContext& ctx, scene::EntityId id) {
     const ImGuiIO& io = ImGui::GetIO();
     if (io.KeyShift && ctx.scene->exists(ctx.selected)) { // a range of visible rows, from the primary
@@ -458,6 +522,17 @@ void HierarchyPanel::draw(EditorContext& ctx) {
                 m_collapsed.erase(p);
         }
     }
+    // Selected elsewhere (the canvas, the Scene view): expand its parents and scroll its row into view, once per
+    // new selection (collapsing a parent afterwards stays collapsed).
+    if (ctx.selected != m_revealed) {
+        m_revealed = ctx.selected;
+        if (ctx.scene->exists(ctx.selected)) {
+            for (scene::EntityId p = ctx.scene->parent(ctx.selected); ctx.scene->exists(p); p = ctx.scene->parent(p))
+                m_collapsed.erase(p);
+            if (!m_ui) m_rootExpanded = true;
+            m_scrollTo = ctx.selected;
+        }
+    }
     if (m_focusFilter) {
         ImGui::SetKeyboardFocusHere();
         m_focusFilter = false;
@@ -485,8 +560,7 @@ void HierarchyPanel::draw(EditorContext& ctx) {
     }
     if (ui::beginPopup("##more")) {
         if (ui::menuItem("Expand All")) m_collapsed.clear();
-        if (ui::menuItem("Collapse All"))
-            for (const scene::EntityId e : ctx.scene->all()) m_collapsed.insert(e);
+        if (ui::menuItem("Collapse All")) collapseAll(*ctx.scene);
         ui::endPopup();
     }
 

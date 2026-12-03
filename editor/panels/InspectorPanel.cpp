@@ -80,8 +80,11 @@ void InspectorPanel::draw(EditorContext& ctx) {
     const char* uiBadge = uiElement ? uiTypeName(scn, id) : nullptr;
     const float badgeW = uiBadge ? ui::textSize(fonts().medium, m.fontCaption, uiBadge).x + 18.0f : 0.0f;
 
+    // A locked UI element (D-128): read only until unlocked in the UI Elements panel.
+    const bool locked = uiElement && uiLocked(scn, id);
     // --- Header: active checkbox, name, copy ---
     {
+        ImGui::BeginDisabled(locked);
         const ImVec2 start = ImGui::GetCursorScreenPos();
         const float h = m.fieldHeight;
         ImGui::SetCursorScreenPos({start.x, start.y + (h - m.checkboxSize) * 0.5f});
@@ -101,6 +104,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
         ImGui::PopStyleColor();
         ImGui::PopStyleVar(2);
         ImGui::PopFont();
+        ImGui::EndDisabled();
         ImGui::SameLine(0.0f, 8.0f);
         if (uiBadge) { // mockup 09: "Text", "Button"
             const ImVec2 bp{ImGui::GetCursorScreenPos().x, start.y + (h - 20.0f) * 0.5f};
@@ -227,6 +231,25 @@ void InspectorPanel::draw(EditorContext& ctx) {
         ui::text(note.c_str(), fonts().regular, m.fontCaption, c.textMuted.u32());
         ImGui::Dummy({0, 4.0f});
     }
+
+    if (locked) {
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const float w = ImGui::GetContentRegionAvail().x;
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        dl->AddRectFilled(p, {p.x + w, p.y + m.inputHeight}, c.bgRaised.u32(), m.radiusInput + 1.0f);
+        ui::drawIcon(dl, icons::kLock, {p.x + 14.0f, p.y + m.inputHeight * 0.5f}, m.iconSize, c.textSecondary.u32());
+        const char* note = uiLockedSelf(scn, id) ? "Locked" : "Locked by a parent";
+        const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, note);
+        ui::drawText(dl, fonts().regular, m.fontUi, {p.x + 28.0f, IM_ROUND(p.y + (m.inputHeight - ts.y) * 0.5f)},
+                     c.textSecondary.u32(), note);
+        if (uiLockedSelf(scn, id) && !ctx.playing) {
+            ImGui::SetCursorScreenPos({p.x + w - 78.0f, p.y + 2.0f});
+            if (ui::secondaryButton("##unlock", icons::kLockOpen, "Unlock", {76.0f, m.inputHeight - 4.0f}))
+                toggleUiLocked(ctx, id);
+        }
+        ImGui::SetCursorScreenPos({p.x, p.y + m.inputHeight + 8.0f});
+    }
+    ImGui::BeginDisabled(locked && uiLocked(scn, id)); // (Unlock may have just run)
 
     // --- Components: generated from reflection (D-035) ---
     const ThemeColors& tc = colors();
@@ -393,6 +416,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
 
     ImGui::Dummy({0, 6.0f});
     addComponentMenu(ctx, id);
+    ImGui::EndDisabled();
     ImGui::PopID();
 }
 

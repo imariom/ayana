@@ -125,7 +125,9 @@ if(TARGET ayana-editor)
         editor/test_editor_commands.cpp
         editor/test_assist.cpp
         editor/test_recovery.cpp
+        editor/test_ui_designer_view.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/Recovery.cpp
+        ${PROJECT_SOURCE_DIR}/editor/app/UiKinds.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/AssistMock.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/EditorCommands.cpp)
     target_include_directories(ayana_editor_tests PRIVATE ${PROJECT_SOURCE_DIR}/editor/app)

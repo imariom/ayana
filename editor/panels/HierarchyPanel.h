@@ -21,11 +21,19 @@ public:
     std::vector<HeaderAction> headerActions() const override;
     const char* headerBadge(const EditorContext& ctx) const override { return ctx.playing ? "LIVE" : nullptr; }
     void onHeaderAction(EditorContext& ctx, int index) override;
+    bool uiElements() const { return m_ui; }
+    // More > Collapse All.
+    void collapseAll(const scene::Scene& s) {
+        for (const scene::EntityId e : s.all()) m_collapsed.insert(e);
+    }
 
 private:
     void drawEntity(EditorContext& ctx, scene::EntityId id, int depth);
     bool row(EditorContext& ctx, const char* id, int depth, const char* icon, ImU32 iconColor, const char* label,
-             bool selected, bool hasChildren, bool& expanded, bool bold = false, const char* trailing = nullptr);
+             bool selected, bool hasChildren, bool& expanded, bool bold = false, const char* trailing = nullptr,
+             float trailingInset = 0.0f, bool faint = false);
+    // UI Elements: the row's lock and eye (D-128). True when the click was on one of them.
+    bool rowToggles(EditorContext& ctx, scene::EntityId id, ImRect rect, bool clicked);
     bool matchesFilter(const scene::Scene& s, scene::EntityId id) const;
     void rowInteractions(EditorContext& ctx, scene::EntityId id, int depth, ImRect rect);
     void contextMenu(EditorContext& ctx, scene::EntityId id);
@@ -48,6 +56,8 @@ private:
     // Rows in the order they were drawn (last frame), for Shift-click ranges.
     std::vector<scene::EntityId> m_rowOrder, m_rowOrderNext;
     void clickRow(EditorContext& ctx, scene::EntityId id);
+    // Selected elsewhere (the canvas, the Scene view): its parents expand and its row scrolls into view.
+    scene::EntityId m_revealed = scene::kNoEntity, m_scrollTo = scene::kNoEntity;
 };
 
 // Icon and color for an entity, shared with other panels (STYLE.md: same

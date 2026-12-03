@@ -10,6 +10,9 @@
 
 #include <optional>
 #include <span>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace ayana::editor {
 
@@ -41,5 +44,34 @@ void placeUiElementAt(EditorContext& ctx, scene::EntityId e, math::vec2 at);
 // Makes a UI element reusable (polish 3.18): wraps it in a small canvas that takes its place (its rectangle) and
 // saves that as a UI document in UI/. Returns an error, or "".
 std::string saveUiComponent(EditorContext& ctx, scene::EntityId element);
+
+// --- The eye and the lock (D-128): how the designer shows an element, without changing the game ---
+
+// Whether the designer shows the element: active in the game, or shown with the eye; not hidden with the eye; and
+// the same for each element above it.
+bool uiShownInDesigner(const scene::Scene& s, scene::EntityId e);
+// The element's own eye: shown in the designer (its parents aside).
+bool uiShownInDesignerSelf(const scene::Scene& s, scene::EntityId e);
+// Locked: it or an element above it. Not picked on the canvas, moved, resized or edited.
+bool uiLocked(const scene::Scene& s, scene::EntityId e);
+bool uiLockedSelf(const scene::Scene& s, scene::EntityId e);
+// The eye: shows a hidden element in the designer, or hides a shown one. One undo step.
+void toggleUiShownInDesigner(EditorContext& ctx, scene::EntityId e);
+void toggleUiLocked(EditorContext& ctx, scene::EntityId e);
+
+// While it lives, the scene's active flags are as the designer shows them (the eye), for laying out and drawing
+// the designer's canvas. Restored when it ends, except a flag something else changed meanwhile. `apply` false
+// (playing): nothing changes.
+class UiDesignerView {
+public:
+    UiDesignerView(scene::Scene& s, bool apply);
+    ~UiDesignerView();
+    UiDesignerView(const UiDesignerView&) = delete;
+    UiDesignerView& operator=(const UiDesignerView&) = delete;
+
+private:
+    scene::Scene& m_scene;
+    std::vector<std::pair<scene::EntityId, bool>> m_changed; // the entity and its value in the game
+};
 
 } // namespace ayana::editor

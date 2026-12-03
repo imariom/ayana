@@ -117,4 +117,86 @@ std::string saveUiComponent(EditorContext& ctx, scene::EntityId element) {
     return error;
 }
 
+// --- The eye and the lock (D-128) ---
+
+namespace {
+
+// The element's own active flag as the designer shows it.
+bool shownSelf(const scene::Scene& s, scene::EntityId e) {
+    const bool active = s.info(e).active;
+    const scene::UiEditorFlags* f = s.get<scene::UiEditorFlags>(e);
+    if (!f) return active;
+    return active ? !f->hide : f->show;
+}
+
+// Sets the flags, removing the component when none is set (scene files keep it only where it matters).
+void setFlags(EditorContext& ctx, scene::EntityId e, scene::UiEditorFlags flags, std::string_view step) {
+    scene::Scene& s = *ctx.scene;
+    if (flags.show || flags.hide || flags.locked) s.set<scene::UiEditorFlags>(e) = flags;
+    else s.remove<scene::UiEditorFlags>(e);
+    ctx.commands->markEdit(step);
+}
+
+} // namespace
+
+bool uiShownInDesignerSelf(const scene::Scene& s, scene::EntityId e) { return s.exists(e) && shownSelf(s, e); }
+
+bool uiShownInDesigner(const scene::Scene& s, scene::EntityId e) {
+    for (; s.exists(e); e = s.parent(e))
+        if (!shownSelf(s, e)) return false;
+    return true;
+}
+
+bool uiLockedSelf(const scene::Scene& s, scene::EntityId e) {
+    const scene::UiEditorFlags* f = s.exists(e) ? s.get<scene::UiEditorFlags>(e) : nullptr;
+    return f && f->locked;
+}
+
+bool uiLocked(const scene::Scene& s, scene::EntityId e) {
+    for (; s.exists(e); e = s.parent(e))
+        if (uiLockedSelf(s, e)) return true;
+    return false;
+}
+
+void toggleUiShownInDesigner(EditorContext& ctx, scene::EntityId e) {
+    scene::Scene& s = *ctx.scene;
+    if (!s.exists(e)) return;
+    const scene::UiEditorFlags* now = s.get<scene::UiEditorFlags>(e);
+    scene::UiEditorFlags f = now ? *now : scene::UiEditorFlags{};
+    const bool shown = shownSelf(s, e);
+    if (s.info(e).active) {
+        f.hide = shown;
+        f.show = false;
+    } else {
+        f.show = !shown;
+        f.hide = false;
+    }
+    setFlags(ctx, e, f, shown ? "Hide in Designer" : "Show in Designer");
+}
+
+void toggleUiLocked(EditorContext& ctx, scene::EntityId e) {
+    scene::Scene& s = *ctx.scene;
+    if (!s.exists(e)) return;
+    const scene::UiEditorFlags* now = s.get<scene::UiEditorFlags>(e);
+    scene::UiEditorFlags f = now ? *now : scene::UiEditorFlags{};
+    f.locked = !f.locked;
+    setFlags(ctx, e, f, f.locked ? "Lock UI Element" : "Unlock UI Element");
+}
+
+UiDesignerView::UiDesignerView(scene::Scene& s, bool apply) : m_scene(s) {
+    if (!apply) return;
+    for (const scene::EntityId e : s.all()) {
+        if (!s.has<scene::UiEditorFlags>(e)) continue;
+        const bool game = s.info(e).active, shown = shownSelf(s, e);
+        if (game == shown) continue;
+        m_changed.emplace_back(e, game);
+        s.info(e).active = shown;
+    }
+}
+
+UiDesignerView::~UiDesignerView() {
+    for (const auto& [e, game] : m_changed)
+        if (m_scene.exists(e) && m_scene.info(e).active == !game) m_scene.info(e).active = game; // unless changed meanwhile
+}
+
 } // namespace ayana::editor

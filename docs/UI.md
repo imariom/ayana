@@ -327,6 +327,27 @@ guide. The toolbar's first chip picks the UI: the scene's canvases and the proje
   status line says which method each event would call. Stopping (or Esc) puts back every value it changed.
 * Everything is an ordinary edit: undo, the Hierarchy and the Inspector follow.
 
+### The eye, the lock and finding an element
+
+Each row in **UI Elements** has an **eye** and a **lock** on the right. They show when you point at the row, and
+stay visible while they change something: a locked element, or an eye that differs from the game.
+
+* **The eye** decides what the designer shows, without changing the game. An element marked "hidden" doesn't
+  appear in the game until a script or an event shows it: a pause menu, a banner, a prompt. Click its eye to see
+  and edit it on the canvas. The game still starts with it hidden, and its row still says "hidden". Click the eye
+  of a visible element to get it out of the way while you work on what's behind it; the game still shows it. Rows
+  the designer isn't showing are drawn faint. Preview uses what the eye shows, so you can try a hidden menu's
+  buttons. During Play, the designer shows the game as it is.
+* **The lock** keeps an element as it is. It can't be picked on the canvas: clicks go through to what's beneath,
+  so you can work on a background without grabbing the elements on top of it. It can't be moved, resized, nudged
+  or dragged to another place in the tree, and the Inspector shows its properties read-only with an **Unlock**
+  button. Locking an element locks everything inside it; their rows show a faint lock.
+* Both are saved with the scene, appear in the undo history ("Show in Designer", "Lock UI Element"), and only
+  affect the editor.
+* **Selecting an element anywhere,** on the canvas, in the Scene view or from a script check, expands its parents
+  in UI Elements and the Hierarchy and scrolls its row into view. If you collapse a parent afterwards, it stays
+  collapsed.
+
 ## The Inspector for UI
 
 A UI element's Inspector has a type badge by its name and short sections (mockups 09 and 11):
