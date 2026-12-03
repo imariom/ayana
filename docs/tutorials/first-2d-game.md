@@ -4,8 +4,8 @@ This tutorial builds a complete little platformer in Ayana, starting from an emp
 level, make a hero who runs and jumps, add coins, an enemy, a score on screen, a goal, sound and lighting, and
 then play the game outside the editor.
 
-It takes about an hour. You don't need to know Ayana, and you don't need to have written Lua before; every script
-is given in full and explained. The finished game is small, but it uses the same parts as a large one: sprites,
+It takes about an hour. The gameplay code is in C#. You don't need to know Ayana, and a little C# (or Java, or
+any language with classes) is enough; every script is given in full and explained. The finished game is small, but it uses the same parts as a large one: sprites,
 tilemaps, physics, scripts, prefabs, UI and audio.
 
 **What you'll build:** a hero who runs with A / D or the arrow keys and jumps with Space. Coins add to the score,
@@ -34,6 +34,10 @@ reaching the flag wins.
 
 You need the Ayana editor. Start it, and it opens the **Project Hub**.
 
+C# scripts also need the **.NET SDK** (the version in Ayana's [global.json](../../global.json), currently 11.0.100),
+which compiles them. The README's [build section](../../README.md) shows how to install it. You'll also want a
+code editor: VS Code with Microsoft's C# extension works well, and so do Rider and Visual Studio.
+
 You also need some art and sounds. Any PNG images and WAV, FLAC or MP3 sounds work. This tutorial assumes 16 × 16
 pixel art:
 
@@ -57,7 +61,7 @@ A few words used throughout:
 * **Object:** anything in a scene: the hero, a coin, the camera. Each object is made of **components**.
 * **Component:** one ability of an object: a Sprite Renderer draws an image, a Rigidbody 2D makes it move with
   physics, a Collider 2D gives it a shape.
-* **Script:** code you attach to an object to give it behaviour.
+* **Script:** code you attach to an object to give it behaviour: here, a C# class.
 * **World unit:** the scene's unit of distance. With 16-pixel art, one tile is one unit.
 
 ## 2. Create the project
@@ -84,7 +88,7 @@ Coin Hop/
   selected object.
 * **Inspector** (right): the selected object's components. Change any value here.
 * **Assets** (bottom): your project's files. Drag them into the scene.
-* **Console** (bottom): messages, errors and `print` output. You can also type Lua here.
+* **Console** (bottom): messages, errors and `Engine.Print` output. Click an error to open its script at that line.
 * **Top bar:** **Play** (⌘P on macOS, Ctrl+P elsewhere) runs the game in the editor. Press it again to stop;
   anything that changed while playing goes back to how it was.
 
@@ -150,110 +154,133 @@ Press **Play**. The hero drops onto the floor and stands there. Physics is worki
 
 ## 6. Make the hero move
 
-Scripts are Lua files in `Assets/Scripts`. Ayana runs them with [Luau](https://luau.org), a fast, safe Lua.
+Scripts are C# classes in `.cs` files under `Assets/`. The editor compiles them for you whenever you save one.
 
-1. In Assets, open `Scripts`, right-click an empty spot and choose **New Lua Script**. Rename the new file
-   (right-click > Rename) to `player.lua`.
-2. Drag `player.lua` onto **Player** in the Hierarchy. It appears as a card at the bottom of the Player's
-   Inspector.
-3. Double-click `player.lua` to open it in your code editor (choose which one in **Preferences > External
-   Tools**), and replace its contents with:
+1. Select **Player** in the Hierarchy and choose **Create > Script > C# Script**. This creates
+   `Scripts/Player.cs`, with a class named `Player` (after the object), and adds it to the Player: it appears as a
+   card at the bottom of the Inspector.
+2. Choose **Assets > Open C# Project**. Your project opens in your code editor (VS Code by default; choose
+   another in **Preferences > External Tools**), with completion and documentation for the whole Ayana API. In
+   VS Code, install Microsoft's C# extension when it offers. (To open one script, use the **⋮** menu on its card
+   in the Inspector > **Open Script**.)
+3. Replace the contents of `Player.cs` with:
 
-```lua
--- player.lua: run, jump, animate.
+```csharp
+using Ayana;
+using System;
+using System.Numerics;
 
--- Tunable values: they appear on the script's card in the Inspector.
-properties = {
-    speed = 6.0,
-    jump_speed = 15.0,
+/// <summary>The hero: runs, jumps and animates.</summary>
+public class Player : Behaviour
+{
+    // Tunable values: public fields appear on the script's card in the Inspector.
+    public float Speed = 6f;
+    public float JumpSpeed = 15f;
+
+    // Frames in player.png: 0 standing, 1-4 running, 5 jumping.
+    const int Idle = 0, Run = 1, Jump = 5;
+
+    // True when there's something solid just below the hero's feet.
+    bool OnGround()
+    {
+        Vector3 p = Position;
+        foreach (float dx in new[] { -0.2f, 0.2f }) // one ray near each edge of the feet
+        {
+            RaycastHit? hit = Physics.Raycast(p + new Vector3(dx, -0.35f, 0), p + new Vector3(dx, -0.6f, 0));
+            if (hit is RaycastHit h && h.Entity != Entity) return true;
+        }
+        return false;
+    }
+
+    public override void OnUpdate(float dt)
+    {
+        float move = Input.Axis("horizontal"); // -1 (left) to 1 (right): A/D, arrows or a gamepad stick
+        bool grounded = OnGround();
+
+        float vy = Entity.Velocity.Y;
+        if (grounded && (Input.Pressed("space") || Input.Pressed("w") || Input.Pressed("up")))
+            vy = JumpSpeed;
+        Entity.Velocity = new Vector3(move * Speed, vy, 0);
+
+        // Face the way we're going.
+        if (move < -0.1f) Entity.FlipX = true;
+        else if (move > 0.1f) Entity.FlipX = false;
+
+        // Pick an animation: Play(first frame, frame count, frames per second).
+        if (!grounded) Entity.Play(Jump, 1, 0);
+        else if (Math.Abs(move) > 0.1f) Entity.Play(Run, 4, 10);
+        else Entity.Play(Idle, 1, 0);
+    }
 }
-
--- Frames in player.png: 0 standing, 1-4 running, 5 jumping.
-local IDLE, RUN, JUMP = 0, 1, 5
-
--- True when there's something solid just below the hero's feet.
-local function on_ground(self)
-    local p = self.position
-    for _, dx in { -0.2, 0.2 } do -- one ray near each edge of the feet
-        local hit = physics.raycast(p + vec(dx, -0.35, 0), p + vec(dx, -0.6, 0))
-        if hit and hit.entity ~= self then
-            return true
-        end
-    end
-    return false
-end
-
-function on_update(self, dt)
-    local move = input.axis("horizontal") -- -1 (left) to 1 (right): A/D, arrows or a gamepad stick
-    local grounded = on_ground(self)
-
-    local vy = self.velocity.y
-    if grounded and (input.pressed("space") or input.pressed("w") or input.pressed("up")) then
-        vy = properties.jump_speed
-    end
-    self.velocity = vec(move * properties.speed, vy, 0)
-
-    -- Face the way we're going.
-    if move < -0.1 then self.flip_x = true elseif move > 0.1 then self.flip_x = false end
-
-    -- Pick an animation: play(first frame, frame count, frames per second).
-    if not grounded then
-        self:play(JUMP, 1, 0)
-    elseif math.abs(move) > 0.1 then
-        self:play(RUN, 4, 10)
-    else
-        self:play(IDLE, 1, 0)
-    end
-end
 ```
 
 Save, and press **Play**. Run with A / D or the arrows and jump with Space.
 
 **How it works:**
 
-* `on_update(self, dt)` runs every frame. `self` is the object the script is on; `dt` is the time since the last
-  frame, in seconds.
-* `self.velocity` is the hero's speed in units per second. Setting its x makes the hero run; setting its y once
+* A script is a class that derives from `Behaviour`. You override the methods you need, and the engine calls
+  them.
+* `OnUpdate(float dt)` runs every frame. `dt` is the time since the last frame, in seconds.
+* `Entity` is the object the script is on. `Position` is a shortcut for `Entity.Position`.
+* `Entity.Velocity` is the hero's speed in units per second. Setting its X makes the hero run; setting its Y once
   makes it jump, and gravity brings it down again.
-* `physics.raycast(from, to)` returns what a line between two points hits, or `nil`. Two short lines under the
+* `Physics.Raycast(from, to)` returns what a line between two points hits, or `null`. Two short lines under the
   feet tell us whether the hero is standing on something, so it can't jump in mid-air.
-* `vec(x, y, z)` makes a position or direction.
+* `Vector3` (from `System.Numerics`) is a position or direction.
 
-**Try changing it while the game runs.** Change `jump_speed` to `20` and save while playing: the script reloads
-straight away and the hero jumps higher. Or change **Jump Speed** on the script's card in the Inspector. Values
-changed in the Inspector during Play go back when you stop; the card's ⋮ menu has **Keep Values After Play** to
-keep them.
+**Tune it in the Inspector.** The public fields `Speed` and `JumpSpeed` appear on the script's card as **Speed**
+and **Jump Speed**. Change them, even while the game runs, to find what feels right. Values changed during Play
+go back when you stop; the card's ⋮ menu has **Keep Values After Play** to keep them.
 
-If something's wrong in the script, the **Console** shows the error with its line number. Click it to open the
-script at that line; fix it, save, and the script carries on.
+**Change the code while the game runs.** Change the running animation's speed from `10` to `16` in
+`Entity.Play(Run, 4, 10)` and save while playing. The editor recompiles in the background, the status bar shows
+"C# scripts reloaded", and the hero runs with the new code straight away. A reload keeps every script's fields as
+they were, so the game carries on where it was. (That's also why changing `JumpSpeed = 15f` in the code doesn't
+change a game that's already running: the field keeps its value. Use the Inspector for that.)
+
+**When something's wrong:**
+
+* A **compile error** (a typo, a missing `;`) appears in the **Console** with its file and line, and in the
+  status bar. Click it to open the script at that line. Play doesn't start until it's fixed; if the game is
+  already running, it keeps the last code that compiled.
+* An **exception** while playing is logged at its file and line too, and that script pauses. Fix it and save; the
+  script runs again.
 
 ## 7. A camera that follows
 
 The camera stays still, so the hero can run off screen. Give the camera a script:
 
-1. Create `Scripts/camera.lua` as before and drag it onto **Main Camera**.
+1. Select **Main Camera** and choose **Create > Script > C# Script**. It creates `Scripts/MainCamera.cs`.
 2. Replace its contents with:
 
-```lua
--- camera.lua: follows the player smoothly.
+```csharp
+using Ayana;
+using System;
+using System.Numerics;
 
-local target
+/// <summary>Follows the player smoothly.</summary>
+public class MainCamera : Behaviour
+{
+    Entity? target;
 
-function on_start(self)
-    target = scene.find_tag("Player") -- the object tagged "Player"
-end
+    public override void OnStart()
+    {
+        target = Scene.FindTag("Player"); // the object tagged "Player", or null
+    }
 
--- on_late_update runs after everything has moved this frame, so the camera never lags a frame behind.
-function on_late_update(self, dt)
-    if not target then return end
-    local p, t = self.position, target.position
-    local x = p.x + (t.x - p.x) * math.min(1, dt * 6)         -- close in on the hero quickly sideways
-    local y = p.y + (t.y + 1.5 - p.y) * math.min(1, dt * 3)   -- and a bit more gently up and down
-    self.position = vec(x, y, p.z)
-end
+    // OnLateUpdate runs after everything has moved this frame, so the camera never lags a frame behind.
+    public override void OnLateUpdate(float dt)
+    {
+        if (target is not Entity t) return;
+        Vector3 p = Position, tp = t.Position;
+        float x = p.X + (tp.X - p.X) * Math.Min(1, dt * 6);        // close in on the hero quickly sideways
+        float y = p.Y + (tp.Y + 1.5f - p.Y) * Math.Min(1, dt * 3); // and a bit more gently up and down
+        Position = new Vector3(x, y, p.Z);
+    }
+}
 ```
 
-`on_start` runs once, before the first update. Moving part of the way to the target each frame gives a smooth
+`OnStart` runs once, before the first update. Moving part of the way to the target each frame gives a smooth
 follow.
 
 **How much the camera shows:** select Main Camera and change its Camera component's **View Height**, the number
@@ -267,21 +294,24 @@ art crisp at any window size.
    script.
 3. **Add Component > Collider 2D:** **Shape** `Circle`, **Radius** `0.4`, and tick **Is Trigger**. A trigger
    doesn't block anything; it only reports when something overlaps it. There's no Rigidbody: the coin stays put.
-4. Create `Scripts/coin.lua`, drag it onto the coin, and write:
+4. With the coin selected, **Create > Script > C# Script** (`Scripts/Coin.cs`), and write:
 
-```lua
--- coin.lua: collected when the player touches it.
+```csharp
+using Ayana;
 
-function on_trigger_enter(self, other)
-    if other and other.tag == "Player" then
-        game.state.score = (game.state.score or 0) + 1
-        self:destroy()
-    end
-end
+/// <summary>Collected when the player touches it.</summary>
+public class Coin : Behaviour
+{
+    public override void OnTriggerEnter(Entity other)
+    {
+        if (other.IsNone || other.Tag != "Player") return;
+        Entity.Destroy();
+    }
+}
 ```
 
-`on_trigger_enter` runs when another object starts overlapping this trigger. `game.state` is a table every script
-shares, the place for things like the score.
+`OnTriggerEnter` runs when another object starts overlapping this trigger. `other` is that object (`IsNone` when
+it's already gone). For now the coin just disappears; the next chapter counts it.
 
 **Now make it reusable.** You want many coins, and if you change one later, all of them should change. That's
 what a **prefab** is for:
@@ -296,7 +326,7 @@ what a **prefab** is for:
 
 ## 9. The score on screen
 
-Game UI is made of ordinary objects too.
+Game UI is made of ordinary objects too, and they can have scripts like any other.
 
 1. **Create > UI > Text.** This makes a **Canvas** (the root of a screen UI) with a **Text** element inside it.
 2. Rename the text `Score`. In its Inspector:
@@ -304,19 +334,40 @@ Game UI is made of ordinary objects too.
    * **Anchor:** pick **Top Left** from the anchor presets while holding **Alt**, which also moves it there. It
      now stays in the top-left corner on any screen size.
    * Pick a size and a color you like.
-3. In `coin.lua`, show the new score after adding to it:
+3. With **Score** selected, **Create > Script > C# Script** (`Scripts/Score.cs`). It keeps the score and shows it:
 
-```lua
-function on_trigger_enter(self, other)
-    if other and other.tag == "Player" then
-        game.state.score = (game.state.score or 0) + 1
-        ui.set_text("Score", "Coins: " .. game.state.score)
-        self:destroy()
-    end
-end
+```csharp
+using Ayana;
+
+/// <summary>Keeps the score and shows it. It's on the "Score" text.</summary>
+public class Score : Behaviour
+{
+    public int Points { get; private set; }
+
+    public void Add(int points)
+    {
+        Points += points;
+        UI.SetText("Score", $"Coins: {Points}");
+    }
+}
 ```
 
-`ui.set_text(name, text)` finds the UI element with that name and sets its text (`..` joins strings in Lua).
+4. In `Coin.cs`, add a point before the coin is destroyed:
+
+```csharp
+    public override void OnTriggerEnter(Entity other)
+    {
+        if (other.IsNone || other.Tag != "Player") return;
+        Scene.Find("Score")?.GetScript<Score>()?.Add(1);
+        Entity.Destroy();
+    }
+```
+
+* `Scene.Find(name)` finds an object by name, and `GetScript<Score>()` gets its `Score` script. That's how scripts
+  talk to each other: any public method of one script can be called from another.
+* `UI.SetText(name, text)` finds the UI element with that name and sets its text.
+* `Points` is a property with `{ get; private set; }`: other scripts can read it but only `Score` can change it.
+  It isn't a public field, so it doesn't appear in the Inspector.
 
 To lay out UI visually, open the **UI Designer** tab (next to Game): drag elements on the canvas, resize them with
 the handles and see the layout at different screen sizes. Everything about game UI, from buttons and menus to
@@ -328,63 +379,72 @@ health bars and gamepad navigation, is in [UI.md](../UI.md).
 2. **Sprite Renderer:** **Columns** `2`, **Frame Count** `2`, **FPS** `3`, **Order** `5`.
 3. **Add Component > Rigidbody 2D** (Dynamic, so it falls and stands on the ground), and **Collider 2D** with
    **Shape** `Box`, **Size** `0.8, 0.55`.
-4. Create `Scripts/slime.lua`, drag it on, and write:
+4. **Create > Script > C# Script** (`Scripts/Slime.cs`), and write:
 
-```lua
--- slime.lua: walks back and forth around where it starts.
+```csharp
+using Ayana;
+using System.Numerics;
 
-properties = {
-    speed = 1.5,
-    range = 2.0, -- how far it walks each way
+/// <summary>Walks back and forth around where it starts.</summary>
+public class Slime : Behaviour
+{
+    public float Speed = 1.5f;
+    public float Range = 2f; // how far it walks each way
+
+    float startX;
+    int dir = -1;
+
+    public override void OnStart()
+    {
+        startX = Position.X;
+    }
+
+    public override void OnUpdate(float dt)
+    {
+        float x = Position.X;
+        if (x < startX - Range) dir = 1;
+        else if (x > startX + Range) dir = -1;
+        Entity.Velocity = new Vector3(dir * Speed, Entity.Velocity.Y, 0);
+        Entity.FlipX = dir < 0;
+    }
 }
-
-local start_x
-local dir = -1
-
-function on_start(self)
-    start_x = self.position.x
-end
-
-function on_update(self, dt)
-    local x = self.position.x
-    if x < start_x - properties.range then dir = 1 elseif x > start_x + properties.range then dir = -1 end
-    self.velocity = vec(dir * properties.speed, self.velocity.y, 0)
-    self.flip_x = dir < 0
-end
 ```
 
 5. Make it a prefab (**Create Prefab**) and place a few. Each one can have its own **Speed** and **Range** on its
    script card.
 
-Now teach the hero about slimes. Add this to the end of `player.lua`:
+Now teach the hero about slimes. Add this method to the `Player` class, after `OnUpdate`:
 
-```lua
--- Two solid objects touched.
-function on_collision_enter(self, other)
-    if not other or other.tag ~= "Enemy" then return end
-    if self.position.y > other.position.y + 0.35 then
-        other:destroy()                                           -- landed on top: squash it
-        self.velocity = vec(self.velocity.x, 8, 0)                -- and bounce
-    else
-        game.restart()                                            -- hit from the side: start again
-    end
-end
+```csharp
+    // Two solid objects touched.
+    public override void OnCollisionEnter(Entity other)
+    {
+        if (other.IsNone || other.Tag != "Enemy") return;
+        if (Position.Y > other.Position.Y + 0.35f)
+        {
+            other.Destroy();                                              // landed on top: squash it
+            Entity.Velocity = new Vector3(Entity.Velocity.X, 8, 0);       // and bounce
+        }
+        else
+        {
+            Game.Restart();                                               // hit from the side: start again
+        }
+    }
 ```
 
-`game.restart()` starts the level again, as it was when Play began: the coins come back and `game.state` starts
-empty, so the score goes back to 0.
+`Game.Restart()` starts the level again, as it was when Play began: the coins and slimes come back and the score
+goes back to 0, because the Score text and its script are part of the level too.
 
 ## 11. Winning and losing
 
-**Falling into a pit.** In `player.lua`, add to the end of `on_update`:
+**Falling into a pit.** In `Player.cs`, add to the end of `OnUpdate`:
 
-```lua
-    if self.position.y < -10 then -- fell below the level
-        game.restart()
-    end
+```csharp
+        if (Position.Y < -10) // fell below the level
+            Game.Restart();
 ```
 
-(Put it before the function's final `end`. Use a number a few units below your lowest floor.)
+(Put it before the method's closing `}`. Use a number a few units below your lowest floor.)
 
 **The goal.**
 
@@ -396,44 +456,51 @@ empty, so the score goes back to 0.
    shows it in the designer only; the game still starts with it hidden.
 
 2. Drag `flag.png` to the end of the level. Name it `Goal`. **Add Component > Collider 2D**, tick **Is Trigger**.
-3. Create `Scripts/goal.lua`, drag it onto the flag:
+3. **Create > Script > C# Script** (`Scripts/Goal.cs`):
 
-```lua
--- goal.lua: the player reached the flag.
+```csharp
+using Ayana;
 
-local won_at -- when the player arrived, or nil
+/// <summary>The player reached the flag.</summary>
+public class Goal : Behaviour
+{
+    bool won;
+    double wonAt; // when the player arrived, in seconds
 
-function on_trigger_enter(self, other)
-    if other and other.tag == "Player" and not won_at then
-        won_at = time()
-        ui.show("You Win")
-    end
-end
+    public override void OnTriggerEnter(Entity other)
+    {
+        if (won || other.IsNone || other.Tag != "Player") return;
+        won = true;
+        wonAt = Engine.Time();
+        UI.Show("You Win");
+    }
 
-function on_update(self, dt)
-    if won_at and time() - won_at > 3 then -- three seconds later, play again
-        game.restart()
-    end
-end
+    public override void OnUpdate(float dt)
+    {
+        if (won && Engine.Time() - wonAt > 3) // three seconds later, play again
+            Game.Restart();
+    }
+}
 ```
 
-`time()` is the number of seconds since the game started; `ui.show` makes a hidden UI element visible.
+`Engine.Time()` is the number of seconds since the game started; `UI.Show` makes a hidden UI element visible.
 
 You now have a complete game: run, jump, collect, squash, win. Press Play and try it from start to finish.
 
 ## 12. Sound and music
 
-**Sound effects** are one line each. In `player.lua`, where the jump happens:
+**Sound effects** are one line each. In `Player.cs`, where the jump happens:
 
-```lua
-    if grounded and (input.pressed("space") or input.pressed("w") or input.pressed("up")) then
-        vy = properties.jump_speed
-        audio.play("Audio/jump.wav", 0.6) -- the file, and a volume from 0 to 1
-    end
+```csharp
+        if (grounded && (Input.Pressed("space") || Input.Pressed("w") || Input.Pressed("up")))
+        {
+            vy = JumpSpeed;
+            Audio.Play("Audio/jump.wav", 0.6f); // the file, and a volume from 0 to 1
+        }
 ```
 
-Add `audio.play("Audio/coin.wav")` in `coin.lua` before `self:destroy()`, and `audio.play("Audio/hit.wav")` where
-the hero squashes a slime.
+Add `Audio.Play("Audio/coin.wav");` in `Coin.cs` before `Entity.Destroy();`, and `Audio.Play("Audio/hit.wav");`
+where the hero squashes a slime.
 
 **Music:**
 
@@ -462,15 +529,120 @@ Optional, but this is where a small game starts to look good.
 1. **Create > Particle Emitter 2D.** Name it `Sparkles`. In its Inspector, set **Rate** to `0` (it only emits when
    told to), **Space** to `World` (particles stay where they appear) and pick a **Speed**, **Lifetime**, **Start
    Color** and **End Color** you like.
-2. In `coin.lua`, before `self:destroy()`:
+2. In `Coin.cs`, before `Entity.Destroy();`:
 
-```lua
-        local sparkles = scene.find("Sparkles")
-        if sparkles then
-            sparkles.position = self.position
-            sparkles:emit(12)
-        end
+```csharp
+        if (Scene.Find("Sparkles") is Entity sparkles)
+        {
+            sparkles.Position = Position;
+            sparkles.Emit(12);
+        }
 ```
+
+**The finished scripts.** If something doesn't work, compare your `Player.cs` and `Coin.cs` with these. The other
+scripts are the same as above.
+
+<details>
+<summary><code>Player.cs</code></summary>
+
+```csharp
+using Ayana;
+using System;
+using System.Numerics;
+
+/// <summary>The hero: runs, jumps and animates.</summary>
+public class Player : Behaviour
+{
+    // Tunable values: public fields appear on the script's card in the Inspector.
+    public float Speed = 6f;
+    public float JumpSpeed = 15f;
+
+    // Frames in player.png: 0 standing, 1-4 running, 5 jumping.
+    const int Idle = 0, Run = 1, Jump = 5;
+
+    // True when there's something solid just below the hero's feet.
+    bool OnGround()
+    {
+        Vector3 p = Position;
+        foreach (float dx in new[] { -0.2f, 0.2f }) // one ray near each edge of the feet
+        {
+            RaycastHit? hit = Physics.Raycast(p + new Vector3(dx, -0.35f, 0), p + new Vector3(dx, -0.6f, 0));
+            if (hit is RaycastHit h && h.Entity != Entity) return true;
+        }
+        return false;
+    }
+
+    public override void OnUpdate(float dt)
+    {
+        float move = Input.Axis("horizontal"); // -1 (left) to 1 (right): A/D, arrows or a gamepad stick
+        bool grounded = OnGround();
+
+        float vy = Entity.Velocity.Y;
+        if (grounded && (Input.Pressed("space") || Input.Pressed("w") || Input.Pressed("up")))
+        {
+            vy = JumpSpeed;
+            Audio.Play("Audio/jump.wav", 0.6f); // the file, and a volume from 0 to 1
+        }
+        Entity.Velocity = new Vector3(move * Speed, vy, 0);
+
+        // Face the way we're going.
+        if (move < -0.1f) Entity.FlipX = true;
+        else if (move > 0.1f) Entity.FlipX = false;
+
+        // Pick an animation: Play(first frame, frame count, frames per second).
+        if (!grounded) Entity.Play(Jump, 1, 0);
+        else if (Math.Abs(move) > 0.1f) Entity.Play(Run, 4, 10);
+        else Entity.Play(Idle, 1, 0);
+
+        if (Position.Y < -10) // fell below the level
+            Game.Restart();
+    }
+
+    // Two solid objects touched.
+    public override void OnCollisionEnter(Entity other)
+    {
+        if (other.IsNone || other.Tag != "Enemy") return;
+        if (Position.Y > other.Position.Y + 0.35f)
+        {
+            other.Destroy();                                              // landed on top: squash it
+            Entity.Velocity = new Vector3(Entity.Velocity.X, 8, 0);       // and bounce
+            Audio.Play("Audio/hit.wav");
+        }
+        else
+        {
+            Game.Restart();                                               // hit from the side: start again
+        }
+    }
+}
+```
+
+</details>
+
+<details>
+<summary><code>Coin.cs</code></summary>
+
+```csharp
+using Ayana;
+
+/// <summary>Collected when the player touches it.</summary>
+public class Coin : Behaviour
+{
+    public override void OnTriggerEnter(Entity other)
+    {
+        if (other.IsNone || other.Tag != "Player") return;
+        Scene.Find("Score")?.GetScript<Score>()?.Add(1);
+        Audio.Play("Audio/coin.wav");
+        if (Scene.Find("Sparkles") is Entity sparkles)
+        {
+            sparkles.Position = Position;
+            sparkles.Emit(12);
+        }
+        Entity.Destroy();
+    }
+}
+```
+
+</details>
 
 ## 14. Play it outside the editor
 
@@ -490,24 +662,30 @@ reporting what happened, which is handy for checking a level still works after a
 
 ```sh
 ayana-player --project "path/to/Coin Hop" --headless --max-seconds 5 \
-    --hold d@0.5-3 --hold space@1.2-1.3 --watch Player.position --watch '=game.state.score' --report json
+    --hold d@0.5-3 --hold space@1.2-1.3 --watch Player.position --watch Score.UiText.text --report json
 ```
 
-It prints a report (JSON) with the hero's final position, the score, and every message and error. The run is the
-same every time.
+It prints a report (JSON) with the hero's final position, the score's text, and every message and error. The run
+is the same every time. It uses your scripts as the editor last compiled them; add `--build-scripts` to compile
+them first.
 
 ## 15. Where to go next
 
 * **Polish the hero:** add a short "coyote time" (jumping is still allowed a moment after leaving a ledge), a
-  variable jump height (cut `velocity.y` when Space is released early) and a hurt flash using the Sprite
-  Renderer's `color`.
-* **Menus:** a title screen and a pause menu with buttons. Buttons call a function in your scripts when clicked;
-  see [Events: calling your scripts](../UI.md#events-calling-your-scripts).
+  variable jump height (cut `Entity.Velocity.Y` when Space is released early) and a hurt flash using the Sprite
+  Renderer's `Color`.
+* **Menus:** a title screen and a pause menu with buttons. A button calls a public method of your scripts when
+  clicked (`public void StartGame()`); see [Events: calling your scripts](../UI.md#events-calling-your-scripts).
 * **More levels:** add scenes with **File > New Scene**. Keep the hero and HUD as prefabs so every level shares
   them.
-* **The full scripting reference:** [SCRIPTING.md](../SCRIPTING.md). Everything in the Inspector can be changed
-  from a script (`self.SpriteRenderer.fps = 12`).
-* **Write gameplay in C# or C++** instead of Lua, or mix them; see [SCRIPTING.md](../SCRIPTING.md). The **Top-Down
-  RPG** template (Emberwood) is a larger game written in C#.
-* **Look at the templates:** the **2D Platformer** template is a finished version of this kind of game, with a
-  level, a HUD drawn with sprites and a camera that stays inside the level.
+* **The scripting guide:** [SCRIPTING.md](../SCRIPTING.md#c-scripts-m3), and the full C# API reference,
+  [api/csharp.md](../api/csharp.md). Everything in the Inspector can be changed from a script
+  (`if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`).
+* **Debug it:** **Run > Attach Debugger** (F5) opens the project in your code editor, ready to attach to the
+  Ayana editor: in VS Code, pick "Ayana: Attach C# (editor)" in Run and Debug. Then set breakpoints in your
+  scripts and step through them while the game plays. See [Debugging](../SCRIPTING.md#debugging-c-and-c).
+* **Other languages:** scripts can also be written in Lua or C++, and one object can mix them; see
+  [SCRIPTING.md](../SCRIPTING.md).
+* **Look at the templates:** **2D Platformer (C#)** is a finished version of this kind of game, with a level, a
+  HUD drawn with sprites and a camera that stays inside the level. The **Top-Down RPG** template (Emberwood) is
+  a larger game written in C#.
