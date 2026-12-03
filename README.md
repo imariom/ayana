@@ -208,6 +208,8 @@ docs/             ARCHITECTURE, DECISIONS, ROADMAP, SCRIPTING, STYLE (code), mil
 
 ## Documentation
 
+* [docs/tutorials/first-2d-game.md](docs/tutorials/first-2d-game.md): **start here**: build a 2D platformer from an
+  empty project, step by step
 * [docs/milestones/M2.md](docs/milestones/M2.md): what M2 delivered, how it was verified, known limitations
 * [docs/milestones/M1.md](docs/milestones/M1.md): the same for M1
 * [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): module boundaries, frame flow, RHI design, adding backends
