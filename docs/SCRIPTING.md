@@ -305,6 +305,28 @@ In the editor (D-139):
 * **Max Particles hint:** when the rate and lifetime need more than Max Particles, the card says how many they need.
 * **Gizmo:** the Scene view outlines the spawn shape (box, circle or ring), turned and scaled with the object.
 
+**Water 2D** (D-143) makes a rectangle reflect what's above it: ponds, rivers, wet floors.
+
+* **Add it** to the water's sprite (Add Component > Rendering > Water 2D) and it takes the sprite's size and order.
+  Or add it to an empty object and set **Size**. The top edge is the waterline. The rectangle scales with its
+  object.
+* **What it shows:** everything above the waterline, mirrored, as far up as the water is deep. That includes
+  things above the top of the screen, lights and shadows, because the band is drawn a second time from a camera
+  mirrored about the waterline. Other water isn't drawn into a reflection, so reflections never recurse.
+* **Fields:**
+  * **Tint** multiplies the reflection; its alpha is the reflection's opacity.
+  * **Strength** is how clear the reflection is at the waterline.
+  * **Fade** is how much opacity is lost per unit of depth. It also limits how high the mirrored band reaches,
+    so stronger fade costs less.
+  * **Ripple Size**, **Ripple Length** and **Ripple Speed** move the reflection sideways in waves. Size 0 keeps it
+    still.
+  * **Order** draws it over sprites with the same order or lower, and under the rest.
+* **Cost:** each visible surface draws its band again, at half resolution and at most 2048 pixels a side, so the
+  cost follows the reflection's area on screen. A surface out of view costs nothing.
+* **In the editor**, a selected Water 2D shows its rectangle, a heavier waterline, and dashed lines up to where its
+  reflection reaches.
+* **In C#:** `Entity.Water2D` with the same fields, for example `water.RippleSpeed = 2;` during a storm.
+
 ### Game UI
 
 UI elements are objects with UI components ([UI.md](UI.md)), so scripts change them like any other:

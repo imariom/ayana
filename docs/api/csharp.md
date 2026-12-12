@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Scene](#scene), [Ui](#ui)
-* [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween)
+* [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -104,7 +104,7 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`
+`AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`
 
 ## Audio
 
@@ -655,6 +655,23 @@ Animates an element and everything on it (polish 3.25): moves, scales, fades and
 | `Enabled` | `bool` | get, set |  |
 | `Start` | `UiTweenStart` | get, set |  |
 | `Trigger` | `UiEventKind` | get, set |  |
+
+### Water2D
+
+A 2D water surface (D-143): its rectangle shows what's above its top edge, mirrored, moved by ripples, tinted and fading with depth. Put it on the water's sprite or an empty object; the rectangle scales with the object.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Size` | `Vector2` | get, set |  |
+| `Offset` | `Vector2` | get, set |  |
+| `Tint` | `Vector4` | get, set |  |
+| `Strength` | `float` | get, set |  |
+| `Fade` | `float` | get, set |  |
+| `RippleAmplitude` | `float` | get, set |  |
+| `RippleWavelength` | `float` | get, set |  |
+| `RippleSpeed` | `float` | get, set |  |
+| `Order` | `int` | get, set |  |
 
 ## Structs and enums
 

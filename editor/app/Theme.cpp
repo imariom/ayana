@@ -19,6 +19,7 @@ ThemeColors makeShared() {
     c.gizmoCenter = H(0xFFFFFF);
     c.gizmoLight = H(0xFFD166); // drawn over game art, so the same in every theme
     c.gizmoShadow = H(0xB49CFF); // a light violet: apart from colliders' green and blue and lights' yellow
+    c.gizmoWater = H(0x5CD6E8); // a light cyan: water, apart from the collider blue
     c.viewportBrushTint = Color{255, 255, 255, 150};    // the tile image at ~59% opacity
     c.viewportBrushOutline = Color{255, 255, 255, 230}; // dashed cell outline, 90%
     c.iconCamera = H(0x5AA9FF);

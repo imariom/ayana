@@ -307,7 +307,8 @@ they use `gizmoShadow` (`#B49CFF`, every theme) instead of `accent`. A polygon's
 (the selected one filled), and the edge under the mouse thickens to show where a double-click adds a point. With
 both a collider and a caster of its own, a Collider | Shadow switch sits at the bottom middle, and the hint chip
 above it. Shadow casters' outlines are `gizmoShadow`: the selection's always, every caster's with Show > Shadow
-Casters or while Edit Shape is active. No camera hint (the zoom is in ☰). The frame rate is in the
+Casters or while Edit Shape is active. A selected Water 2D shows its rectangle in `gizmoWater` (`#5CD6E8`, every
+theme), its waterline 3 pt thick, and its sides dashed upward as far as its reflection reaches (D-143). No camera hint (the zoom is in ☰). The frame rate is in the
 status bar. The selected object shows a move gizmo: X/Y/Z arrows in the axis colors around a white center.
 In 2D, a selected Light 2D shows its radius, and a selected Particle Emitter 2D its spawn area and direction, in
 `gizmo.light` (`#FFD166` in every theme: it sits over game art). The Lit pill switches the view between the

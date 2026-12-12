@@ -2941,3 +2941,43 @@ editor limits what they cost.
   its starting polygon are the sprite's frame (D-141).
 * **Checked by** `--debug-shadows`: drag a point, add a point, Delete it with the object kept, and three undos
   back to the triangle. The collider path still passes `--debug-colliders` unchanged.
+
+## D-143 2D water reflections by a second, mirrored render (2026-12-12, polish 5.6)
+
+* **Water 2D** is a new component (Rendering, the waves icon). Like every new component, nothing changes until one
+  is added. Its fields:
+  * Size and Offset; the top edge is the waterline;
+  * Tint, with alpha as opacity;
+  * Strength and Fade;
+  * Ripple Size, Ripple Length and Ripple Speed;
+  * Order.
+* **The rectangle follows its object's position and scale, but not its rotation.** A tilted waterline would mean
+  mirroring about a slanted line, and no 2D game in view needs that. The gizmo draws the rectangle the same way.
+* **How (the owner's choice, D-137):**
+  * Each visible surface renders the band above its waterline again into its own HDR target, from an orthographic
+    camera mirrored about the waterline, so the target's top row is the waterline.
+  * Lit scenes get their own half-size light buffer per reflection, so lights and shadows are right in the band.
+    `LightTarget` now holds the main light buffer and one per reflection.
+  * The target is half the band's on-screen size, clamped to 1–2048 pixels a side.
+  * `water2d.slang` then draws the rectangle: it samples the target at depth / band, shifted sideways by the
+    ripple, multiplied by the tint, and faded by Strength × (1 − depth × Fade).
+* **The band** is the water's depth, or 1 / Fade when that is shorter, because past it nothing would show. Strong
+  fade therefore renders less.
+* **Above the view:** the scene widens the tile-culling rectangle (D-140) and the shadow-light test (D-141) to
+  include each visible surface's band. Tiles and lit areas above the screen are then there to reflect.
+* **No recursion:** reflection renders draw sprites only, never water. Particles are sprites, so they are
+  reflected.
+* **Order:** the water draws after the sprites with an order up to its own, then the rest draw. Sprites are split
+  into groups only when water is in view; otherwise the sprite path is unchanged. A new Water 2D on a sprite takes
+  that sprite's order, so it sits over its own water art.
+* **The ripple** is `amplitude × sin(2π (depth / wavelength − speed × time))`. `render::waterRipple()` mirrors the
+  shader, so tests check it on the CPU.
+* **Gizmo:** the rectangle in a new `gizmoWater` token (light cyan), a 3 pt waterline, and dashed sides up to the
+  band's top.
+* **Checked by:**
+  * `tests/gpu/test_water2d_gpu.cpp`, on Metal and Vulkan:
+    * a mirrored red square, including one wholly above the view;
+    * tint, fade, strength and order;
+    * a ripple shift;
+    * the scene gathering the surface scaled with its object, with Fade shortening the band;
+  * `--debug-water`: one undo step "Add Pond", undo and redo.

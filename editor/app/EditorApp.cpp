@@ -106,6 +106,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-lighting") o.debugLighting = o.start2D = true;
         else if (a == "--debug-effects") o.debugEffects = o.start2D = true;
         else if (a == "--debug-shadows") o.debugShadows = o.start2D = true;
+        else if (a == "--debug-water") o.debugWater = o.start2D = true;
         else if (a == "--debug-colliders") {
             o.debugColliders = o.start2D = true;
             if (i + 1 < argc && std::string_view(argv[i + 1]) == "game") o.debugCollidersGame = (++i, true);
@@ -882,6 +883,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugLighting) debugLighting(m_timer.frameIndex());
     if (m_options.debugEffects) debugEffects(m_timer.frameIndex());
     if (m_options.debugShadows) debugShadows(m_timer.frameIndex());
+    if (m_options.debugWater) debugWater(m_timer.frameIndex());
     if (m_options.debugColliders) debugColliders(m_timer.frameIndex());
     if (m_options.debugAssist) debugAssist(m_timer.frameIndex());
     if (!m_options.debugRecovery.empty()) debugRecovery(m_timer.frameIndex());

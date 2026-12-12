@@ -1351,4 +1351,51 @@ void EditorApp::debugShadows(u64 frame) {
     if (frame == 82) io.AddMousePosEvent(screen({o.x + 0.5f, o.y + 2.0f}).x, screen({o.x + 0.5f, o.y + 2.0f}).y);
 }
 
+// --debug-water (D-143; the Sandbox; --frames 100, with --screenshot to see it): a pond along the ground beside the
+// player, as one undo step. The render world carries it, its band is cut short by Fade, the selection shows its
+// gizmo, and undo and redo take it away and back.
+void EditorApp::debugWater(u64 frame) {
+    static scene::EntityId pond = scene::kNoEntity;
+    static usize before = 0;
+    const auto findPond = [this] { // by name: undo and redo bring it back under a new id
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == "Pond") return e;
+        return scene::kNoEntity;
+    };
+    const auto lastStep = [this] { return m_commands.undoCount() ? m_commands.undoName(m_commands.undoCount() - 1) : ""; };
+    if (frame == 10) {
+        math::vec3 at{};
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == "Player") at = m_scene.transform(e).position;
+        before = m_commands.undoCount();
+        m_commands.beginStep("Add Pond");
+        pond = m_commands.create(EditorCommands::Create::Empty, scene::kNoEntity, math::vec3{at.x + 1.0f, at.y - 2.0f, 0.0f});
+        m_commands.rename(pond, "Pond");
+        scene::Water2D water;
+        water.size = {9.0f, 3.0f}; // the waterline is the ground's top, half a unit under the player's middle
+        water.tint = {0.45f, 0.7f, 1.0f, 1.0f};
+        water.strength = 0.75f;
+        water.fade = 0.3f;
+        water.order = 1000;
+        m_scene.set(pond, water);
+        m_commands.markEdit("Add Pond");
+        m_commands.endStep();
+        m_ctx.selectOnly(pond);
+        m_camera2D.position = {at.x + 1.0f, at.y - 0.5f};
+    }
+    if (frame == 30) {
+        const auto& w = m_world.water2D;
+        log::info("water: {} step(s) \"{}\", {} surface(s), band {:.2f}, waterline {:.2f}", m_commands.undoCount() - before,
+                  lastStep(), w.size(), w.empty() ? 0.0f : w[0].band, w.empty() ? 0.0f : w[0].rect.w);
+    }
+    if (frame == 40) m_commands.undo();
+    if (frame == 43) log::info("water: undo -> pond {}, {} surface(s)", findPond() != scene::kNoEntity, m_world.water2D.size());
+    if (frame == 46) m_commands.redo();
+    if (frame == 50) {
+        pond = findPond();
+        m_ctx.selectOnly(pond);
+        log::info("water: redo -> pond {}, {} surface(s)", pond != scene::kNoEntity, m_world.water2D.size());
+    }
+}
+
 } // namespace ayana::editor

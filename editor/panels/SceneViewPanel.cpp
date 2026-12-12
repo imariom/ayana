@@ -104,6 +104,25 @@ void SceneViewPanel::drawEffectGizmos(EditorContext& ctx, ImVec2 min, ImVec2 max
             dl->AddCircle(center, light->radius * grow * unit, color, 96, 1.5f);
             dl->AddCircleFilled(center, 3.5f, color);
         }
+        if (const scene::Water2D* water = ctx.scene->get<scene::Water2D>(e)) {
+            // Its rectangle (as the renderer places it: scaled, not turned), the waterline heavier, and dashes up
+            // to how high its reflection reaches (D-143).
+            const math::vec2 scale{math::length(w.cols[0].xyz()), math::length(w.cols[1].xyz())};
+            const math::vec2 mid{pos.x + water->offset.x * scale.x, pos.y + water->offset.y * scale.y};
+            const math::vec2 half{water->size.x * scale.x * 0.5f, water->size.y * scale.y * 0.5f};
+            const float depth = half.y * 2.0f;
+            const float band = water->fade > 0.0f ? std::min(depth, 1.0f / water->fade) : depth;
+            const ImVec2 a = toScreen({mid.x - half.x, mid.y + half.y}), b = toScreen({mid.x + half.x, mid.y - half.y});
+            const ImU32 waterColor = c.gizmoWater.u32();
+            dl->AddRect(a, b, waterColor, 0.0f, 1.5f);
+            dl->AddLine(a, {b.x, a.y}, waterColor, 3.0f);
+            const float reach = toScreen({mid.x, mid.y + half.y + band}).y;
+            for (float y = a.y - 6.0f; y > reach; y -= 8.0f) { // the reflected band's sides, dashed
+                const float y1 = std::max(reach, y - 4.0f);
+                dl->AddLine({a.x, y}, {a.x, y1}, waterColor, 1.0f);
+                dl->AddLine({b.x, y}, {b.x, y1}, waterColor, 1.0f);
+            }
+        }
         if (const scene::ParticleEmitter2D* emitter = ctx.scene->get<scene::ParticleEmitter2D>(e)) {
             // The spawn shape, turned and scaled with the object (at least a small mark), and an arrow along the
             // emission direction (or out from the middle, when particles leave outward).

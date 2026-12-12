@@ -284,7 +284,7 @@ const char* iconByName(std::string_view name) {
         {"rectangle", icons::kRectangleHorizontal}, {"toggle", icons::kToggleLeft},
         {"sliders", icons::kSlidersHorizontal}, {"text-input", icons::kTextCursorInput},
         {"scroll", icons::kScrollText}, {"columns", icons::kColumns3}, {"rows", icons::kRows2},
-        {"gauge", icons::kGauge},     {"layout", icons::kLayoutTemplate}, {"component", icons::kComponent},
+        {"gauge", icons::kGauge}, {"waves", icons::kWaves},     {"layout", icons::kLayoutTemplate}, {"component", icons::kComponent},
     };
     for (const auto& [n, glyph] : kIcons)
         if (n == name) return glyph;

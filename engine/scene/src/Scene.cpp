@@ -362,6 +362,37 @@ void Scene::emitParticles(EntityId id, i32 count) {
 void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* textures, render::ModelCache* models,
                              const math::vec4* tileView) const {
     out.clear();
+    // 2D water first (D-143): a reflection shows what's above its water, so the tiles there are needed too, even
+    // above the view.
+    math::vec4 extended = tileView ? *tileView : math::vec4{};
+    for (const EntityId id : all()) {
+        const Water2D* water = get<Water2D>(id);
+        if (!water || !water->enabled || water->size.x <= 0.0f || water->size.y <= 0.0f || !isActiveInHierarchy(id))
+            continue;
+        const Water2D& w = *water;
+        const mat4 m = worldMatrix(id);
+        const vec2 scale{length(m.cols[0].xyz()), length(m.cols[1].xyz())};
+        const vec2 center{m.cols[3].x + w.offset.x * scale.x, m.cols[3].y + w.offset.y * scale.y};
+        const vec2 half{w.size.x * scale.x * 0.5f, w.size.y * scale.y * 0.5f};
+        render::Water2DDraw d;
+        d.rect = {center.x - half.x, center.y - half.y, center.x + half.x, center.y + half.y};
+        const float depth = half.y * 2.0f;
+        d.band = w.fade > 0.0f ? std::min(depth, 1.0f / w.fade) : depth; // past it the reflection has faded out
+        d.tint = {srgbToLinear(w.tint.x), srgbToLinear(w.tint.y), srgbToLinear(w.tint.z), std::clamp(w.tint.w, 0.0f, 1.0f)};
+        d.strength = std::clamp(w.strength, 0.0f, 1.0f);
+        d.fade = std::max(0.0f, w.fade);
+        d.rippleAmplitude = std::max(0.0f, w.rippleAmplitude);
+        d.rippleWavelength = std::max(0.01f, w.rippleWavelength);
+        d.rippleSpeed = w.rippleSpeed;
+        d.order = w.order;
+        out.water2D.push_back(d);
+        if (tileView && d.rect.x <= tileView->z && d.rect.z >= tileView->x && d.rect.y <= tileView->w &&
+            d.rect.w >= tileView->y) { // visible: the band above it too
+            extended = {std::min(extended.x, d.rect.x), std::min(extended.y, d.rect.w),
+                        std::max(extended.z, d.rect.z), std::max(extended.w, d.rect.w + d.band)};
+        }
+    }
+    if (tileView) tileView = &extended;
     bool haveSun = false;
     bool haveAmbient = false;
     for (const EntityId id : all()) {

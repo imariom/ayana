@@ -9,12 +9,14 @@
 #include <ayana/shaders/grid.h>
 #include <ayana/shaders/grid2d.h>
 #include <ayana/shaders/light2d.h>
+#include <ayana/shaders/water2d.h>
 #include <ayana/shaders/mesh_pbr.h>
 #include <ayana/shaders/sky.h>
 #include <ayana/shaders/sprite.h>
 #include <ayana/shaders/tonemap.h>
 
 #include <algorithm>
+#include <limits>
 #include <cstring>
 
 namespace ayana::render {
@@ -37,6 +39,10 @@ struct alignas(16) SpriteFrameUniforms {
 };
 struct alignas(16) BloomUniforms {
     vec4 params; // x = the pass's output weight
+};
+struct alignas(16) WaterUniforms { // water2d.slang
+    mat4 viewProj;
+    vec4 rect, tint, ripple, params;
 };
 struct alignas(16) Grid2DUniforms {
     mat4 invViewProj;
@@ -235,6 +241,23 @@ bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
                                                      .blend = sumBlend,
                                                      .debugName = "Lights2D"});
 
+    // 2D water (D-143): one uniform block per surface, and its reflection target.
+    const rhi::DescriptorBinding waterBindings[] = {
+        {0, rhi::DescriptorType::UniformBufferDynamic, rhi::ShaderStage::AllGraphics}};
+    m_waterLayout = device.createDescriptorSetLayout({waterBindings});
+    const auto waterVs = loadShader(shaders::water2d::metalCode(), shaders::water2d::spirvCode(), ShaderStage::Vertex, "vsMain", "water2d.vs");
+    const auto waterFs = loadShader(shaders::water2d::metalCode(), shaders::water2d::spirvCode(), ShaderStage::Fragment, "fsMain", "water2d.fs");
+    const rhi::DescriptorSetLayoutHandle waterLayouts[] = {m_waterLayout, m_tonemapLayout};
+    m_waterPipeline = device.createGraphicsPipeline({.vertexShader = waterVs,
+                                                     .fragmentShader = waterFs,
+                                                     .setLayouts = waterLayouts,
+                                                     .cullMode = rhi::CullMode::None,
+                                                     .depth = {false, false, rhi::CompareOp::Always},
+                                                     .colorFormats = hdrFormats,
+                                                     .blend = alphaBlend,
+                                                     .depthFormat = kDepthFormat,
+                                                     .debugName = "Water2D"});
+
     // 2D bloom.
     const rhi::DescriptorBinding bloomBindings[] = {
         {0, rhi::DescriptorType::UniformBufferDynamic, rhi::ShaderStage::Fragment}};
@@ -313,12 +336,17 @@ void Renderer::shutdown() {
     if (m_hdr) d.destroy(m_hdr);
     if (m_depth) d.destroy(m_depth);
     if (m_tonemapSet) d.destroy(m_tonemapSet);
-    if (m_light) d.destroy(m_light);
-    if (m_lightSet) d.destroy(m_lightSet);
-    m_light = {};
-    m_lightSet = {};
-    m_lightWidth = m_lightHeight = 0;
+    if (m_mainLight.texture) d.destroy(m_mainLight.texture);
+    if (m_mainLight.set) d.destroy(m_mainLight.set);
+    m_mainLight.texture = {};
+    m_mainLight.set = {};
+    m_mainLight.width = m_mainLight.height = 0;
     destroyBloomTargets();
+    for (ReflectionTarget& r : m_reflections) destroyReflection(r);
+    m_reflections.clear();
+    destroyLightTarget(m_mainLight);
+    if (m_waterSet) d.destroy(m_waterSet);
+    if (m_waterLayout) d.destroy(m_waterLayout);
     d.destroy(m_bloomParamsSet);
     d.destroy(m_bloomParamsLayout);
     d.destroy(m_whiteSet);
@@ -328,7 +356,8 @@ void Renderer::shutdown() {
     if (m_shadowStaging) d.destroy(m_shadowStaging);
     for (auto p : {m_skyPipeline, m_meshPipeline, m_gridPipeline, m_tonemapPipeline, m_passthroughPipeline, m_uiPipeline,
                    m_spritePipelines3D[0], m_spritePipelines3D[1], m_spritePipelines2D[0], m_spritePipelines2D[1],
-                   m_lightPipeline, m_bloomBrightPipeline, m_bloomDownPipeline, m_bloomUpPipeline, m_grid2DPipeline})
+                   m_lightPipeline, m_bloomBrightPipeline, m_bloomDownPipeline, m_bloomUpPipeline, m_grid2DPipeline,
+                   m_waterPipeline})
         if (p) d.destroy(p);
     for (auto& [key, set] : m_spriteSets) d.destroy(set);
     m_spriteSets.clear();
@@ -528,7 +557,10 @@ void Renderer::releaseStaleSpriteSets() {
 }
 
 void Renderer::drawSprites(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites, const mat4& viewProj,
-                           const SpritePipelines& pipelines, rhi::DescriptorSetHandle light) {
+                           const SpritePipelines& pipelines, rhi::DescriptorSetHandle light, u32 targetWidth,
+                           u32 targetHeight) {
+    const float invW = 1.0f / static_cast<float>(targetWidth ? targetWidth : m_width);
+    const float invH = 1.0f / static_cast<float>(targetHeight ? targetHeight : m_height);
     const std::vector<SpriteBatch> batches = buildSpriteBatches(sprites, m_spriteOrder);
     if (batches.empty()) return;
     releaseStaleSpriteSets();
@@ -561,8 +593,7 @@ void Renderer::drawSprites(rhi::CommandList& cmd, std::span<const SpriteDraw> sp
         }
         const u32 n = std::min(b.count, count - b.first);
         SpriteFrameUniforms fu{viewProj,
-                               {0.01f, static_cast<float>(regionFirst + b.first), 1.0f / static_cast<float>(m_width),
-                                1.0f / static_cast<float>(m_height)}};
+                               {0.01f, static_cast<float>(regionFirst + b.first), invW, invH}};
         const UniformAlloc alloc = allocUniform(sizeof(fu));
         std::memcpy(alloc.cpu, &fu, sizeof(fu));
         const u32 offsets[1] = {alloc.offset};
@@ -615,34 +646,119 @@ u32 Renderer::allocInstances(u32& count, void*& cpu) {
     return first;
 }
 
-void Renderer::ensureLightTarget(u32 width, u32 height) {
+void Renderer::ensureLightTarget(LightTarget& t, u32 width, u32 height) {
     const u32 w = std::max(1u, width / 2), h = std::max(1u, height / 2);
-    if (w == m_lightWidth && h == m_lightHeight && m_light) return;
+    if (w == t.width && h == t.height && t.texture) return;
     rhi::Device& d = *m_device;
-    if (m_light) d.destroy(m_light);
-    if (m_lightSet) d.destroy(m_lightSet);
-    m_lightWidth = w;
-    m_lightHeight = h;
-    m_light = d.createTexture({.width = w,
-                               .height = h,
-                               .format = kHdrFormat,
-                               .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::Sampled,
-                               .debugName = "Light2D"});
-    m_lightSet = d.createDescriptorSet(m_tonemapLayout);
-    const rhi::DescriptorWrite writes[] = {{.binding = 0, .texture = m_light},
-                                           {.binding = 1, .sampler = m_linearClamp}};
-    d.updateDescriptorSet(m_lightSet, writes);
+    destroyLightTarget(t);
+    t.width = w;
+    t.height = h;
+    t.texture = d.createTexture({.width = w,
+                                 .height = h,
+                                 .format = kHdrFormat,
+                                 .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::Sampled,
+                                 .debugName = "Light2D"});
+    t.set = d.createDescriptorSet(m_tonemapLayout);
+    const rhi::DescriptorWrite writes[] = {{.binding = 0, .texture = t.texture}, {.binding = 1, .sampler = m_linearClamp}};
+    d.updateDescriptorSet(t.set, writes);
 }
 
-void Renderer::drawLights(rhi::CommandList& cmd, const RenderWorld& world, const mat4& viewProj) {
-    ensureLightTarget(m_width, m_height);
-    const rhi::TextureBarrier toTarget[] = {{m_light, rhi::ResourceState::Undefined, rhi::ResourceState::RenderTarget}};
+void Renderer::destroyLightTarget(LightTarget& t) {
+    if (t.set) m_device->destroy(t.set);
+    if (t.texture) m_device->destroy(t.texture);
+    t = {};
+}
+
+void Renderer::ensureReflection(ReflectionTarget& t, u32 width, u32 height) {
+    if (t.color && t.width == width && t.height == height) return;
+    rhi::Device& d = *m_device;
+    const LightTarget light = t.light; // kept: it sizes itself
+    t.light = {};
+    destroyReflection(t);
+    t.light = light;
+    t.width = width;
+    t.height = height;
+    t.color = d.createTexture({.width = width,
+                               .height = height,
+                               .format = kHdrFormat,
+                               .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::Sampled,
+                               .debugName = "Reflection2D"});
+    t.depth = d.createTexture({.width = width,
+                               .height = height,
+                               .format = kDepthFormat,
+                               .usage = rhi::TextureUsage::DepthStencil,
+                               .debugName = "Reflection2DDepth"});
+    t.set = d.createDescriptorSet(m_tonemapLayout);
+    const rhi::DescriptorWrite writes[] = {{.binding = 0, .texture = t.color}, {.binding = 1, .sampler = m_linearClamp}};
+    d.updateDescriptorSet(t.set, writes);
+}
+
+void Renderer::destroyReflection(ReflectionTarget& t) {
+    rhi::Device& d = *m_device;
+    if (t.set) d.destroy(t.set);
+    if (t.color) d.destroy(t.color);
+    if (t.depth) d.destroy(t.depth);
+    destroyLightTarget(t.light);
+    t = {};
+}
+
+void Renderer::renderReflection(rhi::CommandList& cmd, const RenderWorld& world, const Water2DDraw& water,
+                                ReflectionTarget& t, bool lit) {
+    // The band above the waterline, flipped: the waterline is the target's top row (D-143).
+    const float top = water.rect.w;
+    const mat4 viewProj = orthographicReverseZ(water.rect.x, water.rect.z, top + water.band, top, -100.0f, 100.0f);
+    if (lit) drawLights(cmd, world, viewProj, t.light, t.width, t.height);
+    const rhi::TextureBarrier toTarget[] = {{t.color, rhi::ResourceState::Undefined, rhi::ResourceState::RenderTarget},
+                                            {t.depth, rhi::ResourceState::Undefined, rhi::ResourceState::DepthWrite}};
+    cmd.barrier(toTarget);
+    const vec3 cc = lit ? world.clearColor * world.ambient2D : world.clearColor;
+    const rhi::ColorAttachment color{t.color, rhi::LoadOp::Clear, rhi::StoreOp::Store, {cc.x, cc.y, cc.z, 1}};
+    cmd.beginRenderPass({.colors = {&color, 1},
+                         .depth = {t.depth, rhi::LoadOp::Clear, rhi::StoreOp::DontCare, 0.0f},
+                         .debugName = "Reflection2D"});
+    cmd.setViewport({0, 0, static_cast<float>(t.width), static_cast<float>(t.height), 0, 1});
+    cmd.setScissor({0, 0, t.width, t.height});
+    // Sprites only: other water surfaces aren't drawn here, so reflections never recurse.
+    drawSprites(cmd, world.sprites, viewProj, m_spritePipelines2D, lit ? t.light.set : m_whiteSet, t.width, t.height);
+    cmd.endRenderPass();
+    const rhi::TextureBarrier toRead[] = {{t.color, rhi::ResourceState::RenderTarget, rhi::ResourceState::ShaderRead}};
+    cmd.barrier(toRead);
+}
+
+void Renderer::drawWater(rhi::CommandList& cmd, const RenderWorld& world, const Water2DDraw& w,
+                         const ReflectionTarget& t, const mat4& viewProj) {
+    const WaterUniforms wu{viewProj,
+                           w.rect,
+                           w.tint,
+                           {w.rippleAmplitude, w.rippleWavelength, w.rippleSpeed, world.time},
+                           {w.strength, w.fade, w.band, 0.0f}};
+    const UniformAlloc alloc = allocUniform(sizeof(wu));
+    std::memcpy(alloc.cpu, &wu, sizeof(wu));
+    if (!m_waterSet) {
+        m_waterSet = m_device->createDescriptorSet(m_waterLayout);
+        const rhi::DescriptorWrite writes[] = {
+            {.binding = 0, .buffer = m_uniformRing, .offset = 0, .range = sizeof(WaterUniforms)}};
+        m_device->updateDescriptorSet(m_waterSet, writes);
+    }
+    const u32 offsets[1] = {alloc.offset};
+    cmd.setPipeline(m_waterPipeline);
+    cmd.bindDescriptorSet(0, m_waterSet, offsets);
+    cmd.bindDescriptorSet(1, t.set);
+    cmd.draw(6);
+    ++m_stats.drawCalls;
+    m_stats.triangles += 2;
+}
+
+void Renderer::drawLights(rhi::CommandList& cmd, const RenderWorld& world, const mat4& viewProj, LightTarget& target,
+                          u32 width, u32 height) {
+    ensureLightTarget(target, width, height);
+    const rhi::TextureBarrier toTarget[] = {{target.texture, rhi::ResourceState::Undefined, rhi::ResourceState::RenderTarget}};
     cmd.barrier(toTarget);
     const vec3 a = world.ambient2D;
-    const rhi::ColorAttachment color{m_light, rhi::LoadOp::Clear, rhi::StoreOp::Store, {a.x, a.y, a.z, 1}};
+    const rhi::ColorAttachment color{target.texture, rhi::LoadOp::Clear, rhi::StoreOp::Store, {a.x, a.y, a.z, 1}};
     cmd.beginRenderPass({.colors = {&color, 1}, .depth = {}, .debugName = "Lights2D"});
-    cmd.setViewport({0, 0, static_cast<float>(m_lightWidth), static_cast<float>(m_lightHeight), 0, 1});
-    cmd.setScissor({0, 0, m_lightWidth, m_lightHeight});
+    cmd.setViewport({0, 0, static_cast<float>(target.width), static_cast<float>(target.height), 0, 1});
+    cmd.setScissor({0, 0, target.width, target.height});
 
     auto count = static_cast<u32>(world.lights2D.size());
     void* cpu = nullptr;
@@ -672,7 +788,7 @@ void Renderer::drawLights(rhi::CommandList& cmd, const RenderWorld& world, const
     }
     cmd.endRenderPass();
     const rhi::TextureBarrier toRead[] = {
-        {m_light, rhi::ResourceState::RenderTarget, rhi::ResourceState::ShaderRead}};
+        {target.texture, rhi::ResourceState::RenderTarget, rhi::ResourceState::ShaderRead}};
     cmd.barrier(toRead);
 }
 
@@ -835,7 +951,27 @@ void Renderer::render2D(rhi::CommandList& cmd, const RenderWorld& world, const C
     const bool lit = world.lit2D();
     if (lit) {
         uploadShadows(cmd, world);
-        drawLights(cmd, world, viewProj);
+        drawLights(cmd, world, viewProj, m_mainLight, width, height);
+    }
+
+    // 2D water (D-143): the visible surfaces, in draw order, each with its reflection rendered first.
+    std::vector<const Water2DDraw*> waters;
+    if (!world.water2D.empty()) {
+        const vec4 view = camera.visibleRect(width, height, framebufferScale);
+        for (const Water2DDraw& w : world.water2D)
+            if (w.rect.x < view.z && w.rect.z > view.x && w.rect.y < view.w && w.rect.w > view.y) waters.push_back(&w);
+        std::stable_sort(waters.begin(), waters.end(), [](auto* a, auto* b) { return a->order < b->order; });
+    }
+    if (m_reflections.size() < waters.size()) m_reflections.resize(waters.size());
+    const float pixelsPerUnit = viewProj.cols[0].x * static_cast<float>(width) * 0.5f;
+    for (usize i = 0; i < waters.size(); ++i) {
+        const Water2DDraw& w = *waters[i];
+        // Half resolution, at most 2048 a side: the cost follows the reflection's area.
+        const auto side = [&](float units) {
+            return std::clamp(static_cast<u32>(std::ceil(units * pixelsPerUnit * 0.5f)), 1u, 2048u);
+        };
+        ensureReflection(m_reflections[i], side(w.rect.z - w.rect.x), side(w.band));
+        renderReflection(cmd, world, w, m_reflections[i], lit);
     }
 
     const rhi::TextureBarrier toTarget[] = {{m_hdr, rhi::ResourceState::Undefined, rhi::ResourceState::RenderTarget},
@@ -850,7 +986,27 @@ void Renderer::render2D(rhi::CommandList& cmd, const RenderWorld& world, const C
     cmd.setViewport({0, 0, static_cast<float>(width), static_cast<float>(height), 0, 1});
     cmd.setScissor({0, 0, width, height});
 
-    drawSprites(cmd, world.sprites, viewProj, m_spritePipelines2D, lit ? m_lightSet : m_whiteSet);
+    const rhi::DescriptorSetHandle lightSet = lit ? m_mainLight.set : m_whiteSet;
+    if (waters.empty()) {
+        drawSprites(cmd, world.sprites, viewProj, m_spritePipelines2D, lightSet);
+    } else {
+        // Sprites up to each water's order, then the water, then the rest.
+        std::vector<SpriteDraw> group;
+        group.reserve(world.sprites.size());
+        auto drawGroup = [&](i64 above, i64 upTo) {
+            group.clear();
+            for (const SpriteDraw& sd : world.sprites)
+                if (sd.order > above && sd.order <= upTo) group.push_back(sd);
+            if (!group.empty()) drawSprites(cmd, group, viewProj, m_spritePipelines2D, lightSet);
+        };
+        i64 drawnUpTo = std::numeric_limits<i64>::min();
+        for (usize i = 0; i < waters.size(); ++i) {
+            drawGroup(drawnUpTo, waters[i]->order);
+            drawnUpTo = std::max<i64>(drawnUpTo, waters[i]->order);
+            drawWater(cmd, world, *waters[i], m_reflections[i], viewProj);
+        }
+        drawGroup(drawnUpTo, std::numeric_limits<i64>::max());
+    }
 
     // Bloom comes before the grid, so editor lines don't glow.
     if (world.lighting2D && world.bloomStrength > 0.0f) {

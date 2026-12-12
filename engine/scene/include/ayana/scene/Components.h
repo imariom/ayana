@@ -132,6 +132,31 @@ struct Light2D {
     float shadowStrength = 1.0f;
 };
 
+// A 2D water surface (D-143): its rectangle shows what's above its top edge, mirrored, moved by ripples, tinted and
+// fading with depth. Put it on the water's sprite or an empty object; the rectangle scales with the object.
+AYANA_COMPONENT(DisplayName = "Water 2D", Category = "Rendering", Icon = "waves")
+struct Water2D {
+    bool enabled = true;
+    AYANA_FIELD(Step = 0.05, Tooltip = "Width x depth, world units; the top edge is the waterline")
+    math::vec2 size{4.0f, 1.5f};
+    AYANA_FIELD(Step = 0.05)
+    math::vec2 offset{};
+    AYANA_FIELD(Color, Tooltip = "Multiplies the reflection; alpha is its opacity")
+    math::vec4 tint{0.55f, 0.75f, 0.95f, 1.0f};
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How clear the reflection is at the waterline")
+    float strength = 0.6f;
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "How quickly the reflection thins with depth, per world unit (0: not at all)")
+    float fade = 0.4f;
+    AYANA_FIELD(DisplayName = "Ripple Size", Min = 0, Step = 0.005, Tooltip = "World units of sideways movement")
+    float rippleAmplitude = 0.03f;
+    AYANA_FIELD(DisplayName = "Ripple Length", Min = 0.01, Step = 0.05, Tooltip = "World units between ripples")
+    float rippleWavelength = 0.4f;
+    AYANA_FIELD(DisplayName = "Ripple Speed", Step = 0.05, Tooltip = "Ripples per second")
+    float rippleSpeed = 0.5f;
+    AYANA_FIELD(Tooltip = "Drawn over sprites with this order or lower, under the rest")
+    i32 order = 0;
+};
+
 AYANA_ENUM()
 enum class ShadowShape2D : u8 { Box, Circle, Capsule, Polygon };
 

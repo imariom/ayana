@@ -485,6 +485,16 @@ void InspectorPanel::addComponentMenu(EditorContext& ctx, scene::EntityId id) {
                 const math::vec2 h = caster.size * 0.5f; // a polygon starts as the same rectangle (5.5)
                 caster.points = {{-h.x, -h.y}, {h.x, -h.y}, {h.x, h.y}, {-h.x, h.y}};
             }
+            if (added->id == reflect::typeId<scene::Water2D>()) { // D-143: on a water sprite, its frame
+                auto& water = *static_cast<scene::Water2D*>(c);
+                if (const scene::SpriteRenderer* sr = ctx.scene->get<scene::SpriteRenderer>(o); sr && ctx.textures)
+                    if (const render::CachedTexture* t = ctx.textures->get(sr->texture); t && !t->failed) {
+                        const float ppu = std::max(1.0f, sr->pixelsPerUnit);
+                        water.size = {static_cast<float>(t->width) / static_cast<float>(std::max(1, sr->columns)) / ppu,
+                                      static_cast<float>(t->height) / static_cast<float>(std::max(1, sr->rows)) / ppu};
+                        water.order = sr->order; // over the sprite itself
+                    }
+            }
         }
         m_expanded[added->id] = true;
         ctx.commands->markEdit();
