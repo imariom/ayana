@@ -30,6 +30,8 @@ add_executable(ayana-editor
     app/CSharpScripts.cpp
     app/CppModules.cpp
     app/Debugging.cpp
+    app/checks/Checks.cpp
+    app/checks/LayoutChecks.cpp
     app/ProjectManifest.cpp
     app/ScriptTemplates.cpp
     app/Layouts.cpp

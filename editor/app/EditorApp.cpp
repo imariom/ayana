@@ -140,13 +140,17 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
     // user's recent projects).
     const bool scripted = std::any_of(argv + 1, argv + argc,
                                       [](const char* arg) { return std::string_view(arg).starts_with("--debug-"); });
+    for (int i = 1; i < argc && o.checkName.empty(); ++i)
+        if (const std::string_view arg = argv[i]; arg.starts_with("--debug-")) o.checkName = arg.substr(8);
     if (!o.screenshotPath.empty() || scripted) o.defaultLayout = true;
     return o;
 }
 
 // --- Lifecycle -------------------------------------------------------------------------
 
-EditorApp::EditorApp(EditorOptions options) : m_options(std::move(options)), m_scene(scene::Scene::makeDefault()) {}
+EditorApp::EditorApp(EditorOptions options) : m_options(std::move(options)), m_scene(scene::Scene::makeDefault()) {
+    if (!m_options.checkName.empty()) m_checks.begin(m_options.checkName);
+}
 
 EditorApp::~EditorApp() {
     m_commands.purgeStaging([this](const std::string& p) { return m_platform && m_platform->moveToTrash(p); });
@@ -504,6 +508,7 @@ int EditorApp::run() {
     }
     saveSettings();
     m_recovery.close(true);
+    if (m_checks.finish() > 0) exitCode = 1; // a scripted check failed, or something logged an error (D-153)
     return exitCode;
 }
 

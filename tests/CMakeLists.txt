@@ -102,6 +102,19 @@ if(TARGET ayana-editor)
     set_tests_properties(editor_recovery PROPERTIES LABELS gpu TIMEOUT 400)
 endif()
 
+# Scripted editor checks (D-153): `ayana-editor --debug-<name>` on a copy of a project. A check fails when one of its
+# observations doesn't hold or anything logs an error. GPU: CI runs them on Linux under Xvfb (lavapipe).
+function(ayana_editor_check name project)
+    if(NOT TARGET ayana-editor)
+        return()
+    endif()
+    add_test(NAME editor_check_${name}
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/editor/run_check.py
+                $<TARGET_FILE:ayana-editor> ${project} ${name} ${ARGN})
+    set_tests_properties(editor_check_${name} PROPERTIES LABELS "gpu;editor" TIMEOUT 300)
+endfunction()
+ayana_editor_check(layouts ${PROJECT_SOURCE_DIR}/samples/Sandbox)
+
 # GPU integration tests (real device, pixel checks). Label "gpu": CI skips them.
 if(TARGET ayana_render)
     add_executable(ayana_gpu_tests gpu/main.cpp gpu/test_render2d_gpu.cpp gpu/test_large_views_gpu.cpp gpu/test_water2d_gpu.cpp)

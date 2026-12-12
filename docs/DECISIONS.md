@@ -3181,3 +3181,21 @@ The website wants clean editor screenshots, and the status bar always drew the e
 * **For screenshots**, pass `--pref status_stats=0` (and `--pref git_status=0`). Like every `--pref`, it isn't
   saved.
 * Not a status-bar right-click menu: one more toggle beside the existing ones is enough for now.
+
+## D-153 Editor checks that pass or fail (2026-12-12, polish 6.3)
+
+The scripted editor runs (`ayana-editor --debug-…`) only logged what they saw, so a broken result passed unnoticed.
+
+* **`check(condition, what)`** records each observation (`editor/app/checks/Checks.h`). The run fails when a
+  check doesn't hold **or when anything logs an error**: the editor lists the failures and exits with code 1.
+  * A script that provokes an error on purpose (a broken script, a damaged file) declares it first with
+    `expectErrors(n)`.
+  * A converted script calls `endCheck()` on its last step, so it quits by itself: no `--frames` needed.
+* **One file per area** in `editor/app/checks/` (`LayoutChecks.cpp` first). `EditorApp.cpp` keeps the option
+  parsing.
+* **ctest:** `ayana_editor_check(<name> <project> [args])` in `tests/CMakeLists.txt` runs
+  `tests/editor/run_check.py`, which copies the project to a temporary folder first, because checks save files.
+  The tests are labelled `gpu` and `editor`, so Linux CI runs them under Xvfb.
+* Scripts must not depend on the real mouse. Fullscreen Panel takes the panel under the pointer before the
+  focused one, so `--debug-layouts` moves the pointer to the Console it focuses.
+* The checks are converted area by area. Until a check is converted, it still only logs.

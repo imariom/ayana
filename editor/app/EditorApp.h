@@ -26,6 +26,7 @@
 #include "Layouts.h"
 #include "Preferences.h"
 #include "Recovery.h"
+#include "checks/Checks.h"
 
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scripting/NativeModule.h>
@@ -112,6 +113,7 @@ struct EditorOptions {
     bool debugPalette = false;           // --debug-palette: searches, runs a command, stays open (screenshots)
     bool debugPrefab = false;            // --debug-prefab: apply, revert, create, instantiate (use a project copy)
     bool debugSceneIo = false;           // --debug-scene-io: edit, save to a temp file, reopen, compare
+    std::string checkName;               // the first --debug-* flag without "--debug-": a scripted check (D-153)
     bool debugLayouts = false;           // --debug-layouts: panel toggles, presets, save / load a layout
     int preferencesPage = -1;            // --preferences <page 0..9>: open Preferences (screenshots)
     std::vector<std::string> prefs;      // --pref key=value: override one preference (repeatable)
@@ -295,6 +297,10 @@ private:
     void drawRecoveryDialog();
     void debugRecovery(u64 frame);
     Recovery m_recovery;
+    // Scripted checks (D-153): observations that pass or fail, and errors logged during the run.
+    CheckRun m_checks;
+    bool check(bool ok, std::string_view what) { return m_checks.check(ok, what); }
+    void endCheck() { m_running = false; } // the script is done: quit after this frame
     std::vector<Recovery::Found> m_foundCopies; // from sessions that didn't close properly
     std::string m_recoveryText;                 // what the copy holds
     bool m_recoveryFailed = false;

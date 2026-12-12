@@ -615,61 +615,6 @@ void EditorApp::showPanel(const std::string& id) {
     m_focusFrames = 2;
 }
 
-void EditorApp::debugLayouts(u64 frame) {
-    auto sceneWidth = [] {
-        const ImGuiWindow* w = ImGui::FindWindowByName("###Scene");
-        return w ? std::to_string(static_cast<int>(w->Size.x)) + " x " + std::to_string(static_cast<int>(w->Size.y)) : "?";
-    };
-    auto openPanels = [this] {
-        std::string s;
-        for (auto& p : m_panels)
-            if (p->open) s += std::string(s.empty() ? "" : ",") + p->id();
-        return s;
-    };
-    switch (frame) {
-    case 10: log::info("layouts: '{}' scene {} open [{}]", m_currentLayout, sceneWidth(), openPanels()); break;
-    case 11: togglePanelArea(0); togglePanelArea(1); break;
-    case 14:
-        log::info("layouts: left+bottom hidden -> scene {}, left visible {}, bottom visible {}, open [{}]", sceneWidth(),
-                  panelAreaVisible(0), panelAreaVisible(1), openPanels());
-        break;
-    case 15: togglePanelArea(0); break;
-    case 18: log::info("layouts: left shown again -> scene {}, open [{}]", sceneWidth(), openPanels()); break;
-    case 19: saveCurrentLayoutAs("Debug Test"); break;
-    case 20: requestLayout("2D"); break;
-    case 24: log::info("layouts: '{}' -> scene {}, open [{}]", m_currentLayout, sceneWidth(), openPanels()); break;
-    case 25: requestLayout("Debug Test"); break;
-    case 29:
-        log::info("layouts: reloaded '{}' -> scene {}, open [{}] (bottom panels stay closed), bottom visible {}",
-                  m_currentLayout, sceneWidth(), openPanels(), panelAreaVisible(1));
-        togglePanelArea(1);
-        break;
-    case 31:
-        log::info("layouts: bottom toggled on -> open [{}]", openPanels());
-        m_layoutStore.remove("Debug Test");
-        requestLayout("Default");
-        break;
-    case 35: log::info("layouts: '{}' -> scene {}", m_currentLayout, sceneWidth()); break;
-    case 36: toggleFocusMode(); break;
-    case 39: log::info("layouts: focus mode -> scene {}, open [{}]", sceneWidth(), openPanels()); break;
-    case 40: toggleFocusMode(); break;
-    case 43:
-        log::info("layouts: focus mode off -> scene {}, open [{}]", sceneWidth(), openPanels());
-        ImGui::SetWindowFocus("###Console");
-        break;
-    case 44: toggleFullscreenPanel(); break;
-    case 48: {
-        const ImGuiWindow* w = ImGui::FindWindowByName("###Console");
-        log::info("layouts: fullscreen '{}' -> console {}, open [{}]", m_fullscreenPanel,
-                  w ? std::format("{:.0f} x {:.0f}", w->Size.x, w->Size.y) : "?", openPanels());
-        toggleFullscreenPanel();
-        break;
-    }
-    case 52: log::info("layouts: fullscreen off -> '{}' scene {}, open [{}]", m_currentLayout, sceneWidth(), openPanels()); break;
-    default: break;
-    }
-}
-
 void EditorApp::drawLayoutDialogs() {
     const ThemeMetrics& m = metrics();
     if (m_openSaveLayout) {
