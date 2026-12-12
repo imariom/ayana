@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <format>
 #include <fstream>
 #include <sstream>
@@ -40,6 +41,12 @@ std::optional<Project> openProject(const std::filesystem::path& dir) {
         if (key == "name") project.name = value;
         else if (key == "start_scene") project.startScene = value;
         else if (key == "engine_version") project.engineVersion = value;
+        else if (key == "gravity") {
+            float x = 0.0f, y = 0.0f;
+            std::istringstream in(value);
+            if (in >> x >> y && std::isfinite(x) && std::isfinite(y)) project.gravity = {x, y};
+            else log::warn("project.ayana: gravity '{}' isn't two numbers; using (0, -20)", value);
+        }
         else if (key.starts_with("layer.") || key.starts_with("collides.")) {
             const bool name = key[0] == 'l';
             int index = -1;
@@ -89,6 +96,8 @@ bool saveProject(const Project& project) {
         for (usize i = 0; i < project.targets.size(); ++i) f << (i ? ", " : "") << project.targets[i];
         f << '\n';
     }
+    if (project.gravity.x != 0.0f || project.gravity.y != -20.0f)
+        f << "gravity = " << project.gravity.x << ' ' << project.gravity.y << '\n';
     for (usize i = 0; i < 16; ++i)
         if (!project.layerNames[i].empty() && (i > 0 || project.layerNames[i] != "Default"))
             f << "layer." << i << " = " << project.layerNames[i] << '\n';

@@ -284,6 +284,14 @@ std::vector<EntityId> physics_overlap_box(Context& ctx, math::vec3 center, math:
                                           std::optional<EntityId> ignore = std::nullopt, i32 layers = -1,
                                           bool triggers = false);
 
+/// The gravity of 2D physics in world units per second squared, (0, -20, 0) unless Project Settings says otherwise.
+AYANA_FUNCTION(Group = physics, Name = gravity)
+math::vec3 physics_gravity(Context& ctx);
+
+/// Changes gravity until Play stops (or the game restarts): a gravity switch, a level underwater.
+AYANA_FUNCTION(Group = physics, Name = set_gravity)
+void physics_set_gravity(Context& ctx, math::vec3 gravity);
+
 /// The `layers` value of the raycast and overlap queries for one collision layer, by its name in Project Settings.
 /// Add them together for several. An error if there's no layer by that name.
 AYANA_FUNCTION(Group = physics, Name = layer)

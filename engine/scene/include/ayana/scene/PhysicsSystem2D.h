@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ayana/assets/Project.h"
 #include "ayana/physics/World2D.h"
 #include "ayana/scene/Scene.h"
 
@@ -17,6 +18,10 @@ struct PhysicsSettings2D {
     math::vec2 gravity{0.0f, -20.0f};
     physics::LayerMasks layers = physics::allLayersCollide();
     std::array<std::string, physics::kLayerCount> layerNames{"Default"};
+
+    static PhysicsSettings2D from(const assets::Project& project) {
+        return {project.gravity, project.layerMasks, project.layerNames};
+    }
 };
 
 // Runs 2D physics for a scene: start() builds a physics world from the
@@ -28,6 +33,8 @@ public:
     void start(Scene& scene, const PhysicsSettings2D& settings = {});
     void start(Scene& scene, math::vec2 gravity, const physics::LayerMasks& layers = physics::allLayersCollide());
     const PhysicsSettings2D& settings() const { return m_settings; }
+    // Changes gravity while running and wakes every body, so resting ones feel it too.
+    void setGravity(math::vec2 gravity);
     // The bit of the layer called `name` (case-sensitive), or 0.
     u16 layerBit(std::string_view name) const;
     void stop(Scene& scene);

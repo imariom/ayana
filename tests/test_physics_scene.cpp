@@ -199,3 +199,30 @@ TEST_CASE("objects moved in the editor during Play move their bodies") {
     CHECK(at(s, crate).x == doctest::Approx(-3.0f));
     CHECK(p.raycast({0.0f, 0.0f}, {20.0f, 0.0f})->point.x == doctest::Approx(9.5f));
 }
+
+TEST_CASE("gravity comes from the project, and scripts can change it (F9)") {
+    assets::Project project;
+    project.gravity = {0.0f, -5.0f};
+    project.layerNames[3] = "Water";
+    const PhysicsSettings2D settings = PhysicsSettings2D::from(project);
+    CHECK(settings.gravity == math::vec2{0.0f, -5.0f});
+    CHECK(settings.layerNames[3] == "Water");
+
+    Scene s;
+    boxAt(s, "Ground", {0.0f, -0.5f}, {20.0f, 1.0f});
+    const EntityId box = boxAt(s, "Box", {0.0f, 0.5f}, {1.0f, 1.0f});
+    s.set<RigidBody2D>(box);
+    PhysicsSystem2D p;
+    p.start(s, settings);
+    CHECK(p.world()->gravity() == math::vec2{0.0f, -5.0f});
+    run(p, s, 240); // resting, asleep
+
+    scripting::ScriptSystem lua;
+    lua.init(s, &p, nullptr, {});
+    CHECK(lua.execute("physics.gravity().y").text == "-5");
+    REQUIRE(lua.execute("physics.set_gravity(vec(0, 10, 0))").ok);
+    run(p, s, 30);
+    CHECK(at(s, box).y > 1.5f); // the resting box woke and fell upward
+    CHECK_FALSE(lua.execute("physics.set_gravity(vec(0, 1/0, 0))").ok);
+    CHECK(p.world()->gravity() == math::vec2{0.0f, 10.0f});
+}

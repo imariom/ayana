@@ -2630,3 +2630,17 @@ editor limits what they cost.
   own moves don't count.
 * **Moving a body wakes it** (F5). Box2D doesn't wake a teleported body, so a respawned player who had stood still
   stayed in the air.
+
+## D-132 Gravity is a project setting (2026-12-12, polish 4.3)
+
+* **Finding F9** in [milestones/physics-design.md](milestones/physics-design.md): gravity was (0, -20) in the code,
+  in four places.
+* **Saved in project.ayana** as `gravity = x y`, written only when it isn't the default, so existing projects and
+  their files don't change. A value that isn't two numbers logs a warning and falls back to (0, -20).
+* **One settings struct:** `scene::PhysicsSettings2D::from(project)` gives the editor, the player and the headless
+  player the same gravity, collision layers and layer names, so they can't drift apart again.
+* **Project Settings > Physics** has X and Y fields and a Default button. Like every project setting, a change is
+  one undo step (D-052). During Play it applies at once, and so does undoing it.
+* **Scripts:** `physics.gravity()` and `physics.set_gravity(v)`, as functions because the binding generator's
+  properties belong to entities. A change lasts until Play stops or the game restarts. Changing gravity wakes every
+  body, or resting ones wouldn't feel it.

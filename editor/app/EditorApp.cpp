@@ -307,6 +307,7 @@ bool EditorApp::init() {
             *m_project = std::move(*p);
             m_ctx.projectName = m_project->name;
             updateWindowTitle();
+            if (m_ctx.playing) m_physics.setGravity(m_project->gravity);
         }
     };
     m_reloadSubscription = m_bus.subscribe<ScriptReloadEvent>([this](const ScriptReloadEvent& e) {
@@ -1123,7 +1124,7 @@ void EditorApp::play(bool runScripts) {
     m_sceneBeforePlay = m_scene; // the scene is plain data: a copy is the snapshot
     m_scene.resetParticles();    // the edit-mode preview doesn't carry into the game
     m_ctx.liveEdits.clear();
-    m_physics.start(m_scene, {0.0f, -20.0f}, m_project ? m_project->layerMasks : physics::allLayersCollide());
+    m_physics.start(m_scene, m_project ? scene::PhysicsSettings2D::from(*m_project) : scene::PhysicsSettings2D{});
     m_ctx.simulating = !runScripts;
     // Show the game: bring the Game tab forward (Stop brings the Scene tab back).
     if (m_gamePanel && m_gamePanel->open && !m_options.debugPlay && !m_options.debugEdit) {

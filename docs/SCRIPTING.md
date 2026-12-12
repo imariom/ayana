@@ -309,6 +309,9 @@ end
 * `layers` (all of them by default) picks the collision layers a query looks at, whatever those layers collide
   with: `physics.layer("Ground")` for one, added together for several:
   `physics.raycast(a, b, self, physics.layer("Ground") + physics.layer("Platforms"))`.
+* `physics.gravity()` and `physics.set_gravity(v)`: gravity in world units per second squared, (0, -20) unless
+  **File > Project Settings > Physics** says otherwise (D-132). A change lasts until Play stops or the game
+  restarts, and wakes resting objects so they feel it.
 * `game.view_size()`: the game camera's visible area in world units (vector width, height); use it to pin
   HUD objects to the screen edges. `game.state`: a table every script shares (score, flags).
   `game.restart()`: reloads the scene as it was when Play started (the player: the start scene).

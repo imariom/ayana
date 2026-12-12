@@ -326,6 +326,14 @@ void PhysicsSystem2D::writePoses(Scene& scene) {
     }
 }
 
+void PhysicsSystem2D::setGravity(vec2 gravity) {
+    if (!m_world || !finite(gravity)) return;
+    m_world->setGravity(gravity);
+    m_settings.gravity = gravity;
+    for (const auto& [id, bodies] : m_bodies)
+        for (const physics::BodyId b : bodies) m_world->wake(b);
+}
+
 u16 PhysicsSystem2D::layerBit(std::string_view name) const {
     for (usize i = 0; i < m_settings.layerNames.size(); ++i)
         if (!name.empty() && m_settings.layerNames[i] == name) return static_cast<u16>(1u << i);

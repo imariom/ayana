@@ -500,6 +500,17 @@ std::vector<EntityId> physics_overlap_box(Context& ctx, math::vec3 center, math:
                                    ignored(ignore));
 }
 
+math::vec3 physics_gravity(Context& ctx) {
+    if (!ctx.physics || !ctx.physics->running()) return {0.0f, -20.0f, 0.0f};
+    const math::vec2 g = ctx.physics->world()->gravity();
+    return {g.x, g.y, 0.0f};
+}
+
+void physics_set_gravity(Context& ctx, math::vec3 gravity) {
+    if (!finite(ctx, "physics.set_gravity", gravity)) return;
+    if (ctx.physics && ctx.physics->running()) ctx.physics->setGravity({gravity.x, gravity.y});
+}
+
 i32 physics_layer(Context& ctx, std::string_view name) {
     if (!ctx.physics || !ctx.physics->running()) return 0;
     const u16 bit = ctx.physics->layerBit(name);

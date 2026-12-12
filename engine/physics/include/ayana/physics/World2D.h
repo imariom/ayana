@@ -128,6 +128,7 @@ public:
     BodyType type(BodyId body) const;
     u64 userData(BodyId body) const;
     bool isValid(BodyId body) const;
+    void wake(BodyId body); // no effect on static bodies
 
     std::optional<RayHit> raycast(math::vec2 from, math::vec2 to, const QueryFilter& filter = {}) const;
     // Bodies with a shape overlapping the circle / box (each body once, in no particular order).

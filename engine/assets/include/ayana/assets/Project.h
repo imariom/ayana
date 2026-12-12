@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ayana/core/Types.h"
+#include "ayana/math/Math.h"
 
 #include <array>
 #include <filesystem>
@@ -28,6 +29,7 @@ struct Project {
     }();
     bool layersCollide(int a, int b) const { return (layerMasks[static_cast<usize>(a)] >> b) & 1u; }
     void setLayersCollide(int a, int b, bool collide);
+    math::vec2 gravity{0.0f, -20.0f}; // 2D physics, world units per second squared (D-132)
     std::filesystem::path root;
 
     std::filesystem::path assetsDir() const { return root / "Assets"; }

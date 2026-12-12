@@ -218,7 +218,7 @@ int runHeadless(const HeadlessOptions& options) {
     bool restart = false;
     int restarts = 0;
     auto start = [&] {
-        physics.start(scene, {0.0f, -20.0f}, project->layerMasks);
+        physics.start(scene, scene::PhysicsSettings2D::from(*project));
         scripts.init(scene, &physics, &input, loader, nullptr); // no audio
         csharp.attach(scripts);
         cpp.attach(scripts);

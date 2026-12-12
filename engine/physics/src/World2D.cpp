@@ -260,6 +260,9 @@ BodyType World2D::type(BodyId body) const {
 u64 World2D::userData(BodyId body) const {
     return static_cast<u64>(reinterpret_cast<uintptr_t>(b2Body_GetUserData(unpack(body))));
 }
+void World2D::wake(BodyId body) {
+    if (isValid(body) && b2Body_GetType(unpack(body)) != b2_staticBody) b2Body_SetAwake(unpack(body), true);
+}
 bool World2D::isValid(BodyId body) const { return body.valid() && b2Body_IsValid(unpack(body)); }
 
 std::optional<RayHit> World2D::raycast(math::vec2 from, math::vec2 to, const QueryFilter& filter) const {
