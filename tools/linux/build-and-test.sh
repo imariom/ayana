@@ -8,7 +8,8 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 docker build -q -t ayana-linux tools/linux >/dev/null
 SANITIZE="${AYANA_SANITIZE:-0}"
-docker run --rm -v "$PWD":/src -e CPM_SOURCE_CACHE=/src/.cache/cpm-linux -e SANITIZE="$SANITIZE" ayana-linux bash -c '
+JOBS="${AYANA_JOBS:-4}" # fewer for a Docker VM with little memory
+docker run --rm -v "$PWD":/src -e CPM_SOURCE_CACHE=/src/.cache/cpm-linux -e SANITIZE="$SANITIZE" -e JOBS="$JOBS" ayana-linux bash -c '
   set -euo pipefail
   dir=build/linux-docker; flags=""
   if [ "$SANITIZE" = 1 ]; then
@@ -18,7 +19,7 @@ docker run --rm -v "$PWD":/src -e CPM_SOURCE_CACHE=/src/.cache/cpm-linux -e SANI
     ulimit -s unlimited # sanitizer stack frames are larger (D-149)
   fi
   cmake -S . -B $dir -G Ninja -DCMAKE_BUILD_TYPE=Debug -DAYANA_WARNINGS_AS_ERRORS=ON $flags
-  cmake --build $dir -j 4
+  cmake --build $dir -j "$JOBS"
   # GPU tests on lavapipe; editor / player smoke tests on a virtual display.
   xvfb-run -a -s "-screen 0 1920x1080x24" ctest --test-dir $dir --output-on-failure '"$*"'
 '
