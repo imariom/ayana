@@ -56,9 +56,36 @@ entity e650e37a11600ef978d3a6c12430505d {
     frameCount 4
     fps 3
     color (1 1 1 1)
-    order -19
+    order -18
     flipX false
     pixelsPerUnit 16
+  }
+}
+
+entity 76d5904b8ea944f664cbc07e6b501de1 {
+  EntityInfo {
+    name "Pond"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (30.5 8.5 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Water2D {
+    enabled true
+    shape Ellipse
+    size (5.2 3.2)
+    tint (0.55 0.72 0.95 1)
+    strength 0.6
+    fade 0.18
+    rippleAmplitude 0.035
+    rippleWavelength 0.45
+    rippleSpeed 0.4
+    order -19
+    reflectFromOrder -4
   }
 }
 
@@ -227,6 +254,10 @@ entity d8afe3ebe3af8bc1effac68e14e8b4f6 {
     density 1
     sensor false
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+  }
 }
 
 entity eb923cebabe952e812b522e2a752263a {
@@ -366,6 +397,10 @@ entity 28f85dbc3acf225caa7c1e7e3ff89c82 {
     restitution 0
     density 1
     sensor false
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
   }
 }
 
@@ -507,6 +542,10 @@ entity 1b6f438be5645d1222a745df33f6082b {
     density 1
     sensor false
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+  }
 }
 
 entity 4ca9b6079199d74e0303108343b0358e {
@@ -646,6 +685,10 @@ entity 258dd2654d7941f621dd3f0abbea95f0 {
     restitution 0
     density 1
     sensor false
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
   }
 }
 
@@ -893,6 +936,9 @@ entity 4f7accd99d4bd0b9f6dbf936c7de6194 {
     radius 7
     falloff 2
     color (1 0.66 0.34)
+    shadows true
+    softness 0.45
+    shadowStrength 1
   }
 }
 
@@ -1074,6 +1120,9 @@ entity 8dc5db8bf49f8abcf3e54c4e87fda02b {
     radius 4.6
     falloff 2
     color (1 0.66 0.34)
+    shadows true
+    softness 0.45
+    shadowStrength 1
   }
 }
 
@@ -1255,6 +1304,9 @@ entity 6e19de8291031608669d262aafcd5425 {
     radius 4.6
     falloff 2
     color (1 0.66 0.34)
+    shadows true
+    softness 0.45
+    shadowStrength 1
   }
 }
 
@@ -1436,6 +1488,9 @@ entity 01f4ab2809906d34e65586a90c8db508 {
     radius 4.6
     falloff 2
     color (1 0.66 0.34)
+    shadows true
+    softness 0.45
+    shadowStrength 1
   }
 }
 
@@ -1617,6 +1672,9 @@ entity 5f85dc98a13214fd5c311557cc6c7762 {
     radius 4.6
     falloff 2
     color (1 0.66 0.34)
+    shadows true
+    softness 0.45
+    shadowStrength 1
   }
 }
 
@@ -1798,6 +1856,9 @@ entity 0973cdbb18548456e9945478f9630725 {
     radius 4.6
     falloff 2
     color (1 0.66 0.34)
+    shadows true
+    softness 0.45
+    shadowStrength 1
   }
 }
 
@@ -1979,6 +2040,9 @@ entity ef647fde1efeec61f7bef9a9c21191bc {
     radius 4.6
     falloff 2
     color (1 0.66 0.34)
+    shadows true
+    softness 0.45
+    shadowStrength 1
   }
 }
 
@@ -2083,6 +2147,9 @@ entity 815f61a5b0bcd0f7bb15eb4c79190835 {
     radius 3.8
     falloff 2
     color (1 0.74 0.42)
+    shadows true
+    softness 0.45
+    shadowStrength 1
   }
 }
 
@@ -2187,6 +2254,9 @@ entity 88cbc2440c2d05c4f4d3d5b97862f89e {
     radius 3.8
     falloff 2
     color (1 0.74 0.42)
+    shadows true
+    softness 0.45
+    shadowStrength 1
   }
 }
 
@@ -2291,6 +2361,9 @@ entity dd0a8880f8ca2d491d2de76236601ca0 {
     radius 3.8
     falloff 2
     color (1 0.74 0.42)
+    shadows true
+    softness 0.45
+    shadowStrength 1
   }
 }
 
@@ -2395,6 +2468,9 @@ entity 6f84e937ca72e5157888cc7d68e85153 {
     radius 3.8
     falloff 2
     color (1 0.74 0.42)
+    shadows true
+    softness 0.45
+    shadowStrength 1
   }
 }
 
@@ -2437,6 +2513,10 @@ entity 85325fb3ebdf6581d0712015e90061cd {
     density 1
     sensor false
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+  }
 }
 
 entity 5e563df0c0d0da25f377240fe40599dc {
@@ -2477,6 +2557,10 @@ entity 5e563df0c0d0da25f377240fe40599dc {
     restitution 0
     density 1
     sensor false
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
   }
 }
 
@@ -2519,6 +2603,10 @@ entity cd1f613dbe8abbf945e69bd2cf96a2f6 {
     density 1
     sensor false
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+  }
 }
 
 entity ac14ba362fa239bdb97ec0873fab90a9 {
@@ -2559,6 +2647,10 @@ entity ac14ba362fa239bdb97ec0873fab90a9 {
     restitution 0
     density 1
     sensor false
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
   }
 }
 
@@ -2601,6 +2693,10 @@ entity b1a1e0e492735c3d629254c3c42ea9f1 {
     density 1
     sensor false
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+  }
 }
 
 entity fd464f0803cea6a1a0f2bdc19c6843d2 {
@@ -2641,6 +2737,10 @@ entity fd464f0803cea6a1a0f2bdc19c6843d2 {
     restitution 0
     density 1
     sensor false
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
   }
 }
 
@@ -2683,6 +2783,10 @@ entity d6bc9018ce92687b13f7cac4ab731694 {
     density 1
     sensor false
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+  }
 }
 
 entity 44452045e0440307f40dae0d6ac751b3 {
@@ -2723,6 +2827,10 @@ entity 44452045e0440307f40dae0d6ac751b3 {
     restitution 0
     density 1
     sensor false
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
   }
 }
 
@@ -2765,6 +2873,10 @@ entity cc5fae0ab6e9617996a782e627e6a7e3 {
     density 1
     sensor false
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+  }
 }
 
 entity d0330f3ef65c53bf9e187039067ee4db {
@@ -2805,6 +2917,10 @@ entity d0330f3ef65c53bf9e187039067ee4db {
     restitution 0
     density 1
     sensor false
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
   }
 }
 
@@ -2847,6 +2963,10 @@ entity 7776334ed647357132e270011085fe4e {
     density 1
     sensor false
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+  }
 }
 
 entity a14212d268046c68de87d9e29ef7bc23 {
@@ -2887,6 +3007,10 @@ entity a14212d268046c68de87d9e29ef7bc23 {
     restitution 0
     density 1
     sensor false
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
   }
 }
 
@@ -2929,6 +3053,10 @@ entity b413002a3d37e01fe5414a26fc3fb012 {
     density 1
     sensor false
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+  }
 }
 
 entity e40ed56f98230097bcf1e3dfc0a9d32a {
@@ -2969,6 +3097,10 @@ entity e40ed56f98230097bcf1e3dfc0a9d32a {
     restitution 0
     density 1
     sensor false
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
   }
 }
 
@@ -3011,6 +3143,10 @@ entity 29326221f432dcb20bc2c0b199fe193f {
     density 1
     sensor false
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+  }
 }
 
 entity 269711f2d32fcc1c48a73ceff0aa787e {
@@ -3051,6 +3187,10 @@ entity 269711f2d32fcc1c48a73ceff0aa787e {
     restitution 0
     density 1
     sensor false
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
   }
 }
 
@@ -3093,6 +3233,10 @@ entity 23287c29f66f4b3f7a0e02c7ece9461f {
     density 1
     sensor false
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+  }
 }
 
 entity 132694980a064a1f69f20af2b7e5108d {
@@ -3133,6 +3277,10 @@ entity 132694980a064a1f69f20af2b7e5108d {
     restitution 0
     density 1
     sensor false
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
   }
 }
 
@@ -3175,6 +3323,10 @@ entity 9e64a88fa5aef89ef6e2b13ac4b14169 {
     density 1
     sensor false
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+  }
 }
 
 entity 9b7501554dde4f7d0edee8ca9ab2bb33 {
@@ -3215,6 +3367,10 @@ entity 9b7501554dde4f7d0edee8ca9ab2bb33 {
     restitution 0
     density 1
     sensor false
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
   }
 }
 
@@ -3257,6 +3413,10 @@ entity 63c368ed81501706d0d5838ff78b67b6 {
     density 1
     sensor false
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+  }
 }
 
 entity de6529846dc52b9287f26db438b24f24 {
@@ -3297,6 +3457,10 @@ entity de6529846dc52b9287f26db438b24f24 {
     restitution 0
     density 1
     sensor false
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
   }
 }
 
@@ -3339,6 +3503,10 @@ entity 8845b03e701a0c20a24d2ee5863a3e3c {
     density 1
     sensor false
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+  }
 }
 
 entity 6c6cd3d239e076151a816076adc6c41b {
@@ -3379,6 +3547,10 @@ entity 6c6cd3d239e076151a816076adc6c41b {
     restitution 0
     density 1
     sensor false
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
   }
 }
 
@@ -3421,6 +3593,10 @@ entity 165eaa1dd92651a438163ac75121148c {
     density 1
     sensor false
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+  }
 }
 
 entity fc2ffbaf57b19f3233e85487d5335c7a {
@@ -3461,6 +3637,10 @@ entity fc2ffbaf57b19f3233e85487d5335c7a {
     restitution 0
     density 1
     sensor false
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
   }
 }
 
@@ -3503,6 +3683,10 @@ entity 4565af087ac8b52141f7b96e771fb1d8 {
     density 1
     sensor false
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+  }
 }
 
 entity e316772b9f2db76962cf53ba06cd9b41 {
@@ -3543,6 +3727,10 @@ entity e316772b9f2db76962cf53ba06cd9b41 {
     restitution 0
     density 1
     sensor false
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
   }
 }
 
@@ -4029,6 +4217,10 @@ entity cdc4a19e2cf760d31a667a4ce66f5255 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+  }
 }
 
 entity 08112ed3d08a880fe75c4b412c77f223 {
@@ -4088,6 +4280,10 @@ entity 08112ed3d08a880fe75c4b412c77f223 {
         properties []
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
   }
 }
 
@@ -4302,6 +4498,10 @@ entity d79771bf79dec5c8b05e977d9e03f5da {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+  }
 }
 
 entity 84f7d03545da9d6395a5ee2b9e70e2c4 {
@@ -4513,6 +4713,10 @@ entity 94212e40b70487ef4b1d316c1aa159e4 {
         properties []
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
   }
 }
 
@@ -4726,6 +4930,10 @@ entity 6bd02a1e25ea7706e7182b210a48c6c8 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+  }
 }
 
 entity 69a0654f8892c810075b044028640500 {
@@ -4937,6 +5145,10 @@ entity 603af6baff6893f8fa0120eefdcf8190 {
         properties []
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
   }
 }
 
@@ -5150,6 +5362,10 @@ entity 214ae6220a04dec27cd6ed170b33fac6 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+  }
 }
 
 entity b8b4f29da105a9d8fdd48fbff4a32b01 {
@@ -5362,6 +5578,10 @@ entity 2033e60f9d23622520b7c840eb533f1f {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+  }
 }
 
 entity baaa78f73654fa94858a255fb4a26338 {
@@ -5573,6 +5793,10 @@ entity 2127d4daaee96de90b79e1a8f1a11b2a {
         properties []
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
   }
 }
 
@@ -6056,6 +6280,13 @@ entity 920ac2d7bf72e3c9afb10c0383768336 {
     flipX false
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity 91214cd9ccc19433ae3fae2707c14600 {
@@ -6085,6 +6316,13 @@ entity 91214cd9ccc19433ae3fae2707c14600 {
     order 688
     flipX false
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
   }
 }
 
@@ -6116,6 +6354,13 @@ entity 0b7dee01ae5ce594b433731e0848f3e9 {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.27
+    offset (0 -2.05)
+  }
 }
 
 entity 3efb555de1c0b52172fbb7560db83f2f {
@@ -6145,6 +6390,13 @@ entity 3efb555de1c0b52172fbb7560db83f2f {
     order 685
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -6746,6 +6998,13 @@ entity c04368753384aa48713fc5f3fc37fdec {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity 2839c08a3ed3e4a8a50972b0174a8f39 {
@@ -6775,6 +7034,13 @@ entity 2839c08a3ed3e4a8a50972b0174a8f39 {
     order 695
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -6806,6 +7072,13 @@ entity 830335656b1a5a12c0a40caca12055be {
     flipX false
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity 39d2bc7575c5eaafbee39e7b19d1af71 {
@@ -6835,6 +7108,13 @@ entity 39d2bc7575c5eaafbee39e7b19d1af71 {
     order 695
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -6866,6 +7146,13 @@ entity 98206e46172f4ebb5644598676b6291b {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity df65ba480785021bc3e34d673da44cd6 {
@@ -6895,6 +7182,13 @@ entity df65ba480785021bc3e34d673da44cd6 {
     order 694
     flipX false
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -7256,6 +7550,13 @@ entity af3e980d793559c5bdbf186f805b9bbe {
     flipX false
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity 3fab923b1348db0e6fe95510675e5795 {
@@ -7285,6 +7586,13 @@ entity 3fab923b1348db0e6fe95510675e5795 {
     order 709
     flipX false
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.27
+    offset (0 -2.05)
   }
 }
 
@@ -7466,6 +7774,13 @@ entity 0cad2626a6ac76bd57b5c75c92247fc4 {
     flipX false
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.27
+    offset (0 -2.05)
+  }
 }
 
 entity d20d0538937d0d54144f01aef836ca9f {
@@ -7495,6 +7810,13 @@ entity d20d0538937d0d54144f01aef836ca9f {
     order 705
     flipX false
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.27
+    offset (0 -2.05)
   }
 }
 
@@ -7526,6 +7848,13 @@ entity 757a3fefa2e91e30df5aed367f82354b {
     flipX false
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity 7c7dda3ddfd4513aaccc1a0c6d5b136b {
@@ -7555,6 +7884,13 @@ entity 7c7dda3ddfd4513aaccc1a0c6d5b136b {
     order 704
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
   }
 }
 
@@ -7886,6 +8222,13 @@ entity cdae76dd908a07f458727ad99faf8966 {
     flipX false
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity 7ef3a6ab123def7a02aa5c6e594815ed {
@@ -7915,6 +8258,13 @@ entity 7ef3a6ab123def7a02aa5c6e594815ed {
     order 713
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
   }
 }
 
@@ -7946,6 +8296,13 @@ entity dc06113633027c5b3a13bcfc8498ece4 {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.27
+    offset (0 -2.05)
+  }
 }
 
 entity c40728c285529180c75c8eb8c2f478ce {
@@ -7976,6 +8333,13 @@ entity c40728c285529180c75c8eb8c2f478ce {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity 42d9334ff2a390c753b3ec2b241f202f {
@@ -8005,6 +8369,13 @@ entity 42d9334ff2a390c753b3ec2b241f202f {
     order 718
     flipX false
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.27
+    offset (0 -2.05)
   }
 }
 
@@ -8126,6 +8497,13 @@ entity 44706ed96d93eb6adadbc5c69f1ea594 {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity e50c7285356385834bd8f1243d533bee {
@@ -8156,6 +8534,13 @@ entity e50c7285356385834bd8f1243d533bee {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.27
+    offset (0 -2.05)
+  }
 }
 
 entity c4a177f88e7b27a8ea350d749816de89 {
@@ -8185,6 +8570,13 @@ entity c4a177f88e7b27a8ea350d749816de89 {
     order 717
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -8336,6 +8728,13 @@ entity 405a3e77830ab2e5212a596405dd4d97 {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity a1d2d01ac009d33fdadcff9e6979b590 {
@@ -8365,6 +8764,13 @@ entity a1d2d01ac009d33fdadcff9e6979b590 {
     order 715
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
   }
 }
 
@@ -8456,6 +8862,13 @@ entity fbbf1ed8e763f3c5e2d3d3a0190e15f4 {
     flipX false
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity ba588f483df6f844d5540a0a096731df {
@@ -8485,6 +8898,13 @@ entity ba588f483df6f844d5540a0a096731df {
     order 729
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -8516,6 +8936,13 @@ entity 7b7b37ef221cb367db8cde2f815d95d3 {
     flipX false
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity 0d27dfb96ed1ed10cf08cf4c67724cab {
@@ -8545,6 +8972,13 @@ entity 0d27dfb96ed1ed10cf08cf4c67724cab {
     order 724
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -8576,6 +9010,13 @@ entity e9dbf4674fec71b596011f77e03a75dc {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity 2f22c1cde4322702df818fdc2ff9b913 {
@@ -8605,6 +9046,13 @@ entity 2f22c1cde4322702df818fdc2ff9b913 {
     order 726
     flipX false
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -8696,6 +9144,13 @@ entity 9350d61dc024e4dfd2a27f88d26f4a27 {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity 22195fc1b2d10bcb2703d00835fc3e47 {
@@ -8726,6 +9181,13 @@ entity 22195fc1b2d10bcb2703d00835fc3e47 {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity 8a1e8dc3fdcbbe4d0a5d1bf6e7e8aa50 {
@@ -8755,6 +9217,13 @@ entity 8a1e8dc3fdcbbe4d0a5d1bf6e7e8aa50 {
     order 723
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -8876,6 +9345,13 @@ entity cec7147c525da35ad1e261a4eb5d2ec3 {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity 3a345d4123a46b04914da4ae971fa954 {
@@ -8905,6 +9381,13 @@ entity 3a345d4123a46b04914da4ae971fa954 {
     order 722
     flipX false
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.27
+    offset (0 -2.05)
   }
 }
 
@@ -8936,6 +9419,13 @@ entity 0e39ca37a750d9668782882072366a5a {
     flipX false
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.27
+    offset (0 -2.05)
+  }
 }
 
 entity d06497968f412594a02f62f3b6d6939a {
@@ -8966,6 +9456,13 @@ entity d06497968f412594a02f62f3b6d6939a {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.27
+    offset (0 -2.05)
+  }
 }
 
 entity fe93e9e0179484436bdd7ce6f179a559 {
@@ -8995,6 +9492,13 @@ entity fe93e9e0179484436bdd7ce6f179a559 {
     order 728
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -9086,6 +9590,13 @@ entity 868bc15884e8949f1b1fbb01177b46dc {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
+  }
 }
 
 entity ee4bde7d64d9be0e75e8579e9114488c {
@@ -9115,6 +9626,13 @@ entity ee4bde7d64d9be0e75e8579e9114488c {
     order 739
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -9236,6 +9754,13 @@ entity 6f3dc0f9e98dbc88f854fb750eeb740f {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity c2402691a9e46c6654ae3d47cf484338 {
@@ -9265,6 +9790,13 @@ entity c2402691a9e46c6654ae3d47cf484338 {
     order 739
     flipX false
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -9356,6 +9888,13 @@ entity ab8ce69e8afbce30743c7678ed75f0a6 {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity d6be1b3d778ce9ab769a8518c482b8ba {
@@ -9385,6 +9924,13 @@ entity d6be1b3d778ce9ab769a8518c482b8ba {
     order 736
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
   }
 }
 
@@ -9416,6 +9962,13 @@ entity be849763174d3d1e6e9c2aee0d63c44d {
     flipX false
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
+  }
 }
 
 entity 8ffac27fca3f4430fa8d676be613c358 {
@@ -9445,6 +9998,13 @@ entity 8ffac27fca3f4430fa8d676be613c358 {
     order 733
     flipX false
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -9476,6 +10036,13 @@ entity 70549f705a0b0bd0d699567f8ef65e1c {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity 67b35fadd7b05fd899b8e99122454fec {
@@ -9505,6 +10072,13 @@ entity 67b35fadd7b05fd899b8e99122454fec {
     order 737
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
   }
 }
 
@@ -9536,6 +10110,13 @@ entity 26f571aff17d5340163f9cb4f2f4baf5 {
     flipX false
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity e3c5d0bf0adbe9c088c50b354185afcf {
@@ -9565,6 +10146,13 @@ entity e3c5d0bf0adbe9c088c50b354185afcf {
     order 745
     flipX false
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -9656,6 +10244,13 @@ entity 971ba6c17fe10da4ed174822e7a22552 {
     flipX false
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity c3ffa90adbe5fc368a14add77f97d9aa {
@@ -9715,6 +10310,13 @@ entity c3ffa90adbe5fc368a14add77f97d9aa {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity 73acaea79a6cfec10ee9796f0535709a {
@@ -9773,6 +10375,13 @@ entity 73acaea79a6cfec10ee9796f0535709a {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -9894,6 +10503,13 @@ entity 988f21305ff0cf8f7d3cc15946dd402e {
     flipX false
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity 98bc058ef5b0a38de8104ef67aec3e9c {
@@ -9923,6 +10539,13 @@ entity 98bc058ef5b0a38de8104ef67aec3e9c {
     order 748
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -10043,6 +10666,13 @@ entity a7e743c68413849855e1d1ed7dce951e {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
+  }
 }
 
 entity 8c810a2044be7c5e27feb3c273f0ab11 {
@@ -10101,6 +10731,13 @@ entity 8c810a2044be7c5e27feb3c273f0ab11 {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -10251,6 +10888,13 @@ entity 2b80e09504a775a177256d445ba03e2a {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
+  }
 }
 
 entity cb13f88ccde9062945fdde3ae6bca154 {
@@ -10310,6 +10954,13 @@ entity cb13f88ccde9062945fdde3ae6bca154 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity 7406a27973751291cb409cba4a7cc768 {
@@ -10339,6 +10990,13 @@ entity 7406a27973751291cb409cba4a7cc768 {
     order 752
     flipX false
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -10430,6 +11088,13 @@ entity 61d8e90b85a8cce90701c0dc4ab6e548 {
     flipX false
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity f0fa2017c6efebf7f0e807d910f8018f {
@@ -10459,6 +11124,13 @@ entity f0fa2017c6efebf7f0e807d910f8018f {
     order 757
     flipX false
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -10490,6 +11162,13 @@ entity 29629b667179e79a434646fbb14711be {
     flipX false
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.27
+    offset (0 -2.05)
+  }
 }
 
 entity 98c6166520c3b7aee8a8b573a61f309f {
@@ -10519,6 +11198,13 @@ entity 98c6166520c3b7aee8a8b573a61f309f {
     order 763
     flipX false
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.27
+    offset (0 -2.05)
   }
 }
 
@@ -10610,6 +11296,13 @@ entity c903660e6dac929f4d04e81d098113da {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity ca1045975e6e2a761f6c874b28bd88a7 {
@@ -10668,6 +11361,13 @@ entity ca1045975e6e2a761f6c874b28bd88a7 {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -10728,6 +11428,13 @@ entity d2c804df51582dacf67562ae5fd53324 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity 5a4e0cea89fff2cd639fc9ddad8ac2c5 {
@@ -10786,6 +11493,13 @@ entity 5a4e0cea89fff2cd639fc9ddad8ac2c5 {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -10846,6 +11560,13 @@ entity aaf3dab35529c27cb8bd7fb53de92578 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.27
+    offset (0 -2.05)
+  }
 }
 
 entity 296971991575c3ab635740d4f936a348 {
@@ -10875,6 +11596,13 @@ entity 296971991575c3ab635740d4f936a348 {
     order 770
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -10995,6 +11723,13 @@ entity 3ee8c9225e51c0f6e17d218f68598733 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
+  }
 }
 
 entity 7706fb33273176beb3dc1290d45e431e {
@@ -11024,6 +11759,13 @@ entity 7706fb33273176beb3dc1290d45e431e {
     order 762
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -11144,6 +11886,13 @@ entity 08905b6ed31e26c0685ff3780eeebc63 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
+  }
 }
 
 entity cd83f8a76edbcb237db0e6deb1c6e92b {
@@ -11203,6 +11952,13 @@ entity cd83f8a76edbcb237db0e6deb1c6e92b {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
+  }
 }
 
 entity d64fac6bc7b1c07d1d3059de54c8c862 {
@@ -11232,6 +11988,13 @@ entity d64fac6bc7b1c07d1d3059de54c8c862 {
     order 774
     flipX false
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -11263,6 +12026,13 @@ entity 361b0a06e096d0d793ed99670c5e939a {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
+  }
 }
 
 entity 2b2ee99ea53b8258b687ac413889bd06 {
@@ -11293,6 +12063,13 @@ entity 2b2ee99ea53b8258b687ac413889bd06 {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity 5a883314f7ccc2156950eb5da2439606 {
@@ -11322,6 +12099,13 @@ entity 5a883314f7ccc2156950eb5da2439606 {
     order 773
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -11382,6 +12166,13 @@ entity 5e494ffd08d112b82115ebdf53b6831d {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
+  }
 }
 
 entity e576b5cf8de54b832c0979bdcfddd025 {
@@ -11440,6 +12231,13 @@ entity e576b5cf8de54b832c0979bdcfddd025 {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -11500,6 +12298,13 @@ entity bc819a34c2b93905fb285214252f1e4f {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity 2e2b31fbbd249000a10eeebc5c9e0e5d {
@@ -11529,6 +12334,13 @@ entity 2e2b31fbbd249000a10eeebc5c9e0e5d {
     order 777
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.27
+    offset (0 -2.05)
   }
 }
 
@@ -11560,6 +12372,13 @@ entity a379ad7c69593678e52aba2c233fbddc {
     flipX false
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity 7e0a1be2cc54187b79508f371065da58 {
@@ -11589,6 +12408,13 @@ entity 7e0a1be2cc54187b79508f371065da58 {
     order 775
     flipX false
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -11620,6 +12446,13 @@ entity acebcb49fccf79afd40ee6e784648367 {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity 04e07928dd278f802680a4551213b1ba {
@@ -11649,6 +12482,13 @@ entity 04e07928dd278f802680a4551213b1ba {
     order 780
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -11709,6 +12549,13 @@ entity 66d9ac72558e61896ee1f524e3e0caad {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity 1c9e3b807c12feb89f0a1a15629e2b53 {
@@ -11767,6 +12614,13 @@ entity 1c9e3b807c12feb89f0a1a15629e2b53 {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
   }
 }
 
@@ -11827,6 +12681,13 @@ entity 2993a143745fd0d95816292e260d74b7 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity 3e20b05893f4f2f240a29e2cbe9843b2 {
@@ -11856,6 +12717,13 @@ entity 3e20b05893f4f2f240a29e2cbe9843b2 {
     order 788
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -11887,6 +12755,13 @@ entity 24401720582fb43a0268acc259ea1e72 {
     flipX false
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity 883a3f551fefdeab4e943387b4558132 {
@@ -11916,6 +12791,13 @@ entity 883a3f551fefdeab4e943387b4558132 {
     order 789
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
   }
 }
 
@@ -11947,6 +12829,13 @@ entity 399b57eb4d66a85c0c8a69a3dad8c178 {
     flipX false
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity 615b0f813dd92dff482db5effaeb5126 {
@@ -11976,6 +12865,13 @@ entity 615b0f813dd92dff482db5effaeb5126 {
     order 788
     flipX false
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -12007,6 +12903,13 @@ entity f1c895c5b876b4107e2e91e5a85a2b65 {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.27
+    offset (0 -2.05)
+  }
 }
 
 entity 721d5bb9a758ed34cebc26f0d7b3e58a {
@@ -12036,6 +12939,13 @@ entity 721d5bb9a758ed34cebc26f0d7b3e58a {
     order 783
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.27
+    offset (0 -2.05)
   }
 }
 
@@ -12096,6 +13006,13 @@ entity 36c0aa2ae9ee8483988d154d5e30e7aa {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
+  }
 }
 
 entity f429bf2978a5a75e4b72dc7e2f656457 {
@@ -12154,6 +13071,13 @@ entity f429bf2978a5a75e4b72dc7e2f656457 {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -12274,6 +13198,13 @@ entity 158f8eed88a24973f662550e8ee58318 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
+  }
 }
 
 entity 90edfa15e405189cc796b73387611522 {
@@ -12332,6 +13263,13 @@ entity 90edfa15e405189cc796b73387611522 {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -12392,6 +13330,13 @@ entity 69a927209277233170829907037b48c1 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity 2359f45e0820149496fd8e36766a3bc4 {
@@ -12421,6 +13366,13 @@ entity 2359f45e0820149496fd8e36766a3bc4 {
     order 794
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -12452,6 +13404,13 @@ entity f99af53db14a477a0eceac17b2a3c51b {
     flipX false
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity afcac2bcc1ad826f56708d0bcfba9551 {
@@ -12482,6 +13441,13 @@ entity afcac2bcc1ad826f56708d0bcfba9551 {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity a1dcaf299b3113223de2cb7691769e4d {
@@ -12511,6 +13477,13 @@ entity a1dcaf299b3113223de2cb7691769e4d {
     order 798
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
   }
 }
 
@@ -12571,6 +13544,13 @@ entity 296bbc0b431e8ee009fa458d62556988 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity 3b8a39b6ed0b6102345a2d6db8ffd70d {
@@ -12630,6 +13610,13 @@ entity 3b8a39b6ed0b6102345a2d6db8ffd70d {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity 09df2536eb1464d9c5e5c4c5e995427b {
@@ -12688,6 +13675,13 @@ entity 09df2536eb1464d9c5e5c4c5e995427b {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -12837,6 +13831,13 @@ entity 53edc376da124a0350db5f13897da428 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity 996b2f2155128f57ddb2d10d6acfeee5 {
@@ -12896,6 +13897,13 @@ entity 996b2f2155128f57ddb2d10d6acfeee5 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity 47b567dcd345eb466d859e180a66f3dc {
@@ -12925,6 +13933,13 @@ entity 47b567dcd345eb466d859e180a66f3dc {
     order 803
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -12985,6 +14000,13 @@ entity 029162af7b17c449c911641a8031906a {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity e275400ff7e0d609b50303fc4da90848 {
@@ -13044,6 +14066,13 @@ entity e275400ff7e0d609b50303fc4da90848 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity bf558ebbdf78dc63dff7b10df34854d1 {
@@ -13102,6 +14131,13 @@ entity bf558ebbdf78dc63dff7b10df34854d1 {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -13311,6 +14347,13 @@ entity 834aeddada16876439a22b0d9562808e {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
+  }
 }
 
 entity 45925c13d612101fff4d27df6cbeb95c {
@@ -13369,6 +14412,13 @@ entity 45925c13d612101fff4d27df6cbeb95c {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -13429,6 +14479,13 @@ entity 7b063f0be9e382e8aeb08b107946e0bc {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity ab261435aa70db546110bd3eae033a08 {
@@ -13487,6 +14544,13 @@ entity ab261435aa70db546110bd3eae033a08 {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -13697,6 +14761,13 @@ entity 230a83dc16b29e19ca1527795ccfc2e6 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity d36fd56c7096366005358d89f0bd868c {
@@ -13755,6 +14826,13 @@ entity d36fd56c7096366005358d89f0bd868c {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -13815,6 +14893,13 @@ entity 9ad3aa9b1786b0ca3c5e0788756bf9c7 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity 1a361962847b76418f57c3e05ecc4912 {
@@ -13873,6 +14958,13 @@ entity 1a361962847b76418f57c3e05ecc4912 {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
   }
 }
 
@@ -14114,6 +15206,13 @@ entity 427761167f251464f509f4953eee6047 {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity bcb745ada0f7dbe9e707b3d2d2e1119d {
@@ -14172,6 +15271,13 @@ entity bcb745ada0f7dbe9e707b3d2d2e1119d {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
   }
 }
 
@@ -14232,6 +15338,13 @@ entity c28c57015cf247fa31460364bdb51bcd {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity c88440c05715becc00b26737d1c1d170 {
@@ -14290,6 +15403,13 @@ entity c88440c05715becc00b26737d1c1d170 {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -14560,6 +15680,13 @@ entity 58c6a72f5e03de8b0a36c7667ad5b0c4 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
+  }
 }
 
 entity fd6562d422d4356f90f9be6d2b800db7 {
@@ -14619,6 +15746,13 @@ entity fd6562d422d4356f90f9be6d2b800db7 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity d967e02ec15f03d8f9c127a7e3441185 {
@@ -14677,6 +15811,13 @@ entity d967e02ec15f03d8f9c127a7e3441185 {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
   }
 }
 
@@ -15007,6 +16148,13 @@ entity efb3a9ba6fbbeb9090ac34f4609697f3 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.27
+    offset (0 -2.05)
+  }
 }
 
 entity 74b2b332bb435bb9f6e8212511b10a1c {
@@ -15065,6 +16213,13 @@ entity 74b2b332bb435bb9f6e8212511b10a1c {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -15336,6 +16491,13 @@ entity a516353076668b65c755aa56ca531c6b {
     flipX false
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity 3bd17bf9aee17b357ec46fdfef1e2e34 {
@@ -15365,6 +16527,13 @@ entity 3bd17bf9aee17b357ec46fdfef1e2e34 {
     order 864
     flipX false
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -15696,6 +16865,13 @@ entity f4faf4b232a37189d201d28f46ca0b89 {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity 200dacd696582549a32982a7d039d457 {
@@ -15725,6 +16901,13 @@ entity 200dacd696582549a32982a7d039d457 {
     order 874
     flipX false
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -15996,6 +17179,13 @@ entity b2b1004ab09335cb90e941e7a171d26f {
     flipX false
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.27
+    offset (0 -2.05)
+  }
 }
 
 entity ea75c2c9b707449304bbf8ac9cb2a1cd {
@@ -16055,6 +17245,13 @@ entity ea75c2c9b707449304bbf8ac9cb2a1cd {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity 5c7cc652db9155b09f165fd9e4418bff {
@@ -16084,6 +17281,13 @@ entity 5c7cc652db9155b09f165fd9e4418bff {
     order 883
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -16325,6 +17529,13 @@ entity a3d9dcaa7c85920eeecb5ab9d569ea00 {
     flipX false
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity cbe2cd26be1a67582130e9e37f871f5e {
@@ -16354,6 +17565,13 @@ entity cbe2cd26be1a67582130e9e37f871f5e {
     order 898
     flipX false
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -16414,6 +17632,13 @@ entity 2bc98717f4633e50979365fb608fcd42 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity 4310e01b7719a7be3bf1b99162fff7b5 {
@@ -16443,6 +17668,13 @@ entity 4310e01b7719a7be3bf1b99162fff7b5 {
     order 893
     flipX false
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.27
+    offset (0 -2.05)
   }
 }
 
@@ -16474,6 +17706,13 @@ entity 7332f4b8f83c6860c615d0d5c25eddea {
     flipX false
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.27
+    offset (0 -2.05)
+  }
 }
 
 entity 9bbfc4130362d79579739d2647fafe48 {
@@ -16503,6 +17742,13 @@ entity 9bbfc4130362d79579739d2647fafe48 {
     order 900
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -16654,6 +17900,13 @@ entity 8f5004682046fbfcb6e409e927070705 {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity 9f489ad44a68f70a9b20939a3346e0b7 {
@@ -16683,6 +17936,13 @@ entity 9f489ad44a68f70a9b20939a3346e0b7 {
     order 903
     flipX false
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -16714,6 +17974,13 @@ entity fc4b44419ed6bc14e901678ad1ae31c6 {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity 583547cfc49de184edcf5ff7591c0733 {
@@ -16743,6 +18010,13 @@ entity 583547cfc49de184edcf5ff7591c0733 {
     order 905
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
   }
 }
 
@@ -16774,6 +18048,13 @@ entity 31a23822f4c81a445da69e1033d92ba2 {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
+  }
 }
 
 entity b6d3591e2d859960cb934b2dae106c22 {
@@ -16803,6 +18084,13 @@ entity b6d3591e2d859960cb934b2dae106c22 {
     order 909
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.27
+    offset (0 -2.05)
   }
 }
 
@@ -16954,6 +18242,13 @@ entity 0be38c42f23d9853c46ef8fbd2dcadf2 {
     flipX false
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity 5ec44bc1200aac2bc1f647275747e38b {
@@ -16983,6 +18278,13 @@ entity 5ec44bc1200aac2bc1f647275747e38b {
     order 913
     flipX false
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -17014,6 +18316,13 @@ entity 312ef57aa4434a67dc650b635afc5519 {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity ca7fad5b037050073802ab1343220eb2 {
@@ -17043,6 +18352,13 @@ entity ca7fad5b037050073802ab1343220eb2 {
     order 913
     flipX false
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -17193,6 +18509,13 @@ entity 8f415f03de4ee681969108b1b41de4b9 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
+  }
 }
 
 entity 2f339f835a8534c0cc53c6e848df7e68 {
@@ -17223,6 +18546,13 @@ entity 2f339f835a8534c0cc53c6e848df7e68 {
     flipX false
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity c3bb4e1c75bcb086f6bc13c12a0e9363 {
@@ -17252,6 +18582,13 @@ entity c3bb4e1c75bcb086f6bc13c12a0e9363 {
     order 925
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -17373,6 +18710,13 @@ entity 016bf3b070d2962327edaca66923d32f {
     flipX true
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.27
+    offset (0 -2.05)
+  }
 }
 
 entity 46af9dd6e643863fcd7b1ac419279207 {
@@ -17432,6 +18776,13 @@ entity 46af9dd6e643863fcd7b1ac419279207 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity a3b84990d63b55b19f7abead287325b2 {
@@ -17461,6 +18812,13 @@ entity a3b84990d63b55b19f7abead287325b2 {
     order 933
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
   }
 }
 
@@ -17611,6 +18969,13 @@ entity 0bee44f43058530cccb51cd189565ac2 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity 84789c299e77cd691b733c2542cb293c {
@@ -17669,6 +19034,13 @@ entity 84789c299e77cd691b733c2542cb293c {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
   }
 }
 
@@ -17729,6 +19101,13 @@ entity 554cf5245588f71e09920b47d9e4c289 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity c5fb8d9d5e11e2e9472fe61cfea7692e {
@@ -17787,6 +19166,13 @@ entity c5fb8d9d5e11e2e9472fe61cfea7692e {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
   }
 }
 
@@ -17847,6 +19233,13 @@ entity a638986aefc7f11f34cf9d48d7192de5 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity 628be94ec671f45706863ff463e58640 {
@@ -17906,6 +19299,13 @@ entity 628be94ec671f45706863ff463e58640 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
+  }
 }
 
 entity 3e6b3cf257d79f34e45cad63a5cd3018 {
@@ -17935,6 +19335,13 @@ entity 3e6b3cf257d79f34e45cad63a5cd3018 {
     order 944
     flipX true
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -18056,6 +19463,13 @@ entity 90043dac3288ed4cc6306d7089ae0419 {
     flipX false
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity 6a6dbcaace529722a27350e67d3f26c2 {
@@ -18114,6 +19528,13 @@ entity 6a6dbcaace529722a27350e67d3f26c2 {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -18174,6 +19595,13 @@ entity cd6d22d26204b1f2bcfd6cd059d37d7c {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity a8b18e1694b8a95aa818233542a9bd93 {
@@ -18232,6 +19660,13 @@ entity a8b18e1694b8a95aa818233542a9bd93 {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -18322,6 +19757,13 @@ entity ca204dbcdc7f9ccd5452a5bdcc5b88bc {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
+  }
 }
 
 entity f33f4e87f298b121ef83be67d5fd2a45 {
@@ -18380,6 +19822,13 @@ entity f33f4e87f298b121ef83be67d5fd2a45 {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -18440,6 +19889,13 @@ entity 07b19a41e9ff0e5d9d2bcc7ec998a2dd {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity 2ed83a1b798d87a55aada3af717ec2a8 {
@@ -18498,6 +19954,13 @@ entity 2ed83a1b798d87a55aada3af717ec2a8 {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
   }
 }
 
@@ -18558,6 +20021,13 @@ entity 017fef758eccc7aacf8f87c8bfffb09d {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity 12757505b8c949463f121d6eb8e32053 {
@@ -18616,6 +20086,13 @@ entity 12757505b8c949463f121d6eb8e32053 {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -18676,6 +20153,13 @@ entity 0ab423de7b648492913c4fe358cc4b56 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity 8228e2e29c30a0630a324d7f19d4da7e {
@@ -18735,6 +20219,13 @@ entity 8228e2e29c30a0630a324d7f19d4da7e {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity dca38b8dadfa09d93034c1189ad0f360 {
@@ -18793,6 +20284,13 @@ entity dca38b8dadfa09d93034c1189ad0f360 {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
   }
 }
 
@@ -18943,6 +20441,13 @@ entity 8bf9ed91d1275d0dca303b9fa303ed39 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity 3abd050ca21d73864b3fa0a9180aab65 {
@@ -19001,6 +20506,13 @@ entity 3abd050ca21d73864b3fa0a9180aab65 {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -19061,6 +20573,13 @@ entity 0c8addb43a1583facde7ba3169736489 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity bb0658cc86a4d858e9d15d4b3bb41ade {
@@ -19119,6 +20638,13 @@ entity bb0658cc86a4d858e9d15d4b3bb41ade {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
   }
 }
 
@@ -19654,6 +21180,13 @@ entity b389ad5f7462f459af8d0ee0fdc601d0 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.27
+    offset (0 -2.05)
+  }
 }
 
 entity 7f6dd03fe81979f399d49b8abd406714 {
@@ -19712,6 +21245,13 @@ entity 7f6dd03fe81979f399d49b8abd406714 {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -19772,6 +21312,13 @@ entity 8e7d736179fa467b81d62e1c9e1f24da {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity fee855cb92ff0430cef15fbdf4710b1e {
@@ -19801,6 +21348,13 @@ entity fee855cb92ff0430cef15fbdf4710b1e {
     order 962
     flipX false
     pixelsPerUnit 16
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.27
+    offset (0 -2.05)
   }
 }
 
@@ -19981,6 +21535,13 @@ entity 6348027f4990dfaf0ea649e592172fc7 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
+  }
 }
 
 entity 70d52e85f1dbb334372f6295a2939e4b {
@@ -20040,6 +21601,13 @@ entity 70d52e85f1dbb334372f6295a2939e4b {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity 094fc8ee570bbe2be45e9a6de2006950 {
@@ -20098,6 +21666,13 @@ entity 094fc8ee570bbe2be45e9a6de2006950 {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
   }
 }
 
@@ -20518,6 +22093,13 @@ entity 54b208e9048d23d56b9a023bafb7ffca {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.315
+    offset (0 -2.425)
+  }
 }
 
 entity d838719d6e019ae59b85357eb90f5188 {
@@ -20576,6 +22158,13 @@ entity d838719d6e019ae59b85357eb90f5188 {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -20636,6 +22225,13 @@ entity 0ba30aa335e2817e118abf74328250d1 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity d3674466d69b094d7157525a267e39cd {
@@ -20694,6 +22290,13 @@ entity d3674466d69b094d7157525a267e39cd {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -21411,6 +23014,13 @@ entity 40697ab0a2a591e7feef866fce6b84f4 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
+  }
 }
 
 entity 1df1d9835118f6d4533c28a92d657118 {
@@ -21469,6 +23079,13 @@ entity 1df1d9835118f6d4533c28a92d657118 {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -21529,6 +23146,13 @@ entity 2cf47ca9030b90a78182ad6a5202b4a0 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
+  }
 }
 
 entity bbcc75e92342da814ad7a42d0c050311 {
@@ -21587,6 +23211,13 @@ entity bbcc75e92342da814ad7a42d0c050311 {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
   }
 }
 
@@ -22248,6 +23879,13 @@ entity 6030b2ef2c56e02f7da5e991215a1e97 {
     flipX false
     pixelsPerUnit 16
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2
+    offset (0 -1.3)
+  }
 }
 
 entity 938b01c781c45f767a6746f382d0bf09 {
@@ -22307,6 +23945,13 @@ entity 938b01c781c45f767a6746f382d0bf09 {
       }
     ]
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
+  }
 }
 
 entity 261b3a8175c26d3d5c07f9b5bcd3ac6f {
@@ -22365,6 +24010,13 @@ entity 261b3a8175c26d3d5c07f9b5bcd3ac6f {
         ]
       }
     ]
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Circle
+    radius 0.2475
+    offset (0 -1.8625)
   }
 }
 
@@ -24267,6 +25919,10 @@ entity 83e91456aad859c431b661d3005d6d95 {
     density 1
     sensor false
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+  }
 }
 
 entity 7b08203299dbc759d98ad96f3f2361d3 {
@@ -24397,6 +26053,10 @@ entity c237aa0387c5fc1ff59d8af2ac13bf47 {
     restitution 0
     density 1
     sensor false
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
   }
 }
 
@@ -24529,6 +26189,10 @@ entity d7009b2a4c7dd60a216982df9d510cad {
     density 1
     sensor false
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+  }
 }
 
 entity 9ce76ad4ecb96a258e9aab65900236c1 {
@@ -24659,6 +26323,10 @@ entity 39c93138adfe1cbdfc25b07c1e57bbe9 {
     restitution 0
     density 1
     sensor false
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
   }
 }
 
@@ -24791,6 +26459,10 @@ entity 23b4d9b9dbdba02707be6a281b13470d {
     density 1
     sensor false
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+  }
 }
 
 entity 4636c5da177e3c31e9128aa0f7b024e8 {
@@ -24921,6 +26593,10 @@ entity b0e54e7ed40fd2c7c267e28f8262e53e {
     restitution 0
     density 1
     sensor false
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
   }
 }
 
@@ -25053,6 +26729,10 @@ entity d55b3e5e6bc299b5f1ea4ebe11d964ae {
     density 1
     sensor false
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+  }
 }
 
 entity 2cd6ef50ea563df2835411cb16cebfeb {
@@ -25184,6 +26864,10 @@ entity acd8d7495d3ad18919419312f2c0f347 {
     density 1
     sensor false
   }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+  }
 }
 
 entity 7576f821267735ae4dac41b85122a66f {
@@ -25314,6 +26998,10 @@ entity e26cb3988515244e5c29dcb44b079c3c {
     restitution 0
     density 1
     sensor false
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
   }
 }
 

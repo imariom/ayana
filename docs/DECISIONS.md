@@ -3047,6 +3047,37 @@ from above.
 * **Checked by** a GPU test, on Metal and Vulkan: 1500 alternating-texture batches under a reflection, two
   frames running. It stops on the assertion without the fix.
 
+## D-147 The Emberwood showcase: shadows and a reflecting pond (2026-12-12, polish 5.7)
+
+* **Built in the generator**, `tools/emberwood-assets/build.py`, which writes Village.scene, so the determinism
+  check still holds.
+  * It was made in a separate git worktree on branch `polish/effects-emberwood`, from the committed scene
+    (D-137). The owner's uncommitted rewrite of the main checkout's Village.scene stayed untouched.
+  * The owner merges the branch after their own changes. Their rewrite will need the same additions, which are
+    small enough to copy: the `SHADOWS` light settings, `CASTER` / `trunk_caster`, and the Pond block.
+* **Lights that cast:** the campfire, the six torches and the four lamps (softness 0.45, strength 1).
+  * The window glows, the wolves' spirits, the hero's lantern and the shrine don't. They sit inside or on what
+    would cast, or would make every step flicker.
+* **Casters:**
+  * From the box colliders at their feet (seen from above, a footprint shadows the ground beyond it): the houses,
+    the well, fences, clutter, rocks, the chest, the hero and the wolves.
+  * A circle at the trunk's foot for the 204 trees within two cells of the paths. The deep forest is never near
+    a light.
+  * The torches and lamps themselves don't cast, or each would shadow its own light.
+  * The campfire's box contains its light, so it's skipped by D-141 in any case.
+* **No tile walls:** Emberwood's ground is one painted image, with no tile walls to cast.
+* **The pond** is a Water 2D (D-143, D-145):
+  * an Ellipse 0.3 inside the painted shore;
+  * order −19, over the painted water, with the glints moved to −18 so they sparkle on top;
+  * Reflect From Order −4, which leaves out the ground and the blob shadows (−5);
+  * Fade 0.18, Strength 0.6, a blue tint and slow ripples.
+  * It mirrors the fence and the trees beyond it, and the hero when they stand on the north bank.
+* **The finding it led to:** the reflection's second pass ran the uniform ring out (D-146), fixed in the renderer.
+* **The look:** Emberwood's ambient is a bright night (0.55, 0.57, 0.8), so shadows take away only the light the
+  fires add. They read as darker wedges behind props, not black. Changing the scene's mood is the owner's call.
+* **Checked by** `tests/playtest/test_emberwood.py` on the branch (combat twice identical, the quest, the
+  generator's bytes) and screenshots.
+
 ## D-148 Phase 6 targets: sanitizers on every push, every editor check in CI, 50,000 sprites at 60 fps (2026-12-12, polish 6)
 
 * **The owner's answers** to the three questions in [stability-design.md](milestones/stability-design.md): do what
