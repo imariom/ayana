@@ -298,7 +298,16 @@ end
 * `scene.find_tag(tag)` / `scene.find_all(tag)`: the first object / an array of the active objects with a tag.
 * `scene.spawn(template, position?)`: copies an object (with its children, components and scripts) next to the
   template and returns it. The copy is made active, so templates can be kept inactive.
-* `physics.raycast(from, to)`: nil or `{ entity, point, normal, fraction }`. A ray ignores the shape it starts in.
+* `physics.raycast(from, to, ignore?, layers?, triggers?)`: nil or `{ entity, point, normal, fraction }` for the
+  first collider on the way. A ray ignores the shape it starts in. **Triggers are skipped** unless `triggers` is
+  true (D-129), so a ground check doesn't count a coin. `ignore` skips one object, usually `self`.
+* `physics.overlap_circle(center, radius, ignore?, layers?, triggers?)` and
+  `physics.overlap_box(center, size, angle?, ignore?, layers?, triggers?)`: an array of the objects whose
+  colliders are inside, nearest first: "what's in reach of this sword swing?" `size` is a vector (width,
+  height), `angle` is in degrees.
+* `layers` (all of them by default) picks the collision layers a query looks at, whatever those layers collide
+  with: `physics.layer("Ground")` for one, added together for several:
+  `physics.raycast(a, b, self, physics.layer("Ground") + physics.layer("Platforms"))`.
 * `game.view_size()`: the game camera's visible area in world units (vector width, height); use it to pin
   HUD objects to the screen edges. `game.state`: a table every script shares (score, flags).
   `game.restart()`: reloads the scene as it was when Play started (the player: the start scene).
@@ -312,7 +321,7 @@ end
 * **A script error** is reported once with its file and line, and that script pauses (Lua: until its file
   changes; C#: until the scripts are rebuilt). The game carries on.
 * **Values that aren't finite numbers** (NaN or infinity, usually from a division by zero) are refused by
-  `position`, `local_position`, `rotation`, `scale`, `velocity`, `apply_impulse`, `physics.raycast` and
+  `position`, `local_position`, `rotation`, `scale`, `velocity`, `apply_impulse`, the `physics` queries and
   `scene.spawn`, as a script error.
 * **Colliders with no size** (scale 0, a zero or negative size or radius) and values that aren't numbers never
   stop the game: physics clamps or skips them and names the object in a warning.

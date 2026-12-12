@@ -116,3 +116,62 @@ TEST_CASE("destroyed bodies are no longer valid") {
     CHECK_FALSE(w.isValid(b));
     CHECK_FALSE(w.isValid(BodyId{}));
 }
+
+TEST_CASE("queries skip triggers unless asked, and can skip one body (D-129)") {
+    World2D w({0.0f, 0.0f});
+    const BodyId trigger = w.createBody({.type = BodyType::Static, .position = {2.0f, 0.0f}, .userData = 1});
+    w.addBox(trigger, {0.5f, 2.0f}, {}, 0.0f, {.sensor = true});
+    const BodyId wall = w.createBody({.type = BodyType::Static, .position = {4.0f, 0.0f}, .userData = 2});
+    w.addBox(wall, {0.5f, 2.0f}, {}, 0.0f, {});
+
+    const auto hit = w.raycast({0.0f, 0.0f}, {10.0f, 0.0f});
+    REQUIRE(hit);
+    CHECK(hit->body == wall); // through the trigger
+    CHECK(hit->point.x == doctest::Approx(3.5f));
+    const auto withTriggers = w.raycast({0.0f, 0.0f}, {10.0f, 0.0f}, {.triggers = true});
+    REQUIRE(withTriggers);
+    CHECK(withTriggers->body == trigger);
+    CHECK_FALSE(w.raycast({0.0f, 0.0f}, {10.0f, 0.0f}, {.ignore = 2}));
+
+    CHECK(w.overlapCircle({3.0f, 0.0f}, 1.2f) == std::vector<BodyId>{wall});
+    CHECK(w.overlapCircle({3.0f, 0.0f}, 1.2f, {.triggers = true}).size() == 2);
+    CHECK(w.overlapCircle({3.0f, 0.0f}, 0.4f).empty()); // between the two: touches neither
+}
+
+TEST_CASE("queries look at the layers asked for, whatever those layers collide with") {
+    World2D w({0.0f, 0.0f});
+    const BodyId lonely = w.createBody({.type = BodyType::Static, .position = {2.0f, 0.0f}});
+    w.addBox(lonely, {0.5f, 2.0f}, {}, 0.0f, {.category = 1u << 3, .mask = 0}); // collides with nothing
+    const BodyId ground = w.createBody({.type = BodyType::Static, .position = {4.0f, 0.0f}});
+    w.addBox(ground, {0.5f, 2.0f}, {}, 0.0f, {.category = 1u << 1, .mask = 0xFFFF});
+
+    const auto any = w.raycast({0.0f, 0.0f}, {10.0f, 0.0f});
+    REQUIRE(any);
+    CHECK(any->body == lonely);
+    const auto onlyGround = w.raycast({0.0f, 0.0f}, {10.0f, 0.0f}, {.layers = 1u << 1});
+    REQUIRE(onlyGround);
+    CHECK(onlyGround->body == ground);
+    CHECK_FALSE(w.raycast({0.0f, 0.0f}, {10.0f, 0.0f}, {.layers = 1u << 5}));
+    CHECK(w.overlapBox({3.0f, 0.0f}, {1.5f, 0.5f}, 0.0f, {.layers = 1u << 3}) == std::vector<BodyId>{lonely});
+}
+
+TEST_CASE("overlapBox uses the box's real shape, turned") {
+    World2D w({0.0f, 0.0f});
+    const BodyId ball = w.createBody({.type = BodyType::Static, .position = {1.2f, 1.2f}});
+    w.addCircle(ball, 0.2f, {}, {});
+    CHECK(w.overlapBox({0.0f, 0.0f}, {1.0f, 1.0f}, 0.0f).empty());          // the corner is at (1, 1)
+    CHECK(w.overlapBox({0.0f, 0.0f}, {2.0f, 0.1f}, 0.785398f).size() == 1); // a long thin box at 45 degrees
+    CHECK(w.overlapBox({0.0f, 0.0f}, {0.0f, 1.0f}, 0.0f).empty());          // no size: nothing, no crash
+    CHECK(w.overlapCircle({0.0f, 0.0f}, -1.0f).empty());
+}
+
+TEST_CASE("a ray skips the shape it starts in") {
+    World2D w({0.0f, 0.0f});
+    const BodyId ground = w.createBody({.type = BodyType::Static, .position = {0.0f, -0.5f}});
+    w.addBox(ground, {10.0f, 0.5f}, {}, 0.0f, {});
+    const BodyId player = w.createBody({.position = {0.0f, 0.5f}});
+    w.addCapsule(player, {0.0f, -0.1f}, {0.0f, 0.1f}, 0.4f, {});
+    const auto hit = w.raycast({0.0f, 0.15f}, {0.0f, -0.1f}); // from inside the player to under its feet
+    REQUIRE(hit);
+    CHECK(hit->body == ground);
+}

@@ -64,9 +64,16 @@ const char* sizeProblem(const Collider2D& c, vec2 scale) {
 } // namespace
 
 void PhysicsSystem2D::start(Scene& scene, vec2 gravity, const physics::LayerMasks& layers) {
+    PhysicsSettings2D settings;
+    settings.gravity = gravity;
+    settings.layers = layers;
+    start(scene, settings);
+}
+
+void PhysicsSystem2D::start(Scene& scene, const PhysicsSettings2D& settings) {
     stop(scene);
-    m_layers = layers;
-    m_world = std::make_unique<physics::World2D>(gravity);
+    m_settings = settings;
+    m_world = std::make_unique<physics::World2D>(settings.gravity);
     for (const EntityId id : scene.all())
         if (scene.isActiveInHierarchy(id)) addEntity(scene, id);
     usize bodies = 0;
@@ -92,7 +99,7 @@ void PhysicsSystem2D::addEntity(Scene& scene, EntityId id) {
     }
     const u64 user = id.bits(); // never 0: generations start at 1
     std::vector<physics::BodyId>& list = m_bodies[id];
-    const physics::ShapeDef layerDef = layerShape(m_layers, scene.info(id).layer);
+    const physics::ShapeDef layerDef = layerShape(m_settings.layers, scene.info(id).layer);
 
     // Disabled components count as absent (a disabled body with a collider is static).
     const bool hasCollider = collider && collider->enabled;
@@ -200,6 +207,64 @@ void PhysicsSystem2D::writePoses(Scene& scene) {
         if (!rb || !m_world->isValid(rb->body) || rb->type == physics::BodyType::Static) continue;
         scene.setWorldPose2D(id, m_world->position(rb->body), m_world->angle(rb->body));
     }
+}
+
+u16 PhysicsSystem2D::layerBit(std::string_view name) const {
+    for (usize i = 0; i < m_settings.layerNames.size(); ++i)
+        if (!name.empty() && m_settings.layerNames[i] == name) return static_cast<u16>(1u << i);
+    return 0;
+}
+
+namespace {
+physics::QueryFilter filterFor(u16 layers, bool triggers, EntityId ignore) {
+    return {.layers = layers, .triggers = triggers, .ignore = ignore == kNoEntity ? 0 : ignore.bits()};
+}
+} // namespace
+
+std::optional<PhysicsSystem2D::RayHit> PhysicsSystem2D::raycast(vec2 from, vec2 to, u16 layers, bool triggers,
+                                                                EntityId ignore) const {
+    if (!m_world) return std::nullopt;
+    const auto hit = m_world->raycast(from, to, filterFor(layers, triggers, ignore));
+    if (!hit) return std::nullopt;
+    return RayHit{entityOf(hit->body), hit->point, hit->normal, hit->fraction};
+}
+
+std::vector<EntityId> PhysicsSystem2D::entitiesNearestFirst(const std::vector<physics::BodyId>& bodies, vec2 center) const {
+    struct Found {
+        EntityId id;
+        float distance;
+    };
+    std::vector<Found> found;
+    for (const physics::BodyId b : bodies) {
+        const EntityId id = entityOf(b);
+        if (id == kNoEntity) continue;
+        if (std::any_of(found.begin(), found.end(), [&](const Found& f) { return f.id == id; })) continue;
+        const vec2 d = m_world->position(b) - center;
+        found.push_back({id, d.x * d.x + d.y * d.y});
+    }
+    // Ties by id, so the order is the same on every run.
+    std::sort(found.begin(), found.end(), [](const Found& a, const Found& b) {
+        return a.distance != b.distance ? a.distance < b.distance : a.id.bits() < b.id.bits();
+    });
+    std::vector<EntityId> out;
+    out.reserve(found.size());
+    for (const Found& f : found) out.push_back(f.id);
+    return out;
+}
+
+std::vector<EntityId> PhysicsSystem2D::overlapCircle(vec2 center, float radius, u16 layers, bool triggers,
+                                                     EntityId ignore) const {
+    if (!m_world) return {};
+    return entitiesNearestFirst(m_world->overlapCircle(center, radius, filterFor(layers, triggers, ignore)), center);
+}
+
+std::vector<EntityId> PhysicsSystem2D::overlapBox(vec2 center, vec2 size, float angle, u16 layers, bool triggers,
+                                                  EntityId ignore) const {
+    if (!m_world) return {};
+    return entitiesNearestFirst(
+        m_world->overlapBox(center, {std::abs(size.x) * 0.5f, std::abs(size.y) * 0.5f}, angle,
+                            filterFor(layers, triggers, ignore)),
+        center);
 }
 
 EntityId PhysicsSystem2D::entityOf(physics::BodyId body) const {

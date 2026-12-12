@@ -2594,3 +2594,20 @@ editor limits what they cost.
 * **One-way platforms are in this phase; joints and polygon colliders are not.** One-way platforms are a
   platformer staple and small (a switch on Collider 2D). Joints and polygon colliders each need their own Scene
   view editing tools to be usable. They are listed under "Not in this milestone" in the polish plan.
+
+## D-130 Rays and overlap checks that do what they say (2026-12-12, polish 4.1)
+
+* **Findings F1, F2 and F10** in [milestones/physics-design.md](milestones/physics-design.md).
+* **Flat parameters, not an options table.** `physics.raycast(from, to, ignore?, layers?, triggers?)`, and
+  the same three last parameters on `physics.overlap_circle` and `physics.overlap_box`. The binding generator
+  can't pass structs as parameters yet. Flat parameters bind to Lua, C# (named arguments:
+  `Physics.Raycast(a, b, ignore: Entity)`) and C++ with nothing new, and the old `raycast(from, to)` calls still
+  work.
+* **`layers` is a bit mask**, as in Unity, built with `physics.layer("Ground")` from the project's layer names and
+  added together. -1 (the default) is every layer. A query sees a shape by its layer alone, whatever that layer
+  collides with: queries use a category bit (63) that no shape has and every shape accepts, so contacts don't
+  change.
+* **Triggers are skipped by default** (D-129), and a ray still skips the shape it starts in, as before.
+* **Overlap results are sorted nearest first** by the objects' positions, with ties broken by id, so they're the
+  same on every run (headless playtests are deterministic, D-055). Each object appears once, even with several
+  bodies (tilemaps).

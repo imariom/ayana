@@ -58,6 +58,13 @@ inline LayerMasks allLayersCollide() {
     return m;
 }
 
+// What a ray or overlap query looks for.
+struct QueryFilter {
+    u16 layers = 0xFFFF;   // the layers it sees (bit n = layer n), whatever those layers collide with
+    bool triggers = false; // also sensors (D-129: off by default)
+    u64 ignore = 0;        // skip bodies with this userData (0 = none), e.g. the caster's own object
+};
+
 struct RayHit {
     BodyId body;
     math::vec2 point;
@@ -114,7 +121,11 @@ public:
     u64 userData(BodyId body) const;
     bool isValid(BodyId body) const;
 
-    std::optional<RayHit> raycast(math::vec2 from, math::vec2 to) const;
+    std::optional<RayHit> raycast(math::vec2 from, math::vec2 to, const QueryFilter& filter = {}) const;
+    // Bodies with a shape overlapping the circle / box (each body once, in no particular order).
+    std::vector<BodyId> overlapCircle(math::vec2 center, float radius, const QueryFilter& filter = {}) const;
+    std::vector<BodyId> overlapBox(math::vec2 center, math::vec2 halfExtents, float angle,
+                                   const QueryFilter& filter = {}) const;
 
     const std::vector<SensorEvent>& sensorEvents() const;
     const std::vector<ContactEvent>& contactEvents() const;

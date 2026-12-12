@@ -48,6 +48,28 @@ float sized(float half) { return std::clamp(finiteOr(half, kMinHalfSize), kMinHa
 b2Vec2 v2(math::vec2 v) { return {v.x, v.y}; }
 math::vec2 v2(b2Vec2 v) { return {v.x, v.y}; }
 
+// Queries use a category bit no shape has, and every shape accepts it, so a query sees a shape by its layer alone,
+// even on a layer that collides with nothing. Shapes never collide through this bit: none has it as a category.
+constexpr u64 kQueryBit = u64{1} << 63;
+
+b2QueryFilter queryFilter(const QueryFilter& f) {
+    b2QueryFilter q = b2DefaultQueryFilter();
+    q.categoryBits = kQueryBit;
+    q.maskBits = f.layers;
+    return q;
+}
+
+template <typename P> math::vec2 toVec(P p) { return {static_cast<float>(p.x), static_cast<float>(p.y)}; }
+
+u64 bodyUser(b2ShapeId shape) {
+    return static_cast<u64>(reinterpret_cast<uintptr_t>(b2Body_GetUserData(b2Shape_GetBody(shape))));
+}
+
+bool accepts(const QueryFilter& f, b2ShapeId shape) {
+    if (!f.triggers && b2Shape_IsSensor(shape)) return false;
+    return f.ignore == 0 || bodyUser(shape) != f.ignore;
+}
+
 b2ShapeDef shapeDef(const ShapeDef& d) {
     b2ShapeDef s = b2DefaultShapeDef();
     s.density = atLeastZero(d.density);
@@ -55,7 +77,7 @@ b2ShapeDef shapeDef(const ShapeDef& d) {
     s.material.restitution = atLeastZero(d.restitution);
     s.isSensor = d.sensor;
     s.filter.categoryBits = d.category;
-    s.filter.maskBits = d.mask;
+    s.filter.maskBits = u64{d.mask} | kQueryBit;
     s.enableSensorEvents = true;   // let this shape be seen by sensors
     s.enableContactEvents = true;
     return s;
@@ -194,11 +216,57 @@ u64 World2D::userData(BodyId body) const {
 }
 bool World2D::isValid(BodyId body) const { return body.valid() && b2Body_IsValid(unpack(body)); }
 
-std::optional<RayHit> World2D::raycast(math::vec2 from, math::vec2 to) const {
+std::optional<RayHit> World2D::raycast(math::vec2 from, math::vec2 to, const QueryFilter& filter) const {
     if (!finite(from) || !finite(to) || !finite(to - from)) return std::nullopt;
-    const b2RayResult r = b2World_CastRayClosest(m->world, b2ToPos(v2(from)), v2(to - from), b2DefaultQueryFilter());
-    if (!r.hit) return std::nullopt;
-    return RayHit{pack(b2Shape_GetBody(r.shapeId)), v2(r.point), v2(r.normal), r.fraction};
+    struct Closest {
+        const QueryFilter* filter;
+        std::optional<RayHit> hit;
+    } closest{&filter, std::nullopt};
+    const auto callback = [](b2ShapeId shape, b2Pos point, b2Vec2 normal, float fraction, void* context) -> float {
+        auto& c = *static_cast<Closest*>(context);
+        // A shape the ray starts inside is skipped (as b2World_CastRayClosest does): a ground check from inside the
+        // player doesn't find the player.
+        if (fraction == 0.0f || !accepts(*c.filter, shape)) return -1.0f; // skip it and go on
+        c.hit = RayHit{pack(b2Shape_GetBody(shape)), toVec(point), v2(normal), fraction};
+        return fraction; // clip: only nearer hits from here on
+    };
+    b2World_CastRay(m->world, b2ToPos(v2(from)), v2(to - from), queryFilter(filter), callback, &closest);
+    return closest.hit;
+}
+
+namespace {
+struct Overlaps {
+    const QueryFilter* filter;
+    std::vector<BodyId> bodies;
+};
+
+bool collectOverlap(b2ShapeId shape, void* context) {
+    auto& o = *static_cast<Overlaps*>(context);
+    if (!accepts(*o.filter, shape)) return true;
+    const BodyId body = pack(b2Shape_GetBody(shape));
+    if (std::find(o.bodies.begin(), o.bodies.end(), body) == o.bodies.end()) o.bodies.push_back(body);
+    return true;
+}
+} // namespace
+
+std::vector<BodyId> World2D::overlapCircle(math::vec2 center, float radius, const QueryFilter& filter) const {
+    if (!finite(center) || !finite(radius) || radius <= 0.0f) return {};
+    const b2Vec2 c = v2(center);
+    const b2ShapeProxy proxy = b2MakeProxy(&c, 1, std::min(radius, kMaxHalfSize));
+    Overlaps o{&filter, {}};
+    b2World_OverlapShape(m->world, b2ToPos({0.0f, 0.0f}), &proxy, queryFilter(filter), collectOverlap, &o);
+    return std::move(o.bodies);
+}
+
+std::vector<BodyId> World2D::overlapBox(math::vec2 center, math::vec2 halfExtents, float angle,
+                                        const QueryFilter& filter) const {
+    if (!finite(center) || !finite(halfExtents) || !finite(angle) || halfExtents.x <= 0.0f || halfExtents.y <= 0.0f)
+        return {};
+    const b2Polygon box = b2MakeOffsetBox(sized(halfExtents.x), sized(halfExtents.y), v2(center), b2MakeRot(angle));
+    const b2ShapeProxy proxy = b2MakeProxy(box.vertices, box.count, 0.0f);
+    Overlaps o{&filter, {}};
+    b2World_OverlapShape(m->world, b2ToPos({0.0f, 0.0f}), &proxy, queryFilter(filter), collectOverlap, &o);
+    return std::move(o.bodies);
 }
 
 const std::vector<SensorEvent>& World2D::sensorEvents() const { return m->sensorEvents; }
