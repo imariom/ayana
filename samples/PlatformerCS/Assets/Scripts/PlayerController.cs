@@ -25,16 +25,15 @@ public class PlayerController : Behaviour
         Engine.Print("Player ready: A/D to run, Space to jump. Reach the door!");
     }
 
-    // Two short rays from inside the capsule to just under its feet (a ray ignores the shape it starts in).
-    bool Grounded()
+    // What we stand on, or nothing. Two short rays from inside the capsule to just under its feet: they skip our
+    // own body and triggers such as coins, so only something solid counts as ground.
+    Entity? GroundUnder()
     {
         Vector3 p = Position;
         foreach (float dx in stackalloc float[] { -0.2f, 0.2f })
-        {
-            RaycastHit? hit = Physics.Raycast(p + new Vector3(dx, -0.35f, 0), p + new Vector3(dx, -0.6f, 0));
-            if (hit is RaycastHit h && h.Entity != Entity) return true;
-        }
-        return false;
+            if (Physics.Raycast(p + new Vector3(dx, -0.35f, 0), p + new Vector3(dx, -0.6f, 0), Entity) is RaycastHit hit)
+                return hit.Entity;
+        return null;
     }
 
     void Respawn()
@@ -48,7 +47,10 @@ public class PlayerController : Behaviour
     {
         float move = Input.Axis("horizontal");
         Vector3 v = Entity.Velocity;
-        bool onGround = Grounded();
+        Entity? ground = GroundUnder();
+        bool onGround = ground is not null;
+        // On a moving platform, move with it: our speed is set every frame, so friction alone can't carry us.
+        float carried = ground?.Velocity.X ?? 0f;
 
         float vy = v.Y;
         if (onGround && (Input.Pressed("space") || Input.Pressed("w") || Input.Pressed("up")))
@@ -56,7 +58,7 @@ public class PlayerController : Behaviour
             vy = JumpSpeed;
             Audio.Play("Audio/jump.wav", 0.6f);
         }
-        Entity.Velocity = new Vector3(move * Speed, vy, 0);
+        Entity.Velocity = new Vector3(move * Speed + carried, vy, 0);
 
         if (move < -0.1f) Entity.FlipX = true;
         else if (move > 0.1f) Entity.FlipX = false;

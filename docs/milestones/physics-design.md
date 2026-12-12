@@ -5,6 +5,8 @@
 > are fixed and tested. Step 4.2 is done (D-131): F3, F4 and F5.
 > Step 4.3 is done (D-132): F9. Step 4.4 is done (D-133): F8.
 > Step 4.5 is done (D-134): F6, F7 and one-way platforms. Step 4.6 is done (D-135): F11.
+> Step 4.7 is done (D-136): the Sandbox's Physics.scene, tests for every finding, the step cost measured. **The
+> phase is complete.**
 
 ## What breaking it showed (at `41047d8`, macOS, Box2D v3.2.0)
 

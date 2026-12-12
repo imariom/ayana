@@ -338,18 +338,23 @@ void PhysicsSystem2D::step(Scene& scene, float dt, const std::function<void(floa
     if (!m_world) return;
     // Fixed updates and steps start from where the bodies really are, not last frame's blend (D-133).
     if (m_settings.interpolate) writePoses(scene);
-    m_moving.clear(); // last frame's glides are done
+    // Last frame's glides keep their velocity until a step: between frames a script reads how fast a platform
+    // moves (a controller adds it to its own, D-136). The first step stops the ones not moved again.
+    std::vector<EntityId> gliding = std::move(m_moving);
+    m_moving.clear();
     m_stepsLeft = m_world->stepsDue(dt);
+    if (m_stepsLeft == 0) m_moving = std::move(gliding); // no step this frame: still on their way
     const std::function<void()> before = [&] {
         capturePrevious(scene); // before the fixed update: a script that teleports a body resets its blend
         if (fixedUpdate) fixedUpdate(physics::World2D::kFixedStep);
+        for (const EntityId id : gliding)
+            if (!m_targets.contains(id))
+                if (const RigidBody2D* rb = scene.get<RigidBody2D>(id); rb && m_world->isValid(rb->body)) m_world->halt(rb->body);
+        gliding.clear();
         applyTargets();
         --m_stepsLeft;
     };
     m_world->step(dt, before, [this, &scene] { writePoses(scene); });
-    // Platforms that reached their targets stop there until moved again.
-    for (const EntityId id : m_moving)
-        if (const RigidBody2D* rb = scene.get<RigidBody2D>(id)) m_world->halt(rb->body);
     writePoses(scene); // also on frames too short for a step: the bodies stay in charge of their objects
     if (m_settings.interpolate) writeBlended(scene, m_world->stepFraction());
 }

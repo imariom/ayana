@@ -318,7 +318,14 @@ end
   that must sit exactly on step positions.
 * **Moving platforms (D-134):** a **Kinematic** Rigidbody 2D moved by setting `position` (or `rotation`) glides
   there over the next physics step, so whatever stands on it rides along. A jump of more than 5 units in one frame
-  is a teleport. Setting `velocity` works too.
+  is a teleport. Setting `velocity` works too. Its `velocity` reads how fast it is going (D-136). A controller
+  that sets its own `velocity` every frame, like the Sandbox's `player.lua`, cancels what friction would pass on,
+  so it adds the velocity of what it stands on:
+  ```lua
+  local hit = physics.raycast(feet, feet - vec(0, 0.25, 0), self)
+  local carried = hit and hit.entity.velocity.x or 0
+  self.velocity = vec(move * speed + carried, self.velocity.y, 0)
+  ```
 * **One Way** on a Collider 2D makes a platform you jump up through and land on; it turns with its object.
   **Continuous** on a Rigidbody 2D keeps small fast objects (arrows, bullets) from passing through moving ones.
 * `game.view_size()`: the game camera's visible area in world units (vector width, height); use it to pin
@@ -406,8 +413,8 @@ follow something with a script, and parent HUD sprites to the camera so they mov
 
 | Script | On | Does |
 |---|---|---|
-| `player.lua` | Player | run / jump (ground check with two raycasts), animation, stomp enemies from above, respawn when hurt or falling |
-| `camera.lua` | Game Camera | smooth follow, clamped to the level, in `on_late_update` (after the player has moved) |
+| `player.lua` | Player | run / jump (ground check with two raycasts that skip itself and triggers), rides moving platforms, animation, stomp enemies from above, respawn when hurt or falling |
+| `camera.lua` | Game Camera | smooth follow, clamped to the level (its edges are properties), in `on_late_update` (after the player has moved) |
 | `hud.lua` | HUD (child of the camera) | pins itself to the top-left with `game.view_size()`, shows `game.state.score` with sprite digits |
 | `coin.lua` | each Coin (trigger) | bobs; +1 score, sound, destroy |
 | `slime.lua` | each Slime (tag Enemy) | patrols around its start |
@@ -416,6 +423,18 @@ follow something with a script, and parent HUD sprites to the camera so they mov
 They share the score through `game.state`. The [C# version](../samples/PlatformerCS) keeps it in the HUD's
 script, which the others find with `GetScript`. For a larger C# example, see
 [Emberwood](samples/emberwood.md).
+
+## Example: the physics demonstration
+
+`samples/Sandbox/Assets/Scenes/Physics.scene` (open it from the Assets panel, or `ayana-player --scene
+Scenes/Physics.scene`) walks through what 2D physics does, left to right:
+
+| Station | Shows | Scripts |
+|---|---|---|
+| Coins at foot height under a plank | the ground check skips triggers, so running over coins never counts as standing; the plank is **One Way**: jump up through it, land on it | `player.lua`, `coin.lua` |
+| A platform over a pit | a **Kinematic** body moved by `position` glides and carries the player, who adds its velocity | `mover.lua` (`offset`, `period`) |
+| A blue zone with a tall ledge | `physics.set_gravity` while the player is inside a trigger: the ledge is only reachable in low gravity | `gravity_zone.lua` (`gravity`) |
+| A fast ball and a thin moving wall | **Continuous**: at 40 units a second the ball bounces off the wall instead of passing through it between steps | `launcher.lua` (`speed`, `every`), `mover.lua` |
 
 # Creating scripts
 

@@ -15,17 +15,18 @@ local IDLE, RUN, JUMP = 0, 1, 5
 local spawn
 local hurt_timer = 0
 
-local function grounded(self)
-    -- Two short rays from inside the capsule to just under its feet
-    -- (a ray ignores the shape it starts in; our own body is skipped).
+-- What we stand on, or nil.
+local function ground_under(self)
+    -- Two short rays from inside the capsule to just under its feet. They skip our own body (`self`) and
+    -- triggers such as coins, so only something solid counts as ground.
     local p = self.position
     for _, dx in { -0.2, 0.2 } do
-        local hit = physics.raycast(p + vec(dx, -0.35, 0), p + vec(dx, -0.6, 0))
-        if hit and hit.entity ~= self then
-            return true
+        local hit = physics.raycast(p + vec(dx, -0.35, 0), p + vec(dx, -0.6, 0), self)
+        if hit then
+            return hit.entity
         end
     end
-    return false
+    return nil
 end
 
 local function respawn(self)
@@ -43,14 +44,17 @@ end
 function on_update(self, dt)
     local move = input.axis("horizontal")
     local v = self.velocity
-    local on_ground = grounded(self)
+    local ground = ground_under(self)
+    local on_ground = ground ~= nil
+    -- On a moving platform, move with it: our speed is set every frame, so friction alone can't carry us.
+    local carried = ground and ground.velocity.x or 0
 
     local vy = v.y
     if on_ground and (input.pressed("space") or input.pressed("w") or input.pressed("up")) then
         vy = properties.jump_speed
         audio.play("Audio/jump.wav", 0.6)
     end
-    self.velocity = vec(move * properties.speed, vy, 0)
+    self.velocity = vec(move * properties.speed + carried, vy, 0)
 
     if move < -0.1 then self.flip_x = true elseif move > 0.1 then self.flip_x = false end
     if not on_ground then

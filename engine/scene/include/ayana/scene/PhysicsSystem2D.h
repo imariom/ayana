@@ -111,7 +111,7 @@ private:
     std::unordered_map<EntityId, Pose> m_previous; // each moving body's pose before the last step
     // Kinematic bodies moved by setting their pose: where they're going, and those on their way (D-134).
     std::unordered_map<EntityId, Pose> m_targets;
-    std::vector<EntityId> m_moving; // gliding in this frame's steps (not blended)
+    std::vector<EntityId> m_moving; // gliding in this frame's steps (not blended); stopped at the next step unless moved again
     int m_stepsLeft = 0;
     void applyTargets();
     PhysicsSettings2D m_settings;

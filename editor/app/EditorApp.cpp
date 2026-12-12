@@ -440,7 +440,8 @@ int EditorApp::run() {
         prefabFor("Scripts/slime.lua", "Prefabs/Slime.prefab");
         m_assets.refresh(); // .meta files for the new prefabs
         for (const auto& [file, sc] : {std::pair{"Scenes/Main.scene", platformer},
-                                       std::pair{"Scenes/Showcase3D.scene", scene::makeShowcase3D()}}) {
+                                       std::pair{"Scenes/Showcase3D.scene", scene::makeShowcase3D()},
+                                       std::pair{"Scenes/Physics.scene", scene::makePhysicsDemo()}}) {
             std::string error;
             if (scene::saveSceneFile(sc, m_assets.absolutePath(file), &error, &m_assets, &m_prefabs)) log::info("Wrote {}", file);
             else {

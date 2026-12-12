@@ -1,11 +1,19 @@
 // Physics as games use it: PhysicsSystem2D on a scene, and the script API (polish phase 4, D-129).
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scene/Scene.h>
+#include <ayana/scene/SceneFile.h>
 #include <ayana/scripting/ScriptSystem.h>
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <optional>
 #include <string>
+#include <vector>
 
 using namespace ayana;
 using namespace ayana::scene;
@@ -331,6 +339,12 @@ TEST_CASE("a kinematic platform moved by position carries its rider (F6)") {
             p.syncTransform(s, platform);
             p.syncActive(s);
             p.step(s, 1.0f / hz);
+            if (i == static_cast<int>(hz) / 2) { // between frames, a script reads how fast it moves (D-136)
+                // At 144 Hz a step covers two or three frames' moves: 1.67 or 2.5 units/s, 2 on average.
+                const float v = p.world()->velocity(s.get<RigidBody2D>(platform)->body).x;
+                CHECK(v > 1.6f);
+                CHECK(v < 2.6f);
+            }
         }
         run(p, s, 2); // the last target reached
         CHECK(at(s, platform).x - startPlatform == doctest::Approx(2.0f).epsilon(0.02));
@@ -383,5 +397,109 @@ TEST_CASE("one-way platforms: up through from below, land on top (D-134)") {
         p.world()->setVelocity(s.get<RigidBody2D>(hero)->body, {5.0f, 0.0f});
         run(p, s, 120);
         CHECK(at(s, hero).x > 2.0f); // straight through
+    }
+}
+
+// Behaviour that was already right when phase 4 started (physics-design.md, "fine"), kept from changing.
+TEST_CASE("guards: stacking, triggers and kinematic bodies, sliding over tile seams") {
+    SUBCASE("a stack of 12 crates stands") {
+        Scene s;
+        boxAt(s, "Ground", {0.0f, -0.5f}, {20.0f, 1.0f});
+        std::vector<EntityId> stack;
+        for (int i = 0; i < 12; ++i) {
+            stack.push_back(boxAt(s, "Crate", {0.0f, 0.5f + static_cast<float>(i)}, {1.0f, 1.0f}));
+            s.set<RigidBody2D>(stack.back());
+            s.get<RigidBody2D>(stack.back())->fixedRotation = false;
+        }
+        PhysicsSystem2D p;
+        p.start(s, {0.0f, -20.0f});
+        run(p, s, 600);
+        CHECK(std::abs(at(s, stack.back()).x) < 0.05f);
+        CHECK(at(s, stack.back()).y == doctest::Approx(11.5f).epsilon(0.01));
+    }
+    SUBCASE("a kinematic body crossing a trigger enters it once") {
+        Scene s;
+        const EntityId zone = boxAt(s, "Zone", {0.0f, 0.0f}, {2.0f, 2.0f});
+        s.get<Collider2D>(zone)->sensor = true;
+        const EntityId k = boxAt(s, "Kinematic", {-5.0f, 0.0f}, {1.0f, 1.0f});
+        s.set<RigidBody2D>(k);
+        s.get<RigidBody2D>(k)->type = physics::BodyType::Kinematic;
+        PhysicsSystem2D p;
+        p.start(s, {0.0f, -20.0f});
+        int entered = 0;
+        for (int i = 0; i < 120; ++i) {
+            p.world()->setVelocity(s.get<RigidBody2D>(k)->body, {5.0f, 0.0f});
+            p.step(s, 1.0f / 60.0f);
+            for (const auto& ev : p.world()->sensorEvents()) entered += ev.begin;
+        }
+        CHECK(entered == 1);
+    }
+    SUBCASE("a box slides over a floor of separate boxes without catching on the seams") {
+        Scene s;
+        for (int i = 0; i < 10; ++i) boxAt(s, "Tile", {static_cast<float>(i), -0.5f}, {1.0f, 1.0f});
+        const EntityId b = boxAt(s, "Slider", {0.5f, 0.5f}, {1.0f, 1.0f});
+        s.set<RigidBody2D>(b);
+        s.get<Collider2D>(b)->friction = 0.0f;
+        PhysicsSystem2D p;
+        p.start(s, {0.0f, -20.0f});
+        run(p, s, 10);
+        p.world()->setVelocity(s.get<RigidBody2D>(b)->body, {4.0f, 0.0f});
+        float slowest = 1e9f, highest = 0.0f;
+        for (int i = 0; i < 90; ++i) {
+            p.step(s, 1.0f / 60.0f);
+            slowest = std::min(slowest, p.world()->velocity(s.get<RigidBody2D>(b)->body).x);
+            highest = std::max(highest, at(s, b).y);
+        }
+        CHECK(slowest > 3.9f);
+        CHECK(highest < 0.52f);
+    }
+}
+
+// Step cost (polish 4.7, D-136). Skipped in normal runs; measured in Release:
+//   ayana_tests -tc="physics benchmark*" --no-skip
+// AYANA_BENCH_EMBERWOOD can name another copy of Emberwood's Village.scene (the committed one, say).
+TEST_CASE("physics benchmark: step cost" * doctest::skip()) {
+    using clock = std::chrono::steady_clock;
+    const auto measure = [](const char* what, Scene& s, int frames) {
+        PhysicsSystem2D p;
+        p.start(s, {0.0f, -20.0f});
+        std::vector<double> ms;
+        ms.reserve(static_cast<std::size_t>(frames));
+        for (int i = 0; i < frames; ++i) {
+            const auto t0 = clock::now();
+            p.syncActive(s);
+            p.step(s, 1.0f / 60.0f);
+            ms.push_back(std::chrono::duration<double, std::milli>(clock::now() - t0).count());
+        }
+        const auto avg = [&](std::size_t from, std::size_t to) {
+            double sum = 0.0;
+            for (std::size_t i = from; i < to; ++i) sum += ms[i];
+            return sum / static_cast<double>(to - from);
+        };
+        const std::size_t n = ms.size();
+        std::vector<double> sorted = ms;
+        std::sort(sorted.begin(), sorted.end());
+        std::printf("%-28s bodies %4zu  first second %.3f ms  last second %.3f ms  p99 %.3f ms  max %.3f ms\n", what,
+                    p.world()->bodyCount(), avg(0, 60), avg(n - 60, n), sorted[n * 99 / 100], sorted.back());
+    };
+
+    { // 1,000 boxes dropped in a 40 x 25 grid onto the ground: they fall, pile up and settle (600 frames)
+        Scene s;
+        boxAt(s, "Ground", {0.0f, -0.5f}, {80.0f, 1.0f});
+        for (int i = 0; i < 1000; ++i) {
+            const EntityId e = boxAt(s, "Box", {static_cast<float>(i % 40) * 0.8f - 16.0f, 1.0f + static_cast<float>(i / 40) * 0.8f}, {0.5f, 0.5f});
+            s.set<RigidBody2D>(e);
+            s.get<RigidBody2D>(e)->fixedRotation = false;
+        }
+        measure("1,000 boxes", s, 600);
+    }
+    { // Emberwood's village: its tilemap, colliders and bodies, without the scripts (600 frames)
+        const char* env = std::getenv("AYANA_BENCH_EMBERWOOD");
+        const std::filesystem::path path =
+            env ? std::filesystem::path(env) : std::filesystem::path(AYANA_SOURCE_DIR) / "samples/emberwood/Assets/Scenes/Village.scene";
+        std::string error;
+        std::optional<Scene> s = loadSceneFile(path, &error);
+        REQUIRE_MESSAGE(s, error);
+        measure("Emberwood village", *s, 600);
     }
 }

@@ -187,11 +187,9 @@ public class Player : Behaviour
     bool OnGround()
     {
         Vector3 p = Position;
-        foreach (float dx in new[] { -0.2f, 0.2f }) // one ray near each edge of the feet
-        {
-            RaycastHit? hit = Physics.Raycast(p + new Vector3(dx, -0.35f, 0), p + new Vector3(dx, -0.6f, 0));
-            if (hit is RaycastHit h && h.Entity != Entity) return true;
-        }
+        foreach (float dx in new[] { -0.2f, 0.2f }) // one ray near each edge of the feet; skip our own body
+            if (Physics.Raycast(p + new Vector3(dx, -0.35f, 0), p + new Vector3(dx, -0.6f, 0), Entity) is not null)
+                return true;
         return false;
     }
 
@@ -227,8 +225,9 @@ Save, and press **Play**. Run with A / D or the arrows and jump with Space.
 * `Entity` is the object the script is on. `Position` is a shortcut for `Entity.Position`.
 * `Entity.Velocity` is the hero's speed in units per second. Setting its X makes the hero run; setting its Y once
   makes it jump, and gravity brings it down again.
-* `Physics.Raycast(from, to)` returns what a line between two points hits, or `null`. Two short lines under the
-  feet tell us whether the hero is standing on something, so it can't jump in mid-air.
+* `Physics.Raycast(from, to, Entity)` returns what a line between two points hits, or `null`, skipping the hero's
+  own body (`Entity`) and triggers such as coins. Two short lines under the feet tell us whether the hero is
+  standing on something solid, so it can't jump in mid-air.
 * `Vector3` (from `System.Numerics`) is a position or direction.
 
 **Tune it in the Inspector.** The public fields `Speed` and `JumpSpeed` appear on the script's card as **Speed**
@@ -567,11 +566,9 @@ public class Player : Behaviour
     bool OnGround()
     {
         Vector3 p = Position;
-        foreach (float dx in new[] { -0.2f, 0.2f }) // one ray near each edge of the feet
-        {
-            RaycastHit? hit = Physics.Raycast(p + new Vector3(dx, -0.35f, 0), p + new Vector3(dx, -0.6f, 0));
-            if (hit is RaycastHit h && h.Entity != Entity) return true;
-        }
+        foreach (float dx in new[] { -0.2f, 0.2f }) // one ray near each edge of the feet; skip our own body
+            if (Physics.Raycast(p + new Vector3(dx, -0.35f, 0), p + new Vector3(dx, -0.6f, 0), Entity) is not null)
+                return true;
         return false;
     }
 

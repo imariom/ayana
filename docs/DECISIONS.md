@@ -2711,3 +2711,47 @@ editor limits what they cost.
 * **Undo.** A drag is one undo step, "Edit Collider", through `EditorCommands::markEdit` (one step while the
   viewport is held). The math (`editor/panels/ColliderEdit`) has no ImGui and is unit tested; `--debug-colliders`
   drags a real handle and checks undo and redo.
+
+## D-136 The physics demonstration, riding platforms, and the step cost (2026-12-12, polish 4.7)
+
+* **A separate scene.** The demonstration is `samples/Sandbox/Assets/Scenes/Physics.scene`, not more of
+  Main.scene. Main is the platformer that the C# sample must play identically (D-063) and that the tutorials
+  describe. The new scene reuses the platformer's player, coins, camera and HUD. It was written once by
+  `makePhysicsDemo` (`--write-sample-scenes`); the file is the source of truth now, as for the other two.
+* **Stations**, left to right:
+  1. coins at foot height under a one-way plank;
+  2. a kinematic platform moved by `position` over a pit;
+  3. a trigger zone with its own gravity, around a ledge only reachable inside it;
+  4. a Continuous ball fired at 40 units a second at a 0.2-unit wall moving up and down.
+  New scripts: `mover.lua`, `gravity_zone.lua`, `launcher.lua`. `camera.lua`'s level edges became properties,
+  with the old values as defaults.
+* **Riding a platform with a scripted controller.** The demonstration found that the platformer's player didn't
+  ride the moving platform. Its controller sets its horizontal velocity every frame, which cancels the friction
+  that carries a physics-driven rider (D-134). The usual platformer answer is for the controller to add the
+  velocity of what it stands on. For that, a gliding kinematic body now keeps its velocity until the next physics
+  step, where it stops unless moved again; D-134 stopped it right after the frame's steps. Scripts therefore read
+  its real speed in `on_update`, and it still never drifts, because no step runs while it keeps that velocity.
+  At 144 Hz a step carries two or three frames' moves, so the speed reads 1.67 or 2.5 for 2 units a second. A
+  rider that adds it moves exactly as far as the platform in the same step.
+* **The samples' ground checks** (Sandbox `player.lua`, PlatformerCS `PlayerController.cs`, the 2D tutorial)
+  pass the player as `ignore` instead of comparing the hit afterwards, and the controllers add the ground's
+  velocity. Static ground reports zero. In Main, the player now also moves with a crate that is still sliding
+  under its feet: the scripted 10-second run of the C# comparison (D-063) ends at x 10.74 instead of 10.31,
+  the same in Lua, C# and NativeAOT.
+* **Proof.** `tests/playtest/test_playtest.py` plays the demonstration headless:
+  * the player runs over the coins (score 4), rides across the pit, gets gravity -6 in the zone, and reaches the
+    ledge with a jump;
+  * the ball, sampled at five moments, is never past the wall.
+  The behaviour the phase found already right is now guarded by tests too: stacking, a kinematic body entering a
+  trigger once, and sliding over a floor of separate boxes. The break-it probes are retired.
+* **Step cost** (`physics benchmark` in tests/test_physics_scene.cpp, skipped by default, run in Release on an
+  Apple M1). This is `syncActive` + `step` for one 60 Hz frame, without scripts:
+
+  | Scene | Bodies | First second | Last second | p99 | Max |
+  |---|---|---|---|---|---|
+  | Emberwood's village (committed scene, 752 objects) | 66 | 0.10 ms | 0.10 ms | 0.12 ms | 0.15 ms |
+  | 1,000 boxes dropped onto the ground | 1,001 | 0.9 ms | 1.45 ms | 1.55 ms | 1.65 ms |
+
+  The boxes are still moving and piling up after 10 s (none asleep yet), which is the expensive case. Physics is
+  far inside a 16.7 ms frame. In Debug, Emberwood costs about 3 ms, almost all of it the scene-side comparison of
+  752 objects, which is worth remembering before shipping Debug builds of large scenes.

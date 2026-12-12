@@ -5,6 +5,7 @@
 #include <string>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 namespace ayana::scene {
 
@@ -294,6 +295,204 @@ Scene makePlatformer() {
         src.volume = 0.35f;
         src.loop = true;
         s.set(music, src);
+    }
+    return s;
+}
+
+Scene makePhysicsDemo() {
+    enum : i32 { Grass = 0, Dirt = 1, GrassL = 3, GrassR = 4, DirtDeep = 5, StoneBrick = 6, PlatM = 9, Crate = 11,
+                 WaterTop = 14, Water = 15, Sign = 19, Back0 = 24 };
+    Scene s("Physics");
+    constexpr i32 kRight = 48; // the last column
+
+    // --- Level: ground with one pit (x 12..19), walls, and a tall ledge in the low-gravity zone ---
+    Tilemap tm;
+    tm.tileset = "Textures/tileset.png";
+    TileLayer ground;
+    ground.name = "Ground";
+    ground.collision = true;
+    TileLayer decor;
+    decor.name = "Decor";
+    decor.order = 5;
+    for (auto [x0, x1] : {std::pair{0, 11}, std::pair{20, kRight - 1}}) {
+        ground.fillRect(x0, -1, x1, -1, Grass);
+        ground.fillRect(x0, -3, x1, -2, Dirt);
+        ground.fillRect(x0, -4, x1, -4, DirtDeep);
+    }
+    ground.set(11, -1, GrassR);
+    ground.set(20, -1, GrassL);
+    decor.fillRect(12, -3, 19, -3, WaterTop);
+    decor.fillRect(12, -4, 19, -4, Water);
+    ground.fillRect(-1, -4, -1, 14, StoneBrick);
+    ground.fillRect(kRight, -4, kRight, 14, StoneBrick);
+    ground.fillRect(28, 0, 29, 7, StoneBrick); // 8 tall: out of reach of a normal jump, easy in low gravity
+    for (const i32 x : {3, 22, 34}) decor.set(x, 0, Sign);
+    tm.layers = {ground, decor};
+    const EntityId level = s.create("Level");
+    s.set(level, std::move(tm));
+    s.info(level).tag = "Ground";
+
+    auto tile = [](i32 frame, i32 order) {
+        SpriteRenderer sr;
+        sr.texture = "Textures/tileset.png";
+        sr.columns = 8;
+        sr.rows = 4;
+        sr.firstFrame = frame;
+        sr.order = order;
+        return sr;
+    };
+    auto object = [&](const char* name, EntityId parent, vec3 pos, SpriteRenderer sr) {
+        const EntityId e = s.create(name, parent);
+        s.transform(e).position = pos;
+        s.set(e, std::move(sr));
+        return e;
+    };
+    auto coin = [&](EntityId parent, vec2 at) {
+        SpriteRenderer sr;
+        sr.texture = "Textures/coin.png";
+        sr.columns = 4;
+        sr.frameCount = 4;
+        sr.fps = 8.0f;
+        sr.order = 8;
+        const EntityId e = object("Coin", parent, {at.x, at.y, 0.0f}, sr);
+        s.info(e).name = s.uniqueName("Coin", parent);
+        s.info(e).tag = "Collectible";
+        Collider2D trigger;
+        trigger.shape = ColliderShape2D::Circle;
+        trigger.radius = 0.3f;
+        trigger.sensor = true;
+        s.set(e, trigger);
+        addScript(s, e, ScriptLanguage::Lua, "Scripts/coin.lua");
+    };
+    auto withScript = [&](EntityId e, const char* path, std::vector<ScriptProperty> props) {
+        ScriptEntry& entry = addScript(s, e, ScriptLanguage::Lua, path);
+        entry.properties = std::move(props);
+    };
+    auto number = [](const char* name, double v) { return ScriptProperty{name, ScriptValueType::Number, v, false, {}, {}}; };
+    auto vector = [](const char* name, vec3 v) { return ScriptProperty{name, ScriptValueType::Vector, 0.0, false, {}, v}; };
+
+    // --- Player (the platformer's) ---
+    {
+        SpriteRenderer p;
+        p.texture = "Textures/player.png";
+        p.columns = 6;
+        p.order = 10;
+        const EntityId e = object("Player", kNoEntity, {1.5f, 0.5f, 0.0f}, p);
+        s.info(e).tag = "Player";
+        s.set<RigidBody2D>(e);
+        Collider2D col;
+        col.shape = ColliderShape2D::Capsule;
+        col.size = {0.5f, 0.9f};
+        col.offset = {0.0f, -0.05f};
+        col.friction = 0.0f;
+        s.set(e, col);
+        addScript(s, e, ScriptLanguage::Lua, "Scripts/player.lua");
+    }
+
+    // --- 1. Coins at foot height (the ground check skips triggers) under a one-way platform ---
+    const EntityId coins = s.create("Coins");
+    for (const float x : {5.5f, 6.5f, 7.5f, 8.5f}) coin(coins, {x, 0.45f});
+    {
+        const EntityId e = object("One-Way Platform", kNoEntity, {7.0f, 2.75f, 0.0f}, tile(PlatM, 2));
+        s.transform(e).scale = {4.0f, 0.5f, 1.0f};
+        Collider2D col; // the plank: the top fifth of the tile
+        col.size = {1.0f, 0.4f};
+        col.offset = {0.0f, 0.3f};
+        col.oneWay = true;
+        s.set(e, col);
+        for (const float x : {5.5f, 6.5f, 7.5f, 8.5f}) coin(coins, {x, 3.6f});
+    }
+
+    // --- 2. A moving platform over the pit ---
+    {
+        const EntityId e = object("Moving Platform", kNoEntity, {13.5f, -0.25f, 0.0f}, tile(PlatM, 2));
+        s.transform(e).scale = {3.0f, 0.5f, 1.0f};
+        RigidBody2D rb;
+        rb.type = physics::BodyType::Kinematic;
+        s.set(e, rb);
+        Collider2D col; // the plank
+        col.size = {1.0f, 0.4f};
+        col.offset = {0.0f, 0.3f};
+        s.set(e, col);
+        withScript(e, "Scripts/mover.lua", {vector("offset", {5.0f, 0.0f, 0.0f}), number("period", 5.0)});
+    }
+
+    // --- 3. A low-gravity zone, with a coin on the tall ledge ---
+    {
+        SpriteRenderer tint = tile(Back0, -5);
+        tint.color = {0.45f, 0.65f, 1.0f, 0.22f};
+        const EntityId e = object("Low Gravity Zone", kNoEntity, {27.0f, 6.0f, 0.0f}, tint);
+        s.transform(e).scale = {8.0f, 12.0f, 1.0f};
+        Collider2D trigger;
+        trigger.sensor = true;
+        s.set(e, trigger);
+        withScript(e, "Scripts/gravity_zone.lua", {});
+        coin(coins, {28.5f, 8.6f});
+        coin(coins, {29.5f, 8.6f});
+    }
+
+    // --- 4. A fast ball (Continuous) against a thin wall moving up and down ---
+    {
+        SpriteRenderer ball;
+        ball.texture = "Textures/coin.png";
+        ball.columns = 4;
+        ball.color = {1.0f, 0.55f, 0.35f, 1.0f};
+        ball.order = 9;
+        const EntityId e = object("Fast Ball", kNoEntity, {36.0f, 2.5f, 0.0f}, ball);
+        RigidBody2D rb;
+        rb.gravityScale = 0.0f;
+        rb.continuous = true;
+        s.set(e, rb);
+        Collider2D col;
+        col.shape = ColliderShape2D::Circle;
+        col.radius = 0.25f;
+        col.restitution = 1.0f;
+        col.friction = 0.0f;
+        s.set(e, col);
+        withScript(e, "Scripts/launcher.lua", {});
+
+        const EntityId wall = object("Moving Wall", kNoEntity, {42.0f, 2.5f, 0.0f}, tile(Crate, 3));
+        s.transform(wall).scale = {0.2f, 4.0f, 1.0f};
+        RigidBody2D wrb;
+        wrb.type = physics::BodyType::Kinematic;
+        s.set(wall, wrb);
+        s.set<Collider2D>(wall);
+        withScript(wall, "Scripts/mover.lua", {vector("offset", {0.0f, 1.5f, 0.0f}), number("period", 1.2)});
+    }
+
+    // --- Game camera (following the player, inside this level), the sky and the score HUD ---
+    const EntityId cam = s.create("Game Camera");
+    s.transform(cam).position = {8.0f, 3.5f, 0.0f};
+    s.info(cam).tag = "MainCamera";
+    {
+        CameraComponent c;
+        c.mode = CameraComponent::Mode::Orthographic2D;
+        c.viewHeight = 11.0f;
+        s.set(cam, c);
+        withScript(cam, "Scripts/camera.lua", {number("level_right", kRight)});
+    }
+    {
+        SpriteRenderer sky;
+        sky.texture = "Textures/sky.png";
+        sky.order = -100;
+        const EntityId e = object("Sky", cam, {0.0f, 0.0f, 0.0f}, sky);
+        s.transform(e).scale = {2.0f, 2.0f, 1.0f};
+    }
+    const EntityId hud = s.create("HUD", cam);
+    addScript(s, hud, ScriptLanguage::Lua, "Scripts/hud.lua");
+    {
+        SpriteRenderer icon;
+        icon.texture = "Textures/coin.png";
+        icon.columns = 4;
+        icon.order = 100;
+        object("Coin Icon", hud, {0.0f, 0.0f, 0.0f}, icon);
+        for (int i = 1; i <= 3; ++i) {
+            SpriteRenderer d;
+            d.texture = "Textures/digits.png";
+            d.columns = 10;
+            d.order = 100;
+            object(("Digit " + std::to_string(i)).c_str(), hud, {0.25f + 0.55f * static_cast<float>(i), 0.0f, 0.0f}, d);
+        }
     }
     return s;
 }
