@@ -51,20 +51,24 @@ void appendParticles(render::RenderWorld& out, const ParticleEmitter2D& e, const
     const float cw = 1.0f / static_cast<float>(cols), ch = 1.0f / static_cast<float>(rows);
     // The height of a particle 1 unit wide.
     const float aspect = (static_cast<float>(tex.height) * ch) / std::max(1.0f, static_cast<float>(tex.width) * cw);
-    const bool local = e.space == ParticleEmitter2D::ParticleSpace::Local;
+    const ParticleOrigin origin{{w.cols[3].x, w.cols[3].y},
+                                std::atan2(w.cols[0].y, w.cols[0].x),
+                                {length(w.cols[0].xyz()), length(w.cols[1].xyz())}};
     for (const Particle2D& p : e.state.particles) {
         const float t = std::clamp(p.age / p.life, 0.0f, 1.0f);
-        const float size = e.startSize + (e.endSize - e.startSize) * t;
-        const math::vec4 color = e.startColor + (e.endColor - e.startColor) * t;
+        const float size = particleSize(e, t);
+        const math::vec4 color = particleColor(e, t);
         if (size <= 0.0f || color.w <= 0.0f) continue;
         const i32 frame = e.frames == ParticleEmitter2D::ParticleFrames::Random
                               ? static_cast<i32>(p.frame) % frames
                               : std::min(frames - 1, static_cast<i32>(t * static_cast<float>(frames)));
         render::SpriteDraw d;
         d.texture = tex.texture;
-        d.center = local ? math::vec2{w.cols[3].x + p.position.x, w.cols[3].y + p.position.y} : p.position;
+        const ParticlePose pose = particlePose(e, p, origin);
+        d.center = pose.center;
         d.depth = w.cols[3].z;
-        d.size = {size, size * aspect};
+        d.size = {size * pose.scale.x, size * aspect * pose.scale.y};
+        d.rotation = pose.rotation;
         const float u0 = static_cast<float>(frame % cols) * cw, v0 = static_cast<float>(frame / cols) * ch;
         d.uvRect = {u0, v0, u0 + cw, v0 + ch};
         const float k = std::max(0.0f, e.brightness);
@@ -313,7 +317,10 @@ void Scene::update(float dt, bool simulate) {
             e.state = {}; // it starts afresh when it comes back
             return;
         }
+        const bool wasFinished = e.state.finished;
         updateParticles(e, e.state, particleOrigin(id), dt);
+        if (simulate && e.state.finished && !wasFinished && e.whenDone != ParticleEmitter2D::ParticleDone::Nothing)
+            m_finishedEffects.push_back(id);
     });
     if (!simulate) return;
     m_world.view<Rotator, Transform>().each([&](EntityId id, Rotator& r, Transform& t) {
@@ -325,7 +332,20 @@ void Scene::update(float dt, bool simulate) {
 
 ParticleOrigin Scene::particleOrigin(EntityId id) const {
     const mat4 w = worldMatrix(id);
-    return {{w.cols[3].x, w.cols[3].y}, std::atan2(w.cols[0].y, w.cols[0].x)};
+    return {{w.cols[3].x, w.cols[3].y},
+            std::atan2(w.cols[0].y, w.cols[0].x),
+            {length(w.cols[0].xyz()), length(w.cols[1].xyz())}};
+}
+
+void Scene::restartParticles(EntityId id) {
+    ParticleEmitter2D* e = get<ParticleEmitter2D>(id);
+    if (e && e->enabled && isActiveInHierarchy(id)) scene::restartParticles(*e, e->state, particleOrigin(id));
+}
+
+std::vector<EntityId> Scene::takeFinishedEffects() {
+    std::vector<EntityId> out;
+    out.swap(m_finishedEffects);
+    return out;
 }
 
 void Scene::resetParticles() {

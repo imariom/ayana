@@ -2772,3 +2772,35 @@ editor limits what they cost.
      owner's uncommitted rewrite in the main checkout isn't touched. The owner merges it afterwards.
 * **Defaults:** shadows and reflections are off until switched on (Light 2D's Shadows, a new Water 2D), and the
   new particle settings default to today's behaviour, so existing projects look the same.
+
+## D-138 Particle basics: local space, middle values, rotation, shapes, one-shots (2026-12-12, polish 5.1)
+
+* **Findings E1 and E9 to E12** in [milestones/effects-design.md](milestones/effects-design.md).
+* **Local space is the object's frame.** A local particle's position and velocity are stored unscaled and
+  unturned, relative to the object. Drawing applies the object's current position, rotation and scale
+  (`particlePose`), so live particles turn and scale with it. Gravity is turned and scaled into that frame each
+  step, so it still pulls down in the world. World particles are born with the object's rotation and scale
+  applied to their spawn offset and direction, then stay put. Every particle's drawn size follows the object's
+  current scale. Before this, a turned or scaled emitter's effect bent and ignored its scale. Projects with
+  rotated or scaled emitters will see the corrected look.
+* **No reshuffling.** The new random draws (shape, start angle, spin) are made only when they vary, and the
+  circle and ring draw the same two numbers the box does. An emitter that doesn't use the new settings gets
+  exactly the particles it always did, which the existing determinism tests check.
+* **Middle values** are off by default (`useMiddle`). When on, color and size go start → middle → end, with the
+  middle at `middleAt` of the life. A middle at 0 or 1 doesn't divide by zero.
+* **Rotation:** `startAngle` and `spin` ranges, in degrees, become radians on the particle. Align to Direction
+  points the particle's *top* along its motion (atan2 − 90°), so a vertical streak texture works for rain and
+  sparks.
+* **Shapes:** Circle samples the disc uniformly (√u radius); Ring is the edge. Outward takes the direction from
+  the middle to the birth point, plus the spread; a particle born at the very middle uses Direction.
+* **One-shots:** `loop` (on by default), `duration`, and `whenDone`.
+  * A one-shot emits only for the part of a step inside its duration. It is **finished** once its last particle
+    is gone.
+  * Prewarm applies only to looping emitters.
+  * Disable and Destroy happen **only in Play**. The scene lists finished emitters during simulated updates, and
+    the script system acts on them at the start of the next frame: Destroy goes through the same path as a
+    script's `destroy()`, so scripts, physics and sounds let go first. The editor's preview never switches off
+    or removes anything.
+* **Scripts:** `restart_particles()` starts an emitter again (burst, duration, prewarm). It is named for what it
+  restarts, because `restart` alone on an object would be unclear next to `game.restart()`. The design note
+  said `restart()`.

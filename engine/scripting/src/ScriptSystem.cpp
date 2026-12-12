@@ -1336,6 +1336,13 @@ void ScriptSystem::startScripts() {
 
 void ScriptSystem::runFrame(float dt, scene::PhysicsSystem2D& physics) {
     if (!initialized()) return;
+    // One-shot effects that finished last frame (D-138): switched off, or removed like a script's destroy().
+    for (const scene::EntityId id : m->scene->takeFinishedEffects()) {
+        const scene::ParticleEmitter2D* e = m->scene->exists(id) ? m->scene->get<scene::ParticleEmitter2D>(id) : nullptr;
+        if (!e) continue;
+        if (e->whenDone == scene::ParticleEmitter2D::ParticleDone::Disable) m->scene->info(id).active = false;
+        else if (e->whenDone == scene::ParticleEmitter2D::ParticleDone::Destroy) m->destroy(id);
+    }
     update(dt);
     physics.syncActive(*m->scene); // what this frame's scripts switched on or off
     physics.step(*m->scene, dt, [this](float step) { fixedUpdate(step); });

@@ -84,6 +84,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `Play(int first, int count = 1, float? fps = null)` | `void` | Plays a sprite animation: frames first .. first + count - 1 at `fps` (default: the sprite's). It restarts only when the frames change, so calling it every frame is fine. |
 | `PlaySound()` | `void` | Plays the object's Audio Source (from the start if it's playing). |
 | `Remove(string component)` | `bool` | Removes a component of this type; true if there was one. Every object keeps its EntityInfo and Transform. |
+| `RestartParticles()` | `void` | Starts the object's Particle Emitter 2D again from nothing: its burst, and for a one-shot (Loop off) its duration. Plays a pooled explosion again. |
 | `StopSound()` | `void` | Stops the object's Audio Source. |
 
 ### Entity scripts
@@ -296,14 +297,23 @@ CPU particles in the 2D view (D-088): flames, sparks, smoke, fireflies. Visual o
 | `MaxParticles` | `int` | get, set |  |
 | `Seed` | `int` | get, set |  |
 | `Prewarm` | `bool` | get, set |  |
+| `Loop` | `bool` | get, set |  |
+| `Duration` | `float` | get, set |  |
+| `WhenDone` | `ParticleDone` | get, set |  |
 | `Space` | `ParticleSpace` | get, set |  |
+| `Shape` | `ParticleShape` | get, set |  |
 | `SpawnArea` | `Vector2` | get, set |  |
+| `SpawnRadius` | `float` | get, set |  |
+| `Outward` | `bool` | get, set |  |
 | `Lifetime` | `Vector2` | get, set |  |
 | `Speed` | `Vector2` | get, set |  |
 | `Direction` | `float` | get, set |  |
 | `Spread` | `float` | get, set |  |
 | `Gravity` | `Vector2` | get, set |  |
 | `Drag` | `float` | get, set |  |
+| `StartAngle` | `Vector2` | get, set |  |
+| `Spin` | `Vector2` | get, set |  |
+| `AlignToDirection` | `bool` | get, set |  |
 | `Texture` | `string` | get, set |  |
 | `Columns` | `int` | get, set |  |
 | `Rows` | `int` | get, set |  |
@@ -312,6 +322,10 @@ CPU particles in the 2D view (D-088): flames, sparks, smoke, fireflies. Visual o
 | `EndColor` | `Vector4` | get, set |  |
 | `StartSize` | `float` | get, set |  |
 | `EndSize` | `float` | get, set |  |
+| `UseMiddle` | `bool` | get, set |  |
+| `MiddleAt` | `float` | get, set |  |
+| `MiddleColor` | `Vector4` | get, set |  |
+| `MiddleSize` | `float` | get, set |  |
 | `Blend` | `SpriteBlend` | get, set |  |
 | `Emissive` | `float` | get, set |  |
 | `Brightness` | `float` | get, set |  |
@@ -655,9 +669,17 @@ A physics.raycast hit.
 
 `Perspective`, `Orthographic2D`
 
+### ParticleDone
+
+`Nothing`, `Disable`, `Destroy`
+
 ### ParticleFrames
 
 `OverLife`, `Random`
+
+### ParticleShape
+
+`Box`, `Circle`, `Ring`
 
 ### ParticleSpace
 

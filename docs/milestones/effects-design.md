@@ -6,6 +6,7 @@
 > - reflections from a second, mirrored render;
 > - the Emberwood showcase built on the committed scene.
 > The steps below include those answers.
+> Step 5.1 is done (D-138): E1 and E9 to E12.
 
 The plan ([polish-plan.md](polish-plan.md), phase 5) asks for:
 - better particle editing;

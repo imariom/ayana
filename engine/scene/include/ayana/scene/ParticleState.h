@@ -13,6 +13,8 @@ struct Particle2D {
     float age = 0.0f;
     float life = 1.0f;
     u32 frame = 0; // the sheet frame, when frames are picked at random
+    float angle = 0.0f; // radians
+    float spin = 0.0f;  // radians per second
 };
 
 // An emitter's runtime state. It isn't reflected: it's never saved and editing it is never an undo step.
@@ -21,7 +23,9 @@ struct ParticleState {
     u64 random = 0;                    // PCG32 state
     float pending = 0.0f;              // fraction of the next particle due from the rate
     float burstTimer = 0.0f;           // time to the next repeated burst
+    float elapsed = 0.0f;              // seconds since it started (one-shot emitters stop at their duration)
     bool started = false;
+    bool finished = false;             // a one-shot emitter whose last particle is gone
 };
 
 } // namespace ayana::scene

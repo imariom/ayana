@@ -193,6 +193,11 @@ void entity_destroy(Context& ctx, EntityId e);
 AYANA_FUNCTION(Group = Entity, Method = emit)
 void entity_emit(Context& ctx, EntityId e, i32 count = 1);
 
+/// Starts the object's Particle Emitter 2D again from nothing: its burst, and for a one-shot (Loop off) its
+/// duration. Plays a pooled explosion again.
+AYANA_FUNCTION(Group = Entity, Method = restart_particles)
+void entity_restart_particles(Context& ctx, EntityId e);
+
 /// How many particles of the object's Particle Emitter 2D are alive.
 AYANA_FUNCTION(Group = Entity, Method = particle_count)
 i32 entity_particle_count(Context& ctx, EntityId e);

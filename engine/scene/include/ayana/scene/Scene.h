@@ -136,6 +136,11 @@ public:
     // from nothing, so it looks the same each time).
     void emitParticles(EntityId id, i32 count);
     void resetParticles();
+    // Starts one emitter again from nothing: its burst, duration and prewarm (D-138).
+    void restartParticles(EntityId id);
+    // One-shot emitters (Loop off) whose last particle went during a simulated update, and whose When Done is
+    // Disable or Destroy. The script system takes them and acts on them, so scripts and physics let go first.
+    std::vector<EntityId> takeFinishedEffects();
 
     // Fills `out` with draw items, sprites and the main light. Sprite textures
     // are resolved through `textures` (sprites are skipped without it).
@@ -166,6 +171,7 @@ private:
     std::string m_name;
     ecs::World m_world;
     std::vector<EntityId> m_roots; // root entities in display order
+    std::vector<EntityId> m_finishedEffects;
 };
 
 } // namespace ayana::scene

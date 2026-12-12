@@ -182,6 +182,7 @@ functions and properties, wrong argument types, read-only properties like `id`).
 | `e:play_sound()` / `e:stop_sound()` | | plays / stops the object's Audio Source (restarts if playing) |
 | `e:destroy()` | | removed (with children) at the end of the current update |
 | `e:emit(count)` | | emits particles now from its Particle Emitter 2D (default 1) |
+| `e:restart_particles()` | | starts its Particle Emitter 2D again from nothing: the burst, and a one-shot's duration |
 | `e:particle_count()` | number | the live particles of its Particle Emitter 2D |
 
 Entities compare with `==`. Using an entity after it was destroyed raises an error.
@@ -243,6 +244,33 @@ sparks:emit(18)
 
 In C#: `Entity.Light2D is Light2D light`, `Entity.ParticleEmitter2D`, `Entity.Emit(18)`. In C++:
 `entity.emit(18)`. Particles are visual only: gameplay and playtest reports never depend on them.
+
+What a **Particle Emitter 2D** can do (D-088, D-138):
+
+* **Emitting:**
+  * a **Rate** per second, and a **Burst** at the start, repeated every **Burst Interval**;
+  * **Max Particles** caps it;
+  * **Prewarm** starts a looping effect in full swing.
+* **One-shot effects:** turn **Loop** off and the emitter emits for **Duration** seconds, then stops. **When
+  Done** decides what happens in Play once the last particle is gone: Nothing (ready for `restart_particles()`),
+  Disable the object, or Destroy it. An explosion is a Burst with Loop off and When Done set to Destroy.
+* **Space:**
+  * **Local:** particles move, turn and scale with the object, as a torch on a swinging sign should.
+  * **World:** particles stay where they were born.
+  * Either way, the spawn shape and particle sizes follow the object's scale.
+* **Spawn Shape:**
+  * **Box** (Spawn Area);
+  * **Circle** (inside Spawn Radius);
+  * **Ring** (on its edge).
+  Particles leave along **Direction** ± **Spread**, or **Outward** from the middle of the shape.
+* **Motion:** **Speed**, **Gravity** (it pulls down in the world even on a turned local emitter) and **Drag**.
+* **Rotation:**
+  * **Start Angle** and **Spin**, each a range;
+  * **Align to Direction** turns a particle so its top points where it's going: rain, sparks.
+* **Over a particle's life:**
+  * color and size go from **Start** to **End**;
+  * with **Use Middle**, they go through **Middle Color** and **Middle Size** at **Middle At** (0 to 1). That is
+    how a flame fades in, glows, then fades out: a Start Color with alpha 0.
 
 ### Game UI
 

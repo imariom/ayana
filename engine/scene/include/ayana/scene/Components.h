@@ -176,6 +176,18 @@ struct ParticleEmitter2D {
         OverLife, // play the sheet's frames once over each particle's life
         Random,   // each particle keeps one frame, picked at random
     };
+    AYANA_ENUM()
+    enum class ParticleShape : u8 {
+        Box,    // inside the spawn area
+        Circle, // inside the spawn radius
+        Ring,   // on the edge of the spawn radius
+    };
+    AYANA_ENUM()
+    enum class ParticleDone : u8 {
+        Nothing, // stays, ready to restart
+        Disable, // the object is switched off
+        Destroy, // the object is removed
+    };
 
     bool enabled = true;
     AYANA_FIELD(Tooltip = "Emit by the rate and bursts; off still lets live particles finish")
@@ -189,11 +201,24 @@ struct ParticleEmitter2D {
     AYANA_FIELD(DisplayName = "Max Particles", Min = 0, Max = 4096)
     i32 maxParticles = 64;
     i32 seed = 1;
-    AYANA_FIELD(Tooltip = "Start as if it had been running")
+    AYANA_FIELD(Tooltip = "Start as if it had been running (looping emitters)")
     bool prewarm = false;
+    AYANA_FIELD(Tooltip = "Off: emit for Duration seconds, then stop (a one-shot effect)")
+    bool loop = true;
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "Seconds of emitting, when Loop is off")
+    float duration = 1.0f;
+    AYANA_FIELD(DisplayName = "When Done", Tooltip = "When Loop is off: what happens once the last particle is gone (in Play)")
+    ParticleDone whenDone = ParticleDone::Nothing;
+    AYANA_FIELD(Tooltip = "Local: particles move, turn and scale with the object. World: they stay where they are")
     ParticleSpace space = ParticleSpace::Local;
-    AYANA_FIELD(DisplayName = "Spawn Area", Step = 0.05, Tooltip = "Width and height of the box particles start in")
+    AYANA_FIELD(DisplayName = "Spawn Shape")
+    ParticleShape shape = ParticleShape::Box;
+    AYANA_FIELD(DisplayName = "Spawn Area", Step = 0.05, Tooltip = "Box: width and height of the box particles start in")
     math::vec2 spawnArea{0.0f, 0.0f};
+    AYANA_FIELD(DisplayName = "Spawn Radius", Min = 0, Step = 0.05, Tooltip = "Circle and Ring: world units")
+    float spawnRadius = 0.5f;
+    AYANA_FIELD(Tooltip = "Leave away from the middle of the spawn shape, instead of along Direction")
+    bool outward = false;
     AYANA_FIELD(Step = 0.05, Tooltip = "Seconds: shortest and longest")
     math::vec2 lifetime{0.6f, 1.2f};
     AYANA_FIELD(Step = 0.05, Tooltip = "World units per second: slowest and fastest")
@@ -206,6 +231,12 @@ struct ParticleEmitter2D {
     math::vec2 gravity{0.0f, 0.0f};
     AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "Slows particles down")
     float drag = 0.0f;
+    AYANA_FIELD(DisplayName = "Start Angle", Step = 1, Tooltip = "Degrees: smallest and largest")
+    math::vec2 startAngle{0.0f, 0.0f};
+    AYANA_FIELD(Step = 1, Tooltip = "Degrees per second: slowest and fastest (negative turns clockwise)")
+    math::vec2 spin{0.0f, 0.0f};
+    AYANA_FIELD(DisplayName = "Align to Direction", Tooltip = "The particle's top points where it's going (rain, sparks)")
+    bool alignToDirection = false;
     AYANA_FIELD(Asset = Texture, Tooltip = "Empty: a plain square")
     std::string texture;
     AYANA_FIELD(Min = 1)
@@ -221,6 +252,14 @@ struct ParticleEmitter2D {
     float startSize = 0.125f;
     AYANA_FIELD(DisplayName = "End Size", Min = 0, Step = 0.01)
     float endSize = 0.0625f;
+    AYANA_FIELD(DisplayName = "Use Middle", Tooltip = "Color and size go start, middle, end (fade in, glow, fade out)")
+    bool useMiddle = false;
+    AYANA_FIELD(DisplayName = "Middle At", Min = 0, Max = 1, Step = 0.01, Tooltip = "Where the middle is: 0 is birth, 1 is death")
+    float middleAt = 0.5f;
+    AYANA_FIELD(DisplayName = "Middle Color", Color)
+    math::vec4 middleColor{1.0f, 1.0f, 1.0f, 1.0f};
+    AYANA_FIELD(DisplayName = "Middle Size", Min = 0, Step = 0.01)
+    float middleSize = 0.125f;
     render::SpriteBlend blend = render::SpriteBlend::Alpha;
     AYANA_FIELD(Min = 0, Max = 1, Tooltip = "2D lighting: 0 takes the scene's light, 1 ignores it")
     float emissive = 1.0f;
