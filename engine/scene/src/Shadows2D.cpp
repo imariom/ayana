@@ -126,8 +126,9 @@ std::vector<ShadowOutline> gatherShadowCasters(const Scene& scene) {
                 for (const CellRect& r : mergeCells(layer)) {
                     ShadowOutline o;
                     const vec2 a{origin.x + static_cast<float>(r.x0) * scale.x, origin.y + static_cast<float>(r.y0) * scale.y};
-                    const vec2 b{origin.x + static_cast<float>(r.x1 + 1) * scale.x,
-                                 origin.y + static_cast<float>(r.y1 + 1) * scale.y};
+                    // The cell after the last one, in float: x1 + 1 overflows an int at the grid's edge.
+                    const vec2 b{origin.x + (static_cast<float>(r.x1) + 1.0f) * scale.x,
+                                 origin.y + (static_cast<float>(r.y1) + 1.0f) * scale.y};
                     o.points = {{a.x, a.y}, {b.x, a.y}, {b.x, b.y}, {a.x, b.y}};
                     finish(o);
                     if (!o.points.empty()) out.push_back(std::move(o));

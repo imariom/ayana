@@ -190,3 +190,23 @@ TEST_CASE("shadows 2D: a caster or light that isn't a finite number casts nothin
     }
     CHECK(std::ranges::all_of(rowFor({0, 0}, nan, casters), [](float v) { return v == 1.0f; }));
 }
+
+TEST_CASE("shadows 2D: a tile at the edge of the grid casts its own small box (polish 6.2, Linux UBSan)") {
+    // The far edge is the cell after the last one: x1 + 1 overflowed an int, wrapping to the other end of the
+    // grid, so the shadow box spanned every cell from INT_MIN to INT_MAX.
+    registerReflection();
+    Scene s;
+    const EntityId map = s.create("Map");
+    Tilemap tm;
+    TileLayer edge;
+    constexpr i32 last = std::numeric_limits<i32>::max();
+    edge.set(last, last, 0);
+    edge.castsShadows = true;
+    tm.layers = {edge};
+    s.set(map, tm);
+    const auto casters = gatherShadowCasters(s);
+    REQUIRE(casters.size() == 1);
+    CHECK(casters[0].min.x > 0.0f);
+    CHECK(casters[0].min.y > 0.0f);
+    CHECK(casters[0].max.x >= casters[0].min.x);
+}

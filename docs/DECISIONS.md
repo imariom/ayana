@@ -3171,6 +3171,8 @@ from above.
   * `tools/linux/build-and-test.sh` reproduces it in Docker with `AYANA_SANITIZE=1`.
 * **Leak detection is off for now** (`detect_leaks=0`). macOS on Apple silicon doesn't support it. On Linux it's
   tried separately, once the job is green without it.
+* **The first Linux run** found a signed overflow that macOS's run missed: a tile at the grid's last cell made
+  `Shadows2D` compute `x1 + 1` in `int`. The edge is now computed in float, with a test.
 
 ## D-152 The status bar's frame rate and memory can be hidden (2026-12-12, polish 6)
 
