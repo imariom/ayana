@@ -105,6 +105,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-ui-inspector") o.debugUiInspector = next();
         else if (a == "--debug-lighting") o.debugLighting = o.start2D = true;
         else if (a == "--debug-effects") o.debugEffects = o.start2D = true;
+        else if (a == "--debug-shadows") o.debugShadows = o.start2D = true;
         else if (a == "--debug-colliders") {
             o.debugColliders = o.start2D = true;
             if (i + 1 < argc && std::string_view(argv[i + 1]) == "game") o.debugCollidersGame = (++i, true);
@@ -692,6 +693,7 @@ void EditorApp::loadSettings() {
     m_ctx.snapRotateEnabled = m_prefs.snapRotateEnabled;
     m_ctx.snapScaleEnabled = m_prefs.snapScaleEnabled;
     m_ctx.showColliders = m_prefs.showColliders;
+    m_ctx.showShadowCasters = m_prefs.showShadowCasters;
     m_ctx.showGameColliders = m_prefs.showGameColliders;
     m_ctx.showStats = m_prefs.showStats;
     m_ctx.sceneLighting2D = m_prefs.sceneLighting2D;
@@ -710,6 +712,7 @@ void EditorApp::saveSettings() const {
     p.snapRotateEnabled = m_ctx.snapRotateEnabled;
     p.snapScaleEnabled = m_ctx.snapScaleEnabled;
     p.showColliders = m_ctx.showColliders;
+    p.showShadowCasters = m_ctx.showShadowCasters;
     p.showGameColliders = m_ctx.showGameColliders;
     p.showStats = m_ctx.showStats;
     p.sceneLighting2D = m_ctx.sceneLighting2D;
@@ -878,6 +881,7 @@ void EditorApp::frame(f32 dt) {
     if (!m_options.debugUiInspector.empty()) debugUiInspector(m_timer.frameIndex());
     if (m_options.debugLighting) debugLighting(m_timer.frameIndex());
     if (m_options.debugEffects) debugEffects(m_timer.frameIndex());
+    if (m_options.debugShadows) debugShadows(m_timer.frameIndex());
     if (m_options.debugColliders) debugColliders(m_timer.frameIndex());
     if (m_options.debugAssist) debugAssist(m_timer.frameIndex());
     if (!m_options.debugRecovery.empty()) debugRecovery(m_timer.frameIndex());

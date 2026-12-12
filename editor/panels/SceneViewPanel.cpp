@@ -76,6 +76,7 @@ void SceneViewPanel::draw(EditorContext& ctx) {
     }
     handleShortcuts(ctx);
     bool gizmoHot = drawTransformGizmo(ctx, min, max);
+    ctx.deleteInTool = nullptr; // the Edit Shape tool sets it again while a polygon point is selected
     if (ctx.is2D() && ctx.tileTool == kEditCollider) gizmoHot = handleColliderTool(ctx, min, max) || gizmoHot;
     handlePicking(ctx, min, max, gizmoHot);
     drawOverlays(ctx, min, max);
@@ -382,6 +383,7 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     if (ui::beginPopup("##showMenu")) {
         ui::menuItem("Grid", "G", &ctx.showGrid);
         ui::menuItem("Colliders", nullptr, &ctx.showColliders);
+        ui::menuItem("Shadow Casters", nullptr, &ctx.showShadowCasters);
         ui::menuSeparator();
         ui::menuHeading("Overlays");
         ui::menuItem("Stats", nullptr, &ctx.showStats);
@@ -464,7 +466,8 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
                                                                icons::kShield};
         static constexpr std::array<const char*, 7> tips2D = {"Select", "Brush (Alt+click picks)", "Rectangle fill",
                                                               "Bucket fill", "Eraser", "Pick tile",
-                                                              "Edit collider: drag its edges, radius or middle"};
+                                                              "Edit shape: a collider's or shadow caster's edges, "
+                                                              "radius, middle or points"};
         const ImVec2 p0{min.x + pad, stripTop};
         const float stripH = 6.0f + bw * static_cast<float>(rows) + 6.0f;
         dl->AddRectFilled(p0, {p0.x + bw + 8.0f, p0.y + stripH}, chipBg, m.radiusButton);

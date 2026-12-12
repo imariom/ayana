@@ -84,7 +84,8 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                       [this, editing] { return editing() && m_commands.canPaste(); }),
                  item("Duplicate", "Mod+D", [this] { m_commands.duplicateSelected(); }, withSelection),
                  item("Rename", "F2", [this] { m_ctx.renameRequest = true; }, withSelection),
-                 item("Delete", "Del", [this] { m_commands.deleteSelected(); }, withSelection), sep(),
+                 item("Delete", "Del", [this] { deleteCommand(); }, withSelection),
+                 sep(),
                  item("Select All", "Mod+A",
                       [this] {
                           const std::vector<scene::EntityId> all = m_scene.all();
@@ -134,6 +135,8 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                                [this] { return m_ctx.showGrid; }),
                           item("Colliders", {}, [this] { m_ctx.showColliders = !m_ctx.showColliders; }, {},
                                [this] { return m_ctx.showColliders; }),
+                          item("Shadow Casters", {}, [this] { m_ctx.showShadowCasters = !m_ctx.showShadowCasters; }, {},
+                               [this] { return m_ctx.showShadowCasters; }),
                           item("Colliders in Game View", {},
                                [this] { m_ctx.showGameColliders = !m_ctx.showGameColliders; }, {},
                                [this] { return m_ctx.showGameColliders; }),
@@ -207,6 +210,11 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
         menus.push_back(submenu("Help", std::move(help)));
     }
     return menus;
+}
+
+void EditorApp::deleteCommand() {
+    // A tool with something of its own selected (the Edit Shape tool's polygon point) takes it first.
+    if (!(m_ctx.deleteInTool && m_ctx.deleteInTool())) m_commands.deleteSelected();
 }
 
 void EditorApp::showAbout() {

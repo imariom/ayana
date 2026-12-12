@@ -80,6 +80,8 @@ private:
     int m_colliderPart = -1;      // 0..3 corners / 4..7 edges (box, capsule edges), 8 the middle, 9..12 circle radius
     math::vec2 m_colliderSize{}, m_colliderOffset{}, m_colliderGrab{};
     float m_colliderRadius = 0.0f;
+    int m_shapePoint = -1;      // the selected polygon point of a Shadow Caster 2D (D-142)
+    bool m_editShadow = false;  // with both a collider and a caster of its own: edit the caster
     ImGuiID m_viewportId = 0;
     bool m_painting = false;      // a tile tool stroke is in progress
     i32 m_lastCell[2] = {0, 0};

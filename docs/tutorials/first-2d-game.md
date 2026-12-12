@@ -151,7 +151,7 @@ Press **Play** to look at your level through the camera, and Play again to stop.
    * **Friction** `0`: the script controls the hero's speed, so friction would only make it stick to walls.
 
    The capsule's outline appears over the hero in the Scene view. To fit it by hand instead of typing numbers,
-   pick **Edit Collider** (the shield, last on the tool strip) and drag its edges or its middle.
+   pick **Edit Shape** (the shield, last on the tool strip) and drag its edges or its middle.
 
 Press **Play**. The hero drops onto the floor and stands there. Physics is working; now it needs a script.
 

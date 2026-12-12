@@ -73,3 +73,40 @@ TEST_CASE("collider drag: snapping, the smallest size, the middle and the radius
     dragColliderHandle(r, start(r, kColliderRadius), big, {0.0f, 3.0f}, false, 0.0f);
     CHECK(r.radius == doctest::Approx(1.0f));
 }
+
+// Polish 5.5 (D-142): polygon points for Shadow Caster 2D, and casters edited with the collider handles.
+TEST_CASE("edit shape: polygon points are added on the nearest edge and removed down to three") {
+    std::vector<math::vec2> pts{{0, 0}, {2, 0}, {2, 2}, {0, 2}};
+    float d = 0.0f;
+    CHECK(nearestPolygonEdge(pts, {1.0f, -0.1f}, d) == 0); // the bottom edge
+    CHECK(d == doctest::Approx(0.1f));
+    CHECK(nearestPolygonEdge(pts, {-0.2f, 1.0f}, d) == 3); // the closing edge, back to the first point
+    CHECK(insertPolygonPoint(pts, 0, {1.0f, 0.0f}) == 1);
+    REQUIRE(pts.size() == 5);
+    CHECK(pts[1].x == doctest::Approx(1.0f));
+    CHECK(insertPolygonPoint(pts, 4, {0.0f, 1.0f}) == 5); // on the closing edge: appended
+    CHECK(removePolygonPoint(pts, 5));
+    CHECK(removePolygonPoint(pts, 1));
+    CHECK(removePolygonPoint(pts, 0));
+    CHECK(pts.size() == 3);
+    CHECK_FALSE(removePolygonPoint(pts, 0)); // a polygon keeps three
+    CHECK_FALSE(removePolygonPoint(pts, 7));
+    std::vector<math::vec2> one{{0, 0}};
+    CHECK(nearestPolygonEdge(one, {0, 0}, d) == -1);
+}
+
+TEST_CASE("edit shape: a caster's own box goes through the collider handles and back") {
+    scene::ShadowCaster2D caster;
+    caster.shape = scene::ShadowShape2D::Capsule;
+    caster.size = {1.0f, 3.0f};
+    caster.offset = {0.5f, 0.0f};
+    scene::Collider2D shape = casterAsCollider(caster);
+    CHECK((shape.shape == scene::ColliderShape2D::Capsule));
+    ColliderFrame f;
+    ColliderDrag drag{4, shape.size, shape.offset, {1.0f, 0.0f}, shape.radius}; // the +x edge
+    dragColliderHandle(shape, drag, f, {2.0f, 0.0f}, false, 0.0f);
+    setCasterFromCollider(caster, shape);
+    CHECK(caster.size.x == doctest::Approx(2.0f)); // the -x side (at 0) stays
+    CHECK(caster.offset.x == doctest::Approx(1.0f));
+    CHECK((caster.shape == scene::ShadowShape2D::Capsule));
+}

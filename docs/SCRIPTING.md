@@ -246,7 +246,11 @@ of the two, like a circle collider).
 * The light's `softness` (0 is sharp) widens the edge with distance from the caster. `shadowStrength` below 1 lets
   some light through.
 * Shadows are built on the CPU each frame, for lights that reach the view, so moving casters such as characters
-  work at once. In C#: `Light2D.Shadows`, `Entity.ShadowCaster2D`. A sprite's `emissive` (0 to 1) keeps it bright in
+  work at once. In C#: `Light2D.Shadows`, `Entity.ShadowCaster2D`.
+* **In the editor:** the **Edit Shape** tool (the shield, last on the 2D tool strip) edits a caster's own shape like
+  a collider's. On a polygon, drag a point, double-click an edge to add one, and press Delete to remove the
+  selected point (three stay). An object with both a collider and a caster of its own gets a Collider | Shadow
+  switch. **View > Show > Shadow Casters** outlines every caster. Each change is one undo step. A sprite's `emissive` (0 to 1) keeps it bright in
 the dark, `brightness` above 1 makes it bloom, and `blend = "Additive"` makes it add light.
 
 ```lua

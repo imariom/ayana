@@ -300,9 +300,14 @@ Frame Selected) · Projection ▾ (Perspective = the 3D view, Orthographic = the
 rotate and scale): the icon toggles it (on: `bg.selected` with an accent icon and outline), the mono value opens
 its steps. Under the toolbar, top-right and only when enabled: the stats and (while a tile tool is active) the
 hovered cell, small mono labels; in 3D the axis gizmo. Left: vertical tool strip (3D: Select, Move, Rotate, Scale,
-Rect, LOC; 2D: Select, the five tile tools, Edit Collider, D-135); the active tool is filled with `accent`. Edit
-Collider's handles look like the Rect tool's: `gizmoCenter` squares (corners larger) outlined in `accent`, filled
-with `accent` when hovered or dragged, and a ring in the middle for the offset. No camera hint (the zoom is in ☰). The frame rate is in the
+Rect, LOC; 2D: Select, the five tile tools, Edit Shape, D-135, D-142); the active tool is filled with `accent`. Edit
+Shape's handles look like the Rect tool's: `gizmoCenter` squares (corners larger) outlined in `accent`, filled
+with `accent` when hovered or dragged, and a ring in the middle for the offset. On a Shadow Caster 2D's own shape
+they use `gizmoShadow` (`#B49CFF`, every theme) instead of `accent`. A polygon's points are `gizmoCenter` circles
+(the selected one filled), and the edge under the mouse thickens to show where a double-click adds a point. With
+both a collider and a caster of its own, a Collider | Shadow switch sits at the bottom middle, and the hint chip
+above it. Shadow casters' outlines are `gizmoShadow`: the selection's always, every caster's with Show > Shadow
+Casters or while Edit Shape is active. No camera hint (the zoom is in ☰). The frame rate is in the
 status bar. The selected object shows a move gizmo: X/Y/Z arrows in the axis colors around a white center.
 In 2D, a selected Light 2D shows its radius, and a selected Particle Emitter 2D its spawn area and direction, in
 `gizmo.light` (`#FFD166` in every theme: it sits over game art). The Lit pill switches the view between the

@@ -60,6 +60,7 @@ struct ThemeColors {
     // Axes & gizmos
     Color axisX, axisY, axisZ, gizmoCenter;
     Color gizmoLight; // a selected 2D light's radius and a particle emitter's outline (D-088)
+    Color gizmoShadow; // Shadow Caster 2D outlines and the Edit Shape tool's shadow handles (D-142)
     // Scene view overlays drawn over game art (all themes): tile brush preview tint and outline
     Color viewportBrushTint, viewportBrushOutline;
     Color fieldX, fieldY, fieldZ;

@@ -2911,3 +2911,33 @@ editor limits what they cost.
   * GPU (Metal and Vulkan): lit in front of a box and on its near half, dark on its far half and behind it, lit
     beside it, and half dark at strength 0.5.
 * **Not in this step:** editing caster shapes in the Scene view, and their outlines (5.5).
+
+## D-142 Editing shadow shapes: Edit Shape, polygon points, caster outlines (2026-12-12, polish 5.5)
+
+* **The Edit Collider tool becomes Edit Shape.** It edits the selected object's Collider 2D, or its Shadow Caster
+  2D's own shape (Use Collider off).
+  * A caster that uses its collider has no shape of its own, so it is edited as the collider.
+  * With both, a Collider | Shadow switch at the bottom middle picks which. The choice stays while the tool does.
+* **Box, Circle and Capsule casters** go through the collider handles, converted with `casterAsCollider` and
+  `setCasterFromCollider`, so they share the edge, corner, radius and middle behaviour and snapping (D-135).
+  Their handles are outlined in the new `gizmoShadow` token, so it's clear which shape is being edited.
+* **Polygons:**
+  * Drag a point. Drag the middle ring to move the offset. Both snap when snapping is on.
+  * Double-click within 8 points of an edge to add a point there. While the mouse is near an edge, the edge
+    thickens and the click belongs to the tool, so it doesn't pick another object.
+  * The selected point is filled. **Delete** removes it while more than three remain.
+  * Edit > Delete now runs `deleteCommand()`, which first offers the key to the active tool (`deleteInTool`).
+    The tool clears it every frame and checks that the same object is still selected, so Delete never removes a
+    point from something no longer being edited. With three points left, Delete does nothing; it doesn't delete
+    the object.
+  * The steps are named "Edit Shadow Shape" (a drag, one step while the mouse is held), "Add Shadow Point" and
+    "Delete Shadow Point".
+* **Outlines:** casters are outlined from `shadowOutline()`, the same outline the shadows use, in `gizmoShadow`, a
+  light violet that is distinct from colliders' green and blue and from lights' yellow.
+  * The selection's outlines always show. Every caster shows with **View > Show > Shadow Casters** (saved in
+    preferences, off by default) or while Edit Shape is active.
+  * The toggle is in the native View menu and the Scene view's Show pill.
+* **A new caster** (Add Component) starts with Use Collider on only if the object has a collider. Its size and
+  its starting polygon are the sprite's frame (D-141).
+* **Checked by** `--debug-shadows`: drag a point, add a point, Delete it with the object kept, and three undos
+  back to the triangle. The collider path still passes `--debug-colliders` unchanged.

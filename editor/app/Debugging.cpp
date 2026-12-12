@@ -1270,4 +1270,85 @@ void EditorApp::debugColliders(u64 frame) {
     }
 }
 
+// --debug-shadows (D-142; the Sandbox; --frames 110, with --screenshot to see the outline and the shadow): a lamp
+// with Shadows and a triangle Shadow Caster 2D beside it. The Edit Shape tool drags the top point up with the mouse
+// (one step "Edit Shadow Shape"), a double-click on the bottom edge adds a point ("Add Shadow Point"), the Delete key
+// removes it again ("Delete Shadow Point") and leaves the object, and three undos give back the triangle.
+void EditorApp::debugShadows(u64 frame) {
+    static scene::EntityId wall = scene::kNoEntity;
+    static usize before = 0;
+    static math::vec2 o{}; // the wall's place: beside the player, over the ground
+    const auto caster = [this]() -> const scene::ShadowCaster2D* { return m_scene.get<scene::ShadowCaster2D>(wall); };
+    const auto screen = [this](math::vec2 w) {
+        const math::vec2 s = m_camera2D.worldToScreen(w, m_ctx.viewportSize, m_ctx.framebufferScale);
+        return math::vec2{m_ctx.viewportPos.x + s.x, m_ctx.viewportPos.y + s.y};
+    };
+    const auto points = [&] {
+        std::string out;
+        if (const scene::ShadowCaster2D* c = caster())
+            for (const math::vec2 p : c->points) out += std::format("({:.2f}, {:.2f}) ", p.x, p.y);
+        return out;
+    };
+    const auto lastStep = [this] { return m_commands.undoCount() ? m_commands.undoName(m_commands.undoCount() - 1) : ""; };
+    ImGuiIO& io = ImGui::GetIO();
+    if (frame == 10) {
+        m_commands.beginStep("Add Shadow Test");
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == "Player") o = {m_scene.transform(e).position.x + 3.0f, m_scene.transform(e).position.y + 0.5f};
+        const scene::EntityId lamp =
+            m_commands.create(EditorCommands::Create::Light2D, scene::kNoEntity, math::vec3{o.x - 3.0f, o.y + 1.0f, 0.0f});
+        m_scene.get<scene::Light2D>(lamp)->shadows = true;
+        m_scene.get<scene::Light2D>(lamp)->radius = 7.0f;
+        wall = m_commands.create(EditorCommands::Create::Empty, scene::kNoEntity, math::vec3{o.x, o.y, 0.0f});
+        m_commands.rename(wall, "Wall");
+        scene::ShadowCaster2D c;
+        c.useCollider = false;
+        c.shape = scene::ShadowShape2D::Polygon;
+        c.points = {{-1.0f, -1.0f}, {1.0f, -1.0f}, {0.0f, 1.0f}};
+        m_scene.set(wall, c);
+        for (const scene::EntityId e : m_scene.all())
+            if (auto* cam = m_scene.get<scene::CameraComponent>(e)) cam->ambientColor = {0.25f, 0.25f, 0.4f};
+        m_commands.markEdit("Add Shadow Test");
+        m_commands.endStep();
+        m_ctx.selectOnly(wall);
+        m_ctx.tileTool = kEditCollider;
+        m_ctx.snapEnabled = false;
+        m_camera2D.position = {o.x - 1.0f, o.y};
+    }
+    static math::vec2 from{}, to{};
+    if (frame == 20) {
+        before = m_commands.undoCount();
+        from = screen({o.x, o.y + 1.0f}); // the top point
+        to = screen({o.x + 0.5f, o.y + 2.0f});
+    }
+    if (frame >= 21 && frame <= 40) {
+        const float t = std::clamp((static_cast<float>(frame) - 24.0f) / 12.0f, 0.0f, 1.0f);
+        io.AddMousePosEvent(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+        if (frame == 23) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        if (frame == 39) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    }
+    if (frame == 45) log::info("shadows: drag -> {}, {} step(s) \"{}\"", points(), m_commands.undoCount() - before, lastStep());
+    if (frame >= 48 && frame <= 53) { // a double-click on the bottom edge's middle
+        const math::vec2 at = screen({o.x, o.y - 1.0f});
+        io.AddMousePosEvent(at.x, at.y);
+        if (frame == 50 || frame == 52) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        if (frame == 51 || frame == 53) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    }
+    if (frame == 58) log::info("shadows: double-click -> {} point(s), \"{}\"", caster() ? caster()->points.size() : 0, lastStep());
+    if (frame == 60) deleteCommand(); // Edit > Delete (the Del key), as the menu runs it
+    if (frame == 66)
+        log::info("shadows: Delete -> {} point(s), object kept {}, \"{}\"", caster() ? caster()->points.size() : 0,
+                  m_scene.exists(wall), lastStep());
+    if (frame == 70) m_commands.undo();
+    if (frame == 72) m_commands.undo();
+    if (frame == 74) m_commands.undo();
+    if (frame == 77) log::info("shadows: three undos -> {}", points());
+    if (frame == 80) {
+        m_commands.redo(); // the dragged triangle again, for the screenshot
+        m_ctx.showShadowCasters = true;
+        log::info("shadows: shadow rows {}", m_world.shadowMap2D.size() / render::kShadowDirections);
+    }
+    if (frame == 82) io.AddMousePosEvent(screen({o.x + 0.5f, o.y + 2.0f}).x, screen({o.x + 0.5f, o.y + 2.0f}).y);
+}
+
 } // namespace ayana::editor
