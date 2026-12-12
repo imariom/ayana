@@ -35,6 +35,13 @@ mat4 Camera2D::viewProj(u32 widthPx, u32 heightPx, float fbScale) const {
     return orthographicReverseZ(c.x - hw + ox, c.x + hw + ox, c.y - hh + oy, c.y + hh + oy, -100.0f, 100.0f);
 }
 
+vec4 Camera2D::visibleRect(u32 widthPx, u32 heightPx, float fbScale) const {
+    const float s = screenPixelsPerUnit(fbScale);
+    const vec2 c = renderPosition(fbScale);
+    const float hw = static_cast<float>(widthPx) * 0.5f / s, hh = static_cast<float>(heightPx) * 0.5f / s;
+    return {c.x - hw, c.y - hh, c.x + hw, c.y + hh};
+}
+
 vec2 Camera2D::screenToWorld(vec2 p, vec2 viewport, float fbScale) const {
     const float s = screenPixelsPerUnit(fbScale) / fbScale; // points per unit
     const vec2 c = renderPosition(fbScale);

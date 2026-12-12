@@ -1,0 +1,1016 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+ayana-scene 2
+name "Effects"
+
+entity 3d43a069844a446c8ce26386976419e2 {
+  EntityInfo {
+    name "Level"
+    tag "Ground"
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Tilemap {
+    enabled true
+    tileset @ce8d4cb8250242609613d0a14ed91f3a "Textures/tileset.png"
+    columns 8
+    rows 4
+    layers [
+      {
+        name "Ground"
+        order 0
+        visible true
+        collision true
+        castsShadows false
+        cells [
+          -1 -4 6  0 -4 5  1 -4 5  2 -4 5  3 -4 5  4 -4 5  5 -4 5  6 -4 5  7 -4 5  8 -4 5  9 -4 5  10 -4 5  11 -4 5  12 -4 5  13 -4 5  14 -4 5
+          15 -4 5  16 -4 5  17 -4 5  18 -4 5  19 -4 5  20 -4 5  21 -4 5  22 -4 5  23 -4 5  24 -4 5  25 -4 5  26 -4 5  27 -4 5  28 -4 5  29 -4 5  30 -4 5
+          31 -4 5  32 -4 5  33 -4 5  34 -4 5  35 -4 5  36 -4 5  37 -4 5  38 -4 5  39 -4 5  40 -4 5  41 -4 5  42 -4 5  43 -4 5  44 -4 5  45 -4 5  46 -4 5
+          47 -4 5  48 -4 5  49 -4 5  50 -4 5  51 -4 5  52 -4 5  53 -4 5  54 -4 5  55 -4 5  56 -4 6  -1 -3 6  0 -3 1  1 -3 1  2 -3 1  3 -3 1  4 -3 1
+          5 -3 1  6 -3 1  7 -3 1  8 -3 1  9 -3 1  10 -3 1  11 -3 1  12 -3 1  13 -3 1  14 -3 1  15 -3 1  16 -3 1  17 -3 1  18 -3 1  19 -3 1  20 -3 1
+          21 -3 1  22 -3 1  23 -3 1  24 -3 1  25 -3 1  26 -3 1  27 -3 1  28 -3 1  29 -3 1  40 -3 1  41 -3 1  42 -3 1  43 -3 1  44 -3 1  45 -3 1  46 -3 1
+          47 -3 1  48 -3 1  49 -3 1  50 -3 1  51 -3 1  52 -3 1  53 -3 1  54 -3 1  55 -3 1  56 -3 6  -1 -2 6  0 -2 1  1 -2 1  2 -2 1  3 -2 1  4 -2 1
+          5 -2 1  6 -2 1  7 -2 1  8 -2 1  9 -2 1  10 -2 1  11 -2 1  12 -2 1  13 -2 1  14 -2 1  15 -2 1  16 -2 1  17 -2 1  18 -2 1  19 -2 1  20 -2 1
+          21 -2 1  22 -2 1  23 -2 1  24 -2 1  25 -2 1  26 -2 1  27 -2 1  28 -2 1  29 -2 1  40 -2 1  41 -2 1  42 -2 1  43 -2 1  44 -2 1  45 -2 1  46 -2 1
+          47 -2 1  48 -2 1  49 -2 1  50 -2 1  51 -2 1  52 -2 1  53 -2 1  54 -2 1  55 -2 1  56 -2 6  -1 -1 6  0 -1 0  1 -1 0  2 -1 0  3 -1 0  4 -1 0
+          5 -1 0  6 -1 0  7 -1 0  8 -1 0  9 -1 0  10 -1 0  11 -1 0  12 -1 0  13 -1 0  14 -1 0  15 -1 0  16 -1 0  17 -1 0  18 -1 0  19 -1 0  20 -1 0
+          21 -1 0  22 -1 0  23 -1 0  24 -1 0  25 -1 0  26 -1 0  27 -1 0  28 -1 0  29 -1 4  40 -1 3  41 -1 0  42 -1 0  43 -1 0  44 -1 0  45 -1 0  46 -1 0
+          47 -1 0  48 -1 0  49 -1 0  50 -1 0  51 -1 0  52 -1 0  53 -1 0  54 -1 0  55 -1 0  56 -1 6  -1 0 6  56 0 6  -1 1 6  56 1 6  -1 2 6  56 2 6
+          -1 3 6  56 3 6  -1 4 6  56 4 6  -1 5 6  56 5 6  -1 6 6  56 6 6  -1 7 6  56 7 6  -1 8 6  56 8 6  -1 9 6  56 9 6  -1 10 6  56 10 6
+          -1 11 6  56 11 6  -1 12 6  56 12 6  -1 13 6  56 13 6  -1 14 6  56 14 6
+        ]
+      }
+      {
+        name "Walls"
+        order 0
+        visible true
+        collision true
+        castsShadows true
+        cells [
+          24 0 6  24 1 6  24 2 6
+        ]
+      }
+      {
+        name "Decor"
+        order 5
+        visible true
+        collision false
+        castsShadows false
+        cells [
+          30 -3 15  31 -3 15  32 -3 15  33 -3 15  34 -3 15  35 -3 15  36 -3 15  37 -3 15  38 -3 15  39 -3 15  30 -2 15  31 -2 15  32 -2 15  33 -2 15  34 -2 15  35 -2 15
+          36 -2 15  37 -2 15  38 -2 15  39 -2 15  30 -1 14  31 -1 14  32 -1 14  33 -1 14  34 -1 14  35 -1 14  36 -1 14  37 -1 14  38 -1 14  39 -1 14  2 0 19  26 0 19
+          44 0 19
+        ]
+      }
+    ]
+    activeLayer 0
+  }
+}
+
+entity 8a2a77ed3ada4e9ca62c61230c4570ab {
+  EntityInfo {
+    name "Player"
+    tag "Player"
+    active true
+    layer 0
+  }
+  Transform {
+    position (1.5 0.5 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+    shape Box
+    size (1 1)
+    radius 0.5
+    offset (0 0)
+    points []
+  }
+  SpriteRenderer {
+    enabled true
+    texture @db5bb9865e4243238257205527d0b113 "Textures/player.png"
+    columns 6
+    rows 1
+    firstFrame 0
+    frameCount 1
+    fps 0
+    color (1 1 1 1)
+    order 10
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+  RigidBody2D {
+    enabled true
+    type Dynamic
+    gravityScale 1
+    linearDamping 0
+    fixedRotation true
+    continuous false
+    interpolate true
+  }
+  Collider2D {
+    enabled true
+    shape Capsule
+    size (0.5 0.9)
+    radius 0.5
+    offset (0 -0.05)
+    friction 0
+    restitution 0
+    density 1
+    sensor false
+    oneWay false
+  }
+  Scripts {
+    entries [
+      {
+        id c6e881ac7ce6448f90ef7825ae64571f
+        language Lua
+        path @820284db9ef640848c2ca2ae7367584f "Scripts/player.lua"
+        className ""
+        enabled true
+        properties []
+      }
+    ]
+  }
+}
+
+entity 2f9898177fd9430886a03f9fd08c03e1 {
+  EntityInfo {
+    name "Fire"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (5 -0.1 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  ParticleEmitter2D {
+    enabled true
+    emitting true
+    rate 40
+    burst 0
+    burstInterval 0
+    maxParticles 64
+    seed 1
+    prewarm true
+    loop true
+    duration 1
+    whenDone Nothing
+    space Local
+    shape Box
+    spawnArea (0.35 0.05)
+    spawnRadius 0.5
+    outward false
+    lifetime (0.6 1.1)
+    speed (0.8 1.5)
+    direction 90
+    spread 18
+    gravity (0 0.6)
+    drag 0.8
+    startAngle (0 0)
+    spin (-90 90)
+    alignToDirection false
+    texture ""
+    columns 1
+    rows 1
+    frames OverLife
+    startColor (1 0.95 0.55 0)
+    endColor (0.7 0.12 0.05 0)
+    startSize 0.12
+    endSize 0.05
+    useMiddle true
+    middleAt 0.2
+    middleColor (1 0.6 0.18 1)
+    middleSize 0.22
+    blend Additive
+    emissive 1
+    brightness 1.6
+    order 0
+  }
+}
+
+entity b6373fe04a1a4e5fa516194acbf7d693 {
+  EntityInfo {
+    name "Smoke"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (5 0.4 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  ParticleEmitter2D {
+    enabled true
+    emitting true
+    rate 8
+    burst 0
+    burstInterval 0
+    maxParticles 48
+    seed 1
+    prewarm true
+    loop true
+    duration 1
+    whenDone Nothing
+    space Local
+    shape Circle
+    spawnArea (0 0)
+    spawnRadius 0.15
+    outward false
+    lifetime (2.5 4)
+    speed (0.3 0.6)
+    direction 90
+    spread 25
+    gravity (0.15 0.1)
+    drag 0.3
+    startAngle (0 360)
+    spin (-20 20)
+    alignToDirection false
+    texture ""
+    columns 1
+    rows 1
+    frames OverLife
+    startColor (0.55 0.55 0.58 0)
+    endColor (0.4 0.4 0.43 0)
+    startSize 0.2
+    endSize 0.8
+    useMiddle true
+    middleAt 0.25
+    middleColor (0.5 0.5 0.53 0.45)
+    middleSize 0.45
+    blend Alpha
+    emissive 0
+    brightness 1
+    order 0
+  }
+}
+
+entity d55615a1dda54e16bb00024900c12c22 {
+  EntityInfo {
+    name "Sparks"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (9 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  ParticleEmitter2D {
+    enabled true
+    emitting true
+    rate 25
+    burst 0
+    burstInterval 0
+    maxParticles 64
+    seed 1
+    prewarm false
+    loop true
+    duration 1
+    whenDone Nothing
+    space Local
+    shape Box
+    spawnArea (0.1 0.1)
+    spawnRadius 0.5
+    outward false
+    lifetime (0.4 0.9)
+    speed (2.5 5)
+    direction 90
+    spread 70
+    gravity (0 -9)
+    drag 0
+    startAngle (0 0)
+    spin (0 0)
+    alignToDirection true
+    texture ""
+    columns 1
+    rows 1
+    frames OverLife
+    startColor (1 0.9 0.5 1)
+    endColor (1 0.35 0.08 0)
+    startSize 0.05
+    endSize 0.02
+    useMiddle false
+    middleAt 0.5
+    middleColor (1 1 1 1)
+    middleSize 0.125
+    blend Additive
+    emissive 1
+    brightness 2
+    order 0
+  }
+}
+
+entity 940c5aae4cb140fea9f47bea1e57df05 {
+  EntityInfo {
+    name "Magic"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (13 0.8 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  ParticleEmitter2D {
+    enabled true
+    emitting true
+    rate 18
+    burst 0
+    burstInterval 0
+    maxParticles 64
+    seed 1
+    prewarm true
+    loop true
+    duration 1
+    whenDone Nothing
+    space Local
+    shape Ring
+    spawnArea (0 0)
+    spawnRadius 0.5
+    outward false
+    lifetime (1 2)
+    speed (0.1 0.4)
+    direction 90
+    spread 360
+    gravity (0 0)
+    drag 0
+    startAngle (0 0)
+    spin (-180 180)
+    alignToDirection false
+    texture ""
+    columns 1
+    rows 1
+    frames OverLife
+    startColor (0.55 0.6 1 0)
+    endColor (0.4 0.9 1 0)
+    startSize 0.04
+    endSize 0.02
+    useMiddle true
+    middleAt 0.5
+    middleColor (0.8 0.55 1 1)
+    middleSize 0.1
+    blend Additive
+    emissive 1
+    brightness 1.8
+    order 0
+  }
+}
+
+entity 2411e66030364e34ad8dc2cea08ab9dc {
+  EntityInfo {
+    name "Dust"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (17 -0.4 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  ParticleEmitter2D {
+    enabled true
+    emitting true
+    rate 4
+    burst 0
+    burstInterval 0
+    maxParticles 32
+    seed 1
+    prewarm true
+    loop true
+    duration 1
+    whenDone Nothing
+    space World
+    shape Box
+    spawnArea (6 3)
+    spawnRadius 0.5
+    outward false
+    lifetime (4 7)
+    speed (0.05 0.2)
+    direction 0
+    spread 360
+    gravity (0 0)
+    drag 0
+    startAngle (0 0)
+    spin (0 0)
+    alignToDirection false
+    texture ""
+    columns 1
+    rows 1
+    frames OverLife
+    startColor (1 0.95 0.8 0)
+    endColor (1 0.95 0.8 0)
+    startSize 0.03
+    endSize 0.03
+    useMiddle true
+    middleAt 0.5
+    middleColor (1 0.95 0.8 0.5)
+    middleSize 0.04
+    blend Additive
+    emissive 0.6
+    brightness 1
+    order 0
+  }
+}
+
+entity 921bcf92d94b472385b3c0cd866c1f2d {
+  EntityInfo {
+    name "Rain"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (48 8 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  ParticleEmitter2D {
+    enabled true
+    emitting true
+    rate 120
+    burst 0
+    burstInterval 0
+    maxParticles 256
+    seed 1
+    prewarm true
+    loop true
+    duration 1
+    whenDone Nothing
+    space World
+    shape Box
+    spawnArea (14 0.2)
+    spawnRadius 0.5
+    outward false
+    lifetime (0.9 1.2)
+    speed (9 11)
+    direction 260
+    spread 2
+    gravity (0 0)
+    drag 0
+    startAngle (0 0)
+    spin (0 0)
+    alignToDirection true
+    texture ""
+    columns 1
+    rows 1
+    frames OverLife
+    startColor (0.7 0.8 1 0.55)
+    endColor (0.7 0.8 1 0.35)
+    startSize 0.03
+    endSize 0.03
+    useMiddle false
+    middleAt 0.5
+    middleColor (1 1 1 1)
+    middleSize 0.125
+    blend Alpha
+    emissive 0.3
+    brightness 1
+    order 0
+  }
+}
+
+entity 1af5e2773d5044fdb4ff8e078d390d48 {
+  EntityInfo {
+    name "Brazier Light"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (5 0.2 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Light2D {
+    enabled true
+    color (1 0.6 0.3)
+    intensity 1.4
+    radius 3.5
+    falloff 2
+    shadows false
+    softness 0.4
+    shadowStrength 1
+  }
+}
+
+entity ee4ee429662649a4ab23f52aef97ffdb {
+  EntityInfo {
+    name "Lamp"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (21 3 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Light2D {
+    enabled true
+    color (1 0.82 0.55)
+    intensity 1.6
+    radius 9
+    falloff 2
+    shadows true
+    softness 0.4
+    shadowStrength 1
+  }
+}
+
+entity c2d4885cbfca4f68a9084db3107d5744 {
+  EntityInfo {
+    name "Lamp Flame"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (21 3 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  ParticleEmitter2D {
+    enabled true
+    emitting true
+    rate 40
+    burst 0
+    burstInterval 0
+    maxParticles 64
+    seed 1
+    prewarm true
+    loop true
+    duration 1
+    whenDone Nothing
+    space Local
+    shape Box
+    spawnArea (0.35 0.05)
+    spawnRadius 0.5
+    outward false
+    lifetime (0.6 1.1)
+    speed (0.8 1.5)
+    direction 90
+    spread 18
+    gravity (0 0.6)
+    drag 0.8
+    startAngle (0 0)
+    spin (-90 90)
+    alignToDirection false
+    texture ""
+    columns 1
+    rows 1
+    frames OverLife
+    startColor (1 0.95 0.55 0)
+    endColor (0.7 0.12 0.05 0)
+    startSize 0.18
+    endSize 0.05
+    useMiddle true
+    middleAt 0.2
+    middleColor (1 0.6 0.18 1)
+    middleSize 0.22
+    blend Additive
+    emissive 1
+    brightness 1.6
+    order 0
+  }
+}
+
+entity 9d3a3e8c9f104533a50f79aa1d6ec89c {
+  EntityInfo {
+    name "Crate (1)"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (19 0.5 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+    shape Box
+    size (1 1)
+    radius 0.5
+    offset (0 0)
+    points []
+  }
+  SpriteRenderer {
+    enabled true
+    texture @ce8d4cb8250242609613d0a14ed91f3a "Textures/tileset.png"
+    columns 8
+    rows 4
+    firstFrame 11
+    frameCount 1
+    fps 0
+    color (1 1 1 1)
+    order 3
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+  Collider2D {
+    enabled true
+    shape Box
+    size (1 1)
+    radius 0.5
+    offset (0 0)
+    friction 0.6
+    restitution 0
+    density 1
+    sensor false
+    oneWay false
+  }
+}
+
+entity 4e874583bd5a404595e8b21549c4c763 {
+  EntityInfo {
+    name "Crate (2)"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (22.5 0.5 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider true
+    shape Box
+    size (1 1)
+    radius 0.5
+    offset (0 0)
+    points []
+  }
+  SpriteRenderer {
+    enabled true
+    texture @ce8d4cb8250242609613d0a14ed91f3a "Textures/tileset.png"
+    columns 8
+    rows 4
+    firstFrame 11
+    frameCount 1
+    fps 0
+    color (1 1 1 1)
+    order 3
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+  Collider2D {
+    enabled true
+    shape Box
+    size (1 1)
+    radius 0.5
+    offset (0 0)
+    friction 0.6
+    restitution 0
+    density 1
+    sensor false
+    oneWay false
+  }
+}
+
+entity 689d5f3e2b75459b9116e9dafa03ec13 {
+  EntityInfo {
+    name "Moving Box"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (18 4.5 0)
+    rotation (0 0 0 1)
+    scale (0.8 0.8 1)
+  }
+  ShadowCaster2D {
+    enabled true
+    useCollider false
+    shape Box
+    size (1 1)
+    radius 0.5
+    offset (0 0)
+    points []
+  }
+  SpriteRenderer {
+    enabled true
+    texture @ce8d4cb8250242609613d0a14ed91f3a "Textures/tileset.png"
+    columns 8
+    rows 4
+    firstFrame 11
+    frameCount 1
+    fps 0
+    color (1 1 1 1)
+    order 3
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+  Scripts {
+    entries [
+      {
+        id 5dd44030c0b0492aa20ca80f7c14819a
+        language Lua
+        path @984900c335bb44ab89bbe58fb2ba3814 "Scripts/mover.lua"
+        className ""
+        enabled true
+        properties [
+          {
+            name "offset"
+            type Vector
+            number 0
+            flag false
+            text ""
+            vector (6 0 0)
+          }
+          {
+            name "period"
+            type Number
+            number 6
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
+      }
+    ]
+  }
+}
+
+entity c0a3d12d849647a0900a8703c6c17d83 {
+  EntityInfo {
+    name "Explosion"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (27 1 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  ParticleEmitter2D {
+    enabled true
+    emitting true
+    rate 0
+    burst 60
+    burstInterval 0
+    maxParticles 64
+    seed 1
+    prewarm false
+    loop false
+    duration 0
+    whenDone Nothing
+    space Local
+    shape Circle
+    spawnArea (0 0)
+    spawnRadius 0.2
+    outward true
+    lifetime (0.4 0.9)
+    speed (2 5)
+    direction 90
+    spread 20
+    gravity (0 1)
+    drag 3
+    startAngle (0 360)
+    spin (-120 120)
+    alignToDirection false
+    texture ""
+    columns 1
+    rows 1
+    frames OverLife
+    startColor (1 1 0.75 1)
+    endColor (0.25 0.2 0.2 0)
+    startSize 0.15
+    endSize 0.5
+    useMiddle true
+    middleAt 0.15
+    middleColor (1 0.55 0.15 1)
+    middleSize 0.35
+    blend Additive
+    emissive 1
+    brightness 1.6
+    order 0
+  }
+  Scripts {
+    entries [
+      {
+        id dd073de4194e49e188b396c9ff2754c0
+        language Lua
+        path @9e5ee11381ea45699331f798a87f372a "Scripts/burst.lua"
+        className ""
+        enabled true
+        properties []
+      }
+    ]
+  }
+}
+
+entity 80dec1ee6ae54e21a637ab72413bc69e {
+  EntityInfo {
+    name "Pond"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (35 -1.5 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Water2D {
+    enabled true
+    size (10 3)
+    offset (0 0)
+    tint (0.55 0.75 1 1)
+    strength 0.8
+    fade 0.25
+    rippleAmplitude 0.04
+    rippleWavelength 0.4
+    rippleSpeed 0.5
+    order 6
+  }
+}
+
+entity dd6d6c81dc8548b0a41244f37e4302f2 {
+  EntityInfo {
+    name "Lantern"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (34 2.2 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Light2D {
+    enabled true
+    color (0.7 0.8 1)
+    intensity 1.2
+    radius 4
+    falloff 2
+    shadows false
+    softness 0.4
+    shadowStrength 1
+  }
+}
+
+entity 1993d8002367422c9a8c4878277a19f8 {
+  EntityInfo {
+    name "Lantern Magic"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (34 2.2 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  ParticleEmitter2D {
+    enabled true
+    emitting true
+    rate 18
+    burst 0
+    burstInterval 0
+    maxParticles 64
+    seed 1
+    prewarm true
+    loop true
+    duration 1
+    whenDone Nothing
+    space Local
+    shape Ring
+    spawnArea (0 0)
+    spawnRadius 0.5
+    outward false
+    lifetime (1 2)
+    speed (0.1 0.4)
+    direction 90
+    spread 360
+    gravity (0 0)
+    drag 0
+    startAngle (0 0)
+    spin (-180 180)
+    alignToDirection false
+    texture ""
+    columns 1
+    rows 1
+    frames OverLife
+    startColor (0.55 0.6 1 0)
+    endColor (0.4 0.9 1 0)
+    startSize 0.04
+    endSize 0.02
+    useMiddle true
+    middleAt 0.5
+    middleColor (0.8 0.55 1 1)
+    middleSize 0.1
+    blend Additive
+    emissive 1
+    brightness 1.8
+    order 0
+  }
+}
+
+entity 653e6c9e51d843fda4e3075205ac0569 {
+  EntityInfo {
+    name "Game Camera"
+    tag "MainCamera"
+    active true
+    layer 0
+  }
+  Transform {
+    position (8 3.5 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  CameraComponent {
+    enabled true
+    mode Orthographic2D
+    viewHeight 11
+    pixelsPerUnit 16
+    pixelPerfect true
+    fovYDegrees 60
+    nearPlane 0.05
+    farPlane 500
+    ambientColor (0.22 0.24 0.38)
+    bloomStrength 0.6
+    bloomSpread 0.7
+  }
+  Scripts {
+    entries [
+      {
+        id 80e9ef7463f049e68036afa72423b3d6
+        language Lua
+        path @aedd67932db246a78efa11622f7a8903 "Scripts/camera.lua"
+        className ""
+        enabled true
+        properties [
+          {
+            name "level_right"
+            type Number
+            number 56
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
+      }
+    ]
+  }
+}
+
+entity 7831c07889884d97a8d53395e6bf43c0 {
+  parent 653e6c9e51d843fda4e3075205ac0569
+  EntityInfo {
+    name "Sky"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (2 2 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @9fc544b5211a45dd9606b58f76e3e66f "Textures/sky.png"
+    columns 1
+    rows 1
+    firstFrame 0
+    frameCount 1
+    fps 0
+    color (1 1 1 1)
+    order -100
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+}

@@ -182,6 +182,7 @@ functions and properties, wrong argument types, read-only properties like `id`).
 | `e:play_sound()` / `e:stop_sound()` | | plays / stops the object's Audio Source (restarts if playing) |
 | `e:destroy()` | | removed (with children) at the end of the current update |
 | `e:emit(count)` | | emits particles now from its Particle Emitter 2D (default 1) |
+| `e:restart_particles()` | | starts its Particle Emitter 2D again from nothing: the burst, and a one-shot's duration |
 | `e:particle_count()` | number | the live particles of its Particle Emitter 2D |
 
 Entities compare with `==`. Using an entity after it was destroyed raises an error.
@@ -229,7 +230,27 @@ gone (D-096).
 ### 2D lights and particles
 
 A 2D camera's `ambientColor` is the light everywhere (white means unlit) and `bloomStrength` adds a halo to
-whatever is brighter than white. `Light2D` is a point light. A sprite's `emissive` (0 to 1) keeps it bright in
+whatever is brighter than white. The halo covers the same share of the picture in a small Game view, full screen
+and on a Retina or 4K screen. `Light2D` is a point light: its `radius` grows with the object's scale (by the larger
+of the two, like a circle collider).
+
+**Shadows** (D-141):
+
+* Turn on a Light 2D's `shadows` and it is blocked by every **Shadow Caster 2D** and every tile layer with
+  **Casts Shadows** on.
+* A Shadow Caster 2D takes its shape from the object's Collider 2D (**Use Collider**), or has its own: Box,
+  Circle, Capsule or Polygon (`points`, in the object's space). The shape turns and scales with the object.
+* The far half of a caster, as seen from the light, is in its own shadow. So the side of a crate facing away from
+  a lamp is dark, and the shadow carries on behind it.
+* A light inside a caster, such as a lamp inside a house, lights around it.
+* The light's `softness` (0 is sharp) widens the edge with distance from the caster. `shadowStrength` below 1 lets
+  some light through.
+* Shadows are built on the CPU each frame, for lights that reach the view, so moving casters such as characters
+  work at once. In C#: `Light2D.Shadows`, `Entity.ShadowCaster2D`.
+* **In the editor:** the **Edit Shape** tool (the shield, last on the 2D tool strip) edits a caster's own shape like
+  a collider's. On a polygon, drag a point, double-click an edge to add one, and press Delete to remove the
+  selected point (three stay). An object with both a collider and a caster of its own gets a Collider | Shadow
+  switch. **View > Show > Shadow Casters** outlines every caster. Each change is one undo step. A sprite's `emissive` (0 to 1) keeps it bright in
 the dark, `brightness` above 1 makes it bloom, and `blend = "Additive"` makes it add light.
 
 ```lua
@@ -243,6 +264,73 @@ sparks:emit(18)
 
 In C#: `Entity.Light2D is Light2D light`, `Entity.ParticleEmitter2D`, `Entity.Emit(18)`. In C++:
 `entity.emit(18)`. Particles are visual only: gameplay and playtest reports never depend on them.
+
+What a **Particle Emitter 2D** can do (D-088, D-138):
+
+* **Emitting:**
+  * a **Rate** per second, and a **Burst** at the start, repeated every **Burst Interval**;
+  * **Max Particles** caps it;
+  * **Prewarm** starts a looping effect in full swing.
+* **One-shot effects:** turn **Loop** off and the emitter emits for **Duration** seconds, then stops. **When
+  Done** decides what happens in Play once the last particle is gone: Nothing (ready for `restart_particles()`),
+  Disable the object, or Destroy it. An explosion is a Burst with Loop off and When Done set to Destroy.
+* **Space:**
+  * **Local:** particles move, turn and scale with the object, as a torch on a swinging sign should.
+  * **World:** particles stay where they were born.
+  * Either way, the spawn shape and particle sizes follow the object's scale.
+* **Spawn Shape:**
+  * **Box** (Spawn Area);
+  * **Circle** (inside Spawn Radius);
+  * **Ring** (on its edge).
+  Particles leave along **Direction** ± **Spread**, or **Outward** from the middle of the shape.
+* **Motion:** **Speed**, **Gravity** (it pulls down in the world even on a turned local emitter) and **Drag**.
+* **Rotation:**
+  * **Start Angle** and **Spin**, each a range;
+  * **Align to Direction** turns a particle so its top points where it's going: rain, sparks.
+* **Over a particle's life:**
+  * color and size go from **Start** to **End**;
+  * with **Use Middle**, they go through **Middle Color** and **Middle Size** at **Middle At** (0 to 1). That is
+    how a flame fades in, glows, then fades out: a Start Color with alpha 0.
+
+In the editor (D-139):
+
+* **Starting points:**
+  * **Create > Effects** makes a new object from Fire, Smoke, Sparks, Rain, Magic, Dust or Explosion.
+  * The emitter card's ⋮ menu has **Start From** for an existing emitter. It keeps the emitter's texture, sheet,
+    seed and order.
+  * Either way it is one undo step.
+* **Preview:** the card's **Preview** row and a chip in the Scene view's corner (while an emitter is selected) show
+  the live count, such as `33 / 64`, with **Restart** and **Pause / Play**. Restart replays a burst or one-shot.
+  Pause holds the edit-mode preview and is never an undo step.
+* **Max Particles hint:** when the rate and lifetime need more than Max Particles, the card says how many they need.
+* **Gizmo:** the Scene view outlines the spawn shape (box, circle or ring), turned and scaled with the object.
+
+**Water 2D** (D-143) makes a rectangle reflect what's above it: ponds, rivers, wet floors.
+
+* **Add it** to the water's sprite (Add Component > Rendering > Water 2D) and it takes the sprite's size and order.
+  Or add it to an empty object and set **Size**. The top edge is the waterline. The rectangle scales with its
+  object.
+* **What it shows:** everything above the waterline, mirrored, as far up as the water is deep. That includes
+  things above the top of the screen, lights and shadows, because the band is drawn a second time from a camera
+  mirrored about the waterline. Other water isn't drawn into a reflection, so reflections never recurse.
+* **Fields:**
+  * **Tint** multiplies the reflection; its alpha is the reflection's opacity.
+  * **Strength** is how clear the reflection is at the waterline.
+  * **Fade** is how much opacity is lost per unit of depth. It also limits how high the mirrored band reaches,
+    so stronger fade costs less.
+  * **Ripple Size**, **Ripple Length** and **Ripple Speed** move the reflection sideways in waves. Size 0 keeps it
+    still.
+  * **Order** draws it over sprites with the same order or lower, and under the rest.
+  * **Shape: Ellipse** keeps the reflection to the oval inside the rectangle, for a round pond.
+  * **Reflect From Order** leaves out sprites below that order. The default reflects everything. In a top-down
+    game, set it above the ground's order, so the grass beyond the pond isn't mirrored into it.
+* **Where nothing is reflected, the water underneath shows.** The reflection covers the water only where something
+  was drawn above it, and glows (additive sprites, fire) add their light.
+* **Cost:** each visible surface draws its band again, at half resolution and at most 2048 pixels a side, so the
+  cost follows the reflection's area on screen. A surface out of view costs nothing.
+* **In the editor**, a selected Water 2D shows its rectangle, a heavier waterline, and dashed lines up to where its
+  reflection reaches.
+* **In C#:** `Entity.Water2D` with the same fields, for example `water.RippleSpeed = 2;` during a storm.
 
 ### Game UI
 
@@ -435,6 +523,21 @@ Scenes/Physics.scene`) walks through what 2D physics does, left to right:
 | A platform over a pit | a **Kinematic** body moved by `position` glides and carries the player, who adds its velocity | `mover.lua` (`offset`, `period`) |
 | A blue zone with a tall ledge | `physics.set_gravity` while the player is inside a trigger: the ledge is only reachable in low gravity | `gravity_zone.lua` (`gravity`) |
 | A fast ball and a thin moving wall | **Continuous**: at 40 units a second the ball bounces off the wall instead of passing through it between steps | `launcher.lua` (`speed`, `every`), `mover.lua` |
+
+## Example: the effects demonstration
+
+`samples/Sandbox/Assets/Scenes/Effects.scene` (`ayana-player --scene Scenes/Effects.scene`) is a night walk past
+the 2D effects, left to right. The camera's ambient is a dim blue and Bloom is on, so lights and fire glow.
+
+| Station | Shows | Scripts |
+|---|---|---|
+| A brazier | the **Fire** and **Smoke** presets, a warm Light 2D, then **Sparks**, **Magic** and **Dust** | |
+| A lamp over two crates | **Shadows**: the crates (Shadow Caster 2D from their colliders), a box with its own shape moving through the light, the player's capsule, and a brick wall on a tile layer with **Casts Shadows** | `mover.lua` |
+| A sign by the wall | the **Explosion** preset as a one-shot: it plays as the scene starts, then **E** plays it again | `burst.lua` (`key`) |
+| A pond | **Water 2D** over water tiles reflects a lantern and its sparkles, with ripples, under **Rain** | |
+
+The scene comes from `makeEffectsDemo()` in engine/scene/src/SampleScenes.cpp, built from the same presets as the
+editor's **Create > Effects**.
 
 # Creating scripts
 

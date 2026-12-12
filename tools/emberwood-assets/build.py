@@ -258,6 +258,15 @@ def component(name: str, fields: dict) -> str:
 NIGHT = (0.55, 0.57, 0.8)  # the ambient light (sRGB)
 FIRE_LIGHT = (1.0, 0.66, 0.34)
 SPIRIT_LIGHT = (0.36, 0.72, 1.0)
+# 2D shadows (polish 5.7, D-147): the village's fires and lamps cast them from what stands on the ground.
+SHADOWS = {"shadows": True, "softness": 0.45, "shadowStrength": 1}
+CASTER = component("ShadowCaster2D", {"enabled": True, "useCollider": True})  # the box at its feet
+
+
+def trunk_caster(w: int, h: int) -> str:
+    """A tree's shadow comes from its trunk: a circle at its foot."""
+    return component("ShadowCaster2D", {"enabled": True, "useCollider": False, "shape": "Circle",
+                                        "radius": max(0.2, w / 32 * 0.18), "offset": (0, -h / 32 + 0.2)})
 
 
 def flames(order, width, size, rate, height, seed=1):
@@ -412,8 +421,14 @@ def build_scene(rng, textures) -> str:
     glints, pond_x, pond_y = water_glints(ground)
     textures["pond_ripples"] = glints
     s.add("Pond Ripples", pos=(pond_x, pond_y),
-          sprite={"texture": "Textures/pond_ripples.png", "columns": 4, "frameCount": 4, "fps": 3, "order": -19,
+          sprite={"texture": "Textures/pond_ripples.png", "columns": 4, "frameCount": 4, "fps": 3, "order": -18,
                   "emissive": 0.12})
+    # The pond mirrors what stands beyond it (D-147): the oval inside the shore, over the painted water and under
+    # the glints; the ground and the blob shadows (orders below -4) aren't reflected.
+    s.add("Pond", pos=(POND[0], POND[1]), extra=component("Water2D", {
+        "enabled": True, "shape": "Ellipse", "size": ((POND[2] - 0.3) * 2, (POND[3] - 0.3) * 2),
+        "tint": (0.55, 0.72, 0.95, 1), "strength": 0.6, "fade": 0.18, "rippleAmplitude": 0.035,
+        "rippleWavelength": 0.45, "rippleSpeed": 0.4, "order": -19, "reflectFromOrder": -4}))
     tilemap = "\n".join(["  Tilemap {", "    enabled true", f"    tileset {ref('Textures/collision.png')}",
                          "    columns 1", "    rows 1", "    layers [", tile_layer("Bounds", -19, bounds, True),
                          "    ]", "    activeLayer 0", "  }"])
@@ -453,7 +468,7 @@ def build_scene(rng, textures) -> str:
     # Houses: windows that stay lit, light spilling out of them, and smoking chimneys.
     for i, (x, foot, tex) in enumerate([(15.5, 17.0, "house_violet"), (32.5, 17.5, "house_slate"),
                                         (17.0, 6.8, "house_slate")], 1):
-        h = prop(f"House {i}", tex, x, foot, shadow=(3.1, 0.75, 0.5), collider=solid(4.5, 1.9, 96, 0.15))
+        h = prop(f"House {i}", tex, x, foot, shadow=(3.1, 0.75, 0.5), collider=solid(4.5, 1.9, 96, 0.15), extra=CASTER)
         glass(f"Window Light {i}", tex + "_windows", x, foot, h)
         s.add(f"Window Glow {i}", pos=(x, foot + 0.6), script="Flicker",
               light={"color": FIRE_LIGHT, "intensity": 1.15, "radius": 4.2, "falloff": 2.2})
@@ -461,7 +476,7 @@ def build_scene(rng, textures) -> str:
         s.add(f"Chimney Smoke {i}", pos=(x + (cx - 48) / 16, foot + (96 - cy) / 16),
               particles=smoke(sort_order(foot) + 2, 2.0, 0.34))
 
-    prop("Well", "well", 29.0, 14.4, shadow=(1.5, 0.55, 0.45), collider=solid(2.1, 0.9, 54, 0.15))
+    prop("Well", "well", 29.0, 14.4, shadow=(1.5, 0.55, 0.45), collider=solid(2.1, 0.9, 54, 0.15), extra=CASTER)
     fire = (19.5, 11.6)
     prop("Campfire", "campfire", fire[0], fire[1], shadow=False, collider=solid(1.3, 0.7, 24, 0.15))
     base_order = sort_order(fire[1])
@@ -474,7 +489,7 @@ def build_scene(rng, textures) -> str:
     s.add("Campfire Sparks", pos=(fire[0], fire[1] + 1.3), particles=sparks(base_order + 4, 8, 0.4))
     s.add("Campfire Smoke", pos=(fire[0], fire[1] + 2.3), particles=smoke(base_order + 5, 2.6, 0.4))
     s.add("Campfire Glow", pos=(fire[0], fire[1] + 0.8), script="Flicker",
-          light={"color": FIRE_LIGHT, "intensity": 2.3, "radius": 7.0, "falloff": 2.0})
+          light={"color": FIRE_LIGHT, "intensity": 2.3, "radius": 7.0, "falloff": 2.0} | SHADOWS)
     for i, (x, y) in enumerate([(22.0, 19.2), (26.0, 19.2), (22.2, 23.0), (25.9, 23.0), (12.6, 12.6), (35.4, 12.6)], 1):
         prop(f"Torch {i}", "torch", x, y, shadow=(0.3, 0.18, 0.4),
              collider={"shape": "Box", "size": (0.3, 0.3), "offset": (0, -0.7)})
@@ -484,20 +499,21 @@ def build_scene(rng, textures) -> str:
         s.add(f"Torch Flame {i}", pos=(x, y + 1.4), particles=flames(sort_order(y) + 2, 0.14, 0.24, 9, 1.4, 20 + i))
         s.add(f"Torch Sparks {i}", pos=(x, y + 1.7), particles=sparks(sort_order(y) + 3, 2.2, 0.15, 40 + i))
         s.add(f"Torch Glow {i}", pos=(x, y + 1.35), script="Flicker",
-              light={"color": FIRE_LIGHT, "intensity": 1.7, "radius": 4.6, "falloff": 2.0})
+              light={"color": FIRE_LIGHT, "intensity": 1.7, "radius": 4.6, "falloff": 2.0} | SHADOWS)
     for i, (x, y) in enumerate([(20.7, 16.9), (27.4, 11.6), (30.9, 16.0), (20.9, 8.7)], 1):
         h = prop(f"Lamp {i}", "lamp_post", x, y, shadow=(0.4, 0.2, 0.4),
                  collider=solid(0.35, 0.3, 44, 0.1, -0.18))
         glass(f"Lamp Glass {i}", "lamp_post_glass", x, y, h, 1.7)
         s.add(f"Lamp Glow {i}", pos=(x + 0.3, y + 1.6), script="Flicker",
-              light={"color": (1.0, 0.74, 0.42), "intensity": 1.3, "radius": 3.8, "falloff": 2.0})
+              light={"color": (1.0, 0.74, 0.42), "intensity": 1.3, "radius": 3.8, "falloff": 2.0} | SHADOWS)
 
     # Fences, with gaps where the paths pass.
     n = 0
     for x in list(range(26, 33)) + list(range(10, 13)) + [17, 18, 29, 30]:
         n += 1
         foot = 15.6 if x < 13 else 10.9 if x >= 26 and n <= 7 else (18.9 if x < 20 else 18.4)
-        prop(f"Fence {n}", "fence", x + 0.5, foot, shadow=(0.55, 0.18, 0.3), collider=solid(1.0, 0.35, 18, 0.1))
+        prop(f"Fence {n}", "fence", x + 0.5, foot, shadow=(0.55, 0.18, 0.3), collider=solid(1.0, 0.35, 18, 0.1),
+             extra=CASTER)
 
     # The odds and ends of a lived-in village.
     clutter = [  # texture, x, foot, collider width
@@ -508,7 +524,7 @@ def build_scene(rng, textures) -> str:
         ("stump", 10.6, 20.0, 0.8), ("log_pile", 37.4, 18.0, 1.6),
     ]
     for i, (tex, x, foot, w) in enumerate(clutter, 1):
-        prop(f"Clutter {i}", tex, x, foot, collider=solid(w, 0.45, textures[tex].height, 0.1))
+        prop(f"Clutter {i}", tex, x, foot, collider=solid(w, 0.45, textures[tex].height, 0.1), extra=CASTER)
 
     # The shrine and its (dark until lit) glow.
     prop("Shrine", "shrine", SHRINE[0], SHRINE[1], columns=2, script="Shrine", shadow=(2.0, 0.55, 0.45),
@@ -528,13 +544,13 @@ def build_scene(rng, textures) -> str:
               light={"color": (1.0, 0.7, 0.3), "intensity": 1.4, "radius": 3.0, "falloff": 2.0},
               particles=motes(sort_order(y - 0.5) + 1, (1.0, 0.62, 0.2), (0.6, 0.5), 6, 0.8))
     prop("Chest", "chest", CHEST[0], CHEST[1] - 0.4, columns=2, script="Chest",
-         collider=solid(1.3, 0.6, 22, 0.1))
+         collider=solid(1.3, 0.6, 22, 0.1), extra=CASTER)
 
     # The hero and the wolves, each with a shadow of its own.
     px_, py_ = SPAWN
     s.add("Player", pos=SPAWN, tag="Player", script="PlayerController", body="Dynamic",
           sprite={"texture": "Textures/hero.png", "columns": 7, "rows": 3, "order": sort_order(py_ - 0.6)},
-          collider={"shape": "Circle", "radius": 0.34, "offset": (0, -0.38)})
+          collider={"shape": "Circle", "radius": 0.34, "offset": (0, -0.38)}, extra=CASTER)
     s.add("Hero Shadow", parent="Player", pos=(0, -0.64), sprite={"texture": "Textures/shadow_hero.png", "order": -5})
     s.add("Lantern", parent="Player", pos=(0, 0.1),
           light={"color": (1.0, 0.82, 0.62), "intensity": 0.55, "radius": 3.6, "falloff": 1.6})
@@ -548,7 +564,7 @@ def build_scene(rng, textures) -> str:
     for i, (x, y) in enumerate(wolves, 1):
         s.add(f"Wolf {i}", pos=(x, y), tag="Enemy", script="WolfAI", body="Dynamic",
               sprite={"texture": "Textures/wolf.png", "columns": 6, "order": sort_order(y - 0.6), "emissive": 0.55},
-              collider={"shape": "Circle", "radius": 0.38, "offset": (0, -0.38)})
+              collider={"shape": "Circle", "radius": 0.38, "offset": (0, -0.38)}, extra=CASTER)
         s.add(f"Wolf Shadow {i}", parent=f"Wolf {i}", pos=(0, -0.52),
               sprite={"texture": "Textures/shadow_wolf.png", "order": -5})
         # Its health bar: game UI in the world (D-126), a canvas over the wolf with a progress bar.
@@ -610,6 +626,8 @@ def build_scene(rng, textures) -> str:
             if covers:  # its crown can cover the hero: it turns see-through then
                 extra = scripts(f"Tree {trees}", "CanopyFade", [number_property("HalfWidth", w / 32 * 0.7),
                                                                 number_property("HalfHeight", h / 32)])
+            if depth <= 2:  # near the lights: its trunk casts a shadow (D-147)
+                extra = "\n".join(x for x in (extra, trunk_caster(w, h)) if x)
             prop(f"Tree {trees}", variant, tx, foot, tag="Tree", shadow=(w / 32 * 0.8, 0.45, 0.35), extra=extra,
                  sprite={"flipX": flip})
 
@@ -639,7 +657,7 @@ def build_scene(rng, textures) -> str:
         count += 1
         occupied.append((x, y))
         if count % 4 == 0:
-            prop(f"Rock {count}", "rock", x + 0.5, y + 0.2, collider=solid(0.9, 0.45, 15, 0.05))
+            prop(f"Rock {count}", "rock", x + 0.5, y + 0.2, collider=solid(0.9, 0.45, 15, 0.05), extra=CASTER)
         elif count % 4 == 1:
             prop(f"Mushrooms {count}", f"mushrooms_{'a' if count % 8 == 1 else 'b'}", x + 0.5, y + 0.3,
                  shadow=(0.45, 0.16, 0.3))

@@ -163,6 +163,11 @@ struct EditorContext {
     bool showGrid = true;
     bool showColliders = true;
     bool showGameColliders = false; // the Game view too (D-135)
+    bool showShadowCasters = false; // every Shadow Caster 2D's outline, not just the selection's (D-142)
+    // Set by the Edit Shape tool while a polygon point is selected: Edit > Delete removes the point instead of the
+    // object. Returns true when it handled the key.
+    std::function<bool()> deleteInTool;
+    bool particlesPaused = false;   // the edit-mode particle preview holds still (D-139)
     bool sceneLighting2D = true;    // Scene view, 2D: lighting and bloom, or full brightness (D-088)
     bool snapEnabled = false;       // move snapping (also the Rect tool and 2D dragging); Ctrl inverts while dragging
     bool snapRotateEnabled = false; // rotate snapping (D-074)

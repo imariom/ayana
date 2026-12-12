@@ -3,6 +3,7 @@
 #include "../app/EditorCommands.h"
 #include "../app/Fonts.h"
 #include "../app/Icons.h"
+#include "../app/ParticlePresets.h"
 #include "../app/Widgets.h"
 #include "HierarchyPanel.h"
 #include "InspectorFields.h"
@@ -290,6 +291,14 @@ void InspectorPanel::draw(EditorContext& ctx) {
             badgeColor = tc.accentText.u32();
         }
         const std::function<void()> keepItem = [&] {
+            if (t->id == reflect::typeId<scene::ParticleEmitter2D>() && !ctx.playing) { // starting points (D-139)
+                if (ui::beginMenu("Start From")) {
+                    for (const ParticlePreset p : particlePresets())
+                        if (ui::menuItem(particlePresetName(p))) ctx.commands->applyEffectPreset(id, p);
+                    ui::endMenu();
+                }
+                ui::menuSeparator();
+            }
             if (!ctx.playing) return;
             if (ui::menuItem("Keep Values After Play", nullptr, kept)) {
                 for (const scene::EntityId o : selectedNow.empty() ? std::vector<scene::EntityId>{id} : selectedNow) {
@@ -383,6 +392,8 @@ void InspectorPanel::draw(EditorContext& ctx) {
                 }
                 if (t->id == reflect::typeId<scene::AudioSource>())
                     drawAudioSourceExtras(ctx, *static_cast<scene::AudioSource*>(comp));
+                if (t->id == reflect::typeId<scene::ParticleEmitter2D>())
+                    drawParticleExtras(ctx, id, *static_cast<scene::ParticleEmitter2D*>(comp));
             }
             ImGui::PopID();
             ImGui::Dummy({0, 4.0f});
@@ -460,6 +471,29 @@ void InspectorPanel::addComponentMenu(EditorContext& ctx, scene::EntityId id) {
                 tm.layers.push_back({});
                 tm.layers.back().name = "Ground";
                 tm.layers.back().collision = true;
+            }
+            if (added->id == reflect::typeId<scene::ShadowCaster2D>()) { // D-141
+                // The collider's shape when there is one; else its own box, the size of the sprite's frame.
+                auto& caster = *static_cast<scene::ShadowCaster2D*>(c);
+                caster.useCollider = ctx.scene->has<scene::Collider2D>(o);
+                if (const scene::SpriteRenderer* sr = ctx.scene->get<scene::SpriteRenderer>(o); sr && ctx.textures)
+                    if (const render::CachedTexture* t = ctx.textures->get(sr->texture); t && !t->failed) {
+                        const float ppu = std::max(1.0f, sr->pixelsPerUnit);
+                        caster.size = {static_cast<float>(t->width) / static_cast<float>(std::max(1, sr->columns)) / ppu,
+                                       static_cast<float>(t->height) / static_cast<float>(std::max(1, sr->rows)) / ppu};
+                    }
+                const math::vec2 h = caster.size * 0.5f; // a polygon starts as the same rectangle (5.5)
+                caster.points = {{-h.x, -h.y}, {h.x, -h.y}, {h.x, h.y}, {-h.x, h.y}};
+            }
+            if (added->id == reflect::typeId<scene::Water2D>()) { // D-143: on a water sprite, its frame
+                auto& water = *static_cast<scene::Water2D*>(c);
+                if (const scene::SpriteRenderer* sr = ctx.scene->get<scene::SpriteRenderer>(o); sr && ctx.textures)
+                    if (const render::CachedTexture* t = ctx.textures->get(sr->texture); t && !t->failed) {
+                        const float ppu = std::max(1.0f, sr->pixelsPerUnit);
+                        water.size = {static_cast<float>(t->width) / static_cast<float>(std::max(1, sr->columns)) / ppu,
+                                      static_cast<float>(t->height) / static_cast<float>(std::max(1, sr->rows)) / ppu};
+                        water.order = sr->order; // over the sprite itself
+                    }
             }
         }
         m_expanded[added->id] = true;
@@ -580,7 +614,41 @@ void InspectorPanel::drawTilemap(EditorContext& ctx, scene::Tilemap& tm) {
             layer->order = static_cast<i32>(std::lround(order));
         propertyLabel("Collision");
         if (ui::checkbox("##collision", layer->collision)) ctx.commands->markEdit();
+        propertyLabel("Casts Shadows", "Blocks the light of Light 2Ds with Shadows on");
+        if (ui::checkbox("##castsShadows", layer->castsShadows)) ctx.commands->markEdit();
         ImGui::PopID();
+    }
+}
+
+void InspectorPanel::drawParticleExtras(EditorContext& ctx, scene::EntityId id, scene::ParticleEmitter2D& e) {
+    const ThemeMetrics& m = metrics();
+    const ThemeColors& tc = colors();
+    // Preview controls (E5, E6): Restart replays a burst or a one-shot; Pause holds the edit-mode preview.
+    propertyLabel("Preview");
+    if (ui::secondaryButton("##restart", icons::kRefreshCw, "Restart", {0.0f, m.inputHeight}))
+        ctx.scene->restartParticles(id);
+    if (!ctx.playing) {
+        ImGui::SameLine(0.0f, m.unit * 1.5f);
+        if (ui::secondaryButton("##pause", ctx.particlesPaused ? icons::kPlay : icons::kPause,
+                                ctx.particlesPaused ? "Play" : "Pause", {0.0f, m.inputHeight}))
+            ctx.particlesPaused = !ctx.particlesPaused;
+    }
+    ImGui::SameLine(0.0f, m.unit * 3.0f);
+    ImGui::AlignTextToFramePadding();
+    ui::text(std::format("{} / {}", e.state.particles.size(), e.maxParticles), fonts().regular, m.fontUi,
+             tc.textMuted.u32());
+    // Max Particles too low for the rate and lifetime (E7).
+    const int need = particlesNeeded(e);
+    if (e.enabled && need > e.maxParticles) {
+        ImGui::Dummy({0.0f, 2.0f});
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x);
+        ImGui::PushStyleColor(ImGuiCol_Text, tc.textMuted.u32());
+        ImGui::PushFont(fonts().regular, m.fontUi);
+        ImGui::TextWrapped("%s", std::format("Max Particles is {}: this rate and lifetime need about {}, so the "
+                                             "effect is thinner than set.", e.maxParticles, need).c_str());
+        ImGui::PopFont();
+        ImGui::PopStyleColor();
+        ImGui::PopTextWrapPos();
     }
 }
 

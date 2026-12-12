@@ -34,7 +34,7 @@ add_test(NAME manifest
 
 # Renderer CPU-side tests (only where the renderer is built).
 if(TARGET ayana_render)
-    target_sources(ayana_tests PRIVATE test_render2d.cpp test_tilemap.cpp test_scene.cpp test_scripting.cpp test_capi.cpp test_particles.cpp test_script_safety.cpp test_lifecycle.cpp test_script_list.cpp test_script_finding.cpp test_text.cpp test_ui.cpp test_physics_scene.cpp)
+    target_sources(ayana_tests PRIVATE test_render2d.cpp test_tilemap.cpp test_scene.cpp test_scripting.cpp test_capi.cpp test_particles.cpp test_script_safety.cpp test_lifecycle.cpp test_script_list.cpp test_script_finding.cpp test_text.cpp test_ui.cpp test_physics_scene.cpp test_shadows2d.cpp)
     target_include_directories(ayana_tests PRIVATE ${AYANA_BINDINGS_DIR}/cpp/include)
     target_link_libraries(ayana_tests PRIVATE ayana::render ayana::scene ayana::scripting)
     add_test(NAME render2d COMMAND ayana_tests --source-file=*test_render2d.cpp)
@@ -49,8 +49,9 @@ if(TARGET ayana_render)
     set_tests_properties(script_finding PROPERTIES TIMEOUT 60)
     add_test(NAME text COMMAND ayana_tests --source-file=*test_text.cpp)
     add_test(NAME ui COMMAND ayana_tests --source-file=*test_ui.cpp)
-    add_test(NAME physics_scene COMMAND ayana_tests --source-file=*test_physics_scene.cpp)
+    add_test(NAME physics_scene COMMAND ayana_tests --source-file=*test_physics_scene.cpp test_shadows2d.cpp)
     add_test(NAME particles COMMAND ayana_tests --source-file=*test_particles.cpp)
+    add_test(NAME shadows2d COMMAND ayana_tests --source-file=*test_shadows2d.cpp)
     add_test(NAME capi COMMAND ayana_tests --source-file=*test_capi.cpp)
 endif()
 
@@ -102,8 +103,9 @@ endif()
 
 # GPU integration tests (real device, pixel checks). Label "gpu": CI skips them.
 if(TARGET ayana_render)
-    add_executable(ayana_gpu_tests gpu/main.cpp gpu/test_render2d_gpu.cpp)
-    target_link_libraries(ayana_gpu_tests PRIVATE ayana::render doctest::doctest)
+    add_executable(ayana_gpu_tests gpu/main.cpp gpu/test_render2d_gpu.cpp gpu/test_large_views_gpu.cpp gpu/test_water2d_gpu.cpp)
+    target_link_libraries(ayana_gpu_tests PRIVATE ayana::render ayana::scene ayana::assets doctest::doctest)
+    target_compile_definitions(ayana_gpu_tests PRIVATE AYANA_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
     ayana_link_backends(ayana_gpu_tests)
     ayana_set_warnings(ayana_gpu_tests)
     add_test(NAME render2d_gpu COMMAND ayana_gpu_tests)
@@ -128,6 +130,7 @@ if(TARGET ayana-editor)
         editor/test_recovery.cpp
         editor/test_ui_designer_view.cpp
         editor/test_collider_edit.cpp
+        editor/test_particle_presets.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/Recovery.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/UiKinds.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/AssistMock.cpp

@@ -22,6 +22,8 @@ struct Camera2D {
 
     // View-projection for a viewport of widthPx x heightPx physical pixels.
     math::mat4 viewProj(u32 widthPx, u32 heightPx, float framebufferScale) const;
+    // The world rectangle a view of this size shows: (min x, min y, max x, max y).
+    math::vec4 visibleRect(u32 widthPx, u32 heightPx, float framebufferScale) const;
     // Conversions between world units and viewport points (origin top-left).
     math::vec2 screenToWorld(math::vec2 pointsFromTopLeft, math::vec2 viewportPoints, float framebufferScale) const;
     math::vec2 worldToScreen(math::vec2 world, math::vec2 viewportPoints, float framebufferScale) const;

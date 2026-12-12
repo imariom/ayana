@@ -104,6 +104,9 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-ui-designer") o.debugUiDesigner = true;
         else if (a == "--debug-ui-inspector") o.debugUiInspector = next();
         else if (a == "--debug-lighting") o.debugLighting = o.start2D = true;
+        else if (a == "--debug-effects") o.debugEffects = o.start2D = true;
+        else if (a == "--debug-shadows") o.debugShadows = o.start2D = true;
+        else if (a == "--debug-water") o.debugWater = o.start2D = true;
         else if (a == "--debug-colliders") {
             o.debugColliders = o.start2D = true;
             if (i + 1 < argc && std::string_view(argv[i + 1]) == "game") o.debugCollidersGame = (++i, true);
@@ -441,7 +444,8 @@ int EditorApp::run() {
         m_assets.refresh(); // .meta files for the new prefabs
         for (const auto& [file, sc] : {std::pair{"Scenes/Main.scene", platformer},
                                        std::pair{"Scenes/Showcase3D.scene", scene::makeShowcase3D()},
-                                       std::pair{"Scenes/Physics.scene", scene::makePhysicsDemo()}}) {
+                                       std::pair{"Scenes/Physics.scene", scene::makePhysicsDemo()},
+                                       std::pair{"Scenes/Effects.scene", scene::makeEffectsDemo()}}) {
             std::string error;
             if (scene::saveSceneFile(sc, m_assets.absolutePath(file), &error, &m_assets, &m_prefabs)) log::info("Wrote {}", file);
             else {
@@ -691,6 +695,7 @@ void EditorApp::loadSettings() {
     m_ctx.snapRotateEnabled = m_prefs.snapRotateEnabled;
     m_ctx.snapScaleEnabled = m_prefs.snapScaleEnabled;
     m_ctx.showColliders = m_prefs.showColliders;
+    m_ctx.showShadowCasters = m_prefs.showShadowCasters;
     m_ctx.showGameColliders = m_prefs.showGameColliders;
     m_ctx.showStats = m_prefs.showStats;
     m_ctx.sceneLighting2D = m_prefs.sceneLighting2D;
@@ -709,6 +714,7 @@ void EditorApp::saveSettings() const {
     p.snapRotateEnabled = m_ctx.snapRotateEnabled;
     p.snapScaleEnabled = m_ctx.snapScaleEnabled;
     p.showColliders = m_ctx.showColliders;
+    p.showShadowCasters = m_ctx.showShadowCasters;
     p.showGameColliders = m_ctx.showGameColliders;
     p.showStats = m_ctx.showStats;
     p.sceneLighting2D = m_ctx.sceneLighting2D;
@@ -853,7 +859,8 @@ void EditorApp::frame(f32 dt) {
     m_audio.setPaused(m_ctx.playing && m_ctx.paused);
     m_audio.update();
     if (!m_ctx.waitingForDebugger && (!m_ctx.playing || !m_ctx.paused))
-        m_scene.update(dt, m_ctx.playing); // edit mode: sprite previews only
+        m_scene.update(dt, m_ctx.playing, // edit mode: sprite previews only
+                       m_ctx.playing || !m_ctx.particlesPaused);
 
     // UI
     m_imgui->newFrame();
@@ -875,6 +882,9 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugUiDesigner) debugUiDesigner(m_timer.frameIndex());
     if (!m_options.debugUiInspector.empty()) debugUiInspector(m_timer.frameIndex());
     if (m_options.debugLighting) debugLighting(m_timer.frameIndex());
+    if (m_options.debugEffects) debugEffects(m_timer.frameIndex());
+    if (m_options.debugShadows) debugShadows(m_timer.frameIndex());
+    if (m_options.debugWater) debugWater(m_timer.frameIndex());
     if (m_options.debugColliders) debugColliders(m_timer.frameIndex());
     if (m_options.debugAssist) debugAssist(m_timer.frameIndex());
     if (!m_options.debugRecovery.empty()) debugRecovery(m_timer.frameIndex());
@@ -1014,8 +1024,9 @@ void EditorApp::renderFrame() {
     if (!m_ctx.modelThumbnailRequests.empty()) renderModelThumbnails(*cmd);
 
     if (m_ctx.viewportTexture) {
+        const math::vec4 view = m_camera2D.visibleRect(m_ctx.viewportWidth, m_ctx.viewportHeight, m_ctx.framebufferScale);
         m_scene.buildRenderWorld(m_world, m_assets.isOpen() ? &m_textures : nullptr,
-                                 m_assets.isOpen() ? &m_models : nullptr);
+                                 m_assets.isOpen() ? &m_models : nullptr, m_ctx.is2D() ? &view : nullptr);
         m_world.drawGrid = m_ctx.showGrid;
         m_world.lighting2D = m_ctx.sceneLighting2D; // the Game view and player are always lit
         // UI in the world (3.27) shows in the Scene view too.
@@ -1039,7 +1050,9 @@ void EditorApp::renderFrame() {
         if (!m_uiRendererReady) m_uiRendererReady = m_uiRenderer.init(*m_device, rhi::Format::BGRA8Unorm);
         render::Camera2D cam2;
         const bool hasCamera = m_scene.mainCamera2D(cam2, static_cast<float>(m_ctx.uiHeight));
-        m_scene.buildRenderWorld(m_uiWorld, m_assets.isOpen() ? &m_textures : nullptr, m_assets.isOpen() ? &m_models : nullptr);
+        const math::vec4 shown = cam2.visibleRect(m_ctx.uiWidth, m_ctx.uiHeight, 1.0f);
+        m_scene.buildRenderWorld(m_uiWorld, m_assets.isOpen() ? &m_textures : nullptr, m_assets.isOpen() ? &m_models : nullptr,
+                                 hasCamera ? &shown : nullptr);
         if (!hasCamera) m_uiWorld.clear(); // a UI document alone, or a 3D scene: the canvas on a plain background
         m_uiWorld.drawGrid = false;
         m_uiWorld.time = static_cast<f32>(m_timer.totalSeconds());
@@ -1057,16 +1070,18 @@ void EditorApp::renderFrame() {
 
     if (m_ctx.gameVisible && m_ctx.gameTexture) {
         if (!m_gameRendererReady) m_gameRendererReady = m_gameRenderer.init(*m_device, rhi::Format::BGRA8Unorm);
+        render::Camera2D cam2;
+        const bool game2D = m_gameRendererReady && m_scene.mainCamera2D(cam2, m_ctx.gameViewSize.y);
+        const math::vec4 view = cam2.visibleRect(m_ctx.gameWidth, m_ctx.gameHeight, m_ctx.framebufferScale);
         m_scene.buildRenderWorld(m_gameWorld, m_assets.isOpen() ? &m_textures : nullptr,
-                                 m_assets.isOpen() ? &m_models : nullptr);
+                                 m_assets.isOpen() ? &m_models : nullptr, game2D ? &view : nullptr);
         m_gameWorld.drawGrid = false;
         m_gameWorld.time = static_cast<f32>(m_timer.totalSeconds());
         // Game UI (D-102), at the Game view's size in pixels.
         scene::updateUi(m_scene, {static_cast<float>(m_ctx.gameWidth), static_cast<float>(m_ctx.gameHeight)},
                         &m_gameWorld, m_assets.isOpen() ? &m_textures : nullptr, m_assets.isOpen() ? &m_fonts : nullptr);
-        render::Camera2D cam2;
         render::Camera cam3;
-        if (m_gameRendererReady && m_scene.mainCamera2D(cam2, m_ctx.gameViewSize.y)) {
+        if (game2D) {
             m_gameWorld.clearColor = {0.030f, 0.040f, 0.075f};
             m_gameRenderer.render2D(*cmd, m_gameWorld, cam2, m_ctx.gameTexture, m_ctx.gameWidth, m_ctx.gameHeight,
                                     m_ctx.framebufferScale);

@@ -2755,3 +2755,325 @@ editor limits what they cost.
   The boxes are still moving and piling up after 10 s (none asleep yet), which is the expensive case. Physics is
   far inside a 16.7 ms frame. In Debug, Emberwood costs about 3 ms, almost all of it the scene-side comparison of
   752 objects, which is worth remembering before shipping Debug builds of large scenes.
+
+## D-137 The effects phase approved: scope and the owner's choices (2026-12-12, polish 5)
+
+* **The findings and steps** are in [milestones/effects-design.md](milestones/effects-design.md): E1 to E14,
+  steps 5.1 to 5.7.
+* **The owner's answers** (each differs from the recommendation):
+  1. **Polygon shadow casters in this phase**, with point editing in the Scene view (drag, add on an edge,
+     delete). Polygon *colliders* stay deferred (D-129); only shadows were asked for.
+  2. **Casters darken their far side.** The shadow map keeps each caster's nearest edge to the light, so the side
+     of a house away from a lamp is in shadow.
+  3. **Reflections from a second render** from a mirrored camera, not from the screen, so what is above the view
+     is reflected too. It is kept affordable by rendering only the band the reflection can show, at half
+     resolution, and by not drawing other water inside a reflection.
+  4. **The Emberwood showcase is built on the committed `Village.scene`**, in a separate git worktree, so the
+     owner's uncommitted rewrite in the main checkout isn't touched. The owner merges it afterwards.
+* **Defaults:** shadows and reflections are off until switched on (Light 2D's Shadows, a new Water 2D), and the
+  new particle settings default to today's behaviour, so existing projects look the same.
+
+## D-138 Particle basics: local space, middle values, rotation, shapes, one-shots (2026-12-12, polish 5.1)
+
+* **Findings E1 and E9 to E12** in [milestones/effects-design.md](milestones/effects-design.md).
+* **Local space is the object's frame.** A local particle's position and velocity are stored unscaled and
+  unturned, relative to the object. Drawing applies the object's current position, rotation and scale
+  (`particlePose`), so live particles turn and scale with it. Gravity is turned and scaled into that frame each
+  step, so it still pulls down in the world. World particles are born with the object's rotation and scale
+  applied to their spawn offset and direction, then stay put. Every particle's drawn size follows the object's
+  current scale. Before this, a turned or scaled emitter's effect bent and ignored its scale. Projects with
+  rotated or scaled emitters will see the corrected look.
+* **No reshuffling.** The new random draws (shape, start angle, spin) are made only when they vary, and the
+  circle and ring draw the same two numbers the box does. An emitter that doesn't use the new settings gets
+  exactly the particles it always did, which the existing determinism tests check.
+* **Middle values** are off by default (`useMiddle`). When on, color and size go start → middle → end, with the
+  middle at `middleAt` of the life. A middle at 0 or 1 doesn't divide by zero.
+* **Rotation:** `startAngle` and `spin` ranges, in degrees, become radians on the particle. Align to Direction
+  points the particle's *top* along its motion (atan2 − 90°), so a vertical streak texture works for rain and
+  sparks.
+* **Shapes:** Circle samples the disc uniformly (√u radius); Ring is the edge. Outward takes the direction from
+  the middle to the birth point, plus the spread; a particle born at the very middle uses Direction.
+* **One-shots:** `loop` (on by default), `duration`, and `whenDone`.
+  * A one-shot emits only for the part of a step inside its duration. It is **finished** once its last particle
+    is gone.
+  * Prewarm applies only to looping emitters.
+  * Disable and Destroy happen **only in Play**. The scene lists finished emitters during simulated updates, and
+    the script system acts on them at the start of the next frame: Destroy goes through the same path as a
+    script's `destroy()`, so scripts, physics and sounds let go first. The editor's preview never switches off
+    or removes anything.
+* **Scripts:** `restart_particles()` starts an emitter again (burst, duration, prewarm). It is named for what it
+  restarts, because `restart` alone on an object would be unclear next to `game.restart()`. The design note
+  said `restart()`.
+
+## D-139 Particle editing: starting points, preview controls, the Max Particles hint (2026-12-12, polish 5.2)
+
+* **Findings E5 to E8** in [milestones/effects-design.md](milestones/effects-design.md).
+* **Starting points** live in the editor (`editor/app/ParticlePresets`), not the engine. They are starting values,
+  not a runtime feature, and a game never needs them.
+  * They use the plain particle square, so they work in any project.
+  * Applying one resets every look and motion setting. It keeps the texture, sheet (columns, rows, frames), seed,
+    order and on/off switch, so a project's own particle art survives Start From.
+  * Every preset fits its Max Particles, which a test checks.
+  * Explosion is a one-shot with When Done = Nothing. Destroy would remove a template the user placed in the scene
+    the first time Play ran.
+* **Create > Effects** names the object after the preset ("Fire", "Fire (1)"). The step is named "Create Fire",
+  and Start From's is "Start From Rain".
+* **Pause** is an editor flag (`particlesPaused`): `Scene::update` gets a `particles` switch that holds every
+  emitter in place.
+  * It pauses all emitters, not just the selected one, so a scene of effects can be frozen and compared.
+  * In Play it does nothing; Play's own Pause already stops everything.
+  * Restart works in Play and edit mode.
+* **The Max Particles hint** estimates rate × longest lifetime, plus the bursts that can be alive at once
+  (⌈longest lifetime / interval⌉ for repeating bursts). A one-shot is capped at rate × duration + burst. It is an
+  upper bound: a rate with a short average lifetime may fit in fewer.
+* **The chip** sits in the Scene view's bottom-right corner, clear of the tool strip on the left and the Edit
+  Collider hint at the bottom middle. Its count uses the mono font, like the snap values.
+* **The gizmo** now draws the spawn shape (box, circle or ring), turned and scaled with the object, which matches
+  where local particles start (D-138).
+* **Checked by** `--debug-effects`: create, Start From, pause (no undo step), restart, undo and redo.
+
+## D-140 Lights scale, bloom keeps its size, large maps are culled (2026-12-12, polish 5.3)
+
+* **Findings E2 to E4** in [milestones/effects-design.md](milestones/effects-design.md).
+* **Light 2D scales with its object:** the drawn radius is `radius` × the larger of the object's x and y scales,
+  the rule circle colliders use. The Scene view's radius ring follows. A scaled light in an existing scene
+  becomes larger; none of the samples scales one.
+* **Bloom levels follow the view's height:** `bloomLevelsFor(h)` = round(log2(h / 22.5)), between 1 and 8. That is
+  5 levels at 720 pixels, the size D-088 was tuned at, and one more for each doubling: 6 at 1440 and 7 at 2160.
+  * The smallest level always has about the same share of the height, so the halo does too.
+  * A GPU test renders the same picture at 360 and 720 pixels and compares the glow at the same places.
+  * The steps are whole levels, so between sizes the reach can differ by up to a factor of √2. Fractional levels
+    would need a blend between the last two levels; the test shows it isn't needed.
+* **Tile culling:** `buildRenderWorld` takes an optional world rectangle and emits only the tiles inside it, plus a
+  tile of margin. When the view has fewer cells than a layer, it looks up the view's cells instead of walking the
+  layer.
+  * The Scene view, the Game view, the UI Designer's backdrop and the player pass their camera's
+    `visibleRect`. A 3D view and headless runs pass nothing.
+  * Only tiles are culled. Sprites and particles are few, and their bounds need their textures. Step 5.6's
+    reflection render will pass a rectangle that covers what the water reflects.
+  * On a 300 × 200 three-layer map a 320 × 192 view emits about 900 of 180,000 tiles. A GPU test checks that the
+    culled and unculled pictures are identical, pixel for pixel.
+* **The sprite buffer grows:** the instance ring starts at 32,768 sprites a frame and doubles as needed, up to
+  1,048,576. It logs each growth once.
+  * A growth mid-frame makes a new ring and descriptor set. The old ones are destroyed through the device's
+    deferred destruction, so draws already recorded this frame still read them.
+  * A GPU test draws 50,001 sprites and checks that the last one appears.
+* **Measured** on an Apple M1, Release, Metal, at 1280 × 720 with 2,000 sprites (`AYANA_BENCH=1`, the "benchmark:
+  2D lights and bloom" GPU test):
+
+  | Lights | Bloom off | Bloom on |
+  |---|---|---|
+  | 0 | 0.28 ms | 0.82 ms |
+  | 1 | 0.23 ms | 0.87 ms |
+  | 50 | 0.26 ms | 0.85 ms |
+  | 300 | 0.43 ms | 1.00 ms |
+
+  Lights are cheap: additive quads into a half-resolution buffer. Bloom costs about 0.55 ms at this size, and its
+  extra levels at higher resolutions are smaller than the first, so they add little.
+
+## D-141 2D shadows: Shadow Caster 2D, Casts Shadows tile layers, CPU shadow maps (2026-12-12, polish 5.4)
+
+* **Finding E13** in [milestones/effects-design.md](milestones/effects-design.md), with the owner's choices of
+  polygons and darkened far halves (D-137).
+* **Data:**
+  * `ShadowCaster2D` holds Use Collider (on by default) and a shape: Box, Circle, Capsule or Polygon, with size,
+    radius, offset and `points`.
+  * When added in the Inspector, Use Collider is on only if the object has a Collider 2D. The size and a starting
+    polygon come from the sprite's frame.
+  * `TileLayer::castsShadows` is off by default. Light 2D gains `shadows` (off), `softness` (0.4) and
+    `shadowStrength` (1). Existing scenes look the same.
+* **Outlines** are world-space closed polygons:
+  * A box gives 4 corners.
+  * A circle gives 24 points, its radius scaled by the larger axis, as colliders are.
+  * A capsule gives two 9-point half circles.
+  * A polygon is turned and scaled with the object.
+  * A tile layer gives `mergeCells` rectangles, the ones physics uses.
+* **Shadow rows:** each light with shadows, if its circle reaches the view, gets 720 directions. Each holds the
+  distance, as a fraction of the radius, where light stops: **halfway between the first caster's nearest and
+  farthest crossing** in that direction.
+  * This is how "darken far half" works. The caster's near half is lit and its far half is dark, which shades the
+    side of an object away from the light without hiding the side that faces it.
+  * Each edge is walked only over the directions it covers, so the cost follows what is near the light.
+  * Casters that contain the light are skipped.
+  * A concave polygon uses its outermost crossings, which is good enough for the shapes people draw.
+* **Rendering:** the rows go into an R32Float texture, 720 wide with a row per light, which grows by doubling.
+  They are uploaded through a staging ring with one region per frame in flight, shared by every view rendered
+  that frame.
+  * The light shader reads its row with five taps. The tap spread is softness × the distance past the caster, so
+    shadows are crisp at the caster and soft far away.
+  * A strength below 1 mixes toward lit.
+  * The light instance's unused `uvRect` carries the row, the softness and the strength, so instance data stays
+    the same size.
+* **CPU and GPU agree:** `shadowLight()` mirrors the shader's filter, for tests and tools.
+* **Tests:**
+  * CPU: box, polygon, circle and capsule distances, the far half, softness, a light inside a caster, tile layers,
+    saving and loading.
+  * GPU (Metal and Vulkan): lit in front of a box and on its near half, dark on its far half and behind it, lit
+    beside it, and half dark at strength 0.5.
+* **Not in this step:** editing caster shapes in the Scene view, and their outlines (5.5).
+
+## D-142 Editing shadow shapes: Edit Shape, polygon points, caster outlines (2026-12-12, polish 5.5)
+
+* **The Edit Collider tool becomes Edit Shape.** It edits the selected object's Collider 2D, or its Shadow Caster
+  2D's own shape (Use Collider off).
+  * A caster that uses its collider has no shape of its own, so it is edited as the collider.
+  * With both, a Collider | Shadow switch at the bottom middle picks which. The choice stays while the tool does.
+* **Box, Circle and Capsule casters** go through the collider handles, converted with `casterAsCollider` and
+  `setCasterFromCollider`, so they share the edge, corner, radius and middle behaviour and snapping (D-135).
+  Their handles are outlined in the new `gizmoShadow` token, so it's clear which shape is being edited.
+* **Polygons:**
+  * Drag a point. Drag the middle ring to move the offset. Both snap when snapping is on.
+  * Double-click within 8 points of an edge to add a point there. While the mouse is near an edge, the edge
+    thickens and the click belongs to the tool, so it doesn't pick another object.
+  * The selected point is filled. **Delete** removes it while more than three remain.
+  * Edit > Delete now runs `deleteCommand()`, which first offers the key to the active tool (`deleteInTool`).
+    The tool clears it every frame and checks that the same object is still selected, so Delete never removes a
+    point from something no longer being edited. With three points left, Delete does nothing; it doesn't delete
+    the object.
+  * The steps are named "Edit Shadow Shape" (a drag, one step while the mouse is held), "Add Shadow Point" and
+    "Delete Shadow Point".
+* **Outlines:** casters are outlined from `shadowOutline()`, the same outline the shadows use, in `gizmoShadow`, a
+  light violet that is distinct from colliders' green and blue and from lights' yellow.
+  * The selection's outlines always show. Every caster shows with **View > Show > Shadow Casters** (saved in
+    preferences, off by default) or while Edit Shape is active.
+  * The toggle is in the native View menu and the Scene view's Show pill.
+* **A new caster** (Add Component) starts with Use Collider on only if the object has a collider. Its size and
+  its starting polygon are the sprite's frame (D-141).
+* **Checked by** `--debug-shadows`: drag a point, add a point, Delete it with the object kept, and three undos
+  back to the triangle. The collider path still passes `--debug-colliders` unchanged.
+
+## D-143 2D water reflections by a second, mirrored render (2026-12-12, polish 5.6)
+
+* **Water 2D** is a new component (Rendering, the waves icon). Like every new component, nothing changes until one
+  is added. Its fields:
+  * Size and Offset; the top edge is the waterline;
+  * Tint, with alpha as opacity;
+  * Strength and Fade;
+  * Ripple Size, Ripple Length and Ripple Speed;
+  * Order.
+* **The rectangle follows its object's position and scale, but not its rotation.** A tilted waterline would mean
+  mirroring about a slanted line, and no 2D game in view needs that. The gizmo draws the rectangle the same way.
+* **How (the owner's choice, D-137):**
+  * Each visible surface renders the band above its waterline again into its own HDR target, from an orthographic
+    camera mirrored about the waterline, so the target's top row is the waterline.
+  * Lit scenes get their own half-size light buffer per reflection, so lights and shadows are right in the band.
+    `LightTarget` now holds the main light buffer and one per reflection.
+  * The target is half the band's on-screen size, clamped to 1–2048 pixels a side.
+  * `water2d.slang` then draws the rectangle: it samples the target at depth / band, shifted sideways by the
+    ripple, multiplied by the tint, and faded by Strength × (1 − depth × Fade).
+* **The band** is the water's depth, or 1 / Fade when that is shorter, because past it nothing would show. Strong
+  fade therefore renders less.
+* **Above the view:** the scene widens the tile-culling rectangle (D-140) and the shadow-light test (D-141) to
+  include each visible surface's band. Tiles and lit areas above the screen are then there to reflect.
+* **No recursion:** reflection renders draw sprites only, never water. Particles are sprites, so they are
+  reflected.
+* **Order:** the water draws after the sprites with an order up to its own, then the rest draw. Sprites are split
+  into groups only when water is in view; otherwise the sprite path is unchanged. A new Water 2D on a sprite takes
+  that sprite's order, so it sits over its own water art.
+* **The ripple** is `amplitude × sin(2π (depth / wavelength − speed × time))`. `render::waterRipple()` mirrors the
+  shader, so tests check it on the CPU.
+* **Gizmo:** the rectangle in a new `gizmoWater` token (light cyan), a 3 pt waterline, and dashed sides up to the
+  band's top.
+* **Checked by:**
+  * `tests/gpu/test_water2d_gpu.cpp`, on Metal and Vulkan:
+    * a mirrored red square, including one wholly above the view;
+    * tint, fade, strength and order;
+    * a ripple shift;
+    * the scene gathering the surface scaled with its object, with Fade shortening the band;
+  * `--debug-water`: one undo step "Add Pond", undo and redo.
+
+## D-144 The effects demonstration; the particle presets move to the scene library (2026-12-12, polish 5.7)
+
+* **The presets move from editor/app to engine/scene** (`ayana/scene/ParticlePresets.h`, namespace `ayana::scene`).
+  * They are plain emitter settings with no editor code, and the sample scene generator needs them.
+  * The editor's header forwards the names, so the editor code using them didn't change.
+  * They add nothing to a shipped game unless a game calls them. They aren't AI and have no editor-only data, so
+    D-043 doesn't apply.
+* **Sandbox's `Scenes/Effects.scene`**, written by `--write-sample-scenes` from `makeEffectsDemo()`, walks past:
+  * each preset;
+  * a shadow-casting lamp, with crates, a moving box with its own caster, the player and a brick wall;
+  * an explosion on E (`Scripts/burst.lua`, a one-shot with When Done: Nothing);
+  * a reflecting pond under rain.
+* **The other sample scenes aren't rewritten.** The writer would only give them new random ids, so only the new
+  scene and its script are added.
+* **Shadow-casting tiles are on their own layer** ("Walls"), not the ground. A whole ground that casts lets light
+  into its near half and darkens the far half (D-141), which reads as lit dirt. A wall-sized caster looks right.
+* **The explosion plays once as the scene starts.** Particle emitters have no "play on start" switch; adding one
+  for a demo wasn't worth a new field. `restart_particles()` then plays it again on E.
+* **Checked by** two headless playtests (tests/playtest, Effects):
+  * after 3 s the looping presets have particles and the explosion is spent;
+  * E replays it (more than 10 particles, `bursts` 1);
+  * the moving box travels more than 3 units through the lamp's light.
+
+## D-145 Water 2D for top-down ponds: Ellipse, Reflect From Order, coverage (2026-12-12, polish 5.7)
+
+Emberwood's pond showed three things D-143 lacked: it's an oval painted into the ground image, and it's seen
+from above.
+
+* **Shape: Ellipse** draws only the oval inside the rectangle. The edge is smoothed over one pixel with `fwidth`.
+  The gizmo draws the oval.
+* **Reflect From Order** (default −1000, which reflects everything) leaves out sprites below it in the
+  reflection render.
+  * Seen from above, the band beyond a pond is ground. Mirroring it would paint grass into the water.
+  * Side-view games keep the default, so their sky and hills are reflected.
+* **Coverage:**
+  * The reflection target is now cleared to transparent, not to the ambient-lit clear color.
+  * The water blends it premultiplied (One, OneMinusSrcAlpha). Reflected sprites cover the water by their
+    alpha, and additive glows, which leave alpha alone, add their light.
+  * Where nothing is reflected, the water art underneath shows instead of a flat dark color.
+  * A side-view scene whose sky sprite fills the band looks the same as before.
+* **Checked by** GPU tests on Metal and Vulkan:
+  * an ellipse's corner shows nothing, where a rectangle's does;
+  * a ground sprite under Reflect From Order is left out, and the bar above it is still reflected;
+  * a sprite under the water shows through where nothing is reflected, and is covered where something is.
+
+## D-146 Sprite batches start at their first vertex: one uniform block per pass (2026-12-12, polish 5.7)
+
+* **The finding:** Emberwood with Water 2D stopped on "uniform ring overflow".
+  * Every sprite batch took its own 256-byte uniform block, only to carry its first sprite's index.
+  * A Y-sorted scene changes texture almost every sprite, so it has hundreds of batches. A reflection draws them
+    all again, and the 256 KB per-frame ring holds 1024 blocks.
+* **The fix:**
+  * The sprite shader pulls sprite `vertex / 6`, corner `vertex % 6`.
+  * Each batch is drawn as `draw(6 × n, 1, 6 × first)`.
+  * One uniform block serves the whole pass: the 2D and 3D sprites and the game UI.
+* **Not growing the ring:** offsets handed out earlier in a frame point into the current buffer. Growing
+  mid-frame would invalidate them, and growing only between frames would drop the first heavy frame.
+* **The vertex index must include the first vertex:**
+  * SPIR-V's raw `VertexIndex` does, so the shader uses `SV_VulkanVertexID` (Slang's plain `SV_VertexID`
+    subtracts the base).
+  * On Metal, Slang emits `[[vertex_id]]`, which counts from `vertexStart`.
+  * The light pass still uses its one block per pass and the instance index.
+* **Checked by** a GPU test, on Metal and Vulkan: 1500 alternating-texture batches under a reflection, two
+  frames running. It stops on the assertion without the fix.
+
+## D-147 The Emberwood showcase: shadows and a reflecting pond (2026-12-12, polish 5.7)
+
+* **Built in the generator**, `tools/emberwood-assets/build.py`, which writes Village.scene, so the determinism
+  check still holds.
+  * It was made in a separate git worktree on branch `polish/effects-emberwood`, from the committed scene
+    (D-137). The owner's uncommitted rewrite of the main checkout's Village.scene stayed untouched.
+  * The owner merges the branch after their own changes. Their rewrite will need the same additions, which are
+    small enough to copy: the `SHADOWS` light settings, `CASTER` / `trunk_caster`, and the Pond block.
+* **Lights that cast:** the campfire, the six torches and the four lamps (softness 0.45, strength 1).
+  * The window glows, the wolves' spirits, the hero's lantern and the shrine don't. They sit inside or on what
+    would cast, or would make every step flicker.
+* **Casters:**
+  * From the box colliders at their feet (seen from above, a footprint shadows the ground beyond it): the houses,
+    the well, fences, clutter, rocks, the chest, the hero and the wolves.
+  * A circle at the trunk's foot for the 204 trees within two cells of the paths. The deep forest is never near
+    a light.
+  * The torches and lamps themselves don't cast, or each would shadow its own light.
+  * The campfire's box contains its light, so it's skipped by D-141 in any case.
+* **No tile walls:** Emberwood's ground is one painted image, with no tile walls to cast.
+* **The pond** is a Water 2D (D-143, D-145):
+  * an Ellipse 0.3 inside the painted shore;
+  * order −19, over the painted water, with the glints moved to −18 so they sparkle on top;
+  * Reflect From Order −4, which leaves out the ground and the blob shadows (−5);
+  * Fade 0.18, Strength 0.6, a blue tint and slow ripples.
+  * It mirrors the fence and the trees beyond it, and the hero when they stand on the north bank.
+* **The finding it led to:** the reflection's second pass ran the uniform ring out (D-146), fixed in the renderer.
+* **The look:** Emberwood's ambient is a bright night (0.55, 0.57, 0.8), so shadows take away only the light the
+  fires add. They read as darker wedges behind props, not black. Changing the scene's mood is the owner's call.
+* **Checked by** `tests/playtest/test_emberwood.py` on the branch (combat twice identical, the quest, the
+  generator's bytes) and screenshots.

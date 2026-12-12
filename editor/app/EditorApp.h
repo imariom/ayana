@@ -98,6 +98,9 @@ struct EditorOptions {
     bool debugCollidersGame = false;     // --debug-colliders game: ends on the Game view
     bool debugColliders = false;         // --debug-colliders: the Edit Collider tool drags an edge; undo / redo
     bool debugLighting = false;          // --debug-lighting: a light and an emitter: preview, undo, the Lit toggle
+    bool debugEffects = false;           // --debug-effects: Create > Effects, Start From, pause, restart, undo
+    bool debugWater = false;             // --debug-water: a Water 2D under the player: drawn, ripples, undo
+    bool debugShadows = false;           // --debug-shadows: a polygon caster's points: drag, add, Delete, undo
     bool debugAssist = false;            // --debug-assist: the mock Assist panel; nothing in the project changes
     bool debugTabs = false;              // --debug-tabs: click an inactive tab's close button
     bool debugMenus = false;             // --debug-menus: a context menu and its submenu open (screenshot)
@@ -232,6 +235,10 @@ private:
     void debugUiDesigner(u64 frame);
     void debugUiInspector(u64 frame);
     void debugLighting(u64 frame);
+    void debugEffects(u64 frame);
+    void debugShadows(u64 frame);
+    void debugWater(u64 frame);
+    void deleteCommand(); // Edit > Delete
     void debugColliders(u64 frame);
     void debugAssist(u64 frame);
     class AssistPanel* m_assistPanel = nullptr;

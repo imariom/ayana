@@ -130,18 +130,26 @@ public:
     // Advances sprite animation clocks and particles, and with `simulate` the behaviours
     // (Rotator). The editor passes simulate = false outside Play mode, so
     // editing never changes the scene on its own (and undo sees only edits).
-    void update(float dt, bool simulate = true);
+    // `particles` false holds every emitter where it is (the editor's paused preview).
+    void update(float dt, bool simulate = true, bool particles = true);
 
     // Particle Emitter 2D (D-088): emit now, where the emitter is; drop every live particle (Play starts
     // from nothing, so it looks the same each time).
     void emitParticles(EntityId id, i32 count);
     void resetParticles();
+    // Starts one emitter again from nothing: its burst, duration and prewarm (D-138).
+    void restartParticles(EntityId id);
+    // One-shot emitters (Loop off) whose last particle went during a simulated update, and whose When Done is
+    // Disable or Destroy. The script system takes them and acts on them, so scripts and physics let go first.
+    std::vector<EntityId> takeFinishedEffects();
 
     // Fills `out` with draw items, sprites and the main light. Sprite textures
     // are resolved through `textures` (sprites are skipped without it).
     // Models are resolved through `models` (skipped without it).
+    // With `tileView` (a world rectangle: min x, min y, max x, max y), tiles are emitted only inside it, plus a
+    // tile of margin (D-140): a view of a large map costs what it shows.
     void buildRenderWorld(render::RenderWorld& out, render::TextureCache* textures = nullptr,
-                          render::ModelCache* models = nullptr) const;
+                          render::ModelCache* models = nullptr, const math::vec4* tileView = nullptr) const;
 
     // Copies the first enabled perspective camera's transform/lens into `camera`.
     bool applyMainCamera(render::Camera& camera) const;
@@ -166,6 +174,7 @@ private:
     std::string m_name;
     ecs::World m_world;
     std::vector<EntityId> m_roots; // root entities in display order
+    std::vector<EntityId> m_finishedEffects;
 };
 
 } // namespace ayana::scene

@@ -275,20 +275,29 @@ int main(int argc, char** argv) {
             startGame();
         }
         sound.update();
-        scene.buildRenderWorld(world, assetDb.isOpen() ? &textures : nullptr, assetDb.isOpen() ? &models : nullptr);
-        world.time = static_cast<f32>(timer.totalSeconds());
-
         window->sizeInPixels(pw, ph);
         swapchain->resize(static_cast<u32>(pw), static_cast<u32>(ph));
+        // The 2D camera first, so only the tiles it can see are drawn (D-140).
+        const float density = window->pixelDensity();
+        render::Camera2D gameCam;
+        const bool haveGameCam =
+            game2D && scene.mainCamera2D(gameCam, static_cast<float>(swapchain->height()) / density);
+        math::vec4 view{};
+        const math::vec4* tileView = nullptr;
+        if (haveGameCam || options.view2D) {
+            view = (haveGameCam ? gameCam : camera2D).visibleRect(swapchain->width(), swapchain->height(), density);
+            tileView = &view;
+        }
+        scene.buildRenderWorld(world, assetDb.isOpen() ? &textures : nullptr, assetDb.isOpen() ? &models : nullptr,
+                               tileView);
+        world.time = static_cast<f32>(timer.totalSeconds());
         scene::updateUi(scene, {static_cast<float>(swapchain->width()), static_cast<float>(swapchain->height())}, &world,
                         assetDb.isOpen() ? &textures : nullptr, assetDb.isOpen() ? &fonts : nullptr);
 
         device->beginFrame();
         if (rhi::TextureHandle backbuffer = swapchain->acquireNextImage()) {
             rhi::CommandList* cmd = device->beginCommandList();
-            const float density = window->pixelDensity();
-            render::Camera2D gameCam;
-            if (game2D && scene.mainCamera2D(gameCam, static_cast<float>(swapchain->height()) / density)) {
+            if (haveGameCam) {
                 const float ppuPts = gameCam.screenPixelsPerUnit(density) / density;
                 scripts.setViewSize({static_cast<float>(swapchain->width()) / density / ppuPts,
                                      static_cast<float>(swapchain->height()) / density / ppuPts});

@@ -124,6 +124,66 @@ struct Light2D {
     float radius = 4.0f;
     AYANA_FIELD(Min = 0.25, Max = 8, Step = 0.05, Tooltip = "1 is broad; higher keeps the light near the center")
     float falloff = 2.0f;
+    AYANA_FIELD(Tooltip = "Shadow Caster 2D objects and tile layers that cast shadows block this light")
+    bool shadows = false; // D-141
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "0 is sharp; the edge softens with distance from the caster")
+    float softness = 0.4f;
+    AYANA_FIELD(DisplayName = "Shadow Strength", Min = 0, Max = 1, Step = 0.01, Tooltip = "1 is black; less lets some light through")
+    float shadowStrength = 1.0f;
+};
+
+// A 2D water surface (D-143): its rectangle shows what's above its top edge, mirrored, moved by ripples, tinted and
+// fading with depth. Put it on the water's sprite or an empty object; the rectangle scales with the object.
+AYANA_ENUM()
+enum class Water2DShape : u8 { Rectangle, Ellipse };
+
+AYANA_COMPONENT(DisplayName = "Water 2D", Category = "Rendering", Icon = "waves")
+struct Water2D {
+    bool enabled = true;
+    AYANA_FIELD(Tooltip = "Ellipse: the oval inside the rectangle, for round ponds")
+    Water2DShape shape = Water2DShape::Rectangle;
+    AYANA_FIELD(Step = 0.05, Tooltip = "Width x depth, world units; the top edge is the waterline")
+    math::vec2 size{4.0f, 1.5f};
+    AYANA_FIELD(Step = 0.05)
+    math::vec2 offset{};
+    AYANA_FIELD(Color, Tooltip = "Multiplies the reflection; alpha is its opacity")
+    math::vec4 tint{0.55f, 0.75f, 0.95f, 1.0f};
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How clear the reflection is at the waterline")
+    float strength = 0.6f;
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "How quickly the reflection thins with depth, per world unit (0: not at all)")
+    float fade = 0.4f;
+    AYANA_FIELD(DisplayName = "Ripple Size", Min = 0, Step = 0.005, Tooltip = "World units of sideways movement")
+    float rippleAmplitude = 0.03f;
+    AYANA_FIELD(DisplayName = "Ripple Length", Min = 0.01, Step = 0.05, Tooltip = "World units between ripples")
+    float rippleWavelength = 0.4f;
+    AYANA_FIELD(DisplayName = "Ripple Speed", Step = 0.05, Tooltip = "Ripples per second")
+    float rippleSpeed = 0.5f;
+    AYANA_FIELD(Tooltip = "Drawn over sprites with this order or lower, under the rest")
+    i32 order = 0;
+    AYANA_FIELD(DisplayName = "Reflect From Order",
+                Tooltip = "Only sprites with this order or higher are reflected: raise it to leave out the ground under a top-down pond")
+    i32 reflectFromOrder = -1000;
+};
+
+AYANA_ENUM()
+enum class ShadowShape2D : u8 { Box, Circle, Capsule, Polygon };
+
+// Blocks Light 2D light that has Shadows on (D-141). The shape is in the object's space, scaled and turned with
+// it. The far half of the caster, as seen from a light, is in its own shadow (D-137).
+AYANA_COMPONENT(DisplayName = "Shadow Caster 2D", Category = "Rendering", Icon = "hexagon")
+struct ShadowCaster2D {
+    bool enabled = true;
+    AYANA_FIELD(DisplayName = "Use Collider", Tooltip = "Take the shape from the object's Collider 2D")
+    bool useCollider = true;
+    ShadowShape2D shape = ShadowShape2D::Box;
+    AYANA_FIELD(Step = 0.05, Tooltip = "Box: width x height; capsule: width x total height")
+    math::vec2 size{1.0f, 1.0f};
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "Circle radius")
+    float radius = 0.5f;
+    AYANA_FIELD(Step = 0.05)
+    math::vec2 offset{};
+    AYANA_FIELD(Tooltip = "Polygon: its corners, in order (edit them with the Edit Shape tool)")
+    std::vector<math::vec2> points;
 };
 
 // A 2D sprite drawn from a texture asset. The texture is a sprite sheet of
@@ -176,6 +236,18 @@ struct ParticleEmitter2D {
         OverLife, // play the sheet's frames once over each particle's life
         Random,   // each particle keeps one frame, picked at random
     };
+    AYANA_ENUM()
+    enum class ParticleShape : u8 {
+        Box,    // inside the spawn area
+        Circle, // inside the spawn radius
+        Ring,   // on the edge of the spawn radius
+    };
+    AYANA_ENUM()
+    enum class ParticleDone : u8 {
+        Nothing, // stays, ready to restart
+        Disable, // the object is switched off
+        Destroy, // the object is removed
+    };
 
     bool enabled = true;
     AYANA_FIELD(Tooltip = "Emit by the rate and bursts; off still lets live particles finish")
@@ -189,11 +261,24 @@ struct ParticleEmitter2D {
     AYANA_FIELD(DisplayName = "Max Particles", Min = 0, Max = 4096)
     i32 maxParticles = 64;
     i32 seed = 1;
-    AYANA_FIELD(Tooltip = "Start as if it had been running")
+    AYANA_FIELD(Tooltip = "Start as if it had been running (looping emitters)")
     bool prewarm = false;
+    AYANA_FIELD(Tooltip = "Off: emit for Duration seconds, then stop (a one-shot effect)")
+    bool loop = true;
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "Seconds of emitting, when Loop is off")
+    float duration = 1.0f;
+    AYANA_FIELD(DisplayName = "When Done", Tooltip = "When Loop is off: what happens once the last particle is gone (in Play)")
+    ParticleDone whenDone = ParticleDone::Nothing;
+    AYANA_FIELD(Tooltip = "Local: particles move, turn and scale with the object. World: they stay where they are")
     ParticleSpace space = ParticleSpace::Local;
-    AYANA_FIELD(DisplayName = "Spawn Area", Step = 0.05, Tooltip = "Width and height of the box particles start in")
+    AYANA_FIELD(DisplayName = "Spawn Shape")
+    ParticleShape shape = ParticleShape::Box;
+    AYANA_FIELD(DisplayName = "Spawn Area", Step = 0.05, Tooltip = "Box: width and height of the box particles start in")
     math::vec2 spawnArea{0.0f, 0.0f};
+    AYANA_FIELD(DisplayName = "Spawn Radius", Min = 0, Step = 0.05, Tooltip = "Circle and Ring: world units")
+    float spawnRadius = 0.5f;
+    AYANA_FIELD(Tooltip = "Leave away from the middle of the spawn shape, instead of along Direction")
+    bool outward = false;
     AYANA_FIELD(Step = 0.05, Tooltip = "Seconds: shortest and longest")
     math::vec2 lifetime{0.6f, 1.2f};
     AYANA_FIELD(Step = 0.05, Tooltip = "World units per second: slowest and fastest")
@@ -206,6 +291,12 @@ struct ParticleEmitter2D {
     math::vec2 gravity{0.0f, 0.0f};
     AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "Slows particles down")
     float drag = 0.0f;
+    AYANA_FIELD(DisplayName = "Start Angle", Step = 1, Tooltip = "Degrees: smallest and largest")
+    math::vec2 startAngle{0.0f, 0.0f};
+    AYANA_FIELD(Step = 1, Tooltip = "Degrees per second: slowest and fastest (negative turns clockwise)")
+    math::vec2 spin{0.0f, 0.0f};
+    AYANA_FIELD(DisplayName = "Align to Direction", Tooltip = "The particle's top points where it's going (rain, sparks)")
+    bool alignToDirection = false;
     AYANA_FIELD(Asset = Texture, Tooltip = "Empty: a plain square")
     std::string texture;
     AYANA_FIELD(Min = 1)
@@ -221,6 +312,14 @@ struct ParticleEmitter2D {
     float startSize = 0.125f;
     AYANA_FIELD(DisplayName = "End Size", Min = 0, Step = 0.01)
     float endSize = 0.0625f;
+    AYANA_FIELD(DisplayName = "Use Middle", Tooltip = "Color and size go start, middle, end (fade in, glow, fade out)")
+    bool useMiddle = false;
+    AYANA_FIELD(DisplayName = "Middle At", Min = 0, Max = 1, Step = 0.01, Tooltip = "Where the middle is: 0 is birth, 1 is death")
+    float middleAt = 0.5f;
+    AYANA_FIELD(DisplayName = "Middle Color", Color)
+    math::vec4 middleColor{1.0f, 1.0f, 1.0f, 1.0f};
+    AYANA_FIELD(DisplayName = "Middle Size", Min = 0, Step = 0.01)
+    float middleSize = 0.125f;
     render::SpriteBlend blend = render::SpriteBlend::Alpha;
     AYANA_FIELD(Min = 0, Max = 1, Tooltip = "2D lighting: 0 takes the scene's light, 1 ignores it")
     float emissive = 1.0f;

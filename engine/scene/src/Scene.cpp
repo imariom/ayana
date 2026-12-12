@@ -2,11 +2,13 @@
 #include "ayana/scene/Ui.h"
 #include "ayana/scene/ScriptList.h"
 #include "ayana/scene/Particles.h"
+#include "ayana/scene/Shadows2D.h"
 
 #include <ayana/reflect/Registry.h>
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace ayana::scene {
 
@@ -51,20 +53,24 @@ void appendParticles(render::RenderWorld& out, const ParticleEmitter2D& e, const
     const float cw = 1.0f / static_cast<float>(cols), ch = 1.0f / static_cast<float>(rows);
     // The height of a particle 1 unit wide.
     const float aspect = (static_cast<float>(tex.height) * ch) / std::max(1.0f, static_cast<float>(tex.width) * cw);
-    const bool local = e.space == ParticleEmitter2D::ParticleSpace::Local;
+    const ParticleOrigin origin{{w.cols[3].x, w.cols[3].y},
+                                std::atan2(w.cols[0].y, w.cols[0].x),
+                                {length(w.cols[0].xyz()), length(w.cols[1].xyz())}};
     for (const Particle2D& p : e.state.particles) {
         const float t = std::clamp(p.age / p.life, 0.0f, 1.0f);
-        const float size = e.startSize + (e.endSize - e.startSize) * t;
-        const math::vec4 color = e.startColor + (e.endColor - e.startColor) * t;
+        const float size = particleSize(e, t);
+        const math::vec4 color = particleColor(e, t);
         if (size <= 0.0f || color.w <= 0.0f) continue;
         const i32 frame = e.frames == ParticleEmitter2D::ParticleFrames::Random
                               ? static_cast<i32>(p.frame) % frames
                               : std::min(frames - 1, static_cast<i32>(t * static_cast<float>(frames)));
         render::SpriteDraw d;
         d.texture = tex.texture;
-        d.center = local ? math::vec2{w.cols[3].x + p.position.x, w.cols[3].y + p.position.y} : p.position;
+        const ParticlePose pose = particlePose(e, p, origin);
+        d.center = pose.center;
         d.depth = w.cols[3].z;
-        d.size = {size, size * aspect};
+        d.size = {size * pose.scale.x, size * aspect * pose.scale.y};
+        d.rotation = pose.rotation;
         const float u0 = static_cast<float>(frame % cols) * cw, v0 = static_cast<float>(frame / cols) * ch;
         d.uvRect = {u0, v0, u0 + cw, v0 + ch};
         const float k = std::max(0.0f, e.brightness);
@@ -304,7 +310,7 @@ bool Scene::isActiveInHierarchy(EntityId id) const {
 
 // ---- Runtime ----
 
-void Scene::update(float dt, bool simulate) {
+void Scene::update(float dt, bool simulate, bool particles) {
     m_world.view<SpriteRenderer>().each([&](SpriteRenderer& s) {
         if (s.fps > 0.0f) s.time += dt;
     });
@@ -313,7 +319,10 @@ void Scene::update(float dt, bool simulate) {
             e.state = {}; // it starts afresh when it comes back
             return;
         }
-        updateParticles(e, e.state, particleOrigin(id), dt);
+        const bool wasFinished = e.state.finished;
+        updateParticles(e, e.state, particleOrigin(id), particles ? dt : 0.0f);
+        if (simulate && e.state.finished && !wasFinished && e.whenDone != ParticleEmitter2D::ParticleDone::Nothing)
+            m_finishedEffects.push_back(id);
     });
     if (!simulate) return;
     m_world.view<Rotator, Transform>().each([&](EntityId id, Rotator& r, Transform& t) {
@@ -325,7 +334,20 @@ void Scene::update(float dt, bool simulate) {
 
 ParticleOrigin Scene::particleOrigin(EntityId id) const {
     const mat4 w = worldMatrix(id);
-    return {{w.cols[3].x, w.cols[3].y}, std::atan2(w.cols[0].y, w.cols[0].x)};
+    return {{w.cols[3].x, w.cols[3].y},
+            std::atan2(w.cols[0].y, w.cols[0].x),
+            {length(w.cols[0].xyz()), length(w.cols[1].xyz())}};
+}
+
+void Scene::restartParticles(EntityId id) {
+    ParticleEmitter2D* e = get<ParticleEmitter2D>(id);
+    if (e && e->enabled && isActiveInHierarchy(id)) scene::restartParticles(*e, e->state, particleOrigin(id));
+}
+
+std::vector<EntityId> Scene::takeFinishedEffects() {
+    std::vector<EntityId> out;
+    out.swap(m_finishedEffects);
+    return out;
 }
 
 void Scene::resetParticles() {
@@ -337,8 +359,42 @@ void Scene::emitParticles(EntityId id, i32 count) {
     if (e && e->enabled && isActiveInHierarchy(id)) scene::emitParticles(*e, e->state, particleOrigin(id), count);
 }
 
-void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* textures, render::ModelCache* models) const {
+void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* textures, render::ModelCache* models,
+                             const math::vec4* tileView) const {
     out.clear();
+    // 2D water first (D-143): a reflection shows what's above its water, so the tiles there are needed too, even
+    // above the view.
+    math::vec4 extended = tileView ? *tileView : math::vec4{};
+    for (const EntityId id : all()) {
+        const Water2D* water = get<Water2D>(id);
+        if (!water || !water->enabled || water->size.x <= 0.0f || water->size.y <= 0.0f || !isActiveInHierarchy(id))
+            continue;
+        const Water2D& w = *water;
+        const mat4 m = worldMatrix(id);
+        const vec2 scale{length(m.cols[0].xyz()), length(m.cols[1].xyz())};
+        const vec2 center{m.cols[3].x + w.offset.x * scale.x, m.cols[3].y + w.offset.y * scale.y};
+        const vec2 half{w.size.x * scale.x * 0.5f, w.size.y * scale.y * 0.5f};
+        render::Water2DDraw d;
+        d.rect = {center.x - half.x, center.y - half.y, center.x + half.x, center.y + half.y};
+        const float depth = half.y * 2.0f;
+        d.band = w.fade > 0.0f ? std::min(depth, 1.0f / w.fade) : depth; // past it the reflection has faded out
+        d.tint = {srgbToLinear(w.tint.x), srgbToLinear(w.tint.y), srgbToLinear(w.tint.z), std::clamp(w.tint.w, 0.0f, 1.0f)};
+        d.strength = std::clamp(w.strength, 0.0f, 1.0f);
+        d.fade = std::max(0.0f, w.fade);
+        d.rippleAmplitude = std::max(0.0f, w.rippleAmplitude);
+        d.rippleWavelength = std::max(0.01f, w.rippleWavelength);
+        d.rippleSpeed = w.rippleSpeed;
+        d.order = w.order;
+        d.reflectFromOrder = w.reflectFromOrder;
+        d.ellipse = w.shape == Water2DShape::Ellipse;
+        out.water2D.push_back(d);
+        if (tileView && d.rect.x <= tileView->z && d.rect.z >= tileView->x && d.rect.y <= tileView->w &&
+            d.rect.w >= tileView->y) { // visible: the band above it too
+            extended = {std::min(extended.x, d.rect.x), std::min(extended.y, d.rect.w),
+                        std::max(extended.z, d.rect.z), std::max(extended.w, d.rect.w + d.band)};
+        }
+    }
+    if (tileView) tileView = &extended;
     bool haveSun = false;
     bool haveAmbient = false;
     for (const EntityId id : all()) {
@@ -403,10 +459,23 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                 const vec2 scale{length(w.cols[0].xyz()), length(w.cols[1].xyz())};
                 const float cw = 1.0f / static_cast<float>(tm.columns);
                 const float ch = 1.0f / static_cast<float>(tm.rows);
+                // The cells inside the view, plus one of margin (the map's rotation isn't drawn, so neither is it here).
+                i32 x0 = std::numeric_limits<i32>::min(), x1 = std::numeric_limits<i32>::max();
+                i32 y0 = x0, y1 = x1;
+                if (tileView && scale.x > 0.0f && scale.y > 0.0f) {
+                    const auto cell = [](float v) {
+                        return static_cast<i32>(std::clamp(std::floor(v), -1.0e9f, 1.0e9f));
+                    };
+                    x0 = cell((tileView->x - origin.x) / scale.x) - 1;
+                    x1 = cell((tileView->z - origin.x) / scale.x) + 1;
+                    y0 = cell((tileView->y - origin.y) / scale.y) - 1;
+                    y1 = cell((tileView->w - origin.y) / scale.y) + 1;
+                }
+                const i64 viewCells = tileView ? (i64{x1} - x0 + 1) * (i64{y1} - y0 + 1) : 0;
                 for (const TileLayer& layer : tm.layers) {
                     if (!layer.visible) continue;
-                    layer.forEach([&](i32 x, i32 y, i32 tile) {
-                        if (tile >= tm.tileCount()) return;
+                    const auto emit = [&](i32 x, i32 y, i32 tile) {
+                        if (tile >= tm.tileCount() || x < x0 || x > x1 || y < y0 || y > y1) return;
                         render::SpriteDraw d;
                         d.texture = tex->texture;
                         d.center = {origin.x + (static_cast<float>(x) + 0.5f) * scale.x,
@@ -418,7 +487,14 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                         d.uvRect = {u0, v0, u0 + cw, v0 + ch};
                         d.order = layer.order;
                         out.sprites.push_back(d);
-                    });
+                    };
+                    if (tileView && viewCells < static_cast<i64>(layer.size())) { // a small view of a big layer
+                        for (i32 y = y0; y <= y1; ++y)
+                            for (i32 x = x0; x <= x1; ++x)
+                                if (const i32 tile = layer.get(x, y); tile >= 0) emit(x, y, tile);
+                    } else {
+                        layer.forEach(emit);
+                    }
                 }
             }
         }
@@ -435,7 +511,18 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         if (const Light2D* l = get<Light2D>(id); l && l->enabled && l->radius > 0.0f && l->intensity > 0.0f) {
             const mat4 w = worldMatrix(id);
             const vec3 color{srgbToLinear(l->color.x), srgbToLinear(l->color.y), srgbToLinear(l->color.z)};
-            out.lights2D.push_back({{w.cols[3].x, w.cols[3].y}, l->radius, l->falloff, color * l->intensity});
+            // The radius grows with the object, by the larger of its scales, as a circle collider does (D-140).
+            const float scale = std::max(length(w.cols[0].xyz()), length(w.cols[1].xyz()));
+            render::Light2DDraw draw{{w.cols[3].x, w.cols[3].y}, l->radius * scale, l->falloff, color * l->intensity};
+            draw.softness = std::clamp(l->softness, 0.0f, 1.0f);
+            draw.shadowStrength = std::clamp(l->shadowStrength, 0.0f, 1.0f);
+            // Shadows only for lights that can reach the view (D-141): a row costs CPU time.
+            const bool reaches = !tileView || (draw.center.x + draw.radius >= tileView->x &&
+                                               draw.center.x - draw.radius <= tileView->z &&
+                                               draw.center.y + draw.radius >= tileView->y &&
+                                               draw.center.y - draw.radius <= tileView->w);
+            if (l->shadows && draw.shadowStrength > 0.0f && reaches) draw.shadowRow = 0; // numbered below
+            out.lights2D.push_back(draw);
         }
         const Light* light = get<Light>(id);
         if (light && light->enabled && !haveSun) {
@@ -447,6 +534,20 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         }
     }
     if (!haveSun) out.sun.intensity = 0.0f;
+
+    // 2D shadows (D-141): one row per light that has them, from every caster in the scene.
+    if (std::any_of(out.lights2D.begin(), out.lights2D.end(), [](const auto& l) { return l.shadowRow >= 0; })) {
+        const std::vector<ShadowOutline> casters = gatherShadowCasters(*this);
+        i32 rows = 0;
+        for (render::Light2DDraw& l : out.lights2D) {
+            if (l.shadowRow < 0) continue;
+            l.shadowRow = rows++;
+            out.shadowMap2D.resize(static_cast<usize>(rows) * render::kShadowDirections);
+            buildShadowRow(l.center, l.radius, casters,
+                           std::span(out.shadowMap2D).subspan(static_cast<usize>(l.shadowRow) * render::kShadowDirections,
+                                                              render::kShadowDirections));
+        }
+    }
 }
 
 bool Scene::mainCamera2D(render::Camera2D& out, float viewportHeightPoints) const {

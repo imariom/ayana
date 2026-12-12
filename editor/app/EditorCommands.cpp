@@ -136,6 +136,23 @@ EntityId EditorCommands::addScrollbar(scene::Scene& s, EntityId view, scene::UiS
     return bar;
 }
 
+EntityId EditorCommands::createEffect(ParticlePreset preset, EntityId parent) {
+    const EntityId id = create(Create::ParticleEmitter, parent);
+    scene::Scene& s = *m_ctx.scene;
+    if (scene::ParticleEmitter2D* e = s.get<scene::ParticleEmitter2D>(id)) applyParticlePreset(*e, preset);
+    s.info(id).name = s.uniqueName(particlePresetName(preset), s.parent(id));
+    markEdit(std::string("Create ") + particlePresetName(preset));
+    return id;
+}
+
+void EditorCommands::applyEffectPreset(EntityId id, ParticlePreset preset) {
+    scene::Scene& s = *m_ctx.scene;
+    scene::ParticleEmitter2D* e = s.exists(id) ? s.get<scene::ParticleEmitter2D>(id) : nullptr;
+    if (!e) return;
+    beginCommand(std::string("Start From ") + particlePresetName(preset));
+    applyParticlePreset(*e, preset);
+}
+
 EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math::vec3> at) {
     scene::Scene& s = *m_ctx.scene;
     const char* base = "GameObject";

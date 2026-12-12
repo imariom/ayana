@@ -2,6 +2,7 @@
 
 > **Status:** phases 1 to 4 are done (D-091 to D-136). Phase 4, physics:
 > [physics-design.md](physics-design.md) (D-129 to D-136).
+> Phase 5, effects and particles: approved and in progress: [effects-design.md](effects-design.md) (D-137).
 
 **Goal (the owner's):** make the engine as it is today excellent. The owner's main concerns are **effects,
 particles, physics and scripting**, and they want two additions: a **game UI editor** (extremely important) and a

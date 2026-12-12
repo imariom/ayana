@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Scene](#scene), [Ui](#ui)
-* [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween)
+* [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -84,6 +84,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `Play(int first, int count = 1, float? fps = null)` | `void` | Plays a sprite animation: frames first .. first + count - 1 at `fps` (default: the sprite's). It restarts only when the frames change, so calling it every frame is fine. |
 | `PlaySound()` | `void` | Plays the object's Audio Source (from the start if it's playing). |
 | `Remove(string component)` | `bool` | Removes a component of this type; true if there was one. Every object keeps its EntityInfo and Transform. |
+| `RestartParticles()` | `void` | Starts the object's Particle Emitter 2D again from nothing: its burst, and for a one-shot (Loop off) its duration. Plays a pooled explosion again. |
 | `StopSound()` | `void` | Stops the object's Audio Source. |
 
 ### Entity scripts
@@ -103,7 +104,7 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`
+`AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`
 
 ## Audio
 
@@ -271,6 +272,9 @@ A 2D point light (D-088). It lights sprites and tiles in the 2D view; emissive s
 | `Intensity` | `float` | get, set |  |
 | `Radius` | `float` | get, set |  |
 | `Falloff` | `float` | get, set |  |
+| `Shadows` | `bool` | get, set | D-141 |
+| `Softness` | `float` | get, set |  |
+| `ShadowStrength` | `float` | get, set |  |
 
 ### MeshRenderer
 
@@ -296,14 +300,23 @@ CPU particles in the 2D view (D-088): flames, sparks, smoke, fireflies. Visual o
 | `MaxParticles` | `int` | get, set |  |
 | `Seed` | `int` | get, set |  |
 | `Prewarm` | `bool` | get, set |  |
+| `Loop` | `bool` | get, set |  |
+| `Duration` | `float` | get, set |  |
+| `WhenDone` | `ParticleDone` | get, set |  |
 | `Space` | `ParticleSpace` | get, set |  |
+| `Shape` | `ParticleShape` | get, set |  |
 | `SpawnArea` | `Vector2` | get, set |  |
+| `SpawnRadius` | `float` | get, set |  |
+| `Outward` | `bool` | get, set |  |
 | `Lifetime` | `Vector2` | get, set |  |
 | `Speed` | `Vector2` | get, set |  |
 | `Direction` | `float` | get, set |  |
 | `Spread` | `float` | get, set |  |
 | `Gravity` | `Vector2` | get, set |  |
 | `Drag` | `float` | get, set |  |
+| `StartAngle` | `Vector2` | get, set |  |
+| `Spin` | `Vector2` | get, set |  |
+| `AlignToDirection` | `bool` | get, set |  |
 | `Texture` | `string` | get, set |  |
 | `Columns` | `int` | get, set |  |
 | `Rows` | `int` | get, set |  |
@@ -312,6 +325,10 @@ CPU particles in the 2D view (D-088): flames, sparks, smoke, fireflies. Visual o
 | `EndColor` | `Vector4` | get, set |  |
 | `StartSize` | `float` | get, set |  |
 | `EndSize` | `float` | get, set |  |
+| `UseMiddle` | `bool` | get, set |  |
+| `MiddleAt` | `float` | get, set |  |
+| `MiddleColor` | `Vector4` | get, set |  |
+| `MiddleSize` | `float` | get, set |  |
 | `Blend` | `SpriteBlend` | get, set |  |
 | `Emissive` | `float` | get, set |  |
 | `Brightness` | `float` | get, set |  |
@@ -340,6 +357,19 @@ Spins the entity around `axis` (placeholder for scripting).
 | `Enabled` | `bool` | get, set |  |
 | `Axis` | `Vector3` | get, set |  |
 | `DegreesPerSecond` | `float` | get, set |  |
+
+### ShadowCaster2D
+
+Blocks Light 2D light that has Shadows on (D-141). The shape is in the object's space, scaled and turned with it. The far half of the caster, as seen from a light, is in its own shadow (D-137).
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `UseCollider` | `bool` | get, set |  |
+| `Shape` | `ShadowShape2D` | get, set |  |
+| `Size` | `Vector2` | get, set |  |
+| `Radius` | `float` | get, set |  |
+| `Offset` | `Vector2` | get, set |  |
 
 ### SpriteRenderer
 
@@ -626,6 +656,23 @@ Animates an element and everything on it (polish 3.25): moves, scales, fades and
 | `Start` | `UiTweenStart` | get, set |  |
 | `Trigger` | `UiEventKind` | get, set |  |
 
+### Water2D
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Shape` | `Water2DShape` | get, set |  |
+| `Size` | `Vector2` | get, set |  |
+| `Offset` | `Vector2` | get, set |  |
+| `Tint` | `Vector4` | get, set |  |
+| `Strength` | `float` | get, set |  |
+| `Fade` | `float` | get, set |  |
+| `RippleAmplitude` | `float` | get, set |  |
+| `RippleWavelength` | `float` | get, set |  |
+| `RippleSpeed` | `float` | get, set |  |
+| `Order` | `int` | get, set |  |
+| `ReflectFromOrder` | `int` | get, set |  |
+
 ## Structs and enums
 
 ### RaycastHit
@@ -655,13 +702,25 @@ A physics.raycast hit.
 
 `Perspective`, `Orthographic2D`
 
+### ParticleDone
+
+`Nothing`, `Disable`, `Destroy`
+
 ### ParticleFrames
 
 `OverLife`, `Random`
 
+### ParticleShape
+
+`Box`, `Circle`, `Ring`
+
 ### ParticleSpace
 
 `Local`, `World`
+
+### ShadowShape2D
+
+`Box`, `Circle`, `Capsule`, `Polygon`
 
 ### SpriteBlend
 
@@ -726,3 +785,9 @@ What happens to an element that scripts can answer (polish 3.17).
 ### UiTweenStart
 
 `OnShow`, `OnEvent`, `ByScript`
+
+### Water2DShape
+
+A 2D water surface (D-143): its rectangle shows what's above its top edge, mirrored, moved by ripples, tinted and fading with depth. Put it on the water's sprite or an empty object; the rectangle scales with the object.
+
+`Rectangle`, `Ellipse`

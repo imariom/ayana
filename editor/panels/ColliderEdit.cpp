@@ -1,5 +1,7 @@
 #include "ColliderEdit.h"
 
+#include <limits>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -73,6 +75,53 @@ void dragColliderHandle(scene::Collider2D& col, const ColliderDrag& drag, const 
         (axis == 0 ? col.size.x : col.size.y) = s;
         (axis == 0 ? col.offset.x : col.offset.y) = o;
     }
+}
+
+scene::Collider2D casterAsCollider(const scene::ShadowCaster2D& caster) {
+    scene::Collider2D c;
+    c.shape = caster.shape == scene::ShadowShape2D::Circle    ? scene::ColliderShape2D::Circle
+              : caster.shape == scene::ShadowShape2D::Capsule ? scene::ColliderShape2D::Capsule
+                                                              : scene::ColliderShape2D::Box;
+    c.size = caster.size;
+    c.radius = caster.radius;
+    c.offset = caster.offset;
+    return c;
+}
+
+void setCasterFromCollider(scene::ShadowCaster2D& caster, const scene::Collider2D& shape) {
+    caster.size = shape.size;
+    caster.radius = shape.radius;
+    caster.offset = shape.offset;
+}
+
+int nearestPolygonEdge(std::span<const math::vec2> points, math::vec2 p, float& distance) {
+    distance = std::numeric_limits<float>::max();
+    if (points.size() < 2) return -1;
+    int best = -1;
+    for (usize i = 0; i < points.size(); ++i) {
+        const math::vec2 a = points[i], b = points[(i + 1) % points.size()];
+        const math::vec2 ab = b - a;
+        const float len2 = math::dot(ab, ab);
+        const float t = len2 > 0.0f ? std::clamp(math::dot(p - a, ab) / len2, 0.0f, 1.0f) : 0.0f;
+        const float d = math::length(p - (a + ab * t));
+        if (d < distance) {
+            distance = d;
+            best = static_cast<int>(i);
+        }
+    }
+    return best;
+}
+
+int insertPolygonPoint(std::vector<math::vec2>& points, int edge, math::vec2 p) {
+    const int at = std::clamp(edge + 1, 0, static_cast<int>(points.size()));
+    points.insert(points.begin() + at, p);
+    return at;
+}
+
+bool removePolygonPoint(std::vector<math::vec2>& points, int index) {
+    if (points.size() <= 3 || index < 0 || index >= static_cast<int>(points.size())) return false;
+    points.erase(points.begin() + index);
+    return true;
 }
 
 } // namespace ayana::editor

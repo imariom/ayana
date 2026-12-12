@@ -24,6 +24,7 @@ ayana_add_shaders(ayana_render
         ${PROJECT_SOURCE_DIR}/shaders/light2d.slang
         ${PROJECT_SOURCE_DIR}/shaders/bloom.slang
         ${PROJECT_SOURCE_DIR}/shaders/grid2d.slang
+        ${PROJECT_SOURCE_DIR}/shaders/water2d.slang
     INCLUDE_DIRS
         ${PROJECT_SOURCE_DIR}/shaders)
 

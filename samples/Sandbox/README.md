@@ -8,6 +8,9 @@ Scenes:
 * `Scenes/Main.scene`: the platformer (the start scene).
 * `Scenes/Physics.scene`: the 2D physics demonstration: a one-way platform, a moving platform, a low-gravity
   zone and a fast ball against a moving wall (docs/SCRIPTING.md, "Example: the physics demonstration").
+* `Scenes/Effects.scene`: the effects demonstration, at night: each particle preset, a lamp whose light the crates,
+  a moving box, a brick wall and the player shadow, an explosion on **E**, and a pond that reflects a lantern
+  (docs/SCRIPTING.md, "Example: the effects demonstration").
 * `Scenes/Showcase3D.scene`: the 3D showcase.
 
 The scenes were first written by `ayana-editor --write-sample-scenes` (engine/scene/src/SampleScenes.cpp); the

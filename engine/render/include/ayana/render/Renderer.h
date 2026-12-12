@@ -41,6 +41,12 @@ public:
     const RenderStats& stats() const { return m_stats; }
 
 private:
+    // A half-resolution light buffer for one view: the main view's, and one per water reflection (D-143).
+    struct LightTarget {
+        rhi::TextureHandle texture;
+        rhi::DescriptorSetHandle set;
+        u32 width = 0, height = 0;
+    };
     struct UniformAlloc {
         u32 offset = 0;
         void* cpu = nullptr;
@@ -54,17 +60,23 @@ private:
     using SpritePipelines = std::array<rhi::PipelineHandle, 2>;
     // Game UI over the finished image (D-102); leaves `target` a render target.
     void drawUi(rhi::CommandList& cmd, const RenderWorld& world, rhi::TextureHandle target, u32 width, u32 height);
+    // `targetWidth` x `targetHeight`: the view's size in pixels, for the light buffer lookup (0: the main target).
     void drawSprites(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites, const math::mat4& viewProj,
-                     const SpritePipelines& pipelines, rhi::DescriptorSetHandle light);
+                     const SpritePipelines& pipelines, rhi::DescriptorSetHandle light, u32 targetWidth = 0,
+                     u32 targetHeight = 0);
     // Space in this frame's instance ring: `count` is lowered to what fits. Returns the first instance's index.
     u32 allocInstances(u32& count, void*& cpu);
     void ensureBloomTargets(u32 width, u32 height);
     void destroyBloomTargets();
     // Adds the halo of the HDR target's brighter-than-white parts onto it (it stays a render target).
     void applyBloom(rhi::CommandList& cmd, float strength, float spread);
-    void ensureLightTarget(u32 width, u32 height);
+
     // Fills the light buffer for a 2D view.
-    void drawLights(rhi::CommandList& cmd, const RenderWorld& world, const math::mat4& viewProj);
+    // Into `target`, a half-size light buffer for a view of width x height pixels.
+    void drawLights(rhi::CommandList& cmd, const RenderWorld& world, const math::mat4& viewProj, LightTarget& target,
+                    u32 width, u32 height);
+    void ensureShadowMap(u32 rows);
+    void uploadShadows(rhi::CommandList& cmd, const RenderWorld& world);
     rhi::DescriptorSetHandle spriteSet(rhi::TextureHandle texture, SpriteFilter filter);
     void releaseStaleSpriteSets();
     void resolve(rhi::CommandList& cmd, rhi::TextureHandle target, u32 width, u32 height, rhi::PipelineHandle pipeline);
@@ -101,8 +113,12 @@ private:
     rhi::PipelineHandle m_grid2DPipeline;
 
     // Per-frame sprite instance ring (one region per frame in flight).
+    // It starts with room for 32,768 sprites a frame and doubles when a frame needs more (D-140), up to 1,048,576.
     static constexpr u32 kSpriteInstanceBytes = 64;
-    static constexpr u32 kSpritesPerFrame = 32768;
+    static constexpr u32 kInitialSpritesPerFrame = 32768;
+    static constexpr u32 kMaxSpritesPerFrame = 1u << 20;
+    u32 m_spritesPerFrame = kInitialSpritesPerFrame;
+    void createInstanceRing(u32 spritesPerFrame);
     rhi::BufferHandle m_instanceRing;
     u8* m_instanceCpu = nullptr;
     u64 m_instanceFrame = ~0ull;
@@ -113,14 +129,50 @@ private:
     // 2D lighting (D-088): a half-resolution HDR buffer; sprites multiply by it. The white texture stands
     // in when a view is unlit, which leaves colors exactly as they were.
     rhi::PipelineHandle m_lightPipeline;
-    rhi::TextureHandle m_light;
-    rhi::DescriptorSetHandle m_lightSet;
-    u32 m_lightWidth = 0, m_lightHeight = 0;
+    LightTarget m_mainLight;
+    void ensureLightTarget(LightTarget& target, u32 width, u32 height);
+    void destroyLightTarget(LightTarget& target);
+
+    // 2D water (D-143): each visible Water 2D renders the band above it again, mirrored, into its own target, which
+    // its rectangle then draws with ripples, tint and fade.
+    struct ReflectionTarget {
+        rhi::TextureHandle color; // HDR
+        rhi::TextureHandle depth;
+        rhi::DescriptorSetHandle set; // color + linear sampler
+        LightTarget light;
+        u32 width = 0, height = 0;
+    };
+    std::vector<ReflectionTarget> m_reflections;
+    void ensureReflection(ReflectionTarget& target, u32 width, u32 height);
+    void destroyReflection(ReflectionTarget& target);
+    void renderReflection(rhi::CommandList& cmd, const RenderWorld& world, const Water2DDraw& water, ReflectionTarget& target,
+                          bool lit);
+    void drawWater(rhi::CommandList& cmd, const RenderWorld& world, const Water2DDraw& water, const ReflectionTarget& target,
+                   const math::mat4& viewProj);
+    rhi::DescriptorSetLayoutHandle m_waterLayout;
+    rhi::DescriptorSetHandle m_waterSet; // the uniform ring, made on first use
+    rhi::PipelineHandle m_waterPipeline;
     rhi::TextureHandle m_white;
     rhi::DescriptorSetHandle m_whiteSet;
 
-    // 2D bloom (D-088): a chain of half-size HDR levels.
-    static constexpr u32 kBloomLevels = 5;
+    // 2D shadows (D-141): the world's 1D shadow map rows as an R32Float texture, kShadowDirections wide, a row per
+    // light, uploaded each frame through a staging ring (one region per frame in flight, shared by every view).
+    rhi::TextureHandle m_shadowMap;
+    rhi::DescriptorSetHandle m_shadowSet;
+    u32 m_shadowRows = 0;
+    rhi::BufferHandle m_shadowStaging;
+    u8* m_shadowCpu = nullptr;
+    u64 m_shadowStagingBytes = 0; // per frame
+    u64 m_shadowHead = 0;
+    u64 m_shadowFrame = ~0ull;
+
+public:
+    // 2D bloom (D-088): a chain of half-size HDR levels. How many follows the view's height (D-140), so the
+    // halo covers the same share of the picture at every size: the smallest level is about 22 pixels high.
+    static constexpr u32 kBloomLevels = 8; // at most
+    static u32 bloomLevelsFor(u32 height);
+
+private:
     struct BloomLevel {
         rhi::TextureHandle texture;
         rhi::DescriptorSetHandle set; // texture + sampler

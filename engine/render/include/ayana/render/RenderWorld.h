@@ -8,6 +8,7 @@ namespace ayana::render {
 struct GpuMesh;
 }
 
+#include <cmath>
 #include <vector>
 
 namespace ayana::render {
@@ -44,7 +45,37 @@ struct Light2DDraw {
     float radius = 4.0f;
     float falloff = 2.0f;           // 1 = broad, higher = tighter around the center
     math::vec3 color{1, 1, 1};      // linear, already multiplied by the intensity
+    i32 shadowRow = -1;             // its row in RenderWorld::shadowMap2D; -1 = no shadows (D-141)
+    float softness = 0.4f;          // 0 = sharp; the edge widens with distance
+    float shadowStrength = 1.0f;    // 1 = black
 };
+
+// A 1D shadow map row (D-141): for each of kShadowDirections directions around a light, starting at angle 0 (the
+// +x axis) and going counterclockwise, the distance as a fraction of the light's radius past which that
+// direction is in shadow. 1 means nothing is in the way.
+inline constexpr u32 kShadowDirections = 720;
+
+// A 2D water surface (D-143): its rectangle in the world reflects what's above its top edge, mirrored.
+struct Water2DDraw {
+    math::vec4 rect{};                 // min x, min y, max x, max y (world); the top edge is rect.w
+    float band = 1.0f;                 // world units above the edge that it shows: its depth, or less with fade
+    math::vec4 tint{1, 1, 1, 1};       // linear rgb; a = opacity
+    float strength = 0.6f;             // the reflection's opacity at the edge
+    float fade = 0.0f;                 // opacity lost per world unit of depth (0: none)
+    float rippleAmplitude = 0.0f;      // world units
+    float rippleWavelength = 0.5f;     // world units
+    float rippleSpeed = 1.0f;          // waves per second
+    i32 order = 0;                     // drawn after sprites with order <= this, before the rest
+    i32 reflectFromOrder = -1000;      // only sprites with this order or higher are reflected
+    bool ellipse = false;              // the oval inside `rect` (a round pond)
+};
+
+// The ripple's sideways shift (world units) at `depth` below the edge at `time` seconds, as water2d.slang does.
+inline float waterRipple(const Water2DDraw& w, float depth, float time) {
+    if (w.rippleAmplitude == 0.0f || w.rippleWavelength <= 0.0f) return 0.0f;
+    constexpr float kTau = 6.28318531f;
+    return w.rippleAmplitude * std::sin(kTau * (depth / w.rippleWavelength - w.rippleSpeed * time));
+}
 
 // A game UI quad (D-102), in screen pixels with the origin at the top-left. Drawn after everything else, over
 // the final image, in the order given.
@@ -66,6 +97,8 @@ struct RenderWorld {
     // 2D lighting: every sprite's color is multiplied by ambient2D plus the lights at that pixel,
     // unless the sprite is emissive. White ambient and no lights draw exactly as without lighting.
     std::vector<Light2DDraw> lights2D;
+    std::vector<float> shadowMap2D; // kShadowDirections floats per row (Light2DDraw::shadowRow)
+    std::vector<Water2DDraw> water2D;
     std::vector<UiQuad> ui; // over everything, unlit
     math::vec3 ambient2D{1.0f, 1.0f, 1.0f}; // linear
     bool lighting2D = true;                 // off: full brightness, no bloom (the Scene view's toggle)
@@ -87,6 +120,8 @@ struct RenderWorld {
         draws.clear();
         sprites.clear();
         lights2D.clear();
+        shadowMap2D.clear();
+        water2D.clear();
         ui.clear();
         ambient2D = {1.0f, 1.0f, 1.0f};
         bloomStrength = 0.0f;
