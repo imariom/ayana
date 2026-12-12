@@ -3046,3 +3046,21 @@ from above.
   * The light pass still uses its one block per pass and the instance index.
 * **Checked by** a GPU test, on Metal and Vulkan: 1500 alternating-texture batches under a reflection, two
   frames running. It stops on the assertion without the fix.
+
+## D-148 Phase 6 targets: sanitizers on every push, every editor check in CI, 50,000 sprites at 60 fps (2026-12-12, polish 6)
+
+* **The owner's answers** to the three questions in [stability-design.md](milestones/stability-design.md): do what
+  is done elsewhere, and aim for what the industry considers excellent.
+* **Sanitizers on every push:** a Linux job builds with AddressSanitizer and UndefinedBehaviorSanitizer and runs the
+  tests. Godot does this on every push and pull request; LLVM and Chromium keep sanitizer builds running all the time.
+  Nightly runs find a bug a day after it lands, when it's harder to trace to its change.
+* **Every editor check in CI:** all `--debug-*` checks become pass/fail tests on Linux (lavapipe), each on its own
+  copy of the project. Godot, Unity and Unreal run their editor tests in CI.
+* **Large 2D scenes:** the usual measure is a bunnymark-style test (moving sprites, one or a few textures). Godot,
+  Bevy and Unity draw tens of thousands at 60 fps on a laptop. The target, in Release on the M1:
+  * **50,000 moving sprites at 60 fps in the player**, at the 99th percentile;
+  * 20,000 while playing in the editor;
+  * Emberwood under 16.6 ms at the 99th percentile in both.
+  * These are checked by a `perf` test label, run by hand: frame times on shared CI machines vary too much to fail
+    a build on.
+
