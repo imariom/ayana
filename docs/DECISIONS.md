@@ -3140,3 +3140,13 @@ from above.
   * `tools/linux/build-and-test.sh` reproduces it in Docker with `AYANA_SANITIZE=1`.
 * **Leak detection is off for now** (`detect_leaks=0`). macOS on Apple silicon doesn't support it. On Linux it's
   tried separately, once the job is green without it.
+
+## D-152 The status bar's frame rate and memory can be hidden (2026-12-12, polish 6)
+
+The website wants clean editor screenshots, and the status bar always drew the editor's own fps and memory use.
+
+* **A preference:** Preferences > Performance > *Show frame rate and memory*, saved as `status_stats` (on by
+  default). Off hides both items; the Git item keeps its own `git_status` preference.
+* **For screenshots**, pass `--pref status_stats=0` (and `--pref git_status=0`). Like every `--pref`, it isn't
+  saved.
+* Not a status-bar right-click menu: one more toggle beside the existing ones is enough for now.

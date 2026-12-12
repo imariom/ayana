@@ -1658,8 +1658,10 @@ void EditorApp::drawStatusBar() {
             }
         };
         rightItem(ver, nullptr, true);
-        rightItem(mem, icons::kMemoryStick, true);
-        rightItem(fps, icons::kActivity, true);
+        if (m_prefs.statusStats) {
+            rightItem(mem, icons::kMemoryStick, true);
+            rightItem(fps, icons::kActivity, true);
+        }
         if (m_prefs.gitStatus) rightItem(git, icons::kGitBranch, false);
         drawStatusActivity(o.x + 22.0f, cy, rx - 36.0f);
     }

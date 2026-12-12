@@ -88,6 +88,7 @@ bool Preferences::set(const std::string& line) {
         else if (k == "rhi") rhi = v;
         else if (k == "gpu_validation") gpuValidation = flag(v);
         else if (k == "throttle_unfocused") throttleUnfocused = flag(v);
+        else if (k == "status_stats") statusStats = flag(v);
         else if (k == "layout") layout = v;
         else return false;
     }
@@ -127,6 +128,7 @@ bool Preferences::save(const std::filesystem::path& file) const {
       << "rhi=" << rhi << '\n'
       << "gpu_validation=" << gpuValidation << '\n'
       << "throttle_unfocused=" << throttleUnfocused << '\n'
+      << "status_stats=" << statusStats << '\n'
       << "layout=" << layout << '\n';
     return static_cast<bool>(f);
 }
@@ -671,6 +673,8 @@ void EditorApp::drawPreferences() {
     // Performance
     toggleRow(8, "Limit frame rate in the background", "About 10 fps while another app is focused (never while playing)",
               &m_prefs.throttleUnfocused, "fps battery power throttle");
+    toggleRow(8, "Show frame rate and memory", "The editor's fps and memory use in the status bar",
+              &m_prefs.statusStats, "fps memory status bar stats");
 
     // Accessibility
     uiScaleRow(9);
