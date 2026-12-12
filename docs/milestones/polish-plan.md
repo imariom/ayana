@@ -1,6 +1,7 @@
 # Polish milestone: plan
 
-> **Status:** phase 1 is done (D-091). The UI Designer mockups are waiting for approval: [../design/ui-designer.md](../design/ui-designer.md).
+> **Status:** phases 1 to 3 are done (D-091 to D-128). Phase 4, physics: findings and design are waiting for the
+> owner's OK: [physics-design.md](physics-design.md).
 
 **Goal (the owner's):** make the engine as it is today excellent. The owner's main concerns are **effects,
 particles, physics and scripting**, and they want two additions: a **game UI editor** (extremely important) and a
@@ -106,6 +107,7 @@ Testing Windows last means problems that only show there are found late. CI keep
 * Delivered in stages you can try: text and images; layout and the designer; buttons and navigation; the rest.
 
 ### 4. Physics (2D)
+* **Findings and design:** [physics-design.md](physics-design.md), waiting for the owner's OK.
 * The two known bugs: raycasts ignore collision layers; changing a layer during Play does nothing.
 * **Gravity is fixed in the code** at -20: make it a project setting.
 * Scripts can only cast rays: add overlap checks (what's inside this circle or box).
