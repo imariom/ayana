@@ -64,6 +64,16 @@ Use `macos-release` for an optimized build. On Linux and Windows use the `linux-
 To reproduce the Linux CI job on any machine with Docker (software Vulkan through lavapipe, Xvfb for the
 window): `tools/linux/build-and-test.sh`.
 
+To find memory errors and undefined behaviour, build with AddressSanitizer and UndefinedBehaviorSanitizer, as CI
+does on every push:
+
+```sh
+cmake --preset macos-asan && cmake --build --preset macos-asan
+ulimit -s 65520 && ctest --preset macos-asan   # sanitizer stack frames are larger than usual
+```
+
+On Linux use `linux-asan`, or `AYANA_SANITIZE=1 tools/linux/build-and-test.sh` in Docker.
+
 ## The sample game
 
 `samples/Sandbox` opens with **Scenes/Main.scene**, a small platformer. Press **Play** (⌘P):

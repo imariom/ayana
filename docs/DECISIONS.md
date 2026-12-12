@@ -3125,3 +3125,18 @@ from above.
   * `project.ayana` lines that aren't `key = value` were skipped silently. Now one warning names the first one.
 * **Checked by** the whole suite under AddressSanitizer and UndefinedBehaviorSanitizer. The layout test crashes
   without its fix.
+
+## D-151 The sanitizer build: an option, presets and a CI job on every push (2026-12-12, polish 6.2)
+
+* **`AYANA_SANITIZE`** (off by default) builds everything with AddressSanitizer and UndefinedBehaviorSanitizer,
+  dependencies included, so a bad read inside Luau or stb is reported where it happens.
+  * UBSan doesn't recover (`-fno-sanitize-recover=undefined`): a report fails the test.
+  * MSVC is refused. Its ASan has no UBSan, and Windows CI already runs the plain tests.
+* **Presets:** `macos-asan` and `linux-asan` (Debug). Their test presets set `ASAN_OPTIONS` and `UBSAN_OPTIONS`.
+* **The CI job** (`sanitizers`, Linux) runs on every push and pull request, like the other jobs. It runs the unit
+  tests, then the GPU and smoke tests on lavapipe under Xvfb.
+  * It raises the stack limit (`ulimit -s unlimited`): with sanitizers, the nested-spawn test needs about 16 MB
+    (D-149).
+  * `tools/linux/build-and-test.sh` reproduces it in Docker with `AYANA_SANITIZE=1`.
+* **Leak detection is off for now** (`detect_leaks=0`). macOS on Apple silicon doesn't support it. On Linux it's
+  tried separately, once the job is green without it.
