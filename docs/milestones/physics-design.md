@@ -1,6 +1,7 @@
 # Polish phase 4, physics (2D): findings and design
 
-> **Status:** waiting for the owner's OK (three questions at the end). Nothing below is built yet.
+> **Status:** approved (D-129): rays skip triggers by default, interpolation is on by default, one-way platforms
+> are in this phase (step 4.5), joints and polygon colliders later.
 
 ## What breaking it showed (at `41047d8`, macOS, Box2D v3.2.0)
 
@@ -83,6 +84,8 @@ unless a fix corrects behaviour that was plainly wrong (F1 to F6).
   overlaps and collisions always use the body itself. Setting `position` still teleports the body.
 
 ### 4.5 Rigidbody 2D: fast objects and moving platforms (F6, F7)
+* **One-way** switch on Collider 2D (D-129): things pass up through it from below and land on top. Its
+  direction follows the object's rotation.
 * **Continuous** switch (Box2D's "bullet") for small fast objects: arrows, bullets, a ball. Off by default
   because it costs more.
 * A **kinematic** body moved by setting its position is moved by velocity over the next step instead of being

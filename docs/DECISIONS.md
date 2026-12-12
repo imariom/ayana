@@ -2579,3 +2579,18 @@ editor limits what they cost.
 * **Revealing the selection:** when the selection changes, the Hierarchy and UI Elements panels expand the new
   selection's parents and scroll its row into view. This happens once per change, so collapsing a parent
   afterwards sticks.
+
+## D-129 The physics phase's scope and defaults (2026-12-12)
+
+* **Findings and design:** [milestones/physics-design.md](milestones/physics-design.md). The owner approved it
+  with the three recommendations below.
+* **Rays and overlap checks skip triggers by default.** Rays are used for ground checks, line of sight and aiming,
+  where a coin or a zone isn't solid (Unity's default too). A script that wants triggers asks for them. This fixes
+  the mid-air jump in both sample platformers without changing their scripts.
+* **Interpolation is on by default.** Physics steps at 60 Hz. On 120 and 144 Hz screens, objects drawn at each
+  step's pose stutter. Drawn poses are blended between the last two steps. Scripts reading `position` see the
+  drawn value, at most one step behind; rays, overlaps and collisions use the body. A per-body switch turns it off
+  for pixel-exact sprites.
+* **One-way platforms are in this phase; joints and polygon colliders are not.** One-way platforms are a
+  platformer staple and small (a switch on Collider 2D). Joints and polygon colliders each need their own Scene
+  view editing tools to be usable. They are listed under "Not in this milestone" in the polish plan.
