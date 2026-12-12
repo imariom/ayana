@@ -2981,3 +2981,26 @@ editor limits what they cost.
     * a ripple shift;
     * the scene gathering the surface scaled with its object, with Fade shortening the band;
   * `--debug-water`: one undo step "Add Pond", undo and redo.
+
+## D-144 The effects demonstration; the particle presets move to the scene library (2026-12-12, polish 5.7)
+
+* **The presets move from editor/app to engine/scene** (`ayana/scene/ParticlePresets.h`, namespace `ayana::scene`).
+  * They are plain emitter settings with no editor code, and the sample scene generator needs them.
+  * The editor's header forwards the names, so the editor code using them didn't change.
+  * They add nothing to a shipped game unless a game calls them. They aren't AI and have no editor-only data, so
+    D-043 doesn't apply.
+* **Sandbox's `Scenes/Effects.scene`**, written by `--write-sample-scenes` from `makeEffectsDemo()`, walks past:
+  * each preset;
+  * a shadow-casting lamp, with crates, a moving box with its own caster, the player and a brick wall;
+  * an explosion on E (`Scripts/burst.lua`, a one-shot with When Done: Nothing);
+  * a reflecting pond under rain.
+* **The other sample scenes aren't rewritten.** The writer would only give them new random ids, so only the new
+  scene and its script are added.
+* **Shadow-casting tiles are on their own layer** ("Walls"), not the ground. A whole ground that casts lets light
+  into its near half and darkens the far half (D-141), which reads as lit dirt. A wall-sized caster looks right.
+* **The explosion plays once as the scene starts.** Particle emitters have no "play on start" switch; adding one
+  for a demo wasn't worth a new field. `restart_particles()` then plays it again on E.
+* **Checked by** two headless playtests (tests/playtest, Effects):
+  * after 3 s the looping presets have particles and the explosion is spent;
+  * E replays it (more than 10 particles, `bursts` 1);
+  * the moving box travels more than 3 units through the lamp's light.

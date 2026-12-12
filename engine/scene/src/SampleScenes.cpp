@@ -1,4 +1,5 @@
 #include "ayana/scene/SampleScenes.h"
+#include "ayana/scene/ParticlePresets.h"
 #include "ayana/scene/ScriptList.h"
 
 #include <cmath>
@@ -493,6 +494,191 @@ Scene makePhysicsDemo() {
             d.order = 100;
             object(("Digit " + std::to_string(i)).c_str(), hud, {0.25f + 0.55f * static_cast<float>(i), 0.0f, 0.0f}, d);
         }
+    }
+    return s;
+}
+
+// The effects demonstration (polish 5.7, D-144): a night walk past each particle preset, a lamp whose light the
+// crates, a moving box, the player and a brick wall shadow, a key-triggered explosion, and a pond that reflects it
+// all. Played through by tests/playtest (the Effects tests).
+Scene makeEffectsDemo() {
+    enum : i32 { Grass = 0, Dirt = 1, GrassL = 3, GrassR = 4, DirtDeep = 5, StoneBrick = 6, Crate = 11, WaterTop = 14,
+                 Water = 15, Sign = 19 };
+    Scene s("Effects");
+    constexpr i32 kRight = 56; // the last column
+    constexpr i32 kPond0 = 30, kPond1 = 39; // the pond's columns
+
+    // --- Level: ground with a pond, side walls, and a brick wall that casts shadows ---
+    Tilemap tm;
+    tm.tileset = "Textures/tileset.png";
+    TileLayer ground;
+    ground.name = "Ground";
+    ground.collision = true;
+    TileLayer walls; // the tiles that cast shadows: a whole ground that cast would darken only its far half (D-141)
+    walls.name = "Walls";
+    walls.collision = true;
+    walls.castsShadows = true;
+    TileLayer decor;
+    decor.name = "Decor";
+    decor.order = 5;
+    for (auto [x0, x1] : {std::pair{0, kPond0 - 1}, std::pair{kPond1 + 1, kRight - 1}}) {
+        ground.fillRect(x0, -1, x1, -1, Grass);
+        ground.fillRect(x0, -3, x1, -2, Dirt);
+        ground.fillRect(x0, -4, x1, -4, DirtDeep);
+    }
+    ground.set(kPond0 - 1, -1, GrassR);
+    ground.set(kPond1 + 1, -1, GrassL);
+    ground.fillRect(kPond0, -4, kPond1, -4, DirtDeep); // the pond's floor, under the water
+    decor.fillRect(kPond0, -1, kPond1, -1, WaterTop);
+    decor.fillRect(kPond0, -3, kPond1, -2, Water);
+    ground.fillRect(-1, -4, -1, 14, StoneBrick);
+    ground.fillRect(kRight, -4, kRight, 14, StoneBrick);
+    walls.fillRect(24, 0, 24, 2, StoneBrick); // a low wall the lamp's light falls over
+    for (const i32 x : {2, 26, 44}) decor.set(x, 0, Sign);
+    tm.layers = {ground, walls, decor};
+    const EntityId level = s.create("Level");
+    s.set(level, std::move(tm));
+    s.info(level).tag = "Ground";
+
+    auto tile = [](i32 frame, i32 order) {
+        SpriteRenderer sr;
+        sr.texture = "Textures/tileset.png";
+        sr.columns = 8;
+        sr.rows = 4;
+        sr.firstFrame = frame;
+        sr.order = order;
+        return sr;
+    };
+    auto object = [&](const char* name, EntityId parent, vec3 pos) {
+        const EntityId e = s.create(name, parent);
+        s.transform(e).position = pos;
+        return e;
+    };
+    auto withScript = [&](EntityId e, const char* path, std::vector<ScriptProperty> props) {
+        ScriptEntry& entry = addScript(s, e, ScriptLanguage::Lua, path);
+        entry.properties = std::move(props);
+    };
+    auto number = [](const char* name, double v) { return ScriptProperty{name, ScriptValueType::Number, v, false, {}, {}}; };
+    auto vector = [](const char* name, vec3 v) { return ScriptProperty{name, ScriptValueType::Vector, 0.0, false, {}, v}; };
+    auto effect = [&](const char* name, ParticlePreset preset, vec3 pos) {
+        const EntityId e = object(name, kNoEntity, pos);
+        ParticleEmitter2D emitter;
+        applyParticlePreset(emitter, preset);
+        s.set(e, emitter);
+        return e;
+    };
+
+    // --- Player (the platformer's), casting a shadow from its capsule ---
+    {
+        const EntityId e = object("Player", kNoEntity, {1.5f, 0.5f, 0.0f});
+        SpriteRenderer p;
+        p.texture = "Textures/player.png";
+        p.columns = 6;
+        p.order = 10;
+        s.set(e, p);
+        s.info(e).tag = "Player";
+        s.set<RigidBody2D>(e);
+        Collider2D col;
+        col.shape = ColliderShape2D::Capsule;
+        col.size = {0.5f, 0.9f};
+        col.offset = {0.0f, -0.05f};
+        col.friction = 0.0f;
+        s.set(e, col);
+        s.set<ShadowCaster2D>(e, {});
+        addScript(s, e, ScriptLanguage::Lua, "Scripts/player.lua");
+    }
+
+    // --- 1. The looping presets in a row: fire on a brazier, smoke above it, sparks, magic, dust; rain overhead ---
+    effect("Fire", ParticlePreset::Fire, {5.0f, -0.1f, 0.0f});
+    effect("Smoke", ParticlePreset::Smoke, {5.0f, 0.4f, 0.0f});
+    effect("Sparks", ParticlePreset::Sparks, {9.0f, 0.0f, 0.0f});
+    effect("Magic", ParticlePreset::Magic, {13.0f, 0.8f, 0.0f});
+    effect("Dust", ParticlePreset::Dust, {17.0f, -0.4f, 0.0f});
+    {
+        const EntityId rain = effect("Rain", ParticlePreset::Rain, {48.0f, 8.0f, 0.0f});
+        s.get<ParticleEmitter2D>(rain)->spawnArea = {14.0f, 0.2f};
+    }
+    {
+        Light2D glow; // the brazier's light
+        glow.color = {1.0f, 0.6f, 0.3f};
+        glow.radius = 3.5f;
+        glow.intensity = 1.4f;
+        s.set(object("Brazier Light", kNoEntity, {5.0f, 0.2f, 0.0f}), glow);
+    }
+
+    // --- 2. A lamp with shadows: crates, a box that moves through the light, the brick wall, the player ---
+    {
+        const EntityId lamp = object("Lamp", kNoEntity, {21.0f, 3.0f, 0.0f});
+        Light2D light;
+        light.color = {1.0f, 0.82f, 0.55f};
+        light.radius = 9.0f;
+        light.intensity = 1.6f;
+        light.shadows = true;
+        s.set(lamp, light);
+        const EntityId flame = effect("Lamp Flame", ParticlePreset::Fire, {21.0f, 3.0f, 0.0f});
+        s.get<ParticleEmitter2D>(flame)->startSize = 0.18f;
+        for (const float x : {19.0f, 22.5f}) {
+            const EntityId crate = object("Crate", kNoEntity, {x, 0.5f, 0.0f});
+            s.info(crate).name = s.uniqueName("Crate", kNoEntity);
+            s.set(crate, tile(Crate, 3));
+            s.set<Collider2D>(crate);
+            s.set<ShadowCaster2D>(crate, {});
+        }
+        const EntityId box = object("Moving Box", kNoEntity, {18.0f, 4.5f, 0.0f});
+        s.set(box, tile(Crate, 3));
+        s.transform(box).scale = {0.8f, 0.8f, 1.0f};
+        s.set<ShadowCaster2D>(box, {.useCollider = false, .size = {1.0f, 1.0f}});
+        withScript(box, "Scripts/mover.lua", {vector("offset", {6.0f, 0.0f, 0.0f}), number("period", 6.0)});
+    }
+
+    // --- 3. An explosion on E: a one-shot (it goes off once as the scene starts), then ready for the key ---
+    {
+        const EntityId e = effect("Explosion", ParticlePreset::Explosion, {27.0f, 1.0f, 0.0f});
+        ParticleEmitter2D& boom = *s.get<ParticleEmitter2D>(e);
+        boom.loop = false;
+        boom.whenDone = ParticleEmitter2D::ParticleDone::Nothing; // kept, for restart_particles()
+        withScript(e, "Scripts/burst.lua", {});
+    }
+
+    // --- 4. The pond: reflects a lantern, its sparkles and whoever stands on the bank ---
+    {
+        const EntityId pond = object("Pond", kNoEntity, {(kPond0 + kPond1 + 1) * 0.5f, -1.5f, 0.0f});
+        Water2D water;
+        water.size = {static_cast<float>(kPond1 - kPond0 + 1), 3.0f};
+        water.tint = {0.55f, 0.75f, 1.0f, 1.0f};
+        water.strength = 0.8f;
+        water.fade = 0.25f;
+        water.rippleAmplitude = 0.04f;
+        water.order = 6; // over the water tiles
+        s.set(pond, water);
+        Light2D moon; // something bright above the pond to see in it
+        moon.color = {0.7f, 0.8f, 1.0f};
+        moon.radius = 4.0f;
+        moon.intensity = 1.2f;
+        s.set(object("Lantern", kNoEntity, {34.0f, 2.2f, 0.0f}), moon); // under the band's top, 3 up
+        effect("Lantern Magic", ParticlePreset::Magic, {34.0f, 2.2f, 0.0f});
+    }
+
+    // --- Game camera: night, with bloom ---
+    const EntityId cam = s.create("Game Camera");
+    s.transform(cam).position = {8.0f, 3.5f, 0.0f};
+    s.info(cam).tag = "MainCamera";
+    {
+        CameraComponent c;
+        c.mode = CameraComponent::Mode::Orthographic2D;
+        c.viewHeight = 11.0f;
+        c.ambientColor = {0.22f, 0.24f, 0.38f};
+        c.bloomStrength = 0.6f;
+        s.set(cam, c);
+        withScript(cam, "Scripts/camera.lua", {number("level_right", kRight)});
+    }
+    {
+        SpriteRenderer sky;
+        sky.texture = "Textures/sky.png";
+        sky.order = -100;
+        const EntityId e = object("Sky", cam, {0.0f, 0.0f, 0.0f});
+        s.set(e, sky);
+        s.transform(e).scale = {2.0f, 2.0f, 1.0f};
     }
     return s;
 }

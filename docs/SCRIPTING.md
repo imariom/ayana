@@ -519,6 +519,21 @@ Scenes/Physics.scene`) walks through what 2D physics does, left to right:
 | A blue zone with a tall ledge | `physics.set_gravity` while the player is inside a trigger: the ledge is only reachable in low gravity | `gravity_zone.lua` (`gravity`) |
 | A fast ball and a thin moving wall | **Continuous**: at 40 units a second the ball bounces off the wall instead of passing through it between steps | `launcher.lua` (`speed`, `every`), `mover.lua` |
 
+## Example: the effects demonstration
+
+`samples/Sandbox/Assets/Scenes/Effects.scene` (`ayana-player --scene Scenes/Effects.scene`) is a night walk past
+the 2D effects, left to right. The camera's ambient is a dim blue and Bloom is on, so lights and fire glow.
+
+| Station | Shows | Scripts |
+|---|---|---|
+| A brazier | the **Fire** and **Smoke** presets, a warm Light 2D, then **Sparks**, **Magic** and **Dust** | |
+| A lamp over two crates | **Shadows**: the crates (Shadow Caster 2D from their colliders), a box with its own shape moving through the light, the player's capsule, and a brick wall on a tile layer with **Casts Shadows** | `mover.lua` |
+| A sign by the wall | the **Explosion** preset as a one-shot: it plays as the scene starts, then **E** plays it again | `burst.lua` (`key`) |
+| A pond | **Water 2D** over water tiles reflects a lantern and its sparkles, with ripples, under **Rain** | |
+
+The scene comes from `makeEffectsDemo()` in engine/scene/src/SampleScenes.cpp, built from the same presets as the
+editor's **Create > Effects**.
+
 # Creating scripts
 
 * **Create > Script** (or the Hierarchy's "+") > Lua Script, C# Script or C++ Behaviour creates a script from a

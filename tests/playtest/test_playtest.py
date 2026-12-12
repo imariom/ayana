@@ -134,6 +134,37 @@ class PlaytestTests(unittest.TestCase):
                 self.assertLess(w["Fast Ball.position"][0], w["Moving Wall.position"][0])
 
 
+    # The effects demonstration (polish 5.7, D-144): Sandbox's Scenes/Effects.scene.
+    EFFECTS = ["--scene", "Scenes/Effects.scene", "--report", "json"]
+    BOOM = '=scene.find("Explosion"):particle_count()'
+
+    def effects(self, seconds, *args):
+        code, out, err = play(*self.EFFECTS, "--max-seconds", str(seconds), *args)
+        self.assertEqual(code, 0, err)
+        r = json.loads(out[out.index("{\n"):])
+        self.assertEqual(r["errors"], 0, r["log"])
+        return r["watch"]
+
+    def test_effects_demo_presets_run_and_the_explosion_waits_for_e(self):
+        # The looping presets are alive; the explosion has played out after its first second and waits.
+        w = self.effects(3.0, "--watch", '=scene.find("Fire"):particle_count()',
+                         "--watch", '=scene.find("Rain"):particle_count()', "--watch", self.BOOM,
+                         "--watch", "=game.state.bursts")
+        self.assertGreater(w['=scene.find("Fire"):particle_count()'], 5)
+        self.assertGreater(w['=scene.find("Rain"):particle_count()'], 5)
+        self.assertEqual(w[self.BOOM], 0)
+        self.assertIsNone(w["=game.state.bursts"])
+        # E sets it off again: particles a moment later, and it still exists (When Done: Nothing).
+        w = self.effects(3.2, "--hold", "e@3.0-3.05", "--watch", self.BOOM, "--watch", "=game.state.bursts")
+        self.assertGreater(w[self.BOOM], 10)
+        self.assertEqual(w["=game.state.bursts"], 1)
+
+    def test_effects_demo_the_box_moves_through_the_lamp(self):
+        a = self.effects(0.5, "--watch", "Moving Box.position")["Moving Box.position"]
+        b = self.effects(3.0, "--watch", "Moving Box.position")["Moving Box.position"]
+        self.assertGreater(b[0] - a[0], 3.0)
+
+
 if __name__ == "__main__":
     PLAYER, SANDBOX = sys.argv[1], sys.argv[2]
     del sys.argv[1:3]

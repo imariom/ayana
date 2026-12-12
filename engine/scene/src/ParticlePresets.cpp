@@ -1,12 +1,11 @@
-#include "ParticlePresets.h"
+#include "ayana/scene/ParticlePresets.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 
-namespace ayana::editor {
+namespace ayana::scene {
 
-using scene::ParticleEmitter2D;
 using Shape = ParticleEmitter2D::ParticleShape;
 
 std::span<const ParticlePreset> particlePresets() {
@@ -219,4 +218,4 @@ int particlesNeeded(const ParticleEmitter2D& e) {
     return static_cast<int>(std::ceil(need - 1e-3f));
 }
 
-} // namespace ayana::editor
+} // namespace ayana::scene

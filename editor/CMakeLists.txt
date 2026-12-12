@@ -19,7 +19,6 @@ add_executable(ayana-editor
     app/DockConstraints.cpp
     app/EditorApp.cpp
     app/EditorCommands.cpp
-    app/ParticlePresets.cpp
     app/UiKinds.cpp
     app/ScriptMethods.cpp
     app/EditorMenus.cpp
