@@ -130,7 +130,8 @@ public:
     // Advances sprite animation clocks and particles, and with `simulate` the behaviours
     // (Rotator). The editor passes simulate = false outside Play mode, so
     // editing never changes the scene on its own (and undo sees only edits).
-    void update(float dt, bool simulate = true);
+    // `particles` false holds every emitter where it is (the editor's paused preview).
+    void update(float dt, bool simulate = true, bool particles = true);
 
     // Particle Emitter 2D (D-088): emit now, where the emitter is; drop every live particle (Play starts
     // from nothing, so it looks the same each time).

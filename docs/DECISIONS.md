@@ -2804,3 +2804,30 @@ editor limits what they cost.
 * **Scripts:** `restart_particles()` starts an emitter again (burst, duration, prewarm). It is named for what it
   restarts, because `restart` alone on an object would be unclear next to `game.restart()`. The design note
   said `restart()`.
+
+## D-139 Particle editing: starting points, preview controls, the Max Particles hint (2026-12-12, polish 5.2)
+
+* **Findings E5 to E8** in [milestones/effects-design.md](milestones/effects-design.md).
+* **Starting points** live in the editor (`editor/app/ParticlePresets`), not the engine. They are starting values,
+  not a runtime feature, and a game never needs them.
+  * They use the plain particle square, so they work in any project.
+  * Applying one resets every look and motion setting. It keeps the texture, sheet (columns, rows, frames), seed,
+    order and on/off switch, so a project's own particle art survives Start From.
+  * Every preset fits its Max Particles, which a test checks.
+  * Explosion is a one-shot with When Done = Nothing. Destroy would remove a template the user placed in the scene
+    the first time Play ran.
+* **Create > Effects** names the object after the preset ("Fire", "Fire (1)"). The step is named "Create Fire",
+  and Start From's is "Start From Rain".
+* **Pause** is an editor flag (`particlesPaused`): `Scene::update` gets a `particles` switch that holds every
+  emitter in place.
+  * It pauses all emitters, not just the selected one, so a scene of effects can be frozen and compared.
+  * In Play it does nothing; Play's own Pause already stops everything.
+  * Restart works in Play and edit mode.
+* **The Max Particles hint** estimates rate × longest lifetime, plus the bursts that can be alive at once
+  (⌈longest lifetime / interval⌉ for repeating bursts). A one-shot is capped at rate × duration + burst. It is an
+  upper bound: a rate with a short average lifetime may fit in fewer.
+* **The chip** sits in the Scene view's bottom-right corner, clear of the tool strip on the left and the Edit
+  Collider hint at the bottom middle. Its count uses the mono font, like the snap values.
+* **The gizmo** now draws the spawn shape (box, circle or ring), turned and scaled with the object, which matches
+  where local particles start (D-138).
+* **Checked by** `--debug-effects`: create, Start From, pause (no undo step), restart, undo and redo.

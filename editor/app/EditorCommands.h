@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ParticlePresets.h"
 #include <ayana/math/Math.h>
 #include <ayana/scene/Scene.h>
 #include <ayana/scene/SceneDelta.h>
@@ -100,6 +101,11 @@ public:
     // True once for a path that undo / redo just wrote, so the asset-change handler doesn't turn it into a
     // new edit (prefab instance updates).
     bool takeRestored(const std::filesystem::path& path);
+
+    // A new object with a Particle Emitter 2D set to a starting point (Create > Effects), one undo step.
+    scene::EntityId createEffect(ParticlePreset preset, scene::EntityId parent = scene::kNoEntity);
+    // Sets an existing emitter to a starting point (the card's Start From menu), one undo step.
+    void applyEffectPreset(scene::EntityId id, ParticlePreset preset);
 
     // --- Undo ---
     // Marks the scene as edited this frame. `name` labels the undo step ("Create Cube");

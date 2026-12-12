@@ -128,10 +128,12 @@ if(TARGET ayana-editor)
         editor/test_recovery.cpp
         editor/test_ui_designer_view.cpp
         editor/test_collider_edit.cpp
+        editor/test_particle_presets.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/Recovery.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/UiKinds.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/AssistMock.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/EditorCommands.cpp
+        ${PROJECT_SOURCE_DIR}/editor/app/ParticlePresets.cpp
         ${PROJECT_SOURCE_DIR}/editor/panels/ColliderEdit.cpp)
     target_include_directories(ayana_editor_tests PRIVATE ${PROJECT_SOURCE_DIR}/editor/app)
     target_link_libraries(ayana_editor_tests PRIVATE ayana::scene ayana::scripting ayana::assets ayana_imgui doctest::doctest)

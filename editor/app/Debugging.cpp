@@ -6,6 +6,7 @@
 // the script editor from Preferences > External Tools. With Run > Wait for Debugger on, Play holds OnStart
 // until the debugger is attached.
 
+#include "ParticlePresets.h"
 #include "EditorApp.h"
 #include "UiKinds.h"
 #include "Widgets.h"
@@ -519,6 +520,60 @@ void EditorApp::debugLighting(u64 frame) {
 #include "../panels/AssistPanel.h"
 
 namespace ayana::editor {
+
+// --debug-effects (D-139; --frames 140, with --screenshot to see the card and the chip): Create > Effects makes a
+// Fire, one undo step; Start From turns it into an Explosion, one more; Pause holds the preview and makes no undo
+// step; Restart replays the burst; undo and redo restore it.
+void EditorApp::debugEffects(u64 frame) {
+    static scene::EntityId fx = scene::kNoEntity;
+    static usize before = 0;
+    const auto emitter = [this] { return m_scene.exists(fx) ? m_scene.get<scene::ParticleEmitter2D>(fx) : nullptr; };
+    const auto count = [&] { return emitter() ? emitter()->state.particles.size() : usize{0}; };
+    static usize held = 0;
+    if (frame == 10) {
+        before = m_commands.undoCount();
+        fx = m_commands.createEffect(ParticlePreset::Fire);
+        const scene::EntityId player = [this] {
+            for (const scene::EntityId e : m_scene.all())
+                if (m_scene.name(e) == "Player") return e;
+            return scene::kNoEntity;
+        }();
+        const math::vec3 at = player != scene::kNoEntity ? m_scene.transform(player).position : math::vec3{};
+        m_scene.transform(fx).position = {at.x + 2.0f, at.y + 0.5f, 0.0f};
+        m_camera2D.position = {at.x + 2.0f, at.y + 1.0f};
+        showPanel("Inspector");
+    }
+    if (frame == 40)
+        log::info("effects: created '{}', {} undo step(s) '{}', particles {}", m_scene.name(fx),
+                  m_commands.undoCount() - before, m_commands.undoName(m_commands.undoCount() - 1), count());
+    if (frame == 42) m_commands.applyEffectPreset(fx, ParticlePreset::Explosion);
+    if (frame == 44)
+        log::info("effects: Start From -> '{}', loop {}, burst {}, particles {}",
+                  m_commands.undoName(m_commands.undoCount() - 1), emitter() && emitter()->loop,
+                  emitter() ? emitter()->burst : 0, count());
+    if (frame == 46) {
+        m_ctx.particlesPaused = true;
+        held = count();
+    }
+    if (frame == 70)
+        log::info("effects: paused -> particles {} (held {}), {} undo step(s) in all", count(), held == count(),
+                  m_commands.undoCount() - before);
+    if (frame == 72) m_ctx.particlesPaused = false;
+    if (frame == 110) log::info("effects: playing again -> particles {} (fading)", count());
+    if (frame == 112) m_scene.restartParticles(fx);
+    if (frame == 113) log::info("effects: Restart -> particles {}", count());
+    if (frame == 114) m_commands.undo();
+    if (frame == 116) log::info("effects: undo -> loop {} (Fire again)", emitter() && emitter()->loop);
+    if (frame == 118) m_commands.undo();
+    if (frame == 120) log::info("effects: undo -> gone {}", !m_scene.exists(fx) || !emitter());
+    if (frame == 122) m_commands.redo();
+    if (frame == 124) {
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == "Fire") fx = e;
+        m_ctx.selectOnly(fx); // for the screenshot: the card, the chip and the gizmo
+        log::info("effects: redo -> Fire back {}", emitter() != nullptr);
+    }
+}
 
 // --debug-assist (D-091; --frames 200, with --screenshot to see the panel): the mock Assist panel answers two
 // requests, a proposal is accepted and another rejected, and the project is exactly as it was. Also creates a

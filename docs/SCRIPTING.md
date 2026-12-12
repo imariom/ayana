@@ -272,6 +272,19 @@ What a **Particle Emitter 2D** can do (D-088, D-138):
   * with **Use Middle**, they go through **Middle Color** and **Middle Size** at **Middle At** (0 to 1). That is
     how a flame fades in, glows, then fades out: a Start Color with alpha 0.
 
+In the editor (D-139):
+
+* **Starting points:**
+  * **Create > Effects** makes a new object from Fire, Smoke, Sparks, Rain, Magic, Dust or Explosion.
+  * The emitter card's ⋮ menu has **Start From** for an existing emitter. It keeps the emitter's texture, sheet,
+    seed and order.
+  * Either way it is one undo step.
+* **Preview:** the card's **Preview** row and a chip in the Scene view's corner (while an emitter is selected) show
+  the live count, such as `33 / 64`, with **Restart** and **Pause / Play**. Restart replays a burst or one-shot.
+  Pause holds the edit-mode preview and is never an undo step.
+* **Max Particles hint:** when the rate and lifetime need more than Max Particles, the card says how many they need.
+* **Gizmo:** the Scene view outlines the spawn shape (box, circle or ring), turned and scaled with the object.
+
 ### Game UI
 
 UI elements are objects with UI components ([UI.md](UI.md)), so scripts change them like any other:

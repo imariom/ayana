@@ -308,7 +308,7 @@ bool Scene::isActiveInHierarchy(EntityId id) const {
 
 // ---- Runtime ----
 
-void Scene::update(float dt, bool simulate) {
+void Scene::update(float dt, bool simulate, bool particles) {
     m_world.view<SpriteRenderer>().each([&](SpriteRenderer& s) {
         if (s.fps > 0.0f) s.time += dt;
     });
@@ -318,7 +318,7 @@ void Scene::update(float dt, bool simulate) {
             return;
         }
         const bool wasFinished = e.state.finished;
-        updateParticles(e, e.state, particleOrigin(id), dt);
+        updateParticles(e, e.state, particleOrigin(id), particles ? dt : 0.0f);
         if (simulate && e.state.finished && !wasFinished && e.whenDone != ParticleEmitter2D::ParticleDone::Nothing)
             m_finishedEffects.push_back(id);
     });

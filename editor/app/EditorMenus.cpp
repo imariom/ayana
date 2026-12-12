@@ -227,6 +227,14 @@ std::vector<MenuItem> EditorApp::createMenuItems(bool asChild) {
                               item("2D Light", {}, make(C::Light2D))}),
             item("Camera", {}, make(C::Camera)), item("Audio Source", {}, make(C::AudioSource)),
             item("Particle Emitter 2D", {}, make(C::ParticleEmitter)),
+            submenu("Effects", [this, asChild] {
+                std::vector<MenuItem> effects;
+                for (const ParticlePreset p : particlePresets())
+                    effects.push_back(item(particlePresetName(p), {}, [this, asChild, p] {
+                        m_commands.createEffect(p, asChild ? m_ctx.selected : scene::kNoEntity);
+                    }));
+                return effects;
+            }()),
             submenu("UI", {item("Canvas", {}, make(C::UiCanvas)), item("Panel", {}, make(C::UiPanel)),
                            item("Image", {}, make(C::UiImage)), item("Text", {}, make(C::UiText)),
                            item("Button", {}, make(C::UiButton)), item("Toggle", {}, make(C::UiToggle)),

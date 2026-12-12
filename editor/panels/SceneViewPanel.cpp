@@ -103,11 +103,36 @@ void SceneViewPanel::drawEffectGizmos(EditorContext& ctx, ImVec2 min, ImVec2 max
             dl->AddCircleFilled(center, 3.5f, color);
         }
         if (const scene::ParticleEmitter2D* emitter = ctx.scene->get<scene::ParticleEmitter2D>(e)) {
-            // The spawn area (at least a small mark), and an arrow along the emission direction.
-            const float hw = std::max(5.0f, std::abs(emitter->spawnArea.x) * 0.5f * unit);
-            const float hh = std::max(5.0f, std::abs(emitter->spawnArea.y) * 0.5f * unit);
-            dl->AddRect({center.x - hw, center.y - hh}, {center.x + hw, center.y + hh}, color, 0.0f, 1.5f);
-            const float angle = std::atan2(w.cols[0].y, w.cols[0].x) + math::radians(emitter->direction);
+            // The spawn shape, turned and scaled with the object (at least a small mark), and an arrow along the
+            // emission direction (or out from the middle, when particles leave outward).
+            const float turn = std::atan2(w.cols[0].y, w.cols[0].x);
+            const math::vec2 scale{math::length(w.cols[0].xyz()), math::length(w.cols[1].xyz())};
+            const auto at = [&](math::vec2 local) { // a point in the object's frame, on screen
+                const math::vec2 q{local.x * scale.x, local.y * scale.y};
+                const float cs = std::cos(turn), sn = std::sin(turn);
+                return toScreen({pos.x + q.x * cs - q.y * sn, pos.y + q.x * sn + q.y * cs});
+            };
+            using Shape = scene::ParticleEmitter2D::ParticleShape;
+            if (emitter->shape == Shape::Box) {
+                const float hw = std::abs(emitter->spawnArea.x) * 0.5f, hh = std::abs(emitter->spawnArea.y) * 0.5f;
+                if (hw * scale.x * unit < 5.0f && hh * scale.y * unit < 5.0f) {
+                    dl->AddRect({center.x - 5.0f, center.y - 5.0f}, {center.x + 5.0f, center.y + 5.0f}, color, 0.0f, 1.5f);
+                } else {
+                    const ImVec2 corners[4] = {at({-hw, -hh}), at({hw, -hh}), at({hw, hh}), at({-hw, hh})};
+                    dl->AddPolyline(corners, 4, color, 1.5f, ImDrawFlags_Closed);
+                }
+            } else {
+                constexpr int kSegments = 64;
+                std::array<ImVec2, kSegments> ring{};
+                const float r = std::max(0.0f, emitter->spawnRadius);
+                for (int i = 0; i < kSegments; ++i) {
+                    const float a = static_cast<float>(i) / kSegments * 2.0f * math::kPi;
+                    ring[static_cast<usize>(i)] = at({std::cos(a) * r, std::sin(a) * r});
+                }
+                dl->AddPolyline(ring.data(), kSegments, color, emitter->shape == Shape::Ring ? 2.5f : 1.5f,
+                                ImDrawFlags_Closed);
+            }
+            const float angle = turn + math::radians(emitter->direction);
             const ImVec2 dir{std::cos(angle), -std::sin(angle)}; // screen y points down
             const ImVec2 tip{center.x + dir.x * 40.0f, center.y + dir.y * 40.0f};
             dl->AddLine(center, tip, color, 1.5f);
@@ -460,6 +485,33 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
             ui::drawText(dl, fonts().semibold, m.fontCaption,
                          {IM_ROUND(lp.x + (bw - ts.x) * 0.5f), IM_ROUND(lp.y + (bw - ts.y) * 0.5f)}, c.textPrimary.u32(),
                          "LOC");
+        }
+    }
+
+    // --- Particle preview chip (D-139): the selected emitter's live count, Restart and Pause / Play ---
+    scene::ParticleEmitter2D* emitter = ctx.is2D() && ctx.scene->exists(ctx.selected)
+                                            ? ctx.scene->get<scene::ParticleEmitter2D>(ctx.selected)
+                                            : nullptr;
+    if (emitter) {
+        const std::string count = std::format("{} / {}", emitter->state.particles.size(), emitter->maxParticles);
+        ImFont* font = fonts().mono;
+        const ImVec2 ts = ui::textSize(font, m.fontMono, count);
+        const bool paused = !ctx.playing && ctx.particlesPaused;
+        const int buttons = ctx.playing ? 1 : 2;
+        const float w = 12.0f + ts.x + 8.0f + (h + 2.0f) * static_cast<float>(buttons) + 4.0f;
+        const ImVec2 p0{max.x - pad - w, max.y - pad - h};
+        dl->AddRectFilled(p0, {p0.x + w, p0.y + h}, chipBg, h * 0.5f);
+        dl->AddRect(p0, {p0.x + w, p0.y + h}, chipBorder, h * 0.5f);
+        ui::drawText(dl, font, m.fontMono, {p0.x + 12.0f, IM_ROUND(p0.y + (h - ts.y) * 0.5f)}, c.textSecondary.u32(),
+                     count);
+        ImGui::SetCursorScreenPos({p0.x + 12.0f + ts.x + 8.0f, p0.y + 1.0f});
+        if (ui::iconButton("##particlesRestart", icons::kRefreshCw, h - 2.0f, "Restart the effect"))
+            ctx.scene->restartParticles(ctx.selected);
+        if (!ctx.playing) {
+            ImGui::SameLine(0.0f, 2.0f);
+            if (ui::iconButton("##particlesPause", paused ? icons::kPlay : icons::kPause, h - 2.0f,
+                               paused ? "Play the preview" : "Pause the preview", paused))
+                ctx.particlesPaused = !ctx.particlesPaused;
         }
     }
 }

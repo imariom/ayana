@@ -104,6 +104,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-ui-designer") o.debugUiDesigner = true;
         else if (a == "--debug-ui-inspector") o.debugUiInspector = next();
         else if (a == "--debug-lighting") o.debugLighting = o.start2D = true;
+        else if (a == "--debug-effects") o.debugEffects = o.start2D = true;
         else if (a == "--debug-colliders") {
             o.debugColliders = o.start2D = true;
             if (i + 1 < argc && std::string_view(argv[i + 1]) == "game") o.debugCollidersGame = (++i, true);
@@ -853,7 +854,8 @@ void EditorApp::frame(f32 dt) {
     m_audio.setPaused(m_ctx.playing && m_ctx.paused);
     m_audio.update();
     if (!m_ctx.waitingForDebugger && (!m_ctx.playing || !m_ctx.paused))
-        m_scene.update(dt, m_ctx.playing); // edit mode: sprite previews only
+        m_scene.update(dt, m_ctx.playing, // edit mode: sprite previews only
+                       m_ctx.playing || !m_ctx.particlesPaused);
 
     // UI
     m_imgui->newFrame();
@@ -875,6 +877,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugUiDesigner) debugUiDesigner(m_timer.frameIndex());
     if (!m_options.debugUiInspector.empty()) debugUiInspector(m_timer.frameIndex());
     if (m_options.debugLighting) debugLighting(m_timer.frameIndex());
+    if (m_options.debugEffects) debugEffects(m_timer.frameIndex());
     if (m_options.debugColliders) debugColliders(m_timer.frameIndex());
     if (m_options.debugAssist) debugAssist(m_timer.frameIndex());
     if (!m_options.debugRecovery.empty()) debugRecovery(m_timer.frameIndex());
