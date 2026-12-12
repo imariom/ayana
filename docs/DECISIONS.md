@@ -2644,3 +2644,21 @@ editor limits what they cost.
 * **Scripts:** `physics.gravity()` and `physics.set_gravity(v)`, as functions because the binding generator's
   properties belong to entities. A change lasts until Play stops or the game restarts. Changing gravity wakes every
   body, or resting ones wouldn't feel it.
+
+## D-133 Interpolation: smooth motion between physics steps (2026-12-12, polish 4.4)
+
+* **Finding F8** in [milestones/physics-design.md](milestones/physics-design.md); on by default (D-129).
+* **How:** before each step, every moving body's pose is kept. After the frame's steps, its object is drawn at the
+  blend of that pose and the body's, by how far time is into the next step (`World2D::stepFraction`). The
+  shortest way round for rotation. At 120, 144 and 240 Hz every frame now moves by the same amount; before, most
+  frames didn't move at all.
+* **What reads what:** fixed updates and the physics steps start from the bodies' real poses (they are written back
+  first). `OnUpdate` and `OnLateUpdate` read the blended pose, at most one step (1/60 s) behind the body, which is
+  what's on screen, so cameras following the player are smooth too. Rays, overlaps and collisions always use the
+  bodies.
+* **Teleports aren't blended:** moving a body from a script (or the Inspector) resets its kept pose, so a respawn
+  doesn't slide across the level.
+* **Switches:** `RigidBody2D.interpolate` (on) per body, off for pixel-art objects that must land on exact step
+  positions. The headless player turns it off for the whole world, because its reports and playtests read the
+  bodies' own positions, so they're unchanged.
+* **Scene files:** Rigidbody 2D gains an `interpolate` field. Files without it load with it on.

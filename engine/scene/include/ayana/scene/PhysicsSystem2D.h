@@ -18,6 +18,9 @@ struct PhysicsSettings2D {
     math::vec2 gravity{0.0f, -20.0f};
     physics::LayerMasks layers = physics::allLayersCollide();
     std::array<std::string, physics::kLayerCount> layerNames{"Default"};
+    // Draw moving bodies between their last two steps (D-133). Off in the headless player, whose reports read the
+    // bodies' own positions.
+    bool interpolate = true;
 
     static PhysicsSettings2D from(const assets::Project& project) {
         return {project.gravity, project.layerMasks, project.layerNames};
@@ -99,6 +102,13 @@ private:
     std::unordered_map<EntityId, std::vector<physics::BodyId>> m_bodies;
     std::unordered_set<EntityId> m_added; // active objects already looked at (with or without a body)
     void writePoses(Scene& scene);
+    void capturePrevious(Scene& scene);
+    void writeBlended(Scene& scene, float fraction);
+    struct Pose {
+        math::vec2 position{};
+        float angle = 0.0f;
+    };
+    std::unordered_map<EntityId, Pose> m_previous; // each moving body's pose before the last step
     PhysicsSettings2D m_settings;
     std::vector<EntityId> entitiesNearestFirst(const std::vector<physics::BodyId>& bodies, math::vec2 center) const;
 };

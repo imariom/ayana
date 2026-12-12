@@ -312,6 +312,10 @@ end
 * `physics.gravity()` and `physics.set_gravity(v)`: gravity in world units per second squared, (0, -20) unless
   **File > Project Settings > Physics** says otherwise (D-132). A change lasts until Play stops or the game
   restarts, and wakes resting objects so they feel it.
+* **Smooth motion (D-133):** a moving Rigidbody 2D is drawn between its last two physics steps, so it glides on
+  120 and 144 Hz screens. `position` in `on_update` and `on_late_update` reads that drawn place, at most 1/60 s
+  behind the body; `on_fixed_update`, rays and collisions use the body itself. Turn **Interpolate** off on a body
+  that must sit exactly on step positions.
 * `game.view_size()`: the game camera's visible area in world units (vector width, height); use it to pin
   HUD objects to the screen edges. `game.state`: a table every script shares (score, flags).
   `game.restart()`: reloads the scene as it was when Play started (the player: the start scene).

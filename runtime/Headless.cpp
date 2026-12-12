@@ -218,7 +218,9 @@ int runHeadless(const HeadlessOptions& options) {
     bool restart = false;
     int restarts = 0;
     auto start = [&] {
-        physics.start(scene, scene::PhysicsSettings2D::from(*project));
+        scene::PhysicsSettings2D settings = scene::PhysicsSettings2D::from(*project);
+        settings.interpolate = false; // reports read where the bodies are (D-133)
+        physics.start(scene, settings);
         scripts.init(scene, &physics, &input, loader, nullptr); // no audio
         csharp.attach(scripts);
         cpp.attach(scripts);

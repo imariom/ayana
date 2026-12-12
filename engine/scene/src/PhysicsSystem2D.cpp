@@ -260,6 +260,7 @@ void PhysicsSystem2D::syncChanges(Scene& scene) {
 void PhysicsSystem2D::removeEntity(Scene& scene, EntityId id) {
     m_added.erase(id);
     m_built.erase(id);
+    m_previous.erase(id);
     const auto it = m_bodies.find(id);
     if (!m_world || it == m_bodies.end()) return;
     for (physics::BodyId b : it->second) m_world->destroyBody(b);
@@ -274,6 +275,9 @@ void PhysicsSystem2D::syncTransform(const Scene& scene, EntityId id) {
     for (physics::BodyId b : it->second)
         m_world->setTransform(b, {w.cols[3].x, w.cols[3].y}, std::atan2(w.cols[0].y, w.cols[0].x));
     rememberPose(scene, id);
+    // Teleported: no blend from where it was (D-133).
+    if (const auto prev = m_previous.find(id); prev != m_previous.end())
+        prev->second = {{w.cols[3].x, w.cols[3].y}, std::atan2(w.cols[0].y, w.cols[0].x)};
 }
 
 void PhysicsSystem2D::syncActive(Scene& scene) {
@@ -302,6 +306,7 @@ void PhysicsSystem2D::syncActive(Scene& scene) {
 void PhysicsSystem2D::stop(Scene& scene) {
     m_added.clear();
     m_built.clear();
+    m_previous.clear();
     m_bodies.clear();
     if (!m_world) return;
     scene.world().view<RigidBody2D>().each([](RigidBody2D& rb) { rb.body = {}; });
@@ -310,10 +315,38 @@ void PhysicsSystem2D::stop(Scene& scene) {
 
 void PhysicsSystem2D::step(Scene& scene, float dt, const std::function<void(float)>& fixedUpdate) {
     if (!m_world) return;
-    std::function<void()> before;
-    if (fixedUpdate) before = [&fixedUpdate] { fixedUpdate(physics::World2D::kFixedStep); };
+    // Fixed updates and steps start from where the bodies really are, not last frame's blend (D-133).
+    if (m_settings.interpolate) writePoses(scene);
+    const std::function<void()> before = [&] {
+        capturePrevious(scene); // before the fixed update: a script that teleports a body resets its blend
+        if (fixedUpdate) fixedUpdate(physics::World2D::kFixedStep);
+    };
     m_world->step(dt, before, [this, &scene] { writePoses(scene); });
     writePoses(scene); // also on frames too short for a step: the bodies stay in charge of their objects
+    if (m_settings.interpolate) writeBlended(scene, m_world->stepFraction());
+}
+
+void PhysicsSystem2D::capturePrevious(Scene& scene) {
+    scene.world().view<RigidBody2D>().each([&](EntityId id, RigidBody2D& rb) {
+        if (rb.type == physics::BodyType::Static || !m_world->isValid(rb.body)) return;
+        m_previous[id] = {m_world->position(rb.body), m_world->angle(rb.body)};
+    });
+}
+
+void PhysicsSystem2D::writeBlended(Scene& scene, float t) {
+    // Display order (parents first), as writePoses.
+    for (const EntityId id : scene.all()) {
+        const RigidBody2D* rb = scene.get<RigidBody2D>(id);
+        if (!rb || !rb->interpolate || rb->type == physics::BodyType::Static || !m_world->isValid(rb->body)) continue;
+        const auto prev = m_previous.find(id);
+        if (prev == m_previous.end()) continue; // no step yet: it's where its body is
+        const vec2 now = m_world->position(rb->body);
+        const float angleNow = m_world->angle(rb->body);
+        float turn = angleNow - prev->second.angle; // the short way round
+        turn = std::remainder(turn, 2.0f * kPi);
+        scene.setWorldPose2D(id, prev->second.position + (now - prev->second.position) * t, prev->second.angle + turn * t);
+        rememberPose(scene, id);
+    }
 }
 
 void PhysicsSystem2D::writePoses(Scene& scene) {

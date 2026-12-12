@@ -242,6 +242,8 @@ struct RigidBody2D {
     AYANA_FIELD(Min = 0)
     float linearDamping = 0.0f;
     bool fixedRotation = true;
+    AYANA_FIELD(Tooltip = "Draw between physics steps, for smooth motion on fast screens. Off: exact step positions (pixel-art snapping)")
+    bool interpolate = true; // D-133
     AYANA_IGNORE()
     physics::BodyId body; // runtime handle while physics runs
 };

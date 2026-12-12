@@ -4,6 +4,7 @@
 #include <ayana/scripting/ScriptSystem.h>
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <string>
 
 using namespace ayana;
@@ -225,4 +226,65 @@ TEST_CASE("gravity comes from the project, and scripts can change it (F9)") {
     CHECK(at(s, box).y > 1.5f); // the resting box woke and fell upward
     CHECK_FALSE(lua.execute("physics.set_gravity(vec(0, 1/0, 0))").ok);
     CHECK(p.world()->gravity() == math::vec2{0.0f, 10.0f});
+}
+
+namespace {
+// Per-frame movement of a body moving at 6 units/s, drawn at `hz`.
+struct Motion {
+    float minStep = 1e9f, maxStep = 0.0f;
+    int still = 0;
+};
+Motion motionAt(float hz, bool interpolate, bool everywhere = true) {
+    Scene s;
+    const EntityId e = boxAt(s, "Mover", {0.0f, 0.0f}, {1.0f, 1.0f});
+    s.set<RigidBody2D>(e);
+    s.get<RigidBody2D>(e)->gravityScale = 0.0f;
+    s.get<RigidBody2D>(e)->interpolate = interpolate;
+    PhysicsSettings2D settings;
+    settings.interpolate = everywhere;
+    PhysicsSystem2D p;
+    p.start(s, settings);
+    p.world()->setVelocity(s.get<RigidBody2D>(e)->body, {6.0f, 0.0f});
+    for (int i = 0; i < 10; ++i) p.step(s, 1.0f / hz); // past the first step
+    Motion m;
+    float last = at(s, e).x;
+    for (int i = 0; i < static_cast<int>(hz); ++i) {
+        p.step(s, 1.0f / hz);
+        const float d = at(s, e).x - last;
+        last = at(s, e).x;
+        m.minStep = std::min(m.minStep, d);
+        m.maxStep = std::max(m.maxStep, d);
+        m.still += d < 1e-6f;
+    }
+    return m;
+}
+} // namespace
+
+TEST_CASE("moving bodies are drawn smoothly between steps on fast screens (F8, D-133)") {
+    for (const float hz : {120.0f, 144.0f, 240.0f}) {
+        CAPTURE(hz);
+        const Motion smooth = motionAt(hz, true);
+        CHECK(smooth.still == 0);
+        CHECK(smooth.minStep == doctest::Approx(6.0f / hz).epsilon(0.05));
+        CHECK(smooth.maxStep == doctest::Approx(6.0f / hz).epsilon(0.05));
+        const Motion exact = motionAt(hz, false); // the body's switch off: step positions, as before
+        CHECK(exact.still > 0);
+        CHECK(motionAt(hz, true, false).still > 0); // off for the whole world (the headless player)
+    }
+}
+
+TEST_CASE("a teleported body isn't blended from where it was") {
+    Scene s;
+    const EntityId e = boxAt(s, "Hero", {0.0f, 0.0f}, {1.0f, 1.0f});
+    s.set<RigidBody2D>(e);
+    s.get<RigidBody2D>(e)->gravityScale = 0.0f;
+    PhysicsSystem2D p;
+    p.start(s, {0.0f, 0.0f});
+    p.world()->setVelocity(s.get<RigidBody2D>(e)->body, {6.0f, 0.0f});
+    for (int i = 0; i < 20; ++i) p.step(s, 1.0f / 144.0f);
+    s.transform(e).position = {100.0f, 0.0f, 0.0f}; // a respawn
+    p.syncTransform(s, e);
+    p.step(s, 1.0f / 144.0f);
+    CHECK(at(s, e).x == doctest::Approx(100.0f).epsilon(0.001)); // not somewhere between 1 and 100
+    CHECK(p.world()->position(s.get<RigidBody2D>(e)->body).x >= at(s, e).x);
 }

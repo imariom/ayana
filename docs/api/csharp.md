@@ -327,6 +327,7 @@ CPU particles in the 2D view (D-088): flames, sparks, smoke, fireflies. Visual o
 | `GravityScale` | `float` | get, set |  |
 | `LinearDamping` | `float` | get, set |  |
 | `FixedRotation` | `bool` | get, set |  |
+| `Interpolate` | `bool` | get, set | D-133 |
 
 ### Rotator
 

@@ -234,6 +234,8 @@ int World2D::step(float dt, const std::function<void()>& before, const std::func
     return steps;
 }
 
+float World2D::stepFraction() const { return std::clamp(m->accumulator / kFixedStep, 0.0f, 1.0f); }
+
 math::vec2 World2D::position(BodyId body) const { return v2(b2Body_GetPosition(unpack(body))); }
 float World2D::angle(BodyId body) const { return b2Rot_GetAngle(b2Body_GetRotation(unpack(body))); }
 math::vec2 World2D::velocity(BodyId body) const { return v2(b2Body_GetLinearVelocity(unpack(body))); }
