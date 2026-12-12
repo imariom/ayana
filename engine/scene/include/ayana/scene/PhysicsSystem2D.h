@@ -36,8 +36,9 @@ public:
     // Advances in fixed 1/60 s steps. `fixedUpdate(step)` runs before each one (scripts' fixed update); the
     // bodies' poses are written to the transforms after each, so it reads where things are now.
     void step(Scene& scene, float dt, const std::function<void(float)>& fixedUpdate = {});
-    // Makes physics match what's active: bodies for objects activated (or given a collider) since, none for
-    // objects deactivated.
+    // Makes physics match the scene: bodies for objects activated (or given a collider) since, none for objects
+    // deactivated, and every change made since to a Rigidbody 2D, a Collider 2D, a layer, a scale or a pose by
+    // anything but physics (the Inspector, scripts, undo; D-131).
     void syncActive(Scene& scene);
 
     // Creates / destroys the bodies of one entity while running (spawn and
@@ -70,7 +71,24 @@ public:
     physics::BodyId bodyOf(EntityId id) const;
 
 private:
+    // What an object's bodies were made from, to see what changed since (D-131).
+    struct Built {
+        bool hasBody = false;
+        bool hasCollider = false;
+        RigidBody2D body;
+        Collider2D collider;
+        i32 layer = 0;
+        math::vec2 scale{1.0f, 1.0f};
+        math::vec2 position{};
+        float angle = 0.0f;
+        bool skipped = false; // no bodies: its pose or scale wasn't a number
+    };
+    Built describe(const Scene& scene, EntityId id) const;
+    void syncChanges(Scene& scene);
+    void rememberPose(const Scene& scene, EntityId id);
+
     std::unique_ptr<physics::World2D> m_world;
+    std::unordered_map<EntityId, Built> m_built;
     std::unordered_map<EntityId, std::vector<physics::BodyId>> m_bodies;
     std::unordered_set<EntityId> m_added; // active objects already looked at (with or without a body)
     void writePoses(Scene& scene);

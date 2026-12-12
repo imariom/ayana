@@ -104,6 +104,14 @@ public:
     void addCircle(BodyId body, float radius, math::vec2 offset, const ShapeDef& def);
     void addCapsule(BodyId body, math::vec2 a, math::vec2 b, float radius, const ShapeDef& def);
 
+    // Changes made while running (D-131), in place: contacts carry on, so no collision events start or end.
+    // The body's type, gravity scale, damping, fixed rotation and bullet flag (not its pose or velocity).
+    void setBodySettings(BodyId body, const BodyDef& def);
+    // Every shape's density, friction, restitution and layer (not its sensor flag or geometry).
+    void setShapeSettings(BodyId body, const ShapeDef& def);
+    // Removes every shape (to add new ones; the body keeps its pose and velocity).
+    void clearShapes(BodyId body);
+
     // Advances by `dt` seconds in fixed 1/60 s steps (the remainder carries over).
     // Events from all steps are collected. Returns the number of steps taken.
     // `before` and `after` run around each step (never inside Box2D's own step).

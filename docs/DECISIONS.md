@@ -2611,3 +2611,22 @@ editor limits what they cost.
 * **Overlap results are sorted nearest first** by the objects' positions, with ties broken by id, so they're the
   same on every run (headless playtests are deterministic, D-055). Each object appears once, even with several
   bodies (tilemaps).
+
+## D-131 Physics follows changes made during Play (2026-12-12, polish 4.2)
+
+* **Findings F3, F4 and F5** in [milestones/physics-design.md](milestones/physics-design.md).
+* **Compare, don't notify.** Once a frame, before stepping (`PhysicsSystem2D::syncActive`), each object's
+  Rigidbody 2D, Collider 2D, layer, world scale and pose are compared with what its bodies were built from. That
+  catches every writer (the Inspector, scripts writing component fields, undo, gizmos, a moving parent) without
+  each one having to say so. Emberwood has 59 bodies, so the cost is a few dozen small comparisons a frame.
+* **The least change that does it:**
+  * body type, gravity scale, damping and fixed rotation, friction, bounciness, density and layer are changed
+    **in place**, so contacts carry on and scripts get no stray collision events;
+  * a new size or offset gives the same body new shapes, keeping its pose and velocity;
+  * adding or removing a body or collider, switching one on or off, a new scale, shape or trigger flag rebuilds
+    the object's bodies and keeps its velocity.
+* **Poses:** an object moved by anything but physics has its bodies moved to match, including static colliders
+  (a wall dragged during Play) and colliders under a moving parent. Physics remembers the poses it writes, so its
+  own moves don't count.
+* **Moving a body wakes it** (F5). Box2D doesn't wake a teleported body, so a respawned player who had stood still
+  stayed in the air.

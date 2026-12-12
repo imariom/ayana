@@ -81,3 +81,121 @@ TEST_CASE("overlap checks list objects nearest first (F10)") {
     CHECK(lua.execute("#physics.overlap_box(vec(0, 0, 0), vec(0.8, 0.8), 0, nil, -1, true)").text == "1");
     CHECK_FALSE(lua.execute("physics.overlap_circle(vec(0/0, 0, 0), 1)").ok);
 }
+
+namespace {
+math::vec2 at(Scene& s, EntityId e) {
+    const math::mat4 w = s.worldMatrix(e);
+    return {w.cols[3].x, w.cols[3].y};
+}
+void run(PhysicsSystem2D& p, Scene& s, int frames) {
+    for (int i = 0; i < frames; ++i) {
+        p.syncActive(s); // as the game loop does before each step
+        p.step(s, 1.0f / 60.0f);
+    }
+}
+} // namespace
+
+TEST_CASE("a layer changed during Play takes effect (F3)") {
+    Scene s;
+    boxAt(s, "Ground", {0.0f, -0.5f}, {20.0f, 1.0f});
+    const EntityId box = boxAt(s, "Box", {0.0f, 2.0f}, {1.0f, 1.0f});
+    s.set<RigidBody2D>(box);
+    physics::LayerMasks layers = physics::allLayersCollide();
+    layers[0] = static_cast<u16>(~(1u << 1));
+    layers[1] = static_cast<u16>(~1u); // layers 0 and 1 don't collide
+    PhysicsSystem2D p;
+    p.start(s, {0.0f, -20.0f}, layers);
+    run(p, s, 60);
+    CHECK(at(s, box).y == doctest::Approx(0.5f).epsilon(0.02)); // on the ground
+    s.info(box).layer = 1;
+    run(p, s, 60);
+    CHECK(at(s, box).y < -1.0f); // falls through
+}
+
+TEST_CASE("Rigidbody 2D and Collider 2D changes during Play take effect, in place (F4)") {
+    Scene s;
+    boxAt(s, "Ground", {0.0f, -0.5f}, {20.0f, 1.0f});
+    const EntityId box = boxAt(s, "Box", {0.0f, 0.5f}, {1.0f, 1.0f});
+    s.set<RigidBody2D>(box);
+    PhysicsSystem2D p;
+    p.start(s, {0.0f, -20.0f});
+    run(p, s, 30);
+    const physics::BodyId body = s.get<RigidBody2D>(box)->body;
+
+    SUBCASE("size: new shapes on the same body") {
+        s.get<Collider2D>(box)->size = {3.0f, 3.0f};
+        run(p, s, 60);
+        CHECK(at(s, box).y == doctest::Approx(1.5f).epsilon(0.02));
+        CHECK(s.get<RigidBody2D>(box)->body == body);
+    }
+    SUBCASE("gravity scale and type, without collision events") {
+        p.world()->setVelocity(body, {0.0f, 10.0f});
+        s.get<RigidBody2D>(box)->gravityScale = 0.0f;
+        int events = 0;
+        for (int i = 0; i < 30; ++i) {
+            run(p, s, 1);
+            events += static_cast<int>(p.world()->contactEvents().size());
+        }
+        CHECK(events == 1); // leaving the ground, and nothing from the change itself
+        CHECK(p.world()->velocity(body).y == doctest::Approx(10.0f));
+        s.get<RigidBody2D>(box)->type = physics::BodyType::Static;
+        run(p, s, 1);
+        CHECK((p.world()->type(body) == physics::BodyType::Static));
+        CHECK(s.get<RigidBody2D>(box)->body == body);
+    }
+    SUBCASE("trigger: rebuilt, keeping the velocity") {
+        s.get<Collider2D>(box)->sensor = true;
+        s.get<RigidBody2D>(box)->gravityScale = 0.0f;
+        p.world()->setVelocity(body, {0.0f, -3.0f});
+        run(p, s, 60);
+        CHECK(at(s, box).y < -2.0f); // through the ground at its own speed
+    }
+    SUBCASE("removing the Rigidbody 2D leaves a static collider") {
+        s.remove<RigidBody2D>(box);
+        run(p, s, 1);
+        REQUIRE(p.bodyOf(box).valid());
+        CHECK((p.world()->type(p.bodyOf(box)) == physics::BodyType::Static));
+    }
+}
+
+TEST_CASE("a collider added during Play to an object that had none gets a body") {
+    Scene s;
+    const EntityId e = s.create("Late");
+    PhysicsSystem2D p;
+    p.start(s, {0.0f, 0.0f});
+    run(p, s, 1);
+    CHECK_FALSE(p.bodyOf(e).valid());
+    s.set<Collider2D>(e);
+    run(p, s, 1);
+    CHECK(p.bodyOf(e).valid());
+}
+
+TEST_CASE("moving a resting body wakes it (F5)") {
+    Scene s;
+    boxAt(s, "Ground", {0.0f, -0.5f}, {20.0f, 1.0f});
+    const EntityId box = boxAt(s, "Box", {0.0f, 0.5f}, {1.0f, 1.0f});
+    s.set<RigidBody2D>(box);
+    PhysicsSystem2D p;
+    p.start(s, {0.0f, -20.0f});
+    run(p, s, 240); // asleep
+    s.transform(box).position.y = 5.0f; // a script respawning it
+    p.syncTransform(s, box);
+    run(p, s, 60);
+    CHECK(at(s, box).y < 1.0f);
+}
+
+TEST_CASE("objects moved in the editor during Play move their bodies") {
+    Scene s;
+    const EntityId wall = boxAt(s, "Wall", {5.0f, 0.0f}, {1.0f, 4.0f});
+    const EntityId crate = boxAt(s, "Crate", {0.0f, 0.0f}, {1.0f, 1.0f});
+    s.set<RigidBody2D>(crate);
+    PhysicsSystem2D p;
+    p.start(s, {0.0f, 0.0f});
+    run(p, s, 5);
+    s.transform(wall).position.x = 10.0f; // the Inspector, a gizmo or undo
+    s.transform(crate).position.x = -3.0f;
+    run(p, s, 1);
+    CHECK(p.world()->position(p.bodyOf(wall)).x == doctest::Approx(10.0f));
+    CHECK(at(s, crate).x == doctest::Approx(-3.0f));
+    CHECK(p.raycast({0.0f, 0.0f}, {20.0f, 0.0f})->point.x == doctest::Approx(9.5f));
+}

@@ -19,11 +19,10 @@ physics::ShapeDef layerShape(const physics::LayerMasks& layers, i32 layer) {
     return def;
 }
 
+physics::ShapeDef materialOf(const Collider2D& c, physics::ShapeDef def);
+
 void addCollider(physics::World2D& world, physics::BodyId body, const Collider2D& c, vec2 scale, physics::ShapeDef def) {
-    def.density = c.density;
-    def.friction = c.friction;
-    def.restitution = c.restitution;
-    def.sensor = c.sensor;
+    def = materialOf(c, def);
     const vec2 offset{c.offset.x * scale.x, c.offset.y * scale.y};
     switch (c.shape) {
     case ColliderShape2D::Box:
@@ -44,6 +43,39 @@ void addCollider(physics::World2D& world, physics::BodyId body, const Collider2D
 }
 
 bool finite(vec2 v) { return std::isfinite(v.x) && std::isfinite(v.y); }
+
+physics::BodyDef bodyDef(const RigidBody2D& rb) {
+    physics::BodyDef def;
+    def.type = rb.type;
+    def.gravityScale = rb.gravityScale;
+    def.linearDamping = rb.linearDamping;
+    def.fixedRotation = rb.fixedRotation;
+    return def;
+}
+
+physics::ShapeDef materialOf(const Collider2D& c, physics::ShapeDef def) {
+    def.density = c.density;
+    def.friction = c.friction;
+    def.restitution = c.restitution;
+    def.sensor = c.sensor;
+    return def;
+}
+
+bool sameBody(const RigidBody2D& a, const RigidBody2D& b) {
+    return a.type == b.type && a.gravityScale == b.gravityScale && a.linearDamping == b.linearDamping &&
+           a.fixedRotation == b.fixedRotation;
+}
+bool sameGeometry(const Collider2D& a, const Collider2D& b) {
+    return a.shape == b.shape && a.size == b.size && a.radius == b.radius && a.offset == b.offset && a.sensor == b.sensor;
+}
+bool sameMaterial(const Collider2D& a, const Collider2D& b) {
+    return a.friction == b.friction && a.restitution == b.restitution && a.density == b.density;
+}
+bool near(float a, float b) {
+    if (!std::isfinite(a) || !std::isfinite(b)) return a == b || (std::isnan(a) && std::isnan(b)); // no change
+    return std::abs(a - b) <= 1e-5f * std::max(1.0f, std::abs(a));
+}
+bool near(vec2 a, vec2 b) { return near(a.x, b.x) && near(a.y, b.y); }
 
 // What's wrong with a collider's size, or null. The physics world clamps it to something tiny; this names it.
 const char* sizeProblem(const Collider2D& c, vec2 scale) {
@@ -95,6 +127,8 @@ void PhysicsSystem2D::addEntity(Scene& scene, EntityId id) {
         if (collider || rb || tilemap)
             log::warn("Physics: '{}' has a position, rotation or scale that isn't a number, so it gets no physics",
                       scene.name(id));
+        m_built[id] = describe(scene, id); // as it is, so the warning isn't repeated every frame
+        m_built[id].skipped = true;
         return;
     }
     const u64 user = id.bits(); // never 0: generations start at 1
@@ -108,18 +142,10 @@ void PhysicsSystem2D::addEntity(Scene& scene, EntityId id) {
         if (const char* problem = sizeProblem(*collider, scale))
             log::warn("Physics: '{}': {}", scene.name(id), problem);
     if (hasCollider || hasBody) {
-        physics::BodyDef def;
+        physics::BodyDef def = hasBody ? bodyDef(*rb) : physics::BodyDef{.type = physics::BodyType::Static};
         def.position = pos;
         def.angle = angle;
         def.userData = user;
-        if (hasBody) {
-            def.type = rb->type;
-            def.gravityScale = rb->gravityScale;
-            def.linearDamping = rb->linearDamping;
-            def.fixedRotation = rb->fixedRotation;
-        } else {
-            def.type = physics::BodyType::Static;
-        }
         const physics::BodyId body = m_world->createBody(def);
         if (hasCollider) addCollider(*m_world, body, *collider, scale, layerDef);
         if (hasBody) rb->body = body;
@@ -143,10 +169,97 @@ void PhysicsSystem2D::addEntity(Scene& scene, EntityId id) {
         }
     }
     if (list.empty()) m_bodies.erase(id);
+    m_built[id] = describe(scene, id);
+}
+
+PhysicsSystem2D::Built PhysicsSystem2D::describe(const Scene& scene, EntityId id) const {
+    Built b;
+    const Collider2D* collider = scene.get<Collider2D>(id);
+    const RigidBody2D* rb = scene.get<RigidBody2D>(id);
+    b.hasCollider = collider && collider->enabled;
+    b.hasBody = rb && rb->enabled;
+    if (b.hasCollider) b.collider = *collider;
+    if (b.hasBody) b.body = *rb;
+    b.layer = scene.info(id).layer;
+    const mat4 w = scene.worldMatrix(id);
+    b.scale = {length(w.cols[0].xyz()), length(w.cols[1].xyz())};
+    b.position = {w.cols[3].x, w.cols[3].y};
+    b.angle = std::atan2(w.cols[0].y, w.cols[0].x);
+    return b;
+}
+
+void PhysicsSystem2D::rememberPose(const Scene& scene, EntityId id) {
+    const auto it = m_built.find(id);
+    if (it == m_built.end()) return;
+    const mat4 w = scene.worldMatrix(id);
+    it->second.position = {w.cols[3].x, w.cols[3].y};
+    it->second.angle = std::atan2(w.cols[0].y, w.cols[0].x);
+}
+
+void PhysicsSystem2D::syncChanges(Scene& scene) {
+    std::vector<EntityId> ids;
+    ids.reserve(m_built.size());
+    for (const auto& [id, built] : m_built) ids.push_back(id);
+    scene.world().view<Collider2D>().each([&](EntityId id, Collider2D&) { ids.push_back(id); });
+    scene.world().view<RigidBody2D>().each([&](EntityId id, RigidBody2D&) { ids.push_back(id); });
+    // A fixed order: Box2D reuses ids, so runs stay repeatable.
+    std::sort(ids.begin(), ids.end(), [](EntityId a, EntityId b) { return a.bits() < b.bits(); });
+    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+
+    for (const EntityId id : ids) {
+        if (!m_added.contains(id) || !scene.exists(id)) continue; // new or gone: syncActive's job
+        const Built now = describe(scene, id);
+        const auto it = m_built.find(id);
+        const Built was = it != m_built.end() ? it->second : Built{};
+
+        // A body or collider added, removed, switched on or off: build again, keeping the velocity.
+        const bool fixed = was.skipped && finite(now.position) && finite(now.scale) && std::isfinite(now.angle);
+        if (fixed || now.hasBody != was.hasBody || now.hasCollider != was.hasCollider || !near(now.scale, was.scale) ||
+            (now.hasCollider && !sameGeometry(now.collider, was.collider))) {
+            const physics::BodyId old = bodyOf(id);
+            const bool keep = was.hasBody && now.hasBody && m_world->isValid(old);
+            const vec2 velocity = keep ? m_world->velocity(old) : vec2{};
+            if (keep && now.hasCollider && was.hasCollider && now.collider.sensor == was.collider.sensor &&
+                near(now.scale, was.scale) && now.collider.shape == was.collider.shape) {
+                // Only the size or offset: new shapes on the same body (it keeps its pose and velocity).
+                m_world->clearShapes(old);
+                addCollider(*m_world, old, now.collider, now.scale, layerShape(m_settings.layers, now.layer));
+                m_built[id] = now;
+            } else {
+                removeEntity(scene, id);
+                addEntity(scene, id);
+                if (keep && m_world->isValid(bodyOf(id))) m_world->setVelocity(bodyOf(id), velocity);
+            }
+            continue;
+        }
+        Built& built = m_built[id];
+        const auto bodies = m_bodies.find(id);
+        if (bodies != m_bodies.end()) {
+            if (now.hasBody && !sameBody(now.body, was.body)) m_world->setBodySettings(bodies->second.front(), bodyDef(now.body));
+            if (now.layer != was.layer || (now.hasCollider && !sameMaterial(now.collider, was.collider))) {
+                const physics::ShapeDef layer = layerShape(m_settings.layers, now.layer);
+                for (usize i = 0; i < bodies->second.size(); ++i) {
+                    // The first body has the collider; the rest (tile layers) keep the default material.
+                    const bool collider = i == 0 && now.hasCollider;
+                    m_world->setShapeSettings(bodies->second[i], collider ? materialOf(now.collider, layer) : layer);
+                }
+            }
+            // Moved by something other than physics (the Inspector, a gizmo, undo, a moving parent).
+            if (!near(now.position, was.position) || !near(now.angle, was.angle)) syncTransform(scene, id);
+        }
+        const vec2 position = built.position;
+        const float angle = built.angle;
+        built = now;
+        if (bodies == m_bodies.end()) { // no bodies (a tilemap without collision layers): nothing to move
+            built.position = position;
+            built.angle = angle;
+        }
+    }
 }
 
 void PhysicsSystem2D::removeEntity(Scene& scene, EntityId id) {
     m_added.erase(id);
+    m_built.erase(id);
     const auto it = m_bodies.find(id);
     if (!m_world || it == m_bodies.end()) return;
     for (physics::BodyId b : it->second) m_world->destroyBody(b);
@@ -160,6 +273,7 @@ void PhysicsSystem2D::syncTransform(const Scene& scene, EntityId id) {
     const mat4 w = scene.worldMatrix(id);
     for (physics::BodyId b : it->second)
         m_world->setTransform(b, {w.cols[3].x, w.cols[3].y}, std::atan2(w.cols[0].y, w.cols[0].x));
+    rememberPose(scene, id);
 }
 
 void PhysicsSystem2D::syncActive(Scene& scene) {
@@ -182,10 +296,12 @@ void PhysicsSystem2D::syncActive(Scene& scene) {
     std::sort(fresh.begin(), fresh.end(), byId);
     fresh.erase(std::unique(fresh.begin(), fresh.end()), fresh.end());
     for (const EntityId id : fresh) addEntity(scene, id);
+    syncChanges(scene);
 }
 
 void PhysicsSystem2D::stop(Scene& scene) {
     m_added.clear();
+    m_built.clear();
     m_bodies.clear();
     if (!m_world) return;
     scene.world().view<RigidBody2D>().each([](RigidBody2D& rb) { rb.body = {}; });
@@ -206,6 +322,7 @@ void PhysicsSystem2D::writePoses(Scene& scene) {
         const RigidBody2D* rb = scene.get<RigidBody2D>(id);
         if (!rb || !m_world->isValid(rb->body) || rb->type == physics::BodyType::Static) continue;
         scene.setWorldPose2D(id, m_world->position(rb->body), m_world->angle(rb->body));
+        rememberPose(scene, id);
     }
 }
 

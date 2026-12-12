@@ -70,6 +70,10 @@ bool accepts(const QueryFilter& f, b2ShapeId shape) {
     return f.ignore == 0 || bodyUser(shape) != f.ignore;
 }
 
+b2BodyType bodyType(BodyType t) {
+    return t == BodyType::Static ? b2_staticBody : t == BodyType::Kinematic ? b2_kinematicBody : b2_dynamicBody;
+}
+
 b2ShapeDef shapeDef(const ShapeDef& d) {
     b2ShapeDef s = b2DefaultShapeDef();
     s.density = atLeastZero(d.density);
@@ -111,7 +115,7 @@ World2D::~World2D() { b2DestroyWorld(m->world); }
 
 BodyId World2D::createBody(const BodyDef& d) {
     b2BodyDef def = b2DefaultBodyDef();
-    def.type = d.type == BodyType::Static ? b2_staticBody : d.type == BodyType::Kinematic ? b2_kinematicBody : b2_dynamicBody;
+    def.type = bodyType(d.type);
     def.position = b2ToPos(v2(finiteOr(d.position)));
     def.rotation = b2MakeRot(finiteOr(d.angle, 0.0f));
     def.linearVelocity = v2(finiteOr(d.velocity));
@@ -146,6 +150,44 @@ void World2D::addCapsule(BodyId body, math::vec2 a, math::vec2 b, float radius, 
     const b2ShapeDef s = shapeDef(def);
     const b2Capsule capsule{v2(finiteOr(a)), v2(finiteOr(b)), sized(radius)};
     b2CreateCapsuleShape(unpack(body), &s, &capsule);
+}
+
+namespace {
+std::vector<b2ShapeId> shapesOf(b2BodyId body) {
+    std::vector<b2ShapeId> shapes(static_cast<usize>(b2Body_GetShapeCount(body)));
+    if (!shapes.empty()) b2Body_GetShapes(body, shapes.data(), static_cast<int>(shapes.size()));
+    return shapes;
+}
+} // namespace
+
+void World2D::setBodySettings(BodyId body, const BodyDef& d) {
+    if (!isValid(body)) return;
+    const b2BodyId b = unpack(body);
+    if (b2Body_GetType(b) != bodyType(d.type)) b2Body_SetType(b, bodyType(d.type));
+    b2Body_SetGravityScale(b, finiteOr(d.gravityScale, 1.0f));
+    b2Body_SetLinearDamping(b, atLeastZero(d.linearDamping));
+    b2MotionLocks locks = b2Body_GetMotionLocks(b);
+    locks.angularZ = d.fixedRotation;
+    b2Body_SetMotionLocks(b, locks);
+    b2Body_SetBullet(b, d.bullet);
+    if (d.type != BodyType::Static) b2Body_SetAwake(b, true);
+}
+
+void World2D::setShapeSettings(BodyId body, const ShapeDef& d) {
+    if (!isValid(body)) return;
+    const b2ShapeDef s = shapeDef(d);
+    for (const b2ShapeId shape : shapesOf(unpack(body))) {
+        b2Shape_SetDensity(shape, s.density, true);
+        b2Shape_SetFriction(shape, s.material.friction);
+        b2Shape_SetRestitution(shape, s.material.restitution);
+        b2Shape_SetFilter(shape, s.filter);
+    }
+    if (b2Body_GetType(unpack(body)) != b2_staticBody) b2Body_SetAwake(unpack(body), true);
+}
+
+void World2D::clearShapes(BodyId body) {
+    if (!isValid(body)) return;
+    for (const b2ShapeId shape : shapesOf(unpack(body))) b2DestroyShape(shape, true);
 }
 
 void World2D::stepOnce() {
@@ -202,7 +244,11 @@ void World2D::applyImpulse(BodyId body, math::vec2 impulse) {
     if (finite(impulse)) b2Body_ApplyLinearImpulseToCenter(unpack(body), v2(impulse), true);
 }
 void World2D::setTransform(BodyId body, math::vec2 position, float angle) {
-    if (finite(position) && finite(angle)) b2Body_SetTransform(unpack(body), b2ToPos(v2(position)), b2MakeRot(angle));
+    if (!finite(position) || !finite(angle)) return;
+    const b2BodyId b = unpack(body);
+    b2Body_SetTransform(b, b2ToPos(v2(position)), b2MakeRot(angle));
+    // A body moved while asleep would otherwise stay where it's put, in the air (F5).
+    if (b2Body_GetType(b) != b2_staticBody) b2Body_SetAwake(b, true);
 }
 BodyType World2D::type(BodyId body) const {
     switch (b2Body_GetType(unpack(body))) {

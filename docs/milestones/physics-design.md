@@ -2,7 +2,7 @@
 
 > **Status:** approved (D-129): rays skip triggers by default, interpolation is on by default, one-way platforms
 > are in this phase (step 4.5), joints and polygon colliders later. Step 4.1 is done (D-130): F1, F2 and F10
-> are fixed and tested.
+> are fixed and tested. Step 4.2 is done (D-131): F3, F4 and F5.
 
 ## What breaking it showed (at `41047d8`, macOS, Box2D v3.2.0)
 

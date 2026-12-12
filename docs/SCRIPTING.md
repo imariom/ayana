@@ -218,9 +218,10 @@ self:remove("Rotator")                      -- true if there was one
 
 A component value is a live reference: it reads and writes the component each time, and raises an error
 once the component or its entity is gone. Adding or removing a component during Play rebuilds the object's
-physics bodies. Type names: `Transform`, `SpriteRenderer`, `MeshRenderer`, `Tilemap`, `Light`,
-`CameraComponent`, `RigidBody2D`, `Collider2D`, `AudioSource`, `Rotator`, `EntityInfo`,
-`Light2D`, `ParticleEmitter2D`.
+physics bodies, and changes to `RigidBody2D` and `Collider2D` fields and to `EntityInfo.layer` take effect from
+the next frame, keeping the object's speed (D-131): `self.RigidBody2D.gravityScale = 0` makes it float.
+Type names: `Transform`, `SpriteRenderer`, `MeshRenderer`, `Tilemap`, `Light`, `CameraComponent`, `RigidBody2D`,
+`Collider2D`, `AudioSource`, `Rotator`, `EntityInfo`, `Light2D`, `ParticleEmitter2D`.
 (Transform and EntityInfo can't be removed.) Scripts aren't components: finding, adding and removing them from
 code has [its own functions](#scripts-finding-each-other). `LuaScript`, `CSharpScript` and `NativeScript` are
 gone (D-096).
