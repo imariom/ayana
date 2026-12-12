@@ -288,7 +288,7 @@ scene::EntityId SceneViewPanel::pick(EditorContext& ctx, ImVec2 min, ImVec2 max,
 
 void SceneViewPanel::handlePicking(EditorContext& ctx, ImVec2 min, ImVec2 max, bool gizmoHot) {
     const bool flat = ctx.is2D();
-    if (flat && ctx.tileTool != kTileSelect) {
+    if (flat && ctx.tileTool != kTileSelect && ctx.tileTool != kEditCollider) {
         m_freeDrag = false;
         return;
     }
@@ -310,7 +310,7 @@ void SceneViewPanel::handlePicking(EditorContext& ctx, ImVec2 min, ImVec2 max, b
         // 2D: dragging the picked object moves it (tilemaps stay put: they are usually the level).
         if (const scene::EntityId e = ctx.scene->exists(ctx.selected) ? ctx.selected : scene::kNoEntity; flat && e && !ctx.scene->has<scene::Tilemap>(e)) {
             const mat4 w = ctx.scene->worldMatrix(e);
-            m_freeDrag = !modifier;
+            m_freeDrag = !modifier && ctx.tileTool != kEditCollider; // Edit Collider: clicking only selects
             m_freeOffset = mouseWorld2D(ctx, v, mouse) - vec2{w.cols[3].x, w.cols[3].y};
             m_startWorld = w.cols[3].xyz();
             captureGroup(ctx);

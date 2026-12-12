@@ -218,9 +218,10 @@ self:remove("Rotator")                      -- true if there was one
 
 A component value is a live reference: it reads and writes the component each time, and raises an error
 once the component or its entity is gone. Adding or removing a component during Play rebuilds the object's
-physics bodies. Type names: `Transform`, `SpriteRenderer`, `MeshRenderer`, `Tilemap`, `Light`,
-`CameraComponent`, `RigidBody2D`, `Collider2D`, `AudioSource`, `Rotator`, `EntityInfo`,
-`Light2D`, `ParticleEmitter2D`.
+physics bodies, and changes to `RigidBody2D` and `Collider2D` fields and to `EntityInfo.layer` take effect from
+the next frame, keeping the object's speed (D-131): `self.RigidBody2D.gravityScale = 0` makes it float.
+Type names: `Transform`, `SpriteRenderer`, `MeshRenderer`, `Tilemap`, `Light`, `CameraComponent`, `RigidBody2D`,
+`Collider2D`, `AudioSource`, `Rotator`, `EntityInfo`, `Light2D`, `ParticleEmitter2D`.
 (Transform and EntityInfo can't be removed.) Scripts aren't components: finding, adding and removing them from
 code has [its own functions](#scripts-finding-each-other). `LuaScript`, `CSharpScript` and `NativeScript` are
 gone (D-096).
@@ -298,7 +299,35 @@ end
 * `scene.find_tag(tag)` / `scene.find_all(tag)`: the first object / an array of the active objects with a tag.
 * `scene.spawn(template, position?)`: copies an object (with its children, components and scripts) next to the
   template and returns it. The copy is made active, so templates can be kept inactive.
-* `physics.raycast(from, to)`: nil or `{ entity, point, normal, fraction }`. A ray ignores the shape it starts in.
+* `physics.raycast(from, to, ignore?, layers?, triggers?)`: nil or `{ entity, point, normal, fraction }` for the
+  first collider on the way. A ray ignores the shape it starts in. **Triggers are skipped** unless `triggers` is
+  true (D-129), so a ground check doesn't count a coin. `ignore` skips one object, usually `self`.
+* `physics.overlap_circle(center, radius, ignore?, layers?, triggers?)` and
+  `physics.overlap_box(center, size, angle?, ignore?, layers?, triggers?)`: an array of the objects whose
+  colliders are inside, nearest first: "what's in reach of this sword swing?" `size` is a vector (width,
+  height), `angle` is in degrees.
+* `layers` (all of them by default) picks the collision layers a query looks at, whatever those layers collide
+  with: `physics.layer("Ground")` for one, added together for several:
+  `physics.raycast(a, b, self, physics.layer("Ground") + physics.layer("Platforms"))`.
+* `physics.gravity()` and `physics.set_gravity(v)`: gravity in world units per second squared, (0, -20) unless
+  **File > Project Settings > Physics** says otherwise (D-132). A change lasts until Play stops or the game
+  restarts, and wakes resting objects so they feel it.
+* **Smooth motion (D-133):** a moving Rigidbody 2D is drawn between its last two physics steps, so it glides on
+  120 and 144 Hz screens. `position` in `on_update` and `on_late_update` reads that drawn place, at most 1/60 s
+  behind the body; `on_fixed_update`, rays and collisions use the body itself. Turn **Interpolate** off on a body
+  that must sit exactly on step positions.
+* **Moving platforms (D-134):** a **Kinematic** Rigidbody 2D moved by setting `position` (or `rotation`) glides
+  there over the next physics step, so whatever stands on it rides along. A jump of more than 5 units in one frame
+  is a teleport. Setting `velocity` works too. Its `velocity` reads how fast it is going (D-136). A controller
+  that sets its own `velocity` every frame, like the Sandbox's `player.lua`, cancels what friction would pass on,
+  so it adds the velocity of what it stands on:
+  ```lua
+  local hit = physics.raycast(feet, feet - vec(0, 0.25, 0), self)
+  local carried = hit and hit.entity.velocity.x or 0
+  self.velocity = vec(move * speed + carried, self.velocity.y, 0)
+  ```
+* **One Way** on a Collider 2D makes a platform you jump up through and land on; it turns with its object.
+  **Continuous** on a Rigidbody 2D keeps small fast objects (arrows, bullets) from passing through moving ones.
 * `game.view_size()`: the game camera's visible area in world units (vector width, height); use it to pin
   HUD objects to the screen edges. `game.state`: a table every script shares (score, flags).
   `game.restart()`: reloads the scene as it was when Play started (the player: the start scene).
@@ -312,7 +341,7 @@ end
 * **A script error** is reported once with its file and line, and that script pauses (Lua: until its file
   changes; C#: until the scripts are rebuilt). The game carries on.
 * **Values that aren't finite numbers** (NaN or infinity, usually from a division by zero) are refused by
-  `position`, `local_position`, `rotation`, `scale`, `velocity`, `apply_impulse`, `physics.raycast` and
+  `position`, `local_position`, `rotation`, `scale`, `velocity`, `apply_impulse`, the `physics` queries and
   `scene.spawn`, as a script error.
 * **Colliders with no size** (scale 0, a zero or negative size or radius) and values that aren't numbers never
   stop the game: physics clamps or skips them and names the object in a warning.
@@ -384,8 +413,8 @@ follow something with a script, and parent HUD sprites to the camera so they mov
 
 | Script | On | Does |
 |---|---|---|
-| `player.lua` | Player | run / jump (ground check with two raycasts), animation, stomp enemies from above, respawn when hurt or falling |
-| `camera.lua` | Game Camera | smooth follow, clamped to the level, in `on_late_update` (after the player has moved) |
+| `player.lua` | Player | run / jump (ground check with two raycasts that skip itself and triggers), rides moving platforms, animation, stomp enemies from above, respawn when hurt or falling |
+| `camera.lua` | Game Camera | smooth follow, clamped to the level (its edges are properties), in `on_late_update` (after the player has moved) |
 | `hud.lua` | HUD (child of the camera) | pins itself to the top-left with `game.view_size()`, shows `game.state.score` with sprite digits |
 | `coin.lua` | each Coin (trigger) | bobs; +1 score, sound, destroy |
 | `slime.lua` | each Slime (tag Enemy) | patrols around its start |
@@ -394,6 +423,18 @@ follow something with a script, and parent HUD sprites to the camera so they mov
 They share the score through `game.state`. The [C# version](../samples/PlatformerCS) keeps it in the HUD's
 script, which the others find with `GetScript`. For a larger C# example, see
 [Emberwood](samples/emberwood.md).
+
+## Example: the physics demonstration
+
+`samples/Sandbox/Assets/Scenes/Physics.scene` (open it from the Assets panel, or `ayana-player --scene
+Scenes/Physics.scene`) walks through what 2D physics does, left to right:
+
+| Station | Shows | Scripts |
+|---|---|---|
+| Coins at foot height under a plank | the ground check skips triggers, so running over coins never counts as standing; the plank is **One Way**: jump up through it, land on it | `player.lua`, `coin.lua` |
+| A platform over a pit | a **Kinematic** body moved by `position` glides and carries the player, who adds its velocity | `mover.lua` (`offset`, `period`) |
+| A blue zone with a tall ledge | `physics.set_gravity` while the player is inside a trigger: the ledge is only reachable in low gravity | `gravity_zone.lua` (`gravity`) |
+| A fast ball and a thin moving wall | **Continuous**: at 40 units a second the ball bounces off the wall instead of passing through it between steps | `launcher.lua` (`speed`, `every`), `mover.lua` |
 
 # Creating scripts
 

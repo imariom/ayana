@@ -246,6 +246,22 @@ TEST_CASE("projects: settings round trip, template copy, version compare") {
     REQUIRE(r);
     CHECK(r->targets == std::vector<std::string>{"macOS", "Linux"});
 
+    // Gravity (D-132): the default isn't written; another value survives a save; nonsense falls back.
+    CHECK(r->gravity == ayana::math::vec2{0.0f, -20.0f});
+    {
+        std::ifstream in(dir.path / "Game/project.ayana");
+        const std::string text((std::istreambuf_iterator<char>(in)), {});
+        CHECK(text.find("gravity") == std::string::npos);
+    }
+    Project g = *r;
+    g.gravity = {1.5f, -9.81f};
+    REQUIRE(saveProject(g));
+    CHECK(openProject(dir.path / "Game")->gravity == ayana::math::vec2{1.5f, -9.81f});
+    writeFile(dir.path / "Odd/project.ayana", "name = Odd\ngravity = down\n");
+    writeFile(dir.path / "Odd/Assets/.keep", "");
+    CHECK(openProject(dir.path / "Odd")->gravity == ayana::math::vec2{0.0f, -20.0f});
+    REQUIRE(saveProject(*r));
+
     // Collision layers (D-041): names and a symmetric matrix survive a save.
     Project l = *r;
     CHECK(l.layerNames[0] == "Default");

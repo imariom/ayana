@@ -104,6 +104,10 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-ui-designer") o.debugUiDesigner = true;
         else if (a == "--debug-ui-inspector") o.debugUiInspector = next();
         else if (a == "--debug-lighting") o.debugLighting = o.start2D = true;
+        else if (a == "--debug-colliders") {
+            o.debugColliders = o.start2D = true;
+            if (i + 1 < argc && std::string_view(argv[i + 1]) == "game") o.debugCollidersGame = (++i, true);
+        }
         else if (a == "--debug-assist") o.debugAssist = true;
         else if (a == "--debug-recovery") o.debugRecovery = next();
         else if (a == "--debug-hotreload") o.debugHotReload = true;
@@ -307,6 +311,7 @@ bool EditorApp::init() {
             *m_project = std::move(*p);
             m_ctx.projectName = m_project->name;
             updateWindowTitle();
+            if (m_ctx.playing) m_physics.setGravity(m_project->gravity);
         }
     };
     m_reloadSubscription = m_bus.subscribe<ScriptReloadEvent>([this](const ScriptReloadEvent& e) {
@@ -435,7 +440,8 @@ int EditorApp::run() {
         prefabFor("Scripts/slime.lua", "Prefabs/Slime.prefab");
         m_assets.refresh(); // .meta files for the new prefabs
         for (const auto& [file, sc] : {std::pair{"Scenes/Main.scene", platformer},
-                                       std::pair{"Scenes/Showcase3D.scene", scene::makeShowcase3D()}}) {
+                                       std::pair{"Scenes/Showcase3D.scene", scene::makeShowcase3D()},
+                                       std::pair{"Scenes/Physics.scene", scene::makePhysicsDemo()}}) {
             std::string error;
             if (scene::saveSceneFile(sc, m_assets.absolutePath(file), &error, &m_assets, &m_prefabs)) log::info("Wrote {}", file);
             else {
@@ -685,6 +691,7 @@ void EditorApp::loadSettings() {
     m_ctx.snapRotateEnabled = m_prefs.snapRotateEnabled;
     m_ctx.snapScaleEnabled = m_prefs.snapScaleEnabled;
     m_ctx.showColliders = m_prefs.showColliders;
+    m_ctx.showGameColliders = m_prefs.showGameColliders;
     m_ctx.showStats = m_prefs.showStats;
     m_ctx.sceneLighting2D = m_prefs.sceneLighting2D;
     m_ctx.showCellCoords = m_prefs.showCellCoords;
@@ -702,6 +709,7 @@ void EditorApp::saveSettings() const {
     p.snapRotateEnabled = m_ctx.snapRotateEnabled;
     p.snapScaleEnabled = m_ctx.snapScaleEnabled;
     p.showColliders = m_ctx.showColliders;
+    p.showGameColliders = m_ctx.showGameColliders;
     p.showStats = m_ctx.showStats;
     p.sceneLighting2D = m_ctx.sceneLighting2D;
     p.showCellCoords = m_ctx.showCellCoords;
@@ -867,6 +875,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugUiDesigner) debugUiDesigner(m_timer.frameIndex());
     if (!m_options.debugUiInspector.empty()) debugUiInspector(m_timer.frameIndex());
     if (m_options.debugLighting) debugLighting(m_timer.frameIndex());
+    if (m_options.debugColliders) debugColliders(m_timer.frameIndex());
     if (m_options.debugAssist) debugAssist(m_timer.frameIndex());
     if (!m_options.debugRecovery.empty()) debugRecovery(m_timer.frameIndex());
     m_ctx.reduceMotion = m_prefs.reduceMotion;
@@ -1123,7 +1132,7 @@ void EditorApp::play(bool runScripts) {
     m_sceneBeforePlay = m_scene; // the scene is plain data: a copy is the snapshot
     m_scene.resetParticles();    // the edit-mode preview doesn't carry into the game
     m_ctx.liveEdits.clear();
-    m_physics.start(m_scene, {0.0f, -20.0f}, m_project ? m_project->layerMasks : physics::allLayersCollide());
+    m_physics.start(m_scene, m_project ? scene::PhysicsSettings2D::from(*m_project) : scene::PhysicsSettings2D{});
     m_ctx.simulating = !runScripts;
     // Show the game: bring the Game tab forward (Stop brings the Scene tab back).
     if (m_gamePanel && m_gamePanel->open && !m_options.debugPlay && !m_options.debugEdit) {

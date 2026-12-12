@@ -13,5 +13,8 @@ Scene makeShowcase3D();
 // The 2D platformer: a 64-tile level with pits, platforms, coins, slimes, a
 // goal door, a following game camera with a score HUD, and music.
 Scene makePlatformer();
+// The physics demonstration (polish 4.7): coins on the ground that the ground check ignores, a one-way platform,
+// a moving platform over a pit, a low-gravity zone, and a fast ball against a thin moving wall.
+Scene makePhysicsDemo();
 
 } // namespace ayana::scene

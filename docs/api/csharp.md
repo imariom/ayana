@@ -150,7 +150,12 @@ Each component is a property of the same name, `null` when the object has none:
 
 | Method | Returns | Description |
 |---|---|---|
-| `Raycast(Vector3 from, Vector3 to)` | `RaycastHit?` | The first collider on the segment from `from` to `to` (2D), or nothing. |
+| `Gravity()` | `Vector3` | The gravity of 2D physics in world units per second squared, (0, -20, 0) unless Project Settings says otherwise. |
+| `Layer(string name)` | `int` | The `layers` value of the raycast and overlap queries for one collision layer, by its name in Project Settings. Add them together for several. An error if there's no layer by that name. |
+| `OverlapBox(Vector3 center, Vector2 size, float angle = 0f, Entity? ignore = null, int layers = -1, bool triggers = false)` | `Entity[]` | The objects with a collider inside the box (`size` wide and high, turned by `angle` degrees), nearest first. `ignore`, `layers` and `triggers` work as in raycast. |
+| `OverlapCircle(Vector3 center, float radius, Entity? ignore = null, int layers = -1, bool triggers = false)` | `Entity[]` | The objects with a collider inside the circle, nearest first. `ignore`, `layers` and `triggers` work as in raycast. |
+| `Raycast(Vector3 from, Vector3 to, Entity? ignore = null, int layers = -1, bool triggers = false)` | `RaycastHit?` | The first collider on the segment from `from` to `to` (2D), or nothing. `ignore`: an object to skip, usually your own. `layers`: which layers to look at (from layer("Ground"), added together; all by default). Triggers are skipped unless `triggers` is true. |
+| `SetGravity(Vector3 gravity)` | `void` | Changes gravity until Play stops (or the game restarts): a gravity switch, a level underwater. |
 
 ## Scene
 
@@ -232,6 +237,7 @@ A game camera. Perspective cameras use the entity's transform; 2D cameras look d
 | `Restitution` | `float` | get, set |  |
 | `Density` | `float` | get, set |  |
 | `Sensor` | `bool` | get, set |  |
+| `OneWay` | `bool` | get, set | D-134 |
 
 ### EntityInfo
 
@@ -322,6 +328,8 @@ CPU particles in the 2D view (D-088): flames, sparks, smoke, fireflies. Visual o
 | `GravityScale` | `float` | get, set |  |
 | `LinearDamping` | `float` | get, set |  |
 | `FixedRotation` | `bool` | get, set |  |
+| `Continuous` | `bool` | get, set | D-134 |
+| `Interpolate` | `bool` | get, set | D-133 |
 
 ### Rotator
 

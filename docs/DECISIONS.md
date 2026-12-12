@@ -2579,3 +2579,179 @@ editor limits what they cost.
 * **Revealing the selection:** when the selection changes, the Hierarchy and UI Elements panels expand the new
   selection's parents and scroll its row into view. This happens once per change, so collapsing a parent
   afterwards sticks.
+
+## D-129 The physics phase's scope and defaults (2026-12-12)
+
+* **Findings and design:** [milestones/physics-design.md](milestones/physics-design.md). The owner approved it
+  with the three recommendations below.
+* **Rays and overlap checks skip triggers by default.** Rays are used for ground checks, line of sight and aiming,
+  where a coin or a zone isn't solid (Unity's default too). A script that wants triggers asks for them. This fixes
+  the mid-air jump in both sample platformers without changing their scripts.
+* **Interpolation is on by default.** Physics steps at 60 Hz. On 120 and 144 Hz screens, objects drawn at each
+  step's pose stutter. Drawn poses are blended between the last two steps. Scripts reading `position` see the
+  drawn value, at most one step behind; rays, overlaps and collisions use the body. A per-body switch turns it off
+  for pixel-exact sprites.
+* **One-way platforms are in this phase; joints and polygon colliders are not.** One-way platforms are a
+  platformer staple and small (a switch on Collider 2D). Joints and polygon colliders each need their own Scene
+  view editing tools to be usable. They are listed under "Not in this milestone" in the polish plan.
+
+## D-130 Rays and overlap checks that do what they say (2026-12-12, polish 4.1)
+
+* **Findings F1, F2 and F10** in [milestones/physics-design.md](milestones/physics-design.md).
+* **Flat parameters, not an options table.** `physics.raycast(from, to, ignore?, layers?, triggers?)`, and
+  the same three last parameters on `physics.overlap_circle` and `physics.overlap_box`. The binding generator
+  can't pass structs as parameters yet. Flat parameters bind to Lua, C# (named arguments:
+  `Physics.Raycast(a, b, ignore: Entity)`) and C++ with nothing new, and the old `raycast(from, to)` calls still
+  work.
+* **`layers` is a bit mask**, as in Unity, built with `physics.layer("Ground")` from the project's layer names and
+  added together. -1 (the default) is every layer. A query sees a shape by its layer alone, whatever that layer
+  collides with: queries use a category bit (63) that no shape has and every shape accepts, so contacts don't
+  change.
+* **Triggers are skipped by default** (D-129), and a ray still skips the shape it starts in, as before.
+* **Overlap results are sorted nearest first** by the objects' positions, with ties broken by id, so they're the
+  same on every run (headless playtests are deterministic, D-055). Each object appears once, even with several
+  bodies (tilemaps).
+
+## D-131 Physics follows changes made during Play (2026-12-12, polish 4.2)
+
+* **Findings F3, F4 and F5** in [milestones/physics-design.md](milestones/physics-design.md).
+* **Compare, don't notify.** Once a frame, before stepping (`PhysicsSystem2D::syncActive`), each object's
+  Rigidbody 2D, Collider 2D, layer, world scale and pose are compared with what its bodies were built from. That
+  catches every writer (the Inspector, scripts writing component fields, undo, gizmos, a moving parent) without
+  each one having to say so. Emberwood has 59 bodies, so the cost is a few dozen small comparisons a frame.
+* **The least change that does it:**
+  * body type, gravity scale, damping and fixed rotation, friction, bounciness, density and layer are changed
+    **in place**, so contacts carry on and scripts get no stray collision events;
+  * a new size or offset gives the same body new shapes, keeping its pose and velocity;
+  * adding or removing a body or collider, switching one on or off, a new scale, shape or trigger flag rebuilds
+    the object's bodies and keeps its velocity.
+* **Poses:** an object moved by anything but physics has its bodies moved to match, including static colliders
+  (a wall dragged during Play) and colliders under a moving parent. Physics remembers the poses it writes, so its
+  own moves don't count.
+* **Moving a body wakes it** (F5). Box2D doesn't wake a teleported body, so a respawned player who had stood still
+  stayed in the air.
+
+## D-132 Gravity is a project setting (2026-12-12, polish 4.3)
+
+* **Finding F9** in [milestones/physics-design.md](milestones/physics-design.md): gravity was (0, -20) in the code,
+  in four places.
+* **Saved in project.ayana** as `gravity = x y`, written only when it isn't the default, so existing projects and
+  their files don't change. A value that isn't two numbers logs a warning and falls back to (0, -20).
+* **One settings struct:** `scene::PhysicsSettings2D::from(project)` gives the editor, the player and the headless
+  player the same gravity, collision layers and layer names, so they can't drift apart again.
+* **Project Settings > Physics** has X and Y fields and a Default button. Like every project setting, a change is
+  one undo step (D-052). During Play it applies at once, and so does undoing it.
+* **Scripts:** `physics.gravity()` and `physics.set_gravity(v)`, as functions because the binding generator's
+  properties belong to entities. A change lasts until Play stops or the game restarts. Changing gravity wakes every
+  body, or resting ones wouldn't feel it.
+
+## D-133 Interpolation: smooth motion between physics steps (2026-12-12, polish 4.4)
+
+* **Finding F8** in [milestones/physics-design.md](milestones/physics-design.md); on by default (D-129).
+* **How:** before each step, every moving body's pose is kept. After the frame's steps, its object is drawn at the
+  blend of that pose and the body's, by how far time is into the next step (`World2D::stepFraction`). The
+  shortest way round for rotation. At 120, 144 and 240 Hz every frame now moves by the same amount; before, most
+  frames didn't move at all.
+* **What reads what:** fixed updates and the physics steps start from the bodies' real poses (they are written back
+  first). `OnUpdate` and `OnLateUpdate` read the blended pose, at most one step (1/60 s) behind the body, which is
+  what's on screen, so cameras following the player are smooth too. Rays, overlaps and collisions always use the
+  bodies.
+* **Teleports aren't blended:** moving a body from a script (or the Inspector) resets its kept pose, so a respawn
+  doesn't slide across the level.
+* **Switches:** `RigidBody2D.interpolate` (on) per body, off for pixel-art objects that must land on exact step
+  positions. The headless player turns it off for the whole world, because its reports and playtests read the
+  bodies' own positions, so they're unchanged.
+* **Scene files:** Rigidbody 2D gains an `interpolate` field. Files without it load with it on.
+
+## D-134 Fast objects, moving platforms and one-way platforms (2026-12-12, polish 4.5)
+
+* **Findings F6 and F7** in [milestones/physics-design.md](milestones/physics-design.md), and one-way platforms
+  (D-129).
+* **Continuous** (`RigidBody2D.continuous`, off) is Box2D's bullet flag: continuous collision against moving
+  bodies too, for small fast objects. Off by default because it costs more; static walls already stop everything.
+* **Kinematic bodies moved by setting their pose glide there** instead of teleporting. The target is applied before
+  the next step with `b2Body_SetTargetTransform`, spread over that frame's remaining steps so the speed stays even
+  at any frame rate (and kept for later on a frame with no step). The body stops once there. Box2D then moves it
+  by velocity, so friction carries riders. A move of more than 5 units in one frame is still a teleport, which
+  would otherwise fling everything the platform touches at that speed. A script-driven platform isn't blended
+  (D-133): it already moves every frame, and a blend would put it behind where the script reads it from.
+* **One way** (`Collider2D.oneWay`, off): a Box2D pre-solve callback cancels a contact unless the other shape is on
+  the platform's up side (within about 45 degrees of its up direction, which turns with the object) and isn't
+  already more than 0.05 units inside it, which means it's passing through from below or the side. The
+  continuous-collision callback applies the same side test. A one-way shape is marked through its Box2D user
+  data, and only one-way shapes ask for pre-solve events, so other contacts cost nothing extra.
+* **Scene files:** the two new fields load as off from files without them.
+
+## D-135 Colliders in the Scene and Game views (2026-12-12, polish 4.6)
+
+* **Finding F11** in [milestones/physics-design.md](milestones/physics-design.md).
+* **Outlines.** Show > Colliders (on by default) outlines every collider in the 2D Scene view: faint, with the
+  selection's bright and thicker. Triggers use the trigger color (`iconCamera`), solid colliders `axisY`, both theme
+  tokens, as before. A one-way platform (D-134) also shows an arrow pointing the way things pass through. With
+  Show > Colliders off, the selection's colliders are still outlined, because editing a collider you can't see
+  is guesswork.
+* **The Game view** gets the same outlines with View > Show > Colliders in Game View (off by default, a saved
+  preference). It is off by default because the Game view should look like the game, and on when debugging what
+  physics sees, during Play too. The outlines come from the scene's components, so a change during Play shows at
+  once.
+* **Edit Collider** is a seventh tool on the 2D tool strip, after the tile tools, rather than handles that are
+  always on. With the Select tool, dragging a selected object moves it, and collider handles on top of the sprite
+  would compete with that and with the Rect-style gizmo. A separate tool makes the drag mean one thing. It shows
+  handles on the selected object's Collider 2D:
+  * box edges and corners;
+  * a capsule's width and height (edges only: its corners are round);
+  * a circle's radius, at four points;
+  * the middle, which moves the offset.
+  As with the Rect tool, the opposite side stays put, Alt resizes around the middle, and snapping (Ctrl inverts)
+  rounds to the move step. Clicking only selects in this tool, so an object can't be moved by mistake. With no
+  collider selected, a chip says what the tool needs.
+* **Units.** Handles work in the component's own units (`size`, `offset`, `radius`) through the object's turn and
+  scale, so a drag on a scaled or rotated object edits the same numbers the Inspector shows. A circle's radius
+  scales by the larger of the two scales, as physics makes it.
+* **Undo.** A drag is one undo step, "Edit Collider", through `EditorCommands::markEdit` (one step while the
+  viewport is held). The math (`editor/panels/ColliderEdit`) has no ImGui and is unit tested; `--debug-colliders`
+  drags a real handle and checks undo and redo.
+
+## D-136 The physics demonstration, riding platforms, and the step cost (2026-12-12, polish 4.7)
+
+* **A separate scene.** The demonstration is `samples/Sandbox/Assets/Scenes/Physics.scene`, not more of
+  Main.scene. Main is the platformer that the C# sample must play identically (D-063) and that the tutorials
+  describe. The new scene reuses the platformer's player, coins, camera and HUD. It was written once by
+  `makePhysicsDemo` (`--write-sample-scenes`); the file is the source of truth now, as for the other two.
+* **Stations**, left to right:
+  1. coins at foot height under a one-way plank;
+  2. a kinematic platform moved by `position` over a pit;
+  3. a trigger zone with its own gravity, around a ledge only reachable inside it;
+  4. a Continuous ball fired at 40 units a second at a 0.2-unit wall moving up and down.
+  New scripts: `mover.lua`, `gravity_zone.lua`, `launcher.lua`. `camera.lua`'s level edges became properties,
+  with the old values as defaults.
+* **Riding a platform with a scripted controller.** The demonstration found that the platformer's player didn't
+  ride the moving platform. Its controller sets its horizontal velocity every frame, which cancels the friction
+  that carries a physics-driven rider (D-134). The usual platformer answer is for the controller to add the
+  velocity of what it stands on. For that, a gliding kinematic body now keeps its velocity until the next physics
+  step, where it stops unless moved again; D-134 stopped it right after the frame's steps. Scripts therefore read
+  its real speed in `on_update`, and it still never drifts, because no step runs while it keeps that velocity.
+  At 144 Hz a step carries two or three frames' moves, so the speed reads 1.67 or 2.5 for 2 units a second. A
+  rider that adds it moves exactly as far as the platform in the same step.
+* **The samples' ground checks** (Sandbox `player.lua`, PlatformerCS `PlayerController.cs`, the 2D tutorial)
+  pass the player as `ignore` instead of comparing the hit afterwards, and the controllers add the ground's
+  velocity. Static ground reports zero. In Main, the player now also moves with a crate that is still sliding
+  under its feet: the scripted 10-second run of the C# comparison (D-063) ends at x 10.74 instead of 10.31,
+  the same in Lua, C# and NativeAOT.
+* **Proof.** `tests/playtest/test_playtest.py` plays the demonstration headless:
+  * the player runs over the coins (score 4), rides across the pit, gets gravity -6 in the zone, and reaches the
+    ledge with a jump;
+  * the ball, sampled at five moments, is never past the wall.
+  The behaviour the phase found already right is now guarded by tests too: stacking, a kinematic body entering a
+  trigger once, and sliding over a floor of separate boxes. The break-it probes are retired.
+* **Step cost** (`physics benchmark` in tests/test_physics_scene.cpp, skipped by default, run in Release on an
+  Apple M1). This is `syncActive` + `step` for one 60 Hz frame, without scripts:
+
+  | Scene | Bodies | First second | Last second | p99 | Max |
+  |---|---|---|---|---|---|
+  | Emberwood's village (committed scene, 752 objects) | 66 | 0.10 ms | 0.10 ms | 0.12 ms | 0.15 ms |
+  | 1,000 boxes dropped onto the ground | 1,001 | 0.9 ms | 1.45 ms | 1.55 ms | 1.65 ms |
+
+  The boxes are still moving and piling up after 10 s (none asleep yet), which is the expensive case. Physics is
+  far inside a 16.7 ms frame. In Debug, Emberwood costs about 3 ms, almost all of it the scene-side comparison of
+  752 objects, which is worth remembering before shipping Debug builds of large scenes.

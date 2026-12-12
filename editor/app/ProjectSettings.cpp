@@ -1,4 +1,4 @@
-// File > Project Settings: name, start scene and the collision layers (D-041).
+// File > Project Settings: name, start scene, gravity (D-132) and the collision layers (D-041).
 // Saved to project.ayana as soon as something changes.
 
 #include "EditorApp.h"
@@ -68,6 +68,29 @@ void EditorApp::drawProjectSettings() {
         }
         label("Engine version");
         ImGui::TextColored(c.textMuted.vec4(), "%s", p.engineVersion.c_str());
+    }
+
+    ImGui::Dummy({0.0f, 6.0f});
+    heading("Physics");
+    {
+        label("Gravity");
+        bool edited = false;
+        ImGui::SetNextItemWidth(100.0f);
+        edited |= ui::dragFloat("##gravityX", &p.gravity.x, 0.1f, -1000.0f, 1000.0f, "X  %.2f");
+        if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+        ImGui::SameLine(0.0f, 6.0f);
+        ImGui::SetNextItemWidth(100.0f);
+        edited |= ui::dragFloat("##gravityY", &p.gravity.y, 0.1f, -1000.0f, 1000.0f, "Y  %.2f");
+        if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+        ImGui::SameLine(0.0f, 10.0f);
+        ImGui::BeginDisabled(p.gravity.x == 0.0f && p.gravity.y == -20.0f);
+        if (ui::secondaryButton("##gravityReset", nullptr, "Default", {72.0f, m.inputHeight})) {
+            p.gravity = {0.0f, -20.0f};
+            edited = changed = true;
+        }
+        ImGui::EndDisabled();
+        if (edited && m_ctx.playing) m_physics.setGravity(p.gravity); // felt right away
+        ImGui::TextColored(c.textMuted.vec4(), "World units per second squared. Scripts can change it during Play with physics.set_gravity.");
     }
 
     ImGui::Dummy({0.0f, 6.0f});

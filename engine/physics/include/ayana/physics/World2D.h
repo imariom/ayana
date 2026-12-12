@@ -43,6 +43,7 @@ struct ShapeDef {
     float friction = 0.6f;
     float restitution = 0.0f;
     bool sensor = false;          // detects overlaps, no collision response
+    bool oneWay = false;          // collides only with things landing on it from its up side (D-134)
     // Collision layers (D-041): the shape's layer bit and the layers it collides with.
     // Two shapes touch when each one's mask has the other's category.
     u16 category = 1;
@@ -57,6 +58,13 @@ inline LayerMasks allLayersCollide() {
     m.fill(0xFFFF);
     return m;
 }
+
+// What a ray or overlap query looks for.
+struct QueryFilter {
+    u16 layers = 0xFFFF;   // the layers it sees (bit n = layer n), whatever those layers collide with
+    bool triggers = false; // also sensors (D-129: off by default)
+    u64 ignore = 0;        // skip bodies with this userData (0 = none), e.g. the caster's own object
+};
 
 struct RayHit {
     BodyId body;
@@ -97,10 +105,26 @@ public:
     void addCircle(BodyId body, float radius, math::vec2 offset, const ShapeDef& def);
     void addCapsule(BodyId body, math::vec2 a, math::vec2 b, float radius, const ShapeDef& def);
 
+    // Changes made while running (D-131), in place: contacts carry on, so no collision events start or end.
+    // The body's type, gravity scale, damping, fixed rotation and bullet flag (not its pose or velocity).
+    void setBodySettings(BodyId body, const BodyDef& def);
+    // Every shape's density, friction, restitution and layer (not its sensor flag or geometry).
+    void setShapeSettings(BodyId body, const ShapeDef& def);
+    // Removes every shape (to add new ones; the body keeps its pose and velocity).
+    void clearShapes(BodyId body);
+
     // Advances by `dt` seconds in fixed 1/60 s steps (the remainder carries over).
     // Events from all steps are collected. Returns the number of steps taken.
     // `before` and `after` run around each step (never inside Box2D's own step).
     int step(float dt, const std::function<void()>& before = {}, const std::function<void()>& after = {});
+    // How far time is into the next step, 0 .. 1 (the remainder step() carries over), for interpolation.
+    float stepFraction() const;
+    // How many steps step(dt) will take.
+    int stepsDue(float dt) const;
+    // Moves a kinematic body to a pose over `seconds` by velocity, so what stands on it rides along (D-134).
+    void moveTo(BodyId body, math::vec2 position, float angle, float seconds);
+    // Zero linear and angular velocity.
+    void halt(BodyId body);
     // Steps exactly once (tests, deterministic replays).
     void stepOnce();
 
@@ -113,8 +137,13 @@ public:
     BodyType type(BodyId body) const;
     u64 userData(BodyId body) const;
     bool isValid(BodyId body) const;
+    void wake(BodyId body); // no effect on static bodies
 
-    std::optional<RayHit> raycast(math::vec2 from, math::vec2 to) const;
+    std::optional<RayHit> raycast(math::vec2 from, math::vec2 to, const QueryFilter& filter = {}) const;
+    // Bodies with a shape overlapping the circle / box (each body once, in no particular order).
+    std::vector<BodyId> overlapCircle(math::vec2 center, float radius, const QueryFilter& filter = {}) const;
+    std::vector<BodyId> overlapBox(math::vec2 center, math::vec2 halfExtents, float angle,
+                                   const QueryFilter& filter = {}) const;
 
     const std::vector<SensorEvent>& sensorEvents() const;
     const std::vector<ContactEvent>& contactEvents() const;

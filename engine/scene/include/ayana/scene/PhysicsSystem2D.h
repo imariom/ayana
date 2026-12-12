@@ -1,14 +1,31 @@
 #pragma once
 
+#include "ayana/assets/Project.h"
 #include "ayana/physics/World2D.h"
 #include "ayana/scene/Scene.h"
 
+#include <array>
 #include <functional>
+#include <string>
 #include <memory>
 #include <unordered_map>
 #include <unordered_set>
 
 namespace ayana::scene {
+
+// What a game's physics starts with: the project's settings (D-041, D-129).
+struct PhysicsSettings2D {
+    math::vec2 gravity{0.0f, -20.0f};
+    physics::LayerMasks layers = physics::allLayersCollide();
+    std::array<std::string, physics::kLayerCount> layerNames{"Default"};
+    // Draw moving bodies between their last two steps (D-133). Off in the headless player, whose reports read the
+    // bodies' own positions.
+    bool interpolate = true;
+
+    static PhysicsSettings2D from(const assets::Project& project) {
+        return {project.gravity, project.layerMasks, project.layerNames};
+    }
+};
 
 // Runs 2D physics for a scene: start() builds a physics world from the
 // scene's RigidBody2D / Collider2D components and collision tile layers,
@@ -16,15 +33,22 @@ namespace ayana::scene {
 class PhysicsSystem2D {
 public:
     // `layers`: which collision layers collide (D-041); all of them by default.
-    void start(Scene& scene, math::vec2 gravity = {0.0f, -20.0f}, const physics::LayerMasks& layers = physics::allLayersCollide());
+    void start(Scene& scene, const PhysicsSettings2D& settings = {});
+    void start(Scene& scene, math::vec2 gravity, const physics::LayerMasks& layers = physics::allLayersCollide());
+    const PhysicsSettings2D& settings() const { return m_settings; }
+    // Changes gravity while running and wakes every body, so resting ones feel it too.
+    void setGravity(math::vec2 gravity);
+    // The bit of the layer called `name` (case-sensitive), or 0.
+    u16 layerBit(std::string_view name) const;
     void stop(Scene& scene);
     bool running() const { return m_world != nullptr; }
 
     // Advances in fixed 1/60 s steps. `fixedUpdate(step)` runs before each one (scripts' fixed update); the
     // bodies' poses are written to the transforms after each, so it reads where things are now.
     void step(Scene& scene, float dt, const std::function<void(float)>& fixedUpdate = {});
-    // Makes physics match what's active: bodies for objects activated (or given a collider) since, none for
-    // objects deactivated.
+    // Makes physics match the scene: bodies for objects activated (or given a collider) since, none for objects
+    // deactivated, and every change made since to a Rigidbody 2D, a Collider 2D, a layer, a scale or a pose by
+    // anything but physics (the Inspector, scripts, undo; D-131).
     void syncActive(Scene& scene);
 
     // Creates / destroys the bodies of one entity while running (spawn and
@@ -38,15 +62,60 @@ public:
     const physics::World2D* world() const { return m_world.get(); }
     // Entity owning a body (tilemaps included), or kNoEntity.
     EntityId entityOf(physics::BodyId body) const;
+    // Queries in scene terms: the objects found, skipping `ignore`'s bodies (D-129: triggers only when asked).
+    struct RayHit {
+        EntityId entity = kNoEntity;
+        math::vec2 point{};
+        math::vec2 normal{};
+        float fraction = 0.0f;
+    };
+    std::optional<RayHit> raycast(math::vec2 from, math::vec2 to, u16 layers = 0xFFFF, bool triggers = false,
+                                  EntityId ignore = kNoEntity) const;
+    // Objects with a collider overlapping the circle / box, nearest (by position) first.
+    std::vector<EntityId> overlapCircle(math::vec2 center, float radius, u16 layers = 0xFFFF, bool triggers = false,
+                                        EntityId ignore = kNoEntity) const;
+    std::vector<EntityId> overlapBox(math::vec2 center, math::vec2 size, float angle, u16 layers = 0xFFFF,
+                                     bool triggers = false, EntityId ignore = kNoEntity) const;
+
     // The entity's main body (its rigid body or static collider), if any.
     physics::BodyId bodyOf(EntityId id) const;
 
 private:
+    // What an object's bodies were made from, to see what changed since (D-131).
+    struct Built {
+        bool hasBody = false;
+        bool hasCollider = false;
+        RigidBody2D body;
+        Collider2D collider;
+        i32 layer = 0;
+        math::vec2 scale{1.0f, 1.0f};
+        math::vec2 position{};
+        float angle = 0.0f;
+        bool skipped = false; // no bodies: its pose or scale wasn't a number
+    };
+    Built describe(const Scene& scene, EntityId id) const;
+    void syncChanges(Scene& scene);
+    void rememberPose(const Scene& scene, EntityId id);
+
     std::unique_ptr<physics::World2D> m_world;
+    std::unordered_map<EntityId, Built> m_built;
     std::unordered_map<EntityId, std::vector<physics::BodyId>> m_bodies;
     std::unordered_set<EntityId> m_added; // active objects already looked at (with or without a body)
     void writePoses(Scene& scene);
-    physics::LayerMasks m_layers = physics::allLayersCollide();
+    void capturePrevious(Scene& scene);
+    void writeBlended(Scene& scene, float fraction);
+    struct Pose {
+        math::vec2 position{};
+        float angle = 0.0f;
+    };
+    std::unordered_map<EntityId, Pose> m_previous; // each moving body's pose before the last step
+    // Kinematic bodies moved by setting their pose: where they're going, and those on their way (D-134).
+    std::unordered_map<EntityId, Pose> m_targets;
+    std::vector<EntityId> m_moving; // gliding in this frame's steps (not blended); stopped at the next step unless moved again
+    int m_stepsLeft = 0;
+    void applyTargets();
+    PhysicsSettings2D m_settings;
+    std::vector<EntityId> entitiesNearestFirst(const std::vector<physics::BodyId>& bodies, math::vec2 center) const;
 };
 
 } // namespace ayana::scene

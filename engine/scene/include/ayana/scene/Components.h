@@ -242,6 +242,10 @@ struct RigidBody2D {
     AYANA_FIELD(Min = 0)
     float linearDamping = 0.0f;
     bool fixedRotation = true;
+    AYANA_FIELD(Tooltip = "For small fast objects (bullets, arrows, balls): never passes through moving objects. Costs more")
+    bool continuous = false; // D-134
+    AYANA_FIELD(Tooltip = "Draw between physics steps, for smooth motion on fast screens. Off: exact step positions (pixel-art snapping)")
+    bool interpolate = true; // D-133
     AYANA_IGNORE()
     physics::BodyId body; // runtime handle while physics runs
 };
@@ -268,6 +272,8 @@ struct Collider2D {
     float density = 1.0f;
     AYANA_FIELD(DisplayName = "Is Trigger", Tooltip = "Trigger: reports overlaps, doesn't collide")
     bool sensor = false;
+    AYANA_FIELD(DisplayName = "One Way", Tooltip = "A platform you jump up through and land on: collides only from its up side (it turns with the object)")
+    bool oneWay = false; // D-134
 };
 
 // Plays a sound asset (engine/audio). Started by the script system on Play when

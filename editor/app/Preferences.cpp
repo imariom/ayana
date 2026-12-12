@@ -73,6 +73,7 @@ bool Preferences::set(const std::string& line) {
         else if (k == "snap_rotate_on") snapRotateEnabled = flag(v);
         else if (k == "snap_scale_on") snapScaleEnabled = flag(v);
         else if (k == "show_colliders") showColliders = flag(v);
+        else if (k == "show_game_colliders") showGameColliders = flag(v);
         else if (k == "show_stats") showStats = flag(v);
         else if (k == "scene_lighting_2d") sceneLighting2D = flag(v);
         else if (k == "show_cell") showCellCoords = flag(v);
@@ -110,6 +111,7 @@ bool Preferences::save(const std::filesystem::path& file) const {
       << "snap_rotate_on=" << snapRotateEnabled << '\n'
       << "snap_scale_on=" << snapScaleEnabled << '\n'
       << "show_colliders=" << showColliders << '\n'
+      << "show_game_colliders=" << showGameColliders << '\n'
       << "show_stats=" << showStats << '\n'
       << "scene_lighting_2d=" << sceneLighting2D << '\n'
       << "show_cell=" << showCellCoords << '\n'

@@ -469,13 +469,53 @@ float input_axis(Context& ctx, std::string_view axis) {
 
 // --- physics -----------------------------------------------------------------------------------------------
 
-std::optional<RaycastHit> physics_raycast(Context& ctx, math::vec3 from, math::vec3 to) {
+namespace {
+u16 layerMask(i32 layers) { return static_cast<u16>(static_cast<u32>(layers) & 0xFFFFu); }
+EntityId ignored(const std::optional<EntityId>& e) { return e.value_or(scene::kNoEntity); }
+} // namespace
+
+std::optional<RaycastHit> physics_raycast(Context& ctx, math::vec3 from, math::vec3 to, std::optional<EntityId> ignore,
+                                          i32 layers, bool triggers) {
     if (!finite(ctx, "physics.raycast", from) || !finite(ctx, "physics.raycast", to)) return std::nullopt;
-    if (!ctx.physics || !ctx.physics->world()) return std::nullopt;
-    const auto hit = ctx.physics->world()->raycast({from.x, from.y}, {to.x, to.y});
+    if (!ctx.physics || !ctx.physics->running()) return std::nullopt;
+    const auto hit = ctx.physics->raycast({from.x, from.y}, {to.x, to.y}, layerMask(layers), triggers, ignored(ignore));
     if (!hit) return std::nullopt;
-    return RaycastHit{ctx.physics->entityOf(hit->body), {hit->point.x, hit->point.y, 0.0f},
-                      {hit->normal.x, hit->normal.y, 0.0f}, hit->fraction};
+    return RaycastHit{hit->entity, {hit->point.x, hit->point.y, 0.0f}, {hit->normal.x, hit->normal.y, 0.0f},
+                      hit->fraction};
+}
+
+std::vector<EntityId> physics_overlap_circle(Context& ctx, math::vec3 center, float radius,
+                                             std::optional<EntityId> ignore, i32 layers, bool triggers) {
+    if (!finite(ctx, "physics.overlap_circle", center) || !finite(ctx, "physics.overlap_circle", {radius})) return {};
+    if (!ctx.physics || !ctx.physics->running()) return {};
+    return ctx.physics->overlapCircle({center.x, center.y}, radius, layerMask(layers), triggers, ignored(ignore));
+}
+
+std::vector<EntityId> physics_overlap_box(Context& ctx, math::vec3 center, math::vec2 size, float angle,
+                                          std::optional<EntityId> ignore, i32 layers, bool triggers) {
+    if (!finite(ctx, "physics.overlap_box", center) || !finite(ctx, "physics.overlap_box", {size.x, size.y, angle}))
+        return {};
+    if (!ctx.physics || !ctx.physics->running()) return {};
+    return ctx.physics->overlapBox({center.x, center.y}, size, math::radians(angle), layerMask(layers), triggers,
+                                   ignored(ignore));
+}
+
+math::vec3 physics_gravity(Context& ctx) {
+    if (!ctx.physics || !ctx.physics->running()) return {0.0f, -20.0f, 0.0f};
+    const math::vec2 g = ctx.physics->world()->gravity();
+    return {g.x, g.y, 0.0f};
+}
+
+void physics_set_gravity(Context& ctx, math::vec3 gravity) {
+    if (!finite(ctx, "physics.set_gravity", gravity)) return;
+    if (ctx.physics && ctx.physics->running()) ctx.physics->setGravity({gravity.x, gravity.y});
+}
+
+i32 physics_layer(Context& ctx, std::string_view name) {
+    if (!ctx.physics || !ctx.physics->running()) return 0;
+    const u16 bit = ctx.physics->layerBit(name);
+    if (bit == 0) ctx.fail(std::format("physics.layer: no collision layer called '{}' (see Project Settings)", name));
+    return bit;
 }
 
 // --- game --------------------------------------------------------------------------------------------------

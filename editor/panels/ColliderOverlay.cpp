@@ -1,0 +1,101 @@
+#include "ColliderOverlay.h"
+
+#include "../app/Theme.h"
+
+#include <ayana/scene/Components.h>
+#include <ayana/scene/Tilemap.h>
+
+#include <algorithm>
+#include <cmath>
+
+namespace ayana::editor {
+
+using math::vec2;
+
+void drawColliderOutlines(const scene::Scene& scene, ImDrawList* dl, const render::Camera2D& cam, ImVec2 min, ImVec2 max,
+                          float fb, const std::function<bool(scene::EntityId)>& isSelected, bool onlySelected) {
+    const ThemeColors& c = colors();
+    const vec2 view{max.x - min.x, max.y - min.y};
+    auto toScreen = [&](vec2 w) {
+        const vec2 s = cam.worldToScreen(w, view, fb);
+        return ImVec2{min.x + s.x, min.y + s.y};
+    };
+    dl->PushClipRect(min, max, true);
+    const ImVec4 solid = c.axisY.vec4();
+    const ImVec4 trigger = c.iconCamera.vec4();
+    auto colorFor = [&](bool sensor, bool selected) {
+        ImVec4 v = sensor ? trigger : solid;
+        v.w = selected ? 1.0f : 0.45f;
+        return ImGui::ColorConvertFloat4ToU32(v);
+    };
+    for (const scene::EntityId e : scene.all()) {
+        if (!scene.isActiveInHierarchy(e)) continue;
+        const bool selected = isSelected && isSelected(e);
+        if (onlySelected && !selected) continue;
+        const ColliderFrame f = ColliderFrame::of(scene, e);
+        if (const scene::Collider2D* collider = scene.get<scene::Collider2D>(e)) {
+            const scene::Collider2D& col = *collider;
+            const ImU32 color = colorFor(col.sensor, selected);
+            const float thick = selected ? 2.0f : 1.0f;
+            const vec2 o = col.offset;
+            if (col.shape == scene::ColliderShape2D::Box) {
+                const float hx = std::abs(col.size.x) * 0.5f, hy = std::abs(col.size.y) * 0.5f;
+                const ImVec2 q[4] = {toScreen(f.toWorld({o.x - hx, o.y - hy})), toScreen(f.toWorld({o.x + hx, o.y - hy})),
+                                     toScreen(f.toWorld({o.x + hx, o.y + hy})), toScreen(f.toWorld({o.x - hx, o.y + hy}))};
+                dl->AddPolyline(q, 4, color, thick, ImDrawFlags_Closed);
+            } else if (col.shape == scene::ColliderShape2D::Circle) {
+                // As physics makes it: the radius scales with the larger of the two scales.
+                const float r = col.radius * std::max(f.scale.x, f.scale.y);
+                const ImVec2 center = toScreen(f.toWorld(o));
+                const ImVec2 edge = toScreen(f.toWorld(o) + vec2{r, 0.0f});
+                dl->AddCircle(center, std::abs(edge.x - center.x), color, 32, thick);
+            } else { // capsule: two half circles joined by lines (in world units, as physics builds it)
+                const float wdt = std::abs(col.size.x * f.scale.x), hgt = std::abs(col.size.y * f.scale.y);
+                const float r = wdt * 0.5f, half = std::max(0.0f, hgt * 0.5f - r);
+                const ColliderFrame unit{f.position, {1.0f, 1.0f}, f.angle};
+                const vec2 oc{o.x * f.scale.x, o.y * f.scale.y};
+                ImVector<ImVec2> pts;
+                for (int i = 0; i <= 12; ++i) { // top arc
+                    const float a = math::kPi * static_cast<float>(i) / 12.0f;
+                    pts.push_back(toScreen(unit.toWorld({oc.x + r * std::cos(a), oc.y + half + r * std::sin(a)})));
+                }
+                for (int i = 0; i <= 12; ++i) { // bottom arc
+                    const float a = math::kPi + math::kPi * static_cast<float>(i) / 12.0f;
+                    pts.push_back(toScreen(unit.toWorld({oc.x + r * std::cos(a), oc.y - half + r * std::sin(a)})));
+                }
+                dl->AddPolyline(pts.Data, pts.Size, color, thick, ImDrawFlags_Closed);
+            }
+            if (col.oneWay && !col.sensor) { // an arrow up through the platform: the way things pass (D-134)
+                const ImVec2 from = toScreen(f.toWorld(o));
+                const ImVec2 up = toScreen(f.toWorld(o + vec2{0.0f, 1.0f}));
+                ImVec2 dir{up.x - from.x, up.y - from.y};
+                const float len = std::sqrt(dir.x * dir.x + dir.y * dir.y);
+                if (len > 1e-3f) {
+                    dir = {dir.x / len, dir.y / len};
+                    const ImVec2 tail{from.x - dir.x * 10.0f, from.y - dir.y * 10.0f};
+                    const ImVec2 tip{from.x + dir.x * 10.0f, from.y + dir.y * 10.0f};
+                    dl->AddLine(tail, tip, color, thick);
+                    const ImVec2 side{-dir.y * 5.0f, dir.x * 5.0f};
+                    const ImVec2 back{tip.x - dir.x * 6.0f, tip.y - dir.y * 6.0f};
+                    dl->AddLine(tip, {back.x + side.x, back.y + side.y}, color, thick);
+                    dl->AddLine(tip, {back.x - side.x, back.y - side.y}, color, thick);
+                }
+            }
+        }
+        if (const scene::Tilemap* tilemap = scene.get<scene::Tilemap>(e)) {
+            for (const scene::TileLayer& layer : tilemap->layers) {
+                if (!layer.collision || !layer.visible) continue;
+                for (const scene::CellRect& r : scene::mergeCells(layer)) {
+                    const ImVec2 a = toScreen({f.position.x + static_cast<float>(r.x0) * f.scale.x,
+                                               f.position.y + static_cast<float>(r.y1 + 1) * f.scale.y});
+                    const ImVec2 b = toScreen({f.position.x + static_cast<float>(r.x1 + 1) * f.scale.x,
+                                               f.position.y + static_cast<float>(r.y0) * f.scale.y});
+                    dl->AddRect(a, b, colorFor(false, selected), 0.0f, selected ? 2.0f : 1.0f);
+                }
+            }
+        }
+    }
+    dl->PopClipRect();
+}
+
+} // namespace ayana::editor

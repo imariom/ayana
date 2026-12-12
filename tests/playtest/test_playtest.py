@@ -100,6 +100,40 @@ class PlaytestTests(unittest.TestCase):
         self.assertEqual(play("--bogus")[0], 2)
 
 
+    # The physics demonstration (polish 4.7, D-136): Sandbox's Scenes/Physics.scene, played through.
+    PHYSICS = ["--scene", "Scenes/Physics.scene", "--report", "json"]
+    # Run over the coins to the pit, step on the moving platform when it comes, ride it, step off into the
+    # low-gravity zone.
+    RIDE = ["--hold", "d@0.0-1.6", "--hold", "d@4.8-5.3", "--hold", "d@7.4-8.6"]
+
+    def physics(self, seconds, *args):
+        code, out, err = play(*self.PHYSICS, "--max-seconds", str(seconds), *args)
+        self.assertEqual(code, 0, err)
+        r = json.loads(out[out.index("{\n"):])
+        self.assertEqual(r["errors"], 0, r["log"])
+        return r["watch"]
+
+    def test_physics_demo_ride_and_low_gravity(self):
+        w = self.physics(9.0, *self.RIDE, "--watch", "Player.position", "--watch", "=physics.gravity()",
+                         "--watch", "=game.state.score")
+        x, y, _ = w["Player.position"]
+        self.assertGreater(x, 23.0)  # across the pit: the platform carried the player
+        self.assertAlmostEqual(y, 0.5, delta=0.05)
+        self.assertEqual(w["=physics.gravity()"], [0, -6, 0])  # inside the zone
+        self.assertEqual(w["=game.state.score"], 4)  # the coins at foot height
+
+        # A jump in low gravity reaches the ledge, 8 tiles up.
+        w = self.physics(13.0, *self.RIDE, "--hold", "space@8.7-8.8", "--hold", "d@9.8-10.2",
+                         "--watch", "Player.position")
+        self.assertGreater(w["Player.position"][1], 8.0)
+
+    def test_physics_demo_fast_ball_never_passes_the_moving_wall(self):
+        for seconds in (0.15, 0.2, 1.65, 3.1, 4.7):
+            w = self.physics(seconds, "--watch", "Fast Ball.position", "--watch", "Moving Wall.position")
+            with self.subTest(seconds=seconds):
+                self.assertLess(w["Fast Ball.position"][0], w["Moving Wall.position"][0])
+
+
 if __name__ == "__main__":
     PLAYER, SANDBOX = sys.argv[1], sys.argv[2]
     del sys.argv[1:3]

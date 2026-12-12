@@ -1152,3 +1152,62 @@ void EditorApp::debugUiInspector(u64 frame) {
 
 } // namespace ayana::editor
 
+
+namespace ayana::editor {
+
+// --debug-colliders [game] (D-135; the Sandbox; --frames 120, with --screenshot to see the handles, or with `game`
+// the Game view's outlines): a 2 x 1 box collider,
+// then the Edit Collider tool drags its right edge out by one unit with the mouse. The left edge stays put, the drag
+// is one undo step named "Edit Collider", undo puts the box back, and redo applies the drag again.
+void EditorApp::debugColliders(u64 frame) {
+    static scene::EntityId crate = scene::kNoEntity;
+    static usize before = 0;
+    static math::vec2 from{}, to{};
+    const auto box = [this]() -> const scene::Collider2D* { return m_scene.get<scene::Collider2D>(crate); };
+    const auto screen = [this](math::vec2 w) {
+        const math::vec2 s = m_camera2D.worldToScreen(w, m_ctx.viewportSize, m_ctx.framebufferScale);
+        return math::vec2{m_ctx.viewportPos.x + s.x, m_ctx.viewportPos.y + s.y};
+    };
+    ImGuiIO& io = ImGui::GetIO();
+    if (frame == 10) {
+        m_commands.beginStep("Add Crate");
+        crate = m_commands.create(EditorCommands::Create::Empty, scene::kNoEntity, math::vec3{40.0f, 40.0f, 0.0f});
+        m_commands.rename(crate, "Crate");
+        scene::Collider2D c;
+        c.size = {2.0f, 1.0f};
+        m_scene.set(crate, c);
+        m_commands.markEdit("Add Crate");
+        m_commands.endStep();
+        m_ctx.selectOnly(crate);
+        m_ctx.tileTool = kEditCollider;
+        m_ctx.showGameColliders = true; // for `--debug-colliders game` (scripted runs don't save preferences)
+        m_camera2D.position = {40.0f, 40.0f};
+    }
+    if (frame == 20) {
+        before = m_commands.undoCount();
+        from = screen({41.0f, 40.0f}); // the right edge's handle
+        to = screen({42.0f, 40.3f});
+    }
+    if (frame >= 21 && frame <= 40) {
+        const float t = std::clamp((static_cast<float>(frame) - 24.0f) / 12.0f, 0.0f, 1.0f);
+        io.AddMousePosEvent(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+        if (frame == 23) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        if (frame == 39) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    }
+    if (frame == 45 && box()) {
+        log::info("colliders: drag -> size {:.2f} x {:.2f}, offset {:.2f} {:.2f}, {} step(s) \"{}\"", box()->size.x,
+                  box()->size.y, box()->offset.x, box()->offset.y, m_commands.undoCount() - before,
+                  m_commands.undoCount() ? m_commands.undoName(m_commands.undoCount() - 1) : "");
+    }
+    if (frame == 50) m_commands.undo();
+    if (frame == 53 && box()) log::info("colliders: undo -> size {:.2f} x {:.2f}, offset {:.2f}", box()->size.x, box()->size.y, box()->offset.x);
+    if (frame == 55) m_commands.redo();
+    if (frame == 58 && box()) log::info("colliders: redo -> size {:.2f} x {:.2f}, offset {:.2f}", box()->size.x, box()->size.y, box()->offset.x);
+    if (frame == 60) io.AddMousePosEvent(screen({42.0f, 40.0f}).x, screen({42.0f, 40.0f}).y); // hover it for the screenshot
+    if (frame == 62 && m_options.debugCollidersGame) { // the Game view's outlines instead
+        m_focusPanels = {"Game"};
+        m_focusFrames = 2;
+    }
+}
+
+} // namespace ayana::editor

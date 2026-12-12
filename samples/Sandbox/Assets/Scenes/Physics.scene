@@ -1,0 +1,1234 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+ayana-scene 2
+name "Physics"
+
+entity 3a07caee05f24114b9430f5fe9042cf6 {
+  EntityInfo {
+    name "Level"
+    tag "Ground"
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Tilemap {
+    enabled true
+    tileset @ce8d4cb8250242609613d0a14ed91f3a "Textures/tileset.png"
+    columns 8
+    rows 4
+    layers [
+      {
+        name "Ground"
+        order 0
+        visible true
+        collision true
+        cells [
+          -1 -4 6  0 -4 5  1 -4 5  2 -4 5  3 -4 5  4 -4 5  5 -4 5  6 -4 5  7 -4 5  8 -4 5  9 -4 5  10 -4 5  11 -4 5  20 -4 5  21 -4 5  22 -4 5
+          23 -4 5  24 -4 5  25 -4 5  26 -4 5  27 -4 5  28 -4 5  29 -4 5  30 -4 5  31 -4 5  32 -4 5  33 -4 5  34 -4 5  35 -4 5  36 -4 5  37 -4 5  38 -4 5
+          39 -4 5  40 -4 5  41 -4 5  42 -4 5  43 -4 5  44 -4 5  45 -4 5  46 -4 5  47 -4 5  48 -4 6  -1 -3 6  0 -3 1  1 -3 1  2 -3 1  3 -3 1  4 -3 1
+          5 -3 1  6 -3 1  7 -3 1  8 -3 1  9 -3 1  10 -3 1  11 -3 1  20 -3 1  21 -3 1  22 -3 1  23 -3 1  24 -3 1  25 -3 1  26 -3 1  27 -3 1  28 -3 1
+          29 -3 1  30 -3 1  31 -3 1  32 -3 1  33 -3 1  34 -3 1  35 -3 1  36 -3 1  37 -3 1  38 -3 1  39 -3 1  40 -3 1  41 -3 1  42 -3 1  43 -3 1  44 -3 1
+          45 -3 1  46 -3 1  47 -3 1  48 -3 6  -1 -2 6  0 -2 1  1 -2 1  2 -2 1  3 -2 1  4 -2 1  5 -2 1  6 -2 1  7 -2 1  8 -2 1  9 -2 1  10 -2 1
+          11 -2 1  20 -2 1  21 -2 1  22 -2 1  23 -2 1  24 -2 1  25 -2 1  26 -2 1  27 -2 1  28 -2 1  29 -2 1  30 -2 1  31 -2 1  32 -2 1  33 -2 1  34 -2 1
+          35 -2 1  36 -2 1  37 -2 1  38 -2 1  39 -2 1  40 -2 1  41 -2 1  42 -2 1  43 -2 1  44 -2 1  45 -2 1  46 -2 1  47 -2 1  48 -2 6  -1 -1 6  0 -1 0
+          1 -1 0  2 -1 0  3 -1 0  4 -1 0  5 -1 0  6 -1 0  7 -1 0  8 -1 0  9 -1 0  10 -1 0  11 -1 4  20 -1 3  21 -1 0  22 -1 0  23 -1 0  24 -1 0
+          25 -1 0  26 -1 0  27 -1 0  28 -1 0  29 -1 0  30 -1 0  31 -1 0  32 -1 0  33 -1 0  34 -1 0  35 -1 0  36 -1 0  37 -1 0  38 -1 0  39 -1 0  40 -1 0
+          41 -1 0  42 -1 0  43 -1 0  44 -1 0  45 -1 0  46 -1 0  47 -1 0  48 -1 6  -1 0 6  28 0 6  29 0 6  48 0 6  -1 1 6  28 1 6  29 1 6  48 1 6
+          -1 2 6  28 2 6  29 2 6  48 2 6  -1 3 6  28 3 6  29 3 6  48 3 6  -1 4 6  28 4 6  29 4 6  48 4 6  -1 5 6  28 5 6  29 5 6  48 5 6
+          -1 6 6  28 6 6  29 6 6  48 6 6  -1 7 6  28 7 6  29 7 6  48 7 6  -1 8 6  48 8 6  -1 9 6  48 9 6  -1 10 6  48 10 6  -1 11 6  48 11 6
+          -1 12 6  48 12 6  -1 13 6  48 13 6  -1 14 6  48 14 6
+        ]
+      }
+      {
+        name "Decor"
+        order 5
+        visible true
+        collision false
+        cells [
+          12 -4 15  13 -4 15  14 -4 15  15 -4 15  16 -4 15  17 -4 15  18 -4 15  19 -4 15  12 -3 14  13 -3 14  14 -3 14  15 -3 14  16 -3 14  17 -3 14  18 -3 14  19 -3 14
+          3 0 19  22 0 19  34 0 19
+        ]
+      }
+    ]
+    activeLayer 0
+  }
+}
+
+entity b1e09251804e4995951eda8c7620b3b1 {
+  EntityInfo {
+    name "Player"
+    tag "Player"
+    active true
+    layer 0
+  }
+  Transform {
+    position (1.5 0.5 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @db5bb9865e4243238257205527d0b113 "Textures/player.png"
+    columns 6
+    rows 1
+    firstFrame 0
+    frameCount 1
+    fps 0
+    color (1 1 1 1)
+    order 10
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+  RigidBody2D {
+    enabled true
+    type Dynamic
+    gravityScale 1
+    linearDamping 0
+    fixedRotation true
+    continuous false
+    interpolate true
+  }
+  Collider2D {
+    enabled true
+    shape Capsule
+    size (0.5 0.9)
+    radius 0.5
+    offset (0 -0.05)
+    friction 0
+    restitution 0
+    density 1
+    sensor false
+    oneWay false
+  }
+  Scripts {
+    entries [
+      {
+        id c800ec1f8dc846cd8ab5b671c1b4d622
+        language Lua
+        path @820284db9ef640848c2ca2ae7367584f "Scripts/player.lua"
+        className ""
+        enabled true
+        properties []
+      }
+    ]
+  }
+}
+
+entity 088e5e7b29fc4fe380bf34e3a2ff0ca2 {
+  EntityInfo {
+    name "Coins"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+}
+
+entity 39022780fe5a44f28cf2b4d02ab89382 {
+  parent 088e5e7b29fc4fe380bf34e3a2ff0ca2
+  EntityInfo {
+    name "Coin (1)"
+    tag "Collectible"
+    active true
+    layer 0
+  }
+  Transform {
+    position (5.5 0.45 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
+    columns 4
+    rows 1
+    firstFrame 0
+    frameCount 4
+    fps 8
+    color (1 1 1 1)
+    order 8
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+  Collider2D {
+    enabled true
+    shape Circle
+    size (1 1)
+    radius 0.3
+    offset (0 0)
+    friction 0.6
+    restitution 0
+    density 1
+    sensor true
+    oneWay false
+  }
+  Scripts {
+    entries [
+      {
+        id 808a28062a4f4a81a2dc5f5ae3260ebd
+        language Lua
+        path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
+        className ""
+        enabled true
+        properties []
+      }
+    ]
+  }
+}
+
+entity 9b7366a940774a9aa5c8d7af1e871313 {
+  parent 088e5e7b29fc4fe380bf34e3a2ff0ca2
+  EntityInfo {
+    name "Coin (2)"
+    tag "Collectible"
+    active true
+    layer 0
+  }
+  Transform {
+    position (6.5 0.45 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
+    columns 4
+    rows 1
+    firstFrame 0
+    frameCount 4
+    fps 8
+    color (1 1 1 1)
+    order 8
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+  Collider2D {
+    enabled true
+    shape Circle
+    size (1 1)
+    radius 0.3
+    offset (0 0)
+    friction 0.6
+    restitution 0
+    density 1
+    sensor true
+    oneWay false
+  }
+  Scripts {
+    entries [
+      {
+        id 17efb05286af4fe6a40ae7b487ed9584
+        language Lua
+        path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
+        className ""
+        enabled true
+        properties []
+      }
+    ]
+  }
+}
+
+entity 24d79456b03348aeabf4f6f9bb75ce0c {
+  parent 088e5e7b29fc4fe380bf34e3a2ff0ca2
+  EntityInfo {
+    name "Coin (3)"
+    tag "Collectible"
+    active true
+    layer 0
+  }
+  Transform {
+    position (7.5 0.45 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
+    columns 4
+    rows 1
+    firstFrame 0
+    frameCount 4
+    fps 8
+    color (1 1 1 1)
+    order 8
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+  Collider2D {
+    enabled true
+    shape Circle
+    size (1 1)
+    radius 0.3
+    offset (0 0)
+    friction 0.6
+    restitution 0
+    density 1
+    sensor true
+    oneWay false
+  }
+  Scripts {
+    entries [
+      {
+        id 8795917d8f17477381df4f3644994f47
+        language Lua
+        path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
+        className ""
+        enabled true
+        properties []
+      }
+    ]
+  }
+}
+
+entity 101fe8b124a84ca4921980568cc2851f {
+  parent 088e5e7b29fc4fe380bf34e3a2ff0ca2
+  EntityInfo {
+    name "Coin (4)"
+    tag "Collectible"
+    active true
+    layer 0
+  }
+  Transform {
+    position (8.5 0.45 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
+    columns 4
+    rows 1
+    firstFrame 0
+    frameCount 4
+    fps 8
+    color (1 1 1 1)
+    order 8
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+  Collider2D {
+    enabled true
+    shape Circle
+    size (1 1)
+    radius 0.3
+    offset (0 0)
+    friction 0.6
+    restitution 0
+    density 1
+    sensor true
+    oneWay false
+  }
+  Scripts {
+    entries [
+      {
+        id a5e44d6dbeb940c9b512b3c0f78cbcbe
+        language Lua
+        path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
+        className ""
+        enabled true
+        properties []
+      }
+    ]
+  }
+}
+
+entity 2cc6f07c89b34638b3f1fb8417421222 {
+  parent 088e5e7b29fc4fe380bf34e3a2ff0ca2
+  EntityInfo {
+    name "Coin (5)"
+    tag "Collectible"
+    active true
+    layer 0
+  }
+  Transform {
+    position (5.5 3.6 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
+    columns 4
+    rows 1
+    firstFrame 0
+    frameCount 4
+    fps 8
+    color (1 1 1 1)
+    order 8
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+  Collider2D {
+    enabled true
+    shape Circle
+    size (1 1)
+    radius 0.3
+    offset (0 0)
+    friction 0.6
+    restitution 0
+    density 1
+    sensor true
+    oneWay false
+  }
+  Scripts {
+    entries [
+      {
+        id d4c4bee861284bcab62e544f115fadb5
+        language Lua
+        path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
+        className ""
+        enabled true
+        properties []
+      }
+    ]
+  }
+}
+
+entity 44898aba4f044e56b3af92e07b552b45 {
+  parent 088e5e7b29fc4fe380bf34e3a2ff0ca2
+  EntityInfo {
+    name "Coin (6)"
+    tag "Collectible"
+    active true
+    layer 0
+  }
+  Transform {
+    position (6.5 3.6 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
+    columns 4
+    rows 1
+    firstFrame 0
+    frameCount 4
+    fps 8
+    color (1 1 1 1)
+    order 8
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+  Collider2D {
+    enabled true
+    shape Circle
+    size (1 1)
+    radius 0.3
+    offset (0 0)
+    friction 0.6
+    restitution 0
+    density 1
+    sensor true
+    oneWay false
+  }
+  Scripts {
+    entries [
+      {
+        id 491cce66b85a4984ba2a7bff98d64656
+        language Lua
+        path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
+        className ""
+        enabled true
+        properties []
+      }
+    ]
+  }
+}
+
+entity 257ff4e34ea74cb197b12a9e286c7476 {
+  parent 088e5e7b29fc4fe380bf34e3a2ff0ca2
+  EntityInfo {
+    name "Coin (7)"
+    tag "Collectible"
+    active true
+    layer 0
+  }
+  Transform {
+    position (7.5 3.6 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
+    columns 4
+    rows 1
+    firstFrame 0
+    frameCount 4
+    fps 8
+    color (1 1 1 1)
+    order 8
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+  Collider2D {
+    enabled true
+    shape Circle
+    size (1 1)
+    radius 0.3
+    offset (0 0)
+    friction 0.6
+    restitution 0
+    density 1
+    sensor true
+    oneWay false
+  }
+  Scripts {
+    entries [
+      {
+        id 09f6c693247a41afb8f0d43b5ba86247
+        language Lua
+        path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
+        className ""
+        enabled true
+        properties []
+      }
+    ]
+  }
+}
+
+entity 39b9a012b93b40b5a41b796d0a79c708 {
+  parent 088e5e7b29fc4fe380bf34e3a2ff0ca2
+  EntityInfo {
+    name "Coin (8)"
+    tag "Collectible"
+    active true
+    layer 0
+  }
+  Transform {
+    position (8.5 3.6 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
+    columns 4
+    rows 1
+    firstFrame 0
+    frameCount 4
+    fps 8
+    color (1 1 1 1)
+    order 8
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+  Collider2D {
+    enabled true
+    shape Circle
+    size (1 1)
+    radius 0.3
+    offset (0 0)
+    friction 0.6
+    restitution 0
+    density 1
+    sensor true
+    oneWay false
+  }
+  Scripts {
+    entries [
+      {
+        id 4430e6b087aa4e8298f0ee2b0235148a
+        language Lua
+        path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
+        className ""
+        enabled true
+        properties []
+      }
+    ]
+  }
+}
+
+entity 87eaabf4afb0440798dbd88994d7bd5f {
+  parent 088e5e7b29fc4fe380bf34e3a2ff0ca2
+  EntityInfo {
+    name "Coin (9)"
+    tag "Collectible"
+    active true
+    layer 0
+  }
+  Transform {
+    position (28.5 8.6 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
+    columns 4
+    rows 1
+    firstFrame 0
+    frameCount 4
+    fps 8
+    color (1 1 1 1)
+    order 8
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+  Collider2D {
+    enabled true
+    shape Circle
+    size (1 1)
+    radius 0.3
+    offset (0 0)
+    friction 0.6
+    restitution 0
+    density 1
+    sensor true
+    oneWay false
+  }
+  Scripts {
+    entries [
+      {
+        id c017c19c80b240ba945e680c9075476a
+        language Lua
+        path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
+        className ""
+        enabled true
+        properties []
+      }
+    ]
+  }
+}
+
+entity 183712e23b1d4351a9fea0a0ec47682a {
+  parent 088e5e7b29fc4fe380bf34e3a2ff0ca2
+  EntityInfo {
+    name "Coin (10)"
+    tag "Collectible"
+    active true
+    layer 0
+  }
+  Transform {
+    position (29.5 8.6 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
+    columns 4
+    rows 1
+    firstFrame 0
+    frameCount 4
+    fps 8
+    color (1 1 1 1)
+    order 8
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+  Collider2D {
+    enabled true
+    shape Circle
+    size (1 1)
+    radius 0.3
+    offset (0 0)
+    friction 0.6
+    restitution 0
+    density 1
+    sensor true
+    oneWay false
+  }
+  Scripts {
+    entries [
+      {
+        id 83b2195f5949440296b60a37eea4aa2b
+        language Lua
+        path @9083b80840984405ab9dbbc4d5eabb86 "Scripts/coin.lua"
+        className ""
+        enabled true
+        properties []
+      }
+    ]
+  }
+}
+
+entity dfa531136d2c48eba57127db0cc9db1c {
+  EntityInfo {
+    name "One-Way Platform"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (7 2.75 0)
+    rotation (0 0 0 1)
+    scale (4 0.5 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @ce8d4cb8250242609613d0a14ed91f3a "Textures/tileset.png"
+    columns 8
+    rows 4
+    firstFrame 9
+    frameCount 1
+    fps 0
+    color (1 1 1 1)
+    order 2
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+  Collider2D {
+    enabled true
+    shape Box
+    size (1 0.4)
+    radius 0.5
+    offset (0 0.3)
+    friction 0.6
+    restitution 0
+    density 1
+    sensor false
+    oneWay true
+  }
+}
+
+entity 679b628006b74e4c954b5992debf859d {
+  EntityInfo {
+    name "Moving Platform"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (13.5 -0.25 0)
+    rotation (0 0 0 1)
+    scale (3 0.5 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @ce8d4cb8250242609613d0a14ed91f3a "Textures/tileset.png"
+    columns 8
+    rows 4
+    firstFrame 9
+    frameCount 1
+    fps 0
+    color (1 1 1 1)
+    order 2
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+  RigidBody2D {
+    enabled true
+    type Kinematic
+    gravityScale 1
+    linearDamping 0
+    fixedRotation true
+    continuous false
+    interpolate true
+  }
+  Collider2D {
+    enabled true
+    shape Box
+    size (1 0.4)
+    radius 0.5
+    offset (0 0.3)
+    friction 0.6
+    restitution 0
+    density 1
+    sensor false
+    oneWay false
+  }
+  Scripts {
+    entries [
+      {
+        id 67ae96d1ca514626a72237f24b9ff8de
+        language Lua
+        path @984900c335bb44ab89bbe58fb2ba3814 "Scripts/mover.lua"
+        className ""
+        enabled true
+        properties [
+          {
+            name "offset"
+            type Vector
+            number 0
+            flag false
+            text ""
+            vector (5 0 0)
+          }
+          {
+            name "period"
+            type Number
+            number 5
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
+      }
+    ]
+  }
+}
+
+entity 6c736adbb75e4072a2af4ac009ebb0fa {
+  EntityInfo {
+    name "Low Gravity Zone"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (27 6 0)
+    rotation (0 0 0 1)
+    scale (8 12 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @ce8d4cb8250242609613d0a14ed91f3a "Textures/tileset.png"
+    columns 8
+    rows 4
+    firstFrame 24
+    frameCount 1
+    fps 0
+    color (0.45 0.65 1 0.22)
+    order -5
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+  Collider2D {
+    enabled true
+    shape Box
+    size (1 1)
+    radius 0.5
+    offset (0 0)
+    friction 0.6
+    restitution 0
+    density 1
+    sensor true
+    oneWay false
+  }
+  Scripts {
+    entries [
+      {
+        id f278bd3c5492467180014a6942b13541
+        language Lua
+        path @c20a89d78cd241ec872eeda7cae2ccd3 "Scripts/gravity_zone.lua"
+        className ""
+        enabled true
+        properties []
+      }
+    ]
+  }
+}
+
+entity f4692f334e3d44ed9fe4f731663dedc1 {
+  EntityInfo {
+    name "Fast Ball"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (36 2.5 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
+    columns 4
+    rows 1
+    firstFrame 0
+    frameCount 1
+    fps 0
+    color (1 0.55 0.35 1)
+    order 9
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+  RigidBody2D {
+    enabled true
+    type Dynamic
+    gravityScale 0
+    linearDamping 0
+    fixedRotation true
+    continuous true
+    interpolate true
+  }
+  Collider2D {
+    enabled true
+    shape Circle
+    size (1 1)
+    radius 0.25
+    offset (0 0)
+    friction 0
+    restitution 1
+    density 1
+    sensor false
+    oneWay false
+  }
+  Scripts {
+    entries [
+      {
+        id a7d54014d3ab41fab15fe630c1348932
+        language Lua
+        path @abd22540925d4a5eb0402820c9662e65 "Scripts/launcher.lua"
+        className ""
+        enabled true
+        properties []
+      }
+    ]
+  }
+}
+
+entity 94922be9f905465b9e6fdce408f11e0e {
+  EntityInfo {
+    name "Moving Wall"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (42 2.5 0)
+    rotation (0 0 0 1)
+    scale (0.2 4 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @ce8d4cb8250242609613d0a14ed91f3a "Textures/tileset.png"
+    columns 8
+    rows 4
+    firstFrame 11
+    frameCount 1
+    fps 0
+    color (1 1 1 1)
+    order 3
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+  RigidBody2D {
+    enabled true
+    type Kinematic
+    gravityScale 1
+    linearDamping 0
+    fixedRotation true
+    continuous false
+    interpolate true
+  }
+  Collider2D {
+    enabled true
+    shape Box
+    size (1 1)
+    radius 0.5
+    offset (0 0)
+    friction 0.6
+    restitution 0
+    density 1
+    sensor false
+    oneWay false
+  }
+  Scripts {
+    entries [
+      {
+        id 36e772acfe304faeadfe45ad97236f7d
+        language Lua
+        path @984900c335bb44ab89bbe58fb2ba3814 "Scripts/mover.lua"
+        className ""
+        enabled true
+        properties [
+          {
+            name "offset"
+            type Vector
+            number 0
+            flag false
+            text ""
+            vector (0 1.5 0)
+          }
+          {
+            name "period"
+            type Number
+            number 1.2
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
+      }
+    ]
+  }
+}
+
+entity f506f7c002cb4a26afe0d085bd3846d3 {
+  EntityInfo {
+    name "Game Camera"
+    tag "MainCamera"
+    active true
+    layer 0
+  }
+  Transform {
+    position (8 3.5 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  CameraComponent {
+    enabled true
+    mode Orthographic2D
+    viewHeight 11
+    pixelsPerUnit 16
+    pixelPerfect true
+    fovYDegrees 60
+    nearPlane 0.05
+    farPlane 500
+    ambientColor (1 1 1)
+    bloomStrength 0
+    bloomSpread 0.7
+  }
+  Scripts {
+    entries [
+      {
+        id 22dc87eaa96a47d1a994505cb3b99625
+        language Lua
+        path @aedd67932db246a78efa11622f7a8903 "Scripts/camera.lua"
+        className ""
+        enabled true
+        properties [
+          {
+            name "level_right"
+            type Number
+            number 48
+            flag false
+            text ""
+            vector (0 0 0)
+          }
+        ]
+      }
+    ]
+  }
+}
+
+entity b5f6d5f6ad904006bba85390eb20e929 {
+  parent f506f7c002cb4a26afe0d085bd3846d3
+  EntityInfo {
+    name "Sky"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (2 2 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @9fc544b5211a45dd9606b58f76e3e66f "Textures/sky.png"
+    columns 1
+    rows 1
+    firstFrame 0
+    frameCount 1
+    fps 0
+    color (1 1 1 1)
+    order -100
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+}
+
+entity c7489ace0fe4401dad8f5a4899608d4c {
+  parent f506f7c002cb4a26afe0d085bd3846d3
+  EntityInfo {
+    name "HUD"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Scripts {
+    entries [
+      {
+        id 28019c9727ee479794f3f1219183d0d9
+        language Lua
+        path @6d72f3a443554cbf905da73afd2d3d84 "Scripts/hud.lua"
+        className ""
+        enabled true
+        properties []
+      }
+    ]
+  }
+}
+
+entity c9b8d6a6519a42fe8c40429a0f2d0f16 {
+  parent c7489ace0fe4401dad8f5a4899608d4c
+  EntityInfo {
+    name "Coin Icon"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
+    columns 4
+    rows 1
+    firstFrame 0
+    frameCount 1
+    fps 0
+    color (1 1 1 1)
+    order 100
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+}
+
+entity a31af720475b4054baa57cce98d53e4d {
+  parent c7489ace0fe4401dad8f5a4899608d4c
+  EntityInfo {
+    name "Digit 1"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0.8 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @8a8ad338a5794bfb930d34de285201c7 "Textures/digits.png"
+    columns 10
+    rows 1
+    firstFrame 0
+    frameCount 1
+    fps 0
+    color (1 1 1 1)
+    order 100
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+}
+
+entity 73042ca106e94ad883270720c0c65f2f {
+  parent c7489ace0fe4401dad8f5a4899608d4c
+  EntityInfo {
+    name "Digit 2"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (1.35 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @8a8ad338a5794bfb930d34de285201c7 "Textures/digits.png"
+    columns 10
+    rows 1
+    firstFrame 0
+    frameCount 1
+    fps 0
+    color (1 1 1 1)
+    order 100
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+}
+
+entity 66328dcc7ece4450bd99c274835ea15f {
+  parent c7489ace0fe4401dad8f5a4899608d4c
+  EntityInfo {
+    name "Digit 3"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (1.9000001 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @8a8ad338a5794bfb930d34de285201c7 "Textures/digits.png"
+    columns 10
+    rows 1
+    firstFrame 0
+    frameCount 1
+    fps 0
+    color (1 1 1 1)
+    order 100
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+}

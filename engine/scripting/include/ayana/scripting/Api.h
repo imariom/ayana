@@ -263,9 +263,39 @@ float input_axis(Context& ctx, std::string_view axis);
 
 // --- physics -----------------------------------------------------------------------------------------------
 
-/// The first collider on the segment from `from` to `to` (2D), or nothing.
+/// The first collider on the segment from `from` to `to` (2D), or nothing. `ignore`: an object to skip, usually
+/// your own. `layers`: which layers to look at (from layer("Ground"), added together; all by default).
+/// Triggers are skipped unless `triggers` is true.
 AYANA_FUNCTION(Group = physics, Name = raycast)
-std::optional<RaycastHit> physics_raycast(Context& ctx, math::vec3 from, math::vec3 to);
+std::optional<RaycastHit> physics_raycast(Context& ctx, math::vec3 from, math::vec3 to,
+                                          std::optional<EntityId> ignore = std::nullopt, i32 layers = -1,
+                                          bool triggers = false);
+
+/// The objects with a collider inside the circle, nearest first. `ignore`, `layers` and `triggers` work as in raycast.
+AYANA_FUNCTION(Group = physics, Name = overlap_circle)
+std::vector<EntityId> physics_overlap_circle(Context& ctx, math::vec3 center, float radius,
+                                             std::optional<EntityId> ignore = std::nullopt, i32 layers = -1,
+                                             bool triggers = false);
+
+/// The objects with a collider inside the box (`size` wide and high, turned by `angle` degrees), nearest first.
+/// `ignore`, `layers` and `triggers` work as in raycast.
+AYANA_FUNCTION(Group = physics, Name = overlap_box)
+std::vector<EntityId> physics_overlap_box(Context& ctx, math::vec3 center, math::vec2 size, float angle = 0,
+                                          std::optional<EntityId> ignore = std::nullopt, i32 layers = -1,
+                                          bool triggers = false);
+
+/// The gravity of 2D physics in world units per second squared, (0, -20, 0) unless Project Settings says otherwise.
+AYANA_FUNCTION(Group = physics, Name = gravity)
+math::vec3 physics_gravity(Context& ctx);
+
+/// Changes gravity until Play stops (or the game restarts): a gravity switch, a level underwater.
+AYANA_FUNCTION(Group = physics, Name = set_gravity)
+void physics_set_gravity(Context& ctx, math::vec3 gravity);
+
+/// The `layers` value of the raycast and overlap queries for one collision layer, by its name in Project Settings.
+/// Add them together for several. An error if there's no layer by that name.
+AYANA_FUNCTION(Group = physics, Name = layer)
+i32 physics_layer(Context& ctx, std::string_view name);
 
 // --- game --------------------------------------------------------------------------------------------------
 
