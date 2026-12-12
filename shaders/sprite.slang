@@ -1,11 +1,12 @@
-// Instanced sprites: one instance per sprite, the quad comes from SV_VertexID.
+// Sprites: six vertices each, pulled from `sprites` by SV_VertexID / 6. A batch is drawn with its first sprite's
+// first vertex, so one uniform block serves every batch of a pass (D-146).
 // Used for the 2D view (orthographic) and as world-space quads in 3D.
 
 import common;
 
 struct SpriteFrame {
     float4x4 viewProj;
-    float4 params; // x = alpha cutoff, y = index of this batch's first sprite in `sprites`, zw = 1 / target size
+    float4 params; // x = alpha cutoff, y unused, zw = 1 / target size
 };
 
 // One sprite (64 bytes, mirrors SpriteInstance in Renderer.cpp).
@@ -19,9 +20,10 @@ struct SpriteData {
     float pad;
 };
 
-// Vertex pulling: sprites are read by index instead of through instance-rate
-// vertex attributes, so batching never depends on base-instance semantics
-// (which differ between APIs).
+// Vertex pulling: sprites are read by index instead of through instance-rate vertex attributes. The vertex index
+// must include the draw's first vertex: SV_VulkanVertexID is SPIR-V's raw VertexIndex (plain SV_VertexID subtracts
+// the base) and Metal's [[vertex_id]], which counts from vertexStart too. So it finds the batch's sprites without a
+// per-batch uniform (D-146).
 [[vk::binding(0, 0)]] ConstantBuffer<SpriteFrame> frame;
 [[vk::binding(1, 0)]] StructuredBuffer<SpriteData> sprites;
 [[vk::binding(0, 1)]] Texture2D spriteTexture;
@@ -38,11 +40,11 @@ struct VSOut {
 };
 
 [shader("vertex")]
-VSOut vsMain(uint vid : SV_VertexID, uint iid : SV_InstanceID) {
-    SpriteData inst = sprites[uint(frame.params.y) + iid];
+VSOut vsMain(uint vid : SV_VulkanVertexID) {
+    SpriteData inst = sprites[vid / 6];
     // Two triangles: (0,0) (1,0) (1,1) / (0,0) (1,1) (0,1)
     const float2 corners[6] = { float2(0, 0), float2(1, 0), float2(1, 1), float2(0, 0), float2(1, 1), float2(0, 1) };
-    const float2 c = corners[vid];
+    const float2 c = corners[vid % 6];
     float2 local = (c - 0.5) * inst.size;
     float s = sin(inst.rotDepth.x), k = cos(inst.rotDepth.x);
     float2 world = inst.center + float2(local.x * k - local.y * s, local.x * s + local.y * k);

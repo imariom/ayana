@@ -212,6 +212,35 @@ TEST_CASE("water 2D: an ellipse keeps to its oval, and Reflect From Order leaves
     d.destroy(green);
 }
 
+TEST_CASE("water 2D: thousands of batches and a reflection fit in a frame") {
+    // Emberwood (D-146): every texture change is a batch, and a reflection draws them all again. Each batch used
+    // to take a 256-byte uniform block, so 2 x 1500 batches ran the 256 KB ring out (an assertion in debug).
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    rhi::Device& d = *gpu.device;
+    const rhi::TextureHandle red = solid(d, 255, 0, 0), green = solid(d, 0, 255, 0);
+    render::RenderWorld world;
+    world.drawGrid = false;
+    world.clearColor = {0, 0, 0};
+    for (int i = 0; i < 1500; ++i) { // alternating textures in draw order: 1500 batches
+        render::SpriteDraw sd = square(i % 2 ? green : red, -9.5f + static_cast<float>(i % 20), 0.5f + 0.01f * static_cast<float>(i / 20), i);
+        sd.size = {0.2f, 0.2f};
+        world.sprites.push_back(sd);
+    }
+    world.sprites.push_back(square(red, 6.0f, 3.0f, 5000)); // drawn last
+    render::Water2DDraw w = clearWater(0.0f, -6.0f);
+    w.order = 10000;
+    world.water2D = {w};
+    for (int frame = 0; frame < 2; ++frame) { // and again: the ring is reused
+        const auto px = draw(gpu, world);
+        CHECK(at(px, 6.0f, 3.0f).r > 200);  // the last sprite
+        CHECK(at(px, 6.0f, -3.0f).r > 200); // and its reflection
+    }
+    d.waitIdle();
+    d.destroy(red);
+    d.destroy(green);
+}
+
 TEST_CASE("water 2D: ripples shift the reflection sideways") {
     render::Water2DDraw w;
     CHECK(render::waterRipple(w, 1.0f, 0.0f) == 0.0f); // no amplitude: still

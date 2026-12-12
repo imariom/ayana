@@ -3026,3 +3026,23 @@ from above.
   * an ellipse's corner shows nothing, where a rectangle's does;
   * a ground sprite under Reflect From Order is left out, and the bar above it is still reflected;
   * a sprite under the water shows through where nothing is reflected, and is covered where something is.
+
+## D-146 Sprite batches start at their first vertex: one uniform block per pass (2026-12-12, polish 5.7)
+
+* **The finding:** Emberwood with Water 2D stopped on "uniform ring overflow".
+  * Every sprite batch took its own 256-byte uniform block, only to carry its first sprite's index.
+  * A Y-sorted scene changes texture almost every sprite, so it has hundreds of batches. A reflection draws them
+    all again, and the 256 KB per-frame ring holds 1024 blocks.
+* **The fix:**
+  * The sprite shader pulls sprite `vertex / 6`, corner `vertex % 6`.
+  * Each batch is drawn as `draw(6 × n, 1, 6 × first)`.
+  * One uniform block serves the whole pass: the 2D and 3D sprites and the game UI.
+* **Not growing the ring:** offsets handed out earlier in a frame point into the current buffer. Growing
+  mid-frame would invalidate them, and growing only between frames would drop the first heavy frame.
+* **The vertex index must include the first vertex:**
+  * SPIR-V's raw `VertexIndex` does, so the shader uses `SV_VulkanVertexID` (Slang's plain `SV_VertexID`
+    subtracts the base).
+  * On Metal, Slang emits `[[vertex_id]]`, which counts from `vertexStart`.
+  * The light pass still uses its one block per pass and the instance index.
+* **Checked by** a GPU test, on Metal and Vulkan: 1500 alternating-texture batches under a reflection, two
+  frames running. It stops on the assertion without the fix.

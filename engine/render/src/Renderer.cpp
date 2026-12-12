@@ -35,7 +35,7 @@ struct alignas(16) FrameUniforms {
 };
 struct alignas(16) SpriteFrameUniforms {
     mat4 viewProj;
-    vec4 params; // x = alpha cutoff, y = index of the batch's first sprite, zw = 1 / target size
+    vec4 params; // x = alpha cutoff, y = the first sprite (light2d only; sprites use the vertex id), zw = 1 / target size
 };
 struct alignas(16) BloomUniforms {
     vec4 params; // x = the pass's output weight
@@ -584,7 +584,12 @@ void Renderer::drawSprites(rhi::CommandList& cmd, std::span<const SpriteDraw> sp
                   s.emissive,
                   0.0f};
     }
-    // One small uniform per batch carries the batch's first sprite index.
+    // One uniform block for the pass; each batch starts at its first sprite's first vertex (D-146), so a scene with
+    // many textures doesn't run the uniform ring out.
+    const SpriteFrameUniforms fu{viewProj, {0.01f, 0.0f, invW, invH}};
+    const UniformAlloc alloc = allocUniform(sizeof(fu));
+    std::memcpy(alloc.cpu, &fu, sizeof(fu));
+    const u32 offsets[1] = {alloc.offset};
     rhi::PipelineHandle bound;
     for (const SpriteBatch& b : batches) {
         if (b.first >= count) break;
@@ -594,15 +599,10 @@ void Renderer::drawSprites(rhi::CommandList& cmd, std::span<const SpriteDraw> sp
             bound = pipeline;
         }
         const u32 n = std::min(b.count, count - b.first);
-        SpriteFrameUniforms fu{viewProj,
-                               {0.01f, static_cast<float>(regionFirst + b.first), invW, invH}};
-        const UniformAlloc alloc = allocUniform(sizeof(fu));
-        std::memcpy(alloc.cpu, &fu, sizeof(fu));
-        const u32 offsets[1] = {alloc.offset};
         cmd.bindDescriptorSet(0, m_spriteSet, offsets);
         cmd.bindDescriptorSet(1, spriteSet(b.texture, b.filter));
         cmd.bindDescriptorSet(2, light);
-        cmd.draw(6, n, 0, 0);
+        cmd.draw(6 * n, 1, 6 * (regionFirst + b.first), 0);
         ++m_stats.drawCalls;
         m_stats.triangles += 2 * n;
     }
@@ -1084,7 +1084,11 @@ void Renderer::drawUi(rhi::CommandList& cmd, const RenderWorld& world, rhi::Text
         const float y1 = std::clamp(clip.y + clip.w, y0, static_cast<float>(height));
         return {static_cast<i32>(x0), static_cast<i32>(y0), static_cast<u32>(x1 - x0), static_cast<u32>(y1 - y0)};
     };
-    // Runs of quads that share a texture, filter and clip are one draw.
+    // Runs of quads that share a texture, filter and clip are one draw, all with one uniform block (D-146).
+    const SpriteFrameUniforms fu{proj, {-1.0f, 0.0f, 0.0f, 0.0f}};
+    const UniformAlloc alloc = allocUniform(sizeof(fu));
+    std::memcpy(alloc.cpu, &fu, sizeof(fu));
+    const u32 offsets[1] = {alloc.offset};
     for (u32 first = 0; first < count;) {
         const UiQuad& q = world.ui[first];
         u32 end = first + 1;
@@ -1095,14 +1099,10 @@ void Renderer::drawUi(rhi::CommandList& cmd, const RenderWorld& world, rhi::Text
             const rhi::Rect sc = scissorOf(q.clip);
             if (sc.width > 0 && sc.height > 0) {
                 cmd.setScissor(sc);
-                SpriteFrameUniforms fu{proj, {-1.0f, static_cast<float>(regionFirst + first), 0.0f, 0.0f}};
-                const UniformAlloc alloc = allocUniform(sizeof(fu));
-                std::memcpy(alloc.cpu, &fu, sizeof(fu));
-                const u32 offsets[1] = {alloc.offset};
                 cmd.bindDescriptorSet(0, m_spriteSet, offsets);
                 cmd.bindDescriptorSet(1, spriteSet(q.texture, q.filter));
                 cmd.bindDescriptorSet(2, m_whiteSet);
-                cmd.draw(6, end - first, 0, 0);
+                cmd.draw(6 * (end - first), 1, 6 * (regionFirst + first), 0);
                 ++m_stats.drawCalls;
                 m_stats.triangles += 2 * (end - first);
             }
