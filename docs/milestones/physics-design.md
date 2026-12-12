@@ -4,6 +4,7 @@
 > are in this phase (step 4.5), joints and polygon colliders later. Step 4.1 is done (D-130): F1, F2 and F10
 > are fixed and tested. Step 4.2 is done (D-131): F3, F4 and F5.
 > Step 4.3 is done (D-132): F9. Step 4.4 is done (D-133): F8.
+> Step 4.5 is done (D-134): F6, F7 and one-way platforms.
 
 ## What breaking it showed (at `41047d8`, macOS, Box2D v3.2.0)
 

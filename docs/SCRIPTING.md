@@ -316,6 +316,11 @@ end
   120 and 144 Hz screens. `position` in `on_update` and `on_late_update` reads that drawn place, at most 1/60 s
   behind the body; `on_fixed_update`, rays and collisions use the body itself. Turn **Interpolate** off on a body
   that must sit exactly on step positions.
+* **Moving platforms (D-134):** a **Kinematic** Rigidbody 2D moved by setting `position` (or `rotation`) glides
+  there over the next physics step, so whatever stands on it rides along. A jump of more than 5 units in one frame
+  is a teleport. Setting `velocity` works too.
+* **One Way** on a Collider 2D makes a platform you jump up through and land on; it turns with its object.
+  **Continuous** on a Rigidbody 2D keeps small fast objects (arrows, bullets) from passing through moving ones.
 * `game.view_size()`: the game camera's visible area in world units (vector width, height); use it to pin
   HUD objects to the screen edges. `game.state`: a table every script shares (score, flags).
   `game.restart()`: reloads the scene as it was when Play started (the player: the start scene).

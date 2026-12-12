@@ -43,6 +43,7 @@ struct ShapeDef {
     float friction = 0.6f;
     float restitution = 0.0f;
     bool sensor = false;          // detects overlaps, no collision response
+    bool oneWay = false;          // collides only with things landing on it from its up side (D-134)
     // Collision layers (D-041): the shape's layer bit and the layers it collides with.
     // Two shapes touch when each one's mask has the other's category.
     u16 category = 1;
@@ -118,6 +119,12 @@ public:
     int step(float dt, const std::function<void()>& before = {}, const std::function<void()>& after = {});
     // How far time is into the next step, 0 .. 1 (the remainder step() carries over), for interpolation.
     float stepFraction() const;
+    // How many steps step(dt) will take.
+    int stepsDue(float dt) const;
+    // Moves a kinematic body to a pose over `seconds` by velocity, so what stands on it rides along (D-134).
+    void moveTo(BodyId body, math::vec2 position, float angle, float seconds);
+    // Zero linear and angular velocity.
+    void halt(BodyId body);
     // Steps exactly once (tests, deterministic replays).
     void stepOnce();
 

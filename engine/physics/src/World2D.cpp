@@ -48,6 +48,37 @@ float sized(float half) { return std::clamp(finiteOr(half, kMinHalfSize), kMinHa
 b2Vec2 v2(math::vec2 v) { return {v.x, v.y}; }
 math::vec2 v2(b2Vec2 v) { return {v.x, v.y}; }
 
+// A one-way shape's user data (D-134).
+void* const kOneWayTag = reinterpret_cast<void*>(uintptr_t{1});
+
+// One-way shapes: the contact is kept only when the other shape is on the platform's up side and not already deep
+// inside it (it came from below or the side and is passing through). Called by Box2D for awake dynamic bodies; reads
+// only, as the callback must.
+constexpr float kOneWayCos = 0.7f;      // about 45 degrees either side of straight up
+constexpr float kOneWayDepth = -0.05f;  // deeper than this: passing through
+
+bool oneWaySide(b2ShapeId a, b2ShapeId b, b2Vec2 normal, b2Vec2* up, b2Vec2* n) {
+    const bool aOne = b2Shape_GetUserData(a) == kOneWayTag, bOne = b2Shape_GetUserData(b) == kOneWayTag;
+    if (aOne == bOne) return false; // neither (or both: they collide normally)
+    const b2ShapeId platform = aOne ? a : b;
+    *up = b2RotateVector(b2Body_GetRotation(b2Shape_GetBody(platform)), {0.0f, 1.0f});
+    *n = aOne ? normal : b2Neg(normal); // from the platform to the other shape
+    return true;
+}
+
+void preSolve(b2ShapeId a, b2ShapeId b, b2Manifold* manifold, void*) {
+    b2Vec2 up, n;
+    if (!oneWaySide(a, b, manifold->normal, &up, &n)) return;
+    float deepest = 0.0f;
+    for (int i = 0; i < manifold->pointCount; ++i) deepest = std::min(deepest, manifold->points[i].separation);
+    if (b2Dot(n, up) < kOneWayCos || deepest < kOneWayDepth) manifold->pointCount = 0;
+}
+
+bool preContinuous(b2ShapeId a, b2ShapeId b, b2Pos, b2Vec2 normal, void*) {
+    b2Vec2 up, n;
+    return !oneWaySide(a, b, normal, &up, &n) || b2Dot(n, up) >= kOneWayCos;
+}
+
 // Queries use a category bit no shape has, and every shape accepts it, so a query sees a shape by its layer alone,
 // even on a layer that collides with nothing. Shapes never collide through this bit: none has it as a category.
 constexpr u64 kQueryBit = u64{1} << 63;
@@ -80,6 +111,10 @@ b2ShapeDef shapeDef(const ShapeDef& d) {
     s.material.friction = atLeastZero(d.friction);
     s.material.restitution = atLeastZero(d.restitution);
     s.isSensor = d.sensor;
+    if (d.oneWay && !d.sensor) {
+        s.enablePreSolveEvents = true;
+        s.userData = kOneWayTag;
+    }
     s.filter.categoryBits = d.category;
     s.filter.maskBits = u64{d.mask} | kQueryBit;
     s.enableSensorEvents = true;   // let this shape be seen by sensors
@@ -109,6 +144,7 @@ World2D::World2D(math::vec2 gravity) : m(std::make_unique<Impl>()) {
     b2WorldDef def = b2DefaultWorldDef();
     def.gravity = v2(finiteOr(gravity));
     m->world = b2CreateWorld(&def);
+    b2World_SetPreSolveCallback(m->world, preSolve, preContinuous, nullptr);
 }
 
 World2D::~World2D() { b2DestroyWorld(m->world); }
@@ -232,6 +268,28 @@ int World2D::step(float dt, const std::function<void()>& before, const std::func
         if (after) after();
     }
     return steps;
+}
+
+int World2D::stepsDue(float dt) const {
+    if (!finite(dt) || dt <= 0.0f) return 0;
+    float acc = m->accumulator + std::min(dt, 0.25f); // as step() does, to the bit
+    int n = 0;
+    while (acc >= kFixedStep) {
+        acc -= kFixedStep;
+        ++n;
+    }
+    return n;
+}
+
+void World2D::moveTo(BodyId body, math::vec2 position, float angle, float seconds) {
+    if (!isValid(body) || !finite(position) || !finite(angle) || !finite(seconds) || seconds <= 0.0f) return;
+    b2Body_SetTargetTransform(unpack(body), {b2ToPos(v2(position)), b2MakeRot(angle)}, seconds, true);
+}
+
+void World2D::halt(BodyId body) {
+    if (!isValid(body)) return;
+    b2Body_SetLinearVelocity(unpack(body), {0.0f, 0.0f});
+    b2Body_SetAngularVelocity(unpack(body), 0.0f);
 }
 
 float World2D::stepFraction() const { return std::clamp(m->accumulator / kFixedStep, 0.0f, 1.0f); }

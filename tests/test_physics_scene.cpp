@@ -288,3 +288,100 @@ TEST_CASE("a teleported body isn't blended from where it was") {
     CHECK(at(s, e).x == doctest::Approx(100.0f).epsilon(0.001)); // not somewhere between 1 and 100
     CHECK(p.world()->position(s.get<RigidBody2D>(e)->body).x >= at(s, e).x);
 }
+
+TEST_CASE("Continuous: a fast small object doesn't pass through a thin moving one (F7)") {
+    for (const bool continuous : {false, true}) {
+        CAPTURE(continuous);
+        Scene s;
+        const EntityId wall = boxAt(s, "Door", {5.0f, 0.0f}, {0.1f, 4.0f});
+        s.set<RigidBody2D>(wall);
+        s.get<RigidBody2D>(wall)->gravityScale = 0.0f;
+        const EntityId ball = s.create("Arrow");
+        Collider2D c;
+        c.shape = ColliderShape2D::Circle;
+        c.radius = 0.1f;
+        s.set(ball, c);
+        s.set<RigidBody2D>(ball);
+        s.get<RigidBody2D>(ball)->gravityScale = 0.0f;
+        s.get<RigidBody2D>(ball)->continuous = continuous;
+        PhysicsSystem2D p;
+        p.start(s, {0.0f, 0.0f});
+        p.world()->setVelocity(s.get<RigidBody2D>(ball)->body, {300.0f, 0.0f});
+        run(p, s, 30);
+        if (continuous) CHECK(at(s, ball).x < at(s, wall).x); // it hit the door (and pushed it)
+        else CHECK(at(s, ball).x > at(s, wall).x);   // what it fixes: straight through
+    }
+}
+
+TEST_CASE("a kinematic platform moved by position carries its rider (F6)") {
+    Scene s;
+    const EntityId platform = boxAt(s, "Platform", {0.0f, 0.0f}, {4.0f, 0.5f});
+    s.set<RigidBody2D>(platform);
+    s.get<RigidBody2D>(platform)->type = physics::BodyType::Kinematic;
+    const EntityId rider = boxAt(s, "Rider", {0.0f, 0.75f}, {1.0f, 1.0f});
+    s.set<RigidBody2D>(rider);
+    PhysicsSystem2D p;
+    p.start(s, {0.0f, -20.0f});
+    run(p, s, 30);
+    for (const float hz : {60.0f, 144.0f, 30.0f}) { // one, several or no steps a frame
+        CAPTURE(hz);
+        const float startPlatform = at(s, platform).x, startRider = at(s, rider).x;
+        for (int i = 0; i < static_cast<int>(hz); ++i) { // one second at 2 units/s, as a script does it
+            s.transform(platform).position.x += 2.0f / hz;
+            p.syncTransform(s, platform);
+            p.syncActive(s);
+            p.step(s, 1.0f / hz);
+        }
+        run(p, s, 2); // the last target reached
+        CHECK(at(s, platform).x - startPlatform == doctest::Approx(2.0f).epsilon(0.02));
+        CHECK(at(s, rider).x - startRider == doctest::Approx(2.0f).epsilon(0.1));
+        CHECK(p.world()->velocity(s.get<RigidBody2D>(platform)->body).x == doctest::Approx(0.0f)); // stops
+    }
+    // A jump far away is a teleport, not a fling.
+    s.transform(platform).position.x = 100.0f;
+    p.syncTransform(s, platform);
+    CHECK(p.world()->position(s.get<RigidBody2D>(platform)->body).x == doctest::Approx(100.0f));
+}
+
+TEST_CASE("one-way platforms: up through from below, land on top (D-134)") {
+    const auto setup = [](Scene& s, float angleDegrees) {
+        const EntityId platform = boxAt(s, "Ledge", {0.0f, 3.0f}, {4.0f, 0.3f});
+        s.get<Collider2D>(platform)->oneWay = true;
+        s.transform(platform).rotation = math::quat::fromAxisAngle({0.0f, 0.0f, 1.0f}, math::radians(angleDegrees));
+        const EntityId hero = boxAt(s, "Hero", {0.0f, 0.5f}, {1.0f, 1.0f});
+        s.set<RigidBody2D>(hero);
+        boxAt(s, "Ground", {0.0f, -0.5f}, {20.0f, 1.0f});
+        return hero;
+    };
+    {
+        Scene s;
+        const EntityId hero = setup(s, 0.0f);
+        PhysicsSystem2D p;
+        p.start(s, {0.0f, -20.0f});
+        run(p, s, 10);
+        p.world()->setVelocity(s.get<RigidBody2D>(hero)->body, {0.0f, 14.0f}); // jump: peaks about 4.9 up
+        run(p, s, 180);
+        CHECK(at(s, hero).y == doctest::Approx(3.65f).epsilon(0.02)); // through, then standing on the ledge
+    }
+    {
+        Scene s; // upside down: solid from below, open from above
+        const EntityId hero = setup(s, 180.0f);
+        PhysicsSystem2D p;
+        p.start(s, {0.0f, -20.0f});
+        run(p, s, 10);
+        p.world()->setVelocity(s.get<RigidBody2D>(hero)->body, {0.0f, 14.0f});
+        run(p, s, 180);
+        CHECK(at(s, hero).y == doctest::Approx(0.5f).epsilon(0.02)); // bumped its head, back on the ground
+    }
+    {
+        Scene s; // walking into its side
+        const EntityId hero = setup(s, 0.0f);
+        s.transform(hero).position = {-4.0f, 3.0f, 0.0f};
+        s.get<RigidBody2D>(hero)->gravityScale = 0.0f;
+        PhysicsSystem2D p;
+        p.start(s, {0.0f, -20.0f});
+        p.world()->setVelocity(s.get<RigidBody2D>(hero)->body, {5.0f, 0.0f});
+        run(p, s, 120);
+        CHECK(at(s, hero).x > 2.0f); // straight through
+    }
+}

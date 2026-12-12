@@ -2662,3 +2662,22 @@ editor limits what they cost.
   positions. The headless player turns it off for the whole world, because its reports and playtests read the
   bodies' own positions, so they're unchanged.
 * **Scene files:** Rigidbody 2D gains an `interpolate` field. Files without it load with it on.
+
+## D-134 Fast objects, moving platforms and one-way platforms (2026-12-12, polish 4.5)
+
+* **Findings F6 and F7** in [milestones/physics-design.md](milestones/physics-design.md), and one-way platforms
+  (D-129).
+* **Continuous** (`RigidBody2D.continuous`, off) is Box2D's bullet flag: continuous collision against moving
+  bodies too, for small fast objects. Off by default because it costs more; static walls already stop everything.
+* **Kinematic bodies moved by setting their pose glide there** instead of teleporting. The target is applied before
+  the next step with `b2Body_SetTargetTransform`, spread over that frame's remaining steps so the speed stays even
+  at any frame rate (and kept for later on a frame with no step). The body stops once there. Box2D then moves it
+  by velocity, so friction carries riders. A move of more than 5 units in one frame is still a teleport, which
+  would otherwise fling everything the platform touches at that speed. A script-driven platform isn't blended
+  (D-133): it already moves every frame, and a blend would put it behind where the script reads it from.
+* **One way** (`Collider2D.oneWay`, off): a Box2D pre-solve callback cancels a contact unless the other shape is on
+  the platform's up side (within about 45 degrees of its up direction, which turns with the object) and isn't
+  already more than 0.05 units inside it, which means it's passing through from below or the side. The
+  continuous-collision callback applies the same side test. A one-way shape is marked through its Box2D user
+  data, and only one-way shapes ask for pre-solve events, so other contacts cost nothing extra.
+* **Scene files:** the two new fields load as off from files without them.

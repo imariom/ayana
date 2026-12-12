@@ -50,6 +50,7 @@ physics::BodyDef bodyDef(const RigidBody2D& rb) {
     def.gravityScale = rb.gravityScale;
     def.linearDamping = rb.linearDamping;
     def.fixedRotation = rb.fixedRotation;
+    def.bullet = rb.continuous;
     return def;
 }
 
@@ -58,15 +59,17 @@ physics::ShapeDef materialOf(const Collider2D& c, physics::ShapeDef def) {
     def.friction = c.friction;
     def.restitution = c.restitution;
     def.sensor = c.sensor;
+    def.oneWay = c.oneWay;
     return def;
 }
 
 bool sameBody(const RigidBody2D& a, const RigidBody2D& b) {
     return a.type == b.type && a.gravityScale == b.gravityScale && a.linearDamping == b.linearDamping &&
-           a.fixedRotation == b.fixedRotation;
+           a.fixedRotation == b.fixedRotation && a.continuous == b.continuous;
 }
 bool sameGeometry(const Collider2D& a, const Collider2D& b) {
-    return a.shape == b.shape && a.size == b.size && a.radius == b.radius && a.offset == b.offset && a.sensor == b.sensor;
+    return a.shape == b.shape && a.size == b.size && a.radius == b.radius && a.offset == b.offset && a.sensor == b.sensor &&
+           a.oneWay == b.oneWay;
 }
 bool sameMaterial(const Collider2D& a, const Collider2D& b) {
     return a.friction == b.friction && a.restitution == b.restitution && a.density == b.density;
@@ -261,6 +264,8 @@ void PhysicsSystem2D::removeEntity(Scene& scene, EntityId id) {
     m_added.erase(id);
     m_built.erase(id);
     m_previous.erase(id);
+    m_targets.erase(id);
+    std::erase(m_moving, id);
     const auto it = m_bodies.find(id);
     if (!m_world || it == m_bodies.end()) return;
     for (physics::BodyId b : it->second) m_world->destroyBody(b);
@@ -272,6 +277,20 @@ void PhysicsSystem2D::syncTransform(const Scene& scene, EntityId id) {
     const auto it = m_bodies.find(id);
     if (!m_world || it == m_bodies.end()) return;
     const mat4 w = scene.worldMatrix(id);
+    // A kinematic body (a moving platform) goes there by velocity over the next steps, carrying what stands on it.
+    // A big jump is a teleport: at that speed it would fling everything it touches.
+    constexpr float kMaxGlide = 5.0f; // world units in one frame
+    const RigidBody2D* rb = scene.get<RigidBody2D>(id);
+    if (rb && rb->type == physics::BodyType::Kinematic && m_world->isValid(rb->body) && it->second.size() == 1) {
+        const vec2 to{w.cols[3].x, w.cols[3].y};
+        const vec2 d = to - m_world->position(rb->body);
+        if (d.x * d.x + d.y * d.y <= kMaxGlide * kMaxGlide) {
+            m_targets[id] = {to, std::atan2(w.cols[0].y, w.cols[0].x)};
+            rememberPose(scene, id);
+            return;
+        }
+    }
+    m_targets.erase(id);
     for (physics::BodyId b : it->second)
         m_world->setTransform(b, {w.cols[3].x, w.cols[3].y}, std::atan2(w.cols[0].y, w.cols[0].x));
     rememberPose(scene, id);
@@ -307,6 +326,8 @@ void PhysicsSystem2D::stop(Scene& scene) {
     m_added.clear();
     m_built.clear();
     m_previous.clear();
+    m_targets.clear();
+    m_moving.clear();
     m_bodies.clear();
     if (!m_world) return;
     scene.world().view<RigidBody2D>().each([](RigidBody2D& rb) { rb.body = {}; });
@@ -317,13 +338,34 @@ void PhysicsSystem2D::step(Scene& scene, float dt, const std::function<void(floa
     if (!m_world) return;
     // Fixed updates and steps start from where the bodies really are, not last frame's blend (D-133).
     if (m_settings.interpolate) writePoses(scene);
+    m_moving.clear(); // last frame's glides are done
+    m_stepsLeft = m_world->stepsDue(dt);
     const std::function<void()> before = [&] {
         capturePrevious(scene); // before the fixed update: a script that teleports a body resets its blend
         if (fixedUpdate) fixedUpdate(physics::World2D::kFixedStep);
+        applyTargets();
+        --m_stepsLeft;
     };
     m_world->step(dt, before, [this, &scene] { writePoses(scene); });
+    // Platforms that reached their targets stop there until moved again.
+    for (const EntityId id : m_moving)
+        if (const RigidBody2D* rb = scene.get<RigidBody2D>(id)) m_world->halt(rb->body);
     writePoses(scene); // also on frames too short for a step: the bodies stay in charge of their objects
     if (m_settings.interpolate) writeBlended(scene, m_world->stepFraction());
+}
+
+void PhysicsSystem2D::applyTargets() {
+    if (m_targets.empty() || m_stepsLeft <= 0) return;
+    // In a fixed order: runs stay repeatable.
+    std::vector<std::pair<EntityId, Pose>> targets(m_targets.begin(), m_targets.end());
+    std::sort(targets.begin(), targets.end(), [](const auto& a, const auto& b) { return a.first.bits() < b.first.bits(); });
+    for (const auto& [id, pose] : targets) {
+        const physics::BodyId body = bodyOf(id);
+        // Spread over this frame's remaining steps, so the platform keeps an even speed.
+        m_world->moveTo(body, pose.position, pose.angle, static_cast<float>(m_stepsLeft) * physics::World2D::kFixedStep);
+        if (std::find(m_moving.begin(), m_moving.end(), id) == m_moving.end()) m_moving.push_back(id);
+    }
+    m_targets.clear();
 }
 
 void PhysicsSystem2D::capturePrevious(Scene& scene) {
@@ -338,6 +380,9 @@ void PhysicsSystem2D::writeBlended(Scene& scene, float t) {
     for (const EntityId id : scene.all()) {
         const RigidBody2D* rb = scene.get<RigidBody2D>(id);
         if (!rb || !rb->interpolate || rb->type == physics::BodyType::Static || !m_world->isValid(rb->body)) continue;
+        // Moved by a script: it already moves every frame, and a blend would put it behind where the script reads
+        // it from next frame.
+        if (m_targets.contains(id) || std::find(m_moving.begin(), m_moving.end(), id) != m_moving.end()) continue;
         const auto prev = m_previous.find(id);
         if (prev == m_previous.end()) continue; // no step yet: it's where its body is
         const vec2 now = m_world->position(rb->body);
@@ -354,6 +399,7 @@ void PhysicsSystem2D::writePoses(Scene& scene) {
     for (const EntityId id : scene.all()) {
         const RigidBody2D* rb = scene.get<RigidBody2D>(id);
         if (!rb || !m_world->isValid(rb->body) || rb->type == physics::BodyType::Static) continue;
+        if (m_targets.contains(id)) continue; // moved by a script, not there yet: its object says where it's going
         scene.setWorldPose2D(id, m_world->position(rb->body), m_world->angle(rb->body));
         rememberPose(scene, id);
     }

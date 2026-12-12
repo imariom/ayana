@@ -237,6 +237,7 @@ A game camera. Perspective cameras use the entity's transform; 2D cameras look d
 | `Restitution` | `float` | get, set |  |
 | `Density` | `float` | get, set |  |
 | `Sensor` | `bool` | get, set |  |
+| `OneWay` | `bool` | get, set | D-134 |
 
 ### EntityInfo
 
@@ -327,6 +328,7 @@ CPU particles in the 2D view (D-088): flames, sparks, smoke, fireflies. Visual o
 | `GravityScale` | `float` | get, set |  |
 | `LinearDamping` | `float` | get, set |  |
 | `FixedRotation` | `bool` | get, set |  |
+| `Continuous` | `bool` | get, set | D-134 |
 | `Interpolate` | `bool` | get, set | D-133 |
 
 ### Rotator
