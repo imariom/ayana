@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Scene](#scene), [Ui](#ui)
-* [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween)
+* [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -104,7 +104,7 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`
+`AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`
 
 ## Audio
 
@@ -272,6 +272,9 @@ A 2D point light (D-088). It lights sprites and tiles in the 2D view; emissive s
 | `Intensity` | `float` | get, set |  |
 | `Radius` | `float` | get, set |  |
 | `Falloff` | `float` | get, set |  |
+| `Shadows` | `bool` | get, set | D-141 |
+| `Softness` | `float` | get, set |  |
+| `ShadowStrength` | `float` | get, set |  |
 
 ### MeshRenderer
 
@@ -354,6 +357,19 @@ Spins the entity around `axis` (placeholder for scripting).
 | `Enabled` | `bool` | get, set |  |
 | `Axis` | `Vector3` | get, set |  |
 | `DegreesPerSecond` | `float` | get, set |  |
+
+### ShadowCaster2D
+
+Blocks Light 2D light that has Shadows on (D-141). The shape is in the object's space, scaled and turned with it. The far half of the caster, as seen from a light, is in its own shadow (D-137).
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `UseCollider` | `bool` | get, set |  |
+| `Shape` | `ShadowShape2D` | get, set |  |
+| `Size` | `Vector2` | get, set |  |
+| `Radius` | `float` | get, set |  |
+| `Offset` | `Vector2` | get, set |  |
 
 ### SpriteRenderer
 
@@ -684,6 +700,10 @@ A physics.raycast hit.
 ### ParticleSpace
 
 `Local`, `World`
+
+### ShadowShape2D
+
+`Box`, `Circle`, `Capsule`, `Polygon`
 
 ### SpriteBlend
 

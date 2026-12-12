@@ -2870,3 +2870,44 @@ editor limits what they cost.
 
   Lights are cheap: additive quads into a half-resolution buffer. Bloom costs about 0.55 ms at this size, and its
   extra levels at higher resolutions are smaller than the first, so they add little.
+
+## D-141 2D shadows: Shadow Caster 2D, Casts Shadows tile layers, CPU shadow maps (2026-12-12, polish 5.4)
+
+* **Finding E13** in [milestones/effects-design.md](milestones/effects-design.md), with the owner's choices of
+  polygons and darkened far halves (D-137).
+* **Data:**
+  * `ShadowCaster2D` holds Use Collider (on by default) and a shape: Box, Circle, Capsule or Polygon, with size,
+    radius, offset and `points`.
+  * When added in the Inspector, Use Collider is on only if the object has a Collider 2D. The size and a starting
+    polygon come from the sprite's frame.
+  * `TileLayer::castsShadows` is off by default. Light 2D gains `shadows` (off), `softness` (0.4) and
+    `shadowStrength` (1). Existing scenes look the same.
+* **Outlines** are world-space closed polygons:
+  * A box gives 4 corners.
+  * A circle gives 24 points, its radius scaled by the larger axis, as colliders are.
+  * A capsule gives two 9-point half circles.
+  * A polygon is turned and scaled with the object.
+  * A tile layer gives `mergeCells` rectangles, the ones physics uses.
+* **Shadow rows:** each light with shadows, if its circle reaches the view, gets 720 directions. Each holds the
+  distance, as a fraction of the radius, where light stops: **halfway between the first caster's nearest and
+  farthest crossing** in that direction.
+  * This is how "darken far half" works. The caster's near half is lit and its far half is dark, which shades the
+    side of an object away from the light without hiding the side that faces it.
+  * Each edge is walked only over the directions it covers, so the cost follows what is near the light.
+  * Casters that contain the light are skipped.
+  * A concave polygon uses its outermost crossings, which is good enough for the shapes people draw.
+* **Rendering:** the rows go into an R32Float texture, 720 wide with a row per light, which grows by doubling.
+  They are uploaded through a staging ring with one region per frame in flight, shared by every view rendered
+  that frame.
+  * The light shader reads its row with five taps. The tap spread is softness × the distance past the caster, so
+    shadows are crisp at the caster and soft far away.
+  * A strength below 1 mixes toward lit.
+  * The light instance's unused `uvRect` carries the row, the softness and the strength, so instance data stays
+    the same size.
+* **CPU and GPU agree:** `shadowLight()` mirrors the shader's filter, for tests and tools.
+* **Tests:**
+  * CPU: box, polygon, circle and capsule distances, the far half, softness, a light inside a caster, tile layers,
+    saving and loading.
+  * GPU (Metal and Vulkan): lit in front of a box and on its near half, dark on its far half and behind it, lit
+    beside it, and half dark at strength 0.5.
+* **Not in this step:** editing caster shapes in the Scene view, and their outlines (5.5).

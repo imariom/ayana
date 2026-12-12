@@ -232,7 +232,21 @@ gone (D-096).
 A 2D camera's `ambientColor` is the light everywhere (white means unlit) and `bloomStrength` adds a halo to
 whatever is brighter than white. The halo covers the same share of the picture in a small Game view, full screen
 and on a Retina or 4K screen. `Light2D` is a point light: its `radius` grows with the object's scale (by the larger
-of the two, like a circle collider). A sprite's `emissive` (0 to 1) keeps it bright in
+of the two, like a circle collider).
+
+**Shadows** (D-141):
+
+* Turn on a Light 2D's `shadows` and it is blocked by every **Shadow Caster 2D** and every tile layer with
+  **Casts Shadows** on.
+* A Shadow Caster 2D takes its shape from the object's Collider 2D (**Use Collider**), or has its own: Box,
+  Circle, Capsule or Polygon (`points`, in the object's space). The shape turns and scales with the object.
+* The far half of a caster, as seen from the light, is in its own shadow. So the side of a crate facing away from
+  a lamp is dark, and the shadow carries on behind it.
+* A light inside a caster, such as a lamp inside a house, lights around it.
+* The light's `softness` (0 is sharp) widens the edge with distance from the caster. `shadowStrength` below 1 lets
+  some light through.
+* Shadows are built on the CPU each frame, for lights that reach the view, so moving casters such as characters
+  work at once. In C#: `Light2D.Shadows`, `Entity.ShadowCaster2D`. A sprite's `emissive` (0 to 1) keeps it bright in
 the dark, `brightness` above 1 makes it bloom, and `blend = "Additive"` makes it add light.
 
 ```lua

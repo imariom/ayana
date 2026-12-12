@@ -65,6 +65,8 @@ private:
     void ensureLightTarget(u32 width, u32 height);
     // Fills the light buffer for a 2D view.
     void drawLights(rhi::CommandList& cmd, const RenderWorld& world, const math::mat4& viewProj);
+    void ensureShadowMap(u32 rows);
+    void uploadShadows(rhi::CommandList& cmd, const RenderWorld& world);
     rhi::DescriptorSetHandle spriteSet(rhi::TextureHandle texture, SpriteFilter filter);
     void releaseStaleSpriteSets();
     void resolve(rhi::CommandList& cmd, rhi::TextureHandle target, u32 width, u32 height, rhi::PipelineHandle pipeline);
@@ -122,6 +124,17 @@ private:
     u32 m_lightWidth = 0, m_lightHeight = 0;
     rhi::TextureHandle m_white;
     rhi::DescriptorSetHandle m_whiteSet;
+
+    // 2D shadows (D-141): the world's 1D shadow map rows as an R32Float texture, kShadowDirections wide, a row per
+    // light, uploaded each frame through a staging ring (one region per frame in flight, shared by every view).
+    rhi::TextureHandle m_shadowMap;
+    rhi::DescriptorSetHandle m_shadowSet;
+    u32 m_shadowRows = 0;
+    rhi::BufferHandle m_shadowStaging;
+    u8* m_shadowCpu = nullptr;
+    u64 m_shadowStagingBytes = 0; // per frame
+    u64 m_shadowHead = 0;
+    u64 m_shadowFrame = ~0ull;
 
 public:
     // 2D bloom (D-088): a chain of half-size HDR levels. How many follows the view's height (D-140), so the

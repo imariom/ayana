@@ -472,6 +472,19 @@ void InspectorPanel::addComponentMenu(EditorContext& ctx, scene::EntityId id) {
                 tm.layers.back().name = "Ground";
                 tm.layers.back().collision = true;
             }
+            if (added->id == reflect::typeId<scene::ShadowCaster2D>()) { // D-141
+                // The collider's shape when there is one; else its own box, the size of the sprite's frame.
+                auto& caster = *static_cast<scene::ShadowCaster2D*>(c);
+                caster.useCollider = ctx.scene->has<scene::Collider2D>(o);
+                if (const scene::SpriteRenderer* sr = ctx.scene->get<scene::SpriteRenderer>(o); sr && ctx.textures)
+                    if (const render::CachedTexture* t = ctx.textures->get(sr->texture); t && !t->failed) {
+                        const float ppu = std::max(1.0f, sr->pixelsPerUnit);
+                        caster.size = {static_cast<float>(t->width) / static_cast<float>(std::max(1, sr->columns)) / ppu,
+                                       static_cast<float>(t->height) / static_cast<float>(std::max(1, sr->rows)) / ppu};
+                    }
+                const math::vec2 h = caster.size * 0.5f; // a polygon starts as the same rectangle (5.5)
+                caster.points = {{-h.x, -h.y}, {h.x, -h.y}, {h.x, h.y}, {-h.x, h.y}};
+            }
         }
         m_expanded[added->id] = true;
         ctx.commands->markEdit();
@@ -591,6 +604,8 @@ void InspectorPanel::drawTilemap(EditorContext& ctx, scene::Tilemap& tm) {
             layer->order = static_cast<i32>(std::lround(order));
         propertyLabel("Collision");
         if (ui::checkbox("##collision", layer->collision)) ctx.commands->markEdit();
+        propertyLabel("Casts Shadows", "Blocks the light of Light 2Ds with Shadows on");
+        if (ui::checkbox("##castsShadows", layer->castsShadows)) ctx.commands->markEdit();
         ImGui::PopID();
     }
 }

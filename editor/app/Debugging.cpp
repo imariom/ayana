@@ -476,7 +476,10 @@ void EditorApp::debugLighting(u64 frame) {
         scene::Light2D light;
         light.radius = 5.0f;
         light.intensity = 1.6f;
+        light.shadows = true; // D-141: the crates cast shadows
         m_scene.set(lamp, light);
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e).starts_with("Crate")) m_scene.set<scene::ShadowCaster2D>(e, {});
         scene::ParticleEmitter2D flame;
         flame.rate = 40.0f;
         flame.spawnArea = {0.3f, 0.1f};
@@ -512,7 +515,9 @@ void EditorApp::debugLighting(u64 frame) {
                   m_world.lights2D.size(), m_world.lit2D());
     if (frame == 75) m_commands.redo();
     if (frame == 80) m_ctx.selectOnly(find("Lamp")); // selected for the screenshot
-    if (frame == 85) log::info("lighting: redo -> lights {}, particles {}", m_world.lights2D.size(), particles());
+    if (frame == 85)
+        log::info("lighting: redo -> lights {}, particles {}, shadow rows {}", m_world.lights2D.size(), particles(),
+                  m_world.shadowMap2D.size() / render::kShadowDirections);
 }
 
 } // namespace ayana::editor

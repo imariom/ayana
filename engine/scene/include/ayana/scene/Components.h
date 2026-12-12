@@ -124,6 +124,33 @@ struct Light2D {
     float radius = 4.0f;
     AYANA_FIELD(Min = 0.25, Max = 8, Step = 0.05, Tooltip = "1 is broad; higher keeps the light near the center")
     float falloff = 2.0f;
+    AYANA_FIELD(Tooltip = "Shadow Caster 2D objects and tile layers that cast shadows block this light")
+    bool shadows = false; // D-141
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "0 is sharp; the edge softens with distance from the caster")
+    float softness = 0.4f;
+    AYANA_FIELD(DisplayName = "Shadow Strength", Min = 0, Max = 1, Step = 0.01, Tooltip = "1 is black; less lets some light through")
+    float shadowStrength = 1.0f;
+};
+
+AYANA_ENUM()
+enum class ShadowShape2D : u8 { Box, Circle, Capsule, Polygon };
+
+// Blocks Light 2D light that has Shadows on (D-141). The shape is in the object's space, scaled and turned with
+// it. The far half of the caster, as seen from a light, is in its own shadow (D-137).
+AYANA_COMPONENT(DisplayName = "Shadow Caster 2D", Category = "Rendering", Icon = "hexagon")
+struct ShadowCaster2D {
+    bool enabled = true;
+    AYANA_FIELD(DisplayName = "Use Collider", Tooltip = "Take the shape from the object's Collider 2D")
+    bool useCollider = true;
+    ShadowShape2D shape = ShadowShape2D::Box;
+    AYANA_FIELD(Step = 0.05, Tooltip = "Box: width x height; capsule: width x total height")
+    math::vec2 size{1.0f, 1.0f};
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "Circle radius")
+    float radius = 0.5f;
+    AYANA_FIELD(Step = 0.05)
+    math::vec2 offset{};
+    AYANA_FIELD(Tooltip = "Polygon: its corners, in order (edit them with the Edit Shape tool)")
+    std::vector<math::vec2> points;
 };
 
 // A 2D sprite drawn from a texture asset. The texture is a sprite sheet of

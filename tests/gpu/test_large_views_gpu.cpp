@@ -239,3 +239,53 @@ TEST_CASE("benchmark: 2D lights and bloom" * doctest::skip(std::getenv("AYANA_BE
     d.destroy(target);
     d.destroy(white);
 }
+
+TEST_CASE("2D shadows: behind a box is dark, beside it is lit, and its far half is dark (D-141)") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    scene::registerReflection();
+    scene::Scene s;
+    const scene::EntityId lamp = s.create("Lamp");
+    scene::Light2D light;
+    light.radius = 8.0f;
+    light.intensity = 1.0f;
+    light.color = {1.0f, 1.0f, 1.0f};
+    light.falloff = 0.25f; // nearly flat, so lit pixels are bright everywhere in reach
+    light.shadows = true;
+    light.softness = 0.0f;
+    s.set(lamp, light);
+    const scene::EntityId wall = s.create("Wall");
+    scene::ShadowCaster2D caster;
+    caster.useCollider = false;
+    caster.size = {2.0f, 2.0f};
+    s.set(wall, caster);
+    s.transform(wall).position = {3.0f, 0.0f, 0.0f}; // x 2 to 4
+    render::RenderWorld world;
+    s.buildRenderWorld(world);
+    REQUIRE(world.shadowMap2D.size() == render::kShadowDirections);
+    world.drawGrid = false;
+    world.clearColor = {0, 0, 0};
+    world.ambient2D = {0.0f, 0.0f, 0.0f};
+    const rhi::TextureHandle white = solid(*gpu.device, 255, 255, 255);
+    world.sprites.push_back({.texture = white, .center = {0, 0}, .size = {20, 20}}); // the lit floor
+    render::Camera2D cam;
+    cam.pixelPerfect = false;
+    cam.zoom = 10.0f; // 160 x 160 pixels: 16 x 16 units, 10 pixels a unit, the lamp in the middle
+    const auto px = draw(gpu, world, cam, 160, 160);
+    const auto pixel = [&](float x, float y) { // world point -> red channel
+        return red(px, 160, static_cast<u32>(80.0f + x * 10.0f), static_cast<u32>(80.0f - y * 10.0f));
+    };
+    CHECK(pixel(1.0f, 0.0f) > 150);  // between the lamp and the box
+    CHECK(pixel(2.5f, 0.0f) > 150);  // the box's near half
+    CHECK(pixel(3.5f, 0.0f) < 20);   // its far half
+    CHECK(pixel(6.0f, 0.0f) < 20);   // behind it
+    CHECK(pixel(6.0f, 4.0f) > 50);   // beside the shadow
+    CHECK(pixel(-6.0f, 0.0f) > 50);  // the other way
+    // Strength 0.5 lets half through.
+    world.lights2D[0].shadowStrength = 0.5f;
+    const auto half = draw(gpu, world, cam, 160, 160);
+    const int behind = red(half, 160, 140, 80), open = red(half, 160, 20, 80);
+    CHECK(behind > 40);
+    CHECK(behind < open);
+    gpu.device->destroy(white);
+}

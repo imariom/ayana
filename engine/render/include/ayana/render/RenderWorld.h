@@ -44,7 +44,15 @@ struct Light2DDraw {
     float radius = 4.0f;
     float falloff = 2.0f;           // 1 = broad, higher = tighter around the center
     math::vec3 color{1, 1, 1};      // linear, already multiplied by the intensity
+    i32 shadowRow = -1;             // its row in RenderWorld::shadowMap2D; -1 = no shadows (D-141)
+    float softness = 0.4f;          // 0 = sharp; the edge widens with distance
+    float shadowStrength = 1.0f;    // 1 = black
 };
+
+// A 1D shadow map row (D-141): for each of kShadowDirections directions around a light, starting at angle 0 (the
+// +x axis) and going counterclockwise, the distance as a fraction of the light's radius past which that
+// direction is in shadow. 1 means nothing is in the way.
+inline constexpr u32 kShadowDirections = 720;
 
 // A game UI quad (D-102), in screen pixels with the origin at the top-left. Drawn after everything else, over
 // the final image, in the order given.
@@ -66,6 +74,7 @@ struct RenderWorld {
     // 2D lighting: every sprite's color is multiplied by ambient2D plus the lights at that pixel,
     // unless the sprite is emissive. White ambient and no lights draw exactly as without lighting.
     std::vector<Light2DDraw> lights2D;
+    std::vector<float> shadowMap2D; // kShadowDirections floats per row (Light2DDraw::shadowRow)
     std::vector<UiQuad> ui; // over everything, unlit
     math::vec3 ambient2D{1.0f, 1.0f, 1.0f}; // linear
     bool lighting2D = true;                 // off: full brightness, no bloom (the Scene view's toggle)
@@ -87,6 +96,7 @@ struct RenderWorld {
         draws.clear();
         sprites.clear();
         lights2D.clear();
+        shadowMap2D.clear();
         ui.clear();
         ambient2D = {1.0f, 1.0f, 1.0f};
         bloomStrength = 0.0f;

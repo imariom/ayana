@@ -2,6 +2,7 @@
 #include "ayana/scene/Ui.h"
 #include "ayana/scene/ScriptList.h"
 #include "ayana/scene/Particles.h"
+#include "ayana/scene/Shadows2D.h"
 
 #include <ayana/reflect/Registry.h>
 
@@ -479,7 +480,16 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             const vec3 color{srgbToLinear(l->color.x), srgbToLinear(l->color.y), srgbToLinear(l->color.z)};
             // The radius grows with the object, by the larger of its scales, as a circle collider does (D-140).
             const float scale = std::max(length(w.cols[0].xyz()), length(w.cols[1].xyz()));
-            out.lights2D.push_back({{w.cols[3].x, w.cols[3].y}, l->radius * scale, l->falloff, color * l->intensity});
+            render::Light2DDraw draw{{w.cols[3].x, w.cols[3].y}, l->radius * scale, l->falloff, color * l->intensity};
+            draw.softness = std::clamp(l->softness, 0.0f, 1.0f);
+            draw.shadowStrength = std::clamp(l->shadowStrength, 0.0f, 1.0f);
+            // Shadows only for lights that can reach the view (D-141): a row costs CPU time.
+            const bool reaches = !tileView || (draw.center.x + draw.radius >= tileView->x &&
+                                               draw.center.x - draw.radius <= tileView->z &&
+                                               draw.center.y + draw.radius >= tileView->y &&
+                                               draw.center.y - draw.radius <= tileView->w);
+            if (l->shadows && draw.shadowStrength > 0.0f && reaches) draw.shadowRow = 0; // numbered below
+            out.lights2D.push_back(draw);
         }
         const Light* light = get<Light>(id);
         if (light && light->enabled && !haveSun) {
@@ -491,6 +501,20 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         }
     }
     if (!haveSun) out.sun.intensity = 0.0f;
+
+    // 2D shadows (D-141): one row per light that has them, from every caster in the scene.
+    if (std::any_of(out.lights2D.begin(), out.lights2D.end(), [](const auto& l) { return l.shadowRow >= 0; })) {
+        const std::vector<ShadowOutline> casters = gatherShadowCasters(*this);
+        i32 rows = 0;
+        for (render::Light2DDraw& l : out.lights2D) {
+            if (l.shadowRow < 0) continue;
+            l.shadowRow = rows++;
+            out.shadowMap2D.resize(static_cast<usize>(rows) * render::kShadowDirections);
+            buildShadowRow(l.center, l.radius, casters,
+                           std::span(out.shadowMap2D).subspan(static_cast<usize>(l.shadowRow) * render::kShadowDirections,
+                                                              render::kShadowDirections));
+        }
+    }
 }
 
 bool Scene::mainCamera2D(render::Camera2D& out, float viewportHeightPoints) const {

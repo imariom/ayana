@@ -25,6 +25,7 @@ public:
     i32 order = 0;       // draw order (higher draws on top)
     bool visible = true;
     bool collision = false; // solid for 2D physics
+    bool castsShadows = false; // blocks Light 2D shadows (D-141)
 
     i32 get(i32 x, i32 y) const;
     void set(i32 x, i32 y, i32 tile); // kEmpty erases

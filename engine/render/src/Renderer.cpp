@@ -225,7 +225,8 @@ bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
                                          .dstColor = rhi::BlendFactor::One,
                                          .srcAlpha = rhi::BlendFactor::Zero,
                                          .dstAlpha = rhi::BlendFactor::One}};
-    const rhi::DescriptorSetLayoutHandle lightLayouts[] = {m_spriteLayout};
+    ensureShadowMap(1);
+    const rhi::DescriptorSetLayoutHandle lightLayouts[] = {m_spriteLayout, m_tonemapLayout};
     m_lightPipeline = device.createGraphicsPipeline({.vertexShader = lightVs,
                                                      .fragmentShader = lightFs,
                                                      .setLayouts = lightLayouts,
@@ -322,6 +323,9 @@ void Renderer::shutdown() {
     d.destroy(m_bloomParamsLayout);
     d.destroy(m_whiteSet);
     d.destroy(m_white);
+    d.destroy(m_shadowSet);
+    d.destroy(m_shadowMap);
+    if (m_shadowStaging) d.destroy(m_shadowStaging);
     for (auto p : {m_skyPipeline, m_meshPipeline, m_gridPipeline, m_tonemapPipeline, m_passthroughPipeline, m_uiPipeline,
                    m_spritePipelines3D[0], m_spritePipelines3D[1], m_spritePipelines2D[0], m_spritePipelines2D[1],
                    m_lightPipeline, m_bloomBrightPipeline, m_bloomDownPipeline, m_bloomUpPipeline, m_grid2DPipeline})
@@ -649,7 +653,7 @@ void Renderer::drawLights(rhi::CommandList& cmd, const RenderWorld& world, const
             const Light2DDraw& l = world.lights2D[i];
             out[i] = {{l.center.x, l.center.y},
                       {l.radius * 2.0f, l.radius * 2.0f},
-                      {0.0f, 0.0f, 0.0f, 0.0f},
+                      {static_cast<float>(l.shadowRow), l.softness, l.shadowStrength, 0.0f}, // D-141
                       {l.color.x, l.color.y, l.color.z, 1.0f},
                       {l.falloff, 0.0f},
                       0.0f,
@@ -661,6 +665,7 @@ void Renderer::drawLights(rhi::CommandList& cmd, const RenderWorld& world, const
         const u32 offsets[1] = {alloc.offset};
         cmd.setPipeline(m_lightPipeline);
         cmd.bindDescriptorSet(0, m_spriteSet, offsets);
+        cmd.bindDescriptorSet(1, m_shadowSet);
         cmd.draw(6, count, 0, 0);
         ++m_stats.drawCalls;
         m_stats.triangles += 2 * count;
@@ -668,6 +673,60 @@ void Renderer::drawLights(rhi::CommandList& cmd, const RenderWorld& world, const
     cmd.endRenderPass();
     const rhi::TextureBarrier toRead[] = {
         {m_light, rhi::ResourceState::RenderTarget, rhi::ResourceState::ShaderRead}};
+    cmd.barrier(toRead);
+}
+
+void Renderer::ensureShadowMap(u32 rows) {
+    if (rows <= m_shadowRows && m_shadowMap) return;
+    rhi::Device& d = *m_device;
+    u32 grown = std::max(1u, m_shadowRows);
+    while (grown < rows) grown *= 2;
+    // Destroyed after the GPU is done with them, so draws already recorded this frame keep the old map.
+    if (m_shadowSet) d.destroy(m_shadowSet);
+    if (m_shadowMap) d.destroy(m_shadowMap);
+    m_shadowRows = grown;
+    const std::vector<float> open(usize{kShadowDirections} * grown, 1.0f); // nothing in the way
+    m_shadowMap = d.createTexture({.width = kShadowDirections,
+                                   .height = grown,
+                                   .format = rhi::Format::R32Float,
+                                   .usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::CopyDst,
+                                   .initialData = open.data(),
+                                   .debugName = "ShadowMap2D"});
+    m_shadowSet = d.createDescriptorSet(m_tonemapLayout);
+    const rhi::DescriptorWrite writes[] = {{.binding = 0, .texture = m_shadowMap}, {.binding = 1, .sampler = m_nearestClamp}};
+    d.updateDescriptorSet(m_shadowSet, writes);
+}
+
+void Renderer::uploadShadows(rhi::CommandList& cmd, const RenderWorld& world) {
+    const auto rows = static_cast<u32>(world.shadowMap2D.size() / kShadowDirections);
+    if (rows == 0) return;
+    ensureShadowMap(rows);
+    rhi::Device& d = *m_device;
+    const u64 frame = d.frameNumber();
+    if (frame != m_shadowFrame) {
+        m_shadowFrame = frame;
+        m_shadowHead = 0;
+    }
+    const u64 bytes = u64{rows} * kShadowDirections * sizeof(float);
+    if (m_shadowHead + bytes > m_shadowStagingBytes) {
+        u64 grown = std::max<u64>(m_shadowStagingBytes, u64{16} * kShadowDirections * sizeof(float));
+        while (grown < m_shadowHead + bytes) grown *= 2;
+        if (m_shadowStaging) d.destroy(m_shadowStaging); // deferred: this frame's earlier copies still read it
+        m_shadowStagingBytes = grown;
+        m_shadowStaging = d.createBuffer({.size = grown * rhi::kMaxFramesInFlight,
+                                          .usage = rhi::BufferUsage::CopySrc,
+                                          .memory = rhi::MemoryType::Upload,
+                                          .debugName = "ShadowStaging"});
+        m_shadowCpu = static_cast<u8*>(d.mappedPointer(m_shadowStaging));
+    }
+    const u64 offset = d.frameIndex() * m_shadowStagingBytes + m_shadowHead;
+    std::memcpy(m_shadowCpu + offset, world.shadowMap2D.data(), bytes);
+    m_shadowHead += bytes;
+    const rhi::TextureBarrier toCopy[] = {{m_shadowMap, rhi::ResourceState::ShaderRead, rhi::ResourceState::CopyDst}};
+    cmd.barrier(toCopy);
+    cmd.copyBufferToTexture(m_shadowStaging, offset, kShadowDirections * sizeof(float), m_shadowMap,
+                            {0, 0, kShadowDirections, rows});
+    const rhi::TextureBarrier toRead[] = {{m_shadowMap, rhi::ResourceState::CopyDst, rhi::ResourceState::ShaderRead}};
     cmd.barrier(toRead);
 }
 
@@ -774,7 +833,10 @@ void Renderer::render2D(rhi::CommandList& cmd, const RenderWorld& world, const C
     const mat4 viewProj = camera.viewProj(width, height, framebufferScale);
 
     const bool lit = world.lit2D();
-    if (lit) drawLights(cmd, world, viewProj);
+    if (lit) {
+        uploadShadows(cmd, world);
+        drawLights(cmd, world, viewProj);
+    }
 
     const rhi::TextureBarrier toTarget[] = {{m_hdr, rhi::ResourceState::Undefined, rhi::ResourceState::RenderTarget},
                                             {m_depth, rhi::ResourceState::Undefined, rhi::ResourceState::DepthWrite}};
