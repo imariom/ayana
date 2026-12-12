@@ -296,11 +296,13 @@ mono input "Run Lua or a console command…".
 **Viewport toolbar (D-074, Unreal-like).** One row of 24px pills (`bg.window` at 85%, `border.control`, fully
 rounded) across the top. Left: ☰ view options (2D: pixels per unit, pixel-perfect, zoom; 3D: camera speed;
 Frame Selected) · Projection ▾ (Perspective = the 3D view, Orthographic = the 2D view) · Lit ▾ (3D) · Show ▾
-(Grid, Colliders; overlays: Stats, Cell Coordinates). Right: one snap control per transform (move; in 3D also
+(Grid, Colliders; overlays: Stats, Cell Coordinates; View > Show also has Colliders in Game View, D-135). Right: one snap control per transform (move; in 3D also
 rotate and scale): the icon toggles it (on: `bg.selected` with an accent icon and outline), the mono value opens
 its steps. Under the toolbar, top-right and only when enabled: the stats and (while a tile tool is active) the
-hovered cell, small mono labels; in 3D the axis gizmo. Left: vertical tool strip (Select, Move, Rotate, Scale,
-Rect, LOC); the active tool is filled with `accent`. No camera hint (the zoom is in ☰). The frame rate is in the
+hovered cell, small mono labels; in 3D the axis gizmo. Left: vertical tool strip (3D: Select, Move, Rotate, Scale,
+Rect, LOC; 2D: Select, the five tile tools, Edit Collider, D-135); the active tool is filled with `accent`. Edit
+Collider's handles look like the Rect tool's: `gizmoCenter` squares (corners larger) outlined in `accent`, filled
+with `accent` when hovered or dragged, and a ring in the middle for the offset. No camera hint (the zoom is in ☰). The frame rate is in the
 status bar. The selected object shows a move gizmo: X/Y/Z arrows in the axis colors around a white center.
 In 2D, a selected Light 2D shows its radius, and a selected Particle Emitter 2D its spawn area and direction, in
 `gizmo.light` (`#FFD166` in every theme: it sits over game art). The Lit pill switches the view between the

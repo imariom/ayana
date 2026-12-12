@@ -34,6 +34,7 @@ struct Preferences {
     bool snapRotateEnabled = false;
     bool snapScaleEnabled = false;
     bool showColliders = true;
+    bool showGameColliders = false; // D-135
     bool showStats = false;
     bool sceneLighting2D = true;
     bool showCellCoords = true;

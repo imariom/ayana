@@ -2681,3 +2681,33 @@ editor limits what they cost.
   continuous-collision callback applies the same side test. A one-way shape is marked through its Box2D user
   data, and only one-way shapes ask for pre-solve events, so other contacts cost nothing extra.
 * **Scene files:** the two new fields load as off from files without them.
+
+## D-135 Colliders in the Scene and Game views (2026-12-12, polish 4.6)
+
+* **Finding F11** in [milestones/physics-design.md](milestones/physics-design.md).
+* **Outlines.** Show > Colliders (on by default) outlines every collider in the 2D Scene view: faint, with the
+  selection's bright and thicker. Triggers use the trigger color (`iconCamera`), solid colliders `axisY`, both theme
+  tokens, as before. A one-way platform (D-134) also shows an arrow pointing the way things pass through. With
+  Show > Colliders off, the selection's colliders are still outlined, because editing a collider you can't see
+  is guesswork.
+* **The Game view** gets the same outlines with View > Show > Colliders in Game View (off by default, a saved
+  preference). It is off by default because the Game view should look like the game, and on when debugging what
+  physics sees, during Play too. The outlines come from the scene's components, so a change during Play shows at
+  once.
+* **Edit Collider** is a seventh tool on the 2D tool strip, after the tile tools, rather than handles that are
+  always on. With the Select tool, dragging a selected object moves it, and collider handles on top of the sprite
+  would compete with that and with the Rect-style gizmo. A separate tool makes the drag mean one thing. It shows
+  handles on the selected object's Collider 2D:
+  * box edges and corners;
+  * a capsule's width and height (edges only: its corners are round);
+  * a circle's radius, at four points;
+  * the middle, which moves the offset.
+  As with the Rect tool, the opposite side stays put, Alt resizes around the middle, and snapping (Ctrl inverts)
+  rounds to the move step. Clicking only selects in this tool, so an object can't be moved by mistake. With no
+  collider selected, a chip says what the tool needs.
+* **Units.** Handles work in the component's own units (`size`, `offset`, `radius`) through the object's turn and
+  scale, so a drag on a scaled or rotated object edits the same numbers the Inspector shows. A circle's radius
+  scales by the larger of the two scales, as physics makes it.
+* **Undo.** A drag is one undo step, "Edit Collider", through `EditorCommands::markEdit` (one step while the
+  viewport is held). The math (`editor/panels/ColliderEdit`) has no ImGui and is unit tested; `--debug-colliders`
+  drags a real handle and checks undo and redo.

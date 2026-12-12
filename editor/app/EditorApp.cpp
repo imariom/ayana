@@ -104,6 +104,10 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-ui-designer") o.debugUiDesigner = true;
         else if (a == "--debug-ui-inspector") o.debugUiInspector = next();
         else if (a == "--debug-lighting") o.debugLighting = o.start2D = true;
+        else if (a == "--debug-colliders") {
+            o.debugColliders = o.start2D = true;
+            if (i + 1 < argc && std::string_view(argv[i + 1]) == "game") o.debugCollidersGame = (++i, true);
+        }
         else if (a == "--debug-assist") o.debugAssist = true;
         else if (a == "--debug-recovery") o.debugRecovery = next();
         else if (a == "--debug-hotreload") o.debugHotReload = true;
@@ -686,6 +690,7 @@ void EditorApp::loadSettings() {
     m_ctx.snapRotateEnabled = m_prefs.snapRotateEnabled;
     m_ctx.snapScaleEnabled = m_prefs.snapScaleEnabled;
     m_ctx.showColliders = m_prefs.showColliders;
+    m_ctx.showGameColliders = m_prefs.showGameColliders;
     m_ctx.showStats = m_prefs.showStats;
     m_ctx.sceneLighting2D = m_prefs.sceneLighting2D;
     m_ctx.showCellCoords = m_prefs.showCellCoords;
@@ -703,6 +708,7 @@ void EditorApp::saveSettings() const {
     p.snapRotateEnabled = m_ctx.snapRotateEnabled;
     p.snapScaleEnabled = m_ctx.snapScaleEnabled;
     p.showColliders = m_ctx.showColliders;
+    p.showGameColliders = m_ctx.showGameColliders;
     p.showStats = m_ctx.showStats;
     p.sceneLighting2D = m_ctx.sceneLighting2D;
     p.showCellCoords = m_ctx.showCellCoords;
@@ -868,6 +874,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugUiDesigner) debugUiDesigner(m_timer.frameIndex());
     if (!m_options.debugUiInspector.empty()) debugUiInspector(m_timer.frameIndex());
     if (m_options.debugLighting) debugLighting(m_timer.frameIndex());
+    if (m_options.debugColliders) debugColliders(m_timer.frameIndex());
     if (m_options.debugAssist) debugAssist(m_timer.frameIndex());
     if (!m_options.debugRecovery.empty()) debugRecovery(m_timer.frameIndex());
     m_ctx.reduceMotion = m_prefs.reduceMotion;

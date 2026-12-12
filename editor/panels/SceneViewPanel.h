@@ -45,8 +45,12 @@ private:
     bool drawRectTool(EditorContext& ctx, ImVec2 min, ImVec2 max);
     // 2D tilemap tools (brush, rect, fill, eraser, picker) on the selected tilemap.
     void handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max);
-    // Collider outlines (2D view): all faint, the selected entity's bright.
+    // Collider outlines (2D view): all faint, the selection's bright; with Show > Colliders off, only the
+    // selection's (SceneViewColliders.cpp).
     void drawColliders(EditorContext& ctx, ImVec2 min, ImVec2 max);
+    // The Edit Collider tool (D-135): handles on the selected object's Collider 2D. True while one is hovered or
+    // dragged (picking stays off).
+    bool handleColliderTool(EditorContext& ctx, ImVec2 min, ImVec2 max);
 
     // A selected light's radius, and a selected emitter's spawn area and direction (2D view).
     void drawEffectGizmos(EditorContext& ctx, ImVec2 min, ImVec2 max);
@@ -72,6 +76,10 @@ private:
     std::vector<std::pair<scene::EntityId, math::vec3>> m_groupStart;
     void captureGroup(EditorContext& ctx);
     void moveGroup(EditorContext& ctx, math::vec3 delta);
+    // Edit Collider drag: the handle, and the collider's size, offset and radius when it started.
+    int m_colliderPart = -1;      // 0..3 corners / 4..7 edges (box, capsule edges), 8 the middle, 9..12 circle radius
+    math::vec2 m_colliderSize{}, m_colliderOffset{}, m_colliderGrab{};
+    float m_colliderRadius = 0.0f;
     ImGuiID m_viewportId = 0;
     bool m_painting = false;      // a tile tool stroke is in progress
     i32 m_lastCell[2] = {0, 0};

@@ -1,5 +1,7 @@
 #include "GamePanel.h"
 
+#include "ColliderOverlay.h"
+
 #include "../app/Fonts.h"
 #include "../app/Icons.h"
 #include "../app/Widgets.h"
@@ -46,6 +48,10 @@ void GamePanel::draw(EditorContext& ctx) {
     if (const ImTextureID tex = ui::texture(ctx.gameTexture))
         dl->AddImageRounded(tex, min, max, {0, 0}, {1, 1}, IM_COL32_WHITE,
                             metrics().radiusPanel - 1.0f, ImDrawFlags_RoundBottomLeft | ImDrawFlags_RoundBottomRight);
+    // View > Show > Colliders in Game View (D-135): what physics sees, over the game, during Play too.
+    render::Camera2D cam2;
+    if (ctx.showGameColliders && ctx.gameHasCamera && ctx.scene->mainCamera2D(cam2, ctx.gameViewSize.y))
+        drawColliderOutlines(*ctx.scene, dl, cam2, min, max, ctx.framebufferScale, {});
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     auto centerText = [&](const char* text, float dy, ImU32 color) {

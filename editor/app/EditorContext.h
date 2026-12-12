@@ -32,7 +32,8 @@ class EditorCommands;
 inline constexpr const char* kPayloadEntity = "AYANA_ENTITY"; // scene::EntityId
 inline constexpr const char* kPayloadAsset = "AYANA_ASSET";   // asset path (chars, no terminator)
 
-enum TileTool : int { kTileSelect = 0, kTileBrush, kTileRect, kTileFill, kTileErase, kTilePick };
+// The 2D tool strip: Select, the tile tools, and Edit Collider (D-135).
+enum TileTool : int { kTileSelect = 0, kTileBrush, kTileRect, kTileFill, kTileErase, kTilePick, kEditCollider };
 
 // State shared between the editor shell and its panels.
 struct EditorContext {
@@ -161,6 +162,7 @@ struct EditorContext {
     bool waitingForDebugger = false; // Play started and is holding OnStart
     bool showGrid = true;
     bool showColliders = true;
+    bool showGameColliders = false; // the Game view too (D-135)
     bool sceneLighting2D = true;    // Scene view, 2D: lighting and bloom, or full brightness (D-088)
     bool snapEnabled = false;       // move snapping (also the Rect tool and 2D dragging); Ctrl inverts while dragging
     bool snapRotateEnabled = false; // rotate snapping (D-074)
