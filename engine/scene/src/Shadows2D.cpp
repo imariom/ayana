@@ -19,6 +19,9 @@ constexpr float kTau = 2.0f * math::kPi;
 float cross(vec2 a, vec2 b) { return a.x * b.y - a.y * b.x; }
 
 void finish(ShadowOutline& o) {
+    // A point that isn't a finite number (a damaged file, a huge scale) makes no outline: angles of NaN have no
+    // direction.
+    if (!std::ranges::all_of(o.points, [](vec2 p) { return std::isfinite(p.x) && std::isfinite(p.y); })) o.points.clear();
     if (o.points.empty()) return;
     o.min = o.max = o.points[0];
     for (const vec2 p : o.points) {
@@ -127,7 +130,7 @@ std::vector<ShadowOutline> gatherShadowCasters(const Scene& scene) {
                                  origin.y + static_cast<float>(r.y1 + 1) * scale.y};
                     o.points = {{a.x, a.y}, {b.x, a.y}, {b.x, b.y}, {a.x, b.y}};
                     finish(o);
-                    out.push_back(std::move(o));
+                    if (!o.points.empty()) out.push_back(std::move(o));
                 }
             }
         }
@@ -137,7 +140,9 @@ std::vector<ShadowOutline> gatherShadowCasters(const Scene& scene) {
 
 void buildShadowRow(vec2 center, float radius, std::span<const ShadowOutline> casters, std::span<float> row) {
     std::fill(row.begin(), row.end(), 1.0f);
-    if (radius <= 0.0f || row.size() < static_cast<usize>(kDirections)) return;
+    if (!(radius > 0.0f) || !std::isfinite(center.x) || !std::isfinite(center.y) ||
+        row.size() < static_cast<usize>(kDirections))
+        return;
     constexpr float kNone = std::numeric_limits<float>::infinity();
     // Each caster's nearest and farthest crossing in each direction it covers (world units).
     std::vector<float> nearest(kDirections, kNone), farthest(kDirections, -kNone);

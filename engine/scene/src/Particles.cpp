@@ -136,7 +136,10 @@ void step(const ParticleEmitter2D& e, ParticleState& s, const ParticleOrigin& or
         }
     }
     if (e.rate > 0.0f) {
-        s.pending += e.rate * active;
+        // What doesn't fit is skipped, not saved up, so never more than one emitter's worth is pending: a huge rate
+        // would otherwise loop for ever (subtracting 1 from 1e30 changes nothing).
+        const float add = e.rate * active; // NaN for an infinite rate over no time: counts as none
+        s.pending = std::min(s.pending + (add > 0.0f ? add : 0.0f), static_cast<float>(maximum(e)) + 1.0f);
         while (s.pending >= 1.0f) {
             s.pending -= 1.0f;
             if (!room()) continue; // what doesn't fit is skipped, not saved up

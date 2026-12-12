@@ -282,16 +282,17 @@ std::vector<u8> extractFontFace(const std::vector<u8>& data, i32 index) {
     if (at + headerSize > data.size()) return {};
     std::vector<u8> out(data.begin() + at, data.begin() + static_cast<std::ptrdiff_t>(at + headerSize));
     for (u16 i = 0; i < count; ++i) {
-        u8* rec = &out[12 + usize{i} * 16];
-        const u32 off = readU32(rec + 8), len = readU32(rec + 12);
+        // An index, not a pointer: `out` grows below, which moves its bytes.
+        const usize rec = 12 + usize{i} * 16;
+        const u32 off = readU32(&out[rec + 8]), len = readU32(&out[rec + 12]);
         if (static_cast<u64>(off) + len > data.size()) return {};
         while (out.size() % 4) out.push_back(0);
         const u32 now = static_cast<u32>(out.size());
-        rec[8] = static_cast<u8>(now >> 24);
-        rec[9] = static_cast<u8>(now >> 16);
-        rec[10] = static_cast<u8>(now >> 8);
-        rec[11] = static_cast<u8>(now);
-        out.insert(out.end(), data.begin() + off, data.begin() + off + len);
+        out[rec + 8] = static_cast<u8>(now >> 24);
+        out[rec + 9] = static_cast<u8>(now >> 16);
+        out[rec + 10] = static_cast<u8>(now >> 8);
+        out[rec + 11] = static_cast<u8>(now);
+        out.insert(out.end(), data.begin() + off, data.begin() + static_cast<std::ptrdiff_t>(u64{off} + len));
     }
     while (out.size() % 4) out.push_back(0);
     return out;

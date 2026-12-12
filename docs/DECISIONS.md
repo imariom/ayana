@@ -3064,3 +3064,27 @@ from above.
   * These are checked by a `perf` test label, run by hand: frame times on shared CI machines vary too much to fail
     a build on.
 
+## D-149 Damaged files, the three crashes, Lua compiled once per file (2026-12-12, polish 6.1)
+
+* **The damaged-files test** (`damaged_files`): five sample files, 400 corrupted versions each, from a fixed seed.
+  * Even rounds damage the text anywhere (bytes, cut or repeated ranges, stray brackets, keywords). Odd rounds only
+    swap numbers for extremes (NaN, infinity, 1e30, the integer limits), so more versions load and reach the systems.
+  * Each version is either refused with a message, or loads, saves, loads again and runs three frames.
+  * `AYANA_FUZZ_ROUNDS` sets the count, for longer runs by hand.
+* **S1, fonts:** `extractFontFace` wrote through a pointer into a buffer it had just grown. It now uses indexes.
+* **S2, particles:** a huge Rate looped for ever, since `pending -= 1` doesn't change 1e30.
+  * Pending is capped at the emitter's maximum plus one. Every normal rate gives the same particles as before,
+    because anything beyond the maximum was already skipped.
+  * An increment that isn't a number (an infinite rate over no time) counts as none.
+* **S3, shadows:** an outline with a point that isn't finite is dropped, and a light whose position or radius isn't
+  finite casts nothing. NaN angles have no direction, and converting them to an index was undefined.
+* **Lua compiled once per file:** every copy of a spawned object compiled its script again.
+  * The sanitizer build found it: 32 spawns inside one another overflowed its 8 MB stack.
+  * The bytecode is cached by the script's text, so a reload that changes the file compiles again.
+* **Stack sizes:** the normal Debug and Release builds pass the nested-spawn test with 512 KB of stack, half of
+  Windows' 1 MB default. The sanitizer build needs about 16 MB. Its CI job raises the stack limit, as sanitizer jobs
+  usually do (`ulimit -s`).
+* **Checked by:**
+  * each fix's test fails without it, under the sanitizers: the font test reports use after free, the shadow test
+    undefined behaviour, and the particle test hangs;
+  * the whole suite passes under AddressSanitizer and UndefinedBehaviorSanitizer.
