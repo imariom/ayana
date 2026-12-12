@@ -2755,3 +2755,20 @@ editor limits what they cost.
   The boxes are still moving and piling up after 10 s (none asleep yet), which is the expensive case. Physics is
   far inside a 16.7 ms frame. In Debug, Emberwood costs about 3 ms, almost all of it the scene-side comparison of
   752 objects, which is worth remembering before shipping Debug builds of large scenes.
+
+## D-137 The effects phase approved: scope and the owner's choices (2026-12-12, polish 5)
+
+* **The findings and steps** are in [milestones/effects-design.md](milestones/effects-design.md): E1 to E14,
+  steps 5.1 to 5.7.
+* **The owner's answers** (each differs from the recommendation):
+  1. **Polygon shadow casters in this phase**, with point editing in the Scene view (drag, add on an edge,
+     delete). Polygon *colliders* stay deferred (D-129); only shadows were asked for.
+  2. **Casters darken their far side.** The shadow map keeps each caster's nearest edge to the light, so the side
+     of a house away from a lamp is in shadow.
+  3. **Reflections from a second render** from a mirrored camera, not from the screen, so what is above the view
+     is reflected too. It is kept affordable by rendering only the band the reflection can show, at half
+     resolution, and by not drawing other water inside a reflection.
+  4. **The Emberwood showcase is built on the committed `Village.scene`**, in a separate git worktree, so the
+     owner's uncommitted rewrite in the main checkout isn't touched. The owner merges it afterwards.
+* **Defaults:** shadows and reflections are off until switched on (Light 2D's Shadows, a new Water 2D), and the
+  new particle settings default to today's behaviour, so existing projects look the same.

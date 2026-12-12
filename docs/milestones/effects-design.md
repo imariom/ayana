@@ -1,7 +1,11 @@
 # Polish phase 5, effects and particles: findings and design
 
-> **Status:** for the owner's review. Nothing in this phase is built yet. The questions at the end need answers
-> before step 5.1 starts.
+> **Status:** approved (D-137), with the owner's answers to the four questions:
+> - polygon shadow shapes in this phase;
+> - casters darken their far side;
+> - reflections from a second, mirrored render;
+> - the Emberwood showcase built on the committed scene.
+> The steps below include those answers.
 
 The plan ([polish-plan.md](polish-plan.md), phase 5) asks for:
 - better particle editing;
@@ -116,7 +120,7 @@ bloom passes, and the editor's handling of emitters, then confirming each case i
 
 ### 5.4 2D shadows (E13)
 - **Shadow Caster 2D**, a component, with:
-  - a shape: Box, Circle or Capsule, a size and an offset, like Collider 2D;
+  - a shape: Box, Circle, Capsule or **Polygon** (a list of points; D-137), a size and an offset, like Collider 2D;
   - **Use Collider**, to take the shape from the object's Collider 2D (on by default when there is one).
 - **Tiles:** a tile layer gets a **Casts Shadows** switch. The merged rectangles (as physics uses them) become
   casters.
@@ -132,18 +136,24 @@ bloom passes, and the editor's handling of emitters, then confirming each case i
     edges that sharpen near the caster.
   - The CPU build keeps it the same on Metal and Vulkan, testable without a GPU, and cheap at Emberwood's size:
     26 lights and a few hundred edges.
-- **Casters stay lit on their own faces:**
-  - a map stores the far side of each caster, as seen from the light;
-  - so the shadow starts behind a house or tree, and the house's front isn't darkened by itself.
+- **Casters darken their far side (D-137):**
+  - a map stores the nearest edge of each caster, as seen from the light;
+  - so the part of a house or tree facing away from the light is in its own shadow, and the shadow continues
+    behind it.
 - **Moving casters** (characters) are rebuilt every frame like everything else.
 - **Tests:**
-  - shadow-map tests on the CPU: a box blocks the right directions at the right distance, and a light inside a
-    caster still lights the room around it;
+  - shadow-map tests on the CPU: a box or polygon blocks the right directions at the right distance, and a light
+    inside a caster still lights the room around it;
   - a GPU test reads back a pixel behind a box (dark) and one beside it (lit).
 
 ### 5.5 Editing shadow shapes (E13)
 - The Edit Collider tool (D-135) becomes **Edit Shape**. It edits the selected object's Collider 2D or Shadow
   Caster 2D, with a switch in its chip when the object has both.
+- **Polygons (D-137):**
+  - drag a point to move it;
+  - double-click an edge to add a point there;
+  - select a point and press Delete to remove it (a polygon keeps at least three).
+  - A new polygon caster starts as the object's sprite rectangle.
 - Shadow casters' outlines use their own theme token, and show with View > Show > Shadow Casters.
 - Each drag is one undo step.
 
@@ -153,17 +163,24 @@ bloom passes, and the editor's handling of emitters, then confirming each case i
   - **Tint**, **Strength**;
   - **Ripples**: amplitude, wavelength, speed;
   - **Fade**: how quickly the reflection thins with distance from the edge.
-- **How:**
-  - when the sprites reach the water's draw order, the scene drawn so far is copied once;
-  - the water's rectangle then draws that copy mirrored about its top edge, moved by the ripples, tinted and faded;
-  - what stands beside the water and is on screen is reflected, lights and shadows included.
+- **How (D-137):**
+  - each visible Water 2D renders the scene again, from the 2D camera mirrored about its top edge, into its own
+    target;
+  - the render covers only the band the reflection can show (the water's width, and as high as the water is deep,
+    or until Fade reaches zero), at half resolution;
+  - so things above the top of the screen are reflected too, lights and shadows included, and the cost follows
+    the reflection's area;
+  - the water's rectangle then draws that target, moved by the ripples, tinted and faded;
+  - the second render skips other water surfaces, so reflections don't recurse.
 - Off by default by being a new component: nothing changes until one is added.
 - **Tests:**
-  - a GPU test: a red sprite above the water shows a red pixel mirrored below the edge;
+  - GPU tests: a red sprite above the water shows a red pixel mirrored below the edge, including when the sprite
+    is above the top of the view;
   - ripple offsets checked on the CPU.
 
 ### 5.7 Showcase, proof, measurement and docs
-- **Emberwood:**
+- **Emberwood** (D-137), built on the committed `Village.scene` in a separate git worktree, so the owner's
+  uncommitted changes stay untouched and are merged by the owner afterwards:
   - shadows from its houses, trees, characters and tile walls under the village lights;
   - its pond reflecting the trees and the player, with ripples.
 - **Sandbox:** an `Effects.scene` with each preset, a one-shot explosion on a key, and a light casting shadows from
@@ -171,21 +188,10 @@ bloom passes, and the editor's handling of emitters, then confirming each case i
 - Every finding gets a test that fails without its fix.
 - SCRIPTING.md, the C# API page, the tutorials and docs/design/STYLE.md are updated to match.
 
-## Questions for the owner
+## The owner's answers (D-137)
 
-1. **Shadow shapes:**
-   - My recommendation: Box, Circle and Capsule (the collider shapes), plus "Use Collider" and tile layers, now.
-   - **Polygon** shapes later, with polygon colliders (D-129), since both need a point-editing tool.
-   - Trees would use a circle or capsule on the trunk and canopy. Agree?
-2. **Casters lit on their own faces (5.4):**
-   - The shadow starts behind an object, and its front stays lit. This is how most 2D games look.
-   - The alternative darkens the far half of every caster. Agree?
-3. **Reflections are of what's on screen (5.6):**
-   - Water mirrors what the camera already sees above it. Something above the top of the screen isn't reflected
-     until it comes into view.
-   - Rendering the scene a second time from a mirrored camera would fix that, at twice the cost.
-   - My recommendation: on-screen reflections, fading out near the top of the screen so nothing pops. Agree?
-4. **Emberwood:**
-   - Step 5.7 changes `samples/emberwood/Assets/Scenes/Village.scene`, which has your uncommitted changes (the
-     rewritten scene, and EmberWood.cs and Text.cs deleted).
-   - Should I build the showcase on your version once you commit it, or on the committed one?
+1. **Shadow shapes:** polygons too, in this phase, with point editing (5.4, 5.5). Polygon colliders stay deferred
+   (D-129).
+2. **Casters darken their far side** (5.4).
+3. **Reflections from a second, mirrored render**, so what's above the screen is reflected too (5.6).
+4. **Emberwood:** the showcase is built on the committed scene (5.7).
