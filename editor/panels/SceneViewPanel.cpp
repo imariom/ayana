@@ -99,7 +99,8 @@ void SceneViewPanel::drawEffectGizmos(EditorContext& ctx, ImVec2 min, ImVec2 max
         const ImVec2 center = toScreen(pos);
         const float unit = toScreen({pos.x + 1.0f, pos.y}).x - center.x; // points per world unit
         if (const scene::Light2D* light = ctx.scene->get<scene::Light2D>(e)) {
-            dl->AddCircle(center, light->radius * unit, color, 96, 1.5f);
+            const float grow = std::max(math::length(w.cols[0].xyz()), math::length(w.cols[1].xyz())); // D-140
+            dl->AddCircle(center, light->radius * grow * unit, color, 96, 1.5f);
             dl->AddCircleFilled(center, 3.5f, color);
         }
         if (const scene::ParticleEmitter2D* emitter = ctx.scene->get<scene::ParticleEmitter2D>(e)) {

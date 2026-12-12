@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace ayana::scene {
 
@@ -357,7 +358,8 @@ void Scene::emitParticles(EntityId id, i32 count) {
     if (e && e->enabled && isActiveInHierarchy(id)) scene::emitParticles(*e, e->state, particleOrigin(id), count);
 }
 
-void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* textures, render::ModelCache* models) const {
+void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* textures, render::ModelCache* models,
+                             const math::vec4* tileView) const {
     out.clear();
     bool haveSun = false;
     bool haveAmbient = false;
@@ -423,10 +425,23 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                 const vec2 scale{length(w.cols[0].xyz()), length(w.cols[1].xyz())};
                 const float cw = 1.0f / static_cast<float>(tm.columns);
                 const float ch = 1.0f / static_cast<float>(tm.rows);
+                // The cells inside the view, plus one of margin (the map's rotation isn't drawn, so neither is it here).
+                i32 x0 = std::numeric_limits<i32>::min(), x1 = std::numeric_limits<i32>::max();
+                i32 y0 = x0, y1 = x1;
+                if (tileView && scale.x > 0.0f && scale.y > 0.0f) {
+                    const auto cell = [](float v) {
+                        return static_cast<i32>(std::clamp(std::floor(v), -1.0e9f, 1.0e9f));
+                    };
+                    x0 = cell((tileView->x - origin.x) / scale.x) - 1;
+                    x1 = cell((tileView->z - origin.x) / scale.x) + 1;
+                    y0 = cell((tileView->y - origin.y) / scale.y) - 1;
+                    y1 = cell((tileView->w - origin.y) / scale.y) + 1;
+                }
+                const i64 viewCells = tileView ? (i64{x1} - x0 + 1) * (i64{y1} - y0 + 1) : 0;
                 for (const TileLayer& layer : tm.layers) {
                     if (!layer.visible) continue;
-                    layer.forEach([&](i32 x, i32 y, i32 tile) {
-                        if (tile >= tm.tileCount()) return;
+                    const auto emit = [&](i32 x, i32 y, i32 tile) {
+                        if (tile >= tm.tileCount() || x < x0 || x > x1 || y < y0 || y > y1) return;
                         render::SpriteDraw d;
                         d.texture = tex->texture;
                         d.center = {origin.x + (static_cast<float>(x) + 0.5f) * scale.x,
@@ -438,7 +453,14 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                         d.uvRect = {u0, v0, u0 + cw, v0 + ch};
                         d.order = layer.order;
                         out.sprites.push_back(d);
-                    });
+                    };
+                    if (tileView && viewCells < static_cast<i64>(layer.size())) { // a small view of a big layer
+                        for (i32 y = y0; y <= y1; ++y)
+                            for (i32 x = x0; x <= x1; ++x)
+                                if (const i32 tile = layer.get(x, y); tile >= 0) emit(x, y, tile);
+                    } else {
+                        layer.forEach(emit);
+                    }
                 }
             }
         }
@@ -455,7 +477,9 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         if (const Light2D* l = get<Light2D>(id); l && l->enabled && l->radius > 0.0f && l->intensity > 0.0f) {
             const mat4 w = worldMatrix(id);
             const vec3 color{srgbToLinear(l->color.x), srgbToLinear(l->color.y), srgbToLinear(l->color.z)};
-            out.lights2D.push_back({{w.cols[3].x, w.cols[3].y}, l->radius, l->falloff, color * l->intensity});
+            // The radius grows with the object, by the larger of its scales, as a circle collider does (D-140).
+            const float scale = std::max(length(w.cols[0].xyz()), length(w.cols[1].xyz()));
+            out.lights2D.push_back({{w.cols[3].x, w.cols[3].y}, l->radius * scale, l->falloff, color * l->intensity});
         }
         const Light* light = get<Light>(id);
         if (light && light->enabled && !haveSun) {

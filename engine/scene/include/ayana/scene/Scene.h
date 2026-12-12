@@ -146,8 +146,10 @@ public:
     // Fills `out` with draw items, sprites and the main light. Sprite textures
     // are resolved through `textures` (sprites are skipped without it).
     // Models are resolved through `models` (skipped without it).
+    // With `tileView` (a world rectangle: min x, min y, max x, max y), tiles are emitted only inside it, plus a
+    // tile of margin (D-140): a view of a large map costs what it shows.
     void buildRenderWorld(render::RenderWorld& out, render::TextureCache* textures = nullptr,
-                          render::ModelCache* models = nullptr) const;
+                          render::ModelCache* models = nullptr, const math::vec4* tileView = nullptr) const;
 
     // Copies the first enabled perspective camera's transform/lens into `camera`.
     bool applyMainCamera(render::Camera& camera) const;

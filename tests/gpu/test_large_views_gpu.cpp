@@ -1,0 +1,241 @@
+// Polish 5.3 (D-140): large tilemaps are culled to the view and never lose sprites; bloom's halo covers the
+// same share of the picture at every size; a Light 2D grows with its object.
+#include <ayana/assets/AssetDatabase.h>
+#include <ayana/render/Renderer.h>
+#include <ayana/render/TextureCache.h>
+#include <ayana/rhi/Device.h>
+#include <ayana/scene/Scene.h>
+#include <doctest/doctest.h>
+
+#include <array>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <memory>
+#include <random>
+#include <vector>
+
+using namespace ayana;
+
+namespace {
+
+struct Gpu {
+    std::unique_ptr<rhi::Device> device;
+    render::Renderer renderer;
+    bool ok = false;
+    Gpu() {
+        const rhi::BackendInfo* backend = rhi::findBackend();
+        if (!backend) return;
+        device = rhi::createDevice(*backend);
+        ok = device && renderer.init(*device, rhi::Format::BGRA8Unorm);
+    }
+    ~Gpu() {
+        if (!device) return;
+        device->waitIdle();
+        renderer.shutdown();
+        device->waitIdle();
+    }
+    Gpu(const Gpu&) = delete;
+    Gpu& operator=(const Gpu&) = delete;
+};
+
+std::vector<u8> draw(Gpu& gpu, const render::RenderWorld& world, const render::Camera2D& camera, u32 w, u32 h) {
+    rhi::Device& d = *gpu.device;
+    const rhi::TextureHandle target = d.createTexture(
+        {.width = w, .height = h, .format = rhi::Format::BGRA8Unorm,
+         .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::CopySrc});
+    const rhi::BufferHandle readback = d.createBuffer(
+        {.size = u64{w} * h * 4, .usage = rhi::BufferUsage::CopyDst, .memory = rhi::MemoryType::Readback});
+    d.beginFrame();
+    rhi::CommandList* cmd = d.beginCommandList();
+    gpu.renderer.render2D(*cmd, world, camera, target, w, h, 1.0f);
+    cmd->copyTextureToBuffer(target, readback, 0);
+    d.submit(cmd);
+    d.endFrame();
+    d.waitIdle();
+    std::vector<u8> px(u64{w} * h * 4);
+    std::memcpy(px.data(), d.mappedPointer(readback), px.size());
+    d.destroy(readback);
+    d.destroy(target);
+    return px;
+}
+
+int red(const std::vector<u8>& px, u32 w, u32 x, u32 y) { return px[(u64{y} * w + x) * 4 + 2]; } // BGRA
+
+rhi::TextureHandle solid(rhi::Device& d, u8 r, u8 g, u8 b) {
+    const std::array<u8, 4> px = {r, g, b, 255};
+    return d.createTexture({.width = 1, .height = 1, .format = rhi::Format::RGBA8UnormSrgb,
+                            .usage = rhi::TextureUsage::Sampled, .initialData = px.data()});
+}
+
+} // namespace
+
+TEST_CASE("large views: a 300 x 200 three-layer map draws only what's in view, and the same pixels") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    // A project holding the Sandbox tileset.
+    const auto dir = std::filesystem::temp_directory_path() / ("ayana-tiles-" + std::to_string(std::random_device{}()));
+    std::filesystem::create_directories(dir / "Textures");
+    std::filesystem::copy_file(std::string(AYANA_SOURCE_DIR) + "/samples/Sandbox/Assets/Textures/tileset.png",
+                               dir / "Textures" / "tileset.png");
+    assets::AssetDatabase db;
+    REQUIRE(db.open(dir));
+    render::TextureCache textures;
+    textures.init(*gpu.device, db);
+    const render::CachedTexture* tex = textures.get("Textures/tileset.png");
+    REQUIRE(tex);
+
+    scene::registerReflection();
+    scene::Scene s;
+    const scene::EntityId map = s.create("Map");
+    scene::Tilemap tm;
+    tm.tileset = "Textures/tileset.png";
+    tm.columns = std::max<i32>(1, static_cast<i32>(tex->width / 16));
+    tm.rows = std::max<i32>(1, static_cast<i32>(tex->height / 16));
+    for (int l = 0; l < 3; ++l) {
+        scene::TileLayer layer;
+        layer.order = l;
+        for (i32 y = 0; y < 200; ++y)
+            for (i32 x = 0; x < 300; ++x) layer.set(x, y, (x * 7 + y * 3 + l) % tm.tileCount());
+        tm.layers.push_back(std::move(layer));
+    }
+    s.set(map, std::move(tm));
+
+    render::Camera2D cam;
+    cam.pixelPerfect = false;
+    cam.zoom = 16.0f; // 16 pixels a tile: a 320 x 192 view shows 20 x 12 tiles
+    cam.position = {150.3f, 100.6f};
+    constexpr u32 kW = 320, kH = 192;
+    const math::vec4 view = cam.visibleRect(kW, kH, 1.0f);
+    render::RenderWorld all, culled;
+    s.buildRenderWorld(all, &textures);
+    s.buildRenderWorld(culled, &textures, nullptr, &view);
+    CHECK(all.sprites.size() == 180000);
+    // The view's 21 x 13 cells (it starts mid-tile) plus a tile of margin around, in three layers.
+    CHECK(culled.sprites.size() <= 3u * 23u * 15u);
+    CHECK(culled.sprites.size() >= 3u * 20u * 12u);
+    all.drawGrid = culled.drawGrid = false;
+    // Every sprite is drawn: the buffer grows past 32,768 instead of dropping the rest, so both look the same.
+    const auto everything = draw(gpu, all, cam, kW, kH);
+    const auto onlyVisible = draw(gpu, culled, cam, kW, kH);
+    CHECK(everything == onlyVisible);
+    CHECK(gpu.renderer.stats().drawCalls > 0);
+
+    // Past the old limit, the last sprites in draw order still appear.
+    render::RenderWorld many;
+    many.drawGrid = false;
+    many.clearColor = {0, 0, 0};
+    const rhi::TextureHandle white = solid(*gpu.device, 255, 255, 255), redTex = solid(*gpu.device, 255, 0, 0);
+    for (int i = 0; i < 50000; ++i) many.sprites.push_back({.texture = white, .center = {-100, -100}, .size = {1, 1}});
+    many.sprites.push_back({.texture = redTex, .center = {0, 0}, .size = {2, 2}, .order = 10});
+    render::Camera2D c2;
+    c2.pixelPerfect = false;
+    c2.zoom = 10.0f;
+    const auto px = draw(gpu, many, c2, 64, 64);
+    CHECK(red(px, 64, 32, 32) == 255);
+
+    gpu.device->destroy(white);
+    gpu.device->destroy(redTex);
+    textures.shutdown();
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+}
+
+TEST_CASE("bloom: the halo covers the same share of the picture at 1x and 2x") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    CHECK(render::Renderer::bloomLevelsFor(720) == 5);
+    CHECK(render::Renderer::bloomLevelsFor(1440) == 6);
+    CHECK(render::Renderer::bloomLevelsFor(2160) == 7);
+    CHECK(render::Renderer::bloomLevelsFor(360) == 4);
+    CHECK(render::Renderer::bloomLevelsFor(1) == 1);
+    CHECK(render::Renderer::bloomLevelsFor(100000) == render::Renderer::kBloomLevels);
+
+    const rhi::TextureHandle white = solid(*gpu.device, 255, 255, 255);
+    render::RenderWorld world;
+    world.drawGrid = false;
+    world.clearColor = {0, 0, 0};
+    world.bloomStrength = 1.5f;
+    world.sprites.push_back({.texture = white, .center = {0, 0}, .size = {2, 2}, .color = {8, 8, 8, 1}});
+    render::Camera2D cam;
+    cam.pixelPerfect = false;
+    // The same picture at 360 and 720 pixels high: the glow at the same place in the picture matches.
+    cam.zoom = 22.5f; // 16 units high
+    const auto small = draw(gpu, world, cam, 360, 360);
+    cam.zoom = 45.0f;
+    const auto large = draw(gpu, world, cam, 720, 720);
+    for (const float at : {0.6f, 0.65f, 0.7f}) { // to the right of the square, which ends at 0.5625
+        const int a = red(small, 360, static_cast<u32>(at * 360), 180);
+        const int b = red(large, 720, static_cast<u32>(at * 720), 360);
+        CAPTURE(at);
+        CAPTURE(a);
+        CAPTURE(b);
+        CHECK(a > 0);
+        CHECK(std::abs(a - b) <= std::max(12, a / 4));
+    }
+    gpu.device->destroy(white);
+}
+
+TEST_CASE("Light 2D: the radius grows with the object's scale") {
+    scene::registerReflection();
+    scene::Scene s;
+    const scene::EntityId lamp = s.create("Lamp");
+    scene::Light2D light;
+    light.radius = 3.0f;
+    s.set(lamp, light);
+    s.transform(lamp).scale = {2.0f, 0.5f, 1.0f};
+    render::RenderWorld world;
+    s.buildRenderWorld(world);
+    REQUIRE(world.lights2D.size() == 1);
+    CHECK(world.lights2D[0].radius == doctest::Approx(6.0f));
+}
+
+// Frame cost of 2D lights and bloom at 1280 x 720 (D-140). Skipped unless AYANA_BENCH is set; run in Release:
+//   AYANA_BENCH=1 build/macos-release/bin/ayana_gpu_tests --source-file='*large_views*'
+TEST_CASE("benchmark: 2D lights and bloom" * doctest::skip(std::getenv("AYANA_BENCH") == nullptr)) {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    rhi::Device& d = *gpu.device;
+    const rhi::TextureHandle white = solid(d, 255, 255, 255);
+    constexpr u32 kW = 1280, kH = 720;
+    const rhi::TextureHandle target = d.createTexture(
+        {.width = kW, .height = kH, .format = rhi::Format::BGRA8Unorm, .usage = rhi::TextureUsage::RenderTarget});
+    render::Camera2D cam;
+    cam.pixelPerfect = false;
+    cam.zoom = 45.0f; // 16 units high
+    for (const int lights : {0, 1, 50, 300}) {
+        for (const float bloom : {0.0f, 1.0f}) {
+            render::RenderWorld world;
+            world.drawGrid = false;
+            world.ambient2D = {0.3f, 0.3f, 0.4f}; // lit
+            world.bloomStrength = bloom;
+            for (int i = 0; i < 2000; ++i) // a screenful of sprites
+                world.sprites.push_back({.texture = white,
+                                         .center = {static_cast<float>(i % 50) * 0.6f - 15.0f,
+                                                    static_cast<float>(i / 50) * 0.4f - 8.0f},
+                                         .size = {0.5f, 0.35f}});
+            for (int i = 0; i < lights; ++i)
+                world.lights2D.push_back({{static_cast<float>(i % 20) * 1.5f - 14.0f, static_cast<float>(i / 20) - 7.0f},
+                                          4.0f, 2.0f, {1.0f, 0.8f, 0.5f}});
+            const auto frame = [&] {
+                d.beginFrame();
+                rhi::CommandList* cmd = d.beginCommandList();
+                gpu.renderer.render2D(*cmd, world, cam, target, kW, kH, 1.0f);
+                d.submit(cmd);
+                d.endFrame();
+            };
+            for (int i = 0; i < 10; ++i) frame();
+            d.waitIdle();
+            constexpr int kFrames = 120;
+            const auto t0 = std::chrono::steady_clock::now();
+            for (int i = 0; i < kFrames; ++i) frame();
+            d.waitIdle();
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / kFrames;
+            std::printf("2D frame, 1280x720, 2000 sprites, %3d lights, bloom %s: %.3f ms\n", lights, bloom > 0 ? "on " : "off", ms);
+        }
+    }
+    d.destroy(target);
+    d.destroy(white);
+}

@@ -101,8 +101,12 @@ private:
     rhi::PipelineHandle m_grid2DPipeline;
 
     // Per-frame sprite instance ring (one region per frame in flight).
+    // It starts with room for 32,768 sprites a frame and doubles when a frame needs more (D-140), up to 1,048,576.
     static constexpr u32 kSpriteInstanceBytes = 64;
-    static constexpr u32 kSpritesPerFrame = 32768;
+    static constexpr u32 kInitialSpritesPerFrame = 32768;
+    static constexpr u32 kMaxSpritesPerFrame = 1u << 20;
+    u32 m_spritesPerFrame = kInitialSpritesPerFrame;
+    void createInstanceRing(u32 spritesPerFrame);
     rhi::BufferHandle m_instanceRing;
     u8* m_instanceCpu = nullptr;
     u64 m_instanceFrame = ~0ull;
@@ -119,8 +123,13 @@ private:
     rhi::TextureHandle m_white;
     rhi::DescriptorSetHandle m_whiteSet;
 
-    // 2D bloom (D-088): a chain of half-size HDR levels.
-    static constexpr u32 kBloomLevels = 5;
+public:
+    // 2D bloom (D-088): a chain of half-size HDR levels. How many follows the view's height (D-140), so the
+    // halo covers the same share of the picture at every size: the smallest level is about 22 pixels high.
+    static constexpr u32 kBloomLevels = 8; // at most
+    static u32 bloomLevelsFor(u32 height);
+
+private:
     struct BloomLevel {
         rhi::TextureHandle texture;
         rhi::DescriptorSetHandle set; // texture + sampler

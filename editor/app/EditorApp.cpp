@@ -1017,8 +1017,9 @@ void EditorApp::renderFrame() {
     if (!m_ctx.modelThumbnailRequests.empty()) renderModelThumbnails(*cmd);
 
     if (m_ctx.viewportTexture) {
+        const math::vec4 view = m_camera2D.visibleRect(m_ctx.viewportWidth, m_ctx.viewportHeight, m_ctx.framebufferScale);
         m_scene.buildRenderWorld(m_world, m_assets.isOpen() ? &m_textures : nullptr,
-                                 m_assets.isOpen() ? &m_models : nullptr);
+                                 m_assets.isOpen() ? &m_models : nullptr, m_ctx.is2D() ? &view : nullptr);
         m_world.drawGrid = m_ctx.showGrid;
         m_world.lighting2D = m_ctx.sceneLighting2D; // the Game view and player are always lit
         // UI in the world (3.27) shows in the Scene view too.
@@ -1042,7 +1043,9 @@ void EditorApp::renderFrame() {
         if (!m_uiRendererReady) m_uiRendererReady = m_uiRenderer.init(*m_device, rhi::Format::BGRA8Unorm);
         render::Camera2D cam2;
         const bool hasCamera = m_scene.mainCamera2D(cam2, static_cast<float>(m_ctx.uiHeight));
-        m_scene.buildRenderWorld(m_uiWorld, m_assets.isOpen() ? &m_textures : nullptr, m_assets.isOpen() ? &m_models : nullptr);
+        const math::vec4 shown = cam2.visibleRect(m_ctx.uiWidth, m_ctx.uiHeight, 1.0f);
+        m_scene.buildRenderWorld(m_uiWorld, m_assets.isOpen() ? &m_textures : nullptr, m_assets.isOpen() ? &m_models : nullptr,
+                                 hasCamera ? &shown : nullptr);
         if (!hasCamera) m_uiWorld.clear(); // a UI document alone, or a 3D scene: the canvas on a plain background
         m_uiWorld.drawGrid = false;
         m_uiWorld.time = static_cast<f32>(m_timer.totalSeconds());
@@ -1060,16 +1063,18 @@ void EditorApp::renderFrame() {
 
     if (m_ctx.gameVisible && m_ctx.gameTexture) {
         if (!m_gameRendererReady) m_gameRendererReady = m_gameRenderer.init(*m_device, rhi::Format::BGRA8Unorm);
+        render::Camera2D cam2;
+        const bool game2D = m_gameRendererReady && m_scene.mainCamera2D(cam2, m_ctx.gameViewSize.y);
+        const math::vec4 view = cam2.visibleRect(m_ctx.gameWidth, m_ctx.gameHeight, m_ctx.framebufferScale);
         m_scene.buildRenderWorld(m_gameWorld, m_assets.isOpen() ? &m_textures : nullptr,
-                                 m_assets.isOpen() ? &m_models : nullptr);
+                                 m_assets.isOpen() ? &m_models : nullptr, game2D ? &view : nullptr);
         m_gameWorld.drawGrid = false;
         m_gameWorld.time = static_cast<f32>(m_timer.totalSeconds());
         // Game UI (D-102), at the Game view's size in pixels.
         scene::updateUi(m_scene, {static_cast<float>(m_ctx.gameWidth), static_cast<float>(m_ctx.gameHeight)},
                         &m_gameWorld, m_assets.isOpen() ? &m_textures : nullptr, m_assets.isOpen() ? &m_fonts : nullptr);
-        render::Camera2D cam2;
         render::Camera cam3;
-        if (m_gameRendererReady && m_scene.mainCamera2D(cam2, m_ctx.gameViewSize.y)) {
+        if (game2D) {
             m_gameWorld.clearColor = {0.030f, 0.040f, 0.075f};
             m_gameRenderer.render2D(*cmd, m_gameWorld, cam2, m_ctx.gameTexture, m_ctx.gameWidth, m_ctx.gameHeight,
                                     m_ctx.framebufferScale);

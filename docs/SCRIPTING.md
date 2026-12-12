@@ -230,7 +230,9 @@ gone (D-096).
 ### 2D lights and particles
 
 A 2D camera's `ambientColor` is the light everywhere (white means unlit) and `bloomStrength` adds a halo to
-whatever is brighter than white. `Light2D` is a point light. A sprite's `emissive` (0 to 1) keeps it bright in
+whatever is brighter than white. The halo covers the same share of the picture in a small Game view, full screen
+and on a Retina or 4K screen. `Light2D` is a point light: its `radius` grows with the object's scale (by the larger
+of the two, like a circle collider). A sprite's `emissive` (0 to 1) keeps it bright in
 the dark, `brightness` above 1 makes it bloom, and `blend = "Additive"` makes it add light.
 
 ```lua

@@ -2831,3 +2831,42 @@ editor limits what they cost.
 * **The gizmo** now draws the spawn shape (box, circle or ring), turned and scaled with the object, which matches
   where local particles start (D-138).
 * **Checked by** `--debug-effects`: create, Start From, pause (no undo step), restart, undo and redo.
+
+## D-140 Lights scale, bloom keeps its size, large maps are culled (2026-12-12, polish 5.3)
+
+* **Findings E2 to E4** in [milestones/effects-design.md](milestones/effects-design.md).
+* **Light 2D scales with its object:** the drawn radius is `radius` × the larger of the object's x and y scales,
+  the rule circle colliders use. The Scene view's radius ring follows. A scaled light in an existing scene
+  becomes larger; none of the samples scales one.
+* **Bloom levels follow the view's height:** `bloomLevelsFor(h)` = round(log2(h / 22.5)), between 1 and 8. That is
+  5 levels at 720 pixels, the size D-088 was tuned at, and one more for each doubling: 6 at 1440 and 7 at 2160.
+  * The smallest level always has about the same share of the height, so the halo does too.
+  * A GPU test renders the same picture at 360 and 720 pixels and compares the glow at the same places.
+  * The steps are whole levels, so between sizes the reach can differ by up to a factor of √2. Fractional levels
+    would need a blend between the last two levels; the test shows it isn't needed.
+* **Tile culling:** `buildRenderWorld` takes an optional world rectangle and emits only the tiles inside it, plus a
+  tile of margin. When the view has fewer cells than a layer, it looks up the view's cells instead of walking the
+  layer.
+  * The Scene view, the Game view, the UI Designer's backdrop and the player pass their camera's
+    `visibleRect`. A 3D view and headless runs pass nothing.
+  * Only tiles are culled. Sprites and particles are few, and their bounds need their textures. Step 5.6's
+    reflection render will pass a rectangle that covers what the water reflects.
+  * On a 300 × 200 three-layer map a 320 × 192 view emits about 900 of 180,000 tiles. A GPU test checks that the
+    culled and unculled pictures are identical, pixel for pixel.
+* **The sprite buffer grows:** the instance ring starts at 32,768 sprites a frame and doubles as needed, up to
+  1,048,576. It logs each growth once.
+  * A growth mid-frame makes a new ring and descriptor set. The old ones are destroyed through the device's
+    deferred destruction, so draws already recorded this frame still read them.
+  * A GPU test draws 50,001 sprites and checks that the last one appears.
+* **Measured** on an Apple M1, Release, Metal, at 1280 × 720 with 2,000 sprites (`AYANA_BENCH=1`, the "benchmark:
+  2D lights and bloom" GPU test):
+
+  | Lights | Bloom off | Bloom on |
+  |---|---|---|
+  | 0 | 0.28 ms | 0.82 ms |
+  | 1 | 0.23 ms | 0.87 ms |
+  | 50 | 0.26 ms | 0.85 ms |
+  | 300 | 0.43 ms | 1.00 ms |
+
+  Lights are cheap: additive quads into a half-resolution buffer. Bloom costs about 0.55 ms at this size, and its
+  extra levels at higher resolutions are smaller than the first, so they add little.

@@ -168,23 +168,12 @@ bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
                                            .addressU = rhi::AddressMode::ClampToEdge,
                                            .addressV = rhi::AddressMode::ClampToEdge,
                                            .addressW = rhi::AddressMode::ClampToEdge});
-    m_instanceRing = device.createBuffer({.size = u64{kSpritesPerFrame} * kSpriteInstanceBytes * rhi::kMaxFramesInFlight,
-                                          .usage = rhi::BufferUsage::Storage,
-                                          .memory = rhi::MemoryType::Upload,
-                                          .debugName = "SpriteInstances"});
     const rhi::DescriptorBinding spriteBindings[] = {
         {0, rhi::DescriptorType::UniformBufferDynamic, rhi::ShaderStage::AllGraphics},
         {1, rhi::DescriptorType::StorageBuffer, rhi::ShaderStage::Vertex},
     };
     m_spriteLayout = device.createDescriptorSetLayout({spriteBindings});
-    m_spriteSet = device.createDescriptorSet(m_spriteLayout);
-    const rhi::DescriptorWrite spriteWrites[] = {
-        {.binding = 0, .buffer = m_uniformRing, .offset = 0, .range = sizeof(SpriteFrameUniforms)},
-        {.binding = 1, .buffer = m_instanceRing, .offset = 0,
-         .range = u64{kSpritesPerFrame} * kSpriteInstanceBytes * rhi::kMaxFramesInFlight},
-    };
-    device.updateDescriptorSet(m_spriteSet, spriteWrites);
-    m_instanceCpu = static_cast<u8*>(device.mappedPointer(m_instanceRing));
+    createInstanceRing(kInitialSpritesPerFrame);
 
     const auto spriteVs = loadShader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Vertex, "vsMain", "sprite.vs");
     const auto spriteFs = loadShader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Fragment, "fsMain", "sprite.fs");
@@ -582,14 +571,41 @@ void Renderer::drawSprites(rhi::CommandList& cmd, std::span<const SpriteDraw> sp
     }
 }
 
+void Renderer::createInstanceRing(u32 spritesPerFrame) {
+    rhi::Device& d = *m_device;
+    // The old ring and its set stay alive until the GPU is done with them (the device defers destruction), so
+    // draws already recorded this frame still read them.
+    if (m_instanceRing) d.destroy(m_instanceRing);
+    if (m_spriteSet) d.destroy(m_spriteSet);
+    m_spritesPerFrame = spritesPerFrame;
+    const u64 bytes = u64{spritesPerFrame} * kSpriteInstanceBytes * rhi::kMaxFramesInFlight;
+    m_instanceRing = d.createBuffer({.size = bytes,
+                                     .usage = rhi::BufferUsage::Storage,
+                                     .memory = rhi::MemoryType::Upload,
+                                     .debugName = "SpriteInstances"});
+    m_spriteSet = d.createDescriptorSet(m_spriteLayout);
+    const rhi::DescriptorWrite writes[] = {
+        {.binding = 0, .buffer = m_uniformRing, .offset = 0, .range = sizeof(SpriteFrameUniforms)},
+        {.binding = 1, .buffer = m_instanceRing, .offset = 0, .range = bytes},
+    };
+    d.updateDescriptorSet(m_spriteSet, writes);
+    m_instanceCpu = static_cast<u8*>(d.mappedPointer(m_instanceRing));
+}
+
 u32 Renderer::allocInstances(u32& count, void*& cpu) {
     const u64 frame = m_device->frameNumber();
     if (frame != m_instanceFrame) {
         m_instanceFrame = frame;
         m_instanceHead = 0;
     }
-    count = std::min(count, kSpritesPerFrame - m_instanceHead);
-    const u32 first = m_device->frameIndex() * kSpritesPerFrame + m_instanceHead;
+    if (u64{m_instanceHead} + count > m_spritesPerFrame && m_spritesPerFrame < kMaxSpritesPerFrame) {
+        u32 grown = m_spritesPerFrame;
+        while (grown < kMaxSpritesPerFrame && u64{m_instanceHead} + count > grown) grown *= 2;
+        log::info("Sprite buffer: room for {} sprites a frame (was {})", grown, m_spritesPerFrame);
+        createInstanceRing(grown); // the head carries on: this frame's earlier draws used the old ring
+    }
+    count = std::min(count, m_spritesPerFrame - m_instanceHead);
+    const u32 first = m_device->frameIndex() * m_spritesPerFrame + m_instanceHead;
     cpu = m_instanceCpu + u64{first} * kSpriteInstanceBytes;
     m_instanceHead += count;
     return first;
@@ -665,13 +681,21 @@ void Renderer::destroyBloomTargets() {
     m_bloomWidth = m_bloomHeight = 0;
 }
 
+u32 Renderer::bloomLevelsFor(u32 height) {
+    // 5 levels at 720 pixels (the look D-088 was tuned at), one more for each doubling.
+    constexpr float kSmallest = 22.5f;
+    const float levels = std::round(std::log2(std::max(1.0f, static_cast<float>(height)) / kSmallest));
+    return static_cast<u32>(std::clamp(levels, 1.0f, static_cast<float>(kBloomLevels)));
+}
+
 void Renderer::ensureBloomTargets(u32 width, u32 height) {
     if (width == m_bloomWidth && height == m_bloomHeight && m_bloomLevels > 0) return;
     destroyBloomTargets();
     m_bloomWidth = width;
     m_bloomHeight = height;
     u32 w = width, h = height;
-    while (m_bloomLevels < kBloomLevels) {
+    const u32 wanted = bloomLevelsFor(height);
+    while (m_bloomLevels < wanted) {
         w = std::max(1u, w / 2);
         h = std::max(1u, h / 2);
         BloomLevel& level = m_bloom[m_bloomLevels++];
