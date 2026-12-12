@@ -1,6 +1,7 @@
 #include <ayana/assets/AssetDatabase.h>
 #include <ayana/assets/Image.h>
 #include <ayana/assets/Project.h>
+#include <ayana/core/Log.h>
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -136,6 +137,25 @@ TEST_CASE("project file is parsed") {
 
     TempDir empty;
     CHECK_FALSE(openProject(empty.path).has_value());
+}
+
+TEST_CASE("a project file with lines that aren't settings opens, and says so (polish 6.1)") {
+    auto ring = std::make_shared<ayana::LogRingBuffer>(64);
+    ayana::Logger::get().addSink(ring);
+    TempDir dir;
+    writeFile(dir.path / "project.ayana", "name = Kept\n{{{ garbage\nstart_scene Scenes/Main.scene\n");
+    fs::create_directories(dir.path / "Assets");
+    const auto project = openProject(dir.path);
+    ayana::Logger::get().removeSink(ring.get());
+    REQUIRE(project.has_value());
+    CHECK(project->name == "Kept");
+    CHECK(project->startScene.empty());
+    std::vector<ayana::LogEntry> entries;
+    ring->copySince(0, entries);
+    const bool warned = std::ranges::any_of(entries, [](const ayana::LogEntry& e) {
+        return e.message.find("2 lines that aren't 'key = value' (the first is line 2)") != std::string::npos;
+    });
+    CHECK(warned);
 }
 
 // --- .meta sidecars (D-034) ---------------------------------------------------------------

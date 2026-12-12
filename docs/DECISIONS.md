@@ -3088,3 +3088,40 @@ from above.
   * each fix's test fails without it, under the sanitizers: the font test reports use after free, the shadow test
     undefined behaviour, and the particle test hangs;
   * the whole suite passes under AddressSanitizer and UndefinedBehaviorSanitizer.
+
+## D-150 Fonts checked before stb_truetype reads them; more damaged-file tests (2026-12-12, polish 6.1)
+
+* **The finding:** stb_truetype doesn't check ranges; its own notes say not to use it on untrusted fonts. A
+  damaged copy of Inter crashed it on load, and a CFF (`.otf`) font is read with a 512 MB bound instead of its
+  table's length. Users import fonts, so a truncated download could take the editor down.
+* **The fix: a check, in `Font.cpp`, of everything stb reads,** done once at load:
+  * the table directory, and the tables stb needs (`head`, `hhea`, `maxp`, `hmtx`, `loca`), each long enough for
+    the glyph count;
+  * an em size between 16 and 16384 units;
+  * the character map stb picks, inside the `cmap` table. A format 4 map's search fields are rewritten to what its
+    segment count implies, because stb follows them blindly;
+  * every TrueType glyph within its own bytes, and composite glyphs at most 8 deep, with no cycles. A glyph that
+    fails is drawn as nothing; the font still loads;
+  * `kern` and the parts of `GPOS` stb reads. If they're bad, kerning is dropped and the font still loads;
+  * CFF: stb's own init, copied with the table's real length, so its bounded buffers clamp every read.
+    `STBTT_assert` no longer stops the program.
+  * Glyph indexes past the font's count give glyph 0, and a glyph box over 8 ems draws nothing.
+* **Not OTS or FreeType:** Chrome checks fonts with OTS, but it brings zlib and brotli, and FreeType's licence isn't
+  on the D-003 list. HarfBuzz (MIT) is the likely path when text shaping comes; it parses fonts safely.
+* **Installed fonts still load:** 368 of the 370 fonts on the development Mac load, and none has a glyph marked
+  bad. The two refused (a bitmap-only font, and one with CFF2 outlines) were refused by stb before too.
+  * A format 4 map is bounded by the `cmap` table, not its own 16-bit length field: large maps overflow that field,
+    and fonts in use rely on the bytes past it (Diwan Thuluth).
+  * The check adds about 0.15 s to loading a 50,000-glyph font in Debug.
+* **More damaged-file tests** (`damaged_files`; the editor's in `editor_commands`):
+  * images, fonts, glTF models and WAV sounds: cut short, bits flipped, size fields set to extremes;
+  * `project.ayana` and `.meta` files;
+  * editor layouts.
+  * `AYANA_FUZZ_FONT` adds a font for longer runs by hand; a system CFF font ran 2,000 damaged copies clean.
+* **Found by them and fixed:**
+  * a layout file with NaN, infinite or negative split sizes was accepted, and deep nesting overflowed the stack.
+    Sizes are now checked, and nesting stops at 32;
+  * `ui_scale=nan` in the preferences passed through `std::clamp` (comparisons with NaN are false);
+  * `project.ayana` lines that aren't `key = value` were skipped silently. Now one warning names the first one.
+* **Checked by** the whole suite under AddressSanitizer and UndefinedBehaviorSanitizer. The layout test crashes
+  without its fix.

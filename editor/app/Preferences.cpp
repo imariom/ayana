@@ -37,7 +37,8 @@ constexpr const char* kAccentNames[] = {"neutral", "violet", "blue", "teal", "or
 float number(const std::string& v, float fallback, float lo, float hi) {
     char* end = nullptr;
     const float f = std::strtof(v.c_str(), &end);
-    return end && *end == '\0' && !v.empty() ? std::clamp(f, lo, hi) : fallback;
+    // NaN passes through std::clamp (every comparison with it is false): a hand-edited "nan" is refused.
+    return end && *end == '\0' && !v.empty() && std::isfinite(f) ? std::clamp(f, lo, hi) : fallback;
 }
 bool flag(const std::string& v) { return v == "1" || v == "true" || v == "on"; }
 } // namespace

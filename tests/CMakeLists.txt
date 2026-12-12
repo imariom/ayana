@@ -132,7 +132,9 @@ if(TARGET ayana-editor)
         editor/test_ui_designer_view.cpp
         editor/test_collider_edit.cpp
         editor/test_particle_presets.cpp
+        editor/test_damaged_settings.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/Recovery.cpp
+        ${PROJECT_SOURCE_DIR}/editor/app/Layouts.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/UiKinds.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/AssistMock.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/EditorCommands.cpp

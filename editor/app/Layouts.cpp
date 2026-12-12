@@ -3,6 +3,7 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -46,7 +47,12 @@ void writeNode(std::ostringstream& out, const LayoutNode& n) {
     out << '\n';
 }
 
-bool readNode(std::istringstream& in, LayoutNode& n) {
+// Split sizes are pixels (First / Second) or a fraction (Ratio). A hand-edited or damaged file can say anything, so
+// sizes are checked and nesting is limited: real layouts are a handful of splits deep (polish 6.1).
+constexpr int kMaxLayoutDepth = 32;
+
+bool readNode(std::istringstream& in, LayoutNode& n, int depth = 0) {
+    if (depth > kMaxLayoutDepth) return false;
     std::string line;
     while (std::getline(in, line) && line.empty()) {}
     std::istringstream ls(line);
@@ -60,9 +66,11 @@ bool readNode(std::istringstream& in, LayoutNode& n) {
         n.split = true;
         n.axis = axis == 'y' ? ImGuiAxis_Y : ImGuiAxis_X;
         n.sizeOf = kind == "first" ? LayoutNode::Size::First : kind == "second" ? LayoutNode::Size::Second : LayoutNode::Size::Ratio;
+        const float most = n.sizeOf == LayoutNode::Size::Ratio ? 1.0f : 100000.0f;
+        if (!std::isfinite(n.size) || n.size < 0.0f || n.size > most) return false;
         n.first = std::make_unique<LayoutNode>();
         n.second = std::make_unique<LayoutNode>();
-        return readNode(in, *n.first) && readNode(in, *n.second);
+        return readNode(in, *n.first, depth + 1) && readNode(in, *n.second, depth + 1);
     }
     if (tag == "L" || tag == "L*") {
         n.central = tag == "L*";

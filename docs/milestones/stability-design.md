@@ -6,7 +6,8 @@
 > - large scenes aim at what the industry considers excellent: 50,000 moving sprites at 60 fps in the player, 20,000
 >   while playing in the editor.
 > The steps below include those answers.
-> Done: 6.1 (D-149: S1 to S3, the damaged-files test, Lua compiled once per file).
+> Done: 6.1 (D-149: S1 to S3, the damaged-files test, Lua compiled once per file; D-150: fonts checked before
+> stb_truetype reads them, damaged images, models, sounds, project files and layouts).
 
 The plan ([polish-plan.md](polish-plan.md), phase 6) asks for:
 - the fragile-input and memory-error checks over the whole engine;
