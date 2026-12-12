@@ -114,7 +114,13 @@ void SceneViewPanel::drawEffectGizmos(EditorContext& ctx, ImVec2 min, ImVec2 max
             const float band = water->fade > 0.0f ? std::min(depth, 1.0f / water->fade) : depth;
             const ImVec2 a = toScreen({mid.x - half.x, mid.y + half.y}), b = toScreen({mid.x + half.x, mid.y - half.y});
             const ImU32 waterColor = c.gizmoWater.u32();
-            dl->AddRect(a, b, waterColor, 0.0f, 1.5f);
+            if (water->shape == scene::Water2DShape::Ellipse) { // the oval, inside a faint rectangle
+                const ImVec2 mid2{(a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f};
+                dl->AddEllipse(mid2, {(b.x - a.x) * 0.5f, (b.y - a.y) * 0.5f}, waterColor, 0.0f, 64, 1.5f);
+                dl->AddRect(a, b, (waterColor & 0x00FFFFFFu) | 0x50000000u, 0.0f, 1.0f);
+            } else {
+                dl->AddRect(a, b, waterColor, 0.0f, 1.5f);
+            }
             dl->AddLine(a, {b.x, a.y}, waterColor, 3.0f);
             const float reach = toScreen({mid.x, mid.y + half.y + band}).y;
             for (float y = a.y - 6.0f; y > reach; y -= 8.0f) { // the reflected band's sides, dashed

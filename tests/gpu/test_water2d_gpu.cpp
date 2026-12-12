@@ -156,17 +156,60 @@ TEST_CASE("water 2D: strength, tint, fade and order") {
     const int half = at(draw(gpu, world), 2.0f, -3.0f).r;
     CHECK(half > 120);
     CHECK(half < 230);
-    // Order: a blue sprite under the water (order 0) is covered; one above it (order 1) isn't.
+    // Order: under a reflection, a blue sprite drawn before the water (order 0) is covered; one drawn after it
+    // (order 1) isn't. Where nothing is reflected, the sprite under the water shows through (D-145).
     w.strength = 1.0f;
     world.water2D = {w};
-    world.sprites.push_back(square(blue, -4.0f, -3.0f, 0));
-    world.sprites.push_back(square(blue, -6.0f, -3.0f, 1));
+    world.sprites.push_back(square(red, -6.0f, 1.0f, 0));   // reflected at (-6, -3)
+    world.sprites.push_back(square(blue, 2.0f, -3.0f, 0));  // under the red reflection
+    world.sprites.push_back(square(blue, -6.0f, -3.0f, 1)); // over the water
+    world.sprites.push_back(square(blue, -2.0f, -3.0f, 0)); // under the water, nothing reflected there
     const auto px = draw(gpu, world);
-    CHECK(at(px, -4.0f, -3.0f).b < 20); // the water shows the black above it there
+    CHECK(at(px, 2.0f, -3.0f).r > 200);
+    CHECK(at(px, 2.0f, -3.0f).b < 20);
     CHECK(at(px, -6.0f, -3.0f).b > 200);
+    CHECK(at(px, -2.0f, -3.0f).b > 200);
     d.waitIdle();
     d.destroy(red);
     d.destroy(blue);
+}
+
+TEST_CASE("water 2D: an ellipse keeps to its oval, and Reflect From Order leaves out what's under it") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    rhi::Device& d = *gpu.device;
+    const rhi::TextureHandle red = solid(d, 255, 0, 0), green = solid(d, 0, 255, 0);
+    render::RenderWorld world;
+    world.drawGrid = false;
+    world.clearColor = {0, 0, 0};
+    // A wide red bar 1 above the waterline, reflected 1 below it, across the whole rectangle.
+    render::SpriteDraw bar = square(red, 0.0f, 1.0f);
+    bar.size = {20.0f, 0.5f};
+    world.sprites.push_back(bar);
+    render::Water2DDraw w = clearWater(0.0f, -4.0f); // x -10..10, y -4..0: the oval's middle is (0, -2)
+    w.ellipse = true;
+    world.water2D = {w};
+    auto px = draw(gpu, world);
+    CHECK(at(px, 0.0f, -1.0f).r > 200);  // inside the oval
+    CHECK(at(px, -9.0f, -1.0f).r < 20);  // in the rectangle's corner, outside the oval
+    w.ellipse = false;
+    world.water2D = {w};
+    CHECK(at(draw(gpu, world), -9.0f, -1.0f).r > 200); // the rectangle covers it
+
+    // A green "ground" (order -20) under the band isn't reflected once Reflect From Order is above it.
+    render::SpriteDraw ground = square(green, 0.0f, 3.0f, -20);
+    ground.size = {20.0f, 6.0f};
+    world.sprites.push_back(ground);
+    world.sprites[0].order = 0;
+    CHECK(at(draw(gpu, world), 3.0f, -2.0f).g > 200); // reflected green, 2 below
+    w.reflectFromOrder = -10;
+    world.water2D = {w};
+    px = draw(gpu, world);
+    CHECK(at(px, 3.0f, -2.0f).g < 20);   // left out
+    CHECK(at(px, 3.0f, -1.0f).r > 200);  // the bar still is
+    d.waitIdle();
+    d.destroy(red);
+    d.destroy(green);
 }
 
 TEST_CASE("water 2D: ripples shift the reflection sideways") {

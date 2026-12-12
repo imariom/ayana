@@ -658,11 +658,10 @@ Animates an element and everything on it (polish 3.25): moves, scales, fades and
 
 ### Water2D
 
-A 2D water surface (D-143): its rectangle shows what's above its top edge, mirrored, moved by ripples, tinted and fading with depth. Put it on the water's sprite or an empty object; the rectangle scales with the object.
-
 | Property | Type | Access | Description |
 |---|---|---|---|
 | `Enabled` | `bool` | get, set |  |
+| `Shape` | `Water2DShape` | get, set |  |
 | `Size` | `Vector2` | get, set |  |
 | `Offset` | `Vector2` | get, set |  |
 | `Tint` | `Vector4` | get, set |  |
@@ -672,6 +671,7 @@ A 2D water surface (D-143): its rectangle shows what's above its top edge, mirro
 | `RippleWavelength` | `float` | get, set |  |
 | `RippleSpeed` | `float` | get, set |  |
 | `Order` | `int` | get, set |  |
+| `ReflectFromOrder` | `int` | get, set |  |
 
 ## Structs and enums
 
@@ -785,3 +785,9 @@ What happens to an element that scripts can answer (polish 3.17).
 ### UiTweenStart
 
 `OnShow`, `OnEvent`, `ByScript`
+
+### Water2DShape
+
+A 2D water surface (D-143): its rectangle shows what's above its top edge, mirrored, moved by ripples, tinted and fading with depth. Put it on the water's sprite or an empty object; the rectangle scales with the object.
+
+`Rectangle`, `Ellipse`

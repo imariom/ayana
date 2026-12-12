@@ -241,7 +241,9 @@ bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
                                                      .blend = sumBlend,
                                                      .debugName = "Lights2D"});
 
-    // 2D water (D-143): one uniform block per surface, and its reflection target.
+    // 2D water (D-143): one uniform block per surface, and its reflection target. The reflection is premultiplied
+    // (D-145): covered pixels replace the water by their coverage, and additive glows add their light.
+    const rhi::BlendState premultipliedBlend[] = {{.enable = true, .srcColor = rhi::BlendFactor::One}};
     const rhi::DescriptorBinding waterBindings[] = {
         {0, rhi::DescriptorType::UniformBufferDynamic, rhi::ShaderStage::AllGraphics}};
     m_waterLayout = device.createDescriptorSetLayout({waterBindings});
@@ -254,7 +256,7 @@ bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
                                                      .cullMode = rhi::CullMode::None,
                                                      .depth = {false, false, rhi::CompareOp::Always},
                                                      .colorFormats = hdrFormats,
-                                                     .blend = alphaBlend,
+                                                     .blend = premultipliedBlend,
                                                      .depthFormat = kDepthFormat,
                                                      .debugName = "Water2D"});
 
@@ -711,15 +713,25 @@ void Renderer::renderReflection(rhi::CommandList& cmd, const RenderWorld& world,
     const rhi::TextureBarrier toTarget[] = {{t.color, rhi::ResourceState::Undefined, rhi::ResourceState::RenderTarget},
                                             {t.depth, rhi::ResourceState::Undefined, rhi::ResourceState::DepthWrite}};
     cmd.barrier(toTarget);
-    const vec3 cc = lit ? world.clearColor * world.ambient2D : world.clearColor;
-    const rhi::ColorAttachment color{t.color, rhi::LoadOp::Clear, rhi::StoreOp::Store, {cc.x, cc.y, cc.z, 1}};
+    // Cleared to nothing: the alpha it ends with is how much is reflected, so the water shows where nothing is.
+    const rhi::ColorAttachment color{t.color, rhi::LoadOp::Clear, rhi::StoreOp::Store, {0, 0, 0, 0}};
     cmd.beginRenderPass({.colors = {&color, 1},
                          .depth = {t.depth, rhi::LoadOp::Clear, rhi::StoreOp::DontCare, 0.0f},
                          .debugName = "Reflection2D"});
     cmd.setViewport({0, 0, static_cast<float>(t.width), static_cast<float>(t.height), 0, 1});
     cmd.setScissor({0, 0, t.width, t.height});
-    // Sprites only: other water surfaces aren't drawn here, so reflections never recurse.
-    drawSprites(cmd, world.sprites, viewProj, m_spritePipelines2D, lit ? t.light.set : m_whiteSet, t.width, t.height);
+    // Sprites only: other water surfaces aren't drawn here, so reflections never recurse. Those below Reflect From
+    // Order are left out (the ground under a top-down pond).
+    const rhi::DescriptorSetHandle light = lit ? t.light.set : m_whiteSet;
+    const bool all = std::ranges::all_of(world.sprites, [&](const SpriteDraw& sd) { return sd.order >= water.reflectFromOrder; });
+    if (all) {
+        drawSprites(cmd, world.sprites, viewProj, m_spritePipelines2D, light, t.width, t.height);
+    } else {
+        std::vector<SpriteDraw> shown;
+        for (const SpriteDraw& sd : world.sprites)
+            if (sd.order >= water.reflectFromOrder) shown.push_back(sd);
+        if (!shown.empty()) drawSprites(cmd, shown, viewProj, m_spritePipelines2D, light, t.width, t.height);
+    }
     cmd.endRenderPass();
     const rhi::TextureBarrier toRead[] = {{t.color, rhi::ResourceState::RenderTarget, rhi::ResourceState::ShaderRead}};
     cmd.barrier(toRead);
@@ -731,7 +743,7 @@ void Renderer::drawWater(rhi::CommandList& cmd, const RenderWorld& world, const 
                            w.rect,
                            w.tint,
                            {w.rippleAmplitude, w.rippleWavelength, w.rippleSpeed, world.time},
-                           {w.strength, w.fade, w.band, 0.0f}};
+                           {w.strength, w.fade, w.band, w.ellipse ? 1.0f : 0.0f}};
     const UniformAlloc alloc = allocUniform(sizeof(wu));
     std::memcpy(alloc.cpu, &wu, sizeof(wu));
     if (!m_waterSet) {

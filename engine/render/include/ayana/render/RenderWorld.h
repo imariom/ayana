@@ -66,6 +66,8 @@ struct Water2DDraw {
     float rippleWavelength = 0.5f;     // world units
     float rippleSpeed = 1.0f;          // waves per second
     i32 order = 0;                     // drawn after sprites with order <= this, before the rest
+    i32 reflectFromOrder = -1000;      // only sprites with this order or higher are reflected
+    bool ellipse = false;              // the oval inside `rect` (a round pond)
 };
 
 // The ripple's sideways shift (world units) at `depth` below the edge at `time` seconds, as water2d.slang does.

@@ -385,6 +385,8 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         d.rippleWavelength = std::max(0.01f, w.rippleWavelength);
         d.rippleSpeed = w.rippleSpeed;
         d.order = w.order;
+        d.reflectFromOrder = w.reflectFromOrder;
+        d.ellipse = w.shape == Water2DShape::Ellipse;
         out.water2D.push_back(d);
         if (tileView && d.rect.x <= tileView->z && d.rect.z >= tileView->x && d.rect.y <= tileView->w &&
             d.rect.w >= tileView->y) { // visible: the band above it too

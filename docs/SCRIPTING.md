@@ -321,6 +321,11 @@ In the editor (D-139):
   * **Ripple Size**, **Ripple Length** and **Ripple Speed** move the reflection sideways in waves. Size 0 keeps it
     still.
   * **Order** draws it over sprites with the same order or lower, and under the rest.
+  * **Shape: Ellipse** keeps the reflection to the oval inside the rectangle, for a round pond.
+  * **Reflect From Order** leaves out sprites below that order. The default reflects everything. In a top-down
+    game, set it above the ground's order, so the grass beyond the pond isn't mirrored into it.
+* **Where nothing is reflected, the water underneath shows.** The reflection covers the water only where something
+  was drawn above it, and glows (additive sprites, fire) add their light.
 * **Cost:** each visible surface draws its band again, at half resolution and at most 2048 pixels a side, so the
   cost follows the reflection's area on screen. A surface out of view costs nothing.
 * **In the editor**, a selected Water 2D shows its rectangle, a heavier waterline, and dashed lines up to where its

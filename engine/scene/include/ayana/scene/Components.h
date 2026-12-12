@@ -134,9 +134,14 @@ struct Light2D {
 
 // A 2D water surface (D-143): its rectangle shows what's above its top edge, mirrored, moved by ripples, tinted and
 // fading with depth. Put it on the water's sprite or an empty object; the rectangle scales with the object.
+AYANA_ENUM()
+enum class Water2DShape : u8 { Rectangle, Ellipse };
+
 AYANA_COMPONENT(DisplayName = "Water 2D", Category = "Rendering", Icon = "waves")
 struct Water2D {
     bool enabled = true;
+    AYANA_FIELD(Tooltip = "Ellipse: the oval inside the rectangle, for round ponds")
+    Water2DShape shape = Water2DShape::Rectangle;
     AYANA_FIELD(Step = 0.05, Tooltip = "Width x depth, world units; the top edge is the waterline")
     math::vec2 size{4.0f, 1.5f};
     AYANA_FIELD(Step = 0.05)
@@ -155,6 +160,9 @@ struct Water2D {
     float rippleSpeed = 0.5f;
     AYANA_FIELD(Tooltip = "Drawn over sprites with this order or lower, under the rest")
     i32 order = 0;
+    AYANA_FIELD(DisplayName = "Reflect From Order",
+                Tooltip = "Only sprites with this order or higher are reflected: raise it to leave out the ground under a top-down pond")
+    i32 reflectFromOrder = -1000;
 };
 
 AYANA_ENUM()

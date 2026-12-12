@@ -3004,3 +3004,25 @@ editor limits what they cost.
   * after 3 s the looping presets have particles and the explosion is spent;
   * E replays it (more than 10 particles, `bursts` 1);
   * the moving box travels more than 3 units through the lamp's light.
+
+## D-145 Water 2D for top-down ponds: Ellipse, Reflect From Order, coverage (2026-12-12, polish 5.7)
+
+Emberwood's pond showed three things D-143 lacked: it's an oval painted into the ground image, and it's seen
+from above.
+
+* **Shape: Ellipse** draws only the oval inside the rectangle. The edge is smoothed over one pixel with `fwidth`.
+  The gizmo draws the oval.
+* **Reflect From Order** (default −1000, which reflects everything) leaves out sprites below it in the
+  reflection render.
+  * Seen from above, the band beyond a pond is ground. Mirroring it would paint grass into the water.
+  * Side-view games keep the default, so their sky and hills are reflected.
+* **Coverage:**
+  * The reflection target is now cleared to transparent, not to the ambient-lit clear color.
+  * The water blends it premultiplied (One, OneMinusSrcAlpha). Reflected sprites cover the water by their
+    alpha, and additive glows, which leave alpha alone, add their light.
+  * Where nothing is reflected, the water art underneath shows instead of a flat dark color.
+  * A side-view scene whose sky sprite fills the band looks the same as before.
+* **Checked by** GPU tests on Metal and Vulkan:
+  * an ellipse's corner shows nothing, where a rectangle's does;
+  * a ground sprite under Reflect From Order is left out, and the bar above it is still reflected;
+  * a sprite under the water shows through where nothing is reflected, and is covered where something is.
