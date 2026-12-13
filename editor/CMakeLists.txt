@@ -15,7 +15,8 @@ ayana_disable_warnings(ayana_imgui)
 # Editor-only (D-043): linked by ayana-editor and the unit tests, never by ayana-player or the engine libraries.
 add_library(ayana_assist STATIC
     assist/ValueJson.cpp
-    assist/Proposal.cpp)
+    assist/Proposal.cpp
+    assist/Tools.cpp)
 target_include_directories(ayana_assist PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(ayana_assist PUBLIC ayana::scene nlohmann::json)
 ayana_set_warnings(ayana_assist)
