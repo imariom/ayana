@@ -11,15 +11,24 @@ target_compile_definitions(ayana_imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS)
 target_link_libraries(ayana_imgui PUBLIC SDL3::SDL3-static)
 ayana_disable_warnings(ayana_imgui)
 
+# --- Local sockets for Ayana MCP (D-164): the editor's server and the ayana-mcp relay ----
+add_library(ayana_net STATIC assist/Socket.cpp)
+target_include_directories(ayana_net PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+if(WIN32)
+    target_link_libraries(ayana_net PUBLIC ws2_32)
+endif()
+ayana_set_warnings(ayana_net)
+
 # --- AI assist core (M3-B0, D-163): Proposals and tools, without ImGui -------------
 # Editor-only (D-043): linked by ayana-editor and the unit tests, never by ayana-player or the engine libraries.
 add_library(ayana_assist STATIC
     assist/ValueJson.cpp
     assist/Proposal.cpp
     assist/Tools.cpp
-    assist/Mcp.cpp)
+    assist/Mcp.cpp
+    assist/McpServer.cpp)
 target_include_directories(ayana_assist PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(ayana_assist PUBLIC ayana::scene nlohmann::json)
+target_link_libraries(ayana_assist PUBLIC ayana::scene ayana_net nlohmann::json)
 ayana_set_warnings(ayana_assist)
 
 # --- Editor executable ------------------------------------------------------------
