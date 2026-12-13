@@ -180,7 +180,10 @@ if(TARGET ayana_dotnet)
         add_test(NAME playtest_csharp
             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/playtest/test_playtest_csharp.py
                     $<TARGET_FILE:ayana-player> ${CMAKE_BINARY_DIR}/test-projects/CSharpBasics)
-        set_tests_properties(playtest_csharp PROPERTIES TIMEOUT 120 FIXTURES_REQUIRED csharp_project)
+        # Both playtests build CSharpBasics in its own Library/Native: one at a time, or one's restore rewrites
+        # project.assets.json under the other's NativeAOT publish (NETSDK1047, seen under ctest -j4).
+        set_tests_properties(playtest_csharp PROPERTIES TIMEOUT 120 FIXTURES_REQUIRED csharp_project
+                             RESOURCE_LOCK csharp_basics_build)
         # NativeAOT (D-059): verified on macOS and Linux (Windows: with packaging, M5). The first run downloads the
         # ILCompiler package from NuGet.
         # The C# platformer template plays exactly like the Lua Sandbox (D-063); NativeAOT too where it's tested.
@@ -201,7 +204,8 @@ if(TARGET ayana_dotnet)
             add_test(NAME playtest_csharp_aot
                 COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/playtest/test_playtest_csharp.py
                         $<TARGET_FILE:ayana-player> ${CMAKE_BINARY_DIR}/test-projects/CSharpBasics --aot)
-            set_tests_properties(playtest_csharp_aot PROPERTIES TIMEOUT 900 FIXTURES_REQUIRED csharp_project)
+            set_tests_properties(playtest_csharp_aot PROPERTIES TIMEOUT 900 FIXTURES_REQUIRED csharp_project
+                                 RESOURCE_LOCK csharp_basics_build)
         endif()
     endif()
 endif()
