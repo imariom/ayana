@@ -223,6 +223,26 @@ TEST_CASE("C++ modules: compile errors are located") {
     CHECK(d->line == 3);
 }
 
+TEST_CASE("C++ modules: a project copied to another folder still builds (polish 6.3)") {
+    // Library/ goes along with a copied or moved project, and its build folder was configured for the old place.
+    const fs::path original = fs::path(AYANA_TEST_PROJECTS) / "CppMoved";
+    const fs::path copy = fs::path(AYANA_TEST_PROJECTS) / "CppMovedCopy";
+    fs::remove_all(original);
+    fs::remove_all(copy);
+    write(original / "Source" / "CMakeLists.txt", kCMake);
+    write(original / "Source" / "Mover.cpp",
+          "#include <ayana/module/Module.h>\nstruct Mover : ayana::module::Behaviour {};\nAYANA_BEHAVIOUR(Mover);\n");
+    REQUIRE_MESSAGE(scripting::buildNativeModule(original).ok, "the original builds");
+    fs::copy(original, copy, fs::copy_options::recursive);
+    write(copy / "Source" / "Mover.cpp", "#include <ayana/module/Module.h>\nstruct Mover : ayana::module::Behaviour {\n"
+                                         "    int moved = 1;\n};\nAYANA_BEHAVIOUR(Mover);\n");
+    const scripting::BuildResult build = scripting::buildNativeModule(copy);
+    CHECK_MESSAGE(build.ok, build.output);
+    CHECK_FALSE(scripting::nativeModuleStale(copy));
+    fs::remove_all(original);
+    fs::remove_all(copy);
+}
+
 TEST_CASE("C++ hot reload: state kept, new code runs, old build unloaded") {
     LogCapture log;
     scene::registerReflection();

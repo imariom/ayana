@@ -3222,3 +3222,13 @@ changed. Found by the converted `--debug-assets` check.
 * Steps that change the scene and files together (Apply Prefab) still mark it unsaved.
 * An edit that changes nothing and makes no step keeps the old behaviour (unsaved), so a change the scene diff
   can't see is never treated as saved.
+
+## D-155 A copied or moved C++ project builds again (2026-12-13, polish 6.3)
+
+`Library/` travels with a project that is copied or moved. Its C++ build folder (`Library/Build/Native`) was
+configured by CMake for the old place, and every later build failed with Ninja's "build.ninja still dirty after 100
+tries". Found by running the converted `--debug-cpp` check on a copy of a test project.
+
+* Before a build, the build folder's `CMakeCache.txt` is read. If it was configured for another `Source/` folder, the
+  build folder is removed and configured again here. The log says so.
+* A unit test copies a built project to a new folder, changes it, and builds the copy.

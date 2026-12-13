@@ -24,6 +24,21 @@ namespace fs = std::filesystem;
 
 namespace {
 
+// The folder a CMake build directory was configured for (its cache's CMAKE_HOME_DIRECTORY), or "" without one.
+std::string configuredSource(const fs::path& buildDir) {
+    std::ifstream cache(buildDir / "CMakeCache.txt");
+    constexpr std::string_view key = "CMAKE_HOME_DIRECTORY:INTERNAL=";
+    for (std::string line; std::getline(cache, line);)
+        if (line.starts_with(key)) return line.substr(key.size());
+    return {};
+}
+
+bool sameFolder(const fs::path& a, const fs::path& b) {
+    std::error_code ec;
+    const bool same = fs::equivalent(a, b, ec);
+    return !ec && same;
+}
+
 #if defined(_WIN32)
 constexpr const char* kLibPrefix = "";
 constexpr const char* kLibSuffix = ".dll";
@@ -106,6 +121,13 @@ BuildResult buildNativeModule(const fs::path& projectRoot) {
     const auto start = std::chrono::steady_clock::now();
     const fs::path buildDir = projectRoot / "Library" / "Build" / "Native";
     std::error_code ec;
+    // A project copied or moved keeps its Library/ cache, configured for the old place: CMake and Ninja can't use it
+    // ("build.ninja still dirty"). Start that build folder again.
+    const std::string configured = configuredSource(buildDir);
+    if (!configured.empty() && !sameFolder(configured, projectRoot / "Source")) {
+        log::info("C++: the build folder was made for {}; configuring it again here", configured);
+        fs::remove_all(buildDir, ec);
+    }
     fs::create_directories(buildDir, ec);
     if (!fs::exists(projectRoot / "Library" / ".gitignore", ec))
         std::ofstream(projectRoot / "Library" / ".gitignore") << "# Ayana editor cache (per machine)\n*\n";
