@@ -12,6 +12,19 @@
 #include <format>
 #include <vector>
 
+// AddressSanitizer keeps freed memory in quarantine and hands it back on its own schedule: under it the resident size
+// moves by tens of MB between rounds whatever the code does, so the memory is reported but not judged there.
+#if defined(__SANITIZE_ADDRESS__)
+#define AYANA_LONG_SESSION_ASAN 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define AYANA_LONG_SESSION_ASAN 1
+#endif
+#endif
+#ifndef AYANA_LONG_SESSION_ASAN
+#define AYANA_LONG_SESSION_ASAN 0
+#endif
+
 namespace ayana::editor {
 
 void EditorApp::debugLongSession(u64 frame) {
@@ -79,6 +92,12 @@ void EditorApp::debugLongSession(u64 frame) {
         for (usize i = 2; i < memoryMB.size(); ++i) alwaysUp &= memoryMB[i] > memoryMB[i - 1] + 0.25;
         std::string rounds;
         for (const f64 mb : memoryMB) rounds += std::format("{}{:.1f}", rounds.empty() ? "" : ", ", mb);
+        if (AYANA_LONG_SESSION_ASAN) {
+            log::info("long-session: AddressSanitizer build: memory not judged ({:+.1f} MB from round 2 to {}; {} MB)",
+                      growth, kRounds, rounds);
+            endCheck();
+            break;
+        }
         check(growth < static_cast<f64>(kRounds - 2) && !alwaysUp,
               std::format("long-session: memory levels off after the first round ({:+.1f} MB from round 2 to {}; {} MB)",
                           growth, kRounds, rounds));

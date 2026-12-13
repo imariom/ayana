@@ -154,6 +154,23 @@ bool EditorApp::compileCpp(bool force) {
     return loadCppModule();
 }
 
+namespace {
+// A check waiting for a build gives up after this long, saying what it waited for, instead of hanging until the test
+// runner kills it with nothing logged.
+bool buildWaitTimedOut(int stage, const char* check, const char* waitingFor) {
+    static int lastStage = -1;
+    static std::chrono::steady_clock::time_point since;
+    if (stage != lastStage) {
+        lastStage = stage;
+        since = std::chrono::steady_clock::now();
+        return false;
+    }
+    if (std::chrono::steady_clock::now() - since < std::chrono::seconds(150)) return false;
+    log::error("{}: no {} after 150 s (stage {})", check, waitingFor, stage);
+    return true;
+}
+} // namespace
+
 // --debug-cpp: on a copy of a project whose Source/ registers a Spinner (speed, label; turns its object) and whose
 // scene has a Wheel with it (the cpp_modules test leaves one in build/test-projects/CppBasics).
 void EditorApp::debugCpp(u64 frame) {
@@ -185,6 +202,10 @@ void EditorApp::debugCpp(u64 frame) {
         allowErrors(true); // the compiler's errors, however many
         std::ofstream(m_project->root / "Source" / "Spinner.cpp", std::ios::app) << "\nstatic int broken = ;\n";
         stage = 1;
+    } else if (stage == 1 && buildWaitTimedOut(stage, "cpp", "failed C++ build")) {
+        check(false, "cpp: a broken save fails the background build (no build result)");
+        endCheck();
+        stage = 7;
     } else if (stage == 1 && m_hasReloadStatus && m_reloadStatus.language == "C++" &&
                m_reloadStatus.state == ScriptReloadEvent::State::Failed) {
         const Diagnostic& d = m_reloadStatus.diagnostics.front();
@@ -215,6 +236,13 @@ void EditorApp::debugCppHotReload(u64 frame) {
     const auto angle = [&] { return scripting::api::entity_rotation(m_scripts.context(), wheel()); };
     const std::filesystem::path file = m_project->root / "Source" / "Spinner.cpp";
     if (st.stage == 2) st.longestFrameMs = std::max(st.longestFrameMs, static_cast<double>(m_timer.deltaSeconds()) * 1000.0);
+    if ((st.stage == 2 || st.stage == 4) &&
+        buildWaitTimedOut(st.stage, "cpp-hotreload", st.stage == 2 ? "C++ reload" : "failed C++ build")) {
+        check(false, std::format("cpp-hotreload: the background build reports (stage {})", st.stage));
+        st.stage = 6;
+        endCheck();
+        return;
+    }
     if (frame == 5) {
         play();
         st.stage = 1;

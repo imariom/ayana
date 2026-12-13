@@ -3325,3 +3325,18 @@ editor three times per mode: once to write the settings, once to turn the mode o
 * At UI scale 2 on a 1512 x 982 laptop screen a few things still touch: the Scene view's Show and grid buttons, and
   the Inspector tab's close button on its title. The screen is simply too small for that much UI; at UI scale 1 the
   minimum window (1180 x 535) lays out cleanly.
+
+## D-159 Editor checks never hang silently; memory not judged under AddressSanitizer (2026-12-13, polish 6)
+
+The C++ checks (`editor_check_cpp`, `editor_check_cpp-hotreload`) timed out on both Linux CI jobs from `0c8ab6c` on,
+with nothing logged: `run_check.py` gave the editor 600 s and kept its output in a pipe, and ctest stopped it at 300 s.
+
+* **`run_check.py`** writes the editor's output to a file, gives up after 270 s (before ctest's 300 s), stops the
+  editor's whole process group and prints the last of its log. A file, not a pipe, so a build tool the editor started
+  can't keep the runner waiting after the editor exits.
+* **The C++ checks** give up after 150 s waiting for a build result, and say which result they waited for.
+* **`long-session` under AddressSanitizer** reports memory but doesn't judge it: ASan keeps freed memory in quarantine,
+  and the resident size moved by tens of MB between rounds with no trend (830, 810, 809, 780, 819, 814 MB).
+* **`script-cards` clicks** wait up to 8 frames for their target. Under a heavily loaded machine a menu sometimes
+  wasn't open yet on the frame the click aimed. `edit` showed the same kind of failure once in several full parallel
+  runs on the M1; it is fixed-frame too and is left as it is until it fails again.

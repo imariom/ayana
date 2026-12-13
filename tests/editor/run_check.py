@@ -10,7 +10,9 @@ Setup options, applied to the copy before the editor starts:
   --append SRC DEST  append the text of SRC to DEST in the project copy (after a blank line)
 Editor args may use {tmp} for an empty scratch folder. With "-" as the project, no project is opened (the Hub).
 """
+import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -51,20 +53,31 @@ def main() -> int:
                     f.write("\n" + src.read_text(encoding="utf-8"))
         cmd += [f"--debug-{name}", *(a.replace("{tmp}", str(scratch)) for a in rest)]
         print("$", " ".join(cmd), flush=True)
-        try:
-            run = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=600,
-                                 errors="replace")
-        except subprocess.TimeoutExpired as e:
-            out = e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
-            print(out[-6000:], "\ncheck timed out")
-            return 1
-        lines = run.stdout.splitlines()
+        # The output goes to a file, not a pipe: a build tool the editor started could keep a pipe open after the editor
+        # exits. On timeout the editor's whole process group is stopped, and its log so far is printed.
+        log_path = Path(tmp) / "editor.log"
+        with open(log_path, "w", encoding="utf-8", errors="replace") as log_file:
+            group = {"start_new_session": True} if os.name == "posix" else {}
+            proc = subprocess.Popen(cmd, stdout=log_file, stderr=subprocess.STDOUT, **group)
+            try:
+                returncode = proc.wait(timeout=270)
+            except subprocess.TimeoutExpired:
+                if os.name == "posix":
+                    os.killpg(proc.pid, signal.SIGKILL)
+                else:
+                    proc.kill()
+                proc.wait()
+                print(log_path.read_text(encoding="utf-8", errors="replace")[-6000:],
+                      "\ncheck timed out (270 s, under ctest's 300 s, so this log is kept)")
+                return 1
+        output = log_path.read_text(encoding="utf-8", errors="replace")
+        lines = output.splitlines()
         report = [l for l in lines if "check failed" in l or "error logged" in l or "checks '" in l or l.startswith("  - ")]
-        print("\n".join(lines[-40:] if run.returncode != 0 else report))
-        if run.returncode == 0 and not any("checks '" in l and "all 0 passed" not in l for l in lines):
+        print("\n".join(lines[-40:] if returncode != 0 else report))
+        if returncode == 0 and not any("checks '" in l and "all 0 passed" not in l for l in lines):
             print("the editor checked nothing: is the check converted (D-153)?")
             return 1
-        return 0 if run.returncode == 0 else 1
+        return 0 if returncode == 0 else 1
 
 
 if __name__ == "__main__":

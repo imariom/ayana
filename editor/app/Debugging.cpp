@@ -445,12 +445,22 @@ void EditorApp::debugScriptCards(u64 frame) {
         move();
         io.AddMouseButtonEvent(ImGuiMouseButton_Left, down);
     };
-    // A click that starts at `frame == start`: aim, wait a frame, press, release.
+    // A click from `frame == start`: aim as soon as the target is on screen (a menu can take a frame or two more to open
+    // on a loaded machine), wait a frame, press, release. Up to 8 frames late, so it ends before the next step.
+    static u64 aimedAt = 0;
     const auto click = [&](u64 start, const auto& where, const char* what) {
-        if (frame == start) aim(where(), what);
-        if (frame == start || frame == start + 1) move();
-        if (frame == start + 2) press(true);
-        if (frame == start + 4) press(false);
+        if (frame >= start && frame <= start + 8 && aimedAt < start) {
+            if (const std::optional<ImVec2> p = where()) {
+                target = p;
+                aimedAt = frame;
+            } else if (frame == start + 8) {
+                aim(std::nullopt, what);
+            }
+        }
+        if (aimedAt < start) return;
+        if (frame == aimedAt || frame == aimedAt + 1) move();
+        if (frame == aimedAt + 2) press(true);
+        if (frame == aimedAt + 4) press(false);
     };
 
     ui::collectDebugRects(&rects);
