@@ -26,8 +26,9 @@ const Scene* PrefabLibrary::get(std::string_view path, std::string* error) {
         if (error) *error = std::string("prefab contains itself: ") + std::string(path);
         return nullptr;
     }
-    if (e.modified != asset->modified) {
+    if (e.modified != asset->modified || e.revision != asset->revision) {
         e.modified = asset->modified;
+        e.revision = asset->revision;
         e.loading = true;
         e.error.clear();
         std::optional<Scene> loaded = loadSceneFile(m_assets->absolutePath(path), &e.error, m_assets, nullptr, this);

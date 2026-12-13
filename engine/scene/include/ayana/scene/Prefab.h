@@ -40,6 +40,7 @@ public:
 private:
     struct Entry {
         i64 modified = -1;
+        u64 revision = 0; // AssetInfo::revision: a rewrite within one clock tick keeps `modified` (D-162)
         std::unique_ptr<Scene> scene;
         std::string error;
         bool loading = false; // guards against a prefab that contains itself

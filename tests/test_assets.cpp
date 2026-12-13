@@ -125,6 +125,43 @@ TEST_CASE("asset database scans, lists and detects changes") {
     CHECK(db.version() == v + 1);
 }
 
+TEST_CASE("a rewrite that keeps the write time and size is still a change (D-162)") {
+    // A second write within the file system's clock tick (about 15.6 ms on Windows) keeps the write time: here it is
+    // set back by hand, so the test doesn't depend on the tick.
+    TempDir dir;
+    const fs::path file = dir.path / "Prefabs/Crate.prefab";
+    writeFile(file, "density 2");
+    writeFile(dir.path / "old.txt", "settled");
+    fs::last_write_time(dir.path / "old.txt", fs::file_time_type::clock::now() - std::chrono::hours(1));
+
+    AssetDatabase db;
+    REQUIRE(db.open(dir.path));
+    const auto time = fs::last_write_time(file);
+    CHECK(db.find("Prefabs/Crate.prefab")->contentHash != 0); // just written: racy, so hashed
+    CHECK(db.find("old.txt")->contentHash == 0);              // settled: its write time is enough
+    CHECK(db.find("Prefabs/Crate.prefab")->revision == 0);
+
+    writeFile(file, "density 5"); // same size
+    fs::last_write_time(file, time);
+    const auto changes = db.refresh();
+    REQUIRE(changes.size() == 1);
+    CHECK(changes[0].path == "Prefabs/Crate.prefab");
+    CHECK((changes[0].kind == AssetChange::Kind::Modified));
+    CHECK(db.find("Prefabs/Crate.prefab")->revision == 1);
+
+    // The same bytes again: no change, and the revision stays.
+    writeFile(file, "density 5");
+    fs::last_write_time(file, time);
+    CHECK(db.refresh().empty());
+    CHECK(db.find("Prefabs/Crate.prefab")->revision == 1);
+
+    // Once the write time is older than the racy window, the file isn't hashed any more.
+    fs::last_write_time(file, fs::file_time_type::clock::now() - std::chrono::hours(1));
+    REQUIRE(db.refresh().size() == 1); // the time moved: a change
+    CHECK(db.find("Prefabs/Crate.prefab")->contentHash == 0);
+    CHECK(db.find("Prefabs/Crate.prefab")->revision == 2);
+}
+
 TEST_CASE("project file is parsed") {
     TempDir dir;
     writeFile(dir.path / "project.ayana", "# comment\nname = My Game\nstart_scene = Scenes/Main.scene\n");
