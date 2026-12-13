@@ -197,6 +197,7 @@ if(TARGET ayana-editor)
         editor/test_assist.cpp
         editor/test_proposals.cpp
         editor/test_tools.cpp
+        editor/test_mcp.cpp
         editor/test_recovery.cpp
         editor/test_ui_designer_view.cpp
         editor/test_collider_edit.cpp
