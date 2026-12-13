@@ -104,6 +104,7 @@ EntityId Scene::create(std::string name, EntityId parent, const Guid& guid) {
 // ---- Hierarchy ----
 
 std::vector<EntityId>& Scene::siblingsOf(EntityId parent) {
+    m_allValid = false; // the caller changes the hierarchy
     return parent == kNoEntity ? m_roots : m_world.get<Hierarchy>(parent).children;
 }
 
@@ -132,17 +133,19 @@ void Scene::link(EntityId id, EntityId parent, EntityId before) {
 }
 
 std::vector<EntityId> Scene::all() const {
-    std::vector<EntityId> out;
-    out.reserve(size());
+    if (m_allValid && m_allOrder.size() == size()) return m_allOrder;
+    m_allOrder.clear();
+    m_allOrder.reserve(size());
     std::vector<EntityId> stack(m_roots.rbegin(), m_roots.rend());
     while (!stack.empty()) {
         const EntityId id = stack.back();
         stack.pop_back();
-        out.push_back(id);
+        m_allOrder.push_back(id);
         const std::vector<EntityId>& kids = children(id);
         stack.insert(stack.end(), kids.rbegin(), kids.rend());
     }
-    return out;
+    m_allValid = true;
+    return m_allOrder;
 }
 
 bool Scene::isDescendantOf(EntityId id, EntityId ancestor) const {
@@ -161,6 +164,7 @@ void Scene::destroy(EntityId id) {
     }
     unlink(id);
     for (const EntityId e : doomed) m_world.destroy(e);
+    m_allValid = false;
 }
 
 bool Scene::setParent(EntityId id, EntityId parent, EntityId before, bool keepWorld) {

@@ -174,6 +174,10 @@ private:
     std::string m_name;
     ecs::World m_world;
     std::vector<EntityId> m_roots; // root entities in display order
+    // all()'s order, kept until the hierarchy changes (polish 6.5: rebuilt by many callers every frame, it was a
+    // third of the frame with 50,000 sprites). The count catches entities destroyed through world().
+    mutable std::vector<EntityId> m_allOrder;
+    mutable bool m_allValid = false;
     std::vector<EntityId> m_finishedEffects;
 };
 

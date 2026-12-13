@@ -249,10 +249,54 @@ vec2 ownSize(const Scene& scene, EntityId e) {
     return out;
 }
 
+// The scene's UI objects (a UiRect or a UiCanvas) in display order: scene.all() filtered, without walking all of it
+// (polish 6.5). The UI passes ran over every object many times a frame; with 50,000 sprites that cost more than the
+// UI did. The UI subtrees are found from the components' own lists, put in display order by their place in the
+// hierarchy, and walked.
+std::vector<EntityId> uiObjects(const Scene& scene) {
+    std::unordered_set<u64> ui;
+    const auto collect = [&](std::span<const ecs::Entity> list) {
+        for (const ecs::Entity e : list) ui.insert(e.bits());
+    };
+    if (const auto* rects = scene.world().findPool<UiRect>()) collect(rects->entities());
+    if (const auto* canvases = scene.world().findPool<UiCanvas>()) collect(canvases->entities());
+    if (ui.empty()) return {};
+    // The tops: UI objects with no UI object above them. Each one's place: its index among its siblings at each level.
+    std::vector<std::pair<std::vector<usize>, EntityId>> tops;
+    for (const u64 bits : ui) {
+        const EntityId e = ecs::Entity::fromBits(bits);
+        bool covered = false;
+        for (EntityId p = scene.parent(e); p != kNoEntity && !covered; p = scene.parent(p)) covered = ui.contains(p.bits());
+        if (covered) continue;
+        std::vector<usize> place;
+        for (EntityId n = e; n != kNoEntity; n = scene.parent(n)) {
+            const std::vector<EntityId>& siblings = scene.children(scene.parent(n));
+            place.push_back(static_cast<usize>(std::find(siblings.begin(), siblings.end(), n) - siblings.begin()));
+        }
+        std::reverse(place.begin(), place.end());
+        tops.emplace_back(std::move(place), e);
+    }
+    std::sort(tops.begin(), tops.end(), [](const auto& a, const auto& b) { return a.first < b.first; }); // places differ
+    std::vector<EntityId> out;
+    out.reserve(ui.size());
+    std::vector<EntityId> stack;
+    for (const auto& top : tops) {
+        stack.assign(1, top.second);
+        while (!stack.empty()) {
+            const EntityId id = stack.back();
+            stack.pop_back();
+            if (ui.contains(id.bits())) out.push_back(id);
+            const std::vector<EntityId>& kids = scene.children(id);
+            stack.insert(stack.end(), kids.rbegin(), kids.rend());
+        }
+    }
+    return out;
+}
+
 // What isn't shown, with what it holds: off toggles' checkmarks, and scrollbars with nothing to scroll (3.22).
 std::unordered_set<u64> offCheckmarks(const Scene& scene) {
     std::unordered_set<u64> out;
-    for (const EntityId e : scene.all()) {
+    for (const EntityId e : uiObjects(scene)) {
         if (const UiToggle* t = scene.get<UiToggle>(e); t && !t->isOn && t->checkmark != ecs::Entity{}) out.insert(t->checkmark.bits());
         if (const UiScrollbar* sb = scene.get<UiScrollbar>(e); sb && sb->autoHide) {
             const UiScrollView* sv = scene.exists(sb->scrollView) ? scene.get<UiScrollView>(sb->scrollView) : nullptr;
@@ -301,7 +345,7 @@ struct ValueShows {
 
 ValueShows valueShows(const Scene& scene) {
     ValueShows out;
-    for (const EntityId e : scene.all()) {
+    for (const EntityId e : uiObjects(scene)) {
         if (const UiProgressBar* b = scene.get<UiProgressBar>(e)) {
             const EntityId f = scene.exists(b->fill) ? b->fill : e;
             out.fills[f.bits()] = {fraction(b->value, b->min, b->max), b->direction};
@@ -923,7 +967,7 @@ void uiTweenStop(UiTween& tween) {
 }
 
 void updateUiTweens(Scene& scene, float dt, const std::vector<UiEvent>& events) {
-    for (const EntityId e : scene.all()) {
+    for (const EntityId e : uiObjects(scene)) {
         UiTween* tw = scene.get<UiTween>(e);
         if (!tw) continue;
         const bool shown = tw->enabled && scene.isActiveInHierarchy(e);
@@ -1051,7 +1095,7 @@ std::vector<EntityId> uiDrawOrder(const Scene& scene) {
     const std::unordered_set<u64> off = offCheckmarks(scene);
     std::vector<std::pair<i32, std::vector<EntityId>>> canvases;
     std::unordered_map<u64, usize> index;
-    for (const EntityId e : scene.all()) {
+    for (const EntityId e : uiObjects(scene)) {
         if (!scene.has<UiRect>(e) && !scene.has<UiCanvas>(e)) continue;
         const EntityId c = canvasOf(scene, e);
         if (c == kNoEntity) continue;
@@ -1182,7 +1226,7 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
     // Dragging: a press inside arms it (not on a slider, which drags itself); moving 8 pixels starts it, and the
     // press then no longer clicks.
     bool scrollDragging = false;
-    for (const EntityId e : scene.all()) {
+    for (const EntityId e : uiObjects(scene)) {
         UiScrollView* sv = scene.get<UiScrollView>(e);
         if (!sv) continue;
         if (in.pressed) {
@@ -1234,7 +1278,7 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
     // Sliders follow the pointer while pressed (D-109).
     std::vector<EntityId> changed;
     if (in.pointerInside)
-        for (const EntityId e : scene.all()) {
+        for (const EntityId e : uiObjects(scene)) {
             UiSlider* sl = scene.get<UiSlider>(e);
             const UiButton* b = scene.get<UiButton>(e);
             if (!sl || !b || !b->enabled || !b->pressed) continue;
@@ -1247,7 +1291,7 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
 
     // Scrollbars (3.22): pressing the handle drags it; pressing the track jumps the handle there and drags on.
     if (in.pointerInside)
-        for (const EntityId e : scene.all()) {
+        for (const EntityId e : uiObjects(scene)) {
             UiScrollbar* sb = scene.get<UiScrollbar>(e);
             const UiButton* b = scene.get<UiButton>(e);
             if (!sb) continue;
@@ -1276,7 +1320,7 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
 
     // The on-screen keyboard (3.26): the scene's first, and whether a press landed on it.
     EntityId keyboardEntity = kNoEntity;
-    for (const EntityId e : scene.all())
+    for (const EntityId e : uiObjects(scene))
         if (const UiKeyboard* k = scene.get<UiKeyboard>(e); k && k->enabled) {
             keyboardEntity = e;
             break;
@@ -1287,7 +1331,7 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
     // Text inputs (D-111): a press on one starts editing it (placing the caret where it was pressed, once the font
     // is known when it's next drawn) and a press anywhere else ends it; dragging selects.
     EntityId editingNow = kNoEntity;
-    for (const EntityId e : scene.all()) {
+    for (const EntityId e : uiObjects(scene)) {
         UiTextInput* ti = scene.get<UiTextInput>(e);
         if (!ti) continue;
         const UiButton* b = scene.get<UiButton>(e);
@@ -1344,13 +1388,13 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
     for (const EntityId e : list)
         if (scene.get<UiButton>(e)->focused) focused = e;
     // A hidden canvas offers its first selected element again when it next shows (a menu opened twice).
-    for (const EntityId e : scene.all())
+    for (const EntityId e : uiObjects(scene))
         if (UiCanvas* c = scene.get<UiCanvas>(e); c && (!c->enabled || !scene.isActiveInHierarchy(e))) c->offeredFocus = false;
     if (focused == kNoEntity) {
         focus(scene, kNoEntity); // one that went away (hidden, disabled)
         // A canvas's first selected element, the topmost canvas first.
         std::vector<EntityId> canvases;
-        for (const EntityId e : scene.all())
+        for (const EntityId e : uiObjects(scene))
             if (const UiCanvas* c = scene.get<UiCanvas>(e); c && c->enabled && canvasOf(scene, e) == e && scene.isActiveInHierarchy(e))
                 canvases.push_back(e);
         std::stable_sort(canvases.begin(), canvases.end(), [&](EntityId a, EntityId b) {
@@ -1438,7 +1482,7 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
                     keyboard->target = focused;
                     keyboard->shift = false;
                     scene.info(keyboardEntity).active = true;
-                    for (const EntityId k : scene.all())
+                    for (const EntityId k : uiObjects(scene))
                         if (scene.has<UiKeyboardKey>(k) && scene.has<UiButton>(k) && scene.isDescendantOf(k, keyboardEntity)) {
                             focus(scene, k);
                             focused = k;
@@ -1492,7 +1536,7 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
         }
 
     // Each button's scale moves to its state's over Scale Time; entering a state plays its sound (polish 3.16).
-    for (const EntityId e : scene.all()) {
+    for (const EntityId e : uiObjects(scene)) {
         UiButton* b = scene.get<UiButton>(e);
         if (!b) continue;
         const int state = buttonState(*b);
@@ -1513,7 +1557,7 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
     }
 
     // Hierarchy order, so a run repeats exactly.
-    std::vector<EntityId> all = scene.all();
+    std::vector<EntityId> all = uiObjects(scene);
     std::sort(clicked.begin(), clicked.end(), [&](EntityId a, EntityId b) {
         return std::find(all.begin(), all.end(), a) < std::find(all.begin(), all.end(), b);
     });
@@ -1772,14 +1816,14 @@ void updateUiImpl(Scene& scene, vec2 screen, render::RenderWorld* out, render::T
     std::unordered_map<u64, vec4> driven; // children placed by their parent's layout
     const ValueShows shows = valueShows(scene);
     std::unordered_map<u64, EntityId> inputs; // text element -> its text input (D-111)
-    for (const EntityId e : scene.all())
+    for (const EntityId e : uiObjects(scene))
         if (const UiTextInput* ti = scene.get<UiTextInput>(e)) inputs[(scene.exists(ti->textElement) ? ti->textElement : e).bits()] = e;
     std::unordered_map<u64, EntityId> scrollHandles; // scrollbar handle -> its scrollbar (3.22)
-    for (const EntityId e : scene.all())
+    for (const EntityId e : uiObjects(scene))
         if (const UiScrollbar* sb = scene.get<UiScrollbar>(e); sb && scene.exists(sb->handle) && sb->handle != e)
             scrollHandles[sb->handle.bits()] = e;
     std::unordered_map<u64, EntityId> scrolled; // content -> its scroll view (D-110)
-    for (const EntityId e : scene.all())
+    for (const EntityId e : uiObjects(scene))
         if (const UiScrollView* sv = scene.get<UiScrollView>(e); sv && scene.exists(sv->content) && sv->content != e)
             scrolled[sv->content.bits()] = e;
     // The active children with a rect, and their own sizes: what a layout places.
@@ -1790,7 +1834,7 @@ void updateUiImpl(Scene& scene, vec2 screen, render::RenderWorld* out, render::T
                 sizes.push_back(ownSize(scene, k));
             }
     };
-    for (const EntityId e : scene.all()) {
+    for (const EntityId e : uiObjects(scene)) {
         const EntityId parent = scene.parent(e);
         const auto up = parent != kNoEntity ? placed.find(parent.bits()) : placed.end();
         UiCanvas* canvas = scene.get<UiCanvas>(e);
@@ -1902,7 +1946,7 @@ void updateUiImpl(Scene& scene, vec2 screen, render::RenderWorld* out, render::T
     std::stable_sort(order.begin(), order.end(), [&](usize a, usize b) { return canvases[a].first < canvases[b].first; });
     Drawer draw{*out, textures, fonts};
     bool keyboardShift = false; // the on-screen keyboard's (3.26)
-    for (const EntityId e : scene.all())
+    for (const EntityId e : uiObjects(scene))
         if (const UiKeyboard* k = scene.get<UiKeyboard>(e); k && k->open) keyboardShift = k->shift;
     draw.forceState = std::clamp(forceState, -1, 4);
     // The button an element belongs to (itself, or the nearest above it): its state's text color and scale.
