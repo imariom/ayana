@@ -98,6 +98,8 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-reload") o.debugReload = true;
         else if (a == "--debug-file-undo") o.debugFileUndo = true;
         else if (a == "--debug-long-session") o.debugLongSession = true;
+        else if (a == "--debug-resize") o.debugResize = true;
+        else if (a == "--debug-resize-shots") o.debugResizeShots = next();
         else if (a == "--debug-csharp") o.debugCSharp = true;
         else if (a == "--debug-debugger") o.debugDebugger = true;
         else if (a == "--debug-filesystem") o.debugFileSystem = true;
@@ -782,6 +784,12 @@ void EditorApp::applyTheme(ThemeMode mode) {
 
 void EditorApp::frame(f32 dt) {
     AYANA_PROFILE_FUNCTION();
+    if (!m_shotWrite.empty() && m_screenshot.pending()) { // a check's picture from last frame
+        m_device->waitIdle();
+        if (m_screenshot.writePng(*m_device, m_shotWrite)) log::info("Screenshot saved to {}", m_shotWrite);
+        else log::error("Couldn't write {}", m_shotWrite);
+        m_shotWrite.clear();
+    }
     // Input
     m_input.beginFrame();
     m_events.clear();
@@ -916,6 +924,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugReload) debugReload(m_timer.frameIndex());
     if (m_options.debugFileUndo) debugFileUndo(m_timer.frameIndex());
     if (m_options.debugLongSession) debugLongSession(m_timer.frameIndex());
+    if (m_options.debugResize) debugResize(m_timer.frameIndex());
     if (m_options.debugCSharp) debugCSharp(m_timer.frameIndex());
     if (m_options.debugDebugger) debugDebugger(m_timer.frameIndex());
     if (m_options.debugFileSystem) debugFileSystem(m_timer.frameIndex());
@@ -1152,6 +1161,11 @@ void EditorApp::renderFrame() {
         cmd->endRenderPass();
         const bool lastFrame = m_options.maxFrames != 0 && m_timer.frameIndex() >= m_options.maxFrames;
         if (lastFrame && !m_options.screenshotPath.empty()) m_screenshot.record(*m_device, *cmd, backbuffer);
+        else if (!m_shotNow.empty() && !m_screenshot.pending()) {
+            m_screenshot.record(*m_device, *cmd, backbuffer);
+            m_shotWrite = std::move(m_shotNow);
+            m_shotNow.clear();
+        }
         const rhi::TextureBarrier p[] = {{backbuffer, rhi::ResourceState::RenderTarget, rhi::ResourceState::Present}};
         cmd->barrier(p);
         m_device->submit(cmd, {.present = m_swapchain.get()});
@@ -1926,8 +1940,11 @@ void EditorApp::updateWindowMinimumSize(ImVec2 dockMin) {
     // The top bar needs ~760 pt in its narrow form; the dock tree needs its panels' minimums.
     const float w = ImMax(760.0f, dockMin.x + m.windowPadding * 2.0f);
     const float h = ImMax(520.0f, dockMin.y + m.topBarHeight + m.statusBarHeight + m.panelGap * 0.5f + m.windowPadding);
-    const auto wi = static_cast<i32>(std::ceil(w));
-    const auto hi = static_cast<i32>(std::ceil(h));
+    // In window points: the UI scale (Preferences > General) makes one UI unit that many points (D-158). Without
+    // it, at UI scale 2 the window could be half the size its panels need, and their contents overlapped.
+    const float scale = m_prefs.uiScale;
+    const auto wi = static_cast<i32>(std::ceil(w * scale));
+    const auto hi = static_cast<i32>(std::ceil(h * scale));
     if (wi == m_minWindowW && hi == m_minWindowH) return;
     m_minWindowW = wi;
     m_minWindowH = hi;

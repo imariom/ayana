@@ -6,7 +6,9 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <filesystem>
 #include <format>
 
 namespace ayana::editor {
@@ -177,6 +179,61 @@ void EditorApp::debugQuitLayout(u64 frame) {
         check(stage == "fullscreen" ? open == "Scene" : !isOpen("Hierarchy") && !isOpen("Inspector"),
               "quit-layout: " + stage + " is on (" + open + ")");
         requestQuit(); // File > Quit
+    }
+}
+
+// --debug-resize (polish 6.6, D-158): the window from below its minimum size up to 3840 x 2160 points (4K pixels at
+// 2x, and more). At each size: the window is never below its minimum, it got the size asked unless the screen holds
+// it smaller, and every open panel lies inside it. Run it again with --pref ui_scale=2 for the larger UI.
+// --debug-resize-shots DIR saves a picture of each size.
+void EditorApp::debugResize(u64 frame) {
+    static constexpr std::array<std::array<i32, 2>, 7> kSizes{{
+        {600, 400}, {960, 640}, {1280, 800}, {1440, 900}, {1920, 1080}, {2560, 1440}, {3840, 2160}}};
+    constexpr u64 kStart = 20, kEach = 16;
+    if (frame < kStart) return;
+    const u64 i = (frame - kStart) / kEach;
+    const u64 step = (frame - kStart) % kEach;
+    if (i >= kSizes.size()) {
+        endCheck();
+        return;
+    }
+    const auto [askW, askH] = kSizes[i];
+    if (step == 0) m_window->setSize(askW, askH);
+    if (step != kEach - 2) return;
+    i32 w = 0, h = 0;
+    m_window->sizeInPoints(w, h);
+    const ImVec2 view = ImGui::GetMainViewport()->Size;
+    // Each side: the size asked, raised to the minimum; or held smaller by the screen, which can only be as small as
+    // at the last, smaller size (the sizes only grow).
+    static i32 lastW = 0, lastH = 0;
+    bool held = false;
+    const auto side = [&](i32 got, i32 ask, i32 minimum, i32 last) {
+        const i32 wanted = std::max(ask, minimum);
+        if (std::abs(got - wanted) <= 1) return true;
+        held = true;
+        return got < wanted && got >= last - 1;
+    };
+    const bool ok = side(w, askW, m_minWindowW, lastW) && side(h, askH, m_minWindowH, lastH);
+    lastW = w;
+    lastH = h;
+    check(ok, std::format("resize: asked {} x {}, got {} x {} (minimum {} x {}{})", askW, askH, w, h, m_minWindowW,
+                          m_minWindowH, held ? ", held by the screen" : ""));
+    std::string outside;
+    for (auto& p : m_panels) {
+        if (!p->open) continue;
+        const ImGuiWindow* win = ImGui::FindWindowByName(p->windowId().c_str());
+        if (!win || win->Hidden) continue;
+        const ImVec2 a = win->Pos, b{win->Pos.x + win->Size.x, win->Pos.y + win->Size.y};
+        if (a.x < -1.0f || a.y < -1.0f || b.x > view.x + 1.0f || b.y > view.y + 1.0f || win->Size.x < 1.0f || win->Size.y < 1.0f)
+            outside += std::format(" {} ({:.0f},{:.0f})-({:.0f},{:.0f})", p->id(), a.x, a.y, b.x, b.y);
+    }
+    check(outside.empty(), std::format("resize: at {} x {} every panel is inside the window{}", w, h,
+                                       outside.empty() ? "" : ":" + outside));
+    if (!m_options.debugResizeShots.empty()) {
+        std::error_code ec;
+        std::filesystem::create_directories(m_options.debugResizeShots, ec);
+        m_shotNow = (std::filesystem::path(m_options.debugResizeShots) /
+                     std::format("resize-{}x{}-ui{:.0f}.png", w, h, m_prefs.uiScale * 100.0f)).string();
     }
 }
 

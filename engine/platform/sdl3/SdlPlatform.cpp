@@ -108,7 +108,19 @@ public:
         if (on) SDL_StartTextInput(m_window);
         else SDL_StopTextInput(m_window);
     }
+    void setSize(i32 w, i32 h) override {
+        if (SDL_GetWindowFlags(m_window) & SDL_WINDOW_MAXIMIZED) SDL_RestoreWindow(m_window);
+        SDL_SetWindowSize(m_window, w, h);
+        SDL_SyncWindow(m_window);
+    }
     void setMinimumSize(i32 w, i32 h) override {
+        // Never more than the screen can show (a large UI scale on a small screen): then the window can still be
+        // placed, and its contents share what there is.
+        SDL_Rect usable{};
+        if (SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(m_window), &usable) && usable.w > 0 && usable.h > 0) {
+            w = w < usable.w ? w : usable.w;
+            h = h < usable.h ? h : usable.h;
+        }
         SDL_SetWindowMinimumSize(m_window, w, h);
         i32 cw = 0, ch = 0;
         SDL_GetWindowSize(m_window, &cw, &ch);

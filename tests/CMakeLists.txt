@@ -158,6 +158,9 @@ ayana_editor_check(ui-designer ${PROJECT_SOURCE_DIR}/samples/Sandbox
     ARGS --append ${CMAKE_CURRENT_SOURCE_DIR}/ui/ui_overlay.scene.part Assets/Scenes/Main.scene --size 1440x900)
 ayana_editor_check(ui-inspector ${PROJECT_SOURCE_DIR}/samples/Sandbox
     ARGS --append ${CMAKE_CURRENT_SOURCE_DIR}/ui/ui_overlay.scene.part Assets/Scenes/Main.scene anchors --size 1440x900)
+# The window from below its minimum up to 4K, at UI scale 1 and 2 (D-158).
+ayana_editor_check(resize ${PROJECT_SOURCE_DIR}/samples/Sandbox TEST editor_check_resize)
+ayana_editor_check(resize ${PROJECT_SOURCE_DIR}/samples/Sandbox TEST editor_check_resize_ui2 ARGS --pref ui_scale=2)
 # New Project from the Hub's templates, into a scratch folder.
 ayana_editor_check(hub - ARGS {tmp} --size 1440x900)
 # A click posted through the OS event queue (macOS only). It moves the real pointer, so it runs alone.
@@ -229,6 +232,10 @@ if(TARGET ayana_dotnet)
                  --size 1440x900)
     endforeach()
     ayana_editor_check(debugger ${CMAKE_BINARY_DIR}/test-projects/CSharpBasics FIXTURES csharp_project ARGS --size 1440x900)
+    # The first run on a clean account copies Emberwood and opens it (D-087, D-158). Its template is C#.
+    add_test(NAME editor_first_run
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/editor/test_first_run.py $<TARGET_FILE:ayana-editor>)
+    set_tests_properties(editor_first_run PROPERTIES LABELS "gpu;editor" TIMEOUT 400)
     # Create > Script > C# Script and C++ Behaviour: both builds (needs .NET and the C++ module SDK).
     ayana_editor_check(scripts-ui ${PROJECT_SOURCE_DIR}/samples/Sandbox ARGS --size 1440x900)
     if(TARGET ayana-player)

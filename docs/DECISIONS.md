@@ -3306,3 +3306,22 @@ editor three times per mode: once to write the settings, once to turn the mode o
   two play / stop cycles; 600 edits and 12 cycles. It fails if the edits don't undo and redo exactly, or if memory
   keeps growing after the first round. Today it stays within 1 MB (110 MB in Debug). A 2 MB-a-round leak makes it
   fail.
+
+## D-158 First run and window size, checked (2026-12-13, polish 6.6)
+
+* **`editor_first_run`**: an empty settings folder (`--settings-dir`, D-156) and projects folder (`--projects-dir`)
+  stand in for a new account. The first start copies Emberwood, builds its C# and opens the Village, with no errors,
+  and remembers it as a recent project; the second start shows the Hub and copies nothing. It runs where .NET is,
+  since the template is C#.
+* **`--debug-resize`** sizes the window from 600 x 400 up to 3840 x 2160 points (4K pixels at 2x, and more). At each
+  size the window is never below its minimum and has the size asked unless the screen holds it smaller, and every
+  open panel lies inside it. `--debug-resize-shots DIR` saves a picture of each size. It runs at UI scale 1 and 2
+  (`editor_check_resize`, `editor_check_resize_ui2`). The display's own scale can't be changed from a program; the
+  UI scale goes through the same layout code.
+* **What it found:** the window's minimum size ignored the UI scale. The minimum is worked out in UI units, which
+  are `ui_scale` points each, so at UI scale 2 the window could be half the size its panels need, and their
+  contents overlapped. It's now in points. And a minimum is never larger than the screen's usable area, so on a
+  small screen at a large UI scale the window can still be placed, and the panels share what there is.
+* At UI scale 2 on a 1512 x 982 laptop screen a few things still touch: the Scene view's Show and grid buttons, and
+  the Inspector tab's close button on its title. The screen is simply too small for that much UI; at UI scale 1 the
+  minimum window (1180 x 535) lays out cleanly.

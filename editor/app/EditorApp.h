@@ -113,6 +113,8 @@ struct EditorOptions {
     bool debugDebugger = false;          // --debug-debugger (on a C# project copy): Wait for Debugger, Attach Debugger
     bool debugCSharp = false;            // --debug-csharp (on a project copy with a Spinner.cs): build, Play, errors
     bool debugFileUndo = false;          // --debug-file-undo (on a project copy): asset ops, settings, prefab Apply undo
+    bool debugResize = false;            // --debug-resize: the window from below its minimum up to 4K; panels stay in
+    std::string debugResizeShots;        // --debug-resize-shots <dir>: a picture of each size
     bool debugLongSession = false;       // --debug-long-session: 600 edits, undo / redo, play / stop; memory levels off
     bool debugConsole = false;           // --debug-console: clickable diagnostics in the Console (M3 step 1)
     bool debugPalette = false;           // --debug-palette: searches, runs a command, stays open (screenshots)
@@ -236,6 +238,7 @@ private:
     void debugReload(u64 frame);
     void debugFileUndo(u64 frame);
     void debugLongSession(u64 frame);
+    void debugResize(u64 frame);
     void debugCSharp(u64 frame);
     void debugDebugger(u64 frame);
     void debugFileSystem(u64 frame);
@@ -387,6 +390,8 @@ private:
     void updateGameView();               // game camera -> script view size, Game view camera flag
     bool m_thumbnailsRendered = false;
     render::ScreenshotCapture m_screenshot;
+    std::string m_shotNow;   // a picture of this frame, for a check (written at the start of the next one)
+    std::string m_shotWrite; // ... and the one recorded last frame, being written
     render::RenderWorld m_world;
 
     scene::Scene m_scene;
