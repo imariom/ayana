@@ -1,0 +1,397 @@
+#include "Proposal.h"
+
+#include <ayana/reflect/Registry.h>
+
+#include <algorithm>
+#include <format>
+#include <set>
+
+namespace ayana::editor::assist {
+
+namespace {
+
+using scene::EntityId;
+using scene::kNoEntity;
+
+struct KindInfo {
+    const char* name;
+    std::vector<const char*> components; // what the Create menu gives it (beyond Transform)
+};
+
+// The Create menu's kinds (EditorCommands::Create), and the components each starts with.
+const std::vector<KindInfo>& kinds() {
+    static const std::vector<KindInfo> list = {
+        {"Empty", {}},
+        {"Cube", {"MeshRenderer"}},
+        {"Sphere", {"MeshRenderer"}},
+        {"Sprite", {"SpriteRenderer"}},
+        {"Tilemap", {"Tilemap"}},
+        {"DirectionalLight", {"Light"}},
+        {"Camera", {"CameraComponent"}},
+        {"AudioSource", {"AudioSource"}},
+        {"Light2D", {"Light2D"}},
+        {"ParticleEmitter", {"ParticleEmitter2D"}},
+        {"UiCanvas", {"UiCanvas"}},
+        {"UiPanel", {"UiRect", "UiImage"}},
+        {"UiImage", {"UiRect", "UiImage"}},
+        {"UiText", {"UiRect", "UiText"}},
+        {"UiRow", {"UiRect", "UiLayout"}},
+        {"UiColumn", {"UiRect", "UiLayout"}},
+        {"UiGrid", {"UiRect", "UiLayout"}},
+        {"UiButton", {"UiRect", "UiButton"}},
+        {"UiToggle", {"UiRect", "UiToggle"}},
+        {"UiSlider", {"UiRect", "UiSlider"}},
+        {"UiProgressBar", {"UiRect", "UiProgressBar"}},
+        {"UiScrollView", {"UiRect", "UiScrollView"}},
+        {"UiTextInput", {"UiRect", "UiTextInput"}},
+        {"UiScrollbar", {"UiRect", "UiScrollbar"}},
+        {"UiKeyboard", {"UiRect", "UiKeyboard"}},
+    };
+    return list;
+}
+
+const char* opName(Operation::Kind k) {
+    switch (k) {
+    case Operation::Kind::Create: return "create";
+    case Operation::Kind::Instantiate: return "instantiate";
+    case Operation::Kind::Delete: return "delete";
+    case Operation::Kind::Rename: return "rename";
+    case Operation::Kind::Reparent: return "reparent";
+    case Operation::Kind::Set: return "set";
+    case Operation::Kind::RemoveComponent: return "remove_component";
+    }
+    return "?";
+}
+
+bool validName(const std::string& s) {
+    return !s.empty() && std::ranges::all_of(s, [](char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
+    });
+}
+
+// The keys each op takes besides "op".
+const std::set<std::string>& keysOf(Operation::Kind k) {
+    static const std::map<Operation::Kind, std::set<std::string>> keys = {
+        {Operation::Kind::Create, {"kind", "name", "parent", "position", "as"}},
+        {Operation::Kind::Instantiate, {"prefab", "name", "parent", "position", "as"}},
+        {Operation::Kind::Delete, {"target"}},
+        {Operation::Kind::Rename, {"target", "name"}},
+        {Operation::Kind::Reparent, {"target", "parent"}},
+        {Operation::Kind::Set, {"target", "component", "fields"}},
+        {Operation::Kind::RemoveComponent, {"target", "component"}},
+    };
+    return keys.at(k);
+}
+
+std::string parseOperation(const Json& j, Operation& op, std::set<std::string>& names) {
+    if (!j.is_object()) return "expected an object";
+    if (!j.contains("op") || !j["op"].is_string()) return "needs \"op\"";
+    const std::string kind = j["op"].get<std::string>();
+    static const std::map<std::string, Operation::Kind> ops = {
+        {"create", Operation::Kind::Create},   {"instantiate", Operation::Kind::Instantiate},
+        {"delete", Operation::Kind::Delete},   {"rename", Operation::Kind::Rename},
+        {"reparent", Operation::Kind::Reparent}, {"set", Operation::Kind::Set},
+        {"remove_component", Operation::Kind::RemoveComponent},
+    };
+    const auto it = ops.find(kind);
+    if (it == ops.end())
+        return "unknown op '" + kind + "' (ops: create, instantiate, delete, rename, reparent, set, remove_component)";
+    op.kind = it->second;
+    const std::set<std::string>& allowed = keysOf(op.kind);
+    for (const auto& [key, _] : j.items())
+        if (key != "op" && !allowed.contains(key)) return std::format("{} doesn't take \"{}\"", kind, key);
+
+    auto string = [&](const char* key, std::string& out, bool required) -> std::string {
+        if (!j.contains(key)) return required ? std::format("{} needs \"{}\"", kind, key) : "";
+        if (!j[key].is_string()) return std::format("\"{}\" must be a string", key);
+        out = j[key].get<std::string>();
+        return "";
+    };
+    std::string error;
+    const bool needsTarget = allowed.contains("target");
+    if (needsTarget && !(error = string("target", op.target, true)).empty()) return error;
+    switch (op.kind) {
+    case Operation::Kind::Create:
+        if (!(error = string("kind", op.what, true)).empty()) return error;
+        if (std::ranges::none_of(kinds(), [&](const KindInfo& k) { return op.what == k.name; })) {
+            std::string list;
+            for (const KindInfo& k : kinds()) list += (list.empty() ? "" : ", ") + std::string(k.name);
+            return "unknown kind '" + op.what + "' (kinds: " + list + ")";
+        }
+        break;
+    case Operation::Kind::Instantiate:
+        if (!(error = string("prefab", op.what, true)).empty()) return error;
+        break;
+    case Operation::Kind::Rename:
+        if (!(error = string("name", op.name, true)).empty()) return error;
+        if (op.name.empty()) return "\"name\" can't be empty";
+        break;
+    case Operation::Kind::Set:
+    case Operation::Kind::RemoveComponent:
+        if (!(error = string("component", op.component, true)).empty()) return error;
+        if (op.kind == Operation::Kind::Set) {
+            op.fields = j.contains("fields") ? j["fields"] : Json::object();
+            if (!op.fields.is_object()) return "\"fields\" must be an object";
+        }
+        break;
+    default: break;
+    }
+    if (op.kind == Operation::Kind::Create || op.kind == Operation::Kind::Instantiate) {
+        if (!(error = string("name", op.name, false)).empty()) return error;
+        if (!(error = string("as", op.as, false)).empty()) return error;
+        if (!op.as.empty()) {
+            if (!validName(op.as)) return "\"as\" must be letters, digits, _ or -";
+            if (!names.insert(op.as).second) return "\"as\": '" + op.as + "' is used twice";
+        }
+        if (j.contains("position")) {
+            const Json& p = j["position"];
+            if (!p.is_array() || p.size() != 3 || !std::ranges::all_of(p, [](const Json& v) { return v.is_number(); }))
+                return "\"position\" must be [x, y, z]";
+            op.position = math::vec3{p[0].get<float>(), p[1].get<float>(), p[2].get<float>()};
+        }
+    }
+    if (allowed.contains("parent")) {
+        if (j.contains("parent")) {
+            if (j["parent"].is_null()) op.parent = "";
+            else if (j["parent"].is_string()) op.parent = j["parent"].get<std::string>();
+            else return "\"parent\" must be an object reference or null (the scene root)";
+        } else if (op.kind == Operation::Kind::Reparent) {
+            return "reparent needs \"parent\" (null for the scene root)";
+        }
+    }
+    return "";
+}
+
+// The component type an operation names, if agents may change it.
+const reflect::TypeInfo* componentType(const std::string& name, bool removing, std::string& error) {
+    const reflect::TypeInfo* t = reflect::registry().find(std::string_view(name));
+    if (!t || !t->isComponent()) {
+        std::string list;
+        for (const reflect::TypeInfo* c : reflect::registry().components())
+            if (!c->attributes.flag("Hidden")) list += (list.empty() ? "" : ", ") + std::string(c->name);
+        error = "unknown component '" + name + "' (components: " + list + ")";
+        return nullptr;
+    }
+    // EntityInfo (tag, active, layer) is hidden from Add Component but agents may set it; the rest of the hidden ones
+    // (hierarchy, prefab links, script lists) are managed by the editor.
+    if (t->attributes.flag("Hidden") && t->name != "EntityInfo") {
+        error = "'" + name + "' is managed by the editor";
+        return nullptr;
+    }
+    if (removing && (t->name == "Transform" || t->name == "EntityInfo")) {
+        error = "every object keeps its " + name;
+        return nullptr;
+    }
+    return t;
+}
+
+// As EditorCommands does: the position is in world space, the transform in the parent's.
+void setWorldPosition(scene::Scene& s, EntityId e, EntityId parent, const math::vec3& world) {
+    const math::mat4 parentWorld = parent != kNoEntity ? s.worldMatrix(parent) : math::mat4::identity();
+    s.transform(e).position = math::transformPoint(math::inverse(parentWorld), world);
+}
+
+} // namespace
+
+const std::vector<std::string>& createKinds() {
+    static const std::vector<std::string> list = [] {
+        std::vector<std::string> out;
+        for (const KindInfo& k : kinds()) out.emplace_back(k.name);
+        return out;
+    }();
+    return list;
+}
+
+std::string parseProposal(const Json& input, Proposal& out) {
+    out = {};
+    if (!input.is_object()) return "expected an object with \"operations\"";
+    for (const auto& [key, _] : input.items())
+        if (key != "title" && key != "operations") return "unknown key \"" + key + "\" (keys: title, operations)";
+    if (input.contains("title")) {
+        if (!input["title"].is_string()) return "\"title\" must be a string";
+        out.title = input["title"].get<std::string>();
+    }
+    if (!input.contains("operations") || !input["operations"].is_array() || input["operations"].empty())
+        return "\"operations\" must be a non-empty array";
+    std::set<std::string> names;
+    for (usize i = 0; i < input["operations"].size(); ++i) {
+        Operation op;
+        if (const std::string e = parseOperation(input["operations"][i], op, names); !e.empty())
+            return std::format("operations[{}]: {}", i, e);
+        out.operations.push_back(std::move(op));
+    }
+    return "";
+}
+
+EntityId SceneExecutor::create(const std::string& kind, EntityId parent, std::optional<math::vec3> position,
+                               std::string& error) {
+    const auto k = std::ranges::find_if(kinds(), [&](const KindInfo& i) { return kind == i.name; });
+    if (k == kinds().end()) {
+        error = "unknown kind '" + kind + "'";
+        return kNoEntity;
+    }
+    const EntityId e = m_scene.create(m_scene.uniqueName(kind, parent), parent);
+    if (position) setWorldPosition(m_scene, e, parent, *position);
+    for (const char* name : k->components)
+        if (const reflect::TypeInfo* t = reflect::registry().find(std::string_view(name)); t && t->component)
+            if (!t->component->has(m_scene.world(), e)) t->component->add(m_scene.world(), e);
+    return e;
+}
+
+EntityId SceneExecutor::instantiate(const std::string& prefab, EntityId parent, std::optional<math::vec3> position,
+                                    std::string& error) {
+    const scene::Scene* source = m_prefabs ? m_prefabs->get(prefab, &error) : nullptr;
+    if (!source) {
+        if (error.empty()) error = "no prefab library";
+        return kNoEntity;
+    }
+    const EntityId e = scene::instantiatePrefab(m_scene, *source, prefab, parent);
+    if (e == kNoEntity) {
+        error = "can't instantiate " + prefab;
+        return kNoEntity;
+    }
+    if (position) setWorldPosition(m_scene, e, parent, *position);
+    return e;
+}
+
+ApplyResult apply(const Proposal& proposal, scene::Scene& scene, Executor& executor) {
+    ApplyResult result;
+    std::map<std::string, EntityId> made;
+    const EntityResolver resolve = [&](const std::string& ref, std::string& error) -> EntityId {
+        if (ref.starts_with('$')) {
+            const auto it = made.find(ref.substr(1));
+            if (it != made.end() && scene.exists(it->second)) return it->second;
+            error = "'" + ref + "' isn't created by an earlier operation";
+            return kNoEntity;
+        }
+        const std::optional<Guid> g = Guid::parse(ref);
+        const EntityId e = g ? scene.find(*g) : kNoEntity;
+        if (e == kNoEntity || !scene.exists(e)) error = "no object with Guid '" + ref + "'";
+        return scene.exists(e) ? e : kNoEntity;
+    };
+    auto parentOf = [&](const std::optional<std::string>& ref, std::string& error, bool& ok) -> EntityId {
+        ok = true;
+        if (!ref || ref->empty()) return kNoEntity;
+        const EntityId p = resolve(*ref, error);
+        ok = p != kNoEntity;
+        return p;
+    };
+
+    for (usize i = 0; i < proposal.operations.size(); ++i) {
+        const Operation& op = proposal.operations[i];
+        std::string error;
+        auto fail = [&](const std::string& why) {
+            result.error = std::format("operations[{}] ({}): {}", i, opName(op.kind), why);
+            return result;
+        };
+        EntityId target = kNoEntity;
+        if (!op.target.empty() && (target = resolve(op.target, error)) == kNoEntity) return fail(error);
+
+        switch (op.kind) {
+        case Operation::Kind::Create:
+        case Operation::Kind::Instantiate: {
+            bool ok = true;
+            const EntityId parent = parentOf(op.parent, error, ok);
+            if (!ok) return fail(error);
+            const EntityId e = op.kind == Operation::Kind::Create ? executor.create(op.what, parent, op.position, error)
+                                                                  : executor.instantiate(op.what, parent, op.position, error);
+            if (e == kNoEntity) return fail(error);
+            if (!op.name.empty()) executor.rename(e, op.name);
+            if (!op.as.empty()) {
+                made[op.as] = e;
+                result.created[op.as] = scene.guid(e);
+            }
+            break;
+        }
+        case Operation::Kind::Delete: executor.destroy(target); break;
+        case Operation::Kind::Rename: executor.rename(target, op.name); break;
+        case Operation::Kind::Reparent: {
+            bool ok = true;
+            const EntityId parent = parentOf(op.parent, error, ok);
+            if (!ok) return fail(error);
+            if (parent == target || (parent != kNoEntity && scene.isDescendantOf(parent, target)))
+                return fail("an object can't go under itself or its own children");
+            if (!executor.reparent(target, parent)) return fail("can't move it there");
+            break;
+        }
+        case Operation::Kind::Set: {
+            const reflect::TypeInfo* t = componentType(op.component, false, error);
+            if (!t) return fail(error);
+            if (!t->component->has(scene.world(), target)) t->component->add(scene.world(), target);
+            void* c = t->component->get(scene.world(), target);
+            if (!fieldsFromJson(*t, c, op.fields, resolve, error)) return fail(error);
+            break;
+        }
+        case Operation::Kind::RemoveComponent: {
+            const reflect::TypeInfo* t = componentType(op.component, true, error);
+            if (!t) return fail(error);
+            if (!t->component->remove(scene.world(), target))
+                return fail("'" + scene.name(target) + "' has no " + op.component);
+            break;
+        }
+        }
+    }
+    return result;
+}
+
+std::string check(const Proposal& proposal, const scene::Scene& scene, scene::PrefabLibrary* prefabs) {
+    scene::Scene copy = scene;
+    SceneExecutor executor(copy, prefabs);
+    return apply(proposal, copy, executor).error;
+}
+
+std::vector<std::string> describe(const Proposal& proposal, const scene::Scene& scene) {
+    std::map<std::string, std::string> made; // "as" -> the new object's name
+    auto nameOf = [&](const std::string& ref) -> std::string {
+        if (ref.starts_with('$')) {
+            const auto it = made.find(ref.substr(1));
+            return "'" + (it != made.end() ? it->second : ref) + "'";
+        }
+        const std::optional<Guid> g = Guid::parse(ref);
+        const EntityId e = g ? scene.find(*g) : kNoEntity;
+        return scene.exists(e) ? "'" + scene.name(e) + "'" : ref;
+    };
+    auto where = [&](const Operation& op) {
+        std::string s;
+        if (op.position) s += std::format(" at ({:g}, {:g}, {:g})", op.position->x, op.position->y, op.position->z);
+        if (op.parent && !op.parent->empty()) s += " under " + nameOf(*op.parent);
+        return s;
+    };
+    std::vector<std::string> lines;
+    for (const Operation& op : proposal.operations) {
+        switch (op.kind) {
+        case Operation::Kind::Create: {
+            const std::string name = op.name.empty() ? op.what : op.name;
+            if (!op.as.empty()) made[op.as] = name;
+            lines.push_back(std::format("Create {} '{}'{}", op.what, name, where(op)));
+            break;
+        }
+        case Operation::Kind::Instantiate: {
+            const std::string file = op.what.substr(op.what.find_last_of('/') + 1);
+            const std::string name = op.name.empty() ? file.substr(0, file.find_last_of('.')) : op.name;
+            if (!op.as.empty()) made[op.as] = name;
+            lines.push_back(std::format("Instantiate {} as '{}'{}", op.what, name, where(op)));
+            break;
+        }
+        case Operation::Kind::Delete: lines.push_back("Delete " + nameOf(op.target)); break;
+        case Operation::Kind::Rename: lines.push_back(std::format("Rename {} to '{}'", nameOf(op.target), op.name)); break;
+        case Operation::Kind::Reparent:
+            lines.push_back("Move " + nameOf(op.target) +
+                            (op.parent && !op.parent->empty() ? " under " + nameOf(*op.parent) : " to the scene root"));
+            break;
+        case Operation::Kind::Set: {
+            std::string values;
+            for (const auto& [key, value] : op.fields.items())
+                values += std::format("{}{} = {}", values.empty() ? "" : ", ", key, value.dump());
+            lines.push_back(std::format("Set {} on {}{}", op.component, nameOf(op.target), values.empty() ? "" : ": " + values));
+            break;
+        }
+        case Operation::Kind::RemoveComponent:
+            lines.push_back(std::format("Remove {} from {}", op.component, nameOf(op.target)));
+            break;
+        }
+    }
+    return lines;
+}
+
+} // namespace ayana::editor::assist

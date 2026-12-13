@@ -11,6 +11,15 @@ target_compile_definitions(ayana_imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS)
 target_link_libraries(ayana_imgui PUBLIC SDL3::SDL3-static)
 ayana_disable_warnings(ayana_imgui)
 
+# --- AI assist core (M3-B0, D-163): Proposals and tools, without ImGui -------------
+# Editor-only (D-043): linked by ayana-editor and the unit tests, never by ayana-player or the engine libraries.
+add_library(ayana_assist STATIC
+    assist/ValueJson.cpp
+    assist/Proposal.cpp)
+target_include_directories(ayana_assist PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(ayana_assist PUBLIC ayana::scene nlohmann::json)
+ayana_set_warnings(ayana_assist)
+
 # --- Editor executable ------------------------------------------------------------
 add_executable(ayana-editor
     app/main.cpp
@@ -51,6 +60,7 @@ add_executable(ayana-editor
     panels/AssetsPanel.cpp
     panels/AssistPanel.cpp
     app/AssistMock.cpp
+    app/AssistApply.cpp
     app/Recovery.cpp
     app/RecoveryUi.cpp
     panels/FileSystemPanel.cpp
@@ -71,7 +81,7 @@ add_executable(ayana-editor
     panels/ColliderEdit.cpp
     panels/TilePalettePanel.cpp)
 ayana_add_shaders(ayana-editor SOURCES ${PROJECT_SOURCE_DIR}/shaders/imgui.slang INCLUDE_DIRS ${PROJECT_SOURCE_DIR}/shaders)
-target_link_libraries(ayana-editor PRIVATE ayana::scene ayana::scripting ayana::audio ayana::assets ayana_imgui SDL3::SDL3-static)
+target_link_libraries(ayana-editor PRIVATE ayana::scene ayana::scripting ayana::audio ayana::assets ayana_assist ayana_imgui SDL3::SDL3-static)
 if(TARGET ayana_dotnet)
     target_link_libraries(ayana-editor PRIVATE ayana::dotnet) # C# scripts (D-057)
 endif()

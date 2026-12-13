@@ -9,7 +9,7 @@
 #include <string_view>
 #include <vector>
 
-namespace ayana::editor::assist {
+namespace ayana::editor::assist::mock {
 
 struct Change {
     enum class Kind { Add, Modify, NewFile };
@@ -40,4 +40,4 @@ inline constexpr std::array<const char*, 4> kExamplePrompts = {
 
 Reply replyTo(std::string_view prompt);
 
-} // namespace ayana::editor::assist
+} // namespace ayana::editor::assist::mock

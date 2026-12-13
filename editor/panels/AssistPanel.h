@@ -35,7 +35,7 @@ private:
     struct Message {
         bool fromUser = false;
         std::string prompt;  // the user's words
-        assist::Reply reply; // Assist's
+        assist::mock::Reply reply; // Assist's
         Decision decision = Decision::Pending;
     };
 

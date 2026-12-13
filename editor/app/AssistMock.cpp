@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cctype>
 
-namespace ayana::editor::assist {
+namespace ayana::editor::assist::mock {
 
 namespace {
 
@@ -60,4 +60,4 @@ Reply replyTo(std::string_view prompt) {
             std::nullopt, false};
 }
 
-} // namespace ayana::editor::assist
+} // namespace ayana::editor::assist::mock

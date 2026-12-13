@@ -82,7 +82,7 @@ void AssistPanel::draw(EditorContext& ctx) {
         m_thinking -= ImGui::GetIO().DeltaTime;
         if (m_thinking <= 0.0f) {
             m_thinking = 0.0f;
-            m_messages.push_back({false, {}, assist::replyTo(m_pending), Decision::Pending});
+            m_messages.push_back({false, {}, assist::mock::replyTo(m_pending), Decision::Pending});
             m_pending.clear();
             m_scrollToEnd = true;
         }
@@ -119,7 +119,7 @@ void AssistPanel::drawConversation(float height) {
                 fonts().regular, m.fontUi, c.textMuted.u32());
         ImGui::Dummy({0.0f, 4.0f});
         ui::text("TRY", fonts().semibold, m.fontCaption, c.textFaint.u32());
-        for (const char* example : assist::kExamplePrompts) {
+        for (const char* example : assist::mock::kExamplePrompts) {
             ImGui::PushID(example);
             const ImVec2 p = ImGui::GetCursorScreenPos();
             const float w = ImGui::GetContentRegionAvail().x;
@@ -185,14 +185,14 @@ void AssistPanel::drawConversation(float height) {
 void AssistPanel::drawProposal(usize index) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
-    const assist::Proposal& proposal = *m_messages[index].reply.proposal;
+    const assist::mock::Proposal& proposal = *m_messages[index].reply.proposal;
     const Decision decision = m_messages[index].decision;
     if (beginBlock("##proposal", c.bgRaised.u32(), c.borderControl.u32(), {10.0f, 9.0f}, 0.0f)) {
         ui::text("PROPOSAL", fonts().semibold, m.fontCaption, c.textFaint.u32());
         wrapped(proposal.title, fonts().semibold, m.fontUi + 0.5f, c.textPrimary.u32());
-        for (const assist::Change& change : proposal.changes) {
-            const bool modify = change.kind == assist::Change::Kind::Modify;
-            const char* icon = change.kind == assist::Change::Kind::NewFile ? icons::kFileCode
+        for (const assist::mock::Change& change : proposal.changes) {
+            const bool modify = change.kind == assist::mock::Change::Kind::Modify;
+            const char* icon = change.kind == assist::mock::Change::Kind::NewFile ? icons::kFileCode
                                : modify                                    ? icons::kSettings
                                                                            : icons::kPlus;
             const ImVec2 p = ImGui::GetCursorScreenPos();
