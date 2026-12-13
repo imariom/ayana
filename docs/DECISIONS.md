@@ -3326,11 +3326,16 @@ editor three times per mode: once to write the settings, once to turn the mode o
   the Inspector tab's close button on its title. The screen is simply too small for that much UI; at UI scale 1 the
   minimum window (1180 x 535) lays out cleanly.
 
-## D-159 Editor checks never hang silently; memory not judged under AddressSanitizer (2026-12-13, polish 6)
+## D-159 C++ hot reload on Linux; editor checks never hang silently; memory not judged under AddressSanitizer (2026-12-13, polish 6)
 
 The C++ checks (`editor_check_cpp`, `editor_check_cpp-hotreload`) timed out on both Linux CI jobs from `0c8ab6c` on,
 with nothing logged: `run_check.py` gave the editor 600 s and kept its output in a pipe, and ctest stopped it at 300 s.
 
+* **The cause, found from the log this made visible:** saving a `.cpp` file never started a build on Linux. The editor
+  compares the newest file in `Source/` with the time of its last build attempt, which started as
+  `file_time_type{}`. libstdc++'s file clock counts from 2174, so that zero is later than any real file; libc++'s
+  (macOS) counts from 1970, so it worked there. It starts at `file_time_type::min()` now. This was a real bug for
+  Linux users, not just the test: C++ hot reload never fired after opening a project whose module was up to date.
 * **`run_check.py`** writes the editor's output to a file, gives up after 270 s (before ctest's 300 s), stops the
   editor's whole process group and prints the last of its log. A file, not a pipe, so a build tool the editor started
   can't keep the runner waiting after the editor exits.

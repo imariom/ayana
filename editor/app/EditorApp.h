@@ -422,7 +422,9 @@ private:
     std::future<CppBuildJob> m_cppBuild;
     bool m_cppBuildQueued = false;
     bool m_cppFailed = false;
-    std::filesystem::file_time_type m_cppAttempt{}; // Source/ as of the last build attempt
+    // Source/ as of the last build attempt. min(), not {}: libstdc++'s file clock counts from 2174, so a zero time is
+    // later than every real file and a saved .cpp would never start a build on Linux (D-159).
+    std::filesystem::file_time_type m_cppAttempt = std::filesystem::file_time_type::min();
     scripting::ScriptSystem::SourceLoader scriptLoader();
     std::string createScriptAsset(const std::string& name);
     // ScriptTemplates.cpp (D-062): a new script from a template; returns its class name ("" on failure).
