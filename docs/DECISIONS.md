@@ -3365,3 +3365,14 @@ machine was in use, and all seven passed again with the mouse left alone.
   passed when someone closed the box). It uses `attrib {file}` there, which only prints the file's attributes.
   `run_check.py` ignores a temp folder it can't remove yet: the stand-in can still hold the inherited log for a
   moment after the editor exits.
+
+## D-161 Tile cells from a missing or far mouse position (2026-12-13, polish 6)
+
+With the real mouse ignored during checks (D-160), ImGui's mouse position stays "none" (-FLT_MAX) until a check moves
+it, and the Scene view's tile tools turned it into a cell: a float far outside int's range, converted to int, which is
+undefined (the sanitizer job's UBSan stopped on it in `editor_check_paint`). A user could reach it too, with the
+pointer outside the window.
+
+* The tile tools do nothing while there is no mouse position; a stroke in progress resumes when the pointer returns.
+* Every world-to-cell conversion in the Scene view goes through `cellAt()`, which floors and keeps the result within
+  ±1,000,000,000 (NaN gives the low end).

@@ -4,7 +4,18 @@
 
 #include <ayana/math/Math.h>
 
+#include <cmath>
+
 namespace ayana::editor {
+
+// The tile cell a world coordinate falls in, kept inside int's range: a missing mouse position (-FLT_MAX) or a far
+// zoom would otherwise make the conversion undefined (found by UBSan, D-161).
+inline i32 cellAt(float v) {
+    const float f = std::floor(v);
+    if (!(f > -1.0e9f)) return -1'000'000'000; // also NaN
+    if (f > 1.0e9f) return 1'000'000'000;
+    return static_cast<i32>(f);
+}
 
 // The Scene panel: shows the renderer's offscreen target as an image, sized
 // to the panel in physical pixels, with the viewport overlays from the

@@ -144,8 +144,8 @@ std::optional<i32> tileOrderAt(const scene::Scene& s, scene::EntityId e, vec2 p)
     const mat4 w = s.worldMatrix(e);
     const vec2 scale{math::length(w.cols[0].xyz()), math::length(w.cols[1].xyz())};
     if (scale.x < 1e-6f || scale.y < 1e-6f) return std::nullopt;
-    const i32 cx = static_cast<i32>(std::floor((p.x - w.cols[3].x) / scale.x));
-    const i32 cy = static_cast<i32>(std::floor((p.y - w.cols[3].y) / scale.y));
+    const i32 cx = cellAt((p.x - w.cols[3].x) / scale.x);
+    const i32 cy = cellAt((p.y - w.cols[3].y) / scale.y);
     std::optional<i32> best;
     for (const scene::TileLayer& layer : s.get<scene::Tilemap>(e)->layers)
         if (layer.visible && layer.get(cx, cy) != scene::TileLayer::kEmpty && (!best || layer.order > *best))
