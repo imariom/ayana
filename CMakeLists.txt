@@ -31,6 +31,7 @@ option(AYANA_ENABLE_TRACY "Enable Tracy profiler instrumentation" OFF)
 # AddressSanitizer and UndefinedBehaviorSanitizer over everything, dependencies included (polish 6.2, D-151): the
 # macos-asan / linux-asan presets, and CI's sanitizer job. Clang and GCC only.
 option(AYANA_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+option(AYANA_PERF_TESTS "Register the speed and memory budgets as ctest tests (label perf; for Release, D-157)" OFF)
 if(AYANA_SANITIZE)
     if(MSVC)
         message(FATAL_ERROR "AYANA_SANITIZE needs Clang or GCC")

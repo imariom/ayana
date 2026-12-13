@@ -3270,3 +3270,39 @@ layouts and recent projects in that folder, and `--projects-dir <dir>` / `AYANA_
 and the first-run Emberwood go instead of `~/Ayana Projects`. A scripted run with its own settings folder saves into
 it, since it can't touch the user's settings. `editor_quit_layout` (`tests/editor/test_quit_layout.py`) starts the
 editor three times per mode: once to write the settings, once to turn the mode on and quit, once to check.
+
+## D-157 Speed and memory, measured by the apps themselves (2026-12-13, polish 6.5)
+
+* **`--frame-stats FILE.json`** (player and editor) writes the mean, median, 99th percentile and worst frame time and
+  the peak and final resident memory, from frame 31 on. Measured **without vsync**: the numbers are the work, not
+  the display's rate. In a window on macOS the player is still held to the display's rate (120 Hz on the M1's
+  display); the editor isn't.
+* **The moving-sprites test** (`tools/perf/make_sprite_scene.py`) adds N coins to a copy of the Sandbox, all in
+  view, each animated and spinning (a Rotator), at 0.4 scale: about 26 pixels across, a classic bunnymark sprite. At
+  full size 50,000 of them measure the GPU's fill rate (50 ms a frame, the CPU waiting two thirds of it).
+* **What it found**, all fixed:
+  * `Scene::all()` rebuilt the hierarchy order on every call, about 20 times a frame. It's kept until the
+    hierarchy changes, and still returned by value, so callers that change the scene while they iterate are safe.
+  * Physics tracked every object, so every frame it described all 50,000 plain sprites (a world matrix and an
+    `atan2` each). It tracks what has a collider, body or tilemap, as it already did for objects added later.
+  * The game UI walked every object about 20 times a frame. It walks only the UI subtrees (`uiObjects()`).
+  * **The 22 KB per sprite** measured in the design was memory malloc had freed but kept after reading the scene
+    file (live data is about 1.4 KB per sprite). After a scene is opened the freed memory goes back to the system
+    (`releaseFreedMemory()`): 50,000 sprites now end at 142 MB against 98 MB for the plain Sandbox, so less than
+    1 KB each.
+* **Budgets** (`perf_budgets`, label `perf`, registered with `-DAYANA_PERF_TESTS=ON`, for Release on the M1). Not
+  in CI: shared runners can't hold a frame-time budget. Release, M1, 1440 x 900:
+
+  | Case | Mean | p99 | Budget |
+  |---|---|---|---|
+  | Emberwood, player | 8.3 ms | 9.8 ms | p99 under 16.6 ms |
+  | Emberwood, playing in the editor | 3.8 ms | 12.3 ms | p99 under 16.6 ms |
+  | 20,000 moving sprites, playing in the editor | 11.6 ms | 14.5 ms | p99 under 16.6 ms |
+  | 50,000 moving sprites, player | 15.4 ms | 31.4 ms | mean under 16.6 ms |
+
+  The 50,000-sprite case averages 65 to 70 fps, but its worst frames still reach 25 to 35 ms, irregularly, and vary
+  run to run; its budget is the mean until they're found. Before the fixes it ran at 59 ms (17 fps).
+* **`--debug-long-session`**: six rounds of 100 edits (moves; sprites created and deleted), undo all, redo all, and
+  two play / stop cycles; 600 edits and 12 cycles. It fails if the edits don't undo and redo exactly, or if memory
+  keeps growing after the first round. Today it stays within 1 MB (110 MB in Debug). A 2 MB-a-round leak makes it
+  fail.

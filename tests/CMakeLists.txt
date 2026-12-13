@@ -105,6 +105,14 @@ if(TARGET ayana-editor)
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/editor/test_quit_layout.py
                 $<TARGET_FILE:ayana-editor> ${PROJECT_SOURCE_DIR})
     set_tests_properties(editor_quit_layout PROPERTIES LABELS "gpu;editor" TIMEOUT 400)
+    # Speed and memory budgets (D-157): only when asked for, as they mean something only in Release on the
+    # reference machine. ctest -L perf.
+    if(AYANA_PERF_TESTS AND TARGET ayana-player)
+        add_test(NAME perf_budgets
+            COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/perf/test_perf.py
+                    $<TARGET_FILE:ayana-player> $<TARGET_FILE:ayana-editor> ${PROJECT_SOURCE_DIR})
+        set_tests_properties(perf_budgets PROPERTIES LABELS "gpu;perf" TIMEOUT 1200 RUN_SERIAL TRUE)
+    endif()
 endif()
 
 # Scripted editor checks (D-153): `ayana-editor --debug-<name>` on a copy of a project. A check fails when one of its
@@ -142,7 +150,7 @@ foreach(_check palette tabs inspector menus filesystem assets)
 endforeach()
 # Play mode, the Lua platformer, the Console's links, Lua hot reload, script cards, the mock Assist panel, the font
 # picker, and the dock's size limits.
-foreach(_check play platformer console reload script-cards assist fonts drag-splitter dock-sizes)
+foreach(_check play platformer console reload script-cards assist fonts drag-splitter dock-sizes long-session)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 # The UI Designer and the UI Inspector's anchor presets, on the Sandbox with the UI overlay's canvas.

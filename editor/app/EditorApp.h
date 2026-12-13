@@ -9,6 +9,7 @@
 #include "SystemInfo.h"
 
 #include <ayana/scene/Ui.h>
+#include <ayana/core/FrameStats.h>
 #include <ayana/render/FontCache.h>
 #include <ayana/platform/InputState.h>
 #include <ayana/platform/Menu.h>
@@ -53,6 +54,7 @@ class SceneViewPanel;
 struct EditorOptions {
     std::string screenshotPath;          // --screenshot <file.png>
     u64 maxFrames = 0;                   // --frames <n>
+    std::string frameStatsPath;          // --frame-stats <file.json>: frame times and memory, no vsync (polish 6.5)
     std::optional<ThemeMode> theme;      // --theme dark|light
     bool defaultLayout = false;          // --default-layout (ignore saved layout)
     i32 width = 0, height = 0;           // --size WxH (points)
@@ -111,6 +113,7 @@ struct EditorOptions {
     bool debugDebugger = false;          // --debug-debugger (on a C# project copy): Wait for Debugger, Attach Debugger
     bool debugCSharp = false;            // --debug-csharp (on a project copy with a Spinner.cs): build, Play, errors
     bool debugFileUndo = false;          // --debug-file-undo (on a project copy): asset ops, settings, prefab Apply undo
+    bool debugLongSession = false;       // --debug-long-session: 600 edits, undo / redo, play / stop; memory levels off
     bool debugConsole = false;           // --debug-console: clickable diagnostics in the Console (M3 step 1)
     bool debugPalette = false;           // --debug-palette: searches, runs a command, stays open (screenshots)
     bool debugPrefab = false;            // --debug-prefab: apply, revert, create, instantiate (use a project copy)
@@ -232,6 +235,7 @@ private:
     void debugConsole(u64 frame);
     void debugReload(u64 frame);
     void debugFileUndo(u64 frame);
+    void debugLongSession(u64 frame);
     void debugCSharp(u64 frame);
     void debugDebugger(u64 frame);
     void debugFileSystem(u64 frame);
@@ -460,6 +464,7 @@ private:
     std::array<bool, 3> m_focusModeHid{};      // the areas Focus Mode hid
     std::vector<std::string> m_focusModeSelected; // the selected tabs when Focus Mode began
     bool m_reselectSavedTabs = false; // started from the saved ini: select its tabs again (D-156)
+    FrameStats m_frameStats;           // --frame-stats
     bool m_focusMode = false;
     std::array<std::vector<std::string>, 3> m_hiddenPanels; // closed by the left/bottom/right toggles
     bool m_openSaveLayout = false, m_openManageLayouts = false;

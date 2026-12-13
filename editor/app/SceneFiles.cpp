@@ -47,6 +47,7 @@ void EditorApp::setScene(scene::Scene scene, std::string absolutePath) {
             break;
         }
     updateWindowTitle();
+    releaseFreedMemory(); // what reading the file and the old scene used (polish 6.5)
 }
 
 void EditorApp::loadStartScene() {

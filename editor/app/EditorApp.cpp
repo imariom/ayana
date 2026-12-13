@@ -57,6 +57,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         auto next = [&]() -> const char* { return i + 1 < argc ? argv[++i] : ""; };
         if (a == "--screenshot") o.screenshotPath = next();
         else if (a == "--frames") o.maxFrames = std::strtoull(next(), nullptr, 10);
+        else if (a == "--frame-stats") o.frameStatsPath = next();
         else if (a == "--theme") {
             const std::string_view t = next();
             o.theme = t == "light" ? ThemeMode::Light : t == "gray" ? ThemeMode::DarkGray : ThemeMode::Dark;
@@ -96,6 +97,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-console") o.debugConsole = true;
         else if (a == "--debug-reload") o.debugReload = true;
         else if (a == "--debug-file-undo") o.debugFileUndo = true;
+        else if (a == "--debug-long-session") o.debugLongSession = true;
         else if (a == "--debug-csharp") o.debugCSharp = true;
         else if (a == "--debug-debugger") o.debugDebugger = true;
         else if (a == "--debug-filesystem") o.debugFileSystem = true;
@@ -236,7 +238,8 @@ bool EditorApp::init() {
     i32 pw = 0, ph = 0;
     m_window->sizeInPixels(pw, ph);
     m_swapchain = m_device->createSwapchain(
-        {m_window->nativeSurface(), static_cast<u32>(pw), static_cast<u32>(ph), rhi::Format::BGRA8Unorm, true});
+        {m_window->nativeSurface(), static_cast<u32>(pw), static_cast<u32>(ph), rhi::Format::BGRA8Unorm,
+         m_options.frameStatsPath.empty()}); // measured without waiting for the display
     if (!m_swapchain) return false;
     if (!m_renderer.init(*m_device, rhi::Format::BGRA8Unorm)) return false;
 
@@ -478,6 +481,7 @@ int EditorApp::run() {
     }
     while (m_running) {
         AYANA_PROFILE_FRAME();
+        m_frameStats.frame();
         frame(m_timer.tick());
         const u64 n = m_timer.frameIndex();
         if (m_options.debugClickSearch && n == 20) {
@@ -535,6 +539,11 @@ int EditorApp::run() {
     } else if (!m_options.screenshotPath.empty()) {
         log::error("No frame was captured for {}", m_options.screenshotPath);
         exitCode = 1;
+    }
+    if (!m_options.frameStatsPath.empty()) {
+        const std::string what = m_ctx.sceneFile + (m_ctx.playing ? " (playing)" : "");
+        log::info("Frame stats ({}): {}", m_options.frameStatsPath, m_frameStats.json("editor", what));
+        if (!m_frameStats.write(m_options.frameStatsPath, "editor", what)) exitCode = 1;
     }
     saveSettings();
     m_recovery.close(true);
@@ -906,6 +915,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugConsole) debugConsole(m_timer.frameIndex());
     if (m_options.debugReload) debugReload(m_timer.frameIndex());
     if (m_options.debugFileUndo) debugFileUndo(m_timer.frameIndex());
+    if (m_options.debugLongSession) debugLongSession(m_timer.frameIndex());
     if (m_options.debugCSharp) debugCSharp(m_timer.frameIndex());
     if (m_options.debugDebugger) debugDebugger(m_timer.frameIndex());
     if (m_options.debugFileSystem) debugFileSystem(m_timer.frameIndex());
