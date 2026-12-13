@@ -105,6 +105,11 @@ if(TARGET ayana-editor)
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/editor/test_quit_layout.py
                 $<TARGET_FILE:ayana-editor> ${PROJECT_SOURCE_DIR})
     set_tests_properties(editor_quit_layout PROPERTIES LABELS "gpu;editor" TIMEOUT 400)
+    # Ayana MCP through the ayana-mcp relay (M3-B0, D-164): a stand-in agent before, with and after the editor.
+    add_test(NAME mcp_relay
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/mcp/test_mcp_relay.py
+                $<TARGET_FILE:ayana-mcp> $<TARGET_FILE:ayana-editor> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(mcp_relay PROPERTIES LABELS "gpu;editor" TIMEOUT 240)
     # Speed and memory budgets (D-157): only when asked for, as they mean something only in Release on the
     # reference machine. ctest -L perf.
     if(AYANA_PERF_TESTS AND TARGET ayana-player)

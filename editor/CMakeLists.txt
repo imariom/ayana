@@ -32,6 +32,12 @@ target_include_directories(ayana_assist PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(ayana_assist PUBLIC ayana::scene ayana_net nlohmann::json)
 ayana_set_warnings(ayana_assist)
 
+# --- ayana-mcp (M3-B0, D-164): the stdio relay AI agents start; it talks to the running editor --------------
+# Editor-only (D-043): small, no engine libraries; installed and shipped with the editor, never with a game.
+add_executable(ayana-mcp mcp/main.cpp)
+target_link_libraries(ayana-mcp PRIVATE ayana_net nlohmann::json)
+ayana_set_warnings(ayana-mcp)
+
 # --- Editor executable ------------------------------------------------------------
 add_executable(ayana-editor
     app/main.cpp
