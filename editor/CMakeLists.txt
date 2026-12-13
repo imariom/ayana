@@ -26,7 +26,8 @@ add_library(ayana_assist STATIC
     assist/Proposal.cpp
     assist/Tools.cpp
     assist/Mcp.cpp
-    assist/McpServer.cpp)
+    assist/McpServer.cpp
+    assist/AgentHost.cpp)
 target_include_directories(ayana_assist PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(ayana_assist PUBLIC ayana::scene ayana_net nlohmann::json)
 ayana_set_warnings(ayana_assist)
@@ -35,6 +36,7 @@ ayana_set_warnings(ayana_assist)
 add_executable(ayana-editor
     app/main.cpp
     app/AssetOps.cpp
+    app/Agents.cpp
     app/DockChrome.cpp
     app/DockConstraints.cpp
     app/EditorApp.cpp

@@ -3431,3 +3431,18 @@ they build a game, and chose to start with it. Plan: [milestones/M3-B0-mcp-plan.
 MCP is JSON-RPC, and the project had no JSON parser (the manifest is written by hand and read by Python).
 **nlohmann/json 3.12.0** (MIT, D-003), header-only, pinned in `cmake/Dependencies.cmake`, used by the editor and
 `ayana-mcp` only. Chosen over yyjson for its plain C++ API; the messages are small, so speed doesn't matter here.
+
+## D-167 Agents' consent is kept per machine, in Library (2026-12-14, M3-B0 step 4)
+
+* **Project Settings > AI** turns Ayana MCP on for the project. The switch and the agents the user allowed live in
+  `<project>/Library/ai.ayana`, not in `project.ayana`: Library is the editor's per-machine folder and isn't
+  committed, so one person's opt-in to sending project data (D-046) never reaches a teammate who clones the repo.
+  It also keeps the setting out of the engine's `assets::Project`, which the player reads (D-043).
+* **Agents are known by their client name** (`clientInfo.name`, e.g. "claude-code"). The spec says not to trust it,
+  and it isn't the lock: the token in `mcp.json` is. The name only records the user's answer to "Claude Code wants
+  to work in this project". Allow is remembered (Project Settings lists them, with Forget); Deny lasts until the
+  project closes.
+* While an allowed agent is connected, a neutral strip under the top bar says so, with Disconnect (STYLE.md). The play
+  banner takes its place during Play.
+* The server answers whatever is still waiting (prompt, cards) before it stops: closing the project, turning AI off
+  or quitting.

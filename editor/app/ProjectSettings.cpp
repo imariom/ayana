@@ -1,4 +1,4 @@
-// File > Project Settings: name, start scene, gravity (D-132) and the collision layers (D-041).
+// File > Project Settings: name, start scene, gravity (D-132), the collision layers (D-041) and AI agents (D-167).
 // Saved to project.ayana as soon as something changes.
 
 #include "EditorApp.h"
@@ -92,6 +92,10 @@ void EditorApp::drawProjectSettings() {
         if (edited && m_ctx.playing) m_physics.setGravity(p.gravity); // felt right away
         ImGui::TextColored(c.textMuted.vec4(), "World units per second squared. Scripts can change it during Play with physics.set_gravity.");
     }
+
+    ImGui::Dummy({0.0f, 6.0f});
+    heading("AI");
+    drawAgentSettings();
 
     ImGui::Dummy({0.0f, 6.0f});
     heading("Collision Layers");

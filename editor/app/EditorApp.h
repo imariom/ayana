@@ -29,6 +29,9 @@
 #include "Recovery.h"
 #include "checks/Checks.h"
 
+#include "assist/AgentHost.h"
+#include "assist/McpServer.h"
+
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scripting/NativeModule.h>
 #include <ayana/scripting/ScriptSystem.h>
@@ -334,6 +337,18 @@ private:
     void showAbout();
     void drawProjectSettings(); // ProjectSettings.cpp
     bool m_openProjectSettings = false;
+    // Ayana MCP (Agents.cpp, M3-B0, D-164, D-167): outside AI agents, when Project Settings > AI allows them.
+    std::filesystem::path agentSettingsFile() const; // <project>/Library/ai.ayana
+    void startAgents();                              // after a project opens: listens if AI is on
+    void stopAgents(const std::string& why);         // answers what waits, closes connections, removes mcp.json
+    void setAgentsEnabled(bool on);
+    void updateAgents(); // every frame: the server's messages, on the main thread
+    void drawAgentPrompt();
+    void drawAgentBanner();
+    void drawAgentSettings(); // the AI section of Project Settings
+    assist::AgentSettings m_agentSettings;
+    std::unique_ptr<assist::AgentHost> m_agentHost;
+    std::unique_ptr<assist::McpServer> m_mcp; // after m_agentHost: destroyed first
     void loadSettings();
     void saveSettings() const;
     // Preferences (Preferences.cpp, mockup 08, D-040).
