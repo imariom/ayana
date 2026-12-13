@@ -86,7 +86,11 @@ GitStatus::Info GitStatus::info() const {
 
 void GitStatus::poll() {
     // "## branch...upstream" header followed by one line per changed/untracked file.
+#if defined(_WIN32)
+    const std::string out = run("git status --porcelain=v1 -b 2>nul"); // cmd.exe has no /dev/null
+#else
     const std::string out = run("git status --porcelain=v1 -b 2>/dev/null");
+#endif
     Info info;
     if (out.rfind("## ", 0) == 0) {
         const std::size_t eol = out.find('\n');
