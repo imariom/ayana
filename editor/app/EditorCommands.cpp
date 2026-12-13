@@ -917,10 +917,12 @@ void EditorCommands::commit() {
         m_pendingFiles.clear();
         step.selectionBefore = m_baselineSelection;
         step.selectionAfter = selectionGuids();
+        if (step.delta.empty()) m_dirty = m_dirtyBefore; // files only: the scene is as it was
         m_undo.push_back(std::move(step));
         if (m_undo.size() > kMaxHistory) m_undo.erase(m_undo.begin());
         m_redo.clear();
     }
+    m_dirtyBefore = m_dirty;
     resetBaseline();
 }
 
@@ -964,8 +966,9 @@ void EditorCommands::undo() {
     applyFiles(step.files, true); // files first: the asset refresh may rewrite references in the scene
     scene::applyStates(*m_ctx.scene, step.delta.before);
     restoreSelection(step.selectionBefore);
+    if (!step.delta.empty()) m_dirty = true; // undoing a file change leaves the scene as it is
+    m_dirtyBefore = m_dirty;
     m_redo.push_back(std::move(step));
-    m_dirty = true;
     resetBaseline();
 }
 
@@ -976,8 +979,9 @@ void EditorCommands::redo() {
     applyFiles(step.files, false);
     scene::applyStates(*m_ctx.scene, step.delta.after);
     restoreSelection(step.selectionAfter);
+    if (!step.delta.empty()) m_dirty = true;
+    m_dirtyBefore = m_dirty;
     m_undo.push_back(std::move(step));
-    m_dirty = true;
     resetBaseline();
 }
 
@@ -987,7 +991,7 @@ void EditorCommands::jumpTo(usize applied) {
 }
 
 void EditorCommands::clearHistory() {
-    m_dirty = false;
+    m_dirty = m_dirtyBefore = false;
     m_undo.clear();
     m_redo.clear();
     m_baseline.reset();

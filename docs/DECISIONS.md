@@ -3208,3 +3208,15 @@ The scripted editor runs (`ayana-editor --debug-…`) only logged what they saw,
   matched their log lines with patterns. The checks now judge their own results, and a stray error fails them too.
 * The scene editing checks (`edit`, `prefab`, `scene-io`, `file-undo`) are in `SceneEditChecks.cpp`. `scene-io`
   now saves into the project copy, not a shared file in the system temp folder, so parallel runs don't collide.
+
+## D-154 File operations don't mark the open scene unsaved (2026-12-13, polish 6.3)
+
+New Folder, Rename, Delete, New Scene and Project Settings are undo steps (D-052) that only change files. They used
+to mark the open scene unsaved ("•"), so opening another scene after making a folder asked to save a scene nobody had
+changed. Found by the converted `--debug-assets` check.
+
+* A step with no scene change gives the scene's saved state back as it was before the step. Undoing or redoing it
+  doesn't change that state either.
+* Steps that change the scene and files together (Apply Prefab) still mark it unsaved.
+* An edit that changes nothing and makes no step keeps the old behaviour (unsaved), so a change the scene diff
+  can't see is never treated as saved.
