@@ -424,6 +424,7 @@ private:
     bool m_cppFailed = false;
     // Source/ as of the last build attempt. min(), not {}: libstdc++'s file clock counts from 2174, so a zero time is
     // later than every real file and a saved .cpp would never start a build on Linux (D-159).
+    bool m_debugPlatformerRestarted = false; // --debug-platformer's last step is done
     std::filesystem::file_time_type m_cppAttempt = std::filesystem::file_time_type::min();
     scripting::ScriptSystem::SourceLoader scriptLoader();
     std::string createScriptAsset(const std::string& name);

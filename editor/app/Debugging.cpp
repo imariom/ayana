@@ -270,43 +270,75 @@ namespace ayana::editor {
 // requests, a proposal is accepted and another rejected, and the project is exactly as it was. Also creates a
 // Light 2D and a Particle Emitter 2D from the Create menu's commands, each one undo step.
 void EditorApp::debugAssist(u64 frame) {
+    // Assist "thinks" for a set time, not a set number of frames: each answer is waited for (up to 1200 frames), and
+    // the steps after it count from when it came.
     static usize entities = 0, steps = 0;
+    static int stage = 0;
+    static u64 at = 0;
     const auto unchanged = [this] {
         return m_scene.size() == entities && m_commands.undoCount() == steps && !m_commands.dirty();
+    };
+    const auto answered = [this](usize messages) {
+        return !m_assistPanel->thinking() && m_assistPanel->messageCount() >= messages;
+    };
+    const auto gaveUp = [&](const char* what) {
+        if (frame < at + 1200) return false;
+        check(false, std::format("assist: {} (no answer after 1200 frames, {} messages)", what,
+                                 m_assistPanel->messageCount()));
+        endCheck();
+        stage = 9;
+        return true;
     };
     if (frame == 10) {
         entities = m_scene.size();
         steps = m_commands.undoCount();
         showPanel("Assist");
     }
-    if (frame == 20) m_assistPanel->submit(assist::kExamplePrompts[0]);
-    if (frame == 100) {
+    if (frame == 20) {
+        m_assistPanel->submit(assist::kExamplePrompts[0]);
+        stage = 1;
+        at = frame;
+    }
+    if (stage == 1 && answered(2)) {
         check(m_assistPanel->messageCount() == 2 && m_assistPanel->hasProposal(1),
               std::format("assist: a request gets an answer with a proposal ({} messages)", m_assistPanel->messageCount()));
         m_assistPanel->decide(1, true);
+        stage = 2;
+        at = frame;
+    } else if (stage == 1 && gaveUp("a request gets an answer with a proposal")) {
+        return;
     }
-    if (frame == 105) check(unchanged(), "assist: accepting the mock proposal leaves the project as it was");
-    if (frame == 110) m_assistPanel->submit(assist::kExamplePrompts[1]);
-    if (frame == 190) {
+    if (stage == 2 && frame == at + 5) check(unchanged(), "assist: accepting the mock proposal leaves the project as it was");
+    if (stage == 2 && frame == at + 10) {
+        m_assistPanel->submit(assist::kExamplePrompts[1]);
+        stage = 3;
+        at = frame;
+    }
+    if (stage == 3 && answered(4)) {
         m_assistPanel->decide(3, false);
         check(m_assistPanel->messageCount() == 4 && unchanged(),
               std::format("assist: a second request, rejected, leaves it as it was too ({} messages)",
                           m_assistPanel->messageCount()));
+        stage = 4;
+        at = frame;
+    } else if (stage == 3 && gaveUp("a second request gets an answer")) {
+        return;
     }
-    if (frame == 192) {
+    if (stage != 4) return;
+    if (frame == at + 2) {
         const scene::EntityId light = m_commands.create(EditorCommands::Create::Light2D);
         check(m_scene.name(light) == "Light 2D" && m_scene.has<scene::Light2D>(light), "assist: Create > Light 2D makes one");
     }
-    if (frame == 194) {
+    if (frame == at + 4) {
         const scene::EntityId particles = m_commands.create(EditorCommands::Create::ParticleEmitter);
         check(m_scene.name(particles) == "Particles" && m_scene.has<scene::ParticleEmitter2D>(particles),
               "assist: Create > Particle Emitter makes one");
     }
-    if (frame == 195)
+    if (frame == at + 5)
         check(m_commands.undoCount() - steps == 2, std::format("assist: one undo step each ({})", m_commands.undoCount() - steps));
-    if (frame == 196) m_commands.undo();
-    if (frame == 197) m_commands.undo();
-    if (frame == 199) {
+    if (frame == at + 6) m_commands.undo();
+    if (frame == at + 7) m_commands.undo();
+    if (frame == at + 9) {
         check(m_scene.size() == entities, "assist: two undos remove them");
         endCheck();
     }

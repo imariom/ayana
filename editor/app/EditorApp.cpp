@@ -1903,10 +1903,14 @@ void EditorApp::debugPlatformer(u64 frame) {
     } else if (frame == 270) {
         const std::string banner = lua("return scene.find('Clear Banner').active");
         check(banner == "true", "platformer: reaching the door shows the Clear banner (" + banner + ")");
-    } else if (frame == 470) {
-        check(counts() == "score 0 coins 16 slimes 3" && playerX() < 5.0,
-              std::format("platformer: then the level restarts ({:.1f}, {})", playerX(), counts()));
-        endCheck();
+    } else if (frame > 270 && frame <= 1500 && !m_debugPlatformerRestarted) {
+        // The door restarts the level after 3 s of game time, however many frames that is.
+        const bool restarted = counts() == "score 0 coins 16 slimes 3" && playerX() < 5.0;
+        if (restarted || frame == 1500) {
+            check(restarted, std::format("platformer: then the level restarts ({:.1f}, {})", playerX(), counts()));
+            m_debugPlatformerRestarted = true;
+            endCheck();
+        }
     }
 }
 
