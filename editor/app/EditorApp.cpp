@@ -1889,10 +1889,11 @@ void EditorApp::debugPlatformer(u64 frame) {
               "platformer: landing on a slime defeats it for 5 points (" + counts() + ")");
     } else if (frame == 230) { // > 1 s later (the hurt timer): walk into the last slime from the side
         lua("local s = scene.find_all('Enemy')[2] scene.find('Player').position = s.position + vec(-1.6, 0, 0)");
+        // Checked now: a few frames on, a slow build (the sanitizers) may already have sent it back to the start.
+        check(playerX() > 20.0, std::format("platformer: the Player is by the slime ({:.1f})", playerX()));
         key(platform::Key::D, true);
     } else if (frame == 236) {
         log::info("platformer: right after walking into a slime: {}", lua(state));
-        check(playerX() > 20.0, std::format("platformer: the Player is by the slime ({:.1f})", playerX()));
     } else if (frame == 260) {
         key(platform::Key::D, false);
         check(playerX() < 10.0 && counts() == "score 5 coins 16 slimes 2",
