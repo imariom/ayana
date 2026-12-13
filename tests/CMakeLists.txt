@@ -34,7 +34,7 @@ add_test(NAME manifest
 
 # Renderer CPU-side tests (only where the renderer is built).
 if(TARGET ayana_render)
-    target_sources(ayana_tests PRIVATE test_render2d.cpp test_tilemap.cpp test_scene.cpp test_scripting.cpp test_capi.cpp test_particles.cpp test_script_safety.cpp test_lifecycle.cpp test_script_list.cpp test_script_finding.cpp test_text.cpp test_ui.cpp test_physics_scene.cpp test_shadows2d.cpp)
+    target_sources(ayana_tests PRIVATE test_render2d.cpp test_tilemap.cpp test_scene.cpp test_scripting.cpp test_capi.cpp test_particles.cpp test_script_safety.cpp test_lifecycle.cpp test_script_list.cpp test_script_finding.cpp test_text.cpp test_ui.cpp test_physics_scene.cpp test_shadows2d.cpp test_damaged_files.cpp)
     target_include_directories(ayana_tests PRIVATE ${AYANA_BINDINGS_DIR}/cpp/include)
     target_link_libraries(ayana_tests PRIVATE ayana::render ayana::scene ayana::scripting)
     add_test(NAME render2d COMMAND ayana_tests --source-file=*test_render2d.cpp)
@@ -49,9 +49,10 @@ if(TARGET ayana_render)
     set_tests_properties(script_finding PROPERTIES TIMEOUT 60)
     add_test(NAME text COMMAND ayana_tests --source-file=*test_text.cpp)
     add_test(NAME ui COMMAND ayana_tests --source-file=*test_ui.cpp)
-    add_test(NAME physics_scene COMMAND ayana_tests --source-file=*test_physics_scene.cpp test_shadows2d.cpp)
+    add_test(NAME physics_scene COMMAND ayana_tests --source-file=*test_physics_scene.cpp)
     add_test(NAME particles COMMAND ayana_tests --source-file=*test_particles.cpp)
     add_test(NAME shadows2d COMMAND ayana_tests --source-file=*test_shadows2d.cpp)
+    add_test(NAME damaged_files COMMAND ayana_tests --source-file=*test_damaged_files.cpp)
     add_test(NAME capi COMMAND ayana_tests --source-file=*test_capi.cpp)
 endif()
 
@@ -99,11 +100,73 @@ if(TARGET ayana-editor)
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/editor/test_recovery.py
                 $<TARGET_FILE:ayana-editor> ${PROJECT_SOURCE_DIR})
     set_tests_properties(editor_recovery PROPERTIES LABELS gpu TIMEOUT 400)
-    # The 2D editing checks (lighting, effects, shadows, water, colliders, paint) with their result lines checked.
-    add_test(NAME editor_checks
-        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/editor/test_editor_checks.py
+    # Quitting in Fullscreen Panel or Focus Mode keeps the whole layout (D-156): three starts per mode.
+    add_test(NAME editor_quit_layout
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/editor/test_quit_layout.py
                 $<TARGET_FILE:ayana-editor> ${PROJECT_SOURCE_DIR})
-    set_tests_properties(editor_checks PROPERTIES LABELS gpu TIMEOUT 400)
+    set_tests_properties(editor_quit_layout PROPERTIES LABELS "gpu;editor" TIMEOUT 400)
+    # Speed and memory budgets (D-157): only when asked for, as they mean something only in Release on the
+    # reference machine. ctest -L perf.
+    if(AYANA_PERF_TESTS AND TARGET ayana-player)
+        add_test(NAME perf_budgets
+            COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/perf/test_perf.py
+                    $<TARGET_FILE:ayana-player> $<TARGET_FILE:ayana-editor> ${PROJECT_SOURCE_DIR})
+        set_tests_properties(perf_budgets PROPERTIES LABELS "gpu;perf" TIMEOUT 1200 RUN_SERIAL TRUE)
+    endif()
+endif()
+
+# Scripted editor checks (D-153): `ayana-editor --debug-<name>` on a copy of a project. A check fails when one of its
+# observations doesn't hold or anything logs an error. GPU: CI runs them on Linux under Xvfb (lavapipe).
+#   ayana_editor_check(<check> <project | -> [TEST <test name>] [FIXTURES <fixture>...] [ARGS <run_check.py args>...])
+# TEST names a second run of the same check (default: the check's name); FIXTURES are the generated test projects it
+# copies; ARGS are run_check.py's setup options (--add, --append) and the editor's arguments.
+function(ayana_editor_check name project)
+    if(NOT TARGET ayana-editor)
+        return()
+    endif()
+    cmake_parse_arguments(PARSE_ARGV 2 _check "" "TEST" "FIXTURES;ARGS")
+    if(NOT _check_TEST)
+        set(_check_TEST ${name})
+    endif()
+    add_test(NAME editor_check_${_check_TEST}
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/editor/run_check.py
+                $<TARGET_FILE:ayana-editor> ${project} ${name} ${_check_ARGS} ${_check_UNPARSED_ARGUMENTS})
+    set_tests_properties(editor_check_${_check_TEST} PROPERTIES LABELS "gpu;editor" TIMEOUT 300)
+    if(_check_FIXTURES)
+        set_tests_properties(editor_check_${_check_TEST} PROPERTIES FIXTURES_REQUIRED "${_check_FIXTURES}")
+    endif()
+endfunction()
+ayana_editor_check(layouts ${PROJECT_SOURCE_DIR}/samples/Sandbox)
+# The 2D editing checks (painting, lights, effects, colliders, shadow shapes, water) and the scene editing checks
+# (picking, gizmos, the clipboard and history, prefabs, saving, file changes that undo). The mouse-driven ones place
+# their drags in the window, so they all run at one size.
+foreach(_check paint lighting effects colliders shadows water edit prefab scene-io file-undo)
+    ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
+endforeach()
+# The panel checks: the command palette, dock tabs and splitters, Inspector fields, context menus, the FileSystem and
+# Assets panels.
+foreach(_check palette tabs inspector menus filesystem assets)
+    ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
+endforeach()
+# Play mode, the Lua platformer, the Console's links, Lua hot reload, script cards, the mock Assist panel, the font
+# picker, and the dock's size limits.
+foreach(_check play platformer console reload script-cards assist fonts drag-splitter dock-sizes long-session)
+    ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
+endforeach()
+# The UI Designer and the UI Inspector's anchor presets, on the Sandbox with the UI overlay's canvas.
+ayana_editor_check(ui-designer ${PROJECT_SOURCE_DIR}/samples/Sandbox
+    ARGS --append ${CMAKE_CURRENT_SOURCE_DIR}/ui/ui_overlay.scene.part Assets/Scenes/Main.scene --size 1440x900)
+ayana_editor_check(ui-inspector ${PROJECT_SOURCE_DIR}/samples/Sandbox
+    ARGS --append ${CMAKE_CURRENT_SOURCE_DIR}/ui/ui_overlay.scene.part Assets/Scenes/Main.scene anchors --size 1440x900)
+# The window from below its minimum up to 4K, at UI scale 1 and 2 (D-158).
+ayana_editor_check(resize ${PROJECT_SOURCE_DIR}/samples/Sandbox)
+ayana_editor_check(resize ${PROJECT_SOURCE_DIR}/samples/Sandbox TEST resize_ui2 ARGS --pref ui_scale=2)
+# New Project from the Hub's templates, into a scratch folder.
+ayana_editor_check(hub - ARGS {tmp} --size 1440x900)
+# A click posted through the OS event queue (macOS only). It moves the real pointer, so it runs alone.
+if(APPLE AND TARGET ayana-editor)
+    ayana_editor_check(click-search ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
+    set_tests_properties(editor_check_click-search PROPERTIES RUN_SERIAL TRUE)
 endif()
 
 # GPU integration tests (real device, pixel checks). Label "gpu": CI skips them.
@@ -136,7 +199,9 @@ if(TARGET ayana-editor)
         editor/test_ui_designer_view.cpp
         editor/test_collider_edit.cpp
         editor/test_particle_presets.cpp
+        editor/test_damaged_settings.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/Recovery.cpp
+        ${PROJECT_SOURCE_DIR}/editor/app/Layouts.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/UiKinds.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/AssistMock.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/EditorCommands.cpp
@@ -160,11 +225,27 @@ if(TARGET ayana_dotnet)
     # Builds a project with dotnet (needs the SDK); leaves it for playtest_csharp.
     add_test(NAME csharp_scripts COMMAND ayana_dotnet_tests --source-file=*test_csharp_scripts.cpp)
     set_tests_properties(csharp_scripts PROPERTIES TIMEOUT 300 FIXTURES_SETUP csharp_project)
+    # The editor's C# checks: the Sandbox with the test project's Spinner.cs, and the test project itself.
+    foreach(_check csharp hotreload)
+        ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox FIXTURES csharp_project
+            ARGS --add ${CMAKE_BINARY_DIR}/test-projects/CSharpBasics/Assets/Scripts/Spinner.cs Assets/Scripts/Spinner.cs
+                 --size 1440x900)
+    endforeach()
+    ayana_editor_check(debugger ${CMAKE_BINARY_DIR}/test-projects/CSharpBasics FIXTURES csharp_project ARGS --size 1440x900)
+    # The first run on a clean account copies Emberwood and opens it (D-087, D-158). Its template is C#.
+    add_test(NAME editor_first_run
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/editor/test_first_run.py $<TARGET_FILE:ayana-editor>)
+    set_tests_properties(editor_first_run PROPERTIES LABELS "gpu;editor" TIMEOUT 400)
+    # Create > Script > C# Script and C++ Behaviour: both builds (needs .NET and the C++ module SDK).
+    ayana_editor_check(scripts-ui ${PROJECT_SOURCE_DIR}/samples/Sandbox ARGS --size 1440x900)
     if(TARGET ayana-player)
         add_test(NAME playtest_csharp
             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/playtest/test_playtest_csharp.py
                     $<TARGET_FILE:ayana-player> ${CMAKE_BINARY_DIR}/test-projects/CSharpBasics)
-        set_tests_properties(playtest_csharp PROPERTIES TIMEOUT 120 FIXTURES_REQUIRED csharp_project)
+        # Both playtests build CSharpBasics in its own Library/Native: one at a time, or one's restore rewrites
+        # project.assets.json under the other's NativeAOT publish (NETSDK1047, seen under ctest -j4).
+        set_tests_properties(playtest_csharp PROPERTIES TIMEOUT 120 FIXTURES_REQUIRED csharp_project
+                             RESOURCE_LOCK csharp_basics_build)
         # NativeAOT (D-059): verified on macOS and Linux (Windows: with packaging, M5). The first run downloads the
         # ILCompiler package from NuGet.
         # The C# platformer template plays exactly like the Lua Sandbox (D-063); NativeAOT too where it's tested.
@@ -185,7 +266,8 @@ if(TARGET ayana_dotnet)
             add_test(NAME playtest_csharp_aot
                 COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/playtest/test_playtest_csharp.py
                         $<TARGET_FILE:ayana-player> ${CMAKE_BINARY_DIR}/test-projects/CSharpBasics --aot)
-            set_tests_properties(playtest_csharp_aot PROPERTIES TIMEOUT 900 FIXTURES_REQUIRED csharp_project)
+            set_tests_properties(playtest_csharp_aot PROPERTIES TIMEOUT 900 FIXTURES_REQUIRED csharp_project
+                                 RESOURCE_LOCK csharp_basics_build)
         endif()
     endif()
 endif()
@@ -200,6 +282,10 @@ if(TARGET ayana_scripting)
     add_dependencies(ayana_module_tests ayana_module_sdk)
     add_test(NAME cpp_modules COMMAND ayana_module_tests)
     set_tests_properties(cpp_modules PROPERTIES TIMEOUT 600 FIXTURES_SETUP cpp_project)
+    # The editor's C++ checks, on a copy of the project cpp_modules leaves.
+    foreach(_check cpp cpp-hotreload)
+        ayana_editor_check(${_check} ${CMAKE_BINARY_DIR}/test-projects/CppBasics FIXTURES cpp_project ARGS --size 1440x900)
+    endforeach()
 endif()
 if(TARGET ayana_scripting AND TARGET ayana-player)
     add_test(NAME playtest_cpp

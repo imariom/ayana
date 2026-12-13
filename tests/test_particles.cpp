@@ -6,6 +6,7 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <limits>
 
 using namespace ayana;
 using namespace ayana::scene;
@@ -362,4 +363,21 @@ TEST_CASE("particles: Lua restarts an emitter") {
     CHECK(lua.execute("scene.find('Puff'):restart_particles()").ok);
     CHECK(scene.get<ParticleEmitter2D>(e)->state.particles.size() == 5);
     CHECK(lua.execute("scene.find('Puff'):particle_count()").text == "5");
+}
+
+TEST_CASE("particles: a huge rate is capped instead of looping for ever (polish 6.1, S2)") {
+    // 1e30 particles a second: the pending count went up by 1e28 a step and `pending -= 1` changed nothing.
+    for (const bool prewarm : {false, true}) {
+        ParticleEmitter2D e = fire();
+        e.rate = 1e30f;
+        e.loop = true;
+        e.prewarm = prewarm;
+        ParticleState s;
+        run(e, s, {}, 10);
+        CHECK(s.particles.size() == 100); // full, and back in a moment
+        e.rate = std::numeric_limits<float>::infinity();
+        ParticleState t;
+        run(e, t, {}, 3);
+        CHECK(t.particles.size() <= 100);
+    }
 }

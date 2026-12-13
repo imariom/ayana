@@ -2,6 +2,7 @@ add_library(ayana_core STATIC
     src/Assert.cpp
     src/Debugger.cpp
     src/Diagnostic.cpp
+    src/FrameStats.cpp
     src/Guid.cpp
     src/JobSystem.cpp
     src/Log.cpp

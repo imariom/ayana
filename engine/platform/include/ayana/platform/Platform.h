@@ -58,6 +58,8 @@ public:
     virtual void setTextInput(bool /*on*/) {}
     // Smallest size (points) the user can resize the window to. Grows the window if needed.
     virtual void setMinimumSize(i32 /*w*/, i32 /*h*/) {}
+    // Resizes the window (points). The system may hold it to the minimum size or the screen. For checks.
+    virtual void setSize(i32 /*w*/, i32 /*h*/) {}
 
     // --- Integrated title bar (macOS: content under a transparent title bar,
     // like VS Code). Returns false where unsupported; the window then keeps

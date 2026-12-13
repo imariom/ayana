@@ -6,6 +6,8 @@
 //   ayana-player --headless [--project DIR] [--scene ASSET] [--max-seconds N] [--seed S] [--screen WxH] [--click NAME|X,Y@T]
 //                [--watch EXPR]... [--hold KEY@START[-END]]... [--report json] [--report-file PATH]
 // C#: --csharp auto|jit|aot (NativeAOT library or the hosted runtime, D-059), --build-scripts.
+// Speed: --frame-stats FILE.json [--frames N] writes frame times (mean, p50, p99, worst) and peak memory, measured
+// without vsync (polish 6.5).
 // Debugging: --wait-for-debugger [--debugger-timeout S] holds OnStart until a debugger attaches (D-064).
 
 #include "CSharpGame.h"
@@ -15,6 +17,7 @@
 
 #include <ayana/scene/Ui.h>
 #include <ayana/core/Backends.h>
+#include <ayana/core/FrameStats.h>
 #include <ayana/core/Log.h>
 #include <ayana/core/Profile.h>
 #include <ayana/core/Time.h>
@@ -48,6 +51,7 @@ using namespace ayana;
 namespace {
 struct Options {
     std::string screenshotPath; // --screenshot <file.png>
+    std::string frameStatsPath; // --frame-stats <file.json>: frame times and memory, without vsync (polish 6.5)
     u64 maxFrames = 0;          // --frames <n>: quit after n frames (0 = run until closed)
     bool view2D = false;        // --view 2d
     std::string projectPath;    // --project <dir>
@@ -65,6 +69,7 @@ Options parseOptions(int argc, char** argv) {
         const std::string_view a = argv[i];
         if (a == "--screenshot" && i + 1 < argc) o.screenshotPath = argv[++i];
         else if (a == "--frames" && i + 1 < argc) o.maxFrames = std::strtoull(argv[++i], nullptr, 10);
+        else if (a == "--frame-stats" && i + 1 < argc) o.frameStatsPath = argv[++i];
         else if (a == "--view" && i + 1 < argc) o.view2D = std::string_view(argv[++i]) == "2d";
         else if (a == "--project" && i + 1 < argc) o.projectPath = argv[++i];
         else if (a == "--scene" && i + 1 < argc) o.scene = argv[++i];
@@ -137,7 +142,8 @@ int main(int argc, char** argv) {
     window->sizeInPixels(pw, ph);
     constexpr rhi::Format kBackbufferFormat = rhi::Format::BGRA8Unorm;
     auto swapchain = device->createSwapchain(
-        {window->nativeSurface(), static_cast<u32>(pw), static_cast<u32>(ph), kBackbufferFormat, true});
+        {window->nativeSurface(), static_cast<u32>(pw), static_cast<u32>(ph), kBackbufferFormat,
+         options.frameStatsPath.empty()}); // measured without waiting for the display
     if (!swapchain) return 1;
 
     render::Renderer renderer;
@@ -174,6 +180,7 @@ int main(int argc, char** argv) {
         }
     }
     const scene::Scene initialScene = scene; // game.restart() goes back to this
+    releaseFreedMemory();                    // what reading the scene file used
     scene::PhysicsSystem2D physics;
     physics.start(scene, physicsSettings);
     render::Camera2D camera2D;
@@ -222,8 +229,10 @@ int main(int argc, char** argv) {
     f64 titleTimer = 0.0;
     bool previousDown = false; // the left button, last frame (UI clicks are on release)
     scene::UiPadMemory pad;    // the gamepad, last frame (UI navigation, D-108)
+    FrameStats frameStats;
     while (running) {
         AYANA_PROFILE_FRAME();
+        frameStats.frame();
         const f32 dt = timer.tick();
         input.beginFrame();
         events.clear();
@@ -337,6 +346,10 @@ int main(int argc, char** argv) {
         }
     }
     device->waitIdle();
+    if (!options.frameStatsPath.empty()) {
+        log::info("Frame stats ({}): {}", options.frameStatsPath, frameStats.json("player", startScene));
+        if (!frameStats.write(options.frameStatsPath, "player", startScene)) exitCode = 1;
+    }
     csharp.detach();
     cpp.detach();
     scripts.shutdown();

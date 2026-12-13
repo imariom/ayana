@@ -47,6 +47,7 @@ void EditorApp::setScene(scene::Scene scene, std::string absolutePath) {
             break;
         }
     updateWindowTitle();
+    releaseFreedMemory(); // what reading the file and the old scene used (polish 6.5)
 }
 
 void EditorApp::loadStartScene() {
@@ -154,7 +155,7 @@ void EditorApp::newScene() {
 }
 
 void EditorApp::confirmDiscard(std::function<void()> action) {
-    if (!m_commands.dirty() || m_options.maxFrames > 0) { // scripted runs never block on a dialog
+    if (!m_commands.dirty() || m_options.maxFrames > 0 || m_checks.active()) { // scripted runs never block on a dialog
         action();
         return;
     }
@@ -164,32 +165,6 @@ void EditorApp::confirmDiscard(std::function<void()> action) {
 
 void EditorApp::requestQuit() {
     confirmDiscard([this] { m_running = false; });
-}
-
-void EditorApp::debugSceneIo(u64 frame) {
-    static const std::string tmp = (fs::temp_directory_path() / "ayana_debug_io.scene").string();
-    if (frame == 10) {
-        log::info("scene-io: opened '{}', {} entities, dirty {}", m_ctx.sceneFile, m_scene.size(), m_commands.dirty());
-        m_commands.markEdit();
-        m_commands.create(EditorCommands::Create::Sphere);
-        m_scene.info(m_ctx.selected).name = "Saved Sphere";
-    } else if (frame == 12) {
-        log::info("scene-io: after an edit, dirty {} (title marker '{}')", m_commands.dirty(), m_ctx.sceneDirty ? "•" : "");
-        m_scenePath = tmp;
-        saveScene();
-        log::info("scene-io: saved, dirty {}", m_commands.dirty());
-    } else if (frame == 14) {
-        newScene();
-        log::info("scene-io: new scene, {} entities", m_scene.size());
-        openScene(tmp);
-    } else if (frame == 16) {
-        bool found = false;
-        for (const scene::EntityId e : m_scene.all()) found |= m_scene.name(e) == "Saved Sphere";
-        log::info("scene-io: reopened '{}', {} entities, 'Saved Sphere' {}", m_ctx.sceneFile, m_scene.size(),
-                  found ? "found" : "MISSING");
-        std::error_code ec;
-        fs::remove(tmp, ec);
-    }
 }
 
 void EditorApp::drawSceneDialogs() {

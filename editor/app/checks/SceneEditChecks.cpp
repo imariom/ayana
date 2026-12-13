@@ -1,0 +1,441 @@
+// The scene editing checks (D-153): picking, gizmos, clipboard, multi-selection and history (edit), prefabs, saving
+// and reopening a scene (scene-io), and file changes that undo (file-undo). Each runs on a copy of the Sandbox (edit
+// on the built-in demo scene) and quits on its own.
+#include "../EditorApp.h"
+#include "../EditorContext.h"
+
+#include <ayana/core/Log.h>
+
+#include <imgui.h>
+
+#include <cmath>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <iterator>
+#include <string>
+
+namespace ayana::editor {
+
+namespace {
+bool near(float a, float b, float tolerance = 0.01f) { return std::abs(a - b) < tolerance; }
+} // namespace
+
+// --debug-edit (the built-in demo scene; --frames 80, with --screenshot to see the History panel): scripted mouse
+// and keyboard input picks and drags in 2D and 3D, rotates with the gizmo, duplicates, deletes, pastes, walks the
+// history, edits a multi-selection, and resizes a sprite with the Rect tool.
+void EditorApp::debugEdit(u64 frame) {
+    ImGuiIO& io = ImGui::GetIO();
+    auto find = [&](const char* name) {
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == name) return e;
+        return scene::kNoEntity;
+    };
+    auto worldPos = [&](scene::EntityId id) { return m_scene.worldMatrix(id).cols[3].xyz(); };
+    auto at2D = [&](math::vec2 w) {
+        const math::vec2 s = m_camera2D.worldToScreen(w, m_ctx.viewportSize, m_ctx.framebufferScale);
+        io.AddMousePosEvent(m_ctx.viewportPos.x + s.x, m_ctx.viewportPos.y + s.y);
+    };
+    auto at3D = [&](math::vec3 w) {
+        const float aspect = m_ctx.viewportSize.x / m_ctx.viewportSize.y;
+        const math::vec4 c = m_camera.projection(aspect) * m_camera.view() * math::vec4(w, 1.0f);
+        io.AddMousePosEvent(m_ctx.viewportPos.x + (c.x / c.w * 0.5f + 0.5f) * m_ctx.viewportSize.x,
+                            m_ctx.viewportPos.y + (0.5f - c.y / c.w * 0.5f) * m_ctx.viewportSize.y);
+    };
+    auto down = [&] { io.AddMouseButtonEvent(ImGuiMouseButton_Left, true); };
+    auto up = [&] { io.AddMouseButtonEvent(ImGuiMouseButton_Left, false); };
+    auto key = [&](ImGuiKey k, bool d) { io.AddKeyEvent(k, d); };
+    auto name = [&] { return m_scene.exists(m_ctx.selected) ? m_scene.name(m_ctx.selected) : std::string("(none)"); };
+    auto history = [this](usize from) {
+        std::string steps;
+        for (usize i = from; i < m_commands.undoCount(); ++i) steps += (i > from ? " | " : "") + m_commands.undoName(i);
+        return steps;
+    };
+    auto selection = [this] {
+        std::string out;
+        for (const scene::EntityId e : m_ctx.selectedEntities()) out += (out.empty() ? "" : ", ") + m_scene.name(e);
+        return out;
+    };
+    static math::vec3 start;
+    static math::vec2 gizmo;
+    static usize entities = 0; // the demo scene's object count
+    const scene::EntityId player = find("Player");
+    switch (frame) {
+    case 18:
+        entities = m_scene.size();
+        m_ctx.dimension = 1;
+        m_camera2D.zoom = 32.0f;
+        m_camera2D.position = {0.0f, 1.0f};
+        break;
+    case 20: start = worldPos(player); at2D({start.x, start.y}); break;
+    case 21: down(); break;
+    case 22: up(); break;
+    case 23: check(name() == "Player", "edit: a 2D click selects the Player ('" + name() + "')"); break;
+    case 25: down(); break;
+    case 26: case 27: case 28: case 29: at2D({start.x + 0.5f * static_cast<float>(frame - 25), start.y}); break;
+    case 30: up(); break;
+    case 31:
+        check(near(worldPos(player).x, start.x + 2.0f) && m_commands.undoCount() == 1,
+              std::format("edit: dragging moves the Player 2 units as one undo step (x {:.2f} -> {:.2f}, {} steps)", start.x,
+                          worldPos(player).x, m_commands.undoCount()));
+        break;
+    case 32: m_commands.undo(); break;
+    case 33:
+        check(near(worldPos(player).x, start.x), std::format("edit: undo moves it back (x {:.2f})", worldPos(player).x));
+        m_commands.redo();
+        break;
+    case 34:
+        check(near(worldPos(player).x, start.x + 2.0f), std::format("edit: redo moves it again (x {:.2f})", worldPos(player).x));
+        key(ImGuiKey_E, true);
+        break;
+    case 35: key(ImGuiKey_E, false); break;
+    case 36: { // grab the rotate ring at its right side (64 points from the center)
+        const math::vec3 p = worldPos(player);
+        const math::vec2 s = m_camera2D.worldToScreen({p.x, p.y}, m_ctx.viewportSize, m_ctx.framebufferScale);
+        gizmo = {m_ctx.viewportPos.x + s.x, m_ctx.viewportPos.y + s.y};
+        io.AddMousePosEvent(gizmo.x + 64.0f, gizmo.y);
+        break;
+    }
+    case 37: down(); break;
+    case 38: io.AddMousePosEvent(gizmo.x + 45.0f, gizmo.y - 45.0f); break;
+    case 39: io.AddMousePosEvent(gizmo.x, gizmo.y - 64.0f); break;
+    case 40: up(); break;
+    case 41: {
+        const float z = math::degrees(math::toEuler(m_scene.transform(player).rotation).z);
+        check(m_ctx.activeTool == 2 && near(z, 90.0f, 1.0f),
+              std::format("edit: E picks the rotate tool and a quarter turn of its ring rotates 90 degrees (tool {}, {:.1f})",
+                          m_ctx.activeTool, z));
+        m_ctx.activeTool = 1;
+        break;
+    }
+    case 43: {
+        m_commands.duplicateSelected();
+        check(name() == "Player (1)" && m_scene.size() == entities + 1,
+              std::format("edit: Duplicate makes 'Player (1)' and selects it ('{}', {} objects)", name(), m_scene.size()));
+        m_commands.deleteSelected();
+        check(m_scene.size() == entities && name() == "(none)",
+              std::format("edit: Delete removes it and clears the selection ({} objects, '{}')", m_scene.size(), name()));
+        m_ctx.selected = player;
+        m_commands.copySelected();
+        m_commands.paste(scene::kNoEntity);
+        check(name() == "Player (1)" && m_scene.size() == entities + 1,
+              std::format("edit: copy and paste make 'Player (1)' at the root ('{}', {} objects)", name(), m_scene.size()));
+        break;
+    }
+    case 45: m_ctx.dimension = 0; m_scene.applyMainCamera(m_camera); break;
+    case 47: at3D(worldPos(find("Cube"))); break;
+    case 48: down(); break;
+    case 49: up(); break;
+    case 50: check(name() == "Cube", "edit: a 3D click selects the Cube ('" + name() + "')"); break;
+    case 52: { // drag the X arrow halfway along
+        const math::vec3 o = worldPos(find("Cube"));
+        start = o;
+        const float len = math::length(o - m_camera.position) * 0.24f;
+        at3D(o + math::vec3{len * 0.6f, 0.0f, 0.0f});
+        break;
+    }
+    case 53: down(); break;
+    case 54: case 55: case 56: {
+        const float len = math::length(start - m_camera.position) * 0.24f;
+        at3D(start + math::vec3{len * (0.6f + 0.3f * static_cast<float>(frame - 53)), 0.0f, 0.0f});
+        break;
+    }
+    case 57: up(); break;
+    case 58: {
+        const math::vec3 p = worldPos(find("Cube"));
+        check(p.x > start.x + 0.5f && near(p.y, start.y) && near(p.z, start.z),
+              std::format("edit: the X arrow moves the Cube along X only ({:.2f}, {:.2f}, {:.2f}) -> ({:.2f}, {:.2f}, {:.2f})",
+                          start.x, start.y, start.z, p.x, p.y, p.z));
+        break;
+    }
+    case 60: io.AddMousePosEvent(m_ctx.viewportPos.x + 20.0f, m_ctx.viewportPos.y + m_ctx.viewportSize.y * 0.5f); break;
+    case 61: down(); break;
+    case 62: up(); break;
+    case 63: check(name() == "(none)", "edit: a click on empty space clears the selection ('" + name() + "')"); break;
+    case 65: {
+        const std::string steps = history(0);
+        check(steps == "Change Transform on Player | Change Transform on Player | Duplicate Player | Delete Player (1) | "
+                       "Paste Player | Change Transform on Cube",
+              "edit: the history names each step (" + steps + ")");
+        const usize total = m_commands.undoCount();
+        const usize now = m_scene.size();
+        const float cubeX = worldPos(find("Cube")).x;
+        m_commands.jumpTo(0);
+        check(m_scene.size() == entities && near(worldPos(find("Cube")).x, 0.0f),
+              std::format("edit: jumping to the start gives the scene back ({} objects, cube x {:.2f})", m_scene.size(),
+                          worldPos(find("Cube")).x));
+        m_commands.jumpTo(total);
+        check(m_scene.size() == now && near(worldPos(find("Cube")).x, cubeX),
+              std::format("edit: jumping back to the end redoes it all ({} objects, cube x {:.2f})", m_scene.size(),
+                          worldPos(find("Cube")).x));
+        m_commands.jumpTo(total - 2); // leave two steps undone for the History panel screenshot
+        ImGui::SetWindowFocus("###History");
+        break;
+    }
+    // Multi-selection (D-036): Tree + Rock.
+    case 67: {
+        m_ctx.selectOnly(find("Tree"));
+        m_ctx.toggleSelected(find("Rock"));
+        const usize n = m_scene.size();
+        m_commands.duplicateSelected();
+        check(m_scene.size() == n + 2 && selection() == "Tree (2), Rock (1)",
+              std::format("multi: Duplicate copies both and selects the copies ([{}], {} -> {} objects)", selection(), n,
+                          m_scene.size()));
+        m_commands.deleteSelected();
+        check(m_scene.size() == n, std::format("multi: Delete removes both copies ({} objects)", m_scene.size()));
+        m_ctx.selectOnly(find("Tree"));
+        m_ctx.toggleSelected(find("Rock"));
+        m_commands.deleteSelected();
+        check(m_scene.size() == n - 2 && find("Tree") == scene::kNoEntity,
+              std::format("multi: Delete removes Tree and Rock ({} objects)", m_scene.size()));
+        m_commands.undo();
+        check(m_scene.size() == n && selection() == "Tree, Rock" && name() == "Rock",
+              std::format("multi: undo brings both back, selected, Rock primary ([{}], primary {})", selection(), name()));
+        m_commands.copySelected();
+        m_commands.paste(scene::kNoEntity);
+        check(m_scene.size() == n + 2 && selection() == "Tree (2), Rock (1)",
+              std::format("multi: copy and paste make both and select them ([{}], {} objects)", selection(), m_scene.size()));
+        const std::string steps = history(m_commands.undoCount() - 4);
+        check(steps == "Duplicate Player | Delete Player (1) | Duplicate 2 objects | Delete 2 objects",
+              "multi: each is one step named for its count (" + steps + ")");
+        break;
+    }
+    // Rect tool (T) on the Player sprite in 2D: drag the right edge 1 unit; the left edge stays.
+    case 70:
+        m_ctx.dimension = 1;
+        m_camera2D.zoom = 32.0f;
+        m_camera2D.position = {0.0f, 1.0f};
+        m_ctx.selectOnly(player);
+        m_scene.transform(player).rotation = {};
+        key(ImGuiKey_T, true);
+        break;
+    case 71: key(ImGuiKey_T, false); break;
+    case 72: {
+        const scene::SpriteRenderer* sr = m_scene.get<scene::SpriteRenderer>(player);
+        const render::CachedTexture* tex = sr ? m_textures.get(sr->texture) : nullptr;
+        const float unitHalf = tex ? static_cast<float>(tex->width) / static_cast<float>(std::max(1, sr->columns)) / sr->pixelsPerUnit * 0.5f : 0.5f;
+        start = {worldPos(player).x, m_scene.transform(player).scale.x, unitHalf};
+        const math::vec3 p = worldPos(player);
+        at2D({p.x + unitHalf * start.y, p.y});
+        break;
+    }
+    case 73: down(); break;
+    case 74: case 75: case 76: {
+        at2D({start.x + start.z * start.y + 0.25f * static_cast<float>(frame - 72), worldPos(player).y});
+        break;
+    }
+    case 77: up(); break;
+    case 78: {
+        const float x = worldPos(player).x, sx = m_scene.transform(player).scale.x;
+        const float leftBefore = start.x - start.z * start.y, leftAfter = x - start.z * sx;
+        check(m_ctx.activeTool == 4 && near(sx, start.y + 1.0f) && near(leftAfter, leftBefore),
+              std::format("rect: T picks the Rect tool and its right edge grows the sprite 1 unit, the left edge staying "
+                          "(tool {}, scale x {:.2f} -> {:.2f}, left {:.2f} -> {:.2f})",
+                          m_ctx.activeTool, start.y, sx, leftBefore, leftAfter));
+        break;
+    }
+    case 79: endCheck(); break;
+    default: break;
+    }
+}
+
+// --debug-prefab (the Sandbox): applying a changed coin to Coin.prefab keeps another coin's override, revert takes
+// it, a new prefab from the Player, an instance of it, and undo.
+void EditorApp::debugPrefab(u64 frame) {
+    auto find = [this](const char* name) {
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == name) return e;
+        return scene::kNoEntity;
+    };
+    auto fps = [&](const char* name) {
+        const scene::SpriteRenderer* sr = m_scene.get<scene::SpriteRenderer>(find(name));
+        return sr ? sr->fps : -1.0f;
+    };
+    static usize entities = 0;
+    switch (frame) {
+    case 5:
+        check(find("Coin (2)") != scene::kNoEntity && find("Coin (4)") != scene::kNoEntity, "prefab: the Sandbox has its coins");
+        if (find("Coin (2)") == scene::kNoEntity || find("Coin (4)") == scene::kNoEntity) {
+            endCheck();
+            break;
+        }
+        m_scene.get<scene::SpriteRenderer>(find("Coin (2)"))->fps = 20.0f;
+        m_scene.get<scene::SpriteRenderer>(find("Coin (4)"))->fps = 2.0f; // an override that must survive
+        m_commands.markEdit();
+        break;
+    case 7: {
+        const std::string error = m_commands.applyPrefab(find("Coin (2)"));
+        check(error.empty() && fps("Coin (3)") == 20.0f && fps("Coin (4)") == 2.0f,
+              std::format("prefab: Apply gives the other coins fps 20 and keeps Coin (4)'s override ('{}', {:.0f}, {:.0f})",
+                          error, fps("Coin (3)"), fps("Coin (4)")));
+        break;
+    }
+    case 9:
+        m_commands.revertPrefab(find("Coin (4)"));
+        check(fps("Coin (4)") == 20.0f, std::format("prefab: Revert takes the prefab's fps ({:.0f})", fps("Coin (4)")));
+        break;
+    case 11: {
+        const std::string error = m_commands.createPrefab(find("Player"));
+        const scene::PrefabLink* link = m_scene.get<scene::PrefabLink>(find("Player"));
+        check(error.empty() && link && link->prefab == "Prefabs/Player.prefab",
+              std::format("prefab: Create Prefab links the Player to Prefabs/Player.prefab ('{}', {})", error,
+                          link ? link->prefab : std::string("not linked")));
+        break;
+    }
+    case 13: {
+        entities = m_scene.size();
+        const scene::EntityId copy = m_commands.instantiatePrefab("Prefabs/Player.prefab", scene::kNoEntity, math::vec3{1, 2, 0});
+        const std::string root = m_scene.exists(copy) ? m_scene.name(copy) : std::string("none");
+        check(m_scene.size() == entities + 1 && root == "Player (1)",
+              std::format("prefab: an instance of it is 'Player (1)' ({} -> {} objects, '{}')", entities, m_scene.size(), root));
+        break;
+    }
+    case 15: {
+        std::string steps;
+        for (usize i = 0; i < m_commands.undoCount(); ++i) steps += (i ? " | " : "") + m_commands.undoName(i);
+        check(steps == "Edit 2 objects | Apply Prefab Coin.prefab | Revert Coin (4) | Create Prefab Player.prefab | "
+                       "Instantiate Player.prefab",
+              "prefab: each is one named step (" + steps + ")");
+        m_commands.undo();
+        check(m_scene.size() == entities, std::format("prefab: undo removes the instance ({} objects)", m_scene.size()));
+        break;
+    }
+    case 16: endCheck(); break;
+    default: break;
+    }
+}
+
+// --debug-scene-io (the Sandbox): an edit marks the scene unsaved, Save clears it, and the saved file opens again with
+// the edit in it.
+void EditorApp::debugSceneIo(u64 frame) {
+    namespace fs = std::filesystem;
+    const std::string saved = m_project ? (m_project->root / "Assets" / "DebugIo.scene").string()
+                                        : (fs::temp_directory_path() / "ayana_debug_io.scene").string();
+    static usize entities = 0;
+    if (frame == 10) {
+        entities = m_scene.size();
+        check(m_ctx.sceneFile == "Main.scene" && !m_commands.dirty(),
+              std::format("scene-io: opens Main.scene, saved ('{}', unsaved {})", m_ctx.sceneFile, m_commands.dirty()));
+        m_commands.markEdit();
+        m_commands.create(EditorCommands::Create::Sphere);
+        m_scene.info(m_ctx.selected).name = "Saved Sphere";
+    } else if (frame == 12) {
+        check(m_commands.dirty() && m_ctx.sceneDirty, "scene-io: an edit marks the scene unsaved");
+        m_scenePath = saved;
+        saveScene();
+        check(!m_commands.dirty(), "scene-io: Save marks it saved");
+    } else if (frame == 14) {
+        newScene();
+        check(m_scene.size() < entities, std::format("scene-io: New Scene starts small ({} objects)", m_scene.size()));
+        openScene(saved);
+    } else if (frame == 16) {
+        bool found = false;
+        for (const scene::EntityId e : m_scene.all()) found |= m_scene.name(e) == "Saved Sphere";
+        check(m_ctx.sceneFile == "DebugIo.scene" && m_scene.size() == entities + 1 && found,
+              std::format("scene-io: the saved file opens with the edit ('{}', {} objects, Saved Sphere {})", m_ctx.sceneFile,
+                          m_scene.size(), found));
+        endCheck();
+    }
+}
+
+// --debug-file-undo (the Sandbox; it renames, deletes and applies): each change is undone and redone through the
+// history like Ctrl+Z / Ctrl+Shift+Z, and the files on disk follow (D-052).
+void EditorApp::debugFileUndo(u64 frame) {
+    namespace fs = std::filesystem;
+    EditorContext::AssetOps& ops = m_ctx.assetOps;
+    const auto on = [this](const char* asset) { return fs::exists(m_assets.absolutePath(asset)); };
+    const auto guid = [this](const char* asset) {
+        const assets::AssetInfo* a = m_assets.find(asset);
+        return a ? a->guid.toString() : std::string("-");
+    };
+    const auto read = [](const fs::path& p) {
+        std::ifstream f(p, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(f), {});
+    };
+    const auto find = [this](const char* name) {
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == name) return e;
+        return scene::kNoEntity;
+    };
+    const auto fps = [&](const char* name) {
+        const scene::SpriteRenderer* sr = m_scene.get<scene::SpriteRenderer>(find(name));
+        return sr ? sr->fps : -1.0f;
+    };
+    static std::string guidBefore, prefabBefore;
+    switch (frame) {
+    case 10: {
+        guidBefore = guid("Scripts/coin.lua");
+        const std::string error = ops.rename("Scripts/coin.lua", "coin2");
+        check(error.empty() && on("Scripts/coin2.lua") && !on("Scripts/coin.lua"),
+              "file-undo: Rename moves coin.lua to coin2.lua ('" + error + "')");
+        break;
+    }
+    case 12:
+        m_commands.undo();
+        check(m_commands.redoName(0) == "Rename coin.lua to coin2.lua" && on("Scripts/coin.lua") && !on("Scripts/coin2.lua") &&
+                  guid("Scripts/coin.lua") == guidBefore,
+              "file-undo: undo '" + m_commands.redoName(0) + "' gives coin.lua back with its id");
+        break;
+    case 14: {
+        const std::string error = ops.remove("Scripts/goal.lua");
+        check(error.empty() && !on("Scripts/goal.lua"), "file-undo: Delete removes goal.lua ('" + error + "')");
+        break;
+    }
+    case 16:
+        m_commands.undo();
+        check(m_commands.redoName(0) == "Delete goal.lua" && on("Scripts/goal.lua") && on("Scripts/goal.lua.meta"),
+              "file-undo: undo '" + m_commands.redoName(0) + "' gives goal.lua and its .meta back");
+        break;
+    case 18:
+        m_commands.redo();
+        check(!on("Scripts/goal.lua"), "file-undo: redo deletes it again");
+        m_commands.undo();
+        break;
+    case 20:
+        m_project->layerNames[7] = "Hazards";
+        saveProjectSettings();
+        break;
+    case 22:
+        m_commands.undo();
+        check(m_commands.redoName(0) == "Change Project Settings" && m_project->layerNames[7].empty(),
+              "file-undo: undo '" + m_commands.redoName(0) + "' clears layer 7 ('" + m_project->layerNames[7] + "')");
+        m_commands.redo();
+        check(m_project->layerNames[7] == "Hazards", "file-undo: redo names it again ('" + m_project->layerNames[7] + "')");
+        break;
+    case 24:
+        prefabBefore = read(m_assets.absolutePath("Prefabs/Coin.prefab"));
+        check(fps("Coin (1)") == 8.0f && fps("Coin (3)") == 8.0f,
+              std::format("file-undo: the coins start at fps 8 ({}, {})", fps("Coin (1)"), fps("Coin (3)")));
+        m_scene.get<scene::SpriteRenderer>(find("Coin (2)"))->fps = 20.0f;
+        {
+            const std::string error = m_commands.applyPrefab(find("Coin (2)"));
+            check(error.empty() && fps("Coin (3)") == 20.0f && find("Coin (1)") != scene::kNoEntity,
+                  std::format("file-undo: Apply Prefab reaches the other coins and keeps their names ('{}', {})", error,
+                              fps("Coin (3)")));
+        }
+        break;
+    case 27: {
+        const usize steps = m_commands.undoCount();
+        m_commands.undo();
+        check(m_commands.redoName(0) == "Apply Prefab Coin.prefab" &&
+                  read(m_assets.absolutePath("Prefabs/Coin.prefab")) == prefabBefore && fps("Coin (3)") == 8.0f &&
+                  fps("Coin (2)") == 8.0f,
+              std::format("file-undo: undo '{}' restores the prefab file and the coins ({}, {})", m_commands.redoName(0),
+                          fps("Coin (3)"), fps("Coin (2)")));
+        check(m_commands.undoCount() == steps - 1 && m_commands.canRedo(),
+              std::format("file-undo: the undo makes no step of its own ({} -> {})", steps, m_commands.undoCount()));
+        break;
+    }
+    case 30:
+        check(m_commands.canRedo() && m_commands.undoCount() == 1,
+              std::format("file-undo: the asset scan after it keeps the redo ({} steps)", m_commands.undoCount()));
+        m_commands.redo();
+        check(fps("Coin (3)") == 20.0f && read(m_assets.absolutePath("Prefabs/Coin.prefab")) != prefabBefore,
+              std::format("file-undo: redo applies it again ({})", fps("Coin (3)")));
+        break;
+    case 31: endCheck(); break;
+    default: break;
+    }
+}
+
+} // namespace ayana::editor

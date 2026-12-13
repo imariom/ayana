@@ -1,0 +1,354 @@
+// The panel checks (D-153): the command palette, dock tabs and splitters, the Inspector's number fields, context
+// menus, the FileSystem panel and the Assets panel's file operations. Each runs on a copy of the Sandbox and quits on
+// its own; with --screenshot it runs to its frame count instead, for the picture its comment names.
+#include "../../panels/FileSystemPanel.h"
+#include "../CommandPalette.h"
+#include "../EditorApp.h"
+#include "../TabLayout.h"
+#include "../Widgets.h"
+
+#include <ayana/core/Log.h>
+
+#include <imgui_internal.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <filesystem>
+#include <format>
+#include <string>
+#include <vector>
+
+namespace ayana::editor {
+
+// --debug-palette (D-039; with --screenshot, the palette open on "play"): what each kind of query finds, and running a
+// command from it.
+void EditorApp::debugPalette(u64 frame) {
+    struct Found {
+        std::string line;            // "C:Play | S:Player | ..." for the report
+        std::vector<std::string> labels;
+        std::string groups;          // one letter per result: C, S(cene object), A, D
+    };
+    auto query = [&](const char* q) {
+        std::string_view text = q;
+        int filter = 0;
+        if (!text.empty() && std::strchr(">@#?", text.front())) {
+            filter = static_cast<int>(std::strchr(">@#?", text.front()) - ">@#?") + 1;
+            text.remove_prefix(1);
+        }
+        Found f;
+        for (const PaletteEntry& e : paletteEntries(text, filter)) {
+            const char g = "CSAD"[e.group];
+            f.line += std::format("{}{}:{}", f.line.empty() ? "" : " | ", g, e.label);
+            f.labels.push_back(e.label);
+            f.groups += g;
+        }
+        if (f.line.empty()) f.line = "(nothing)";
+        return f;
+    };
+    const auto only = [](const Found& f, char group) {
+        return !f.groups.empty() && f.groups.find_first_not_of(group) == std::string::npos;
+    };
+    const auto has = [](const Found& f, std::string_view label) {
+        return std::find(f.labels.begin(), f.labels.end(), label) != f.labels.end();
+    };
+    if (frame == 5) {
+        openPalette();
+        check(m_palette.open && !m_palette.docs.empty(),
+              std::format("palette: opens, with the manual's pages ({} docs)", m_palette.docs.size()));
+        const Found play = query("play");
+        check(!play.labels.empty() && play.labels[0] == "Play" && has(play, "Player") && has(play, "player.lua"),
+              "palette: 'play' finds the Play command first, then the Player and its files (" + play.line + ")");
+        const Found coin = query("@coin");
+        check(only(coin, 'S') && has(coin, "Coin (1)") && has(coin, "Coin (16)"),
+              std::format("palette: '@' finds scene objects only ({} for '@coin')", coin.labels.size()));
+        const Found player = query("#player");
+        check(only(player, 'A') && has(player, "player.lua") && has(player, "player.png"),
+              "palette: '#' finds assets only (" + player.line + ")");
+        const Found lay = query(">lay");
+        check(only(lay, 'C') && !lay.labels.empty() && lay.labels[0] == "Save Layout As",
+              "palette: '>' finds commands only, the best match first (" + lay.line + ")");
+        const Found script = query("?script");
+        check(only(script, 'D'), "palette: '?' finds the manual's pages only (" + script.line + ")");
+        const Found none = query("zzzq");
+        check(none.labels.empty(), "palette: nonsense finds nothing (" + none.line + ")");
+    } else if (frame == 7) {
+        for (const PaletteEntry& e : paletteEntries("play", 1))
+            if (e.label == "Play") {
+                e.run();
+                break;
+            }
+        const std::string recent = m_palette.recent.empty() ? std::string() : m_palette.recent.front();
+        check(m_ctx.playing && recent == "Play",
+              std::format("palette: running Play plays and remembers it (playing {}, recent '{}')", m_ctx.playing, recent));
+    } else if (frame == 9) {
+        stop();
+        openPalette();
+        std::snprintf(m_palette.query, sizeof(m_palette.query), "play");
+    } else if (frame == 11) {
+        endCheck();
+    }
+}
+
+// --debug-tabs (D-072, D-073): clicks the × drawn on the inactive FileSystem tab (where DockChrome draws it) and the
+// panel closes, so ImGui's close button is really there. The first tab sits at its panel's left edge, and the splitter
+// beside the Hierarchy is the one ImGui hovers. With --screenshot, the splitter is held.
+void EditorApp::debugTabs(u64 frame) {
+    ImGuiIO& io = ImGui::GetIO();
+    static ImVec2 at;
+    const auto fileSystemOpen = [this] {
+        for (auto& p : m_panels)
+            if (std::string_view(p->id()) == "FileSystem") return p->open;
+        return false;
+    };
+    if (frame == 30) {
+        ImGuiWindow* w = ImGui::FindWindowByName("###FileSystem");
+        const bool docked = w && w->DockNode && w->DockNode->TabBar;
+        check(docked, "tabs: FileSystem is a docked tab");
+        if (!docked) {
+            endCheck();
+            return;
+        }
+        ImGuiTabBar* bar = w->DockNode->TabBar;
+        for (const ImGuiTabItem& t : bar->Tabs)
+            if (t.Window == w) {
+                const float x1 = bar->BarRect.Min.x + t.Offset + t.Width;
+                at = {x1 - tabs::closeCenterFromRight(), (bar->BarRect.Min.y + bar->BarRect.Max.y) * 0.5f};
+            }
+        const float firstTab = bar->BarRect.Min.x + bar->Tabs[0].Offset - w->DockNode->Pos.x;
+        check(fileSystemOpen(), "tabs: FileSystem starts open");
+        check(firstTab >= 0.0f && firstTab <= 4.0f,
+              std::format("tabs: the first tab starts at the panel's left edge ({:.1f} pt in)", firstTab));
+    } else if (frame >= 31 && frame <= 36) {
+        io.AddMousePosEvent(at.x, at.y);
+        if (frame == 33) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        if (frame == 34) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    } else if (frame == 40) {
+        check(!fileSystemOpen(), "tabs: clicking the × on an inactive tab closes it");
+        // Then the splitter between the Hierarchy and its neighbour (D-073): hover it, then hold it.
+        ImGuiWindow* h = ImGui::FindWindowByName("###Hierarchy");
+        ImGuiDockNode* split = h && h->DockNode ? h->DockNode->ParentNode : nullptr;
+        check(split != nullptr, "tabs: the Hierarchy is docked beside another panel");
+        if (!split) {
+            endCheck();
+            return;
+        }
+        const ImGuiDockNode* a = split->ChildNodes[0];
+        at = {a->Pos.x + a->Size.x + 3.0f, a->Pos.y + a->Size.y * 0.5f};
+    } else if (frame > 40 && frame <= 70) {
+        io.AddMousePosEvent(at.x, at.y);
+        ImGuiWindow* h = ImGui::FindWindowByName("###Hierarchy");
+        ImGuiDockNode* split = h && h->DockNode ? h->DockNode->ParentNode : nullptr;
+        if (frame == 55 && split && split->HostWindow) {
+            const int nodeId = static_cast<int>(split->ID);
+            const ImGuiID id = ImHashStr("##Splitter", 0, ImHashData(&nodeId, sizeof(nodeId), split->HostWindow->ID));
+            check(GImGui->HoveredId != 0 && GImGui->HoveredId == id,
+                  std::format("tabs: the pointer over the gap hovers the dock splitter (hovered {}, ours {})",
+                              GImGui->HoveredId != 0, GImGui->HoveredId == id));
+        }
+        if (frame == 60) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        if (frame == 61) endCheck();
+    }
+}
+
+// --debug-inspector (D-084): the Player's Position fields behave like an editor's. A click types into X (digits
+// don't trigger shortcuts), Tab moves to the next field, Enter commits, each edit is one undo step, and dragging Y
+// scrubs it.
+void EditorApp::debugInspector(u64 frame) {
+    static std::vector<std::pair<ImVec2, ImVec2>> rects;
+    static std::vector<std::pair<ImVec2, ImVec2>> fields;
+    static float startY = 0.0f;
+    static scene::EntityId player = scene::kNoEntity;
+    ImGuiIO& io = ImGui::GetIO();
+    const auto position = [this] { return m_scene.transform(player).position; };
+    const auto near = [](float a, float b) { return std::abs(a - b) < 0.005f; };
+    const auto center = [](const std::pair<ImVec2, ImVec2>& r) {
+        return ImVec2{(r.first.x + r.second.x) * 0.5f, (r.first.y + r.second.y) * 0.5f};
+    };
+    const auto click = [&](int field, int phase) {
+        const ImVec2 c = center(fields[static_cast<usize>(field)]);
+        io.AddMousePosEvent(c.x, c.y);
+        if (phase == 1) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        if (phase == 2) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    };
+    const auto key = [&](ImGuiKey k, int phase) { io.AddKeyEvent(k, phase == 1); };
+    if (frame == 8) {
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == "Player") player = e;
+        check(player != scene::kNoEntity, "inspector: the Sandbox has a Player");
+        if (player == scene::kNoEntity) {
+            endCheck();
+            return;
+        }
+        m_ctx.selectOnly(player);
+        ui::collectDragFieldRects(&rects);
+    }
+    if (player == scene::kNoEntity) return;
+    if (frame == 20) rects.clear(); // the next frame's fields only
+    if (frame == 22) {
+        fields = rects;
+        ui::collectDragFieldRects(nullptr);
+        startY = position().y;
+        check(fields.size() >= 3, std::format("inspector: the Player's card has number fields ({})", fields.size()));
+        if (fields.size() < 3) endCheck();
+    }
+    if (fields.size() < 3) return;
+    // One click on X: it types, no double click needed.
+    if (frame == 24) click(0, 0);
+    if (frame == 25) click(0, 1);
+    if (frame == 27) click(0, 2);
+    if (frame == 30) check(io.WantTextInput, "inspector: one click on a number starts typing");
+    if (frame == 31)
+        for (const char ch : std::string("12.5")) io.AddInputCharacter(static_cast<unsigned>(ch));
+    if (frame == 34) key(ImGuiKey_Tab, 1);
+    if (frame == 35) key(ImGuiKey_Tab, 0);
+    if (frame == 39) {
+        check(near(position().x, 12.5f), std::format("inspector: X takes the typed 12.5 ({:.2f})", position().x));
+        check(io.WantTextInput, "inspector: Tab moves on to Y, still typing");
+        check(m_ctx.is2D(), "inspector: typed digits don't switch the view (still 2D)");
+    }
+    if (frame == 40)
+        for (const char ch : std::string("3.25")) io.AddInputCharacter(static_cast<unsigned>(ch));
+    if (frame == 43) key(ImGuiKey_Enter, 1);
+    if (frame == 44) key(ImGuiKey_Enter, 0);
+    if (frame == 50)
+        check(near(position().y, 3.25f) && !io.WantTextInput,
+              std::format("inspector: Enter commits Y 3.25 and stops typing ({:.2f})", position().y));
+    // Undo restores one edit at a time.
+    if (frame == 52) m_commands.undo();
+    if (frame == 54) {
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == "Player") player = e;
+        check(near(position().x, 12.5f) && near(position().y, startY) && m_ctx.selected == player,
+              std::format("inspector: one undo takes back Y only and keeps the selection (X {:.2f}, Y {:.2f})",
+                          position().x, position().y));
+    }
+    // Dragging Y changes it without entering text.
+    if (frame == 56) click(1, 0);
+    if (frame == 57) click(1, 1);
+    if (frame >= 58 && frame <= 66) {
+        const ImVec2 c = center(fields[1]);
+        io.AddMousePosEvent(c.x + static_cast<float>(frame - 57) * 8.0f, c.y);
+    }
+    if (frame == 68) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    if (frame == 72)
+        check(position().y > startY + 1.0f && !io.WantTextInput,
+              std::format("inspector: dragging Y scrubs it without typing ({:.2f}, was {:.2f})", position().y, startY));
+    if (frame == 73) endCheck();
+}
+
+// --debug-menus (STYLE.md 7; with --screenshot, --frames 60): right-clicks the Hierarchy's first object and hovers
+// its "Create Child" row, so a context menu (shortcuts, separators, disabled rows, a submenu row) and its open
+// submenu show.
+void EditorApp::debugMenus(u64 frame) {
+    ImGuiIO& io = ImGui::GetIO();
+    static ImVec2 click;
+    if (frame == 30) {
+        ImGuiWindow* w = ImGui::FindWindowByName("###Hierarchy");
+        check(w != nullptr, "menus: the Hierarchy is open");
+        if (!w) {
+            endCheck();
+            return;
+        }
+        const ImRect r = w->ContentRegionRect;
+        // The second row: the first object (the first row is the scene itself, which has no context menu).
+        click = {r.Min.x + 90.0f, r.Min.y + metrics().fieldHeight + 16.0f + metrics().rowHeight};
+        io.AddMousePosEvent(click.x, click.y);
+    } else if (frame >= 31 && frame <= 35) {
+        // The platform backend may move the mouse to the real cursor: keep it on the row while clicking.
+        io.AddMousePosEvent(click.x, click.y);
+        if (frame == 32) io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
+        if (frame == 34) io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
+    } else if (frame >= 38 && frame <= 60) {
+        // The first row of the menu (Create Child), which opens at the click.
+        io.AddMousePosEvent(click.x + 60.0f, click.y + metrics().menuPadding + metrics().menuRow * 0.5f);
+        if (frame == 40)
+            check(GImGui->OpenPopupStack.Size == 2,
+                  std::format("menus: a right-click opens the context menu and hovering Create Child its submenu ({} open)",
+                              GImGui->OpenPopupStack.Size));
+        if (frame == 41) endCheck();
+    }
+}
+
+// --debug-filesystem (the Sandbox; it adds Source/): the panel lists project.ayana and Assets/ and hides .meta
+// sidecars. New C++ Behaviour brings the panel forward with Source/<Name>.cpp selected and visible (with --screenshot,
+// the revealed file).
+void EditorApp::debugFileSystem(u64 frame) {
+    FileSystemPanel* panel = nullptr;
+    for (auto& p : m_panels)
+        if (auto* f = dynamic_cast<FileSystemPanel*>(p.get())) panel = f;
+    if (frame == 5) check(panel != nullptr, "filesystem: the panel exists");
+    if (!panel) {
+        if (frame == 5) endCheck();
+        return;
+    }
+    const auto has = [panel](std::string_view rel) {
+        const auto& rows = panel->visibleRows();
+        return std::find(rows.begin(), rows.end(), rel) != rows.end();
+    };
+    const auto anyMeta = [panel] {
+        for (const std::string& r : panel->visibleRows())
+            if (r.size() > 5 && r.ends_with(".meta")) return true;
+        return false;
+    };
+    if (frame == 5) {
+        check(panel->open && has("project.ayana") && has("Assets"),
+              std::format("filesystem: lists project.ayana and Assets ({} rows)", panel->visibleRows().size()));
+        check(!anyMeta(), "filesystem: hides .meta files");
+        const std::string name = createCppBehaviour("Lantern");
+        check(name == "Lantern", "filesystem: New C++ Behaviour makes Source/" + name + ".cpp");
+    } else if (frame == 12) {
+        check(panel->selected() == "Source/Lantern.cpp" && has(panel->selected()) && has("Source/CMakeLists.txt") &&
+                  panel->tabSelected(),
+              std::format("filesystem: the new file is selected and shown, its folder open, the panel in front ('{}', "
+                          "shown {}, Source open {}, in front {})",
+                          panel->selected(), has(panel->selected()), has("Source/CMakeLists.txt"), panel->tabSelected()));
+    } else if (frame == 13) {
+        endCheck();
+    }
+}
+
+// --debug-assets (the Sandbox): the Assets panel's operations: New Folder, Rename, New Scene inside it, opening the
+// scene, and Reimport.
+void EditorApp::debugAssets(u64 frame) {
+    namespace fs = std::filesystem;
+    EditorContext::AssetOps& ops = m_ctx.assetOps;
+    auto exists = [this](const char* p) { return m_assets.find(p) != nullptr; };
+    switch (frame) {
+    case 10: {
+        const std::string error = ops.newFolder("");
+        check(error.empty() && exists("New Folder"), "assets: New Folder makes 'New Folder' ('" + error + "')");
+        break;
+    }
+    case 11: {
+        const std::string error = ops.rename("New Folder", "Tmp Folder");
+        check(error.empty() && exists("Tmp Folder") && !exists("New Folder"),
+              "assets: Rename makes it 'Tmp Folder' ('" + error + "')");
+        break;
+    }
+    case 12: {
+        const std::string error = ops.newScene("Tmp Folder");
+        check(error.empty() && exists("Tmp Folder/New Scene.scene"),
+              "assets: New Scene makes 'Tmp Folder/New Scene.scene' ('" + error + "')");
+        check(!m_commands.dirty(), "assets: file operations leave the open scene saved");
+        break;
+    }
+    case 13: m_ctx.openSceneAsset("Tmp Folder/New Scene.scene"); break;
+    case 14:
+        check(m_ctx.sceneFile == "New Scene.scene" && m_scene.size() == 2,
+              std::format("assets: it opens as a new scene's 2 objects ('{}', {})", m_ctx.sceneFile, m_scene.size()));
+        break;
+    case 15: ops.reimport({}); break;
+    case 16: {
+        std::error_code ec;
+        fs::remove_all(m_assets.absolutePath("Tmp Folder"), ec);
+        ops.refresh();
+        check(!exists("Tmp Folder"), "assets: a refresh sees the folder gone");
+        break;
+    }
+    case 17: endCheck(); break;
+    default: break;
+    }
+}
+
+} // namespace ayana::editor

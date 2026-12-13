@@ -31,11 +31,16 @@ std::optional<Project> openProject(const std::filesystem::path& dir) {
     project.root = root;
     project.name = root.filename().string();
     std::string line;
+    int lineNumber = 0, unreadable = 0, firstUnreadable = 0; // lines that aren't `key = value` (polish 6.1)
     while (std::getline(file, line)) {
+        ++lineNumber;
         line = trim(line);
         if (line.empty() || line[0] == '#') continue;
         const auto eq = line.find('=');
-        if (eq == std::string::npos) continue;
+        if (eq == std::string::npos) {
+            if (unreadable++ == 0) firstUnreadable = lineNumber;
+            continue;
+        }
         const std::string key = trim(line.substr(0, eq));
         const std::string value = trim(line.substr(eq + 1));
         if (key == "name") project.name = value;
@@ -65,6 +70,10 @@ std::optional<Project> openProject(const std::filesystem::path& dir) {
                 if (!trim(t).empty()) project.targets.push_back(trim(t));
         }
     }
+    if (unreadable > 0)
+        log::warn("project.ayana: {} line{} that aren't 'key = value' (the first is line {}); the project's other settings "
+                  "are used, and the rest keep their defaults",
+                  unreadable, unreadable == 1 ? "" : "s", firstUnreadable);
     if (!std::filesystem::is_directory(project.assetsDir(), ec)) {
         log::error("Project {} has no Assets folder", project.name);
         return std::nullopt;

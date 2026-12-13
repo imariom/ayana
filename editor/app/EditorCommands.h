@@ -135,8 +135,8 @@ public:
     usize undoCount() const { return m_undo.size(); }
     // Unsaved changes since the scene was loaded or saved.
     bool dirty() const { return m_dirty; }
-    void setClean() { m_dirty = false; }
-    void setDirty() { m_dirty = true; }
+    void setClean() { m_dirty = m_dirtyBefore = false; }
+    void setDirty() { m_dirty = m_dirtyBefore = true; }
     // An asset file moved: rewrite its path in the undo/redo history too.
     void renameAssetReferences(std::string_view from, std::string_view to);
 
@@ -186,6 +186,9 @@ private:
     unsigned m_previousActive = 0; // the ImGui item that was active last frame
     unsigned m_sessionWidget = 0; // the ImGui item held when the open edit began (a focus move ends the step)
     bool m_dirty = false;
+    // The scene's saved state before the edit in progress: a step that only changes files (New Folder, Rename,
+    // Project Settings) gives it back, because the scene itself didn't change.
+    bool m_dirtyBefore = false;
 };
 
 } // namespace ayana::editor

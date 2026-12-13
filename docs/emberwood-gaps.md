@@ -1,7 +1,9 @@
 # Emberwood: precondition audit and engine gaps
 
-> **Update (D-088):** G2 (CPU particles) is closed, and G1 is **partly** closed: 2D point lights and an ambient
-> color exist, shadow casting doesn't. G12's vignette and flash are still open (the engine gained bloom).
+> **Update (2026-12-13, polish milestone):** closed: G1 (2D lights, D-088; shadows, D-141), G2 (CPU particles,
+> D-088), G3 (game UI, far beyond this sketch: D-102 to D-128), G5 (overlap checks, D-130), G7 (`OnFixedUpdate`,
+> D-094) and G11 (garbage-free text, D-098). Still open: G4, G6, G8, G9, G10, G12 (the engine has bloom, not a
+> vignette or flash), G13 and G14.
 >
 > The basic version ([samples/emberwood.md](samples/emberwood.md), D-087) was built without closing any gap. The
 > gaps below remain for the full slice.
@@ -31,10 +33,10 @@ Also needed by the brief, beyond the list:
 
 | Need | Status | Gap |
 |---|---|---|
-| Fixed timestep for gameplay scripts | Missing: `OnUpdate(dt)` gets the frame time; only physics is fixed-step | G7 |
+| Fixed timestep for gameplay scripts | **Done** (D-094): `OnFixedUpdate(step)` / `on_fixed_update` | G7 |
 | Hit-stop (50 ms) | Missing: no time scale | G6 |
 | Tuning in data files read by C# | Missing: no API to read a project text asset (`Data/balance.json`) | G8 |
-| No GC allocations in `Update` | **Partial:** the generated C# allocates a `byte[]` per string argument (`Input.Pressed("space")`, `Scene.Find(...)`) | G11 |
+| No GC allocations in `Update` | **Done** (D-098): text arguments use a stack or pooled buffer; a test measures zero bytes per frame | G11 |
 | Vignette, screen flash | Missing: no 2D post pass | G12 |
 | Minimap generated at load from tile data | Missing: scripts can't create or update a texture | G14 |
 | Y-sort by base, canopy fade | Present through C#: `SpriteRenderer.order` (int, set from y by a YSort script) and `color.a` | none |

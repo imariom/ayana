@@ -4,7 +4,9 @@
 #include <ayana/scene/Shadows2D.h>
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 #include <vector>
 
 using namespace ayana;
@@ -168,4 +170,43 @@ TEST_CASE("shadows 2D: a light inside a caster lights around it; tile layers cas
     CHECK(back->points.size() == 3);
     CHECK(loaded->get<Light2D>(loaded->find(s.guid(lamp)))->shadows);
     CHECK(loaded->get<Tilemap>(loaded->find(s.guid(map)))->layers[0].castsShadows);
+}
+
+TEST_CASE("shadows 2D: a caster or light that isn't a finite number casts nothing (polish 6.1, S3)") {
+    // A damaged scene file can hold NaN or infinity; angles of NaN have no direction (undefined behaviour before).
+    const float nan = std::numeric_limits<float>::quiet_NaN(), inf = std::numeric_limits<float>::infinity();
+    ShadowCaster2D c;
+    c.useCollider = false;
+    c.shape = ShadowShape2D::Polygon;
+    c.points = {{2, -1}, {nan, -1}, {4, 1}};
+    CHECK(shadowOutline(c, nullptr, math::mat4::identity()).points.empty());
+    c.points = {{2, -1}, {4, -1}, {4, inf}};
+    CHECK(shadowOutline(c, nullptr, math::mat4::identity()).points.empty());
+
+    const std::vector<ShadowOutline> casters{box({2, -1}, {4, 1})};
+    for (const vec2 center : {vec2{nan, 0}, vec2{0, inf}}) {
+        const auto row = rowFor(center, 10.0f, casters);
+        CHECK(std::ranges::all_of(row, [](float v) { return v == 1.0f; }));
+    }
+    CHECK(std::ranges::all_of(rowFor({0, 0}, nan, casters), [](float v) { return v == 1.0f; }));
+}
+
+TEST_CASE("shadows 2D: a tile at the edge of the grid casts its own small box (polish 6.2, Linux UBSan)") {
+    // The far edge is the cell after the last one: x1 + 1 overflowed an int, wrapping to the other end of the
+    // grid, so the shadow box spanned every cell from INT_MIN to INT_MAX.
+    registerReflection();
+    Scene s;
+    const EntityId map = s.create("Map");
+    Tilemap tm;
+    TileLayer edge;
+    constexpr i32 last = std::numeric_limits<i32>::max();
+    edge.set(last, last, 0);
+    edge.castsShadows = true;
+    tm.layers = {edge};
+    s.set(map, tm);
+    const auto casters = gatherShadowCasters(s);
+    REQUIRE(casters.size() == 1);
+    CHECK(casters[0].min.x > 0.0f);
+    CHECK(casters[0].min.y > 0.0f);
+    CHECK(casters[0].max.x >= casters[0].min.x);
 }

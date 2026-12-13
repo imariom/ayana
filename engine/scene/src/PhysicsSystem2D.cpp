@@ -109,8 +109,12 @@ void PhysicsSystem2D::start(Scene& scene, const PhysicsSettings2D& settings) {
     stop(scene);
     m_settings = settings;
     m_world = std::make_unique<physics::World2D>(settings.gravity);
+    // Only what has physics, as syncActive() adds later ones: tracking every object made syncChanges() describe
+    // each plain sprite every frame (polish 6.5).
     for (const EntityId id : scene.all())
-        if (scene.isActiveInHierarchy(id)) addEntity(scene, id);
+        if ((scene.has<Collider2D>(id) || scene.has<RigidBody2D>(id) || scene.has<Tilemap>(id)) &&
+            scene.isActiveInHierarchy(id))
+            addEntity(scene, id);
     usize bodies = 0;
     for (const auto& [id, list] : m_bodies) bodies += list.size();
     log::info("Physics started: {} bodies", bodies);

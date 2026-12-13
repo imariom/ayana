@@ -220,34 +220,44 @@ void EditorApp::debugDebugger(u64 frame) {
     if (frame == 5) {
         m_ctx.waitForDebugger = true;
         play();
-        log::info("debugger: playing {} waiting {} instances {}", m_ctx.playing, m_ctx.waitingForDebugger, instances());
+        check(m_ctx.playing && m_ctx.waitingForDebugger && instances() == 0,
+              std::format("debugger: Play with Wait for Debugger holds the scripts (playing {}, waiting {}, {} running)",
+                          m_ctx.playing, m_ctx.waitingForDebugger, instances()));
     } else if (frame == 20) {
-        log::info("debugger: after 15 frames waiting {} instances {}", m_ctx.waitingForDebugger, instances());
+        check(m_ctx.waitingForDebugger && instances() == 0,
+              std::format("debugger: still held 15 frames later ({} running)", instances()));
         attachDebugger();
         std::ifstream in(m_project->root / ".vscode" / "launch.json");
         const std::string text((std::istreambuf_iterator<char>(in)), {});
-        log::info("debugger: launch.json has this process {} coreclr {}",
-                  text.find(std::format("\"processId\": {}", currentProcessId())) != std::string::npos,
-                  text.find("\"coreclr\"") != std::string::npos);
+        check(text.find(std::format("\"processId\": {}", currentProcessId())) != std::string::npos &&
+                  text.find("\"coreclr\"") != std::string::npos,
+              "debugger: Attach Debugger writes .vscode/launch.json for this process (coreclr)");
     } else if (frame == 22) {
-        // Assets > Open C# Project, with a harmless "editor" (true) so the run doesn't open an IDE.
+        // Assets > Open C# Project, with a harmless "editor" so the run doesn't open an IDE. Windows has no `true`:
+        // `start` would show a "Windows cannot find 'true'" box and wait for it; attrib only prints the attributes.
         const fs::path csproj = m_project->root / "Library" / "Game" / "Game.csproj";
         std::error_code ec;
         fs::remove(csproj, ec);
+#if defined(_WIN32)
+        m_prefs.scriptEditor = "attrib {file}";
+#else
         m_prefs.scriptEditor = "true {file}";
+#endif
         openCSharpProject();
-        log::info("debugger: Open C# Project wrote Game.csproj {} and the solution {}", fs::exists(csproj, ec),
-                  fs::exists(m_project->root / (m_project->root.filename().string() + ".sln"), ec));
+        check(fs::exists(csproj, ec) && fs::exists(m_project->root / (m_project->root.filename().string() + ".sln"), ec),
+              "debugger: Open C# Project writes Game.csproj and the solution");
         const std::string manifest = projectManifestJson();
-        log::info("debugger: project manifest on disk {} has Spinner {} and the engine {}",
-                  fs::exists(m_project->root / "Library" / "ayana-manifest.json", ec),
-                  manifest.find("\"class\": \"Spinner\"") != std::string::npos,
-                  manifest.find("\"functions\"") != std::string::npos);
+        check(fs::exists(m_project->root / "Library" / "ayana-manifest.json", ec) &&
+                  manifest.find("\"class\": \"Spinner\"") != std::string::npos &&
+                  manifest.find("\"functions\"") != std::string::npos,
+              "debugger: the project manifest is on disk with the project's Spinner and the engine's functions");
     } else if (frame == 25) {
         m_ctx.waitForDebugger = false; // what an attaching debugger does for the wait
     } else if (frame == 30) {
-        log::info("debugger: started waiting {} instances {}", m_ctx.waitingForDebugger, instances());
+        check(!m_ctx.waitingForDebugger && instances() == 1,
+              std::format("debugger: once a debugger attaches, the scripts start ({} running)", instances()));
         stop();
+        endCheck();
     }
 }
 
@@ -255,369 +265,88 @@ void EditorApp::debugDebugger(u64 frame) {
 
 #include "../panels/FileSystemPanel.h"
 
-namespace ayana::editor {
-
-// --debug-filesystem (on a project copy: it adds Source/): New C++ Behaviour brings the FileSystem panel forward
-// with Source/<Name>.cpp selected and visible; the filter finds it; project.ayana and Assets/ are listed; .meta
-// sidecars are hidden. The last frame shows the revealed file (for a screenshot).
-void EditorApp::debugFileSystem(u64 frame) {
-    FileSystemPanel* panel = nullptr;
-    for (auto& p : m_panels)
-        if (auto* f = dynamic_cast<FileSystemPanel*>(p.get())) panel = f;
-    if (!panel) return;
-    const auto has = [panel](std::string_view rel) {
-        const auto& rows = panel->visibleRows();
-        return std::find(rows.begin(), rows.end(), rel) != rows.end();
-    };
-    const auto anyMeta = [panel] {
-        for (const std::string& r : panel->visibleRows())
-            if (r.size() > 5 && r.ends_with(".meta")) return true;
-        return false;
-    };
-    if (frame == 5) {
-        log::info("filesystem: open {} rows {} project.ayana {} Assets {} .meta shown {}", panel->open,
-                  panel->visibleRows().size(), has("project.ayana"), has("Assets"), anyMeta());
-        const std::string name = createCppBehaviour("Lantern");
-        log::info("filesystem: created Source/{}.cpp", name);
-    } else if (frame == 12) {
-        log::info("filesystem: after New C++ Behaviour: selected '{}' visible {} Source expanded {} focused {}",
-                  panel->selected(), has(panel->selected()), has("Source/CMakeLists.txt"), panel->tabSelected());
-    }
-}
-
-} // namespace ayana::editor
-
-namespace ayana::editor {
-
-// --debug-menus: right-clicks the Hierarchy's first object (Level) and hovers its "Create Child" submenu, so a screenshot
-// shows a context menu (shortcuts, separators, disabled rows, a submenu row) and an open submenu (STYLE.md 7).
-void EditorApp::debugMenus(u64 frame) {
-    ImGuiIO& io = ImGui::GetIO();
-    static ImVec2 click;
-    if (frame == 30) {
-        ImGuiWindow* w = ImGui::FindWindowByName("###Hierarchy");
-        if (!w) return;
-        const ImRect r = w->ContentRegionRect;
-        // The second row: the first object (the first row is the scene itself, which has no context menu).
-        click = {r.Min.x + 90.0f, r.Min.y + metrics().fieldHeight + 16.0f + metrics().rowHeight};
-        io.AddMousePosEvent(click.x, click.y);
-    } else if (frame >= 31 && frame <= 35) {
-        // The platform backend may move the mouse to the real cursor: keep it on the row while clicking.
-        io.AddMousePosEvent(click.x, click.y);
-        if (frame == 32) io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
-        if (frame == 34) io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
-    } else if (frame >= 38 && frame <= 60) {
-        // The first row of the menu (Create Child), which opens at the click.
-        io.AddMousePosEvent(click.x + 60.0f, click.y + metrics().menuPadding + metrics().menuRow * 0.5f);
-        if (frame == 40) log::info("menus: popups open {}", GImGui->OpenPopupStack.Size);
-    } else if (frame == 99999) {
-        log::info("menus: popup open {}", ui::anyPopupOpen());
-    }
-}
-
-} // namespace ayana::editor
-
 #include "TabLayout.h"
-
-namespace ayana::editor {
-
-// --debug-tabs: clicks the × drawn on the inactive FileSystem tab (where DockChrome draws it, D-072) and checks
-// that ImGui's close button is really there: the panel closes. Then the first tab's left edge vs its panel's.
-void EditorApp::debugTabs(u64 frame) {
-    ImGuiIO& io = ImGui::GetIO();
-    static ImVec2 at;
-    const auto fileSystemOpen = [this] {
-        for (auto& p : m_panels)
-            if (std::string_view(p->id()) == "FileSystem") return p->open;
-        return false;
-    };
-    if (frame == 30) {
-        ImGuiWindow* w = ImGui::FindWindowByName("###FileSystem");
-        if (!w || !w->DockNode || !w->DockNode->TabBar) {
-            log::error("tabs: no docked FileSystem tab");
-            return;
-        }
-        ImGuiTabBar* bar = w->DockNode->TabBar;
-        for (const ImGuiTabItem& t : bar->Tabs)
-            if (t.Window == w) {
-                const float x1 = bar->BarRect.Min.x + t.Offset + t.Width;
-                at = {x1 - tabs::closeCenterFromRight(), (bar->BarRect.Min.y + bar->BarRect.Max.y) * 0.5f};
-            }
-        const float firstTab = bar->BarRect.Min.x + bar->Tabs[0].Offset;
-        log::info("tabs: FileSystem open {}, first tab {:.1f} pt from the panel's left edge", fileSystemOpen(),
-                  firstTab - w->DockNode->Pos.x);
-    } else if (frame >= 31 && frame <= 36) {
-        io.AddMousePosEvent(at.x, at.y);
-        if (frame == 33) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
-        if (frame == 34) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
-    } else if (frame == 40) {
-        log::info("tabs: after clicking its x, FileSystem open {}", fileSystemOpen());
-        // Then the splitter between the Hierarchy and its neighbour (D-073): hover it, then hold it.
-        ImGuiWindow* h = ImGui::FindWindowByName("###Hierarchy");
-        ImGuiDockNode* split = h && h->DockNode ? h->DockNode->ParentNode : nullptr;
-        if (!split) return;
-        const ImGuiDockNode* a = split->ChildNodes[0];
-        at = {a->Pos.x + a->Size.x + 3.0f, a->Pos.y + a->Size.y * 0.5f};
-    } else if (frame > 40 && frame <= 70) {
-        io.AddMousePosEvent(at.x, at.y);
-        ImGuiWindow* h = ImGui::FindWindowByName("###Hierarchy");
-        ImGuiDockNode* split = h && h->DockNode ? h->DockNode->ParentNode : nullptr;
-        if (frame == 55 && split && split->HostWindow) {
-            const int nodeId = static_cast<int>(split->ID);
-            const ImGuiID id = ImHashStr("##Splitter", 0, ImHashData(&nodeId, sizeof(nodeId), split->HostWindow->ID));
-            log::info("tabs: splitter hovered by ImGui {}, our id matches {}", GImGui->HoveredId != 0,
-                      GImGui->HoveredId == id);
-        }
-        if (frame == 60) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
-    }
-}
-
-} // namespace ayana::editor
-
-namespace ayana::editor {
-
-// --debug-inspector: the Player's Position fields behave like an editor's (D-084): a click types into X (digits
-// don't trigger shortcuts), Enter commits as one undo step, Tab moves to the next field, and dragging Y scrubs it.
-void EditorApp::debugInspector(u64 frame) {
-    static std::vector<std::pair<ImVec2, ImVec2>> rects;
-    static std::vector<std::pair<ImVec2, ImVec2>> fields;
-    static float startX = 0.0f, startY = 0.0f;
-    static scene::EntityId player = scene::kNoEntity;
-    ImGuiIO& io = ImGui::GetIO();
-    const auto position = [this] { return m_scene.transform(player).position; };
-    const auto center = [](const std::pair<ImVec2, ImVec2>& r) {
-        return ImVec2{(r.first.x + r.second.x) * 0.5f, (r.first.y + r.second.y) * 0.5f};
-    };
-    const auto click = [&](int field, int phase) {
-        const ImVec2 c = center(fields[static_cast<usize>(field)]);
-        io.AddMousePosEvent(c.x, c.y);
-        if (phase == 1) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
-        if (phase == 2) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
-    };
-    const auto key = [&](ImGuiKey k, int phase) { io.AddKeyEvent(k, phase == 1); };
-    if (frame == 8) {
-        for (const scene::EntityId e : m_scene.all())
-            if (m_scene.name(e) == "Player") player = e;
-        if (player == scene::kNoEntity) return;
-        m_ctx.selectOnly(player);
-        ui::collectDragFieldRects(&rects);
-    }
-    if (player == scene::kNoEntity) return;
-    if (frame == 20) rects.clear(); // the next frame's fields only
-    if (frame == 22) {
-        fields = rects;
-        ui::collectDragFieldRects(nullptr);
-        startX = position().x;
-        startY = position().y;
-        log::info("inspector: {} number fields, Position X {:.2f} Y {:.2f}", fields.size(), startX, startY);
-    }
-    if (fields.size() < 3) return;
-    // One click on X: it types, no double click needed.
-    if (frame == 24) click(0, 0);
-    if (frame == 25) click(0, 1);
-    if (frame == 27) click(0, 2);
-    if (frame == 30) log::info("inspector: after one click, typing {}", io.WantTextInput);
-    if (frame == 31)
-        for (const char ch : std::string("12.5")) io.AddInputCharacter(static_cast<unsigned>(ch));
-    if (frame == 34) key(ImGuiKey_Tab, 1);
-    if (frame == 35) key(ImGuiKey_Tab, 0);
-    if (frame == 39) log::info("inspector: X typed {:.2f}, after Tab typing {}, 2D view {}", position().x, io.WantTextInput, m_ctx.is2D());
-    if (frame == 40)
-        for (const char ch : std::string("3.25")) io.AddInputCharacter(static_cast<unsigned>(ch));
-    if (frame == 43) key(ImGuiKey_Enter, 1);
-    if (frame == 44) key(ImGuiKey_Enter, 0);
-    if (frame == 50) log::info("inspector: Y typed {:.2f} (Enter), typing {}", position().y, io.WantTextInput);
-    // Undo restores one edit at a time.
-    if (frame == 52) m_commands.undo();
-    if (frame == 54) {
-        for (const scene::EntityId e : m_scene.all())
-            if (m_scene.name(e) == "Player") player = e;
-        log::info("inspector: one undo -> X {:.2f} Y {:.2f} (Y back, X kept), selection kept {}", position().x,
-                  position().y, m_ctx.selected == player);
-    }
-    // Dragging Y changes it without entering text.
-    if (frame == 56) click(1, 0);
-    if (frame == 57) click(1, 1);
-    if (frame >= 58 && frame <= 66) {
-        const ImVec2 c = center(fields[1]);
-        io.AddMousePosEvent(c.x + static_cast<float>(frame - 57) * 8.0f, c.y);
-    }
-    if (frame == 68) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
-    if (frame == 72) log::info("inspector: dragged Y {:.2f} (was {:.2f}), typing {}", position().y, startY, io.WantTextInput);
-}
-
-} // namespace ayana::editor
-
-namespace ayana::editor {
-
-// --debug-lighting (D-088; use --frames 90, with --screenshot to see the view): a lamp with a Light 2D and a
-// particle emitter, at night. The emitter previews outside Play without making undo steps, the Lit toggle
-// switches the view's lighting, and undo removes what was added.
-void EditorApp::debugLighting(u64 frame) {
-    static scene::EntityId lamp = scene::kNoEntity;
-    static usize before = 0;
-    const auto find = [this](std::string_view name) {
-        for (const scene::EntityId e : m_scene.all())
-            if (m_scene.name(e) == name) return e;
-        return scene::kNoEntity;
-    };
-    const auto particles = [this, &find] {
-        const scene::ParticleEmitter2D* e = m_scene.get<scene::ParticleEmitter2D>(find("Lamp"));
-        return e ? e->state.particles.size() : usize{0};
-    };
-    if (frame == 10) {
-        before = m_commands.undoCount();
-        m_commands.beginStep("Add Lamp");
-        lamp = m_commands.create(EditorCommands::Create::Empty);
-        m_commands.rename(lamp, "Lamp");
-        const scene::EntityId player = find("Player");
-        const math::vec3 at = player != scene::kNoEntity ? m_scene.transform(player).position : math::vec3{};
-        m_scene.transform(lamp).position = {at.x + 2.0f, at.y + 1.0f, 0.0f};
-        scene::Light2D light;
-        light.radius = 5.0f;
-        light.intensity = 1.6f;
-        light.shadows = true; // D-141: the crates cast shadows
-        m_scene.set(lamp, light);
-        for (const scene::EntityId e : m_scene.all())
-            if (m_scene.name(e).starts_with("Crate")) m_scene.set<scene::ShadowCaster2D>(e, {});
-        scene::ParticleEmitter2D flame;
-        flame.rate = 40.0f;
-        flame.spawnArea = {0.3f, 0.1f};
-        flame.speed = {0.6f, 1.4f};
-        flame.startColor = {1.0f, 0.8f, 0.3f, 1.0f};
-        flame.endColor = {1.0f, 0.2f, 0.05f, 0.0f};
-        flame.startSize = 0.25f;
-        flame.blend = render::SpriteBlend::Additive;
-        flame.brightness = 2.0f;
-        flame.order = 5000;
-        m_scene.set(lamp, flame);
-        for (const scene::EntityId e : m_scene.all())
-            if (auto* cam = m_scene.get<scene::CameraComponent>(e)) {
-                cam->ambientColor = {0.42f, 0.42f, 0.62f};
-                cam->bloomStrength = 0.8f;
-            }
-        m_commands.markEdit("Add Lamp");
-        m_commands.endStep();
-        m_ctx.selectOnly(lamp);
-        m_camera2D.position = {at.x + 2.0f, at.y + 1.0f};
-    }
-    if (frame == 20) log::info("lighting: {} undo step(s) added, particles {}", m_commands.undoCount() - before, particles());
-    if (frame == 60)
-        log::info("lighting: after 40 more frames of preview, {} step(s) added, particles {}, lights {}, lit {}",
-                  m_commands.undoCount() - before, particles(), m_world.lights2D.size(), m_world.lit2D());
-    if (frame == 62) m_ctx.sceneLighting2D = false;
-    if (frame == 64) log::info("lighting: Unlit -> lit {}", m_world.lit2D());
-    if (frame == 65) m_ctx.sceneLighting2D = true;
-    if (frame == 67) log::info("lighting: Lit -> lit {}", m_world.lit2D());
-    if (frame == 70) m_commands.undo();
-    if (frame == 73)
-        log::info("lighting: undo -> lamp gone {}, lights {}, lit {}", find("Lamp") == scene::kNoEntity,
-                  m_world.lights2D.size(), m_world.lit2D());
-    if (frame == 75) m_commands.redo();
-    if (frame == 80) m_ctx.selectOnly(find("Lamp")); // selected for the screenshot
-    if (frame == 85)
-        log::info("lighting: redo -> lights {}, particles {}, shadow rows {}", m_world.lights2D.size(), particles(),
-                  m_world.shadowMap2D.size() / render::kShadowDirections);
-}
-
-} // namespace ayana::editor
 
 #include "../panels/AssistPanel.h"
 
 namespace ayana::editor {
 
-// --debug-effects (D-139; --frames 140, with --screenshot to see the card and the chip): Create > Effects makes a
-// Fire, one undo step; Start From turns it into an Explosion, one more; Pause holds the preview and makes no undo
-// step; Restart replays the burst; undo and redo restore it.
-void EditorApp::debugEffects(u64 frame) {
-    static scene::EntityId fx = scene::kNoEntity;
-    static usize before = 0;
-    const auto emitter = [this] { return m_scene.exists(fx) ? m_scene.get<scene::ParticleEmitter2D>(fx) : nullptr; };
-    const auto count = [&] { return emitter() ? emitter()->state.particles.size() : usize{0}; };
-    static usize held = 0;
-    if (frame == 10) {
-        before = m_commands.undoCount();
-        fx = m_commands.createEffect(ParticlePreset::Fire);
-        const scene::EntityId player = [this] {
-            for (const scene::EntityId e : m_scene.all())
-                if (m_scene.name(e) == "Player") return e;
-            return scene::kNoEntity;
-        }();
-        const math::vec3 at = player != scene::kNoEntity ? m_scene.transform(player).position : math::vec3{};
-        m_scene.transform(fx).position = {at.x + 2.0f, at.y + 0.5f, 0.0f};
-        m_camera2D.position = {at.x + 2.0f, at.y + 1.0f};
-        showPanel("Inspector");
-    }
-    if (frame == 40)
-        log::info("effects: created '{}', {} undo step(s) '{}', particles {}", m_scene.name(fx),
-                  m_commands.undoCount() - before, m_commands.undoName(m_commands.undoCount() - 1), count());
-    if (frame == 42) m_commands.applyEffectPreset(fx, ParticlePreset::Explosion);
-    if (frame == 44)
-        log::info("effects: Start From -> '{}', loop {}, burst {}, particles {}",
-                  m_commands.undoName(m_commands.undoCount() - 1), emitter() && emitter()->loop,
-                  emitter() ? emitter()->burst : 0, count());
-    if (frame == 46) {
-        m_ctx.particlesPaused = true;
-        held = count();
-    }
-    if (frame == 70)
-        log::info("effects: paused -> particles {} (held {}), {} undo step(s) in all", count(), held == count(),
-                  m_commands.undoCount() - before);
-    if (frame == 72) m_ctx.particlesPaused = false;
-    if (frame == 110) log::info("effects: playing again -> particles {} (fading)", count());
-    if (frame == 112) m_scene.restartParticles(fx);
-    if (frame == 113) log::info("effects: Restart -> particles {}", count());
-    if (frame == 114) m_commands.undo();
-    if (frame == 116) log::info("effects: undo -> loop {} (Fire again)", emitter() && emitter()->loop);
-    if (frame == 118) m_commands.undo();
-    if (frame == 120) log::info("effects: undo -> gone {}", !m_scene.exists(fx) || !emitter());
-    if (frame == 122) m_commands.redo();
-    if (frame == 124) {
-        for (const scene::EntityId e : m_scene.all())
-            if (m_scene.name(e) == "Fire") fx = e;
-        m_ctx.selectOnly(fx); // for the screenshot: the card, the chip and the gizmo
-        log::info("effects: redo -> Fire back {}", emitter() != nullptr);
-    }
-}
-
 // --debug-assist (D-091; --frames 200, with --screenshot to see the panel): the mock Assist panel answers two
 // requests, a proposal is accepted and another rejected, and the project is exactly as it was. Also creates a
 // Light 2D and a Particle Emitter 2D from the Create menu's commands, each one undo step.
 void EditorApp::debugAssist(u64 frame) {
+    // Assist "thinks" for a set time, not a set number of frames: each answer is waited for (up to 1200 frames), and
+    // the steps after it count from when it came.
     static usize entities = 0, steps = 0;
+    static int stage = 0;
+    static u64 at = 0;
     const auto unchanged = [this] {
         return m_scene.size() == entities && m_commands.undoCount() == steps && !m_commands.dirty();
+    };
+    const auto answered = [this](usize messages) {
+        return !m_assistPanel->thinking() && m_assistPanel->messageCount() >= messages;
+    };
+    const auto gaveUp = [&](const char* what) {
+        if (frame < at + 1200) return false;
+        check(false, std::format("assist: {} (no answer after 1200 frames, {} messages)", what,
+                                 m_assistPanel->messageCount()));
+        endCheck();
+        stage = 9;
+        return true;
     };
     if (frame == 10) {
         entities = m_scene.size();
         steps = m_commands.undoCount();
         showPanel("Assist");
     }
-    if (frame == 20) m_assistPanel->submit(assist::kExamplePrompts[0]);
-    if (frame == 100) {
-        log::info("assist: {} message(s), proposal {}", m_assistPanel->messageCount(), m_assistPanel->hasProposal(1));
+    if (frame == 20) {
+        m_assistPanel->submit(assist::kExamplePrompts[0]);
+        stage = 1;
+        at = frame;
+    }
+    if (stage == 1 && answered(2)) {
+        check(m_assistPanel->messageCount() == 2 && m_assistPanel->hasProposal(1),
+              std::format("assist: a request gets an answer with a proposal ({} messages)", m_assistPanel->messageCount()));
         m_assistPanel->decide(1, true);
+        stage = 2;
+        at = frame;
+    } else if (stage == 1 && gaveUp("a request gets an answer with a proposal")) {
+        return;
     }
-    if (frame == 105) log::info("assist: after Accept the project is unchanged {}", unchanged());
-    if (frame == 110) m_assistPanel->submit(assist::kExamplePrompts[1]);
-    if (frame == 190) {
+    if (stage == 2 && frame == at + 5) check(unchanged(), "assist: accepting the mock proposal leaves the project as it was");
+    if (stage == 2 && frame == at + 10) {
+        m_assistPanel->submit(assist::kExamplePrompts[1]);
+        stage = 3;
+        at = frame;
+    }
+    if (stage == 3 && answered(4)) {
         m_assistPanel->decide(3, false);
-        log::info("assist: {} message(s), after Reject the project is unchanged {}", m_assistPanel->messageCount(),
-                  unchanged());
+        check(m_assistPanel->messageCount() == 4 && unchanged(),
+              std::format("assist: a second request, rejected, leaves it as it was too ({} messages)",
+                          m_assistPanel->messageCount()));
+        stage = 4;
+        at = frame;
+    } else if (stage == 3 && gaveUp("a second request gets an answer")) {
+        return;
     }
-    if (frame == 192) {
+    if (stage != 4) return;
+    if (frame == at + 2) {
         const scene::EntityId light = m_commands.create(EditorCommands::Create::Light2D);
-        log::info("create: '{}' has Light 2D {}", m_scene.name(light), m_scene.has<scene::Light2D>(light));
+        check(m_scene.name(light) == "Light 2D" && m_scene.has<scene::Light2D>(light), "assist: Create > Light 2D makes one");
     }
-    if (frame == 194) {
+    if (frame == at + 4) {
         const scene::EntityId particles = m_commands.create(EditorCommands::Create::ParticleEmitter);
-        log::info("create: '{}' has Particle Emitter 2D {}", m_scene.name(particles),
-                  m_scene.has<scene::ParticleEmitter2D>(particles));
+        check(m_scene.name(particles) == "Particles" && m_scene.has<scene::ParticleEmitter2D>(particles),
+              "assist: Create > Particle Emitter makes one");
     }
-    if (frame == 195) log::info("create: {} undo step(s) for the two", m_commands.undoCount() - steps);
-    if (frame == 196) m_commands.undo();
-    if (frame == 197) m_commands.undo();
-    if (frame == 199) log::info("create: after two undos, objects as before {}", m_scene.size() == entities);
+    if (frame == at + 5)
+        check(m_commands.undoCount() - steps == 2, std::format("assist: one undo step each ({})", m_commands.undoCount() - steps));
+    if (frame == at + 6) m_commands.undo();
+    if (frame == at + 7) m_commands.undo();
+    if (frame == at + 9) {
+        check(m_scene.size() == entities, "assist: two undos remove them");
+        endCheck();
+    }
 }
 
 } // namespace ayana::editor
@@ -710,10 +439,13 @@ void EditorApp::debugScriptCards(u64 frame) {
             }
         return out;
     };
-    const auto report = [&](const char* what) {
-        log::info("script-cards: {}: Player [{}], Coin (1) [{}], undo step '{}'", what, list(find("Player")),
-                  list(find("Coin (1)")),
-                  m_commands.undoCount() > undoStart ? m_commands.undoName(m_commands.undoCount() - 1) : "-");
+    // Both objects' script lists after a step, and the step's name in the history.
+    const auto report = [&](const char* what, std::string_view scripts, std::string_view step) {
+        const std::string p = list(find("Player")), c = list(find("Coin (1)"));
+        const std::string last = m_commands.undoCount() > undoStart ? m_commands.undoName(m_commands.undoCount() - 1) : "-";
+        check(p == scripts && c == scripts && last == step,
+              std::format("script-cards: {} -> [{}] on both, step '{}' (Player [{}], Coin (1) [{}], '{}')", what, scripts,
+                          step, p, c, last));
     };
     // The middle of the `nth` item called `name` last frame.
     const auto at = [&](std::string_view name, usize nth = 0) -> std::optional<ImVec2> {
@@ -750,12 +482,22 @@ void EditorApp::debugScriptCards(u64 frame) {
         move();
         io.AddMouseButtonEvent(ImGuiMouseButton_Left, down);
     };
-    // A click that starts at `frame == start`: aim, wait a frame, press, release.
+    // A click from `frame == start`: aim as soon as the target is on screen (a menu can take a frame or two more to open
+    // on a loaded machine), wait a frame, press, release. Up to 8 frames late, so it ends before the next step.
+    static u64 aimedAt = 0;
     const auto click = [&](u64 start, const auto& where, const char* what) {
-        if (frame == start) aim(where(), what);
-        if (frame == start || frame == start + 1) move();
-        if (frame == start + 2) press(true);
-        if (frame == start + 4) press(false);
+        if (frame >= start && frame <= start + 8 && aimedAt < start) {
+            if (const std::optional<ImVec2> p = where()) {
+                target = p;
+                aimedAt = frame;
+            } else if (frame == start + 8) {
+                aim(std::nullopt, what);
+            }
+        }
+        if (aimedAt < start) return;
+        if (frame == aimedAt || frame == aimedAt + 1) move();
+        if (frame == aimedAt + 2) press(true);
+        if (frame == aimedAt + 4) press(false);
     };
 
     ui::collectDebugRects(&rects);
@@ -767,7 +509,11 @@ void EditorApp::debugScriptCards(u64 frame) {
     if (frame == 8) {
         player = find("Player");
         coin = find("Coin (1)");
-        if (player == scene::kNoEntity || coin == scene::kNoEntity) return;
+        check(player != scene::kNoEntity && coin != scene::kNoEntity, "script-cards: the Sandbox has a Player and Coin (1)");
+        if (player == scene::kNoEntity || coin == scene::kNoEntity) {
+            endCheck();
+            return;
+        }
         m_scene.remove<scene::Scripts>(coin);
         scene::addScript(m_scene, coin, scene::ScriptLanguage::Lua, "Scripts/player.lua");
         // The same two scripts on both, with ids of their own on each: they are matched by script.
@@ -779,7 +525,7 @@ void EditorApp::debugScriptCards(u64 frame) {
     }
     if (frame == 30) {
         undoStart = m_commands.undoCount();
-        report("start");
+        report("start", "player hud coin", "-");
     }
     // Drag the third card's title onto the first.
     if (frame == 32) aim(at("card.2"), "third card");
@@ -794,21 +540,21 @@ void EditorApp::debugScriptCards(u64 frame) {
         move();
     }
     if (frame == 46) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
-    if (frame == 56) report("dragged the third card to the top");
+    if (frame == 56) report("dragging the third card to the top", "coin player hud", "Move Script coin.lua");
     // The first card's menu: Move Down.
     click(60, [&] { return more(0); }, "first card's menu button");
     click(74, [&] { return at("menu.Move Down"); }, "Move Down");
-    if (frame == 90) report("Move Down on the first card");
+    if (frame == 90) report("Move Down on the first card", "player coin hud", "Move Script coin.lua");
     // The second card's checkbox.
     click(94, [&] { return checkbox(1); }, "second card's checkbox");
-    if (frame == 110) report("clicked the second card's checkbox");
+    if (frame == 110) report("the second card's checkbox", "player coin(off) hud", "Disable Script coin.lua");
     // The third card's menu: Remove Script; then undo.
     click(114, [&] { return more(2); }, "third card's menu button");
     click(128, [&] { return at("menu.Remove Script"); }, "Remove Script");
-    if (frame == 144) report("removed the third card");
+    if (frame == 144) report("Remove Script on the third card", "player coin(off)", "Remove Script hud.lua");
     if (frame == 148) m_commands.undo();
     if (frame == 156) {
-        report("one undo");
+        report("one undo", "player coin(off) hud", "Disable Script coin.lua");
         m_ctx.setSelection({find("Coin (1)"), find("Player")}, find("Player"));
     }
     // Add Component > Lua Script > goal.lua. The button moves as the Inspector scrolls: go there first.
@@ -819,7 +565,7 @@ void EditorApp::debugScriptCards(u64 frame) {
     if (frame == 192) aim(at("add.Lua Script"), "Lua Script submenu");
     if (frame >= 192 && frame <= 196) move();
     click(210, [&] { return at("add.Scripts/goal.lua"); }, "goal.lua");
-    if (frame == 228) report("added goal.lua from Add Component");
+    if (frame == 228) report("Add Component > goal.lua", "player coin(off) hud goal", "Add Script goal.lua");
     // A component's header checkbox is a step of its own too: switch the Player's first component off and undo.
     const auto sprite = [&] {
         const scene::SpriteRenderer* s = m_scene.get<scene::SpriteRenderer>(find("Player"));
@@ -829,11 +575,13 @@ void EditorApp::debugScriptCards(u64 frame) {
         for (ImGuiWindow* w : GImGui->Windows)
             if (std::strstr(w->Name, "###Inspector")) ImGui::SetScrollY(w, 0.0f);
     click(254, [&] { return at("header.check", 0); }, "the Sprite Renderer's checkbox"); // Transform has none
-    if (frame == 270) log::info("script-cards: Sprite Renderer enabled {}, undo step '{}'", sprite(),
-                  m_commands.undoName(m_commands.undoCount() - 1));
+    if (frame == 270)
+        check(!sprite() && m_commands.undoName(m_commands.undoCount() - 1) == "Edit 2 objects",
+              "script-cards: a component's checkbox switches it off on both, one step ('" +
+                  m_commands.undoName(m_commands.undoCount() - 1) + "')");
     if (frame == 272) m_commands.undo();
-    if (frame == 280) log::info("script-cards: Sprite Renderer enabled {}, undo step '{}'", sprite(),
-                  m_commands.undoName(m_commands.undoCount() - 1));
+    if (frame == 280) check(sprite(), "script-cards: undo switches it back on");
+    if (frame == 281) endCheck();
     // Scrolled down again, for the screenshot.
     if (frame > 282 && frame < 320)
         for (ImGuiWindow* w : GImGui->Windows)
@@ -870,28 +618,34 @@ void EditorApp::debugFonts(u64 frame) {
         openPicker();
     }
     if (frame == 14) {
-        log::info("fonts: project tab: {} famil{}", m_fontPicker.familyCount(), m_fontPicker.familyCount() == 1 ? "y" : "ies");
+        check(m_fontPicker.familyCount() == 1,
+              std::format("fonts: the Project tab lists the project's one font family ({})", m_fontPicker.familyCount()));
         m_fontPicker.tab = FontPicker::kSystem;
     }
     static u64 scanned = 0;
     if (frame > 14 && !scanned && m_fontPicker.systemScanned()) {
         scanned = frame;
-        log::info("fonts: system tab: {} families; JetBrains Mono found {}", m_fontPicker.familyCount(),
-                  m_fontPicker.select("JetBrains Mono", "Regular"));
-        log::info("fonts: without confirming: '{}'", m_fontPicker.commit(m_ctx));
+        check(m_fontPicker.familyCount() >= 2 && m_fontPicker.select("JetBrains Mono", "Regular"),
+              std::format("fonts: the System tab lists the installed families, JetBrains Mono among them ({})",
+                          m_fontPicker.familyCount()));
+        const std::string unconfirmed = m_fontPicker.commit(m_ctx);
+        check(unconfirmed.find("right to include") != std::string::npos && !fs::exists(copied),
+              "fonts: a system font needs the licence confirmation first ('" + unconfirmed + "')");
         m_fontPicker.confirmed = true;
         const std::string error = m_fontPicker.commit(m_ctx);
-        log::info("fonts: confirmed: '{}' -> copied {}, text font '{}', picker open {}", error, fs::exists(copied), font(),
-                  m_fontPicker.isOpen());
+        check(error.empty() && fs::exists(copied) && font() == "Fonts/JetBrainsMono-Regular.ttf" && !m_fontPicker.isOpen(),
+              std::format("fonts: confirmed, it is copied into Assets/Fonts and set on the text ('{}', '{}')", error, font()));
     }
     if (scanned && frame == scanned + 6) {
         m_commands.undo();
-        log::info("fonts: undo '{}' -> copied {}, text font '{}'", m_commands.redoName(0), fs::exists(copied), font());
+        check(m_commands.redoName(0) == "Add Font JetBrains Mono" && !fs::exists(copied) && font().empty(),
+              std::format("fonts: undo '{}' removes the copy and the text's font ('{}')", m_commands.redoName(0), font()));
         // Left open on the System tab for the screenshot.
         openPicker();
         m_fontPicker.tab = FontPicker::kSystem;
     }
     if (scanned && frame == scanned + 8) m_fontPicker.select("Space Grotesk");
+    if (scanned && frame == scanned + 9) endCheck();
 }
 
 } // namespace ayana::editor
@@ -910,6 +664,11 @@ void EditorApp::debugUiDesigner(u64 frame) {
         return r ? std::format("position ({:.0f}, {:.0f}) size ({:.0f}, {:.0f})", r->position.x, r->position.y, r->size.x, r->size.y)
                  : std::string("(gone)");
     };
+    const auto is = [this](float x, float y, float w, float h) {
+        const scene::UiRect* r = m_scene.get<scene::UiRect>(panel);
+        return r && r->position.x == x && r->position.y == y && r->size.x == w && r->size.y == h;
+    };
+    const auto lastStep = [this] { return m_commands.undoCount() ? m_commands.undoName(m_commands.undoCount() - 1) : ""; };
     const auto at = [&](math::vec2 canvasPoint) { return m_uiDesigner->toScreen(canvasPoint); };
     const auto drag = [&](u64 start, ImVec2 a, ImVec2 b) {
         if (frame == start) io.AddMousePosEvent(a.x, a.y);
@@ -923,8 +682,9 @@ void EditorApp::debugUiDesigner(u64 frame) {
     if (frame == 6) {
         for (const scene::EntityId e : m_scene.all())
             if (m_scene.name(e) == "Panel") panel = e;
+        check(panel != scene::kNoEntity, "ui-designer: the scene has the UI overlay's 'Panel'");
         if (panel == scene::kNoEntity) {
-            log::error("ui-designer: no 'Panel' in the scene");
+            endCheck();
             return;
         }
         m_ctx.selectOnly(panel);
@@ -933,7 +693,7 @@ void EditorApp::debugUiDesigner(u64 frame) {
     }
     if (panel == scene::kNoEntity) return;
     if (frame == 20) {
-        log::info("ui-designer: start: {}", rect());
+        check(is(40, 40, 620, 220), "ui-designer: the Panel starts at (40, 40), 620 x 220 (" + rect() + ")");
         const scene::UiRect& r = *m_scene.get<scene::UiRect>(panel);
         // In the band along its top, a quarter across: the Title text covers the middle (a click picks the
         // topmost element), and the corners and edge midpoints are resize handles.
@@ -942,20 +702,26 @@ void EditorApp::debugUiDesigner(u64 frame) {
     }
     drag(22, from, to);
     if (frame == 42) {
-        log::info("ui-designer: dragged (snap 8): {}, undo step '{}'", rect(), m_commands.undoName(m_commands.undoCount() - 1));
+        check(is(144, 96, 620, 220) && lastStep() == "Move UI Element",
+              "ui-designer: dragging it by (103, 58) moves it, snapped to 8, as one step (" + rect() + ", '" + lastStep() +
+                  "')");
         const scene::UiRect& r = *m_scene.get<scene::UiRect>(panel);
         from = at({r.rect.x + r.rect.z, r.rect.y + r.rect.w});
         to = at({r.rect.x + r.rect.z + 50.0f, r.rect.y + r.rect.w + 30.0f});
     }
     drag(44, from, to);
-    if (frame == 64) log::info("ui-designer: resized from the corner: {}, undo step '{}'", rect(), m_commands.undoName(m_commands.undoCount() - 1));
+    if (frame == 64)
+        check(is(144, 96, 672, 248) && lastStep() == "Resize UI Element",
+              "ui-designer: dragging its corner resizes it, the other corner staying (" + rect() + ", '" + lastStep() + "')");
     if (frame == 66) m_commands.undo();
     if (frame == 68) m_commands.undo();
-    if (frame == 72) log::info("ui-designer: two undos: {}", rect());
+    if (frame == 72) check(is(40, 40, 620, 220), "ui-designer: two undos put it back (" + rect() + ")");
     if (frame == 74) io.AddMousePosEvent(at({1200, 900}).x, at({1200, 900}).y); // over the canvas, off the panel
     if (frame == 80) io.AddKeyEvent(ImGuiKey_RightArrow, true);
     if (frame == 81) io.AddKeyEvent(ImGuiKey_RightArrow, false);
-    if (frame == 86) log::info("ui-designer: the right arrow: {}, selected '{}'", rect(), m_scene.name(m_ctx.selected));
+    if (frame == 86)
+        check(is(41, 40, 620, 220) && m_ctx.selected == panel,
+              "ui-designer: the right arrow nudges the selection one unit (" + rect() + ")");
     // 3.9 (D-109): a toggle, a slider and a progress bar from Create, placed below the panel.
     if (frame == 90) {
         const scene::EntityId canvas = scene::canvasOf(m_scene, panel);
@@ -966,13 +732,14 @@ void EditorApp::debugUiDesigner(u64 frame) {
             if (scene::UiRect* r = m_scene.get<scene::UiRect>(e)) r->position = {-500.0f + 480.0f * static_cast<float>(i), 300.0f};
             if (scene::UiSlider* sl = m_scene.get<scene::UiSlider>(e)) sl->value = 0.3f;
             if (scene::UiProgressBar* b = m_scene.get<scene::UiProgressBar>(e)) b->value = 0.7f;
-            log::info("ui-designer: created '{}'", m_scene.name(e));
+            const char* names[] = {"Toggle", "Slider", "Progress Bar"};
+            check(m_scene.name(e) == names[i], "ui-designer: Create makes a " + std::string(names[i]));
         }
         // A scroll view, scrolled partway: its items are clipped at its edges (D-110).
         const scene::EntityId sv = m_commands.create(C::UiScrollView, canvas);
         if (scene::UiRect* r = m_scene.get<scene::UiRect>(sv)) r->position = {560.0f, -60.0f};
         if (scene::UiScrollView* v = m_scene.get<scene::UiScrollView>(sv)) v->scroll.y = 100.0f;
-        log::info("ui-designer: created '{}'", m_scene.name(sv));
+        check(m_scene.name(sv) == "Scroll View", "ui-designer: Create makes a Scroll View");
         // Two text inputs (D-111): one showing its placeholder, one with text, a selection and the caret.
         for (int i = 0; i < 2; ++i) {
             const scene::EntityId field = m_commands.create(C::UiTextInput, canvas);
@@ -988,13 +755,15 @@ void EditorApp::debugUiDesigner(u64 frame) {
                 for (const scene::EntityId k : m_scene.children(field))
                     if (scene::UiText* t = m_scene.get<scene::UiText>(k)) t->verticalAlign = render::TextVAlign::Top;
             }
-            log::info("ui-designer: created '{}'", m_scene.name(field));
+            check(m_scene.name(field) == (i == 0 ? "Text Input" : "Text Input (1)"),
+                  "ui-designer: Create makes a text input ('" + m_scene.name(field) + "')");
         }
     }
     if (frame == 100)
         for (const scene::EntityId e : m_scene.all())
             if (const scene::UiScrollView* v = m_scene.get<scene::UiScrollView>(e))
-                log::info("ui-designer: '{}' scrolls up to {:.0f}", m_scene.name(e), v->maxScroll.y);
+                check(v->maxScroll.y > 0.0f, std::format("ui-designer: '{}' has more content than room: it scrolls ({:.0f})",
+                                                          m_scene.name(e), v->maxScroll.y));
     // 3.13: an element dropped at a point (what the Add Element panel's drag does), then Preview.
     static scene::EntityId toggle = scene::kNoEntity, play = scene::kNoEntity;
     const auto centre = [&](scene::EntityId e) {
@@ -1013,8 +782,9 @@ void EditorApp::debugUiDesigner(u64 frame) {
     if (frame == 105) m_uiDesigner->stateShown = -1;
     if (frame == 104 && m_scene.exists(m_ctx.selected)) { // laid out since
         const math::vec4 r = m_scene.get<scene::UiRect>(m_ctx.selected)->rect;
-        log::info("ui-designer: dropped '{}' centred at ({:.0f}, {:.0f})", m_scene.name(m_ctx.selected), r.x + r.z * 0.5f,
-                  r.y + r.w * 0.5f);
+        check(m_scene.name(m_ctx.selected) == "Button" && r.x + r.z * 0.5f == 960.0f && r.y + r.w * 0.5f == 160.0f,
+              std::format("ui-designer: an element dropped at a point is centred there ('{}' at ({:.0f}, {:.0f}))",
+                          m_scene.name(m_ctx.selected), r.x + r.z * 0.5f, r.y + r.w * 0.5f));
     }
     if (frame == 106) m_uiDesigner->setPreview(m_ctx, true);
     const auto click = [&](u64 start, scene::EntityId e) {
@@ -1024,15 +794,20 @@ void EditorApp::debugUiDesigner(u64 frame) {
         if (frame == start + 4) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
     };
     click(110, play);
-    if (frame == 118) log::info("ui-designer: preview: {}", m_uiDesigner->previewMessage());
+    if (frame == 118)
+        check(m_uiDesigner->previewMessage().find("On Click calls Play Button.count") != std::string::npos,
+              "ui-designer: in Preview, clicking a button says what its On Click calls ('" + m_uiDesigner->previewMessage() +
+                  "')");
     click(120, toggle);
     if (frame == 128 && toggle != scene::kNoEntity)
-        log::info("ui-designer: preview: {}; the toggle is {}", m_uiDesigner->previewMessage(),
-                  m_scene.get<scene::UiToggle>(toggle)->isOn ? "on" : "off");
+        check(!m_scene.get<scene::UiToggle>(toggle)->isOn &&
+                  m_uiDesigner->previewMessage().find("On Value Changed") != std::string::npos,
+              "ui-designer: in Preview, clicking the toggle switches it off ('" + m_uiDesigner->previewMessage() + "')");
     if (frame == 130) m_uiDesigner->setPreview(m_ctx, false);
     if (frame == 132 && toggle != scene::kNoEntity)
-        log::info("ui-designer: preview stopped: the toggle is {} again, undo step '{}'",
-                  m_scene.get<scene::UiToggle>(toggle)->isOn ? "on" : "off", m_commands.undoName(m_commands.undoCount() - 1));
+        check(m_scene.get<scene::UiToggle>(toggle)->isOn && lastStep() == "Create Button",
+              "ui-designer: leaving Preview puts the toggle back, with no undo step of its own ('" + lastStep() + "')");
+    if (frame == 133) endCheck();
 }
 
 // --debug-ui-inspector anchors|borders (polish 3.14; the Sandbox copy of --debug-ui-designer, --frames 60): the
@@ -1118,8 +893,9 @@ void EditorApp::debugUiInspector(u64 frame) {
             if (m_scene.name(e) == "Play Button") play = e;
             if (m_scene.name(e) == "Coins") coins = e;
         }
+        check(play != scene::kNoEntity && coins != scene::kNoEntity, "ui-inspector: the scene has 'Play Button' and 'Coins'");
         if (play == scene::kNoEntity || coins == scene::kNoEntity) {
-            log::error("ui-inspector: the scene needs 'Play Button' and 'Coins'");
+            endCheck();
             return;
         }
         m_ctx.selectOnly(play);
@@ -1127,19 +903,41 @@ void EditorApp::debugUiInspector(u64 frame) {
         m_focusFrames = 2;
     }
     if (play == scene::kNoEntity) return;
-    if (frame == 20) log::info("ui-inspector: start: {}", rect());
+    // The placement on the 1920 x 1080 canvas (x, y, width, height), which the anchors mustn't change unless asked.
+    const auto placed = [this](float x, float y, float w, float h) {
+        const scene::UiRect* r = m_scene.get<scene::UiRect>(play);
+        return r && r->rect.x == x && r->rect.y == y && r->rect.z == w && r->rect.w == h;
+    };
+    const auto anchored = [this](float x0, float y0, float x1, float y1, float px, float py) {
+        const scene::UiRect* r = m_scene.get<scene::UiRect>(play);
+        return r && r->anchorMin.x == x0 && r->anchorMin.y == y0 && r->anchorMax.x == x1 && r->anchorMax.y == y1 &&
+               r->pivot.x == px && r->pivot.y == py;
+    };
+    if (frame == 20)
+        check(anchored(1, 0, 1, 0, 1, 0) && placed(1600, 140, 280, 72),
+              "ui-inspector: the Play Button starts anchored top right (" + rect() + ")");
     if (frame == 22) inspector::applyAnchorPreset(m_ctx, preset("Bottom Left"), {play}, false, false);
-    if (frame == 24) log::info("ui-inspector: Bottom Left (stays put, pivot kept): {}", rect());
+    if (frame == 24)
+        check(anchored(0, 1, 0, 1, 1, 0) && placed(1600, 140, 280, 72),
+              "ui-inspector: the Bottom Left preset moves the anchors, not the button (" + rect() + ")");
     if (frame == 26) inspector::applyAnchorPreset(m_ctx, preset("Bottom Left"), {play}, true, true);
-    if (frame == 28) log::info("ui-inspector: Bottom Left with Alt and Shift (moved there): {}", rect());
+    if (frame == 28)
+        check(anchored(0, 1, 0, 1, 0, 1) && placed(0, 1008, 280, 72),
+              "ui-inspector: with Alt and Shift it moves the button and its pivot there too (" + rect() + ")");
     if (frame == 30) inspector::applyAnchorPreset(m_ctx, preset("Stretch Top"), {play}, true, false);
-    if (frame == 32) log::info("ui-inspector: Stretch Top with Alt (fills the width): {}", rect());
+    if (frame == 32)
+        check(anchored(0, 0, 1, 0, 0, 1) && placed(0, 0, 1920, 72),
+              "ui-inspector: Stretch Top with Alt fills the width (" + rect() + ")");
     if (frame == 34) {
         m_commands.undo();
         m_commands.undo();
         m_commands.undo();
     }
-    if (frame == 36) log::info("ui-inspector: three undos: {}", rect());
+    if (frame == 36) {
+        check(anchored(1, 0, 1, 0, 1, 0) && placed(1600, 140, 280, 72),
+              "ui-inspector: three undos give it back (" + rect() + ")");
+        if (m_options.debugUiInspector == "anchors") endCheck(); // the rest of "anchors" opens the popover for a picture
+    }
     // "keyboard" (3.26): the ready-made on-screen keyboard, shown with a key focused.
     if (m_options.debugUiInspector == "keyboard") {
         if (frame == 40) {
@@ -1217,189 +1015,3 @@ void EditorApp::debugUiInspector(u64 frame) {
 } // namespace ayana::editor
 
 
-namespace ayana::editor {
-
-// --debug-colliders [game] (D-135; the Sandbox; --frames 120, with --screenshot to see the handles, or with `game`
-// the Game view's outlines): a 2 x 1 box collider,
-// then the Edit Collider tool drags its right edge out by one unit with the mouse. The left edge stays put, the drag
-// is one undo step named "Edit Collider", undo puts the box back, and redo applies the drag again.
-void EditorApp::debugColliders(u64 frame) {
-    static scene::EntityId crate = scene::kNoEntity;
-    static usize before = 0;
-    static math::vec2 from{}, to{};
-    const auto box = [this]() -> const scene::Collider2D* { return m_scene.get<scene::Collider2D>(crate); };
-    const auto screen = [this](math::vec2 w) {
-        const math::vec2 s = m_camera2D.worldToScreen(w, m_ctx.viewportSize, m_ctx.framebufferScale);
-        return math::vec2{m_ctx.viewportPos.x + s.x, m_ctx.viewportPos.y + s.y};
-    };
-    ImGuiIO& io = ImGui::GetIO();
-    if (frame == 10) {
-        m_commands.beginStep("Add Crate");
-        crate = m_commands.create(EditorCommands::Create::Empty, scene::kNoEntity, math::vec3{40.0f, 40.0f, 0.0f});
-        m_commands.rename(crate, "Crate");
-        scene::Collider2D c;
-        c.size = {2.0f, 1.0f};
-        m_scene.set(crate, c);
-        m_commands.markEdit("Add Crate");
-        m_commands.endStep();
-        m_ctx.selectOnly(crate);
-        m_ctx.tileTool = kEditCollider;
-        m_ctx.showGameColliders = true; // for `--debug-colliders game` (scripted runs don't save preferences)
-        m_camera2D.position = {40.0f, 40.0f};
-    }
-    if (frame == 20) {
-        before = m_commands.undoCount();
-        from = screen({41.0f, 40.0f}); // the right edge's handle
-        to = screen({42.0f, 40.3f});
-    }
-    if (frame >= 21 && frame <= 40) {
-        const float t = std::clamp((static_cast<float>(frame) - 24.0f) / 12.0f, 0.0f, 1.0f);
-        io.AddMousePosEvent(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
-        if (frame == 23) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
-        if (frame == 39) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
-    }
-    if (frame == 45 && box()) {
-        log::info("colliders: drag -> size {:.2f} x {:.2f}, offset {:.2f} {:.2f}, {} step(s) \"{}\"", box()->size.x,
-                  box()->size.y, box()->offset.x, box()->offset.y, m_commands.undoCount() - before,
-                  m_commands.undoCount() ? m_commands.undoName(m_commands.undoCount() - 1) : "");
-    }
-    if (frame == 50) m_commands.undo();
-    if (frame == 53 && box()) log::info("colliders: undo -> size {:.2f} x {:.2f}, offset {:.2f}", box()->size.x, box()->size.y, box()->offset.x);
-    if (frame == 55) m_commands.redo();
-    if (frame == 58 && box()) log::info("colliders: redo -> size {:.2f} x {:.2f}, offset {:.2f}", box()->size.x, box()->size.y, box()->offset.x);
-    if (frame == 60) io.AddMousePosEvent(screen({42.0f, 40.0f}).x, screen({42.0f, 40.0f}).y); // hover it for the screenshot
-    if (frame == 62 && m_options.debugCollidersGame) { // the Game view's outlines instead
-        m_focusPanels = {"Game"};
-        m_focusFrames = 2;
-    }
-}
-
-// --debug-shadows (D-142; the Sandbox; --frames 110, with --screenshot to see the outline and the shadow): a lamp
-// with Shadows and a triangle Shadow Caster 2D beside it. The Edit Shape tool drags the top point up with the mouse
-// (one step "Edit Shadow Shape"), a double-click on the bottom edge adds a point ("Add Shadow Point"), the Delete key
-// removes it again ("Delete Shadow Point") and leaves the object, and three undos give back the triangle.
-void EditorApp::debugShadows(u64 frame) {
-    static scene::EntityId wall = scene::kNoEntity;
-    static usize before = 0;
-    static math::vec2 o{}; // the wall's place: beside the player, over the ground
-    const auto caster = [this]() -> const scene::ShadowCaster2D* { return m_scene.get<scene::ShadowCaster2D>(wall); };
-    const auto screen = [this](math::vec2 w) {
-        const math::vec2 s = m_camera2D.worldToScreen(w, m_ctx.viewportSize, m_ctx.framebufferScale);
-        return math::vec2{m_ctx.viewportPos.x + s.x, m_ctx.viewportPos.y + s.y};
-    };
-    const auto points = [&] {
-        std::string out;
-        if (const scene::ShadowCaster2D* c = caster())
-            for (const math::vec2 p : c->points) out += std::format("({:.2f}, {:.2f}) ", p.x, p.y);
-        return out;
-    };
-    const auto lastStep = [this] { return m_commands.undoCount() ? m_commands.undoName(m_commands.undoCount() - 1) : ""; };
-    ImGuiIO& io = ImGui::GetIO();
-    if (frame == 10) {
-        m_commands.beginStep("Add Shadow Test");
-        for (const scene::EntityId e : m_scene.all())
-            if (m_scene.name(e) == "Player") o = {m_scene.transform(e).position.x + 3.0f, m_scene.transform(e).position.y + 0.5f};
-        const scene::EntityId lamp =
-            m_commands.create(EditorCommands::Create::Light2D, scene::kNoEntity, math::vec3{o.x - 3.0f, o.y + 1.0f, 0.0f});
-        m_scene.get<scene::Light2D>(lamp)->shadows = true;
-        m_scene.get<scene::Light2D>(lamp)->radius = 7.0f;
-        wall = m_commands.create(EditorCommands::Create::Empty, scene::kNoEntity, math::vec3{o.x, o.y, 0.0f});
-        m_commands.rename(wall, "Wall");
-        scene::ShadowCaster2D c;
-        c.useCollider = false;
-        c.shape = scene::ShadowShape2D::Polygon;
-        c.points = {{-1.0f, -1.0f}, {1.0f, -1.0f}, {0.0f, 1.0f}};
-        m_scene.set(wall, c);
-        for (const scene::EntityId e : m_scene.all())
-            if (auto* cam = m_scene.get<scene::CameraComponent>(e)) cam->ambientColor = {0.25f, 0.25f, 0.4f};
-        m_commands.markEdit("Add Shadow Test");
-        m_commands.endStep();
-        m_ctx.selectOnly(wall);
-        m_ctx.tileTool = kEditCollider;
-        m_ctx.snapEnabled = false;
-        m_camera2D.position = {o.x - 1.0f, o.y};
-    }
-    static math::vec2 from{}, to{};
-    if (frame == 20) {
-        before = m_commands.undoCount();
-        from = screen({o.x, o.y + 1.0f}); // the top point
-        to = screen({o.x + 0.5f, o.y + 2.0f});
-    }
-    if (frame >= 21 && frame <= 40) {
-        const float t = std::clamp((static_cast<float>(frame) - 24.0f) / 12.0f, 0.0f, 1.0f);
-        io.AddMousePosEvent(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
-        if (frame == 23) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
-        if (frame == 39) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
-    }
-    if (frame == 45) log::info("shadows: drag -> {}, {} step(s) \"{}\"", points(), m_commands.undoCount() - before, lastStep());
-    if (frame >= 48 && frame <= 53) { // a double-click on the bottom edge's middle
-        const math::vec2 at = screen({o.x, o.y - 1.0f});
-        io.AddMousePosEvent(at.x, at.y);
-        if (frame == 50 || frame == 52) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
-        if (frame == 51 || frame == 53) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
-    }
-    if (frame == 58) log::info("shadows: double-click -> {} point(s), \"{}\"", caster() ? caster()->points.size() : 0, lastStep());
-    if (frame == 60) deleteCommand(); // Edit > Delete (the Del key), as the menu runs it
-    if (frame == 66)
-        log::info("shadows: Delete -> {} point(s), object kept {}, \"{}\"", caster() ? caster()->points.size() : 0,
-                  m_scene.exists(wall), lastStep());
-    if (frame == 70) m_commands.undo();
-    if (frame == 72) m_commands.undo();
-    if (frame == 74) m_commands.undo();
-    if (frame == 77) log::info("shadows: three undos -> {}", points());
-    if (frame == 80) {
-        m_commands.redo(); // the dragged triangle again, for the screenshot
-        m_ctx.showShadowCasters = true;
-        log::info("shadows: shadow rows {}", m_world.shadowMap2D.size() / render::kShadowDirections);
-    }
-    if (frame == 82) io.AddMousePosEvent(screen({o.x + 0.5f, o.y + 2.0f}).x, screen({o.x + 0.5f, o.y + 2.0f}).y);
-}
-
-// --debug-water (D-143; the Sandbox; --frames 100, with --screenshot to see it): a pond along the ground beside the
-// player, as one undo step. The render world carries it, its band is cut short by Fade, the selection shows its
-// gizmo, and undo and redo take it away and back.
-void EditorApp::debugWater(u64 frame) {
-    static scene::EntityId pond = scene::kNoEntity;
-    static usize before = 0;
-    const auto findPond = [this] { // by name: undo and redo bring it back under a new id
-        for (const scene::EntityId e : m_scene.all())
-            if (m_scene.name(e) == "Pond") return e;
-        return scene::kNoEntity;
-    };
-    const auto lastStep = [this] { return m_commands.undoCount() ? m_commands.undoName(m_commands.undoCount() - 1) : ""; };
-    if (frame == 10) {
-        math::vec3 at{};
-        for (const scene::EntityId e : m_scene.all())
-            if (m_scene.name(e) == "Player") at = m_scene.transform(e).position;
-        before = m_commands.undoCount();
-        m_commands.beginStep("Add Pond");
-        pond = m_commands.create(EditorCommands::Create::Empty, scene::kNoEntity, math::vec3{at.x + 1.0f, at.y - 2.0f, 0.0f});
-        m_commands.rename(pond, "Pond");
-        scene::Water2D water;
-        water.size = {9.0f, 3.0f}; // the waterline is the ground's top, half a unit under the player's middle
-        water.tint = {0.45f, 0.7f, 1.0f, 1.0f};
-        water.strength = 0.75f;
-        water.fade = 0.3f;
-        water.order = 1000;
-        m_scene.set(pond, water);
-        m_commands.markEdit("Add Pond");
-        m_commands.endStep();
-        m_ctx.selectOnly(pond);
-        m_camera2D.position = {at.x + 1.0f, at.y - 0.5f};
-    }
-    if (frame == 30) {
-        const auto& w = m_world.water2D;
-        log::info("water: {} step(s) \"{}\", {} surface(s), band {:.2f}, waterline {:.2f}", m_commands.undoCount() - before,
-                  lastStep(), w.size(), w.empty() ? 0.0f : w[0].band, w.empty() ? 0.0f : w[0].rect.w);
-    }
-    if (frame == 40) m_commands.undo();
-    if (frame == 43) log::info("water: undo -> pond {}, {} surface(s)", findPond() != scene::kNoEntity, m_world.water2D.size());
-    if (frame == 46) m_commands.redo();
-    if (frame == 50) {
-        pond = findPond();
-        m_ctx.selectOnly(pond);
-        log::info("water: redo -> pond {}, {} surface(s)", pond != scene::kNoEntity, m_world.water2D.size());
-    }
-}
-
-} // namespace ayana::editor

@@ -57,11 +57,14 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         auto next = [&]() -> const char* { return i + 1 < argc ? argv[++i] : ""; };
         if (a == "--screenshot") o.screenshotPath = next();
         else if (a == "--frames") o.maxFrames = std::strtoull(next(), nullptr, 10);
+        else if (a == "--frame-stats") o.frameStatsPath = next();
         else if (a == "--theme") {
             const std::string_view t = next();
             o.theme = t == "light" ? ThemeMode::Light : t == "gray" ? ThemeMode::DarkGray : ThemeMode::Dark;
         }
         else if (a == "--default-layout") o.defaultLayout = true;
+        else if (a == "--settings-dir") o.settingsDir = next();
+        else if (a == "--projects-dir") o.projectsDir = next();
         else if (a == "--debug-floating") o.debugFloating = true;
         else if (a == "--debug-chrome") o.debugChromePath = next();
         else if (a == "--debug-click-search") o.debugClickSearch = true;
@@ -87,12 +90,16 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--select") o.selectName = next();
         else if (a == "--debug-edit") o.debugEdit = true;
         else if (a == "--debug-layouts") o.debugLayouts = true;
+        else if (a == "--debug-quit-layout") o.debugQuitLayout = next();
         else if (a == "--debug-scene-io") o.debugSceneIo = true;
         else if (a == "--debug-prefab") o.debugPrefab = true;
         else if (a == "--debug-palette") o.debugPalette = true;
         else if (a == "--debug-console") o.debugConsole = true;
         else if (a == "--debug-reload") o.debugReload = true;
         else if (a == "--debug-file-undo") o.debugFileUndo = true;
+        else if (a == "--debug-long-session") o.debugLongSession = true;
+        else if (a == "--debug-resize") o.debugResize = true;
+        else if (a == "--debug-resize-shots") o.debugResizeShots = next();
         else if (a == "--debug-csharp") o.debugCSharp = true;
         else if (a == "--debug-debugger") o.debugDebugger = true;
         else if (a == "--debug-filesystem") o.debugFileSystem = true;
@@ -140,13 +147,23 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
     // user's recent projects).
     const bool scripted = std::any_of(argv + 1, argv + argc,
                                       [](const char* arg) { return std::string_view(arg).starts_with("--debug-"); });
-    if (!o.screenshotPath.empty() || scripted) o.defaultLayout = true;
+    for (int i = 1; i < argc && o.checkName.empty(); ++i)
+        if (const std::string_view arg = argv[i]; arg.starts_with("--debug-")) o.checkName = arg.substr(8);
+    // A settings folder of its own (--settings-dir, AYANA_SETTINGS_DIR) is used for real even by scripted runs: it
+    // can't touch the user's settings, and a check can quit and start again with what it saved (D-156).
+    if (o.settingsDir.empty())
+        if (const char* env = std::getenv("AYANA_SETTINGS_DIR"); env && *env) o.settingsDir = env;
+    if (o.projectsDir.empty())
+        if (const char* env = std::getenv("AYANA_PROJECTS_DIR"); env && *env) o.projectsDir = env;
+    if ((!o.screenshotPath.empty() || scripted) && o.settingsDir.empty()) o.defaultLayout = true;
     return o;
 }
 
 // --- Lifecycle -------------------------------------------------------------------------
 
-EditorApp::EditorApp(EditorOptions options) : m_options(std::move(options)), m_scene(scene::Scene::makeDefault()) {}
+EditorApp::EditorApp(EditorOptions options) : m_options(std::move(options)), m_scene(scene::Scene::makeDefault()) {
+    if (!m_options.checkName.empty()) m_checks.begin(m_options.checkName);
+}
 
 EditorApp::~EditorApp() {
     m_commands.purgeStaging([this](const std::string& p) { return m_platform && m_platform->moveToTrash(p); });
@@ -183,7 +200,14 @@ bool EditorApp::init() {
     registerAllBackends();
     log::info("Ayana Editor {}", versionString());
 
-    m_settingsDir = userSettingsDir();
+    if (!m_options.settingsDir.empty()) {
+        std::error_code ec;
+        std::filesystem::create_directories(m_options.settingsDir, ec);
+        m_settingsDir = (std::filesystem::path(m_options.settingsDir) / "").string(); // with the trailing separator
+        log::info("Settings in {}", m_settingsDir);
+    } else {
+        m_settingsDir = userSettingsDir();
+    }
     if (!m_options.defaultLayout) m_prefs.load(m_settingsDir + "editor-settings.txt"); // scripted runs: defaults
     for (const std::string& kv : m_options.prefs)
         if (!m_prefs.set(kv)) log::warn("--pref {}: unknown setting", kv);
@@ -216,7 +240,8 @@ bool EditorApp::init() {
     i32 pw = 0, ph = 0;
     m_window->sizeInPixels(pw, ph);
     m_swapchain = m_device->createSwapchain(
-        {m_window->nativeSurface(), static_cast<u32>(pw), static_cast<u32>(ph), rhi::Format::BGRA8Unorm, true});
+        {m_window->nativeSurface(), static_cast<u32>(pw), static_cast<u32>(ph), rhi::Format::BGRA8Unorm,
+         m_options.frameStatsPath.empty()}); // measured without waiting for the display
     if (!m_swapchain) return false;
     if (!m_renderer.init(*m_device, rhi::Format::BGRA8Unorm)) return false;
 
@@ -249,6 +274,8 @@ bool EditorApp::init() {
 
     m_imgui = ImGuiBackend::create(*m_platform, *m_window, *m_device, m_swapchain->format());
     if (!m_imgui) return false;
+    // A scripted check owns the mouse (D-160); click-search alone needs the real one, through the OS.
+    m_imgui->setIgnoreRealMouse(!m_options.checkName.empty() && !m_options.debugClickSearch);
     applyPreferences();
     if (m_options.preferencesPage >= 0) openPreferences(m_options.preferencesPage);
 
@@ -458,6 +485,7 @@ int EditorApp::run() {
     }
     while (m_running) {
         AYANA_PROFILE_FRAME();
+        m_frameStats.frame();
         frame(m_timer.tick());
         const u64 n = m_timer.frameIndex();
         if (m_options.debugClickSearch && n == 20) {
@@ -484,14 +512,27 @@ int EditorApp::run() {
             }
         }
         if (m_options.debugClickSearch && n == 30) m_window->postTestClick(140.0f, 300.0f); // content area control
+        if ((m_options.debugClickSearch && n == 40) || (m_options.debugDockSizes && n == 30)) endCheck();
         if (m_options.maxFrames != 0 && n >= m_options.maxFrames) m_running = false;
         // Preferences > Performance: about 10 fps in the background (not while playing).
         if (m_prefs.throttleUnfocused && !m_windowFocused && !m_ctx.playing && m_options.maxFrames == 0)
             std::this_thread::sleep_for(std::chrono::milliseconds(90));
     }
+    // Quitting in Fullscreen Panel or Focus Mode: the mode ends first, so the layout kept for the next start is the
+    // whole one, not the mode's (D-156). The restored layout is applied the way View > Layout applies one, over a
+    // few frames; only when the layout is saved at all (not in scripted runs).
+    if (ImGui::GetIO().IniFilename && (m_fullscreenRestore || m_focusMode)) {
+        if (m_fullscreenRestore) toggleFullscreenPanel();
+        if (m_focusMode) toggleFocusMode();
+        for (int i = 0; i < 10 && (i < 2 || m_focusFrames > 0 || m_pendingLayoutData); ++i) frame(m_timer.tick());
+        log::info("Quit in Fullscreen Panel or Focus Mode: saved the whole layout");
+    }
     if (m_options.debugClickSearch)
-        log::info("debug-click-search: search field {}", m_searchActivated ? "received the click" : "did NOT receive the click");
-    if (m_options.debugDockSizes) logDockSizes();
+        check(m_searchActivated, "click-search: a click on the title bar's search field reaches it (through the OS)");
+    if (m_options.debugDockSizes) {
+        logDockSizes();
+        checkDockSizes();
+    }
     if (!m_options.debugChromePath.empty())
         log::info("debug-chrome: {}", m_window->snapshotNativeChrome(m_options.debugChromePath) ? m_options.debugChromePath
                                                                                                  : "snapshot failed");
@@ -503,8 +544,14 @@ int EditorApp::run() {
         log::error("No frame was captured for {}", m_options.screenshotPath);
         exitCode = 1;
     }
+    if (!m_options.frameStatsPath.empty()) {
+        const std::string what = m_ctx.sceneFile + (m_ctx.playing ? " (playing)" : "");
+        log::info("Frame stats ({}): {}", m_options.frameStatsPath, m_frameStats.json("editor", what));
+        if (!m_frameStats.write(m_options.frameStatsPath, "editor", what)) exitCode = 1;
+    }
     saveSettings();
     m_recovery.close(true);
+    if (m_checks.finish() > 0) exitCode = 1; // a scripted check failed, or something logged an error (D-153)
     return exitCode;
 }
 
@@ -739,6 +786,12 @@ void EditorApp::applyTheme(ThemeMode mode) {
 
 void EditorApp::frame(f32 dt) {
     AYANA_PROFILE_FUNCTION();
+    if (!m_shotWrite.empty() && m_screenshot.pending()) { // a check's picture from last frame
+        m_device->waitIdle();
+        if (m_screenshot.writePng(*m_device, m_shotWrite)) log::info("Screenshot saved to {}", m_shotWrite);
+        else log::error("Couldn't write {}", m_shotWrite);
+        m_shotWrite.clear();
+    }
     // Input
     m_input.beginFrame();
     m_events.clear();
@@ -872,6 +925,8 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugConsole) debugConsole(m_timer.frameIndex());
     if (m_options.debugReload) debugReload(m_timer.frameIndex());
     if (m_options.debugFileUndo) debugFileUndo(m_timer.frameIndex());
+    if (m_options.debugLongSession) debugLongSession(m_timer.frameIndex());
+    if (m_options.debugResize) debugResize(m_timer.frameIndex());
     if (m_options.debugCSharp) debugCSharp(m_timer.frameIndex());
     if (m_options.debugDebugger) debugDebugger(m_timer.frameIndex());
     if (m_options.debugFileSystem) debugFileSystem(m_timer.frameIndex());
@@ -897,6 +952,7 @@ void EditorApp::frame(f32 dt) {
     if (!m_options.debugHubDir.empty()) debugHub(m_timer.frameIndex());
     if (m_options.debugEdit) debugEdit(m_timer.frameIndex());
     if (m_options.debugLayouts) debugLayouts(m_timer.frameIndex());
+    if (!m_options.debugQuitLayout.empty()) debugQuitLayout(m_timer.frameIndex());
     if (m_options.debugSceneIo) debugSceneIo(m_timer.frameIndex());
     if (m_options.debugAssets) debugAssets(m_timer.frameIndex());
     if (m_options.debugPlatformer) debugPlatformer(m_timer.frameIndex());
@@ -1107,6 +1163,11 @@ void EditorApp::renderFrame() {
         cmd->endRenderPass();
         const bool lastFrame = m_options.maxFrames != 0 && m_timer.frameIndex() >= m_options.maxFrames;
         if (lastFrame && !m_options.screenshotPath.empty()) m_screenshot.record(*m_device, *cmd, backbuffer);
+        else if (!m_shotNow.empty() && !m_screenshot.pending()) {
+            m_screenshot.record(*m_device, *cmd, backbuffer);
+            m_shotWrite = std::move(m_shotNow);
+            m_shotNow.clear();
+        }
         const rhi::TextureBarrier p[] = {{backbuffer, rhi::ResourceState::RenderTarget, rhi::ResourceState::Present}};
         cmd->barrier(p);
         m_device->submit(cmd, {.present = m_swapchain.get()});
@@ -1659,8 +1720,10 @@ void EditorApp::drawStatusBar() {
             }
         };
         rightItem(ver, nullptr, true);
-        rightItem(mem, icons::kMemoryStick, true);
-        rightItem(fps, icons::kActivity, true);
+        if (m_prefs.statusStats) {
+            rightItem(mem, icons::kMemoryStick, true);
+            rightItem(fps, icons::kActivity, true);
+        }
         if (m_prefs.gitStatus) rightItem(git, icons::kGitBranch, false);
         drawStatusActivity(o.x + 22.0f, cy, rx - 36.0f);
     }
@@ -1684,32 +1747,39 @@ void EditorApp::debugPlay(u64 frame) {
             if (m_scene.name(e) == "Player") return m_scene.worldMatrix(e).cols[3].xyz();
         return math::vec3{};
     };
+    static float crateStart = 0.0f, pausedY = 0.0f;
+    static math::vec3 start{};
     if (frame == 5) {
-        log::info("debug-play: crate y before Play = {:.3f}", crateY());
+        crateStart = crateY();
         play();
+        check(m_ctx.playing, "play: Play starts the game");
     } else if (frame == 10) {
-        log::info("debug-play: player at ({:.2f}, {:.2f}), holding D", playerPos().x, playerPos().y);
+        start = playerPos();
         key(platform::Key::D, true);
     } else if (frame == 40) {
         key(platform::Key::D, false);
-        log::info("debug-play: player after running x = {:.2f}; pressing Space", playerPos().x);
+        check(playerPos().x > start.x + 1.0f,
+              std::format("play: holding D runs the Player right (x {:.2f} -> {:.2f})", start.x, playerPos().x));
         key(platform::Key::Space, true);
     } else if (frame == 41) {
         key(platform::Key::Space, false);
-        log::info("debug-play: audio voices after the jump = {} (music + jump)", m_audio.activeVoices());
+        check(m_audio.activeVoices() >= 2,
+              std::format("play: the jump plays its sound over the music ({} voices)", m_audio.activeVoices()));
     } else if (frame == 52) {
-        log::info("debug-play: player y during the jump = {:.2f}", playerPos().y);
+        check(playerPos().y > start.y + 0.5f,
+              std::format("play: Space jumps (y {:.2f} -> {:.2f})", start.y, playerPos().y));
     } else if (frame == 65) {
         togglePause();
-        log::info("debug-play: crate y after 60 frames = {:.3f} (paused)", crateY());
+        check(crateY() < crateStart - 1.0f,
+              std::format("play: the crate falls in Play (y {:.3f} -> {:.3f})", crateStart, crateY()));
     } else if (frame == 70) {
-        const float y0 = crateY();
+        pausedY = crateY();
         stepFrame();
-        log::info("debug-play: paused y = {:.3f}, Step requested", y0);
     } else if (frame == 72) {
-        log::info("debug-play: crate y after Step = {:.3f}", crateY());
+        check(std::abs(crateY() - pausedY) < 0.01f, std::format("play: paused, the crate rests ({:.3f})", crateY()));
         stop();
-        log::info("debug-play: crate y after Stop = {:.3f}", crateY());
+        check(!m_ctx.playing && std::abs(crateY() - crateStart) < 0.001f,
+              std::format("play: Stop puts the scene back (crate y {:.3f})", crateY()));
     } else if (frame == 74) {
         // Keep Play changes (D-036): play again, keep the first crate's Transform, stop.
         play();
@@ -1721,11 +1791,17 @@ void EditorApp::debugPlay(u64 frame) {
             }
         const float y = crateY();
         stop();
-        log::info("debug-play: kept the crate's Transform: y {:.3f} in Play, {:.3f} after Stop", y, crateY());
+        check(std::abs(crateY() - y) < 0.001f && y < crateStart - 1.0f,
+              std::format("play: Keep Play Changes keeps the crate where it fell (y {:.3f} in Play, {:.3f} after Stop)",
+                          y, crateY()));
     } else if (frame == 122) {
-        log::info("debug-play: undo step '{}'", m_commands.undoCount() ? m_commands.undoName(m_commands.undoCount() - 1) : "");
+        const std::string last = m_commands.undoCount() ? m_commands.undoName(m_commands.undoCount() - 1) : "";
+        check(last == "Keep Play changes (Transform on Crate)", "play: keeping them is one undo step ('" + last + "')");
         m_commands.undo();
-        log::info("debug-play: after undo crate y = {:.3f}", crateY());
+        check(std::abs(crateY() - crateStart) < 0.001f,
+              std::format("play: undo puts the crate back (y {:.3f})", crateY()));
+    } else if (frame == 123) {
+        endCheck();
     }
 }
 
@@ -1735,11 +1811,17 @@ void EditorApp::debugDragSplitter(u64 frame) {
     // (SDL reads the real cursor), so this exercises ImGui's own splitter code.
     // The Hierarchy must stop at its 520 pt maximum without ever overshooting.
     ImGuiWindow* w = ImGui::FindWindowByName("###Hierarchy");
-    if (!w || !w->DockNode) return;
+    if (frame == 20) check(w && w->DockNode, "drag-splitter: the Hierarchy is docked");
+    if (!w || !w->DockNode) {
+        if (frame == 20) endCheck();
+        return;
+    }
     ImGuiDockNode* node = w->DockNode;
     static float startX = 0.0f, y = 0.0f, maxSeen = 0.0f;
     ImGuiIO& io = ImGui::GetIO();
+    static float startWidth = 0.0f;
     if (frame == 20) {
+        startWidth = node->Size.x;
         startX = node->Pos.x + node->Size.x + ImGui::GetStyle().DockingSeparatorSize * 0.5f;
         y = node->Pos.y + node->Size.y * 0.5f;
     }
@@ -1755,6 +1837,11 @@ void EditorApp::debugDragSplitter(u64 frame) {
     }
     if (frame == 50) {
         log::info("drag result: max width seen {:.1f} (limit 520)", maxSeen);
+        check(node->Size.x > startWidth + 50.0f,
+              std::format("drag-splitter: dragging the splitter widens the Hierarchy ({:.0f} -> {:.0f})", startWidth,
+                          node->Size.x));
+        check(maxSeen <= 520.5f, std::format("drag-splitter: it never goes past its 520 pt maximum ({:.1f})", maxSeen));
+        endCheck();
         ImGuiDockNode* parent = node->ParentNode;
         if (parent && parent->ChildNodes[1])
             log::info("drag context: split width {:.0f}, other side {:.0f} (central={}), viewport width {:.0f}",
@@ -1778,9 +1865,16 @@ void EditorApp::debugPlatformer(u64 frame) {
     const char* state = "local p = scene.find('Player') return string.format('player (%.1f, %.1f) score %d coins %d slimes %d', "
                         "p.position.x, p.position.y, game.state.score or 0, #scene.find_all('Collectible'), "
                         "#scene.find_all('Enemy'))";
+    const auto number = [&](const std::string& expression) { return std::strtod(lua("return " + expression).c_str(), nullptr); };
+    const auto playerX = [&] { return number("scene.find('Player').position.x"); };
+    const auto counts = [&] { // "score 5 coins 16 slimes 2"
+        const std::string s = lua(state);
+        return s.substr(s.find("score"));
+    };
     if (frame == 5) play();
     else if (frame == 10) {
         log::info("platformer: start: {}", lua(state));
+        check(counts() == "score 0 coins 16 slimes 3", "platformer: the level starts with 16 coins and 3 slimes (" + counts() + ")");
         key(platform::Key::D, true);
     } else if (frame > 10 && frame < 130 && frame % 30 == 0) {
         key(platform::Key::Space, true);
@@ -1788,311 +1882,37 @@ void EditorApp::debugPlatformer(u64 frame) {
         key(platform::Key::Space, false);
     } else if (frame == 130) {
         key(platform::Key::D, false);
-        log::info("platformer: after running right for 2 s: {}", lua(state));
+        check(playerX() > 6.0, std::format("platformer: running and jumping right for 2 s gets past x 6 ({:.1f})", playerX()));
         // Drop onto the middle slime, wherever its patrol is right now.
         lua("local s = scene.find_all('Enemy')[2] local p = scene.find('Player') "
             "p.position = s.position + vec(0, 2.2, 0) p.velocity = vec(0, -3, 0)");
     } else if (frame == 160) {
-        log::info("platformer: dropped onto a slime: {}", lua(state));
+        check(counts() == "score 5 coins 16 slimes 2",
+              "platformer: landing on a slime defeats it for 5 points (" + counts() + ")");
     } else if (frame == 230) { // > 1 s later (the hurt timer): walk into the last slime from the side
         lua("local s = scene.find_all('Enemy')[2] scene.find('Player').position = s.position + vec(-1.6, 0, 0)");
+        // Checked now: a few frames on, a slow build (the sanitizers) may already have sent it back to the start.
+        check(playerX() > 20.0, std::format("platformer: the Player is by the slime ({:.1f})", playerX()));
         key(platform::Key::D, true);
     } else if (frame == 236) {
         log::info("platformer: right after walking into a slime: {}", lua(state));
     } else if (frame == 260) {
         key(platform::Key::D, false);
-        log::info("platformer: walked into a slime: {}", lua(state));
+        check(playerX() < 10.0 && counts() == "score 5 coins 16 slimes 2",
+              std::format("platformer: walking into a slime sends the Player back to the start ({:.1f}, {})", playerX(),
+                          counts()));
         lua("scene.find('Player').position = vec(60.4, 5.6, 0)"); // at the door
     } else if (frame == 270) {
-        log::info("platformer: at the door: banner {}", lua("scene.find('Clear Banner').active"));
-    } else if (frame == 470) {
-        log::info("platformer: after the restart: {}", lua(state));
-    }
-}
-
-void EditorApp::debugEdit(u64 frame) {
-    // Scripted mouse/keyboard input into ImGui: picking, gizmos and undo.
-    ImGuiIO& io = ImGui::GetIO();
-    auto find = [&](const char* name) {
-        for (const scene::EntityId e : m_scene.all())
-            if (m_scene.name(e) == name) return e;
-        return scene::kNoEntity;
-    };
-    auto worldPos = [&](scene::EntityId id) { return m_scene.worldMatrix(id).cols[3].xyz(); };
-    auto at2D = [&](math::vec2 w) {
-        const math::vec2 s = m_camera2D.worldToScreen(w, m_ctx.viewportSize, m_ctx.framebufferScale);
-        io.AddMousePosEvent(m_ctx.viewportPos.x + s.x, m_ctx.viewportPos.y + s.y);
-    };
-    auto at3D = [&](math::vec3 w) {
-        const float aspect = m_ctx.viewportSize.x / m_ctx.viewportSize.y;
-        const math::vec4 c = m_camera.projection(aspect) * m_camera.view() * math::vec4(w, 1.0f);
-        io.AddMousePosEvent(m_ctx.viewportPos.x + (c.x / c.w * 0.5f + 0.5f) * m_ctx.viewportSize.x,
-                            m_ctx.viewportPos.y + (0.5f - c.y / c.w * 0.5f) * m_ctx.viewportSize.y);
-    };
-    auto down = [&] { io.AddMouseButtonEvent(ImGuiMouseButton_Left, true); };
-    auto up = [&] { io.AddMouseButtonEvent(ImGuiMouseButton_Left, false); };
-    auto key = [&](ImGuiKey k, bool d) { io.AddKeyEvent(k, d); };
-    auto name = [&] { return m_scene.exists(m_ctx.selected) ? m_scene.name(m_ctx.selected) : std::string("(none)"); };
-    static math::vec3 start;
-    static math::vec2 gizmo;
-    const scene::EntityId player = find("Player");
-    switch (frame) {
-    case 18: m_ctx.dimension = 1; m_camera2D.zoom = 32.0f; m_camera2D.position = {0.0f, 1.0f}; break;
-    case 20: start = worldPos(player); at2D({start.x, start.y}); break;
-    case 21: down(); break;
-    case 22: up(); break;
-    case 23: log::info("edit: 2D click selected '{}'", name()); break;
-    case 25: down(); break;
-    case 26: case 27: case 28: case 29: at2D({start.x + 0.5f * static_cast<float>(frame - 25), start.y}); break;
-    case 30: up(); break;
-    case 31: log::info("edit: dragged Player x {:.2f} -> {:.2f} (undo steps {})", start.x, worldPos(player).x, m_commands.undoCount()); break;
-    case 32: m_commands.undo(); break;
-    case 33: log::info("edit: after undo x = {:.2f}", worldPos(player).x); m_commands.redo(); break;
-    case 34: log::info("edit: after redo x = {:.2f}", worldPos(player).x); key(ImGuiKey_E, true); break;
-    case 35: key(ImGuiKey_E, false); break;
-    case 36: { // grab the rotate ring at its right side (64 points from the center)
-        const math::vec3 p = worldPos(player);
-        const math::vec2 s = m_camera2D.worldToScreen({p.x, p.y}, m_ctx.viewportSize, m_ctx.framebufferScale);
-        gizmo = {m_ctx.viewportPos.x + s.x, m_ctx.viewportPos.y + s.y};
-        io.AddMousePosEvent(gizmo.x + 64.0f, gizmo.y);
-        break;
-    }
-    case 37: down(); break;
-    case 38: io.AddMousePosEvent(gizmo.x + 45.0f, gizmo.y - 45.0f); break;
-    case 39: io.AddMousePosEvent(gizmo.x, gizmo.y - 64.0f); break;
-    case 40: up(); break;
-    case 41: {
-        const math::vec3 e = math::toEuler(m_scene.transform(player).rotation);
-        log::info("edit: tool {} rotated Player z = {:.1f} deg", m_ctx.activeTool, math::degrees(e.z));
-        m_ctx.activeTool = 1;
-        break;
-    }
-    case 43: {
-        const usize n = m_scene.size();
-        m_commands.duplicateSelected();
-        log::info("edit: duplicate -> '{}' ({} -> {} entities)", name(), n, m_scene.size());
-        m_commands.deleteSelected();
-        log::info("edit: delete -> {} entities, selection '{}'", m_scene.size(), name());
-        m_ctx.selected = player;
-        m_commands.copySelected();
-        m_commands.paste(scene::kNoEntity);
-        log::info("edit: paste -> '{}' at root, {} entities", name(), m_scene.size());
-        break;
-    }
-    case 45: m_ctx.dimension = 0; m_scene.applyMainCamera(m_camera); break;
-    case 47: at3D(worldPos(find("Cube"))); break;
-    case 48: down(); break;
-    case 49: up(); break;
-    case 50: log::info("edit: 3D click selected '{}'", name()); break;
-    case 52: { // drag the X arrow halfway along
-        const math::vec3 o = worldPos(find("Cube"));
-        start = o;
-        const float len = math::length(o - m_camera.position) * 0.24f;
-        at3D(o + math::vec3{len * 0.6f, 0.0f, 0.0f});
-        break;
-    }
-    case 53: down(); break;
-    case 54: case 55: case 56: {
-        const float len = math::length(start - m_camera.position) * 0.24f;
-        at3D(start + math::vec3{len * (0.6f + 0.3f * static_cast<float>(frame - 53)), 0.0f, 0.0f});
-        break;
-    }
-    case 57: up(); break;
-    case 58: {
-        const math::vec3 p = worldPos(find("Cube"));
-        log::info("edit: X drag moved Cube ({:.2f}, {:.2f}, {:.2f}) -> ({:.2f}, {:.2f}, {:.2f})", start.x, start.y, start.z,
-                  p.x, p.y, p.z);
-        break;
-    }
-    case 60: io.AddMousePosEvent(m_ctx.viewportPos.x + 20.0f, m_ctx.viewportPos.y + m_ctx.viewportSize.y * 0.5f); break;
-    case 61: down(); break;
-    case 62: up(); break;
-    case 63: log::info("edit: click on empty space -> '{}'", name()); break;
-    case 65: {
-        std::string steps;
-        for (usize i = 0; i < m_commands.undoCount(); ++i) steps += (i ? " | " : "") + m_commands.undoName(i);
-        log::info("edit: history ({}): {}", m_commands.undoCount(), steps);
-        static usize total = 0, entitiesNow = 0;
-        total = m_commands.undoCount();
-        entitiesNow = m_scene.size();
-        m_commands.jumpTo(0);
-        log::info("edit: jumped to the start -> {} entities, cube x {:.2f}", m_scene.size(),
-                  worldPos(find("Cube")).x);
-        m_commands.jumpTo(total);
-        log::info("edit: jumped back to the end -> {} entities (was {}), cube x {:.2f}", m_scene.size(), entitiesNow,
-                  worldPos(find("Cube")).x);
-        m_commands.jumpTo(total - 2); // leave two steps undone for the History panel screenshot
-        ImGui::SetWindowFocus("###History");
-        break;
-    }
-    // Multi-selection (D-036): Tree + Rock.
-    case 67: {
-        m_ctx.selectOnly(find("Tree"));
-        m_ctx.toggleSelected(find("Rock"));
-        auto names = [this] {
-            std::string out;
-            for (const scene::EntityId e : m_ctx.selectedEntities()) out += (out.empty() ? "" : ", ") + m_scene.name(e);
-            return out;
-        };
-        const usize n = m_scene.size();
-        m_commands.duplicateSelected();
-        log::info("multi: duplicate [{}] -> {} -> {} entities", names(), n, m_scene.size());
-        m_commands.deleteSelected();
-        log::info("multi: delete the copies -> {} entities", m_scene.size());
-        m_ctx.selectOnly(find("Tree"));
-        m_ctx.toggleSelected(find("Rock"));
-        m_commands.deleteSelected();
-        log::info("multi: delete [Tree, Rock] -> {} entities, Tree {}", m_scene.size(), find("Tree") != scene::kNoEntity);
-        m_commands.undo();
-        log::info("multi: undo -> {} entities, selection [{}] (primary {})", m_scene.size(), names(), name());
-        m_commands.copySelected();
-        m_commands.paste(scene::kNoEntity);
-        log::info("multi: copy + paste -> {} entities, selection [{}]", m_scene.size(), names());
-        std::string steps;
-        for (usize i = m_commands.undoCount() - 4; i < m_commands.undoCount(); ++i)
-            steps += (steps.empty() ? "" : " | ") + m_commands.undoName(i);
-        log::info("multi: last steps: {}", steps);
-        break;
-    }
-    // Rect tool (T) on the Player sprite in 2D: drag the right edge 1 unit; the left edge stays.
-    case 70:
-        m_ctx.dimension = 1;
-        m_camera2D.zoom = 32.0f;
-        m_camera2D.position = {0.0f, 1.0f};
-        m_ctx.selectOnly(player);
-        m_scene.transform(player).rotation = {};
-        key(ImGuiKey_T, true);
-        break;
-    case 71: key(ImGuiKey_T, false); break;
-    case 72: {
-        const scene::SpriteRenderer* sr = m_scene.get<scene::SpriteRenderer>(player);
-        const render::CachedTexture* tex = sr ? m_textures.get(sr->texture) : nullptr;
-        const float unitHalf = tex ? static_cast<float>(tex->width) / static_cast<float>(std::max(1, sr->columns)) / sr->pixelsPerUnit * 0.5f : 0.5f;
-        start = {worldPos(player).x, m_scene.transform(player).scale.x, unitHalf};
-        const math::vec3 p = worldPos(player);
-        at2D({p.x + unitHalf * start.y, p.y});
-        break;
-    }
-    case 73: down(); break;
-    case 74: case 75: case 76: {
-        at2D({start.x + start.z * start.y + 0.25f * static_cast<float>(frame - 72), worldPos(player).y});
-        break;
-    }
-    case 77: up(); break;
-    case 78: {
-        const float x = worldPos(player).x, sx = m_scene.transform(player).scale.x;
-        log::info("rect: tool {} right edge +1 -> scale x {:.2f} -> {:.2f}, left edge {:.2f} -> {:.2f}", m_ctx.activeTool,
-                  start.y, sx, start.x - start.z * start.y, x - start.z * sx);
-        break;
-    }
-    default: break;
-    }
-}
-
-void EditorApp::debugPrefab(u64 frame) {
-    auto find = [this](const char* name) {
-        for (const scene::EntityId e : m_scene.all())
-            if (m_scene.name(e) == name) return e;
-        return scene::kNoEntity;
-    };
-    auto fps = [&](const char* name) {
-        const scene::SpriteRenderer* sr = m_scene.get<scene::SpriteRenderer>(find(name));
-        return sr ? sr->fps : -1.0f;
-    };
-    switch (frame) {
-    case 5:
-        m_scene.get<scene::SpriteRenderer>(find("Coin (2)"))->fps = 20.0f;
-        m_scene.get<scene::SpriteRenderer>(find("Coin (4)"))->fps = 2.0f; // an override that must survive
-        m_commands.markEdit();
-        break;
-    case 7: {
-        const std::string error = m_commands.applyPrefab(find("Coin (2)"));
-        log::info("prefab: applied Coin (2) fps 20 '{}' -> Coin (3) fps {:.0f}, Coin (4) fps {:.0f} (override kept)", error,
-                  fps("Coin (3)"), fps("Coin (4)"));
-        break;
-    }
-    case 9:
-        m_commands.revertPrefab(find("Coin (4)"));
-        log::info("prefab: reverted Coin (4) -> fps {:.0f}", fps("Coin (4)"));
-        break;
-    case 11: {
-        const std::string error = m_commands.createPrefab(find("Player"));
-        const scene::PrefabLink* link = m_scene.get<scene::PrefabLink>(find("Player"));
-        log::info("prefab: create from Player '{}' -> {}", error, link ? link->prefab : std::string("not linked"));
-        break;
-    }
-    case 13: {
-        const usize n = m_scene.size();
-        const scene::EntityId copy = m_commands.instantiatePrefab("Prefabs/Player.prefab", scene::kNoEntity, math::vec3{1, 2, 0});
-        log::info("prefab: instantiate Player.prefab -> {} -> {} entities, root '{}'", n, m_scene.size(),
-                  m_scene.exists(copy) ? m_scene.name(copy) : std::string("none"));
-        break;
-    }
-    case 15: {
-        std::string steps;
-        for (usize i = 0; i < m_commands.undoCount(); ++i) steps += (i ? " | " : "") + m_commands.undoName(i);
-        log::info("prefab: history: {}", steps);
-        m_commands.undo();
-        log::info("prefab: undo -> {} entities", m_scene.size());
-        break;
-    }
-    default: break;
-    }
-}
-
-void EditorApp::debugPaint(u64 frame) {
-    // Scripted mouse input into ImGui (SDL reads the real cursor): exercises
-    // brush, rectangle, eraser, bucket fill and picker on the demo tilemap.
-    scene::EntityId level = scene::kNoEntity;
-    for (const scene::EntityId e : m_scene.all())
-        if (m_scene.has<scene::Tilemap>(e)) level = e;
-    if (level == scene::kNoEntity) return;
-    scene::Tilemap& levelMap = *m_scene.get<scene::Tilemap>(level);
-    scene::TileLayer& ground = levelMap.layers[1];
-    ImGuiIO& io = ImGui::GetIO();
-    const math::mat4 w = m_scene.worldMatrix(level);
-    auto at = [&](i32 x, i32 y) { // screen point at the center of a tilemap cell
-        const math::vec2 s = m_camera2D.worldToScreen(
-            {w.cols[3].x + static_cast<float>(x) + 0.5f, w.cols[3].y + static_cast<float>(y) + 0.5f}, m_ctx.viewportSize,
-            m_ctx.framebufferScale);
-        io.AddMousePosEvent(m_ctx.viewportPos.x + s.x, m_ctx.viewportPos.y + s.y);
-    };
-    auto down = [&] { io.AddMouseButtonEvent(ImGuiMouseButton_Left, true); };
-    auto up = [&] { io.AddMouseButtonEvent(ImGuiMouseButton_Left, false); };
-    switch (frame) {
-    case 18: m_camera2D.zoom = 32.0f; m_camera2D.position = {0.0f, 1.0f}; break; // whole level in view
-    case 20: m_ctx.selected = level; levelMap.activeLayer = 1; m_ctx.tileTool = kTileBrush; m_ctx.brushTile = 13; break;
-    case 22: at(-3, 5); break;
-    case 23: down(); break;
-    case 24: case 25: case 26: case 27: case 28: case 29: at(-3 + static_cast<i32>(frame - 23), 5); break;
-    case 30: up(); break;
-    case 32: m_ctx.tileTool = kTileRect; m_ctx.brushTile = 6; at(5, 3); break;
-    case 33: down(); break;
-    case 34: at(6, 4); break;
-    case 35: at(7, 5); break;
-    case 36: up(); break;
-    case 38: m_ctx.tileTool = kTileErase; at(0, 2); break;
-    case 39: down(); break;
-    case 40: up(); break;
-    case 42: m_ctx.tileTool = kTileFill; m_ctx.brushTile = 7; at(-9, -3); break;
-    case 43: down(); break;
-    case 44: up(); break;
-    case 46: m_ctx.tileTool = kTilePick; at(-5, 3); break;
-    case 47: down(); break;
-    case 48: up(); break;
-    case 50:
-        log::info("paint: brush row y=5 -> {} {} {} {} {} {} {}", ground.get(-3, 5), ground.get(-2, 5), ground.get(-1, 5),
-                  ground.get(0, 5), ground.get(1, 5), ground.get(2, 5), ground.get(3, 5));
-        log::info("paint: rect (5..7, 3..5) corners {} {} {} {}", ground.get(5, 3), ground.get(7, 5), ground.get(5, 5),
-                  ground.get(7, 3));
-        log::info("paint: erased (0,2) = {} (was platform 9)", ground.get(0, 2));
-        log::info("paint: fill dirt -> sand: (-9,-3) = {}, (10,-2) = {}, grass (0,-1) = {}", ground.get(-9, -3),
-                  ground.get(10, -2), ground.get(0, -1));
-        log::info("paint: picked tile {}, tool {}", m_ctx.brushTile, m_ctx.tileTool);
-        m_ctx.tileTool = kTileBrush;
-        at(-1, 6);
-        break;
-    default: break;
+        const std::string banner = lua("return scene.find('Clear Banner').active");
+        check(banner == "true", "platformer: reaching the door shows the Clear banner (" + banner + ")");
+    } else if (frame > 270 && frame <= 1500 && !m_debugPlatformerRestarted) {
+        // The door restarts the level after 3 s of game time, however many frames that is.
+        const bool restarted = counts() == "score 0 coins 16 slimes 3" && playerX() < 5.0;
+        if (restarted || frame == 1500) {
+            check(restarted, std::format("platformer: then the level restarts ({:.1f}, {})", playerX(), counts()));
+            m_debugPlatformerRestarted = true;
+            endCheck();
+        }
     }
 }
 
@@ -2109,13 +1929,29 @@ void EditorApp::logDockSizes() const {
     log::info("window minimum {} x {}", m_minWindowW, m_minWindowH);
 }
 
+// --debug-dock-sizes: after the panels were pushed far past their limits, each docked panel is within them (a pixel
+// of rounding allowed).
+void EditorApp::checkDockSizes() {
+    for (auto& p : m_panels) {
+        ImGuiWindow* w = ImGui::FindWindowByName(p->windowId().c_str());
+        if (!w || !w->DockNode || !p->open) continue;
+        const SizeLimits l = p->sizeLimits();
+        const ImVec2 s = w->DockNode->Size;
+        const bool within = s.x >= l.min.x - 1.0f && s.y >= l.min.y - 1.0f && s.x <= l.max.x + 1.0f && s.y <= l.max.y + 1.0f;
+        check(within, std::format("dock-sizes: {} stays within its limits ({:.0f} x {:.0f})", p->id(), s.x, s.y));
+    }
+}
+
 void EditorApp::updateWindowMinimumSize(ImVec2 dockMin) {
     const ThemeMetrics& m = metrics();
     // The top bar needs ~760 pt in its narrow form; the dock tree needs its panels' minimums.
     const float w = ImMax(760.0f, dockMin.x + m.windowPadding * 2.0f);
     const float h = ImMax(520.0f, dockMin.y + m.topBarHeight + m.statusBarHeight + m.panelGap * 0.5f + m.windowPadding);
-    const auto wi = static_cast<i32>(std::ceil(w));
-    const auto hi = static_cast<i32>(std::ceil(h));
+    // In window points: the UI scale (Preferences > General) makes one UI unit that many points (D-158). Without
+    // it, at UI scale 2 the window could be half the size its panels need, and their contents overlapped.
+    const float scale = m_prefs.uiScale;
+    const auto wi = static_cast<i32>(std::ceil(w * scale));
+    const auto hi = static_cast<i32>(std::ceil(h * scale));
     if (wi == m_minWindowW && hi == m_minWindowH) return;
     m_minWindowW = wi;
     m_minWindowH = hi;
@@ -2142,6 +1978,8 @@ void EditorApp::drawDockSpace() {
     m_dockspace = dockspace;
     if (!m_layoutBuilt && ImGui::DockBuilderGetNode(dockspace) == nullptr && m_pendingLayout.empty())
         m_pendingLayout = m_currentLayout; // first run (no saved ini): build the current preset
+    else if (!m_layoutBuilt && m_pendingLayout.empty() && !m_pendingLayoutData)
+        m_reselectSavedTabs = true; // started from the saved ini: see below
     if (!m_pendingLayout.empty() || m_pendingLayoutData) {
         std::optional<Layout> layout = m_pendingLayoutData ? std::move(m_pendingLayoutData) : m_layoutStore.load(m_pendingLayout);
         const bool temporary = m_pendingLayoutData.has_value() || m_pendingLayout.empty();
@@ -2264,6 +2102,15 @@ void EditorApp::drawDockSpace() {
         ui::endPopup();
     }
     // Newly created windows grab focus; select the default tabs explicitly.
+    // Started from the saved ini, ImGui selects the tabs it saved, then gives each new window the focus as it appears;
+    // the last panel made (Assist) kept it, and its tab bar then selected it over the saved tab (D-156). Once the dock
+    // chrome has seen the saved selection (frame 2; the focus takes the tab from frame 3), those tabs are focused
+    // again, the way an applied layout's are.
+    if (m_reselectSavedTabs && m_timer.frameIndex() >= 2) {
+        m_reselectSavedTabs = false;
+        m_focusPanels = selectedTabs();
+        m_focusFrames = 2;
+    }
     if (m_focusFrames > 0) {
         --m_focusFrames;
         for (const std::string& id : m_focusPanels) ImGui::SetWindowFocus(("###" + id).c_str());
@@ -2282,9 +2129,12 @@ void EditorApp::debugConsole(u64 frame) {
     };
     if (frame == 5) {
         showPanel("Console");
-        m_ctx.openDiagnostic = [](const Diagnostic& d) {
-            log::info("console: open requested for {} line {} column {}", d.file, d.line, d.column);
+        m_ctx.openDiagnostic = [this](const Diagnostic& d) {
+            check(d.file == "Scripts/player.lua" && d.line == 12,
+                  std::format("console: clicking the Lua row opens its file at its line ({} line {})", d.file, d.line));
+            ++m_debugConsoleOpens;
         };
+        expectErrors(2); // the Lua error and the C# compiler error below
         log::info("console: a plain message (not a link)");
         log::scriptError("Scripts/player.lua:12: attempt to call a nil value (field 'jump')");
         const std::string cs = "/Projects/Sandbox/Assets/Scripts/PlayerController.cs(14,9): error CS0103: The name "
@@ -2292,19 +2142,25 @@ void EditorApp::debugConsole(u64 frame) {
         if (std::optional<Diagnostic> d = parseCompilerLine(cs)) log::diagnostic(cs, *d);
     } else if (frame == 9) {
         // Nothing is logged between pointing and clicking: a new line would scroll the rows.
+        // Checked at frame 13: a check logs a line too.
         if (const ConsolePanel::LinkRow* r = rowFor("Scripts/player.lua"))
             io.AddMousePosEvent((r->min.x + r->max.x) * 0.5f, (r->min.y + r->max.y) * 0.5f);
-        else
-            log::error("console: no link row for Scripts/player.lua");
     } else if (frame == 10) {
         io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
     } else if (frame == 11) {
         io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
     } else if (frame == 13) {
-        log::info("console: {} link rows", m_consolePanel->linkRows().size());
+        check(m_debugConsoleOpens == 1, std::format("console: the Lua error is a link row, opened once by one click ({})",
+                                                    m_debugConsoleOpens));
+        check(m_consolePanel->linkRows().size() == 2,
+              std::format("console: the two errors are links and the plain message isn't ({} link rows)",
+                          m_consolePanel->linkRows().size()));
     } else if (frame == 16) {
-        if (const ConsolePanel::LinkRow* r = rowFor("/Projects/Sandbox/Assets/Scripts/PlayerController.cs"))
-            io.AddMousePosEvent(r->min.x + (r->max.x - r->min.x) * 0.35f, (r->min.y + r->max.y) * 0.5f);
+        const ConsolePanel::LinkRow* r = rowFor("/Projects/Sandbox/Assets/Scripts/PlayerController.cs");
+        check(r != nullptr, "console: the C# compiler error is a link row");
+        if (r) io.AddMousePosEvent(r->min.x + (r->max.x - r->min.x) * 0.35f, (r->min.y + r->max.y) * 0.5f);
+    } else if (frame == 17) {
+        endCheck();
     }
 }
 
@@ -2320,10 +2176,12 @@ void EditorApp::debugReload(u64 frame) {
         std::ofstream(m_assets.absolutePath(asset), std::ios::binary) << text;
     };
     if (frame == 5) {
+        check(m_assets.isOpen(), "reload: a project is open");
         if (!m_assets.isOpen()) {
-            log::error("reload: no project open");
+            endCheck();
             return;
         }
+        expectErrors(3); // the three broken saves below
         st.subscription = m_bus.subscribe<ScriptReloadEvent>([&st](const ScriptReloadEvent& e) {
             static const char* names[] = {"Compiling", "Reloaded", "Failed"};
             std::string files;
@@ -2332,6 +2190,7 @@ void EditorApp::debugReload(u64 frame) {
                       e.instances, e.diagnostics.size(),
                       e.diagnostics.empty() ? std::string() : std::format(" (first at line {})", e.diagnostics[0].line));
             if (e.state != ScriptReloadEvent::State::Compiling) {
+                st.results.push_back(std::format("{} {} {}", names[static_cast<int>(e.state)], files, e.instances));
                 st.last = e;
                 st.done = true;
             }
@@ -2356,104 +2215,30 @@ void EditorApp::debugReload(u64 frame) {
         write("Scripts/reload_probe.lua", "local speed = 4\nlocal = 6\n");
         break;
     case 6: {
-        log::info("reload: done; status shows {}", m_hasReloadStatus && m_reloadStatus.state == ScriptReloadEvent::State::Failed
-                                                       ? "the error"
-                                                       : "something else");
+        // Each save, in order: what arrived (Reloaded / Failed, the file, the objects running it).
+        const std::vector<std::string> expected = {
+            "Reloaded Scripts/reload_probe.lua 0", // 1 a new script, checked in edit mode
+            "Failed Scripts/reload_probe.lua 0",   // 2 broken
+            "Reloaded Scripts/player.lua 1",       // 3 edited in Play: reloaded in the running Player
+            "Failed Scripts/player.lua 1",         // 4 broken in Play: the Player keeps running the old code
+            "Reloaded Scripts/player.lua 1",       // 5 fixed
+            "Failed Scripts/reload_probe.lua 0",   // 6 broken after Stop
+        };
+        std::string got;
+        for (const std::string& r : st.results) got += (got.empty() ? "" : " | ") + r;
+        check(st.results == expected, "reload: each save reloads or fails as it should (" + got + ")");
+        check(st.last.diagnostics.size() == 1 && st.last.diagnostics[0].line == 2,
+              "reload: a syntax error is reported at its line");
+        check(m_hasReloadStatus && m_reloadStatus.state == ScriptReloadEvent::State::Failed,
+              "reload: the status bar keeps showing the error");
         ImGuiViewport* vp = ImGui::GetMainViewport();
         ImGui::GetIO().AddMousePosEvent(vp->Pos.x + 520.0f, vp->Pos.y + vp->Size.y - metrics().statusBarHeight * 0.5f);
         break;
     }
     default: break;
     }
+    if (st.stage == 6) endCheck();
     ++st.stage;
-}
-
-// --debug-file-undo (on a project copy: it renames, deletes and applies). Each change is undone and
-// redone through the history like Ctrl+Z / Ctrl+Shift+Z, and the log says what's on disk (D-052).
-void EditorApp::debugFileUndo(u64 frame) {
-    namespace fs = std::filesystem;
-    EditorContext::AssetOps& ops = m_ctx.assetOps;
-    const auto on = [this](const char* asset) { return fs::exists(m_assets.absolutePath(asset)) ? "yes" : "no"; };
-    const auto guid = [this](const char* asset) {
-        const assets::AssetInfo* a = m_assets.find(asset);
-        return a ? a->guid.toString().substr(0, 8) : std::string("-");
-    };
-    const auto read = [](const fs::path& p) {
-        std::ifstream f(p, std::ios::binary);
-        return std::string(std::istreambuf_iterator<char>(f), {});
-    };
-    const auto find = [this](const char* name) {
-        for (const scene::EntityId e : m_scene.all())
-            if (m_scene.name(e) == name) return e;
-        return scene::kNoEntity;
-    };
-    const auto fps = [&](const char* name) {
-        const scene::SpriteRenderer* sr = m_scene.get<scene::SpriteRenderer>(find(name));
-        return sr ? sr->fps : -1.0f;
-    };
-    static std::string guidBefore, prefabBefore;
-    switch (frame) {
-    case 10:
-        guidBefore = guid("Scripts/coin.lua");
-        log::info("file-undo: rename -> '{}', coin2.lua {}, coin.lua {}", ops.rename("Scripts/coin.lua", "coin2"),
-                  on("Scripts/coin2.lua"), on("Scripts/coin.lua"));
-        break;
-    case 12:
-        m_commands.undo();
-        log::info("file-undo: undo '{}' -> coin.lua {}, coin2.lua {}, same guid {}", m_commands.redoName(0),
-                  on("Scripts/coin.lua"), on("Scripts/coin2.lua"), guid("Scripts/coin.lua") == guidBefore);
-        break;
-    case 14:
-        log::info("file-undo: delete -> '{}', goal.lua {}", ops.remove("Scripts/goal.lua"), on("Scripts/goal.lua"));
-        break;
-    case 16:
-        m_commands.undo();
-        log::info("file-undo: undo '{}' -> goal.lua {}, goal.lua.meta {}", m_commands.redoName(0), on("Scripts/goal.lua"),
-                  on("Scripts/goal.lua.meta"));
-        break;
-    case 18:
-        m_commands.redo();
-        log::info("file-undo: redo -> goal.lua {}", on("Scripts/goal.lua"));
-        m_commands.undo();
-        break;
-    case 20:
-        m_project->layerNames[7] = "Hazards";
-        saveProjectSettings();
-        break;
-    case 22:
-        m_commands.undo();
-        log::info("file-undo: undo '{}' -> layer 7 '{}'", m_commands.redoName(0), m_project->layerNames[7]);
-        m_commands.redo();
-        log::info("file-undo: redo -> layer 7 '{}'", m_project->layerNames[7]);
-        break;
-    case 24:
-        prefabBefore = read(m_assets.absolutePath("Prefabs/Coin.prefab"));
-        log::info("file-undo: before apply: Coin (1) fps {}, Coin (3) fps {}", fps("Coin (1)"), fps("Coin (3)"));
-        m_scene.get<scene::SpriteRenderer>(find("Coin (2)"))->fps = 20.0f;
-        {
-            const std::string error = m_commands.applyPrefab(find("Coin (2)"));
-            log::info("file-undo: apply -> '{}', Coin (3) fps {}, Coin (1) still named so {}", error, fps("Coin (3)"),
-                      find("Coin (1)") != scene::kNoEntity);
-        }
-        break;
-    case 27: {
-        const usize steps = m_commands.undoCount();
-        m_commands.undo();
-        log::info("file-undo: undo '{}' -> prefab file restored {}, Coin (3) fps {}, Coin (2) fps {}", m_commands.redoName(0),
-                  read(m_assets.absolutePath("Prefabs/Coin.prefab")) == prefabBefore, fps("Coin (3)"), fps("Coin (2)"));
-        log::info("file-undo: steps {} -> {} (no new step), redo available {}", steps, m_commands.undoCount(),
-                  m_commands.canRedo());
-        break;
-    }
-    case 30:
-        log::info("file-undo: after the asset scan: redo still available {}, steps {}", m_commands.canRedo(),
-                  m_commands.undoCount());
-        m_commands.redo();
-        log::info("file-undo: redo -> Coin (3) fps {}, prefab changed {}", fps("Coin (3)"),
-                  read(m_assets.absolutePath("Prefabs/Coin.prefab")) != prefabBefore);
-        break;
-    default: break;
-    }
 }
 
 } // namespace ayana::editor

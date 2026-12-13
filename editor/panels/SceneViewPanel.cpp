@@ -189,9 +189,10 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
     const math::vec2 scale{math::length(world.cols[0].xyz()), math::length(world.cols[1].xyz())};
 
     const ImVec2 mouse = ImGui::GetIO().MousePos;
+    if (!ImGui::IsMousePosValid(&mouse)) return; // no pointer (it left the window): no cell; a stroke resumes on return
     const math::vec2 wp = cam.screenToWorld({mouse.x - min.x, mouse.y - min.y}, view, fb);
-    const i32 cx = static_cast<i32>(std::floor((wp.x - origin.x) / scale.x));
-    const i32 cy = static_cast<i32>(std::floor((wp.y - origin.y) / scale.y));
+    const i32 cx = cellAt((wp.x - origin.x) / scale.x);
+    const i32 cy = cellAt((wp.y - origin.y) / scale.y);
     auto cellRect = [&](i32 x0, i32 y0, i32 x1, i32 y1) {
         const math::vec2 a = cam.worldToScreen({origin.x + static_cast<float>(std::min(x0, x1)) * scale.x,
                                                 origin.y + static_cast<float>(std::max(y0, y1) + 1) * scale.y},
@@ -461,11 +462,11 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
             const ImVec2 mouse = ImGui::GetIO().MousePos;
             const math::vec2 wpos = cam2.screenToWorld({mouse.x - min.x, mouse.y - min.y}, {max.x - min.x, max.y - min.y},
                                                        ctx.framebufferScale);
-            std::string cell = std::format("Cell ({}, {})", static_cast<int>(std::floor(wpos.x)), static_cast<int>(std::floor(wpos.y)));
+            std::string cell = std::format("Cell ({}, {})", cellAt(wpos.x), cellAt(wpos.y));
             if (scene::Tilemap* te = activeTilemap(ctx)) {
                 const math::mat4 tw = ctx.scene->worldMatrix(ctx.selected);
-                const int lx = static_cast<int>(std::floor(wpos.x - tw.cols[3].x));
-                const int ly = static_cast<int>(std::floor(wpos.y - tw.cols[3].y));
+                const int lx = cellAt(wpos.x - tw.cols[3].x);
+                const int ly = cellAt(wpos.y - tw.cols[3].y);
                 const scene::TileLayer* tl = te->active();
                 cell = std::format("Cell ({}, {}){}{}", lx, ly, tl ? " · " : "", tl ? tl->name : "");
             }

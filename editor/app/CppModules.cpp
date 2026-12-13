@@ -10,6 +10,7 @@
 #include <imgui_internal.h>
 
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <fstream>
 #include <filesystem>
@@ -154,6 +155,23 @@ bool EditorApp::compileCpp(bool force) {
     return loadCppModule();
 }
 
+namespace {
+// A check waiting for a build gives up after this long, saying what it waited for, instead of hanging until the test
+// runner kills it with nothing logged.
+bool buildWaitTimedOut(int stage, const char* check, const char* waitingFor) {
+    static int lastStage = -1;
+    static std::chrono::steady_clock::time_point since;
+    if (stage != lastStage) {
+        lastStage = stage;
+        since = std::chrono::steady_clock::now();
+        return false;
+    }
+    if (std::chrono::steady_clock::now() - since < std::chrono::seconds(150)) return false;
+    log::error("{}: no {} after 150 s (stage {})", check, waitingFor, stage);
+    return true;
+}
+} // namespace
+
 // --debug-cpp: on a copy of a project whose Source/ registers a Spinner (speed, label; turns its object) and whose
 // scene has a Wheel with it (the cpp_modules test leaves one in build/test-projects/CppBasics).
 void EditorApp::debugCpp(u64 frame) {
@@ -166,30 +184,45 @@ void EditorApp::debugCpp(u64 frame) {
     if (frame == 5) {
         std::string names;
         for (const auto& c : m_ctx.nativeClasses) names += c.name + " ";
-        log::info("cpp: classes after opening the project: [{}]", names);
+        check(names.find("Spinner ") != std::string::npos, "cpp: opening the project loads its C++ classes [" + names + "]");
+        check(find("Wheel") != scene::kNoEntity, "cpp: the project has the Wheel");
+        if (find("Wheel") == scene::kNoEntity) {
+            endCheck();
+            return;
+        }
         m_ctx.selectOnly(find("Wheel"));
         play();
-        log::info("cpp: playing {}", m_ctx.playing);
+        check(m_ctx.playing, "cpp: it plays");
     } else if (frame == 35) {
         const scene::EntityId wheel = find("Wheel");
-        log::info("cpp: after 30 frames: tag '{}', rotation {:.1f}", m_scene.info(wheel).tag,
-                  scripting::api::entity_rotation(m_scripts.context(), wheel));
+        const float rotation = scripting::api::entity_rotation(m_scripts.context(), wheel);
+        // Turned at all: the angle wraps at 180, and a slow build (the sanitizers) can be past it by now.
+        check(m_scene.info(wheel).tag == "spun" && std::abs(rotation) > 1.0f,
+              std::format("cpp: the behaviour runs: it turns the Wheel and tags it ('{}', {:.1f})", m_scene.info(wheel).tag,
+                          rotation));
         stop();
+        allowErrors(true); // the compiler's errors, however many
         std::ofstream(m_project->root / "Source" / "Spinner.cpp", std::ios::app) << "\nstatic int broken = ;\n";
         stage = 1;
+    } else if (stage == 1 && buildWaitTimedOut(stage, "cpp", "failed C++ build")) {
+        check(false, "cpp: a broken save fails the background build (no build result)");
+        endCheck();
+        stage = 7;
     } else if (stage == 1 && m_hasReloadStatus && m_reloadStatus.language == "C++" &&
                m_reloadStatus.state == ScriptReloadEvent::State::Failed) {
         const Diagnostic& d = m_reloadStatus.diagnostics.front();
-        log::info("cpp: background build failed as expected: {}:{} '{}'", std::filesystem::path(d.file).filename().string(),
-                  d.line, d.message);
+        check(std::filesystem::path(d.file).filename() == "Spinner.cpp",
+              std::format("cpp: a broken save fails the background build at its file ({}:{} '{}')",
+                          std::filesystem::path(d.file).filename().string(), d.line, d.message));
         play();
-        log::info("cpp: Play with errors refused: playing {}", m_ctx.playing);
+        check(!m_ctx.playing, "cpp: Play is refused while the C++ has errors");
+        check(allowErrors(false) > 0, "cpp: the errors reach the Console");
         m_ctx.selectOnly(find("Wheel"));
         stage = 2;
     } else if (stage >= 2 && stage < 6) {
         for (ImGuiWindow* w : GImGui->Windows)
             if (std::strstr(w->Name, "###Inspector") && w->ScrollMax.y > 0.0f) ImGui::SetScrollY(w, w->ScrollMax.y);
-        ++stage;
+        if (++stage == 6) endCheck();
     }
 }
 
@@ -205,6 +238,13 @@ void EditorApp::debugCppHotReload(u64 frame) {
     const auto angle = [&] { return scripting::api::entity_rotation(m_scripts.context(), wheel()); };
     const std::filesystem::path file = m_project->root / "Source" / "Spinner.cpp";
     if (st.stage == 2) st.longestFrameMs = std::max(st.longestFrameMs, static_cast<double>(m_timer.deltaSeconds()) * 1000.0);
+    if ((st.stage == 2 || st.stage == 4) &&
+        buildWaitTimedOut(st.stage, "cpp-hotreload", st.stage == 2 ? "C++ reload" : "failed C++ build")) {
+        check(false, std::format("cpp-hotreload: the background build reports (stage {})", st.stage));
+        st.stage = 6;
+        endCheck();
+        return;
+    }
     if (frame == 5) {
         play();
         st.stage = 1;
@@ -235,13 +275,20 @@ AYANA_BEHAVIOUR(Spinner, AYANA_PROPERTY(Spinner, speed), AYANA_PROPERTY(Spinner,
         st.stage = 2;
     } else if (st.stage == 2 && m_hasReloadStatus && m_reloadStatus.language == "C++" &&
                m_reloadStatus.state == ScriptReloadEvent::State::Reloaded) {
-        log::info("cpp-hotreload: reloaded after {} frames ({:.0f} ms, {} script(s) kept); still playing {}",
-                  frame - st.frameAtSave, m_reloadStatus.milliseconds, m_reloadStatus.instances, m_ctx.playing);
+        log::info("cpp-hotreload: reloaded after {} frames ({:.0f} ms)", frame - st.frameAtSave, m_reloadStatus.milliseconds);
+        check(m_reloadStatus.instances == 1 && m_ctx.playing,
+              std::format("cpp-hotreload: saving a .cpp file in Play reloads it into the running object ({} kept, "
+                          "playing {})",
+                          m_reloadStatus.instances, m_ctx.playing));
         st.frameAtSave = frame;
         st.stage = 3;
     } else if (st.stage == 3 && frame == st.frameAtSave + 10) {
-        log::info("cpp-hotreload: 10 frames later: tag '{}', rotation {:.1f} (was {:.1f} before the save)",
-                  m_scene.info(wheel()).tag, angle(), st.rotationBefore);
+        // The Wheel overrides speed to 180: the property keeps its value through the reload.
+        check(m_scene.info(wheel()).tag.starts_with("v2 speed 180 ticks") && angle() != st.rotationBefore,
+              std::format("cpp-hotreload: the new code runs and the property keeps its value ('{}', rotation {:.1f} -> "
+                          "{:.1f})",
+                          m_scene.info(wheel()).tag, st.rotationBefore, angle()));
+        allowErrors(true); // the compiler's errors, however many
         std::ofstream(file, std::ios::app) << "\nstatic int broken = ;\n";
         st.stage = 4;
     } else if (st.stage == 4 && m_hasReloadStatus && m_reloadStatus.language == "C++" &&
@@ -250,11 +297,17 @@ AYANA_BEHAVIOUR(Spinner, AYANA_PROPERTY(Spinner, speed), AYANA_PROPERTY(Spinner,
         st.rotationBefore = angle();
         st.stage = 5;
     } else if (st.stage == 5 && frame == st.frameAtSave + 10) {
-        log::info("cpp-hotreload: after a failed build: playing {}, rotation {:.1f} -> {:.1f}, tag '{}'", m_ctx.playing,
-                  st.rotationBefore, angle(), m_scene.info(wheel()).tag);
-        log::info("cpp-hotreload: longest frame while building: {:.1f} ms", st.longestFrameMs);
+        check(m_ctx.playing && angle() != st.rotationBefore && m_scene.info(wheel()).tag.starts_with("v2"),
+              std::format("cpp-hotreload: after a failed build the game keeps running the last good code (rotation "
+                          "{:.1f} -> {:.1f}, '{}')",
+                          st.rotationBefore, angle(), m_scene.info(wheel()).tag));
+        check(allowErrors(false) > 0, "cpp-hotreload: the failed build's errors reach the Console");
+        check(st.longestFrameMs < 500.0, std::format("cpp-hotreload: the editor keeps drawing while it builds (longest "
+                                                     "frame {:.1f} ms)",
+                                                     st.longestFrameMs));
         stop();
         st.stage = 6;
+        endCheck();
     }
 }
 

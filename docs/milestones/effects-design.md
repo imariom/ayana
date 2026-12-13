@@ -6,7 +6,10 @@
 > - reflections from a second, mirrored render;
 > - the Emberwood showcase built on the committed scene.
 > The steps below include those answers.
-> Steps 5.1 (D-138: E1, E9 to E12), 5.2 (D-139: E5 to E8) 5.3 (D-140: E2 to E4) 5.4 (D-141: shadows), 5.5 (D-142: Edit Shape), 5.6 (D-143: water) and the Sandbox part of 5.7 (D-144) are done.
+> Phase 5 is done: 5.1 (D-138: E1, E9 to E12), 5.2 (D-139: E5 to E8), 5.3 (D-140: E2 to E4), 5.4 (D-141: shadows),
+> 5.5 (D-142: Edit Shape), 5.6 (D-143: water) and 5.7 (D-144: the Effects scene; D-145: top-down water; D-146: one uniform
+> block per sprite pass). The Emberwood showcase (D-147) is on branch `polish/effects-emberwood`, built on the committed
+> Village.scene, for the owner to merge after their own changes (D-137).
 
 The plan ([polish-plan.md](polish-plan.md), phase 5) asks for:
 - better particle editing;

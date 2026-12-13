@@ -52,6 +52,7 @@ struct Preferences {
     bool gpuValidation = false;
     // Performance
     bool throttleUnfocused = true; // about 10 fps while the window isn't focused
+    bool statusStats = true;       // the frame rate and memory in the status bar (off for clean screenshots)
     // Layout (View > Layout)
     std::string layout = "Default";
 

@@ -491,42 +491,5 @@ void EditorApp::drawPalette() {
     }
 }
 
-void EditorApp::debugPalette(u64 frame) {
-    auto show = [&](const char* q) {
-        std::string_view query = q;
-        int filter = 0;
-        if (!query.empty() && std::strchr(">@#?", query.front())) {
-            filter = static_cast<int>(std::strchr(">@#?", query.front()) - ">@#?") + 1;
-            query.remove_prefix(1);
-        }
-        std::string line;
-        for (const PaletteEntry& e : paletteEntries(query, filter))
-            line += std::format("{}{}:{}", line.empty() ? "" : " | ", kGroupNames[e.group][0], e.label);
-        log::info("palette: '{}' -> {}", q, line.empty() ? "(nothing)" : line);
-    };
-    if (frame == 5) {
-        openPalette();
-        log::info("palette: opened {}, {} docs", m_palette.open, m_palette.docs.size());
-        show("play");
-        show("@coin");
-        show("#player");
-        show(">lay");
-        show("?script");
-        show("zzzq");
-    } else if (frame == 7) {
-        for (const PaletteEntry& e : paletteEntries("play", 1))
-            if (e.label == "Play") {
-                e.run();
-                break;
-            }
-        log::info("palette: ran Play -> playing {}, recent [{}]", m_ctx.playing,
-                  m_palette.recent.empty() ? std::string() : m_palette.recent.front());
-    } else if (frame == 9) {
-        stop();
-        openPalette();
-        std::snprintf(m_palette.query, sizeof(m_palette.query), "play");
-    }
-}
-
 } // namespace ayana::editor
 

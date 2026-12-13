@@ -25,12 +25,17 @@ public:
     // so every size grows and text stays sharp. Mouse input is mapped to match.
     void setScale(float scale) { m_scale = scale; }
     float scale() const { return m_scale; }
+    // Scripted checks drive ImGui's mouse themselves: with this on, the real pointer (its events, the position the
+    // backend polls while the window has focus, focus changes) never reaches ImGui, so a hand on the mouse can't
+    // move a scripted drag or click (D-160).
+    void setIgnoreRealMouse(bool ignore) { m_ignoreRealMouse = ignore; }
 
     static std::unique_ptr<ImGuiBackend> create(platform::Platform& platform, platform::Window& window,
                                                 rhi::Device& device, rhi::Format colorFormat);
 
 protected:
     float m_scale = 1.0f;
+    bool m_ignoreRealMouse = false;
 };
 
 } // namespace ayana::editor

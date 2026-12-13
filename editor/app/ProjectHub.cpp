@@ -252,16 +252,22 @@ void EditorApp::openProjectDialog() {
                                    });
 }
 
+// Where new projects go: ~/Ayana Projects, or --projects-dir / AYANA_PROJECTS_DIR. Empty without a home folder.
+fs::path EditorApp::projectsFolder() const {
+    if (!m_options.projectsDir.empty()) return m_options.projectsDir;
+    const char* home = std::getenv("HOME");
+    if (!home) home = std::getenv("USERPROFILE");
+    return home ? fs::path(home) / "Ayana Projects" : fs::path();
+}
+
 // First launch: the user's own copy of Emberwood in ~/Ayana Projects (or the one already there). Without C#
 // support (no .NET SDK at build time) there is no such template and the Hub stays.
 void EditorApp::openDefaultSample() {
     m_openSampleOnStart = false;
     for (const HubTemplate& t : hubTemplates()) {
         if (t.name != "Top-Down RPG") continue;
-        const char* home = std::getenv("HOME");
-        if (!home) home = std::getenv("USERPROFILE");
-        if (!home) return;
-        const fs::path where = fs::path(home) / "Ayana Projects";
+        const fs::path where = projectsFolder();
+        if (where.empty()) return;
         std::error_code ec;
         if (fs::exists(where / "Emberwood" / "project.ayana", ec)) {
             openProjectFromHub(where / "Emberwood");
@@ -718,9 +724,8 @@ void EditorApp::drawHubNewProject(const std::vector<HubTemplate>& templates) {
         m_hub.newError.clear();
         if (!m_hub.newName[0]) std::snprintf(m_hub.newName, sizeof(m_hub.newName), "My Game");
         if (!m_hub.newLocation[0]) {
-            const char* home = std::getenv("HOME");
-            if (!home) home = std::getenv("USERPROFILE");
-            const fs::path base = home ? fs::path(home) / "Ayana Projects" : fs::current_path();
+            const fs::path folder = projectsFolder();
+            const fs::path base = folder.empty() ? fs::current_path() : folder;
             std::snprintf(m_hub.newLocation, sizeof(m_hub.newLocation), "%s", base.string().c_str());
         }
     }
@@ -784,10 +789,15 @@ void EditorApp::drawHubNewProject(const std::vector<HubTemplate>& templates) {
 void EditorApp::debugHub(u64 frame) {
     const fs::path where = m_options.debugHubDir;
     const std::vector<HubTemplate> templates = hubTemplates();
-    auto report = [&](const char* what) {
-        log::info("hub: {} -> project '{}', start scene '{}', {} entities, 2D camera {}, Hub shown {}", what,
-                  m_project ? m_project->name : std::string("none"), m_project ? m_project->startScene : std::string(),
-                  m_scene.size(), m_scene.hasCamera2D(), m_showHub);
+    // A new project is open in the editor (the Hub closed) with its start scene loaded.
+    auto report = [&](const std::string& error, std::string_view name, std::string_view scene, usize objects, bool camera2D) {
+        const std::string got = std::format("project '{}', start scene '{}', {} objects, 2D camera {}, Hub shown {}",
+                                            m_project ? m_project->name : std::string("none"),
+                                            m_project ? m_project->startScene : std::string(), m_scene.size(),
+                                            m_scene.hasCamera2D(), m_showHub);
+        check(error.empty() && m_project && m_project->name == name && m_project->startScene == scene &&
+                  m_scene.size() == objects && m_scene.hasCamera2D() == camera2D && !m_showHub,
+              std::format("hub: New Project '{}' opens it ({}; '{}')", name, got, error));
     };
     const auto byName = [&](std::string_view name) -> const HubTemplate& {
         for (const HubTemplate& t : templates)
@@ -795,28 +805,25 @@ void EditorApp::debugHub(u64 frame) {
         return templates.back();
     };
     switch (frame) {
-    case 5: log::info("hub: started in the Hub {}, {} template(s)", m_showHub, templates.size()); break;
-    case 6: {
-        const std::string error = createProject(templates.back(), false, "Empty 2D", where);
-        report(error.empty() ? "empty 2D" : error.c_str());
+    case 5:
+        check(m_showHub && templates.size() == 5,
+              std::format("hub: it starts in the Hub with the 5 templates (shown {}, {})", m_showHub, templates.size()));
         break;
-    }
-    case 8: {
+    case 6: report(createProject(templates.back(), false, "Empty 2D", where), "Empty 2D", "Scenes/Main.scene", 1, true); break;
+    case 8:
         showHub();
-        const std::string error = createProject(templates.back(), true, "Empty 3D", where);
-        report(error.empty() ? "empty 3D" : error.c_str());
+        report(createProject(templates.back(), true, "Empty 3D", where), "Empty 3D", "Scenes/Main.scene", 2, false);
         break;
-    }
     case 10: {
-        const std::string error = createProject(byName("3D Showcase"), false, "Showcase Copy", where);
-        report(error.empty() ? "3D Showcase template" : error.c_str());
+        report(createProject(byName("3D Showcase"), false, "Showcase Copy", where), "Showcase Copy",
+               "Scenes/Showcase3D.scene", 10, false);
         const std::string again = createProject(byName("3D Showcase"), false, "Showcase Copy", where);
-        log::info("hub: creating it twice -> '{}'", again);
+        check(again == "A folder with that name already exists there", "hub: the same name twice is refused ('" + again + "')");
         break;
     }
     case 12: { // the C# platformer (D-063): the Sandbox with the PlatformerCS overlay
-        const std::string error = createProject(byName("2D Platformer (C#)"), false, "Platformer CS", where);
-        report(error.empty() ? "2D Platformer (C#) template" : error.c_str());
+        report(createProject(byName("2D Platformer (C#)"), false, "Platformer CS", where), "Platformer CS",
+               "Scenes/Main.scene", 35, true);
         if (!m_project) break;
         const fs::path scripts = m_project->root / "Assets" / "Scripts";
         usize csharp = 0;
@@ -827,10 +834,15 @@ void EditorApp::debugHub(u64 frame) {
                 });
         std::string classes;
         for (const auto& c : m_ctx.csharpClasses) classes += c.name + " ";
-        log::info("hub: C# template: player.lua {}, PlayerController.cs {}, objects with a C# Script {}, classes [{}]",
-                  fs::exists(scripts / "player.lua"), fs::exists(scripts / "PlayerController.cs"), csharp, classes);
+        check(!fs::exists(scripts / "player.lua") && fs::exists(scripts / "PlayerController.cs") && csharp > 0,
+              std::format("hub: the C# template has C# scripts instead of Lua ({} objects with a C# Script)", csharp));
+#if AYANA_HAS_DOTNET
+        check(classes == "CameraFollow CoinPickup Goal Hud PlayerController Slime ",
+              "hub: and they build when it opens [" + classes + "]");
+#endif
         break;
     }
+    case 13: endCheck(); break;
     default: break;
     }
 }

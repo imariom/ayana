@@ -15,10 +15,20 @@ The engine is at the end of milestone **M3**:
     manifest.
   * A C# version of the 2D platformer template, Attach Debugger, clickable compile errors, grouped and
     file-level undo, and a deterministic headless playtest mode.
-* **Polish (in progress):** **game UI** with a UI Designer: canvases that scale to any screen, real fonts, images
-  with 9-slicing, rows, columns and grids, buttons, toggles, sliders, progress bars, text inputs and scroll
-  views, mouse, keyboard and gamepad navigation, and events to scripts in all three languages
-  ([docs/UI.md](docs/UI.md)). Emberwood uses it for its HUD and menus.
+* **Polish (in progress):**
+  * **Scripting:** any number of scripts per object, in any language, as cards in the Inspector; scripts find
+    each other (`GetComponent<Health>()`); a fixed-step update; no garbage from C# text arguments.
+  * **Game UI** with a UI Designer: canvases that scale to any screen, real fonts, images with 9-slicing, rows,
+    columns and grids, buttons, toggles, sliders, progress bars, text inputs and scroll views, mouse, keyboard and
+    gamepad navigation, and events to scripts in all three languages ([docs/UI.md](docs/UI.md)). Emberwood uses
+    it for its HUD and menus.
+  * **2D physics:** gravity as a project setting, rays and overlap checks that respect collision layers, layer
+    changes during Play, smooth motion between physics steps, fast objects that don't pass through walls,
+    moving and one-way platforms, and colliders drawn and edited in the Scene view.
+  * **Effects:** particle presets (fire, smoke, sparks, rain, magic) with preview controls, one-shots, rotation
+    and shapes; **2D shadows** from lights, with editable shapes; **water reflections** with ripples.
+  * **Stability:** every scripted editor check passes or fails on its own in CI, sanitizers on every push, and
+    speed budgets: 50,000 moving sprites at 60 fps ([docs/STABILITY.md](docs/STABILITY.md)).
 
 3D is limited to static meshes and glTF models with simple lighting (full 3D is M4). See
 [docs/milestones/M3.md](docs/milestones/M3.md), [docs/milestones/M2.md](docs/milestones/M2.md) and
@@ -64,6 +74,16 @@ Use `macos-release` for an optimized build. On Linux and Windows use the `linux-
 To reproduce the Linux CI job on any machine with Docker (software Vulkan through lavapipe, Xvfb for the
 window): `tools/linux/build-and-test.sh`.
 
+To find memory errors and undefined behaviour, build with AddressSanitizer and UndefinedBehaviorSanitizer, as CI
+does on every push:
+
+```sh
+cmake --preset macos-asan && cmake --build --preset macos-asan
+ulimit -s 65520 && ctest --preset macos-asan   # sanitizer stack frames are larger than usual
+```
+
+On Linux use `linux-asan`, or `AYANA_SANITIZE=1 tools/linux/build-and-test.sh` in Docker.
+
 ## The sample game
 
 `samples/Sandbox` opens with **Scenes/Main.scene**, a small platformer. Press **Play** (⌘P):
@@ -74,8 +94,13 @@ window): `tools/linux/build-and-test.sh`.
   (`scene.find("Player").position = vec(30, 4, 0)`), or edit a script in `Assets/Scripts` and save: it reloads
   in place.
 
-`Scenes/Showcase3D.scene` shows the 3D side: a PBR cube and sphere and glTF models (File > Open Scene, or
-double-click it in Assets). The scripting API is documented in [docs/SCRIPTING.md](docs/SCRIPTING.md); the C#
+Its other scenes (File > Open Scene, or double-click one in Assets):
+
+* **Scenes/Physics.scene:** the platformer's player walks past a one-way plank, a moving platform over a pit, a
+  zone with its own gravity, and a fast ball fired at a thin moving wall.
+* **Scenes/Effects.scene:** each particle preset, a lamp casting shadows from crates, a moving box and the
+  player, an explosion on **E**, and water that mirrors what stands beside it.
+* **Scenes/Showcase3D.scene:** the 3D side: a PBR cube and sphere and glTF models. The scripting API is documented in [docs/SCRIPTING.md](docs/SCRIPTING.md); the C#
 API reference is [docs/api/csharp.md](docs/api/csharp.md).
 
 
@@ -156,7 +181,9 @@ Project Hub's **Top-Down RPG** template. `ayana-player --project samples/emberwo
 | `--write-sample-scenes` | Regenerate the Sandbox scenes from `engine/scene/src/SampleScenes.cpp` |
 | `--project <folder>` / `--hub` | Open that project directly / start in the Project Hub |
 | `--upgrade-project` | Create missing `.meta` files and resave every scene in the current format (D-034), then exit |
-| `--debug-*` | Scripted checks used during development (`--debug-platformer`, `--debug-edit`, `--debug-prefab`, ...; see the M1 and M2 reports) |
+| `--debug-*` | Scripted checks, run by `ctest` (`--debug-platformer`, `--debug-edit`, `--debug-prefab`, ...; see [docs/STABILITY.md](docs/STABILITY.md)) |
+| `--settings-dir <dir>`, `--projects-dir <dir>` | Keep the editor's settings / new projects in another folder (a clean first run) |
+| `--frame-stats out.json` | Editor and player: write frame times and memory when the app exits (vsync off) |
 | `ayana-player --headless ...` | A deterministic playtest without a window or GPU, reported as JSON (below) |
 | `-DAYANA_ENABLE_TRACY=ON` (CMake) | Enable Tracy profiling |
 | `-DAYANA_WARNINGS_AS_ERRORS=ON` (CMake) | Treat warnings as errors (used in CI) |
@@ -187,22 +214,29 @@ ayana-player --headless --max-seconds 4 --seed 3 \
 
 ```
 cmake/            CMake helpers: dependencies (CPM), warnings, shaders, backend registration, patches
-engine/core       types, asserts, logger, memory, job system, time, profiling hooks
+engine/core       types, asserts, logger, memory, job system, time, frame stats, profiling hooks
 engine/math       vec/quat/mat4
+engine/ecs        the entity-component store (sparse sets, Guids)
+engine/reflect    component reflection (tables generated by tools/reflect)
 engine/assets     project file, asset database, image and glTF import
 engine/audio      audio playback (miniaudio)
 engine/physics    2D physics (Box2D)
 engine/platform   Platform interface + sdl3/ implementation
-engine/rhi        Render Hardware Interface + metal/ (d3d12/, vulkan/, webgpu/ reserved)
+engine/rhi        Render Hardware Interface + metal/ and vulkan/ (d3d12/, webgpu/ reserved)
 engine/render     cameras, meshes, forward + 2D sprite renderer, texture and model caches
-engine/scene      scene (entities + components), tilemaps, scene files, 2D physics system, sample scenes
-engine/scripting  Luau scripting
+engine/scene      scene (entities + components), tilemaps, scene files, prefabs, 2D physics system, particles,
+                  2D shadows, game UI, sample scenes
+engine/scripting  Luau scripting, the C# host and C++ gameplay modules
+managed/          the C# engine API (Ayana.Engine) and runtime (Ayana.Runtime)
+sdk/module        the SDK C++ gameplay modules build against
 editor/           editor app (Dear ImGui): top bar, layouts, commands, panels
 runtime/          ayana-player
 shaders/          Slang shaders, compiled at build time
 samples/Sandbox   the sample project (scenes, scripts, art, sounds, models)
+samples/emberwood the default sample: a top-down action RPG in C#
+samples/PlatformerCS  the platformer with its gameplay in C#
 tools/            generators for the sample art, sounds and models
-tests/            doctest unit tests + GPU / smoke tests
+tests/            doctest unit tests, GPU and smoke tests, scripted editor checks, perf budgets
 docs/             ARCHITECTURE, DECISIONS, ROADMAP, SCRIPTING, STYLE (code), milestones/, design/
 ```
 
@@ -210,6 +244,8 @@ docs/             ARCHITECTURE, DECISIONS, ROADMAP, SCRIPTING, STYLE (code), mil
 
 * [docs/tutorials/first-2d-game.md](docs/tutorials/first-2d-game.md): **start here**: build a 2D platformer from an
   empty project, step by step
+* [docs/STABILITY.md](docs/STABILITY.md): what the tests and CI check, and the speed budgets
+* [docs/milestones/M3.md](docs/milestones/M3.md): what M3 delivered, how it was verified, known limitations
 * [docs/milestones/M2.md](docs/milestones/M2.md): what M2 delivered, how it was verified, known limitations
 * [docs/milestones/M1.md](docs/milestones/M1.md): the same for M1
 * [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): module boundaries, frame flow, RHI design, adding backends

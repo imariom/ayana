@@ -161,6 +161,26 @@ struct ScriptSystem::Impl final : api::Host {
         return false;
     }
 
+    // Script files compiled once, by their text (polish 6.1): every copy of a spawned object used to compile its script
+    // again, which was slow and, with spawns inside spawns, deep on the stack. Keyed by the text, so a reload that
+    // changed the file compiles it again; a file whose text is unchanged keeps its bytecode.
+    std::unordered_map<std::string, std::string> bytecodeCache;
+
+    bool loadCachedChunk(lua_State* T, const std::string& chunkName, const std::string& source, std::string& error) {
+        auto it = bytecodeCache.find(source);
+        if (it == bytecodeCache.end()) {
+            usize size = 0;
+            char* bytecode = luau_compile(source.data(), source.size(), nullptr, &size);
+            it = bytecodeCache.emplace(source, std::string(bytecode, size)).first;
+            std::free(bytecode);
+        }
+        const int status = luau_load(T, chunkName.c_str(), it->second.data(), it->second.size(), 0);
+        if (status == 0) return true;
+        error = lua_tostring(T, -1);
+        lua_pop(T, 1);
+        return false;
+    }
+
     // pcall with the time budget; logs and returns false on error. The error
     // message is left in `error` when given.
     bool protectedCall(lua_State* T, int nargs, int nresults, std::string* error = nullptr) {
@@ -201,7 +221,7 @@ struct ScriptSystem::Impl final : api::Host {
             return false;
         }
         std::string error;
-        if (!loadChunk(inst.thread, "=" + inst.source, *source, error)) {
+        if (!loadCachedChunk(inst.thread, "=" + inst.source, *source, error)) {
             reportError(error);
             inst.failed = true;
             return false;

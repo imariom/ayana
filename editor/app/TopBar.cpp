@@ -521,7 +521,20 @@ void EditorApp::togglePanelArea(int area) {
         if (std::find(hidden.begin(), hidden.end(), p->id()) != hidden.end()) p->open = false;
 }
 
+std::vector<std::string> EditorApp::selectedTabs() const {
+    std::vector<std::string> sides, central;
+    for (const auto& p : m_panels)
+        if (p->open && p->tabSelected()) (panelArea(*p) < 0 ? central : sides).emplace_back(p->id());
+    sides.insert(sides.end(), central.begin(), central.end()); // last: the viewport keeps the keyboard focus
+    return sides;
+}
+
 void EditorApp::toggleFocusMode() {
+    // The selected tabs stay selected: hiding the side areas changed the dock tree, and ImGui then selected the
+    // central area's last tab (the UI Designer), which also switched to the UI workspace when the mode ended (D-156).
+    const std::vector<std::string> selected = selectedTabs();
+    if (!m_focusMode) m_focusModeSelected = selected;
+    const std::vector<std::string> keep = m_focusMode ? m_focusModeSelected : selected;
     if (!m_focusMode) {
         for (int a = 0; a < 3; ++a) {
             m_focusModeHid[static_cast<usize>(a)] = panelAreaVisible(a) && std::ranges::any_of(m_panels, [&](const auto& p) {
@@ -535,6 +548,10 @@ void EditorApp::toggleFocusMode() {
             if (m_focusModeHid[static_cast<usize>(a)] && !panelAreaVisible(a)) togglePanelArea(a);
         m_focusMode = false;
     }
+    m_focusPanels.clear();
+    for (const std::string& id : keep)
+        if (std::ranges::any_of(m_panels, [&](const auto& p) { return p->open && p->id() == id; })) m_focusPanels.push_back(id);
+    m_focusFrames = 3;
     log::info("Focus mode {}", m_focusMode ? "on" : "off");
 }
 
@@ -579,8 +596,10 @@ void EditorApp::toggleFullscreenPanel() {
 }
 
 void EditorApp::updateUiWorkspace() {
-    // Not while a layout is being applied or focused, nor in Fullscreen Panel or Focus Mode.
-    if (!m_layoutBuilt || m_focusFrames > 0 || !m_pendingLayout.empty() || m_pendingLayoutData || m_fullscreenRestore ||
+    // Not while a layout is being applied or focused, nor in Fullscreen Panel or Focus Mode. Nor in the first frames:
+    // started from a saved layout, the dock's tabs haven't been laid out yet and every panel still counts as the
+    // selected tab, which switched the editor to the UI workspace on every start (D-156).
+    if (!m_layoutBuilt || m_timer.frameIndex() < 3 || m_focusFrames > 0 || !m_pendingLayout.empty() || m_pendingLayoutData || m_fullscreenRestore ||
         m_focusMode || !m_uiDesigner)
         return;
     const bool designer = m_uiDesigner->open && m_uiDesigner->tabSelected();
@@ -613,61 +632,6 @@ void EditorApp::showPanel(const std::string& id) {
     for (auto& hidden : m_hiddenPanels) std::erase(hidden, id);
     m_focusPanels = {id};
     m_focusFrames = 2;
-}
-
-void EditorApp::debugLayouts(u64 frame) {
-    auto sceneWidth = [] {
-        const ImGuiWindow* w = ImGui::FindWindowByName("###Scene");
-        return w ? std::to_string(static_cast<int>(w->Size.x)) + " x " + std::to_string(static_cast<int>(w->Size.y)) : "?";
-    };
-    auto openPanels = [this] {
-        std::string s;
-        for (auto& p : m_panels)
-            if (p->open) s += std::string(s.empty() ? "" : ",") + p->id();
-        return s;
-    };
-    switch (frame) {
-    case 10: log::info("layouts: '{}' scene {} open [{}]", m_currentLayout, sceneWidth(), openPanels()); break;
-    case 11: togglePanelArea(0); togglePanelArea(1); break;
-    case 14:
-        log::info("layouts: left+bottom hidden -> scene {}, left visible {}, bottom visible {}, open [{}]", sceneWidth(),
-                  panelAreaVisible(0), panelAreaVisible(1), openPanels());
-        break;
-    case 15: togglePanelArea(0); break;
-    case 18: log::info("layouts: left shown again -> scene {}, open [{}]", sceneWidth(), openPanels()); break;
-    case 19: saveCurrentLayoutAs("Debug Test"); break;
-    case 20: requestLayout("2D"); break;
-    case 24: log::info("layouts: '{}' -> scene {}, open [{}]", m_currentLayout, sceneWidth(), openPanels()); break;
-    case 25: requestLayout("Debug Test"); break;
-    case 29:
-        log::info("layouts: reloaded '{}' -> scene {}, open [{}] (bottom panels stay closed), bottom visible {}",
-                  m_currentLayout, sceneWidth(), openPanels(), panelAreaVisible(1));
-        togglePanelArea(1);
-        break;
-    case 31:
-        log::info("layouts: bottom toggled on -> open [{}]", openPanels());
-        m_layoutStore.remove("Debug Test");
-        requestLayout("Default");
-        break;
-    case 35: log::info("layouts: '{}' -> scene {}", m_currentLayout, sceneWidth()); break;
-    case 36: toggleFocusMode(); break;
-    case 39: log::info("layouts: focus mode -> scene {}, open [{}]", sceneWidth(), openPanels()); break;
-    case 40: toggleFocusMode(); break;
-    case 43:
-        log::info("layouts: focus mode off -> scene {}, open [{}]", sceneWidth(), openPanels());
-        ImGui::SetWindowFocus("###Console");
-        break;
-    case 44: toggleFullscreenPanel(); break;
-    case 48: {
-        const ImGuiWindow* w = ImGui::FindWindowByName("###Console");
-        log::info("layouts: fullscreen '{}' -> console {}, open [{}]", m_fullscreenPanel,
-                  w ? std::format("{:.0f} x {:.0f}", w->Size.x, w->Size.y) : "?", openPanels());
-        toggleFullscreenPanel();
-        break;
-    }
-    case 52: log::info("layouts: fullscreen off -> '{}' scene {}, open [{}]", m_currentLayout, sceneWidth(), openPanels()); break;
-    default: break;
-    }
 }
 
 void EditorApp::drawLayoutDialogs() {

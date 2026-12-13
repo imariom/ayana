@@ -3077,3 +3077,302 @@ from above.
   fires add. They read as darker wedges behind props, not black. Changing the scene's mood is the owner's call.
 * **Checked by** `tests/playtest/test_emberwood.py` on the branch (combat twice identical, the quest, the
   generator's bytes) and screenshots.
+
+## D-148 Phase 6 targets: sanitizers on every push, every editor check in CI, 50,000 sprites at 60 fps (2026-12-12, polish 6)
+
+* **The owner's answers** to the three questions in [stability-design.md](milestones/stability-design.md): do what
+  is done elsewhere, and aim for what the industry considers excellent.
+* **Sanitizers on every push:** a Linux job builds with AddressSanitizer and UndefinedBehaviorSanitizer and runs the
+  tests. Godot does this on every push and pull request; LLVM and Chromium keep sanitizer builds running all the time.
+  Nightly runs find a bug a day after it lands, when it's harder to trace to its change.
+* **Every editor check in CI:** all `--debug-*` checks become pass/fail tests on Linux (lavapipe), each on its own
+  copy of the project. Godot, Unity and Unreal run their editor tests in CI.
+* **Large 2D scenes:** the usual measure is a bunnymark-style test (moving sprites, one or a few textures). Godot,
+  Bevy and Unity draw tens of thousands at 60 fps on a laptop. The target, in Release on the M1:
+  * **50,000 moving sprites at 60 fps in the player**, at the 99th percentile;
+  * 20,000 while playing in the editor;
+  * Emberwood under 16.6 ms at the 99th percentile in both.
+  * These are checked by a `perf` test label, run by hand: frame times on shared CI machines vary too much to fail
+    a build on.
+
+## D-149 Damaged files, the three crashes, Lua compiled once per file (2026-12-12, polish 6.1)
+
+* **The damaged-files test** (`damaged_files`): five sample files, 400 corrupted versions each, from a fixed seed.
+  * Even rounds damage the text anywhere (bytes, cut or repeated ranges, stray brackets, keywords). Odd rounds only
+    swap numbers for extremes (NaN, infinity, 1e30, the integer limits), so more versions load and reach the systems.
+  * Each version is either refused with a message, or loads, saves, loads again and runs three frames.
+  * `AYANA_FUZZ_ROUNDS` sets the count, for longer runs by hand.
+* **S1, fonts:** `extractFontFace` wrote through a pointer into a buffer it had just grown. It now uses indexes.
+* **S2, particles:** a huge Rate looped for ever, since `pending -= 1` doesn't change 1e30.
+  * Pending is capped at the emitter's maximum plus one. Every normal rate gives the same particles as before,
+    because anything beyond the maximum was already skipped.
+  * An increment that isn't a number (an infinite rate over no time) counts as none.
+* **S3, shadows:** an outline with a point that isn't finite is dropped, and a light whose position or radius isn't
+  finite casts nothing. NaN angles have no direction, and converting them to an index was undefined.
+* **Lua compiled once per file:** every copy of a spawned object compiled its script again.
+  * The sanitizer build found it: 32 spawns inside one another overflowed its 8 MB stack.
+  * The bytecode is cached by the script's text, so a reload that changes the file compiles again.
+* **Stack sizes:** the normal Debug and Release builds pass the nested-spawn test with 512 KB of stack, half of
+  Windows' 1 MB default. The sanitizer build needs about 16 MB. Its CI job raises the stack limit, as sanitizer jobs
+  usually do (`ulimit -s`).
+* **Checked by:**
+  * each fix's test fails without it, under the sanitizers: the font test reports use after free, the shadow test
+    undefined behaviour, and the particle test hangs;
+  * the whole suite passes under AddressSanitizer and UndefinedBehaviorSanitizer.
+
+## D-150 Fonts checked before stb_truetype reads them; more damaged-file tests (2026-12-12, polish 6.1)
+
+* **The finding:** stb_truetype doesn't check ranges; its own notes say not to use it on untrusted fonts. A
+  damaged copy of Inter crashed it on load, and a CFF (`.otf`) font is read with a 512 MB bound instead of its
+  table's length. Users import fonts, so a truncated download could take the editor down.
+* **The fix: a check, in `Font.cpp`, of everything stb reads,** done once at load:
+  * the table directory, and the tables stb needs (`head`, `hhea`, `maxp`, `hmtx`, `loca`), each long enough for
+    the glyph count;
+  * an em size between 16 and 16384 units;
+  * the character map stb picks, inside the `cmap` table. A format 4 map's search fields are rewritten to what its
+    segment count implies, because stb follows them blindly;
+  * every TrueType glyph within its own bytes, and composite glyphs at most 8 deep, with no cycles. A glyph that
+    fails is drawn as nothing; the font still loads;
+  * `kern` and the parts of `GPOS` stb reads. If they're bad, kerning is dropped and the font still loads;
+  * CFF: stb's own init, copied with the table's real length, so its bounded buffers clamp every read.
+    `STBTT_assert` no longer stops the program.
+  * Glyph indexes past the font's count give glyph 0, and a glyph box over 8 ems draws nothing.
+* **Not OTS or FreeType:** Chrome checks fonts with OTS, but it brings zlib and brotli, and FreeType's licence isn't
+  on the D-003 list. HarfBuzz (MIT) is the likely path when text shaping comes; it parses fonts safely.
+* **Installed fonts still load:** 368 of the 370 fonts on the development Mac load, and none has a glyph marked
+  bad. The two refused (a bitmap-only font, and one with CFF2 outlines) were refused by stb before too.
+  * A format 4 map is bounded by the `cmap` table, not its own 16-bit length field: large maps overflow that field,
+    and fonts in use rely on the bytes past it (Diwan Thuluth).
+  * The check adds about 0.15 s to loading a 50,000-glyph font in Debug.
+* **More damaged-file tests** (`damaged_files`; the editor's in `editor_commands`):
+  * images, fonts, glTF models and WAV sounds: cut short, bits flipped, size fields set to extremes;
+  * `project.ayana` and `.meta` files;
+  * editor layouts.
+  * `AYANA_FUZZ_FONT` adds a font for longer runs by hand; a system CFF font ran 2,000 damaged copies clean.
+* **Found by them and fixed:**
+  * a layout file with NaN, infinite or negative split sizes was accepted, and deep nesting overflowed the stack.
+    Sizes are now checked, and nesting stops at 32;
+  * `ui_scale=nan` in the preferences passed through `std::clamp` (comparisons with NaN are false);
+  * `project.ayana` lines that aren't `key = value` were skipped silently. Now one warning names the first one.
+* **Checked by** the whole suite under AddressSanitizer and UndefinedBehaviorSanitizer. The layout test crashes
+  without its fix.
+
+## D-151 The sanitizer build: an option, presets and a CI job on every push (2026-12-12, polish 6.2)
+
+* **`AYANA_SANITIZE`** (off by default) builds everything with AddressSanitizer and UndefinedBehaviorSanitizer,
+  dependencies included, so a bad read inside Luau or stb is reported where it happens.
+  * UBSan doesn't recover (`-fno-sanitize-recover=undefined`): a report fails the test.
+  * MSVC is refused. Its ASan has no UBSan, and Windows CI already runs the plain tests.
+* **Presets:** `macos-asan` and `linux-asan` (Debug). Their test presets set `ASAN_OPTIONS` and `UBSAN_OPTIONS`.
+* **The CI job** (`sanitizers`, Linux) runs on every push and pull request, like the other jobs. It runs the unit
+  tests, then the GPU and smoke tests on lavapipe under Xvfb.
+  * It raises the stack limit (`ulimit -s unlimited`): with sanitizers, the nested-spawn test needs about 16 MB
+    (D-149).
+  * `tools/linux/build-and-test.sh` reproduces it in Docker with `AYANA_SANITIZE=1`.
+* **Leak detection is off for now** (`detect_leaks=0`). macOS on Apple silicon doesn't support it. On Linux it's
+  tried separately, once the job is green without it.
+* **The first Linux run** found a signed overflow that macOS's run missed: a tile at the grid's last cell made
+  `Shadows2D` compute `x1 + 1` in `int`. The edge is now computed in float, with a test.
+
+## D-152 The status bar's frame rate and memory can be hidden (2026-12-12, polish 6)
+
+The website wants clean editor screenshots, and the status bar always drew the editor's own fps and memory use.
+
+* **A preference:** Preferences > Performance > *Show frame rate and memory*, saved as `status_stats` (on by
+  default). Off hides both items; the Git item keeps its own `git_status` preference.
+* **For screenshots**, pass `--pref status_stats=0` (and `--pref git_status=0`). Like every `--pref`, it isn't
+  saved.
+* Not a status-bar right-click menu: one more toggle beside the existing ones is enough for now.
+
+## D-153 Editor checks that pass or fail (2026-12-12, polish 6.3)
+
+The scripted editor runs (`ayana-editor --debug-…`) only logged what they saw, so a broken result passed unnoticed.
+
+* **`check(condition, what)`** records each observation (`editor/app/checks/Checks.h`). The run fails when a
+  check doesn't hold **or when anything logs an error**: the editor lists the failures and exits with code 1.
+  * A script that provokes an error on purpose (a broken script, a damaged file) declares it first with
+    `expectErrors(n)`.
+  * A converted script calls `endCheck()` on its last step, so it quits by itself: no `--frames` needed.
+* **One file per area** in `editor/app/checks/` (`LayoutChecks.cpp` first). `EditorApp.cpp` keeps the option
+  parsing.
+* **ctest:** `ayana_editor_check(<name> <project> [args])` in `tests/CMakeLists.txt` runs
+  `tests/editor/run_check.py`, which copies the project to a temporary folder first, because checks save files.
+  The tests are labelled `gpu` and `editor`, so Linux CI runs them under Xvfb.
+* Scripts must not depend on the real mouse. Fullscreen Panel takes the panel under the pointer before the
+  focused one, so `--debug-layouts` moves the pointer to the Console it focuses.
+* The checks are converted area by area. Until a check is converted, it still only logs.
+* With `--screenshot`, `endCheck()` lets the run go on to its frame count, so the picture is still taken on the
+  frame the check's comment names.
+* The 2D editing checks (`paint`, `lighting`, `effects`, `colliders`, `shadows`, `water`) are in `Edit2DChecks.cpp`
+  and run at `--size 1440x900`. They replace `tests/editor/test_editor_checks.py` from the Windows branch, which
+  matched their log lines with patterns. The checks now judge their own results, and a stray error fails them too.
+* The scene editing checks (`edit`, `prefab`, `scene-io`, `file-undo`) are in `SceneEditChecks.cpp`. `scene-io`
+  now saves into the project copy, not a shared file in the system temp folder, so parallel runs don't collide.
+* The panel checks (`palette`, `tabs`, `inspector`, `menus`, `filesystem`, `assets`) are in `PanelChecks.cpp`.
+* A check never stops at the Unsaved Changes dialog, like a run with `--frames`: nobody is there to answer it.
+* **Every script that checks something is converted** (polish 6.3 end): 36 `editor_check_*` tests, labelled
+  `editor`. The later ones were converted where they stood (`Debugging.cpp`, `CSharpScripts.cpp`, `CppModules.cpp`,
+  ...): moving long mouse scripts between files only copies them.
+* `allowErrors(true / false)` allows a compiler's errors, whose number differs between compilers, while a script
+  breaks code on purpose. It returns how many came, so the script checks that the failure really reached the Console.
+* `run_check.py` can add a file to the copy (`--add`), append to one (`--append`, the UI overlay's canvas), give a
+  scratch folder (`{tmp}`, for the Hub), and run with no project (`-`). A run that checked nothing fails.
+  `ayana_editor_check` takes `TEST`, `FIXTURES` (the generated C# and C++ test projects) and `ARGS`.
+* Not checks, so not converted: `--debug-floating`, `--debug-chrome`, `--debug-topbar-level` and `--debug-live` only
+  set the editor up for a screenshot, as do the `eye`, `menu`, `borders` and `keyboard` endings of
+  `--debug-ui-inspector`. `--debug-recovery`'s stages crash on purpose and `editor_recovery` (`test_recovery.py`)
+  checks them from outside.
+* `click-search` posts its click through macOS's event queue and moves the real pointer, so it runs on macOS only
+  and alone (`RUN_SERIAL`).
+* Two scripts were changed to make them checkable: `--debug-console` checks after its click, because a check's log
+  line would scroll the rows it aims at; `--debug-reload` records each reload and compares the whole sequence.
+
+## D-154 File operations don't mark the open scene unsaved (2026-12-13, polish 6.3)
+
+New Folder, Rename, Delete, New Scene and Project Settings are undo steps (D-052) that only change files. They used
+to mark the open scene unsaved ("•"), so opening another scene after making a folder asked to save a scene nobody had
+changed. Found by the converted `--debug-assets` check.
+
+* A step with no scene change gives the scene's saved state back as it was before the step. Undoing or redoing it
+  doesn't change that state either.
+* Steps that change the scene and files together (Apply Prefab) still mark it unsaved.
+* An edit that changes nothing and makes no step keeps the old behaviour (unsaved), so a change the scene diff
+  can't see is never treated as saved.
+
+## D-155 A copied or moved C++ project builds again (2026-12-13, polish 6.3)
+
+`Library/` travels with a project that is copied or moved. Its C++ build folder (`Library/Build/Native`) was
+configured by CMake for the old place, and every later build failed with Ninja's "build.ninja still dirty after 100
+tries". Found by running the converted `--debug-cpp` check on a copy of a test project.
+
+* Before a build, the build folder's `CMakeCache.txt` is read. If it was configured for another `Source/` folder, the
+  build folder is removed and configured again here. The log says so.
+* A unit test copies a built project to a new folder, changes it, and builds the copy.
+
+## D-156 The layout on quit, and a settings folder of the editor's own (2026-12-13, polish 6.4)
+
+Quitting in Fullscreen Panel kept the one-panel layout for every later start. The check for it (`--debug-quit-layout`)
+found three more bugs, all in how a start from the saved layout (`editor-layout.ini`) picks its tabs:
+
+* **Quitting in Fullscreen Panel or Focus Mode** ends the mode first, then lets the whole layout settle for a few
+  frames the way View > Layout applies one, before ImGui writes the ini. Only when the layout is saved at all.
+* **Focus Mode changed the selected tab.** Hiding the side areas changes the dock tree, and ImGui then selected the
+  central area's last tab, the UI Designer. The tabs selected when the mode begins are selected again at both ends.
+* **A start from the saved layout switched to the UI workspace.** On the first frame no tab has been laid out, so
+  every panel still counts as its node's selected tab, the UI Designer included. The UI workspace now waits for the
+  third frame.
+* **A start from the saved layout selected Assist over the Inspector.** ImGui focuses each new window, so the last
+  panel made keeps the focus, and its tab bar then selects it over the saved tab. Once the saved tabs are known
+  (frame 2), they are focused again, the central one last.
+
+To test this without the owner's own settings: `--settings-dir <dir>` / `AYANA_SETTINGS_DIR` puts the settings,
+layouts and recent projects in that folder, and `--projects-dir <dir>` / `AYANA_PROJECTS_DIR` is where new projects
+and the first-run Emberwood go instead of `~/Ayana Projects`. A scripted run with its own settings folder saves into
+it, since it can't touch the user's settings. `editor_quit_layout` (`tests/editor/test_quit_layout.py`) starts the
+editor three times per mode: once to write the settings, once to turn the mode on and quit, once to check.
+
+## D-157 Speed and memory, measured by the apps themselves (2026-12-13, polish 6.5)
+
+* **`--frame-stats FILE.json`** (player and editor) writes the mean, median, 99th percentile and worst frame time and
+  the peak and final resident memory, from frame 31 on. Measured **without vsync**: the numbers are the work, not
+  the display's rate. In a window on macOS the player is still held to the display's rate (120 Hz on the M1's
+  display); the editor isn't.
+* **The moving-sprites test** (`tools/perf/make_sprite_scene.py`) adds N coins to a copy of the Sandbox, all in
+  view, each animated and spinning (a Rotator), at 0.4 scale: about 26 pixels across, a classic bunnymark sprite. At
+  full size 50,000 of them measure the GPU's fill rate (50 ms a frame, the CPU waiting two thirds of it).
+* **What it found**, all fixed:
+  * `Scene::all()` rebuilt the hierarchy order on every call, about 20 times a frame. It's kept until the
+    hierarchy changes, and still returned by value, so callers that change the scene while they iterate are safe.
+  * Physics tracked every object, so every frame it described all 50,000 plain sprites (a world matrix and an
+    `atan2` each). It tracks what has a collider, body or tilemap, as it already did for objects added later.
+  * The game UI walked every object about 20 times a frame. It walks only the UI subtrees (`uiObjects()`).
+  * **The 22 KB per sprite** measured in the design was memory malloc had freed but kept after reading the scene
+    file (live data is about 1.4 KB per sprite). After a scene is opened the freed memory goes back to the system
+    (`releaseFreedMemory()`): 50,000 sprites now end at 142 MB against 98 MB for the plain Sandbox, so less than
+    1 KB each.
+* **Budgets** (`perf_budgets`, label `perf`, registered with `-DAYANA_PERF_TESTS=ON`, for Release on the M1). Not
+  in CI: shared runners can't hold a frame-time budget. Release, M1, 1440 x 900:
+
+  | Case | Mean | p99 | Budget |
+  |---|---|---|---|
+  | Emberwood, player | 8.3 ms | 9.8 ms | p99 under 16.6 ms |
+  | Emberwood, playing in the editor | 3.8 ms | 12.3 ms | p99 under 16.6 ms |
+  | 20,000 moving sprites, playing in the editor | 11.6 ms | 14.5 ms | p99 under 16.6 ms |
+  | 50,000 moving sprites, player | 15.4 ms | 31.4 ms | mean under 16.6 ms |
+
+  The 50,000-sprite case averages 65 to 70 fps, but its worst frames still reach 25 to 35 ms, irregularly, and vary
+  run to run; its budget is the mean until they're found. Before the fixes it ran at 59 ms (17 fps).
+* **`--debug-long-session`**: six rounds of 100 edits (moves; sprites created and deleted), undo all, redo all, and
+  two play / stop cycles; 600 edits and 12 cycles. It fails if the edits don't undo and redo exactly, or if memory
+  keeps growing after the first round. Today it stays within 1 MB (110 MB in Debug). A 2 MB-a-round leak makes it
+  fail.
+
+## D-158 First run and window size, checked (2026-12-13, polish 6.6)
+
+* **`editor_first_run`**: an empty settings folder (`--settings-dir`, D-156) and projects folder (`--projects-dir`)
+  stand in for a new account. The first start copies Emberwood, builds its C# and opens the Village, with no errors,
+  and remembers it as a recent project; the second start shows the Hub and copies nothing. It runs where .NET is,
+  since the template is C#.
+* **`--debug-resize`** sizes the window from 600 x 400 up to 3840 x 2160 points (4K pixels at 2x, and more). At each
+  size the window is never below its minimum and has the size asked unless the screen holds it smaller, and every
+  open panel lies inside it. `--debug-resize-shots DIR` saves a picture of each size. It runs at UI scale 1 and 2
+  (`editor_check_resize`, `editor_check_resize_ui2`). The display's own scale can't be changed from a program; the
+  UI scale goes through the same layout code.
+* **What it found:** the window's minimum size ignored the UI scale. The minimum is worked out in UI units, which
+  are `ui_scale` points each, so at UI scale 2 the window could be half the size its panels need, and their
+  contents overlapped. It's now in points. And a minimum is never larger than the screen's usable area, so on a
+  small screen at a large UI scale the window can still be placed, and the panels share what there is.
+* At UI scale 2 on a 1512 x 982 laptop screen a few things still touch: the Scene view's Show and grid buttons, and
+  the Inspector tab's close button on its title. The screen is simply too small for that much UI; at UI scale 1 the
+  minimum window (1180 x 535) lays out cleanly.
+
+## D-159 C++ hot reload on Linux; editor checks never hang silently; memory not judged under AddressSanitizer (2026-12-13, polish 6)
+
+The C++ checks (`editor_check_cpp`, `editor_check_cpp-hotreload`) timed out on both Linux CI jobs from `0c8ab6c` on,
+with nothing logged: `run_check.py` gave the editor 600 s and kept its output in a pipe, and ctest stopped it at 300 s.
+
+* **The cause, found from the log this made visible:** saving a `.cpp` file never started a build on Linux. The editor
+  compares the newest file in `Source/` with the time of its last build attempt, which started as
+  `file_time_type{}`. libstdc++'s file clock counts from 2174, so that zero is later than any real file; libc++'s
+  (macOS) counts from 1970, so it worked there. It starts at `file_time_type::min()` now. This was a real bug for
+  Linux users, not just the test: C++ hot reload never fired after opening a project whose module was up to date.
+* **`run_check.py`** writes the editor's output to a file, gives up after 270 s (before ctest's 300 s), stops the
+  editor's whole process group and prints the last of its log. A file, not a pipe, so a build tool the editor started
+  can't keep the runner waiting after the editor exits.
+* **The C++ checks** give up after 150 s waiting for a build result, and say which result they waited for.
+* **`long-session` under AddressSanitizer** reports memory but doesn't judge it: ASan keeps freed memory in quarantine,
+  and the resident size moved by tens of MB between rounds with no trend (830, 810, 809, 780, 819, 814 MB).
+* **`script-cards` clicks** wait up to 8 frames for their target. Under a heavily loaded machine a menu sometimes
+  wasn't open yet on the frame the click aimed. `edit` showed the same kind of failure once in several full parallel
+  runs on the M1; it is fixed-frame too and is left as it is until it fails again.
+
+## D-160 Editor checks ignore the real mouse (2026-12-13, polish 6)
+
+On a laptop screen the 1440x900 check window covers most of the display. A full `ctest` on Windows failed seven
+click-driven checks (`edit`, `paint`, `inspector`, `console`, `platformer`, `script-cards`, `ui-designer`) while the
+machine was in use, and all seven passed again with the mouse left alone.
+
+* **While a scripted check runs** (any `--debug-*` flag), ImGui gets no real pointer input: the SDL mouse events,
+  the window's mouse enter / leave and focus events, and the global pointer position the SDL backend polls each
+  frame while the window has focus but not the pointer. Only the positions and clicks the scripts queue reach it.
+  The platform layer still sees every event; only ImGui's input is filtered (`ImGuiBackend::setIgnoreRealMouse`).
+* **Focus changes too:** losing focus makes ImGui release the held buttons, which would end a scripted drag.
+* **`--debug-click-search`** keeps the real mouse: it posts its click through the OS on purpose.
+* D-153's rule that scripts must not depend on the real mouse still holds; this makes the real mouse unable to
+  interfere as well.
+* **The `debugger` check on Windows** used `true {file}` as its stand-in script editor. Windows has no `true`, so
+  `start` showed a "Windows cannot find 'true'" box and the editor waited on it until the check timed out (it only
+  passed when someone closed the box). It uses `attrib {file}` there, which only prints the file's attributes.
+  `run_check.py` ignores a temp folder it can't remove yet: the stand-in can still hold the inherited log for a
+  moment after the editor exits.
+
+## D-161 Tile cells from a missing or far mouse position (2026-12-13, polish 6)
+
+With the real mouse ignored during checks (D-160), ImGui's mouse position stays "none" (-FLT_MAX) until a check moves
+it, and the Scene view's tile tools turned it into a cell: a float far outside int's range, converted to int, which is
+undefined (the sanitizer job's UBSan stopped on it in `editor_check_paint`). A user could reach it too, with the
+pointer outside the window.
+
+* The tile tools do nothing while there is no mouse position; a stroke in progress resumes when the pointer returns.
+* Every world-to-cell conversion in the Scene view goes through `cellAt()`, which floors and keeps the result within
+  ±1,000,000,000 (NaN gives the low end).

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ayana/core/FrameStats.h"
+
 #include <cstdint>
 #include <condition_variable>
 #include <mutex>
@@ -8,8 +10,8 @@
 
 namespace ayana::editor {
 
-// Resident memory of this process in bytes (0 if unknown).
-std::uint64_t processMemoryBytes();
+// Resident memory of this process in bytes (0 if unknown); in core for the player too.
+using ayana::processMemoryBytes;
 // Current git branch of the working directory, or empty.
 std::string gitBranch();
 // Polls `git status` for the working directory on a background thread

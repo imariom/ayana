@@ -28,6 +28,18 @@ option(AYANA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 option(AYANA_BUILD_TESTS "Build unit tests" ON)
 option(AYANA_ENABLE_TRACY "Enable Tracy profiler instrumentation" OFF)
 
+# AddressSanitizer and UndefinedBehaviorSanitizer over everything, dependencies included (polish 6.2, D-151): the
+# macos-asan / linux-asan presets, and CI's sanitizer job. Clang and GCC only.
+option(AYANA_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+option(AYANA_PERF_TESTS "Register the speed and memory budgets as ctest tests (label perf; for Release, D-157)" OFF)
+if(AYANA_SANITIZE)
+    if(MSVC)
+        message(FATAL_ERROR "AYANA_SANITIZE needs Clang or GCC")
+    endif()
+    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined)
+    add_link_options(-fsanitize=address,undefined)
+endif()
+
 # Platform/RHI availability: Metal on Apple, Vulkan everywhere (loaded at runtime,
 # so building needs no Vulkan SDK). Without Vulkan, only Apple has a backend.
 option(AYANA_RHI_VULKAN "Build the Vulkan RHI backend (loads Vulkan at runtime via volk)" ON)

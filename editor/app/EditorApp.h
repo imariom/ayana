@@ -9,6 +9,7 @@
 #include "SystemInfo.h"
 
 #include <ayana/scene/Ui.h>
+#include <ayana/core/FrameStats.h>
 #include <ayana/render/FontCache.h>
 #include <ayana/platform/InputState.h>
 #include <ayana/platform/Menu.h>
@@ -26,6 +27,7 @@
 #include "Layouts.h"
 #include "Preferences.h"
 #include "Recovery.h"
+#include "checks/Checks.h"
 
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scripting/NativeModule.h>
@@ -52,6 +54,7 @@ class SceneViewPanel;
 struct EditorOptions {
     std::string screenshotPath;          // --screenshot <file.png>
     u64 maxFrames = 0;                   // --frames <n>
+    std::string frameStatsPath;          // --frame-stats <file.json>: frame times and memory, no vsync (polish 6.5)
     std::optional<ThemeMode> theme;      // --theme dark|light
     bool defaultLayout = false;          // --default-layout (ignore saved layout)
     i32 width = 0, height = 0;           // --size WxH (points)
@@ -60,6 +63,8 @@ struct EditorOptions {
     bool debugClickSearch = false;       // --debug-click-search: post a click on the search field
     bool nativeMenus = true;             // --no-native-menus: draw menus in the window (as on Windows/Linux)
     std::string projectPath;             // --project <dir> (default: samples/Sandbox)
+    std::string settingsDir;             // --settings-dir <dir>, AYANA_SETTINGS_DIR: settings, layouts, recent projects
+    std::string projectsDir;             // --projects-dir <dir>, AYANA_PROJECTS_DIR: new projects (~/Ayana Projects)
     std::string assetsFolder;            // --assets-folder <path>: folder the Assets panel opens
     bool start2D = false;                // --view 2d
     bool debugPaint = false;             // --debug-paint: scripted tile painting, logs the result
@@ -108,11 +113,16 @@ struct EditorOptions {
     bool debugDebugger = false;          // --debug-debugger (on a C# project copy): Wait for Debugger, Attach Debugger
     bool debugCSharp = false;            // --debug-csharp (on a project copy with a Spinner.cs): build, Play, errors
     bool debugFileUndo = false;          // --debug-file-undo (on a project copy): asset ops, settings, prefab Apply undo
+    bool debugResize = false;            // --debug-resize: the window from below its minimum up to 4K; panels stay in
+    std::string debugResizeShots;        // --debug-resize-shots <dir>: a picture of each size
+    bool debugLongSession = false;       // --debug-long-session: 600 edits, undo / redo, play / stop; memory levels off
     bool debugConsole = false;           // --debug-console: clickable diagnostics in the Console (M3 step 1)
     bool debugPalette = false;           // --debug-palette: searches, runs a command, stays open (screenshots)
     bool debugPrefab = false;            // --debug-prefab: apply, revert, create, instantiate (use a project copy)
     bool debugSceneIo = false;           // --debug-scene-io: edit, save to a temp file, reopen, compare
+    std::string checkName;               // the first --debug-* flag without "--debug-": a scripted check (D-153)
     bool debugLayouts = false;           // --debug-layouts: panel toggles, presets, save / load a layout
+    std::string debugQuitLayout;         // --debug-quit-layout fullscreen|focus|check: the layout kept on quit
     int preferencesPage = -1;            // --preferences <page 0..9>: open Preferences (screenshots)
     std::vector<std::string> prefs;      // --pref key=value: override one preference (repeatable)
     int debugTopBarLevel = -1;           // --debug-topbar-level <0..3>: force a responsive level (screenshots)
@@ -143,6 +153,7 @@ private:
     void assignHiddenPanels();
     bool panelAreaVisible(int area) const;
     void togglePanelArea(int area);
+    std::vector<std::string> selectedTabs() const; // open panels whose tab is selected; the central area's last
     void toggleFocusMode();      // View > Focus Mode: hide every panel area around the viewport, or bring them back
     void toggleFullscreenPanel(); // View > Fullscreen Panel: the hovered panel fills the window, or the layout returns
     void showPanel(const std::string& id); // open (where it was) and select its tab
@@ -181,6 +192,7 @@ private:
     void showHub();
     void openDefaultSample();
     bool m_openSampleOnStart = false;
+    std::filesystem::path projectsFolder() const;
     std::string createProject(const HubTemplate& tmpl, bool empty3D, const std::string& name,
                               const std::filesystem::path& location);
     void pollAssets(f32 dt);
@@ -216,6 +228,7 @@ private:
     void startHeldScripts();       // "Wait for debugger": the debugger came (or the wait was turned off)
     void installAssetOps(); // AssetOps.cpp: Import, Rename, Delete, Show in Finder, ... for the panels
     void logDockSizes() const;
+    void checkDockSizes();
     void debugDragSplitter(u64 frame);
     void debugPlay(u64 frame);
     void debugEdit(u64 frame);
@@ -224,6 +237,8 @@ private:
     void debugConsole(u64 frame);
     void debugReload(u64 frame);
     void debugFileUndo(u64 frame);
+    void debugLongSession(u64 frame);
+    void debugResize(u64 frame);
     void debugCSharp(u64 frame);
     void debugDebugger(u64 frame);
     void debugFileSystem(u64 frame);
@@ -261,10 +276,13 @@ private:
         bool done = false; // the current stage's Reloaded / Failed event arrived
         ScriptReloadEvent last;
         std::string playerSource;
+        std::vector<std::string> results; // "Reloaded Scripts/x.lua 1", one per finished reload
         EventBus::Subscription subscription;
     } m_debugReloadState;
+    int m_debugConsoleOpens = 0; // --debug-console: files opened from its rows
     void debugHub(u64 frame);
     void debugLayouts(u64 frame);
+    void debugQuitLayout(u64 frame);
     void debugSceneIo(u64 frame);
     void debugAssets(u64 frame);
     void debugPlatformer(u64 frame);
@@ -295,6 +313,16 @@ private:
     void drawRecoveryDialog();
     void debugRecovery(u64 frame);
     Recovery m_recovery;
+    // Scripted checks (D-153): observations that pass or fail, and errors logged during the run.
+    CheckRun m_checks;
+    bool check(bool ok, std::string_view what) { return m_checks.check(ok, what); }
+    void expectErrors(int count) { m_checks.expectErrors(count); } // errors a check provokes on purpose
+    int allowErrors(bool on) { return m_checks.allowErrors(on); }   // a compiler's errors, however many
+    // The script is done: quit after this frame. With --screenshot the run goes on to its frame count instead, so
+    // the picture is taken on the frame it asked for.
+    void endCheck() {
+        if (m_options.screenshotPath.empty()) m_running = false;
+    }
     std::vector<Recovery::Found> m_foundCopies; // from sessions that didn't close properly
     std::string m_recoveryText;                 // what the copy holds
     bool m_recoveryFailed = false;
@@ -362,6 +390,8 @@ private:
     void updateGameView();               // game camera -> script view size, Game view camera flag
     bool m_thumbnailsRendered = false;
     render::ScreenshotCapture m_screenshot;
+    std::string m_shotNow;   // a picture of this frame, for a check (written at the start of the next one)
+    std::string m_shotWrite; // ... and the one recorded last frame, being written
     render::RenderWorld m_world;
 
     scene::Scene m_scene;
@@ -392,7 +422,10 @@ private:
     std::future<CppBuildJob> m_cppBuild;
     bool m_cppBuildQueued = false;
     bool m_cppFailed = false;
-    std::filesystem::file_time_type m_cppAttempt{}; // Source/ as of the last build attempt
+    // Source/ as of the last build attempt. min(), not {}: libstdc++'s file clock counts from 2174, so a zero time is
+    // later than every real file and a saved .cpp would never start a build on Linux (D-159).
+    bool m_debugPlatformerRestarted = false; // --debug-platformer's last step is done
+    std::filesystem::file_time_type m_cppAttempt = std::filesystem::file_time_type::min();
     scripting::ScriptSystem::SourceLoader scriptLoader();
     std::string createScriptAsset(const std::string& name);
     // ScriptTemplates.cpp (D-062): a new script from a template; returns its class name ("" on failure).
@@ -437,6 +470,9 @@ private:
     std::array<std::vector<std::string>, 3> m_fullscreenHidden;
     std::string m_fullscreenPanel;
     std::array<bool, 3> m_focusModeHid{};      // the areas Focus Mode hid
+    std::vector<std::string> m_focusModeSelected; // the selected tabs when Focus Mode began
+    bool m_reselectSavedTabs = false; // started from the saved ini: select its tabs again (D-156)
+    FrameStats m_frameStats;           // --frame-stats
     bool m_focusMode = false;
     std::array<std::vector<std::string>, 3> m_hiddenPanels; // closed by the left/bottom/right toggles
     bool m_openSaveLayout = false, m_openManageLayouts = false;

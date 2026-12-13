@@ -74,6 +74,44 @@ jobs:
           path: build/linux-debug/smoke-*.png
           if-no-files-found: warn
 
+  sanitizers:
+    # AddressSanitizer + UndefinedBehaviorSanitizer on every push, as Godot does (D-151). The unit tests, then the
+    # GPU and smoke tests on lavapipe.
+    name: Linux - sanitizers (ASan + UBSan)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/cache@v6.1.0
+        with:
+          path: .cache/cpm
+          key: cpm-linux-${{ hashFiles('cmake/Dependencies.cmake', 'cmake/patches/**') }}
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Install tools and libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld ninja-build python3 \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
+            libxkbcommon-dev libwayland-dev wayland-protocols libegl-dev libgl-dev libdecor-0-dev \
+            libasound2-dev libpulse-dev libudev-dev libdbus-1-dev libibus-1.0-dev \
+            libvulkan1 mesa-vulkan-drivers vulkan-tools xvfb xauth zlib1g-dev
+      - name: Configure
+        run: cmake --preset linux-asan -DAYANA_WARNINGS_AS_ERRORS=ON
+      - name: Build
+        run: cmake --build --preset linux-asan -- -k 0
+      # Sanitizer stack frames are several times larger: the nested-spawn test needs about 16 MB (D-149).
+      - name: Test (unit)
+        run: |
+          ulimit -s unlimited
+          ctest --preset linux-asan -LE gpu
+      - name: Test (GPU tests on lavapipe, smoke tests on Xvfb)
+        env:
+          AYANA_REQUIRE_GPU: "1"
+        run: |
+          ulimit -s unlimited
+          xvfb-run -a -s "-screen 0 1920x1080x24" ctest --preset linux-asan -L gpu --output-on-failure
+
   windows:
     name: Windows - build + test (no GPU)
     runs-on: windows-latest
