@@ -300,7 +300,11 @@ private:
     // Scripted checks (D-153): observations that pass or fail, and errors logged during the run.
     CheckRun m_checks;
     bool check(bool ok, std::string_view what) { return m_checks.check(ok, what); }
-    void endCheck() { m_running = false; } // the script is done: quit after this frame
+    // The script is done: quit after this frame. With --screenshot the run goes on to its frame count instead, so
+    // the picture is taken on the frame it asked for.
+    void endCheck() {
+        if (m_options.screenshotPath.empty()) m_running = false;
+    }
     std::vector<Recovery::Found> m_foundCopies; // from sessions that didn't close properly
     std::string m_recoveryText;                 // what the copy holds
     bool m_recoveryFailed = false;

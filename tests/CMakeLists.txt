@@ -100,11 +100,6 @@ if(TARGET ayana-editor)
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/editor/test_recovery.py
                 $<TARGET_FILE:ayana-editor> ${PROJECT_SOURCE_DIR})
     set_tests_properties(editor_recovery PROPERTIES LABELS gpu TIMEOUT 400)
-    # The 2D editing checks (lighting, effects, shadows, water, colliders, paint) with their result lines checked.
-    add_test(NAME editor_checks
-        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/editor/test_editor_checks.py
-                $<TARGET_FILE:ayana-editor> ${PROJECT_SOURCE_DIR})
-    set_tests_properties(editor_checks PROPERTIES LABELS gpu TIMEOUT 400)
 endif()
 
 # Scripted editor checks (D-153): `ayana-editor --debug-<name>` on a copy of a project. A check fails when one of its
@@ -119,6 +114,11 @@ function(ayana_editor_check name project)
     set_tests_properties(editor_check_${name} PROPERTIES LABELS "gpu;editor" TIMEOUT 300)
 endfunction()
 ayana_editor_check(layouts ${PROJECT_SOURCE_DIR}/samples/Sandbox)
+# The 2D editing checks: painting, lights, effects, colliders, shadow shapes, water. The mouse-driven ones place
+# their drags in the window, so they run at one size everywhere.
+foreach(_check paint lighting effects colliders shadows water)
+    ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
+endforeach()
 
 # GPU integration tests (real device, pixel checks). Label "gpu": CI skips them.
 if(TARGET ayana_render)

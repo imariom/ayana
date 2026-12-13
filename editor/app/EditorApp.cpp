@@ -2047,62 +2047,6 @@ void EditorApp::debugPrefab(u64 frame) {
     }
 }
 
-void EditorApp::debugPaint(u64 frame) {
-    // Scripted mouse input into ImGui (SDL reads the real cursor): exercises
-    // brush, rectangle, eraser, bucket fill and picker on the demo tilemap.
-    scene::EntityId level = scene::kNoEntity;
-    for (const scene::EntityId e : m_scene.all())
-        if (m_scene.has<scene::Tilemap>(e)) level = e;
-    if (level == scene::kNoEntity) return;
-    scene::Tilemap& levelMap = *m_scene.get<scene::Tilemap>(level);
-    scene::TileLayer& ground = levelMap.layers[1];
-    ImGuiIO& io = ImGui::GetIO();
-    const math::mat4 w = m_scene.worldMatrix(level);
-    auto at = [&](i32 x, i32 y) { // screen point at the center of a tilemap cell
-        const math::vec2 s = m_camera2D.worldToScreen(
-            {w.cols[3].x + static_cast<float>(x) + 0.5f, w.cols[3].y + static_cast<float>(y) + 0.5f}, m_ctx.viewportSize,
-            m_ctx.framebufferScale);
-        io.AddMousePosEvent(m_ctx.viewportPos.x + s.x, m_ctx.viewportPos.y + s.y);
-    };
-    auto down = [&] { io.AddMouseButtonEvent(ImGuiMouseButton_Left, true); };
-    auto up = [&] { io.AddMouseButtonEvent(ImGuiMouseButton_Left, false); };
-    switch (frame) {
-    case 18: m_camera2D.zoom = 32.0f; m_camera2D.position = {0.0f, 1.0f}; break; // whole level in view
-    case 20: m_ctx.selected = level; levelMap.activeLayer = 1; m_ctx.tileTool = kTileBrush; m_ctx.brushTile = 13; break;
-    case 22: at(-3, 5); break;
-    case 23: down(); break;
-    case 24: case 25: case 26: case 27: case 28: case 29: at(-3 + static_cast<i32>(frame - 23), 5); break;
-    case 30: up(); break;
-    case 32: m_ctx.tileTool = kTileRect; m_ctx.brushTile = 6; at(5, 3); break;
-    case 33: down(); break;
-    case 34: at(6, 4); break;
-    case 35: at(7, 5); break;
-    case 36: up(); break;
-    case 38: m_ctx.tileTool = kTileErase; at(0, 2); break;
-    case 39: down(); break;
-    case 40: up(); break;
-    case 42: m_ctx.tileTool = kTileFill; m_ctx.brushTile = 7; at(-9, -3); break;
-    case 43: down(); break;
-    case 44: up(); break;
-    case 46: m_ctx.tileTool = kTilePick; at(-5, 3); break;
-    case 47: down(); break;
-    case 48: up(); break;
-    case 50:
-        log::info("paint: brush row y=5 -> {} {} {} {} {} {} {}", ground.get(-3, 5), ground.get(-2, 5), ground.get(-1, 5),
-                  ground.get(0, 5), ground.get(1, 5), ground.get(2, 5), ground.get(3, 5));
-        log::info("paint: rect (5..7, 3..5) corners {} {} {} {}", ground.get(5, 3), ground.get(7, 5), ground.get(5, 5),
-                  ground.get(7, 3));
-        log::info("paint: erased (0,2) = {} (was platform 9)", ground.get(0, 2));
-        log::info("paint: fill dirt -> sand: (-9,-3) = {}, (10,-2) = {}, grass (0,-1) = {}", ground.get(-9, -3),
-                  ground.get(10, -2), ground.get(0, -1));
-        log::info("paint: picked tile {}, tool {}", m_ctx.brushTile, m_ctx.tileTool);
-        m_ctx.tileTool = kTileBrush;
-        at(-1, 6);
-        break;
-    default: break;
-    }
-}
-
 void EditorApp::logDockSizes() const {
     for (auto& p : m_panels) {
         ImGuiWindow* w = ImGui::FindWindowByName(p->windowId().c_str());

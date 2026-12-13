@@ -31,6 +31,7 @@ add_executable(ayana-editor
     app/CppModules.cpp
     app/Debugging.cpp
     app/checks/Checks.cpp
+    app/checks/Edit2DChecks.cpp
     app/checks/LayoutChecks.cpp
     app/ProjectManifest.cpp
     app/ScriptTemplates.cpp

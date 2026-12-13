@@ -3201,3 +3201,8 @@ The scripted editor runs (`ayana-editor --debug-…`) only logged what they saw,
 * Scripts must not depend on the real mouse. Fullscreen Panel takes the panel under the pointer before the
   focused one, so `--debug-layouts` moves the pointer to the Console it focuses.
 * The checks are converted area by area. Until a check is converted, it still only logs.
+* With `--screenshot`, `endCheck()` lets the run go on to its frame count, so the picture is still taken on the
+  frame the check's comment names.
+* The 2D editing checks (`paint`, `lighting`, `effects`, `colliders`, `shadows`, `water`) are in `Edit2DChecks.cpp`
+  and run at `--size 1440x900`. They replace `tests/editor/test_editor_checks.py` from the Windows branch, which
+  matched their log lines with patterns. The checks now judge their own results, and a stray error fails them too.
