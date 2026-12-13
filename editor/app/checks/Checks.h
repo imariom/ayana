@@ -28,6 +28,9 @@ public:
 
     // An error the script provokes on purpose (a damaged file, say): the next `count` errors don't fail the run.
     void expectErrors(int count);
+    // Errors that come in an unknown number (a compiler's output) are allowed while on. Returns how many were logged
+    // since the last call, so the script can check the failure it provoked really came.
+    int allowErrors(bool on);
 
     // Ends the run: logs a one-line summary and returns the number of failures.
     int finish();

@@ -3210,6 +3210,22 @@ The scripted editor runs (`ayana-editor --debug-…`) only logged what they saw,
   now saves into the project copy, not a shared file in the system temp folder, so parallel runs don't collide.
 * The panel checks (`palette`, `tabs`, `inspector`, `menus`, `filesystem`, `assets`) are in `PanelChecks.cpp`.
 * A check never stops at the Unsaved Changes dialog, like a run with `--frames`: nobody is there to answer it.
+* **Every script that checks something is converted** (polish 6.3 end): 36 `editor_check_*` tests, labelled
+  `editor`. The later ones were converted where they stood (`Debugging.cpp`, `CSharpScripts.cpp`, `CppModules.cpp`,
+  ...): moving long mouse scripts between files only copies them.
+* `allowErrors(true / false)` allows a compiler's errors, whose number differs between compilers, while a script
+  breaks code on purpose. It returns how many came, so the script checks that the failure really reached the Console.
+* `run_check.py` can add a file to the copy (`--add`), append to one (`--append`, the UI overlay's canvas), give a
+  scratch folder (`{tmp}`, for the Hub), and run with no project (`-`). A run that checked nothing fails.
+  `ayana_editor_check` takes `TEST`, `FIXTURES` (the generated C# and C++ test projects) and `ARGS`.
+* Not checks, so not converted: `--debug-floating`, `--debug-chrome`, `--debug-topbar-level` and `--debug-live` only
+  set the editor up for a screenshot, as do the `eye`, `menu`, `borders` and `keyboard` endings of
+  `--debug-ui-inspector`. `--debug-recovery`'s stages crash on purpose and `editor_recovery` (`test_recovery.py`)
+  checks them from outside.
+* `click-search` posts its click through macOS's event queue and moves the real pointer, so it runs on macOS only
+  and alone (`RUN_SERIAL`).
+* Two scripts were changed to make them checkable: `--debug-console` checks after its click, because a check's log
+  line would scroll the rows it aims at; `--debug-reload` records each reload and compares the whole sequence.
 
 ## D-154 File operations don't mark the open scene unsaved (2026-12-13, polish 6.3)
 

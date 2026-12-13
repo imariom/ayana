@@ -488,14 +488,18 @@ int EditorApp::run() {
             }
         }
         if (m_options.debugClickSearch && n == 30) m_window->postTestClick(140.0f, 300.0f); // content area control
+        if ((m_options.debugClickSearch && n == 40) || (m_options.debugDockSizes && n == 30)) endCheck();
         if (m_options.maxFrames != 0 && n >= m_options.maxFrames) m_running = false;
         // Preferences > Performance: about 10 fps in the background (not while playing).
         if (m_prefs.throttleUnfocused && !m_windowFocused && !m_ctx.playing && m_options.maxFrames == 0)
             std::this_thread::sleep_for(std::chrono::milliseconds(90));
     }
     if (m_options.debugClickSearch)
-        log::info("debug-click-search: search field {}", m_searchActivated ? "received the click" : "did NOT receive the click");
-    if (m_options.debugDockSizes) logDockSizes();
+        check(m_searchActivated, "click-search: a click on the title bar's search field reaches it (through the OS)");
+    if (m_options.debugDockSizes) {
+        logDockSizes();
+        checkDockSizes();
+    }
     if (!m_options.debugChromePath.empty())
         log::info("debug-chrome: {}", m_window->snapshotNativeChrome(m_options.debugChromePath) ? m_options.debugChromePath
                                                                                                  : "snapshot failed");
@@ -1691,32 +1695,39 @@ void EditorApp::debugPlay(u64 frame) {
             if (m_scene.name(e) == "Player") return m_scene.worldMatrix(e).cols[3].xyz();
         return math::vec3{};
     };
+    static float crateStart = 0.0f, pausedY = 0.0f;
+    static math::vec3 start{};
     if (frame == 5) {
-        log::info("debug-play: crate y before Play = {:.3f}", crateY());
+        crateStart = crateY();
         play();
+        check(m_ctx.playing, "play: Play starts the game");
     } else if (frame == 10) {
-        log::info("debug-play: player at ({:.2f}, {:.2f}), holding D", playerPos().x, playerPos().y);
+        start = playerPos();
         key(platform::Key::D, true);
     } else if (frame == 40) {
         key(platform::Key::D, false);
-        log::info("debug-play: player after running x = {:.2f}; pressing Space", playerPos().x);
+        check(playerPos().x > start.x + 1.0f,
+              std::format("play: holding D runs the Player right (x {:.2f} -> {:.2f})", start.x, playerPos().x));
         key(platform::Key::Space, true);
     } else if (frame == 41) {
         key(platform::Key::Space, false);
-        log::info("debug-play: audio voices after the jump = {} (music + jump)", m_audio.activeVoices());
+        check(m_audio.activeVoices() >= 2,
+              std::format("play: the jump plays its sound over the music ({} voices)", m_audio.activeVoices()));
     } else if (frame == 52) {
-        log::info("debug-play: player y during the jump = {:.2f}", playerPos().y);
+        check(playerPos().y > start.y + 0.5f,
+              std::format("play: Space jumps (y {:.2f} -> {:.2f})", start.y, playerPos().y));
     } else if (frame == 65) {
         togglePause();
-        log::info("debug-play: crate y after 60 frames = {:.3f} (paused)", crateY());
+        check(crateY() < crateStart - 1.0f,
+              std::format("play: the crate falls in Play (y {:.3f} -> {:.3f})", crateStart, crateY()));
     } else if (frame == 70) {
-        const float y0 = crateY();
+        pausedY = crateY();
         stepFrame();
-        log::info("debug-play: paused y = {:.3f}, Step requested", y0);
     } else if (frame == 72) {
-        log::info("debug-play: crate y after Step = {:.3f}", crateY());
+        check(std::abs(crateY() - pausedY) < 0.01f, std::format("play: paused, the crate rests ({:.3f})", crateY()));
         stop();
-        log::info("debug-play: crate y after Stop = {:.3f}", crateY());
+        check(!m_ctx.playing && std::abs(crateY() - crateStart) < 0.001f,
+              std::format("play: Stop puts the scene back (crate y {:.3f})", crateY()));
     } else if (frame == 74) {
         // Keep Play changes (D-036): play again, keep the first crate's Transform, stop.
         play();
@@ -1728,11 +1739,17 @@ void EditorApp::debugPlay(u64 frame) {
             }
         const float y = crateY();
         stop();
-        log::info("debug-play: kept the crate's Transform: y {:.3f} in Play, {:.3f} after Stop", y, crateY());
+        check(std::abs(crateY() - y) < 0.001f && y < crateStart - 1.0f,
+              std::format("play: Keep Play Changes keeps the crate where it fell (y {:.3f} in Play, {:.3f} after Stop)",
+                          y, crateY()));
     } else if (frame == 122) {
-        log::info("debug-play: undo step '{}'", m_commands.undoCount() ? m_commands.undoName(m_commands.undoCount() - 1) : "");
+        const std::string last = m_commands.undoCount() ? m_commands.undoName(m_commands.undoCount() - 1) : "";
+        check(last == "Keep Play changes (Transform on Crate)", "play: keeping them is one undo step ('" + last + "')");
         m_commands.undo();
-        log::info("debug-play: after undo crate y = {:.3f}", crateY());
+        check(std::abs(crateY() - crateStart) < 0.001f,
+              std::format("play: undo puts the crate back (y {:.3f})", crateY()));
+    } else if (frame == 123) {
+        endCheck();
     }
 }
 
@@ -1742,11 +1759,17 @@ void EditorApp::debugDragSplitter(u64 frame) {
     // (SDL reads the real cursor), so this exercises ImGui's own splitter code.
     // The Hierarchy must stop at its 520 pt maximum without ever overshooting.
     ImGuiWindow* w = ImGui::FindWindowByName("###Hierarchy");
-    if (!w || !w->DockNode) return;
+    if (frame == 20) check(w && w->DockNode, "drag-splitter: the Hierarchy is docked");
+    if (!w || !w->DockNode) {
+        if (frame == 20) endCheck();
+        return;
+    }
     ImGuiDockNode* node = w->DockNode;
     static float startX = 0.0f, y = 0.0f, maxSeen = 0.0f;
     ImGuiIO& io = ImGui::GetIO();
+    static float startWidth = 0.0f;
     if (frame == 20) {
+        startWidth = node->Size.x;
         startX = node->Pos.x + node->Size.x + ImGui::GetStyle().DockingSeparatorSize * 0.5f;
         y = node->Pos.y + node->Size.y * 0.5f;
     }
@@ -1762,6 +1785,11 @@ void EditorApp::debugDragSplitter(u64 frame) {
     }
     if (frame == 50) {
         log::info("drag result: max width seen {:.1f} (limit 520)", maxSeen);
+        check(node->Size.x > startWidth + 50.0f,
+              std::format("drag-splitter: dragging the splitter widens the Hierarchy ({:.0f} -> {:.0f})", startWidth,
+                          node->Size.x));
+        check(maxSeen <= 520.5f, std::format("drag-splitter: it never goes past its 520 pt maximum ({:.1f})", maxSeen));
+        endCheck();
         ImGuiDockNode* parent = node->ParentNode;
         if (parent && parent->ChildNodes[1])
             log::info("drag context: split width {:.0f}, other side {:.0f} (central={}), viewport width {:.0f}",
@@ -1785,9 +1813,16 @@ void EditorApp::debugPlatformer(u64 frame) {
     const char* state = "local p = scene.find('Player') return string.format('player (%.1f, %.1f) score %d coins %d slimes %d', "
                         "p.position.x, p.position.y, game.state.score or 0, #scene.find_all('Collectible'), "
                         "#scene.find_all('Enemy'))";
+    const auto number = [&](const std::string& expression) { return std::strtod(lua("return " + expression).c_str(), nullptr); };
+    const auto playerX = [&] { return number("scene.find('Player').position.x"); };
+    const auto counts = [&] { // "score 5 coins 16 slimes 2"
+        const std::string s = lua(state);
+        return s.substr(s.find("score"));
+    };
     if (frame == 5) play();
     else if (frame == 10) {
         log::info("platformer: start: {}", lua(state));
+        check(counts() == "score 0 coins 16 slimes 3", "platformer: the level starts with 16 coins and 3 slimes (" + counts() + ")");
         key(platform::Key::D, true);
     } else if (frame > 10 && frame < 130 && frame % 30 == 0) {
         key(platform::Key::Space, true);
@@ -1795,25 +1830,32 @@ void EditorApp::debugPlatformer(u64 frame) {
         key(platform::Key::Space, false);
     } else if (frame == 130) {
         key(platform::Key::D, false);
-        log::info("platformer: after running right for 2 s: {}", lua(state));
+        check(playerX() > 6.0, std::format("platformer: running and jumping right for 2 s gets past x 6 ({:.1f})", playerX()));
         // Drop onto the middle slime, wherever its patrol is right now.
         lua("local s = scene.find_all('Enemy')[2] local p = scene.find('Player') "
             "p.position = s.position + vec(0, 2.2, 0) p.velocity = vec(0, -3, 0)");
     } else if (frame == 160) {
-        log::info("platformer: dropped onto a slime: {}", lua(state));
+        check(counts() == "score 5 coins 16 slimes 2",
+              "platformer: landing on a slime defeats it for 5 points (" + counts() + ")");
     } else if (frame == 230) { // > 1 s later (the hurt timer): walk into the last slime from the side
         lua("local s = scene.find_all('Enemy')[2] scene.find('Player').position = s.position + vec(-1.6, 0, 0)");
         key(platform::Key::D, true);
     } else if (frame == 236) {
         log::info("platformer: right after walking into a slime: {}", lua(state));
+        check(playerX() > 20.0, std::format("platformer: the Player is by the slime ({:.1f})", playerX()));
     } else if (frame == 260) {
         key(platform::Key::D, false);
-        log::info("platformer: walked into a slime: {}", lua(state));
+        check(playerX() < 10.0 && counts() == "score 5 coins 16 slimes 2",
+              std::format("platformer: walking into a slime sends the Player back to the start ({:.1f}, {})", playerX(),
+                          counts()));
         lua("scene.find('Player').position = vec(60.4, 5.6, 0)"); // at the door
     } else if (frame == 270) {
-        log::info("platformer: at the door: banner {}", lua("scene.find('Clear Banner').active"));
+        const std::string banner = lua("return scene.find('Clear Banner').active");
+        check(banner == "true", "platformer: reaching the door shows the Clear banner (" + banner + ")");
     } else if (frame == 470) {
-        log::info("platformer: after the restart: {}", lua(state));
+        check(counts() == "score 0 coins 16 slimes 3" && playerX() < 5.0,
+              std::format("platformer: then the level restarts ({:.1f}, {})", playerX(), counts()));
+        endCheck();
     }
 }
 
@@ -1828,6 +1870,19 @@ void EditorApp::logDockSizes() const {
                   l.min.y, fmt(l.max.x), fmt(l.max.y));
     }
     log::info("window minimum {} x {}", m_minWindowW, m_minWindowH);
+}
+
+// --debug-dock-sizes: after the panels were pushed far past their limits, each docked panel is within them (a pixel
+// of rounding allowed).
+void EditorApp::checkDockSizes() {
+    for (auto& p : m_panels) {
+        ImGuiWindow* w = ImGui::FindWindowByName(p->windowId().c_str());
+        if (!w || !w->DockNode || !p->open) continue;
+        const SizeLimits l = p->sizeLimits();
+        const ImVec2 s = w->DockNode->Size;
+        const bool within = s.x >= l.min.x - 1.0f && s.y >= l.min.y - 1.0f && s.x <= l.max.x + 1.0f && s.y <= l.max.y + 1.0f;
+        check(within, std::format("dock-sizes: {} stays within its limits ({:.0f} x {:.0f})", p->id(), s.x, s.y));
+    }
 }
 
 void EditorApp::updateWindowMinimumSize(ImVec2 dockMin) {
@@ -2003,9 +2058,12 @@ void EditorApp::debugConsole(u64 frame) {
     };
     if (frame == 5) {
         showPanel("Console");
-        m_ctx.openDiagnostic = [](const Diagnostic& d) {
-            log::info("console: open requested for {} line {} column {}", d.file, d.line, d.column);
+        m_ctx.openDiagnostic = [this](const Diagnostic& d) {
+            check(d.file == "Scripts/player.lua" && d.line == 12,
+                  std::format("console: clicking the Lua row opens its file at its line ({} line {})", d.file, d.line));
+            ++m_debugConsoleOpens;
         };
+        expectErrors(2); // the Lua error and the C# compiler error below
         log::info("console: a plain message (not a link)");
         log::scriptError("Scripts/player.lua:12: attempt to call a nil value (field 'jump')");
         const std::string cs = "/Projects/Sandbox/Assets/Scripts/PlayerController.cs(14,9): error CS0103: The name "
@@ -2013,19 +2071,25 @@ void EditorApp::debugConsole(u64 frame) {
         if (std::optional<Diagnostic> d = parseCompilerLine(cs)) log::diagnostic(cs, *d);
     } else if (frame == 9) {
         // Nothing is logged between pointing and clicking: a new line would scroll the rows.
+        // Checked at frame 13: a check logs a line too.
         if (const ConsolePanel::LinkRow* r = rowFor("Scripts/player.lua"))
             io.AddMousePosEvent((r->min.x + r->max.x) * 0.5f, (r->min.y + r->max.y) * 0.5f);
-        else
-            log::error("console: no link row for Scripts/player.lua");
     } else if (frame == 10) {
         io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
     } else if (frame == 11) {
         io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
     } else if (frame == 13) {
-        log::info("console: {} link rows", m_consolePanel->linkRows().size());
+        check(m_debugConsoleOpens == 1, std::format("console: the Lua error is a link row, opened once by one click ({})",
+                                                    m_debugConsoleOpens));
+        check(m_consolePanel->linkRows().size() == 2,
+              std::format("console: the two errors are links and the plain message isn't ({} link rows)",
+                          m_consolePanel->linkRows().size()));
     } else if (frame == 16) {
-        if (const ConsolePanel::LinkRow* r = rowFor("/Projects/Sandbox/Assets/Scripts/PlayerController.cs"))
-            io.AddMousePosEvent(r->min.x + (r->max.x - r->min.x) * 0.35f, (r->min.y + r->max.y) * 0.5f);
+        const ConsolePanel::LinkRow* r = rowFor("/Projects/Sandbox/Assets/Scripts/PlayerController.cs");
+        check(r != nullptr, "console: the C# compiler error is a link row");
+        if (r) io.AddMousePosEvent(r->min.x + (r->max.x - r->min.x) * 0.35f, (r->min.y + r->max.y) * 0.5f);
+    } else if (frame == 17) {
+        endCheck();
     }
 }
 
@@ -2041,10 +2105,12 @@ void EditorApp::debugReload(u64 frame) {
         std::ofstream(m_assets.absolutePath(asset), std::ios::binary) << text;
     };
     if (frame == 5) {
+        check(m_assets.isOpen(), "reload: a project is open");
         if (!m_assets.isOpen()) {
-            log::error("reload: no project open");
+            endCheck();
             return;
         }
+        expectErrors(3); // the three broken saves below
         st.subscription = m_bus.subscribe<ScriptReloadEvent>([&st](const ScriptReloadEvent& e) {
             static const char* names[] = {"Compiling", "Reloaded", "Failed"};
             std::string files;
@@ -2053,6 +2119,7 @@ void EditorApp::debugReload(u64 frame) {
                       e.instances, e.diagnostics.size(),
                       e.diagnostics.empty() ? std::string() : std::format(" (first at line {})", e.diagnostics[0].line));
             if (e.state != ScriptReloadEvent::State::Compiling) {
+                st.results.push_back(std::format("{} {} {}", names[static_cast<int>(e.state)], files, e.instances));
                 st.last = e;
                 st.done = true;
             }
@@ -2077,15 +2144,29 @@ void EditorApp::debugReload(u64 frame) {
         write("Scripts/reload_probe.lua", "local speed = 4\nlocal = 6\n");
         break;
     case 6: {
-        log::info("reload: done; status shows {}", m_hasReloadStatus && m_reloadStatus.state == ScriptReloadEvent::State::Failed
-                                                       ? "the error"
-                                                       : "something else");
+        // Each save, in order: what arrived (Reloaded / Failed, the file, the objects running it).
+        const std::vector<std::string> expected = {
+            "Reloaded Scripts/reload_probe.lua 0", // 1 a new script, checked in edit mode
+            "Failed Scripts/reload_probe.lua 0",   // 2 broken
+            "Reloaded Scripts/player.lua 1",       // 3 edited in Play: reloaded in the running Player
+            "Failed Scripts/player.lua 1",         // 4 broken in Play: the Player keeps running the old code
+            "Reloaded Scripts/player.lua 1",       // 5 fixed
+            "Failed Scripts/reload_probe.lua 0",   // 6 broken after Stop
+        };
+        std::string got;
+        for (const std::string& r : st.results) got += (got.empty() ? "" : " | ") + r;
+        check(st.results == expected, "reload: each save reloads or fails as it should (" + got + ")");
+        check(st.last.diagnostics.size() == 1 && st.last.diagnostics[0].line == 2,
+              "reload: a syntax error is reported at its line");
+        check(m_hasReloadStatus && m_reloadStatus.state == ScriptReloadEvent::State::Failed,
+              "reload: the status bar keeps showing the error");
         ImGuiViewport* vp = ImGui::GetMainViewport();
         ImGui::GetIO().AddMousePosEvent(vp->Pos.x + 520.0f, vp->Pos.y + vp->Size.y - metrics().statusBarHeight * 0.5f);
         break;
     }
     default: break;
     }
+    if (st.stage == 6) endCheck();
     ++st.stage;
 }
 

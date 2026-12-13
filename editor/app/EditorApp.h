@@ -218,6 +218,7 @@ private:
     void startHeldScripts();       // "Wait for debugger": the debugger came (or the wait was turned off)
     void installAssetOps(); // AssetOps.cpp: Import, Rename, Delete, Show in Finder, ... for the panels
     void logDockSizes() const;
+    void checkDockSizes();
     void debugDragSplitter(u64 frame);
     void debugPlay(u64 frame);
     void debugEdit(u64 frame);
@@ -263,8 +264,10 @@ private:
         bool done = false; // the current stage's Reloaded / Failed event arrived
         ScriptReloadEvent last;
         std::string playerSource;
+        std::vector<std::string> results; // "Reloaded Scripts/x.lua 1", one per finished reload
         EventBus::Subscription subscription;
     } m_debugReloadState;
+    int m_debugConsoleOpens = 0; // --debug-console: files opened from its rows
     void debugHub(u64 frame);
     void debugLayouts(u64 frame);
     void debugSceneIo(u64 frame);
@@ -300,6 +303,8 @@ private:
     // Scripted checks (D-153): observations that pass or fail, and errors logged during the run.
     CheckRun m_checks;
     bool check(bool ok, std::string_view what) { return m_checks.check(ok, what); }
+    void expectErrors(int count) { m_checks.expectErrors(count); } // errors a check provokes on purpose
+    int allowErrors(bool on) { return m_checks.allowErrors(on); }   // a compiler's errors, however many
     // The script is done: quit after this frame. With --screenshot the run goes on to its frame count instead, so
     // the picture is taken on the frame it asked for.
     void endCheck() {

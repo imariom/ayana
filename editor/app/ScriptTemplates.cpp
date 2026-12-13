@@ -180,36 +180,41 @@ void EditorApp::debugScriptsUi(u64 frame) {
     if (frame == 5) {
         m_ctx.selectOnly(coin());
         createScriptForSelection(true);
-        log::info("scripts-ui: scripts on Coin (1) [{}], file exists {}", scriptNames(coin()),
-                  fs::exists(m_assets.absolutePath("Scripts/Coin1.cs")));
+        check(scriptNames(coin()) == "coin.lua Coin1" && fs::exists(m_assets.absolutePath("Scripts/Coin1.cs")),
+              "scripts-ui: Create > Script > C# Script writes Scripts/Coin1.cs and adds it to the coin (" +
+                  scriptNames(coin()) + ")");
         stage = 1;
     } else if (stage == 1 && reloaded("C#")) {
-        log::info("scripts-ui: C# build {} -> classes [{}]",
-                  m_reloadStatus.state == ScriptReloadEvent::State::Reloaded ? "ok" : "FAILED", names(m_ctx.csharpClasses));
+        check(m_reloadStatus.state == ScriptReloadEvent::State::Reloaded && names(m_ctx.csharpClasses) == "Coin1 ",
+              "scripts-ui: the C# build in the background finds the class [" + names(m_ctx.csharpClasses) + "]");
         createScriptForSelection(false);
-        log::info("scripts-ui: scripts on Coin (1) [{}], Source/CMakeLists.txt {}, Source/Coin1.cpp {}",
-                  scriptNames(coin()), fs::exists(m_project->root / "Source" / "CMakeLists.txt"),
-                  fs::exists(m_project->root / "Source" / "Coin1.cpp"));
+        check(scriptNames(coin()) == "coin.lua Coin1 Coin1" && fs::exists(m_project->root / "Source" / "CMakeLists.txt") &&
+                  fs::exists(m_project->root / "Source" / "Coin1.cpp"),
+              "scripts-ui: C++ Behaviour writes Source/Coin1.cpp and Source/CMakeLists.txt and adds it (" +
+                  scriptNames(coin()) + ")");
         stage = 2;
     } else if (stage == 2 && reloaded("C++")) {
-        log::info("scripts-ui: C++ build {} -> classes [{}]",
-                  m_reloadStatus.state == ScriptReloadEvent::State::Reloaded ? "ok" : "FAILED", names(m_ctx.nativeClasses));
+        check(m_reloadStatus.state == ScriptReloadEvent::State::Reloaded && names(m_ctx.nativeClasses) == "Coin1 ",
+              "scripts-ui: the C++ build in the background finds the class [" + names(m_ctx.nativeClasses) + "]");
         stage = 3;
     } else if (stage == 3) {
         m_commands.undo();
-        log::info("scripts-ui: undo '{}' -> scripts [{}], Source/Coin1.cpp {}, Source/CMakeLists.txt {}",
-                  m_commands.redoName(0), scriptNames(coin()), fs::exists(m_project->root / "Source" / "Coin1.cpp"),
-                  fs::exists(m_project->root / "Source" / "CMakeLists.txt"));
+        check(m_commands.redoName(0) == "New C++ Behaviour Coin1" && scriptNames(coin()) == "coin.lua Coin1" &&
+                  !fs::exists(m_project->root / "Source" / "Coin1.cpp") &&
+                  !fs::exists(m_project->root / "Source" / "CMakeLists.txt"),
+              "scripts-ui: undo '" + m_commands.redoName(0) + "' removes the C++ files and script (" +
+                  scriptNames(coin()) + ")");
         play();
         stage = 4;
     } else if (stage == 4) {
+        check(m_ctx.playing, "scripts-ui: the project plays with its C# script");
         stop();
         m_ctx.selectOnly(coin());
         stage = 5;
     } else if (stage >= 5 && stage < 9) {
         for (ImGuiWindow* w : GImGui->Windows)
             if (std::strstr(w->Name, "###Inspector") && w->ScrollMax.y > 0.0f) ImGui::SetScrollY(w, w->ScrollMax.y);
-        ++stage;
+        if (++stage == 9) endCheck();
     }
 }
 

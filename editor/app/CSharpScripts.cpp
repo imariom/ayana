@@ -9,6 +9,7 @@
 #include <ayana/scripting/Api.h>
 
 #include <filesystem>
+#include <cmath>
 #include <format>
 #include <fstream>
 #include <utility>
@@ -170,9 +171,14 @@ void EditorApp::debugCSharp(u64 frame) {
     if (frame == 5) {
         std::string names;
         for (const auto& c : m_ctx.csharpClasses) names += c.name + " ";
-        log::info("csharp: classes after opening the project: [{}] status '{}'", names, m_ctx.csharpStatus);
+        check(names == "Spinner " && m_ctx.csharpStatus.empty(),
+              "csharp: opening the project builds its C# and finds Spinner [" + names + "] '" + m_ctx.csharpStatus + "'");
         const scene::EntityId coin = find("Coin (1)");
-        if (coin == scene::kNoEntity) return;
+        check(coin != scene::kNoEntity, "csharp: the project has Coin (1)");
+        if (coin == scene::kNoEntity) {
+            endCheck();
+            return;
+        }
         scene::ScriptEntry cs = scene::makeScript(scene::ScriptLanguage::CSharp, "Spinner");
         scene::ScriptProperty speed;
         speed.name = "Speed";
@@ -182,29 +188,33 @@ void EditorApp::debugCSharp(u64 frame) {
         m_commands.markEdit("Add C# Script");
         m_ctx.selectOnly(coin);
         play();
-        log::info("csharp: playing {}", m_ctx.playing);
+        check(m_ctx.playing, "csharp: it plays with a C# script on the coin");
     } else if (frame == 35) {
         const scene::EntityId coin = find("Coin (1)");
-        log::info("csharp: after 30 frames, Coin (1) rotation z {:.3f}, tag '{}'", m_scene.transform(coin).rotation.z,
-                  m_scene.info(coin).tag);
+        check(m_scene.info(coin).tag == "spun" && std::abs(m_scene.transform(coin).rotation.z) > 0.01f,
+              std::format("csharp: the script runs: it turns the coin and tags it (z {:.3f}, '{}')",
+                          m_scene.transform(coin).rotation.z, m_scene.info(coin).tag));
         stop();
+        allowErrors(true); // the compiler's errors, however many
         // Break the script: the asset scan picks it up, the build fails.
         std::ofstream(m_assets.absolutePath("Scripts/Spinner.cs"), std::ios::app) << "\npublic class Oops { int x = }\n";
         stage = 1;
     } else if (stage == 1 && m_hasReloadStatus && m_reloadStatus.language == "C#" &&
                m_reloadStatus.state == ScriptReloadEvent::State::Failed) {
         const Diagnostic& d = m_reloadStatus.diagnostics.front();
-        log::info("csharp: build failed as expected: {}:{} {} '{}'", fs::path(d.file).filename().string(), d.line, d.code,
-                  d.message);
+        check(fs::path(d.file).filename() == "Spinner.cs" && d.code.starts_with("CS"),
+              std::format("csharp: a broken save fails the build at its file and line ({}:{} {} '{}')",
+                          fs::path(d.file).filename().string(), d.line, d.code, d.message));
         play();
-        log::info("csharp: Play with errors refused: playing {}", m_ctx.playing);
+        check(!m_ctx.playing, "csharp: Play is refused while the C# has errors");
+        check(allowErrors(false) > 0, "csharp: the errors reach the Console");
         m_ctx.selectOnly(find("Coin (1)"));
         stage = 2;
     } else if (stage >= 2 && stage < 6) {
         // Scroll the Inspector to the bottom for the screenshot (the C# Script component).
         for (ImGuiWindow* w : GImGui->Windows)
             if (std::strstr(w->Name, "###Inspector") && w->ScrollMax.y > 0.0f) ImGui::SetScrollY(w, w->ScrollMax.y);
-        ++stage;
+        if (++stage == 6) endCheck();
     }
 }
 
@@ -255,13 +265,17 @@ public class Spinner : Behaviour
         st.stage = 2;
     } else if (st.stage == 2 && m_hasReloadStatus && m_reloadStatus.language == "C#" &&
                m_reloadStatus.state == ScriptReloadEvent::State::Reloaded) {
-        log::info("hotreload: reloaded after {} frames ({:.0f} ms, {} script(s) kept); still playing {}",
-                  frame - st.frameAtSave, m_reloadStatus.milliseconds, m_reloadStatus.instances, m_ctx.playing);
+        log::info("hotreload: reloaded after {} frames ({:.0f} ms)", frame - st.frameAtSave, m_reloadStatus.milliseconds);
+        check(m_reloadStatus.instances == 1 && m_ctx.playing,
+              std::format("hotreload: saving a .cs file in Play reloads it into the running object ({} kept, playing {})",
+                          m_reloadStatus.instances, m_ctx.playing));
         st.frameAtSave = frame;
         st.stage = 3;
     } else if (st.stage == 3 && frame == st.frameAtSave + 10) {
-        log::info("hotreload: 10 frames later: tag '{}', rotation {:.1f} (was {:.1f} before the save; kept going)",
-                  m_scene.info(coin()).tag, angle(), st.rotationBefore);
+        check(m_scene.info(coin()).tag.starts_with("v2 speed 90 ticks") && angle() != st.rotationBefore,
+              std::format("hotreload: the new code runs and the field keeps its value ('{}', rotation {:.1f} -> {:.1f})",
+                          m_scene.info(coin()).tag, st.rotationBefore, angle()));
+        allowErrors(true); // the compiler's errors, however many
         std::ofstream(file, std::ios::app) << "\npublic class Broken { int x = }\n";
         st.stage = 4;
     } else if (st.stage == 4 && m_hasReloadStatus && m_reloadStatus.state == ScriptReloadEvent::State::Failed) {
@@ -269,11 +283,17 @@ public class Spinner : Behaviour
         st.rotationBefore = angle();
         st.stage = 5;
     } else if (st.stage == 5 && frame == st.frameAtSave + 10) {
-        log::info("hotreload: after a failed build: playing {}, rotation {:.1f} -> {:.1f}, tag '{}'", m_ctx.playing,
-                  st.rotationBefore, angle(), m_scene.info(coin()).tag);
-        log::info("hotreload: longest frame while building: {:.1f} ms", st.longestFrameMs);
+        check(m_ctx.playing && angle() != st.rotationBefore && m_scene.info(coin()).tag.starts_with("v2"),
+              std::format("hotreload: after a failed build the game keeps running the last good code (rotation {:.1f} -> "
+                          "{:.1f}, '{}')",
+                          st.rotationBefore, angle(), m_scene.info(coin()).tag));
+        check(allowErrors(false) > 0, "hotreload: the failed build's errors reach the Console");
+        // The build runs in the background: frames keep coming (a generous bound for slow CI machines).
+        check(st.longestFrameMs < 500.0,
+              std::format("hotreload: the editor keeps drawing while it builds (longest frame {:.1f} ms)", st.longestFrameMs));
         stop();
         st.stage = 6;
+        endCheck();
     }
 }
 

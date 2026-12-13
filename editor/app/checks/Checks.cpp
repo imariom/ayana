@@ -2,6 +2,8 @@
 
 #include <ayana/core/Log.h>
 
+#include <utility>
+
 namespace ayana::editor {
 
 namespace {
@@ -16,6 +18,8 @@ public:
         std::lock_guard lock(mutex);
         if (e.message.starts_with(kFailed)) {
             failures.push_back(e.message.substr(kFailed.size()));
+        } else if (allowing) {
+            ++allowed;
         } else if (expected > 0) {
             --expected;
         } else {
@@ -25,6 +29,8 @@ public:
     std::mutex mutex;
     std::vector<std::string> failures;
     int expected = 0;
+    bool allowing = false;
+    int allowed = 0; // errors logged while allowing
 };
 
 CheckRun::~CheckRun() {
@@ -52,6 +58,13 @@ void CheckRun::expectErrors(int count) {
     if (!m_sink) return;
     std::lock_guard lock(m_sink->mutex);
     m_sink->expected += count;
+}
+
+int CheckRun::allowErrors(bool on) {
+    if (!m_sink) return 0;
+    std::lock_guard lock(m_sink->mutex);
+    m_sink->allowing = on;
+    return std::exchange(m_sink->allowed, 0);
 }
 
 std::vector<std::string> CheckRun::failures() const {
