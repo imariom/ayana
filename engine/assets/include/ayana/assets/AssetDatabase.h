@@ -29,6 +29,10 @@ struct AssetInfo {
     u64 size = 0;
     i64 modified = 0;      // last write time (file clock ticks), for change detection
     i64 metaModified = 0;  // the .meta file's last write time
+    // Counts the changes refresh() reported for this file: caches compare it rather than `modified`, which a second
+    // write within the file system's clock tick (about 15.6 ms on Windows) leaves unchanged (D-162).
+    u64 revision = 0;
+    u64 contentHash = 0;   // only for a file written just before the scan ("racy"); 0 = not hashed
 };
 
 struct AssetChange {
@@ -81,9 +85,17 @@ public:
 private:
     using Map = std::map<std::string, AssetInfo, std::less<>>;
     Map scan() const;
+    // A file written within kRacyWindow before the scan began may be written again in the same clock tick without its
+    // write time changing, so its content is hashed; the next scan compares hashes when time and size match (as git
+    // does for "racily clean" files, D-162). Returns whether a file whose time and size match `old` changed anyway.
+    bool racyChanged(const AssetInfo& old, AssetInfo& now) const;
+    void hashRacy(Map& now, i64 scanStart) const;
     // Reads or creates the .meta files of `now` (reusing m_assets' Guids when a
     // .meta didn't change), fixes duplicates and deletes orphaned .meta files.
     void assignGuids(Map& now);
+
+    // Current time on the file clock, in its ticks (what AssetInfo::modified holds).
+    static i64 fileClockNow();
 
     std::filesystem::path m_root;
     Map m_assets;

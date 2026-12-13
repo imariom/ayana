@@ -697,3 +697,26 @@ TEST_CASE("prefabs: duplicate, revert, apply and update instances") {
     CHECK(s.name(copy) == "Crate (2)");
     CHECK(s.get<Collider2D>(root)->density == 7.0f);
 }
+
+TEST_CASE("prefabs: a save within the same clock tick reloads the prefab (D-162)") {
+    // On Windows two saves within about 15.6 ms get the same write time; the test above failed now and then on
+    // that. Here the write time is set back by hand.
+    PrefabProject p;
+    Scene s;
+    const EntityId root = s.create("Crate");
+    s.set(root, Collider2D{.density = 2.0f});
+    p.save(makePrefab(s, root, "Prefabs/Crate.prefab"), "Prefabs/Crate.prefab");
+    PrefabLibrary lib(&p.db);
+    REQUIRE(lib.get("Prefabs/Crate.prefab"));
+    const auto time = std::filesystem::last_write_time(p.dir / "Prefabs/Crate.prefab");
+
+    s.get<Collider2D>(root)->density = 5.0f;
+    std::string error;
+    REQUIRE_MESSAGE(saveSceneFile(prefabFromInstance(s, root), p.db.absolutePath("Prefabs/Crate.prefab"), &error, &p.db),
+                    error);
+    std::filesystem::last_write_time(p.dir / "Prefabs/Crate.prefab", time);
+    p.db.refresh();
+    const Scene* now = lib.get("Prefabs/Crate.prefab");
+    REQUIRE(now);
+    CHECK(now->get<Collider2D>(now->roots().front())->density == 5.0f);
+}

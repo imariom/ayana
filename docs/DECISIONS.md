@@ -3376,3 +3376,18 @@ pointer outside the window.
 * The tile tools do nothing while there is no mouse position; a stroke in progress resumes when the pointer returns.
 * Every world-to-cell conversion in the Scene view goes through `cellAt()`, which floors and keeps the result within
   ±1,000,000,000 (NaN gives the low end).
+
+## D-162 Changes within one clock tick of the file system (2026-12-13)
+
+On Windows a file's write time only moves on the system clock tick (about 15.6 ms). Two saves of a prefab within one
+tick kept its write time, so the asset database didn't report the second one and `PrefabLibrary` kept the old
+version: the `scene` test "prefabs: duplicate, revert, apply and update instances" failed about once in 60 runs, and
+the editor's Apply Prefab could leave other instances on the previous version.
+
+* **Racy files are hashed, as git does.** A file written within 2 s before a scan (longer than any file system's time
+  step) may change again without its write time moving, so `AssetDatabase` keeps a hash of its content. The next
+  `refresh()` compares hashes when time and size match, and reports a different content as Modified. A settled file
+  isn't hashed, so a refresh still costs one directory scan.
+* **`AssetInfo::revision`** counts the changes reported for a file. Caches compare it as well as `modified`:
+  `PrefabLibrary` and the Inspector's Lua property cache. The other caches reload on the change reports.
+* Nothing is asked of the code that writes files: external editors that save twice quickly are covered too.

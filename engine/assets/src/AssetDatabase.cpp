@@ -4,12 +4,56 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <fstream>
 #include <sstream>
 
 namespace ayana::assets {
 
 namespace fs = std::filesystem;
+
+namespace {
+
+// Files written this long before a scan are "racy" (D-162): longer than any file system's time step (FAT's 2 s).
+constexpr std::chrono::seconds kRacyWindow{2};
+
+// FNV-1a over the file's bytes; never 0, which means "not hashed". 0 too when it can't be read.
+u64 hashFile(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return 0;
+    u64 h = 1469598103934665603ull;
+    char buf[64 * 1024];
+    while (in.read(buf, sizeof(buf)) || in.gcount() > 0) {
+        for (std::streamsize i = 0; i < in.gcount(); ++i) {
+            h ^= static_cast<unsigned char>(buf[i]);
+            h *= 1099511628211ull;
+        }
+    }
+    return h == 0 ? 1 : h;
+}
+
+} // namespace
+
+i64 AssetDatabase::fileClockNow() {
+    return static_cast<i64>(fs::file_time_type::clock::now().time_since_epoch().count());
+}
+
+bool AssetDatabase::racyChanged(const AssetInfo& old, AssetInfo& now) const {
+    if (old.contentHash == 0 || now.type == AssetType::Folder) return false;
+    if (now.contentHash == 0) now.contentHash = hashFile(absolutePath(now.path));
+    return now.contentHash != old.contentHash;
+}
+
+void AssetDatabase::hashRacy(Map& now, i64 scanStart) const {
+    const i64 racyFrom = scanStart - static_cast<i64>(std::chrono::duration_cast<fs::file_time_type::duration>(kRacyWindow).count());
+    for (auto& [path, info] : now) {
+        if (info.type == AssetType::Folder || info.modified < racyFrom) {
+            info.contentHash = 0; // settled: its write time tells changes apart again
+        } else if (info.contentHash == 0) {
+            info.contentHash = hashFile(absolutePath(path));
+        }
+    }
+}
 
 const char* toString(AssetType type) {
     switch (type) {
@@ -53,8 +97,10 @@ bool AssetDatabase::open(const fs::path& root) {
     m_root = fs::weakly_canonical(root, ec);
     m_assets.clear();
     m_byGuid.clear();
+    const i64 scanStart = fileClockNow();
     Map now = scan();
     assignGuids(now);
+    hashRacy(now, scanStart);
     m_assets = std::move(now);
     ++m_version;
     log::info("Asset database: {} entries in {}", m_assets.size(), m_root.string());
@@ -102,6 +148,7 @@ std::map<std::string, AssetInfo, std::less<>> AssetDatabase::scan() const {
 std::vector<AssetChange> AssetDatabase::refresh() {
     std::vector<AssetChange> changes;
     if (!isOpen()) return changes;
+    const i64 scanStart = fileClockNow();
     Map now = scan();
     assignGuids(now);
     // A path that disappeared and a new path with the same Guid: the file moved.
@@ -109,7 +156,7 @@ std::vector<AssetChange> AssetDatabase::refresh() {
     for (const auto& [path, info] : m_assets)
         if (!now.contains(path) && info.guid) removed.emplace(info.guid, path);
     std::vector<std::string> movedFrom;
-    for (const auto& [path, info] : now) {
+    for (auto& [path, info] : now) {
         auto old = m_assets.find(path);
         if (old == m_assets.end()) {
             if (const auto r = info.guid ? removed.find(info.guid) : removed.end(); r != removed.end()) {
@@ -118,10 +165,15 @@ std::vector<AssetChange> AssetDatabase::refresh() {
             } else {
                 changes.push_back({AssetChange::Kind::Added, path, info.type});
             }
-        } else if (old->second.modified != info.modified || old->second.size != info.size) {
+        } else if (old->second.modified != info.modified || old->second.size != info.size ||
+                   racyChanged(old->second, info)) {
             changes.push_back({AssetChange::Kind::Modified, path, info.type});
+            info.revision = old->second.revision + 1;
+        } else {
+            info.revision = old->second.revision;
         }
     }
+    hashRacy(now, scanStart);
     for (const auto& [path, info] : m_assets)
         if (!now.contains(path) && std::find(movedFrom.begin(), movedFrom.end(), path) == movedFrom.end())
             changes.push_back({AssetChange::Kind::Removed, path, info.type});

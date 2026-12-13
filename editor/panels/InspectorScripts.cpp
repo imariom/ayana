@@ -358,9 +358,10 @@ void InspectorPanel::drawLuaProperties(EditorContext& ctx, scene::ScriptEntry& e
     const assets::AssetInfo* asset = ctx.assets->find(entry.path);
     if (!asset) return;
     ScriptDecls& decls = m_scriptDecls[entry.path];
-    if (decls.modified != asset->modified) { // (re)parse when the file changes
+    if (decls.modified != asset->modified || decls.revision != asset->revision) { // (re)parse when the file changes
         decls = {};
         decls.modified = asset->modified;
+        decls.revision = asset->revision;
         std::ifstream f(ctx.assets->absolutePath(entry.path), std::ios::binary);
         const std::string source(std::istreambuf_iterator<char>(f), {});
         decls.properties = scripting::parseScriptProperties(source, &decls.problems);

@@ -45,6 +45,7 @@ private:
     // Properties declared by script files, parsed when the file changes.
     struct ScriptDecls {
         i64 modified = -1;
+        u64 revision = 0; // with `modified`: a rewrite within one clock tick (D-162)
         std::vector<scene::ScriptProperty> properties;
         std::vector<std::string> problems;
     };
