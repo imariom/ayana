@@ -15,8 +15,8 @@ ctest --preset macos-debug            # unit, GPU (Metal + Vulkan) and editor / 
 
 **The regression baseline** is a clean build plus a full `ctest` pass. Run it before and after each step,
 and don't start a step on a red baseline. For editor UI changes, also run the scripted editor checks that
-cover the area (`ayana-editor --debug-edit`, `--debug-layouts`, `--debug-prefab`, ...; see
-docs/milestones/M2.md) and look at a `--screenshot`.
+cover the area (`ayana-editor --debug-edit`, `--debug-layouts`, `--debug-prefab`, ...; `ctest -L editor` runs
+them all; see docs/STABILITY.md) and look at a `--screenshot`.
 
 ## Working rules
 

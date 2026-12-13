@@ -6,8 +6,12 @@
 > - large scenes aim at what the industry considers excellent: 50,000 moving sprites at 60 fps in the player, 20,000
 >   while playing in the editor.
 > The steps below include those answers.
-> Done: 6.1 (D-149: S1 to S3, the damaged-files test, Lua compiled once per file; D-150: fonts checked before
-> stb_truetype reads them, damaged images, models, sounds, project files and layouts).
+> **Done** (2026-12-13): 6.1 (D-149: S1 to S3, the damaged-files test, Lua compiled once per file; D-150: fonts
+> checked before stb_truetype reads them, damaged images, models, sounds, project files and layouts); 6.2 and 6.3
+> (D-151 to D-155: sanitizers on every push, every editor check passes or fails on its own in `ctest`); 6.4 (D-156:
+> quitting in Fullscreen Panel or Focus Mode); 6.5 (D-157: frame stats, speed budgets, a long editing session);
+> 6.6 (D-158: a first run, window sizes and UI scale); 6.7 (the docs). What is checked now:
+> [../STABILITY.md](../STABILITY.md).
 
 The plan ([polish-plan.md](polish-plan.md), phase 6) asks for:
 - the fragile-input and memory-error checks over the whole engine;

@@ -1,8 +1,9 @@
 # Polish milestone: plan
 
-> **Status:** phases 1 to 4 are done (D-091 to D-136). Phase 4, physics:
-> [physics-design.md](physics-design.md) (D-129 to D-136).
-> Phase 5, effects and particles: approved and in progress: [effects-design.md](effects-design.md) (D-137).
+> **Status:** phases 1 to 6 are done (D-091 to D-158): scripting, game UI, physics
+> ([physics-design.md](physics-design.md)), effects ([effects-design.md](effects-design.md)) and stability
+> ([stability-design.md](stability-design.md), [../STABILITY.md](../STABILITY.md)). Phase 7, the Windows pass, is
+> next: the owner runs it.
 
 **Goal (the owner's):** make the engine as it is today excellent. The owner's main concerns are **effects,
 particles, physics and scripting**, and they want two additions: a **game UI editor** (extremely important) and a
@@ -82,7 +83,8 @@ Testing Windows last means problems that only show there are found late. CI keep
   show you a screenshot to adjust. Making it real is M3-B.
 
 ### 2. Scripting
-* **Findings and design:** [scripting-design.md](scripting-design.md), waiting for the owner's OK.
+**Done** (2026-11-30, D-093 to D-099).
+* **Findings and design:** [scripting-design.md](scripting-design.md), approved.
 * **Several scripts per object.** Today: at most one Lua, one C# and one C++. Proposed: each object has an ordered
   list of scripts, any language, the same one more than once if wanted. The Inspector shows each as its own card:
   add, remove, reorder, enable. Undo, prefabs, hot reload, collision callbacks and headless tests follow.
@@ -108,7 +110,8 @@ Testing Windows last means problems that only show there are found late. CI keep
 * Delivered in stages you can try: text and images; layout and the designer; buttons and navigation; the rest.
 
 ### 4. Physics (2D)
-* **Findings and design:** [physics-design.md](physics-design.md), approved (D-129); done (D-130 to D-136).
+**Done** (2026-12-12, D-129 to D-136).
+* **Findings and design:** [physics-design.md](physics-design.md), approved (D-129).
 * The two known bugs: raycasts ignore collision layers; changing a layer during Play does nothing.
 * **Gravity is fixed in the code** at -20: make it a project setting.
 * Scripts can only cast rays: add overlap checks (what's inside this circle or box).
@@ -116,6 +119,7 @@ Testing Windows last means problems that only show there are found late. CI keep
   editing in the Scene view. Joints and polygon colliders are listed as findings, for you to decide.
 
 ### 5. Effects and particles
+**Done** (2026-12-12, D-137 to D-147): everything below. Sandbox's Effects scene and Emberwood show it.
 * Particle editing: restart and pause the preview, and ready-made starting points (fire, smoke, sparks, rain,
   magic).
 * Missing basics: fading in, a middle color and size over a particle's life, particle rotation, circle-shaped
@@ -127,6 +131,8 @@ Testing Windows last means problems that only show there are found late. CI keep
   are off by default, so existing projects don't change.
 
 ### 6. Stability, speed and docs
+**Done** (2026-12-13, D-148 to D-158). Design: [stability-design.md](stability-design.md); what is checked:
+[../STABILITY.md](../STABILITY.md).
 * The fragile-input and memory-error checks over the whole engine; editor checks that pass or fail, run by CI, and
   moved out of `EditorApp.cpp`; the remaining bug in finding 6 (Fullscreen Panel).
 * Measure and fix speed. Target, in Release on the M1: Emberwood at a steady 60 fps in editor and player.

@@ -159,8 +159,8 @@ ayana_editor_check(ui-designer ${PROJECT_SOURCE_DIR}/samples/Sandbox
 ayana_editor_check(ui-inspector ${PROJECT_SOURCE_DIR}/samples/Sandbox
     ARGS --append ${CMAKE_CURRENT_SOURCE_DIR}/ui/ui_overlay.scene.part Assets/Scenes/Main.scene anchors --size 1440x900)
 # The window from below its minimum up to 4K, at UI scale 1 and 2 (D-158).
-ayana_editor_check(resize ${PROJECT_SOURCE_DIR}/samples/Sandbox TEST editor_check_resize)
-ayana_editor_check(resize ${PROJECT_SOURCE_DIR}/samples/Sandbox TEST editor_check_resize_ui2 ARGS --pref ui_scale=2)
+ayana_editor_check(resize ${PROJECT_SOURCE_DIR}/samples/Sandbox)
+ayana_editor_check(resize ${PROJECT_SOURCE_DIR}/samples/Sandbox TEST resize_ui2 ARGS --pref ui_scale=2)
 # New Project from the Hub's templates, into a scratch folder.
 ayana_editor_check(hub - ARGS {tmp} --size 1440x900)
 # A click posted through the OS event queue (macOS only). It moves the real pointer, so it runs alone.
