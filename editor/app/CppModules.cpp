@@ -10,6 +10,7 @@
 #include <imgui_internal.h>
 
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <fstream>
 #include <filesystem>
@@ -195,7 +196,8 @@ void EditorApp::debugCpp(u64 frame) {
     } else if (frame == 35) {
         const scene::EntityId wheel = find("Wheel");
         const float rotation = scripting::api::entity_rotation(m_scripts.context(), wheel);
-        check(m_scene.info(wheel).tag == "spun" && rotation > 10.0f,
+        // Turned at all: the angle wraps at 180, and a slow build (the sanitizers) can be past it by now.
+        check(m_scene.info(wheel).tag == "spun" && std::abs(rotation) > 1.0f,
               std::format("cpp: the behaviour runs: it turns the Wheel and tags it ('{}', {:.1f})", m_scene.info(wheel).tag,
                           rotation));
         stop();
