@@ -3345,3 +3345,18 @@ with nothing logged: `run_check.py` gave the editor 600 s and kept its output in
 * **`script-cards` clicks** wait up to 8 frames for their target. Under a heavily loaded machine a menu sometimes
   wasn't open yet on the frame the click aimed. `edit` showed the same kind of failure once in several full parallel
   runs on the M1; it is fixed-frame too and is left as it is until it fails again.
+
+## D-160 Editor checks ignore the real mouse (2026-12-13, polish 6)
+
+On a laptop screen the 1440x900 check window covers most of the display. A full `ctest` on Windows failed seven
+click-driven checks (`edit`, `paint`, `inspector`, `console`, `platformer`, `script-cards`, `ui-designer`) while the
+machine was in use, and all seven passed again with the mouse left alone.
+
+* **While a scripted check runs** (any `--debug-*` flag), ImGui gets no real pointer input: the SDL mouse events,
+  the window's mouse enter / leave and focus events, and the global pointer position the SDL backend polls each
+  frame while the window has focus but not the pointer. Only the positions and clicks the scripts queue reach it.
+  The platform layer still sees every event; only ImGui's input is filtered (`ImGuiBackend::setIgnoreRealMouse`).
+* **Focus changes too:** losing focus makes ImGui release the held buttons, which would end a scripted drag.
+* **`--debug-click-search`** keeps the real mouse: it posts its click through the OS on purpose.
+* D-153's rule that scripts must not depend on the real mouse still holds; this makes the real mouse unable to
+  interfere as well.

@@ -274,6 +274,8 @@ bool EditorApp::init() {
 
     m_imgui = ImGuiBackend::create(*m_platform, *m_window, *m_device, m_swapchain->format());
     if (!m_imgui) return false;
+    // A scripted check owns the mouse (D-160); click-search alone needs the real one, through the OS.
+    m_imgui->setIgnoreRealMouse(!m_options.checkName.empty() && !m_options.debugClickSearch);
     applyPreferences();
     if (m_options.preferencesPage >= 0) openPreferences(m_options.preferencesPage);
 
