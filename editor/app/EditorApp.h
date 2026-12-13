@@ -110,6 +110,7 @@ struct EditorOptions {
     bool debugWater = false;             // --debug-water: a Water 2D under the player: drawn, ripples, undo
     bool debugShadows = false;           // --debug-shadows: a polygon caster's points: drag, add, Delete, undo
     bool debugAssist = false;            // --debug-assist: the mock Assist panel; nothing in the project changes
+    bool debugMcp = false;               // --debug-mcp (on a project copy): an agent's Proposal, Accept, undo, Reject
     bool debugTabs = false;              // --debug-tabs: click an inactive tab's close button
     bool debugMenus = false;             // --debug-menus: a context menu and its submenu open (screenshot)
     bool debugFileSystem = false;        // --debug-filesystem (on a project copy): the FileSystem panel
@@ -346,6 +347,10 @@ private:
     void drawAgentPrompt();
     void drawAgentBanner();
     void drawAgentSettings(); // the AI section of Project Settings
+    void decideAgentProposal(u64 id, bool accept); // a card's Accept / Reject (D-165)
+    std::vector<assist::McpServer::ConnectionInfo> connectedAgents() const; // allowed agents connected now
+    void debugMcp(u64 frame);                      // --debug-mcp (Agents.cpp)
+    u64 m_lastAgentCard = 0;                       // the newest card shown: a newer one brings Assist forward
     assist::AgentSettings m_agentSettings;
     std::unique_ptr<assist::AgentHost> m_agentHost;
     std::unique_ptr<assist::McpServer> m_mcp; // after m_agentHost: destroyed first

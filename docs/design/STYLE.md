@@ -351,7 +351,12 @@ heading "<Agent> wants to work in this project" (semibold), what it can read and
 **Allow**. While an allowed agent is connected (not during Play), a strip under the top bar like the play banner but
 neutral: `bg.raised` with a 1px `border.control`, Assist's `brand` sparkle, "<Agent> is connected. Its changes wait
 for you as cards in Assist." in `text.primary`, and a **Disconnect** text button at the right (`text.secondary`,
-`text.primary` on hover). Project Settings has an **AI** section after Physics: the checkbox, an explanation in
+`text.primary` on hover). An agent's Proposal is the Assist card above, captioned "PROPOSAL · <Agent>" after a
+`brand` sparkle, drawn above the scripted conversation; its rows mark additions with a `status.ok` plus, removals
+(delete, remove component) with a `status.error` minus, and other changes in `status.info`. Accept is disabled during
+Play (the tooltip says cards wait until Stop); after either button, the line says what happened ("Accepted. Applied as
+one undo step, …"). While agents are connected, Assist's first line names them ("Connected: Claude Code", `brand`
+sparkle, semibold `text.secondary`) in place of the PREVIEW badge. Project Settings has an **AI** section after Physics: the checkbox, an explanation in
 `text.muted`, "Listening on 127.0.0.1:<port> · N connected" in `status.ok`, and the allowed agents with Forget links.
 
 ---

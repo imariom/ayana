@@ -2,6 +2,7 @@
 // `ayana-mcp` when Project Settings > AI allows it. This file starts and stops the server with the project, polls it
 // every frame, and draws the allow prompt, the connected banner and the settings section.
 
+#include "AssistApply.h"
 #include "EditorApp.h"
 #include "Fonts.h"
 #include "Icons.h"
@@ -9,13 +10,28 @@
 
 #include <ayana/core/Log.h>
 
+#include "../panels/AssistPanel.h"
+#include "assist/Socket.h"
+
 #include <format>
+#include <fstream>
 
 namespace ayana::editor {
 
 namespace fs = std::filesystem;
 
 fs::path EditorApp::agentSettingsFile() const { return m_project ? m_project->root / "Library" / "ai.ayana" : fs::path{}; }
+
+// The connections from agents the user allowed: the ones that count as working here.
+std::vector<assist::McpServer::ConnectionInfo> EditorApp::connectedAgents() const {
+    if (!m_mcp) return {};
+    std::vector<assist::McpServer::ConnectionInfo> list = m_mcp->connections();
+    std::erase_if(list, [this](const assist::McpServer::ConnectionInfo& i) {
+        return std::ranges::find(m_agentHost->allowed(), assist::AgentHost::clientKey(i.client)) ==
+               m_agentHost->allowed().end();
+    });
+    return list;
+}
 
 void EditorApp::startAgents() {
     if (!m_project) return;
@@ -63,13 +79,57 @@ void EditorApp::setAgentsEnabled(bool on) {
 }
 
 void EditorApp::updateAgents() {
-    if (!m_mcp) return;
+    if (m_assistPanel && !m_assistPanel->onAgentDecision)
+        m_assistPanel->onAgentDecision = [this](u64 id, bool accept) { decideAgentProposal(id, accept); };
+    if (!m_mcp) {
+        if (m_assistPanel && m_assistPanel->agentCardCount() > 0) m_assistPanel->setAgentCards({}, true);
+        if (m_assistPanel) m_assistPanel->setAgentsLine({});
+        return;
+    }
     m_mcp->poll();
+    // The cards waiting (D-165). A new one brings Assist forward.
+    if (m_assistPanel) {
+        std::vector<AssistPanel::AgentCard> cards;
+        for (const assist::PendingProposal& p : m_agentHost->proposals())
+            cards.push_back({p.id, p.client.display(), p.proposal.title, p.summary});
+        if (!cards.empty() && cards.back().id > m_lastAgentCard) {
+            m_lastAgentCard = cards.back().id;
+            showPanel("Assist");
+        }
+        m_assistPanel->setAgentCards(std::move(cards), !m_ctx.playing);
+        std::string line;
+        for (const assist::McpServer::ConnectionInfo& i : connectedAgents())
+            line += (line.empty() ? "" : ", ") + i.client.display();
+        m_assistPanel->setAgentsLine(line.empty() ? line : "Connected: " + line);
+    }
     // Allow answers that added a client are kept for the next session.
     if (m_agentHost->allowed() != m_agentSettings.allowed) {
         m_agentSettings.allowed = m_agentHost->allowed();
         assist::saveAgentSettings(agentSettingsFile(), m_agentSettings);
     }
+}
+
+// Accept applies the Proposal through EditorCommands as one undo step named after the agent ("Claude Code: Add a
+// crate"); Reject changes nothing. Either way the agent gets the answer.
+void EditorApp::decideAgentProposal(u64 id, bool accept) {
+    if (!m_agentHost || !m_assistPanel) return;
+    if (!accept) {
+        if (m_agentHost->reject(id)) m_assistPanel->agentDecided(id, "Rejected. Nothing changed.", false);
+        return;
+    }
+    if (m_ctx.playing) return; // cards wait until Stop
+    std::string step;
+    const bool ok = m_agentHost->accept(id, [&](const assist::PendingProposal& p) {
+        const std::string what = !p.proposal.title.empty() ? p.proposal.title
+                                 : !p.summary.empty()      ? p.summary.front()
+                                                           : std::string("Change");
+        step = p.client.display() + ": " + what;
+        return applyProposal(m_ctx, m_commands, p.proposal, step);
+    });
+    m_assistPanel->agentDecided(id,
+                                ok ? std::format("Accepted. Applied as one undo step, \"{}\".", step)
+                                   : std::string("It couldn't be applied, so nothing changed. The Console says why."),
+                                ok);
 }
 
 // "Claude Code wants to work in this project": once per client name, remembered on Allow (D-164).
@@ -115,12 +175,7 @@ void EditorApp::drawAgentPrompt() {
 // Assist's brand sparkle; the play banner takes the place while playing.
 void EditorApp::drawAgentBanner() {
     if (!m_mcp || m_ctx.playing || m_showHub) return;
-    std::vector<assist::McpServer::ConnectionInfo> list = m_mcp->connections();
-    std::erase_if(list, [this](const assist::McpServer::ConnectionInfo& i) {
-        // Only agents the user allowed count as working here.
-        return std::ranges::find(m_agentHost->allowed(), assist::AgentHost::clientKey(i.client)) ==
-               m_agentHost->allowed().end();
-    });
+    const std::vector<assist::McpServer::ConnectionInfo> list = connectedAgents();
     if (list.empty()) return;
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
@@ -197,6 +252,172 @@ void EditorApp::drawAgentSettings() {
             assist::saveAgentSettings(agentSettingsFile(), m_agentSettings);
             log::info("Ayana MCP: {} will be asked again", forget);
         }
+    }
+}
+
+// --debug-mcp (on a project copy; with --screenshot, a card in Assist): AI turned on in Project Settings, an agent that
+// connects over the real socket with the token, the allow prompt, a Proposal's card, Accept as one named undo step, the
+// agent's answer, undo, a rejected card that changes nothing, and AI turned off again (mcp.json gone, the connection
+// closed). The agent side is a plain socket here; tests/mcp drives the same through ayana-mcp.
+void EditorApp::debugMcp(u64 frame) {
+    static net::Socket client = net::kNoSocket;
+    static std::string buffer;
+    static std::vector<assist::Json> replies;
+    static int stage = 0;
+    static u64 at = 0;
+    static usize steps = 0;
+    const fs::path endpoint = m_project ? m_project->root / "Library" / "mcp.json" : fs::path{};
+    const auto send = [](const assist::Json& m) { return net::sendAll(client, m.dump() + "\n"); };
+    const auto pump = [] { // reads what the editor answered, without waiting
+        char chunk[8192];
+        while (client != net::kNoSocket && net::waitReadable(client, 0) == 1) {
+            const long n = net::receive(client, chunk, sizeof(chunk));
+            if (n <= 0) return false;
+            buffer.append(chunk, static_cast<usize>(n));
+        }
+        for (usize nl; (nl = buffer.find('\n')) != std::string::npos; buffer.erase(0, nl + 1))
+            replies.push_back(assist::Json::parse(buffer.substr(0, nl), nullptr, false));
+        return true;
+    };
+    const auto reply = [](int id) -> const assist::Json* {
+        for (const assist::Json& r : replies)
+            if (r.is_object() && r.value("id", -1) == id) return &r;
+        return nullptr;
+    };
+    const auto propose = [&](int id, const char* title, const char* name) {
+        send({{"jsonrpc", "2.0"}, {"id", id}, {"method", "tools/call"},
+              {"params", {{"name", "propose"},
+                          {"arguments", {{"title", title},
+                                         {"operations", {{{"op", "create"}, {"kind", "Cube"}, {"name", name},
+                                                          {"position", {2, 0, 0}}}}}}}}}});
+    };
+    const auto named = [this](std::string_view name) {
+        for (const scene::EntityId e : m_scene.roots())
+            if (m_scene.name(e) == name) return true;
+        return false;
+    };
+    const auto fail = [&](const std::string& what) {
+        check(false, "mcp: " + what);
+        if (client != net::kNoSocket) net::close(client);
+        client = net::kNoSocket;
+        stage = 99;
+        endCheck();
+    };
+    const auto waited = [&](const char* what) {
+        if (frame < at + 600) return false;
+        fail(std::format("{} (nothing after 600 frames)", what));
+        return true;
+    };
+    if (stage == 99) return;
+    pump();
+
+    if (frame == 10) {
+        showPanel("Assist");
+        check(!m_mcp && !fs::exists(endpoint), "mcp: off by default, no mcp.json");
+        setAgentsEnabled(true);
+        check(m_mcp && m_mcp->running() && fs::exists(endpoint), "mcp: Project Settings > AI starts the server and writes mcp.json");
+        check(assist::loadAgentSettings(agentSettingsFile()).enabled, "mcp: the switch is saved in Library/ai.ayana");
+        steps = m_commands.undoCount();
+        std::ifstream in(endpoint);
+        const assist::Json ep = assist::Json::parse(in, nullptr, false);
+        client = ep.is_object() ? net::connectLocal(ep.value("port", 0)) : net::kNoSocket;
+        if (client == net::kNoSocket) return fail("an agent can connect to 127.0.0.1 at mcp.json's port");
+        net::sendAll(client, "AYANA-MCP " + ep.value("token", std::string()) + "\n");
+        send({{"jsonrpc", "2.0"}, {"id", 1}, {"method", "initialize"},
+              {"params", {{"protocolVersion", "2025-11-25"}, {"capabilities", assist::Json::object()},
+                          {"clientInfo", {{"name", "check-agent"}, {"title", "Check Agent"}, {"version", "1"}}}}}});
+        send({{"jsonrpc", "2.0"}, {"method", "notifications/initialized"}});
+        propose(2, "Add a crate", "Agent Crate");
+        stage = 1;
+        at = frame;
+        return;
+    }
+    if (stage == 1) { // the allow prompt
+        const assist::McpClient* asking = m_agentHost ? m_agentHost->asking() : nullptr;
+        if (!asking) {
+            waited("the first call from a new agent asks to be allowed");
+            return;
+        }
+        check(asking->display() == "Check Agent", "mcp: the prompt names the agent (" + asking->display() + ")");
+        check(m_assistPanel->agentCardCount() == 0, "mcp: nothing shows before the agent is allowed");
+        m_agentHost->answer(true); // what Allow does
+        stage = 2;
+        at = frame;
+        return;
+    }
+    if (stage == 2) { // the card
+        if (m_assistPanel->agentCardCount() == 0) {
+            waited("an allowed agent's Proposal shows as a card in Assist");
+            return;
+        }
+        const std::vector<std::string> allowed = assist::loadAgentSettings(agentSettingsFile()).allowed;
+        check(allowed == std::vector<std::string>{"check-agent"}, "mcp: Allow is remembered in Library/ai.ayana");
+        check(!named("Agent Crate") && m_commands.undoCount() == steps, "mcp: the card changes nothing by itself");
+        check(connectedAgents().size() == 1, "mcp: the banner and Assist show the connected agent");
+        stage = 3;
+        at = frame;
+        return;
+    }
+    if (stage == 3 && frame == at + 30) { // time for a screenshot of the card; then Accept
+        m_assistPanel->decideAgent(m_assistPanel->agentCardId(0), true);
+        check(named("Agent Crate"), "mcp: Accept creates the object");
+        check(m_commands.undoCount() == steps + 1 && m_commands.undoName(steps) == "Check Agent: Add a crate",
+              std::format("mcp: as one undo step named after the agent ({} steps, '{}')", m_commands.undoCount() - steps,
+                          m_commands.undoCount() > steps ? m_commands.undoName(m_commands.undoCount() - 1) : ""));
+        stage = 4;
+        at = frame;
+        return;
+    }
+    if (stage == 4) {
+        const assist::Json* r = reply(2);
+        if (!r) {
+            waited("the agent hears that its Proposal was accepted");
+            return;
+        }
+        const assist::Json sc = (*r)["result"].value("structuredContent", assist::Json::object());
+        check(sc.value("accepted", false) && sc["created"].is_object(), "mcp: the agent hears it was accepted: " + sc.dump());
+        m_commands.undo();
+        check(!named("Agent Crate") && m_commands.undoCount() == steps, "mcp: one undo removes it");
+        propose(3, "Add another crate", "Second Crate");
+        stage = 5;
+        at = frame;
+        return;
+    }
+    if (stage == 5) {
+        if (m_assistPanel->agentCardCount() == 0) {
+            waited("a second Proposal shows as a card");
+            return;
+        }
+        m_assistPanel->decideAgent(m_assistPanel->agentCardId(0), false);
+        check(!named("Second Crate") && m_commands.undoCount() == steps, "mcp: Reject changes nothing");
+        stage = 6;
+        at = frame;
+        return;
+    }
+    if (stage == 6) {
+        const assist::Json* r = reply(3);
+        if (!r) {
+            waited("the agent hears that its Proposal was rejected");
+            return;
+        }
+        check(!(*r)["result"].value("structuredContent", assist::Json::object()).value("accepted", true),
+              "mcp: the agent hears it was rejected");
+        setAgentsEnabled(false);
+        check(!m_mcp && !fs::exists(endpoint), "mcp: turning AI off stops the server and removes mcp.json");
+        stage = 7;
+        at = frame;
+        return;
+    }
+    if (stage == 7) {
+        if (pump()) {
+            waited("the agent's connection closes when AI is turned off");
+            return;
+        }
+        check(true, "mcp: the agent's connection is closed");
+        net::close(client);
+        client = net::kNoSocket;
+        stage = 8;
+        endCheck();
     }
 }
 

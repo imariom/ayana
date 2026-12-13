@@ -153,9 +153,9 @@ endforeach()
 foreach(_check palette tabs inspector menus filesystem assets)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
-# Play mode, the Lua platformer, the Console's links, Lua hot reload, script cards, the mock Assist panel, the font
-# picker, and the dock's size limits.
-foreach(_check play platformer console reload script-cards assist fonts drag-splitter dock-sizes long-session)
+# Play mode, the Lua platformer, the Console's links, Lua hot reload, script cards, the mock Assist panel, an agent's
+# Proposal cards (Ayana MCP), the font picker, and the dock's size limits.
+foreach(_check play platformer console reload script-cards assist mcp fonts drag-splitter dock-sizes long-session)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 # The UI Designer and the UI Inspector's anchor presets, on the Sandbox with the UI overlay's canvas.
