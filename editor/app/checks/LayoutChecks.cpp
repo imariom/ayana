@@ -5,6 +5,7 @@
 
 #include <imgui_internal.h>
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 
@@ -112,6 +113,70 @@ void EditorApp::debugLayouts(u64 frame) {
         break;
     case 53: endCheck(); break;
     default: break;
+    }
+}
+
+// --debug-quit-layout fullscreen|focus|check (D-156, polish 6.4; with --settings-dir, so the run saves its settings
+// there; tests/editor/test_quit_layout.py runs the stages). fullscreen / focus: the mode is turned on, then the editor
+// quits as File > Quit does. check: the next start has the whole layout back, not the mode's.
+void EditorApp::debugQuitLayout(u64 frame) {
+    const std::string& stage = m_options.debugQuitLayout;
+    const auto isOpen = [this](std::string_view id) {
+        for (auto& p : m_panels)
+            if (p->id() == id) return p->open;
+        return false;
+    };
+    const auto openPanels = [this] {
+        std::string out;
+        for (auto& p : m_panels)
+            if (p->open) out += (out.empty() ? "" : " ") + std::string(p->id());
+        return out;
+    };
+    if (frame == 10) check(!m_options.settingsDir.empty(), "quit-layout: runs with a settings folder of its own");
+    if (stage == "check") {
+        if (frame != 20) return;
+        const std::optional<Layout> layout = m_layoutStore.load(m_currentLayout);
+        std::string expected;
+        if (layout)
+            for (auto& p : m_panels)
+                if (std::find(layout->closed.begin(), layout->closed.end(), p->id()) == layout->closed.end())
+                    expected += (expected.empty() ? "" : " ") + std::string(p->id());
+        check(layout && openPanels() == expected,
+              "quit-layout: the next start has every panel of the '" + m_currentLayout + "' layout (" + openPanels() +
+                  "; expected " + expected + ")");
+        const auto joined = [](std::vector<std::string> ids) {
+            std::ranges::sort(ids);
+            std::string out;
+            for (const std::string& id : ids) out += (out.empty() ? "" : " ") + id;
+            return out;
+        };
+        const std::string selected = joined(selectedTabs());
+        const std::string expectedSelected = layout ? joined(selectedPanels(*layout)) : std::string();
+        check(selected == expectedSelected,
+              "quit-layout: with the layout's tabs selected (" + selected + "; expected " + expectedSelected + ")");
+        const ImVec2 scene = windowSize("###Scene");
+        const ImVec2 view = ImGui::GetMainViewport()->Size;
+        check(scene.x > 0.0f && scene.x < view.x * 0.8f,
+              "quit-layout: the Scene view shares the window again (" + text(scene) + " of " + text(view) + ")");
+        endCheck();
+        return;
+    }
+    if (frame == 20) {
+        if (stage == "fullscreen") {
+            ImGui::SetWindowFocus("###Scene");
+            ImGui::GetIO().AddMousePosEvent(-1.0f, -1.0f); // not over a panel: the focused one goes fullscreen
+        }
+    }
+    if (frame == 22) {
+        if (stage == "fullscreen") toggleFullscreenPanel();
+        else if (stage == "focus") toggleFocusMode();
+        else check(false, "quit-layout: the stage is fullscreen, focus or check ('" + stage + "')");
+    }
+    if (frame == 30) {
+        const std::string open = openPanels();
+        check(stage == "fullscreen" ? open == "Scene" : !isOpen("Hierarchy") && !isOpen("Inspector"),
+              "quit-layout: " + stage + " is on (" + open + ")");
+        requestQuit(); // File > Quit
     }
 }
 

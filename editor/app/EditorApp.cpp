@@ -62,6 +62,8 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
             o.theme = t == "light" ? ThemeMode::Light : t == "gray" ? ThemeMode::DarkGray : ThemeMode::Dark;
         }
         else if (a == "--default-layout") o.defaultLayout = true;
+        else if (a == "--settings-dir") o.settingsDir = next();
+        else if (a == "--projects-dir") o.projectsDir = next();
         else if (a == "--debug-floating") o.debugFloating = true;
         else if (a == "--debug-chrome") o.debugChromePath = next();
         else if (a == "--debug-click-search") o.debugClickSearch = true;
@@ -87,6 +89,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--select") o.selectName = next();
         else if (a == "--debug-edit") o.debugEdit = true;
         else if (a == "--debug-layouts") o.debugLayouts = true;
+        else if (a == "--debug-quit-layout") o.debugQuitLayout = next();
         else if (a == "--debug-scene-io") o.debugSceneIo = true;
         else if (a == "--debug-prefab") o.debugPrefab = true;
         else if (a == "--debug-palette") o.debugPalette = true;
@@ -142,7 +145,13 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
                                       [](const char* arg) { return std::string_view(arg).starts_with("--debug-"); });
     for (int i = 1; i < argc && o.checkName.empty(); ++i)
         if (const std::string_view arg = argv[i]; arg.starts_with("--debug-")) o.checkName = arg.substr(8);
-    if (!o.screenshotPath.empty() || scripted) o.defaultLayout = true;
+    // A settings folder of its own (--settings-dir, AYANA_SETTINGS_DIR) is used for real even by scripted runs: it
+    // can't touch the user's settings, and a check can quit and start again with what it saved (D-156).
+    if (o.settingsDir.empty())
+        if (const char* env = std::getenv("AYANA_SETTINGS_DIR"); env && *env) o.settingsDir = env;
+    if (o.projectsDir.empty())
+        if (const char* env = std::getenv("AYANA_PROJECTS_DIR"); env && *env) o.projectsDir = env;
+    if ((!o.screenshotPath.empty() || scripted) && o.settingsDir.empty()) o.defaultLayout = true;
     return o;
 }
 
@@ -187,7 +196,14 @@ bool EditorApp::init() {
     registerAllBackends();
     log::info("Ayana Editor {}", versionString());
 
-    m_settingsDir = userSettingsDir();
+    if (!m_options.settingsDir.empty()) {
+        std::error_code ec;
+        std::filesystem::create_directories(m_options.settingsDir, ec);
+        m_settingsDir = (std::filesystem::path(m_options.settingsDir) / "").string(); // with the trailing separator
+        log::info("Settings in {}", m_settingsDir);
+    } else {
+        m_settingsDir = userSettingsDir();
+    }
     if (!m_options.defaultLayout) m_prefs.load(m_settingsDir + "editor-settings.txt"); // scripted runs: defaults
     for (const std::string& kv : m_options.prefs)
         if (!m_prefs.set(kv)) log::warn("--pref {}: unknown setting", kv);
@@ -493,6 +509,15 @@ int EditorApp::run() {
         // Preferences > Performance: about 10 fps in the background (not while playing).
         if (m_prefs.throttleUnfocused && !m_windowFocused && !m_ctx.playing && m_options.maxFrames == 0)
             std::this_thread::sleep_for(std::chrono::milliseconds(90));
+    }
+    // Quitting in Fullscreen Panel or Focus Mode: the mode ends first, so the layout kept for the next start is the
+    // whole one, not the mode's (D-156). The restored layout is applied the way View > Layout applies one, over a
+    // few frames; only when the layout is saved at all (not in scripted runs).
+    if (ImGui::GetIO().IniFilename && (m_fullscreenRestore || m_focusMode)) {
+        if (m_fullscreenRestore) toggleFullscreenPanel();
+        if (m_focusMode) toggleFocusMode();
+        for (int i = 0; i < 10 && (i < 2 || m_focusFrames > 0 || m_pendingLayoutData); ++i) frame(m_timer.tick());
+        log::info("Quit in Fullscreen Panel or Focus Mode: saved the whole layout");
     }
     if (m_options.debugClickSearch)
         check(m_searchActivated, "click-search: a click on the title bar's search field reaches it (through the OS)");
@@ -906,6 +931,7 @@ void EditorApp::frame(f32 dt) {
     if (!m_options.debugHubDir.empty()) debugHub(m_timer.frameIndex());
     if (m_options.debugEdit) debugEdit(m_timer.frameIndex());
     if (m_options.debugLayouts) debugLayouts(m_timer.frameIndex());
+    if (!m_options.debugQuitLayout.empty()) debugQuitLayout(m_timer.frameIndex());
     if (m_options.debugSceneIo) debugSceneIo(m_timer.frameIndex());
     if (m_options.debugAssets) debugAssets(m_timer.frameIndex());
     if (m_options.debugPlatformer) debugPlatformer(m_timer.frameIndex());
@@ -1918,6 +1944,8 @@ void EditorApp::drawDockSpace() {
     m_dockspace = dockspace;
     if (!m_layoutBuilt && ImGui::DockBuilderGetNode(dockspace) == nullptr && m_pendingLayout.empty())
         m_pendingLayout = m_currentLayout; // first run (no saved ini): build the current preset
+    else if (!m_layoutBuilt && m_pendingLayout.empty() && !m_pendingLayoutData)
+        m_reselectSavedTabs = true; // started from the saved ini: see below
     if (!m_pendingLayout.empty() || m_pendingLayoutData) {
         std::optional<Layout> layout = m_pendingLayoutData ? std::move(m_pendingLayoutData) : m_layoutStore.load(m_pendingLayout);
         const bool temporary = m_pendingLayoutData.has_value() || m_pendingLayout.empty();
@@ -2040,6 +2068,15 @@ void EditorApp::drawDockSpace() {
         ui::endPopup();
     }
     // Newly created windows grab focus; select the default tabs explicitly.
+    // Started from the saved ini, ImGui selects the tabs it saved, then gives each new window the focus as it appears;
+    // the last panel made (Assist) kept it, and its tab bar then selected it over the saved tab (D-156). Once the dock
+    // chrome has seen the saved selection (frame 2; the focus takes the tab from frame 3), those tabs are focused
+    // again, the way an applied layout's are.
+    if (m_reselectSavedTabs && m_timer.frameIndex() >= 2) {
+        m_reselectSavedTabs = false;
+        m_focusPanels = selectedTabs();
+        m_focusFrames = 2;
+    }
     if (m_focusFrames > 0) {
         --m_focusFrames;
         for (const std::string& id : m_focusPanels) ImGui::SetWindowFocus(("###" + id).c_str());

@@ -521,7 +521,20 @@ void EditorApp::togglePanelArea(int area) {
         if (std::find(hidden.begin(), hidden.end(), p->id()) != hidden.end()) p->open = false;
 }
 
+std::vector<std::string> EditorApp::selectedTabs() const {
+    std::vector<std::string> sides, central;
+    for (const auto& p : m_panels)
+        if (p->open && p->tabSelected()) (panelArea(*p) < 0 ? central : sides).emplace_back(p->id());
+    sides.insert(sides.end(), central.begin(), central.end()); // last: the viewport keeps the keyboard focus
+    return sides;
+}
+
 void EditorApp::toggleFocusMode() {
+    // The selected tabs stay selected: hiding the side areas changed the dock tree, and ImGui then selected the
+    // central area's last tab (the UI Designer), which also switched to the UI workspace when the mode ended (D-156).
+    const std::vector<std::string> selected = selectedTabs();
+    if (!m_focusMode) m_focusModeSelected = selected;
+    const std::vector<std::string> keep = m_focusMode ? m_focusModeSelected : selected;
     if (!m_focusMode) {
         for (int a = 0; a < 3; ++a) {
             m_focusModeHid[static_cast<usize>(a)] = panelAreaVisible(a) && std::ranges::any_of(m_panels, [&](const auto& p) {
@@ -535,6 +548,10 @@ void EditorApp::toggleFocusMode() {
             if (m_focusModeHid[static_cast<usize>(a)] && !panelAreaVisible(a)) togglePanelArea(a);
         m_focusMode = false;
     }
+    m_focusPanels.clear();
+    for (const std::string& id : keep)
+        if (std::ranges::any_of(m_panels, [&](const auto& p) { return p->open && p->id() == id; })) m_focusPanels.push_back(id);
+    m_focusFrames = 3;
     log::info("Focus mode {}", m_focusMode ? "on" : "off");
 }
 
@@ -579,8 +596,10 @@ void EditorApp::toggleFullscreenPanel() {
 }
 
 void EditorApp::updateUiWorkspace() {
-    // Not while a layout is being applied or focused, nor in Fullscreen Panel or Focus Mode.
-    if (!m_layoutBuilt || m_focusFrames > 0 || !m_pendingLayout.empty() || m_pendingLayoutData || m_fullscreenRestore ||
+    // Not while a layout is being applied or focused, nor in Fullscreen Panel or Focus Mode. Nor in the first frames:
+    // started from a saved layout, the dock's tabs haven't been laid out yet and every panel still counts as the
+    // selected tab, which switched the editor to the UI workspace on every start (D-156).
+    if (!m_layoutBuilt || m_timer.frameIndex() < 3 || m_focusFrames > 0 || !m_pendingLayout.empty() || m_pendingLayoutData || m_fullscreenRestore ||
         m_focusMode || !m_uiDesigner)
         return;
     const bool designer = m_uiDesigner->open && m_uiDesigner->tabSelected();

@@ -100,6 +100,11 @@ if(TARGET ayana-editor)
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/editor/test_recovery.py
                 $<TARGET_FILE:ayana-editor> ${PROJECT_SOURCE_DIR})
     set_tests_properties(editor_recovery PROPERTIES LABELS gpu TIMEOUT 400)
+    # Quitting in Fullscreen Panel or Focus Mode keeps the whole layout (D-156): three starts per mode.
+    add_test(NAME editor_quit_layout
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/editor/test_quit_layout.py
+                $<TARGET_FILE:ayana-editor> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(editor_quit_layout PROPERTIES LABELS "gpu;editor" TIMEOUT 400)
 endif()
 
 # Scripted editor checks (D-153): `ayana-editor --debug-<name>` on a copy of a project. A check fails when one of its

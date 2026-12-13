@@ -61,6 +61,8 @@ struct EditorOptions {
     bool debugClickSearch = false;       // --debug-click-search: post a click on the search field
     bool nativeMenus = true;             // --no-native-menus: draw menus in the window (as on Windows/Linux)
     std::string projectPath;             // --project <dir> (default: samples/Sandbox)
+    std::string settingsDir;             // --settings-dir <dir>, AYANA_SETTINGS_DIR: settings, layouts, recent projects
+    std::string projectsDir;             // --projects-dir <dir>, AYANA_PROJECTS_DIR: new projects (~/Ayana Projects)
     std::string assetsFolder;            // --assets-folder <path>: folder the Assets panel opens
     bool start2D = false;                // --view 2d
     bool debugPaint = false;             // --debug-paint: scripted tile painting, logs the result
@@ -115,6 +117,7 @@ struct EditorOptions {
     bool debugSceneIo = false;           // --debug-scene-io: edit, save to a temp file, reopen, compare
     std::string checkName;               // the first --debug-* flag without "--debug-": a scripted check (D-153)
     bool debugLayouts = false;           // --debug-layouts: panel toggles, presets, save / load a layout
+    std::string debugQuitLayout;         // --debug-quit-layout fullscreen|focus|check: the layout kept on quit
     int preferencesPage = -1;            // --preferences <page 0..9>: open Preferences (screenshots)
     std::vector<std::string> prefs;      // --pref key=value: override one preference (repeatable)
     int debugTopBarLevel = -1;           // --debug-topbar-level <0..3>: force a responsive level (screenshots)
@@ -145,6 +148,7 @@ private:
     void assignHiddenPanels();
     bool panelAreaVisible(int area) const;
     void togglePanelArea(int area);
+    std::vector<std::string> selectedTabs() const; // open panels whose tab is selected; the central area's last
     void toggleFocusMode();      // View > Focus Mode: hide every panel area around the viewport, or bring them back
     void toggleFullscreenPanel(); // View > Fullscreen Panel: the hovered panel fills the window, or the layout returns
     void showPanel(const std::string& id); // open (where it was) and select its tab
@@ -183,6 +187,7 @@ private:
     void showHub();
     void openDefaultSample();
     bool m_openSampleOnStart = false;
+    std::filesystem::path projectsFolder() const;
     std::string createProject(const HubTemplate& tmpl, bool empty3D, const std::string& name,
                               const std::filesystem::path& location);
     void pollAssets(f32 dt);
@@ -270,6 +275,7 @@ private:
     int m_debugConsoleOpens = 0; // --debug-console: files opened from its rows
     void debugHub(u64 frame);
     void debugLayouts(u64 frame);
+    void debugQuitLayout(u64 frame);
     void debugSceneIo(u64 frame);
     void debugAssets(u64 frame);
     void debugPlatformer(u64 frame);
@@ -452,6 +458,8 @@ private:
     std::array<std::vector<std::string>, 3> m_fullscreenHidden;
     std::string m_fullscreenPanel;
     std::array<bool, 3> m_focusModeHid{};      // the areas Focus Mode hid
+    std::vector<std::string> m_focusModeSelected; // the selected tabs when Focus Mode began
+    bool m_reselectSavedTabs = false; // started from the saved ini: select its tabs again (D-156)
     bool m_focusMode = false;
     std::array<std::vector<std::string>, 3> m_hiddenPanels; // closed by the left/bottom/right toggles
     bool m_openSaveLayout = false, m_openManageLayouts = false;

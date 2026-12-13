@@ -252,16 +252,22 @@ void EditorApp::openProjectDialog() {
                                    });
 }
 
+// Where new projects go: ~/Ayana Projects, or --projects-dir / AYANA_PROJECTS_DIR. Empty without a home folder.
+fs::path EditorApp::projectsFolder() const {
+    if (!m_options.projectsDir.empty()) return m_options.projectsDir;
+    const char* home = std::getenv("HOME");
+    if (!home) home = std::getenv("USERPROFILE");
+    return home ? fs::path(home) / "Ayana Projects" : fs::path();
+}
+
 // First launch: the user's own copy of Emberwood in ~/Ayana Projects (or the one already there). Without C#
 // support (no .NET SDK at build time) there is no such template and the Hub stays.
 void EditorApp::openDefaultSample() {
     m_openSampleOnStart = false;
     for (const HubTemplate& t : hubTemplates()) {
         if (t.name != "Top-Down RPG") continue;
-        const char* home = std::getenv("HOME");
-        if (!home) home = std::getenv("USERPROFILE");
-        if (!home) return;
-        const fs::path where = fs::path(home) / "Ayana Projects";
+        const fs::path where = projectsFolder();
+        if (where.empty()) return;
         std::error_code ec;
         if (fs::exists(where / "Emberwood" / "project.ayana", ec)) {
             openProjectFromHub(where / "Emberwood");
@@ -718,9 +724,8 @@ void EditorApp::drawHubNewProject(const std::vector<HubTemplate>& templates) {
         m_hub.newError.clear();
         if (!m_hub.newName[0]) std::snprintf(m_hub.newName, sizeof(m_hub.newName), "My Game");
         if (!m_hub.newLocation[0]) {
-            const char* home = std::getenv("HOME");
-            if (!home) home = std::getenv("USERPROFILE");
-            const fs::path base = home ? fs::path(home) / "Ayana Projects" : fs::current_path();
+            const fs::path folder = projectsFolder();
+            const fs::path base = folder.empty() ? fs::current_path() : folder;
             std::snprintf(m_hub.newLocation, sizeof(m_hub.newLocation), "%s", base.string().c_str());
         }
     }

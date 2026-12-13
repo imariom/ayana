@@ -3248,3 +3248,25 @@ tries". Found by running the converted `--debug-cpp` check on a copy of a test p
 * Before a build, the build folder's `CMakeCache.txt` is read. If it was configured for another `Source/` folder, the
   build folder is removed and configured again here. The log says so.
 * A unit test copies a built project to a new folder, changes it, and builds the copy.
+
+## D-156 The layout on quit, and a settings folder of the editor's own (2026-12-13, polish 6.4)
+
+Quitting in Fullscreen Panel kept the one-panel layout for every later start. The check for it (`--debug-quit-layout`)
+found three more bugs, all in how a start from the saved layout (`editor-layout.ini`) picks its tabs:
+
+* **Quitting in Fullscreen Panel or Focus Mode** ends the mode first, then lets the whole layout settle for a few
+  frames the way View > Layout applies one, before ImGui writes the ini. Only when the layout is saved at all.
+* **Focus Mode changed the selected tab.** Hiding the side areas changes the dock tree, and ImGui then selected the
+  central area's last tab, the UI Designer. The tabs selected when the mode begins are selected again at both ends.
+* **A start from the saved layout switched to the UI workspace.** On the first frame no tab has been laid out, so
+  every panel still counts as its node's selected tab, the UI Designer included. The UI workspace now waits for the
+  third frame.
+* **A start from the saved layout selected Assist over the Inspector.** ImGui focuses each new window, so the last
+  panel made keeps the focus, and its tab bar then selects it over the saved tab. Once the saved tabs are known
+  (frame 2), they are focused again, the central one last.
+
+To test this without the owner's own settings: `--settings-dir <dir>` / `AYANA_SETTINGS_DIR` puts the settings,
+layouts and recent projects in that folder, and `--projects-dir <dir>` / `AYANA_PROJECTS_DIR` is where new projects
+and the first-run Emberwood go instead of `~/Ayana Projects`. A scripted run with its own settings folder saves into
+it, since it can't touch the user's settings. `editor_quit_layout` (`tests/editor/test_quit_layout.py`) starts the
+editor three times per mode: once to write the settings, once to turn the mode on and quit, once to check.
