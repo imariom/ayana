@@ -154,7 +154,7 @@ void EditorApp::newScene() {
 }
 
 void EditorApp::confirmDiscard(std::function<void()> action) {
-    if (!m_commands.dirty() || m_options.maxFrames > 0) { // scripted runs never block on a dialog
+    if (!m_commands.dirty() || m_options.maxFrames > 0 || m_checks.active()) { // scripted runs never block on a dialog
         action();
         return;
     }

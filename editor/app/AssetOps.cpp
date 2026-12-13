@@ -35,33 +35,6 @@ std::string relativeTo(const fs::path& root, const fs::path& p) {
 
 } // namespace
 
-void EditorApp::debugAssets(u64 frame) {
-    EditorContext::AssetOps& ops = m_ctx.assetOps;
-    auto exists = [this](const char* p) { return m_assets.find(p) ? "yes" : "no"; };
-    switch (frame) {
-    case 10: log::info("assets: new folder -> '{}', exists {}", ops.newFolder(""), exists("New Folder")); break;
-    case 11:
-        log::info("assets: rename -> '{}', 'Tmp Folder' {}, 'New Folder' {}", ops.rename("New Folder", "Tmp Folder"),
-                  exists("Tmp Folder"), exists("New Folder"));
-        break;
-    case 12:
-        log::info("assets: new scene -> '{}', 'Tmp Folder/New Scene.scene' {}", ops.newScene("Tmp Folder"),
-                  exists("Tmp Folder/New Scene.scene"));
-        break;
-    case 13: m_ctx.openSceneAsset("Tmp Folder/New Scene.scene"); break;
-    case 14: log::info("assets: opened '{}' with {} entities", m_ctx.sceneFile, m_scene.size()); break;
-    case 15: ops.reimport({}); break;
-    case 16: {
-        std::error_code ec;
-        fs::remove_all(m_assets.absolutePath("Tmp Folder"), ec);
-        ops.refresh();
-        log::info("assets: cleaned up, 'Tmp Folder' {}", exists("Tmp Folder"));
-        break;
-    }
-    default: break;
-    }
-}
-
 void EditorApp::installAssetOps() {
     EditorContext::AssetOps& ops = m_ctx.assetOps;
 

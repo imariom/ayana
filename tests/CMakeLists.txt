@@ -120,6 +120,11 @@ ayana_editor_check(layouts ${PROJECT_SOURCE_DIR}/samples/Sandbox)
 foreach(_check paint lighting effects colliders shadows water edit prefab scene-io file-undo)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
+# The panel checks: the command palette, dock tabs and splitters, Inspector fields, context menus, the FileSystem and
+# Assets panels.
+foreach(_check palette tabs inspector menus filesystem assets)
+    ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
+endforeach()
 
 # GPU integration tests (real device, pixel checks). Label "gpu": CI skips them.
 if(TARGET ayana_render)

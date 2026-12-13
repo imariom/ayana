@@ -3208,6 +3208,8 @@ The scripted editor runs (`ayana-editor --debug-…`) only logged what they saw,
   matched their log lines with patterns. The checks now judge their own results, and a stray error fails them too.
 * The scene editing checks (`edit`, `prefab`, `scene-io`, `file-undo`) are in `SceneEditChecks.cpp`. `scene-io`
   now saves into the project copy, not a shared file in the system temp folder, so parallel runs don't collide.
+* The panel checks (`palette`, `tabs`, `inspector`, `menus`, `filesystem`, `assets`) are in `PanelChecks.cpp`.
+* A check never stops at the Unsaved Changes dialog, like a run with `--frames`: nobody is there to answer it.
 
 ## D-154 File operations don't mark the open scene unsaved (2026-12-13, polish 6.3)
 
