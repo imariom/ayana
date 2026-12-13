@@ -132,6 +132,7 @@ int main(int argc, char** argv) {
     if (!window) return 1;
 
     auto device = rhi::createDevice(*backend);
+    if (!device) return 1; // the backend logged why (no loader, no Vulkan 1.3 device, ...)
     i32 pw = 0, ph = 0;
     window->sizeInPixels(pw, ph);
     constexpr rhi::Format kBackbufferFormat = rhi::Format::BGRA8Unorm;

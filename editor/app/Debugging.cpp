@@ -653,6 +653,10 @@ void EditorApp::debugRecovery(u64 frame) {
             log::info("recovery: copy kept {}, playing {}, in the file {}; now the process dies", m_recovery.hasCopy(),
                       m_ctx.playing, onDisk());
             std::fflush(nullptr);
+#if defined(_MSC_VER)
+            // A Debug CRT's abort() opens a modal "Debug Error!" dialog and the scripted check hangs on it.
+            _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+#endif
             std::abort();
         }
         return;

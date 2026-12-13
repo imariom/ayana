@@ -99,6 +99,11 @@ if(TARGET ayana-editor)
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/editor/test_recovery.py
                 $<TARGET_FILE:ayana-editor> ${PROJECT_SOURCE_DIR})
     set_tests_properties(editor_recovery PROPERTIES LABELS gpu TIMEOUT 400)
+    # The 2D editing checks (lighting, effects, shadows, water, colliders, paint) with their result lines checked.
+    add_test(NAME editor_checks
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/editor/test_editor_checks.py
+                $<TARGET_FILE:ayana-editor> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(editor_checks PROPERTIES LABELS gpu TIMEOUT 400)
 endif()
 
 # GPU integration tests (real device, pixel checks). Label "gpu": CI skips them.

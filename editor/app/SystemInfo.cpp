@@ -10,6 +10,15 @@
 #include <mach/mach.h>
 #elif defined(__linux__)
 #include <unistd.h>
+#elif defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <psapi.h>
 #endif
 
 namespace ayana::editor {
@@ -27,6 +36,13 @@ std::uint64_t processMemoryBytes() {
     std::uint64_t pages = 0, resident = 0;
     f >> pages >> resident;
     return resident * static_cast<std::uint64_t>(sysconf(_SC_PAGESIZE));
+#elif defined(_WIN32)
+    // The working set is the resident size, as above. K32GetProcessMemoryInfo is in kernel32 (no psapi.lib).
+    PROCESS_MEMORY_COUNTERS counters{};
+    counters.cb = sizeof(counters);
+    if (K32GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters)))
+        return static_cast<std::uint64_t>(counters.WorkingSetSize);
+    return 0;
 #else
     return 0;
 #endif
@@ -86,7 +102,11 @@ GitStatus::Info GitStatus::info() const {
 
 void GitStatus::poll() {
     // "## branch...upstream" header followed by one line per changed/untracked file.
+#if defined(_WIN32)
+    const std::string out = run("git status --porcelain=v1 -b 2>nul"); // cmd.exe has no /dev/null
+#else
     const std::string out = run("git status --porcelain=v1 -b 2>/dev/null");
+#endif
     Info info;
     if (out.rfind("## ", 0) == 0) {
         const std::size_t eol = out.find('\n');

@@ -212,6 +212,7 @@ bool EditorApp::init() {
     rhi::DeviceDesc deviceDesc;
     deviceDesc.enableValidation = m_prefs.gpuValidation;
     m_device = rhi::createDevice(*backend, deviceDesc);
+    if (!m_device) return false; // the backend logged why (no loader, no Vulkan 1.3 device, ...)
     i32 pw = 0, ph = 0;
     m_window->sizeInPixels(pw, ph);
     m_swapchain = m_device->createSwapchain(
