@@ -3360,3 +3360,8 @@ machine was in use, and all seven passed again with the mouse left alone.
 * **`--debug-click-search`** keeps the real mouse: it posts its click through the OS on purpose.
 * D-153's rule that scripts must not depend on the real mouse still holds; this makes the real mouse unable to
   interfere as well.
+* **The `debugger` check on Windows** used `true {file}` as its stand-in script editor. Windows has no `true`, so
+  `start` showed a "Windows cannot find 'true'" box and the editor waited on it until the check timed out (it only
+  passed when someone closed the box). It uses `attrib {file}` there, which only prints the file's attributes.
+  `run_check.py` ignores a temp folder it can't remove yet: the stand-in can still hold the inherited log for a
+  moment after the editor exits.

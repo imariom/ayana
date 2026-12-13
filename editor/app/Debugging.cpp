@@ -233,11 +233,16 @@ void EditorApp::debugDebugger(u64 frame) {
                   text.find("\"coreclr\"") != std::string::npos,
               "debugger: Attach Debugger writes .vscode/launch.json for this process (coreclr)");
     } else if (frame == 22) {
-        // Assets > Open C# Project, with a harmless "editor" (true) so the run doesn't open an IDE.
+        // Assets > Open C# Project, with a harmless "editor" so the run doesn't open an IDE. Windows has no `true`:
+        // `start` would show a "Windows cannot find 'true'" box and wait for it; attrib only prints the attributes.
         const fs::path csproj = m_project->root / "Library" / "Game" / "Game.csproj";
         std::error_code ec;
         fs::remove(csproj, ec);
+#if defined(_WIN32)
+        m_prefs.scriptEditor = "attrib {file}";
+#else
         m_prefs.scriptEditor = "true {file}";
+#endif
         openCSharpProject();
         check(fs::exists(csproj, ec) && fs::exists(m_project->root / (m_project->root.filename().string() + ".sln"), ec),
               "debugger: Open C# Project writes Game.csproj and the solution");

@@ -28,7 +28,9 @@ def main() -> int:
         return 2
     editor, project_arg, name = sys.argv[1], sys.argv[2], sys.argv[3]
     rest = sys.argv[4:]
-    with tempfile.TemporaryDirectory(prefix=f"ayana-check-{name}-") as tmp:
+    # A program the editor started (the debugger check's stand-in script editor) can still hold the inherited log file
+    # for a moment after the editor exits; a folder left in the temp dir then mustn't fail a passed check.
+    with tempfile.TemporaryDirectory(prefix=f"ayana-check-{name}-", ignore_cleanup_errors=True) as tmp:
         scratch = Path(tmp) / "scratch"
         scratch.mkdir()
         cmd = [editor]
