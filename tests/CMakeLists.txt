@@ -114,9 +114,10 @@ function(ayana_editor_check name project)
     set_tests_properties(editor_check_${name} PROPERTIES LABELS "gpu;editor" TIMEOUT 300)
 endfunction()
 ayana_editor_check(layouts ${PROJECT_SOURCE_DIR}/samples/Sandbox)
-# The 2D editing checks: painting, lights, effects, colliders, shadow shapes, water. The mouse-driven ones place
-# their drags in the window, so they run at one size everywhere.
-foreach(_check paint lighting effects colliders shadows water)
+# The 2D editing checks (painting, lights, effects, colliders, shadow shapes, water) and the scene editing checks
+# (picking, gizmos, the clipboard and history, prefabs, saving, file changes that undo). The mouse-driven ones place
+# their drags in the window, so they all run at one size.
+foreach(_check paint lighting effects colliders shadows water edit prefab scene-io file-undo)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 

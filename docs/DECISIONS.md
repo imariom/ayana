@@ -3206,3 +3206,5 @@ The scripted editor runs (`ayana-editor --debug-…`) only logged what they saw,
 * The 2D editing checks (`paint`, `lighting`, `effects`, `colliders`, `shadows`, `water`) are in `Edit2DChecks.cpp`
   and run at `--size 1440x900`. They replace `tests/editor/test_editor_checks.py` from the Windows branch, which
   matched their log lines with patterns. The checks now judge their own results, and a stray error fails them too.
+* The scene editing checks (`edit`, `prefab`, `scene-io`, `file-undo`) are in `SceneEditChecks.cpp`. `scene-io`
+  now saves into the project copy, not a shared file in the system temp folder, so parallel runs don't collide.

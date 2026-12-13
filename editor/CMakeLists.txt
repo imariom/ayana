@@ -33,6 +33,7 @@ add_executable(ayana-editor
     app/checks/Checks.cpp
     app/checks/Edit2DChecks.cpp
     app/checks/LayoutChecks.cpp
+    app/checks/SceneEditChecks.cpp
     app/ProjectManifest.cpp
     app/ScriptTemplates.cpp
     app/Layouts.cpp
