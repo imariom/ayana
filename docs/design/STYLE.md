@@ -345,6 +345,20 @@ secondary **Reject**; after either, one line says what happened. Empty: a short 
 as full-width rows. While "thinking": three dots, still with Reduce motion. Last: the input, a send button, and
 "Nothing is sent. Your project isn't changed."
 
+**AI agents (Ayana MCP, D-164, D-167).** The first time an agent connects, a 460px dialog "Allow AI Agent": the
+heading "<Agent> wants to work in this project" (semibold), what it can read and that changes are cards, in
+`text.secondary`, the client's name and version in `text.muted`, then secondary **Deny** (Escape) and primary
+**Allow**. While an allowed agent is connected (not during Play), a strip under the top bar like the play banner but
+neutral: `bg.raised` with a 1px `border.control`, Assist's `brand` sparkle, "<Agent> is connected. Its changes wait
+for you as cards in Assist." in `text.primary`, and a **Disconnect** text button at the right (`text.secondary`,
+`text.primary` on hover). An agent's Proposal is the Assist card above, captioned "PROPOSAL · <Agent>" after a
+`brand` sparkle, drawn above the scripted conversation; its rows mark additions with a `status.ok` plus, removals
+(delete, remove component) with a `status.error` minus, and other changes in `status.info`. Accept is disabled during
+Play (the tooltip says cards wait until Stop); after either button, the line says what happened ("Accepted. Applied as
+one undo step, …"). While agents are connected, Assist's first line names them ("Connected: Claude Code", `brand`
+sparkle, semibold `text.secondary`) in place of the PREVIEW badge. Project Settings has an **AI** section after Physics: the checkbox, an explanation in
+`text.muted`, "Listening on 127.0.0.1:<port> · N connected" in `status.ok`, and the allowed agents with Forget links.
+
 ---
 
 **UI Designer (D-105, mockup 09).** A tab beside Game. Toolbar: one row of chips (`bg.raised`, radius of a button;

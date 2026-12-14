@@ -119,6 +119,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
             if (i + 1 < argc && std::string_view(argv[i + 1]) == "game") o.debugCollidersGame = (++i, true);
         }
         else if (a == "--debug-assist") o.debugAssist = true;
+        else if (a == "--debug-mcp") o.debugMcp = true;
         else if (a == "--debug-recovery") o.debugRecovery = next();
         else if (a == "--debug-hotreload") o.debugHotReload = true;
         else if (a == "--debug-cpp") o.debugCpp = true;
@@ -166,6 +167,7 @@ EditorApp::EditorApp(EditorOptions options) : m_options(std::move(options)), m_s
 }
 
 EditorApp::~EditorApp() {
+    stopAgents("The editor closed");
     m_commands.purgeStaging([this](const std::string& p) { return m_platform && m_platform->moveToTrash(p); });
     if (m_device) m_device->waitIdle();
     if (m_sceneView) m_sceneView->releaseTarget(m_ctx);
@@ -820,6 +822,7 @@ void EditorApp::frame(f32 dt) {
 
     pollAssets(dt);
     updateRecovery(dt);
+    updateAgents();
     // Preferences > General: autosave the open scene (only one that has a file and unsaved changes).
     if (m_prefs.autosaveMinutes > 0 && !m_ctx.playing && !m_showHub) {
         m_autosaveTimer += dt;
@@ -943,6 +946,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugWater) debugWater(m_timer.frameIndex());
     if (m_options.debugColliders) debugColliders(m_timer.frameIndex());
     if (m_options.debugAssist) debugAssist(m_timer.frameIndex());
+    if (m_options.debugMcp) debugMcp(m_timer.frameIndex());
     if (!m_options.debugRecovery.empty()) debugRecovery(m_timer.frameIndex());
     m_ctx.reduceMotion = m_prefs.reduceMotion;
     if (m_options.debugHotReload) debugHotReload(m_timer.frameIndex());
@@ -1368,11 +1372,13 @@ void EditorApp::drawUi() {
     dispatchMenuShortcuts();
     drawTopBar();
     if (m_ctx.playing) drawPlayBanner();
+    else drawAgentBanner();
     drawStatusBar();
     drawDockSpace();
     drawLayoutDialogs();
     drawSceneDialogs();
     drawRecoveryDialog();
+    drawAgentPrompt();
     drawProjectSettings();
     m_fontPicker.draw(m_ctx);
     if (m_commands.dirty() != m_ctx.sceneDirty) updateWindowTitle();

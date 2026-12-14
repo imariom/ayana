@@ -34,6 +34,8 @@ the modules to its left, so CMake rejects any dependency that points the wrong w
 | scripting/dotnet | `engine/scripting/dotnet` + `managed/` | `dotnet::Host`: hosts .NET through nethost / hostfxr (only with `AYANA_ENABLE_DOTNET`); `dotnet::CSharpScripts`: C# Behaviours riding on the ScriptSystem, building the game code (D-057); `Ayana.Engine` (generated C# API + `Behaviour`) and `Ayana.Runtime` (entry points, the game code loader) (D-056) | scripting, core, nethost |
 | scripting (behaviours, modules) | `engine/scripting` + `sdk/module/` | `BehaviourRuntime`: the C protocol shared by C# and C++ behaviours; `NativeModule`: building (CMake) and loading C++ gameplay modules; the module SDK (D-060) | scripting |
 | editor | `editor/` | Editor application (Dear ImGui), theme, panels | everything above + Dear ImGui + SDL3 |
+| assist | `editor/assist` (`ayana_assist`, `ayana_net`) | Ayana MCP without UI (D-163 to D-168): Proposals and their checks, the tools and their JSON Schemas, MCP's JSON-RPC (`McpSession`), the loopback listener (`McpServer`), consent and waiting cards (`AgentHost`) | scene, nlohmann/json, OS sockets |
+| ayana-mcp | `editor/mcp` | The stdio relay agents start: finds `Library/mcp.json`, relays MCP to the editor, answers alone while it isn't running | `ayana_net`, nlohmann/json |
 | runtime | `runtime/` | `ayana-player`, the standalone game runtime | everything above, **not** editor |
 
 Rules:
@@ -131,7 +133,18 @@ and renders through the scene's 2D game camera (else its perspective camera) str
 * Panels (`editor/panels`): Hierarchy, Scene (+ `SceneViewTools.cpp`: picking, gizmos, the Rect tool, drops),
   Game, Inspector (+ `InspectorFields.cpp`: fields generated from reflection), Assets, Tile Palette, Console,
   History and Assist (a mock with scripted replies from `app/AssistMock`; it has no access to the scene or
-  the command stack, D-091).
+  the command stack, D-091). Assist also shows agents' Proposal cards (below).
+* Ayana MCP (`Agents.cpp`, docs/AI-AGENTS.md): when Project Settings > AI is on, `McpServer` listens on
+  127.0.0.1 and writes `Library/mcp.json`. Sockets are read and written on background threads; `poll()` hands
+  the messages to `AgentHost` on the main thread every frame. Read tools answer from the editor's state; `propose`
+  is checked on a copy of the scene, then waits as a card; Accept runs it through `EditorCommands` (`AssistApply`)
+  as one named undo step. Run tools (play, stop, screenshot, playtest) act directly (D-168).
+
+```
+  agent ──stdio── ayana-mcp ──127.0.0.1 + token── McpServer ── poll() ── McpSession ── AgentHost ──► read tools
+                                                  (threads)    (main thread)                   ├──► cards in Assist ──► EditorCommands
+                                                                                               └──► play / stop / screenshot / playtest
+```
 
 ## Scripting languages and the C ABI (M3)
 

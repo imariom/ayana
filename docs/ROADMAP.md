@@ -1,6 +1,6 @@
 # Roadmap
 
-Each milestone ends with a runnable build, passing tests, and updated docs. Order: M0, M1, M2, M3, M3-B, M4, M5, M6.
+Each milestone ends with a runnable build, passing tests, and updated docs. Order: M0, M1, M2, M3, M3-B (B0 first), M4, M5, M6.
 
 ## M0: "it runs" ✅
 
@@ -98,6 +98,19 @@ and CPU particles. Plan: [samples/emberwood-visuals-plan.md](samples/emberwood-v
 Between M3 and M4. Everything in M3-B is editor-only: none of it is linked into `ayana-player` or shipped
 in games (D-043). The AI never changes anything silently. Every change it makes is a Proposal, which you
 preview, then accept or reject, and which applies as one undo step (D-044).
+
+### M3-B0: Ayana MCP
+
+Outside AI agents (Claude Code, Codex, Grok, ...) work in the open editor through an MCP server: they read the
+project and send Proposals, which you accept as one undo step each. They connect through the `ayana-mcp` relay;
+the server is off until you turn it on for a project (D-163 to D-168). Plan:
+[milestones/M3-B0-mcp-plan.md](milestones/M3-B0-mcp-plan.md); how to use it: [AI-AGENTS.md](AI-AGENTS.md).
+
+**Status:** built (steps 1 to 8). CI runs the stand-in agent through `ayana-mcp` (`mcp_relay`) and the editor check
+`--debug-mcp`. Left for the "done when": the same run with Claude Code itself, by hand.
+
+**Done when:** with Claude Code connected, "create a cube called Crate at (2,0,0)" shows a card from Claude Code.
+Accept creates the Crate, one Ctrl+Z removes it, and the agent runs a headless playtest and reads its report.
 
 ### M3-B1: Ayana Assist
 

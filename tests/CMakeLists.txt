@@ -105,6 +105,11 @@ if(TARGET ayana-editor)
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/editor/test_quit_layout.py
                 $<TARGET_FILE:ayana-editor> ${PROJECT_SOURCE_DIR})
     set_tests_properties(editor_quit_layout PROPERTIES LABELS "gpu;editor" TIMEOUT 400)
+    # Ayana MCP through the ayana-mcp relay (M3-B0, D-164): a stand-in agent before, with and after the editor.
+    add_test(NAME mcp_relay
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/mcp/test_mcp_relay.py
+                $<TARGET_FILE:ayana-mcp> $<TARGET_FILE:ayana-editor> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(mcp_relay PROPERTIES LABELS "gpu;editor" TIMEOUT 240)
     # Speed and memory budgets (D-157): only when asked for, as they mean something only in Release on the
     # reference machine. ctest -L perf.
     if(AYANA_PERF_TESTS AND TARGET ayana-player)
@@ -148,9 +153,9 @@ endforeach()
 foreach(_check palette tabs inspector menus filesystem assets)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
-# Play mode, the Lua platformer, the Console's links, Lua hot reload, script cards, the mock Assist panel, the font
-# picker, and the dock's size limits.
-foreach(_check play platformer console reload script-cards assist fonts drag-splitter dock-sizes long-session)
+# Play mode, the Lua platformer, the Console's links, Lua hot reload, script cards, the mock Assist panel, an agent's
+# Proposal cards (Ayana MCP), the font picker, and the dock's size limits.
+foreach(_check play platformer console reload script-cards assist mcp fonts drag-splitter dock-sizes long-session)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 # The UI Designer and the UI Inspector's anchor presets, on the Sandbox with the UI overlay's canvas.
@@ -195,6 +200,11 @@ if(TARGET ayana-editor)
         editor/main.cpp
         editor/test_editor_commands.cpp
         editor/test_assist.cpp
+        editor/test_proposals.cpp
+        editor/test_tools.cpp
+        editor/test_mcp.cpp
+        editor/test_mcp_server.cpp
+    editor/test_agent_host.cpp
         editor/test_recovery.cpp
         editor/test_ui_designer_view.cpp
         editor/test_collider_edit.cpp
@@ -204,10 +214,11 @@ if(TARGET ayana-editor)
         ${PROJECT_SOURCE_DIR}/editor/app/Layouts.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/UiKinds.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/AssistMock.cpp
+        ${PROJECT_SOURCE_DIR}/editor/app/AssistApply.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/EditorCommands.cpp
         ${PROJECT_SOURCE_DIR}/editor/panels/ColliderEdit.cpp)
     target_include_directories(ayana_editor_tests PRIVATE ${PROJECT_SOURCE_DIR}/editor/app)
-    target_link_libraries(ayana_editor_tests PRIVATE ayana::scene ayana::scripting ayana::assets ayana_imgui doctest::doctest)
+    target_link_libraries(ayana_editor_tests PRIVATE ayana::scene ayana::scripting ayana::assets ayana_assist ayana_imgui doctest::doctest)
     ayana_set_warnings(ayana_editor_tests)
     add_test(NAME editor_commands COMMAND ayana_editor_tests)
 endif()

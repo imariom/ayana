@@ -300,7 +300,7 @@ void EditorApp::debugAssist(u64 frame) {
         showPanel("Assist");
     }
     if (frame == 20) {
-        m_assistPanel->submit(assist::kExamplePrompts[0]);
+        m_assistPanel->submit(assist::mock::kExamplePrompts[0]);
         stage = 1;
         at = frame;
     }
@@ -315,7 +315,7 @@ void EditorApp::debugAssist(u64 frame) {
     }
     if (stage == 2 && frame == at + 5) check(unchanged(), "assist: accepting the mock proposal leaves the project as it was");
     if (stage == 2 && frame == at + 10) {
-        m_assistPanel->submit(assist::kExamplePrompts[1]);
+        m_assistPanel->submit(assist::mock::kExamplePrompts[1]);
         stage = 3;
         at = frame;
     }

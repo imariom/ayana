@@ -3391,3 +3391,74 @@ the editor's Apply Prefab could leave other instances on the previous version.
 * **`AssetInfo::revision`** counts the changes reported for a file. Caches compare it as well as `modified`:
   `PrefabLibrary` and the Inspector's Lua property cache. The other caches reload on the change reports.
 * Nothing is asked of the code that writes files: external editors that save twice quickly are covered too.
+
+## D-163 M3-B starts with Ayana MCP (B0) (2026-12-13, M3-B planning, from the project owner)
+
+The owner asked for a layer that lets any outside AI agent (Claude Code, Codex, Grok, ...) act on the engine while
+they build a game, and chose to start with it. Plan: [milestones/M3-B0-mcp-plan.md](milestones/M3-B0-mcp-plan.md).
+
+* **B0, before B1:** an MCP server in the editor. The agent runs on your side with your own subscription, so the
+  editor needs no API keys, HTTPS client or keychain; D-046's open questions stay with B1's built-in provider.
+* **One core for every AI front end:** the tools, Proposals and undo steps in `editor/assist/` serve B0 and later
+  B1's panel, B2's "Fix with AI" and B3's Flow editing.
+* D-043 holds: editor-only, never in `ayana-player`, the engine libraries or a game.
+
+**Would change if:** the owner wants B1's built-in provider first.
+
+## D-164 How agents connect, and consent (2026-12-13, M3-B0 planning)
+
+* **A stdio relay, `ayana-mcp`**, which agents start as a local MCP server, talks to the running editor over
+  `127.0.0.1` with a random token, found in `<project>/Library/mcp.json` while the server is on. Every MCP client
+  can start a program; few can reach a server inside another app otherwise.
+* **Both protocol versions:** MCP 2026-07-28 (stateless, `server/discover`) and the `initialize` handshake of
+  2025-11-25 back to 2025-03-26, which most agents released before it use. Tools only.
+* **Off by default, per project** (Project Settings > AI). Turning it on is the project's opt-in to sending
+  project data (D-046), to the model the agent uses. The first connection from each client asks to be allowed;
+  a banner with Disconnect shows while one is connected; every call is logged.
+
+## D-165 Agents' changes are Proposals, accepted by hand (2026-12-13, M3-B0 planning)
+
+* `propose` takes a batch of operations, validated whole before the card shows, applied on Accept through
+  `EditorCommands` between `beginStep` / `endStep`: one undo step named after the agent ("Claude Code: Create
+  Crate"). Reject changes nothing. Cards wait while playing.
+* **Strict (D-044):** no auto-accept in B0. A session-wide auto-accept would need a new decision.
+* **Agents may still edit script files directly** with their own file tools, like any external editor; the editor
+  hot-reloads them. Those edits aren't Proposals and aren't in the editor's undo, which the docs say. `propose`'s
+  script edits (unified diffs) are the reviewed, undoable path.
+
+## D-166 nlohmann/json for JSON (2026-12-13, M3-B0 planning)
+
+MCP is JSON-RPC, and the project had no JSON parser (the manifest is written by hand and read by Python).
+**nlohmann/json 3.12.0** (MIT, D-003), header-only, pinned in `cmake/Dependencies.cmake`, used by the editor and
+`ayana-mcp` only. Chosen over yyjson for its plain C++ API; the messages are small, so speed doesn't matter here.
+
+## D-167 Agents' consent is kept per machine, in Library (2026-12-14, M3-B0 step 4)
+
+* **Project Settings > AI** turns Ayana MCP on for the project. The switch and the agents the user allowed live in
+  `<project>/Library/ai.ayana`, not in `project.ayana`: Library is the editor's per-machine folder and isn't
+  committed, so one person's opt-in to sending project data (D-046) never reaches a teammate who clones the repo.
+  It also keeps the setting out of the engine's `assets::Project`, which the player reads (D-043).
+* **Agents are known by their client name** (`clientInfo.name`, e.g. "claude-code"). The spec says not to trust it,
+  and it isn't the lock: the token in `mcp.json` is. The name only records the user's answer to "Claude Code wants
+  to work in this project". Allow is remembered (Project Settings lists them, with Forget); Deny lasts until the
+  project closes.
+* While an allowed agent is connected, a neutral strip under the top bar says so, with Disconnect (STYLE.md). The play
+  banner takes its place during Play.
+* The server answers whatever is still waiting (prompt, cards) before it stops: closing the project, turning AI off
+  or quitting.
+
+## D-168 Agents' run tools act without a card (2026-12-15, M3-B0 step 7)
+
+* **`play`, `stop`, `screenshot` and `playtest` act at once** for an allowed agent, with no card: they change no
+  project file and nothing in the undo history (Play mode's edits are discarded on Stop, as for the user). Every call
+  is still logged. D-044 is about changes to the project, and those stay Proposals.
+* **`playtest` runs `ayana-player --headless`** (D-055) as a separate process on the saved files, for at most 60
+  simulated seconds, and answers with its JSON report and the log's last lines. With unsaved changes in the open
+  scene the answer says the playtest didn't see them; the agent doesn't save for the user.
+* Its options go to the player through the shell, so every string is limited to characters that are plain inside
+  double quotes in sh and cmd (no `" % ! ^ $ \` \\` or control characters); Lua strings use single quotes.
+* **`screenshot`** is the editor window as the user sees it, sent as MCP image content (and kept in
+  `Library/Screenshots`). **`get_console`** and **`get_hot_reload`** are read tools; `get_console` leaves out the
+  "Ayana MCP:" lines about the agents' own calls.
+* Replies go out on a writer thread per connection, so the editor never waits on an agent that reads slowly; one
+  that falls 64 MiB behind is disconnected.

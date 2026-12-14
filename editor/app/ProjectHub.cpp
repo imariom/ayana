@@ -154,6 +154,7 @@ std::vector<HubTemplate> EditorApp::hubTemplates() const {
 // --- Opening and closing projects -----------------------------------------------------------
 
 void EditorApp::closeProject() {
+    stopAgents("The project was closed");
     if (m_ctx.playing) stop();
     m_commands.clearHistory();
     m_recovery.close(true); // the project is left properly: nothing to recover
@@ -218,6 +219,7 @@ bool EditorApp::openProjectAt(const fs::path& dir) {
     log::info("Opened project {} ({})", m_project->name, m_project->root.string());
     compileCSharp(); // C# game code (D-057): built if it changed, loaded for the Inspector
     compileCpp();    // C++ gameplay module (D-060)
+    startAgents();   // Ayana MCP, if Project Settings > AI is on here (D-167)
     if (!m_options.defaultLayout) { // scripted runs leave the recent list alone
         m_recent.touch(m_project->root, unixNow());
         m_hub.rowsDirty = true;

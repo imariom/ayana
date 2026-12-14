@@ -29,6 +29,9 @@
 #include "Recovery.h"
 #include "checks/Checks.h"
 
+#include "assist/AgentHost.h"
+#include "assist/McpServer.h"
+
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scripting/NativeModule.h>
 #include <ayana/scripting/ScriptSystem.h>
@@ -107,6 +110,7 @@ struct EditorOptions {
     bool debugWater = false;             // --debug-water: a Water 2D under the player: drawn, ripples, undo
     bool debugShadows = false;           // --debug-shadows: a polygon caster's points: drag, add, Delete, undo
     bool debugAssist = false;            // --debug-assist: the mock Assist panel; nothing in the project changes
+    bool debugMcp = false;               // --debug-mcp (on a project copy): an agent's Proposal, Accept, undo, Reject
     bool debugTabs = false;              // --debug-tabs: click an inactive tab's close button
     bool debugMenus = false;             // --debug-menus: a context menu and its submenu open (screenshot)
     bool debugFileSystem = false;        // --debug-filesystem (on a project copy): the FileSystem panel
@@ -334,6 +338,39 @@ private:
     void showAbout();
     void drawProjectSettings(); // ProjectSettings.cpp
     bool m_openProjectSettings = false;
+    // Ayana MCP (Agents.cpp, M3-B0, D-164, D-167): outside AI agents, when Project Settings > AI allows them.
+    std::filesystem::path agentSettingsFile() const; // <project>/Library/ai.ayana
+    void startAgents();                              // after a project opens: listens if AI is on
+    void stopAgents(const std::string& why);         // answers what waits, closes connections, removes mcp.json
+    void setAgentsEnabled(bool on);
+    void updateAgents(); // every frame: the server's messages, on the main thread
+    void drawAgentPrompt();
+    void drawAgentBanner();
+    void drawAgentSettings(); // the AI section of Project Settings
+    void decideAgentProposal(u64 id, bool accept); // a card's Accept / Reject (D-165)
+    std::vector<assist::McpServer::ConnectionInfo> connectedAgents() const; // allowed agents connected now
+    void debugMcp(u64 frame);                      // --debug-mcp (Agents.cpp)
+    u64 m_lastAgentCard = 0;                       // the newest card shown: a newer one brings Assist forward
+    // Run tools (D-168): play, stop, screenshot and playtest, carried out on the main thread; the slow ones answer later.
+    void runAgentTool(const assist::Tool& tool, const assist::Json& args, std::function<void(assist::ToolResult)> reply);
+    void pollAgentRuns();
+    struct AgentShot {
+        std::filesystem::path file;
+        std::function<void(assist::ToolResult)> reply;
+        u64 frame = 0;
+        bool requested = false;
+    };
+    std::vector<AgentShot> m_agentShots;
+    struct AgentPlaytest {
+        std::filesystem::path report;
+        std::function<void(assist::ToolResult)> reply;
+        bool unsaved = false;
+        std::future<std::pair<int, std::string>> run;
+    };
+    std::vector<AgentPlaytest> m_agentPlaytests;
+    assist::AgentSettings m_agentSettings;
+    std::unique_ptr<assist::AgentHost> m_agentHost;
+    std::unique_ptr<assist::McpServer> m_mcp; // after m_agentHost: destroyed first
     void loadSettings();
     void saveSettings() const;
     // Preferences (Preferences.cpp, mockup 08, D-040).

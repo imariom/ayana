@@ -123,6 +123,20 @@ if(AYANA_BUILD_EDITOR)
         PATCHES ${CMAKE_CURRENT_LIST_DIR}/patches/imgui-dock-splitter-limits.patch)
 endif()
 
+# --- nlohmann/json 3.12.0 (MIT): JSON for the editor's MCP server and ayana-mcp (D-166) ---
+# Editor-only (D-043): the player and the engine libraries never link it. Header-only; the release archive is
+# pinned by SHA256.
+if(AYANA_BUILD_EDITOR)
+    CPMAddPackage(
+        NAME nlohmann_json
+        URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+        URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa
+        DOWNLOAD_ONLY YES)
+    add_library(ayana_json INTERFACE)
+    target_include_directories(ayana_json SYSTEM INTERFACE ${nlohmann_json_SOURCE_DIR}/single_include)
+    add_library(nlohmann::json ALIAS ayana_json)
+endif()
+
 # --- Box2D v3 (MIT): 2D physics ---------------------------------------------------
 CPMAddPackage(
     NAME box2d
