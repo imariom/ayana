@@ -343,6 +343,8 @@ int main(int argc, char** argv) {
         world.time = static_cast<f32>(timer.totalSeconds());
         scene::updateUi(scene, {static_cast<float>(swapchain->width()), static_cast<float>(swapchain->height())}, &world,
                         assetDb.isOpen() ? &textures : nullptr, assetDb.isOpen() ? &fonts : nullptr);
+        scripts.drawScreenFade(world, {static_cast<float>(swapchain->width()), static_cast<float>(swapchain->height())},
+                               assetDb.isOpen() ? &textures : nullptr);
 
         device->beginFrame();
         if (rhi::TextureHandle backbuffer = swapchain->acquireNextImage()) {

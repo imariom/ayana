@@ -641,18 +641,110 @@ bool input_mouse_released(Context& ctx, std::string_view button) {
 
 math::vec2 input_mouse_position(Context& ctx) { return ctx.pointer; }
 
-math::vec3 input_mouse_world(Context& ctx) {
-    const float density = ctx.screenDensity > 0.0f ? ctx.screenDensity : 1.0f;
-    const math::vec2 view{ctx.screenSize.x / density, ctx.screenSize.y / density}; // points
+namespace {
+// The game's 2D camera for the screen scripts see, with the viewport in points; without a 2D camera, the view size
+// around the origin.
+render::Camera2D screenCamera(const Context& ctx, math::vec2& viewPoints, float& density) {
+    density = ctx.screenDensity > 0.0f ? ctx.screenDensity : 1.0f;
+    viewPoints = {ctx.screenSize.x / density, ctx.screenSize.y / density};
     render::Camera2D camera;
-    if (!ctx.scene || !ctx.scene->mainCamera2D(camera, view.y)) { // no 2D camera: the view size around the origin
+    if (!ctx.scene || !ctx.scene->mainCamera2D(camera, viewPoints.y)) {
         camera.position = {0.0f, 0.0f};
-        camera.zoom = ctx.viewSize.y > 0.0f ? view.y / ctx.viewSize.y : 1.0f;
+        camera.zoom = ctx.viewSize.y > 0.0f ? viewPoints.y / ctx.viewSize.y * ctx.cameraZoom : 1.0f;
         camera.pixelPerfect = false;
     }
-    const math::vec2 w = camera.screenToWorld({ctx.pointer.x / density, ctx.pointer.y / density}, view, density);
+    return camera;
+}
+} // namespace
+
+math::vec3 camera_screen_to_world(Context& ctx, math::vec2 pixels) {
+    if (!finite(ctx, "camera.screen_to_world", {pixels.x, pixels.y})) return {};
+    math::vec2 view;
+    float density = 1.0f;
+    const render::Camera2D camera = screenCamera(ctx, view, density);
+    const math::vec2 w = camera.screenToWorld({pixels.x / density, pixels.y / density}, view, density);
     return {w.x, w.y, 0.0f};
 }
+
+math::vec2 camera_world_to_screen(Context& ctx, math::vec3 point) {
+    if (!finite(ctx, "camera.world_to_screen", point)) return {};
+    math::vec2 view;
+    float density = 1.0f;
+    const render::Camera2D camera = screenCamera(ctx, view, density);
+    const math::vec2 p = camera.worldToScreen({point.x, point.y}, view, density);
+    return {p.x * density, p.y * density};
+}
+
+math::vec3 input_mouse_world(Context& ctx) { return camera_screen_to_world(ctx, ctx.pointer); }
+
+std::optional<EntityId> camera_main(Context& ctx) { return ctx.scene ? some(ctx.scene->mainCamera()) : std::nullopt; }
+
+void camera_set_main(Context& ctx, std::optional<EntityId> camera) {
+    if (!ctx.scene) return;
+    if (camera && (!alive(ctx, *camera) || !ctx.scene->has<scene::CameraComponent>(*camera))) {
+        ctx.fail("camera.set_main: that object has no Camera");
+        return;
+    }
+    ctx.scene->cameraEffects().main = camera ? *camera : kNoEntity;
+}
+
+float camera_zoom(Context& ctx) { return ctx.cameraZoom; }
+
+void camera_set_zoom(Context& ctx, float zoom) {
+    if (!finite(ctx, "camera.set_zoom", {zoom})) return;
+    if (zoom <= 0.0f) {
+        ctx.fail(std::format("camera.set_zoom: the zoom is more than 0, not {}", zoom));
+        return;
+    }
+    ctx.cameraZoom = zoom;
+    if (ctx.scene) ctx.scene->cameraEffects().zoom = zoom; // felt at once (mouse_world this frame)
+}
+
+void camera_shake(Context& ctx, float strength, float seconds) {
+    if (!finite(ctx, "camera.shake", {strength, seconds})) return;
+    ctx.shakeStrength = std::max(0.0f, strength);
+    ctx.shakeSeconds = std::max(0.0f, seconds);
+    ctx.shakeStart = ctx.gameTime;
+}
+
+bool camera_shaking(Context& ctx) {
+    return ctx.shakeStrength > 0.0f && ctx.gameTime - ctx.shakeStart < static_cast<double>(ctx.shakeSeconds);
+}
+
+math::vec2 cameraShakeOffset(const Context& ctx) {
+    const double t = ctx.gameTime - ctx.shakeStart;
+    if (ctx.shakeStrength <= 0.0f || ctx.shakeSeconds <= 0.0f || t < 0.0 || t >= ctx.shakeSeconds) return {};
+    const float decay = 1.0f - static_cast<float>(t / ctx.shakeSeconds);
+    const float s = ctx.shakeStrength * decay * decay; // eases out
+    const double a = t * 60.0;
+    // Deterministic wobble (headless runs repeat): sums of sines at unrelated rates, within -1 .. 1.
+    return {s * static_cast<float>(0.6 * std::sin(a * 1.07) + 0.4 * std::sin(a * 0.43 + 1.3)),
+            s * static_cast<float>(0.6 * std::sin(a * 0.91 + 2.1) + 0.4 * std::sin(a * 0.57 + 0.7))};
+}
+
+float screenFadeAlpha(const Context& ctx) {
+    if (ctx.fadeSeconds <= 0.0f) return ctx.fadeTo;
+    const float k = std::clamp(static_cast<float>((ctx.realTime - ctx.fadeStart) / ctx.fadeSeconds), 0.0f, 1.0f);
+    return ctx.fadeFrom + (ctx.fadeTo - ctx.fadeFrom) * k;
+}
+
+void screen_fade(Context& ctx, float alpha, float seconds, std::optional<math::vec3> color) {
+    if (!finite(ctx, "screen.fade", {alpha, seconds})) return;
+    if (color && !finite(ctx, "screen.fade", *color)) return;
+    ctx.fadeFrom = screenFadeAlpha(ctx);
+    ctx.fadeTo = std::clamp(alpha, 0.0f, 1.0f);
+    ctx.fadeSeconds = std::max(0.0f, seconds);
+    ctx.fadeStart = ctx.realTime;
+    if (color) ctx.fadeColor = {std::clamp(color->x, 0.0f, 1.0f), std::clamp(color->y, 0.0f, 1.0f), std::clamp(color->z, 0.0f, 1.0f)};
+}
+
+float screen_fade_alpha(Context& ctx) { return screenFadeAlpha(ctx); }
+
+bool screen_fading(Context& ctx) {
+    return ctx.fadeSeconds > 0.0f && ctx.realTime - ctx.fadeStart < static_cast<double>(ctx.fadeSeconds);
+}
+
+math::vec2 screen_size(Context& ctx) { return ctx.screenSize; }
 
 math::vec2 input_mouse_delta(Context& ctx) {
     if (!inputActive(ctx)) return {};

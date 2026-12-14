@@ -123,6 +123,16 @@ struct Context {
     bool cursorVisible = true;               // what scripts asked for; the host applies it
     bool cursorLocked = false;
 
+    // The camera and the screen (M3-G step 11, D-183). ScriptSystem writes zoom and the shake into the scene's
+    // CameraEffects each frame; the host draws the fade over the game.
+    float cameraZoom = 1.0f;
+    float shakeStrength = 0.0f, shakeSeconds = 0.0f;
+    double shakeStart = 0.0;   // game time
+    math::vec3 fadeColor{};    // sRGB, 0 to 1
+    float fadeFrom = 0.0f, fadeTo = 0.0f, fadeSeconds = 0.0f;
+    double fadeStart = 0.0;    // realTime: fades run while the game is paused
+    double realTime = 0.0;     // unscaled seconds since the scripts started (runFrame)
+
     // Game time (M3-G step 3, D-175): ScriptSystem::runFrame advances it once a frame.
     float timeScale = 1.0f;     // game.set_time_scale: 0 stops the game's clock, 0.3 is slow motion
     bool paused = false;        // game.pause(): the clock stops; on_update still runs (to resume)
@@ -151,6 +161,10 @@ struct RaycastHit {
 
 // The reflected component type scripts may use by this name (not Transient, e.g. the Hierarchy), or null.
 const reflect::TypeInfo* scriptableComponent(std::string_view name);
+// The camera shake's offset now (world units) and the screen fade's alpha now (M3-G step 11).
+math::vec2 cameraShakeOffset(const Context& ctx);
+float screenFadeAlpha(const Context& ctx);
+
 // Keys, mouse buttons and gamepad controls by their script names ("a", "space", "left", ...; platform/InputNames.h).
 using platform::keyFromName;
 using platform::mouseButtonFromName;
@@ -520,6 +534,56 @@ void input_set_cursor_locked(Context& ctx, bool locked);
 /// Whether the game asked for the cursor to be locked.
 AYANA_FUNCTION(Group = input, Name = cursor_locked)
 bool input_cursor_locked(Context& ctx);
+
+/// The camera the game shows (the one set_main picked, else the first enabled camera), or nothing.
+AYANA_FUNCTION(Group = camera, Name = main)
+std::optional<EntityId> camera_main(Context& ctx);
+
+/// Makes this object's camera the one the game shows (nil: the first enabled camera again). Lasts until the scene
+/// changes.
+AYANA_FUNCTION(Group = camera, Name = set_main)
+void camera_set_main(Context& ctx, std::optional<EntityId> camera);
+
+/// The world point at a screen point (pixels from the top left), through the game's 2D camera.
+AYANA_FUNCTION(Group = camera, Name = screen_to_world)
+math::vec3 camera_screen_to_world(Context& ctx, math::vec2 pixels);
+
+/// Where a world point is on the screen, in pixels from the top left, through the game's 2D camera.
+AYANA_FUNCTION(Group = camera, Name = world_to_screen)
+math::vec2 camera_world_to_screen(Context& ctx, math::vec3 point);
+
+/// The zoom on top of the camera's own size: 1 is as set in the Inspector, 2 shows half as much.
+AYANA_FUNCTION(Group = camera, Name = zoom)
+float camera_zoom(Context& ctx);
+
+/// Sets the zoom (more than 0); it lasts across scene loads.
+AYANA_FUNCTION(Group = camera, Name = set_zoom)
+void camera_set_zoom(Context& ctx, float zoom);
+
+/// Shakes the camera up to `strength` world units, fading out over `seconds` of game time (0 stops a shake).
+AYANA_FUNCTION(Group = camera, Name = shake)
+void camera_shake(Context& ctx, float strength, float seconds);
+
+/// Whether the camera is shaking.
+AYANA_FUNCTION(Group = camera, Name = shaking)
+bool camera_shaking(Context& ctx);
+
+/// Fades the screen to `alpha` (0 clear, 1 covered) over `seconds`, in `color` (0 to 1; nil keeps the last, black
+/// at first). Runs while the game is paused and carries on across scene loads: fade out, load, fade in.
+AYANA_FUNCTION(Group = screen, Name = fade)
+void screen_fade(Context& ctx, float alpha, float seconds, std::optional<math::vec3> color = std::nullopt);
+
+/// How covered the screen is now, 0 to 1.
+AYANA_FUNCTION(Group = screen, Name = fade_alpha)
+float screen_fade_alpha(Context& ctx);
+
+/// Whether a fade is still under way.
+AYANA_FUNCTION(Group = screen, Name = fading)
+bool screen_fading(Context& ctx);
+
+/// The game's screen size in pixels (the Game view's, in the editor).
+AYANA_FUNCTION(Group = screen, Name = size)
+math::vec2 screen_size(Context& ctx);
 
 /// An axis action's value, -1 to 1 (`action_axis`): "horizontal" and "vertical" are built in (the arrows, WASD,
 /// the left stick and the d-pad); Project Settings > Input defines more.

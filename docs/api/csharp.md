@@ -15,7 +15,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
-* Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Save](#save), [Scene](#scene), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool)
+* Static classes: [Audio](#audio), [Camera](#camera), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool)
 * [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
 * [Structs and enums](#structs-and-enums)
 
@@ -118,6 +118,21 @@ Each component is a property of the same name, `null` when the object has none:
 |---|---|---|
 | `Play(string path, float volume = 1.0f, float pitch = 1.0f)` | `void` | Plays a sound asset once ("Audio/coin.wav"). |
 | `StopAll()` | `void` | Stops every sound. |
+
+## Camera
+
+`public static class Camera`
+
+| Method | Returns | Description |
+|---|---|---|
+| `Main()` | `Entity?` | The camera the game shows (the one set_main picked, else the first enabled camera), or nothing. |
+| `ScreenToWorld(Vector2 pixels)` | `Vector3` | The world point at a screen point (pixels from the top left), through the game's 2D camera. |
+| `SetMain(Entity? camera = null)` | `void` | Makes this object's camera the one the game shows (nil: the first enabled camera again). Lasts until the scene changes. |
+| `SetZoom(float zoom)` | `void` | Sets the zoom (more than 0); it lasts across scene loads. |
+| `Shake(float strength, float seconds)` | `void` | Shakes the camera up to `strength` world units, fading out over `seconds` of game time (0 stops a shake). |
+| `Shaking()` | `bool` | Whether the camera is shaking. |
+| `WorldToScreen(Vector3 point)` | `Vector2` | Where a world point is on the screen, in pixels from the top left, through the game's 2D camera. |
+| `Zoom()` | `float` | The zoom on top of the camera's own size: 1 is as set in the Inspector, 2 shows half as much. |
 
 ## Game
 
@@ -236,6 +251,17 @@ Plus two hand-written in `managed/Ayana.Engine/Save.cs` (M3-G step 8): `Set(stri
 | `LoadAdditive(string path)` | `void` | Adds a scene's objects to this one, after the current update, then calls every script's `on_scene_loaded`. An error now if the file can't be read. `scene.unload` removes them again; the next `scene.load` removes them too. |
 | `Spawn(Entity templ, Vector3? at = null)` | `Entity?` | A copy of `template` (with its children and scripts, active), at `at` in world space or where the template is. Its scripts start right away. |
 | `Unload(string path)` | `bool` | Removes the objects a `scene.load_additive` of this path added, after the current update. False if that scene isn't loaded. An error for the main scene: replace it with `scene.load`. |
+
+## Screen
+
+`public static class Screen`
+
+| Method | Returns | Description |
+|---|---|---|
+| `Fade(float alpha, float seconds, Vector3? color = null)` | `void` | Fades the screen to `alpha` (0 clear, 1 covered) over `seconds`, in `color` (0 to 1; nil keeps the last, black at first). Runs while the game is paused and carries on across scene loads: fade out, load, fade in. |
+| `FadeAlpha()` | `float` | How covered the screen is now, 0 to 1. |
+| `Fading()` | `bool` | Whether a fade is still under way. |
+| `Size()` | `Vector2` | The game's screen size in pixels (the Game view's, in the editor). |
 
 ## UI
 

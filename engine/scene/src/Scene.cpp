@@ -554,19 +554,41 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
     }
 }
 
+EntityId Scene::mainCamera() const {
+    const auto usable = [this](EntityId id) {
+        const CameraComponent* cam = exists(id) ? get<CameraComponent>(id) : nullptr;
+        return cam && cam->enabled && isActiveInHierarchy(id);
+    };
+    if (usable(m_cameraEffects.main)) return m_cameraEffects.main;
+    for (const EntityId id : all())
+        if (usable(id)) return id;
+    return kNoEntity;
+}
+
+namespace {
+// The camera of this mode the game uses: the chosen one if it is of that mode, else the first enabled one.
+EntityId mainCameraOf(const Scene& scene, CameraComponent::Mode mode) {
+    const auto usable = [&](EntityId id) {
+        const CameraComponent* cam = scene.exists(id) ? scene.get<CameraComponent>(id) : nullptr;
+        return cam && cam->enabled && cam->mode == mode && scene.isActiveInHierarchy(id);
+    };
+    if (usable(scene.cameraEffects().main)) return scene.cameraEffects().main;
+    for (const EntityId id : scene.all())
+        if (usable(id)) return id;
+    return kNoEntity;
+}
+} // namespace
+
 bool Scene::mainCamera2D(render::Camera2D& out, float viewportHeightPoints) const {
-    for (const EntityId id : all()) {
-        const CameraComponent* cam = get<CameraComponent>(id);
-        if (!cam || !cam->enabled || cam->mode != CameraComponent::Mode::Orthographic2D || !isActiveInHierarchy(id))
-            continue;
-        const mat4 w = worldMatrix(id);
-        out.position = {w.cols[3].x, w.cols[3].y};
-        out.pixelsPerUnit = cam->pixelsPerUnit;
-        out.pixelPerfect = cam->pixelPerfect;
-        out.zoom = std::max(1.0f, viewportHeightPoints / std::max(0.5f, cam->viewHeight));
-        return true;
-    }
-    return false;
+    const EntityId id = mainCameraOf(*this, CameraComponent::Mode::Orthographic2D);
+    if (id == kNoEntity) return false;
+    const CameraComponent* cam = get<CameraComponent>(id);
+    const mat4 w = worldMatrix(id);
+    out.position = {w.cols[3].x + m_cameraEffects.offset.x, w.cols[3].y + m_cameraEffects.offset.y};
+    out.pixelsPerUnit = cam->pixelsPerUnit;
+    out.pixelPerfect = cam->pixelPerfect;
+    out.zoom = std::max(1.0f, viewportHeightPoints / std::max(0.5f, cam->viewHeight)) * std::max(0.01f, m_cameraEffects.zoom);
+    return true;
 }
 
 bool Scene::hasCamera2D() const {
@@ -575,21 +597,19 @@ bool Scene::hasCamera2D() const {
 }
 
 bool Scene::applyMainCamera(render::Camera& camera) const {
-    for (const EntityId id : all()) {
-        const CameraComponent* cam = get<CameraComponent>(id);
-        if (!cam || !cam->enabled || !isActiveInHierarchy(id) || cam->mode != CameraComponent::Mode::Perspective)
-            continue;
-        const mat4 w = worldMatrix(id);
-        camera.position = transformPoint(w, {0, 0, 0});
-        const vec3 fwd = normalize(transformDir(w, {0, 0, -1}));
-        camera.pitch = std::asin(clamp(fwd.y, -1.0f, 1.0f));
-        camera.yaw = std::atan2(-fwd.x, -fwd.z);
-        camera.fovY = radians(cam->fovYDegrees);
-        camera.nearPlane = cam->nearPlane;
-        camera.farPlane = cam->farPlane;
-        return true;
-    }
-    return false;
+    const EntityId id = mainCameraOf(*this, CameraComponent::Mode::Perspective);
+    if (id == kNoEntity) return false;
+    const CameraComponent* cam = get<CameraComponent>(id);
+    const mat4 w = worldMatrix(id);
+    // The shake moves the camera along its own right and up; zoom narrows the view.
+    camera.position = transformPoint(w, {m_cameraEffects.offset.x, m_cameraEffects.offset.y, 0});
+    const vec3 fwd = normalize(transformDir(w, {0, 0, -1}));
+    camera.pitch = std::asin(clamp(fwd.y, -1.0f, 1.0f));
+    camera.yaw = std::atan2(-fwd.x, -fwd.z);
+    camera.fovY = radians(cam->fovYDegrees) / std::max(0.01f, m_cameraEffects.zoom);
+    camera.nearPlane = cam->nearPlane;
+    camera.farPlane = cam->farPlane;
+    return true;
 }
 
 Scene Scene::makeDefault() {

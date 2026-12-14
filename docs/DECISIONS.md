@@ -3708,3 +3708,23 @@ D-170's token protocol, as built:
   apply on the next Play.
 * **The bindings generator** gained optional string parameters in C# (`string? action = null`).
 
+## D-183 Camera effects live on the scene; the fade lives with the scripts (2026-12-14, M3-G step 11)
+
+* **Zoom, shake and the chosen camera are runtime fields on the Scene** (`Scene::CameraEffects`), applied inside
+  `mainCamera2D` / `applyMainCamera`. Everything that asks the scene for its camera (the player, the editor's Game
+  view, `mouse_world`, world-space UI) agrees without being told. They aren't saved, and the editor's Play copy
+  takes them, so Stop drops them.
+* **ScriptSystem writes zoom and the shake into the scene once a frame**, after `on_late_update`. `scene.load`
+  replaces objects but keeps the Scene, so zoom and shake carry over; `set_main` is reset by a load because the
+  object it named is gone.
+* **The shake is deterministic** (sums of sines of game time, eased out by the square of what's left): headless
+  playtests repeat, and pausing stops it. A new shake replaces the old one rather than adding up.
+* **The fade is the script system's, not the scene's**, so it survives a load: fade out, load, fade in, with no
+  flash. It runs on real (unscaled) time so a pause menu can fade. The host draws it last over the game and its UI
+  (`ScriptSystem::drawScreenFade`, a quad in the texture cache's white texture). The color is given in sRGB (0 to 1)
+  and drawn in linear like UI colors.
+* **The fade's color is a `vec3`**, not a color type: no API function takes colors yet, and vectors already reach
+  all three languages. `alpha` is its own parameter.
+* 2D conversions only: `screen_to_world` / `world_to_screen` use the 2D camera (without one, the view size around
+  the origin). 3D picking comes with M4.
+

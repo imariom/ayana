@@ -1,0 +1,12 @@
+{
+  "about": "Camera and screen (M3-G step 11, D-183): the main camera and set_main, screen_to_world / world_to_screen through a pixel-perfect 2D camera, zoom, a shake that fades out on game time, a fade that runs while the game is paused, and zoom and fade lasting across scene.load while set_main doesn't.",
+  "seconds": 3,
+  "watch": [
+    "=camera.zoom()",
+    "=screen.fade_alpha()"
+  ],
+  "expect": {
+    "exit": "quit"
+  },
+  "script": "Driver"
+}

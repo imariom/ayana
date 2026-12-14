@@ -4,7 +4,7 @@
 > Godot, and to plan it with every part in **Lua, C# and C++**. It runs next, then M3-B1 (Ayana Assist): the owner
 > agreed (D-169). Done: step 1 (this plan), step 2 (the parity harness: `api_parity` and one `gameplay_<case>`
 > test per folder in `tests/gameplay/`) step 3 (game time, pause and quit, D-175) step 4 (timers and events, D-176), step 5 (waiting, D-177), step 6 (scenes, D-178;
-> `load_async` deferred), step 7 (prefabs, objects and pools, D-179), step 8 (save data, D-180), step 9 (raw input, D-181) and step 10 (input actions, D-182).
+> `load_async` deferred), step 7 (prefabs, objects and pools, D-179), step 8 (save data, D-180), step 9 (raw input, D-181), step 10 (input actions, D-182) and step 11 (camera and screen, D-183).
 
 ## Why
 
@@ -139,7 +139,8 @@ in `tests/gameplay/`, SCRIPTING.md in three languages, a clean build, the full `
 **G4: Feel**
 
 11. **Camera:** `camera.screen_to_world`, `world_to_screen`, the active camera, zoom, `camera.shake(strength,
-    seconds)`, `screen.fade(color, seconds)` for scene transitions.
+    seconds)`, `screen.fade(color, seconds)` for scene transitions. *Done* (D-183): `camera.main` / `set_main`;
+    `screen.fade(alpha, seconds, color?)`; parity case `tests/gameplay/camera`.
 12. **Tweens:** `tween.to(target, field, value, seconds, ease)` on positions and any component field, with easing
     curves, delays, loops and a "when done" callback.
 13. **Audio:** a music track that plays on across scene loads, crossfades, volume groups (master, music, effects,

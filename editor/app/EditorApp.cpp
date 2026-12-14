@@ -1158,6 +1158,9 @@ void EditorApp::renderFrame() {
         // Game UI (D-102), at the Game view's size in pixels.
         scene::updateUi(m_scene, {static_cast<float>(m_ctx.gameWidth), static_cast<float>(m_ctx.gameHeight)},
                         &m_gameWorld, m_assets.isOpen() ? &m_textures : nullptr, m_assets.isOpen() ? &m_fonts : nullptr);
+        if (m_ctx.playing && m_scripts.initialized()) // screen.fade (D-183), over the game and its UI
+            m_scripts.drawScreenFade(m_gameWorld, {static_cast<float>(m_ctx.gameWidth), static_cast<float>(m_ctx.gameHeight)},
+                                     m_assets.isOpen() ? &m_textures : nullptr);
         render::Camera cam3;
         if (game2D) {
             m_gameWorld.clearColor = {0.030f, 0.040f, 0.075f};

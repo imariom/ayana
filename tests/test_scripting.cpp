@@ -1009,3 +1009,47 @@ TEST_CASE("input actions from Lua: rebinds kept in save data, reserved save keys
     lua.shutdown();
     std::filesystem::remove_all(folder);
 }
+
+TEST_CASE("camera effects: the chosen camera, shake offset and zoom reach the render camera; the fade (M3-G step 11)") {
+    Scene s;
+    const EntityId a = s.create("A");
+    const EntityId b = s.create("B");
+    for (const EntityId e : {a, b}) {
+        CameraComponent cam;
+        cam.mode = CameraComponent::Mode::Orthographic2D;
+        cam.viewHeight = 10.0f;
+        s.set<CameraComponent>(e, cam);
+    }
+    s.transform(b).position = {5.0f, 0.0f, 0.0f};
+    CHECK(s.mainCamera() == a);
+    render::Camera2D cam;
+    REQUIRE(s.mainCamera2D(cam, 1000.0f));
+    CHECK(cam.position.x == 0.0f);
+    CHECK(cam.zoom == doctest::Approx(100.0f));
+    s.cameraEffects().main = b;
+    s.cameraEffects().offset = {0.5f, -0.25f};
+    s.cameraEffects().zoom = 2.0f;
+    REQUIRE(s.mainCamera2D(cam, 1000.0f));
+    CHECK(cam.position.x == doctest::Approx(5.5f));
+    CHECK(cam.position.y == doctest::Approx(-0.25f));
+    CHECK(cam.zoom == doctest::Approx(200.0f));
+    s.info(b).active = false; // an inactive choice falls back to the first camera
+    CHECK(s.mainCamera() == a);
+
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, {});
+    CHECK(lua.screenFade().w == 0.0f);
+    lua.execute("screen.fade(1, 1, vec(1, 1, 1))");
+    PhysicsSystem2D physics;
+    lua.runFrame(0.5f, physics);
+    CHECK(lua.screenFade().w == doctest::Approx(0.5f));
+    CHECK(lua.screenFade().x == doctest::Approx(1.0f)); // white stays white in linear
+    lua.execute("game.pause()");
+    lua.runFrame(0.5f, physics);
+    lua.runFrame(0.5f, physics); // fades run while paused
+    CHECK(lua.screenFade().w == doctest::Approx(1.0f));
+    lua.execute("camera.set_zoom(3)");
+    lua.runFrame(0.1f, physics);
+    CHECK(s.cameraEffects().zoom == 3.0f);
+    CHECK_FALSE(lua.execute("camera.set_zoom(-1)").ok);
+}

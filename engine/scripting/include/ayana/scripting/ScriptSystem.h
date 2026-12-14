@@ -173,6 +173,11 @@ public:
     // player's rebinds read back from save data. Without a project, the built-ins only (init() starts there). Call
     // after setSaveFolder.
     void setInputActions(const assets::Project* project);
+    // The screen fade now (screen.fade, M3-G step 11): linear color and alpha (0: nothing to draw).
+    math::vec4 screenFade() const;
+    // Adds the fade over everything in `world` (after the game UI), for a screen of this many pixels, in the cache's
+    // white texture (without a cache, nothing is drawn).
+    void drawScreenFade(render::RenderWorld& world, math::vec2 screenPixels, render::TextureCache* textures) const;
     // Runs a pending quit, restart or scene request (in that order of precedence). Call after update() /
     // dispatchPhysicsEvents().
     void processRequests();

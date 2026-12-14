@@ -237,6 +237,7 @@ struct ScriptSystem::Impl final : api::Host {
                 addedBy.clear();
                 mainScene = r.path;
                 scene->setName(r.scene.name());
+                scene->cameraEffects().main = kNoEntity; // camera.set_main lasts until the scene changes
             }
             std::erase_if(keptRoots, [this](u64 bits) { return !scene->exists(EntityId::fromBits(bits)); });
             const std::vector<EntityId> before = scene->roots();
@@ -2137,6 +2138,7 @@ float ScriptSystem::runFrame(float dt, scene::PhysicsSystem2D& physics) {
     api::Context& ctx = m->ctx;
     ctx.frameScale = ctx.paused ? 0.0f : ctx.timeScale;
     ctx.unscaledDelta = dt;
+    ctx.realTime += dt;
     ctx.delta = dt * ctx.frameScale;
     ctx.gameTime += ctx.delta;
     ++ctx.frame;
@@ -2154,6 +2156,9 @@ float ScriptSystem::runFrame(float dt, scene::PhysicsSystem2D& physics) {
     dispatchPhysicsEvents();
     lateUpdate(dt);
     m->actions.endFrame(m->ctx.inputEnabled ? m->ctx.input : nullptr); // for the next frame's action_pressed / released
+    // The camera as scripts left it this frame (D-183): the zoom and the shake's offset.
+    m->scene->cameraEffects().zoom = m->ctx.cameraZoom;
+    m->scene->cameraEffects().offset = api::cameraShakeOffset(m->ctx);
     processRequests(); // may shut this system down: nothing after it
     return dt;
 }
@@ -2317,6 +2322,24 @@ ScriptSystem::CursorRequest ScriptSystem::cursor() const {
 
 void ScriptSystem::setRumbleHandler(RumbleHandler handler) {
     if (m) m->rumbleHandler = std::move(handler);
+}
+
+math::vec4 ScriptSystem::screenFade() const {
+    if (!m) return {};
+    const auto linear = [](float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); };
+    const math::vec3 c = m->ctx.fadeColor;
+    return {linear(c.x), linear(c.y), linear(c.z), api::screenFadeAlpha(m->ctx)};
+}
+
+void ScriptSystem::drawScreenFade(render::RenderWorld& world, math::vec2 screenPixels, render::TextureCache* textures) const {
+    const math::vec4 fade = screenFade();
+    const render::CachedTexture* white = textures ? textures->white() : nullptr;
+    if (fade.w <= 0.0f || !white) return;
+    render::UiQuad q;
+    q.texture = white->texture;
+    q.rect = {0.0f, 0.0f, screenPixels.x, screenPixels.y};
+    q.color = fade;
+    world.ui.push_back(q);
 }
 
 void ScriptSystem::setInputActions(const assets::Project* project) {

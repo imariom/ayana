@@ -722,6 +722,34 @@ end
 
 In project.ayana an action is one line: `action.jump = button: space, pad_a`.
 
+### Camera and screen (M3-G, D-183)
+
+The game shows its **main camera**: the one `camera.set_main(object)` picked (until the scene changes), else the
+first enabled camera. C# `Camera.SetMain`, `Screen.Fade`, ...; C++ `camera::set_main`, `screen::fade`, ...
+
+* `camera.main()`: that camera's object. `camera.screen_to_world(pixels)` and `camera.world_to_screen(point)`
+  convert through the game's 2D camera (screen pixels from the top left, like `input.mouse_position`).
+* `camera.set_zoom(z)` / `camera.zoom()`: a zoom on top of the camera's own View Height (2 shows half as much); it
+  lasts across scene loads. A pixel-perfect camera zooms in whole art-pixel steps.
+* `camera.shake(strength, seconds)`: shakes up to `strength` world units, easing out over `seconds` of game time
+  (it stops while the game is paused); `camera.shaking()`. A new shake replaces the last; `shake(0, 0)` stops.
+* `screen.fade(alpha, seconds, color?)`: covers the screen up to `alpha` (0 clear, 1 covered) in `color` (0 to 1;
+  black at first, then the last one used), over everything including the UI. Fades run on real time, so they work
+  in a pause menu, and carry on across scene loads. `screen.fade_alpha()`, `screen.fading()`, `screen.size()`.
+
+```lua
+-- A scene transition: fade out, load, fade in (the new scene's script fades back).
+run(function()
+    screen.fade(1, 0.4)
+    wait(0.4)
+    scene.load("Scenes/Level2.scene")
+end)
+
+function on_scene_loaded(self, path) screen.fade(0, 0.4) end
+
+function on_collision_enter(self, other) if other.tag == "Enemy" then camera.shake(0.3, 0.25) end end
+```
+
 ## When something goes wrong (D-092, D-098)
 
 * **A script error** is reported once with its file and line, and that script pauses (Lua: until its file
