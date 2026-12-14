@@ -117,6 +117,13 @@ CS_CALLBACK_CLASSES = [
      [("Get(Vector3? at = null)", "Entity?", "A released object switched back on (moved to `at`), else a new one."),
       ("Release(Entity e)", "void", "Switches the object off and keeps it for the next `Get`."),
       ("Available", "int", "How many released objects wait for `Get` (a property).")]),
+    ("Pathfinding", "A* across a Tilemap, around the tiles of its collision layers, in "
+                    "`managed/Ayana.Engine/Pathfinding.cs` (M3-G step 17). `Pathfinding`, not `Path`: game projects "
+                    "import System.IO. Objects can also walk a path themselves: `entity.WalkTo(map, target, speed)`, "
+                    "`Walking()`, `StopWalking()`.",
+     [("Find(Entity map, Vector3 from, Vector3 to, bool diagonal = true)", "Vector3[]?",
+       "The cells' middles from the one after `from`'s to `to`'s, or null when there's no way. `diagonal`: corners "
+       "too, never squeezing between two solid cells.")]),
 ]
 
 

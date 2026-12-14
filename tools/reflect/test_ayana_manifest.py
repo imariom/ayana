@@ -98,12 +98,12 @@ class BuiltManifestTests(unittest.TestCase):
         self.assertEqual(self.types["RaycastHit"]["kind"], "struct")
         groups = {f["attributes"].get("Group") for f in self.m["functions"]}
         self.assertEqual(groups, {"Entity", "scene", "input", "physics", "game", "audio", "ui", "global", "timer",
-                                  "events", "save", "camera", "screen", "tween", "music", "draw"})
+                                  "events", "save", "camera", "screen", "tween", "music", "draw", "path"})
         # Internal (M3-G steps 4 and 8): C ABI only, for each language's own timer / events / save layer.
         internal = sorted(f["name"] for f in self.m["functions"] if f["attributes"].get("Internal"))
-        self.assertEqual(internal, ["events_emit", "events_off", "events_on", "save_kind", "save_number", "save_set",
-                                    "save_text", "save_vector", "timer_cancel", "timer_frames", "timer_start",
-                                    "tween_start"])
+        self.assertEqual(internal, ["events_emit", "events_off", "events_on", "path_find", "path_point", "save_kind",
+                                    "save_number", "save_set", "save_text", "save_vector", "timer_cancel",
+                                    "timer_frames", "timer_start", "tween_start"])
         undocumented = [f["name"] for f in self.m["functions"]
                         if not f["doc"] and not f["attributes"].get("Setter")]
         self.assertEqual(undocumented, [])  # every getter, method and library function has a doc comment

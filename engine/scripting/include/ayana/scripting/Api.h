@@ -116,6 +116,10 @@ public:
     virtual void destroyAfter(EntityId e, double seconds) = 0; // after `seconds` of game time
     // Raw input (M3-G step 9): rumbles a gamepad (InputState::padId). False if it can't.
     virtual bool rumble(u32 gamepadId, float low, float high, float seconds) = 0;
+    // Walking (M3-G step 17): the object goes through `points` at `speed` units a second, from the next frame.
+    virtual void walk(EntityId e, std::vector<math::vec3> points, float speed) = 0;
+    virtual bool walking(EntityId e) = 0;
+    virtual void stopWalking(EntityId e) = 0;
     // Tweens (M3-G step 12, D-184). `token`: Lua's function reference, or (C#, C++) 1 when the language keeps a
     // "when done" function under the id; 0: nothing to call. Ids share the timers' numbering.
     virtual i64 startTween(u64 script, const TweenSpec& spec, i64 token) = 0;
@@ -174,6 +178,8 @@ struct Context {
 
     // Tilemaps scripts changed (M3-G step 16): ScriptSystem rebuilds their collision before the next physics step.
     std::vector<EntityId> changedTilemaps;
+    // The last path_find's points (M3-G step 17), read with path_point.
+    std::vector<math::vec3> path;
 
     // Game time (M3-G step 3, D-175): ScriptSystem::runFrame advances it once a frame.
     float timeScale = 1.0f;     // game.set_time_scale: 0 stops the game's clock, 0.3 is slow motion
@@ -389,6 +395,31 @@ math::vec2 entity_cell_at(Context& ctx, EntityId e, math::vec3 point);
 /// The world point at the middle of cell (x, y).
 AYANA_FUNCTION(Group = Entity, Method = cell_center)
 math::vec3 entity_cell_center(Context& ctx, EntityId e, i32 x, i32 y);
+
+/// Finds a way across the object's Tilemap from the cell `from` is in to the cell `to` is in, around tiles on its
+/// collision layers (`diagonal`: corners too, never squeezing between two solid cells). The number of points (cell
+/// middles after the start's, the last in the goal's cell), 0 for none; path_point reads them. Each language's
+/// path.find / Pathfinding.Find / path::find returns them as a list.
+AYANA_FUNCTION(Group = path, Name = find, Internal)
+i32 path_find(Context& ctx, EntityId map, math::vec3 from, math::vec3 to, bool diagonal);
+
+/// Point `index` (1 to the count) of the last path_find.
+AYANA_FUNCTION(Group = path, Name = point, Internal)
+math::vec3 path_point(Context& ctx, i32 index);
+
+/// Walks the object to `to` across `map`'s Tilemap at `speed` units a second, around its solid tiles: a Rigidbody 2D
+/// by its velocity, anything else by its position. False (and it stays) if there's no way. A new walk replaces the
+/// last.
+AYANA_FUNCTION(Group = Entity, Method = walk_to)
+bool entity_walk_to(Context& ctx, EntityId e, EntityId map, math::vec3 to, float speed, bool diagonal = true);
+
+/// Whether the object is still walking (walk_to).
+AYANA_FUNCTION(Group = Entity, Method = walking)
+bool entity_walking(Context& ctx, EntityId e);
+
+/// Stops the object's walk where it is.
+AYANA_FUNCTION(Group = Entity, Method = stop_walking)
+void entity_stop_walking(Context& ctx, EntityId e);
 
 /// A Joint 2D hinge's angle now, degrees from where it started (0 for other joints).
 AYANA_FUNCTION(Group = Entity, Method = joint_angle)

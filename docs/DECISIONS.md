@@ -3822,3 +3822,19 @@ D-170's token protocol, as built:
   plus one cell (empty space has no edge).
 * Coordinates go through the map's world matrix, so a moved, turned or scaled map converts correctly.
 
+## D-189 Pathfinding: A* on a tilemap's solid tiles, and objects that walk themselves (2026-12-14, M3-G step 17)
+
+* **The grid is a Tilemap's collision layers:** a cell with a tile on any of them is solid. Levels already have
+  them; a top-down game can add an invisible one. Coordinates go through the map's transform (D-188).
+* **A* with an octile heuristic** (optimal with diagonals), ties broken by insertion order so every run finds the
+  same path. Diagonal moves need both sides of the corner open: nothing squeezes between two touching solid cells.
+  The search stays in a box (the solid tiles plus 8 cells, and both ends) with a node budget, so a goal walled off in
+  open space returns "no way" instead of searching forever.
+* **`path.find` is each language's own** (a Lua table, `Vector3[]?`, `std::vector<Vec3>`) on Internal `path_find` /
+  `path_point`, because the C ABI carries lists of objects only. C#'s class is `Pathfinding`: game code imports
+  System.IO, whose `Path` would clash.
+* **The path-following helper is the engine's** (`walk_to`, `walking`, `stop_walking`), so it moves identically in
+  every language: after the tweens, before `on_update`, on game time. A Rigidbody 2D walks by velocity, so walls
+  and other bodies still stop it; anything else moves by position and lands exactly on each point. The last point
+  is the target itself, not its cell's middle.
+

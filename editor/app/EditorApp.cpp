@@ -1812,17 +1812,23 @@ void EditorApp::debugPlay(u64 frame) {
     };
     static float crateStart = 0.0f, pausedY = 0.0f;
     static math::vec3 start{};
+    static double startSeconds = 0.0;
     if (frame == 5) {
         crateStart = crateY();
         play();
         check(m_ctx.playing, "play: Play starts the game");
     } else if (frame == 10) {
         start = playerPos();
+        startSeconds = m_playSeconds;
         key(platform::Key::D, true);
     } else if (frame == 40) {
         key(platform::Key::D, false);
-        check(playerPos().x > start.x + 1.0f,
-              std::format("play: holding D runs the Player right (x {:.2f} -> {:.2f})", start.x, playerPos().x));
+        // By the time held, not the frames: a hidden window can run hundreds of frames a second (the Sandbox player
+        // runs at 6 units a second; at least half of that, allowing for the start and friction).
+        const double held = m_playSeconds - startSeconds;
+        const float moved = playerPos().x - start.x;
+        check(moved > 0.05f && moved >= 3.0 * held,
+              std::format("play: holding D runs the Player right (x {:.2f} -> {:.2f} in {:.3f} s)", start.x, playerPos().x, held));
         key(platform::Key::Space, true);
     } else if (frame == 41) {
         key(platform::Key::Space, false);

@@ -839,6 +839,12 @@ struct ScriptSystem::Impl final : api::Host {
         bool dead = false;
     };
     std::vector<TweenEntry> tweens; // in start order: two tweens of one field, the later wins
+    struct Walker {                 // M3-G step 17: an object going through a path's points
+        std::vector<math::vec3> points;
+        usize next = 0;
+        float speed = 1.0f;
+    };
+    std::vector<std::pair<EntityId, Walker>> walkers; // in start order
     std::vector<HandlerEntry> handlers; // in the order they were added
     i64 nextCallbackId = 1;
     int emitDepth = 0;
@@ -998,6 +1004,75 @@ struct ScriptSystem::Impl final : api::Host {
         }
         flushDestroyed();
         std::erase_if(tweens, [](const TweenEntry& t) { return t.dead; });
+    }
+
+    // --- Walking (M3-G step 17, D-189) -----------------------------------------------------------------
+
+    void walk(EntityId e, std::vector<math::vec3> points, float speed) override {
+        std::erase_if(walkers, [e](const auto& w) { return w.first == e; });
+        walkers.push_back({e, {std::move(points), 0, speed}});
+    }
+
+    bool walking(EntityId e) override {
+        return std::any_of(walkers.begin(), walkers.end(), [e](const auto& w) { return w.first == e; });
+    }
+
+    void stopWalking(EntityId e) override {
+        if (!walking(e)) return;
+        std::erase_if(walkers, [e](const auto& w) { return w.first == e; });
+        if (const physics::BodyId* body = walkingBody(e)) physics->world()->setVelocity(*body, {0.0f, 0.0f});
+    }
+
+    // A moving body walks by velocity (physics keeps it out of walls and other objects).
+    const physics::BodyId* walkingBody(EntityId e) const {
+        const scene::RigidBody2D* rb = scene->exists(e) ? scene->get<scene::RigidBody2D>(e) : nullptr;
+        if (!physics || !physics->world() || !rb || !physics->world()->isValid(rb->body) ||
+            rb->type == physics::BodyType::Static)
+            return nullptr;
+        return &rb->body;
+    }
+
+    // After the tweens, before on_update: each walker moves on by this frame's game time.
+    void runWalkers(float dt) {
+        std::vector<EntityId> done;
+        for (auto& [e, w] : walkers) {
+            if (!scene->exists(e)) {
+                done.push_back(e);
+                continue;
+            }
+            const physics::BodyId* body = walkingBody(e);
+            math::vec3 pos = api::entity_position(ctx, e);
+            float step = w.speed * dt;
+            // Waypoints already reached (within this frame's step for a body: it can't land on them exactly).
+            const auto distance = [&](const math::vec3& p) { return std::hypot(p.x - pos.x, p.y - pos.y); };
+            if (body) {
+                while (w.next < w.points.size() && distance(w.points[w.next]) <= std::max(step, 1e-3f)) ++w.next;
+                if (w.next >= w.points.size()) {
+                    physics->world()->setVelocity(*body, {0.0f, 0.0f});
+                    done.push_back(e);
+                    continue;
+                }
+                const math::vec3 p = w.points[w.next];
+                const float d = distance(p);
+                physics->world()->setVelocity(*body, {(p.x - pos.x) / d * w.speed, (p.y - pos.y) / d * w.speed});
+                continue;
+            }
+            while (step > 0.0f && w.next < w.points.size()) {
+                const math::vec3 p = w.points[w.next];
+                const float d = distance(p);
+                if (d <= step) {
+                    pos = {p.x, p.y, pos.z};
+                    step -= d;
+                    ++w.next;
+                } else {
+                    pos = {pos.x + (p.x - pos.x) / d * step, pos.y + (p.y - pos.y) / d * step, pos.z};
+                    step = 0.0f;
+                }
+            }
+            api::entity_set_position(ctx, e, pos);
+            if (w.next >= w.points.size()) done.push_back(e);
+        }
+        for (const EntityId e : done) std::erase_if(walkers, [e](const auto& w) { return w.first == e; });
     }
 
     bool stopTween(i64 id, bool finish) override {
@@ -1933,6 +2008,28 @@ int luaWaitFrames(lua_State* L) {
 }
 
 // timer.frames(n, fn): fn at the start of the update n frames from now.
+// path.find(map, from, to, diagonal?) (M3-G step 17, D-189): the points as a table, or nil; on the Internal
+// path_find / path_point.
+int pathFind(lua_State* L) {
+    Impl* m = Impl::from(L);
+    const EntityId map = Impl::checkEntity(L, 1);
+    const math::vec3 from = Impl::checkVec(L, 2), to = Impl::checkVec(L, 3);
+    const bool diagonal = lua_isnoneornil(L, 4) ? true : lua_toboolean(L, 4);
+    const i32 n = api::path_find(m->ctx, map, from, to, diagonal);
+    if (m->ctx.failed()) lua::raise(L);
+    if (n == 0) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_createtable(L, n, 0);
+    for (i32 i = 1; i <= n; ++i) {
+        const math::vec3 p = api::path_point(m->ctx, i);
+        lua_pushvector(L, p.x, p.y, p.z);
+        lua_rawseti(L, -2, i);
+    }
+    return 1;
+}
+
 // tween.to(target, field, value, seconds, {ease, delay, plays, yoyo, on_done}) (M3-G step 12, D-184): Lua's shape
 // over the Internal tween_start.
 int tweenTo(lua_State* L) {
@@ -2262,6 +2359,7 @@ void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, co
         }
     }
     library("events", {{"on", eventsOn}, {"off", eventsOff}, {"emit", eventsEmit}});
+    library("path", {{"find", pathFind}}); // M3-G step 17
     library("json", {{"encode", lua::jsonEncode}, {"decode", lua::jsonDecode}}); // M3-G step 8
     lua_getglobal(L, "tween"); // the generated library (stop, finish, ...), plus to on the Internal tween_start
     lua_pushcfunction(L, tweenTo, "to");
@@ -2392,6 +2490,7 @@ void ScriptSystem::update(float dt) {
     m->deliverUiEvents();
     m->runTimers(); // M3-G step 4: due timers, before on_update
     m->runTweens(); // M3-G step 12: then the tweens, so on_update sees where they are
+    m->runWalkers(dt); // M3-G step 17: and the walking objects
     m->run(m->existing(), Backend::Phase::Update, dt);
     m->flushDestroyed();
     lua_gc(m->L, LUA_GCSTEP, 0);

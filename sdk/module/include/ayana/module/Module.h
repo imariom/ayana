@@ -339,6 +339,20 @@ inline bool cancel(Handle timer) {
 inline bool Handle::cancel() const { return timer::cancel(*this); }
 } // namespace timer
 
+// path::find (M3-G step 17, D-189): a way across a map's Tilemap around its solid tiles, as the cells' middles after
+// the start's; empty when there's none. On the Internal path_find / path_point; the same as Lua's path.find and C#'s
+// Pathfinding.Find.
+namespace path {
+inline std::vector<Vec3> find(const Entity& map, Vec3 from, Vec3 to, bool diagonal = true) {
+    const std::int32_t n = detail::api->path_find(detail::ctx, map.bits, from, to, diagonal);
+    detail::check();
+    std::vector<Vec3> points;
+    for (std::int32_t i = 1; i <= n; ++i) points.push_back(detail::api->path_point(detail::ctx, i));
+    detail::check();
+    return points;
+}
+} // namespace path
+
 // tween::to (M3-G step 12, D-184): a field of an object goes to a value over game time, on the Internal
 // tween_start; the rest of tween:: (stop, finish, running, stop_all) is generated. The same as Lua's tween.to and
 // C#'s Tween.To.

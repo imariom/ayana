@@ -12,6 +12,7 @@
 #include "ayana/platform/InputActions.h"
 #include "ayana/platform/InputNames.h"
 #include "ayana/render/Camera2D.h"
+#include "ayana/scene/Pathfinding.h"
 #include "ayana/scene/Ui.h"
 
 #include <algorithm>
@@ -405,6 +406,58 @@ math::vec2 entity_cell_at(Context& ctx, EntityId e, math::vec3 point) {
 math::vec3 entity_cell_center(Context& ctx, EntityId e, i32 x, i32 y) {
     if (!tilemapOf(ctx, e, "cell_center")) return {};
     return math::transformPoint(ctx.scene->worldMatrix(e), {static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f, 0.0f});
+}
+
+// --- pathfinding (M3-G step 17, D-189) ---------------------------------------------------------------------
+
+namespace {
+// The path's points in the world: the middles of the cells after the start's. Empty: no way.
+std::vector<math::vec3> findWay(Context& ctx, EntityId mapEntity, math::vec3 from, math::vec3 to, bool diagonal,
+                                const char* what) {
+    if (!finite(ctx, what, from) || !finite(ctx, what, to)) return {};
+    scene::Tilemap* map = tilemapOf(ctx, mapEntity, what);
+    if (!map) return {};
+    const math::vec2 a = entity_cell_at(ctx, mapEntity, from), b = entity_cell_at(ctx, mapEntity, to);
+    const scene::Cell start{static_cast<i32>(a.x), static_cast<i32>(a.y)}, goal{static_cast<i32>(b.x), static_cast<i32>(b.y)};
+    const scene::PathOptions options = scene::tilemapPathOptions(*map, start, goal, diagonal);
+    const std::vector<scene::Cell> cells =
+        scene::findPath([map](i32 x, i32 y) { return scene::tileBlocked(*map, x, y); }, start, goal, options);
+    std::vector<math::vec3> points;
+    for (usize i = cells.size() > 1 ? 1 : 0; i < cells.size(); ++i)
+        points.push_back(entity_cell_center(ctx, mapEntity, cells[i].x, cells[i].y));
+    return points;
+}
+} // namespace
+
+i32 path_find(Context& ctx, EntityId map, math::vec3 from, math::vec3 to, bool diagonal) {
+    ctx.path = findWay(ctx, map, from, to, diagonal, "path.find");
+    return static_cast<i32>(ctx.path.size());
+}
+
+math::vec3 path_point(Context& ctx, i32 index) {
+    if (index < 1 || static_cast<usize>(index) > ctx.path.size()) {
+        ctx.fail(std::format("path.point: the path has {} points, not {}", ctx.path.size(), index));
+        return {};
+    }
+    return ctx.path[static_cast<usize>(index - 1)];
+}
+
+bool entity_walk_to(Context& ctx, EntityId e, EntityId map, math::vec3 to, float speed, bool diagonal) {
+    if (!alive(ctx, e) || !finite(ctx, "walk_to", {speed})) return false;
+    if (speed <= 0.0f) return ctx.fail(std::format("walk_to: the speed must be more than 0, not {}", speed)), false;
+    if (!ctx.host) return ctx.fail("walk_to: no game is running"), false;
+    std::vector<math::vec3> points = findWay(ctx, map, entity_position(ctx, e), to, diagonal, "walk_to");
+    if (points.empty()) return false;
+    points.back() = {to.x, to.y, entity_position(ctx, e).z}; // the end is where it was asked to go, not the cell's middle
+    for (math::vec3& p : points) p.z = entity_position(ctx, e).z;
+    ctx.host->walk(e, std::move(points), speed);
+    return true;
+}
+
+bool entity_walking(Context& ctx, EntityId e) { return alive(ctx, e) && ctx.host && ctx.host->walking(e); }
+
+void entity_stop_walking(Context& ctx, EntityId e) {
+    if (alive(ctx, e) && ctx.host) ctx.host->stopWalking(e);
 }
 
 float entity_joint_angle(Context& ctx, EntityId e) {

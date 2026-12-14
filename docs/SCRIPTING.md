@@ -865,6 +865,27 @@ function on_collision_enter(self, other)
 end
 ```
 
+### Pathfinding (M3-G, D-189)
+
+A* across a Tilemap, around the tiles of its collision layers (any Tilemap serves as the grid: give a top-down
+level an invisible one).
+
+* `path.find(map, from, to, diagonal?)` (C# `Pathfinding.Find`, C++ `path::find`): the middles of the cells from
+  the one after `from`'s to `to`'s, as a list of points; `nil` (C# `null`, C++ empty) when there's no way.
+  `diagonal` (on by default) also moves across corners, but never squeezes between two solid cells.
+* `self:walk_to(map, to, speed, diagonal?)`: the object walks there itself at `speed` units a second, finding the
+  way; a Rigidbody 2D walks by its velocity (it still bumps into things), anything else by its position. It ends
+  exactly at `to`. False if there's no way. `self:walking()`, `self:stop_walking()`. A new walk replaces the last;
+  walking stops while the game is paused.
+
+```lua
+function on_update(self, dt)
+    if not self:walking() and input.mouse_pressed("left") then
+        self:walk_to(scene.find("Level"), input.mouse_world(), 4)
+    end
+end
+```
+
 ### Debug drawing (M3-G, D-186)
 
 Shapes for seeing what code thinks: `draw.line(from, to, color?, seconds?)`, `draw.box(center, size, color?,

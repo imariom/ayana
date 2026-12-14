@@ -15,7 +15,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
-* Static classes: [Audio](#audio), [Camera](#camera), [Draw](#draw), [Game](#game), [Input](#input), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool)
+* Static classes: [Audio](#audio), [Camera](#camera), [Draw](#draw), [Game](#game), [Input](#input), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
 * [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Joint2D](#joint2d), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
 * [Structs and enums](#structs-and-enums)
 
@@ -107,8 +107,11 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `SetTile(int x, int y, int tile, string? layer = null)` | `void` | Sets the tile at cell (x, y) (-1 erases it). A collision layer's colliders follow before the next physics step. |
 | `SoundPlaying()` | `bool` | Whether the object's Audio Source is playing. Its volume and pitch apply as they change. |
 | `StopSound()` | `void` | Stops the object's Audio Source. |
+| `StopWalking()` | `void` | Stops the object's walk where it is. |
 | `Tile(int x, int y, string? layer = null)` | `int` | The tile at cell (x, y) of the object's Tilemap (an index into its tileset, row by row from the top left), or -1 for none. `layer`: a layer's name; the first layer without one. |
 | `TileCount(string? layer = null)` | `int` | How many cells of a layer have a tile. |
+| `WalkTo(Entity map, Vector3 to, float speed, bool diagonal = true)` | `bool` | Walks the object to `to` across `map`'s Tilemap at `speed` units a second, around its solid tiles: a Rigidbody 2D by its velocity, anything else by its position. False (and it stays) if there's no way. A new walk replaces the last. |
+| `Walking()` | `bool` | Whether the object is still walking (walk_to). |
 
 ### Entity scripts
 
@@ -395,6 +398,16 @@ Objects reused instead of made and destroyed (bullets, coins, effects), in `mana
 | `Get(Vector3? at = null)` | `Entity?` | A released object switched back on (moved to `at`), else a new one. |
 | `Release(Entity e)` | `void` | Switches the object off and keeps it for the next `Get`. |
 | `Available` | `int` | How many released objects wait for `Get` (a property). |
+
+## Pathfinding
+
+`public static class Pathfinding`
+
+A* across a Tilemap, around the tiles of its collision layers, in `managed/Ayana.Engine/Pathfinding.cs` (M3-G step 17). `Pathfinding`, not `Path`: game projects import System.IO. Objects can also walk a path themselves: `entity.WalkTo(map, target, speed)`, `Walking()`, `StopWalking()`.
+
+| Method | Returns | Description |
+|---|---|---|
+| `Find(Entity map, Vector3 from, Vector3 to, bool diagonal = true)` | `Vector3[]?` | The cells' middles from the one after `from`'s to `to`'s, or null when there's no way. `diagonal`: corners too, never squeezing between two solid cells. |
 
 ## Components
 
