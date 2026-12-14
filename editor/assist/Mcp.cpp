@@ -56,10 +56,24 @@ Json toolList() {
     return list;
 }
 
+std::string base64(std::string_view bytes) {
+    static constexpr char kDigits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    out.reserve((bytes.size() + 2) / 3 * 4);
+    for (usize i = 0; i < bytes.size(); i += 3) {
+        const usize n = std::min<usize>(3, bytes.size() - i);
+        u32 v = 0;
+        for (usize k = 0; k < 3; ++k) v = (v << 8) | (k < n ? static_cast<unsigned char>(bytes[i + k]) : 0u);
+        for (usize k = 0; k < 4; ++k) out += k <= n ? kDigits[(v >> (18 - 6 * k)) & 63u] : '=';
+    }
+    return out;
+}
+
 Json toolResult(const ToolResult& r) {
     if (!r.error.empty())
         return {{"content", Json::array({{{"type", "text"}, {"text", r.error}}})}, {"isError", true}};
     Json j = {{"content", Json::array({{{"type", "text"}, {"text", r.value.dump()}}})}, {"isError", false}};
+    if (!r.imagePng.empty()) j["content"].push_back({{"type", "image"}, {"data", base64(r.imagePng)}, {"mimeType", "image/png"}});
     if (r.value.is_object()) j["structuredContent"] = r.value;
     return j;
 }
@@ -71,7 +85,9 @@ const char* mcpInstructions() {
            "get_scene and get_entity, and what can be built with get_api. Change the scene only through propose: "
            "batch related operations into one proposal, which the user reviews as one card and can undo in one step. "
            "Objects are named by their Guid, or \"$name\" for one made earlier in the same proposal. Script files can "
-           "be edited directly; the editor hot-reloads them.";
+           "be edited directly; the editor hot-reloads them: check get_hot_reload afterwards, and get_console for the "
+           "game's output and errors. To see a change work, run playtest (headless, measured, uses the saved files) or "
+           "play / screenshot / stop in the editor.";
 }
 
 void McpSession::handle(std::string_view line, const McpSend& send) {

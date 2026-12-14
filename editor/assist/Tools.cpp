@@ -2,6 +2,7 @@
 
 #include "Proposal.h"
 
+#include <ayana/core/Log.h>
 #include <ayana/reflect/Registry.h>
 #include <ayana/scene/Components.h>
 
@@ -325,7 +326,90 @@ std::vector<Tool> makeTools() {
                             {"operations", {{"type", "array"}, {"minItems", 1}, {"items", operation}}}},
                            {"operations"}),
                     Tool::Kind::Propose});
+    list.push_back({"get_console", "Console",
+                    "The editor's Console: log lines from the editor, scripts (print, errors with file and line) and builds, "
+                    "oldest first. Pass the returned \"newest\" as \"since\" next time to get only what's new.",
+                    object({{"since", {{"type", "integer"}, {"minimum", 0}, {"description", "only entries after this sequence"}}},
+                            {"level", {{"type", "string"}, {"enum", {"info", "warning", "error"}}, {"description", "the least severe level returned (default info)"}}},
+                            {"query", {{"type", "string"}, {"description", "only entries containing this text"}}},
+                            {"limit", {{"type", "integer"}, {"minimum", 1}, {"maximum", 500}, {"description", "the newest N entries (default 100)"}}}}),
+                    Tool::Kind::Read});
+    list.push_back({"get_hot_reload", "Last script reload",
+                    "The last time scripts were rebuilt and reloaded after a file changed: language, files, state "
+                    "(compiling, reloaded, failed), time, and the errors with file and line when it failed. Check it after "
+                    "editing a script file.",
+                    noArguments(), Tool::Kind::Read});
+    list.push_back({"play", "Play", "Starts Play mode in the editor, as the Play button does. Edits made while playing are "
+                    "discarded on Stop. Use playtest for a measured run.", noArguments(), Tool::Kind::Run});
+    list.push_back({"stop", "Stop", "Stops Play mode; the scene goes back to how it was before Play.", noArguments(),
+                    Tool::Kind::Run});
+    list.push_back({"playtest", "Headless playtest",
+                    "Runs the game headless (no window) for a few simulated seconds, with optional held keys and clicks, and "
+                    "returns its JSON report: frames, errors, and the watched values over time. Uses the saved files: save "
+                    "first if the open scene has unsaved changes. Deterministic for a given seed.",
+                    object({{"seconds", {{"type", "number"}, {"exclusiveMinimum", 0}, {"maximum", kPlaytestMaxSeconds},
+                                         {"description", "simulated seconds (default 5)"}}},
+                            {"scene", {{"type", "string"}, {"description", "a scene asset path; default: the open scene, else the start scene"}}},
+                            {"seed", {{"type", "integer"}, {"description", "math.random's seed (default 0)"}}},
+                            {"watch", {{"type", "array"}, {"items", {{"type", "string"}}},
+                                       {"description", "values to record: \"Player.position\", \"Player.Collider2D.shape\", or \"=<Lua expression>\""}}},
+                            {"hold", {{"type", "array"}, {"items", {{"type", "string"}}},
+                                      {"description", "keys held: \"KEY@START-END\" in seconds, e.g. \"d@0.2-2.5\", \"space@3.0-3.1\""}}},
+                            {"click", {{"type", "array"}, {"items", {{"type", "string"}}},
+                                       {"description", "clicks on game UI: \"ElementName@T\" or \"X,Y@T\""}}}}),
+                    Tool::Kind::Run});
+    list.push_back({"screenshot", "Screenshot", "A picture of the editor window as it is now (scene view, panels, the game "
+                    "view when playing), as a PNG image.", noArguments(), Tool::Kind::Run});
     return list;
+}
+
+ToolResult getConsole(const Json& args, const ToolContext&) {
+    if (std::string e = checkKeys(args, {"since", "level", "query", "limit"}); !e.empty()) return {{}, e};
+    const u64 since = args.contains("since") && args["since"].is_number_unsigned() ? args["since"].get<u64>() : 0;
+    const usize limit = std::clamp<usize>(args.contains("limit") && args["limit"].is_number_unsigned() ? args["limit"].get<usize>() : 100, 1, 500);
+    const std::string level = args.value("level", std::string("info"));
+    const LogLevel least = level == "error" ? LogLevel::Error : level == "warning" ? LogLevel::Warn : LogLevel::Info;
+    const std::string query = lower(args.value("query", std::string()));
+    std::vector<LogEntry> entries;
+    const u64 newest = Logger::get().ring().copySince(since, entries);
+    Json list = Json::array();
+    for (const LogEntry& e : entries) {
+        if (e.level < least) continue;
+        if (e.message.starts_with("Ayana MCP: ")) continue; // the agents' own calls: noise to them
+        if (!query.empty() && lower(e.message).find(query) == std::string::npos) continue;
+        Json o = {{"sequence", e.sequence},
+                  {"level", e.level == LogLevel::Error ? "error" : e.level == LogLevel::Warn ? "warning" : e.level == LogLevel::Debug ? "debug" : "info"},
+                  {"message", e.message}};
+        if (e.repeats > 1) o["repeats"] = e.repeats;
+        if (e.diagnostic) {
+            o["file"] = e.diagnostic->file;
+            if (e.diagnostic->line) o["line"] = e.diagnostic->line;
+        }
+        list.push_back(std::move(o));
+    }
+    Json out = {{"newest", newest}};
+    if (list.size() > limit) {
+        out["omitted"] = list.size() - limit;
+        list.erase(list.begin(), list.begin() + static_cast<std::ptrdiff_t>(list.size() - limit));
+    }
+    out["entries"] = std::move(list);
+    return {out, {}};
+}
+
+ToolResult getHotReload(const Json& args, const ToolContext& ctx) {
+    if (std::string e = checkKeys(args, {}); !e.empty()) return {{}, e};
+    if (ctx.hotReload.is_null()) return {{{"state", "none"}, {"message", "No script has been reloaded since the project opened."}}, {}};
+    return {ctx.hotReload, {}};
+}
+
+// Plain inside double quotes in sh and cmd: no expansion, escaping or quote ending.
+bool shellSafe(const std::string& s) {
+    for (const char ch : s) {
+        const auto u = static_cast<unsigned char>(ch);
+        if (u < 0x20 || u == 0x7F || ch == '"' || ch == '%' || ch == '!' || ch == '^' || ch == '$' || ch == '`' || ch == '\\')
+            return false;
+    }
+    return true;
 }
 
 } // namespace
@@ -349,7 +433,69 @@ ToolResult runReadTool(const Tool& tool, const Json& arguments, const ToolContex
     if (tool.name == "get_selection") return getSelection(args, ctx);
     if (tool.name == "list_assets") return listAssets(args, ctx);
     if (tool.name == "get_api") return getApi(args, ctx);
+    if (tool.name == "get_console") return getConsole(args, ctx);
+    if (tool.name == "get_hot_reload") return getHotReload(args, ctx);
     return {{}, tool.name + " isn't a read tool"};
+}
+
+std::string checkRunArguments(const Tool& tool, const Json& arguments) {
+    const Json args = arguments.is_null() ? Json::object() : arguments;
+    if (tool.name == "playtest") {
+        std::string error;
+        playtestArguments(args, error);
+        return error;
+    }
+    return checkKeys(args, {});
+}
+
+std::vector<std::string> playtestArguments(const Json& arguments, std::string& error) {
+    const Json args = arguments.is_null() ? Json::object() : arguments;
+    error = checkKeys(args, {"seconds", "scene", "seed", "watch", "hold", "click"});
+    if (!error.empty()) return {};
+    std::vector<std::string> out;
+    double seconds = kPlaytestDefaultSeconds;
+    if (args.contains("seconds")) {
+        if (!args["seconds"].is_number() || args["seconds"].get<double>() <= 0.0 || args["seconds"].get<double>() > kPlaytestMaxSeconds) {
+            error = std::format("\"seconds\" must be a number above 0 and at most {}", kPlaytestMaxSeconds);
+            return {};
+        }
+        seconds = args["seconds"].get<double>();
+    }
+    out.insert(out.end(), {"--max-seconds", std::format("{}", seconds)});
+    if (args.contains("seed")) {
+        if (!args["seed"].is_number_integer()) {
+            error = "\"seed\" must be an integer";
+            return {};
+        }
+        out.insert(out.end(), {"--seed", std::to_string(args["seed"].get<i64>())});
+    }
+    if (args.contains("scene")) {
+        if (!args["scene"].is_string() || args["scene"].get<std::string>().empty() || !shellSafe(args["scene"].get<std::string>())) {
+            error = "\"scene\" must be a scene asset path (\"Scenes/Main.scene\")";
+            return {};
+        }
+        out.insert(out.end(), {"--scene", args["scene"].get<std::string>()});
+    }
+    for (const char* key : {"watch", "hold", "click"}) {
+        if (!args.contains(key)) continue;
+        if (!args[key].is_array()) {
+            error = std::format("\"{}\" must be an array of strings", key);
+            return {};
+        }
+        for (const Json& v : args[key]) {
+            if (!v.is_string() || v.get<std::string>().empty()) {
+                error = std::format("\"{}\" must be an array of strings", key);
+                return {};
+            }
+            if (!shellSafe(v.get<std::string>())) {
+                error = std::format("{} \"{}\": these characters can't be passed to the player: \" % ! ^ $ ` \\ (use single "
+                                    "quotes in Lua)", key, v.get<std::string>());
+                return {};
+            }
+            out.insert(out.end(), {std::string("--") + key, v.get<std::string>()});
+        }
+    }
+    return out;
 }
 
 } // namespace ayana::editor::assist

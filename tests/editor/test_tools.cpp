@@ -3,6 +3,7 @@
 #include "assist/Proposal.h"
 #include "assist/Tools.h"
 
+#include <ayana/core/Log.h>
 #include <ayana/scene/Components.h>
 #include <doctest/doctest.h>
 
@@ -152,4 +153,38 @@ TEST_CASE("tools: wrong arguments are errors the agent can read") {
     assist::ToolContext empty;
     CHECK(assist::runReadTool(*assist::findTool("get_scene"), Json::object(), empty).error == "no scene is open");
     CHECK(assist::runReadTool(*assist::findTool("get_project"), Json::object(), empty).error == "no project is open");
+}
+
+TEST_CASE("tools: get_console, get_hot_reload, and the run tools' arguments") {
+    Project p;
+    log::info("tools test: a line to find {}", 42);
+    const assist::ToolResult console = p.run("get_console", {{"query", "a line to find 42"}});
+    REQUIRE(console.error.empty());
+    REQUIRE(console.value["entries"].size() == 1);
+    CHECK(console.value["entries"][0]["level"] == "info");
+    const u64 newest = console.value["newest"];
+    CHECK(p.run("get_console", {{"since", newest}, {"query", "a line to find"}}).value["entries"].empty());
+    CHECK(p.run("get_hot_reload").value["state"] == "none");
+    p.ctx.hotReload = {{"state", "failed"}, {"language", "Lua"}};
+    CHECK(p.run("get_hot_reload").value["state"] == "failed");
+
+    const assist::Tool& playtest = *assist::findTool("playtest");
+    CHECK(assist::findTool("play")->kind == assist::Tool::Kind::Run);
+    CHECK(assist::checkRunArguments(*assist::findTool("play"), Json::object()).empty());
+    CHECK_FALSE(assist::checkRunArguments(*assist::findTool("stop"), {{"now", true}}).empty());
+    std::string error;
+    const std::vector<std::string> args = assist::playtestArguments(
+        {{"seconds", 2}, {"seed", 3}, {"watch", {"Player.position", "=math.random(10)"}}, {"hold", {"d@0.2-1.5"}}}, error);
+    CHECK(error.empty());
+    CHECK(args == std::vector<std::string>{"--max-seconds", "2", "--seed", "3", "--watch", "Player.position", "--watch",
+                                           "=math.random(10)", "--hold", "d@0.2-1.5"});
+    CHECK(assist::playtestArguments(Json::object(), error) == std::vector<std::string>{"--max-seconds", "5"});
+    // Strings go through a shell: anything it would read is refused.
+    for (const char* bad : {"=print(\"x\")", "%PATH%", "$(rm)", "`id`", "a\\b", "x!y", "a^b"}) {
+        assist::playtestArguments({{"watch", {bad}}}, error);
+        CHECK_MESSAGE(!error.empty(), bad);
+    }
+    CHECK_FALSE(assist::checkRunArguments(playtest, {{"seconds", 61}}).empty());
+    CHECK_FALSE(assist::checkRunArguments(playtest, {{"seconds", 0}}).empty());
+    CHECK_FALSE(assist::checkRunArguments(playtest, {{"fps", 30}}).empty());
 }

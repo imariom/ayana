@@ -144,3 +144,16 @@ TEST_CASE("mcp: a proposal's reply comes later, with the request's id") {
     CHECK(c.sent.back()["id"] == 9);
     CHECK(c.sent.back()["result"]["structuredContent"]["status"] == "accepted");
 }
+
+TEST_CASE("mcp: a picture goes with the answer as base64 PNG content") {
+    Connection c;
+    c.request(1, "initialize", {{"protocolVersion", "2025-11-25"}});
+    c.request(2, "tools/call", {{"name", "propose"}, {"arguments", {{"operations", Json::array()}}}});
+    REQUIRE(c.host.pending);
+    c.host.pending({{{"path", "shot.png"}}, "", std::string("abcd")}); // "abcd": one full group and a padded one
+    const Json& content = c.sent.back()["result"]["content"];
+    REQUIRE(content.size() == 2);
+    CHECK(content[1]["type"] == "image");
+    CHECK(content[1]["mimeType"] == "image/png");
+    CHECK(content[1]["data"] == "YWJjZA==");
+}

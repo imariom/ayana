@@ -9,16 +9,22 @@
 #include "Widgets.h"
 
 #include <ayana/core/Log.h>
+#include <ayana/scripting/NativeModule.h>
+
+#include <SDL3/SDL.h>
 
 #include "../panels/AssistPanel.h"
 #include "assist/Socket.h"
 
+#include <chrono>
 #include <format>
 #include <fstream>
+#include <iterator>
 
 namespace ayana::editor {
 
 namespace fs = std::filesystem;
+using assist::Json;
 
 fs::path EditorApp::agentSettingsFile() const { return m_project ? m_project->root / "Library" / "ai.ayana" : fs::path{}; }
 
@@ -47,10 +53,30 @@ void EditorApp::startAgents() {
             t.assets = m_assets.isOpen() ? &m_assets : nullptr;
             t.selection = m_ctx.selectedEntities();
             if (m_project) t.manifest = m_project->root / "Library" / "ayana-manifest.json";
+            t.playing = m_ctx.playing;
+            if (m_hasReloadStatus) {
+                const ScriptReloadEvent& r = m_reloadStatus;
+                Json j = {{"language", r.language},
+                          {"state", r.state == ScriptReloadEvent::State::Compiling  ? "compiling"
+                                    : r.state == ScriptReloadEvent::State::Reloaded ? "reloaded"
+                                                                                    : "failed"},
+                          {"files", r.files},
+                          {"milliseconds", r.milliseconds},
+                          {"objects", r.instances},
+                          {"secondsAgo", static_cast<int>(ImGui::GetTime() - m_reloadStatusTime)}};
+                Json errors = Json::array();
+                for (const Diagnostic& d : r.diagnostics)
+                    errors.push_back({{"file", d.file}, {"line", d.line}, {"column", d.column}, {"code", d.code}, {"message", d.message}});
+                if (!errors.empty()) j["errors"] = std::move(errors);
+                t.hotReload = std::move(j);
+            }
             return t;
         },
         [this](const assist::Proposal& p) { return assist::check(p, m_scene, &m_prefabs); },
         [this](const assist::Proposal& p) { return assist::describe(p, m_scene); },
+        [this](const assist::Tool& tool, const Json& args, std::function<void(assist::ToolResult)> reply) {
+            runAgentTool(tool, args, std::move(reply));
+        },
     });
     m_agentHost->setAllowed(m_agentSettings.allowed);
     m_mcp = std::make_unique<assist::McpServer>(*m_agentHost, versionString());
@@ -64,6 +90,10 @@ void EditorApp::startAgents() {
 
 void EditorApp::stopAgents(const std::string& why) {
     if (m_agentHost) m_agentHost->cancelAll(why); // replies go out before the connections close
+    for (AgentShot& s : m_agentShots) s.reply({{}, why + "."});
+    m_agentShots.clear();
+    for (AgentPlaytest& p : m_agentPlaytests) p.reply({{}, why + "; the playtest's report was dropped."});
+    m_agentPlaytests.clear(); // waits for running players (at most their --max-seconds)
     if (m_mcp) m_mcp->poll();
     m_mcp.reset(); // stops: closes connections, removes mcp.json
     m_agentHost.reset();
@@ -87,6 +117,7 @@ void EditorApp::updateAgents() {
         return;
     }
     m_mcp->poll();
+    pollAgentRuns();
     // The cards waiting (D-165). A new one brings Assist forward.
     if (m_assistPanel) {
         std::vector<AssistPanel::AgentCard> cards;
@@ -255,6 +286,135 @@ void EditorApp::drawAgentSettings() {
     }
 }
 
+// --- Run tools (step 7, D-168): play, stop, screenshot, playtest -----------------------------------------------------
+
+namespace {
+
+std::string readFile(const fs::path& p) {
+    std::ifstream in(p, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), {});
+}
+
+// ayana-player, next to the editor.
+fs::path playerExecutable() {
+    const char* base = SDL_GetBasePath();
+    const fs::path dir = base ? fs::path(base) : fs::current_path();
+#if defined(_WIN32)
+    return dir / "ayana-player.exe";
+#else
+    return dir / "ayana-player";
+#endif
+}
+
+} // namespace
+
+void EditorApp::runAgentTool(const assist::Tool& tool, const Json& args, std::function<void(assist::ToolResult)> reply) {
+    if (!m_project) return reply({{}, "No project is open."});
+    if (tool.name == "play") {
+        if (!m_ctx.playing) play();
+        return reply({{{"playing", m_ctx.playing},
+                       {"message", "Playing. Use get_console for the game's output and screenshot to see it; stop ends Play."}},
+                      {}});
+    }
+    if (tool.name == "stop") {
+        const bool was = m_ctx.playing;
+        if (was) stop();
+        return reply({{{"playing", m_ctx.playing}, {"message", was ? "Stopped." : "It wasn't playing."}}, {}});
+    }
+    if (tool.name == "screenshot") {
+        static int n = 0;
+        const fs::path dir = m_project->root / "Library" / "Screenshots";
+        std::error_code ec;
+        fs::create_directories(dir, ec);
+        const fs::path file = dir / std::format("agent-{}.png", ++n);
+        fs::remove(file, ec);
+        m_agentShots.push_back({file, std::move(reply), m_timer.frameIndex(), false});
+        return;
+    }
+    if (tool.name == "playtest") {
+        std::string error;
+        std::vector<std::string> options = assist::playtestArguments(args, error);
+        if (!error.empty()) return reply({{}, error});
+        const fs::path player = playerExecutable();
+        std::error_code ec;
+        if (!fs::exists(player, ec)) return reply({{}, "ayana-player wasn't found next to the editor (" + player.string() + ")."});
+        if (!args.contains("scene")) {
+            const std::string scene = !sceneAssetPath().empty() ? sceneAssetPath() : m_project->startScene;
+            if (scene.empty()) return reply({{}, "The open scene was never saved and the project has no start scene: save it first."});
+            options.insert(options.end(), {"--scene", scene});
+        }
+        static int n = 0;
+        const fs::path dir = m_project->root / "Library" / "Playtests";
+        fs::create_directories(dir, ec);
+        const fs::path report = dir / std::format("agent-{}.json", ++n);
+        fs::remove(report, ec);
+        // Every string was checked by playtestArguments (plain inside double quotes), and the paths are the project's.
+        std::string command = "\"" + player.string() + "\" --headless --project \"" + m_project->root.string() +
+                              "\" --report-file \"" + report.string() + "\"";
+        for (const std::string& o : options) command += " \"" + o + "\"";
+        const bool unsaved = m_commands.dirty() && !args.contains("scene");
+        log::info("Ayana MCP: playtest {}", command);
+        AgentPlaytest p;
+        p.report = report;
+        p.reply = std::move(reply);
+        p.unsaved = unsaved;
+        p.run = std::async(std::launch::async, [command] {
+            std::string output;
+            const int code = scripting::runProcess(command, output);
+            return std::pair{code, std::move(output)};
+        });
+        m_agentPlaytests.push_back(std::move(p));
+        return;
+    }
+    reply({{}, "Unknown run tool " + tool.name});
+}
+
+// Answers screenshots once their file is written, and playtests once the player is done.
+void EditorApp::pollAgentRuns() {
+    for (auto it = m_agentShots.begin(); it != m_agentShots.end();) {
+        std::error_code ec;
+        if (!it->requested && m_shotNow.empty() && m_shotWrite.empty()) { // one picture at a time (checks use it too)
+            m_shotNow = it->file.string();
+            it->requested = true;
+            it->frame = m_timer.frameIndex();
+        }
+        if (it->requested && m_shotNow.empty() && m_shotWrite.empty() && fs::exists(it->file, ec)) {
+            std::string png = readFile(it->file);
+            it->reply({{{"path", it->file.generic_string()}, {"bytes", png.size()}}, {}, std::move(png)});
+            it = m_agentShots.erase(it);
+        } else if (m_timer.frameIndex() > it->frame + 300) {
+            it->reply({{}, "The screenshot wasn't written (is the window minimized?)."});
+            it = m_agentShots.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    for (auto it = m_agentPlaytests.begin(); it != m_agentPlaytests.end();) {
+        if (it->run.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+            ++it;
+            continue;
+        }
+        auto [code, output] = it->run.get();
+        Json result = {{"exitCode", code}};
+        const Json report = Json::parse(readFile(it->report), nullptr, false);
+        if (!report.is_discarded()) result["report"] = report;
+        // The log's last lines: what went wrong when there's no report, and the errors' text when there is.
+        std::vector<std::string> lines;
+        for (usize start = 0; start < output.size();) {
+            const usize end = std::min(output.find('\n', start), output.size());
+            if (end > start) lines.push_back(output.substr(start, end - start));
+            start = end + 1;
+        }
+        if (lines.size() > 40) lines.erase(lines.begin(), lines.end() - 40);
+        result["log"] = lines;
+        if (it->unsaved) result["note"] = "The open scene has unsaved changes; the playtest used the saved file.";
+        if (report.is_discarded()) it->reply({{}, "The playtest didn't produce a report (exit code " + std::to_string(code) + "):\n" + output.substr(output.size() > 4000 ? output.size() - 4000 : 0)});
+        else it->reply({std::move(result), {}});
+        log::info("Ayana MCP: playtest finished (exit code {})", code);
+        it = m_agentPlaytests.erase(it);
+    }
+}
+
 // --debug-mcp (on a project copy; with --screenshot, a card in Assist): AI turned on in Project Settings, an agent that
 // connects over the real socket with the token, the allow prompt, a Proposal's card, Accept as one named undo step, the
 // agent's answer, undo, a rejected card that changes nothing, and AI turned off again (mcp.json gone, the connection
@@ -402,6 +562,52 @@ void EditorApp::debugMcp(u64 frame) {
         }
         check(!(*r)["result"].value("structuredContent", assist::Json::object()).value("accepted", true),
               "mcp: the agent hears it was rejected");
+        // The run tools (step 7): the console, a screenshot, Play / Stop, a headless playtest.
+        const auto call = [&](int id, const char* name, const Json& arguments) {
+            send({{"jsonrpc", "2.0"}, {"id", id}, {"method", "tools/call"}, {"params", {{"name", name}, {"arguments", arguments}}}});
+        };
+        log::info("mcp check: a line for get_console");
+        call(10, "get_console", {{"query", "a line for get_console"}});
+        call(11, "screenshot", Json::object());
+        call(12, "play", Json::object());
+        call(14, "playtest", {{"seconds", 1}, {"watch", {"=1 + 2"}}});
+        call(15, "playtest", {{"watch", {"$(boom)"}}});
+        stage = 10;
+        at = frame;
+        return;
+    }
+    if (stage == 10) {
+        const auto content = [&](int id) { return reply(id) ? (*reply(id))["result"] : Json(); };
+        if (!reply(10) || !reply(11) || !reply(12) || !reply(14) || !reply(15)) {
+            if (reply(12) && m_ctx.playing && !reply(13)) { // Stop once Play has answered
+                send({{"jsonrpc", "2.0"}, {"id", 13}, {"method", "tools/call"}, {"params", {{"name", "stop"}, {"arguments", Json::object()}}}});
+                replies.push_back({{"id", 13}, {"sent", true}});
+            }
+            waited("the run tools answer (get_console, screenshot, play, playtest)");
+            return;
+        }
+        const Json console = content(10).value("structuredContent", Json::object());
+        check(console.contains("entries") && console["entries"].size() == 1, "mcp: get_console finds a logged line: " + console.dump().substr(0, 200));
+        const Json shot = content(11);
+        bool image = false;
+        for (const Json& c : shot.value("content", Json::array()))
+            image |= c.value("type", "") == "image" && c.value("mimeType", "") == "image/png" && c.value("data", "").size() > 1000;
+        check(image, "mcp: screenshot returns a PNG image");
+        check(content(12)["structuredContent"].value("playing", false), "mcp: play starts Play mode");
+        const Json test = content(14);
+        check(!test.value("isError", true) && test["structuredContent"]["report"].value("format", "") == "ayana-playtest",
+              "mcp: playtest runs ayana-player headless and returns its report: " + test.dump().substr(0, 300));
+        check(content(15).value("isError", false), "mcp: playtest refuses characters a shell would read");
+        stage = 11;
+        at = frame;
+        return;
+    }
+    if (stage == 11) {
+        if (m_ctx.playing) {
+            waited("stop ends Play mode");
+            return;
+        }
+        check(true, "mcp: stop ends Play mode");
         setAgentsEnabled(false);
         check(!m_mcp && !fs::exists(endpoint), "mcp: turning AI off stops the server and removes mcp.json");
         stage = 7;

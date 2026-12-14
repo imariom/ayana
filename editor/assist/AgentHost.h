@@ -45,6 +45,9 @@ public:
         std::function<ToolContext()> context;
         std::function<std::string(const Proposal&)> check;
         std::function<std::vector<std::string>(const Proposal&)> describe;
+        // Carries out a Run tool (play, stop, playtest, screenshot) with checked arguments; answers once, now or later.
+        // Null: run tools aren't available (the tests).
+        std::function<void(const Tool&, const Json&, std::function<void(ToolResult)>)> run;
     };
     explicit AgentHost(Env env) : m_env(std::move(env)) {}
     ~AgentHost() override;

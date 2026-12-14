@@ -351,6 +351,23 @@ private:
     std::vector<assist::McpServer::ConnectionInfo> connectedAgents() const; // allowed agents connected now
     void debugMcp(u64 frame);                      // --debug-mcp (Agents.cpp)
     u64 m_lastAgentCard = 0;                       // the newest card shown: a newer one brings Assist forward
+    // Run tools (D-168): play, stop, screenshot and playtest, carried out on the main thread; the slow ones answer later.
+    void runAgentTool(const assist::Tool& tool, const assist::Json& args, std::function<void(assist::ToolResult)> reply);
+    void pollAgentRuns();
+    struct AgentShot {
+        std::filesystem::path file;
+        std::function<void(assist::ToolResult)> reply;
+        u64 frame = 0;
+        bool requested = false;
+    };
+    std::vector<AgentShot> m_agentShots;
+    struct AgentPlaytest {
+        std::filesystem::path report;
+        std::function<void(assist::ToolResult)> reply;
+        bool unsaved = false;
+        std::future<std::pair<int, std::string>> run;
+    };
+    std::vector<AgentPlaytest> m_agentPlaytests;
     assist::AgentSettings m_agentSettings;
     std::unique_ptr<assist::AgentHost> m_agentHost;
     std::unique_ptr<assist::McpServer> m_mcp; // after m_agentHost: destroyed first

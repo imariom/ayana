@@ -25,11 +25,14 @@ struct ToolContext {
     const assets::AssetDatabase* assets = nullptr;
     std::vector<scene::EntityId> selection; // the primary last
     std::filesystem::path manifest;         // <project>/Library/ayana-manifest.json
+    bool playing = false;                   // Play mode is on
+    Json hotReload;                         // the last script reload (get_hot_reload); null: none yet
 };
 
 struct ToolResult {
     Json value;        // the answer (structuredContent)
     std::string error; // non-empty: the call failed, with a message the agent can act on
+    std::string imagePng; // a picture to send with the answer (screenshot), as PNG bytes
 };
 
 struct Tool {
@@ -47,5 +50,15 @@ const Tool* findTool(std::string_view name);
 
 // Runs a Read tool. Arguments are checked here: unknown or wrong ones are an error result, not an exception.
 ToolResult runReadTool(const Tool& tool, const Json& arguments, const ToolContext& ctx);
+
+// Checks a Run tool's arguments ("" when they're right). The editor carries the tool out.
+std::string checkRunArguments(const Tool& tool, const Json& arguments);
+
+// playtest's options as ayana-player arguments (after --headless --project ...): --max-seconds, --seed, --scene,
+// --watch, --hold, --click. They go through a shell, so every string is limited to characters that are plain inside
+// double quotes on every OS (no ", %, !, ^, $, `, \ or control characters); `error` says which one isn't.
+std::vector<std::string> playtestArguments(const Json& arguments, std::string& error);
+inline constexpr double kPlaytestDefaultSeconds = 5.0;
+inline constexpr double kPlaytestMaxSeconds = 60.0;
 
 } // namespace ayana::editor::assist

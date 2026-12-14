@@ -79,7 +79,15 @@ void AgentHost::run(const Tool& tool, const Json& arguments, const McpClient& cl
     switch (tool.kind) {
     case Tool::Kind::Read: reply(runReadTool(tool, arguments, m_env.context())); return;
     case Tool::Kind::Run:
-        reply({{}, std::format("'{}' isn't available in this version of the editor yet.", tool.name)});
+        if (!m_env.run) {
+            reply({{}, std::format("'{}' isn't available here.", tool.name)});
+            return;
+        }
+        if (std::string error = checkRunArguments(tool, arguments); !error.empty()) {
+            reply({{}, error});
+            return;
+        }
+        m_env.run(tool, arguments, std::move(reply));
         return;
     case Tool::Kind::Propose: break;
     }

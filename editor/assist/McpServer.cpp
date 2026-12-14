@@ -3,6 +3,8 @@
 #include <ayana/core/Log.h>
 
 #include <algorithm>
+#include <chrono>
+#include <condition_variable>
 #include <fstream>
 #include <random>
 
@@ -12,7 +14,8 @@ namespace ayana::editor::assist {
 
 namespace {
 
-constexpr usize kMaxLine = 16u << 20; // a message longer than 16 MiB closes the connection
+constexpr usize kMaxLine = 16u << 20;   // a message longer than 16 MiB closes the connection
+constexpr usize kMaxOutbox = 64u << 20; // an agent this far behind on reading is disconnected
 
 std::string randomToken() {
     std::random_device rd;
@@ -35,21 +38,66 @@ bool sameToken(const std::string& a, const std::string& b) {
 struct McpServer::Connection {
     u64 id = 0;
     net::Socket socket = net::kNoSocket;
-    std::mutex writeMutex;
     std::atomic<bool> open{true};
-    std::thread reader;
+    std::thread reader, writer;
     McpSession session;
+    // Replies wait here for the writer thread: the main thread never blocks on an agent that reads slowly.
+    std::mutex outMutex;
+    std::condition_variable outChanged;
+    std::deque<std::string> outbox;
+    usize outBytes = 0; // queued or being sent
+    bool stopWriting = false;
     Connection(u64 i, net::Socket s, McpHost& host, const std::string& version)
         : id(i), socket(s), session(host, version) {}
 
     void write(const Json& message) {
         if (!open) return;
-        std::lock_guard lock(writeMutex);
-        if (!net::sendAll(socket, message.dump() + "\n")) open = false;
+        std::string line = message.dump() + "\n";
+        std::lock_guard lock(outMutex);
+        if (outBytes + line.size() > kMaxOutbox) {
+            log::warn("Ayana MCP: {} stopped reading its replies; disconnected", session.client().display());
+            open = false;
+            net::shutdown(socket);
+            return;
+        }
+        outBytes += line.size();
+        outbox.push_back(std::move(line));
+        outChanged.notify_all();
     }
-    void close() {
+    void writeLoop() {
+        std::unique_lock lock(outMutex);
+        for (;;) {
+            outChanged.wait(lock, [this] { return !outbox.empty() || stopWriting; });
+            if (outbox.empty()) return; // asked to stop, and everything is sent
+            std::string line = std::move(outbox.front());
+            outbox.pop_front();
+            lock.unlock();
+            const bool sent = net::sendAll(socket, line);
+            lock.lock();
+            outBytes -= line.size();
+            if (!sent) {
+                open = false;
+                outbox.clear();
+                outBytes = 0;
+            }
+            outChanged.notify_all();
+            if (!sent) return;
+        }
+    }
+    // Ends the connection. What's queued is sent first, for up to `flush` if the other end reads slowly.
+    void close(std::chrono::milliseconds flush = std::chrono::milliseconds(0)) {
         open = false;
-        net::shutdown(socket);
+        {
+            std::unique_lock lock(outMutex);
+            stopWriting = true;
+            outChanged.notify_all();
+            if (flush.count() > 0) outChanged.wait_for(lock, flush, [this] { return outBytes == 0; });
+        }
+        net::shutdown(socket); // wakes a blocked send
+    }
+    void join() {
+        if (reader.joinable()) reader.join();
+        if (writer.joinable()) writer.join();
     }
 };
 
@@ -103,8 +151,8 @@ void McpServer::stop() {
         m_queue.clear();
     }
     for (const auto& c : connections) {
-        c->close();
-        if (c->reader.joinable()) c->reader.join();
+        c->close(std::chrono::milliseconds(500)); // last answers ("the project was closed") go out first
+        c->join();
         net::close(c->socket);
     }
     std::error_code ec;
@@ -126,6 +174,7 @@ void McpServer::acceptLoop() {
         auto c = std::make_shared<Connection>(m_nextId++, s, m_host, m_serverVersion);
         m_connections.push_back(c);
         c->reader = std::thread([this, c] { readLoop(c); });
+        c->writer = std::thread([c] { c->writeLoop(); });
     }
 }
 
@@ -190,7 +239,7 @@ void McpServer::poll() {
     }
     for (const auto& c : closed) {
         c->close();
-        if (c->reader.joinable()) c->reader.join();
+        c->join();
         net::close(c->socket);
         log::info("Ayana MCP: {} disconnected", c->session.client().display());
     }

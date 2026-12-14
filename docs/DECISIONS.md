@@ -3446,3 +3446,19 @@ MCP is JSON-RPC, and the project had no JSON parser (the manifest is written by 
   banner takes its place during Play.
 * The server answers whatever is still waiting (prompt, cards) before it stops: closing the project, turning AI off
   or quitting.
+
+## D-168 Agents' run tools act without a card (2026-12-15, M3-B0 step 7)
+
+* **`play`, `stop`, `screenshot` and `playtest` act at once** for an allowed agent, with no card: they change no
+  project file and nothing in the undo history (Play mode's edits are discarded on Stop, as for the user). Every call
+  is still logged. D-044 is about changes to the project, and those stay Proposals.
+* **`playtest` runs `ayana-player --headless`** (D-055) as a separate process on the saved files, for at most 60
+  simulated seconds, and answers with its JSON report and the log's last lines. With unsaved changes in the open
+  scene the answer says the playtest didn't see them; the agent doesn't save for the user.
+* Its options go to the player through the shell, so every string is limited to characters that are plain inside
+  double quotes in sh and cmd (no `" % ! ^ $ \` \\` or control characters); Lua strings use single quotes.
+* **`screenshot`** is the editor window as the user sees it, sent as MCP image content (and kept in
+  `Library/Screenshots`). **`get_console`** and **`get_hot_reload`** are read tools; `get_console` leaves out the
+  "Ayana MCP:" lines about the agents' own calls.
+* Replies go out on a writer thread per connection, so the editor never waits on an agent that reads slowly; one
+  that falls 64 MiB behind is disconnected.
