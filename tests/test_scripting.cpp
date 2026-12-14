@@ -379,6 +379,46 @@ TEST_CASE("game time: scale, pause, frames and quit (D-175)") {
     CHECK(restarts == 0);
 }
 
+TEST_CASE("timers and events in Lua: errors, the Console, nesting, a failing handler (D-176)") {
+    Files fs;
+    fs.files["a.lua"] = "count = 0\n"
+                        "events.on('count', function(v) count += v end)\n"
+                        "events.on('loop', function() events.emit('loop') end)\n"
+                        "events.on('bad', function() error('bad handler') end)\n";
+    fs.files["b.lua"] = "events.on('count', function(v) game.state.b = (game.state.b or 0) + v end)";
+    Scene s;
+    scripted(s, "A", "a.lua");
+    const EntityId b = scripted(s, "B", "b.lua");
+    PhysicsSystem2D physics;
+    physics.start(s);
+    scripting::ScriptSystem lua;
+    lua.init(s, &physics, nullptr, fs.loader());
+    lua.startScripts();
+    const auto run = [&](const char* code) { return lua.execute(code); };
+
+    CHECK(run("events.emit('count', 2)").text == "2");
+    CHECK(run("game.state.b").text == "2");
+    CHECK_FALSE(run("events.emit('count', {})").ok); // tables don't cross languages
+    CHECK_FALSE(run("timer.every(0, function() end)").ok);
+    CHECK_FALSE(run("timer.after(-1, function() end)").ok);
+    CHECK_FALSE(run("timer.after(1)").ok);
+    CHECK_FALSE(run("events.on('', function() end)").ok);
+
+    // An event handled by emitting itself stops at a depth limit, as an error in the handler.
+    run("events.emit('loop')");
+    CHECK(lua.execute("events.emit('count', 1)").text == "1"); // A is paused by the error; B still counts
+
+    // The Console's own timers and handlers (owner 0) live until the game stops.
+    run("fired = 0 timer.after(0.05, function() fired += 1 end)");
+    lua.runFrame(0.1f, physics);
+    CHECK(run("fired").text == "1");
+
+    // A destroyed script's handlers go with it.
+    s.destroy(b);
+    lua.runFrame(0.1f, physics);
+    CHECK(run("events.emit('count', 1)").text == "0");
+}
+
 TEST_CASE("scripts read and write any reflected component (D-035)") {
     Scene s;
     const EntityId a = s.create("A");

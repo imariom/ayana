@@ -3,7 +3,7 @@
 > **Status:** planned (D-169 to D-174), 2026-12-14. The owner asked what scripting lacks next to Unity, Unreal and
 > Godot, and to plan it with every part in **Lua, C# and C++**. It runs next, then M3-B1 (Ayana Assist): the owner
 > agreed (D-169). Done: step 1 (this plan), step 2 (the parity harness: `api_parity` and one `gameplay_<case>`
-> test per folder in `tests/gameplay/`) and step 3 (game time, pause and quit, D-175).
+> test per folder in `tests/gameplay/`) step 3 (game time, pause and quit, D-175) and step 4 (timers and events, D-176).
 
 ## Why
 
@@ -107,7 +107,8 @@ in `tests/gameplay/`, SCRIPTING.md in three languages, a clean build, the full `
    motion; physics, particles and animation follow it), `game.frame()`, `game.time()`, `game.pause()` / `resume()` /
    `paused()`, `game.quit()`. *Done:* in the `game` library, not `time` (D-175); parity case `tests/gameplay/time`.
 4. **Callbacks, timers and events:** the token protocol (D-170), `timer.after(s, fn)`, `timer.every(s, fn)`,
-   cancel; `events.emit(name, value)` / `events.on(name, fn)` / `off`, across languages.
+   cancel; `events.emit(name, value)` / `events.on(name, fn)` / `off`, across languages. *Done* (D-176): events are
+   delivered at once; C#'s class is `Timers`; parity case `tests/gameplay/callbacks`.
 5. **Waiting:** Lua `run(fn)` with `wait(s)`, `wait_until(fn)`, `wait_frames(n)`; C# `async` methods with
    `await Wait.Seconds(s)` on the game loop (deterministic, main thread, cancelled with the script); C++ timers and
    callbacks (C++20 coroutines are listed for later).

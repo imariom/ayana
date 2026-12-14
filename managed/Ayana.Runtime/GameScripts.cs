@@ -366,6 +366,38 @@ public static unsafe class GameScripts
         Switch(inst, false);
         if (inst.WasEnabled && !inst.Failed) Invoke(inst, static s => s.OnDestroy());
         s_instances.Remove(handle);
+        Callbacks.ForgetOwner(handle); // its timers and event handlers go with it (the engine forgets them too)
+    }
+
+    /// <summary>A timer or event handler a script registered (Timers, Events; M3-G step 4), by the engine's id,
+    /// with the event's value. `last`: the engine forgets it after this call. 1: it ran; 2: skipped (the script is
+    /// paused); 0: the script doesn't have it (the code was reloaded since), so the engine drops it.</summary>
+    [UnmanagedCallersOnly(EntryPoint = "ayana_invoke")]
+    public static int InvokeCallback(ulong handle, long id, int kind, double number, float x, float y, float z,
+                                     ulong entity, byte* text, int textLength, int last)
+    {
+        try
+        {
+            if (!s_instances.TryGetValue(handle, out Instance? inst)) return 0;
+            Delegate? fn = Callbacks.Find(id, handle);
+            if (fn == null) return 0;
+            if (last != 0) Callbacks.Forget(id);
+            if (inst.Failed) return 2; // paused until the scripts are rebuilt: skipped
+            string? str = kind == (int)Value.Kind.String
+                ? Encoding.UTF8.GetString(text, Math.Max(0, textLength)) : null;
+            Value value = Value.From(kind, number, new Vector3(x, y, z), entity, str);
+            Invoke(inst, static (_, call) =>
+            {
+                if (call.Fn is Action<Value> withValue) withValue(call.Value);
+                else if (call.Fn is Action plain) plain();
+            }, (Fn: fn, Value: value));
+            return 1;
+        }
+        catch (Exception ex)
+        {
+            Host.Report(ex);
+            return 1;
+        }
     }
 
     /// <summary>Every script goes (Stop).</summary>
@@ -379,6 +411,7 @@ public static unsafe class GameScripts
     static void DestroyAllScripts()
     {
         s_instances.Clear();
+        Callbacks.Clear();
         s_gameThread?.Close(); // whatever was still waiting belongs to the game that's ending
         s_gameThread = null;
     }
@@ -413,6 +446,8 @@ public static unsafe class GameScripts
         s_methods.Clear(); // the types are new
         // What Entity.GetScript and friends hand out (Ayana.Engine/Scripts.cs).
         ScriptObjects.Find = static handle => s_instances.TryGetValue(handle, out Instance? inst) ? inst.Script : null;
+        // Whose timers and event handlers new ones are (Ayana.Engine/Callbacks.cs).
+        Callbacks.CurrentScript = static () => (s_gameThread?.Owner as Instance)?.Handle ?? 0;
         s_classes.Clear();
         foreach (Type t in s_game!.GetTypes())
             if (t.IsClass && !t.IsAbstract && typeof(Behaviour).IsAssignableFrom(t))
@@ -437,6 +472,7 @@ public static unsafe class GameScripts
             foreach (Instance inst in s_instances.Values) saved.Add((inst, Capture(inst.Script)));
             // 3. Switch.
             s_instances.Clear();
+            Callbacks.Clear(); // delegates into the old code: the engine drops their timers and handlers
             s_gameThread?.Close(); // old code mustn't continue
             s_gameThread = null;
             Unload();

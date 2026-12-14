@@ -47,6 +47,17 @@ namespace ayana::scripting::api {
 
 using scene::EntityId;
 
+// A value an event carries between scripts of any language (M3-G step 4, D-170): nil, a bool, a number, a string,
+// a vector or an entity. The C ABI passes it as its parts (events_emit, the behaviour protocol's ayana_invoke).
+struct CallbackValue {
+    enum class Kind : i32 { Nil = 0, Bool = 1, Number = 2, String = 3, Vector = 4, Entity = 5 };
+    Kind kind = Kind::Nil;
+    double number = 0.0; // Number; Bool: 1 or 0
+    math::vec3 vector{};
+    EntityId entity = scene::kNoEntity;
+    std::string text;
+};
+
 // The parts of a running game the API can't reach through the scene alone (the script runtime implements it).
 class Host {
 public:
@@ -61,6 +72,13 @@ public:
     virtual u64 scriptHandle(EntityId e, scene::ScriptLanguage language, i32 index) = 0;
     virtual u64 addScript(EntityId e, scene::ScriptLanguage language, std::string_view source) = 0;
     virtual bool removeScript(EntityId e, u64 handle) = 0;
+    // Timers and events (M3-G step 4, D-170, D-176). `script` owns the callback (0: the Lua Console). C# and C++
+    // keep the function under the id this returns; Lua passes its registry reference as `token`. Ids are never 0.
+    virtual i64 startTimer(u64 script, double seconds, bool repeat, i64 token) = 0;
+    virtual bool cancelTimer(i64 timer) = 0;
+    virtual i64 subscribe(u64 script, std::string_view name, i64 token) = 0;
+    virtual bool unsubscribe(i64 handler) = 0;
+    virtual i32 emit(std::string_view name, const CallbackValue& value) = 0;
 };
 
 // What the API functions act on. ScriptSystem owns one per VM.
@@ -364,6 +382,35 @@ void game_resume(Context& ctx);
 /// True while the game is paused (game.pause()).
 AYANA_FUNCTION(Group = game, Name = paused)
 bool game_paused(Context& ctx);
+
+// --- timer and events (M3-G step 4, D-170, D-176) ------------------------------------------------------------
+// Internal: in the C ABI only. The engine keeps the timers and handlers and calls back the script that owns one
+// (ScriptSystem::Backend::invokeCallback); each language keeps the function under a token of its own and offers
+// its own shape on top: Lua timer.after(s, fn) (ScriptSystem.cpp), C# Timer.After(s, () => ...)
+// (Ayana.Engine/Callbacks.cs), C++ timer::after(s, [] { ... }) (Module.h).
+
+/// Starts a timer for `script`, called after `seconds` of game time, then (`repeat`) every `seconds`. The timer's
+/// id. `token`: Lua's function reference; 0 from C# and C++, which keep the function under the id.
+AYANA_FUNCTION(Group = timer, Name = start, Internal)
+i64 timer_start(Context& ctx, i64 script, double seconds, bool repeat, i64 token);
+
+/// Stops a timer. True if it was still waiting.
+AYANA_FUNCTION(Group = timer, Name = cancel, Internal)
+bool timer_cancel(Context& ctx, i64 timer);
+
+/// Calls back `script` whenever `name` is emitted. The handler's id. `token`: as timer_start's.
+AYANA_FUNCTION(Group = events, Name = on, Internal)
+i64 events_on(Context& ctx, i64 script, std::string_view name, i64 token);
+
+/// Stops a handler. True if it was still on.
+AYANA_FUNCTION(Group = events, Name = off, Internal)
+bool events_off(Context& ctx, i64 handler);
+
+/// Calls every handler of `name` now, in the order they were added, with a value (`kind`: CallbackValue::Kind;
+/// the part it names is used). How many handlers ran.
+AYANA_FUNCTION(Group = events, Name = emit, Internal)
+i32 events_emit(Context& ctx, std::string_view name, i32 kind, double number, math::vec3 vector, EntityId entity,
+                std::string_view text);
 
 // --- ui (polish 3.21, docs/UI.md) --------------------------------------------------------------------------
 // Game UI elements by name. C# has the same as the UI class (managed/Ayana.Engine/UI.cs).

@@ -1,0 +1,7 @@
+{
+  "about": "Timers and events (M3-G step 4, D-176): after, every, cancel; on, off, emit with every kind of value; handlers in two scripts, a nested emit, a destroyed script's handlers going with it, and timers on game time (stopped while paused).",
+  "seconds": 2,
+  "watch": ["=game.frame()"],
+  "expect": {"exit": "quit"},
+  "script": "Driver"
+}

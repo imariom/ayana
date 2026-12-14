@@ -68,6 +68,29 @@ CS_HANDWRITTEN = {
 }
 
 
+# Written by hand in managed/Ayana.Engine/Callbacks.cs on the Internal timer_* and events_* functions (M3-G step 4,
+# D-176): (class, about, [(signature, returns, description)]).
+CS_CALLBACK_CLASSES = [
+    ("Timers", "Timers on game time: they slow with `Game.SetTimeScale` and stop while paused. A timer belongs to the "
+               "script that starts it and ends with it. `Timers`, not `Timer`: game projects import System.Threading, "
+               "which has a Timer of its own.",
+     [("After(double seconds, Action fn)", "TimerHandle",
+       "Calls `fn` once, `seconds` of game time from now (0: at the start of the next frame)."),
+      ("Every(double seconds, Action fn)", "TimerHandle",
+       "Calls `fn` every `seconds` of game time, at most once a frame, until cancelled."),
+      ("Cancel(TimerHandle timer)", "bool", "Stops a timer (or `timer.Cancel()`). True if it was still waiting.")]),
+    ("Events", "Events by name, between scripts of every language. A `Value` is nothing, a bool, a number, a string, "
+               "a `Vector3` or an `Entity` (`value.Type`, `IsNil`, `AsBool`, `AsNumber`, `AsString`, `AsVector`, "
+               "`AsEntity`). A handler belongs to the script that adds it and ends with it.",
+     [("On(string name, Action<Value> fn)", "EventSubscription",
+       "Calls `fn(value)` whenever `name` is emitted, until `Off`. Also `On(name, Action fn)`."),
+      ("Off(EventSubscription handler)", "bool", "Stops a handler (or `handler.Off()`). True if it was still on."),
+      ("Emit(string name, Value value = default)", "int",
+       "Calls every handler of `name` now, in the order they were added; returns how many ran. `value` converts "
+       "from bool, double, float, int, string, Vector3 and Entity.")]),
+]
+
+
 def cs_class(g: str) -> str:
     if g in CS_HANDWRITTEN:
         return CS_HANDWRITTEN[g][0]
@@ -88,9 +111,10 @@ def generate(model: Model, behaviour_source: str) -> str:
          "* [Behaviour](#behaviour) and the [attributes](#attributes)",
          "* [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), "
          "[components](#entity-components)"]
-    groups = [g for g in model.groups() if g != "Entity"]
+    groups = [g for g in model.groups() if g != "Entity" and model.wrapped(g)]
     libs = [(cs_class(g), g) for g in groups]
-    L.append("* Static classes: " + ", ".join(f"[{c}](#{c.lower()})" for c, _ in libs))
+    L.append("* Static classes: " + ", ".join(f"[{c}](#{c.lower()})" for c, _ in libs) + ", "
+             + ", ".join(f"[{c}](#{c.lower()})" for c, _, _ in CS_CALLBACK_CLASSES))
     L.append("* [Components](#components): " + ", ".join(f"[{t['name']}](#{t['name'].lower()})" for t in model.components()))
     if model.structs_used():
         L.append("* [Structs and enums](#structs-and-enums)")
@@ -148,10 +172,17 @@ def generate(model: Model, behaviour_source: str) -> str:
         if g in CS_HANDWRITTEN:
             L += [CS_HANDWRITTEN[g][2], ""]
         L += ["| Method | Returns | Description |", "|---|---|---|"]
-        for f in model.library(g):
+        for f in model.wrapped(g):
             sig = ", ".join(cs_param(model, p) for p in f["params"])
             name = renames.get(model.script_name(f), pascal(model.script_name(f)))
             L.append(f"| `{name}({sig})` | `{cs_ret(model, f)}` | {one_line(f['doc'])} |")
+        L.append("")
+
+    # Timer and Events: hand-written on the Internal timer_* / events_* functions.
+    for cls_name, about, rows in CS_CALLBACK_CLASSES:
+        L += [f"## {cls_name}", "", f"`public static class {cls_name}`", "", about, "",
+              "| Method | Returns | Description |", "|---|---|---|"]
+        L += [f"| `{sig}` | `{ret}` | {doc} |" for sig, ret, doc in rows]
         L.append("")
 
     # Components

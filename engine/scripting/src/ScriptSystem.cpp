@@ -20,6 +20,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <format>
+#include <initializer_list>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -252,6 +253,22 @@ struct ScriptSystem::Impl final : api::Host {
         inst.threadRef = lua_ref(L, -1);
         lua_pop(L, 1);
         luaL_sandboxthread(inst.thread); // own globals, falling back to the read-only engine globals
+        // Which script the thread (and the coroutines it makes, which share its globals) belongs to: timers and
+        // event handlers it starts are its own. A light userdata key no script can spell.
+        lua_pushlightuserdata(inst.thread, &kScriptKey);
+        lua_pushnumber(inst.thread, static_cast<double>(inst.handle));
+        lua_rawset(inst.thread, LUA_GLOBALSINDEX);
+    }
+
+    static inline char kScriptKey = 0;
+
+    // The script running `T`'s code; 0 for the Console.
+    static u64 scriptOf(lua_State* T) {
+        lua_pushlightuserdata(T, &kScriptKey);
+        lua_rawget(T, LUA_GLOBALSINDEX);
+        const u64 handle = lua_isnumber(T, -1) ? static_cast<u64>(lua_tonumber(T, -1)) : 0;
+        lua_pop(T, 1);
+        return handle;
     }
 
     // Frees what a script that ran out of memory held. Only between calls: its thread must not be running.
@@ -354,6 +371,7 @@ struct ScriptSystem::Impl final : api::Host {
     void drop(Instance& inst) {
         if (inst.gone) return;
         inst.gone = true;
+        dropCallbacks(inst.handle);
         releaseInstance(inst);
         if (const auto it = byEntity.find(inst.entity.bits()); it != byEntity.end()) {
             std::erase(it->second, &inst);
@@ -659,6 +677,226 @@ struct ScriptSystem::Impl final : api::Host {
                 return true;
             }
         return false;
+    }
+
+    // --- Timers and events (M3-G step 4, D-170, D-176) --------------------------------------
+    // The engine keeps them; the owner's language keeps the function: Lua under `token` (a registry reference,
+    // released here), C# and C++ under the id (they forget it themselves: on cancel / off, after a one-shot timer's
+    // last call, and when the script goes). Dead entries are swept between calls, never while a loop holds one.
+
+    struct TimerEntry {
+        i64 id = 0;
+        u64 owner = 0; // a script's handle; 0: the Lua Console
+        i64 token = 0;
+        double due = 0.0;      // game time
+        double interval = 0.0; // 0: once
+        bool lua = false;
+        bool dead = false;
+    };
+    struct HandlerEntry {
+        i64 id = 0;
+        u64 owner = 0;
+        std::string name;
+        i64 token = 0;
+        bool lua = false;
+        bool dead = false;
+    };
+    std::vector<TimerEntry> timers;     // in start order
+    std::vector<HandlerEntry> handlers; // in the order they were added
+    i64 nextCallbackId = 1;
+    int emitDepth = 0;
+    static constexpr int kMaxEmitDepth = 32;
+    static constexpr double kTimeSlack = 1e-9; // game time is a sum of frame steps
+
+    Instance* byHandle(u64 handle) const {
+        for (const std::unique_ptr<Instance>& i : instances)
+            if (i->handle == handle && !i->gone) return i.get();
+        return nullptr;
+    }
+
+    // The owner of a new callback: a running script, or 0 (Lua's Console). False (and an error) otherwise.
+    bool ownerOk(u64 script, std::string_view what, bool& lua) {
+        lua = true;
+        if (script == 0) return true;
+        const Instance* inst = byHandle(script);
+        if (!inst || inst->leaving || inst->removed) {
+            ctx.fail(std::format("{}: only a running script can do this", what));
+            return false;
+        }
+        lua = inst->isLua();
+        return true;
+    }
+
+    void releaseToken(bool lua, i64 token) {
+        if (lua && L && token > 0) lua_unref(L, static_cast<int>(token));
+    }
+
+    i64 startTimer(u64 script, double seconds, bool repeat, i64 token) override {
+        bool lua = false;
+        if (!ownerOk(script, repeat ? "timer.every" : "timer.after", lua)) return 0;
+        const i64 id = nextCallbackId++;
+        timers.push_back({id, script, token, ctx.gameTime + seconds, repeat ? seconds : 0.0, lua, false});
+        return id;
+    }
+
+    bool cancelTimer(i64 id) override {
+        for (TimerEntry& t : timers)
+            if (t.id == id && !t.dead) {
+                t.dead = true;
+                releaseToken(t.lua, t.token);
+                return true;
+            }
+        return false;
+    }
+
+    i64 subscribe(u64 script, std::string_view name, i64 token) override {
+        bool lua = false;
+        if (!ownerOk(script, "events.on", lua)) return 0;
+        const i64 id = nextCallbackId++;
+        handlers.push_back({id, script, std::string(name), token, lua, false});
+        return id;
+    }
+
+    bool unsubscribe(i64 id) override {
+        for (HandlerEntry& h : handlers)
+            if (h.id == id && !h.dead) {
+                h.dead = true;
+                releaseToken(h.lua, h.token);
+                return true;
+            }
+        return false;
+    }
+
+    // The script is gone: so are its timers and handlers (its language forgets its own).
+    void dropCallbacks(u64 owner) {
+        for (TimerEntry& t : timers)
+            if (t.owner == owner && !t.dead) {
+                t.dead = true;
+                releaseToken(t.lua, t.token);
+            }
+        for (HandlerEntry& h : handlers)
+            if (h.owner == owner && !h.dead) {
+                h.dead = true;
+                releaseToken(h.lua, h.token);
+            }
+    }
+
+    // A backend's code was replaced (C++ hot reload): its functions are gone with the old build.
+    void dropCallbacks(const Backend* backend) {
+        usize n = 0;
+        for (const std::unique_ptr<Instance>& inst : instances) {
+            if (inst->backend != backend) continue;
+            for (const TimerEntry& t : timers) n += t.owner == inst->handle && !t.dead;
+            for (const HandlerEntry& h : handlers) n += h.owner == inst->handle && !h.dead;
+            dropCallbacks(inst->handle);
+        }
+        if (n > 0) log::warn("{} timer(s) and event handler(s) were dropped by the reload: start them again", n);
+    }
+
+    void pushValue(lua_State* T, const api::CallbackValue& v) {
+        using K = api::CallbackValue::Kind;
+        switch (v.kind) {
+        case K::Nil: lua_pushnil(T); break;
+        case K::Bool: lua_pushboolean(T, v.number != 0.0); break;
+        case K::Number: lua_pushnumber(T, v.number); break;
+        case K::String: lua_pushlstring(T, v.text.data(), v.text.size()); break;
+        case K::Vector: lua_pushvector(T, v.vector.x, v.vector.y, v.vector.z); break;
+        case K::Entity: pushEntity(T, v.entity); break;
+        }
+    }
+
+    // Calls a callback back. Unknown: its owner can't take it any more (gone, or its code was reloaded); Skipped:
+    // the owner is paused after an error (the callback is kept).
+    using CallbackResult = Backend::CallbackResult;
+    CallbackResult invoke(u64 owner, i64 id, i64 token, bool lua, const api::CallbackValue& value, bool last) {
+        Instance* inst = owner ? byHandle(owner) : nullptr;
+        if (owner && (!inst || inst->leaving)) return CallbackResult::Unknown;
+        if (!lua) {
+            const CallbackResult r =
+                inst->created ? inst->backend->invokeCallback(owner, id, value, last) : CallbackResult::Unknown;
+            if (r == CallbackResult::Unknown)
+                log::warn("A timer or event handler of a script on '{}' was dropped: its code was reloaded",
+                          scene->exists(inst->entity) ? scene->name(inst->entity) : std::string("a destroyed object"));
+            return r;
+        }
+        lua_State* T = inst ? inst->thread : (console ? console : L);
+        if (inst && (!inst->loaded || inst->failed || !T)) return CallbackResult::Skipped;
+        {
+            const LuaHeap::Unlimited unlimited(heap);
+            lua_getref(T, static_cast<int>(token));
+            if (!lua_isfunction(T, -1)) {
+                lua_pop(T, 1);
+                return CallbackResult::Unknown;
+            }
+            pushValue(T, value);
+        }
+        if (!protectedCall(T, 1, 0) && inst) pause(*inst);
+        return CallbackResult::Ran;
+    }
+
+    void sweepCallbacks() {
+        if (emitDepth > 0) return;
+        std::erase_if(timers, [](const TimerEntry& t) { return t.dead; });
+        std::erase_if(handlers, [](const HandlerEntry& h) { return h.dead; });
+    }
+
+    TimerEntry* findTimer(i64 id) {
+        for (TimerEntry& t : timers)
+            if (t.id == id) return &t;
+        return nullptr;
+    }
+
+    // At the start of the update, before on_update: the timers due by now, earliest first (then in start order).
+    // A repeating timer fires at most once a frame; one that fell behind skips to a whole interval from now.
+    void runTimers() {
+        sweepCallbacks();
+        const double now = ctx.gameTime + kTimeSlack;
+        std::vector<std::pair<double, i64>> due;
+        for (const TimerEntry& t : timers)
+            if (!t.dead && t.due <= now) due.emplace_back(t.due, t.id);
+        std::sort(due.begin(), due.end());
+        for (const auto& [when, id] : due) {
+            TimerEntry* t = findTimer(id);
+            if (!t || t->dead) continue; // cancelled by an earlier one
+            const bool last = t->interval <= 0.0;
+            if (last) t->dead = true; // first: cancelling it from inside its call does nothing
+            else {
+                t->due += t->interval;
+                if (t->due <= now) t->due = ctx.gameTime + t->interval;
+            }
+            const TimerEntry fire = *t; // the list may grow during the call
+            const CallbackResult r = invoke(fire.owner, fire.id, fire.token, fire.lua, api::CallbackValue{}, last);
+            if (last) releaseToken(fire.lua, fire.token);
+            else if (r == CallbackResult::Unknown) cancelTimer(fire.id);
+        }
+        flushDestroyed();
+        sweepCallbacks();
+    }
+
+    i32 emit(std::string_view name, const api::CallbackValue& value) override {
+        if (emitDepth >= kMaxEmitDepth) {
+            ctx.fail(std::format("events.emit('{}'): {} events inside one another. Is a handler emitting the event it "
+                                 "handles?",
+                                 name, kMaxEmitDepth));
+            return 0;
+        }
+        std::vector<HandlerEntry> calls; // the handlers on now; ones added during the calls wait for the next emit
+        for (const HandlerEntry& h : handlers)
+            if (!h.dead && h.name == name) calls.push_back(h);
+        i32 ran = 0;
+        {
+            const Nested nested(emitDepth);
+            for (const HandlerEntry& h : calls) {
+                const auto still = std::find_if(handlers.begin(), handlers.end(),
+                                                [&](const HandlerEntry& x) { return x.id == h.id && !x.dead; });
+                if (still == handlers.end()) continue; // turned off by an earlier handler
+                const CallbackResult r = invoke(h.owner, h.id, h.token, h.lua, value, false);
+                if (r == CallbackResult::Ran) ++ran;
+                else if (r == CallbackResult::Unknown) unsubscribe(h.id);
+            }
+        }
+        sweepCallbacks();
+        return ran;
     }
 
     // --- Audio sources ---------------------------------------------------------------
@@ -1160,6 +1398,97 @@ int entityRemoveScript(lua_State* L) {
     return 1;
 }
 
+// --- timer and events (M3-G step 4, D-176): Lua's shape over the Internal timer_* / events_* functions --------
+
+int timerStart(lua_State* L, bool repeat) {
+    Impl* m = Impl::from(L);
+    const double seconds = luaL_checknumber(L, 1);
+    luaL_checktype(L, 2, LUA_TFUNCTION);
+    const int ref = lua_ref(L, 2);
+    const i64 id = api::timer_start(m->ctx, static_cast<i64>(Impl::scriptOf(L)), seconds, repeat, ref);
+    if (id == 0) {
+        lua_unref(L, ref);
+        lua::raise(L);
+    }
+    lua_pushnumber(L, static_cast<double>(id));
+    return 1;
+}
+
+int timerAfter(lua_State* L) { return timerStart(L, false); }
+int timerEvery(lua_State* L) { return timerStart(L, true); }
+
+int timerCancel(lua_State* L) {
+    lua_pushboolean(L, api::timer_cancel(Impl::from(L)->ctx, static_cast<i64>(luaL_checknumber(L, 1))));
+    return 1;
+}
+
+int eventsOn(lua_State* L) {
+    Impl* m = Impl::from(L);
+    const char* name = luaL_checkstring(L, 1);
+    luaL_checktype(L, 2, LUA_TFUNCTION);
+    const int ref = lua_ref(L, 2);
+    const i64 id = api::events_on(m->ctx, static_cast<i64>(Impl::scriptOf(L)), name, ref);
+    if (id == 0) {
+        lua_unref(L, ref);
+        lua::raise(L);
+    }
+    lua_pushnumber(L, static_cast<double>(id));
+    return 1;
+}
+
+int eventsOff(lua_State* L) {
+    lua_pushboolean(L, api::events_off(Impl::from(L)->ctx, static_cast<i64>(luaL_checknumber(L, 1))));
+    return 1;
+}
+
+int eventsEmit(lua_State* L) {
+    Impl* m = Impl::from(L);
+    size_t length = 0;
+    const char* name = luaL_checklstring(L, 1, &length);
+    using K = api::CallbackValue::Kind;
+    K kind = K::Nil;
+    double number = 0.0;
+    math::vec3 vector{};
+    EntityId entity = kNoEntity;
+    std::string_view text;
+    switch (lua_type(L, 2)) {
+    case LUA_TNONE:
+    case LUA_TNIL: break;
+    case LUA_TBOOLEAN:
+        kind = K::Bool;
+        number = lua_toboolean(L, 2) ? 1.0 : 0.0;
+        break;
+    case LUA_TNUMBER:
+        kind = K::Number;
+        number = lua_tonumber(L, 2);
+        break;
+    case LUA_TSTRING: {
+        kind = K::String;
+        size_t n = 0;
+        const char* str = lua_tolstring(L, 2, &n);
+        text = std::string_view(str, n);
+        break;
+    }
+    case LUA_TVECTOR:
+        kind = K::Vector;
+        vector = Impl::checkVec(L, 2);
+        break;
+    case LUA_TUSERDATA:
+        kind = K::Entity;
+        entity = Impl::checkEntityId(L, 2);
+        break;
+    default:
+        luaL_error(L, "events.emit: a value is nil, a boolean, a number, a string, a vector or an entity (got a %s; "
+                      "send a table's parts, or a string)",
+                   luaL_typename(L, 2));
+    }
+    const i32 ran = api::events_emit(m->ctx, std::string_view(name, length), static_cast<i32>(kind), number, vector,
+                                     entity, text);
+    lua::raise(L);
+    lua_pushnumber(L, ran);
+    return 1;
+}
+
 int entityIndex(lua_State* L) {
     Impl* m = Impl::from(L);
     const EntityId e = Impl::checkEntity(L, 1);
@@ -1323,6 +1652,18 @@ void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, co
     lua_newtable(L);
     lua_setfield(L, -2, "state");
     lua_pop(L, 1);
+    // timer and events (M3-G step 4, D-176): written here, on the Internal timer_* / events_* functions.
+    const auto library = [L](const char* name, std::initializer_list<luaL_Reg> fns) {
+        lua_createtable(L, 0, static_cast<int>(fns.size()));
+        for (const luaL_Reg& r : fns) {
+            lua_pushcfunction(L, r.func, r.name);
+            lua_setfield(L, -2, r.name);
+        }
+        lua_setreadonly(L, -1, true);
+        lua_setglobal(L, name);
+    };
+    library("timer", {{"after", timerAfter}, {"every", timerEvery}, {"cancel", timerCancel}});
+    library("events", {{"on", eventsOn}, {"off", eventsOff}, {"emit", eventsEmit}});
     for (const char* const* lib = lua::kLibraries; *lib; ++lib) {
         lua_getglobal(L, *lib);
         lua_setreadonly(L, -1, true);
@@ -1409,6 +1750,7 @@ void ScriptSystem::update(float dt) {
     sync();
     for (Backend* b : std::vector<Backend*>(m->backends)) b->beginUpdate();
     m->deliverUiEvents();
+    m->runTimers(); // M3-G step 4: due timers, before on_update
     m->run(m->existing(), Backend::Phase::Update, dt);
     m->flushDestroyed();
     lua_gc(m->L, LUA_GCSTEP, 0);
@@ -1758,6 +2100,7 @@ void ScriptSystem::removeBackend(Backend* backend) {
 
 void ScriptSystem::replaceBackend(Backend* from, Backend* to) {
     if (!m) return;
+    m->dropCallbacks(from); // the old build's functions go with it (D-176)
     std::replace(m->backends.begin(), m->backends.end(), from, to);
     for (const std::unique_ptr<Instance>& inst : m->instances)
         if (inst->backend == from) inst->backend = to;

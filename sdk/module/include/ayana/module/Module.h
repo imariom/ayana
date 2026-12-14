@@ -20,7 +20,7 @@
 // Other members start from their initializers; statics start over (it's new code).
 //
 // The engine API is the generated one (Api.g.h: Entity, components, scene::, input::, physics::, game::, audio::,
-// engine::). A module links no engine library: it reaches the engine only through the C ABI table handed to it
+// engine::), plus timer:: and events:: below (M3-G step 4). A module links no engine library: it reaches the engine only through the C ABI table handed to it
 // when it loads. An engine error inside a callback (a missing component, a destroyed object), or any C++
 // exception, pauses that script and is reported in the Console.
 
@@ -36,6 +36,7 @@
 #include <string_view>
 #include <type_traits>
 #include <typeinfo>
+#include <unordered_map>
 #include <vector>
 
 #if defined(_WIN32)
@@ -210,6 +211,153 @@ inline bool Entity::remove_script(const Behaviour* script) const {
     detail::check();
     return removed;
 }
+
+// --- Timers and events (M3-G step 4, D-170, D-176) ---------------------------------------------------------------
+// The engine keeps the timers and handlers; the functions live here, under the id the engine gave them, and the
+// engine calls the owning script back through ayana_invoke (ModuleMain.cpp). Lua has timer.* and events.*, C#
+// Timers and Events.
+//
+//     timer::after(2.0, [] { engine::print("two seconds of game time later"); });
+//     events::on("coin", [this](const Value& v) { score += static_cast<int>(v.as_number()); });
+//     events::emit("coin", 10);
+
+// A value an event carries, between scripts of every language: nothing, a bool, a number, a string, a vector or
+// an entity.
+class Value {
+public:
+    enum class Kind : int { Nil = 0, Bool = 1, Number = 2, String = 3, Vector = 4, Entity = 5 };
+    Value() = default;
+    Value(bool b) : m_kind(Kind::Bool), m_number(b ? 1.0 : 0.0) {}
+    Value(double d) : m_kind(Kind::Number), m_number(d) {}
+    Value(float f) : m_kind(Kind::Number), m_number(f) {}
+    Value(int i) : m_kind(Kind::Number), m_number(i) {}
+    Value(const char* s) : m_kind(Kind::String), m_text(s ? s : "") {}
+    Value(std::string s) : m_kind(Kind::String), m_text(std::move(s)) {}
+    Value(std::string_view s) : m_kind(Kind::String), m_text(s) {}
+    Value(Vec3 v) : m_kind(Kind::Vector), m_vector(v) {}
+    Value(Entity e) : m_kind(Kind::Entity), m_entity(e.bits) {}
+
+    Kind kind() const { return m_kind; }
+    bool is_nil() const { return m_kind == Kind::Nil; }
+    bool as_bool() const { return m_kind == Kind::Bool && m_number != 0.0; }      // false otherwise
+    double as_number() const { return m_kind == Kind::Number ? m_number : 0.0; }  // 0 otherwise
+    const std::string& as_string() const { return m_text; }                       // "" otherwise
+    Vec3 as_vector() const { return m_kind == Kind::Vector ? m_vector : Vec3{}; } // zero otherwise
+    std::optional<Entity> as_entity() const {
+        return m_kind == Kind::Entity ? std::optional<Entity>(Entity{m_entity}) : std::nullopt;
+    }
+
+    // The parts, as the C ABI passes them.
+    double number() const { return m_number; }
+    std::uint64_t entityBits() const { return m_entity; }
+    static Value fromParts(int kind, double number, Vec3 vector, std::uint64_t entity, std::string text) {
+        Value v;
+        v.m_kind = static_cast<Kind>(kind);
+        v.m_number = number;
+        v.m_vector = vector;
+        v.m_entity = entity;
+        v.m_text = std::move(text);
+        return v;
+    }
+
+private:
+    Kind m_kind = Kind::Nil;
+    double m_number = 0.0;
+    Vec3 m_vector{};
+    std::uint64_t m_entity = AYANA_NULL_ENTITY;
+    std::string m_text;
+};
+
+namespace detail {
+// The script whose code is running (set by ModuleMain.cpp around every call into a script); 0 outside one.
+inline std::uint64_t currentScript = 0;
+struct Callback {
+    std::uint64_t owner = 0;
+    std::function<void(const Value&)> fn;
+};
+// By the engine's id.
+inline std::unordered_map<std::int64_t, Callback>& callbacks() {
+    static std::unordered_map<std::int64_t, Callback> map;
+    return map;
+}
+inline std::uint64_t owner(const char* what) {
+    if (!currentScript) throw ScriptError(std::string(what) + ": only a script can do this (from its callbacks, or code they call)");
+    return currentScript;
+}
+} // namespace detail
+
+namespace timer {
+// A timer from after() or every().
+struct Handle {
+    std::int64_t id = 0;
+    bool cancel() const; // stops it; true if it was still waiting
+};
+
+inline Handle start(double seconds, bool repeat, std::function<void()> fn, const char* what) {
+    if (!fn) throw ScriptError(std::string(what) + ": no function");
+    const std::uint64_t owner = detail::owner(what);
+    const std::int64_t id = detail::api->timer_start(detail::ctx, static_cast<std::int64_t>(owner), seconds, repeat, 0);
+    detail::check();
+    if (id) detail::callbacks()[id] = {owner, [f = std::move(fn)](const Value&) { f(); }};
+    return {id};
+}
+// Calls `fn` once, `seconds` of game time from now (0: at the start of the next frame). Game time slows with
+// game::set_time_scale and stops while paused. The timer belongs to this script and ends with it.
+inline Handle after(double seconds, std::function<void()> fn) { return start(seconds, false, std::move(fn), "timer::after"); }
+// Calls `fn` every `seconds` of game time, at most once a frame, until cancelled.
+inline Handle every(double seconds, std::function<void()> fn) { return start(seconds, true, std::move(fn), "timer::every"); }
+// Stops a timer. True if it was still waiting.
+inline bool cancel(Handle timer) {
+    if (!timer.id) return false;
+    detail::callbacks().erase(timer.id);
+    const bool r = detail::api->timer_cancel(detail::ctx, timer.id);
+    detail::check();
+    return r;
+}
+inline bool Handle::cancel() const { return timer::cancel(*this); }
+} // namespace timer
+
+namespace events {
+// An event handler from on().
+struct Subscription {
+    std::int64_t id = 0;
+    bool off() const; // stops it; true if it was still on
+};
+
+// Calls `fn(value)` whenever `name` is emitted (by a script of any language), until off(). The handler belongs to
+// this script and ends with it.
+inline Subscription on(std::string_view name, std::function<void(const Value&)> fn) {
+    if (!fn) throw ScriptError("events::on: no function");
+    const std::uint64_t owner = detail::owner("events::on");
+    const std::int64_t id = detail::api->events_on(detail::ctx, static_cast<std::int64_t>(owner),
+                                                   AyanaString{name.data(), name.size()}, 0);
+    detail::check();
+    if (id) detail::callbacks()[id] = {owner, std::move(fn)};
+    return {id};
+}
+inline Subscription on(std::string_view name, std::function<void()> fn) {
+    if (!fn) throw ScriptError("events::on: no function");
+    return on(name, std::function<void(const Value&)>([f = std::move(fn)](const Value&) { f(); }));
+}
+// Stops a handler. True if it was still on.
+inline bool off(Subscription handler) {
+    if (!handler.id) return false;
+    detail::callbacks().erase(handler.id);
+    const bool r = detail::api->events_off(detail::ctx, handler.id);
+    detail::check();
+    return r;
+}
+inline bool Subscription::off() const { return events::off(*this); }
+// Calls every handler of `name` now, in the order they were added, in every language. How many ran.
+inline int emit(std::string_view name, const Value& value = {}) {
+    const std::string& text = value.as_string();
+    const int ran = detail::api->events_emit(detail::ctx, AyanaString{name.data(), name.size()},
+                                             static_cast<std::int32_t>(value.kind()), value.number(), value.as_vector(),
+                                             value.entityBits(), AyanaString{text.data(), text.size()});
+    detail::check();
+    return ran;
+}
+} // namespace events
 
 } // namespace ayana::module
 

@@ -13,6 +13,9 @@
 //                                                      OnLateUpdate (3) on these, in this order
 //   ayana_begin_update()                               once a frame, before any OnUpdate (C#, optional)
 //   ayana_call(script, method, sender)                 a method by name (game UI events); 1 if it has it
+//   ayana_invoke(script, id, kind, number, x, y, z,    a timer or event handler the script registered (M3-G
+//                entity, text, length, last)           step 4, D-176) with its value: 1 ran, 2 skipped (paused),
+//                                                      0 unknown
 //   ayana_destroy(script)                              it goes (OnDisable, OnDestroy)
 //   ayana_physics_event(script, other, kind) / destroy_all / instance_count / free_text
 //   ayana_debugger_attached()                          1 while a managed debugger is attached (C#, optional)
@@ -113,6 +116,7 @@ public:
     void scriptPhysicsEvent(u64 handle, scene::EntityId other, PhysicsEvent kind) override;
     void beginUpdate() override;
     bool callMethod(u64 handle, std::string_view method, scene::EntityId sender) override;
+    CallbackResult invokeCallback(u64 handle, i64 id, const api::CallbackValue& value, bool last) override;
     void scriptsStarted(usize count) override;
 
 private:
@@ -142,6 +146,8 @@ private:
         void (*run)(const u64*, int, int, float) = nullptr;
         void (*beginUpdate)() = nullptr; // optional (C#)
         int (*call)(u64, const char*, u64) = nullptr; // optional (modules built before D-108)
+        // optional (built before M3-G step 4)
+        int (*invoke)(u64, i64, int, double, float, float, float, u64, const char*, int, int) = nullptr;
         void (*physicsEvent)(u64, u64, int) = nullptr;
         void (*destroy)(u64) = nullptr;
         void (*destroyAll)() = nullptr;

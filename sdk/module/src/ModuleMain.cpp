@@ -51,9 +51,19 @@ void report(const Instance& inst, const char* what) {
     }
 }
 
+// While a script's code runs, its timers and event handlers are its own (Module.h).
+struct Running {
+    std::uint64_t saved;
+    explicit Running(std::uint64_t handle) : saved(detail::currentScript) { detail::currentScript = handle; }
+    ~Running() { detail::currentScript = saved; }
+    Running(const Running&) = delete;
+    Running& operator=(const Running&) = delete;
+};
+
 template <typename F>
 void runAt(size_t index, F&& f) {
     Behaviour& script = *instances()[index].script; // stays put if the list grows
+    const Running running(instances()[index].handle);
     std::string what;
     try {
         f(script);
@@ -212,6 +222,28 @@ AYANA_MODULE_EXPORT void ayana_destroy(uint64_t handle) {
     if (instances()[static_cast<size_t>(i)].wasEnabled && !instances()[static_cast<size_t>(i)].failed)
         runAt(static_cast<size_t>(i), [](Behaviour& b) { b.onDestroy(); });
     if (i = indexOf(handle); i >= 0) instances().erase(instances().begin() + i);
+    std::erase_if(detail::callbacks(), [handle](const auto& entry) { return entry.second.owner == handle; });
+}
+
+// A timer or event handler a script registered (Module.h; M3-G step 4), by the engine's id. `last`: the engine
+// forgets it after this call. 1: it ran; 2: skipped (the script is paused); 0: the module doesn't have it (it was
+// rebuilt since), so the engine drops it.
+AYANA_MODULE_EXPORT int ayana_invoke(uint64_t handle, int64_t id, int kind, double number, float x, float y, float z,
+                                     uint64_t entity, const char* text, int textLength, int last) {
+    const auto it = detail::callbacks().find(id);
+    if (it == detail::callbacks().end() || it->second.owner != handle) return 0;
+    const int found = indexOf(handle);
+    if (found < 0) return 0;
+    std::function<void(const Value&)> fn = it->second.fn; // the call may add or remove callbacks
+    if (last) detail::callbacks().erase(it);
+    const size_t i = static_cast<size_t>(found);
+    if (instances()[i].failed) return 2; // paused until the module is rebuilt: skipped
+    const Value value = Value::fromParts(kind, number, Vec3{x, y, z}, entity,
+                                         kind == static_cast<int>(Value::Kind::String) && text
+                                             ? std::string(text, static_cast<size_t>(textLength > 0 ? textLength : 0))
+                                             : std::string());
+    runAt(i, [&](Behaviour&) { fn(value); });
+    return 1;
 }
 
 // A method registered with AYANA_METHOD, by name (game UI events, D-108). 1 if the script's class has it.
@@ -231,7 +263,10 @@ AYANA_MODULE_EXPORT int ayana_call(uint64_t handle, const char* method, uint64_t
     return 0;
 }
 
-AYANA_MODULE_EXPORT void ayana_destroy_all() { instances().clear(); }
+AYANA_MODULE_EXPORT void ayana_destroy_all() {
+    instances().clear();
+    detail::callbacks().clear();
+}
 
 AYANA_MODULE_EXPORT int ayana_instance_count() { return static_cast<int>(instances().size()); }
 

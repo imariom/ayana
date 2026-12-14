@@ -87,6 +87,15 @@ class Model:
     def library(self, group: str) -> List[dict]:
         return [f for f in self.functions if self.group(f) == group]
 
+    def wrapped(self, group: str) -> List[dict]:
+        """A library's functions that get a wrapper in every language: not Internal (C ABI only; each language's
+        own layer is built on them: timer, events, M3-G step 4)."""
+        return [f for f in self.library(group) if not f["attributes"].get("Internal")]
+
+    def library_groups(self) -> List[str]:
+        """Groups with wrapped functions, Entity and global left out."""
+        return [g for g in self.groups() if g not in ("Entity", "global") and self.wrapped(g)]
+
     def structs_used(self) -> List[dict]:
         """Reflected structs that appear in function signatures (RaycastHit)."""
         names: List[str] = []
@@ -485,7 +494,7 @@ def gen_lua(model: Model) -> str:
         L.append("}")
     L.append("")
     lua_fns = [f for f in model.functions if not f["attributes"].get("CustomLua") and not f["attributes"].get("Property")
-               and not f["attributes"].get("NoLua")]
+               and not f["attributes"].get("NoLua") and not f["attributes"].get("Internal")]
     for f in lua_fns:
         is_method = model.group(f) == "Entity"
         L.append(f"int {f['name']}(lua_State* L) {{")
@@ -531,9 +540,9 @@ def gen_lua(model: Model) -> str:
           "// for the caller to add to (game.state) and make read-only.",
           "void registerApi(lua_State* L) {"]
     for g in model.groups():
-        if g == "Entity":
+        if g == "Entity" or (g != "global" and g not in model.library_groups()):
             continue
-        fns = [f for f in model.library(g) if not f["attributes"].get("CustomLua") and not f["attributes"].get("NoLua")]
+        fns = [f for f in model.wrapped(g) if not f["attributes"].get("CustomLua") and not f["attributes"].get("NoLua")]
         if g == "global":
             for f in fns:
                 for n in [model.script_name(f)] + ([f["attributes"]["Alias"]] if f["attributes"].get("Alias") else []):
@@ -549,8 +558,7 @@ def gen_lua(model: Model) -> str:
     L.append("}")
     L.append("")
     L.append("// The library tables registerApi() creates.")
-    L.append("const char* const kLibraries[] = {" + ", ".join(f'"{g}"' for g in model.groups()
-                                                            if g not in ("Entity", "global")) + ", nullptr};")
+    L.append("const char* const kLibraries[] = {" + ", ".join(f'"{g}"' for g in model.library_groups()) + ", nullptr};")
     L += ["", "} // namespace ayana::scripting::lua", ""]
     return "\n".join(L)
 
@@ -600,6 +608,33 @@ def luau_doc(doc: str, indent: str = "") -> List[str]:
     return [f"{indent}--- {line}" for line in doc.splitlines()] if doc else []
 
 
+# Libraries written by hand in ScriptSystem.cpp on Internal functions (M3-G step 4, D-176).
+LUAU_HANDWRITTEN = [
+    "--- Timers on game time (they slow with game.set_time_scale and stop while paused). They belong to the script",
+    "--- that starts them and end with it.",
+    "declare timer: {",
+    "    --- Calls `fn` once, `seconds` of game time from now (0: at the start of the next frame). Returns the timer.",
+    "    after: (seconds: number, fn: () -> ()) -> number,",
+    "    --- Calls `fn` every `seconds` of game time, at most once a frame, until cancelled. Returns the timer.",
+    "    every: (seconds: number, fn: () -> ()) -> number,",
+    "    --- Stops a timer. True if it was still waiting.",
+    "    cancel: (timer: number) -> boolean,",
+    "}",
+    "",
+    "--- Events by name, between scripts of every language. A value is nil, a boolean, a number, a string, a vector",
+    "--- or an Entity (not a table).",
+    "declare events: {",
+    "    --- Calls `fn(value)` whenever `name` is emitted, until `off`. Returns the handler.",
+    "    on: (name: string, fn: (value: any) -> ()) -> number,",
+    "    --- Stops a handler. True if it was still on.",
+    "    off: (handler: number) -> boolean,",
+    "    --- Calls every handler of `name` now, in the order they were added. Returns how many ran.",
+    "    emit: (name: string, value: any?) -> number,",
+    "}",
+    "",
+]
+
+
 def gen_luau(model: Model) -> str:
     L = [f"-- {HEADER}", "-- Luau type definitions for Ayana scripts (D-054). Load with luau-analyze or the editor's checker.",
          "", "type Quad = {x: number, y: number, z: number, w: number}", ""]
@@ -637,11 +672,9 @@ def gen_luau(model: Model) -> str:
     for t in model.components():
         L.append(f"    {t['name']}: {t['name']}?")
     L += ["end", ""]
-    for g in model.groups():
-        if g in ("Entity", "global"):
-            continue
+    for g in model.library_groups():
         L.append(f"declare {g}: {{")
-        for f in model.library(g):
+        for f in model.wrapped(g):
             L += luau_doc(f["doc"], "    ")
             params = [luau_param(model, p) for p in f["params"]]
             L.append(f"    {model.script_name(f)}: ({', '.join(params)}) -> {luau_type(model, f['returns'])},")
@@ -660,6 +693,7 @@ def gen_luau(model: Model) -> str:
             params = ", ".join(luau_param(model, p) for p in f["params"])
         for n in [model.script_name(f)] + ([f["attributes"]["Alias"]] if f["attributes"].get("Alias") else []):
             L.append(f"declare function {n}({params}): {luau_type(model, f['returns'])}")
+    L += LUAU_HANDWRITTEN
     L += ["--- vec(x, y, z): a vector (missing parts are 0).",
           "declare function vec(x: number?, y: number?, z: number?): vector",
           "--- A script's tunable values; the Inspector shows them and objects override them (docs/SCRIPTING.md).",
@@ -944,7 +978,7 @@ def gen_csharp(model: Model) -> str:
         if g == "Entity":
             continue
         cls = "Engine" if g == "global" else pascal(g)
-        wrapped = [f for f in model.library(g) if not f["attributes"].get("NoCSharp")]  # C# has its own (UI.cs)
+        wrapped = [f for f in model.wrapped(g) if not f["attributes"].get("NoCSharp")]  # C# has its own (UI.cs)
         if not wrapped:
             continue
         L.append(f"public static unsafe partial class {cls} {{")
@@ -1136,11 +1170,11 @@ def gen_cpp_module(model: Model) -> str:
         L.append("}")
         L.append("")
     for g in model.groups():
-        if g == "Entity":
+        if g == "Entity" or not model.wrapped(g):
             continue
         ns = "engine" if g == "global" else g
         L.append(f"namespace {ns} {{")
-        for f in model.library(g):
+        for f in model.wrapped(g):
             for line in f["doc"].splitlines():
                 L.append(f"/// {line}")
             sig = ", ".join(f"{cpp_param_type(model, p['type'])} {p['name']}" + (f" = {p['default']}" if p["default"] else "")

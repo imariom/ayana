@@ -555,6 +555,61 @@ void game_pause(Context& ctx) { ctx.paused = true; }
 void game_resume(Context& ctx) { ctx.paused = false; }
 bool game_paused(Context& ctx) { return ctx.paused; }
 
+// --- timer and events --------------------------------------------------------------------------------------
+
+i64 timer_start(Context& ctx, i64 script, double seconds, bool repeat, i64 token) {
+    if (!std::isfinite(seconds) || seconds < 0.0 || (repeat && seconds == 0.0)) {
+        ctx.fail(repeat ? std::format("timer.every: the interval must be more than 0 seconds (got {})", seconds)
+                        : std::format("timer.after: the delay must be 0 seconds or more (got {})", seconds));
+        return 0;
+    }
+    if (!ctx.host) {
+        ctx.fail("timer: no game is running");
+        return 0;
+    }
+    return ctx.host->startTimer(static_cast<u64>(script), seconds, repeat, token);
+}
+
+bool timer_cancel(Context& ctx, i64 timer) { return ctx.host && ctx.host->cancelTimer(timer); }
+
+i64 events_on(Context& ctx, i64 script, std::string_view name, i64 token) {
+    if (name.empty()) {
+        ctx.fail("events.on: the event needs a name");
+        return 0;
+    }
+    if (!ctx.host) {
+        ctx.fail("events.on: no game is running");
+        return 0;
+    }
+    return ctx.host->subscribe(static_cast<u64>(script), name, token);
+}
+
+bool events_off(Context& ctx, i64 handler) { return ctx.host && ctx.host->unsubscribe(handler); }
+
+i32 events_emit(Context& ctx, std::string_view name, i32 kind, double number, math::vec3 vector, EntityId entity,
+                std::string_view text) {
+    if (name.empty()) {
+        ctx.fail("events.emit: the event needs a name");
+        return 0;
+    }
+    if (kind < 0 || kind > static_cast<i32>(CallbackValue::Kind::Entity)) {
+        ctx.fail(std::format("events.emit: unknown value kind {}", kind));
+        return 0;
+    }
+    if (!ctx.host) return 0;
+    CallbackValue v;
+    v.kind = static_cast<CallbackValue::Kind>(kind);
+    switch (v.kind) {
+    case CallbackValue::Kind::Bool: v.number = number != 0.0 ? 1.0 : 0.0; break;
+    case CallbackValue::Kind::Number: v.number = number; break;
+    case CallbackValue::Kind::String: v.text = std::string(text); break;
+    case CallbackValue::Kind::Vector: v.vector = vector; break;
+    case CallbackValue::Kind::Entity: v.entity = entity; break;
+    case CallbackValue::Kind::Nil: break;
+    }
+    return ctx.host->emit(name, v);
+}
+
 // --- audio -------------------------------------------------------------------------------------------------
 
 void audio_play(Context& ctx, std::string_view path, float volume, float pitch) {

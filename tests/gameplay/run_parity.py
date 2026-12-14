@@ -11,7 +11,7 @@ A case is a folder:
     project/          the project; its scenes may hold "{{script Name}}" lines, replaced by each language's entry
     lua/Name.lua      the same logic three times
     csharp/Name.cs
-    cpp/Name.cpp
+    cpp/Name.cpp      (and any .h they share)
 
 Each language gets a copy of the project with its script, is built (--build-scripts) and played headless with the
 same input. The runs must have no errors, the same "parity: ..." lines in the same order, the same watched values
@@ -70,9 +70,12 @@ def make_project(case: str, language: str, dest: str, script: str) -> None:
     _, path, ext = LANGUAGES[language]
     src_dir = os.path.join(case, language)
     for f in os.listdir(src_dir):
-        if not f.endswith(ext):
+        if language == "cpp" and f.endswith(".h"):  # a header the .cpp files share, next to them in Source/
+            target = os.path.join(dest, "Source", f)
+        elif not f.endswith(ext):
             continue
-        target = os.path.join(dest, path.format(name=os.path.splitext(f)[0]))
+        else:
+            target = os.path.join(dest, path.format(name=os.path.splitext(f)[0]))
         os.makedirs(os.path.dirname(target), exist_ok=True)
         shutil.copyfile(os.path.join(src_dir, f), target)
     if language == "cpp":

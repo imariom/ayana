@@ -3537,3 +3537,36 @@ describe. So game time joins the `game` library every language already has: `gam
 * `game.quit()` runs after the frame, like a restart, and wins over a restart asked for in the same frame. The
   player exits; in the editor, Play stops; a headless playtest ends with `"exit": "quit"` in its report.
 
+## D-176 Timers and events: what D-170 became (2026-12-14, M3-G step 4)
+
+D-170's token protocol, as built:
+
+* **The engine keeps timers and handlers; each language keeps the function.** Five `Internal` functions (a new
+  manifest attribute: in the C ABI only, no generated wrapper, docs or Luau entry) carry them: `timer_start`,
+  `timer_cancel`, `events_on`, `events_off`, `events_emit`. Each language builds its own shape on them: Lua in
+  ScriptSystem.cpp (`timer.after`, `events.on`, ...), C# in `Ayana.Engine/Callbacks.cs`, C++ in Module.h. The
+  parity check requires each language's layer to call every Internal function.
+* **Keys:** C# and C++ keep the function under the id the engine returns, which is unique for the whole run, so a
+  rebuilt module's new functions can never be mistaken for the old build's. Lua passes its registry reference as a
+  token, released by the engine. The engine calls back with `Backend::invokeCallback` (the protocol's
+  `ayana_invoke(script, id, kind, number, x, y, z, entity, text, length, last)`), which answers ran, skipped (the
+  script is paused after an error) or unknown (its code was reloaded: the engine drops it, with a warning).
+* **The owner** is the script whose code is running: Lua by a key in its thread's globals (coroutines share
+  them), C# by the runtime's current owner (also after an `await`), C++ by ModuleMain's current script. Outside a
+  script, C# and C++ refuse; Lua's Console owns its own (until Stop). A script's timers and handlers go when it is
+  destroyed or removed; a disabled script keeps them (like Unity's `Invoke`).
+* **Events are delivered at once**, not at the next update as D-170 planned: `emit` calls every handler of the
+  name, in the order they were added, before it returns how many ran. That is what a script expects ("coin
+  collected" updates the score in the same frame), works across languages on the one game thread, and needs no
+  queue of values. Handlers added during an emit wait for the next one; one removed during it isn't called. 32
+  emits inside one another is an error (a handler emitting the event it handles).
+* **Timers run on game time** at the start of the update, before `on_update`, earliest first and then in start
+  order. A repeating timer fires at most once a frame; one that fell behind skips ahead rather than firing in a
+  burst. A one-shot timer is forgotten before its call, so cancelling it from inside does nothing.
+* **C# names its class `Timers`**: game projects use ImplicitUsings, which import `System.Threading.Timer`, and a
+  class `Timer` would make every unqualified use ambiguous. Handles are `TimerHandle` and `EventSubscription`
+  (`System.EventHandler` is taken too).
+* A hot reload keeps no timers or handlers for C# and C++ (D-170 hoped to rebind C# delegates; their targets are
+  the old code's objects, so they're dropped with a warning instead). Lua's survive a file reload: they hold the
+  old functions, which still run.
+

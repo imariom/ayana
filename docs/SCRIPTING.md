@@ -449,6 +449,50 @@ end
 * Objects with an **Audio Source** component (clip, volume, pitch, loop, play on start) start playing
   when Play starts if "Play on Start" is set; destroying the object stops its sound.
 
+### Timers and events (M3-G, D-176)
+
+**Timers** call a function later, on game time: they slow with `game.set_time_scale` and stop while the game is
+paused. `timer.after(seconds, fn)` calls it once (0: at the start of the next frame); `timer.every(seconds, fn)`
+calls it every `seconds` until cancelled, at most once a frame. Both return the timer; `timer.cancel(t)` stops it.
+Due timers run at the start of the update, before `on_update`, earliest first.
+
+**Events** connect scripts that don't know each other, in any language: `events.on(name, fn)` adds a handler,
+`events.off(handler)` removes it, and `events.emit(name, value?)` calls every handler of that name **at once**, in
+the order they were added, and returns how many ran. The value is nil, a boolean, a number, a string, a vector or
+an entity. A table can't cross languages: send its parts, or a string (Lua's `json` comes with save data).
+
+A timer or handler belongs to the script that started it: it goes when that script is destroyed or removed. One
+whose script is paused after an error is skipped. A hot reload of C# or C++ code drops that language's timers and
+handlers (their functions were in the old code), with a warning; start them again in the new code.
+
+```lua
+-- coin.lua
+function on_trigger_enter(self, other)
+    events.emit("coin", 10)
+    self:destroy()
+end
+
+-- hud.lua
+local score = 0
+function on_start(self)
+    events.on("coin", function(points) score += points end)
+    timer.every(1, function() ui.set_text("Time", tostring(game.frame())) end)
+end
+```
+
+| Lua | C# | C++ |
+|---|---|---|
+| `timer.after(2, fn)` | `Timers.After(2, () => ...)` | `timer::after(2, [] { ... })` |
+| `local t = timer.every(0.5, fn)` | `TimerHandle t = Timers.Every(0.5, ...)` | `timer::Handle t = timer::every(0.5, ...)` |
+| `timer.cancel(t)` | `t.Cancel()` | `t.cancel()` |
+| `local h = events.on("coin", function(v) ... end)` | `var h = Events.On("coin", v => ...)` (`v` is a `Value`) | `auto h = events::on("coin", [](const Value& v) { ... })` |
+| `events.off(h)` | `h.Off()` | `h.off()` |
+| `events.emit("coin", 10)` | `Events.Emit("coin", 10)` | `events::emit("coin", 10)` |
+
+C#'s class is `Timers`, not `Timer`: game projects import `System.Threading`, which has a `Timer`. A C# or C++
+`Value` tells what it holds (`v.Type` / `v.kind()`) and gives it as `AsNumber`, `AsString`, `AsBool`, `AsVector`,
+`AsEntity` (C++: `as_number()`, ...).
+
 ## When something goes wrong (D-092, D-098)
 
 * **A script error** is reported once with its file and line, and that script pauses (Lua: until its file

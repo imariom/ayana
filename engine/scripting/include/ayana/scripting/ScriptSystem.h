@@ -25,6 +25,7 @@ namespace ayana::scripting {
 
 namespace api {
 struct Context;
+struct CallbackValue;
 }
 
 // Runs a scene's scripts (docs/SCRIPTING.md). It runs the Luau ones itself, and decides for every language which
@@ -57,6 +58,14 @@ public:
         virtual void scriptPhysicsEvent(u64 handle, scene::EntityId other, PhysicsEvent kind) = 0;
         // Calls a method by name with the element that sent it (game UI events, D-108). False if the script has none.
         virtual bool callMethod(u64 /*handle*/, std::string_view /*method*/, scene::EntityId /*sender*/) { return false; }
+        // A timer or event handler the script registered (M3-G step 4, D-176), by the id the engine gave it; `last`:
+        // the engine forgets it after this call (a one-shot timer). Unknown if the script has nothing under that id
+        // (the code was reloaded): the engine drops it. Skipped: the script is paused after an error.
+        enum class CallbackResult : int { Unknown = 0, Ran = 1, Skipped = 2 }; // the C protocol's values
+        virtual CallbackResult invokeCallback(u64 /*handle*/, i64 /*id*/, const api::CallbackValue& /*value*/,
+                                              bool /*last*/) {
+            return CallbackResult::Unknown;
+        }
         virtual void beginUpdate() {}    // once a frame, before any OnUpdate
         virtual void scriptsStarted(usize /*count*/) {} // after startScripts, with how many of its scripts run
     };

@@ -15,7 +15,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
-* Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Scene](#scene), [UI](#ui)
+* Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Scene](#scene), [UI](#ui), [Timers](#timers), [Events](#events)
 * [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
 * [Structs and enums](#structs-and-enums)
 
@@ -198,6 +198,30 @@ Hand-written in `managed/Ayana.Engine/UI.cs`; each method calls the engine funct
 | `Stop(string name)` | `bool` | Stops an element's UI Tween: the element looks as designed again. False when it has none. |
 | `GetText(string name)` | `string` | The text of a UI Text (or a text input) by name; empty when there's no such element. |
 | `Value(string name)` | `float` | A progress bar's or slider's value, or a toggle's (1 on, 0 off), by name; 0 when there's none. |
+
+## Timers
+
+`public static class Timers`
+
+Timers on game time: they slow with `Game.SetTimeScale` and stop while paused. A timer belongs to the script that starts it and ends with it. `Timers`, not `Timer`: game projects import System.Threading, which has a Timer of its own.
+
+| Method | Returns | Description |
+|---|---|---|
+| `After(double seconds, Action fn)` | `TimerHandle` | Calls `fn` once, `seconds` of game time from now (0: at the start of the next frame). |
+| `Every(double seconds, Action fn)` | `TimerHandle` | Calls `fn` every `seconds` of game time, at most once a frame, until cancelled. |
+| `Cancel(TimerHandle timer)` | `bool` | Stops a timer (or `timer.Cancel()`). True if it was still waiting. |
+
+## Events
+
+`public static class Events`
+
+Events by name, between scripts of every language. A `Value` is nothing, a bool, a number, a string, a `Vector3` or an `Entity` (`value.Type`, `IsNil`, `AsBool`, `AsNumber`, `AsString`, `AsVector`, `AsEntity`). A handler belongs to the script that adds it and ends with it.
+
+| Method | Returns | Description |
+|---|---|---|
+| `On(string name, Action<Value> fn)` | `EventSubscription` | Calls `fn(value)` whenever `name` is emitted, until `Off`. Also `On(name, Action fn)`. |
+| `Off(EventSubscription handler)` | `bool` | Stops a handler (or `handler.Off()`). True if it was still on. |
+| `Emit(string name, Value value = default)` | `int` | Calls every handler of `name` now, in the order they were added; returns how many ran. `value` converts from bool, double, float, int, string, Vector3 and Entity. |
 
 ## Components
 
