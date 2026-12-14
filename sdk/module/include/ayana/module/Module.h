@@ -218,6 +218,7 @@ inline bool Entity::remove_script(const Behaviour* script) const {
 // Timers and Events.
 //
 //     timer::after(2.0, [] { engine::print("two seconds of game time later"); });
+//     timer::until([this] { return done; }, [] { engine::print("done"); });
 //     events::on("coin", [this](const Value& v) { score += static_cast<int>(v.as_number()); });
 //     events::emit("coin", 10);
 
@@ -306,6 +307,25 @@ inline Handle start(double seconds, bool repeat, std::function<void()> fn, const
 inline Handle after(double seconds, std::function<void()> fn) { return start(seconds, false, std::move(fn), "timer::after"); }
 // Calls `fn` every `seconds` of game time, at most once a frame, until cancelled.
 inline Handle every(double seconds, std::function<void()> fn) { return start(seconds, true, std::move(fn), "timer::every"); }
+// Calls `fn` at the start of the update `count` frames from now (1: the next one), whatever the time scale.
+inline Handle frames(std::int64_t count, std::function<void()> fn) {
+    if (!fn) throw ScriptError("timer::frames: no function");
+    const std::uint64_t owner = detail::owner("timer::frames");
+    const std::int64_t id = detail::api->timer_frames(detail::ctx, static_cast<std::int64_t>(owner), count, 0);
+    detail::check();
+    if (id) detail::callbacks()[id] = {owner, [f = std::move(fn)](const Value&) { f(); }};
+    return {id};
+}
+// Calls `fn` once `condition()` is true, checking at the start of each update: what Lua's wait_until and C#'s
+// Wait.Until do (C++20 coroutines may come later). If it already is true, `fn` runs now.
+inline void until(std::function<bool()> condition, std::function<void()> fn) {
+    if (!condition || !fn) throw ScriptError("timer::until: no function");
+    if (condition()) {
+        fn();
+        return;
+    }
+    frames(1, [c = std::move(condition), f = std::move(fn)]() mutable { until(std::move(c), std::move(f)); });
+}
 // Stops a timer. True if it was still waiting.
 inline bool cancel(Handle timer) {
     if (!timer.id) return false;

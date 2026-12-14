@@ -78,7 +78,16 @@ CS_CALLBACK_CLASSES = [
        "Calls `fn` once, `seconds` of game time from now (0: at the start of the next frame)."),
       ("Every(double seconds, Action fn)", "TimerHandle",
        "Calls `fn` every `seconds` of game time, at most once a frame, until cancelled."),
+      ("Frames(int frames, Action fn)", "TimerHandle",
+       "Calls `fn` at the start of the update `frames` frames from now (1: the next), whatever the time scale."),
       ("Cancel(TimerHandle timer)", "bool", "Stops a timer (or `timer.Cancel()`). True if it was still waiting.")]),
+    ("Wait", "Waiting in `async` methods, on the game loop: `await Wait.Seconds(1.5);`. The code after it continues on "
+             "the game's thread at the start of an update, in the same order as Lua's `run()` and `wait()`; what is "
+             "still waiting when its script goes never continues.",
+     [("Seconds(double seconds)", "WaitFor", "Waits `seconds` of game time (0: until the next frame)."),
+      ("Frames(int frames)", "WaitFor", "Waits `frames` updates, whatever the time scale."),
+      ("Until(Func<bool> condition)", "WaitFor",
+       "Waits until `condition()` is true, checking at the start of each update; not at all if it already is.")]),
     ("Events", "Events by name, between scripts of every language. A `Value` is nothing, a bool, a number, a string, "
                "a `Vector3` or an `Entity` (`value.Type`, `IsNil`, `AsBool`, `AsNumber`, `AsString`, `AsVector`, "
                "`AsEntity`). A handler belongs to the script that adds it and ends with it.",

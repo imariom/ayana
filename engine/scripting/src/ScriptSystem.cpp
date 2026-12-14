@@ -690,6 +690,7 @@ struct ScriptSystem::Impl final : api::Host {
         i64 token = 0;
         double due = 0.0;      // game time
         double interval = 0.0; // 0: once
+        i64 dueFrame = -1;     // a frame timer (timer_frames): due at this game.frame(), whatever the time
         bool lua = false;
         bool dead = false;
     };
@@ -735,7 +736,17 @@ struct ScriptSystem::Impl final : api::Host {
         bool lua = false;
         if (!ownerOk(script, repeat ? "timer.every" : "timer.after", lua)) return 0;
         const i64 id = nextCallbackId++;
-        timers.push_back({id, script, token, ctx.gameTime + seconds, repeat ? seconds : 0.0, lua, false});
+        timers.push_back({id, script, token, ctx.gameTime + seconds, repeat ? seconds : 0.0, -1, lua, false});
+        return id;
+    }
+
+    i64 startFrameTimer(u64 script, i64 frames, i64 token) override {
+        bool lua = false;
+        if (!ownerOk(script, "timer.frames", lua)) return 0;
+        const i64 id = nextCallbackId++;
+        TimerEntry t{id, script, token, ctx.gameTime, 0.0, -1, lua, false};
+        t.dueFrame = ctx.frame + frames;
+        timers.push_back(t);
         return id;
     }
 
@@ -824,6 +835,12 @@ struct ScriptSystem::Impl final : api::Host {
         {
             const LuaHeap::Unlimited unlimited(heap);
             lua_getref(T, static_cast<int>(token));
+            if (lua_isthread(T, -1)) { // a run() coroutine waiting (M3-G step 5): it goes on
+                lua_State* co = lua_tothread(T, -1);
+                lua_pop(T, 1);
+                if (lua_status(co) == LUA_YIELD) resume(co, inst, 0);
+                return CallbackResult::Ran;
+            }
             if (!lua_isfunction(T, -1)) {
                 lua_pop(T, 1);
                 return CallbackResult::Unknown;
@@ -832,6 +849,45 @@ struct ScriptSystem::Impl final : api::Host {
         }
         if (!protectedCall(T, 1, 0) && inst) pause(*inst);
         return CallbackResult::Ran;
+    }
+
+    // --- Waiting in Lua (M3-G step 5): run(fn) is a coroutine; wait() parks it on a timer -------------
+
+    int runsRef = LUA_NOREF; // a weak-keyed table of the coroutines run() made: only they may wait
+
+    bool isRun(lua_State* co) {
+        lua_getref(co, runsRef);
+        lua_pushthread(co);
+        lua_rawget(co, -2);
+        const bool yes = lua_toboolean(co, -1);
+        lua_pop(co, 2);
+        return yes;
+    }
+
+    // Starts or continues a run() coroutine with the time budget; an error is a script error, and pauses the
+    // script, like one in a callback.
+    void resume(lua_State* co, Instance* inst, int nargs) {
+        const double saved = deadline;
+        deadline = lua_clock() + kCallBudgetSeconds;
+        const bool enforced = std::exchange(heap.enforce, true);
+        const int status = lua_resume(co, nullptr, nargs);
+        heap.enforce = enforced;
+        deadline = saved;
+        if (status == LUA_YIELD) return; // waiting: a timer holds it
+        lastCallOutOfMemory = status == LUA_ERRMEM;
+        if (status == LUA_OK) {
+            lua_settop(co, 0);
+            return;
+        }
+        const char* msg = lua_tostring(co, -1);
+        std::string text = msg ? msg : "unknown error";
+        lua_settop(co, 0);
+        if (lastCallOutOfMemory) {
+            text = std::format("out of memory: Lua scripts may use {} MB between them", heap.limit >> 20);
+            heap.freeing = collectMemory = true;
+        }
+        reportError(text);
+        if (inst) pause(*inst);
     }
 
     void sweepCallbacks() {
@@ -852,8 +908,11 @@ struct ScriptSystem::Impl final : api::Host {
         sweepCallbacks();
         const double now = ctx.gameTime + kTimeSlack;
         std::vector<std::pair<double, i64>> due;
-        for (const TimerEntry& t : timers)
-            if (!t.dead && t.due <= now) due.emplace_back(t.due, t.id);
+        for (const TimerEntry& t : timers) {
+            if (t.dead) continue;
+            if (t.dueFrame >= 0 ? ctx.frame >= t.dueFrame : t.due <= now)
+                due.emplace_back(t.dueFrame >= 0 ? ctx.gameTime : t.due, t.id);
+        }
         std::sort(due.begin(), due.end());
         for (const auto& [when, id] : due) {
             TimerEntry* t = findTimer(id);
@@ -1489,6 +1548,85 @@ int eventsEmit(lua_State* L) {
     return 1;
 }
 
+// --- run / wait (M3-G step 5): Lua's waiting, on run() coroutines parked on timers ------------------------------
+
+// run(fn, ...): calls fn(...) as a coroutine that may wait; it runs at once, up to its first wait.
+int luaRun(lua_State* L) {
+    Impl* m = Impl::from(L);
+    luaL_checktype(L, 1, LUA_TFUNCTION);
+    const int nargs = lua_gettop(L) - 1;
+    lua_State* co = lua_newthread(L); // shares L's globals, so the same script owns what it starts
+    lua_getref(L, m->runsRef);
+    lua_pushvalue(L, -2);
+    lua_pushboolean(L, 1);
+    lua_rawset(L, -3);
+    lua_pop(L, 1);
+    lua_insert(L, 1);              // the thread stays on L's stack while it first runs
+    lua_xmove(L, co, nargs + 1);   // the function and its arguments
+    m->resume(co, m->byHandle(Impl::scriptOf(L)), nargs);
+    return 0;
+}
+
+// The coroutine `L` parks on a timer (`id`, from starting it with `ref`) and yields; an error outside run().
+int parkRun(lua_State* L, int ref, i64 id) {
+    if (id == 0) {
+        lua_unref(L, ref);
+        lua::raise(L);
+    }
+    return lua_yield(L, 0);
+}
+
+void checkRun(lua_State* L, Impl* m, const char* what) {
+    if (!lua_isyieldable(L) || !m->isRun(L)) luaL_error(L, "%s: only inside run(function() ... end)", what);
+}
+
+// wait(seconds): game time; 0 or none: until the next frame.
+int luaWait(lua_State* L) {
+    Impl* m = Impl::from(L);
+    const double seconds = luaL_optnumber(L, 1, 0.0);
+    checkRun(L, m, "wait");
+    lua_pushthread(L);
+    const int ref = lua_ref(L, -1);
+    lua_pop(L, 1);
+    return parkRun(L, ref, api::timer_start(m->ctx, static_cast<i64>(Impl::scriptOf(L)), seconds, false, ref));
+}
+
+// wait_frames(n): n updates (whatever the time scale). A second argument names the caller in errors (wait_until).
+int luaWaitFrames(lua_State* L) {
+    Impl* m = Impl::from(L);
+    const double frames = luaL_checknumber(L, 1);
+    checkRun(L, m, luaL_optstring(L, 2, "wait_frames"));
+    lua_pushthread(L);
+    const int ref = lua_ref(L, -1);
+    lua_pop(L, 1);
+    return parkRun(L, ref,
+                   api::timer_frames(m->ctx, static_cast<i64>(Impl::scriptOf(L)), static_cast<i64>(frames), ref));
+}
+
+// timer.frames(n, fn): fn at the start of the update n frames from now.
+int timerFrames(lua_State* L) {
+    Impl* m = Impl::from(L);
+    const double frames = luaL_checknumber(L, 1);
+    luaL_checktype(L, 2, LUA_TFUNCTION);
+    const int ref = lua_ref(L, 2);
+    const i64 id = api::timer_frames(m->ctx, static_cast<i64>(Impl::scriptOf(L)), static_cast<i64>(frames), ref);
+    if (id == 0) {
+        lua_unref(L, ref);
+        lua::raise(L);
+    }
+    lua_pushnumber(L, static_cast<double>(id));
+    return 1;
+}
+
+// Written in Luau: a loop across waits.
+constexpr const char* kWaitUntil = R"(
+local wait_frames = ...
+return function(condition)
+    if type(condition) ~= "function" then error("wait_until: give it a function that returns true when done", 2) end
+    while not condition() do wait_frames(1, "wait_until") end
+end
+)";
+
 int entityIndex(lua_State* L) {
     Impl* m = Impl::from(L);
     const EntityId e = Impl::checkEntity(L, 1);
@@ -1662,7 +1800,29 @@ void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, co
         lua_setreadonly(L, -1, true);
         lua_setglobal(L, name);
     };
-    library("timer", {{"after", timerAfter}, {"every", timerEvery}, {"cancel", timerCancel}});
+    library("timer", {{"after", timerAfter}, {"every", timerEvery}, {"frames", timerFrames}, {"cancel", timerCancel}});
+    // run / wait (M3-G step 5).
+    lua_newtable(L); // the coroutines run() made, weakly
+    lua_newtable(L);
+    lua_pushstring(L, "k");
+    lua_setfield(L, -2, "__mode");
+    lua_setmetatable(L, -2);
+    m->runsRef = lua_ref(L, -1);
+    lua_pop(L, 1);
+    for (const luaL_Reg& r : {luaL_Reg{"run", luaRun}, luaL_Reg{"wait", luaWait}, luaL_Reg{"wait_frames", luaWaitFrames}}) {
+        lua_pushcfunction(L, r.func, r.name);
+        lua_setglobal(L, r.name);
+    }
+    {
+        std::string error;
+        if (Impl::loadChunk(L, "=wait_until", kWaitUntil, error)) {
+            lua_pushcfunction(L, luaWaitFrames, "wait_frames");
+            lua_call(L, 1, 1);
+            lua_setglobal(L, "wait_until");
+        } else {
+            log::error("wait_until: {}", error);
+        }
+    }
     library("events", {{"on", eventsOn}, {"off", eventsOff}, {"emit", eventsEmit}});
     for (const char* const* lib = lua::kLibraries; *lib; ++lib) {
         lua_getglobal(L, *lib);

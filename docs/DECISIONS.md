@@ -3570,3 +3570,21 @@ D-170's token protocol, as built:
   the old code's objects, so they're dropped with a warning instead). Lua's survive a file reload: they hold the
   old functions, which still run.
 
+## D-177 Waiting is built on the timers (2026-12-14, M3-G step 5)
+
+* **Lua `run(fn, ...)`** makes a coroutine (a thread of the script's, so it shares its globals and owner) and
+  resumes it at once. `wait(s)` and `wait_frames(n)` start a one-shot engine timer whose Lua token is the
+  coroutine itself instead of a function, then yield; when the timer fires, the engine resumes the coroutine. So
+  waiting needs no scheduler of its own: it has the timers' order (start of the update, before `on_update`),
+  game time, pause, and lifetime (gone with its script; dropped while the script is paused after an error).
+  `wait_until(fn)` is a Luau loop over `wait_frames(1)` that checks first. Only `run()`'s coroutines may wait (a
+  weak table marks them), so a wait in `on_update`, the Console or a script's own coroutine is a clear error
+  rather than a yield to the wrong place. Resuming keeps the 1 s call budget and the memory limit.
+* **C#**: `Wait.Seconds / Frames / Until` return an awaitable whose awaiter schedules the continuation on the same
+  engine timers (`Timers.Frames` is new), so `await` continues inside the timer's callback: same frame, same
+  order as Lua, and the script owns it. No Task is involved: `Task.Delay` stays real time.
+* **C++** gets `timer::frames(n, fn)` and `timer::until(condition, fn)`; waiting with C++20 coroutines is left for
+  later (the plan said so).
+* One new Internal function, `timer_frames`: a timer counted in updates rather than game time (frames still count
+  while paused).
+

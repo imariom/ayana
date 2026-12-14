@@ -493,6 +493,40 @@ C#'s class is `Timers`, not `Timer`: game projects import `System.Threading`, wh
 `Value` tells what it holds (`v.Type` / `v.kind()`) and gives it as `AsNumber`, `AsString`, `AsBool`, `AsVector`,
 `AsEntity` (C++: `as_number()`, ...).
 
+### Waiting (M3-G)
+
+Code that waits reads top to bottom: a door that opens, waits, and closes. **Lua:** `run(fn, ...)` starts `fn` as a
+coroutine that may wait; it runs at once, up to its first wait. Inside it, `wait(seconds)` waits game time (none
+or 0: until the next frame), `wait_frames(n)` waits n updates whatever the time scale, and `wait_until(fn)` waits
+until `fn()` is true, checking at the start of each update (not at all if it already is). **C#:** the same with
+`await` in an `async` method: `Wait.Seconds`, `Wait.Frames`, `Wait.Until`. **C++** has no waiting yet (C++20
+coroutines may come later): the same with callbacks, `timer::after`, `timer::frames` and `timer::until(condition,
+fn)`.
+
+Waiting code continues at the start of the update, with the timers, before `on_update`. It belongs to the script
+that started it: it never continues once that script is destroyed or removed, or paused after an error. Waiting
+outside `run()` (in `on_update` itself, or the Console) is an error.
+
+| Lua | C# | C++ |
+|---|---|---|
+| `run(function() ... end)` | `async void Open() { ... }`, called | the steps as callbacks |
+| `wait(1.5)` | `await Wait.Seconds(1.5);` | `timer::after(1.5, [this] { ... });` |
+| `wait_frames(3)` | `await Wait.Frames(3);` | `timer::frames(3, [this] { ... });` |
+| `wait_until(function() return self.ready end)` | `await Wait.Until(() => ready);` | `timer::until([this] { return ready; }, [this] { ... });` |
+
+```lua
+function on_trigger_enter(self, other)
+    run(function()
+        self.SpriteRenderer.firstFrame = 1 -- the open door's cell
+        self.Collider2D.enabled = false
+        wait(2)
+        wait_until(function() return #physics.overlap_box(self.position, vec(1, 2), 0, self) == 0 end)
+        self.SpriteRenderer.firstFrame = 0
+        self.Collider2D.enabled = true
+    end)
+end
+```
+
 ## When something goes wrong (D-092, D-098)
 
 * **A script error** is reported once with its file and line, and that script pauses (Lua: until its file
@@ -507,7 +541,7 @@ C#'s class is `Timers`, not `Timer`: game projects import `System.Threading`, wh
 * **C# `await`** continues on the game's thread, at the start of a following update, so the engine can be used
   after it, and an exception there (including in `async void`) is an ordinary script error. What's still waiting
   when Play stops or code reloads never runs. `Task.Delay` counts real time, so don't use it in headless
-  playtests; count `dt` instead.
+  playtests; use `await Wait.Seconds(s)` (game time, see [Waiting](#waiting-m3-g)).
 * **Other threads** (`Task.Run`, `new Thread`) can compute, but can't call the engine: that raises an error. An
   unhandled exception on a thread you start yourself still ends the process.
 * **Lua memory** is capped at 512 MB for all Lua scripts together. The script that needs more gets an "out of

@@ -14,6 +14,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace Ayana;
 
@@ -168,6 +169,18 @@ public static unsafe class Timers
     /// <summary>Calls `fn` every `seconds` of game time, at most once a frame, until cancelled.</summary>
     public static TimerHandle Every(double seconds, Action fn) => Start(seconds, true, fn, "Timers.Every");
 
+    /// <summary>Calls `fn` at the start of the update `frames` frames from now (1: the next one), whatever the
+    /// time scale, paused or not.</summary>
+    public static TimerHandle Frames(int frames, Action fn)
+    {
+        ArgumentNullException.ThrowIfNull(fn);
+        ulong owner = Callbacks.Owner("Timers.Frames");
+        long id = Api.Table->timer_frames(Api.Context, (long)owner, frames, 0);
+        Api.CheckError();
+        Callbacks.Add(id, owner, fn);
+        return new TimerHandle(id);
+    }
+
     /// <summary>Stops a timer. True if it was still waiting.</summary>
     public static bool Cancel(TimerHandle timer)
     {
@@ -178,7 +191,7 @@ public static unsafe class Timers
         return r != 0;
     }
 
-    static TimerHandle Start(double seconds, bool repeat, Action fn, string what)
+    internal static TimerHandle Start(double seconds, bool repeat, Action fn, string what)
     {
         ArgumentNullException.ThrowIfNull(fn);
         ulong owner = Callbacks.Owner(what);
@@ -236,5 +249,87 @@ public static unsafe class Events
         Api.CheckError();
         Callbacks.Add(id, owner, fn);
         return new EventSubscription(id);
+    }
+}
+
+/// <summary>Waiting in async methods, on the game loop (M3-G step 5): `await Wait.Seconds(1.5)`. The code after it
+/// continues on the game's thread at the start of an update, in the same order as Lua's run() and wait(); what is
+/// still waiting when its script goes never continues.</summary>
+public static class Wait
+{
+    /// <summary>Waits `seconds` of game time (0: until the next frame). Game time slows with Game.SetTimeScale and
+    /// stops while paused.</summary>
+    public static WaitFor Seconds(double seconds)
+    {
+        if (!(seconds >= 0)) throw new ArgumentOutOfRangeException(nameof(seconds), seconds, "Wait.Seconds: 0 or more");
+        return new WaitFor(WaitFor.Mode.Seconds, seconds, 0, null);
+    }
+
+    /// <summary>Waits `frames` updates (1: the next one), whatever the time scale.</summary>
+    public static WaitFor Frames(int frames)
+    {
+        if (frames < 1) throw new ArgumentOutOfRangeException(nameof(frames), frames, "Wait.Frames: 1 or more");
+        return new WaitFor(WaitFor.Mode.Frames, 0, frames, null);
+    }
+
+    /// <summary>Waits until `condition()` is true, checking at the start of each update; not at all if it already
+    /// is.</summary>
+    public static WaitFor Until(Func<bool> condition)
+    {
+        ArgumentNullException.ThrowIfNull(condition);
+        return new WaitFor(WaitFor.Mode.Until, 0, 0, condition);
+    }
+}
+
+/// <summary>What Wait returns: something to await.</summary>
+public readonly struct WaitFor
+{
+    internal enum Mode { Seconds, Frames, Until }
+
+    readonly Mode _mode;
+    readonly double _seconds;
+    readonly int _frames;
+    readonly Func<bool>? _until;
+
+    internal WaitFor(Mode mode, double seconds, int frames, Func<bool>? until)
+    {
+        _mode = mode;
+        _seconds = seconds;
+        _frames = frames;
+        _until = until;
+    }
+
+    /// <summary>For `await`.</summary>
+    public Awaiter GetAwaiter() => new(this);
+
+    // Continues the awaiting code from an engine timer, inside the script's callback.
+    void Schedule(Action continuation)
+    {
+        switch (_mode)
+        {
+            case Mode.Seconds: Timers.Start(_seconds, false, continuation, "Wait.Seconds"); break;
+            case Mode.Frames: Timers.Frames(_frames, continuation); break;
+            default:
+                Func<bool> until = _until!;
+                Timers.Frames(1, () =>
+                {
+                    if (until()) continuation();
+                    else new WaitFor(Mode.Until, 0, 0, until).Schedule(continuation);
+                });
+                break;
+        }
+    }
+
+    /// <summary>For `await`.</summary>
+    public readonly struct Awaiter : INotifyCompletion
+    {
+        readonly WaitFor _wait;
+        internal Awaiter(WaitFor wait) => _wait = wait;
+        /// <summary>True when there's nothing to wait for (Wait.Until with a condition that is already true).</summary>
+        public bool IsCompleted => _wait._mode == Mode.Until && _wait._until!();
+        /// <summary>For `await`.</summary>
+        public void OnCompleted(Action continuation) => _wait.Schedule(continuation);
+        /// <summary>For `await`.</summary>
+        public void GetResult() { }
     }
 }

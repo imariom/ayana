@@ -15,7 +15,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
-* Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Scene](#scene), [UI](#ui), [Timers](#timers), [Events](#events)
+* Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Scene](#scene), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events)
 * [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
 * [Structs and enums](#structs-and-enums)
 
@@ -209,7 +209,20 @@ Timers on game time: they slow with `Game.SetTimeScale` and stop while paused. A
 |---|---|---|
 | `After(double seconds, Action fn)` | `TimerHandle` | Calls `fn` once, `seconds` of game time from now (0: at the start of the next frame). |
 | `Every(double seconds, Action fn)` | `TimerHandle` | Calls `fn` every `seconds` of game time, at most once a frame, until cancelled. |
+| `Frames(int frames, Action fn)` | `TimerHandle` | Calls `fn` at the start of the update `frames` frames from now (1: the next), whatever the time scale. |
 | `Cancel(TimerHandle timer)` | `bool` | Stops a timer (or `timer.Cancel()`). True if it was still waiting. |
+
+## Wait
+
+`public static class Wait`
+
+Waiting in `async` methods, on the game loop: `await Wait.Seconds(1.5);`. The code after it continues on the game's thread at the start of an update, in the same order as Lua's `run()` and `wait()`; what is still waiting when its script goes never continues.
+
+| Method | Returns | Description |
+|---|---|---|
+| `Seconds(double seconds)` | `WaitFor` | Waits `seconds` of game time (0: until the next frame). |
+| `Frames(int frames)` | `WaitFor` | Waits `frames` updates, whatever the time scale. |
+| `Until(Func<bool> condition)` | `WaitFor` | Waits until `condition()` is true, checking at the start of each update; not at all if it already is. |
 
 ## Events
 

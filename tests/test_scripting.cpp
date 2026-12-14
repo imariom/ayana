@@ -419,6 +419,39 @@ TEST_CASE("timers and events in Lua: errors, the Console, nesting, a failing han
     CHECK(run("events.emit('count', 1)").text == "0");
 }
 
+TEST_CASE("waiting in Lua: run, wait, wait_frames, wait_until and their errors (M3-G step 5)") {
+    Files fs;
+    fs.files["a.lua"] = "log_ = {}\n"
+                        "function on_start(self)\n"
+                        "    run(function(a, b) table.insert(log_, a + b); wait_frames(2); table.insert(log_, 'two') end, 1, 2)\n"
+                        "    run(function() wait(); error('boom') end)\n"
+                        "end\n";
+    Scene s;
+    const EntityId a = scripted(s, "A", "a.lua");
+    PhysicsSystem2D physics;
+    physics.start(s);
+    scripting::ScriptSystem lua;
+    lua.init(s, &physics, nullptr, fs.loader());
+    lua.startScripts();
+    const auto run = [&](const char* code) { return lua.execute(code); };
+
+    // Waiting only works inside run(): not in a callback, the Console, or a coroutine of the script's own.
+    CHECK(run("wait(1)").text.find("only inside run") != std::string::npos);
+    CHECK(run("coroutine.wrap(function() wait(1) end)()").text.find("only inside run") != std::string::npos);
+    CHECK(run("wait_until(function() return false end)").text.find("wait_until: only inside run") != std::string::npos);
+    CHECK(run("run(function() wait_until(5) end)").ok); // the error is the coroutine's: logged, not raised here
+    CHECK(run("run(function() wait_frames(0) end)").ok);
+    CHECK(run("wait_until(function() return true end)").ok); // nothing to wait for: fine anywhere
+
+    // The Console can run its own (owner 0).
+    run("fired = 0 run(function() wait() fired = 1 end)");
+    lua.runFrame(0.1f, physics); // frame 1: the first run's 'boom' pauses A; its other run is dropped with it
+    CHECK(run("fired").text == "1");
+    lua.runFrame(0.1f, physics);
+    lua.runFrame(0.1f, physics);
+    CHECK(lua.scriptVariableJson(a, "log_").text == "[3]"); // paused before 'two'
+}
+
 TEST_CASE("scripts read and write any reflected component (D-035)") {
     Scene s;
     const EntityId a = s.create("A");

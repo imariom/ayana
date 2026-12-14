@@ -1,0 +1,7 @@
+{
+  "about": "Waiting (M3-G step 5): Lua run() with wait, wait_frames and wait_until; C# await Wait.Seconds / Frames / Until; C++ timer::after / frames / until. A wait across a pause, a condition that is already true, and a waiting loop that ends with its script.",
+  "seconds": 3,
+  "watch": ["=game.frame()"],
+  "expect": {"exit": "quit", "frames": 76},
+  "script": "Driver"
+}

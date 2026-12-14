@@ -570,6 +570,18 @@ i64 timer_start(Context& ctx, i64 script, double seconds, bool repeat, i64 token
     return ctx.host->startTimer(static_cast<u64>(script), seconds, repeat, token);
 }
 
+i64 timer_frames(Context& ctx, i64 script, i64 frames, i64 token) {
+    if (frames < 1) {
+        ctx.fail(std::format("waiting for frames: at least 1 (got {})", frames));
+        return 0;
+    }
+    if (!ctx.host) {
+        ctx.fail("timer: no game is running");
+        return 0;
+    }
+    return ctx.host->startFrameTimer(static_cast<u64>(script), frames, token);
+}
+
 bool timer_cancel(Context& ctx, i64 timer) { return ctx.host && ctx.host->cancelTimer(timer); }
 
 i64 events_on(Context& ctx, i64 script, std::string_view name, i64 token) {

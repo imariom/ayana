@@ -75,6 +75,7 @@ public:
     // Timers and events (M3-G step 4, D-170, D-176). `script` owns the callback (0: the Lua Console). C# and C++
     // keep the function under the id this returns; Lua passes its registry reference as `token`. Ids are never 0.
     virtual i64 startTimer(u64 script, double seconds, bool repeat, i64 token) = 0;
+    virtual i64 startFrameTimer(u64 script, i64 frames, i64 token) = 0; // fires `frames` updates from now
     virtual bool cancelTimer(i64 timer) = 0;
     virtual i64 subscribe(u64 script, std::string_view name, i64 token) = 0;
     virtual bool unsubscribe(i64 handler) = 0;
@@ -393,6 +394,12 @@ bool game_paused(Context& ctx);
 /// id. `token`: Lua's function reference; 0 from C# and C++, which keep the function under the id.
 AYANA_FUNCTION(Group = timer, Name = start, Internal)
 i64 timer_start(Context& ctx, i64 script, double seconds, bool repeat, i64 token);
+
+/// Starts a timer for `script` counted in frames: called at the start of the update `frames` frames from now (1: the
+/// next one), whatever the time scale, paused or not. The timer's id; cancel it with timer_cancel. `token`: as
+/// timer_start's. What waiting a number of frames is built on (M3-G step 5).
+AYANA_FUNCTION(Group = timer, Name = frames, Internal)
+i64 timer_frames(Context& ctx, i64 script, i64 frames, i64 token);
 
 /// Stops a timer. True if it was still waiting.
 AYANA_FUNCTION(Group = timer, Name = cancel, Internal)

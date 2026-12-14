@@ -3,7 +3,7 @@
 > **Status:** planned (D-169 to D-174), 2026-12-14. The owner asked what scripting lacks next to Unity, Unreal and
 > Godot, and to plan it with every part in **Lua, C# and C++**. It runs next, then M3-B1 (Ayana Assist): the owner
 > agreed (D-169). Done: step 1 (this plan), step 2 (the parity harness: `api_parity` and one `gameplay_<case>`
-> test per folder in `tests/gameplay/`) step 3 (game time, pause and quit, D-175) and step 4 (timers and events, D-176).
+> test per folder in `tests/gameplay/`) step 3 (game time, pause and quit, D-175) step 4 (timers and events, D-176) and step 5 (waiting, D-177).
 
 ## Why
 
@@ -111,7 +111,8 @@ in `tests/gameplay/`, SCRIPTING.md in three languages, a clean build, the full `
    delivered at once; C#'s class is `Timers`; parity case `tests/gameplay/callbacks`.
 5. **Waiting:** Lua `run(fn)` with `wait(s)`, `wait_until(fn)`, `wait_frames(n)`; C# `async` methods with
    `await Wait.Seconds(s)` on the game loop (deterministic, main thread, cancelled with the script); C++ timers and
-   callbacks (C++20 coroutines are listed for later).
+   callbacks (C++20 coroutines are listed for later). *Done* (D-177): built on the timers; C++ adds
+   `timer::frames` and `timer::until`; parity case `tests/gameplay/waiting`.
 
 **G2: A whole game**
 

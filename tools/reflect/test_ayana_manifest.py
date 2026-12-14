@@ -101,7 +101,7 @@ class BuiltManifestTests(unittest.TestCase):
                                   "events"})
         # Internal (M3-G step 4): C ABI only, for each language's own timer / events layer.
         internal = sorted(f["name"] for f in self.m["functions"] if f["attributes"].get("Internal"))
-        self.assertEqual(internal, ["events_emit", "events_off", "events_on", "timer_cancel", "timer_start"])
+        self.assertEqual(internal, ["events_emit", "events_off", "events_on", "timer_cancel", "timer_frames", "timer_start"])
         undocumented = [f["name"] for f in self.m["functions"]
                         if not f["doc"] and not f["attributes"].get("Setter")]
         self.assertEqual(undocumented, [])  # every getter, method and library function has a doc comment
