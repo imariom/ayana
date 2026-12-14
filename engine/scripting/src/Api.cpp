@@ -533,6 +533,28 @@ void game_restart(Context& ctx) {
     if (ctx.host) ctx.host->restart();
 }
 
+void game_quit(Context& ctx) {
+    if (ctx.host) ctx.host->quit();
+}
+
+float game_delta(Context& ctx) { return ctx.delta; }
+float game_unscaled_delta(Context& ctx) { return ctx.unscaledDelta; }
+double game_time(Context& ctx) { return ctx.gameTime; }
+i64 game_frame(Context& ctx) { return ctx.frame; }
+float game_time_scale(Context& ctx) { return ctx.timeScale; }
+
+void game_set_time_scale(Context& ctx, float scale) {
+    if (!(scale >= 0.0f) || !std::isfinite(scale)) { // NaN fails too
+        ctx.fail(std::format("game.set_time_scale: the scale must be 0 or more (got {})", scale));
+        return;
+    }
+    ctx.timeScale = scale;
+}
+
+void game_pause(Context& ctx) { ctx.paused = true; }
+void game_resume(Context& ctx) { ctx.paused = false; }
+bool game_paused(Context& ctx) { return ctx.paused; }
+
 // --- audio -------------------------------------------------------------------------------------------------
 
 void audio_play(Context& ctx, std::string_view path, float volume, float pitch) {

@@ -424,6 +424,7 @@ private:
     bool m_gameRendererReady = false;
     render::RenderWorld m_gameWorld;
     bool m_restartRequested = false;      // game.restart() from a script
+    bool m_quitRequested = false; // game.quit(): Play stops after the frame
     void updateGameView();               // game camera -> script view size, Game view camera flag
     bool m_thumbnailsRendered = false;
     render::ScreenshotCapture m_screenshot;

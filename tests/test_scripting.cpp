@@ -331,6 +331,54 @@ TEST_CASE("game library: shared state, view size, restart request") {
     CHECK_FALSE(lua.execute("game.restart = nil").ok);  // the library itself is read-only
 }
 
+TEST_CASE("game time: scale, pause, frames and quit (D-175)") {
+    Files fs;
+    fs.files["a.lua"] = "function on_update(self, dt) game.state.dt = dt end";
+    Scene s;
+    scripted(s, "A", "a.lua");
+    PhysicsSystem2D physics;
+    physics.start(s);
+    scripting::ScriptSystem lua;
+    lua.init(s, &physics, nullptr, fs.loader());
+    int quits = 0, restarts = 0;
+    lua.setQuitHandler([&] { ++quits; });
+    lua.setRestartHandler([&] { ++restarts; });
+    lua.startScripts();
+    CHECK(lua.execute("game.frame()").text == "0");
+    CHECK(lua.runFrame(0.1f, physics) == doctest::Approx(0.1f));
+    CHECK(lua.execute("game.frame()").text == "1");
+
+    // The scale applies from the next frame, to dt, game.delta() and game time; unscaled_delta stays real.
+    CHECK(lua.execute("game.set_time_scale(0.5)").ok);
+    CHECK(lua.gameTimeScale() == 1.0f);
+    CHECK(lua.runFrame(0.1f, physics) == doctest::Approx(0.05f));
+    CHECK(lua.gameTimeScale() == 0.5f);
+    CHECK(lua.execute("game.state.dt == game.delta()").text == "true");
+    CHECK(lua.execute("game.unscaled_delta()").text == "0.10000000149011612");
+    CHECK(lua.execute("math.abs(game.time() - 0.15) < 1e-6").text == "true");
+
+    // Paused: game time stops, on_update still runs; resume goes back to the scale.
+    lua.execute("game.pause()");
+    CHECK(lua.execute("game.paused()").text == "true");
+    CHECK(lua.runFrame(0.1f, physics) == 0.0f);
+    CHECK(lua.execute("game.state.dt").text == "0");
+    CHECK(lua.execute("game.time_scale()").text == "0.5");
+    lua.execute("game.resume()");
+    CHECK(lua.runFrame(0.1f, physics) == doctest::Approx(0.05f));
+    CHECK(lua.execute("game.frame()").text == "4");
+
+    // A negative (or NaN) scale is an error and changes nothing.
+    CHECK_FALSE(lua.execute("game.set_time_scale(-1)").ok);
+    CHECK_FALSE(lua.execute("game.set_time_scale(0/0)").ok);
+    CHECK(lua.execute("game.time_scale()").text == "0.5");
+
+    // quit wins over a restart asked for in the same frame.
+    lua.execute("game.restart() game.quit()");
+    lua.processRequests();
+    CHECK(quits == 1);
+    CHECK(restarts == 0);
+}
+
 TEST_CASE("scripts read and write any reflected component (D-035)") {
     Scene s;
     const EntityId a = s.create("A");

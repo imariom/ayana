@@ -3447,7 +3447,7 @@ MCP is JSON-RPC, and the project had no JSON parser (the manifest is written by 
 * The server answers whatever is still waiting (prompt, cards) before it stops: closing the project, turning AI off
   or quitting.
 
-## D-168 Agents' run tools act without a card (2026-12-15, M3-B0 step 7)
+## D-168 Agents' run tools act without a card (2026-12-14, M3-B0 step 7)
 
 * **`play`, `stop`, `screenshot` and `playtest` act at once** for an allowed agent, with no card: they change no
   project file and nothing in the undo history (Play mode's edits are discarded on Stop, as for the user). Every call
@@ -3463,7 +3463,7 @@ MCP is JSON-RPC, and the project had no JSON parser (the manifest is written by 
 * Replies go out on a writer thread per connection, so the editor never waits on an agent that reads slowly; one
   that falls 64 MiB behind is disconnected.
 
-## D-169 M3-G: gameplay scripting, in Lua, C# and C++ alike (2026-12-15, M3-G planning)
+## D-169 M3-G: gameplay scripting, in Lua, C# and C++ alike (2026-12-14, M3-G planning)
 
 * A milestone for what a whole game needs from scripts: scene loading, saving, time, timers and events, full input,
   camera, tweens, music, and complete 2D physics, tilemaps, pathfinding and sprite animation. Plan:
@@ -3471,10 +3471,10 @@ MCP is JSON-RPC, and the project had no JSON parser (the manifest is written by 
 * **Every part in all three languages.** New functions are `AYANA_FUNCTION`s, so the generator gives each language
   its binding (D-053, D-054); each step ships a parity test: the same logic in Lua, C# and C++, run headless, with
   identical reports. Names follow each language's conventions; behaviour is the same.
-* **It runs next, then M3-B1** (the owner agreed, 2026-12-15): Assist, the code editor's AI actions and Flow all
+* **It runs next, then M3-B1** (the owner agreed, 2026-12-14): Assist, the code editor's AI actions and Flow all
   act through the script API and the manifest, so a fuller API makes them more useful.
 
-## D-170 Callbacks across languages are tokens (2026-12-15, M3-G planning)
+## D-170 Callbacks across languages are tokens (2026-12-14, M3-G planning)
 
 * The engine never holds a language's function. Registering a callback (timer, event, tween, scene loaded) returns
   a token; the engine keeps (language, script, token) and calls back through one protocol entry,
@@ -3487,7 +3487,7 @@ MCP is JSON-RPC, and the project had no JSON parser (the manifest is written by 
 * Waiting is each language's own form on top of timers: Lua coroutines (`wait`), C# `async` / `await` on the game
   loop, C++ callbacks (C++20 coroutines later).
 
-## D-171 Scene loading happens between frames; marked objects survive (2026-12-15, M3-G planning)
+## D-171 Scene loading happens between frames; marked objects survive (2026-12-14, M3-G planning)
 
 * `scene.load` swaps after the current frame, along the path `game.restart()` uses in the player and the editor's
   Play mode. `load_additive` / `unload` add and remove a scene's objects (each remembers its scene).
@@ -3496,14 +3496,14 @@ MCP is JSON-RPC, and the project had no JSON parser (the manifest is written by 
   survives too. Scripts hear `on_scene_loaded`.
 * In the editor a load during Play stays in the Play session: Stop restores the edited scene, as today.
 
-## D-172 Save data: a key-value store and save files, per user (2026-12-15, M3-G planning)
+## D-172 Save data: a key-value store and save files, per user (2026-12-14, M3-G planning)
 
 * `save.set / get / has / delete / flush` (Values) and `save.write / read` (whole text files, usually JSON).
   Written atomically (a temporary file, then a rename).
 * The player saves to the OS's per-user data folder under the project's name. The editor's Play mode uses
   `<project>/Library/SaveData`, so testing never touches a shipped game's saves; Run > Clear Save Data empties it.
 
-## D-173 Input: raw devices, then named actions (2026-12-15, M3-G planning)
+## D-173 Input: raw devices, then named actions (2026-12-14, M3-G planning)
 
 * Raw input covers every key, the mouse (pixels and world), wheel, several gamepads (buttons, sticks, triggers,
   rumble) and the cursor.
@@ -3511,8 +3511,29 @@ MCP is JSON-RPC, and the project had no JSON parser (the manifest is written by 
   `input.rebind` changes a binding at runtime and keeps it in save data. `input.axis("horizontal")` stays as a
   built-in action.
 
-## D-174 M3-G's order (2026-12-15, M3-G planning)
+## D-174 M3-G's order (2026-12-14, M3-G planning)
 
 Foundations (time, callbacks, timers, events, waiting), then a whole game (scenes, prefabs by path, saving), then
 input, then feel (camera, tweens, audio, debug drawing), then systems (2D physics, tilemaps, pathfinding, sprite
 animation, settings and localization). 3D gameplay stays in M4, networking and editor scripting later.
+
+## D-175 Game time is in the `game` library; `time()` stays real time (2026-12-14, M3-G step 3)
+
+The plan named them `time.delta`, `time.scale`, ... but Lua's `time` is already a function (`time()`, real seconds
+since the game started), and a table can't be both without a metatable trick the Luau type definitions can't
+describe. So game time joins the `game` library every language already has: `game.delta()`,
+`game.unscaled_delta()`, `game.time()`, `game.frame()`, `game.time_scale()` / `game.set_time_scale(s)`,
+`game.pause()` / `resume()` / `paused()` and `game.quit()` (C#: `Game.Delta()`, ...; C++: `game::delta()`, ...).
+
+* `ScriptSystem::runFrame(realDt)` fixes the frame's scale when it starts (0 while paused) and runs the whole frame
+  on the scaled `dt`: `on_update`, physics steps (fewer in slow motion, none while paused), `on_late_update`. It
+  returns that `dt` for `Scene::update`, so particles and sprite animation follow. A scale or pause asked for during
+  a frame applies from the next, so one frame never mixes two scales.
+* **Paused is not stopped:** `on_update` still runs with `dt` 0 (unlike the editor's Pause button), so the game's
+  own pause menu can read keys and resume. Game UI (tweens, buttons) and sounds don't follow game time: a pause
+  menu animates while the game is paused.
+* The scale is kept while paused, and `game.restart()` resets all of it (Unity keeps `timeScale` across loads, a
+  common "the game is frozen after restart" bug). Whether `scene.load` (step 6) keeps it is decided there.
+* `game.quit()` runs after the frame, like a restart, and wins over a restart asked for in the same frame. The
+  player exits; in the editor, Play stops; a headless playtest ends with `"exit": "quit"` in its report.
+

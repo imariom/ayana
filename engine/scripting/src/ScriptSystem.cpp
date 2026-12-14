@@ -134,6 +134,8 @@ struct ScriptSystem::Impl final : api::Host {
     double deadline = 0.0; // lua_clock() limit for the running call (0 = none)
     std::function<void()> restartHandler;
     bool restartRequested = false;
+    std::function<void()> quitHandler;
+    bool quitRequested = false;
     int updates = 0;             // since init: how long this run has played
     bool restartRefused = false; // a restart loop: no more restarts this run
 
@@ -145,6 +147,7 @@ struct ScriptSystem::Impl final : api::Host {
     void playSound(EntityId e) override { playSource(e); }
     void stopSound(EntityId e) override { stopSource(e); }
     void restart() override { restartRequested = true; }
+    void quit() override { quitRequested = true; }
 
     // --- Loading and calling -------------------------------------------------------
 
@@ -1354,8 +1357,16 @@ void ScriptSystem::startScripts() {
     m->flushDestroyed();
 }
 
-void ScriptSystem::runFrame(float dt, scene::PhysicsSystem2D& physics) {
-    if (!initialized()) return;
+float ScriptSystem::runFrame(float dt, scene::PhysicsSystem2D& physics) {
+    if (!initialized()) return dt;
+    // Game time (D-175): the scale and pause asked for last frame apply to all of this one.
+    api::Context& ctx = m->ctx;
+    ctx.frameScale = ctx.paused ? 0.0f : ctx.timeScale;
+    ctx.unscaledDelta = dt;
+    ctx.delta = dt * ctx.frameScale;
+    ctx.gameTime += ctx.delta;
+    ++ctx.frame;
+    dt = ctx.delta;
     // One-shot effects that finished last frame (D-138): switched off, or removed like a script's destroy().
     for (const scene::EntityId id : m->scene->takeFinishedEffects()) {
         const scene::ParticleEmitter2D* e = m->scene->exists(id) ? m->scene->get<scene::ParticleEmitter2D>(id) : nullptr;
@@ -1369,6 +1380,7 @@ void ScriptSystem::runFrame(float dt, scene::PhysicsSystem2D& physics) {
     dispatchPhysicsEvents();
     lateUpdate(dt);
     processRequests(); // may shut this system down: nothing after it
+    return dt;
 }
 
 void ScriptSystem::sync() {
@@ -1495,7 +1507,20 @@ void ScriptSystem::setRestartHandler(std::function<void()> handler) {
     if (m) m->restartHandler = std::move(handler);
 }
 
+void ScriptSystem::setQuitHandler(std::function<void()> handler) {
+    if (m) m->quitHandler = std::move(handler);
+}
+
+float ScriptSystem::gameTimeScale() const { return m && initialized() ? m->ctx.frameScale : 1.0f; }
+
 void ScriptSystem::processRequests() {
+    if (m && m->quitRequested) { // game.quit() wins over a restart asked for in the same frame
+        m->quitRequested = false;
+        m->restartRequested = false;
+        if (m->quitHandler) m->quitHandler(); // may shut this system down: nothing after this line
+        else log::info("game.quit(): nothing to quit here");
+        return;
+    }
     if (!m || !m->restartRequested) return;
     m->restartRequested = false;
     if (m->restartRefused) return;

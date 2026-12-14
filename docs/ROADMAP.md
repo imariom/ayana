@@ -142,7 +142,7 @@ split view, press Play, and watch the wires pulse as the graph runs.
 ## M3-G: Gameplay scripting (Lua, C# and C++)
 
 What a whole game needs from scripts, in all three languages alike (D-169 to D-174). It runs right after M3-B0,
-then M3-B1 (the owner's order, 2026-12-15). Plan:
+then M3-B1 (the owner's order, 2026-12-14). Plan:
 [milestones/M3-G-gameplay-scripting-plan.md](milestones/M3-G-gameplay-scripting-plan.md).
 
 * **G1, foundations:** time scale and pause, quit, timers, custom events, waiting (`wait` in Lua, `await` in C#).

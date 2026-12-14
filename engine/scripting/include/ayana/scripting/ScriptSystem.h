@@ -95,8 +95,12 @@ public:
     // and then starts them all.
     void startScripts();
     // One frame of a running game, in order: sync, on_update, then each physics step with on_fixed_update before
-    // it, trigger / collision callbacks, on_late_update, and the game.restart() request.
-    void runFrame(float dt, scene::PhysicsSystem2D& physics);
+    // it, trigger / collision callbacks, on_late_update, and the game.restart() / game.quit() request. `dt` is real
+    // seconds; the frame runs on game time (dt times the time scale, 0 while paused, D-175), which it returns: pass
+    // that to Scene::update.
+    float runFrame(float dt, scene::PhysicsSystem2D& physics);
+    // The time scale the current frame runs at: 0 while paused, 1 when there are no scripts.
+    float gameTimeScale() const;
     // The parts of a frame (runFrame calls them; tests may call them alone).
     void sync(); // scripts match the scene: new ones start, switched off ones are disabled, removed ones destroyed
     // sync(), then on_update on every script, then destroy() requests.
@@ -125,6 +129,8 @@ public:
     void setViewSize(math::vec2 size);
     // Called (once, after the current update) when a script calls game.restart().
     void setRestartHandler(std::function<void()> handler);
+    // Called (once, after the current update) when a script calls game.quit().
+    void setQuitHandler(std::function<void()> handler);
     // Runs a pending restart request. Call after update() / dispatchPhysicsEvents().
     void processRequests();
 

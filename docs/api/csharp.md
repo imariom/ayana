@@ -121,7 +121,17 @@ Each component is a property of the same name, `null` when the object has none:
 
 | Method | Returns | Description |
 |---|---|---|
+| `Delta()` | `float` | This frame's seconds of game time: the real seconds times the time scale, 0 while paused. Physics, particles, sprite animation and the `dt` of `on_update` follow it. |
+| `Frame()` | `long` | Frames since the game started: 0 in `on_start`, 1 in the first `on_update`. |
+| `Pause()` | `void` | Pauses the game from the next frame: game time stops (physics, particles, animation, `dt` 0). Scripts' `on_update` still runs, so a script can resume on a key; game UI and sounds carry on. |
+| `Paused()` | `bool` | True while the game is paused (game.pause()). |
+| `Quit()` | `void` | Ends the game after the current update: the player exits; in the editor, Play stops. |
 | `Restart()` | `void` | Restarts the scene after the current update. |
+| `Resume()` | `void` | Resumes a paused game, at the time scale it had. |
+| `SetTimeScale(float scale)` | `void` | Sets how fast game time runs, from the next frame: 1 normal, 0.5 slow motion, 2 double speed, 0 stopped. An error if negative. The scale is kept while paused and goes back to 1 when the game restarts. |
+| `Time()` | `double` | Seconds of game time played so far: it slows with the time scale and stops while paused. `time()` is real time. |
+| `TimeScale()` | `float` | How fast game time runs: 1 normal, 0.5 slow motion, 0 stopped. |
+| `UnscaledDelta()` | `float` | This frame's real seconds, whatever the time scale (for a pause menu's own animation). |
 | `ViewSize()` | `Vector2` | The game camera's visible size in world units. |
 
 ## Input

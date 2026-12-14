@@ -904,6 +904,12 @@ void EditorApp::frame(f32 dt) {
             m_physics.step(m_scene, step);
         }
     }
+    if (m_quitRequested) { // game.quit(): Play stops, as if Stop were pressed
+        m_quitRequested = false;
+        m_restartRequested = false;
+        log::info("game.quit(): Play stopped");
+        stop();
+    }
     if (m_restartRequested) { // game.restart(): back to the scene as it was when Play started
         m_restartRequested = false;
         const bool simulate = m_ctx.simulating;
@@ -916,7 +922,8 @@ void EditorApp::frame(f32 dt) {
     m_audio.setPaused(m_ctx.playing && m_ctx.paused);
     m_audio.update();
     if (!m_ctx.waitingForDebugger && (!m_ctx.playing || !m_ctx.paused))
-        m_scene.update(dt, m_ctx.playing, // edit mode: sprite previews only
+        // In Play, game time (D-175): scaled, 0 while the game is paused (game.pause()).
+        m_scene.update(m_ctx.playing ? dt * m_scripts.gameTimeScale() : dt, m_ctx.playing, // edit mode: previews only
                        m_ctx.playing || !m_ctx.particlesPaused);
 
     // UI
@@ -1223,6 +1230,7 @@ void EditorApp::play(bool runScripts) {
     if (runScripts) {
         m_scripts.init(m_scene, &m_physics, &m_input, scriptLoader(), m_audio.initialized() ? &m_audio : nullptr);
         m_scripts.setRestartHandler([this] { m_restartRequested = true; });
+        m_scripts.setQuitHandler([this] { m_quitRequested = true; });
 #if AYANA_HAS_DOTNET
         if (m_csharp && m_csharp->loaded()) {
             std::string error;

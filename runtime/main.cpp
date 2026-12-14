@@ -205,12 +205,14 @@ int main(int argc, char** argv) {
         cpp.load(assetDb.root().parent_path(), options.buildScripts);
     }
     bool restart = false;
+    bool running = true;
     bool waitedForDebugger = false;
     auto startGame = [&] {
         scripts.init(scene, &physics, &input, loader, sound.initialized() ? &sound : nullptr);
         csharp.attach(scripts);
         cpp.attach(scripts);
         scripts.setRestartHandler([&restart] { restart = true; });
+        scripts.setQuitHandler([&running] { running = false; }); // game.quit(): this frame is the last
         if (options.playtest.waitForDebugger && !waitedForDebugger) {
             waitedForDebugger = true; // the first start only, not game.restart()
             runtime::waitForDebugger([&csharp] { return csharp.debuggerAttached(); }, options.playtest.debuggerTimeout);
@@ -224,7 +226,6 @@ int main(int argc, char** argv) {
     render::ScreenshotCapture screenshot;
 
     std::vector<platform::Event> events;
-    bool running = true;
     int exitCode = 0;
     f64 titleTimer = 0.0;
     bool previousDown = false; // the left button, last frame (UI clicks are on release)
@@ -271,8 +272,8 @@ int main(int argc, char** argv) {
             scripts.queueUiEvents(frame.events);
             scripts.playUiSounds(frame.sounds);
         }
-        scripts.runFrame(dt, physics);
-        scene.update(dt, true); // sprite clocks, rotators and particles
+        const f32 gameDt = scripts.runFrame(dt, physics); // game time: scaled, 0 while paused (D-175)
+        scene.update(gameDt, true);                        // sprite clocks, rotators and particles
         if (restart) { // game.restart(): reload the start scene
             restart = false;
             csharp.detach();

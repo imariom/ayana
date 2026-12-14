@@ -5,16 +5,17 @@
 
 A case is a folder:
 
-    case.json         seconds, seed, hold, click, watch (ayana-player --headless options) and "script": the
-                      behaviour's name ("Driver")
+    case.json         seconds, seed, hold, click, watch (ayana-player --headless options), "script": the
+                      behaviour's name ("Driver"), and optionally "expect": report fields every run must have
+                      ({"exit": "quit", "frames": 40})
     project/          the project; its scenes may hold "{{script Name}}" lines, replaced by each language's entry
     lua/Name.lua      the same logic three times
     csharp/Name.cs
     cpp/Name.cpp
 
 Each language gets a copy of the project with its script, is built (--build-scripts) and played headless with the
-same input. The runs must have no errors, the same "parity: ..." lines in the same order, and the same watched
-values (numbers to 1e-4). With --languages, a step can run the languages it has so far; CI runs all three.
+same input. The runs must have no errors, the same "parity: ..." lines in the same order, the same watched values
+(numbers to 1e-4), and end the same way (exit, frames, restarts). With --languages, a step can run the languages it has so far; CI runs all three.
 """
 
 import hashlib
@@ -97,7 +98,7 @@ def play(player: str, project: str, options: dict, language: str) -> dict:
     except json.JSONDecodeError:
         print(r.stdout[-3000:], r.stderr[-3000:])
         raise SystemExit(f"{language}: no report (exit {r.returncode})")
-    report["exit"] = r.returncode
+    report["process_exit"] = r.returncode
     report["stderr"] = r.stderr
     return report
 
@@ -135,11 +136,12 @@ def main() -> int:
     failed = []
     for language, r in runs.items():
         lines = parity_lines(r)
-        print(f"--- {language}: exit {r['exit']}, {r.get('errors')} errors, {len(lines)} parity lines")
+        print(f"--- {language}: exit {r['process_exit']} ({r.get('exit')} after {r.get('frames')} frames), "
+              f"{r.get('errors')} errors, {len(lines)} parity lines")
         for line in lines:
             print("   ", line)
         print("    watch:", json.dumps(r.get("watch", {})))
-        if r["exit"] != 0 or r.get("errors", 0) != 0:
+        if r["process_exit"] != 0 or r.get("errors", 0) != 0:
             failed.append(f"{language} ran with errors")
             for e in r.get("log", []):
                 if e.get("level") in ("error", "warning"):
@@ -147,12 +149,23 @@ def main() -> int:
             print(r["stderr"][-2000:])
         if not lines:
             failed.append(f"{language} printed no 'parity: ' lines (did its script run?)")
+        for expr, value in r.get("watch", {}).items():  # {"error": ...}: a typo, or "=" missing before Lua
+            if isinstance(value, dict) and "error" in value:
+                failed.append(f"{language}: --watch {expr}: {value['error']}")
     first = languages[0]
     for language in languages[1:]:
         if parity_lines(runs[language]) != parity_lines(runs[first]):
             failed.append(f"{language}'s parity lines differ from {first}'s")
         if not close(runs[language].get("watch", {}), runs[first].get("watch", {})):
             failed.append(f"{language}'s watched values differ from {first}'s")
+        for key in ("exit", "frames", "restarts"):  # how the run ended: game.quit(), a restart
+            if runs[language].get(key) != runs[first].get(key):
+                failed.append(f"{language}'s {key} ({runs[language].get(key)}) differs from {first}'s "
+                              f"({runs[first].get(key)})")
+    for key, want in options.get("expect", {}).items():  # report fields every run must have ("exit": "quit")
+        for language in languages:
+            if runs[language].get(key) != want:
+                failed.append(f"{language}: {key} is {runs[language].get(key)!r}, expected {want!r}")
     for f in failed:
         print("FAILED:", f)
     if not failed:

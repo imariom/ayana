@@ -1,9 +1,9 @@
 # M3-G: Gameplay scripting, what a whole game needs
 
-> **Status:** planned (D-169 to D-174), 2026-12-15. The owner asked what scripting lacks next to Unity, Unreal and
+> **Status:** planned (D-169 to D-174), 2026-12-14. The owner asked what scripting lacks next to Unity, Unreal and
 > Godot, and to plan it with every part in **Lua, C# and C++**. It runs next, then M3-B1 (Ayana Assist): the owner
-> agreed (D-169). Done: step 1 (this plan) and step 2 (the parity harness: `api_parity` and one `gameplay_<case>`
-> test per folder in `tests/gameplay/`).
+> agreed (D-169). Done: step 1 (this plan), step 2 (the parity harness: `api_parity` and one `gameplay_<case>`
+> test per folder in `tests/gameplay/`) and step 3 (game time, pause and quit, D-175).
 
 ## Why
 
@@ -103,8 +103,9 @@ in `tests/gameplay/`, SCRIPTING.md in three languages, a clean build, the full `
    found C#'s `UI` shortcuts written apart from the engine (no slider clamp, `Show` / `Hide` without a result, a
    different text lookup order, and `docs/api/csharp.md` naming a `Ui` class that doesn't exist): they now call the
    engine's `ui_*` functions.
-3. **Time and the game:** `time.delta`, `time.unscaled_delta`, `time.scale` (0 pauses, 0.3 is slow motion; physics,
-   particles, animation and timers follow it), `time.frame`, `game.pause()` / `resume()` / `paused`, `game.quit()`.
+3. **Time and the game:** `game.delta()`, `game.unscaled_delta()`, `game.set_time_scale(s)` (0 stops, 0.3 is slow
+   motion; physics, particles and animation follow it), `game.frame()`, `game.time()`, `game.pause()` / `resume()` /
+   `paused()`, `game.quit()`. *Done:* in the `game` library, not `time` (D-175); parity case `tests/gameplay/time`.
 4. **Callbacks, timers and events:** the token protocol (D-170), `timer.after(s, fn)`, `timer.every(s, fn)`,
    cancel; `events.emit(name, value)` / `events.on(name, fn)` / `off`, across languages.
 5. **Waiting:** Lua `run(fn)` with `wait(s)`, `wait_until(fn)`, `wait_frames(n)`; C# `async` methods with
@@ -151,7 +152,7 @@ in `tests/gameplay/`, SCRIPTING.md in three languages, a clean build, the full `
 A small three-level game, **written three times (Lua, C#, C++)**, plays the same in each:
 
 * a main menu scene that loads level 1 behind a fade, with Continue when there's a save;
-* a pause menu (`time.scale = 0`), with volume sliders and a controls menu that rebinds "jump";
+* a pause menu (`game.pause()`), with volume sliders and a controls menu that rebinds "jump";
 * the player moves with keyboard or gamepad and aims with the mouse; a door loads the next level asynchronously,
   the music carries on, and the score survives (`keep_on_load`, `game.state`);
 * timers, events and tweens drive pickups and the HUD; the camera shakes on a hit.

@@ -216,6 +216,7 @@ int runHeadless(const HeadlessOptions& options) {
         return std::string(std::istreambuf_iterator<char>(f), {});
     };
     bool restart = false;
+    bool quit = false; // game.quit(): the playtest ends there ("exit": "quit")
     int restarts = 0;
     auto start = [&] {
         scene::PhysicsSettings2D settings = scene::PhysicsSettings2D::from(*project);
@@ -225,6 +226,7 @@ int runHeadless(const HeadlessOptions& options) {
         csharp.attach(scripts);
         cpp.attach(scripts);
         scripts.setRestartHandler([&restart] { restart = true; });
+        scripts.setQuitHandler([&quit] { quit = true; });
         scripts.setSimulatedTime(now);
         scripts.seedRandom(options.seed);
         render::Camera2D camera;
@@ -287,8 +289,12 @@ int runHeadless(const HeadlessOptions& options) {
             if (uiFrame.usedKeys) scene::consumeUiKeys(input, uiFrame.typing);
             scripts.queueUiEvents(uiFrame.events);
         }
-        scripts.runFrame(dt, physics);
-        scene.update(dt, true); // sprite clocks, rotators and particles
+        const float gameDt = scripts.runFrame(dt, physics); // game time: scaled, 0 while paused (D-175)
+        scene.update(gameDt, true);                          // sprite clocks, rotators and particles
+        if (quit) {
+            ++frame;
+            break;
+        }
         scene::updateUi(scene, {static_cast<float>(options.screenWidth), static_cast<float>(options.screenHeight)});
         if (restart) { // game.restart(): back to the scene as it was loaded
             restart = false;
@@ -336,9 +342,9 @@ int runHeadless(const HeadlessOptions& options) {
     }
     const std::string report = std::format(
         "{{\n  \"format\": \"ayana-playtest\",\n  \"version\": 1,\n  \"project\": {},\n  \"scene\": {},\n"
-        "  \"seed\": {},\n  \"step\": {:.9g},\n  \"frames\": {},\n  \"seconds\": {:.4f},\n  \"exit\": \"max-seconds\",\n"
+        "  \"seed\": {},\n  \"step\": {:.9g},\n  \"frames\": {},\n  \"seconds\": {:.4f},\n  \"exit\": \"{}\",\n"
         "  \"restarts\": {},\n  \"errors\": {},\n  \"warnings\": {},\n  \"watch\": {{\n{}\n  }},\n  \"log\": [\n{}\n  ]\n}}\n",
-        jsonString(project->name), jsonString(sceneAsset), options.seed, kStep, frame, now, restarts, errors, warnings,
+        jsonString(project->name), jsonString(sceneAsset), options.seed, kStep, frame, now, quit ? "quit" : "max-seconds", restarts, errors, warnings,
         watches, logJson);
     if (!options.reportFile.empty()) {
         std::ofstream f(options.reportFile, std::ios::binary);

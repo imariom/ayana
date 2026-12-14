@@ -419,6 +419,31 @@ end
 * `game.view_size()`: the game camera's visible area in world units (vector width, height); use it to pin
   HUD objects to the screen edges. `game.state`: a table every script shares (score, flags).
   `game.restart()`: reloads the scene as it was when Play started (the player: the start scene).
+  `game.quit()`: ends the game after this frame (the player exits; in the editor, Play stops).
+* **Game time, pause and slow motion (M3-G, D-175).** `game.set_time_scale(s)` makes game time run at `s` (1
+  normal, 0.3 slow motion, 0 stopped) and `game.pause()` / `game.resume()` stop and restart it; both apply from the
+  next frame. Game time drives `dt`, physics, particles and sprite animation. `on_update` still runs while paused,
+  with `dt` 0, so a script can resume on a key; game UI and sounds carry on. `game.delta()` is this frame's game
+  seconds (the `dt` of `on_update`), `game.unscaled_delta()` the real ones, `game.time()` the game seconds played
+  so far, `game.frame()` the frame count (1 in the first `on_update`), and `game.time_scale()` / `game.paused()`
+  read the state. `time()` stays real seconds. A restart resets all of it. In C# and C++:
+
+  | Lua | C# | C++ |
+  |---|---|---|
+  | `game.pause()` / `game.resume()` / `game.paused()` | `Game.Pause()` / `Game.Resume()` / `Game.Paused()` | `game::pause()` / `game::resume()` / `game::paused()` |
+  | `game.set_time_scale(0.3)` / `game.time_scale()` | `Game.SetTimeScale(0.3f)` / `Game.TimeScale()` | `game::set_time_scale(0.3f)` / `game::time_scale()` |
+  | `game.delta()` / `game.unscaled_delta()` | `Game.Delta()` / `Game.UnscaledDelta()` | `game::delta()` / `game::unscaled_delta()` |
+  | `game.time()` / `game.frame()` | `Game.Time()` / `Game.Frame()` | `game::time()` / `game::frame()` |
+  | `game.quit()` | `Game.Quit()` | `game::quit()` |
+
+  ```lua
+  function on_update(self, dt)
+      if input.pressed("escape") then
+          if game.paused() then game.resume() else game.pause() end
+          ui.show("Pause Menu", game.paused())
+      end
+  end
+  ```
 * `audio.play(path, volume?, pitch?)`: plays a sound asset once, e.g. `audio.play("Audio/coin.wav")`.
   WAV, FLAC and MP3. `audio.stop_all()` stops every sound.
 * Objects with an **Audio Source** component (clip, volume, pitch, loop, play on start) start playing

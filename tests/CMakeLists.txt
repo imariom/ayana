@@ -321,7 +321,7 @@ if(TARGET ayana-player)
         list(APPEND _parity_languages cpp)
     endif()
     list(JOIN _parity_languages "," _parity_languages)
-    file(GLOB _parity_cases RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/gameplay ${CMAKE_CURRENT_SOURCE_DIR}/gameplay/*/case.json)
+    file(GLOB _parity_cases CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/gameplay ${CMAKE_CURRENT_SOURCE_DIR}/gameplay/*/case.json)
     foreach(_case ${_parity_cases})
         get_filename_component(_case ${_case} DIRECTORY)
         add_test(NAME gameplay_${_case}
