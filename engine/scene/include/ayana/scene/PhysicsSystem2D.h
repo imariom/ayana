@@ -58,6 +58,8 @@ public:
     // destroy from scripts). Descendants are not included.
     void addEntity(Scene& scene, EntityId id);
     void removeEntity(Scene& scene, EntityId id);
+    // Makes an object's bodies again from its components (a tilemap whose tiles changed, M3-G step 16).
+    void rebuild(Scene& scene, EntityId id);
     // Moves an entity's bodies to its current transform (scripts setting position).
     void syncTransform(const Scene& scene, EntityId id);
 

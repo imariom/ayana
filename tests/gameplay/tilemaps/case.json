@@ -1,0 +1,12 @@
+{
+  "about": "Tilemaps from scripts (M3-G step 16, D-188): tiles read and set by layer, a rectangle fill, flood fills in tiles and in empty space, clearing, world and cell coordinates through a moved and scaled map, and a collision layer's colliders following: a box lands on tiles, then falls when they're erased.",
+  "seconds": 3,
+  "watch": [
+    "=scene.find('Map'):tile_count()",
+    "=scene.find('Box').position.y < 0"
+  ],
+  "expect": {
+    "exit": "quit"
+  },
+  "script": "Driver"
+}

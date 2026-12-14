@@ -287,6 +287,12 @@ void PhysicsSystem2D::removeEntity(Scene& scene, EntityId id) {
     if (RigidBody2D* rb = scene.get<RigidBody2D>(id)) rb->body = {};
 }
 
+void PhysicsSystem2D::rebuild(Scene& scene, EntityId id) {
+    if (!m_world || !m_added.contains(id) || !scene.exists(id)) return;
+    removeEntity(scene, id);
+    addEntity(scene, id);
+}
+
 void PhysicsSystem2D::syncTransform(const Scene& scene, EntityId id) {
     const auto it = m_bodies.find(id);
     if (!m_world || it == m_bodies.end()) return;

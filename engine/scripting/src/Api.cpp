@@ -314,6 +314,99 @@ std::optional<Contact2D> entity_contact_with(Context& ctx, EntityId e, EntityId 
     return std::nullopt;
 }
 
+// --- tilemaps (M3-G step 16, D-188) ---------------------------------------------------------------------------
+
+namespace {
+scene::Tilemap* tilemapOf(Context& ctx, EntityId e, const char* what) {
+    if (!alive(ctx, e)) return nullptr;
+    scene::Tilemap* map = ctx.scene->get<scene::Tilemap>(e);
+    if (!map) ctx.fail(std::format("{}: '{}' has no Tilemap", what, ctx.scene->name(e)));
+    return map;
+}
+
+scene::TileLayer* layerOf(Context& ctx, EntityId e, const char* what, std::optional<std::string_view> name) {
+    scene::Tilemap* map = tilemapOf(ctx, e, what);
+    if (!map) return nullptr;
+    if (map->layers.empty()) {
+        ctx.fail(std::format("{}: '{}''s Tilemap has no layers", what, ctx.scene->name(e)));
+        return nullptr;
+    }
+    if (!name) return &map->layers.front();
+    for (scene::TileLayer& l : map->layers)
+        if (l.name == *name) return &l;
+    ctx.fail(std::format("{}: '{}''s Tilemap has no layer '{}'", what, ctx.scene->name(e), *name));
+    return nullptr;
+}
+
+bool tileOk(Context& ctx, EntityId e, const char* what, i32 tile) {
+    const scene::Tilemap* map = ctx.scene->get<scene::Tilemap>(e);
+    if (tile >= -1 && (!map || tile < std::max(1, map->tileCount()))) return true;
+    ctx.fail(std::format("{}: tile {} isn't in the tileset (0 to {}, or -1 for none)", what, tile,
+                         map ? map->tileCount() - 1 : 0));
+    return false;
+}
+
+// The tilemap's colliders follow (before the next physics step) if the layer collides.
+void tilesChanged(Context& ctx, EntityId e, const scene::TileLayer& layer) {
+    if (!layer.collision) return;
+    if (std::find(ctx.changedTilemaps.begin(), ctx.changedTilemaps.end(), e) == ctx.changedTilemaps.end())
+        ctx.changedTilemaps.push_back(e);
+}
+} // namespace
+
+i32 entity_tile(Context& ctx, EntityId e, i32 x, i32 y, std::optional<std::string_view> layer) {
+    const scene::TileLayer* l = layerOf(ctx, e, "tile", layer);
+    return l ? l->get(x, y) : scene::TileLayer::kEmpty;
+}
+
+void entity_set_tile(Context& ctx, EntityId e, i32 x, i32 y, i32 tile, std::optional<std::string_view> layer) {
+    scene::TileLayer* l = layerOf(ctx, e, "set_tile", layer);
+    if (!l || !tileOk(ctx, e, "set_tile", tile) || l->get(x, y) == tile) return;
+    l->set(x, y, tile);
+    tilesChanged(ctx, e, *l);
+}
+
+void entity_fill_tiles(Context& ctx, EntityId e, i32 x0, i32 y0, i32 x1, i32 y1, i32 tile, std::optional<std::string_view> layer) {
+    scene::TileLayer* l = layerOf(ctx, e, "fill_tiles", layer);
+    if (!l || !tileOk(ctx, e, "fill_tiles", tile)) return;
+    constexpr i64 kMaxCells = 1 << 20; // a typo can't freeze the game
+    if ((std::abs(static_cast<i64>(x1) - x0) + 1) * (std::abs(static_cast<i64>(y1) - y0) + 1) > kMaxCells)
+        return ctx.fail(std::format("fill_tiles: more than {} cells at once", kMaxCells));
+    l->fillRect(x0, y0, x1, y1, tile);
+    tilesChanged(ctx, e, *l);
+}
+
+i32 entity_flood_fill(Context& ctx, EntityId e, i32 x, i32 y, i32 tile, std::optional<std::string_view> layer) {
+    scene::TileLayer* l = layerOf(ctx, e, "flood_fill", layer);
+    if (!l || !tileOk(ctx, e, "flood_fill", tile)) return 0;
+    const usize n = l->floodFill(x, y, tile);
+    if (n > 0) tilesChanged(ctx, e, *l);
+    return static_cast<i32>(n);
+}
+
+void entity_clear_tiles(Context& ctx, EntityId e, std::optional<std::string_view> layer) {
+    scene::TileLayer* l = layerOf(ctx, e, "clear_tiles", layer);
+    if (!l || l->size() == 0) return;
+    l->clear();
+    tilesChanged(ctx, e, *l);
+}
+
+i32 entity_tile_count(Context& ctx, EntityId e, std::optional<std::string_view> layer) {
+    const scene::TileLayer* l = layerOf(ctx, e, "tile_count", layer);
+    return l ? static_cast<i32>(l->size()) : 0;
+}
+
+math::vec2 entity_cell_at(Context& ctx, EntityId e, math::vec3 point) {
+    if (!finite(ctx, "cell_at", point) || !tilemapOf(ctx, e, "cell_at")) return {};
+    const math::vec3 local = math::transformPoint(math::inverse(ctx.scene->worldMatrix(e)), point);
+    return {std::floor(local.x), std::floor(local.y)};
+}
+
+math::vec3 entity_cell_center(Context& ctx, EntityId e, i32 x, i32 y) {
+    if (!tilemapOf(ctx, e, "cell_center")) return {};
+    return math::transformPoint(ctx.scene->worldMatrix(e), {static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f, 0.0f});
+}
+
 float entity_joint_angle(Context& ctx, EntityId e) {
     if (!alive(ctx, e) || !ctx.physics || !ctx.physics->world()) return 0.0f;
     const scene::Joint2D* j = ctx.scene->get<scene::Joint2D>(e);

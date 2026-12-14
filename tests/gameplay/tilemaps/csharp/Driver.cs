@@ -1,0 +1,52 @@
+// Tilemaps parity (tests/gameplay/tilemaps): the same as Driver.lua and Driver.cpp. The map sits at x 10, scaled 2:
+// cell (x, y) covers world x 10 + 2x to 12 + 2x.
+using Ayana;
+using System;
+using System.Numerics;
+
+public class Driver : Behaviour
+{
+    static long R(double x) => (long)Math.Floor(x * 100 + 0.5);
+    static string B(bool b) => b ? "true" : "false";
+    static bool Fails(Action a)
+    {
+        try { a(); return false; }
+        catch (Exception) { return true; }
+    }
+
+    Entity map, box;
+
+    public override void OnStart()
+    {
+        map = Scene.Find("Map")!.Value;
+        box = Scene.Find("Box")!.Value;
+        Engine.Print($"parity: tile (0,0) {map.Tile(0, 0)}, (9,9) {map.Tile(9, 9)}, decor (2,3) {map.Tile(2, 3, "Decor")}, ground count {map.TileCount()}");
+        Engine.Print($"parity: bad layer fails {B(Fails(() => map.Tile(0, 0, "Sky")))}, tile 32 fails {B(Fails(() => map.SetTile(0, 0, 32)))}, no tilemap fails {B(Fails(() => Entity.Tile(0, 0)))}");
+        var cell = map.CellAt(new Vector3(15.5f, 1, 0));
+        var center = map.CellCenter(2, 0);
+        var corner = map.CellAt(new Vector3(9.9f, -0.1f, 0));
+        Engine.Print($"parity: (15.5,1) is cell ({cell.X},{cell.Y}), cell (2,0) center x100 ({R(center.X)},{R(center.Y)}), (9.9,-0.1) is cell ({corner.X},{corner.Y})");
+        map.SetTile(5, 0, 2);
+        Engine.Print($"parity: set (5,0), count {map.TileCount()}, flood of 1s to 3 changed {map.FloodFill(0, 0, 3)}, (4,0) {map.Tile(4, 0)}, (5,0) {map.Tile(5, 0)}");
+        Engine.Print($"parity: flood of empty decor space changed {map.FloodFill(2, 4, 6, "Decor")}, decor count {map.TileCount("Decor")}");
+        map.ClearTiles("Decor");
+        map.FillTiles(7, 0, 6, 0, 3);
+        Engine.Print($"parity: decor cleared {map.TileCount("Decor")}, filled to (7,0) {map.Tile(7, 0)}, count {map.TileCount()}");
+    }
+
+    public override void OnUpdate(float dt)
+    {
+        var f = Game.Frame();
+        if (f == 60)
+        {
+            Engine.Print($"parity: frame 60 box on the tiles at y x100 {R(box.Position.Y)}");
+            map.FillTiles(1, 0, 3, 0, -1);
+            Engine.Print($"parity: erased under it, count {map.TileCount()}");
+        }
+        if (f == 120)
+        {
+            Engine.Print($"parity: frame 120 box fell through {B(box.Position.Y < 0)}");
+            Game.Quit();
+        }
+    }
+}

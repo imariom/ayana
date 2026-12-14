@@ -840,6 +840,31 @@ function on_fixed_update(self, dt)
 end
 ```
 
+### Tilemaps (M3-G, D-188)
+
+Methods on an object with a **Tilemap**, for destructible and generated levels (C# `map.SetTile(...)`, C++
+`map.set_tile(...)`):
+
+* `map:tile(x, y, layer?)`: the tile at a cell, an index into the tileset (row by row from the top left), or -1.
+  `layer` is a layer's name; without one, the first layer.
+* `map:set_tile(x, y, tile, layer?)` (-1 erases), `map:fill_tiles(x0, y0, x1, y1, tile, layer?)` (a rectangle,
+  corners inclusive), `map:flood_fill(x, y, tile, layer?)` (the touching cells with the same tile; empty space up to
+  one cell past the layer's tiles; returns how many changed), `map:clear_tiles(layer?)`, `map:tile_count(layer?)`.
+* `map:cell_at(point)` is the cell a world point is in; `map:cell_center(x, y)` the world point at a cell's middle.
+  Both follow the map's position, rotation and scale.
+* A layer with Collision: its colliders follow the changes before the next physics step (made again once a frame
+  however many tiles changed), so digging a hole lets things fall through.
+
+```lua
+function on_collision_enter(self, other)
+    if other.tag == "Bomb" then
+        local map = scene.find("Level")
+        local c = map:cell_at(other.position)
+        map:fill_tiles(c.x - 1, c.y - 1, c.x + 1, c.y + 1, -1, "Ground") -- a 3 x 3 hole
+    end
+end
+```
+
 ### Debug drawing (M3-G, D-186)
 
 Shapes for seeing what code thinks: `draw.line(from, to, color?, seconds?)`, `draw.box(center, size, color?,

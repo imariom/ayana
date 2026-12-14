@@ -4,7 +4,7 @@
 > Godot, and to plan it with every part in **Lua, C# and C++**. It runs next, then M3-B1 (Ayana Assist): the owner
 > agreed (D-169). Done: step 1 (this plan), step 2 (the parity harness: `api_parity` and one `gameplay_<case>`
 > test per folder in `tests/gameplay/`) step 3 (game time, pause and quit, D-175) step 4 (timers and events, D-176), step 5 (waiting, D-177), step 6 (scenes, D-178;
-> `load_async` deferred), step 7 (prefabs, objects and pools, D-179), step 8 (save data, D-180), step 9 (raw input, D-181), step 10 (input actions, D-182), step 11 (camera and screen, D-183), step 12 (tweens, D-184), step 13 (music and volume, D-185), step 14 (debug drawing, D-186) and step 15 (2D physics, D-187).
+> `load_async` deferred), step 7 (prefabs, objects and pools, D-179), step 8 (save data, D-180), step 9 (raw input, D-181), step 10 (input actions, D-182), step 11 (camera and screen, D-183), step 12 (tweens, D-184), step 13 (music and volume, D-185), step 14 (debug drawing, D-186), step 15 (2D physics, D-187) and step 16 (tilemaps, D-188).
 
 ## Why
 
@@ -160,6 +160,8 @@ in `tests/gameplay/`, SCRIPTING.md in three languages, a clean build, the full `
     (D-187): one Joint 2D with a Kind; contacts by index (`contact_with(other)` in callbacks); materials as named
     sets in Project Settings; parity case `tests/gameplay/physics`.
 16. **Tilemaps:** get and set a tile, world and cell coordinates, flood fill, for destructible and generated levels.
+    *Done* (D-188): methods on the map, layers by name, rectangle fill and clear; collision rebuilt once a frame;
+    parity case `tests/gameplay/tilemaps`.
 17. **Pathfinding 2D:** A* on a grid or a tilemap's solid tiles, with a path-following helper.
 18. **Sprite animation:** animation clips (an asset) and an Animator 2D state machine (idle, run, jump) with
     parameters set from scripts and events on frames. Its editor is a panel of its own (STYLE.md).

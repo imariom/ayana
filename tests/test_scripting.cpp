@@ -1112,3 +1112,29 @@ TEST_CASE("debug drawing: one frame or seconds of real time, off when turned off
     lua.runFrame(0.2f, physics); // real time: it goes while paused too
     CHECK(lua.debugDraw()->count() == 0);
 }
+
+TEST_CASE("tilemaps from scripts: only collision layers rebuild colliders; a huge fill is refused (M3-G step 16)") {
+    Scene s;
+    const EntityId map = s.create("Map");
+    Tilemap t;
+    t.layers.resize(2);
+    t.layers[0].name = "Solid";
+    t.layers[0].collision = true;
+    t.layers[1].name = "Art";
+    s.set<Tilemap>(map, t);
+    PhysicsSystem2D physics;
+    physics.start(s);
+    CHECK_FALSE(physics.raycast({1.5f, 5.0f}, {1.5f, -5.0f}).has_value()); // no solid tiles yet
+    scripting::ScriptSystem lua;
+    lua.init(s, &physics, nullptr, {});
+    lua.execute("scene.find('Map'):set_tile(0, 0, 3, 'Art')");
+    lua.runFrame(physics::World2D::kFixedStep, physics);
+    CHECK_FALSE(physics.raycast({0.5f, 5.0f}, {0.5f, -5.0f}).has_value()); // art only: nothing solid
+    lua.execute("scene.find('Map'):fill_tiles(0, 0, 3, 0, 1, 'Solid')");
+    lua.runFrame(physics::World2D::kFixedStep, physics);
+    CHECK(physics.raycast({1.5f, 5.0f}, {1.5f, -5.0f}).has_value());
+    lua.execute("scene.find('Map'):clear_tiles('Solid')");
+    lua.runFrame(physics::World2D::kFixedStep, physics);
+    CHECK_FALSE(physics.raycast({1.5f, 5.0f}, {1.5f, -5.0f}).has_value());
+    CHECK_FALSE(lua.execute("scene.find('Map'):fill_tiles(0, 0, 100000, 100000, 1)").ok);
+}

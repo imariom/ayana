@@ -3807,3 +3807,18 @@ D-170's token protocol, as built:
   are in degrees for scripts (like rotation), radians inside.
 * Shape casts skip shapes they start inside, as raycasts do (D-129).
 
+## D-188 Tilemaps from scripts: methods on the map, layers by name, colliders rebuilt once a frame (2026-12-14, M3-G step 16)
+
+* **Methods on the tilemap's object** (`map:set_tile(...)`), not a `tilemap` library taking the object: it reads
+  as what it does, and every language gets it from the generator as an object method.
+* **Layers by name, the first by default:** names are what the Tile Palette and Inspector show; indices would
+  change when layers are reordered. An unknown name is an error.
+* **A tile is the tileset index** (row by row from the top left, -1 for none), as the scene file stores it; one
+  outside the tileset is an error, so a typo doesn't paint invisible tiles.
+* **Collision follows once a frame:** a change to a collision layer marks the map, and ScriptSystem rebuilds its
+  bodies after `on_update`, before physics steps. A script that erases a hundred tiles costs one rebuild. Changes
+  made in `on_fixed_update` or `on_late_update` follow at the next frame.
+* **Guards:** a rectangle fill of more than a million cells is an error; flood fill stays within the layer's tiles
+  plus one cell (empty space has no edge).
+* Coordinates go through the map's world matrix, so a moved, turned or scaled map converts correctly.
+

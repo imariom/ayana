@@ -2342,6 +2342,8 @@ float ScriptSystem::runFrame(float dt, scene::PhysicsSystem2D& physics) {
         else if (e->whenDone == scene::ParticleEmitter2D::ParticleDone::Destroy) m->destroy(id);
     }
     update(dt);
+    // Tilemaps whose tiles scripts changed: their colliders follow before the step (M3-G step 16, D-188).
+    for (const EntityId id : std::exchange(m->ctx.changedTilemaps, {})) physics.rebuild(*m->scene, id);
     physics.syncActive(*m->scene); // what this frame's scripts switched on or off
     physics.step(*m->scene, dt, [this](float step) { fixedUpdate(step); });
     dispatchPhysicsEvents();

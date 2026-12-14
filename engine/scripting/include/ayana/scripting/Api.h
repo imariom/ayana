@@ -172,6 +172,9 @@ struct Context {
     scene::DebugDraw* debug = nullptr;
     bool debugDrawing = true;
 
+    // Tilemaps scripts changed (M3-G step 16): ScriptSystem rebuilds their collision before the next physics step.
+    std::vector<EntityId> changedTilemaps;
+
     // Game time (M3-G step 3, D-175): ScriptSystem::runFrame advances it once a frame.
     float timeScale = 1.0f;     // game.set_time_scale: 0 stops the game's clock, 0.3 is slow motion
     bool paused = false;        // game.pause(): the clock stops; on_update still runs (to resume)
@@ -351,6 +354,41 @@ std::optional<Contact2D> entity_contact(Context& ctx, EntityId e, i32 index);
 /// The object's contact with `other`, if they touch.
 AYANA_FUNCTION(Group = Entity, Method = contact_with)
 std::optional<Contact2D> entity_contact_with(Context& ctx, EntityId e, EntityId other);
+
+/// The tile at cell (x, y) of the object's Tilemap (an index into its tileset, row by row from the top left), or -1
+/// for none. `layer`: a layer's name; the first layer without one.
+AYANA_FUNCTION(Group = Entity, Method = tile)
+i32 entity_tile(Context& ctx, EntityId e, i32 x, i32 y, std::optional<std::string_view> layer = std::nullopt);
+
+/// Sets the tile at cell (x, y) (-1 erases it). A collision layer's colliders follow before the next physics step.
+AYANA_FUNCTION(Group = Entity, Method = set_tile)
+void entity_set_tile(Context& ctx, EntityId e, i32 x, i32 y, i32 tile, std::optional<std::string_view> layer = std::nullopt);
+
+/// Sets every cell of the rectangle between two corner cells (inclusive, any order) to `tile` (-1 erases).
+AYANA_FUNCTION(Group = Entity, Method = fill_tiles)
+void entity_fill_tiles(Context& ctx, EntityId e, i32 x0, i32 y0, i32 x1, i32 y1, i32 tile,
+                       std::optional<std::string_view> layer = std::nullopt);
+
+/// Replaces the region of touching cells (up, down, left, right) that have the same tile as cell (x, y) with
+/// `tile`. Empty space is filled up to one cell past the layer's tiles. How many cells changed.
+AYANA_FUNCTION(Group = Entity, Method = flood_fill)
+i32 entity_flood_fill(Context& ctx, EntityId e, i32 x, i32 y, i32 tile, std::optional<std::string_view> layer = std::nullopt);
+
+/// Erases every tile of a layer.
+AYANA_FUNCTION(Group = Entity, Method = clear_tiles)
+void entity_clear_tiles(Context& ctx, EntityId e, std::optional<std::string_view> layer = std::nullopt);
+
+/// How many cells of a layer have a tile.
+AYANA_FUNCTION(Group = Entity, Method = tile_count)
+i32 entity_tile_count(Context& ctx, EntityId e, std::optional<std::string_view> layer = std::nullopt);
+
+/// The cell of the object's Tilemap a world point is in (x and y; cells are one unit, scaled with the object).
+AYANA_FUNCTION(Group = Entity, Method = cell_at)
+math::vec2 entity_cell_at(Context& ctx, EntityId e, math::vec3 point);
+
+/// The world point at the middle of cell (x, y).
+AYANA_FUNCTION(Group = Entity, Method = cell_center)
+math::vec3 entity_cell_center(Context& ctx, EntityId e, i32 x, i32 y);
 
 /// A Joint 2D hinge's angle now, degrees from where it started (0 for other joints).
 AYANA_FUNCTION(Group = Entity, Method = joint_angle)

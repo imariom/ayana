@@ -84,12 +84,17 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `ApplyForce(Vector3 force, Vector3? at = null)` | `void` | Pushes the Rigidbody 2D with a force over the next physics step: call it from on_fixed_update to keep pushing. With a world point `at` off its center, it also turns it. |
 | `ApplyImpulse(Vector3 impulse, Vector3? at = null)` | `void` | Pushes the Rigidbody 2D (an instant change of velocity scaled by its mass). With a world point `at` off its center, it also turns it. |
 | `ApplyTorque(float torque)` | `void` | Turns the Rigidbody 2D with a torque over the next physics step (counter-clockwise when positive). |
+| `CellAt(Vector3 point)` | `Vector2` | The cell of the object's Tilemap a world point is in (x and y; cells are one unit, scaled with the object). |
+| `CellCenter(int x, int y)` | `Vector3` | The world point at the middle of cell (x, y). |
+| `ClearTiles(string? layer = null)` | `void` | Erases every tile of a layer. |
 | `Contact(int index)` | `Contact2D?` | One of the things the object touches (1 to contact_count): the other object, the point, and the normal pushing this one away. In on_collision_enter, the other object's contact says where they met. |
 | `ContactCount()` | `int` | How many things the object's collider touches now. |
 | `ContactWith(Entity other)` | `Contact2D?` | The object's contact with `other`, if they touch. |
 | `Destroy(float? delay = null)` | `void` | Removes the object (and its children) at the end of the current update, or after `delay` seconds of game time (it slows with the time scale and waits while paused). |
 | `Emit(int count = 1)` | `void` | Emits particles from the object's Particle Emitter 2D now, whether or not it's emitting (up to its maximum). |
+| `FillTiles(int x0, int y0, int x1, int y1, int tile, string? layer = null)` | `void` | Sets every cell of the rectangle between two corner cells (inclusive, any order) to `tile` (-1 erases). |
 | `FindChild(string name)` | `Entity?` | The direct child with this name, or nothing. |
+| `FloodFill(int x, int y, int tile, string? layer = null)` | `int` | Replaces the region of touching cells (up, down, left, right) that have the same tile as cell (x, y) with `tile`. Empty space is filled up to one cell past the layer's tiles. How many cells changed. |
 | `Has(string component)` | `bool` | Whether the object has a component of this type ("SpriteRenderer", "Light", ...). |
 | `JointAngle()` | `float` | A Joint 2D hinge's angle now, degrees from where it started (0 for other joints). |
 | `JointLength()` | `float` | A Joint 2D's length now: the distance between its anchors (0 for a hinge). |
@@ -99,8 +104,11 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `Remove(string component)` | `bool` | Removes a component of this type; true if there was one. Every object keeps its EntityInfo and Transform. |
 | `RestartParticles()` | `void` | Starts the object's Particle Emitter 2D again from nothing: its burst, and for a one-shot (Loop off) its duration. Plays a pooled explosion again. |
 | `SetParent(Entity? parent = null)` | `void` | Moves the object under `parent` (nothing: to the top of the Hierarchy), keeping where it is in the world. An error if `parent` is the object itself or one of its children. |
+| `SetTile(int x, int y, int tile, string? layer = null)` | `void` | Sets the tile at cell (x, y) (-1 erases it). A collision layer's colliders follow before the next physics step. |
 | `SoundPlaying()` | `bool` | Whether the object's Audio Source is playing. Its volume and pitch apply as they change. |
 | `StopSound()` | `void` | Stops the object's Audio Source. |
+| `Tile(int x, int y, string? layer = null)` | `int` | The tile at cell (x, y) of the object's Tilemap (an index into its tileset, row by row from the top left), or -1 for none. `layer`: a layer's name; the first layer without one. |
+| `TileCount(string? layer = null)` | `int` | How many cells of a layer have a tile. |
 
 ### Entity scripts
 
