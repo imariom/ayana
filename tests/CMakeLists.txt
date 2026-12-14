@@ -304,3 +304,30 @@ if(TARGET ayana_scripting AND TARGET ayana-player)
                 $<TARGET_FILE:ayana-player> ${CMAKE_BINARY_DIR}/test-projects/CppBasics)
     set_tests_properties(playtest_cpp PROPERTIES TIMEOUT 300 FIXTURES_REQUIRED cpp_project)
 endif()
+
+# M3-G (D-169): every script API function reaches Lua, C# and C++, and each case in tests/gameplay/ plays the same in
+# every language: the same "parity: " log lines in order and the same watched values.
+if(DEFINED AYANA_MANIFEST)
+    add_test(NAME api_parity
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/gameplay/check_api_parity.py
+                ${AYANA_MANIFEST} ${AYANA_BINDINGS_DIR} ${PROJECT_SOURCE_DIR})
+endif()
+if(TARGET ayana-player)
+    set(_parity_languages lua)
+    if(TARGET ayana_dotnet)
+        list(APPEND _parity_languages csharp)
+    endif()
+    if(TARGET ayana_scripting)
+        list(APPEND _parity_languages cpp)
+    endif()
+    list(JOIN _parity_languages "," _parity_languages)
+    file(GLOB _parity_cases RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/gameplay ${CMAKE_CURRENT_SOURCE_DIR}/gameplay/*/case.json)
+    foreach(_case ${_parity_cases})
+        get_filename_component(_case ${_case} DIRECTORY)
+        add_test(NAME gameplay_${_case}
+            COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/gameplay/run_parity.py
+                    $<TARGET_FILE:ayana-player> ${CMAKE_CURRENT_SOURCE_DIR}/gameplay/${_case}
+                    --languages ${_parity_languages})
+        set_tests_properties(gameplay_${_case} PROPERTIES LABELS gameplay TIMEOUT 900)
+    endforeach()
+endif()

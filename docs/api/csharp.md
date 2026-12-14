@@ -15,7 +15,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
-* Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Scene](#scene), [Ui](#ui)
+* Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Scene](#scene), [UI](#ui)
 * [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
 * [Structs and enums](#structs-and-enums)
 
@@ -169,9 +169,11 @@ Each component is a property of the same name, `null` when the object has none:
 | `FindTag(string tag)` | `Entity?` | The first object with this tag, or nothing. |
 | `Spawn(Entity templ, Vector3? at = null)` | `Entity?` | A copy of `template` (with its children and scripts, active), at `at` in world space or where the template is. Its scripts start right away. |
 
-## Ui
+## UI
 
-`public static class Ui`
+`public static class UI`
+
+Hand-written in `managed/Ayana.Engine/UI.cs`; each method calls the engine function of the same name. `UI.Text(name)`, `Image`, `Button`, `ProgressBar`, `Slider`, `Toggle` and `TextInput` return the element's component, or `null`.
 
 | Method | Returns | Description |
 |---|---|---|
@@ -184,7 +186,7 @@ Each component is a property of the same name, `null` when the object has none:
 | `SetValue(string name, float value)` | `bool` | Sets a progress bar's or slider's value, or a toggle (non-zero: on), by name. False when there's none. |
 | `Show(string name, bool shown = true)` | `bool` | Shows (or hides) an element and what it holds: a menu, a prompt. False when there's no such element. |
 | `Stop(string name)` | `bool` | Stops an element's UI Tween: the element looks as designed again. False when it has none. |
-| `Text(string name)` | `string` | The text of a UI Text (or a text input) by name; empty when there's no such element. |
+| `GetText(string name)` | `string` | The text of a UI Text (or a text input) by name; empty when there's no such element. |
 | `Value(string name)` | `float` | A progress bar's or slider's value, or a toggle's (1 on, 0 off), by name; 0 when there's none. |
 
 ## Components

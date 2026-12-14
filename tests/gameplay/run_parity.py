@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""M3-G's parity test (D-169): the same game logic in Lua, C# and C++ must play the same.
+
+    run_parity.py PLAYER CASE_DIR [--languages lua,csharp,cpp]
+
+A case is a folder:
+
+    case.json         seconds, seed, hold, click, watch (ayana-player --headless options) and "script": the
+                      behaviour's name ("Driver")
+    project/          the project; its scenes may hold "{{script Name}}" lines, replaced by each language's entry
+    lua/Name.lua      the same logic three times
+    csharp/Name.cs
+    cpp/Name.cpp
+
+Each language gets a copy of the project with its script, is built (--build-scripts) and played headless with the
+same input. The runs must have no errors, the same "parity: ..." lines in the same order, and the same watched
+values (numbers to 1e-4). With --languages, a step can run the languages it has so far; CI runs all three.
+"""
+
+import hashlib
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+LANGUAGES = {
+    "lua": ("Lua", "Assets/Scripts/{name}.lua", ".lua"),
+    "csharp": ("CSharp", "Assets/Scripts/{name}.cs", ".cs"),
+    "cpp": ("Cpp", "Source/{name}.cpp", ".cpp"),
+}
+
+CPP_CMAKE = """cmake_minimum_required(VERSION 3.28)
+project(Game CXX)
+find_package(AyanaModule REQUIRED)
+ayana_add_module(Game)
+"""
+
+
+def entry(language: str, name: str) -> str:
+    """The Scripts entry a scene holds for this language's script (id: stable, from the name)."""
+    kind, path, _ = LANGUAGES[language]
+    guid = hashlib.md5(f"parity/{name}".encode()).hexdigest()
+    lua_path = f'"Scripts/{name}.lua"' if language == "lua" else '""'
+    class_name = '""' if language == "lua" else f'"{name}"'
+    return (f"      {{\n        id {guid}\n        language {kind}\n        path {lua_path}\n"
+            f"        className {class_name}\n        enabled true\n        properties []\n      }}")
+
+
+def make_project(case: str, language: str, dest: str, script: str) -> None:
+    shutil.copytree(os.path.join(case, "project"), dest)
+    for root, _, files in os.walk(os.path.join(dest, "Assets")):
+        for f in files:
+            if not f.endswith((".scene", ".prefab")):
+                continue
+            p = os.path.join(root, f)
+            with open(p, encoding="utf-8") as fh:
+                text = fh.read()
+            if "{{script " not in text:
+                continue
+            out = []
+            for line in text.splitlines():
+                s = line.strip()
+                out.append(entry(language, s[len("{{script "):-2]) if s.startswith("{{script ") and s.endswith("}}") else line)
+            with open(p, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write("\n".join(out) + "\n")
+    _, path, ext = LANGUAGES[language]
+    src_dir = os.path.join(case, language)
+    for f in os.listdir(src_dir):
+        if not f.endswith(ext):
+            continue
+        target = os.path.join(dest, path.format(name=os.path.splitext(f)[0]))
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        shutil.copyfile(os.path.join(src_dir, f), target)
+    if language == "cpp":
+        with open(os.path.join(dest, "Source", "CMakeLists.txt"), "w", encoding="utf-8") as fh:
+            fh.write(CPP_CMAKE)
+    if not os.path.exists(os.path.join(src_dir, script + ext)):
+        raise SystemExit(f"{case}: {language}/{script}{ext} is missing")
+
+
+def play(player: str, project: str, options: dict, language: str) -> dict:
+    cmd = [player, "--headless", "--project", project, "--max-seconds", str(options.get("seconds", 2)),
+           "--seed", str(options.get("seed", 0)), "--report", "json"]
+    if language != "lua":
+        cmd += ["--build-scripts"]
+    if language == "csharp":
+        cmd += ["--csharp", "jit"]
+    for key in ("hold", "click", "watch"):
+        for v in options.get(key, []):
+            cmd += [f"--{key}", v]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
+    try:
+        report = json.loads(r.stdout)
+    except json.JSONDecodeError:
+        print(r.stdout[-3000:], r.stderr[-3000:])
+        raise SystemExit(f"{language}: no report (exit {r.returncode})")
+    report["exit"] = r.returncode
+    report["stderr"] = r.stderr
+    return report
+
+
+def parity_lines(report: dict) -> list:
+    return [e["message"] for e in report.get("log", []) if e.get("message", "").startswith("parity: ")]
+
+
+def close(a, b) -> bool:
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool):
+        return math.isclose(a, b, rel_tol=1e-4, abs_tol=1e-4)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(close(x, y) for x, y in zip(a, b))
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(close(a[k], b[k]) for k in a)
+    return a == b
+
+
+def main() -> int:
+    player, case = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
+    languages = list(LANGUAGES)
+    if "--languages" in sys.argv:
+        languages = sys.argv[sys.argv.index("--languages") + 1].split(",")
+    with open(os.path.join(case, "case.json"), encoding="utf-8") as fh:
+        options = json.load(fh)
+    script = options["script"]
+    name = os.path.basename(case)
+    runs = {}
+    with tempfile.TemporaryDirectory(prefix=f"ayana-parity-{name}-", ignore_cleanup_errors=True) as tmp:
+        for language in languages:
+            project = os.path.join(tmp, language)
+            make_project(case, language, project, script)
+            runs[language] = play(player, project, options, language)
+
+    failed = []
+    for language, r in runs.items():
+        lines = parity_lines(r)
+        print(f"--- {language}: exit {r['exit']}, {r.get('errors')} errors, {len(lines)} parity lines")
+        for line in lines:
+            print("   ", line)
+        print("    watch:", json.dumps(r.get("watch", {})))
+        if r["exit"] != 0 or r.get("errors", 0) != 0:
+            failed.append(f"{language} ran with errors")
+            for e in r.get("log", []):
+                if e.get("level") in ("error", "warning"):
+                    print("    !", e.get("message"))
+            print(r["stderr"][-2000:])
+        if not lines:
+            failed.append(f"{language} printed no 'parity: ' lines (did its script run?)")
+    first = languages[0]
+    for language in languages[1:]:
+        if parity_lines(runs[language]) != parity_lines(runs[first]):
+            failed.append(f"{language}'s parity lines differ from {first}'s")
+        if not close(runs[language].get("watch", {}), runs[first].get("watch", {})):
+            failed.append(f"{language}'s watched values differ from {first}'s")
+    for f in failed:
+        print("FAILED:", f)
+    if not failed:
+        print(f"parity '{name}': {', '.join(languages)} play the same")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -2,7 +2,8 @@
 
 > **Status:** planned (D-169 to D-174), 2026-12-15. The owner asked what scripting lacks next to Unity, Unreal and
 > Godot, and to plan it with every part in **Lua, C# and C++**. It runs next, then M3-B1 (Ayana Assist): the owner
-> agreed (D-169).
+> agreed (D-169). Done: step 1 (this plan) and step 2 (the parity harness: `api_parity` and one `gameplay_<case>`
+> test per folder in `tests/gameplay/`).
 
 ## Why
 
@@ -98,7 +99,10 @@ in `tests/gameplay/`, SCRIPTING.md in three languages, a clean build, the full `
 
 1. **Plan and decisions** (this document, D-169 to D-174).
 2. **Parity harness:** `tests/gameplay/run_parity.py` builds and runs the three variants of a project headless and
-   compares their reports. A manifest check fails when a function is missing from a language's wrapper.
+   compares their reports. A manifest check fails when a function is missing from a language's wrapper. *Done.* It
+   found C#'s `UI` shortcuts written apart from the engine (no slider clamp, `Show` / `Hide` without a result, a
+   different text lookup order, and `docs/api/csharp.md` naming a `Ui` class that doesn't exist): they now call the
+   engine's `ui_*` functions.
 3. **Time and the game:** `time.delta`, `time.unscaled_delta`, `time.scale` (0 pauses, 0.3 is slow motion; physics,
    particles, animation and timers follow it), `time.frame`, `game.pause()` / `resume()` / `paused`, `game.quit()`.
 4. **Callbacks, timers and events:** the token protocol (D-170), `timer.after(s, fn)`, `timer.every(s, fn)`,
