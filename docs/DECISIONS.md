@@ -3667,7 +3667,7 @@ D-170's token protocol, as built:
   one-player game never names one. A number outside 1 to 4 is an error; a number with no pad reads as nothing.
 * **Sticks come two ways:** `pad_axis` is raw (y down, as SDL reports it); `pad_stick` is a vector with **y up**
   (world-up, like `input.axis`) and a radial dead zone of 0.2 rescaled to 0..1, so most games need no dead-zone
-  code. The dead zone is fixed for now; step 10's actions make it a setting.
+  code. The dead zone is fixed at 0.2, for actions too (D-182).
 * **Mouse positions are screen pixels** from the top left (the Game view's in the editor), matching game UI
   (D-107), and `mouse_world` goes through the main 2D camera exactly as the renderer does (without one, the
   view size around the origin). `mouse_delta` is pixels too.
@@ -3681,3 +3681,30 @@ D-170's token protocol, as built:
   `std::optional<int32_t>` in C++, nil in Lua).
 * **Headless injection** grows with it: `--hold` takes `mouse_left`, `pad_a`, `pad2_b` and `pad_left_x=V`;
   `--mouse X,Y@T` and `--wheel [DX,]DY@T` are new. Pads named in holds connect at the start, in number order.
+
+## D-182 Input actions: kinds, text bindings, rebinds in save data (2026-12-14, M3-G step 10)
+
+* **Three kinds:** button, axis and vector. Reading one function per value type (`action_down` / `pressed` /
+  `released` for any kind, `action_axis` for a float, `action_vector` for a vector) keeps C# and C++ typed; the
+  plan's single `action_axis` that returned a vector for 2D would have needed two return types.
+* **A binding is text** (`"space"`, `"pad_a"`, `"a/d"`, `"-pad_left_y"`, `"pad_left_stick"`, `"a/d/s/w"`): what
+  project.ayana stores, what the editor edits, what `input.binding` returns and `input.rebind` takes. One grammar
+  everywhere, checked by kind in one place (`platform/InputActions`). The input names moved there from the
+  scripting API (`platform/InputNames`), so the editor and the headless player share them.
+* **Several bindings read as the one pushed farthest**, not their sum, so a stick and a key held together don't add
+  up. Four-key vectors are clamped to length 1 (diagonals aren't faster). Pad axes and sticks use D-181's dead zone.
+  Gamepad controls read any pad; actions per player (pad 1, pad 2) are left for later.
+* **Edges are kept per action:** ScriptSystem remembers what was down at the end of each frame
+  (`InputActions::endFrame`), so `action_pressed` works for analog bindings too, and a rebind doesn't fire one.
+* **Built-ins:** `horizontal`, `vertical` and `move` exist unless the project names them, and `input.axis` reads
+  actions. That changes `input.axis` slightly: the stick now uses the rescaled dead zone and the farthest binding
+  wins instead of the sum (the same for keys).
+* **Rebinds live in save data** under reserved keys `@input.<action>` (only when they differ from the project's),
+  so they last between runs, Run > Clear Save Data forgets them, and the editor's Play mode never touches a shipped
+  game's. Scripts can't read or write `@` keys. ScriptSystem::setInputActions reads them back, so hosts call it
+  after setSaveFolder.
+* **Project Settings > Input** edits the project's actions as rows (name, kind, bindings separated by commas),
+  checked as they're typed; changes go through the project file's undo step like the other settings (D-052) and
+  apply on the next Play.
+* **The bindings generator** gained optional string parameters in C# (`string? action = null`).
+

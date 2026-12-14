@@ -1,6 +1,7 @@
 #include <ayana/audio/AudioEngine.h>
 #include <ayana/core/Log.h>
 #include <ayana/platform/Event.h>
+#include <ayana/platform/InputActions.h>
 #include <ayana/platform/InputState.h>
 #include <ayana/scripting/Api.h>
 #include <ayana/scene/PhysicsSystem2D.h>
@@ -878,4 +879,133 @@ TEST_CASE("input from Lua: key names, mouse in pixels and world, pads by number,
     lua.execute("input.set_cursor_visible(false); input.set_cursor_locked(true)");
     CHECK_FALSE(lua.cursor().visible);
     CHECK(lua.cursor().locked);
+}
+
+TEST_CASE("input actions: bindings checked by kind, read any way, edges at endFrame, rebinds (M3-G step 10)") {
+    using namespace ayana::platform;
+    using K = InputActions::Kind;
+    CHECK(InputActions::check(K::Button, "Space").empty());
+    CHECK(InputActions::check(K::Button, "pad_right_trigger").empty());
+    CHECK_FALSE(InputActions::check(K::Button, "a/d").empty());
+    CHECK(InputActions::check(K::Axis, "a/d").empty());
+    CHECK(InputActions::check(K::Axis, "-pad_left_y").empty());
+    CHECK_FALSE(InputActions::check(K::Axis, "-space").empty());       // '-' flips axes only
+    CHECK_FALSE(InputActions::check(K::Axis, "pad_left_stick").empty());
+    CHECK(InputActions::check(K::Vector, "pad_right_stick").empty());
+    CHECK(InputActions::check(K::Vector, "a/d/s/w").empty());
+    CHECK_FALSE(InputActions::check(K::Vector, "a/d").empty());
+    CHECK_FALSE(InputActions::check(K::Button, "warp").empty());
+    CHECK_FALSE(InputActions::check(K::Button, "a//").empty());
+    CHECK(InputActions::normalize(" Mouse_Left ") == "mouse_left");
+    CHECK(InputActions::validName("jump_2"));
+    CHECK_FALSE(InputActions::validName("Jump"));
+    CHECK_FALSE(InputActions::validName("2jump"));
+
+    InputActions actions;
+    const auto problems = actions.define({{"jump", K::Button, {"space", "nonsense"}},
+                                          {"jump", K::Axis, {}},
+                                          {"Bad", K::Button, {}},
+                                          {"horizontal", K::Axis, {"j/l"}}}); // replaces the built-in
+    CHECK(problems.size() == 3);
+    CHECK(actions.bindings("jump") == std::vector<std::string>{"space"});
+    CHECK(actions.bindings("horizontal") == std::vector<std::string>{"j/l"});
+    CHECK(actions.has("vertical"));
+    CHECK(actions.has("move"));
+    CHECK(actions.kind("move") == K::Vector);
+
+    InputState in;
+    Event e;
+    e.type = EventType::KeyDown;
+    e.key = Key::Space;
+    in.handle(e);
+    CHECK(actions.down("jump", &in));
+    CHECK(actions.pressed("jump", &in));
+    CHECK_FALSE(actions.down("jump", nullptr)); // input off
+    actions.endFrame(&in);
+    CHECK_FALSE(actions.pressed("jump", &in));
+    e.type = EventType::KeyUp;
+    in.handle(e);
+    CHECK(actions.released("jump", &in));
+    actions.endFrame(&in);
+    CHECK_FALSE(actions.released("jump", &in));
+    CHECK(actions.axis("jump", &in) == 0.0f);
+
+    // Keys both ways cancel; a diagonal is no faster than straight.
+    for (const Key k : {Key::A, Key::D, Key::W}) {
+        e.type = EventType::KeyDown;
+        e.key = k;
+        in.handle(e);
+    }
+    CHECK(actions.vector("move", &in).x == doctest::Approx(0.0f));
+    CHECK(actions.vector("move", &in).y == doctest::Approx(1.0f));
+    e.type = EventType::KeyUp;
+    e.key = Key::A;
+    in.handle(e);
+    CHECK(actions.vector("move", &in).x == doctest::Approx(0.7071f));
+    CHECK(actions.vector("move", &in).y == doctest::Approx(0.7071f));
+    CHECK(actions.axis("vertical", &in) == doctest::Approx(1.0f));
+
+    // Rebinding: replace, add, remove; bad ones change nothing.
+    CHECK(actions.setBinding("jump", 0, "K").empty());
+    CHECK(actions.bindings("jump") == std::vector<std::string>{"k"});
+    CHECK_FALSE(actions.isDefault("jump"));
+    CHECK(actions.setBinding("jump", 1, "pad_a").empty());
+    CHECK_FALSE(actions.setBinding("jump", 3, "x").empty());
+    CHECK_FALSE(actions.setBinding("jump", 0, "a/d").empty());
+    CHECK_FALSE(actions.setBinding("nope", 0, "x").empty());
+    CHECK(actions.setBinding("jump", 0, "").empty());
+    CHECK(actions.bindings("jump") == std::vector<std::string>{"pad_a"});
+    actions.reset("jump");
+    CHECK(actions.bindings("jump") == std::vector<std::string>{"space"});
+    CHECK(actions.isDefault("jump"));
+
+    // "Press a key": the first control that went down this frame.
+    InputState fresh;
+    CHECK(InputActions::lastPressed(fresh).empty());
+    e.type = EventType::MouseButtonDown;
+    e.mouseButton = MouseButton::Right;
+    fresh.handle(e);
+    CHECK(InputActions::lastPressed(fresh) == "mouse_right");
+}
+
+TEST_CASE("input actions from Lua: rebinds kept in save data, reserved save keys (M3-G step 10)") {
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "ayana-actions-test";
+    std::filesystem::remove_all(folder);
+    assets::Project project;
+    project.inputActions = {{"jump", "button", {"space"}}, {"odd", "sideways", {"x"}}};
+    Scene s;
+    platform::InputState in;
+    {
+        scripting::ScriptSystem lua;
+        lua.init(s, nullptr, &in, {});
+        lua.setSaveFolder(folder);
+        lua.setInputActions(&project); // "odd" has no such kind: left out
+        CHECK(lua.execute("input.has_action('odd')").text == "false");
+        CHECK(lua.execute("input.binding('jump', 1)").text == "space");
+        CHECK(lua.execute("input.rebind('jump', 1, 'k')").ok);
+        CHECK(lua.execute("save.has('@input.jump')").text == "false");
+        CHECK_FALSE(lua.execute("save.set('@input.jump', 'space')").ok);
+        CHECK(lua.execute("save.remove('@input.jump')").text == "false");
+        lua.shutdown(); // writes the store
+    }
+    {
+        scripting::ScriptSystem lua;
+        lua.init(s, nullptr, &in, {});
+        lua.setSaveFolder(folder);
+        lua.setInputActions(&project);
+        CHECK(lua.execute("input.binding('jump', 1)").text == "k");
+        lua.execute("input.reset_bindings()");
+        lua.shutdown();
+    }
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, &in, {});
+    lua.setSaveFolder(folder);
+    lua.setInputActions(&project);
+    CHECK(lua.execute("input.binding('jump', 1)").text == "space"); // reset is kept too
+    CHECK(lua.execute("input.binding('move', 1)").text == "a/d/s/w");
+    lua.setInputActions(nullptr); // the built-ins only
+    CHECK(lua.execute("input.has_action('jump')").text == "false");
+    CHECK_FALSE(lua.execute("input.action_down('jump')").ok);
+    lua.shutdown();
+    std::filesystem::remove_all(folder);
 }

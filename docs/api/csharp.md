@@ -144,11 +144,20 @@ Each component is a property of the same name, `null` when the object has none:
 
 | Method | Returns | Description |
 |---|---|---|
+| `ActionAxis(string action)` | `float` | An axis action's value, -1 to 1 (the binding pushed farthest); a button action reads 0 or 1. |
+| `ActionDown(string action)` | `bool` | Whether an input action (Project Settings > Input) is held: a button, or an axis or vector pushed past half. |
+| `ActionPressed(string action)` | `bool` | Whether an input action went down this frame. |
+| `ActionReleased(string action)` | `bool` | Whether an input action went up this frame. |
+| `ActionVector(string action)` | `Vector2` | A vector action's value ("move" is built in), at most 1 long, y up. |
 | `AnyPressed()` | `bool` | Whether any key, mouse button or gamepad button went down this frame ("press any key"). |
-| `Axis(string axis)` | `float` | "horizontal" or "vertical": the arrows, WASD and the left stick, in -1 .. 1. |
+| `Axis(string axis)` | `float` | An axis action's value, -1 to 1 (`action_axis`): "horizontal" and "vertical" are built in (the arrows, WASD, the left stick and the d-pad); Project Settings > Input defines more. |
+| `Binding(string action, int slot)` | `string` | An input action's binding `slot` (1 to binding_count): "space", "pad_a", "a/d", ...; "" past the last. |
+| `BindingCount(string action)` | `int` | How many bindings an input action has now. |
 | `CursorLocked()` | `bool` | Whether the game asked for the cursor to be locked. |
 | `CursorVisible()` | `bool` | Whether the game asked for the cursor to show (true unless hidden). |
 | `Down(string key)` | `bool` | Whether a key is held: "a" .. "z", "0" .. "9", "f1" .. "f12", "space", "enter", "escape", "tab", "backspace", "delete", "insert", "home", "end", "page_up", "page_down", "left", "right", "up", "down", "shift", "ctrl", "alt", "super" (either side; "left_shift", "right_shift", ... for one), "minus", "equals", "left_bracket", "right_bracket", "backslash", "semicolon", "apostrophe", "comma", "period", "slash", "grave", "caps_lock", "num_lock", "scroll_lock", "print_screen", "pause", and the numpad: "kp0" .. "kp9", "kp_period", "kp_divide", "kp_multiply", "kp_minus", "kp_plus", "kp_enter". An error for any other name. |
+| `HasAction(string action)` | `bool` | Whether there's an input action by this name. |
+| `LastPressed()` | `string` | The binding for the key, mouse button or gamepad button that went down this frame ("k", "mouse_right", "pad_y"), or "": for a controls menu's "press a key". |
 | `MouseDelta()` | `Vector2` | How far the mouse moved this frame, in pixels (x right, y down); it keeps counting while the cursor is locked. |
 | `MouseDown(string button)` | `bool` | Whether a mouse button is held: "left", "right", "middle", "x1", "x2". |
 | `MousePosition()` | `Vector2` | Where the mouse is on the game's screen, in pixels from its top left (as game UI measures). |
@@ -163,7 +172,9 @@ Each component is a property of the same name, `null` when the object has none:
 | `PadReleased(string button, int? pad = null)` | `bool` | Whether a gamepad button went up this frame, on pad `pad` or any pad. |
 | `PadStick(string stick, int? pad = null)` | `Vector2` | A stick ("left" or "right") as a vector, y up, with a small dead zone (0.2) so a resting stick reads 0. |
 | `Pressed(string key)` | `bool` | Whether a key went down this frame. |
+| `Rebind(string action, int slot, string binding)` | `void` | Sets an input action's binding `slot` (binding_count + 1 adds one; "" removes it). Kept in save data, so it lasts between runs. An error if the binding doesn't fit the action. |
 | `Released(string key)` | `bool` | Whether a key went up this frame. |
+| `ResetBindings(string? action = null)` | `void` | Puts an input action's bindings (or every action's) back as the project defines them. |
 | `Rumble(float low, float high, float seconds, int? pad = null)` | `bool` | Rumbles gamepad `pad` (or every pad): `low` and `high` are the two motors' strengths (0 to 1), for `seconds` (0 stops it). False if no pad could rumble. |
 | `SetCursorLocked(bool locked)` | `void` | Locks the cursor in the game window, hidden, for mouse look: `mouse_delta` keeps counting. In the editor's Play mode the cursor stays free (so you can reach Stop). |
 | `SetCursorVisible(bool visible)` | `void` | Shows or hides the mouse cursor over the game. |

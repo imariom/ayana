@@ -384,7 +384,8 @@ end
 
 * `input.down(key)`, `input.pressed(key)`, `input.released(key)` (the last two this frame only). Every key has a
   name; see "Input" below.
-* `input.axis("horizontal" | "vertical")`: -1..1 from the arrows, WASD and the gamepad's left stick.
+* `input.axis("horizontal" | "vertical")`: -1..1 from the arrows, WASD, the left stick and the d-pad (built-in
+  input actions; see "Input actions" below).
 * `scene.find(name)`: the first object with that name, or nil (inactive objects too).
 * `scene.find_tag(tag)` / `scene.find_all(tag)`: the first object / an array of the active objects with a tag.
 * `scene.spawn(template, position?)`: copies an object (with its children, components and scripts) next to the
@@ -677,6 +678,49 @@ end
 
 Headless playtests inject input too: `--hold KEY@START[-END]` (also `mouse_left`, `pad_a`, `pad2_b`,
 `pad_left_x=0.5`), `--mouse X,Y@T` (screen pixels) and `--wheel [DX,]DY@T`.
+
+### Input actions (M3-G, D-173, D-182)
+
+Name what the player does ("jump", "fire", "move") in **File > Project Settings > Input** and bind each to keys,
+mouse buttons and gamepad controls; scripts read the action, and players can rebind it. Three are built in:
+`horizontal` and `vertical` (axes) and `move` (a vector), from the arrows, WASD, the left stick and the d-pad. An
+action with the same name replaces one.
+
+* **Kinds:** a *button* takes one control per binding; an *axis* one control or two (`"a/d"`: negative /
+  positive); a *vector* a stick (`"pad_left_stick"`) or four controls (`"a/d/s/w"`: left / right / down / up).
+* **Bindings:** key names as above, `"mouse_left"` ..., `"pad_a"` ..., pad axes `"pad_left_x"` ...
+  (`"-pad_left_y"` flips one: stick y points down), `"pad_left_stick"` / `"pad_right_stick"`. A trigger bound to a
+  button counts past half. Gamepad controls read any pad.
+* **Reading:** `input.action_down(name)`, `action_pressed`, `action_released` (any kind: an axis or vector counts
+  past half), `input.action_axis(name)` (-1 to 1; a button reads 0 or 1) and `input.action_vector(name)` (at most 1
+  long, so a keyboard diagonal is no faster than a straight line; y up). An action has several bindings and reads
+  the one pushed farthest. `input.axis(name)` is `action_axis`.
+* **Rebinding** (a controls menu): `input.binding_count(name)`, `input.binding(name, slot)` (slots from 1),
+  `input.rebind(name, slot, binding)` (`binding_count + 1` adds one, `""` removes it),
+  `input.reset_bindings(name?)`, and `input.last_pressed()`: the binding of the key, mouse button or pad button
+  that went down this frame. Rebinds are kept in save data, so they last between runs; Run > Clear Save Data
+  forgets them. Save keys starting with `@` are the engine's.
+
+```lua
+local listening = false
+
+function on_update(self, dt)
+    local move = input.action_vector("move")
+    self.position += vec(move.x, move.y, 0) * 5 * dt
+    if input.action_pressed("jump") then jump(self) end
+
+    -- Controls menu: "press a key for Jump".
+    if listening then
+        local key = input.last_pressed()
+        if key ~= "" then
+            input.rebind("jump", 1, key)
+            listening = false
+        end
+    end
+end
+```
+
+In project.ayana an action is one line: `action.jump = button: space, pad_a`.
 
 ## When something goes wrong (D-092, D-098)
 

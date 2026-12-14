@@ -1,5 +1,7 @@
 # Platform interface (no OS dependencies) + backends.
 add_library(ayana_platform STATIC
+    src/InputActions.cpp
+    src/InputNames.cpp
     src/InputState.cpp
     src/Platform.cpp)
 add_library(ayana::platform ALIAS ayana_platform)

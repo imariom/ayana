@@ -1,0 +1,7 @@
+# Ayana project settings (key = value)
+name = ParityActions
+start_scene = Scenes/Main.scene
+engine_version = 0.1.0
+action.jump = button: space, pad_a
+action.fire = button: mouse_left, pad_right_trigger
+action.steer = axis: j/l, pad_right_x

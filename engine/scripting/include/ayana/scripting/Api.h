@@ -20,6 +20,7 @@
 #include "ayana/core/Types.h"
 #include "ayana/math/Math.h"
 #include "ayana/platform/Input.h"
+#include "ayana/platform/InputNames.h"
 #include "ayana/reflect/Annotations.h"
 #include "ayana/scene/Components.h"
 #include "ayana/scene/Scene.h"
@@ -31,6 +32,7 @@
 #include <vector>
 
 namespace ayana::platform {
+class InputActions;
 class InputState;
 }
 namespace ayana::audio {
@@ -109,6 +111,7 @@ struct Context {
     audio::AudioEngine* audio = nullptr;
     Host* host = nullptr;
     SaveData* save = nullptr; // save.* (M3-G step 8): ScriptSystem's store
+    platform::InputActions* actions = nullptr; // input.action_* (M3-G step 10): ScriptSystem's
     math::vec2 viewSize{16.0f, 9.0f}; // the game camera's visible size in world units
     double startTime = 0.0;           // steady-clock seconds when scripting started
     std::optional<double> simulatedTime; // set: time() returns it (headless playtests: deterministic, D-055)
@@ -148,13 +151,11 @@ struct RaycastHit {
 
 // The reflected component type scripts may use by this name (not Transient, e.g. the Hierarchy), or null.
 const reflect::TypeInfo* scriptableComponent(std::string_view name);
-// A key by its script name ("a", "space", "left", ...), as input.down takes it.
-std::optional<platform::Key> keyFromName(std::string_view name);
-// Mouse buttons ("left", "right", "middle", "x1", "x2"), gamepad buttons ("a", "start", "dpad_up", ...) and axes
-// ("left_x", "right_trigger", ...) by their script names (M3-G step 9).
-std::optional<platform::MouseButton> mouseButtonFromName(std::string_view name);
-std::optional<platform::GamepadButton> padButtonFromName(std::string_view name);
-std::optional<platform::GamepadAxis> padAxisFromName(std::string_view name);
+// Keys, mouse buttons and gamepad controls by their script names ("a", "space", "left", ...; platform/InputNames.h).
+using platform::keyFromName;
+using platform::mouseButtonFromName;
+using platform::padAxisFromName;
+using platform::padButtonFromName;
 
 // --- Entity: properties ------------------------------------------------------------------------------------
 
@@ -520,9 +521,56 @@ void input_set_cursor_locked(Context& ctx, bool locked);
 AYANA_FUNCTION(Group = input, Name = cursor_locked)
 bool input_cursor_locked(Context& ctx);
 
-/// "horizontal" or "vertical": the arrows, WASD and the left stick, in -1 .. 1.
+/// An axis action's value, -1 to 1 (`action_axis`): "horizontal" and "vertical" are built in (the arrows, WASD,
+/// the left stick and the d-pad); Project Settings > Input defines more.
 AYANA_FUNCTION(Group = input, Name = axis)
 float input_axis(Context& ctx, std::string_view axis);
+
+/// Whether an input action (Project Settings > Input) is held: a button, or an axis or vector pushed past half.
+AYANA_FUNCTION(Group = input, Name = action_down)
+bool input_action_down(Context& ctx, std::string_view action);
+
+/// Whether an input action went down this frame.
+AYANA_FUNCTION(Group = input, Name = action_pressed)
+bool input_action_pressed(Context& ctx, std::string_view action);
+
+/// Whether an input action went up this frame.
+AYANA_FUNCTION(Group = input, Name = action_released)
+bool input_action_released(Context& ctx, std::string_view action);
+
+/// An axis action's value, -1 to 1 (the binding pushed farthest); a button action reads 0 or 1.
+AYANA_FUNCTION(Group = input, Name = action_axis)
+float input_action_axis(Context& ctx, std::string_view action);
+
+/// A vector action's value ("move" is built in), at most 1 long, y up.
+AYANA_FUNCTION(Group = input, Name = action_vector)
+math::vec2 input_action_vector(Context& ctx, std::string_view action);
+
+/// Whether there's an input action by this name.
+AYANA_FUNCTION(Group = input, Name = has_action)
+bool input_has_action(Context& ctx, std::string_view action);
+
+/// How many bindings an input action has now.
+AYANA_FUNCTION(Group = input, Name = binding_count)
+i32 input_binding_count(Context& ctx, std::string_view action);
+
+/// An input action's binding `slot` (1 to binding_count): "space", "pad_a", "a/d", ...; "" past the last.
+AYANA_FUNCTION(Group = input, Name = binding)
+std::string input_binding(Context& ctx, std::string_view action, i32 slot);
+
+/// Sets an input action's binding `slot` (binding_count + 1 adds one; "" removes it). Kept in save data, so it
+/// lasts between runs. An error if the binding doesn't fit the action.
+AYANA_FUNCTION(Group = input, Name = rebind)
+void input_rebind(Context& ctx, std::string_view action, i32 slot, std::string_view binding);
+
+/// Puts an input action's bindings (or every action's) back as the project defines them.
+AYANA_FUNCTION(Group = input, Name = reset_bindings)
+void input_reset_bindings(Context& ctx, std::optional<std::string_view> action = std::nullopt);
+
+/// The binding for the key, mouse button or gamepad button that went down this frame ("k", "mouse_right",
+/// "pad_y"), or "": for a controls menu's "press a key".
+AYANA_FUNCTION(Group = input, Name = last_pressed)
+std::string input_last_pressed(Context& ctx);
 
 // --- physics -----------------------------------------------------------------------------------------------
 

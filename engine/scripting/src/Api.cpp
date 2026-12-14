@@ -9,6 +9,8 @@
 #include "ayana/platform/InputState.h"
 #include "ayana/reflect/Registry.h"
 #include "ayana/scene/PhysicsSystem2D.h"
+#include "ayana/platform/InputActions.h"
+#include "ayana/platform/InputNames.h"
 #include "ayana/render/Camera2D.h"
 #include "ayana/scene/Ui.h"
 
@@ -126,78 +128,6 @@ std::optional<int> padSlot(Context& ctx, const char* what, std::optional<i32> pa
 const reflect::TypeInfo* scriptableComponent(std::string_view name) {
     const reflect::TypeInfo* t = reflect::registry().find(name);
     return t && t->isComponent() && !t->attributes.flag("Transient") && !t->attributes.flag("NoScript") ? t : nullptr;
-}
-
-std::optional<platform::MouseButton> mouseButtonFromName(std::string_view name) {
-    using platform::MouseButton;
-    static const std::pair<const char*, MouseButton> names[] = {{"left", MouseButton::Left}, {"right", MouseButton::Right},
-                                                               {"middle", MouseButton::Middle}, {"x1", MouseButton::X1},
-                                                               {"x2", MouseButton::X2}};
-    for (const auto& [n, b] : names)
-        if (lower(name) == n) return b;
-    return std::nullopt;
-}
-
-std::optional<platform::GamepadButton> padButtonFromName(std::string_view name) {
-    using platform::GamepadButton;
-    static const std::pair<const char*, GamepadButton> names[] = {
-        {"a", GamepadButton::South},          {"b", GamepadButton::East},
-        {"x", GamepadButton::West},           {"y", GamepadButton::North},
-        {"back", GamepadButton::Back},        {"guide", GamepadButton::Guide},
-        {"start", GamepadButton::Start},      {"left_stick", GamepadButton::LeftStick},
-        {"right_stick", GamepadButton::RightStick}, {"left_shoulder", GamepadButton::LeftShoulder},
-        {"right_shoulder", GamepadButton::RightShoulder}, {"dpad_up", GamepadButton::DpadUp},
-        {"dpad_down", GamepadButton::DpadDown}, {"dpad_left", GamepadButton::DpadLeft},
-        {"dpad_right", GamepadButton::DpadRight}};
-    for (const auto& [n, b] : names)
-        if (lower(name) == n) return b;
-    return std::nullopt;
-}
-
-std::optional<platform::GamepadAxis> padAxisFromName(std::string_view name) {
-    using platform::GamepadAxis;
-    static const std::pair<const char*, GamepadAxis> names[] = {
-        {"left_x", GamepadAxis::LeftX},   {"left_y", GamepadAxis::LeftY},
-        {"right_x", GamepadAxis::RightX}, {"right_y", GamepadAxis::RightY},
-        {"left_trigger", GamepadAxis::LeftTrigger}, {"right_trigger", GamepadAxis::RightTrigger}};
-    for (const auto& [n, a] : names)
-        if (lower(name) == n) return a;
-    return std::nullopt;
-}
-
-std::optional<platform::Key> keyFromName(std::string_view keyName) {
-    using platform::Key;
-    std::string name(keyName);
-    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    if (name.size() == 1 && name[0] >= 'a' && name[0] <= 'z')
-        return static_cast<Key>(static_cast<int>(Key::A) + (name[0] - 'a'));
-    if (name.size() == 1 && name[0] >= '0' && name[0] <= '9')
-        return static_cast<Key>(static_cast<int>(Key::Num0) + (name[0] - '0'));
-    if (name.size() >= 2 && name.size() <= 3 && name[0] == 'f') { // f1 .. f12
-        const int n = std::atoi(name.c_str() + 1);
-        if (n >= 1 && n <= 12 && std::to_string(n) == name.substr(1)) return static_cast<Key>(static_cast<int>(Key::F1) + n - 1);
-    }
-    if (name.size() == 3 && name[0] == 'k' && name[1] == 'p' && name[2] >= '0' && name[2] <= '9') // kp0 .. kp9
-        return static_cast<Key>(static_cast<int>(Key::Keypad0) + (name[2] - '0'));
-    static const std::pair<const char*, Key> named[] = {
-        {"space", Key::Space}, {"enter", Key::Enter}, {"escape", Key::Escape}, {"tab", Key::Tab},
-        {"backspace", Key::Backspace}, {"delete", Key::Delete}, {"insert", Key::Insert}, {"home", Key::Home},
-        {"end", Key::End}, {"page_up", Key::PageUp}, {"page_down", Key::PageDown},
-        {"left", Key::Left}, {"right", Key::Right}, {"up", Key::Up}, {"down", Key::Down},
-        {"shift", Key::LeftShift}, {"ctrl", Key::LeftCtrl}, {"alt", Key::LeftAlt}, {"super", Key::LeftSuper},
-        {"left_shift", Key::LeftShift}, {"right_shift", Key::RightShift}, {"left_ctrl", Key::LeftCtrl},
-        {"right_ctrl", Key::RightCtrl}, {"left_alt", Key::LeftAlt}, {"right_alt", Key::RightAlt},
-        {"left_super", Key::LeftSuper}, {"right_super", Key::RightSuper},
-        {"minus", Key::Minus}, {"equals", Key::Equals}, {"left_bracket", Key::LeftBracket},
-        {"right_bracket", Key::RightBracket}, {"backslash", Key::Backslash}, {"semicolon", Key::Semicolon},
-        {"apostrophe", Key::Apostrophe}, {"comma", Key::Comma}, {"period", Key::Period}, {"slash", Key::Slash},
-        {"grave", Key::Grave}, {"caps_lock", Key::CapsLock}, {"num_lock", Key::NumLock},
-        {"scroll_lock", Key::ScrollLock}, {"print_screen", Key::PrintScreen}, {"pause", Key::Pause},
-        {"kp_period", Key::KeypadPeriod}, {"kp_divide", Key::KeypadDivide}, {"kp_multiply", Key::KeypadMultiply},
-        {"kp_minus", Key::KeypadMinus}, {"kp_plus", Key::KeypadPlus}, {"kp_enter", Key::KeypadEnter}};
-    for (const auto& [n, k] : named)
-        if (name == n) return k;
-    return std::nullopt;
 }
 
 // --- Entity: properties ------------------------------------------------------------------------------------
@@ -598,7 +528,11 @@ bool scene_is_loaded(Context& ctx, std::string_view path) { return ctx.host && c
 // --- save (M3-G step 8, D-180) -------------------------------------------------------------------------------
 
 namespace {
-const CallbackValue* saved(Context& ctx, std::string_view key) { return ctx.save ? ctx.save->get(key) : nullptr; }
+// Keys starting with '@' are the engine's (input rebinds, D-182): scripts don't see them.
+bool reserved(std::string_view key) { return key.starts_with('@'); }
+const CallbackValue* saved(Context& ctx, std::string_view key) {
+    return ctx.save && !reserved(key) ? ctx.save->get(key) : nullptr;
+}
 bool needSave(Context& ctx, std::string_view what) {
     if (ctx.save) return true;
     ctx.fail(std::format("{}: there's no save data here", what));
@@ -608,6 +542,10 @@ bool needSave(Context& ctx, std::string_view what) {
 
 void save_set(Context& ctx, std::string_view key, i32 kind, double number, math::vec3 vector, std::string_view text) {
     if (!needSave(ctx, "save.set")) return;
+    if (reserved(key)) {
+        ctx.fail(std::format("save.set: keys starting with '@' are the engine's ('{}')", key));
+        return;
+    }
     if (kind < 0 || kind > static_cast<i32>(CallbackValue::Kind::Entity)) {
         ctx.fail("save.set: unknown kind of value");
         return;
@@ -640,7 +578,7 @@ std::string save_text(Context& ctx, std::string_view key) {
 }
 
 bool save_has(Context& ctx, std::string_view key) { return saved(ctx, key) != nullptr; }
-bool save_remove(Context& ctx, std::string_view key) { return ctx.save && ctx.save->remove(key); }
+bool save_remove(Context& ctx, std::string_view key) { return ctx.save && !reserved(key) && ctx.save->remove(key); }
 
 void save_flush(Context& ctx) {
     if (!ctx.save) return;
@@ -806,27 +744,115 @@ bool input_cursor_visible(Context& ctx) { return ctx.cursorVisible; }
 void input_set_cursor_locked(Context& ctx, bool locked) { ctx.cursorLocked = locked; }
 bool input_cursor_locked(Context& ctx) { return ctx.cursorLocked; }
 
+// --- input actions (M3-G step 10, D-182) ------------------------------------------------------------------
+
+namespace {
+// The action, or an error: an unknown name, or (with `want`) a kind that can't be read this way.
+bool action(Context& ctx, const char* what, std::string_view name) {
+    if (ctx.actions && ctx.actions->has(name)) return true;
+    ctx.fail(std::format("input.{}: there's no input action '{}' (Project Settings > Input)", what, name));
+    return false;
+}
+const platform::InputState* actionInput(const Context& ctx) { return inputActive(ctx) ? ctx.input : nullptr; }
+constexpr const char* kRebindKey = "@input."; // save data's reserved keys: the rebinds
+} // namespace
+
 float input_axis(Context& ctx, std::string_view axis) {
-    using platform::Key;
-    if (axis != "horizontal" && axis != "vertical") {
-        ctx.fail(std::format("input.axis: unknown axis '{}' (use \"horizontal\" or \"vertical\")", axis));
+    if (!action(ctx, "axis", axis)) return 0.0f;
+    if (ctx.actions->kind(axis) == platform::InputActions::Kind::Vector) {
+        ctx.fail(std::format("input.axis: '{}' is a vector action; read it with input.action_vector", axis));
         return 0.0f;
     }
-    if (!inputActive(ctx)) return 0.0f;
-    const platform::InputState& in = *ctx.input;
-    const auto stick = [&](platform::GamepadAxis a) {
-        const float x = in.gamepadAxis(a);
-        return std::abs(x) > 0.2f ? x : 0.0f;
-    };
-    float v = 0.0f;
-    if (axis == "horizontal") {
-        v = static_cast<float>((in.keyDown(Key::D) || in.keyDown(Key::Right)) - (in.keyDown(Key::A) || in.keyDown(Key::Left)));
-        v += stick(platform::GamepadAxis::LeftX);
-    } else {
-        v = static_cast<float>((in.keyDown(Key::W) || in.keyDown(Key::Up)) - (in.keyDown(Key::S) || in.keyDown(Key::Down)));
-        v -= stick(platform::GamepadAxis::LeftY); // stick y points down
+    return ctx.actions->axis(axis, actionInput(ctx));
+}
+
+bool input_action_down(Context& ctx, std::string_view name) {
+    return action(ctx, "action_down", name) && ctx.actions->down(name, actionInput(ctx));
+}
+bool input_action_pressed(Context& ctx, std::string_view name) {
+    return action(ctx, "action_pressed", name) && ctx.actions->pressed(name, actionInput(ctx));
+}
+bool input_action_released(Context& ctx, std::string_view name) {
+    return action(ctx, "action_released", name) && ctx.actions->released(name, actionInput(ctx));
+}
+
+float input_action_axis(Context& ctx, std::string_view name) {
+    if (!action(ctx, "action_axis", name)) return 0.0f;
+    if (ctx.actions->kind(name) == platform::InputActions::Kind::Vector) {
+        ctx.fail(std::format("input.action_axis: '{}' is a vector action; read it with input.action_vector", name));
+        return 0.0f;
     }
-    return std::clamp(v, -1.0f, 1.0f);
+    return ctx.actions->axis(name, actionInput(ctx));
+}
+
+math::vec2 input_action_vector(Context& ctx, std::string_view name) {
+    if (!action(ctx, "action_vector", name)) return {};
+    if (ctx.actions->kind(name) != platform::InputActions::Kind::Vector) {
+        ctx.fail(std::format("input.action_vector: '{}' is a {} action; read it with input.action_axis", name,
+                             platform::InputActions::kindName(*ctx.actions->kind(name))));
+        return {};
+    }
+    return ctx.actions->vector(name, actionInput(ctx));
+}
+
+bool input_has_action(Context& ctx, std::string_view name) { return ctx.actions && ctx.actions->has(name); }
+
+i32 input_binding_count(Context& ctx, std::string_view name) {
+    return action(ctx, "binding_count", name) ? static_cast<i32>(ctx.actions->bindings(name).size()) : 0;
+}
+
+std::string input_binding(Context& ctx, std::string_view name, i32 slot) {
+    if (!action(ctx, "binding", name)) return {};
+    const auto& b = ctx.actions->bindings(name);
+    return slot >= 1 && static_cast<usize>(slot) <= b.size() ? b[static_cast<usize>(slot - 1)] : std::string();
+}
+
+namespace {
+// Keeps an action's bindings in save data (or forgets them when they're the defaults again).
+void keepBindings(Context& ctx, std::string_view name) {
+    if (!ctx.save) return;
+    const std::string key = kRebindKey + std::string(name);
+    if (ctx.actions->isDefault(name)) {
+        ctx.save->remove(key);
+        return;
+    }
+    CallbackValue v;
+    v.kind = CallbackValue::Kind::String;
+    for (const std::string& b : ctx.actions->bindings(name)) v.text += (v.text.empty() ? "" : ", ") + b;
+    std::string error;
+    if (!ctx.save->set(key, v, error)) ctx.fail(std::move(error));
+}
+} // namespace
+
+void input_rebind(Context& ctx, std::string_view name, i32 slot, std::string_view binding) {
+    if (!action(ctx, "rebind", name)) return;
+    if (slot < 1) {
+        ctx.fail(std::format("input.rebind: slots start at 1, not {}", slot));
+        return;
+    }
+    if (std::string error = ctx.actions->setBinding(name, static_cast<usize>(slot - 1), binding); !error.empty()) {
+        ctx.fail(std::format("input.rebind: {}", error));
+        return;
+    }
+    keepBindings(ctx, name);
+}
+
+void input_reset_bindings(Context& ctx, std::optional<std::string_view> name) {
+    if (name) {
+        if (!action(ctx, "reset_bindings", *name)) return;
+        ctx.actions->reset(*name);
+        keepBindings(ctx, *name);
+        return;
+    }
+    if (!ctx.actions) return;
+    for (const std::string& n : ctx.actions->names()) {
+        ctx.actions->reset(n);
+        keepBindings(ctx, n);
+    }
+}
+
+std::string input_last_pressed(Context& ctx) {
+    return inputActive(ctx) ? platform::InputActions::lastPressed(*ctx.input) : std::string();
 }
 
 // --- physics -----------------------------------------------------------------------------------------------

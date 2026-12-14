@@ -1,14 +1,19 @@
-// File > Project Settings: name, start scene, gravity (D-132), the collision layers (D-041) and AI agents (D-167).
+// File > Project Settings: name, start scene, gravity (D-132), input actions (D-182), the collision layers (D-041)
+// and AI agents (D-167).
 // Saved to project.ayana as soon as something changes.
 
 #include "EditorApp.h"
 #include "Fonts.h"
+#include "Icons.h"
 #include "Widgets.h"
 
 #include <ayana/core/Log.h>
+#include <ayana/platform/InputActions.h>
 
 #include <imgui_internal.h>
 
+#include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -94,6 +99,10 @@ void EditorApp::drawProjectSettings() {
     }
 
     ImGui::Dummy({0.0f, 6.0f});
+    heading("Input");
+    changed |= drawInputSettings();
+
+    ImGui::Dummy({0.0f, 6.0f});
     heading("AI");
     drawAgentSettings();
 
@@ -171,6 +180,94 @@ void EditorApp::drawProjectSettings() {
     ImGui::EndPopup();
 
     if (changed) saveProjectSettings();
+}
+
+// Input actions (M3-G step 10, D-182): a row per action (name, kind, bindings separated by commas), each checked as
+// the player will read it. Applies on the next Play.
+bool EditorApp::drawInputSettings() {
+    using platform::InputActions;
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    std::vector<assets::InputActionSetting>& actions = m_project->inputActions;
+    bool changed = false;
+    ImGui::PushTextWrapPos(ImGui::GetContentRegionAvail().x);
+    ImGui::TextColored(c.textMuted.vec4(),
+                       "Scripts read actions with input.action_down(\"jump\"), action_axis and action_vector, and players can "
+                       "rebind them. Bindings: a key (\"space\"), \"mouse_left\", \"pad_a\", \"pad_left_x\", \"-pad_left_y\", "
+                       "\"pad_left_stick\"; \"a/d\" for an axis, \"a/d/s/w\" for a vector. horizontal, vertical and move "
+                       "are built in; an action with that name replaces one.");
+    ImGui::PopTextWrapPos();
+    ImGui::Dummy({0.0f, 4.0f});
+    static constexpr const char* kKinds[] = {"button", "axis", "vector"};
+    std::optional<usize> remove;
+    for (usize i = 0; i < actions.size(); ++i) {
+        assets::InputActionSetting& a = actions[i];
+        ImGui::PushID(static_cast<int>(i));
+        char name[72];
+        std::snprintf(name, sizeof(name), "%s", a.name.c_str());
+        ImGui::SetNextItemWidth(150.0f);
+        if (ImGui::InputTextWithHint("##name", "action name", name, sizeof(name))) a.name = name;
+        if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+        ImGui::SameLine(0.0f, 6.0f);
+        ImGui::SetNextItemWidth(90.0f);
+        if (ImGui::BeginCombo("##kind", a.kind.c_str())) {
+            for (const char* k : kKinds)
+                if (ImGui::Selectable(k, a.kind == k)) {
+                    a.kind = k;
+                    changed = true;
+                }
+            ImGui::EndCombo();
+        }
+        ImGui::SameLine(0.0f, 6.0f);
+        std::string joined;
+        for (const std::string& b : a.bindings) joined += (joined.empty() ? "" : ", ") + b;
+        char bindings[512];
+        std::snprintf(bindings, sizeof(bindings), "%s", joined.c_str());
+        ImGui::SetNextItemWidth(-(m.inputHeight + 6.0f));
+        if (ImGui::InputTextWithHint("##bindings", "space, pad_a", bindings, sizeof(bindings))) {
+            a.bindings.clear();
+            std::string_view rest = bindings;
+            while (!rest.empty()) {
+                const usize comma = rest.find(',');
+                std::string_view b = rest.substr(0, comma);
+                while (!b.empty() && b.front() == ' ') b.remove_prefix(1);
+                while (!b.empty() && b.back() == ' ') b.remove_suffix(1);
+                if (!b.empty()) a.bindings.emplace_back(b);
+                rest = comma == std::string_view::npos ? std::string_view() : rest.substr(comma + 1);
+            }
+        }
+        if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+        ImGui::SameLine(0.0f, 6.0f);
+        if (ui::iconButton("##remove", icons::kTrash, m.inputHeight, "Remove this action")) remove = i;
+        // What the player will say about it, under the row.
+        std::string problem;
+        const auto kind = InputActions::kindFromName(a.kind);
+        if (!InputActions::validName(a.name)) problem = "Names are lower-case letters, digits and _, starting with a letter.";
+        else if (std::count_if(actions.begin(), actions.end(), [&](const auto& o) { return o.name == a.name; }) > 1)
+            problem = std::format("'{}' is defined twice; the first is used.", a.name);
+        else if (!kind) problem = "The kind is button, axis or vector.";
+        else
+            for (const std::string& b : a.bindings)
+                if (std::string e = InputActions::check(*kind, b); !e.empty()) {
+                    problem = e + ".";
+                    problem[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(problem[0])));
+                    break;
+                }
+        if (!problem.empty()) ImGui::TextColored(c.statusError.vec4(), "%s", problem.c_str());
+        ImGui::PopID();
+    }
+    if (remove) {
+        actions.erase(actions.begin() + static_cast<std::ptrdiff_t>(*remove));
+        changed = true;
+    }
+    if (ui::dashedButton("##addAction", icons::kPlus, "Add Action", m.inputHeight)) {
+        std::string name = "action";
+        for (int n = 2; std::any_of(actions.begin(), actions.end(), [&](const auto& o) { return o.name == name; }); ++n)
+            name = std::format("action{}", n);
+        actions.push_back({name, "button", {}});
+        changed = true;
+    }
+    return changed;
 }
 
 // Writes project.ayana undoably (D-052): the file's text before and after; typing in a field stays one step.

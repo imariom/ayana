@@ -6,6 +6,7 @@
 
 #include "ayana/audio/AudioEngine.h"
 #include "ayana/core/Log.h"
+#include "ayana/platform/InputActions.h"
 #include "ayana/platform/InputState.h"
 #include "ayana/reflect/Registry.h"
 #include "ayana/scene/ScriptList.h"
@@ -22,6 +23,7 @@
 #include <cstring>
 #include <format>
 #include <initializer_list>
+#include <sstream>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -158,6 +160,7 @@ struct ScriptSystem::Impl final : api::Host {
     std::string mainScene;                         // scene.current()
     std::function<void()> sceneChangedHandler;
     ScriptSystem::RumbleHandler rumbleHandler;
+    platform::InputActions actions; // input.action_* (M3-G step 10)
     struct SceneRequest {
         enum class Kind : u8 { Load, Additive, Unload } kind;
         std::string path;
@@ -2003,6 +2006,8 @@ void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, co
     m->ctx.audio = audio;
     m->ctx.host = m.get();
     m->ctx.save = &m->saveData;
+    m->ctx.actions = &m->actions;
+    m->actions.define({});
     m->ctx.startTime = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     m->heap.limit = m_luaMemoryLimit;
     lua_State* L = m->L = lua_newstate(&LuaHeap::allocate, &m->heap);
@@ -2148,6 +2153,7 @@ float ScriptSystem::runFrame(float dt, scene::PhysicsSystem2D& physics) {
     physics.step(*m->scene, dt, [this](float step) { fixedUpdate(step); });
     dispatchPhysicsEvents();
     lateUpdate(dt);
+    m->actions.endFrame(m->ctx.inputEnabled ? m->ctx.input : nullptr); // for the next frame's action_pressed / released
     processRequests(); // may shut this system down: nothing after it
     return dt;
 }
@@ -2311,6 +2317,33 @@ ScriptSystem::CursorRequest ScriptSystem::cursor() const {
 
 void ScriptSystem::setRumbleHandler(RumbleHandler handler) {
     if (m) m->rumbleHandler = std::move(handler);
+}
+
+void ScriptSystem::setInputActions(const assets::Project* project) {
+    if (!m) return;
+    std::vector<platform::InputActions::Definition> definitions;
+    if (project)
+        for (const assets::InputActionSetting& a : project->inputActions) {
+            const auto kind = platform::InputActions::kindFromName(a.kind);
+            if (!kind) {
+                log::warn("input action '{}': the kind '{}' isn't button, axis or vector; it's left out", a.name, a.kind);
+                continue;
+            }
+            definitions.push_back({a.name, *kind, a.bindings});
+        }
+    for (const std::string& problem : m->actions.define(definitions)) log::warn("{}", problem);
+    // The player's rebinds (input.rebind), kept in save data as "@input.<action>" = "binding, binding".
+    for (const std::string& name : m->actions.names()) {
+        const api::CallbackValue* saved = m->saveData.get("@input." + name);
+        if (!saved || saved->kind != api::CallbackValue::Kind::String) continue;
+        std::vector<std::string> bindings;
+        std::istringstream list(saved->text);
+        for (std::string b; std::getline(list, b, ',');)
+            if (b.find_first_not_of(' ') != std::string::npos) bindings.push_back(b);
+        for (const std::string& problem : m->actions.setBindings(name, bindings))
+            log::warn("{} (a saved rebind; the rest are kept)", problem);
+    }
+    m->actions.endFrame(m->ctx.input); // what's held already isn't "pressed"
 }
 
 float ScriptSystem::gameTimeScale() const { return m && initialized() ? m->ctx.frameScale : 1.0f; }

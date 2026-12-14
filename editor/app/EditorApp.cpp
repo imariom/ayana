@@ -1243,6 +1243,7 @@ void EditorApp::play(bool runScripts) {
         m_scripts.setQuitHandler([this] { m_quitRequested = true; });
         // save.* (D-180): Play mode saves into the project's Library, never where the shipped game saves.
         if (m_project) m_scripts.setSaveFolder(scripting::SaveData::projectFolder(m_project->root));
+        m_scripts.setInputActions(m_project ? &*m_project : nullptr); // after the save folder: the rebinds (D-182)
         m_scripts.setRumbleHandler([this](u32 id, float low, float high, float seconds) { // input.rumble
             return m_platform->rumbleGamepad(id, low, high, static_cast<u32>(seconds * 1000.0f));
         });

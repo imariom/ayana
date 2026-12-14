@@ -805,12 +805,15 @@ def cs_doc(doc: str, indent: str) -> List[str]:
 def cs_body(model: Model, f: dict, args: List[str], self_entity: bool) -> List[str]:
     """Statements calling the native function `f` with public arguments named after its parameters."""
     params = f["params"][1:] if self_entity else f["params"]
-    pins = [p for p in params if p["type"]["kind"] == "string"]
+    pins = [p for p in params if p["type"]["kind"] == "string"
+            or (p["type"]["kind"] == "optional" and p["type"]["element"]["kind"] == "string")]
     native_args = ["Api.Context"] + (["this"] if self_entity else [])
     opt_locals = []
     for p in params:
         t = p["type"]
-        if t["kind"] == "optional":
+        if t["kind"] == "optional" and t["element"]["kind"] == "string":  # pinned below; null passes no text
+            native_args.append(f"{p['name']} != null ? &__{p['name']} : null")
+        elif t["kind"] == "optional":
             el = t["element"]
             local = f"__{p['name']}"
             opt_locals.append(f"{cs_native(el)} {local} = {p['name']}.GetValueOrDefault();")
@@ -819,7 +822,8 @@ def cs_body(model: Model, f: dict, args: List[str], self_entity: bool) -> List[s
             native_args.append(cs_in(t, p["name"]))
     lines = []
     for p in pins:  # Utf8Text.cs: no garbage per call
-        lines.append(f"using var __{p['name']}Text = new Utf8Text({p['name']}, stackalloc byte[Utf8Text.StackBytes]);")
+        text = p["name"] if p["type"]["kind"] == "string" else f"{p['name']} ?? \"\""
+        lines.append(f"using var __{p['name']}Text = new Utf8Text({text}, stackalloc byte[Utf8Text.StackBytes]);")
     indent = ""
     for p in pins:
         lines.append(f"{indent}fixed (byte* __{p['name']}Ptr = __{p['name']}Text.Bytes) {{")

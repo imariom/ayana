@@ -64,6 +64,17 @@ std::optional<Project> openProject(const std::filesystem::path& dir) {
                 std::from_chars(value.data() + (value.starts_with("0x") ? 2 : 0), value.data() + value.size(), mask, 16);
                 project.layerMasks[static_cast<usize>(index)] = static_cast<u16>(mask);
             }
+        } else if (key.starts_with("action.")) {
+            InputActionSetting a;
+            a.name = key.substr(7);
+            const auto colon = value.find(':');
+            a.kind = trim(value.substr(0, colon));
+            if (colon != std::string::npos) {
+                std::istringstream list(value.substr(colon + 1));
+                for (std::string b; std::getline(list, b, ',');)
+                    if (!trim(b).empty()) a.bindings.push_back(trim(b));
+            }
+            project.inputActions.push_back(std::move(a));
         } else if (key == "targets") {
             std::istringstream list(value);
             for (std::string t; std::getline(list, t, ',');)
@@ -112,6 +123,11 @@ bool saveProject(const Project& project) {
             f << "layer." << i << " = " << project.layerNames[i] << '\n';
     for (usize i = 0; i < 16; ++i)
         if (project.layerMasks[i] != 0xFFFF) f << "collides." << i << " = " << std::format("0x{:04x}", project.layerMasks[i]) << '\n';
+    for (const InputActionSetting& a : project.inputActions) {
+        f << "action." << a.name << " = " << a.kind << ':';
+        for (usize i = 0; i < a.bindings.size(); ++i) f << (i ? ", " : " ") << a.bindings[i];
+        f << '\n';
+    }
     return static_cast<bool>(f);
 }
 

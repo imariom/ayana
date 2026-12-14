@@ -323,6 +323,7 @@ int runHeadless(const HeadlessOptions& options) {
         scripts.setQuitHandler([&quit] { quit = true; });
         scripts.setSaveFolder(options.saveDir.empty() ? scripting::SaveData::projectFolder(project->root)
                                                       : std::filesystem::path(options.saveDir));
+        scripts.setInputActions(&*project); // after the save folder: the rebinds (D-182)
         scripts.setSimulatedTime(now);
         scripts.seedRandom(options.seed);
         const auto viewSize = [&] {

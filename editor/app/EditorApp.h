@@ -348,6 +348,7 @@ private:
     void drawAgentPrompt();
     void drawAgentBanner();
     void drawAgentSettings(); // the AI section of Project Settings
+    bool drawInputSettings(); // the Input section (D-182): true when an action changed
     void decideAgentProposal(u64 id, bool accept); // a card's Accept / Reject (D-165)
     std::vector<assist::McpServer::ConnectionInfo> connectedAgents() const; // allowed agents connected now
     void debugMcp(u64 frame);                      // --debug-mcp (Agents.cpp)

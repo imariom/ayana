@@ -165,7 +165,9 @@ int main(int argc, char** argv) {
     std::string startScene = options.scene;
     std::filesystem::path saveFolder = options.playtest.saveDir; // save.* (D-180); empty: in memory
     scene::PhysicsSettings2D physicsSettings; // the project's gravity and collision layers (D-041, D-132)
+    std::optional<assets::Project> gameProject; // its input actions (D-182)
     if (auto project = assets::openProject(options.projectPath); project && assetDb.open(project->assetsDir())) {
+        gameProject = project;
         physicsSettings = scene::PhysicsSettings2D::from(*project);
         if (startScene.empty()) startScene = project->startScene;
         if (saveFolder.empty()) saveFolder = scripting::SaveData::userFolder(project->name);
@@ -226,6 +228,7 @@ int main(int argc, char** argv) {
         scripts.setRestartHandler([&restart] { restart = true; });
         scripts.setQuitHandler([&running] { running = false; }); // game.quit(): this frame is the last
         scripts.setSaveFolder(saveFolder);
+        scripts.setInputActions(gameProject ? &*gameProject : nullptr); // after the save folder: the rebinds
         scripts.setRumbleHandler([&platform](u32 id, float low, float high, float seconds) { // input.rumble
             return platform->rumbleGamepad(id, low, high, static_cast<u32>(seconds * 1000.0f));
         });

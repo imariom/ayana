@@ -176,6 +176,23 @@ TEST_CASE("project file is parsed") {
     CHECK_FALSE(openProject(empty.path).has_value());
 }
 
+TEST_CASE("project input actions keep their order, kind and bindings (M3-G step 10)") {
+    TempDir dir;
+    writeFile(dir.path / "project.ayana", "name = G\naction.jump = button: space, pad_a\naction.steer = axis:  j/l ,pad_right_x\n"
+                                          "action.empty = vector:\n");
+    fs::create_directories(dir.path / "Assets");
+    auto project = openProject(dir.path);
+    REQUIRE(project.has_value());
+    REQUIRE(project->inputActions.size() == 3);
+    CHECK(project->inputActions[0] == InputActionSetting{"jump", "button", {"space", "pad_a"}});
+    CHECK(project->inputActions[1] == InputActionSetting{"steer", "axis", {"j/l", "pad_right_x"}});
+    CHECK(project->inputActions[2] == InputActionSetting{"empty", "vector", {}});
+    REQUIRE(saveProject(*project));
+    const auto again = openProject(dir.path);
+    REQUIRE(again.has_value());
+    CHECK(again->inputActions == project->inputActions);
+}
+
 TEST_CASE("a project file with lines that aren't settings opens, and says so (polish 6.1)") {
     auto ring = std::make_shared<ayana::LogRingBuffer>(64);
     ayana::Logger::get().addSink(ring);

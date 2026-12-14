@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ayana/core/Diagnostic.h"
+#include "ayana/assets/Project.h"
 #include "ayana/core/Types.h"
 #include "ayana/scene/PhysicsSystem2D.h"
 #include "ayana/scene/Scene.h"
@@ -168,6 +169,10 @@ public:
     // Starts a rumble on the gamepad with this platform id (input.rumble): true if the pad can rumble.
     using RumbleHandler = std::function<bool(u32 gamepadId, float low, float high, float seconds)>;
     void setRumbleHandler(RumbleHandler handler);
+    // The project's input actions (Project Settings > Input, M3-G step 10, D-182) plus the built-in ones, with the
+    // player's rebinds read back from save data. Without a project, the built-ins only (init() starts there). Call
+    // after setSaveFolder.
+    void setInputActions(const assets::Project* project);
     // Runs a pending quit, restart or scene request (in that order of precedence). Call after update() /
     // dispatchPhysicsEvents().
     void processRequests();
