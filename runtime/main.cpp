@@ -38,10 +38,14 @@
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scene/SceneFile.h>
 #include <ayana/scripting/SaveData.h>
+#include <ayana/scene/Localization.h>
 #include <ayana/scripting/ScriptSystem.h>
+#include <ayana/scripting/Api.h>
 #include <ayana/scene/Scene.h>
 
+#include <chrono>
 #include <cstdio>
+#include <thread>
 #include <cstdlib>
 #include <format>
 #include <fstream>
@@ -173,6 +177,7 @@ int main(int argc, char** argv) {
         physicsSettings = scene::PhysicsSettings2D::from(*project);
         if (startScene.empty()) startScene = project->startScene;
         if (saveFolder.empty()) saveFolder = scripting::SaveData::userFolder(project->name);
+        scene::loadStrings(assetDb, project->language); // text.get and UI Text keys (D-191)
         textures.init(*device, assetDb);
         fonts.init(device.get(), &assetDb);
         models.init(*device, assetDb);
@@ -224,6 +229,17 @@ int main(int argc, char** argv) {
     bool running = true;
     bool waitedForDebugger = false;
     if (options.debugDraw) scripts.setDebugDrawing(true);
+    // Display settings (D-191): what the window shows, and the last request applied.
+    float frameRateCap = 0.0f;
+    u32 displayApplied = 0;
+    const auto actualDisplay = [&] {
+        scripting::api::DisplaySettings d;
+        d.fullscreen = window->fullscreen();
+        window->sizeInPoints(d.width, d.height);
+        d.vsync = swapchain->vsync();
+        d.frameRateCap = frameRateCap;
+        return d;
+    };
     auto startGame = [&] {
         scripts.init(scene, &physics, &input, loader, sound.initialized() ? &sound : nullptr);
         csharp.attach(scripts);
@@ -253,6 +269,8 @@ int main(int argc, char** argv) {
             runtime::waitForDebugger([&csharp] { return csharp.debuggerAttached(); }, options.playtest.debuggerTimeout);
         }
         scripts.startScripts();
+        displayApplied = scripts.displayVersion();
+        scripts.setDisplay(actualDisplay());
     };
     startGame();
     FrameTimer timer;
@@ -269,6 +287,7 @@ int main(int argc, char** argv) {
         AYANA_PROFILE_FRAME();
         frameStats.frame();
         const f32 dt = timer.tick();
+        const auto frameStart = std::chrono::steady_clock::now();
         input.beginFrame();
         events.clear();
         running = platform->pollEvents(events);
@@ -308,6 +327,19 @@ int main(int argc, char** argv) {
             scripts.playUiSounds(frame.sounds);
         }
         const f32 gameDt = scripts.runFrame(dt, physics); // game time: scaled, 0 while paused (D-175)
+        if (scripts.displayVersion() != displayApplied) { // display.set_* (D-191)
+            const scripting::api::DisplaySettings want = scripts.display();
+            if (want.fullscreen != window->fullscreen()) window->setFullscreen(want.fullscreen);
+            if (!want.fullscreen) {
+                i32 w = 0, h = 0;
+                window->sizeInPoints(w, h);
+                if (w != want.width || h != want.height) window->setSize(want.width, want.height);
+            }
+            if (want.vsync != swapchain->vsync()) swapchain->setVsync(want.vsync);
+            frameRateCap = want.frameRateCap;
+            displayApplied = scripts.displayVersion();
+        }
+        scripts.setDisplay(actualDisplay());
         { // the cursor as scripts asked (input.set_cursor_visible / set_cursor_locked, D-181)
             const auto cursor = scripts.cursor();
             window->setRelativeMouseMode(flying || cursor.locked);
@@ -392,6 +424,10 @@ int main(int argc, char** argv) {
             window->setTitle(std::format("Ayana Player - {:.0f} fps ({:.2f} ms)", timer.framesPerSecond(),
                                          timer.smoothedMilliseconds()));
         }
+        // display.set_frame_rate_cap (D-191): the rest of this frame's share of a second, asleep.
+        if (frameRateCap > 0.0f)
+            std::this_thread::sleep_until(frameStart + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                                                           std::chrono::duration<double>(1.0 / frameRateCap)));
     }
     device->waitIdle();
     if (!options.frameStatsPath.empty()) {

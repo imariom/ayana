@@ -6,6 +6,7 @@
 #include <ayana/scripting/Api.h>
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scene/Animation2D.h>
+#include <ayana/scene/Localization.h>
 #include <ayana/scene/ScriptList.h>
 #include <ayana/scripting/SaveData.h>
 #include <ayana/scripting/ScriptSystem.h>
@@ -1198,4 +1199,33 @@ TEST_CASE("sprite animation: files round-trip; transitions, triggers, clip ends 
     CHECK(s.get<Animator2D>(e)->state == "A"); // end, and speed 0 <= 0.5
     CHECK(sys.play(s, e, "B", why));
     CHECK_FALSE(sys.play(s, e, "C", why));
+}
+
+TEST_CASE("localization: string files, fallbacks, and the language put back when the game stops (M3-G step 19)") {
+    std::vector<std::string> errors;
+    const auto en = parseStrings("# c\nmenu.start = Start\nhelp = a\\nb \\\\ c\nbroken line\n = no key\nmenu.start = again\n", errors);
+    CHECK(errors.size() == 3); // no '=', no key, twice
+    CHECK(en.at("help") == "a\nb \\ c");
+    CHECK(en.at("menu.start") == "again");
+    Localization& loc = strings();
+    const Localization saved = loc;
+    loc.set({{"en", {{"a", "A"}, {"b", "B"}}}, {"pt", {{"a", "Á"}}}}, "en");
+    CHECK(loc.get("a") == "A");
+    CHECK(loc.setLanguage("pt"));
+    CHECK(loc.get("a") == "Á");
+    CHECK(loc.get("b") == "B");     // the default language's
+    CHECK(loc.get("zz") == "zz");   // the key itself
+    CHECK_FALSE(loc.setLanguage("fr"));
+    CHECK(loc.language() == "pt");
+    CHECK(loc.languages() == std::vector<std::string>{"en", "pt"});
+
+    loc.setLanguage("en");
+    Scene s;
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, {});
+    lua.execute("text.set_language('pt')");
+    CHECK(loc.language() == "pt");
+    lua.shutdown(); // the editor's Stop: the language Play started with
+    CHECK(loc.language() == "en");
+    loc = saved;
 }

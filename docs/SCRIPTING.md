@@ -915,6 +915,37 @@ function on_animation_event(self, name)
 end
 ```
 
+### Game settings and localization (M3-G, D-191)
+
+* **Display** (C# `Display`, C++ `display::`): `display.set_fullscreen(on)` (borderless, at the screen's
+  resolution), `display.set_resolution(w, h)` (the window in points), `display.set_vsync(on)`,
+  `display.set_frame_rate_cap(fps)` (0: none), and `fullscreen()`, `resolution()`, `vsync()`,
+  `frame_rate_cap()` to read them. The player applies them after the frame; the editor's Play mode keeps its own
+  window (and says so once). Save them in save data to remember them.
+* **Strings by language:** one `.strings` file per language, named by its code, in `Localization/`
+  (`Localization/en.strings`, `Localization/pt.strings`), with `key = string` lines (`\n` is a line break).
+  Project Settings > General > Language picks the default language.
+* `text.get(key)` (C# `Text.Get`, C++ `text::get`): the current language's string, else the default language's,
+  else the key itself, so a missing translation shows instead of a blank. `text.has(key)`,
+  `text.set_language(code)` (an error if there are no strings for it), `text.language()`,
+  `text.language_count()` and `text.language_at(i)` for a settings menu's list.
+* A **UI Text** with a **Key** shows that key's string in the current language (its Text is what shows when it has
+  none), and follows `text.set_language` at once. The editor shows the default language.
+* `game.restart()` and the editor's Stop start again in the language the game started with: a game that remembers
+  the player's choice saves it and calls `text.set_language` from its first script.
+
+```lua
+function on_start(self)
+    text.set_language(save.get("language", text.language()))
+    display.set_fullscreen(save.get("fullscreen", false))
+end
+
+function on_language_picked(code)
+    text.set_language(code)
+    save.set("language", code)
+end
+```
+
 ### Debug drawing (M3-G, D-186)
 
 Shapes for seeing what code thinks: `draw.line(from, to, color?, seconds?)`, `draw.box(center, size, color?,

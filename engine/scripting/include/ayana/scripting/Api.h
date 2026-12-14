@@ -81,6 +81,14 @@ struct TweenSpec {
     bool yoyo = false;       // every other play runs backwards
 };
 
+// The game's display settings (M3-G step 19, D-191), as scripts see and ask for them. The host applies a request.
+struct DisplaySettings {
+    bool fullscreen = false;
+    i32 width = 1280, height = 720; // the window, in points (in fullscreen, the screen's)
+    bool vsync = true;
+    float frameRateCap = 0.0f;      // frames a second; 0: none
+};
+
 // The parts of a running game the API can't reach through the scene alone (the script runtime implements it).
 class Host {
 public:
@@ -183,6 +191,10 @@ struct Context {
     std::vector<math::vec3> path;
     // Sprite animation (M3-G step 18): ScriptSystem's animators.
     scene::AnimatorSystem2D* animators = nullptr;
+    // Display settings and strings (M3-G step 19): what the host reported, changed by requests (each setter counts
+    // one in displayVersion, which the host compares with the last it applied).
+    DisplaySettings display;
+    u32 displayVersion = 0;
 
     // Game time (M3-G step 3, D-175): ScriptSystem::runFrame advances it once a frame.
     float timeScale = 1.0f;     // game.set_time_scale: 0 stops the game's clock, 0.3 is slow motion
@@ -1113,6 +1125,65 @@ bool draw_enabled(Context& ctx);
 /// How many debug shapes are showing.
 AYANA_FUNCTION(Group = draw, Name = count)
 i32 draw_count(Context& ctx);
+
+/// Fullscreen (borderless, at the screen's resolution) or a window. Kept until changed; a settings menu saves it
+/// itself. The editor's Play mode leaves its window as it is.
+AYANA_FUNCTION(Group = display, Name = set_fullscreen)
+void display_set_fullscreen(Context& ctx, bool on);
+
+/// Whether the game is fullscreen.
+AYANA_FUNCTION(Group = display, Name = fullscreen)
+bool display_fullscreen(Context& ctx);
+
+/// The window's size in points, when not fullscreen.
+AYANA_FUNCTION(Group = display, Name = set_resolution)
+void display_set_resolution(Context& ctx, i32 width, i32 height);
+
+/// The window's size in points (the screen's when fullscreen).
+AYANA_FUNCTION(Group = display, Name = resolution)
+math::vec2 display_resolution(Context& ctx);
+
+/// Waits for the screen between frames (no tearing; the screen's frame rate) or not.
+AYANA_FUNCTION(Group = display, Name = set_vsync)
+void display_set_vsync(Context& ctx, bool on);
+
+/// Whether vsync is on.
+AYANA_FUNCTION(Group = display, Name = vsync)
+bool display_vsync(Context& ctx);
+
+/// The most frames a second the game draws (0: as many as it can, or the screen's with vsync).
+AYANA_FUNCTION(Group = display, Name = set_frame_rate_cap)
+void display_set_frame_rate_cap(Context& ctx, float fps);
+
+/// The frame-rate cap (0: none).
+AYANA_FUNCTION(Group = display, Name = frame_rate_cap)
+float display_frame_rate_cap(Context& ctx);
+
+/// The string for `key` in the current language (Localization/<language>.strings), else in the default language,
+/// else the key itself.
+AYANA_FUNCTION(Group = text, Name = get)
+std::string text_get(Context& ctx, std::string_view key);
+
+/// Whether `key` has a string in the current or the default language.
+AYANA_FUNCTION(Group = text, Name = has)
+bool text_has(Context& ctx, std::string_view key);
+
+/// Switches the language ("pt"): every text.get and UI Text with a Key follows. An error if there are no strings for
+/// it. The editor's Stop puts back the language Play started with.
+AYANA_FUNCTION(Group = text, Name = set_language)
+void text_set_language(Context& ctx, std::string_view code);
+
+/// The current language's code.
+AYANA_FUNCTION(Group = text, Name = language)
+std::string text_language(Context& ctx);
+
+/// How many languages the game has strings for.
+AYANA_FUNCTION(Group = text, Name = language_count)
+i32 text_language_count(Context& ctx);
+
+/// Language `index` (1 to language_count), in alphabetical order of their codes: for a settings menu's list.
+AYANA_FUNCTION(Group = text, Name = language_at)
+std::string text_language_at(Context& ctx, i32 index);
 
 /// Plays a music track, looping, in the Music group. It carries on across scene loads; playing the track that's
 /// already playing changes nothing, so every level can ask for its music. Another track crossfades over

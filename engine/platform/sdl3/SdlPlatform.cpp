@@ -128,6 +128,12 @@ public:
         SDL_SetWindowSize(m_window, w, h);
         SDL_SyncWindow(m_window);
     }
+    void setFullscreen(bool on) override {
+        SDL_SetWindowFullscreenMode(m_window, nullptr); // borderless, at the desktop's resolution
+        SDL_SetWindowFullscreen(m_window, on);
+        SDL_SyncWindow(m_window);
+    }
+    bool fullscreen() const override { return (SDL_GetWindowFlags(m_window) & SDL_WINDOW_FULLSCREEN) != 0; }
     void setMinimumSize(i32 w, i32 h) override {
         // Never more than the screen can show (a large UI scale on a small screen): then the window can still be
         // placed, and its contents share what there is.

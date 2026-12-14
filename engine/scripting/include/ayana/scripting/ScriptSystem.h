@@ -29,6 +29,7 @@ namespace ayana::scripting {
 namespace api {
 struct Context;
 struct CallbackValue;
+struct DisplaySettings;
 }
 
 // Runs a scene's scripts (docs/SCRIPTING.md). It runs the Luau ones itself, and decides for every language which
@@ -186,6 +187,12 @@ public:
     void drawDebug(render::RenderWorld& world, const render::Camera2D& camera, math::vec2 viewportPixels, float density,
                    render::TextureCache* textures, render::FontCache* fonts) const;
     const scene::DebugDraw* debugDraw() const;
+    // Display settings (M3-G step 19, D-191). The host reports what it shows (after init, and whenever no request
+    // waits); scripts' setters raise displayVersion; the host applies display() when it differs from the last
+    // version it applied.
+    void setDisplay(const api::DisplaySettings& actual);
+    api::DisplaySettings display() const;
+    u32 displayVersion() const;
     // Forgets an animator or clip file read before (the editor saved it), so Play uses the new one.
     void invalidateAnimation(std::string_view path);
     // Adds the fade over everything in `world` (after the game UI), for a screen of this many pixels, in the cache's

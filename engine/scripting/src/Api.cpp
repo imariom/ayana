@@ -12,6 +12,7 @@
 #include "ayana/platform/InputActions.h"
 #include "ayana/platform/InputNames.h"
 #include "ayana/render/Camera2D.h"
+#include "ayana/scene/Localization.h"
 #include "ayana/scene/Pathfinding.h"
 #include "ayana/scene/Ui.h"
 
@@ -1696,6 +1697,59 @@ void music_set_volume(Context& ctx, float volume) {
 }
 
 float music_volume(Context& ctx) { return ctx.musicVolume; }
+
+// --- display and text (M3-G step 19, D-191) -------------------------------------------------------------------
+
+void display_set_fullscreen(Context& ctx, bool on) {
+    ctx.display.fullscreen = on;
+    ++ctx.displayVersion;
+}
+bool display_fullscreen(Context& ctx) { return ctx.display.fullscreen; }
+
+void display_set_resolution(Context& ctx, i32 width, i32 height) {
+    if (width < 320 || height < 200 || width > 16384 || height > 16384)
+        return ctx.fail(std::format("display.set_resolution: {} x {} isn't a window size (320 x 200 to 16384)", width, height));
+    ctx.display.width = width;
+    ctx.display.height = height;
+    ++ctx.displayVersion;
+}
+math::vec2 display_resolution(Context& ctx) {
+    return {static_cast<float>(ctx.display.width), static_cast<float>(ctx.display.height)};
+}
+
+void display_set_vsync(Context& ctx, bool on) {
+    ctx.display.vsync = on;
+    ++ctx.displayVersion;
+}
+bool display_vsync(Context& ctx) { return ctx.display.vsync; }
+
+void display_set_frame_rate_cap(Context& ctx, float fps) {
+    if (!finite(ctx, "display.set_frame_rate_cap", {fps})) return;
+    if (fps < 0.0f) return ctx.fail("display.set_frame_rate_cap: 0 (none) or more frames a second");
+    ctx.display.frameRateCap = fps;
+    ++ctx.displayVersion;
+}
+float display_frame_rate_cap(Context& ctx) { return ctx.display.frameRateCap; }
+
+std::string text_get(Context&, std::string_view key) { return scene::strings().get(key); }
+bool text_has(Context&, std::string_view key) { return scene::strings().has(key); }
+
+void text_set_language(Context& ctx, std::string_view code) {
+    if (!scene::strings().setLanguage(code))
+        ctx.fail(std::format("text.set_language: there are no strings for '{}' (Localization/{}.strings)", code, code));
+}
+
+std::string text_language(Context&) { return scene::strings().language(); }
+i32 text_language_count(Context&) { return static_cast<i32>(scene::strings().languages().size()); }
+
+std::string text_language_at(Context& ctx, i32 index) {
+    const std::vector<std::string> all = scene::strings().languages();
+    if (index < 1 || static_cast<usize>(index) > all.size()) {
+        ctx.fail(std::format("text.language_at: there are {} languages, not {}", all.size(), index));
+        return {};
+    }
+    return all[static_cast<usize>(index - 1)];
+}
 
 // --- draw (M3-G step 14, D-186) ------------------------------------------------------------------------------
 

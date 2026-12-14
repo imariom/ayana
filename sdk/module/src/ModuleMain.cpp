@@ -84,7 +84,7 @@ int indexOf(uint64_t handle) {
     return -1;
 }
 
-unsigned char* text(const std::string& s) {
+unsigned char* ownedText(const std::string& s) {
     auto* out = static_cast<unsigned char*>(std::malloc(s.size() + 1));
     if (out) std::memcpy(out, s.c_str(), s.size() + 1);
     return out;
@@ -113,7 +113,7 @@ AYANA_MODULE_EXPORT unsigned char* ayana_load_static_game() {
         for (const Property& p : c.properties)
             if (p.inspector) out += "prop " + p.name + " " + p.kind + " " + p.get(*defaults) + "\n";
     }
-    return text(out);
+    return ownedText(out);
 }
 
 AYANA_MODULE_EXPORT void ayana_free_text(unsigned char* t) { std::free(t); }
@@ -309,7 +309,7 @@ AYANA_MODULE_EXPORT unsigned char* ayana_capture_state() {
             out += "field " + p.name + "\t" + value + "\n";
         }
     }
-    return text(out);
+    return ownedText(out);
 }
 
 AYANA_MODULE_EXPORT int ayana_restore_state(const char* state, int* dropped) {

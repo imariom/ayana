@@ -3861,3 +3861,25 @@ D-170's token protocol, as built:
 * The runtime state (state, time, parameter values) lives on the component, not saved, so the editor's Play copy
   and Stop handle it like any other Play change.
 
+## D-191 Game settings as requests the host applies; strings as .strings files per language (2026-12-14, M3-G step 19)
+
+* **Display settings are requests** (`display.set_fullscreen`, `set_resolution`, `set_vsync`,
+  `set_frame_rate_cap`), like the cursor (D-181): scripts change a shared `DisplaySettings` and count a version;
+  the player applies a new version after the frame (SDL fullscreen, borderless at the desktop's resolution; window
+  size in points; the swapchain's vsync; a sleep for the cap) and reports what it shows the rest of the time. The
+  editor notes them once and keeps its window; headless playtests record them. Nothing is saved automatically: a
+  settings menu saves what it wants (D-180).
+* **Vsync** is a swapchain switch: Vulkan remakes its swapchain with FIFO, or immediate / mailbox (whichever the
+  surface offers) when off; Metal sets the layer's display sync.
+* **Fullscreen is borderless desktop**, not an exclusive mode change: it switches instantly, never changes the
+  monitor's mode, and is what most 2D games want. Exclusive modes can come with a display-mode list later.
+* **Strings are one file per language** (`Localization/<code>.strings`, `key = string`, `\n` escapes), a new
+  `Strings` asset type: translators get a plain file each, and diffs stay readable. The project's default
+  language (`language` in project.ayana, Project Settings > General) is the fallback; a key missing there too shows
+  as itself, so a gap is visible, never blank.
+* **One process-wide table** (`scene::strings()`), loaded by each host from the project and read by scripts and UI
+  drawing alike, so a UI Text's Key follows `text.set_language` with no extra work and the editor previews the
+  default language. The script system puts back the language it started with when it stops, so Stop and
+  game.restart begin as the game does.
+* `text` is now a C++ namespace in game modules (`text::get`); the SDK's own helper of that name was renamed.
+

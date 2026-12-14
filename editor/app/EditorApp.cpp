@@ -12,6 +12,8 @@
 #include "../panels/InspectorPanel.h"
 #include "../panels/SceneViewPanel.h"
 #include "../panels/AnimatorPanel.h"
+#include <ayana/scene/Localization.h>
+#include <ayana/scripting/Api.h>
 #include "../panels/TilePalettePanel.h"
 #include "DockChrome.h"
 #include "DockConstraints.h"
@@ -635,6 +637,12 @@ void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& change
                                                                            : "removed";
         log::info("Asset {}: {}", what, c.path);
     }
+    // Strings (D-191): a language's file changed, so every table is read again (the current language kept).
+    if (m_project && std::any_of(changes.begin(), changes.end(), [](const auto& c) { return c.type == assets::AssetType::Strings; })) {
+        const std::string current = scene::strings().language();
+        scene::loadStrings(m_assets, m_project->language);
+        scene::strings().setLanguage(current);
+    }
     // Sprite animation files (D-190): Play reads the new version.
     for (const assets::AssetChange& c : changes)
         if (c.type == assets::AssetType::Animation || c.type == assets::AssetType::Animator) {
@@ -912,6 +920,12 @@ void EditorApp::frame(f32 dt) {
         }
         if (m_scripts.initialized()) {
             m_scripts.runFrame(step, m_physics);
+            if (m_scripts.displayVersion() != m_displaySeen) { // display.set_* (D-191): the player applies them
+                if (m_displaySeen == 0)
+                    log::info("display settings (fullscreen, resolution, vsync, frame-rate cap) apply in the player; "
+                              "the editor keeps its window");
+                m_displaySeen = m_scripts.displayVersion();
+            }
             // The cursor (D-181): hidden over the Game view only; the editor never locks it, so it stays free.
             const auto cursor = m_scripts.cursor();
             m_ctx.gameHidesCursor = !cursor.visible;
@@ -1267,6 +1281,12 @@ void EditorApp::play(bool runScripts) {
         // save.* (D-180): Play mode saves into the project's Library, never where the shipped game saves.
         if (m_project) m_scripts.setSaveFolder(scripting::SaveData::projectFolder(m_project->root));
         m_scripts.setInputActions(m_project ? &*m_project : nullptr); // after the save folder: the rebinds (D-182)
+        // Display settings (D-191): the Game view's; requests are noted, not applied (the editor keeps its window).
+        scripting::api::DisplaySettings display;
+        display.width = static_cast<i32>(m_ctx.gameViewSize.x);
+        display.height = static_cast<i32>(m_ctx.gameViewSize.y);
+        m_scripts.setDisplay(display);
+        m_displaySeen = m_scripts.displayVersion();
         m_scripts.setRumbleHandler([this](u32 id, float low, float high, float seconds) { // input.rumble
             return m_platform->rumbleGamepad(id, low, high, static_cast<u32>(seconds * 1000.0f));
         });

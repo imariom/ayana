@@ -1,0 +1,5 @@
+# Ayana project settings (key = value)
+name = ParitySettings
+start_scene = Scenes/Main.scene
+engine_version = 0.1.0
+language = en

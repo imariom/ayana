@@ -52,6 +52,7 @@ struct Project {
     math::vec2 gravity{0.0f, -20.0f}; // 2D physics, world units per second squared (D-132)
     std::vector<InputActionSetting> inputActions; // in the order they're listed
     std::vector<PhysicsMaterialSetting> physicsMaterials;
+    std::string language; // the default language's code (its Localization/<code>.strings), M3-G step 19
     std::filesystem::path root;
 
     std::filesystem::path assetsDir() const { return root / "Assets"; }

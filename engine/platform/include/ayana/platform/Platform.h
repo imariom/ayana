@@ -58,8 +58,12 @@ public:
     virtual void setTextInput(bool /*on*/) {}
     // Smallest size (points) the user can resize the window to. Grows the window if needed.
     virtual void setMinimumSize(i32 /*w*/, i32 /*h*/) {}
-    // Resizes the window (points). The system may hold it to the minimum size or the screen. For checks.
+    // Resizes the window (points). The system may hold it to the minimum size or the screen. For checks, and games'
+    // resolution settings (M3-G step 19).
     virtual void setSize(i32 /*w*/, i32 /*h*/) {}
+    // Fullscreen on the window's screen, at the desktop's resolution (borderless), or back to a window (M3-G step 19).
+    virtual void setFullscreen(bool /*on*/) {}
+    virtual bool fullscreen() const { return false; }
 
     // --- Integrated title bar (macOS: content under a transparent title bar,
     // like VS Code). Returns false where unsupported; the window then keeps

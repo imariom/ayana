@@ -9,6 +9,7 @@
 #include "ayana/platform/InputActions.h"
 #include "ayana/platform/InputState.h"
 #include "ayana/reflect/Registry.h"
+#include "ayana/scene/Localization.h"
 #include "ayana/scene/ScriptList.h"
 
 #include <lua.h>
@@ -163,6 +164,7 @@ struct ScriptSystem::Impl final : api::Host {
     platform::InputActions actions; // input.action_* (M3-G step 10)
     scene::DebugDraw debug;          // draw.* (M3-G step 14)
     scene::AnimatorSystem2D animators; // Animator 2D (M3-G step 18)
+    std::string languageAtStart;       // text.set_language is undone at shutdown (the editor's Stop, D-191)
 
     // An animator reached a clip's event: on_animation_event on the object's started scripts that are on.
     void animationEvents(const std::vector<scene::AnimatorSystem2D::Event>& events) {
@@ -2296,6 +2298,7 @@ void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, co
     m->ctx.save = &m->saveData;
     m->ctx.actions = &m->actions;
     m->ctx.debug = &m->debug;
+    m->languageAtStart = scene::strings().language();
     m->animators.setLoader(m->loader);
     m->ctx.animators = &m->animators;
 #ifdef NDEBUG
@@ -2414,6 +2417,7 @@ void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, co
 void ScriptSystem::shutdown() {
     if (!m) return;
     if (std::string error; !m->saveData.flush(error)) log::error("{}", error); // save data is written as the game stops
+    scene::strings().setLanguage(m->languageAtStart);
     if (m->audio) { // the game's volumes and music end with it (the editor's own sounds play at full volume)
         m->audio->stop({m->ctx.music.voice});
         for (const api::Context::MusicTrack& t : m->ctx.musicLeaving) m->audio->stop({t.voice});
@@ -2656,6 +2660,12 @@ void ScriptSystem::drawDebug(render::RenderWorld& world, const render::Camera2D&
 }
 
 const scene::DebugDraw* ScriptSystem::debugDraw() const { return m ? &m->debug : nullptr; }
+
+void ScriptSystem::setDisplay(const api::DisplaySettings& actual) {
+    if (m) m->ctx.display = actual;
+}
+api::DisplaySettings ScriptSystem::display() const { return m ? m->ctx.display : api::DisplaySettings{}; }
+u32 ScriptSystem::displayVersion() const { return m ? m->ctx.displayVersion : 0; }
 
 void ScriptSystem::invalidateAnimation(std::string_view path) {
     if (m) m->animators.invalidate(path);

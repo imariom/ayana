@@ -9,6 +9,7 @@
 
 #include <ayana/core/Log.h>
 #include <ayana/platform/InputActions.h>
+#include <ayana/scene/Localization.h>
 
 #include <imgui_internal.h>
 
@@ -67,6 +68,22 @@ void EditorApp::drawProjectSettings() {
             for (const assets::AssetInfo* a : m_assets.all())
                 if (a->type == assets::AssetType::Scene && ImGui::Selectable(a->path.c_str(), a->path == p.startScene)) {
                     p.startScene = a->path;
+                    changed = true;
+                }
+            ImGui::EndCombo();
+        }
+        // The default language (D-191): strings fall back to it, and the game starts in it.
+        label("Language");
+        ImGui::SetNextItemWidth(320.0f);
+        const std::vector<std::string> langs = scene::strings().languages();
+        const std::string shown = !p.language.empty() ? p.language
+                                  : !scene::strings().defaultLanguage().empty() ? scene::strings().defaultLanguage() + " (first found)"
+                                                                                 : "(no Localization/*.strings)";
+        if (ImGui::BeginCombo("##language", shown.c_str())) {
+            for (const std::string& code : langs)
+                if (ImGui::Selectable(code.c_str(), code == p.language) && code != p.language) {
+                    p.language = code;
+                    scene::loadStrings(m_assets, p.language);
                     changed = true;
                 }
             ImGui::EndCombo();

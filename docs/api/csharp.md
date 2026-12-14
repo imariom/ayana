@@ -15,7 +15,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
-* Static classes: [Audio](#audio), [Camera](#camera), [Draw](#draw), [Game](#game), [Input](#input), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
+* Static classes: [Audio](#audio), [Camera](#camera), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Text](#text), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
 * [Components](#components): [Animator2D](#animator2d), [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Joint2D](#joint2d), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
 * [Structs and enums](#structs-and-enums)
 
@@ -167,6 +167,21 @@ Each component is a property of the same name, `null` when the object has none:
 | `Shaking()` | `bool` | Whether the camera is shaking. |
 | `WorldToScreen(Vector3 point)` | `Vector2` | Where a world point is on the screen, in pixels from the top left, through the game's 2D camera. |
 | `Zoom()` | `float` | The zoom on top of the camera's own size: 1 is as set in the Inspector, 2 shows half as much. |
+
+## Display
+
+`public static class Display`
+
+| Method | Returns | Description |
+|---|---|---|
+| `FrameRateCap()` | `float` | The frame-rate cap (0: none). |
+| `Fullscreen()` | `bool` | Whether the game is fullscreen. |
+| `Resolution()` | `Vector2` | The window's size in points (the screen's when fullscreen). |
+| `SetFrameRateCap(float fps)` | `void` | The most frames a second the game draws (0: as many as it can, or the screen's with vsync). |
+| `SetFullscreen(bool on)` | `void` | Fullscreen (borderless, at the screen's resolution) or a window. Kept until changed; a settings menu saves it itself. The editor's Play mode leaves its window as it is. |
+| `SetResolution(int width, int height)` | `void` | The window's size in points, when not fullscreen. |
+| `SetVsync(bool on)` | `void` | Waits for the screen between frames (no tearing; the screen's frame rate) or not. |
+| `Vsync()` | `bool` | Whether vsync is on. |
 
 ## Draw
 
@@ -325,6 +340,19 @@ Plus two hand-written in `managed/Ayana.Engine/Save.cs` (M3-G step 8): `Set(stri
 | `FadeAlpha()` | `float` | How covered the screen is now, 0 to 1. |
 | `Fading()` | `bool` | Whether a fade is still under way. |
 | `Size()` | `Vector2` | The game's screen size in pixels (the Game view's, in the editor). |
+
+## Text
+
+`public static class Text`
+
+| Method | Returns | Description |
+|---|---|---|
+| `Get(string key)` | `string` | The string for `key` in the current language (Localization/<language>.strings), else in the default language, else the key itself. |
+| `Has(string key)` | `bool` | Whether `key` has a string in the current or the default language. |
+| `Language()` | `string` | The current language's code. |
+| `LanguageAt(int index)` | `string` | Language `index` (1 to language_count), in alphabetical order of their codes: for a settings menu's list. |
+| `LanguageCount()` | `int` | How many languages the game has strings for. |
+| `SetLanguage(string code)` | `void` | Switches the language ("pt"): every text.get and UI Text with a Key follows. An error if there are no strings for it. The editor's Stop puts back the language Play started with. |
 
 ## Tween
 
@@ -869,6 +897,7 @@ A value the user drags or steps (D-109), between Min and Max. The UI Button on t
 |---|---|---|---|
 | `Enabled` | `bool` | get, set |  |
 | `Text` | `string` | get, set |  |
+| `Key` | `string` | get, set | M3-G step 19, D-191 |
 | `Font` | `string` | get, set |  |
 | `Size` | `float` | get, set |  |
 | `Color` | `Vector4` | get, set |  |

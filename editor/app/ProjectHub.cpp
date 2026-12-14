@@ -1,6 +1,8 @@
 // The Project Hub (mockup 02, D-038), and opening / closing / creating projects.
 
 #include "EditorApp.h"
+
+#include <ayana/scene/Localization.h>
 #include "EditorCommands.h"
 #include "Fonts.h"
 #include "Icons.h"
@@ -197,6 +199,7 @@ bool EditorApp::openProjectAt(const fs::path& dir) {
         if (m_project->targets.empty()) m_project->targets = {hostOs()};
         assets::saveProject(*m_project);
     }
+    scene::loadStrings(m_assets, m_project->language); // UI Text keys show their strings in the editor too (D-191)
     m_textures.init(*m_device, m_assets);
     m_fonts.init(m_device.get(), &m_assets);
     m_models.init(*m_device, m_assets);

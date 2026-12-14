@@ -15,6 +15,7 @@
 #include <ayana/platform/InputState.h>
 #include <ayana/render/Camera2D.h>
 #include <ayana/scene/PhysicsSystem2D.h>
+#include <ayana/scene/Localization.h>
 #include <ayana/scene/Scene.h>
 #include <ayana/scene/SceneFile.h>
 #include <ayana/scripting/Api.h>
@@ -286,6 +287,7 @@ int runHeadless(const HeadlessOptions& options) {
         log::error("No project at {}", options.projectPath);
         return 2;
     }
+    scene::loadStrings(assetDb, project->language); // text.get and UI Text keys (D-191)
     const std::string sceneAsset = options.scene.empty() ? project->startScene : options.scene;
     std::string error;
     std::optional<scene::Scene> loaded =
@@ -325,6 +327,11 @@ int runHeadless(const HeadlessOptions& options) {
         scripts.setSaveFolder(options.saveDir.empty() ? scripting::SaveData::projectFolder(project->root)
                                                       : std::filesystem::path(options.saveDir));
         scripts.setInputActions(&*project); // after the save folder: the rebinds (D-182)
+        // Display settings (D-191): the playtest's screen; requests are recorded, nothing to apply them to.
+        scripting::api::DisplaySettings display;
+        display.width = options.screenWidth;
+        display.height = options.screenHeight;
+        scripts.setDisplay(display);
         scripts.setSimulatedTime(now);
         scripts.seedRandom(options.seed);
         const auto viewSize = [&] {

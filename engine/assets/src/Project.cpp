@@ -46,6 +46,7 @@ std::optional<Project> openProject(const std::filesystem::path& dir) {
         if (key == "name") project.name = value;
         else if (key == "start_scene") project.startScene = value;
         else if (key == "engine_version") project.engineVersion = value;
+        else if (key == "language") project.language = value;
         else if (key == "gravity") {
             float x = 0.0f, y = 0.0f;
             std::istringstream in(value);
@@ -125,6 +126,7 @@ bool saveProject(const Project& project) {
     f << "name = " << project.name << '\n';
     if (!project.startScene.empty()) f << "start_scene = " << project.startScene << '\n';
     if (!project.engineVersion.empty()) f << "engine_version = " << project.engineVersion << '\n';
+    if (!project.language.empty()) f << "language = " << project.language << '\n';
     if (!project.targets.empty()) {
         f << "targets = ";
         for (usize i = 0; i < project.targets.size(); ++i) f << (i ? ", " : "") << project.targets[i];

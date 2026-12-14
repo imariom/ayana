@@ -22,6 +22,9 @@ class Swapchain {
 public:
     virtual ~Swapchain() = default;
     virtual void resize(u32 width, u32 height) = 0;
+    // Waits for the display (no tearing; the frame rate is the screen's) or presents at once (M3-G step 19).
+    virtual void setVsync(bool /*on*/) {}
+    virtual bool vsync() const { return true; }
     // Returns the next backbuffer, or a null handle if none is available
     // (e.g. minimized window). Call once per frame after Device::beginFrame().
     virtual TextureHandle acquireNextImage() = 0;
