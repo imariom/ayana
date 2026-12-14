@@ -1110,6 +1110,10 @@ void EditorApp::renderFrame() {
         // UI in the world (3.27) shows in the Scene view too.
         scene::drawWorldUi(m_scene, m_world, m_assets.isOpen() ? &m_textures : nullptr, m_assets.isOpen() ? &m_fonts : nullptr);
         m_world.time = static_cast<f32>(m_timer.totalSeconds());
+        if (m_ctx.is2D() && m_ctx.playing && m_scripts.initialized()) // draw.* shows in the Scene view too (D-186)
+            m_scripts.drawDebug(m_world, m_camera2D, {static_cast<float>(m_ctx.viewportWidth), static_cast<float>(m_ctx.viewportHeight)},
+                                m_ctx.framebufferScale, m_assets.isOpen() ? &m_textures : nullptr,
+                                m_assets.isOpen() ? &m_fonts : nullptr);
         if (m_ctx.is2D()) {
             m_world.clearColor = {0.030f, 0.040f, 0.075f};
             m_renderer.render2D(*cmd, m_world, m_camera2D, m_ctx.viewportTexture, m_ctx.viewportWidth,
@@ -1161,6 +1165,10 @@ void EditorApp::renderFrame() {
         if (m_ctx.playing && m_scripts.initialized()) // screen.fade (D-183), over the game and its UI
             m_scripts.drawScreenFade(m_gameWorld, {static_cast<float>(m_ctx.gameWidth), static_cast<float>(m_ctx.gameHeight)},
                                      m_assets.isOpen() ? &m_textures : nullptr);
+        if (m_ctx.playing && m_scripts.initialized() && game2D) // draw.* (D-186)
+            m_scripts.drawDebug(m_gameWorld, cam2, {static_cast<float>(m_ctx.gameWidth), static_cast<float>(m_ctx.gameHeight)},
+                                m_ctx.framebufferScale, m_assets.isOpen() ? &m_textures : nullptr,
+                                m_assets.isOpen() ? &m_fonts : nullptr);
         render::Camera cam3;
         if (game2D) {
             m_gameWorld.clearColor = {0.030f, 0.040f, 0.075f};
@@ -1241,6 +1249,7 @@ void EditorApp::play(bool runScripts) {
         m_focusFrames = 2;
     }
     if (runScripts) {
+        m_scripts.setDebugDrawing(true); // the editor is development: draw.* always shows
         m_scripts.init(m_scene, &m_physics, &m_input, scriptLoader(), m_audio.initialized() ? &m_audio : nullptr);
         m_scripts.setRestartHandler([this] { m_restartRequested = true; });
         m_scripts.setQuitHandler([this] { m_quitRequested = true; });

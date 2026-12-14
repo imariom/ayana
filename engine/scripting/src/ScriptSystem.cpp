@@ -161,6 +161,7 @@ struct ScriptSystem::Impl final : api::Host {
     std::function<void()> sceneChangedHandler;
     ScriptSystem::RumbleHandler rumbleHandler;
     platform::InputActions actions; // input.action_* (M3-G step 10)
+    scene::DebugDraw debug;          // draw.* (M3-G step 14)
     struct SceneRequest {
         enum class Kind : u8 { Load, Additive, Unload } kind;
         std::string path;
@@ -2181,6 +2182,12 @@ void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, co
     m->ctx.host = m.get();
     m->ctx.save = &m->saveData;
     m->ctx.actions = &m->actions;
+    m->ctx.debug = &m->debug;
+#ifdef NDEBUG
+    m->ctx.debugDrawing = m_debugDrawing.value_or(false);
+#else
+    m->ctx.debugDrawing = m_debugDrawing.value_or(true);
+#endif
     m->actions.define({});
     api::applyVolumes(m->ctx); // every group at full volume
     m->ctx.startTime = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -2322,6 +2329,7 @@ float ScriptSystem::runFrame(float dt, scene::PhysicsSystem2D& physics) {
     ctx.frameScale = ctx.paused ? 0.0f : ctx.timeScale;
     ctx.unscaledDelta = dt;
     ctx.realTime += dt;
+    m->debug.expire(ctx.realTime); // last frame's shapes go, and the ones whose seconds are over
     ctx.delta = dt * ctx.frameScale;
     ctx.gameTime += ctx.delta;
     ++ctx.frame;
@@ -2515,6 +2523,18 @@ ScriptSystem::CursorRequest ScriptSystem::cursor() const {
 void ScriptSystem::setRumbleHandler(RumbleHandler handler) {
     if (m) m->rumbleHandler = std::move(handler);
 }
+
+void ScriptSystem::setDebugDrawing(bool on) {
+    m_debugDrawing = on;
+    if (m) m->ctx.debugDrawing = on;
+}
+
+void ScriptSystem::drawDebug(render::RenderWorld& world, const render::Camera2D& camera, math::vec2 viewportPixels,
+                             float density, render::TextureCache* textures, render::FontCache* fonts) const {
+    if (m && m->ctx.debugDrawing) m->debug.emit(world, camera, viewportPixels, density, textures, fonts);
+}
+
+const scene::DebugDraw* ScriptSystem::debugDraw() const { return m ? &m->debug : nullptr; }
 
 math::vec4 ScriptSystem::screenFade() const {
     if (!m) return {};

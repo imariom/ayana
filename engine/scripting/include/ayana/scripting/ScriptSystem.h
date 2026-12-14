@@ -3,6 +3,7 @@
 #include "ayana/core/Diagnostic.h"
 #include "ayana/assets/Project.h"
 #include "ayana/core/Types.h"
+#include "ayana/scene/DebugDraw.h"
 #include "ayana/scene/PhysicsSystem2D.h"
 #include "ayana/scene/Scene.h"
 #include "ayana/scene/Ui.h"
@@ -175,6 +176,13 @@ public:
     void setInputActions(const assets::Project* project);
     // The screen fade now (screen.fade, M3-G step 11): linear color and alpha (0: nothing to draw).
     math::vec4 screenFade() const;
+    // Debug drawing (draw.*, M3-G step 14, D-186): on by default in a debug build, off in a release one; the player
+    // turns it on with --debug-draw, the editor and headless playtests always.
+    void setDebugDrawing(bool on);
+    // Adds the debug shapes to a 2D view's `world`, through its camera (call after the game UI, with the fade).
+    void drawDebug(render::RenderWorld& world, const render::Camera2D& camera, math::vec2 viewportPixels, float density,
+                   render::TextureCache* textures, render::FontCache* fonts) const;
+    const scene::DebugDraw* debugDraw() const;
     // Adds the fade over everything in `world` (after the game UI), for a screen of this many pixels, in the cache's
     // white texture (without a cache, nothing is drawn).
     void drawScreenFade(render::RenderWorld& world, math::vec2 screenPixels, render::TextureCache* textures) const;
@@ -215,6 +223,7 @@ public:
 private:
     std::unique_ptr<Impl> m;
     usize m_luaMemoryLimit = kLuaMemoryLimit;
+    std::optional<bool> m_debugDrawing; // setDebugDrawing; unset: the build's default
     static constexpr int kMaxQuickRestarts = 10;
     int m_quickRestarts = 0; // restarts in a row that came as a run started
 };

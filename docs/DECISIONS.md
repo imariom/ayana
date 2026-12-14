@@ -3768,3 +3768,18 @@ D-170's token protocol, as built:
 * **Audio Source volume and pitch follow the component** while it plays (once a frame), so a script that turns
   `volume` down hears it. A `group` change applies the next time it plays.
 
+## D-186 Debug drawing: world shapes, each view draws its own, off in release players (2026-12-14, M3-G step 14)
+
+* **`draw`, not `debug`:** Luau has a standard `debug` library, and a global table can't be both.
+* **Shapes are kept in world space** (`scene::DebugDraw`, owned by ScriptSystem) and every view draws them through
+  its own camera: the player, the editor's Game view and its Scene view in 2D. Lines become rotated sprites from
+  the white texture, sized so they're two screen points wide at that view's zoom, drawn above the scene's sprites and
+  unlit; text is laid out in the default font at the projected point, as UI quads. No new renderer primitive was
+  needed, and 3D views can follow in M4.
+* **Lifetimes use real time**, cleared at the start of each frame: `seconds` 0 means "this frame" (Unity's
+  `Debug.DrawLine` default), and a shape kept for seconds stays while the game is paused, when it's most useful.
+* **Release players leave it out at run time, not compile time:** a release build starts with drawing off (calls
+  return at once, `draw.enabled()` is false), `--debug-draw` turns it on, the editor and headless playtests always
+  draw. Scripts never need `if` around their debug code, and one binary can still be checked.
+* **A cap** (20,000 lines and texts) keeps a loop that draws without end from taking the memory; the oldest go.
+

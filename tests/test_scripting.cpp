@@ -1079,3 +1079,36 @@ TEST_CASE("tweens: easing, a vec4 keeps its w, and a script's tweens end with it
     CHECK(s.transform(target).position.x == stoppedAt); // its script is gone: so is its tween
     CHECK(s.transform(target).scale.x == doctest::Approx(3.0f)); // the Console's tween finished
 }
+
+TEST_CASE("debug drawing: one frame or seconds of real time, off when turned off (M3-G step 14)") {
+    scene::DebugDraw d;
+    d.line({0, 0}, {1, 0}, {1, 1, 1, 1}, 0.0); // one frame at time 0
+    d.box({0, 0}, {1, 1}, 0.0f, {1, 1, 1, 1}, 1.0);
+    d.circle({0, 0}, 1.0f, {1, 1, 1, 1}, 2.0);
+    CHECK(d.count() == 3);
+    d.expire(0.0);
+    CHECK(d.count() == 3); // still this frame
+    d.expire(0.5);
+    CHECK(d.count() == 2);
+    d.expire(1.5);
+    CHECK(d.count() == 1);
+    d.clear();
+    CHECK(d.count() == 0);
+
+    Scene s;
+    PhysicsSystem2D physics;
+    scripting::ScriptSystem lua;
+    lua.setDebugDrawing(false); // a release player
+    lua.init(s, nullptr, nullptr, {});
+    CHECK(lua.execute("draw.enabled()").text == "false");
+    lua.execute("draw.line(vec(0, 0, 0), vec(1, 1, 0), nil, 10)");
+    CHECK(lua.execute("draw.count()").text == "0");
+    lua.setDebugDrawing(true);
+    lua.execute("draw.text(vec(0, 0, 0), 'hi', vec(1, 0, 0), 0.25)");
+    CHECK(lua.debugDraw()->count() == 1);
+    lua.runFrame(0.2f, physics);
+    CHECK(lua.debugDraw()->count() == 1);
+    lua.execute("game.pause()");
+    lua.runFrame(0.2f, physics); // real time: it goes while paused too
+    CHECK(lua.debugDraw()->count() == 0);
+}

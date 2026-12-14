@@ -807,6 +807,28 @@ function on_music_slider(value)
 end
 ```
 
+### Debug drawing (M3-G, D-186)
+
+Shapes for seeing what code thinks: `draw.line(from, to, color?, seconds?)`, `draw.box(center, size, color?,
+seconds?, angle?)`, `draw.circle(center, radius, color?, seconds?)`, `draw.text(at, text, color?, seconds?)`,
+`draw.clear()`, `draw.count()`. C# `Draw.Line`, C++ `draw::line`. (`draw`, not `debug`: Lua has a `debug` library.)
+
+* Positions are world points (x and y; 2D views). Colors are 0 to 1, white without one. Lines stay two screen
+  points wide at any zoom; text is drawn at its point, facing the screen.
+* `seconds` 0 (the default) draws for this frame: call it every frame from `on_update`. More keeps it that long, in
+  real time, so it stays readable while the game is paused.
+* They show in the editor's Game view and Scene view (2D) during Play, and in a development player. A release
+  build of the player leaves them out (`draw.enabled()` is false and the calls do nothing) unless it's started
+  with `--debug-draw`.
+
+```lua
+function on_fixed_update(self, dt)
+    local hit = physics.raycast(self.position, self.position + vec(0, -1, 0), self)
+    draw.line(self.position, self.position + vec(0, -1, 0), if hit then vec(0, 1, 0) else vec(1, 0, 0))
+    draw.text(self.position + vec(0, 1, 0), `speed {math.floor(self.velocity.x)}`)
+end
+```
+
 ## When something goes wrong (D-092, D-098)
 
 * **A script error** is reported once with its file and line, and that script pauses (Lua: until its file

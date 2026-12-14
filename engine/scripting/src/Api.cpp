@@ -1389,6 +1389,57 @@ void music_set_volume(Context& ctx, float volume) {
 
 float music_volume(Context& ctx) { return ctx.musicVolume; }
 
+// --- draw (M3-G step 14, D-186) ------------------------------------------------------------------------------
+
+namespace {
+// An sRGB color (0 to 1) as the renderer's linear one; white without.
+math::vec4 debugColor(std::optional<math::vec3> c) {
+    if (!c) return {1.0f, 1.0f, 1.0f, 1.0f};
+    const auto linear = [](float v) {
+        v = std::clamp(v, 0.0f, 1.0f);
+        return v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f);
+    };
+    return {linear(c->x), linear(c->y), linear(c->z), 1.0f};
+}
+// Whether to draw: debug drawing is on, and the numbers are numbers.
+bool drawing(Context& ctx, const char* what, std::optional<math::vec3> color, float seconds) {
+    if (!finite(ctx, what, {seconds}) || (color && !finite(ctx, what, *color))) return false;
+    return ctx.debug && ctx.debugDrawing;
+}
+double until(const Context& ctx, float seconds) { return ctx.realTime + std::max(0.0f, seconds); }
+} // namespace
+
+void draw_line(Context& ctx, math::vec3 from, math::vec3 to, std::optional<math::vec3> color, float seconds) {
+    if (!finite(ctx, "draw.line", from) || !finite(ctx, "draw.line", to) || !drawing(ctx, "draw.line", color, seconds)) return;
+    ctx.debug->line({from.x, from.y}, {to.x, to.y}, debugColor(color), until(ctx, seconds));
+}
+
+void draw_box(Context& ctx, math::vec3 center, math::vec2 size, std::optional<math::vec3> color, float seconds, float angle) {
+    if (!finite(ctx, "draw.box", center) || !finite(ctx, "draw.box", {size.x, size.y, angle}) ||
+        !drawing(ctx, "draw.box", color, seconds))
+        return;
+    ctx.debug->box({center.x, center.y}, size, angle, debugColor(color), until(ctx, seconds));
+}
+
+void draw_circle(Context& ctx, math::vec3 center, float radius, std::optional<math::vec3> color, float seconds) {
+    if (!finite(ctx, "draw.circle", center) || !finite(ctx, "draw.circle", {radius}) ||
+        !drawing(ctx, "draw.circle", color, seconds))
+        return;
+    ctx.debug->circle({center.x, center.y}, std::abs(radius), debugColor(color), until(ctx, seconds));
+}
+
+void draw_text(Context& ctx, math::vec3 at, std::string_view text, std::optional<math::vec3> color, float seconds) {
+    if (!finite(ctx, "draw.text", at) || !drawing(ctx, "draw.text", color, seconds)) return;
+    ctx.debug->text({at.x, at.y}, std::string(text), debugColor(color), until(ctx, seconds));
+}
+
+void draw_clear(Context& ctx) {
+    if (ctx.debug) ctx.debug->clear();
+}
+
+bool draw_enabled(Context& ctx) { return ctx.debug && ctx.debugDrawing; }
+i32 draw_count(Context& ctx) { return ctx.debug ? static_cast<i32>(ctx.debug->count()) : 0; }
+
 // --- global ------------------------------------------------------------------------------------------------
 
 void log_print(Context&, std::string_view message) { log::info("{}", message); }

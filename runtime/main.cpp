@@ -58,6 +58,7 @@ struct Options {
     std::string frameStatsPath; // --frame-stats <file.json>: frame times and memory, without vsync (polish 6.5)
     u64 maxFrames = 0;          // --frames <n>: quit after n frames (0 = run until closed)
     bool view2D = false;        // --view 2d
+    bool debugDraw = false;     // --debug-draw: scripts' draw.* shows in a release build too (D-186)
     std::string projectPath;    // --project <dir>
     std::string scene;          // --scene <asset path>: instead of the project's start scene
     std::string rhi;            // --rhi metal|vulkan
@@ -72,6 +73,7 @@ Options parseOptions(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string_view a = argv[i];
         if (a == "--screenshot" && i + 1 < argc) o.screenshotPath = argv[++i];
+        else if (a == "--debug-draw") o.debugDraw = true;
         else if (a == "--frames" && i + 1 < argc) o.maxFrames = std::strtoull(argv[++i], nullptr, 10);
         else if (a == "--frame-stats" && i + 1 < argc) o.frameStatsPath = argv[++i];
         else if (a == "--view" && i + 1 < argc) o.view2D = std::string_view(argv[++i]) == "2d";
@@ -221,6 +223,7 @@ int main(int argc, char** argv) {
     bool restart = false;
     bool running = true;
     bool waitedForDebugger = false;
+    if (options.debugDraw) scripts.setDebugDrawing(true);
     auto startGame = [&] {
         scripts.init(scene, &physics, &input, loader, sound.initialized() ? &sound : nullptr);
         csharp.attach(scripts);
@@ -345,6 +348,9 @@ int main(int argc, char** argv) {
                         assetDb.isOpen() ? &textures : nullptr, assetDb.isOpen() ? &fonts : nullptr);
         scripts.drawScreenFade(world, {static_cast<float>(swapchain->width()), static_cast<float>(swapchain->height())},
                                assetDb.isOpen() ? &textures : nullptr);
+        if (haveGameCam) // draw.* (D-186), over everything
+            scripts.drawDebug(world, gameCam, {static_cast<float>(swapchain->width()), static_cast<float>(swapchain->height())},
+                              density, assetDb.isOpen() ? &textures : nullptr, assetDb.isOpen() ? &fonts : nullptr);
 
         device->beginFrame();
         if (rhi::TextureHandle backbuffer = swapchain->acquireNextImage()) {

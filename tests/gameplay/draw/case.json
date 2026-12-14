@@ -1,0 +1,12 @@
+{
+  "about": "Debug drawing (M3-G step 14, D-186): lines, boxes, circles and text for one frame or for seconds of real time, counted as they come and go, and draw.clear. Headless playtests draw (they're development); what it looks like is checked by a screenshot.",
+  "seconds": 2,
+  "watch": [
+    "=draw.count()",
+    "=draw.enabled()"
+  ],
+  "expect": {
+    "exit": "quit"
+  },
+  "script": "Driver"
+}

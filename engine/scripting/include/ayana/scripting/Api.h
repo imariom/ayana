@@ -24,6 +24,7 @@
 #include "ayana/reflect/Annotations.h"
 #include "ayana/scene/Components.h"
 #include "ayana/scene/Scene.h"
+#include "ayana/scene/DebugDraw.h"
 #include "ayana/scene/Ui.h"
 
 #include <optional>
@@ -166,6 +167,10 @@ struct Context {
     MusicTrack music;                    // the track that's playing (or fading in); path "" when none
     std::vector<MusicTrack> musicLeaving; // fading out
     float musicVolume = 1.0f;             // music.set_volume: the track's own gain, under the Music group's
+
+    // Debug drawing (M3-G step 14, D-186): ScriptSystem's shapes; off in a release player (debugDrawing false).
+    scene::DebugDraw* debug = nullptr;
+    bool debugDrawing = true;
 
     // Game time (M3-G step 3, D-175): ScriptSystem::runFrame advances it once a frame.
     float timeScale = 1.0f;     // game.set_time_scale: 0 stops the game's clock, 0.3 is slow motion
@@ -905,6 +910,39 @@ void audio_set_volume(Context& ctx, std::string_view group, float volume);
 /// A volume group's volume ("master", "music", "effects" or "voice").
 AYANA_FUNCTION(Group = audio, Name = volume)
 float audio_volume(Context& ctx, std::string_view group);
+
+/// Draws a line for debugging, `seconds` long (0: this frame), in `color` (0 to 1; white without). Debug drawing
+/// shows in the editor's Game and Scene views and in development players; a release player leaves it out.
+AYANA_FUNCTION(Group = draw, Name = line)
+void draw_line(Context& ctx, math::vec3 from, math::vec3 to, std::optional<math::vec3> color = std::nullopt,
+               float seconds = 0.0f);
+
+/// Draws a box's outline for debugging (`size`: width and height; `angle` in degrees), like draw.line.
+AYANA_FUNCTION(Group = draw, Name = box)
+void draw_box(Context& ctx, math::vec3 center, math::vec2 size, std::optional<math::vec3> color = std::nullopt,
+              float seconds = 0.0f, float angle = 0.0f);
+
+/// Draws a circle's outline for debugging, like draw.line.
+AYANA_FUNCTION(Group = draw, Name = circle)
+void draw_circle(Context& ctx, math::vec3 center, float radius, std::optional<math::vec3> color = std::nullopt,
+                 float seconds = 0.0f);
+
+/// Draws text at a world point for debugging, like draw.line.
+AYANA_FUNCTION(Group = draw, Name = text)
+void draw_text(Context& ctx, math::vec3 at, std::string_view text, std::optional<math::vec3> color = std::nullopt,
+               float seconds = 0.0f);
+
+/// Removes every debug shape now.
+AYANA_FUNCTION(Group = draw, Name = clear)
+void draw_clear(Context& ctx);
+
+/// Whether debug drawing shows here (not in a release player).
+AYANA_FUNCTION(Group = draw, Name = enabled)
+bool draw_enabled(Context& ctx);
+
+/// How many debug shapes are showing.
+AYANA_FUNCTION(Group = draw, Name = count)
+i32 draw_count(Context& ctx);
 
 /// Plays a music track, looping, in the Music group. It carries on across scene loads; playing the track that's
 /// already playing changes nothing, so every level can ask for its music. Another track crossfades over

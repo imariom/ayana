@@ -4,7 +4,7 @@
 > Godot, and to plan it with every part in **Lua, C# and C++**. It runs next, then M3-B1 (Ayana Assist): the owner
 > agreed (D-169). Done: step 1 (this plan), step 2 (the parity harness: `api_parity` and one `gameplay_<case>`
 > test per folder in `tests/gameplay/`) step 3 (game time, pause and quit, D-175) step 4 (timers and events, D-176), step 5 (waiting, D-177), step 6 (scenes, D-178;
-> `load_async` deferred), step 7 (prefabs, objects and pools, D-179), step 8 (save data, D-180), step 9 (raw input, D-181), step 10 (input actions, D-182), step 11 (camera and screen, D-183), step 12 (tweens, D-184) and step 13 (music and volume, D-185).
+> `load_async` deferred), step 7 (prefabs, objects and pools, D-179), step 8 (save data, D-180), step 9 (raw input, D-181), step 10 (input actions, D-182), step 11 (camera and screen, D-183), step 12 (tweens, D-184), step 13 (music and volume, D-185) and step 14 (debug drawing, D-186).
 
 ## Why
 
@@ -150,7 +150,8 @@ in `tests/gameplay/`, SCRIPTING.md in three languages, a clean build, the full `
     `audio.set_volume` / `volume` / `play_in`, an Audio Source Group, `sound_playing`; parity case
     `tests/gameplay/audio` and a no-device mixer test.
 14. **Debug drawing:** lines, boxes, circles and text in the game and Scene views, for one frame or a few seconds;
-    left out of release builds.
+    left out of release builds. *Done* (D-186): the `draw` library (Lua has `debug`); off in a release player unless
+    `--debug-draw`; parity case `tests/gameplay/draw`.
 
 **G5: Systems**
 

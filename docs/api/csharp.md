@@ -15,7 +15,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
-* Static classes: [Audio](#audio), [Camera](#camera), [Game](#game), [Input](#input), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool)
+* Static classes: [Audio](#audio), [Camera](#camera), [Draw](#draw), [Game](#game), [Input](#input), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool)
 * [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
 * [Structs and enums](#structs-and-enums)
 
@@ -137,6 +137,20 @@ Each component is a property of the same name, `null` when the object has none:
 | `Shaking()` | `bool` | Whether the camera is shaking. |
 | `WorldToScreen(Vector3 point)` | `Vector2` | Where a world point is on the screen, in pixels from the top left, through the game's 2D camera. |
 | `Zoom()` | `float` | The zoom on top of the camera's own size: 1 is as set in the Inspector, 2 shows half as much. |
+
+## Draw
+
+`public static class Draw`
+
+| Method | Returns | Description |
+|---|---|---|
+| `Box(Vector3 center, Vector2 size, Vector3? color = null, float seconds = 0.0f, float angle = 0.0f)` | `void` | Draws a box's outline for debugging (`size`: width and height; `angle` in degrees), like draw.line. |
+| `Circle(Vector3 center, float radius, Vector3? color = null, float seconds = 0.0f)` | `void` | Draws a circle's outline for debugging, like draw.line. |
+| `Clear()` | `void` | Removes every debug shape now. |
+| `Count()` | `int` | How many debug shapes are showing. |
+| `Enabled()` | `bool` | Whether debug drawing shows here (not in a release player). |
+| `Line(Vector3 from, Vector3 to, Vector3? color = null, float seconds = 0.0f)` | `void` | Draws a line for debugging, `seconds` long (0: this frame), in `color` (0 to 1; white without). Debug drawing shows in the editor's Game and Scene views and in development players; a release player leaves it out. |
+| `Text(Vector3 at, string text, Vector3? color = null, float seconds = 0.0f)` | `void` | Draws text at a world point for debugging, like draw.line. |
 
 ## Game
 
