@@ -3728,3 +3728,24 @@ D-170's token protocol, as built:
 * 2D conversions only: `screen_to_world` / `world_to_screen` use the 2D camera (without one, the view size around
   the origin). 3D picking comes with M4.
 
+## D-184 Tweens: one engine list, fields by path, the timers' callbacks (2026-12-14, M3-G step 12)
+
+* **The engine runs every tween** (ScriptSystem's list, after the timers and before `on_update`), whatever language
+  started it, so three languages move a field identically and a tween can't drift with a language's clock.
+* **A field is a path** (`"position"`, `"scale.y"`, `"SpriteRenderer.color.a"`): the object's own position, rotation
+  and scale through the same functions scripts use (so physics bodies follow), anything else through reflection
+  (number and vector fields, or one part of a vector). One rule for every component, including future ones. A vec4
+  given a vector keeps its w, so tweening a color doesn't touch its alpha.
+* **`to` is each language's own** on an Internal `tween_start` (Lua's options table, C#'s named arguments, C++'s
+  designated initializers), because a value that is a number or a vector and an optional callback don't fit one
+  generated signature. `stop`, `finish`, `running` and `stop_all` are generated.
+* **"When done" uses the timers' callback ids** (D-170): the same id space, the same C# and C++ maps, Lua's registry
+  reference. The token tells the engine whether there's anything to call, so a tween without `on_done` never asks a
+  language for a function it doesn't have.
+* **`from` is read when the delay ends**, so chained tweens (`delay` = the previous one's length) start where the
+  last one stopped. Two tweens on one field both write it; the later-started one wins each frame.
+* **Lifetimes:** a tween ends quietly with its object (no `on_done`: the object it would act on is gone) and stops
+  with the script that started it (like its timers). `finish` on a looping tween ends its current play.
+* **Eases are the UI tweens' seven** (`scene::uiEase`), so a game has one set of names. `"linear"` is the default:
+  explicit is easier to read in code than a curve picked for UI.
+

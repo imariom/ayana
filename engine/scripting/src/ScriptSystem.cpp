@@ -825,6 +825,19 @@ struct ScriptSystem::Impl final : api::Host {
         bool dead = false;
     };
     std::vector<TimerEntry> timers;     // in start order
+    struct TweenEntry {                 // M3-G step 12
+        i64 id = 0;
+        u64 owner = 0;
+        i64 token = 0; // 0: no "when done"
+        bool lua = false;
+        api::TweenSpec spec;
+        double start = 0.0; // game time, after the delay
+        bool begun = false; // `from` read (when the delay is over)
+        double fromNumber = 0.0;
+        math::vec3 fromVector{};
+        bool dead = false;
+    };
+    std::vector<TweenEntry> tweens; // in start order: two tweens of one field, the later wins
     std::vector<HandlerEntry> handlers; // in the order they were added
     i64 nextCallbackId = 1;
     int emitDepth = 0;
@@ -900,6 +913,116 @@ struct ScriptSystem::Impl final : api::Host {
         return false;
     }
 
+    // --- Tweens (M3-G step 12, D-184) ---------------------------------------------------------------
+
+    i64 startTween(u64 script, const api::TweenSpec& spec, i64 token) override {
+        bool lua = false;
+        if (!ownerOk(script, "tween.to", lua)) return 0;
+        const i64 id = nextCallbackId++;
+        TweenEntry t;
+        t.id = id;
+        t.owner = script;
+        t.token = token;
+        t.lua = lua;
+        t.spec = spec;
+        t.start = ctx.gameTime + spec.delay;
+        tweens.push_back(std::move(t));
+        return id;
+    }
+
+    TweenEntry* findTween(i64 id) {
+        for (TweenEntry& t : tweens)
+            if (t.id == id && !t.dead) return &t;
+        return nullptr;
+    }
+
+    // Puts the tween's field where it is `elapsed` seconds after its start; true when it's over.
+    bool applyTween(TweenEntry& t, double elapsed) {
+        const api::TweenSpec& s = t.spec;
+        if (!t.begun) {
+            bool isVector = false;
+            std::string error;
+            if (!api::tweenRead(ctx, s.target, s.field, isVector, t.fromNumber, t.fromVector, error)) return true;
+            t.begun = true;
+        }
+        bool done = false;
+        double p = 1.0;
+        if (s.seconds <= 0.0) done = true;
+        else {
+            const double plays = elapsed / s.seconds;
+            if (s.plays > 0 && plays >= s.plays - kTimeSlack / s.seconds) done = true;
+            else {
+                const double play = std::floor(plays);
+                p = plays - play;
+                if (s.yoyo && static_cast<i64>(play) % 2 == 1) p = 1.0 - p;
+            }
+        }
+        if (done) p = s.yoyo && s.plays % 2 == 0 ? 0.0 : 1.0; // a yoyo with an even count ends where it began
+        const double k = scene::uiEase(s.ease, static_cast<float>(p));
+        if (s.vector) {
+            const math::vec3 a = t.fromVector, b = s.to;
+            const float kf = static_cast<float>(k);
+            api::tweenWrite(ctx, s.target, s.field, 0.0, {a.x + (b.x - a.x) * kf, a.y + (b.y - a.y) * kf, a.z + (b.z - a.z) * kf});
+        } else {
+            api::tweenWrite(ctx, s.target, s.field, t.fromNumber + (s.number - t.fromNumber) * k, {});
+        }
+        return done;
+    }
+
+    // Ends a tween: its "when done" runs if `call` (and it has one).
+    void endTween(i64 id, bool call) {
+        TweenEntry* t = findTween(id);
+        if (!t) return;
+        t->dead = true;
+        const TweenEntry fire = *t; // the list may grow during the call
+        if (call && fire.token != 0) invoke(fire.owner, fire.id, fire.token, fire.lua, api::CallbackValue{}, true);
+        releaseToken(fire.lua, fire.token);
+    }
+
+    // After the timers, before on_update: every tween moves to where it is now, in start order.
+    void runTweens() {
+        const double now = ctx.gameTime + kTimeSlack;
+        std::vector<i64> ids;
+        for (const TweenEntry& t : tweens)
+            if (!t.dead) ids.push_back(t.id);
+        for (const i64 id : ids) {
+            TweenEntry* t = findTween(id);
+            if (!t) continue;
+            if (!scene->exists(t->spec.target)) { // its object is gone: it ends quietly
+                endTween(id, false);
+                continue;
+            }
+            if (t->start > now) continue; // its delay
+            if (applyTween(*t, std::max(0.0, ctx.gameTime - t->start))) endTween(id, true);
+        }
+        flushDestroyed();
+        std::erase_if(tweens, [](const TweenEntry& t) { return t.dead; });
+    }
+
+    bool stopTween(i64 id, bool finish) override {
+        TweenEntry* t = findTween(id);
+        if (!t) return false;
+        if (finish && scene->exists(t->spec.target)) {
+            t->spec.plays = std::max(1, t->spec.plays); // a looping tween finishes its last play
+            applyTween(*t, t->spec.seconds * t->spec.plays + 1.0);
+        }
+        endTween(id, finish);
+        return true;
+    }
+
+    bool tweenRunning(i64 id) override { return findTween(id) != nullptr; }
+
+    i32 stopTweens(EntityId target) override {
+        i32 n = 0;
+        for (TweenEntry& t : tweens)
+            if (!t.dead && t.spec.target == target) {
+                t.dead = true;
+                releaseToken(t.lua, t.token);
+                ++n;
+            }
+        return n;
+    }
+
     // The script is gone: so are its timers and handlers (its language forgets its own).
     void dropCallbacks(u64 owner) {
         for (TimerEntry& t : timers)
@@ -911,6 +1034,11 @@ struct ScriptSystem::Impl final : api::Host {
             if (h.owner == owner && !h.dead) {
                 h.dead = true;
                 releaseToken(h.lua, h.token);
+            }
+        for (TweenEntry& t : tweens) // its tweens stop where they are
+            if (t.owner == owner && !t.dead) {
+                t.dead = true;
+                releaseToken(t.lua, t.token);
             }
     }
 
@@ -1801,6 +1929,48 @@ int luaWaitFrames(lua_State* L) {
 }
 
 // timer.frames(n, fn): fn at the start of the update n frames from now.
+// tween.to(target, field, value, seconds, {ease, delay, plays, yoyo, on_done}) (M3-G step 12, D-184): Lua's shape
+// over the Internal tween_start.
+int tweenTo(lua_State* L) {
+    Impl* m = Impl::from(L);
+    const EntityId target = Impl::checkEntity(L, 1);
+    const char* field = luaL_checkstring(L, 2);
+    const bool isVector = lua_isvector(L, 3);
+    if (!isVector && !lua_isnumber(L, 3)) luaL_typeerrorL(L, 3, "number or vector");
+    const double number = isVector ? 0.0 : lua_tonumber(L, 3);
+    const math::vec3 vector = isVector ? Impl::checkVec(L, 3) : math::vec3{};
+    const double seconds = luaL_checknumber(L, 4);
+    std::string ease = "linear";
+    double delay = 0.0;
+    i32 plays = 1;
+    bool yoyo = false;
+    int ref = 0;
+    if (!lua_isnoneornil(L, 5)) {
+        luaL_checktype(L, 5, LUA_TTABLE);
+        lua_getfield(L, 5, "ease");
+        if (!lua_isnil(L, -1)) ease = luaL_checkstring(L, -1);
+        lua_getfield(L, 5, "delay");
+        if (!lua_isnil(L, -1)) delay = luaL_checknumber(L, -1);
+        lua_getfield(L, 5, "plays");
+        if (!lua_isnil(L, -1)) plays = static_cast<i32>(luaL_checkinteger(L, -1));
+        lua_getfield(L, 5, "yoyo");
+        yoyo = lua_toboolean(L, -1);
+        lua_pop(L, 4);
+        lua_getfield(L, 5, "on_done");
+        if (lua_isfunction(L, -1)) ref = lua_ref(L, -1);
+        else if (!lua_isnil(L, -1)) luaL_error(L, "tween.to: on_done must be a function");
+        lua_pop(L, 1);
+    }
+    const i64 id = api::tween_start(m->ctx, static_cast<i64>(Impl::scriptOf(L)), target, field, isVector, number, vector,
+                                    seconds, ease, delay, plays, yoyo, ref);
+    if (id == 0) {
+        if (ref) lua_unref(L, ref);
+        lua::raise(L);
+    }
+    lua_pushnumber(L, static_cast<double>(id));
+    return 1;
+}
+
 int timerFrames(lua_State* L) {
     Impl* m = Impl::from(L);
     const double frames = luaL_checknumber(L, 1);
@@ -2082,6 +2252,10 @@ void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, co
     }
     library("events", {{"on", eventsOn}, {"off", eventsOff}, {"emit", eventsEmit}});
     library("json", {{"encode", lua::jsonEncode}, {"decode", lua::jsonDecode}}); // M3-G step 8
+    lua_getglobal(L, "tween"); // the generated library (stop, finish, ...), plus to on the Internal tween_start
+    lua_pushcfunction(L, tweenTo, "to");
+    lua_setfield(L, -2, "to");
+    lua_pop(L, 1);
     lua_getglobal(L, "save"); // the generated library, plus set / get on the Internal save_* functions
     for (const luaL_Reg& r : {luaL_Reg{"set", lua::saveSet}, luaL_Reg{"get", lua::saveGet}}) {
         lua_pushcfunction(L, r.func, r.name);
@@ -2190,6 +2364,7 @@ void ScriptSystem::update(float dt) {
     for (Backend* b : std::vector<Backend*>(m->backends)) b->beginUpdate();
     m->deliverUiEvents();
     m->runTimers(); // M3-G step 4: due timers, before on_update
+    m->runTweens(); // M3-G step 12: then the tweens, so on_update sees where they are
     m->run(m->existing(), Backend::Phase::Update, dt);
     m->flushDestroyed();
     lua_gc(m->L, LUA_GCSTEP, 0);

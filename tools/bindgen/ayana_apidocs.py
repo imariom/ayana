@@ -71,6 +71,13 @@ CS_HANDWRITTEN = {
              "`Get(string key, Value fallback = default)` returns it, or `fallback`. A shipped game saves per user "
              "(`%APPDATA%`, `~/Library/Application Support`, `~/.local/share`); the editor's Play mode and headless "
              "playtests save in `<project>/Library/SaveData` (Run > Clear Save Data empties it)."),
+    "tween": ("Tween", {},
+              "Plus `To`, hand-written in `managed/Ayana.Engine/Tween.cs` (M3-G step 12): "
+              "`To(Entity target, string field, float value, double seconds, string ease = \"linear\", double delay = 0, "
+              "int plays = 1, bool yoyo = false, Action? onDone = null)` and the same with a `Vector3 value`. `field` is "
+              "\"position\", \"rotation\" (degrees), \"scale\", each with \".x\" / \".y\" / \".z\", or a component's number "
+              "or vector field (\"SpriteRenderer.color.a\"). It returns a `TweenHandle` (`Stop()`, `Finish()`, `Running`); "
+              "`Stop`, `Finish` and `Running` below take its id. A tween belongs to the script that starts it."),
 }
 
 

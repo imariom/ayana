@@ -1,0 +1,12 @@
+{
+  "about": "Tweens (M3-G step 12, D-184): position, a component field's part after a delay (SpriteRenderer.color.a), a yoyo on scale.y that ends where it began, an endless eased rotation stopped midway, finish() jumping to the end and calling on_done at once, a tween ending quietly with its object, and bad fields, kinds, eases and times as errors.",
+  "seconds": 3,
+  "watch": [
+    "=scene.find('Box').position.x",
+    "=scene.find('Coin').scale.y"
+  ],
+  "expect": {
+    "exit": "quit"
+  },
+  "script": "Driver"
+}

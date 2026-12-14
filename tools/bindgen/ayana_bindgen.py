@@ -721,6 +721,12 @@ def gen_luau(model: Model) -> str:
             L.append("    set: (key: string, value: boolean | number | string | vector | nil) -> (),")
             L.append("    --- The value saved under `key`, or `default` (nil) if there's none.")
             L.append("    get: (key: string, default: any?) -> any,")
+        elif g == "tween":  # Lua's own, on the Internal tween_start (ScriptSystem.cpp)
+            L.append("    --- Moves `field` of `target` (\"position\", \"rotation\", \"scale.y\", \"SpriteRenderer.color.a\", ...) to")
+            L.append("    --- `value` over `seconds` of game time. Options: ease (linear, in, out, in_out, back, bounce, elastic),")
+            L.append("    --- delay, plays (0: forever), yoyo, on_done. The tween's id.")
+            L.append("    to: (target: Entity, field: string, value: number | vector, seconds: number, options: {ease: string?, "
+                     "delay: number?, plays: number?, yoyo: boolean?, on_done: (() -> ())?}?) -> number,")
         L.append("}")
         L.append("")
     for f in model.library("global"):

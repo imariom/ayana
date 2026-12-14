@@ -1057,6 +1057,180 @@ i64 timer_frames(Context& ctx, i64 script, i64 frames, i64 token) {
 
 bool timer_cancel(Context& ctx, i64 timer) { return ctx.host && ctx.host->cancelTimer(timer); }
 
+// --- tween (M3-G step 12, D-184) ----------------------------------------------------------------------------
+
+namespace {
+// ".x" / ".r" ... the component index of a vector, or -1.
+int axisOf(std::string_view s) {
+    if (s == "x" || s == "r") return 0;
+    if (s == "y" || s == "g") return 1;
+    if (s == "z" || s == "b") return 2;
+    if (s == "w" || s == "a") return 3;
+    return -1;
+}
+
+// A resolved field: the entity's own ("position", "rotation", "scale") or a reflected component's.
+struct TweenField {
+    enum class Own : u8 { None, Position, Rotation, Scale } own = Own::None;
+    const reflect::FieldInfo* field = nullptr;
+    const reflect::TypeInfo* type = nullptr;
+    int axis = -1;   // one component of a vector
+    int width = 1;   // the vector's size (1: a number)
+};
+
+std::optional<TweenField> resolveTween(Context& ctx, EntityId e, std::string_view path, std::string& error) {
+    TweenField f;
+    const usize firstDot = path.find('.');
+    const std::string_view head = path.substr(0, firstDot);
+    std::string_view rest = firstDot == std::string_view::npos ? std::string_view() : path.substr(firstDot + 1);
+    if (head == "position" || head == "rotation" || head == "scale") {
+        f.own = head == "position" ? TweenField::Own::Position : head == "rotation" ? TweenField::Own::Rotation : TweenField::Own::Scale;
+        f.width = f.own == TweenField::Own::Rotation ? 1 : 3;
+    } else {
+        f.type = scriptableComponent(head);
+        if (!f.type) {
+            error = std::format("'{}': no field '{}' (position, rotation, scale, or Component.field)", path, head);
+            return std::nullopt;
+        }
+        if (!f.type->component->has(ctx.scene->world(), e)) {
+            error = std::format("'{}': the object has no {}", path, head);
+            return std::nullopt;
+        }
+        const usize dot = rest.find('.');
+        const std::string_view name = rest.substr(0, dot);
+        f.field = name.empty() ? nullptr : f.type->field(name);
+        if (!f.field) {
+            error = std::format("'{}': {} has no field '{}'", path, head, name);
+            return std::nullopt;
+        }
+        rest = dot == std::string_view::npos ? std::string_view() : rest.substr(dot + 1);
+        switch (f.field->type->kind) {
+        case reflect::Kind::Float: f.width = 1; break;
+        case reflect::Kind::Vec2: f.width = 2; break;
+        case reflect::Kind::Vec3: f.width = 3; break;
+        case reflect::Kind::Vec4: f.width = 4; break;
+        default:
+            error = std::format("'{}': only number and vector fields can be tweened", path);
+            return std::nullopt;
+        }
+    }
+    if (!rest.empty()) {
+        f.axis = axisOf(rest);
+        if (f.width == 1 || f.axis < 0 || f.axis >= f.width) {
+            error = std::format("'{}': '.{}' isn't a part of it", path, rest);
+            return std::nullopt;
+        }
+    }
+    return f;
+}
+
+float* componentFloats(Context& ctx, EntityId e, const TweenField& f) {
+    return static_cast<float*>(f.field->get(f.type->component->get(ctx.scene->world(), e)));
+}
+
+math::vec3 ownVector(Context& ctx, EntityId e, TweenField::Own own) {
+    return own == TweenField::Own::Position ? entity_position(ctx, e) : entity_scale(ctx, e);
+}
+} // namespace
+
+bool tweenRead(Context& ctx, EntityId e, std::string_view field, bool& isVector, double& number, math::vec3& vector,
+               std::string& error) {
+    if (!ctx.scene || !ctx.scene->exists(e)) {
+        error = "the object is gone";
+        return false;
+    }
+    const auto f = resolveTween(ctx, e, field, error);
+    if (!f) return false;
+    isVector = f->width > 1 && f->axis < 0;
+    if (f->own == TweenField::Own::Rotation) {
+        number = entity_rotation(ctx, e);
+        return true;
+    }
+    float values[4]{};
+    if (f->own != TweenField::Own::None) {
+        const math::vec3 v = ownVector(ctx, e, f->own);
+        values[0] = v.x, values[1] = v.y, values[2] = v.z;
+    } else {
+        const float* p = componentFloats(ctx, e, *f);
+        for (int i = 0; i < f->width; ++i) values[i] = p[i];
+    }
+    if (isVector) vector = {values[0], values[1], f->width > 2 ? values[2] : 0.0f};
+    else number = values[f->axis < 0 ? 0 : f->axis];
+    return true;
+}
+
+void tweenWrite(Context& ctx, EntityId e, std::string_view field, double number, math::vec3 vector) {
+    std::string error;
+    const auto f = ctx.scene && ctx.scene->exists(e) ? resolveTween(ctx, e, field, error) : std::nullopt;
+    if (!f) return;
+    const float n = static_cast<float>(number);
+    if (f->own == TweenField::Own::Rotation) {
+        entity_set_rotation(ctx, e, n);
+        return;
+    }
+    if (f->own != TweenField::Own::None) {
+        math::vec3 v = ownVector(ctx, e, f->own);
+        if (f->axis >= 0) (&v.x)[f->axis] = n;
+        else v = vector;
+        if (f->own == TweenField::Own::Position) entity_set_position(ctx, e, v);
+        else entity_set_scale(ctx, e, v);
+        return;
+    }
+    float* p = componentFloats(ctx, e, *f);
+    if (f->axis >= 0) p[f->axis] = n;
+    else if (f->width == 1) p[0] = n;
+    else
+        for (int i = 0; i < std::min(f->width, 3); ++i) p[i] = (&vector.x)[i]; // a vec4 keeps its w
+}
+
+i64 tween_start(Context& ctx, i64 script, EntityId target, std::string_view field, bool isVector, double number,
+                math::vec3 vector, double seconds, std::string_view ease, double delay, i32 plays, bool yoyo, i64 token) {
+    if (!ctx.host) {
+        ctx.fail("tween: no game is running");
+        return 0;
+    }
+    if (!alive(ctx, target)) return 0;
+    if (!std::isfinite(number) || !std::isfinite(seconds) || !std::isfinite(delay) || !finite(ctx, "tween.to", vector))
+        return ctx.fail("tween.to: the value, seconds and delay must be numbers"), 0;
+    if (seconds < 0.0 || delay < 0.0 || plays < 0)
+        return ctx.fail("tween.to: seconds, delay and plays can't be negative"), 0;
+    static const std::pair<const char*, scene::UiEase> eases[] = {
+        {"linear", scene::UiEase::Linear}, {"in", scene::UiEase::In},         {"out", scene::UiEase::Out},
+        {"in_out", scene::UiEase::InOut},  {"back", scene::UiEase::Back},     {"bounce", scene::UiEase::Bounce},
+        {"elastic", scene::UiEase::Elastic}};
+    TweenSpec spec;
+    bool known = false;
+    for (const auto& [n, e] : eases)
+        if (ease == n) {
+            spec.ease = e;
+            known = true;
+        }
+    if (!known)
+        return ctx.fail(std::format("tween.to: unknown ease '{}' (linear, in, out, in_out, back, bounce, elastic)", ease)), 0;
+    bool fieldIsVector = false;
+    double n = 0.0;
+    math::vec3 v{};
+    std::string error;
+    if (!tweenRead(ctx, target, field, fieldIsVector, n, v, error)) return ctx.fail(std::format("tween.to: {}", error)), 0;
+    if (fieldIsVector != isVector)
+        return ctx.fail(std::format("tween.to: '{}' takes a {}", field, fieldIsVector ? "vector" : "number")), 0;
+    spec.target = target;
+    spec.field = field;
+    spec.vector = isVector;
+    spec.number = number;
+    spec.to = vector;
+    spec.seconds = seconds;
+    spec.delay = delay;
+    spec.plays = plays;
+    spec.yoyo = yoyo;
+    return ctx.host->startTween(static_cast<u64>(script), spec, token);
+}
+
+bool tween_stop(Context& ctx, i64 tween) { return ctx.host && ctx.host->stopTween(tween, false); }
+bool tween_finish(Context& ctx, i64 tween) { return ctx.host && ctx.host->stopTween(tween, true); }
+bool tween_running(Context& ctx, i64 tween) { return ctx.host && ctx.host->tweenRunning(tween); }
+i32 tween_stop_all(Context& ctx, EntityId target) { return ctx.host ? ctx.host->stopTweens(target) : 0; }
+
 i64 events_on(Context& ctx, i64 script, std::string_view name, i64 token) {
     if (name.empty()) {
         ctx.fail("events.on: the event needs a name");

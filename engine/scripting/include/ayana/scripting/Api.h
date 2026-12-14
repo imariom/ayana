@@ -24,6 +24,7 @@
 #include "ayana/reflect/Annotations.h"
 #include "ayana/scene/Components.h"
 #include "ayana/scene/Scene.h"
+#include "ayana/scene/Ui.h"
 
 #include <optional>
 #include <string>
@@ -64,6 +65,20 @@ struct CallbackValue {
     std::string text;
 };
 
+// A tween (M3-G step 12, D-184), as tween_start checked it.
+struct TweenSpec {
+    EntityId target = scene::kNoEntity;
+    std::string field;       // "position", "scale.y", "SpriteRenderer.color.a", ...
+    bool vector = false;     // the value is `to` (a vector) rather than `number`
+    double number = 0.0;
+    math::vec3 to{};
+    double seconds = 0.0;
+    scene::UiEase ease = scene::UiEase::Linear;
+    double delay = 0.0;
+    i32 plays = 1;           // 0: forever
+    bool yoyo = false;       // every other play runs backwards
+};
+
 // The parts of a running game the API can't reach through the scene alone (the script runtime implements it).
 class Host {
 public:
@@ -100,6 +115,12 @@ public:
     virtual void destroyAfter(EntityId e, double seconds) = 0; // after `seconds` of game time
     // Raw input (M3-G step 9): rumbles a gamepad (InputState::padId). False if it can't.
     virtual bool rumble(u32 gamepadId, float low, float high, float seconds) = 0;
+    // Tweens (M3-G step 12, D-184). `token`: Lua's function reference, or (C#, C++) 1 when the language keeps a
+    // "when done" function under the id; 0: nothing to call. Ids share the timers' numbering.
+    virtual i64 startTween(u64 script, const TweenSpec& spec, i64 token) = 0;
+    virtual bool stopTween(i64 tween, bool finish) = 0; // finish: jumps to the end and calls "when done"
+    virtual bool tweenRunning(i64 tween) = 0;
+    virtual i32 stopTweens(EntityId target) = 0;
 };
 
 // What the API functions act on. ScriptSystem owns one per VM.
@@ -161,6 +182,14 @@ struct RaycastHit {
 
 // The reflected component type scripts may use by this name (not Transient, e.g. the Hierarchy), or null.
 const reflect::TypeInfo* scriptableComponent(std::string_view name);
+// A field tweens can animate (M3-G step 12): "position", "rotation" (degrees), "scale", each with ".x" / ".y" /
+// ".z", or "Component.field" with a number or vector field, and ".x" ... ".w" (or ".r" ... ".a") of a vector one.
+// Reads it into `number` or `vector` (`isVector` says which); false with `error` if there's no such field.
+bool tweenRead(Context& ctx, EntityId e, std::string_view field, bool& isVector, double& number, math::vec3& vector,
+               std::string& error);
+// Writes it (a vec4 field keeps its w when given a vector; a vec2 its x and y).
+void tweenWrite(Context& ctx, EntityId e, std::string_view field, double number, math::vec3 vector);
+
 // The camera shake's offset now (world units) and the screen fade's alpha now (M3-G step 11).
 math::vec2 cameraShakeOffset(const Context& ctx);
 float screenFadeAlpha(const Context& ctx);
@@ -745,6 +774,30 @@ i64 timer_frames(Context& ctx, i64 script, i64 frames, i64 token);
 /// Stops a timer. True if it was still waiting.
 AYANA_FUNCTION(Group = timer, Name = cancel, Internal)
 bool timer_cancel(Context& ctx, i64 timer);
+
+/// Starts a tween for `script` (Lua's tween.to, C#'s Tween.To, C++'s tween::to): `field` of `target` goes to the
+/// number or (`isVector`) the vector over `seconds` of game time, with `ease` ("linear", "in", "out", "in_out",
+/// "back", "bounce", "elastic"), after `delay`, `plays` times (0: forever), backwards every other play with `yoyo`.
+/// `token`: as Host::startTween's. The tween's id.
+AYANA_FUNCTION(Group = tween, Name = start, Internal)
+i64 tween_start(Context& ctx, i64 script, EntityId target, std::string_view field, bool isVector, double number,
+                math::vec3 vector, double seconds, std::string_view ease, double delay, i32 plays, bool yoyo, i64 token);
+
+/// Stops a tween where it is. True if it was still running.
+AYANA_FUNCTION(Group = tween, Name = stop)
+bool tween_stop(Context& ctx, i64 tween);
+
+/// Jumps a tween to its end and calls its "when done" now. True if it was still running.
+AYANA_FUNCTION(Group = tween, Name = finish)
+bool tween_finish(Context& ctx, i64 tween);
+
+/// Whether a tween is still running (waiting out its delay counts).
+AYANA_FUNCTION(Group = tween, Name = running)
+bool tween_running(Context& ctx, i64 tween);
+
+/// Stops every tween on an object, where they are. How many there were.
+AYANA_FUNCTION(Group = tween, Name = stop_all)
+i32 tween_stop_all(Context& ctx, EntityId target);
 
 /// Calls back `script` whenever `name` is emitted. The handler's id. `token`: as timer_start's.
 AYANA_FUNCTION(Group = events, Name = on, Internal)

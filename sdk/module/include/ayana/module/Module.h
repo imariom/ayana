@@ -339,6 +339,58 @@ inline bool cancel(Handle timer) {
 inline bool Handle::cancel() const { return timer::cancel(*this); }
 } // namespace timer
 
+// tween::to (M3-G step 12, D-184): a field of an object goes to a value over game time, on the Internal
+// tween_start; the rest of tween:: (stop, finish, running, stop_all) is generated. The same as Lua's tween.to and
+// C#'s Tween.To.
+//
+//     tween::to(entity, "position", Vec3{4, 2, 0}, 0.5, {.ease = "out"});
+//     tween::to(coin, "SpriteRenderer.color.a", 0.0f, 0.3, {.on_done = [coin] { coin.destroy(); }});
+namespace tween {
+struct Options {
+    std::string ease = "linear"; // linear, in, out, in_out, back, bounce, elastic
+    double delay = 0.0;
+    int plays = 1;               // 0: forever
+    bool yoyo = false;           // every other play backwards
+    std::function<void()> on_done;
+};
+// A tween from to().
+struct Handle {
+    std::int64_t id = 0;
+    bool stop() const;   // where it is; true if it was still running
+    bool finish() const; // jumps to the end and calls on_done now
+    bool running() const;
+};
+namespace detail {
+inline Handle start(const Entity& target, std::string_view field, bool isVector, double number, Vec3 vector, double seconds,
+                    Options options) {
+    const std::uint64_t owner = module::detail::owner("tween::to");
+    const bool call = static_cast<bool>(options.on_done);
+    const std::int64_t id = module::detail::api->tween_start(
+        module::detail::ctx, static_cast<std::int64_t>(owner), target.bits, AyanaString{field.data(), field.size()}, isVector,
+        number, vector, seconds, AyanaString{options.ease.data(), options.ease.size()}, options.delay, options.plays,
+        options.yoyo, call ? 1 : 0);
+    module::detail::check();
+    if (id && call)
+        module::detail::callbacks()[id] = {owner, [f = std::move(options.on_done)](const Value&) { f(); }};
+    return {id};
+}
+} // namespace detail
+// Moves a number field (or one part of a vector: "position.x", "SpriteRenderer.color.a") to `value` over `seconds`.
+inline Handle to(const Entity& target, std::string_view field, float value, double seconds, Options options = {}) {
+    return detail::start(target, field, false, value, Vec3{}, seconds, std::move(options));
+}
+// Moves a vector field ("position", "scale", "SpriteRenderer.color" keeps its alpha) to `value`.
+inline Handle to(const Entity& target, std::string_view field, Vec3 value, double seconds, Options options = {}) {
+    return detail::start(target, field, true, 0.0, value, seconds, std::move(options));
+}
+inline bool Handle::stop() const {
+    module::detail::callbacks().erase(id);
+    return id && tween::stop(id);
+}
+inline bool Handle::finish() const { return id && tween::finish(id); }
+inline bool Handle::running() const { return id && tween::running(id); }
+} // namespace tween
+
 // Objects reused instead of made and destroyed (M3-G step 7, D-179): bullets, coins, effects. The same as Lua's
 // pool.new and C#'s Pool. A released object is switched off; get() switches it back on (its scripts' onEnable runs
 // again at the next frame, not onStart).

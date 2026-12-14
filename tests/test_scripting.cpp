@@ -1053,3 +1053,29 @@ TEST_CASE("camera effects: the chosen camera, shake offset and zoom reach the re
     CHECK(s.cameraEffects().zoom == 3.0f);
     CHECK_FALSE(lua.execute("camera.set_zoom(-1)").ok);
 }
+
+TEST_CASE("tweens: easing, a vec4 keeps its w, and a script's tweens end with it (M3-G step 12)") {
+    Files fs;
+    fs.files["mover.lua"] = "function on_start(self) tween.to(scene.find('Target'), 'position', vec(10, 0, 0), 1) end";
+    Scene s;
+    const EntityId target = s.create("Target");
+    s.set<SpriteRenderer>(target, {});
+    const EntityId mover = scripted(s, "Mover", "mover.lua");
+    PhysicsSystem2D physics;
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, fs.loader());
+    lua.startScripts();
+    lua.execute("tween.to(scene.find('Target'), 'scale.x', 3, 1, {ease = 'out'})");
+    lua.execute("tween.to(scene.find('Target'), 'SpriteRenderer.color', vec(0, 0, 0), 1)");
+    lua.runFrame(0.5f, physics);
+    CHECK(s.transform(target).position.x == doctest::Approx(5.0f));
+    CHECK(s.transform(target).scale.x == doctest::Approx(1.0f + 2.0f * 0.875f)); // out: 1 - (1 - t)^3
+    CHECK(s.get<SpriteRenderer>(target)->color.x == doctest::Approx(0.5f));
+    CHECK(s.get<SpriteRenderer>(target)->color.w == 1.0f);                      // the alpha isn't a vector part
+    lua.execute("scene.find('Mover'):destroy()");
+    lua.runFrame(0.25f, physics);
+    const float stoppedAt = s.transform(target).position.x;
+    lua.runFrame(0.25f, physics);
+    CHECK(s.transform(target).position.x == stoppedAt); // its script is gone: so is its tween
+    CHECK(s.transform(target).scale.x == doctest::Approx(3.0f)); // the Console's tween finished
+}

@@ -750,6 +750,37 @@ function on_scene_loaded(self, path) screen.fade(0, 0.4) end
 function on_collision_enter(self, other) if other.tag == "Enemy" then camera.shake(0.3, 0.25) end end
 ```
 
+### Tweens (M3-G, D-184)
+
+A tween moves a field of an object to a value over game time, eased: `tween.to(target, field, value, seconds,
+options?)`, C# `Tween.To(target, field, value, seconds, ease:, delay:, plays:, yoyo:, onDone:)`, C++
+`tween::to(target, field, value, seconds, {.ease, .delay, .plays, .yoyo, .on_done})`.
+
+* **Fields:** `"position"`, `"rotation"` (degrees), `"scale"`, each with `".x"`, `".y"`, `".z"`; or any number or
+  vector field of a component, `"Component.field"`, with `".x"` .. `".w"` (or `".r"` .. `".a"`) for one part:
+  `"SpriteRenderer.color.a"`, `"Light2D.intensity"`, `"UiRect.position"`. A number goes to a number field or a part;
+  a vector to a vector field (a color keeps its alpha). Anything else is an error.
+* **Options:** `ease` (`"linear"` by default, `"in"`, `"out"`, `"in_out"`, `"back"`, `"bounce"`, `"elastic"`: the
+  UI tweens' curves), `delay` (seconds before it starts; it starts from wherever the field is then), `plays` (1 by
+  default; 0 plays forever), `yoyo` (every other play runs back), `on_done` (called once at the end).
+* `tween.to` returns the tween's id (C#: a `TweenHandle`, C++: a `tween::Handle`): `tween.stop(id)` leaves the
+  field where it is, `tween.finish(id)` jumps to the end and calls `on_done` now, `tween.running(id)`;
+  `tween.stop_all(object)` stops every tween on an object.
+* Tweens run on game time, at the start of each update after the timers (so `on_update` sees where they are),
+  stop while paused, and slow with the time scale. A tween ends quietly (no `on_done`) when its object is
+  destroyed, and stops when the script that started it goes.
+
+```lua
+function collect(coin)
+    tween.to(coin, "position", coin.position + vec(0, 1, 0), 0.3, {ease = "out"})
+    tween.to(coin, "SpriteRenderer.color.a", 0, 0.3, {on_done = function() coin:destroy() end})
+end
+
+function on_start(self)
+    tween.to(self, "scale.y", 1.1, 0.4, {plays = 0, yoyo = true, ease = "in_out"}) -- breathe forever
+end
+```
+
 ## When something goes wrong (D-092, D-098)
 
 * **A script error** is reported once with its file and line, and that script pauses (Lua: until its file

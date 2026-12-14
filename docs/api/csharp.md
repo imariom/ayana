@@ -15,7 +15,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
-* Static classes: [Audio](#audio), [Camera](#camera), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool)
+* Static classes: [Audio](#audio), [Camera](#camera), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool)
 * [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
 * [Structs and enums](#structs-and-enums)
 
@@ -262,6 +262,19 @@ Plus two hand-written in `managed/Ayana.Engine/Save.cs` (M3-G step 8): `Set(stri
 | `FadeAlpha()` | `float` | How covered the screen is now, 0 to 1. |
 | `Fading()` | `bool` | Whether a fade is still under way. |
 | `Size()` | `Vector2` | The game's screen size in pixels (the Game view's, in the editor). |
+
+## Tween
+
+`public static class Tween`
+
+Plus `To`, hand-written in `managed/Ayana.Engine/Tween.cs` (M3-G step 12): `To(Entity target, string field, float value, double seconds, string ease = "linear", double delay = 0, int plays = 1, bool yoyo = false, Action? onDone = null)` and the same with a `Vector3 value`. `field` is "position", "rotation" (degrees), "scale", each with ".x" / ".y" / ".z", or a component's number or vector field ("SpriteRenderer.color.a"). It returns a `TweenHandle` (`Stop()`, `Finish()`, `Running`); `Stop`, `Finish` and `Running` below take its id. A tween belongs to the script that starts it.
+
+| Method | Returns | Description |
+|---|---|---|
+| `Finish(long tween)` | `bool` | Jumps a tween to its end and calls its "when done" now. True if it was still running. |
+| `Running(long tween)` | `bool` | Whether a tween is still running (waiting out its delay counts). |
+| `Stop(long tween)` | `bool` | Stops a tween where it is. True if it was still running. |
+| `StopAll(Entity target)` | `int` | Stops every tween on an object, where they are. How many there were. |
 
 ## UI
 
