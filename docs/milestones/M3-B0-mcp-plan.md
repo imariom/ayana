@@ -104,6 +104,22 @@ Each step ends with a clean build, the full `ctest`, and a commit.
 8. **Docs**: setup for Claude Code, Codex and other MCP clients; what agents can and can't do; ARCHITECTURE.md
    and the roadmap.
 
+## Status (2026-12-15)
+
+Steps 1 to 8 are built on branch `m3b0/mcp`, with D-167 (consent kept per machine in `Library/ai.ayana`) and D-168
+(run tools act without a card). Tests: unit tests for Proposals, tools, the protocol, the listener and the host;
+`mcp_relay`, a stand-in agent through `ayana-mcp` (before, with and after the editor); `--debug-mcp`, the editor
+check (the prompt, a card, Accept as one named undo step, undo, Reject, and the run tools). User guide:
+[AI-AGENTS.md](../AI-AGENTS.md).
+
+Not in this version, from the plan above:
+
+* **Script edits in `propose`** (unified diffs, shown on the card): agents edit script files directly for now
+  (D-165), which isn't in the editor's undo.
+* **The project-local log** of requests and Proposals: every call is logged in the Console only.
+* **The status bar's count of waiting cards:** Assist comes forward when a card arrives instead.
+* **The done-when run with Claude Code itself** is a manual check; CI covers the same path with the stand-in agent.
+
 ## Done when
 
 Claude Code is connected to the Sandbox. You ask it to "create a cube called Crate at (2, 0, 0)". A card from

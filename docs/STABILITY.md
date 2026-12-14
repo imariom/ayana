@@ -38,6 +38,9 @@ it observes, prints every failure and exits with an error code when something is
 * **2D tools:** tile painting, lights, particle effects, colliders, shadow shapes and water.
 * **Panels:** the Inspector, menus, the Assets and FileSystem panels, the command palette, tabs, the UI Designer
   and its Inspector, Assist, fonts.
+* **AI agents (Ayana MCP):** an agent connecting over the real socket, the allow prompt, a Proposal's card, Accept as
+  one undo step named after the agent, undo, Reject, and the run tools (`--debug-mcp`). `mcp_relay` drives the same
+  through `ayana-mcp`, starting before the editor.
 * **Play mode:** Play and Stop, the platformer played through, the Console, scripts reloading while playing, script
   cards.
 * **C# and C++:** building on open, hot reload while playing, the debugger, compile errors you can click.
