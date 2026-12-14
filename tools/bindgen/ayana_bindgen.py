@@ -645,6 +645,20 @@ LUAU_HANDWRITTEN = [
     "--- already is).",
     "declare function wait_until(condition: () -> boolean): ()",
     "",
+    "--- Objects reused instead of made and destroyed (bullets, coins, effects).",
+    "type Pool = {",
+    "    --- A released object switched back on (moved to `at`), else a new one.",
+    "    get: (self: Pool, at: vector?) -> Entity?,",
+    "    --- Switches the object off and keeps it for the next get().",
+    "    release: (self: Pool, e: Entity) -> (),",
+    "    --- How many released objects wait for get().",
+    "    available: (self: Pool) -> number,",
+    "}",
+    "declare pool: {",
+    "    --- A pool of copies of a prefab (\"Prefabs/Bullet.prefab\") or of a template object.",
+    "    new: (source: string | Entity) -> Pool,",
+    "}",
+    "",
 ]
 
 

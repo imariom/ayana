@@ -15,7 +15,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
-* Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Scene](#scene), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events)
+* Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Scene](#scene), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool)
 * [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
 * [Structs and enums](#structs-and-enums)
 
@@ -60,6 +60,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | Property | Type | Access | Description |
 |---|---|---|---|
 | `Active` | `bool` | get, set | Whether the object is active (inactive objects aren't drawn and don't collide). |
+| `Exists` | `bool` | get | Whether the object still exists: false once it's destroyed (a scene load, `destroy`). The one property a destroyed object still answers; the others are an error. |
 | `FlipX` | `bool` | get, set | Whether the Sprite Renderer is mirrored horizontally. |
 | `Id` | `long` | get | A number that identifies the object while the game runs. |
 | `KeepOnLoad` | `bool` | get, set | Whether the object survives `scene.load` (a player, music, a score keeper). It applies to the object's root object, with everything under it. |
@@ -78,7 +79,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 |---|---|---|
 | `Add(string component)` | `bool` | Adds a component of this type with default values (nothing happens if there is one). In Lua it returns the component. |
 | `ApplyImpulse(Vector3 impulse)` | `void` | Pushes the Rigidbody 2D (an instant change of velocity scaled by its mass). |
-| `Destroy()` | `void` | Removes the object (and its children) at the end of the current update. |
+| `Destroy(float? delay = null)` | `void` | Removes the object (and its children) at the end of the current update, or after `delay` seconds of game time (it slows with the time scale and waits while paused). |
 | `Emit(int count = 1)` | `void` | Emits particles from the object's Particle Emitter 2D now, whether or not it's emitting (up to its maximum). |
 | `FindChild(string name)` | `Entity?` | The direct child with this name, or nothing. |
 | `Has(string component)` | `bool` | Whether the object has a component of this type ("SpriteRenderer", "Light", ...). |
@@ -87,6 +88,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `PlaySound()` | `void` | Plays the object's Audio Source (from the start if it's playing). |
 | `Remove(string component)` | `bool` | Removes a component of this type; true if there was one. Every object keeps its EntityInfo and Transform. |
 | `RestartParticles()` | `void` | Starts the object's Particle Emitter 2D again from nothing: its burst, and for a one-shot (Loop off) its duration. Plays a pooled explosion again. |
+| `SetParent(Entity? parent = null)` | `void` | Moves the object under `parent` (nothing: to the top of the Hierarchy), keeping where it is in the world. An error if `parent` is the object itself or one of its children. |
 | `StopSound()` | `void` | Stops the object's Audio Source. |
 
 ### Entity scripts
@@ -180,6 +182,8 @@ Each component is a property of the same name, `null` when the object has none:
 | `Find(string name)` | `Entity?` | The first object with this name, or nothing. |
 | `FindAll(string tag)` | `Entity[]` | Every active object with this tag, in Hierarchy order. |
 | `FindTag(string tag)` | `Entity?` | The first object with this tag, or nothing. |
+| `FindWith(string component)` | `Entity[]` | Every active object with this component ("Rigidbody2D", "SpriteRenderer", ...), in Hierarchy order. An error for a name that isn't a component. |
+| `Instantiate(string path, Vector3? at = null, float? rotation = null, Entity? parent = null)` | `Entity?` | A copy of a prefab asset ("Prefabs/Bullet.prefab"), active, at `at` in world space (else where the prefab puts it), turned to `rotation` degrees (2D), under `parent` (else at the top of the Hierarchy). Its scripts start right away. An error if the prefab can't be read. |
 | `IsLoaded(string path)` | `bool` | True if this scene is the main one or was added with `scene.load_additive` (and not unloaded). |
 | `Load(string path)` | `void` | Loads another scene (an asset path such as "Scenes/Level2.scene") in place of this one, after the current update: its objects are destroyed (their scripts' `on_destroy` runs) except the ones marked `keep_on_load`, the new scene's scripts start, then every script's `on_scene_loaded` runs. An error now if the file can't be read. `game.state`, the time scale and the kept objects' timers carry on. The last load of a frame wins. |
 | `LoadAdditive(string path)` | `void` | Adds a scene's objects to this one, after the current update, then calls every script's `on_scene_loaded`. An error now if the file can't be read. `scene.unload` removes them again; the next `scene.load` removes them too. |
@@ -242,6 +246,18 @@ Events by name, between scripts of every language. A `Value` is nothing, a bool,
 | `On(string name, Action<Value> fn)` | `EventSubscription` | Calls `fn(value)` whenever `name` is emitted, until `Off`. Also `On(name, Action fn)`. |
 | `Off(EventSubscription handler)` | `bool` | Stops a handler (or `handler.Off()`). True if it was still on. |
 | `Emit(string name, Value value = default)` | `int` | Calls every handler of `name` now, in the order they were added; returns how many ran. `value` converts from bool, double, float, int, string, Vector3 and Entity. |
+
+## Pool
+
+`public static class Pool`
+
+Objects reused instead of made and destroyed (bullets, coins, effects), in `managed/Ayana.Engine/Pool.cs` (M3-G step 7): `new Pool("Prefabs/Bullet.prefab")` or `new Pool(templateEntity)`. A released object is switched off; `Get` switches it back on, so its scripts' `OnEnable` runs again at the next frame, not `OnStart`.
+
+| Method | Returns | Description |
+|---|---|---|
+| `Get(Vector3? at = null)` | `Entity?` | A released object switched back on (moved to `at`), else a new one. |
+| `Release(Entity e)` | `void` | Switches the object off and keeps it for the next `Get`. |
+| `Available` | `int` | How many released objects wait for `Get` (a property). |
 
 ## Components
 

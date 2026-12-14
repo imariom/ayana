@@ -97,6 +97,13 @@ CS_CALLBACK_CLASSES = [
       ("Emit(string name, Value value = default)", "int",
        "Calls every handler of `name` now, in the order they were added; returns how many ran. `value` converts "
        "from bool, double, float, int, string, Vector3 and Entity.")]),
+    ("Pool", "Objects reused instead of made and destroyed (bullets, coins, effects), in "
+             "`managed/Ayana.Engine/Pool.cs` (M3-G step 7): `new Pool(\"Prefabs/Bullet.prefab\")` or "
+             "`new Pool(templateEntity)`. A released object is switched off; `Get` switches it back on, so its "
+             "scripts' `OnEnable` runs again at the next frame, not `OnStart`.",
+     [("Get(Vector3? at = null)", "Entity?", "A released object switched back on (moved to `at`), else a new one."),
+      ("Release(Entity e)", "void", "Switches the object off and keeps it for the next `Get`."),
+      ("Available", "int", "How many released objects wait for `Get` (a property).")]),
 ]
 
 

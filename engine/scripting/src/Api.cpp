@@ -192,6 +192,8 @@ std::optional<EntityId> entity_parent(Context& ctx, EntityId e) {
     return alive(ctx, e) ? some(ctx.scene->parent(e)) : std::nullopt;
 }
 
+bool entity_exists(Context& ctx, EntityId e) { return ctx.scene && ctx.scene->exists(e); }
+
 bool entity_keep_on_load(Context& ctx, EntityId e) { return alive(ctx, e) && ctx.host && ctx.host->keepsOnLoad(e); }
 void entity_set_keep_on_load(Context& ctx, EntityId e, bool keep) {
     if (alive(ctx, e) && ctx.host) ctx.host->setKeepOnLoad(e, keep);
@@ -236,8 +238,25 @@ void entity_stop_sound(Context& ctx, EntityId e) {
     if (alive(ctx, e) && ctx.host) ctx.host->stopSound(e);
 }
 
-void entity_destroy(Context& ctx, EntityId e) {
-    if (alive(ctx, e) && ctx.host) ctx.host->destroy(e);
+void entity_destroy(Context& ctx, EntityId e, std::optional<float> delay) {
+    if (delay && (!std::isfinite(*delay) || *delay < 0.0f)) {
+        ctx.fail(std::format("destroy: the delay must be 0 or more seconds, not {}", *delay));
+        return;
+    }
+    if (!alive(ctx, e) || !ctx.host) return;
+    if (delay && *delay > 0.0f) ctx.host->destroyAfter(e, *delay);
+    else ctx.host->destroy(e);
+}
+
+void entity_set_parent(Context& ctx, EntityId e, std::optional<EntityId> parent) {
+    if (!alive(ctx, e) || (parent && !alive(ctx, *parent))) return;
+    const EntityId p = parent.value_or(scene::kNoEntity);
+    for (EntityId a = p; a != scene::kNoEntity; a = ctx.scene->parent(a))
+        if (a == e) {
+            ctx.fail(std::format("set_parent: '{}' can't go under itself or one of its children", ctx.scene->name(e)));
+            return;
+        }
+    if (ctx.scene->parent(e) != p) ctx.scene->setParent(e, p); // keeps the world pose
 }
 
 namespace {
@@ -434,6 +453,30 @@ std::optional<EntityId> scene_spawn(Context& ctx, EntityId templ, std::optional<
     if (at && !finite(ctx, "spawn", *at)) return std::nullopt;
     if (!alive(ctx, templ) || !ctx.host) return std::nullopt;
     return some(ctx.host->spawn(templ, at));
+}
+
+std::optional<EntityId> scene_instantiate(Context& ctx, std::string_view path, std::optional<math::vec3> at,
+                                          std::optional<float> rotation, std::optional<EntityId> parent) {
+    if (at && !finite(ctx, "instantiate", *at)) return std::nullopt;
+    if (rotation && !finite(ctx, "instantiate", {*rotation})) return std::nullopt;
+    if (parent && !alive(ctx, *parent)) return std::nullopt;
+    if (!ctx.host) {
+        ctx.fail("scene.instantiate: no game is running");
+        return std::nullopt;
+    }
+    return some(ctx.host->instantiate(path, at, rotation, parent.value_or(scene::kNoEntity)));
+}
+
+std::vector<EntityId> scene_find_with(Context& ctx, std::string_view component) {
+    std::vector<EntityId> out;
+    const reflect::TypeInfo* t = scriptableComponent(component);
+    if (!t) {
+        ctx.fail(std::format("scene.find_with: '{}' isn't a component type", component));
+        return out;
+    }
+    for (const EntityId id : ctx.scene->all())
+        if (t->component->has(ctx.scene->world(), id) && ctx.scene->isActiveInHierarchy(id)) out.push_back(id);
+    return out;
 }
 
 // Scenes (M3-G step 6, D-178): ScriptSystem reads the file now and switches after the update.

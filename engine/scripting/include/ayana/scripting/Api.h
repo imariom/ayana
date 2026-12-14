@@ -88,6 +88,10 @@ public:
     virtual bool sceneLoaded(std::string_view path) = 0;
     virtual void setKeepOnLoad(EntityId e, bool keep) = 0; // on the object's root, with everything under it
     virtual bool keepsOnLoad(EntityId e) = 0;
+    // Prefabs and objects (M3-G step 7, D-179). A prefab's copy, its scripts started; kNoEntity with ctx.fail.
+    virtual EntityId instantiate(std::string_view path, std::optional<math::vec3> position, std::optional<float> degrees,
+                                 EntityId parent) = 0;
+    virtual void destroyAfter(EntityId e, double seconds) = 0; // after `seconds` of game time
 };
 
 // What the API functions act on. ScriptSystem owns one per VM.
@@ -194,6 +198,11 @@ bool entity_flip_x(Context& ctx, EntityId e);
 AYANA_FUNCTION(Group = Entity, Property = flip_x, Setter)
 void entity_set_flip_x(Context& ctx, EntityId e, bool flip);
 
+/// Whether the object still exists: false once it's destroyed (a scene load, `destroy`). The one property a
+/// destroyed object still answers; the others are an error.
+AYANA_FUNCTION(Group = Entity, Property = exists)
+bool entity_exists(Context& ctx, EntityId e);
+
 /// The parent object, or nothing at the top of the Hierarchy.
 AYANA_FUNCTION(Group = Entity, Property = parent)
 std::optional<EntityId> entity_parent(Context& ctx, EntityId e);
@@ -228,9 +237,15 @@ void entity_play_sound(Context& ctx, EntityId e);
 AYANA_FUNCTION(Group = Entity, Method = stop_sound)
 void entity_stop_sound(Context& ctx, EntityId e);
 
-/// Removes the object (and its children) at the end of the current update.
+/// Removes the object (and its children) at the end of the current update, or after `delay` seconds of game time
+/// (it slows with the time scale and waits while paused).
 AYANA_FUNCTION(Group = Entity, Method = destroy)
-void entity_destroy(Context& ctx, EntityId e);
+void entity_destroy(Context& ctx, EntityId e, std::optional<float> delay = std::nullopt);
+
+/// Moves the object under `parent` (nothing: to the top of the Hierarchy), keeping where it is in the world. An error
+/// if `parent` is the object itself or one of its children.
+AYANA_FUNCTION(Group = Entity, Method = set_parent)
+void entity_set_parent(Context& ctx, EntityId e, std::optional<EntityId> parent = std::nullopt);
 
 /// Emits particles from the object's Particle Emitter 2D now, whether or not it's emitting (up to its
 /// maximum).
@@ -294,6 +309,19 @@ std::vector<EntityId> scene_find_all(Context& ctx, std::string_view tag);
 /// template is. Its scripts start right away.
 AYANA_FUNCTION(Group = scene, Name = spawn)
 std::optional<EntityId> scene_spawn(Context& ctx, EntityId templ, std::optional<math::vec3> at = std::nullopt);
+
+/// A copy of a prefab asset ("Prefabs/Bullet.prefab"), active, at `at` in world space (else where the prefab puts
+/// it), turned to `rotation` degrees (2D), under `parent` (else at the top of the Hierarchy). Its scripts start right
+/// away. An error if the prefab can't be read.
+AYANA_FUNCTION(Group = scene, Name = instantiate)
+std::optional<EntityId> scene_instantiate(Context& ctx, std::string_view path, std::optional<math::vec3> at = std::nullopt,
+                                          std::optional<float> rotation = std::nullopt,
+                                          std::optional<EntityId> parent = std::nullopt);
+
+/// Every active object with this component ("Rigidbody2D", "SpriteRenderer", ...), in Hierarchy order. An error for
+/// a name that isn't a component.
+AYANA_FUNCTION(Group = scene, Name = find_with)
+std::vector<EntityId> scene_find_with(Context& ctx, std::string_view component);
 
 /// Loads another scene (an asset path such as "Scenes/Level2.scene") in place of this one, after the current
 /// update: its objects are destroyed (their scripts' `on_destroy` runs) except the ones marked `keep_on_load`, the

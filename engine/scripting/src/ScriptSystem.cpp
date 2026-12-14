@@ -1043,6 +1043,7 @@ struct ScriptSystem::Impl final : api::Host {
             if (last) releaseToken(fire.lua, fire.token);
             else if (r == CallbackResult::Unknown) cancelTimer(fire.id);
         }
+        runDelayedDestroys(); // with the timers: an object destroyed after 2 s goes when a 2 s timer fires
         flushDestroyed();
         sweepCallbacks();
     }
@@ -1133,16 +1134,33 @@ struct ScriptSystem::Impl final : api::Host {
             return kNoEntity;
         const Nested nested(spawnDepth);
         const EntityId parent = scene->parent(templ);
-        const std::string name = scene->name(templ);
-        const EntityId root = scene->instantiate(scene->subtree(templ), parent);
-        scene->info(root).name = scene->uniqueName(name, parent);
-        scene->info(root).active = true; // templates are often kept inactive
+        const EntityId root = placeCopy(scene->subtree(templ), parent, scene->name(templ), position, std::nullopt);
         if (parent == kNoEntity) // a copy of an added scene's object goes when that scene is unloaded
             if (const auto it = addedBy.find(templ.bits()); it != addedBy.end()) addedBy[root.bits()] = it->second;
-        if (position) {
+        startCopy(root);
+        return root;
+    }
+
+    // `tree`'s copy under `parent`: named, active, placed (world position, 2D degrees). Not started yet.
+    // `name` by value: a reference into the scene would dangle once the copy is made.
+    EntityId placeCopy(const scene::Scene& tree, EntityId parent, std::string name,
+                       std::optional<math::vec3> position, std::optional<float> degrees) {
+        const EntityId root = scene->instantiate(tree, parent);
+        scene->info(root).name.clear(); // the copy doesn't take its own name: a prefab's first copy is "Bullet"
+        scene->info(root).name = scene->uniqueName(name, parent);
+        scene->info(root).active = true; // templates are often kept inactive
+        if (position || degrees) {
+            const math::mat4 w = scene->worldMatrix(root);
+            const math::vec3 at = position.value_or(math::vec3{w.cols[3].x, w.cols[3].y, w.cols[3].z});
+            if (degrees) scene->setWorldPose2D(root, {at.x, at.y}, math::radians(*degrees));
             const math::mat4 pw = parent != kNoEntity ? scene->worldMatrix(parent) : math::mat4::identity();
-            scene->transform(root).position = math::transformPoint(math::inverse(pw), *position);
+            scene->transform(root).position = math::transformPoint(math::inverse(pw), at); // keeps z
         }
+        return root;
+    }
+
+    // A new copy's bodies, sounds and scripts: made, enabled, then started, right away.
+    void startCopy(EntityId root) {
         std::vector<EntityId> created = subtreeIds(root);
         if (physics)
             for (EntityId id : created) physics->addEntity(*scene, id);
@@ -1164,7 +1182,58 @@ struct ScriptSystem::Impl final : api::Host {
         for (Instance* inst : fresh)
             if (!inst->gone && scene->exists(inst->entity)) setOn(*inst, scene->isActiveInHierarchy(inst->entity));
         run(fresh, Backend::Phase::Start, 0.0f);
+    }
+
+    // --- Prefabs and objects (M3-G step 7, D-179) -------------------------------------
+    std::unordered_map<std::string, scene::Scene> prefabs; // read once per run
+    std::vector<std::pair<double, EntityId>> delayedDestroy; // game time it goes at, the object
+
+    EntityId instantiate(std::string_view path, std::optional<math::vec3> position, std::optional<float> degrees,
+                         EntityId parent) override {
+        const LuaHeap::Unlimited unlimited(heap);
+        const std::string key(path);
+        auto it = prefabs.find(key);
+        if (it == prefabs.end()) {
+            if (!key.ends_with(".prefab")) {
+                ctx.fail(std::format("scene.instantiate: '{}' isn't a prefab (a .prefab asset)", path));
+                return kNoEntity;
+            }
+            if (!sceneLoader) {
+                ctx.fail("scene.instantiate: prefabs can't be loaded here");
+                return kNoEntity;
+            }
+            std::string error;
+            std::optional<scene::Scene> loaded = sceneLoader(key, error);
+            if (!loaded || loaded->roots().empty()) {
+                ctx.fail(std::format("scene.instantiate: can't open '{}': {}", path,
+                                     !loaded ? (error.empty() ? "no such prefab" : error) : "it's empty"));
+                return kNoEntity;
+            }
+            it = prefabs.emplace(key, std::move(*loaded)).first;
+        }
+        if (!mayNest("instantiate", "instantiates",
+                     "Is a script that instantiates when it starts instantiating a prefab whose script does it again?"))
+            return kNoEntity;
+        const Nested nested(spawnDepth);
+        const scene::Scene& prefab = it->second;
+        // One root (a prefab has one); its name, the prefab's root's.
+        const scene::Scene tree = prefab.roots().size() == 1 ? prefab : prefab.subtree(prefab.roots().front());
+        const EntityId root = placeCopy(tree, parent, prefab.name(tree.roots().front()), position, degrees);
+        startCopy(root);
         return root;
+    }
+
+    void destroyAfter(EntityId e, double seconds) override { delayedDestroy.emplace_back(ctx.gameTime + seconds, e); }
+
+    void runDelayedDestroys() {
+        if (delayedDestroy.empty()) return;
+        const double now = ctx.gameTime + kTimeSlack;
+        std::erase_if(delayedDestroy, [this, now](const std::pair<double, EntityId>& d) {
+            if (!scene->exists(d.second)) return true;
+            if (d.first > now) return false;
+            destroy(d.second);
+            return true;
+        });
     }
 
     // The entity and its descendants, parents first.
@@ -1744,10 +1813,67 @@ return function(condition)
 end
 )";
 
+// pool.new(source) (M3-G step 7, D-179): objects reused instead of made and destroyed (bullets, coins, effects).
+// The same as C#'s Pool (Ayana.Engine/Pool.cs) and C++'s Pool (Module.h).
+constexpr const char* kPool = R"(
+local Pool = {}
+Pool.__index = Pool
+
+-- An object: a released one switched back on (moved to `at`), else a new one.
+function Pool.get(self, at)
+    local free = self._free
+    while #free > 0 do
+        local e = table.remove(free)
+        if e.exists then
+            if at ~= nil then e.position = at end
+            e.active = true
+            return e
+        end
+    end
+    if type(self._source) == "string" then return scene.instantiate(self._source, at) end
+    return scene.spawn(self._source, at)
+end
+
+-- Switches the object off and keeps it for the next get().
+function Pool.release(self, e)
+    if typeof(e) ~= "Entity" then error("pool:release: give it an object", 2) end
+    if not e.exists then return end
+    for _, f in self._free do
+        if f == e then return end -- already released
+    end
+    e.active = false
+    table.insert(self._free, e)
+end
+
+-- How many released objects wait for get().
+function Pool.available(self)
+    local n = 0
+    for _, e in self._free do
+        if e.exists then n += 1 end
+    end
+    return n
+end
+
+table.freeze(Pool)
+
+return table.freeze({
+    new = function(source)
+        if type(source) ~= "string" and typeof(source) ~= "Entity" then
+            error("pool.new: give it a prefab path or a template object", 2)
+        end
+        return setmetatable({_source = source, _free = {}}, Pool)
+    end,
+})
+)";
+
 int entityIndex(lua_State* L) {
     Impl* m = Impl::from(L);
-    const EntityId e = Impl::checkEntity(L, 1);
     const char* key = luaL_checkstring(L, 2);
+    if (!std::strcmp(key, "exists")) { // the one member a destroyed object still has (M3-G step 7)
+        lua_pushboolean(L, m->scene->exists(Impl::checkEntityId(L, 1)));
+        return 1;
+    }
+    const EntityId e = Impl::checkEntity(L, 1);
     if (lua::entityIndex(L, e, key)) return 1;
     for (const luaL_Reg& r : {luaL_Reg{"script", entityScript}, luaL_Reg{"add_script", entityAddScript},
                               luaL_Reg{"remove_script", entityRemoveScript}})
@@ -1941,6 +2067,15 @@ void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, co
         }
     }
     library("events", {{"on", eventsOn}, {"off", eventsOff}, {"emit", eventsEmit}});
+    {
+        std::string error;
+        if (Impl::loadChunk(L, "=pool", kPool, error)) {
+            lua_call(L, 0, 1);
+            lua_setglobal(L, "pool");
+        } else {
+            log::error("pool: {}", error);
+        }
+    }
     for (const char* const* lib = lua::kLibraries; *lib; ++lib) {
         lua_getglobal(L, *lib);
         lua_setreadonly(L, -1, true);

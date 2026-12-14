@@ -31,6 +31,7 @@
 #include <functional>
 #include <initializer_list>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -337,6 +338,52 @@ inline bool cancel(Handle timer) {
 }
 inline bool Handle::cancel() const { return timer::cancel(*this); }
 } // namespace timer
+
+// Objects reused instead of made and destroyed (M3-G step 7, D-179): bullets, coins, effects. The same as Lua's
+// pool.new and C#'s Pool. A released object is switched off; get() switches it back on (its scripts' onEnable runs
+// again at the next frame, not onStart).
+//
+//     Pool bullets{"Prefabs/Bullet.prefab"};
+//     if (auto b = bullets.get(entity.position())) ...
+//     bullets.release(*b);
+class Pool {
+public:
+    explicit Pool(std::string prefabPath) : m_prefab(std::move(prefabPath)) {}
+    explicit Pool(Entity templ) : m_template(templ) {}
+
+    // A released object switched back on (moved to `at`), else a new one.
+    std::optional<Entity> get(std::optional<Vec3> at = std::nullopt) {
+        while (!m_free.empty()) {
+            const Entity e = m_free.back();
+            m_free.pop_back();
+            if (!e.exists()) continue; // destroyed meanwhile (a scene load)
+            if (at) e.set_position(*at);
+            e.set_active(true);
+            return e;
+        }
+        if (m_template) return scene::spawn(*m_template, at);
+        return scene::instantiate(m_prefab, at);
+    }
+    // Switches the object off and keeps it for the next get().
+    void release(Entity e) {
+        if (!e.exists()) return;
+        for (const Entity& f : m_free)
+            if (f.bits == e.bits) return; // already released
+        e.set_active(false);
+        m_free.push_back(e);
+    }
+    // How many released objects wait for get().
+    int available() const {
+        int n = 0;
+        for (const Entity& e : m_free) n += e.exists() ? 1 : 0;
+        return n;
+    }
+
+private:
+    std::string m_prefab;
+    std::optional<Entity> m_template;
+    std::vector<Entity> m_free;
+};
 
 namespace events {
 // An event handler from on().

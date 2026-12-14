@@ -3616,3 +3616,23 @@ D-170's token protocol, as built:
 * **`load_async` is deferred.** Scene files are text read in milliseconds for 2D games, and the asset database
   and prefab library aren't safe to use from another thread. It comes back with a loading-screen example when a
   game needs it.
+
+## D-179 Prefabs by path, delayed destroy and pools (2026-12-14, M3-G step 7)
+
+* **`scene.instantiate` reads prefabs through the scene loader** of D-178: a `.prefab` is a scene file with one
+  root (D-037), so the hosts needed nothing new. Each prefab is read once per run and kept in the script system;
+  copies come from that, so a gun firing every frame doesn't read a file each time. Prefab edits made during Play
+  show at the next Play. Only `.prefab` paths are accepted: a whole scene goes through `scene.load_additive`, which
+  tracks it.
+* **Instantiate and spawn share one path** (place, physics bodies, sounds, then scripts made, enabled and started at
+  once) and the same nesting limits. The copy's own name no longer counts against it, so a prefab's first copy is
+  "Bullet", not "Bullet (1)"; a spawn's copy is still "X (1)" because its template is there.
+* **`destroy(delay)`** keeps (game time, object) pairs checked with the timers at the start of the update, so a
+  destroy after 2 s and a 2 s timer agree; they belong to nobody (a destroyed script's delayed destroys still
+  happen, as in Unity). A negative or non-finite delay is an error.
+* **`set_parent` keeps the world pose** (what dragging in the Hierarchy does) and refuses cycles with an error.
+* **`entity.exists`** is new: pools and anything that keeps an object across frames need a way to ask. In Lua it is
+  answered before the destroyed-entity check, so it's the one member a destroyed object still has.
+* **The pool helper is written in each language** (a Luau prelude, `Pool.cs`, `Module.h`) on top of the API: get
+  reuses a released object that still exists, else instantiates or spawns; release switches it off. Reactivation
+  follows the usual rule (on_enable at the next sync), so reset code goes in `on_enable`.

@@ -1,0 +1,7 @@
+{
+  "about": "Prefabs and objects (M3-G step 7, D-179): scene.instantiate with a position, rotation and parent, its errors, set_parent and its cycle errors, find_with, destroy after a delay, exists, and the pool helper with a prefab and with a template.",
+  "seconds": 2,
+  "watch": ["=game.frame()", "=#scene.find_with('SpriteRenderer')"],
+  "expect": {"exit": "quit", "frames": 25},
+  "script": "Driver"
+}

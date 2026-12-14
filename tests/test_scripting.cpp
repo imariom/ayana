@@ -494,6 +494,51 @@ TEST_CASE("scenes from Lua: load, keep_on_load, additive, unload and their error
     CHECK(lua.currentScene() == "Two.scene");
 }
 
+TEST_CASE("prefabs and objects from Lua: instantiate, a delayed destroy, exists, pool (M3-G step 7, D-179)") {
+    Files fs;
+    Scene s;
+    s.create("Driver");
+    PhysicsSystem2D physics;
+    physics.start(s);
+    scripting::ScriptSystem lua;
+    lua.init(s, &physics, nullptr, fs.loader());
+    const auto run = [&](const char* code) { return lua.execute(code); };
+    CHECK_FALSE(run("scene.instantiate('Rock.prefab')").ok); // no loader: an error
+
+    Scene rock("Rock");
+    rock.create("Rock");
+    int reads = 0;
+    lua.setSceneLoader(
+        [&](const std::string& path, std::string& error) -> std::optional<Scene> {
+            ++reads;
+            if (path == "Rock.prefab") return rock;
+            error = "not found";
+            return std::nullopt;
+        },
+        "Main.scene");
+    lua.startScripts();
+    CHECK(run("scene.instantiate('Rock.prefab').name").text == "Rock");
+    CHECK(run("scene.instantiate('Rock.prefab').name").text == "Rock (1)");
+    CHECK(reads == 1); // read once, then copied
+    CHECK_FALSE(run("scene.instantiate('Rock.prefab', vec(0/0, 0, 0))").ok);
+
+    // A delayed destroy runs on game time: it waits while paused.
+    run("r = scene.find('Rock') r:destroy(0.1) game.pause()");
+    for (int i = 0; i < 10; ++i) lua.runFrame(0.05f, physics);
+    CHECK(run("r.exists").text == "true");
+    run("game.resume()");
+    lua.runFrame(0.05f, physics); // the resume applies from this frame
+    lua.runFrame(0.05f, physics);
+    lua.runFrame(0.05f, physics);
+    CHECK(run("r.exists").text == "false");
+    CHECK_FALSE(run("r.name").ok); // the other members are an error on a destroyed object
+
+    // The pool: one object comes back; a destroyed one is skipped.
+    CHECK(run("p = pool.new('Rock.prefab') a = p:get() p:release(a) b = p:get() return a == b").text == "true");
+    CHECK_FALSE(run("pool.new(42)").ok);
+    CHECK_FALSE(run("p:release('x')").ok);
+}
+
 TEST_CASE("waiting in Lua: run, wait, wait_frames, wait_until and their errors (M3-G step 5)") {
     Files fs;
     fs.files["a.lua"] = "log_ = {}\n"

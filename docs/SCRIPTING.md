@@ -566,6 +566,36 @@ end
 Loading in the background (`load_async`) isn't there yet: scene files are read in one go, which is quick for 2D
 scenes.
 
+### Prefabs, objects and pools (M3-G, D-179)
+
+* **`scene.instantiate(path, at?, rotation?, parent?)`** makes a copy of a prefab asset (`"Prefabs/Bullet.prefab"`),
+  active, at `at` in world space, turned `rotation` degrees, under `parent`; its scripts start right away, like
+  `scene.spawn`'s. C# `Scene.Instantiate(path, at, rotation, parent)`, C++ `scene::instantiate(...)`. The file is
+  read once per run, then copied. An unreadable prefab, or a path that isn't a `.prefab`, is an error. The first copy
+  takes the prefab's name; the next ones are "Bullet (1)", "Bullet (2)"...
+* **`e:destroy(delay?)`** destroys now (at the end of the update) or after `delay` seconds of game time: it waits
+  while paused and goes with the timers, at the start of an update.
+* **`e:set_parent(parent?)`** moves the object under another one (none: the top of the Hierarchy), keeping where it
+  is in the world. An error if that would put it under itself.
+* **`scene.find_with(component)`**: every active object with that component, in Hierarchy order.
+* **`e.exists`**: false once the object is destroyed. It's the one member a destroyed object still answers (the
+  others are an error), so check it before using an object you kept from an earlier frame.
+* **Pools** reuse objects instead of making and destroying them. Lua `pool.new(source)`, C# `new Pool(source)`, C++
+  `Pool{source}`; `source` is a prefab path or a template object. `get(at?)` returns a released object switched
+  back on (moved to `at`), or a new one; `release(e)` switches it off and keeps it; `available()` counts what's
+  waiting. A reused object's scripts get `on_enable` again (at the next frame), not `on_start`: reset it there.
+
+```lua
+local bullets = pool.new("Prefabs/Bullet.prefab")
+
+function on_update(self, dt)
+    if input.pressed("space") then
+        local b = bullets:get(self.position) -- its script sets its speed in on_enable
+        timer.after(1, function() bullets:release(b) end) -- back in the pool after a second
+    end
+end
+```
+
 ## When something goes wrong (D-092, D-098)
 
 * **A script error** is reported once with its file and line, and that script pauses (Lua: until its file
