@@ -3783,3 +3783,27 @@ D-170's token protocol, as built:
   draw. Scripts never need `if` around their debug code, and one binary can still be checked.
 * **A cap** (20,000 lines and texts) keeps a loop that draws without end from taking the memory; the oldest go.
 
+## D-187 2D physics, complete: one Joint 2D, contacts by index, materials in Project Settings (2026-12-14, M3-G step 15)
+
+* **One Joint 2D component with a Kind** (Hinge, Distance, Spring, Rope) rather than four components: one place in
+  the Inspector, one set of script fields, and changing a door from a hinge to a spring is one field. Rope is
+  Box2D's recipe (a spring of no stiffness held under its length by a limit); Spring and Distance are distance
+  joints with and without the spring.
+* **Joints follow their component like bodies do (D-131):** made once the bodies exist (a joint to an object that's
+  off waits, with one warning), made again when a field changes or a body is rebuilt, removed when the component or
+  object goes. Anchors are in each object's own space (its scale applies); to the world, the Connected Anchor is an
+  offset from where the anchor starts. A broken joint switches its component off, which the Inspector shows and
+  scripts can read; Break Force is read as it is now, so changing it breaks nothing by itself.
+* **Contacts by index** (`contact_count`, `contact(i)`, `contact_with(other)`) and not a list: the C ABI carries
+  lists of objects only, and these return a reflected struct (`Contact2D`) the generator already handles. They're
+  read from Box2D's live contacts, sorted by the other object so scripts see a fixed order; the normal points the
+  way this object is pushed. Collision callbacks keep their signatures in all three languages:
+  `self:contact_with(other)` inside `on_collision_enter` gives the point.
+* **Physics materials are named sets in Project Settings**, like collision layers and input actions, not a new
+  asset type: three numbers don't need a file, an Inspector and a create menu each. A Collider 2D picks one by
+  name (a combo of the project's, with Edit Materials...); an unknown name falls back to the collider's own values
+  and the Inspector says so.
+* **Forces act over the next step**, so they belong in `on_fixed_update`; impulses are immediate. Angular values
+  are in degrees for scripts (like rotation), radians inside.
+* Shape casts skip shapes they start inside, as raycasts do (D-129).
+

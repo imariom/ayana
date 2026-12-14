@@ -1,0 +1,5 @@
+# Ayana project settings (key = value)
+name = ParityPhysics
+start_scene = Scenes/Main.scene
+engine_version = 0.1.0
+material.Bouncy = 0.2 0.8 1

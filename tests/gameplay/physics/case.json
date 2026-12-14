@@ -1,0 +1,12 @@
+{
+  "about": "2D physics, complete (M3-G step 15, D-187): a ball with a project physics material bouncing on the ground with its contact point and normal, torque and angular impulses turning a weightless spinner, a motor hinge, a rope and a spring to the world, a joint that breaks, circle and box casts, mass, and bad calls as errors.",
+  "seconds": 3,
+  "watch": [
+    "=scene.find('Breaker').Joint2D.enabled",
+    "=math.floor(scene.find('Door'):joint_angle())"
+  ],
+  "expect": {
+    "exit": "quit"
+  },
+  "script": "Driver"
+}

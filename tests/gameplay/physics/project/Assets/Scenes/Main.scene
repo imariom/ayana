@@ -1,0 +1,212 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# A parity template (tests/gameplay/run_parity.py): {{script Name}} becomes the language's script entry.
+ayana-scene 2
+name "Main"
+
+entity 00000000000000000000000000000001 {
+  EntityInfo {
+    name "Driver"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 20 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Scripts {
+    entries [
+{{script Driver}}
+    ]
+  }
+}
+
+entity 00000000000000000000000000000002 {
+  EntityInfo {
+    name "Ground"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 -0.5 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Collider2D {
+    enabled true
+    shape Box
+    size (40 1)
+  }
+}
+
+entity 00000000000000000000000000000003 {
+  EntityInfo {
+    name "Ball"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 5 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  RigidBody2D {
+    enabled true
+    type Dynamic
+    fixedRotation false
+  }
+  Collider2D {
+    enabled true
+    shape Circle
+    radius 0.5
+    material "Bouncy"
+  }
+}
+
+entity 00000000000000000000000000000004 {
+  EntityInfo {
+    name "Spinner"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (5 5 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  RigidBody2D {
+    enabled true
+    type Dynamic
+    gravityScale 0
+    fixedRotation false
+  }
+  Collider2D {
+    enabled true
+    shape Circle
+    radius 0.5
+  }
+}
+
+entity 00000000000000000000000000000005 {
+  EntityInfo {
+    name "Door"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (-5 3 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  RigidBody2D {
+    enabled true
+    type Dynamic
+    gravityScale 0
+    fixedRotation false
+  }
+  Collider2D {
+    enabled true
+    shape Box
+    size (2 0.2)
+  }
+  Joint2D {
+    enabled true
+    kind Hinge
+    anchor (-1 0)
+    useMotor true
+    motorSpeed 90
+    maxMotorTorque 1000
+  }
+}
+
+entity 00000000000000000000000000000006 {
+  EntityInfo {
+    name "Weight"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (8 3 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  RigidBody2D {
+    enabled true
+    type Dynamic
+  }
+  Collider2D {
+    enabled true
+    shape Box
+    size (0.5 0.5)
+  }
+  Joint2D {
+    enabled true
+    kind Rope
+    connectedAnchor (0 2)
+  }
+}
+
+entity 00000000000000000000000000000007 {
+  EntityInfo {
+    name "Spring"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (12 3 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  RigidBody2D {
+    enabled true
+    type Dynamic
+  }
+  Collider2D {
+    enabled true
+    shape Box
+    size (0.5 0.5)
+  }
+  Joint2D {
+    enabled true
+    kind Spring
+    connectedAnchor (0 1)
+    frequency 3
+    dampingRatio 1
+  }
+}
+
+entity 00000000000000000000000000000008 {
+  EntityInfo {
+    name "Breaker"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (-9 3 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  RigidBody2D {
+    enabled true
+    type Dynamic
+  }
+  Collider2D {
+    enabled true
+    shape Box
+    size (0.5 0.5)
+  }
+  Joint2D {
+    enabled true
+    kind Distance
+    connectedAnchor (0 1)
+    breakForce 2
+  }
+}

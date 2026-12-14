@@ -193,6 +193,20 @@ TEST_CASE("project input actions keep their order, kind and bindings (M3-G step 
     CHECK(again->inputActions == project->inputActions);
 }
 
+TEST_CASE("project physics materials: friction, bounciness, density by name (M3-G step 15)") {
+    TempDir dir;
+    writeFile(dir.path / "project.ayana", "name = G\nmaterial.Ice = 0.02 0 1\nmaterial.Rubber = 0.9 2 1.5\nmaterial.Bad = x\n");
+    fs::create_directories(dir.path / "Assets");
+    auto project = openProject(dir.path);
+    REQUIRE(project.has_value());
+    REQUIRE(project->physicsMaterials.size() == 3);
+    CHECK(project->physicsMaterials[0] == PhysicsMaterialSetting{"Ice", 0.02f, 0.0f, 1.0f});
+    CHECK(project->physicsMaterials[1].bounciness == 1.0f); // clamped to 0 .. 1
+    CHECK(project->physicsMaterials[2] == PhysicsMaterialSetting{"Bad"}); // not numbers: the defaults
+    REQUIRE(saveProject(*project));
+    CHECK(openProject(dir.path)->physicsMaterials == project->physicsMaterials);
+}
+
 TEST_CASE("a project file with lines that aren't settings opens, and says so (polish 6.1)") {
     auto ring = std::make_shared<ayana::LogRingBuffer>(64);
     ayana::Logger::get().addSink(ring);

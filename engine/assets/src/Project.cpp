@@ -64,6 +64,20 @@ std::optional<Project> openProject(const std::filesystem::path& dir) {
                 std::from_chars(value.data() + (value.starts_with("0x") ? 2 : 0), value.data() + value.size(), mask, 16);
                 project.layerMasks[static_cast<usize>(index)] = static_cast<u16>(mask);
             }
+        } else if (key.starts_with("material.")) {
+            PhysicsMaterialSetting mat;
+            mat.name = key.substr(9);
+            std::istringstream in(value);
+            float f = 0.0f, b = 0.0f, d = 0.0f;
+            if (in >> f >> b >> d && std::isfinite(f) && std::isfinite(b) && std::isfinite(d)) {
+                mat.friction = std::max(0.0f, f);
+                mat.bounciness = std::clamp(b, 0.0f, 1.0f);
+                mat.density = std::max(0.0f, d);
+            } else {
+                log::warn("project.ayana: material '{}' isn't three numbers (friction, bounciness, density); using defaults",
+                          mat.name);
+            }
+            project.physicsMaterials.push_back(std::move(mat));
         } else if (key.starts_with("action.")) {
             InputActionSetting a;
             a.name = key.substr(7);
@@ -123,6 +137,8 @@ bool saveProject(const Project& project) {
             f << "layer." << i << " = " << project.layerNames[i] << '\n';
     for (usize i = 0; i < 16; ++i)
         if (project.layerMasks[i] != 0xFFFF) f << "collides." << i << " = " << std::format("0x{:04x}", project.layerMasks[i]) << '\n';
+    for (const PhysicsMaterialSetting& mat : project.physicsMaterials)
+        f << "material." << mat.name << " = " << mat.friction << ' ' << mat.bounciness << ' ' << mat.density << '\n';
     for (const InputActionSetting& a : project.inputActions) {
         f << "action." << a.name << " = " << a.kind << ':';
         for (usize i = 0; i < a.bindings.size(); ++i) f << (i ? ", " : " ") << a.bindings[i];

@@ -33,6 +33,7 @@ struct BodyDef {
     math::vec2 velocity{};
     float gravityScale = 1.0f;
     float linearDamping = 0.0f;
+    float angularDamping = 0.0f;  // M3-G step 15
     bool fixedRotation = false;
     bool bullet = false;          // continuous collision against other moving bodies
     u64 userData = 0;             // returned by userData() and in events
@@ -78,6 +79,42 @@ struct SensorEvent {
     BodyId sensor;
     BodyId visitor;
     bool begin = true;
+};
+
+// Joints (M3-G step 15, D-187). Opaque handle; 0 = none.
+struct JointId {
+    u64 value = 0;
+    bool valid() const { return value != 0; }
+    friend bool operator==(JointId a, JointId b) = default;
+};
+
+// Hinge: turns about one point (limits, motor). Distance: keeps a fixed length. Spring: pulls back to a length,
+// springy. Rope: never further than a length, slack when closer.
+AYANA_ENUM()
+enum class JointKind : u8 { Hinge, Distance, Spring, Rope };
+
+struct JointDef {
+    JointKind kind = JointKind::Hinge;
+    BodyId a;
+    BodyId b;             // none: the joint holds `a` to a point in the world
+    math::vec2 anchorA{}; // in a's local space
+    math::vec2 anchorB{}; // in b's local space, or a world point without b
+    float length = 1.0f;  // Distance and Spring: the rest length; Rope: the longest
+    bool collideConnected = false;
+    bool limit = false;   // Hinge: between lower and upper (radians, from where it started)
+    float lowerAngle = 0.0f, upperAngle = 0.0f;
+    bool motor = false;   // Hinge: turns at motorSpeed (radians a second) with up to maxMotorTorque
+    float motorSpeed = 0.0f, maxMotorTorque = 0.0f;
+    float hertz = 4.0f;   // Spring: stiffness, cycles a second
+    float dampingRatio = 0.5f;
+};
+
+// A touching contact of a body (M3-G step 15): the other body, the contact point (the middle of the manifold's
+// points) and the normal pointing from the other body toward this one (the way this one is pushed).
+struct Contact {
+    BodyId other;
+    math::vec2 point;
+    math::vec2 normal;
 };
 
 // Collision begin/end between two non-sensor bodies (from the last step()).
@@ -133,6 +170,17 @@ public:
     math::vec2 velocity(BodyId body) const;
     void setVelocity(BodyId body, math::vec2 v);
     void applyImpulse(BodyId body, math::vec2 impulse);
+    // Forces and turning (M3-G step 15): a force acts over the next step (call it every step to keep pushing); an
+    // impulse changes the velocity at once. With a world `point`, off the center of mass, it also turns the body.
+    void applyForce(BodyId body, math::vec2 force, std::optional<math::vec2> point = std::nullopt);
+    void applyImpulseAt(BodyId body, math::vec2 impulse, math::vec2 point);
+    void applyTorque(BodyId body, float torque);
+    void applyAngularImpulse(BodyId body, float impulse);
+    float angularVelocity(BodyId body) const; // radians a second, counter-clockwise
+    void setAngularVelocity(BodyId body, float w);
+    float mass(BodyId body) const;
+    // The body's touching contacts now (with non-sensor shapes).
+    std::vector<Contact> contacts(BodyId body) const;
     void setTransform(BodyId body, math::vec2 position, float angle);
     BodyType type(BodyId body) const;
     u64 userData(BodyId body) const;
@@ -144,6 +192,19 @@ public:
     std::vector<BodyId> overlapCircle(math::vec2 center, float radius, const QueryFilter& filter = {}) const;
     std::vector<BodyId> overlapBox(math::vec2 center, math::vec2 halfExtents, float angle,
                                    const QueryFilter& filter = {}) const;
+    // Shape casts (M3-G step 15): the first shape a circle or box moving from `from` to `to` would touch. As
+    // raycast, a shape it starts inside is skipped.
+    std::optional<RayHit> castCircle(math::vec2 from, math::vec2 to, float radius, const QueryFilter& filter = {}) const;
+    std::optional<RayHit> castBox(math::vec2 from, math::vec2 to, math::vec2 halfExtents, float angle,
+                                  const QueryFilter& filter = {}) const;
+
+    // Joints (M3-G step 15). Destroying a body destroys its joints.
+    JointId createJoint(const JointDef& def);
+    void destroyJoint(JointId joint);
+    bool isValid(JointId joint) const;
+    float jointForce(JointId joint) const;    // what holds it together now (newtons): for breaking
+    float hingeAngle(JointId joint) const;    // radians from where it started
+    float jointLength(JointId joint) const;   // Distance, Spring, Rope: the anchors' distance now
 
     const std::vector<SensorEvent>& sensorEvents() const;
     const std::vector<ContactEvent>& contactEvents() const;

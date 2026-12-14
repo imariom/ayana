@@ -344,6 +344,33 @@ bool stringField(EditorContext& ctx, const FieldInfo& f, std::string& s, const c
     }
     const ThemeMetrics& m = metrics();
     propertyLabel(label, tooltip);
+    if (f.attributes.flag("PhysicsMaterial")) { // a project physics material by name (D-187)
+        const ThemeColors& c = colors();
+        static constexpr const char* kNone = "(none: these values)";
+        bool known = s.empty();
+        if (ctx.project)
+            for (const assets::PhysicsMaterialSetting& mat : ctx.project->physicsMaterials) known |= mat.name == s;
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+        ComboStyle cs;
+        bool picked = false;
+        if (ImGui::BeginCombo("##mat", s.empty() ? kNone : s.c_str())) {
+            if (ImGui::Selectable(kNone, s.empty()) && !s.empty()) {
+                s.clear();
+                picked = true;
+            }
+            if (ctx.project)
+                for (const assets::PhysicsMaterialSetting& mat : ctx.project->physicsMaterials)
+                    if (ImGui::Selectable(mat.name.c_str(), mat.name == s) && mat.name != s) {
+                        s = mat.name;
+                        picked = true;
+                    }
+            ImGui::Separator();
+            if (ImGui::Selectable("Edit Materials...") && ctx.openProjectSettings) ctx.openProjectSettings();
+            ImGui::EndCombo();
+        }
+        if (!known) ImGui::TextColored(c.statusError.vec4(), "No physics material '%s' (Project Settings > Physics)", s.c_str());
+        return picked;
+    }
     char buf[4096]; // game UI text can be a paragraph
     std::snprintf(buf, sizeof(buf), "%s", s.c_str());
     ComboStyle cs;

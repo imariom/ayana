@@ -36,6 +36,7 @@ b2BodyId unpack(BodyId id) {
 // Box2D asserts (ending the process) on values that aren't finite and on shapes without area. Everything it gets
 // comes through here: values from scene files, the Inspector and scripts can be anything.
 constexpr float kMinHalfSize = 0.005f; // world units
+constexpr float kPi = 3.14159265f;
 constexpr float kMaxHalfSize = 100000.0f;
 
 bool finite(float v) { return std::isfinite(v); }
@@ -135,6 +136,7 @@ const char* toString(BodyType type) {
 
 struct World2D::Impl {
     b2WorldId world{};
+    b2BodyId ground = b2_nullBodyId; // a static body at the origin: what joints to the world hold on to
     float accumulator = 0.0f;
     std::vector<SensorEvent> sensorEvents;
     std::vector<ContactEvent> contactEvents;
@@ -157,6 +159,7 @@ BodyId World2D::createBody(const BodyDef& d) {
     def.linearVelocity = v2(finiteOr(d.velocity));
     def.gravityScale = finiteOr(d.gravityScale, 1.0f);
     def.linearDamping = atLeastZero(d.linearDamping);
+    def.angularDamping = atLeastZero(d.angularDamping);
     def.motionLocks.angularZ = d.fixedRotation;
     def.isBullet = d.bullet;
     def.userData = reinterpret_cast<void*>(static_cast<uintptr_t>(d.userData));
@@ -202,6 +205,7 @@ void World2D::setBodySettings(BodyId body, const BodyDef& d) {
     if (b2Body_GetType(b) != bodyType(d.type)) b2Body_SetType(b, bodyType(d.type));
     b2Body_SetGravityScale(b, finiteOr(d.gravityScale, 1.0f));
     b2Body_SetLinearDamping(b, atLeastZero(d.linearDamping));
+    b2Body_SetAngularDamping(b, atLeastZero(d.angularDamping));
     b2MotionLocks locks = b2Body_GetMotionLocks(b);
     locks.angularZ = d.fixedRotation;
     b2Body_SetMotionLocks(b, locks);
@@ -303,6 +307,51 @@ void World2D::setVelocity(BodyId body, math::vec2 v) {
 void World2D::applyImpulse(BodyId body, math::vec2 impulse) {
     if (finite(impulse)) b2Body_ApplyLinearImpulseToCenter(unpack(body), v2(impulse), true);
 }
+void World2D::applyForce(BodyId body, math::vec2 force, std::optional<math::vec2> point) {
+    if (!isValid(body) || !finite(force) || (point && !finite(*point))) return;
+    if (point) b2Body_ApplyForce(unpack(body), v2(force), b2ToPos(v2(*point)), true);
+    else b2Body_ApplyForceToCenter(unpack(body), v2(force), true);
+}
+void World2D::applyImpulseAt(BodyId body, math::vec2 impulse, math::vec2 point) {
+    if (isValid(body) && finite(impulse) && finite(point))
+        b2Body_ApplyLinearImpulse(unpack(body), v2(impulse), b2ToPos(v2(point)), true);
+}
+void World2D::applyTorque(BodyId body, float torque) {
+    if (isValid(body) && finite(torque)) b2Body_ApplyTorque(unpack(body), torque, true);
+}
+void World2D::applyAngularImpulse(BodyId body, float impulse) {
+    if (isValid(body) && finite(impulse)) b2Body_ApplyAngularImpulse(unpack(body), impulse, true);
+}
+float World2D::angularVelocity(BodyId body) const { return isValid(body) ? b2Body_GetAngularVelocity(unpack(body)) : 0.0f; }
+void World2D::setAngularVelocity(BodyId body, float w) {
+    if (isValid(body) && finite(w)) b2Body_SetAngularVelocity(unpack(body), w);
+}
+float World2D::mass(BodyId body) const { return isValid(body) ? b2Body_GetMass(unpack(body)) : 0.0f; }
+
+std::vector<Contact> World2D::contacts(BodyId body) const {
+    std::vector<Contact> out;
+    if (!isValid(body)) return out;
+    const b2BodyId b = unpack(body);
+    std::vector<b2ContactData> data(static_cast<usize>(b2Body_GetContactCapacity(b)));
+    if (data.empty()) return out;
+    const int n = b2Body_GetContactData(b, data.data(), static_cast<int>(data.size()));
+    for (int i = 0; i < n; ++i) {
+        const b2ContactData& c = data[static_cast<usize>(i)];
+        const b2Manifold& mf = c.manifold;
+        if (mf.pointCount <= 0 || !b2Shape_IsValid(c.shapeIdA) || !b2Shape_IsValid(c.shapeIdB)) continue;
+        if (b2Shape_IsSensor(c.shapeIdA) || b2Shape_IsSensor(c.shapeIdB)) continue;
+        const b2BodyId a = b2Shape_GetBody(c.shapeIdA), other = b2Shape_GetBody(c.shapeIdB);
+        const bool selfIsA = B2_ID_EQUALS(a, b);
+        const math::vec2 centerA = toVec(b2Body_GetWorldCenter(a));
+        math::vec2 point{};
+        for (int k = 0; k < mf.pointCount; ++k) point = point + centerA + v2(mf.points[k].anchorA);
+        point = point * (1.0f / static_cast<float>(mf.pointCount));
+        const math::vec2 normal = v2(mf.normal); // from A to B
+        out.push_back({pack(selfIsA ? other : a), point, selfIsA ? math::vec2{-normal.x, -normal.y} : normal});
+    }
+    return out;
+}
+
 void World2D::setTransform(BodyId body, math::vec2 position, float angle) {
     if (!finite(position) || !finite(angle)) return;
     const b2BodyId b = unpack(body);
@@ -357,6 +406,125 @@ bool collectOverlap(b2ShapeId shape, void* context) {
     return true;
 }
 } // namespace
+
+namespace {
+// The closest hit of a shape cast, skipping shapes it starts in (fraction 0).
+std::optional<RayHit> castProxy(b2WorldId world, math::vec2 from, math::vec2 to, const b2ShapeProxy& proxy,
+                                const QueryFilter& filter) {
+    struct Closest {
+        const QueryFilter* filter;
+        std::optional<RayHit> hit;
+    } closest{&filter, std::nullopt};
+    const auto callback = [](b2ShapeId shape, b2Pos point, b2Vec2 normal, float fraction, void* context) -> float {
+        auto& c = *static_cast<Closest*>(context);
+        if (fraction == 0.0f || !accepts(*c.filter, shape)) return -1.0f;
+        c.hit = RayHit{pack(b2Shape_GetBody(shape)), toVec(point), v2(normal), fraction};
+        return fraction;
+    };
+    b2World_CastShape(world, b2ToPos(v2(from)), &proxy, v2(to - from), queryFilter(filter), callback, &closest);
+    return closest.hit;
+}
+} // namespace
+
+std::optional<RayHit> World2D::castCircle(math::vec2 from, math::vec2 to, float radius, const QueryFilter& filter) const {
+    if (!finite(from) || !finite(to) || !finite(to - from) || !finite(radius) || radius <= 0.0f) return std::nullopt;
+    const b2Vec2 c{0.0f, 0.0f};
+    return castProxy(m->world, from, to, b2MakeProxy(&c, 1, std::min(radius, kMaxHalfSize)), filter);
+}
+
+std::optional<RayHit> World2D::castBox(math::vec2 from, math::vec2 to, math::vec2 halfExtents, float angle,
+                                       const QueryFilter& filter) const {
+    if (!finite(from) || !finite(to) || !finite(to - from) || !finite(halfExtents) || !finite(angle)) return std::nullopt;
+    const float hx = sized(std::abs(halfExtents.x)), hy = sized(std::abs(halfExtents.y));
+    const b2Rot r = b2MakeRot(angle);
+    const b2Vec2 corners[4] = {b2RotateVector(r, {-hx, -hy}), b2RotateVector(r, {hx, -hy}), b2RotateVector(r, {hx, hy}),
+                               b2RotateVector(r, {-hx, hy})};
+    return castProxy(m->world, from, to, b2MakeProxy(corners, 4, 0.0f), filter);
+}
+
+namespace {
+static_assert(sizeof(b2JointId) == 8, "b2JointId must pack into 64 bits");
+JointId packJoint(b2JointId id) {
+    u64 v = 0;
+    std::memcpy(&v, &id, sizeof(id));
+    return {v};
+}
+b2JointId unpackJoint(JointId id) {
+    b2JointId j{};
+    std::memcpy(&j, &id.value, sizeof(j));
+    return j;
+}
+} // namespace
+
+JointId World2D::createJoint(const JointDef& d) {
+    if (!isValid(d.a) || (d.b.valid() && !isValid(d.b)) || !finite(d.anchorA) || !finite(d.anchorB)) return {};
+    if (!d.b.valid() && !b2Body_IsValid(m->ground)) {
+        b2BodyDef g = b2DefaultBodyDef();
+        g.type = b2_staticBody;
+        m->ground = b2CreateBody(m->world, &g);
+    }
+    const auto fill = [&](b2JointDef& base) { // each kind's default base, with the bodies and anchors
+        base.bodyIdA = unpack(d.a);
+        base.bodyIdB = d.b.valid() ? unpack(d.b) : m->ground;
+        base.localFrameA = {v2(d.anchorA), b2Rot_identity};
+        base.localFrameB = {v2(d.anchorB), b2Rot_identity}; // the ground sits at the origin: local is world
+        base.collideConnected = d.collideConnected;
+    };
+    const float length = std::max(0.01f, finiteOr(d.length, 1.0f));
+    b2JointId id = b2_nullJointId;
+    if (d.kind == JointKind::Hinge) {
+        b2RevoluteJointDef r = b2DefaultRevoluteJointDef();
+        fill(r.base);
+        r.enableLimit = d.limit;
+        r.lowerAngle = std::clamp(finiteOr(d.lowerAngle, 0.0f), -0.99f * kPi, 0.99f * kPi);
+        r.upperAngle = std::clamp(finiteOr(d.upperAngle, 0.0f), r.lowerAngle, 0.99f * kPi);
+        r.enableMotor = d.motor;
+        r.motorSpeed = finiteOr(d.motorSpeed, 0.0f);
+        r.maxMotorTorque = atLeastZero(d.maxMotorTorque);
+        id = b2CreateRevoluteJoint(m->world, &r);
+    } else {
+        b2DistanceJointDef j = b2DefaultDistanceJointDef();
+        fill(j.base);
+        j.length = length;
+        if (d.kind == JointKind::Spring) {
+            j.enableSpring = true;
+            j.hertz = atLeastZero(d.hertz);
+            j.dampingRatio = atLeastZero(d.dampingRatio);
+        } else if (d.kind == JointKind::Rope) { // a spring of no stiffness, held under the length by the limit
+            j.enableSpring = true;
+            j.hertz = 0.0f;
+            j.dampingRatio = 0.0f;
+            j.enableLimit = true;
+            j.minLength = 0.0f;
+            j.maxLength = length;
+        }
+        id = b2CreateDistanceJoint(m->world, &j);
+    }
+    b2Joint_WakeBodies(id);
+    return packJoint(id);
+}
+
+void World2D::destroyJoint(JointId joint) {
+    if (isValid(joint)) b2DestroyJoint(unpackJoint(joint));
+}
+
+bool World2D::isValid(JointId joint) const { return joint.valid() && b2Joint_IsValid(unpackJoint(joint)); }
+
+float World2D::jointForce(JointId joint) const {
+    if (!isValid(joint)) return 0.0f;
+    const b2Vec2 f = b2Joint_GetConstraintForce(unpackJoint(joint));
+    return std::sqrt(f.x * f.x + f.y * f.y);
+}
+
+float World2D::hingeAngle(JointId joint) const {
+    if (!isValid(joint) || b2Joint_GetType(unpackJoint(joint)) != b2_revoluteJoint) return 0.0f;
+    return b2RevoluteJoint_GetCurrentAngle(unpackJoint(joint));
+}
+
+float World2D::jointLength(JointId joint) const {
+    if (!isValid(joint) || b2Joint_GetType(unpackJoint(joint)) != b2_distanceJoint) return 0.0f;
+    return b2DistanceJoint_GetCurrentLength(unpackJoint(joint));
+}
 
 std::vector<BodyId> World2D::overlapCircle(math::vec2 center, float radius, const QueryFilter& filter) const {
     if (!finite(center) || !finite(radius) || radius <= 0.0f) return {};

@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Audio](#audio), [Camera](#camera), [Draw](#draw), [Game](#game), [Input](#input), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool)
-* [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
+* [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Joint2D](#joint2d), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -60,11 +60,13 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | Property | Type | Access | Description |
 |---|---|---|---|
 | `Active` | `bool` | get, set | Whether the object is active (inactive objects aren't drawn and don't collide). |
+| `AngularVelocity` | `float` | get, set | How fast the Rigidbody 2D turns, degrees a second, counter-clockwise. |
 | `Exists` | `bool` | get | Whether the object still exists: false once it's destroyed (a scene load, `destroy`). The one property a destroyed object still answers; the others are an error. |
 | `FlipX` | `bool` | get, set | Whether the Sprite Renderer is mirrored horizontally. |
 | `Id` | `long` | get | A number that identifies the object while the game runs. |
 | `KeepOnLoad` | `bool` | get, set | Whether the object survives `scene.load` (a player, music, a score keeper). It applies to the object's root object, with everything under it. |
 | `LocalPosition` | `Vector3` | get, set | The position relative to the parent. |
+| `Mass` | `float` | get | The Rigidbody 2D's mass, from its colliders' density and size. |
 | `Name` | `string` | get, set | The object's name, as shown in the Hierarchy. |
 | `Parent` | `Entity?` | get | The parent object, or nothing at the top of the Hierarchy. |
 | `Position` | `Vector3` | get, set | The position in world space. |
@@ -78,11 +80,19 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | Method | Returns | Description |
 |---|---|---|
 | `Add(string component)` | `bool` | Adds a component of this type with default values (nothing happens if there is one). In Lua it returns the component. |
-| `ApplyImpulse(Vector3 impulse)` | `void` | Pushes the Rigidbody 2D (an instant change of velocity scaled by its mass). |
+| `ApplyAngularImpulse(float impulse)` | `void` | Turns the Rigidbody 2D at once (an instant change of its turning speed, scaled by its inertia). |
+| `ApplyForce(Vector3 force, Vector3? at = null)` | `void` | Pushes the Rigidbody 2D with a force over the next physics step: call it from on_fixed_update to keep pushing. With a world point `at` off its center, it also turns it. |
+| `ApplyImpulse(Vector3 impulse, Vector3? at = null)` | `void` | Pushes the Rigidbody 2D (an instant change of velocity scaled by its mass). With a world point `at` off its center, it also turns it. |
+| `ApplyTorque(float torque)` | `void` | Turns the Rigidbody 2D with a torque over the next physics step (counter-clockwise when positive). |
+| `Contact(int index)` | `Contact2D?` | One of the things the object touches (1 to contact_count): the other object, the point, and the normal pushing this one away. In on_collision_enter, the other object's contact says where they met. |
+| `ContactCount()` | `int` | How many things the object's collider touches now. |
+| `ContactWith(Entity other)` | `Contact2D?` | The object's contact with `other`, if they touch. |
 | `Destroy(float? delay = null)` | `void` | Removes the object (and its children) at the end of the current update, or after `delay` seconds of game time (it slows with the time scale and waits while paused). |
 | `Emit(int count = 1)` | `void` | Emits particles from the object's Particle Emitter 2D now, whether or not it's emitting (up to its maximum). |
 | `FindChild(string name)` | `Entity?` | The direct child with this name, or nothing. |
 | `Has(string component)` | `bool` | Whether the object has a component of this type ("SpriteRenderer", "Light", ...). |
+| `JointAngle()` | `float` | A Joint 2D hinge's angle now, degrees from where it started (0 for other joints). |
+| `JointLength()` | `float` | A Joint 2D's length now: the distance between its anchors (0 for a hinge). |
 | `ParticleCount()` | `int` | How many particles of the object's Particle Emitter 2D are alive. |
 | `Play(int first, int count = 1, float? fps = null)` | `void` | Plays a sprite animation: frames first .. first + count - 1 at `fps` (default: the sprite's). It restarts only when the frames change, so calling it every frame is fine. |
 | `PlaySound()` | `void` | Plays the object's Audio Source (from the start if it's playing). |
@@ -109,7 +119,7 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`
+`AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Joint2D?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`
 
 ## Audio
 
@@ -243,6 +253,8 @@ Each component is a property of the same name, `null` when the object has none:
 
 | Method | Returns | Description |
 |---|---|---|
+| `CastBox(Vector3 from, Vector3 to, Vector2 size, float angle = 0f, Entity? ignore = null, int layers = -1, bool triggers = false)` | `RaycastHit?` | As cast_circle with a box (`size` wide and high, turned by `angle` degrees). |
+| `CastCircle(Vector3 from, Vector3 to, float radius, Entity? ignore = null, int layers = -1, bool triggers = false)` | `RaycastHit?` | Moves a circle from `from` to `to` and returns the first collider it touches, or nothing: a fat raycast, for "would the player fit there". `ignore`, `layers` and `triggers` work as in raycast. |
 | `Gravity()` | `Vector3` | The gravity of 2D physics in world units per second squared, (0, -20, 0) unless Project Settings says otherwise. |
 | `Layer(string name)` | `int` | The `layers` value of the raycast and overlap queries for one collision layer, by its name in Project Settings. Add them together for several. An error if there's no layer by that name. |
 | `OverlapBox(Vector3 center, Vector2 size, float angle = 0f, Entity? ignore = null, int layers = -1, bool triggers = false)` | `Entity[]` | The objects with a collider inside the box (`size` wide and high, turned by `angle` degrees), nearest first. `ignore`, `layers` and `triggers` work as in raycast. |
@@ -429,6 +441,7 @@ A game camera. Perspective cameras use the entity's transform; 2D cameras look d
 | `Density` | `float` | get, set |  |
 | `Sensor` | `bool` | get, set |  |
 | `OneWay` | `bool` | get, set | D-134 |
+| `Material` | `string` | get, set | M3-G step 15, D-187: "" uses the fields above |
 
 ### EntityInfo
 
@@ -440,6 +453,30 @@ Name, tag and the active flag.
 | `Tag` | `string` | get, set | free-form label for scripts ("Player", "Enemy", ...); empty = untagged |
 | `Active` | `bool` | get, set |  |
 | `Layer` | `int` | get, set |  |
+
+### Joint2D
+
+Joins this object's body to another's, or to a point in the world (M3-G step 15, D-187). Both need a Rigidbody 2D or a Collider 2D. Hinge: turns about the anchor (a door, a wheel). Distance: keeps a length (a rod). Spring: springs back to its length. Rope: never further than its length, slack when closer.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Kind` | `JointKind` | get, set |  |
+| `Connected` | `Entity` | get, set |  |
+| `Anchor` | `Vector2` | get, set |  |
+| `ConnectedAnchor` | `Vector2` | get, set |  |
+| `AutoLength` | `bool` | get, set |  |
+| `Length` | `float` | get, set |  |
+| `CollideConnected` | `bool` | get, set |  |
+| `UseLimits` | `bool` | get, set |  |
+| `LowerAngle` | `float` | get, set |  |
+| `UpperAngle` | `float` | get, set |  |
+| `UseMotor` | `bool` | get, set |  |
+| `MotorSpeed` | `float` | get, set |  |
+| `MaxMotorTorque` | `float` | get, set |  |
+| `Frequency` | `float` | get, set |  |
+| `DampingRatio` | `float` | get, set |  |
+| `BreakForce` | `float` | get, set |  |
 
 ### Light
 
@@ -534,6 +571,7 @@ CPU particles in the 2D view (D-088): flames, sparks, smoke, fireflies. Visual o
 | `Type` | `BodyType` | get, set |  |
 | `GravityScale` | `float` | get, set |  |
 | `LinearDamping` | `float` | get, set |  |
+| `AngularDamping` | `float` | get, set | M3-G step 15 |
 | `FixedRotation` | `bool` | get, set |  |
 | `Continuous` | `bool` | get, set | D-134 |
 | `Interpolate` | `bool` | get, set | D-133 |
@@ -865,6 +903,16 @@ Animates an element and everything on it (polish 3.25): moves, scales, fades and
 
 ## Structs and enums
 
+### Contact2D
+
+One of an object's contacts (entity:contact, M3-G step 15).
+
+| Field | Type | Description |
+|---|---|---|
+| `Entity` | `Entity` | the object touching it |
+| `Point` | `Vector3` | where, in world space |
+| `Normal` | `Vector3` | the way this object is pushed (away from the other) |
+
 ### RaycastHit
 
 A physics.raycast hit.
@@ -883,6 +931,12 @@ A physics.raycast hit.
 ### ColliderShape2D
 
 `Box`, `Circle`, `Capsule`
+
+### JointKind
+
+Hinge: turns about one point (limits, motor). Distance: keeps a fixed length. Spring: pulls back to a length, springy. Rope: never further than a length, slack when closer.
+
+`Hinge`, `Distance`, `Spring`, `Rope`
 
 ### MeshId
 

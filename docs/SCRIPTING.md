@@ -807,6 +807,39 @@ function on_music_slider(value)
 end
 ```
 
+### 2D physics: forces, joints, casts, contacts, materials (M3-G, D-187)
+
+* **Forces:** `self:apply_force(force, at?)` and `self:apply_torque(t)` act over the next physics step, so call
+  them from `on_fixed_update` to keep pushing; `self:apply_impulse(impulse, at?)` and
+  `self:apply_angular_impulse(i)` change the velocity at once. A world point `at` off the center also turns the
+  body. `self.angular_velocity` (degrees a second, counter-clockwise) reads and sets the turning speed;
+  `self.mass` comes from the colliders' density and size. A Rigidbody 2D also has Angular Damping.
+* **Joints:** the **Joint 2D** component joins an object to another (Connected To) or to a point in the world.
+  *Hinge* turns about the anchor (doors, wheels; Use Limits, Use Motor); *Distance* keeps a length; *Spring*
+  springs back to its length (Frequency, Damping Ratio); *Rope* is never longer than its length. Auto Length takes
+  the anchors' distance when the joint is made. A Break Force above 0 breaks it when pulled harder: it switches
+  itself off. Change its fields during Play and it's made again. `self:joint_angle()` (a hinge, degrees) and
+  `self:joint_length()`.
+* **Shape casts:** `physics.cast_circle(from, to, radius, ignore?, layers?, triggers?)` and
+  `physics.cast_box(from, to, size, angle?, ...)` return the first hit like `raycast` (`entity`, `point`, `normal`,
+  `fraction`): a fat ray, for "does the player fit there".
+* **Contacts:** `self:contact_count()`, `self:contact(i)` and `self:contact_with(other)` give the other object,
+  the point and the normal (pointing away from the other object, the way this one is pushed). In
+  `on_collision_enter(self, other)`, `self:contact_with(other)` says where and which way they met.
+* **Physics materials:** Project Settings > Physics > Materials names friction, bounciness and density sets; a
+  Collider 2D's Material picks one instead of its own values.
+
+```lua
+function on_collision_enter(self, other)
+    local c = self:contact_with(other)
+    if c and c.normal.y > 0.7 then land(self) end -- hit from above: standing on it
+end
+
+function on_fixed_update(self, dt)
+    if input.action_down("thrust") then self:apply_force(vec(0, 30, 0)) end
+end
+```
+
 ### Debug drawing (M3-G, D-186)
 
 Shapes for seeing what code thinks: `draw.line(from, to, color?, seconds?)`, `draw.box(center, size, color?,

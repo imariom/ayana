@@ -19,10 +19,11 @@ physics::ShapeDef layerShape(const physics::LayerMasks& layers, i32 layer) {
     return def;
 }
 
-physics::ShapeDef materialOf(const Collider2D& c, physics::ShapeDef def);
+physics::ShapeDef materialOf(const Collider2D& c, physics::ShapeDef def, const PhysicsSettings2D& settings);
 
-void addCollider(physics::World2D& world, physics::BodyId body, const Collider2D& c, vec2 scale, physics::ShapeDef def) {
-    def = materialOf(c, def);
+void addCollider(physics::World2D& world, physics::BodyId body, const Collider2D& c, vec2 scale, physics::ShapeDef def,
+                 const PhysicsSettings2D& settings) {
+    def = materialOf(c, def, settings);
     const vec2 offset{c.offset.x * scale.x, c.offset.y * scale.y};
     switch (c.shape) {
     case ColliderShape2D::Box:
@@ -49,15 +50,23 @@ physics::BodyDef bodyDef(const RigidBody2D& rb) {
     def.type = rb.type;
     def.gravityScale = rb.gravityScale;
     def.linearDamping = rb.linearDamping;
+    def.angularDamping = rb.angularDamping;
     def.fixedRotation = rb.fixedRotation;
     def.bullet = rb.continuous;
     return def;
 }
 
-physics::ShapeDef materialOf(const Collider2D& c, physics::ShapeDef def) {
-    def.density = c.density;
-    def.friction = c.friction;
-    def.restitution = c.restitution;
+const assets::PhysicsMaterialSetting* findMaterial(const PhysicsSettings2D& settings, std::string_view name) {
+    for (const assets::PhysicsMaterialSetting& m : settings.materials)
+        if (m.name == name) return &m;
+    return nullptr;
+}
+
+physics::ShapeDef materialOf(const Collider2D& c, physics::ShapeDef def, const PhysicsSettings2D& settings) {
+    const assets::PhysicsMaterialSetting* m = c.material.empty() ? nullptr : findMaterial(settings, c.material);
+    def.density = m ? m->density : c.density;
+    def.friction = m ? m->friction : c.friction;
+    def.restitution = m ? m->bounciness : c.restitution;
     def.sensor = c.sensor;
     def.oneWay = c.oneWay;
     return def;
@@ -65,14 +74,14 @@ physics::ShapeDef materialOf(const Collider2D& c, physics::ShapeDef def) {
 
 bool sameBody(const RigidBody2D& a, const RigidBody2D& b) {
     return a.type == b.type && a.gravityScale == b.gravityScale && a.linearDamping == b.linearDamping &&
-           a.fixedRotation == b.fixedRotation && a.continuous == b.continuous;
+           a.angularDamping == b.angularDamping && a.fixedRotation == b.fixedRotation && a.continuous == b.continuous;
 }
 bool sameGeometry(const Collider2D& a, const Collider2D& b) {
     return a.shape == b.shape && a.size == b.size && a.radius == b.radius && a.offset == b.offset && a.sensor == b.sensor &&
            a.oneWay == b.oneWay;
 }
 bool sameMaterial(const Collider2D& a, const Collider2D& b) {
-    return a.friction == b.friction && a.restitution == b.restitution && a.density == b.density;
+    return a.friction == b.friction && a.restitution == b.restitution && a.density == b.density && a.material == b.material;
 }
 bool near(float a, float b) {
     if (!std::isfinite(a) || !std::isfinite(b)) return a == b || (std::isnan(a) && std::isnan(b)); // no change
@@ -115,6 +124,7 @@ void PhysicsSystem2D::start(Scene& scene, const PhysicsSettings2D& settings) {
         if ((scene.has<Collider2D>(id) || scene.has<RigidBody2D>(id) || scene.has<Tilemap>(id)) &&
             scene.isActiveInHierarchy(id))
             addEntity(scene, id);
+    syncJoints(scene); // once every body is made
     usize bodies = 0;
     for (const auto& [id, list] : m_bodies) bodies += list.size();
     log::info("Physics started: {} bodies", bodies);
@@ -154,7 +164,7 @@ void PhysicsSystem2D::addEntity(Scene& scene, EntityId id) {
         def.angle = angle;
         def.userData = user;
         const physics::BodyId body = m_world->createBody(def);
-        if (hasCollider) addCollider(*m_world, body, *collider, scale, layerDef);
+        if (hasCollider) addCollider(*m_world, body, *collider, scale, layerDef, m_settings);
         if (hasBody) rb->body = body;
         list.push_back(body);
     }
@@ -230,7 +240,7 @@ void PhysicsSystem2D::syncChanges(Scene& scene) {
                 near(now.scale, was.scale) && now.collider.shape == was.collider.shape) {
                 // Only the size or offset: new shapes on the same body (it keeps its pose and velocity).
                 m_world->clearShapes(old);
-                addCollider(*m_world, old, now.collider, now.scale, layerShape(m_settings.layers, now.layer));
+                addCollider(*m_world, old, now.collider, now.scale, layerShape(m_settings.layers, now.layer), m_settings);
                 m_built[id] = now;
             } else {
                 removeEntity(scene, id);
@@ -248,7 +258,7 @@ void PhysicsSystem2D::syncChanges(Scene& scene) {
                 for (usize i = 0; i < bodies->second.size(); ++i) {
                     // The first body has the collider; the rest (tile layers) keep the default material.
                     const bool collider = i == 0 && now.hasCollider;
-                    m_world->setShapeSettings(bodies->second[i], collider ? materialOf(now.collider, layer) : layer);
+                    m_world->setShapeSettings(bodies->second[i], collider ? materialOf(now.collider, layer, m_settings) : layer);
                 }
             }
             // Moved by something other than physics (the Inspector, a gizmo, undo, a moving parent).
@@ -324,6 +334,115 @@ void PhysicsSystem2D::syncActive(Scene& scene) {
     fresh.erase(std::unique(fresh.begin(), fresh.end()), fresh.end());
     for (const EntityId id : fresh) addEntity(scene, id);
     syncChanges(scene);
+    syncJoints(scene);
+}
+
+const assets::PhysicsMaterialSetting* PhysicsSystem2D::material(std::string_view name) const {
+    return findMaterial(m_settings, name);
+}
+
+namespace {
+bool sameJoint(const Joint2D& a, const Joint2D& b) {
+    return a.kind == b.kind && a.connected == b.connected && a.anchor == b.anchor && a.connectedAnchor == b.connectedAnchor &&
+           a.autoLength == b.autoLength && a.length == b.length && a.collideConnected == b.collideConnected &&
+           a.useLimits == b.useLimits && a.lowerAngle == b.lowerAngle && a.upperAngle == b.upperAngle &&
+           a.useMotor == b.useMotor && a.motorSpeed == b.motorSpeed && a.maxMotorTorque == b.maxMotorTorque &&
+           a.frequency == b.frequency && a.dampingRatio == b.dampingRatio; // breakForce is read as it is
+}
+} // namespace
+
+void PhysicsSystem2D::syncJoints(Scene& scene) {
+    if (!m_world) return;
+    const auto byId = [](EntityId a, EntityId b) { return a.bits() < b.bits(); };
+    // Joints whose object or component is gone or off.
+    std::vector<EntityId> stale;
+    for (const auto& [id, j] : m_joints) {
+        const Joint2D* c = scene.exists(id) ? scene.get<Joint2D>(id) : nullptr;
+        if (!c || !c->enabled || !scene.isActiveInHierarchy(id)) stale.push_back(id);
+    }
+    std::sort(stale.begin(), stale.end(), byId);
+    for (const EntityId id : stale) {
+        m_world->destroyJoint(m_joints[id].joint);
+        m_joints.erase(id);
+        if (Joint2D* c = scene.exists(id) ? scene.get<Joint2D>(id) : nullptr) c->joint = {};
+    }
+    std::vector<EntityId> ids;
+    scene.world().view<Joint2D>().each([&](EntityId id, Joint2D& c) {
+        if (c.enabled && scene.isActiveInHierarchy(id)) ids.push_back(id);
+    });
+    std::sort(ids.begin(), ids.end(), byId);
+    for (const EntityId id : ids) {
+        Joint2D& c = *scene.get<Joint2D>(id);
+        const bool wantsOther = c.connected != ecs::Entity{};
+        const bool otherHere = wantsOther && scene.exists(c.connected) && scene.isActiveInHierarchy(c.connected);
+        const physics::BodyId a = bodyOf(id);
+        const physics::BodyId b = otherHere ? bodyOf(c.connected) : physics::BodyId{};
+        if (!a.valid() || (wantsOther && !b.valid())) {
+            if (m_warnedJoints.insert(id).second)
+                log::warn("Physics: '{}' has a Joint 2D, but {} no Rigidbody 2D or Collider 2D", scene.name(id),
+                          a.valid() ? "the object it's connected to has" : "it has");
+            continue;
+        }
+        const auto it = m_joints.find(id);
+        if (it != m_joints.end() && m_world->isValid(it->second.joint) && it->second.a == a && it->second.b == b &&
+            sameJoint(it->second.from, c)) {
+            c.joint = it->second.joint;
+            continue;
+        }
+        if (it != m_joints.end()) m_world->destroyJoint(it->second.joint);
+        // The anchors: in each body's own space (the object's scale applies), or a point in the world.
+        const auto toBody = [&](physics::BodyId body, vec2 world) {
+            const vec2 d = world - m_world->position(body);
+            const float an = -m_world->angle(body), cs = std::cos(an), sn = std::sin(an);
+            return vec2{d.x * cs - d.y * sn, d.x * sn + d.y * cs};
+        };
+        const vec3 wa3 = transformPoint(scene.worldMatrix(id), {c.anchor.x, c.anchor.y, 0.0f});
+        const vec2 worldA{wa3.x, wa3.y};
+        vec2 worldB = worldA + c.connectedAnchor; // to the world: an offset from where the anchor starts
+        if (b.valid()) {
+            const vec3 wb3 = transformPoint(scene.worldMatrix(c.connected), {c.connectedAnchor.x, c.connectedAnchor.y, 0.0f});
+            worldB = {wb3.x, wb3.y};
+        }
+        physics::JointDef def;
+        def.kind = c.kind;
+        def.a = a;
+        def.b = b;
+        def.anchorA = toBody(a, worldA);
+        def.anchorB = b.valid() ? toBody(b, worldB) : worldB;
+        const vec2 span = worldB - worldA;
+        def.length = c.autoLength ? std::max(0.01f, std::sqrt(span.x * span.x + span.y * span.y)) : c.length;
+        def.collideConnected = c.collideConnected;
+        def.limit = c.useLimits;
+        def.lowerAngle = radians(c.lowerAngle);
+        def.upperAngle = radians(c.upperAngle);
+        def.motor = c.useMotor;
+        def.motorSpeed = radians(c.motorSpeed);
+        def.maxMotorTorque = c.maxMotorTorque;
+        def.hertz = c.frequency;
+        def.dampingRatio = c.dampingRatio;
+        const physics::JointId joint = m_world->createJoint(def);
+        c.joint = joint;
+        m_joints[id] = {joint, c, a, b, def.length};
+        m_warnedJoints.erase(id);
+    }
+}
+
+void PhysicsSystem2D::breakJoints(Scene& scene) {
+    std::vector<EntityId> broken;
+    for (const auto& [id, j] : m_joints) {
+        const Joint2D* c = scene.exists(id) ? scene.get<Joint2D>(id) : nullptr; // its Break Force as it is now
+        if (c && c->breakForce > 0.0f && m_world->isValid(j.joint) && m_world->jointForce(j.joint) > c->breakForce)
+            broken.push_back(id);
+    }
+    std::sort(broken.begin(), broken.end(), [](EntityId a, EntityId b) { return a.bits() < b.bits(); });
+    for (const EntityId id : broken) {
+        m_world->destroyJoint(m_joints[id].joint);
+        m_joints.erase(id);
+        if (Joint2D* c = scene.exists(id) ? scene.get<Joint2D>(id) : nullptr) {
+            c->joint = {};
+            c->enabled = false; // broken: switched off, as the Inspector shows
+        }
+    }
 }
 
 void PhysicsSystem2D::stop(Scene& scene) {
@@ -333,8 +452,11 @@ void PhysicsSystem2D::stop(Scene& scene) {
     m_targets.clear();
     m_moving.clear();
     m_bodies.clear();
+    m_joints.clear();
+    m_warnedJoints.clear();
     if (!m_world) return;
     scene.world().view<RigidBody2D>().each([](RigidBody2D& rb) { rb.body = {}; });
+    scene.world().view<Joint2D>().each([](Joint2D& j) { j.joint = {}; });
     m_world.reset();
 }
 
@@ -358,7 +480,10 @@ void PhysicsSystem2D::step(Scene& scene, float dt, const std::function<void(floa
         applyTargets();
         --m_stepsLeft;
     };
-    m_world->step(dt, before, [this, &scene] { writePoses(scene); });
+    m_world->step(dt, before, [this, &scene] {
+        writePoses(scene);
+        breakJoints(scene); // pulled too hard this step (D-187)
+    });
     writePoses(scene); // also on frames too short for a step: the bodies stay in charge of their objects
     if (m_settings.interpolate) writeBlended(scene, m_world->stepFraction());
 }
@@ -440,6 +565,32 @@ std::optional<PhysicsSystem2D::RayHit> PhysicsSystem2D::raycast(vec2 from, vec2 
     const auto hit = m_world->raycast(from, to, filterFor(layers, triggers, ignore));
     if (!hit) return std::nullopt;
     return RayHit{entityOf(hit->body), hit->point, hit->normal, hit->fraction};
+}
+
+std::optional<PhysicsSystem2D::RayHit> PhysicsSystem2D::castCircle(vec2 from, vec2 to, float radius, u16 layers,
+                                                                   bool triggers, EntityId ignore) const {
+    if (!m_world) return std::nullopt;
+    const auto hit = m_world->castCircle(from, to, radius, filterFor(layers, triggers, ignore));
+    if (!hit) return std::nullopt;
+    return RayHit{entityOf(hit->body), hit->point, hit->normal, hit->fraction};
+}
+
+std::optional<PhysicsSystem2D::RayHit> PhysicsSystem2D::castBox(vec2 from, vec2 to, vec2 size, float angle, u16 layers,
+                                                                bool triggers, EntityId ignore) const {
+    if (!m_world) return std::nullopt;
+    const auto hit = m_world->castBox(from, to, size * 0.5f, angle, filterFor(layers, triggers, ignore));
+    if (!hit) return std::nullopt;
+    return RayHit{entityOf(hit->body), hit->point, hit->normal, hit->fraction};
+}
+
+std::vector<PhysicsSystem2D::Contact> PhysicsSystem2D::contacts(EntityId id) const {
+    std::vector<Contact> out;
+    if (!m_world) return out;
+    const auto it = m_bodies.find(id);
+    if (it == m_bodies.end()) return out;
+    for (const physics::BodyId body : it->second)
+        for (const physics::Contact& c : m_world->contacts(body)) out.push_back({entityOf(c.other), c.point, c.normal});
+    return out;
 }
 
 std::vector<EntityId> PhysicsSystem2D::entitiesNearestFirst(const std::vector<physics::BodyId>& bodies, vec2 center) const {

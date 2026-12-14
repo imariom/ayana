@@ -198,6 +198,14 @@ struct RaycastHit {
     float fraction = 0.0f;    // 0 at `from`, 1 at `to`
 };
 
+// One of an object's contacts (entity:contact, M3-G step 15).
+AYANA_STRUCT()
+struct Contact2D {
+    EntityId entity;     // the object touching it
+    math::vec3 point{};  // where, in world space
+    math::vec3 normal{}; // the way this object is pushed (away from the other)
+};
+
 // The reflected component type scripts may use by this name (not Transient, e.g. the Hierarchy), or null.
 const reflect::TypeInfo* scriptableComponent(std::string_view name);
 // A field tweens can animate (M3-G step 12): "position", "rotation" (degrees), "scale", each with ".x" / ".y" /
@@ -303,9 +311,54 @@ void entity_set_keep_on_load(Context& ctx, EntityId e, bool keep);
 
 // --- Entity: methods ---------------------------------------------------------------------------------------
 
-/// Pushes the Rigidbody 2D (an instant change of velocity scaled by its mass).
+/// Pushes the Rigidbody 2D (an instant change of velocity scaled by its mass). With a world point `at` off its
+/// center, it also turns it.
 AYANA_FUNCTION(Group = Entity, Method = apply_impulse)
-void entity_apply_impulse(Context& ctx, EntityId e, math::vec3 impulse);
+void entity_apply_impulse(Context& ctx, EntityId e, math::vec3 impulse, std::optional<math::vec3> at = std::nullopt);
+
+/// Pushes the Rigidbody 2D with a force over the next physics step: call it from on_fixed_update to keep pushing.
+/// With a world point `at` off its center, it also turns it.
+AYANA_FUNCTION(Group = Entity, Method = apply_force)
+void entity_apply_force(Context& ctx, EntityId e, math::vec3 force, std::optional<math::vec3> at = std::nullopt);
+
+/// Turns the Rigidbody 2D with a torque over the next physics step (counter-clockwise when positive).
+AYANA_FUNCTION(Group = Entity, Method = apply_torque)
+void entity_apply_torque(Context& ctx, EntityId e, float torque);
+
+/// Turns the Rigidbody 2D at once (an instant change of its turning speed, scaled by its inertia).
+AYANA_FUNCTION(Group = Entity, Method = apply_angular_impulse)
+void entity_apply_angular_impulse(Context& ctx, EntityId e, float impulse);
+
+/// How fast the Rigidbody 2D turns, degrees a second, counter-clockwise.
+AYANA_FUNCTION(Group = Entity, Property = angular_velocity)
+float entity_angular_velocity(Context& ctx, EntityId e);
+AYANA_FUNCTION(Group = Entity, Property = angular_velocity, Setter)
+void entity_set_angular_velocity(Context& ctx, EntityId e, float degrees);
+
+/// The Rigidbody 2D's mass, from its colliders' density and size.
+AYANA_FUNCTION(Group = Entity, Property = mass)
+float entity_mass(Context& ctx, EntityId e);
+
+/// How many things the object's collider touches now.
+AYANA_FUNCTION(Group = Entity, Method = contact_count)
+i32 entity_contact_count(Context& ctx, EntityId e);
+
+/// One of the things the object touches (1 to contact_count): the other object, the point, and the normal pushing
+/// this one away. In on_collision_enter, the other object's contact says where they met.
+AYANA_FUNCTION(Group = Entity, Method = contact)
+std::optional<Contact2D> entity_contact(Context& ctx, EntityId e, i32 index);
+
+/// The object's contact with `other`, if they touch.
+AYANA_FUNCTION(Group = Entity, Method = contact_with)
+std::optional<Contact2D> entity_contact_with(Context& ctx, EntityId e, EntityId other);
+
+/// A Joint 2D hinge's angle now, degrees from where it started (0 for other joints).
+AYANA_FUNCTION(Group = Entity, Method = joint_angle)
+float entity_joint_angle(Context& ctx, EntityId e);
+
+/// A Joint 2D's length now: the distance between its anchors (0 for a hinge).
+AYANA_FUNCTION(Group = Entity, Method = joint_length)
+float entity_joint_length(Context& ctx, EntityId e);
 
 /// Plays a sprite animation: frames first .. first + count - 1 at `fps` (default: the sprite's). It restarts
 /// only when the frames change, so calling it every frame is fine.
@@ -715,6 +768,19 @@ AYANA_FUNCTION(Group = physics, Name = overlap_box)
 std::vector<EntityId> physics_overlap_box(Context& ctx, math::vec3 center, math::vec2 size, float angle = 0,
                                           std::optional<EntityId> ignore = std::nullopt, i32 layers = -1,
                                           bool triggers = false);
+
+/// Moves a circle from `from` to `to` and returns the first collider it touches, or nothing: a fat raycast, for
+/// "would the player fit there". `ignore`, `layers` and `triggers` work as in raycast.
+AYANA_FUNCTION(Group = physics, Name = cast_circle)
+std::optional<RaycastHit> physics_cast_circle(Context& ctx, math::vec3 from, math::vec3 to, float radius,
+                                              std::optional<EntityId> ignore = std::nullopt, i32 layers = -1,
+                                              bool triggers = false);
+
+/// As cast_circle with a box (`size` wide and high, turned by `angle` degrees).
+AYANA_FUNCTION(Group = physics, Name = cast_box)
+std::optional<RaycastHit> physics_cast_box(Context& ctx, math::vec3 from, math::vec3 to, math::vec2 size, float angle = 0,
+                                           std::optional<EntityId> ignore = std::nullopt, i32 layers = -1,
+                                           bool triggers = false);
 
 /// The gravity of 2D physics in world units per second squared, (0, -20, 0) unless Project Settings says otherwise.
 AYANA_FUNCTION(Group = physics, Name = gravity)

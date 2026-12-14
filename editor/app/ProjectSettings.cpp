@@ -96,6 +96,9 @@ void EditorApp::drawProjectSettings() {
         ImGui::EndDisabled();
         if (edited && m_ctx.playing) m_physics.setGravity(p.gravity); // felt right away
         ImGui::TextColored(c.textMuted.vec4(), "World units per second squared. Scripts can change it during Play with physics.set_gravity.");
+        ImGui::Dummy({0.0f, 6.0f});
+        ui::text("Materials", fonts().semibold, m.fontUi + 0.5f, c.textPrimary.u32());
+        changed |= drawPhysicsMaterials();
     }
 
     ImGui::Dummy({0.0f, 6.0f});
@@ -265,6 +268,69 @@ bool EditorApp::drawInputSettings() {
         for (int n = 2; std::any_of(actions.begin(), actions.end(), [&](const auto& o) { return o.name == name; }); ++n)
             name = std::format("action{}", n);
         actions.push_back({name, "button", {}});
+        changed = true;
+    }
+    return changed;
+}
+
+// Physics materials (M3-G step 15, D-187): named friction, bounciness and density that a Collider 2D can pick.
+bool EditorApp::drawPhysicsMaterials() {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    std::vector<assets::PhysicsMaterialSetting>& mats = m_project->physicsMaterials;
+    bool changed = false;
+    ImGui::TextColored(c.textMuted.vec4(), "A Collider 2D that picks a material takes its values. Changes apply on the next Play.");
+    if (!mats.empty() && ImGui::BeginTable("##physMats", 5, ImGuiTableFlags_SizingStretchProp)) {
+        ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+        ImGui::TableSetupColumn("Friction", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+        ImGui::TableSetupColumn("Bounciness", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+        ImGui::TableSetupColumn("Density", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+        ImGui::TableSetupColumn("##remove", ImGuiTableColumnFlags_WidthFixed, m.inputHeight);
+        for (const char* h : {"Name", "Friction", "Bounciness", "Density", ""}) {
+            ImGui::TableNextColumn();
+            ImGui::TextColored(c.textSecondary.vec4(), "%s", h);
+        }
+        std::optional<usize> remove;
+        for (usize i = 0; i < mats.size(); ++i) {
+            assets::PhysicsMaterialSetting& mat = mats[i];
+            ImGui::PushID(static_cast<int>(i));
+            ImGui::TableNextColumn();
+            char name[64];
+            std::snprintf(name, sizeof(name), "%s", mat.name.c_str());
+            ImGui::SetNextItemWidth(-1.0f);
+            if (ImGui::InputTextWithHint("##name", "material name", name, sizeof(name))) mat.name = name;
+            if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+            const auto number = [&](const char* id, float& v, float hi) {
+                ImGui::TableNextColumn();
+                ImGui::SetNextItemWidth(-1.0f);
+                ui::dragFloat(id, &v, 0.01f, 0.0f, hi, "%.2f");
+                if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+            };
+            number("##friction", mat.friction, 10.0f);
+            number("##bounciness", mat.bounciness, 1.0f);
+            number("##density", mat.density, 1000.0f);
+            ImGui::TableNextColumn();
+            if (ui::iconButton("##remove", icons::kTrash, m.inputHeight, "Remove this material")) remove = i;
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+        if (remove) {
+            mats.erase(mats.begin() + static_cast<std::ptrdiff_t>(*remove));
+            changed = true;
+        }
+    }
+    std::string problem;
+    for (usize i = 0; i < mats.size() && problem.empty(); ++i) {
+        if (mats[i].name.empty()) problem = "Every material needs a name.";
+        for (usize k = 0; k < i && problem.empty(); ++k)
+            if (mats[k].name == mats[i].name) problem = std::format("'{}' is named twice; colliders use the first.", mats[i].name);
+    }
+    if (!problem.empty()) ImGui::TextColored(c.statusError.vec4(), "%s", problem.c_str());
+    if (ui::dashedButton("##addMaterial", icons::kPlus, "Add Material", m.inputHeight)) {
+        std::string name = "Material";
+        for (int n = 2; std::any_of(mats.begin(), mats.end(), [&](const auto& o) { return o.name == name; }); ++n)
+            name = std::format("Material {}", n);
+        mats.push_back({name, 0.6f, 0.0f, 1.0f});
         changed = true;
     }
     return changed;

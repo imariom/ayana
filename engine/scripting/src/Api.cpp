@@ -232,12 +232,98 @@ void entity_set_keep_on_load(Context& ctx, EntityId e, bool keep) {
 
 // --- Entity: methods ---------------------------------------------------------------------------------------
 
-void entity_apply_impulse(Context& ctx, EntityId e, math::vec3 impulse) {
-    if (!finite(ctx, "apply_impulse", impulse)) return;
+void entity_apply_impulse(Context& ctx, EntityId e, math::vec3 impulse, std::optional<math::vec3> at) {
+    if (!finite(ctx, "apply_impulse", impulse) || (at && !finite(ctx, "apply_impulse", *at))) return;
     if (!alive(ctx, e)) return;
     const physics::BodyId* body = bodyOf(ctx, e);
     if (!body) return ctx.fail(std::format("apply_impulse: '{}' has no Rigidbody 2D", ctx.scene->name(e)));
-    ctx.physics->world()->applyImpulse(*body, {impulse.x, impulse.y});
+    if (at) ctx.physics->world()->applyImpulseAt(*body, {impulse.x, impulse.y}, {at->x, at->y});
+    else ctx.physics->world()->applyImpulse(*body, {impulse.x, impulse.y});
+}
+
+namespace {
+// The object's dynamic body for a physics call, or null with an error naming `what`.
+const physics::BodyId* bodyFor(Context& ctx, EntityId e, const char* what) {
+    if (!alive(ctx, e)) return nullptr;
+    const physics::BodyId* body = bodyOf(ctx, e);
+    if (!body) ctx.fail(std::format("{}: '{}' has no Rigidbody 2D (or Play mode is off)", what, ctx.scene->name(e)));
+    return body;
+}
+} // namespace
+
+void entity_apply_force(Context& ctx, EntityId e, math::vec3 force, std::optional<math::vec3> at) {
+    if (!finite(ctx, "apply_force", force) || (at && !finite(ctx, "apply_force", *at))) return;
+    if (const physics::BodyId* body = bodyFor(ctx, e, "apply_force"))
+        ctx.physics->world()->applyForce(*body, {force.x, force.y},
+                                         at ? std::optional<math::vec2>(math::vec2{at->x, at->y}) : std::nullopt);
+}
+
+void entity_apply_torque(Context& ctx, EntityId e, float torque) {
+    if (!finite(ctx, "apply_torque", {torque})) return;
+    if (const physics::BodyId* body = bodyFor(ctx, e, "apply_torque")) ctx.physics->world()->applyTorque(*body, torque);
+}
+
+void entity_apply_angular_impulse(Context& ctx, EntityId e, float impulse) {
+    if (!finite(ctx, "apply_angular_impulse", {impulse})) return;
+    if (const physics::BodyId* body = bodyFor(ctx, e, "apply_angular_impulse"))
+        ctx.physics->world()->applyAngularImpulse(*body, impulse);
+}
+
+float entity_angular_velocity(Context& ctx, EntityId e) {
+    if (!alive(ctx, e)) return 0.0f;
+    const physics::BodyId* body = bodyOf(ctx, e);
+    return body ? math::degrees(ctx.physics->world()->angularVelocity(*body)) : 0.0f;
+}
+
+void entity_set_angular_velocity(Context& ctx, EntityId e, float degrees) {
+    if (!finite(ctx, "angular_velocity", {degrees})) return;
+    if (const physics::BodyId* body = bodyFor(ctx, e, "angular_velocity"))
+        ctx.physics->world()->setAngularVelocity(*body, math::radians(degrees));
+}
+
+float entity_mass(Context& ctx, EntityId e) {
+    if (!alive(ctx, e)) return 0.0f;
+    const physics::BodyId* body = bodyOf(ctx, e);
+    return body ? ctx.physics->world()->mass(*body) : 0.0f;
+}
+
+namespace {
+std::vector<scene::PhysicsSystem2D::Contact> contactsOf(Context& ctx, EntityId e) {
+    if (!alive(ctx, e) || !ctx.physics || !ctx.physics->running()) return {};
+    std::vector<scene::PhysicsSystem2D::Contact> list = ctx.physics->contacts(e);
+    // A fixed order (by the other object): Box2D's isn't one a script should depend on.
+    std::stable_sort(list.begin(), list.end(), [](const auto& a, const auto& b) { return a.entity.bits() < b.entity.bits(); });
+    return list;
+}
+Contact2D toContact(const scene::PhysicsSystem2D::Contact& c) {
+    return {c.entity, {c.point.x, c.point.y, 0.0f}, {c.normal.x, c.normal.y, 0.0f}};
+}
+} // namespace
+
+i32 entity_contact_count(Context& ctx, EntityId e) { return static_cast<i32>(contactsOf(ctx, e).size()); }
+
+std::optional<Contact2D> entity_contact(Context& ctx, EntityId e, i32 index) {
+    const auto list = contactsOf(ctx, e);
+    if (index < 1 || static_cast<usize>(index) > list.size()) return std::nullopt;
+    return toContact(list[static_cast<usize>(index - 1)]);
+}
+
+std::optional<Contact2D> entity_contact_with(Context& ctx, EntityId e, EntityId other) {
+    for (const auto& c : contactsOf(ctx, e))
+        if (c.entity == other) return toContact(c);
+    return std::nullopt;
+}
+
+float entity_joint_angle(Context& ctx, EntityId e) {
+    if (!alive(ctx, e) || !ctx.physics || !ctx.physics->world()) return 0.0f;
+    const scene::Joint2D* j = ctx.scene->get<scene::Joint2D>(e);
+    return j ? math::degrees(ctx.physics->world()->hingeAngle(j->joint)) : 0.0f;
+}
+
+float entity_joint_length(Context& ctx, EntityId e) {
+    if (!alive(ctx, e) || !ctx.physics || !ctx.physics->world()) return 0.0f;
+    const scene::Joint2D* j = ctx.scene->get<scene::Joint2D>(e);
+    return j ? ctx.physics->world()->jointLength(j->joint) : 0.0f;
 }
 
 void entity_play(Context& ctx, EntityId e, i32 first, i32 count, std::optional<float> fps) {
@@ -968,6 +1054,31 @@ std::optional<RaycastHit> physics_raycast(Context& ctx, math::vec3 from, math::v
     if (!hit) return std::nullopt;
     return RaycastHit{hit->entity, {hit->point.x, hit->point.y, 0.0f}, {hit->normal.x, hit->normal.y, 0.0f},
                       hit->fraction};
+}
+
+std::optional<RaycastHit> physics_cast_circle(Context& ctx, math::vec3 from, math::vec3 to, float radius,
+                                              std::optional<EntityId> ignore, i32 layers, bool triggers) {
+    if (!finite(ctx, "physics.cast_circle", from) || !finite(ctx, "physics.cast_circle", to) ||
+        !finite(ctx, "physics.cast_circle", {radius}))
+        return std::nullopt;
+    if (radius <= 0.0f) return ctx.fail("physics.cast_circle: the radius must be more than 0"), std::nullopt;
+    if (!ctx.physics || !ctx.physics->running()) return std::nullopt;
+    const auto hit = ctx.physics->castCircle({from.x, from.y}, {to.x, to.y}, radius, layerMask(layers), triggers, ignored(ignore));
+    if (!hit) return std::nullopt;
+    return RaycastHit{hit->entity, {hit->point.x, hit->point.y, 0.0f}, {hit->normal.x, hit->normal.y, 0.0f}, hit->fraction};
+}
+
+std::optional<RaycastHit> physics_cast_box(Context& ctx, math::vec3 from, math::vec3 to, math::vec2 size, float angle,
+                                           std::optional<EntityId> ignore, i32 layers, bool triggers) {
+    if (!finite(ctx, "physics.cast_box", from) || !finite(ctx, "physics.cast_box", to) ||
+        !finite(ctx, "physics.cast_box", {size.x, size.y, angle}))
+        return std::nullopt;
+    if (size.x <= 0.0f || size.y <= 0.0f) return ctx.fail("physics.cast_box: the size must be more than 0"), std::nullopt;
+    if (!ctx.physics || !ctx.physics->running()) return std::nullopt;
+    const auto hit = ctx.physics->castBox({from.x, from.y}, {to.x, to.y}, size, math::radians(angle), layerMask(layers),
+                                          triggers, ignored(ignore));
+    if (!hit) return std::nullopt;
+    return RaycastHit{hit->entity, {hit->point.x, hit->point.y, 0.0f}, {hit->normal.x, hit->normal.y, 0.0f}, hit->fraction};
 }
 
 std::vector<EntityId> physics_overlap_circle(Context& ctx, math::vec3 center, float radius,
