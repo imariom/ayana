@@ -156,6 +156,7 @@ bool BehaviourRuntime::bind(std::string& error) {
     m_fn.beginUpdate = reinterpret_cast<decltype(m_fn.beginUpdate)>(m_resolve("BeginUpdate", "ayana_begin_update", optional));
     m_fn.call = reinterpret_cast<decltype(m_fn.call)>(m_resolve("CallMethod", "ayana_call", optional));
     m_fn.invoke = reinterpret_cast<decltype(m_fn.invoke)>(m_resolve("InvokeCallback", "ayana_invoke", optional));
+    m_fn.sceneLoaded = reinterpret_cast<decltype(m_fn.sceneLoaded)>(m_resolve("SceneLoaded", "ayana_scene_loaded", optional));
     m_fn.physicsEvent = reinterpret_cast<decltype(m_fn.physicsEvent)>(get("PhysicsEvent", "ayana_physics_event"));
     m_fn.destroy = reinterpret_cast<decltype(m_fn.destroy)>(get("Destroy", "ayana_destroy"));
     m_fn.destroyAll = reinterpret_cast<decltype(m_fn.destroyAll)>(get("DestroyAll", "ayana_destroy_all"));
@@ -317,6 +318,10 @@ ScriptSystem::Backend::CallbackResult BehaviourRuntime::invokeCallback(u64 handl
     const int r = m_fn.invoke(handle, id, static_cast<int>(v.kind), v.number, v.vector.x, v.vector.y, v.vector.z,
                               v.entity.bits(), v.text.c_str(), static_cast<int>(v.text.size()), last ? 1 : 0);
     return r == 1 ? CallbackResult::Ran : r == 2 ? CallbackResult::Skipped : CallbackResult::Unknown;
+}
+
+void BehaviourRuntime::sceneLoaded(u64 handle, std::string_view path) {
+    if (m_fn.sceneLoaded) m_fn.sceneLoaded(handle, path.data(), static_cast<int>(path.size()));
 }
 
 void BehaviourRuntime::beginUpdate() {

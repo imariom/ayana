@@ -215,6 +215,16 @@ AYANA_MODULE_EXPORT void ayana_physics_event(uint64_t handle, uint64_t other, in
     });
 }
 
+// After scene.load / load_additive (M3-G step 6, D-178): onSceneLoaded on a started script that is on.
+AYANA_MODULE_EXPORT void ayana_scene_loaded(uint64_t handle, const char* path, int length) {
+    const int found = indexOf(handle);
+    if (found < 0) return;
+    const size_t i = static_cast<size_t>(found);
+    if (!instances()[i].enabled || !instances()[i].started || instances()[i].failed) return;
+    const std::string text(path ? path : "", path && length > 0 ? static_cast<size_t>(length) : 0);
+    runAt(i, [&](Behaviour& b) { b.onSceneLoaded(text); });
+}
+
 AYANA_MODULE_EXPORT void ayana_destroy(uint64_t handle) {
     int i = indexOf(handle);
     if (i < 0) return;

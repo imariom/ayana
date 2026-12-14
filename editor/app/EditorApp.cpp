@@ -1231,6 +1231,16 @@ void EditorApp::play(bool runScripts) {
         m_scripts.init(m_scene, &m_physics, &m_input, scriptLoader(), m_audio.initialized() ? &m_audio : nullptr);
         m_scripts.setRestartHandler([this] { m_restartRequested = true; });
         m_scripts.setQuitHandler([this] { m_quitRequested = true; });
+        // scene.load (M3-G step 6, D-178): only the Play copy changes; Stop brings back the scene being edited.
+        m_scripts.setSceneLoader(
+            [this](const std::string& path, std::string& error) -> std::optional<scene::Scene> {
+                if (!m_assets.isOpen()) {
+                    error = "no project is open";
+                    return std::nullopt;
+                }
+                return scene::loadSceneFile(m_assets.absolutePath(path), &error, &m_assets, nullptr, &m_prefabs);
+            },
+            sceneAssetPath());
 #if AYANA_HAS_DOTNET
         if (m_csharp && m_csharp->loaded()) {
             std::string error;

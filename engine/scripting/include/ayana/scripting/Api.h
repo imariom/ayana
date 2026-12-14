@@ -80,6 +80,14 @@ public:
     virtual i64 subscribe(u64 script, std::string_view name, i64 token) = 0;
     virtual bool unsubscribe(i64 handler) = 0;
     virtual i32 emit(std::string_view name, const CallbackValue& value) = 0;
+    // Scenes (M3-G step 6, D-178). The scene file is read now (false: ctx.fail says why); the switch happens
+    // after the current update.
+    virtual bool loadScene(std::string_view path, bool additive) = 0;
+    virtual bool unloadScene(std::string_view path) = 0; // false: no such scene is loaded
+    virtual std::string currentScene() = 0;
+    virtual bool sceneLoaded(std::string_view path) = 0;
+    virtual void setKeepOnLoad(EntityId e, bool keep) = 0; // on the object's root, with everything under it
+    virtual bool keepsOnLoad(EntityId e) = 0;
 };
 
 // What the API functions act on. ScriptSystem owns one per VM.
@@ -190,6 +198,13 @@ void entity_set_flip_x(Context& ctx, EntityId e, bool flip);
 AYANA_FUNCTION(Group = Entity, Property = parent)
 std::optional<EntityId> entity_parent(Context& ctx, EntityId e);
 
+/// Whether the object survives `scene.load` (a player, music, a score keeper). It applies to the object's root
+/// object, with everything under it.
+AYANA_FUNCTION(Group = Entity, Property = keep_on_load)
+bool entity_keep_on_load(Context& ctx, EntityId e);
+AYANA_FUNCTION(Group = Entity, Property = keep_on_load, Setter)
+void entity_set_keep_on_load(Context& ctx, EntityId e, bool keep);
+
 // --- Entity: methods ---------------------------------------------------------------------------------------
 
 /// Pushes the Rigidbody 2D (an instant change of velocity scaled by its mass).
@@ -279,6 +294,31 @@ std::vector<EntityId> scene_find_all(Context& ctx, std::string_view tag);
 /// template is. Its scripts start right away.
 AYANA_FUNCTION(Group = scene, Name = spawn)
 std::optional<EntityId> scene_spawn(Context& ctx, EntityId templ, std::optional<math::vec3> at = std::nullopt);
+
+/// Loads another scene (an asset path such as "Scenes/Level2.scene") in place of this one, after the current
+/// update: its objects are destroyed (their scripts' `on_destroy` runs) except the ones marked `keep_on_load`, the
+/// new scene's scripts start, then every script's `on_scene_loaded` runs. An error now if the file can't be read.
+/// `game.state`, the time scale and the kept objects' timers carry on. The last load of a frame wins.
+AYANA_FUNCTION(Group = scene, Name = load)
+void scene_load(Context& ctx, std::string_view path);
+
+/// Adds a scene's objects to this one, after the current update, then calls every script's `on_scene_loaded`. An
+/// error now if the file can't be read. `scene.unload` removes them again; the next `scene.load` removes them too.
+AYANA_FUNCTION(Group = scene, Name = load_additive)
+void scene_load_additive(Context& ctx, std::string_view path);
+
+/// Removes the objects a `scene.load_additive` of this path added, after the current update. False if that scene
+/// isn't loaded. An error for the main scene: replace it with `scene.load`.
+AYANA_FUNCTION(Group = scene, Name = unload)
+bool scene_unload(Context& ctx, std::string_view path);
+
+/// The main scene's asset path: the one the game started with, or the last `scene.load` (once it has happened).
+AYANA_FUNCTION(Group = scene, Name = current)
+std::string scene_current(Context& ctx);
+
+/// True if this scene is the main one or was added with `scene.load_additive` (and not unloaded).
+AYANA_FUNCTION(Group = scene, Name = is_loaded)
+bool scene_is_loaded(Context& ctx, std::string_view path);
 
 // --- input -------------------------------------------------------------------------------------------------
 

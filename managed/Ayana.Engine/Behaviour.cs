@@ -69,6 +69,10 @@ public abstract class Behaviour
     /// <summary>Two solid colliders stopped touching.</summary>
     public virtual void OnCollisionExit(Entity other) { }
 
+    /// <summary>A scene was loaded (Scene.Load or Scene.LoadAdditive), after its scripts started: `path` is its
+    /// asset path.</summary>
+    public virtual void OnSceneLoaded(string path) { }
+
     /// <summary>The object's name (a shortcut for Entity.Name).</summary>
     public string Name { get => Entity.Name; set => Entity.Name = value; }
 

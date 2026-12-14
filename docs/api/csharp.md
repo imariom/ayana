@@ -39,6 +39,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `void OnTriggerExit(Entity other)` | A trigger collider stopped overlapping. |
 | `void OnCollisionEnter(Entity other)` | Two solid colliders started touching. |
 | `void OnCollisionExit(Entity other)` | Two solid colliders stopped touching. |
+| `void OnSceneLoaded(string path)` | A scene was loaded (Scene.Load or Scene.LoadAdditive), after its scripts started: `path` is its asset path. |
 | `string Name` | The object's name (a shortcut for Entity.Name). |
 | `Vector3 Position` | The object's position in world space (a shortcut for Entity.Position). |
 
@@ -61,6 +62,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `Active` | `bool` | get, set | Whether the object is active (inactive objects aren't drawn and don't collide). |
 | `FlipX` | `bool` | get, set | Whether the Sprite Renderer is mirrored horizontally. |
 | `Id` | `long` | get | A number that identifies the object while the game runs. |
+| `KeepOnLoad` | `bool` | get, set | Whether the object survives `scene.load` (a player, music, a score keeper). It applies to the object's root object, with everything under it. |
 | `LocalPosition` | `Vector3` | get, set | The position relative to the parent. |
 | `Name` | `string` | get, set | The object's name, as shown in the Hierarchy. |
 | `Parent` | `Entity?` | get | The parent object, or nothing at the top of the Hierarchy. |
@@ -174,10 +176,15 @@ Each component is a property of the same name, `null` when the object has none:
 
 | Method | Returns | Description |
 |---|---|---|
+| `Current()` | `string` | The main scene's asset path: the one the game started with, or the last `scene.load` (once it has happened). |
 | `Find(string name)` | `Entity?` | The first object with this name, or nothing. |
 | `FindAll(string tag)` | `Entity[]` | Every active object with this tag, in Hierarchy order. |
 | `FindTag(string tag)` | `Entity?` | The first object with this tag, or nothing. |
+| `IsLoaded(string path)` | `bool` | True if this scene is the main one or was added with `scene.load_additive` (and not unloaded). |
+| `Load(string path)` | `void` | Loads another scene (an asset path such as "Scenes/Level2.scene") in place of this one, after the current update: its objects are destroyed (their scripts' `on_destroy` runs) except the ones marked `keep_on_load`, the new scene's scripts start, then every script's `on_scene_loaded` runs. An error now if the file can't be read. `game.state`, the time scale and the kept objects' timers carry on. The last load of a frame wins. |
+| `LoadAdditive(string path)` | `void` | Adds a scene's objects to this one, after the current update, then calls every script's `on_scene_loaded`. An error now if the file can't be read. `scene.unload` removes them again; the next `scene.load` removes them too. |
 | `Spawn(Entity templ, Vector3? at = null)` | `Entity?` | A copy of `template` (with its children and scripts, active), at `at` in world space or where the template is. Its scripts start right away. |
+| `Unload(string path)` | `bool` | Removes the objects a `scene.load_additive` of this path added, after the current update. False if that scene isn't loaded. An error for the main scene: replace it with `scene.load`. |
 
 ## UI
 

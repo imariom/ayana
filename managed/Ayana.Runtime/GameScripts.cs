@@ -316,6 +316,15 @@ public static unsafe class GameScripts
         }
     }
 
+    /// <summary>After a scene load (M3-G step 6, D-178): OnSceneLoaded on a started script that is on.</summary>
+    [UnmanagedCallersOnly(EntryPoint = "ayana_scene_loaded")]
+    public static void SceneLoaded(ulong handle, byte* path, int length)
+    {
+        if (!s_instances.TryGetValue(handle, out Instance? inst) || !inst.Enabled || !inst.Started || inst.Failed) return;
+        string p = path == null || length <= 0 ? "" : System.Text.Encoding.UTF8.GetString(path, length);
+        Invoke(inst, static (s, p) => s.OnSceneLoaded(p), p);
+    }
+
     static readonly Dictionary<(Type, string), MethodInfo?> s_methods = new();
 
     /// <summary>Calls a public method by name with the element that sent it (game UI events, D-108): one with no

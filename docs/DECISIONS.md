@@ -3588,3 +3588,31 @@ D-170's token protocol, as built:
 * One new Internal function, `timer_frames`: a timer counted in updates rather than game time (frames still count
   while paused).
 
+## D-178 Scenes load after the frame, in the same script system (2026-12-14, M3-G step 6)
+
+* **`scene.load(path)` reads the file when the script asks** (through a loader the host gives
+  `ScriptSystem::setSceneLoader`), so a missing or broken scene is an error at the call, in every language. The
+  switch itself happens in `processRequests`, after the frame, like `game.restart()` (D-175): quit wins over
+  restart, restart over scene requests (a restart goes back to the game's first scene). The last `scene.load` of
+  a frame wins and drops requests queued before it.
+* **The same ScriptSystem goes on.** Not-kept root objects go through the ordinary destroy path, so `on_destroy`
+  runs and their timers, handlers and waiting code drop with them; the new scene's objects are copied in with
+  `Scene::instantiate` (new Guids, script entry ids kept) and get physics bodies and audio sources like a spawn;
+  `syncScripts` creates, enables and starts their scripts in Hierarchy order; then `on_scene_loaded(path)` runs on
+  every started script that is on. Lua globals, `game.state`, game time, the time scale and pause, the frame
+  count and Console timers carry on, which a fresh ScriptSystem would lose.
+* **`keep_on_load` belongs to the root object**: setting it on a child marks its root, and the whole hierarchy
+  stays. Unity only accepts roots; marking the root for the script is kinder than an error.
+* **Additive scenes** are remembered by their root objects (root -> path, in the script system, not in the scene
+  file). A copy spawned from such a root joins that scene. `scene.unload` of the main scene is an error;
+  `scene.load` removes every added scene. `scene.is_loaded` counts a scene asked for this frame, so
+  `load_additive` followed by `is_loaded` agrees with itself.
+* **`on_scene_loaded`** is a new optional C protocol export, `ayana_scene_loaded(script, path, length)`; C#
+  `Behaviour.OnSceneLoaded(string)`, C++ `Behaviour::onSceneLoaded(std::string_view)`. Modules built before it
+  simply don't get the call.
+* **Hosts** give the loader and a scene-changed handler: headless and the player recompute the game camera's view
+  (the player also its 2D/3D choice); the editor loads into the Play copy, so Stop restores the edited scene as
+  before.
+* **`load_async` is deferred.** Scene files are text read in milliseconds for 2D games, and the asset database
+  and prefab library aren't safe to use from another thread. It comes back with a loading-screen example when a
+  game needs it.

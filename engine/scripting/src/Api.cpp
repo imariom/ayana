@@ -192,6 +192,11 @@ std::optional<EntityId> entity_parent(Context& ctx, EntityId e) {
     return alive(ctx, e) ? some(ctx.scene->parent(e)) : std::nullopt;
 }
 
+bool entity_keep_on_load(Context& ctx, EntityId e) { return alive(ctx, e) && ctx.host && ctx.host->keepsOnLoad(e); }
+void entity_set_keep_on_load(Context& ctx, EntityId e, bool keep) {
+    if (alive(ctx, e) && ctx.host) ctx.host->setKeepOnLoad(e, keep);
+}
+
 // --- Entity: methods ---------------------------------------------------------------------------------------
 
 void entity_apply_impulse(Context& ctx, EntityId e, math::vec3 impulse) {
@@ -430,6 +435,21 @@ std::optional<EntityId> scene_spawn(Context& ctx, EntityId templ, std::optional<
     if (!alive(ctx, templ) || !ctx.host) return std::nullopt;
     return some(ctx.host->spawn(templ, at));
 }
+
+// Scenes (M3-G step 6, D-178): ScriptSystem reads the file now and switches after the update.
+void scene_load(Context& ctx, std::string_view path) {
+    if (ctx.host) ctx.host->loadScene(path, false);
+    else ctx.fail("scene.load: no game is running");
+}
+
+void scene_load_additive(Context& ctx, std::string_view path) {
+    if (ctx.host) ctx.host->loadScene(path, true);
+    else ctx.fail("scene.load_additive: no game is running");
+}
+
+bool scene_unload(Context& ctx, std::string_view path) { return ctx.host && ctx.host->unloadScene(path); }
+std::string scene_current(Context& ctx) { return ctx.host ? ctx.host->currentScene() : std::string(); }
+bool scene_is_loaded(Context& ctx, std::string_view path) { return ctx.host && ctx.host->sceneLoaded(path); }
 
 // --- input -------------------------------------------------------------------------------------------------
 

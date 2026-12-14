@@ -108,6 +108,9 @@ function on_trigger_exit(self, other) end
 function on_collision_enter(self, other) -- two solid colliders started touching
 end
 function on_collision_exit(self, other) end
+
+function on_scene_loaded(self, path)     -- after scene.load / load_additive, once the new scene's scripts started
+end
 ```
 
 **A frame, in order** (D-094): scripts are matched to the scene (new ones created, switched ones enabled or
@@ -418,7 +421,8 @@ end
   **Continuous** on a Rigidbody 2D keeps small fast objects (arrows, bullets) from passing through moving ones.
 * `game.view_size()`: the game camera's visible area in world units (vector width, height); use it to pin
   HUD objects to the screen edges. `game.state`: a table every script shares (score, flags).
-  `game.restart()`: reloads the scene as it was when Play started (the player: the start scene).
+  `game.restart()`: restarts the whole game: the scene as it was when Play started (the player: the start
+  scene), whatever `scene.load` did since. To replay a level, use `scene.load(scene.current())`.
   `game.quit()`: ends the game after this frame (the player exits; in the editor, Play stops).
 * **Game time, pause and slow motion (M3-G, D-175).** `game.set_time_scale(s)` makes game time run at `s` (1
   normal, 0.3 slow motion, 0 stopped) and `game.pause()` / `game.resume()` stop and restart it; both apply from the
@@ -526,6 +530,41 @@ function on_trigger_enter(self, other)
     end)
 end
 ```
+
+### Loading scenes (M3-G, D-178)
+
+Levels, menus and HUDs are scenes. A script switches between them with the `scene` library: Lua `scene.load(path)`,
+C# `Scene.Load(path)`, C++ `scene::load(path)`; paths are asset paths such as `"Scenes/Level2.scene"`.
+
+* **`scene.load(path)`** reads the file at once (a missing or broken scene is an error right there) and switches
+  after the current update: the scene's objects are destroyed, so their scripts' `on_destroy` runs and their timers,
+  handlers and waiting code go with them; the new scene's objects are made and their scripts start (`on_enable`,
+  then `on_start`, in Hierarchy order); then **`on_scene_loaded(path)`** runs on every script. If a frame asks for
+  several loads, the last one wins.
+* **What carries on:** objects marked **`keep_on_load`** (Lua `self.keep_on_load = true`, C# `Entity.KeepOnLoad`,
+  C++ `entity.set_keep_on_load(true)`), with everything under their root object, and their scripts' state,
+  timers and handlers; Lua's `game.state`; game time, the time scale and pause; the frame count.
+* **`scene.load_additive(path)`** adds a scene's objects (a HUD, a room) to the current one, then calls
+  `on_scene_loaded`; **`scene.unload(path)`** removes them again (false if it isn't loaded; an error for the main
+  scene). Copies spawned from an added scene's top-level objects go with it. A `scene.load` removes added scenes
+  too.
+* **`scene.current()`** is the main scene's path; **`scene.is_loaded(path)`** says whether a scene is the main one
+  or added (asked for this frame counts).
+* **`game.restart()`** in the same frame wins over a load: it restarts the whole game from its first scene.
+* **In the editor**, loads happen in the Play copy: Stop brings back the scene you were editing.
+
+```lua
+-- On a door object: the next level when the player walks in. The player is kept, with its score.
+function on_trigger_enter(self, other)
+    if other.tag == "Player" then
+        other.keep_on_load = true
+        scene.load("Scenes/Level2.scene")
+    end
+end
+```
+
+Loading in the background (`load_async`) isn't there yet: scene files are read in one go, which is quick for 2D
+scenes.
 
 ## When something goes wrong (D-092, D-098)
 
@@ -683,7 +722,7 @@ public class Spinner : Behaviour
 
 * **Callbacks:** the same lifecycle as Lua's: `OnEnable`, `OnStart`, `OnUpdate(float dt)`,
   `OnFixedUpdate(float step)`, `OnLateUpdate(float dt)`, `OnDisable`, `OnDestroy`, plus `OnTriggerEnter` /
-  `OnTriggerExit` and `OnCollisionEnter` / `OnCollisionExit`. They run in the same
+  `OnTriggerExit`, `OnCollisionEnter` / `OnCollisionExit` and `OnSceneLoaded(string path)`. They run in the same
   [order](#scripts-on-objects) as every script's.
 * **The full API reference** is [api/csharp.md](api/csharp.md), generated from the manifest (every class,
   property and method with its doc comment). In an IDE the same comments show on hover, from

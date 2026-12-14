@@ -23,6 +23,7 @@
 #include <initializer_list>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -149,6 +150,120 @@ struct ScriptSystem::Impl final : api::Host {
     void stopSound(EntityId e) override { stopSource(e); }
     void restart() override { restartRequested = true; }
     void quit() override { quitRequested = true; }
+
+    // --- Scenes (M3-G step 6, D-178) ------------------------------------------------------
+    SceneLoader sceneLoader;
+    std::string mainScene;                         // scene.current()
+    std::function<void()> sceneChangedHandler;
+    struct SceneRequest {
+        enum class Kind : u8 { Load, Additive, Unload } kind;
+        std::string path;
+        scene::Scene scene; // Load / Additive: read when the script asked
+    };
+    std::vector<SceneRequest> sceneRequests;       // done after the update, in order
+    std::unordered_map<u64, std::string> addedBy;  // a root object scene.load_additive made -> its scene
+    std::unordered_set<u64> keptRoots;             // keep_on_load
+
+    EntityId rootOf(EntityId e) const {
+        while (scene->parent(e) != kNoEntity) e = scene->parent(e);
+        return e;
+    }
+    bool loadScene(std::string_view path, bool additive) override {
+        const char* what = additive ? "scene.load_additive" : "scene.load";
+        if (!sceneLoader) {
+            ctx.fail(std::format("{}: scenes can't be loaded here", what));
+            return false;
+        }
+        std::string error;
+        std::optional<scene::Scene> loaded = sceneLoader(std::string(path), error);
+        if (!loaded) {
+            ctx.fail(std::format("{}: can't open '{}': {}", what, path, error.empty() ? "no such scene" : error));
+            return false;
+        }
+        if (!additive) sceneRequests.clear(); // the last load of a frame wins
+        sceneRequests.push_back({additive ? SceneRequest::Kind::Additive : SceneRequest::Kind::Load, std::string(path),
+                                 std::move(*loaded)});
+        return true;
+    }
+    bool unloadScene(std::string_view path) override {
+        if (path == mainScene) {
+            ctx.fail(std::format("scene.unload: '{}' is the main scene; replace it with scene.load", path));
+            return false;
+        }
+        if (!sceneLoaded(path)) return false;
+        sceneRequests.push_back({SceneRequest::Kind::Unload, std::string(path), scene::Scene()});
+        return true;
+    }
+    std::string currentScene() override { return mainScene; }
+    bool sceneLoaded(std::string_view path) override {
+        if (path == mainScene) return true;
+        for (const auto& [root, from] : addedBy)
+            if (from == path && scene->exists(EntityId::fromBits(root))) return true;
+        bool queued = false; // added this frame, not yet there
+        for (const SceneRequest& r : sceneRequests)
+            if (r.path == path) queued = r.kind != SceneRequest::Kind::Unload;
+        return queued;
+    }
+    void setKeepOnLoad(EntityId e, bool keep) override {
+        const u64 root = rootOf(e).bits();
+        if (keep) keptRoots.insert(root);
+        else keptRoots.erase(root);
+    }
+    bool keepsOnLoad(EntityId e) override { return keptRoots.contains(rootOf(e).bits()); }
+
+    // The scene requests of the frame. Requests the new scripts make wait for the next frame.
+    void applySceneRequests() {
+        std::vector<SceneRequest> requests;
+        requests.swap(sceneRequests);
+        for (SceneRequest& r : requests) {
+            if (r.kind == SceneRequest::Kind::Unload) {
+                for (const auto& [root, from] : addedBy)
+                    if (from == r.path) destroy(EntityId::fromBits(root));
+                flushDestroyed();
+                std::erase_if(addedBy, [&r](const auto& entry) { return entry.second == r.path; });
+                if (sceneChangedHandler) sceneChangedHandler();
+                continue;
+            }
+            if (r.kind == SceneRequest::Kind::Load) {
+                for (const EntityId root : std::vector<EntityId>(scene->roots()))
+                    if (!keptRoots.contains(root.bits())) destroy(root);
+                flushDestroyed();
+                addedBy.clear();
+                mainScene = r.path;
+                scene->setName(r.scene.name());
+            }
+            std::erase_if(keptRoots, [this](u64 bits) { return !scene->exists(EntityId::fromBits(bits)); });
+            const std::vector<EntityId> before = scene->roots();
+            const std::unordered_set<u64> old = [&before] {
+                std::unordered_set<u64> out;
+                for (const EntityId e : before) out.insert(e.bits());
+                return out;
+            }();
+            if (!r.scene.roots().empty()) scene->instantiate(r.scene, kNoEntity);
+            std::vector<EntityId> created;
+            for (const EntityId root : scene->roots()) {
+                if (old.contains(root.bits())) continue;
+                if (r.kind == SceneRequest::Kind::Additive) addedBy[root.bits()] = r.path;
+                const std::vector<EntityId> ids = subtreeIds(root);
+                created.insert(created.end(), ids.begin(), ids.end());
+            }
+            if (physics)
+                for (const EntityId id : created) physics->addEntity(*scene, id);
+            startSources(created);
+            syncScripts(); // the new scene's scripts: made, enabled, then started, in Hierarchy order
+            flushDestroyed();
+            if (sceneChangedHandler) sceneChangedHandler();
+            for (Instance* inst : existing()) {
+                if (!usable(inst) || !inst->on || !scene->exists(inst->entity)) continue;
+                if (!inst->isLua()) inst->backend->sceneLoaded(inst->handle, r.path);
+                else if (inst->started)
+                    call(*inst, "on_scene_loaded", 1, [&r](lua_State* T) {
+                        lua_pushlstring(T, r.path.data(), r.path.size());
+                    });
+            }
+            flushDestroyed();
+        }
+    }
 
     // --- Loading and calling -------------------------------------------------------
 
@@ -1022,6 +1137,8 @@ struct ScriptSystem::Impl final : api::Host {
         const EntityId root = scene->instantiate(scene->subtree(templ), parent);
         scene->info(root).name = scene->uniqueName(name, parent);
         scene->info(root).active = true; // templates are often kept inactive
+        if (parent == kNoEntity) // a copy of an added scene's object goes when that scene is unloaded
+            if (const auto it = addedBy.find(templ.bits()); it != addedBy.end()) addedBy[root.bits()] = it->second;
         if (position) {
             const math::mat4 pw = parent != kNoEntity ? scene->worldMatrix(parent) : math::mat4::identity();
             scene->transform(root).position = math::transformPoint(math::inverse(pw), *position);
@@ -2013,6 +2130,18 @@ void ScriptSystem::setQuitHandler(std::function<void()> handler) {
     if (m) m->quitHandler = std::move(handler);
 }
 
+void ScriptSystem::setSceneLoader(SceneLoader loader, std::string current) {
+    if (!m) return;
+    m->sceneLoader = std::move(loader);
+    m->mainScene = std::move(current);
+}
+
+void ScriptSystem::setSceneChangedHandler(std::function<void()> handler) {
+    if (m) m->sceneChangedHandler = std::move(handler);
+}
+
+std::string ScriptSystem::currentScene() const { return m ? m->mainScene : std::string(); }
+
 float ScriptSystem::gameTimeScale() const { return m && initialized() ? m->ctx.frameScale : 1.0f; }
 
 void ScriptSystem::processRequests() {
@@ -2023,8 +2152,13 @@ void ScriptSystem::processRequests() {
         else log::info("game.quit(): nothing to quit here");
         return;
     }
-    if (!m || !m->restartRequested) return;
+    if (!m) return;
+    if (!m->restartRequested) { // scene.load and friends (a restart drops them: it goes back to the first scene)
+        if (!m->sceneRequests.empty()) m->applySceneRequests();
+        return;
+    }
     m->restartRequested = false;
+    m->sceneRequests.clear();
     if (m->restartRefused) return;
     // A restart asked for before the game has played a moment, run after run, is a loop: it would restart
     // every frame for ever. m_quickRestarts outlives the runs.

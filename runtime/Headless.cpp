@@ -229,11 +229,20 @@ int runHeadless(const HeadlessOptions& options) {
         scripts.setQuitHandler([&quit] { quit = true; });
         scripts.setSimulatedTime(now);
         scripts.seedRandom(options.seed);
-        render::Camera2D camera;
-        if (scene.mainCamera2D(camera, kViewHeight)) {
-            const float ppu = camera.screenPixelsPerUnit(1.0f);
-            scripts.setViewSize({kViewWidth / ppu, kViewHeight / ppu});
-        }
+        const auto viewSize = [&] {
+            render::Camera2D camera;
+            if (scene.mainCamera2D(camera, kViewHeight)) {
+                const float ppu = camera.screenPixelsPerUnit(1.0f);
+                scripts.setViewSize({kViewWidth / ppu, kViewHeight / ppu});
+            }
+        };
+        viewSize();
+        scripts.setSceneLoader(
+            [&assetDb](const std::string& path, std::string& error) {
+                return scene::loadSceneFile(assetDb.absolutePath(path), &error, &assetDb);
+            },
+            sceneAsset);
+        scripts.setSceneChangedHandler(viewSize);
         if (options.waitForDebugger && restarts == 0)
             waitForDebugger([&csharp] { return csharp.debuggerAttached(); }, options.debuggerTimeout);
         scripts.startScripts();

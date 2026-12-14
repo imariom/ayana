@@ -1,0 +1,7 @@
+{
+  "about": "Scenes (M3-G step 6, D-178): scene.load replaces the scene after the update (on_destroy on what goes, the new scene's scripts start, on_scene_loaded on all), keep_on_load keeps an object and its timers, load_additive and unload, scene.current and is_loaded, reloading the current scene, and an error for a missing one.",
+  "seconds": 2,
+  "watch": ["=game.frame()", "=scene.current()"],
+  "expect": {"exit": "quit", "frames": 16},
+  "script": "Manager"
+}

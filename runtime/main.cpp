@@ -204,6 +204,9 @@ int main(int argc, char** argv) {
                     static_cast<runtime::CSharpGame::Mode>(options.playtest.csharpMode));
         cpp.load(assetDb.root().parent_path(), options.buildScripts);
     }
+    // The scene's 2D game camera decides the view (else its perspective camera, or --view 2d); a scene.load
+    // decides again.
+    bool game2D = scene.hasCamera2D();
     bool restart = false;
     bool running = true;
     bool waitedForDebugger = false;
@@ -213,6 +216,19 @@ int main(int argc, char** argv) {
         cpp.attach(scripts);
         scripts.setRestartHandler([&restart] { restart = true; });
         scripts.setQuitHandler([&running] { running = false; }); // game.quit(): this frame is the last
+        scripts.setSceneLoader(
+            [&assetDb](const std::string& path, std::string& error) -> std::optional<scene::Scene> {
+                if (!assetDb.isOpen()) {
+                    error = "no project is open";
+                    return std::nullopt;
+                }
+                return scene::loadSceneFile(assetDb.absolutePath(path), &error, &assetDb);
+            },
+            startScene);
+        scripts.setSceneChangedHandler([&] { // scene.load (M3-G step 6, D-178)
+            game2D = scene.hasCamera2D();
+            scene.applyMainCamera(camera);
+        });
         if (options.playtest.waitForDebugger && !waitedForDebugger) {
             waitedForDebugger = true; // the first start only, not game.restart()
             runtime::waitForDebugger([&csharp] { return csharp.debuggerAttached(); }, options.playtest.debuggerTimeout);
@@ -220,8 +236,6 @@ int main(int argc, char** argv) {
         scripts.startScripts();
     };
     startGame();
-    // The scene's 2D game camera decides the view (else its perspective camera, or --view 2d).
-    const bool game2D = scene.hasCamera2D();
     FrameTimer timer;
     render::ScreenshotCapture screenshot;
 
@@ -284,6 +298,8 @@ int main(int argc, char** argv) {
             scene = initialScene;
             physics.start(scene, physicsSettings);
             startGame();
+            game2D = scene.hasCamera2D(); // a scene.load may have changed it
+            scene.applyMainCamera(camera);
         }
         sound.update();
         window->sizeInPixels(pw, ph);

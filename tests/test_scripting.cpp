@@ -419,6 +419,81 @@ TEST_CASE("timers and events in Lua: errors, the Console, nesting, a failing han
     CHECK(run("events.emit('count', 1)").text == "0");
 }
 
+TEST_CASE("scenes from Lua: load, keep_on_load, additive, unload and their errors (M3-G step 6, D-178)") {
+    Files fs;
+    fs.files["kept.lua"] = "loads = {}\nfunction on_scene_loaded(self, path) table.insert(loads, path) end";
+    Scene s;
+    const EntityId root = scripted(s, "Kept", "kept.lua");
+    const EntityId child = s.create("Child", root);
+    s.create("Gone");
+    std::map<std::string, Scene> library;
+    library["Two.scene"] = Scene("Two");
+    library["Two.scene"].create("TwoThing");
+    library["Hud.scene"] = Scene("Hud");
+    library["Hud.scene"].create("HudThing");
+    PhysicsSystem2D physics;
+    physics.start(s);
+    scripting::ScriptSystem lua;
+    lua.init(s, &physics, nullptr, fs.loader());
+    const auto run = [&](const char* code) { return lua.execute(code); };
+
+    // Without a loader (the Console VM, a host that can't), loading is an error.
+    CHECK_FALSE(run("scene.load('Two.scene')").ok);
+    int changed = 0;
+    lua.setSceneLoader(
+        [&library](const std::string& path, std::string& error) -> std::optional<Scene> {
+            if (const auto it = library.find(path); it != library.end()) return it->second;
+            error = "not found";
+            return std::nullopt;
+        },
+        "One.scene");
+    lua.setSceneChangedHandler([&changed] { ++changed; });
+    lua.startScripts();
+    CHECK(lua.currentScene() == "One.scene");
+    CHECK(run("scene.current()").text == "One.scene");
+    CHECK_FALSE(run("scene.load('Nope.scene')").ok);       // read now: the error is immediate
+    CHECK_FALSE(run("scene.unload('One.scene')").ok);      // the main scene is replaced, not unloaded
+    CHECK(run("scene.unload('Hud.scene')").text == "false"); // not loaded
+
+    // keep_on_load on a child keeps its root, with everything under it.
+    run("scene.find('Child').keep_on_load = true");
+    CHECK(run("scene.find('Kept').keep_on_load").text == "true");
+
+    // Additive: added after the frame; a copy of its object goes with it on unload.
+    run("scene.load_additive('Hud.scene')");
+    CHECK(run("scene.is_loaded('Hud.scene')").text == "true"); // asked for: counts as loaded
+    CHECK(run("scene.find('HudThing')").text == "nil");
+    lua.runFrame(0.016f, physics);
+    CHECK(changed == 1);
+    CHECK(run("scene.find('HudThing') ~= nil").text == "true");
+    run("scene.spawn(scene.find('HudThing'))");
+    CHECK(run("#scene.find_all('')").text == "5"); // Kept, Child, Gone, HudThing and its copy
+    CHECK(run("scene.unload('Hud.scene')").text == "true");
+    lua.runFrame(0.016f, physics);
+    CHECK(run("scene.find('HudThing')").text == "nil");
+    CHECK(run("scene.is_loaded('Hud.scene')").text == "false");
+
+    // A load: what isn't kept goes; the last load of a frame wins.
+    run("scene.load_additive('Hud.scene') scene.load('Two.scene')");
+    lua.runFrame(0.016f, physics);
+    CHECK(lua.currentScene() == "Two.scene");
+    CHECK(s.name() == "Two");
+    CHECK(s.exists(root));
+    CHECK(s.exists(child));
+    CHECK(run("scene.find('Gone')").text == "nil");
+    CHECK(run("scene.find('HudThing')").text == "nil");
+    CHECK(run("scene.find('TwoThing') ~= nil").text == "true");
+    CHECK(lua.scriptVariableJson(root, "loads").text == R"(["Hud.scene", "Two.scene"])");
+
+    // A restart in the same frame wins over a load.
+    bool restarted = false;
+    lua.setRestartHandler([&restarted] { restarted = true; });
+    run("scene.load('Hud.scene') game.restart()");
+    lua.runFrame(0.5f, physics);
+    CHECK(restarted);
+    CHECK(lua.currentScene() == "Two.scene");
+}
+
 TEST_CASE("waiting in Lua: run, wait, wait_frames, wait_until and their errors (M3-G step 5)") {
     Files fs;
     fs.files["a.lua"] = "log_ = {}\n"

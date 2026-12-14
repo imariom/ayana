@@ -34,9 +34,9 @@ struct CallbackValue;
 //
 // One Luau VM per system. Every Lua script gets its own sandboxed thread, so a script's globals belong to it.
 // Callbacks (D-094): on_enable, on_start, on_fixed_update(step), on_update(dt), on_late_update(dt),
-// on_disable, on_destroy, on_trigger_enter/exit(other) and on_collision_enter/exit(other); each gets `self`
-// first. A script that raises an error is paused (logged once) until its file changes. Each call has a 1 s
-// budget so an endless loop can't freeze the editor.
+// on_disable, on_destroy, on_trigger_enter/exit(other), on_collision_enter/exit(other) and
+// on_scene_loaded(path); each gets `self` first. A script that raises an error is paused (logged once) until its
+// file changes. Each call has a 1 s budget so an endless loop can't freeze the editor.
 class ScriptSystem {
 public:
     // Another script language: C# (D-057), C++ modules (D-060). A script is known by a handle that this system
@@ -66,6 +66,8 @@ public:
                                               bool /*last*/) {
             return CallbackResult::Unknown;
         }
+        // OnSceneLoaded(path) on a started script that is on (M3-G step 6, D-178).
+        virtual void sceneLoaded(u64 /*handle*/, std::string_view /*path*/) {}
         virtual void beginUpdate() {}    // once a frame, before any OnUpdate
         virtual void scriptsStarted(usize /*count*/) {} // after startScripts, with how many of its scripts run
     };
@@ -140,7 +142,18 @@ public:
     void setRestartHandler(std::function<void()> handler);
     // Called (once, after the current update) when a script calls game.quit().
     void setQuitHandler(std::function<void()> handler);
-    // Runs a pending restart request. Call after update() / dispatchPhysicsEvents().
+    // Reads a scene asset for scene.load (M3-G step 6, D-178): the scene, or nullopt with `error` set.
+    using SceneLoader = std::function<std::optional<scene::Scene>(const std::string& path, std::string& error)>;
+    // Lets scripts load scenes; `current` is the asset path of the scene the game started in (scene.current()).
+    // Without a loader, scene.load is an error. Call after init().
+    void setSceneLoader(SceneLoader loader, std::string current);
+    // Called after scene.load / load_additive / unload switched the scene, before on_scene_loaded: the host
+    // refreshes what it took from the scene (the game camera's view size, ...).
+    void setSceneChangedHandler(std::function<void()> handler);
+    // The main scene's asset path (scene.current()).
+    std::string currentScene() const;
+    // Runs a pending quit, restart or scene request (in that order of precedence). Call after update() /
+    // dispatchPhysicsEvents().
     void processRequests();
 
     struct Result {
