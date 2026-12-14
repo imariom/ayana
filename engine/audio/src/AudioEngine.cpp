@@ -26,7 +26,14 @@ struct AudioEngine::Impl {
         ma_sound sound{};
         std::string path;
         u64 order = 0; // start order, to drop the oldest one-shot when out of voices
+        float volume = 1.0f; // its own gain, before its group's
+        Group group = Group::Effects;
     };
+    float groups[static_cast<usize>(Group::Count)] = {1.0f, 1.0f, 1.0f};
+    float master = 1.0f;
+    void applyVolume(Sound& s) {
+        ma_sound_set_volume(&s.sound, s.volume * groups[static_cast<usize>(s.group)]);
+    }
     std::unordered_map<u32, std::unique_ptr<Sound>> voices;
     std::unordered_set<std::string> failed; // paths that failed to load (logged once)
     u32 nextId = 1;
@@ -121,7 +128,9 @@ Voice AudioEngine::play(std::string_view path, const PlayParams& params) {
         m->failed.insert(key);
         return {};
     }
-    ma_sound_set_volume(&s->sound, std::max(0.0f, params.volume));
+    s->volume = std::max(0.0f, params.volume);
+    s->group = params.group < Group::Count ? params.group : Group::Effects;
+    m->applyVolume(*s);
     ma_sound_set_pitch(&s->sound, std::max(0.01f, params.pitch));
     ma_sound_set_pan(&s->sound, std::clamp(params.pan, -1.0f, 1.0f));
     ma_sound_set_looping(&s->sound, params.loop ? MA_TRUE : MA_FALSE);
@@ -155,9 +164,29 @@ bool AudioEngine::isPlaying(Voice voice) const {
 }
 
 void AudioEngine::setVolume(Voice voice, float volume) {
-    if (const auto it = m->voices.find(voice.id); it != m->voices.end())
-        ma_sound_set_volume(&it->second->sound, std::max(0.0f, volume));
+    if (const auto it = m->voices.find(voice.id); it != m->voices.end()) {
+        it->second->volume = std::max(0.0f, volume);
+        m->applyVolume(*it->second);
+    }
 }
+
+void AudioEngine::setPitch(Voice voice, float pitch) {
+    if (const auto it = m->voices.find(voice.id); it != m->voices.end())
+        ma_sound_set_pitch(&it->second->sound, std::max(0.01f, pitch));
+}
+
+void AudioEngine::setGroupVolume(Group group, float volume) {
+    if (group >= Group::Count) return;
+    m->groups[static_cast<usize>(group)] = std::max(0.0f, volume);
+    for (auto& [id, s] : m->voices)
+        if (s->group == group) m->applyVolume(*s);
+}
+
+float AudioEngine::groupVolume(Group group) const {
+    return group < Group::Count ? m->groups[static_cast<usize>(group)] : 0.0f;
+}
+
+float AudioEngine::masterVolume() const { return m->master; }
 
 void AudioEngine::setPaused(bool paused) {
     if (!m->initialized || paused == m->paused) return;
@@ -170,7 +199,8 @@ void AudioEngine::setPaused(bool paused) {
 bool AudioEngine::paused() const { return m->paused; }
 
 void AudioEngine::setMasterVolume(float volume) {
-    if (m->initialized) ma_engine_set_volume(&m->engine, std::max(0.0f, volume));
+    m->master = std::max(0.0f, volume);
+    if (m->initialized) ma_engine_set_volume(&m->engine, m->master);
 }
 
 void AudioEngine::update() {

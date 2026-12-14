@@ -1,4 +1,7 @@
 #include <ayana/audio/AudioEngine.h>
+#include <ayana/scene/PhysicsSystem2D.h>
+#include <ayana/scene/Scene.h>
+#include <ayana/scripting/ScriptSystem.h>
 #include <doctest/doctest.h>
 
 #include <cmath>
@@ -98,4 +101,55 @@ TEST_CASE("audio reports missing files once and caps voices") {
     const auto file = writeTone("ayana_test_short.wav", 0.5f);
     for (usize i = 0; i < audio::AudioEngine::kMaxVoices + 10; ++i) CHECK(a.play(file.string()).valid());
     CHECK(a.activeVoices() == audio::AudioEngine::kMaxVoices); // oldest one-shots were dropped
+}
+
+TEST_CASE("audio groups scale their voices; music crossfades and carries on; sources follow their volume (M3-G step 13)") {
+    const auto tone = writeTone("ayana_test_group.wav", 0.05f);
+    audio::AudioEngine a;
+    REQUIRE(a.init(silent()));
+    a.setAssetRoot(tone.parent_path());
+    const std::string clip = tone.filename().string();
+
+    // The engine: a group's volume scales its voices, now and later; other groups don't change.
+    const audio::Voice fx = a.play(clip, {.loop = true});
+    const float full = peak(a, 1200);
+    a.setGroupVolume(audio::Group::Effects, 0.5f);
+    CHECK(peak(a, 1200) == doctest::Approx(full * 0.5f).epsilon(0.05));
+    a.setGroupVolume(audio::Group::Music, 0.0f);
+    CHECK(peak(a, 1200) == doctest::Approx(full * 0.5f).epsilon(0.05));
+    a.stop(fx);
+    a.setGroupVolume(audio::Group::Effects, 1.0f);
+    a.setGroupVolume(audio::Group::Music, 1.0f);
+
+    // Scripts: the music fades in, survives a second play of the same track, and fades out.
+    scene::Scene s;
+    const scene::EntityId speaker = s.create("Speaker");
+    s.set<scene::AudioSource>(speaker, {.clip = clip, .loop = true, .playOnStart = true});
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, {}, &a);
+    lua.startScripts();
+    scene::PhysicsSystem2D physics;
+    CHECK(a.activeVoices() == 1); // the speaker
+    s.get<scene::AudioSource>(speaker)->volume = 0.0f;
+    lua.runFrame(0.01f, physics); // its volume applies while it plays
+    CHECK(peak(a, 1200) < 0.01f);
+    lua.execute("music.play('" + clip + "', 1)");
+    CHECK(a.activeVoices() == 2);
+    lua.runFrame(0.5f, physics);
+    const float half = peak(a, 1200);
+    lua.runFrame(0.6f, physics);
+    const float faded = peak(a, 1200);
+    CHECK(half > 0.05f);
+    CHECK(faded > half * 1.5f); // louder once the fade is done
+    lua.execute("music.play('" + clip + "', 1)"); // the same track: no restart
+    CHECK(a.activeVoices() == 2);
+    lua.execute("audio.set_volume('master', 0.5)");
+    CHECK(peak(a, 1200) == doctest::Approx(faded * 0.5f).epsilon(0.05));
+    CHECK(a.groupVolume(audio::Group::Music) == doctest::Approx(0.5f)); // the engine's own master is left alone
+    CHECK(a.masterVolume() == 1.0f);
+    lua.execute("music.stop(0.2)");
+    lua.runFrame(0.3f, physics);
+    CHECK(a.activeVoices() == 1); // the faded track is stopped
+    lua.shutdown();
+    CHECK(a.groupVolume(audio::Group::Music) == 1.0f); // the game's volumes end with it
 }

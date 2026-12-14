@@ -3749,3 +3749,22 @@ D-170's token protocol, as built:
 * **Eases are the UI tweens' seven** (`scene::uiEase`), so a game has one set of names. `"linear"` is the default:
   explicit is easier to read in code than a curve picked for UI.
 
+## D-185 Audio: groups in the engine, music with the scripts (2026-12-14, M3-G step 13)
+
+* **Volume groups are the audio engine's** (`audio::Group`: Effects, Music, Voice): every voice is in one, and a
+  group's volume scales its voices as they play. An Audio Source picks its group (`SoundGroup`, Effects by default);
+  `audio.play` stays in Effects and `audio.play_in` names one.
+* **"master" for scripts scales the three groups**, not the engine's master volume: the player and editor already
+  use that one to mute scripted runs and `--mute`, and a game's slider mustn't undo it. ScriptSystem sets each group
+  to its volume times the scripts' master; at shutdown (Stop, game.restart) every group goes back to full, so the
+  editor's own sounds never play at a game's settings.
+* **The music lives in the script system** (`Context::music`), not in a scene object, so it carries on across
+  `scene.load` without `keep_on_load`, and playing the same track again does nothing, which is what a level's
+  "play my music" needs. Another track crossfades: the old one fades out (and is stopped when silent) while the new
+  one fades in, on real time.
+* **What scripts set is kept in the Context too**, so it reads back the same with no audio device: headless
+  playtests (and the parity test) see the volumes and the current track; a unit test with the engine's no-device
+  mixer checks the sound itself.
+* **Audio Source volume and pitch follow the component** while it plays (once a frame), so a script that turns
+  `volume` down hears it. A `group` change applies the next time it plays.
+

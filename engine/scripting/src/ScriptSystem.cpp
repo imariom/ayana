@@ -1216,7 +1216,10 @@ struct ScriptSystem::Impl final : api::Host {
         if (!audio || !a || !a->enabled || a->clip.empty()) return;
         scene::AudioSource& src = *a;
         audio->stop({src.voice});
-        src.voice = audio->play(src.clip, {.volume = src.volume, .pitch = src.pitch, .loop = src.loop}).id;
+        static constexpr audio::Group kGroups[] = {audio::Group::Effects, audio::Group::Music, audio::Group::Voice};
+        const usize g = static_cast<usize>(src.group);
+        src.voice = audio->play(src.clip, {.volume = src.volume, .pitch = src.pitch, .loop = src.loop,
+                                           .group = g < 3 ? kGroups[g] : audio::Group::Effects}).id;
     }
 
     void stopSource(EntityId e) {
@@ -2179,6 +2182,7 @@ void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, co
     m->ctx.save = &m->saveData;
     m->ctx.actions = &m->actions;
     m->actions.define({});
+    api::applyVolumes(m->ctx); // every group at full volume
     m->ctx.startTime = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     m->heap.limit = m_luaMemoryLimit;
     lua_State* L = m->L = lua_newstate(&LuaHeap::allocate, &m->heap);
@@ -2287,6 +2291,11 @@ void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, co
 void ScriptSystem::shutdown() {
     if (!m) return;
     if (std::string error; !m->saveData.flush(error)) log::error("{}", error); // save data is written as the game stops
+    if (m->audio) { // the game's volumes and music end with it (the editor's own sounds play at full volume)
+        m->audio->stop({m->ctx.music.voice});
+        for (const api::Context::MusicTrack& t : m->ctx.musicLeaving) m->audio->stop({t.voice});
+        for (const audio::Group g : {audio::Group::Effects, audio::Group::Music, audio::Group::Voice}) m->audio->setGroupVolume(g, 1.0f);
+    }
     if (m->L) lua_close(m->L);
     m.reset();
 }
@@ -2330,6 +2339,14 @@ float ScriptSystem::runFrame(float dt, scene::PhysicsSystem2D& physics) {
     dispatchPhysicsEvents();
     lateUpdate(dt);
     m->actions.endFrame(m->ctx.inputEnabled ? m->ctx.input : nullptr); // for the next frame's action_pressed / released
+    // Audio (D-185): the music's fades, and Audio Sources' volume and pitch as scripts left them.
+    api::updateMusic(m->ctx);
+    if (m->audio)
+        ecs::View<scene::AudioSource>(m->scene->world()).each([this](scene::AudioSource& a) {
+            if (a.voice == 0) return;
+            m->audio->setVolume({a.voice}, a.volume);
+            m->audio->setPitch({a.voice}, a.pitch);
+        });
     // The camera as scripts left it this frame (D-183): the zoom and the shake's offset.
     m->scene->cameraEffects().zoom = m->ctx.cameraZoom;
     m->scene->cameraEffects().offset = api::cameraShakeOffset(m->ctx);

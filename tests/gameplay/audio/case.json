@@ -1,0 +1,12 @@
+{
+  "about": "Audio (M3-G step 13, D-185): volume groups set and read back (clamped, bad names as errors), the music carrying on across scene.load and not restarting when asked again, a crossfade to another track, music.stop, an Audio Source's group and live volume, all as scripts see them (headless runs have no audio device).",
+  "seconds": 3,
+  "watch": [
+    "=music.current()",
+    "=audio.volume('music')"
+  ],
+  "expect": {
+    "exit": "quit"
+  },
+  "script": "Driver"
+}

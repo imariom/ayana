@@ -375,6 +375,10 @@ struct Collider2D {
     bool oneWay = false; // D-134
 };
 
+// The volume group a sound plays in (M3-G step 13, D-185): a settings menu sets each group's volume.
+AYANA_ENUM()
+enum class SoundGroup : u8 { Effects, Music, Voice };
+
 // Plays a sound asset (engine/audio). Started by the script system on Play when
 // `playOnStart` is set, or from Lua with self:play_sound().
 AYANA_COMPONENT(DisplayName = "Audio Source", Category = "Audio", Icon = "volume")
@@ -388,6 +392,8 @@ struct AudioSource {
     float pitch = 1.0f;
     bool loop = false;
     bool playOnStart = true;
+    AYANA_FIELD(Tooltip = "The volume group it plays in: scripts set each group's volume (audio.set_volume)")
+    SoundGroup group = SoundGroup::Effects;
     AYANA_FIELD(Hidden, Transient)
     u32 voice = 0; // runtime: playing voice id (0 = none)
 };

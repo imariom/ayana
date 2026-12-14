@@ -781,6 +781,32 @@ function on_start(self)
 end
 ```
 
+### Music and volume (M3-G, D-185)
+
+* **Music:** `music.play(path, fade?)` plays a track looping in the Music group. It carries on across scene loads,
+  and asking for the track that's already playing changes nothing, so every level's script can simply ask for its
+  music. A different track crossfades over `fade` seconds (real time, so it carries on in a pause menu).
+  `music.stop(fade?)`, `music.current()` (`""` when none), `music.playing()`, `music.set_volume(v)` /
+  `music.volume()` (the track's own volume, under the group's). C# `Music.Play`, C++ `music::play`.
+* **Volume groups** for a settings menu: `audio.set_volume(group, v)` / `audio.volume(group)` with `"master"`
+  (everything), `"music"`, `"effects"` or `"voice"`, 0 to 1. Keep them in save data to remember them. An Audio
+  Source picks its group in the Inspector (Effects by default); `audio.play_in(group, path, volume?, pitch?)` plays
+  a one-shot in a group (`audio.play` uses Effects).
+* **Audio Sources from code:** `self:play_sound()`, `stop_sound()`, `sound_playing()`; changing
+  `self.AudioSource.volume` or `pitch` applies to the sound that's playing.
+* A game's volumes and music end with it: game.restart and the editor's Stop put every group back to full.
+
+```lua
+-- Every level asks for its music; going between two levels with the same track doesn't restart it.
+function on_start(self) music.play("Audio/forest.ogg", 1.5) end
+
+-- A settings menu's sliders.
+function on_music_slider(value)
+    audio.set_volume("music", value)
+    save.set("music_volume", value)
+end
+```
+
 ## When something goes wrong (D-092, D-098)
 
 * **A script error** is reported once with its file and line, and that script pauses (Lua: until its file

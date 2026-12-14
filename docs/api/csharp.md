@@ -15,7 +15,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
-* Static classes: [Audio](#audio), [Camera](#camera), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool)
+* Static classes: [Audio](#audio), [Camera](#camera), [Game](#game), [Input](#input), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool)
 * [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
 * [Structs and enums](#structs-and-enums)
 
@@ -89,6 +89,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `Remove(string component)` | `bool` | Removes a component of this type; true if there was one. Every object keeps its EntityInfo and Transform. |
 | `RestartParticles()` | `void` | Starts the object's Particle Emitter 2D again from nothing: its burst, and for a one-shot (Loop off) its duration. Plays a pooled explosion again. |
 | `SetParent(Entity? parent = null)` | `void` | Moves the object under `parent` (nothing: to the top of the Hierarchy), keeping where it is in the world. An error if `parent` is the object itself or one of its children. |
+| `SoundPlaying()` | `bool` | Whether the object's Audio Source is playing. Its volume and pitch apply as they change. |
 | `StopSound()` | `void` | Stops the object's Audio Source. |
 
 ### Entity scripts
@@ -117,7 +118,10 @@ Each component is a property of the same name, `null` when the object has none:
 | Method | Returns | Description |
 |---|---|---|
 | `Play(string path, float volume = 1.0f, float pitch = 1.0f)` | `void` | Plays a sound asset once ("Audio/coin.wav"). |
-| `StopAll()` | `void` | Stops every sound. |
+| `PlayIn(string group, string path, float volume = 1.0f, float pitch = 1.0f)` | `void` | Plays a sound asset once in a volume group ("effects", "music" or "voice"). |
+| `SetVolume(string group, float volume)` | `void` | Sets a volume group's volume, 0 to 1: "master" (everything), "music", "effects" or "voice". For a settings menu; keep it in save data to remember it. |
+| `StopAll()` | `void` | Stops every sound (the music too). |
+| `Volume(string group)` | `float` | A volume group's volume ("master", "music", "effects" or "voice"). |
 
 ## Camera
 
@@ -205,6 +209,19 @@ Each component is a property of the same name, `null` when the object has none:
 | `Print(string message)` | `void` | Writes a line to the Console. |
 | `Warn(string message)` | `void` | Writes a warning to the Console. |
 | `Time()` | `double` | Seconds since scripting started. |
+
+## Music
+
+`public static class Music`
+
+| Method | Returns | Description |
+|---|---|---|
+| `Current()` | `string` | The track that's playing ("" when none, or when it's fading out). |
+| `Play(string path, float fade = 0.0f)` | `void` | Plays a music track, looping, in the Music group. It carries on across scene loads; playing the track that's already playing changes nothing, so every level can ask for its music. Another track crossfades over `fade` seconds (real time: it carries on while the game is paused). |
+| `Playing()` | `bool` | Whether a track is playing (fading in counts; fading out doesn't). |
+| `SetVolume(float volume)` | `void` | Sets the music's own volume (0 to 1), under the Music group's. |
+| `Stop(float fade = 0.0f)` | `void` | Stops the music, fading out over `fade` seconds. |
+| `Volume()` | `float` | The music's own volume. |
 
 ## Physics
 
@@ -362,6 +379,7 @@ Plays a sound asset (engine/audio). Started by the script system on Play when `p
 | `Pitch` | `float` | get, set |  |
 | `Loop` | `bool` | get, set |  |
 | `PlayOnStart` | `bool` | get, set |  |
+| `Group` | `SoundGroup` | get, set |  |
 
 ### CameraComponent
 
@@ -879,6 +897,12 @@ A physics.raycast hit.
 ### ShadowShape2D
 
 `Box`, `Circle`, `Capsule`, `Polygon`
+
+### SoundGroup
+
+The volume group a sound plays in (M3-G step 13, D-185): a settings menu sets each group's volume.
+
+`Effects`, `Music`, `Voice`
 
 ### SpriteBlend
 

@@ -154,6 +154,19 @@ struct Context {
     double fadeStart = 0.0;    // realTime: fades run while the game is paused
     double realTime = 0.0;     // unscaled seconds since the scripts started (runFrame)
 
+    // Audio (M3-G step 13, D-185): what scripts set, kept here so it reads back without an audio device (headless).
+    float volumes[4] = {1.0f, 1.0f, 1.0f, 1.0f}; // master, music, effects, voice
+    struct MusicTrack {
+        std::string path;
+        u32 voice = 0;
+        float from = 0.0f, to = 1.0f; // the fade's gain
+        double start = 0.0;           // realTime
+        float seconds = 0.0f;
+    };
+    MusicTrack music;                    // the track that's playing (or fading in); path "" when none
+    std::vector<MusicTrack> musicLeaving; // fading out
+    float musicVolume = 1.0f;             // music.set_volume: the track's own gain, under the Music group's
+
     // Game time (M3-G step 3, D-175): ScriptSystem::runFrame advances it once a frame.
     float timeScale = 1.0f;     // game.set_time_scale: 0 stops the game's clock, 0.3 is slow motion
     bool paused = false;        // game.pause(): the clock stops; on_update still runs (to resume)
@@ -189,6 +202,12 @@ bool tweenRead(Context& ctx, EntityId e, std::string_view field, bool& isVector,
                std::string& error);
 // Writes it (a vec4 field keeps its w when given a vector; a vec2 its x and y).
 void tweenWrite(Context& ctx, EntityId e, std::string_view field, double number, math::vec3 vector);
+
+// Puts the script volumes (ctx.volumes) into the audio engine: each group at its volume times the master (the
+// engine's own master stays the host's, which mutes scripted runs). Then the music's gains.
+void applyVolumes(Context& ctx);
+// Moves the music's fades on (ctx.realTime) and stops the tracks that faded out. Once a frame.
+void updateMusic(Context& ctx);
 
 // The camera shake's offset now (world units) and the screen fade's alpha now (M3-G step 11).
 math::vec2 cameraShakeOffset(const Context& ctx);
@@ -299,6 +318,10 @@ void entity_play_sound(Context& ctx, EntityId e);
 /// Stops the object's Audio Source.
 AYANA_FUNCTION(Group = Entity, Method = stop_sound)
 void entity_stop_sound(Context& ctx, EntityId e);
+
+/// Whether the object's Audio Source is playing. Its volume and pitch apply as they change.
+AYANA_FUNCTION(Group = Entity, Method = sound_playing)
+bool entity_sound_playing(Context& ctx, EntityId e);
 
 /// Removes the object (and its children) at the end of the current update, or after `delay` seconds of game time
 /// (it slows with the time scale and waits while paused).
@@ -866,9 +889,48 @@ bool ui_stop(Context& ctx, std::string_view name);
 AYANA_FUNCTION(Group = audio, Name = play)
 void audio_play(Context& ctx, std::string_view path, float volume = 1.0f, float pitch = 1.0f);
 
-/// Stops every sound.
+/// Stops every sound (the music too).
 AYANA_FUNCTION(Group = audio, Name = stop_all)
 void audio_stop_all(Context& ctx);
+
+/// Plays a sound asset once in a volume group ("effects", "music" or "voice").
+AYANA_FUNCTION(Group = audio, Name = play_in)
+void audio_play_in(Context& ctx, std::string_view group, std::string_view path, float volume = 1.0f, float pitch = 1.0f);
+
+/// Sets a volume group's volume, 0 to 1: "master" (everything), "music", "effects" or "voice". For a settings menu;
+/// keep it in save data to remember it.
+AYANA_FUNCTION(Group = audio, Name = set_volume)
+void audio_set_volume(Context& ctx, std::string_view group, float volume);
+
+/// A volume group's volume ("master", "music", "effects" or "voice").
+AYANA_FUNCTION(Group = audio, Name = volume)
+float audio_volume(Context& ctx, std::string_view group);
+
+/// Plays a music track, looping, in the Music group. It carries on across scene loads; playing the track that's
+/// already playing changes nothing, so every level can ask for its music. Another track crossfades over
+/// `fade` seconds (real time: it carries on while the game is paused).
+AYANA_FUNCTION(Group = music, Name = play)
+void music_play(Context& ctx, std::string_view path, float fade = 0.0f);
+
+/// Stops the music, fading out over `fade` seconds.
+AYANA_FUNCTION(Group = music, Name = stop)
+void music_stop(Context& ctx, float fade = 0.0f);
+
+/// The track that's playing ("" when none, or when it's fading out).
+AYANA_FUNCTION(Group = music, Name = current)
+std::string music_current(Context& ctx);
+
+/// Whether a track is playing (fading in counts; fading out doesn't).
+AYANA_FUNCTION(Group = music, Name = playing)
+bool music_playing(Context& ctx);
+
+/// Sets the music's own volume (0 to 1), under the Music group's.
+AYANA_FUNCTION(Group = music, Name = set_volume)
+void music_set_volume(Context& ctx, float volume);
+
+/// The music's own volume.
+AYANA_FUNCTION(Group = music, Name = volume)
+float music_volume(Context& ctx);
 
 // --- global ------------------------------------------------------------------------------------------------
 

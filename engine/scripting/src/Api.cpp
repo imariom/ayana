@@ -269,6 +269,12 @@ void entity_stop_sound(Context& ctx, EntityId e) {
     if (alive(ctx, e) && ctx.host) ctx.host->stopSound(e);
 }
 
+bool entity_sound_playing(Context& ctx, EntityId e) {
+    if (!alive(ctx, e)) return false;
+    const scene::AudioSource* a = ctx.scene->get<scene::AudioSource>(e);
+    return a && ctx.audio && a->voice != 0 && ctx.audio->isPlaying({a->voice});
+}
+
 void entity_destroy(Context& ctx, EntityId e, std::optional<float> delay) {
     if (delay && (!std::isfinite(*delay) || *delay < 0.0f)) {
         ctx.fail(std::format("destroy: the delay must be 0 or more seconds, not {}", *delay));
@@ -1277,7 +1283,111 @@ void audio_play(Context& ctx, std::string_view path, float volume, float pitch) 
 
 void audio_stop_all(Context& ctx) {
     if (ctx.audio) ctx.audio->stopAll();
+    ctx.music = {};
+    ctx.musicLeaving.clear();
 }
+
+namespace {
+// "master" is 0; the groups follow in audio::Group's order, one up.
+std::optional<int> volumeIndex(Context& ctx, const char* what, std::string_view group) {
+    static constexpr const char* names[] = {"master", "music", "effects", "voice"};
+    for (int i = 0; i < 4; ++i)
+        if (group == names[i]) return i;
+    ctx.fail(std::format("audio.{}: unknown volume group '{}' (master, music, effects, voice)", what, group));
+    return std::nullopt;
+}
+constexpr audio::Group kGroupOf[4] = {audio::Group::Count, audio::Group::Music, audio::Group::Effects, audio::Group::Voice};
+
+float musicGain(const Context& ctx, const Context::MusicTrack& t) {
+    const float k = t.seconds <= 0.0f ? 1.0f
+                                      : std::clamp(static_cast<float>((ctx.realTime - t.start) / t.seconds), 0.0f, 1.0f);
+    return (t.from + (t.to - t.from) * k) * ctx.musicVolume;
+}
+} // namespace
+
+void applyVolumes(Context& ctx) {
+    if (!ctx.audio) return;
+    for (int i = 1; i < 4; ++i) ctx.audio->setGroupVolume(kGroupOf[i], ctx.volumes[i] * ctx.volumes[0]);
+}
+
+void updateMusic(Context& ctx) {
+    if (ctx.audio && ctx.music.voice) ctx.audio->setVolume({ctx.music.voice}, musicGain(ctx, ctx.music));
+    std::erase_if(ctx.musicLeaving, [&ctx](const Context::MusicTrack& t) {
+        const bool done = t.seconds <= 0.0f || ctx.realTime - t.start >= t.seconds;
+        if (ctx.audio && t.voice) {
+            if (done) ctx.audio->stop({t.voice});
+            else ctx.audio->setVolume({t.voice}, musicGain(ctx, t));
+        }
+        return done;
+    });
+}
+
+void audio_play_in(Context& ctx, std::string_view group, std::string_view path, float volume, float pitch) {
+    const auto i = volumeIndex(ctx, "play_in", group);
+    if (!i) return;
+    if (*i == 0) return ctx.fail("audio.play_in: a sound plays in music, effects or voice, not master");
+    if (ctx.audio) ctx.audio->play(path, {.volume = volume, .pitch = pitch, .group = kGroupOf[*i]});
+}
+
+void audio_set_volume(Context& ctx, std::string_view group, float volume) {
+    if (!finite(ctx, "audio.set_volume", {volume})) return;
+    const auto i = volumeIndex(ctx, "set_volume", group);
+    if (!i) return;
+    ctx.volumes[*i] = std::clamp(volume, 0.0f, 1.0f);
+    applyVolumes(ctx);
+}
+
+float audio_volume(Context& ctx, std::string_view group) {
+    const auto i = volumeIndex(ctx, "volume", group);
+    return i ? ctx.volumes[*i] : 0.0f;
+}
+
+namespace {
+// The current track starts fading out from where it is.
+void musicLeave(Context& ctx, float fade) {
+    if (ctx.music.path.empty()) return;
+    Context::MusicTrack leaving = ctx.music;
+    leaving.from = musicGain(ctx, ctx.music) / std::max(ctx.musicVolume, 1e-6f);
+    leaving.to = 0.0f;
+    leaving.start = ctx.realTime;
+    leaving.seconds = std::max(0.0f, fade);
+    ctx.musicLeaving.push_back(leaving);
+    ctx.music = {};
+}
+} // namespace
+
+void music_play(Context& ctx, std::string_view path, float fade) {
+    if (!finite(ctx, "music.play", {fade})) return;
+    if (path.empty()) return ctx.fail("music.play: no track (use music.stop to stop the music)");
+    if (path == ctx.music.path) return; // already playing: it carries on
+    musicLeave(ctx, fade);
+    Context::MusicTrack t;
+    t.path = path;
+    t.from = fade > 0.0f ? 0.0f : 1.0f;
+    t.to = 1.0f;
+    t.start = ctx.realTime;
+    t.seconds = std::max(0.0f, fade);
+    if (ctx.audio) t.voice = ctx.audio->play(path, {.volume = musicGain(ctx, t), .loop = true, .group = audio::Group::Music}).id;
+    ctx.music = std::move(t);
+    updateMusic(ctx);
+}
+
+void music_stop(Context& ctx, float fade) {
+    if (!finite(ctx, "music.stop", {fade})) return;
+    musicLeave(ctx, fade);
+    updateMusic(ctx);
+}
+
+std::string music_current(Context& ctx) { return ctx.music.path; }
+bool music_playing(Context& ctx) { return !ctx.music.path.empty(); }
+
+void music_set_volume(Context& ctx, float volume) {
+    if (!finite(ctx, "music.set_volume", {volume})) return;
+    ctx.musicVolume = std::clamp(volume, 0.0f, 1.0f);
+    updateMusic(ctx);
+}
+
+float music_volume(Context& ctx) { return ctx.musicVolume; }
 
 // --- global ------------------------------------------------------------------------------------------------
 
