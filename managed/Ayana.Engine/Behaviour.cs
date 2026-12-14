@@ -72,6 +72,8 @@ public abstract class Behaviour
     /// <summary>A scene was loaded (Scene.Load or Scene.LoadAdditive), after its scripts started: `path` is its
     /// asset path.</summary>
     public virtual void OnSceneLoaded(string path) { }
+    /// <summary>The object's Animator 2D reached a clip's event (M3-G step 18): `name` as the clip names it.</summary>
+    public virtual void OnAnimationEvent(string name) { }
 
     /// <summary>The object's name (a shortcut for Entity.Name).</summary>
     public string Name { get => Entity.Name; set => Entity.Name = value; }

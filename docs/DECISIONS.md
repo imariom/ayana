@@ -3838,3 +3838,26 @@ D-170's token protocol, as built:
   and other bodies still stop it; anything else moves by position and lands exactly on each point. The last point
   is the target itself, not its cell's middle.
 
+## D-190 Sprite animation: clip and animator assets as text, one Animator 2D, an Animator panel (2026-12-14, M3-G step 18)
+
+* **Two small text assets**, `.anim` (a clip: a sheet's grid, frames as cells like `0-3 6`, fps, loop, events on
+  frames) and `.animator` (parameters, states with a clip and a speed, a start, transitions with conditions). Text
+  diffs and merges like scenes and the project file; the Animator panel writes them, and hand-editing is fine.
+  A state's clip path is the rest of its line, so paths with spaces work.
+* **Conditions are short text** (`speed > 0.1, grounded, !grounded, jump, end`): every one must hold. A trigger is a
+  bool that the transition reading it clears; `end` waits for the clip to play through (at the state's speed).
+  `Any` transitions are checked before the current state's, in file order, and only one is taken a frame.
+* **The Animator 2D drives the Sprite Renderer** (its sheet, grid and frame, with the renderer's own clock off): the
+  renderer stays the one thing that draws sprites. Animators move on after `on_late_update`, on game time, so they
+  pause with the game; events reached since the last frame are delivered in order, through loops.
+* **Events go to the object's own scripts** as a lifecycle callback (`on_animation_event`; C# `OnAnimationEvent`,
+  C++ `onAnimationEvent`) through a new optional export (`ayana_animation_event`), as `on_scene_loaded` did (D-178):
+  modules built before it still load. A cross-object event can use `events.emit` from the callback.
+* **The Animator panel** (next to the Console, closed by default) edits what's selected: an animator or clip in
+  Assets, else the selected object's Animator 2D. Each change writes the file as one named undo step through the
+  editor's command history (`assetOps.writeText`); during Play the panel marks the state the selected object is in,
+  and saved files are re-read by the running game. Rows, combos and dashed Add buttons follow STYLE.md; problems
+  (unknown states, parameters, a missing start) show in the error color.
+* The runtime state (state, time, parameter values) lives on the component, not saved, so the editor's Play copy
+  and Stop handle it like any other Play change.
+

@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Audio](#audio), [Camera](#camera), [Draw](#draw), [Game](#game), [Input](#input), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
-* [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Joint2D](#joint2d), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
+* [Components](#components): [Animator2D](#animator2d), [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Joint2D](#joint2d), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -40,6 +40,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `void OnCollisionEnter(Entity other)` | Two solid colliders started touching. |
 | `void OnCollisionExit(Entity other)` | Two solid colliders stopped touching. |
 | `void OnSceneLoaded(string path)` | A scene was loaded (Scene.Load or Scene.LoadAdditive), after its scripts started: `path` is its asset path. |
+| `void OnAnimationEvent(string name)` | The object's Animator 2D reached a clip's event (M3-G step 18): `name` as the clip names it. |
 | `string Name` | The object's name (a shortcut for Entity.Name). |
 | `Vector3 Position` | The object's position in world space (a shortcut for Entity.Position). |
 
@@ -80,6 +81,10 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | Method | Returns | Description |
 |---|---|---|
 | `Add(string component)` | `bool` | Adds a component of this type with default values (nothing happens if there is one). In Lua it returns the component. |
+| `AnimBool(string param)` | `bool` | A bool or trigger parameter of the object's Animator 2D. |
+| `AnimFloat(string param)` | `float` | A float or int parameter of the object's Animator 2D. |
+| `AnimState()` | `string` | The state the object's Animator 2D is in ("" before it starts). |
+| `AnimTime()` | `float` | Seconds the object's Animator 2D has been in its state. |
 | `ApplyAngularImpulse(float impulse)` | `void` | Turns the Rigidbody 2D at once (an instant change of its turning speed, scaled by its inertia). |
 | `ApplyForce(Vector3 force, Vector3? at = null)` | `void` | Pushes the Rigidbody 2D with a force over the next physics step: call it from on_fixed_update to keep pushing. With a world point `at` off its center, it also turns it. |
 | `ApplyImpulse(Vector3 impulse, Vector3? at = null)` | `void` | Pushes the Rigidbody 2D (an instant change of velocity scaled by its mass). With a world point `at` off its center, it also turns it. |
@@ -100,9 +105,12 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `JointLength()` | `float` | A Joint 2D's length now: the distance between its anchors (0 for a hinge). |
 | `ParticleCount()` | `int` | How many particles of the object's Particle Emitter 2D are alive. |
 | `Play(int first, int count = 1, float? fps = null)` | `void` | Plays a sprite animation: frames first .. first + count - 1 at `fps` (default: the sprite's). It restarts only when the frames change, so calling it every frame is fine. |
+| `PlayAnim(string state)` | `void` | Puts the object's Animator 2D in a state now, from the start of its clip. |
 | `PlaySound()` | `void` | Plays the object's Audio Source (from the start if it's playing). |
 | `Remove(string component)` | `bool` | Removes a component of this type; true if there was one. Every object keeps its EntityInfo and Transform. |
 | `RestartParticles()` | `void` | Starts the object's Particle Emitter 2D again from nothing: its burst, and for a one-shot (Loop off) its duration. Plays a pooled explosion again. |
+| `SetAnimBool(string param, bool value)` | `void` | Sets a bool parameter of the object's Animator 2D. |
+| `SetAnimFloat(string param, float value)` | `void` | Sets a float or int parameter of the object's Animator 2D (an int is rounded). |
 | `SetParent(Entity? parent = null)` | `void` | Moves the object under `parent` (nothing: to the top of the Hierarchy), keeping where it is in the world. An error if `parent` is the object itself or one of its children. |
 | `SetTile(int x, int y, int tile, string? layer = null)` | `void` | Sets the tile at cell (x, y) (-1 erases it). A collision layer's colliders follow before the next physics step. |
 | `SoundPlaying()` | `bool` | Whether the object's Audio Source is playing. Its volume and pitch apply as they change. |
@@ -110,6 +118,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `StopWalking()` | `void` | Stops the object's walk where it is. |
 | `Tile(int x, int y, string? layer = null)` | `int` | The tile at cell (x, y) of the object's Tilemap (an index into its tileset, row by row from the top left), or -1 for none. `layer`: a layer's name; the first layer without one. |
 | `TileCount(string? layer = null)` | `int` | How many cells of a layer have a tile. |
+| `TriggerAnim(string param)` | `void` | Sets a trigger parameter of the object's Animator 2D: on until a transition that reads it is taken. |
 | `WalkTo(Entity map, Vector3 to, float speed, bool diagonal = true)` | `bool` | Walks the object to `to` across `map`'s Tilemap at `speed` units a second, around its solid tiles: a Rigidbody 2D by its velocity, anything else by its position. False (and it stays) if there's no way. A new walk replaces the last. |
 | `Walking()` | `bool` | Whether the object is still walking (walk_to). |
 
@@ -130,7 +139,7 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Joint2D?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`
+`Animator2D?`, `AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Joint2D?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`
 
 ## Audio
 
@@ -413,6 +422,16 @@ A* across a Tilemap, around the tiles of its collision layers, in `managed/Ayana
 
 `public readonly struct <Name>`: a view of one object's component; every property reads or writes the
 engine directly. Get one from `Entity.<Name>`.
+
+### Animator2D
+
+Plays an animator (an .animator asset: a state machine of clips, M3-G step 18, D-190) on the object's Sprite Renderer during Play. Scripts set its parameters (set_anim_float, trigger_anim, ...) and hear its clips' events (on_animation_event). Edit animators and clips in the Animator panel.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Animator` | `string` | get, set |  |
+| `Speed` | `float` | get, set |  |
 
 ### AudioSource
 

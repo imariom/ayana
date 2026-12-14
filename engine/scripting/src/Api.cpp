@@ -460,6 +460,57 @@ void entity_stop_walking(Context& ctx, EntityId e) {
     if (alive(ctx, e) && ctx.host) ctx.host->stopWalking(e);
 }
 
+// --- sprite animation (M3-G step 18, D-190) ------------------------------------------------------------------
+
+namespace {
+using ParamType = scene::AnimatorController2D::Param::Type;
+bool animated(Context& ctx, EntityId e, const char* what) {
+    if (!alive(ctx, e)) return false;
+    if (!ctx.animators) return ctx.fail(std::format("{}: no game is running", what)), false;
+    return true;
+}
+void setAnim(Context& ctx, EntityId e, const char* what, std::string_view param, float value, ParamType type) {
+    if (!animated(ctx, e, what)) return;
+    std::string error;
+    if (!ctx.animators->setParam(*ctx.scene, e, param, value, type, error))
+        ctx.fail(std::format("{}: '{}': {}", what, ctx.scene->name(e), error));
+}
+float getAnim(Context& ctx, EntityId e, const char* what, std::string_view param) {
+    if (!animated(ctx, e, what)) return 0.0f;
+    std::string error;
+    const auto v = ctx.animators->param(*ctx.scene, e, param, error);
+    if (!v) ctx.fail(std::format("{}: '{}': {}", what, ctx.scene->name(e), error));
+    return v.value_or(0.0f);
+}
+} // namespace
+
+void entity_set_anim_float(Context& ctx, EntityId e, std::string_view param, float value) {
+    if (finite(ctx, "set_anim_float", {value})) setAnim(ctx, e, "set_anim_float", param, value, ParamType::Float);
+}
+void entity_set_anim_bool(Context& ctx, EntityId e, std::string_view param, bool value) {
+    setAnim(ctx, e, "set_anim_bool", param, value ? 1.0f : 0.0f, ParamType::Bool);
+}
+void entity_trigger_anim(Context& ctx, EntityId e, std::string_view param) {
+    setAnim(ctx, e, "trigger_anim", param, 1.0f, ParamType::Trigger);
+}
+float entity_anim_float(Context& ctx, EntityId e, std::string_view param) { return getAnim(ctx, e, "anim_float", param); }
+bool entity_anim_bool(Context& ctx, EntityId e, std::string_view param) { return getAnim(ctx, e, "anim_bool", param) != 0.0f; }
+
+std::string entity_anim_state(Context& ctx, EntityId e) {
+    return alive(ctx, e) && ctx.animators ? ctx.animators->state(*ctx.scene, e) : std::string();
+}
+
+void entity_play_anim(Context& ctx, EntityId e, std::string_view state) {
+    if (!animated(ctx, e, "play_anim")) return;
+    std::string error;
+    if (!ctx.animators->play(*ctx.scene, e, state, error))
+        ctx.fail(std::format("play_anim: '{}': {}", ctx.scene->name(e), error));
+}
+
+float entity_anim_time(Context& ctx, EntityId e) {
+    return alive(ctx, e) && ctx.animators ? ctx.animators->stateTime(*ctx.scene, e) : 0.0f;
+}
+
 float entity_joint_angle(Context& ctx, EntityId e) {
     if (!alive(ctx, e) || !ctx.physics || !ctx.physics->world()) return 0.0f;
     const scene::Joint2D* j = ctx.scene->get<scene::Joint2D>(e);

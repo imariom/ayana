@@ -67,6 +67,7 @@ public:
     virtual void onCollisionEnter(Entity /*other*/) {}
     virtual void onCollisionExit(Entity /*other*/) {}
     virtual void onSceneLoaded(std::string_view /*path*/) {} // after scene::load / load_additive (M3-G step 6)
+    virtual void onAnimationEvent(std::string_view /*name*/) {} // the object's animator reached a clip's event (step 18)
 };
 
 // An engine error inside a module (thrown by the generated wrappers; see ModuleMain.cpp).

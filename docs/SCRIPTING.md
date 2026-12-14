@@ -886,6 +886,35 @@ function on_update(self, dt)
 end
 ```
 
+### Sprite animation (M3-G, D-190)
+
+* **Clips** (`.anim`, Assets > New Animation Clip): frames of a sprite sheet (its grid, and cells like `0-3 6`), a
+  speed in frames a second, whether it loops, and **events** on frames (`2 step`).
+* **Animators** (`.animator`, Assets > New Animator): **parameters** (float, int, bool or trigger), **states** (each
+  plays a clip at a speed; one is the start) and **transitions** between them with conditions, all needed:
+  `speed > 0.1`, `grounded`, `!grounded`, `jump` (a trigger: used up when the transition is taken), `end` (the
+  clip has played through). From `Any` means from every state.
+* The **Animator 2D** component plays an animator on the object's Sprite Renderer during Play. Edit animators and
+  clips in the **Animator** panel (Window > Animator): it shows the one selected in Assets, or the selected object's,
+  with the frame preview; during Play it marks the state the selected object is in. Every edit is one undo step.
+* Scripts: `self:set_anim_float(param, v)` (ints too), `self:set_anim_bool(param, b)`, `self:trigger_anim(param)`,
+  `self:anim_float(param)`, `self:anim_bool(param)`, `self:anim_state()`, `self:play_anim(state)`,
+  `self:anim_time()`. A clip's events call `on_animation_event(self, name)` on the object's scripts (C#
+  `OnAnimationEvent(string)`, C++ `onAnimationEvent(std::string_view)`). Animators move on after `on_late_update`,
+  so parameters set in `on_update` take effect the same frame.
+
+```lua
+function on_update(self, dt)
+    self:set_anim_float("speed", math.abs(self.velocity.x))
+    self:set_anim_bool("grounded", on_ground(self))
+    if input.action_pressed("jump") then self:trigger_anim("jump") end
+end
+
+function on_animation_event(self, name)
+    if name == "step" then audio.play("Audio/step.wav") end
+end
+```
+
 ### Debug drawing (M3-G, D-186)
 
 Shapes for seeing what code thinks: `draw.line(from, to, color?, seconds?)`, `draw.box(center, size, color?,

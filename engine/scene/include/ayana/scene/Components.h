@@ -382,7 +382,7 @@ struct Collider2D {
 // Joins this object's body to another's, or to a point in the world (M3-G step 15, D-187). Both need a Rigidbody 2D
 // or a Collider 2D. Hinge: turns about the anchor (a door, a wheel). Distance: keeps a length (a rod). Spring:
 // springs back to its length. Rope: never further than its length, slack when closer.
-AYANA_COMPONENT(DisplayName = "Joint 2D", Category = "Physics 2D", Icon = "link")
+AYANA_COMPONENT(DisplayName = "Joint 2D", Category = "Physics 2D", Icon = "rotate-cw")
 struct Joint2D {
     bool enabled = true;
     physics::JointKind kind = physics::JointKind::Hinge;
@@ -418,6 +418,30 @@ struct Joint2D {
     float breakForce = 0.0f;
     AYANA_IGNORE()
     physics::JointId joint; // runtime handle while physics runs
+};
+
+// Plays an animator (an .animator asset: a state machine of clips, M3-G step 18, D-190) on the object's Sprite
+// Renderer during Play. Scripts set its parameters (set_anim_float, trigger_anim, ...) and hear its clips' events
+// (on_animation_event). Edit animators and clips in the Animator panel.
+AYANA_COMPONENT(DisplayName = "Animator 2D", Category = "Rendering", Icon = "play")
+struct Animator2D {
+    bool enabled = true;
+    AYANA_FIELD(Asset = Animator, Tooltip = "The animator it plays: states, their clips and the transitions between them")
+    std::string animator;
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "How fast it plays: 1 as made, 0 stopped")
+    float speed = 1.0f;
+    // What's playing (runtime): the state, the seconds in it, the clip step last shown, the parameters' values and
+    // the animator they belong to.
+    AYANA_IGNORE()
+    std::string state;
+    AYANA_IGNORE()
+    float time = 0.0f;
+    AYANA_IGNORE()
+    i32 clipIndex = -1;
+    AYANA_IGNORE()
+    std::vector<std::pair<std::string, float>> params;
+    AYANA_IGNORE()
+    std::string loaded;
 };
 
 // The volume group a sound plays in (M3-G step 13, D-185): a settings menu sets each group's volume.

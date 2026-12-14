@@ -5,6 +5,7 @@
 #include <ayana/platform/InputState.h>
 #include <ayana/scripting/Api.h>
 #include <ayana/scene/PhysicsSystem2D.h>
+#include <ayana/scene/Animation2D.h>
 #include <ayana/scene/ScriptList.h>
 #include <ayana/scripting/SaveData.h>
 #include <ayana/scripting/ScriptSystem.h>
@@ -1137,4 +1138,64 @@ TEST_CASE("tilemaps from scripts: only collision layers rebuild colliders; a hug
     lua.runFrame(physics::World2D::kFixedStep, physics);
     CHECK_FALSE(physics.raycast({1.5f, 5.0f}, {1.5f, -5.0f}).has_value());
     CHECK_FALSE(lua.execute("scene.find('Map'):fill_tiles(0, 0, 100000, 100000, 1)").ok);
+}
+
+TEST_CASE("sprite animation: files round-trip; transitions, triggers, clip ends and events (M3-G step 18)") {
+    using A = AnimatorController2D;
+    std::vector<std::string> errors;
+    const AnimationClip2D clip = parseClip("grid = 4 2\nframes = 0-2 7\nfps = 10\nloop = false\nevent = 3 land\n", errors);
+    CHECK(errors.empty());
+    CHECK(clip.frames == std::vector<i32>{0, 1, 2, 7});
+    CHECK(framesText(clip.frames) == "0-2 7");
+    CHECK(parseClip(writeClip(clip), errors) == clip);
+    CHECK(clipFrameAt(clip, 0.25f) == 2);
+    CHECK(clipFrameAt(clip, 5.0f) == 7); // not looping: stays on the last
+    parseClip("fps = fast\nwobble = 1\n", errors);
+    CHECK(errors.size() == 2);
+
+    errors.clear();
+    const std::string text = "param = speed float 0\nparam = go trigger\nstate = A 1 a.anim\nstate = B 2 dir/my clip.anim\n"
+                             "start = A\ntransition = A -> B : go\ntransition = B -> A : end, speed <= 0.5\n";
+    const A anim = parseAnimator(text, errors);
+    CHECK(errors.empty());
+    REQUIRE(anim.states.size() == 2);
+    CHECK(anim.states[1].clip == "dir/my clip.anim"); // the rest of the line
+    CHECK(anim.states[1].speed == 2.0f);
+    CHECK(parseAnimator(writeAnimator(anim), errors) == anim);
+    CHECK(checkAnimator(anim).empty());
+    std::string error;
+    CHECK_FALSE(parseConditions("speed >> 1", error));
+    CHECK(conditionsText(*parseConditions("speed > 0.1, !grounded, end", error)) == "speed > 0.1, !grounded, end");
+
+    // The runtime: B's clip is 2 frames at 4 fps played at speed 2, so it ends after 0.25 s.
+    std::map<std::string, std::string> files{{"x.animator", text},
+                                             {"a.anim", "frames = 0 1\nfps = 4\nevent = 1 tick\n"},
+                                             {"dir/my clip.anim", "frames = 5 6\nfps = 4\nloop = false\nevent = 0 start\n"}};
+    AnimatorSystem2D sys([&files](const std::string& p) -> std::optional<std::string> {
+        const auto it = files.find(p);
+        return it == files.end() ? std::nullopt : std::optional<std::string>(it->second);
+    });
+    Scene s;
+    const EntityId e = s.create("Hero");
+    s.set<SpriteRenderer>(e, {});
+    s.set<Animator2D>(e, {.animator = "x.animator"});
+    CHECK(sys.update(s, 0.0f).empty());
+    CHECK(s.get<Animator2D>(e)->state == "A");
+    const auto events = sys.update(s, 1.0f); // A loops through 4 steps: tick on frames 1 and 3
+    CHECK(events.size() == 2);
+    std::string why;
+    CHECK(sys.setParam(s, e, "go", 1.0f, A::Param::Type::Trigger, why));
+    CHECK_FALSE(sys.setParam(s, e, "go", 1.0f, A::Param::Type::Float, why)); // a trigger isn't a number
+    const auto toB = sys.update(s, 0.0f);
+    CHECK(s.get<Animator2D>(e)->state == "B");
+    CHECK(*sys.param(s, e, "go", why) == 0.0f); // used up
+    CHECK(toB.size() == 1);                     // B's frame 0 event
+    CHECK(s.get<SpriteRenderer>(e)->firstFrame == 5);
+    sys.update(s, 0.2f);
+    CHECK(s.get<Animator2D>(e)->state == "B"); // its clip hasn't played through
+    sys.update(s, 0.1f);
+    sys.update(s, 0.0f);
+    CHECK(s.get<Animator2D>(e)->state == "A"); // end, and speed 0 <= 0.5
+    CHECK(sys.play(s, e, "B", why));
+    CHECK_FALSE(sys.play(s, e, "C", why));
 }

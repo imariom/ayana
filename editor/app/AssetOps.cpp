@@ -5,6 +5,7 @@
 
 #include <ayana/scene/Ui.h>
 #include <ayana/core/Log.h>
+#include <ayana/scene/Animation2D.h>
 #include <ayana/scene/SceneFile.h>
 
 #include <algorithm>
@@ -164,6 +165,47 @@ void EditorApp::installAssetOps() {
         m_commands.beginCommand("New UI Document " + p.filename().string());
         m_commands.recordCreated(p);
         log::info("Created {}", relativeTo(m_assets.root(), p));
+        applyAssetChanges(m_assets.refresh());
+        return {};
+    };
+
+    // Sprite animation (D-190): a one-frame clip, and an animator with an Idle state playing it.
+    const auto newText = [this](const std::string& folder, const char* base, const char* ext, const std::string& text,
+                                const char* what) -> std::string {
+        if (!m_assets.isOpen()) return {};
+        const fs::path p = uniquePath(m_assets.absolutePath(folder), base, ext);
+        std::ofstream f(p, std::ios::binary);
+        f << text;
+        if (!f) return {};
+        f.close();
+        m_commands.beginCommand(std::string("New ") + what + " " + p.filename().string());
+        m_commands.recordCreated(p);
+        log::info("Created {}", relativeTo(m_assets.root(), p));
+        applyAssetChanges(m_assets.refresh());
+        return relativeTo(m_assets.root(), p);
+    };
+    ops.newClip = [newText](const std::string& folder) {
+        return newText(folder, "New Clip", ".anim", scene::writeClip({}), "Animation Clip");
+    };
+    ops.newAnimator = [newText](const std::string& folder) {
+        scene::AnimatorController2D a;
+        a.states.push_back({"Idle", "", 1.0f});
+        a.start = "Idle";
+        return newText(folder, "New Animator", ".animator", scene::writeAnimator(a), "Animator");
+    };
+    ops.writeText = [this](const std::string& path, const std::string& text, const std::string& name) -> std::string {
+        if (!m_assets.isOpen()) return "no project";
+        const fs::path p = m_assets.absolutePath(path);
+        std::optional<std::string> before;
+        if (std::ifstream in(p, std::ios::binary); in) before = std::string(std::istreambuf_iterator<char>(in), {});
+        if (before == text) return {};
+        {
+            std::ofstream out(p, std::ios::binary | std::ios::trunc);
+            out << text;
+            if (!out) return "couldn't write " + path;
+        }
+        m_commands.markEdit(name);
+        m_commands.recordWrite(p, std::move(before), text);
         applyAssetChanges(m_assets.refresh());
         return {};
     };

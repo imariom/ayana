@@ -316,6 +316,15 @@ public static unsafe class GameScripts
         }
     }
 
+    /// <summary>An animator clip's event (M3-G step 18, D-190): OnAnimationEvent on a started script that is on.</summary>
+    [UnmanagedCallersOnly(EntryPoint = "ayana_animation_event")]
+    public static void AnimationEvent(ulong handle, byte* name, int length)
+    {
+        if (!s_instances.TryGetValue(handle, out Instance? inst) || !inst.Enabled || !inst.Started || inst.Failed) return;
+        string n = name == null || length <= 0 ? "" : System.Text.Encoding.UTF8.GetString(name, length);
+        Invoke(inst, static (s, x) => s.OnAnimationEvent(x), n);
+    }
+
     /// <summary>After a scene load (M3-G step 6, D-178): OnSceneLoaded on a started script that is on.</summary>
     [UnmanagedCallersOnly(EntryPoint = "ayana_scene_loaded")]
     public static void SceneLoaded(ulong handle, byte* path, int length)

@@ -225,6 +225,16 @@ AYANA_MODULE_EXPORT void ayana_scene_loaded(uint64_t handle, const char* path, i
     runAt(i, [&](Behaviour& b) { b.onSceneLoaded(text); });
 }
 
+// An animator clip's event (M3-G step 18, D-190): onAnimationEvent on a started script that is on.
+AYANA_MODULE_EXPORT void ayana_animation_event(uint64_t handle, const char* name, int length) {
+    const int found = indexOf(handle);
+    if (found < 0) return;
+    const size_t i = static_cast<size_t>(found);
+    if (!instances()[i].enabled || !instances()[i].started || instances()[i].failed) return;
+    const std::string text(name ? name : "", name && length > 0 ? static_cast<size_t>(length) : 0);
+    runAt(i, [&](Behaviour& b) { b.onAnimationEvent(text); });
+}
+
 AYANA_MODULE_EXPORT void ayana_destroy(uint64_t handle) {
     int i = indexOf(handle);
     if (i < 0) return;

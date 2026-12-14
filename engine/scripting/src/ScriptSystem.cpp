@@ -162,6 +162,22 @@ struct ScriptSystem::Impl final : api::Host {
     ScriptSystem::RumbleHandler rumbleHandler;
     platform::InputActions actions; // input.action_* (M3-G step 10)
     scene::DebugDraw debug;          // draw.* (M3-G step 14)
+    scene::AnimatorSystem2D animators; // Animator 2D (M3-G step 18)
+
+    // An animator reached a clip's event: on_animation_event on the object's started scripts that are on.
+    void animationEvents(const std::vector<scene::AnimatorSystem2D::Event>& events) {
+        for (const auto& ev : events) {
+            for (Instance* inst : existing()) {
+                if (inst->entity != ev.entity || !usable(inst) || !inst->on) continue;
+                if (!inst->isLua()) inst->backend->animationEvent(inst->handle, ev.name); // it checks its own start
+                else if (inst->started)
+                    call(*inst, "on_animation_event", 1, [&ev](lua_State* T) {
+                        lua_pushlstring(T, ev.name.data(), ev.name.size());
+                    });
+            }
+            flushDestroyed();
+        }
+    }
     struct SceneRequest {
         enum class Kind : u8 { Load, Additive, Unload } kind;
         std::string path;
@@ -2280,6 +2296,8 @@ void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, co
     m->ctx.save = &m->saveData;
     m->ctx.actions = &m->actions;
     m->ctx.debug = &m->debug;
+    m->animators.setLoader(m->loader);
+    m->ctx.animators = &m->animators;
 #ifdef NDEBUG
     m->ctx.debugDrawing = m_debugDrawing.value_or(false);
 #else
@@ -2447,6 +2465,8 @@ float ScriptSystem::runFrame(float dt, scene::PhysicsSystem2D& physics) {
     dispatchPhysicsEvents();
     lateUpdate(dt);
     m->actions.endFrame(m->ctx.inputEnabled ? m->ctx.input : nullptr); // for the next frame's action_pressed / released
+    // Sprite animation (D-190): the animators move on, after the scripts set their parameters; then the events.
+    m->animationEvents(m->animators.update(*m->scene, dt));
     // Audio (D-185): the music's fades, and Audio Sources' volume and pitch as scripts left them.
     api::updateMusic(m->ctx);
     if (m->audio)
@@ -2636,6 +2656,10 @@ void ScriptSystem::drawDebug(render::RenderWorld& world, const render::Camera2D&
 }
 
 const scene::DebugDraw* ScriptSystem::debugDraw() const { return m ? &m->debug : nullptr; }
+
+void ScriptSystem::invalidateAnimation(std::string_view path) {
+    if (m) m->animators.invalidate(path);
+}
 
 math::vec4 ScriptSystem::screenFade() const {
     if (!m) return {};

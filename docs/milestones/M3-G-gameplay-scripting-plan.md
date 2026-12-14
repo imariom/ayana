@@ -4,7 +4,7 @@
 > Godot, and to plan it with every part in **Lua, C# and C++**. It runs next, then M3-B1 (Ayana Assist): the owner
 > agreed (D-169). Done: step 1 (this plan), step 2 (the parity harness: `api_parity` and one `gameplay_<case>`
 > test per folder in `tests/gameplay/`) step 3 (game time, pause and quit, D-175) step 4 (timers and events, D-176), step 5 (waiting, D-177), step 6 (scenes, D-178;
-> `load_async` deferred), step 7 (prefabs, objects and pools, D-179), step 8 (save data, D-180), step 9 (raw input, D-181), step 10 (input actions, D-182), step 11 (camera and screen, D-183), step 12 (tweens, D-184), step 13 (music and volume, D-185), step 14 (debug drawing, D-186), step 15 (2D physics, D-187), step 16 (tilemaps, D-188) and step 17 (pathfinding, D-189).
+> `load_async` deferred), step 7 (prefabs, objects and pools, D-179), step 8 (save data, D-180), step 9 (raw input, D-181), step 10 (input actions, D-182), step 11 (camera and screen, D-183), step 12 (tweens, D-184), step 13 (music and volume, D-185), step 14 (debug drawing, D-186), step 15 (2D physics, D-187), step 16 (tilemaps, D-188), step 17 (pathfinding, D-189) and step 18 (sprite animation, D-190).
 
 ## Why
 
@@ -166,7 +166,9 @@ in `tests/gameplay/`, SCRIPTING.md in three languages, a clean build, the full `
     `path.find` (C# `Pathfinding.Find`), `entity:walk_to` / `walking` / `stop_walking`; parity case
     `tests/gameplay/path`.
 18. **Sprite animation:** animation clips (an asset) and an Animator 2D state machine (idle, run, jump) with
-    parameters set from scripts and events on frames. Its editor is a panel of its own (STYLE.md).
+    parameters set from scripts and events on frames. Its editor is a panel of its own (STYLE.md). *Done* (D-190):
+    `.anim` and `.animator` text assets, the Animator panel, `on_animation_event`; parity case
+    `tests/gameplay/animation`, editor check `--debug-animator`.
 19. **Game settings and localization:** resolution, fullscreen, vsync and frame-rate cap from scripts; string
     tables by language (`text.get("menu.start")`), used by UI Text too.
 

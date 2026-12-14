@@ -162,6 +162,8 @@ const char* assetTypeIcon(assets::AssetType t) {
     case AssetType::Shader: return icons::kSparkles;
     case AssetType::Font: return icons::kType;
     case AssetType::Ui: return icons::kLayoutTemplate;
+    case AssetType::Animation: return icons::kPlay;
+    case AssetType::Animator: return icons::kGitBranch;
     case AssetType::Unknown: return icons::kFile;
     }
     return icons::kFile;
@@ -177,6 +179,8 @@ ImU32 assetTypeColor(assets::AssetType t) {
     case AssetType::Audio: return c.iconLight.u32();
     case AssetType::Shader: return c.iconCpp.u32();
     case AssetType::Ui: return c.accentText.u32();
+    case AssetType::Animation:
+    case AssetType::Animator: return c.iconCamera.u32();
     default: return c.iconDefault.u32();
     }
 }
@@ -491,6 +495,10 @@ void AssetsPanel::draw(EditorContext& ctx) {
         if (ui::menuItem("New Scene")) report(ctx.assetOps.newScene(m_folder));
         if (ui::menuItem("New UI Document") && ctx.assetOps.newUi) report(ctx.assetOps.newUi(m_folder));
         if (ui::menuItem("New Lua Script")) report(ctx.assetOps.newScript(m_folder));
+        if (ui::menuItem("New Animation Clip") && ctx.assetOps.newClip && ctx.assetOps.newClip(m_folder).empty())
+            log::error("Couldn't create the animation clip");
+        if (ui::menuItem("New Animator") && ctx.assetOps.newAnimator && ctx.assetOps.newAnimator(m_folder).empty())
+            log::error("Couldn't create the animator");
         if (ui::menuItem("New C# Script") && ctx.createCSharpScript && ctx.createCSharpScript("NewScript", m_folder).empty())
             report("couldn't create the script");
         if (ui::menuItem("New C++ Behaviour") && ctx.createCppBehaviour && ctx.createCppBehaviour("NewBehaviour").empty())

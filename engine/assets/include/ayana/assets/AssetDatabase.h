@@ -12,7 +12,7 @@
 
 namespace ayana::assets {
 
-enum class AssetType : u8 { Folder, Texture, Model, Script, Audio, Scene, Prefab, Shader, Font, Ui, Unknown };
+enum class AssetType : u8 { Folder, Texture, Model, Script, Audio, Scene, Prefab, Shader, Font, Ui, Animation, Animator, Unknown };
 
 const char* toString(AssetType type);
 // Prefabs and UI documents (D-104): object trees placed in scenes as linked instances.

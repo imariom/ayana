@@ -98,7 +98,8 @@ add_executable(ayana-editor
     panels/SceneViewColliders.cpp
     panels/ColliderOverlay.cpp
     panels/ColliderEdit.cpp
-    panels/TilePalettePanel.cpp)
+    panels/TilePalettePanel.cpp
+    panels/AnimatorPanel.cpp)
 ayana_add_shaders(ayana-editor SOURCES ${PROJECT_SOURCE_DIR}/shaders/imgui.slang INCLUDE_DIRS ${PROJECT_SOURCE_DIR}/shaders)
 target_link_libraries(ayana-editor PRIVATE ayana::scene ayana::scripting ayana::audio ayana::assets ayana_assist ayana_imgui SDL3::SDL3-static)
 if(TARGET ayana_dotnet)

@@ -24,6 +24,7 @@
 #include "ayana/reflect/Annotations.h"
 #include "ayana/scene/Components.h"
 #include "ayana/scene/Scene.h"
+#include "ayana/scene/Animation2D.h"
 #include "ayana/scene/DebugDraw.h"
 #include "ayana/scene/Ui.h"
 
@@ -180,6 +181,8 @@ struct Context {
     std::vector<EntityId> changedTilemaps;
     // The last path_find's points (M3-G step 17), read with path_point.
     std::vector<math::vec3> path;
+    // Sprite animation (M3-G step 18): ScriptSystem's animators.
+    scene::AnimatorSystem2D* animators = nullptr;
 
     // Game time (M3-G step 3, D-175): ScriptSystem::runFrame advances it once a frame.
     float timeScale = 1.0f;     // game.set_time_scale: 0 stops the game's clock, 0.3 is slow motion
@@ -420,6 +423,38 @@ bool entity_walking(Context& ctx, EntityId e);
 /// Stops the object's walk where it is.
 AYANA_FUNCTION(Group = Entity, Method = stop_walking)
 void entity_stop_walking(Context& ctx, EntityId e);
+
+/// Sets a float or int parameter of the object's Animator 2D (an int is rounded).
+AYANA_FUNCTION(Group = Entity, Method = set_anim_float)
+void entity_set_anim_float(Context& ctx, EntityId e, std::string_view param, float value);
+
+/// Sets a bool parameter of the object's Animator 2D.
+AYANA_FUNCTION(Group = Entity, Method = set_anim_bool)
+void entity_set_anim_bool(Context& ctx, EntityId e, std::string_view param, bool value);
+
+/// Sets a trigger parameter of the object's Animator 2D: on until a transition that reads it is taken.
+AYANA_FUNCTION(Group = Entity, Method = trigger_anim)
+void entity_trigger_anim(Context& ctx, EntityId e, std::string_view param);
+
+/// A float or int parameter of the object's Animator 2D.
+AYANA_FUNCTION(Group = Entity, Method = anim_float)
+float entity_anim_float(Context& ctx, EntityId e, std::string_view param);
+
+/// A bool or trigger parameter of the object's Animator 2D.
+AYANA_FUNCTION(Group = Entity, Method = anim_bool)
+bool entity_anim_bool(Context& ctx, EntityId e, std::string_view param);
+
+/// The state the object's Animator 2D is in ("" before it starts).
+AYANA_FUNCTION(Group = Entity, Method = anim_state)
+std::string entity_anim_state(Context& ctx, EntityId e);
+
+/// Puts the object's Animator 2D in a state now, from the start of its clip.
+AYANA_FUNCTION(Group = Entity, Method = play_anim)
+void entity_play_anim(Context& ctx, EntityId e, std::string_view state);
+
+/// Seconds the object's Animator 2D has been in its state.
+AYANA_FUNCTION(Group = Entity, Method = anim_time)
+float entity_anim_time(Context& ctx, EntityId e);
 
 /// A Joint 2D hinge's angle now, degrees from where it started (0 for other joints).
 AYANA_FUNCTION(Group = Entity, Method = joint_angle)

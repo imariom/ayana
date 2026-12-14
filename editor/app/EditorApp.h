@@ -122,6 +122,7 @@ struct EditorOptions {
     bool debugLongSession = false;       // --debug-long-session: 600 edits, undo / redo, play / stop; memory levels off
     bool debugConsole = false;           // --debug-console: clickable diagnostics in the Console (M3 step 1)
     bool debugPalette = false;           // --debug-palette: searches, runs a command, stays open (screenshots)
+    bool debugAnimator = false;          // --debug-animator: a clip and an animator on the Player, edited, undone, played
     bool debugPrefab = false;            // --debug-prefab: apply, revert, create, instantiate (use a project copy)
     bool debugSceneIo = false;           // --debug-scene-io: edit, save to a temp file, reopen, compare
     std::string checkName;               // the first --debug-* flag without "--debug-": a scripted check (D-153)
@@ -239,6 +240,7 @@ private:
     void debugEdit(u64 frame);
     void debugPrefab(u64 frame);
     void debugPalette(u64 frame);
+    void debugAnimator(u64 frame);
     void debugConsole(u64 frame);
     void debugReload(u64 frame);
     void debugFileUndo(u64 frame);

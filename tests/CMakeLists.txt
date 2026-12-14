@@ -150,7 +150,7 @@ foreach(_check paint lighting effects colliders shadows water edit prefab scene-
 endforeach()
 # The panel checks: the command palette, dock tabs and splitters, Inspector fields, context menus, the FileSystem and
 # Assets panels.
-foreach(_check palette tabs inspector menus filesystem assets)
+foreach(_check palette tabs inspector menus filesystem assets animator)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 # Play mode, the Lua platformer, the Console's links, Lua hot reload, script cards, the mock Assist panel, an agent's

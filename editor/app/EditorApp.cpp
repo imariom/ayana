@@ -11,6 +11,7 @@
 #include "../panels/HierarchyPanel.h"
 #include "../panels/InspectorPanel.h"
 #include "../panels/SceneViewPanel.h"
+#include "../panels/AnimatorPanel.h"
 #include "../panels/TilePalettePanel.h"
 #include "DockChrome.h"
 #include "DockConstraints.h"
@@ -95,6 +96,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-scene-io") o.debugSceneIo = true;
         else if (a == "--debug-prefab") o.debugPrefab = true;
         else if (a == "--debug-palette") o.debugPalette = true;
+        else if (a == "--debug-animator") o.debugAnimator = true;
         else if (a == "--debug-console") o.debugConsole = true;
         else if (a == "--debug-reload") o.debugReload = true;
         else if (a == "--debug-file-undo") o.debugFileUndo = true;
@@ -386,6 +388,8 @@ bool EditorApp::init() {
     m_panels.push_back(std::make_unique<FileSystemPanel>());
     m_panels.push_back(std::make_unique<AssetsPanel>());
     m_panels.push_back(std::make_unique<TilePalettePanel>());
+    m_panels.push_back(std::make_unique<AnimatorPanel>()); // M3-G step 18
+    m_panels.back()->open = false;                          // closed until Window > Animator (D-190)
     m_panels.push_back(std::make_unique<ConsolePanel>());
     m_consolePanel = static_cast<ConsolePanel*>(m_panels.back().get());
     m_panels.push_back(std::make_unique<HistoryPanel>());
@@ -631,6 +635,12 @@ void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& change
                                                                            : "removed";
         log::info("Asset {}: {}", what, c.path);
     }
+    // Sprite animation files (D-190): Play reads the new version.
+    for (const assets::AssetChange& c : changes)
+        if (c.type == assets::AssetType::Animation || c.type == assets::AssetType::Animator) {
+            m_scripts.invalidateAnimation(c.path);
+            if (c.kind == assets::AssetChange::Kind::Moved) m_scripts.invalidateAnimation(c.from);
+        }
     // A prefab changed (saved from Open Prefab, applied, or edited outside): its instances follow,
     // except where they override it (D-037). The library still has the previous version cached.
     for (const assets::AssetChange& c : changes) {
@@ -942,6 +952,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugPaint) debugPaint(m_timer.frameIndex());
     if (m_options.debugPrefab) debugPrefab(m_timer.frameIndex());
     if (m_options.debugPalette) debugPalette(m_timer.frameIndex());
+    if (m_options.debugAnimator) debugAnimator(m_timer.frameIndex());
     if (m_options.debugConsole) debugConsole(m_timer.frameIndex());
     if (m_options.debugReload) debugReload(m_timer.frameIndex());
     if (m_options.debugFileUndo) debugFileUndo(m_timer.frameIndex());

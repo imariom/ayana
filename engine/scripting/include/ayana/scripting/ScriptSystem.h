@@ -71,6 +71,9 @@ public:
         }
         // OnSceneLoaded(path) on a started script that is on (M3-G step 6, D-178).
         virtual void sceneLoaded(u64 /*handle*/, std::string_view /*path*/) {}
+        // OnAnimationEvent(name) on a started script that is on: its object's animator reached a clip's event
+        // (M3-G step 18, D-190).
+        virtual void animationEvent(u64 /*handle*/, std::string_view /*name*/) {}
         virtual void beginUpdate() {}    // once a frame, before any OnUpdate
         virtual void scriptsStarted(usize /*count*/) {} // after startScripts, with how many of its scripts run
     };
@@ -183,6 +186,8 @@ public:
     void drawDebug(render::RenderWorld& world, const render::Camera2D& camera, math::vec2 viewportPixels, float density,
                    render::TextureCache* textures, render::FontCache* fonts) const;
     const scene::DebugDraw* debugDraw() const;
+    // Forgets an animator or clip file read before (the editor saved it), so Play uses the new one.
+    void invalidateAnimation(std::string_view path);
     // Adds the fade over everything in `world` (after the game UI), for a screen of this many pixels, in the cache's
     // white texture (without a cache, nothing is drawn).
     void drawScreenFade(render::RenderWorld& world, math::vec2 screenPixels, render::TextureCache* textures) const;

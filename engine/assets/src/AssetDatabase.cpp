@@ -67,6 +67,8 @@ const char* toString(AssetType type) {
     case AssetType::Shader: return "SHADER";
     case AssetType::Font: return "FONT";
     case AssetType::Ui: return "UI";
+    case AssetType::Animation: return "ANIMATION";
+    case AssetType::Animator: return "ANIMATOR";
     case AssetType::Unknown: return "FILE";
     }
     return "FILE";
@@ -85,6 +87,8 @@ AssetType typeFromExtension(std::string_view extension) {
     if (ext == "slang") return AssetType::Shader;
     if (ext == "ttf" || ext == "otf" || ext == "ttc") return AssetType::Font; // D-101
     if (ext == "ui") return AssetType::Ui;                                     // a UI document (D-104)
+    if (ext == "anim") return AssetType::Animation;                            // a sprite animation clip (D-190)
+    if (ext == "animator") return AssetType::Animator;                         // a sprite animator (D-190)
     return AssetType::Unknown;
 }
 
