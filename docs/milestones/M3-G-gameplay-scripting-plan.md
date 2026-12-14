@@ -4,7 +4,7 @@
 > Godot, and to plan it with every part in **Lua, C# and C++**. It runs next, then M3-B1 (Ayana Assist): the owner
 > agreed (D-169). Done: step 1 (this plan), step 2 (the parity harness: `api_parity` and one `gameplay_<case>`
 > test per folder in `tests/gameplay/`) step 3 (game time, pause and quit, D-175) step 4 (timers and events, D-176), step 5 (waiting, D-177), step 6 (scenes, D-178;
-> `load_async` deferred), step 7 (prefabs, objects and pools, D-179) and step 8 (save data, D-180).
+> `load_async` deferred), step 7 (prefabs, objects and pools, D-179), step 8 (save data, D-180) and step 9 (raw input, D-181).
 
 ## Why
 
@@ -129,7 +129,9 @@ in `tests/gameplay/`, SCRIPTING.md in three languages, a clean build, the full `
 
 **G3: Input**
 
-9. **Raw input:** all keys, mouse, wheel, gamepads, rumble, cursor.
+9. **Raw input:** all keys, mouse, wheel, gamepads, rumble, cursor. *Done* (D-181): pads numbered 1 to 4, nil for any
+   pad; the editor never locks the cursor; the headless player injects mouse, wheel and pads; parity case
+   `tests/gameplay/input`.
 10. **Actions and rebinding:** Project Settings > Input (STYLE.md), D-173, a controls-menu example in the parity test.
 
 **G4: Feel**

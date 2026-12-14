@@ -96,6 +96,8 @@ public:
     virtual EntityId instantiate(std::string_view path, std::optional<math::vec3> position, std::optional<float> degrees,
                                  EntityId parent) = 0;
     virtual void destroyAfter(EntityId e, double seconds) = 0; // after `seconds` of game time
+    // Raw input (M3-G step 9): rumbles a gamepad (InputState::padId). False if it can't.
+    virtual bool rumble(u32 gamepadId, float low, float high, float seconds) = 0;
 };
 
 // What the API functions act on. ScriptSystem owns one per VM.
@@ -110,6 +112,13 @@ struct Context {
     math::vec2 viewSize{16.0f, 9.0f}; // the game camera's visible size in world units
     double startTime = 0.0;           // steady-clock seconds when scripting started
     std::optional<double> simulatedTime; // set: time() returns it (headless playtests: deterministic, D-055)
+
+    // The game's screen (M3-G step 9), as the host shows it: input.mouse_position / mouse_world.
+    math::vec2 screenSize{1920.0f, 1080.0f}; // pixels
+    float screenDensity = 1.0f;              // pixels per point
+    math::vec2 pointer{};                    // the mouse, in pixels from the screen's top left
+    bool cursorVisible = true;               // what scripts asked for; the host applies it
+    bool cursorLocked = false;
 
     // Game time (M3-G step 3, D-175): ScriptSystem::runFrame advances it once a frame.
     float timeScale = 1.0f;     // game.set_time_scale: 0 stops the game's clock, 0.3 is slow motion
@@ -141,6 +150,11 @@ struct RaycastHit {
 const reflect::TypeInfo* scriptableComponent(std::string_view name);
 // A key by its script name ("a", "space", "left", ...), as input.down takes it.
 std::optional<platform::Key> keyFromName(std::string_view name);
+// Mouse buttons ("left", "right", "middle", "x1", "x2"), gamepad buttons ("a", "start", "dpad_up", ...) and axes
+// ("left_x", "right_trigger", ...) by their script names (M3-G step 9).
+std::optional<platform::MouseButton> mouseButtonFromName(std::string_view name);
+std::optional<platform::GamepadButton> padButtonFromName(std::string_view name);
+std::optional<platform::GamepadAxis> padAxisFromName(std::string_view name);
 
 // --- Entity: properties ------------------------------------------------------------------------------------
 
@@ -404,14 +418,107 @@ bool save_remove_file(Context& ctx, std::string_view name);
 
 // --- input -------------------------------------------------------------------------------------------------
 
-/// Whether a key is held: "a" .. "z", "0" .. "9", "space", "enter", "escape", "tab", "left", "right", "up",
-/// "down", "shift", "ctrl", "alt", "backspace".
+/// Whether a key is held: "a" .. "z", "0" .. "9", "f1" .. "f12", "space", "enter", "escape", "tab", "backspace",
+/// "delete", "insert", "home", "end", "page_up", "page_down", "left", "right", "up", "down", "shift", "ctrl", "alt",
+/// "super" (either side; "left_shift", "right_shift", ... for one), "minus", "equals", "left_bracket",
+/// "right_bracket", "backslash", "semicolon", "apostrophe", "comma", "period", "slash", "grave", "caps_lock",
+/// "num_lock", "scroll_lock", "print_screen", "pause", and the numpad: "kp0" .. "kp9", "kp_period", "kp_divide",
+/// "kp_multiply", "kp_minus", "kp_plus", "kp_enter". An error for any other name.
 AYANA_FUNCTION(Group = input, Name = down)
 bool input_down(Context& ctx, std::string_view key);
 
 /// Whether a key went down this frame.
 AYANA_FUNCTION(Group = input, Name = pressed)
 bool input_pressed(Context& ctx, std::string_view key);
+
+/// Whether a key went up this frame.
+AYANA_FUNCTION(Group = input, Name = released)
+bool input_released(Context& ctx, std::string_view key);
+
+/// Whether any key, mouse button or gamepad button went down this frame ("press any key").
+AYANA_FUNCTION(Group = input, Name = any_pressed)
+bool input_any_pressed(Context& ctx);
+
+/// Whether a mouse button is held: "left", "right", "middle", "x1", "x2".
+AYANA_FUNCTION(Group = input, Name = mouse_down)
+bool input_mouse_down(Context& ctx, std::string_view button);
+
+/// Whether a mouse button went down this frame.
+AYANA_FUNCTION(Group = input, Name = mouse_pressed)
+bool input_mouse_pressed(Context& ctx, std::string_view button);
+
+/// Whether a mouse button went up this frame.
+AYANA_FUNCTION(Group = input, Name = mouse_released)
+bool input_mouse_released(Context& ctx, std::string_view button);
+
+/// Where the mouse is on the game's screen, in pixels from its top left (as game UI measures).
+AYANA_FUNCTION(Group = input, Name = mouse_position)
+math::vec2 input_mouse_position(Context& ctx);
+
+/// Where the mouse is in the world, through the scene's 2D camera (z 0): for aiming and clicking on objects.
+AYANA_FUNCTION(Group = input, Name = mouse_world)
+math::vec3 input_mouse_world(Context& ctx);
+
+/// How far the mouse moved this frame, in pixels (x right, y down); it keeps counting while the cursor is locked.
+AYANA_FUNCTION(Group = input, Name = mouse_delta)
+math::vec2 input_mouse_delta(Context& ctx);
+
+/// The mouse wheel's turn this frame: y up / away from you, x right (trackpads and tilting wheels).
+AYANA_FUNCTION(Group = input, Name = wheel)
+math::vec2 input_wheel(Context& ctx);
+
+/// How many gamepads are connected (up to 4). Pads are numbered 1 to 4 in the order they connected.
+AYANA_FUNCTION(Group = input, Name = pad_count)
+i32 input_pad_count(Context& ctx);
+
+/// Whether gamepad `pad` (1 to 4) is connected.
+AYANA_FUNCTION(Group = input, Name = pad_connected)
+bool input_pad_connected(Context& ctx, i32 pad);
+
+/// Whether a gamepad button is held, on pad `pad` (1 to 4) or any pad: "a", "b", "x", "y" (the bottom, right, left
+/// and top face buttons, whatever the pad prints on them), "back", "guide", "start", "left_stick", "right_stick",
+/// "left_shoulder", "right_shoulder", "dpad_up", "dpad_down", "dpad_left", "dpad_right".
+AYANA_FUNCTION(Group = input, Name = pad_down)
+bool input_pad_down(Context& ctx, std::string_view button, std::optional<i32> pad = std::nullopt);
+
+/// Whether a gamepad button went down this frame, on pad `pad` or any pad.
+AYANA_FUNCTION(Group = input, Name = pad_pressed)
+bool input_pad_pressed(Context& ctx, std::string_view button, std::optional<i32> pad = std::nullopt);
+
+/// Whether a gamepad button went up this frame, on pad `pad` or any pad.
+AYANA_FUNCTION(Group = input, Name = pad_released)
+bool input_pad_released(Context& ctx, std::string_view button, std::optional<i32> pad = std::nullopt);
+
+/// A gamepad axis as the pad reports it, on pad `pad` or the one pushed farthest: "left_x", "left_y", "right_x",
+/// "right_y" (-1 to 1, y down) and "left_trigger", "right_trigger" (0 to 1).
+AYANA_FUNCTION(Group = input, Name = pad_axis)
+float input_pad_axis(Context& ctx, std::string_view axis, std::optional<i32> pad = std::nullopt);
+
+/// A stick ("left" or "right") as a vector, y up, with a small dead zone (0.2) so a resting stick reads 0.
+AYANA_FUNCTION(Group = input, Name = pad_stick)
+math::vec2 input_pad_stick(Context& ctx, std::string_view stick, std::optional<i32> pad = std::nullopt);
+
+/// Rumbles gamepad `pad` (or every pad): `low` and `high` are the two motors' strengths (0 to 1), for `seconds`
+/// (0 stops it). False if no pad could rumble.
+AYANA_FUNCTION(Group = input, Name = rumble)
+bool input_rumble(Context& ctx, float low, float high, float seconds, std::optional<i32> pad = std::nullopt);
+
+/// Shows or hides the mouse cursor over the game.
+AYANA_FUNCTION(Group = input, Name = set_cursor_visible)
+void input_set_cursor_visible(Context& ctx, bool visible);
+
+/// Whether the game asked for the cursor to show (true unless hidden).
+AYANA_FUNCTION(Group = input, Name = cursor_visible)
+bool input_cursor_visible(Context& ctx);
+
+/// Locks the cursor in the game window, hidden, for mouse look: `mouse_delta` keeps counting. In the editor's Play
+/// mode the cursor stays free (so you can reach Stop).
+AYANA_FUNCTION(Group = input, Name = set_cursor_locked)
+void input_set_cursor_locked(Context& ctx, bool locked);
+
+/// Whether the game asked for the cursor to be locked.
+AYANA_FUNCTION(Group = input, Name = cursor_locked)
+bool input_cursor_locked(Context& ctx);
 
 /// "horizontal" or "vertical": the arrows, WASD and the left stick, in -1 .. 1.
 AYANA_FUNCTION(Group = input, Name = axis)

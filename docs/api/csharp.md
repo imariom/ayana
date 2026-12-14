@@ -144,9 +144,30 @@ Each component is a property of the same name, `null` when the object has none:
 
 | Method | Returns | Description |
 |---|---|---|
+| `AnyPressed()` | `bool` | Whether any key, mouse button or gamepad button went down this frame ("press any key"). |
 | `Axis(string axis)` | `float` | "horizontal" or "vertical": the arrows, WASD and the left stick, in -1 .. 1. |
-| `Down(string key)` | `bool` | Whether a key is held: "a" .. "z", "0" .. "9", "space", "enter", "escape", "tab", "left", "right", "up", "down", "shift", "ctrl", "alt", "backspace". |
+| `CursorLocked()` | `bool` | Whether the game asked for the cursor to be locked. |
+| `CursorVisible()` | `bool` | Whether the game asked for the cursor to show (true unless hidden). |
+| `Down(string key)` | `bool` | Whether a key is held: "a" .. "z", "0" .. "9", "f1" .. "f12", "space", "enter", "escape", "tab", "backspace", "delete", "insert", "home", "end", "page_up", "page_down", "left", "right", "up", "down", "shift", "ctrl", "alt", "super" (either side; "left_shift", "right_shift", ... for one), "minus", "equals", "left_bracket", "right_bracket", "backslash", "semicolon", "apostrophe", "comma", "period", "slash", "grave", "caps_lock", "num_lock", "scroll_lock", "print_screen", "pause", and the numpad: "kp0" .. "kp9", "kp_period", "kp_divide", "kp_multiply", "kp_minus", "kp_plus", "kp_enter". An error for any other name. |
+| `MouseDelta()` | `Vector2` | How far the mouse moved this frame, in pixels (x right, y down); it keeps counting while the cursor is locked. |
+| `MouseDown(string button)` | `bool` | Whether a mouse button is held: "left", "right", "middle", "x1", "x2". |
+| `MousePosition()` | `Vector2` | Where the mouse is on the game's screen, in pixels from its top left (as game UI measures). |
+| `MousePressed(string button)` | `bool` | Whether a mouse button went down this frame. |
+| `MouseReleased(string button)` | `bool` | Whether a mouse button went up this frame. |
+| `MouseWorld()` | `Vector3` | Where the mouse is in the world, through the scene's 2D camera (z 0): for aiming and clicking on objects. |
+| `PadAxis(string axis, int? pad = null)` | `float` | A gamepad axis as the pad reports it, on pad `pad` or the one pushed farthest: "left_x", "left_y", "right_x", "right_y" (-1 to 1, y down) and "left_trigger", "right_trigger" (0 to 1). |
+| `PadConnected(int pad)` | `bool` | Whether gamepad `pad` (1 to 4) is connected. |
+| `PadCount()` | `int` | How many gamepads are connected (up to 4). Pads are numbered 1 to 4 in the order they connected. |
+| `PadDown(string button, int? pad = null)` | `bool` | Whether a gamepad button is held, on pad `pad` (1 to 4) or any pad: "a", "b", "x", "y" (the bottom, right, left and top face buttons, whatever the pad prints on them), "back", "guide", "start", "left_stick", "right_stick", "left_shoulder", "right_shoulder", "dpad_up", "dpad_down", "dpad_left", "dpad_right". |
+| `PadPressed(string button, int? pad = null)` | `bool` | Whether a gamepad button went down this frame, on pad `pad` or any pad. |
+| `PadReleased(string button, int? pad = null)` | `bool` | Whether a gamepad button went up this frame, on pad `pad` or any pad. |
+| `PadStick(string stick, int? pad = null)` | `Vector2` | A stick ("left" or "right") as a vector, y up, with a small dead zone (0.2) so a resting stick reads 0. |
 | `Pressed(string key)` | `bool` | Whether a key went down this frame. |
+| `Released(string key)` | `bool` | Whether a key went up this frame. |
+| `Rumble(float low, float high, float seconds, int? pad = null)` | `bool` | Rumbles gamepad `pad` (or every pad): `low` and `high` are the two motors' strengths (0 to 1), for `seconds` (0 stops it). False if no pad could rumble. |
+| `SetCursorLocked(bool locked)` | `void` | Locks the cursor in the game window, hidden, for mouse look: `mouse_delta` keeps counting. In the editor's Play mode the cursor stays free (so you can reach Stop). |
+| `SetCursorVisible(bool visible)` | `void` | Shows or hides the mouse cursor over the game. |
+| `Wheel()` | `Vector2` | The mouse wheel's turn this frame: y up / away from you, x right (trackpads and tilting wheels). |
 
 ## Engine
 

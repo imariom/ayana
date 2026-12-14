@@ -5,7 +5,7 @@
 
 A case is a folder:
 
-    case.json         seconds, seed, hold, click, watch (ayana-player --headless options), "script": the
+    case.json         seconds, seed, hold, click, mouse, wheel, watch (ayana-player --headless options), "script": the
                       behaviour's name ("Driver"), and optionally "expect": report fields every run must have
                       ({"exit": "quit", "frames": 40})
     project/          the project; its scenes may hold "{{script Name}}" lines, replaced by each language's entry
@@ -92,7 +92,7 @@ def play(player: str, project: str, options: dict, language: str) -> dict:
         cmd += ["--build-scripts"]
     if language == "csharp":
         cmd += ["--csharp", "jit"]
-    for key in ("hold", "click", "watch"):
+    for key in ("hold", "click", "watch", "mouse", "wheel"):
         for v in options.get(key, []):
             cmd += [f"--{key}", v]
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=900)

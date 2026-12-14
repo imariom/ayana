@@ -3658,3 +3658,26 @@ D-170's token protocol, as built:
   keys (the same text every run, so save files diff cleanly), writes an empty table as `[]`, refuses cycles,
   mixed tables and non-finite numbers; `json.decode` reports line and column, reads `null` as nil and nests up to
   200 deep. C# uses System.Text.Json and C++ any library, as the plan said.
+
+## D-181 Raw input: pads by number, any pad by default, the cursor as a request (2026-12-14, M3-G step 9)
+
+* **Pads are numbered 1 to 4** in the order they connect, and keep their number until they disconnect (a new pad
+  takes the first free number). Scripts never see SDL's instance ids. Every pad function takes an optional pad;
+  **nil means any pad** (a button down on any, the axis farthest from 0, the stick pushed farthest), so a
+  one-player game never names one. A number outside 1 to 4 is an error; a number with no pad reads as nothing.
+* **Sticks come two ways:** `pad_axis` is raw (y down, as SDL reports it); `pad_stick` is a vector with **y up**
+  (world-up, like `input.axis`) and a radial dead zone of 0.2 rescaled to 0..1, so most games need no dead-zone
+  code. The dead zone is fixed for now; step 10's actions make it a setting.
+* **Mouse positions are screen pixels** from the top left (the Game view's in the editor), matching game UI
+  (D-107), and `mouse_world` goes through the main 2D camera exactly as the renderer does (without one, the
+  view size around the origin). `mouse_delta` is pixels too.
+* **The cursor is a request, not a call:** scripts set `cursor_visible` / `cursor_locked` and the host applies
+  them after the frame. The player hides the cursor and locks it with relative mouse mode; the editor hides it
+  only over the Game view and **never locks it** (logged once per Play), so the editor is never captured by a
+  game. Each run starts visible and unlocked.
+* **Rumble** goes through the host (`setRumbleHandler`) to `Platform::rumbleGamepad`; it returns false when no
+  pad can, never an error.
+* **Optional `int` parameters** are now supported by the bindings generator (`int? pad` in C#,
+  `std::optional<int32_t>` in C++, nil in Lua).
+* **Headless injection** grows with it: `--hold` takes `mouse_left`, `pad_a`, `pad2_b` and `pad_left_x=V`;
+  `--mouse X,Y@T` and `--wheel [DX,]DY@T` are new. Pads named in holds connect at the start, in number order.

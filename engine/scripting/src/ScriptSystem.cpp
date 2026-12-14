@@ -157,6 +157,7 @@ struct ScriptSystem::Impl final : api::Host {
     SceneLoader sceneLoader;
     std::string mainScene;                         // scene.current()
     std::function<void()> sceneChangedHandler;
+    ScriptSystem::RumbleHandler rumbleHandler;
     struct SceneRequest {
         enum class Kind : u8 { Load, Additive, Unload } kind;
         std::string path;
@@ -1227,6 +1228,10 @@ struct ScriptSystem::Impl final : api::Host {
 
     void destroyAfter(EntityId e, double seconds) override { delayedDestroy.emplace_back(ctx.gameTime + seconds, e); }
 
+    bool rumble(u32 gamepadId, float low, float high, float seconds) override {
+        return rumbleHandler && rumbleHandler(gamepadId, std::clamp(low, 0.0f, 1.0f), std::clamp(high, 0.0f, 1.0f), seconds);
+    }
+
     void runDelayedDestroys() {
         if (delayedDestroy.empty()) return;
         const double now = ctx.gameTime + kTimeSlack;
@@ -2292,6 +2297,21 @@ void ScriptSystem::setSceneChangedHandler(std::function<void()> handler) {
 }
 
 std::string ScriptSystem::currentScene() const { return m ? m->mainScene : std::string(); }
+
+void ScriptSystem::setScreen(math::vec2 sizePixels, float density, math::vec2 pointerPixels) {
+    if (!m) return;
+    m->ctx.screenSize = sizePixels;
+    m->ctx.screenDensity = density > 0.0f ? density : 1.0f;
+    m->ctx.pointer = pointerPixels;
+}
+
+ScriptSystem::CursorRequest ScriptSystem::cursor() const {
+    return m ? CursorRequest{m->ctx.cursorVisible, m->ctx.cursorLocked} : CursorRequest{};
+}
+
+void ScriptSystem::setRumbleHandler(RumbleHandler handler) {
+    if (m) m->rumbleHandler = std::move(handler);
+}
 
 float ScriptSystem::gameTimeScale() const { return m && initialized() ? m->ctx.frameScale : 1.0f; }
 

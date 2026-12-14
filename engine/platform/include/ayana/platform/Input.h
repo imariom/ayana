@@ -13,6 +13,10 @@ enum class Key : u16 {
     LeftShift, RightShift, LeftCtrl, RightCtrl, LeftAlt, RightAlt, LeftSuper, RightSuper,
     F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12,
     Minus, Equals, LeftBracket, RightBracket, Backslash, Semicolon, Apostrophe, Comma, Period, Slash, Grave,
+    // M3-G step 9: the numpad and the lock keys.
+    CapsLock, PrintScreen, ScrollLock, Pause,
+    Keypad0, Keypad1, Keypad2, Keypad3, Keypad4, Keypad5, Keypad6, Keypad7, Keypad8, Keypad9,
+    KeypadPeriod, KeypadDivide, KeypadMultiply, KeypadMinus, KeypadPlus, KeypadEnter, NumLock,
     Count
 };
 

@@ -156,6 +156,18 @@ public:
     void setSaveFolder(const std::filesystem::path& folder);
     // The main scene's asset path (scene.current()).
     std::string currentScene() const;
+    // The game's screen (M3-G step 9, D-181): its size in pixels, pixels per point, and the mouse in pixels from the
+    // top left. input.mouse_position / mouse_world read it. Call each frame before update().
+    void setScreen(math::vec2 sizePixels, float density, math::vec2 pointerPixels);
+    // What scripts asked of the mouse cursor (input.set_cursor_visible / set_cursor_locked); the host applies it.
+    struct CursorRequest {
+        bool visible = true;
+        bool locked = false;
+    };
+    CursorRequest cursor() const;
+    // Starts a rumble on the gamepad with this platform id (input.rumble): true if the pad can rumble.
+    using RumbleHandler = std::function<bool(u32 gamepadId, float low, float high, float seconds)>;
+    void setRumbleHandler(RumbleHandler handler);
     // Runs a pending quit, restart or scene request (in that order of precedence). Call after update() /
     // dispatchPhysicsEvents().
     void processRequests();

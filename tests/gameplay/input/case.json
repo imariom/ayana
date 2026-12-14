@@ -1,0 +1,28 @@
+{
+  "about": "Raw input (M3-G step 9, D-181): key edges and every key name, both sides of a modifier, mouse buttons, position, delta, world point and wheel, gamepads by number or any, sticks with the dead zone, rumble without a pad, the cursor requests, and bad names as errors. The headless player injects it all (--hold, --mouse, --wheel).",
+  "seconds": 2,
+  "hold": [
+    "space@0.2-0.4",
+    "right_shift@0.3-0.5",
+    "mouse_left@0.6-0.7",
+    "pad_a@1.0-1.1",
+    "pad2_b@1.0-1.2",
+    "pad_left_x=0.6@1.0-1.3",
+    "pad2_left_y=-1@1.0-1.3"
+  ],
+  "mouse": [
+    "1152,540@0.5"
+  ],
+  "wheel": [
+    "1@0.8",
+    "-2,0@0.9"
+  ],
+  "watch": [
+    "=input.cursor_visible()",
+    "=input.pad_count()"
+  ],
+  "expect": {
+    "exit": "quit"
+  },
+  "script": "Driver"
+}

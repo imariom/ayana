@@ -332,7 +332,7 @@ def gen_c_impl(model: Model) -> str:
             if t["kind"] == "optional":
                 el = t["element"]
                 cpp_t = {"vec3": "math::vec3", "vec2": "math::vec2", "float": "float", "double": "double",
-                         "entity": "scene::EntityId", "string": "std::string_view"}.get(el["kind"])
+                         "entity": "scene::EntityId", "string": "std::string_view", "int": "i32"}.get(el["kind"])
                 if not cpp_t:
                     raise BindError(f"{f['name']}: optional '{el['spelling']}' parameters aren't supported")
                 args.append(f"{p['name']} ? std::optional<{cpp_t}>({to_cpp(el, '(*' + p['name'] + ')')}) : std::nullopt")

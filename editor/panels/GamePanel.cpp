@@ -43,6 +43,7 @@ void GamePanel::draw(EditorContext& ctx) {
     ctx.gameViewPos = {min.x, min.y};
     ImGui::InvisibleButton("##game", avail);
     ctx.gameHovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+    if (ctx.gameHovered && ctx.playing && ctx.gameHidesCursor) ImGui::SetMouseCursor(ImGuiMouseCursor_None);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 max{min.x + avail.x, min.y + avail.y};
     if (const ImTextureID tex = ui::texture(ctx.gameTexture))

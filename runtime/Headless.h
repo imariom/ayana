@@ -16,7 +16,10 @@ struct HeadlessOptions {
     std::string reportFile;          // --report-file PATH; empty: --report json writes to stdout
     bool reportToStdout = false;     // --report json
     std::vector<std::string> watch;  // --watch EXPR (repeatable)
-    std::vector<std::string> hold;   // --hold KEY@START[-END] (repeatable): a key held from START to END s
+    std::vector<std::string> hold;   // --hold KEY@START[-END] (repeatable): a key held from START to END s; also
+                                     // mouse_left, pad_a / pad2_a and pad_left_x=V (an axis at V), M3-G step 9
+    std::vector<std::string> mouse;  // --mouse X,Y@T (repeatable): the mouse moves to screen pixels X,Y at T s
+    std::vector<std::string> wheel;  // --wheel [DX,]DY@T (repeatable): one wheel step at T s
     bool buildScripts = false;       // --build-scripts: rebuild the C# game code first (needs the .NET SDK)
     int csharpMode = 0;              // --csharp auto|jit|aot (CSharpGame::Mode)
     bool waitForDebugger = false;    // --wait-for-debugger: hold OnStart until a debugger attaches (D-064)

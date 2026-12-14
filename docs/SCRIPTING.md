@@ -382,9 +382,8 @@ end
 
 ### Libraries
 
-* `input.down(key)`, `input.pressed(key)` (this frame only). Keys: `"a"`..`"z"`, `"0"`..`"9"`, `"space"`,
-  `"enter"`, `"escape"`, `"tab"`, `"backspace"`, `"left"`, `"right"`, `"up"`, `"down"`, `"shift"`, `"ctrl"`,
-  `"alt"`.
+* `input.down(key)`, `input.pressed(key)`, `input.released(key)` (the last two this frame only). Every key has a
+  name; see "Input" below.
 * `input.axis("horizontal" | "vertical")`: -1..1 from the arrows, WASD and the gamepad's left stick.
 * `scene.find(name)`: the first object with that name, or nil (inactive objects too).
 * `scene.find_tag(tag)` / `scene.find_all(tag)`: the first object / an array of the active objects with a tag.
@@ -629,6 +628,55 @@ end
 
 `json.encode` writes tables with keys 1 to n as arrays and tables with string keys as objects (keys sorted, so the
 text is the same every time); vectors become `[x, y, z]`; `null` reads back as nil.
+
+### Input (M3-G, D-181)
+
+The same functions in every language (C# `Input.Down`, `Input.MouseWorld`, ...; C++ `input::down`, ...).
+
+* **Keys:** `input.down(key)`, `pressed(key)`, `released(key)`, and `input.any_pressed()` (any key, mouse button or
+  pad button this frame: "press any key"). Names: `"a"`..`"z"`, `"0"`..`"9"`, `"f1"`..`"f12"`, `"space"`,
+  `"enter"`, `"escape"`, `"tab"`, `"backspace"`, `"delete"`, `"insert"`, `"home"`, `"end"`, `"page_up"`,
+  `"page_down"`, the arrows `"left"`, `"right"`, `"up"`, `"down"`, punctuation (`"minus"`, `"equals"`,
+  `"left_bracket"`, `"right_bracket"`, `"backslash"`, `"semicolon"`, `"apostrophe"`, `"comma"`, `"period"`,
+  `"slash"`, `"grave"`), `"caps_lock"`, `"num_lock"`, `"scroll_lock"`, `"print_screen"`, `"pause"`, and the keypad
+  `"kp0"`..`"kp9"`, `"kp_period"`, `"kp_divide"`, `"kp_multiply"`, `"kp_minus"`, `"kp_plus"`, `"kp_enter"`.
+  `"shift"`, `"ctrl"`, `"alt"` and `"super"` mean either side; `"left_shift"`, `"right_ctrl"`, ... one. Names
+  ignore case; an unknown name is an error.
+* **Mouse:** `input.mouse_down(button)`, `mouse_pressed`, `mouse_released` with `"left"`, `"right"`, `"middle"`,
+  `"x1"`, `"x2"`. `input.mouse_position()` is in screen pixels from the top left (the Game view's, in the editor);
+  `input.mouse_world()` is the world point under it, through the game's 2D camera; `input.mouse_delta()` is this
+  frame's motion in pixels (it keeps coming while the cursor is locked); `input.wheel()` is this frame's scroll
+  (`y` up, `x` sideways).
+* **Gamepads:** pads are numbered 1 to 4 in the order they connect, and a pad keeps its number until it
+  disconnects. `input.pad_count()`, `input.pad_connected(n)`. `input.pad_down(button, pad?)`, `pad_pressed`,
+  `pad_released` with `"a"`, `"b"`, `"x"`, `"y"` (by position: bottom, right, left, top), `"back"`, `"guide"`,
+  `"start"`, `"left_stick"`, `"right_stick"`, `"left_shoulder"`, `"right_shoulder"`, `"dpad_up"`, `"dpad_down"`,
+  `"dpad_left"`, `"dpad_right"`. Without `pad`, any pad. `input.pad_axis(axis, pad?)`: `"left_x"`, `"left_y"`,
+  `"right_x"`, `"right_y"` (-1 to 1, y down as the pad reports it), `"left_trigger"`, `"right_trigger"` (0 to 1).
+  `input.pad_stick("left" | "right", pad?)` is the stick as a vector, **y up**, with a round dead zone of 0.2
+  already taken out (0 inside it, then rising smoothly to 1). `input.rumble(low, high, seconds, pad?)` shakes a pad
+  (every pad without `pad`) with the low- and high-frequency motors from 0 to 1; false if none can.
+* **Cursor:** `input.set_cursor_visible(bool)` and `input.set_cursor_locked(bool)` (hidden and held in the window,
+  for mouse-look; `mouse_delta` still reports motion), with `input.cursor_visible()` / `cursor_locked()`. In the
+  editor the cursor is hidden only over the Game view and is never locked, so the editor stays usable; the player
+  applies both. A new run starts visible and unlocked.
+
+```lua
+function on_update(self, dt)
+    local move = input.pad_stick("left")
+    if input.down("a") then move = vec(-1, move.y, 0) end
+    if input.down("d") then move = vec(1, move.y, 0) end
+    self.position += vec(move.x, move.y, 0) * 5 * dt
+    if input.mouse_pressed("left") or input.pad_pressed("a") then
+        local target = input.mouse_world()
+        shoot_towards(target)
+        input.rumble(0.3, 0.6, 0.15)
+    end
+end
+```
+
+Headless playtests inject input too: `--hold KEY@START[-END]` (also `mouse_left`, `pad_a`, `pad2_b`,
+`pad_left_x=0.5`), `--mouse X,Y@T` (screen pixels) and `--wheel [DX,]DY@T`.
 
 ## When something goes wrong (D-092, D-098)
 

@@ -874,6 +874,8 @@ void EditorApp::frame(f32 dt) {
             ui.pointerInside = m_ctx.gameHovered;
             ui.pointer = {(m_input.mouseX() - m_ctx.gameViewPos.x) * m_ctx.framebufferScale,
                           (m_input.mouseY() - m_ctx.gameViewPos.y) * m_ctx.framebufferScale};
+            m_scripts.setScreen({static_cast<float>(m_ctx.gameWidth), static_cast<float>(m_ctx.gameHeight)},
+                                m_ctx.framebufferScale, ui.pointer); // input.mouse_* (M3-G step 9)
             ui.down = m_input.mouseDown(platform::MouseButton::Left);
             ui.pressed = m_input.mousePressed(platform::MouseButton::Left);
             ui.released = m_uiMouseWasDown && !ui.down;
@@ -900,6 +902,13 @@ void EditorApp::frame(f32 dt) {
         }
         if (m_scripts.initialized()) {
             m_scripts.runFrame(step, m_physics);
+            // The cursor (D-181): hidden over the Game view only; the editor never locks it, so it stays free.
+            const auto cursor = m_scripts.cursor();
+            m_ctx.gameHidesCursor = !cursor.visible;
+            if (cursor.locked && !m_cursorLockNoted) {
+                m_cursorLockNoted = true;
+                log::info("input.set_cursor_locked: the cursor stays free in the editor; it locks in the player");
+            }
         } else { // Run > Simulate Physics: no scripts
             m_physics.syncActive(m_scene);
             m_physics.step(m_scene, step);
@@ -1234,6 +1243,11 @@ void EditorApp::play(bool runScripts) {
         m_scripts.setQuitHandler([this] { m_quitRequested = true; });
         // save.* (D-180): Play mode saves into the project's Library, never where the shipped game saves.
         if (m_project) m_scripts.setSaveFolder(scripting::SaveData::projectFolder(m_project->root));
+        m_scripts.setRumbleHandler([this](u32 id, float low, float high, float seconds) { // input.rumble
+            return m_platform->rumbleGamepad(id, low, high, static_cast<u32>(seconds * 1000.0f));
+        });
+        m_ctx.gameHidesCursor = false;
+        m_cursorLockNoted = false;
         // scene.load (M3-G step 6, D-178): only the Play copy changes; Stop brings back the scene being edited.
         m_scripts.setSceneLoader(
             [this](const std::string& path, std::string& error) -> std::optional<scene::Scene> {

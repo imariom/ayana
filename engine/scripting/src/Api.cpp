@@ -9,11 +9,13 @@
 #include "ayana/platform/InputState.h"
 #include "ayana/reflect/Registry.h"
 #include "ayana/scene/PhysicsSystem2D.h"
+#include "ayana/render/Camera2D.h"
 #include "ayana/scene/Ui.h"
 
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cstdlib>
 #include <cmath>
 #include <format>
 #include <initializer_list>
@@ -66,13 +68,56 @@ std::optional<EntityId> some(EntityId e) { return e == kNoEntity ? std::nullopt 
 
 bool inputActive(const Context& ctx) { return ctx.input && ctx.inputEnabled; }
 
-bool keyDownAny(const platform::InputState& in, platform::Key k) {
-    if (in.keyDown(k)) return true;
-    // Modifier names cover both sides.
-    if (k == platform::Key::LeftShift) return in.keyDown(platform::Key::RightShift);
-    if (k == platform::Key::LeftCtrl) return in.keyDown(platform::Key::RightCtrl);
-    if (k == platform::Key::LeftAlt) return in.keyDown(platform::Key::RightAlt);
-    return false;
+// "shift", "ctrl", "alt" and "super" name the left key and cover both sides; "left_shift" ... name one.
+std::optional<platform::Key> otherSide(std::string_view name) {
+    using platform::Key;
+    if (name == "shift") return Key::RightShift;
+    if (name == "ctrl") return Key::RightCtrl;
+    if (name == "alt") return Key::RightAlt;
+    if (name == "super") return Key::RightSuper;
+    return std::nullopt;
+}
+
+std::string lower(std::string_view s) {
+    std::string out(s);
+    std::transform(out.begin(), out.end(), out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return out;
+}
+
+// A key test (down, pressed, released) by name, both sides for the modifier names. An error for an unknown name.
+template <typename Test>
+bool keyTest(Context& ctx, const char* what, std::string_view key, Test test) {
+    const auto k = keyFromName(key);
+    if (!k) {
+        ctx.fail(std::format("input.{}: unknown key '{}'", what, key));
+        return false;
+    }
+    if (!inputActive(ctx)) return false;
+    if (test(*ctx.input, *k)) return true;
+    const auto other = otherSide(lower(key));
+    return other && test(*ctx.input, *other);
+}
+
+std::optional<platform::MouseButton> mouseButton(Context& ctx, const char* what, std::string_view name) {
+    if (const auto b = mouseButtonFromName(name)) return b;
+    ctx.fail(std::format("input.{}: unknown mouse button '{}' (left, right, middle, x1, x2)", what, name));
+    return std::nullopt;
+}
+
+std::optional<platform::GamepadButton> padButton(Context& ctx, const char* what, std::string_view name) {
+    if (const auto b = padButtonFromName(name)) return b;
+    ctx.fail(std::format("input.{}: unknown gamepad button '{}'", what, name));
+    return std::nullopt;
+}
+
+// The pad's slot (0 to 3), -1 for any; nullopt (an error) for a number out of 1 to 4.
+std::optional<int> padSlot(Context& ctx, const char* what, std::optional<i32> pad) {
+    if (!pad) return -1;
+    if (*pad < 1 || *pad > platform::InputState::kMaxPads) {
+        ctx.fail(std::format("input.{}: pads are numbered 1 to {}, not {}", what, platform::InputState::kMaxPads, *pad));
+        return std::nullopt;
+    }
+    return *pad - 1;
 }
 
 } // namespace
@@ -83,6 +128,43 @@ const reflect::TypeInfo* scriptableComponent(std::string_view name) {
     return t && t->isComponent() && !t->attributes.flag("Transient") && !t->attributes.flag("NoScript") ? t : nullptr;
 }
 
+std::optional<platform::MouseButton> mouseButtonFromName(std::string_view name) {
+    using platform::MouseButton;
+    static const std::pair<const char*, MouseButton> names[] = {{"left", MouseButton::Left}, {"right", MouseButton::Right},
+                                                               {"middle", MouseButton::Middle}, {"x1", MouseButton::X1},
+                                                               {"x2", MouseButton::X2}};
+    for (const auto& [n, b] : names)
+        if (lower(name) == n) return b;
+    return std::nullopt;
+}
+
+std::optional<platform::GamepadButton> padButtonFromName(std::string_view name) {
+    using platform::GamepadButton;
+    static const std::pair<const char*, GamepadButton> names[] = {
+        {"a", GamepadButton::South},          {"b", GamepadButton::East},
+        {"x", GamepadButton::West},           {"y", GamepadButton::North},
+        {"back", GamepadButton::Back},        {"guide", GamepadButton::Guide},
+        {"start", GamepadButton::Start},      {"left_stick", GamepadButton::LeftStick},
+        {"right_stick", GamepadButton::RightStick}, {"left_shoulder", GamepadButton::LeftShoulder},
+        {"right_shoulder", GamepadButton::RightShoulder}, {"dpad_up", GamepadButton::DpadUp},
+        {"dpad_down", GamepadButton::DpadDown}, {"dpad_left", GamepadButton::DpadLeft},
+        {"dpad_right", GamepadButton::DpadRight}};
+    for (const auto& [n, b] : names)
+        if (lower(name) == n) return b;
+    return std::nullopt;
+}
+
+std::optional<platform::GamepadAxis> padAxisFromName(std::string_view name) {
+    using platform::GamepadAxis;
+    static const std::pair<const char*, GamepadAxis> names[] = {
+        {"left_x", GamepadAxis::LeftX},   {"left_y", GamepadAxis::LeftY},
+        {"right_x", GamepadAxis::RightX}, {"right_y", GamepadAxis::RightY},
+        {"left_trigger", GamepadAxis::LeftTrigger}, {"right_trigger", GamepadAxis::RightTrigger}};
+    for (const auto& [n, a] : names)
+        if (lower(name) == n) return a;
+    return std::nullopt;
+}
+
 std::optional<platform::Key> keyFromName(std::string_view keyName) {
     using platform::Key;
     std::string name(keyName);
@@ -91,10 +173,28 @@ std::optional<platform::Key> keyFromName(std::string_view keyName) {
         return static_cast<Key>(static_cast<int>(Key::A) + (name[0] - 'a'));
     if (name.size() == 1 && name[0] >= '0' && name[0] <= '9')
         return static_cast<Key>(static_cast<int>(Key::Num0) + (name[0] - '0'));
+    if (name.size() >= 2 && name.size() <= 3 && name[0] == 'f') { // f1 .. f12
+        const int n = std::atoi(name.c_str() + 1);
+        if (n >= 1 && n <= 12 && std::to_string(n) == name.substr(1)) return static_cast<Key>(static_cast<int>(Key::F1) + n - 1);
+    }
+    if (name.size() == 3 && name[0] == 'k' && name[1] == 'p' && name[2] >= '0' && name[2] <= '9') // kp0 .. kp9
+        return static_cast<Key>(static_cast<int>(Key::Keypad0) + (name[2] - '0'));
     static const std::pair<const char*, Key> named[] = {
-        {"space", Key::Space}, {"enter", Key::Enter},       {"escape", Key::Escape},  {"tab", Key::Tab},
-        {"left", Key::Left},   {"right", Key::Right},       {"up", Key::Up},          {"down", Key::Down},
-        {"shift", Key::LeftShift}, {"ctrl", Key::LeftCtrl}, {"alt", Key::LeftAlt},    {"backspace", Key::Backspace}};
+        {"space", Key::Space}, {"enter", Key::Enter}, {"escape", Key::Escape}, {"tab", Key::Tab},
+        {"backspace", Key::Backspace}, {"delete", Key::Delete}, {"insert", Key::Insert}, {"home", Key::Home},
+        {"end", Key::End}, {"page_up", Key::PageUp}, {"page_down", Key::PageDown},
+        {"left", Key::Left}, {"right", Key::Right}, {"up", Key::Up}, {"down", Key::Down},
+        {"shift", Key::LeftShift}, {"ctrl", Key::LeftCtrl}, {"alt", Key::LeftAlt}, {"super", Key::LeftSuper},
+        {"left_shift", Key::LeftShift}, {"right_shift", Key::RightShift}, {"left_ctrl", Key::LeftCtrl},
+        {"right_ctrl", Key::RightCtrl}, {"left_alt", Key::LeftAlt}, {"right_alt", Key::RightAlt},
+        {"left_super", Key::LeftSuper}, {"right_super", Key::RightSuper},
+        {"minus", Key::Minus}, {"equals", Key::Equals}, {"left_bracket", Key::LeftBracket},
+        {"right_bracket", Key::RightBracket}, {"backslash", Key::Backslash}, {"semicolon", Key::Semicolon},
+        {"apostrophe", Key::Apostrophe}, {"comma", Key::Comma}, {"period", Key::Period}, {"slash", Key::Slash},
+        {"grave", Key::Grave}, {"caps_lock", Key::CapsLock}, {"num_lock", Key::NumLock},
+        {"scroll_lock", Key::ScrollLock}, {"print_screen", Key::PrintScreen}, {"pause", Key::Pause},
+        {"kp_period", Key::KeypadPeriod}, {"kp_divide", Key::KeypadDivide}, {"kp_multiply", Key::KeypadMultiply},
+        {"kp_minus", Key::KeypadMinus}, {"kp_plus", Key::KeypadPlus}, {"kp_enter", Key::KeypadEnter}};
     for (const auto& [n, k] : named)
         if (name == n) return k;
     return std::nullopt;
@@ -573,22 +673,138 @@ bool save_remove_file(Context& ctx, std::string_view name) {
 // --- input -------------------------------------------------------------------------------------------------
 
 bool input_down(Context& ctx, std::string_view key) {
-    const auto k = keyFromName(key);
-    if (!k) {
-        ctx.fail(std::format("input.down: unknown key '{}'", key));
-        return false;
-    }
-    return inputActive(ctx) && keyDownAny(*ctx.input, *k);
+    return keyTest(ctx, "down", key, [](const platform::InputState& in, platform::Key k) { return in.keyDown(k); });
 }
 
 bool input_pressed(Context& ctx, std::string_view key) {
-    const auto k = keyFromName(key);
-    if (!k) {
-        ctx.fail(std::format("input.pressed: unknown key '{}'", key));
-        return false;
-    }
-    return inputActive(ctx) && ctx.input->keyPressed(*k);
+    return keyTest(ctx, "pressed", key, [](const platform::InputState& in, platform::Key k) { return in.keyPressed(k); });
 }
+
+bool input_released(Context& ctx, std::string_view key) {
+    return keyTest(ctx, "released", key, [](const platform::InputState& in, platform::Key k) { return in.keyReleased(k); });
+}
+
+bool input_any_pressed(Context& ctx) { return inputActive(ctx) && ctx.input->anyPressed(); }
+
+bool input_mouse_down(Context& ctx, std::string_view button) {
+    const auto b = mouseButton(ctx, "mouse_down", button);
+    return b && inputActive(ctx) && ctx.input->mouseDown(*b);
+}
+
+bool input_mouse_pressed(Context& ctx, std::string_view button) {
+    const auto b = mouseButton(ctx, "mouse_pressed", button);
+    return b && inputActive(ctx) && ctx.input->mousePressed(*b);
+}
+
+bool input_mouse_released(Context& ctx, std::string_view button) {
+    const auto b = mouseButton(ctx, "mouse_released", button);
+    return b && inputActive(ctx) && ctx.input->mouseReleased(*b);
+}
+
+math::vec2 input_mouse_position(Context& ctx) { return ctx.pointer; }
+
+math::vec3 input_mouse_world(Context& ctx) {
+    const float density = ctx.screenDensity > 0.0f ? ctx.screenDensity : 1.0f;
+    const math::vec2 view{ctx.screenSize.x / density, ctx.screenSize.y / density}; // points
+    render::Camera2D camera;
+    if (!ctx.scene || !ctx.scene->mainCamera2D(camera, view.y)) { // no 2D camera: the view size around the origin
+        camera.position = {0.0f, 0.0f};
+        camera.zoom = ctx.viewSize.y > 0.0f ? view.y / ctx.viewSize.y : 1.0f;
+        camera.pixelPerfect = false;
+    }
+    const math::vec2 w = camera.screenToWorld({ctx.pointer.x / density, ctx.pointer.y / density}, view, density);
+    return {w.x, w.y, 0.0f};
+}
+
+math::vec2 input_mouse_delta(Context& ctx) {
+    if (!inputActive(ctx)) return {};
+    return {ctx.input->mouseDeltaX() * ctx.screenDensity, ctx.input->mouseDeltaY() * ctx.screenDensity};
+}
+
+math::vec2 input_wheel(Context& ctx) {
+    if (!inputActive(ctx)) return {};
+    return {ctx.input->wheelX(), ctx.input->wheelY()};
+}
+
+i32 input_pad_count(Context& ctx) { return ctx.input ? ctx.input->padCount() : 0; }
+
+bool input_pad_connected(Context& ctx, i32 pad) {
+    return ctx.input && pad >= 1 && pad <= platform::InputState::kMaxPads && ctx.input->padConnected(pad - 1);
+}
+
+bool input_pad_down(Context& ctx, std::string_view button, std::optional<i32> pad) {
+    const auto b = padButton(ctx, "pad_down", button);
+    const auto slot = padSlot(ctx, "pad_down", pad);
+    return b && slot && inputActive(ctx) && ctx.input->padDown(*slot, *b);
+}
+
+bool input_pad_pressed(Context& ctx, std::string_view button, std::optional<i32> pad) {
+    const auto b = padButton(ctx, "pad_pressed", button);
+    const auto slot = padSlot(ctx, "pad_pressed", pad);
+    return b && slot && inputActive(ctx) && ctx.input->padPressed(*slot, *b);
+}
+
+bool input_pad_released(Context& ctx, std::string_view button, std::optional<i32> pad) {
+    const auto b = padButton(ctx, "pad_released", button);
+    const auto slot = padSlot(ctx, "pad_released", pad);
+    return b && slot && inputActive(ctx) && ctx.input->padReleased(*slot, *b);
+}
+
+float input_pad_axis(Context& ctx, std::string_view axis, std::optional<i32> pad) {
+    const auto slot = padSlot(ctx, "pad_axis", pad);
+    if (const auto a = padAxisFromName(axis)) return slot && inputActive(ctx) ? ctx.input->padAxis(*slot, *a) : 0.0f;
+    ctx.fail(std::format("input.pad_axis: unknown axis '{}'", axis));
+    return 0.0f;
+}
+
+math::vec2 input_pad_stick(Context& ctx, std::string_view stick, std::optional<i32> pad) {
+    using platform::GamepadAxis;
+    const std::string s = lower(stick);
+    if (s != "left" && s != "right") {
+        ctx.fail(std::format("input.pad_stick: unknown stick '{}' (left or right)", stick));
+        return {};
+    }
+    const auto slot = padSlot(ctx, "pad_stick", pad);
+    if (!slot || !inputActive(ctx)) return {};
+    const bool left = s == "left";
+    // One pad's stick as a whole: "any pad" is the one pushed farthest.
+    int from = *slot;
+    if (from < 0) {
+        float best = 0.0f;
+        for (int i = 0; i < platform::InputState::kMaxPads; ++i) {
+            const float x = ctx.input->padAxis(i, left ? GamepadAxis::LeftX : GamepadAxis::RightX);
+            const float y = ctx.input->padAxis(i, left ? GamepadAxis::LeftY : GamepadAxis::RightY);
+            if (x * x + y * y > best) {
+                best = x * x + y * y;
+                from = i;
+            }
+        }
+        if (from < 0) return {};
+    }
+    math::vec2 v{ctx.input->padAxis(from, left ? GamepadAxis::LeftX : GamepadAxis::RightX),
+                 -ctx.input->padAxis(from, left ? GamepadAxis::LeftY : GamepadAxis::RightY)}; // y up
+    constexpr float kDead = 0.2f;
+    const float length = std::sqrt(v.x * v.x + v.y * v.y);
+    if (length <= kDead) return {};
+    const float scaled = std::min(1.0f, (length - kDead) / (1.0f - kDead)); // 0 at the dead zone's edge
+    return {v.x / length * scaled, v.y / length * scaled};
+}
+
+bool input_rumble(Context& ctx, float low, float high, float seconds, std::optional<i32> pad) {
+    if (!finite(ctx, "rumble", {low, high, seconds})) return false;
+    const auto slot = padSlot(ctx, "rumble", pad);
+    if (!slot || !ctx.input || !ctx.host) return false;
+    bool any = false;
+    for (int i = 0; i < platform::InputState::kMaxPads; ++i)
+        if ((*slot < 0 || *slot == i) && ctx.input->padConnected(i))
+            any = ctx.host->rumble(ctx.input->padId(i), low, high, std::max(0.0f, seconds)) || any;
+    return any;
+}
+
+void input_set_cursor_visible(Context& ctx, bool visible) { ctx.cursorVisible = visible; }
+bool input_cursor_visible(Context& ctx) { return ctx.cursorVisible; }
+void input_set_cursor_locked(Context& ctx, bool locked) { ctx.cursorLocked = locked; }
+bool input_cursor_locked(Context& ctx) { return ctx.cursorLocked; }
 
 float input_axis(Context& ctx, std::string_view axis) {
     using platform::Key;

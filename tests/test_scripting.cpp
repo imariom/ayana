@@ -1,5 +1,8 @@
 #include <ayana/audio/AudioEngine.h>
 #include <ayana/core/Log.h>
+#include <ayana/platform/Event.h>
+#include <ayana/platform/InputState.h>
+#include <ayana/scripting/Api.h>
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scene/ScriptList.h>
 #include <ayana/scripting/SaveData.h>
@@ -751,4 +754,128 @@ TEST_CASE("an entity's property overrides replace the script's defaults before o
     lua.startScripts();
     CHECK(s.name(a) == "default:1:false");
     CHECK(s.name(b) == "tuned:5:true");
+}
+
+TEST_CASE("input state: release edges, gamepads in slots, any pad, any press (M3-G step 9)") {
+    using namespace ayana::platform;
+    InputState in;
+    const auto send = [&in](Event e) { in.handle(e); };
+    Event key;
+    key.type = EventType::KeyDown;
+    key.key = Key::Q;
+    in.beginFrame();
+    send(key);
+    CHECK(in.keyPressed(Key::Q));
+    CHECK(in.anyPressed());
+    in.beginFrame();
+    CHECK_FALSE(in.anyPressed());
+    key.type = EventType::KeyUp;
+    send(key);
+    CHECK(in.keyReleased(Key::Q));
+    CHECK_FALSE(in.keyDown(Key::Q));
+    in.beginFrame();
+    CHECK_FALSE(in.keyReleased(Key::Q));
+
+    // Pads take slots in the order they connect; a pad's events go to its slot.
+    for (const u32 id : {7u, 3u}) {
+        Event add;
+        add.type = EventType::GamepadAdded;
+        add.gamepadId = id;
+        send(add);
+    }
+    CHECK(in.padCount() == 2);
+    CHECK(in.padId(0) == 7);
+    CHECK(in.padId(1) == 3);
+    Event button;
+    button.type = EventType::GamepadButtonDown;
+    button.gamepadId = 3;
+    button.gamepadButton = GamepadButton::East;
+    send(button);
+    CHECK(in.padPressed(1, GamepadButton::East));
+    CHECK_FALSE(in.padPressed(0, GamepadButton::East));
+    CHECK(in.padPressed(-1, GamepadButton::East)); // any pad
+    CHECK(in.gamepadDown(GamepadButton::East));
+    Event axis;
+    axis.type = EventType::GamepadAxisMoved;
+    axis.gamepadId = 7;
+    axis.gamepadAxis = GamepadAxis::LeftX;
+    axis.axisValue = 0.3f;
+    send(axis);
+    axis.gamepadId = 3;
+    axis.axisValue = -0.8f;
+    send(axis);
+    CHECK(in.padAxis(0, GamepadAxis::LeftX) == doctest::Approx(0.3f));
+    CHECK(in.padAxis(-1, GamepadAxis::LeftX) == doctest::Approx(-0.8f)); // any: the one farthest from 0
+    in.beginFrame();
+    button.type = EventType::GamepadButtonUp;
+    send(button);
+    CHECK(in.padReleased(1, GamepadButton::East));
+    // A removed pad frees its slot; the next pad takes it.
+    Event remove;
+    remove.type = EventType::GamepadRemoved;
+    remove.gamepadId = 7;
+    send(remove);
+    CHECK_FALSE(in.padConnected(0));
+    CHECK(in.padCount() == 1);
+    Event add;
+    add.type = EventType::GamepadAdded;
+    add.gamepadId = 9;
+    send(add);
+    CHECK(in.padId(0) == 9);
+    CHECK(in.padAxis(0, GamepadAxis::LeftX) == 0.0f); // a fresh slot
+}
+
+TEST_CASE("input from Lua: key names, mouse in pixels and world, pads by number, the cursor (M3-G step 9)") {
+    using namespace ayana::platform;
+    CHECK(scripting::api::keyFromName("F12") == Key::F12);
+    CHECK(scripting::api::keyFromName("kp7") == Key::Keypad7);
+    CHECK(scripting::api::keyFromName("page_down") == Key::PageDown);
+    CHECK(scripting::api::keyFromName("right_alt") == Key::RightAlt);
+    CHECK_FALSE(scripting::api::keyFromName("f13"));
+    CHECK_FALSE(scripting::api::keyFromName("f01"));
+    CHECK(scripting::api::padButtonFromName("A") == GamepadButton::South);
+    CHECK(scripting::api::padAxisFromName("right_trigger") == GamepadAxis::RightTrigger);
+    CHECK(scripting::api::mouseButtonFromName("x2") == MouseButton::X2);
+
+    Scene s;
+    InputState in;
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, &in, {});
+    lua.setScreen({800.0f, 600.0f}, 2.0f, {500.0f, 300.0f});
+    lua.setViewSize({16.0f, 12.0f}); // no camera: the view size around the origin
+    CHECK(lua.execute("input.mouse_position().x").text == "500");
+    CHECK(lua.execute("math.floor(input.mouse_world().x * 100 + 0.5)").text == "200"); // 100 px right of center: 2 units
+    CHECK(lua.execute("math.floor(input.mouse_world().y * 100 + 0.5)").text == "0");
+    Event move;
+    move.type = EventType::MouseMove;
+    move.dx = 3.0f; // points
+    in.beginFrame();
+    in.handle(move);
+    CHECK(lua.execute("input.mouse_delta().x").text == "6"); // pixels
+    Event key;
+    key.type = EventType::KeyDown;
+    key.key = Key::RightCtrl;
+    in.handle(key);
+    CHECK(lua.execute("input.down('ctrl')").text == "true");        // both sides
+    CHECK(lua.execute("input.down('left_ctrl')").text == "false");
+    lua.setInputEnabled(false);
+    CHECK(lua.execute("input.down('ctrl')").text == "false");       // an editor field has the keys
+    lua.setInputEnabled(true);
+    CHECK_FALSE(lua.execute("input.pad_down('a', 0)").ok);          // pads are 1 to 4
+    CHECK_FALSE(lua.execute("input.pad_axis('sideways')").ok);
+    CHECK(lua.execute("input.pad_count()").text == "0");
+    int rumbles = 0;
+    lua.setRumbleHandler([&](u32, float, float, float) { return ++rumbles > 0; });
+    CHECK(lua.execute("input.rumble(1, 1, 0.1)").text == "false"); // no pad
+    Event add;
+    add.type = EventType::GamepadAdded;
+    add.gamepadId = 5;
+    in.handle(add);
+    CHECK(lua.execute("input.rumble(1, 1, 0.1)").text == "true");
+    CHECK(rumbles == 1);
+    CHECK(lua.execute("input.rumble(1, 1, 0.1, 2)").text == "false"); // pad 2 is not connected: false, not an error
+    CHECK(rumbles == 1);
+    lua.execute("input.set_cursor_visible(false); input.set_cursor_locked(true)");
+    CHECK_FALSE(lua.cursor().visible);
+    CHECK(lua.cursor().locked);
 }

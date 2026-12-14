@@ -133,6 +133,12 @@ public:
     virtual void setClipboardText(std::string_view text) = 0;
     virtual std::string clipboardText() const = 0;
 
+    // Game input (M3-G step 9). Rumbles a gamepad (by Event::gamepadId): `low` and `high` are the two motors'
+    // strengths (0 to 1), for `milliseconds` (0 stops). False if the pad isn't there or can't rumble.
+    virtual bool rumbleGamepad(u32 /*gamepadId*/, f32 /*low*/, f32 /*high*/, u32 /*milliseconds*/) { return false; }
+    // Shows or hides the mouse cursor over the app's windows.
+    virtual void setCursorVisible(bool /*visible*/) {}
+
     // Native open / save dialogs (asynchronous). `defaultLocation` is a folder or a file path.
     virtual void showOpenFileDialog(Window* /*parent*/, std::vector<FileFilter> /*filters*/, std::string /*defaultLocation*/,
                                     bool /*multiple*/, FileDialogCallback callback) {

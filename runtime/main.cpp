@@ -4,7 +4,8 @@
 // --headless runs a deterministic, time-limited playtest instead (no window, GPU or audio) and reports as
 // JSON (Headless.h, D-055):
 //   ayana-player --headless [--project DIR] [--scene ASSET] [--max-seconds N] [--seed S] [--screen WxH] [--click NAME|X,Y@T]
-//                [--watch EXPR]... [--hold KEY@START[-END]]... [--report json] [--report-file PATH]
+//                [--watch EXPR]... [--hold KEY@START[-END]]... [--mouse X,Y@T]... [--wheel DY@T]...
+//                [--report json] [--report-file PATH]
 // C#: --csharp auto|jit|aot (NativeAOT library or the hosted runtime, D-059), --build-scripts.
 // Speed: --frame-stats FILE.json [--frames N] writes frame times (mean, p50, p99, worst) and peak memory, measured
 // without vsync (polish 6.5).
@@ -99,6 +100,8 @@ Options parseOptions(int argc, char** argv) {
             }
         }
         else if (a == "--hold" && i + 1 < argc) o.playtest.hold.emplace_back(argv[++i]);
+        else if (a == "--mouse" && i + 1 < argc) o.playtest.mouse.emplace_back(argv[++i]);
+        else if (a == "--wheel" && i + 1 < argc) o.playtest.wheel.emplace_back(argv[++i]);
         else if (a == "--save-dir" && i + 1 < argc) o.playtest.saveDir = argv[++i];
         else if (a == "--report-file" && i + 1 < argc) o.playtest.reportFile = argv[++i];
         else if (a == "--report" && i + 1 < argc) {
@@ -223,6 +226,9 @@ int main(int argc, char** argv) {
         scripts.setRestartHandler([&restart] { restart = true; });
         scripts.setQuitHandler([&running] { running = false; }); // game.quit(): this frame is the last
         scripts.setSaveFolder(saveFolder);
+        scripts.setRumbleHandler([&platform](u32 id, float low, float high, float seconds) { // input.rumble
+            return platform->rumbleGamepad(id, low, high, static_cast<u32>(seconds * 1000.0f));
+        });
         scripts.setSceneLoader(
             [&assetDb](const std::string& path, std::string& error) -> std::optional<scene::Scene> {
                 if (!assetDb.isOpen()) {
@@ -250,6 +256,7 @@ int main(int argc, char** argv) {
     int exitCode = 0;
     f64 titleTimer = 0.0;
     bool previousDown = false; // the left button, last frame (UI clicks are on release)
+    bool cursorShown = true;   // what setCursorVisible last applied
     scene::UiPadMemory pad;    // the gamepad, last frame (UI navigation, D-108)
     FrameStats frameStats;
     while (running) {
@@ -265,7 +272,6 @@ int main(int argc, char** argv) {
         }
 
         const bool flying = fly.update(camera, input, dt, true);
-        window->setRelativeMouseMode(flying);
         // Game UI first (D-107): what it takes, the game doesn't see.
         {
             const float density = window->pixelDensity();
@@ -273,6 +279,8 @@ int main(int argc, char** argv) {
             scene::UiInput ui;
             ui.pointerInside = true;
             ui.pointer = {input.mouseX() * density, input.mouseY() * density};
+            scripts.setScreen({static_cast<float>(swapchain->width()), static_cast<float>(swapchain->height())},
+                              density, ui.pointer); // input.mouse_* (M3-G step 9)
             ui.down = input.mouseDown(platform::MouseButton::Left);
             ui.pressed = input.mousePressed(platform::MouseButton::Left);
             ui.released = previousDown && !ui.down;
@@ -294,6 +302,11 @@ int main(int argc, char** argv) {
             scripts.playUiSounds(frame.sounds);
         }
         const f32 gameDt = scripts.runFrame(dt, physics); // game time: scaled, 0 while paused (D-175)
+        { // the cursor as scripts asked (input.set_cursor_visible / set_cursor_locked, D-181)
+            const auto cursor = scripts.cursor();
+            window->setRelativeMouseMode(flying || cursor.locked);
+            if (cursor.visible != cursorShown) platform->setCursorVisible(cursorShown = cursor.visible);
+        }
         scene.update(gameDt, true);                        // sprite clocks, rotators and particles
         if (restart) { // game.restart(): reload the start scene
             restart = false;
