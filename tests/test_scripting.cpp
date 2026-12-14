@@ -1062,7 +1062,7 @@ TEST_CASE("tweens: easing, a vec4 keeps its w, and a script's tweens end with it
     Scene s;
     const EntityId target = s.create("Target");
     s.set<SpriteRenderer>(target, {});
-    const EntityId mover = scripted(s, "Mover", "mover.lua");
+    scripted(s, "Mover", "mover.lua");
     PhysicsSystem2D physics;
     scripting::ScriptSystem lua;
     lua.init(s, nullptr, nullptr, fs.loader());

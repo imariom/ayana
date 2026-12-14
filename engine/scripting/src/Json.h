@@ -13,15 +13,25 @@
 
 namespace ayana::scripting::json {
 
+// An object's field. Not a std::pair: a pair of a type still being defined isn't allowed (libstdc++ refuses it), while
+// std::vector of one is.
+struct Field;
+
 struct Value {
     enum class Kind : u8 { Null, Bool, Number, String, Array, Object };
     Kind kind = Kind::Null;
     bool boolean = false;
     double number = 0.0;
     std::string text;
-    std::vector<Value> items;                           // Array
-    std::vector<std::pair<std::string, Value>> fields; // Object, in the file's order
+    std::vector<Value> items;  // Array
+    std::vector<Field> fields; // Object, in the file's order
     const Value* field(std::string_view name) const;
+};
+
+struct Field {
+    std::string first; // the name
+    Value second;      // the value
+    Field(std::string name, Value value) : first(std::move(name)), second(std::move(value)) {}
 };
 
 inline constexpr int kMaxDepth = 200;
