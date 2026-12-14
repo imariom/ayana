@@ -8,6 +8,8 @@
 // C#: --csharp auto|jit|aot (NativeAOT library or the hosted runtime, D-059), --build-scripts.
 // Speed: --frame-stats FILE.json [--frames N] writes frame times (mean, p50, p99, worst) and peak memory, measured
 // without vsync (polish 6.5).
+// Save data (D-180): --save-dir DIR instead of the per-user folder (the player) or <project>/Library/SaveData
+// (--headless).
 // Debugging: --wait-for-debugger [--debugger-timeout S] holds OnStart until a debugger attaches (D-064).
 
 #include "CSharpGame.h"
@@ -34,6 +36,7 @@
 #include <ayana/render/TextureCache.h>
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scene/SceneFile.h>
+#include <ayana/scripting/SaveData.h>
 #include <ayana/scripting/ScriptSystem.h>
 #include <ayana/scene/Scene.h>
 
@@ -96,6 +99,7 @@ Options parseOptions(int argc, char** argv) {
             }
         }
         else if (a == "--hold" && i + 1 < argc) o.playtest.hold.emplace_back(argv[++i]);
+        else if (a == "--save-dir" && i + 1 < argc) o.playtest.saveDir = argv[++i];
         else if (a == "--report-file" && i + 1 < argc) o.playtest.reportFile = argv[++i];
         else if (a == "--report" && i + 1 < argc) {
             o.playtest.reportToStdout = std::string_view(argv[++i]) == "json";
@@ -156,10 +160,12 @@ int main(int argc, char** argv) {
     render::ModelCache models;
     audio::AudioEngine sound;
     std::string startScene = options.scene;
+    std::filesystem::path saveFolder = options.playtest.saveDir; // save.* (D-180); empty: in memory
     scene::PhysicsSettings2D physicsSettings; // the project's gravity and collision layers (D-041, D-132)
     if (auto project = assets::openProject(options.projectPath); project && assetDb.open(project->assetsDir())) {
         physicsSettings = scene::PhysicsSettings2D::from(*project);
         if (startScene.empty()) startScene = project->startScene;
+        if (saveFolder.empty()) saveFolder = scripting::SaveData::userFolder(project->name);
         textures.init(*device, assetDb);
         fonts.init(device.get(), &assetDb);
         models.init(*device, assetDb);
@@ -216,6 +222,7 @@ int main(int argc, char** argv) {
         cpp.attach(scripts);
         scripts.setRestartHandler([&restart] { restart = true; });
         scripts.setQuitHandler([&running] { running = false; }); // game.quit(): this frame is the last
+        scripts.setSaveFolder(saveFolder);
         scripts.setSceneLoader(
             [&assetDb](const std::string& path, std::string& error) -> std::optional<scene::Scene> {
                 if (!assetDb.isOpen()) {

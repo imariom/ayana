@@ -15,7 +15,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
-* Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Scene](#scene), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool)
+* Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Save](#save), [Scene](#scene), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool)
 * [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
 * [Structs and enums](#structs-and-enums)
 
@@ -171,6 +171,21 @@ Each component is a property of the same name, `null` when the object has none:
 | `OverlapCircle(Vector3 center, float radius, Entity? ignore = null, int layers = -1, bool triggers = false)` | `Entity[]` | The objects with a collider inside the circle, nearest first. `ignore`, `layers` and `triggers` work as in raycast. |
 | `Raycast(Vector3 from, Vector3 to, Entity? ignore = null, int layers = -1, bool triggers = false)` | `RaycastHit?` | The first collider on the segment from `from` to `to` (2D), or nothing. `ignore`: an object to skip, usually your own. `layers`: which layers to look at (from layer("Ground"), added together; all by default). Triggers are skipped unless `triggers` is true. |
 | `SetGravity(Vector3 gravity)` | `void` | Changes gravity until Play stops (or the game restarts): a gravity switch, a level underwater. |
+
+## Save
+
+`public static class Save`
+
+Plus two hand-written in `managed/Ayana.Engine/Save.cs` (M3-G step 8): `Set(string key, Value value)` saves a bool, number, string or `Vector3` (`Value.Nil` removes the key; an `Entity` throws), and `Get(string key, Value fallback = default)` returns it, or `fallback`. A shipped game saves per user (`%APPDATA%`, `~/Library/Application Support`, `~/.local/share`); the editor's Play mode and headless playtests save in `<project>/Library/SaveData` (Run > Clear Save Data empties it).
+
+| Method | Returns | Description |
+|---|---|---|
+| `Flush()` | `void` | Writes the saved values to disk now (they're also written when the game stops). An error if that fails. |
+| `Has(string key)` | `bool` | True if a value is saved under `key`. |
+| `Read(string name)` | `string?` | A save file's text, or nothing if there's no such file. |
+| `Remove(string key)` | `bool` | Removes the value saved under `key`. False if there was none. |
+| `RemoveFile(string name)` | `bool` | Deletes a save file. False if there was none. |
+| `Write(string name, string text)` | `void` | Writes a whole save file (a slot, options), any text, usually JSON. `name`: letters, digits, '-', '_' and '.'. Written at once and safely: a crash leaves the old file or the new one, never half of it. |
 
 ## Scene
 

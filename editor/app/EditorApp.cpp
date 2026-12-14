@@ -21,6 +21,7 @@
 #include "Widgets.h"
 
 #include <ayana/scene/Ui.h>
+#include <ayana/scripting/SaveData.h>
 #include <ayana/embedded/Inter-OFL.h>
 #include <ayana/embedded/Inter-Regular.h>
 #include <ayana/core/Backends.h>
@@ -1231,6 +1232,8 @@ void EditorApp::play(bool runScripts) {
         m_scripts.init(m_scene, &m_physics, &m_input, scriptLoader(), m_audio.initialized() ? &m_audio : nullptr);
         m_scripts.setRestartHandler([this] { m_restartRequested = true; });
         m_scripts.setQuitHandler([this] { m_quitRequested = true; });
+        // save.* (D-180): Play mode saves into the project's Library, never where the shipped game saves.
+        if (m_project) m_scripts.setSaveFolder(scripting::SaveData::projectFolder(m_project->root));
         // scene.load (M3-G step 6, D-178): only the Play copy changes; Stop brings back the scene being edited.
         m_scripts.setSceneLoader(
             [this](const std::string& path, std::string& error) -> std::optional<scene::Scene> {
@@ -1263,6 +1266,15 @@ void EditorApp::play(bool runScripts) {
     m_ctx.playing = true;
     m_ctx.paused = false;
     log::info("Play");
+}
+
+void EditorApp::clearSaveData() {
+    if (!m_project || m_ctx.playing) return;
+    std::string error;
+    const int files = scripting::SaveData::clear(scripting::SaveData::projectFolder(m_project->root), error);
+    if (files < 0) log::error("Clear Save Data: {}", error);
+    else if (files == 0) log::info("Clear Save Data: there was no save data");
+    else log::info("Clear Save Data: deleted {} file{}", files, files == 1 ? "" : "s");
 }
 
 // Run > Play From Camera: Play with the game's main camera moved to where the Scene view looks from

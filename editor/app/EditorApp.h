@@ -223,6 +223,7 @@ private:
     bool projectHasCpp() const;
     // Run > Attach Debugger (D-064): writes the project's .vscode/launch.json for this process and opens the IDE.
     void attachDebugger();
+    void clearSaveData(); // Run > Clear Save Data: Play mode's saves (<project>/Library/SaveData, D-180)
     // Assets > Open C# Project: Library/Game/Game.csproj in the script editor (M3 step 16).
     void openCSharpProject();
     // <project>/Library/ayana-manifest.json: the engine manifest plus the game code's script classes (D-053).

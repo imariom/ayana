@@ -3636,3 +3636,25 @@ D-170's token protocol, as built:
 * **The pool helper is written in each language** (a Luau prelude, `Pool.cs`, `Module.h`) on top of the API: get
   reuses a released object that still exists, else instantiates or spawns; release switches it off. Reactivation
   follows the usual rule (on_enable at the next sync), so reset code goes in `on_enable`.
+
+## D-180 Save data: one store per run, written by the script system; JSON of its own (2026-12-14, M3-G step 8)
+
+* **The store** (`SaveData`) is owned by the ScriptSystem, read when the host gives the folder
+  (`setSaveFolder`) and written by `save.flush()` and at `shutdown()`, so quitting, Stop and `game.restart()` all
+  keep what was set (a restart reads it back). `<folder>/values.json` holds the values, `<folder>/files/<name>` the
+  save files; each write is a temporary file renamed over the old one. A `values.json` that can't be read is left
+  as it is and never written over (an error says so), rather than losing a player's progress to a bad edit.
+* **Values are the events' Value** (D-170) minus entities: booleans, numbers, strings and vectors, which every
+  language already converts. `save.set` / `save.get` are written per language on Internal `save_*` functions; the
+  rest is generated. Tables aren't values: Lua saves `json.encode(t)` or a file.
+* **`remove`, not `delete`** (D-172 said delete): `delete` is a C++ keyword, and the three languages keep one name.
+* **Where:** the player uses the per-user folder named after the project (unsafe characters become `_`); the editor's
+  Play mode and headless playtests use `<project>/Library/SaveData`, so parity runs and tests start empty and never
+  touch a shipped game's saves. `--save-dir` overrides both for the player. Run > Clear Save Data deletes that
+  folder (only when not playing: the running game would write it again at Stop). Without a folder (the Console)
+  values live in memory and files are an error.
+* **JSON is the scripting module's own** small reader and writer (`src/Json.h`, used by the store and Lua's `json`):
+  nlohmann/json stays editor-only (D-166), so the player links no JSON library. Lua's `json.encode` sorts object
+  keys (the same text every run, so save files diff cleanly), writes an empty table as `[]`, refuses cycles,
+  mixed tables and non-finite numbers; `json.decode` reports line and column, reads `null` as nil and nests up to
+  200 deep. C# uses System.Text.Json and C++ any library, as the plan said.

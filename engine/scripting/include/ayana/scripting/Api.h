@@ -43,6 +43,10 @@ namespace ayana::reflect {
 struct TypeInfo;
 }
 
+namespace ayana::scripting {
+class SaveData; // SaveData.h
+}
+
 namespace ayana::scripting::api {
 
 using scene::EntityId;
@@ -102,6 +106,7 @@ struct Context {
     bool inputEnabled = true;                    // false while the editor has keyboard focus
     audio::AudioEngine* audio = nullptr;
     Host* host = nullptr;
+    SaveData* save = nullptr; // save.* (M3-G step 8): ScriptSystem's store
     math::vec2 viewSize{16.0f, 9.0f}; // the game camera's visible size in world units
     double startTime = 0.0;           // steady-clock seconds when scripting started
     std::optional<double> simulatedTime; // set: time() returns it (headless playtests: deterministic, D-055)
@@ -347,6 +352,55 @@ std::string scene_current(Context& ctx);
 /// True if this scene is the main one or was added with `scene.load_additive` (and not unloaded).
 AYANA_FUNCTION(Group = scene, Name = is_loaded)
 bool scene_is_loaded(Context& ctx, std::string_view path);
+
+// --- save (M3-G step 8, D-172, D-180) ---------------------------------------------------------------------------
+// save.set / save.get take any value, so each language writes them on the Internal save_set / save_kind /
+// save_number / save_vector / save_text: Lua in ScriptSystem.cpp, C# in Ayana.Engine/Save.cs, C++ in Module.h.
+
+/// Sets a saved value for `key`: `kind` is a CallbackValue kind (0 nil removes the key; an entity is an error).
+AYANA_FUNCTION(Group = save, Name = set, Internal)
+void save_set(Context& ctx, std::string_view key, i32 kind, double number, math::vec3 vector, std::string_view text);
+
+/// The kind of the value saved under `key` (0: none).
+AYANA_FUNCTION(Group = save, Name = kind, Internal)
+i32 save_kind(Context& ctx, std::string_view key);
+
+/// The number (or bool: 1 or 0) saved under `key`.
+AYANA_FUNCTION(Group = save, Name = number, Internal)
+double save_number(Context& ctx, std::string_view key);
+
+/// The vector saved under `key`.
+AYANA_FUNCTION(Group = save, Name = vector, Internal)
+math::vec3 save_vector(Context& ctx, std::string_view key);
+
+/// The string saved under `key`.
+AYANA_FUNCTION(Group = save, Name = text, Internal)
+std::string save_text(Context& ctx, std::string_view key);
+
+/// True if a value is saved under `key`.
+AYANA_FUNCTION(Group = save, Name = has)
+bool save_has(Context& ctx, std::string_view key);
+
+/// Removes the value saved under `key`. False if there was none.
+AYANA_FUNCTION(Group = save, Name = remove)
+bool save_remove(Context& ctx, std::string_view key);
+
+/// Writes the saved values to disk now (they're also written when the game stops). An error if that fails.
+AYANA_FUNCTION(Group = save, Name = flush)
+void save_flush(Context& ctx);
+
+/// Writes a whole save file (a slot, options), any text, usually JSON. `name`: letters, digits, '-', '_' and '.'.
+/// Written at once and safely: a crash leaves the old file or the new one, never half of it.
+AYANA_FUNCTION(Group = save, Name = write)
+void save_write(Context& ctx, std::string_view name, std::string_view text);
+
+/// A save file's text, or nothing if there's no such file.
+AYANA_FUNCTION(Group = save, Name = read)
+std::optional<std::string> save_read(Context& ctx, std::string_view name);
+
+/// Deletes a save file. False if there was none.
+AYANA_FUNCTION(Group = save, Name = remove_file)
+bool save_remove_file(Context& ctx, std::string_view name);
 
 // --- input -------------------------------------------------------------------------------------------------
 

@@ -2,12 +2,14 @@
 #include <ayana/core/Log.h>
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scene/ScriptList.h>
+#include <ayana/scripting/SaveData.h>
 #include <ayana/scripting/ScriptSystem.h>
 #include <doctest/doctest.h>
 
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <vector>
 #include <string>
@@ -537,6 +539,80 @@ TEST_CASE("prefabs and objects from Lua: instantiate, a delayed destroy, exists,
     CHECK(run("p = pool.new('Rock.prefab') a = p:get() p:release(a) b = p:get() return a == b").text == "true");
     CHECK_FALSE(run("pool.new(42)").ok);
     CHECK_FALSE(run("p:release('x')").ok);
+}
+
+TEST_CASE("json in Lua: encode, decode, round trips and errors (M3-G step 8, D-180)") {
+    Scene s;
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, {});
+    const auto run = [&](const char* code) { return lua.execute(code); };
+    CHECK(run("json.encode({b = 2, a = {1, 2, 'x'}, c = true, d = vec(1, 2, 3)})").text ==
+          R"({"a": [1, 2, "x"], "b": 2, "c": true, "d": [1, 2, 3]})"); // keys sorted: the same text every time
+    CHECK(run("json.encode({})").text == "[]");
+    CHECK(run("json.encode('a\"b\\n')").text == R"("a\"b\n")");
+    CHECK(run("json.encode(0.1)").text == "0.1");
+    CHECK(run("local t = json.decode('{\"n\": [1, 2.5, null, true], \"s\": \"\\\\u00e9\\\\ud83d\\\\ude00\"}') "
+              "return t.n[3] == nil, t.n[2], t.n[4], t.s == 'é😀'")
+              .text == "true\t2.5\ttrue\ttrue"); // null reads as nil (a gap)
+    CHECK(run("json.decode(json.encode({hp = 3, items = {'key', 'map'}})).items[2]").text == "map");
+    CHECK(run("json.encode({level = 2}, true)").text == "{\n  \"level\": 2\n}");
+    const auto decodeError = run("json.decode('{\"a\": 1,\\n \"b\" 2}')");
+    CHECK_FALSE(decodeError.ok);
+    CHECK(decodeError.text.find("line 2, column 6") != std::string::npos);
+    CHECK_FALSE(run("json.decode('[1] 2')").ok);
+    CHECK_FALSE(run("json.encode({1, 2, x = 3})").ok);  // neither an array nor an object
+    CHECK_FALSE(run("local t = {} t.t = t return json.encode(t)").ok); // a cycle
+    CHECK_FALSE(run("json.encode(0/0)").ok);
+    CHECK_FALSE(run("json.encode(print)").ok);
+}
+
+TEST_CASE("save data: a folder, a broken store left alone, clearing, memory only (M3-G step 8, D-180)") {
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::temp_directory_path() / "ayana-save-test";
+    std::string error;
+    scripting::SaveData::clear(folder, error);
+
+    Scene s;
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, {});
+    const auto run = [&](const char* code) { return lua.execute(code); };
+    // Without a folder: values in memory, files an error.
+    run("save.set('a', 1)");
+    CHECK(run("save.get('a')").text == "1");
+    CHECK_FALSE(run("save.write('slot', 'x')").ok);
+    CHECK_FALSE(run("save.set('t', {})").ok); // tables go through json.encode
+
+    lua.setSaveFolder(folder);
+    run("save.set('hp', 3) save.write('slot1', 'abc')");
+    lua.shutdown(); // writes the store
+    CHECK(fs::exists(folder / "values.json"));
+    CHECK(fs::exists(folder / "files" / "slot1"));
+    CHECK_FALSE(fs::exists(folder / "values.json.tmp"));
+
+    lua.init(s, nullptr, nullptr, {});
+    lua.setSaveFolder(folder);
+    CHECK(run("save.get('hp')").text == "3");
+    lua.shutdown();
+
+    // A store that can't be read is left alone: nothing is saved over it.
+    {
+        std::ofstream(folder / "values.json", std::ios::binary) << "{broken";
+    }
+    lua.init(s, nullptr, nullptr, {});
+    lua.setSaveFolder(folder);
+    CHECK(run("save.has('hp')").text == "false");
+    run("save.set('hp', 9)");
+    CHECK_FALSE(run("save.flush()").ok);
+    lua.shutdown();
+    std::ifstream in(folder / "values.json", std::ios::binary);
+    CHECK(std::string(std::istreambuf_iterator<char>(in), {}) == "{broken");
+    in.close();
+
+    // Run > Clear Save Data.
+    CHECK(scripting::SaveData::clear(folder, error) == 2);
+    CHECK_FALSE(fs::exists(folder));
+    CHECK(scripting::SaveData::clear(folder, error) == 0);
+    CHECK(scripting::SaveData::userFolder("My: Game").filename() == "My_ Game");
 }
 
 TEST_CASE("waiting in Lua: run, wait, wait_frames, wait_until and their errors (M3-G step 5)") {

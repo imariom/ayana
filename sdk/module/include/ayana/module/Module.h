@@ -427,6 +427,30 @@ inline int emit(std::string_view name, const Value& value = {}) {
 }
 } // namespace events
 
+// save::set / save::get (M3-G step 8, D-180): any Value, on the Internal save_* functions; the rest of save::
+// (has, remove, flush, write, read, remove_file) is generated. The same as Lua's save.set / get and C#'s Save.
+namespace save {
+// Saves a bool, number, string or vector under `key` (nil removes it); written by flush() and when the game stops.
+inline void set(std::string_view key, const Value& value) {
+    const std::string& text = value.as_string();
+    detail::api->save_set(detail::ctx, AyanaString{key.data(), key.size()}, static_cast<std::int32_t>(value.kind()),
+                          value.number(), value.as_vector(), AyanaString{text.data(), text.size()});
+    detail::check();
+}
+// The value saved under `key`, or `fallback` (nil) if there's none.
+inline Value get(std::string_view key, const Value& fallback = {}) {
+    const AyanaString k{key.data(), key.size()};
+    const std::int32_t kind = detail::api->save_kind(detail::ctx, k);
+    detail::check();
+    if (kind == 0) return fallback;
+    const double number = detail::api->save_number(detail::ctx, k);
+    const Vec3 vector = detail::api->save_vector(detail::ctx, k);
+    const AyanaString text = detail::api->save_text(detail::ctx, k);
+    detail::check();
+    return Value::fromParts(kind, number, vector, 0, std::string(text.data, text.size));
+}
+} // namespace save
+
 } // namespace ayana::module
 
 // Registers a behaviour class and its script properties (AYANA_PROPERTY), once, at namespace scope.

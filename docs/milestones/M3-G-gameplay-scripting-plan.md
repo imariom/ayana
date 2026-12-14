@@ -4,7 +4,7 @@
 > Godot, and to plan it with every part in **Lua, C# and C++**. It runs next, then M3-B1 (Ayana Assist): the owner
 > agreed (D-169). Done: step 1 (this plan), step 2 (the parity harness: `api_parity` and one `gameplay_<case>`
 > test per folder in `tests/gameplay/`) step 3 (game time, pause and quit, D-175) step 4 (timers and events, D-176), step 5 (waiting, D-177), step 6 (scenes, D-178;
-> `load_async` deferred) and step 7 (prefabs, objects and pools, D-179).
+> `load_async` deferred), step 7 (prefabs, objects and pools, D-179) and step 8 (save data, D-180).
 
 ## Why
 
@@ -124,7 +124,8 @@ in `tests/gameplay/`, SCRIPTING.md in three languages, a clean build, the full `
 7. **Prefabs and objects:** `scene.instantiate(prefabPath, position?, rotation?, parent?)`, `entity:destroy(delay)`,
    `entity:set_parent`, find by component; a small pool helper in each language. *Done* (D-179): find by component
    is `scene.find_with`; also `entity.exists`; parity case `tests/gameplay/objects`.
-8. **Save data:** D-172, `json` for Lua, Run > Clear Save Data.
+8. **Save data:** D-172, `json` for Lua, Run > Clear Save Data. *Done* (D-180): `save.remove` / `remove_file`
+   rather than `delete` (a C++ keyword); parity case `tests/gameplay/save`.
 
 **G3: Input**
 

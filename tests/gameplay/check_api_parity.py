@@ -4,7 +4,8 @@
     check_api_parity.py MANIFEST GENERATED_BINDINGS_DIR REPO_ROOT
 
 The bindings are generated from the manifest; a few parts of each language are written by hand on top
-(managed/Ayana.Engine for C#, sdk/module/include for C++, the CustomLua functions and ScriptSystem.cpp for Lua).
+(managed/Ayana.Engine for C#, sdk/module/include for C++, the CustomLua functions and ScriptSystem.cpp / LuaSave.cpp
+for Lua).
 Internal functions (timer, events) have no generated wrapper anywhere: each language's own layer calls them. A
 function goes missing only when it's marked NoLua (C ABI only: listed below, each with its reason), when a generator skips a kind it can't
 express, or when a hand-written part leaves it out. Any of these fails with the function's name, so a new function
@@ -45,9 +46,11 @@ def main() -> int:
     cs = read("csharp/Ayana.Engine.g.cs") + tree("managed/Ayana.Engine", ".cs")
     cpp = read("cpp/include/ayana/module/Api.g.h") + tree("sdk/module/include", ".h")
     lua = read("lua/LuaApi.g.cpp")
-    # Lua's own layers on Internal functions (timer, events) and CustomLua ones are written in ScriptSystem.cpp.
-    with open(os.path.join(repo, "engine/scripting/src/ScriptSystem.cpp"), encoding="utf-8") as fh:
-        lua_by_hand = fh.read()
+    # Lua's own layers on Internal functions (timer, events, save) and CustomLua ones are written by hand.
+    lua_by_hand = ""
+    for f in ("ScriptSystem.cpp", "LuaSave.cpp"):
+        with open(os.path.join(repo, "engine/scripting/src", f), encoding="utf-8") as fh:
+            lua_by_hand += fh.read()
     failed = []
     for fn in functions:
         name, attrs = fn["name"], fn.get("attributes", {})
@@ -57,7 +60,7 @@ def main() -> int:
             failed.append(f"{name}: not called from C++ (Api.g.h)")
         if "Internal" in attrs:  # C ABI only: each language's own layer must call it
             if f"api::{name}(" not in lua_by_hand:
-                failed.append(f"{name}: Internal, but Lua's layer (ScriptSystem.cpp) doesn't call it")
+                failed.append(f"{name}: Internal, but Lua's layer (ScriptSystem.cpp, LuaSave.cpp) doesn't call it")
         elif "NoLua" in attrs:
             if name not in NO_LUA:
                 failed.append(f"{name}: NoLua, so missing from Lua; give it a Lua form or list it here with the reason")

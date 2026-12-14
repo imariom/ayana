@@ -2,6 +2,7 @@
 // call these functions.
 
 #include "ayana/scripting/Api.h"
+#include "ayana/scripting/SaveData.h"
 
 #include "ayana/audio/AudioEngine.h"
 #include "ayana/core/Log.h"
@@ -493,6 +494,81 @@ void scene_load_additive(Context& ctx, std::string_view path) {
 bool scene_unload(Context& ctx, std::string_view path) { return ctx.host && ctx.host->unloadScene(path); }
 std::string scene_current(Context& ctx) { return ctx.host ? ctx.host->currentScene() : std::string(); }
 bool scene_is_loaded(Context& ctx, std::string_view path) { return ctx.host && ctx.host->sceneLoaded(path); }
+
+// --- save (M3-G step 8, D-180) -------------------------------------------------------------------------------
+
+namespace {
+const CallbackValue* saved(Context& ctx, std::string_view key) { return ctx.save ? ctx.save->get(key) : nullptr; }
+bool needSave(Context& ctx, std::string_view what) {
+    if (ctx.save) return true;
+    ctx.fail(std::format("{}: there's no save data here", what));
+    return false;
+}
+} // namespace
+
+void save_set(Context& ctx, std::string_view key, i32 kind, double number, math::vec3 vector, std::string_view text) {
+    if (!needSave(ctx, "save.set")) return;
+    if (kind < 0 || kind > static_cast<i32>(CallbackValue::Kind::Entity)) {
+        ctx.fail("save.set: unknown kind of value");
+        return;
+    }
+    CallbackValue v;
+    v.kind = static_cast<CallbackValue::Kind>(kind);
+    v.number = number;
+    v.vector = vector;
+    if (v.kind == CallbackValue::Kind::Entity) v.entity = scene::kNoEntity; // refused below
+    v.text = text;
+    std::string error;
+    if (!ctx.save->set(key, v, error)) ctx.fail(std::move(error));
+}
+
+i32 save_kind(Context& ctx, std::string_view key) {
+    const CallbackValue* v = saved(ctx, key);
+    return v ? static_cast<i32>(v->kind) : 0;
+}
+double save_number(Context& ctx, std::string_view key) {
+    const CallbackValue* v = saved(ctx, key);
+    return v ? v->number : 0.0;
+}
+math::vec3 save_vector(Context& ctx, std::string_view key) {
+    const CallbackValue* v = saved(ctx, key);
+    return v ? v->vector : math::vec3{};
+}
+std::string save_text(Context& ctx, std::string_view key) {
+    const CallbackValue* v = saved(ctx, key);
+    return v ? v->text : std::string();
+}
+
+bool save_has(Context& ctx, std::string_view key) { return saved(ctx, key) != nullptr; }
+bool save_remove(Context& ctx, std::string_view key) { return ctx.save && ctx.save->remove(key); }
+
+void save_flush(Context& ctx) {
+    if (!ctx.save) return;
+    std::string error;
+    if (!ctx.save->flush(error)) ctx.fail(std::move(error));
+}
+
+void save_write(Context& ctx, std::string_view name, std::string_view text) {
+    if (!needSave(ctx, "save.write")) return;
+    std::string error;
+    if (!ctx.save->writeFile(name, text, error)) ctx.fail(std::format("save.write: {}", error));
+}
+
+std::optional<std::string> save_read(Context& ctx, std::string_view name) {
+    if (!needSave(ctx, "save.read")) return std::nullopt;
+    std::string error;
+    std::optional<std::string> text = ctx.save->readFile(name, error);
+    if (!error.empty()) ctx.fail(std::format("save.read: {}", error));
+    return text;
+}
+
+bool save_remove_file(Context& ctx, std::string_view name) {
+    if (!needSave(ctx, "save.remove_file")) return false;
+    std::string error;
+    const bool removed = ctx.save->removeFile(name, error);
+    if (!error.empty()) ctx.fail(std::format("save.remove_file: {}", error));
+    return removed;
+}
 
 // --- input -------------------------------------------------------------------------------------------------
 

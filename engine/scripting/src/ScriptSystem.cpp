@@ -1,5 +1,6 @@
 #include "ayana/scripting/ScriptSystem.h"
 #include "ayana/scripting/Api.h"
+#include "ayana/scripting/SaveData.h"
 #include "LuaGlue.h"
 #include <ayana/generated/reflect_scripting.h>
 
@@ -112,6 +113,7 @@ struct ScriptSystem::Impl final : api::Host {
     bool collectMemory = false; // a call ran out: free what can be freed at the end of the phase
     lua_State* L = nullptr;
     api::Context ctx; // what the script API acts on (Api.h)
+    SaveData saveData; // save.* (M3-G step 8): in memory until setSaveFolder
     std::vector<Backend*> backends; // C# (D-057), C++ modules (D-060)
     Backend* backendFor(scene::ScriptLanguage language) const {
         for (Backend* b : backends)
@@ -1995,6 +1997,7 @@ void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, co
     m->ctx.input = input;
     m->ctx.audio = audio;
     m->ctx.host = m.get();
+    m->ctx.save = &m->saveData;
     m->ctx.startTime = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     m->heap.limit = m_luaMemoryLimit;
     lua_State* L = m->L = lua_newstate(&LuaHeap::allocate, &m->heap);
@@ -2067,6 +2070,13 @@ void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, co
         }
     }
     library("events", {{"on", eventsOn}, {"off", eventsOff}, {"emit", eventsEmit}});
+    library("json", {{"encode", lua::jsonEncode}, {"decode", lua::jsonDecode}}); // M3-G step 8
+    lua_getglobal(L, "save"); // the generated library, plus set / get on the Internal save_* functions
+    for (const luaL_Reg& r : {luaL_Reg{"set", lua::saveSet}, luaL_Reg{"get", lua::saveGet}}) {
+        lua_pushcfunction(L, r.func, r.name);
+        lua_setfield(L, -2, r.name);
+    }
+    lua_pop(L, 1);
     {
         std::string error;
         if (Impl::loadChunk(L, "=pool", kPool, error)) {
@@ -2091,6 +2101,7 @@ void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, co
 
 void ScriptSystem::shutdown() {
     if (!m) return;
+    if (std::string error; !m->saveData.flush(error)) log::error("{}", error); // save data is written as the game stops
     if (m->L) lua_close(m->L);
     m.reset();
 }
@@ -2269,6 +2280,11 @@ void ScriptSystem::setSceneLoader(SceneLoader loader, std::string current) {
     if (!m) return;
     m->sceneLoader = std::move(loader);
     m->mainScene = std::move(current);
+}
+
+void ScriptSystem::setSaveFolder(const std::filesystem::path& folder) {
+    if (!m) return;
+    if (std::string error; !m->saveData.open(folder, error)) log::error("{}", error);
 }
 
 void ScriptSystem::setSceneChangedHandler(std::function<void()> handler) {

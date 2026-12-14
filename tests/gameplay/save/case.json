@@ -1,0 +1,7 @@
+{
+  "about": "Save data (M3-G step 8, D-172, D-180): save.set / get of every kind with a default, has, remove, flush, save files written, read and removed, bad names and keys as errors, and everything read back after game.restart() reloads the store from disk.",
+  "seconds": 2,
+  "watch": ["=save.get('runs')", "=save.has('name')"],
+  "expect": {"exit": "quit"},
+  "script": "Driver"
+}

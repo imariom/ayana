@@ -18,6 +18,7 @@
 #include <ayana/scene/Scene.h>
 #include <ayana/scene/SceneFile.h>
 #include <ayana/scripting/Api.h>
+#include <ayana/scripting/SaveData.h>
 #include <ayana/scripting/ScriptSystem.h>
 
 #include <cmath>
@@ -227,6 +228,8 @@ int runHeadless(const HeadlessOptions& options) {
         cpp.attach(scripts);
         scripts.setRestartHandler([&restart] { restart = true; });
         scripts.setQuitHandler([&quit] { quit = true; });
+        scripts.setSaveFolder(options.saveDir.empty() ? scripting::SaveData::projectFolder(project->root)
+                                                      : std::filesystem::path(options.saveDir));
         scripts.setSimulatedTime(now);
         scripts.seedRandom(options.seed);
         const auto viewSize = [&] {

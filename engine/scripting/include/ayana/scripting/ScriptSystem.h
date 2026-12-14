@@ -6,6 +6,7 @@
 #include "ayana/scene/Scene.h"
 #include "ayana/scene/Ui.h"
 
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -150,6 +151,9 @@ public:
     // Called after scene.load / load_additive / unload switched the scene, before on_scene_loaded: the host
     // refreshes what it took from the scene (the game camera's view size, ...).
     void setSceneChangedHandler(std::function<void()> handler);
+    // Where save.* keeps its data (M3-G step 8, D-180): SaveData::userFolder in a shipped game, projectFolder in the
+    // editor and playtests. Without it, values live in memory only. Call after init(); shutdown() writes them.
+    void setSaveFolder(const std::filesystem::path& folder);
     // The main scene's asset path (scene.current()).
     std::string currentScene() const;
     // Runs a pending quit, restart or scene request (in that order of precedence). Call after update() /

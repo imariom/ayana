@@ -645,6 +645,13 @@ LUAU_HANDWRITTEN = [
     "--- already is).",
     "declare function wait_until(condition: () -> boolean): ()",
     "",
+    "--- JSON text and back (save files, data). Arrays are tables with keys 1 to n, objects have string keys,",
+    "--- vectors are written as [x, y, z]; null reads as nil.",
+    "declare json: {",
+    "    encode: (value: any, pretty: boolean?) -> string,",
+    "    decode: (text: string) -> any,",
+    "}",
+    "",
     "--- Objects reused instead of made and destroyed (bullets, coins, effects).",
     "type Pool = {",
     "    --- A released object switched back on (moved to `at`), else a new one.",
@@ -708,6 +715,12 @@ def gen_luau(model: Model) -> str:
         if g == "game":
             L.append("    --- Shared by every script (score, flags, ...).")
             L.append("    state: {[any]: any},")
+        elif g == "save":  # Lua's own, on the Internal save_* functions (ScriptSystem.cpp, LuaSave.cpp)
+            L.append("    --- Saves a boolean, number, string or vector under `key` (nil removes it); written by flush() and")
+            L.append("    --- when the game stops.")
+            L.append("    set: (key: string, value: boolean | number | string | vector | nil) -> (),")
+            L.append("    --- The value saved under `key`, or `default` (nil) if there's none.")
+            L.append("    get: (key: string, default: any?) -> any,")
         L.append("}")
         L.append("")
     for f in model.library("global"):

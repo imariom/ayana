@@ -65,6 +65,12 @@ CS_HANDWRITTEN = {
            "Hand-written in `managed/Ayana.Engine/UI.cs`; each method calls the engine function of the same name. "
            "`UI.Text(name)`, `Image`, `Button`, `ProgressBar`, `Slider`, `Toggle` and `TextInput` return the "
            "element's component, or `null`."),
+    "save": ("Save", {},
+             "Plus two hand-written in `managed/Ayana.Engine/Save.cs` (M3-G step 8): `Set(string key, Value value)` "
+             "saves a bool, number, string or `Vector3` (`Value.Nil` removes the key; an `Entity` throws), and "
+             "`Get(string key, Value fallback = default)` returns it, or `fallback`. A shipped game saves per user "
+             "(`%APPDATA%`, `~/Library/Application Support`, `~/.local/share`); the editor's Play mode and headless "
+             "playtests save in `<project>/Library/SaveData` (Run > Clear Save Data empties it)."),
 }
 
 

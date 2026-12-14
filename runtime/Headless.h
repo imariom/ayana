@@ -25,6 +25,7 @@ struct HeadlessOptions {
                                      // or at screen pixels "X,Y" (D-107)
     int screenWidth = 1920;          // --screen WxH: the screen game UI is laid out for (D-102)
     int screenHeight = 1080;
+    std::string saveDir;             // --save-dir DIR: where save.* writes (default: <project>/Library/SaveData, D-180)
 };
 
 // Runs the playtest and writes the report. Exit code: 0 ran without errors, 1 ran but errors were logged,

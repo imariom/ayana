@@ -596,6 +596,40 @@ function on_update(self, dt)
 end
 ```
 
+### Saving (M3-G, D-172, D-180)
+
+Two ways to keep progress between runs, the same in every language:
+
+* **Values by key** (settings, the level reached, a high score): `save.set(key, value)` with a boolean, number,
+  string or vector (nil removes it), `save.get(key, default)`, `save.has(key)`, `save.remove(key)`. They're written
+  when the game stops, or now with `save.flush()`. C# `Save.Set / Get / Has / Remove / Flush` (`Get` returns a
+  `Value`); C++ `save::set / get / ...`.
+* **Save files** (slots, a whole game state): `save.write(name, text)`, `save.read(name)` (nil if there's none),
+  `save.remove_file(name)`. Names are letters, digits, `-`, `_` and `.`. Any text; JSON is usual: Lua has
+  `json.encode(value, pretty?)` and `json.decode(text)`, C# `System.Text.Json`, C++ any JSON library.
+
+Every write goes to a temporary file first and then replaces the old one, so a crash leaves the old save or the new
+one, never half. **Where:** a shipped game saves per user (`%APPDATA%\<game>`, `~/Library/Application
+Support/<game>`, `~/.local/share/<game>`); the editor's Play mode and headless playtests save in
+`<project>/Library/SaveData`, so testing never touches a player's saves. **Run > Clear Save Data** empties it;
+`--save-dir DIR` points the player elsewhere.
+
+```lua
+function on_start(self)
+    local text = save.read("slot1")
+    local state = if text then json.decode(text) else {level = 1, coins = 0}
+    game.state.coins = state.coins
+    scene.load(`Scenes/Level{state.level}.scene`)
+end
+
+function save_game(level)
+    save.write("slot1", json.encode({level = level, coins = game.state.coins}))
+end
+```
+
+`json.encode` writes tables with keys 1 to n as arrays and tables with string keys as objects (keys sorted, so the
+text is the same every time); vectors become `[x, y, z]`; `null` reads back as nil.
+
 ## When something goes wrong (D-092, D-098)
 
 * **A script error** is reported once with its file and line, and that script pauses (Lua: until its file
