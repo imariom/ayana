@@ -3462,3 +3462,57 @@ MCP is JSON-RPC, and the project had no JSON parser (the manifest is written by 
   "Ayana MCP:" lines about the agents' own calls.
 * Replies go out on a writer thread per connection, so the editor never waits on an agent that reads slowly; one
   that falls 64 MiB behind is disconnected.
+
+## D-169 M3-G: gameplay scripting, in Lua, C# and C++ alike (2026-12-15, M3-G planning)
+
+* A milestone for what a whole game needs from scripts: scene loading, saving, time, timers and events, full input,
+  camera, tweens, music, and complete 2D physics, tilemaps, pathfinding and sprite animation. Plan:
+  `docs/milestones/M3-G-gameplay-scripting-plan.md`.
+* **Every part in all three languages.** New functions are `AYANA_FUNCTION`s, so the generator gives each language
+  its binding (D-053, D-054); each step ships a parity test: the same logic in Lua, C# and C++, run headless, with
+  identical reports. Names follow each language's conventions; behaviour is the same.
+* **It runs next, then M3-B1** (the owner agreed, 2026-12-15): Assist, the code editor's AI actions and Flow all
+  act through the script API and the manifest, so a fuller API makes them more useful.
+
+## D-170 Callbacks across languages are tokens (2026-12-15, M3-G planning)
+
+* The engine never holds a language's function. Registering a callback (timer, event, tween, scene loaded) returns
+  a token; the engine keeps (language, script, token) and calls back through one protocol entry,
+  `ayana_invoke(script, token, value)`. Each runtime maps the token to its function: a Lua reference, a C#
+  delegate, a C++ `std::function`.
+* Callbacks run in the scheduler's order (D-096), at the start of the update, before `on_update`, in the order
+  they were raised. They belong to the script that registered them and go with it (destroy, scene unload).
+* Values crossing languages are one `Value`: nil, bool, number, string, vector or entity. Structured data crosses as
+  JSON text.
+* Waiting is each language's own form on top of timers: Lua coroutines (`wait`), C# `async` / `await` on the game
+  loop, C++ callbacks (C++20 coroutines later).
+
+## D-171 Scene loading happens between frames; marked objects survive (2026-12-15, M3-G planning)
+
+* `scene.load` swaps after the current frame, along the path `game.restart()` uses in the player and the editor's
+  Play mode. `load_additive` / `unload` add and remove a scene's objects (each remembers its scene).
+  `load_async` prepares in the background and activates at a frame boundary.
+* `keep_on_load` (Unity's DontDestroyOnLoad) carries an object and its children into the next scene; `game.state`
+  survives too. Scripts hear `on_scene_loaded`.
+* In the editor a load during Play stays in the Play session: Stop restores the edited scene, as today.
+
+## D-172 Save data: a key-value store and save files, per user (2026-12-15, M3-G planning)
+
+* `save.set / get / has / delete / flush` (Values) and `save.write / read` (whole text files, usually JSON).
+  Written atomically (a temporary file, then a rename).
+* The player saves to the OS's per-user data folder under the project's name. The editor's Play mode uses
+  `<project>/Library/SaveData`, so testing never touches a shipped game's saves; Run > Clear Save Data empties it.
+
+## D-173 Input: raw devices, then named actions (2026-12-15, M3-G planning)
+
+* Raw input covers every key, the mouse (pixels and world), wheel, several gamepads (buttons, sticks, triggers,
+  rumble) and the cursor.
+* Actions are named in Project Settings > Input and bound to keys, buttons and axes; scripts read actions, and
+  `input.rebind` changes a binding at runtime and keeps it in save data. `input.axis("horizontal")` stays as a
+  built-in action.
+
+## D-174 M3-G's order (2026-12-15, M3-G planning)
+
+Foundations (time, callbacks, timers, events, waiting), then a whole game (scenes, prefabs by path, saving), then
+input, then feel (camera, tweens, audio, debug drawing), then systems (2D physics, tilemaps, pathfinding, sprite
+animation, settings and localization). 3D gameplay stays in M4, networking and editor scripting later.

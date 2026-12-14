@@ -1,0 +1,164 @@
+# M3-G: Gameplay scripting, what a whole game needs
+
+> **Status:** planned (D-169 to D-174), 2026-12-15. The owner asked what scripting lacks next to Unity, Unreal and
+> Godot, and to plan it with every part in **Lua, C# and C++**. It runs next, then M3-B1 (Ayana Assist): the owner
+> agreed (D-169).
+
+## Why
+
+Ayana's script API (67 functions, every reflected component, 12 lifecycle callbacks) covers one scene's gameplay
+well, in three languages from one definition. A whole game needs more: a menu that loads the first level, a pause
+menu, saving progress, mouse and gamepad, music that carries on between levels, a camera that shakes. The big
+engines all do these from scripts. Today Ayana can't load a scene from a script at all: `game.restart()` only
+reloads the current one.
+
+## The rule: three languages, every step (D-169)
+
+* Every new function is an `AYANA_FUNCTION` in `engine/scripting/include/ayana/scripting/Api.h`. The generator
+  gives it its Lua binding, its C ABI entry, and its C# and C++ wrappers (D-053, D-054). Nothing is written by hand
+  for one language only, except the idiomatic layer on top (below).
+* **Each step ships with a parity test:** the same small game logic written three times, in Lua, C# and C++, run as a
+  headless playtest (D-055). The three reports must be identical. `tests/gameplay/` holds one project per step with
+  `lua/`, `csharp/` and `cpp/` variants. CI already has .NET on every platform and builds C++ modules.
+* **Idiomatic in each language.** Same names and behaviour, each language's own shapes:
+
+| | Lua | C# | C++ |
+|---|---|---|---|
+| Names | `scene.load("Scenes/Level2.scene")` | `Scene.Load("Scenes/Level2.scene")` | `ayana::scene::load("Scenes/Level2.scene")` |
+| Callbacks | functions | delegates (`Action`, lambdas) | `std::function` / lambdas |
+| Waiting | `wait(1.5)` inside `run(function() ... end)` | `await Wait.Seconds(1.5)` | callbacks (`timer::after`); coroutines later |
+| Events | `events.on("coin", fn)` | `Events.On("coin", fn)` / `event` | `events::on("coin", fn)` |
+| Values | Luau types | `Vector3`, `Entity`, `string` | `Vec3`, `Entity`, `std::string` |
+
+* SCRIPTING.md shows every new part in all three languages; `docs/api/csharp.md` stays generated.
+
+## Callbacks across languages (D-170)
+
+Timers, events, tweens' "when done" and scene-loaded handlers call back into scripts. The engine never holds a
+language's function:
+
+* A script registers a callback and gets a **token**. The engine stores `(language, script handle, token)`; the
+  language's runtime keeps the actual function (a Lua reference, a C# delegate, a C++ `std::function`) under it.
+* The engine calls back through one new protocol entry, `ayana_invoke(script, token, value)` (Lua: the same in
+  `ScriptSystem`). It runs in the frame order the scheduler already owns (D-096): timers and events are delivered at
+  the start of the update, before `on_update`, in the order they were raised.
+* A callback belongs to the script that registered it: destroyed with it, dropped when its scene unloads, and
+  cancellable by its handle. A hot reload keeps tokens; the new code's functions take over where the language can
+  (C#: delegates to methods of reloaded classes), and the rest are dropped with a warning.
+* **Values that cross languages** are one `Value`: nil, bool, number, string, vector, or entity. Lua tables stay
+  in Lua; a game that wants structured data across languages uses JSON text (`json.encode` in Lua,
+  System.Text.Json in C#, any library in C++).
+
+## Scenes and what survives a load (D-171)
+
+* `scene.load(path)` replaces the scene **after the current frame**, the way `game.restart()` does today (the
+  player and the editor's Play mode already swap scenes safely there).
+* `scene.load_additive(path)` adds a scene's objects; `scene.unload(path)` removes them. Each object remembers the
+  scene it came from.
+* `scene.load_async(path)` reads and prepares on a background thread and returns a handle with `progress` and
+  `done`; `activate()` swaps it in at the next frame. For loading screens.
+* **Objects that survive:** `entity.keep_on_load = true` (Unity's `DontDestroyOnLoad`) moves the object and its
+  children into the next scene. `game.state` also survives.
+* `on_scene_loaded(path)` on every script, after the new scene's `on_start`.
+* In the editor, a load during Play loads into the Play session; Stop still restores the scene you were editing.
+* Paths are scene assets of the project (`Scenes/Level2.scene`); anything else is a script error with the file and
+  line.
+
+## Save data (D-172)
+
+* **`save.set(key, value)` / `save.get(key, default)` / `save.has` / `save.delete` / `save.flush()`**: a key-value
+  store of `Value`s (like Unity's `PlayerPrefs`), written atomically on `flush` and when the game quits.
+* **`save.write(name, text)` / `save.read(name)`**: whole save files (slots), any text, usually JSON.
+* Where: the player writes to the OS's per-user data folder (`%APPDATA%`, `~/Library/Application Support`,
+  `~/.local/share`) under the project's name. In the editor, Play mode uses `<project>/Library/SaveData`, so testing
+  never touches the shipped game's saves; **Run > Clear Save Data** empties it.
+* Lua gets `json.encode` / `json.decode`.
+
+## Input actions (D-173)
+
+* **Raw input** first: every key (F1 to F12, punctuation, numpad), the mouse (position in pixels and in the world,
+  buttons, wheel), gamepads (buttons by name, both sticks, triggers, several pads, rumble), cursor visible / locked.
+* **Actions:** Project Settings > Input names actions ("jump", "move") and binds them to keys, buttons and axes.
+  Scripts ask `input.action_down("jump")`, `input.action_pressed`, `input.action_axis("move")` (a vector for 2D).
+  Bindings are saved with the project; `input.rebind(action, binding)` changes one at runtime and keeps it in save
+  data, for a controls menu.
+* `input.axis("horizontal")` stays, as a built-in action.
+
+## The order (D-174)
+
+Foundations first, because later parts use them (callbacks before tweens, time before timers), then what a whole
+game needs (scenes, saving), then input and feel, then the bigger systems.
+
+## Steps
+
+Each step: the functions in `Api.h`, the generated bindings, the idiomatic layer in each language, a parity test
+in `tests/gameplay/`, SCRIPTING.md in three languages, a clean build, the full `ctest`, and a commit.
+
+**G1: Foundations**
+
+1. **Plan and decisions** (this document, D-169 to D-174).
+2. **Parity harness:** `tests/gameplay/run_parity.py` builds and runs the three variants of a project headless and
+   compares their reports. A manifest check fails when a function is missing from a language's wrapper.
+3. **Time and the game:** `time.delta`, `time.unscaled_delta`, `time.scale` (0 pauses, 0.3 is slow motion; physics,
+   particles, animation and timers follow it), `time.frame`, `game.pause()` / `resume()` / `paused`, `game.quit()`.
+4. **Callbacks, timers and events:** the token protocol (D-170), `timer.after(s, fn)`, `timer.every(s, fn)`,
+   cancel; `events.emit(name, value)` / `events.on(name, fn)` / `off`, across languages.
+5. **Waiting:** Lua `run(fn)` with `wait(s)`, `wait_until(fn)`, `wait_frames(n)`; C# `async` methods with
+   `await Wait.Seconds(s)` on the game loop (deterministic, main thread, cancelled with the script); C++ timers and
+   callbacks (C++20 coroutines are listed for later).
+
+**G2: A whole game**
+
+6. **Scenes:** `scene.load`, `load_additive`, `unload`, `load_async` with progress, `keep_on_load`,
+   `on_scene_loaded`, `scene.current`. In the player and in the editor's Play mode.
+7. **Prefabs and objects:** `scene.instantiate(prefabPath, position?, rotation?, parent?)`, `entity:destroy(delay)`,
+   `entity:set_parent`, find by component; a small pool helper in each language.
+8. **Save data:** D-172, `json` for Lua, Run > Clear Save Data.
+
+**G3: Input**
+
+9. **Raw input:** all keys, mouse, wheel, gamepads, rumble, cursor.
+10. **Actions and rebinding:** Project Settings > Input (STYLE.md), D-173, a controls-menu example in the parity test.
+
+**G4: Feel**
+
+11. **Camera:** `camera.screen_to_world`, `world_to_screen`, the active camera, zoom, `camera.shake(strength,
+    seconds)`, `screen.fade(color, seconds)` for scene transitions.
+12. **Tweens:** `tween.to(target, field, value, seconds, ease)` on positions and any component field, with easing
+    curves, delays, loops and a "when done" callback.
+13. **Audio:** a music track that plays on across scene loads, crossfades, volume groups (master, music, effects,
+    voice) for a settings menu, and the Audio Source's settings from code.
+14. **Debug drawing:** lines, boxes, circles and text in the game and Scene views, for one frame or a few seconds;
+    left out of release builds.
+
+**G5: Systems**
+
+15. **2D physics, complete:** forces, torque, angular velocity, joints (hinge, spring, distance, rope; components in
+    the Inspector too), shape casts, contact points and normals in collision callbacks, physics materials.
+16. **Tilemaps:** get and set a tile, world and cell coordinates, flood fill, for destructible and generated levels.
+17. **Pathfinding 2D:** A* on a grid or a tilemap's solid tiles, with a path-following helper.
+18. **Sprite animation:** animation clips (an asset) and an Animator 2D state machine (idle, run, jump) with
+    parameters set from scripts and events on frames. Its editor is a panel of its own (STYLE.md).
+19. **Game settings and localization:** resolution, fullscreen, vsync and frame-rate cap from scripts; string
+    tables by language (`text.get("menu.start")`), used by UI Text too.
+
+## Done when
+
+A small three-level game, **written three times (Lua, C#, C++)**, plays the same in each:
+
+* a main menu scene that loads level 1 behind a fade, with Continue when there's a save;
+* a pause menu (`time.scale = 0`), with volume sliders and a controls menu that rebinds "jump";
+* the player moves with keyboard or gamepad and aims with the mouse; a door loads the next level asynchronously,
+  the music carries on, and the score survives (`keep_on_load`, `game.state`);
+* timers, events and tweens drive pickups and the HUD; the camera shakes on a hit.
+
+In CI, the three variants' headless playtests give identical reports, and an editor check plays it through.
+
+## Not in M3-G
+
+* **3D gameplay** (Jolt physics, character controller, navmesh, skinned animation): M4, which then extends this
+  API to 3D.
+* **Networking and multiplayer**, and **editor scripting** (custom Inspectors and tools): later milestones of their
+  own.
+* **Visual scripting**: Ayana Flow (M3-B3), whose nodes come from this same manifest, so everything here becomes a
+  Flow node too.
