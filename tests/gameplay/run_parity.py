@@ -21,6 +21,7 @@ same input. The runs must have no errors, the same "parity: ..." lines in the sa
 (numbers to 1e-4), and end the same way (exit, frames, restarts). With --languages, a step can run the languages it has so far; CI runs all three.
 """
 
+import contextlib
 import hashlib
 import json
 import math
@@ -43,6 +44,16 @@ find_package(AyanaModule REQUIRED)
 ayana_add_module(Game)
 """
 
+
+
+@contextlib.contextmanager
+def scratch_dir(prefix):
+    """TemporaryDirectory(ignore_cleanup_errors=True) for Python 3.9, the minimum the build asks for."""
+    path = tempfile.mkdtemp(prefix=prefix)
+    try:
+        yield path
+    finally:
+        shutil.rmtree(path, ignore_errors=True)
 
 def entry(language: str, name: str) -> str:
     """The Scripts entry a scene holds for this language's script (id: stable, from the name)."""
@@ -151,7 +162,7 @@ def main() -> int:
         languages = [l for l in languages if l in options["languages"]]
     name = os.path.basename(case)
     runs = {}
-    with tempfile.TemporaryDirectory(prefix=f"ayana-parity-{name}-", ignore_cleanup_errors=True) as tmp:
+    with scratch_dir(f"ayana-parity-{name}-") as tmp:
         for language in languages:
             project = os.path.join(tmp, language)
             make_project(case, language, project, script)
