@@ -23,7 +23,7 @@ On Linux and Windows use the `linux-debug` and `windows-debug` presets. A clean 
 | **Unit tests** | The engine's parts on their own: math, the entity store, reflection, scene files, prefabs, physics, particles, shadows, game UI, Lua, C# and C++ scripting | `scene`, `physics_scene`, `ui`, `script_list`, `csharp_scripts` |
 | **Damaged files** | A damaged or hand-edited scene, prefab, image, model, sound, font, project or layout file is refused with a message, or loads and runs. Thousands of corrupted versions, with a fixed seed so a failure can be repeated | `damaged_files`, `script_safety` |
 | **GPU tests** | The 2D renderer draws the same picture on Metal and on Vulkan | `render2d_gpu`, `render2d_gpu_vulkan` |
-| **Headless playtests** | A game plays the same way every time: a fixed step, scripted keys, and a JSON report of what happened | `playtest`, `playtest_csharp`, `playtest_cpp`, `platformer_cs` |
+| **Headless playtests** | A game plays the same way every time: a fixed step, scripted keys, and a JSON report of what happened | `playtest`, `playtest_csharp`, `playtest_cpp`, `platformer_cs`, `sample_MeadowDash` (one game in Lua, C# and C++, the same report from each) |
 | **Player and samples** | The player opens each sample and runs it with no errors | `smoke_player`, `emberwood` |
 | **Scripted editor checks** | More than 40 runs of the real editor, each one doing what a user does and checking the result. Any check that doesn't hold, and any error logged that the run didn't expect, fails it | below |
 
@@ -41,8 +41,8 @@ it observes, prints every failure and exits with an error code when something is
 * **AI agents (Ayana MCP):** an agent connecting over the real socket, the allow prompt, a Proposal's card, Accept as
   one undo step named after the agent, undo, Reject, and the run tools (`--debug-mcp`). `mcp_relay` drives the same
   through `ayana-mcp`, starting before the editor.
-* **Play mode:** Play and Stop, the platformer played through, the Console, scripts reloading while playing, script
-  cards.
+* **Play mode:** Play and Stop, the platformer played through, Meadow Dash from its menu (keys pressing game UI, a
+  level added with its HUD, pause), the Console, scripts reloading while playing, script cards.
 * **C# and C++:** building on open, hot reload while playing, the debugger, compile errors you can click.
 * **Layout:** Focus Mode and Fullscreen Panel restoring the layout, also when you quit in either; dragging
   splitters; panel sizes.

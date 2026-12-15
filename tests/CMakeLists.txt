@@ -332,6 +332,13 @@ if(TARGET ayana-player)
     endforeach()
     # Sample games written in every language (D-192) are played through the same way; case.json's "languages"
     # says which ones a sample has so far.
+    # Meadow Dash's Lua project, written by the export tool, played in the editor from its menu.
+    set(_meadow ${CMAKE_BINARY_DIR}/test-projects/MeadowDash-Lua)
+    add_test(NAME sample_export_meadow_dash
+        COMMAND Python3::Interpreter ${PROJECT_SOURCE_DIR}/tools/samples/export_sample.py
+                ${PROJECT_SOURCE_DIR}/samples/MeadowDash lua ${_meadow} --replace)
+    set_tests_properties(sample_export_meadow_dash PROPERTIES LABELS sample FIXTURES_SETUP meadow_dash_project)
+    ayana_editor_check(sample ${_meadow} FIXTURES meadow_dash_project ARGS --size 1440x900)
     file(GLOB _sample_cases CONFIGURE_DEPENDS RELATIVE ${PROJECT_SOURCE_DIR}/samples ${PROJECT_SOURCE_DIR}/samples/*/case.json)
     foreach(_case ${_sample_cases})
         get_filename_component(_case ${_case} DIRECTORY)

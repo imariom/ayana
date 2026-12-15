@@ -3900,6 +3900,13 @@ D-170's token protocol, as built:
 * **The playtest is injected input**, not an autopilot: held keys, mouse clicks and a mouse position, timed to the
   levels. Its report lines start with `game: ` (`case.json` "prefix"), since they are the game's own prints.
   `case.json` "languages" lists the languages written so far, while the game is built a language at a time.
+* **Opening it:** `tools/samples/export_sample.py SAMPLE LANGUAGE DIR` writes a project for one language with the
+  harness's own `make_project`, so what you open is what the tests play. The editor check `--debug-sample` plays
+  the Lua export from its menu.
+* **Checks send keys at the start of a frame.** A check runs after the frame's update, and the next `beginFrame`
+  cleared a key's one-frame edge before the game read it. Held keys still worked (scripts' actions compare down
+  states), but game UI reads the edge, so Enter never pressed a button. The checks' key events now wait in a queue
+  that the editor handles right after `beginFrame`.
 
 ## D-193 Scripts read game.state live: `game` is a mutable global for the Luau compiler (2026-12-15)
 

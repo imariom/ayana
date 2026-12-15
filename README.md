@@ -116,6 +116,13 @@ A small top-down action RPG in C#, with generated pixel art: the editor opens it
 Project Hub's **Top-Down RPG** template. `ayana-player --project samples/emberwood` plays it. See
 [docs/samples/emberwood.md](docs/samples/emberwood.md).
 
+## Meadow Dash: one game in Lua, C# and C++
+
+A three-level platformer with a menu, settings, a pause menu, save data and two languages, written three times. The
+versions play the same, and CI checks that they do. `python tools/samples/export_sample.py samples/MeadowDash lua
+MeadowDash-Lua` makes a project to open or play (also `csharp` or `cpp`). See
+[docs/samples/meadow-dash.md](docs/samples/meadow-dash.md).
+
 ## Editor basics
 
 * **Project Hub:** where the editor starts. Recent projects (search, sort, ⋮ for Show in Finder / Remove), **New
@@ -235,6 +242,7 @@ shaders/          Slang shaders, compiled at build time
 samples/Sandbox   the sample project (scenes, scripts, art, sounds, models)
 samples/emberwood the default sample: a top-down action RPG in C#
 samples/PlatformerCS  the platformer with its gameplay in C#
+samples/MeadowDash    a three-level platformer written in Lua, C# and C++ (export one with tools/samples/)
 tools/            generators for the sample art, sounds and models
 tests/            doctest unit tests, GPU and smoke tests, scripted editor checks, perf budgets
 docs/             ARCHITECTURE, DECISIONS, ROADMAP, SCRIPTING, STYLE (code), milestones/, design/
