@@ -31,6 +31,7 @@
 
 #include "assist/AgentHost.h"
 #include "assist/AssistSession.h"
+#include "assist/Keys.h"
 #include "assist/McpServer.h"
 
 #include <ayana/scene/PhysicsSystem2D.h>
@@ -382,9 +383,18 @@ private:
     // What the AI tools read (shared by Assist and agents): the scene, selection, project and last script reload.
     assist::ToolContext toolContext();
     // Ayana Assist (Assist.cpp, M3-B1, D-195): one conversation per open project, with the mock provider for now.
-    void startAssist();  // after a project opens
-    void updateAssist(); // every frame: the provider's events, then the panel gets the session
+    void startAssist();   // after a project opens
+    void updateAssist();  // every frame: the provider's events, then the panel gets the session
+    void rebuildAssist(); // a new session for the provider in Preferences > AI (or the reason there's none)
+    std::string assistKeyStatus();      // Preferences > AI: where the key comes from (never the key)
+    void drawAssistKeyField(ImVec2 at); // Preferences > AI: paste, Save, Remove
+    void drawAssistConsent();           // Project Settings > AI: "Let Assist send this project's data to ..."
     std::unique_ptr<assist::AssistSession> m_assist;
+    bool m_assistDirty = false; // the provider, model, key or consent changed: rebuild before the next update
+    std::string m_assistKeyMessage;
+    assist::ApiKey::Source m_assistKeySource = assist::ApiKey::Source::None;
+    bool m_assistKeyKnown = false;
+    char m_assistKeyInput[512] = {};
     void loadSettings();
     void saveSettings() const;
     // Preferences (Preferences.cpp, mockup 08, D-040).

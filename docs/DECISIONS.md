@@ -3956,8 +3956,13 @@ Settles D-046's first open question: the owner chose both, with OpenAI as the de
   nlohmann/json (D-166). Both stream every reply, turn B0's tools into the vendor's tool format, and check each tool
   call's input against its schema before it runs.
 * **OpenAI:** the Responses API (`POST /v1/responses`) with function tools in strict mode; B0's schemas are converted
-  (every property required, optional ones nullable, `additionalProperties: false`). The default model and its
-  reasoning effort are chosen from OpenAI's model list when its step starts, and recorded here then.
+  (every property required, optional ones nullable, `additionalProperties: false`). **`gpt-6.2-sol` by default**
+  (step 6, from OpenAI's model list in December 2026: "our go-to model for everyday work, from coding to powering
+  agents at scale"), with `gpt-6.3-astra`, OpenAI's flagship at about four times the price, in Preferences.
+  Reasoning effort `medium` by default, `high` as the other choice. Requests are stateless (`store: false`), and each
+  round's output items (encrypted reasoning included) go back as they came. `propose` goes without strict mode: its
+  `fields` take any component's values, which strict schemas can't express, and `parseProposal` checks it as before.
+  The nulls strict mode adds for optional properties are taken out before a tool runs.
 * **Anthropic:** the Messages API, `anthropic-version: 2026-10-21`. **`claude-opus-5-5` by default**, `claude-sonnet-5-5` and `claude-haiku-5-5` in Preferences. Adaptive thinking;
   effort set explicitly (`medium` by default, `high` as the other choice).
 * Always streamed; B0's tools sent in their fixed order with `strict: true`; tool choice `auto` (Opus 5.5 rejects

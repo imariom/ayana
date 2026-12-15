@@ -207,6 +207,7 @@ if(TARGET ayana-editor)
     editor/test_assist_session.cpp
         editor/test_sse.cpp
         editor/test_keys.cpp
+        editor/test_openai.cpp
         editor/test_recovery.cpp
         editor/test_ui_designer_view.cpp
         editor/test_collider_edit.cpp
@@ -219,6 +220,7 @@ if(TARGET ayana-editor)
         ${PROJECT_SOURCE_DIR}/editor/app/EditorCommands.cpp
         ${PROJECT_SOURCE_DIR}/editor/panels/ColliderEdit.cpp)
     target_include_directories(ayana_editor_tests PRIVATE ${PROJECT_SOURCE_DIR}/editor/app)
+    target_compile_definitions(ayana_editor_tests PRIVATE AYANA_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/assist/fixtures")
     target_link_libraries(ayana_editor_tests PRIVATE ayana::scene ayana::scripting ayana::assets ayana_assist ayana_imgui doctest::doctest)
     ayana_set_warnings(ayana_editor_tests)
     add_test(NAME editor_commands COMMAND ayana_editor_tests)
@@ -227,7 +229,7 @@ if(TARGET ayana-editor)
     # streaming, headers, error statuses, cancel, time-outs. No test reaches the internet.
     add_executable(ayana_http_tests main.cpp assist/test_http.cpp)
     target_compile_definitions(ayana_http_tests PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)
-    target_link_libraries(ayana_http_tests PRIVATE ayana_http nlohmann::json doctest::doctest)
+    target_link_libraries(ayana_http_tests PRIVATE ayana_assist ayana_http nlohmann::json doctest::doctest)
     ayana_set_warnings(ayana_http_tests)
     add_test(NAME assist_http
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/assist/test_http.py $<TARGET_FILE:ayana_http_tests>)

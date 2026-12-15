@@ -35,6 +35,12 @@ public:
         m_session = session;
         m_canApply = canApply;
     }
+    // Why there's no session although a project is open (a key or consent missing), with a button that fixes it.
+    void setBlocked(std::string message, std::string button, std::function<void()> fix) {
+        m_blocked = std::move(message);
+        m_blockedButton = std::move(button);
+        m_blockedFix = std::move(fix);
+    }
     // What the composer and the buttons do (also used by --debug-assist).
     bool submit(std::string_view prompt);
     void clear();
@@ -85,6 +91,8 @@ private:
     void drawComposer();
 
     assist::AssistSession* m_session = nullptr;
+    std::string m_blocked, m_blockedButton;
+    std::function<void()> m_blockedFix;
     bool m_canApply = true;
     std::vector<AgentCard> m_agentWaiting;
     std::vector<AgentDecided> m_agentDecided; // oldest first

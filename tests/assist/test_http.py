@@ -14,6 +14,8 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
+
 # Split on purpose: a field across two chunks, a CR LF across two chunks.
 SSE_CHUNKS = [
     ": ping\n\n",
@@ -88,6 +90,23 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.flush()
             self.connection.shutdown(socket.SHUT_RDWR)
             self.close_connection = True
+        elif self.path == "/v1/responses":
+            # Like OpenAI's Responses API: the key, then a recorded stream in small chunks.
+            body = json.loads(self.body() or "{}")
+            if self.headers.get("Authorization") != "Bearer test-key":
+                self.reply(401, json.dumps({"error": {"message": "Incorrect API key provided", "type": "invalid_request_error",
+                                                      "param": None, "code": "invalid_api_key"}}),
+                           [("Content-Type", "application/json")])
+                return
+            if body.get("stream") is not True or body.get("store") is not False:
+                self.reply(400, json.dumps({"error": {"message": "expected stream and store false"}}))
+                return
+            self.start_chunked("text/event-stream")
+            with open(os.path.join(FIXTURES, "openai", "tool_call.sse"), encoding="utf-8") as f:
+                stream = f.read()
+            for i in range(0, len(stream), 97):
+                self.chunk(stream[i:i + 97])
+            self.wfile.write(b"0\r\n\r\n")
         else:
             self.reply(404, "not found")
 

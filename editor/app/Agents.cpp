@@ -286,6 +286,7 @@ void EditorApp::drawAgentSettings() {
             log::info("Ayana MCP: {} will be asked again", forget);
         }
     }
+    drawAssistConsent();
 }
 
 // --- Run tools (step 7, D-168): play, stop, screenshot, playtest -----------------------------------------------------

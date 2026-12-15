@@ -36,6 +36,10 @@ struct Turn {
     enum class Role { User, Assistant, ToolResults };
     Role role = Role::User;
     std::vector<Block> blocks;
+    // Assistant: the provider's own record of this reply (OpenAI's output items, with their encrypted reasoning),
+    // sent back as it came when the same provider continues the conversation. Null for other providers.
+    Json raw;
+    std::string rawFrom; // the provider's name(), for raw
 };
 
 struct ProviderRequest {
@@ -52,6 +56,7 @@ struct ProviderEvent {
     std::string text; // Text: the next piece of the reply; Error: what went wrong, for the user
     Block call;       // ToolCall: a whole call (Kind::ToolCall), its input parsed
     Stop stop = Stop::EndTurn;
+    Json raw;         // Done: the provider's own record of the reply (Turn::raw), if it keeps one
 };
 
 class IAIProvider {

@@ -184,7 +184,15 @@ void AssistPanel::drawEmpty() {
     ImGui::Dummy({0.0f, 6.0f});
     wrapped("Ask for help building your game.", fonts().semibold, m.fontUi + 0.5f, c.textPrimary.u32());
     if (!m_session) {
-        wrapped("Open a project to use Assist.", fonts().regular, m.fontUi, c.textMuted.u32());
+        if (m_blocked.empty()) {
+            wrapped("Open a project to use Assist.", fonts().regular, m.fontUi, c.textMuted.u32());
+            return;
+        }
+        wrapped(m_blocked, fonts().regular, m.fontUi, c.textSecondary.u32());
+        ImGui::Dummy({0.0f, 4.0f});
+        const float w = ui::textSize(fonts().semibold, m.fontUi, m_blockedButton).x + 32.0f;
+        if (m_blockedFix && ui::secondaryButton("##fix", nullptr, m_blockedButton, {w, m.inputHeight + 2.0f}))
+            m_blockedFix();
         return;
     }
     wrapped("Assist reads your scene and proposes changes as cards you accept or reject. Each accepted change is one "
@@ -359,7 +367,7 @@ void AssistPanel::drawComposer() {
         m_input[0] = '\0';
     }
     ImGui::EndDisabled();
-    std::string footer = "Open a project to use Assist.";
+    std::string footer = m_blocked.empty() ? "Open a project to use Assist." : "Nothing is sent until Assist is set up.";
     if (m_session) {
         const assist::IAIProvider& p = m_session->provider();
         footer = p.sendsProjectData() ? std::format("Sends this project's data to {}.", p.name())

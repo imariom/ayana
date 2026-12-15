@@ -5,6 +5,7 @@
 #include "Fonts.h"
 #include "Icons.h"
 #include "Widgets.h"
+#include "assist/OpenAI.h"
 
 #include <ayana/core/FuzzyMatch.h>
 #include <ayana/core/Log.h>
@@ -89,6 +90,9 @@ bool Preferences::set(const std::string& line) {
         else if (k == "gpu_validation") gpuValidation = flag(v);
         else if (k == "throttle_unfocused") throttleUnfocused = flag(v);
         else if (k == "status_stats") statusStats = flag(v);
+        else if (k == "ai_provider") aiProvider = v == "openai" ? v : "mock";
+        else if (k == "openai_model") openaiModel = v;
+        else if (k == "openai_effort") openaiEffort = v == "high" ? v : "medium";
         else if (k == "layout") layout = v;
         else return false;
     }
@@ -129,6 +133,9 @@ bool Preferences::save(const std::filesystem::path& file) const {
       << "gpu_validation=" << gpuValidation << '\n'
       << "throttle_unfocused=" << throttleUnfocused << '\n'
       << "status_stats=" << statusStats << '\n'
+      << "ai_provider=" << aiProvider << '\n'
+      << "openai_model=" << openaiModel << '\n'
+      << "openai_effort=" << openaiEffort << '\n'
       << "layout=" << layout << '\n';
     return static_cast<bool>(f);
 }
@@ -143,7 +150,7 @@ namespace {
 
 constexpr const char* kPages[] = {"General",           "Appearance",     "Scene View",      "Keyboard Shortcuts",
                                   "Scripting (Lua)",   "External Tools", "Source Control",  "Platforms & SDKs",
-                                  "Performance",       "Accessibility"};
+                                  "Performance",       "Accessibility",  "AI"};
 constexpr int kPageCount = static_cast<int>(std::size(kPages));
 constexpr const char* kPageBlurbs[] = {
     "Startup and saving.",
@@ -156,6 +163,7 @@ constexpr const char* kPageBlurbs[] = {
     "Graphics backend and debugging. Applies at next launch.",
     "Keep the editor light while you work elsewhere.",
     "Make the editor easier to see and calmer to use.",
+    "What Assist talks to. Keys are kept in the system's secure store, never in a settings file.",
 };
 
 ThemeMode resolveTheme(Preferences::ThemeChoice t, bool systemDark) {
@@ -241,7 +249,8 @@ void EditorApp::drawPreferences() {
                      ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(2);
-    ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow()); // above the docked editor
+    // Above the docked editor, but not above its own combos' popups (they'd open behind the page).
+    if (!ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 o = vp->Pos;
     const float W = vp->Size.x, H = vp->Size.y;
@@ -680,6 +689,61 @@ void EditorApp::drawPreferences() {
     uiScaleRow(9);
     toggleRow(9, "Reduce motion", "Stops the text cursor blinking and other movement", &m_prefs.reduceMotion,
               "animation blink", [this] { applyPreferences(); });
+
+    // AI (M3-B1): Assist's provider, and the key it uses (kept in the OS's store, D-197).
+    {
+        const std::vector<std::string> providers{"Mock (examples, no AI service)", "OpenAI"};
+        const int cur = m_prefs.aiProvider == "openai" ? 1 : 0;
+        rows.push_back({10, "Assist provider",
+                        cur == 0 ? "The mock answers a few example requests and sends nothing"
+                                 : "Assist sends your requests and what it reads from the project to OpenAI, with your key",
+                        [] { return 260.0f; },
+                        [this, providers, cur](ImVec2 at) {
+                            ImGui::SetCursorScreenPos(at);
+                            ImGui::SetNextItemWidth(260.0f);
+                            if (ImGui::BeginCombo("##aiProvider", providers[static_cast<usize>(cur)].c_str())) {
+                                for (int i = 0; i < 2; ++i)
+                                    if (ImGui::Selectable(providers[static_cast<usize>(i)].c_str(), i == cur)) {
+                                        m_prefs.aiProvider = i == 1 ? "openai" : "mock";
+                                        saveSettings();
+                                        m_assistDirty = true;
+                                    }
+                                ImGui::EndCombo();
+                            }
+                        },
+                        {}, "ai assist provider openai mock model"});
+        if (cur == 1) {
+            const auto& models = assist::openAIModels();
+            const assist::OpenAIModel* model = assist::findOpenAIModel(m_prefs.openaiModel);
+            if (!model) model = &models.front();
+            std::vector<std::string> names;
+            int current = 0;
+            for (usize i = 0; i < models.size(); ++i) {
+                names.push_back(models[i].name);
+                if (&models[i] == model) current = static_cast<int>(i);
+            }
+            rows.push_back({10, "Model", model->note, comboWidth,
+                            combo("##openaiModel", names[static_cast<usize>(current)], names, current,
+                                  [this](int i) {
+                                      m_prefs.openaiModel = assist::openAIModels()[static_cast<usize>(i)].id;
+                                      saveSettings();
+                                      m_assistDirty = true;
+                                  }),
+                            {}, "openai gpt model"});
+            const std::vector<std::string> efforts{"Medium", "High"};
+            const int effort = m_prefs.openaiEffort == "high" ? 1 : 0;
+            rows.push_back({10, "Reasoning effort", "High thinks longer and costs more", comboWidth,
+                            combo("##openaiEffort", efforts[static_cast<usize>(effort)], efforts, effort,
+                                  [this](int i) {
+                                      m_prefs.openaiEffort = i == 1 ? "high" : "medium";
+                                      saveSettings();
+                                      m_assistDirty = true;
+                                  }),
+                            {}, "openai reasoning effort thinking"});
+            rows.push_back({10, "OpenAI API key", assistKeyStatus(), [] { return 400.0f; },
+                            [this](ImVec2 at) { drawAssistKeyField(at); }, {}, "openai api key secret keychain"});
+        }
+    }
 
     // --- Content ---
     const float contentX = o.x + sideW;
