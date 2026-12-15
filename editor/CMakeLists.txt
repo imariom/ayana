@@ -19,6 +19,27 @@ if(WIN32)
 endif()
 ayana_set_warnings(ayana_net)
 
+# --- HTTPS for Assist's cloud providers (M3-B1, D-197): the OS's client, and server-sent events ------------
+# Editor-only (D-043). NSURLSession on macOS, WinHTTP on Windows, the system libcurl on Linux (curl license, linked
+# from the system like ALSA and X11; not in cmake/Dependencies.cmake).
+add_library(ayana_http STATIC assist/Http.cpp assist/Sse.cpp)
+target_include_directories(ayana_http PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+if(APPLE)
+    target_sources(ayana_http PRIVATE assist/HttpApple.mm)
+    set_source_files_properties(assist/HttpApple.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_link_libraries(ayana_http PRIVATE "-framework Foundation")
+elseif(WIN32)
+    target_sources(ayana_http PRIVATE assist/HttpWin.cpp)
+    target_link_libraries(ayana_http PRIVATE winhttp)
+else()
+    find_package(CURL REQUIRED)
+    target_sources(ayana_http PRIVATE assist/HttpCurl.cpp)
+    target_link_libraries(ayana_http PRIVATE CURL::libcurl)
+endif()
+find_package(Threads REQUIRED)
+target_link_libraries(ayana_http PUBLIC Threads::Threads)
+ayana_set_warnings(ayana_http)
+
 # --- AI assist core (M3-B0, D-163): Proposals and tools, without ImGui -------------
 # Editor-only (D-043): linked by ayana-editor and the unit tests, never by ayana-player or the engine libraries.
 add_library(ayana_assist STATIC
@@ -31,7 +52,7 @@ add_library(ayana_assist STATIC
     assist/AssistSession.cpp
     assist/MockProvider.cpp)
 target_include_directories(ayana_assist PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(ayana_assist PUBLIC ayana::scene ayana_net nlohmann::json)
+target_link_libraries(ayana_assist PUBLIC ayana::scene ayana_net ayana_http nlohmann::json)
 ayana_set_warnings(ayana_assist)
 
 # --- ayana-mcp (M3-B0, D-164): the stdio relay AI agents start; it talks to the running editor --------------
