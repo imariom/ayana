@@ -7,8 +7,11 @@ A case is a folder:
 
     case.json         seconds, seed, hold, click, mouse, wheel, watch (ayana-player --headless options), "script": the
                       behaviour's name ("Driver"), and optionally "expect": report fields every run must have
-                      ({"exit": "quit", "frames": 40})
-    project/          the project; its scenes may hold "{{script Name}}" lines, replaced by each language's entry
+                      ({"exit": "quit", "frames": 40}), "prefix": the log lines compared (default "parity: "), and
+                      "languages": the ones this case has so far (a sample game written a language at a time)
+    project/          the project; its scenes and prefabs may hold "{{script Name}}" lines, replaced by each
+                      language's entry, and "{{method snake_name}}", replaced by the method's name as that language
+                      writes it (snake_name, SnakeName, snakeName: a UI button's On Click, D-192)
     lua/Name.lua      the same logic three times
     csharp/Name.cs
     cpp/Name.cpp      (and any .h they share)
@@ -22,6 +25,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -50,8 +54,17 @@ def entry(language: str, name: str) -> str:
             f"        className {class_name}\n        enabled true\n        properties []\n      }}")
 
 
+def method_name(language: str, snake: str) -> str:
+    """A method's name as each language writes it: Lua new_game, C# NewGame, C++ newGame."""
+    if language == "lua":
+        return snake
+    words = snake.split("_")
+    pascal = "".join(w[:1].upper() + w[1:] for w in words)
+    return pascal if language == "csharp" else pascal[:1].lower() + pascal[1:]
+
+
 def make_project(case: str, language: str, dest: str, script: str) -> None:
-    shutil.copytree(os.path.join(case, "project"), dest)
+    shutil.copytree(os.path.join(case, "project"), dest, ignore=shutil.ignore_patterns("Library"))
     for root, _, files in os.walk(os.path.join(dest, "Assets")):
         for f in files:
             if not f.endswith((".scene", ".prefab")):
@@ -59,8 +72,9 @@ def make_project(case: str, language: str, dest: str, script: str) -> None:
             p = os.path.join(root, f)
             with open(p, encoding="utf-8") as fh:
                 text = fh.read()
-            if "{{script " not in text:
+            if "{{script " not in text and "{{method " not in text:
                 continue
+            text = re.sub(r"\{\{method (\w+)\}\}", lambda m: method_name(language, m.group(1)), text)
             out = []
             for line in text.splitlines():
                 s = line.strip()
@@ -106,8 +120,11 @@ def play(player: str, project: str, options: dict, language: str) -> dict:
     return report
 
 
+PREFIX = "parity: "
+
+
 def parity_lines(report: dict) -> list:
-    return [e["message"] for e in report.get("log", []) if e.get("message", "").startswith("parity: ")]
+    return [e["message"] for e in report.get("log", []) if e.get("message", "").startswith(PREFIX)]
 
 
 def close(a, b) -> bool:
@@ -128,6 +145,10 @@ def main() -> int:
     with open(os.path.join(case, "case.json"), encoding="utf-8") as fh:
         options = json.load(fh)
     script = options["script"]
+    global PREFIX
+    PREFIX = options.get("prefix", PREFIX)
+    if "languages" in options:  # a case written a language at a time runs the ones it has
+        languages = [l for l in languages if l in options["languages"]]
     name = os.path.basename(case)
     runs = {}
     with tempfile.TemporaryDirectory(prefix=f"ayana-parity-{name}-", ignore_cleanup_errors=True) as tmp:
@@ -151,7 +172,7 @@ def main() -> int:
                     print("    !", e.get("message"))
             print(r["stderr"][-2000:])
         if not lines:
-            failed.append(f"{language} printed no 'parity: ' lines (did its script run?)")
+            failed.append(f"{language} printed no '{PREFIX}' lines (did its script run?)")
         for expr, value in r.get("watch", {}).items():  # {"error": ...}: a typo, or "=" missing before Lua
             if isinstance(value, dict) and "error" in value:
                 failed.append(f"{language}: --watch {expr}: {value['error']}")

@@ -1,0 +1,429 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_meadow_dash.py: change it there.
+ayana-scene 2
+name "Menu"
+
+entity 197c1a3d576b3ae9e8c52242ddef82f2 {
+  EntityInfo {
+    name "Main Menu"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Scripts {
+    entries [
+{{script Menu}}
+    ]
+  }
+}
+
+entity 2b8f2fd3bfd715d48555797dc217dcd2 {
+  EntityInfo {
+    name "Menu Camera"
+    tag "MainCamera"
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  CameraComponent {
+    enabled true
+    mode Orthographic2D
+    viewHeight 11
+    pixelsPerUnit 16
+    pixelPerfect true
+    ambientColor (1 1 1)
+  }
+}
+
+entity a63e7399117c149dce77305cf8ce282d {
+  parent 2b8f2fd3bfd715d48555797dc217dcd2
+  EntityInfo {
+    name "Sky"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (2 2 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @9fc544b5211a45dd9606b58f76e3e66f "Textures/sky.png"
+    columns 1
+    rows 1
+    firstFrame 0
+    frameCount 1
+    fps 0
+    color (1 1 1 1)
+    order -100
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+}
+
+entity 5980b3b1f80ebaf3fce7d17c5de05ca3 {
+  EntityInfo {
+    name "Menu UI"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiCanvas {
+    resolution (640 360)
+    order 10
+    firstSelected cad123492d0481a564be43e545f2524b
+  }
+}
+
+entity 98f874d5d421334aa95ed9a6e4cfa03a {
+  parent 5980b3b1f80ebaf3fce7d17c5de05ca3
+  EntityInfo {
+    name "Title"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0.5 0)
+    anchorMax (0.5 0)
+    pivot (0.5 0.5)
+    position (0 70)
+    size (600 60)
+  }
+  UiText {
+    text "Meadow Dash"
+    key "menu.title"
+    size 44
+    color (0.98 0.97 0.92 1)
+    align Center
+    verticalAlign Middle
+    wrap false
+    shadowColor (0.05 0.08 0.12 0.8)
+    shadowOffset (1 1)
+  }
+}
+
+entity 8e45eeb293778cbd93b874af40d76abd {
+  parent 5980b3b1f80ebaf3fce7d17c5de05ca3
+  EntityInfo {
+    name "Continue"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0.5 0.5)
+    anchorMax (0.5 0.5)
+    pivot (0.5 0.5)
+    position (0 -40)
+    size (200 32)
+  }
+  UiImage {
+    color (0.27 0.52 0.35 1)
+  }
+  UiButton {
+    normalColor (1 1 1 1)
+    hoverColor (1 1 0.85 1)
+    pressedColor (0.75 0.75 0.7 1)
+    focusedColor (1 0.92 0.6 1)
+    hoverScale 1.04
+    focusedScale 1.04
+    onClick { target 197c1a3d576b3ae9e8c52242ddef82f2 method "{{method continue_game}}" }
+  }
+}
+
+entity f053895ee19a742b59deef1740647086 {
+  parent 8e45eeb293778cbd93b874af40d76abd
+  EntityInfo {
+    name "Continue Label"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (0 0)
+  }
+  UiText {
+    text "Continue"
+    key "menu.continue"
+    size 16
+    color (0.98 0.97 0.92 1)
+    align Center
+    verticalAlign Middle
+    wrap false
+    shadowColor (0.05 0.08 0.12 0.8)
+    shadowOffset (1 1)
+  }
+}
+
+entity cad123492d0481a564be43e545f2524b {
+  parent 5980b3b1f80ebaf3fce7d17c5de05ca3
+  EntityInfo {
+    name "New Game"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0.5 0.5)
+    anchorMax (0.5 0.5)
+    pivot (0.5 0.5)
+    position (0 2)
+    size (200 32)
+  }
+  UiImage {
+    color (0.27 0.52 0.35 1)
+  }
+  UiButton {
+    normalColor (1 1 1 1)
+    hoverColor (1 1 0.85 1)
+    pressedColor (0.75 0.75 0.7 1)
+    focusedColor (1 0.92 0.6 1)
+    hoverScale 1.04
+    focusedScale 1.04
+    onClick { target 197c1a3d576b3ae9e8c52242ddef82f2 method "{{method new_game}}" }
+  }
+}
+
+entity 6b080a905ca805960bbe2ab42b646ffe {
+  parent cad123492d0481a564be43e545f2524b
+  EntityInfo {
+    name "New Game Label"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (0 0)
+  }
+  UiText {
+    text "New Game"
+    key "menu.new_game"
+    size 16
+    color (0.98 0.97 0.92 1)
+    align Center
+    verticalAlign Middle
+    wrap false
+    shadowColor (0.05 0.08 0.12 0.8)
+    shadowOffset (1 1)
+  }
+}
+
+entity 8da40abc02921575003fb9de599b892a {
+  parent 5980b3b1f80ebaf3fce7d17c5de05ca3
+  EntityInfo {
+    name "Settings"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0.5 0.5)
+    anchorMax (0.5 0.5)
+    pivot (0.5 0.5)
+    position (0 44)
+    size (200 32)
+  }
+  UiImage {
+    color (0.27 0.52 0.35 1)
+  }
+  UiButton {
+    normalColor (1 1 1 1)
+    hoverColor (1 1 0.85 1)
+    pressedColor (0.75 0.75 0.7 1)
+    focusedColor (1 0.92 0.6 1)
+    hoverScale 1.04
+    focusedScale 1.04
+    onClick { target 197c1a3d576b3ae9e8c52242ddef82f2 method "{{method open_settings}}" }
+  }
+}
+
+entity ccb3b2ed9c691f84e61107d0d0816ec8 {
+  parent 8da40abc02921575003fb9de599b892a
+  EntityInfo {
+    name "Settings Label"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (0 0)
+  }
+  UiText {
+    text "Settings"
+    key "menu.settings"
+    size 16
+    color (0.98 0.97 0.92 1)
+    align Center
+    verticalAlign Middle
+    wrap false
+    shadowColor (0.05 0.08 0.12 0.8)
+    shadowOffset (1 1)
+  }
+}
+
+entity 8ef20c3a283f8ab043e4eff6b91a95f3 {
+  parent 5980b3b1f80ebaf3fce7d17c5de05ca3
+  EntityInfo {
+    name "Quit"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0.5 0.5)
+    anchorMax (0.5 0.5)
+    pivot (0.5 0.5)
+    position (0 86)
+    size (200 32)
+  }
+  UiImage {
+    color (0.27 0.52 0.35 1)
+  }
+  UiButton {
+    normalColor (1 1 1 1)
+    hoverColor (1 1 0.85 1)
+    pressedColor (0.75 0.75 0.7 1)
+    focusedColor (1 0.92 0.6 1)
+    hoverScale 1.04
+    focusedScale 1.04
+    onClick { target 197c1a3d576b3ae9e8c52242ddef82f2 method "{{method quit}}" }
+  }
+}
+
+entity 97fe89f98954510fdf07da0a2f07ced5 {
+  parent 8ef20c3a283f8ab043e4eff6b91a95f3
+  EntityInfo {
+    name "Quit Label"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (0 0)
+  }
+  UiText {
+    text "Quit"
+    key "menu.quit"
+    size 16
+    color (0.98 0.97 0.92 1)
+    align Center
+    verticalAlign Middle
+    wrap false
+    shadowColor (0.05 0.08 0.12 0.8)
+    shadowOffset (1 1)
+  }
+}
+
+entity 8849886f109d7df751bfaa80986ef173 {
+  parent 5980b3b1f80ebaf3fce7d17c5de05ca3
+  EntityInfo {
+    name "Hint"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0.5 1)
+    anchorMax (0.5 1)
+    pivot (0.5 0.5)
+    position (0 -24)
+    size (600 24)
+  }
+  UiText {
+    text "A/D to run, Space to jump, click to throw a pebble"
+    key "menu.hint"
+    size 13
+    color (0.98 0.97 0.92 1)
+    align Center
+    verticalAlign Middle
+    wrap false
+    shadowColor (0.05 0.08 0.12 0.8)
+    shadowOffset (1 1)
+  }
+}

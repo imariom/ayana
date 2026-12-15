@@ -1,0 +1,788 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_meadow_dash.py: change it there.
+ayana-scene 2
+name "Settings"
+
+entity f419d02fd5935bb8bb1c0a015dc5b0ba {
+  EntityInfo {
+    name "Settings Menu"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Scripts {
+    entries [
+{{script Settings}}
+    ]
+  }
+}
+
+entity b940a894dbc645348805efe90f0f3064 {
+  EntityInfo {
+    name "Settings UI"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiCanvas {
+    resolution (640 360)
+    order 30
+    firstSelected 038a586783ec8f674c00e46c7b7e12db
+  }
+}
+
+entity 5858c7c018f3e4f1054d9047a7ee2b27 {
+  parent b940a894dbc645348805efe90f0f3064
+  EntityInfo {
+    name "Settings Shade"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (0 0)
+  }
+  UiImage {
+    color (0 0 0 0.35)
+  }
+}
+
+entity a02e8bde28163b5211b7a1a0bc390686 {
+  parent b940a894dbc645348805efe90f0f3064
+  EntityInfo {
+    name "Settings Panel"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0.5 0.5)
+    anchorMax (0.5 0.5)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (420 320)
+  }
+  UiImage {
+    color (0.1 0.13 0.2 0.92)
+  }
+}
+
+entity bcc96f2d79d14644ab95302dccde6937 {
+  parent a02e8bde28163b5211b7a1a0bc390686
+  EntityInfo {
+    name "Settings Title"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0.5 0)
+    anchorMax (0.5 0)
+    pivot (0.5 0.5)
+    position (0 24)
+    size (400 36)
+  }
+  UiText {
+    text "Settings"
+    key "settings.title"
+    size 26
+    color (0.98 0.97 0.92 1)
+    align Center
+    verticalAlign Middle
+    wrap false
+    shadowColor (0.05 0.08 0.12 0.8)
+    shadowOffset (1 1)
+  }
+}
+
+entity c3ef28254cd560ba2911212880f9ca9a {
+  parent a02e8bde28163b5211b7a1a0bc390686
+  EntityInfo {
+    name "Master Volume Text"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (0 0)
+    pivot (0 0.5)
+    position (24 66)
+    size (140 24)
+  }
+  UiText {
+    text "Volume"
+    key "settings.master"
+    size 16
+    color (0.98 0.97 0.92 1)
+    align Left
+    verticalAlign Middle
+    wrap false
+    shadowColor (0.05 0.08 0.12 0.8)
+    shadowOffset (1 1)
+  }
+}
+
+entity 038a586783ec8f674c00e46c7b7e12db {
+  parent a02e8bde28163b5211b7a1a0bc390686
+  EntityInfo {
+    name "Master Volume"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (1 0)
+    anchorMax (1 0)
+    pivot (1 0.5)
+    position (-24 66)
+    size (220 12)
+  }
+  UiImage {
+    color (0.16 0.2 0.28 1)
+  }
+  UiButton {
+  }
+  UiSlider {
+    value 1
+    fill cdb5f00762c1205857a31bfb6c80b2eb
+    handle c43ce1806a7e0ba7ef53ed2661ee4d3e
+    onValueChanged { target f419d02fd5935bb8bb1c0a015dc5b0ba method "{{method master_volume}}" }
+  }
+}
+
+entity cdb5f00762c1205857a31bfb6c80b2eb {
+  parent 038a586783ec8f674c00e46c7b7e12db
+  EntityInfo {
+    name "Master Volume Fill"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (0 0)
+  }
+  UiImage {
+    color (0.98 0.78 0.3 1)
+  }
+}
+
+entity c43ce1806a7e0ba7ef53ed2661ee4d3e {
+  parent 038a586783ec8f674c00e46c7b7e12db
+  EntityInfo {
+    name "Master Volume Handle"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0.5)
+    anchorMax (0 0.5)
+    pivot (0 0.5)
+    position (0 0)
+    size (10 22)
+  }
+  UiImage {
+    color (0.98 0.97 0.92 1)
+  }
+}
+
+entity fe1085d5aeec221dfacb8eaffed89289 {
+  parent a02e8bde28163b5211b7a1a0bc390686
+  EntityInfo {
+    name "Music Volume Text"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (0 0)
+    pivot (0 0.5)
+    position (24 100)
+    size (140 24)
+  }
+  UiText {
+    text "Music"
+    key "settings.music"
+    size 16
+    color (0.98 0.97 0.92 1)
+    align Left
+    verticalAlign Middle
+    wrap false
+    shadowColor (0.05 0.08 0.12 0.8)
+    shadowOffset (1 1)
+  }
+}
+
+entity d7857516e25eb4d64178c0b49dcc3852 {
+  parent a02e8bde28163b5211b7a1a0bc390686
+  EntityInfo {
+    name "Music Volume"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (1 0)
+    anchorMax (1 0)
+    pivot (1 0.5)
+    position (-24 100)
+    size (220 12)
+  }
+  UiImage {
+    color (0.16 0.2 0.28 1)
+  }
+  UiButton {
+  }
+  UiSlider {
+    value 1
+    fill 898befb66bc2c6bbed8dbd6021aeade2
+    handle 817ad2d1de44bf38fc7117dda1ca043f
+    onValueChanged { target f419d02fd5935bb8bb1c0a015dc5b0ba method "{{method music_volume}}" }
+  }
+}
+
+entity 898befb66bc2c6bbed8dbd6021aeade2 {
+  parent d7857516e25eb4d64178c0b49dcc3852
+  EntityInfo {
+    name "Music Volume Fill"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (0 0)
+  }
+  UiImage {
+    color (0.98 0.78 0.3 1)
+  }
+}
+
+entity 817ad2d1de44bf38fc7117dda1ca043f {
+  parent d7857516e25eb4d64178c0b49dcc3852
+  EntityInfo {
+    name "Music Volume Handle"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0.5)
+    anchorMax (0 0.5)
+    pivot (0 0.5)
+    position (0 0)
+    size (10 22)
+  }
+  UiImage {
+    color (0.98 0.97 0.92 1)
+  }
+}
+
+entity 29e64766ff41b5dc8f18ef24fa8ce541 {
+  parent a02e8bde28163b5211b7a1a0bc390686
+  EntityInfo {
+    name "Effects Volume Text"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (0 0)
+    pivot (0 0.5)
+    position (24 134)
+    size (140 24)
+  }
+  UiText {
+    text "Effects"
+    key "settings.effects"
+    size 16
+    color (0.98 0.97 0.92 1)
+    align Left
+    verticalAlign Middle
+    wrap false
+    shadowColor (0.05 0.08 0.12 0.8)
+    shadowOffset (1 1)
+  }
+}
+
+entity af6c23f95fc35606f848d3affcea3c01 {
+  parent a02e8bde28163b5211b7a1a0bc390686
+  EntityInfo {
+    name "Effects Volume"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (1 0)
+    anchorMax (1 0)
+    pivot (1 0.5)
+    position (-24 134)
+    size (220 12)
+  }
+  UiImage {
+    color (0.16 0.2 0.28 1)
+  }
+  UiButton {
+  }
+  UiSlider {
+    value 1
+    fill a15a20fe18216ff34112747751ac4a88
+    handle 39ead0ceaa10b963e26aa6f6b8e2ede2
+    onValueChanged { target f419d02fd5935bb8bb1c0a015dc5b0ba method "{{method effects_volume}}" }
+  }
+}
+
+entity a15a20fe18216ff34112747751ac4a88 {
+  parent af6c23f95fc35606f848d3affcea3c01
+  EntityInfo {
+    name "Effects Volume Fill"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (0 0)
+  }
+  UiImage {
+    color (0.98 0.78 0.3 1)
+  }
+}
+
+entity 39ead0ceaa10b963e26aa6f6b8e2ede2 {
+  parent af6c23f95fc35606f848d3affcea3c01
+  EntityInfo {
+    name "Effects Volume Handle"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0.5)
+    anchorMax (0 0.5)
+    pivot (0 0.5)
+    position (0 0)
+    size (10 22)
+  }
+  UiImage {
+    color (0.98 0.97 0.92 1)
+  }
+}
+
+entity 4e097553b10a644abf41af58ca05cf88 {
+  parent a02e8bde28163b5211b7a1a0bc390686
+  EntityInfo {
+    name "Fullscreen"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0.5 0.5)
+    anchorMax (0.5 0.5)
+    pivot (0.5 0.5)
+    position (0 12)
+    size (300 28)
+  }
+  UiImage {
+    color (1 1 1 0)
+  }
+  UiButton {
+  }
+  UiToggle {
+    isOn false
+    checkmark 1a16aad149dbbce5f52fd9b60701b44d
+    onValueChanged { target f419d02fd5935bb8bb1c0a015dc5b0ba method "{{method fullscreen}}" }
+  }
+}
+
+entity 2b45ff651556fba5ef01039aa3a3788e {
+  parent 4e097553b10a644abf41af58ca05cf88
+  EntityInfo {
+    name "Fullscreen Box"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0.5)
+    anchorMax (0 0.5)
+    pivot (0 0.5)
+    position (0 0)
+    size (22 22)
+  }
+  UiImage {
+    color (0.16 0.2 0.28 1)
+  }
+}
+
+entity 1a16aad149dbbce5f52fd9b60701b44d {
+  parent 2b45ff651556fba5ef01039aa3a3788e
+  EntityInfo {
+    name "Fullscreen Check"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (-8 -8)
+  }
+  UiImage {
+    color (0.98 0.78 0.3 1)
+  }
+}
+
+entity 42a1ad61f650e8f5fbc83910d9ba5c94 {
+  parent 4e097553b10a644abf41af58ca05cf88
+  EntityInfo {
+    name "Fullscreen Label"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (18 0)
+    size (-36 0)
+  }
+  UiText {
+    text "Fullscreen"
+    key "settings.fullscreen"
+    size 16
+    color (0.98 0.97 0.92 1)
+    align Left
+    verticalAlign Middle
+    wrap false
+    shadowColor (0.05 0.08 0.12 0.8)
+    shadowOffset (1 1)
+  }
+}
+
+entity d21805e63b94ae97ec19788735f44e16 {
+  parent a02e8bde28163b5211b7a1a0bc390686
+  EntityInfo {
+    name "Language"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0.5 0.5)
+    anchorMax (0.5 0.5)
+    pivot (0.5 0.5)
+    position (0 48)
+    size (300 30)
+  }
+  UiImage {
+    color (0.27 0.52 0.35 1)
+  }
+  UiButton {
+    normalColor (1 1 1 1)
+    hoverColor (1 1 0.85 1)
+    pressedColor (0.75 0.75 0.7 1)
+    focusedColor (1 0.92 0.6 1)
+    hoverScale 1.04
+    focusedScale 1.04
+    onClick { target f419d02fd5935bb8bb1c0a015dc5b0ba method "{{method next_language}}" }
+  }
+}
+
+entity 2cb75541222f8aae960cc9fe82706457 {
+  parent d21805e63b94ae97ec19788735f44e16
+  EntityInfo {
+    name "Language Label"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (0 0)
+  }
+  UiText {
+    text "Language: English"
+    key "settings.language"
+    size 16
+    color (0.98 0.97 0.92 1)
+    align Center
+    verticalAlign Middle
+    wrap false
+    shadowColor (0.05 0.08 0.12 0.8)
+    shadowOffset (1 1)
+  }
+}
+
+entity 0e1de6d3838273918d3b020cfb3f216f {
+  parent a02e8bde28163b5211b7a1a0bc390686
+  EntityInfo {
+    name "Rebind Jump"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0.5 0.5)
+    anchorMax (0.5 0.5)
+    pivot (0.5 0.5)
+    position (0 84)
+    size (300 30)
+  }
+  UiImage {
+    color (0.27 0.52 0.35 1)
+  }
+  UiButton {
+    normalColor (1 1 1 1)
+    hoverColor (1 1 0.85 1)
+    pressedColor (0.75 0.75 0.7 1)
+    focusedColor (1 0.92 0.6 1)
+    hoverScale 1.04
+    focusedScale 1.04
+    onClick { target f419d02fd5935bb8bb1c0a015dc5b0ba method "{{method rebind_jump}}" }
+  }
+}
+
+entity b9b98cd13a6e336e2acbf3d8e4bc5c22 {
+  parent 0e1de6d3838273918d3b020cfb3f216f
+  EntityInfo {
+    name "Rebind Jump Label"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (0 0)
+  }
+  UiText {
+    text "Jump: space"
+    size 16
+    color (0.98 0.97 0.92 1)
+    align Center
+    verticalAlign Middle
+    wrap false
+    shadowColor (0.05 0.08 0.12 0.8)
+    shadowOffset (1 1)
+  }
+}
+
+entity e6ec6b2f4d6c9d0dc48a8321ee293a76 {
+  parent a02e8bde28163b5211b7a1a0bc390686
+  EntityInfo {
+    name "Back"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0.5 0.5)
+    anchorMax (0.5 0.5)
+    pivot (0.5 0.5)
+    position (0 128)
+    size (140 30)
+  }
+  UiImage {
+    color (0.27 0.52 0.35 1)
+  }
+  UiButton {
+    normalColor (1 1 1 1)
+    hoverColor (1 1 0.85 1)
+    pressedColor (0.75 0.75 0.7 1)
+    focusedColor (1 0.92 0.6 1)
+    hoverScale 1.04
+    focusedScale 1.04
+    onClick { target f419d02fd5935bb8bb1c0a015dc5b0ba method "{{method back}}" }
+  }
+}
+
+entity 2ade2163c86670884e00dccb128ff995 {
+  parent e6ec6b2f4d6c9d0dc48a8321ee293a76
+  EntityInfo {
+    name "Back Label"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (0 0)
+  }
+  UiText {
+    text "Back"
+    key "settings.back"
+    size 16
+    color (0.98 0.97 0.92 1)
+    align Center
+    verticalAlign Middle
+    wrap false
+    shadowColor (0.05 0.08 0.12 0.8)
+    shadowOffset (1 1)
+  }
+}

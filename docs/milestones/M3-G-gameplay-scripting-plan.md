@@ -1,6 +1,7 @@
 # M3-G: Gameplay scripting, what a whole game needs
 
-> **Status:** all 19 steps done (D-175 to D-191), 2026-12-14; the "Done when" game below is still to be written. Planned (D-169 to D-174), 2026-12-14. The owner asked what scripting lacks next to Unity, Unreal and
+> **Status:** all 19 steps done (D-175 to D-191), 2026-12-14; the "Done when" game below is Meadow Dash
+> (samples/MeadowDash, [its plan](M3-G-sample-game-plan.md), D-192 to D-194), done 2026-12-15. Planned (D-169 to D-174), 2026-12-14. The owner asked what scripting lacks next to Unity, Unreal and
 > Godot, and to plan it with every part in **Lua, C# and C++**. It runs next, then M3-B1 (Ayana Assist): the owner
 > agreed (D-169). Done: step 1 (this plan), step 2 (the parity harness: `api_parity` and one `gameplay_<case>`
 > test per folder in `tests/gameplay/`) step 3 (game time, pause and quit, D-175) step 4 (timers and events, D-176), step 5 (waiting, D-177), step 6 (scenes, D-178;

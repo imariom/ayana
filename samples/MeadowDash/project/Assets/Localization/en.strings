@@ -1,0 +1,24 @@
+# Ayana strings (D-191)
+menu.title = Meadow Dash
+menu.continue = Continue
+menu.new_game = New Game
+menu.settings = Settings
+menu.quit = Quit
+menu.hint = A/D to run, Space to jump, click to throw a pebble
+hud.score = Score
+hud.lives = Lives
+hud.level = Level
+hud.win = You win!
+pause.title = Paused
+pause.resume = Resume
+pause.settings = Settings
+pause.quit = Quit to menu
+settings.title = Settings
+settings.master = Volume
+settings.music = Music
+settings.effects = Effects
+settings.fullscreen = Fullscreen
+settings.language = Language: English
+settings.jump = Jump:
+settings.press_key = Press a key for Jump...
+settings.back = Back

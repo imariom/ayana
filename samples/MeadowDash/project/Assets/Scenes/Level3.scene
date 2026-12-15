@@ -1,0 +1,362 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_meadow_dash.py: change it there.
+ayana-scene 2
+name "Level3"
+
+entity 779c509c5e1bfc4642df900a58c826b5 {
+  EntityInfo {
+    name "Level"
+    tag "Ground"
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Tilemap {
+    enabled true
+    tileset @ce8d4cb8250242609613d0a14ed91f3a "Textures/tileset.png"
+    columns 8
+    rows 4
+    layers [
+      {
+        name "Ground"
+        order 0
+        visible true
+        collision true
+        cells [
+          0 -4 5  1 -4 5  2 -4 5  3 -4 5  4 -4 5  5 -4 5  6 -4 5  7 -4 5  8 -4 5  9 -4 5  10 -4 5  11 -4 5  12 -4 5  13 -4 5  14 -4 5  15 -4 5
+          16 -4 5  17 -4 5  18 -4 5  21 -4 5  22 -4 5  23 -4 5  24 -4 5  25 -4 5  29 -4 5  30 -4 5  31 -4 5  32 -4 5  33 -4 5  34 -4 5  35 -4 5  36 -4 5
+          37 -4 5  38 -4 5  39 -4 5  40 -4 5  41 -4 5  42 -4 5  43 -4 5  44 -4 5  45 -4 5  46 -4 5  47 -4 5  0 -3 1  1 -3 1  2 -3 1  3 -3 1  4 -3 1
+          5 -3 1  6 -3 1  7 -3 1  8 -3 1  9 -3 1  10 -3 1  11 -3 1  12 -3 1  13 -3 1  14 -3 1  15 -3 1  16 -3 1  17 -3 1  18 -3 1  21 -3 1  22 -3 1
+          23 -3 1  24 -3 1  25 -3 1  29 -3 1  30 -3 1  31 -3 1  32 -3 1  33 -3 1  34 -3 1  35 -3 1  36 -3 1  37 -3 1  38 -3 1  39 -3 1  40 -3 1  41 -3 1
+          42 -3 1  43 -3 1  44 -3 1  45 -3 1  46 -3 1  47 -3 1  0 -2 3  1 -2 0  2 -2 0  3 -2 0  4 -2 0  5 -2 0  6 -2 0  7 -2 0  8 -2 0  9 -2 0
+          10 -2 0  11 -2 0  12 -2 0  13 -2 0  14 -2 0  15 -2 0  16 -2 0  17 -2 0  18 -2 4  21 -2 1  22 -2 1  23 -2 1  24 -2 1  25 -2 1  29 -2 3  30 -2 0
+          31 -2 0  32 -2 0  33 -2 0  34 -2 0  35 -2 0  36 -2 0  37 -2 0  38 -2 0  39 -2 0  40 -2 0  41 -2 1  42 -2 1  43 -2 1  44 -2 1  45 -2 1  46 -2 1
+          47 -2 1  21 -1 3  22 -1 1  23 -1 1  24 -1 1  25 -1 1  41 -1 3  42 -1 0  43 -1 0  44 -1 0  45 -1 0  46 -1 0  47 -1 4  22 0 3  23 0 0  24 0 0
+          25 0 4
+        ]
+      }
+      {
+        name "Decor"
+        order 5
+        visible true
+        collision false
+        cells [
+
+        ]
+      }
+    ]
+    activeLayer 0
+  }
+  Scripts {
+    entries [
+{{script Level}}
+    ]
+  }
+}
+
+entity eb9d33ebbee41a656963675630c43d2c {
+  EntityInfo {
+    name "Coins"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+}
+
+entity 57646c4ad07357d11d55ee0036366e9c {
+  EntityInfo {
+    name "Enemies"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+}
+
+entity 5dcd783fe20bf34dff7426dd52fa3b87 {
+  parent eb9d33ebbee41a656963675630c43d2c
+  prefab @4d95e32b3b5fe3f18fe93b4f2bd32928 "Prefabs/Coin.prefab"
+  source 61e9836facbde820a749483f5471877e
+  EntityInfo {
+    name "Coin (1)"
+  }
+  Transform {
+    position (27.5 2.5 0)
+  }
+}
+
+entity 0736a3077acefdfe64cce8f3ac882762 {
+  parent eb9d33ebbee41a656963675630c43d2c
+  prefab @4d95e32b3b5fe3f18fe93b4f2bd32928 "Prefabs/Coin.prefab"
+  source 61e9836facbde820a749483f5471877e
+  EntityInfo {
+    name "Coin (2)"
+  }
+  Transform {
+    position (29.5 2.5 0)
+  }
+}
+
+entity ddb05047084444b63f23d7b2efa0a3e7 {
+  parent eb9d33ebbee41a656963675630c43d2c
+  prefab @4d95e32b3b5fe3f18fe93b4f2bd32928 "Prefabs/Coin.prefab"
+  source 61e9836facbde820a749483f5471877e
+  EntityInfo {
+    name "Coin (3)"
+  }
+  Transform {
+    position (35.5 1.5 0)
+  }
+}
+
+entity 48c28018a0091351fb6276cd28ee1585 {
+  parent eb9d33ebbee41a656963675630c43d2c
+  prefab @4d95e32b3b5fe3f18fe93b4f2bd32928 "Prefabs/Coin.prefab"
+  source 61e9836facbde820a749483f5471877e
+  EntityInfo {
+    name "Coin (4)"
+  }
+  Transform {
+    position (36.5 1.5 0)
+  }
+}
+
+entity 183a975809d3bb74f9b4f4bcabb82080 {
+  parent eb9d33ebbee41a656963675630c43d2c
+  prefab @4d95e32b3b5fe3f18fe93b4f2bd32928 "Prefabs/Coin.prefab"
+  source 61e9836facbde820a749483f5471877e
+  EntityInfo {
+    name "Coin (5)"
+  }
+  Transform {
+    position (37.5 1.5 0)
+  }
+}
+
+entity 48d5c19a123bb026787b255b69abf1dd {
+  EntityInfo {
+    name "Door"
+    tag "Door"
+    active true
+    layer 0
+  }
+  Transform {
+    position (47.5 0.5 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @ce8d4cb8250242609613d0a14ed91f3a "Textures/tileset.png"
+    columns 8
+    rows 4
+    firstFrame 23
+    frameCount 1
+    fps 0
+    color (1 1 1 1)
+    order 4
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+  Collider2D {
+    enabled true
+    shape Box
+    size (0.8 1)
+    radius 0.5
+    offset (0 0)
+    friction 0
+    restitution 0
+    density 1
+    sensor true
+  }
+  Scripts {
+    entries [
+{{script Door}}
+    ]
+  }
+}
+
+entity 9094665ad3525741bed4523047660b53 {
+  EntityInfo {
+    name "Player"
+    tag "Player"
+    active true
+    layer 0
+  }
+  Transform {
+    position (2.5 -0.5 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @db5bb9865e4243238257205527d0b113 "Textures/player.png"
+    columns 6
+    rows 1
+    firstFrame 0
+    frameCount 1
+    fps 0
+    color (1 1 1 1)
+    order 10
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+  RigidBody2D {
+    enabled true
+    type Dynamic
+    gravityScale 1
+    linearDamping 0
+    fixedRotation true
+  }
+  Collider2D {
+    enabled true
+    shape Capsule
+    size (0.5 0.9)
+    radius 0.5
+    offset (0 -0.05)
+    friction 0
+    restitution 0
+    density 1
+    sensor false
+  }
+  Animator2D {
+    enabled true
+    animator @3dcf7f76b90889154724f39ead7dab20 "Animations/hero.animator"
+    speed 1
+  }
+  Scripts {
+    entries [
+{{script Player}}
+    ]
+  }
+}
+
+entity f73821cd4a22007db43dddf3751e12ca {
+  parent eb9d33ebbee41a656963675630c43d2c
+  prefab @4d95e32b3b5fe3f18fe93b4f2bd32928 "Prefabs/Coin.prefab"
+  source 61e9836facbde820a749483f5471877e
+  EntityInfo {
+    name "Coin (6)"
+  }
+  Transform {
+    position (8.5 -0.5 0)
+  }
+}
+
+entity 33cf1da6d28eee1c61b146338ad544a0 {
+  parent eb9d33ebbee41a656963675630c43d2c
+  prefab @4d95e32b3b5fe3f18fe93b4f2bd32928 "Prefabs/Coin.prefab"
+  source 61e9836facbde820a749483f5471877e
+  EntityInfo {
+    name "Coin (7)"
+  }
+  Transform {
+    position (10.5 -0.5 0)
+  }
+}
+
+entity 8b636359ab6c2a13a62d83dd5645a17b {
+  parent 57646c4ad07357d11d55ee0036366e9c
+  prefab @ddd458ab0a66d3735e2aba121bd4124b "Prefabs/Slime.prefab"
+  source c3a1d3cce95e882bfee3202732d13f2f
+  EntityInfo {
+    name "Slime (1)"
+  }
+  Transform {
+    position (16.5 -0.5 0)
+  }
+}
+
+entity da89023a459392c9af63a76f53296f6e {
+  parent 57646c4ad07357d11d55ee0036366e9c
+  prefab @ddd458ab0a66d3735e2aba121bd4124b "Prefabs/Slime.prefab"
+  source c3a1d3cce95e882bfee3202732d13f2f
+  EntityInfo {
+    name "Slime (2)"
+  }
+  Transform {
+    position (38.5 -0.5 0)
+  }
+}
+
+entity 4210c2a5047ad2ca4508d7653850169a {
+  EntityInfo {
+    name "Game Camera"
+    tag "MainCamera"
+    active true
+    layer 0
+  }
+  Transform {
+    position (8 1.5 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  CameraComponent {
+    enabled true
+    mode Orthographic2D
+    viewHeight 11
+    pixelsPerUnit 16
+    pixelPerfect true
+    fovYDegrees 60
+    nearPlane 0.05
+    farPlane 500
+    ambientColor (1 1 1)
+    bloomStrength 0
+    bloomSpread 0.7
+  }
+  Scripts {
+    entries [
+{{script CameraFollow}}
+    ]
+  }
+}
+
+entity 1451f6b2a9039e6fcde3c05b1afc14f3 {
+  parent 4210c2a5047ad2ca4508d7653850169a
+  EntityInfo {
+    name "Sky"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (2 2 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @9fc544b5211a45dd9606b58f76e3e66f "Textures/sky.png"
+    columns 1
+    rows 1
+    firstFrame 0
+    frameCount 1
+    fps 0
+    color (1 1 1 1)
+    order -100
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+}

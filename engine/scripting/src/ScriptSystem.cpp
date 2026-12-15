@@ -293,11 +293,26 @@ struct ScriptSystem::Impl final : api::Host {
 
     // --- Loading and calling -------------------------------------------------------
 
+    // How scripts are compiled. `game` is mutable for the compiler (D-192): Luau resolves chains of globals such as
+    // game.state.lives once, when a script loads in a sandboxed environment, which would freeze game.state's
+    // fields at the values they had then.
+    static lua_CompileOptions* compileOptions() {
+        static const char* const mutableGlobals[] = {"game", nullptr};
+        static lua_CompileOptions options = [] {
+            lua_CompileOptions o{};
+            o.optimizationLevel = 1; // luau_compile's default
+            o.debugLevel = 1;
+            o.mutableGlobals = mutableGlobals;
+            return o;
+        }();
+        return &options;
+    }
+
     // Compiles `source` and pushes the chunk function onto `T`. On failure returns
     // false and sets `error`.
     static bool loadChunk(lua_State* T, const std::string& chunkName, std::string_view source, std::string& error) {
         usize size = 0;
-        char* bytecode = luau_compile(source.data(), source.size(), nullptr, &size);
+        char* bytecode = luau_compile(source.data(), source.size(), compileOptions(), &size);
         const int status = luau_load(T, chunkName.c_str(), bytecode, size, 0);
         std::free(bytecode);
         if (status == 0) return true;
@@ -315,7 +330,7 @@ struct ScriptSystem::Impl final : api::Host {
         auto it = bytecodeCache.find(source);
         if (it == bytecodeCache.end()) {
             usize size = 0;
-            char* bytecode = luau_compile(source.data(), source.size(), nullptr, &size);
+            char* bytecode = luau_compile(source.data(), source.size(), compileOptions(), &size);
             it = bytecodeCache.emplace(source, std::string(bytecode, size)).first;
             std::free(bytecode);
         }

@@ -5,10 +5,11 @@ target_link_libraries(ayana-luau-check PRIVATE Luau.Analysis Luau.Ast Luau.Confi
 target_compile_features(ayana-luau-check PRIVATE cxx_std_20)
 ayana_set_warnings(ayana-luau-check)
 
-# The generated Luau type definitions (D-054): the Sandbox scripts and a strict, typed use of the whole API
+# The generated Luau type definitions (D-054): the Sandbox and Meadow Dash scripts and a strict, typed use of the whole API
 # check clean; a script with known mistakes reports exactly those.
 if(AYANA_BUILD_TESTS AND TARGET ayana_bindings)
-    file(GLOB _sandbox_scripts ${PROJECT_SOURCE_DIR}/samples/Sandbox/Assets/Scripts/*.lua)
+    file(GLOB _sandbox_scripts ${PROJECT_SOURCE_DIR}/samples/Sandbox/Assets/Scripts/*.lua
+                               ${PROJECT_SOURCE_DIR}/samples/MeadowDash/lua/*.lua)
     add_test(NAME luau_definitions
         COMMAND ayana-luau-check --definitions ${AYANA_BINDINGS_DIR}/luau/ayana.d.luau
                 ${_sandbox_scripts} ${PROJECT_SOURCE_DIR}/tests/luau/typed_api.lua)

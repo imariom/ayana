@@ -92,6 +92,7 @@ struct EditorOptions {
     std::string layout;                  // --layout <name>: start with this layout preset
     bool debugEdit = false;              // --debug-edit: scripted picking, gizmo drags, undo, edit commands
     bool debugPlatformer = false;        // --debug-platformer: play Main.scene with scripted input and Lua checks
+    bool debugSample = false;            // --debug-sample: play Meadow Dash (its Lua export) from the menu (D-192)
     bool debugAssets = false;            // --debug-assets: new folder, rename, new scene, open (use a project copy)
     bool debugReload = false;            // --debug-reload (on a project copy): Lua reload events and the status bar
     bool debugHotReload = false;         // --debug-hotreload (on a project copy with Spinner.cs): C# hot reload in Play
@@ -293,6 +294,7 @@ private:
     void debugSceneIo(u64 frame);
     void debugAssets(u64 frame);
     void debugPlatformer(u64 frame);
+    void debugSample(u64 frame);
     void debugPaint(u64 frame);
     void applyTheme(ThemeMode mode);
     std::vector<platform::MenuItem> buildMenuModel();
@@ -470,6 +472,12 @@ private:
     // Source/ as of the last build attempt. min(), not {}: libstdc++'s file clock counts from 2174, so a zero time is
     // later than every real file and a saved .cpp would never start a build on Linux (D-159).
     bool m_debugPlatformerRestarted = false; // --debug-platformer's last step is done
+    int m_debugSampleStep = 0;               // --debug-sample: where it is, and since when (Play seconds)
+    double m_debugSampleSince = 0.0;
+    double m_debugSampleX = 0.0;
+    // Key events a check sends, handled right after the next beginFrame: one sent later in a frame would have its
+    // one-frame edge (pressed) cleared before the game and its UI read it.
+    std::vector<platform::Event> m_debugEvents;
     std::filesystem::file_time_type m_cppAttempt = std::filesystem::file_time_type::min();
     scripting::ScriptSystem::SourceLoader scriptLoader();
     std::string createScriptAsset(const std::string& name);

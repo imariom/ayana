@@ -132,6 +132,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-scripts-ui") o.debugScriptsUi = true;
         else if (a == "--debug-assets") o.debugAssets = true;
         else if (a == "--debug-platformer") o.debugPlatformer = true;
+        else if (a == "--debug-sample") o.debugSample = true;
         else if (a == "--debug-topbar-level") o.debugTopBarLevel = std::atoi(next());
         else if (a == "--project") o.projectPath = next();
         else if (a == "--assets-folder") o.assetsFolder = next();
@@ -815,6 +816,8 @@ void EditorApp::frame(f32 dt) {
     }
     // Input
     m_input.beginFrame();
+    for (const platform::Event& e : m_debugEvents) m_input.handle(e);
+    m_debugEvents.clear();
     m_events.clear();
     if (!m_platform->pollEvents(m_events)) requestQuit();
     m_bus.dispatchQueued(); // events posted by background work (builds)
@@ -1002,6 +1005,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugSceneIo) debugSceneIo(m_timer.frameIndex());
     if (m_options.debugAssets) debugAssets(m_timer.frameIndex());
     if (m_options.debugPlatformer) debugPlatformer(m_timer.frameIndex());
+    if (m_options.debugSample) debugSample(m_timer.frameIndex());
     m_ctx.gameVisible = false; // the Game panel sets it again if its tab is shown
     m_ctx.uiVisible = false;   // and the UI Designer
     m_fontPicker.loadPendingFonts(); // fonts can't be added to ImGui mid-frame
@@ -2013,6 +2017,111 @@ void EditorApp::debugPlatformer(u64 frame) {
             m_debugPlatformerRestarted = true;
             endCheck();
         }
+    }
+}
+
+// --debug-sample: Meadow Dash (samples/MeadowDash, D-192), the Lua project tools/samples/export_sample.py writes.
+// Play starts at the menu; Enter presses its focused New Game, which fades to level 1 and adds the HUD; D runs the
+// hero right; Escape pauses and resumes; Stop brings back the menu scene. Steps wait on Play time, not frames: a
+// hidden window can run hundreds of frames a second.
+void EditorApp::debugSample(u64 frame) {
+    auto key = [this](platform::Key k, bool down) { // handled at the start of the next frame (UI keys need the edge)
+        platform::Event e;
+        e.type = down ? platform::EventType::KeyDown : platform::EventType::KeyUp;
+        e.key = k;
+        m_debugEvents.push_back(e);
+    };
+    auto lua = [this](const std::string& code) {
+        std::string out;
+        m_ctx.runLua(code, out);
+        return out;
+    };
+    auto has = [this](std::string_view name) {
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == name) return true;
+        return false;
+    };
+    const auto next = [&](int step) {
+        m_debugSampleStep = step;
+        m_debugSampleSince = m_playSeconds;
+    };
+    const double waited = m_playSeconds - m_debugSampleSince;
+    if (frame > 20000 && m_debugSampleStep < 100) {
+        check(false, std::format("sample: still at step {} after 20000 frames", m_debugSampleStep));
+        m_debugSampleStep = 100;
+        endCheck();
+        return;
+    }
+    switch (m_debugSampleStep) {
+    case 0:
+        if (frame < 5) return;
+        check(has("Main Menu") && !has("Player"), "sample: the project opens on the menu scene");
+        play();
+        next(1);
+        return;
+    case 1:
+        if (waited < 0.5) return;
+        check(lua("return ui.find('Continue').active") == "false",
+              "sample: with no save, the menu hides Continue (" + lua("return ui.find('Continue').active") + ")");
+        key(platform::Key::Enter, true); // New Game is the menu's first selected button
+        next(2);
+        return;
+    case 2:
+        key(platform::Key::Enter, false);
+        next(3);
+        return;
+    case 3: {
+        const bool started = lua("return scene.current()") == "Scenes/Level1.scene" && lua("return scene.find('Player') ~= nil") == "true";
+        if (!started && waited < 10.0) return;
+        check(started, "sample: Enter on New Game loads level 1 (" + lua("return scene.current()") + ")");
+        check(lua("return scene.is_loaded('Scenes/Hud.scene')") == "true", "sample: level 1 adds the HUD scene");
+        m_debugSampleX = std::strtod(lua("return scene.find('Player').position.x").c_str(), nullptr);
+        key(platform::Key::D, true);
+        next(4);
+        return;
+    }
+    case 4: {
+        if (waited < 1.0) return;
+        key(platform::Key::D, false);
+        const double x = std::strtod(lua("return scene.find('Player').position.x").c_str(), nullptr);
+        // The hero runs at 6 units a second; at least half of that, allowing for the start.
+        check(x - m_debugSampleX >= 3.0 * waited,
+              std::format("sample: D runs the hero right (x {:.1f} -> {:.1f} in {:.2f} s)", m_debugSampleX, x, waited));
+        // The HUD scene starts the frame after the level adds it; by now it shows the score.
+        check(lua("return ui.text('Score'):match('^Score: %d+$') ~= nil") == "true",
+              "sample: the HUD shows the score (" + lua("return ui.text('Score')") + ")");
+        key(platform::Key::Escape, true);
+        next(5);
+        return;
+    }
+    case 5:
+        key(platform::Key::Escape, false);
+        next(6);
+        return;
+    case 6:
+        if (waited < 0.2) return;
+        check(lua("return game.paused()") == "true" && lua("return ui.find('Pause Menu').active") == "true",
+              "sample: Escape pauses and shows the pause menu");
+        key(platform::Key::Escape, true);
+        next(7);
+        return;
+    case 7:
+        key(platform::Key::Escape, false);
+        next(8);
+        return;
+    case 8:
+        if (waited < 0.2) return;
+        check(lua("return game.paused()") == "false" && lua("return ui.find('Pause Menu').active") == "false",
+              "sample: Escape again resumes");
+        stop();
+        next(9);
+        return;
+    case 9:
+        check(!m_ctx.playing && has("Main Menu") && !has("Player"), "sample: Stop brings back the menu scene");
+        m_debugSampleStep = 100;
+        endCheck();
+        return;
+    default: return;
     }
 }
 

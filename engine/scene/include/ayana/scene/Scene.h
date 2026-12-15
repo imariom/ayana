@@ -180,7 +180,10 @@ private:
     std::vector<EntityId>& siblingsOf(EntityId parent);
     void unlink(EntityId id);
     void link(EntityId id, EntityId parent, EntityId before);
-    EntityId copyTree(const Scene& src, EntityId srcId, EntityId parent, EntityId before);
+    // `remap`: point references between the copied objects at the copies (D-194); instantiate does it once for all
+    // the roots it copies.
+    EntityId copyTree(const Scene& src, EntityId srcId, EntityId parent, EntityId before, bool remap = true);
+    void pointReferencesAtCopies(const Scene& src, const std::vector<std::pair<EntityId, EntityId>>& roots);
     EntityId copyTreeRec(const Scene& src, EntityId srcId, EntityId parent, EntityId before,
                          std::vector<std::pair<Guid, EntityId>>& made);
 

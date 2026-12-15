@@ -15,6 +15,40 @@ namespace ayana::scene {
 
 using namespace math;
 
+namespace {
+
+// Points every entity field in `value` (a component, or a struct or vector inside one) that names a copied object at
+// its copy (D-194). One that names something outside the copied objects is left as it is: a duplicate's button
+// still calls the same menu, and a pasted one the object it called when it was copied.
+void remapEntities(const reflect::TypeDesc& t, void* value, const std::vector<std::pair<EntityId, EntityId>>& copies) {
+    switch (t.kind) {
+    case reflect::Kind::Entity: {
+        EntityId& e = *static_cast<EntityId*>(value);
+        if (e == kNoEntity) return;
+        const auto it = std::find_if(copies.begin(), copies.end(), [e](const auto& c) { return c.first == e; });
+        if (it != copies.end()) e = it->second;
+        return;
+    }
+    case reflect::Kind::Struct: {
+        const reflect::TypeInfo* st = reflect::registry().find(t.type);
+        if (!st) return;
+        for (const reflect::FieldInfo& f : st->fields) remapEntities(*f.type, f.get(value), copies);
+        return;
+    }
+    case reflect::Kind::Vector: {
+        if (!t.element || (t.element->kind != reflect::Kind::Entity && t.element->kind != reflect::Kind::Struct &&
+                           t.element->kind != reflect::Kind::Vector))
+            return;
+        const usize n = t.vector.size(value);
+        for (usize i = 0; i < n; ++i) remapEntities(*t.element, t.vector.at(value, i), copies);
+        return;
+    }
+    default: return;
+    }
+}
+
+} // namespace
+
 EntityKind Scene::kind(EntityId id) const {
     if (has<CameraComponent>(id)) return EntityKind::Camera;
     if (has<Light>(id)) return EntityKind::Light;
@@ -218,9 +252,32 @@ EntityId Scene::copyTreeRec(const Scene& src, EntityId srcId, EntityId parent, E
     return id;
 }
 
-EntityId Scene::copyTree(const Scene& src, EntityId srcId, EntityId parent, EntityId before) {
+void Scene::pointReferencesAtCopies(const Scene& src, const std::vector<std::pair<EntityId, EntityId>>& roots) {
+    // References between the copied objects (a button's On Click target, a canvas's First Selected, a slider's
+    // fill) go to the copies (D-194). Each copy has its source's shape: walk them side by side.
+    std::vector<std::pair<EntityId, EntityId>> copies; // source -> copy
+    const auto pair = [&](const auto& self, EntityId from, EntityId to) -> void {
+        copies.emplace_back(from, to);
+        const std::vector<EntityId>& a = src.children(from);
+        const std::vector<EntityId>& b = children(to);
+        for (usize i = 0; i < a.size() && i < b.size(); ++i) self(self, a[i], b[i]);
+    };
+    for (const auto& [from, to] : roots) pair(pair, from, to);
+    const reflect::TypeInfo* hierarchy = reflect::registry().find(reflect::typeId<Hierarchy>());
+    for (const auto& [from, copy] : copies) {
+        for (const reflect::TypeInfo* type : reflect::registry().components()) {
+            if (type == hierarchy) continue; // parent and children are set by link()
+            void* component = type->component->get(m_world, copy);
+            if (!component) continue;
+            for (const reflect::FieldInfo& f : type->fields) remapEntities(*f.type, f.get(component), copies);
+        }
+    }
+}
+
+EntityId Scene::copyTree(const Scene& src, EntityId srcId, EntityId parent, EntityId before, bool remap) {
     std::vector<std::pair<Guid, EntityId>> made; // source Guid -> copy
     const EntityId id = copyTreeRec(src, srcId, parent, before, made);
+    if (remap) pointReferencesAtCopies(src, {{srcId, id}});
     // Prefab links point at their instance root: a copied instance links to the copied root;
     // a copy of only part of an instance becomes a plain object (D-037).
     for (const auto& [oldGuid, copy] : made) {
@@ -242,10 +299,13 @@ Scene Scene::subtree(EntityId id) const {
 EntityId Scene::instantiate(const Scene& tree, EntityId parent, EntityId before) {
     if (parent != kNoEntity && !exists(parent)) parent = kNoEntity;
     EntityId first = kNoEntity;
+    std::vector<std::pair<EntityId, EntityId>> copies; // the roots: references between them are kept too
     for (const EntityId root : tree.roots()) {
-        const EntityId id = copyTree(tree, root, parent, before);
+        const EntityId id = copyTree(tree, root, parent, before, false);
+        copies.emplace_back(root, id);
         if (first == kNoEntity) first = id;
     }
+    pointReferencesAtCopies(tree, copies);
     return first;
 }
 

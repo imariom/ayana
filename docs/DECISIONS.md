@@ -3883,3 +3883,52 @@ D-170's token protocol, as built:
   game.restart begin as the game does.
 * `text` is now a C++ namespace in game modules (`text::get`); the SDK's own helper of that name was renamed.
 
+
+## D-192 The sample game is one project with a script folder per language (2026-12-15, M3-G sample game)
+
+* **Meadow Dash** (samples/MeadowDash, docs/milestones/M3-G-sample-game-plan.md) is the M3-G "Done when" game. It
+  has the parity cases' layout: `project/` (assets, scenes, settings) and `lua/`, `csharp/`, `cpp/` with the same
+  scripts once per language. One set of scenes can't drift between three copies, and the parity harness
+  (`run_parity.py`) plays it as it is: CTest runs every `samples/*/case.json` as `sample_<name>`.
+* **Scenes come from a generator** (`tools/samples/gen_meadow_dash.py`): levels are text maps, one character a
+  cell, and the scene files are written from them, with stable ids. The art, sounds and font are the Sandbox's,
+  copied with their .meta files. The generated files are committed, so the editor and the tests don't need Python
+  to read them.
+* **UI methods are named per language.** On Click stores one method name, written as in the script (D-108).
+  Rather than make every language use one spelling, a scene holds `{{method new_game}}`, which becomes `new_game`
+  (Lua), `NewGame` (C#) or `newGame` (C++) when a project is made for a language.
+* **The playtest is injected input**, not an autopilot: held keys, mouse clicks and a mouse position, timed to the
+  levels. Its report lines start with `game: ` (`case.json` "prefix"), since they are the game's own prints.
+  `case.json` "languages" lists the languages written so far, while the game is built a language at a time.
+* **Opening it:** `tools/samples/export_sample.py SAMPLE LANGUAGE DIR` writes a project for one language with the
+  harness's own `make_project`, so what you open is what the tests play. The editor check `--debug-sample` plays
+  the Lua export from its menu.
+* **Checks send keys at the start of a frame.** A check runs after the frame's update, and the next `beginFrame`
+  cleared a key's one-frame edge before the game read it. Held keys still worked (scripts' actions compare down
+  states), but game UI reads the edge, so Enter never pressed a button. The checks' key events now wait in a queue
+  that the editor handles right after `beginFrame`.
+
+## D-193 Scripts read game.state live: `game` is a mutable global for the Luau compiler (2026-12-15)
+
+* **The bug:** Luau resolves chains of globals (`game.state.lives`) once, when a chunk is loaded into a sandboxed
+  ("safe") environment, and keeps the result as a constant. A script started after a value was set in
+  `game.state` read that value forever, so the sample game's second level never lost a life. Scripts loaded
+  before the field existed saw nil at load, which isn't cached, so the first scene worked.
+* **The fix:** scripts are compiled with `mutableGlobals = {"game"}`, which turns that optimisation off for
+  `game.*` only. Library calls such as `game.frame()` are looked up each time, a negligible cost; `math.*` and the
+  other frozen libraries keep their fast paths. The test "game.state is read live by scripts loaded after it was
+  set" covers it.
+
+## D-194 Copies point their entity references at the copied objects (2026-12-15, M3-G sample game)
+
+* **The bug:** `Scene::copyTree` copied components as they were, so entity fields (a button's On Click target, a
+  canvas's First Selected, a slider's Fill and Handle, a toggle's Checkmark, a joint's Connected To, UI
+  Navigation) still held the ids of the objects they were copied from. A scene added with `scene.load_additive`
+  or switched to with `scene.load`, a prefab copy and a duplicate all had UI that called the wrong object or none.
+  The sample game's settings menu, added over the main menu, sent its clicks to the main menu.
+* **The fix:** after copying, every reflected entity field (in components, in structs inside them, and in
+  vectors) that names one of the copied objects is pointed at its copy. `Scene::instantiate` does this once for all
+  the roots it copies, so references between a scene's top-level objects (a button calling the "Main Menu"
+  object) follow too.
+* **A reference outside the copied objects is left as it is:** a duplicated button still calls the same menu,
+  and a pasted one the object it called when it was copied. The Hierarchy is skipped: copying sets it.

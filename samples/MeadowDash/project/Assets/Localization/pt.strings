@@ -1,0 +1,24 @@
+# Ayana strings (D-191)
+menu.title = Meadow Dash
+menu.continue = Continuar
+menu.new_game = Novo jogo
+menu.settings = Definições
+menu.quit = Sair
+menu.hint = A/D para correr, Espaço para saltar, clique para atirar uma pedra
+hud.score = Pontos
+hud.lives = Vidas
+hud.level = Nível
+hud.win = Ganhaste!
+pause.title = Pausa
+pause.resume = Continuar
+pause.settings = Definições
+pause.quit = Sair para o menu
+settings.title = Definições
+settings.master = Volume
+settings.music = Música
+settings.effects = Efeitos
+settings.fullscreen = Ecrã inteiro
+settings.language = Idioma: Português
+settings.jump = Saltar:
+settings.press_key = Prima uma tecla para Saltar...
+settings.back = Voltar

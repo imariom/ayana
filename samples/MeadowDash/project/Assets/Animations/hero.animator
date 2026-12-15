@@ -1,0 +1,12 @@
+# Ayana animator (D-190)
+param = speed float 0
+param = grounded bool true
+state = Idle 1 Animations/idle.anim
+state = Run 1 Animations/run.anim
+state = Jump 1 Animations/jump.anim
+start = Idle
+transition = Idle -> Run : speed > 0.1, grounded
+transition = Run -> Idle : speed <= 0.1
+transition = Idle -> Jump : !grounded
+transition = Run -> Jump : !grounded
+transition = Jump -> Idle : grounded
