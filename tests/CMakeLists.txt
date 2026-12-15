@@ -206,6 +206,7 @@ if(TARGET ayana-editor)
     editor/test_agent_host.cpp
     editor/test_assist_session.cpp
         editor/test_sse.cpp
+        editor/test_keys.cpp
         editor/test_recovery.cpp
         editor/test_ui_designer_view.cpp
         editor/test_collider_edit.cpp

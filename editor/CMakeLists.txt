@@ -50,8 +50,32 @@ add_library(ayana_assist STATIC
     assist/McpServer.cpp
     assist/AgentHost.cpp
     assist/AssistSession.cpp
-    assist/MockProvider.cpp)
+    assist/MockProvider.cpp
+    assist/Keys.cpp)
 target_include_directories(ayana_assist PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+# API keys in the OS's store (D-197): Keychain Services, the Credential Manager, or the Secret Service over D-Bus with
+# libdbus loaded at run time (only its headers at build time; without them, keys come from the environment only).
+if(APPLE)
+    target_sources(ayana_assist PRIVATE assist/KeysApple.cpp)
+    target_link_libraries(ayana_assist PRIVATE "-framework Security" "-framework CoreFoundation")
+elseif(WIN32)
+    target_sources(ayana_assist PRIVATE assist/KeysWin.cpp)
+    target_link_libraries(ayana_assist PRIVATE advapi32)
+else()
+    target_sources(ayana_assist PRIVATE assist/KeysLinux.cpp)
+    find_package(PkgConfig QUIET)
+    if(PkgConfig_FOUND)
+        pkg_check_modules(AYANA_DBUS QUIET dbus-1)
+    endif()
+    if(AYANA_DBUS_FOUND)
+        target_include_directories(ayana_assist SYSTEM PRIVATE ${AYANA_DBUS_INCLUDE_DIRS})
+        target_compile_definitions(ayana_assist PRIVATE AYANA_HAS_DBUS_HEADERS=1)
+        target_link_libraries(ayana_assist PRIVATE ${CMAKE_DL_LIBS})
+    else()
+        message(STATUS "libdbus headers not found: Assist's keys come from the environment only")
+        target_compile_definitions(ayana_assist PRIVATE AYANA_HAS_DBUS_HEADERS=0)
+    endif()
+endif()
 target_link_libraries(ayana_assist PUBLIC ayana::scene ayana_net ayana_http nlohmann::json)
 ayana_set_warnings(ayana_assist)
 
