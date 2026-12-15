@@ -182,14 +182,16 @@ void EditorApp::debugCSharp(u64 frame) {
         scene::ScriptEntry cs = scene::makeScript(scene::ScriptLanguage::CSharp, "Spinner");
         scene::ScriptProperty speed;
         speed.name = "Speed";
-        speed.number = 360.0;
+        speed.number = 90.0; // degrees a second: a quarter turn at most in the time below, never a whole one
         cs.properties = {speed};
         scene::addScript(m_scene, coin, cs);
         m_commands.markEdit("Add C# Script");
         m_ctx.selectOnly(coin);
         play();
         check(m_ctx.playing, "csharp: it plays with a C# script on the coin");
-    } else if (frame == 35) {
+    } else if (stage == 0 && frame > 5 && ((m_ctx.playing && m_playSeconds >= 0.25) || frame == 3000)) {
+        // A quarter second of Play, however many frames that is: a slow build (the sanitizers) ran 30 frames in a
+        // second, and a coin spun a whole turn looked as if it hadn't turned.
         const scene::EntityId coin = find("Coin (1)");
         check(m_scene.info(coin).tag == "spun" && std::abs(m_scene.transform(coin).rotation.z) > 0.01f,
               std::format("csharp: the script runs: it turns the coin and tags it (z {:.3f}, '{}')",
