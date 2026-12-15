@@ -249,7 +249,8 @@ void EditorApp::drawPreferences() {
                      ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(2);
-    ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow()); // above the docked editor
+    // Above the docked editor, but not above its own combos' popups (they'd open behind the page).
+    if (!ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 o = vp->Pos;
     const float W = vp->Size.x, H = vp->Size.y;
