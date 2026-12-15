@@ -27,7 +27,9 @@ add_library(ayana_assist STATIC
     assist/Tools.cpp
     assist/Mcp.cpp
     assist/McpServer.cpp
-    assist/AgentHost.cpp)
+    assist/AgentHost.cpp
+    assist/AssistSession.cpp
+    assist/MockProvider.cpp)
 target_include_directories(ayana_assist PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(ayana_assist PUBLIC ayana::scene ayana_net nlohmann::json)
 ayana_set_warnings(ayana_assist)

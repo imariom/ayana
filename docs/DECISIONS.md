@@ -3998,3 +3998,20 @@ Settles D-046's second and third open questions. The owner approved both, with t
   still shows what Assist can do.
 
 **Would change if:** the owner wants every Assist action behind a card.
+
+## D-200 How an Assist conversation stays valid when a request ends early (2026-12-15, M3-B1 step 2)
+
+* **Every tool call gets a result.** Both APIs reject a conversation with a call and no result, so Stop gives each
+  unanswered call an error result ("The user stopped the request..."); a card waiting at that moment says the
+  proposal is still shown.
+* **A card decided after Stop** isn't sent at once: nothing is running. The outcome goes with the next request, as
+  an "[Editor note]" text block before the user's words.
+* **A reply stopped or failed before any text** gets a "[No reply: ...]" marker, so the turns keep alternating. A
+  partial reply keeps its text and drops its tool calls.
+* **A cut-off (max tokens) or refused reply** runs none of its tool calls: their input may be incomplete. The
+  panel says it was cut off or declined.
+* **Reject takes an optional note**, sent to the model with the result ("rejected: <your note>" in the plan).
+* The mock provider lives in `editor/assist/` with its own copy of the example prompts; `app/AssistMock` goes when
+  the panel moves onto the session (step 3).
+
+**Would change if:** a provider needs a different shape (each provider maps these turns onto its own format).
