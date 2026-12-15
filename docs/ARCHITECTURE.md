@@ -34,7 +34,7 @@ the modules to its left, so CMake rejects any dependency that points the wrong w
 | scripting/dotnet | `engine/scripting/dotnet` + `managed/` | `dotnet::Host`: hosts .NET through nethost / hostfxr (only with `AYANA_ENABLE_DOTNET`); `dotnet::CSharpScripts`: C# Behaviours riding on the ScriptSystem, building the game code (D-057); `Ayana.Engine` (generated C# API + `Behaviour`) and `Ayana.Runtime` (entry points, the game code loader) (D-056) | scripting, core, nethost |
 | scripting (behaviours, modules) | `engine/scripting` + `sdk/module/` | `BehaviourRuntime`: the C protocol shared by C# and C++ behaviours; `NativeModule`: building (CMake) and loading C++ gameplay modules; the module SDK (D-060) | scripting |
 | editor | `editor/` | Editor application (Dear ImGui), theme, panels | everything above + Dear ImGui + SDL3 |
-| assist | `editor/assist` (`ayana_assist`, `ayana_net`, `ayana_http`) | Ayana MCP and Assist without UI (D-163 to D-168, D-195 to D-199): Proposals and their checks, the tools and their JSON Schemas, MCP's JSON-RPC (`McpSession`), the loopback listener (`McpServer`), consent and waiting cards (`AgentHost`), Assist's conversation (`AssistSession`) and providers (`IAIProvider`), HTTPS with streamed replies (`HttpStream`: NSURLSession, WinHTTP or the system libcurl) and server-sent events (`SseParser`) | scene, nlohmann/json, OS sockets, the OS's HTTP client |
+| assist | `editor/assist` (`ayana_assist`, `ayana_net`, `ayana_http`) | Ayana MCP and Assist without UI (D-163 to D-168, D-195 to D-202): Proposals and their checks, the tools and their JSON Schemas, MCP's JSON-RPC (`McpSession`), the loopback listener (`McpServer`), consent and waiting cards (`AgentHost`), Assist's conversation (`AssistSession`) and providers (`IAIProvider`: `MockProvider`, `OpenAIProvider`, `AnthropicProvider`), API keys in the OS's secure store (`Keys`), HTTPS with streamed replies (`HttpStream`: NSURLSession, WinHTTP or the system libcurl) and server-sent events (`SseParser`) | scene, nlohmann/json, OS sockets, the OS's HTTP client |
 | ayana-mcp | `editor/mcp` | The stdio relay agents start: finds `Library/mcp.json`, relays MCP to the editor, answers alone while it isn't running | `ayana_net`, nlohmann/json |
 | runtime | `runtime/` | `ayana-player`, the standalone game runtime | everything above, **not** editor |
 
@@ -140,11 +140,28 @@ and renders through the scene's 2D game camera (else its perspective camera) str
   the messages to `AgentHost` on the main thread every frame. Read tools answer from the editor's state; `propose`
   is checked on a copy of the scene, then waits as a card; Accept runs it through `EditorCommands` (`AssistApply`)
   as one named undo step. Run tools (play, stop, screenshot, playtest) act directly (D-168).
+* Ayana Assist (`Assist.cpp`, docs/AI-ASSIST.md, M3-B1): one `AssistSession` per open project, built from
+  Preferences > AI (the provider, model and effort), the key (`assist::findApiKey`: the OS's store, else the
+  environment) and the project's consent in `Library/ai.ayana`. Without a key or consent there's no session, and the
+  panel says what's missing. The session sends the conversation, the fixed system prompt and B0's tools to the
+  provider. It runs read tools at once, run tools through `runAgentTool` (as for agents), and `propose` as a card
+  that Accept applies through `AssistApply`. Each provider turns that request into its API's JSON and its streamed
+  reply (`HttpStream` + `SseParser`) into `ProviderEvent`s, polled on the main thread. A provider's own record of a
+  reply (OpenAI's encrypted reasoning, Claude's signed thinking blocks) goes back unchanged on the next round
+  (`Turn::raw`). The history only grows (D-200), so prompt caches and thinking stay valid (D-196, D-202).
 
 ```
   agent ──stdio── ayana-mcp ──127.0.0.1 + token── McpServer ── poll() ── McpSession ── AgentHost ──► read tools
                                                   (threads)    (main thread)                   ├──► cards in Assist ──► EditorCommands
                                                                                                └──► play / stop / screenshot / playtest
+```
+
+```
+  Assist panel ── AssistSession ──► IAIProvider ── HttpStream (background thread) ──► OpenAI / Anthropic (HTTPS, your key)
+   (main thread)    │    ▲            (Mock: no network)     │ SseParser
+                    │    └────────── ProviderEvents ◄────────┘ (text, tool calls, done / error)
+                    ├──► read tools ─ run tools (runAgentTool) ─ propose ──► card ──► Accept ──► EditorCommands
+                    └── turns (append-only, with each provider's raw record)
 ```
 
 ## Scripting languages and the C ABI (M3)

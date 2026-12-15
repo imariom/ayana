@@ -1,7 +1,8 @@
 # M3-B1: Ayana Assist, an AI in the editor's own panel
 
-> **Status:** planned (D-195 to D-199), 2026-12-15. The owner answered the five open questions the same day
-> (below): OpenAI and Anthropic as providers, OpenAI the default; the rest as recommended.
+> **Status:** built in steps 1 to 8, 2026-12-15 (D-195 to D-202); left: the owner's hand tests with real
+> OpenAI and Anthropic keys. Planned the same day; the owner answered the five open questions (below): OpenAI and Anthropic as
+> providers, OpenAI the default; the rest as recommended. How to use it: [AI-ASSIST.md](../AI-ASSIST.md).
 
 ## What it is
 

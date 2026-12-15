@@ -259,6 +259,7 @@ docs/             ARCHITECTURE, DECISIONS, ROADMAP, SCRIPTING, STYLE (code), mil
 * [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): module boundaries, frame flow, RHI design, adding backends
 * [docs/SCRIPTING.md](docs/SCRIPTING.md): scripting in Lua, C# and C++
 * [docs/AI-AGENTS.md](docs/AI-AGENTS.md): AI agents (Claude Code, Codex, ...) in the editor through Ayana MCP
+* [docs/AI-ASSIST.md](docs/AI-ASSIST.md): Ayana Assist, the editor's own AI panel (OpenAI or Anthropic, with your key)
 * [docs/UI.md](docs/UI.md): game UI and the UI Designer
 * [docs/DECISIONS.md](docs/DECISIONS.md): decisions and their reasons
 * [docs/ROADMAP.md](docs/ROADMAP.md): milestones M1–M6
