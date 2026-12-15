@@ -205,6 +205,7 @@ if(TARGET ayana-editor)
         editor/test_mcp_server.cpp
     editor/test_agent_host.cpp
     editor/test_assist_session.cpp
+        editor/test_sse.cpp
         editor/test_recovery.cpp
         editor/test_ui_designer_view.cpp
         editor/test_collider_edit.cpp
@@ -220,6 +221,16 @@ if(TARGET ayana-editor)
     target_link_libraries(ayana_editor_tests PRIVATE ayana::scene ayana::scripting ayana::assets ayana_assist ayana_imgui doctest::doctest)
     ayana_set_warnings(ayana_editor_tests)
     add_test(NAME editor_commands COMMAND ayana_editor_tests)
+
+    # Assist's HTTP client (M3-B1, D-197) against a local server on 127.0.0.1 that answers like the providers' APIs:
+    # streaming, headers, error statuses, cancel, time-outs. No test reaches the internet.
+    add_executable(ayana_http_tests main.cpp assist/test_http.cpp)
+    target_compile_definitions(ayana_http_tests PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)
+    target_link_libraries(ayana_http_tests PRIVATE ayana_http nlohmann::json doctest::doctest)
+    ayana_set_warnings(ayana_http_tests)
+    add_test(NAME assist_http
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/assist/test_http.py $<TARGET_FILE:ayana_http_tests>)
+    set_tests_properties(assist_http PROPERTIES TIMEOUT 120)
 endif()
 
 
