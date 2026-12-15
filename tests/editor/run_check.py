@@ -10,6 +10,7 @@ Setup options, applied to the copy before the editor starts:
   --append SRC DEST  append the text of SRC to DEST in the project copy (after a blank line)
 Editor args may use {tmp} for an empty scratch folder. With "-" as the project, no project is opened (the Hub).
 """
+import contextlib
 import os
 import shutil
 import signal
@@ -22,6 +23,17 @@ from pathlib import Path
 SKIP = shutil.ignore_patterns(".ayana", "build", "bin", "obj", "*.dll", "*.dylib")
 
 
+@contextlib.contextmanager
+def scratch_dir(prefix):
+    """A temporary folder whose removal never fails the test: TemporaryDirectory(ignore_cleanup_errors=True)
+    for Python 3.9, the minimum the build asks for (cmake/Reflection.cmake)."""
+    path = tempfile.mkdtemp(prefix=prefix)
+    try:
+        yield path
+    finally:
+        shutil.rmtree(path, ignore_errors=True)
+
+
 def main() -> int:
     if len(sys.argv) < 4:
         print(__doc__)
@@ -30,7 +42,7 @@ def main() -> int:
     rest = sys.argv[4:]
     # A program the editor started (the debugger check's stand-in script editor) can still hold the inherited log file
     # for a moment after the editor exits; a folder left in the temp dir then mustn't fail a passed check.
-    with tempfile.TemporaryDirectory(prefix=f"ayana-check-{name}-", ignore_cleanup_errors=True) as tmp:
+    with scratch_dir(f"ayana-check-{name}-") as tmp:
         scratch = Path(tmp) / "scratch"
         scratch.mkdir()
         cmd = [editor]

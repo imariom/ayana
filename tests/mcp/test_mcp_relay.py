@@ -8,6 +8,7 @@ user. When the editor goes away, the waiting call gets an error instead of hangi
     test_mcp_relay.py <ayana-mcp> <ayana-editor> <repo root>
 """
 
+import contextlib
 import json
 import queue
 import shutil
@@ -17,6 +18,17 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+
+
+@contextlib.contextmanager
+def scratch_dir(prefix):
+    """A temporary folder whose removal never fails the test: TemporaryDirectory(ignore_cleanup_errors=True)
+    for Python 3.9, the minimum the build asks for (cmake/Reflection.cmake)."""
+    path = tempfile.mkdtemp(prefix=prefix)
+    try:
+        yield path
+    finally:
+        shutil.rmtree(path, ignore_errors=True)
 
 TIMEOUT = 90
 
@@ -76,7 +88,7 @@ def check(ok, what):
 
 def main():
     relay, editor, root = sys.argv[1], sys.argv[2], Path(sys.argv[3])
-    with tempfile.TemporaryDirectory(prefix="ayana-mcp-test-", ignore_cleanup_errors=True) as tmp:
+    with scratch_dir("ayana-mcp-test-") as tmp:
         tmp = Path(tmp)
         project = tmp / "Sandbox"
         shutil.copytree(root / "samples" / "Sandbox", project, ignore=shutil.ignore_patterns("Library"))
