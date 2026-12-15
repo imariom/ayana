@@ -55,6 +55,10 @@ struct Preferences {
     bool statusStats = true;       // the frame rate and memory in the status bar (off for clean screenshots)
     // Layout (View > Layout)
     std::string layout = "Default";
+    // AI (Preferences > AI, M3-B1): what Assist talks to. Keys are never here: they're in the OS's store (D-197).
+    std::string aiProvider = "mock"; // "mock" (examples, no AI service) or "openai"
+    std::string openaiModel;         // "" = the default (assist::openAIModels' first)
+    std::string openaiEffort = "medium";
 
     void load(const std::filesystem::path& file);
     bool set(const std::string& keyEqualsValue); // one line of the file; false: unknown key

@@ -51,7 +51,8 @@ add_library(ayana_assist STATIC
     assist/AgentHost.cpp
     assist/AssistSession.cpp
     assist/MockProvider.cpp
-    assist/Keys.cpp)
+    assist/Keys.cpp
+    assist/OpenAI.cpp)
 target_include_directories(ayana_assist PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # API keys in the OS's store (D-197): Keychain Services, the Credential Manager, or the Secret Service over D-Bus with
 # libdbus loaded at run time (only its headers at build time; without them, keys come from the environment only).

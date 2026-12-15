@@ -1,0 +1,9 @@
+event: response.created
+data: {"type":"response.created","sequence_number":21,"response":{"id":"resp_test","object":"response","status":"in_progress","model":"gpt-6.2-sol"}}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","sequence_number":22,"item_id":"msg_1","output_index":0,"content_index":0,"delta":"A long"}
+
+event: response.incomplete
+data: {"type":"response.incomplete","sequence_number":23,"response":{"id":"resp_test","object":"response","status":"incomplete","model":"gpt-6.2-sol","incomplete_details":{"reason":"max_output_tokens"}}}
+

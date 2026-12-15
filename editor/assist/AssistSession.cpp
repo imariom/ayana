@@ -119,6 +119,10 @@ void AssistSession::finishStreaming(const ProviderEvent& done) {
     std::vector<Block> calls;
     for (const Block& b : m_building.blocks)
         if (b.kind == Block::Kind::ToolCall) calls.push_back(b);
+    if (usable && !done.raw.is_null()) { // the provider's own record, sent back as it came
+        m_building.raw = done.raw;
+        m_building.rawFrom = m_provider->name();
+    }
     if (!m_building.blocks.empty()) m_turns.push_back(std::move(m_building));
     m_building = {Turn::Role::Assistant, {}};
     m_streamedText = false;
@@ -152,6 +156,10 @@ void AssistSession::runCall(usize index) {
         return;
     }
     const Json& input = p.call.input;
+    if (!input.is_object()) {
+        resolve(index, {{}, "The arguments weren't a JSON object. Call the tool again with an object that follows its schema."});
+        return;
+    }
     switch (p.tool->kind) {
     case Tool::Kind::Read: resolve(index, runReadTool(*p.tool, input, m_env.context())); return;
     case Tool::Kind::Run: {
