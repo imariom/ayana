@@ -13,6 +13,8 @@
 #include <winhttp.h>
 
 #include <atomic>
+#include <cstdlib>
+#include <cstring>
 #include <format>
 
 namespace ayana::editor::assist::detail {
@@ -135,9 +137,14 @@ std::string perform(const HttpRequest& request, HttpSink& sink) {
             }
         }
     }
+    // WinHTTP ends a reply cut off by a closed connection as if it were complete: the length tells.
+    long long expected = -1;
+    for (const auto& [name, value] : replyHeaders)
+        if (_stricmp(name.c_str(), "content-length") == 0) expected = std::strtoll(value.c_str(), nullptr, 10);
     sink.head(static_cast<int>(status), std::move(replyHeaders));
 
     std::string buffer;
+    long long received = 0;
     for (;;) {
         DWORD available = 0;
         if (!WinHttpQueryDataAvailable(req, &available)) return finish(describe(GetLastError(), hostName));
@@ -146,8 +153,10 @@ std::string perform(const HttpRequest& request, HttpSink& sink) {
         DWORD read = 0;
         if (!WinHttpReadData(req, buffer.data(), available, &read)) return finish(describe(GetLastError(), hostName));
         if (read == 0) break;
+        received += read;
         sink.data(std::string_view(buffer.data(), read));
     }
+    if (expected >= 0 && received < expected) return finish("The connection closed before the reply was complete.");
     return finish({});
 }
 

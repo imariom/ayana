@@ -31,7 +31,9 @@ struct HttpRequest {
 
 // What a request streams back: one Head (any status; a 4xx or 5xx is not an Error, its body follows as Data), Data
 // as it arrives, then exactly one Done or Error. Error is for when no complete reply came: no connection, a time-out,
-// a reply cut off. A cancelled request ends without either.
+// a reply cut off (a reply whose length is known; a chunked stream cut between two chunks may end as Done on some
+// platforms, so the providers also check that their stream's own last event came). A cancelled request ends without
+// either.
 struct HttpEvent {
     enum class Kind { Head, Data, Done, Error };
     Kind kind = Kind::Data;
