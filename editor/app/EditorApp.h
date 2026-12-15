@@ -394,6 +394,7 @@ private:
     std::string m_assistKeyMessage;
     assist::ApiKey::Source m_assistKeySource = assist::ApiKey::Source::None;
     bool m_assistKeyKnown = false;
+    std::string m_assistKeyFor; // the provider m_assistKeySource and m_assistKeyMessage are about
     char m_assistKeyInput[512] = {};
     void loadSettings();
     void saveSettings() const;

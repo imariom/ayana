@@ -5,6 +5,7 @@
 #include "Fonts.h"
 #include "Icons.h"
 #include "Widgets.h"
+#include "assist/Anthropic.h"
 #include "assist/OpenAI.h"
 
 #include <ayana/core/FuzzyMatch.h>
@@ -90,9 +91,11 @@ bool Preferences::set(const std::string& line) {
         else if (k == "gpu_validation") gpuValidation = flag(v);
         else if (k == "throttle_unfocused") throttleUnfocused = flag(v);
         else if (k == "status_stats") statusStats = flag(v);
-        else if (k == "ai_provider") aiProvider = v == "openai" ? v : "mock";
+        else if (k == "ai_provider") aiProvider = v == "openai" || v == "anthropic" ? v : "mock";
         else if (k == "openai_model") openaiModel = v;
         else if (k == "openai_effort") openaiEffort = v == "high" ? v : "medium";
+        else if (k == "anthropic_model") anthropicModel = v;
+        else if (k == "anthropic_effort") anthropicEffort = v == "high" ? v : "medium";
         else if (k == "layout") layout = v;
         else return false;
     }
@@ -136,6 +139,8 @@ bool Preferences::save(const std::filesystem::path& file) const {
       << "ai_provider=" << aiProvider << '\n'
       << "openai_model=" << openaiModel << '\n'
       << "openai_effort=" << openaiEffort << '\n'
+      << "anthropic_model=" << anthropicModel << '\n'
+      << "anthropic_effort=" << anthropicEffort << '\n'
       << "layout=" << layout << '\n';
     return static_cast<bool>(f);
 }
@@ -690,58 +695,79 @@ void EditorApp::drawPreferences() {
     toggleRow(9, "Reduce motion", "Stops the text cursor blinking and other movement", &m_prefs.reduceMotion,
               "animation blink", [this] { applyPreferences(); });
 
-    // AI (M3-B1): Assist's provider, and the key it uses (kept in the OS's store, D-197).
+    // AI (M3-B1): Assist's provider, its model and effort, and the key it uses (kept in the OS's store, D-197).
     {
-        const std::vector<std::string> providers{"Mock (examples, no AI service)", "OpenAI"};
-        const int cur = m_prefs.aiProvider == "openai" ? 1 : 0;
+        static constexpr const char* kProviders[] = {"mock", "openai", "anthropic"};
+        const std::vector<std::string> providers{"Mock (examples, no AI service)", "OpenAI", "Anthropic"};
+        int cur = 0;
+        for (int i = 0; i < 3; ++i)
+            if (m_prefs.aiProvider == kProviders[i]) cur = i;
         rows.push_back({10, "Assist provider",
-                        cur == 0 ? "The mock answers a few example requests and sends nothing"
-                                 : "Assist sends your requests and what it reads from the project to OpenAI, with your key",
+                        cur == 0 ? std::string("The mock answers a few example requests and sends nothing")
+                                 : std::format("Assist sends your requests and what it reads from the project to {}, with "
+                                               "your key",
+                                               providers[static_cast<usize>(cur)]),
                         [] { return 260.0f; },
                         [this, providers, cur](ImVec2 at) {
                             ImGui::SetCursorScreenPos(at);
                             ImGui::SetNextItemWidth(260.0f);
                             if (ImGui::BeginCombo("##aiProvider", providers[static_cast<usize>(cur)].c_str())) {
-                                for (int i = 0; i < 2; ++i)
+                                for (int i = 0; i < 3; ++i)
                                     if (ImGui::Selectable(providers[static_cast<usize>(i)].c_str(), i == cur)) {
-                                        m_prefs.aiProvider = i == 1 ? "openai" : "mock";
+                                        m_prefs.aiProvider = kProviders[i];
                                         saveSettings();
                                         m_assistDirty = true;
                                     }
                                 ImGui::EndCombo();
                             }
                         },
-                        {}, "ai assist provider openai mock model"});
+                        {}, "ai assist provider openai anthropic claude mock model"});
+        // A cloud provider's rows: the model, the effort, the key.
+        // The combos keep their ids as pointers, so ids are literals.
+        const auto cloudRows = [&](const char* modelId, const char* effortId, const std::vector<std::string>& names,
+                                   int current, const char* note,
+                                   std::function<void(int)> pickModel, std::string* effort, const char* effortNote,
+                                   const char* keyTitle, const char* keywords) {
+            rows.push_back({10, "Model", note, comboWidth,
+                            combo(modelId, names[static_cast<usize>(current)], names, current,
+                                  [this, pickModel](int i) {
+                                      pickModel(i);
+                                      saveSettings();
+                                      m_assistDirty = true;
+                                  }),
+                            {}, keywords});
+            const std::vector<std::string> efforts{"Medium", "High"};
+            const int level = *effort == "high" ? 1 : 0;
+            rows.push_back({10, "Effort", effortNote, comboWidth,
+                            combo(effortId, efforts[static_cast<usize>(level)], efforts, level,
+                                  [this, effort](int i) {
+                                      *effort = i == 1 ? "high" : "medium";
+                                      saveSettings();
+                                      m_assistDirty = true;
+                                  }),
+                            {}, "reasoning effort thinking"});
+            rows.push_back({10, keyTitle, assistKeyStatus(), [] { return 400.0f; },
+                            [this](ImVec2 at) { drawAssistKeyField(at); }, {}, "api key secret keychain"});
+        };
         if (cur == 1) {
             const auto& models = assist::openAIModels();
             const assist::OpenAIModel* model = assist::findOpenAIModel(m_prefs.openaiModel);
             if (!model) model = &models.front();
             std::vector<std::string> names;
-            int current = 0;
-            for (usize i = 0; i < models.size(); ++i) {
-                names.push_back(models[i].name);
-                if (&models[i] == model) current = static_cast<int>(i);
-            }
-            rows.push_back({10, "Model", model->note, comboWidth,
-                            combo("##openaiModel", names[static_cast<usize>(current)], names, current,
-                                  [this](int i) {
-                                      m_prefs.openaiModel = assist::openAIModels()[static_cast<usize>(i)].id;
-                                      saveSettings();
-                                      m_assistDirty = true;
-                                  }),
-                            {}, "openai gpt model"});
-            const std::vector<std::string> efforts{"Medium", "High"};
-            const int effort = m_prefs.openaiEffort == "high" ? 1 : 0;
-            rows.push_back({10, "Reasoning effort", "High thinks longer and costs more", comboWidth,
-                            combo("##openaiEffort", efforts[static_cast<usize>(effort)], efforts, effort,
-                                  [this](int i) {
-                                      m_prefs.openaiEffort = i == 1 ? "high" : "medium";
-                                      saveSettings();
-                                      m_assistDirty = true;
-                                  }),
-                            {}, "openai reasoning effort thinking"});
-            rows.push_back({10, "OpenAI API key", assistKeyStatus(), [] { return 400.0f; },
-                            [this](ImVec2 at) { drawAssistKeyField(at); }, {}, "openai api key secret keychain"});
+            for (const assist::OpenAIModel& each : models) names.push_back(each.name);
+            cloudRows("##openaiModel", "##openaiEffort", names, static_cast<int>(model - models.data()), model->note,
+                      [this](int i) { m_prefs.openaiModel = assist::openAIModels()[static_cast<usize>(i)].id; },
+                      &m_prefs.openaiEffort, "High reasons longer and costs more", "OpenAI API key", "openai gpt model");
+        } else if (cur == 2) {
+            const auto& models = assist::anthropicModels();
+            const assist::AnthropicModel* model = assist::findAnthropicModel(m_prefs.anthropicModel);
+            if (!model) model = &models.front();
+            std::vector<std::string> names;
+            for (const assist::AnthropicModel& each : models) names.push_back(each.name);
+            cloudRows("##anthropicModel", "##anthropicEffort", names, static_cast<int>(model - models.data()), model->note,
+                      [this](int i) { m_prefs.anthropicModel = assist::anthropicModels()[static_cast<usize>(i)].id; },
+                      &m_prefs.anthropicEffort, "High thinks longer and costs more", "Anthropic API key",
+                      "anthropic claude opus sonnet haiku model");
         }
     }
 

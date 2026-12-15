@@ -10,29 +10,6 @@ namespace ayana::editor::assist {
 
 namespace {
 
-std::string base64(std::string_view bytes) {
-    static constexpr char kDigits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    std::string out;
-    out.reserve((bytes.size() + 2) / 3 * 4);
-    usize i = 0;
-    for (; i + 2 < bytes.size(); i += 3) {
-        const u32 n = (u32(u8(bytes[i])) << 16) | (u32(u8(bytes[i + 1])) << 8) | u32(u8(bytes[i + 2]));
-        out += kDigits[(n >> 18) & 63];
-        out += kDigits[(n >> 12) & 63];
-        out += kDigits[(n >> 6) & 63];
-        out += kDigits[n & 63];
-    }
-    if (i < bytes.size()) {
-        const bool two = i + 1 < bytes.size();
-        const u32 n = (u32(u8(bytes[i])) << 16) | (two ? u32(u8(bytes[i + 1])) << 8 : 0u);
-        out += kDigits[(n >> 18) & 63];
-        out += kDigits[(n >> 12) & 63];
-        out += two ? kDigits[(n >> 6) & 63] : '=';
-        out += '=';
-    }
-    return out;
-}
-
 bool allowsNull(const Json& schema) {
     if (!schema.is_object()) return false;
     if (const auto t = schema.find("type"); t != schema.end()) {

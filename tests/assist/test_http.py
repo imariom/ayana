@@ -107,6 +107,25 @@ class Handler(BaseHTTPRequestHandler):
             for i in range(0, len(stream), 97):
                 self.chunk(stream[i:i + 97])
             self.wfile.write(b"0\r\n\r\n")
+        elif self.path == "/v1/messages":
+            # Like Anthropic's Messages API: the key and version, then a recorded stream in small chunks.
+            body = json.loads(self.body() or "{}")
+            if self.headers.get("x-api-key") != "test-key":
+                self.reply(401, json.dumps({"type": "error", "error": {"type": "authentication_error",
+                                                                       "message": "invalid x-api-key"}}),
+                           [("Content-Type", "application/json")])
+                return
+            if self.headers.get("anthropic-version") != "2026-10-21" or body.get("stream") is not True or \
+                    body.get("tool_choice") != {"type": "auto"}:
+                self.reply(400, json.dumps({"type": "error", "error": {"type": "invalid_request_error",
+                                                                       "message": "unexpected request"}}))
+                return
+            self.start_chunked("text/event-stream")
+            with open(os.path.join(FIXTURES, "anthropic", "tool_call.sse"), encoding="utf-8") as f:
+                stream = f.read()
+            for i in range(0, len(stream), 97):
+                self.chunk(stream[i:i + 97])
+            self.wfile.write(b"0\r\n\r\n")
         else:
             self.reply(404, "not found")
 

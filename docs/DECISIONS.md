@@ -3967,7 +3967,8 @@ Settles D-046's first open question: the owner chose both, with OpenAI as the de
   effort set explicitly (`medium` by default, `high` as the other choice).
 * Always streamed; B0's tools sent in their fixed order with `strict: true`; tool choice `auto` (Opus 5.5 rejects
   forced tool choice); a cache breakpoint after the tools and system prompt; server-side refusal fallbacks
-  (`fallbacks: "default"`), with `stop_reason` checked before the reply is used.
+  (`fallbacks: "default"`), with `stop_reason` checked before the reply is used. Step 7's details, and where it
+  differs from this plan (`propose` without strict, no fallbacks on Haiku), are in D-202.
 
 **Would change if:** the owner wants a third vendor, or a local model as the default.
 
@@ -4036,3 +4037,41 @@ Settles D-046's second and third open questions. The owner approved both, with t
   ask for permission ("Always Allow" ends it).
 
 **Would change if:** the owner wants the screens visible before a cloud provider works.
+
+## D-202 How the Anthropic provider uses the Messages API (2026-12-15, M3-B1 step 7)
+
+Fills in D-196's Anthropic line from Anthropic's docs for API version `2026-10-21`.
+
+* **Models:** `claude-opus-5-5` (the default), `claude-sonnet-5-5` and `claude-haiku-5-5`, a table in
+  `assist/Anthropic.cpp`. Effort is always sent (`medium` or `high`); thinking is adaptive and never disabled (Opus
+  5.5 rejects that). No sampling parameters (a 400 on `2026-10-21`).
+* **Strict tools where they fit.** Strict tool use takes a subset of JSON Schema and has per-request limits (20
+  strict tools, 24 optional parameters, 16 unions). Every tool but `propose` is strict: its `fields` take any
+  component's values, which no strict schema can say. Number and length bounds (`minimum`, `maxItems`, ...) aren't
+  in the subset, so the strict copy says them in the property's description ("at least 1, at most 500") and the tool
+  checks them when it runs, as it always has. Optional properties stay optional. If tools are added past a limit,
+  the request sends the rest without strict, and a test fails first.
+* **Caching:** a breakpoint on the system prompt (the tools come before it, so both are cached), and the top-level
+  `cache_control`, which marks the end of the conversation, so each round reads the rounds before it.
+* **Claude's reply goes back as it came** (`Turn::raw`): thinking blocks with their signatures, text, tool calls.
+  The models check that a thinking block comes back with the same conversation before it, and the session's history
+  only ever grows (D-200), so the request body is the same bytes each round (a test checks this). The history-check
+  beta (`thinking-binding-controls`) isn't used. A stopped round's results and the next request are sent as one user
+  message.
+* **Progress updates:** Opus 5.5 and Sonnet 5.5 write the notes between tool calls as thinking blocks, which are
+  empty by default. The provider asks for them (`thinking.display: "updates"`, beta
+  `thinking-display-updates-2026-08-18`), and they show in the panel's reply as their own paragraph, so a long turn
+  doesn't go quiet. Haiku 5.5 isn't documented as writing them, so it isn't asked.
+* **Refusals:** Opus 5.5 and Sonnet 5.5 send `fallbacks: "default"` (beta `server-side-fallback-2026-07-01`), so a
+  declined request is retried on Anthropic's recommended model in the same stream. Haiku 5.5 has no server-side
+  fallback, so its refusals end as a refusal, and the panel says the model declined. After a fallback partway
+  through a reply, the thinking and tool calls from before the switch don't run and aren't sent back. The `fallback`
+  block stays where it was, as the API asks. Tool calls are held until the reply ends for this reason.
+* **Tool input isn't streamed early** (`eager_input_streaming` stays off). The panel doesn't show a call's input as
+  it arrives, and with it off the API checks each parameter before sending it.
+* **Errors:** 401 points to Preferences > AI. 402 is a billing problem. 404 names the model the key can't use. 413
+  says to clear the conversation. 429 gives `retry-after`. 529 and a mid-stream `overloaded_error` say to try again
+  in a moment. A reply that runs past the context window says to clear the conversation.
+
+**Would change if:** strict mode takes the bounds or open objects, Haiku gets a server-side fallback, or a
+feature needs to change the history (then `thinking-binding-controls` with `drop_block`).
