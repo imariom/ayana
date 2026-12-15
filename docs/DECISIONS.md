@@ -3932,3 +3932,65 @@ D-170's token protocol, as built:
   object) follow too.
 * **A reference outside the copied objects is left as it is:** a duplicated button still calls the same menu,
   and a pasted one the object it called when it was copied. The Hierarchy is skipped: copying sets it.
+
+## D-195 Assist runs on B0's core: IAIProvider, AssistSession, the same tools and Proposals (2026-12-15, M3-B1 planning, draft)
+
+Plan: [milestones/M3-B1-assist-plan.md](milestones/M3-B1-assist-plan.md).
+
+* **`IAIProvider`** (D-046) sends one request and streams the reply as events (text, tool call, done, error). It knows
+  nothing about the editor. **`AssistSession`** runs the loop: tool calls go to B0's tools, `propose` becomes a card
+  and waits for Accept or Reject, and the outcome goes back to the model. At most 20 rounds per request; **Stop**
+  cancels.
+* The network runs on a background thread; tools and Proposals run on the main thread, through a queue polled once
+  a frame (as McpServer does).
+* The mock provider returns scripted **tool calls**, so the "done when" exercises a real card, Accept and undo step
+  without a network.
+
+**Would change if:** a provider needs a shape the event stream can't carry.
+
+## D-196 The first cloud provider is Anthropic's Messages API, over plain HTTPS (2026-12-15, M3-B1 planning, draft)
+
+Settles D-046's first open question with the recommended answer, open to the owner's change.
+
+* **Anthropic only in B1.** No official C++ SDK exists, so requests and streamed replies are built and parsed with
+  nlohmann/json (D-166). `anthropic-version: 2026-10-21`.
+* **`claude-opus-5-5` by default**, `claude-sonnet-5-5` and `claude-haiku-5-5` in Preferences. Adaptive thinking;
+  effort set explicitly (`medium` by default, `high` as the other choice).
+* Always streamed; B0's tools sent in their fixed order with `strict: true`; tool choice `auto` (Opus 5.5 rejects
+  forced tool choice); a cache breakpoint after the tools and system prompt; server-side refusal fallbacks
+  (`fallbacks: "default"`), with `stop_reason` checked before the reply is used.
+
+**Would change if:** the owner wants another vendor first, or a local model before any cloud one.
+
+## D-197 HTTPS through the OS, and libcurl on Linux; keys in the OS keychain (2026-12-15, M3-B1 planning, draft)
+
+Settles D-046's second and third open questions with the recommended answers. **Both need the owner's OK** on the
+licenses named here.
+
+* **HTTP:** `NSURLSession` on macOS, WinHTTP on Windows, the **system libcurl** on Linux (curl license, MIT-style),
+  linked by the editor only and not added to `cmake/Dependencies.cmake`, like ALSA and X11.
+* **Keys:** Keychain Services on macOS, the Credential Manager on Windows, and on Linux the Secret Service over D-Bus
+  with **libdbus loaded at runtime** (as SDL does; AFL-2.1 or GPL-2.0, used under AFL), not libsecret (LGPL). With no
+  Secret Service, the key comes from `ANTHROPIC_API_KEY`, which the editor reads and never stores.
+* A key is never written to a project or settings file, and the key field never shows a stored key.
+
+**Would change if:** the owner declines a license above; then Linux reads the key from the environment only.
+
+## D-198 Assist's consent sits with the agents', per project and per machine (2026-12-15, M3-B1 planning, draft)
+
+* "Let Assist send this project's data to Anthropic" is a checkbox in Project Settings > AI, kept in
+  `Library/ai.ayana` next to the agents' setting (D-167). Off by default. Without it the cloud provider can't run in
+  that project; unchecking it ends a running conversation.
+* The mock provider needs no consent: it sends nothing.
+* The panel always says what's in use and where data goes ("Claude Opus 5.5 · sends project data to Anthropic").
+
+**Would change if:** the owner wants consent per user instead of per project.
+
+## D-199 Assist's run tools act without a card; the mock keeps its examples (2026-12-15, M3-B1 planning, draft)
+
+* `play`, `stop`, `playtest` and `screenshot` act at once for Assist, as for agents (D-168): they change no project
+  file and nothing in the undo history. Every call shows as a line in the conversation.
+* The mock provider keeps D-091's other example answers as scripted replies, captioned as examples, so an empty panel
+  still shows what Assist can do.
+
+**Would change if:** the owner wants every Assist action behind a card.
