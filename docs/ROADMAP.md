@@ -116,7 +116,8 @@ Accept creates the Crate, one Ctrl+Z removes it, and the agent runs a headless p
 An Assist panel that turns requests into Proposals. It works through an `IAIProvider` with three providers:
 a cloud provider (your own API key, kept in the OS keychain), a local one (later) and a mock (D-046). Project
 data is sent only after you opt in (D-046). The tools the AI can call come from the reflection manifest.
-Draft plan, for the owner's review: [milestones/M3-B1-assist-plan.md](milestones/M3-B1-assist-plan.md) (D-195 to D-199).
+Providers: OpenAI (the default) and Anthropic. Plan: [milestones/M3-B1-assist-plan.md](milestones/M3-B1-assist-plan.md)
+(D-195 to D-199).
 
 **Done when:** in the Assist panel, using the MockProvider, "create a cube called Crate at (2,0,0)"
 produces a proposal card. Accept applies it, and a single Ctrl+Z undoes it.

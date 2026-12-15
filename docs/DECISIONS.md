@@ -3933,7 +3933,7 @@ D-170's token protocol, as built:
 * **A reference outside the copied objects is left as it is:** a duplicated button still calls the same menu,
   and a pasted one the object it called when it was copied. The Hierarchy is skipped: copying sets it.
 
-## D-195 Assist runs on B0's core: IAIProvider, AssistSession, the same tools and Proposals (2026-12-15, M3-B1 planning, draft)
+## D-195 Assist runs on B0's core: IAIProvider, AssistSession, the same tools and Proposals (2026-12-15, M3-B1 planning)
 
 Plan: [milestones/M3-B1-assist-plan.md](milestones/M3-B1-assist-plan.md).
 
@@ -3948,45 +3948,49 @@ Plan: [milestones/M3-B1-assist-plan.md](milestones/M3-B1-assist-plan.md).
 
 **Would change if:** a provider needs a shape the event stream can't carry.
 
-## D-196 The first cloud provider is Anthropic's Messages API, over plain HTTPS (2026-12-15, M3-B1 planning, draft)
+## D-196 Two cloud providers, OpenAI (the default) and Anthropic, over plain HTTPS (2026-12-15, M3-B1 planning, from the project owner)
 
-Settles D-046's first open question with the recommended answer, open to the owner's change.
+Settles D-046's first open question: the owner chose both, with OpenAI as the default.
 
-* **Anthropic only in B1.** No official C++ SDK exists, so requests and streamed replies are built and parsed with
-  nlohmann/json (D-166). `anthropic-version: 2026-10-21`.
-* **`claude-opus-5-5` by default**, `claude-sonnet-5-5` and `claude-haiku-5-5` in Preferences. Adaptive thinking;
+* Neither vendor has an official C++ SDK, so each provider builds its requests and parses its streamed replies with
+  nlohmann/json (D-166). Both stream every reply, turn B0's tools into the vendor's tool format, and check each tool
+  call's input against its schema before it runs.
+* **OpenAI:** the Responses API (`POST /v1/responses`) with function tools in strict mode; B0's schemas are converted
+  (every property required, optional ones nullable, `additionalProperties: false`). The default model and its
+  reasoning effort are chosen from OpenAI's model list when its step starts, and recorded here then.
+* **Anthropic:** the Messages API, `anthropic-version: 2026-10-21`. **`claude-opus-5-5` by default**, `claude-sonnet-5-5` and `claude-haiku-5-5` in Preferences. Adaptive thinking;
   effort set explicitly (`medium` by default, `high` as the other choice).
 * Always streamed; B0's tools sent in their fixed order with `strict: true`; tool choice `auto` (Opus 5.5 rejects
   forced tool choice); a cache breakpoint after the tools and system prompt; server-side refusal fallbacks
   (`fallbacks: "default"`), with `stop_reason` checked before the reply is used.
 
-**Would change if:** the owner wants another vendor first, or a local model before any cloud one.
+**Would change if:** the owner wants a third vendor, or a local model as the default.
 
-## D-197 HTTPS through the OS, and libcurl on Linux; keys in the OS keychain (2026-12-15, M3-B1 planning, draft)
+## D-197 HTTPS through the OS, and libcurl on Linux; keys in the OS keychain (2026-12-15, M3-B1 planning)
 
-Settles D-046's second and third open questions with the recommended answers. **Both need the owner's OK** on the
-licenses named here.
+Settles D-046's second and third open questions. The owner approved both, with the licenses named here.
 
 * **HTTP:** `NSURLSession` on macOS, WinHTTP on Windows, the **system libcurl** on Linux (curl license, MIT-style),
   linked by the editor only and not added to `cmake/Dependencies.cmake`, like ALSA and X11.
 * **Keys:** Keychain Services on macOS, the Credential Manager on Windows, and on Linux the Secret Service over D-Bus
   with **libdbus loaded at runtime** (as SDL does; AFL-2.1 or GPL-2.0, used under AFL), not libsecret (LGPL). With no
-  Secret Service, the key comes from `ANTHROPIC_API_KEY`, which the editor reads and never stores.
+  Secret Service, the key comes from `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`, which the editor reads and never stores.
+* One key per provider.
 * A key is never written to a project or settings file, and the key field never shows a stored key.
 
-**Would change if:** the owner declines a license above; then Linux reads the key from the environment only.
+**Would change if:** a Linux distribution ships neither libcurl nor a Secret Service; then the environment only.
 
-## D-198 Assist's consent sits with the agents', per project and per machine (2026-12-15, M3-B1 planning, draft)
+## D-198 Assist's consent sits with the agents', per project and per machine (2026-12-15, M3-B1 planning)
 
-* "Let Assist send this project's data to Anthropic" is a checkbox in Project Settings > AI, kept in
+* "Let Assist send this project's data to the AI provider" (naming OpenAI or Anthropic) is a checkbox in Project Settings > AI, kept in
   `Library/ai.ayana` next to the agents' setting (D-167). Off by default. Without it the cloud provider can't run in
-  that project; unchecking it ends a running conversation.
+  that project; unchecking it ends a running conversation, and changing the provider asks again.
 * The mock provider needs no consent: it sends nothing.
-* The panel always says what's in use and where data goes ("Claude Opus 5.5 · sends project data to Anthropic").
+* The panel always says what's in use and where data goes ("<model> · sends project data to OpenAI").
 
 **Would change if:** the owner wants consent per user instead of per project.
 
-## D-199 Assist's run tools act without a card; the mock keeps its examples (2026-12-15, M3-B1 planning, draft)
+## D-199 Assist's run tools act without a card; the mock keeps its examples (2026-12-15, M3-B1 planning, the owner's answers)
 
 * `play`, `stop`, `playtest` and `screenshot` act at once for Assist, as for agents (D-168): they change no project
   file and nothing in the undo history. Every call shows as a line in the conversation.

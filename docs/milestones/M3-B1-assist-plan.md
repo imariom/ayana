@@ -1,7 +1,7 @@
 # M3-B1: Ayana Assist, an AI in the editor's own panel
 
-> **Status:** draft for the owner's review (D-195 to D-199), 2026-12-15. Five questions are open (below); the
-> draft takes the recommended answer for each, and nothing is built until the owner has looked at them.
+> **Status:** planned (D-195 to D-199), 2026-12-15. The owner answered the five open questions the same day
+> (below): OpenAI and Anthropic as providers, OpenAI the default; the rest as recommended.
 
 ## What it is
 
@@ -10,7 +10,8 @@ floor?"), an AI model reads the project through the same tools agents use (M3-B0
 Proposal card you accept or reject. Accepted cards apply as one undo step named "Assist: …" (D-044).
 
 B0 let outside agents do this with their own subscriptions. B1 puts it inside the editor for people who don't run an
-agent: you pick a provider, give it a key (or nothing, for the mock), and talk to it in Assist.
+agent: you pick a provider (OpenAI by default, or Anthropic), give it a key (or nothing, for the mock), and talk to
+it in Assist.
 
 Everything here is editor-only (D-043): CMake keeps it out of `ayana-player` and the engine libraries, as it does
 `editor/assist/` today.
@@ -35,9 +36,9 @@ panel today is the mock from D-091: scripted replies, no access to anything.
 
 ```
  Assist panel ──► AssistSession ──► IAIProvider ──► MockProvider        (scripted, no network: tests, CI)
- (conversation,   (the loop:         (one request,  └► AnthropicProvider (HTTPS, your key)
-  cards, Stop)     tool calls,        streamed       └► (later) local and other providers
-                   Proposals)         reply)
+ (conversation,   (the loop:         (one request,  ├► OpenAIProvider    (HTTPS, your key; the default)
+  cards, Stop)     tool calls,        streamed       ├► AnthropicProvider (HTTPS, your key)
+                   Proposals)         reply)         └► (later) a local provider
         │                │
         │                └──► Tools (B0): read tools run now; propose waits for a card; run tools act (D-168)
         └──► cards ──► Accept ──► AssistApply ──► EditorCommands (one undo step)
@@ -52,10 +53,33 @@ panel today is the mock from D-091: scripted replies, no access to anything.
 * **Threads:** the network runs on a background thread; events reach the main thread through a queue polled once a
   frame, as McpServer does. Tools and Proposals run on the main thread, which owns the scene.
 
-## The Anthropic provider (D-196)
+## Two cloud providers (D-196)
 
-The first cloud provider calls Anthropic's Messages API (`POST /v1/messages`) directly over HTTPS: there is no
-official C++ SDK, so the request and the streamed reply are built and parsed with nlohmann/json (D-166).
+Both call their vendor's HTTP API directly: neither vendor has an official C++ SDK, so requests and streamed replies
+are built and parsed with nlohmann/json (D-166). Both turn B0's tool list into the vendor's tool format, stream
+every reply, check each tool call's input against its schema before running it, and map the vendor's errors onto
+the same few messages (below). What differs is the request and the stream's shape, so each provider is one class and
+one set of recorded streams.
+
+**OpenAI is the default** (the owner's choice): a new project's Assist uses it once a key is saved and the project
+has opted in.
+
+### OpenAI
+
+* **API:** the Responses API (`POST /v1/responses`), with `Authorization: Bearer <key>`, streamed as server-sent
+  events, with B0's tools as function tools.
+* **Strict schemas:** OpenAI's strict mode wants every object to list all its properties as required and to set
+  `additionalProperties: false`. B0's schemas are converted on the way out (optional fields become nullable), and
+  a converter test keeps them valid as the manifest grows.
+* **Model and reasoning effort:** a small table in the provider, filled in at step 6 from OpenAI's model list at
+  that time (the docs move faster than this plan); Preferences picks from it. The default is recorded in D-196 when
+  it's chosen.
+* **Every detail above is checked against OpenAI's API reference when step 6 starts**, and the recorded streams in
+  the tests come from real responses.
+
+### Anthropic
+
+Calls Anthropic's Messages API (`POST /v1/messages`).
 
 * **Headers:** `x-api-key`, `anthropic-version: 2026-10-21`, and the beta header for refusal fallbacks (below).
 * **Model:** `claude-opus-5-5` by default. Preferences offer `claude-sonnet-5-5` and `claude-haiku-5-5` too: cheaper
@@ -74,6 +98,9 @@ official C++ SDK, so the request and the streamed reply are built and parsed wit
 * **Refusals:** `stop_reason: "refusal"` is checked before the reply is used. The request opts into server-side
   fallbacks (`fallbacks: "default"` with the `server-side-fallback-2026-07-01` beta), so a declined request is
   retried on a fallback model in the same call. If it still ends in a refusal, the panel says so plainly.
+
+### Both
+
 * **Errors:** 401 says the key is wrong (with a link to Preferences), 429 and 529 say to wait and retry (the
   `retry-after` header gives how long), and network failures say what failed. Nothing is retried silently more than
   once.
@@ -89,15 +116,17 @@ scripted answers. Tests and the editor checks use the mock; it's also what Assis
 
 ## Keys, consent and settings (D-197, D-198)
 
-* **Keys live in the OS keychain**, never in project or settings files (D-046): Keychain Services on macOS, the
-  Credential Manager on Windows, the Secret Service on Linux (open question 3). Preferences > AI has the provider,
-  the model, effort, and the key field: **Save** stores it, **Remove** deletes it, and the field never shows a
+* **Keys live in the OS keychain**, one per provider, never in project or settings files (D-046): Keychain Services
+  on macOS, the Credential Manager on Windows, the Secret Service on Linux (D-197). With no Secret Service running,
+  the key comes from `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`, which the editor reads and never stores. Preferences > AI
+  has the provider, the model, effort, and the key field: **Save** stores it, **Remove** deletes it, and the field never shows a
   stored key, only "A key is saved".
 * **Consent is per project and per machine**, next to the agents' setting in `Library/ai.ayana` (D-167): "Let Assist
-  send this project's data to Anthropic". Until it's checked, the cloud provider can't be used in that project, and
+  send this project's data to the AI provider", naming the one chosen (OpenAI or Anthropic). Changing the provider
+  asks again. Until it's checked, the cloud provider can't be used in that project, and
   Assist says why with a button that opens Project Settings > AI. Unchecking it ends a running conversation. The
   mock needs no consent: it sends nothing.
-* **Where it shows:** the panel's footer names what's in use ("Claude Opus 5.5 · sends project data to Anthropic"),
+* **Where it shows:** the panel's footer names what's in use ("<model> · sends project data to OpenAI"),
   and the conversation's first line says the same before the first request goes out.
 
 ## The panel (STYLE.md, step 3)
@@ -118,35 +147,27 @@ No test reaches the network. Each step's tests run in `ctest` on every platform:
 
 * **The session loop with the mock:** tool calls run, a Proposal becomes a card, Accept and Reject reach the model,
   Stop cancels, the round limit holds.
-* **The Anthropic provider without the network:** request bodies against golden JSON files; recorded streams
-  (`tests/assist/fixtures/*.sse`) parsed into the right events, including a tool call split across many deltas, a
-  refusal, an error and a cut-off stream.
+* **Both cloud providers without the network:** request bodies against golden JSON files; recorded streams
+  (`tests/assist/fixtures/<provider>/*.sse`) parsed into the right events, including a tool call split across many
+  deltas, a refusal, an error and a cut-off stream. OpenAI's strict-schema conversion of every B0 tool.
 * **HTTP:** each platform's client against a local Python server on `127.0.0.1` that answers like the API (plain
   HTTP; TLS is the OS's or libcurl's job).
 * **Editor check `--debug-assist`**, rewritten for the "done when": the mock's Crate request, the card, Accept, one
   Ctrl+Z.
-* **By hand, once:** a real key and the same request with Claude Opus 5.5.
+* **By hand, once per provider:** a real key and the same request, with OpenAI's default model and with Claude
+  Opus 5.5.
 
-## Open questions for the owner
+## The owner's answers (2026-12-15)
 
-D-046 left three questions for this plan, and two more came up. The draft takes the recommended answer for each.
+D-046 left three questions for this plan, and two more came up. The owner answered all five:
 
-1. **Which cloud providers?** Recommended: **Anthropic only** in B1. The interface allows more, and a local provider
-   is planned for later (D-046). Supporting another vendor later means a second request format behind the same
-   interface.
-2. **The HTTP client.** Recommended: the OS's own on macOS (`NSURLSession`) and Windows (WinHTTP), and on Linux
-   **the system's libcurl** (`libcurl4-openssl-dev` / `libcurl-devel`), found by CMake and linked by the editor only.
-   Its license is curl's, MIT-style but not one of D-003's four names, so it needs your OK. Nothing is added to
-   `cmake/Dependencies.cmake`: it's a system library like ALSA or X11.
-3. **The Linux keychain.** Recommended: the **Secret Service over D-Bus, loading libdbus at runtime** the way SDL
-   already does, so nothing new is linked. libdbus is dual-licensed (AFL-2.1 or GPL-2.0); loading it at runtime and
-   using the AFL terms avoids the GPL, but it's your call. The alternative is libsecret, which is LGPL (D-046). Where
-   no Secret Service is running, the key comes from the `ANTHROPIC_API_KEY` environment variable, which the editor
-   reads but never stores.
-4. **Do Assist's run tools need a card?** Recommended: **no**, as for agents (D-168): `play`, `stop`, `playtest` and
-   `screenshot` change no project file and nothing in the undo history. Every call shows in the conversation.
-5. **The mock's other example answers** ("Why isn't my player jumping?" and so on). Recommended: keep them as
-   scripted replies in the mock provider, captioned as examples, so the empty panel still shows what Assist can do.
+1. **Providers:** **OpenAI (the default) and Anthropic** in B1 (D-196). A local provider stays for later (D-046).
+2. **The Linux HTTP client:** the **system libcurl**, approved (D-197). `NSURLSession` on macOS and WinHTTP on
+   Windows. Nothing is added to `cmake/Dependencies.cmake`: it's a system library like ALSA or X11.
+3. **The Linux keychain:** the **Secret Service over D-Bus, with libdbus loaded at runtime** as SDL does, under its
+   AFL-2.1 terms; not libsecret (LGPL). Without a Secret Service, the environment variables above (D-197).
+4. **Run tools without a card:** **yes**, as for agents (D-199, D-168). Every call shows in the conversation.
+5. **The mock's other examples:** **kept** as scripted replies, captioned as examples (D-199).
 
 ## Steps
 
@@ -160,16 +181,18 @@ Each step ends with a clean build, the full `ctest`, and a commit.
 4. **HTTP and server-sent events:** the three platform clients and the SSE parser, with the local test server.
 5. **Keys and consent:** the keychain on each platform, Preferences > AI, the consent checkbox in Project
    Settings > AI.
-6. **The Anthropic provider:** request building, streaming, tool calls, caching, refusals and errors, with golden
-   requests and recorded streams.
-7. **Docs:** a user guide (`docs/AI-ASSIST.md`: setup, what's sent, costs are on your key), ARCHITECTURE.md and the
-   roadmap.
+6. **The OpenAI provider:** the API checked against OpenAI's reference first, then request building with strict
+   schemas, streaming, tool calls and errors, with golden requests and recorded streams. Its default model goes into
+   D-196.
+7. **The Anthropic provider:** the same, plus caching and refusal fallbacks.
+8. **Docs:** a user guide (`docs/AI-ASSIST.md`: setup for each provider, what's sent, costs are on your key),
+   ARCHITECTURE.md and the roadmap.
 
 ## Done when
 
 In the Assist panel, using the mock provider, "Create a cube called Crate at (2, 0, 0)" produces a Proposal card.
 Accept creates the Crate, and a single Ctrl+Z removes it. The editor check does this in CI with no network and no
-AI. By hand, the same request with a real key and Claude Opus 5.5 does the same.
+AI. By hand, the same request with a real key does the same with OpenAI (the default) and with Anthropic.
 
 ## Later (not in B1)
 
