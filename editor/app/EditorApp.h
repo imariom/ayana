@@ -30,6 +30,7 @@
 #include "checks/Checks.h"
 
 #include "assist/AgentHost.h"
+#include "assist/AssistSession.h"
 #include "assist/McpServer.h"
 
 #include <ayana/scene/PhysicsSystem2D.h>
@@ -110,7 +111,7 @@ struct EditorOptions {
     bool debugEffects = false;           // --debug-effects: Create > Effects, Start From, pause, restart, undo
     bool debugWater = false;             // --debug-water: a Water 2D under the player: drawn, ripples, undo
     bool debugShadows = false;           // --debug-shadows: a polygon caster's points: drag, add, Delete, undo
-    bool debugAssist = false;            // --debug-assist: the mock Assist panel; nothing in the project changes
+    bool debugAssist = false;            // --debug-assist: the mock's Crate request, Accept, one undo
     bool debugMcp = false;               // --debug-mcp (on a project copy): an agent's Proposal, Accept, undo, Reject
     bool debugTabs = false;              // --debug-tabs: click an inactive tab's close button
     bool debugMenus = false;             // --debug-menus: a context menu and its submenu open (screenshot)
@@ -378,6 +379,12 @@ private:
     assist::AgentSettings m_agentSettings;
     std::unique_ptr<assist::AgentHost> m_agentHost;
     std::unique_ptr<assist::McpServer> m_mcp; // after m_agentHost: destroyed first
+    // What the AI tools read (shared by Assist and agents): the scene, selection, project and last script reload.
+    assist::ToolContext toolContext();
+    // Ayana Assist (Assist.cpp, M3-B1, D-195): one conversation per open project, with the mock provider for now.
+    void startAssist();  // after a project opens
+    void updateAssist(); // every frame: the provider's events, then the panel gets the session
+    std::unique_ptr<assist::AssistSession> m_assist;
     void loadSettings();
     void saveSettings() const;
     // Preferences (Preferences.cpp, mockup 08, D-040).

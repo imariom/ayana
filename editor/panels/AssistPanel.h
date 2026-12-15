@@ -1,6 +1,5 @@
 #pragma once
 
-#include "../app/AssistMock.h"
 #include "Panel.h"
 
 #include <ayana/core/Types.h>
@@ -12,13 +11,16 @@
 
 namespace ayana::editor {
 
-// Assist, as a mock (D-091): a chat with scripted answers and proposal cards, to settle how it should look and
-// feel. It talks to no service and has no way to change the project: it never touches the scene, the assets or
-// the command stack. The working Assist is M3-B.
+namespace assist {
+class AssistSession;
+}
+
+// Ayana Assist (M3-B1, D-195): a conversation with an AI provider. The panel draws the session's entries (your
+// requests, the replies as they stream, a muted line per tool it used, Proposal cards) and sends what you type. It
+// changes nothing itself: Accept goes through the session, which applies the Proposal as one undo step.
 //
-// Real cards come from outside AI agents (Ayana MCP, M3-B0, D-165): the editor hands the waiting Proposals over every
-// frame, and Accept / Reject call back into the editor, which applies them as one undo step. They're drawn above the
-// scripted conversation.
+// Cards from outside AI agents (Ayana MCP, M3-B0, D-165) are drawn above the conversation: the editor hands the
+// waiting Proposals over every frame, and Accept / Reject call back into the editor.
 class AssistPanel final : public Panel {
 public:
     AssistPanel();
@@ -27,13 +29,15 @@ public:
     std::vector<HeaderAction> headerActions() const override;
     void onHeaderAction(EditorContext& ctx, int index) override;
 
-    // What the composer and the cards do (also used by --debug-assist).
-    void submit(std::string_view prompt);
-    void decide(usize message, bool accept);
+    // Every frame, from the editor: the conversation (null: no project open), and whether Accept can apply now
+    // (not during Play).
+    void setSession(assist::AssistSession* session, bool canApply) {
+        m_session = session;
+        m_canApply = canApply;
+    }
+    // What the composer and the buttons do (also used by --debug-assist).
+    bool submit(std::string_view prompt);
     void clear();
-    bool thinking() const { return m_thinking > 0.0f; }
-    usize messageCount() const { return m_messages.size(); }
-    bool hasProposal(usize message) const { return message < m_messages.size() && m_messages[message].reply.proposal; }
 
     // Agents' Proposals (D-165).
     struct AgentCard {
@@ -42,9 +46,9 @@ public:
         std::string title;
         std::vector<std::string> lines; // one per change
     };
-    // Every frame, from the editor: the cards waiting, and whether Accept can apply now (not during Play).
-    void setAgentCards(std::vector<AgentCard> waiting, bool canApply);
-    // The agents connected now ("" = none): the panel's first line names them instead of the preview badge.
+    // Every frame, from the editor: the cards waiting.
+    void setAgentCards(std::vector<AgentCard> waiting);
+    // The agents connected now ("" = none): the panel's first line names them.
     void setAgentsLine(std::string line) { m_agentsLine = std::move(line); }
     // Accept or Reject was pressed (after the panel is drawn, never in the middle of it).
     std::function<void(u64 id, bool accept)> onAgentDecision;
@@ -58,36 +62,44 @@ public:
     }
 
 private:
-    enum class Decision { Pending, Accepted, Rejected };
-    struct Message {
-        bool fromUser = false;
-        std::string prompt;  // the user's words
-        assist::mock::Reply reply; // Assist's
-        Decision decision = Decision::Pending;
-    };
-
-    void drawConversation(float height);
-    void drawProposal(usize message);
-    void drawComposer();
     struct AgentDecided {
         AgentCard card;
         std::string outcome;
         bool ok = false;
     };
-    void drawAgentCard(const AgentCard& card, const AgentDecided* decided);
+    // A Proposal card; true when one of its buttons was pressed (`accept` says which).
+    struct CardView {
+        std::string caption; // "PROPOSAL · Assist"
+        std::string title;
+        const std::vector<std::string>* lines = nullptr;
+        bool waiting = true;
+        std::string outcome; // shown when it isn't waiting
+        bool ok = false;
+    };
+    bool drawCard(const char* id, const CardView& card, bool& accept);
 
+    void drawFirstLine(EditorContext& ctx);
+    void drawConversation(float height);
+    void drawEmpty();
+    void drawEntries();
+    void drawComposer();
+
+    assist::AssistSession* m_session = nullptr;
+    bool m_canApply = true;
     std::vector<AgentCard> m_agentWaiting;
     std::vector<AgentDecided> m_agentDecided; // oldest first
-    bool m_agentCanApply = true;
     std::string m_agentsLine;
-    u64 m_agentPressed = 0; // a button pressed this frame
-    bool m_agentPressedAccept = false;
 
-    std::vector<Message> m_messages;
-    std::string m_pending; // the prompt being "thought about"
-    float m_thinking = 0.0f;
-    char m_input[512] = {};
+    // A button pressed this frame, acted on after drawing (the decision changes the lists drawn).
+    enum class Pressed { None, Agent, Assist };
+    Pressed m_pressed = Pressed::None;
+    u64 m_pressedId = 0;
+    bool m_pressedAccept = false;
+
+    char m_input[1024] = {};
     bool m_scrollToEnd = false;
+    usize m_seenEntries = 0;
+    usize m_seenText = 0;
     bool m_reduceMotion = false;
 };
 

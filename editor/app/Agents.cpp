@@ -39,39 +39,41 @@ std::vector<assist::McpServer::ConnectionInfo> EditorApp::connectedAgents() cons
     return list;
 }
 
+assist::ToolContext EditorApp::toolContext() {
+    assist::ToolContext t;
+    t.scene = &m_scene;
+    t.scenePath = sceneAssetPath();
+    t.sceneDirty = m_commands.dirty();
+    t.project = m_project ? &*m_project : nullptr;
+    t.assets = m_assets.isOpen() ? &m_assets : nullptr;
+    t.selection = m_ctx.selectedEntities();
+    if (m_project) t.manifest = m_project->root / "Library" / "ayana-manifest.json";
+    t.playing = m_ctx.playing;
+    if (m_hasReloadStatus) {
+        const ScriptReloadEvent& r = m_reloadStatus;
+        Json j = {{"language", r.language},
+                  {"state", r.state == ScriptReloadEvent::State::Compiling  ? "compiling"
+                            : r.state == ScriptReloadEvent::State::Reloaded ? "reloaded"
+                                                                            : "failed"},
+                  {"files", r.files},
+                  {"milliseconds", r.milliseconds},
+                  {"objects", r.instances},
+                  {"secondsAgo", static_cast<int>(ImGui::GetTime() - m_reloadStatusTime)}};
+        Json errors = Json::array();
+        for (const Diagnostic& d : r.diagnostics)
+            errors.push_back({{"file", d.file}, {"line", d.line}, {"column", d.column}, {"code", d.code}, {"message", d.message}});
+        if (!errors.empty()) j["errors"] = std::move(errors);
+        t.hotReload = std::move(j);
+    }
+    return t;
+}
+
 void EditorApp::startAgents() {
     if (!m_project) return;
     m_agentSettings = assist::loadAgentSettings(agentSettingsFile());
     if (!m_agentSettings.enabled || m_mcp) return;
     m_agentHost = std::make_unique<assist::AgentHost>(assist::AgentHost::Env{
-        [this] {
-            assist::ToolContext t;
-            t.scene = &m_scene;
-            t.scenePath = sceneAssetPath();
-            t.sceneDirty = m_commands.dirty();
-            t.project = m_project ? &*m_project : nullptr;
-            t.assets = m_assets.isOpen() ? &m_assets : nullptr;
-            t.selection = m_ctx.selectedEntities();
-            if (m_project) t.manifest = m_project->root / "Library" / "ayana-manifest.json";
-            t.playing = m_ctx.playing;
-            if (m_hasReloadStatus) {
-                const ScriptReloadEvent& r = m_reloadStatus;
-                Json j = {{"language", r.language},
-                          {"state", r.state == ScriptReloadEvent::State::Compiling  ? "compiling"
-                                    : r.state == ScriptReloadEvent::State::Reloaded ? "reloaded"
-                                                                                    : "failed"},
-                          {"files", r.files},
-                          {"milliseconds", r.milliseconds},
-                          {"objects", r.instances},
-                          {"secondsAgo", static_cast<int>(ImGui::GetTime() - m_reloadStatusTime)}};
-                Json errors = Json::array();
-                for (const Diagnostic& d : r.diagnostics)
-                    errors.push_back({{"file", d.file}, {"line", d.line}, {"column", d.column}, {"code", d.code}, {"message", d.message}});
-                if (!errors.empty()) j["errors"] = std::move(errors);
-                t.hotReload = std::move(j);
-            }
-            return t;
-        },
+        [this] { return toolContext(); },
         [this](const assist::Proposal& p) { return assist::check(p, m_scene, &m_prefabs); },
         [this](const assist::Proposal& p) { return assist::describe(p, m_scene); },
         [this](const assist::Tool& tool, const Json& args, std::function<void(assist::ToolResult)> reply) {
@@ -111,13 +113,13 @@ void EditorApp::setAgentsEnabled(bool on) {
 void EditorApp::updateAgents() {
     if (m_assistPanel && !m_assistPanel->onAgentDecision)
         m_assistPanel->onAgentDecision = [this](u64 id, bool accept) { decideAgentProposal(id, accept); };
+    pollAgentRuns(); // Assist's run tools too
     if (!m_mcp) {
-        if (m_assistPanel && m_assistPanel->agentCardCount() > 0) m_assistPanel->setAgentCards({}, true);
+        if (m_assistPanel && m_assistPanel->agentCardCount() > 0) m_assistPanel->setAgentCards({});
         if (m_assistPanel) m_assistPanel->setAgentsLine({});
         return;
     }
     m_mcp->poll();
-    pollAgentRuns();
     // The cards waiting (D-165). A new one brings Assist forward.
     if (m_assistPanel) {
         std::vector<AssistPanel::AgentCard> cards;
@@ -127,7 +129,7 @@ void EditorApp::updateAgents() {
             m_lastAgentCard = cards.back().id;
             showPanel("Assist");
         }
-        m_assistPanel->setAgentCards(std::move(cards), !m_ctx.playing);
+        m_assistPanel->setAgentCards(std::move(cards));
         std::string line;
         for (const assist::McpServer::ConnectionInfo& i : connectedAgents())
             line += (line.empty() ? "" : ", ") + i.client.display();

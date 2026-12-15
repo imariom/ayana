@@ -39,6 +39,7 @@ struct Entry {
     std::string text;
     u64 card = 0;        // Card: its id
     std::string outcome; // Card: "" while it waits, then "Accepted", "Rejected" or why it couldn't be applied
+    std::vector<std::string> lines; // Card: describe()'s lines, kept after the card is decided
 };
 
 // A Proposal waiting for the user.

@@ -268,84 +268,99 @@ void EditorApp::debugDebugger(u64 frame) {
 #include "TabLayout.h"
 
 #include "../panels/AssistPanel.h"
+#include "assist/MockProvider.h"
 
 namespace ayana::editor {
 
-// --debug-assist (D-091; --frames 200, with --screenshot to see the panel): the mock Assist panel answers two
-// requests, a proposal is accepted and another rejected, and the project is exactly as it was. Also creates a
-// Light 2D and a Particle Emitter 2D from the Create menu's commands, each one undo step.
+// --debug-assist (M3-B1's "done when"; --frames 400, with --screenshot to see the panel): with the mock provider,
+// "Create a cube called Crate at (2, 0, 0)" reads the scene and shows a card; Accept applies it as one undo step
+// named "Assist: Create Crate"; the model hears it; one undo takes it back. Then a second request is rejected and
+// changes nothing, and Stop ends a third. Each wait gives up after 600 frames.
 void EditorApp::debugAssist(u64 frame) {
-    // Assist "thinks" for a set time, not a set number of frames: each answer is waited for (up to 1200 frames), and
-    // the steps after it count from when it came.
     static usize entities = 0, steps = 0;
     static int stage = 0;
     static u64 at = 0;
-    const auto unchanged = [this] {
-        return m_scene.size() == entities && m_commands.undoCount() == steps && !m_commands.dirty();
-    };
-    const auto answered = [this](usize messages) {
-        return !m_assistPanel->thinking() && m_assistPanel->messageCount() >= messages;
-    };
-    const auto gaveUp = [&](const char* what) {
-        if (frame < at + 1200) return false;
-        check(false, std::format("assist: {} (no answer after 1200 frames, {} messages)", what,
-                                 m_assistPanel->messageCount()));
+    if (stage < 0) return;
+    const auto fail = [&](const std::string& what) {
+        check(false, "assist: " + what);
         endCheck();
-        stage = 9;
-        return true;
+        stage = -1;
+    };
+    const auto crate = [this] {
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == "Crate") return e;
+        return scene::kNoEntity;
+    };
+    const auto lastText = [this](assist::Entry::Kind kind) {
+        const auto& entries = m_assist->entries();
+        for (auto it = entries.rbegin(); it != entries.rend(); ++it)
+            if (it->kind == kind) return it->text;
+        return std::string();
     };
     if (frame == 10) {
+        if (!m_assist) return fail("no session (is a project open?)");
         entities = m_scene.size();
         steps = m_commands.undoCount();
         showPanel("Assist");
     }
     if (frame == 20) {
-        m_assistPanel->submit(assist::mock::kExamplePrompts[0]);
+        check(m_assistPanel->submit(assist::kMockExamplePrompts[0]), "assist: the Crate request is sent");
         stage = 1;
         at = frame;
     }
-    if (stage == 1 && answered(2)) {
-        check(m_assistPanel->messageCount() == 2 && m_assistPanel->hasProposal(1),
-              std::format("assist: a request gets an answer with a proposal ({} messages)", m_assistPanel->messageCount()));
-        m_assistPanel->decide(1, true);
+    if (stage == 0 || frame < 20) return;
+    if (frame > at + 600) return fail(std::format("stage {} waited 600 frames", stage));
+    switch (stage) {
+    case 1: // the card
+        if (!m_assist->waitingForCards()) return;
+        check(m_assist->cards().size() == 1 && m_assist->cards().front().proposal.title == "Create Crate",
+              "assist: the request shows a card \"Create Crate\"");
+        check(std::ranges::any_of(m_assist->entries(),
+                                  [](const assist::Entry& e) { return e.kind == assist::Entry::Kind::ToolLine && e.text == "Scene hierarchy"; }),
+              "assist: it read the scene first (a tool line)");
+        check(m_scene.size() == entities && m_commands.undoCount() == steps, "assist: nothing changed before Accept");
         stage = 2;
         at = frame;
-    } else if (stage == 1 && gaveUp("a request gets an answer with a proposal")) {
         return;
-    }
-    if (stage == 2 && frame == at + 5) check(unchanged(), "assist: accepting the mock proposal leaves the project as it was");
-    if (stage == 2 && frame == at + 10) {
-        m_assistPanel->submit(assist::mock::kExamplePrompts[1]);
+    case 2: // Accept (after a few frames, for --screenshot)
+        if (frame < at + 30) return;
+        check(m_assist->accept(m_assist->cards().front().id), "assist: Accept");
+        check(crate() != scene::kNoEntity && m_scene.transform(crate()).position.x == 2.0f, "assist: Crate is at (2, 0, 0)");
+        check(m_commands.undoCount() == steps + 1 && m_commands.undoName(m_commands.undoCount() - 1) == "Assist: Create Crate",
+              std::format("assist: one undo step, \"Assist: Create Crate\" ({} steps, \"{}\")", m_commands.undoCount() - steps,
+                          m_commands.undoCount() > 0 ? m_commands.undoName(m_commands.undoCount() - 1) : ""));
         stage = 3;
         at = frame;
-    }
-    if (stage == 3 && answered(4)) {
-        m_assistPanel->decide(3, false);
-        check(m_assistPanel->messageCount() == 4 && unchanged(),
-              std::format("assist: a second request, rejected, leaves it as it was too ({} messages)",
-                          m_assistPanel->messageCount()));
+        return;
+    case 3: // the model hears it, then one undo
+        if (m_assist->busy()) return;
+        check(lastText(assist::Entry::Kind::Reply).find("Edit > Undo") != std::string::npos,
+              "assist: the answer says it was applied");
+        m_commands.undo();
+        check(crate() == scene::kNoEntity && m_scene.size() == entities && m_commands.undoCount() == steps,
+              "assist: one undo takes it back");
+        check(m_assistPanel->submit(assist::kMockExamplePrompts[0]), "assist: a second request");
         stage = 4;
         at = frame;
-    } else if (stage == 3 && gaveUp("a second request gets an answer")) {
         return;
-    }
-    if (stage != 4) return;
-    if (frame == at + 2) {
-        const scene::EntityId light = m_commands.create(EditorCommands::Create::Light2D);
-        check(m_scene.name(light) == "Light 2D" && m_scene.has<scene::Light2D>(light), "assist: Create > Light 2D makes one");
-    }
-    if (frame == at + 4) {
-        const scene::EntityId particles = m_commands.create(EditorCommands::Create::ParticleEmitter);
-        check(m_scene.name(particles) == "Particles" && m_scene.has<scene::ParticleEmitter2D>(particles),
-              "assist: Create > Particle Emitter makes one");
-    }
-    if (frame == at + 5)
-        check(m_commands.undoCount() - steps == 2, std::format("assist: one undo step each ({})", m_commands.undoCount() - steps));
-    if (frame == at + 6) m_commands.undo();
-    if (frame == at + 7) m_commands.undo();
-    if (frame == at + 9) {
-        check(m_scene.size() == entities, "assist: two undos remove them");
+    case 4: // Reject
+        if (!m_assist->waitingForCards()) return;
+        m_assist->reject(m_assist->cards().front().id);
+        stage = 5;
+        at = frame;
+        return;
+    case 5:
+        if (m_assist->busy()) return;
+        check(crate() == scene::kNoEntity && m_commands.undoCount() == steps, "assist: Reject changes nothing");
+        check(lastText(assist::Entry::Kind::Reply).find("left the scene as it was") != std::string::npos,
+              "assist: the answer says nothing changed");
+        m_assistPanel->submit(assist::kMockExamplePrompts[2]);
+        m_assist->stop(); // before the reply streams in
+        check(!m_assist->busy() && lastText(assist::Entry::Kind::Notice) == "Stopped.", "assist: Stop ends a request");
         endCheck();
+        stage = -1;
+        return;
+    default: return;
     }
 }
 

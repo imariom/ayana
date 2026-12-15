@@ -173,6 +173,7 @@ EditorApp::EditorApp(EditorOptions options) : m_options(std::move(options)), m_s
 }
 
 EditorApp::~EditorApp() {
+    m_assist.reset();
     stopAgents("The editor closed");
     m_commands.purgeStaging([this](const std::string& p) { return m_platform && m_platform->moveToTrash(p); });
     if (m_device) m_device->waitIdle();
@@ -845,6 +846,7 @@ void EditorApp::frame(f32 dt) {
     pollAssets(dt);
     updateRecovery(dt);
     updateAgents();
+    updateAssist();
     // Preferences > General: autosave the open scene (only one that has a file and unsaved changes).
     if (m_prefs.autosaveMinutes > 0 && !m_ctx.playing && !m_showHub) {
         m_autosaveTimer += dt;
