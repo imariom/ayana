@@ -1,7 +1,7 @@
 # M3-B1: Ayana Assist, an AI in the editor's own panel
 
-> **Status:** built in steps 1 to 8, 2026-12-15 (D-195 to D-202); left: the owner's hand tests with real
-> OpenAI and Anthropic keys. Planned the same day; the owner answered the five open questions (below): OpenAI and Anthropic as
+> **Status:** done 2026-12-15: built in steps 1 to 8 (D-195 to D-202), and the owner closed it. The hand test
+> with a real Anthropic key is still to come, when the owner has one. Planned the same day; the owner answered the five open questions (below): OpenAI and Anthropic as
 > providers, OpenAI the default; the rest as recommended. How to use it: [AI-ASSIST.md](../AI-ASSIST.md).
 
 ## What it is

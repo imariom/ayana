@@ -111,7 +111,7 @@ the server is off until you turn it on for a project (D-163 to D-168). Plan:
 **Done when:** with Claude Code connected, "create a cube called Crate at (2,0,0)" shows a card from Claude Code.
 Accept creates the Crate, one Ctrl+Z removes it, and the agent runs a headless playtest and reads its report.
 
-### M3-B1: Ayana Assist
+### M3-B1: Ayana Assist ✅
 
 An Assist panel that turns requests into Proposals. It works through an `IAIProvider` with three providers:
 a cloud provider (your own API key, kept in the OS keychain), a local one (later) and a mock (D-046). Project
@@ -119,8 +119,8 @@ data is sent only after you opt in (D-046). The tools the AI can call come from 
 Providers: OpenAI (the default) and Anthropic. Plan: [milestones/M3-B1-assist-plan.md](milestones/M3-B1-assist-plan.md)
 (D-195 to D-202); how to use it: [AI-ASSIST.md](AI-ASSIST.md).
 
-**Status:** built (steps 1 to 8, 2026-12-15). The mock's "done when" runs in CI (`--debug-assist`). Left: the owner's
-hand tests with real keys, OpenAI and Anthropic.
+**Status:** done ✅ (steps 1 to 8, 2026-12-15; the owner closed it). The mock's "done when" runs in CI
+(`--debug-assist`). The hand test with a real Anthropic key is still to come, when the owner has one.
 
 **Done when:** in the Assist panel, using the MockProvider, "create a cube called Crate at (2,0,0)"
 produces a proposal card. Accept applies it, and a single Ctrl+Z undoes it. By hand, the same request with a real
