@@ -45,6 +45,7 @@ add_executable(ayana-editor
     app/main.cpp
     app/AssetOps.cpp
     app/Agents.cpp
+    app/Assist.cpp
     app/DockChrome.cpp
     app/DockConstraints.cpp
     app/EditorApp.cpp
@@ -80,7 +81,6 @@ add_executable(ayana-editor
     panels/AddElementPanel.cpp
     panels/AssetsPanel.cpp
     panels/AssistPanel.cpp
-    app/AssistMock.cpp
     app/AssistApply.cpp
     app/Recovery.cpp
     app/RecoveryUi.cpp

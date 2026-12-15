@@ -4,19 +4,18 @@
 #include "../app/Icons.h"
 #include "../app/Theme.h"
 #include "../app/Widgets.h"
+#include "assist/AssistSession.h"
+#include "assist/MockProvider.h"
 
 #include <imgui_internal.h>
 
 #include <algorithm>
-#include <cstdio>
 #include <format>
 #include <utility>
 
 namespace ayana::editor {
 
 namespace {
-
-constexpr float kThinkingSeconds = 0.9f;
 
 // Text that wraps at the panel's (or card's) right edge.
 void wrapped(std::string_view text, ImFont* font, float size, ImU32 color) {
@@ -43,35 +42,45 @@ bool beginBlock(const char* id, ImU32 background, ImU32 border, ImVec2 padding, 
     return visible;
 }
 
+// An icon at the start of a line, with the line's text indented after it.
+void iconLine(const char* icon, ImU32 iconColor, std::string_view text, ImFont* font, float size, ImU32 color) {
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    ui::drawIcon(ImGui::GetWindowDrawList(), icon, {p.x + 7.0f, p.y + size * 0.5f + 1.0f}, metrics().iconSize - 1.0f,
+                 iconColor);
+    ImGui::Indent(20.0f);
+    wrapped(text, font, size, color);
+    ImGui::Unindent(20.0f);
+}
+
 } // namespace
 
 AssistPanel::AssistPanel() : Panel("Assist", "Assist", icons::kSparkles) {}
 
 std::vector<HeaderAction> AssistPanel::headerActions() const {
-    return {{icons::kTrash, "Clear the conversation", false, m_messages.empty() && m_agentDecided.empty()}};
+    const bool empty = (!m_session || m_session->entries().empty()) && m_agentDecided.empty();
+    return {{icons::kTrash, "Clear the conversation", false, empty}};
 }
 
 void AssistPanel::onHeaderAction(EditorContext&, int index) {
     if (index == 0) clear();
 }
 
-void AssistPanel::submit(std::string_view prompt) {
+bool AssistPanel::submit(std::string_view prompt) {
+    if (!m_session) return false;
     const auto first = prompt.find_first_not_of(" \t\r\n");
-    if (first == std::string_view::npos || thinking()) return;
+    if (first == std::string_view::npos) return false;
     prompt = prompt.substr(first, prompt.find_last_not_of(" \t\r\n") - first + 1);
-    m_messages.push_back({true, std::string(prompt), {}, Decision::Pending});
-    m_pending = prompt;
-    m_thinking = kThinkingSeconds;
+    if (!m_session->submit(std::string(prompt))) return false;
     m_scrollToEnd = true;
+    return true;
 }
 
-void AssistPanel::decide(usize message, bool accept) {
-    if (!hasProposal(message) || m_messages[message].decision != Decision::Pending) return;
-    m_messages[message].decision = accept ? Decision::Accepted : Decision::Rejected;
+void AssistPanel::clear() {
+    m_agentDecided.clear();
+    if (m_session) m_session->clear();
 }
 
-void AssistPanel::setAgentCards(std::vector<AgentCard> waiting, bool canApply) {
-    m_agentCanApply = canApply;
+void AssistPanel::setAgentCards(std::vector<AgentCard> waiting) {
     for (const AgentCard& c : waiting)
         if (std::ranges::none_of(m_agentWaiting, [&](const AgentCard& w) { return w.id == c.id; })) m_scrollToEnd = true;
     m_agentWaiting = std::move(waiting);
@@ -84,122 +93,194 @@ void AssistPanel::agentDecided(u64 id, std::string outcome, bool ok) {
     m_agentWaiting.erase(it);
 }
 
-void AssistPanel::clear() {
-    m_agentDecided.clear();
-    m_messages.clear();
-    m_pending.clear();
-    m_thinking = 0.0f;
-}
-
 void AssistPanel::draw(EditorContext& ctx) {
-    const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     m_reduceMotion = ctx.reduceMotion;
-    if (thinking()) {
-        m_thinking -= ImGui::GetIO().DeltaTime;
-        if (m_thinking <= 0.0f) {
-            m_thinking = 0.0f;
-            m_messages.push_back({false, {}, assist::mock::replyTo(m_pending), Decision::Pending});
-            m_pending.clear();
-            m_scrollToEnd = true;
-        }
+    if (m_session) { // follow the conversation as it grows
+        const auto& entries = m_session->entries();
+        const usize text = entries.empty() ? 0 : entries.back().text.size();
+        if (entries.size() != m_seenEntries || text != m_seenText) m_scrollToEnd = true;
+        m_seenEntries = entries.size();
+        m_seenText = text;
     }
 
-    // The first line: the agents connected (Ayana MCP), or that this is a preview; and the panel's action.
-    if (!m_agentsLine.empty()) {
-        const ImVec2 p = ImGui::GetCursorScreenPos();
-        const float h = ui::textSize(fonts().semibold, m.fontUi, m_agentsLine).y;
-        ui::drawIcon(ImGui::GetWindowDrawList(), icons::kSparkles, {p.x + 7.0f, p.y + h * 0.5f + 1.0f}, m.iconSize - 1.0f,
-                     c.brand.u32());
-        ImGui::SetCursorScreenPos({p.x + 18.0f, p.y});
-        ui::text(m_agentsLine, fonts().semibold, m.fontUi, c.textSecondary.u32());
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("AI agents connected through Ayana MCP (Project Settings > AI).\nTheir changes are cards "
-                              "you Accept or Reject. The scripted examples are still a preview.");
-    } else {
-        ui::badge("PREVIEW", c.bgBadge.u32(), c.textPrimary.u32(), fonts().semibold);
-        const float badgeMiddle = (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f;
-        ImGui::SameLine();
-        const float textHeight = ui::textSize(fonts().regular, m.fontCaption, "Scripted replies").y;
-        ImGui::SetCursorScreenPos({ImGui::GetCursorScreenPos().x, IM_ROUND(badgeMiddle - textHeight * 0.5f)});
-        ui::text("Scripted replies", fonts().regular, m.fontCaption, c.textMuted.u32());
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("No AI service is connected. Nothing is sent anywhere,\nand your project is never changed.");
+    drawFirstLine(ctx);
+    const float composer = m.inputHeight + 30.0f;
+    drawConversation(std::max(40.0f, ImGui::GetContentRegionAvail().y - composer));
+    drawComposer();
+
+    const Pressed pressed = std::exchange(m_pressed, Pressed::None);
+    if (pressed == Pressed::Agent) decideAgent(m_pressedId, m_pressedAccept);
+    if (pressed == Pressed::Assist && m_session) {
+        if (m_pressedAccept) m_session->accept(m_pressedId);
+        else m_session->reject(m_pressedId);
     }
+}
+
+// The first line: who Assist talks to, the agents connected (Ayana MCP), and Clear.
+void AssistPanel::drawFirstLine(EditorContext& ctx) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    std::string line = "Assist";
+    std::string tip = "No project is open.";
+    if (m_session) {
+        const assist::IAIProvider& p = m_session->provider();
+        line = p.model().empty() ? p.name() + " provider" : p.model();
+        tip = p.sendsProjectData()
+                  ? std::format("Requests go to {}, with what Assist reads from this project.", p.name())
+                  : "The mock provider answers a few example requests. It calls no AI service and sends nothing.";
+    }
+    if (!m_agentsLine.empty()) {
+        line += " · " + m_agentsLine;
+        tip += "\nAI agents connected through Ayana MCP (Project Settings > AI) send their changes as cards too.";
+    }
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float h = ui::textSize(fonts().semibold, m.fontUi, line).y;
+    ui::drawIcon(ImGui::GetWindowDrawList(), icons::kSparkles, {p.x + 7.0f, p.y + h * 0.5f + 1.0f}, m.iconSize - 1.0f,
+                 c.brand.u32());
+    ImGui::SetCursorScreenPos({p.x + 18.0f, p.y});
+    const float room = ImGui::GetWindowWidth() - actionsWidth() - ImGui::GetStyle().WindowPadding.x - 18.0f -
+                       ImGui::GetCursorPosX();
+    ImGui::PushClipRect(ImGui::GetCursorScreenPos(), {ImGui::GetCursorScreenPos().x + std::max(0.0f, room), p.y + h + 2.0f},
+                        true);
+    ui::text(line, fonts().semibold, m.fontUi, c.textSecondary.u32());
+    ImGui::PopClipRect();
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tip.c_str());
     ImGui::SameLine();
     ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(),
                                   ImGui::GetWindowWidth() - actionsWidth() - ImGui::GetStyle().WindowPadding.x));
     drawActions(ctx);
-
-    const float composer = m.inputHeight + 30.0f;
-    drawConversation(std::max(40.0f, ImGui::GetContentRegionAvail().y - composer));
-    drawComposer();
-    if (m_agentPressed != 0) { // after drawing: the decision changes the lists drawn above
-        const u64 id = std::exchange(m_agentPressed, 0);
-        decideAgent(id, m_agentPressedAccept);
-    }
 }
 
 void AssistPanel::drawConversation(float height) {
-    const ThemeColors& c = colors();
-    const ThemeMetrics& m = metrics();
     ImGui::BeginChild("##conversation", {0.0f, height});
-    for (const AgentDecided& d : m_agentDecided) drawAgentCard(d.card, &d);
-    for (const AgentCard& card : m_agentWaiting) drawAgentCard(card, nullptr);
-    if (m_messages.empty() && m_agentDecided.empty() && m_agentWaiting.empty()) {
-        ImGui::Dummy({0.0f, 6.0f});
-        wrapped("Ask for help building your game.", fonts().semibold, m.fontUi + 0.5f, c.textPrimary.u32());
-        wrapped("Assist will propose changes for you to preview, then accept or reject. In this preview the answers "
-                "are written in advance, and accepting changes nothing.",
-                fonts().regular, m.fontUi, c.textMuted.u32());
-        ImGui::Dummy({0.0f, 4.0f});
-        ui::text("TRY", fonts().semibold, m.fontCaption, c.textFaint.u32());
-        for (const char* example : assist::mock::kExamplePrompts) {
-            ImGui::PushID(example);
-            const ImVec2 p = ImGui::GetCursorScreenPos();
-            const float w = ImGui::GetContentRegionAvail().x;
-            const float h = m.rowHeight + 6.0f;
-            if (ImGui::InvisibleButton("##example", {w, h})) submit(example);
-            ImDrawList* dl = ImGui::GetWindowDrawList();
-            dl->AddRectFilled(p, {p.x + w, p.y + h}, ImGui::IsItemHovered() ? c.bgHover.u32() : c.bgRaised.u32(),
-                              m.radiusButton);
-            dl->AddRect(p, {p.x + w, p.y + h}, c.borderControl.u32(), m.radiusButton);
-            const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, example);
-            dl->PushClipRect(p, {p.x + w - 8.0f, p.y + h}, true);
-            ui::drawText(dl, fonts().regular, m.fontUi, {p.x + 10.0f, IM_ROUND(p.y + (h - ts.y) * 0.5f)},
-                         c.textSecondary.u32(), example);
-            dl->PopClipRect();
-            ImGui::PopID();
+    for (const AgentDecided& d : m_agentDecided) {
+        bool accept = false;
+        drawCard(std::format("agent{}", d.card.id).c_str(),
+                 {"PROPOSAL · " + d.card.agent, d.card.title, &d.card.lines, false, d.outcome, d.ok}, accept);
+    }
+    for (const AgentCard& card : m_agentWaiting) {
+        bool accept = false;
+        if (drawCard(std::format("agent{}", card.id).c_str(),
+                     {"PROPOSAL · " + card.agent, card.title, &card.lines, true, {}, false}, accept)) {
+            m_pressed = Pressed::Agent;
+            m_pressedId = card.id;
+            m_pressedAccept = accept;
         }
     }
-    for (usize i = 0; i < m_messages.size(); ++i) {
-        const Message& msg = m_messages[i];
+    if ((!m_session || m_session->entries().empty()) && m_agentDecided.empty() && m_agentWaiting.empty()) drawEmpty();
+    else drawEntries();
+    if (m_scrollToEnd) {
+        ImGui::SetScrollHereY(1.0f);
+        // Blocks size themselves over two frames: keep following until the height settles.
+        if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 1.0f) m_scrollToEnd = false;
+    }
+    ImGui::EndChild();
+}
+
+void AssistPanel::drawEmpty() {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    ImGui::Dummy({0.0f, 6.0f});
+    wrapped("Ask for help building your game.", fonts().semibold, m.fontUi + 0.5f, c.textPrimary.u32());
+    if (!m_session) {
+        wrapped("Open a project to use Assist.", fonts().regular, m.fontUi, c.textMuted.u32());
+        return;
+    }
+    wrapped("Assist reads your scene and proposes changes as cards you accept or reject. Each accepted change is one "
+            "undo step.",
+            fonts().regular, m.fontUi, c.textMuted.u32());
+    if (!m_session->provider().sendsProjectData())
+        wrapped("For now it runs a mock provider: it knows the requests below and calls no AI service.",
+                fonts().regular, m.fontUi, c.textMuted.u32());
+    ImGui::Dummy({0.0f, 4.0f});
+    ui::text("TRY", fonts().semibold, m.fontCaption, c.textFaint.u32());
+    for (const char* example : assist::kMockExamplePrompts) {
+        ImGui::PushID(example);
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const float w = ImGui::GetContentRegionAvail().x;
+        const float h = m.rowHeight + 6.0f;
+        if (ImGui::InvisibleButton("##example", {w, h})) submit(example);
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        dl->AddRectFilled(p, {p.x + w, p.y + h}, ImGui::IsItemHovered() ? c.bgHover.u32() : c.bgRaised.u32(),
+                          m.radiusButton);
+        dl->AddRect(p, {p.x + w, p.y + h}, c.borderControl.u32(), m.radiusButton);
+        const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, example);
+        dl->PushClipRect(p, {p.x + w - 8.0f, p.y + h}, true);
+        ui::drawText(dl, fonts().regular, m.fontUi, {p.x + 10.0f, IM_ROUND(p.y + (h - ts.y) * 0.5f)},
+                     c.textSecondary.u32(), example);
+        dl->PopClipRect();
+        ImGui::PopID();
+    }
+}
+
+void AssistPanel::drawEntries() {
+    if (!m_session) return;
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    const auto& entries = m_session->entries();
+    using K = assist::Entry::Kind;
+    for (usize i = 0; i < entries.size(); ++i) {
+        const assist::Entry& e = entries[i];
         ImGui::PushID(static_cast<int>(i));
-        ImGui::Dummy({0.0f, 4.0f});
-        if (msg.fromUser) {
+        // Tool lines sit close under what came before; everything else gets a little room.
+        ImGui::Dummy({0.0f, e.kind == K::ToolLine ? 0.0f : 4.0f});
+        switch (e.kind) {
+        case K::User: {
             const float avail = ImGui::GetContentRegionAvail().x;
-            const float textW = ui::textSize(fonts().regular, m.fontUi, msg.prompt).x + 20.0f;
+            const float textW = ui::textSize(fonts().regular, m.fontUi, e.text).x + 20.0f;
             const float w = std::min(avail - 24.0f, std::max(60.0f, textW));
             ImGui::SetCursorPosX(ImGui::GetCursorPosX() + avail - w);
             if (beginBlock("##user", c.bgSelected.u32(), c.borderControl.u32(), {9.0f, 6.0f}, w))
-                wrapped(msg.prompt, fonts().regular, m.fontUi, c.textOnSelected.u32());
+                wrapped(e.text, fonts().regular, m.fontUi, c.textOnSelected.u32());
             ImGui::EndChild();
-        } else {
-            const ImVec2 p = ImGui::GetCursorScreenPos();
-            ui::drawIcon(ImGui::GetWindowDrawList(), icons::kSparkles, {p.x + 7.0f, p.y + 7.0f}, m.iconSize,
-                         c.brand.u32());
+            break;
+        }
+        case K::Reply: iconLine(icons::kSparkles, c.brand.u32(), e.text, fonts().regular, m.fontUi, c.textPrimary.u32()); break;
+        case K::ToolLine:
             ImGui::Indent(20.0f);
-            wrapped(msg.reply.text, fonts().regular, m.fontUi, c.textPrimary.u32());
-            if (msg.reply.proposal) drawProposal(i);
-            if (msg.reply.scripted)
-                ui::text("Preview · scripted example", fonts().regular, m.fontCaption, c.textFaint.u32());
+            iconLine(icons::kSearch, c.textFaint.u32(), e.text, fonts().regular, m.fontCaption, c.textMuted.u32());
             ImGui::Unindent(20.0f);
+            break;
+        case K::Card: {
+            const bool waiting = std::ranges::any_of(m_session->cards(), [&](const assist::AssistCard& card) {
+                return card.id == e.card;
+            });
+            std::string outcome;
+            bool ok = false;
+            if (e.outcome == "Accepted") {
+                outcome = std::format("Accepted. Applied as one undo step, \"Assist: {}\".", e.text);
+                ok = true;
+            } else if (e.outcome == "Rejected") {
+                outcome = "Rejected. Nothing changed.";
+            } else if (!e.outcome.empty()) {
+                outcome = "It couldn't be applied, so nothing changed. " + e.outcome;
+            }
+            ImGui::Indent(20.0f);
+            bool accept = false;
+            if (drawCard("##card", {"PROPOSAL · Assist", e.text, &e.lines, waiting, outcome, ok}, accept)) {
+                m_pressed = Pressed::Assist;
+                m_pressedId = e.card;
+                m_pressedAccept = accept;
+            }
+            ImGui::Unindent(20.0f);
+            break;
+        }
+        case K::Notice:
+            ImGui::Indent(20.0f);
+            wrapped(e.text, fonts().regular, m.fontCaption, c.textMuted.u32());
+            ImGui::Unindent(20.0f);
+            break;
+        case K::Error:
+            iconLine(icons::kCircleAlert, c.statusError.u32(), e.text, fonts().regular, m.fontUi, c.textSecondary.u32());
+            break;
         }
         ImGui::PopID();
     }
-    if (thinking()) {
+    // Waiting for the provider (or a run tool): three dots that take turns (still, with "Reduce motion").
+    const bool streaming = !entries.empty() && entries.back().kind == K::Reply;
+    if (m_session->busy() && !m_session->waitingForCards() && !streaming) {
         ImGui::Dummy({0.0f, 4.0f});
-        // Three dots that take turns (still, with "Reduce motion").
         const int lit = m_reduceMotion ? -1 : static_cast<int>(ImGui::GetTime() * 4.0) % 3;
         const ImVec2 p = ImGui::GetCursorScreenPos();
         ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -209,135 +290,82 @@ void AssistPanel::drawConversation(float height) {
                                 (d == lit ? c.textPrimary : c.textFaint).u32());
         ImGui::Dummy({60.0f, 16.0f});
     }
-    if (m_scrollToEnd) {
-        ImGui::SetScrollHereY(1.0f);
-        // Blocks size themselves over two frames: keep following until the height settles.
-        if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 1.0f && !thinking()) m_scrollToEnd = false;
-    }
-    ImGui::EndChild();
 }
 
-void AssistPanel::drawProposal(usize index) {
+// A Proposal (D-165): a caption, the title, one row per change (additions get a plus, removals a minus, everything
+// else a change mark; STYLE.md, Assist), then Accept and Reject, or what happened.
+bool AssistPanel::drawCard(const char* id, const CardView& card, bool& accept) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
-    const assist::mock::Proposal& proposal = *m_messages[index].reply.proposal;
-    const Decision decision = m_messages[index].decision;
-    if (beginBlock("##proposal", c.bgRaised.u32(), c.borderControl.u32(), {10.0f, 9.0f}, 0.0f)) {
-        ui::text("PROPOSAL", fonts().semibold, m.fontCaption, c.textFaint.u32());
-        wrapped(proposal.title, fonts().semibold, m.fontUi + 0.5f, c.textPrimary.u32());
-        for (const assist::mock::Change& change : proposal.changes) {
-            const bool modify = change.kind == assist::mock::Change::Kind::Modify;
-            const char* icon = change.kind == assist::mock::Change::Kind::NewFile ? icons::kFileCode
-                               : modify                                    ? icons::kSettings
-                                                                           : icons::kPlus;
-            const ImVec2 p = ImGui::GetCursorScreenPos();
-            ui::drawIcon(ImGui::GetWindowDrawList(), icon, {p.x + 7.0f, p.y + 7.0f}, m.iconSize - 1.0f,
-                         (modify ? c.statusInfo : c.statusOk).u32());
-            ImGui::Indent(20.0f);
-            wrapped(change.text, fonts().regular, m.fontUi, c.textSecondary.u32());
-            ImGui::Unindent(20.0f);
-        }
-        if (!proposal.codeFile.empty()) {
-            ImGui::Dummy({0.0f, 2.0f});
-            ui::text(proposal.codeFile, fonts().mono, m.fontMono, c.textMuted.u32());
-            ImGui::PushStyleColor(ImGuiCol_ChildBg, c.bgInput.u32());
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {8.0f, 6.0f});
-            const float lines =
-                static_cast<float>(std::count(proposal.code.begin(), proposal.code.end(), '\n') + 1);
-            const float codeH = std::min(lines * (m.fontMono + 4.0f) + 12.0f, 160.0f);
-            if (ImGui::BeginChild("##code", {0.0f, codeH}, ImGuiChildFlags_AlwaysUseWindowPadding,
-                                  ImGuiWindowFlags_HorizontalScrollbar)) {
-                ImGui::PushFont(fonts().mono, m.fontMono);
-                ImGui::PushStyleColor(ImGuiCol_Text, c.textSecondary.u32());
-                ImGui::TextUnformatted(proposal.code.c_str());
-                ImGui::PopStyleColor();
-                ImGui::PopFont();
-            }
-            ImGui::EndChild();
-            ImGui::PopStyleVar();
-            ImGui::PopStyleColor();
-        }
-        ImGui::Dummy({0.0f, 2.0f});
-        if (decision == Decision::Pending) {
-            if (ui::primaryButton("##accept", icons::kCheck, "Accept", {92.0f, m.inputHeight + 4.0f}))
-                decide(index, true);
-            ImGui::SameLine();
-            if (ui::secondaryButton("##reject", icons::kX, "Reject", {88.0f, m.inputHeight + 4.0f}))
-                decide(index, false);
-        } else if (decision == Decision::Accepted) {
-            wrapped("Accepted. This is a preview, so nothing in your project changed.", fonts().regular, m.fontUi,
-                    c.statusOk.u32());
-        } else {
-            wrapped("Rejected. Nothing changed.", fonts().regular, m.fontUi, c.textMuted.u32());
-        }
-    }
-    ImGui::EndChild();
-}
-
-// A Proposal from an agent (D-165): the same card as the mock's, captioned with who sent it, one row per change.
-void AssistPanel::drawAgentCard(const AgentCard& card, const AgentDecided* decided) {
-    const ThemeColors& c = colors();
-    const ThemeMetrics& m = metrics();
-    ImGui::PushID(std::format("agent{}", card.id).c_str());
+    bool pressed = false;
+    ImGui::PushID(id);
     ImGui::Dummy({0.0f, 4.0f});
-    if (beginBlock("##agentCard", c.bgRaised.u32(), c.borderControl.u32(), {10.0f, 9.0f}, 0.0f)) {
+    if (beginBlock("##cardBlock", c.bgRaised.u32(), c.borderControl.u32(), {10.0f, 9.0f}, 0.0f)) {
         ui::drawIcon(ImGui::GetWindowDrawList(), icons::kSparkles,
                      {ImGui::GetCursorScreenPos().x + 6.0f, ImGui::GetCursorScreenPos().y + 6.0f}, m.iconSize - 2.0f,
                      c.brand.u32());
         ImGui::Indent(16.0f);
-        ui::text(std::format("PROPOSAL · {}", card.agent), fonts().semibold, m.fontCaption, c.textFaint.u32());
+        ui::text(card.caption, fonts().semibold, m.fontCaption, c.textFaint.u32());
         ImGui::Unindent(16.0f);
         if (!card.title.empty()) wrapped(card.title, fonts().semibold, m.fontUi + 0.5f, c.textPrimary.u32());
-        for (const std::string& line : card.lines) {
-            // Additions get a plus, removals a minus, everything else a change mark (STYLE.md, Assist).
-            const bool add = line.starts_with("Create") || line.starts_with("Instantiate");
-            const bool remove = line.starts_with("Delete") || line.starts_with("Remove");
-            const char* icon = add ? icons::kPlus : remove ? icons::kMinus : icons::kSettings;
-            const Color& tint = add ? c.statusOk : remove ? c.statusError : c.statusInfo;
-            const ImVec2 p = ImGui::GetCursorScreenPos();
-            ui::drawIcon(ImGui::GetWindowDrawList(), icon, {p.x + 7.0f, p.y + 7.0f}, m.iconSize - 1.0f, tint.u32());
-            ImGui::Indent(20.0f);
-            wrapped(line, fonts().regular, m.fontUi, c.textSecondary.u32());
-            ImGui::Unindent(20.0f);
-        }
+        if (card.lines)
+            for (const std::string& line : *card.lines) {
+                const bool add = line.starts_with("Create") || line.starts_with("Instantiate");
+                const bool remove = line.starts_with("Delete") || line.starts_with("Remove");
+                const char* icon = add ? icons::kPlus : remove ? icons::kMinus : icons::kSettings;
+                const Color& tint = add ? c.statusOk : remove ? c.statusError : c.statusInfo;
+                iconLine(icon, tint.u32(), line, fonts().regular, m.fontUi, c.textSecondary.u32());
+            }
         ImGui::Dummy({0.0f, 2.0f});
-        if (!decided) {
-            ImGui::BeginDisabled(!m_agentCanApply);
+        if (card.waiting) {
+            ImGui::BeginDisabled(!m_canApply);
             if (ui::primaryButton("##accept", icons::kCheck, "Accept", {92.0f, m.inputHeight + 4.0f})) {
-                m_agentPressed = card.id;
-                m_agentPressedAccept = true;
+                pressed = true;
+                accept = true;
             }
             ImGui::EndDisabled();
-            if (!m_agentCanApply && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            if (!m_canApply && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                 ImGui::SetTooltip("Changes wait until you Stop: the editor doesn't edit a running game.");
             ImGui::SameLine();
             if (ui::secondaryButton("##reject", icons::kX, "Reject", {88.0f, m.inputHeight + 4.0f})) {
-                m_agentPressed = card.id;
-                m_agentPressedAccept = false;
+                pressed = true;
+                accept = false;
             }
-        } else {
-            wrapped(decided->outcome, fonts().regular, m.fontUi, (decided->ok ? c.statusOk : c.textMuted).u32());
+        } else if (!card.outcome.empty()) {
+            wrapped(card.outcome, fonts().regular, m.fontUi, (card.ok ? c.statusOk : c.textMuted).u32());
         }
     }
     ImGui::EndChild();
     ImGui::PopID();
+    return pressed;
 }
 
+// The input, Send (Stop while a request runs), and what's in use.
 void AssistPanel::drawComposer() {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     ImGui::Dummy({0.0f, 2.0f});
+    const bool busy = m_session && m_session->busy();
     const float button = m.inputHeight + 2.0f;
+    ImGui::BeginDisabled(!m_session);
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - button - ImGui::GetStyle().ItemSpacing.x);
-    const bool enter = ImGui::InputTextWithHint("##prompt", "Ask Assist (preview)...", m_input, sizeof(m_input),
+    const bool enter = ImGui::InputTextWithHint("##prompt", "Ask Assist...", m_input, sizeof(m_input),
                                                 ImGuiInputTextFlags_EnterReturnsTrue);
     ImGui::SameLine();
-    const bool send = ui::iconButton("##send", icons::kArrowRight, button, "Send (Enter)", false);
-    if ((enter || send) && !thinking() && m_input[0] != '\0') {
-        submit(m_input);
+    if (busy) {
+        if (ui::iconButton("##stop", icons::kSquare, button, "Stop", false)) m_session->stop();
+    } else if ((ui::iconButton("##send", icons::kArrowRight, button, "Send (Enter)", false) || enter) &&
+               submit(m_input)) {
         m_input[0] = '\0';
     }
-    ui::text("Nothing is sent. Your project isn't changed.", fonts().regular, m.fontCaption, c.textFaint.u32());
+    ImGui::EndDisabled();
+    std::string footer = "Open a project to use Assist.";
+    if (m_session) {
+        const assist::IAIProvider& p = m_session->provider();
+        footer = p.sendsProjectData() ? std::format("Sends this project's data to {}.", p.name())
+                                      : "Mock provider · nothing leaves this computer.";
+    }
+    ui::text(footer, fonts().regular, m.fontCaption, c.textFaint.u32());
 }
 
 } // namespace ayana::editor

@@ -68,7 +68,7 @@ bool AssistSession::submit(std::string request) {
     m_laterOutcomes.clear();
     turn.blocks.push_back(Block::textBlock(request));
     m_turns.push_back(std::move(turn));
-    m_entries.push_back({Entry::Kind::User, std::move(request), 0, {}});
+    m_entries.push_back({Entry::Kind::User, std::move(request), 0, {}, {}});
     m_rounds = 0;
     startRound();
     return true;
@@ -146,7 +146,7 @@ void AssistSession::finishStreaming(const ProviderEvent& done) {
 void AssistSession::runCall(usize index) {
     Pending& p = *m_pending[index];
     p.tool = findTool(p.call.tool);
-    m_entries.push_back({Entry::Kind::ToolLine, p.tool ? p.tool->title : p.call.tool, 0, {}});
+    m_entries.push_back({Entry::Kind::ToolLine, p.tool ? p.tool->title : p.call.tool, 0, {}, {}});
     if (!p.tool) {
         resolve(index, {{}, std::format("There's no tool called '{}'.", p.call.tool)});
         return;
@@ -194,7 +194,7 @@ void AssistSession::runCall(usize index) {
     p.card = card.id;
     log::info("Assist proposes \"{}\" ({} change{}), waiting for Accept or Reject", card.proposal.title,
               card.proposal.operations.size(), card.proposal.operations.size() == 1 ? "" : "s");
-    m_entries.push_back({Entry::Kind::Card, card.proposal.title, card.id, {}});
+    m_entries.push_back({Entry::Kind::Card, card.proposal.title, card.id, {}, card.summary});
     m_cards.push_back(std::move(card));
 }
 
@@ -312,7 +312,7 @@ void AssistSession::stop() {
 void AssistSession::fail(std::string message) {
     log::warn("Assist: {}", message);
     endStreaming("the request failed");
-    m_entries.push_back({Entry::Kind::Error, std::move(message), 0, {}});
+    m_entries.push_back({Entry::Kind::Error, std::move(message), 0, {}, {}});
     m_state = State::Idle;
 }
 
@@ -326,11 +326,11 @@ void AssistSession::clear() {
     m_rounds = 0;
 }
 
-void AssistSession::notice(std::string text) { m_entries.push_back({Entry::Kind::Notice, std::move(text), 0, {}}); }
+void AssistSession::notice(std::string text) { m_entries.push_back({Entry::Kind::Notice, std::move(text), 0, {}, {}}); }
 
 Entry& AssistSession::replyEntry() {
     if (!m_streamedText) {
-        m_entries.push_back({Entry::Kind::Reply, {}, 0, {}});
+        m_entries.push_back({Entry::Kind::Reply, {}, 0, {}, {}});
         m_replyEntry = m_entries.size() - 1;
         m_streamedText = true;
     }

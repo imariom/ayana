@@ -335,15 +335,17 @@ grouped results (36px rows, 24px icon tile, matched letters bold), active row wi
 **Dialogs (Build & Platforms).** Radius 6, header 48px with title + close,
 footer 58px with actions right-aligned (text → secondary → primary).
 
-**Assist (mock, D-091).** A panel in the Inspector's group. First line: a `bg.badge` **PREVIEW** badge,
-"Scripted replies" in `text.muted` (tooltip: no service, nothing sent, project unchanged) and Clear. The
-conversation: the user's words in a `bg.selected` bubble at the right; Assist's replies as plain text after a
-`brand` sparkle, each scripted one captioned "Preview · scripted example". A proposal is a `bg.raised` card with
-a 1px `border.control`: "PROPOSAL", a title, one row per change (`status.ok` plus for additions, `status.info`
-for changes, a file icon for new files), any code in a `bg.input` mono block, then primary **Accept** and
-secondary **Reject**; after either, one line says what happened. Empty: a short explanation and example requests
-as full-width rows. While "thinking": three dots, still with Reduce motion. Last: the input, a send button, and
-"Nothing is sent. Your project isn't changed."
+**Assist (M3-B1, D-195; was the D-091 mock).** A panel in the Inspector's group. First line: a `brand` sparkle, the
+provider in semibold `text.secondary` ("Mock provider", or the model's name), the tooltip saying what is sent where,
+and Clear. The conversation: the user's words in a `bg.selected` bubble at the right; Assist's replies as plain text
+after a `brand` sparkle, growing as they stream; each tool it used as one caption-size line under it (a `text.faint`
+search icon, the tool's title in `text.muted`: "Scene hierarchy"); a Proposal as the agents' card below, captioned
+"PROPOSAL · Assist" and indented under the reply; the session's own notes ("Stopped.") in caption-size `text.muted`;
+a provider error after a `status.error` alert icon in `text.secondary`. Empty: a short explanation (with the mock, that
+it knows the examples and calls no AI service) and the example requests as full-width rows. While waiting for the
+provider or a run tool: three dots, still with Reduce motion. Last: the input, a send button that becomes **Stop** (a
+square) while a request runs, and the provider line in caption-size `text.faint` ("Mock provider · nothing leaves this
+computer.", or "Sends this project's data to OpenAI.").
 
 **AI agents (Ayana MCP, D-164, D-167).** The first time an agent connects, a 460px dialog "Allow AI Agent": the
 heading "<Agent> wants to work in this project" (semibold), what it can read and that changes are cards, in
@@ -352,11 +354,11 @@ heading "<Agent> wants to work in this project" (semibold), what it can read and
 neutral: `bg.raised` with a 1px `border.control`, Assist's `brand` sparkle, "<Agent> is connected. Its changes wait
 for you as cards in Assist." in `text.primary`, and a **Disconnect** text button at the right (`text.secondary`,
 `text.primary` on hover). An agent's Proposal is the Assist card above, captioned "PROPOSAL · <Agent>" after a
-`brand` sparkle, drawn above the scripted conversation; its rows mark additions with a `status.ok` plus, removals
+`brand` sparkle, drawn above the conversation; its rows mark additions with a `status.ok` plus, removals
 (delete, remove component) with a `status.error` minus, and other changes in `status.info`. Accept is disabled during
 Play (the tooltip says cards wait until Stop); after either button, the line says what happened ("Accepted. Applied as
-one undo step, …"). While agents are connected, Assist's first line names them ("Connected: Claude Code", `brand`
-sparkle, semibold `text.secondary`) in place of the PREVIEW badge. Project Settings has an **AI** section after Physics: the checkbox, an explanation in
+one undo step, …"). While agents are connected, Assist's first line adds them after the provider
+("Mock provider · Connected: Claude Code"). Project Settings has an **AI** section after Physics: the checkbox, an explanation in
 `text.muted`, "Listening on 127.0.0.1:<port> · N connected" in `status.ok`, and the allowed agents with Forget links.
 
 ---

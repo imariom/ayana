@@ -132,8 +132,9 @@ and renders through the scene's 2D game camera (else its perspective camera) str
 * `Layouts`: dock layouts as a small tree format, built-in presets, the user's saved layouts.
 * Panels (`editor/panels`): Hierarchy, Scene (+ `SceneViewTools.cpp`: picking, gizmos, the Rect tool, drops),
   Game, Inspector (+ `InspectorFields.cpp`: fields generated from reflection), Assets, Tile Palette, Console,
-  History and Assist (a mock with scripted replies from `app/AssistMock`; it has no access to the scene or
-  the command stack, D-091). Assist also shows agents' Proposal cards (below).
+  History and Assist (it draws an `assist::AssistSession`, owned by `app/Assist.cpp`, one per open project:
+  the conversation, tool lines and Proposal cards; Accept applies through EditorCommands, M3-B1, D-195). Assist also
+  shows agents' Proposal cards (below).
 * Ayana MCP (`Agents.cpp`, docs/AI-AGENTS.md): when Project Settings > AI is on, `McpServer` listens on
   127.0.0.1 and writes `Library/mcp.json`. Sockets are read and written on background threads; `poll()` hands
   the messages to `AgentHost` on the main thread every frame. Read tools answer from the editor's state; `propose`
