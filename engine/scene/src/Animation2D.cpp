@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <cstdlib>
+#include <type_traits>
 #include <format>
 #include <sstream>
 
@@ -32,8 +34,19 @@ std::vector<std::string_view> words(std::string_view s) {
 }
 
 template <typename T> bool number(std::string_view s, T& out) {
-    const auto r = std::from_chars(s.data(), s.data() + s.size(), out);
-    return r.ec == std::errc{} && r.ptr == s.data() + s.size();
+    if constexpr (std::is_floating_point_v<T>) {
+        // strtof, not from_chars: Apple's float from_chars needs macOS 26 (as SceneFileV1 does).
+        if (s.empty() || s.front() == ' ') return false;
+        const std::string text(s);
+        char* end = nullptr;
+        const float v = std::strtof(text.c_str(), &end);
+        if (end != text.c_str() + text.size() || !std::isfinite(v)) return false;
+        out = static_cast<T>(v);
+        return true;
+    } else {
+        const auto r = std::from_chars(s.data(), s.data() + s.size(), out);
+        return r.ec == std::errc{} && r.ptr == s.data() + s.size();
+    }
 }
 
 bool goodName(std::string_view s) {
