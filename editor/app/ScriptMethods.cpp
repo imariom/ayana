@@ -44,7 +44,7 @@ const std::string& fileText(const fs::path& file) {
 bool lifecycle(const std::string& name) {
     static const char* kNames[] = {"on_start",  "on_update",        "on_fixed_update",   "on_late_update",   "on_enable",
                                    "on_disable", "on_destroy",      "on_trigger_enter",  "on_trigger_exit",  "on_collision_enter",
-                                   "on_collision_exit"};
+                                   "on_collision_exit", "on_scene_loaded", "on_animation_event"};
     return std::find(std::begin(kNames), std::end(kNames), name) != std::end(kNames);
 }
 

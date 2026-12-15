@@ -52,10 +52,10 @@ from typing import List, Optional, Tuple
 # NoScript: the script bindings leave the type out (no wrapper, no stub).
 TYPE_KEYS = {"DisplayName", "Category", "Icon", "Hidden", "Tooltip", "Transient", "NoScript"}
 FIELD_KEYS = {"DisplayName", "Tooltip", "Min", "Max", "Step", "Hidden", "ReadOnly", "Transient", "Color",
-              "Multiline", "Category", "Asset"}
+              "Multiline", "Category", "Asset", "PhysicsMaterial"}  # PhysicsMaterial: a project physics material (D-187)
 ENUM_KEYS = {"DisplayName"}
 FUNCTION_KEYS = {"Group", "Name", "Property", "Setter", "Method", "Hidden", "Tooltip", "DisplayName", "Category",
-                 "Varargs", "Alias", "CustomLua", "NoLua", "NoCSharp"}
+                 "Varargs", "Alias", "CustomLua", "NoLua", "NoCSharp", "Internal"}
 TYPE_MACROS = {"AYANA_COMPONENT", "AYANA_STRUCT", "AYANA_ENUM"}
 FUNCTION_MACRO = "AYANA_FUNCTION"
 MEMBER_MACROS = {"AYANA_FIELD", "AYANA_IGNORE"}

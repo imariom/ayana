@@ -1,14 +1,21 @@
-// File > Project Settings: name, start scene, gravity (D-132), the collision layers (D-041) and AI agents (D-167).
+// File > Project Settings: name, start scene, gravity (D-132), input actions (D-182), the collision layers (D-041)
+// and AI agents (D-167).
 // Saved to project.ayana as soon as something changes.
 
 #include "EditorApp.h"
 #include "Fonts.h"
+#include "Icons.h"
 #include "Widgets.h"
 
 #include <ayana/core/Log.h>
+#include <ayana/platform/InputActions.h>
+#include <ayana/scene/Localization.h>
 
 #include <imgui_internal.h>
 
+#include <algorithm>
+#include <cstdio>
+#include <cctype>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -66,6 +73,22 @@ void EditorApp::drawProjectSettings() {
                 }
             ImGui::EndCombo();
         }
+        // The default language (D-191): strings fall back to it, and the game starts in it.
+        label("Language");
+        ImGui::SetNextItemWidth(320.0f);
+        const std::vector<std::string> langs = scene::strings().languages();
+        const std::string shown = !p.language.empty() ? p.language
+                                  : !scene::strings().defaultLanguage().empty() ? scene::strings().defaultLanguage() + " (first found)"
+                                                                                 : "(no Localization/*.strings)";
+        if (ImGui::BeginCombo("##language", shown.c_str())) {
+            for (const std::string& code : langs)
+                if (ImGui::Selectable(code.c_str(), code == p.language) && code != p.language) {
+                    p.language = code;
+                    scene::loadStrings(m_assets, p.language);
+                    changed = true;
+                }
+            ImGui::EndCombo();
+        }
         label("Engine version");
         ImGui::TextColored(c.textMuted.vec4(), "%s", p.engineVersion.c_str());
     }
@@ -91,7 +114,14 @@ void EditorApp::drawProjectSettings() {
         ImGui::EndDisabled();
         if (edited && m_ctx.playing) m_physics.setGravity(p.gravity); // felt right away
         ImGui::TextColored(c.textMuted.vec4(), "World units per second squared. Scripts can change it during Play with physics.set_gravity.");
+        ImGui::Dummy({0.0f, 6.0f});
+        ui::text("Materials", fonts().semibold, m.fontUi + 0.5f, c.textPrimary.u32());
+        changed |= drawPhysicsMaterials();
     }
+
+    ImGui::Dummy({0.0f, 6.0f});
+    heading("Input");
+    changed |= drawInputSettings();
 
     ImGui::Dummy({0.0f, 6.0f});
     heading("AI");
@@ -171,6 +201,157 @@ void EditorApp::drawProjectSettings() {
     ImGui::EndPopup();
 
     if (changed) saveProjectSettings();
+}
+
+// Input actions (M3-G step 10, D-182): a row per action (name, kind, bindings separated by commas), each checked as
+// the player will read it. Applies on the next Play.
+bool EditorApp::drawInputSettings() {
+    using platform::InputActions;
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    std::vector<assets::InputActionSetting>& actions = m_project->inputActions;
+    bool changed = false;
+    ImGui::PushTextWrapPos(ImGui::GetContentRegionAvail().x);
+    ImGui::TextColored(c.textMuted.vec4(),
+                       "Scripts read actions with input.action_down(\"jump\"), action_axis and action_vector, and players can "
+                       "rebind them. Bindings: a key (\"space\"), \"mouse_left\", \"pad_a\", \"pad_left_x\", \"-pad_left_y\", "
+                       "\"pad_left_stick\"; \"a/d\" for an axis, \"a/d/s/w\" for a vector. horizontal, vertical and move "
+                       "are built in; an action with that name replaces one.");
+    ImGui::PopTextWrapPos();
+    ImGui::Dummy({0.0f, 4.0f});
+    static constexpr const char* kKinds[] = {"button", "axis", "vector"};
+    std::optional<usize> remove;
+    for (usize i = 0; i < actions.size(); ++i) {
+        assets::InputActionSetting& a = actions[i];
+        ImGui::PushID(static_cast<int>(i));
+        char name[72];
+        std::snprintf(name, sizeof(name), "%s", a.name.c_str());
+        ImGui::SetNextItemWidth(150.0f);
+        if (ImGui::InputTextWithHint("##name", "action name", name, sizeof(name))) a.name = name;
+        if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+        ImGui::SameLine(0.0f, 6.0f);
+        ImGui::SetNextItemWidth(90.0f);
+        if (ImGui::BeginCombo("##kind", a.kind.c_str())) {
+            for (const char* k : kKinds)
+                if (ImGui::Selectable(k, a.kind == k)) {
+                    a.kind = k;
+                    changed = true;
+                }
+            ImGui::EndCombo();
+        }
+        ImGui::SameLine(0.0f, 6.0f);
+        std::string joined;
+        for (const std::string& b : a.bindings) joined += (joined.empty() ? "" : ", ") + b;
+        char bindings[512];
+        std::snprintf(bindings, sizeof(bindings), "%s", joined.c_str());
+        ImGui::SetNextItemWidth(-(m.inputHeight + 6.0f));
+        if (ImGui::InputTextWithHint("##bindings", "space, pad_a", bindings, sizeof(bindings))) {
+            a.bindings.clear();
+            std::string_view rest = bindings;
+            while (!rest.empty()) {
+                const usize comma = rest.find(',');
+                std::string_view b = rest.substr(0, comma);
+                while (!b.empty() && b.front() == ' ') b.remove_prefix(1);
+                while (!b.empty() && b.back() == ' ') b.remove_suffix(1);
+                if (!b.empty()) a.bindings.emplace_back(b);
+                rest = comma == std::string_view::npos ? std::string_view() : rest.substr(comma + 1);
+            }
+        }
+        if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+        ImGui::SameLine(0.0f, 6.0f);
+        if (ui::iconButton("##remove", icons::kTrash, m.inputHeight, "Remove this action")) remove = i;
+        // What the player will say about it, under the row.
+        std::string problem;
+        const auto kind = InputActions::kindFromName(a.kind);
+        if (!InputActions::validName(a.name)) problem = "Names are lower-case letters, digits and _, starting with a letter.";
+        else if (std::count_if(actions.begin(), actions.end(), [&](const auto& o) { return o.name == a.name; }) > 1)
+            problem = std::format("'{}' is defined twice; the first is used.", a.name);
+        else if (!kind) problem = "The kind is button, axis or vector.";
+        else
+            for (const std::string& b : a.bindings)
+                if (std::string e = InputActions::check(*kind, b); !e.empty()) {
+                    problem = e + ".";
+                    problem[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(problem[0])));
+                    break;
+                }
+        if (!problem.empty()) ImGui::TextColored(c.statusError.vec4(), "%s", problem.c_str());
+        ImGui::PopID();
+    }
+    if (remove) {
+        actions.erase(actions.begin() + static_cast<std::ptrdiff_t>(*remove));
+        changed = true;
+    }
+    if (ui::dashedButton("##addAction", icons::kPlus, "Add Action", m.inputHeight)) {
+        std::string name = "action";
+        for (int n = 2; std::any_of(actions.begin(), actions.end(), [&](const auto& o) { return o.name == name; }); ++n)
+            name = std::format("action{}", n);
+        actions.push_back({name, "button", {}});
+        changed = true;
+    }
+    return changed;
+}
+
+// Physics materials (M3-G step 15, D-187): named friction, bounciness and density that a Collider 2D can pick.
+bool EditorApp::drawPhysicsMaterials() {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    std::vector<assets::PhysicsMaterialSetting>& mats = m_project->physicsMaterials;
+    bool changed = false;
+    ImGui::TextColored(c.textMuted.vec4(), "A Collider 2D that picks a material takes its values. Changes apply on the next Play.");
+    if (!mats.empty() && ImGui::BeginTable("##physMats", 5, ImGuiTableFlags_SizingStretchProp)) {
+        ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+        ImGui::TableSetupColumn("Friction", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+        ImGui::TableSetupColumn("Bounciness", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+        ImGui::TableSetupColumn("Density", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+        ImGui::TableSetupColumn("##remove", ImGuiTableColumnFlags_WidthFixed, m.inputHeight);
+        for (const char* h : {"Name", "Friction", "Bounciness", "Density", ""}) {
+            ImGui::TableNextColumn();
+            ImGui::TextColored(c.textSecondary.vec4(), "%s", h);
+        }
+        std::optional<usize> remove;
+        for (usize i = 0; i < mats.size(); ++i) {
+            assets::PhysicsMaterialSetting& mat = mats[i];
+            ImGui::PushID(static_cast<int>(i));
+            ImGui::TableNextColumn();
+            char name[64];
+            std::snprintf(name, sizeof(name), "%s", mat.name.c_str());
+            ImGui::SetNextItemWidth(-1.0f);
+            if (ImGui::InputTextWithHint("##name", "material name", name, sizeof(name))) mat.name = name;
+            if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+            const auto number = [&](const char* id, float& v, float hi) {
+                ImGui::TableNextColumn();
+                ImGui::SetNextItemWidth(-1.0f);
+                ui::dragFloat(id, &v, 0.01f, 0.0f, hi, "%.2f");
+                if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+            };
+            number("##friction", mat.friction, 10.0f);
+            number("##bounciness", mat.bounciness, 1.0f);
+            number("##density", mat.density, 1000.0f);
+            ImGui::TableNextColumn();
+            if (ui::iconButton("##remove", icons::kTrash, m.inputHeight, "Remove this material")) remove = i;
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+        if (remove) {
+            mats.erase(mats.begin() + static_cast<std::ptrdiff_t>(*remove));
+            changed = true;
+        }
+    }
+    std::string problem;
+    for (usize i = 0; i < mats.size() && problem.empty(); ++i) {
+        if (mats[i].name.empty()) problem = "Every material needs a name.";
+        for (usize k = 0; k < i && problem.empty(); ++k)
+            if (mats[k].name == mats[i].name) problem = std::format("'{}' is named twice; colliders use the first.", mats[i].name);
+    }
+    if (!problem.empty()) ImGui::TextColored(c.statusError.vec4(), "%s", problem.c_str());
+    if (ui::dashedButton("##addMaterial", icons::kPlus, "Add Material", m.inputHeight)) {
+        std::string name = "Material";
+        for (int n = 2; std::any_of(mats.begin(), mats.end(), [&](const auto& o) { return o.name == name; }); ++n)
+            name = std::format("Material {}", n);
+        mats.push_back({name, 0.6f, 0.0f, 1.0f});
+        changed = true;
+    }
+    return changed;
 }
 
 // Writes project.ayana undoably (D-052): the file's text before and after; typing in a field stays one step.

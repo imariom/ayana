@@ -15,8 +15,8 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
-* Static classes: [Audio](#audio), [Game](#game), [Input](#input), [Engine](#engine), [Physics](#physics), [Scene](#scene), [Ui](#ui)
-* [Components](#components): [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
+* Static classes: [Audio](#audio), [Camera](#camera), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Text](#text), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
+* [Components](#components): [Animator2D](#animator2d), [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Joint2D](#joint2d), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -39,6 +39,8 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `void OnTriggerExit(Entity other)` | A trigger collider stopped overlapping. |
 | `void OnCollisionEnter(Entity other)` | Two solid colliders started touching. |
 | `void OnCollisionExit(Entity other)` | Two solid colliders stopped touching. |
+| `void OnSceneLoaded(string path)` | A scene was loaded (Scene.Load or Scene.LoadAdditive), after its scripts started: `path` is its asset path. |
+| `void OnAnimationEvent(string name)` | The object's Animator 2D reached a clip's event (M3-G step 18): `name` as the clip names it. |
 | `string Name` | The object's name (a shortcut for Entity.Name). |
 | `Vector3 Position` | The object's position in world space (a shortcut for Entity.Position). |
 
@@ -59,9 +61,13 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | Property | Type | Access | Description |
 |---|---|---|---|
 | `Active` | `bool` | get, set | Whether the object is active (inactive objects aren't drawn and don't collide). |
+| `AngularVelocity` | `float` | get, set | How fast the Rigidbody 2D turns, degrees a second, counter-clockwise. |
+| `Exists` | `bool` | get | Whether the object still exists: false once it's destroyed (a scene load, `destroy`). The one property a destroyed object still answers; the others are an error. |
 | `FlipX` | `bool` | get, set | Whether the Sprite Renderer is mirrored horizontally. |
 | `Id` | `long` | get | A number that identifies the object while the game runs. |
+| `KeepOnLoad` | `bool` | get, set | Whether the object survives `scene.load` (a player, music, a score keeper). It applies to the object's root object, with everything under it. |
 | `LocalPosition` | `Vector3` | get, set | The position relative to the parent. |
+| `Mass` | `float` | get | The Rigidbody 2D's mass, from its colliders' density and size. |
 | `Name` | `string` | get, set | The object's name, as shown in the Hierarchy. |
 | `Parent` | `Entity?` | get | The parent object, or nothing at the top of the Hierarchy. |
 | `Position` | `Vector3` | get, set | The position in world space. |
@@ -75,17 +81,46 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | Method | Returns | Description |
 |---|---|---|
 | `Add(string component)` | `bool` | Adds a component of this type with default values (nothing happens if there is one). In Lua it returns the component. |
-| `ApplyImpulse(Vector3 impulse)` | `void` | Pushes the Rigidbody 2D (an instant change of velocity scaled by its mass). |
-| `Destroy()` | `void` | Removes the object (and its children) at the end of the current update. |
+| `AnimBool(string param)` | `bool` | A bool or trigger parameter of the object's Animator 2D. |
+| `AnimFloat(string param)` | `float` | A float or int parameter of the object's Animator 2D. |
+| `AnimState()` | `string` | The state the object's Animator 2D is in ("" before it starts). |
+| `AnimTime()` | `float` | Seconds the object's Animator 2D has been in its state. |
+| `ApplyAngularImpulse(float impulse)` | `void` | Turns the Rigidbody 2D at once (an instant change of its turning speed, scaled by its inertia). |
+| `ApplyForce(Vector3 force, Vector3? at = null)` | `void` | Pushes the Rigidbody 2D with a force over the next physics step: call it from on_fixed_update to keep pushing. With a world point `at` off its center, it also turns it. |
+| `ApplyImpulse(Vector3 impulse, Vector3? at = null)` | `void` | Pushes the Rigidbody 2D (an instant change of velocity scaled by its mass). With a world point `at` off its center, it also turns it. |
+| `ApplyTorque(float torque)` | `void` | Turns the Rigidbody 2D with a torque over the next physics step (counter-clockwise when positive). |
+| `CellAt(Vector3 point)` | `Vector2` | The cell of the object's Tilemap a world point is in (x and y; cells are one unit, scaled with the object). |
+| `CellCenter(int x, int y)` | `Vector3` | The world point at the middle of cell (x, y). |
+| `ClearTiles(string? layer = null)` | `void` | Erases every tile of a layer. |
+| `Contact(int index)` | `Contact2D?` | One of the things the object touches (1 to contact_count): the other object, the point, and the normal pushing this one away. In on_collision_enter, the other object's contact says where they met. |
+| `ContactCount()` | `int` | How many things the object's collider touches now. |
+| `ContactWith(Entity other)` | `Contact2D?` | The object's contact with `other`, if they touch. |
+| `Destroy(float? delay = null)` | `void` | Removes the object (and its children) at the end of the current update, or after `delay` seconds of game time (it slows with the time scale and waits while paused). |
 | `Emit(int count = 1)` | `void` | Emits particles from the object's Particle Emitter 2D now, whether or not it's emitting (up to its maximum). |
+| `FillTiles(int x0, int y0, int x1, int y1, int tile, string? layer = null)` | `void` | Sets every cell of the rectangle between two corner cells (inclusive, any order) to `tile` (-1 erases). |
 | `FindChild(string name)` | `Entity?` | The direct child with this name, or nothing. |
+| `FloodFill(int x, int y, int tile, string? layer = null)` | `int` | Replaces the region of touching cells (up, down, left, right) that have the same tile as cell (x, y) with `tile`. Empty space is filled up to one cell past the layer's tiles. How many cells changed. |
 | `Has(string component)` | `bool` | Whether the object has a component of this type ("SpriteRenderer", "Light", ...). |
+| `JointAngle()` | `float` | A Joint 2D hinge's angle now, degrees from where it started (0 for other joints). |
+| `JointLength()` | `float` | A Joint 2D's length now: the distance between its anchors (0 for a hinge). |
 | `ParticleCount()` | `int` | How many particles of the object's Particle Emitter 2D are alive. |
 | `Play(int first, int count = 1, float? fps = null)` | `void` | Plays a sprite animation: frames first .. first + count - 1 at `fps` (default: the sprite's). It restarts only when the frames change, so calling it every frame is fine. |
+| `PlayAnim(string state)` | `void` | Puts the object's Animator 2D in a state now, from the start of its clip. |
 | `PlaySound()` | `void` | Plays the object's Audio Source (from the start if it's playing). |
 | `Remove(string component)` | `bool` | Removes a component of this type; true if there was one. Every object keeps its EntityInfo and Transform. |
 | `RestartParticles()` | `void` | Starts the object's Particle Emitter 2D again from nothing: its burst, and for a one-shot (Loop off) its duration. Plays a pooled explosion again. |
+| `SetAnimBool(string param, bool value)` | `void` | Sets a bool parameter of the object's Animator 2D. |
+| `SetAnimFloat(string param, float value)` | `void` | Sets a float or int parameter of the object's Animator 2D (an int is rounded). |
+| `SetParent(Entity? parent = null)` | `void` | Moves the object under `parent` (nothing: to the top of the Hierarchy), keeping where it is in the world. An error if `parent` is the object itself or one of its children. |
+| `SetTile(int x, int y, int tile, string? layer = null)` | `void` | Sets the tile at cell (x, y) (-1 erases it). A collision layer's colliders follow before the next physics step. |
+| `SoundPlaying()` | `bool` | Whether the object's Audio Source is playing. Its volume and pitch apply as they change. |
 | `StopSound()` | `void` | Stops the object's Audio Source. |
+| `StopWalking()` | `void` | Stops the object's walk where it is. |
+| `Tile(int x, int y, string? layer = null)` | `int` | The tile at cell (x, y) of the object's Tilemap (an index into its tileset, row by row from the top left), or -1 for none. `layer`: a layer's name; the first layer without one. |
+| `TileCount(string? layer = null)` | `int` | How many cells of a layer have a tile. |
+| `TriggerAnim(string param)` | `void` | Sets a trigger parameter of the object's Animator 2D: on until a transition that reads it is taken. |
+| `WalkTo(Entity map, Vector3 to, float speed, bool diagonal = true)` | `bool` | Walks the object to `to` across `map`'s Tilemap at `speed` units a second, around its solid tiles: a Rigidbody 2D by its velocity, anything else by its position. False (and it stays) if there's no way. A new walk replaces the last. |
+| `Walking()` | `bool` | Whether the object is still walking (walk_to). |
 
 ### Entity scripts
 
@@ -104,7 +139,7 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`
+`Animator2D?`, `AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Joint2D?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`
 
 ## Audio
 
@@ -113,7 +148,54 @@ Each component is a property of the same name, `null` when the object has none:
 | Method | Returns | Description |
 |---|---|---|
 | `Play(string path, float volume = 1.0f, float pitch = 1.0f)` | `void` | Plays a sound asset once ("Audio/coin.wav"). |
-| `StopAll()` | `void` | Stops every sound. |
+| `PlayIn(string group, string path, float volume = 1.0f, float pitch = 1.0f)` | `void` | Plays a sound asset once in a volume group ("effects", "music" or "voice"). |
+| `SetVolume(string group, float volume)` | `void` | Sets a volume group's volume, 0 to 1: "master" (everything), "music", "effects" or "voice". For a settings menu; keep it in save data to remember it. |
+| `StopAll()` | `void` | Stops every sound (the music too). |
+| `Volume(string group)` | `float` | A volume group's volume ("master", "music", "effects" or "voice"). |
+
+## Camera
+
+`public static class Camera`
+
+| Method | Returns | Description |
+|---|---|---|
+| `Main()` | `Entity?` | The camera the game shows (the one set_main picked, else the first enabled camera), or nothing. |
+| `ScreenToWorld(Vector2 pixels)` | `Vector3` | The world point at a screen point (pixels from the top left), through the game's 2D camera. |
+| `SetMain(Entity? camera = null)` | `void` | Makes this object's camera the one the game shows (nil: the first enabled camera again). Lasts until the scene changes. |
+| `SetZoom(float zoom)` | `void` | Sets the zoom (more than 0); it lasts across scene loads. |
+| `Shake(float strength, float seconds)` | `void` | Shakes the camera up to `strength` world units, fading out over `seconds` of game time (0 stops a shake). |
+| `Shaking()` | `bool` | Whether the camera is shaking. |
+| `WorldToScreen(Vector3 point)` | `Vector2` | Where a world point is on the screen, in pixels from the top left, through the game's 2D camera. |
+| `Zoom()` | `float` | The zoom on top of the camera's own size: 1 is as set in the Inspector, 2 shows half as much. |
+
+## Display
+
+`public static class Display`
+
+| Method | Returns | Description |
+|---|---|---|
+| `FrameRateCap()` | `float` | The frame-rate cap (0: none). |
+| `Fullscreen()` | `bool` | Whether the game is fullscreen. |
+| `Resolution()` | `Vector2` | The window's size in points (the screen's when fullscreen). |
+| `SetFrameRateCap(float fps)` | `void` | The most frames a second the game draws (0: as many as it can, or the screen's with vsync). |
+| `SetFullscreen(bool on)` | `void` | Fullscreen (borderless, at the screen's resolution) or a window. Kept until changed; a settings menu saves it itself. The editor's Play mode leaves its window as it is. |
+| `SetResolution(int width, int height)` | `void` | The window's size in points, when not fullscreen. |
+| `SetVsync(bool on)` | `void` | Waits for the screen between frames (no tearing; the screen's frame rate) or not. |
+| `Vsync()` | `bool` | Whether vsync is on. |
+
+## Draw
+
+`public static class Draw`
+
+| Method | Returns | Description |
+|---|---|---|
+| `Box(Vector3 center, Vector2 size, Vector3? color = null, float seconds = 0.0f, float angle = 0.0f)` | `void` | Draws a box's outline for debugging (`size`: width and height; `angle` in degrees), like draw.line. |
+| `Circle(Vector3 center, float radius, Vector3? color = null, float seconds = 0.0f)` | `void` | Draws a circle's outline for debugging, like draw.line. |
+| `Clear()` | `void` | Removes every debug shape now. |
+| `Count()` | `int` | How many debug shapes are showing. |
+| `Enabled()` | `bool` | Whether debug drawing shows here (not in a release player). |
+| `Line(Vector3 from, Vector3 to, Vector3? color = null, float seconds = 0.0f)` | `void` | Draws a line for debugging, `seconds` long (0: this frame), in `color` (0 to 1; white without). Debug drawing shows in the editor's Game and Scene views and in development players; a release player leaves it out. |
+| `Text(Vector3 at, string text, Vector3? color = null, float seconds = 0.0f)` | `void` | Draws text at a world point for debugging, like draw.line. |
 
 ## Game
 
@@ -121,7 +203,17 @@ Each component is a property of the same name, `null` when the object has none:
 
 | Method | Returns | Description |
 |---|---|---|
+| `Delta()` | `float` | This frame's seconds of game time: the real seconds times the time scale, 0 while paused. Physics, particles, sprite animation and the `dt` of `on_update` follow it. |
+| `Frame()` | `long` | Frames since the game started: 0 in `on_start`, 1 in the first `on_update`. |
+| `Pause()` | `void` | Pauses the game from the next frame: game time stops (physics, particles, animation, `dt` 0). Scripts' `on_update` still runs, so a script can resume on a key; game UI and sounds carry on. |
+| `Paused()` | `bool` | True while the game is paused (game.pause()). |
+| `Quit()` | `void` | Ends the game after the current update: the player exits; in the editor, Play stops. |
 | `Restart()` | `void` | Restarts the scene after the current update. |
+| `Resume()` | `void` | Resumes a paused game, at the time scale it had. |
+| `SetTimeScale(float scale)` | `void` | Sets how fast game time runs, from the next frame: 1 normal, 0.5 slow motion, 2 double speed, 0 stopped. An error if negative. The scale is kept while paused and goes back to 1 when the game restarts. |
+| `Time()` | `double` | Seconds of game time played so far: it slows with the time scale and stops while paused. `time()` is real time. |
+| `TimeScale()` | `float` | How fast game time runs: 1 normal, 0.5 slow motion, 0 stopped. |
+| `UnscaledDelta()` | `float` | This frame's real seconds, whatever the time scale (for a pause menu's own animation). |
 | `ViewSize()` | `Vector2` | The game camera's visible size in world units. |
 
 ## Input
@@ -130,9 +222,41 @@ Each component is a property of the same name, `null` when the object has none:
 
 | Method | Returns | Description |
 |---|---|---|
-| `Axis(string axis)` | `float` | "horizontal" or "vertical": the arrows, WASD and the left stick, in -1 .. 1. |
-| `Down(string key)` | `bool` | Whether a key is held: "a" .. "z", "0" .. "9", "space", "enter", "escape", "tab", "left", "right", "up", "down", "shift", "ctrl", "alt", "backspace". |
+| `ActionAxis(string action)` | `float` | An axis action's value, -1 to 1 (the binding pushed farthest); a button action reads 0 or 1. |
+| `ActionDown(string action)` | `bool` | Whether an input action (Project Settings > Input) is held: a button, or an axis or vector pushed past half. |
+| `ActionPressed(string action)` | `bool` | Whether an input action went down this frame. |
+| `ActionReleased(string action)` | `bool` | Whether an input action went up this frame. |
+| `ActionVector(string action)` | `Vector2` | A vector action's value ("move" is built in), at most 1 long, y up. |
+| `AnyPressed()` | `bool` | Whether any key, mouse button or gamepad button went down this frame ("press any key"). |
+| `Axis(string axis)` | `float` | An axis action's value, -1 to 1 (`action_axis`): "horizontal" and "vertical" are built in (the arrows, WASD, the left stick and the d-pad); Project Settings > Input defines more. |
+| `Binding(string action, int slot)` | `string` | An input action's binding `slot` (1 to binding_count): "space", "pad_a", "a/d", ...; "" past the last. |
+| `BindingCount(string action)` | `int` | How many bindings an input action has now. |
+| `CursorLocked()` | `bool` | Whether the game asked for the cursor to be locked. |
+| `CursorVisible()` | `bool` | Whether the game asked for the cursor to show (true unless hidden). |
+| `Down(string key)` | `bool` | Whether a key is held: "a" .. "z", "0" .. "9", "f1" .. "f12", "space", "enter", "escape", "tab", "backspace", "delete", "insert", "home", "end", "page_up", "page_down", "left", "right", "up", "down", "shift", "ctrl", "alt", "super" (either side; "left_shift", "right_shift", ... for one), "minus", "equals", "left_bracket", "right_bracket", "backslash", "semicolon", "apostrophe", "comma", "period", "slash", "grave", "caps_lock", "num_lock", "scroll_lock", "print_screen", "pause", and the numpad: "kp0" .. "kp9", "kp_period", "kp_divide", "kp_multiply", "kp_minus", "kp_plus", "kp_enter". An error for any other name. |
+| `HasAction(string action)` | `bool` | Whether there's an input action by this name. |
+| `LastPressed()` | `string` | The binding for the key, mouse button or gamepad button that went down this frame ("k", "mouse_right", "pad_y"), or "": for a controls menu's "press a key". |
+| `MouseDelta()` | `Vector2` | How far the mouse moved this frame, in pixels (x right, y down); it keeps counting while the cursor is locked. |
+| `MouseDown(string button)` | `bool` | Whether a mouse button is held: "left", "right", "middle", "x1", "x2". |
+| `MousePosition()` | `Vector2` | Where the mouse is on the game's screen, in pixels from its top left (as game UI measures). |
+| `MousePressed(string button)` | `bool` | Whether a mouse button went down this frame. |
+| `MouseReleased(string button)` | `bool` | Whether a mouse button went up this frame. |
+| `MouseWorld()` | `Vector3` | Where the mouse is in the world, through the scene's 2D camera (z 0): for aiming and clicking on objects. |
+| `PadAxis(string axis, int? pad = null)` | `float` | A gamepad axis as the pad reports it, on pad `pad` or the one pushed farthest: "left_x", "left_y", "right_x", "right_y" (-1 to 1, y down) and "left_trigger", "right_trigger" (0 to 1). |
+| `PadConnected(int pad)` | `bool` | Whether gamepad `pad` (1 to 4) is connected. |
+| `PadCount()` | `int` | How many gamepads are connected (up to 4). Pads are numbered 1 to 4 in the order they connected. |
+| `PadDown(string button, int? pad = null)` | `bool` | Whether a gamepad button is held, on pad `pad` (1 to 4) or any pad: "a", "b", "x", "y" (the bottom, right, left and top face buttons, whatever the pad prints on them), "back", "guide", "start", "left_stick", "right_stick", "left_shoulder", "right_shoulder", "dpad_up", "dpad_down", "dpad_left", "dpad_right". |
+| `PadPressed(string button, int? pad = null)` | `bool` | Whether a gamepad button went down this frame, on pad `pad` or any pad. |
+| `PadReleased(string button, int? pad = null)` | `bool` | Whether a gamepad button went up this frame, on pad `pad` or any pad. |
+| `PadStick(string stick, int? pad = null)` | `Vector2` | A stick ("left" or "right") as a vector, y up, with a small dead zone (0.2) so a resting stick reads 0. |
 | `Pressed(string key)` | `bool` | Whether a key went down this frame. |
+| `Rebind(string action, int slot, string binding)` | `void` | Sets an input action's binding `slot` (binding_count + 1 adds one; "" removes it). Kept in save data, so it lasts between runs. An error if the binding doesn't fit the action. |
+| `Released(string key)` | `bool` | Whether a key went up this frame. |
+| `ResetBindings(string? action = null)` | `void` | Puts an input action's bindings (or every action's) back as the project defines them. |
+| `Rumble(float low, float high, float seconds, int? pad = null)` | `bool` | Rumbles gamepad `pad` (or every pad): `low` and `high` are the two motors' strengths (0 to 1), for `seconds` (0 stops it). False if no pad could rumble. |
+| `SetCursorLocked(bool locked)` | `void` | Locks the cursor in the game window, hidden, for mouse look: `mouse_delta` keeps counting. In the editor's Play mode the cursor stays free (so you can reach Stop). |
+| `SetCursorVisible(bool visible)` | `void` | Shows or hides the mouse cursor over the game. |
+| `Wheel()` | `Vector2` | The mouse wheel's turn this frame: y up / away from you, x right (trackpads and tilting wheels). |
 
 ## Engine
 
@@ -145,12 +269,27 @@ Each component is a property of the same name, `null` when the object has none:
 | `Warn(string message)` | `void` | Writes a warning to the Console. |
 | `Time()` | `double` | Seconds since scripting started. |
 
+## Music
+
+`public static class Music`
+
+| Method | Returns | Description |
+|---|---|---|
+| `Current()` | `string` | The track that's playing ("" when none, or when it's fading out). |
+| `Play(string path, float fade = 0.0f)` | `void` | Plays a music track, looping, in the Music group. It carries on across scene loads; playing the track that's already playing changes nothing, so every level can ask for its music. Another track crossfades over `fade` seconds (real time: it carries on while the game is paused). |
+| `Playing()` | `bool` | Whether a track is playing (fading in counts; fading out doesn't). |
+| `SetVolume(float volume)` | `void` | Sets the music's own volume (0 to 1), under the Music group's. |
+| `Stop(float fade = 0.0f)` | `void` | Stops the music, fading out over `fade` seconds. |
+| `Volume()` | `float` | The music's own volume. |
+
 ## Physics
 
 `public static class Physics`
 
 | Method | Returns | Description |
 |---|---|---|
+| `CastBox(Vector3 from, Vector3 to, Vector2 size, float angle = 0f, Entity? ignore = null, int layers = -1, bool triggers = false)` | `RaycastHit?` | As cast_circle with a box (`size` wide and high, turned by `angle` degrees). |
+| `CastCircle(Vector3 from, Vector3 to, float radius, Entity? ignore = null, int layers = -1, bool triggers = false)` | `RaycastHit?` | Moves a circle from `from` to `to` and returns the first collider it touches, or nothing: a fat raycast, for "would the player fit there". `ignore`, `layers` and `triggers` work as in raycast. |
 | `Gravity()` | `Vector3` | The gravity of 2D physics in world units per second squared, (0, -20, 0) unless Project Settings says otherwise. |
 | `Layer(string name)` | `int` | The `layers` value of the raycast and overlap queries for one collision layer, by its name in Project Settings. Add them together for several. An error if there's no layer by that name. |
 | `OverlapBox(Vector3 center, Vector2 size, float angle = 0f, Entity? ignore = null, int layers = -1, bool triggers = false)` | `Entity[]` | The objects with a collider inside the box (`size` wide and high, turned by `angle` degrees), nearest first. `ignore`, `layers` and `triggers` work as in raycast. |
@@ -158,20 +297,81 @@ Each component is a property of the same name, `null` when the object has none:
 | `Raycast(Vector3 from, Vector3 to, Entity? ignore = null, int layers = -1, bool triggers = false)` | `RaycastHit?` | The first collider on the segment from `from` to `to` (2D), or nothing. `ignore`: an object to skip, usually your own. `layers`: which layers to look at (from layer("Ground"), added together; all by default). Triggers are skipped unless `triggers` is true. |
 | `SetGravity(Vector3 gravity)` | `void` | Changes gravity until Play stops (or the game restarts): a gravity switch, a level underwater. |
 
+## Save
+
+`public static class Save`
+
+Plus two hand-written in `managed/Ayana.Engine/Save.cs` (M3-G step 8): `Set(string key, Value value)` saves a bool, number, string or `Vector3` (`Value.Nil` removes the key; an `Entity` throws), and `Get(string key, Value fallback = default)` returns it, or `fallback`. A shipped game saves per user (`%APPDATA%`, `~/Library/Application Support`, `~/.local/share`); the editor's Play mode and headless playtests save in `<project>/Library/SaveData` (Run > Clear Save Data empties it).
+
+| Method | Returns | Description |
+|---|---|---|
+| `Flush()` | `void` | Writes the saved values to disk now (they're also written when the game stops). An error if that fails. |
+| `Has(string key)` | `bool` | True if a value is saved under `key`. |
+| `Read(string name)` | `string?` | A save file's text, or nothing if there's no such file. |
+| `Remove(string key)` | `bool` | Removes the value saved under `key`. False if there was none. |
+| `RemoveFile(string name)` | `bool` | Deletes a save file. False if there was none. |
+| `Write(string name, string text)` | `void` | Writes a whole save file (a slot, options), any text, usually JSON. `name`: letters, digits, '-', '_' and '.'. Written at once and safely: a crash leaves the old file or the new one, never half of it. |
+
 ## Scene
 
 `public static class Scene`
 
 | Method | Returns | Description |
 |---|---|---|
+| `Current()` | `string` | The main scene's asset path: the one the game started with, or the last `scene.load` (once it has happened). |
 | `Find(string name)` | `Entity?` | The first object with this name, or nothing. |
 | `FindAll(string tag)` | `Entity[]` | Every active object with this tag, in Hierarchy order. |
 | `FindTag(string tag)` | `Entity?` | The first object with this tag, or nothing. |
+| `FindWith(string component)` | `Entity[]` | Every active object with this component ("Rigidbody2D", "SpriteRenderer", ...), in Hierarchy order. An error for a name that isn't a component. |
+| `Instantiate(string path, Vector3? at = null, float? rotation = null, Entity? parent = null)` | `Entity?` | A copy of a prefab asset ("Prefabs/Bullet.prefab"), active, at `at` in world space (else where the prefab puts it), turned to `rotation` degrees (2D), under `parent` (else at the top of the Hierarchy). Its scripts start right away. An error if the prefab can't be read. |
+| `IsLoaded(string path)` | `bool` | True if this scene is the main one or was added with `scene.load_additive` (and not unloaded). |
+| `Load(string path)` | `void` | Loads another scene (an asset path such as "Scenes/Level2.scene") in place of this one, after the current update: its objects are destroyed (their scripts' `on_destroy` runs) except the ones marked `keep_on_load`, the new scene's scripts start, then every script's `on_scene_loaded` runs. An error now if the file can't be read. `game.state`, the time scale and the kept objects' timers carry on. The last load of a frame wins. |
+| `LoadAdditive(string path)` | `void` | Adds a scene's objects to this one, after the current update, then calls every script's `on_scene_loaded`. An error now if the file can't be read. `scene.unload` removes them again; the next `scene.load` removes them too. |
 | `Spawn(Entity templ, Vector3? at = null)` | `Entity?` | A copy of `template` (with its children and scripts, active), at `at` in world space or where the template is. Its scripts start right away. |
+| `Unload(string path)` | `bool` | Removes the objects a `scene.load_additive` of this path added, after the current update. False if that scene isn't loaded. An error for the main scene: replace it with `scene.load`. |
 
-## Ui
+## Screen
 
-`public static class Ui`
+`public static class Screen`
+
+| Method | Returns | Description |
+|---|---|---|
+| `Fade(float alpha, float seconds, Vector3? color = null)` | `void` | Fades the screen to `alpha` (0 clear, 1 covered) over `seconds`, in `color` (0 to 1; nil keeps the last, black at first). Runs while the game is paused and carries on across scene loads: fade out, load, fade in. |
+| `FadeAlpha()` | `float` | How covered the screen is now, 0 to 1. |
+| `Fading()` | `bool` | Whether a fade is still under way. |
+| `Size()` | `Vector2` | The game's screen size in pixels (the Game view's, in the editor). |
+
+## Text
+
+`public static class Text`
+
+| Method | Returns | Description |
+|---|---|---|
+| `Get(string key)` | `string` | The string for `key` in the current language (Localization/<language>.strings), else in the default language, else the key itself. |
+| `Has(string key)` | `bool` | Whether `key` has a string in the current or the default language. |
+| `Language()` | `string` | The current language's code. |
+| `LanguageAt(int index)` | `string` | Language `index` (1 to language_count), in alphabetical order of their codes: for a settings menu's list. |
+| `LanguageCount()` | `int` | How many languages the game has strings for. |
+| `SetLanguage(string code)` | `void` | Switches the language ("pt"): every text.get and UI Text with a Key follows. An error if there are no strings for it. The editor's Stop puts back the language Play started with. |
+
+## Tween
+
+`public static class Tween`
+
+Plus `To`, hand-written in `managed/Ayana.Engine/Tween.cs` (M3-G step 12): `To(Entity target, string field, float value, double seconds, string ease = "linear", double delay = 0, int plays = 1, bool yoyo = false, Action? onDone = null)` and the same with a `Vector3 value`. `field` is "position", "rotation" (degrees), "scale", each with ".x" / ".y" / ".z", or a component's number or vector field ("SpriteRenderer.color.a"). It returns a `TweenHandle` (`Stop()`, `Finish()`, `Running`); `Stop`, `Finish` and `Running` below take its id. A tween belongs to the script that starts it.
+
+| Method | Returns | Description |
+|---|---|---|
+| `Finish(long tween)` | `bool` | Jumps a tween to its end and calls its "when done" now. True if it was still running. |
+| `Running(long tween)` | `bool` | Whether a tween is still running (waiting out its delay counts). |
+| `Stop(long tween)` | `bool` | Stops a tween where it is. True if it was still running. |
+| `StopAll(Entity target)` | `int` | Stops every tween on an object, where they are. How many there were. |
+
+## UI
+
+`public static class UI`
+
+Hand-written in `managed/Ayana.Engine/UI.cs`; each method calls the engine function of the same name. `UI.Text(name)`, `Image`, `Button`, `ProgressBar`, `Slider`, `Toggle` and `TextInput` return the element's component, or `null`.
 
 | Method | Returns | Description |
 |---|---|---|
@@ -184,13 +384,82 @@ Each component is a property of the same name, `null` when the object has none:
 | `SetValue(string name, float value)` | `bool` | Sets a progress bar's or slider's value, or a toggle (non-zero: on), by name. False when there's none. |
 | `Show(string name, bool shown = true)` | `bool` | Shows (or hides) an element and what it holds: a menu, a prompt. False when there's no such element. |
 | `Stop(string name)` | `bool` | Stops an element's UI Tween: the element looks as designed again. False when it has none. |
-| `Text(string name)` | `string` | The text of a UI Text (or a text input) by name; empty when there's no such element. |
+| `GetText(string name)` | `string` | The text of a UI Text (or a text input) by name; empty when there's no such element. |
 | `Value(string name)` | `float` | A progress bar's or slider's value, or a toggle's (1 on, 0 off), by name; 0 when there's none. |
+
+## Timers
+
+`public static class Timers`
+
+Timers on game time: they slow with `Game.SetTimeScale` and stop while paused. A timer belongs to the script that starts it and ends with it. `Timers`, not `Timer`: game projects import System.Threading, which has a Timer of its own.
+
+| Method | Returns | Description |
+|---|---|---|
+| `After(double seconds, Action fn)` | `TimerHandle` | Calls `fn` once, `seconds` of game time from now (0: at the start of the next frame). |
+| `Every(double seconds, Action fn)` | `TimerHandle` | Calls `fn` every `seconds` of game time, at most once a frame, until cancelled. |
+| `Frames(int frames, Action fn)` | `TimerHandle` | Calls `fn` at the start of the update `frames` frames from now (1: the next), whatever the time scale. |
+| `Cancel(TimerHandle timer)` | `bool` | Stops a timer (or `timer.Cancel()`). True if it was still waiting. |
+
+## Wait
+
+`public static class Wait`
+
+Waiting in `async` methods, on the game loop: `await Wait.Seconds(1.5);`. The code after it continues on the game's thread at the start of an update, in the same order as Lua's `run()` and `wait()`; what is still waiting when its script goes never continues.
+
+| Method | Returns | Description |
+|---|---|---|
+| `Seconds(double seconds)` | `WaitFor` | Waits `seconds` of game time (0: until the next frame). |
+| `Frames(int frames)` | `WaitFor` | Waits `frames` updates, whatever the time scale. |
+| `Until(Func<bool> condition)` | `WaitFor` | Waits until `condition()` is true, checking at the start of each update; not at all if it already is. |
+
+## Events
+
+`public static class Events`
+
+Events by name, between scripts of every language. A `Value` is nothing, a bool, a number, a string, a `Vector3` or an `Entity` (`value.Type`, `IsNil`, `AsBool`, `AsNumber`, `AsString`, `AsVector`, `AsEntity`). A handler belongs to the script that adds it and ends with it.
+
+| Method | Returns | Description |
+|---|---|---|
+| `On(string name, Action<Value> fn)` | `EventSubscription` | Calls `fn(value)` whenever `name` is emitted, until `Off`. Also `On(name, Action fn)`. |
+| `Off(EventSubscription handler)` | `bool` | Stops a handler (or `handler.Off()`). True if it was still on. |
+| `Emit(string name, Value value = default)` | `int` | Calls every handler of `name` now, in the order they were added; returns how many ran. `value` converts from bool, double, float, int, string, Vector3 and Entity. |
+
+## Pool
+
+`public static class Pool`
+
+Objects reused instead of made and destroyed (bullets, coins, effects), in `managed/Ayana.Engine/Pool.cs` (M3-G step 7): `new Pool("Prefabs/Bullet.prefab")` or `new Pool(templateEntity)`. A released object is switched off; `Get` switches it back on, so its scripts' `OnEnable` runs again at the next frame, not `OnStart`.
+
+| Method | Returns | Description |
+|---|---|---|
+| `Get(Vector3? at = null)` | `Entity?` | A released object switched back on (moved to `at`), else a new one. |
+| `Release(Entity e)` | `void` | Switches the object off and keeps it for the next `Get`. |
+| `Available` | `int` | How many released objects wait for `Get` (a property). |
+
+## Pathfinding
+
+`public static class Pathfinding`
+
+A* across a Tilemap, around the tiles of its collision layers, in `managed/Ayana.Engine/Pathfinding.cs` (M3-G step 17). `Pathfinding`, not `Path`: game projects import System.IO. Objects can also walk a path themselves: `entity.WalkTo(map, target, speed)`, `Walking()`, `StopWalking()`.
+
+| Method | Returns | Description |
+|---|---|---|
+| `Find(Entity map, Vector3 from, Vector3 to, bool diagonal = true)` | `Vector3[]?` | The cells' middles from the one after `from`'s to `to`'s, or null when there's no way. `diagonal`: corners too, never squeezing between two solid cells. |
 
 ## Components
 
 `public readonly struct <Name>`: a view of one object's component; every property reads or writes the
 engine directly. Get one from `Entity.<Name>`.
+
+### Animator2D
+
+Plays an animator (an .animator asset: a state machine of clips, M3-G step 18, D-190) on the object's Sprite Renderer during Play. Scripts set its parameters (set_anim_float, trigger_anim, ...) and hear its clips' events (on_animation_event). Edit animators and clips in the Animator panel.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Animator` | `string` | get, set |  |
+| `Speed` | `float` | get, set |  |
 
 ### AudioSource
 
@@ -204,6 +473,7 @@ Plays a sound asset (engine/audio). Started by the script system on Play when `p
 | `Pitch` | `float` | get, set |  |
 | `Loop` | `bool` | get, set |  |
 | `PlayOnStart` | `bool` | get, set |  |
+| `Group` | `SoundGroup` | get, set |  |
 
 ### CameraComponent
 
@@ -239,6 +509,7 @@ A game camera. Perspective cameras use the entity's transform; 2D cameras look d
 | `Density` | `float` | get, set |  |
 | `Sensor` | `bool` | get, set |  |
 | `OneWay` | `bool` | get, set | D-134 |
+| `Material` | `string` | get, set | M3-G step 15, D-187: "" uses the fields above |
 
 ### EntityInfo
 
@@ -250,6 +521,30 @@ Name, tag and the active flag.
 | `Tag` | `string` | get, set | free-form label for scripts ("Player", "Enemy", ...); empty = untagged |
 | `Active` | `bool` | get, set |  |
 | `Layer` | `int` | get, set |  |
+
+### Joint2D
+
+Joins this object's body to another's, or to a point in the world (M3-G step 15, D-187). Both need a Rigidbody 2D or a Collider 2D. Hinge: turns about the anchor (a door, a wheel). Distance: keeps a length (a rod). Spring: springs back to its length. Rope: never further than its length, slack when closer.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Kind` | `JointKind` | get, set |  |
+| `Connected` | `Entity` | get, set |  |
+| `Anchor` | `Vector2` | get, set |  |
+| `ConnectedAnchor` | `Vector2` | get, set |  |
+| `AutoLength` | `bool` | get, set |  |
+| `Length` | `float` | get, set |  |
+| `CollideConnected` | `bool` | get, set |  |
+| `UseLimits` | `bool` | get, set |  |
+| `LowerAngle` | `float` | get, set |  |
+| `UpperAngle` | `float` | get, set |  |
+| `UseMotor` | `bool` | get, set |  |
+| `MotorSpeed` | `float` | get, set |  |
+| `MaxMotorTorque` | `float` | get, set |  |
+| `Frequency` | `float` | get, set |  |
+| `DampingRatio` | `float` | get, set |  |
+| `BreakForce` | `float` | get, set |  |
 
 ### Light
 
@@ -344,6 +639,7 @@ CPU particles in the 2D view (D-088): flames, sparks, smoke, fireflies. Visual o
 | `Type` | `BodyType` | get, set |  |
 | `GravityScale` | `float` | get, set |  |
 | `LinearDamping` | `float` | get, set |  |
+| `AngularDamping` | `float` | get, set | M3-G step 15 |
 | `FixedRotation` | `bool` | get, set |  |
 | `Continuous` | `bool` | get, set | D-134 |
 | `Interpolate` | `bool` | get, set | D-133 |
@@ -601,6 +897,7 @@ A value the user drags or steps (D-109), between Min and Max. The UI Button on t
 |---|---|---|---|
 | `Enabled` | `bool` | get, set |  |
 | `Text` | `string` | get, set |  |
+| `Key` | `string` | get, set | M3-G step 19, D-191 |
 | `Font` | `string` | get, set |  |
 | `Size` | `float` | get, set |  |
 | `Color` | `Vector4` | get, set |  |
@@ -675,6 +972,16 @@ Animates an element and everything on it (polish 3.25): moves, scales, fades and
 
 ## Structs and enums
 
+### Contact2D
+
+One of an object's contacts (entity:contact, M3-G step 15).
+
+| Field | Type | Description |
+|---|---|---|
+| `Entity` | `Entity` | the object touching it |
+| `Point` | `Vector3` | where, in world space |
+| `Normal` | `Vector3` | the way this object is pushed (away from the other) |
+
 ### RaycastHit
 
 A physics.raycast hit.
@@ -693,6 +1000,12 @@ A physics.raycast hit.
 ### ColliderShape2D
 
 `Box`, `Circle`, `Capsule`
+
+### JointKind
+
+Hinge: turns about one point (limits, motor). Distance: keeps a fixed length. Spring: pulls back to a length, springy. Rope: never further than a length, slack when closer.
+
+`Hinge`, `Distance`, `Spring`, `Rope`
 
 ### MeshId
 
@@ -721,6 +1034,12 @@ A physics.raycast hit.
 ### ShadowShape2D
 
 `Box`, `Circle`, `Capsule`, `Polygon`
+
+### SoundGroup
+
+The volume group a sound plays in (M3-G step 13, D-185): a settings menu sets each group's volume.
+
+`Effects`, `Music`, `Voice`
 
 ### SpriteBlend
 

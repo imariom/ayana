@@ -1,0 +1,6 @@
+# Ayana animation clip (D-190)
+grid = 4 2
+frames = 6 7
+fps = 4
+loop = false
+event = 0 takeoff

@@ -1,12 +1,15 @@
 #include "ayana/scripting/ScriptSystem.h"
 #include "ayana/scripting/Api.h"
+#include "ayana/scripting/SaveData.h"
 #include "LuaGlue.h"
 #include <ayana/generated/reflect_scripting.h>
 
 #include "ayana/audio/AudioEngine.h"
 #include "ayana/core/Log.h"
+#include "ayana/platform/InputActions.h"
 #include "ayana/platform/InputState.h"
 #include "ayana/reflect/Registry.h"
+#include "ayana/scene/Localization.h"
 #include "ayana/scene/ScriptList.h"
 
 #include <lua.h>
@@ -20,8 +23,11 @@
 #include <cstdlib>
 #include <cstring>
 #include <format>
+#include <initializer_list>
+#include <sstream>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -110,6 +116,7 @@ struct ScriptSystem::Impl final : api::Host {
     bool collectMemory = false; // a call ran out: free what can be freed at the end of the phase
     lua_State* L = nullptr;
     api::Context ctx; // what the script API acts on (Api.h)
+    SaveData saveData; // save.* (M3-G step 8): in memory until setSaveFolder
     std::vector<Backend*> backends; // C# (D-057), C++ modules (D-060)
     Backend* backendFor(scene::ScriptLanguage language) const {
         for (Backend* b : backends)
@@ -134,6 +141,8 @@ struct ScriptSystem::Impl final : api::Host {
     double deadline = 0.0; // lua_clock() limit for the running call (0 = none)
     std::function<void()> restartHandler;
     bool restartRequested = false;
+    std::function<void()> quitHandler;
+    bool quitRequested = false;
     int updates = 0;             // since init: how long this run has played
     bool restartRefused = false; // a restart loop: no more restarts this run
 
@@ -145,6 +154,142 @@ struct ScriptSystem::Impl final : api::Host {
     void playSound(EntityId e) override { playSource(e); }
     void stopSound(EntityId e) override { stopSource(e); }
     void restart() override { restartRequested = true; }
+    void quit() override { quitRequested = true; }
+
+    // --- Scenes (M3-G step 6, D-178) ------------------------------------------------------
+    SceneLoader sceneLoader;
+    std::string mainScene;                         // scene.current()
+    std::function<void()> sceneChangedHandler;
+    ScriptSystem::RumbleHandler rumbleHandler;
+    platform::InputActions actions; // input.action_* (M3-G step 10)
+    scene::DebugDraw debug;          // draw.* (M3-G step 14)
+    scene::AnimatorSystem2D animators; // Animator 2D (M3-G step 18)
+    std::string languageAtStart;       // text.set_language is undone at shutdown (the editor's Stop, D-191)
+
+    // An animator reached a clip's event: on_animation_event on the object's started scripts that are on.
+    void animationEvents(const std::vector<scene::AnimatorSystem2D::Event>& events) {
+        for (const auto& ev : events) {
+            for (Instance* inst : existing()) {
+                if (inst->entity != ev.entity || !usable(inst) || !inst->on) continue;
+                if (!inst->isLua()) inst->backend->animationEvent(inst->handle, ev.name); // it checks its own start
+                else if (inst->started)
+                    call(*inst, "on_animation_event", 1, [&ev](lua_State* T) {
+                        lua_pushlstring(T, ev.name.data(), ev.name.size());
+                    });
+            }
+            flushDestroyed();
+        }
+    }
+    struct SceneRequest {
+        enum class Kind : u8 { Load, Additive, Unload } kind;
+        std::string path;
+        scene::Scene scene; // Load / Additive: read when the script asked
+    };
+    std::vector<SceneRequest> sceneRequests;       // done after the update, in order
+    std::unordered_map<u64, std::string> addedBy;  // a root object scene.load_additive made -> its scene
+    std::unordered_set<u64> keptRoots;             // keep_on_load
+
+    EntityId rootOf(EntityId e) const {
+        while (scene->parent(e) != kNoEntity) e = scene->parent(e);
+        return e;
+    }
+    bool loadScene(std::string_view path, bool additive) override {
+        const char* what = additive ? "scene.load_additive" : "scene.load";
+        if (!sceneLoader) {
+            ctx.fail(std::format("{}: scenes can't be loaded here", what));
+            return false;
+        }
+        std::string error;
+        std::optional<scene::Scene> loaded = sceneLoader(std::string(path), error);
+        if (!loaded) {
+            ctx.fail(std::format("{}: can't open '{}': {}", what, path, error.empty() ? "no such scene" : error));
+            return false;
+        }
+        if (!additive) sceneRequests.clear(); // the last load of a frame wins
+        sceneRequests.push_back({additive ? SceneRequest::Kind::Additive : SceneRequest::Kind::Load, std::string(path),
+                                 std::move(*loaded)});
+        return true;
+    }
+    bool unloadScene(std::string_view path) override {
+        if (path == mainScene) {
+            ctx.fail(std::format("scene.unload: '{}' is the main scene; replace it with scene.load", path));
+            return false;
+        }
+        if (!sceneLoaded(path)) return false;
+        sceneRequests.push_back({SceneRequest::Kind::Unload, std::string(path), scene::Scene()});
+        return true;
+    }
+    std::string currentScene() override { return mainScene; }
+    bool sceneLoaded(std::string_view path) override {
+        if (path == mainScene) return true;
+        for (const auto& [root, from] : addedBy)
+            if (from == path && scene->exists(EntityId::fromBits(root))) return true;
+        bool queued = false; // added this frame, not yet there
+        for (const SceneRequest& r : sceneRequests)
+            if (r.path == path) queued = r.kind != SceneRequest::Kind::Unload;
+        return queued;
+    }
+    void setKeepOnLoad(EntityId e, bool keep) override {
+        const u64 root = rootOf(e).bits();
+        if (keep) keptRoots.insert(root);
+        else keptRoots.erase(root);
+    }
+    bool keepsOnLoad(EntityId e) override { return keptRoots.contains(rootOf(e).bits()); }
+
+    // The scene requests of the frame. Requests the new scripts make wait for the next frame.
+    void applySceneRequests() {
+        std::vector<SceneRequest> requests;
+        requests.swap(sceneRequests);
+        for (SceneRequest& r : requests) {
+            if (r.kind == SceneRequest::Kind::Unload) {
+                for (const auto& [root, from] : addedBy)
+                    if (from == r.path) destroy(EntityId::fromBits(root));
+                flushDestroyed();
+                std::erase_if(addedBy, [&r](const auto& entry) { return entry.second == r.path; });
+                if (sceneChangedHandler) sceneChangedHandler();
+                continue;
+            }
+            if (r.kind == SceneRequest::Kind::Load) {
+                for (const EntityId root : std::vector<EntityId>(scene->roots()))
+                    if (!keptRoots.contains(root.bits())) destroy(root);
+                flushDestroyed();
+                addedBy.clear();
+                mainScene = r.path;
+                scene->setName(r.scene.name());
+                scene->cameraEffects().main = kNoEntity; // camera.set_main lasts until the scene changes
+            }
+            std::erase_if(keptRoots, [this](u64 bits) { return !scene->exists(EntityId::fromBits(bits)); });
+            const std::vector<EntityId> before = scene->roots();
+            const std::unordered_set<u64> old = [&before] {
+                std::unordered_set<u64> out;
+                for (const EntityId e : before) out.insert(e.bits());
+                return out;
+            }();
+            if (!r.scene.roots().empty()) scene->instantiate(r.scene, kNoEntity);
+            std::vector<EntityId> created;
+            for (const EntityId root : scene->roots()) {
+                if (old.contains(root.bits())) continue;
+                if (r.kind == SceneRequest::Kind::Additive) addedBy[root.bits()] = r.path;
+                const std::vector<EntityId> ids = subtreeIds(root);
+                created.insert(created.end(), ids.begin(), ids.end());
+            }
+            if (physics)
+                for (const EntityId id : created) physics->addEntity(*scene, id);
+            startSources(created);
+            syncScripts(); // the new scene's scripts: made, enabled, then started, in Hierarchy order
+            flushDestroyed();
+            if (sceneChangedHandler) sceneChangedHandler();
+            for (Instance* inst : existing()) {
+                if (!usable(inst) || !inst->on || !scene->exists(inst->entity)) continue;
+                if (!inst->isLua()) inst->backend->sceneLoaded(inst->handle, r.path);
+                else if (inst->started)
+                    call(*inst, "on_scene_loaded", 1, [&r](lua_State* T) {
+                        lua_pushlstring(T, r.path.data(), r.path.size());
+                    });
+            }
+            flushDestroyed();
+        }
+    }
 
     // --- Loading and calling -------------------------------------------------------
 
@@ -249,6 +394,22 @@ struct ScriptSystem::Impl final : api::Host {
         inst.threadRef = lua_ref(L, -1);
         lua_pop(L, 1);
         luaL_sandboxthread(inst.thread); // own globals, falling back to the read-only engine globals
+        // Which script the thread (and the coroutines it makes, which share its globals) belongs to: timers and
+        // event handlers it starts are its own. A light userdata key no script can spell.
+        lua_pushlightuserdata(inst.thread, &kScriptKey);
+        lua_pushnumber(inst.thread, static_cast<double>(inst.handle));
+        lua_rawset(inst.thread, LUA_GLOBALSINDEX);
+    }
+
+    static inline char kScriptKey = 0;
+
+    // The script running `T`'s code; 0 for the Console.
+    static u64 scriptOf(lua_State* T) {
+        lua_pushlightuserdata(T, &kScriptKey);
+        lua_rawget(T, LUA_GLOBALSINDEX);
+        const u64 handle = lua_isnumber(T, -1) ? static_cast<u64>(lua_tonumber(T, -1)) : 0;
+        lua_pop(T, 1);
+        return handle;
     }
 
     // Frees what a script that ran out of memory held. Only between calls: its thread must not be running.
@@ -351,6 +512,7 @@ struct ScriptSystem::Impl final : api::Host {
     void drop(Instance& inst) {
         if (inst.gone) return;
         inst.gone = true;
+        dropCallbacks(inst.handle);
         releaseInstance(inst);
         if (const auto it = byEntity.find(inst.entity.bits()); it != byEntity.end()) {
             std::erase(it->second, &inst);
@@ -658,6 +820,489 @@ struct ScriptSystem::Impl final : api::Host {
         return false;
     }
 
+    // --- Timers and events (M3-G step 4, D-170, D-176) --------------------------------------
+    // The engine keeps them; the owner's language keeps the function: Lua under `token` (a registry reference,
+    // released here), C# and C++ under the id (they forget it themselves: on cancel / off, after a one-shot timer's
+    // last call, and when the script goes). Dead entries are swept between calls, never while a loop holds one.
+
+    struct TimerEntry {
+        i64 id = 0;
+        u64 owner = 0; // a script's handle; 0: the Lua Console
+        i64 token = 0;
+        double due = 0.0;      // game time
+        double interval = 0.0; // 0: once
+        i64 dueFrame = -1;     // a frame timer (timer_frames): due at this game.frame(), whatever the time
+        bool lua = false;
+        bool dead = false;
+    };
+    struct HandlerEntry {
+        i64 id = 0;
+        u64 owner = 0;
+        std::string name;
+        i64 token = 0;
+        bool lua = false;
+        bool dead = false;
+    };
+    std::vector<TimerEntry> timers;     // in start order
+    struct TweenEntry {                 // M3-G step 12
+        i64 id = 0;
+        u64 owner = 0;
+        i64 token = 0; // 0: no "when done"
+        bool lua = false;
+        api::TweenSpec spec;
+        double start = 0.0; // game time, after the delay
+        bool begun = false; // `from` read (when the delay is over)
+        double fromNumber = 0.0;
+        math::vec3 fromVector{};
+        bool dead = false;
+    };
+    std::vector<TweenEntry> tweens; // in start order: two tweens of one field, the later wins
+    struct Walker {                 // M3-G step 17: an object going through a path's points
+        std::vector<math::vec3> points;
+        usize next = 0;
+        float speed = 1.0f;
+    };
+    std::vector<std::pair<EntityId, Walker>> walkers; // in start order
+    std::vector<HandlerEntry> handlers; // in the order they were added
+    i64 nextCallbackId = 1;
+    int emitDepth = 0;
+    static constexpr int kMaxEmitDepth = 32;
+    static constexpr double kTimeSlack = 1e-9; // game time is a sum of frame steps
+
+    Instance* byHandle(u64 handle) const {
+        for (const std::unique_ptr<Instance>& i : instances)
+            if (i->handle == handle && !i->gone) return i.get();
+        return nullptr;
+    }
+
+    // The owner of a new callback: a running script, or 0 (Lua's Console). False (and an error) otherwise.
+    bool ownerOk(u64 script, std::string_view what, bool& lua) {
+        lua = true;
+        if (script == 0) return true;
+        const Instance* inst = byHandle(script);
+        if (!inst || inst->leaving || inst->removed) {
+            ctx.fail(std::format("{}: only a running script can do this", what));
+            return false;
+        }
+        lua = inst->isLua();
+        return true;
+    }
+
+    void releaseToken(bool lua, i64 token) {
+        if (lua && L && token > 0) lua_unref(L, static_cast<int>(token));
+    }
+
+    i64 startTimer(u64 script, double seconds, bool repeat, i64 token) override {
+        bool lua = false;
+        if (!ownerOk(script, repeat ? "timer.every" : "timer.after", lua)) return 0;
+        const i64 id = nextCallbackId++;
+        timers.push_back({id, script, token, ctx.gameTime + seconds, repeat ? seconds : 0.0, -1, lua, false});
+        return id;
+    }
+
+    i64 startFrameTimer(u64 script, i64 frames, i64 token) override {
+        bool lua = false;
+        if (!ownerOk(script, "timer.frames", lua)) return 0;
+        const i64 id = nextCallbackId++;
+        TimerEntry t{id, script, token, ctx.gameTime, 0.0, -1, lua, false};
+        t.dueFrame = ctx.frame + frames;
+        timers.push_back(t);
+        return id;
+    }
+
+    bool cancelTimer(i64 id) override {
+        for (TimerEntry& t : timers)
+            if (t.id == id && !t.dead) {
+                t.dead = true;
+                releaseToken(t.lua, t.token);
+                return true;
+            }
+        return false;
+    }
+
+    i64 subscribe(u64 script, std::string_view name, i64 token) override {
+        bool lua = false;
+        if (!ownerOk(script, "events.on", lua)) return 0;
+        const i64 id = nextCallbackId++;
+        handlers.push_back({id, script, std::string(name), token, lua, false});
+        return id;
+    }
+
+    bool unsubscribe(i64 id) override {
+        for (HandlerEntry& h : handlers)
+            if (h.id == id && !h.dead) {
+                h.dead = true;
+                releaseToken(h.lua, h.token);
+                return true;
+            }
+        return false;
+    }
+
+    // --- Tweens (M3-G step 12, D-184) ---------------------------------------------------------------
+
+    i64 startTween(u64 script, const api::TweenSpec& spec, i64 token) override {
+        bool lua = false;
+        if (!ownerOk(script, "tween.to", lua)) return 0;
+        const i64 id = nextCallbackId++;
+        TweenEntry t;
+        t.id = id;
+        t.owner = script;
+        t.token = token;
+        t.lua = lua;
+        t.spec = spec;
+        t.start = ctx.gameTime + spec.delay;
+        tweens.push_back(std::move(t));
+        return id;
+    }
+
+    TweenEntry* findTween(i64 id) {
+        for (TweenEntry& t : tweens)
+            if (t.id == id && !t.dead) return &t;
+        return nullptr;
+    }
+
+    // Puts the tween's field where it is `elapsed` seconds after its start; true when it's over.
+    bool applyTween(TweenEntry& t, double elapsed) {
+        const api::TweenSpec& s = t.spec;
+        if (!t.begun) {
+            bool isVector = false;
+            std::string error;
+            if (!api::tweenRead(ctx, s.target, s.field, isVector, t.fromNumber, t.fromVector, error)) return true;
+            t.begun = true;
+        }
+        bool done = false;
+        double p = 1.0;
+        if (s.seconds <= 0.0) done = true;
+        else {
+            const double plays = elapsed / s.seconds;
+            if (s.plays > 0 && plays >= s.plays - kTimeSlack / s.seconds) done = true;
+            else {
+                const double play = std::floor(plays);
+                p = plays - play;
+                if (s.yoyo && static_cast<i64>(play) % 2 == 1) p = 1.0 - p;
+            }
+        }
+        if (done) p = s.yoyo && s.plays % 2 == 0 ? 0.0 : 1.0; // a yoyo with an even count ends where it began
+        const double k = scene::uiEase(s.ease, static_cast<float>(p));
+        if (s.vector) {
+            const math::vec3 a = t.fromVector, b = s.to;
+            const float kf = static_cast<float>(k);
+            api::tweenWrite(ctx, s.target, s.field, 0.0, {a.x + (b.x - a.x) * kf, a.y + (b.y - a.y) * kf, a.z + (b.z - a.z) * kf});
+        } else {
+            api::tweenWrite(ctx, s.target, s.field, t.fromNumber + (s.number - t.fromNumber) * k, {});
+        }
+        return done;
+    }
+
+    // Ends a tween: its "when done" runs if `call` (and it has one).
+    void endTween(i64 id, bool call) {
+        TweenEntry* t = findTween(id);
+        if (!t) return;
+        t->dead = true;
+        const TweenEntry fire = *t; // the list may grow during the call
+        if (call && fire.token != 0) invoke(fire.owner, fire.id, fire.token, fire.lua, api::CallbackValue{}, true);
+        releaseToken(fire.lua, fire.token);
+    }
+
+    // After the timers, before on_update: every tween moves to where it is now, in start order.
+    void runTweens() {
+        const double now = ctx.gameTime + kTimeSlack;
+        std::vector<i64> ids;
+        for (const TweenEntry& t : tweens)
+            if (!t.dead) ids.push_back(t.id);
+        for (const i64 id : ids) {
+            TweenEntry* t = findTween(id);
+            if (!t) continue;
+            if (!scene->exists(t->spec.target)) { // its object is gone: it ends quietly
+                endTween(id, false);
+                continue;
+            }
+            if (t->start > now) continue; // its delay
+            if (applyTween(*t, std::max(0.0, ctx.gameTime - t->start))) endTween(id, true);
+        }
+        flushDestroyed();
+        std::erase_if(tweens, [](const TweenEntry& t) { return t.dead; });
+    }
+
+    // --- Walking (M3-G step 17, D-189) -----------------------------------------------------------------
+
+    void walk(EntityId e, std::vector<math::vec3> points, float speed) override {
+        std::erase_if(walkers, [e](const auto& w) { return w.first == e; });
+        walkers.push_back({e, {std::move(points), 0, speed}});
+    }
+
+    bool walking(EntityId e) override {
+        return std::any_of(walkers.begin(), walkers.end(), [e](const auto& w) { return w.first == e; });
+    }
+
+    void stopWalking(EntityId e) override {
+        if (!walking(e)) return;
+        std::erase_if(walkers, [e](const auto& w) { return w.first == e; });
+        if (const physics::BodyId* body = walkingBody(e)) physics->world()->setVelocity(*body, {0.0f, 0.0f});
+    }
+
+    // A moving body walks by velocity (physics keeps it out of walls and other objects).
+    const physics::BodyId* walkingBody(EntityId e) const {
+        const scene::RigidBody2D* rb = scene->exists(e) ? scene->get<scene::RigidBody2D>(e) : nullptr;
+        if (!physics || !physics->world() || !rb || !physics->world()->isValid(rb->body) ||
+            rb->type == physics::BodyType::Static)
+            return nullptr;
+        return &rb->body;
+    }
+
+    // After the tweens, before on_update: each walker moves on by this frame's game time.
+    void runWalkers(float dt) {
+        std::vector<EntityId> done;
+        for (auto& [e, w] : walkers) {
+            if (!scene->exists(e)) {
+                done.push_back(e);
+                continue;
+            }
+            const physics::BodyId* body = walkingBody(e);
+            math::vec3 pos = api::entity_position(ctx, e);
+            float step = w.speed * dt;
+            // Waypoints already reached (within this frame's step for a body: it can't land on them exactly).
+            const auto distance = [&](const math::vec3& p) { return std::hypot(p.x - pos.x, p.y - pos.y); };
+            if (body) {
+                while (w.next < w.points.size() && distance(w.points[w.next]) <= std::max(step, 1e-3f)) ++w.next;
+                if (w.next >= w.points.size()) {
+                    physics->world()->setVelocity(*body, {0.0f, 0.0f});
+                    done.push_back(e);
+                    continue;
+                }
+                const math::vec3 p = w.points[w.next];
+                const float d = distance(p);
+                physics->world()->setVelocity(*body, {(p.x - pos.x) / d * w.speed, (p.y - pos.y) / d * w.speed});
+                continue;
+            }
+            while (step > 0.0f && w.next < w.points.size()) {
+                const math::vec3 p = w.points[w.next];
+                const float d = distance(p);
+                if (d <= step) {
+                    pos = {p.x, p.y, pos.z};
+                    step -= d;
+                    ++w.next;
+                } else {
+                    pos = {pos.x + (p.x - pos.x) / d * step, pos.y + (p.y - pos.y) / d * step, pos.z};
+                    step = 0.0f;
+                }
+            }
+            api::entity_set_position(ctx, e, pos);
+            if (w.next >= w.points.size()) done.push_back(e);
+        }
+        for (const EntityId e : done) std::erase_if(walkers, [e](const auto& w) { return w.first == e; });
+    }
+
+    bool stopTween(i64 id, bool finish) override {
+        TweenEntry* t = findTween(id);
+        if (!t) return false;
+        if (finish && scene->exists(t->spec.target)) {
+            t->spec.plays = std::max(1, t->spec.plays); // a looping tween finishes its last play
+            applyTween(*t, t->spec.seconds * t->spec.plays + 1.0);
+        }
+        endTween(id, finish);
+        return true;
+    }
+
+    bool tweenRunning(i64 id) override { return findTween(id) != nullptr; }
+
+    i32 stopTweens(EntityId target) override {
+        i32 n = 0;
+        for (TweenEntry& t : tweens)
+            if (!t.dead && t.spec.target == target) {
+                t.dead = true;
+                releaseToken(t.lua, t.token);
+                ++n;
+            }
+        return n;
+    }
+
+    // The script is gone: so are its timers and handlers (its language forgets its own).
+    void dropCallbacks(u64 owner) {
+        for (TimerEntry& t : timers)
+            if (t.owner == owner && !t.dead) {
+                t.dead = true;
+                releaseToken(t.lua, t.token);
+            }
+        for (HandlerEntry& h : handlers)
+            if (h.owner == owner && !h.dead) {
+                h.dead = true;
+                releaseToken(h.lua, h.token);
+            }
+        for (TweenEntry& t : tweens) // its tweens stop where they are
+            if (t.owner == owner && !t.dead) {
+                t.dead = true;
+                releaseToken(t.lua, t.token);
+            }
+    }
+
+    // A backend's code was replaced (C++ hot reload): its functions are gone with the old build.
+    void dropCallbacks(const Backend* backend) {
+        usize n = 0;
+        for (const std::unique_ptr<Instance>& inst : instances) {
+            if (inst->backend != backend) continue;
+            for (const TimerEntry& t : timers) n += t.owner == inst->handle && !t.dead;
+            for (const HandlerEntry& h : handlers) n += h.owner == inst->handle && !h.dead;
+            dropCallbacks(inst->handle);
+        }
+        if (n > 0) log::warn("{} timer(s) and event handler(s) were dropped by the reload: start them again", n);
+    }
+
+    void pushValue(lua_State* T, const api::CallbackValue& v) {
+        using K = api::CallbackValue::Kind;
+        switch (v.kind) {
+        case K::Nil: lua_pushnil(T); break;
+        case K::Bool: lua_pushboolean(T, v.number != 0.0); break;
+        case K::Number: lua_pushnumber(T, v.number); break;
+        case K::String: lua_pushlstring(T, v.text.data(), v.text.size()); break;
+        case K::Vector: lua_pushvector(T, v.vector.x, v.vector.y, v.vector.z); break;
+        case K::Entity: pushEntity(T, v.entity); break;
+        }
+    }
+
+    // Calls a callback back. Unknown: its owner can't take it any more (gone, or its code was reloaded); Skipped:
+    // the owner is paused after an error (the callback is kept).
+    using CallbackResult = Backend::CallbackResult;
+    CallbackResult invoke(u64 owner, i64 id, i64 token, bool lua, const api::CallbackValue& value, bool last) {
+        Instance* inst = owner ? byHandle(owner) : nullptr;
+        if (owner && (!inst || inst->leaving)) return CallbackResult::Unknown;
+        if (!lua) {
+            const CallbackResult r =
+                inst->created ? inst->backend->invokeCallback(owner, id, value, last) : CallbackResult::Unknown;
+            if (r == CallbackResult::Unknown)
+                log::warn("A timer or event handler of a script on '{}' was dropped: its code was reloaded",
+                          scene->exists(inst->entity) ? scene->name(inst->entity) : std::string("a destroyed object"));
+            return r;
+        }
+        lua_State* T = inst ? inst->thread : (console ? console : L);
+        if (inst && (!inst->loaded || inst->failed || !T)) return CallbackResult::Skipped;
+        {
+            const LuaHeap::Unlimited unlimited(heap);
+            lua_getref(T, static_cast<int>(token));
+            if (lua_isthread(T, -1)) { // a run() coroutine waiting (M3-G step 5): it goes on
+                lua_State* co = lua_tothread(T, -1);
+                lua_pop(T, 1);
+                if (lua_status(co) == LUA_YIELD) resume(co, inst, 0);
+                return CallbackResult::Ran;
+            }
+            if (!lua_isfunction(T, -1)) {
+                lua_pop(T, 1);
+                return CallbackResult::Unknown;
+            }
+            pushValue(T, value);
+        }
+        if (!protectedCall(T, 1, 0) && inst) pause(*inst);
+        return CallbackResult::Ran;
+    }
+
+    // --- Waiting in Lua (M3-G step 5): run(fn) is a coroutine; wait() parks it on a timer -------------
+
+    int runsRef = LUA_NOREF; // a weak-keyed table of the coroutines run() made: only they may wait
+
+    bool isRun(lua_State* co) {
+        lua_getref(co, runsRef);
+        lua_pushthread(co);
+        lua_rawget(co, -2);
+        const bool yes = lua_toboolean(co, -1);
+        lua_pop(co, 2);
+        return yes;
+    }
+
+    // Starts or continues a run() coroutine with the time budget; an error is a script error, and pauses the
+    // script, like one in a callback.
+    void resume(lua_State* co, Instance* inst, int nargs) {
+        const double saved = deadline;
+        deadline = lua_clock() + kCallBudgetSeconds;
+        const bool enforced = std::exchange(heap.enforce, true);
+        const int status = lua_resume(co, nullptr, nargs);
+        heap.enforce = enforced;
+        deadline = saved;
+        if (status == LUA_YIELD) return; // waiting: a timer holds it
+        lastCallOutOfMemory = status == LUA_ERRMEM;
+        if (status == LUA_OK) {
+            lua_settop(co, 0);
+            return;
+        }
+        const char* msg = lua_tostring(co, -1);
+        std::string text = msg ? msg : "unknown error";
+        lua_settop(co, 0);
+        if (lastCallOutOfMemory) {
+            text = std::format("out of memory: Lua scripts may use {} MB between them", heap.limit >> 20);
+            heap.freeing = collectMemory = true;
+        }
+        reportError(text);
+        if (inst) pause(*inst);
+    }
+
+    void sweepCallbacks() {
+        if (emitDepth > 0) return;
+        std::erase_if(timers, [](const TimerEntry& t) { return t.dead; });
+        std::erase_if(handlers, [](const HandlerEntry& h) { return h.dead; });
+    }
+
+    TimerEntry* findTimer(i64 id) {
+        for (TimerEntry& t : timers)
+            if (t.id == id) return &t;
+        return nullptr;
+    }
+
+    // At the start of the update, before on_update: the timers due by now, earliest first (then in start order).
+    // A repeating timer fires at most once a frame; one that fell behind skips to a whole interval from now.
+    void runTimers() {
+        sweepCallbacks();
+        const double now = ctx.gameTime + kTimeSlack;
+        std::vector<std::pair<double, i64>> due;
+        for (const TimerEntry& t : timers) {
+            if (t.dead) continue;
+            if (t.dueFrame >= 0 ? ctx.frame >= t.dueFrame : t.due <= now)
+                due.emplace_back(t.dueFrame >= 0 ? ctx.gameTime : t.due, t.id);
+        }
+        std::sort(due.begin(), due.end());
+        for (const auto& [when, id] : due) {
+            TimerEntry* t = findTimer(id);
+            if (!t || t->dead) continue; // cancelled by an earlier one
+            const bool last = t->interval <= 0.0;
+            if (last) t->dead = true; // first: cancelling it from inside its call does nothing
+            else {
+                t->due += t->interval;
+                if (t->due <= now) t->due = ctx.gameTime + t->interval;
+            }
+            const TimerEntry fire = *t; // the list may grow during the call
+            const CallbackResult r = invoke(fire.owner, fire.id, fire.token, fire.lua, api::CallbackValue{}, last);
+            if (last) releaseToken(fire.lua, fire.token);
+            else if (r == CallbackResult::Unknown) cancelTimer(fire.id);
+        }
+        runDelayedDestroys(); // with the timers: an object destroyed after 2 s goes when a 2 s timer fires
+        flushDestroyed();
+        sweepCallbacks();
+    }
+
+    i32 emit(std::string_view name, const api::CallbackValue& value) override {
+        if (emitDepth >= kMaxEmitDepth) {
+            ctx.fail(std::format("events.emit('{}'): {} events inside one another. Is a handler emitting the event it "
+                                 "handles?",
+                                 name, kMaxEmitDepth));
+            return 0;
+        }
+        std::vector<HandlerEntry> calls; // the handlers on now; ones added during the calls wait for the next emit
+        for (const HandlerEntry& h : handlers)
+            if (!h.dead && h.name == name) calls.push_back(h);
+        i32 ran = 0;
+        {
+            const Nested nested(emitDepth);
+            for (const HandlerEntry& h : calls) {
+                const auto still = std::find_if(handlers.begin(), handlers.end(),
+                                                [&](const HandlerEntry& x) { return x.id == h.id && !x.dead; });
+                if (still == handlers.end()) continue; // turned off by an earlier handler
+                const CallbackResult r = invoke(h.owner, h.id, h.token, h.lua, value, false);
+                if (r == CallbackResult::Ran) ++ran;
+                else if (r == CallbackResult::Unknown) unsubscribe(h.id);
+            }
+        }
+        sweepCallbacks();
+        return ran;
+    }
+
     // --- Audio sources ---------------------------------------------------------------
 
     void playSource(EntityId e) {
@@ -665,7 +1310,10 @@ struct ScriptSystem::Impl final : api::Host {
         if (!audio || !a || !a->enabled || a->clip.empty()) return;
         scene::AudioSource& src = *a;
         audio->stop({src.voice});
-        src.voice = audio->play(src.clip, {.volume = src.volume, .pitch = src.pitch, .loop = src.loop}).id;
+        static constexpr audio::Group kGroups[] = {audio::Group::Effects, audio::Group::Music, audio::Group::Voice};
+        const usize g = static_cast<usize>(src.group);
+        src.voice = audio->play(src.clip, {.volume = src.volume, .pitch = src.pitch, .loop = src.loop,
+                                           .group = g < 3 ? kGroups[g] : audio::Group::Effects}).id;
     }
 
     void stopSource(EntityId e) {
@@ -718,14 +1366,33 @@ struct ScriptSystem::Impl final : api::Host {
             return kNoEntity;
         const Nested nested(spawnDepth);
         const EntityId parent = scene->parent(templ);
-        const std::string name = scene->name(templ);
-        const EntityId root = scene->instantiate(scene->subtree(templ), parent);
+        const EntityId root = placeCopy(scene->subtree(templ), parent, scene->name(templ), position, std::nullopt);
+        if (parent == kNoEntity) // a copy of an added scene's object goes when that scene is unloaded
+            if (const auto it = addedBy.find(templ.bits()); it != addedBy.end()) addedBy[root.bits()] = it->second;
+        startCopy(root);
+        return root;
+    }
+
+    // `tree`'s copy under `parent`: named, active, placed (world position, 2D degrees). Not started yet.
+    // `name` by value: a reference into the scene would dangle once the copy is made.
+    EntityId placeCopy(const scene::Scene& tree, EntityId parent, std::string name,
+                       std::optional<math::vec3> position, std::optional<float> degrees) {
+        const EntityId root = scene->instantiate(tree, parent);
+        scene->info(root).name.clear(); // the copy doesn't take its own name: a prefab's first copy is "Bullet"
         scene->info(root).name = scene->uniqueName(name, parent);
         scene->info(root).active = true; // templates are often kept inactive
-        if (position) {
+        if (position || degrees) {
+            const math::mat4 w = scene->worldMatrix(root);
+            const math::vec3 at = position.value_or(math::vec3{w.cols[3].x, w.cols[3].y, w.cols[3].z});
+            if (degrees) scene->setWorldPose2D(root, {at.x, at.y}, math::radians(*degrees));
             const math::mat4 pw = parent != kNoEntity ? scene->worldMatrix(parent) : math::mat4::identity();
-            scene->transform(root).position = math::transformPoint(math::inverse(pw), *position);
+            scene->transform(root).position = math::transformPoint(math::inverse(pw), at); // keeps z
         }
+        return root;
+    }
+
+    // A new copy's bodies, sounds and scripts: made, enabled, then started, right away.
+    void startCopy(EntityId root) {
         std::vector<EntityId> created = subtreeIds(root);
         if (physics)
             for (EntityId id : created) physics->addEntity(*scene, id);
@@ -747,7 +1414,62 @@ struct ScriptSystem::Impl final : api::Host {
         for (Instance* inst : fresh)
             if (!inst->gone && scene->exists(inst->entity)) setOn(*inst, scene->isActiveInHierarchy(inst->entity));
         run(fresh, Backend::Phase::Start, 0.0f);
+    }
+
+    // --- Prefabs and objects (M3-G step 7, D-179) -------------------------------------
+    std::unordered_map<std::string, scene::Scene> prefabs; // read once per run
+    std::vector<std::pair<double, EntityId>> delayedDestroy; // game time it goes at, the object
+
+    EntityId instantiate(std::string_view path, std::optional<math::vec3> position, std::optional<float> degrees,
+                         EntityId parent) override {
+        const LuaHeap::Unlimited unlimited(heap);
+        const std::string key(path);
+        auto it = prefabs.find(key);
+        if (it == prefabs.end()) {
+            if (!key.ends_with(".prefab")) {
+                ctx.fail(std::format("scene.instantiate: '{}' isn't a prefab (a .prefab asset)", path));
+                return kNoEntity;
+            }
+            if (!sceneLoader) {
+                ctx.fail("scene.instantiate: prefabs can't be loaded here");
+                return kNoEntity;
+            }
+            std::string error;
+            std::optional<scene::Scene> loaded = sceneLoader(key, error);
+            if (!loaded || loaded->roots().empty()) {
+                ctx.fail(std::format("scene.instantiate: can't open '{}': {}", path,
+                                     !loaded ? (error.empty() ? "no such prefab" : error) : "it's empty"));
+                return kNoEntity;
+            }
+            it = prefabs.emplace(key, std::move(*loaded)).first;
+        }
+        if (!mayNest("instantiate", "instantiates",
+                     "Is a script that instantiates when it starts instantiating a prefab whose script does it again?"))
+            return kNoEntity;
+        const Nested nested(spawnDepth);
+        const scene::Scene& prefab = it->second;
+        // One root (a prefab has one); its name, the prefab's root's.
+        const scene::Scene tree = prefab.roots().size() == 1 ? prefab : prefab.subtree(prefab.roots().front());
+        const EntityId root = placeCopy(tree, parent, prefab.name(tree.roots().front()), position, degrees);
+        startCopy(root);
         return root;
+    }
+
+    void destroyAfter(EntityId e, double seconds) override { delayedDestroy.emplace_back(ctx.gameTime + seconds, e); }
+
+    bool rumble(u32 gamepadId, float low, float high, float seconds) override {
+        return rumbleHandler && rumbleHandler(gamepadId, std::clamp(low, 0.0f, 1.0f), std::clamp(high, 0.0f, 1.0f), seconds);
+    }
+
+    void runDelayedDestroys() {
+        if (delayedDestroy.empty()) return;
+        const double now = ctx.gameTime + kTimeSlack;
+        std::erase_if(delayedDestroy, [this, now](const std::pair<double, EntityId>& d) {
+            if (!scene->exists(d.second)) return true;
+            if (d.first > now) return false;
+            destroy(d.second);
+            return true;
+        });
     }
 
     // The entity and its descendants, parents first.
@@ -1157,10 +1879,301 @@ int entityRemoveScript(lua_State* L) {
     return 1;
 }
 
+// --- timer and events (M3-G step 4, D-176): Lua's shape over the Internal timer_* / events_* functions --------
+
+int timerStart(lua_State* L, bool repeat) {
+    Impl* m = Impl::from(L);
+    const double seconds = luaL_checknumber(L, 1);
+    luaL_checktype(L, 2, LUA_TFUNCTION);
+    const int ref = lua_ref(L, 2);
+    const i64 id = api::timer_start(m->ctx, static_cast<i64>(Impl::scriptOf(L)), seconds, repeat, ref);
+    if (id == 0) {
+        lua_unref(L, ref);
+        lua::raise(L);
+    }
+    lua_pushnumber(L, static_cast<double>(id));
+    return 1;
+}
+
+int timerAfter(lua_State* L) { return timerStart(L, false); }
+int timerEvery(lua_State* L) { return timerStart(L, true); }
+
+int timerCancel(lua_State* L) {
+    lua_pushboolean(L, api::timer_cancel(Impl::from(L)->ctx, static_cast<i64>(luaL_checknumber(L, 1))));
+    return 1;
+}
+
+int eventsOn(lua_State* L) {
+    Impl* m = Impl::from(L);
+    const char* name = luaL_checkstring(L, 1);
+    luaL_checktype(L, 2, LUA_TFUNCTION);
+    const int ref = lua_ref(L, 2);
+    const i64 id = api::events_on(m->ctx, static_cast<i64>(Impl::scriptOf(L)), name, ref);
+    if (id == 0) {
+        lua_unref(L, ref);
+        lua::raise(L);
+    }
+    lua_pushnumber(L, static_cast<double>(id));
+    return 1;
+}
+
+int eventsOff(lua_State* L) {
+    lua_pushboolean(L, api::events_off(Impl::from(L)->ctx, static_cast<i64>(luaL_checknumber(L, 1))));
+    return 1;
+}
+
+int eventsEmit(lua_State* L) {
+    Impl* m = Impl::from(L);
+    size_t length = 0;
+    const char* name = luaL_checklstring(L, 1, &length);
+    using K = api::CallbackValue::Kind;
+    K kind = K::Nil;
+    double number = 0.0;
+    math::vec3 vector{};
+    EntityId entity = kNoEntity;
+    std::string_view text;
+    switch (lua_type(L, 2)) {
+    case LUA_TNONE:
+    case LUA_TNIL: break;
+    case LUA_TBOOLEAN:
+        kind = K::Bool;
+        number = lua_toboolean(L, 2) ? 1.0 : 0.0;
+        break;
+    case LUA_TNUMBER:
+        kind = K::Number;
+        number = lua_tonumber(L, 2);
+        break;
+    case LUA_TSTRING: {
+        kind = K::String;
+        size_t n = 0;
+        const char* str = lua_tolstring(L, 2, &n);
+        text = std::string_view(str, n);
+        break;
+    }
+    case LUA_TVECTOR:
+        kind = K::Vector;
+        vector = Impl::checkVec(L, 2);
+        break;
+    case LUA_TUSERDATA:
+        kind = K::Entity;
+        entity = Impl::checkEntityId(L, 2);
+        break;
+    default:
+        luaL_error(L, "events.emit: a value is nil, a boolean, a number, a string, a vector or an entity (got a %s; "
+                      "send a table's parts, or a string)",
+                   luaL_typename(L, 2));
+    }
+    const i32 ran = api::events_emit(m->ctx, std::string_view(name, length), static_cast<i32>(kind), number, vector,
+                                     entity, text);
+    lua::raise(L);
+    lua_pushnumber(L, ran);
+    return 1;
+}
+
+// --- run / wait (M3-G step 5): Lua's waiting, on run() coroutines parked on timers ------------------------------
+
+// run(fn, ...): calls fn(...) as a coroutine that may wait; it runs at once, up to its first wait.
+int luaRun(lua_State* L) {
+    Impl* m = Impl::from(L);
+    luaL_checktype(L, 1, LUA_TFUNCTION);
+    const int nargs = lua_gettop(L) - 1;
+    lua_State* co = lua_newthread(L); // shares L's globals, so the same script owns what it starts
+    lua_getref(L, m->runsRef);
+    lua_pushvalue(L, -2);
+    lua_pushboolean(L, 1);
+    lua_rawset(L, -3);
+    lua_pop(L, 1);
+    lua_insert(L, 1);              // the thread stays on L's stack while it first runs
+    lua_xmove(L, co, nargs + 1);   // the function and its arguments
+    m->resume(co, m->byHandle(Impl::scriptOf(L)), nargs);
+    return 0;
+}
+
+// The coroutine `L` parks on a timer (`id`, from starting it with `ref`) and yields; an error outside run().
+int parkRun(lua_State* L, int ref, i64 id) {
+    if (id == 0) {
+        lua_unref(L, ref);
+        lua::raise(L);
+    }
+    return lua_yield(L, 0);
+}
+
+void checkRun(lua_State* L, Impl* m, const char* what) {
+    if (!lua_isyieldable(L) || !m->isRun(L)) luaL_error(L, "%s: only inside run(function() ... end)", what);
+}
+
+// wait(seconds): game time; 0 or none: until the next frame.
+int luaWait(lua_State* L) {
+    Impl* m = Impl::from(L);
+    const double seconds = luaL_optnumber(L, 1, 0.0);
+    checkRun(L, m, "wait");
+    lua_pushthread(L);
+    const int ref = lua_ref(L, -1);
+    lua_pop(L, 1);
+    return parkRun(L, ref, api::timer_start(m->ctx, static_cast<i64>(Impl::scriptOf(L)), seconds, false, ref));
+}
+
+// wait_frames(n): n updates (whatever the time scale). A second argument names the caller in errors (wait_until).
+int luaWaitFrames(lua_State* L) {
+    Impl* m = Impl::from(L);
+    const double frames = luaL_checknumber(L, 1);
+    checkRun(L, m, luaL_optstring(L, 2, "wait_frames"));
+    lua_pushthread(L);
+    const int ref = lua_ref(L, -1);
+    lua_pop(L, 1);
+    return parkRun(L, ref,
+                   api::timer_frames(m->ctx, static_cast<i64>(Impl::scriptOf(L)), static_cast<i64>(frames), ref));
+}
+
+// timer.frames(n, fn): fn at the start of the update n frames from now.
+// path.find(map, from, to, diagonal?) (M3-G step 17, D-189): the points as a table, or nil; on the Internal
+// path_find / path_point.
+int pathFind(lua_State* L) {
+    Impl* m = Impl::from(L);
+    const EntityId map = Impl::checkEntity(L, 1);
+    const math::vec3 from = Impl::checkVec(L, 2), to = Impl::checkVec(L, 3);
+    const bool diagonal = lua_isnoneornil(L, 4) ? true : lua_toboolean(L, 4);
+    const i32 n = api::path_find(m->ctx, map, from, to, diagonal);
+    if (m->ctx.failed()) lua::raise(L);
+    if (n == 0) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_createtable(L, n, 0);
+    for (i32 i = 1; i <= n; ++i) {
+        const math::vec3 p = api::path_point(m->ctx, i);
+        lua_pushvector(L, p.x, p.y, p.z);
+        lua_rawseti(L, -2, i);
+    }
+    return 1;
+}
+
+// tween.to(target, field, value, seconds, {ease, delay, plays, yoyo, on_done}) (M3-G step 12, D-184): Lua's shape
+// over the Internal tween_start.
+int tweenTo(lua_State* L) {
+    Impl* m = Impl::from(L);
+    const EntityId target = Impl::checkEntity(L, 1);
+    const char* field = luaL_checkstring(L, 2);
+    const bool isVector = lua_isvector(L, 3);
+    if (!isVector && !lua_isnumber(L, 3)) luaL_typeerrorL(L, 3, "number or vector");
+    const double number = isVector ? 0.0 : lua_tonumber(L, 3);
+    const math::vec3 vector = isVector ? Impl::checkVec(L, 3) : math::vec3{};
+    const double seconds = luaL_checknumber(L, 4);
+    std::string ease = "linear";
+    double delay = 0.0;
+    i32 plays = 1;
+    bool yoyo = false;
+    int ref = 0;
+    if (!lua_isnoneornil(L, 5)) {
+        luaL_checktype(L, 5, LUA_TTABLE);
+        lua_getfield(L, 5, "ease");
+        if (!lua_isnil(L, -1)) ease = luaL_checkstring(L, -1);
+        lua_getfield(L, 5, "delay");
+        if (!lua_isnil(L, -1)) delay = luaL_checknumber(L, -1);
+        lua_getfield(L, 5, "plays");
+        if (!lua_isnil(L, -1)) plays = static_cast<i32>(luaL_checkinteger(L, -1));
+        lua_getfield(L, 5, "yoyo");
+        yoyo = lua_toboolean(L, -1);
+        lua_pop(L, 4);
+        lua_getfield(L, 5, "on_done");
+        if (lua_isfunction(L, -1)) ref = lua_ref(L, -1);
+        else if (!lua_isnil(L, -1)) luaL_error(L, "tween.to: on_done must be a function");
+        lua_pop(L, 1);
+    }
+    const i64 id = api::tween_start(m->ctx, static_cast<i64>(Impl::scriptOf(L)), target, field, isVector, number, vector,
+                                    seconds, ease, delay, plays, yoyo, ref);
+    if (id == 0) {
+        if (ref) lua_unref(L, ref);
+        lua::raise(L);
+    }
+    lua_pushnumber(L, static_cast<double>(id));
+    return 1;
+}
+
+int timerFrames(lua_State* L) {
+    Impl* m = Impl::from(L);
+    const double frames = luaL_checknumber(L, 1);
+    luaL_checktype(L, 2, LUA_TFUNCTION);
+    const int ref = lua_ref(L, 2);
+    const i64 id = api::timer_frames(m->ctx, static_cast<i64>(Impl::scriptOf(L)), static_cast<i64>(frames), ref);
+    if (id == 0) {
+        lua_unref(L, ref);
+        lua::raise(L);
+    }
+    lua_pushnumber(L, static_cast<double>(id));
+    return 1;
+}
+
+// Written in Luau: a loop across waits.
+constexpr const char* kWaitUntil = R"(
+local wait_frames = ...
+return function(condition)
+    if type(condition) ~= "function" then error("wait_until: give it a function that returns true when done", 2) end
+    while not condition() do wait_frames(1, "wait_until") end
+end
+)";
+
+// pool.new(source) (M3-G step 7, D-179): objects reused instead of made and destroyed (bullets, coins, effects).
+// The same as C#'s Pool (Ayana.Engine/Pool.cs) and C++'s Pool (Module.h).
+constexpr const char* kPool = R"(
+local Pool = {}
+Pool.__index = Pool
+
+-- An object: a released one switched back on (moved to `at`), else a new one.
+function Pool.get(self, at)
+    local free = self._free
+    while #free > 0 do
+        local e = table.remove(free)
+        if e.exists then
+            if at ~= nil then e.position = at end
+            e.active = true
+            return e
+        end
+    end
+    if type(self._source) == "string" then return scene.instantiate(self._source, at) end
+    return scene.spawn(self._source, at)
+end
+
+-- Switches the object off and keeps it for the next get().
+function Pool.release(self, e)
+    if typeof(e) ~= "Entity" then error("pool:release: give it an object", 2) end
+    if not e.exists then return end
+    for _, f in self._free do
+        if f == e then return end -- already released
+    end
+    e.active = false
+    table.insert(self._free, e)
+end
+
+-- How many released objects wait for get().
+function Pool.available(self)
+    local n = 0
+    for _, e in self._free do
+        if e.exists then n += 1 end
+    end
+    return n
+end
+
+table.freeze(Pool)
+
+return table.freeze({
+    new = function(source)
+        if type(source) ~= "string" and typeof(source) ~= "Entity" then
+            error("pool.new: give it a prefab path or a template object", 2)
+        end
+        return setmetatable({_source = source, _free = {}}, Pool)
+    end,
+})
+)";
+
 int entityIndex(lua_State* L) {
     Impl* m = Impl::from(L);
-    const EntityId e = Impl::checkEntity(L, 1);
     const char* key = luaL_checkstring(L, 2);
+    if (!std::strcmp(key, "exists")) { // the one member a destroyed object still has (M3-G step 7)
+        lua_pushboolean(L, m->scene->exists(Impl::checkEntityId(L, 1)));
+        return 1;
+    }
+    const EntityId e = Impl::checkEntity(L, 1);
     if (lua::entityIndex(L, e, key)) return 1;
     for (const luaL_Reg& r : {luaL_Reg{"script", entityScript}, luaL_Reg{"add_script", entityAddScript},
                               luaL_Reg{"remove_script", entityRemoveScript}})
@@ -1282,6 +2295,19 @@ void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, co
     m->ctx.input = input;
     m->ctx.audio = audio;
     m->ctx.host = m.get();
+    m->ctx.save = &m->saveData;
+    m->ctx.actions = &m->actions;
+    m->ctx.debug = &m->debug;
+    m->languageAtStart = scene::strings().language();
+    m->animators.setLoader(m->loader);
+    m->ctx.animators = &m->animators;
+#ifdef NDEBUG
+    m->ctx.debugDrawing = m_debugDrawing.value_or(false);
+#else
+    m->ctx.debugDrawing = m_debugDrawing.value_or(true);
+#endif
+    m->actions.define({});
+    api::applyVolumes(m->ctx); // every group at full volume
     m->ctx.startTime = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     m->heap.limit = m_luaMemoryLimit;
     lua_State* L = m->L = lua_newstate(&LuaHeap::allocate, &m->heap);
@@ -1320,6 +2346,61 @@ void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, co
     lua_newtable(L);
     lua_setfield(L, -2, "state");
     lua_pop(L, 1);
+    // timer and events (M3-G step 4, D-176): written here, on the Internal timer_* / events_* functions.
+    const auto library = [L](const char* name, std::initializer_list<luaL_Reg> fns) {
+        lua_createtable(L, 0, static_cast<int>(fns.size()));
+        for (const luaL_Reg& r : fns) {
+            lua_pushcfunction(L, r.func, r.name);
+            lua_setfield(L, -2, r.name);
+        }
+        lua_setreadonly(L, -1, true);
+        lua_setglobal(L, name);
+    };
+    library("timer", {{"after", timerAfter}, {"every", timerEvery}, {"frames", timerFrames}, {"cancel", timerCancel}});
+    // run / wait (M3-G step 5).
+    lua_newtable(L); // the coroutines run() made, weakly
+    lua_newtable(L);
+    lua_pushstring(L, "k");
+    lua_setfield(L, -2, "__mode");
+    lua_setmetatable(L, -2);
+    m->runsRef = lua_ref(L, -1);
+    lua_pop(L, 1);
+    for (const luaL_Reg& r : {luaL_Reg{"run", luaRun}, luaL_Reg{"wait", luaWait}, luaL_Reg{"wait_frames", luaWaitFrames}}) {
+        lua_pushcfunction(L, r.func, r.name);
+        lua_setglobal(L, r.name);
+    }
+    {
+        std::string error;
+        if (Impl::loadChunk(L, "=wait_until", kWaitUntil, error)) {
+            lua_pushcfunction(L, luaWaitFrames, "wait_frames");
+            lua_call(L, 1, 1);
+            lua_setglobal(L, "wait_until");
+        } else {
+            log::error("wait_until: {}", error);
+        }
+    }
+    library("events", {{"on", eventsOn}, {"off", eventsOff}, {"emit", eventsEmit}});
+    library("path", {{"find", pathFind}}); // M3-G step 17
+    library("json", {{"encode", lua::jsonEncode}, {"decode", lua::jsonDecode}}); // M3-G step 8
+    lua_getglobal(L, "tween"); // the generated library (stop, finish, ...), plus to on the Internal tween_start
+    lua_pushcfunction(L, tweenTo, "to");
+    lua_setfield(L, -2, "to");
+    lua_pop(L, 1);
+    lua_getglobal(L, "save"); // the generated library, plus set / get on the Internal save_* functions
+    for (const luaL_Reg& r : {luaL_Reg{"set", lua::saveSet}, luaL_Reg{"get", lua::saveGet}}) {
+        lua_pushcfunction(L, r.func, r.name);
+        lua_setfield(L, -2, r.name);
+    }
+    lua_pop(L, 1);
+    {
+        std::string error;
+        if (Impl::loadChunk(L, "=pool", kPool, error)) {
+            lua_call(L, 0, 1);
+            lua_setglobal(L, "pool");
+        } else {
+            log::error("pool: {}", error);
+        }
+    }
     for (const char* const* lib = lua::kLibraries; *lib; ++lib) {
         lua_getglobal(L, *lib);
         lua_setreadonly(L, -1, true);
@@ -1335,6 +2416,13 @@ void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, co
 
 void ScriptSystem::shutdown() {
     if (!m) return;
+    if (std::string error; !m->saveData.flush(error)) log::error("{}", error); // save data is written as the game stops
+    scene::strings().setLanguage(m->languageAtStart);
+    if (m->audio) { // the game's volumes and music end with it (the editor's own sounds play at full volume)
+        m->audio->stop({m->ctx.music.voice});
+        for (const api::Context::MusicTrack& t : m->ctx.musicLeaving) m->audio->stop({t.voice});
+        for (const audio::Group g : {audio::Group::Effects, audio::Group::Music, audio::Group::Voice}) m->audio->setGroupVolume(g, 1.0f);
+    }
     if (m->L) lua_close(m->L);
     m.reset();
 }
@@ -1354,8 +2442,18 @@ void ScriptSystem::startScripts() {
     m->flushDestroyed();
 }
 
-void ScriptSystem::runFrame(float dt, scene::PhysicsSystem2D& physics) {
-    if (!initialized()) return;
+float ScriptSystem::runFrame(float dt, scene::PhysicsSystem2D& physics) {
+    if (!initialized()) return dt;
+    // Game time (D-175): the scale and pause asked for last frame apply to all of this one.
+    api::Context& ctx = m->ctx;
+    ctx.frameScale = ctx.paused ? 0.0f : ctx.timeScale;
+    ctx.unscaledDelta = dt;
+    ctx.realTime += dt;
+    m->debug.expire(ctx.realTime); // last frame's shapes go, and the ones whose seconds are over
+    ctx.delta = dt * ctx.frameScale;
+    ctx.gameTime += ctx.delta;
+    ++ctx.frame;
+    dt = ctx.delta;
     // One-shot effects that finished last frame (D-138): switched off, or removed like a script's destroy().
     for (const scene::EntityId id : m->scene->takeFinishedEffects()) {
         const scene::ParticleEmitter2D* e = m->scene->exists(id) ? m->scene->get<scene::ParticleEmitter2D>(id) : nullptr;
@@ -1364,11 +2462,28 @@ void ScriptSystem::runFrame(float dt, scene::PhysicsSystem2D& physics) {
         else if (e->whenDone == scene::ParticleEmitter2D::ParticleDone::Destroy) m->destroy(id);
     }
     update(dt);
+    // Tilemaps whose tiles scripts changed: their colliders follow before the step (M3-G step 16, D-188).
+    for (const EntityId id : std::exchange(m->ctx.changedTilemaps, {})) physics.rebuild(*m->scene, id);
     physics.syncActive(*m->scene); // what this frame's scripts switched on or off
     physics.step(*m->scene, dt, [this](float step) { fixedUpdate(step); });
     dispatchPhysicsEvents();
     lateUpdate(dt);
+    m->actions.endFrame(m->ctx.inputEnabled ? m->ctx.input : nullptr); // for the next frame's action_pressed / released
+    // Sprite animation (D-190): the animators move on, after the scripts set their parameters; then the events.
+    m->animationEvents(m->animators.update(*m->scene, dt));
+    // Audio (D-185): the music's fades, and Audio Sources' volume and pitch as scripts left them.
+    api::updateMusic(m->ctx);
+    if (m->audio)
+        ecs::View<scene::AudioSource>(m->scene->world()).each([this](scene::AudioSource& a) {
+            if (a.voice == 0) return;
+            m->audio->setVolume({a.voice}, a.volume);
+            m->audio->setPitch({a.voice}, a.pitch);
+        });
+    // The camera as scripts left it this frame (D-183): the zoom and the shake's offset.
+    m->scene->cameraEffects().zoom = m->ctx.cameraZoom;
+    m->scene->cameraEffects().offset = api::cameraShakeOffset(m->ctx);
     processRequests(); // may shut this system down: nothing after it
+    return dt;
 }
 
 void ScriptSystem::sync() {
@@ -1397,6 +2512,9 @@ void ScriptSystem::update(float dt) {
     sync();
     for (Backend* b : std::vector<Backend*>(m->backends)) b->beginUpdate();
     m->deliverUiEvents();
+    m->runTimers(); // M3-G step 4: due timers, before on_update
+    m->runTweens(); // M3-G step 12: then the tweens, so on_update sees where they are
+    m->runWalkers(dt); // M3-G step 17: and the walking objects
     m->run(m->existing(), Backend::Phase::Update, dt);
     m->flushDestroyed();
     lua_gc(m->L, LUA_GCSTEP, 0);
@@ -1495,9 +2613,126 @@ void ScriptSystem::setRestartHandler(std::function<void()> handler) {
     if (m) m->restartHandler = std::move(handler);
 }
 
+void ScriptSystem::setQuitHandler(std::function<void()> handler) {
+    if (m) m->quitHandler = std::move(handler);
+}
+
+void ScriptSystem::setSceneLoader(SceneLoader loader, std::string current) {
+    if (!m) return;
+    m->sceneLoader = std::move(loader);
+    m->mainScene = std::move(current);
+}
+
+void ScriptSystem::setSaveFolder(const std::filesystem::path& folder) {
+    if (!m) return;
+    if (std::string error; !m->saveData.open(folder, error)) log::error("{}", error);
+}
+
+void ScriptSystem::setSceneChangedHandler(std::function<void()> handler) {
+    if (m) m->sceneChangedHandler = std::move(handler);
+}
+
+std::string ScriptSystem::currentScene() const { return m ? m->mainScene : std::string(); }
+
+void ScriptSystem::setScreen(math::vec2 sizePixels, float density, math::vec2 pointerPixels) {
+    if (!m) return;
+    m->ctx.screenSize = sizePixels;
+    m->ctx.screenDensity = density > 0.0f ? density : 1.0f;
+    m->ctx.pointer = pointerPixels;
+}
+
+ScriptSystem::CursorRequest ScriptSystem::cursor() const {
+    return m ? CursorRequest{m->ctx.cursorVisible, m->ctx.cursorLocked} : CursorRequest{};
+}
+
+void ScriptSystem::setRumbleHandler(RumbleHandler handler) {
+    if (m) m->rumbleHandler = std::move(handler);
+}
+
+void ScriptSystem::setDebugDrawing(bool on) {
+    m_debugDrawing = on;
+    if (m) m->ctx.debugDrawing = on;
+}
+
+void ScriptSystem::drawDebug(render::RenderWorld& world, const render::Camera2D& camera, math::vec2 viewportPixels,
+                             float density, render::TextureCache* textures, render::FontCache* fonts) const {
+    if (m && m->ctx.debugDrawing) m->debug.emit(world, camera, viewportPixels, density, textures, fonts);
+}
+
+const scene::DebugDraw* ScriptSystem::debugDraw() const { return m ? &m->debug : nullptr; }
+
+void ScriptSystem::setDisplay(const api::DisplaySettings& actual) {
+    if (m) m->ctx.display = actual;
+}
+api::DisplaySettings ScriptSystem::display() const { return m ? m->ctx.display : api::DisplaySettings{}; }
+u32 ScriptSystem::displayVersion() const { return m ? m->ctx.displayVersion : 0; }
+
+void ScriptSystem::invalidateAnimation(std::string_view path) {
+    if (m) m->animators.invalidate(path);
+}
+
+math::vec4 ScriptSystem::screenFade() const {
+    if (!m) return {};
+    const auto linear = [](float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); };
+    const math::vec3 c = m->ctx.fadeColor;
+    return {linear(c.x), linear(c.y), linear(c.z), api::screenFadeAlpha(m->ctx)};
+}
+
+void ScriptSystem::drawScreenFade(render::RenderWorld& world, math::vec2 screenPixels, render::TextureCache* textures) const {
+    const math::vec4 fade = screenFade();
+    const render::CachedTexture* white = textures ? textures->white() : nullptr;
+    if (fade.w <= 0.0f || !white) return;
+    render::UiQuad q;
+    q.texture = white->texture;
+    q.rect = {0.0f, 0.0f, screenPixels.x, screenPixels.y};
+    q.color = fade;
+    world.ui.push_back(q);
+}
+
+void ScriptSystem::setInputActions(const assets::Project* project) {
+    if (!m) return;
+    std::vector<platform::InputActions::Definition> definitions;
+    if (project)
+        for (const assets::InputActionSetting& a : project->inputActions) {
+            const auto kind = platform::InputActions::kindFromName(a.kind);
+            if (!kind) {
+                log::warn("input action '{}': the kind '{}' isn't button, axis or vector; it's left out", a.name, a.kind);
+                continue;
+            }
+            definitions.push_back({a.name, *kind, a.bindings});
+        }
+    for (const std::string& problem : m->actions.define(definitions)) log::warn("{}", problem);
+    // The player's rebinds (input.rebind), kept in save data as "@input.<action>" = "binding, binding".
+    for (const std::string& name : m->actions.names()) {
+        const api::CallbackValue* saved = m->saveData.get("@input." + name);
+        if (!saved || saved->kind != api::CallbackValue::Kind::String) continue;
+        std::vector<std::string> bindings;
+        std::istringstream list(saved->text);
+        for (std::string b; std::getline(list, b, ',');)
+            if (b.find_first_not_of(' ') != std::string::npos) bindings.push_back(b);
+        for (const std::string& problem : m->actions.setBindings(name, bindings))
+            log::warn("{} (a saved rebind; the rest are kept)", problem);
+    }
+    m->actions.endFrame(m->ctx.input); // what's held already isn't "pressed"
+}
+
+float ScriptSystem::gameTimeScale() const { return m && initialized() ? m->ctx.frameScale : 1.0f; }
+
 void ScriptSystem::processRequests() {
-    if (!m || !m->restartRequested) return;
+    if (m && m->quitRequested) { // game.quit() wins over a restart asked for in the same frame
+        m->quitRequested = false;
+        m->restartRequested = false;
+        if (m->quitHandler) m->quitHandler(); // may shut this system down: nothing after this line
+        else log::info("game.quit(): nothing to quit here");
+        return;
+    }
+    if (!m) return;
+    if (!m->restartRequested) { // scene.load and friends (a restart drops them: it goes back to the first scene)
+        if (!m->sceneRequests.empty()) m->applySceneRequests();
+        return;
+    }
     m->restartRequested = false;
+    m->sceneRequests.clear();
     if (m->restartRefused) return;
     // A restart asked for before the game has played a moment, run after run, is a loop: it would restart
     // every frame for ever. m_quickRestarts outlives the runs.
@@ -1733,6 +2968,7 @@ void ScriptSystem::removeBackend(Backend* backend) {
 
 void ScriptSystem::replaceBackend(Backend* from, Backend* to) {
     if (!m) return;
+    m->dropCallbacks(from); // the old build's functions go with it (D-176)
     std::replace(m->backends.begin(), m->backends.end(), from, to);
     for (const std::unique_ptr<Instance>& inst : m->instances)
         if (inst->backend == from) inst->backend = to;

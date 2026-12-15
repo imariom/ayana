@@ -11,6 +11,26 @@
 
 namespace ayana::assets {
 
+// A physics material (Project Settings > Physics, M3-G step 15, D-187): colliders that name it take its values.
+//   material.Ice = 0.02 0 1      (friction, bounciness, density)
+struct PhysicsMaterialSetting {
+    std::string name;
+    float friction = 0.6f;
+    float bounciness = 0.0f;
+    float density = 1.0f;
+    bool operator==(const PhysicsMaterialSetting&) const = default;
+};
+
+// An input action (Project Settings > Input, M3-G step 10, D-182), as project.ayana keeps it:
+//   action.jump = button: space, pad_a
+// The kind is "button", "axis" or "vector"; the bindings are checked where they're used (platform/InputActions.h).
+struct InputActionSetting {
+    std::string name;
+    std::string kind = "button";
+    std::vector<std::string> bindings;
+    bool operator==(const InputActionSetting&) const = default;
+};
+
 // A game project on disk:
 //   <root>/project.ayana   key = value settings (name, start scene, ...)
 //   <root>/Assets/         everything the asset database manages
@@ -30,6 +50,9 @@ struct Project {
     bool layersCollide(int a, int b) const { return (layerMasks[static_cast<usize>(a)] >> b) & 1u; }
     void setLayersCollide(int a, int b, bool collide);
     math::vec2 gravity{0.0f, -20.0f}; // 2D physics, world units per second squared (D-132)
+    std::vector<InputActionSetting> inputActions; // in the order they're listed
+    std::vector<PhysicsMaterialSetting> physicsMaterials;
+    std::string language; // the default language's code (its Localization/<code>.strings), M3-G step 19
     std::filesystem::path root;
 
     std::filesystem::path assetsDir() const { return root / "Assets"; }

@@ -1,0 +1,12 @@
+{
+  "about": "Sprite animation (M3-G step 18, D-190): an Animator 2D on .animator and .anim assets drives the Sprite Renderer's frame; float, bool and trigger parameters move it Idle -> Run -> Jump -> Idle (the last waiting for the jump clip's end); clip events reach on_animation_event in order; play_anim, anim_time, and bad parameters and states as errors.",
+  "seconds": 3,
+  "watch": [
+    "=scene.find('Hero'):anim_state()",
+    "=scene.find('Hero').SpriteRenderer.firstFrame"
+  ],
+  "expect": {
+    "exit": "quit"
+  },
+  "script": "Driver"
+}

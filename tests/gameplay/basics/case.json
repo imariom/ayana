@@ -1,0 +1,6 @@
+{
+  "about": "The harness itself, on today's API: find, spawn, tags, position, rotation, prints.",
+  "seconds": 1,
+  "watch": ["Driver.position", "Driver.rotation", "Driver.tag"],
+  "script": "Driver"
+}

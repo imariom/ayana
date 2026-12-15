@@ -108,6 +108,9 @@ function on_trigger_exit(self, other) end
 function on_collision_enter(self, other) -- two solid colliders started touching
 end
 function on_collision_exit(self, other) end
+
+function on_scene_loaded(self, path)     -- after scene.load / load_additive, once the new scene's scripts started
+end
 ```
 
 **A frame, in order** (D-094): scripts are matched to the scene (new ones created, switched ones enabled or
@@ -379,10 +382,10 @@ end
 
 ### Libraries
 
-* `input.down(key)`, `input.pressed(key)` (this frame only). Keys: `"a"`..`"z"`, `"0"`..`"9"`, `"space"`,
-  `"enter"`, `"escape"`, `"tab"`, `"backspace"`, `"left"`, `"right"`, `"up"`, `"down"`, `"shift"`, `"ctrl"`,
-  `"alt"`.
-* `input.axis("horizontal" | "vertical")`: -1..1 from the arrows, WASD and the gamepad's left stick.
+* `input.down(key)`, `input.pressed(key)`, `input.released(key)` (the last two this frame only). Every key has a
+  name; see "Input" below.
+* `input.axis("horizontal" | "vertical")`: -1..1 from the arrows, WASD, the left stick and the d-pad (built-in
+  input actions; see "Input actions" below).
 * `scene.find(name)`: the first object with that name, or nil (inactive objects too).
 * `scene.find_tag(tag)` / `scene.find_all(tag)`: the first object / an array of the active objects with a tag.
 * `scene.spawn(template, position?)`: copies an object (with its children, components and scripts) next to the
@@ -418,11 +421,552 @@ end
   **Continuous** on a Rigidbody 2D keeps small fast objects (arrows, bullets) from passing through moving ones.
 * `game.view_size()`: the game camera's visible area in world units (vector width, height); use it to pin
   HUD objects to the screen edges. `game.state`: a table every script shares (score, flags).
-  `game.restart()`: reloads the scene as it was when Play started (the player: the start scene).
+  `game.restart()`: restarts the whole game: the scene as it was when Play started (the player: the start
+  scene), whatever `scene.load` did since. To replay a level, use `scene.load(scene.current())`.
+  `game.quit()`: ends the game after this frame (the player exits; in the editor, Play stops).
+* **Game time, pause and slow motion (M3-G, D-175).** `game.set_time_scale(s)` makes game time run at `s` (1
+  normal, 0.3 slow motion, 0 stopped) and `game.pause()` / `game.resume()` stop and restart it; both apply from the
+  next frame. Game time drives `dt`, physics, particles and sprite animation. `on_update` still runs while paused,
+  with `dt` 0, so a script can resume on a key; game UI and sounds carry on. `game.delta()` is this frame's game
+  seconds (the `dt` of `on_update`), `game.unscaled_delta()` the real ones, `game.time()` the game seconds played
+  so far, `game.frame()` the frame count (1 in the first `on_update`), and `game.time_scale()` / `game.paused()`
+  read the state. `time()` stays real seconds. A restart resets all of it. In C# and C++:
+
+  | Lua | C# | C++ |
+  |---|---|---|
+  | `game.pause()` / `game.resume()` / `game.paused()` | `Game.Pause()` / `Game.Resume()` / `Game.Paused()` | `game::pause()` / `game::resume()` / `game::paused()` |
+  | `game.set_time_scale(0.3)` / `game.time_scale()` | `Game.SetTimeScale(0.3f)` / `Game.TimeScale()` | `game::set_time_scale(0.3f)` / `game::time_scale()` |
+  | `game.delta()` / `game.unscaled_delta()` | `Game.Delta()` / `Game.UnscaledDelta()` | `game::delta()` / `game::unscaled_delta()` |
+  | `game.time()` / `game.frame()` | `Game.Time()` / `Game.Frame()` | `game::time()` / `game::frame()` |
+  | `game.quit()` | `Game.Quit()` | `game::quit()` |
+
+  ```lua
+  function on_update(self, dt)
+      if input.pressed("escape") then
+          if game.paused() then game.resume() else game.pause() end
+          ui.show("Pause Menu", game.paused())
+      end
+  end
+  ```
 * `audio.play(path, volume?, pitch?)`: plays a sound asset once, e.g. `audio.play("Audio/coin.wav")`.
   WAV, FLAC and MP3. `audio.stop_all()` stops every sound.
 * Objects with an **Audio Source** component (clip, volume, pitch, loop, play on start) start playing
   when Play starts if "Play on Start" is set; destroying the object stops its sound.
+
+### Timers and events (M3-G, D-176)
+
+**Timers** call a function later, on game time: they slow with `game.set_time_scale` and stop while the game is
+paused. `timer.after(seconds, fn)` calls it once (0: at the start of the next frame); `timer.every(seconds, fn)`
+calls it every `seconds` until cancelled, at most once a frame. Both return the timer; `timer.cancel(t)` stops it.
+Due timers run at the start of the update, before `on_update`, earliest first.
+
+**Events** connect scripts that don't know each other, in any language: `events.on(name, fn)` adds a handler,
+`events.off(handler)` removes it, and `events.emit(name, value?)` calls every handler of that name **at once**, in
+the order they were added, and returns how many ran. The value is nil, a boolean, a number, a string, a vector or
+an entity. A table can't cross languages: send its parts, or a string (Lua's `json` comes with save data).
+
+A timer or handler belongs to the script that started it: it goes when that script is destroyed or removed. One
+whose script is paused after an error is skipped. A hot reload of C# or C++ code drops that language's timers and
+handlers (their functions were in the old code), with a warning; start them again in the new code.
+
+```lua
+-- coin.lua
+function on_trigger_enter(self, other)
+    events.emit("coin", 10)
+    self:destroy()
+end
+
+-- hud.lua
+local score = 0
+function on_start(self)
+    events.on("coin", function(points) score += points end)
+    timer.every(1, function() ui.set_text("Time", tostring(game.frame())) end)
+end
+```
+
+| Lua | C# | C++ |
+|---|---|---|
+| `timer.after(2, fn)` | `Timers.After(2, () => ...)` | `timer::after(2, [] { ... })` |
+| `local t = timer.every(0.5, fn)` | `TimerHandle t = Timers.Every(0.5, ...)` | `timer::Handle t = timer::every(0.5, ...)` |
+| `timer.cancel(t)` | `t.Cancel()` | `t.cancel()` |
+| `local h = events.on("coin", function(v) ... end)` | `var h = Events.On("coin", v => ...)` (`v` is a `Value`) | `auto h = events::on("coin", [](const Value& v) { ... })` |
+| `events.off(h)` | `h.Off()` | `h.off()` |
+| `events.emit("coin", 10)` | `Events.Emit("coin", 10)` | `events::emit("coin", 10)` |
+
+C#'s class is `Timers`, not `Timer`: game projects import `System.Threading`, which has a `Timer`. A C# or C++
+`Value` tells what it holds (`v.Type` / `v.kind()`) and gives it as `AsNumber`, `AsString`, `AsBool`, `AsVector`,
+`AsEntity` (C++: `as_number()`, ...).
+
+### Waiting (M3-G)
+
+Code that waits reads top to bottom: a door that opens, waits, and closes. **Lua:** `run(fn, ...)` starts `fn` as a
+coroutine that may wait; it runs at once, up to its first wait. Inside it, `wait(seconds)` waits game time (none
+or 0: until the next frame), `wait_frames(n)` waits n updates whatever the time scale, and `wait_until(fn)` waits
+until `fn()` is true, checking at the start of each update (not at all if it already is). **C#:** the same with
+`await` in an `async` method: `Wait.Seconds`, `Wait.Frames`, `Wait.Until`. **C++** has no waiting yet (C++20
+coroutines may come later): the same with callbacks, `timer::after`, `timer::frames` and `timer::until(condition,
+fn)`.
+
+Waiting code continues at the start of the update, with the timers, before `on_update`. It belongs to the script
+that started it: it never continues once that script is destroyed or removed, or paused after an error. Waiting
+outside `run()` (in `on_update` itself, or the Console) is an error.
+
+| Lua | C# | C++ |
+|---|---|---|
+| `run(function() ... end)` | `async void Open() { ... }`, called | the steps as callbacks |
+| `wait(1.5)` | `await Wait.Seconds(1.5);` | `timer::after(1.5, [this] { ... });` |
+| `wait_frames(3)` | `await Wait.Frames(3);` | `timer::frames(3, [this] { ... });` |
+| `wait_until(function() return self.ready end)` | `await Wait.Until(() => ready);` | `timer::until([this] { return ready; }, [this] { ... });` |
+
+```lua
+function on_trigger_enter(self, other)
+    run(function()
+        self.SpriteRenderer.firstFrame = 1 -- the open door's cell
+        self.Collider2D.enabled = false
+        wait(2)
+        wait_until(function() return #physics.overlap_box(self.position, vec(1, 2), 0, self) == 0 end)
+        self.SpriteRenderer.firstFrame = 0
+        self.Collider2D.enabled = true
+    end)
+end
+```
+
+### Loading scenes (M3-G, D-178)
+
+Levels, menus and HUDs are scenes. A script switches between them with the `scene` library: Lua `scene.load(path)`,
+C# `Scene.Load(path)`, C++ `scene::load(path)`; paths are asset paths such as `"Scenes/Level2.scene"`.
+
+* **`scene.load(path)`** reads the file at once (a missing or broken scene is an error right there) and switches
+  after the current update: the scene's objects are destroyed, so their scripts' `on_destroy` runs and their timers,
+  handlers and waiting code go with them; the new scene's objects are made and their scripts start (`on_enable`,
+  then `on_start`, in Hierarchy order); then **`on_scene_loaded(path)`** runs on every script. If a frame asks for
+  several loads, the last one wins.
+* **What carries on:** objects marked **`keep_on_load`** (Lua `self.keep_on_load = true`, C# `Entity.KeepOnLoad`,
+  C++ `entity.set_keep_on_load(true)`), with everything under their root object, and their scripts' state,
+  timers and handlers; Lua's `game.state`; game time, the time scale and pause; the frame count.
+* **`scene.load_additive(path)`** adds a scene's objects (a HUD, a room) to the current one, then calls
+  `on_scene_loaded`; **`scene.unload(path)`** removes them again (false if it isn't loaded; an error for the main
+  scene). Copies spawned from an added scene's top-level objects go with it. A `scene.load` removes added scenes
+  too.
+* **`scene.current()`** is the main scene's path; **`scene.is_loaded(path)`** says whether a scene is the main one
+  or added (asked for this frame counts).
+* **`game.restart()`** in the same frame wins over a load: it restarts the whole game from its first scene.
+* **In the editor**, loads happen in the Play copy: Stop brings back the scene you were editing.
+
+```lua
+-- On a door object: the next level when the player walks in. The player is kept, with its score.
+function on_trigger_enter(self, other)
+    if other.tag == "Player" then
+        other.keep_on_load = true
+        scene.load("Scenes/Level2.scene")
+    end
+end
+```
+
+Loading in the background (`load_async`) isn't there yet: scene files are read in one go, which is quick for 2D
+scenes.
+
+### Prefabs, objects and pools (M3-G, D-179)
+
+* **`scene.instantiate(path, at?, rotation?, parent?)`** makes a copy of a prefab asset (`"Prefabs/Bullet.prefab"`),
+  active, at `at` in world space, turned `rotation` degrees, under `parent`; its scripts start right away, like
+  `scene.spawn`'s. C# `Scene.Instantiate(path, at, rotation, parent)`, C++ `scene::instantiate(...)`. The file is
+  read once per run, then copied. An unreadable prefab, or a path that isn't a `.prefab`, is an error. The first copy
+  takes the prefab's name; the next ones are "Bullet (1)", "Bullet (2)"...
+* **`e:destroy(delay?)`** destroys now (at the end of the update) or after `delay` seconds of game time: it waits
+  while paused and goes with the timers, at the start of an update.
+* **`e:set_parent(parent?)`** moves the object under another one (none: the top of the Hierarchy), keeping where it
+  is in the world. An error if that would put it under itself.
+* **`scene.find_with(component)`**: every active object with that component, in Hierarchy order.
+* **`e.exists`**: false once the object is destroyed. It's the one member a destroyed object still answers (the
+  others are an error), so check it before using an object you kept from an earlier frame.
+* **Pools** reuse objects instead of making and destroying them. Lua `pool.new(source)`, C# `new Pool(source)`, C++
+  `Pool{source}`; `source` is a prefab path or a template object. `get(at?)` returns a released object switched
+  back on (moved to `at`), or a new one; `release(e)` switches it off and keeps it; `available()` counts what's
+  waiting. A reused object's scripts get `on_enable` again (at the next frame), not `on_start`: reset it there.
+
+```lua
+local bullets = pool.new("Prefabs/Bullet.prefab")
+
+function on_update(self, dt)
+    if input.pressed("space") then
+        local b = bullets:get(self.position) -- its script sets its speed in on_enable
+        timer.after(1, function() bullets:release(b) end) -- back in the pool after a second
+    end
+end
+```
+
+### Saving (M3-G, D-172, D-180)
+
+Two ways to keep progress between runs, the same in every language:
+
+* **Values by key** (settings, the level reached, a high score): `save.set(key, value)` with a boolean, number,
+  string or vector (nil removes it), `save.get(key, default)`, `save.has(key)`, `save.remove(key)`. They're written
+  when the game stops, or now with `save.flush()`. C# `Save.Set / Get / Has / Remove / Flush` (`Get` returns a
+  `Value`); C++ `save::set / get / ...`.
+* **Save files** (slots, a whole game state): `save.write(name, text)`, `save.read(name)` (nil if there's none),
+  `save.remove_file(name)`. Names are letters, digits, `-`, `_` and `.`. Any text; JSON is usual: Lua has
+  `json.encode(value, pretty?)` and `json.decode(text)`, C# `System.Text.Json`, C++ any JSON library.
+
+Every write goes to a temporary file first and then replaces the old one, so a crash leaves the old save or the new
+one, never half. **Where:** a shipped game saves per user (`%APPDATA%\<game>`, `~/Library/Application
+Support/<game>`, `~/.local/share/<game>`); the editor's Play mode and headless playtests save in
+`<project>/Library/SaveData`, so testing never touches a player's saves. **Run > Clear Save Data** empties it;
+`--save-dir DIR` points the player elsewhere.
+
+```lua
+function on_start(self)
+    local text = save.read("slot1")
+    local state = if text then json.decode(text) else {level = 1, coins = 0}
+    game.state.coins = state.coins
+    scene.load(`Scenes/Level{state.level}.scene`)
+end
+
+function save_game(level)
+    save.write("slot1", json.encode({level = level, coins = game.state.coins}))
+end
+```
+
+`json.encode` writes tables with keys 1 to n as arrays and tables with string keys as objects (keys sorted, so the
+text is the same every time); vectors become `[x, y, z]`; `null` reads back as nil.
+
+### Input (M3-G, D-181)
+
+The same functions in every language (C# `Input.Down`, `Input.MouseWorld`, ...; C++ `input::down`, ...).
+
+* **Keys:** `input.down(key)`, `pressed(key)`, `released(key)`, and `input.any_pressed()` (any key, mouse button or
+  pad button this frame: "press any key"). Names: `"a"`..`"z"`, `"0"`..`"9"`, `"f1"`..`"f12"`, `"space"`,
+  `"enter"`, `"escape"`, `"tab"`, `"backspace"`, `"delete"`, `"insert"`, `"home"`, `"end"`, `"page_up"`,
+  `"page_down"`, the arrows `"left"`, `"right"`, `"up"`, `"down"`, punctuation (`"minus"`, `"equals"`,
+  `"left_bracket"`, `"right_bracket"`, `"backslash"`, `"semicolon"`, `"apostrophe"`, `"comma"`, `"period"`,
+  `"slash"`, `"grave"`), `"caps_lock"`, `"num_lock"`, `"scroll_lock"`, `"print_screen"`, `"pause"`, and the keypad
+  `"kp0"`..`"kp9"`, `"kp_period"`, `"kp_divide"`, `"kp_multiply"`, `"kp_minus"`, `"kp_plus"`, `"kp_enter"`.
+  `"shift"`, `"ctrl"`, `"alt"` and `"super"` mean either side; `"left_shift"`, `"right_ctrl"`, ... one. Names
+  ignore case; an unknown name is an error.
+* **Mouse:** `input.mouse_down(button)`, `mouse_pressed`, `mouse_released` with `"left"`, `"right"`, `"middle"`,
+  `"x1"`, `"x2"`. `input.mouse_position()` is in screen pixels from the top left (the Game view's, in the editor);
+  `input.mouse_world()` is the world point under it, through the game's 2D camera; `input.mouse_delta()` is this
+  frame's motion in pixels (it keeps coming while the cursor is locked); `input.wheel()` is this frame's scroll
+  (`y` up, `x` sideways).
+* **Gamepads:** pads are numbered 1 to 4 in the order they connect, and a pad keeps its number until it
+  disconnects. `input.pad_count()`, `input.pad_connected(n)`. `input.pad_down(button, pad?)`, `pad_pressed`,
+  `pad_released` with `"a"`, `"b"`, `"x"`, `"y"` (by position: bottom, right, left, top), `"back"`, `"guide"`,
+  `"start"`, `"left_stick"`, `"right_stick"`, `"left_shoulder"`, `"right_shoulder"`, `"dpad_up"`, `"dpad_down"`,
+  `"dpad_left"`, `"dpad_right"`. Without `pad`, any pad. `input.pad_axis(axis, pad?)`: `"left_x"`, `"left_y"`,
+  `"right_x"`, `"right_y"` (-1 to 1, y down as the pad reports it), `"left_trigger"`, `"right_trigger"` (0 to 1).
+  `input.pad_stick("left" | "right", pad?)` is the stick as a vector, **y up**, with a round dead zone of 0.2
+  already taken out (0 inside it, then rising smoothly to 1). `input.rumble(low, high, seconds, pad?)` shakes a pad
+  (every pad without `pad`) with the low- and high-frequency motors from 0 to 1; false if none can.
+* **Cursor:** `input.set_cursor_visible(bool)` and `input.set_cursor_locked(bool)` (hidden and held in the window,
+  for mouse-look; `mouse_delta` still reports motion), with `input.cursor_visible()` / `cursor_locked()`. In the
+  editor the cursor is hidden only over the Game view and is never locked, so the editor stays usable; the player
+  applies both. A new run starts visible and unlocked.
+
+```lua
+function on_update(self, dt)
+    local move = input.pad_stick("left")
+    if input.down("a") then move = vec(-1, move.y, 0) end
+    if input.down("d") then move = vec(1, move.y, 0) end
+    self.position += vec(move.x, move.y, 0) * 5 * dt
+    if input.mouse_pressed("left") or input.pad_pressed("a") then
+        local target = input.mouse_world()
+        shoot_towards(target)
+        input.rumble(0.3, 0.6, 0.15)
+    end
+end
+```
+
+Headless playtests inject input too: `--hold KEY@START[-END]` (also `mouse_left`, `pad_a`, `pad2_b`,
+`pad_left_x=0.5`), `--mouse X,Y@T` (screen pixels) and `--wheel [DX,]DY@T`.
+
+### Input actions (M3-G, D-173, D-182)
+
+Name what the player does ("jump", "fire", "move") in **File > Project Settings > Input** and bind each to keys,
+mouse buttons and gamepad controls; scripts read the action, and players can rebind it. Three are built in:
+`horizontal` and `vertical` (axes) and `move` (a vector), from the arrows, WASD, the left stick and the d-pad. An
+action with the same name replaces one.
+
+* **Kinds:** a *button* takes one control per binding; an *axis* one control or two (`"a/d"`: negative /
+  positive); a *vector* a stick (`"pad_left_stick"`) or four controls (`"a/d/s/w"`: left / right / down / up).
+* **Bindings:** key names as above, `"mouse_left"` ..., `"pad_a"` ..., pad axes `"pad_left_x"` ...
+  (`"-pad_left_y"` flips one: stick y points down), `"pad_left_stick"` / `"pad_right_stick"`. A trigger bound to a
+  button counts past half. Gamepad controls read any pad.
+* **Reading:** `input.action_down(name)`, `action_pressed`, `action_released` (any kind: an axis or vector counts
+  past half), `input.action_axis(name)` (-1 to 1; a button reads 0 or 1) and `input.action_vector(name)` (at most 1
+  long, so a keyboard diagonal is no faster than a straight line; y up). An action has several bindings and reads
+  the one pushed farthest. `input.axis(name)` is `action_axis`.
+* **Rebinding** (a controls menu): `input.binding_count(name)`, `input.binding(name, slot)` (slots from 1),
+  `input.rebind(name, slot, binding)` (`binding_count + 1` adds one, `""` removes it),
+  `input.reset_bindings(name?)`, and `input.last_pressed()`: the binding of the key, mouse button or pad button
+  that went down this frame. Rebinds are kept in save data, so they last between runs; Run > Clear Save Data
+  forgets them. Save keys starting with `@` are the engine's.
+
+```lua
+local listening = false
+
+function on_update(self, dt)
+    local move = input.action_vector("move")
+    self.position += vec(move.x, move.y, 0) * 5 * dt
+    if input.action_pressed("jump") then jump(self) end
+
+    -- Controls menu: "press a key for Jump".
+    if listening then
+        local key = input.last_pressed()
+        if key ~= "" then
+            input.rebind("jump", 1, key)
+            listening = false
+        end
+    end
+end
+```
+
+In project.ayana an action is one line: `action.jump = button: space, pad_a`.
+
+### Camera and screen (M3-G, D-183)
+
+The game shows its **main camera**: the one `camera.set_main(object)` picked (until the scene changes), else the
+first enabled camera. C# `Camera.SetMain`, `Screen.Fade`, ...; C++ `camera::set_main`, `screen::fade`, ...
+
+* `camera.main()`: that camera's object. `camera.screen_to_world(pixels)` and `camera.world_to_screen(point)`
+  convert through the game's 2D camera (screen pixels from the top left, like `input.mouse_position`).
+* `camera.set_zoom(z)` / `camera.zoom()`: a zoom on top of the camera's own View Height (2 shows half as much); it
+  lasts across scene loads. A pixel-perfect camera zooms in whole art-pixel steps.
+* `camera.shake(strength, seconds)`: shakes up to `strength` world units, easing out over `seconds` of game time
+  (it stops while the game is paused); `camera.shaking()`. A new shake replaces the last; `shake(0, 0)` stops.
+* `screen.fade(alpha, seconds, color?)`: covers the screen up to `alpha` (0 clear, 1 covered) in `color` (0 to 1;
+  black at first, then the last one used), over everything including the UI. Fades run on real time, so they work
+  in a pause menu, and carry on across scene loads. `screen.fade_alpha()`, `screen.fading()`, `screen.size()`.
+
+```lua
+-- A scene transition: fade out, load, fade in (the new scene's script fades back).
+run(function()
+    screen.fade(1, 0.4)
+    wait(0.4)
+    scene.load("Scenes/Level2.scene")
+end)
+
+function on_scene_loaded(self, path) screen.fade(0, 0.4) end
+
+function on_collision_enter(self, other) if other.tag == "Enemy" then camera.shake(0.3, 0.25) end end
+```
+
+### Tweens (M3-G, D-184)
+
+A tween moves a field of an object to a value over game time, eased: `tween.to(target, field, value, seconds,
+options?)`, C# `Tween.To(target, field, value, seconds, ease:, delay:, plays:, yoyo:, onDone:)`, C++
+`tween::to(target, field, value, seconds, {.ease, .delay, .plays, .yoyo, .on_done})`.
+
+* **Fields:** `"position"`, `"rotation"` (degrees), `"scale"`, each with `".x"`, `".y"`, `".z"`; or any number or
+  vector field of a component, `"Component.field"`, with `".x"` .. `".w"` (or `".r"` .. `".a"`) for one part:
+  `"SpriteRenderer.color.a"`, `"Light2D.intensity"`, `"UiRect.position"`. A number goes to a number field or a part;
+  a vector to a vector field (a color keeps its alpha). Anything else is an error.
+* **Options:** `ease` (`"linear"` by default, `"in"`, `"out"`, `"in_out"`, `"back"`, `"bounce"`, `"elastic"`: the
+  UI tweens' curves), `delay` (seconds before it starts; it starts from wherever the field is then), `plays` (1 by
+  default; 0 plays forever), `yoyo` (every other play runs back), `on_done` (called once at the end).
+* `tween.to` returns the tween's id (C#: a `TweenHandle`, C++: a `tween::Handle`): `tween.stop(id)` leaves the
+  field where it is, `tween.finish(id)` jumps to the end and calls `on_done` now, `tween.running(id)`;
+  `tween.stop_all(object)` stops every tween on an object.
+* Tweens run on game time, at the start of each update after the timers (so `on_update` sees where they are),
+  stop while paused, and slow with the time scale. A tween ends quietly (no `on_done`) when its object is
+  destroyed, and stops when the script that started it goes.
+
+```lua
+function collect(coin)
+    tween.to(coin, "position", coin.position + vec(0, 1, 0), 0.3, {ease = "out"})
+    tween.to(coin, "SpriteRenderer.color.a", 0, 0.3, {on_done = function() coin:destroy() end})
+end
+
+function on_start(self)
+    tween.to(self, "scale.y", 1.1, 0.4, {plays = 0, yoyo = true, ease = "in_out"}) -- breathe forever
+end
+```
+
+### Music and volume (M3-G, D-185)
+
+* **Music:** `music.play(path, fade?)` plays a track looping in the Music group. It carries on across scene loads,
+  and asking for the track that's already playing changes nothing, so every level's script can simply ask for its
+  music. A different track crossfades over `fade` seconds (real time, so it carries on in a pause menu).
+  `music.stop(fade?)`, `music.current()` (`""` when none), `music.playing()`, `music.set_volume(v)` /
+  `music.volume()` (the track's own volume, under the group's). C# `Music.Play`, C++ `music::play`.
+* **Volume groups** for a settings menu: `audio.set_volume(group, v)` / `audio.volume(group)` with `"master"`
+  (everything), `"music"`, `"effects"` or `"voice"`, 0 to 1. Keep them in save data to remember them. An Audio
+  Source picks its group in the Inspector (Effects by default); `audio.play_in(group, path, volume?, pitch?)` plays
+  a one-shot in a group (`audio.play` uses Effects).
+* **Audio Sources from code:** `self:play_sound()`, `stop_sound()`, `sound_playing()`; changing
+  `self.AudioSource.volume` or `pitch` applies to the sound that's playing.
+* A game's volumes and music end with it: game.restart and the editor's Stop put every group back to full.
+
+```lua
+-- Every level asks for its music; going between two levels with the same track doesn't restart it.
+function on_start(self) music.play("Audio/forest.ogg", 1.5) end
+
+-- A settings menu's sliders.
+function on_music_slider(value)
+    audio.set_volume("music", value)
+    save.set("music_volume", value)
+end
+```
+
+### 2D physics: forces, joints, casts, contacts, materials (M3-G, D-187)
+
+* **Forces:** `self:apply_force(force, at?)` and `self:apply_torque(t)` act over the next physics step, so call
+  them from `on_fixed_update` to keep pushing; `self:apply_impulse(impulse, at?)` and
+  `self:apply_angular_impulse(i)` change the velocity at once. A world point `at` off the center also turns the
+  body. `self.angular_velocity` (degrees a second, counter-clockwise) reads and sets the turning speed;
+  `self.mass` comes from the colliders' density and size. A Rigidbody 2D also has Angular Damping.
+* **Joints:** the **Joint 2D** component joins an object to another (Connected To) or to a point in the world.
+  *Hinge* turns about the anchor (doors, wheels; Use Limits, Use Motor); *Distance* keeps a length; *Spring*
+  springs back to its length (Frequency, Damping Ratio); *Rope* is never longer than its length. Auto Length takes
+  the anchors' distance when the joint is made. A Break Force above 0 breaks it when pulled harder: it switches
+  itself off. Change its fields during Play and it's made again. `self:joint_angle()` (a hinge, degrees) and
+  `self:joint_length()`.
+* **Shape casts:** `physics.cast_circle(from, to, radius, ignore?, layers?, triggers?)` and
+  `physics.cast_box(from, to, size, angle?, ...)` return the first hit like `raycast` (`entity`, `point`, `normal`,
+  `fraction`): a fat ray, for "does the player fit there".
+* **Contacts:** `self:contact_count()`, `self:contact(i)` and `self:contact_with(other)` give the other object,
+  the point and the normal (pointing away from the other object, the way this one is pushed). In
+  `on_collision_enter(self, other)`, `self:contact_with(other)` says where and which way they met.
+* **Physics materials:** Project Settings > Physics > Materials names friction, bounciness and density sets; a
+  Collider 2D's Material picks one instead of its own values.
+
+```lua
+function on_collision_enter(self, other)
+    local c = self:contact_with(other)
+    if c and c.normal.y > 0.7 then land(self) end -- hit from above: standing on it
+end
+
+function on_fixed_update(self, dt)
+    if input.action_down("thrust") then self:apply_force(vec(0, 30, 0)) end
+end
+```
+
+### Tilemaps (M3-G, D-188)
+
+Methods on an object with a **Tilemap**, for destructible and generated levels (C# `map.SetTile(...)`, C++
+`map.set_tile(...)`):
+
+* `map:tile(x, y, layer?)`: the tile at a cell, an index into the tileset (row by row from the top left), or -1.
+  `layer` is a layer's name; without one, the first layer.
+* `map:set_tile(x, y, tile, layer?)` (-1 erases), `map:fill_tiles(x0, y0, x1, y1, tile, layer?)` (a rectangle,
+  corners inclusive), `map:flood_fill(x, y, tile, layer?)` (the touching cells with the same tile; empty space up to
+  one cell past the layer's tiles; returns how many changed), `map:clear_tiles(layer?)`, `map:tile_count(layer?)`.
+* `map:cell_at(point)` is the cell a world point is in; `map:cell_center(x, y)` the world point at a cell's middle.
+  Both follow the map's position, rotation and scale.
+* A layer with Collision: its colliders follow the changes before the next physics step (made again once a frame
+  however many tiles changed), so digging a hole lets things fall through.
+
+```lua
+function on_collision_enter(self, other)
+    if other.tag == "Bomb" then
+        local map = scene.find("Level")
+        local c = map:cell_at(other.position)
+        map:fill_tiles(c.x - 1, c.y - 1, c.x + 1, c.y + 1, -1, "Ground") -- a 3 x 3 hole
+    end
+end
+```
+
+### Pathfinding (M3-G, D-189)
+
+A* across a Tilemap, around the tiles of its collision layers (any Tilemap serves as the grid: give a top-down
+level an invisible one).
+
+* `path.find(map, from, to, diagonal?)` (C# `Pathfinding.Find`, C++ `path::find`): the middles of the cells from
+  the one after `from`'s to `to`'s, as a list of points; `nil` (C# `null`, C++ empty) when there's no way.
+  `diagonal` (on by default) also moves across corners, but never squeezes between two solid cells.
+* `self:walk_to(map, to, speed, diagonal?)`: the object walks there itself at `speed` units a second, finding the
+  way; a Rigidbody 2D walks by its velocity (it still bumps into things), anything else by its position. It ends
+  exactly at `to`. False if there's no way. `self:walking()`, `self:stop_walking()`. A new walk replaces the last;
+  walking stops while the game is paused.
+
+```lua
+function on_update(self, dt)
+    if not self:walking() and input.mouse_pressed("left") then
+        self:walk_to(scene.find("Level"), input.mouse_world(), 4)
+    end
+end
+```
+
+### Sprite animation (M3-G, D-190)
+
+* **Clips** (`.anim`, Assets > New Animation Clip): frames of a sprite sheet (its grid, and cells like `0-3 6`), a
+  speed in frames a second, whether it loops, and **events** on frames (`2 step`).
+* **Animators** (`.animator`, Assets > New Animator): **parameters** (float, int, bool or trigger), **states** (each
+  plays a clip at a speed; one is the start) and **transitions** between them with conditions, all needed:
+  `speed > 0.1`, `grounded`, `!grounded`, `jump` (a trigger: used up when the transition is taken), `end` (the
+  clip has played through). From `Any` means from every state.
+* The **Animator 2D** component plays an animator on the object's Sprite Renderer during Play. Edit animators and
+  clips in the **Animator** panel (Window > Animator): it shows the one selected in Assets, or the selected object's,
+  with the frame preview; during Play it marks the state the selected object is in. Every edit is one undo step.
+* Scripts: `self:set_anim_float(param, v)` (ints too), `self:set_anim_bool(param, b)`, `self:trigger_anim(param)`,
+  `self:anim_float(param)`, `self:anim_bool(param)`, `self:anim_state()`, `self:play_anim(state)`,
+  `self:anim_time()`. A clip's events call `on_animation_event(self, name)` on the object's scripts (C#
+  `OnAnimationEvent(string)`, C++ `onAnimationEvent(std::string_view)`). Animators move on after `on_late_update`,
+  so parameters set in `on_update` take effect the same frame.
+
+```lua
+function on_update(self, dt)
+    self:set_anim_float("speed", math.abs(self.velocity.x))
+    self:set_anim_bool("grounded", on_ground(self))
+    if input.action_pressed("jump") then self:trigger_anim("jump") end
+end
+
+function on_animation_event(self, name)
+    if name == "step" then audio.play("Audio/step.wav") end
+end
+```
+
+### Game settings and localization (M3-G, D-191)
+
+* **Display** (C# `Display`, C++ `display::`): `display.set_fullscreen(on)` (borderless, at the screen's
+  resolution), `display.set_resolution(w, h)` (the window in points), `display.set_vsync(on)`,
+  `display.set_frame_rate_cap(fps)` (0: none), and `fullscreen()`, `resolution()`, `vsync()`,
+  `frame_rate_cap()` to read them. The player applies them after the frame; the editor's Play mode keeps its own
+  window (and says so once). Save them in save data to remember them.
+* **Strings by language:** one `.strings` file per language, named by its code, in `Localization/`
+  (`Localization/en.strings`, `Localization/pt.strings`), with `key = string` lines (`\n` is a line break).
+  Project Settings > General > Language picks the default language.
+* `text.get(key)` (C# `Text.Get`, C++ `text::get`): the current language's string, else the default language's,
+  else the key itself, so a missing translation shows instead of a blank. `text.has(key)`,
+  `text.set_language(code)` (an error if there are no strings for it), `text.language()`,
+  `text.language_count()` and `text.language_at(i)` for a settings menu's list.
+* A **UI Text** with a **Key** shows that key's string in the current language (its Text is what shows when it has
+  none), and follows `text.set_language` at once. The editor shows the default language.
+* `game.restart()` and the editor's Stop start again in the language the game started with: a game that remembers
+  the player's choice saves it and calls `text.set_language` from its first script.
+
+```lua
+function on_start(self)
+    text.set_language(save.get("language", text.language()))
+    display.set_fullscreen(save.get("fullscreen", false))
+end
+
+function on_language_picked(code)
+    text.set_language(code)
+    save.set("language", code)
+end
+```
+
+### Debug drawing (M3-G, D-186)
+
+Shapes for seeing what code thinks: `draw.line(from, to, color?, seconds?)`, `draw.box(center, size, color?,
+seconds?, angle?)`, `draw.circle(center, radius, color?, seconds?)`, `draw.text(at, text, color?, seconds?)`,
+`draw.clear()`, `draw.count()`. C# `Draw.Line`, C++ `draw::line`. (`draw`, not `debug`: Lua has a `debug` library.)
+
+* Positions are world points (x and y; 2D views). Colors are 0 to 1, white without one. Lines stay two screen
+  points wide at any zoom; text is drawn at its point, facing the screen.
+* `seconds` 0 (the default) draws for this frame: call it every frame from `on_update`. More keeps it that long, in
+  real time, so it stays readable while the game is paused.
+* They show in the editor's Game view and Scene view (2D) during Play, and in a development player. A release
+  build of the player leaves them out (`draw.enabled()` is false and the calls do nothing) unless it's started
+  with `--debug-draw`.
+
+```lua
+function on_fixed_update(self, dt)
+    local hit = physics.raycast(self.position, self.position + vec(0, -1, 0), self)
+    draw.line(self.position, self.position + vec(0, -1, 0), if hit then vec(0, 1, 0) else vec(1, 0, 0))
+    draw.text(self.position + vec(0, 1, 0), `speed {math.floor(self.velocity.x)}`)
+end
+```
 
 ## When something goes wrong (D-092, D-098)
 
@@ -438,7 +982,7 @@ end
 * **C# `await`** continues on the game's thread, at the start of a following update, so the engine can be used
   after it, and an exception there (including in `async void`) is an ordinary script error. What's still waiting
   when Play stops or code reloads never runs. `Task.Delay` counts real time, so don't use it in headless
-  playtests; count `dt` instead.
+  playtests; use `await Wait.Seconds(s)` (game time, see [Waiting](#waiting-m3-g)).
 * **Other threads** (`Task.Run`, `new Thread`) can compute, but can't call the engine: that raises an error. An
   unhandled exception on a thread you start yourself still ends the process.
 * **Lua memory** is capped at 512 MB for all Lua scripts together. The script that needs more gets an "out of
@@ -580,7 +1124,7 @@ public class Spinner : Behaviour
 
 * **Callbacks:** the same lifecycle as Lua's: `OnEnable`, `OnStart`, `OnUpdate(float dt)`,
   `OnFixedUpdate(float step)`, `OnLateUpdate(float dt)`, `OnDisable`, `OnDestroy`, plus `OnTriggerEnter` /
-  `OnTriggerExit` and `OnCollisionEnter` / `OnCollisionExit`. They run in the same
+  `OnTriggerExit`, `OnCollisionEnter` / `OnCollisionExit` and `OnSceneLoaded(string path)`. They run in the same
   [order](#scripts-on-objects) as every script's.
 * **The full API reference** is [api/csharp.md](api/csharp.md), generated from the manifest (every class,
   property and method with its doc comment). In an IDE the same comments show on hover, from

@@ -151,10 +151,23 @@ public:
     void buildRenderWorld(render::RenderWorld& out, render::TextureCache* textures = nullptr,
                           render::ModelCache* models = nullptr, const math::vec4* tileView = nullptr) const;
 
-    // Copies the first enabled perspective camera's transform/lens into `camera`.
+    // What scripts do to the game camera during Play (M3-G step 11, D-183); not saved. `main` picks the camera
+    // (camera.set_main; none: the first enabled one); `offset` (world units, the shake) and `zoom` apply to it.
+    struct CameraEffects {
+        EntityId main = kNoEntity;
+        math::vec2 offset{};
+        float zoom = 1.0f;
+    };
+    CameraEffects& cameraEffects() { return m_cameraEffects; }
+    const CameraEffects& cameraEffects() const { return m_cameraEffects; }
+    // The game camera: cameraEffects().main when it's an enabled camera in an active object, else the first
+    // enabled one (either mode). kNoEntity if there's none.
+    EntityId mainCamera() const;
+
+    // Copies the main perspective camera's transform/lens into `camera` (with the camera effects).
     bool applyMainCamera(render::Camera& camera) const;
-    // The first enabled 2D camera as a render camera for a viewport of
-    // `viewportHeightPoints` (zoom = height / viewHeight). False if there is none.
+    // The main 2D camera as a render camera for a viewport of `viewportHeightPoints` (zoom = height / viewHeight),
+    // with the camera effects. False if there is none.
     bool mainCamera2D(render::Camera2D& out, float viewportHeightPoints) const;
     // True when the scene's game camera is 2D (the player and Game view render in 2D).
     bool hasCamera2D() const;
@@ -179,6 +192,7 @@ private:
     mutable std::vector<EntityId> m_allOrder;
     mutable bool m_allValid = false;
     std::vector<EntityId> m_finishedEffects;
+    CameraEffects m_cameraEffects;
 };
 
 } // namespace ayana::scene

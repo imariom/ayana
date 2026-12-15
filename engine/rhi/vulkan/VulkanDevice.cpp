@@ -197,6 +197,12 @@ public:
     VulkanSwapchain(VulkanDevice& device, VkSurfaceKHR surface, const SwapchainDesc& desc);
     ~VulkanSwapchain() override;
     void resize(u32 width, u32 height) override;
+    void setVsync(bool on) override {
+        if (on == m_vsync) return;
+        m_vsync = on;
+        m_dirty = true; // made again at the next acquire
+    }
+    bool vsync() const override { return m_vsync; }
     TextureHandle acquireNextImage() override;
     Format format() const override { return m_format; }
     u32 width() const override { return m_width; }
@@ -1224,7 +1230,18 @@ void VulkanSwapchain::create() {
     ci.compositeAlpha = (caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR)
                             ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
                             : VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
-    ci.presentMode = m_vsync ? VK_PRESENT_MODE_FIFO_KHR : VK_PRESENT_MODE_IMMEDIATE_KHR;
+    ci.presentMode = VK_PRESENT_MODE_FIFO_KHR; // every device has it: vsync
+    if (!m_vsync) { // the first the surface offers of immediate (tears) and mailbox (doesn't)
+        u32 n = 0;
+        vkGetPhysicalDeviceSurfacePresentModesKHR(m_device.physicalDevice(), m_surface, &n, nullptr);
+        std::vector<VkPresentModeKHR> modes(n);
+        vkGetPhysicalDeviceSurfacePresentModesKHR(m_device.physicalDevice(), m_surface, &n, modes.data());
+        for (const VkPresentModeKHR want : {VK_PRESENT_MODE_IMMEDIATE_KHR, VK_PRESENT_MODE_MAILBOX_KHR})
+            if (std::find(modes.begin(), modes.end(), want) != modes.end()) {
+                ci.presentMode = want;
+                break;
+            }
+    }
     ci.clipped = VK_TRUE;
     if (vkCreateSwapchainKHR(m_device.vkDevice(), &ci, nullptr, &m_swapchain) != VK_SUCCESS) {
         log::error("Vulkan: swapchain creation failed");

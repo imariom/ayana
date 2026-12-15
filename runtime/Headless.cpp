@@ -15,11 +15,14 @@
 #include <ayana/platform/InputState.h>
 #include <ayana/render/Camera2D.h>
 #include <ayana/scene/PhysicsSystem2D.h>
+#include <ayana/scene/Localization.h>
 #include <ayana/scene/Scene.h>
 #include <ayana/scene/SceneFile.h>
 #include <ayana/scripting/Api.h>
+#include <ayana/scripting/SaveData.h>
 #include <ayana/scripting/ScriptSystem.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cctype>
@@ -85,8 +88,16 @@ private:
     std::vector<Item> m_entries;
 };
 
+// --hold: a key, a mouse button ("mouse_left"), a gamepad button ("pad_a", "pad2_a") or a gamepad axis at a value
+// ("pad_left_x=0.5"), held from START to END (M3-G step 9). Gamepad N has the platform id N.
 struct Hold {
-    platform::Key key;
+    enum class Kind { Key, Mouse, PadButton, PadAxis } kind = Kind::Key;
+    platform::Key key = platform::Key::Unknown;
+    platform::MouseButton mouse = platform::MouseButton::Left;
+    platform::GamepadButton button = platform::GamepadButton::South;
+    platform::GamepadAxis axis = platform::GamepadAxis::LeftX;
+    float value = 0.0f;
+    u32 pad = 0;
     double start = 0.0, end = 1e30;
     bool down = false;
 };
@@ -94,9 +105,43 @@ struct Hold {
 std::optional<Hold> parseHold(std::string_view spec) {
     const usize at = spec.find('@');
     if (at == std::string_view::npos) return std::nullopt;
-    const std::optional<platform::Key> key = scripting::api::keyFromName(spec.substr(0, at));
-    if (!key) return std::nullopt;
-    Hold h{*key};
+    std::string_view what = spec.substr(0, at);
+    Hold h;
+    if (what.starts_with("mouse_")) {
+        const auto b = scripting::api::mouseButtonFromName(what.substr(6));
+        if (!b) return std::nullopt;
+        h.kind = Hold::Kind::Mouse;
+        h.mouse = *b;
+    } else if (what.starts_with("pad")) {
+        what.remove_prefix(3);
+        h.pad = 1;
+        if (!what.empty() && what[0] >= '1' && what[0] <= '4') {
+            h.pad = static_cast<u32>(what[0] - '0');
+            what.remove_prefix(1);
+        }
+        if (!what.starts_with("_")) return std::nullopt;
+        what.remove_prefix(1);
+        if (const usize eq = what.find('='); eq != std::string_view::npos) {
+            const auto a = scripting::api::padAxisFromName(what.substr(0, eq));
+            if (!a) return std::nullopt;
+            try {
+                h.value = std::clamp(std::stof(std::string(what.substr(eq + 1))), -1.0f, 1.0f);
+            } catch (...) {
+                return std::nullopt;
+            }
+            h.kind = Hold::Kind::PadAxis;
+            h.axis = *a;
+        } else {
+            const auto b = scripting::api::padButtonFromName(what);
+            if (!b) return std::nullopt;
+            h.kind = Hold::Kind::PadButton;
+            h.button = *b;
+        }
+    } else {
+        const std::optional<platform::Key> key = scripting::api::keyFromName(what);
+        if (!key) return std::nullopt;
+        h.key = *key;
+    }
     const std::string times(spec.substr(at + 1));
     const usize dash = times.find('-', 1);
     try {
@@ -155,10 +200,60 @@ int runHeadless(const HeadlessOptions& options) {
     for (const std::string& spec : options.hold) {
         if (std::optional<Hold> h = parseHold(spec)) holds.push_back(*h);
         else {
-            log::error("--hold {}: expected KEY@START[-END] (seconds), e.g. d@0.5-2", spec);
+            log::error("--hold {}: expected KEY@START[-END] (seconds), e.g. d@0.5-2, mouse_left@1, pad_a@1-2, "
+                       "pad2_left_x=0.5@1",
+                       spec);
             return 2;
         }
     }
+    std::vector<u32> pads; // the gamepads the holds use: connected in pad order at the start
+    for (const Hold& h : holds)
+        if ((h.kind == Hold::Kind::PadButton || h.kind == Hold::Kind::PadAxis) &&
+            std::find(pads.begin(), pads.end(), h.pad) == pads.end())
+            pads.push_back(h.pad);
+    std::sort(pads.begin(), pads.end());
+
+    // --mouse X,Y@T (screen pixels) and --wheel [DX,]DY@T (M3-G step 9).
+    struct Move {
+        math::vec2 to{};
+        double time = 0.0;
+        bool done = false;
+    };
+    std::vector<Move> moves, wheels;
+    const auto parseMove = [](const std::string& spec, bool wheel) -> std::optional<Move> {
+        const usize at = spec.find('@');
+        if (at == std::string::npos) return std::nullopt;
+        const std::string xy = spec.substr(0, at);
+        const usize comma = xy.find(',');
+        Move m;
+        try {
+            if (comma == std::string::npos) {
+                if (!wheel) return std::nullopt;
+                m.to = {0.0f, std::stof(xy)};
+            } else {
+                m.to = {std::stof(xy.substr(0, comma)), std::stof(xy.substr(comma + 1))};
+            }
+            m.time = std::stod(spec.substr(at + 1));
+        } catch (...) {
+            return std::nullopt;
+        }
+        return m;
+    };
+    for (const std::string& spec : options.mouse) {
+        if (auto m = parseMove(spec, false)) moves.push_back(*m);
+        else {
+            log::error("--mouse {}: expected X,Y@T (screen pixels, seconds), e.g. 960,540@1", spec);
+            return 2;
+        }
+    }
+    for (const std::string& spec : options.wheel) {
+        if (auto m = parseMove(spec, true)) wheels.push_back(*m);
+        else {
+            log::error("--wheel {}: expected [DX,]DY@T, e.g. 1@0.5", spec);
+            return 2;
+        }
+    }
+    math::vec2 mouseAt{static_cast<float>(options.screenWidth) * 0.5f, static_cast<float>(options.screenHeight) * 0.5f};
 
     // --click TARGET@T: an element's name, or "X,Y" in screen pixels.
     struct Click {
@@ -192,6 +287,7 @@ int runHeadless(const HeadlessOptions& options) {
         log::error("No project at {}", options.projectPath);
         return 2;
     }
+    scene::loadStrings(assetDb, project->language); // text.get and UI Text keys (D-191)
     const std::string sceneAsset = options.scene.empty() ? project->startScene : options.scene;
     std::string error;
     std::optional<scene::Scene> loaded =
@@ -216,22 +312,42 @@ int runHeadless(const HeadlessOptions& options) {
         return std::string(std::istreambuf_iterator<char>(f), {});
     };
     bool restart = false;
+    bool quit = false; // game.quit(): the playtest ends there ("exit": "quit")
     int restarts = 0;
     auto start = [&] {
         scene::PhysicsSettings2D settings = scene::PhysicsSettings2D::from(*project);
         settings.interpolate = false; // reports read where the bodies are (D-133)
         physics.start(scene, settings);
+        scripts.setDebugDrawing(true); // a playtest is development: draw.* counts its shapes
         scripts.init(scene, &physics, &input, loader, nullptr); // no audio
         csharp.attach(scripts);
         cpp.attach(scripts);
         scripts.setRestartHandler([&restart] { restart = true; });
+        scripts.setQuitHandler([&quit] { quit = true; });
+        scripts.setSaveFolder(options.saveDir.empty() ? scripting::SaveData::projectFolder(project->root)
+                                                      : std::filesystem::path(options.saveDir));
+        scripts.setInputActions(&*project); // after the save folder: the rebinds (D-182)
+        // Display settings (D-191): the playtest's screen; requests are recorded, nothing to apply them to.
+        scripting::api::DisplaySettings display;
+        display.width = options.screenWidth;
+        display.height = options.screenHeight;
+        scripts.setDisplay(display);
         scripts.setSimulatedTime(now);
         scripts.seedRandom(options.seed);
-        render::Camera2D camera;
-        if (scene.mainCamera2D(camera, kViewHeight)) {
-            const float ppu = camera.screenPixelsPerUnit(1.0f);
-            scripts.setViewSize({kViewWidth / ppu, kViewHeight / ppu});
-        }
+        const auto viewSize = [&] {
+            render::Camera2D camera;
+            if (scene.mainCamera2D(camera, kViewHeight)) {
+                const float ppu = camera.screenPixelsPerUnit(1.0f);
+                scripts.setViewSize({kViewWidth / ppu, kViewHeight / ppu});
+            }
+        };
+        viewSize();
+        scripts.setSceneLoader(
+            [&assetDb](const std::string& path, std::string& error) {
+                return scene::loadSceneFile(assetDb.absolutePath(path), &error, &assetDb);
+            },
+            sceneAsset);
+        scripts.setSceneChangedHandler(viewSize);
         if (options.waitForDebugger && restarts == 0)
             waitForDebugger([&csharp] { return csharp.debuggerAttached(); }, options.debuggerTimeout);
         scripts.startScripts();
@@ -244,16 +360,67 @@ int runHeadless(const HeadlessOptions& options) {
     for (; frame < frames; ++frame) {
         now = static_cast<double>(frame) * kStep;
         input.beginFrame();
+        if (frame == 0)
+            for (const u32 id : pads) {
+                platform::Event e;
+                e.type = platform::EventType::GamepadAdded;
+                e.gamepadId = id;
+                input.handle(e);
+            }
         for (Hold& h : holds) {
             const bool want = now >= h.start && now < h.end;
             if (want == h.down) continue;
             platform::Event e;
-            e.type = want ? platform::EventType::KeyDown : platform::EventType::KeyUp;
-            e.key = h.key;
+            switch (h.kind) {
+            case Hold::Kind::Key:
+                e.type = want ? platform::EventType::KeyDown : platform::EventType::KeyUp;
+                e.key = h.key;
+                break;
+            case Hold::Kind::Mouse:
+                e.type = want ? platform::EventType::MouseButtonDown : platform::EventType::MouseButtonUp;
+                e.mouseButton = h.mouse;
+                e.x = mouseAt.x;
+                e.y = mouseAt.y;
+                break;
+            case Hold::Kind::PadButton:
+                e.type = want ? platform::EventType::GamepadButtonDown : platform::EventType::GamepadButtonUp;
+                e.gamepadId = h.pad;
+                e.gamepadButton = h.button;
+                break;
+            case Hold::Kind::PadAxis:
+                e.type = platform::EventType::GamepadAxisMoved;
+                e.gamepadId = h.pad;
+                e.gamepadAxis = h.axis;
+                e.axisValue = want ? h.value : 0.0f;
+                break;
+            }
             input.handle(e);
             h.down = want;
         }
+        for (Move& m : moves) { // the headless screen has one pixel per point
+            if (m.done || now < m.time) continue;
+            platform::Event e;
+            e.type = platform::EventType::MouseMove;
+            e.x = m.to.x;
+            e.y = m.to.y;
+            e.dx = m.to.x - mouseAt.x;
+            e.dy = m.to.y - mouseAt.y;
+            input.handle(e);
+            mouseAt = m.to;
+            m.done = true;
+        }
+        for (Move& w : wheels) {
+            if (w.done || now < w.time) continue;
+            platform::Event e;
+            e.type = platform::EventType::MouseWheel;
+            e.wheelX = w.to.x;
+            e.wheelY = w.to.y;
+            input.handle(e);
+            w.done = true;
+        }
         scripts.setSimulatedTime(now);
+        scripts.setScreen({static_cast<float>(options.screenWidth), static_cast<float>(options.screenHeight)}, 1.0f,
+                          mouseAt);
         const float dt = static_cast<float>(kStep);
         // Game UI (D-107): laid out, then the simulated clicks (pressed one frame, released the next).
         {
@@ -287,8 +454,12 @@ int runHeadless(const HeadlessOptions& options) {
             if (uiFrame.usedKeys) scene::consumeUiKeys(input, uiFrame.typing);
             scripts.queueUiEvents(uiFrame.events);
         }
-        scripts.runFrame(dt, physics);
-        scene.update(dt, true); // sprite clocks, rotators and particles
+        const float gameDt = scripts.runFrame(dt, physics); // game time: scaled, 0 while paused (D-175)
+        scene.update(gameDt, true);                          // sprite clocks, rotators and particles
+        if (quit) {
+            ++frame;
+            break;
+        }
         scene::updateUi(scene, {static_cast<float>(options.screenWidth), static_cast<float>(options.screenHeight)});
         if (restart) { // game.restart(): back to the scene as it was loaded
             restart = false;
@@ -336,9 +507,9 @@ int runHeadless(const HeadlessOptions& options) {
     }
     const std::string report = std::format(
         "{{\n  \"format\": \"ayana-playtest\",\n  \"version\": 1,\n  \"project\": {},\n  \"scene\": {},\n"
-        "  \"seed\": {},\n  \"step\": {:.9g},\n  \"frames\": {},\n  \"seconds\": {:.4f},\n  \"exit\": \"max-seconds\",\n"
+        "  \"seed\": {},\n  \"step\": {:.9g},\n  \"frames\": {},\n  \"seconds\": {:.4f},\n  \"exit\": \"{}\",\n"
         "  \"restarts\": {},\n  \"errors\": {},\n  \"warnings\": {},\n  \"watch\": {{\n{}\n  }},\n  \"log\": [\n{}\n  ]\n}}\n",
-        jsonString(project->name), jsonString(sceneAsset), options.seed, kStep, frame, now, restarts, errors, warnings,
+        jsonString(project->name), jsonString(sceneAsset), options.seed, kStep, frame, now, quit ? "quit" : "max-seconds", restarts, errors, warnings,
         watches, logJson);
     if (!options.reportFile.empty()) {
         std::ofstream f(options.reportFile, std::ios::binary);

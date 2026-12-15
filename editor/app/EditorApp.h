@@ -122,6 +122,7 @@ struct EditorOptions {
     bool debugLongSession = false;       // --debug-long-session: 600 edits, undo / redo, play / stop; memory levels off
     bool debugConsole = false;           // --debug-console: clickable diagnostics in the Console (M3 step 1)
     bool debugPalette = false;           // --debug-palette: searches, runs a command, stays open (screenshots)
+    bool debugAnimator = false;          // --debug-animator: a clip and an animator on the Player, edited, undone, played
     bool debugPrefab = false;            // --debug-prefab: apply, revert, create, instantiate (use a project copy)
     bool debugSceneIo = false;           // --debug-scene-io: edit, save to a temp file, reopen, compare
     std::string checkName;               // the first --debug-* flag without "--debug-": a scripted check (D-153)
@@ -223,6 +224,7 @@ private:
     bool projectHasCpp() const;
     // Run > Attach Debugger (D-064): writes the project's .vscode/launch.json for this process and opens the IDE.
     void attachDebugger();
+    void clearSaveData(); // Run > Clear Save Data: Play mode's saves (<project>/Library/SaveData, D-180)
     // Assets > Open C# Project: Library/Game/Game.csproj in the script editor (M3 step 16).
     void openCSharpProject();
     // <project>/Library/ayana-manifest.json: the engine manifest plus the game code's script classes (D-053).
@@ -238,6 +240,7 @@ private:
     void debugEdit(u64 frame);
     void debugPrefab(u64 frame);
     void debugPalette(u64 frame);
+    void debugAnimator(u64 frame);
     void debugConsole(u64 frame);
     void debugReload(u64 frame);
     void debugFileUndo(u64 frame);
@@ -347,6 +350,8 @@ private:
     void drawAgentPrompt();
     void drawAgentBanner();
     void drawAgentSettings(); // the AI section of Project Settings
+    bool drawInputSettings(); // the Input section (D-182): true when an action changed
+    bool drawPhysicsMaterials(); // physics materials (D-187): true when one changed
     void decideAgentProposal(u64 id, bool accept); // a card's Accept / Reject (D-165)
     std::vector<assist::McpServer::ConnectionInfo> connectedAgents() const; // allowed agents connected now
     void debugMcp(u64 frame);                      // --debug-mcp (Agents.cpp)
@@ -419,11 +424,14 @@ private:
     bool m_uiRendererReady = false;
     bool m_uiMouseWasDown = false; // the left button last frame, for game UI clicks (on release)
     bool m_uiTyping = false;       // a game text input is being edited: the window's text input is on (D-111)
+    bool m_cursorLockNoted = false; // input.set_cursor_locked was logged as not applied this Play (D-181)
+    u32 m_displaySeen = 0;          // the last display request noted this Play (D-191)
     scene::UiPadMemory m_uiPad;    // the gamepad last frame (UI navigation, D-108)
     class UiDesignerPanel* m_uiDesigner = nullptr;
     bool m_gameRendererReady = false;
     render::RenderWorld m_gameWorld;
     bool m_restartRequested = false;      // game.restart() from a script
+    bool m_quitRequested = false; // game.quit(): Play stops after the frame
     void updateGameView();               // game camera -> script view size, Game view camera flag
     bool m_thumbnailsRendered = false;
     render::ScreenshotCapture m_screenshot;

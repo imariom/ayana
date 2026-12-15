@@ -175,6 +175,8 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                                          [this] { return !m_ctx.playing && projectHasCpp(); }),
                                     item("Hot Reload Scripts", {}, [this] { m_scripts.reloadAll(); },
                                          [this] { return m_ctx.playing && !m_ctx.simulating; }),
+                                    item("Clear Save Data", {}, [this] { clearSaveData(); },
+                                         [this] { return m_project.has_value() && !m_ctx.playing; }),
                                     sep(),
                                     item("Attach Debugger", "F5", [this] { attachDebugger(); },
                                          [this] { return m_project.has_value(); }),

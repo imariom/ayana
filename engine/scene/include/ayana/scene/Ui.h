@@ -594,6 +594,8 @@ struct UiText {
     bool enabled = true;
     AYANA_FIELD(Multiline)
     std::string text = "Text";
+    AYANA_FIELD(Tooltip = "A localization key (menu.start): it shows the current language's string instead of Text")
+    std::string key; // M3-G step 19, D-191
     AYANA_FIELD(Asset = Font, Tooltip = "None: Fonts/Inter-Regular.ttf, or the project's first font")
     std::string font;
     AYANA_FIELD(Min = 1, Max = 1000, Tooltip = "The em size, in canvas units")

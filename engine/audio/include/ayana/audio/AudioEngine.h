@@ -18,11 +18,16 @@ struct Voice {
     friend bool operator==(Voice a, Voice b) = default;
 };
 
+// Volume groups (M3-G step 13, D-185): every voice is in one, and a group's volume scales its voices (a settings
+// menu's sliders). The master volume scales everything.
+enum class Group : u8 { Effects, Music, Voice, Count };
+
 struct PlayParams {
     float volume = 1.0f; // linear gain
     float pitch = 1.0f;  // playback rate
     float pan = 0.0f;    // -1 left .. 1 right
     bool loop = false;
+    Group group = Group::Effects;
 };
 
 class AudioEngine {
@@ -54,12 +59,16 @@ public:
     // Stops voices playing `path` and forgets that a load failed, so a changed file is read again.
     void invalidate(std::string_view path);
     bool isPlaying(Voice voice) const;
-    void setVolume(Voice voice, float volume);
+    void setVolume(Voice voice, float volume); // the voice's own gain; its group's volume still applies
+    void setPitch(Voice voice, float pitch);
+    void setGroupVolume(Group group, float volume);
+    float groupVolume(Group group) const;
 
     // Pauses / resumes every voice (Play mode pause).
     void setPaused(bool paused);
     bool paused() const;
     void setMasterVolume(float volume);
+    float masterVolume() const;
 
     // Frees voices that finished. Call once per frame.
     void update();

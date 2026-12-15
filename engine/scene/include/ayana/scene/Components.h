@@ -340,6 +340,8 @@ struct RigidBody2D {
     float gravityScale = 1.0f;
     AYANA_FIELD(Min = 0)
     float linearDamping = 0.0f;
+    AYANA_FIELD(Min = 0, Tooltip = "Slows its turning, like Linear Damping slows its moving")
+    float angularDamping = 0.0f; // M3-G step 15
     bool fixedRotation = true;
     AYANA_FIELD(Tooltip = "For small fast objects (bullets, arrows, balls): never passes through moving objects. Costs more")
     bool continuous = false; // D-134
@@ -373,7 +375,78 @@ struct Collider2D {
     bool sensor = false;
     AYANA_FIELD(DisplayName = "One Way", Tooltip = "A platform you jump up through and land on: collides only from its up side (it turns with the object)")
     bool oneWay = false; // D-134
+    AYANA_FIELD(PhysicsMaterial, Tooltip = "A physics material from Project Settings: its friction, bounciness and density instead of these")
+    std::string material; // M3-G step 15, D-187: "" uses the fields above
 };
+
+// Joins this object's body to another's, or to a point in the world (M3-G step 15, D-187). Both need a Rigidbody 2D
+// or a Collider 2D. Hinge: turns about the anchor (a door, a wheel). Distance: keeps a length (a rod). Spring:
+// springs back to its length. Rope: never further than its length, slack when closer.
+AYANA_COMPONENT(DisplayName = "Joint 2D", Category = "Physics 2D", Icon = "rotate-cw")
+struct Joint2D {
+    bool enabled = true;
+    physics::JointKind kind = physics::JointKind::Hinge;
+    AYANA_FIELD(DisplayName = "Connected To", Tooltip = "The object it's joined to; none: a point in the world")
+    ecs::Entity connected{};
+    AYANA_FIELD(Tooltip = "Where it holds this object, in the object's own space")
+    math::vec2 anchor{};
+    AYANA_FIELD(DisplayName = "Connected Anchor", Tooltip = "Where it holds the other object, in its space; without one, a point in the world")
+    math::vec2 connectedAnchor{};
+    AYANA_FIELD(DisplayName = "Auto Length", Tooltip = "Distance, Spring and Rope: the anchors' distance when the joint is made")
+    bool autoLength = true;
+    AYANA_FIELD(Min = 0.01, Tooltip = "Distance and Spring: the length it keeps; Rope: the longest it gets")
+    float length = 1.0f;
+    AYANA_FIELD(DisplayName = "Collide Connected", Tooltip = "The two objects also collide with each other")
+    bool collideConnected = false;
+    AYANA_FIELD(DisplayName = "Use Limits", Tooltip = "Hinge: turns only between Lower and Upper Angle (degrees, from where it started)")
+    bool useLimits = false;
+    AYANA_FIELD(DisplayName = "Lower Angle")
+    float lowerAngle = -45.0f;
+    AYANA_FIELD(DisplayName = "Upper Angle")
+    float upperAngle = 45.0f;
+    AYANA_FIELD(DisplayName = "Use Motor", Tooltip = "Hinge: turns at Motor Speed (degrees a second), with up to Max Motor Torque")
+    bool useMotor = false;
+    AYANA_FIELD(DisplayName = "Motor Speed")
+    float motorSpeed = 90.0f;
+    AYANA_FIELD(DisplayName = "Max Motor Torque", Min = 0)
+    float maxMotorTorque = 100.0f;
+    AYANA_FIELD(Min = 0, Tooltip = "Spring: its stiffness, in cycles a second")
+    float frequency = 4.0f;
+    AYANA_FIELD(DisplayName = "Damping Ratio", Min = 0, Max = 2, Tooltip = "Spring: 0 bounces on, 1 settles without bouncing")
+    float dampingRatio = 0.5f;
+    AYANA_FIELD(DisplayName = "Break Force", Min = 0, Tooltip = "0: never breaks. Above it, the joint breaks and switches itself off")
+    float breakForce = 0.0f;
+    AYANA_IGNORE()
+    physics::JointId joint; // runtime handle while physics runs
+};
+
+// Plays an animator (an .animator asset: a state machine of clips, M3-G step 18, D-190) on the object's Sprite
+// Renderer during Play. Scripts set its parameters (set_anim_float, trigger_anim, ...) and hear its clips' events
+// (on_animation_event). Edit animators and clips in the Animator panel.
+AYANA_COMPONENT(DisplayName = "Animator 2D", Category = "Rendering", Icon = "play")
+struct Animator2D {
+    bool enabled = true;
+    AYANA_FIELD(Asset = Animator, Tooltip = "The animator it plays: states, their clips and the transitions between them")
+    std::string animator;
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "How fast it plays: 1 as made, 0 stopped")
+    float speed = 1.0f;
+    // What's playing (runtime): the state, the seconds in it, the clip step last shown, the parameters' values and
+    // the animator they belong to.
+    AYANA_IGNORE()
+    std::string state;
+    AYANA_IGNORE()
+    float time = 0.0f;
+    AYANA_IGNORE()
+    i32 clipIndex = -1;
+    AYANA_IGNORE()
+    std::vector<std::pair<std::string, float>> params;
+    AYANA_IGNORE()
+    std::string loaded;
+};
+
+// The volume group a sound plays in (M3-G step 13, D-185): a settings menu sets each group's volume.
+AYANA_ENUM()
+enum class SoundGroup : u8 { Effects, Music, Voice };
 
 // Plays a sound asset (engine/audio). Started by the script system on Play when
 // `playOnStart` is set, or from Lua with self:play_sound().
@@ -388,6 +461,8 @@ struct AudioSource {
     float pitch = 1.0f;
     bool loop = false;
     bool playOnStart = true;
+    AYANA_FIELD(Tooltip = "The volume group it plays in: scripts set each group's volume (audio.set_volume)")
+    SoundGroup group = SoundGroup::Effects;
     AYANA_FIELD(Hidden, Transient)
     u32 voice = 0; // runtime: playing voice id (0 = none)
 };

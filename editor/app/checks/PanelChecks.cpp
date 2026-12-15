@@ -8,6 +8,7 @@
 #include "../Widgets.h"
 
 #include <ayana/core/Log.h>
+#include <ayana/scene/Animation2D.h>
 
 #include <imgui_internal.h>
 
@@ -16,10 +17,78 @@
 #include <cstring>
 #include <filesystem>
 #include <format>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
 namespace ayana::editor {
+
+// --debug-animator (D-190; with --screenshot, the Animator panel on the Player during Play): a new clip and animator,
+// written as the panel writes them, on the Player's Animator 2D; an edit undone and redone; Play runs the animator and
+// a parameter set from Lua moves it to its next state.
+void EditorApp::debugAnimator(u64 frame) {
+    static std::string clipPath, animPath;
+    static scene::EntityId player = scene::kNoEntity;
+    const auto read = [this](const std::string& path) {
+        std::ifstream f(m_assets.absolutePath(path), std::ios::binary);
+        std::vector<std::string> errors;
+        return scene::parseAnimator(std::string(std::istreambuf_iterator<char>(f), {}), errors);
+    };
+    const auto state = [this] {
+        const scene::Animator2D* a = m_scene.exists(player) ? m_scene.get<scene::Animator2D>(player) : nullptr;
+        return a ? a->state : std::string("(none)");
+    };
+    if (frame == 5) {
+        clipPath = m_ctx.assetOps.newClip("");
+        animPath = m_ctx.assetOps.newAnimator("");
+        check(!clipPath.empty() && !animPath.empty(), std::format("animator: New Clip and New Animator ({}, {})", clipPath, animPath));
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == "Player") player = e;
+        const scene::SpriteRenderer* sr = m_scene.exists(player) ? m_scene.get<scene::SpriteRenderer>(player) : nullptr;
+        scene::AnimationClip2D clip;
+        clip.columns = sr ? sr->columns : 1;
+        clip.rows = sr ? sr->rows : 1;
+        clip.frames = {0, std::min(1, clip.columns * clip.rows - 1)};
+        clip.fps = 6.0f;
+        clip.events = {{1, "step"}};
+        m_ctx.assetOps.writeText(clipPath, scene::writeClip(clip), "Edit Clip");
+        scene::AnimatorController2D a;
+        a.params = {{scene::AnimatorController2D::Param::Type::Float, "speed", 0.0f}};
+        a.states = {{"Idle", clipPath, 1.0f}, {"Run", clipPath, 2.0f}};
+        a.start = "Idle";
+        a.transitions = {{"Idle", "Run", {{scene::AnimatorController2D::Condition::Op::Greater, "speed", 0.1f}}}};
+        m_ctx.assetOps.writeText(animPath, scene::writeAnimator(a), "Edit Animator");
+        m_scene.set<scene::Animator2D>(player, {.animator = animPath});
+        m_commands.markEdit("Add Animator 2D");
+        m_ctx.selectOnly(player);
+        for (const auto& p : m_panels)
+            if (std::string_view(p->id()) == "Animator") p->open = true;
+        m_focusPanels = {"Animator"};
+        m_focusFrames = 2;
+    } else if (frame == 10) {
+        // An edit as the panel makes it: one undo step, the file back on undo.
+        scene::AnimatorController2D a = read(animPath);
+        a.params.push_back({scene::AnimatorController2D::Param::Type::Bool, "grounded", 1.0f});
+        m_ctx.assetOps.writeText(animPath, scene::writeAnimator(a), "Add Parameter");
+        m_commands.undo();
+        check(m_commands.redoName(0) == "Add Parameter" && read(animPath).params.size() == 1,
+              std::format("animator: undo '{}' takes the parameter back out ({} left)", m_commands.redoName(0), read(animPath).params.size()));
+        m_commands.redo();
+        check(read(animPath).params.size() == 2, "animator: redo puts it back");
+    } else if (frame == 15) {
+        play();
+    } else if (frame == 30) {
+        check(state() == "Idle", std::format("animator: Play starts it in its start state ({})", state()));
+        m_scripts.execute("scene.find('Player'):set_anim_float('speed', 1)");
+    } else if (frame == 33) {
+        check(state() == "Run", std::format("animator: speed > 0.1 takes it to Run ({})", state()));
+        if (m_options.screenshotPath.empty()) {
+            stop();
+            endCheck();
+        }
+    }
+}
 
 // --debug-palette (D-039; with --screenshot, the palette open on "play"): what each kind of query finds, and running a
 // command from it.

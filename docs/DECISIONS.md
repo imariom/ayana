@@ -3447,7 +3447,7 @@ MCP is JSON-RPC, and the project had no JSON parser (the manifest is written by 
 * The server answers whatever is still waiting (prompt, cards) before it stops: closing the project, turning AI off
   or quitting.
 
-## D-168 Agents' run tools act without a card (2026-12-15, M3-B0 step 7)
+## D-168 Agents' run tools act without a card (2026-12-14, M3-B0 step 7)
 
 * **`play`, `stop`, `screenshot` and `playtest` act at once** for an allowed agent, with no card: they change no
   project file and nothing in the undo history (Play mode's edits are discarded on Stop, as for the user). Every call
@@ -3462,3 +3462,424 @@ MCP is JSON-RPC, and the project had no JSON parser (the manifest is written by 
   "Ayana MCP:" lines about the agents' own calls.
 * Replies go out on a writer thread per connection, so the editor never waits on an agent that reads slowly; one
   that falls 64 MiB behind is disconnected.
+
+## D-169 M3-G: gameplay scripting, in Lua, C# and C++ alike (2026-12-14, M3-G planning)
+
+* A milestone for what a whole game needs from scripts: scene loading, saving, time, timers and events, full input,
+  camera, tweens, music, and complete 2D physics, tilemaps, pathfinding and sprite animation. Plan:
+  `docs/milestones/M3-G-gameplay-scripting-plan.md`.
+* **Every part in all three languages.** New functions are `AYANA_FUNCTION`s, so the generator gives each language
+  its binding (D-053, D-054); each step ships a parity test: the same logic in Lua, C# and C++, run headless, with
+  identical reports. Names follow each language's conventions; behaviour is the same.
+* **It runs next, then M3-B1** (the owner agreed, 2026-12-14): Assist, the code editor's AI actions and Flow all
+  act through the script API and the manifest, so a fuller API makes them more useful.
+
+## D-170 Callbacks across languages are tokens (2026-12-14, M3-G planning)
+
+* The engine never holds a language's function. Registering a callback (timer, event, tween, scene loaded) returns
+  a token; the engine keeps (language, script, token) and calls back through one protocol entry,
+  `ayana_invoke(script, token, value)`. Each runtime maps the token to its function: a Lua reference, a C#
+  delegate, a C++ `std::function`.
+* Callbacks run in the scheduler's order (D-096), at the start of the update, before `on_update`, in the order
+  they were raised. They belong to the script that registered them and go with it (destroy, scene unload).
+* Values crossing languages are one `Value`: nil, bool, number, string, vector or entity. Structured data crosses as
+  JSON text.
+* Waiting is each language's own form on top of timers: Lua coroutines (`wait`), C# `async` / `await` on the game
+  loop, C++ callbacks (C++20 coroutines later).
+
+## D-171 Scene loading happens between frames; marked objects survive (2026-12-14, M3-G planning)
+
+* `scene.load` swaps after the current frame, along the path `game.restart()` uses in the player and the editor's
+  Play mode. `load_additive` / `unload` add and remove a scene's objects (each remembers its scene).
+  `load_async` prepares in the background and activates at a frame boundary.
+* `keep_on_load` (Unity's DontDestroyOnLoad) carries an object and its children into the next scene; `game.state`
+  survives too. Scripts hear `on_scene_loaded`.
+* In the editor a load during Play stays in the Play session: Stop restores the edited scene, as today.
+
+## D-172 Save data: a key-value store and save files, per user (2026-12-14, M3-G planning)
+
+* `save.set / get / has / delete / flush` (Values) and `save.write / read` (whole text files, usually JSON).
+  Written atomically (a temporary file, then a rename).
+* The player saves to the OS's per-user data folder under the project's name. The editor's Play mode uses
+  `<project>/Library/SaveData`, so testing never touches a shipped game's saves; Run > Clear Save Data empties it.
+
+## D-173 Input: raw devices, then named actions (2026-12-14, M3-G planning)
+
+* Raw input covers every key, the mouse (pixels and world), wheel, several gamepads (buttons, sticks, triggers,
+  rumble) and the cursor.
+* Actions are named in Project Settings > Input and bound to keys, buttons and axes; scripts read actions, and
+  `input.rebind` changes a binding at runtime and keeps it in save data. `input.axis("horizontal")` stays as a
+  built-in action.
+
+## D-174 M3-G's order (2026-12-14, M3-G planning)
+
+Foundations (time, callbacks, timers, events, waiting), then a whole game (scenes, prefabs by path, saving), then
+input, then feel (camera, tweens, audio, debug drawing), then systems (2D physics, tilemaps, pathfinding, sprite
+animation, settings and localization). 3D gameplay stays in M4, networking and editor scripting later.
+
+## D-175 Game time is in the `game` library; `time()` stays real time (2026-12-14, M3-G step 3)
+
+The plan named them `time.delta`, `time.scale`, ... but Lua's `time` is already a function (`time()`, real seconds
+since the game started), and a table can't be both without a metatable trick the Luau type definitions can't
+describe. So game time joins the `game` library every language already has: `game.delta()`,
+`game.unscaled_delta()`, `game.time()`, `game.frame()`, `game.time_scale()` / `game.set_time_scale(s)`,
+`game.pause()` / `resume()` / `paused()` and `game.quit()` (C#: `Game.Delta()`, ...; C++: `game::delta()`, ...).
+
+* `ScriptSystem::runFrame(realDt)` fixes the frame's scale when it starts (0 while paused) and runs the whole frame
+  on the scaled `dt`: `on_update`, physics steps (fewer in slow motion, none while paused), `on_late_update`. It
+  returns that `dt` for `Scene::update`, so particles and sprite animation follow. A scale or pause asked for during
+  a frame applies from the next, so one frame never mixes two scales.
+* **Paused is not stopped:** `on_update` still runs with `dt` 0 (unlike the editor's Pause button), so the game's
+  own pause menu can read keys and resume. Game UI (tweens, buttons) and sounds don't follow game time: a pause
+  menu animates while the game is paused.
+* The scale is kept while paused, and `game.restart()` resets all of it (Unity keeps `timeScale` across loads, a
+  common "the game is frozen after restart" bug). Whether `scene.load` (step 6) keeps it is decided there.
+* `game.quit()` runs after the frame, like a restart, and wins over a restart asked for in the same frame. The
+  player exits; in the editor, Play stops; a headless playtest ends with `"exit": "quit"` in its report.
+
+## D-176 Timers and events: what D-170 became (2026-12-14, M3-G step 4)
+
+D-170's token protocol, as built:
+
+* **The engine keeps timers and handlers; each language keeps the function.** Five `Internal` functions (a new
+  manifest attribute: in the C ABI only, no generated wrapper, docs or Luau entry) carry them: `timer_start`,
+  `timer_cancel`, `events_on`, `events_off`, `events_emit`. Each language builds its own shape on them: Lua in
+  ScriptSystem.cpp (`timer.after`, `events.on`, ...), C# in `Ayana.Engine/Callbacks.cs`, C++ in Module.h. The
+  parity check requires each language's layer to call every Internal function.
+* **Keys:** C# and C++ keep the function under the id the engine returns, which is unique for the whole run, so a
+  rebuilt module's new functions can never be mistaken for the old build's. Lua passes its registry reference as a
+  token, released by the engine. The engine calls back with `Backend::invokeCallback` (the protocol's
+  `ayana_invoke(script, id, kind, number, x, y, z, entity, text, length, last)`), which answers ran, skipped (the
+  script is paused after an error) or unknown (its code was reloaded: the engine drops it, with a warning).
+* **The owner** is the script whose code is running: Lua by a key in its thread's globals (coroutines share
+  them), C# by the runtime's current owner (also after an `await`), C++ by ModuleMain's current script. Outside a
+  script, C# and C++ refuse; Lua's Console owns its own (until Stop). A script's timers and handlers go when it is
+  destroyed or removed; a disabled script keeps them (like Unity's `Invoke`).
+* **Events are delivered at once**, not at the next update as D-170 planned: `emit` calls every handler of the
+  name, in the order they were added, before it returns how many ran. That is what a script expects ("coin
+  collected" updates the score in the same frame), works across languages on the one game thread, and needs no
+  queue of values. Handlers added during an emit wait for the next one; one removed during it isn't called. 32
+  emits inside one another is an error (a handler emitting the event it handles).
+* **Timers run on game time** at the start of the update, before `on_update`, earliest first and then in start
+  order. A repeating timer fires at most once a frame; one that fell behind skips ahead rather than firing in a
+  burst. A one-shot timer is forgotten before its call, so cancelling it from inside does nothing.
+* **C# names its class `Timers`**: game projects use ImplicitUsings, which import `System.Threading.Timer`, and a
+  class `Timer` would make every unqualified use ambiguous. Handles are `TimerHandle` and `EventSubscription`
+  (`System.EventHandler` is taken too).
+* A hot reload keeps no timers or handlers for C# and C++ (D-170 hoped to rebind C# delegates; their targets are
+  the old code's objects, so they're dropped with a warning instead). Lua's survive a file reload: they hold the
+  old functions, which still run.
+
+## D-177 Waiting is built on the timers (2026-12-14, M3-G step 5)
+
+* **Lua `run(fn, ...)`** makes a coroutine (a thread of the script's, so it shares its globals and owner) and
+  resumes it at once. `wait(s)` and `wait_frames(n)` start a one-shot engine timer whose Lua token is the
+  coroutine itself instead of a function, then yield; when the timer fires, the engine resumes the coroutine. So
+  waiting needs no scheduler of its own: it has the timers' order (start of the update, before `on_update`),
+  game time, pause, and lifetime (gone with its script; dropped while the script is paused after an error).
+  `wait_until(fn)` is a Luau loop over `wait_frames(1)` that checks first. Only `run()`'s coroutines may wait (a
+  weak table marks them), so a wait in `on_update`, the Console or a script's own coroutine is a clear error
+  rather than a yield to the wrong place. Resuming keeps the 1 s call budget and the memory limit.
+* **C#**: `Wait.Seconds / Frames / Until` return an awaitable whose awaiter schedules the continuation on the same
+  engine timers (`Timers.Frames` is new), so `await` continues inside the timer's callback: same frame, same
+  order as Lua, and the script owns it. No Task is involved: `Task.Delay` stays real time.
+* **C++** gets `timer::frames(n, fn)` and `timer::until(condition, fn)`; waiting with C++20 coroutines is left for
+  later (the plan said so).
+* One new Internal function, `timer_frames`: a timer counted in updates rather than game time (frames still count
+  while paused).
+
+## D-178 Scenes load after the frame, in the same script system (2026-12-14, M3-G step 6)
+
+* **`scene.load(path)` reads the file when the script asks** (through a loader the host gives
+  `ScriptSystem::setSceneLoader`), so a missing or broken scene is an error at the call, in every language. The
+  switch itself happens in `processRequests`, after the frame, like `game.restart()` (D-175): quit wins over
+  restart, restart over scene requests (a restart goes back to the game's first scene). The last `scene.load` of
+  a frame wins and drops requests queued before it.
+* **The same ScriptSystem goes on.** Not-kept root objects go through the ordinary destroy path, so `on_destroy`
+  runs and their timers, handlers and waiting code drop with them; the new scene's objects are copied in with
+  `Scene::instantiate` (new Guids, script entry ids kept) and get physics bodies and audio sources like a spawn;
+  `syncScripts` creates, enables and starts their scripts in Hierarchy order; then `on_scene_loaded(path)` runs on
+  every started script that is on. Lua globals, `game.state`, game time, the time scale and pause, the frame
+  count and Console timers carry on, which a fresh ScriptSystem would lose.
+* **`keep_on_load` belongs to the root object**: setting it on a child marks its root, and the whole hierarchy
+  stays. Unity only accepts roots; marking the root for the script is kinder than an error.
+* **Additive scenes** are remembered by their root objects (root -> path, in the script system, not in the scene
+  file). A copy spawned from such a root joins that scene. `scene.unload` of the main scene is an error;
+  `scene.load` removes every added scene. `scene.is_loaded` counts a scene asked for this frame, so
+  `load_additive` followed by `is_loaded` agrees with itself.
+* **`on_scene_loaded`** is a new optional C protocol export, `ayana_scene_loaded(script, path, length)`; C#
+  `Behaviour.OnSceneLoaded(string)`, C++ `Behaviour::onSceneLoaded(std::string_view)`. Modules built before it
+  simply don't get the call.
+* **Hosts** give the loader and a scene-changed handler: headless and the player recompute the game camera's view
+  (the player also its 2D/3D choice); the editor loads into the Play copy, so Stop restores the edited scene as
+  before.
+* **`load_async` is deferred.** Scene files are text read in milliseconds for 2D games, and the asset database
+  and prefab library aren't safe to use from another thread. It comes back with a loading-screen example when a
+  game needs it.
+
+## D-179 Prefabs by path, delayed destroy and pools (2026-12-14, M3-G step 7)
+
+* **`scene.instantiate` reads prefabs through the scene loader** of D-178: a `.prefab` is a scene file with one
+  root (D-037), so the hosts needed nothing new. Each prefab is read once per run and kept in the script system;
+  copies come from that, so a gun firing every frame doesn't read a file each time. Prefab edits made during Play
+  show at the next Play. Only `.prefab` paths are accepted: a whole scene goes through `scene.load_additive`, which
+  tracks it.
+* **Instantiate and spawn share one path** (place, physics bodies, sounds, then scripts made, enabled and started at
+  once) and the same nesting limits. The copy's own name no longer counts against it, so a prefab's first copy is
+  "Bullet", not "Bullet (1)"; a spawn's copy is still "X (1)" because its template is there.
+* **`destroy(delay)`** keeps (game time, object) pairs checked with the timers at the start of the update, so a
+  destroy after 2 s and a 2 s timer agree; they belong to nobody (a destroyed script's delayed destroys still
+  happen, as in Unity). A negative or non-finite delay is an error.
+* **`set_parent` keeps the world pose** (what dragging in the Hierarchy does) and refuses cycles with an error.
+* **`entity.exists`** is new: pools and anything that keeps an object across frames need a way to ask. In Lua it is
+  answered before the destroyed-entity check, so it's the one member a destroyed object still has.
+* **The pool helper is written in each language** (a Luau prelude, `Pool.cs`, `Module.h`) on top of the API: get
+  reuses a released object that still exists, else instantiates or spawns; release switches it off. Reactivation
+  follows the usual rule (on_enable at the next sync), so reset code goes in `on_enable`.
+
+## D-180 Save data: one store per run, written by the script system; JSON of its own (2026-12-14, M3-G step 8)
+
+* **The store** (`SaveData`) is owned by the ScriptSystem, read when the host gives the folder
+  (`setSaveFolder`) and written by `save.flush()` and at `shutdown()`, so quitting, Stop and `game.restart()` all
+  keep what was set (a restart reads it back). `<folder>/values.json` holds the values, `<folder>/files/<name>` the
+  save files; each write is a temporary file renamed over the old one. A `values.json` that can't be read is left
+  as it is and never written over (an error says so), rather than losing a player's progress to a bad edit.
+* **Values are the events' Value** (D-170) minus entities: booleans, numbers, strings and vectors, which every
+  language already converts. `save.set` / `save.get` are written per language on Internal `save_*` functions; the
+  rest is generated. Tables aren't values: Lua saves `json.encode(t)` or a file.
+* **`remove`, not `delete`** (D-172 said delete): `delete` is a C++ keyword, and the three languages keep one name.
+* **Where:** the player uses the per-user folder named after the project (unsafe characters become `_`); the editor's
+  Play mode and headless playtests use `<project>/Library/SaveData`, so parity runs and tests start empty and never
+  touch a shipped game's saves. `--save-dir` overrides both for the player. Run > Clear Save Data deletes that
+  folder (only when not playing: the running game would write it again at Stop). Without a folder (the Console)
+  values live in memory and files are an error.
+* **JSON is the scripting module's own** small reader and writer (`src/Json.h`, used by the store and Lua's `json`):
+  nlohmann/json stays editor-only (D-166), so the player links no JSON library. Lua's `json.encode` sorts object
+  keys (the same text every run, so save files diff cleanly), writes an empty table as `[]`, refuses cycles,
+  mixed tables and non-finite numbers; `json.decode` reports line and column, reads `null` as nil and nests up to
+  200 deep. C# uses System.Text.Json and C++ any library, as the plan said.
+
+## D-181 Raw input: pads by number, any pad by default, the cursor as a request (2026-12-14, M3-G step 9)
+
+* **Pads are numbered 1 to 4** in the order they connect, and keep their number until they disconnect (a new pad
+  takes the first free number). Scripts never see SDL's instance ids. Every pad function takes an optional pad;
+  **nil means any pad** (a button down on any, the axis farthest from 0, the stick pushed farthest), so a
+  one-player game never names one. A number outside 1 to 4 is an error; a number with no pad reads as nothing.
+* **Sticks come two ways:** `pad_axis` is raw (y down, as SDL reports it); `pad_stick` is a vector with **y up**
+  (world-up, like `input.axis`) and a radial dead zone of 0.2 rescaled to 0..1, so most games need no dead-zone
+  code. The dead zone is fixed at 0.2, for actions too (D-182).
+* **Mouse positions are screen pixels** from the top left (the Game view's in the editor), matching game UI
+  (D-107), and `mouse_world` goes through the main 2D camera exactly as the renderer does (without one, the
+  view size around the origin). `mouse_delta` is pixels too.
+* **The cursor is a request, not a call:** scripts set `cursor_visible` / `cursor_locked` and the host applies
+  them after the frame. The player hides the cursor and locks it with relative mouse mode; the editor hides it
+  only over the Game view and **never locks it** (logged once per Play), so the editor is never captured by a
+  game. Each run starts visible and unlocked.
+* **Rumble** goes through the host (`setRumbleHandler`) to `Platform::rumbleGamepad`; it returns false when no
+  pad can, never an error.
+* **Optional `int` parameters** are now supported by the bindings generator (`int? pad` in C#,
+  `std::optional<int32_t>` in C++, nil in Lua).
+* **Headless injection** grows with it: `--hold` takes `mouse_left`, `pad_a`, `pad2_b` and `pad_left_x=V`;
+  `--mouse X,Y@T` and `--wheel [DX,]DY@T` are new. Pads named in holds connect at the start, in number order.
+
+## D-182 Input actions: kinds, text bindings, rebinds in save data (2026-12-14, M3-G step 10)
+
+* **Three kinds:** button, axis and vector. Reading one function per value type (`action_down` / `pressed` /
+  `released` for any kind, `action_axis` for a float, `action_vector` for a vector) keeps C# and C++ typed; the
+  plan's single `action_axis` that returned a vector for 2D would have needed two return types.
+* **A binding is text** (`"space"`, `"pad_a"`, `"a/d"`, `"-pad_left_y"`, `"pad_left_stick"`, `"a/d/s/w"`): what
+  project.ayana stores, what the editor edits, what `input.binding` returns and `input.rebind` takes. One grammar
+  everywhere, checked by kind in one place (`platform/InputActions`). The input names moved there from the
+  scripting API (`platform/InputNames`), so the editor and the headless player share them.
+* **Several bindings read as the one pushed farthest**, not their sum, so a stick and a key held together don't add
+  up. Four-key vectors are clamped to length 1 (diagonals aren't faster). Pad axes and sticks use D-181's dead zone.
+  Gamepad controls read any pad; actions per player (pad 1, pad 2) are left for later.
+* **Edges are kept per action:** ScriptSystem remembers what was down at the end of each frame
+  (`InputActions::endFrame`), so `action_pressed` works for analog bindings too, and a rebind doesn't fire one.
+* **Built-ins:** `horizontal`, `vertical` and `move` exist unless the project names them, and `input.axis` reads
+  actions. That changes `input.axis` slightly: the stick now uses the rescaled dead zone and the farthest binding
+  wins instead of the sum (the same for keys).
+* **Rebinds live in save data** under reserved keys `@input.<action>` (only when they differ from the project's),
+  so they last between runs, Run > Clear Save Data forgets them, and the editor's Play mode never touches a shipped
+  game's. Scripts can't read or write `@` keys. ScriptSystem::setInputActions reads them back, so hosts call it
+  after setSaveFolder.
+* **Project Settings > Input** edits the project's actions as rows (name, kind, bindings separated by commas),
+  checked as they're typed; changes go through the project file's undo step like the other settings (D-052) and
+  apply on the next Play.
+* **The bindings generator** gained optional string parameters in C# (`string? action = null`).
+
+## D-183 Camera effects live on the scene; the fade lives with the scripts (2026-12-14, M3-G step 11)
+
+* **Zoom, shake and the chosen camera are runtime fields on the Scene** (`Scene::CameraEffects`), applied inside
+  `mainCamera2D` / `applyMainCamera`. Everything that asks the scene for its camera (the player, the editor's Game
+  view, `mouse_world`, world-space UI) agrees without being told. They aren't saved, and the editor's Play copy
+  takes them, so Stop drops them.
+* **ScriptSystem writes zoom and the shake into the scene once a frame**, after `on_late_update`. `scene.load`
+  replaces objects but keeps the Scene, so zoom and shake carry over; `set_main` is reset by a load because the
+  object it named is gone.
+* **The shake is deterministic** (sums of sines of game time, eased out by the square of what's left): headless
+  playtests repeat, and pausing stops it. A new shake replaces the old one rather than adding up.
+* **The fade is the script system's, not the scene's**, so it survives a load: fade out, load, fade in, with no
+  flash. It runs on real (unscaled) time so a pause menu can fade. The host draws it last over the game and its UI
+  (`ScriptSystem::drawScreenFade`, a quad in the texture cache's white texture). The color is given in sRGB (0 to 1)
+  and drawn in linear like UI colors.
+* **The fade's color is a `vec3`**, not a color type: no API function takes colors yet, and vectors already reach
+  all three languages. `alpha` is its own parameter.
+* 2D conversions only: `screen_to_world` / `world_to_screen` use the 2D camera (without one, the view size around
+  the origin). 3D picking comes with M4.
+
+## D-184 Tweens: one engine list, fields by path, the timers' callbacks (2026-12-14, M3-G step 12)
+
+* **The engine runs every tween** (ScriptSystem's list, after the timers and before `on_update`), whatever language
+  started it, so three languages move a field identically and a tween can't drift with a language's clock.
+* **A field is a path** (`"position"`, `"scale.y"`, `"SpriteRenderer.color.a"`): the object's own position, rotation
+  and scale through the same functions scripts use (so physics bodies follow), anything else through reflection
+  (number and vector fields, or one part of a vector). One rule for every component, including future ones. A vec4
+  given a vector keeps its w, so tweening a color doesn't touch its alpha.
+* **`to` is each language's own** on an Internal `tween_start` (Lua's options table, C#'s named arguments, C++'s
+  designated initializers), because a value that is a number or a vector and an optional callback don't fit one
+  generated signature. `stop`, `finish`, `running` and `stop_all` are generated.
+* **"When done" uses the timers' callback ids** (D-170): the same id space, the same C# and C++ maps, Lua's registry
+  reference. The token tells the engine whether there's anything to call, so a tween without `on_done` never asks a
+  language for a function it doesn't have.
+* **`from` is read when the delay ends**, so chained tweens (`delay` = the previous one's length) start where the
+  last one stopped. Two tweens on one field both write it; the later-started one wins each frame.
+* **Lifetimes:** a tween ends quietly with its object (no `on_done`: the object it would act on is gone) and stops
+  with the script that started it (like its timers). `finish` on a looping tween ends its current play.
+* **Eases are the UI tweens' seven** (`scene::uiEase`), so a game has one set of names. `"linear"` is the default:
+  explicit is easier to read in code than a curve picked for UI.
+
+## D-185 Audio: groups in the engine, music with the scripts (2026-12-14, M3-G step 13)
+
+* **Volume groups are the audio engine's** (`audio::Group`: Effects, Music, Voice): every voice is in one, and a
+  group's volume scales its voices as they play. An Audio Source picks its group (`SoundGroup`, Effects by default);
+  `audio.play` stays in Effects and `audio.play_in` names one.
+* **"master" for scripts scales the three groups**, not the engine's master volume: the player and editor already
+  use that one to mute scripted runs and `--mute`, and a game's slider mustn't undo it. ScriptSystem sets each group
+  to its volume times the scripts' master; at shutdown (Stop, game.restart) every group goes back to full, so the
+  editor's own sounds never play at a game's settings.
+* **The music lives in the script system** (`Context::music`), not in a scene object, so it carries on across
+  `scene.load` without `keep_on_load`, and playing the same track again does nothing, which is what a level's
+  "play my music" needs. Another track crossfades: the old one fades out (and is stopped when silent) while the new
+  one fades in, on real time.
+* **What scripts set is kept in the Context too**, so it reads back the same with no audio device: headless
+  playtests (and the parity test) see the volumes and the current track; a unit test with the engine's no-device
+  mixer checks the sound itself.
+* **Audio Source volume and pitch follow the component** while it plays (once a frame), so a script that turns
+  `volume` down hears it. A `group` change applies the next time it plays.
+
+## D-186 Debug drawing: world shapes, each view draws its own, off in release players (2026-12-14, M3-G step 14)
+
+* **`draw`, not `debug`:** Luau has a standard `debug` library, and a global table can't be both.
+* **Shapes are kept in world space** (`scene::DebugDraw`, owned by ScriptSystem) and every view draws them through
+  its own camera: the player, the editor's Game view and its Scene view in 2D. Lines become rotated sprites from
+  the white texture, sized so they're two screen points wide at that view's zoom, drawn above the scene's sprites and
+  unlit; text is laid out in the default font at the projected point, as UI quads. No new renderer primitive was
+  needed, and 3D views can follow in M4.
+* **Lifetimes use real time**, cleared at the start of each frame: `seconds` 0 means "this frame" (Unity's
+  `Debug.DrawLine` default), and a shape kept for seconds stays while the game is paused, when it's most useful.
+* **Release players leave it out at run time, not compile time:** a release build starts with drawing off (calls
+  return at once, `draw.enabled()` is false), `--debug-draw` turns it on, the editor and headless playtests always
+  draw. Scripts never need `if` around their debug code, and one binary can still be checked.
+* **A cap** (20,000 lines and texts) keeps a loop that draws without end from taking the memory; the oldest go.
+
+## D-187 2D physics, complete: one Joint 2D, contacts by index, materials in Project Settings (2026-12-14, M3-G step 15)
+
+* **One Joint 2D component with a Kind** (Hinge, Distance, Spring, Rope) rather than four components: one place in
+  the Inspector, one set of script fields, and changing a door from a hinge to a spring is one field. Rope is
+  Box2D's recipe (a spring of no stiffness held under its length by a limit); Spring and Distance are distance
+  joints with and without the spring.
+* **Joints follow their component like bodies do (D-131):** made once the bodies exist (a joint to an object that's
+  off waits, with one warning), made again when a field changes or a body is rebuilt, removed when the component or
+  object goes. Anchors are in each object's own space (its scale applies); to the world, the Connected Anchor is an
+  offset from where the anchor starts. A broken joint switches its component off, which the Inspector shows and
+  scripts can read; Break Force is read as it is now, so changing it breaks nothing by itself.
+* **Contacts by index** (`contact_count`, `contact(i)`, `contact_with(other)`) and not a list: the C ABI carries
+  lists of objects only, and these return a reflected struct (`Contact2D`) the generator already handles. They're
+  read from Box2D's live contacts, sorted by the other object so scripts see a fixed order; the normal points the
+  way this object is pushed. Collision callbacks keep their signatures in all three languages:
+  `self:contact_with(other)` inside `on_collision_enter` gives the point.
+* **Physics materials are named sets in Project Settings**, like collision layers and input actions, not a new
+  asset type: three numbers don't need a file, an Inspector and a create menu each. A Collider 2D picks one by
+  name (a combo of the project's, with Edit Materials...); an unknown name falls back to the collider's own values
+  and the Inspector says so.
+* **Forces act over the next step**, so they belong in `on_fixed_update`; impulses are immediate. Angular values
+  are in degrees for scripts (like rotation), radians inside.
+* Shape casts skip shapes they start inside, as raycasts do (D-129).
+
+## D-188 Tilemaps from scripts: methods on the map, layers by name, colliders rebuilt once a frame (2026-12-14, M3-G step 16)
+
+* **Methods on the tilemap's object** (`map:set_tile(...)`), not a `tilemap` library taking the object: it reads
+  as what it does, and every language gets it from the generator as an object method.
+* **Layers by name, the first by default:** names are what the Tile Palette and Inspector show; indices would
+  change when layers are reordered. An unknown name is an error.
+* **A tile is the tileset index** (row by row from the top left, -1 for none), as the scene file stores it; one
+  outside the tileset is an error, so a typo doesn't paint invisible tiles.
+* **Collision follows once a frame:** a change to a collision layer marks the map, and ScriptSystem rebuilds its
+  bodies after `on_update`, before physics steps. A script that erases a hundred tiles costs one rebuild. Changes
+  made in `on_fixed_update` or `on_late_update` follow at the next frame.
+* **Guards:** a rectangle fill of more than a million cells is an error; flood fill stays within the layer's tiles
+  plus one cell (empty space has no edge).
+* Coordinates go through the map's world matrix, so a moved, turned or scaled map converts correctly.
+
+## D-189 Pathfinding: A* on a tilemap's solid tiles, and objects that walk themselves (2026-12-14, M3-G step 17)
+
+* **The grid is a Tilemap's collision layers:** a cell with a tile on any of them is solid. Levels already have
+  them; a top-down game can add an invisible one. Coordinates go through the map's transform (D-188).
+* **A* with an octile heuristic** (optimal with diagonals), ties broken by insertion order so every run finds the
+  same path. Diagonal moves need both sides of the corner open: nothing squeezes between two touching solid cells.
+  The search stays in a box (the solid tiles plus 8 cells, and both ends) with a node budget, so a goal walled off in
+  open space returns "no way" instead of searching forever.
+* **`path.find` is each language's own** (a Lua table, `Vector3[]?`, `std::vector<Vec3>`) on Internal `path_find` /
+  `path_point`, because the C ABI carries lists of objects only. C#'s class is `Pathfinding`: game code imports
+  System.IO, whose `Path` would clash.
+* **The path-following helper is the engine's** (`walk_to`, `walking`, `stop_walking`), so it moves identically in
+  every language: after the tweens, before `on_update`, on game time. A Rigidbody 2D walks by velocity, so walls
+  and other bodies still stop it; anything else moves by position and lands exactly on each point. The last point
+  is the target itself, not its cell's middle.
+
+## D-190 Sprite animation: clip and animator assets as text, one Animator 2D, an Animator panel (2026-12-14, M3-G step 18)
+
+* **Two small text assets**, `.anim` (a clip: a sheet's grid, frames as cells like `0-3 6`, fps, loop, events on
+  frames) and `.animator` (parameters, states with a clip and a speed, a start, transitions with conditions). Text
+  diffs and merges like scenes and the project file; the Animator panel writes them, and hand-editing is fine.
+  A state's clip path is the rest of its line, so paths with spaces work.
+* **Conditions are short text** (`speed > 0.1, grounded, !grounded, jump, end`): every one must hold. A trigger is a
+  bool that the transition reading it clears; `end` waits for the clip to play through (at the state's speed).
+  `Any` transitions are checked before the current state's, in file order, and only one is taken a frame.
+* **The Animator 2D drives the Sprite Renderer** (its sheet, grid and frame, with the renderer's own clock off): the
+  renderer stays the one thing that draws sprites. Animators move on after `on_late_update`, on game time, so they
+  pause with the game; events reached since the last frame are delivered in order, through loops.
+* **Events go to the object's own scripts** as a lifecycle callback (`on_animation_event`; C# `OnAnimationEvent`,
+  C++ `onAnimationEvent`) through a new optional export (`ayana_animation_event`), as `on_scene_loaded` did (D-178):
+  modules built before it still load. A cross-object event can use `events.emit` from the callback.
+* **The Animator panel** (next to the Console, closed by default) edits what's selected: an animator or clip in
+  Assets, else the selected object's Animator 2D. Each change writes the file as one named undo step through the
+  editor's command history (`assetOps.writeText`); during Play the panel marks the state the selected object is in,
+  and saved files are re-read by the running game. Rows, combos and dashed Add buttons follow STYLE.md; problems
+  (unknown states, parameters, a missing start) show in the error color.
+* The runtime state (state, time, parameter values) lives on the component, not saved, so the editor's Play copy
+  and Stop handle it like any other Play change.
+
+## D-191 Game settings as requests the host applies; strings as .strings files per language (2026-12-14, M3-G step 19)
+
+* **Display settings are requests** (`display.set_fullscreen`, `set_resolution`, `set_vsync`,
+  `set_frame_rate_cap`), like the cursor (D-181): scripts change a shared `DisplaySettings` and count a version;
+  the player applies a new version after the frame (SDL fullscreen, borderless at the desktop's resolution; window
+  size in points; the swapchain's vsync; a sleep for the cap) and reports what it shows the rest of the time. The
+  editor notes them once and keeps its window; headless playtests record them. Nothing is saved automatically: a
+  settings menu saves what it wants (D-180).
+* **Vsync** is a swapchain switch: Vulkan remakes its swapchain with FIFO, or immediate / mailbox (whichever the
+  surface offers) when off; Metal sets the layer's display sync.
+* **Fullscreen is borderless desktop**, not an exclusive mode change: it switches instantly, never changes the
+  monitor's mode, and is what most 2D games want. Exclusive modes can come with a display-mode list later.
+* **Strings are one file per language** (`Localization/<code>.strings`, `key = string`, `\n` escapes), a new
+  `Strings` asset type: translators get a plain file each, and diffs stay readable. The project's default
+  language (`language` in project.ayana, Project Settings > General) is the fallback; a key missing there too shows
+  as itself, so a gap is visible, never blank.
+* **One process-wide table** (`scene::strings()`), loaded by each host from the project and read by scripts and UI
+  drawing alike, so a UI Text's Key follows `text.set_language` with no extra work and the editor previews the
+  default language. The script system puts back the language it started with when it stops, so Stop and
+  game.restart begin as the game does.
+* `text` is now a C++ namespace in game modules (`text::get`); the SDK's own helper of that name was renamed.
+

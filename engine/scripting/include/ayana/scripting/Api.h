@@ -20,9 +20,13 @@
 #include "ayana/core/Types.h"
 #include "ayana/math/Math.h"
 #include "ayana/platform/Input.h"
+#include "ayana/platform/InputNames.h"
 #include "ayana/reflect/Annotations.h"
 #include "ayana/scene/Components.h"
 #include "ayana/scene/Scene.h"
+#include "ayana/scene/Animation2D.h"
+#include "ayana/scene/DebugDraw.h"
+#include "ayana/scene/Ui.h"
 
 #include <optional>
 #include <string>
@@ -31,6 +35,7 @@
 #include <vector>
 
 namespace ayana::platform {
+class InputActions;
 class InputState;
 }
 namespace ayana::audio {
@@ -43,9 +48,46 @@ namespace ayana::reflect {
 struct TypeInfo;
 }
 
+namespace ayana::scripting {
+class SaveData; // SaveData.h
+}
+
 namespace ayana::scripting::api {
 
 using scene::EntityId;
+
+// A value an event carries between scripts of any language (M3-G step 4, D-170): nil, a bool, a number, a string,
+// a vector or an entity. The C ABI passes it as its parts (events_emit, the behaviour protocol's ayana_invoke).
+struct CallbackValue {
+    enum class Kind : i32 { Nil = 0, Bool = 1, Number = 2, String = 3, Vector = 4, Entity = 5 };
+    Kind kind = Kind::Nil;
+    double number = 0.0; // Number; Bool: 1 or 0
+    math::vec3 vector{};
+    EntityId entity = scene::kNoEntity;
+    std::string text;
+};
+
+// A tween (M3-G step 12, D-184), as tween_start checked it.
+struct TweenSpec {
+    EntityId target = scene::kNoEntity;
+    std::string field;       // "position", "scale.y", "SpriteRenderer.color.a", ...
+    bool vector = false;     // the value is `to` (a vector) rather than `number`
+    double number = 0.0;
+    math::vec3 to{};
+    double seconds = 0.0;
+    scene::UiEase ease = scene::UiEase::Linear;
+    double delay = 0.0;
+    i32 plays = 1;           // 0: forever
+    bool yoyo = false;       // every other play runs backwards
+};
+
+// The game's display settings (M3-G step 19, D-191), as scripts see and ask for them. The host applies a request.
+struct DisplaySettings {
+    bool fullscreen = false;
+    i32 width = 1280, height = 720; // the window, in points (in fullscreen, the screen's)
+    bool vsync = true;
+    float frameRateCap = 0.0f;      // frames a second; 0: none
+};
 
 // The parts of a running game the API can't reach through the scene alone (the script runtime implements it).
 class Host {
@@ -56,10 +98,43 @@ public:
     virtual void playSound(EntityId e) = 0; // the entity's Audio Source
     virtual void stopSound(EntityId e) = 0;
     virtual void restart() = 0;             // after the current update
+    virtual void quit() = 0;                // after the current update: the player exits, the editor stops Play
     // Scripts (D-097), by handle; 0 is no script.
     virtual u64 scriptHandle(EntityId e, scene::ScriptLanguage language, i32 index) = 0;
     virtual u64 addScript(EntityId e, scene::ScriptLanguage language, std::string_view source) = 0;
     virtual bool removeScript(EntityId e, u64 handle) = 0;
+    // Timers and events (M3-G step 4, D-170, D-176). `script` owns the callback (0: the Lua Console). C# and C++
+    // keep the function under the id this returns; Lua passes its registry reference as `token`. Ids are never 0.
+    virtual i64 startTimer(u64 script, double seconds, bool repeat, i64 token) = 0;
+    virtual i64 startFrameTimer(u64 script, i64 frames, i64 token) = 0; // fires `frames` updates from now
+    virtual bool cancelTimer(i64 timer) = 0;
+    virtual i64 subscribe(u64 script, std::string_view name, i64 token) = 0;
+    virtual bool unsubscribe(i64 handler) = 0;
+    virtual i32 emit(std::string_view name, const CallbackValue& value) = 0;
+    // Scenes (M3-G step 6, D-178). The scene file is read now (false: ctx.fail says why); the switch happens
+    // after the current update.
+    virtual bool loadScene(std::string_view path, bool additive) = 0;
+    virtual bool unloadScene(std::string_view path) = 0; // false: no such scene is loaded
+    virtual std::string currentScene() = 0;
+    virtual bool sceneLoaded(std::string_view path) = 0;
+    virtual void setKeepOnLoad(EntityId e, bool keep) = 0; // on the object's root, with everything under it
+    virtual bool keepsOnLoad(EntityId e) = 0;
+    // Prefabs and objects (M3-G step 7, D-179). A prefab's copy, its scripts started; kNoEntity with ctx.fail.
+    virtual EntityId instantiate(std::string_view path, std::optional<math::vec3> position, std::optional<float> degrees,
+                                 EntityId parent) = 0;
+    virtual void destroyAfter(EntityId e, double seconds) = 0; // after `seconds` of game time
+    // Raw input (M3-G step 9): rumbles a gamepad (InputState::padId). False if it can't.
+    virtual bool rumble(u32 gamepadId, float low, float high, float seconds) = 0;
+    // Walking (M3-G step 17): the object goes through `points` at `speed` units a second, from the next frame.
+    virtual void walk(EntityId e, std::vector<math::vec3> points, float speed) = 0;
+    virtual bool walking(EntityId e) = 0;
+    virtual void stopWalking(EntityId e) = 0;
+    // Tweens (M3-G step 12, D-184). `token`: Lua's function reference, or (C#, C++) 1 when the language keeps a
+    // "when done" function under the id; 0: nothing to call. Ids share the timers' numbering.
+    virtual i64 startTween(u64 script, const TweenSpec& spec, i64 token) = 0;
+    virtual bool stopTween(i64 tween, bool finish) = 0; // finish: jumps to the end and calls "when done"
+    virtual bool tweenRunning(i64 tween) = 0;
+    virtual i32 stopTweens(EntityId target) = 0;
 };
 
 // What the API functions act on. ScriptSystem owns one per VM.
@@ -70,9 +145,65 @@ struct Context {
     bool inputEnabled = true;                    // false while the editor has keyboard focus
     audio::AudioEngine* audio = nullptr;
     Host* host = nullptr;
+    SaveData* save = nullptr; // save.* (M3-G step 8): ScriptSystem's store
+    platform::InputActions* actions = nullptr; // input.action_* (M3-G step 10): ScriptSystem's
     math::vec2 viewSize{16.0f, 9.0f}; // the game camera's visible size in world units
     double startTime = 0.0;           // steady-clock seconds when scripting started
     std::optional<double> simulatedTime; // set: time() returns it (headless playtests: deterministic, D-055)
+
+    // The game's screen (M3-G step 9), as the host shows it: input.mouse_position / mouse_world.
+    math::vec2 screenSize{1920.0f, 1080.0f}; // pixels
+    float screenDensity = 1.0f;              // pixels per point
+    math::vec2 pointer{};                    // the mouse, in pixels from the screen's top left
+    bool cursorVisible = true;               // what scripts asked for; the host applies it
+    bool cursorLocked = false;
+
+    // The camera and the screen (M3-G step 11, D-183). ScriptSystem writes zoom and the shake into the scene's
+    // CameraEffects each frame; the host draws the fade over the game.
+    float cameraZoom = 1.0f;
+    float shakeStrength = 0.0f, shakeSeconds = 0.0f;
+    double shakeStart = 0.0;   // game time
+    math::vec3 fadeColor{};    // sRGB, 0 to 1
+    float fadeFrom = 0.0f, fadeTo = 0.0f, fadeSeconds = 0.0f;
+    double fadeStart = 0.0;    // realTime: fades run while the game is paused
+    double realTime = 0.0;     // unscaled seconds since the scripts started (runFrame)
+
+    // Audio (M3-G step 13, D-185): what scripts set, kept here so it reads back without an audio device (headless).
+    float volumes[4] = {1.0f, 1.0f, 1.0f, 1.0f}; // master, music, effects, voice
+    struct MusicTrack {
+        std::string path;
+        u32 voice = 0;
+        float from = 0.0f, to = 1.0f; // the fade's gain
+        double start = 0.0;           // realTime
+        float seconds = 0.0f;
+    };
+    MusicTrack music;                    // the track that's playing (or fading in); path "" when none
+    std::vector<MusicTrack> musicLeaving; // fading out
+    float musicVolume = 1.0f;             // music.set_volume: the track's own gain, under the Music group's
+
+    // Debug drawing (M3-G step 14, D-186): ScriptSystem's shapes; off in a release player (debugDrawing false).
+    scene::DebugDraw* debug = nullptr;
+    bool debugDrawing = true;
+
+    // Tilemaps scripts changed (M3-G step 16): ScriptSystem rebuilds their collision before the next physics step.
+    std::vector<EntityId> changedTilemaps;
+    // The last path_find's points (M3-G step 17), read with path_point.
+    std::vector<math::vec3> path;
+    // Sprite animation (M3-G step 18): ScriptSystem's animators.
+    scene::AnimatorSystem2D* animators = nullptr;
+    // Display settings and strings (M3-G step 19): what the host reported, changed by requests (each setter counts
+    // one in displayVersion, which the host compares with the last it applied).
+    DisplaySettings display;
+    u32 displayVersion = 0;
+
+    // Game time (M3-G step 3, D-175): ScriptSystem::runFrame advances it once a frame.
+    float timeScale = 1.0f;     // game.set_time_scale: 0 stops the game's clock, 0.3 is slow motion
+    bool paused = false;        // game.pause(): the clock stops; on_update still runs (to resume)
+    float frameScale = 1.0f;    // the scale this frame runs at (0 while paused), fixed when the frame starts
+    float delta = 0.0f;         // this frame's seconds, scaled
+    float unscaledDelta = 0.0f; // this frame's real seconds
+    double gameTime = 0.0;      // the scaled seconds played so far
+    i64 frame = 0;              // frames since the game started (1 in the first on_update)
 
     std::string error; // the last failure, for the binding to raise
     void fail(std::string message) {
@@ -91,10 +222,39 @@ struct RaycastHit {
     float fraction = 0.0f;    // 0 at `from`, 1 at `to`
 };
 
+// One of an object's contacts (entity:contact, M3-G step 15).
+AYANA_STRUCT()
+struct Contact2D {
+    EntityId entity;     // the object touching it
+    math::vec3 point{};  // where, in world space
+    math::vec3 normal{}; // the way this object is pushed (away from the other)
+};
+
 // The reflected component type scripts may use by this name (not Transient, e.g. the Hierarchy), or null.
 const reflect::TypeInfo* scriptableComponent(std::string_view name);
-// A key by its script name ("a", "space", "left", ...), as input.down takes it.
-std::optional<platform::Key> keyFromName(std::string_view name);
+// A field tweens can animate (M3-G step 12): "position", "rotation" (degrees), "scale", each with ".x" / ".y" /
+// ".z", or "Component.field" with a number or vector field, and ".x" ... ".w" (or ".r" ... ".a") of a vector one.
+// Reads it into `number` or `vector` (`isVector` says which); false with `error` if there's no such field.
+bool tweenRead(Context& ctx, EntityId e, std::string_view field, bool& isVector, double& number, math::vec3& vector,
+               std::string& error);
+// Writes it (a vec4 field keeps its w when given a vector; a vec2 its x and y).
+void tweenWrite(Context& ctx, EntityId e, std::string_view field, double number, math::vec3 vector);
+
+// Puts the script volumes (ctx.volumes) into the audio engine: each group at its volume times the master (the
+// engine's own master stays the host's, which mutes scripted runs). Then the music's gains.
+void applyVolumes(Context& ctx);
+// Moves the music's fades on (ctx.realTime) and stops the tracks that faded out. Once a frame.
+void updateMusic(Context& ctx);
+
+// The camera shake's offset now (world units) and the screen fade's alpha now (M3-G step 11).
+math::vec2 cameraShakeOffset(const Context& ctx);
+float screenFadeAlpha(const Context& ctx);
+
+// Keys, mouse buttons and gamepad controls by their script names ("a", "space", "left", ...; platform/InputNames.h).
+using platform::keyFromName;
+using platform::mouseButtonFromName;
+using platform::padAxisFromName;
+using platform::padButtonFromName;
 
 // --- Entity: properties ------------------------------------------------------------------------------------
 
@@ -157,15 +317,164 @@ bool entity_flip_x(Context& ctx, EntityId e);
 AYANA_FUNCTION(Group = Entity, Property = flip_x, Setter)
 void entity_set_flip_x(Context& ctx, EntityId e, bool flip);
 
+/// Whether the object still exists: false once it's destroyed (a scene load, `destroy`). The one property a
+/// destroyed object still answers; the others are an error.
+AYANA_FUNCTION(Group = Entity, Property = exists)
+bool entity_exists(Context& ctx, EntityId e);
+
 /// The parent object, or nothing at the top of the Hierarchy.
 AYANA_FUNCTION(Group = Entity, Property = parent)
 std::optional<EntityId> entity_parent(Context& ctx, EntityId e);
 
+/// Whether the object survives `scene.load` (a player, music, a score keeper). It applies to the object's root
+/// object, with everything under it.
+AYANA_FUNCTION(Group = Entity, Property = keep_on_load)
+bool entity_keep_on_load(Context& ctx, EntityId e);
+AYANA_FUNCTION(Group = Entity, Property = keep_on_load, Setter)
+void entity_set_keep_on_load(Context& ctx, EntityId e, bool keep);
+
 // --- Entity: methods ---------------------------------------------------------------------------------------
 
-/// Pushes the Rigidbody 2D (an instant change of velocity scaled by its mass).
+/// Pushes the Rigidbody 2D (an instant change of velocity scaled by its mass). With a world point `at` off its
+/// center, it also turns it.
 AYANA_FUNCTION(Group = Entity, Method = apply_impulse)
-void entity_apply_impulse(Context& ctx, EntityId e, math::vec3 impulse);
+void entity_apply_impulse(Context& ctx, EntityId e, math::vec3 impulse, std::optional<math::vec3> at = std::nullopt);
+
+/// Pushes the Rigidbody 2D with a force over the next physics step: call it from on_fixed_update to keep pushing.
+/// With a world point `at` off its center, it also turns it.
+AYANA_FUNCTION(Group = Entity, Method = apply_force)
+void entity_apply_force(Context& ctx, EntityId e, math::vec3 force, std::optional<math::vec3> at = std::nullopt);
+
+/// Turns the Rigidbody 2D with a torque over the next physics step (counter-clockwise when positive).
+AYANA_FUNCTION(Group = Entity, Method = apply_torque)
+void entity_apply_torque(Context& ctx, EntityId e, float torque);
+
+/// Turns the Rigidbody 2D at once (an instant change of its turning speed, scaled by its inertia).
+AYANA_FUNCTION(Group = Entity, Method = apply_angular_impulse)
+void entity_apply_angular_impulse(Context& ctx, EntityId e, float impulse);
+
+/// How fast the Rigidbody 2D turns, degrees a second, counter-clockwise.
+AYANA_FUNCTION(Group = Entity, Property = angular_velocity)
+float entity_angular_velocity(Context& ctx, EntityId e);
+AYANA_FUNCTION(Group = Entity, Property = angular_velocity, Setter)
+void entity_set_angular_velocity(Context& ctx, EntityId e, float degrees);
+
+/// The Rigidbody 2D's mass, from its colliders' density and size.
+AYANA_FUNCTION(Group = Entity, Property = mass)
+float entity_mass(Context& ctx, EntityId e);
+
+/// How many things the object's collider touches now.
+AYANA_FUNCTION(Group = Entity, Method = contact_count)
+i32 entity_contact_count(Context& ctx, EntityId e);
+
+/// One of the things the object touches (1 to contact_count): the other object, the point, and the normal pushing
+/// this one away. In on_collision_enter, the other object's contact says where they met.
+AYANA_FUNCTION(Group = Entity, Method = contact)
+std::optional<Contact2D> entity_contact(Context& ctx, EntityId e, i32 index);
+
+/// The object's contact with `other`, if they touch.
+AYANA_FUNCTION(Group = Entity, Method = contact_with)
+std::optional<Contact2D> entity_contact_with(Context& ctx, EntityId e, EntityId other);
+
+/// The tile at cell (x, y) of the object's Tilemap (an index into its tileset, row by row from the top left), or -1
+/// for none. `layer`: a layer's name; the first layer without one.
+AYANA_FUNCTION(Group = Entity, Method = tile)
+i32 entity_tile(Context& ctx, EntityId e, i32 x, i32 y, std::optional<std::string_view> layer = std::nullopt);
+
+/// Sets the tile at cell (x, y) (-1 erases it). A collision layer's colliders follow before the next physics step.
+AYANA_FUNCTION(Group = Entity, Method = set_tile)
+void entity_set_tile(Context& ctx, EntityId e, i32 x, i32 y, i32 tile, std::optional<std::string_view> layer = std::nullopt);
+
+/// Sets every cell of the rectangle between two corner cells (inclusive, any order) to `tile` (-1 erases).
+AYANA_FUNCTION(Group = Entity, Method = fill_tiles)
+void entity_fill_tiles(Context& ctx, EntityId e, i32 x0, i32 y0, i32 x1, i32 y1, i32 tile,
+                       std::optional<std::string_view> layer = std::nullopt);
+
+/// Replaces the region of touching cells (up, down, left, right) that have the same tile as cell (x, y) with
+/// `tile`. Empty space is filled up to one cell past the layer's tiles. How many cells changed.
+AYANA_FUNCTION(Group = Entity, Method = flood_fill)
+i32 entity_flood_fill(Context& ctx, EntityId e, i32 x, i32 y, i32 tile, std::optional<std::string_view> layer = std::nullopt);
+
+/// Erases every tile of a layer.
+AYANA_FUNCTION(Group = Entity, Method = clear_tiles)
+void entity_clear_tiles(Context& ctx, EntityId e, std::optional<std::string_view> layer = std::nullopt);
+
+/// How many cells of a layer have a tile.
+AYANA_FUNCTION(Group = Entity, Method = tile_count)
+i32 entity_tile_count(Context& ctx, EntityId e, std::optional<std::string_view> layer = std::nullopt);
+
+/// The cell of the object's Tilemap a world point is in (x and y; cells are one unit, scaled with the object).
+AYANA_FUNCTION(Group = Entity, Method = cell_at)
+math::vec2 entity_cell_at(Context& ctx, EntityId e, math::vec3 point);
+
+/// The world point at the middle of cell (x, y).
+AYANA_FUNCTION(Group = Entity, Method = cell_center)
+math::vec3 entity_cell_center(Context& ctx, EntityId e, i32 x, i32 y);
+
+/// Finds a way across the object's Tilemap from the cell `from` is in to the cell `to` is in, around tiles on its
+/// collision layers (`diagonal`: corners too, never squeezing between two solid cells). The number of points (cell
+/// middles after the start's, the last in the goal's cell), 0 for none; path_point reads them. Each language's
+/// path.find / Pathfinding.Find / path::find returns them as a list.
+AYANA_FUNCTION(Group = path, Name = find, Internal)
+i32 path_find(Context& ctx, EntityId map, math::vec3 from, math::vec3 to, bool diagonal);
+
+/// Point `index` (1 to the count) of the last path_find.
+AYANA_FUNCTION(Group = path, Name = point, Internal)
+math::vec3 path_point(Context& ctx, i32 index);
+
+/// Walks the object to `to` across `map`'s Tilemap at `speed` units a second, around its solid tiles: a Rigidbody 2D
+/// by its velocity, anything else by its position. False (and it stays) if there's no way. A new walk replaces the
+/// last.
+AYANA_FUNCTION(Group = Entity, Method = walk_to)
+bool entity_walk_to(Context& ctx, EntityId e, EntityId map, math::vec3 to, float speed, bool diagonal = true);
+
+/// Whether the object is still walking (walk_to).
+AYANA_FUNCTION(Group = Entity, Method = walking)
+bool entity_walking(Context& ctx, EntityId e);
+
+/// Stops the object's walk where it is.
+AYANA_FUNCTION(Group = Entity, Method = stop_walking)
+void entity_stop_walking(Context& ctx, EntityId e);
+
+/// Sets a float or int parameter of the object's Animator 2D (an int is rounded).
+AYANA_FUNCTION(Group = Entity, Method = set_anim_float)
+void entity_set_anim_float(Context& ctx, EntityId e, std::string_view param, float value);
+
+/// Sets a bool parameter of the object's Animator 2D.
+AYANA_FUNCTION(Group = Entity, Method = set_anim_bool)
+void entity_set_anim_bool(Context& ctx, EntityId e, std::string_view param, bool value);
+
+/// Sets a trigger parameter of the object's Animator 2D: on until a transition that reads it is taken.
+AYANA_FUNCTION(Group = Entity, Method = trigger_anim)
+void entity_trigger_anim(Context& ctx, EntityId e, std::string_view param);
+
+/// A float or int parameter of the object's Animator 2D.
+AYANA_FUNCTION(Group = Entity, Method = anim_float)
+float entity_anim_float(Context& ctx, EntityId e, std::string_view param);
+
+/// A bool or trigger parameter of the object's Animator 2D.
+AYANA_FUNCTION(Group = Entity, Method = anim_bool)
+bool entity_anim_bool(Context& ctx, EntityId e, std::string_view param);
+
+/// The state the object's Animator 2D is in ("" before it starts).
+AYANA_FUNCTION(Group = Entity, Method = anim_state)
+std::string entity_anim_state(Context& ctx, EntityId e);
+
+/// Puts the object's Animator 2D in a state now, from the start of its clip.
+AYANA_FUNCTION(Group = Entity, Method = play_anim)
+void entity_play_anim(Context& ctx, EntityId e, std::string_view state);
+
+/// Seconds the object's Animator 2D has been in its state.
+AYANA_FUNCTION(Group = Entity, Method = anim_time)
+float entity_anim_time(Context& ctx, EntityId e);
+
+/// A Joint 2D hinge's angle now, degrees from where it started (0 for other joints).
+AYANA_FUNCTION(Group = Entity, Method = joint_angle)
+float entity_joint_angle(Context& ctx, EntityId e);
+
+/// A Joint 2D's length now: the distance between its anchors (0 for a hinge).
+AYANA_FUNCTION(Group = Entity, Method = joint_length)
+float entity_joint_length(Context& ctx, EntityId e);
 
 /// Plays a sprite animation: frames first .. first + count - 1 at `fps` (default: the sprite's). It restarts
 /// only when the frames change, so calling it every frame is fine.
@@ -184,9 +493,19 @@ void entity_play_sound(Context& ctx, EntityId e);
 AYANA_FUNCTION(Group = Entity, Method = stop_sound)
 void entity_stop_sound(Context& ctx, EntityId e);
 
-/// Removes the object (and its children) at the end of the current update.
+/// Whether the object's Audio Source is playing. Its volume and pitch apply as they change.
+AYANA_FUNCTION(Group = Entity, Method = sound_playing)
+bool entity_sound_playing(Context& ctx, EntityId e);
+
+/// Removes the object (and its children) at the end of the current update, or after `delay` seconds of game time
+/// (it slows with the time scale and waits while paused).
 AYANA_FUNCTION(Group = Entity, Method = destroy)
-void entity_destroy(Context& ctx, EntityId e);
+void entity_destroy(Context& ctx, EntityId e, std::optional<float> delay = std::nullopt);
+
+/// Moves the object under `parent` (nothing: to the top of the Hierarchy), keeping where it is in the world. An error
+/// if `parent` is the object itself or one of its children.
+AYANA_FUNCTION(Group = Entity, Method = set_parent)
+void entity_set_parent(Context& ctx, EntityId e, std::optional<EntityId> parent = std::nullopt);
 
 /// Emits particles from the object's Particle Emitter 2D now, whether or not it's emitting (up to its
 /// maximum).
@@ -251,10 +570,101 @@ std::vector<EntityId> scene_find_all(Context& ctx, std::string_view tag);
 AYANA_FUNCTION(Group = scene, Name = spawn)
 std::optional<EntityId> scene_spawn(Context& ctx, EntityId templ, std::optional<math::vec3> at = std::nullopt);
 
+/// A copy of a prefab asset ("Prefabs/Bullet.prefab"), active, at `at` in world space (else where the prefab puts
+/// it), turned to `rotation` degrees (2D), under `parent` (else at the top of the Hierarchy). Its scripts start right
+/// away. An error if the prefab can't be read.
+AYANA_FUNCTION(Group = scene, Name = instantiate)
+std::optional<EntityId> scene_instantiate(Context& ctx, std::string_view path, std::optional<math::vec3> at = std::nullopt,
+                                          std::optional<float> rotation = std::nullopt,
+                                          std::optional<EntityId> parent = std::nullopt);
+
+/// Every active object with this component ("Rigidbody2D", "SpriteRenderer", ...), in Hierarchy order. An error for
+/// a name that isn't a component.
+AYANA_FUNCTION(Group = scene, Name = find_with)
+std::vector<EntityId> scene_find_with(Context& ctx, std::string_view component);
+
+/// Loads another scene (an asset path such as "Scenes/Level2.scene") in place of this one, after the current
+/// update: its objects are destroyed (their scripts' `on_destroy` runs) except the ones marked `keep_on_load`, the
+/// new scene's scripts start, then every script's `on_scene_loaded` runs. An error now if the file can't be read.
+/// `game.state`, the time scale and the kept objects' timers carry on. The last load of a frame wins.
+AYANA_FUNCTION(Group = scene, Name = load)
+void scene_load(Context& ctx, std::string_view path);
+
+/// Adds a scene's objects to this one, after the current update, then calls every script's `on_scene_loaded`. An
+/// error now if the file can't be read. `scene.unload` removes them again; the next `scene.load` removes them too.
+AYANA_FUNCTION(Group = scene, Name = load_additive)
+void scene_load_additive(Context& ctx, std::string_view path);
+
+/// Removes the objects a `scene.load_additive` of this path added, after the current update. False if that scene
+/// isn't loaded. An error for the main scene: replace it with `scene.load`.
+AYANA_FUNCTION(Group = scene, Name = unload)
+bool scene_unload(Context& ctx, std::string_view path);
+
+/// The main scene's asset path: the one the game started with, or the last `scene.load` (once it has happened).
+AYANA_FUNCTION(Group = scene, Name = current)
+std::string scene_current(Context& ctx);
+
+/// True if this scene is the main one or was added with `scene.load_additive` (and not unloaded).
+AYANA_FUNCTION(Group = scene, Name = is_loaded)
+bool scene_is_loaded(Context& ctx, std::string_view path);
+
+// --- save (M3-G step 8, D-172, D-180) ---------------------------------------------------------------------------
+// save.set / save.get take any value, so each language writes them on the Internal save_set / save_kind /
+// save_number / save_vector / save_text: Lua in ScriptSystem.cpp, C# in Ayana.Engine/Save.cs, C++ in Module.h.
+
+/// Sets a saved value for `key`: `kind` is a CallbackValue kind (0 nil removes the key; an entity is an error).
+AYANA_FUNCTION(Group = save, Name = set, Internal)
+void save_set(Context& ctx, std::string_view key, i32 kind, double number, math::vec3 vector, std::string_view text);
+
+/// The kind of the value saved under `key` (0: none).
+AYANA_FUNCTION(Group = save, Name = kind, Internal)
+i32 save_kind(Context& ctx, std::string_view key);
+
+/// The number (or bool: 1 or 0) saved under `key`.
+AYANA_FUNCTION(Group = save, Name = number, Internal)
+double save_number(Context& ctx, std::string_view key);
+
+/// The vector saved under `key`.
+AYANA_FUNCTION(Group = save, Name = vector, Internal)
+math::vec3 save_vector(Context& ctx, std::string_view key);
+
+/// The string saved under `key`.
+AYANA_FUNCTION(Group = save, Name = text, Internal)
+std::string save_text(Context& ctx, std::string_view key);
+
+/// True if a value is saved under `key`.
+AYANA_FUNCTION(Group = save, Name = has)
+bool save_has(Context& ctx, std::string_view key);
+
+/// Removes the value saved under `key`. False if there was none.
+AYANA_FUNCTION(Group = save, Name = remove)
+bool save_remove(Context& ctx, std::string_view key);
+
+/// Writes the saved values to disk now (they're also written when the game stops). An error if that fails.
+AYANA_FUNCTION(Group = save, Name = flush)
+void save_flush(Context& ctx);
+
+/// Writes a whole save file (a slot, options), any text, usually JSON. `name`: letters, digits, '-', '_' and '.'.
+/// Written at once and safely: a crash leaves the old file or the new one, never half of it.
+AYANA_FUNCTION(Group = save, Name = write)
+void save_write(Context& ctx, std::string_view name, std::string_view text);
+
+/// A save file's text, or nothing if there's no such file.
+AYANA_FUNCTION(Group = save, Name = read)
+std::optional<std::string> save_read(Context& ctx, std::string_view name);
+
+/// Deletes a save file. False if there was none.
+AYANA_FUNCTION(Group = save, Name = remove_file)
+bool save_remove_file(Context& ctx, std::string_view name);
+
 // --- input -------------------------------------------------------------------------------------------------
 
-/// Whether a key is held: "a" .. "z", "0" .. "9", "space", "enter", "escape", "tab", "left", "right", "up",
-/// "down", "shift", "ctrl", "alt", "backspace".
+/// Whether a key is held: "a" .. "z", "0" .. "9", "f1" .. "f12", "space", "enter", "escape", "tab", "backspace",
+/// "delete", "insert", "home", "end", "page_up", "page_down", "left", "right", "up", "down", "shift", "ctrl", "alt",
+/// "super" (either side; "left_shift", "right_shift", ... for one), "minus", "equals", "left_bracket",
+/// "right_bracket", "backslash", "semicolon", "apostrophe", "comma", "period", "slash", "grave", "caps_lock",
+/// "num_lock", "scroll_lock", "print_screen", "pause", and the numpad: "kp0" .. "kp9", "kp_period", "kp_divide",
+/// "kp_multiply", "kp_minus", "kp_plus", "kp_enter". An error for any other name.
 AYANA_FUNCTION(Group = input, Name = down)
 bool input_down(Context& ctx, std::string_view key);
 
@@ -262,9 +672,195 @@ bool input_down(Context& ctx, std::string_view key);
 AYANA_FUNCTION(Group = input, Name = pressed)
 bool input_pressed(Context& ctx, std::string_view key);
 
-/// "horizontal" or "vertical": the arrows, WASD and the left stick, in -1 .. 1.
+/// Whether a key went up this frame.
+AYANA_FUNCTION(Group = input, Name = released)
+bool input_released(Context& ctx, std::string_view key);
+
+/// Whether any key, mouse button or gamepad button went down this frame ("press any key").
+AYANA_FUNCTION(Group = input, Name = any_pressed)
+bool input_any_pressed(Context& ctx);
+
+/// Whether a mouse button is held: "left", "right", "middle", "x1", "x2".
+AYANA_FUNCTION(Group = input, Name = mouse_down)
+bool input_mouse_down(Context& ctx, std::string_view button);
+
+/// Whether a mouse button went down this frame.
+AYANA_FUNCTION(Group = input, Name = mouse_pressed)
+bool input_mouse_pressed(Context& ctx, std::string_view button);
+
+/// Whether a mouse button went up this frame.
+AYANA_FUNCTION(Group = input, Name = mouse_released)
+bool input_mouse_released(Context& ctx, std::string_view button);
+
+/// Where the mouse is on the game's screen, in pixels from its top left (as game UI measures).
+AYANA_FUNCTION(Group = input, Name = mouse_position)
+math::vec2 input_mouse_position(Context& ctx);
+
+/// Where the mouse is in the world, through the scene's 2D camera (z 0): for aiming and clicking on objects.
+AYANA_FUNCTION(Group = input, Name = mouse_world)
+math::vec3 input_mouse_world(Context& ctx);
+
+/// How far the mouse moved this frame, in pixels (x right, y down); it keeps counting while the cursor is locked.
+AYANA_FUNCTION(Group = input, Name = mouse_delta)
+math::vec2 input_mouse_delta(Context& ctx);
+
+/// The mouse wheel's turn this frame: y up / away from you, x right (trackpads and tilting wheels).
+AYANA_FUNCTION(Group = input, Name = wheel)
+math::vec2 input_wheel(Context& ctx);
+
+/// How many gamepads are connected (up to 4). Pads are numbered 1 to 4 in the order they connected.
+AYANA_FUNCTION(Group = input, Name = pad_count)
+i32 input_pad_count(Context& ctx);
+
+/// Whether gamepad `pad` (1 to 4) is connected.
+AYANA_FUNCTION(Group = input, Name = pad_connected)
+bool input_pad_connected(Context& ctx, i32 pad);
+
+/// Whether a gamepad button is held, on pad `pad` (1 to 4) or any pad: "a", "b", "x", "y" (the bottom, right, left
+/// and top face buttons, whatever the pad prints on them), "back", "guide", "start", "left_stick", "right_stick",
+/// "left_shoulder", "right_shoulder", "dpad_up", "dpad_down", "dpad_left", "dpad_right".
+AYANA_FUNCTION(Group = input, Name = pad_down)
+bool input_pad_down(Context& ctx, std::string_view button, std::optional<i32> pad = std::nullopt);
+
+/// Whether a gamepad button went down this frame, on pad `pad` or any pad.
+AYANA_FUNCTION(Group = input, Name = pad_pressed)
+bool input_pad_pressed(Context& ctx, std::string_view button, std::optional<i32> pad = std::nullopt);
+
+/// Whether a gamepad button went up this frame, on pad `pad` or any pad.
+AYANA_FUNCTION(Group = input, Name = pad_released)
+bool input_pad_released(Context& ctx, std::string_view button, std::optional<i32> pad = std::nullopt);
+
+/// A gamepad axis as the pad reports it, on pad `pad` or the one pushed farthest: "left_x", "left_y", "right_x",
+/// "right_y" (-1 to 1, y down) and "left_trigger", "right_trigger" (0 to 1).
+AYANA_FUNCTION(Group = input, Name = pad_axis)
+float input_pad_axis(Context& ctx, std::string_view axis, std::optional<i32> pad = std::nullopt);
+
+/// A stick ("left" or "right") as a vector, y up, with a small dead zone (0.2) so a resting stick reads 0.
+AYANA_FUNCTION(Group = input, Name = pad_stick)
+math::vec2 input_pad_stick(Context& ctx, std::string_view stick, std::optional<i32> pad = std::nullopt);
+
+/// Rumbles gamepad `pad` (or every pad): `low` and `high` are the two motors' strengths (0 to 1), for `seconds`
+/// (0 stops it). False if no pad could rumble.
+AYANA_FUNCTION(Group = input, Name = rumble)
+bool input_rumble(Context& ctx, float low, float high, float seconds, std::optional<i32> pad = std::nullopt);
+
+/// Shows or hides the mouse cursor over the game.
+AYANA_FUNCTION(Group = input, Name = set_cursor_visible)
+void input_set_cursor_visible(Context& ctx, bool visible);
+
+/// Whether the game asked for the cursor to show (true unless hidden).
+AYANA_FUNCTION(Group = input, Name = cursor_visible)
+bool input_cursor_visible(Context& ctx);
+
+/// Locks the cursor in the game window, hidden, for mouse look: `mouse_delta` keeps counting. In the editor's Play
+/// mode the cursor stays free (so you can reach Stop).
+AYANA_FUNCTION(Group = input, Name = set_cursor_locked)
+void input_set_cursor_locked(Context& ctx, bool locked);
+
+/// Whether the game asked for the cursor to be locked.
+AYANA_FUNCTION(Group = input, Name = cursor_locked)
+bool input_cursor_locked(Context& ctx);
+
+/// The camera the game shows (the one set_main picked, else the first enabled camera), or nothing.
+AYANA_FUNCTION(Group = camera, Name = main)
+std::optional<EntityId> camera_main(Context& ctx);
+
+/// Makes this object's camera the one the game shows (nil: the first enabled camera again). Lasts until the scene
+/// changes.
+AYANA_FUNCTION(Group = camera, Name = set_main)
+void camera_set_main(Context& ctx, std::optional<EntityId> camera);
+
+/// The world point at a screen point (pixels from the top left), through the game's 2D camera.
+AYANA_FUNCTION(Group = camera, Name = screen_to_world)
+math::vec3 camera_screen_to_world(Context& ctx, math::vec2 pixels);
+
+/// Where a world point is on the screen, in pixels from the top left, through the game's 2D camera.
+AYANA_FUNCTION(Group = camera, Name = world_to_screen)
+math::vec2 camera_world_to_screen(Context& ctx, math::vec3 point);
+
+/// The zoom on top of the camera's own size: 1 is as set in the Inspector, 2 shows half as much.
+AYANA_FUNCTION(Group = camera, Name = zoom)
+float camera_zoom(Context& ctx);
+
+/// Sets the zoom (more than 0); it lasts across scene loads.
+AYANA_FUNCTION(Group = camera, Name = set_zoom)
+void camera_set_zoom(Context& ctx, float zoom);
+
+/// Shakes the camera up to `strength` world units, fading out over `seconds` of game time (0 stops a shake).
+AYANA_FUNCTION(Group = camera, Name = shake)
+void camera_shake(Context& ctx, float strength, float seconds);
+
+/// Whether the camera is shaking.
+AYANA_FUNCTION(Group = camera, Name = shaking)
+bool camera_shaking(Context& ctx);
+
+/// Fades the screen to `alpha` (0 clear, 1 covered) over `seconds`, in `color` (0 to 1; nil keeps the last, black
+/// at first). Runs while the game is paused and carries on across scene loads: fade out, load, fade in.
+AYANA_FUNCTION(Group = screen, Name = fade)
+void screen_fade(Context& ctx, float alpha, float seconds, std::optional<math::vec3> color = std::nullopt);
+
+/// How covered the screen is now, 0 to 1.
+AYANA_FUNCTION(Group = screen, Name = fade_alpha)
+float screen_fade_alpha(Context& ctx);
+
+/// Whether a fade is still under way.
+AYANA_FUNCTION(Group = screen, Name = fading)
+bool screen_fading(Context& ctx);
+
+/// The game's screen size in pixels (the Game view's, in the editor).
+AYANA_FUNCTION(Group = screen, Name = size)
+math::vec2 screen_size(Context& ctx);
+
+/// An axis action's value, -1 to 1 (`action_axis`): "horizontal" and "vertical" are built in (the arrows, WASD,
+/// the left stick and the d-pad); Project Settings > Input defines more.
 AYANA_FUNCTION(Group = input, Name = axis)
 float input_axis(Context& ctx, std::string_view axis);
+
+/// Whether an input action (Project Settings > Input) is held: a button, or an axis or vector pushed past half.
+AYANA_FUNCTION(Group = input, Name = action_down)
+bool input_action_down(Context& ctx, std::string_view action);
+
+/// Whether an input action went down this frame.
+AYANA_FUNCTION(Group = input, Name = action_pressed)
+bool input_action_pressed(Context& ctx, std::string_view action);
+
+/// Whether an input action went up this frame.
+AYANA_FUNCTION(Group = input, Name = action_released)
+bool input_action_released(Context& ctx, std::string_view action);
+
+/// An axis action's value, -1 to 1 (the binding pushed farthest); a button action reads 0 or 1.
+AYANA_FUNCTION(Group = input, Name = action_axis)
+float input_action_axis(Context& ctx, std::string_view action);
+
+/// A vector action's value ("move" is built in), at most 1 long, y up.
+AYANA_FUNCTION(Group = input, Name = action_vector)
+math::vec2 input_action_vector(Context& ctx, std::string_view action);
+
+/// Whether there's an input action by this name.
+AYANA_FUNCTION(Group = input, Name = has_action)
+bool input_has_action(Context& ctx, std::string_view action);
+
+/// How many bindings an input action has now.
+AYANA_FUNCTION(Group = input, Name = binding_count)
+i32 input_binding_count(Context& ctx, std::string_view action);
+
+/// An input action's binding `slot` (1 to binding_count): "space", "pad_a", "a/d", ...; "" past the last.
+AYANA_FUNCTION(Group = input, Name = binding)
+std::string input_binding(Context& ctx, std::string_view action, i32 slot);
+
+/// Sets an input action's binding `slot` (binding_count + 1 adds one; "" removes it). Kept in save data, so it
+/// lasts between runs. An error if the binding doesn't fit the action.
+AYANA_FUNCTION(Group = input, Name = rebind)
+void input_rebind(Context& ctx, std::string_view action, i32 slot, std::string_view binding);
+
+/// Puts an input action's bindings (or every action's) back as the project defines them.
+AYANA_FUNCTION(Group = input, Name = reset_bindings)
+void input_reset_bindings(Context& ctx, std::optional<std::string_view> action = std::nullopt);
+
+/// The binding for the key, mouse button or gamepad button that went down this frame ("k", "mouse_right",
+/// "pad_y"), or "": for a controls menu's "press a key".
+AYANA_FUNCTION(Group = input, Name = last_pressed)
+std::string input_last_pressed(Context& ctx);
 
 // --- physics -----------------------------------------------------------------------------------------------
 
@@ -289,6 +885,19 @@ std::vector<EntityId> physics_overlap_box(Context& ctx, math::vec3 center, math:
                                           std::optional<EntityId> ignore = std::nullopt, i32 layers = -1,
                                           bool triggers = false);
 
+/// Moves a circle from `from` to `to` and returns the first collider it touches, or nothing: a fat raycast, for
+/// "would the player fit there". `ignore`, `layers` and `triggers` work as in raycast.
+AYANA_FUNCTION(Group = physics, Name = cast_circle)
+std::optional<RaycastHit> physics_cast_circle(Context& ctx, math::vec3 from, math::vec3 to, float radius,
+                                              std::optional<EntityId> ignore = std::nullopt, i32 layers = -1,
+                                              bool triggers = false);
+
+/// As cast_circle with a box (`size` wide and high, turned by `angle` degrees).
+AYANA_FUNCTION(Group = physics, Name = cast_box)
+std::optional<RaycastHit> physics_cast_box(Context& ctx, math::vec3 from, math::vec3 to, math::vec2 size, float angle = 0,
+                                           std::optional<EntityId> ignore = std::nullopt, i32 layers = -1,
+                                           bool triggers = false);
+
 /// The gravity of 2D physics in world units per second squared, (0, -20, 0) unless Project Settings says otherwise.
 AYANA_FUNCTION(Group = physics, Name = gravity)
 math::vec3 physics_gravity(Context& ctx);
@@ -311,6 +920,108 @@ math::vec2 game_view_size(Context& ctx);
 /// Restarts the scene after the current update.
 AYANA_FUNCTION(Group = game, Name = restart)
 void game_restart(Context& ctx);
+
+/// Ends the game after the current update: the player exits; in the editor, Play stops.
+AYANA_FUNCTION(Group = game, Name = quit)
+void game_quit(Context& ctx);
+
+/// This frame's seconds of game time: the real seconds times the time scale, 0 while paused. Physics, particles,
+/// sprite animation and the `dt` of `on_update` follow it.
+AYANA_FUNCTION(Group = game, Name = delta)
+float game_delta(Context& ctx);
+
+/// This frame's real seconds, whatever the time scale (for a pause menu's own animation).
+AYANA_FUNCTION(Group = game, Name = unscaled_delta)
+float game_unscaled_delta(Context& ctx);
+
+/// Seconds of game time played so far: it slows with the time scale and stops while paused. `time()` is real time.
+AYANA_FUNCTION(Group = game, Name = time)
+double game_time(Context& ctx);
+
+/// Frames since the game started: 0 in `on_start`, 1 in the first `on_update`.
+AYANA_FUNCTION(Group = game, Name = frame)
+i64 game_frame(Context& ctx);
+
+/// How fast game time runs: 1 normal, 0.5 slow motion, 0 stopped.
+AYANA_FUNCTION(Group = game, Name = time_scale)
+float game_time_scale(Context& ctx);
+
+/// Sets how fast game time runs, from the next frame: 1 normal, 0.5 slow motion, 2 double speed, 0 stopped. An
+/// error if negative. The scale is kept while paused and goes back to 1 when the game restarts.
+AYANA_FUNCTION(Group = game, Name = set_time_scale)
+void game_set_time_scale(Context& ctx, float scale);
+
+/// Pauses the game from the next frame: game time stops (physics, particles, animation, `dt` 0). Scripts' `on_update`
+/// still runs, so a script can resume on a key; game UI and sounds carry on.
+AYANA_FUNCTION(Group = game, Name = pause)
+void game_pause(Context& ctx);
+
+/// Resumes a paused game, at the time scale it had.
+AYANA_FUNCTION(Group = game, Name = resume)
+void game_resume(Context& ctx);
+
+/// True while the game is paused (game.pause()).
+AYANA_FUNCTION(Group = game, Name = paused)
+bool game_paused(Context& ctx);
+
+// --- timer and events (M3-G step 4, D-170, D-176) ------------------------------------------------------------
+// Internal: in the C ABI only. The engine keeps the timers and handlers and calls back the script that owns one
+// (ScriptSystem::Backend::invokeCallback); each language keeps the function under a token of its own and offers
+// its own shape on top: Lua timer.after(s, fn) (ScriptSystem.cpp), C# Timer.After(s, () => ...)
+// (Ayana.Engine/Callbacks.cs), C++ timer::after(s, [] { ... }) (Module.h).
+
+/// Starts a timer for `script`, called after `seconds` of game time, then (`repeat`) every `seconds`. The timer's
+/// id. `token`: Lua's function reference; 0 from C# and C++, which keep the function under the id.
+AYANA_FUNCTION(Group = timer, Name = start, Internal)
+i64 timer_start(Context& ctx, i64 script, double seconds, bool repeat, i64 token);
+
+/// Starts a timer for `script` counted in frames: called at the start of the update `frames` frames from now (1: the
+/// next one), whatever the time scale, paused or not. The timer's id; cancel it with timer_cancel. `token`: as
+/// timer_start's. What waiting a number of frames is built on (M3-G step 5).
+AYANA_FUNCTION(Group = timer, Name = frames, Internal)
+i64 timer_frames(Context& ctx, i64 script, i64 frames, i64 token);
+
+/// Stops a timer. True if it was still waiting.
+AYANA_FUNCTION(Group = timer, Name = cancel, Internal)
+bool timer_cancel(Context& ctx, i64 timer);
+
+/// Starts a tween for `script` (Lua's tween.to, C#'s Tween.To, C++'s tween::to): `field` of `target` goes to the
+/// number or (`isVector`) the vector over `seconds` of game time, with `ease` ("linear", "in", "out", "in_out",
+/// "back", "bounce", "elastic"), after `delay`, `plays` times (0: forever), backwards every other play with `yoyo`.
+/// `token`: as Host::startTween's. The tween's id.
+AYANA_FUNCTION(Group = tween, Name = start, Internal)
+i64 tween_start(Context& ctx, i64 script, EntityId target, std::string_view field, bool isVector, double number,
+                math::vec3 vector, double seconds, std::string_view ease, double delay, i32 plays, bool yoyo, i64 token);
+
+/// Stops a tween where it is. True if it was still running.
+AYANA_FUNCTION(Group = tween, Name = stop)
+bool tween_stop(Context& ctx, i64 tween);
+
+/// Jumps a tween to its end and calls its "when done" now. True if it was still running.
+AYANA_FUNCTION(Group = tween, Name = finish)
+bool tween_finish(Context& ctx, i64 tween);
+
+/// Whether a tween is still running (waiting out its delay counts).
+AYANA_FUNCTION(Group = tween, Name = running)
+bool tween_running(Context& ctx, i64 tween);
+
+/// Stops every tween on an object, where they are. How many there were.
+AYANA_FUNCTION(Group = tween, Name = stop_all)
+i32 tween_stop_all(Context& ctx, EntityId target);
+
+/// Calls back `script` whenever `name` is emitted. The handler's id. `token`: as timer_start's.
+AYANA_FUNCTION(Group = events, Name = on, Internal)
+i64 events_on(Context& ctx, i64 script, std::string_view name, i64 token);
+
+/// Stops a handler. True if it was still on.
+AYANA_FUNCTION(Group = events, Name = off, Internal)
+bool events_off(Context& ctx, i64 handler);
+
+/// Calls every handler of `name` now, in the order they were added, with a value (`kind`: CallbackValue::Kind;
+/// the part it names is used). How many handlers ran.
+AYANA_FUNCTION(Group = events, Name = emit, Internal)
+i32 events_emit(Context& ctx, std::string_view name, i32 kind, double number, math::vec3 vector, EntityId entity,
+                std::string_view text);
 
 // --- ui (polish 3.21, docs/UI.md) --------------------------------------------------------------------------
 // Game UI elements by name. C# has the same as the UI class (managed/Ayana.Engine/UI.cs).
@@ -365,9 +1076,140 @@ bool ui_stop(Context& ctx, std::string_view name);
 AYANA_FUNCTION(Group = audio, Name = play)
 void audio_play(Context& ctx, std::string_view path, float volume = 1.0f, float pitch = 1.0f);
 
-/// Stops every sound.
+/// Stops every sound (the music too).
 AYANA_FUNCTION(Group = audio, Name = stop_all)
 void audio_stop_all(Context& ctx);
+
+/// Plays a sound asset once in a volume group ("effects", "music" or "voice").
+AYANA_FUNCTION(Group = audio, Name = play_in)
+void audio_play_in(Context& ctx, std::string_view group, std::string_view path, float volume = 1.0f, float pitch = 1.0f);
+
+/// Sets a volume group's volume, 0 to 1: "master" (everything), "music", "effects" or "voice". For a settings menu;
+/// keep it in save data to remember it.
+AYANA_FUNCTION(Group = audio, Name = set_volume)
+void audio_set_volume(Context& ctx, std::string_view group, float volume);
+
+/// A volume group's volume ("master", "music", "effects" or "voice").
+AYANA_FUNCTION(Group = audio, Name = volume)
+float audio_volume(Context& ctx, std::string_view group);
+
+/// Draws a line for debugging, `seconds` long (0: this frame), in `color` (0 to 1; white without). Debug drawing
+/// shows in the editor's Game and Scene views and in development players; a release player leaves it out.
+AYANA_FUNCTION(Group = draw, Name = line)
+void draw_line(Context& ctx, math::vec3 from, math::vec3 to, std::optional<math::vec3> color = std::nullopt,
+               float seconds = 0.0f);
+
+/// Draws a box's outline for debugging (`size`: width and height; `angle` in degrees), like draw.line.
+AYANA_FUNCTION(Group = draw, Name = box)
+void draw_box(Context& ctx, math::vec3 center, math::vec2 size, std::optional<math::vec3> color = std::nullopt,
+              float seconds = 0.0f, float angle = 0.0f);
+
+/// Draws a circle's outline for debugging, like draw.line.
+AYANA_FUNCTION(Group = draw, Name = circle)
+void draw_circle(Context& ctx, math::vec3 center, float radius, std::optional<math::vec3> color = std::nullopt,
+                 float seconds = 0.0f);
+
+/// Draws text at a world point for debugging, like draw.line.
+AYANA_FUNCTION(Group = draw, Name = text)
+void draw_text(Context& ctx, math::vec3 at, std::string_view text, std::optional<math::vec3> color = std::nullopt,
+               float seconds = 0.0f);
+
+/// Removes every debug shape now.
+AYANA_FUNCTION(Group = draw, Name = clear)
+void draw_clear(Context& ctx);
+
+/// Whether debug drawing shows here (not in a release player).
+AYANA_FUNCTION(Group = draw, Name = enabled)
+bool draw_enabled(Context& ctx);
+
+/// How many debug shapes are showing.
+AYANA_FUNCTION(Group = draw, Name = count)
+i32 draw_count(Context& ctx);
+
+/// Fullscreen (borderless, at the screen's resolution) or a window. Kept until changed; a settings menu saves it
+/// itself. The editor's Play mode leaves its window as it is.
+AYANA_FUNCTION(Group = display, Name = set_fullscreen)
+void display_set_fullscreen(Context& ctx, bool on);
+
+/// Whether the game is fullscreen.
+AYANA_FUNCTION(Group = display, Name = fullscreen)
+bool display_fullscreen(Context& ctx);
+
+/// The window's size in points, when not fullscreen.
+AYANA_FUNCTION(Group = display, Name = set_resolution)
+void display_set_resolution(Context& ctx, i32 width, i32 height);
+
+/// The window's size in points (the screen's when fullscreen).
+AYANA_FUNCTION(Group = display, Name = resolution)
+math::vec2 display_resolution(Context& ctx);
+
+/// Waits for the screen between frames (no tearing; the screen's frame rate) or not.
+AYANA_FUNCTION(Group = display, Name = set_vsync)
+void display_set_vsync(Context& ctx, bool on);
+
+/// Whether vsync is on.
+AYANA_FUNCTION(Group = display, Name = vsync)
+bool display_vsync(Context& ctx);
+
+/// The most frames a second the game draws (0: as many as it can, or the screen's with vsync).
+AYANA_FUNCTION(Group = display, Name = set_frame_rate_cap)
+void display_set_frame_rate_cap(Context& ctx, float fps);
+
+/// The frame-rate cap (0: none).
+AYANA_FUNCTION(Group = display, Name = frame_rate_cap)
+float display_frame_rate_cap(Context& ctx);
+
+/// The string for `key` in the current language (Localization/<language>.strings), else in the default language,
+/// else the key itself.
+AYANA_FUNCTION(Group = text, Name = get)
+std::string text_get(Context& ctx, std::string_view key);
+
+/// Whether `key` has a string in the current or the default language.
+AYANA_FUNCTION(Group = text, Name = has)
+bool text_has(Context& ctx, std::string_view key);
+
+/// Switches the language ("pt"): every text.get and UI Text with a Key follows. An error if there are no strings for
+/// it. The editor's Stop puts back the language Play started with.
+AYANA_FUNCTION(Group = text, Name = set_language)
+void text_set_language(Context& ctx, std::string_view code);
+
+/// The current language's code.
+AYANA_FUNCTION(Group = text, Name = language)
+std::string text_language(Context& ctx);
+
+/// How many languages the game has strings for.
+AYANA_FUNCTION(Group = text, Name = language_count)
+i32 text_language_count(Context& ctx);
+
+/// Language `index` (1 to language_count), in alphabetical order of their codes: for a settings menu's list.
+AYANA_FUNCTION(Group = text, Name = language_at)
+std::string text_language_at(Context& ctx, i32 index);
+
+/// Plays a music track, looping, in the Music group. It carries on across scene loads; playing the track that's
+/// already playing changes nothing, so every level can ask for its music. Another track crossfades over
+/// `fade` seconds (real time: it carries on while the game is paused).
+AYANA_FUNCTION(Group = music, Name = play)
+void music_play(Context& ctx, std::string_view path, float fade = 0.0f);
+
+/// Stops the music, fading out over `fade` seconds.
+AYANA_FUNCTION(Group = music, Name = stop)
+void music_stop(Context& ctx, float fade = 0.0f);
+
+/// The track that's playing ("" when none, or when it's fading out).
+AYANA_FUNCTION(Group = music, Name = current)
+std::string music_current(Context& ctx);
+
+/// Whether a track is playing (fading in counts; fading out doesn't).
+AYANA_FUNCTION(Group = music, Name = playing)
+bool music_playing(Context& ctx);
+
+/// Sets the music's own volume (0 to 1), under the Music group's.
+AYANA_FUNCTION(Group = music, Name = set_volume)
+void music_set_volume(Context& ctx, float volume);
+
+/// The music's own volume.
+AYANA_FUNCTION(Group = music, Name = volume)
+float music_volume(Context& ctx);
 
 // --- global ------------------------------------------------------------------------------------------------
 

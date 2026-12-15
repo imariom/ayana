@@ -27,6 +27,12 @@ std::string joinArgs(lua_State* L, int first);
 // Hand-written bindings of CustomLua functions.
 int custom_entity_add(lua_State* L); // e:add("Light") returns the component
 
+// --- Implemented in LuaSave.cpp (M3-G step 8) ---
+int jsonEncode(lua_State* L);
+int jsonDecode(lua_State* L);
+int saveSet(lua_State* L);
+int saveGet(lua_State* L);
+
 // --- Generated (LuaApi.g.cpp) ---
 // e.<key>: pushes an API property's value or method and returns true; false if `key` isn't one.
 bool entityIndex(lua_State* L, scene::EntityId self, const char* key);

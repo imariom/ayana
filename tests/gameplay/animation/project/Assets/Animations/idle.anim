@@ -1,0 +1,6 @@
+# Ayana animation clip (D-190)
+grid = 4 2
+frames = 0-1
+fps = 4
+loop = true
+event = 1 blink

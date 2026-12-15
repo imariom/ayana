@@ -11,6 +11,9 @@
 #include "../panels/HierarchyPanel.h"
 #include "../panels/InspectorPanel.h"
 #include "../panels/SceneViewPanel.h"
+#include "../panels/AnimatorPanel.h"
+#include <ayana/scene/Localization.h>
+#include <ayana/scripting/Api.h>
 #include "../panels/TilePalettePanel.h"
 #include "DockChrome.h"
 #include "DockConstraints.h"
@@ -21,6 +24,7 @@
 #include "Widgets.h"
 
 #include <ayana/scene/Ui.h>
+#include <ayana/scripting/SaveData.h>
 #include <ayana/embedded/Inter-OFL.h>
 #include <ayana/embedded/Inter-Regular.h>
 #include <ayana/core/Backends.h>
@@ -94,6 +98,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-scene-io") o.debugSceneIo = true;
         else if (a == "--debug-prefab") o.debugPrefab = true;
         else if (a == "--debug-palette") o.debugPalette = true;
+        else if (a == "--debug-animator") o.debugAnimator = true;
         else if (a == "--debug-console") o.debugConsole = true;
         else if (a == "--debug-reload") o.debugReload = true;
         else if (a == "--debug-file-undo") o.debugFileUndo = true;
@@ -385,6 +390,8 @@ bool EditorApp::init() {
     m_panels.push_back(std::make_unique<FileSystemPanel>());
     m_panels.push_back(std::make_unique<AssetsPanel>());
     m_panels.push_back(std::make_unique<TilePalettePanel>());
+    m_panels.push_back(std::make_unique<AnimatorPanel>()); // M3-G step 18
+    m_panels.back()->open = false;                          // closed until Window > Animator (D-190)
     m_panels.push_back(std::make_unique<ConsolePanel>());
     m_consolePanel = static_cast<ConsolePanel*>(m_panels.back().get());
     m_panels.push_back(std::make_unique<HistoryPanel>());
@@ -630,6 +637,18 @@ void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& change
                                                                            : "removed";
         log::info("Asset {}: {}", what, c.path);
     }
+    // Strings (D-191): a language's file changed, so every table is read again (the current language kept).
+    if (m_project && std::any_of(changes.begin(), changes.end(), [](const auto& c) { return c.type == assets::AssetType::Strings; })) {
+        const std::string current = scene::strings().language();
+        scene::loadStrings(m_assets, m_project->language);
+        scene::strings().setLanguage(current);
+    }
+    // Sprite animation files (D-190): Play reads the new version.
+    for (const assets::AssetChange& c : changes)
+        if (c.type == assets::AssetType::Animation || c.type == assets::AssetType::Animator) {
+            m_scripts.invalidateAnimation(c.path);
+            if (c.kind == assets::AssetChange::Kind::Moved) m_scripts.invalidateAnimation(c.from);
+        }
     // A prefab changed (saved from Open Prefab, applied, or edited outside): its instances follow,
     // except where they override it (D-037). The library still has the previous version cached.
     for (const assets::AssetChange& c : changes) {
@@ -873,6 +892,8 @@ void EditorApp::frame(f32 dt) {
             ui.pointerInside = m_ctx.gameHovered;
             ui.pointer = {(m_input.mouseX() - m_ctx.gameViewPos.x) * m_ctx.framebufferScale,
                           (m_input.mouseY() - m_ctx.gameViewPos.y) * m_ctx.framebufferScale};
+            m_scripts.setScreen({static_cast<float>(m_ctx.gameWidth), static_cast<float>(m_ctx.gameHeight)},
+                                m_ctx.framebufferScale, ui.pointer); // input.mouse_* (M3-G step 9)
             ui.down = m_input.mouseDown(platform::MouseButton::Left);
             ui.pressed = m_input.mousePressed(platform::MouseButton::Left);
             ui.released = m_uiMouseWasDown && !ui.down;
@@ -899,10 +920,29 @@ void EditorApp::frame(f32 dt) {
         }
         if (m_scripts.initialized()) {
             m_scripts.runFrame(step, m_physics);
+            if (m_scripts.displayVersion() != m_displaySeen) { // display.set_* (D-191): the player applies them
+                if (m_displaySeen == 0)
+                    log::info("display settings (fullscreen, resolution, vsync, frame-rate cap) apply in the player; "
+                              "the editor keeps its window");
+                m_displaySeen = m_scripts.displayVersion();
+            }
+            // The cursor (D-181): hidden over the Game view only; the editor never locks it, so it stays free.
+            const auto cursor = m_scripts.cursor();
+            m_ctx.gameHidesCursor = !cursor.visible;
+            if (cursor.locked && !m_cursorLockNoted) {
+                m_cursorLockNoted = true;
+                log::info("input.set_cursor_locked: the cursor stays free in the editor; it locks in the player");
+            }
         } else { // Run > Simulate Physics: no scripts
             m_physics.syncActive(m_scene);
             m_physics.step(m_scene, step);
         }
+    }
+    if (m_quitRequested) { // game.quit(): Play stops, as if Stop were pressed
+        m_quitRequested = false;
+        m_restartRequested = false;
+        log::info("game.quit(): Play stopped");
+        stop();
     }
     if (m_restartRequested) { // game.restart(): back to the scene as it was when Play started
         m_restartRequested = false;
@@ -916,7 +956,8 @@ void EditorApp::frame(f32 dt) {
     m_audio.setPaused(m_ctx.playing && m_ctx.paused);
     m_audio.update();
     if (!m_ctx.waitingForDebugger && (!m_ctx.playing || !m_ctx.paused))
-        m_scene.update(dt, m_ctx.playing, // edit mode: sprite previews only
+        // In Play, game time (D-175): scaled, 0 while the game is paused (game.pause()).
+        m_scene.update(m_ctx.playing ? dt * m_scripts.gameTimeScale() : dt, m_ctx.playing, // edit mode: previews only
                        m_ctx.playing || !m_ctx.particlesPaused);
 
     // UI
@@ -925,6 +966,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugPaint) debugPaint(m_timer.frameIndex());
     if (m_options.debugPrefab) debugPrefab(m_timer.frameIndex());
     if (m_options.debugPalette) debugPalette(m_timer.frameIndex());
+    if (m_options.debugAnimator) debugAnimator(m_timer.frameIndex());
     if (m_options.debugConsole) debugConsole(m_timer.frameIndex());
     if (m_options.debugReload) debugReload(m_timer.frameIndex());
     if (m_options.debugFileUndo) debugFileUndo(m_timer.frameIndex());
@@ -1093,6 +1135,10 @@ void EditorApp::renderFrame() {
         // UI in the world (3.27) shows in the Scene view too.
         scene::drawWorldUi(m_scene, m_world, m_assets.isOpen() ? &m_textures : nullptr, m_assets.isOpen() ? &m_fonts : nullptr);
         m_world.time = static_cast<f32>(m_timer.totalSeconds());
+        if (m_ctx.is2D() && m_ctx.playing && m_scripts.initialized()) // draw.* shows in the Scene view too (D-186)
+            m_scripts.drawDebug(m_world, m_camera2D, {static_cast<float>(m_ctx.viewportWidth), static_cast<float>(m_ctx.viewportHeight)},
+                                m_ctx.framebufferScale, m_assets.isOpen() ? &m_textures : nullptr,
+                                m_assets.isOpen() ? &m_fonts : nullptr);
         if (m_ctx.is2D()) {
             m_world.clearColor = {0.030f, 0.040f, 0.075f};
             m_renderer.render2D(*cmd, m_world, m_camera2D, m_ctx.viewportTexture, m_ctx.viewportWidth,
@@ -1141,6 +1187,13 @@ void EditorApp::renderFrame() {
         // Game UI (D-102), at the Game view's size in pixels.
         scene::updateUi(m_scene, {static_cast<float>(m_ctx.gameWidth), static_cast<float>(m_ctx.gameHeight)},
                         &m_gameWorld, m_assets.isOpen() ? &m_textures : nullptr, m_assets.isOpen() ? &m_fonts : nullptr);
+        if (m_ctx.playing && m_scripts.initialized()) // screen.fade (D-183), over the game and its UI
+            m_scripts.drawScreenFade(m_gameWorld, {static_cast<float>(m_ctx.gameWidth), static_cast<float>(m_ctx.gameHeight)},
+                                     m_assets.isOpen() ? &m_textures : nullptr);
+        if (m_ctx.playing && m_scripts.initialized() && game2D) // draw.* (D-186)
+            m_scripts.drawDebug(m_gameWorld, cam2, {static_cast<float>(m_ctx.gameWidth), static_cast<float>(m_ctx.gameHeight)},
+                                m_ctx.framebufferScale, m_assets.isOpen() ? &m_textures : nullptr,
+                                m_assets.isOpen() ? &m_fonts : nullptr);
         render::Camera cam3;
         if (game2D) {
             m_gameWorld.clearColor = {0.030f, 0.040f, 0.075f};
@@ -1221,8 +1274,34 @@ void EditorApp::play(bool runScripts) {
         m_focusFrames = 2;
     }
     if (runScripts) {
+        m_scripts.setDebugDrawing(true); // the editor is development: draw.* always shows
         m_scripts.init(m_scene, &m_physics, &m_input, scriptLoader(), m_audio.initialized() ? &m_audio : nullptr);
         m_scripts.setRestartHandler([this] { m_restartRequested = true; });
+        m_scripts.setQuitHandler([this] { m_quitRequested = true; });
+        // save.* (D-180): Play mode saves into the project's Library, never where the shipped game saves.
+        if (m_project) m_scripts.setSaveFolder(scripting::SaveData::projectFolder(m_project->root));
+        m_scripts.setInputActions(m_project ? &*m_project : nullptr); // after the save folder: the rebinds (D-182)
+        // Display settings (D-191): the Game view's; requests are noted, not applied (the editor keeps its window).
+        scripting::api::DisplaySettings display;
+        display.width = static_cast<i32>(m_ctx.gameViewSize.x);
+        display.height = static_cast<i32>(m_ctx.gameViewSize.y);
+        m_scripts.setDisplay(display);
+        m_displaySeen = m_scripts.displayVersion();
+        m_scripts.setRumbleHandler([this](u32 id, float low, float high, float seconds) { // input.rumble
+            return m_platform->rumbleGamepad(id, low, high, static_cast<u32>(seconds * 1000.0f));
+        });
+        m_ctx.gameHidesCursor = false;
+        m_cursorLockNoted = false;
+        // scene.load (M3-G step 6, D-178): only the Play copy changes; Stop brings back the scene being edited.
+        m_scripts.setSceneLoader(
+            [this](const std::string& path, std::string& error) -> std::optional<scene::Scene> {
+                if (!m_assets.isOpen()) {
+                    error = "no project is open";
+                    return std::nullopt;
+                }
+                return scene::loadSceneFile(m_assets.absolutePath(path), &error, &m_assets, nullptr, &m_prefabs);
+            },
+            sceneAssetPath());
 #if AYANA_HAS_DOTNET
         if (m_csharp && m_csharp->loaded()) {
             std::string error;
@@ -1245,6 +1324,15 @@ void EditorApp::play(bool runScripts) {
     m_ctx.playing = true;
     m_ctx.paused = false;
     log::info("Play");
+}
+
+void EditorApp::clearSaveData() {
+    if (!m_project || m_ctx.playing) return;
+    std::string error;
+    const int files = scripting::SaveData::clear(scripting::SaveData::projectFolder(m_project->root), error);
+    if (files < 0) log::error("Clear Save Data: {}", error);
+    else if (files == 0) log::info("Clear Save Data: there was no save data");
+    else log::info("Clear Save Data: deleted {} file{}", files, files == 1 ? "" : "s");
 }
 
 // Run > Play From Camera: Play with the game's main camera moved to where the Scene view looks from
@@ -1755,17 +1843,23 @@ void EditorApp::debugPlay(u64 frame) {
     };
     static float crateStart = 0.0f, pausedY = 0.0f;
     static math::vec3 start{};
+    static double startSeconds = 0.0;
     if (frame == 5) {
         crateStart = crateY();
         play();
         check(m_ctx.playing, "play: Play starts the game");
     } else if (frame == 10) {
         start = playerPos();
+        startSeconds = m_playSeconds;
         key(platform::Key::D, true);
     } else if (frame == 40) {
         key(platform::Key::D, false);
-        check(playerPos().x > start.x + 1.0f,
-              std::format("play: holding D runs the Player right (x {:.2f} -> {:.2f})", start.x, playerPos().x));
+        // By the time held, not the frames: a hidden window can run hundreds of frames a second (the Sandbox player
+        // runs at 6 units a second; at least half of that, allowing for the start and friction).
+        const double held = m_playSeconds - startSeconds;
+        const float moved = playerPos().x - start.x;
+        check(moved > 0.05f && moved >= 3.0 * held,
+              std::format("play: holding D runs the Player right (x {:.2f} -> {:.2f} in {:.3f} s)", start.x, playerPos().x, held));
         key(platform::Key::Space, true);
     } else if (frame == 41) {
         key(platform::Key::Space, false);

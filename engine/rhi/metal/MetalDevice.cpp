@@ -188,6 +188,11 @@ public:
     ~MetalSwapchain() override;
 
     void resize(u32 width, u32 height) override;
+    void setVsync(bool on) override {
+        m_vsync = on;
+        m_layer->setDisplaySyncEnabled(on);
+    }
+    bool vsync() const override { return m_vsync; }
     TextureHandle acquireNextImage() override;
     Format format() const override { return m_format; }
     u32 width() const override { return m_width; }
@@ -206,6 +211,7 @@ private:
     TextureHandle m_image;
     Format m_format;
     u32 m_width, m_height;
+    bool m_vsync = true;
 };
 
 // --- Command list --------------------------------------------------------------------
@@ -695,7 +701,8 @@ private:
 // --- Swapchain implementation ---------------------------------------------------------------
 
 MetalSwapchain::MetalSwapchain(MetalDevice& device, CA::MetalLayer* layer, const SwapchainDesc& desc)
-    : m_device(device), m_layer(layer), m_format(desc.format), m_width(desc.width), m_height(desc.height) {
+    : m_device(device), m_layer(layer), m_format(desc.format), m_width(desc.width), m_height(desc.height),
+      m_vsync(desc.vsync) {
     m_layer->setDevice(device.mtlDevice());
     m_layer->setPixelFormat(toMtl(desc.format));
     m_layer->setFramebufferOnly(false); // allow readback (screenshots)

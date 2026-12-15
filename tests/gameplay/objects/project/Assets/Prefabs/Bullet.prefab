@@ -1,0 +1,41 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# A parity template (tests/gameplay/run_parity.py): {{script Name}} becomes the language's script entry.
+ayana-scene 2
+name "Bullet"
+
+entity 00000000000000000000000000000c11 {
+  EntityInfo {
+    name "Bullet"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  SpriteRenderer {
+    enabled true
+  }
+  Scripts {
+    entries [
+{{script Bullet}}
+    ]
+  }
+}
+
+entity 00000000000000000000000000000c12 {
+  parent 00000000000000000000000000000c11
+  EntityInfo {
+    name "Trail"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 -1 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+}

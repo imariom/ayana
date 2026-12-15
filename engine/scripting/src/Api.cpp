@@ -2,17 +2,24 @@
 // call these functions.
 
 #include "ayana/scripting/Api.h"
+#include "ayana/scripting/SaveData.h"
 
 #include "ayana/audio/AudioEngine.h"
 #include "ayana/core/Log.h"
 #include "ayana/platform/InputState.h"
 #include "ayana/reflect/Registry.h"
 #include "ayana/scene/PhysicsSystem2D.h"
+#include "ayana/platform/InputActions.h"
+#include "ayana/platform/InputNames.h"
+#include "ayana/render/Camera2D.h"
+#include "ayana/scene/Localization.h"
+#include "ayana/scene/Pathfinding.h"
 #include "ayana/scene/Ui.h"
 
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cstdlib>
 #include <cmath>
 #include <format>
 #include <initializer_list>
@@ -65,13 +72,56 @@ std::optional<EntityId> some(EntityId e) { return e == kNoEntity ? std::nullopt 
 
 bool inputActive(const Context& ctx) { return ctx.input && ctx.inputEnabled; }
 
-bool keyDownAny(const platform::InputState& in, platform::Key k) {
-    if (in.keyDown(k)) return true;
-    // Modifier names cover both sides.
-    if (k == platform::Key::LeftShift) return in.keyDown(platform::Key::RightShift);
-    if (k == platform::Key::LeftCtrl) return in.keyDown(platform::Key::RightCtrl);
-    if (k == platform::Key::LeftAlt) return in.keyDown(platform::Key::RightAlt);
-    return false;
+// "shift", "ctrl", "alt" and "super" name the left key and cover both sides; "left_shift" ... name one.
+std::optional<platform::Key> otherSide(std::string_view name) {
+    using platform::Key;
+    if (name == "shift") return Key::RightShift;
+    if (name == "ctrl") return Key::RightCtrl;
+    if (name == "alt") return Key::RightAlt;
+    if (name == "super") return Key::RightSuper;
+    return std::nullopt;
+}
+
+std::string lower(std::string_view s) {
+    std::string out(s);
+    std::transform(out.begin(), out.end(), out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return out;
+}
+
+// A key test (down, pressed, released) by name, both sides for the modifier names. An error for an unknown name.
+template <typename Test>
+bool keyTest(Context& ctx, const char* what, std::string_view key, Test test) {
+    const auto k = keyFromName(key);
+    if (!k) {
+        ctx.fail(std::format("input.{}: unknown key '{}'", what, key));
+        return false;
+    }
+    if (!inputActive(ctx)) return false;
+    if (test(*ctx.input, *k)) return true;
+    const auto other = otherSide(lower(key));
+    return other && test(*ctx.input, *other);
+}
+
+std::optional<platform::MouseButton> mouseButton(Context& ctx, const char* what, std::string_view name) {
+    if (const auto b = mouseButtonFromName(name)) return b;
+    ctx.fail(std::format("input.{}: unknown mouse button '{}' (left, right, middle, x1, x2)", what, name));
+    return std::nullopt;
+}
+
+std::optional<platform::GamepadButton> padButton(Context& ctx, const char* what, std::string_view name) {
+    if (const auto b = padButtonFromName(name)) return b;
+    ctx.fail(std::format("input.{}: unknown gamepad button '{}'", what, name));
+    return std::nullopt;
+}
+
+// The pad's slot (0 to 3), -1 for any; nullopt (an error) for a number out of 1 to 4.
+std::optional<int> padSlot(Context& ctx, const char* what, std::optional<i32> pad) {
+    if (!pad) return -1;
+    if (*pad < 1 || *pad > platform::InputState::kMaxPads) {
+        ctx.fail(std::format("input.{}: pads are numbered 1 to {}, not {}", what, platform::InputState::kMaxPads, *pad));
+        return std::nullopt;
+    }
+    return *pad - 1;
 }
 
 } // namespace
@@ -80,23 +130,6 @@ bool keyDownAny(const platform::InputState& in, platform::Key k) {
 const reflect::TypeInfo* scriptableComponent(std::string_view name) {
     const reflect::TypeInfo* t = reflect::registry().find(name);
     return t && t->isComponent() && !t->attributes.flag("Transient") && !t->attributes.flag("NoScript") ? t : nullptr;
-}
-
-std::optional<platform::Key> keyFromName(std::string_view keyName) {
-    using platform::Key;
-    std::string name(keyName);
-    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    if (name.size() == 1 && name[0] >= 'a' && name[0] <= 'z')
-        return static_cast<Key>(static_cast<int>(Key::A) + (name[0] - 'a'));
-    if (name.size() == 1 && name[0] >= '0' && name[0] <= '9')
-        return static_cast<Key>(static_cast<int>(Key::Num0) + (name[0] - '0'));
-    static const std::pair<const char*, Key> named[] = {
-        {"space", Key::Space}, {"enter", Key::Enter},       {"escape", Key::Escape},  {"tab", Key::Tab},
-        {"left", Key::Left},   {"right", Key::Right},       {"up", Key::Up},          {"down", Key::Down},
-        {"shift", Key::LeftShift}, {"ctrl", Key::LeftCtrl}, {"alt", Key::LeftAlt},    {"backspace", Key::Backspace}};
-    for (const auto& [n, k] : named)
-        if (name == n) return k;
-    return std::nullopt;
 }
 
 // --- Entity: properties ------------------------------------------------------------------------------------
@@ -192,14 +225,303 @@ std::optional<EntityId> entity_parent(Context& ctx, EntityId e) {
     return alive(ctx, e) ? some(ctx.scene->parent(e)) : std::nullopt;
 }
 
+bool entity_exists(Context& ctx, EntityId e) { return ctx.scene && ctx.scene->exists(e); }
+
+bool entity_keep_on_load(Context& ctx, EntityId e) { return alive(ctx, e) && ctx.host && ctx.host->keepsOnLoad(e); }
+void entity_set_keep_on_load(Context& ctx, EntityId e, bool keep) {
+    if (alive(ctx, e) && ctx.host) ctx.host->setKeepOnLoad(e, keep);
+}
+
 // --- Entity: methods ---------------------------------------------------------------------------------------
 
-void entity_apply_impulse(Context& ctx, EntityId e, math::vec3 impulse) {
-    if (!finite(ctx, "apply_impulse", impulse)) return;
+void entity_apply_impulse(Context& ctx, EntityId e, math::vec3 impulse, std::optional<math::vec3> at) {
+    if (!finite(ctx, "apply_impulse", impulse) || (at && !finite(ctx, "apply_impulse", *at))) return;
     if (!alive(ctx, e)) return;
     const physics::BodyId* body = bodyOf(ctx, e);
     if (!body) return ctx.fail(std::format("apply_impulse: '{}' has no Rigidbody 2D", ctx.scene->name(e)));
-    ctx.physics->world()->applyImpulse(*body, {impulse.x, impulse.y});
+    if (at) ctx.physics->world()->applyImpulseAt(*body, {impulse.x, impulse.y}, {at->x, at->y});
+    else ctx.physics->world()->applyImpulse(*body, {impulse.x, impulse.y});
+}
+
+namespace {
+// The object's dynamic body for a physics call, or null with an error naming `what`.
+const physics::BodyId* bodyFor(Context& ctx, EntityId e, const char* what) {
+    if (!alive(ctx, e)) return nullptr;
+    const physics::BodyId* body = bodyOf(ctx, e);
+    if (!body) ctx.fail(std::format("{}: '{}' has no Rigidbody 2D (or Play mode is off)", what, ctx.scene->name(e)));
+    return body;
+}
+} // namespace
+
+void entity_apply_force(Context& ctx, EntityId e, math::vec3 force, std::optional<math::vec3> at) {
+    if (!finite(ctx, "apply_force", force) || (at && !finite(ctx, "apply_force", *at))) return;
+    if (const physics::BodyId* body = bodyFor(ctx, e, "apply_force"))
+        ctx.physics->world()->applyForce(*body, {force.x, force.y},
+                                         at ? std::optional<math::vec2>(math::vec2{at->x, at->y}) : std::nullopt);
+}
+
+void entity_apply_torque(Context& ctx, EntityId e, float torque) {
+    if (!finite(ctx, "apply_torque", {torque})) return;
+    if (const physics::BodyId* body = bodyFor(ctx, e, "apply_torque")) ctx.physics->world()->applyTorque(*body, torque);
+}
+
+void entity_apply_angular_impulse(Context& ctx, EntityId e, float impulse) {
+    if (!finite(ctx, "apply_angular_impulse", {impulse})) return;
+    if (const physics::BodyId* body = bodyFor(ctx, e, "apply_angular_impulse"))
+        ctx.physics->world()->applyAngularImpulse(*body, impulse);
+}
+
+float entity_angular_velocity(Context& ctx, EntityId e) {
+    if (!alive(ctx, e)) return 0.0f;
+    const physics::BodyId* body = bodyOf(ctx, e);
+    return body ? math::degrees(ctx.physics->world()->angularVelocity(*body)) : 0.0f;
+}
+
+void entity_set_angular_velocity(Context& ctx, EntityId e, float degrees) {
+    if (!finite(ctx, "angular_velocity", {degrees})) return;
+    if (const physics::BodyId* body = bodyFor(ctx, e, "angular_velocity"))
+        ctx.physics->world()->setAngularVelocity(*body, math::radians(degrees));
+}
+
+float entity_mass(Context& ctx, EntityId e) {
+    if (!alive(ctx, e)) return 0.0f;
+    const physics::BodyId* body = bodyOf(ctx, e);
+    return body ? ctx.physics->world()->mass(*body) : 0.0f;
+}
+
+namespace {
+std::vector<scene::PhysicsSystem2D::Contact> contactsOf(Context& ctx, EntityId e) {
+    if (!alive(ctx, e) || !ctx.physics || !ctx.physics->running()) return {};
+    std::vector<scene::PhysicsSystem2D::Contact> list = ctx.physics->contacts(e);
+    // A fixed order (by the other object): Box2D's isn't one a script should depend on.
+    std::stable_sort(list.begin(), list.end(), [](const auto& a, const auto& b) { return a.entity.bits() < b.entity.bits(); });
+    return list;
+}
+Contact2D toContact(const scene::PhysicsSystem2D::Contact& c) {
+    return {c.entity, {c.point.x, c.point.y, 0.0f}, {c.normal.x, c.normal.y, 0.0f}};
+}
+} // namespace
+
+i32 entity_contact_count(Context& ctx, EntityId e) { return static_cast<i32>(contactsOf(ctx, e).size()); }
+
+std::optional<Contact2D> entity_contact(Context& ctx, EntityId e, i32 index) {
+    const auto list = contactsOf(ctx, e);
+    if (index < 1 || static_cast<usize>(index) > list.size()) return std::nullopt;
+    return toContact(list[static_cast<usize>(index - 1)]);
+}
+
+std::optional<Contact2D> entity_contact_with(Context& ctx, EntityId e, EntityId other) {
+    for (const auto& c : contactsOf(ctx, e))
+        if (c.entity == other) return toContact(c);
+    return std::nullopt;
+}
+
+// --- tilemaps (M3-G step 16, D-188) ---------------------------------------------------------------------------
+
+namespace {
+scene::Tilemap* tilemapOf(Context& ctx, EntityId e, const char* what) {
+    if (!alive(ctx, e)) return nullptr;
+    scene::Tilemap* map = ctx.scene->get<scene::Tilemap>(e);
+    if (!map) ctx.fail(std::format("{}: '{}' has no Tilemap", what, ctx.scene->name(e)));
+    return map;
+}
+
+scene::TileLayer* layerOf(Context& ctx, EntityId e, const char* what, std::optional<std::string_view> name) {
+    scene::Tilemap* map = tilemapOf(ctx, e, what);
+    if (!map) return nullptr;
+    if (map->layers.empty()) {
+        ctx.fail(std::format("{}: '{}''s Tilemap has no layers", what, ctx.scene->name(e)));
+        return nullptr;
+    }
+    if (!name) return &map->layers.front();
+    for (scene::TileLayer& l : map->layers)
+        if (l.name == *name) return &l;
+    ctx.fail(std::format("{}: '{}''s Tilemap has no layer '{}'", what, ctx.scene->name(e), *name));
+    return nullptr;
+}
+
+bool tileOk(Context& ctx, EntityId e, const char* what, i32 tile) {
+    const scene::Tilemap* map = ctx.scene->get<scene::Tilemap>(e);
+    if (tile >= -1 && (!map || tile < std::max(1, map->tileCount()))) return true;
+    ctx.fail(std::format("{}: tile {} isn't in the tileset (0 to {}, or -1 for none)", what, tile,
+                         map ? map->tileCount() - 1 : 0));
+    return false;
+}
+
+// The tilemap's colliders follow (before the next physics step) if the layer collides.
+void tilesChanged(Context& ctx, EntityId e, const scene::TileLayer& layer) {
+    if (!layer.collision) return;
+    if (std::find(ctx.changedTilemaps.begin(), ctx.changedTilemaps.end(), e) == ctx.changedTilemaps.end())
+        ctx.changedTilemaps.push_back(e);
+}
+} // namespace
+
+i32 entity_tile(Context& ctx, EntityId e, i32 x, i32 y, std::optional<std::string_view> layer) {
+    const scene::TileLayer* l = layerOf(ctx, e, "tile", layer);
+    return l ? l->get(x, y) : scene::TileLayer::kEmpty;
+}
+
+void entity_set_tile(Context& ctx, EntityId e, i32 x, i32 y, i32 tile, std::optional<std::string_view> layer) {
+    scene::TileLayer* l = layerOf(ctx, e, "set_tile", layer);
+    if (!l || !tileOk(ctx, e, "set_tile", tile) || l->get(x, y) == tile) return;
+    l->set(x, y, tile);
+    tilesChanged(ctx, e, *l);
+}
+
+void entity_fill_tiles(Context& ctx, EntityId e, i32 x0, i32 y0, i32 x1, i32 y1, i32 tile, std::optional<std::string_view> layer) {
+    scene::TileLayer* l = layerOf(ctx, e, "fill_tiles", layer);
+    if (!l || !tileOk(ctx, e, "fill_tiles", tile)) return;
+    constexpr i64 kMaxCells = 1 << 20; // a typo can't freeze the game
+    if ((std::abs(static_cast<i64>(x1) - x0) + 1) * (std::abs(static_cast<i64>(y1) - y0) + 1) > kMaxCells)
+        return ctx.fail(std::format("fill_tiles: more than {} cells at once", kMaxCells));
+    l->fillRect(x0, y0, x1, y1, tile);
+    tilesChanged(ctx, e, *l);
+}
+
+i32 entity_flood_fill(Context& ctx, EntityId e, i32 x, i32 y, i32 tile, std::optional<std::string_view> layer) {
+    scene::TileLayer* l = layerOf(ctx, e, "flood_fill", layer);
+    if (!l || !tileOk(ctx, e, "flood_fill", tile)) return 0;
+    const usize n = l->floodFill(x, y, tile);
+    if (n > 0) tilesChanged(ctx, e, *l);
+    return static_cast<i32>(n);
+}
+
+void entity_clear_tiles(Context& ctx, EntityId e, std::optional<std::string_view> layer) {
+    scene::TileLayer* l = layerOf(ctx, e, "clear_tiles", layer);
+    if (!l || l->size() == 0) return;
+    l->clear();
+    tilesChanged(ctx, e, *l);
+}
+
+i32 entity_tile_count(Context& ctx, EntityId e, std::optional<std::string_view> layer) {
+    const scene::TileLayer* l = layerOf(ctx, e, "tile_count", layer);
+    return l ? static_cast<i32>(l->size()) : 0;
+}
+
+math::vec2 entity_cell_at(Context& ctx, EntityId e, math::vec3 point) {
+    if (!finite(ctx, "cell_at", point) || !tilemapOf(ctx, e, "cell_at")) return {};
+    const math::vec3 local = math::transformPoint(math::inverse(ctx.scene->worldMatrix(e)), point);
+    return {std::floor(local.x), std::floor(local.y)};
+}
+
+math::vec3 entity_cell_center(Context& ctx, EntityId e, i32 x, i32 y) {
+    if (!tilemapOf(ctx, e, "cell_center")) return {};
+    return math::transformPoint(ctx.scene->worldMatrix(e), {static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f, 0.0f});
+}
+
+// --- pathfinding (M3-G step 17, D-189) ---------------------------------------------------------------------
+
+namespace {
+// The path's points in the world: the middles of the cells after the start's. Empty: no way.
+std::vector<math::vec3> findWay(Context& ctx, EntityId mapEntity, math::vec3 from, math::vec3 to, bool diagonal,
+                                const char* what) {
+    if (!finite(ctx, what, from) || !finite(ctx, what, to)) return {};
+    scene::Tilemap* map = tilemapOf(ctx, mapEntity, what);
+    if (!map) return {};
+    const math::vec2 a = entity_cell_at(ctx, mapEntity, from), b = entity_cell_at(ctx, mapEntity, to);
+    const scene::Cell start{static_cast<i32>(a.x), static_cast<i32>(a.y)}, goal{static_cast<i32>(b.x), static_cast<i32>(b.y)};
+    const scene::PathOptions options = scene::tilemapPathOptions(*map, start, goal, diagonal);
+    const std::vector<scene::Cell> cells =
+        scene::findPath([map](i32 x, i32 y) { return scene::tileBlocked(*map, x, y); }, start, goal, options);
+    std::vector<math::vec3> points;
+    for (usize i = cells.size() > 1 ? 1 : 0; i < cells.size(); ++i)
+        points.push_back(entity_cell_center(ctx, mapEntity, cells[i].x, cells[i].y));
+    return points;
+}
+} // namespace
+
+i32 path_find(Context& ctx, EntityId map, math::vec3 from, math::vec3 to, bool diagonal) {
+    ctx.path = findWay(ctx, map, from, to, diagonal, "path.find");
+    return static_cast<i32>(ctx.path.size());
+}
+
+math::vec3 path_point(Context& ctx, i32 index) {
+    if (index < 1 || static_cast<usize>(index) > ctx.path.size()) {
+        ctx.fail(std::format("path.point: the path has {} points, not {}", ctx.path.size(), index));
+        return {};
+    }
+    return ctx.path[static_cast<usize>(index - 1)];
+}
+
+bool entity_walk_to(Context& ctx, EntityId e, EntityId map, math::vec3 to, float speed, bool diagonal) {
+    if (!alive(ctx, e) || !finite(ctx, "walk_to", {speed})) return false;
+    if (speed <= 0.0f) return ctx.fail(std::format("walk_to: the speed must be more than 0, not {}", speed)), false;
+    if (!ctx.host) return ctx.fail("walk_to: no game is running"), false;
+    std::vector<math::vec3> points = findWay(ctx, map, entity_position(ctx, e), to, diagonal, "walk_to");
+    if (points.empty()) return false;
+    points.back() = {to.x, to.y, entity_position(ctx, e).z}; // the end is where it was asked to go, not the cell's middle
+    for (math::vec3& p : points) p.z = entity_position(ctx, e).z;
+    ctx.host->walk(e, std::move(points), speed);
+    return true;
+}
+
+bool entity_walking(Context& ctx, EntityId e) { return alive(ctx, e) && ctx.host && ctx.host->walking(e); }
+
+void entity_stop_walking(Context& ctx, EntityId e) {
+    if (alive(ctx, e) && ctx.host) ctx.host->stopWalking(e);
+}
+
+// --- sprite animation (M3-G step 18, D-190) ------------------------------------------------------------------
+
+namespace {
+using ParamType = scene::AnimatorController2D::Param::Type;
+bool animated(Context& ctx, EntityId e, const char* what) {
+    if (!alive(ctx, e)) return false;
+    if (!ctx.animators) return ctx.fail(std::format("{}: no game is running", what)), false;
+    return true;
+}
+void setAnim(Context& ctx, EntityId e, const char* what, std::string_view param, float value, ParamType type) {
+    if (!animated(ctx, e, what)) return;
+    std::string error;
+    if (!ctx.animators->setParam(*ctx.scene, e, param, value, type, error))
+        ctx.fail(std::format("{}: '{}': {}", what, ctx.scene->name(e), error));
+}
+float getAnim(Context& ctx, EntityId e, const char* what, std::string_view param) {
+    if (!animated(ctx, e, what)) return 0.0f;
+    std::string error;
+    const auto v = ctx.animators->param(*ctx.scene, e, param, error);
+    if (!v) ctx.fail(std::format("{}: '{}': {}", what, ctx.scene->name(e), error));
+    return v.value_or(0.0f);
+}
+} // namespace
+
+void entity_set_anim_float(Context& ctx, EntityId e, std::string_view param, float value) {
+    if (finite(ctx, "set_anim_float", {value})) setAnim(ctx, e, "set_anim_float", param, value, ParamType::Float);
+}
+void entity_set_anim_bool(Context& ctx, EntityId e, std::string_view param, bool value) {
+    setAnim(ctx, e, "set_anim_bool", param, value ? 1.0f : 0.0f, ParamType::Bool);
+}
+void entity_trigger_anim(Context& ctx, EntityId e, std::string_view param) {
+    setAnim(ctx, e, "trigger_anim", param, 1.0f, ParamType::Trigger);
+}
+float entity_anim_float(Context& ctx, EntityId e, std::string_view param) { return getAnim(ctx, e, "anim_float", param); }
+bool entity_anim_bool(Context& ctx, EntityId e, std::string_view param) { return getAnim(ctx, e, "anim_bool", param) != 0.0f; }
+
+std::string entity_anim_state(Context& ctx, EntityId e) {
+    return alive(ctx, e) && ctx.animators ? ctx.animators->state(*ctx.scene, e) : std::string();
+}
+
+void entity_play_anim(Context& ctx, EntityId e, std::string_view state) {
+    if (!animated(ctx, e, "play_anim")) return;
+    std::string error;
+    if (!ctx.animators->play(*ctx.scene, e, state, error))
+        ctx.fail(std::format("play_anim: '{}': {}", ctx.scene->name(e), error));
+}
+
+float entity_anim_time(Context& ctx, EntityId e) {
+    return alive(ctx, e) && ctx.animators ? ctx.animators->stateTime(*ctx.scene, e) : 0.0f;
+}
+
+float entity_joint_angle(Context& ctx, EntityId e) {
+    if (!alive(ctx, e) || !ctx.physics || !ctx.physics->world()) return 0.0f;
+    const scene::Joint2D* j = ctx.scene->get<scene::Joint2D>(e);
+    return j ? math::degrees(ctx.physics->world()->hingeAngle(j->joint)) : 0.0f;
+}
+
+float entity_joint_length(Context& ctx, EntityId e) {
+    if (!alive(ctx, e) || !ctx.physics || !ctx.physics->world()) return 0.0f;
+    const scene::Joint2D* j = ctx.scene->get<scene::Joint2D>(e);
+    return j ? ctx.physics->world()->jointLength(j->joint) : 0.0f;
 }
 
 void entity_play(Context& ctx, EntityId e, i32 first, i32 count, std::optional<float> fps) {
@@ -231,8 +553,31 @@ void entity_stop_sound(Context& ctx, EntityId e) {
     if (alive(ctx, e) && ctx.host) ctx.host->stopSound(e);
 }
 
-void entity_destroy(Context& ctx, EntityId e) {
-    if (alive(ctx, e) && ctx.host) ctx.host->destroy(e);
+bool entity_sound_playing(Context& ctx, EntityId e) {
+    if (!alive(ctx, e)) return false;
+    const scene::AudioSource* a = ctx.scene->get<scene::AudioSource>(e);
+    return a && ctx.audio && a->voice != 0 && ctx.audio->isPlaying({a->voice});
+}
+
+void entity_destroy(Context& ctx, EntityId e, std::optional<float> delay) {
+    if (delay && (!std::isfinite(*delay) || *delay < 0.0f)) {
+        ctx.fail(std::format("destroy: the delay must be 0 or more seconds, not {}", *delay));
+        return;
+    }
+    if (!alive(ctx, e) || !ctx.host) return;
+    if (delay && *delay > 0.0f) ctx.host->destroyAfter(e, *delay);
+    else ctx.host->destroy(e);
+}
+
+void entity_set_parent(Context& ctx, EntityId e, std::optional<EntityId> parent) {
+    if (!alive(ctx, e) || (parent && !alive(ctx, *parent))) return;
+    const EntityId p = parent.value_or(scene::kNoEntity);
+    for (EntityId a = p; a != scene::kNoEntity; a = ctx.scene->parent(a))
+        if (a == e) {
+            ctx.fail(std::format("set_parent: '{}' can't go under itself or one of its children", ctx.scene->name(e)));
+            return;
+        }
+    if (ctx.scene->parent(e) != p) ctx.scene->setParent(e, p); // keeps the world pose
 }
 
 namespace {
@@ -431,47 +776,465 @@ std::optional<EntityId> scene_spawn(Context& ctx, EntityId templ, std::optional<
     return some(ctx.host->spawn(templ, at));
 }
 
+std::optional<EntityId> scene_instantiate(Context& ctx, std::string_view path, std::optional<math::vec3> at,
+                                          std::optional<float> rotation, std::optional<EntityId> parent) {
+    if (at && !finite(ctx, "instantiate", *at)) return std::nullopt;
+    if (rotation && !finite(ctx, "instantiate", {*rotation})) return std::nullopt;
+    if (parent && !alive(ctx, *parent)) return std::nullopt;
+    if (!ctx.host) {
+        ctx.fail("scene.instantiate: no game is running");
+        return std::nullopt;
+    }
+    return some(ctx.host->instantiate(path, at, rotation, parent.value_or(scene::kNoEntity)));
+}
+
+std::vector<EntityId> scene_find_with(Context& ctx, std::string_view component) {
+    std::vector<EntityId> out;
+    const reflect::TypeInfo* t = scriptableComponent(component);
+    if (!t) {
+        ctx.fail(std::format("scene.find_with: '{}' isn't a component type", component));
+        return out;
+    }
+    for (const EntityId id : ctx.scene->all())
+        if (t->component->has(ctx.scene->world(), id) && ctx.scene->isActiveInHierarchy(id)) out.push_back(id);
+    return out;
+}
+
+// Scenes (M3-G step 6, D-178): ScriptSystem reads the file now and switches after the update.
+void scene_load(Context& ctx, std::string_view path) {
+    if (ctx.host) ctx.host->loadScene(path, false);
+    else ctx.fail("scene.load: no game is running");
+}
+
+void scene_load_additive(Context& ctx, std::string_view path) {
+    if (ctx.host) ctx.host->loadScene(path, true);
+    else ctx.fail("scene.load_additive: no game is running");
+}
+
+bool scene_unload(Context& ctx, std::string_view path) { return ctx.host && ctx.host->unloadScene(path); }
+std::string scene_current(Context& ctx) { return ctx.host ? ctx.host->currentScene() : std::string(); }
+bool scene_is_loaded(Context& ctx, std::string_view path) { return ctx.host && ctx.host->sceneLoaded(path); }
+
+// --- save (M3-G step 8, D-180) -------------------------------------------------------------------------------
+
+namespace {
+// Keys starting with '@' are the engine's (input rebinds, D-182): scripts don't see them.
+bool reserved(std::string_view key) { return key.starts_with('@'); }
+const CallbackValue* saved(Context& ctx, std::string_view key) {
+    return ctx.save && !reserved(key) ? ctx.save->get(key) : nullptr;
+}
+bool needSave(Context& ctx, std::string_view what) {
+    if (ctx.save) return true;
+    ctx.fail(std::format("{}: there's no save data here", what));
+    return false;
+}
+} // namespace
+
+void save_set(Context& ctx, std::string_view key, i32 kind, double number, math::vec3 vector, std::string_view text) {
+    if (!needSave(ctx, "save.set")) return;
+    if (reserved(key)) {
+        ctx.fail(std::format("save.set: keys starting with '@' are the engine's ('{}')", key));
+        return;
+    }
+    if (kind < 0 || kind > static_cast<i32>(CallbackValue::Kind::Entity)) {
+        ctx.fail("save.set: unknown kind of value");
+        return;
+    }
+    CallbackValue v;
+    v.kind = static_cast<CallbackValue::Kind>(kind);
+    v.number = number;
+    v.vector = vector;
+    if (v.kind == CallbackValue::Kind::Entity) v.entity = scene::kNoEntity; // refused below
+    v.text = text;
+    std::string error;
+    if (!ctx.save->set(key, v, error)) ctx.fail(std::move(error));
+}
+
+i32 save_kind(Context& ctx, std::string_view key) {
+    const CallbackValue* v = saved(ctx, key);
+    return v ? static_cast<i32>(v->kind) : 0;
+}
+double save_number(Context& ctx, std::string_view key) {
+    const CallbackValue* v = saved(ctx, key);
+    return v ? v->number : 0.0;
+}
+math::vec3 save_vector(Context& ctx, std::string_view key) {
+    const CallbackValue* v = saved(ctx, key);
+    return v ? v->vector : math::vec3{};
+}
+std::string save_text(Context& ctx, std::string_view key) {
+    const CallbackValue* v = saved(ctx, key);
+    return v ? v->text : std::string();
+}
+
+bool save_has(Context& ctx, std::string_view key) { return saved(ctx, key) != nullptr; }
+bool save_remove(Context& ctx, std::string_view key) { return ctx.save && !reserved(key) && ctx.save->remove(key); }
+
+void save_flush(Context& ctx) {
+    if (!ctx.save) return;
+    std::string error;
+    if (!ctx.save->flush(error)) ctx.fail(std::move(error));
+}
+
+void save_write(Context& ctx, std::string_view name, std::string_view text) {
+    if (!needSave(ctx, "save.write")) return;
+    std::string error;
+    if (!ctx.save->writeFile(name, text, error)) ctx.fail(std::format("save.write: {}", error));
+}
+
+std::optional<std::string> save_read(Context& ctx, std::string_view name) {
+    if (!needSave(ctx, "save.read")) return std::nullopt;
+    std::string error;
+    std::optional<std::string> text = ctx.save->readFile(name, error);
+    if (!error.empty()) ctx.fail(std::format("save.read: {}", error));
+    return text;
+}
+
+bool save_remove_file(Context& ctx, std::string_view name) {
+    if (!needSave(ctx, "save.remove_file")) return false;
+    std::string error;
+    const bool removed = ctx.save->removeFile(name, error);
+    if (!error.empty()) ctx.fail(std::format("save.remove_file: {}", error));
+    return removed;
+}
+
 // --- input -------------------------------------------------------------------------------------------------
 
 bool input_down(Context& ctx, std::string_view key) {
-    const auto k = keyFromName(key);
-    if (!k) {
-        ctx.fail(std::format("input.down: unknown key '{}'", key));
-        return false;
-    }
-    return inputActive(ctx) && keyDownAny(*ctx.input, *k);
+    return keyTest(ctx, "down", key, [](const platform::InputState& in, platform::Key k) { return in.keyDown(k); });
 }
 
 bool input_pressed(Context& ctx, std::string_view key) {
-    const auto k = keyFromName(key);
-    if (!k) {
-        ctx.fail(std::format("input.pressed: unknown key '{}'", key));
-        return false;
-    }
-    return inputActive(ctx) && ctx.input->keyPressed(*k);
+    return keyTest(ctx, "pressed", key, [](const platform::InputState& in, platform::Key k) { return in.keyPressed(k); });
 }
 
+bool input_released(Context& ctx, std::string_view key) {
+    return keyTest(ctx, "released", key, [](const platform::InputState& in, platform::Key k) { return in.keyReleased(k); });
+}
+
+bool input_any_pressed(Context& ctx) { return inputActive(ctx) && ctx.input->anyPressed(); }
+
+bool input_mouse_down(Context& ctx, std::string_view button) {
+    const auto b = mouseButton(ctx, "mouse_down", button);
+    return b && inputActive(ctx) && ctx.input->mouseDown(*b);
+}
+
+bool input_mouse_pressed(Context& ctx, std::string_view button) {
+    const auto b = mouseButton(ctx, "mouse_pressed", button);
+    return b && inputActive(ctx) && ctx.input->mousePressed(*b);
+}
+
+bool input_mouse_released(Context& ctx, std::string_view button) {
+    const auto b = mouseButton(ctx, "mouse_released", button);
+    return b && inputActive(ctx) && ctx.input->mouseReleased(*b);
+}
+
+math::vec2 input_mouse_position(Context& ctx) { return ctx.pointer; }
+
+namespace {
+// The game's 2D camera for the screen scripts see, with the viewport in points; without a 2D camera, the view size
+// around the origin.
+render::Camera2D screenCamera(const Context& ctx, math::vec2& viewPoints, float& density) {
+    density = ctx.screenDensity > 0.0f ? ctx.screenDensity : 1.0f;
+    viewPoints = {ctx.screenSize.x / density, ctx.screenSize.y / density};
+    render::Camera2D camera;
+    if (!ctx.scene || !ctx.scene->mainCamera2D(camera, viewPoints.y)) {
+        camera.position = {0.0f, 0.0f};
+        camera.zoom = ctx.viewSize.y > 0.0f ? viewPoints.y / ctx.viewSize.y * ctx.cameraZoom : 1.0f;
+        camera.pixelPerfect = false;
+    }
+    return camera;
+}
+} // namespace
+
+math::vec3 camera_screen_to_world(Context& ctx, math::vec2 pixels) {
+    if (!finite(ctx, "camera.screen_to_world", {pixels.x, pixels.y})) return {};
+    math::vec2 view;
+    float density = 1.0f;
+    const render::Camera2D camera = screenCamera(ctx, view, density);
+    const math::vec2 w = camera.screenToWorld({pixels.x / density, pixels.y / density}, view, density);
+    return {w.x, w.y, 0.0f};
+}
+
+math::vec2 camera_world_to_screen(Context& ctx, math::vec3 point) {
+    if (!finite(ctx, "camera.world_to_screen", point)) return {};
+    math::vec2 view;
+    float density = 1.0f;
+    const render::Camera2D camera = screenCamera(ctx, view, density);
+    const math::vec2 p = camera.worldToScreen({point.x, point.y}, view, density);
+    return {p.x * density, p.y * density};
+}
+
+math::vec3 input_mouse_world(Context& ctx) { return camera_screen_to_world(ctx, ctx.pointer); }
+
+std::optional<EntityId> camera_main(Context& ctx) { return ctx.scene ? some(ctx.scene->mainCamera()) : std::nullopt; }
+
+void camera_set_main(Context& ctx, std::optional<EntityId> camera) {
+    if (!ctx.scene) return;
+    if (camera && (!alive(ctx, *camera) || !ctx.scene->has<scene::CameraComponent>(*camera))) {
+        ctx.fail("camera.set_main: that object has no Camera");
+        return;
+    }
+    ctx.scene->cameraEffects().main = camera ? *camera : kNoEntity;
+}
+
+float camera_zoom(Context& ctx) { return ctx.cameraZoom; }
+
+void camera_set_zoom(Context& ctx, float zoom) {
+    if (!finite(ctx, "camera.set_zoom", {zoom})) return;
+    if (zoom <= 0.0f) {
+        ctx.fail(std::format("camera.set_zoom: the zoom is more than 0, not {}", zoom));
+        return;
+    }
+    ctx.cameraZoom = zoom;
+    if (ctx.scene) ctx.scene->cameraEffects().zoom = zoom; // felt at once (mouse_world this frame)
+}
+
+void camera_shake(Context& ctx, float strength, float seconds) {
+    if (!finite(ctx, "camera.shake", {strength, seconds})) return;
+    ctx.shakeStrength = std::max(0.0f, strength);
+    ctx.shakeSeconds = std::max(0.0f, seconds);
+    ctx.shakeStart = ctx.gameTime;
+}
+
+bool camera_shaking(Context& ctx) {
+    return ctx.shakeStrength > 0.0f && ctx.gameTime - ctx.shakeStart < static_cast<double>(ctx.shakeSeconds);
+}
+
+math::vec2 cameraShakeOffset(const Context& ctx) {
+    const double t = ctx.gameTime - ctx.shakeStart;
+    if (ctx.shakeStrength <= 0.0f || ctx.shakeSeconds <= 0.0f || t < 0.0 || t >= ctx.shakeSeconds) return {};
+    const float decay = 1.0f - static_cast<float>(t / ctx.shakeSeconds);
+    const float s = ctx.shakeStrength * decay * decay; // eases out
+    const double a = t * 60.0;
+    // Deterministic wobble (headless runs repeat): sums of sines at unrelated rates, within -1 .. 1.
+    return {s * static_cast<float>(0.6 * std::sin(a * 1.07) + 0.4 * std::sin(a * 0.43 + 1.3)),
+            s * static_cast<float>(0.6 * std::sin(a * 0.91 + 2.1) + 0.4 * std::sin(a * 0.57 + 0.7))};
+}
+
+float screenFadeAlpha(const Context& ctx) {
+    if (ctx.fadeSeconds <= 0.0f) return ctx.fadeTo;
+    const float k = std::clamp(static_cast<float>((ctx.realTime - ctx.fadeStart) / ctx.fadeSeconds), 0.0f, 1.0f);
+    return ctx.fadeFrom + (ctx.fadeTo - ctx.fadeFrom) * k;
+}
+
+void screen_fade(Context& ctx, float alpha, float seconds, std::optional<math::vec3> color) {
+    if (!finite(ctx, "screen.fade", {alpha, seconds})) return;
+    if (color && !finite(ctx, "screen.fade", *color)) return;
+    ctx.fadeFrom = screenFadeAlpha(ctx);
+    ctx.fadeTo = std::clamp(alpha, 0.0f, 1.0f);
+    ctx.fadeSeconds = std::max(0.0f, seconds);
+    ctx.fadeStart = ctx.realTime;
+    if (color) ctx.fadeColor = {std::clamp(color->x, 0.0f, 1.0f), std::clamp(color->y, 0.0f, 1.0f), std::clamp(color->z, 0.0f, 1.0f)};
+}
+
+float screen_fade_alpha(Context& ctx) { return screenFadeAlpha(ctx); }
+
+bool screen_fading(Context& ctx) {
+    return ctx.fadeSeconds > 0.0f && ctx.realTime - ctx.fadeStart < static_cast<double>(ctx.fadeSeconds);
+}
+
+math::vec2 screen_size(Context& ctx) { return ctx.screenSize; }
+
+math::vec2 input_mouse_delta(Context& ctx) {
+    if (!inputActive(ctx)) return {};
+    return {ctx.input->mouseDeltaX() * ctx.screenDensity, ctx.input->mouseDeltaY() * ctx.screenDensity};
+}
+
+math::vec2 input_wheel(Context& ctx) {
+    if (!inputActive(ctx)) return {};
+    return {ctx.input->wheelX(), ctx.input->wheelY()};
+}
+
+i32 input_pad_count(Context& ctx) { return ctx.input ? ctx.input->padCount() : 0; }
+
+bool input_pad_connected(Context& ctx, i32 pad) {
+    return ctx.input && pad >= 1 && pad <= platform::InputState::kMaxPads && ctx.input->padConnected(pad - 1);
+}
+
+bool input_pad_down(Context& ctx, std::string_view button, std::optional<i32> pad) {
+    const auto b = padButton(ctx, "pad_down", button);
+    const auto slot = padSlot(ctx, "pad_down", pad);
+    return b && slot && inputActive(ctx) && ctx.input->padDown(*slot, *b);
+}
+
+bool input_pad_pressed(Context& ctx, std::string_view button, std::optional<i32> pad) {
+    const auto b = padButton(ctx, "pad_pressed", button);
+    const auto slot = padSlot(ctx, "pad_pressed", pad);
+    return b && slot && inputActive(ctx) && ctx.input->padPressed(*slot, *b);
+}
+
+bool input_pad_released(Context& ctx, std::string_view button, std::optional<i32> pad) {
+    const auto b = padButton(ctx, "pad_released", button);
+    const auto slot = padSlot(ctx, "pad_released", pad);
+    return b && slot && inputActive(ctx) && ctx.input->padReleased(*slot, *b);
+}
+
+float input_pad_axis(Context& ctx, std::string_view axis, std::optional<i32> pad) {
+    const auto slot = padSlot(ctx, "pad_axis", pad);
+    if (const auto a = padAxisFromName(axis)) return slot && inputActive(ctx) ? ctx.input->padAxis(*slot, *a) : 0.0f;
+    ctx.fail(std::format("input.pad_axis: unknown axis '{}'", axis));
+    return 0.0f;
+}
+
+math::vec2 input_pad_stick(Context& ctx, std::string_view stick, std::optional<i32> pad) {
+    using platform::GamepadAxis;
+    const std::string s = lower(stick);
+    if (s != "left" && s != "right") {
+        ctx.fail(std::format("input.pad_stick: unknown stick '{}' (left or right)", stick));
+        return {};
+    }
+    const auto slot = padSlot(ctx, "pad_stick", pad);
+    if (!slot || !inputActive(ctx)) return {};
+    const bool left = s == "left";
+    // One pad's stick as a whole: "any pad" is the one pushed farthest.
+    int from = *slot;
+    if (from < 0) {
+        float best = 0.0f;
+        for (int i = 0; i < platform::InputState::kMaxPads; ++i) {
+            const float x = ctx.input->padAxis(i, left ? GamepadAxis::LeftX : GamepadAxis::RightX);
+            const float y = ctx.input->padAxis(i, left ? GamepadAxis::LeftY : GamepadAxis::RightY);
+            if (x * x + y * y > best) {
+                best = x * x + y * y;
+                from = i;
+            }
+        }
+        if (from < 0) return {};
+    }
+    math::vec2 v{ctx.input->padAxis(from, left ? GamepadAxis::LeftX : GamepadAxis::RightX),
+                 -ctx.input->padAxis(from, left ? GamepadAxis::LeftY : GamepadAxis::RightY)}; // y up
+    constexpr float kDead = 0.2f;
+    const float length = std::sqrt(v.x * v.x + v.y * v.y);
+    if (length <= kDead) return {};
+    const float scaled = std::min(1.0f, (length - kDead) / (1.0f - kDead)); // 0 at the dead zone's edge
+    return {v.x / length * scaled, v.y / length * scaled};
+}
+
+bool input_rumble(Context& ctx, float low, float high, float seconds, std::optional<i32> pad) {
+    if (!finite(ctx, "rumble", {low, high, seconds})) return false;
+    const auto slot = padSlot(ctx, "rumble", pad);
+    if (!slot || !ctx.input || !ctx.host) return false;
+    bool any = false;
+    for (int i = 0; i < platform::InputState::kMaxPads; ++i)
+        if ((*slot < 0 || *slot == i) && ctx.input->padConnected(i))
+            any = ctx.host->rumble(ctx.input->padId(i), low, high, std::max(0.0f, seconds)) || any;
+    return any;
+}
+
+void input_set_cursor_visible(Context& ctx, bool visible) { ctx.cursorVisible = visible; }
+bool input_cursor_visible(Context& ctx) { return ctx.cursorVisible; }
+void input_set_cursor_locked(Context& ctx, bool locked) { ctx.cursorLocked = locked; }
+bool input_cursor_locked(Context& ctx) { return ctx.cursorLocked; }
+
+// --- input actions (M3-G step 10, D-182) ------------------------------------------------------------------
+
+namespace {
+// The action, or an error: an unknown name, or (with `want`) a kind that can't be read this way.
+bool action(Context& ctx, const char* what, std::string_view name) {
+    if (ctx.actions && ctx.actions->has(name)) return true;
+    ctx.fail(std::format("input.{}: there's no input action '{}' (Project Settings > Input)", what, name));
+    return false;
+}
+const platform::InputState* actionInput(const Context& ctx) { return inputActive(ctx) ? ctx.input : nullptr; }
+constexpr const char* kRebindKey = "@input."; // save data's reserved keys: the rebinds
+} // namespace
+
 float input_axis(Context& ctx, std::string_view axis) {
-    using platform::Key;
-    if (axis != "horizontal" && axis != "vertical") {
-        ctx.fail(std::format("input.axis: unknown axis '{}' (use \"horizontal\" or \"vertical\")", axis));
+    if (!action(ctx, "axis", axis)) return 0.0f;
+    if (ctx.actions->kind(axis) == platform::InputActions::Kind::Vector) {
+        ctx.fail(std::format("input.axis: '{}' is a vector action; read it with input.action_vector", axis));
         return 0.0f;
     }
-    if (!inputActive(ctx)) return 0.0f;
-    const platform::InputState& in = *ctx.input;
-    const auto stick = [&](platform::GamepadAxis a) {
-        const float x = in.gamepadAxis(a);
-        return std::abs(x) > 0.2f ? x : 0.0f;
-    };
-    float v = 0.0f;
-    if (axis == "horizontal") {
-        v = static_cast<float>((in.keyDown(Key::D) || in.keyDown(Key::Right)) - (in.keyDown(Key::A) || in.keyDown(Key::Left)));
-        v += stick(platform::GamepadAxis::LeftX);
-    } else {
-        v = static_cast<float>((in.keyDown(Key::W) || in.keyDown(Key::Up)) - (in.keyDown(Key::S) || in.keyDown(Key::Down)));
-        v -= stick(platform::GamepadAxis::LeftY); // stick y points down
+    return ctx.actions->axis(axis, actionInput(ctx));
+}
+
+bool input_action_down(Context& ctx, std::string_view name) {
+    return action(ctx, "action_down", name) && ctx.actions->down(name, actionInput(ctx));
+}
+bool input_action_pressed(Context& ctx, std::string_view name) {
+    return action(ctx, "action_pressed", name) && ctx.actions->pressed(name, actionInput(ctx));
+}
+bool input_action_released(Context& ctx, std::string_view name) {
+    return action(ctx, "action_released", name) && ctx.actions->released(name, actionInput(ctx));
+}
+
+float input_action_axis(Context& ctx, std::string_view name) {
+    if (!action(ctx, "action_axis", name)) return 0.0f;
+    if (ctx.actions->kind(name) == platform::InputActions::Kind::Vector) {
+        ctx.fail(std::format("input.action_axis: '{}' is a vector action; read it with input.action_vector", name));
+        return 0.0f;
     }
-    return std::clamp(v, -1.0f, 1.0f);
+    return ctx.actions->axis(name, actionInput(ctx));
+}
+
+math::vec2 input_action_vector(Context& ctx, std::string_view name) {
+    if (!action(ctx, "action_vector", name)) return {};
+    if (ctx.actions->kind(name) != platform::InputActions::Kind::Vector) {
+        ctx.fail(std::format("input.action_vector: '{}' is a {} action; read it with input.action_axis", name,
+                             platform::InputActions::kindName(*ctx.actions->kind(name))));
+        return {};
+    }
+    return ctx.actions->vector(name, actionInput(ctx));
+}
+
+bool input_has_action(Context& ctx, std::string_view name) { return ctx.actions && ctx.actions->has(name); }
+
+i32 input_binding_count(Context& ctx, std::string_view name) {
+    return action(ctx, "binding_count", name) ? static_cast<i32>(ctx.actions->bindings(name).size()) : 0;
+}
+
+std::string input_binding(Context& ctx, std::string_view name, i32 slot) {
+    if (!action(ctx, "binding", name)) return {};
+    const auto& b = ctx.actions->bindings(name);
+    return slot >= 1 && static_cast<usize>(slot) <= b.size() ? b[static_cast<usize>(slot - 1)] : std::string();
+}
+
+namespace {
+// Keeps an action's bindings in save data (or forgets them when they're the defaults again).
+void keepBindings(Context& ctx, std::string_view name) {
+    if (!ctx.save) return;
+    const std::string key = kRebindKey + std::string(name);
+    if (ctx.actions->isDefault(name)) {
+        ctx.save->remove(key);
+        return;
+    }
+    CallbackValue v;
+    v.kind = CallbackValue::Kind::String;
+    for (const std::string& b : ctx.actions->bindings(name)) v.text += (v.text.empty() ? "" : ", ") + b;
+    std::string error;
+    if (!ctx.save->set(key, v, error)) ctx.fail(std::move(error));
+}
+} // namespace
+
+void input_rebind(Context& ctx, std::string_view name, i32 slot, std::string_view binding) {
+    if (!action(ctx, "rebind", name)) return;
+    if (slot < 1) {
+        ctx.fail(std::format("input.rebind: slots start at 1, not {}", slot));
+        return;
+    }
+    if (std::string error = ctx.actions->setBinding(name, static_cast<usize>(slot - 1), binding); !error.empty()) {
+        ctx.fail(std::format("input.rebind: {}", error));
+        return;
+    }
+    keepBindings(ctx, name);
+}
+
+void input_reset_bindings(Context& ctx, std::optional<std::string_view> name) {
+    if (name) {
+        if (!action(ctx, "reset_bindings", *name)) return;
+        ctx.actions->reset(*name);
+        keepBindings(ctx, *name);
+        return;
+    }
+    if (!ctx.actions) return;
+    for (const std::string& n : ctx.actions->names()) {
+        ctx.actions->reset(n);
+        keepBindings(ctx, n);
+    }
+}
+
+std::string input_last_pressed(Context& ctx) {
+    return inputActive(ctx) ? platform::InputActions::lastPressed(*ctx.input) : std::string();
 }
 
 // --- physics -----------------------------------------------------------------------------------------------
@@ -489,6 +1252,31 @@ std::optional<RaycastHit> physics_raycast(Context& ctx, math::vec3 from, math::v
     if (!hit) return std::nullopt;
     return RaycastHit{hit->entity, {hit->point.x, hit->point.y, 0.0f}, {hit->normal.x, hit->normal.y, 0.0f},
                       hit->fraction};
+}
+
+std::optional<RaycastHit> physics_cast_circle(Context& ctx, math::vec3 from, math::vec3 to, float radius,
+                                              std::optional<EntityId> ignore, i32 layers, bool triggers) {
+    if (!finite(ctx, "physics.cast_circle", from) || !finite(ctx, "physics.cast_circle", to) ||
+        !finite(ctx, "physics.cast_circle", {radius}))
+        return std::nullopt;
+    if (radius <= 0.0f) return ctx.fail("physics.cast_circle: the radius must be more than 0"), std::nullopt;
+    if (!ctx.physics || !ctx.physics->running()) return std::nullopt;
+    const auto hit = ctx.physics->castCircle({from.x, from.y}, {to.x, to.y}, radius, layerMask(layers), triggers, ignored(ignore));
+    if (!hit) return std::nullopt;
+    return RaycastHit{hit->entity, {hit->point.x, hit->point.y, 0.0f}, {hit->normal.x, hit->normal.y, 0.0f}, hit->fraction};
+}
+
+std::optional<RaycastHit> physics_cast_box(Context& ctx, math::vec3 from, math::vec3 to, math::vec2 size, float angle,
+                                           std::optional<EntityId> ignore, i32 layers, bool triggers) {
+    if (!finite(ctx, "physics.cast_box", from) || !finite(ctx, "physics.cast_box", to) ||
+        !finite(ctx, "physics.cast_box", {size.x, size.y, angle}))
+        return std::nullopt;
+    if (size.x <= 0.0f || size.y <= 0.0f) return ctx.fail("physics.cast_box: the size must be more than 0"), std::nullopt;
+    if (!ctx.physics || !ctx.physics->running()) return std::nullopt;
+    const auto hit = ctx.physics->castBox({from.x, from.y}, {to.x, to.y}, size, math::radians(angle), layerMask(layers),
+                                          triggers, ignored(ignore));
+    if (!hit) return std::nullopt;
+    return RaycastHit{hit->entity, {hit->point.x, hit->point.y, 0.0f}, {hit->normal.x, hit->normal.y, 0.0f}, hit->fraction};
 }
 
 std::vector<EntityId> physics_overlap_circle(Context& ctx, math::vec3 center, float radius,
@@ -533,6 +1321,269 @@ void game_restart(Context& ctx) {
     if (ctx.host) ctx.host->restart();
 }
 
+void game_quit(Context& ctx) {
+    if (ctx.host) ctx.host->quit();
+}
+
+float game_delta(Context& ctx) { return ctx.delta; }
+float game_unscaled_delta(Context& ctx) { return ctx.unscaledDelta; }
+double game_time(Context& ctx) { return ctx.gameTime; }
+i64 game_frame(Context& ctx) { return ctx.frame; }
+float game_time_scale(Context& ctx) { return ctx.timeScale; }
+
+void game_set_time_scale(Context& ctx, float scale) {
+    if (!(scale >= 0.0f) || !std::isfinite(scale)) { // NaN fails too
+        ctx.fail(std::format("game.set_time_scale: the scale must be 0 or more (got {})", scale));
+        return;
+    }
+    ctx.timeScale = scale;
+}
+
+void game_pause(Context& ctx) { ctx.paused = true; }
+void game_resume(Context& ctx) { ctx.paused = false; }
+bool game_paused(Context& ctx) { return ctx.paused; }
+
+// --- timer and events --------------------------------------------------------------------------------------
+
+i64 timer_start(Context& ctx, i64 script, double seconds, bool repeat, i64 token) {
+    if (!std::isfinite(seconds) || seconds < 0.0 || (repeat && seconds == 0.0)) {
+        ctx.fail(repeat ? std::format("timer.every: the interval must be more than 0 seconds (got {})", seconds)
+                        : std::format("timer.after: the delay must be 0 seconds or more (got {})", seconds));
+        return 0;
+    }
+    if (!ctx.host) {
+        ctx.fail("timer: no game is running");
+        return 0;
+    }
+    return ctx.host->startTimer(static_cast<u64>(script), seconds, repeat, token);
+}
+
+i64 timer_frames(Context& ctx, i64 script, i64 frames, i64 token) {
+    if (frames < 1) {
+        ctx.fail(std::format("waiting for frames: at least 1 (got {})", frames));
+        return 0;
+    }
+    if (!ctx.host) {
+        ctx.fail("timer: no game is running");
+        return 0;
+    }
+    return ctx.host->startFrameTimer(static_cast<u64>(script), frames, token);
+}
+
+bool timer_cancel(Context& ctx, i64 timer) { return ctx.host && ctx.host->cancelTimer(timer); }
+
+// --- tween (M3-G step 12, D-184) ----------------------------------------------------------------------------
+
+namespace {
+// ".x" / ".r" ... the component index of a vector, or -1.
+int axisOf(std::string_view s) {
+    if (s == "x" || s == "r") return 0;
+    if (s == "y" || s == "g") return 1;
+    if (s == "z" || s == "b") return 2;
+    if (s == "w" || s == "a") return 3;
+    return -1;
+}
+
+// A resolved field: the entity's own ("position", "rotation", "scale") or a reflected component's.
+struct TweenField {
+    enum class Own : u8 { None, Position, Rotation, Scale } own = Own::None;
+    const reflect::FieldInfo* field = nullptr;
+    const reflect::TypeInfo* type = nullptr;
+    int axis = -1;   // one component of a vector
+    int width = 1;   // the vector's size (1: a number)
+};
+
+std::optional<TweenField> resolveTween(Context& ctx, EntityId e, std::string_view path, std::string& error) {
+    TweenField f;
+    const usize firstDot = path.find('.');
+    const std::string_view head = path.substr(0, firstDot);
+    std::string_view rest = firstDot == std::string_view::npos ? std::string_view() : path.substr(firstDot + 1);
+    if (head == "position" || head == "rotation" || head == "scale") {
+        f.own = head == "position" ? TweenField::Own::Position : head == "rotation" ? TweenField::Own::Rotation : TweenField::Own::Scale;
+        f.width = f.own == TweenField::Own::Rotation ? 1 : 3;
+    } else {
+        f.type = scriptableComponent(head);
+        if (!f.type) {
+            error = std::format("'{}': no field '{}' (position, rotation, scale, or Component.field)", path, head);
+            return std::nullopt;
+        }
+        if (!f.type->component->has(ctx.scene->world(), e)) {
+            error = std::format("'{}': the object has no {}", path, head);
+            return std::nullopt;
+        }
+        const usize dot = rest.find('.');
+        const std::string_view name = rest.substr(0, dot);
+        f.field = name.empty() ? nullptr : f.type->field(name);
+        if (!f.field) {
+            error = std::format("'{}': {} has no field '{}'", path, head, name);
+            return std::nullopt;
+        }
+        rest = dot == std::string_view::npos ? std::string_view() : rest.substr(dot + 1);
+        switch (f.field->type->kind) {
+        case reflect::Kind::Float: f.width = 1; break;
+        case reflect::Kind::Vec2: f.width = 2; break;
+        case reflect::Kind::Vec3: f.width = 3; break;
+        case reflect::Kind::Vec4: f.width = 4; break;
+        default:
+            error = std::format("'{}': only number and vector fields can be tweened", path);
+            return std::nullopt;
+        }
+    }
+    if (!rest.empty()) {
+        f.axis = axisOf(rest);
+        if (f.width == 1 || f.axis < 0 || f.axis >= f.width) {
+            error = std::format("'{}': '.{}' isn't a part of it", path, rest);
+            return std::nullopt;
+        }
+    }
+    return f;
+}
+
+float* componentFloats(Context& ctx, EntityId e, const TweenField& f) {
+    return static_cast<float*>(f.field->get(f.type->component->get(ctx.scene->world(), e)));
+}
+
+math::vec3 ownVector(Context& ctx, EntityId e, TweenField::Own own) {
+    return own == TweenField::Own::Position ? entity_position(ctx, e) : entity_scale(ctx, e);
+}
+} // namespace
+
+bool tweenRead(Context& ctx, EntityId e, std::string_view field, bool& isVector, double& number, math::vec3& vector,
+               std::string& error) {
+    if (!ctx.scene || !ctx.scene->exists(e)) {
+        error = "the object is gone";
+        return false;
+    }
+    const auto f = resolveTween(ctx, e, field, error);
+    if (!f) return false;
+    isVector = f->width > 1 && f->axis < 0;
+    if (f->own == TweenField::Own::Rotation) {
+        number = entity_rotation(ctx, e);
+        return true;
+    }
+    float values[4]{};
+    if (f->own != TweenField::Own::None) {
+        const math::vec3 v = ownVector(ctx, e, f->own);
+        values[0] = v.x, values[1] = v.y, values[2] = v.z;
+    } else {
+        const float* p = componentFloats(ctx, e, *f);
+        for (int i = 0; i < f->width; ++i) values[i] = p[i];
+    }
+    if (isVector) vector = {values[0], values[1], f->width > 2 ? values[2] : 0.0f};
+    else number = values[f->axis < 0 ? 0 : f->axis];
+    return true;
+}
+
+void tweenWrite(Context& ctx, EntityId e, std::string_view field, double number, math::vec3 vector) {
+    std::string error;
+    const auto f = ctx.scene && ctx.scene->exists(e) ? resolveTween(ctx, e, field, error) : std::nullopt;
+    if (!f) return;
+    const float n = static_cast<float>(number);
+    if (f->own == TweenField::Own::Rotation) {
+        entity_set_rotation(ctx, e, n);
+        return;
+    }
+    if (f->own != TweenField::Own::None) {
+        math::vec3 v = ownVector(ctx, e, f->own);
+        if (f->axis >= 0) (&v.x)[f->axis] = n;
+        else v = vector;
+        if (f->own == TweenField::Own::Position) entity_set_position(ctx, e, v);
+        else entity_set_scale(ctx, e, v);
+        return;
+    }
+    float* p = componentFloats(ctx, e, *f);
+    if (f->axis >= 0) p[f->axis] = n;
+    else if (f->width == 1) p[0] = n;
+    else
+        for (int i = 0; i < std::min(f->width, 3); ++i) p[i] = (&vector.x)[i]; // a vec4 keeps its w
+}
+
+i64 tween_start(Context& ctx, i64 script, EntityId target, std::string_view field, bool isVector, double number,
+                math::vec3 vector, double seconds, std::string_view ease, double delay, i32 plays, bool yoyo, i64 token) {
+    if (!ctx.host) {
+        ctx.fail("tween: no game is running");
+        return 0;
+    }
+    if (!alive(ctx, target)) return 0;
+    if (!std::isfinite(number) || !std::isfinite(seconds) || !std::isfinite(delay) || !finite(ctx, "tween.to", vector))
+        return ctx.fail("tween.to: the value, seconds and delay must be numbers"), 0;
+    if (seconds < 0.0 || delay < 0.0 || plays < 0)
+        return ctx.fail("tween.to: seconds, delay and plays can't be negative"), 0;
+    static const std::pair<const char*, scene::UiEase> eases[] = {
+        {"linear", scene::UiEase::Linear}, {"in", scene::UiEase::In},         {"out", scene::UiEase::Out},
+        {"in_out", scene::UiEase::InOut},  {"back", scene::UiEase::Back},     {"bounce", scene::UiEase::Bounce},
+        {"elastic", scene::UiEase::Elastic}};
+    TweenSpec spec;
+    bool known = false;
+    for (const auto& [n, e] : eases)
+        if (ease == n) {
+            spec.ease = e;
+            known = true;
+        }
+    if (!known)
+        return ctx.fail(std::format("tween.to: unknown ease '{}' (linear, in, out, in_out, back, bounce, elastic)", ease)), 0;
+    bool fieldIsVector = false;
+    double n = 0.0;
+    math::vec3 v{};
+    std::string error;
+    if (!tweenRead(ctx, target, field, fieldIsVector, n, v, error)) return ctx.fail(std::format("tween.to: {}", error)), 0;
+    if (fieldIsVector != isVector)
+        return ctx.fail(std::format("tween.to: '{}' takes a {}", field, fieldIsVector ? "vector" : "number")), 0;
+    spec.target = target;
+    spec.field = field;
+    spec.vector = isVector;
+    spec.number = number;
+    spec.to = vector;
+    spec.seconds = seconds;
+    spec.delay = delay;
+    spec.plays = plays;
+    spec.yoyo = yoyo;
+    return ctx.host->startTween(static_cast<u64>(script), spec, token);
+}
+
+bool tween_stop(Context& ctx, i64 tween) { return ctx.host && ctx.host->stopTween(tween, false); }
+bool tween_finish(Context& ctx, i64 tween) { return ctx.host && ctx.host->stopTween(tween, true); }
+bool tween_running(Context& ctx, i64 tween) { return ctx.host && ctx.host->tweenRunning(tween); }
+i32 tween_stop_all(Context& ctx, EntityId target) { return ctx.host ? ctx.host->stopTweens(target) : 0; }
+
+i64 events_on(Context& ctx, i64 script, std::string_view name, i64 token) {
+    if (name.empty()) {
+        ctx.fail("events.on: the event needs a name");
+        return 0;
+    }
+    if (!ctx.host) {
+        ctx.fail("events.on: no game is running");
+        return 0;
+    }
+    return ctx.host->subscribe(static_cast<u64>(script), name, token);
+}
+
+bool events_off(Context& ctx, i64 handler) { return ctx.host && ctx.host->unsubscribe(handler); }
+
+i32 events_emit(Context& ctx, std::string_view name, i32 kind, double number, math::vec3 vector, EntityId entity,
+                std::string_view text) {
+    if (name.empty()) {
+        ctx.fail("events.emit: the event needs a name");
+        return 0;
+    }
+    if (kind < 0 || kind > static_cast<i32>(CallbackValue::Kind::Entity)) {
+        ctx.fail(std::format("events.emit: unknown value kind {}", kind));
+        return 0;
+    }
+    if (!ctx.host) return 0;
+    CallbackValue v;
+    v.kind = static_cast<CallbackValue::Kind>(kind);
+    switch (v.kind) {
+    case CallbackValue::Kind::Bool: v.number = number != 0.0 ? 1.0 : 0.0; break;
+    case CallbackValue::Kind::Number: v.number = number; break;
+    case CallbackValue::Kind::String: v.text = std::string(text); break;
+    case CallbackValue::Kind::Vector: v.vector = vector; break;
+    case CallbackValue::Kind::Entity: v.entity = entity; break;
+    case CallbackValue::Kind::Nil: break;
+    }
+    return ctx.host->emit(name, v);
+}
+
 // --- audio -------------------------------------------------------------------------------------------------
 
 void audio_play(Context& ctx, std::string_view path, float volume, float pitch) {
@@ -541,7 +1592,215 @@ void audio_play(Context& ctx, std::string_view path, float volume, float pitch) 
 
 void audio_stop_all(Context& ctx) {
     if (ctx.audio) ctx.audio->stopAll();
+    ctx.music = {};
+    ctx.musicLeaving.clear();
 }
+
+namespace {
+// "master" is 0; the groups follow in audio::Group's order, one up.
+std::optional<int> volumeIndex(Context& ctx, const char* what, std::string_view group) {
+    static constexpr const char* names[] = {"master", "music", "effects", "voice"};
+    for (int i = 0; i < 4; ++i)
+        if (group == names[i]) return i;
+    ctx.fail(std::format("audio.{}: unknown volume group '{}' (master, music, effects, voice)", what, group));
+    return std::nullopt;
+}
+constexpr audio::Group kGroupOf[4] = {audio::Group::Count, audio::Group::Music, audio::Group::Effects, audio::Group::Voice};
+
+float musicGain(const Context& ctx, const Context::MusicTrack& t) {
+    const float k = t.seconds <= 0.0f ? 1.0f
+                                      : std::clamp(static_cast<float>((ctx.realTime - t.start) / t.seconds), 0.0f, 1.0f);
+    return (t.from + (t.to - t.from) * k) * ctx.musicVolume;
+}
+} // namespace
+
+void applyVolumes(Context& ctx) {
+    if (!ctx.audio) return;
+    for (int i = 1; i < 4; ++i) ctx.audio->setGroupVolume(kGroupOf[i], ctx.volumes[i] * ctx.volumes[0]);
+}
+
+void updateMusic(Context& ctx) {
+    if (ctx.audio && ctx.music.voice) ctx.audio->setVolume({ctx.music.voice}, musicGain(ctx, ctx.music));
+    std::erase_if(ctx.musicLeaving, [&ctx](const Context::MusicTrack& t) {
+        const bool done = t.seconds <= 0.0f || ctx.realTime - t.start >= t.seconds;
+        if (ctx.audio && t.voice) {
+            if (done) ctx.audio->stop({t.voice});
+            else ctx.audio->setVolume({t.voice}, musicGain(ctx, t));
+        }
+        return done;
+    });
+}
+
+void audio_play_in(Context& ctx, std::string_view group, std::string_view path, float volume, float pitch) {
+    const auto i = volumeIndex(ctx, "play_in", group);
+    if (!i) return;
+    if (*i == 0) return ctx.fail("audio.play_in: a sound plays in music, effects or voice, not master");
+    if (ctx.audio) ctx.audio->play(path, {.volume = volume, .pitch = pitch, .group = kGroupOf[*i]});
+}
+
+void audio_set_volume(Context& ctx, std::string_view group, float volume) {
+    if (!finite(ctx, "audio.set_volume", {volume})) return;
+    const auto i = volumeIndex(ctx, "set_volume", group);
+    if (!i) return;
+    ctx.volumes[*i] = std::clamp(volume, 0.0f, 1.0f);
+    applyVolumes(ctx);
+}
+
+float audio_volume(Context& ctx, std::string_view group) {
+    const auto i = volumeIndex(ctx, "volume", group);
+    return i ? ctx.volumes[*i] : 0.0f;
+}
+
+namespace {
+// The current track starts fading out from where it is.
+void musicLeave(Context& ctx, float fade) {
+    if (ctx.music.path.empty()) return;
+    Context::MusicTrack leaving = ctx.music;
+    leaving.from = musicGain(ctx, ctx.music) / std::max(ctx.musicVolume, 1e-6f);
+    leaving.to = 0.0f;
+    leaving.start = ctx.realTime;
+    leaving.seconds = std::max(0.0f, fade);
+    ctx.musicLeaving.push_back(leaving);
+    ctx.music = {};
+}
+} // namespace
+
+void music_play(Context& ctx, std::string_view path, float fade) {
+    if (!finite(ctx, "music.play", {fade})) return;
+    if (path.empty()) return ctx.fail("music.play: no track (use music.stop to stop the music)");
+    if (path == ctx.music.path) return; // already playing: it carries on
+    musicLeave(ctx, fade);
+    Context::MusicTrack t;
+    t.path = path;
+    t.from = fade > 0.0f ? 0.0f : 1.0f;
+    t.to = 1.0f;
+    t.start = ctx.realTime;
+    t.seconds = std::max(0.0f, fade);
+    if (ctx.audio) t.voice = ctx.audio->play(path, {.volume = musicGain(ctx, t), .loop = true, .group = audio::Group::Music}).id;
+    ctx.music = std::move(t);
+    updateMusic(ctx);
+}
+
+void music_stop(Context& ctx, float fade) {
+    if (!finite(ctx, "music.stop", {fade})) return;
+    musicLeave(ctx, fade);
+    updateMusic(ctx);
+}
+
+std::string music_current(Context& ctx) { return ctx.music.path; }
+bool music_playing(Context& ctx) { return !ctx.music.path.empty(); }
+
+void music_set_volume(Context& ctx, float volume) {
+    if (!finite(ctx, "music.set_volume", {volume})) return;
+    ctx.musicVolume = std::clamp(volume, 0.0f, 1.0f);
+    updateMusic(ctx);
+}
+
+float music_volume(Context& ctx) { return ctx.musicVolume; }
+
+// --- display and text (M3-G step 19, D-191) -------------------------------------------------------------------
+
+void display_set_fullscreen(Context& ctx, bool on) {
+    ctx.display.fullscreen = on;
+    ++ctx.displayVersion;
+}
+bool display_fullscreen(Context& ctx) { return ctx.display.fullscreen; }
+
+void display_set_resolution(Context& ctx, i32 width, i32 height) {
+    if (width < 320 || height < 200 || width > 16384 || height > 16384)
+        return ctx.fail(std::format("display.set_resolution: {} x {} isn't a window size (320 x 200 to 16384)", width, height));
+    ctx.display.width = width;
+    ctx.display.height = height;
+    ++ctx.displayVersion;
+}
+math::vec2 display_resolution(Context& ctx) {
+    return {static_cast<float>(ctx.display.width), static_cast<float>(ctx.display.height)};
+}
+
+void display_set_vsync(Context& ctx, bool on) {
+    ctx.display.vsync = on;
+    ++ctx.displayVersion;
+}
+bool display_vsync(Context& ctx) { return ctx.display.vsync; }
+
+void display_set_frame_rate_cap(Context& ctx, float fps) {
+    if (!finite(ctx, "display.set_frame_rate_cap", {fps})) return;
+    if (fps < 0.0f) return ctx.fail("display.set_frame_rate_cap: 0 (none) or more frames a second");
+    ctx.display.frameRateCap = fps;
+    ++ctx.displayVersion;
+}
+float display_frame_rate_cap(Context& ctx) { return ctx.display.frameRateCap; }
+
+std::string text_get(Context&, std::string_view key) { return scene::strings().get(key); }
+bool text_has(Context&, std::string_view key) { return scene::strings().has(key); }
+
+void text_set_language(Context& ctx, std::string_view code) {
+    if (!scene::strings().setLanguage(code))
+        ctx.fail(std::format("text.set_language: there are no strings for '{}' (Localization/{}.strings)", code, code));
+}
+
+std::string text_language(Context&) { return scene::strings().language(); }
+i32 text_language_count(Context&) { return static_cast<i32>(scene::strings().languages().size()); }
+
+std::string text_language_at(Context& ctx, i32 index) {
+    const std::vector<std::string> all = scene::strings().languages();
+    if (index < 1 || static_cast<usize>(index) > all.size()) {
+        ctx.fail(std::format("text.language_at: there are {} languages, not {}", all.size(), index));
+        return {};
+    }
+    return all[static_cast<usize>(index - 1)];
+}
+
+// --- draw (M3-G step 14, D-186) ------------------------------------------------------------------------------
+
+namespace {
+// An sRGB color (0 to 1) as the renderer's linear one; white without.
+math::vec4 debugColor(std::optional<math::vec3> c) {
+    if (!c) return {1.0f, 1.0f, 1.0f, 1.0f};
+    const auto linear = [](float v) {
+        v = std::clamp(v, 0.0f, 1.0f);
+        return v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f);
+    };
+    return {linear(c->x), linear(c->y), linear(c->z), 1.0f};
+}
+// Whether to draw: debug drawing is on, and the numbers are numbers.
+bool drawing(Context& ctx, const char* what, std::optional<math::vec3> color, float seconds) {
+    if (!finite(ctx, what, {seconds}) || (color && !finite(ctx, what, *color))) return false;
+    return ctx.debug && ctx.debugDrawing;
+}
+double until(const Context& ctx, float seconds) { return ctx.realTime + std::max(0.0f, seconds); }
+} // namespace
+
+void draw_line(Context& ctx, math::vec3 from, math::vec3 to, std::optional<math::vec3> color, float seconds) {
+    if (!finite(ctx, "draw.line", from) || !finite(ctx, "draw.line", to) || !drawing(ctx, "draw.line", color, seconds)) return;
+    ctx.debug->line({from.x, from.y}, {to.x, to.y}, debugColor(color), until(ctx, seconds));
+}
+
+void draw_box(Context& ctx, math::vec3 center, math::vec2 size, std::optional<math::vec3> color, float seconds, float angle) {
+    if (!finite(ctx, "draw.box", center) || !finite(ctx, "draw.box", {size.x, size.y, angle}) ||
+        !drawing(ctx, "draw.box", color, seconds))
+        return;
+    ctx.debug->box({center.x, center.y}, size, angle, debugColor(color), until(ctx, seconds));
+}
+
+void draw_circle(Context& ctx, math::vec3 center, float radius, std::optional<math::vec3> color, float seconds) {
+    if (!finite(ctx, "draw.circle", center) || !finite(ctx, "draw.circle", {radius}) ||
+        !drawing(ctx, "draw.circle", color, seconds))
+        return;
+    ctx.debug->circle({center.x, center.y}, std::abs(radius), debugColor(color), until(ctx, seconds));
+}
+
+void draw_text(Context& ctx, math::vec3 at, std::string_view text, std::optional<math::vec3> color, float seconds) {
+    if (!finite(ctx, "draw.text", at) || !drawing(ctx, "draw.text", color, seconds)) return;
+    ctx.debug->text({at.x, at.y}, std::string(text), debugColor(color), until(ctx, seconds));
+}
+
+void draw_clear(Context& ctx) {
+    if (ctx.debug) ctx.debug->clear();
+}
+
+bool draw_enabled(Context& ctx) { return ctx.debug && ctx.debugDrawing; }
+i32 draw_count(Context& ctx) { return ctx.debug ? static_cast<i32>(ctx.debug->count()) : 0; }
 
 // --- global ------------------------------------------------------------------------------------------------
 

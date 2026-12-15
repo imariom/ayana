@@ -1,0 +1,86 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# A parity template (tests/gameplay/run_parity.py): {{script Name}} becomes the language's script entry.
+ayana-scene 2
+name "Main"
+
+entity 00000000000000000000000000000a01 {
+  EntityInfo {
+    name "Driver"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 20 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Scripts {
+    entries [
+{{script Driver}}
+    ]
+  }
+}
+
+entity 00000000000000000000000000000a02 {
+  EntityInfo {
+    name "Map"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (10 0 0)
+    rotation (0 0 0 1)
+    scale (2 2 1)
+  }
+  Tilemap {
+    enabled true
+    tileset ""
+    columns 8
+    rows 4
+    layers [
+      {
+        name "Ground"
+        order 0
+        visible true
+        collision true
+        cells [
+          0 0 1  1 0 1  2 0 1  3 0 1  4 0 1
+        ]
+      }
+      {
+        name "Decor"
+        order 1
+        visible true
+        collision false
+        cells [
+          2 3 7
+        ]
+      }
+    ]
+  }
+}
+
+entity 00000000000000000000000000000a03 {
+  EntityInfo {
+    name "Box"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (15 6 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  RigidBody2D {
+    enabled true
+    type Dynamic
+  }
+  Collider2D {
+    enabled true
+    shape Box
+    size (0.5 0.5)
+  }
+}

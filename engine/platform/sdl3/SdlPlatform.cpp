@@ -10,6 +10,7 @@
 #define AYANA_COCOA 1
 #endif
 
+#include <algorithm>
 #include <filesystem>
 #include <mutex>
 #include <unordered_map>
@@ -24,7 +25,21 @@ Key translateScancode(SDL_Scancode sc) {
         return static_cast<Key>(static_cast<int>(Key::Num1) + (sc - SDL_SCANCODE_1));
     if (sc >= SDL_SCANCODE_F1 && sc <= SDL_SCANCODE_F12)
         return static_cast<Key>(static_cast<int>(Key::F1) + (sc - SDL_SCANCODE_F1));
+    if (sc >= SDL_SCANCODE_KP_1 && sc <= SDL_SCANCODE_KP_9)
+        return static_cast<Key>(static_cast<int>(Key::Keypad1) + (sc - SDL_SCANCODE_KP_1));
     switch (sc) {
+    case SDL_SCANCODE_KP_0: return Key::Keypad0;
+    case SDL_SCANCODE_KP_PERIOD: return Key::KeypadPeriod;
+    case SDL_SCANCODE_KP_DIVIDE: return Key::KeypadDivide;
+    case SDL_SCANCODE_KP_MULTIPLY: return Key::KeypadMultiply;
+    case SDL_SCANCODE_KP_MINUS: return Key::KeypadMinus;
+    case SDL_SCANCODE_KP_PLUS: return Key::KeypadPlus;
+    case SDL_SCANCODE_KP_ENTER: return Key::KeypadEnter;
+    case SDL_SCANCODE_NUMLOCKCLEAR: return Key::NumLock;
+    case SDL_SCANCODE_CAPSLOCK: return Key::CapsLock;
+    case SDL_SCANCODE_PRINTSCREEN: return Key::PrintScreen;
+    case SDL_SCANCODE_SCROLLLOCK: return Key::ScrollLock;
+    case SDL_SCANCODE_PAUSE: return Key::Pause;
     case SDL_SCANCODE_0: return Key::Num0;
     case SDL_SCANCODE_ESCAPE: return Key::Escape;
     case SDL_SCANCODE_RETURN: return Key::Enter;
@@ -113,6 +128,12 @@ public:
         SDL_SetWindowSize(m_window, w, h);
         SDL_SyncWindow(m_window);
     }
+    void setFullscreen(bool on) override {
+        SDL_SetWindowFullscreenMode(m_window, nullptr); // borderless, at the desktop's resolution
+        SDL_SetWindowFullscreen(m_window, on);
+        SDL_SyncWindow(m_window);
+    }
+    bool fullscreen() const override { return (SDL_GetWindowFlags(m_window) & SDL_WINDOW_FULLSCREEN) != 0; }
     void setMinimumSize(i32 w, i32 h) override {
         // Never more than the screen can show (a large UI scale on a small screen): then the window can still be
         // placed, and its contents share what there is.
@@ -427,6 +448,18 @@ public:
         std::string s = t ? t : "";
         SDL_free(t);
         return s;
+    }
+
+    bool rumbleGamepad(u32 gamepadId, f32 low, f32 high, u32 milliseconds) override {
+        const auto it = m_gamepads.find(static_cast<SDL_JoystickID>(gamepadId));
+        if (it == m_gamepads.end()) return false;
+        const auto strength = [](f32 v) { return static_cast<Uint16>(std::clamp(v, 0.0f, 1.0f) * 65535.0f); };
+        return SDL_RumbleGamepad(it->second, strength(low), strength(high), milliseconds);
+    }
+
+    void setCursorVisible(bool visible) override {
+        if (visible) SDL_ShowCursor();
+        else SDL_HideCursor();
     }
 
 private:

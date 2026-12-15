@@ -46,6 +46,7 @@ std::optional<Project> openProject(const std::filesystem::path& dir) {
         if (key == "name") project.name = value;
         else if (key == "start_scene") project.startScene = value;
         else if (key == "engine_version") project.engineVersion = value;
+        else if (key == "language") project.language = value;
         else if (key == "gravity") {
             float x = 0.0f, y = 0.0f;
             std::istringstream in(value);
@@ -64,6 +65,31 @@ std::optional<Project> openProject(const std::filesystem::path& dir) {
                 std::from_chars(value.data() + (value.starts_with("0x") ? 2 : 0), value.data() + value.size(), mask, 16);
                 project.layerMasks[static_cast<usize>(index)] = static_cast<u16>(mask);
             }
+        } else if (key.starts_with("material.")) {
+            PhysicsMaterialSetting mat;
+            mat.name = key.substr(9);
+            std::istringstream in(value);
+            float f = 0.0f, b = 0.0f, d = 0.0f;
+            if (in >> f >> b >> d && std::isfinite(f) && std::isfinite(b) && std::isfinite(d)) {
+                mat.friction = std::max(0.0f, f);
+                mat.bounciness = std::clamp(b, 0.0f, 1.0f);
+                mat.density = std::max(0.0f, d);
+            } else {
+                log::warn("project.ayana: material '{}' isn't three numbers (friction, bounciness, density); using defaults",
+                          mat.name);
+            }
+            project.physicsMaterials.push_back(std::move(mat));
+        } else if (key.starts_with("action.")) {
+            InputActionSetting a;
+            a.name = key.substr(7);
+            const auto colon = value.find(':');
+            a.kind = trim(value.substr(0, colon));
+            if (colon != std::string::npos) {
+                std::istringstream list(value.substr(colon + 1));
+                for (std::string b; std::getline(list, b, ',');)
+                    if (!trim(b).empty()) a.bindings.push_back(trim(b));
+            }
+            project.inputActions.push_back(std::move(a));
         } else if (key == "targets") {
             std::istringstream list(value);
             for (std::string t; std::getline(list, t, ',');)
@@ -100,6 +126,7 @@ bool saveProject(const Project& project) {
     f << "name = " << project.name << '\n';
     if (!project.startScene.empty()) f << "start_scene = " << project.startScene << '\n';
     if (!project.engineVersion.empty()) f << "engine_version = " << project.engineVersion << '\n';
+    if (!project.language.empty()) f << "language = " << project.language << '\n';
     if (!project.targets.empty()) {
         f << "targets = ";
         for (usize i = 0; i < project.targets.size(); ++i) f << (i ? ", " : "") << project.targets[i];
@@ -112,6 +139,13 @@ bool saveProject(const Project& project) {
             f << "layer." << i << " = " << project.layerNames[i] << '\n';
     for (usize i = 0; i < 16; ++i)
         if (project.layerMasks[i] != 0xFFFF) f << "collides." << i << " = " << std::format("0x{:04x}", project.layerMasks[i]) << '\n';
+    for (const PhysicsMaterialSetting& mat : project.physicsMaterials)
+        f << "material." << mat.name << " = " << mat.friction << ' ' << mat.bounciness << ' ' << mat.density << '\n';
+    for (const InputActionSetting& a : project.inputActions) {
+        f << "action." << a.name << " = " << a.kind << ':';
+        for (usize i = 0; i < a.bindings.size(); ++i) f << (i ? ", " : " ") << a.bindings[i];
+        f << '\n';
+    }
     return static_cast<bool>(f);
 }
 

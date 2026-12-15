@@ -2,6 +2,8 @@
 
 #include "ayana/scene/Ui.h"
 
+#include "ayana/scene/Localization.h"
+
 #include "ayana/scene/Scene.h"
 
 #include "ayana/platform/InputState.h"
@@ -671,7 +673,15 @@ struct Drawer {
         clip = saved;
     }
 
-    void text(const UiText& t, vec4 px, float scale) {
+    // A Key shows its string in the current language (D-191).
+    void text(const UiText& source, vec4 px, float scale) {
+        if (source.key.empty()) return drawText(source, px, scale);
+        UiText t = source;
+        t.text = strings().get(source.key);
+        drawText(t, px, scale);
+    }
+
+    void drawText(const UiText& t, vec4 px, float scale) {
         if (!fonts || t.text.empty()) return;
         render::FontCache::Entry* entry = fontFor(t);
         if (!entry) return;

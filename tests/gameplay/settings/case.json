@@ -1,0 +1,12 @@
+{
+  "about": "Game settings and localization (M3-G step 19, D-191): fullscreen, resolution, vsync and the frame-rate cap read back as scripts set them (the headless player records requests), bad values as errors; string tables by language with a fallback to the default language and then the key, switching language, listing languages, and escapes.",
+  "seconds": 1,
+  "watch": [
+    "=text.language()",
+    "=display.frame_rate_cap()"
+  ],
+  "expect": {
+    "exit": "quit"
+  },
+  "script": "Driver"
+}

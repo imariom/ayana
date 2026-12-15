@@ -1,0 +1,7 @@
+# Ayana animation clip (D-190)
+grid = 4 2
+frames = 2-5
+fps = 10
+loop = true
+event = 0 step
+event = 2 step

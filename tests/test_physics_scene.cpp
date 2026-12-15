@@ -503,3 +503,51 @@ TEST_CASE("physics benchmark: step cost" * doctest::skip()) {
         measure("Emberwood village", *s, 600);
     }
 }
+
+TEST_CASE("joints wait for their bodies, follow changes, break; materials apply and change live (M3-G step 15)") {
+    Scene s;
+    const EntityId a = s.create("A");
+    const EntityId b = s.create("B");
+    for (const EntityId e : {a, b}) {
+        s.set<RigidBody2D>(e, {.type = physics::BodyType::Dynamic, .gravityScale = 0.0f});
+        s.set<Collider2D>(e, {});
+    }
+    s.transform(b).position = {3.0f, 0.0f, 0.0f};
+    s.info(b).active = false;
+    s.set<Joint2D>(a, {.kind = physics::JointKind::Distance, .connected = b});
+    PhysicsSettings2D settings;
+    settings.materials = {{"Ice", 0.0f, 0.0f, 4.0f}};
+    PhysicsSystem2D physics;
+    physics.start(s, settings);
+    CHECK_FALSE(s.get<Joint2D>(a)->joint.valid()); // B is off: no body to hold
+    s.info(b).active = true;
+    physics.syncActive(s);
+    REQUIRE(s.get<Joint2D>(a)->joint.valid());
+    CHECK(physics.world()->jointLength(s.get<Joint2D>(a)->joint) == doctest::Approx(3.0f)); // Auto Length
+    const physics::JointId first = s.get<Joint2D>(a)->joint;
+    s.get<Joint2D>(a)->autoLength = false;
+    s.get<Joint2D>(a)->length = 1.0f;
+    physics.syncActive(s); // a change: made again
+    CHECK(s.get<Joint2D>(a)->joint != first);
+    for (int i = 0; i < 120; ++i) physics.step(s, physics::World2D::kFixedStep);
+    CHECK(physics.world()->jointLength(s.get<Joint2D>(a)->joint) == doctest::Approx(1.0f).epsilon(0.02));
+
+    // A material by name: its density, here 4 times the collider's own.
+    const float mass = physics.world()->mass(s.get<RigidBody2D>(b)->body);
+    s.get<Collider2D>(b)->material = "Ice";
+    physics.syncActive(s);
+    CHECK(physics.world()->mass(s.get<RigidBody2D>(b)->body) == doctest::Approx(mass * 4.0f));
+    s.get<Collider2D>(b)->material = "Missing"; // unknown: the collider's own values
+    physics.syncActive(s);
+    CHECK(physics.world()->mass(s.get<RigidBody2D>(b)->body) == doctest::Approx(mass));
+
+    // Pulled harder than its break force: it breaks and switches itself off.
+    s.get<Joint2D>(a)->breakForce = 0.001f;
+    physics.syncActive(s);
+    s.get<RigidBody2D>(b)->gravityScale = 1.0f;
+    physics.syncActive(s);
+    for (int i = 0; i < 5; ++i) physics.step(s, physics::World2D::kFixedStep);
+    CHECK_FALSE(s.get<Joint2D>(a)->enabled);
+    CHECK_FALSE(s.get<Joint2D>(a)->joint.valid());
+    physics.stop(s);
+}

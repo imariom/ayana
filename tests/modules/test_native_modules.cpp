@@ -723,3 +723,73 @@ AYANA_BEHAVIOUR(Plain);
     module.runtime().detach();
     lua.shutdown();
 }
+
+TEST_CASE("C++ modules: timers and events, across languages and through a hot reload (M3-G step 4)") {
+    LogCapture log;
+    scene::registerReflection();
+    const fs::path project = fs::path(AYANA_TEST_PROJECTS) / "CppCallbacks";
+    fs::remove_all(project);
+    write(project / "Source" / "CMakeLists.txt", kCMake);
+    const auto source = [](const char* version) {
+        return std::string(R"(#include <ayana/module/Module.h>
+using namespace ayana::module;
+struct Talker : Behaviour {
+    void onStart() override {
+        events::on("from lua", [](const Value& v) {
+            engine::print(std::string("@ )") + version + R"( got ") + v.as_string());
+            events::emit("from cpp", v.as_number() + 1); // a string: as_number() is 0
+        });
+        events::on("boom", [] { throw std::runtime_error("handler failed"); });
+        timer::every(0.1, [] { engine::print("@ )" + version + R"( tick"); });
+    }
+};
+AYANA_BEHAVIOUR(Talker);
+)";
+    };
+    write(project / "Source" / "Talker.cpp", source("v1"));
+    scripting::BuildResult build = scripting::buildNativeModule(project);
+    REQUIRE_MESSAGE(build.ok, build.output);
+    scripting::NativeModule module;
+    std::string error;
+    REQUIRE_MESSAGE(module.load(project, error), error);
+
+    scene::Scene s{"Main"};
+    scene::addScript(s, s.create("Cpp"), scene::ScriptLanguage::Cpp, "Talker");
+    scene::addScript(s, s.create("Lua"), scene::ScriptLanguage::Lua, "lua.lua");
+    scene::PhysicsSystem2D physics;
+    physics.start(s);
+    scripting::ScriptSystem scripts;
+    scripts.init(s, &physics, nullptr, [](const std::string&) {
+        return std::optional<std::string>(
+            "events.on('from cpp', function(v) print(`@ lua got {v}`) end) "
+            "function on_update() if game.frame() == 1 then print(`@ ran {events.emit('from lua', 'hi')}`) end end");
+    });
+    REQUIRE_MESSAGE(module.runtime().attach(scripts, error), error);
+    u64 seen = 0;
+    scripts.startScripts();
+    takeEvents(log.ring, seen);
+    const auto frame = [&] {
+        scripts.runFrame(0.1f, physics);
+        return takeEvents(log.ring, seen);
+    };
+    // Timers first, then on_update: Lua emits to C++, whose handler emits back to Lua, inside the same call.
+    CHECK(frame() == "v1 tick, v1 got hi, lua got 1, ran 1");
+    CHECK(frame() == "v1 tick");
+
+    // A handler that throws pauses its script, like any callback; the emitter goes on.
+    CHECK(scripts.execute("events.emit('boom')").text == "1");
+    CHECK(log.count("handler failed") == 1);
+    CHECK(frame().empty()); // paused: its timer is skipped
+
+    // A rebuilt module's code can't run the old build's functions: they are dropped, with a warning.
+    write(project / "Source" / "Talker.cpp", source("v2"));
+    build = scripting::buildNativeModule(project);
+    REQUIRE_MESSAGE(build.ok, build.output);
+    REQUIRE_MESSAGE(module.reload(project, error), error);
+    CHECK(log.count("were dropped by the reload") == 1);
+    CHECK(scripts.execute("events.emit('from lua', 'again')").text == "0");
+    CHECK(frame().empty());
+
+    module.runtime().detach();
+    scripts.shutdown();
+}

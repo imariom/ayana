@@ -139,6 +139,23 @@ reflection manifest.
 **Done when:** you build CoinPickup both by hand and through the Assist panel, see the generated Luau in a
 split view, press Play, and watch the wires pulse as the graph runs.
 
+## M3-G: Gameplay scripting (Lua, C# and C++)
+
+What a whole game needs from scripts, in all three languages alike (D-169 to D-174). It runs right after M3-B0,
+then M3-B1 (the owner's order, 2026-12-14). Plan:
+[milestones/M3-G-gameplay-scripting-plan.md](milestones/M3-G-gameplay-scripting-plan.md).
+
+* **G1, foundations:** time scale and pause, quit, timers, custom events, waiting (`wait` in Lua, `await` in C#).
+* **G2, a whole game:** scene loading (single, additive, in the background, objects that survive), prefabs by
+  path, save data.
+* **G3, input:** every key, mouse, gamepads and rumble; named actions and rebinding.
+* **G4, feel:** camera helpers and shake, tweens, music and volume groups, debug drawing.
+* **G5, systems:** complete 2D physics (forces, joints, shape casts), tilemap editing, 2D pathfinding, sprite
+  animation clips and states, game settings and localization.
+
+**Done when:** a three-level game with a menu, saving, a pause menu, rebinding, music and mouse aiming is written
+in Lua, C# and C++, and the three headless playtests give identical reports.
+
 ## M4: 3D
 
 * Clustered forward PBR: many lights, image-based lighting, shadows (cascaded + local), post stack.

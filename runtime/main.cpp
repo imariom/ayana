@@ -4,10 +4,13 @@
 // --headless runs a deterministic, time-limited playtest instead (no window, GPU or audio) and reports as
 // JSON (Headless.h, D-055):
 //   ayana-player --headless [--project DIR] [--scene ASSET] [--max-seconds N] [--seed S] [--screen WxH] [--click NAME|X,Y@T]
-//                [--watch EXPR]... [--hold KEY@START[-END]]... [--report json] [--report-file PATH]
+//                [--watch EXPR]... [--hold KEY@START[-END]]... [--mouse X,Y@T]... [--wheel DY@T]...
+//                [--report json] [--report-file PATH]
 // C#: --csharp auto|jit|aot (NativeAOT library or the hosted runtime, D-059), --build-scripts.
 // Speed: --frame-stats FILE.json [--frames N] writes frame times (mean, p50, p99, worst) and peak memory, measured
 // without vsync (polish 6.5).
+// Save data (D-180): --save-dir DIR instead of the per-user folder (the player) or <project>/Library/SaveData
+// (--headless).
 // Debugging: --wait-for-debugger [--debugger-timeout S] holds OnStart until a debugger attaches (D-064).
 
 #include "CSharpGame.h"
@@ -34,10 +37,15 @@
 #include <ayana/render/TextureCache.h>
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scene/SceneFile.h>
+#include <ayana/scripting/SaveData.h>
+#include <ayana/scene/Localization.h>
 #include <ayana/scripting/ScriptSystem.h>
+#include <ayana/scripting/Api.h>
 #include <ayana/scene/Scene.h>
 
+#include <chrono>
 #include <cstdio>
+#include <thread>
 #include <cstdlib>
 #include <format>
 #include <fstream>
@@ -54,6 +62,7 @@ struct Options {
     std::string frameStatsPath; // --frame-stats <file.json>: frame times and memory, without vsync (polish 6.5)
     u64 maxFrames = 0;          // --frames <n>: quit after n frames (0 = run until closed)
     bool view2D = false;        // --view 2d
+    bool debugDraw = false;     // --debug-draw: scripts' draw.* shows in a release build too (D-186)
     std::string projectPath;    // --project <dir>
     std::string scene;          // --scene <asset path>: instead of the project's start scene
     std::string rhi;            // --rhi metal|vulkan
@@ -68,6 +77,7 @@ Options parseOptions(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string_view a = argv[i];
         if (a == "--screenshot" && i + 1 < argc) o.screenshotPath = argv[++i];
+        else if (a == "--debug-draw") o.debugDraw = true;
         else if (a == "--frames" && i + 1 < argc) o.maxFrames = std::strtoull(argv[++i], nullptr, 10);
         else if (a == "--frame-stats" && i + 1 < argc) o.frameStatsPath = argv[++i];
         else if (a == "--view" && i + 1 < argc) o.view2D = std::string_view(argv[++i]) == "2d";
@@ -96,6 +106,9 @@ Options parseOptions(int argc, char** argv) {
             }
         }
         else if (a == "--hold" && i + 1 < argc) o.playtest.hold.emplace_back(argv[++i]);
+        else if (a == "--mouse" && i + 1 < argc) o.playtest.mouse.emplace_back(argv[++i]);
+        else if (a == "--wheel" && i + 1 < argc) o.playtest.wheel.emplace_back(argv[++i]);
+        else if (a == "--save-dir" && i + 1 < argc) o.playtest.saveDir = argv[++i];
         else if (a == "--report-file" && i + 1 < argc) o.playtest.reportFile = argv[++i];
         else if (a == "--report" && i + 1 < argc) {
             o.playtest.reportToStdout = std::string_view(argv[++i]) == "json";
@@ -156,10 +169,15 @@ int main(int argc, char** argv) {
     render::ModelCache models;
     audio::AudioEngine sound;
     std::string startScene = options.scene;
+    std::filesystem::path saveFolder = options.playtest.saveDir; // save.* (D-180); empty: in memory
     scene::PhysicsSettings2D physicsSettings; // the project's gravity and collision layers (D-041, D-132)
+    std::optional<assets::Project> gameProject; // its input actions (D-182)
     if (auto project = assets::openProject(options.projectPath); project && assetDb.open(project->assetsDir())) {
+        gameProject = project;
         physicsSettings = scene::PhysicsSettings2D::from(*project);
         if (startScene.empty()) startScene = project->startScene;
+        if (saveFolder.empty()) saveFolder = scripting::SaveData::userFolder(project->name);
+        scene::loadStrings(assetDb, project->language); // text.get and UI Text keys (D-191)
         textures.init(*device, assetDb);
         fonts.init(device.get(), &assetDb);
         models.init(*device, assetDb);
@@ -204,36 +222,72 @@ int main(int argc, char** argv) {
                     static_cast<runtime::CSharpGame::Mode>(options.playtest.csharpMode));
         cpp.load(assetDb.root().parent_path(), options.buildScripts);
     }
+    // The scene's 2D game camera decides the view (else its perspective camera, or --view 2d); a scene.load
+    // decides again.
+    bool game2D = scene.hasCamera2D();
     bool restart = false;
+    bool running = true;
     bool waitedForDebugger = false;
+    if (options.debugDraw) scripts.setDebugDrawing(true);
+    // Display settings (D-191): what the window shows, and the last request applied.
+    float frameRateCap = 0.0f;
+    u32 displayApplied = 0;
+    const auto actualDisplay = [&] {
+        scripting::api::DisplaySettings d;
+        d.fullscreen = window->fullscreen();
+        window->sizeInPoints(d.width, d.height);
+        d.vsync = swapchain->vsync();
+        d.frameRateCap = frameRateCap;
+        return d;
+    };
     auto startGame = [&] {
         scripts.init(scene, &physics, &input, loader, sound.initialized() ? &sound : nullptr);
         csharp.attach(scripts);
         cpp.attach(scripts);
         scripts.setRestartHandler([&restart] { restart = true; });
+        scripts.setQuitHandler([&running] { running = false; }); // game.quit(): this frame is the last
+        scripts.setSaveFolder(saveFolder);
+        scripts.setInputActions(gameProject ? &*gameProject : nullptr); // after the save folder: the rebinds
+        scripts.setRumbleHandler([&platform](u32 id, float low, float high, float seconds) { // input.rumble
+            return platform->rumbleGamepad(id, low, high, static_cast<u32>(seconds * 1000.0f));
+        });
+        scripts.setSceneLoader(
+            [&assetDb](const std::string& path, std::string& error) -> std::optional<scene::Scene> {
+                if (!assetDb.isOpen()) {
+                    error = "no project is open";
+                    return std::nullopt;
+                }
+                return scene::loadSceneFile(assetDb.absolutePath(path), &error, &assetDb);
+            },
+            startScene);
+        scripts.setSceneChangedHandler([&] { // scene.load (M3-G step 6, D-178)
+            game2D = scene.hasCamera2D();
+            scene.applyMainCamera(camera);
+        });
         if (options.playtest.waitForDebugger && !waitedForDebugger) {
             waitedForDebugger = true; // the first start only, not game.restart()
             runtime::waitForDebugger([&csharp] { return csharp.debuggerAttached(); }, options.playtest.debuggerTimeout);
         }
         scripts.startScripts();
+        displayApplied = scripts.displayVersion();
+        scripts.setDisplay(actualDisplay());
     };
     startGame();
-    // The scene's 2D game camera decides the view (else its perspective camera, or --view 2d).
-    const bool game2D = scene.hasCamera2D();
     FrameTimer timer;
     render::ScreenshotCapture screenshot;
 
     std::vector<platform::Event> events;
-    bool running = true;
     int exitCode = 0;
     f64 titleTimer = 0.0;
     bool previousDown = false; // the left button, last frame (UI clicks are on release)
+    bool cursorShown = true;   // what setCursorVisible last applied
     scene::UiPadMemory pad;    // the gamepad, last frame (UI navigation, D-108)
     FrameStats frameStats;
     while (running) {
         AYANA_PROFILE_FRAME();
         frameStats.frame();
         const f32 dt = timer.tick();
+        const auto frameStart = std::chrono::steady_clock::now();
         input.beginFrame();
         events.clear();
         running = platform->pollEvents(events);
@@ -243,7 +297,6 @@ int main(int argc, char** argv) {
         }
 
         const bool flying = fly.update(camera, input, dt, true);
-        window->setRelativeMouseMode(flying);
         // Game UI first (D-107): what it takes, the game doesn't see.
         {
             const float density = window->pixelDensity();
@@ -251,6 +304,8 @@ int main(int argc, char** argv) {
             scene::UiInput ui;
             ui.pointerInside = true;
             ui.pointer = {input.mouseX() * density, input.mouseY() * density};
+            scripts.setScreen({static_cast<float>(swapchain->width()), static_cast<float>(swapchain->height())},
+                              density, ui.pointer); // input.mouse_* (M3-G step 9)
             ui.down = input.mouseDown(platform::MouseButton::Left);
             ui.pressed = input.mousePressed(platform::MouseButton::Left);
             ui.released = previousDown && !ui.down;
@@ -271,8 +326,26 @@ int main(int argc, char** argv) {
             scripts.queueUiEvents(frame.events);
             scripts.playUiSounds(frame.sounds);
         }
-        scripts.runFrame(dt, physics);
-        scene.update(dt, true); // sprite clocks, rotators and particles
+        const f32 gameDt = scripts.runFrame(dt, physics); // game time: scaled, 0 while paused (D-175)
+        if (scripts.displayVersion() != displayApplied) { // display.set_* (D-191)
+            const scripting::api::DisplaySettings want = scripts.display();
+            if (want.fullscreen != window->fullscreen()) window->setFullscreen(want.fullscreen);
+            if (!want.fullscreen) {
+                i32 w = 0, h = 0;
+                window->sizeInPoints(w, h);
+                if (w != want.width || h != want.height) window->setSize(want.width, want.height);
+            }
+            if (want.vsync != swapchain->vsync()) swapchain->setVsync(want.vsync);
+            frameRateCap = want.frameRateCap;
+            displayApplied = scripts.displayVersion();
+        }
+        scripts.setDisplay(actualDisplay());
+        { // the cursor as scripts asked (input.set_cursor_visible / set_cursor_locked, D-181)
+            const auto cursor = scripts.cursor();
+            window->setRelativeMouseMode(flying || cursor.locked);
+            if (cursor.visible != cursorShown) platform->setCursorVisible(cursorShown = cursor.visible);
+        }
+        scene.update(gameDt, true);                        // sprite clocks, rotators and particles
         if (restart) { // game.restart(): reload the start scene
             restart = false;
             csharp.detach();
@@ -283,6 +356,8 @@ int main(int argc, char** argv) {
             scene = initialScene;
             physics.start(scene, physicsSettings);
             startGame();
+            game2D = scene.hasCamera2D(); // a scene.load may have changed it
+            scene.applyMainCamera(camera);
         }
         sound.update();
         window->sizeInPixels(pw, ph);
@@ -303,6 +378,11 @@ int main(int argc, char** argv) {
         world.time = static_cast<f32>(timer.totalSeconds());
         scene::updateUi(scene, {static_cast<float>(swapchain->width()), static_cast<float>(swapchain->height())}, &world,
                         assetDb.isOpen() ? &textures : nullptr, assetDb.isOpen() ? &fonts : nullptr);
+        scripts.drawScreenFade(world, {static_cast<float>(swapchain->width()), static_cast<float>(swapchain->height())},
+                               assetDb.isOpen() ? &textures : nullptr);
+        if (haveGameCam) // draw.* (D-186), over everything
+            scripts.drawDebug(world, gameCam, {static_cast<float>(swapchain->width()), static_cast<float>(swapchain->height())},
+                              density, assetDb.isOpen() ? &textures : nullptr, assetDb.isOpen() ? &fonts : nullptr);
 
         device->beginFrame();
         if (rhi::TextureHandle backbuffer = swapchain->acquireNextImage()) {
@@ -344,6 +424,10 @@ int main(int argc, char** argv) {
             window->setTitle(std::format("Ayana Player - {:.0f} fps ({:.2f} ms)", timer.framesPerSecond(),
                                          timer.smoothedMilliseconds()));
         }
+        // display.set_frame_rate_cap (D-191): the rest of this frame's share of a second, asleep.
+        if (frameRateCap > 0.0f)
+            std::this_thread::sleep_until(frameStart + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                                                           std::chrono::duration<double>(1.0 / frameRateCap)));
     }
     device->waitIdle();
     if (!options.frameStatsPath.empty()) {

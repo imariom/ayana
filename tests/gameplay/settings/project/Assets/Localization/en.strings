@@ -1,0 +1,5 @@
+# Ayana strings (D-191)
+menu.start = Start
+menu.quit = Quit
+menu.only_en = Only in English
+help.lines = One\nTwo

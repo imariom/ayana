@@ -1,0 +1,12 @@
+{
+  "about": "Pathfinding (M3-G step 17, D-189): A* across a tilemap's solid tiles with and without diagonals, a blocked goal and the start's own cell, an object walking a path by its position, one by its Rigidbody 2D's velocity around a wall, and a walk stopped midway.",
+  "seconds": 6,
+  "watch": [
+    "=scene.find('Walker'):walking()",
+    "=math.floor(scene.find('Walker').position.x * 10)"
+  ],
+  "expect": {
+    "exit": "quit"
+  },
+  "script": "Driver"
+}

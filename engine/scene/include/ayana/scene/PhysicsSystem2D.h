@@ -21,9 +21,12 @@ struct PhysicsSettings2D {
     // Draw moving bodies between their last two steps (D-133). Off in the headless player, whose reports read the
     // bodies' own positions.
     bool interpolate = true;
+    std::vector<assets::PhysicsMaterialSetting> materials; // by name, for colliders' Material (D-187)
 
     static PhysicsSettings2D from(const assets::Project& project) {
-        return {project.gravity, project.layerMasks, project.layerNames};
+        PhysicsSettings2D s{project.gravity, project.layerMasks, project.layerNames};
+        s.materials = project.physicsMaterials;
+        return s;
     }
 };
 
@@ -55,6 +58,8 @@ public:
     // destroy from scripts). Descendants are not included.
     void addEntity(Scene& scene, EntityId id);
     void removeEntity(Scene& scene, EntityId id);
+    // Makes an object's bodies again from its components (a tilemap whose tiles changed, M3-G step 16).
+    void rebuild(Scene& scene, EntityId id);
     // Moves an entity's bodies to its current transform (scripts setting position).
     void syncTransform(const Scene& scene, EntityId id);
 
@@ -76,9 +81,23 @@ public:
                                         EntityId ignore = kNoEntity) const;
     std::vector<EntityId> overlapBox(math::vec2 center, math::vec2 size, float angle, u16 layers = 0xFFFF,
                                      bool triggers = false, EntityId ignore = kNoEntity) const;
+    // Shape casts (M3-G step 15): the first object a circle or box moving from `from` to `to` touches.
+    std::optional<RayHit> castCircle(math::vec2 from, math::vec2 to, float radius, u16 layers = 0xFFFF,
+                                     bool triggers = false, EntityId ignore = kNoEntity) const;
+    std::optional<RayHit> castBox(math::vec2 from, math::vec2 to, math::vec2 size, float angle, u16 layers = 0xFFFF,
+                                  bool triggers = false, EntityId ignore = kNoEntity) const;
+    // What the object's body touches now: the other object, the point, and the normal pushing this one away.
+    struct Contact {
+        EntityId entity = kNoEntity;
+        math::vec2 point{};
+        math::vec2 normal{};
+    };
+    std::vector<Contact> contacts(EntityId id) const;
 
     // The entity's main body (its rigid body or static collider), if any.
     physics::BodyId bodyOf(EntityId id) const;
+    // A physics material by name (Project Settings), or null.
+    const assets::PhysicsMaterialSetting* material(std::string_view name) const;
 
 private:
     // What an object's bodies were made from, to see what changed since (D-131).
@@ -101,6 +120,17 @@ private:
     std::unordered_map<EntityId, Built> m_built;
     std::unordered_map<EntityId, std::vector<physics::BodyId>> m_bodies;
     std::unordered_set<EntityId> m_added; // active objects already looked at (with or without a body)
+    // Joints (M3-G step 15, D-187): what each Joint 2D was made from, to make it again when that changes.
+    struct BuiltJoint {
+        physics::JointId joint;
+        Joint2D from;
+        physics::BodyId a, b;
+        float length = 0.0f; // the length used (Auto Length: measured when it was made)
+    };
+    std::unordered_map<EntityId, BuiltJoint> m_joints;
+    std::unordered_set<EntityId> m_warnedJoints; // told once why a joint can't be made
+    void syncJoints(Scene& scene);
+    void breakJoints(Scene& scene);
     void writePoses(Scene& scene);
     void capturePrevious(Scene& scene);
     void writeBlended(Scene& scene, float fraction);

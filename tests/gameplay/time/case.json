@@ -1,0 +1,7 @@
+{
+  "about": "Game time (M3-G step 3, D-175): delta and unscaled delta, the time scale, pause and resume, the frame count, game time, physics steps following the scale, and game.quit() ending the run.",
+  "seconds": 3,
+  "watch": ["=game.frame()", "=game.time()", "=game.paused()", "=game.time_scale()"],
+  "expect": {"exit": "quit", "frames": 40},
+  "script": "Driver"
+}

@@ -145,6 +145,7 @@ struct EditorContext {
     math::vec2 gameViewSize{};  // points
     math::vec2 gameViewPos{};   // the Game view's top-left, in screen points (game UI input, D-107)
     bool gameHovered = false;   // the mouse is over the Game view
+    bool gameHidesCursor = false; // a script hid the cursor (input.set_cursor_visible): hidden over the Game view
     bool gameVisible = false;   // reset every frame; set while the Game tab is shown
     bool gameHasCamera = false;
     // The UI Designer (D-105): the canvas it shows, rendered by EditorApp at `uiPreview` (pixels) into uiTexture.
@@ -240,6 +241,11 @@ struct EditorContext {
         std::function<std::string(const std::string& folder)> newScene;
         std::function<std::string(const std::string& folder)> newUi; // a UI document (D-104)
         std::function<std::string(const std::string& folder)> newScript;
+        // Sprite animation (M3-G step 18, D-190): a clip / an animator; the new asset's path, or "" on failure.
+        std::function<std::string(const std::string& folder)> newClip;
+        std::function<std::string(const std::string& folder)> newAnimator;
+        // Writes a text asset as one undo step called `name` (the Animator panel's edits). An error, or "".
+        std::function<std::string(const std::string& path, const std::string& text, const std::string& name)> writeText;
         std::function<void(const std::string& path)> reimport;      // "" = everything
         std::function<void()> refresh;
     } assetOps;

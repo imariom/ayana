@@ -1,11 +1,14 @@
 #pragma once
 
 #include "ayana/core/Diagnostic.h"
+#include "ayana/assets/Project.h"
 #include "ayana/core/Types.h"
+#include "ayana/scene/DebugDraw.h"
 #include "ayana/scene/PhysicsSystem2D.h"
 #include "ayana/scene/Scene.h"
 #include "ayana/scene/Ui.h"
 
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -25,6 +28,8 @@ namespace ayana::scripting {
 
 namespace api {
 struct Context;
+struct CallbackValue;
+struct DisplaySettings;
 }
 
 // Runs a scene's scripts (docs/SCRIPTING.md). It runs the Luau ones itself, and decides for every language which
@@ -33,9 +38,9 @@ struct Context;
 //
 // One Luau VM per system. Every Lua script gets its own sandboxed thread, so a script's globals belong to it.
 // Callbacks (D-094): on_enable, on_start, on_fixed_update(step), on_update(dt), on_late_update(dt),
-// on_disable, on_destroy, on_trigger_enter/exit(other) and on_collision_enter/exit(other); each gets `self`
-// first. A script that raises an error is paused (logged once) until its file changes. Each call has a 1 s
-// budget so an endless loop can't freeze the editor.
+// on_disable, on_destroy, on_trigger_enter/exit(other), on_collision_enter/exit(other) and
+// on_scene_loaded(path); each gets `self` first. A script that raises an error is paused (logged once) until its
+// file changes. Each call has a 1 s budget so an endless loop can't freeze the editor.
 class ScriptSystem {
 public:
     // Another script language: C# (D-057), C++ modules (D-060). A script is known by a handle that this system
@@ -57,6 +62,19 @@ public:
         virtual void scriptPhysicsEvent(u64 handle, scene::EntityId other, PhysicsEvent kind) = 0;
         // Calls a method by name with the element that sent it (game UI events, D-108). False if the script has none.
         virtual bool callMethod(u64 /*handle*/, std::string_view /*method*/, scene::EntityId /*sender*/) { return false; }
+        // A timer or event handler the script registered (M3-G step 4, D-176), by the id the engine gave it; `last`:
+        // the engine forgets it after this call (a one-shot timer). Unknown if the script has nothing under that id
+        // (the code was reloaded): the engine drops it. Skipped: the script is paused after an error.
+        enum class CallbackResult : int { Unknown = 0, Ran = 1, Skipped = 2 }; // the C protocol's values
+        virtual CallbackResult invokeCallback(u64 /*handle*/, i64 /*id*/, const api::CallbackValue& /*value*/,
+                                              bool /*last*/) {
+            return CallbackResult::Unknown;
+        }
+        // OnSceneLoaded(path) on a started script that is on (M3-G step 6, D-178).
+        virtual void sceneLoaded(u64 /*handle*/, std::string_view /*path*/) {}
+        // OnAnimationEvent(name) on a started script that is on: its object's animator reached a clip's event
+        // (M3-G step 18, D-190).
+        virtual void animationEvent(u64 /*handle*/, std::string_view /*name*/) {}
         virtual void beginUpdate() {}    // once a frame, before any OnUpdate
         virtual void scriptsStarted(usize /*count*/) {} // after startScripts, with how many of its scripts run
     };
@@ -95,8 +113,12 @@ public:
     // and then starts them all.
     void startScripts();
     // One frame of a running game, in order: sync, on_update, then each physics step with on_fixed_update before
-    // it, trigger / collision callbacks, on_late_update, and the game.restart() request.
-    void runFrame(float dt, scene::PhysicsSystem2D& physics);
+    // it, trigger / collision callbacks, on_late_update, and the game.restart() / game.quit() request. `dt` is real
+    // seconds; the frame runs on game time (dt times the time scale, 0 while paused, D-175), which it returns: pass
+    // that to Scene::update.
+    float runFrame(float dt, scene::PhysicsSystem2D& physics);
+    // The time scale the current frame runs at: 0 while paused, 1 when there are no scripts.
+    float gameTimeScale() const;
     // The parts of a frame (runFrame calls them; tests may call them alone).
     void sync(); // scripts match the scene: new ones start, switched off ones are disabled, removed ones destroyed
     // sync(), then on_update on every script, then destroy() requests.
@@ -125,7 +147,59 @@ public:
     void setViewSize(math::vec2 size);
     // Called (once, after the current update) when a script calls game.restart().
     void setRestartHandler(std::function<void()> handler);
-    // Runs a pending restart request. Call after update() / dispatchPhysicsEvents().
+    // Called (once, after the current update) when a script calls game.quit().
+    void setQuitHandler(std::function<void()> handler);
+    // Reads a scene asset for scene.load (M3-G step 6, D-178): the scene, or nullopt with `error` set.
+    using SceneLoader = std::function<std::optional<scene::Scene>(const std::string& path, std::string& error)>;
+    // Lets scripts load scenes; `current` is the asset path of the scene the game started in (scene.current()).
+    // Without a loader, scene.load is an error. Call after init().
+    void setSceneLoader(SceneLoader loader, std::string current);
+    // Called after scene.load / load_additive / unload switched the scene, before on_scene_loaded: the host
+    // refreshes what it took from the scene (the game camera's view size, ...).
+    void setSceneChangedHandler(std::function<void()> handler);
+    // Where save.* keeps its data (M3-G step 8, D-180): SaveData::userFolder in a shipped game, projectFolder in the
+    // editor and playtests. Without it, values live in memory only. Call after init(); shutdown() writes them.
+    void setSaveFolder(const std::filesystem::path& folder);
+    // The main scene's asset path (scene.current()).
+    std::string currentScene() const;
+    // The game's screen (M3-G step 9, D-181): its size in pixels, pixels per point, and the mouse in pixels from the
+    // top left. input.mouse_position / mouse_world read it. Call each frame before update().
+    void setScreen(math::vec2 sizePixels, float density, math::vec2 pointerPixels);
+    // What scripts asked of the mouse cursor (input.set_cursor_visible / set_cursor_locked); the host applies it.
+    struct CursorRequest {
+        bool visible = true;
+        bool locked = false;
+    };
+    CursorRequest cursor() const;
+    // Starts a rumble on the gamepad with this platform id (input.rumble): true if the pad can rumble.
+    using RumbleHandler = std::function<bool(u32 gamepadId, float low, float high, float seconds)>;
+    void setRumbleHandler(RumbleHandler handler);
+    // The project's input actions (Project Settings > Input, M3-G step 10, D-182) plus the built-in ones, with the
+    // player's rebinds read back from save data. Without a project, the built-ins only (init() starts there). Call
+    // after setSaveFolder.
+    void setInputActions(const assets::Project* project);
+    // The screen fade now (screen.fade, M3-G step 11): linear color and alpha (0: nothing to draw).
+    math::vec4 screenFade() const;
+    // Debug drawing (draw.*, M3-G step 14, D-186): on by default in a debug build, off in a release one; the player
+    // turns it on with --debug-draw, the editor and headless playtests always.
+    void setDebugDrawing(bool on);
+    // Adds the debug shapes to a 2D view's `world`, through its camera (call after the game UI, with the fade).
+    void drawDebug(render::RenderWorld& world, const render::Camera2D& camera, math::vec2 viewportPixels, float density,
+                   render::TextureCache* textures, render::FontCache* fonts) const;
+    const scene::DebugDraw* debugDraw() const;
+    // Display settings (M3-G step 19, D-191). The host reports what it shows (after init, and whenever no request
+    // waits); scripts' setters raise displayVersion; the host applies display() when it differs from the last
+    // version it applied.
+    void setDisplay(const api::DisplaySettings& actual);
+    api::DisplaySettings display() const;
+    u32 displayVersion() const;
+    // Forgets an animator or clip file read before (the editor saved it), so Play uses the new one.
+    void invalidateAnimation(std::string_view path);
+    // Adds the fade over everything in `world` (after the game UI), for a screen of this many pixels, in the cache's
+    // white texture (without a cache, nothing is drawn).
+    void drawScreenFade(render::RenderWorld& world, math::vec2 screenPixels, render::TextureCache* textures) const;
+    // Runs a pending quit, restart or scene request (in that order of precedence). Call after update() /
+    // dispatchPhysicsEvents().
     void processRequests();
 
     struct Result {
@@ -161,6 +235,7 @@ public:
 private:
     std::unique_ptr<Impl> m;
     usize m_luaMemoryLimit = kLuaMemoryLimit;
+    std::optional<bool> m_debugDrawing; // setDebugDrawing; unset: the build's default
     static constexpr int kMaxQuickRestarts = 10;
     int m_quickRestarts = 0; // restarts in a row that came as a run started
 };

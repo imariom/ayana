@@ -58,6 +58,81 @@ def behaviour_members(source: str) -> List[tuple]:
     return out
 
 
+# Groups whose C# class is hand-written (their functions are NoCSharp in Api.h): the class's name, the
+# methods named differently from the script name, and a note on what else the class has.
+CS_HANDWRITTEN = {
+    "ui": ("UI", {"text": "GetText"},
+           "Hand-written in `managed/Ayana.Engine/UI.cs`; each method calls the engine function of the same name. "
+           "`UI.Text(name)`, `Image`, `Button`, `ProgressBar`, `Slider`, `Toggle` and `TextInput` return the "
+           "element's component, or `null`."),
+    "save": ("Save", {},
+             "Plus two hand-written in `managed/Ayana.Engine/Save.cs` (M3-G step 8): `Set(string key, Value value)` "
+             "saves a bool, number, string or `Vector3` (`Value.Nil` removes the key; an `Entity` throws), and "
+             "`Get(string key, Value fallback = default)` returns it, or `fallback`. A shipped game saves per user "
+             "(`%APPDATA%`, `~/Library/Application Support`, `~/.local/share`); the editor's Play mode and headless "
+             "playtests save in `<project>/Library/SaveData` (Run > Clear Save Data empties it)."),
+    "tween": ("Tween", {},
+              "Plus `To`, hand-written in `managed/Ayana.Engine/Tween.cs` (M3-G step 12): "
+              "`To(Entity target, string field, float value, double seconds, string ease = \"linear\", double delay = 0, "
+              "int plays = 1, bool yoyo = false, Action? onDone = null)` and the same with a `Vector3 value`. `field` is "
+              "\"position\", \"rotation\" (degrees), \"scale\", each with \".x\" / \".y\" / \".z\", or a component's number "
+              "or vector field (\"SpriteRenderer.color.a\"). It returns a `TweenHandle` (`Stop()`, `Finish()`, `Running`); "
+              "`Stop`, `Finish` and `Running` below take its id. A tween belongs to the script that starts it."),
+}
+
+
+# Written by hand in managed/Ayana.Engine/Callbacks.cs on the Internal timer_* and events_* functions (M3-G step 4,
+# D-176): (class, about, [(signature, returns, description)]).
+CS_CALLBACK_CLASSES = [
+    ("Timers", "Timers on game time: they slow with `Game.SetTimeScale` and stop while paused. A timer belongs to the "
+               "script that starts it and ends with it. `Timers`, not `Timer`: game projects import System.Threading, "
+               "which has a Timer of its own.",
+     [("After(double seconds, Action fn)", "TimerHandle",
+       "Calls `fn` once, `seconds` of game time from now (0: at the start of the next frame)."),
+      ("Every(double seconds, Action fn)", "TimerHandle",
+       "Calls `fn` every `seconds` of game time, at most once a frame, until cancelled."),
+      ("Frames(int frames, Action fn)", "TimerHandle",
+       "Calls `fn` at the start of the update `frames` frames from now (1: the next), whatever the time scale."),
+      ("Cancel(TimerHandle timer)", "bool", "Stops a timer (or `timer.Cancel()`). True if it was still waiting.")]),
+    ("Wait", "Waiting in `async` methods, on the game loop: `await Wait.Seconds(1.5);`. The code after it continues on "
+             "the game's thread at the start of an update, in the same order as Lua's `run()` and `wait()`; what is "
+             "still waiting when its script goes never continues.",
+     [("Seconds(double seconds)", "WaitFor", "Waits `seconds` of game time (0: until the next frame)."),
+      ("Frames(int frames)", "WaitFor", "Waits `frames` updates, whatever the time scale."),
+      ("Until(Func<bool> condition)", "WaitFor",
+       "Waits until `condition()` is true, checking at the start of each update; not at all if it already is.")]),
+    ("Events", "Events by name, between scripts of every language. A `Value` is nothing, a bool, a number, a string, "
+               "a `Vector3` or an `Entity` (`value.Type`, `IsNil`, `AsBool`, `AsNumber`, `AsString`, `AsVector`, "
+               "`AsEntity`). A handler belongs to the script that adds it and ends with it.",
+     [("On(string name, Action<Value> fn)", "EventSubscription",
+       "Calls `fn(value)` whenever `name` is emitted, until `Off`. Also `On(name, Action fn)`."),
+      ("Off(EventSubscription handler)", "bool", "Stops a handler (or `handler.Off()`). True if it was still on."),
+      ("Emit(string name, Value value = default)", "int",
+       "Calls every handler of `name` now, in the order they were added; returns how many ran. `value` converts "
+       "from bool, double, float, int, string, Vector3 and Entity.")]),
+    ("Pool", "Objects reused instead of made and destroyed (bullets, coins, effects), in "
+             "`managed/Ayana.Engine/Pool.cs` (M3-G step 7): `new Pool(\"Prefabs/Bullet.prefab\")` or "
+             "`new Pool(templateEntity)`. A released object is switched off; `Get` switches it back on, so its "
+             "scripts' `OnEnable` runs again at the next frame, not `OnStart`.",
+     [("Get(Vector3? at = null)", "Entity?", "A released object switched back on (moved to `at`), else a new one."),
+      ("Release(Entity e)", "void", "Switches the object off and keeps it for the next `Get`."),
+      ("Available", "int", "How many released objects wait for `Get` (a property).")]),
+    ("Pathfinding", "A* across a Tilemap, around the tiles of its collision layers, in "
+                    "`managed/Ayana.Engine/Pathfinding.cs` (M3-G step 17). `Pathfinding`, not `Path`: game projects "
+                    "import System.IO. Objects can also walk a path themselves: `entity.WalkTo(map, target, speed)`, "
+                    "`Walking()`, `StopWalking()`.",
+     [("Find(Entity map, Vector3 from, Vector3 to, bool diagonal = true)", "Vector3[]?",
+       "The cells' middles from the one after `from`'s to `to`'s, or null when there's no way. `diagonal`: corners "
+       "too, never squeezing between two solid cells.")]),
+]
+
+
+def cs_class(g: str) -> str:
+    if g in CS_HANDWRITTEN:
+        return CS_HANDWRITTEN[g][0]
+    return "Engine" if g == "global" else pascal(g)
+
+
 def generate(model: Model, behaviour_source: str) -> str:
     L = ["# C# API reference (`Ayana` namespace)", "",
          "<!-- Generated by tools/bindgen/ayana_apidocs.py from the reflection manifest and Behaviour.cs. Do not edit:",
@@ -72,9 +147,10 @@ def generate(model: Model, behaviour_source: str) -> str:
          "* [Behaviour](#behaviour) and the [attributes](#attributes)",
          "* [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), "
          "[components](#entity-components)"]
-    groups = [g for g in model.groups() if g != "Entity"]
-    libs = [("Engine" if g == "global" else pascal(g), g) for g in groups]
-    L.append("* Static classes: " + ", ".join(f"[{c}](#{c.lower()})" for c, _ in libs))
+    groups = [g for g in model.groups() if g != "Entity" and model.wrapped(g)]
+    libs = [(cs_class(g), g) for g in groups]
+    L.append("* Static classes: " + ", ".join(f"[{c}](#{c.lower()})" for c, _ in libs) + ", "
+             + ", ".join(f"[{c}](#{c.lower()})" for c, _, _ in CS_CALLBACK_CLASSES))
     L.append("* [Components](#components): " + ", ".join(f"[{t['name']}](#{t['name'].lower()})" for t in model.components()))
     if model.structs_used():
         L.append("* [Structs and enums](#structs-and-enums)")
@@ -127,11 +203,22 @@ def generate(model: Model, behaviour_source: str) -> str:
 
     # Libraries
     for cls_name, g in libs:
-        L += [f"## {cls_name}", "", f"`public static class {cls_name}`", "", "| Method | Returns | Description |",
-              "|---|---|---|"]
-        for f in model.library(g):
+        L += [f"## {cls_name}", "", f"`public static class {cls_name}`", ""]
+        renames = CS_HANDWRITTEN[g][1] if g in CS_HANDWRITTEN else {}
+        if g in CS_HANDWRITTEN:
+            L += [CS_HANDWRITTEN[g][2], ""]
+        L += ["| Method | Returns | Description |", "|---|---|---|"]
+        for f in model.wrapped(g):
             sig = ", ".join(cs_param(model, p) for p in f["params"])
-            L.append(f"| `{pascal(model.script_name(f))}({sig})` | `{cs_ret(model, f)}` | {one_line(f['doc'])} |")
+            name = renames.get(model.script_name(f), pascal(model.script_name(f)))
+            L.append(f"| `{name}({sig})` | `{cs_ret(model, f)}` | {one_line(f['doc'])} |")
+        L.append("")
+
+    # Timer and Events: hand-written on the Internal timer_* / events_* functions.
+    for cls_name, about, rows in CS_CALLBACK_CLASSES:
+        L += [f"## {cls_name}", "", f"`public static class {cls_name}`", "", about, "",
+              "| Method | Returns | Description |", "|---|---|---|"]
+        L += [f"| `{sig}` | `{ret}` | {doc} |" for sig, ret, doc in rows]
         L.append("")
 
     # Components

@@ -1,4 +1,5 @@
 #include <ayana/scene/Tilemap.h>
+#include <ayana/scene/Pathfinding.h>
 #include <doctest/doctest.h>
 
 using namespace ayana;
@@ -140,4 +141,26 @@ TEST_CASE("disabled colliders and bodies create no physics shapes") {
     CHECK_FALSE(physics.bodyOf(a).valid());
     REQUIRE(physics.bodyOf(b).valid());
     CHECK((physics.world()->type(physics.bodyOf(b)) == ayana::physics::BodyType::Static));
+}
+
+TEST_CASE("pathfinding: shortest ways, no corner cutting, walled-off goals end (M3-G step 17)") {
+    using ayana::scene::Cell;
+    using ayana::scene::findPath;
+    const auto open = [](ayana::i32, ayana::i32) { return false; };
+    CHECK(findPath(open, {0, 0}, {3, 3}).size() == 4);                      // three diagonal steps
+    CHECK(findPath(open, {0, 0}, {3, 3}, {.diagonal = false}).size() == 7); // six straight ones
+    CHECK(findPath(open, {2, 2}, {2, 2}) == std::vector<Cell>{{2, 2}});
+    // Two blocked cells touching at a corner: a diagonal between them isn't taken.
+    const auto corner = [](ayana::i32 x, ayana::i32 y) { return (x == 1 && y == 0) || (x == 0 && y == 1); };
+    const auto squeezed = findPath(corner, {0, 0}, {1, 1});
+    REQUIRE_FALSE(squeezed.empty());
+    CHECK(squeezed.size() > 2); // around them, not between
+    // A goal inside a closed ring: no way, and the search stops at the box's edge.
+    const auto ring = [](ayana::i32 x, ayana::i32 y) { return std::max(std::abs(x), std::abs(y)) == 3; };
+    ayana::scene::PathOptions box;
+    box.min = {-10, -10};
+    box.max = {10, 10};
+    CHECK(findPath(ring, {8, 8}, {0, 0}, box).empty());
+    CHECK(findPath(ring, {8, 8}, {20, 20}, box).empty()); // outside the box
+    CHECK(findPath(ring, {1, 1}, {0, 0}, box).size() == 2);
 }
