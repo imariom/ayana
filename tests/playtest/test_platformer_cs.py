@@ -6,8 +6,8 @@
 Builds both projects in a temporary folder (the Sandbox, and the Sandbox with the samples/PlatformerCS overlay,
 as the Hub does), plays both headless with the same input, and requires the same score (read from the HUD digits),
 the same coins left, the same restarts and the same player position (to float tolerance). --aot also runs the C#
-project compiled with NativeAOT. The Lua scripts come from git HEAD when available, so local experiments with the
-sample don't break the comparison.
+project compiled with NativeAOT. The Lua scripts and the scenes come from git HEAD when available, so local
+experiments with the sample don't break the comparison.
 """
 
 import json
@@ -27,16 +27,16 @@ WATCH = ["--watch", "Digit 1.SpriteRenderer.firstFrame", "--watch", "Digit 2.Spr
 def copy_project(src: str, dst: str, repo: str) -> None:
     shutil.copytree(src, dst, ignore=lambda d, names: [n for n in names if n.startswith(".") or
                                                        (d == src and n == "Library")])
-    # Committed Lua scripts, when git is there.
-    scripts = os.path.join(dst, "Assets", "Scripts")
-    for name in os.listdir(scripts):
-        if not name.endswith(".lua"):
-            continue
-        rel = os.path.relpath(os.path.join(src, "Assets", "Scripts", name), repo).replace("\\", "/")
-        r = subprocess.run(["git", "-C", repo, "show", f"HEAD:{rel}"], capture_output=True)
-        if r.returncode == 0:
-            with open(os.path.join(scripts, name), "wb") as f:
-                f.write(r.stdout)
+    # Committed Lua scripts and scenes, when git is there.
+    for folder, suffix in (("Scripts", ".lua"), ("Scenes", ".scene")):
+        for name in os.listdir(os.path.join(dst, "Assets", folder)):
+            if not name.endswith(suffix):
+                continue
+            rel = os.path.relpath(os.path.join(src, "Assets", folder, name), repo).replace("\\", "/")
+            r = subprocess.run(["git", "-C", repo, "show", f"HEAD:{rel}"], capture_output=True)
+            if r.returncode == 0:
+                with open(os.path.join(dst, "Assets", folder, name), "wb") as f:
+                    f.write(r.stdout)
 
 
 def apply_overlay(overlay: str, dst: str) -> None:
