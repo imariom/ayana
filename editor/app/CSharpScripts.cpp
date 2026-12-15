@@ -189,9 +189,10 @@ void EditorApp::debugCSharp(u64 frame) {
         m_ctx.selectOnly(coin);
         play();
         check(m_ctx.playing, "csharp: it plays with a C# script on the coin");
-    } else if (stage == 0 && frame > 5 && ((m_ctx.playing && m_playSeconds >= 0.25) || frame == 3000)) {
-        // A quarter second of Play, however many frames that is: a slow build (the sanitizers) ran 30 frames in a
-        // second, and a coin spun a whole turn looked as if it hadn't turned.
+    } else if (stage == 0 && frame > 5 &&
+               ((m_ctx.playing && m_playSeconds >= 0.25 && m_scene.info(find("Coin (1)")).tag == "spun") || frame == 3000)) {
+        // A quarter second of Play and the third update (when Spinner tags the coin), however many frames that is: a
+        // slow build (the sanitizers) ran 30 frames in a second, and a coin spun a whole turn looked unturned.
         const scene::EntityId coin = find("Coin (1)");
         check(m_scene.info(coin).tag == "spun" && std::abs(m_scene.transform(coin).rotation.z) > 0.01f,
               std::format("csharp: the script runs: it turns the coin and tags it (z {:.3f}, '{}')",
