@@ -117,10 +117,14 @@ An Assist panel that turns requests into Proposals. It works through an `IAIProv
 a cloud provider (your own API key, kept in the OS keychain), a local one (later) and a mock (D-046). Project
 data is sent only after you opt in (D-046). The tools the AI can call come from the reflection manifest.
 Providers: OpenAI (the default) and Anthropic. Plan: [milestones/M3-B1-assist-plan.md](milestones/M3-B1-assist-plan.md)
-(D-195 to D-199).
+(D-195 to D-202); how to use it: [AI-ASSIST.md](AI-ASSIST.md).
+
+**Status:** built (steps 1 to 8, 2026-12-15). The mock's "done when" runs in CI (`--debug-assist`). Left: the owner's
+hand tests with real keys, OpenAI and Anthropic.
 
 **Done when:** in the Assist panel, using the MockProvider, "create a cube called Crate at (2,0,0)"
-produces a proposal card. Accept applies it, and a single Ctrl+Z undoes it.
+produces a proposal card. Accept applies it, and a single Ctrl+Z undoes it. By hand, the same request with a real
+key does the same with OpenAI and with Anthropic.
 
 ### M3-B2: Engine-aware code editor
 
