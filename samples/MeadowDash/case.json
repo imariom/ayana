@@ -2,10 +2,6 @@
   "about": "Meadow Dash (D-192), the M3-G sample game, played through with injected input: the settings menu (Portuguese, the music at half volume, jump rebound to K), New Game, a fall in level 1 (a life lost, the camera shakes), a pause and Quit to menu in level 2, Continue from the save, slimes knocked out with pebbles thrown at the mouse, a pause and Resume, level 3's steps and a stomp, the win, and Quit from the menu. Lua, C# and C++ must report the same.",
   "seconds": 38,
   "prefix": "game: ",
-  "languages": [
-    "lua",
-    "csharp"
-  ],
   "mouse": [
     "1536,760@0"
   ],
