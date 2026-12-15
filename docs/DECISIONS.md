@@ -3911,3 +3911,17 @@ D-170's token protocol, as built:
   `game.*` only. Library calls such as `game.frame()` are looked up each time, a negligible cost; `math.*` and the
   other frozen libraries keep their fast paths. The test "game.state is read live by scripts loaded after it was
   set" covers it.
+
+## D-194 Copies point their entity references at the copied objects (2026-12-15, M3-G sample game)
+
+* **The bug:** `Scene::copyTree` copied components as they were, so entity fields (a button's On Click target, a
+  canvas's First Selected, a slider's Fill and Handle, a toggle's Checkmark, a joint's Connected To, UI
+  Navigation) still held the ids of the objects they were copied from. A scene added with `scene.load_additive`
+  or switched to with `scene.load`, a prefab copy and a duplicate all had UI that called the wrong object or none.
+  The sample game's settings menu, added over the main menu, sent its clicks to the main menu.
+* **The fix:** after copying, every reflected entity field (in components, in structs inside them, and in
+  vectors) that names one of the copied objects is pointed at its copy. `Scene::instantiate` does this once for all
+  the roots it copies, so references between a scene's top-level objects (a button calling the "Main Menu"
+  object) follow too.
+* **A reference outside the copied objects is left as it is:** a duplicated button still calls the same menu,
+  and a pasted one the object it called when it was copied. The Hierarchy is skipped: copying sets it.

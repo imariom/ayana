@@ -6,6 +6,7 @@ local spawn
 local safe_until = 0 -- game time: hurt again only after this
 local reload = 0
 local steps = 0
+local arrived = false -- at the door: the hero waits there
 
 local function on_ground(self): boolean
     -- Two short rays from inside the capsule to just under its feet; they skip our own body and triggers.
@@ -26,6 +27,16 @@ local function hurt(self, why: string)
     input.rumble(0.4, 0.8, 0.25)
     audio.play("Audio/hit.wav", 0.8)
     events.emit("lives", game.state.lives)
+    if game.state.lives <= 0 then
+        print("game: game over")
+        save.remove("level")
+        run(function()
+            screen.fade(1, 0.6)
+            wait(0.7)
+            scene.load("Scenes/Menu.scene")
+        end)
+        return
+    end
     self.position = spawn
     self.velocity = vec(0, 0, 0)
     tween.to(self, "SpriteRenderer.color.a", 0.3, 0.15, { plays = 10, yoyo = true }) -- blink while safe
@@ -34,11 +45,15 @@ end
 function on_start(self)
     spawn = self.position
     events.on("level_done", function()
+        arrived = true
+        self.velocity = vec(0, self.velocity.y, 0)
+        self:set_anim_float("speed", 0)
         print(`game: the hero took {steps} steps`)
     end)
 end
 
 function on_update(self, dt)
+    if game.paused() or arrived then return end -- the pause menu has the keys; at the door, the level's over
     local move = input.axis("horizontal")
     local grounded = on_ground(self)
     local vy = self.velocity.y

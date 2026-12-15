@@ -1,6 +1,6 @@
 # Ayana project settings (key = value)
 name = Meadow Dash
-start_scene = Scenes/Level1.scene
+start_scene = Scenes/Menu.scene
 engine_version = 0.1.0
 targets = macOS, Windows, Linux
 language = en

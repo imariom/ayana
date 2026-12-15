@@ -1,26 +1,48 @@
 {
-  "about": "Meadow Dash (D-192), the M3-G sample game, played through with injected input: level 1's gaps, level 2's slimes knocked out with pebbles thrown at the mouse, level 3's steps and a stomp, then the win. Lua, C# and C++ must report the same.",
-  "seconds": 26,
+  "about": "Meadow Dash (D-192), the M3-G sample game, played through with injected input: the settings menu (Portuguese, the music at half volume, jump rebound to K), New Game, a fall in level 1 (a life lost, the camera shakes), a pause and Quit to menu in level 2, Continue from the save, slimes knocked out with pebbles thrown at the mouse, a pause and Resume, level 3's steps and a stomp, the win, and Quit from the menu. Lua, C# and C++ must report the same.",
+  "seconds": 38,
   "prefix": "game: ",
-  "languages": ["lua"],
-  "mouse": ["1536,760@0"],
+  "languages": [
+    "lua"
+  ],
+  "mouse": [
+    "1536,760@0"
+  ],
   "hold": [
-    "d@0.5-26",
-    "space@3.5-3.6",
-    "space@6.35-6.45",
-    "mouse_left@9.4-9.5",
-    "space@10.8-10.9",
-    "mouse_left@12.2-12.3",
-    "mouse_left@16.1-16.2",
-    "space@17.36-17.46",
-    "space@18.7-18.8",
-    "mouse_left@20.13-20.23",
-    "space@21.1-21.2"
+    "k@1.9-2.0",
+    "d@3.633-38",
+    "k@10.667-10.767",
+    "k@13.517-13.617",
+    "escape@15.65-15.75",
+    "mouse_left@18.967-19.067",
+    "k@20.367-20.467",
+    "mouse_left@21.767-21.867",
+    "escape@22.2-22.3",
+    "mouse_left@26.183-26.283",
+    "k@27.443-27.543",
+    "k@28.783-28.883",
+    "mouse_left@30.213-30.313",
+    "k@31.183-31.283"
+  ],
+  "click": [
+    "Settings@0.5",
+    "Language@1.0",
+    "Music Volume@1.3",
+    "Rebind Jump@1.6",
+    "Back@2.3",
+    "New Game@2.6",
+    "Quit To Menu@16.2",
+    "Continue@17.0",
+    "Resume@22.7",
+    "Quit@36.5"
   ],
   "watch": [
     "=scene.current()",
     "=music.current()",
-    "=save.has('level')"
+    "=save.has('level')",
+    "=text.language()",
+    "=input.binding('jump', 1)",
+    "=audio.volume('music')"
   ],
   "expect": {
     "exit": "quit"

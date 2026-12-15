@@ -1,0 +1,448 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_meadow_dash.py: change it there.
+ayana-scene 2
+name "Hud"
+
+entity cc7d03c7c6957e6cb029425e3afd6ec9 {
+  EntityInfo {
+    name "Game HUD"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Scripts {
+    entries [
+{{script Hud}}
+    ]
+  }
+}
+
+entity 8801b2d3c8300cf5903b26f1ddf4c099 {
+  EntityInfo {
+    name "HUD"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiCanvas {
+    resolution (640 360)
+    order 10
+  }
+}
+
+entity 0ea4dd8d339ca9d6ae130511f7e3fa4e {
+  parent 8801b2d3c8300cf5903b26f1ddf4c099
+  EntityInfo {
+    name "Score"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (0 0)
+    pivot (0 0)
+    position (16 14)
+    size (200 24)
+  }
+  UiText {
+    text "Score: 0"
+    size 18
+    color (0.98 0.97 0.92 1)
+    align Left
+    verticalAlign Middle
+    wrap false
+    shadowColor (0.05 0.08 0.12 0.8)
+    shadowOffset (1 1)
+  }
+}
+
+entity b6957457591a842076045d1035f6adab {
+  parent 8801b2d3c8300cf5903b26f1ddf4c099
+  EntityInfo {
+    name "Lives"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (0 0)
+    pivot (0 0)
+    position (16 40)
+    size (200 24)
+  }
+  UiText {
+    text "Lives: 3"
+    size 18
+    color (0.98 0.97 0.92 1)
+    align Left
+    verticalAlign Middle
+    wrap false
+    shadowColor (0.05 0.08 0.12 0.8)
+    shadowOffset (1 1)
+  }
+}
+
+entity 0e97c1668e834b97a2998dbae597020a {
+  parent 8801b2d3c8300cf5903b26f1ddf4c099
+  EntityInfo {
+    name "Level Name"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0.5 0)
+    anchorMax (0.5 0)
+    pivot (0.5 0)
+    position (0 14)
+    size (300 24)
+  }
+  UiText {
+    text "Level 1"
+    size 18
+    color (0.98 0.97 0.92 1)
+    align Center
+    verticalAlign Middle
+    wrap false
+    shadowColor (0.05 0.08 0.12 0.8)
+    shadowOffset (1 1)
+  }
+}
+
+entity 6ce4af52e74a6603ae6d2100ebf0a2dc {
+  parent 8801b2d3c8300cf5903b26f1ddf4c099
+  EntityInfo {
+    name "Banner"
+    tag ""
+    active false
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0.5 0.5)
+    anchorMax (0.5 0.5)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (600 80)
+  }
+  UiText {
+    text "You win!"
+    key "hud.win"
+    size 48
+    color (0.98 0.97 0.92 1)
+    align Center
+    verticalAlign Middle
+    wrap false
+    shadowColor (0.05 0.08 0.12 0.8)
+    shadowOffset (1 1)
+  }
+}
+
+entity ecb03eb47b8082a62a2d3e840a8bc873 {
+  EntityInfo {
+    name "Pause Menu"
+    tag ""
+    active false
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiCanvas {
+    resolution (640 360)
+    order 20
+    firstSelected 73f306d371b944725b76c6e74439748a
+  }
+}
+
+entity 7e626bc718bcb4b5b151b788ee1ff8c1 {
+  parent ecb03eb47b8082a62a2d3e840a8bc873
+  EntityInfo {
+    name "Pause Shade"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (0 0)
+  }
+  UiImage {
+    color (0 0 0 0.45)
+  }
+}
+
+entity 361fa8d4b4fd3734ba304d0d64521ccd {
+  parent ecb03eb47b8082a62a2d3e840a8bc873
+  EntityInfo {
+    name "Pause Title"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0.5 0.5)
+    anchorMax (0.5 0.5)
+    pivot (0.5 0.5)
+    position (0 -80)
+    size (300 40)
+  }
+  UiText {
+    text "Paused"
+    key "pause.title"
+    size 32
+    color (0.98 0.97 0.92 1)
+    align Center
+    verticalAlign Middle
+    wrap false
+    shadowColor (0.05 0.08 0.12 0.8)
+    shadowOffset (1 1)
+  }
+}
+
+entity 73f306d371b944725b76c6e74439748a {
+  parent ecb03eb47b8082a62a2d3e840a8bc873
+  EntityInfo {
+    name "Resume"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0.5 0.5)
+    anchorMax (0.5 0.5)
+    pivot (0.5 0.5)
+    position (0 -20)
+    size (200 32)
+  }
+  UiImage {
+    color (0.27 0.52 0.35 1)
+  }
+  UiButton {
+    normalColor (1 1 1 1)
+    hoverColor (1 1 0.85 1)
+    pressedColor (0.75 0.75 0.7 1)
+    focusedColor (1 0.92 0.6 1)
+    hoverScale 1.04
+    focusedScale 1.04
+    onClick { target cc7d03c7c6957e6cb029425e3afd6ec9 method "{{method resume}}" }
+  }
+}
+
+entity c65df18738189ae886f1aeda66f9ba1f {
+  parent 73f306d371b944725b76c6e74439748a
+  EntityInfo {
+    name "Resume Label"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (0 0)
+  }
+  UiText {
+    text "Resume"
+    key "pause.resume"
+    size 16
+    color (0.98 0.97 0.92 1)
+    align Center
+    verticalAlign Middle
+    wrap false
+    shadowColor (0.05 0.08 0.12 0.8)
+    shadowOffset (1 1)
+  }
+}
+
+entity f17d0e0055a1b28eb7e194ee479deabf {
+  parent ecb03eb47b8082a62a2d3e840a8bc873
+  EntityInfo {
+    name "Pause Settings"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0.5 0.5)
+    anchorMax (0.5 0.5)
+    pivot (0.5 0.5)
+    position (0 22)
+    size (200 32)
+  }
+  UiImage {
+    color (0.27 0.52 0.35 1)
+  }
+  UiButton {
+    normalColor (1 1 1 1)
+    hoverColor (1 1 0.85 1)
+    pressedColor (0.75 0.75 0.7 1)
+    focusedColor (1 0.92 0.6 1)
+    hoverScale 1.04
+    focusedScale 1.04
+    onClick { target cc7d03c7c6957e6cb029425e3afd6ec9 method "{{method open_settings}}" }
+  }
+}
+
+entity 23607276001afcb584cf5622e4f57ebe {
+  parent f17d0e0055a1b28eb7e194ee479deabf
+  EntityInfo {
+    name "Pause Settings Label"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (0 0)
+  }
+  UiText {
+    text "Settings"
+    key "pause.settings"
+    size 16
+    color (0.98 0.97 0.92 1)
+    align Center
+    verticalAlign Middle
+    wrap false
+    shadowColor (0.05 0.08 0.12 0.8)
+    shadowOffset (1 1)
+  }
+}
+
+entity 0bd3570ad07e0efa0b9ead429e0d26a0 {
+  parent ecb03eb47b8082a62a2d3e840a8bc873
+  EntityInfo {
+    name "Quit To Menu"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0.5 0.5)
+    anchorMax (0.5 0.5)
+    pivot (0.5 0.5)
+    position (0 64)
+    size (200 32)
+  }
+  UiImage {
+    color (0.27 0.52 0.35 1)
+  }
+  UiButton {
+    normalColor (1 1 1 1)
+    hoverColor (1 1 0.85 1)
+    pressedColor (0.75 0.75 0.7 1)
+    focusedColor (1 0.92 0.6 1)
+    hoverScale 1.04
+    focusedScale 1.04
+    onClick { target cc7d03c7c6957e6cb029425e3afd6ec9 method "{{method quit_to_menu}}" }
+  }
+}
+
+entity 75e463a0eae32755e43325b6cce7fe53 {
+  parent 0bd3570ad07e0efa0b9ead429e0d26a0
+  EntityInfo {
+    name "Quit To Menu Label"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  UiRect {
+    anchorMin (0 0)
+    anchorMax (1 1)
+    pivot (0.5 0.5)
+    position (0 0)
+    size (0 0)
+  }
+  UiText {
+    text "Quit to menu"
+    key "pause.quit"
+    size 16
+    color (0.98 0.97 0.92 1)
+    align Center
+    verticalAlign Middle
+    wrap false
+    shadowColor (0.05 0.08 0.12 0.8)
+    shadowOffset (1 1)
+  }
+}

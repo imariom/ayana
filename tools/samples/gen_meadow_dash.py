@@ -121,6 +121,10 @@ class Scene:
         self.name = name
         self.entities = []
 
+    def id(self, name: str) -> str:
+        """The id an entity added with this name (or key) has, for references to it before it's added."""
+        return guid(self.name, name)
+
     def add(self, name, *components, parent=None, tag="", active=True, pos=(0, 0, 0), scale=(1, 1, 1), key=None):
         gid = guid(self.name, key or name)
         head = [f"entity {gid} {{"]
@@ -304,6 +308,185 @@ def level(number: int) -> None:
     write_meta(f"Scenes/Level{number}.scene")
 
 
+# --- Game UI ----------------------------------------------------------------------------------------------------
+# Canvases are 640 x 360 units, scaled with the screen. Colors are the game's own (not the editor's theme).
+
+INK = (0.98, 0.97, 0.92, 1)
+SHADOW = (0.05, 0.08, 0.12, 0.8)
+PANEL = (0.1, 0.13, 0.2, 0.92)
+BUTTON = (0.27, 0.52, 0.35, 1)
+TRACK = (0.16, 0.2, 0.28, 1)
+FILL = (0.98, 0.78, 0.3, 1)
+
+
+def canvas(order: int, first=None) -> str:
+    fields = {"resolution": "(640 360)", "order": order}
+    if first:
+        fields["firstSelected"] = first
+    return block("UiCanvas", fields)
+
+
+def rect(pos=(0, 0), size=(100, 30), anchor=(0.5, 0.5), pivot=(0.5, 0.5)) -> str:
+    return block("UiRect", {"anchorMin": vec(*anchor), "anchorMax": vec(*anchor), "pivot": vec(*pivot),
+                            "position": vec(*pos), "size": vec(*size)})
+
+
+def fill_rect(inset=(0, 0)) -> str:
+    return block("UiRect", {"anchorMin": "(0 0)", "anchorMax": "(1 1)", "pivot": "(0.5 0.5)", "position": "(0 0)",
+                            "size": vec(*inset)})
+
+
+def image(color) -> str:
+    return block("UiImage", {"color": vec(*color)})
+
+
+def label(text: str, key: str = "", size=16, align="Center", valign="Middle", color=INK) -> str:
+    fields = {"text": f'"{text}"'}
+    if key:
+        fields["key"] = f'"{key}"'
+    fields.update({"size": num(float(size)), "color": vec(*color), "align": align, "verticalAlign": valign,
+                   "wrap": "false", "shadowColor": vec(*SHADOW), "shadowOffset": "(1 1)"})
+    return block("UiText", fields)
+
+
+def call(target: str, method: str) -> str:
+    return f'{{ target {target} method "{{{{method {method}}}}}" }}'
+
+
+def button(target: str, method: str) -> str:
+    return block("UiButton", {"normalColor": "(1 1 1 1)", "hoverColor": "(1 1 0.85 1)",
+                              "pressedColor": "(0.75 0.75 0.7 1)", "focusedColor": "(1 0.92 0.6 1)",
+                              "hoverScale": "1.04", "focusedScale": "1.04", "onClick": call(target, method)})
+
+
+def add_button(s: Scene, name: str, text: str, key: str, target: str, method: str, parent: str, pos, size=(200, 32),
+               active=True) -> str:
+    gid = s.add(name, rect(pos, size), image(BUTTON), button(target, method), parent=parent, active=active)
+    s.add(f"{name} Label", fill_rect(), label(text, key), parent=gid)
+    return gid
+
+
+def add_slider(s: Scene, name: str, target: str, method: str, parent: str, pos, size=(220, 12), anchor=(0.5, 0.5),
+               pivot=(0.5, 0.5)) -> str:
+    fill, handle = s.id(f"{name} Fill"), s.id(f"{name} Handle")
+    gid = s.add(name, rect(pos, size, anchor, pivot), image(TRACK), block("UiButton", {}),
+                block("UiSlider", {"value": "1", "fill": fill, "handle": handle,
+                                   "onValueChanged": call(target, method)}), parent=parent)
+    s.add(f"{name} Fill", fill_rect(), image(FILL), parent=gid)
+    s.add(f"{name} Handle", rect((0, 0), (10, 22), (0, 0.5), (0, 0.5)), image(INK), parent=gid)
+    return gid
+
+
+def add_toggle(s: Scene, name: str, text: str, key: str, target: str, method: str, parent: str, pos) -> str:
+    check = s.id(f"{name} Check")
+    gid = s.add(name, rect(pos, (300, 28)), image((1, 1, 1, 0)), block("UiButton", {}),
+                block("UiToggle", {"isOn": "false", "checkmark": check, "onValueChanged": call(target, method)}),
+                parent=parent)
+    box = s.add(f"{name} Box", rect((0, 0), (22, 22), (0, 0.5), (0, 0.5)), image(TRACK), parent=gid)
+    s.add(f"{name} Check", fill_rect((-8, -8)), image(FILL), parent=box)
+    s.add(f"{name} Label", block("UiRect", {"anchorMin": "(0 0)", "anchorMax": "(1 1)", "pivot": "(0.5 0.5)",
+                                            "position": "(18 0)", "size": "(-36 0)"}),
+          label(text, key, align="Left"), parent=gid)
+    return gid
+
+
+def menu_scene() -> None:
+    s = Scene("Menu")
+    menu = s.add("Main Menu", scripts("Menu"))
+    camera = s.add("Menu Camera", block("CameraComponent", {
+        "enabled": "true", "mode": "Orthographic2D", "viewHeight": "11", "pixelsPerUnit": "16", "pixelPerfect": "true",
+        "ambientColor": "(1 1 1)"}), tag="MainCamera")
+    s.add("Sky", sprite("Textures/sky.png", order=-100), parent=camera, scale=(2, 2, 1))
+    ui = s.add("Menu UI", canvas(10, s.id("New Game")))
+    s.add("Title", rect((0, 70), (600, 60), (0.5, 0)), label("Meadow Dash", "menu.title", 44), parent=ui)
+    for i, (name, text, key, method) in enumerate([
+            ("Continue", "Continue", "menu.continue", "continue_game"),
+            ("New Game", "New Game", "menu.new_game", "new_game"),
+            ("Settings", "Settings", "menu.settings", "open_settings"),
+            ("Quit", "Quit", "menu.quit", "quit")]):
+        add_button(s, name, text, key, menu, method, ui, (0, -40 + i * 42))
+    s.add("Hint", rect((0, -24), (600, 24), (0.5, 1)),
+          label("A/D to run, Space to jump, click to throw a pebble", "menu.hint", 13), parent=ui)
+    write("Assets/Scenes/Menu.scene", s.text())
+    write_meta("Scenes/Menu.scene")
+
+
+def hud_scene() -> None:
+    s = Scene("Hud")
+    hud = s.add("Game HUD", scripts("Hud"))
+    ui = s.add("HUD", canvas(10))
+    s.add("Score", rect((16, 14), (200, 24), (0, 0), (0, 0)), label("Score: 0", size=18, align="Left"), parent=ui)
+    s.add("Lives", rect((16, 40), (200, 24), (0, 0), (0, 0)), label("Lives: 3", size=18, align="Left"), parent=ui)
+    s.add("Level Name", rect((0, 14), (300, 24), (0.5, 0), (0.5, 0)), label("Level 1", size=18), parent=ui)
+    s.add("Banner", rect((0, 0), (600, 80)), label("You win!", "hud.win", 48), parent=ui, active=False)
+    pause = s.add("Pause Menu", canvas(20, s.id("Resume")), active=False)
+    s.add("Pause Shade", fill_rect(), image((0, 0, 0, 0.45)), parent=pause)
+    s.add("Pause Title", rect((0, -80), (300, 40)), label("Paused", "pause.title", 32), parent=pause)
+    add_button(s, "Resume", "Resume", "pause.resume", hud, "resume", pause, (0, -20))
+    add_button(s, "Pause Settings", "Settings", "pause.settings", hud, "open_settings", pause, (0, 22))
+    add_button(s, "Quit To Menu", "Quit to menu", "pause.quit", hud, "quit_to_menu", pause, (0, 64))
+    write("Assets/Scenes/Hud.scene", s.text())
+    write_meta("Scenes/Hud.scene")
+
+
+def settings_scene() -> None:
+    s = Scene("Settings")
+    menu = s.add("Settings Menu", scripts("Settings"))
+    ui = s.add("Settings UI", canvas(30, s.id("Master Volume")))
+    s.add("Settings Shade", fill_rect(), image((0, 0, 0, 0.35)), parent=ui)
+    panel = s.add("Settings Panel", rect((0, 0), (420, 320)), image(PANEL), parent=ui)
+    s.add("Settings Title", rect((0, 24), (400, 36), (0.5, 0)), label("Settings", "settings.title", 26), parent=panel)
+    for i, (name, text, key, method) in enumerate([
+            ("Master Volume", "Volume", "settings.master", "master_volume"),
+            ("Music Volume", "Music", "settings.music", "music_volume"),
+            ("Effects Volume", "Effects", "settings.effects", "effects_volume")]):
+        y = 66 + i * 34
+        s.add(f"{name} Text", rect((24, y), (140, 24), (0, 0), (0, 0.5)), label(text, key, align="Left"), parent=panel)
+        add_slider(s, name, menu, method, panel, (-24, y), (220, 12), (1, 0), (1, 0.5))  # at the panel's right
+    add_toggle(s, "Fullscreen", "Fullscreen", "settings.fullscreen", menu, "fullscreen", panel, (0, 12))
+    add_button(s, "Language", "Language: English", "settings.language", menu, "next_language", panel, (0, 48),
+               (300, 30))
+    add_button(s, "Rebind Jump", "Jump: space", "", menu, "rebind_jump", panel, (0, 84), (300, 30))
+    add_button(s, "Back", "Back", "settings.back", menu, "back", panel, (0, 128), (140, 30))
+    write("Assets/Scenes/Settings.scene", s.text())
+    write_meta("Scenes/Settings.scene")
+
+
+STRINGS = {
+    "en": [
+        ("menu.title", "Meadow Dash"), ("menu.continue", "Continue"), ("menu.new_game", "New Game"),
+        ("menu.settings", "Settings"), ("menu.quit", "Quit"),
+        ("menu.hint", "A/D to run, Space to jump, click to throw a pebble"),
+        ("hud.score", "Score"), ("hud.lives", "Lives"), ("hud.level", "Level"), ("hud.win", "You win!"),
+        ("pause.title", "Paused"), ("pause.resume", "Resume"), ("pause.settings", "Settings"),
+        ("pause.quit", "Quit to menu"),
+        ("settings.title", "Settings"), ("settings.master", "Volume"), ("settings.music", "Music"),
+        ("settings.effects", "Effects"), ("settings.fullscreen", "Fullscreen"),
+        ("settings.language", "Language: English"), ("settings.jump", "Jump:"),
+        ("settings.press_key", "Press a key for Jump..."), ("settings.back", "Back"),
+    ],
+    "pt": [
+        ("menu.title", "Meadow Dash"), ("menu.continue", "Continuar"), ("menu.new_game", "Novo jogo"),
+        ("menu.settings", "Definições"), ("menu.quit", "Sair"),
+        ("menu.hint", "A/D para correr, Espaço para saltar, clique para atirar uma pedra"),
+        ("hud.score", "Pontos"), ("hud.lives", "Vidas"), ("hud.level", "Nível"), ("hud.win", "Ganhaste!"),
+        ("pause.title", "Pausa"), ("pause.resume", "Continuar"), ("pause.settings", "Definições"),
+        ("pause.quit", "Sair para o menu"),
+        ("settings.title", "Definições"), ("settings.master", "Volume"), ("settings.music", "Música"),
+        ("settings.effects", "Efeitos"), ("settings.fullscreen", "Ecrã inteiro"),
+        ("settings.language", "Idioma: Português"), ("settings.jump", "Saltar:"),
+        ("settings.press_key", "Prima uma tecla para Saltar..."), ("settings.back", "Voltar"),
+    ],
+}
+
+
+def strings() -> None:
+    for code, pairs in STRINGS.items():
+        write(f"Assets/Localization/{code}.strings",
+              "# Ayana strings (D-191)\n" + "".join(f"{k} = {v}\n" for k, v in pairs))
+        write_meta(f"Localization/{code}.strings")
+
+
 # --- Animation, strings, settings --------------------------------------------------------------------------------
 
 def animation() -> None:
@@ -336,7 +519,7 @@ def project() -> None:
     write("project.ayana", "\n".join([
         "# Ayana project settings (key = value)",
         "name = Meadow Dash",
-        "start_scene = Scenes/Level1.scene",
+        "start_scene = Scenes/Menu.scene",
         "engine_version = 0.1.0",
         "targets = macOS, Windows, Linux",
         "language = en",
@@ -361,6 +544,10 @@ def main() -> None:
     prefabs()
     for n in LEVELS:
         level(n)
+    strings()
+    menu_scene()
+    hud_scene()
+    settings_scene()
     print(f"wrote {OUT}")
 
 

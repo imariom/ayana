@@ -1,5 +1,6 @@
 #include <ayana/scene/Scene.h>
 #include <ayana/scene/ScriptList.h>
+#include <ayana/scene/Ui.h>
 #include <ayana/reflect/Registry.h>
 #include <doctest/doctest.h>
 
@@ -91,6 +92,42 @@ TEST_CASE("subtree + instantiate round trip (clipboard)") {
     const std::vector<EntityId> kids = s.children(pasted);
     REQUIRE(kids.size() == 1);
     CHECK(names(s, kids[0]) == std::vector<std::string>{"C"});
+}
+
+TEST_CASE("copies point their entity references at the copied objects (D-194)") {
+    // A menu: a canvas whose First Selected is its button, and a button whose On Click calls a script object.
+    Scene menu;
+    const EntityId script = menu.create("Menu Script");
+    const EntityId canvas = menu.create("Canvas");
+    const EntityId button = menu.create("Button", canvas);
+    const EntityId outside = menu.create("Elsewhere");
+    UiCanvas c;
+    c.firstSelected = button;
+    menu.set(canvas, c);
+    UiButton b;
+    b.onClick.target = script;
+    menu.set(button, b);
+    UiEvents events;
+    events.handlers.push_back({UiEventKind::Hover, UiCall{outside, "hover"}});
+    menu.set(button, events);
+
+    // A whole scene added to one that already has objects (scene.load_additive, scene.load): the ids differ, and
+    // the references follow, across the scene's top-level objects too.
+    Scene all;
+    all.create("Level");
+    all.instantiate(menu, kNoEntity, kNoEntity);
+    for (const EntityId e : all.all()) {
+        if (all.name(e) != "Button") continue;
+        CHECK(all.name(all.get<UiButton>(e)->onClick.target) == "Menu Script");
+        CHECK(all.name(all.get<UiEvents>(e)->handlers.front().call.target) == "Elsewhere");
+        CHECK(all.get<UiCanvas>(all.parent(e))->firstSelected == e);
+    }
+
+    // A duplicate in the same scene: its own parts are its own, what's outside stays.
+    const EntityId copy = menu.duplicate(canvas);
+    const EntityId copyButton = menu.children(copy).front();
+    CHECK(menu.get<UiCanvas>(copy)->firstSelected == copyButton);
+    CHECK(menu.get<UiButton>(copyButton)->onClick.target == script);
 }
 
 TEST_CASE("a scene copy is an independent snapshot") {

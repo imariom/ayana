@@ -1,6 +1,6 @@
--- Level.lua: on each level's "Level" object (its tilemap). Starts the level and keeps the score: coins, slimes and
--- the door send events, this adds them up in game.state, which lasts from level to level. The same as Level.cs
--- and Level.cpp.
+-- Level.lua: on each level's "Level" object (its tilemap). Starts the level, adds the HUD, and keeps the score:
+-- coins and slimes send events, this adds them up in game.state, which lasts from level to level. The same as
+-- Level.cs and Level.cpp.
 local number = 1
 
 function on_start(self)
@@ -10,6 +10,7 @@ function on_start(self)
     game.state.level = number
     music.play("Audio/music.wav", 1) -- already playing from the last level: it carries on
     screen.fade(0, 0.4)
+    scene.load_additive("Scenes/Hud.scene")
     events.on("points", function(points)
         game.state.score += points
         events.emit("score", game.state.score)
