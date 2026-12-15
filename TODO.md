@@ -1,0 +1,622 @@
+# TODO
+
+Work that follows from the [engine audit](docs/ENGINE_AUDIT.md) (2026-12-15), ordered by dependency. Nothing here has been
+started.
+
+Sizes: `S` up to 2 days, `M` up to a week, `L` 2 to 3 weeks, `XL` longer, for one experienced developer. They are rough
+estimates. New libraries must be permissively licensed and pinned in `cmake/Dependencies.cmake`.
+
+**What can be deferred:** none of the 2D must-haves in Milestone 1 block 3D. Tasks 0.1 to 0.10 are the ones 3D needs;
+0.11 to 0.18 are foundation work that can run alongside or after it.
+
+## Milestone 0: foundation fixes and blockers before 3D
+
+### Needed before 3D
+
+- [ ] **0.1 Make `platformer_cs` independent of local scene edits** `[MUST]` `[S]`
+  - Why: the baseline is red, and the project rules say not to start a step on a red baseline
+  - Current state: `tests/playtest/test_platformer_cs.py` takes Lua scripts from git but `samples/Sandbox/Assets/Scenes/Main.scene` from the working folder, where two coins have been moved
+  - Done when: the full `ctest --preset macos-debug` passes with the scene edit still in place
+  - Depends on: none
+  - Approach: copy the committed scene in `copy_project`, as it already does for scripts. Committing or reverting the scene edit is the owner's choice
+
+- [ ] **0.2 Add a 3D rendering test** `[MUST]` `[S]`
+  - Why: nothing detects a regression in 3D rendering, and the next tasks change that code heavily
+  - Current state: `tests/gpu/` covers only 2D and water; `Renderer::render` has no pixel test
+  - Done when: a small lit scene is checked on Metal and Vulkan, and breaking the mesh shader makes the test fail
+  - Depends on: 0.1
+  - Approach: add `tests/gpu/test_render3d_gpu.cpp`, following `tests/gpu/test_render2d_gpu.cpp`
+
+- [ ] **0.3 Remove the limit of about 1,000 meshes** `[MUST]` `[S]`
+  - Why: ordinary 3D scenes crash
+  - Current state: object data goes in a fixed 256 KB buffer (`engine/render/include/ayana/render/Renderer.h:88`), and overflow aborts (`engine/render/src/Renderer.cpp:387`)
+  - Done when: a test draws 10,000 meshes on both backends without an error
+  - Depends on: 0.2
+  - Approach: a growable storage buffer indexed per object, like the sprite buffer at `engine/render/src/Renderer.cpp:611`. This also prepares for instancing
+
+- [ ] **0.4 Support full 3D rotation in scripts and physics write-back** `[MUST]` `[M]`
+  - Why: gameplay code can't rotate 3D objects, and Z-only changes erase their X and Y rotation
+  - Current state: `entity_set_rotation` takes one angle (`engine/scripting/src/Api.cpp:182`); 2D physics writes through `Scene::setWorldPose2D` (`engine/scene/src/Scene.cpp:353`)
+  - Done when: Lua, C# and C++ can read and set a 3D rotation, look at a point, and read forward, right and up; changing only Z keeps X and Y; 2D scripts behave as before; the three-language tests pass
+  - Depends on: 0.1
+  - Approach: add functions to `engine/scripting/include/ayana/scripting/Api.h` so all bindings are generated. Keep `rotation` as degrees around Z
+
+- [ ] **0.5 Add mip, array and cube textures to the RHI** `[MUST]` `[M]`
+  - Why: shadow cascades, skyboxes, image-based lighting and clean texture filtering all need them
+  - Current state: one layer (`engine/rhi/vulkan/VulkanDevice.cpp:748`) and one uploaded mip level (`engine/rhi/metal/MetalDevice.cpp:364`)
+  - Done when: GPU tests upload and sample each kind on both backends, and can render into one layer or mip level
+  - Depends on: 0.2
+  - Approach: extend `TextureDesc`, attachments and uploads in `engine/rhi/include/ayana/rhi/Types.h` and both backends
+
+- [ ] **0.6 Add shadow-map support to the RHI** `[MUST]` `[S]`
+  - Why: shadow maps can't be rendered or sampled properly without it
+  - Current state: no comparison samplers or depth bias; the scene depth buffer is discarded after use (`engine/render/src/Renderer.cpp:471`)
+  - Done when: a GPU test renders depth, then samples it with comparison, on both backends
+  - Depends on: 0.5
+  - Approach: add the fields to the sampler and pipeline descriptions in `engine/rhi/include/ayana/rhi/Types.h`, and implement them twice
+
+- [ ] **0.7 Split the renderer into passes with one shared post chain** `[MUST]` `[M]`
+  - Why: shadows, post-processing and mixed 2D/3D frames would otherwise be written twice
+  - Current state: `engine/render/src/Renderer.cpp` is 1,115 lines with separate `render` and `render2D` paths; bloom is 2D only
+  - Done when: both paths run as ordered passes with declared inputs and outputs, bloom works in 3D, and the existing 2D pixel tests pass unchanged
+  - Depends on: 0.2, 0.3
+  - Approach: move each pass to its own file with a small pass list. A full render graph isn't needed yet
+
+- [ ] **0.8 Add tangent and skinning vertex data** `[MUST]` `[S]`
+  - Why: normal maps need tangents and animation needs joints and weights; changing the format later breaks every mesh path
+  - Current state: one fixed position, normal and UV layout (`engine/render/include/ayana/render/Mesh.h:12`)
+  - Done when: meshes declare which streams they have, glTF tangents are loaded or generated, and existing scenes look the same
+  - Depends on: 0.2
+  - Approach: separate vertex streams; MikkTSpace for missing tangents
+
+- [ ] **0.9 Add material assets and a pipeline cache** `[MUST]` `[L]`
+  - Why: without them, every new surface type means editing the renderer
+  - Current state: three factors per material (`engine/render/include/ayana/render/RenderWorld.h:20`) and hard-coded bindings (`engine/render/src/Renderer.cpp:89`)
+  - Done when: a text `.material` asset with factors, textures, blend mode and double-sided settings can be edited in the Inspector with undo, reloads live, and renders on both backends
+  - Depends on: 0.5, 0.7, 0.8
+  - Approach: a reflected material type in `engine/assets` and `engine/render`; pipelines keyed by material features and vertex streams
+
+- [ ] **0.10 Make the simulation step independent of 2D physics** `[MUST]` `[M]`
+  - Why: 3D physics needs the same fixed step, interpolation and events without copying the script system
+  - Current state: `PhysicsSystem2D` is named directly in `engine/scripting/include/ayana/scripting/ScriptSystem.h:107`, the script context, the player and the editor
+  - Done when: the script system steps a list of physics systems, all 2D physics tests pass unchanged, and a build without a 3D physics module works
+  - Depends on: 0.4
+  - Approach: a small interface (step, interpolate, take events) in `engine/scene`. Record in `docs/DECISIONS.md` that 3D physics and navigation are optional modules
+
+### Foundation work that doesn't block 3D
+
+- [ ] **0.11 Add import settings and an asset cache** `[MUST]` `[L]`
+  - Why: compression, atlases, color space and packaging all need a processed form of each asset
+  - Current state: `.meta` files hold only an ID (`engine/assets/src/AssetDatabase.cpp:154`); the player decodes source files
+  - Done when: texture and model settings are stored in `.meta` and edited with undo; outputs are cached by content hash and settings; changing a setting reimports only that asset
+  - Depends on: 0.1
+  - Approach: an import step in `engine/assets` writing to the project's `Library/` folder
+
+- [ ] **0.12 Load assets in the background** `[MUST]` `[L]`
+  - Why: the first use of a large asset stalls the game
+  - Current state: loads happen in `engine/render/src/TextureCache.cpp:32` and `engine/render/src/ModelCache.cpp:32`; the job system (`engine/core/include/ayana/core/JobSystem.h:32`) is unused
+  - Done when: decoding runs on workers, a script can preload a scene and follow its progress, a placeholder shows until an asset is ready, and the thread sanitizer reports no errors
+  - Depends on: 0.11
+  - Approach: decode on jobs and upload on the main thread. See the deferred `load_async` notes in D-178
+
+- [ ] **0.13 Make the editor and player relocatable** `[MUST]` `[S]`
+  - Why: neither can run properly on another machine, which blocks packaging
+  - Current state: source paths are compiled in (`editor/CMakeLists.txt:158`)
+  - Done when: both run from a copied folder with the source tree renamed, including templates and C# scripts
+  - Depends on: none
+  - Approach: find templates and managed files relative to the executable
+
+- [ ] **0.14 Package a desktop game in one click** `[MUST]` `[L]`
+  - Why: games made with Ayana can't be shipped today
+  - Current state: no packaging or Build menu; NativeAOT publishing for C# exists
+  - Done when: a Build command turns MeadowDash into a standalone app for the current desktop system, and it runs on a machine without Ayana, the .NET SDK or source assets
+  - Depends on: 0.11, 0.13
+  - Approach: a packaging library used by the editor and a command-line tool, plus a pack-file reader in `engine/assets`. Build each system's package in CI. Signing and notarization can follow
+
+- [ ] **0.15 Add GPU timings and a profiler panel** `[MUST]` `[M]`
+  - Why: 3D performance work needs numbers
+  - Current state: optional Tracy hooks (`engine/core/include/ayana/core/Profile.h:10`) and a frame stats overlay
+  - Done when: a panel shows CPU and GPU time per pass and texture, buffer and heap memory, on both backends
+  - Depends on: 0.7
+  - Approach: timestamp queries in the RHI; named scopes; counters at allocation points
+
+- [ ] **0.16 Write crash reports** `[MUST]` `[M]`
+  - Why: crashes on other people's machines can't be diagnosed
+  - Current state: only unsaved-work recovery (`editor/app/Recovery.cpp`)
+  - Done when: a forced crash in the editor or player leaves a local report with a stack trace, version and recent log on all three systems; nothing is sent anywhere
+  - Depends on: none
+  - Approach: Crashpad (Apache-2.0), or a small handler per system
+
+- [ ] **0.17 Add positional audio for 2D and 3D** `[MUST]` `[M]`
+  - Why: covers the positional audio must-haves for both 2D and 3D
+  - Current state: spatialization is off (`engine/audio/src/AudioEngine.cpp:123`), and pan can't be set from a component or script
+  - Done when: audio sources have 2D or 3D mode, range and falloff; a listener follows the camera or a chosen object; tests check left, right and distance gain
+  - Depends on: 0.4
+  - Approach: turn on miniaudio's spatializer; extend `AudioSource` (`engine/scene/include/ayana/scene/Components.h:454`) and add a listener component
+
+- [ ] **0.18 Update outdated documentation** `[MUST]` `[S]`
+  - Why: the README undersells finished work and misleads new readers
+  - Current state: `README.md:135` calls Assist a mock; `docs/ARCHITECTURE.md:219` says SPIR-V output is still to come
+  - Done when: both match the code, and `docs/ROADMAP.md` points to this file for 3D ordering
+  - Depends on: none
+  - Approach: edit the three files
+
+## Milestone 1: remaining 2D must-haves
+
+**No task here blocks 3D**, so any of them can be deferred. If you do only a few, start with 1.1, 1.4 and 1.5: they affect
+the most games.
+
+- [ ] **1.1 Add sprite assets with free-form frames and pivots** `[MUST]` `[L]`
+  - Why: atlases, slicing, pivots and per-sprite collision all depend on it
+  - Current state: frames are cells of a uniform grid (`engine/scene/include/ayana/scene/Components.h:193`)
+  - Done when: a sprite can use any rectangle and pivot, small images are packed into atlases at import, off-screen sprites are skipped, and existing scenes load unchanged
+  - Depends on: 0.11
+  - Approach: store frame data with the texture's import settings; pack with stb_rect_pack; migrate by treating grids as generated frames
+
+- [ ] **1.2 Add polygon colliders** `[MUST]` `[S]`
+  - Why: slopes and per-sprite shapes need them
+  - Current state: box, circle and capsule only (`engine/scene/include/ayana/scene/Components.h:355`)
+  - Done when: convex and concave outlines collide, can be edited in the Scene view, and are covered by tests
+  - Depends on: none
+  - Approach: split concave outlines into Box2D polygons
+
+- [ ] **1.3 Build a sprite slicer** `[MUST]` `[M]`
+  - Why: entering frame sizes by hand is slow and can't handle irregular sheets
+  - Current state: collider editing exists (`editor/panels/SceneViewColliders.cpp:56`); no slicer
+  - Done when: a sheet can be sliced by grid or by transparent gaps, and pivots and collision shapes can be dragged, with undo
+  - Depends on: 1.1, 1.2
+  - Approach: a new editor panel that reuses the collider handles
+
+- [ ] **1.4 Add sorting layers and Y-sorting** `[MUST]` `[M]`
+  - Why: top-down games need it, and today each one scripts its own
+  - Current state: one integer order (`engine/scene/include/ayana/scene/Components.h:211`); Emberwood sorts in `samples/emberwood/Assets/Scripts/World.cs:56`
+  - Done when: projects define named layers, sprites and tiles can sort by Y within a layer, old scenes look the same, and Emberwood no longer needs its script
+  - Depends on: none
+  - Approach: extend the sort key in `engine/render/src/Sprite.cpp:8`; store layers in project settings
+
+- [ ] **1.5 Add a 2D character controller** `[MUST]` `[L]`
+  - Why: this is the only 2D must-have with no implementation, and most 2D games need it
+  - Current state: samples push dynamic bodies (`samples/Sandbox/Assets/Scripts/player.lua`)
+  - Done when: tests cover slopes with a maximum angle, steps, one-way and moving platforms, and crossing tile seams at speed without catching; all three languages can use it
+  - Depends on: none
+  - Approach: move-and-slide with capsule casts in `engine/physics`, or Box2D's own character mover functions; add a component and script API
+
+- [ ] **1.6 Use smooth outlines for tile collision** `[MUST]` `[M]`
+  - Why: edges between merged boxes are a known cause of catching; rolling and fast bodies haven't been tested here
+  - Current state: `engine/scene/src/Tilemap.cpp:75` merges tiles into boxes; `docs/milestones/physics-design.md` found no snagging for sliding boxes
+  - Done when: balls and capsules roll across tile floors with no bumps in a test
+  - Depends on: none
+  - Approach: trace tile outlines and create Box2D chain shapes
+
+- [ ] **1.7 Render tilemaps in chunks** `[MUST]` `[M]`
+  - Why: visible tiles are rebuilt every frame
+  - Current state: tiles become sprites in `engine/scene/src/Scene.cpp:516`
+  - Done when: an unchanged chunk does no per-frame CPU work, edits rebuild only their chunk, the large-view GPU test passes, and a map can use several tilesets
+  - Depends on: 1.4
+  - Approach: cached vertex buffers per chunk, split where sorting requires it
+
+- [ ] **1.8 Add a 2D follow camera and parallax** `[MUST]` `[M]`
+  - Why: nearly every scrolling game rewrites these
+  - Current state: zoom and shake are built in (`engine/scene/src/Scene.cpp:642`); follow and bounds are sample scripts; no parallax
+  - Done when: components provide follow with smoothing, dead zone and bounds, plus parallax with optional repeat; the editor shows their areas; pixel-perfect mode doesn't jitter
+  - Depends on: none
+  - Approach: components in `engine/scene`, updated after late update; replace the sample scripts
+
+- [ ] **1.9 Add a pixel grid and rulers to the 2D view** `[MUST]` `[S]`
+  - Why: pixel art needs exact placement
+  - Current state: world grid and snapping (`editor/panels/SceneViewPanel.cpp:419`)
+  - Done when: a pixel grid appears at high zoom, rulers follow pan and zoom, and both can be switched off
+  - Depends on: none
+  - Approach: extend `shaders/grid2d.slang` and the Scene view overlay
+
+- [ ] **1.10 Add autotiling and multi-tile brushes** `[MUST]` `[L]`
+  - Why: painting edges and corners by hand is slow
+  - Current state: brush, rectangle, fill, erase and pick (`editor/panels/SceneViewPanel.cpp:175`)
+  - Done when: a tileset can define edge and corner rules, painting picks the right tiles and updates neighbors, and a selected block can be stamped, all with undo
+  - Depends on: none
+  - Approach: store rules in the tileset and share the solver with the script tile API
+
+- [ ] **1.11 Build an animation timeline with onion skinning** `[MUST]` `[L]`
+  - Why: timing and alignment are hard to judge from a list of frame numbers
+  - Current state: preview and text frame list (`editor/panels/AnimatorPanel.cpp:331`)
+  - Done when: frames and events can be dragged on a timeline, playback can be scrubbed, and previous and next frames can be shown faintly, with undo
+  - Depends on: none
+  - Approach: a timeline widget in the Animator panel, designed so that 3D clips can reuse it
+
+- [ ] **1.12 Settle how 2D transforms are presented** `[MUST]` `[S]`
+  - Why: the checklist asks for dedicated 2D transforms; a second type would add work everywhere for little gain
+  - Current state: 2D objects use the 3D `Transform` (`engine/scene/include/ayana/scene/Components.h:54`)
+  - Done when: 2D objects show X, Y, one rotation and scale in the Inspector, and the choice is recorded in `docs/DECISIONS.md`
+  - Depends on: 0.4
+  - Approach: recommended: keep one type and add a 2D Inspector layout
+
+## Milestone 2: minimum viable 3D
+
+Goal: a small 3D scene you can play, with textured models, shadows, physics and a controllable character.
+
+- [ ] **2.1 Import glTF textures and node hierarchy** `[MUST]` `[M]`
+  - Why: imported models look flat, and their parts can't be moved separately
+  - Current state: `engine/assets/src/Model.cpp:73` flattens nodes; textures are skipped with a warning (`engine/render/src/ModelCache.cpp:51`)
+  - Done when: standard glTF sample models show the right textures, and a model can be placed as a prefab that keeps its nodes
+  - Depends on: 0.9
+  - Approach: create material assets and a prefab on import; keep the node tree in `assets::Model`
+
+- [ ] **2.2 Render textured PBR materials** `[MUST]` `[M]`
+  - Why: this is the basic look of any 3D game
+  - Current state: `shaders/mesh_pbr.slang` uses factors only
+  - Done when: base color, normal, metallic-roughness, occlusion and emissive maps and alpha cutout match a reference image on both backends, with mipmaps
+  - Depends on: 0.5, 0.9
+  - Approach: extend the shader; generate mip levels when textures load
+
+- [ ] **2.3 Add sun shadows with cascades** `[MUST]` `[M]`
+  - Why: objects seem to float without shadows
+  - Current state: one directional light (`engine/scene/src/Scene.cpp:591`), no 3D shadows
+  - Done when: shadows are stable while the camera moves, cascade count and distance can be set, and a pixel test covers them
+  - Depends on: 0.6, 0.7
+  - Approach: depth-only pass into a texture array with filtered comparison sampling
+
+- [ ] **2.4 Add point and spot lights** `[MUST]` `[M]`
+  - Why: interiors and effects need local lights
+  - Current state: not supported in 3D
+  - Done when: a scene with 64 local lights renders correctly on both backends, with editor icons and range handles
+  - Depends on: 0.3, 0.7
+  - Approach: extend the `Light` component; sort lights into clusters on the CPU at first
+
+- [ ] **2.5 Add frustum culling and instancing** `[MUST]` `[M]`
+  - Why: every mesh is its own draw call, even off-screen
+  - Current state: `engine/render/src/Renderer.cpp:437` draws each item
+  - Done when: 10,000 repeated objects draw in far fewer calls, off-screen objects are skipped (including in shadow passes), and the stats show both
+  - Depends on: 0.3, 0.9
+  - Approach: world-space bounds per object; group by mesh and material
+
+- [ ] **2.6 Add multisample anti-aliasing** `[MUST]` `[S]`
+  - Why: jagged edges are very visible in 3D
+  - Current state: Vulkan ignores the sample count (`engine/rhi/vulkan/VulkanDevice.cpp:958`)
+  - Done when: 4x anti-aliasing works on both backends and can be switched off
+  - Depends on: 0.7
+  - Approach: resolve attachments in the RHI and a project setting
+
+- [ ] **2.7 Complete the 3D camera** `[MUST]` `[S]`
+  - Why: cameras can't roll, and 3D scenes can't use orthographic views
+  - Current state: yaw and pitch only (`engine/render/include/ayana/render/Camera.h:10`); two modes (`engine/scene/include/ayana/scene/Components.h:93`)
+  - Done when: the camera follows its object's full rotation, 3D orthographic works, and scripts can turn a screen point into a 3D ray
+  - Depends on: 0.4
+  - Approach: use a quaternion in `render::Camera`; add a camera mode and a script function
+
+- [ ] **2.8 Add 3D rigid bodies, colliders and queries** `[MUST]` `[L]`
+  - Why: gameplay needs collision
+  - Current state: none; `engine/physics` is Box2D only
+  - Done when: boxes, spheres, capsules, convex hulls and static meshes collide; triggers, layers and raycasts work from all three languages; motion is interpolated; a 2D-only build leaves the module out
+  - Depends on: 0.10
+  - Approach: Jolt Physics (MIT) in a new optional `engine/physics3d` module, following `World2D` and `PhysicsSystem2D`
+
+- [ ] **2.9 Add a 3D character controller** `[MUST]` `[M]`
+  - Why: the playable scene needs a character
+  - Current state: none
+  - Done when: tests cover slopes, stairs, moving platforms and pushing bodies; all three languages can use it
+  - Depends on: 2.8
+  - Approach: Jolt's `CharacterVirtual`, with an API that matches 1.5 where possible
+
+- [ ] **2.10 Make the 3D editor view practical** `[MUST]` `[M]`
+  - Why: building a level is awkward with the current camera and picking
+  - Current state: fly camera (`engine/render/src/Camera.cpp:27`); picks by bounding box (`editor/panels/SceneViewTools.cpp:213`)
+  - Done when: you can orbit the selection, frame it by size, switch between local and world axes, pick by triangle, and see colliders, lights and camera views
+  - Depends on: 2.4, 2.7, 2.8
+  - Approach: extend the Scene view tools, and follow `docs/design/STYLE.md`
+
+- [ ] **2.11 Make debug drawing work in 3D and hide the grid in games** `[MUST]` `[S]`
+  - Why: physics and gameplay are hard to debug without it, and the editor grid shows in 3D games
+  - Current state: debug drawing needs a 2D camera (`runtime/main.cpp:384`); the grid is only turned off for 2D (`runtime/main.cpp:398`)
+  - Done when: lines, boxes and spheres can be drawn in 3D with or without depth testing, and the player never draws the grid
+  - Depends on: 0.7
+  - Approach: a line pass; have the player set `drawGrid` to false in both modes
+
+- [ ] **2.12 Ship a small playable 3D sample** `[MUST]` `[M]`
+  - Why: it proves the parts work together and gives new projects a starting point
+  - Current state: `Showcase3D` in the Sandbox is a static scene
+  - Done when: a 3D template has a character, third-person camera, moving platforms, pickups, sound and UI; a scripted run completes it in `ctest`; and it holds 60 frames per second on the development Mac
+  - Depends on: 0.17, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.9, 2.10, 2.11
+  - Approach: a new project in `samples/`, added to the Hub templates (`editor/app/ProjectHub.cpp:128`)
+
+## Milestone 3: remaining 3D must-haves
+
+3D spatial audio is covered by 0.17.
+
+- [ ] **3.1 Add skyboxes and image-based lighting** `[MUST]` `[L]`
+  - Why: metals and shaded areas look wrong without an environment to reflect
+  - Current state: hard-coded gradient (`shaders/sky.slang:27`)
+  - Done when: an HDR image lights the scene and shows as the sky, with strength and rotation settings per scene
+  - Depends on: 0.5, 2.2
+  - Approach: prefilter a cube map at import and cache it
+
+- [ ] **3.2 Add shadows for point and spot lights** `[MUST]` `[M]`
+  - Why: local lights shine through walls
+  - Current state: none
+  - Done when: chosen local lights cast shadows within a fixed memory budget
+  - Depends on: 2.3, 2.4
+  - Approach: a shared shadow atlas, updated only when something moves
+
+- [ ] **3.3 Add transparent meshes** `[MUST]` `[M]`
+  - Why: glass, smoke and fades need it
+  - Current state: meshes are always opaque
+  - Done when: blended materials sort back to front and receive light, and sprites and particles mix correctly with them
+  - Depends on: 2.2
+  - Approach: a separate pass after opaque meshes
+
+- [ ] **3.4 Complete post-processing** `[MUST]` `[L]`
+  - Why: exposure, ambient occlusion and stable edges make up much of a finished 3D look
+  - Current state: tone mapping, plus bloom from 0.7
+  - Done when: exposure, color grading, ambient occlusion and temporal anti-aliasing can be set per scene and switched off
+  - Depends on: 0.7, 2.6
+  - Approach: add depth, normal and motion outputs, then one pass per effect
+
+- [ ] **3.5 Add texture compression** `[MUST]` `[M]`
+  - Why: uncompressed textures use 4 to 8 times more GPU memory
+  - Current state: no compressed formats (`engine/rhi/include/ayana/rhi/Types.h:53`)
+  - Done when: textures import as BC7 or BC5 (desktop) with mip levels, quality can be set per texture, and memory use falls as expected
+  - Depends on: 0.5, 0.11
+  - Approach: bc7enc_rdo (MIT) at import; add ASTC when mobile starts
+
+- [ ] **3.6 Add skinned animation** `[MUST]` `[L]`
+  - Why: characters can't move without it
+  - Current state: skeletons and animations are ignored on import
+  - Done when: glTF characters play clips correctly on both backends, with correct bounds and shadows
+  - Depends on: 0.8, 2.1
+  - Approach: ozz-animation (MIT) or an own sampler; skin in the vertex shader
+
+- [ ] **3.7 Add animation blending, state machines and root motion** `[MUST]` `[L]`
+  - Why: characters need smooth changes between movements
+  - Current state: the sprite animator (`engine/scene/src/Animation2D.cpp:439`) has states but no blending
+  - Done when: an animator can crossfade, blend by speed, layer an upper body, fire events and drive the character controller
+  - Depends on: 2.9, 3.6
+  - Approach: share the state machine and Animator panel with 2D
+
+- [ ] **3.8 Add basic inverse kinematics** `[MUST]` `[M]`
+  - Why: feet and hands need to meet the world
+  - Current state: none
+  - Done when: two-bone and look-at solvers work from scripts, and the sample places feet on slopes
+  - Depends on: 3.7
+  - Approach: solvers that run after blending; ozz-animation includes both
+
+- [ ] **3.9 Add navmesh generation and pathfinding** `[MUST]` `[L]`
+  - Why: 3D characters can't find their way
+  - Current state: 2D grid paths only (`engine/scene/src/Pathfinding.cpp:21`)
+  - Done when: a level's navmesh can be built and shown in the editor, agents walk to a target while avoiding each other, and the script API matches 2D `walk_to`
+  - Depends on: 2.8
+  - Approach: Recast and Detour (zlib) in an optional module
+
+- [ ] **3.10 Add level of detail** `[MUST]` `[M]`
+  - Why: distant objects cost as much as near ones
+  - Current state: none
+  - Done when: simpler meshes are generated at import and switch by screen size without obvious popping
+  - Depends on: 0.11, 2.5
+  - Approach: meshoptimizer (MIT)
+
+- [ ] **3.11 Add compute and indirect drawing to the RHI** `[MUST]` `[L]`
+  - Why: occlusion culling, GPU particles and later effects need it
+  - Current state: graphics pipelines only (`engine/rhi/include/ayana/rhi/Device.h:63`); `QueueType` is ignored
+  - Done when: GPU tests run compute shaders that write buffers and textures, and draw from a GPU-written buffer, on both backends
+  - Depends on: 0.5
+  - Approach: add compute pipelines, storage textures and indirect draws; remove or implement `QueueType`
+
+- [ ] **3.12 Add occlusion culling** `[MUST]` `[L]`
+  - Why: hidden rooms are still drawn
+  - Current state: none
+  - Done when: an indoor test scene draws much less with no visible errors
+  - Depends on: 2.5, 3.11
+  - Approach: test bounds against the previous frame's depth pyramid
+
+- [ ] **3.13 Cache world matrices** `[MUST]` `[M]`
+  - Why: deep hierarchies and skeletons repeat the same work many times per frame
+  - Current state: `engine/scene/src/Scene.cpp:347` walks up the parents on every call
+  - Done when: each changed matrix is computed once per frame, with a speed test for 50,000 objects
+  - Depends on: 0.4
+  - Approach: mark changed branches; update in parallel with the job system
+
+- [ ] **3.14 Finish the 3D editor view** `[MUST]` `[M]`
+  - Why: larger levels need faster placement
+  - Current state: the result of 2.10
+  - Done when: plane handles, surface and vertex snapping, and top, front and side views work
+  - Depends on: 2.10
+  - Approach: extend `editor/panels/SceneViewTools.cpp`
+
+## Milestone 4: WOW features
+
+### Recommended
+
+These three build on what Ayana already does well, and each is easy to show.
+
+- [ ] **4.1 HD-2D: lit pixel sprites in 3D scenes** `[WOW]` `[L]`
+  - Why: it joins the engine's strongest area (2D lighting and pixel-perfect art) to its next one, giving Ayana a distinct look instead of a smaller copy of larger engines
+  - Current state: sprites draw in 3D scenes but are unlit and always face one way (`engine/render/src/Renderer.cpp:504`)
+  - Done when: a sample shows camera-facing sprites that receive light, cast shadows and use normal maps in a 3D scene with depth of field
+  - Depends on: 2.3, 2.4, 3.3, 3.4
+  - Approach: a lit sprite material with alpha cutout shadows, and a depth of field pass
+
+- [ ] **4.2 Time-travel debugging** `[WOW]` `[L]`
+  - Why: scenes can already be copied and headless runs repeat exactly, so much of the hard groundwork is done. It also gives the AI assistant exact evidence for finding bugs
+  - Current state: no recording; repeatable runs in `runtime/Headless.cpp:192`
+  - Done when: while paused, you can scrub back 30 seconds, inspect any object at any point, and see its path as a ghost trail, within a set memory budget
+  - Depends on: 0.15
+  - Approach: record changed components through reflection. Start with viewing only; resuming play from the past also needs script and physics state
+
+- [ ] **4.3 Live Aseprite import** `[WOW]` `[M]`
+  - Why: the cheapest of the three and useful daily to pixel artists; images already reload while the game runs
+  - Current state: image files reload live (`editor/app/EditorApp.cpp:620`); no Aseprite support
+  - Done when: saving an `.aseprite` file updates frames, tags, timing and pivots in the running game without restarting
+  - Depends on: 1.1
+  - Approach: read the documented file format directly, and map tags to animation clips
+
+### Candidates
+
+- [ ] **4.4 Reload shaders live** `[WOW]` `[M]`
+  - Why: completes hot reload and speeds up all rendering work, so it is worth doing early
+  - Current state: shaders are compiled into the binary (`cmake/Shaders.cmake:1`)
+  - Done when: saving a shader updates the editor in about a second, and errors keep the old version
+  - Depends on: 0.9
+  - Approach: run the Slang compiler from the editor in development builds
+
+- [ ] **4.5 Visual scripting (Flow)** `[WOW]` `[XL]`
+  - Why: opens the engine to people who don't write code
+  - Current state: planned as M3-B3 in `docs/ROADMAP.md:138`
+  - Done when: the roadmap's criteria for M3-B3 are met
+  - Depends on: none
+  - Approach: generate readable Luau from the existing manifest, as already planned
+
+- [ ] **4.6 Rule-based level painting** `[WOW]` `[L]`
+  - Why: a natural next step after autotiling
+  - Current state: none
+  - Done when: painting an area such as "forest" places matching tiles, decorations and collision
+  - Depends on: 1.10
+  - Approach: extend the autotile solver with layered rules
+
+- [ ] **4.7 Complete 2D lighting and game feel** `[WOW]` `[M]`
+  - Why: small additions to features that mostly exist
+  - Current state: soft shadows, bloom, shake, tweens and time scale exist
+  - Done when: sprites support normal maps, and hit-stop and squash and stretch are single script calls
+  - Depends on: 1.1
+  - Approach: a normal-map slot for sprites, and helpers in the script API
+
+- [ ] **4.8 Web export with a shareable link** `[WOW]` `[XL]`
+  - Why: the easiest way to share a game
+  - Current state: `engine/rhi/webgpu/README.md` only
+  - Done when: MeadowDash runs in a browser from one build command
+  - Depends on: 0.14
+  - Approach: a WebGPU backend and Emscripten; Lua games first
+
+- [ ] **4.9 Measure and reduce startup time and download size** `[WOW]` `[S]`
+  - Why: the audit couldn't judge this
+  - Current state: no release package exists
+  - Done when: CI records both, and each has an agreed limit
+  - Depends on: 0.14
+  - Approach: measure packaged builds, then remove the largest costs
+
+- [ ] **4.10 Gameplay rewind with ghost trails** `[WOW]` `[M]`
+  - Why: turns the recorder from 4.2 into a game mechanic
+  - Current state: none
+  - Done when: a script can rewind chosen objects and show their trails
+  - Depends on: 4.2
+  - Approach: expose recording for selected objects
+
+- [ ] **4.11 Larger WOW features** `[WOW]` `[XL]`
+  - Why: kept so that nothing from the checklist is lost; each needs its own plan
+  - Current state: none exist
+  - Done when: each chosen feature has its own task
+  - Depends on: 3.11 for most rendering features
+  - Approach: choose by demand from:
+    - Shared: on-device preview, live collaborative editing
+    - 2D: global illumination, simulated pixel worlds, sprite mesh deformation
+    - 3D: real-time global illumination, virtualized geometry, world streaming, GPU particles, motion matching, destruction, cloth, fluids, hair, procedural content tools
+
+## Backlog: good-to-have features
+
+None of these has been planned in detail. Those without a "Current state" path don't exist yet.
+
+- [ ] **LDtk and Tiled import** `[GOOD]` `[M]`
+  - Why: many 2D teams already use these editors
+  - Current state: none
+  - Done when: sample maps from both import with layers and collision, and reimport on save
+  - Depends on: 1.7
+  - Approach: both use documented JSON formats
+- [ ] **Sprite shader presets** `[GOOD]` `[M]`
+  - Why: outline, dissolve, flash and palette swap are common requests
+  - Current state: sprites have no custom materials
+  - Done when: each preset can be chosen in the Inspector and animated from scripts
+  - Depends on: 0.9
+  - Approach: sprite materials built on the material system
+- [ ] **Isometric and hexagonal grids** `[GOOD]` `[L]`
+  - Why: supports more kinds of strategy and role-playing games
+  - Current state: square grids only (`engine/scene/include/ayana/scene/Tilemap.h:69`)
+  - Done when: painting, sorting, collision and pathfinding work on both
+  - Depends on: 1.4, 1.7
+  - Approach: put cell-to-world conversion behind a grid type
+- [ ] **Skeletal 2D animation and Spine import** `[GOOD]` `[XL]`
+  - Why: smooth character animation with few images
+  - Current state: none
+  - Done when: a rigged sprite with inverse kinematics plays and blends
+  - Depends on: 1.11, 3.7
+  - Approach: build on 3D skinning. The Spine runtime has its own license and needs approval
+- [ ] **Spline terrain, vector shapes and SDF shapes** `[GOOD]` `[L]`
+  - Why: organic 2D levels and sharp graphics at any size
+  - Current state: none
+  - Done when: a spline can be edited, filled, textured and collided with
+  - Depends on: 1.2
+  - Approach: a shared path type with a triangulated mesh
+- [ ] **Procedural level generation** `[GOOD]` `[M]`
+  - Why: useful for roguelikes
+  - Current state: scripts can edit tiles; no generators
+  - Done when: noise, rooms-and-corridors and rule-based generators work from scripts with a seed
+  - Depends on: 1.10
+  - Approach: an engine library over the tile API
+- [ ] **Cinematic timeline** `[GOOD]` `[L]`
+  - Why: cutscenes
+  - Current state: none
+  - Done when: cameras, animation, sound and events can be arranged and played in game
+  - Depends on: 1.11
+  - Approach: extend the timeline widget with tracks
+- [ ] **Behavior trees and AI perception** `[GOOD]` `[L]`
+  - Why: reusable enemy logic
+  - Current state: none
+  - Done when: a tree can be edited, watched while playing, and used from scripts
+  - Depends on: none
+  - Approach: share the node editor with Flow if 4.5 is built
+- [ ] **Gameplay frameworks** `[GOOD]` `[XL]`
+  - Why: abilities, inventory, quests and dialogue recur in many games
+  - Current state: sample scripts only
+  - Done when: each is an optional package with a sample
+  - Depends on: the next task
+  - Approach: script packages, not engine code
+- [ ] **Plugin API, packages and mods** `[GOOD]` `[XL]`
+  - Why: lets others extend the editor and games
+  - Current state: external engine modules (`CMakeLists.txt:74`) and C++ gameplay modules
+  - Done when: a package can add a component and an editor panel, and be installed by version
+  - Depends on: 0.13
+  - Approach: start with script packages
+- [ ] **Multiplayer** `[GOOD]` `[XL]`
+  - Why: a common request that is hard to add late
+  - Current state: none
+  - Done when: two players share a scene with prediction under simulated lag
+  - Depends on: 4.2 for rollback
+  - Approach: GameNetworkingSockets (BSD) and replicated fields in the manifest
+- [ ] **Game accessibility, analytics and build automation** `[GOOD]` `[L]`
+  - Why: helps finished games reach and keep more players
+  - Current state: editor Reduce motion (`editor/app/Preferences.cpp:577`) and engine CI
+  - Done when: games get text scaling, color-blind filters and captions; builds run from one command in CI; analytics is opt-in
+  - Depends on: 0.14
+  - Approach: three separate pieces; start with accessibility
+- [ ] **D3D12 and console readiness** `[GOOD]` `[XL]`
+  - Why: best Windows support, and a step toward consoles
+  - Current state: `engine/rhi/d3d12/README.md` only
+  - Done when: all GPU tests pass on D3D12
+  - Depends on: 3.11
+  - Approach: a third RHI backend. Console code stays in private repositories (D-001)
+- [ ] **Node-based material editor** `[GOOD]` `[XL]`
+  - Why: lets artists make materials without code
+  - Current state: none
+  - Done when: a graph produces readable Slang and previews live
+  - Depends on: 0.9, 4.4
+  - Approach: share the node editor with Flow
+- [ ] **Terrain, foliage, water, sky and weather** `[GOOD]` `[XL]`
+  - Why: outdoor 3D games
+  - Current state: 2D water only
+  - Done when: each has its own task and an outdoor sample uses them
+  - Depends on: 3.1, 3.10
+  - Approach: terrain first, then foliage
+- [ ] **Upscaling and ray tracing** `[GOOD]` `[XL]`
+  - Why: higher image quality on strong hardware
+  - Current state: none
+  - Done when: one upscaler works on each backend
+  - Depends on: 3.4
+  - Approach: FSR (MIT) first; DLSS has its own license and needs approval
+- [ ] **Crowds** `[GOOD]` `[L]`
+  - Why: cities and large battles
+  - Current state: none
+  - Done when: 1,000 animated agents move at 60 frames per second
+  - Depends on: 3.7, 3.9, 3.11
+  - Approach: Detour Crowd with GPU skinning
+- [ ] **VR and AR** `[GOOD]` `[XL]`
+  - Why: a separate audience
+  - Current state: none
+  - Done when: the 3D sample runs on one headset
+  - Depends on: 3.4
+  - Approach: OpenXR (Apache-2.0)
