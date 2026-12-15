@@ -56,9 +56,11 @@ struct Preferences {
     // Layout (View > Layout)
     std::string layout = "Default";
     // AI (Preferences > AI, M3-B1): what Assist talks to. Keys are never here: they're in the OS's store (D-197).
-    std::string aiProvider = "mock"; // "mock" (examples, no AI service) or "openai"
+    std::string aiProvider = "mock"; // "mock" (examples, no AI service), "openai" or "anthropic"
     std::string openaiModel;         // "" = the default (assist::openAIModels' first)
     std::string openaiEffort = "medium";
+    std::string anthropicModel;      // "" = the default (assist::anthropicModels' first)
+    std::string anthropicEffort = "medium";
 
     void load(const std::filesystem::path& file);
     bool set(const std::string& keyEqualsValue); // one line of the file; false: unknown key

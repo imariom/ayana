@@ -348,12 +348,13 @@ square) while a request runs, and the provider line in caption-size `text.faint`
 computer.", or "Sends this project's data to OpenAI."). When the provider can't run yet (no key, or no consent), the empty panel says what's missing in
 `text.secondary` with a secondary button that opens the place to fix it ("Open Preferences", "Open Project Settings").
 
-**AI settings (M3-B1, D-197, D-198).** Preferences has an **AI** page (last): the Assist provider (Mock or OpenAI) and,
-for OpenAI, the model and reasoning effort as combos, and the key row: a password field ("Paste a key (sk-...)"), a
-secondary **Save**, and a **Remove** link once a key is saved. The row's description says where the key comes from ("A
-key is saved in the Keychain", "Using OPENAI_API_KEY from the environment") and never shows the key. Project Settings
-> AI adds, below the agents' checkbox and only for a cloud provider, "Let Assist send this project's data to OpenAI"
-with what is sent in `text.muted`.
+**AI settings (M3-B1, D-197, D-198).** Preferences has an **AI** page (last): the Assist provider (Mock, OpenAI or
+Anthropic) and, for a cloud provider, the model and effort as combos, and the key row: a password field ("Paste a key
+(sk-...)", or "sk-ant-..." for Anthropic), a secondary **Save**, and a **Remove** link once a key is saved. The row's
+description says where the key comes from ("A key is saved in the Keychain", "Using ANTHROPIC_API_KEY from the
+environment") and never shows the key. Project Settings > AI adds, below the agents' checkbox and only for a cloud
+provider, "Let Assist send this project's data to OpenAI" (or Anthropic) with what is sent in `text.muted`. Progress
+updates a model writes between tool calls show in its reply, each as its own paragraph.
 
 **AI agents (Ayana MCP, D-164, D-167).** The first time an agent connects, a 460px dialog "Allow AI Agent": the
 heading "<Agent> wants to work in this project" (semibold), what it can read and that changes are cards, in

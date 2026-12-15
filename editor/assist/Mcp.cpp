@@ -1,5 +1,7 @@
 #include "Mcp.h"
 
+#include "Http.h"
+
 #include <algorithm>
 
 namespace ayana::editor::assist {
@@ -54,19 +56,6 @@ Json toolList() {
         list.push_back(std::move(j));
     }
     return list;
-}
-
-std::string base64(std::string_view bytes) {
-    static constexpr char kDigits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    std::string out;
-    out.reserve((bytes.size() + 2) / 3 * 4);
-    for (usize i = 0; i < bytes.size(); i += 3) {
-        const usize n = std::min<usize>(3, bytes.size() - i);
-        u32 v = 0;
-        for (usize k = 0; k < 3; ++k) v = (v << 8) | (k < n ? static_cast<unsigned char>(bytes[i + k]) : 0u);
-        for (usize k = 0; k < 4; ++k) out += k <= n ? kDigits[(v >> (18 - 6 * k)) & 63u] : '=';
-    }
-    return out;
 }
 
 Json toolResult(const ToolResult& r) {

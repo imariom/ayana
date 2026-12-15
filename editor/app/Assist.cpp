@@ -2,9 +2,9 @@
 // the open scene and turns Proposals into cards; Accept applies one through EditorCommands as one undo step named
 // "Assist: <title>".
 //
-// The provider comes from Preferences > AI: the mock (no network, nothing sent), or OpenAI with a key from the OS's
-// store (or OPENAI_API_KEY) and the project's consent (D-197, D-198). Without a key or consent, the panel says what's
-// missing and where to fix it; nothing is sent.
+// The provider comes from Preferences > AI: the mock (no network, nothing sent), or OpenAI or Anthropic with a key
+// from the OS's store (or OPENAI_API_KEY / ANTHROPIC_API_KEY) and the project's consent (D-197, D-198). Without a key
+// or consent, the panel says what's missing and where to fix it; nothing is sent.
 
 #include "AssistApply.h"
 #include "EditorApp.h"
@@ -15,6 +15,7 @@
 #include <ayana/core/Log.h>
 
 #include "../panels/AssistPanel.h"
+#include "assist/Anthropic.h"
 #include "assist/Keys.h"
 #include "assist/MockProvider.h"
 #include "assist/OpenAI.h"
@@ -24,6 +25,17 @@
 #include <format>
 
 namespace ayana::editor {
+
+namespace {
+
+// The cloud provider Preferences > AI names, with its key; null for the mock.
+const assist::KeyProvider* cloudProvider(const std::string& provider) {
+    if (provider == "openai") return &assist::kOpenAIKey;
+    if (provider == "anthropic") return &assist::kAnthropicKey;
+    return nullptr;
+}
+
+} // namespace
 
 void EditorApp::startAssist() {
     m_assist.reset();
@@ -38,27 +50,41 @@ void EditorApp::rebuildAssist() {
     std::string blocked, button;
     std::function<void()> fix;
     std::unique_ptr<assist::IAIProvider> provider;
-    if (m_prefs.aiProvider == "openai") {
-        if (!m_agentSettings.assistMaySend("openai")) {
-            blocked = "Assist is set to use OpenAI. It needs your OK to send this project's data there.";
+    if (const assist::KeyProvider* cloud = cloudProvider(m_prefs.aiProvider)) {
+        const std::string name(cloud->name);
+        if (!m_agentSettings.assistMaySend(cloud->id)) {
+            blocked = std::format("Assist is set to use {}. It needs your OK to send this project's data there.", name);
             button = "Open Project Settings";
             fix = [this] { m_openProjectSettings = true; };
-        } else if (assist::ApiKey key = assist::findApiKey(assist::kOpenAIKey); key.value.empty()) {
-            blocked = "Assist is set to use OpenAI. Add your OpenAI API key in Preferences > AI.";
+        } else if (assist::ApiKey key = assist::findApiKey(*cloud); key.value.empty()) {
+            blocked = std::format("Assist is set to use {0}. Add your {0} API key in Preferences > AI.", name);
             button = "Open Preferences";
             fix = [this] { openPreferences(10); };
         } else {
-            assist::OpenAIConfig config;
-            config.apiKey = std::move(key.value);
-            if (assist::findOpenAIModel(m_prefs.openaiModel)) config.model = m_prefs.openaiModel;
-            config.effort = m_prefs.openaiEffort;
+            std::filesystem::path record;
             if (const char* dir = std::getenv("AYANA_ASSIST_RECORD"); dir && *dir) {
-                config.record = dir;
-                log::info("Assist: recording OpenAI requests and streams in {}", dir);
+                record = dir;
+                log::info("Assist: recording {} requests and streams in {}", name, dir);
             }
-            log::info("Assist: OpenAI, {} ({} effort), key from {}", config.model, config.effort,
-                      key.source == assist::ApiKey::Source::Store ? assist::keystore::backend() : "OPENAI_API_KEY");
-            provider = std::make_unique<assist::OpenAIProvider>(std::move(config));
+            const std::string from =
+                key.source == assist::ApiKey::Source::Store ? assist::keystore::backend() : std::string(cloud->envVar);
+            if (cloud == &assist::kOpenAIKey) {
+                assist::OpenAIConfig config;
+                config.apiKey = std::move(key.value);
+                if (assist::findOpenAIModel(m_prefs.openaiModel)) config.model = m_prefs.openaiModel;
+                config.effort = m_prefs.openaiEffort;
+                config.record = record;
+                log::info("Assist: OpenAI, {} ({} effort), key from {}", config.model, config.effort, from);
+                provider = std::make_unique<assist::OpenAIProvider>(std::move(config));
+            } else {
+                assist::AnthropicConfig config;
+                config.apiKey = std::move(key.value);
+                if (assist::findAnthropicModel(m_prefs.anthropicModel)) config.model = m_prefs.anthropicModel;
+                config.effort = m_prefs.anthropicEffort;
+                config.record = record;
+                log::info("Assist: Anthropic, {} ({} effort), key from {}", config.model, config.effort, from);
+                provider = std::make_unique<assist::AnthropicProvider>(std::move(config));
+            }
         }
     } else {
         provider = std::make_unique<assist::MockProvider>(3); // a few words a frame, so replies stream in
@@ -95,29 +121,39 @@ void EditorApp::updateAssist() {
 // --- Preferences > AI: the key ---------------------------------------------------------------------------------------
 
 std::string EditorApp::assistKeyStatus() {
+    const assist::KeyProvider* cloud = cloudProvider(m_prefs.aiProvider);
+    if (!cloud) return {};
+    if (m_assistKeyFor != cloud->id) { // the provider changed: its own key
+        m_assistKeyFor = cloud->id;
+        m_assistKeyKnown = false;
+        m_assistKeyMessage.clear();
+    }
     if (!m_assistKeyMessage.empty()) return m_assistKeyMessage;
     if (!m_assistKeyKnown) { // read once, then after Save or Remove (a store read may ask the OS for permission)
-        m_assistKeySource = assist::findApiKey(assist::kOpenAIKey).source;
+        m_assistKeySource = assist::findApiKey(*cloud).source;
         m_assistKeyKnown = true;
     }
     switch (m_assistKeySource) {
     case assist::ApiKey::Source::Store: return std::format("A key is saved in the {}", assist::keystore::backend());
-    case assist::ApiKey::Source::Environment: return "Using OPENAI_API_KEY from the environment (not stored)";
+    case assist::ApiKey::Source::Environment: return std::format("Using {} from the environment (not stored)", cloud->envVar);
     case assist::ApiKey::Source::None: break;
     }
-    return assist::keystore::available()
-               ? std::string("No key yet: paste one from platform.openai.com")
-               : "No keyring here: set OPENAI_API_KEY in the editor's environment";
+    if (!assist::keystore::available()) return std::format("No keyring here: set {} in the editor's environment", cloud->envVar);
+    return std::format("No key yet: paste one from {}",
+                       cloud == &assist::kOpenAIKey ? "platform.openai.com" : "platform.claude.com");
 }
 
 // The key field: what's typed is never shown, and a saved key is never shown back (only that one is saved).
 void EditorApp::drawAssistKeyField(ImVec2 at) {
+    const assist::KeyProvider* cloud = cloudProvider(m_prefs.aiProvider);
+    if (!cloud) return;
     const ThemeMetrics& m = metrics();
     const bool canStore = assist::keystore::available();
     ImGui::SetCursorScreenPos(at);
     ImGui::BeginDisabled(!canStore);
     ImGui::SetNextItemWidth(250.0f);
-    const bool enter = ImGui::InputTextWithHint("##openaiKey", "Paste a key (sk-...)", m_assistKeyInput,
+    const bool enter = ImGui::InputTextWithHint("##apiKey", cloud == &assist::kOpenAIKey ? "Paste a key (sk-...)" : "Paste a key (sk-ant-...)",
+                                                m_assistKeyInput,
                                                 sizeof(m_assistKeyInput),
                                                 ImGuiInputTextFlags_Password | ImGuiInputTextFlags_EnterReturnsTrue);
     ImGui::SameLine(0.0f, 8.0f);
@@ -128,13 +164,13 @@ void EditorApp::drawAssistKeyField(ImVec2 at) {
         const std::string key = assist::cleanKey(m_assistKeyInput, error);
         if (key.empty()) {
             m_assistKeyMessage = error;
-        } else if (std::string failed = assist::keystore::save(assist::kOpenAIKey.id, key); !failed.empty()) {
+        } else if (std::string failed = assist::keystore::save(cloud->id, key); !failed.empty()) {
             m_assistKeyMessage = failed;
         } else {
             m_assistKeyMessage.clear();
             m_assistKeyKnown = false;
             m_assistDirty = true;
-            log::info("Assist: the OpenAI key was saved in the {}", assist::keystore::backend());
+            log::info("Assist: the {} key was saved in the {}", cloud->name, assist::keystore::backend());
         }
         std::memset(m_assistKeyInput, 0, sizeof(m_assistKeyInput)); // don't keep the key around in memory
     }
@@ -142,10 +178,10 @@ void EditorApp::drawAssistKeyField(ImVec2 at) {
         ImGui::SameLine(0.0f, 10.0f);
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 4.0f);
         if (ui::linkButton("##removeKey", "Remove")) {
-            m_assistKeyMessage = assist::keystore::remove(assist::kOpenAIKey.id);
+            m_assistKeyMessage = assist::keystore::remove(cloud->id);
             m_assistKeyKnown = false;
             m_assistDirty = true;
-            if (m_assistKeyMessage.empty()) log::info("Assist: the OpenAI key was removed");
+            if (m_assistKeyMessage.empty()) log::info("Assist: the {} key was removed", cloud->name);
         }
     }
 }
@@ -153,24 +189,28 @@ void EditorApp::drawAssistKeyField(ImVec2 at) {
 // --- Project Settings > AI: consent (D-198) ------------------------------------------------------------------------
 
 void EditorApp::drawAssistConsent() {
-    if (m_prefs.aiProvider != "openai") return; // the mock sends nothing: no consent to give
+    const assist::KeyProvider* cloud = cloudProvider(m_prefs.aiProvider);
+    if (!cloud) return; // the mock sends nothing: no consent to give
     const ThemeColors& c = colors();
     ImGui::Dummy({0.0f, 6.0f});
-    bool on = m_agentSettings.assistMaySend("openai");
+    bool on = m_agentSettings.assistMaySend(cloud->id);
     if (ui::checkbox("##assistConsent", on)) {
-        m_agentSettings.assistConsent = on ? "openai" : "";
+        m_agentSettings.assistConsent = on ? std::string(cloud->id) : std::string();
         if (!assist::saveAgentSettings(agentSettingsFile(), m_agentSettings))
             log::error("Couldn't write {}", agentSettingsFile().string());
         m_assistDirty = true; // unchecking ends a running conversation
-        log::info("Assist: {} send this project's data to OpenAI", on ? "may" : "may no longer");
+        log::info("Assist: {} send this project's data to {}", on ? "may" : "may no longer", cloud->name);
     }
     ImGui::SameLine(0.0f, 8.0f);
     ImGui::AlignTextToFramePadding();
-    ImGui::TextColored(c.textPrimary.vec4(), "Let Assist send this project's data to OpenAI");
+    ImGui::TextColored(c.textPrimary.vec4(), "Let Assist send this project's data to %.*s", static_cast<int>(cloud->name.size()),
+                       cloud->name.data());
     ImGui::PushStyleColor(ImGuiCol_Text, c.textMuted.u32());
-    ImGui::TextWrapped("Assist sends your requests and what it reads (the scene, objects, assets' names, the script API, the "
-                       "Console) to OpenAI, using your key. Its changes are still cards you accept. This setting is kept "
-                       "on this computer only.");
+    const std::string said = std::format(
+        "Assist sends your requests and what it reads (the scene, objects, assets' names, the script API, the Console) "
+        "to {}, using your key. Its changes are still cards you accept. This setting is kept on this computer only.",
+        cloud->name);
+    ImGui::TextWrapped("%s", said.c_str());
     ImGui::PopStyleColor();
 }
 

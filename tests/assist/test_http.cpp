@@ -3,6 +3,7 @@
 // and a refused connection. Run through test_http.py, which starts the server and sets AYANA_HTTP_TEST_URL.
 
 #include "assist/Http.h"
+#include "assist/Anthropic.h"
 #include "assist/OpenAI.h"
 #include "assist/Sse.h"
 
@@ -190,6 +191,40 @@ TEST_CASE("http: the OpenAI provider over HTTP, against the local stand-in") {
     for (const ProviderEvent& e : events)
         if (e.kind == ProviderEvent::Kind::ToolCall) called = e.call.tool == "get_scene";
     CHECK(called);
+
+    events = run("wrong-key");
+    REQUIRE(events.size() == 1);
+    CHECK(events[0].kind == ProviderEvent::Kind::Error);
+    CHECK(events[0].text.find("didn't accept the API key") != std::string::npos);
+}
+
+TEST_CASE("http: the Anthropic provider over HTTP, against the local stand-in") {
+    const auto run = [](const std::string& key) {
+        AnthropicConfig config;
+        config.apiKey = key;
+        config.baseUrl = base() + "/v1";
+        AnthropicProvider provider(config);
+        ProviderRequest request;
+        request.system = "test";
+        request.turns = {{Turn::Role::User, {Block::textBlock("hello")}, {}, {}}};
+        for (const Tool& t : tools()) request.tools.push_back(&t);
+        provider.start(request);
+        std::vector<ProviderEvent> events;
+        const auto until = Clock::now() + std::chrono::seconds(10);
+        while (provider.busy() && Clock::now() < until) {
+            for (ProviderEvent& e : provider.poll()) events.push_back(std::move(e));
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        CHECK_FALSE(provider.busy());
+        return events;
+    };
+    std::vector<ProviderEvent> events = run("test-key");
+    REQUIRE_FALSE(events.empty());
+    CHECK(events.back().kind == ProviderEvent::Kind::Done);
+    CHECK(events.back().stop == ProviderEvent::Stop::ToolUse);
+    int calls = 0;
+    for (const ProviderEvent& e : events) calls += e.kind == ProviderEvent::Kind::ToolCall;
+    CHECK(calls == 2);
 
     events = run("wrong-key");
     REQUIRE(events.size() == 1);

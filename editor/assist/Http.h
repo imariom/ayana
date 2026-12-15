@@ -20,6 +20,9 @@ using HttpHeaders = std::vector<std::pair<std::string, std::string>>;
 // The value of a header (names compared without case), "" if it isn't there.
 std::string_view findHeader(const HttpHeaders& headers, std::string_view name);
 
+// Standard base64 (RFC 4648, with padding), for pictures sent inside JSON.
+std::string base64(std::string_view bytes);
+
 struct HttpRequest {
     std::string method = "POST";
     std::string url;
