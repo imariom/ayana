@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ayana::editor::assist {
@@ -24,6 +25,10 @@ namespace ayana::editor::assist {
 struct AgentSettings {
     bool enabled = false;             // off by default (D-164)
     std::vector<std::string> allowed; // client keys (AgentHost::clientKey)
+    // Assist may send this project's data to this provider ("openai", "anthropic"; "" = to none). Kept as the
+    // provider it was given for, so changing the provider asks again (D-198).
+    std::string assistConsent;
+    bool assistMaySend(std::string_view provider) const { return !provider.empty() && assistConsent == provider; }
 };
 AgentSettings loadAgentSettings(const std::filesystem::path& file); // defaults if missing
 bool saveAgentSettings(const std::filesystem::path& file, const AgentSettings& settings);

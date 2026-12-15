@@ -31,6 +31,7 @@ AgentSettings loadAgentSettings(const std::filesystem::path& file) {
         if (key == "agents") s.enabled = value == "on";
         else if (key == "allow" && !value.empty() && std::ranges::find(s.allowed, value) == s.allowed.end())
             s.allowed.push_back(value);
+        else if (key == "assist-consent") s.assistConsent = value;
     }
     return s;
 }
@@ -43,6 +44,10 @@ bool saveAgentSettings(const std::filesystem::path& file, const AgentSettings& s
     out << "# Ayana MCP on this machine (Project Settings > AI, D-167). Not shared: Library isn't committed.\n";
     out << "agents = " << (settings.enabled ? "on" : "off") << '\n';
     for (const std::string& key : settings.allowed) out << "allow = " << key << '\n';
+    if (!settings.assistConsent.empty()) {
+        out << "# Assist may send this project's data to this AI provider (Project Settings > AI, D-198).\n";
+        out << "assist-consent = " << settings.assistConsent << '\n';
+    }
     return static_cast<bool>(out);
 }
 

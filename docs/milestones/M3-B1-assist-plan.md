@@ -179,9 +179,9 @@ Each step ends with a clean build, the full `ctest`, and a commit.
 3. **The panel on the session:** streaming replies, tool lines, cards, Stop; the mock by default. `--debug-assist`
    becomes the "done when" check. STYLE.md updated.
 4. **HTTP and server-sent events:** the three platform clients and the SSE parser, with the local test server.
-5. **Keys and consent:** the keychain on each platform, Preferences > AI, the consent checkbox in Project
-   Settings > AI.
-6. **The OpenAI provider:** the API checked against OpenAI's reference first, then request building with strict
+5. **Keys and consent:** the keychain on each platform and the consent setting, with tests. Their screens
+   (Preferences > AI, the consent checkbox in Project Settings > AI) come with step 6 (D-201).
+6. **The OpenAI provider, and the AI settings screens:** the API checked against OpenAI's reference first, then request building with strict
    schemas, streaming, tool calls and errors, with golden requests and recorded streams. Its default model goes into
    D-196.
 7. **The Anthropic provider:** the same, plus caching and refusal fallbacks.

@@ -4015,3 +4015,19 @@ Settles D-046's second and third open questions. The owner approved both, with t
   the panel moves onto the session (step 3).
 
 **Would change if:** a provider needs a different shape (each provider maps these turns onto its own format).
+
+## D-201 Assist's keys and consent land before their screens (2026-12-15, M3-B1 step 5)
+
+* Step 5 adds the key store (`assist/Keys`: Keychain Services, the Credential Manager, the Secret Service over D-Bus
+  with libdbus loaded at run time, and the environment variable as the fallback) and the consent setting
+  (`assist-consent = <provider>` in `Library/ai.ayana`), each with tests.
+* Their screens (Preferences > AI with the key field, the consent checkbox in Project Settings > AI) come with the
+  first cloud provider in step 6. Before then they'd offer a key and a provider that nothing uses, and D-091 shows
+  only what works.
+* Linux: the Secret Service is used with the "plain" session algorithm, as libsecret does by default: the secret
+  travels only over the local session bus. Items carry the attributes `application = ayana-editor`, `service` and
+  `provider`, in the default collection; a locked keyring shows the service's own unlock prompt.
+* macOS: a new build of the editor is a different program to the Keychain, so the first read after an update may
+  ask for permission ("Always Allow" ends it).
+
+**Would change if:** the owner wants the screens visible before a cloud provider works.

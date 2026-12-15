@@ -139,10 +139,20 @@ TEST_CASE("agent settings: off by default, saved per machine in Library/ai.ayana
     const fs::path dir = fs::temp_directory_path() / ("ayana-agent-settings-" + std::to_string(std::rand()));
     const fs::path file = dir / "Library" / "ai.ayana";
     CHECK_FALSE(assist::loadAgentSettings(file).enabled);
-    CHECK(assist::saveAgentSettings(file, {true, {"claude-code", "codex"}}));
-    const assist::AgentSettings s = assist::loadAgentSettings(file);
+    CHECK(assist::saveAgentSettings(file, {true, {"claude-code", "codex"}, {}}));
+    assist::AgentSettings s = assist::loadAgentSettings(file);
     CHECK(s.enabled);
     CHECK(s.allowed == std::vector<std::string>{"claude-code", "codex"});
+    CHECK_FALSE(s.assistMaySend("openai")); // Assist's consent is off by default (D-198)
+
+    // Consent is for one provider: changing the provider asks again.
+    s.assistConsent = "openai";
+    CHECK(assist::saveAgentSettings(file, s));
+    s = assist::loadAgentSettings(file);
+    CHECK(s.assistMaySend("openai"));
+    CHECK_FALSE(s.assistMaySend("anthropic"));
+    CHECK_FALSE(s.assistMaySend(""));
+    CHECK(s.enabled); // the agents' setting is kept alongside
     std::error_code ec;
     fs::remove_all(dir, ec);
 }
