@@ -1,0 +1,50 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_meadow_dash.py: change it there.
+ayana-scene 2
+name "Coin"
+
+entity 61e9836facbde820a749483f5471877e {
+  EntityInfo {
+    name "Coin"
+    tag "Coin"
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @53aef8f68df44ae7a5c1e5176fa157d4 "Textures/coin.png"
+    columns 4
+    rows 1
+    firstFrame 0
+    frameCount 4
+    fps 8
+    color (1 1 1 1)
+    order 8
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+  Collider2D {
+    enabled true
+    shape Circle
+    size (1 1)
+    radius 0.3
+    offset (0 0)
+    friction 0
+    restitution 0
+    density 1
+    sensor true
+  }
+  Scripts {
+    entries [
+{{script Coin}}
+    ]
+  }
+}

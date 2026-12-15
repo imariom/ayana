@@ -339,6 +339,22 @@ TEST_CASE("game library: shared state, view size, restart request") {
     CHECK_FALSE(lua.execute("game.restart = nil").ok);  // the library itself is read-only
 }
 
+TEST_CASE("game.state is read live by scripts loaded after it was set (D-192)") {
+    // Luau resolves a.b.c chains of globals once, when a script loads in a sandboxed environment; game.state's
+    // fields must not be resolved that way, or a level's script reads the lives it had when it started forever.
+    Files fs;
+    fs.files["a.lua"] = "function on_update(self) game.state.lives -= 1 end";
+    Scene s;
+    scripted(s, "A", "a.lua");
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, fs.loader());
+    lua.execute("game.state.lives = 3"); // set before the script loads, as an earlier scene does
+    lua.startScripts();
+    lua.update(0.1f);
+    lua.update(0.1f);
+    CHECK(lua.execute("game.state.lives").text == "1");
+}
+
 TEST_CASE("game time: scale, pause, frames and quit (D-175)") {
     Files fs;
     fs.files["a.lua"] = "function on_update(self, dt) game.state.dt = dt end";

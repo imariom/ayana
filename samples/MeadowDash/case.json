@@ -1,0 +1,29 @@
+{
+  "about": "Meadow Dash (D-192), the M3-G sample game, played through with injected input: level 1's gaps, level 2's slimes knocked out with pebbles thrown at the mouse, level 3's steps and a stomp, then the win. Lua, C# and C++ must report the same.",
+  "seconds": 26,
+  "prefix": "game: ",
+  "languages": ["lua"],
+  "mouse": ["1536,760@0"],
+  "hold": [
+    "d@0.5-26",
+    "space@3.5-3.6",
+    "space@6.35-6.45",
+    "mouse_left@9.4-9.5",
+    "space@10.8-10.9",
+    "mouse_left@12.2-12.3",
+    "mouse_left@16.1-16.2",
+    "space@17.36-17.46",
+    "space@18.7-18.8",
+    "mouse_left@20.13-20.23",
+    "space@21.1-21.2"
+  ],
+  "watch": [
+    "=scene.current()",
+    "=music.current()",
+    "=save.has('level')"
+  ],
+  "expect": {
+    "exit": "quit"
+  },
+  "script": "Player"
+}

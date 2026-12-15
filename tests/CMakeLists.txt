@@ -330,4 +330,15 @@ if(TARGET ayana-player)
                     --languages ${_parity_languages})
         set_tests_properties(gameplay_${_case} PROPERTIES LABELS gameplay TIMEOUT 900)
     endforeach()
+    # Sample games written in every language (D-192) are played through the same way; case.json's "languages"
+    # says which ones a sample has so far.
+    file(GLOB _sample_cases CONFIGURE_DEPENDS RELATIVE ${PROJECT_SOURCE_DIR}/samples ${PROJECT_SOURCE_DIR}/samples/*/case.json)
+    foreach(_case ${_sample_cases})
+        get_filename_component(_case ${_case} DIRECTORY)
+        add_test(NAME sample_${_case}
+            COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/gameplay/run_parity.py
+                    $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR}/samples/${_case}
+                    --languages ${_parity_languages})
+        set_tests_properties(sample_${_case} PROPERTIES LABELS "gameplay;sample" TIMEOUT 900)
+    endforeach()
 endif()

@@ -1,0 +1,57 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_meadow_dash.py: change it there.
+ayana-scene 2
+name "Pebble"
+
+entity 27c358ab8e7162c499d0a2cc2aa710a6 {
+  EntityInfo {
+    name "Pebble"
+    tag "Pebble"
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (0.5 0.5 1)
+  }
+  SpriteRenderer {
+    enabled true
+    texture @ce8d4cb8250242609613d0a14ed91f3a "Textures/tileset.png"
+    columns 8
+    rows 4
+    firstFrame 18
+    frameCount 1
+    fps 0
+    color (1 1 1 1)
+    order 11
+    flipX false
+    blend Alpha
+    emissive 0
+    brightness 1
+    pixelsPerUnit 16
+  }
+  RigidBody2D {
+    enabled true
+    type Dynamic
+    gravityScale 0
+    linearDamping 0
+    fixedRotation true
+  }
+  Collider2D {
+    enabled true
+    shape Circle
+    size (1 1)
+    radius 0.3
+    offset (0 0)
+    friction 0
+    restitution 0
+    density 1
+    sensor true
+  }
+  Scripts {
+    entries [
+{{script Pebble}}
+    ]
+  }
+}

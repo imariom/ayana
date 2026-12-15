@@ -1,0 +1,9 @@
+# Ayana project settings (key = value)
+name = Meadow Dash
+start_scene = Scenes/Level1.scene
+engine_version = 0.1.0
+targets = macOS, Windows, Linux
+language = en
+action.jump = button: space, w, up, pad_a
+action.fire = button: mouse_left, pad_right_trigger
+action.pause = button: escape, pad_start
