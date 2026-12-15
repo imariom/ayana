@@ -1,6 +1,7 @@
 # M3-B0: Ayana MCP, outside AI agents working in the editor
 
-> **Status:** planned (D-163 to D-166). The owner chose to start M3-B with this (2026-12-13); the four open
+> **Status:** done 2026-12-15: built in steps 1 to 8, and the owner ran the "done when" with Claude Code.
+> Planned as D-163 to D-166. The owner chose to start M3-B with this (2026-12-13); the four open
 > questions were settled with the recommended answers, recorded in the decisions and open to change.
 
 ## What it is

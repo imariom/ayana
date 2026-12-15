@@ -99,15 +99,14 @@ Between M3 and M4. Everything in M3-B is editor-only: none of it is linked into 
 in games (D-043). The AI never changes anything silently. Every change it makes is a Proposal, which you
 preview, then accept or reject, and which applies as one undo step (D-044).
 
-### M3-B0: Ayana MCP
+### M3-B0: Ayana MCP ✅
 
 Outside AI agents (Claude Code, Codex, Grok, ...) work in the open editor through an MCP server: they read the
 project and send Proposals, which you accept as one undo step each. They connect through the `ayana-mcp` relay;
 the server is off until you turn it on for a project (D-163 to D-168). Plan:
 [milestones/M3-B0-mcp-plan.md](milestones/M3-B0-mcp-plan.md); how to use it: [AI-AGENTS.md](AI-AGENTS.md).
 
-**Status:** built (steps 1 to 8). CI runs the stand-in agent through `ayana-mcp` (`mcp_relay`) and the editor check
-`--debug-mcp`. Left for the "done when": the same run with Claude Code itself, by hand.
+**Status:** done ✅ (steps 1 to 8; the owner ran the "done when" with Claude Code, 2026-12-15).
 
 **Done when:** with Claude Code connected, "create a cube called Crate at (2,0,0)" shows a card from Claude Code.
 Accept creates the Crate, one Ctrl+Z removes it, and the agent runs a headless playtest and reads its report.
@@ -117,6 +116,8 @@ Accept creates the Crate, one Ctrl+Z removes it, and the agent runs a headless p
 An Assist panel that turns requests into Proposals. It works through an `IAIProvider` with three providers:
 a cloud provider (your own API key, kept in the OS keychain), a local one (later) and a mock (D-046). Project
 data is sent only after you opt in (D-046). The tools the AI can call come from the reflection manifest.
+Providers: OpenAI (the default) and Anthropic. Plan: [milestones/M3-B1-assist-plan.md](milestones/M3-B1-assist-plan.md)
+(D-195 to D-199).
 
 **Done when:** in the Assist panel, using the MockProvider, "create a cube called Crate at (2,0,0)"
 produces a proposal card. Accept applies it, and a single Ctrl+Z undoes it.
@@ -139,7 +140,7 @@ reflection manifest.
 **Done when:** you build CoinPickup both by hand and through the Assist panel, see the generated Luau in a
 split view, press Play, and watch the wires pulse as the graph runs.
 
-## M3-G: Gameplay scripting (Lua, C# and C++)
+## M3-G: Gameplay scripting (Lua, C# and C++) ✅
 
 What a whole game needs from scripts, in all three languages alike (D-169 to D-174). It runs right after M3-B0,
 then M3-B1 (the owner's order, 2026-12-14). Plan:
