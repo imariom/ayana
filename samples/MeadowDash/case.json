@@ -3,7 +3,8 @@
   "seconds": 38,
   "prefix": "game: ",
   "languages": [
-    "lua"
+    "lua",
+    "csharp"
   ],
   "mouse": [
     "1536,760@0"
