@@ -181,7 +181,7 @@ the most games.
   - Depends on: none
   - Approach: move-and-slide with capsule casts in `engine/physics`, or Box2D's own character mover functions; add a component and script API
 
-- [ ] **1.6 Use smooth outlines for tile collision** `[MUST]` `[M]`
+- [x] **1.6 Use smooth outlines for tile collision** `[MUST]` `[M]`
   - Why: edges between merged boxes are a known cause of catching; rolling and fast bodies haven't been tested here
   - Current state: `engine/scene/src/Tilemap.cpp:75` merges tiles into boxes; `docs/milestones/physics-design.md` found no snagging for sliding boxes
   - Done when: balls and capsules roll across tile floors with no bumps in a test

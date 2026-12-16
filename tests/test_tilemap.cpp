@@ -2,6 +2,11 @@
 #include <ayana/scene/Pathfinding.h>
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <cmath>
+#include <random>
+#include <vector>
+
 using namespace ayana;
 using namespace ayana::scene;
 
@@ -163,4 +168,129 @@ TEST_CASE("pathfinding: shortest ways, no corner cutting, walled-off goals end (
     CHECK(findPath(ring, {8, 8}, {0, 0}, box).empty());
     CHECK(findPath(ring, {8, 8}, {20, 20}, box).empty()); // outside the box
     CHECK(findPath(ring, {1, 1}, {0, 0}, box).size() == 2);
+}
+
+TEST_CASE("outlineCells: one loop around each group of cells, the other way round in a hole (D-216)") {
+    using Loop = std::vector<CellCorner>;
+    TileLayer layer;
+    CHECK(outlineCells(layer).empty());
+    layer.fillRect(-1, 0, 3, 1, 1);
+    REQUIRE(outlineCells(layer).size() == 1);
+    CHECK(outlineCells(layer)[0] == Loop{{-1, 0}, {4, 0}, {4, 2}, {-1, 2}});
+    layer.set(0, 2, 1); // a bump on top
+    CHECK(outlineCells(layer)[0] == Loop{{-1, 0}, {4, 0}, {4, 2}, {1, 2}, {1, 3}, {0, 3}, {0, 2}, {-1, 2}});
+
+    TileLayer ring;
+    ring.fillRect(0, 0, 2, 2, 1);
+    ring.set(1, 1, -1);
+    REQUIRE(outlineCells(ring).size() == 2);
+    CHECK(outlineCells(ring)[1] == Loop{{1, 1}, {1, 2}, {2, 2}, {2, 1}});
+
+    TileLayer corners; // touching at a corner only
+    corners.set(0, 0, 1);
+    corners.set(1, 1, 1);
+    corners.set(2, 0, 1);
+    REQUIRE(outlineCells(corners).size() == 3);
+    for (const Loop& loop : outlineCells(corners)) CHECK(loop.size() == 4);
+}
+
+TEST_CASE("outlineCells: the loops hold exactly the cells, whatever they look like (D-216)") {
+    std::mt19937 random(7);
+    for (int round = 0; round < 200; ++round) {
+        TileLayer layer;
+        for (i32 y = 0; y < 8; ++y)
+            for (i32 x = 0; x < 8; ++x)
+                if (random() % 100 < 20 + static_cast<unsigned>(round % 7) * 10) layer.set(x, y, 1);
+        i64 twice = 0; // the signed area: holes count against it
+        for (const auto& loop : outlineCells(layer)) {
+            CHECK(loop.size() >= 4);
+            for (usize i = 0; i < loop.size(); ++i) {
+                const CellCorner a = loop[i], b = loop[(i + 1) % loop.size()], c = loop[(i + 2) % loop.size()];
+                CHECK((a.x == b.x) != (a.y == b.y));
+                CHECK((a.x == b.x) != (b.x == c.x)); // turns at every corner
+                twice += i64{a.x} * b.y - i64{b.x} * a.y;
+            }
+        }
+        CHECK(twice == 2 * static_cast<i64>(layer.size()));
+    }
+}
+
+TEST_CASE("tile ground has no seams: balls, capsules and boxes go along it without a bump (D-216)") {
+    // The floor changes layer every few tiles. The wall's rows end in different places at the back, so as boxes it would
+    // be one for each row.
+    for (const bool wall : {false, true})
+        for (const int kind : {0, 1, 2})
+            for (const float speed : {3.0f, 10.0f, 30.0f, 60.0f}) {
+                CAPTURE(wall);
+                CAPTURE(kind);
+                CAPTURE(speed);
+                Scene scene("Test");
+                Tilemap tm;
+                tm.layers.resize(2);
+                for (TileLayer& layer : tm.layers) layer.collision = true;
+                for (i32 i = -5; i < 260; ++i)
+                    if (wall) tm.layers[0].fillRect(-2 - (i & 1), -i, -1, -i, 1);
+                    else tm.layers[static_cast<usize>((i / 3) & 1)].set(i, -1, 1);
+                scene.set(scene.create("Level"), tm);
+                const EntityId id = scene.create("Body");
+                scene.transform(id).position = {0.5f, 0.5f, 0.0f};
+                RigidBody2D rb;
+                rb.fixedRotation = kind == 2;
+                rb.interpolate = false;
+                scene.set(id, rb);
+                Collider2D c;
+                c.shape = kind == 0 ? ColliderShape2D::Circle : kind == 1 ? ColliderShape2D::Capsule : ColliderShape2D::Box;
+                c.radius = 0.5f;
+                c.size = kind == 1 ? math::vec2{1.0f, 1.8f} : math::vec2{1.0f, 1.0f};
+                if (kind == 1 && !wall) // lying down, so that it slides
+                    scene.transform(id).rotation = math::quat::fromAxisAngle({0.0f, 0.0f, 1.0f}, 1.5707963f);
+                if (kind != 0) c.friction = 0.0f;
+                scene.set(id, c);
+                PhysicsSystem2D physics;
+                PhysicsSettings2D settings;
+                settings.gravity = wall ? math::vec2{-20.0f, 0.0f} : math::vec2{0.0f, -20.0f};
+                physics.start(scene, settings);
+                physics.world()->setVelocity(scene.get<RigidBody2D>(id)->body, wall ? math::vec2{0.0f, -speed} : math::vec2{speed, 0.0f});
+                float bump = 0.0f, away = 0.0f;
+                for (int i = 0; i < 240; ++i) {
+                    physics.step(scene, physics::World2D::kFixedStep);
+                    const math::vec2 v = physics.world()->velocity(scene.get<RigidBody2D>(id)->body);
+                    const math::vec3 p = scene.transform(id).position;
+                    bump = std::max(bump, wall ? v.x : v.y); // off the surface
+                    away = std::max(away, std::abs((wall ? p.x : p.y) - 0.5f));
+                }
+                const math::vec2 v = physics.world()->velocity(scene.get<RigidBody2D>(id)->body);
+                CHECK(bump < 0.01f);
+                CHECK(away < 0.02f);
+                if (kind != 0) CHECK((wall ? -v.y : v.x) == doctest::Approx(speed).epsilon(0.01)); // nothing slowed it
+            }
+}
+
+TEST_CASE("tile ground is solid all through: for queries, and for what a new tile lands on (D-216)") {
+    Scene scene("Test");
+    const EntityId level = scene.create("Level");
+    Tilemap tm;
+    tm.layers.resize(1);
+    tm.layers[0].collision = true;
+    tm.layers[0].fillRect(-10, -4, 10, -1, 1);
+    scene.set(level, tm);
+    const EntityId crate = scene.create("Crate");
+    scene.transform(crate).position = {0.5f, 0.4f, 0.0f};
+    scene.set(crate, RigidBody2D{});
+    Collider2D box;
+    box.size = {0.8f, 0.8f};
+    scene.set(crate, box);
+    PhysicsSystem2D physics;
+    physics.start(scene);
+    CHECK(physics.world()->overlapCircle({5.5f, -2.5f}, 0.1f).size() == 1); // deep inside
+    const auto hit = physics.world()->raycast({5.5f, 3.0f}, {5.5f, -3.0f});
+    REQUIRE(hit);
+    CHECK(hit->point.y == doctest::Approx(0.0f).epsilon(0.001));
+    for (int i = 0; i < 30; ++i) physics.step(scene, physics::World2D::kFixedStep);
+    CHECK(scene.transform(crate).position.y == doctest::Approx(0.4f).epsilon(0.05));
+    // Ground where the crate is: it comes out on top.
+    scene.get<Tilemap>(level)->layers[0].fillRect(-10, 0, 10, 0, 1);
+    physics.rebuild(scene, level);
+    for (int i = 0; i < 240; ++i) physics.step(scene, physics::World2D::kFixedStep);
+    CHECK(scene.transform(crate).position.y == doctest::Approx(1.4f).epsilon(0.03));
 }

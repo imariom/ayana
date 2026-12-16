@@ -4103,6 +4103,20 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-216 Tile ground is an outline for bodies and boxes for queries (2026-12-16, TODO 1.6)
+
+* **Why:** where two boxes meet, bodies catch on the hidden corner. Measured on a row of 1 x 1 boxes, a ball at 60 units a
+  second jumped 2.6 units and a box sliding without friction stopped dead. Tiles were merged into bigger boxes, but walls
+  and places where one layer takes over from another still had such corners. (`physics-design.md` found no catching for a
+  sliding box; this is the case it missed.)
+* **Bodies meet the outline:** all of a tilemap's collision layers together, traced into loops, as Box2D chain shapes. They
+  know their neighbors, so there is nothing to catch on.
+* **Queries see the merged boxes,** because an outline is hollow. Rays, overlaps and the character mover work as before.
+* **Smaller solid boxes inside,** 0.1 units in from the edge (less for small tiles), push out what ends up in the ground,
+  such as a crate where a script sets a tile. Alone, the outline would let it fall through.
+* **One body for each tilemap,** not one for each layer, so walking from one layer to the next is one contact.
+* **Show > Colliders** draws the outline.
+
 ## D-215 A 2D character is moved, not pushed (2026-12-16, TODO 1.5)
 
 * **Our own mover** (`engine/physics`, `Character.h`), made of shape casts: a step goes sideways along the ground, then

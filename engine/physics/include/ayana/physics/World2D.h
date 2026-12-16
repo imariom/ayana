@@ -40,6 +40,9 @@ struct BodyDef {
     u64 userData = 0;             // returned by userData() and in events
 };
 
+// What a shape is there for (D-216): tile ground has outlines for bodies and boxes for queries.
+enum class ShapeUse : u8 { All, Contacts, Queries };
+
 struct ShapeDef {
     float density = 1.0f;
     float friction = 0.6f;
@@ -50,6 +53,7 @@ struct ShapeDef {
     // Two shapes touch when each one's mask has the other's category.
     u16 category = 1;
     u16 mask = 0xFFFF;
+    ShapeUse use = ShapeUse::All;
 };
 
 // Collision layers: 16, each with the mask of layers it collides with (symmetric).
@@ -164,6 +168,10 @@ public:
     void addCapsule(BodyId body, math::vec2 a, math::vec2 b, float radius, const ShapeDef& def);
     // A polygon, convex or not (convexPieces). False, and no shape, when its outline can't be used.
     bool addPolygon(BodyId body, std::span<const math::vec2> outline, const ShapeDef& def);
+    // A closed outline that bodies glide and roll along without catching on its corners (D-216). Only its right side is
+    // solid, going from point to point: counter-clockwise around ground, clockwise around a hole in it. Queries don't see
+    // it. False, with nothing added, when it has fewer than four points or two of them are closer than 0.01.
+    bool addOutline(BodyId body, std::span<const math::vec2> loop, const ShapeDef& def);
 
     // Changes made while running (D-131), in place: contacts carry on, so no collision events start or end.
     // The body's type, gravity scale, damping, fixed rotation and bullet flag (not its pose or velocity).

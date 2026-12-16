@@ -55,6 +55,31 @@ void addCollider(physics::World2D& world, physics::BodyId body, const Collider2D
     }
 }
 
+// Tile ground (D-216). Bodies meet its outline, which has no seams to catch on. An outline is hollow, though, so queries
+// see boxes instead, and smaller boxes inside push out what ends up in the ground, such as a crate under a new tile.
+void addTiles(physics::World2D& world, physics::BodyId body, const TileLayer& cells, vec2 scale, const physics::ShapeDef& def) {
+    const std::vector<std::vector<CellCorner>> loops = outlineCells(cells);
+    const bool outlined = std::min(scale.x, scale.y) > 0.02f; // smaller than physics can tell apart
+    if (outlined)
+        for (const std::vector<CellCorner>& loop : loops) {
+            std::vector<vec2> points;
+            for (const CellCorner& c : loop) points.push_back({static_cast<float>(c.x) * scale.x, static_cast<float>(c.y) * scale.y});
+            world.addOutline(body, points, def);
+        }
+    physics::ShapeDef seen = def, inside = def;
+    if (outlined) {
+        seen.use = physics::ShapeUse::Queries;
+        inside.use = physics::ShapeUse::Contacts;
+    }
+    const float inset = std::min(0.1f, 0.2f * std::min(scale.x, scale.y));
+    for (const CellRect& r : mergeCells(cells)) {
+        const vec2 half{static_cast<float>(r.x1 - r.x0 + 1) * 0.5f * scale.x, static_cast<float>(r.y1 - r.y0 + 1) * 0.5f * scale.y};
+        const vec2 center{static_cast<float>(r.x0) * scale.x + half.x, static_cast<float>(r.y0) * scale.y + half.y};
+        world.addBox(body, half, center, 0.0f, seen);
+        if (outlined) world.addBox(body, {half.x - inset, half.y - inset}, center, 0.0f, inside);
+    }
+}
+
 bool finite(vec2 v) { return std::isfinite(v.x) && std::isfinite(v.y); }
 
 // The controller that moves the object (D-215), when it has everything that takes.
@@ -229,19 +254,16 @@ void PhysicsSystem2D::addEntity(Scene& scene, EntityId id) {
         list.push_back(body);
     }
     if (tilemap && tilemap->enabled) {
-        for (const TileLayer& layer : tilemap->layers) {
-            if (!layer.collision) continue;
+        TileLayer solid; // every layer with collision, so there's no seam where one takes over from another
+        for (const TileLayer& layer : tilemap->layers)
+            if (layer.collision) layer.forEach([&](i32 x, i32 y, i32 tile) { solid.set(x, y, tile); });
+        if (solid.size() > 0) {
             physics::BodyDef def;
             def.type = physics::BodyType::Static;
             def.position = pos;
             def.userData = user;
             const physics::BodyId body = m_world->createBody(def);
-            for (const CellRect& r : mergeCells(layer)) {
-                const vec2 half{static_cast<float>(r.x1 - r.x0 + 1) * 0.5f * scale.x,
-                                static_cast<float>(r.y1 - r.y0 + 1) * 0.5f * scale.y};
-                const vec2 center{static_cast<float>(r.x0) * scale.x + half.x, static_cast<float>(r.y0) * scale.y + half.y};
-                m_world->addBox(body, half, center, 0.0f, layerDef);
-            }
+            addTiles(*m_world, body, solid, scale, layerDef);
             list.push_back(body);
         }
     }

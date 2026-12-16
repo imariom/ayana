@@ -1,6 +1,7 @@
 #include "ayana/scene/Tilemap.h"
 
 #include <algorithm>
+#include <bit>
 #include <map>
 #include <limits>
 #include <vector>
@@ -70,6 +71,45 @@ usize TileLayer::floodFill(i32 x, i32 y, i32 tile, i32 margin) {
         stack.push_back({cx, cy - 1});
     }
     return changed;
+}
+
+std::vector<std::vector<CellCorner>> outlineCells(const TileLayer& layer) {
+    // Every edge between a cell and an empty one, by where it starts, going with the cell on its left.
+    constexpr i32 kDx[4] = {1, 0, -1, 0}, kDy[4] = {0, 1, 0, -1}; // right, up, left, down
+    std::map<std::pair<i32, i32>, u8> edges;                        // a bit for each direction that starts there
+    const auto empty = [&](i32 x, i32 y) { return layer.get(x, y) < 0; };
+    layer.forEach([&](i32 x, i32 y, i32) {
+        if (empty(x, y - 1)) edges[{x, y}] |= 1u << 0;
+        if (empty(x + 1, y)) edges[{x + 1, y}] |= 1u << 1;
+        if (empty(x, y + 1)) edges[{x + 1, y + 1}] |= 1u << 2;
+        if (empty(x - 1, y)) edges[{x, y + 1}] |= 1u << 3;
+    });
+    std::vector<std::vector<CellCorner>> loops;
+    while (!edges.empty()) {
+        // The first corner has nothing left of it or below it in its loop, so it's never in the middle of a run.
+        const std::pair<i32, i32> start = edges.begin()->first;
+        std::pair<i32, i32> at = start;
+        int direction = -1;
+        std::vector<CellCorner> loop;
+        do {
+            const auto it = edges.find(at);
+            int next = -1;
+            if (direction < 0) next = std::countr_zero(it->second);
+            else // left first, which stays with the same cell where two touch at a corner
+                for (const int turn : {1, 0, 3})
+                    if (const int d = (direction + turn) % 4; it->second & (1u << d)) {
+                        next = d;
+                        break;
+                    }
+            it->second = static_cast<u8>(it->second & ~(1u << next));
+            if (it->second == 0) edges.erase(it);
+            if (next != direction) loop.push_back({at.first, at.second});
+            direction = next;
+            at = {at.first + kDx[next], at.second + kDy[next]};
+        } while (at != start);
+        loops.push_back(std::move(loop));
+    }
+    return loops;
 }
 
 std::vector<CellRect> mergeCells(const TileLayer& layer) {

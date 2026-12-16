@@ -129,7 +129,7 @@ b2ShapeDef shapeDef(const ShapeDef& d) {
         s.userData = kOneWayTag;
     }
     s.filter.categoryBits = d.category;
-    s.filter.maskBits = u64{d.mask} | kQueryBit;
+    s.filter.maskBits = d.use == ShapeUse::Queries ? kQueryBit : d.use == ShapeUse::Contacts ? u64{d.mask} : u64{d.mask} | kQueryBit;
     s.enableSensorEvents = true;   // let this shape be seen by sensors
     s.enableContactEvents = true;
     return s;
@@ -230,6 +230,33 @@ void World2D::addCapsule(BodyId body, math::vec2 a, math::vec2 b, float radius, 
     const b2ShapeDef s = shapeDef(def);
     const b2Capsule capsule{v2(finiteOr(a)), v2(finiteOr(b)), sized(radius)};
     b2CreateCapsuleShape(unpack(body), &s, &capsule);
+}
+
+bool World2D::addOutline(BodyId body, std::span<const math::vec2> loop, const ShapeDef& def) {
+    constexpr float kClosest = 0.01f;
+    if (loop.size() < 4) return false;
+    std::vector<b2Vec2> points;
+    for (usize i = 0; i < loop.size(); ++i) {
+        const math::vec2 p = loop[i], next = loop[(i + 1) % loop.size()];
+        if (!finite(p) || !(length(next - p) > kClosest)) return false;
+        points.push_back(v2(p));
+    }
+    ShapeDef contacts = def;
+    contacts.use = ShapeUse::Contacts;
+    const b2ShapeDef s = shapeDef(contacts);
+    b2ChainDef chain = b2DefaultChainDef();
+    chain.points = points.data();
+    chain.pointCount = static_cast<int>(points.size());
+    chain.materials = &s.material;
+    chain.materialCount = 1;
+    chain.filter = s.filter;
+    chain.isLoop = true;
+    chain.enableSensorEvents = true;
+    const b2ChainId id = b2CreateChain(unpack(body), &chain);
+    std::vector<b2ShapeId> segments(static_cast<usize>(b2Chain_GetSegmentCount(id)));
+    b2Chain_GetSegments(id, segments.data(), static_cast<int>(segments.size()));
+    for (const b2ShapeId segment : segments) b2Shape_EnableContactEvents(segment, true); // a chain has them off
+    return true;
 }
 
 bool World2D::addPolygon(BodyId body, std::span<const math::vec2> outline, const ShapeDef& def) {
