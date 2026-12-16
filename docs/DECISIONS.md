@@ -4103,6 +4103,18 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-234 Ayana.app is an install layout (2026-12-16)
+
+* `cmake --install <build> --component ayana-app --prefix <folder>` makes `<folder>/Ayana.app`: the installed copy of D-203
+  with the programs in `Contents/MacOS` and the rest, `managed/` included, in `Contents/Resources/ayana`. `installedData()`
+  looks there too.
+* **The build still makes plain programs.** Running from `build/` and the scripted checks don't change.
+* **Signed ad hoc**, the same as packaged games: enough for the machine it's made on. A copy that others download needs an
+  Apple certificate and notarization.
+* **`app-icon.icns` starts at 128 pixels.** macOS put its own 16 and 32 pixel pictures on a gray plate; without them it
+  shrinks a bigger one, which looks right.
+* Test: `mac_app`, which is `installed_copy` with this layout, plus the signature, the icon and starting the editor.
+
 ## D-233 The editor sets its icon itself, except on Windows (2026-12-16)
 
 * **macOS and Linux:** the window is given a small picture built into the program (`Window::setIcon`), so a plain program
