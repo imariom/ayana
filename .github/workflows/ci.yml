@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push to a pull request replaces its earlier run. Every push to main is tested.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 env:
   CPM_SOURCE_CACHE: ${{ github.workspace }}/.cache/cpm
 
