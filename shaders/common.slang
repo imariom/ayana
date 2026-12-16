@@ -17,6 +17,9 @@ public struct FrameData {
     public float4 skyColor;      // rgb, hemispheric ambient (up)
     public float4 groundColor;   // rgb, hemispheric ambient (down)
     public float4 params;        // x = time, y = viewport width, z = viewport height, w = exposure
+    public float4x4 cascades[4];  // the sun's shadow maps: world to their picture (0 to 1, down) and depth
+    public float4 cascadeTexels;  // how large a pixel of each is in the world
+    public float4 shadow;         // x = how many, y = strength, z = distance, w = 1 / their width
 };
 
 public struct ObjectData {

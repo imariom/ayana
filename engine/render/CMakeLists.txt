@@ -2,6 +2,7 @@ add_library(ayana_render STATIC
     src/Atlas.cpp
     src/Camera.cpp
     src/Camera2D.cpp
+    src/Cascades.cpp
     src/Font.cpp
     src/FontCache.cpp
     src/MaterialAsset.cpp
@@ -30,6 +31,7 @@ ayana_set_warnings(ayana_render)
 ayana_add_shaders(ayana_render
     SOURCES
         ${PROJECT_SOURCE_DIR}/shaders/mesh_pbr.slang
+        ${PROJECT_SOURCE_DIR}/shaders/mesh_shadow.slang
         ${PROJECT_SOURCE_DIR}/shaders/sky.slang
         ${PROJECT_SOURCE_DIR}/shaders/grid.slang
         ${PROJECT_SOURCE_DIR}/shaders/tonemap.slang

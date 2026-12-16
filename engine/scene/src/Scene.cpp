@@ -670,6 +670,10 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             out.sun.direction = normalize(transformDir(w, {0.0f, 0.0f, -1.0f}));
             out.sun.color = light->color;
             out.sun.intensity = light->intensity;
+            out.sun.shadows = light->shadows;
+            out.sun.shadowStrength = clamp(light->shadowStrength, 0.0f, 1.0f);
+            out.sun.shadowDistance = std::max(light->shadowDistance, 1.0f);
+            out.sun.cascades = static_cast<u32>(std::clamp(light->shadowCascades, 1, 4));
             haveSun = true;
         }
     }

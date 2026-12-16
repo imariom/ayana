@@ -5,12 +5,14 @@
 
 #include <ayana/shaders/grid.h>
 #include <ayana/shaders/mesh_pbr.h>
+#include <ayana/shaders/mesh_shadow.h>
 #include <ayana/shaders/sky.h>
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
+#include <limits>
 #include <optional>
-#include <tuple>
 
 namespace ayana::render {
 
@@ -26,9 +28,10 @@ static_assert(sizeof(ObjectInstance) == 192);
 
 bool mirrored(const mat4& m) { return dot(cross(m.cols[0].xyz(), m.cols[1].xyz()), m.cols[2].xyz()) < 0.0f; }
 
-ObjectInstance objectOf(const DrawItem& item) {
+ObjectInstance objectOf(const DrawItem& item, bool shadow) {
     const float side = mirrored(item.model) ? 1.0f : 0.0f;
-    ObjectInstance o{item.model, transpose(inverse(item.model)), vec4(item.material.baseColor, 1.0f),
+    ObjectInstance o{item.model, shadow ? mat4{} : transpose(inverse(item.model)), // a shadow has no use for normals
+                     vec4(item.material.baseColor, 1.0f),
                      vec4(item.material.metallic, item.material.roughness, 0, side), {}, vec4(1, 1, 0, 0)};
     if (!item.gpuMaterial) return o;
     const MaterialAsset& m = item.gpuMaterial->asset;
@@ -66,6 +69,13 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
                                            {5, DescriptorType::Sampler, ShaderStage::Fragment}};
     m_mapsLayout = ctx.device.createDescriptorSetLayout({maps});
     m_mapSampler = ctx.device.createSampler({.maxAnisotropy = 8}); // repeats, between mip levels too
+    const rhi::DescriptorBinding shadows[] = {{0, DescriptorType::SampledTexture, ShaderStage::Fragment},
+                                              {1, DescriptorType::Sampler, ShaderStage::Fragment}};
+    m_shadowLayout = ctx.device.createDescriptorSetLayout({shadows});
+    const auto clampTo = rhi::AddressMode::ClampToEdge;
+    m_shadowSampler = ctx.device.createSampler({.mipFilter = rhi::Filter::Nearest, .addressU = clampTo, .addressV = clampTo,
+                                                .addressW = clampTo, .compareEnable = true, .compare = rhi::CompareOp::GreaterEqual});
+    m_noShadow = makeShadowMap(1, 1);
     const std::array<u8, 4> flat = {128, 128, 255, 255};
     m_flat = ctx.device.createTexture({.width = 1,
                                        .height = 1,
@@ -98,6 +108,10 @@ Scene3D::~Scene3D() {
     destroyMesh(m_ctx.device, m_cube);
     destroyMesh(m_ctx.device, m_sphere);
     for (const auto& [key, set] : m_textureSets) m_ctx.device.destroy(set);
+    destroyShadowMap(m_shadowMap);
+    destroyShadowMap(m_noShadow);
+    m_ctx.device.destroy(m_shadowSampler);
+    m_ctx.device.destroy(m_shadowLayout);
     m_ctx.device.destroy(m_flat);
     m_ctx.device.destroy(m_mapSampler);
     m_ctx.device.destroy(m_mapsLayout);
@@ -126,34 +140,40 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     fu.skyColor = vec4(world.skyAmbient, 1.0f);
     fu.groundColor = vec4(world.groundAmbient, 1.0f);
     fu.params = vec4(world.time, width, height, 1.0f);
+    m_materialSets.clear(); // the shadows' lists and the view's use the same sets
+    releaseStaleTextureSets();
+    fu.shadow = {};
+    if (world.sun.shadows && world.sun.intensity > 0.0f && world.sun.shadowStrength > 0.0f) addShadows(passes, world, camera, width / height, fu);
+    const ShadowMap& shadows = fu.shadow.x > 0.0f ? m_shadowMap : m_noShadow;
+    if (fu.shadow.x == 0.0f) {
+        if (m_noShadowReady) passes.keep(m_noShadow.texture, rhi::ResourceState::ShaderRead);
+        else // once: it's made without content
+            passes.add({.name = "NoShadow", .color = {}, .depth = {.texture = m_noShadow.texture, .store = rhi::StoreOp::Store}, .width = 1, .height = 1,
+                        .record = [](rhi::CommandList&) {}});
+        m_noShadowReady = true;
+    }
     const u32 frame = m_ctx.uniforms(fu);
     sortMeshes(world, camera, Frustum(fu.viewProj));
 
     const bool blooms = world.bloomStrength3D > 0.0f;
     const bool gridAfter = blooms && world.drawGrid;
     passes.add({.name = "SceneHDR",
+                .reads = {shadows.texture},
                 .color = {scene.hdr, rhi::LoadOp::Clear, rhi::StoreOp::Store,
                           {world.clearColor.x, world.clearColor.y, world.clearColor.z, 1}},
                 .depth = {scene.depth, rhi::LoadOp::Clear, gridAfter ? rhi::StoreOp::Store : rhi::StoreOp::DontCare},
                 .width = scene.width,
                 .height = scene.height,
-                .record = [this, &world, &scene, frame, gridAfter, viewProj = fu.viewProj](rhi::CommandList& cmd) {
+                .record = [this, &world, &scene, frame, gridAfter, viewProj = fu.viewProj, shadowSet = shadows.set](rhi::CommandList& cmd) {
         if (world.drawSky) fullscreen(cmd, m_sky, frame);
-        // One entry per object, which its draw finds by its instance number (D-227).
-        auto count = static_cast<u32>(m_solid.size() + m_blended.size());
-        void* cpu = nullptr;
-        const u32 first = count > 0 ? m_ctx.allocFrom(m_objects, count, cpu) : 0;
-        if (count < m_solid.size() + m_blended.size() && !m_warnedObjects) {
-            log::warn("Too many meshes in view: drawing {} of {}", count, m_solid.size() + m_blended.size());
-            m_warnedObjects = true;
-        }
-        const u32 solid = std::min(count, static_cast<u32>(m_solid.size()));
-        auto* objects = static_cast<ObjectInstance*>(cpu);
-        for (u32 i = 0; i < count; ++i) objects[i] = objectOf(*(i < solid ? m_solid[i] : m_blended[i - solid]).item);
-        drawMeshes(cmd, std::span(m_solid).first(solid), first, frame);
+        // Each list is written right before it's drawn: writing can move the objects to a larger buffer.
+        u32 solid = 0, blended = 0;
+        const u32 firstSolid = writeObjects(m_solid, solid);
+        drawMeshes(cmd, std::span(m_solid).first(solid), firstSolid, frame, shadowSet);
         if (!world.sprites.empty())
             m_sprites.draw(cmd, world.sprites, world.chunks, {viewProj, m_sprites.in3D, m_ctx.whiteSet, scene.width, scene.height});
-        drawMeshes(cmd, std::span(m_blended).first(count - solid), first + solid, frame); // over everything solid
+        const u32 firstBlended = writeObjects(m_blended, blended);
+        drawMeshes(cmd, std::span(m_blended).first(blended), firstBlended, frame, shadowSet); // over everything solid
         if (world.drawGrid && !gridAfter) fullscreen(cmd, m_grid, frame);
     }});
     if (!blooms) return;
@@ -167,6 +187,95 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
                     .width = scene.width,
                     .height = scene.height,
                     .record = [this, frame](rhi::CommandList& cmd) { fullscreen(cmd, m_grid, frame); }});
+}
+
+u32 Scene3D::writeObjects(std::span<const Drawn> meshes, u32& count) {
+    count = static_cast<u32>(meshes.size());
+    if (count == 0) return 0;
+    void* cpu = nullptr;
+    const u32 first = m_ctx.allocFrom(m_objects, count, cpu); // one each, which its draw finds by its instance number (D-227)
+    if (count < meshes.size() && !m_warnedObjects) {
+        log::warn("Too many meshes in view: drawing {} of {}", count, meshes.size());
+        m_warnedObjects = true;
+    }
+    auto* objects = static_cast<ObjectInstance*>(cpu);
+    for (u32 i = 0; i < count; ++i) objects[i] = objectOf(*meshes[i].item, meshes[i].key.shadow);
+    return first;
+}
+
+Scene3D::ShadowMap Scene3D::makeShadowMap(u32 size, u32 layers) {
+    ShadowMap m;
+    m.layers = layers;
+    m.texture = m_ctx.device.createTexture({.type = rhi::TextureType::Array2D, .width = size, .height = size, .layers = layers,
+                                            .format = rhi::Format::D32Float,
+                                            .usage = rhi::TextureUsage::DepthStencil | rhi::TextureUsage::Sampled, .debugName = "SunShadows"});
+    m.set = m_ctx.device.createDescriptorSet(m_shadowLayout);
+    const rhi::DescriptorWrite writes[] = {{.binding = 0, .texture = m.texture}, {.binding = 1, .sampler = m_shadowSampler}};
+    m_ctx.device.updateDescriptorSet(m.set, writes);
+    return m;
+}
+
+void Scene3D::destroyShadowMap(ShadowMap& map) {
+    if (map.set) m_ctx.device.destroy(map.set);
+    if (map.texture) m_ctx.device.destroy(map.texture);
+    map = {};
+}
+
+void Scene3D::addShadows(PassList& passes, const RenderWorld& world, const Camera& camera, float aspect, FrameUniforms& fu) {
+    AYANA_PROFILE_SCOPE_IN(Render, "Fit the shadows");
+    const vec3 toSun = normalize(world.sun.direction) * -1.0f;
+    const auto casts = [](const DrawItem& item) { // what's see-through doesn't
+        return !item.gpuMaterial || item.gpuMaterial->asset.blend == MaterialBlend::Opaque || item.gpuMaterial->asset.blend == MaterialBlend::Cutout;
+    };
+    float reach = -std::numeric_limits<float>::infinity(); // the highest of them, as the sun sees it
+    for (const DrawItem& item : world.draws) {
+        const GpuMesh* gm = item.gpuMesh ? item.gpuMesh : mesh(item.mesh);
+        if (!gm || !casts(item)) continue;
+        const vec3 half = (gm->boundsMax - gm->boundsMin) * 0.5f, middle = transformPoint(item.model, (gm->boundsMin + gm->boundsMax) * 0.5f);
+        const float size = std::abs(dot(toSun, item.model.cols[0].xyz())) * half.x + std::abs(dot(toSun, item.model.cols[1].xyz())) * half.y +
+                           std::abs(dot(toSun, item.model.cols[2].xyz())) * half.z;
+        if (const float top = dot(toSun, middle) + size; std::isfinite(top)) reach = std::max(reach, top);
+    }
+    if (!std::isfinite(reach)) return; // nothing casts any
+    const std::vector<Cascade> cascades = fitCascades(camera, aspect, world.sun.direction, world.sun.cascades, world.sun.shadowDistance, kShadowSize, reach);
+    const auto count = static_cast<u32>(cascades.size());
+    if (m_shadowMap.layers != count) {
+        destroyShadowMap(m_shadowMap);
+        m_shadowMap = makeShadowMap(kShadowSize, count);
+    }
+    // From -1 to 1 with y up, to a texture's 0 to 1 with y down.
+    const mat4 toPicture{{0.5f, 0, 0, 0}, {0, -0.5f, 0, 0}, {0, 0, 1, 0}, {0.5f, 0.5f, 0, 1}};
+    fu.shadow = vec4(static_cast<float>(count), world.sun.shadowStrength, world.sun.shadowDistance, 1.0f / static_cast<float>(kShadowSize));
+    for (u32 i = 0; i < count; ++i) {
+        fu.cascades[i] = toPicture * cascades[i].viewProj;
+        fu.cascadeTexels[static_cast<int>(i)] = cascades[i].texel;
+        std::vector<Drawn>& list = m_casters[i];
+        list.clear();
+        const Frustum view(cascades[i].viewProj);
+        for (const DrawItem& item : world.draws) {
+            const GpuMesh* gm = item.gpuMesh ? item.gpuMesh : mesh(item.mesh);
+            if (!gm || !casts(item) || !view.sees(item.model, gm->boundsMin, gm->boundsMax)) continue;
+            const PipelineKey look = keyOf(item, *gm);
+            const bool holes = look.blend == MaterialBlend::Cutout;
+            Drawn d{&item, gm, {.blend = look.blend, .doubleSided = look.doubleSided, .textured = holes, .mirrored = look.mirrored, .shadow = true}};
+            if (holes) d.textures = texturesOf(*item.gpuMaterial);
+            list.push_back(d);
+        }
+        std::ranges::stable_sort(list, {}, &Drawn::order);
+        m_ctx.stats.shadowMeshes += static_cast<u32>(list.size());
+        FrameUniforms light{};
+        light.viewProj = cascades[i].viewProj;
+        passes.add({.name = "SunShadow",
+                    .color = {},
+                    .depth = {.texture = m_shadowMap.texture, .store = rhi::StoreOp::Store, .layer = i},
+                    .width = kShadowSize,
+                    .height = kShadowSize,
+                    .record = [this, i, frame = m_ctx.uniforms(light)](rhi::CommandList& cmd) {
+            u32 n = 0;
+            const u32 first = writeObjects(m_casters[i], n);
+            drawMeshes(cmd, std::span(m_casters[i]).first(n), first, frame, {});
+        }});
+    }
 }
 
 void Scene3D::fullscreen(rhi::CommandList& cmd, rhi::PipelineHandle pipeline, u32 frame) {
@@ -197,7 +306,23 @@ rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key) {
     };
     const bool cutout = key.blend == MaterialBlend::Cutout;
     const VertexInput input = vertexInput(key.streams());
-    const rhi::DescriptorSetLayoutHandle layouts[] = {m_ctx.ringLayout, m_mapsLayout};
+    const rhi::DescriptorSetLayoutHandle layouts[] = {m_ctx.ringLayout, m_mapsLayout, m_shadowLayout};
+    const rhi::CullMode cull = key.doubleSided ? rhi::CullMode::None : key.mirrored ? rhi::CullMode::Front : rhi::CullMode::Back;
+    if (key.shadow) {
+        const auto depthOnly = [&](rhi::ShaderStage stage, std::string_view entry) {
+            return m_ctx.shader(shaders::mesh_shadow::metalCode(), shaders::mesh_shadow::spirvCode(), stage, entry, entry);
+        };
+        return it->second = m_ctx.pipeline({.vertexShader = depthOnly(rhi::ShaderStage::Vertex, "vsMain"),
+                                            .fragmentShader = cutout ? depthOnly(rhi::ShaderStage::Fragment, "fsCutout") : rhi::ShaderHandle{},
+                                            .vertexAttributes = input.attributes,
+                                            .vertexBuffers = input.buffers,
+                                            .setLayouts = std::span(layouts).first(cutout ? 2 : 1),
+                                            .cullMode = cull,
+                                            // Away from the sun, more where it grazes the surface, which would else shadow itself.
+                                            .depth = {.testEnable = true, .writeEnable = true, .biasSlope = -1.5f},
+                                            .depthFormat = rhi::Format::D32Float,
+                                            .debugName = "MeshShadow"});
+    }
     const rhi::BlendState mixed[] = {{.enable = true}};
     const rhi::BlendState added[] = {{.enable = true,
                                       .srcColor = rhi::BlendFactor::SrcAlpha,
@@ -211,8 +336,8 @@ rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key) {
                                                                               : "fsMain"),
         .vertexAttributes = input.attributes,
         .vertexBuffers = input.buffers,
-        .setLayouts = std::span(layouts).first(key.textured ? 2 : 1),
-        .cullMode = key.doubleSided ? rhi::CullMode::None : key.mirrored ? rhi::CullMode::Front : rhi::CullMode::Back,
+        .setLayouts = layouts,
+        .cullMode = cull,
         .depth = {true, !key.blended(), rhi::CompareOp::Greater},
         .colorFormats = kHdrFormats,
         .depthFormat = kDepthFormat,
@@ -259,8 +384,6 @@ void Scene3D::sortMeshes(const RenderWorld& world, const Camera& camera, const F
     AYANA_PROFILE_SCOPE_IN(Render, "Sort the meshes");
     m_solid.clear();
     m_blended.clear();
-    m_materialSets.clear();
-    releaseStaleTextureSets();
     for (const DrawItem& item : world.draws) {
         const GpuMesh* gm = item.gpuMesh ? item.gpuMesh : mesh(item.mesh);
         if (!gm) continue;
@@ -275,11 +398,11 @@ void Scene3D::sortMeshes(const RenderWorld& world, const Camera& camera, const F
         (d.key.blended() ? m_blended : m_solid).push_back(d);
     }
     // Solid ones with their likes, which are then drawn together; blended ones from the furthest to the nearest, so they mix right.
-    std::ranges::stable_sort(m_solid, {}, [](const Drawn& d) { return std::tuple(d.key.value(), d.textures, d.mesh->vertexBuffer.index); });
+    std::ranges::stable_sort(m_solid, {}, &Drawn::order);
     std::ranges::stable_sort(m_blended, std::greater{}, &Drawn::distance);
 }
 
-void Scene3D::drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u32 firstObject, u32 frame) {
+void Scene3D::drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u32 firstObject, u32 frame, rhi::DescriptorSetHandle shadows) {
     const u32 offsets[1] = {frame};
     std::optional<u32> bound, textures;
     for (usize i = 0; i < meshes.size();) {
@@ -292,6 +415,7 @@ void Scene3D::drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u
             textures.reset();
             cmd.setPipeline(pipelineFor(d.key));
             cmd.bindDescriptorSet(0, m_objects.set, offsets);
+            if (shadows) cmd.bindDescriptorSet(2, shadows);
         }
         if (d.key.textured && textures != d.textures) {
             textures = d.textures;
@@ -301,7 +425,7 @@ void Scene3D::drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u
         cmd.setIndexBuffer(d.mesh->indexBuffer, d.mesh->indexType);
         cmd.drawIndexed(d.mesh->indexCount, count, 0, 0, firstObject + static_cast<u32>(i)); // each finds its own data by its number
         ++m_ctx.stats.drawCalls;
-        m_ctx.stats.meshes += count;
+        if (!d.key.shadow) m_ctx.stats.meshes += count;
         m_ctx.stats.triangles += d.mesh->indexCount / 3 * count;
         i = end;
     }

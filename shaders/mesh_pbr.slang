@@ -16,6 +16,9 @@ import common;
 [[vk::binding(4, 1)]] Texture2D occlusionMap; // in red: how much of the light from around reaches the surface
 [[vk::binding(5, 1)]] SamplerState mapSampler;
 
+[[vk::binding(0, 2)]] Texture2DArray sunShadows; // depths seen from the sun, a cascade each
+[[vk::binding(1, 2)]] SamplerComparisonState shadowSampler;
+
 struct VSIn {
     float3 position : POSITION;
     float3 normal : NORMAL;
@@ -92,8 +95,40 @@ float3 fresnelSchlick(float cosTheta, float3 F0) {
     return F0 + (1.0 - F0) * pow(saturate(1.0 - cosTheta), 5.0);
 }
 
-// `open`: how much of the light from around gets here. The sun's own doesn't depend on it.
-float3 shade(float3 worldPos, float3 N, float3 albedo, float metallic, float roughness, float open = 1.0) {
+// How much of one cascade's map the sun reaches, around a place in it: the 3 x 3 pixels there, each blended with its neighbors.
+float litInCascade(uint index, float3 place) {
+    float lit = 0.0;
+    for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x)
+            lit += sunShadows.SampleCmpLevelZero(shadowSampler, float3(place.xy + float2(x, y) * frame.shadow.w, float(index)), place.z);
+    return lit / 9.0;
+}
+
+// How much of the sun's light gets to a surface: 1 in the open, less in shadow. `N` is the surface's own normal, without its map.
+float sunlight(float3 worldPos, float3 N) {
+    uint count = uint(frame.shadow.x);
+    float away = dot(worldPos - frame.cameraPos.xyz, -frame.view[2].xyz);
+    float fade = saturate((frame.shadow.z - away) / (frame.shadow.z * 0.1)); // gone at the distance, over its last tenth
+    if (count == 0 || fade <= 0.0) return 1.0;
+    float slope = saturate(dot(N, -frame.lightDir.xyz));
+    float lit = 1.0, left = 1.0; // left: how much the cascades so far haven't decided
+    for (uint i = 0; i < count && left > 0.0; ++i) {
+        // Looked up a little off the surface, so that it doesn't shadow itself; more where the sun grazes it.
+        float3 from = worldPos + N * frame.cascadeTexels[i] * (0.5 + 2.0 * sqrt(1.0 - slope * slope));
+        float3 place = mul(frame.cascades[i], float4(from, 1.0)).xyz;
+        float2 edge = abs(place.xy * 2.0 - 1.0);
+        float inside = saturate((0.98 - max(edge.x, edge.y)) / 0.1); // blends into the next cascade near this one's edge
+        if (i + 1 == count) inside = max(edge.x, edge.y) < 0.98 ? 1.0 : 0.0;
+        if (place.z <= 0.0) inside = 0.0; // further from the sun than this cascade reaches
+        if (inside <= 0.0) continue;
+        lit += left * inside * (litInCascade(i, place) - 1.0);
+        left *= 1.0 - inside;
+    }
+    return lerp(1.0, lit, frame.shadow.y * fade);
+}
+
+// `open`: how much of the light from around gets here; `sun`: how much of the sun's.
+float3 shade(float3 worldPos, float3 N, float3 albedo, float metallic, float roughness, float sun, float open = 1.0) {
     float3 V = toEye(frame, worldPos);
     float3 L = normalize(-frame.lightDir.xyz);
     float3 H = normalize(V + L);
@@ -122,7 +157,7 @@ float3 shade(float3 worldPos, float3 N, float3 albedo, float metallic, float rou
     float3 envSpec = lerp(frame.groundColor.rgb, frame.skyColor.rgb, R.y * 0.5 + 0.5);
     float3 ambientSpec = envSpec * Fa * (1.0 - roughness * 0.7);
 
-    return direct + (ambientDiffuse + ambientSpec) * open;
+    return direct * sun + (ambientDiffuse + ambientSpec) * open;
 }
 
 // Whether a surface shows its outside. Only a double-sided material shows its back, and a mirrored object's triangles wind
@@ -130,33 +165,37 @@ float3 shade(float3 worldPos, float3 N, float3 albedo, float metallic, float rou
 bool outside(VSOut i, bool front) {
     return front != (i.material.w > 0.5);
 }
+float3 facing(VSOut i, bool front) {
+    float3 N = normalize(i.normal);
+    return outside(i, front) ? N : -N;
+}
 
 [shader("fragment")]
 float4 fsMain(VSOut i, bool front : SV_IsFrontFace) : SV_Target {
-    float3 N = normalize(i.normal);
-    if (!outside(i, front)) N = -N;
-    return float4(shade(i.worldPos, N, i.baseColor.rgb, i.material.x, i.material.y) + i.emissive.rgb, i.baseColor.a);
+    float3 N = facing(i, front);
+    return float4(shade(i.worldPos, N, i.baseColor.rgb, i.material.x, i.material.y, sunlight(i.worldPos, N)) + i.emissive.rgb, i.baseColor.a);
 }
 
-float4 textured(VSOut i, float3 N, float4 base) {
+// `face`: the surface's own normal; `N`: with its normal map.
+float4 textured(VSOut i, float3 N, float3 face, float4 base) {
     float4 mr = metallicRoughnessMap.Sample(mapSampler, i.uv);
     float3 glow = emissiveMap.Sample(mapSampler, i.uv).rgb * i.emissive.rgb;
     float open = 1.0 + i.occlusion * (occlusionMap.Sample(mapSampler, i.uv).r - 1.0);
-    return float4(shade(i.worldPos, N, base.rgb, i.material.x * mr.b, i.material.y * mr.g, open) + glow, base.a);
+    return float4(shade(i.worldPos, N, base.rgb, i.material.x * mr.b, i.material.y * mr.g, sunlight(i.worldPos, face), open) + glow, base.a);
 }
 
 [shader("fragment")]
 float4 fsTextured(VSOut i, bool front : SV_IsFrontFace) : SV_Target {
-    float3 N = normalize(i.normal);
-    return textured(i, outside(i, front) ? N : -N, i.baseColor * baseColorMap.Sample(mapSampler, i.uv));
+    float3 N = facing(i, front);
+    return textured(i, N, N, i.baseColor * baseColorMap.Sample(mapSampler, i.uv));
 }
 
 [shader("fragment")]
 float4 fsTexturedCutout(VSOut i, bool front : SV_IsFrontFace) : SV_Target {
     float4 base = i.baseColor * baseColorMap.Sample(mapSampler, i.uv);
     if (base.a < i.emissive.a) discard;
-    float3 N = normalize(i.normal);
-    return textured(i, outside(i, front) ? N : -N, float4(base.rgb, 1.0));
+    float3 N = facing(i, front);
+    return textured(i, N, N, float4(base.rgb, 1.0));
 }
 
 float3 mappedNormal(VSOutMapped i, bool front) {
@@ -174,12 +213,12 @@ float3 mappedNormal(VSOutMapped i, bool front) {
 
 [shader("fragment")]
 float4 fsMapped(VSOutMapped i, bool front : SV_IsFrontFace) : SV_Target {
-    return textured(i.base, mappedNormal(i, front), i.base.baseColor * baseColorMap.Sample(mapSampler, i.base.uv));
+    return textured(i.base, mappedNormal(i, front), facing(i.base, front), i.base.baseColor * baseColorMap.Sample(mapSampler, i.base.uv));
 }
 
 [shader("fragment")]
 float4 fsMappedCutout(VSOutMapped i, bool front : SV_IsFrontFace) : SV_Target {
     float4 base = i.base.baseColor * baseColorMap.Sample(mapSampler, i.base.uv);
     if (base.a < i.base.emissive.a) discard;
-    return textured(i.base, mappedNormal(i, front), float4(base.rgb, 1.0));
+    return textured(i.base, mappedNormal(i, front), facing(i.base, front), float4(base.rgb, 1.0));
 }

@@ -248,7 +248,7 @@ Goal: a small 3D scene you can play, with textured models, shadows, physics and 
   - Depends on: 0.5, 0.9
   - Approach: extend the shader; generate mip levels when textures load
 
-- [ ] **2.3 Add sun shadows with cascades** `[MUST]` `[M]`
+- [x] **2.3 Add sun shadows with cascades** `[MUST]` `[M]`
   - Why: objects seem to float without shadows
   - Current state: one directional light (`engine/scene/src/Scene.cpp:591`), no 3D shadows
   - Done when: shadows are stable while the camera moves, cascade count and distance can be set, and a pixel test covers them

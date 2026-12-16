@@ -20,6 +20,9 @@ inline constexpr rhi::Format kHdrFormats[] = {kHdrFormat};
 struct alignas(16) FrameUniforms {
     math::mat4 view, proj, viewProj, invViewProj;
     math::vec4 cameraPos, lightDir, lightColor, skyColor, groundColor, params;
+    math::mat4 cascades[4]; // the sun's shadow maps: world to their picture (0 to 1, down) and depth
+    math::vec4 cascadeTexels; // how large a pixel of each is in the world
+    math::vec4 shadow;        // how many, the strength, the distance, and 1 / their width
 };
 
 // Per-frame data that shaders read by index (sprites, objects): one region per frame in flight. It starts small and

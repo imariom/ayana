@@ -14,7 +14,7 @@ struct Pass {
     const char* name = "";                // in GPU captures and the Profiler
     std::vector<rhi::TextureHandle> reads; // sampled by its shaders, when an earlier pass wrote them
     rhi::ColorAttachment color;            // what it draws into; one that's loaded must have been written
-    rhi::DepthAttachment depth;            // may be null
+    rhi::DepthAttachment depth;            // may be null. Passes that fill a texture's layers start with layer 0
     u32 width = 0, height = 0;             // of both
     rhi::TextureHandle copyTo;             // instead of `color`: a copy into this texture, outside render passes
     std::function<void(rhi::CommandList&)> record; // the viewport and scissor are set to the whole target

@@ -20,8 +20,8 @@ inline vec3 times(vec3 a, vec3 b) { return {a.x * b.x, a.y * b.y, a.z * b.z}; }
 inline vec3 fresnel(float cosTheta, vec3 f0) { return f0 + (vec3{1, 1, 1} - f0) * std::pow(sat(1.0f - cosTheta), 5.0f); }
 
 // mesh_pbr.slang: GGX specular and Lambert diffuse from the sun, and light from the sky above and the ground below.
-// `open`: what an occlusion map leaves of the latter.
-inline vec3 shade(const render::RenderWorld& world, const render::Material& m, vec3 eye, vec3 p, vec3 n, float open = 1.0f) {
+// `sun`: how much of its light isn't in shadow. `open`: what an occlusion map leaves of the latter.
+inline vec3 shade(const render::RenderWorld& world, const render::Material& m, vec3 eye, vec3 p, vec3 n, float open = 1.0f, float sun = 1.0f) {
     const vec3 v = math::normalize(eye - p), l = math::normalize(world.sun.direction * -1.0f), h = math::normalize(v + l);
     const float rough = std::clamp(m.roughness, 0.04f, 1.0f);
     const float nl = sat(math::dot(n, l)), nv = std::max(math::dot(n, v), 1e-4f), nh = sat(math::dot(n, h)), hv = sat(math::dot(h, v));
@@ -36,7 +36,7 @@ inline vec3 shade(const render::RenderWorld& world, const render::Material& m, v
     const vec3 r = n * (2.0f * math::dot(n, v)) - v;
     const vec3 ambient = times(times(around, m.baseColor), vec3{1, 1, 1} - fa) * (1.0f - m.metallic);
     const vec3 mirrored = times(mix(world.groundAmbient, world.skyAmbient, r.y * 0.5f + 0.5f), fa) * (1.0f - rough * 0.7f);
-    return direct + (ambient + mirrored) * open;
+    return direct * sun + (ambient + mirrored) * open;
 }
 
 // tonemap.slang: the ACES curve, then sRGB.
