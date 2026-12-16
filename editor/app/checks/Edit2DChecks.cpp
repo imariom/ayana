@@ -152,12 +152,48 @@ void EditorApp::debugPaint(u64 frame) {
         break;
     case 92:
         check(m_scene.get<scene::Tilemap>(level)->layers[1].get(-6, 7) == -1, "paint: and undo takes it back");
+        m_camera2D.position = {0.0f, 1.0f};
+        m_ctx.tileTool = kTileFill;
+        before = m_commands.undoCount();
+        break;
+    case 94: at(-9, -3); break; // the sand from before
+    case 95: at(-9, -3); down(); break;
+    case 96: up(); break;
+    case 100:
+        check(ground.get(-9, -3) == 16 && ground.get(-8, -3) == 17 && ground.get(-9, -2) == 8 && ground.get(10, -2) == 9 &&
+                  ground.get(0, -1) == 0,
+              std::format("paint: a fill repeats the block from where it was clicked ({} {} {} {}, grass {})", ground.get(-9, -3),
+                          ground.get(-8, -3), ground.get(-9, -2), ground.get(10, -2), ground.get(0, -1)));
+        check(m_commands.undoCount() == before + 1, "paint: the fill is one undo step");
+        m_commands.undo();
+        break;
+    // A tileset wider than the palette scrolls sideways to its last tile.
+    case 102: {
+        scene::Tilemap& map = *m_scene.get<scene::Tilemap>(level);
+        check(map.layers[1].get(-9, -3) == 7 && map.layers[1].get(10, -2) == 7, "paint: and undo brings the sand back");
+        map.columns = 32;
+        map.rows = 1;
+        m_ctx.setBrush({1, 1, {3}});
         m_ctx.tileTool = kTileBrush;
+        break;
+    }
+    case 104: overTile(0); break;
+    case 106: case 107: case 108: case 109: io.AddMouseWheelEvent(-40.0f, 0.0f); break;
+    case 120: overTile(31); break;
+    case 121: overTile(31); down(); break;
+    case 123: up(); break;
+    case 125:
+        check(m_ctx.brushTile == 31, std::format("paint: the last of 32 columns can be scrolled to and picked (tile {})", m_ctx.brushTile));
+        levelMap.columns = 8;
+        levelMap.rows = 4;
+        m_ctx.setBrush({1, 1, {3}});
+        m_camera2D.position = {0.0f, 8.0f};
         at(-1, 6);
         break;
-    case 96: ui::collectDebugRects(nullptr); endCheck(); break;
+    case 130: ui::collectDebugRects(nullptr); endCheck(); break;
     default: break;
     }
+    palette.clear(); // only this frame's: scrolling moves them
 }
 
 // --debug-terrain (D-223; the built-in demo scene in a Sandbox copy; with --screenshot, the Tile Palette editing one):

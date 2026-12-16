@@ -559,6 +559,7 @@ void AnimatorPanel::drawTimeline(EditorContext& ctx, const render::CachedTexture
     const i32 count = static_cast<i32>(m_clip.frames.size());
     const float now = std::floor(m_head);
     if (ui::iconButton("##back", icons::kChevronLeft, h, "Previous frame")) seek(now > 0.0f ? now - 1.0f : static_cast<float>(count - 1));
+    ui::debugRect("timeline-back");
     ImGui::SameLine(0.0f, 2.0f);
     if (ui::iconButton("##play", m_playing ? icons::kPause : icons::kPlay, h, m_playing ? "Pause" : "Play")) {
         m_playing = !m_playing;

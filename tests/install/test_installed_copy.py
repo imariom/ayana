@@ -1,32 +1,56 @@
 #!/usr/bin/env python3
 """An installed copy of Ayana runs without the source and build folders (D-203).
 
-    test_installed_copy.py CMAKE BUILD_DIR SOURCE_DIR [--dotnet] [--cpp]
+    test_installed_copy.py CMAKE BUILD_DIR SOURCE_DIR [--dotnet] [--cpp] [--app]
 
 Installs into a temporary folder with a space in its name, moves it, and from there plays the sample it carries, a C#
 project (--dotnet, built there) and a C++ one (--cpp, built there). On macOS the programs can't read the source or
 build folder while they do (sandbox-exec), so a path compiled into them fails the test.
+
+--app does the same with Ayana.app (D-234), and also checks its signature and icon, and starts its editor.
 """
 
 import json
 import os
+import plistlib
 import shutil
 import subprocess
 import sys
-import tempfile
+
+# On Windows a program that has just ended can stay locked for a moment, and a folder that can't be removed yet mustn't
+# fail a test that passed.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "gameplay"))
+from run_parity import scratch_dir  # noqa: E402
 
 
-def main(cmake: str, build: str, source: str, dotnet: bool, cpp: bool) -> int:
+def main(cmake: str, build: str, source: str, dotnet: bool, cpp: bool, app: bool) -> int:
     build, source = os.path.realpath(build), os.path.realpath(source)
-    with tempfile.TemporaryDirectory() as tmp:
+    with scratch_dir("ayana-installed-") as tmp:
         tmp = os.path.realpath(tmp)
         first, home = os.path.join(tmp, "first"), os.path.join(tmp, "Ayana Copy")
-        subprocess.run([cmake, "--install", build, "--component", "ayana", "--prefix", first],
+        subprocess.run([cmake, "--install", build, "--component", "ayana-app" if app else "ayana", "--prefix", first],
                        check=True, stdout=subprocess.DEVNULL)
         os.rename(first, home)
         exe = ".exe" if os.name == "nt" else ""
-        player = os.path.join(home, "bin", "ayana-player" + exe)
-        samples = os.path.join(home, "share", "ayana", "samples")
+        contents = os.path.join(home, "Ayana.app", "Contents")
+        programs = os.path.join(contents, "MacOS") if app else os.path.join(home, "bin")
+        data = os.path.join(contents, "Resources", "ayana") if app else os.path.join(home, "share", "ayana")
+        player = os.path.join(programs, "ayana-player" + exe)
+        samples = os.path.join(data, "samples")
+        if app:  # before anything runs: the sample below is played in place, and may write next to itself
+            signed = subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", os.path.dirname(contents)],
+                                    capture_output=True, text=True)
+            if signed.returncode != 0:
+                print("FAILED: the app's signature:", signed.stderr)
+                return 1
+            with open(os.path.join(contents, "Info.plist"), "rb") as f:
+                info = plistlib.load(f)
+            for file in (os.path.join("MacOS", info["CFBundleExecutable"]),
+                         os.path.join("Resources", info["CFBundleIconFile"] + ".icns")):
+                if not os.path.isfile(os.path.join(contents, file)):
+                    print("FAILED: Info.plist names", file, "which isn't there")
+                    return 1
+            print("the app's signature and icon ok")
 
         prefix = []
         if sys.platform == "darwin" and os.path.exists("/usr/bin/sandbox-exec"):
@@ -50,6 +74,15 @@ def main(cmake: str, build: str, source: str, dotnet: bool, cpp: bool) -> int:
                 raise SystemExit(f"FAILED: {name}: {errors} errors")
             print(name, "ok")
 
+        if app:
+            shot = os.path.join(tmp, "hub.png")
+            r = subprocess.run([*prefix, os.path.join(programs, "ayana-editor"), "--hub", "--settings-dir",
+                                os.path.join(tmp, "settings"), "--frames", "60", "--size", "1280x800", "--screenshot", shot],
+                               capture_output=True, text=True, cwd="/", timeout=300)
+            if r.returncode != 0 or " ERROR " in r.stdout + r.stderr or not os.path.exists(shot):
+                print(r.stdout[-4000:], r.stderr[-4000:])
+                raise SystemExit(f"FAILED: the editor: exit {r.returncode}")
+            print("the editor ok")
         play("its own sample")  # no --project: share/ayana/samples/Sandbox
         if dotnet:
             project = os.path.join(tmp, "Emberwood")
@@ -65,4 +98,4 @@ def main(cmake: str, build: str, source: str, dotnet: bool, cpp: bool) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(*sys.argv[1:4], "--dotnet" in sys.argv[4:], "--cpp" in sys.argv[4:]))
+    sys.exit(main(*sys.argv[1:4], "--dotnet" in sys.argv[4:], "--cpp" in sys.argv[4:], "--app" in sys.argv[4:]))

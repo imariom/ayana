@@ -108,9 +108,10 @@ fs::path gameSolution(const fs::path& projectRoot) {
 }
 
 fs::path managedFolder() {
-    fs::path beside = executableDir() / "managed";
     std::error_code ec;
-    return fs::exists(beside / "Ayana.Runtime.dll", ec) ? beside : fs::path(AYANA_MANAGED_DIR);
+    for (const fs::path& folder : {executableDir() / "managed", installedData() / "managed"}) // the second in Ayana.app
+        if (fs::exists(folder / "Ayana.Runtime.dll", ec)) return folder;
+    return fs::path(AYANA_MANAGED_DIR);
 }
 
 fs::path writeGameProject(const fs::path& projectRoot, const fs::path& managedDir) {
