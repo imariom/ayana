@@ -1,0 +1,285 @@
+// 3D rendering (TODO 0.2): what the mesh pass draws, against the same scene worked out here. For each pixel a ray finds the
+// surface, and the lighting formula and tone curve give its color, so a change in the shader, the matrices, the depth test
+// or a backend shows up. Runs on every backend, so they agree with each other too.
+#include <ayana/render/Camera.h>
+#include <ayana/render/Renderer.h>
+#include <ayana/rhi/Device.h>
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdlib>
+#include <limits>
+#include <memory>
+#include <optional>
+#include <utility>
+#include <vector>
+
+using namespace ayana;
+using math::vec3;
+using math::vec4;
+
+namespace {
+
+constexpr u32 kW = 160, kH = 120;
+using RGB = std::array<int, 3>;
+
+struct Gpu {
+    std::unique_ptr<rhi::Device> device;
+    render::Renderer renderer;
+    bool ok = false;
+
+    Gpu() {
+        const rhi::BackendInfo* backend = rhi::findBackend();
+        if (!backend) return;
+        device = rhi::createDevice(*backend);
+        ok = device && renderer.init(*device, rhi::Format::BGRA8Unorm);
+    }
+    ~Gpu() {
+        if (!device) return;
+        device->waitIdle();
+        renderer.shutdown();
+        device->waitIdle();
+    }
+    Gpu(const Gpu&) = delete;
+    Gpu& operator=(const Gpu&) = delete;
+};
+
+std::vector<RGB> draw(Gpu& gpu, const render::RenderWorld& world, const render::Camera& camera) {
+    rhi::Device& d = *gpu.device;
+    const rhi::TextureHandle target = d.createTexture({.width = kW,
+                                                       .height = kH,
+                                                       .format = rhi::Format::BGRA8Unorm,
+                                                       .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::CopySrc});
+    const rhi::BufferHandle readback =
+        d.createBuffer({.size = u64{kW} * kH * 4, .usage = rhi::BufferUsage::CopyDst, .memory = rhi::MemoryType::Readback});
+    d.beginFrame();
+    rhi::CommandList* cmd = d.beginCommandList();
+    gpu.renderer.render(*cmd, world, camera, target, kW, kH);
+    cmd->copyTextureToBuffer(target, readback, 0);
+    d.submit(cmd);
+    d.endFrame();
+    d.waitIdle();
+    const auto* src = static_cast<const u8*>(d.mappedPointer(readback));
+    std::vector<RGB> pixels;
+    for (usize i = 0; i < usize{kW} * kH; ++i) pixels.push_back({src[i * 4 + 2], src[i * 4 + 1], src[i * 4]});
+    d.destroy(readback);
+    d.destroy(target);
+    return pixels;
+}
+
+// --- The same, worked out ---
+
+struct Hit {
+    float t = std::numeric_limits<float>::max();
+    usize item = 0;
+    int face = -1; // of a cube: 0..5; a sphere: 6
+    vec3 position, normal;
+};
+
+// Where a ray meets a cube or sphere of size 1, moved by `model`.
+std::optional<Hit> meet(const render::DrawItem& item, vec3 from, vec3 dir) {
+    const math::mat4 back = math::inverse(item.model);
+    const vec3 o = (back * vec4(from, 1.0f)).xyz(), d = (back * vec4(dir, 0.0f)).xyz();
+    const std::array<float, 3> ro{o.x, o.y, o.z}, rd{d.x, d.y, d.z};
+    Hit hit;
+    vec3 n;
+    if (item.mesh == render::MeshId::Cube) {
+        float enter = -std::numeric_limits<float>::max(), leave = std::numeric_limits<float>::max();
+        for (usize a = 0; a < 3; ++a) {
+            if (std::abs(rd[a]) < 1e-8f) {
+                if (std::abs(ro[a]) > 0.5f) return std::nullopt;
+                continue;
+            }
+            const float side = rd[a] > 0.0f ? -0.5f : 0.5f; // the one it enters through
+            const float in = (side - ro[a]) / rd[a], out = (-side - ro[a]) / rd[a];
+            if (in > enter) {
+                enter = in;
+                std::array<float, 3> axis{};
+                axis[a] = side * 2.0f;
+                n = {axis[0], axis[1], axis[2]};
+                hit.face = static_cast<int>(a) * 2 + (side > 0.0f ? 0 : 1);
+            }
+            leave = std::min(leave, out);
+        }
+        if (enter > leave || enter <= 0.0f) return std::nullopt;
+        hit.t = enter;
+    } else {
+        const float a = math::dot(d, d), b = math::dot(o, d), c = math::dot(o, o) - 0.25f, disc = b * b - a * c;
+        if (disc < 0.0f) return std::nullopt;
+        hit.t = (-b - std::sqrt(disc)) / a;
+        if (hit.t <= 0.0f) return std::nullopt;
+        n = (o + d * hit.t) * 2.0f;
+        hit.face = 6;
+    }
+    hit.position = from + dir * hit.t;
+    hit.normal = math::normalize((math::transpose(back) * vec4(n, 0.0f)).xyz());
+    return hit;
+}
+
+float sat(float v) { return std::clamp(v, 0.0f, 1.0f); }
+vec3 mix(vec3 a, vec3 b, float t) { return a + (b - a) * t; }
+vec3 times(vec3 a, vec3 b) { return {a.x * b.x, a.y * b.y, a.z * b.z}; }
+vec3 fresnel(float cosTheta, vec3 f0) { return f0 + (vec3{1, 1, 1} - f0) * std::pow(sat(1.0f - cosTheta), 5.0f); }
+
+// mesh_pbr.slang: GGX specular and Lambert diffuse from the sun, and light from the sky above and the ground below.
+vec3 shade(const render::RenderWorld& world, const render::Material& m, vec3 eye, vec3 p, vec3 n) {
+    const vec3 v = math::normalize(eye - p), l = math::normalize(world.sun.direction * -1.0f), h = math::normalize(v + l);
+    const float rough = std::clamp(m.roughness, 0.04f, 1.0f);
+    const float nl = sat(math::dot(n, l)), nv = std::max(math::dot(n, v), 1e-4f), nh = sat(math::dot(n, h)), hv = sat(math::dot(h, v));
+    const vec3 f0 = mix({0.04f, 0.04f, 0.04f}, m.baseColor, m.metallic), f = fresnel(hv, f0);
+    const float a2 = std::pow(rough, 4.0f), dd = nh * nh * (a2 - 1.0f) + 1.0f, dist = a2 / (math::kPi * dd * dd);
+    const float k = (rough + 1.0f) * (rough + 1.0f) / 8.0f;
+    const float geo = nv / (nv * (1.0f - k) + k) * (nl / (nl * (1.0f - k) + k));
+    const vec3 spec = f * (dist * geo / std::max(4.0f * nv * nl, 1e-4f));
+    const vec3 diffuse = times(vec3{1, 1, 1} - f, m.baseColor) * ((1.0f - m.metallic) / math::kPi);
+    const vec3 direct = times(diffuse + spec, world.sun.color) * (world.sun.intensity * nl);
+    const vec3 around = mix(world.groundAmbient, world.skyAmbient, n.y * 0.5f + 0.5f), fa = fresnel(nv, f0);
+    const vec3 r = n * (2.0f * math::dot(n, v)) - v;
+    const vec3 ambient = times(times(around, m.baseColor), vec3{1, 1, 1} - fa) * (1.0f - m.metallic);
+    const vec3 mirrored = times(mix(world.groundAmbient, world.skyAmbient, r.y * 0.5f + 0.5f), fa) * (1.0f - rough * 0.7f);
+    return direct + ambient + mirrored;
+}
+
+// tonemap.slang: the ACES curve, then sRGB.
+RGB toScreen(vec3 c) {
+    const auto one = [](float x) {
+        const float y = sat((x * (2.51f * x + 0.03f)) / (x * (2.43f * x + 0.59f) + 0.14f));
+        const float s = y <= 0.0031308f ? y * 12.92f : 1.055f * std::pow(y, 1.0f / 2.4f) - 0.055f;
+        return static_cast<int>(std::lround(s * 255.0f));
+    };
+    return {one(c.x), one(c.y), one(c.z)};
+}
+
+int apart(const RGB& a, const RGB& b) { return std::max({std::abs(a[0] - b[0]), std::abs(a[1] - b[1]), std::abs(a[2] - b[2])}); }
+
+struct Compared {
+    usize cubes = 0, spheres = 0, empty = 0; // pixels looked at
+    int worstCube = 0, worstSphere = 0, worstEmpty = 0;
+    std::vector<usize> perItem;
+};
+
+// Every pixel that isn't at an edge, where the two may round differently.
+Compared compare(const std::vector<RGB>& pixels, const render::RenderWorld& world, const render::Camera& camera) {
+    const math::mat4 unproject = math::inverse(camera.projection(static_cast<float>(kW) / static_cast<float>(kH)) * camera.view());
+    std::vector<std::optional<Hit>> hits;
+    for (u32 y = 0; y < kH; ++y)
+        for (u32 x = 0; x < kW; ++x) {
+            const vec4 far4 = unproject * vec4((static_cast<float>(x) + 0.5f) / kW * 2.0f - 1.0f, 1.0f - (static_cast<float>(y) + 0.5f) / kH * 2.0f, 0.5f, 1.0f);
+            const vec3 dir = math::normalize(far4.xyz() / far4.w - camera.position);
+            std::optional<Hit> nearest;
+            for (usize i = 0; i < world.draws.size(); ++i)
+                if (std::optional<Hit> h = meet(world.draws[i], camera.position, dir); h && (!nearest || h->t < nearest->t)) {
+                    h->item = i;
+                    nearest = h;
+                }
+            hits.push_back(nearest);
+        }
+    const auto same = [](const std::optional<Hit>& a, const std::optional<Hit>& b) {
+        return a.has_value() == b.has_value() && (!a || (a->item == b->item && a->face == b->face));
+    };
+    Compared c;
+    c.perItem.resize(world.draws.size());
+    for (u32 y = 1; y + 1 < kH; ++y)
+        for (u32 x = 1; x + 1 < kW; ++x) {
+            const usize i = usize{y} * kW + x;
+            const std::optional<Hit>& h = hits[i];
+            if (!same(h, hits[i - 1]) || !same(h, hits[i + 1]) || !same(h, hits[i - kW]) || !same(h, hits[i + kW])) continue;
+            if (!h) {
+                ++c.empty;
+                c.worstEmpty = std::max(c.worstEmpty, apart(pixels[i], toScreen(world.clearColor)));
+                continue;
+            }
+            const int off = apart(pixels[i], toScreen(shade(world, world.draws[h->item].material, camera.position, h->position, h->normal)));
+            ++c.perItem[h->item];
+            ++(h->face == 6 ? c.spheres : c.cubes);
+            int& worst = h->face == 6 ? c.worstSphere : c.worstCube;
+            worst = std::max(worst, off);
+        }
+    return c;
+}
+
+render::RenderWorld emptyWorld() {
+    render::RenderWorld w;
+    w.drawGrid = w.drawSky = false;
+    w.clearColor = {0.02f, 0.05f, 0.2f};
+    return w;
+}
+
+render::DrawItem item(render::MeshId mesh, vec3 at, vec3 turn, vec3 size, render::Material material) {
+    return {.mesh = mesh, .gpuMesh = nullptr, .model = math::trs(at, math::quat::fromEuler(turn), size), .material = material};
+}
+
+render::Camera cameraAt(vec3 from, vec3 to) {
+    render::Camera c;
+    c.position = from;
+    c.lookAt(to);
+    return c;
+}
+
+} // namespace
+
+TEST_CASE("render 3D: a lit scene has the colors its lights and materials give") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    render::RenderWorld world = emptyWorld();
+    using render::MeshId;
+    // A floor, a turned box, a ball turned and stretched into an egg (its normals need the inverse transpose), and a metal one.
+    world.draws.push_back(item(MeshId::Cube, {0, -1.0f, 0}, {}, {8, 0.2f, 8}, {{0.5f, 0.5f, 0.45f}, 0.0f, 0.9f}));
+    world.draws.push_back(item(MeshId::Cube, {-1.6f, 0, 0}, {0.3f, 0.6f, 0.2f}, {0.7f, 1.6f, 1.2f}, {{0.8f, 0.15f, 0.1f}, 0.0f, 0.4f}));
+    world.draws.push_back(item(MeshId::Sphere, {0.2f, 0, 0.3f}, {0.2f, 0, 0.5f}, {0.9f, 1.7f, 1.3f}, {{0.1f, 0.3f, 0.8f}, 0.0f, 0.6f}));
+    world.draws.push_back(item(MeshId::Sphere, {1.9f, 0, -0.4f}, {}, {1.5f, 1.5f, 1.5f}, {{0.9f, 0.7f, 0.3f}, 1.0f, 0.5f}));
+    const render::Camera camera = cameraAt({0.4f, 1.6f, 4.5f}, {0.1f, -0.1f, 0});
+    const Compared c = compare(draw(gpu, world, camera), world, camera);
+    INFO("cubes ", c.cubes, " off by ", c.worstCube, ", spheres ", c.spheres, " off by ", c.worstSphere, ", empty ", c.empty, " off by ", c.worstEmpty);
+    for (const usize pixels : c.perItem) CHECK(pixels > 200); // all of them are in the picture
+    CHECK(c.empty > 200);
+    CHECK(c.worstCube <= 2);
+    CHECK(c.worstEmpty <= 1);
+    CHECK(c.worstSphere <= 6); // made of flat triangles
+}
+
+TEST_CASE("render 3D: what's nearer covers what's behind, whatever the order") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    render::RenderWorld world = emptyWorld();
+    using render::MeshId;
+    world.draws.push_back(item(MeshId::Cube, {0, 0, 0}, {}, {2, 2, 1}, {{0.8f, 0.1f, 0.1f}, 0.0f, 0.8f}));
+    world.draws.push_back(item(MeshId::Cube, {0.4f, 0.2f, 0.3f}, {0, 0.7f, 0}, {1, 1, 1.4f}, {{0.1f, 0.8f, 0.1f}, 0.0f, 0.8f})); // through it
+    world.draws.push_back(item(MeshId::Cube, {-1.5f, -0.5f, -3}, {}, {6, 3, 1}, {{0.1f, 0.1f, 0.8f}, 0.0f, 0.8f}));
+    const render::Camera camera = cameraAt({0.8f, 0.9f, 4}, {0, 0, 0});
+    const std::vector<RGB> forward = draw(gpu, world, camera);
+    const Compared c = compare(forward, world, camera);
+    INFO("off by ", c.worstCube);
+    for (const usize pixels : c.perItem) CHECK(pixels > 200);
+    CHECK(c.worstCube <= 2);
+    std::ranges::reverse(world.draws);
+    CHECK(draw(gpu, world, camera) == forward);
+}
+
+TEST_CASE("render 3D: the sky fills what meshes leave, and sprites go in front and behind them") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    render::RenderWorld world = emptyWorld();
+    world.draws.push_back(item(render::MeshId::Cube, {0, 0, 0}, {}, {1, 1, 1}, {{0.8f, 0.1f, 0.1f}, 0.0f, 0.8f}));
+    const render::Camera camera = cameraAt({0, 0, 3}, {0, 0, 0});
+    const std::vector<RGB> bare = draw(gpu, world, camera);
+    world.drawSky = true;
+    const std::vector<RGB> sky = draw(gpu, world, camera);
+    const auto at = [](const std::vector<RGB>& p, u32 x, u32 y) { return p[usize{y} * kW + x]; };
+    CHECK(at(sky, kW / 2, kH / 2) == at(bare, kW / 2, kH / 2)); // the cube
+    CHECK(apart(at(sky, 5, 5), at(bare, 5, 5)) > 20);
+    CHECK(at(sky, 5, 5)[2] > at(sky, 5, kH - 5)[2]); // bluer above than below
+    world.drawSky = false;
+    const std::array<u8, 4> white = {255, 255, 255, 255};
+    const rhi::TextureHandle texture = gpu.device->createTexture(
+        {.width = 1, .height = 1, .format = rhi::Format::RGBA8UnormSrgb, .usage = rhi::TextureUsage::Sampled, .initialData = white.data()});
+    world.sprites.push_back({.texture = texture, .center = {0, 0}, .size = {3, 0.3f}, .depth = -1.0f});
+    const std::vector<RGB> behind = draw(gpu, world, camera);
+    CHECK(at(behind, kW / 2, kH / 2) == at(bare, kW / 2, kH / 2));
+    CHECK(at(behind, kW / 2 + 32, kH / 2) != at(bare, kW / 2 + 32, kH / 2)); // it sticks out beside the cube
+    world.sprites[0].depth = 1.0f;
+    CHECK(at(draw(gpu, world, camera), kW / 2, kH / 2) != at(bare, kW / 2, kH / 2));
+    gpu.device->destroy(texture);
+}

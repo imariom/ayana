@@ -20,7 +20,7 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
   - Depends on: none
   - Approach: copy the committed scene in `copy_project`, as it already does for scripts. Committing or reverting the scene edit is the owner's choice
 
-- [ ] **0.2 Add a 3D rendering test** `[MUST]` `[S]`
+- [x] **0.2 Add a 3D rendering test** `[MUST]` `[S]`
   - Why: nothing detects a regression in 3D rendering, and the next tasks change that code heavily
   - Current state: `tests/gpu/` covers only 2D and water; `Renderer::render` has no pixel test
   - Done when: a small lit scene is checked on Metal and Vulkan, and breaking the mesh shader makes the test fail
