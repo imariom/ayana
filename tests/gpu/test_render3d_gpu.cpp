@@ -135,7 +135,8 @@ std::optional<Hit> meet(const render::DrawItem& item, vec3 from, vec3 dir) {
 
 struct Compared {
     usize cubes = 0, spheres = 0, empty = 0; // pixels looked at
-    int worstCube = 0, worstSphere = 0, worstEmpty = 0;
+    usize shadowed = 0;                      // of those, in shadow
+    int worstCube = 0, worstSphere = 0, worstEmpty = 0, worstShadow = 0;
     std::vector<usize> perItem;
 };
 
@@ -169,6 +170,20 @@ Compared compare(const Pixels& pixels, const render::RenderWorld& world, const r
     const auto same = [](const std::optional<Hit>& a, const std::optional<Hit>& b) {
         return a.has_value() == b.has_value() && (!a || (a->item == b->item && a->face == b->face));
     };
+    // Whether something is between a surface and the sun. Near a shadow's edge it's soft, so there it's left out (nullopt).
+    const vec3 toSun = math::normalize(world.sun.direction) * -1.0f;
+    std::vector<char> dark(hits.size());
+    if (world.sun.shadows)
+        for (usize i = 0; i < hits.size(); ++i)
+            if (hits[i])
+                dark[i] = std::ranges::any_of(world.draws, [&](const render::DrawItem& d) { return meet(d, hits[i]->position + hits[i]->normal * 1e-3f, toSun).has_value(); });
+    const auto inShadow = [&](u32 x, u32 y) -> std::optional<bool> {
+        constexpr u32 kSoft = 4;
+        for (u32 v = y - std::min(y, kSoft); v <= std::min(y + kSoft, kH - 1); ++v)
+            for (u32 u = x - std::min(x, kSoft); u <= std::min(x + kSoft, kW - 1); ++u)
+                if (hits[usize{v} * kW + u] && dark[usize{v} * kW + u] != dark[usize{y} * kW + x]) return std::nullopt;
+        return dark[usize{y} * kW + x] != 0;
+    };
     Compared c;
     c.perItem.resize(world.draws.size());
     for (u32 y = 1; y + 1 < kH; ++y)
@@ -181,7 +196,14 @@ Compared compare(const Pixels& pixels, const render::RenderWorld& world, const r
                 c.worstEmpty = std::max(c.worstEmpty, apart(pixels[i], toScreen(world.clearColor)));
                 continue;
             }
-            const int off = apart(pixels[i], toScreen(shade(world, world.draws[h->item].material, flat ? h->position - math::rotate(camera.rotation, {0, 0, -1}) : camera.position, h->position, h->normal)));
+            const std::optional<bool> shadow = world.sun.shadows ? inShadow(x, y) : false;
+            if (!shadow) continue;
+            const float sun = *shadow ? 1.0f - world.sun.shadowStrength : 1.0f;
+            const int off = apart(pixels[i], toScreen(shade(world, world.draws[h->item].material, flat ? h->position - math::rotate(camera.rotation, {0, 0, -1}) : camera.position, h->position, h->normal, 1.0f, sun)));
+            if (*shadow && math::dot(h->normal, toSun) > 0.0f) { // the side away from the sun is dark anyway
+                ++c.shadowed;
+                c.worstShadow = std::max(c.worstShadow, off);
+            }
             ++c.perItem[h->item];
             ++(h->face == 6 ? c.spheres : c.cubes);
             int& worst = h->face == 6 ? c.worstSphere : c.worstCube;
@@ -403,5 +425,78 @@ TEST_CASE("render 3D: what's outside the view isn't drawn, and nothing that show
         for (const usize pixels : seen.perItem) showing += pixels > 0;
         CHECK(showing > 20);
         CHECK(showing <= stats.meshes);
+    }
+}
+
+namespace {
+render::RenderWorld shadowWorld() {
+    render::RenderWorld w = emptyWorld();
+    using render::MeshId;
+    w.draws.push_back(item(MeshId::Cube, {0, -1.1f, 0}, {}, {60, 0.2f, 60}, {{0.6f, 0.6f, 0.55f}, 0.0f, 0.9f}));
+    w.draws.push_back(item(MeshId::Cube, {-1.4f, 0, 0.2f}, {0, 0.5f, 0}, {1, 2, 1}, {{0.8f, 0.2f, 0.1f}, 0.0f, 0.6f}));
+    w.draws.push_back(item(MeshId::Cube, {1.3f, 0.9f, -0.4f}, {0, 0.2f, 0}, {1.6f, 0.2f, 1.6f}, {{0.2f, 0.5f, 0.8f}, 0.0f, 0.6f})); // in the air
+    w.draws.push_back(item(MeshId::Cube, {1.2f, -0.7f, -0.6f}, {}, {0.6f, 0.6f, 0.6f}, {{0.3f, 0.7f, 0.3f}, 0.0f, 0.6f}));      // under it
+    w.draws.push_back(item(MeshId::Cube, {6, 14, -8}, {}, {3, 3, 3}, {{0.5f, 0.5f, 0.5f}, 0.0f, 0.6f})); // high up, out of view: its shadow isn't
+    w.sun = {.direction = math::normalize(vec3{-0.5f, -1.0f, 0.4f}), .color = {1, 0.95f, 0.9f}, .intensity = 3.0f, .shadows = true};
+    return w;
+}
+} // namespace
+
+TEST_CASE("render 3D: the sun's shadows fall where something is in its way") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    render::RenderWorld world = shadowWorld();
+    const render::Camera camera = cameraAt({0.6f, 2.2f, 5.5f}, {0.1f, -0.4f, 0});
+    render::Camera above = cameraAt({0.5f, 9.0f, 3.0f}, {0.2f, -1.0f, 0}); // higher than the first cascade is deep
+    render::Camera flat = cameraAt({3.0f, 5.0f, 6.0f}, {0, -0.4f, 0});
+    flat.orthoHeight = 6.0f;
+    for (const u32 cascades : {1u, 3u, 4u})
+        for (const render::Camera& c : {camera, above, flat}) {
+            world.sun.cascades = cascades;
+            world.sun.shadowStrength = cascades == 4 ? 0.6f : 1.0f;
+            const Compared got = compare(draw(gpu, world, c), world, c);
+            INFO(cascades, " cascades: ", got.shadowed, " in shadow, off by ", got.worstShadow, "; of all ", got.cubes, ", off by ", got.worstCube);
+            CHECK(got.shadowed > 300);
+            CHECK(got.cubes > 8000);
+            CHECK(got.worstShadow <= 3);
+            CHECK(got.worstCube <= 3); // and nothing lit has a shadow on it
+            CHECK(gpu.renderer.stats().shadowMeshes >= 4);
+        }
+    // Without it, they're gone.
+    world.sun.shadows = false;
+    CHECK(compare(draw(gpu, world, camera), world, camera).worstCube <= 2);
+    // Past the distance there are none: the same picture as without.
+    const Pixels without = draw(gpu, world, camera);
+    world.sun.shadows = true;
+    world.sun.shadowDistance = 1.5f;
+    CHECK(draw(gpu, world, camera) == without);
+}
+
+TEST_CASE("render 3D: shadows keep still while the camera moves") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    render::RenderWorld world = shadowWorld();
+    world.sun.cascades = 1;
+    // Straight down, without perspective: moving by whole pixels moves the picture by as many, shadows and their edges too.
+    render::Camera camera;
+    camera.orthoHeight = 6.0f;
+    camera.position = {0, 12, 0};
+    camera.rotation = math::quat::fromAxisAngle({1, 0, 0}, -math::kHalfPi);
+    const float pixel = camera.orthoHeight / static_cast<float>(kH);
+    const Pixels still = draw(gpu, world, camera);
+    for (const u32 step : {1u, 2u, 3u, 7u}) {
+        render::Camera moved = camera;
+        moved.position.x += pixel * static_cast<float>(step);
+        const Pixels now = draw(gpu, world, moved);
+        int worst = 0;
+        usize worse = 0;
+        for (u32 y = 0; y < kH; ++y)
+            for (u32 x = 0; x + step < kW; ++x) {
+                const int off = apart(now[usize{y} * kW + x], still[usize{y} * kW + x + step]);
+                worst = std::max(worst, off);
+                worse += off > 4;
+            }
+        INFO("moved ", step, ": off by ", worst, ", ", worse, " pixels");
+        CHECK(worse <= 12); // where a box's own edge rounds the other way
     }
 }

@@ -261,6 +261,38 @@ TEST_CASE("materials: a mirrored mesh shows its outside, as bright as the mesh i
     }
 }
 
+TEST_CASE("materials: the holes of a cutout are holes in its shadow, and glass casts none") {
+    Stage s;
+    REQUIRE(s.ok);
+    const std::array<u8, 4> solid{255, 255, 255, 255}, hole{255, 255, 255, 0};
+    s.picture("half.tga", 2, 1, {solid, hole}); // its left half is there
+    s.write("leaf.material", "base_color_texture = half.tga\nblend = cutout\nroughness = 1\n");
+    s.write("glass.material", "blend = transparent\nopacity = 0\nroughness = 1\n");
+    s.world.sun.shadows = true;
+    s.world.sun.direction = math::normalize(math::vec3{0, -0.02f, -1});
+    const auto lit = [&](const char* front) { // a wall behind, seen through and beside what's in front of it
+        s.world.draws.clear();
+        s.wall("", -1.0f, 0, {6, 6, 0.1f});
+        s.wall(front, 0.5f, 0, {1, 1, 0.01f});
+        // The sun shines along the view, so the shadow is behind the front: look from the side.
+        s.camera.position = {2.2f, 0, 2.0f};
+        s.camera.lookAt({0, 0, -0.95f});
+        const math::mat4 view = s.camera.projection(1.0f) * s.camera.view();
+        const std::vector<RGB> p = s.draw();
+        const auto onWall = [&](float x) {
+            const math::vec4 c = view * math::vec4(x, 0, -0.95f, 1);
+            return p[static_cast<usize>((0.5f - c.y / c.w * 0.5f) * kH) * kW + static_cast<usize>((c.x / c.w * 0.5f + 0.5f) * kW)][0];
+        };
+        return std::array{onWall(-0.25f), onWall(0.25f), onWall(-1.2f)};
+    };
+    s.world.skyAmbient = s.world.groundAmbient = {0.05f, 0.05f, 0.05f};
+    const auto leaf = lit("leaf.material"), glass = lit("glass.material");
+    INFO("leaf ", leaf[0], " ", leaf[1], " ", leaf[2], ", glass ", glass[0], " ", glass[1], " ", glass[2]);
+    CHECK(leaf[0] * 2 < leaf[2]);
+    CHECK(std::abs(leaf[1] - leaf[2]) < 25);
+    CHECK(std::abs(glass[0] - glass[2]) < 25);
+}
+
 TEST_CASE("materials: a missing texture leaves the rest of the material") {
     Stage s;
     REQUIRE(s.ok);

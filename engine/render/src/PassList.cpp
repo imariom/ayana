@@ -47,8 +47,10 @@ std::vector<std::vector<rhi::TextureBarrier>> PassList::barriers() const {
         out.emplace_back();
         for (const rhi::TextureHandle t : p.reads) move(t, State::ShaderRead, false);
         if (p.copyTo) move(p.copyTo, State::CopyDst, false);
-        if (p.color.texture) move(p.color.texture, State::RenderTarget, p.color.load != rhi::LoadOp::Load);
-        if (p.depth.texture) move(p.depth.texture, State::DepthWrite, p.depth.load != rhi::LoadOp::Load);
+        // Clearing a layer or mip level leaves the others alone: the first one starts the texture afresh, the rest keep it.
+        const auto fresh = [](const auto& a) { return a.load != rhi::LoadOp::Load && a.layer == 0 && a.mip == 0; };
+        if (p.color.texture) move(p.color.texture, State::RenderTarget, fresh(p.color));
+        if (p.depth.texture) move(p.depth.texture, State::DepthWrite, fresh(p.depth));
     }
     out.emplace_back();
     for (const Kept& k : m_kept)

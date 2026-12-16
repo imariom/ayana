@@ -86,6 +86,14 @@ struct Light {
     math::vec3 color{1.0f, 0.95f, 0.88f};
     AYANA_FIELD(Min = 0, Max = 20)
     float intensity = 2.2f;
+    AYANA_FIELD(Tooltip = "Whether meshes cast shadows in its light")
+    bool shadows = true;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How dark the shadows are")
+    float shadowStrength = 1.0f;
+    AYANA_FIELD(Min = 1, Max = 1000, Step = 1, Tooltip = "How far from the camera there are shadows. Less makes them sharper")
+    float shadowDistance = 60.0f;
+    AYANA_FIELD(Min = 1, Max = 4, Tooltip = "Shadow maps, from near to far. More are sharper, and take longer")
+    i32 shadowCascades = 3;
 };
 
 // A game camera. 3D cameras, perspective or orthographic, use the entity's transform; 2D cameras

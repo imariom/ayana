@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Post.h"
+#include "ayana/render/Cascades.h"
 #include "ayana/render/Frustum.h"
 #include "ayana/render/MaterialCache.h"
 #include "Sprites.h"
@@ -8,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <map>
+#include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -29,7 +31,8 @@ private:
         bool textured = false;     // else factors only
         bool normalMapped = false; // reads tangents
         bool mirrored = false;     // a negative scale turns its triangles around
-        u32 value() const { return static_cast<u32>(blend) | (doubleSided ? 4u : 0u) | (textured ? 8u : 0u) | (normalMapped ? 16u : 0u) | (mirrored ? 32u : 0u); }
+        bool shadow = false;       // into a shadow map: only depth
+        u32 value() const { return static_cast<u32>(blend) | (doubleSided ? 4u : 0u) | (textured ? 8u : 0u) | (normalMapped ? 16u : 0u) | (mirrored ? 32u : 0u) | (shadow ? 64u : 0u); }
         VertexStreams streams() const { return normalMapped ? VertexStreams::Tangents : VertexStreams::None; }
         bool blended() const { return blend == MaterialBlend::Transparent || blend == MaterialBlend::Additive; }
     };
@@ -40,6 +43,7 @@ private:
         u32 textures = 0;      // which of m_textureSets, for a textured one
         float distance = 0.0f; // from the camera, for blended ones
         // Drawn in one call with `o`: only what's in the object's own data may differ.
+        auto order() const { return std::tuple(key.value(), textures, mesh->vertexBuffer.index); } // like ones next to each other
         bool alike(const Drawn& o) const { return mesh == o.mesh && textures == o.textures && key.value() == o.key.value(); }
     };
     using TextureSetKey = std::array<rhi::TextureHandle, 5>;
@@ -56,8 +60,12 @@ private:
     u32 texturesOf(const GpuMaterial& material); // its place in m_textureSets
     void releaseStaleTextureSets();
     void sortMeshes(const RenderWorld& world, const Camera& camera, const Frustum& view);
+    // The sun's shadow maps: fits them to the view, adds their passes, and tells `fu` where they are.
+    void addShadows(PassList& passes, const RenderWorld& world, const Camera& camera, float aspect, FrameUniforms& fu);
+    // Writes the objects' data, in drawing order, for this frame's draws. Returns the first one's number; `count`: how many fit.
+    u32 writeObjects(std::span<const Drawn> meshes, u32& count);
     void fullscreen(rhi::CommandList& cmd, rhi::PipelineHandle pipeline, u32 frame);
-    void drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u32 firstObject, u32 frame);
+    void drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u32 firstObject, u32 frame, rhi::DescriptorSetHandle shadows);
 
     Context& m_ctx;
     Sprites& m_sprites;
@@ -72,6 +80,19 @@ private:
     std::vector<Drawn> m_solid, m_blended; // this view's, in drawing order
     rhi::DescriptorSetHandle m_frameSet; // FrameUniforms, for the sky and the grid
     StorageRing m_objects;
+    static constexpr u32 kShadowSize = 2048;
+    rhi::DescriptorSetLayoutHandle m_shadowLayout; // the shadow maps and their sampler
+    rhi::SamplerHandle m_shadowSampler;
+    struct ShadowMap {
+        rhi::TextureHandle texture; // a layer for each cascade
+        rhi::DescriptorSetHandle set;
+        u32 layers = 0;
+    };
+    ShadowMap makeShadowMap(u32 size, u32 layers);
+    void destroyShadowMap(ShadowMap& map);
+    ShadowMap m_shadowMap, m_noShadow; // the latter: one pixel that's never in shadow, for views without
+    bool m_noShadowReady = false;
+    std::array<std::vector<Drawn>, kMaxCascades> m_casters;
     bool m_warnedObjects = false;
     GpuMesh m_cube, m_sphere;
 };

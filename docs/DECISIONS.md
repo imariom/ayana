@@ -4103,6 +4103,22 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-247 The sun's shadows (2026-12-17, TODO 2.3)
+
+* **Up to four shadow maps ("cascades")**, 2048 pixels wide, each covering a further and larger part of the view; three by default.
+  The Directional Light sets how many, how far from the camera they reach (60 units), and how dark they are.
+* **They're on by default**, so 3D scenes made before this have shadows now. 2D scenes aren't affected.
+* **They keep still while the camera moves.** A cascade is a ball around its part of the view, so turning the camera doesn't resize
+  it, and it moves in whole pixels of its map.
+* **A surface picks the first cascade that holds it**, by its place in the map rather than its distance, and blends into the next near
+  the edge. Shadows fade out over the last tenth of the distance.
+* **Edges are softened by a pixel or two** (3 x 3 comparisons, each blended). Surfaces don't shadow themselves: they look their shadow
+  up a little off the surface, more where the sun grazes them.
+* **Cutout materials cast shadows with holes; Transparent and Additive ones cast none.** Sprites in 3D scenes neither cast nor show
+  them.
+* **Anything towards the sun casts**, also when it's out of view or above the cascade.
+* Cost: each cascade draws the meshes that it reaches once more, grouped as in the view (D-246). The maps take 16 MB of GPU memory each.
+
 ## D-246 Meshes outside the view aren't drawn, and like ones share a draw (2026-12-17, TODO 2.5)
 
 * **Each mesh knows the box around its vertices**, worked out when it's uploaded. An object whose box is wholly outside one of the

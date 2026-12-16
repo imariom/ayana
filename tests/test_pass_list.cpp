@@ -52,6 +52,19 @@ TEST_CASE("pass list: a texture read twice changes state once, and one that's cl
     CHECK(is(steps[2][0], kScene, State::Undefined, State::RenderTarget));
 }
 
+TEST_CASE("pass list: clearing one layer keeps those drawn before it") {
+    PassList list;
+    for (u32 layer = 0; layer < 3; ++layer)
+        list.add({.name = "cascade", .color = {}, .depth = {.texture = kDepth, .store = rhi::StoreOp::Store, .layer = layer}});
+    list.add({.name = "scene", .reads = {kDepth}, .color = {kScene, LoadOp::Clear}});
+    CHECK(list.problem() == "");
+    const auto steps = list.barriers();
+    CHECK(is(steps[0][0], kDepth, State::Undefined, State::DepthWrite));
+    CHECK(is(steps[1][0], kDepth, State::DepthWrite, State::DepthWrite));
+    CHECK(is(steps[2][0], kDepth, State::DepthWrite, State::DepthWrite));
+    CHECK(is(steps[3][0], kDepth, State::DepthWrite, State::ShaderRead));
+}
+
 TEST_CASE("pass list: a kept texture can be read at once, and gets its state back after a copy") {
     PassList list;
     list.keep(kLight, State::ShaderRead);

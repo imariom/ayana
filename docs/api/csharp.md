@@ -620,6 +620,10 @@ Directional light; shines along the entity's local -Z axis.
 | `Enabled` | `bool` | get, set |  |
 | `Color` | `Vector3` | get, set |  |
 | `Intensity` | `float` | get, set |  |
+| `Shadows` | `bool` | get, set |  |
+| `ShadowStrength` | `float` | get, set |  |
+| `ShadowDistance` | `float` | get, set |  |
+| `ShadowCascades` | `int` | get, set |  |
 
 ### Light2D
 

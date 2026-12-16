@@ -43,6 +43,10 @@ struct DirectionalLight {
     math::vec3 direction{-0.4f, -1.0f, -0.3f}; // direction light travels
     math::vec3 color{1.0f, 0.96f, 0.9f};
     float intensity = 3.0f;
+    bool shadows = false;
+    u32 cascades = 3;              // 1 to 4: more are sharper near the camera, and each draws the scene once more
+    float shadowDistance = 60.0f;  // from the camera; further off there are none
+    float shadowStrength = 1.0f;   // how much of the sun's light they take
 };
 
 // A 2D point light (D-088). Position and radius in world units.
