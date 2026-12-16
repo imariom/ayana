@@ -67,7 +67,7 @@ void ModelCache::finish(const std::string& path, CachedModel& out, Imports::Resu
         // ModelVertex and Vertex share their layout (position, normal, uv).
         std::vector<Vertex> vertices(mesh.vertices.size());
         std::memcpy(vertices.data(), mesh.vertices.data(), vertices.size() * sizeof(Vertex));
-        part.mesh = uploadMesh(*m_device, vertices, mesh.indices, path);
+        part.mesh = uploadMesh(*m_device, vertices, mesh.indices, path, mesh.tangents, mesh.skin);
         part.material.baseColor = src.baseColor.xyz();
         part.material.metallic = src.metallic;
         part.material.roughness = src.roughness;

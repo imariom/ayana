@@ -187,6 +187,14 @@ CPMAddPackage(
     GIT_TAG v1.15
     DOWNLOAD_ONLY YES)
 
+# --- MikkTSpace (zlib): tangents for models that have none, the way the tools that bake normal maps make them (D-237) ---
+# No release tags; pinned to an exact commit.
+CPMAddPackage(
+    NAME mikktspace
+    GITHUB_REPOSITORY mmikk/MikkTSpace
+    GIT_TAG 3e895b49d05ea07e4c2133156cfa94369e19e409
+    DOWNLOAD_ONLY YES)
+
 # --- Vulkan backend (M2): Vulkan-Headers (Apache-2.0 / MIT), volk (MIT), VMA (MIT) ---
 # volk loads the Vulkan loader at runtime, so nothing links against libvulkan and
 # builds work without a Vulkan SDK; the backend reports "no Vulkan" where there's none.

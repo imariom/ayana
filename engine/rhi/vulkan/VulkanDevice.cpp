@@ -67,6 +67,8 @@ VkFormat toVk(Format f) {
     case Format::RGB32Float: return VK_FORMAT_R32G32B32_SFLOAT;
     case Format::RGBA32Float: return VK_FORMAT_R32G32B32A32_SFLOAT;
     case Format::R32Uint: return VK_FORMAT_R32_UINT;
+    case Format::RGBA16Uint: return VK_FORMAT_R16G16B16A16_UINT;
+    case Format::RGBA16Unorm: return VK_FORMAT_R16G16B16A16_UNORM;
     case Format::D32Float: return VK_FORMAT_D32_SFLOAT;
     case Format::D32FloatS8Uint: return VK_FORMAT_D32_SFLOAT_S8_UINT;
     case Format::Unknown: break;

@@ -38,17 +38,12 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
                           .depthFormat = kDepthFormat,
                           .debugName = "Sky"});
 
-    const rhi::VertexAttribute attributes[] = {
-        {0, 0, rhi::Format::RGB32Float, offsetof(Vertex, position)},
-        {1, 0, rhi::Format::RGB32Float, offsetof(Vertex, normal)},
-        {2, 0, rhi::Format::RG32Float, offsetof(Vertex, uv)},
-    };
-    const rhi::VertexBufferLayout buffers[] = {{sizeof(Vertex), false}};
+    const VertexInput input = vertexInput(VertexStreams::None);
     const rhi::DescriptorSetLayoutHandle meshLayouts[] = {ctx.ringLayout};
     m_meshes = ctx.pipeline({.vertexShader = meshVs,
                              .fragmentShader = meshFs,
-                             .vertexAttributes = attributes,
-                             .vertexBuffers = buffers,
+                             .vertexAttributes = input.attributes,
+                             .vertexBuffers = input.buffers,
                              .setLayouts = meshLayouts,
                              .cullMode = rhi::CullMode::Back,
                              .depth = {true, true, rhi::CompareOp::Greater},
@@ -162,7 +157,7 @@ void Scene3D::drawMeshes(rhi::CommandList& cmd, const RenderWorld& world, u32 fr
         if (!gm) continue;
         objects[i] = {item.model, transpose(inverse(item.model)), vec4(item.material.baseColor, 1.0f),
                       vec4(item.material.metallic, item.material.roughness, 0, 0)};
-        cmd.setVertexBuffer(0, gm->vertexBuffer);
+        bindVertices(cmd, *gm, VertexStreams::None);
         cmd.setIndexBuffer(gm->indexBuffer, gm->indexType);
         cmd.drawIndexed(gm->indexCount, 1, 0, 0, first + i);
         ++m_ctx.stats.drawCalls;
