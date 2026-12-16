@@ -85,6 +85,7 @@ float srgbToLinear(float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 
 void appendParticles(render::RenderWorld& out, const ParticleEmitter2D& e, const render::CachedTexture& tex,
                      const math::mat4& w, const math::vec4* view) {
     const i32 frames = render::frameCount(tex, e.columns, e.rows);
+    const DrawOrder drawn = drawOrder(out.sortingLayers, e.sortingLayer, e.order, w.cols[3].y + e.ySortOffset * length(w.cols[1].xyz()));
     const ParticleOrigin origin{{w.cols[3].x, w.cols[3].y},
                                 std::atan2(w.cols[0].y, w.cols[0].x),
                                 {length(w.cols[0].xyz()), length(w.cols[1].xyz())}};
@@ -109,7 +110,8 @@ void appendParticles(render::RenderWorld& out, const ParticleEmitter2D& e, const
         const float k = std::max(0.0f, e.brightness);
         d.color = {srgbToLinear(color.x) * k, srgbToLinear(color.y) * k, srgbToLinear(color.z) * k,
                    color.w};
-        d.order = e.order;
+        d.order = drawn.order;
+        d.sortY = drawn.sortY;
         d.blend = e.blend;
         d.emissive = std::clamp(e.emissive, 0.0f, 1.0f);
         out.sprites.push_back(d);
@@ -449,8 +451,8 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         d.rippleAmplitude = std::max(0.0f, w.rippleAmplitude);
         d.rippleWavelength = std::max(0.01f, w.rippleWavelength);
         d.rippleSpeed = w.rippleSpeed;
-        d.order = w.order;
-        d.reflectFromOrder = w.reflectFromOrder;
+        d.order = drawOrder(out.sortingLayers, w.sortingLayer, w.order, 0.0f).order;
+        d.reflectFromOrder = drawOrder(out.sortingLayers, w.sortingLayer, w.reflectFromOrder, 0.0f).order;
         d.ellipse = w.shape == Water2DShape::Ellipse;
         out.water2D.push_back(d);
         if (tileView && d.rect.x <= tileView->z && d.rect.z >= tileView->x && d.rect.y <= tileView->w &&
@@ -483,7 +485,10 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     const float k = std::max(0.0f, s.brightness);
                     d.color = {srgbToLinear(s.color.x) * k, srgbToLinear(s.color.y) * k, srgbToLinear(s.color.z) * k,
                                s.color.w};
-                    d.order = s.order;
+                    const DrawOrder drawn = drawOrder(out.sortingLayers, s.sortingLayer, s.order,
+                                                      w.cols[3].y + s.ySortOffset * length(w.cols[1].xyz()));
+                    d.order = drawn.order;
+                    d.sortY = drawn.sortY;
                     d.blend = s.blend;
                     d.emissive = std::clamp(s.emissive, 0.0f, 1.0f);
                     out.sprites.push_back(d);
@@ -536,6 +541,8 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                 const i64 viewCells = tileView ? (i64{x1} - x0 + 1) * (i64{y1} - y0 + 1) : 0;
                 for (const TileLayer& layer : tm.layers) {
                     if (!layer.visible) continue;
+                    const DrawOrder drawn = drawOrder(out.sortingLayers, layer.sortingLayer, layer.order, 1.0f);
+                    const bool byY = drawn.sortY != 0.0f; // each tile by its bottom edge
                     const auto emit = [&](i32 x, i32 y, i32 tile) {
                         if (tile >= tm.tileCount() || x < x0 || x > x1 || y < y0 || y > y1) return;
                         render::SpriteDraw d;
@@ -548,7 +555,8 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                         const float u0 = static_cast<float>(tile % tm.columns) * cw;
                         const float v0 = static_cast<float>(tile / tm.columns) * ch;
                         d.uvRect = tex->inTexture({u0, v0, u0 + cw, v0 + ch});
-                        d.order = layer.order;
+                        d.order = drawn.order;
+                        if (byY) d.sortY = -(origin.y + static_cast<float>(y) * scale.y);
                         out.sprites.push_back(d);
                     };
                     if (tileView && viewCells < static_cast<i64>(layer.size())) { // a small view of a big layer

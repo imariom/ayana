@@ -649,7 +649,9 @@ CPU particles in the 2D view (D-088): flames, sparks, smoke, fireflies. Visual o
 | `Blend` | `SpriteBlend` | get, set |  |
 | `Emissive` | `float` | get, set |  |
 | `Brightness` | `float` | get, set |  |
+| `SortingLayer` | `string` | get, set | a layer of the project's, by name (D-214) |
 | `Order` | `int` | get, set | draw order, like a sprite's |
+| `YSortOffset` | `float` | get, set |  |
 
 ### RigidBody2D
 
@@ -703,7 +705,9 @@ A 2D sprite drawn from a texture asset. The texture is a sprite sheet of columns
 | `FrameCount` | `int` | get, set |  |
 | `Fps` | `float` | get, set |  |
 | `Color` | `Vector4` | get, set | sRGB tint, alpha |
-| `Order` | `int` | get, set | draw order: lower first |
+| `SortingLayer` | `string` | get, set | a layer of the project's, by name (D-214) |
+| `Order` | `int` | get, set | draw order within the layer: lower first |
+| `YSortOffset` | `float` | get, set |  |
 | `FlipX` | `bool` | get, set |  |
 | `Blend` | `SpriteBlend` | get, set |  |
 | `Emissive` | `float` | get, set |  |
@@ -775,6 +779,7 @@ The root of a UI: everything under it with a UI Rect is laid out on the screen.
 | `Order` | `int` | get, set |  |
 | `FirstSelected` | `Entity` | get, set |  |
 | `RenderMode` | `UiRenderMode` | get, set |  |
+| `SortingLayer` | `string` | get, set | a layer of the project's, by name (D-214) |
 | `PixelsPerUnit` | `float` | get, set |  |
 | `Lit` | `bool` | get, set |  |
 
@@ -989,6 +994,7 @@ Animates an element and everything on it (polish 3.25): moves, scales, fades and
 | `RippleAmplitude` | `float` | get, set |  |
 | `RippleWavelength` | `float` | get, set |  |
 | `RippleSpeed` | `float` | get, set |  |
+| `SortingLayer` | `string` | get, set | a layer of the project's, by name (D-214) |
 | `Order` | `int` | get, set |  |
 | `ReflectFromOrder` | `int` | get, set |  |
 

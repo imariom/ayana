@@ -22,7 +22,9 @@ public:
     static constexpr i32 kEmpty = -1;
 
     std::string name = "Layer";
-    i32 order = 0;       // draw order (higher draws on top)
+    AYANA_FIELD(SortingLayer, DisplayName = "Sorting Layer", Tooltip = "Project Settings lists the layers, from back to front; empty is Default")
+    std::string sortingLayer; // a layer of the project's, by name (D-214)
+    i32 order = 0;       // draw order within it (higher draws on top); sorted by Y, each tile by its bottom edge
     bool visible = true;
     bool collision = false; // solid for 2D physics
     bool castsShadows = false; // blocks Light 2D shadows (D-141)

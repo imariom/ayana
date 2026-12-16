@@ -120,6 +120,10 @@ void EditorApp::drawProjectSettings() {
     }
 
     ImGui::Dummy({0.0f, 6.0f});
+    heading("Sorting Layers");
+    changed |= drawSortingLayers();
+
+    ImGui::Dummy({0.0f, 6.0f});
     heading("Input");
     changed |= drawInputSettings();
 
@@ -288,6 +292,77 @@ bool EditorApp::drawInputSettings() {
         actions.push_back({name, "button", {}});
         changed = true;
     }
+    return changed;
+}
+
+// Sorting layers (D-214): named, from back to front, each sorting what's in it by order alone or by Y too.
+bool EditorApp::drawSortingLayers() {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    std::vector<assets::SortingLayer>& layers = m_project->sortingLayers;
+    bool changed = false;
+    ImGui::PushTextWrapPos(ImGui::GetContentRegionAvail().x);
+    ImGui::TextColored(c.textMuted.vec4(),
+                       "Sprites, tile layers, particles, water and world canvases pick a layer; the first one listed is drawn at the "
+                       "back. Sort by Y draws what's lower on the screen in front, for top-down games. Renaming a layer doesn't "
+                       "change the objects that name it.");
+    ImGui::PopTextWrapPos();
+    ImGui::Dummy({0.0f, 4.0f});
+    std::optional<usize> remove, up; // `up` swaps with the one before
+    for (usize i = 0; i < layers.size(); ++i) {
+        assets::SortingLayer& l = layers[i];
+        const bool isDefault = l.name == "Default" && std::ranges::find(layers, l.name, &assets::SortingLayer::name) == layers.begin() + static_cast<std::ptrdiff_t>(i);
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::BeginDisabled(i == 0);
+        if (ui::iconButton("##up", icons::kChevronUp, m.inputHeight, "Further back")) up = i;
+        ImGui::EndDisabled();
+        ImGui::SameLine(0.0f, 2.0f);
+        ImGui::BeginDisabled(i + 1 == layers.size());
+        if (ui::iconButton("##down", icons::kChevronDown, m.inputHeight, "Further to the front")) up = i + 1;
+        ImGui::EndDisabled();
+        ImGui::SameLine(0.0f, 6.0f);
+        char name[64];
+        std::snprintf(name, sizeof(name), "%s", l.name.c_str());
+        ImGui::SetNextItemWidth(220.0f);
+        ImGui::BeginDisabled(isDefault);
+        if (ImGui::InputTextWithHint("##name", "layer name", name, sizeof(name))) {
+            l.name = name;
+            std::erase(l.name, '='); // project.ayana's separator
+        }
+        if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+        ImGui::EndDisabled();
+        ImGui::SameLine(0.0f, 12.0f);
+        const float y = ImGui::GetCursorPosY();
+        ImGui::SetCursorPosY(y + (m.inputHeight - m.checkboxSize) * 0.5f);
+        if (ui::checkbox("##byY", l.byY)) changed = true;
+        ImGui::SameLine(0.0f, 6.0f);
+        ImGui::SetCursorPosY(y);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(c.textSecondary.vec4(), "Sort by Y");
+        if (!isDefault) {
+            ImGui::SameLine(0.0f, 12.0f);
+            ImGui::SetCursorPosY(y);
+            if (ui::iconButton("##remove", icons::kTrash, m.inputHeight, "Remove this layer; objects in it go to Default")) remove = i;
+        }
+        ImGui::PopID();
+    }
+    std::string problem;
+    for (usize i = 0; i < layers.size() && problem.empty(); ++i) {
+        if (layers[i].name.empty()) problem = "Every layer needs a name; one without isn't saved.";
+        for (usize k = 0; k < i && problem.empty(); ++k)
+            if (layers[k].name == layers[i].name) problem = std::format("'{}' is named twice; only the first is saved.", layers[i].name);
+    }
+    if (!problem.empty()) ImGui::TextColored(c.statusError.vec4(), "%s", problem.c_str());
+    if (up) std::swap(layers[*up - 1], layers[*up]);
+    if (remove) layers.erase(layers.begin() + static_cast<std::ptrdiff_t>(*remove));
+    changed |= up || remove;
+    if (ui::dashedButton("##addLayer", icons::kPlus, "Add Layer", m.inputHeight)) {
+        std::string name = "Layer";
+        for (int n = 2; std::ranges::any_of(layers, [&](const auto& o) { return o.name == name; }); ++n) name = std::format("Layer {}", n);
+        layers.push_back({name});
+        changed = true;
+    }
+    ui::debugRect("sorting/add");
     return changed;
 }
 

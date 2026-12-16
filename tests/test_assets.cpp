@@ -9,6 +9,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <random>
 
 using namespace ayana;
@@ -205,6 +206,30 @@ TEST_CASE("project physics materials: friction, bounciness, density by name (M3-
     CHECK(project->physicsMaterials[2] == PhysicsMaterialSetting{"Bad"}); // not numbers: the defaults
     REQUIRE(saveProject(*project));
     CHECK(openProject(dir.path)->physicsMaterials == project->physicsMaterials);
+}
+
+TEST_CASE("project sorting layers: listed back to front, always with Default (D-214)") {
+    TempDir dir;
+    fs::create_directories(dir.path / "Assets");
+    const auto open = [&](const char* text) {
+        writeFile(dir.path / "project.ayana", text);
+        auto project = openProject(dir.path);
+        REQUIRE(project.has_value());
+        return *project;
+    };
+    CHECK(open("name = G\n").sortingLayers == std::vector<SortingLayer>{{"Default"}});
+    Project p = open("name = G\nsorting_layer.Back = order\nsorting_layer.Default = order\nsorting_layer.Actors = y\n"
+                     "sorting_layer.Actors = order\n"); // named twice: the first counts
+    CHECK(p.sortingLayers == std::vector<SortingLayer>{{"Back"}, {"Default"}, {"Actors", true}});
+    REQUIRE(saveProject(p));
+    CHECK(openProject(dir.path)->sortingLayers == p.sortingLayers);
+    CHECK(open("name = G\nsorting_layer.Front = order\n").sortingLayers == std::vector<SortingLayer>{{"Default"}, {"Front"}});
+
+    p = open("name = G\n"); // nothing to say: nothing written
+    REQUIRE(saveProject(p));
+    std::ifstream in(dir.path / "project.ayana");
+    const std::string text{std::istreambuf_iterator<char>(in), {}};
+    CHECK(text.find("sorting_layer") == std::string::npos);
 }
 
 TEST_CASE("a project file with lines that aren't settings opens, and says so (polish 6.1)") {

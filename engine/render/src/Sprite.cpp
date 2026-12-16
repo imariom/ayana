@@ -13,6 +13,7 @@ std::vector<SpriteBatch> buildSpriteBatches(std::span<const SpriteDraw> sprites,
         const SpriteDraw& x = sprites[a];
         const SpriteDraw& y = sprites[b];
         if (x.order != y.order) return x.order < y.order;
+        if (x.sortY != y.sortY) return x.sortY < y.sortY;
         if (x.depth != y.depth) return x.depth < y.depth; // farther (more negative z) first
         return false;
     });

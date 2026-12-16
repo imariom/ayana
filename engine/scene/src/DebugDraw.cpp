@@ -88,7 +88,7 @@ void DebugDraw::emit(render::RenderWorld& world, const render::Camera2D& camera,
         s.size = {length + width, width}; // overlapping a half width at each end closes a shape's corners
         s.rotation = std::atan2(d.y, d.x);
         s.color = l.color;
-        s.order = std::numeric_limits<i32>::max(); // over the scene's sprites
+        s.order = std::numeric_limits<i64>::max(); // over the scene's sprites
         s.emissive = 1.0f;                          // not lit
         s.filter = render::SpriteFilter::Linear;
         world.sprites.push_back(s);

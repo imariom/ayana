@@ -9,6 +9,7 @@
 #include <format>
 #include <fstream>
 #include <sstream>
+#include <utility>
 
 namespace ayana::assets {
 
@@ -34,6 +35,7 @@ std::optional<Project> openProject(const std::filesystem::path& dir) {
     project.root = root;
     project.name = root.filename().string();
     std::string line;
+    bool listsLayers = false; // a file that lists sorting layers lists them all
     int lineNumber = 0, unreadable = 0, firstUnreadable = 0; // lines that aren't `key = value` (polish 6.1)
     while (std::getline(file, line)) {
         ++lineNumber;
@@ -82,6 +84,13 @@ std::optional<Project> openProject(const std::filesystem::path& dir) {
                           mat.name);
             }
             project.physicsMaterials.push_back(std::move(mat));
+        } else if (key.starts_with("sorting_layer.")) {
+            const std::string name = key.substr(14);
+            if (value != "order" && value != "y")
+                log::warn("project.ayana: sorting layer '{}' is '{}', not 'order' or 'y'; using 'order'", name, value);
+            if (!std::exchange(listsLayers, true)) project.sortingLayers.clear();
+            const bool twice = std::ranges::any_of(project.sortingLayers, [&](const SortingLayer& l) { return l.name == name; });
+            if (!name.empty() && !twice) project.sortingLayers.push_back({name, value == "y"});
         } else if (key.starts_with("action.")) {
             InputActionSetting a;
             a.name = key.substr(7);
@@ -112,6 +121,8 @@ std::optional<Project> openProject(const std::filesystem::path& dir) {
         for (int b = 0; b < 16; ++b)
             if (!project.layersCollide(b, a)) project.setLayersCollide(a, b, false);
     if (project.layerNames[0].empty()) project.layerNames[0] = "Default";
+    if (std::ranges::none_of(project.sortingLayers, [](const SortingLayer& l) { return l.name == "Default"; }))
+        project.sortingLayers.insert(project.sortingLayers.begin(), {"Default"});
     return project;
 }
 
@@ -144,6 +155,8 @@ bool saveProject(const Project& project) {
         if (project.layerMasks[i] != 0xFFFF) f << "collides." << i << " = " << std::format("0x{:04x}", project.layerMasks[i]) << '\n';
     for (const PhysicsMaterialSetting& mat : project.physicsMaterials)
         f << "material." << mat.name << " = " << mat.friction << ' ' << mat.bounciness << ' ' << mat.density << '\n';
+    if (project.sortingLayers != std::vector<SortingLayer>{{"Default"}})
+        for (const SortingLayer& l : project.sortingLayers) f << "sorting_layer." << l.name << " = " << (l.byY ? "y" : "order") << '\n';
     for (const InputActionSetting& a : project.inputActions) {
         f << "action." << a.name << " = " << a.kind << ':';
         for (usize i = 0; i < a.bindings.size(); ++i) f << (i ? ", " : " ") << a.bindings[i];

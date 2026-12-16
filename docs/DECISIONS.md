@@ -4103,6 +4103,20 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-214 Sorting layers are named and listed in the project; Y-sorting belongs to a layer (2026-12-16, TODO 1.4)
+
+* **The project lists the layers**, back to front (`sorting_layer.Name = order` or `= y`). Sprites, tile layers, particle
+  emitters, 2D water and world canvases name one; empty, or a name the project doesn't have, is Default.
+* **What decides, in turn:** the layer, the order, then, in a layer sorted by Y, what's lower in front. The order comes before
+  Y so that one object can still be put over or under everything else in its layer.
+* **By name, not by number,** so layers can be moved and added without changing scenes. The cost: renaming one doesn't follow
+  into scenes. The Inspector shows a name that isn't there in red.
+* **Y-sorting is a layer's setting**, not a sprite's: things only sort by Y against each other if they all do. Y Sort Offset
+  says where a sprite's or emitter's feet are when its pivot isn't there. A tile sorts by its bottom edge, so something
+  drawn over several tiles in height belongs in a sprite.
+* **Nothing changes without layers.** A layer is added to the order as a multiple of 2^32, and Default is 0, so old projects
+  compare the same numbers as before. Water's two orders are within its own layer.
+
 ## D-213 Sprites are found by grid or by gaps, and carry a collision shape (2026-12-16, TODO 1.3)
 
 * **Grid** slicing takes a cell size, margin and spacing, and leaves out empty cells. **Gaps** finds groups of touching

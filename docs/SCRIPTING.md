@@ -308,6 +308,16 @@ In the editor (D-139):
 * **Max Particles hint:** when the rate and lifetime need more than Max Particles, the card says how many they need.
 * **Gizmo:** the Scene view outlines the spawn shape (box, circle or ring), turned and scaled with the object.
 
+**Sorting layers** (D-214) decide what's drawn in front, before **Order** does. List them in File > Project Settings >
+Sorting Layers, from back to front, and pick one on a Sprite Renderer, tile layer, Particle Emitter 2D, Water 2D or world
+UI Canvas. Scripts set it by name: `sprite.sortingLayer = "Characters"`, or `SpriteRenderer.SortingLayer` in C#.
+
+* **Sort by Y** on a layer draws what's lower on the screen in front, so a character passes behind a tree and in front of
+  it with no script. **Order** still wins within the layer: leave it the same on everything that should sort by Y.
+* **The feet decide.** A sprite sorts by its pivot; set **Y Sort Offset** when the feet are somewhere else (-0.5 for half a
+  unit below). An emitter has the same field: a torch's flame takes the torch's feet. A tile sorts by its bottom edge.
+* Without layers, everything is in Default and only **Order** counts.
+
 **Water 2D** (D-143) makes a rectangle reflect what's above it: ponds, rivers, wet floors.
 
 * **Add it** to the water's sprite (Add Component > Rendering > Water 2D) and it takes the sprite's size and order.

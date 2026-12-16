@@ -52,8 +52,8 @@ Canvases draw in **Order** (higher on top). A canvas inside another UI is just a
 Set a canvas's **Render Mode** to **World** to put it in the scene instead of over the screen: a health bar over
 an enemy, a name tag, a sign, a speech bubble. It sits at its object's place (make it a child of the enemy and it
 follows), centred there, and its **Resolution** is its size in canvas units; **Pixels Per Unit** says how many
-canvas units make one world unit (16 matches 16-pixel art). It's drawn with the sprites, sorted by its **Order**
-like a sprite's, and **Lit** makes the scene's 2D lights and night fall on it (off: always full brightness). It
+canvas units make one world unit (16 matches 16-pixel art). It's drawn with the sprites, sorted by its **Sorting
+Layer** and **Order** like a sprite, and **Lit** makes the scene's 2D lights and night fall on it (off: always full brightness). It
 shows in the Scene view as you edit, and the UI Designer shows it flat, like a screen canvas.
 
 Buttons and toggles on a world canvas are clicked through the game camera. World UI isn't a stop for the

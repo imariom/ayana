@@ -3,6 +3,7 @@
 // on the built-in demo scene) and quits on its own.
 #include "../EditorApp.h"
 #include "../EditorContext.h"
+#include "../Widgets.h"
 
 #include <ayana/core/Log.h>
 #include <ayana/scene/Sprites.h>
@@ -14,7 +15,9 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <string>
+#include <vector>
 
 namespace ayana::editor {
 
@@ -437,6 +440,82 @@ void EditorApp::debugFileUndo(u64 frame) {
     case 31: endCheck(); break;
     default: break;
     }
+}
+
+// --debug-sorting (D-214; a Sandbox copy; with --screenshot, Project Settings' Sorting Layers): a click picks the sprite
+// that's drawn in front, by its layer and how low it is; Project Settings adds a layer, and undo takes it back.
+void EditorApp::debugSorting(u64 frame) {
+    static std::vector<ui::DebugRect> rects;
+    static scene::EntityId front = scene::kNoEntity, behind = scene::kNoEntity;
+    static usize before = 0;
+    constexpr math::vec2 kAt{30.0f, 5.0f};
+    ImGuiIO& io = ImGui::GetIO();
+    const auto click = [&](u64 at) { // where both sprites are
+        if (frame == at) {
+            const math::vec2 s = m_camera2D.worldToScreen({kAt.x, kAt.y + 0.3f}, m_ctx.viewportSize, m_ctx.framebufferScale);
+            io.AddMousePosEvent(m_ctx.viewportPos.x + s.x, m_ctx.viewportPos.y + s.y);
+        }
+        if (frame == at + 2) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        if (frame == at + 3) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    };
+    const auto picked = [this] { return m_scene.exists(m_ctx.selected) ? m_scene.name(m_ctx.selected) : std::string("(none)"); };
+    const auto addButton = [&]() -> const ui::DebugRect* {
+        for (const ui::DebugRect& r : rects)
+            if (r.name == "sorting/add") return &r;
+        return nullptr;
+    };
+    click(24);
+    click(32);
+    click(40);
+    if (frame == 16) {
+        m_project->sortingLayers = {{"Default"}, {"Actors", true}, {"Front"}};
+        saveProjectSettings();
+        m_ctx.dimension = 1;
+        m_camera2D.zoom = 32.0f;
+        m_camera2D.position = kAt;
+        const auto add = [&](const char* name, float y) {
+            const scene::EntityId e = m_commands.createSprite("Textures/coin.png", scene::kNoEntity, math::vec3{kAt.x, y, 0.0f});
+            m_scene.info(e).name = name;
+            m_scene.get<scene::SpriteRenderer>(e)->sortingLayer = "Actors";
+            return e;
+        };
+        front = add("In front", kAt.y);
+        behind = add("Behind", kAt.y + 0.5f); // listed later, so it's on top without layers
+        m_ctx.selectOnly(scene::kNoEntity);
+    } else if (frame == 30) {
+        check(picked() == "In front", "sorting: a click picks the sprite that's lower, so in front ('" + picked() + "')");
+        m_project->sortingLayers[1].byY = false;
+        m_ctx.selectOnly(scene::kNoEntity);
+    } else if (frame == 38) {
+        check(picked() == "Behind", "sorting: without Sort by Y, the one listed later ('" + picked() + "')");
+        m_scene.get<scene::SpriteRenderer>(front)->sortingLayer = "Front";
+        m_scene.get<scene::SpriteRenderer>(front)->order = -50;
+        m_ctx.selectOnly(scene::kNoEntity);
+    } else if (frame == 46) {
+        check(picked() == "In front", "sorting: a layer further to the front wins over the order ('" + picked() + "')");
+        before = m_commands.undoCount();
+        m_openProjectSettings = true;
+    } else if (frame == 54) {
+        const ui::DebugRect* r = addButton();
+        check(r != nullptr, "sorting: Project Settings shows Add Layer");
+        if (r) io.AddMousePosEvent((r->min.x + r->max.x) * 0.5f, (r->min.y + r->max.y) * 0.5f);
+    } else if (frame == 56) {
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    } else if (frame == 58) {
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    } else if (frame == 62) {
+        const std::optional<assets::Project> saved = assets::openProject(m_project->root);
+        check(m_project->sortingLayers.size() == 4 && saved && saved->sortingLayers == m_project->sortingLayers,
+              std::format("sorting: Add Layer adds one and saves it ({} layers)", m_project->sortingLayers.size()));
+    } else if (frame == 72) { // after a screenshot of it
+        check(m_commands.undoCount() == before + 1, "sorting: as one undo step");
+        m_commands.undo();
+        check(m_project->sortingLayers.size() == 3, std::format("sorting: undo takes it back ({} layers)", m_project->sortingLayers.size()));
+    } else if (frame == 76) {
+        endCheck();
+    }
+    rects.clear();
+    ui::collectDebugRects(&rects);
 }
 
 // --debug-import (D-205; a Sandbox copy; with --screenshot to see the Inspector): a texture picked in Assets shows its

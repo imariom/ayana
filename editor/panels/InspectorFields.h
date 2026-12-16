@@ -43,6 +43,8 @@ bool vectorRow(const char* label, float* v, int count, float speed, const char* 
 inline bool vec3Row(const char* label, math::vec3& v, float speed, const char* fmt) {
     return vectorRow(label, &v.x, 3, speed, fmt);
 }
+// A sorting layer by name (D-214); true when another was picked. Goes after the row's propertyLabel.
+bool sortingLayerCombo(EditorContext& ctx, std::string& layer);
 bool floatRow(const char* label, float& v, float speed, float lo, float hi, const char* fmt, std::string_view tooltip = {});
 bool colorRow(const char* label, math::vec3& col);
 void readonlyRow(const char* label, const char* glyph, const char* value);

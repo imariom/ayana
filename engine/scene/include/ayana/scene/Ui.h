@@ -57,6 +57,8 @@ struct UiCanvas {
     ecs::Entity firstSelected{};
     AYANA_FIELD(Tooltip = "World: in the scene at this object's place (health bars, signs), sorted with sprites by Order")
     UiRenderMode renderMode = UiRenderMode::Screen;
+    AYANA_FIELD(SortingLayer, DisplayName = "Sorting Layer", Tooltip = "World: Project Settings lists the layers, from back to front; empty is Default")
+    std::string sortingLayer; // a layer of the project's, by name (D-214)
     AYANA_FIELD(Min = 0.01, Tooltip = "World: canvas units per world unit (16 matches 16-pixel art)")
     float pixelsPerUnit = 16.0f;
     AYANA_FIELD(Tooltip = "World: lit by the scene's 2D lights, like a sprite (off: always full brightness)")

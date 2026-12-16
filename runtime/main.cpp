@@ -403,6 +403,7 @@ int main(int argc, char** argv) {
             view = (haveGameCam ? gameCam : camera2D).visibleRect(swapchain->width(), swapchain->height(), density);
             tileView = &view;
         }
+        if (gameProject) world.sortingLayers = gameProject->sortingLayers;
         scene.buildRenderWorld(world, assetDb.isOpen() ? &textures : nullptr, assetDb.isOpen() ? &models : nullptr,
                                tileView);
         world.time = static_cast<f32>(timer.totalSeconds());

@@ -105,6 +105,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-palette") o.debugPalette = true;
         else if (a == "--debug-animator") o.debugAnimator = true;
         else if (a == "--debug-profiler") o.debugProfiler = true;
+        else if (a == "--debug-sorting") o.debugSorting = true;
         else if (a == "--debug-slicer") o.debugSlicer = true;
         else if (a == "--debug-console") o.debugConsole = true;
         else if (a == "--debug-reload") o.debugReload = true;
@@ -1019,6 +1020,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugPalette) debugPalette(m_timer.frameIndex());
     if (m_options.debugAnimator) debugAnimator(m_timer.frameIndex());
     if (m_options.debugProfiler) debugProfiler(m_timer.frameIndex());
+    if (m_options.debugSorting) debugSorting(m_timer.frameIndex());
     if (m_options.debugSlicer) debugSlicer(m_timer.frameIndex());
     if (m_options.debugConsole) debugConsole(m_timer.frameIndex());
     if (m_options.debugReload) debugReload(m_timer.frameIndex());
@@ -1191,6 +1193,7 @@ void EditorApp::renderFrame() {
 
     if (m_ctx.viewportTexture) {
         const math::vec4 view = m_camera2D.visibleRect(m_ctx.viewportWidth, m_ctx.viewportHeight, m_ctx.framebufferScale);
+        if (m_project) m_world.sortingLayers = m_project->sortingLayers;
         m_scene.buildRenderWorld(m_world, m_assets.isOpen() ? &m_textures : nullptr,
                                  m_assets.isOpen() ? &m_models : nullptr, m_ctx.is2D() ? &view : nullptr);
         m_world.drawGrid = m_ctx.showGrid;
@@ -1221,6 +1224,7 @@ void EditorApp::renderFrame() {
         render::Camera2D cam2;
         const bool hasCamera = m_scene.mainCamera2D(cam2, static_cast<float>(m_ctx.uiHeight));
         const math::vec4 shown = cam2.visibleRect(m_ctx.uiWidth, m_ctx.uiHeight, 1.0f);
+        if (m_project) m_uiWorld.sortingLayers = m_project->sortingLayers;
         m_scene.buildRenderWorld(m_uiWorld, m_assets.isOpen() ? &m_textures : nullptr, m_assets.isOpen() ? &m_models : nullptr,
                                  hasCamera ? &shown : nullptr);
         if (!hasCamera) m_uiWorld.clear(); // a UI document alone, or a 3D scene: the canvas on a plain background
@@ -1243,6 +1247,7 @@ void EditorApp::renderFrame() {
         render::Camera2D cam2;
         const bool game2D = m_gameRendererReady && m_scene.mainCamera2D(cam2, m_ctx.gameViewSize.y);
         const math::vec4 view = cam2.visibleRect(m_ctx.gameWidth, m_ctx.gameHeight, m_ctx.framebufferScale);
+        if (m_project) m_gameWorld.sortingLayers = m_project->sortingLayers;
         m_scene.buildRenderWorld(m_gameWorld, m_assets.isOpen() ? &m_textures : nullptr,
                                  m_assets.isOpen() ? &m_models : nullptr, game2D ? &view : nullptr);
         m_gameWorld.drawGrid = false;

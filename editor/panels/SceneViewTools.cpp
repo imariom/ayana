@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <span>
 #include <optional>
 
 namespace ayana::editor {
@@ -136,18 +137,27 @@ bool quadContains(const SpriteQuad& q, vec2 p) {
     return std::abs(local.x) <= q.half.x && std::abs(local.y) <= q.half.y;
 }
 
-// Highest visible tile layer order at a world point, if any tile is there.
-std::optional<i32> tileOrderAt(const scene::Scene& s, scene::EntityId e, vec2 p) {
+// The project's sorting layers (D-214).
+std::span<const assets::SortingLayer> sortingLayers(const EditorContext& ctx) {
+    return ctx.project ? std::span<const assets::SortingLayer>(ctx.project->sortingLayers) : std::span<const assets::SortingLayer>();
+}
+
+// Where the topmost visible tile at a world point is drawn, if any tile is there.
+std::optional<scene::DrawOrder> tileOrderAt(const EditorContext& ctx, scene::EntityId e, vec2 p) {
+    const scene::Scene& s = *ctx.scene;
     if (!s.has<scene::Tilemap>(e)) return std::nullopt;
     const mat4 w = s.worldMatrix(e);
     const vec2 scale{math::length(w.cols[0].xyz()), math::length(w.cols[1].xyz())};
     if (scale.x < 1e-6f || scale.y < 1e-6f) return std::nullopt;
     const i32 cx = cellAt((p.x - w.cols[3].x) / scale.x);
     const i32 cy = cellAt((p.y - w.cols[3].y) / scale.y);
-    std::optional<i32> best;
+    const float bottom = w.cols[3].y + static_cast<float>(cy) * scale.y;
+    std::optional<scene::DrawOrder> best;
     for (const scene::TileLayer& layer : s.get<scene::Tilemap>(e)->layers)
-        if (layer.visible && layer.get(cx, cy) != scene::TileLayer::kEmpty && (!best || layer.order > *best))
-            best = layer.order;
+        if (layer.visible && layer.get(cx, cy) != scene::TileLayer::kEmpty) {
+            const scene::DrawOrder order = scene::drawOrder(sortingLayers(ctx), layer.sortingLayer, layer.order, bottom);
+            if (!best || order > *best) best = order;
+        }
     return best;
 }
 
@@ -182,8 +192,9 @@ scene::EntityId SceneViewPanel::pick(EditorContext& ctx, ImVec2 min, ImVec2 max,
     if (v.flat) {
         // 2D: the topmost thing under the cursor (draw order, later entities on ties).
         const vec2 p = mouseWorld2D(ctx, v, mouse);
-        i32 bestOrder = INT32_MIN;
-        auto consider = [&](scene::EntityId id, i32 order) {
+        constexpr scene::DrawOrder kTop{INT64_MAX - 1, 0.0f}; // collider-only objects
+        scene::DrawOrder bestOrder{INT64_MIN, 0.0f};
+        auto consider = [&](scene::EntityId id, scene::DrawOrder order) {
             if (order >= bestOrder) {
                 bestOrder = order;
                 best = id;
@@ -191,14 +202,18 @@ scene::EntityId SceneViewPanel::pick(EditorContext& ctx, ImVec2 min, ImVec2 max,
         };
         for (const scene::EntityId e : s.all()) {
             if (!s.isActiveInHierarchy(e)) continue;
-            if (const auto q = spriteQuad(ctx, e); q && quadContains(*q, p)) consider(e, ctx.scene->get<scene::SpriteRenderer>(e)->order);
-            if (const auto order = tileOrderAt(s, e, p)) consider(e, *order);
+            if (const auto q = spriteQuad(ctx, e); q && quadContains(*q, p)) {
+                const scene::SpriteRenderer& sr = *ctx.scene->get<scene::SpriteRenderer>(e);
+                const mat4 w = s.worldMatrix(e);
+                consider(e, scene::drawOrder(sortingLayers(ctx), sr.sortingLayer, sr.order, w.cols[3].y + sr.ySortOffset * math::length(w.cols[1].xyz())));
+            }
+            if (const auto order = tileOrderAt(ctx, e, p)) consider(e, *order);
             if (ctx.scene->has<scene::Collider2D>(e) && !ctx.scene->has<scene::SpriteRenderer>(e)) { // collider-only objects (e.g. triggers)
                 const mat4 w = s.worldMatrix(e);
                 const vec2 scale{math::length(w.cols[0].xyz()), math::length(w.cols[1].xyz())};
                 const scene::Collider2D& c = *ctx.scene->get<scene::Collider2D>(e);
                 if (c.shape == scene::ColliderShape2D::Polygon) {
-                    if (insidePolygon(c.points, ColliderFrame::of(s, e).toCollider(p) - c.offset)) consider(e, INT32_MAX - 1);
+                    if (insidePolygon(c.points, ColliderFrame::of(s, e).toCollider(p) - c.offset)) consider(e, kTop);
                     continue;
                 }
                 const vec2 half = c.shape == scene::ColliderShape2D::Circle
@@ -206,7 +221,7 @@ scene::EntityId SceneViewPanel::pick(EditorContext& ctx, ImVec2 min, ImVec2 max,
                                       : vec2{c.size.x * scale.x * 0.5f, c.size.y * scale.y * 0.5f};
                 const SpriteQuad q{{w.cols[3].x + c.offset.x * scale.x, w.cols[3].y + c.offset.y * scale.y, 0.0f}, half,
                                    std::atan2(w.cols[0].y, w.cols[0].x)};
-                if (quadContains(q, p)) consider(e, INT32_MAX - 1);
+                if (quadContains(q, p)) consider(e, kTop);
             }
         }
         return best;
@@ -279,7 +294,7 @@ scene::EntityId SceneViewPanel::pick(EditorContext& ctx, ImVec2 min, ImVec2 max,
             if (!t || *t >= bestT) continue;
             const vec3 p = ray.origin + ray.dir * *t;
             const auto q = spriteQuad(ctx, e);
-            if ((q && quadContains(*q, {p.x, p.y})) || tileOrderAt(s, e, {p.x, p.y})) {
+            if ((q && quadContains(*q, {p.x, p.y})) || tileOrderAt(ctx, e, {p.x, p.y})) {
                 bestT = *t - 1e-4f; // sprites in front of their tilemap on ties
                 best = e;
             }

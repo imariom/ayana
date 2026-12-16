@@ -28,6 +28,7 @@ inline constexpr const char* kPlay = "\xee\x84\xbc";
 inline constexpr const char* kPause = "\xee\x84\xae";
 inline constexpr const char* kStepForward = "\xee\x8f\xaa";
 inline constexpr const char* kChevronDown = "\xee\x81\xad";
+inline constexpr const char* kChevronUp = "\xee\x81\xb0"; // U+E070
 inline constexpr const char* kChevronRight = "\xee\x81\xaf";
 inline constexpr const char* kMaximize = "\xee\x84\x92";
 inline constexpr const char* kLock = "\xee\x84\x8b";

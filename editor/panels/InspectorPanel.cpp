@@ -537,6 +537,7 @@ void InspectorPanel::addComponentMenu(EditorContext& ctx, scene::EntityId id) {
                         const scene::SpriteRect r = scene::spriteRect(*sr, *t);
                         water.size = r.size;
                         water.offset = r.offset;
+                        water.sortingLayer = sr->sortingLayer;
                         water.order = sr->order; // over the sprite itself
                     }
             }
@@ -654,6 +655,8 @@ void InspectorPanel::drawTilemap(EditorContext& ctx, scene::Tilemap& tm) {
             FieldStyle fs;
             if (ImGui::InputText("##name", name, sizeof(name))) layer->name = name;
         }
+        propertyLabel("Sorting Layer", "Project Settings lists the layers, from back to front");
+        if (sortingLayerCombo(ctx, layer->sortingLayer)) ctx.commands->markEdit();
         float order = static_cast<float>(layer->order);
         if (floatRow("Order", order, 0.1f, -1000.0f, 1000.0f, "%.0f"))
             layer->order = static_cast<i32>(std::lround(order));

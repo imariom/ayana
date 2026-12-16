@@ -55,6 +55,23 @@ SpritePlacement placeSprite(const SpriteRenderer& sprite, const render::CachedTe
     return p;
 }
 
+DrawOrder drawOrder(std::span<const assets::SortingLayer> layers, std::string_view layer, i32 order, float y) {
+    if (layer.empty()) layer = "Default";
+    i64 at = 0, base = 0;
+    bool byY = false, found = false;
+    for (usize i = 0; i < layers.size(); ++i) {
+        const bool isDefault = layers[i].name == "Default";
+        if (isDefault) base = static_cast<i64>(i);
+        if (layers[i].name == layer || (isDefault && !found)) {
+            at = static_cast<i64>(i);
+            byY = layers[i].byY;
+            found |= layers[i].name == layer;
+        }
+    }
+    // A layer is 2^32 wide, so every order fits in it.
+    return {(at - base) * (i64{1} << 32) + order, byY && std::isfinite(y) ? -y : 0.0f};
+}
+
 bool rectInView(vec2 center, vec2 size, float rotation, const vec4& view) {
     const float c = std::abs(std::cos(rotation)), s = std::abs(std::sin(rotation));
     const float w = std::abs(size.x) * 0.5f, h = std::abs(size.y) * 0.5f;

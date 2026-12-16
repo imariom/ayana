@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ayana/assets/Project.h"
 #include "ayana/math/Math.h"
 #include "ayana/reflect/Annotations.h"
 #include "ayana/render/Sprite.h"
@@ -9,6 +10,7 @@ struct GpuMesh;
 }
 
 #include <cmath>
+#include <span>
 #include <vector>
 
 namespace ayana::render {
@@ -65,8 +67,8 @@ struct Water2DDraw {
     float rippleAmplitude = 0.0f;      // world units
     float rippleWavelength = 0.5f;     // world units
     float rippleSpeed = 1.0f;          // waves per second
-    i32 order = 0;                     // drawn after sprites with order <= this, before the rest
-    i32 reflectFromOrder = -1000;      // only sprites with this order or higher are reflected
+    i64 order = 0;                     // drawn after sprites with order <= this, before the rest
+    i64 reflectFromOrder = -1000;      // only sprites with this order or higher are reflected
     bool ellipse = false;              // the oval inside `rect` (a round pond)
 };
 
@@ -100,6 +102,7 @@ struct RenderWorld {
     std::vector<float> shadowMap2D; // kShadowDirections floats per row (Light2DDraw::shadowRow)
     std::vector<Water2DDraw> water2D;
     std::vector<UiQuad> ui; // over everything, unlit
+    std::span<const assets::SortingLayer> sortingLayers; // the project's, set before it's filled; clear() keeps it (D-214)
     math::vec3 ambient2D{1.0f, 1.0f, 1.0f}; // linear
     bool lighting2D = true;                 // off: full brightness, no bloom (the Scene view's toggle)
     float bloomStrength = 0.0f;             // 2D: a halo around what's brighter than white; 0 = off
