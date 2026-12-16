@@ -4103,6 +4103,16 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-230 What shadow maps need from the RHI (2026-12-16, TODO 0.6)
+
+* **A sampler can compare instead of returning the depth,** and gives 1 where the shader's depth passes against the
+  texture's. With reverse-Z that's `GreaterEqual` for "lit". A linear filter blends the results, so edges are soft.
+* **The depth bias is part of the pipeline,** a constant and a slope. With reverse-Z it's negative to move things away from the
+  light. There's no limit on it (a clamp): not every Vulkan device has one.
+* **A pass can write depth alone,** without a fragment shader. Depth that's kept can be read right after the pass, as colors can.
+* **The renderer still throws its scene depth away.** Keeping it costs memory bandwidth on phones and Macs, and nothing reads
+  it yet. A pass that needs it asks for `StoreOp::Store`.
+
 ## D-229 Mip levels, arrays and cubes in the RHI (2026-12-16, TODO 0.5)
 
 * **A texture is 2D, an array or a cube, with any number of mip levels.** A pass renders into one level of one layer, which is

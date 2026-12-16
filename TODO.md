@@ -48,7 +48,7 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
   - Depends on: 0.2
   - Approach: extend `TextureDesc`, attachments and uploads in `engine/rhi/include/ayana/rhi/Types.h` and both backends
 
-- [ ] **0.6 Add shadow-map support to the RHI** `[MUST]` `[S]`
+- [x] **0.6 Add shadow-map support to the RHI** `[MUST]` `[S]`
   - Why: shadow maps can't be rendered or sampled properly without it
   - Current state: no comparison samplers or depth bias; the scene depth buffer is discarded after use (`engine/render/src/Renderer.cpp:471`)
   - Done when: a GPU test renders depth, then samples it with comparison, on both backends
