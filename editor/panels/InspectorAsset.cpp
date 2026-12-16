@@ -154,8 +154,9 @@ void InspectorPanel::drawMaterial(EditorContext& ctx, const std::string& path) {
         if (f.name == "opacity") return m.blend != render::MaterialBlend::Opaque;
         if (f.name == "cutoff") return m.blend == render::MaterialBlend::Cutout;
         if (f.name == "normalStrength") return !m.normalTexture.empty();
+        if (f.name == "occlusionStrength") return !m.occlusionTexture.empty();
         if (f.name == "tiling")
-            return !m.baseColorTexture.empty() || !m.metallicRoughnessTexture.empty() || !m.normalTexture.empty() || !m.emissiveTexture.empty();
+            return !m.occlusionTexture.empty() || !m.baseColorTexture.empty() || !m.metallicRoughnessTexture.empty() || !m.normalTexture.empty() || !m.emissiveTexture.empty();
         return true;
     };
     if (drawFields(ctx, *type, &edited, filter, [this](const reflect::FieldInfo& f) { m_materialChange = f.displayName; })) {

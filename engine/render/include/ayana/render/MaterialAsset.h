@@ -42,6 +42,10 @@ struct MaterialAsset {
     std::string normalTexture;
     AYANA_FIELD(Min = 0, Max = 2, Tooltip = "How deep the normal map looks")
     float normalStrength = 1.0f;
+    AYANA_FIELD(DisplayName = "Occlusion Map", Asset = Texture, Tooltip = "Corners that light from around doesn't reach: dark in red, as glTF has it")
+    std::string occlusionTexture;
+    AYANA_FIELD(DisplayName = "Occlusion", Min = 0, Max = 1, Tooltip = "How dark the occlusion map makes them")
+    float occlusionStrength = 1.0f;
     AYANA_FIELD(Color, Tooltip = "Light the surface gives off")
     math::vec3 emissive{0.0f, 0.0f, 0.0f};
     AYANA_FIELD(Min = 0, Max = 20, Step = 0.05, Tooltip = "Above 1 it can bloom")

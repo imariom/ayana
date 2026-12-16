@@ -29,6 +29,8 @@ template <typename F> void eachSetting(MaterialAsset& m, F&& f) {
     f("metallic_roughness_texture", Texture{&m.metallicRoughnessTexture});
     f("normal_texture", Texture{&m.normalTexture});
     f("normal_strength", std::span<float>(&m.normalStrength, 1), 0.0f, 1000.0f);
+    f("occlusion_texture", Texture{&m.occlusionTexture});
+    f("occlusion_strength", std::span<float>(&m.occlusionStrength, 1), 0.0f, 1.0f);
     f("emissive", std::span<float>(&m.emissive.x, 3), 0.0f, 1000.0f);
     f("emissive_strength", std::span<float>(&m.emissiveStrength, 1), 0.0f, 100000.0f);
     f("emissive_texture", Texture{&m.emissiveTexture});

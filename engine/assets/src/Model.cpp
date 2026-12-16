@@ -137,6 +137,8 @@ private:
         }
         out.normalTexture = imageOf(m.normal_texture);
         if (m.normal_texture.texture) out.normalStrength = m.normal_texture.scale;
+        out.occlusionTexture = imageOf(m.occlusion_texture);
+        if (m.occlusion_texture.texture) out.occlusionStrength = std::clamp(m.occlusion_texture.scale, 0.0f, 1.0f);
         out.emissiveTexture = imageOf(m.emissive_texture);
         const float strength = m.has_emissive_strength ? m.emissive_strength.emissive_strength : 1.0f;
         out.emissive = vec3{m.emissive_factor[0], m.emissive_factor[1], m.emissive_factor[2]} * strength;

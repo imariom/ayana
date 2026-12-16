@@ -237,11 +237,12 @@ void writeModel(Writer& w, const ModelData& model) {
         w.value(m.roughness);
         w.value(m.emissive);
         w.value(m.normalStrength);
+        w.value(m.occlusionStrength);
         w.value(m.tiling);
         w.value(static_cast<u32>(m.alpha));
         w.value(m.cutoff);
         w.value(static_cast<u32>(m.doubleSided));
-        for (const std::string* t : {&m.baseColorTexture, &m.metallicRoughnessTexture, &m.normalTexture, &m.emissiveTexture}) w.text(*t);
+        for (const std::string* t : {&m.baseColorTexture, &m.metallicRoughnessTexture, &m.normalTexture, &m.emissiveTexture, &m.occlusionTexture}) w.text(*t);
     }
     w.value(static_cast<u64>(model.meshes.size()));
     for (const ModelMesh& m : model.meshes) {
@@ -275,11 +276,12 @@ std::optional<ModelData> readModel(Reader& r) {
         m.roughness = r.value<float>();
         m.emissive = r.value<math::vec3>();
         m.normalStrength = r.value<float>();
+        m.occlusionStrength = r.value<float>();
         m.tiling = r.value<math::vec2>();
         m.alpha = static_cast<ModelMaterial::Alpha>(std::min(r.value<u32>(), 2u));
         m.cutoff = r.value<float>();
         m.doubleSided = r.value<u32>() != 0;
-        for (std::string* t : {&m.baseColorTexture, &m.metallicRoughnessTexture, &m.normalTexture, &m.emissiveTexture}) *t = r.text();
+        for (std::string* t : {&m.baseColorTexture, &m.metallicRoughnessTexture, &m.normalTexture, &m.emissiveTexture, &m.occlusionTexture}) *t = r.text();
     }
     for (u64 i = r.value<u64>(); i > 0 && r.ok(); --i) {
         ModelMesh& m = model.meshes.emplace_back();
@@ -501,7 +503,7 @@ std::optional<ModelData> importModel(const fs::path& source, const ModelImport& 
         return std::nullopt;
     }
     // A .gltf can keep its geometry in other files: the result lists them with their hashes, checked before it's used.
-    const std::string key = keyOf(*bytes, std::format("model 4 scale {}{}", settings.scale, form == ModelForm::Parts ? " parts" : ""));
+    const std::string key = keyOf(*bytes, std::format("model 5 scale {}{}", settings.scale, form == ModelForm::Parts ? " parts" : ""));
     if (const auto kept = readResult(cache, key)) {
         Reader r(*kept);
         bool current = true;

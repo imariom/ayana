@@ -1,4 +1,6 @@
 // Material assets on meshes (TODO 0.9, D-238), from files in a project, on every backend.
+#include "Reference.h"
+
 #include <ayana/assets/AssetDatabase.h>
 #include <ayana/render/Camera.h>
 #include <ayana/render/MaterialCache.h>
@@ -12,6 +14,8 @@
 #include <doctest/doctest.h>
 
 #include <array>
+#include <cmath>
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -23,11 +27,11 @@
 
 using namespace ayana;
 namespace fs = std::filesystem;
+using reference::RGB;
 
 namespace {
 
 constexpr u32 kW = 96, kH = 96;
-using RGB = std::array<int, 3>;
 
 // A project folder with one scene view of it: a wall of 2 x 2 facing the camera.
 struct Stage {
@@ -299,6 +303,85 @@ TEST_CASE("materials: a scene's meshes use them, and preloading brings their tex
     CHECK(mostly(at(s.draw(), 0, 0), 2));
 }
 
+TEST_CASE("materials: every map together gives the color worked out for it") {
+    Stage s;
+    REQUIRE(s.ok);
+    // Sixteen surfaces on one wall: each a patch of 2 x 2 texels, so its middle isn't mixed with its neighbors.
+    using Texel = std::array<u8, 4>;
+    struct Surface {
+        Texel color, metalRough, normal, glow, occlusion;
+    };
+    const auto byte = [](usize v) { return static_cast<u8>(v % 256); };
+    std::array<Surface, 16> surfaces;
+    for (usize i = 0; i < surfaces.size(); ++i) {
+        const std::array<math::vec3, 4> lean{math::vec3{0, 0, 1}, {0.5f, 0, 0.86f}, {0, -0.4f, 0.9f}, {-0.3f, 0.5f, 0.8f}};
+        const math::vec3 n = math::normalize(lean[i % 4]) * 0.5f + math::vec3{0.5f, 0.5f, 0.5f};
+        const auto part = [](float v) { return static_cast<u8>(std::lround(v * 255.0f)); };
+        surfaces[i] = {.color = {byte(60 + i * 47), byte(90 + i * 91), byte(30 + i * 29), 255},
+                       .metalRough = {0, byte(70 + i * 12), byte(i / 4 * 85), 255},
+                       .normal = {part(n.x), part(n.y), part(n.z), 255},
+                       .glow = {i % 5 == 0 ? u8{120} : u8{0}, 0, i % 3 == 0 ? u8{90} : u8{0}, 255},
+                       .occlusion = {byte(255 - i * 16), 255, 255, 255}};
+    }
+    const auto picture = [&](const char* name, Texel Surface::*map) {
+        std::vector<Texel> texels;
+        for (usize y = 0; y < 8; ++y)
+            for (usize x = 0; x < 8; ++x) texels.push_back(surfaces[y / 2 * 4 + x / 2].*map);
+        s.picture(name, 8, 8, texels);
+    };
+    picture("color.tga", &Surface::color);
+    picture("mr.tga", &Surface::metalRough);
+    picture("normal.tga", &Surface::normal);
+    picture("glow.tga", &Surface::glow);
+    picture("occlusion.tga", &Surface::occlusion);
+    s.write("all.material", "base_color = 0.9 0.8 1\nbase_color_texture = color.tga\nmetallic = 0.8\nroughness = 0.9\nmetallic_roughness_texture = mr.tga\n"
+                            "normal_texture = normal.tga\nocclusion_texture = occlusion.tga\nocclusion_strength = 0.75\n"
+                            "emissive = 1 1 1\nemissive_strength = 2\nemissive_texture = glow.tga\n");
+    s.world.sun = {math::normalize(math::vec3{-0.4f, -0.5f, -1.0f}), {1, 0.9f, 0.8f}, 2.0f};
+    s.world.skyAmbient = {0.5f, 0.6f, 0.8f};
+    s.world.groundAmbient = {0.3f, 0.2f, 0.1f};
+    s.wall("all.material");
+    const std::vector<RGB> pixels = s.draw();
+
+    const math::mat4 view = s.camera.projection(1.0f) * s.camera.view();
+    const auto part = [](u8 v) { return static_cast<float>(v) / 255.0f; };
+    const auto light = [&](u8 v) { return part(v) <= 0.04045f ? part(v) / 12.92f : std::pow((part(v) + 0.055f) / 1.055f, 2.4f); };
+    for (usize i = 0; i < surfaces.size(); ++i) {
+        const Surface& u = surfaces[i];
+        const math::vec3 p{-0.75f + 0.5f * static_cast<float>(i % 4), 0.75f - 0.5f * static_cast<float>(i / 4), 0.005f};
+        const render::Material m{{light(u.color[0]) * 0.9f, light(u.color[1]) * 0.8f, light(u.color[2])}, part(u.metalRough[2]) * 0.8f, part(u.metalRough[1]) * 0.9f};
+        // The wall faces +z with the picture's right along +x and its top along +y: its space is the map's.
+        const math::vec3 n = math::normalize(math::vec3{part(u.normal[0]), part(u.normal[1]), part(u.normal[2])} * 2.0f - math::vec3{1, 1, 1});
+        const float open = 1.0f + 0.75f * (part(u.occlusion[0]) - 1.0f);
+        const math::vec3 c = reference::shade(s.world, m, s.camera.position, p, n, open) + math::vec3{light(u.glow[0]), light(u.glow[1]), light(u.glow[2])} * 2.0f;
+        const math::vec4 clip = view * math::vec4(p, 1.0f);
+        const auto x = static_cast<usize>((clip.x / clip.w * 0.5f + 0.5f) * kW), y = static_cast<usize>((0.5f - clip.y / clip.w * 0.5f) * kH);
+        const RGB want = reference::toScreen(c), got = pixels[y * kW + x];
+        INFO("surface ", i, ": drawn ", got[0], " ", got[1], " ", got[2], ", worked out ", want[0], " ", want[1], " ", want[2]);
+        CHECK(reference::apart(want, got) <= 4); // the highlight moves a little across a pixel
+    }
+}
+
+TEST_CASE("materials: a fine pattern far away is an even gray, not noise") {
+    Stage s;
+    REQUIRE(s.ok);
+    std::vector<std::array<u8, 4>> checks;
+    for (int i = 0; i < 64 * 64; ++i) checks.push_back((i + i / 64) % 2 ? std::array<u8, 4>{255, 255, 255, 255} : std::array<u8, 4>{0, 0, 0, 255});
+    s.picture("checks.tga", 64, 64, checks);
+    s.write("checks.material", "base_color_texture = checks.tga\nroughness = 1\ntiling = 7.3 7.3\n");
+    s.wall("checks.material");
+    const std::vector<RGB> pixels = s.draw();
+    int lo = 255, hi = 0;
+    for (usize y = 36; y < 60; ++y)
+        for (usize x = 36; x < 60; ++x) {
+            lo = std::min(lo, pixels[y * kW + x][0]);
+            hi = std::max(hi, pixels[y * kW + x][0]);
+        }
+    INFO("from ", lo, " to ", hi);
+    CHECK(hi - lo <= 6);
+    CHECK(lo > 60);
+}
+
 namespace {
 
 std::string base64(const std::string& bytes) {
@@ -382,6 +465,13 @@ TEST_CASE("models: their own textures show, from a file beside them or from insi
     const std::string blue = tga({0, 0, 255, 255});
     s.file("Models/packed.gltf", wallModel(R"({"bufferView":3,"mimeType":"image/png"})", {}, blue));
     CHECK(mostly(at(s.show("Models/packed.gltf"), 0, 0), 2));
+
+    // One file can hold several maps, as exporters like to pack occlusion with metal and roughness.
+    s.file("Models/orm.gltf", wallModel(R"({"uri":"../Textures/the%20red.tga"})", R"(,"occlusionTexture":{"index":0,"strength":0.25})"));
+    s.show("Models/orm.gltf");
+    REQUIRE(s.world.draws.front().gpuMaterial);
+    CHECK(s.world.draws.front().gpuMaterial->occlusion);
+    CHECK(s.world.draws.front().gpuMaterial->asset.occlusionStrength == 0.25f);
 
     // The files change: so does the picture, whether the image is inside or beside.
     s.file("Models/packed.gltf", wallModel(R"({"bufferView":3,"mimeType":"image/png"})", {}, tga({0, 250, 0, 255})));

@@ -13,7 +13,8 @@ import common;
 [[vk::binding(1, 1)]] Texture2D metallicRoughnessMap; // roughness in green, metallic in blue, as in glTF
 [[vk::binding(2, 1)]] Texture2D normalMap;
 [[vk::binding(3, 1)]] Texture2D emissiveMap;
-[[vk::binding(4, 1)]] SamplerState mapSampler;
+[[vk::binding(4, 1)]] Texture2D occlusionMap; // in red: how much of the light from around reaches the surface
+[[vk::binding(5, 1)]] SamplerState mapSampler;
 
 struct VSIn {
     float3 position : POSITION;
@@ -29,6 +30,7 @@ struct VSOut {
     nointerpolation float4 baseColor : COLOR;
     nointerpolation float4 material : TEXCOORD1;
     nointerpolation float4 emissive : TEXCOORD2;
+    nointerpolation float occlusion : TEXCOORD3; // the map's strength
 };
 
 VSOut transform(VSIn i, ObjectData object) {
@@ -41,6 +43,7 @@ VSOut transform(VSIn i, ObjectData object) {
     o.baseColor = object.baseColor;
     o.material = object.material;
     o.emissive = object.emissive;
+    o.occlusion = object.uvScale.z;
     return o;
 }
 
@@ -89,7 +92,8 @@ float3 fresnelSchlick(float cosTheta, float3 F0) {
     return F0 + (1.0 - F0) * pow(saturate(1.0 - cosTheta), 5.0);
 }
 
-float3 shade(float3 worldPos, float3 N, float3 albedo, float metallic, float roughness) {
+// `open`: how much of the light from around gets here. The sun's own doesn't depend on it.
+float3 shade(float3 worldPos, float3 N, float3 albedo, float metallic, float roughness, float open = 1.0) {
     float3 V = normalize(frame.cameraPos.xyz - worldPos);
     float3 L = normalize(-frame.lightDir.xyz);
     float3 H = normalize(V + L);
@@ -118,7 +122,7 @@ float3 shade(float3 worldPos, float3 N, float3 albedo, float metallic, float rou
     float3 envSpec = lerp(frame.groundColor.rgb, frame.skyColor.rgb, R.y * 0.5 + 0.5);
     float3 ambientSpec = envSpec * Fa * (1.0 - roughness * 0.7);
 
-    return direct + ambientDiffuse + ambientSpec;
+    return direct + (ambientDiffuse + ambientSpec) * open;
 }
 
 // Whether a surface shows its outside. Only a double-sided material shows its back, and a mirrored object's triangles wind
@@ -137,7 +141,8 @@ float4 fsMain(VSOut i, bool front : SV_IsFrontFace) : SV_Target {
 float4 textured(VSOut i, float3 N, float4 base) {
     float4 mr = metallicRoughnessMap.Sample(mapSampler, i.uv);
     float3 glow = emissiveMap.Sample(mapSampler, i.uv).rgb * i.emissive.rgb;
-    return float4(shade(i.worldPos, N, base.rgb, i.material.x * mr.b, i.material.y * mr.g) + glow, base.a);
+    float open = 1.0 + i.occlusion * (occlusionMap.Sample(mapSampler, i.uv).r - 1.0);
+    return float4(shade(i.worldPos, N, base.rgb, i.material.x * mr.b, i.material.y * mr.g, open) + glow, base.a);
 }
 
 [shader("fragment")]

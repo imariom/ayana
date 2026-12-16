@@ -4103,6 +4103,14 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-244 Occlusion maps, and a reference that's worked out (2026-12-16, TODO 2.2)
+
+* **Occlusion is a map of its own**, read from red with a strength, as in glTF; it can be the same file as the metal/rough map. It
+  darkens the light from around, never the sun's: the sun's own shadows come with TODO 2.3.
+* **The reference picture is computed, not stored.** `tests/gpu/Reference.h` has the lighting formula in C++, and a test compares it
+  with what each backend draws for sixteen surfaces that use every map at once. A stored picture would have to be made by the
+  code it checks, and replaced by hand whenever the lighting changes.
+
 ## D-243 A model's parts are objects that name their node (2026-12-16, TODO 2.1)
 
 * **Placing a model gives one object**, drawn with one mesh for each material, as before: the fewest draws, and right for scenery.

@@ -26,8 +26,9 @@ void MaterialCache::shutdown() {
     m_device = nullptr;
 }
 
-std::array<MaterialCache::Key, 4> MaterialCache::texturesOf(const MaterialAsset& m) {
-    return {Key{m.baseColorTexture, true}, Key{m.metallicRoughnessTexture, false}, Key{m.normalTexture, false}, Key{m.emissiveTexture, true}};
+std::array<MaterialCache::Key, 5> MaterialCache::texturesOf(const MaterialAsset& m) {
+    return {Key{m.baseColorTexture, true}, Key{m.metallicRoughnessTexture, false}, Key{m.normalTexture, false}, Key{m.emissiveTexture, true},
+            Key{m.occlusionTexture, false}};
 }
 
 MaterialAsset MaterialCache::parse(const std::string& path) const {
@@ -53,6 +54,8 @@ MaterialAsset MaterialCache::settingsOf(const std::string& model, const assets::
     m.metallicRoughnessTexture = image(from.metallicRoughnessTexture);
     m.normalTexture = image(from.normalTexture);
     m.normalStrength = from.normalStrength;
+    m.occlusionTexture = image(from.occlusionTexture);
+    m.occlusionStrength = from.occlusionStrength;
     m.emissive = from.emissive;
     m.emissiveTexture = image(from.emissiveTexture);
     m.tiling = from.tiling;
@@ -119,11 +122,12 @@ rhi::TextureHandle MaterialCache::texture(const Key& key) {
 }
 
 void MaterialCache::resolve(GpuMaterial& m) {
-    const std::array<Key, 4> keys = texturesOf(m.asset);
+    const std::array<Key, 5> keys = texturesOf(m.asset);
     m.baseColor = texture(keys[0]);
     m.metallicRoughness = texture(keys[1]);
     m.normal = texture(keys[2]);
     m.emissive = texture(keys[3]);
+    m.occlusion = texture(keys[4]);
 }
 
 const GpuMaterial* MaterialCache::get(std::string_view path) {
