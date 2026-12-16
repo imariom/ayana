@@ -32,7 +32,8 @@ constexpr quat conjugate(quat q) { return {-q.x, -q.y, -q.z, q.w}; }
 quat normalize(quat q);
 vec3 rotate(quat q, vec3 v);
 quat slerp(quat a, quat b, float t);
-// Returns (pitch, yaw, roll) in radians, inverse of quat::fromEuler.
+// Returns (pitch, yaw, roll) in radians, inverse of quat::fromEuler. Pitch is -90 to 90 degrees. Straight up or down,
+// yaw and roll turn around the same axis: it's all given as roll, and yaw is 0.
 vec3 toEuler(quat q);
 bool nearlyEqualRotation(quat a, quat b, float eps = 1e-5f);
 

@@ -70,14 +70,17 @@ quat slerp(quat a, quat b, float t) {
 vec3 toEuler(quat q) {
     // Inverse of R = Ry(yaw) * Rx(pitch) * Rz(roll).
     const float sinPitch = clamp(2.0f * (q.w * q.x - q.y * q.z), -1.0f, 1.0f);
-    const float pitch = std::asin(sinPitch);
+    // From both the sine and the cosine: the arc sine alone is off by up to 0.03 degrees near 90.
+    const float cosPitch = std::hypot(2.0f * (q.x * q.z + q.w * q.y), 1.0f - 2.0f * (q.x * q.x + q.y * q.y));
+    const float pitch = std::atan2(sinPitch, cosPitch);
     float yaw, roll;
-    if (std::fabs(sinPitch) < 0.9999f) {
+    if (cosPitch > 1e-3f) {
         yaw = std::atan2(2.0f * (q.x * q.z + q.w * q.y), 1.0f - 2.0f * (q.x * q.x + q.y * q.y));
         roll = std::atan2(2.0f * (q.x * q.y + q.w * q.z), 1.0f - 2.0f * (q.x * q.x + q.z * q.z));
-    } else { // gimbal lock: fold roll into yaw
-        yaw = std::atan2(-2.0f * (q.x * q.z - q.w * q.y), 1.0f - 2.0f * (q.y * q.y + q.z * q.z));
-        roll = 0.0f;
+    } else { // gimbal lock: fold yaw into roll, so setting the roll to a value always gives the same rotation
+        const float turn = std::atan2(-2.0f * (q.x * q.z - q.w * q.y), 1.0f - 2.0f * (q.y * q.y + q.z * q.z));
+        yaw = 0.0f;
+        roll = sinPitch > 0.0f ? -turn : turn;
     }
     return {pitch, yaw, roll};
 }

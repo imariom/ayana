@@ -1,0 +1,89 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# A parity template (tests/gameplay/run_parity.py): {{script Name}} becomes the language's script entry.
+ayana-scene 2
+name "Main"
+
+entity 00000000000000000000000000000e01 {
+  EntityInfo {
+    name "Driver"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Scripts {
+    entries [
+{{script Driver}}
+    ]
+  }
+}
+
+entity 00000000000000000000000000000e02 {
+  EntityInfo {
+    name "Ship"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+}
+
+entity 00000000000000000000000000000e03 {
+  EntityInfo {
+    name "Turret"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (5 0 0)
+    rotation (0 0.70710677 0 0.70710677)
+    scale (1 1 1)
+  }
+}
+
+entity 00000000000000000000000000000e04 {
+  EntityInfo {
+    name "Gun"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (5 1 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+}
+
+entity 00000000000000000000000000000e05 {
+  EntityInfo {
+    name "Body"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (20 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  RigidBody2D {
+    fixedRotation false
+    gravityScale 0
+    angularDamping 0
+  }
+  Collider2D {
+    enabled true
+    shape Box
+    size (1 1)
+  }
+}

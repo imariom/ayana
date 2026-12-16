@@ -64,6 +64,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `AngularVelocity` | `float` | get, set | How fast the Rigidbody 2D turns, degrees a second, counter-clockwise. |
 | `Exists` | `bool` | get | Whether the object still exists: false once it's destroyed (a scene load, `destroy`). The one property a destroyed object still answers; the others are an error. |
 | `FlipX` | `bool` | get, set | Whether the Sprite Renderer is mirrored horizontally. |
+| `Forward` | `Vector3` | get | The way the object faces in world space (3D), one unit long: its -Z, as for cameras and lights. |
 | `Id` | `long` | get | A number that identifies the object while the game runs. |
 | `KeepOnLoad` | `bool` | get, set | Whether the object survives `scene.load` (a player, music, a score keeper). It applies to the object's root object, with everything under it. |
 | `LocalPosition` | `Vector3` | get, set | The position relative to the parent. |
@@ -71,10 +72,13 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `Name` | `string` | get, set | The object's name, as shown in the Hierarchy. |
 | `Parent` | `Entity?` | get | The parent object, or nothing at the top of the Hierarchy. |
 | `Position` | `Vector3` | get, set | The position in world space. |
-| `Rotation` | `float` | get, set | The rotation around Z in degrees (2D), in world space. |
+| `Right` | `Vector3` | get | The object's right side in world space (its X), one unit long. |
+| `Rotation` | `float` | get, set | The rotation around Z in degrees (2D), in world space. Setting it keeps the rotation around X and Y. |
+| `Rotation3d` | `Vector3` | get, set | The rotation around X, Y and Z in degrees (3D), in world space, as the Inspector shows it: Z turns first, then X, then Y. X reads back as -90 to 90, so another way to write the same rotation can come back. |
 | `Scale` | `Vector3` | get, set | The local scale. |
 | `Tag` | `string` | get, set | A free-form label ("Player", "Enemy"), set in the Inspector; scene.find_tag looks for it. |
 | `Velocity` | `Vector3` | get, set | The Rigidbody 2D's velocity in world units per second (zero without one, or outside Play mode). |
+| `Up` | `Vector3` | get | The object's top in world space (its Y), one unit long. |
 
 ### Entity methods
 
@@ -104,6 +108,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `Has(string component)` | `bool` | Whether the object has a component of this type ("SpriteRenderer", "Light", ...). |
 | `JointAngle()` | `float` | A Joint 2D hinge's angle now, degrees from where it started (0 for other joints). |
 | `JointLength()` | `float` | A Joint 2D's length now: the distance between its anchors (0 for a hinge). |
+| `LookAt(Vector3 point, Vector3? up = null)` | `void` | Turns the object so that its `forward` (-Z) points at a world position (3D), with its top toward `up` (Y if left out). At its own position, it stays as it is. |
 | `ParticleCount()` | `int` | How many particles of the object's Particle Emitter 2D are alive. |
 | `Play(int first, int count = 1, float? fps = null)` | `void` | Plays a sprite animation: frames first .. first + count - 1 at `fps` (default: the sprite's). It restarts only when the frames change, so calling it every frame is fine. |
 | `PlayAnim(string state)` | `void` | Puts the object's Animator 2D in a state now, from the start of its clip. |

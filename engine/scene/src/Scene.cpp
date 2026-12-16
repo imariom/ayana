@@ -401,6 +401,28 @@ mat4 Scene::worldMatrix(EntityId id) const {
     return m;
 }
 
+quat Scene::worldRotation(EntityId id) const {
+    quat q = quat::identity();
+    for (EntityId e = id; exists(e); e = parent(e)) q = transform(e).rotation * q;
+    return normalize(q);
+}
+
+void Scene::setWorldRotation(EntityId id, quat rotation) {
+    if (exists(id)) transform(id).rotation = normalize(conjugate(worldRotation(parent(id))) * rotation);
+}
+
+bool Scene::isFlat(EntityId id) const {
+    for (EntityId e = id; exists(e); e = parent(e))
+        if (const quat& q = transform(e).rotation; q.x * q.x + q.y * q.y > 1e-10f) return false;
+    return true;
+}
+
+float Scene::worldAngle2D(EntityId id) const {
+    if (!isFlat(id)) return toEuler(worldRotation(id)).z;
+    const mat4 w = worldMatrix(id); // with the scales: a mirrored parent turns the angle too
+    return std::atan2(w.cols[0].y, w.cols[0].x);
+}
+
 void Scene::setWorldPose2D(EntityId id, vec2 position, float angle) {
     if (!exists(id)) return;
     const EntityId par = parent(id);
@@ -412,6 +434,11 @@ void Scene::setWorldPose2D(EntityId id, vec2 position, float angle) {
     if (!std::isfinite(local.x) || !std::isfinite(local.y) || !std::isfinite(local.z)) return;
     Transform& t = transform(id);
     t.position = local;
+    if (!isFlat(id)) {
+        // The z-rotation comes first (R = Ry * Rx * Rz), so turning by the difference there leaves x and y alone.
+        t.rotation = normalize(t.rotation * quat::fromAxisAngle({0.0f, 0.0f, 1.0f}, angle - worldAngle2D(id)));
+        return;
+    }
     // Parent rotation around z (2D): subtract it.
     const float parentAngle = std::atan2(parentWorld.cols[0].y, parentWorld.cols[0].x);
     t.rotation = quat::fromAxisAngle({0.0f, 0.0f, 1.0f}, angle - parentAngle);

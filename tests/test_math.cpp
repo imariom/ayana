@@ -78,6 +78,21 @@ TEST_CASE("euler round trip") {
     CHECK(nearlyEqualRotation(quat::fromEuler({0, kHalfPi, 0}), quat::fromAxisAngle({0, 1, 0}, kHalfPi)));
 }
 
+TEST_CASE("euler straight up and down: all the turn is roll") {
+    for (const float pitch : {90.0f, -90.0f}) {
+        CAPTURE(pitch);
+        const vec3 e = toEuler(quat::fromEuler({radians(pitch), 0.0f, radians(40.0f)}));
+        CHECK(degrees(e.x) == doctest::Approx(pitch).epsilon(0.0001));
+        CHECK(e.y == 0.0f);
+        CHECK(degrees(e.z) == doctest::Approx(40.0f).epsilon(0.0001));
+        // The same rotation, however it was written.
+        const quat q = quat::fromEuler({radians(pitch), radians(25.0f), radians(40.0f)});
+        CHECK(nearlyEqualRotation(quat::fromEuler(toEuler(q)), q));
+    }
+    const vec3 steep{radians(89.5f), radians(30.0f), radians(-70.0f)}; // close, but still apart
+    CHECK(nearlyEqual(toEuler(quat::fromEuler(steep)), steep, 1e-3f));
+}
+
 TEST_CASE("lookAt puts target on -Z") {
     const mat4 v = lookAt({0, 0, 5}, {0, 0, 0}, {0, 1, 0});
     CHECK(nearlyEqual(transformPoint(v, {0, 0, 0}), vec3{0, 0, -5}));

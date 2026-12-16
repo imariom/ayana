@@ -121,9 +121,14 @@ public:
     // ---- Transforms ----
 
     math::mat4 worldMatrix(EntityId id) const;
-    // Sets the entity's world position (xy) and z-rotation, keeping its world z,
-    // by solving for the local transform under its parents.
+    // Sets the entity's world position (xy) and z-rotation, keeping its world z and its tilt (the rotation around x
+    // and y), by solving for the local transform under its parents.
     void setWorldPose2D(EntityId id, math::vec2 position, float angle);
+    // The z-rotation that setWorldPose2D sets, in radians: the roll of worldRotation.
+    float worldAngle2D(EntityId id) const;
+    // The rotation in world space: the parents' rotations and its own, without their scales.
+    math::quat worldRotation(EntityId id) const;
+    void setWorldRotation(EntityId id, math::quat rotation);
     bool isActiveInHierarchy(EntityId id) const;
 
     // ---- Runtime ----
@@ -184,6 +189,7 @@ public:
     static Scene makeDefault();
 
 private:
+    bool isFlat(EntityId id) const; // turned around z only, with its parents
     ParticleOrigin particleOrigin(EntityId id) const;
     std::vector<EntityId>& siblingsOf(EntityId parent);
     void unlink(EntityId id);

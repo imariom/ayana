@@ -297,11 +297,30 @@ math::vec3 entity_local_position(Context& ctx, EntityId e);
 AYANA_FUNCTION(Group = Entity, Property = local_position, Setter)
 void entity_set_local_position(Context& ctx, EntityId e, math::vec3 position);
 
-/// The rotation around Z in degrees (2D), in world space.
+/// The rotation around Z in degrees (2D), in world space. Setting it keeps the rotation around X and Y.
 AYANA_FUNCTION(Group = Entity, Property = rotation)
 float entity_rotation(Context& ctx, EntityId e);
 AYANA_FUNCTION(Group = Entity, Property = rotation, Setter)
 void entity_set_rotation(Context& ctx, EntityId e, float degrees);
+
+/// The rotation around X, Y and Z in degrees (3D), in world space, as the Inspector shows it: Z turns first, then X,
+/// then Y. X reads back as -90 to 90, so another way to write the same rotation can come back.
+AYANA_FUNCTION(Group = Entity, Property = rotation_3d)
+math::vec3 entity_rotation_3d(Context& ctx, EntityId e);
+AYANA_FUNCTION(Group = Entity, Property = rotation_3d, Setter)
+void entity_set_rotation_3d(Context& ctx, EntityId e, math::vec3 degrees);
+
+/// The way the object faces in world space (3D), one unit long: its -Z, as for cameras and lights.
+AYANA_FUNCTION(Group = Entity, Property = forward)
+math::vec3 entity_forward(Context& ctx, EntityId e);
+
+/// The object's right side in world space (its X), one unit long.
+AYANA_FUNCTION(Group = Entity, Property = right)
+math::vec3 entity_right(Context& ctx, EntityId e);
+
+/// The object's top in world space (its Y), one unit long.
+AYANA_FUNCTION(Group = Entity, Property = up)
+math::vec3 entity_up(Context& ctx, EntityId e);
 
 /// The local scale.
 AYANA_FUNCTION(Group = Entity, Property = scale)
@@ -339,6 +358,11 @@ AYANA_FUNCTION(Group = Entity, Property = keep_on_load, Setter)
 void entity_set_keep_on_load(Context& ctx, EntityId e, bool keep);
 
 // --- Entity: methods ---------------------------------------------------------------------------------------
+
+/// Turns the object so that its `forward` (-Z) points at a world position (3D), with its top toward `up` (Y if left
+/// out). At its own position, it stays as it is.
+AYANA_FUNCTION(Group = Entity, Method = look_at)
+void entity_look_at(Context& ctx, EntityId e, math::vec3 point, std::optional<math::vec3> up = std::nullopt);
 
 /// Pushes the Rigidbody 2D (an instant change of velocity scaled by its mass). With a world point `at` off its
 /// center, it also turns it.

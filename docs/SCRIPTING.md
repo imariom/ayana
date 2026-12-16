@@ -174,11 +174,14 @@ functions and properties, wrong argument types, read-only properties like `id`).
 | `active` | boolean | get / set |
 | `position` | vector | world position, get / set |
 | `local_position` | vector | relative to the parent, get / set |
-| `rotation` | number | degrees around Z (2D), get / set |
+| `rotation` | number | degrees around Z (2D), get / set; setting it keeps the rotation around X and Y |
+| `rotation_3d` | vector | degrees around X, Y and Z in world space (3D), as in the Inspector, get / set |
+| `forward`, `right`, `up` | vector | the way it faces (its -Z), its right side and its top, in world space, one unit long, get |
 | `scale` | vector | local scale, get / set |
 | `velocity` | vector | needs a Rigidbody 2D in Play mode, get / set |
 | `flip_x` | boolean | needs a Sprite Renderer, get / set |
 | `parent` | entity or nil | get |
+| `e:look_at(point, up?)` | | turns it so `forward` points at a world position, its top toward `up` (Y if left out) |
 | `e:apply_impulse(v)` | | needs a Rigidbody 2D |
 | `e:play(first, count, fps)` | | sprite animation: frames `first .. first+count-1`; restarts only when it changes |
 | `e:find_child(name)` | entity or nil | |
@@ -187,6 +190,12 @@ functions and properties, wrong argument types, read-only properties like `id`).
 | `e:emit(count)` | | emits particles now from its Particle Emitter 2D (default 1) |
 | `e:restart_particles()` | | starts its Particle Emitter 2D again from nothing: the burst, and a one-shot's duration |
 | `e:particle_count()` | number | the live particles of its Particle Emitter 2D |
+
+**3D rotation (D-228).** `rotation_3d` is the Inspector's three angles: Z turns first, then X, then Y. X reads back as -90
+to 90, so a rotation can come back written another way; with X at 90 or -90, Y and Z turn around the same axis, and it all
+reads as Z. To turn something steadily, keep the angles in your own variables and set them. To move the way an object
+faces: `self.position += self.forward * speed * dt`. C#: `Rotation3d`, `Forward`, `LookAt(point, up)`; C++:
+`rotation_3d()`, `forward()`, `look_at(point, up)`.
 
 Entities compare with `==`. Using an entity after it was destroyed raises an error.
 
@@ -1077,7 +1086,7 @@ end
 * **A script error** is reported once with its file and line, and that script pauses (Lua: until its file
   changes; C#: until the scripts are rebuilt). The game carries on.
 * **Values that aren't finite numbers** (NaN or infinity, usually from a division by zero) are refused by
-  `position`, `local_position`, `rotation`, `scale`, `velocity`, `apply_impulse`, the `physics` queries and
+  `position`, `local_position`, `rotation`, `rotation_3d`, `look_at`, `scale`, `velocity`, `apply_impulse`, the `physics` queries and
   `scene.spawn`, as a script error.
 * **Colliders with no size** (scale 0, a zero or negative size or radius) and values that aren't numbers never
   stop the game: physics clamps or skips them and names the object in a warning.
