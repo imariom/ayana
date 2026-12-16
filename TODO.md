@@ -262,7 +262,7 @@ Goal: a small 3D scene you can play, with textured models, shadows, physics and 
   - Depends on: 0.3, 0.7
   - Approach: extend the `Light` component; sort lights into clusters on the CPU at first
 
-- [ ] **2.5 Add frustum culling and instancing** `[MUST]` `[M]`
+- [x] **2.5 Add frustum culling and instancing** `[MUST]` `[M]`
   - Why: every mesh is its own draw call, even off-screen
   - Current state: `engine/render/src/Renderer.cpp:437` draws each item
   - Done when: 10,000 repeated objects draw in far fewer calls, off-screen objects are skipped (including in shadow passes), and the stats show both

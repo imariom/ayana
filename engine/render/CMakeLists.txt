@@ -6,6 +6,7 @@ add_library(ayana_render STATIC
     src/FontCache.cpp
     src/MaterialAsset.cpp
     src/MaterialCache.cpp
+    src/Frustum.cpp
     src/Mesh.cpp
     src/ModelCache.cpp
     src/PassList.cpp

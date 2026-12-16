@@ -4103,6 +4103,17 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-246 Meshes outside the view aren't drawn, and like ones share a draw (2026-12-17, TODO 2.5)
+
+* **Each mesh knows the box around its vertices**, worked out when it's uploaded. An object whose box is wholly outside one of the
+  view's six planes is skipped. Near the view's corners some are drawn that can't be seen, which is cheaper than testing exactly.
+* **`render::Frustum` takes any projection**, so each cascade of the sun's shadow (TODO 2.3) can leave out what it doesn't reach.
+* **Objects with the same mesh, pipeline and textures are one draw call.** Colors, roughness and the rest are in each object's own
+  data (D-227), so they may differ. Nothing has to be set up for it. Transparent objects are drawn from far to near, so only
+  neighbors in that order can share one.
+* **The order among solid objects** doesn't depend on the camera, so two surfaces in exactly the same place don't flicker.
+* **Scenes of separate objects are still gathered on one thread**, every object every frame. That's the next cost, and TODO 3.13's.
+
 ## D-245 A 3D camera has its object's full turn (2026-12-16, TODO 2.7)
 
 * **`render::Camera` holds a rotation**, not yaw and pitch, so a game camera can roll. The Scene view stays level with the horizon,
