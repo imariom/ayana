@@ -119,6 +119,7 @@ struct RenderWorld {
     math::vec3 clearColor{0.1f, 0.1f, 0.12f}; // linear; visible when drawSky is false (and in 2D)
     math::vec4 gridColor2D{0.55f, 0.62f, 0.75f, 0.55f}; // 2D grid lines (rgb, opacity)
     float gridCell2D = 1.0f;                            // 2D grid cell size in world units
+    float pixelGrid2D = 0.0f; // how strongly lines between the camera's art pixels show too: 0 = not, 1 = fully
     float time = 0.0f;
 
     void clear() {

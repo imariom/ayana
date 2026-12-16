@@ -72,6 +72,8 @@ bool Preferences::set(const std::string& line) {
         else if (k == "recovery_copy") recoveryCopy = flag(v);
         else if (k == "autosave_minutes") autosaveMinutes = static_cast<int>(number(v, 0.0f, 0.0f, 60.0f));
         else if (k == "show_grid") showGrid = flag(v);
+        else if (k == "show_pixel_grid") showPixelGrid = flag(v);
+        else if (k == "show_rulers") showRulers = flag(v);
         else if (k == "snap") snapEnabled = flag(v);
         else if (k == "snap_rotate_on") snapRotateEnabled = flag(v);
         else if (k == "snap_scale_on") snapScaleEnabled = flag(v);
@@ -117,6 +119,8 @@ bool Preferences::save(const std::filesystem::path& file) const {
       << "autosave_minutes=" << autosaveMinutes << '\n'
       << "recovery_copy=" << recoveryCopy << '\n'
       << "show_grid=" << showGrid << '\n'
+      << "show_pixel_grid=" << showPixelGrid << '\n'
+      << "show_rulers=" << showRulers << '\n'
       << "snap=" << snapEnabled << '\n'
       << "snap_rotate_on=" << snapRotateEnabled << '\n'
       << "snap_scale_on=" << snapScaleEnabled << '\n'
@@ -579,6 +583,8 @@ void EditorApp::drawPreferences() {
 
     // Scene View
     toggleRow(2, "Show grid", "The ground grid in the Scene view (G)", &m_ctx.showGrid, "grid");
+    toggleRow(2, "Show pixel grid", "The art's pixels in the 2D view, once zoomed in far enough", &m_ctx.showPixelGrid, "grid 2d");
+    toggleRow(2, "Show rulers", "World units along the top and left edges of the 2D view", &m_ctx.showRulers, "2d units");
     toggleRow(2, "Snap moves", "Moving snaps to the move step below (Ctrl inverts)", &m_ctx.snapEnabled, "snapping");
     toggleRow(2, "Snap rotations", "Rotating snaps to the angle step below (Ctrl inverts)", &m_ctx.snapRotateEnabled,
               "snapping rotate");

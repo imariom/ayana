@@ -47,8 +47,9 @@ struct alignas(16) WaterUniforms { // water2d.slang
 };
 struct alignas(16) Grid2DUniforms {
     mat4 invViewProj;
-    vec4 params; // x = cell size, y = world units per screen pixel
+    vec4 params; // x = cell size, y = world units per screen pixel, z = an art pixel's size, w = how strongly those show
     vec4 color;
+    vec4 cells; // x = 1 with the cells and axes, 0 = the art's pixels only
 };
 // Mirrors `SpriteData` in shaders/sprite.slang (64 bytes).
 struct SpriteInstance {
@@ -1123,10 +1124,11 @@ void Renderer::render2D(rhi::CommandList& cmd, const RenderWorld& world, const C
         cmd.setScissor({0, 0, width, height});
     }
 
-    if (world.drawGrid) {
+    if (world.drawGrid || world.pixelGrid2D > 0.0f) {
         Grid2DUniforms gu{inverse(viewProj),
-                          {world.gridCell2D, 1.0f / camera.screenPixelsPerUnit(framebufferScale), 0, 0},
-                          world.gridColor2D};
+                          {world.gridCell2D, 1.0f / camera.screenPixelsPerUnit(framebufferScale),
+                           1.0f / camera.pixelsPerUnit, world.pixelGrid2D},
+                          world.gridColor2D, {world.drawGrid ? 1.0f : 0.0f, 0, 0, 0}};
         const UniformAlloc alloc = allocUniform(sizeof(gu));
         std::memcpy(alloc.cpu, &gu, sizeof(gu));
         const u32 offsets[2] = {alloc.offset, alloc.offset};

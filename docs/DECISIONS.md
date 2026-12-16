@@ -4103,6 +4103,15 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-220 Rulers and a pixel grid in the 2D view (2026-12-16, TODO 1.9)
+
+* **The pixel grid** draws faint lines between the art's pixels, by the 2D view's own pixels per unit. It fades in as a pixel
+  grows from 6 to 10 screen points. Smaller than that, the lines would hide the art. It works with or without the Grid.
+* **Rulers** run along the top and left edges, in world units, the same numbers as a Transform's position. Labels go from
+  quarters of a unit up close to tens and hundreds far out. Up close there's a tick for each art pixel.
+* **Both are on at first,** and each has its own switch in Show and in Preferences. The rulers move the toolbar and tool strip
+  in by their own width, and clicks on them don't reach the scene.
+
 ## D-219 Parallax moves the picture, not the object (2026-12-16, TODO 1.8)
 
 * **Parallax 2D** gives an object, and everything under it, a Scroll: how much it passes by as the camera moves. It works when

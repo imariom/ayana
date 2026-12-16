@@ -107,6 +107,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-animator") o.debugAnimator = true;
         else if (a == "--debug-profiler") o.debugProfiler = true;
         else if (a == "--debug-sorting") o.debugSorting = true;
+        else if (a == "--debug-rulers") o.debugRulers = o.start2D = true;
         else if (a == "--debug-slicer") o.debugSlicer = true;
         else if (a == "--debug-console") o.debugConsole = true;
         else if (a == "--debug-reload") o.debugReload = true;
@@ -782,6 +783,8 @@ void EditorApp::loadSettings() {
     if (!m_layoutStore.load(m_currentLayout)) m_currentLayout = "Default"; // e.g. a preset that's gone (D-091)
     m_systemDark = m_platform->systemPrefersDark();
     m_ctx.showGrid = m_prefs.showGrid;
+    m_ctx.showPixelGrid = m_prefs.showPixelGrid;
+    m_ctx.showRulers = m_prefs.showRulers;
     m_ctx.snapEnabled = m_prefs.snapEnabled;
     m_ctx.snapRotateEnabled = m_prefs.snapRotateEnabled;
     m_ctx.snapScaleEnabled = m_prefs.snapScaleEnabled;
@@ -801,6 +804,8 @@ void EditorApp::saveSettings() const {
     Preferences p = m_prefs; // plus what the editor changes outside the dialog
     p.layout = m_currentLayout;
     p.showGrid = m_ctx.showGrid;
+    p.showPixelGrid = m_ctx.showPixelGrid;
+    p.showRulers = m_ctx.showRulers;
     p.snapEnabled = m_ctx.snapEnabled;
     p.snapRotateEnabled = m_ctx.snapRotateEnabled;
     p.snapScaleEnabled = m_ctx.snapScaleEnabled;
@@ -1022,6 +1027,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugAnimator) debugAnimator(m_timer.frameIndex());
     if (m_options.debugProfiler) debugProfiler(m_timer.frameIndex());
     if (m_options.debugSorting) debugSorting(m_timer.frameIndex());
+    if (m_options.debugRulers) debugRulers(m_timer.frameIndex());
     if (m_options.debugSlicer) debugSlicer(m_timer.frameIndex());
     if (m_options.debugConsole) debugConsole(m_timer.frameIndex());
     if (m_options.debugReload) debugReload(m_timer.frameIndex());
@@ -1198,6 +1204,9 @@ void EditorApp::renderFrame() {
         m_scene.buildRenderWorld(m_world, m_assets.isOpen() ? &m_textures : nullptr,
                                  m_assets.isOpen() ? &m_models : nullptr, m_ctx.is2D() ? &view : nullptr);
         m_world.drawGrid = m_ctx.showGrid;
+        // The art's pixels, from 6 points each on and fully from 10 (D-220).
+        const float artPixel = m_camera2D.screenPixelsPerUnit(m_ctx.framebufferScale) / m_ctx.framebufferScale / m_camera2D.pixelsPerUnit;
+        m_world.pixelGrid2D = m_ctx.showPixelGrid ? std::clamp((artPixel - 6.0f) / 4.0f, 0.0f, 1.0f) : 0.0f;
         m_world.lighting2D = m_ctx.sceneLighting2D; // the Game view and player are always lit
         // UI in the world (3.27) shows in the Scene view too.
         scene::drawWorldUi(m_scene, m_world, m_assets.isOpen() ? &m_textures : nullptr, m_assets.isOpen() ? &m_fonts : nullptr);

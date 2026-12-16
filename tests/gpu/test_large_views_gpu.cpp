@@ -8,6 +8,7 @@
 #include <ayana/scene/Scene.h>
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -574,6 +575,33 @@ TEST_CASE("large views: small textures end up sharing one, look the same and dra
 
     textures.shutdown();
     std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("pixel grid: lines between the art's pixels, with or without the cells (D-220)") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    render::Camera2D cam; // 16 art pixels a unit
+    cam.zoom = 160.0f;    // 10 screen pixels each
+    constexpr u32 kSize = 320;
+    render::RenderWorld world;
+    world.clearColor = {0, 0, 0};
+    world.gridColor2D = {1, 1, 1, 1};
+    world.drawGrid = false;
+    const auto lit = [&](const std::vector<u8>& px, u32 x, u32 y) { return red(px, kSize, x, y) > 8; };
+    auto px = draw(gpu, world, cam, kSize, kSize);
+    CHECK_FALSE(std::ranges::any_of(px, [n = 0](u8 v) mutable { return n++ % 4 != 3 && v != 0; }));
+    world.pixelGrid2D = 1.0f;
+    px = draw(gpu, world, cam, kSize, kSize);
+    for (u32 at = 10; at < kSize; at += 10) { // on an edge between two screen pixels: one of them at least
+        CHECK((lit(px, at, 5) || lit(px, at - 1, 5)));
+        CHECK((lit(px, 5, at) || lit(px, 5, at - 1)));
+        CHECK_FALSE(lit(px, at - 5, 5));
+        CHECK_FALSE(lit(px, 5, at - 5));
+    }
+    const int alone = std::max(red(px, kSize, 160, 5), red(px, kSize, 159, 5));
+    world.drawGrid = true; // the axis is brighter than a pixel's line
+    px = draw(gpu, world, cam, kSize, kSize);
+    CHECK(std::max(red(px, kSize, 160, 5), red(px, kSize, 159, 5)) > alone);
 }
 
 TEST_CASE("parallax: a repeated sprite and a repeated map look the same as copies placed by hand (D-219)") {
