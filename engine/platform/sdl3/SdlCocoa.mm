@@ -347,6 +347,10 @@ bool snapshotChrome(SDL_Window* window, const std::string& path) {
     }
 }
 
+void joinFullscreen(SDL_Window* window) {
+    if (NSWindow* w = nsWindow(window)) w.collectionBehavior |= NSWindowCollectionBehaviorFullScreenAuxiliary;
+}
+
 void postMouse(SDL_Window* window, int phase, float x, float y) {
     NSWindow* w = nsWindow(window);
     if (!w) return;

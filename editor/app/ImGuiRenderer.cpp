@@ -43,14 +43,6 @@ bool ImGuiRenderer::init(rhi::Device& device, rhi::Format colorFormat) {
         {0, rhi::DescriptorType::SampledTexture, rhi::ShaderStage::Fragment},
         {1, rhi::DescriptorType::Sampler, rhi::ShaderStage::Fragment}};
     m_textureLayout = device.createDescriptorSetLayout({textureBindings});
-    m_uniforms = device.createBuffer({.size = u64{kUniformSlot} * rhi::kMaxFramesInFlight,
-                                      .usage = rhi::BufferUsage::Uniform,
-                                      .memory = rhi::MemoryType::Upload,
-                                      .debugName = "ImGuiUniforms"});
-    m_frameSet = device.createDescriptorSet(m_frameLayout);
-    const rhi::DescriptorWrite frameWrite[] = {
-        {.binding = 0, .buffer = m_uniforms, .offset = 0, .range = sizeof(ImGuiFrameUniforms)}};
-    device.updateDescriptorSet(m_frameSet, frameWrite);
     m_sampler = device.createSampler({.minFilter = rhi::Filter::Linear,
                                       .magFilter = rhi::Filter::Linear,
                                       .addressU = rhi::AddressMode::ClampToEdge,
@@ -96,20 +88,45 @@ void ImGuiRenderer::shutdown() {
         if (tex->RefCount == 1) destroyTexture(*tex);
     for (auto& [id, cached] : m_sets) d.destroy(cached.set);
     m_sets.clear();
-    for (FrameBuffers& f : m_frames) {
-        if (f.vertices) d.destroy(f.vertices);
-        if (f.indices) d.destroy(f.indices);
-        f = {};
-    }
-    for (rhi::DescriptorSetHandle* s : {&m_frameSet}) if (*s) d.destroy(*s);
+    for (auto& [id, v] : m_views) destroy(v);
+    m_views.clear();
     if (m_pipeline) d.destroy(m_pipeline);
     if (m_vs) d.destroy(m_vs);
     if (m_fs) d.destroy(m_fs);
     if (m_frameLayout) d.destroy(m_frameLayout);
     if (m_textureLayout) d.destroy(m_textureLayout);
-    if (m_uniforms) d.destroy(m_uniforms);
     if (m_sampler) d.destroy(m_sampler);
     m_device = nullptr;
+}
+
+ImGuiRenderer::View& ImGuiRenderer::view(ImGuiID window) {
+    View& v = m_views[window];
+    if (v.uniforms) return v;
+    v.uniforms = m_device->createBuffer({.size = u64{kUniformSlot} * rhi::kMaxFramesInFlight,
+                                         .usage = rhi::BufferUsage::Uniform,
+                                         .memory = rhi::MemoryType::Upload,
+                                         .debugName = "ImGuiUniforms"});
+    v.set = m_device->createDescriptorSet(m_frameLayout);
+    const rhi::DescriptorWrite write[] = {{.binding = 0, .buffer = v.uniforms, .offset = 0, .range = sizeof(ImGuiFrameUniforms)}};
+    m_device->updateDescriptorSet(v.set, write);
+    return v;
+}
+
+void ImGuiRenderer::destroy(View& v) { // deferred until the GPU is done with it
+    for (FrameBuffers& f : v.frames) {
+        if (f.vertices) m_device->destroy(f.vertices);
+        if (f.indices) m_device->destroy(f.indices);
+    }
+    if (v.set) m_device->destroy(v.set);
+    if (v.uniforms) m_device->destroy(v.uniforms);
+    v = {};
+}
+
+void ImGuiRenderer::forget(ImGuiID window) {
+    if (const auto it = m_views.find(window); it != m_views.end()) {
+        destroy(it->second);
+        m_views.erase(it);
+    }
 }
 
 // --- Textures -----------------------------------------------------------------------------
@@ -187,8 +204,9 @@ rhi::DescriptorSetHandle ImGuiRenderer::textureSet(rhi::TextureHandle texture) {
 
 // --- Drawing --------------------------------------------------------------------------------
 
-void ImGuiRenderer::prepare(rhi::CommandList& cmd, ImDrawData* drawData) {
-    m_prepared = false;
+void ImGuiRenderer::prepare(rhi::CommandList& cmd, ImDrawData* drawData, ImGuiID window) {
+    View& v = view(window);
+    v.prepared = false;
     if (!drawData) return;
     if (drawData->Textures)
         for (ImTextureData* tex : *drawData->Textures) updateTexture(cmd, *tex);
@@ -206,7 +224,7 @@ void ImGuiRenderer::prepare(rhi::CommandList& cmd, ImDrawData* drawData) {
 
     if (drawData->TotalVtxCount == 0) return;
     rhi::Device& d = *m_device;
-    FrameBuffers& f = m_frames[d.frameIndex()];
+    FrameBuffers& f = v.frames[d.frameIndex()];
     const u64 vbytes = u64(drawData->TotalVtxCount) * sizeof(ImDrawVert);
     const u64 ibytes = u64(drawData->TotalIdxCount) * sizeof(ImDrawIdx);
     if (vbytes > f.vertexCapacity) {
@@ -236,23 +254,24 @@ void ImGuiRenderer::prepare(rhi::CommandList& cmd, ImDrawData* drawData) {
     u.scaleTranslate[1] = -2.0f / s.y;
     u.scaleTranslate[2] = -1.0f - p.x * u.scaleTranslate[0];
     u.scaleTranslate[3] = 1.0f - p.y * u.scaleTranslate[1];
-    std::memcpy(static_cast<u8*>(d.mappedPointer(m_uniforms)) + u64{d.frameIndex()} * kUniformSlot, &u, sizeof(u));
-    m_prepared = true;
+    std::memcpy(static_cast<u8*>(d.mappedPointer(v.uniforms)) + u64{d.frameIndex()} * kUniformSlot, &u, sizeof(u));
+    v.prepared = true;
 }
 
-void ImGuiRenderer::render(rhi::CommandList& cmd, ImDrawData* drawData) {
-    if (!m_prepared || !drawData) return;
+void ImGuiRenderer::render(rhi::CommandList& cmd, ImDrawData* drawData, ImGuiID window) {
+    const View& v = view(window);
+    if (!v.prepared || !drawData) return;
     const ImVec2 fbScale = drawData->FramebufferScale;
     const float fbW = drawData->DisplaySize.x * fbScale.x, fbH = drawData->DisplaySize.y * fbScale.y;
     if (fbW <= 0.0f || fbH <= 0.0f) return;
     rhi::Device& d = *m_device;
-    const FrameBuffers& f = m_frames[d.frameIndex()];
+    const FrameBuffers& f = v.frames[d.frameIndex()];
     cmd.setPipeline(m_pipeline);
     cmd.setViewport({0.0f, 0.0f, fbW, fbH, 0.0f, 1.0f});
     cmd.setVertexBuffer(0, f.vertices);
     cmd.setIndexBuffer(f.indices, sizeof(ImDrawIdx) == 2 ? rhi::IndexType::U16 : rhi::IndexType::U32);
     const u32 offsets[] = {d.frameIndex() * kUniformSlot};
-    cmd.bindDescriptorSet(0, m_frameSet, offsets);
+    cmd.bindDescriptorSet(0, v.set, offsets);
 
     const ImVec2 clipOff = drawData->DisplayPos;
     u32 globalVtx = 0, globalIdx = 0;

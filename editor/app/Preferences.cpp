@@ -92,6 +92,7 @@ bool Preferences::set(const std::string& line) {
         else if (k == "git_status") gitStatus = flag(v);
         else if (k == "rhi") rhi = v;
         else if (k == "gpu_validation") gpuValidation = flag(v);
+        else if (k == "panel_windows") panelWindows = flag(v);
         else if (k == "throttle_unfocused") throttleUnfocused = flag(v);
         else if (k == "status_stats") statusStats = flag(v);
         else if (k == "ai_provider") aiProvider = v == "openai" || v == "anthropic" ? v : "mock";
@@ -140,6 +141,7 @@ bool Preferences::save(const std::filesystem::path& file) const {
       << "git_status=" << gitStatus << '\n'
       << "rhi=" << rhi << '\n'
       << "gpu_validation=" << gpuValidation << '\n'
+      << "panel_windows=" << panelWindows << '\n'
       << "throttle_unfocused=" << throttleUnfocused << '\n'
       << "status_stats=" << statusStats << '\n'
       << "ai_provider=" << aiProvider << '\n'
@@ -233,7 +235,11 @@ void EditorApp::applyPreferences() {
     setAccent(m_prefs.accent);
     setDensity(m_prefs.comfortable);
     setCodeFontSize(m_prefs.codeFontSize);
-    if (m_imgui) m_imgui->setScale(m_prefs.uiScale);
+    if (m_imgui) {
+        m_imgui->setScale(m_prefs.uiScale);
+        // Scripted runs keep every panel inside the window, where their screenshots and clicks are, unless they ask.
+        m_ctx.panelWindows = m_imgui->setWindows(m_options.panelWindows || (m_prefs.panelWindows && !m_options.defaultLayout));
+    }
     if (ImGui::GetCurrentContext()) ImGui::GetIO().ConfigInputTextCursorBlink = !m_prefs.reduceMotion;
 }
 
@@ -578,6 +584,8 @@ void EditorApp::drawPreferences() {
                               }),
                         {}, "mono font size console"});
     }
+    toggleRow(1, "Panels in their own windows", "An undocked panel can leave the editor's window, onto another screen too. Off: it floats inside",
+              &m_prefs.panelWindows, "undock float detach monitor window", [this] { applyPreferences(); });
     toggleRow(1, "Tint editor while playing", "Warm border so edits in play mode are never a surprise",
               &m_prefs.tintWhilePlaying, "play orange frame");
     toggleRow(1, "Reduce motion", "Stops the text cursor blinking and other movement", &m_prefs.reduceMotion,

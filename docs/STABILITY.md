@@ -46,6 +46,8 @@ it observes, prints every failure and exits with an error code when something is
 * **C# and C++:** building on open, hot reload while playing, the debugger, compile errors you can click.
 * **Layout:** Focus Mode and Fullscreen Panel restoring the layout, also when you quit in either; dragging
   splitters; panel sizes.
+* **Panels' own windows:** a panel leaves the editor's window by its tab's menu or by dragging, moves, and docks again by
+  either; dialogs, layouts, the interface scale and a restart with one out.
 * **Window sizes:** the window from below its minimum size up to 3840 x 2160, at interface scale 100% and 200%;
   every panel stays inside it.
 * **First run:** with no settings, the editor copies the Emberwood sample, builds it and opens it; the next start

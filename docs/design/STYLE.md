@@ -267,6 +267,8 @@ type icon (14px) · title · × (18px hit area, `text.muted`, brightens on hover
 `text.muted`, icon + title + × (`text.faint`). Every tab shows its ×; there is no grip: the whole tab is the
 drag handle (owner's change, D-069). Titles are Inter 600 on every tab, 11.5px; no dividers
 between tabs (D-070). Header actions are 20px buttons with 13px icons. Dragging shows docking drop targets.
+Right-clicking a tab opens its menu: Open in Its Own Window (or Dock), Close. An undocked panel is a window of its own (D-241): the
+same title as a docked tab, no system title bar, square corners.
 
 **Buttons.**
 - Primary (one per screen): `accent` fill, white 600 text, radius 6.

@@ -18,11 +18,13 @@ public:
     bool init(rhi::Device& device, rhi::Format colorFormat);
     void shutdown();
 
-    // Creates / updates / destroys ImGui's textures and uploads the vertices.
-    // Call before the render pass that draws the UI.
-    void prepare(rhi::CommandList& cmd, ImDrawData* drawData);
+    // Creates / updates / destroys ImGui's textures and uploads the vertices of one of its windows (`window`: the
+    // viewport's id). Call before the render pass that draws it.
+    void prepare(rhi::CommandList& cmd, ImDrawData* drawData, ImGuiID window);
     // Records the draw lists into the open render pass.
-    void render(rhi::CommandList& cmd, ImDrawData* drawData);
+    void render(rhi::CommandList& cmd, ImDrawData* drawData, ImGuiID window);
+    // A window is gone: its buffers go too.
+    void forget(ImGuiID window);
 
     static ImTextureID textureId(rhi::TextureHandle texture);
     static rhi::TextureHandle textureHandle(ImTextureID id);
@@ -32,6 +34,15 @@ private:
         rhi::BufferHandle vertices, indices;
         u64 vertexCapacity = 0, indexCapacity = 0;
     };
+    // What drawing a window takes; each has its own, as they're all drawn in the same frame.
+    struct View {
+        FrameBuffers frames[rhi::kMaxFramesInFlight];
+        rhi::BufferHandle uniforms; // one ImGuiFrame slot per frame in flight
+        rhi::DescriptorSetHandle set;
+        bool prepared = false;
+    };
+    View& view(ImGuiID window);
+    void destroy(View& view);
     rhi::DescriptorSetHandle textureSet(rhi::TextureHandle texture);
     void updateTexture(rhi::CommandList& cmd, ImTextureData& tex);
     void destroyTexture(ImTextureData& tex);
@@ -40,16 +51,13 @@ private:
     rhi::ShaderHandle m_vs, m_fs;
     rhi::PipelineHandle m_pipeline;
     rhi::DescriptorSetLayoutHandle m_frameLayout, m_textureLayout;
-    rhi::DescriptorSetHandle m_frameSet;
-    rhi::BufferHandle m_uniforms; // one ImGuiFrame slot per frame in flight
     rhi::SamplerHandle m_sampler;
-    FrameBuffers m_frames[rhi::kMaxFramesInFlight];
+    std::unordered_map<ImGuiID, View> m_views;
     struct CachedSet {
         rhi::DescriptorSetHandle set;
         u64 lastUsed = 0;
     };
     std::unordered_map<u64, CachedSet> m_sets; // texture handle -> its descriptor set
-    bool m_prepared = false;
 };
 
 } // namespace ayana::editor

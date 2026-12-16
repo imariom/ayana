@@ -401,6 +401,15 @@ void dialogShadow(ImDrawList* dl, ImVec2 min, ImVec2 max) {
 bool beginDialog(const char* name, bool* open, ImGuiWindowFlags flags, bool closeButton) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
+    // With panels in windows of their own, so is a dialog: in the main window it could open behind one (D-241). It stays
+    // the kind of window that it opened as.
+    const ImGuiWindow* was = ImGui::FindWindowByName(name);
+    const bool own = was && was->WasActive ? was->ViewportOwned : ImGui::GetPlatformIO().Viewports.Size > 1;
+    if (own) {
+        ImGuiWindowClass ownClass;
+        ownClass.ViewportFlagsOverrideSet = ImGuiViewportFlags_NoAutoMerge;
+        ImGui::SetNextWindowClass(&ownClass);
+    }
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, m.radiusDialog);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
     ImGui::PushStyleColor(ImGuiCol_PopupBg, c.bgPanel.u32());

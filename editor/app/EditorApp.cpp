@@ -81,6 +81,8 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--settings-dir") o.settingsDir = next();
         else if (a == "--projects-dir") o.projectsDir = next();
         else if (a == "--debug-floating") o.debugFloating = true;
+        else if (a == "--panel-windows") o.panelWindows = true;
+        else if (a == "--debug-windows") o.debugWindows = o.panelWindows = true;
         else if (a == "--debug-chrome") o.debugChromePath = next();
         else if (a == "--debug-click-search") o.debugClickSearch = true;
         else if (a == "--no-native-menus") o.nativeMenus = false;
@@ -896,9 +898,9 @@ void EditorApp::frame(f32 dt) {
     pollCppBuild();         // a finished C++ module build
     const ImGuiIO& io = ImGui::GetIO();
     for (const platform::Event& e : m_events) {
-        if (e.type == platform::EventType::WindowCloseRequested) requestQuit();
+        if (e.type == platform::EventType::WindowCloseRequested && e.windowId == m_window->id()) requestQuit(); // not a panel's
         if (e.type == platform::EventType::WindowFocusGained || e.type == platform::EventType::WindowFocusLost) {
-            m_windowFocused = e.type == platform::EventType::WindowFocusGained;
+            m_windowFocused = m_platform->focused(); // any of ours: a panel's window is the editor too
             // Match system: the OS appearance may have changed while we were away.
             if (m_prefs.theme == Preferences::ThemeChoice::System && m_platform->systemPrefersDark() != m_systemDark) {
                 m_systemDark = !m_systemDark;
@@ -968,8 +970,10 @@ void EditorApp::frame(f32 dt) {
             scene::updateUi(m_scene, {static_cast<float>(m_ctx.gameWidth), static_cast<float>(m_ctx.gameHeight)});
             scene::UiInput ui;
             ui.pointerInside = m_ctx.gameHovered;
-            ui.pointer = {(m_input.mouseX() - m_ctx.gameViewPos.x) * m_ctx.framebufferScale,
-                          (m_input.mouseY() - m_ctx.gameViewPos.y) * m_ctx.framebufferScale};
+            // From ImGui, which knows the pointer in every window; the Game view can be in one of its own (D-241).
+            if (const ImVec2 mouse = ImGui::GetIO().MousePos; ImGui::IsMousePosValid(&mouse))
+                m_gamePointer = {(mouse.x - m_ctx.gameViewPos.x) * m_ctx.framebufferScale, (mouse.y - m_ctx.gameViewPos.y) * m_ctx.framebufferScale};
+            ui.pointer = m_gamePointer;
             m_scripts.setScreen({static_cast<float>(m_ctx.gameWidth), static_cast<float>(m_ctx.gameHeight)},
                                 m_ctx.framebufferScale, ui.pointer); // input.mouse_* (M3-G step 9)
             ui.down = m_input.mouseDown(platform::MouseButton::Left);
@@ -1057,6 +1061,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugReload) debugReload(m_timer.frameIndex());
     if (m_options.debugImport) debugImport(m_timer.frameIndex());
     if (m_options.debugMaterial) debugMaterial(m_timer.frameIndex());
+    if (m_options.debugWindows) debugWindows(m_timer.frameIndex());
     if (m_options.debugBuild) debugBuild(m_timer.frameIndex());
     if (m_options.debugFileUndo) debugFileUndo(m_timer.frameIndex());
     if (m_options.debugLongSession) debugLongSession(m_timer.frameIndex());
@@ -1104,6 +1109,7 @@ void EditorApp::frame(f32 dt) {
         drawPreferences();
         m_commands.endFrame();
         ImGui::Render();
+        m_imgui->updateWindows();
     }
 
     // GPU
@@ -1343,6 +1349,15 @@ void EditorApp::renderFrame() {
         m_device->submit(cmd, {.present = m_swapchain.get()});
     } else {
         m_device->submit(cmd);
+    }
+    { // panels in windows of their own, showing what was drawn above
+        const ImVec4 bg = colors().bgWindow.vec4();
+        m_imgui->renderWindows({bg.x, bg.y, bg.z, 1.0f}, [this](rhi::CommandList& list, ImGuiViewport&, rhi::TextureHandle picture) {
+            if (m_windowShot.empty() || m_screenshot.pending()) return;
+            m_screenshot.record(*m_device, list, picture);
+            m_shotWrite = std::move(m_windowShot);
+            m_windowShot.clear();
+        });
     }
     m_device->endFrame();
 }
@@ -2320,6 +2335,9 @@ void EditorApp::drawDockSpace() {
                 p->open = false;
         }
         applyLayout(*layout, dockspace, size, panelIds());
+        m_undock.clear();
+        for (const FloatingLayout& f : layout->floating)
+            if (f.single()) m_undock.push_back({f.root.panels.front(), {vp->Pos.x + f.pos.x, vp->Pos.y + f.pos.y}, f.size});
         if (m_options.debugFloating) {
             // Floating chrome check: Assets + Profiler in a floating node, Hierarchy alone in another.
             const ImVec2 o = ImGui::GetMainViewport()->Pos;
@@ -2391,7 +2409,13 @@ void EditorApp::drawDockSpace() {
             ImGui::DockBuilderDockWindow("###UiDesigner", game->DockId);
     for (auto& p : m_panels) {
         if (!p->open) continue;
-        if (p->begin()) {
+        if (const auto u = std::ranges::find(m_undock, p->id(), &Undock::panel); u != m_undock.end()) {
+            ImGui::SetNextWindowDockID(0, ImGuiCond_Always);
+            ImGui::SetNextWindowPos(u->pos, ImGuiCond_Always);
+            ImGui::SetNextWindowSize(u->size, ImGuiCond_Always);
+            m_undock.erase(u);
+        }
+        if (p->begin(m_ctx.panelWindows)) {
             const ScopedMetrics compact(compactMetrics());
             const ThemeMetrics& cm = metrics();
             ImGui::PushFont(fonts().regular, cm.fontUi);
@@ -2409,7 +2433,24 @@ void EditorApp::drawDockSpace() {
     // Chrome after all panels began, so floating dock hosts exist this frame.
     std::vector<Panel*> raw;
     for (auto& p : m_panels) raw.push_back(p.get());
-    if (drawDockChrome(dockspace, raw, m_ctx).addTabClicked) ImGui::OpenPopup("##AddTab");
+    const DockChromeResult chrome = drawDockChrome(dockspace, raw, m_ctx);
+    rememberDocks();
+    const Panel* menuFor = chrome.menu;
+    for (auto& p : m_panels)
+        if (p->takeMenuRequest()) menuFor = p.get();
+    // A menu opens over the window that it's begun in, so it's begun in the one that was clicked: from the main one it
+    // would be behind a panel's own.
+    if (menuFor || chrome.addTabClicked) {
+        const ImGuiWindow* clicked = GImGui->HoveredWindow ? GImGui->HoveredWindow->RootWindowDockTree : nullptr;
+        m_tabMenuIn = clicked && clicked->ViewportOwned ? clicked->ID : 0;
+    }
+    if (menuFor) m_tabMenu = menuFor->id();
+    const ImGuiWindow* in = m_tabMenuIn ? ImGui::FindWindowByID(m_tabMenuIn) : nullptr;
+    if (in && !in->Active) in = nullptr;
+    if (in) ImGui::Begin(in->Name);
+    if (menuFor) ImGui::OpenPopup("##TabMenu");
+    if (chrome.addTabClicked) ImGui::OpenPopup("##AddTab");
+    drawTabMenu();
     if (ui::beginPopup("##AddTab")) {
         bool any = false;
         for (auto& p : m_panels) {
@@ -2424,6 +2465,7 @@ void EditorApp::drawDockSpace() {
         if (!any) ui::menuItem("All panels are open", nullptr, false, false);
         ui::endPopup();
     }
+    if (in) ImGui::End();
     // Newly created windows grab focus; select the default tabs explicitly.
     // Started from the saved ini, ImGui selects the tabs it saved, then gives each new window the focus as it appears;
     // the last panel made (Assist) kept it, and its tab bar then selected it over the saved tab (D-156). Once the dock
@@ -2438,6 +2480,88 @@ void EditorApp::drawDockSpace() {
         --m_focusFrames;
         for (const std::string& id : m_focusPanels) ImGui::SetWindowFocus(("###" + id).c_str());
     }
+}
+
+// --- Panels in windows of their own (D-241) -----------------------------------------------------
+
+namespace {
+// The dock node a panel is in when that's in the main window; null when it's closed or undocked.
+ImGuiDockNode* mainDockOf(const Panel& p, ImGuiID dockspace) {
+    const ImGuiWindow* w = ImGui::FindWindowByName(p.windowId().c_str());
+    ImGuiDockNode* node = w ? w->DockNode : nullptr;
+    return node && ImGui::DockNodeGetRootNode(node)->ID == dockspace ? node : nullptr;
+}
+} // namespace
+
+void EditorApp::rememberDocks() {
+    for (auto& p : m_panels) {
+        const ImGuiDockNode* node = p->open ? mainDockOf(*p, m_dockspace) : nullptr;
+        if (!node) continue;
+        DockedAt& at = m_dockedAt[p->id()];
+        at.node = node->ID;
+        at.area = panelArea(*p);
+        at.size = node->Size;
+        at.beside.clear();
+        for (auto& other : m_panels)
+            if (other != p && other->open && mainDockOf(*other, m_dockspace) == node) at.beside.push_back(other->id());
+    }
+}
+
+void EditorApp::undockPanel(const std::string& id) {
+    for (auto& p : m_panels) {
+        if (p->id() != id) continue;
+        const ImGuiDockNode* node = mainDockOf(*p, m_dockspace);
+        if (!node) return; // it's out already
+        // As large as it was, a little down and to the right, so it's clear that it came off.
+        const SizeLimits l = p->sizeLimits();
+        const ImVec2 size{std::clamp(node->Size.x, l.min.x, l.max.x), std::clamp(node->Size.y, l.min.y, l.max.y)};
+        m_undock.push_back({id, {node->Pos.x + 36.0f, node->Pos.y + 36.0f}, size});
+    }
+}
+
+void EditorApp::dockPanel(const std::string& id) {
+    const auto inMain = [this](ImGuiID node) {
+        ImGuiDockNode* n = node ? ImGui::DockBuilderGetNode(node) : nullptr;
+        return n && ImGui::DockNodeGetRootNode(n)->ID == m_dockspace ? n : nullptr;
+    };
+    // Where it was; if that place went with it, beside a panel it shared one with; else on the same side of the viewport, as
+    // large as before; else with the viewport.
+    const DockedAt at = m_dockedAt[id];
+    const ImGuiDockNode* node = inMain(at.node);
+    for (const std::string& other : at.beside)
+        for (auto& p : m_panels)
+            if (!node && p->open && p->id() == other) node = mainDockOf(*p, m_dockspace);
+    ImGuiDockNode* central = ImGui::DockBuilderGetCentralNode(m_dockspace);
+    ImGuiWindow* w = ImGui::FindWindowByName(("###" + id).c_str());
+    if (!w || !central) return;
+    ImGuiDockNode* whole = ImGui::DockBuilderGetNode(m_dockspace);
+    if (!node && at.area >= 0 && whole && whole->HostWindow) { // as dropping it on that edge does
+        const bool below = at.area == 1; // under the viewport; the others are as high as the window
+        const float share = below ? at.size.y / ImMax(central->Size.y, 1.0f) : at.size.x / ImMax(whole->Size.x, 1.0f);
+        const ImGuiDir side = below ? ImGuiDir_Down : at.area == 0 ? ImGuiDir_Left : ImGuiDir_Right;
+        const float part = ImClamp(share, 0.1f, 0.6f);
+        ImGui::DockContextQueueDock(ImGui::GetCurrentContext(), whole->HostWindow, below ? central : whole, w, side,
+                                    side == ImGuiDir_Left ? part : 1.0f - part, !below); // the ratio is the left or upper one's
+    } else {
+        ImGui::SetWindowDock(w, node ? node->ID : central->ID, ImGuiCond_Always);
+    }
+    showPanel(id);
+}
+
+void EditorApp::drawTabMenu() {
+    if (!ui::beginPopup("##TabMenu")) return;
+    for (auto& p : m_panels) {
+        if (p->id() != m_tabMenu) continue;
+        if (!mainDockOf(*p, m_dockspace)) {
+            if (ui::menuItem("Dock")) dockPanel(p->id());
+        } else if (ui::menuItem(m_ctx.panelWindows ? "Open in Its Own Window" : "Undock")) {
+            undockPanel(p->id());
+        }
+        ui::debugRect("tab-menu.dock");
+        ui::menuSeparator();
+        if (ui::menuItem("Close")) p->open = false;
+    }
+    ui::endPopup();
 }
 
 // --debug-console: a Lua error and a C# compiler error appear as located rows; clicking the Lua row

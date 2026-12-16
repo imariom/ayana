@@ -4103,6 +4103,21 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-241 An undocked panel is a window of its own (2026-12-16)
+
+* **A panel that isn't docked has a window of the system's**, as in Unity: it can leave the editor's window and go to another
+  screen. Drag its tab off, or right-click the tab and choose Open in Its Own Window. Dragging it onto a panel, or Dock in the
+  same menu, puts it back: where it was, beside the panels it was with, or on the side it was on.
+* **Dear ImGui's multi-viewports** do it, with the SDL backend. Our renderer draws each window with its own swapchain and
+  buffers. Only the main window waits for the display, as each one that did would cost the others a refresh.
+* **They stay above the main window** while the editor is in front, and don't cover other apps when it isn't. They have no system
+  title bar: the panel's own title moves and closes them, and their corners are square.
+* **A dialog opens in a window too while a panel has one**, since in the main window it could be behind it.
+* **Layouts keep undocked panels**, with their place measured from the main window. An older editor ignores those lines. The
+  built-in layouts dock everything.
+* **Preferences > Appearance > Panels in their own windows** turns it off; panels then float inside the editor, as before. It's
+  off where the system doesn't let an app place its windows (Wayland), and in scripted checks, unless `--panel-windows` is given.
+
 ## D-240 Physics is a list of systems; 3D physics and navigation will be optional modules (2026-12-16, TODO 0.10)
 
 * **`scene::SimulationSystem`** is what the script system, the player and the editor know of physics: one step, what comes before

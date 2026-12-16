@@ -367,6 +367,9 @@ public:
     bool timePassStart(VkCommandBuffer cb, std::string_view name);
     void timePassEnd(VkCommandBuffer cb);
     void setActiveSwapchain(VulkanSwapchain* s) { m_activeSwapchain = s; }
+    void forgetSwapchain(const VulkanSwapchain* s) {
+        if (m_activeSwapchain == s) m_activeSwapchain = nullptr;
+    }
 
 private:
     VkDescriptorPool newDescriptorPool();
@@ -1340,7 +1343,7 @@ VulkanSwapchain::~VulkanSwapchain() {
     destroySwapchain();
     for (VkSemaphore s : m_acquired) vkDestroySemaphore(m_device.vkDevice(), s, nullptr);
     vkDestroySurfaceKHR(m_device.instance(), m_surface, nullptr);
-    m_device.setActiveSwapchain(nullptr);
+    m_device.forgetSwapchain(this);
 }
 
 void VulkanSwapchain::destroySwapchain() {

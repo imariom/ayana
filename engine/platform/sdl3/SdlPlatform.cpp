@@ -96,7 +96,8 @@ MouseButton translateMouseButton(Uint8 b) {
 
 class SdlWindow final : public Window {
 public:
-    SdlWindow(SDL_Window* window, SurfaceKind surface) : m_window(window), m_surfaceKind(surface) {
+    // `owned`: it's closed with this.
+    SdlWindow(SDL_Window* window, SurfaceKind surface, bool owned = true) : m_window(window), m_owned(owned), m_surfaceKind(surface) {
 #if defined(SDL_PLATFORM_APPLE)
         if (surface == SurfaceKind::MetalLayer) m_metalView = SDL_Metal_CreateView(window);
 #endif
@@ -109,7 +110,7 @@ public:
 #if defined(SDL_PLATFORM_APPLE)
         if (m_metalView) SDL_Metal_DestroyView(m_metalView);
 #endif
-        SDL_DestroyWindow(m_window);
+        if (m_owned) SDL_DestroyWindow(m_window);
     }
 
     u32 id() const override { return SDL_GetWindowID(m_window); }
@@ -127,9 +128,10 @@ public:
         SDL_DestroySurface(icon);
     }
     void setTextInput(bool on) override {
-        if (on == SDL_TextInputActive(m_window)) return;
-        if (on) SDL_StartTextInput(m_window);
-        else SDL_StopTextInput(m_window);
+        SDL_Window* w = keyboardWindow();
+        if (on == SDL_TextInputActive(w)) return;
+        if (on) SDL_StartTextInput(w);
+        else SDL_StopTextInput(w);
     }
     void setSize(i32 w, i32 h) override {
         if (SDL_GetWindowFlags(m_window) & SDL_WINDOW_MAXIMIZED) SDL_RestoreWindow(m_window);
@@ -155,7 +157,20 @@ public:
         SDL_GetWindowSize(m_window, &cw, &ch);
         if (cw < w || ch < h) SDL_SetWindowSize(m_window, cw < w ? w : cw, ch < h ? h : ch);
     }
-    void setRelativeMouseMode(bool enabled) override { SDL_SetWindowRelativeMouseMode(m_window, enabled); }
+    void setRelativeMouseMode(bool enabled) override {
+        SDL_Window* target = enabled ? keyboardWindow() : nullptr;
+        if (target == m_relative) return;
+        // By id: the one it was on may have been closed since.
+        if (m_relative)
+            if (SDL_Window* before = SDL_GetWindowFromID(m_relativeId)) SDL_SetWindowRelativeMouseMode(before, false);
+        if (target) SDL_SetWindowRelativeMouseMode(target, true);
+        m_relative = target;
+        m_relativeId = target ? SDL_GetWindowID(target) : 0;
+    }
+    void setAbove(bool above) override {
+        if (above == ((SDL_GetWindowFlags(m_window) & SDL_WINDOW_ALWAYS_ON_TOP) != 0)) return;
+        SDL_SetWindowAlwaysOnTop(m_window, above);
+    }
     void* nativeWindow() const override { return m_window; }
 
     void minimize() override { SDL_MinimizeWindow(m_window); }
@@ -249,7 +264,15 @@ private:
         return SDL_HITTEST_DRAGGABLE;
     }
 
+    SDL_Window* keyboardWindow() const {
+        SDL_Window* w = SDL_GetKeyboardFocus();
+        return w ? w : m_window;
+    }
+
     SDL_Window* m_window = nullptr;
+    bool m_owned = true;
+    SDL_Window* m_relative = nullptr; // the window in relative mouse mode
+    SDL_WindowID m_relativeId = 0;
     [[maybe_unused]] SurfaceKind m_surfaceKind = SurfaceKind::None; // read only on macOS
     [[maybe_unused]] bool m_integratedTitleBar = false;              // read only on macOS
     bool m_customChrome = false;
@@ -294,6 +317,16 @@ public:
         }
         return std::make_unique<SdlWindow>(w, desc.surface);
     }
+
+    std::unique_ptr<Window> adoptWindow(void* native, SurfaceKind surface) override {
+        auto* w = static_cast<SDL_Window*>(native);
+        if (!w) return nullptr;
+#if defined(AYANA_COCOA)
+        cocoa::joinFullscreen(w);
+#endif
+        return std::make_unique<SdlWindow>(w, surface, false);
+    }
+    bool focused() const override { return SDL_GetKeyboardFocus() != nullptr; }
 
     void setNativeEventHook(NativeEventHook hook) override { m_hook = std::move(hook); }
 

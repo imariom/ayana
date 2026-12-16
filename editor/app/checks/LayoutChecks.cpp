@@ -2,7 +2,9 @@
 // Fullscreen Panel, each giving the layout back.
 #include "../../panels/Panel.h"
 #include "../EditorApp.h"
+#include "../Widgets.h"
 
+#include <fstream>
 #include <imgui_internal.h>
 
 #include <algorithm>
@@ -135,6 +137,32 @@ void EditorApp::debugQuitLayout(u64 frame) {
         return out;
     };
     if (frame == 10) check(!m_options.settingsDir.empty(), "quit-layout: runs with a settings folder of its own");
+    // A panel in a window of its own comes back as one, where it was (D-241). Its place is kept in a file beside the
+    // settings for the next stage.
+    if (stage == "window" || stage == "window-check") {
+        const std::string note = m_options.settingsDir + "/window-place.txt";
+        const ImGuiWindow* w = ImGui::FindWindowByName("###Inspector");
+        if (!w || !m_ctx.panelWindows) {
+            if (frame == 20) endCheck();
+            return;
+        }
+        if (stage == "window" && frame == 20) undockPanel("Inspector");
+        if (frame != 32) return;
+        const bool own = w->ViewportOwned && w->Viewport->PlatformWindowCreated;
+        if (stage == "window") {
+            check(own, "quit-layout: the Inspector is in a window of its own");
+            std::ofstream(note) << w->Pos.x << ' ' << w->Pos.y << ' ' << w->Size.x << ' ' << w->Size.y;
+            requestQuit();
+            return;
+        }
+        ImVec2 pos, size;
+        std::ifstream(note) >> pos.x >> pos.y >> size.x >> size.y;
+        check(own && std::abs(w->Pos.x - pos.x) < 2.0f && std::abs(w->Pos.y - pos.y) < 2.0f && std::abs(w->Size.x - size.x) < 2.0f && std::abs(w->Size.y - size.y) < 2.0f,
+              std::format("quit-layout: the next start has the Inspector's window where it was ({:.0f}, {:.0f}, {:.0f} x {:.0f} / {:.0f}, {:.0f}, {:.0f} x {:.0f})",
+                          w->Pos.x, w->Pos.y, w->Size.x, w->Size.y, pos.x, pos.y, size.x, size.y));
+        endCheck();
+        return;
+    }
     if (stage == "check") {
         if (frame != 20) return;
         const std::optional<Layout> layout = m_layoutStore.load(m_currentLayout);
@@ -235,6 +263,202 @@ void EditorApp::debugResize(u64 frame) {
         m_shotNow = (std::filesystem::path(m_options.debugResizeShots) /
                      std::format("resize-{}x{}-ui{:.0f}.png", w, h, m_prefs.uiScale * 100.0f)).string();
     }
+}
+
+// --debug-windows (D-241; a Sandbox copy; with --screenshot, the panel's window goes to <it>.window.png): the Inspector leaves the
+// editor's window by its tab's menu, is used there, and comes back by being dragged and by the menu.
+void EditorApp::debugWindows(u64 frame) {
+    static std::vector<ui::DebugRect> rects;
+    static ImVec2 from, to, place;
+    ImGuiIO& io = ImGui::GetIO();
+    if (frame == 4 && !m_ctx.panelWindows) {
+        log::info("check skipped: windows: this system can't place windows");
+        endCheck();
+        return;
+    }
+    const auto rect = [&](const char* name) -> const ui::DebugRect* {
+        const auto r = std::ranges::find(rects, name, &ui::DebugRect::name);
+        if (!check(r != rects.end(), std::format("windows: {} is there", name))) return nullptr;
+        return &*r;
+    };
+    const auto point = [&](const char* name) {
+        if (const ui::DebugRect* r = rect(name)) io.AddMousePosEvent((r->min.x + r->max.x) * 0.5f, (r->min.y + r->max.y) * 0.5f);
+    };
+    const auto button = [&](int b, bool down) { io.AddMouseButtonEvent(b, down); };
+    const auto windowOf = [](const char* id) { return ImGui::FindWindowByName((std::string("###") + id).c_str()); };
+    const auto outside = [&](const char* id) { // in a window of the system's that's not the main one, and that can be drawn into
+        const ImGuiWindow* w = windowOf(id);
+        return w && w->Viewport && w->Viewport != ImGui::GetMainViewport() && w->Viewport->PlatformWindowCreated && w->Viewport->RendererUserData;
+    };
+    const auto docked = [&](const char* id) {
+        const ImGuiWindow* w = windowOf(id);
+        return w && w->DockNode && ImGui::DockNodeGetRootNode(w->DockNode)->ID == m_dockspace;
+    };
+    if ((frame > 103 && frame <= 115) || (frame > 127 && frame <= 139)) { // the drags
+        const float k = static_cast<float>(frame <= 115 ? frame - 103 : frame - 127) / 12.0f;
+        io.AddMousePosEvent(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k);
+    }
+    switch (frame) {
+    case 8: ui::collectDebugRects(&rects); break;
+    case 12: check(docked("Inspector"), "windows: the Inspector starts docked"); point("tab.Inspector"); break;
+    case 13: button(1, true); break;
+    case 14: button(1, false); break;
+    case 18: point("tab-menu.dock"); break;
+    case 19: button(0, true); break;
+    case 20: button(0, false); break;
+    case 28: {
+        check(outside("Inspector") && !docked("Inspector"), "windows: Open in Its Own Window gives it one");
+        const ImGuiWindow* w = windowOf("Inspector");
+        check(w->Size.x >= 310.0f && w->Size.y >= 200.0f, std::format("windows: of a useful size ({:.0f} x {:.0f})", w->Size.x, w->Size.y));
+        check(!docked("Inspector") && docked("History"), "windows: the panels it was with stay");
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == "Player") m_ctx.selectOnly(e);
+        break;
+    }
+    case 32: if (!m_options.screenshotPath.empty()) m_windowShot = m_options.screenshotPath + ".window.png"; break;
+    case 36: { // moved by its title, clear of the main window
+        const ui::DebugRect* r = rect("title.Inspector");
+        if (!r) return endCheck();
+        from = {r->min.x + 100.0f, (r->min.y + r->max.y) * 0.5f};
+        to = {from.x - 60.0f, from.y + 50.0f};
+        io.AddMousePosEvent(from.x, from.y);
+        break;
+    }
+    case 37: button(0, true); break;
+    case 39: case 40: case 41: case 42: {
+        const float k = static_cast<float>(frame - 38) / 4.0f;
+        io.AddMousePosEvent(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k);
+        break;
+    }
+    case 45: button(0, false); break;
+    case 48: {
+        const ui::DebugRect* r = rect("title.Inspector");
+        if (!r) return endCheck();
+        check(std::abs(r->min.x + 100.0f - to.x) < 2.0f && outside("Inspector"), std::format("windows: dragging its title moves the window ({:.0f}, wanted {:.0f})", r->min.x + 100.0f, to.x));
+        const ImGuiViewport* v = windowOf("Inspector")->Viewport;
+        const ImVec2 real = ImGui::GetPlatformIO().Platform_GetWindowPos(const_cast<ImGuiViewport*>(v));
+        check(std::abs(real.x - v->Pos.x) <= 1.5f && std::abs(real.y - v->Pos.y) <= 1.5f,
+              std::format("windows: and the system's window is where it's drawn ({:.0f}, {:.0f} / {:.0f}, {:.0f})", real.x, real.y, v->Pos.x, v->Pos.y));
+        point("title.Inspector"); // its menu, to put it back
+        break;
+    }
+    case 49: button(1, true); break;
+    case 50: button(1, false); break;
+    case 54: point("tab-menu.dock"); break;
+    case 55: button(0, true); break;
+    case 56: button(0, false); break;
+    case 64: {
+        check(docked("Inspector"), "windows: Dock puts it back");
+        const ImGuiWindow *a = windowOf("Inspector"), *b = windowOf("History");
+        check(a->DockNode && a->DockNode == b->DockNode, "windows: beside the panels it was with");
+        check(ImGui::GetPlatformIO().Viewports.Size == 1, std::format("windows: and its window is closed ({} left)", ImGui::GetPlatformIO().Viewports.Size));
+        place = windowOf("Hierarchy")->Size;
+        undockPanel("Hierarchy"); // alone in its place, which goes with it
+        break;
+    }
+    case 72: {
+        check(outside("Hierarchy"), "windows: a panel that was alone can leave too");
+        m_prefs.uiScale = 1.25f;
+        applyPreferences();
+        break;
+    }
+    case 78: {
+        const ImGuiViewport* v = windowOf("Hierarchy")->Viewport;
+        const ImVec2 size = ImGui::GetPlatformIO().Platform_GetWindowSize(const_cast<ImGuiViewport*>(v));
+        check(outside("Hierarchy") && std::abs(size.x - v->Size.x) <= 1.5f, std::format("windows: the interface scale fits its window ({:.0f} / {:.0f})", size.x, v->Size.x));
+        m_prefs.uiScale = 1.0f;
+        m_options.panelWindows = false; // as the switch in Preferences does
+        applyPreferences();
+        break;
+    }
+    case 86:
+        check(!outside("Hierarchy") && !docked("Hierarchy") && ImGui::GetPlatformIO().Viewports.Size == 1,
+              std::format("windows: switched off, it floats inside the editor ({} windows)", ImGui::GetPlatformIO().Viewports.Size));
+        dockPanel("Hierarchy");
+        break;
+    case 92:
+        check(docked("Hierarchy"), "windows: and can still be docked");
+        check(panelArea(*std::ranges::find(m_panels, std::string_view("Hierarchy"), [](const auto& p) { return std::string_view(p->id()); })->get()) == 0 &&
+                  std::abs(windowOf("Hierarchy")->Size.x - place.x) < 12.0f,
+              std::format("windows: on the side it was on, as wide ({:.0f} / {:.0f})", windowOf("Hierarchy")->Size.x, place.x));
+        m_options.panelWindows = true;
+        applyPreferences();
+        break;
+    // By the mouse alone: a tab torn off, and dropped in the middle of a panel.
+    case 100: {
+        const ui::DebugRect* r = rect("tab.Inspector");
+        if (!r) return endCheck();
+        from = {(r->min.x + r->max.x) * 0.5f, (r->min.y + r->max.y) * 0.5f};
+        to = {from.x - 220.0f, from.y + 260.0f};
+        io.AddMousePosEvent(from.x, from.y);
+        break;
+    }
+    case 101: button(0, true); break;
+    case 120: button(0, false); break;
+    case 124: {
+        check(outside("Inspector"), "windows: a tab dragged off its group is a window");
+        const ui::DebugRect* r = rect("title.Inspector");
+        const ImGuiWindow* console = windowOf("Console");
+        if (!r || !console) return endCheck();
+        from = {r->min.x + 100.0f, (r->min.y + r->max.y) * 0.5f};
+        to = {console->Pos.x + console->Size.x * 0.5f, console->Pos.y + console->Size.y * 0.5f};
+        if (console->DockNode) to = {console->DockNode->Pos.x + console->DockNode->Size.x * 0.5f, console->DockNode->Pos.y + console->DockNode->Size.y * 0.5f};
+        io.AddMousePosEvent(from.x, from.y);
+        break;
+    }
+    case 125: button(0, true); break;
+    case 144: button(0, false); break;
+    case 150: {
+        const ImGuiWindow *a = windowOf("Inspector"), *b = windowOf("Console");
+        check(docked("Inspector") && a->DockNode == b->DockNode, "windows: dropped on a panel, it joins that one's group");
+        undockPanel("Inspector");
+        break;
+    }
+    // Layouts keep it, and a dialog is above it.
+    case 156: {
+        const ImGuiWindow* w = windowOf("Inspector");
+        from = w->Pos;
+        check(outside("Inspector"), "windows: out again");
+        toggleFullscreenPanel();
+        break;
+    }
+    case 164: toggleFullscreenPanel(); break;
+    case 174: {
+        const ImGuiWindow* w = windowOf("Inspector");
+        check(outside("Inspector") && std::abs(w->Pos.x - from.x) < 2.0f && std::abs(w->Pos.y - from.y) < 2.0f,
+              std::format("windows: after Fullscreen Panel it's a window again, where it was ({:.0f}, {:.0f} / {:.0f}, {:.0f})", w->Pos.x, w->Pos.y, from.x, from.y));
+        m_openSaveLayout = true;
+        break;
+    }
+    case 180: {
+        const ImGuiWindow* w = ImGui::FindWindowByName("Save Layout");
+        check(w && w->Active && w->ViewportOwned && w->Viewport->PlatformWindowCreated, "windows: a dialog has one too, so that it isn't behind");
+        io.AddKeyEvent(ImGuiKey_Escape, true);
+        break;
+    }
+    case 181: io.AddKeyEvent(ImGuiKey_Escape, false); break;
+    case 188: requestLayout("Default"); break;
+    case 198:
+        check(docked("Inspector") && ImGui::GetPlatformIO().Viewports.Size == 1, std::format("windows: the Default layout docks everything ({} left)", ImGui::GetPlatformIO().Viewports.Size));
+        place = windowOf("Inspector")->Size;
+        for (const char* id : {"Inspector", "History", "Assist"}) undockPanel(id); // the whole right side
+        break;
+    case 206: dockPanel("Inspector"); break;
+    case 214: {
+        const ImGuiWindow *w = windowOf("Inspector"), *scene = windowOf("Scene");
+        check(docked("Inspector") && w->Pos.x > scene->Pos.x && std::abs(w->Size.x - place.x) < 12.0f,
+              std::format("windows: and one from the right goes back there, as wide ({:.0f} / {:.0f})", w->Size.x, place.x));
+        dockPanel("History");
+        break;
+    }
+    case 222:
+        check(windowOf("History")->DockNode == windowOf("Inspector")->DockNode, "windows: with the others after it");
+        ui::collectDebugRects(nullptr);
+        endCheck();
+        break;
+    default: break;
+    }
+    rects.clear(); // only this frame's
 }
 
 } // namespace ayana::editor
