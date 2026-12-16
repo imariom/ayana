@@ -101,6 +101,7 @@ bool InspectorPanel::drawFrames(const render::CachedTexture& texture,
         }
     }
     ImGui::Dummy({0.0f, 4.0f});
+    if (m_openSlicer && ui::secondaryButton("##slicer", icons::kGrid, "Open Sprite Slicer", {avail, m.inputHeight})) m_openSlicer();
     const float half = (avail - 8.0f) * 0.5f;
     if (ui::secondaryButton("##addFrame", icons::kPlus, "Add Frame", {half, m.inputHeight})) {
         // As large as the one shown, to its right when there's room.
@@ -169,6 +170,7 @@ void InspectorPanel::drawAsset(EditorContext& ctx) {
         if (const render::CachedTexture* tex = ctx.textures ? ctx.textures->get(asset.path) : nullptr; tex && !tex->failed) {
             readonlyRow("Size", nullptr, std::format("{} x {}", tex->width, tex->height).c_str());
             const char* what = "Sprite frames";
+            m_openSlicer = ctx.openSlicer;
             if (drawFrames(*tex, t.frames, what)) apply(t, what);
         }
     } else {

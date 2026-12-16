@@ -41,6 +41,7 @@ private:
     std::vector<assets::SpriteFrame> m_frameEdit; // while one is being dragged or typed
     bool m_editingFrames = false;
     int m_frame = 0; // the one shown
+    std::function<void()> m_openSlicer;
     void addComponentMenu(EditorContext& ctx, scene::EntityId id);
 
     // Scripts (InspectorScripts.cpp, D-096): a card per script, and the scripts under Add Component.

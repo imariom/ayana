@@ -160,7 +160,7 @@ the most games.
   - Depends on: none
   - Approach: split concave outlines into Box2D polygons
 
-- [ ] **1.3 Build a sprite slicer** `[MUST]` `[M]`
+- [x] **1.3 Build a sprite slicer** `[MUST]` `[M]`
   - Why: entering frame sizes by hand is slow and can't handle irregular sheets
   - Current state: collider editing exists (`editor/panels/SceneViewColliders.cpp:56`); no slicer
   - Done when: a sheet can be sliced by grid or by transparent gaps, and pivots and collision shapes can be dragged, with undo

@@ -295,6 +295,10 @@ cursor, a hover and an active outline, and Tab to the next field (D-084). 22px i
 uses this density (D-078, D-079): 22px rows, 14px indents, 68px asset tiles. A texture's import settings show its sprite
 frames on the image: thin `gizmoCenter` outlines, the picked one in `uiSelection` with a dot at its pivot (D-210).
 
+**Sprite Slicer** (D-213). A tab beside the Scene view: the sheet on `bg.input`, and a 250px column with the settings.
+Frames as in the Inspector; the picked one has the UI Designer's handles and a ring at its pivot. Collision shapes are
+`axisY` green, like colliders, or `statusError` when their edges cross. The wheel zooms, the middle or right button pans.
+
 **Asset tile.** 84px thumbnail (radius 6, `border.control`), name below, file type in
 small caps (`text.faint`). Selected: `bg.selected` + 2px accent outline. Scripts
 without a thumbnail show the language glyph large in its color.

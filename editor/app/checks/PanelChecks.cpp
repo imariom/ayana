@@ -3,11 +3,14 @@
 // its own; with --screenshot it runs to its frame count instead, for the picture its comment names.
 #include "../../panels/FileSystemPanel.h"
 #include "../../panels/ProfilerPanel.h"
+#include "../../panels/SlicerPanel.h"
 #include "../CommandPalette.h"
 #include "../EditorApp.h"
 #include "../TabLayout.h"
 #include "../Widgets.h"
 
+#include <ayana/scene/Sprites.h>
+#include <ayana/assets/Import.h>
 #include <ayana/core/Log.h>
 #include <ayana/scene/Animation2D.h>
 
@@ -88,6 +91,128 @@ void EditorApp::debugAnimator(u64 frame) {
             stop();
             endCheck();
         }
+    }
+}
+
+// --debug-slicer (D-213; a Sandbox copy; with --screenshot, the panel in Shapes): the tileset is sliced by grid, a frame
+// is resized, its pivot dragged, another drawn and deleted, a shape fitted and changed, each as one undo step, all with
+// the mouse; then a collider added to a sprite takes the shape, and takes it again with the button.
+void EditorApp::debugSlicer(u64 frame) {
+    static const std::string kTexture = "Textures/tileset.png";
+    static std::vector<ui::DebugRect> rects;
+    static usize before = 0, sliced = 0;
+    static math::vec2 from{}, to{};
+    static u64 dragStart = 0;
+    static scene::EntityId e = scene::kNoEntity;
+    ImGuiIO& io = ImGui::GetIO();
+    const auto panel = [this] {
+        for (const auto& p : m_panels)
+            if (std::string_view(p->id()) == "SpriteSlicer") return static_cast<SlicerPanel*>(p.get());
+        return static_cast<SlicerPanel*>(nullptr);
+    };
+    const auto saved = [&] { return assets::TextureImport::from(m_assets.find(kTexture)->settings).frames; };
+    const auto lastStep = [this] { return m_commands.undoCount() ? m_commands.undoName(m_commands.undoCount() - 1) : std::string(); };
+    const auto drag = [&](math::vec2 a, math::vec2 b) { // in the image's pixels, over the next 14 frames
+        from = a;
+        to = b;
+        dragStart = frame;
+    };
+    const auto press = [&](const char* name, bool down) {
+        for (const ui::DebugRect& r : rects)
+            if (r.name == name) {
+                io.AddMousePosEvent((r.min.x + r.max.x) * 0.5f, (r.min.y + r.max.y) * 0.5f);
+                if (down) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+                return;
+            }
+        check(false, std::format("slicer: {} is on screen", name));
+    };
+    const auto click = [&](const char* name, u64 at) {
+        if (frame == at) press(name, false);
+        if (frame == at + 2) press(name, true);
+        if (frame == at + 4) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    };
+    if (dragStart && frame > dragStart) {
+        const u64 k = frame - dragStart;
+        const float t = std::clamp((static_cast<float>(k) - 4.0f) / 6.0f, 0.0f, 1.0f);
+        const ImVec2 at = panel()->toScreen(from + (to - from) * t);
+        io.AddMousePosEvent(at.x, at.y);
+        if (k == 3) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        if (k == 13) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        if (k == 14) dragStart = 0;
+    }
+    click("slicer/slice", 20);
+    click("slicer/fit", 108);
+    click("add", 138);
+    click("add.Collider 2D", 148);
+    click("sprite-shape", 172);
+    rects.clear(); // only this frame's: a menu moves once it knows its size
+    ui::collectDebugRects(&rects);
+    if (frame == 5) {
+        check(!panel()->open, "slicer: closed until it's opened");
+        m_ctx.selectedAsset = kTexture;
+        m_ctx.openSlicer();
+    } else if (frame == 18) {
+        before = m_commands.undoCount();
+    } else if (frame == 28) {
+        sliced = saved().size();
+        check(sliced > 8 && sliced <= 32 && saved()[1].x == 16 && lastStep() == "Slice Sprites" && m_commands.undoCount() == before + 1,
+              std::format("slicer: a 16 x 16 grid gives the tileset's {} tiles (\"{}\")", sliced, lastStep()));
+        drag({8.0f, 4.0f}, {8.0f, 4.0f}); // picks the first (beside its pivot)
+    } else if (frame == 44) {
+        drag({16.0f, 8.0f}, {12.0f, 8.0f}); // its right edge
+    } else if (frame == 60) {
+        check(saved()[0].width == 12 && saved()[0].x == 0 && lastStep() == "Resize Sprite Frame",
+              std::format("slicer: dragging the right edge makes it {} wide (\"{}\")", saved()[0].width, lastStep()));
+        drag({6.0f, 8.0f}, {6.0f, 16.0f}); // the pivot, to the feet
+    } else if (frame == 76) {
+        check(std::abs(saved()[0].pivot.y) < 1e-3f && std::abs(saved()[0].pivot.x - 0.5f) < 1e-3f && lastStep() == "Move Sprite Pivot",
+              std::format("slicer: the pivot goes to the feet ({:.2f}, {:.2f})", saved()[0].pivot.x, saved()[0].pivot.y));
+        deleteCommand(); // the Del key: the frame, not the scene's object
+    } else if (frame == 79) {
+        check(saved().size() == sliced - 1 && lastStep() == "Delete Sprite Frame", std::format("slicer: Delete removes the frame ({})", saved().size()));
+        drag({2.5f, 2.5f}, {13.5f, 12.5f}); // an empty place now: a new one (from the middles of pixels)
+    } else if (frame == 95) {
+        const assets::SpriteFrame f = saved().back();
+        check(saved().size() == sliced && f.x == 2 && f.y == 2 && f.width == 12 && f.height == 11 && lastStep() == "Add Sprite Frame",
+              std::format("slicer: dragging over the image makes a frame ({}, {}, {} x {})", f.x, f.y, f.width, f.height));
+        panel()->mode = SlicerPanel::kShape;
+    } else if (frame == 116) {
+        check(saved().back().shape.size() == 4 && lastStep() == "Fit Sprite Shape",
+              std::format("slicer: the shape fits the picture ({} corners)", saved().back().shape.size()));
+        drag({2.0f, 2.0f}, {8.0f, 8.0f}); // the top left corner, in to the middle
+    } else if (frame == 132) {
+        const std::vector<math::vec2> shape = saved().back().shape;
+        check(std::ranges::any_of(shape, [](math::vec2 p) { return p == math::vec2{6.0f, 6.0f}; }) && lastStep() == "Move Shape Corner",
+              std::format("slicer: a corner follows the mouse (\"{}\")", lastStep()));
+        // A sprite showing it, for its collider to take the shape.
+        e = m_commands.createSprite(kTexture, scene::kNoEntity, math::vec3{});
+        m_scene.get<scene::SpriteRenderer>(e)->firstFrame = static_cast<i32>(sliced) - 1;
+        m_ctx.selectOnly(e);
+    } else if (frame == 158) {
+        const scene::Collider2D* c = m_scene.get<scene::Collider2D>(e);
+        check(c && c->shape == scene::ColliderShape2D::Polygon && c->points.size() == 4,
+              std::format("slicer: a collider added to the sprite starts as its shape ({} corners)", c ? c->points.size() : 0));
+        if (scene::Collider2D* box = m_scene.get<scene::Collider2D>(e)) {
+            box->shape = scene::ColliderShape2D::Box;
+            box->points.clear();
+            m_commands.markEdit("Change Shape");
+        }
+        for (const ui::DebugRect& r : rects) // the button is below the fold: scroll the Inspector down
+            if (r.name == "sprite-shape") io.AddMousePosEvent((r.min.x + r.max.x) * 0.5f, io.DisplaySize.y * 0.5f);
+    } else if (frame == 160) {
+        io.AddMouseWheelEvent(0.0f, -50.0f);
+    } else if (frame == 180) {
+        const scene::Collider2D* c = m_scene.get<scene::Collider2D>(e);
+        check(c && c->shape == scene::ColliderShape2D::Polygon && c->points.size() == 4 && lastStep() == "Use Sprite's Shape",
+              std::format("slicer: Use Sprite's Shape gives it back (\"{}\")", lastStep()));
+        while (m_commands.undoCount() > before) m_commands.undo();
+    } else if (frame == 184) {
+        check(saved().empty() && panel()->frames().empty(), std::format("slicer: undoing it all leaves nothing ({} frames)", saved().size()));
+        for (int i = 0; i < 7; ++i) m_commands.redo(); // up to the moved corner, for the screenshot
+    } else if (frame == 188) {
+        check(saved().size() == sliced && saved().back().shape.size() == 4, "slicer: and redo brings it back");
+    } else if (frame == 198) {
+        endCheck();
     }
 }
 

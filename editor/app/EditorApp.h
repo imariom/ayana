@@ -132,6 +132,7 @@ struct EditorOptions {
     bool debugLongSession = false;       // --debug-long-session: 600 edits, undo / redo, play / stop; memory levels off
     bool debugConsole = false;           // --debug-console: clickable diagnostics in the Console (M3 step 1)
     bool debugPalette = false;           // --debug-palette: searches, runs a command, stays open (screenshots)
+    bool debugSlicer = false;            // --debug-slicer: slicing, dragging frames, pivots and shapes; undo (D-213)
     bool debugProfiler = false;          // --debug-profiler: CPU scopes, GPU passes and memory during Play; picking a frame
     bool debugAnimator = false;          // --debug-animator: a clip and an animator on the Player, edited, undone, played
     bool debugPrefab = false;            // --debug-prefab: apply, revert, create, instantiate (use a project copy)
@@ -253,6 +254,7 @@ private:
     void debugPalette(u64 frame);
     void debugAnimator(u64 frame);
     void debugProfiler(u64 frame);
+    void debugSlicer(u64 frame);
     void profiledFrame(f32 dt); // frame(), recorded for the Profiler panel when it's shown
     void debugConsole(u64 frame);
     void debugReload(u64 frame);
