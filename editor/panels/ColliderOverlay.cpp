@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 namespace ayana::editor {
 
@@ -90,15 +91,14 @@ void drawColliderOutlines(const scene::Scene& scene, ImDrawList* dl, const rende
             }
         }
         if (const scene::Tilemap* tilemap = scene.get<scene::Tilemap>(e)) {
-            for (const scene::TileLayer& layer : tilemap->layers) {
-                if (!layer.collision || !layer.visible) continue;
-                for (const scene::CellRect& r : scene::mergeCells(layer)) {
-                    const ImVec2 a = toScreen({f.position.x + static_cast<float>(r.x0) * f.scale.x,
-                                               f.position.y + static_cast<float>(r.y1 + 1) * f.scale.y});
-                    const ImVec2 b = toScreen({f.position.x + static_cast<float>(r.x1 + 1) * f.scale.x,
-                                               f.position.y + static_cast<float>(r.y0) * f.scale.y});
-                    dl->AddRect(a, b, colorFor(false, selected), 0.0f, selected ? 2.0f : 1.0f);
-                }
+            scene::TileLayer ground; // all its layers together, as physics takes them (D-216)
+            for (const scene::TileLayer& layer : tilemap->layers)
+                if (layer.collision && layer.visible) layer.forEach([&](i32 x, i32 y, i32 tile) { ground.set(x, y, tile); });
+            for (const std::vector<scene::CellCorner>& loop : scene::outlineCells(ground)) {
+                ImVector<ImVec2> pts;
+                for (const scene::CellCorner& p : loop)
+                    pts.push_back(toScreen({f.position.x + static_cast<float>(p.x) * f.scale.x, f.position.y + static_cast<float>(p.y) * f.scale.y}));
+                dl->AddPolyline(pts.Data, pts.Size, colorFor(false, selected), selected ? 2.0f : 1.0f, ImDrawFlags_Closed);
             }
         }
     }

@@ -65,6 +65,14 @@ struct CellRect {
 // shapes also means fewer seams between neighbouring boxes.
 std::vector<CellRect> mergeCells(const TileLayer& layer);
 
+// The edges around a layer's cells as closed loops of corners, in cells (D-216): counter-clockwise around each group of
+// cells, clockwise around each hole. Straight runs are one edge. Cells that only touch at a corner get loops of their own.
+struct CellCorner {
+    i32 x, y;
+    bool operator==(const CellCorner&) const = default;
+};
+std::vector<std::vector<CellCorner>> outlineCells(const TileLayer& layer);
+
 // A grid of tiles drawn from one tileset texture (a sprite sheet of
 // columns x rows cells, indexed row-major from the top-left).
 AYANA_COMPONENT(Category = "Rendering", Icon = "grid-2x2")
