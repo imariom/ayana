@@ -169,8 +169,9 @@ TEST_CASE("assist session: the mock's Crate request reads the scene, shows a car
     CHECK(mock.requests()[0].system == assist::AssistSession::systemPrompt());
     CHECK(mock.requests()[0].tools.size() == assist::tools().size());
 
-    CHECK(f.session->accept(card.id));
-    CHECK_FALSE(f.session->accept(card.id)); // decided already
+    const u64 id = card.id; // accepting removes the card
+    CHECK(f.session->accept(id));
+    CHECK_FALSE(f.session->accept(id)); // decided already
     f.settle();
     CHECK_FALSE(f.session->busy());
     CHECK(f.applied == 1);
