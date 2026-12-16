@@ -15,6 +15,9 @@ public class Driver : Behaviour
         Draw.Circle(new Vector3(-2, 0, 0), 1.5f, new Vector3(1, 0, 0));
         Draw.Text(new Vector3(0, 2, 0), "hello", new Vector3(1, 1, 0), 1.2f);
         Engine.Print($"parity: after four, count {Draw.Count()}");
+        Draw.Cube(new Vector3(0, 0, 0), new Vector3(1, 2, 3), new Vector3(1, 0, 0), 0, new Vector3(0, 45, 0), true);
+        Draw.Sphere(new Vector3(0, 1, 0), 2, null, 0.5f);
+        Engine.Print($"parity: after the 3D ones, count {Draw.Count()}");
     }
 
     public override void OnUpdate(float dt)

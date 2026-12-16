@@ -595,3 +595,35 @@ TEST_CASE("render 3D: anti-aliasing smooths edges, and changes nothing else") {
     full.antiAlias = false;
     CHECK(draw(gpu, full, view) == plain);
 }
+
+TEST_CASE("render 3D: debug lines are as wide near and far, and hide behind things unless they're on top") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    const render::Camera camera = cameraAt({0, 0, 4}, {0, 0, 0});
+    for (const bool antiAlias : {false, true}) {
+        render::RenderWorld world = emptyWorld();
+        world.clearColor = {0, 0, 0};
+        world.antiAlias = antiAlias;
+        world.draws.push_back(item(render::MeshId::Cube, {0, 0, 0}, {}, {1, 1, 1}, {{0, 0, 0}, 0.0f, 1.0f}));
+        world.sun.intensity = 0.0f;
+        world.skyAmbient = world.groundAmbient = {0, 0, 0};
+        world.lines.push_back({{-10, 0.25f, -1}, {10, 0.25f, -1}, {1, 0, 0, 1}, 3.0f, false});  // behind the box
+        world.lines.push_back({{-10, -0.25f, -1}, {10, -0.25f, -1}, {0, 1, 0, 1}, 3.0f, true}); // through it
+        world.lines.push_back({{1.2f, -0.6f, 3.8f}, {1.2f, -0.6f, -60.0f}, {0, 0, 1, 1}, 3.0f, false}); // from near the camera to far off
+        world.lines.push_back({{0, -0.3f, 9}, {0, -0.3f, 5}, {1, 1, 1, 1}, 3.0f, true}); // behind the camera: nowhere
+        const Pixels p = draw(gpu, world, camera);
+        const auto tall = [&](u32 x, usize channel, u32 from, u32 to) { // how many pixels of a column have the color
+            usize n = 0;
+            for (u32 y = from; y < to; ++y) n += p[usize{y} * kW + x][channel] > 100 && p[usize{y} * kW + x][(channel + 1) % 3] < 60;
+            return n;
+        };
+        CHECK(tall(20, 0, 0, kH / 2) == 3);
+        CHECK(tall(kW / 2, 0, 0, kH / 2) == 0);
+        CHECK(tall(20, 1, kH / 2, kH) == 3);
+        CHECK(tall(kW / 2, 1, kH / 2, kH) == 3);
+        usize blue = 0;
+        for (const RGB& c : p) blue += c[2] > 100 && c[0] < 60;
+        CHECK(blue > 60); // it's there, cut off where it passes the camera
+        CHECK(std::ranges::none_of(p, [](const RGB& c) { return c[0] > 100 && c[1] > 100 && c[2] > 100; }));
+    }
+}

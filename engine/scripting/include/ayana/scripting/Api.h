@@ -1165,10 +1165,11 @@ AYANA_FUNCTION(Group = audio, Name = volume)
 float audio_volume(Context& ctx, std::string_view group);
 
 /// Draws a line for debugging, `seconds` long (0: this frame), in `color` (0 to 1; white without). Debug drawing
-/// shows in the editor's Game and Scene views and in development players; a release player leaves it out.
+/// shows in the editor's Game and Scene views and in development players; a release player leaves it out. In a 3D scene,
+/// what's in front of it hides it, unless `on_top`.
 AYANA_FUNCTION(Group = draw, Name = line)
 void draw_line(Context& ctx, math::vec3 from, math::vec3 to, std::optional<math::vec3> color = std::nullopt,
-               float seconds = 0.0f);
+               float seconds = 0.0f, bool on_top = false);
 
 /// Draws a box's outline for debugging (`size`: width and height; `angle` in degrees), like draw.line.
 AYANA_FUNCTION(Group = draw, Name = box)
@@ -1179,6 +1180,16 @@ void draw_box(Context& ctx, math::vec3 center, math::vec2 size, std::optional<ma
 AYANA_FUNCTION(Group = draw, Name = circle)
 void draw_circle(Context& ctx, math::vec3 center, float radius, std::optional<math::vec3> color = std::nullopt,
                  float seconds = 0.0f);
+
+/// Draws the edges of a 3D box for debugging, turned by `rotation` (degrees, as rotation_3d), like draw.line.
+AYANA_FUNCTION(Group = draw, Name = cube)
+void draw_cube(Context& ctx, math::vec3 center, math::vec3 size, std::optional<math::vec3> color = std::nullopt, float seconds = 0.0f,
+               std::optional<math::vec3> rotation = std::nullopt, bool on_top = false);
+
+/// Draws a sphere as three circles for debugging, like draw.line.
+AYANA_FUNCTION(Group = draw, Name = sphere)
+void draw_sphere(Context& ctx, math::vec3 center, float radius, std::optional<math::vec3> color = std::nullopt, float seconds = 0.0f,
+                 bool on_top = false);
 
 /// Draws text at a world point for debugging, like draw.line.
 AYANA_FUNCTION(Group = draw, Name = text)

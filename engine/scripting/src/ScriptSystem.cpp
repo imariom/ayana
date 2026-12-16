@@ -2741,6 +2741,11 @@ void ScriptSystem::drawDebug(render::RenderWorld& world, const render::Camera2D&
     if (m && m->ctx.debugDrawing) m->debug.emit(world, camera, viewportPixels, density, textures, fonts);
 }
 
+void ScriptSystem::drawDebug(render::RenderWorld& world, const render::Camera& camera, math::vec2 viewportPixels, float density,
+                             render::FontCache* fonts) const {
+    if (m && m->ctx.debugDrawing) m->debug.emit(world, camera, viewportPixels, density, fonts);
+}
+
 const scene::DebugDraw* ScriptSystem::debugDraw() const { return m ? &m->debug : nullptr; }
 
 void ScriptSystem::setDisplay(const api::DisplaySettings& actual) {

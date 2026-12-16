@@ -1879,28 +1879,43 @@ bool drawing(Context& ctx, const char* what, std::optional<math::vec3> color, fl
 double until(const Context& ctx, float seconds) { return ctx.realTime + std::max(0.0f, seconds); }
 } // namespace
 
-void draw_line(Context& ctx, math::vec3 from, math::vec3 to, std::optional<math::vec3> color, float seconds) {
+void draw_line(Context& ctx, math::vec3 from, math::vec3 to, std::optional<math::vec3> color, float seconds, bool on_top) {
     if (!finite(ctx, "draw.line", from) || !finite(ctx, "draw.line", to) || !drawing(ctx, "draw.line", color, seconds)) return;
-    ctx.debug->line({from.x, from.y}, {to.x, to.y}, debugColor(color), until(ctx, seconds));
+    ctx.debug->line(from, to, debugColor(color), until(ctx, seconds), on_top);
 }
 
 void draw_box(Context& ctx, math::vec3 center, math::vec2 size, std::optional<math::vec3> color, float seconds, float angle) {
     if (!finite(ctx, "draw.box", center) || !finite(ctx, "draw.box", {size.x, size.y, angle}) ||
         !drawing(ctx, "draw.box", color, seconds))
         return;
-    ctx.debug->box({center.x, center.y}, size, angle, debugColor(color), until(ctx, seconds));
+    ctx.debug->box(center, size, angle, debugColor(color), until(ctx, seconds));
 }
 
 void draw_circle(Context& ctx, math::vec3 center, float radius, std::optional<math::vec3> color, float seconds) {
     if (!finite(ctx, "draw.circle", center) || !finite(ctx, "draw.circle", {radius}) ||
         !drawing(ctx, "draw.circle", color, seconds))
         return;
-    ctx.debug->circle({center.x, center.y}, std::abs(radius), debugColor(color), until(ctx, seconds));
+    ctx.debug->circle(center, std::abs(radius), debugColor(color), until(ctx, seconds));
+}
+
+void draw_cube(Context& ctx, math::vec3 center, math::vec3 size, std::optional<math::vec3> color, float seconds,
+               std::optional<math::vec3> rotation, bool on_top) {
+    const math::vec3 turn = rotation.value_or(math::vec3{});
+    if (!finite(ctx, "draw.cube", center) || !finite(ctx, "draw.cube", size) || !finite(ctx, "draw.cube", turn) ||
+        !drawing(ctx, "draw.cube", color, seconds))
+        return;
+    ctx.debug->cube(center, size, math::quat::fromEuler({math::radians(turn.x), math::radians(turn.y), math::radians(turn.z)}), debugColor(color),
+                    until(ctx, seconds), on_top);
+}
+
+void draw_sphere(Context& ctx, math::vec3 center, float radius, std::optional<math::vec3> color, float seconds, bool on_top) {
+    if (!finite(ctx, "draw.sphere", center) || !finite(ctx, "draw.sphere", {radius}) || !drawing(ctx, "draw.sphere", color, seconds)) return;
+    ctx.debug->sphere(center, std::abs(radius), debugColor(color), until(ctx, seconds), on_top);
 }
 
 void draw_text(Context& ctx, math::vec3 at, std::string_view text, std::optional<math::vec3> color, float seconds) {
     if (!finite(ctx, "draw.text", at) || !drawing(ctx, "draw.text", color, seconds)) return;
-    ctx.debug->text({at.x, at.y}, std::string(text), debugColor(color), until(ctx, seconds));
+    ctx.debug->text(at, std::string(text), debugColor(color), until(ctx, seconds));
 }
 
 void draw_clear(Context& ctx) {

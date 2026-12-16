@@ -67,12 +67,13 @@ private:
     void addShadows(PassList& passes, const RenderWorld& world, const Camera& camera, float aspect, FrameUniforms& fu);
     // Writes the objects' data, in drawing order, for this frame's draws. Returns the first one's number; `count`: how many fit.
     u32 writeObjects(std::span<const Drawn> meshes, u32& count);
+    void drawLines(rhi::CommandList& cmd, std::span<const LineDraw> lines, u32 frame);
     void fullscreen(rhi::CommandList& cmd, rhi::PipelineHandle pipeline, u32 frame);
     void drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u32 firstObject, u32 frame, rhi::DescriptorSetHandle view);
 
     Context& m_ctx;
     Sprites& m_sprites;
-    rhi::PipelineHandle m_sky[2], m_grid; // the sky: with 1 and with 4 samples
+    rhi::PipelineHandle m_sky[2], m_grid, m_line, m_lineOnTop; // the sky: with 1 and with 4 samples
     std::unordered_map<u32, rhi::PipelineHandle> m_meshes; // by PipelineKey::value()
     rhi::DescriptorSetLayoutHandle m_mapsLayout; // a material's four textures and their sampler
     rhi::SamplerHandle m_mapSampler;
@@ -100,7 +101,7 @@ private:
     bool m_noShadowReady = false;
     std::array<std::vector<Drawn>, kMaxCascades> m_casters;
     bool m_warnedObjects = false, m_warnedLights = false;
-    StorageRing m_lights, m_lightCells;
+    StorageRing m_lights, m_lightCells, m_lines;
     LightGrid m_lightGrid;
     std::vector<LocalLight> m_viewLights; // those that reach this view
     GpuMesh m_cube, m_sphere;

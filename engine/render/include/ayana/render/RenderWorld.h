@@ -59,6 +59,14 @@ struct LocalLight {
     float cosInner = -1.0f;    // and where it begins to fade
 };
 
+// A line in a 3D view, as wide on the screen however far away (debug drawing, TODO 2.11). Not lit.
+struct LineDraw {
+    math::vec3 a, b;
+    math::vec4 color{1, 1, 1, 1}; // linear, straight alpha
+    float width = 2.0f;           // pixels
+    bool onTop = false;           // shows through what's in front of it
+};
+
 // A 2D point light (D-088). Position and radius in world units.
 struct Light2DDraw {
     math::vec2 center{};
@@ -115,6 +123,7 @@ struct RenderWorld {
     std::vector<SpriteDraw> sprites; // 2D sprites (also drawn as world-space quads in 3D)
     std::vector<std::shared_ptr<const SpriteChunk>> chunks; // what SpriteDraw::chunk points into
     DirectionalLight sun;
+    std::vector<LineDraw> lines;    // 3D only
     std::vector<LocalLight> lights; // point and spot lights, 3D only
     // 2D lighting: every sprite's color is multiplied by ambient2D plus the lights at that pixel,
     // unless the sprite is emissive. White ambient and no lights draw exactly as without lighting.
@@ -146,6 +155,7 @@ struct RenderWorld {
     void clear() {
         draws.clear();
         lights.clear();
+        lines.clear();
         sprites.clear();
         chunks.clear();
         lights2D.clear();

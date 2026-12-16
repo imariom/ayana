@@ -1100,9 +1100,9 @@ TEST_CASE("tweens: easing, a vec4 keeps its w, and a script's tweens end with it
 
 TEST_CASE("debug drawing: one frame or seconds of real time, off when turned off (M3-G step 14)") {
     scene::DebugDraw d;
-    d.line({0, 0}, {1, 0}, {1, 1, 1, 1}, 0.0); // one frame at time 0
-    d.box({0, 0}, {1, 1}, 0.0f, {1, 1, 1, 1}, 1.0);
-    d.circle({0, 0}, 1.0f, {1, 1, 1, 1}, 2.0);
+    d.line({0, 0, 0}, {1, 0, 0}, {1, 1, 1, 1}, 0.0); // one frame at time 0
+    d.box({0, 0, 0}, {1, 1}, 0.0f, {1, 1, 1, 1}, 1.0);
+    d.circle({0, 0, 0}, 1.0f, {1, 1, 1, 1}, 2.0);
     CHECK(d.count() == 3);
     d.expire(0.0);
     CHECK(d.count() == 3); // still this frame

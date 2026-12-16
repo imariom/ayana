@@ -1073,7 +1073,9 @@ end
 
 Shapes for seeing what code thinks: `draw.line(from, to, color?, seconds?)`, `draw.box(center, size, color?,
 seconds?, angle?)`, `draw.circle(center, radius, color?, seconds?)`, `draw.text(at, text, color?, seconds?)`,
-`draw.clear()`, `draw.count()`. C# `Draw.Line`, C++ `draw::line`. (`draw`, not `debug`: Lua has a `debug` library.)
+in 3D also `draw.cube(center, size, color?, seconds?, rotation?, on_top?)` and `draw.sphere(center, radius, color?,
+seconds?, on_top?)`, `draw.clear()`, `draw.count()`. In a 3D scene, what's in front of a shape hides it, unless its
+`on_top` (a line has one too) is true. C# `Draw.Line`, C++ `draw::line`. (`draw`, not `debug`: Lua has a `debug` library.)
 
 * Positions are world points (x and y; 2D views). Colors are 0 to 1, white without one. Lines stay two screen
   points wide at any zoom; text is drawn at its point, facing the screen.
