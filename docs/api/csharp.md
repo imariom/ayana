@@ -1021,7 +1021,7 @@ A physics.raycast hit.
 
 ### ColliderShape2D
 
-`Box`, `Circle`, `Capsule`
+`Box`, `Circle`, `Capsule`, `Polygon`
 
 ### JointKind
 

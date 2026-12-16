@@ -124,13 +124,16 @@ bool SceneViewPanel::handleColliderTool(EditorContext& ctx, ImVec2 min, ImVec2 m
     const float snap = ctx.snapEnabled != io.KeyCtrl ? ctx.snapMove : 0.0f;
     const ImU32 handleBorder = shadow ? c.gizmoShadow.u32() : c.accent.u32();
 
-    // --- A polygon caster: its points ---
-    if (shadow && caster->shape == scene::ShadowShape2D::Polygon) {
-        std::vector<vec2>& pts = caster->points;
+    // --- A polygon, the collider's or the caster's: its points ---
+    if (shadow ? caster->shape == scene::ShadowShape2D::Polygon : col->shape == scene::ColliderShape2D::Polygon) {
+        std::vector<vec2>& pts = shadow ? caster->points : col->points;
+        vec2& offset = shadow ? caster->offset : col->offset;
+        const char* editStep = shadow ? "Edit Shadow Shape" : "Edit Collider";
+        const ImU32 hot = shadow ? c.gizmoShadow.u32() : c.accent.u32();
         if (m_shapePoint >= static_cast<int>(pts.size())) m_shapePoint = -1;
         std::vector<ImVec2> screen;
-        for (const vec2 p : pts) screen.push_back(toScreen(f.toWorld(caster->offset + p)));
-        const ImVec2 middle = toScreen(f.toWorld(caster->offset));
+        for (const vec2 p : pts) screen.push_back(toScreen(f.toWorld(offset + p)));
+        const ImVec2 middle = toScreen(f.toWorld(offset));
         // Hover: a point, else the middle.
         int hovered = -1;
         float best = 8.0f * 8.0f;
@@ -154,13 +157,13 @@ bool SceneViewPanel::handleColliderTool(EditorContext& ctx, ImVec2 min, ImVec2 m
         const bool nearEdge = overViewport && hovered < 0 && edge >= 0 && edgeDistance <= 8.0f;
         if (nearEdge && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) { // a new point there
             {
-                m_shapePoint = insertPolygonPoint(pts, edge, snapped(u - caster->offset));
-                ctx.commands->markEdit("Add Shadow Point");
+                m_shapePoint = insertPolygonPoint(pts, edge, snapped(u - offset));
+                ctx.commands->markEdit(shadow ? "Add Shadow Point" : "Add Collider Point");
             }
         } else if (hovered >= 0 && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ctx.flying) {
             m_colliderPart = hovered;
             m_colliderGrab = u;
-            m_colliderOffset = caster->offset;
+            m_colliderOffset = offset;
             if (hovered < static_cast<int>(pts.size())) {
                 m_shapePoint = hovered;
                 m_colliderSize = pts[static_cast<usize>(hovered)]; // the point where the drag began
@@ -174,43 +177,45 @@ bool SceneViewPanel::handleColliderTool(EditorContext& ctx, ImVec2 min, ImVec2 m
                 const vec2 moved = snapped(m_colliderSize + (u - m_colliderGrab));
                 if (moved != pts[static_cast<usize>(m_colliderPart)]) {
                     pts[static_cast<usize>(m_colliderPart)] = moved;
-                    ctx.commands->markEdit("Edit Shadow Shape");
+                    ctx.commands->markEdit(editStep);
                 }
             } else {
                 const vec2 moved = snapped(m_colliderOffset + (u - m_colliderGrab));
-                if (moved != caster->offset) {
-                    caster->offset = moved;
-                    ctx.commands->markEdit("Edit Shadow Shape");
+                if (moved != offset) {
+                    offset = moved;
+                    ctx.commands->markEdit(editStep);
                 }
             }
         }
         // Delete removes the selected point (Edit > Delete asks the tool first).
         if (m_shapePoint >= 0)
-            ctx.deleteInTool = [this, &ctx, e] {
+            ctx.deleteInTool = [this, &ctx, e, shadow] {
                 if (ctx.selected != e || ctx.tileTool != kEditCollider) return false; // stale: the object goes
                 scene::ShadowCaster2D* sc = ctx.scene->exists(e) ? ctx.scene->get<scene::ShadowCaster2D>(e) : nullptr;
-                if (!sc || !removePolygonPoint(sc->points, m_shapePoint)) return m_shapePoint >= 0; // keeps three
+                scene::Collider2D* cc = ctx.scene->exists(e) ? ctx.scene->get<scene::Collider2D>(e) : nullptr;
+                std::vector<vec2>* points = shadow ? (sc ? &sc->points : nullptr) : cc ? &cc->points : nullptr;
+                if (!points || !removePolygonPoint(*points, m_shapePoint)) return m_shapePoint >= 0; // keeps three
                 m_shapePoint = -1;
-                ctx.commands->markEdit("Delete Shadow Point");
+                ctx.commands->markEdit(shadow ? "Delete Shadow Point" : "Delete Collider Point");
                 return true;
             };
         // Draw: the points (the selected one filled), the middle as a ring.
         const int active = m_colliderPart >= 0 ? m_colliderPart : hovered;
         for (usize i = 0; i < screen.size(); ++i) {
             const bool on = static_cast<int>(i) == active || static_cast<int>(i) == m_shapePoint;
-            dl->AddCircleFilled(screen[i], 4.5f, on ? c.gizmoShadow.u32() : c.gizmoCenter.u32(), 12);
+            dl->AddCircleFilled(screen[i], 4.5f, on ? hot : c.gizmoCenter.u32(), 12);
             dl->AddCircle(screen[i], 4.5f, handleBorder, 12, 1.5f);
         }
-        dl->AddCircleFilled(middle, 4.5f, active >= 1000 ? c.gizmoShadow.u32() : c.gizmoCenter.u32(), 16);
+        dl->AddCircleFilled(middle, 4.5f, active >= 1000 ? hot : c.gizmoCenter.u32(), 16);
         dl->AddCircle(middle, 4.5f, handleBorder, 16, 1.5f);
         if (pts.size() >= 3)
             chip(m_shapePoint >= 0 ? "Drag a point · double-click an edge to add one · Delete removes the selected point"
                                    : "Drag a point · double-click an edge to add one",
-                 col != nullptr);
+                 col && ownCaster);
         if (active >= 0) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
         if (nearEdge && active < 0) { // where a double-click would add a point
             const vec2 a = sp[static_cast<usize>(edge)], b = sp[(static_cast<usize>(edge) + 1) % sp.size()];
-            dl->AddLine({a.x, a.y}, {b.x, b.y}, c.gizmoShadow.u32(), 3.0f);
+            dl->AddLine({a.x, a.y}, {b.x, b.y}, hot, 3.0f);
         }
         return active >= 0 || nearEdge;
     }

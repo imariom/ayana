@@ -153,7 +153,7 @@ the most games.
   - Depends on: 0.11
   - Approach: store frame data with the texture's import settings; pack with stb_rect_pack; migrate by treating grids as generated frames
 
-- [ ] **1.2 Add polygon colliders** `[MUST]` `[S]`
+- [x] **1.2 Add polygon colliders** `[MUST]` `[S]`
   - Why: slopes and per-sprite shapes need them
   - Current state: box, circle and capsule only (`engine/scene/include/ayana/scene/Components.h:355`)
   - Done when: convex and concave outlines collide, can be edited in the Scene view, and are covered by tests

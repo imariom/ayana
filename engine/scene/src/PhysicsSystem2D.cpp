@@ -3,6 +3,8 @@
 #include "ayana/core/Log.h"
 #include "ayana/core/Profile.h"
 
+#include <ayana/physics/Polygon.h>
+
 #include <algorithm>
 #include <cmath>
 
@@ -21,6 +23,13 @@ physics::ShapeDef layerShape(const physics::LayerMasks& layers, i32 layer) {
 }
 
 physics::ShapeDef materialOf(const Collider2D& c, physics::ShapeDef def, const PhysicsSettings2D& settings);
+
+// A polygon collider's corners in the body's space.
+std::vector<vec2> polygonOf(const Collider2D& c, vec2 scale) {
+    std::vector<vec2> out;
+    for (const vec2 p : c.points) out.push_back({(c.offset.x + p.x) * scale.x, (c.offset.y + p.y) * scale.y});
+    return out;
+}
 
 void addCollider(physics::World2D& world, physics::BodyId body, const Collider2D& c, vec2 scale, physics::ShapeDef def,
                  const PhysicsSettings2D& settings) {
@@ -41,6 +50,7 @@ void addCollider(physics::World2D& world, physics::BodyId body, const Collider2D
         world.addCapsule(body, {offset.x, offset.y - half}, {offset.x, offset.y + half}, r, def);
         break;
     }
+    case ColliderShape2D::Polygon: world.addPolygon(body, polygonOf(c, scale), def); break;
     }
 }
 
@@ -79,7 +89,7 @@ bool sameBody(const RigidBody2D& a, const RigidBody2D& b) {
 }
 bool sameGeometry(const Collider2D& a, const Collider2D& b) {
     return a.shape == b.shape && a.size == b.size && a.radius == b.radius && a.offset == b.offset && a.sensor == b.sensor &&
-           a.oneWay == b.oneWay;
+           a.oneWay == b.oneWay && (a.shape != ColliderShape2D::Polygon || a.points == b.points);
 }
 bool sameMaterial(const Collider2D& a, const Collider2D& b) {
     return a.friction == b.friction && a.restitution == b.restitution && a.density == b.density && a.material == b.material;
@@ -101,6 +111,10 @@ const char* sizeProblem(const Collider2D& c, vec2 scale) {
             return "its circle collider has no size (check the object's scale)";
         return nullptr;
     }
+    if (c.shape == ColliderShape2D::Polygon)
+        return physics::convexPieces(polygonOf(c, scale)).empty()
+                   ? "its polygon collider can't be used: it needs three corners or more, and edges that don't cross"
+                   : nullptr;
     if (!usable(std::abs(c.size.x * scale.x)) || !usable(std::abs(c.size.y * scale.y)))
         return "its collider has no size (check the collider's size and the object's scale)";
     return nullptr;

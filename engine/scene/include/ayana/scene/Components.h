@@ -353,7 +353,7 @@ struct RigidBody2D {
 };
 
 AYANA_ENUM()
-enum class ColliderShape2D : u8 { Box, Circle, Capsule };
+enum class ColliderShape2D : u8 { Box, Circle, Capsule, Polygon };
 const char* toString(ColliderShape2D shape);
 
 // 2D collision shape, in the entity's local space (scaled by its transform).
@@ -366,6 +366,8 @@ struct Collider2D {
     AYANA_FIELD(Min = 0, Tooltip = "Circle radius")
     float radius = 0.5f;
     math::vec2 offset{};
+    AYANA_FIELD(Tooltip = "Polygon: its corners, in order; it may be concave, but its edges can't cross (edit them with the Edit Shape tool)")
+    std::vector<math::vec2> points; // D-212
     AYANA_FIELD(Min = 0)
     float friction = 0.6f;
     AYANA_FIELD(DisplayName = "Bounciness", Min = 0, Max = 1)

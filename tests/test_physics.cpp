@@ -1,5 +1,10 @@
+#include <ayana/physics/Polygon.h>
 #include <ayana/physics/World2D.h>
 #include <doctest/doctest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
 
 using namespace ayana;
 using namespace ayana::physics;
@@ -174,4 +179,89 @@ TEST_CASE("a ray skips the shape it starts in") {
     const auto hit = w.raycast({0.0f, 0.15f}, {0.0f, -0.1f}); // from inside the player to under its feet
     REQUIRE(hit);
     CHECK(hit->body == ground);
+}
+
+namespace {
+
+float areaOf(const std::vector<math::vec2>& p) {
+    float a = 0.0f;
+    for (usize i = 0; i < p.size(); ++i) a += p[i].x * p[(i + 1) % p.size()].y - p[i].y * p[(i + 1) % p.size()].x;
+    return a * 0.5f;
+}
+
+} // namespace
+
+TEST_CASE("outlines are cut into convex pieces that cover them (D-212)") {
+    const std::vector<math::vec2> square{{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+    const std::vector<math::vec2> l{{0, 0}, {3, 0}, {3, 1}, {1, 1}, {1, 3}, {0, 3}};
+    std::vector<math::vec2> star, round;
+    for (int i = 0; i < 10; ++i) {
+        const float a = static_cast<float>(i) * 0.6283185f, r = i % 2 ? 0.4f : 1.0f;
+        star.push_back({std::cos(a) * r, std::sin(a) * r});
+    }
+    for (int i = 0; i < 40; ++i) {
+        const float a = static_cast<float>(i) * 0.1570796f;
+        round.push_back({std::cos(a), std::sin(a)});
+    }
+    CHECK(convexPieces(square).size() == 1);
+    CHECK(convexPieces(l).size() == 2);
+    for (std::vector<math::vec2> outline : {square, l, star, round}) {
+        const float area = std::abs(areaOf(outline));
+        for (int turn = 0; turn < 2; ++turn) { // either way round
+            float sum = 0.0f;
+            for (const auto& piece : convexPieces(outline)) {
+                CHECK(piece.size() >= 3);
+                CHECK(piece.size() <= 8);
+                for (usize i = 0; i < piece.size(); ++i) {
+                    const math::vec2 a = piece[i], b = piece[(i + 1) % piece.size()], c = piece[(i + 2) % piece.size()];
+                    CHECK((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x) >= -1e-5f);
+                }
+                sum += areaOf(piece);
+            }
+            CHECK(sum == doctest::Approx(area).epsilon(0.001));
+            std::reverse(outline.begin(), outline.end());
+        }
+    }
+    // Repeated corners and ones along an edge don't matter.
+    const std::vector<math::vec2> extra{{0, 0}, {0, 0}, {0.5f, 0}, {1, 0}, {1, 1}, {0, 1}, {0, 0.25f}};
+    REQUIRE(convexPieces(extra).size() == 1);
+    CHECK(convexPieces(extra)[0].size() == 4);
+    // Nothing usable.
+    const std::vector<math::vec2> bow{{0, 0}, {1, 1}, {1, 0}, {0, 1}}, flat{{0, 0}, {1, 0}, {2, 0}}, two{{0, 0}, {1, 0}},
+        broken{{0, 0}, {1, 0}, {std::nanf(""), 1}};
+    for (const auto& bad : {bow, flat, two, broken, std::vector<math::vec2>{}}) CHECK(convexPieces(bad).empty());
+}
+
+TEST_CASE("a concave polygon collides with its real shape, and tells once (D-212)") {
+    World2D world({0.0f, -20.0f});
+    const BodyId cup = world.createBody({.type = BodyType::Static});
+    const std::vector<math::vec2> u{{-2, 0}, {2, 0}, {2, 3}, {1, 3}, {1, 1}, {-1, 1}, {-1, 3}, {-2, 3}};
+    REQUIRE(world.addPolygon(cup, u, {}));
+    const BodyId ball = world.createBody({.type = BodyType::Dynamic, .position = {0.0f, 4.0f}});
+    world.addCircle(ball, 0.4f, {}, {});
+    usize begins = 0, ends = 0;
+    for (int i = 0; i < 180; ++i) {
+        world.step(World2D::kFixedStep);
+        for (const ContactEvent& e : world.contactEvents()) (e.begin ? begins : ends) += 1;
+    }
+    CHECK(world.position(ball).y == doctest::Approx(1.4f).epsilon(0.02)); // in the cup, not on a lid across it
+    CHECK(begins == 1);
+    CHECK(ends == 0);
+
+    // A trigger in several pieces: crossing from one to the next is one visit.
+    World2D still({0.0f, 0.0f});
+    const BodyId zone = still.createBody({.type = BodyType::Static});
+    REQUIRE(still.addPolygon(zone, std::vector<math::vec2>{{0, 0}, {6, 0}, {6, 4}, {4, 4}, {4, 2}, {0, 2}}, {.sensor = true}));
+    const BodyId visitor = still.createBody({.type = BodyType::Dynamic, .position = {-2.0f, 1.0f}});
+    still.addCircle(visitor, 0.2f, {}, {});
+    still.setVelocity(visitor, {10.0f, 0.0f});
+    usize in = 0, out = 0;
+    for (int i = 0; i < 90; ++i) {
+        still.step(World2D::kFixedStep);
+        for (const SensorEvent& e : still.sensorEvents()) (e.begin ? in : out) += 1;
+    }
+    CHECK(still.position(visitor).x > 7.0f);
+    CHECK(in == 1);
+    CHECK(out == 1);
+    CHECK_FALSE(still.addPolygon(zone, std::vector<math::vec2>{{0, 0}, {1, 1}, {1, 0}, {0, 1}}, {}));
 }

@@ -417,6 +417,9 @@ end
   local carried = hit and hit.entity.velocity.x or 0
   self.velocity = vec(move * speed + carried, self.velocity.y, 0)
   ```
+* A Collider 2D is a Box, Circle, Capsule or **Polygon** (`points`, in the object's space), for slopes and odd shapes.
+  A polygon may be concave, but its edges can't cross. Edit it with the **Edit Shape** tool, as a polygon shadow.
+  However it's built, two objects get one `on_collision_enter` when they first touch and one exit when they part.
 * **One Way** on a Collider 2D makes a platform you jump up through and land on; it turns with its object.
   **Continuous** on a Rigidbody 2D keeps small fast objects (arrows, bullets) from passing through moving ones.
 * `game.view_size()`: the game camera's visible area in world units (vector width, height); use it to pin

@@ -68,6 +68,7 @@ const char* toString(ColliderShape2D shape) {
     case ColliderShape2D::Box: return "Box";
     case ColliderShape2D::Circle: return "Circle";
     case ColliderShape2D::Capsule: return "Capsule";
+    case ColliderShape2D::Polygon: return "Polygon";
     }
     return "?";
 }
