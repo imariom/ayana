@@ -4103,6 +4103,14 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-232 The logo and icons are the owner's artwork, in editor/assets/branding (2026-12-16)
+
+* **The "A" in the top bar and the Project Hub is a picture**, the same on every theme, in place of the triangle that code
+  drew. The tokens `logo.body` and `logo.crossbar` are gone with it.
+* It's built into the program, like the fonts, and shrunk once to the exact size in pixels it's shown at.
+* **The SVGs have no blur filters.** Many programs don't draw those, and showed the shadows as hard bands. Gradients and a
+  few faint outlines look the same everywhere.
+
 ## D-231 Editing several objects changes only the axis edited (2026-12-16)
 
 * **An X typed for several selected objects leaves each its own Y and Z.** The whole position was copied before, which put them

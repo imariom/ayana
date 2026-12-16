@@ -176,6 +176,7 @@ ayana_embed_files(ayana-editor
         assets/fonts/JetBrainsMono-Regular.ttf
         assets/fonts/JetBrainsMono-Medium.ttf
         assets/fonts/SpaceGrotesk-Bold.ttf
-        assets/fonts/lucide.ttf)
+        assets/fonts/lucide.ttf
+        assets/branding/logo-mark.png)
 
 ayana_embed_info_plist(ayana-editor NAME "Ayana" ID "dev.ayana.editor" TEMPLATE ${CMAKE_CURRENT_SOURCE_DIR}/macos/Info.plist.in)

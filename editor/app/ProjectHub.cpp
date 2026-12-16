@@ -10,7 +10,9 @@
 
 #include <ayana/embedded/Inter-OFL.h>
 #include <ayana/embedded/Inter-Regular.h>
+#include <ayana/embedded/logo-mark.h>
 #include <ayana/assets/Image.h>
+#include <ayana/assets/Import.h>
 #include <ayana/core/Paths.h>
 #include <ayana/core/Log.h>
 #include <ayana/scene/SceneFile.h>
@@ -19,6 +21,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <ctime>
 #include <format>
@@ -362,6 +365,24 @@ const HubState::Thumb* EditorApp::hubThumbnail(const fs::path& png) {
     return t.texture ? &t : nullptr;
 }
 
+void EditorApp::drawLogo(ImDrawList* dl, ImVec2 pos, float size) {
+    // Made once for each size in pixels: shrinking the big picture while drawing would look rough.
+    const u32 pixels = static_cast<u32>(std::lround(size * ImGui::GetIO().DisplayFramebufferScale.x));
+    rhi::TextureHandle& texture = m_logos[pixels];
+    if (!texture) {
+        static const std::optional<assets::ImageData> mark = assets::decodeImage(embedded::logo_markCode());
+        if (!mark) return;
+        const assets::ImageData image = assets::shrinkImage(*mark, pixels);
+        texture = m_device->createTexture({.width = image.width,
+                                           .height = image.height,
+                                           .format = rhi::Format::RGBA8Unorm, // UI images: sampled as stored
+                                           .usage = rhi::TextureUsage::Sampled,
+                                           .initialData = image.rgba.data(),
+                                           .debugName = "logo"});
+    }
+    dl->AddImage(ui::texture(texture), pos, {pos.x + size, pos.y + size});
+}
+
 // --- Drawing ------------------------------------------------------------------------------
 
 void EditorApp::drawHub() {
@@ -412,7 +433,7 @@ void EditorApp::drawHub() {
     {
         float y = o.y + barH + 28.0f;
         const float x = o.x + 24.0f;
-        ui::drawLogo(dl, {x, y}, 26.0f, c.bgWindow.u32());
+        drawLogo(dl, {x, y - 7.0f}, 28.0f); // stands on the name's baseline
         ui::drawText(dl, fonts().heading, 24.0f, {x + 40.0f, y - 2.0f}, c.textPrimary.u32(), "Ayana");
         y += 64.0f;
         struct Nav {

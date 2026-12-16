@@ -128,7 +128,7 @@ void EditorApp::drawTopBar() {
 
     // --- Left: [traffic lights] logo, [menus | menu button], project / scene, 3D|2D ---
     float x = o.x + (m_integratedTitle ? (m_window->titleBarLeftInset() / m_imgui->scale()) : 12.0f);
-    ui::drawLogo(dl, {x, IM_ROUND(cy - m.logoSize * 0.5f)}, m.logoSize, barBg);
+    drawLogo(dl, {x, IM_ROUND(cy - m.logoSize * 0.5f)}, m.logoSize);
     x += m.logoSize + 12.0f;
     if (inlineMenus && ImGui::BeginMenuBar()) {
         const float menusX = x - 6.0f;
