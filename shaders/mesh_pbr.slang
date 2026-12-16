@@ -4,7 +4,9 @@
 import common;
 
 [[vk::binding(0, 0)]] ConstantBuffer<FrameData> frame;
-[[vk::binding(1, 0)]] ConstantBuffer<ObjectData> object;
+// Every object of the frame. A draw's instance number is its object's place here: SV_VulkanInstanceID is SPIR-V's raw
+// InstanceIndex and Metal's [[instance_id]], which both count from the draw's first instance (D-227).
+[[vk::binding(1, 0)]] StructuredBuffer<ObjectData> objects;
 
 struct VSIn {
     float3 position : POSITION;
@@ -17,16 +19,21 @@ struct VSOut {
     float3 worldPos : POSITION1;
     float3 normal : NORMAL;
     float2 uv : TEXCOORD0;
+    nointerpolation float4 baseColor : COLOR;
+    nointerpolation float4 material : TEXCOORD1;
 };
 
 [shader("vertex")]
-VSOut vsMain(VSIn i) {
+VSOut vsMain(VSIn i, uint instance : SV_VulkanInstanceID) {
+    ObjectData object = objects[instance];
     VSOut o;
     float4 world = mul(object.model, float4(i.position, 1.0));
     o.worldPos = world.xyz;
     o.position = mul(frame.viewProj, world);
     o.normal = mul(object.normalMatrix, float4(i.normal, 0.0)).xyz;
     o.uv = i.uv;
+    o.baseColor = object.baseColor;
+    o.material = object.material;
     return o;
 }
 
@@ -56,9 +63,9 @@ float4 fsMain(VSOut i) : SV_Target {
     float3 L = normalize(-frame.lightDir.xyz);
     float3 H = normalize(V + L);
 
-    float3 albedo = object.baseColor.rgb;
-    float metallic = object.material.x;
-    float roughness = clamp(object.material.y, 0.04, 1.0);
+    float3 albedo = i.baseColor.rgb;
+    float metallic = i.material.x;
+    float roughness = clamp(i.material.y, 0.04, 1.0);
 
     float NdotL = saturate(dot(N, L));
     float NdotV = max(dot(N, V), 1e-4);
@@ -83,5 +90,5 @@ float4 fsMain(VSOut i) : SV_Target {
     float3 envSpec = lerp(frame.groundColor.rgb, frame.skyColor.rgb, R.y * 0.5 + 0.5);
     float3 ambientSpec = envSpec * Fa * (1.0 - roughness * 0.7);
 
-    return float4(direct + ambientDiffuse + ambientSpec, object.baseColor.a);
+    return float4(direct + ambientDiffuse + ambientSpec, i.baseColor.a);
 }

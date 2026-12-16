@@ -69,8 +69,23 @@ private:
                      std::span<const std::shared_ptr<const SpriteChunk>> chunks, const math::mat4& viewProj,
                      const SpritePipelines& pipelines, rhi::DescriptorSetHandle light, u32 targetWidth = 0,
                      u32 targetHeight = 0);
-    // Space in this frame's instance ring: `count` is lowered to what fits. Returns the first instance's index.
-    u32 allocInstances(u32& count, void*& cpu);
+    // Per-frame data that shaders read by index (sprites, objects): one region per frame in flight. It starts small and
+    // doubles when a frame needs more (D-140, D-227), up to `maxPerFrame`.
+    struct StorageRing {
+        const char* what;     // for the log, "sprites"
+        u32 stride;           // bytes
+        u32 perFrame;
+        u32 maxPerFrame;
+        u64 uniformRange;     // of the uniform block beside it, binding 0
+        rhi::BufferHandle buffer;
+        rhi::DescriptorSetHandle set;
+        u8* cpu = nullptr;
+        u64 frame = ~0ull;
+        u32 head = 0;
+    };
+    void createRing(StorageRing& ring, u32 perFrame);
+    // Space in this frame's region: `count` is lowered to what fits. Returns the first one's index.
+    u32 allocFrom(StorageRing& ring, u32& count, void*& cpu);
     void ensureBloomTargets(u32 width, u32 height);
     void destroyBloomTargets();
     // Adds the halo of the HDR target's brighter-than-white parts onto it (it stays a render target).
@@ -100,8 +115,7 @@ private:
     rhi::DescriptorSetLayoutHandle m_sceneLayout;
     rhi::DescriptorSetLayoutHandle m_tonemapLayout;
     rhi::DescriptorSetHandle m_sceneSet;
-    rhi::DescriptorSetLayoutHandle m_spriteLayout; // set 0 of sprite pipelines: frame + sprite buffer
-    rhi::DescriptorSetHandle m_spriteSet;
+    rhi::DescriptorSetLayoutHandle m_ringLayout; // set 0 of sprite and mesh pipelines: frame + storage ring
     rhi::DescriptorSetHandle m_tonemapSet;
     rhi::SamplerHandle m_linearClamp;
     rhi::SamplerHandle m_nearestClamp;
@@ -117,17 +131,10 @@ private:
     SpritePipelines m_spritePipelines2D;
     rhi::PipelineHandle m_grid2DPipeline;
 
-    // Per-frame sprite instance ring (one region per frame in flight).
-    // It starts with room for 32,768 sprites a frame and doubles when a frame needs more (D-140), up to 1,048,576.
     static constexpr u32 kSpriteInstanceBytes = 64;
-    static constexpr u32 kInitialSpritesPerFrame = 32768;
-    static constexpr u32 kMaxSpritesPerFrame = 1u << 20;
-    u32 m_spritesPerFrame = kInitialSpritesPerFrame;
-    void createInstanceRing(u32 spritesPerFrame);
-    rhi::BufferHandle m_instanceRing;
-    u8* m_instanceCpu = nullptr;
-    u64 m_instanceFrame = ~0ull;
-    u32 m_instanceHead = 0;
+    StorageRing m_spriteRing; // set up in init
+    StorageRing m_objectRing; // 3D meshes
+    bool m_warnedObjects = false;
     std::unordered_map<u64, rhi::DescriptorSetHandle> m_spriteSets; // (texture, filter) -> set
     std::vector<u32> m_spriteOrder;
 
