@@ -69,7 +69,7 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
   - Depends on: 0.2
   - Approach: separate vertex streams; MikkTSpace for missing tangents
 
-- [ ] **0.9 Add material assets and a pipeline cache** `[MUST]` `[L]`
+- [x] **0.9 Add material assets and a pipeline cache** `[MUST]` `[L]`
   - Why: without them, every new surface type means editing the renderer
   - Current state: three factors per material (`engine/render/include/ayana/render/RenderWorld.h:20`) and hard-coded bindings (`engine/render/src/Renderer.cpp:89`)
   - Done when: a text `.material` asset with factors, textures, blend mode and double-sided settings can be edited in the Inspector with undo, reloads live, and renders on both backends

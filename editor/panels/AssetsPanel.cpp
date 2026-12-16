@@ -180,6 +180,7 @@ ImU32 assetTypeColor(assets::AssetType t) {
     case AssetType::Prefab: return c.accentText.u32();
     case AssetType::Audio: return c.iconLight.u32();
     case AssetType::Shader: return c.iconCpp.u32();
+    case AssetType::Material: return c.iconLight.u32();
     case AssetType::Ui: return c.accentText.u32();
     case AssetType::Animation:
     case AssetType::Animator: return c.iconCamera.u32();
@@ -508,6 +509,10 @@ void AssetsPanel::draw(EditorContext& ctx) {
         if (ui::menuItem("New Scene")) report(ctx.assetOps.newScene(m_folder));
         if (ui::menuItem("New UI Document") && ctx.assetOps.newUi) report(ctx.assetOps.newUi(m_folder));
         if (ui::menuItem("New Lua Script")) report(ctx.assetOps.newScript(m_folder));
+        if (ui::menuItem("New Material") && ctx.assetOps.newMaterial) {
+            if (const std::string path = ctx.assetOps.newMaterial(m_folder, {}); path.empty()) log::error("Couldn't create the material");
+            else ctx.selectedAsset = path; // the Inspector shows it
+        }
         if (ui::menuItem("New Animation Clip") && ctx.assetOps.newClip && ctx.assetOps.newClip(m_folder).empty())
             log::error("Couldn't create the animation clip");
         if (ui::menuItem("New Animator") && ctx.assetOps.newAnimator && ctx.assetOps.newAnimator(m_folder).empty())

@@ -35,6 +35,12 @@ private:
     scene::EntityId m_lastSelected = scene::kNoEntity;
     bool m_showAsset = false;
     float m_scaleEdit = 0.0f; // a model's scale while it's being dragged or typed
+    // A material's settings (D-239): shown in the scene as they're changed, and written once the drag or typing is done.
+    void drawMaterial(EditorContext& ctx, const std::string& path);
+    void finishMaterial(EditorContext& ctx);
+    std::string m_materialPath; // the one being changed; empty: none is
+    render::MaterialAsset m_materialEdit;
+    std::string m_materialChange; // the setting's name, for History
     // A texture's sprites (D-210). True, and what changed in `what`, when `frames` should be kept.
     bool drawFrames(const render::CachedTexture& texture, std::vector<assets::SpriteFrame>& frames,
                     const char*& what);

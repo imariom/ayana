@@ -30,15 +30,15 @@ AYANA_STRUCT()
 struct MaterialAsset {
     AYANA_FIELD(Color)
     math::vec3 baseColor{1.0f, 1.0f, 1.0f};
-    AYANA_FIELD(Asset = Texture, Tooltip = "Its color, and its alpha as opacity")
+    AYANA_FIELD(DisplayName = "Color Texture", Asset = Texture, Tooltip = "Its color, and its alpha as opacity")
     std::string baseColorTexture;
     AYANA_FIELD(Min = 0, Max = 1)
     float metallic = 0.0f;
     AYANA_FIELD(Min = 0, Max = 1)
     float roughness = 0.5f;
-    AYANA_FIELD(DisplayName = "Metal/Rough Texture", Asset = Texture, Tooltip = "Roughness in green, metallic in blue, as glTF has them")
+    AYANA_FIELD(DisplayName = "Metal/Rough Map", Asset = Texture, Tooltip = "Roughness in green, metallic in blue, as glTF has them")
     std::string metallicRoughnessTexture;
-    AYANA_FIELD(Asset = Texture, Tooltip = "Bumps and dents: a tangent space normal map with green up")
+    AYANA_FIELD(DisplayName = "Normal Map", Asset = Texture, Tooltip = "Bumps and dents: a tangent space normal map with green up")
     std::string normalTexture;
     AYANA_FIELD(Min = 0, Max = 2, Tooltip = "How deep the normal map looks")
     float normalStrength = 1.0f;
@@ -46,7 +46,7 @@ struct MaterialAsset {
     math::vec3 emissive{0.0f, 0.0f, 0.0f};
     AYANA_FIELD(Min = 0, Max = 20, Step = 0.05, Tooltip = "Above 1 it can bloom")
     float emissiveStrength = 1.0f;
-    AYANA_FIELD(Asset = Texture)
+    AYANA_FIELD(DisplayName = "Emissive Map", Asset = Texture)
     std::string emissiveTexture;
     AYANA_FIELD(Step = 0.05, Tooltip = "How often the textures repeat")
     math::vec2 tiling{1.0f, 1.0f};

@@ -141,6 +141,7 @@ void InspectorPanel::onHeaderAction(EditorContext& ctx, int index) {
 }
 
 void InspectorPanel::draw(EditorContext& ctx) {
+    finishMaterial(ctx); // whatever is shown now
     if (showsAsset(ctx)) {
         drawAsset(ctx);
         return;
@@ -686,11 +687,38 @@ void InspectorPanel::drawMeshRenderer(EditorContext& ctx, scene::MeshRenderer& m
                                                       std::to_string(cm->triangles) + " triangles";
             readonlyRow("Imported", icons::kBox, info.c_str());
         }
-        colorRow("Tint", mr.material.baseColor);
-    } else {
-        const reflect::TypeInfo* mat = reflect::registry().get<render::Material>();
-        if (mat) drawFields(ctx, *mat, &mr.material);
     }
+    // A material file takes the place of the settings below, so they aren't shown with one.
+    assetField(ctx, "Material", mr.materialAsset, assets::AssetType::Material,
+               "A material file, shared by every object that names it. None: the settings here, or the model's own");
+    const ThemeMetrics& m = metrics();
+    const float wide = ImGui::GetContentRegionAvail().x;
+    if (!mr.materialAsset.empty()) {
+        const bool there = ctx.materials && ctx.materials->get(mr.materialAsset);
+        if (!there) ui::text("It isn't in the project.", fonts().regular, m.fontCaption, colors().statusError.u32());
+        if (ui::secondaryButton("##editMaterial", icons::kPaintBucket, "Edit Material", {wide, m.inputHeight}, !there)) ctx.selectedAsset = mr.materialAsset;
+        ui::debugRect("edit-material");
+        return;
+    }
+    if (isModel) {
+        colorRow("Tint", mr.material.baseColor);
+    } else if (const reflect::TypeInfo* mat = reflect::registry().get<render::Material>()) {
+        drawFields(ctx, *mat, &mr.material);
+    }
+    if (ui::secondaryButton("##newMaterial", icons::kPlus, "New Material File", {wide, m.inputHeight}, !ctx.assetOps.newMaterial || ctx.playing)) {
+        // It starts with what the object looks like now.
+        render::MaterialAsset made;
+        made.baseColor = mr.material.baseColor;
+        if (!isModel) {
+            made.metallic = mr.material.metallic;
+            made.roughness = mr.material.roughness;
+        }
+        if (const std::string path = ctx.assetOps.newMaterial(ctx.currentAssetFolder, made); !path.empty()) {
+            mr.materialAsset = path;
+            ctx.commands->markEdit();
+        }
+    }
+    ui::debugRect("new-material");
 }
 
 void InspectorPanel::drawTilemap(EditorContext& ctx, scene::Tilemap& tm) {

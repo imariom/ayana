@@ -113,6 +113,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-animator") o.debugAnimator = true;
         else if (a == "--debug-profiler") o.debugProfiler = true;
         else if (a == "--debug-sorting") o.debugSorting = true;
+        else if (a == "--debug-material") o.debugMaterial = true;
         else if (a == "--debug-timeline") o.debugTimeline = true;
         else if (a == "--debug-terrain") o.debugTerrain = o.start2D = true;
         else if (a == "--debug-rulers") o.debugRulers = o.start2D = true;
@@ -1054,6 +1055,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugConsole) debugConsole(m_timer.frameIndex());
     if (m_options.debugReload) debugReload(m_timer.frameIndex());
     if (m_options.debugImport) debugImport(m_timer.frameIndex());
+    if (m_options.debugMaterial) debugMaterial(m_timer.frameIndex());
     if (m_options.debugBuild) debugBuild(m_timer.frameIndex());
     if (m_options.debugFileUndo) debugFileUndo(m_timer.frameIndex());
     if (m_options.debugLongSession) debugLongSession(m_timer.frameIndex());
