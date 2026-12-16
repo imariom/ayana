@@ -4103,6 +4103,15 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-239 A material is edited in the Inspector, on the asset (2026-12-16, TODO 0.9)
+
+* **Picking a `.material` in Assets shows its settings.** The scene follows while a value is dragged; the file is written once,
+  when that ends, as one undo step named after the setting. Settings that have no effect as things are (a cutoff without Cutout)
+  aren't shown.
+* **On a Mesh Renderer**, a material file hides the object's own settings, with Edit Material in their place. Without one, New
+  Material File makes one that looks like the object does now.
+* Everything that names the file changes with it. There's no "make unique" yet: copy the file.
+
 ## D-238 Materials are text files, and pipelines are made from what they need (2026-12-16, TODO 0.9)
 
 * **A `.material` file** has a `key = value` line for each setting: colors, metallic and roughness, four textures, tiling, blend

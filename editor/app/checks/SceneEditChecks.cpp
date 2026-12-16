@@ -5,6 +5,7 @@
 #include "../EditorContext.h"
 #include "../Widgets.h"
 
+#include <ayana/core/Files.h>
 #include <ayana/core/Log.h>
 #include <ayana/scene/Sprites.h>
 
@@ -588,6 +589,117 @@ void EditorApp::debugSorting(u64 frame) {
     }
     rects.clear();
     ui::collectDebugRects(&rects);
+}
+
+// --debug-material (D-239; a Sandbox copy; with --screenshot to see the Inspector): a material file made from an object's
+// settings, changed by dragging in the Inspector, shown while that goes on, written once, and undone.
+void EditorApp::debugMaterial(u64 frame) {
+    static std::vector<ui::DebugRect> rects;
+    static std::vector<std::pair<ImVec2, ImVec2>> fields;
+    static scene::EntityId cube = scene::kNoEntity;
+    static std::string path, written;
+    static usize steps = 0;
+    static ImVec2 field;
+    static float before = 0.0f;
+    ImGuiIO& io = ImGui::GetIO();
+    const auto click = [&](const char* name) {
+        const auto r = std::ranges::find(rects, name, &ui::DebugRect::name);
+        if (!check(r != rects.end(), std::format("material: {} is there to click", name))) return;
+        io.AddMousePosEvent((r->min.x + r->max.x) * 0.5f, (r->min.y + r->max.y) * 0.5f);
+    };
+    const auto down = [&](bool on) { io.AddMouseButtonEvent(ImGuiMouseButton_Left, on); };
+    const auto file = [&] { return readTextFile(m_assets.absolutePath(path)).value_or(std::string()); };
+    const auto shown = [&] { // what the renderer is given for the cube
+        for (const render::DrawItem& d : m_world.draws)
+            if (d.gpuMaterial) return d.gpuMaterial->asset;
+        return render::MaterialAsset{.roughness = -1.0f};
+    };
+    switch (frame) {
+    case 8: {
+        ui::collectDebugRects(&rects);
+        scene::MeshRenderer mesh;
+        mesh.material = {{0.2f, 0.6f, 0.9f}, 0.3f, 0.7f};
+        m_commands.beginStep("Add Cube");
+        cube = m_scene.create("Painted");
+        m_scene.set(cube, mesh);
+        m_commands.markEdit("Add Cube");
+        m_commands.endStep();
+        m_ctx.selectOnly(cube);
+        break;
+    }
+    case 14: click("new-material"); break;
+    case 15: steps = m_commands.undoCount(); down(true); break;
+    case 16: down(false); break;
+    case 20: {
+        path = m_scene.get<scene::MeshRenderer>(cube)->materialAsset;
+        if (!check(path.ends_with(".material") && m_assets.find(path), "material: New Material File makes one and the object names it ('" + path + "')")) return endCheck();
+        check(m_commands.undoCount() == steps + 1, std::format("material: in one undo step ({})", m_commands.undoCount() - steps));
+        check(shown().roughness == 0.7f && shown().metallic == 0.3f && shown().baseColor.z == 0.9f,
+              std::format("material: it starts with the object's settings, and the renderer has it (roughness {})", shown().roughness));
+        click("edit-material");
+        break;
+    }
+    case 21: down(true); break;
+    case 22: down(false); break;
+    case 26:
+        check(m_ctx.selectedAsset == path, "material: Edit Material shows the file in the Inspector");
+        ui::collectDragFieldRects(&fields);
+        break;
+    case 28: {
+        // The number fields in order: the color has none, so metallic is the first and roughness the second.
+        if (!check(fields.size() >= 2, std::format("material: its numbers are there ({})", fields.size()))) return endCheck();
+        const auto& [a, b] = fields[1];
+        field = {(a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f};
+        ui::collectDragFieldRects(nullptr);
+        before = shown().roughness;
+        written = file();
+        steps = m_commands.undoCount();
+        io.AddMousePosEvent(field.x, field.y);
+        break;
+    }
+    case 29: down(true); break;
+    case 30: case 31: case 32: case 33: case 34: case 35: io.AddMousePosEvent(field.x - static_cast<float>(frame - 29) * 8.0f, field.y); break;
+    case 38:
+        check(shown().roughness < before - 0.05f, std::format("material: the scene follows a drag ({:.2f} -> {:.2f})", before, shown().roughness));
+        check(file() == written && m_commands.undoCount() == steps, "material: and nothing is written until it ends");
+        down(false);
+        break;
+    case 42:
+        check(file() != written, "material: letting go writes the file");
+        check(m_commands.undoCount() == steps + 1 && m_commands.undoName(m_commands.undoCount() - 1) == "Roughness of New Material",
+              std::format("material: as one undo step, '{}' ({})", m_commands.undoName(m_commands.undoCount() - 1), m_commands.undoCount() - steps));
+        check(shown().roughness < before - 0.05f, "material: the scene keeps it");
+        m_commands.undo();
+        break;
+    case 46:
+        pollAssets(1.0f);
+        check(file() == written && shown().roughness == before, std::format("material: undo brings the file and the scene back ({:.2f})", shown().roughness));
+        m_commands.redo();
+        break;
+    case 50: {
+        pollAssets(1.0f);
+        check(shown().roughness < before - 0.05f, "material: and redo does it again");
+        // Changed by another program, with a texture.
+        render::MaterialAsset other{.baseColorTexture = "Textures/tileset.png", .tiling = {2, 1}, .doubleSided = true};
+        std::ofstream(m_assets.absolutePath(path), std::ios::binary) << render::writeMaterial(other, &m_assets);
+        break;
+    }
+    case 54:
+        pollAssets(1.0f);
+        break;
+    case 58:
+        check(shown().tiling.x == 2.0f && shown().baseColorTexture == "Textures/tileset.png", "material: a change from outside shows at once");
+        check(std::ranges::any_of(m_world.draws, [](const render::DrawItem& d) { return d.gpuMaterial && d.gpuMaterial->baseColor; }),
+              "material: with its texture");
+        m_ctx.dimension = 0; // for the screenshot: the 3D view, close to it
+        m_camera.position = {1.6f, 1.2f, 2.2f};
+        m_camera.lookAt({0.0f, 0.0f, 0.0f});
+        break;
+    case 70: ui::collectDebugRects(nullptr); endCheck(); break;
+    default: break;
+    }
+    rects.clear(); // only this frame's
+    if (frame != 27) fields.clear();
 }
 
 // --debug-import (D-205; a Sandbox copy; with --screenshot to see the Inspector): a texture picked in Assets shows its

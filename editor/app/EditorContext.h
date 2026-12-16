@@ -274,6 +274,8 @@ struct EditorContext {
         // Sprite animation (M3-G step 18, D-190): a clip / an animator; the new asset's path, or "" on failure.
         std::function<std::string(const std::string& folder)> newClip;
         std::function<std::string(const std::string& folder)> newAnimator;
+        // A material with these settings (D-239); the new asset's path, or "" on failure.
+        std::function<std::string(const std::string& folder, const render::MaterialAsset& material)> newMaterial;
         // Writes a text asset as one undo step called `name` (the Animator panel's edits). An error, or "".
         std::function<std::string(const std::string& path, const std::string& text, const std::string& name)> writeText;
         std::function<void(const std::string& path)> reimport;      // "" = everything

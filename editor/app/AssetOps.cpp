@@ -193,6 +193,9 @@ void EditorApp::installAssetOps() {
         a.start = "Idle";
         return newText(folder, "New Animator", ".animator", scene::writeAnimator(a), "Animator");
     };
+    ops.newMaterial = [this, newText](const std::string& folder, const render::MaterialAsset& material) {
+        return newText(folder, "New Material", ".material", render::writeMaterial(material, &m_assets), "Material");
+    };
     ops.writeText = [this](const std::string& path, const std::string& text, const std::string& name) -> std::string {
         if (!m_assets.isOpen()) return "no project";
         const fs::path p = m_assets.absolutePath(path);

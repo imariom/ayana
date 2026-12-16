@@ -11,6 +11,7 @@
 
 #include <ayana/assets/AssetDatabase.h>
 #include <ayana/core/Log.h>
+#include <ayana/render/MaterialCache.h>
 #include <ayana/render/ModelCache.h>
 #include <ayana/render/TextureCache.h>
 
@@ -18,6 +19,7 @@
 #include <array>
 #include <cmath>
 #include <format>
+#include <utility>
 
 namespace ayana::editor {
 
@@ -28,7 +30,7 @@ bool InspectorPanel::showsAsset(EditorContext& ctx) {
     if (ctx.selectedAsset != m_lastAsset) {
         m_lastAsset = ctx.selectedAsset;
         const assets::AssetInfo* a = ctx.assets ? ctx.assets->find(m_lastAsset) : nullptr;
-        m_showAsset = a && (a->type == assets::AssetType::Texture || a->type == assets::AssetType::Model);
+        m_showAsset = a && (a->type == assets::AssetType::Texture || a->type == assets::AssetType::Model || a->type == assets::AssetType::Material);
         m_scaleEdit = 0.0f;
         m_editingFrames = false;
         m_frame = 0;
@@ -130,6 +132,39 @@ bool InspectorPanel::drawFrames(const render::CachedTexture& texture,
     return done;
 }
 
+void InspectorPanel::finishMaterial(EditorContext& ctx) {
+    if (m_materialPath.empty() || ImGui::IsAnyItemActive()) return;
+    const std::string path = std::exchange(m_materialPath, std::string());
+    if (!ctx.materials || !ctx.assets || !ctx.assets->find(path)) return; // deleted, or the project was closed
+    const std::string name = path.substr(path.find_last_of('/') + 1);
+    const std::string error = ctx.assetOps.writeText(path, render::writeMaterial(m_materialEdit, ctx.assets),
+                                                     std::format("{} of {}", m_materialChange, name.substr(0, name.find_last_of('.'))));
+    if (!error.empty()) log::error("{}", error);
+    ctx.materials->preview(path, nullptr); // back to the file, which says the same
+}
+
+void InspectorPanel::drawMaterial(EditorContext& ctx, const std::string& path) {
+    const render::GpuMaterial* material = ctx.materials ? ctx.materials->get(path) : nullptr;
+    const reflect::TypeInfo* type = reflect::registry().get<render::MaterialAsset>();
+    if (!material || !type) return;
+    render::MaterialAsset edited = material->asset;
+    // Settings that do nothing as things are aren't shown.
+    const FieldFilter filter = [](const reflect::FieldInfo& f, const void* object) {
+        const auto& m = *static_cast<const render::MaterialAsset*>(object);
+        if (f.name == "opacity") return m.blend != render::MaterialBlend::Opaque;
+        if (f.name == "cutoff") return m.blend == render::MaterialBlend::Cutout;
+        if (f.name == "normalStrength") return !m.normalTexture.empty();
+        if (f.name == "tiling")
+            return !m.baseColorTexture.empty() || !m.metallicRoughnessTexture.empty() || !m.normalTexture.empty() || !m.emissiveTexture.empty();
+        return true;
+    };
+    if (drawFields(ctx, *type, &edited, filter, [this](const reflect::FieldInfo& f) { m_materialChange = f.displayName; })) {
+        m_materialPath = path;
+        m_materialEdit = edited;
+        ctx.materials->preview(path, &edited);
+    }
+}
+
 void InspectorPanel::drawAsset(EditorContext& ctx) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
@@ -173,6 +208,8 @@ void InspectorPanel::drawAsset(EditorContext& ctx) {
             m_openSlicer = ctx.openSlicer;
             if (drawFrames(*tex, t.frames, what)) apply(t, what);
         }
+    } else if (asset.type == assets::AssetType::Material) {
+        drawMaterial(ctx, asset.path);
     } else {
         assets::ModelImport model = assets::ModelImport::from(asset.settings);
         if (m_scaleEdit <= 0.0f) m_scaleEdit = model.scale;
