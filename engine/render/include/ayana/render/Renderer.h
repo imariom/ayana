@@ -14,6 +14,8 @@ namespace ayana::render {
 struct RenderStats {
     u32 drawCalls = 0;
     u32 triangles = 0;
+    u32 meshes = 0;         // 3D meshes drawn; those that look alike share a draw call
+    u32 meshesOutside = 0;  // and those left out, as the view doesn't reach them
     u32 chunksUploaded = 0; // sprite chunks written to the GPU: new or changed ones only
 };
 

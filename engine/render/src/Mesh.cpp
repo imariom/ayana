@@ -106,6 +106,11 @@ GpuMesh uploadStreams(rhi::Device& device, std::span<const Vertex> vertices, std
     g.indexBuffer = upload(device, indices, rhi::BufferUsage::Index, name);
     g.indexCount = static_cast<u32>(indices.size());
     g.indexType = sizeof(Index) == 2 ? rhi::IndexType::U16 : rhi::IndexType::U32;
+    if (!vertices.empty()) g.boundsMin = g.boundsMax = vertices.front().position;
+    for (const Vertex& v : vertices) {
+        g.boundsMin = math::min(g.boundsMin, v.position);
+        g.boundsMax = math::max(g.boundsMax, v.position);
+    }
     return g;
 }
 

@@ -52,6 +52,7 @@ struct GpuMesh {
     rhi::BufferHandle indexBuffer;
     u32 indexCount = 0;
     rhi::IndexType indexType = rhi::IndexType::U16;
+    math::vec3 boundsMin{}, boundsMax{}; // of its vertices, as they are: skinning can move them out
     VertexStreams streams() const {
         return (tangentBuffer ? VertexStreams::Tangents : VertexStreams::None) | (skinBuffer ? VertexStreams::Skin : VertexStreams::None);
     }

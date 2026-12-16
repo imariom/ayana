@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <functional>
 #include <optional>
+#include <tuple>
 
 namespace ayana::render {
 
@@ -126,7 +127,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     fu.groundColor = vec4(world.groundAmbient, 1.0f);
     fu.params = vec4(world.time, width, height, 1.0f);
     const u32 frame = m_ctx.uniforms(fu);
-    sortMeshes(world, camera);
+    sortMeshes(world, camera, Frustum(fu.viewProj));
 
     const bool blooms = world.bloomStrength3D > 0.0f;
     const bool gridAfter = blooms && world.drawGrid;
@@ -221,12 +222,15 @@ rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key) {
     return it->second = m_ctx.pipeline(desc);
 }
 
-rhi::DescriptorSetHandle Scene3D::texturesOf(const GpuMaterial& m) {
+u32 Scene3D::texturesOf(const GpuMaterial& m) {
+    const auto [known, isNew] = m_materialSets.try_emplace(&m);
+    if (!isNew) return known->second;
     const auto or_ = [](rhi::TextureHandle t, rhi::TextureHandle other) { return t ? t : other; };
     const TextureSetKey key{or_(m.baseColor, m_ctx.white), or_(m.metallicRoughness, m_ctx.white), or_(m.normal, m_flat),
                             or_(m.emissive, m_ctx.white), or_(m.occlusion, m_ctx.white)};
-    for (const auto& [k, set] : m_textureSets)
-        if (k == key) return set;
+    const auto [at, isNewSet] = m_textureSetAt.try_emplace(key, static_cast<u32>(m_textureSets.size()));
+    known->second = at->second;
+    if (!isNewSet) return at->second;
     const rhi::DescriptorSetHandle set = m_ctx.device.createDescriptorSet(m_mapsLayout);
     const rhi::DescriptorWrite writes[] = {{.binding = 0, .texture = key[0]},
                                            {.binding = 1, .texture = key[1]},
@@ -236,55 +240,70 @@ rhi::DescriptorSetHandle Scene3D::texturesOf(const GpuMaterial& m) {
                                            {.binding = 5, .sampler = m_mapSampler}};
     m_ctx.device.updateDescriptorSet(set, writes);
     m_textureSets.emplace_back(key, set);
-    return set;
+    return at->second;
 }
 
 void Scene3D::releaseStaleTextureSets() {
+    const usize before = m_textureSets.size();
     std::erase_if(m_textureSets, [&](const auto& entry) { // a reloaded texture's
         if (std::ranges::all_of(entry.first, [&](rhi::TextureHandle t) { return m_ctx.device.textureDesc(t) != nullptr; })) return false;
         m_ctx.device.destroy(entry.second);
         return true;
     });
+    if (m_textureSets.size() == before) return;
+    m_textureSetAt.clear();
+    for (usize i = 0; i < m_textureSets.size(); ++i) m_textureSetAt.emplace(m_textureSets[i].first, static_cast<u32>(i));
 }
 
-void Scene3D::sortMeshes(const RenderWorld& world, const Camera& camera) {
+void Scene3D::sortMeshes(const RenderWorld& world, const Camera& camera, const Frustum& view) {
+    AYANA_PROFILE_SCOPE_IN(Render, "Sort the meshes");
     m_solid.clear();
     m_blended.clear();
+    m_materialSets.clear();
+    releaseStaleTextureSets();
     for (const DrawItem& item : world.draws) {
         const GpuMesh* gm = item.gpuMesh ? item.gpuMesh : mesh(item.mesh);
         if (!gm) continue;
+        if (!view.sees(item.model, gm->boundsMin, gm->boundsMax)) {
+            ++m_ctx.stats.meshesOutside;
+            continue;
+        }
         Drawn d{&item, gm, keyOf(item, *gm)};
+        if (d.key.textured) d.textures = texturesOf(*item.gpuMaterial);
         const vec3 away = item.model.cols[3].xyz() - camera.position;
         d.distance = camera.orthoHeight > 0.0f ? dot(away, camera.forward()) : length(away);
         (d.key.blended() ? m_blended : m_solid).push_back(d);
     }
-    // Solid ones by pipeline, which saves changing it; blended ones from the furthest to the nearest, so they mix right.
-    std::ranges::stable_sort(m_solid, {}, [](const Drawn& d) { return d.key.value(); });
+    // Solid ones with their likes, which are then drawn together; blended ones from the furthest to the nearest, so they mix right.
+    std::ranges::stable_sort(m_solid, {}, [](const Drawn& d) { return std::tuple(d.key.value(), d.textures, d.mesh->vertexBuffer.index); });
     std::ranges::stable_sort(m_blended, std::greater{}, &Drawn::distance);
-    releaseStaleTextureSets();
 }
 
 void Scene3D::drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u32 firstObject, u32 frame) {
     const u32 offsets[1] = {frame};
-    std::optional<u32> bound;
-    const GpuMaterial* textures = nullptr;
-    for (usize i = 0; i < meshes.size(); ++i) {
+    std::optional<u32> bound, textures;
+    for (usize i = 0; i < meshes.size();) {
         const Drawn& d = meshes[i];
+        usize end = i + 1;
+        while (end < meshes.size() && meshes[end].alike(d)) ++end;
+        const auto count = static_cast<u32>(end - i);
         if (bound != d.key.value()) {
             bound = d.key.value();
-            textures = nullptr;
+            textures.reset();
             cmd.setPipeline(pipelineFor(d.key));
             cmd.bindDescriptorSet(0, m_objects.set, offsets);
         }
-        if (d.key.textured && textures != d.item->gpuMaterial) {
-            textures = d.item->gpuMaterial;
-            cmd.bindDescriptorSet(1, texturesOf(*textures));
+        if (d.key.textured && textures != d.textures) {
+            textures = d.textures;
+            cmd.bindDescriptorSet(1, m_textureSets[d.textures].second);
         }
         bindVertices(cmd, *d.mesh, d.key.streams());
         cmd.setIndexBuffer(d.mesh->indexBuffer, d.mesh->indexType);
-        cmd.drawIndexed(d.mesh->indexCount, 1, 0, 0, firstObject + static_cast<u32>(i));
+        cmd.drawIndexed(d.mesh->indexCount, count, 0, 0, firstObject + static_cast<u32>(i)); // each finds its own data by its number
         ++m_ctx.stats.drawCalls;
-        m_ctx.stats.triangles += d.mesh->indexCount / 3;
+        m_ctx.stats.meshes += count;
+        m_ctx.stats.triangles += d.mesh->indexCount / 3 * count;
+        i = end;
     }
 }
 

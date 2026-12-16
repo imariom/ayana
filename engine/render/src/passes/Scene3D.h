@@ -1,10 +1,13 @@
 #pragma once
 
 #include "Post.h"
+#include "ayana/render/Frustum.h"
 #include "ayana/render/MaterialCache.h"
 #include "Sprites.h"
 
+#include <algorithm>
 #include <array>
+#include <map>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -34,16 +37,25 @@ private:
         const DrawItem* item;
         const GpuMesh* mesh;
         PipelineKey key;
+        u32 textures = 0;      // which of m_textureSets, for a textured one
         float distance = 0.0f; // from the camera, for blended ones
+        // Drawn in one call with `o`: only what's in the object's own data may differ.
+        bool alike(const Drawn& o) const { return mesh == o.mesh && textures == o.textures && key.value() == o.key.value(); }
     };
     using TextureSetKey = std::array<rhi::TextureHandle, 5>;
+    struct TextureSetLess {
+        bool operator()(const TextureSetKey& a, const TextureSetKey& b) const {
+            return std::ranges::lexicographical_compare(a, b, {}, &id, &id);
+        }
+        static u64 id(rhi::TextureHandle t) { return u64{t.index} << 32 | t.generation; }
+    };
 
     const GpuMesh* mesh(MeshId id) const;
     static PipelineKey keyOf(const DrawItem& item, const GpuMesh& mesh);
     rhi::PipelineHandle pipelineFor(PipelineKey key);
-    rhi::DescriptorSetHandle texturesOf(const GpuMaterial& material);
+    u32 texturesOf(const GpuMaterial& material); // its place in m_textureSets
     void releaseStaleTextureSets();
-    void sortMeshes(const RenderWorld& world, const Camera& camera);
+    void sortMeshes(const RenderWorld& world, const Camera& camera, const Frustum& view);
     void fullscreen(rhi::CommandList& cmd, rhi::PipelineHandle pipeline, u32 frame);
     void drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u32 firstObject, u32 frame);
 
@@ -55,6 +67,8 @@ private:
     rhi::SamplerHandle m_mapSampler;
     rhi::TextureHandle m_flat; // a normal map without bumps
     std::vector<std::pair<TextureSetKey, rhi::DescriptorSetHandle>> m_textureSets;
+    std::map<TextureSetKey, u32, TextureSetLess> m_textureSetAt; // where each is
+    std::unordered_map<const GpuMaterial*, u32> m_materialSets;  // this view's
     std::vector<Drawn> m_solid, m_blended; // this view's, in drawing order
     rhi::DescriptorSetHandle m_frameSet; // FrameUniforms, for the sky and the grid
     StorageRing m_objects;

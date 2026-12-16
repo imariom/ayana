@@ -304,7 +304,10 @@ TEST_CASE("render 3D: ten thousand meshes, each with its own place and material"
     for (i32 n = 0; n < 10000; ++n) many.draws.push_back(n % 100 == 0 ? front.draws[static_cast<usize>(n / 100)] : box((n * 37) % 100, -1.0f - static_cast<float>(n % 90)));
     // Two views in a frame, as in the editor: the buffer grows for the second, and the first still draws from the old one.
     const std::vector<Pixels> views = drawAll(gpu, {&front, &many}, camera);
-    CHECK(gpu.renderer.stats().drawCalls >= 10000);
+    // All boxes: one draw for them, and one for the picture.
+    CHECK(gpu.renderer.stats().meshes + gpu.renderer.stats().meshesOutside == 10000);
+    CHECK(gpu.renderer.stats().meshes > 9000);
+    CHECK(gpu.renderer.stats().drawCalls <= 4);
     const Compared small = compare(views[0], front, camera);
     CHECK(small.cubes > 5000);
     CHECK(small.worstCube <= 2);
@@ -358,4 +361,39 @@ TEST_CASE("render 3D: bloom makes what's brighter than white glow, and nothing e
     CHECK(at(glow, sx + 10, sy)[0] > 20);
     CHECK(at(glow, sx + 10, sy)[0] > at(glow, sx + 30, sy)[0]);
     gpu.device->destroy(texture);
+}
+
+TEST_CASE("render 3D: what's outside the view isn't drawn, and nothing that shows is left out") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    render::RenderWorld all = emptyWorld();
+    using render::MeshId;
+    // Turned and stretched boxes and eggs in a ball around the camera, some across the edges of what it sees.
+    u32 seed = 7;
+    const auto next = [&] { return static_cast<float>((seed = seed * 1664525 + 1013904223) >> 16) / 65535.0f * 2.0f - 1.0f; };
+    for (int i = 0; i < 600; ++i) {
+        const vec3 at{next() * 14.0f, next() * 14.0f, next() * 14.0f};
+        if (math::length(at) < 2.5f) continue;
+        all.draws.push_back(item(i % 3 ? MeshId::Cube : MeshId::Sphere, at, {next() * 3.0f, next() * 3.0f, next() * 3.0f},
+                                 {0.3f + std::abs(next()) * 3.0f, 0.3f, 0.3f + std::abs(next()) * 1.5f},
+                                 {{0.5f + next() * 0.4f, 0.5f + next() * 0.4f, 0.5f + next() * 0.4f}, 0.0f, 0.8f}));
+    }
+    render::Camera camera = cameraAt({0, 0, 0}, {0.3f, 0.1f, -1});
+    camera.rotation = camera.rotation * math::quat::fromAxisAngle({0, 0, 1}, 0.4f);
+    render::Camera flat = camera;
+    flat.orthoHeight = 7.0f;
+    for (const render::Camera& c : {camera, flat}) {
+        const Compared seen = compare(draw(gpu, all, c), all, c); // each pixel against the ray that's worked out for it
+        const render::RenderStats stats = gpu.renderer.stats();
+        INFO("drawn ", stats.meshes, ", outside ", stats.meshesOutside, ", draws ", stats.drawCalls);
+        CHECK(stats.meshes + stats.meshesOutside == all.draws.size());
+        CHECK(stats.meshesOutside > all.draws.size() / 2);
+        CHECK(stats.drawCalls <= 4); // boxes, eggs, and the picture
+        CHECK(seen.worstCube <= 3);
+        CHECK(seen.worstEmpty <= 1); // a box left out by mistake would be empty here
+        usize showing = 0;
+        for (const usize pixels : seen.perItem) showing += pixels > 0;
+        CHECK(showing > 20);
+        CHECK(showing <= stats.meshes);
+    }
 }
