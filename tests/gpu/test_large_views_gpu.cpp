@@ -116,16 +116,55 @@ TEST_CASE("large views: a 300 x 200 three-layer map draws only what's in view, a
     render::RenderWorld all, culled;
     s.buildRenderWorld(all, &textures);
     s.buildRenderWorld(culled, &textures, nullptr, &view);
-    CHECK(all.sprites.size() == 180000);
-    // The view's 21 x 13 cells (it starts mid-tile) plus a tile of margin around, in three layers.
-    CHECK(culled.sprites.size() <= 3u * 23u * 15u);
-    CHECK(culled.sprites.size() >= 3u * 20u * 12u);
+    // Blocks of 32 x 32 tiles (D-217): 10 x 7 cover the map and at most 2 x 2 the view, in three layers.
+    CHECK(all.sprites.size() == 3u * 10u * 7u);
+    CHECK(culled.sprites.size() >= 3u);
+    CHECK(culled.sprites.size() <= 3u * 4u);
     all.drawGrid = culled.drawGrid = false;
     // Every sprite is drawn: the buffer grows past 32,768 instead of dropping the rest, so both look the same.
     const auto everything = draw(gpu, all, cam, kW, kH);
     const auto onlyVisible = draw(gpu, culled, cam, kW, kH);
     CHECK(everything == onlyVisible);
     CHECK(gpu.renderer.stats().drawCalls > 0);
+
+    // The same as a sprite for each tile.
+    render::RenderWorld tiles;
+    tiles.drawGrid = false;
+    const scene::Tilemap& drawn = *s.get<scene::Tilemap>(map);
+    for (const scene::TileLayer& layer : drawn.layers)
+        for (i32 y = 90; y < 111; ++y)
+            for (i32 x = 138; x < 163; ++x) {
+                const float u = static_cast<float>(layer.get(x, y) % drawn.columns) / static_cast<float>(drawn.columns);
+                const float v = static_cast<float>(layer.get(x, y) / drawn.columns) / static_cast<float>(drawn.rows);
+                tiles.sprites.push_back({.texture = tex->texture,
+                                         .center = {static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f},
+                                         .uvRect = tex->inTexture({u, v, u + 1.0f / static_cast<float>(drawn.columns),
+                                                                   v + 1.0f / static_cast<float>(drawn.rows)}),
+                                         .order = layer.order,
+                                         .filter = tex->filter});
+            }
+    const auto oneByOne = draw(gpu, tiles, cam, kW, kH);
+    usize different = 0;
+    for (usize i = 0; i < oneByOne.size(); i += 4) different += std::memcmp(&oneByOne[i], &onlyVisible[i], 4) != 0;
+    CHECK(different <= kW * kH / 100); // rounding, where a pixel's middle is on an edge
+
+    // Nothing is written again while nothing changes, and one tile writes its own block only.
+    const auto again = [&] {
+        render::RenderWorld w;
+        s.buildRenderWorld(w, &textures, nullptr, &view);
+        w.drawGrid = false;
+        return draw(gpu, w, cam, kW, kH);
+    };
+    CHECK(again() == onlyVisible);
+    CHECK(gpu.renderer.stats().chunksUploaded == 0);
+    s.get<scene::Tilemap>(map)->layers[2].set(150, 100, scene::TileLayer::kEmpty);
+    s.get<scene::Tilemap>(map)->layers[0].set(150, 100, scene::TileLayer::kEmpty);
+    s.get<scene::Tilemap>(map)->layers[1].set(150, 100, scene::TileLayer::kEmpty);
+    CHECK(again() != onlyVisible);
+    CHECK(gpu.renderer.stats().chunksUploaded == 3);
+    s.transform(map).position.x = 0.5f; // moving the map changes none of its blocks
+    again();
+    CHECK(gpu.renderer.stats().chunksUploaded == 0);
 
     // Past the old limit, the last sprites in draw order still appear.
     render::RenderWorld many;
@@ -391,10 +430,11 @@ TEST_CASE("large views: sprites outside the view are skipped, and a texture's fr
         std::vector<u32> sorted;
         render::buildSpriteBatches(w.sprites, sorted);
         std::string out;
-        for (const u32 i : sorted) { // a tile is white: named by its row
+        for (const u32 i : sorted) { // tiles are named by their row
             const render::SpriteDraw& d = w.sprites[i];
-            out += d.color.x == 1.0f ? "t" + std::to_string(static_cast<int>(std::floor(d.center.y))) : "s";
-            if (d.color.x != 1.0f)
+            const bool tile = d.chunk >= 0;
+            out += tile ? "t" + std::to_string(static_cast<int>(w.chunks[static_cast<usize>(d.chunk)]->quads[d.first].center.y)) : "s";
+            if (!tile)
                 for (int n = 1; n <= 4; ++n) {
                     const float c = static_cast<float>(n) / 100.0f, linear = c <= 0.04045f ? c / 12.92f : 0.0f;
                     if (std::abs(d.color.x - linear) < 1e-6f) out += std::to_string(n);

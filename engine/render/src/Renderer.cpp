@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <limits>
 #include <cstring>
+#include <optional>
 
 namespace ayana::render {
 
@@ -366,6 +367,13 @@ void Renderer::shutdown() {
     d.destroy(m_spriteSet);
     d.destroy(m_spriteLayout);
     d.destroy(m_instanceRing);
+    if (m_chunkSet) d.destroy(m_chunkSet);
+    if (m_chunkBuffer) d.destroy(m_chunkBuffer);
+    m_chunkSet = {};
+    m_chunkBuffer = {};
+    m_chunkSlots.clear();
+    m_freeChunkSlots.clear();
+    m_chunkSlotCount = 0;
     d.destroy(m_nearestClamp);
     for (auto s : m_shaders) d.destroy(s);
     m_shaders.clear();
@@ -501,7 +509,7 @@ void Renderer::render(rhi::CommandList& cmd, const RenderWorld& world, const Cam
             m_stats.triangles += gm->indexCount / 3;
         }
 
-        if (!world.sprites.empty()) drawSprites(cmd, world.sprites, fu.viewProj, m_spritePipelines3D, m_whiteSet);
+        if (!world.sprites.empty()) drawSprites(cmd, world.sprites, world.chunks, fu.viewProj, m_spritePipelines3D, m_whiteSet);
 
         if (world.drawGrid) {
             offsets[1] = frameAlloc.offset;
@@ -558,7 +566,8 @@ void Renderer::releaseStaleSpriteSets() {
     }
 }
 
-void Renderer::drawSprites(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites, const mat4& viewProj,
+void Renderer::drawSprites(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
+                           std::span<const std::shared_ptr<const SpriteChunk>> chunks, const mat4& viewProj,
                            const SpritePipelines& pipelines, rhi::DescriptorSetHandle light, u32 targetWidth,
                            u32 targetHeight) {
     const float invW = 1.0f / static_cast<float>(targetWidth ? targetWidth : m_width);
@@ -591,6 +600,23 @@ void Renderer::drawSprites(rhi::CommandList& cmd, std::span<const SpriteDraw> sp
     std::memcpy(alloc.cpu, &fu, sizeof(fu));
     const u32 offsets[1] = {alloc.offset};
     rhi::PipelineHandle bound;
+    // Chunks are in their tilemap's space, so each tilemap has its own block.
+    struct Placed {
+        vec2 center, size;
+        float depth;
+        u32 offset;
+    };
+    std::vector<Placed> places;
+    const auto placeOf = [&](const SpriteDraw& s) {
+        for (const Placed& p : places)
+            if (p.center == s.center && p.size == s.size && p.depth == s.depth) return p.offset;
+        const SpriteFrameUniforms at{viewProj * math::translation({s.center.x, s.center.y, s.depth}) * math::scaling({s.size.x, s.size.y, 1.0f}),
+                                     fu.params};
+        const UniformAlloc block = allocUniform(sizeof(at));
+        std::memcpy(block.cpu, &at, sizeof(at));
+        places.push_back({s.center, s.size, s.depth, block.offset});
+        return block.offset;
+    };
     for (const SpriteBatch& b : batches) {
         if (b.first >= count) break;
         const rhi::PipelineHandle pipeline = pipelines[static_cast<usize>(b.blend)];
@@ -598,14 +624,79 @@ void Renderer::drawSprites(rhi::CommandList& cmd, std::span<const SpriteDraw> sp
             cmd.setPipeline(pipeline);
             bound = pipeline;
         }
-        const u32 n = std::min(b.count, count - b.first);
-        cmd.bindDescriptorSet(0, m_spriteSet, offsets);
+        u32 n = std::min(b.count, count - b.first), first = regionFirst + b.first;
+        if (b.chunk) {
+            const SpriteDraw& s = sprites[m_spriteOrder[b.first]];
+            const std::optional<u32> at = chunkOnGpu(*chunks[static_cast<usize>(s.chunk)]);
+            if (!at) continue;
+            const u32 place[1] = {placeOf(s)};
+            n = s.count;
+            first = *at + s.first;
+            cmd.bindDescriptorSet(0, m_chunkSet, place);
+        } else {
+            cmd.bindDescriptorSet(0, m_spriteSet, offsets);
+        }
         cmd.bindDescriptorSet(1, spriteSet(b.texture, b.filter));
         cmd.bindDescriptorSet(2, light);
-        cmd.draw(6 * n, 1, 6 * (regionFirst + b.first), 0);
+        cmd.draw(6 * n, 1, 6 * first, 0);
         ++m_stats.drawCalls;
         m_stats.triangles += 2 * n;
     }
+}
+
+void Renderer::createChunkBuffer(u32 slots) {
+    rhi::Device& d = *m_device;
+    // As with the ring: draws already recorded keep the old one until the GPU is done with it.
+    if (m_chunkBuffer) d.destroy(m_chunkBuffer);
+    if (m_chunkSet) d.destroy(m_chunkSet);
+    m_chunkSlotCount = slots;
+    const u64 bytes = u64{slots} * SpriteChunk::kMaxSprites * kSpriteInstanceBytes;
+    m_chunkBuffer = d.createBuffer(
+        {.size = bytes, .usage = rhi::BufferUsage::Storage, .memory = rhi::MemoryType::Upload, .debugName = "SpriteChunks"});
+    m_chunkSet = d.createDescriptorSet(m_spriteLayout);
+    const rhi::DescriptorWrite writes[] = {
+        {.binding = 0, .buffer = m_uniformRing, .offset = 0, .range = sizeof(SpriteFrameUniforms)},
+        {.binding = 1, .buffer = m_chunkBuffer, .offset = 0, .range = bytes},
+    };
+    d.updateDescriptorSet(m_chunkSet, writes);
+    m_chunkCpu = static_cast<u8*>(d.mappedPointer(m_chunkBuffer));
+    m_chunkSlots.clear();
+    m_freeChunkSlots.clear();
+    for (u32 slot = slots; slot-- > 0;) m_freeChunkSlots.push_back(slot);
+}
+
+std::optional<u32> Renderer::chunkOnGpu(const SpriteChunk& chunk) {
+    constexpr u32 kPerSlot = static_cast<u32>(SpriteChunk::kMaxSprites);
+    const u64 frame = m_device->frameNumber();
+    if (const auto it = m_chunkSlots.find(chunk.id); it != m_chunkSlots.end()) {
+        it->second.lastFrame = frame;
+        return it->second.slot * kPerSlot;
+    }
+    if (m_freeChunkSlots.empty() && m_chunkSlotCount > 0)
+        std::erase_if(m_chunkSlots, [&](const auto& entry) {
+            if (entry.second.lastFrame + rhi::kMaxFramesInFlight > frame) return false; // the GPU may be reading it
+            m_freeChunkSlots.push_back(entry.second.slot);
+            return true;
+        });
+    if (m_freeChunkSlots.empty()) {
+        if (m_chunkSlotCount >= kMaxChunkSlots) {
+            if (!m_warnedChunks) log::warn("Too many tiles in view: some blocks of tiles aren't drawn");
+            m_warnedChunks = true;
+            return std::nullopt;
+        }
+        createChunkBuffer(m_chunkSlotCount ? m_chunkSlotCount * 2 : kInitialChunkSlots);
+    }
+    const u32 slot = m_freeChunkSlots.back();
+    m_freeChunkSlots.pop_back();
+    m_chunkSlots[chunk.id] = {slot, frame};
+    auto* out = reinterpret_cast<SpriteInstance*>(m_chunkCpu + u64{slot} * kPerSlot * kSpriteInstanceBytes);
+    for (usize i = 0; i < std::min(chunk.quads.size(), SpriteChunk::kMaxSprites); ++i) {
+        const SpriteChunk::Quad& q = chunk.quads[i];
+        out[i] = {{q.center.x, q.center.y}, {q.size.x, q.size.y}, {q.uvRect.x, q.uvRect.y, q.uvRect.z, q.uvRect.w}, {1.0f, 1.0f, 1.0f, 1.0f},
+                  {0.0f, 0.0f}, 0.0f, 0.0f};
+    }
+    ++m_stats.chunksUploaded;
+    return slot * kPerSlot;
 }
 
 void Renderer::createInstanceRing(u32 spritesPerFrame) {
@@ -725,12 +816,12 @@ void Renderer::renderReflection(rhi::CommandList& cmd, const RenderWorld& world,
     const rhi::DescriptorSetHandle light = lit ? t.light.set : m_whiteSet;
     const bool all = std::ranges::all_of(world.sprites, [&](const SpriteDraw& sd) { return sd.order >= water.reflectFromOrder; });
     if (all) {
-        drawSprites(cmd, world.sprites, viewProj, m_spritePipelines2D, light, t.width, t.height);
+        drawSprites(cmd, world.sprites, world.chunks, viewProj, m_spritePipelines2D, light, t.width, t.height);
     } else {
         std::vector<SpriteDraw> shown;
         for (const SpriteDraw& sd : world.sprites)
             if (sd.order >= water.reflectFromOrder) shown.push_back(sd);
-        if (!shown.empty()) drawSprites(cmd, shown, viewProj, m_spritePipelines2D, light, t.width, t.height);
+        if (!shown.empty()) drawSprites(cmd, shown, world.chunks, viewProj, m_spritePipelines2D, light, t.width, t.height);
     }
     cmd.endRenderPass();
     const rhi::TextureBarrier toRead[] = {{t.color, rhi::ResourceState::RenderTarget, rhi::ResourceState::ShaderRead}};
@@ -1000,7 +1091,7 @@ void Renderer::render2D(rhi::CommandList& cmd, const RenderWorld& world, const C
 
     const rhi::DescriptorSetHandle lightSet = lit ? m_mainLight.set : m_whiteSet;
     if (waters.empty()) {
-        drawSprites(cmd, world.sprites, viewProj, m_spritePipelines2D, lightSet);
+        drawSprites(cmd, world.sprites, world.chunks, viewProj, m_spritePipelines2D, lightSet);
     } else {
         // Sprites up to each water's order, then the water, then the rest.
         std::vector<SpriteDraw> group;
@@ -1009,7 +1100,7 @@ void Renderer::render2D(rhi::CommandList& cmd, const RenderWorld& world, const C
             group.clear();
             for (const SpriteDraw& sd : world.sprites)
                 if (sd.order > above && sd.order <= upTo) group.push_back(sd);
-            if (!group.empty()) drawSprites(cmd, group, viewProj, m_spritePipelines2D, lightSet);
+            if (!group.empty()) drawSprites(cmd, group, world.chunks, viewProj, m_spritePipelines2D, lightSet);
         };
         i64 drawnUpTo = std::numeric_limits<i64>::min();
         for (usize i = 0; i < waters.size(); ++i) {

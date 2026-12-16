@@ -524,48 +524,44 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                 const mat4 w = worldMatrix(id);
                 const vec3 origin = w.cols[3].xyz();
                 const vec2 scale{length(w.cols[0].xyz()), length(w.cols[1].xyz())};
-                const float cw = 1.0f / static_cast<float>(tm.columns);
-                const float ch = 1.0f / static_cast<float>(tm.rows);
                 // The cells inside the view, plus one of margin (the map's rotation isn't drawn, so neither is it here).
-                i32 x0 = std::numeric_limits<i32>::min(), x1 = std::numeric_limits<i32>::max();
-                i32 y0 = x0, y1 = x1;
+                CellRect in{std::numeric_limits<i32>::min(), std::numeric_limits<i32>::min(), std::numeric_limits<i32>::max(),
+                            std::numeric_limits<i32>::max()};
                 if (tileView && scale.x > 0.0f && scale.y > 0.0f) {
                     const auto cell = [](float v) {
                         return static_cast<i32>(std::clamp(std::floor(v), -1.0e9f, 1.0e9f));
                     };
-                    x0 = cell((tileView->x - origin.x) / scale.x) - 1;
-                    x1 = cell((tileView->z - origin.x) / scale.x) + 1;
-                    y0 = cell((tileView->y - origin.y) / scale.y) - 1;
-                    y1 = cell((tileView->w - origin.y) / scale.y) + 1;
+                    in = {cell((tileView->x - origin.x) / scale.x) - 1, cell((tileView->y - origin.y) / scale.y) - 1,
+                          cell((tileView->z - origin.x) / scale.x) + 1, cell((tileView->w - origin.y) / scale.y) + 1};
                 }
-                const i64 viewCells = tileView ? (i64{x1} - x0 + 1) * (i64{y1} - y0 + 1) : 0;
                 for (const TileLayer& layer : tm.layers) {
                     if (!layer.visible) continue;
                     const DrawOrder drawn = drawOrder(out.sortingLayers, layer.sortingLayer, layer.order, 1.0f);
-                    const bool byY = drawn.sortY != 0.0f; // each tile by its bottom edge
-                    const auto emit = [&](i32 x, i32 y, i32 tile) {
-                        if (tile >= tm.tileCount() || x < x0 || x > x1 || y < y0 || y > y1) return;
+                    const bool byY = drawn.sortY != 0.0f;
+                    layer.drawChunks(*tex, tm.columns, tm.rows, in, [&](const TileLayer::DrawnChunk& chunk) {
                         render::SpriteDraw d;
                         d.texture = tex->texture;
                         d.filter = tex->filter;
-                        d.center = {origin.x + (static_cast<float>(x) + 0.5f) * scale.x,
-                                    origin.y + (static_cast<float>(y) + 0.5f) * scale.y};
+                        d.center = {origin.x, origin.y};
                         d.depth = origin.z;
                         d.size = scale;
-                        const float u0 = static_cast<float>(tile % tm.columns) * cw;
-                        const float v0 = static_cast<float>(tile / tm.columns) * ch;
-                        d.uvRect = tex->inTexture({u0, v0, u0 + cw, v0 + ch});
                         d.order = drawn.order;
-                        if (byY) d.sortY = -(origin.y + static_cast<float>(y) * scale.y);
-                        out.sprites.push_back(d);
-                    };
-                    if (tileView && viewCells < static_cast<i64>(layer.size())) { // a small view of a big layer
-                        for (i32 y = y0; y <= y1; ++y)
-                            for (i32 x = x0; x <= x1; ++x)
-                                if (const i32 tile = layer.get(x, y); tile >= 0) emit(x, y, tile);
-                    } else {
-                        layer.forEach(emit);
-                    }
+                        d.chunk = static_cast<i32>(out.chunks.size());
+                        d.count = static_cast<u32>(chunk.sprites->quads.size());
+                        out.chunks.push_back(chunk.sprites);
+                        if (!byY) {
+                            out.sprites.push_back(d);
+                            return;
+                        }
+                        for (i32 row = 0; row < TileLayer::kChunk; ++row) { // each row by its bottom edge, among the sprites
+                            const i32 y = chunk.y + row;
+                            d.first = chunk.rows[static_cast<usize>(row)];
+                            d.count = chunk.rows[static_cast<usize>(row) + 1] - d.first;
+                            if (d.count == 0 || y < in.y0 || y > in.y1) continue;
+                            d.sortY = -(origin.y + static_cast<float>(y) * scale.y);
+                            out.sprites.push_back(d);
+                        }
+                    });
                 }
             }
         }

@@ -49,22 +49,22 @@ void EditorApp::debugPaint(u64 frame) {
     case 18: m_camera2D.zoom = 32.0f; m_camera2D.position = {0.0f, 1.0f}; break; // whole level in view
     case 20: m_ctx.selected = level; levelMap.activeLayer = 1; m_ctx.tileTool = kTileBrush; m_ctx.brushTile = 13; break;
     case 22: at(-3, 5); break;
-    case 23: down(); break;
+    case 23: at(-3, 5); down(); break; // aims again as it presses: the real mouse may have moved in between
     case 24: case 25: case 26: case 27: case 28: case 29: at(-3 + static_cast<i32>(frame - 23), 5); break;
     case 30: up(); break;
     case 32: m_ctx.tileTool = kTileRect; m_ctx.brushTile = 6; at(5, 3); break;
-    case 33: down(); break;
+    case 33: at(5, 3); down(); break;
     case 34: at(6, 4); break;
     case 35: at(7, 5); break;
     case 36: up(); break;
     case 38: m_ctx.tileTool = kTileErase; at(0, 2); break;
-    case 39: down(); break;
+    case 39: at(0, 2); down(); break;
     case 40: up(); break;
     case 42: m_ctx.tileTool = kTileFill; m_ctx.brushTile = 7; at(-9, -3); break;
-    case 43: down(); break;
+    case 43: at(-9, -3); down(); break;
     case 44: up(); break;
     case 46: m_ctx.tileTool = kTilePick; at(-5, 3); break;
-    case 47: down(); break;
+    case 47: at(-5, 3); down(); break;
     case 48: up(); break;
     case 50: {
         std::string row;
