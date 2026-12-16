@@ -144,7 +144,7 @@ const std::vector<std::string>& builtinLayoutNames() {
 Layout builtinLayout(const std::string& name) {
     Layout l;
     l.name = name;
-    auto viewport = [] { return leaf({"Scene", "Game", "UiDesigner"}, true); };
+    auto viewport = [] { return leaf({"Scene", "Game", "UiDesigner", "SpriteSlicer"}, true); };
     // The right column of the other presets: the Inspector, with the Assist panel behind it.
     const auto side = [] {
         auto n = leaf({"Inspector", "Assist"});
@@ -165,7 +165,7 @@ Layout builtinLayout(const std::string& name) {
         auto view = viewport();
         view->selected = "UiDesigner";
         auto files = leaf({"Assets", "FileSystem", "Console", "TilePalette", "Animator", "Profiler"});
-        l.closed = {"TilePalette", "Animator", "Profiler"}; // tiles and animation aren't UI: kept in place, closed
+        l.closed = {"TilePalette", "Animator", "Profiler", "SpriteSlicer"}; // tiles and animation aren't UI: kept in place, closed
         auto inspector = leaf({"Inspector", "History", "Assist"});
         auto center = split(ImGuiAxis_Y, S::Second, 216.0f, std::move(view), std::move(files));
         root = split(ImGuiAxis_X, S::First, 236.0f, std::move(left),
@@ -173,8 +173,9 @@ Layout builtinLayout(const std::string& name) {
         l.root = std::move(*root);
         return l;
     }
-    // The Animator (D-190) and the Profiler (D-208): next to the Console, opened from Window.
-    l.closed = {"UiElements", "AddElement", "Animator", "Profiler"};
+    // The Animator (D-190) and the Profiler (D-208): next to the Console, opened from Window. The Sprite
+    // Slicer (D-213) has the viewport's place, where a sheet has room.
+    l.closed = {"UiElements", "AddElement", "Animator", "Profiler", "SpriteSlicer"};
     if (name == "2D") {
         // Tile painting: the Tile Palette under the Hierarchy, Assets and Console below.
         auto left = split(ImGuiAxis_Y, S::Ratio, 0.48f, hierarchy(), leaf({"TilePalette"}));

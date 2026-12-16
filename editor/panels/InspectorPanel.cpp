@@ -411,6 +411,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
                             collider.offset = {};
                             ctx.commands->markEdit("Use Sprite's Shape");
                         }
+                        ui::debugRect("sprite-shape");
                     }
                 if (t->id == reflect::typeId<scene::UiImage>()) uiImageBorders(ctx, *static_cast<scene::UiImage*>(comp), targets);
                 if (ctx.playing) {
@@ -495,6 +496,7 @@ void InspectorPanel::addComponentMenu(EditorContext& ctx, scene::EntityId id) {
                 continue;
             const std::string label(t->displayName);
             if (ui::menuItem(label.c_str(), nullptr, false, !t->component->has(world, id))) added = t;
+            ui::debugRect("add." + label);
         }
     }
     if (added) {

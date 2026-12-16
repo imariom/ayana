@@ -4112,6 +4112,9 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * **Colliders copy it.** A Collider 2D added to a sprite whose frame has a shape starts as that polygon, and "Use
   Sprite's Shape" in the Inspector takes it again. It doesn't follow the sprite's animation: a body whose shape changes
   every few frames pushes itself out of walls and loses its contacts.
+* **The Sprite Slicer panel** opens beside the Scene view from a texture's Inspector. Slicing replaces every frame: keeping
+  hand-made ones among new cells would renumber both. Each change is one undo step on the texture's `.meta`, the same as
+  the Inspector's fields. While the panel has the keyboard, Delete never reaches the scene's selected object.
 
 ## D-212 Polygon colliders are cut into convex pieces; events count bodies, not pieces (2026-12-16, TODO 1.2)
 

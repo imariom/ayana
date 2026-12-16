@@ -420,6 +420,9 @@ end
 * A Collider 2D is a Box, Circle, Capsule or **Polygon** (`points`, in the object's space), for slopes and odd shapes.
   A polygon may be concave, but its edges can't cross. Edit it with the **Edit Shape** tool, as a polygon shadow.
   However it's built, two objects get one `on_collision_enter` when they first touch and one exit when they part.
+* **Sprites in a sheet:** pick the image in Assets and choose **Open Sprite Slicer** in the Inspector. It finds the
+  sprites by grid or by transparent gaps; drag their edges and pivots, and give them collision shapes under **Shapes**.
+  A Sprite Renderer with 1 column and 1 row then shows them by **First Frame**.
 * **One Way** on a Collider 2D makes a platform you jump up through and land on; it turns with its object.
   **Continuous** on a Rigidbody 2D keeps small fast objects (arrows, bullets) from passing through moving ones.
 * `game.view_size()`: the game camera's visible area in world units (vector width, height); use it to pin

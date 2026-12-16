@@ -6,6 +6,7 @@
 #include "../panels/ConsolePanel.h"
 #include "../panels/HistoryPanel.h"
 #include "../panels/ProfilerPanel.h"
+#include "../panels/SlicerPanel.h"
 #include "../panels/GamePanel.h"
 #include "../panels/AddElementPanel.h"
 #include "../panels/UiDesignerPanel.h"
@@ -104,6 +105,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-palette") o.debugPalette = true;
         else if (a == "--debug-animator") o.debugAnimator = true;
         else if (a == "--debug-profiler") o.debugProfiler = true;
+        else if (a == "--debug-slicer") o.debugSlicer = true;
         else if (a == "--debug-console") o.debugConsole = true;
         else if (a == "--debug-reload") o.debugReload = true;
         else if (a == "--debug-import") o.debugImport = true;
@@ -343,6 +345,7 @@ bool EditorApp::init() {
     m_ctx.setTheme = [this](ThemeMode mode) { applyTheme(mode); };
     m_ctx.resetLayout = [this] { requestLayout(m_currentLayout); };
     m_ctx.requestQuit = [this] { requestQuit(); };
+    m_ctx.openSlicer = [this] { showPanel("SpriteSlicer"); };
     m_ctx.openSceneAsset = [this](const std::string& asset) { openScene(m_assets.absolutePath(asset).string()); };
     m_ctx.openDiagnostic = [this](const Diagnostic& d) { openDiagnostic(d); };
     m_ctx.openFile = [this](const std::string& path) { openFile(path); };
@@ -402,6 +405,8 @@ bool EditorApp::init() {
     auto designer = std::make_unique<UiDesignerPanel>();
     m_uiDesigner = designer.get();
     m_panels.push_back(std::move(designer));
+    m_panels.push_back(std::make_unique<SlicerPanel>());
+    m_panels.back()->open = false; // closed until it's asked for (D-213)
     m_panels.push_back(std::make_unique<InspectorPanel>());
     // FileSystem before Assets: ImGui orders a dock group's tabs by window creation (the Default layout, D-081).
     m_panels.push_back(std::make_unique<FileSystemPanel>());
@@ -1014,6 +1019,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugPalette) debugPalette(m_timer.frameIndex());
     if (m_options.debugAnimator) debugAnimator(m_timer.frameIndex());
     if (m_options.debugProfiler) debugProfiler(m_timer.frameIndex());
+    if (m_options.debugSlicer) debugSlicer(m_timer.frameIndex());
     if (m_options.debugConsole) debugConsole(m_timer.frameIndex());
     if (m_options.debugReload) debugReload(m_timer.frameIndex());
     if (m_options.debugImport) debugImport(m_timer.frameIndex());
@@ -2261,10 +2267,11 @@ void EditorApp::drawDockSpace() {
         }
         for (auto& p : m_panels) {
             p->open = std::find(layout->closed.begin(), layout->closed.end(), p->id()) == layout->closed.end();
-            // The UI workspace's panels (polish 3.13), the Animator and the Profiler only where a layout gives them a
+            // The UI workspace's panels (polish 3.13), the Animator, the Profiler and the Sprite Slicer only where a layout gives them a
             // place: one saved before they existed would otherwise get them in the viewport.
             const std::string_view id = p->id();
-            if ((id == "UiElements" || id == "AddElement" || id == "Animator" || id == "Profiler") &&
+            if ((id == "UiElements" || id == "AddElement" || id == "Animator" || id == "Profiler" ||
+                 id == "SpriteSlicer") &&
                 !layoutHasPanel(*layout, p->id()))
                 p->open = false;
         }

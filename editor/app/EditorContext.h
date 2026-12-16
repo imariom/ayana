@@ -167,8 +167,8 @@ struct EditorContext {
     bool showColliders = true;
     bool showGameColliders = false; // the Game view too (D-135)
     bool showShadowCasters = false; // every Shadow Caster 2D's outline, not just the selection's (D-142)
-    // Set by the Edit Shape tool while a polygon point is selected: Edit > Delete removes the point instead of the
-    // object. Returns true when it handled the key.
+    // Set by the Edit Shape tool while a polygon point is selected, and by the Sprite Slicer while it has the keyboard:
+    // Edit > Delete removes what's selected there instead of the object. Returns true when it handled the key.
     std::function<bool()> deleteInTool;
     bool particlesPaused = false;   // the edit-mode particle preview holds still (D-139)
     bool sceneLighting2D = true;    // Scene view, 2D: lighting and bloom, or full brightness (D-088)
@@ -263,6 +263,7 @@ struct EditorContext {
 
     std::function<void()> frameSelected;
     std::function<void(const std::string& assetPath)> openSceneAsset;
+    std::function<void()> openSlicer; // the Sprite Slicer, on the selected texture (D-213)
     // Any file in the project, by absolute path (the FileSystem panel): scenes and prefabs open in the editor,
     // code and text in the script editor (Preferences > External Tools), the rest in the system's default app.
     std::function<void(const std::string& absolutePath)> openFile;
