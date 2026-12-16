@@ -4,6 +4,7 @@
 #include <Jolt/Core/JobSystemSingleThreaded.h>
 #include <Jolt/Core/TempAllocator.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
+#include <Jolt/Physics/Character/CharacterVirtual.h>
 #include <Jolt/Physics/Collision/CastResult.h>
 #include <Jolt/Physics/Collision/CollideShape.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
@@ -209,6 +210,27 @@ private:
     u64 m_ignore;
 };
 
+// What a character meets: its layers, without triggers and itself.
+class CharacterLayers final : public JPH::ObjectLayerFilter {
+public:
+    explicit CharacterLayers(u16 mask) : m_mask(mask) {}
+    bool ShouldCollide(JPH::ObjectLayer l) const override { return m_mask & layerBitOf(l); }
+
+private:
+    u16 m_mask;
+};
+// Bodies that fall against a character don't move it; platforms and doors do.
+class CharacterTouch final : public JPH::CharacterContactListener {
+public:
+    const JPH::BodyInterface* bodies = nullptr;
+    void OnContactAdded(const JPH::CharacterVirtual*, const JPH::CharacterContact& contact, JPH::CharacterContactSettings& settings) override {
+        settings.mCanPushCharacter = bodies->GetMotionType(contact.mBodyB) != JPH::EMotionType::Dynamic;
+    }
+    void OnContactPersisted(const JPH::CharacterVirtual* c, const JPH::CharacterContact& contact, JPH::CharacterContactSettings& settings) override {
+        OnContactAdded(c, contact, settings);
+    }
+};
+
 // --- What components say ---
 
 struct Pose {
@@ -300,8 +322,16 @@ public:
         const Built* b = built(id);
         return b && b->hasBody;
     }
-    vec3 velocity(const Scene&, EntityId id) const override { return hasBody(id) ? ours(bodies().GetLinearVelocity(built(id)->body)) : vec3{}; }
-    void setVelocity(Scene&, EntityId id, vec3 v) override {
+    vec3 velocity(const Scene& scene, EntityId id) const override {
+        if (const CharacterController3D* c = characterOf(scene, id)) return c->velocity;
+        return hasBody(id) ? ours(bodies().GetLinearVelocity(built(id)->body)) : vec3{};
+    }
+    void setVelocity(Scene& scene, EntityId id, vec3 v) override {
+        if (!finite(v)) return;
+        if (characterOf(scene, id)) {
+            scene.get<CharacterController3D>(id)->velocity = v;
+            return;
+        }
         if (hasBody(id) && finite(v) && built(id)->moves()) bodies().SetLinearVelocity(built(id)->body, jolt(v));
     }
     vec3 angularVelocity(EntityId id) const override { return hasBody(id) ? ours(bodies().GetAngularVelocity(built(id)->body)) : vec3{}; }
@@ -410,7 +440,18 @@ public:
         // A kinematic body (a moving platform) goes there by velocity over the next steps, carrying what stands on it.
         // A big jump is a teleport: at that speed it would fling everything it touches.
         constexpr float kMaxGlide = 5.0f; // world units in one frame
-        if (b->type() == physics::BodyType::Kinematic && b->hasBody && math::length(to.position - ours(JPH::Vec3(bodies().GetPosition(b->body)))) <= kMaxGlide) {
+        if (b->character) {
+            // Turned by its script, as most are every frame: that doesn't interrupt how smoothly it moves.
+            const bool moved = !near(to.position, b->pose.position);
+            b->character->SetRotation(jolt(to.rotation));
+            b->previous.rotation = to.rotation;
+            if (moved) {
+                b->character->SetPosition(jolt(to.position));
+                b->previous = to;
+                b->teleported = true;
+            }
+            bodies().SetPositionAndRotation(b->body, moved ? jolt(to.position) : bodies().GetPosition(b->body), jolt(to.rotation), JPH::EActivation::Activate);
+        } else if (b->type() == physics::BodyType::Kinematic && b->hasBody && math::length(to.position - ours(JPH::Vec3(bodies().GetPosition(b->body)))) <= kMaxGlide) {
             m_targets[id] = to;
         } else {
             m_targets.erase(id);
@@ -431,6 +472,7 @@ public:
         ids.clear();
         scene.world().view<Collider3D>().each([&](EntityId id, Collider3D&) { ids.push_back(id); });
         scene.world().view<RigidBody3D>().each([&](EntityId id, RigidBody3D&) { ids.push_back(id); });
+        scene.world().view<CharacterController3D>().each([&](EntityId id, CharacterController3D&) { ids.push_back(id); });
         for (const auto& [id, b] : m_bodies) ids.push_back(id); // whose components may be gone
         std::ranges::sort(ids, byId);
         ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
@@ -454,6 +496,10 @@ private:
         Pose pose;     // as the object had it last
         Pose previous; // the body's, before the last step
         bool skipped = false;
+        bool isCharacter = false;
+        JPH::Ref<JPH::CharacterVirtual> character; // it moves this, and its body follows
+        bool teleported = false;                   // since the last step
+        bool grounded = false;                     // after the last step
         physics::BodyType type() const { return hasBody ? from.type : physics::BodyType::Static; }
         bool moves() const { return type() != physics::BodyType::Static; }
     };
@@ -493,11 +539,21 @@ private:
         bodies().DestroyBody(id);
     }
 
+    // The controller that moves an object, when there's a body for it.
+    const CharacterController3D* characterOf(const Scene& scene, EntityId id) const {
+        const Built* b = built(id);
+        return b && b->character ? scene.get<CharacterController3D>(id) : nullptr;
+    }
+
     Built describe(const Scene& scene, EntityId id) const {
         Built b;
         if (const RigidBody3D* rb = scene.get<RigidBody3D>(id); rb && rb->enabled) {
             b.hasBody = true;
             b.from = *rb;
+        }
+        if (const CharacterController3D* c = scene.get<CharacterController3D>(id); c && c->enabled) { // it's moved, not pushed
+            b.isCharacter = b.hasBody = true;
+            b.from.type = physics::BodyType::Kinematic;
         }
         split(scene.worldMatrix(id), b.pose, b.shape.scale);
         if (const Collider3D* c = scene.get<Collider3D>(id); c && c->enabled) {
@@ -677,7 +733,100 @@ private:
         }
         b.body = bodies().CreateAndAddBody(def, b.moves() ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
         if (b.body.IsInvalid()) log::warn("3D physics: too many bodies; '{}' has none", scene.name(id));
+        if (b.isCharacter && !b.body.IsInvalid()) {
+            if (!b.shape.there || shape->MustBeStatic() || shape->GetLocalBounds().GetSize().IsNearZero())
+                log::warn("3D physics: '{}' has a Character Controller 3D, which needs a Collider 3D that isn't a Mesh", scene.name(id));
+            else b.character = makeCharacter(b, *shape, id);
+        }
         m_bodies[id] = b;
+    }
+
+    JPH::Ref<JPH::CharacterVirtual> makeCharacter(const Built& b, const JPH::Shape& shape, EntityId id) {
+        JPH::CharacterVirtualSettings def;
+        def.mShape = &shape;
+        def.mID = JPH::CharacterID(id.index); // a fixed one: runs stay repeatable
+        def.mCharacterPadding = 0.01f;
+        def.mMass = 20.0f; // how it weighs on what it stands on
+        // It stands on what touches its lower end, not its sides: the lower ball of a capsule.
+        const JPH::AABox box = shape.GetLocalBounds();
+        const float round = std::min({box.GetExtent().GetX(), box.GetExtent().GetY(), box.GetExtent().GetZ()});
+        def.mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), -(box.mMin.GetY() + shape.GetCenterOfMass().GetY() + round));
+        JPH::Ref<JPH::CharacterVirtual> c = new JPH::CharacterVirtual(&def, jolt(b.pose.position), jolt(b.pose.rotation), id.bits(), m_world.get());
+        m_touch.bodies = &m_world->GetBodyInterfaceNoLock();
+        c->SetListener(&m_touch);
+        return c;
+    }
+
+    // One step of every character: its script's velocity, gravity, and what's in the way. Its body goes there in the step, so
+    // triggers and other bodies meet it on the way.
+    void moveCharacters(Scene& scene) {
+        for (auto& [id, b] : m_bodies) {
+            CharacterController3D* c = b.character ? scene.get<CharacterController3D>(id) : nullptr;
+            if (!c) continue;
+            JPH::CharacterVirtual& body = *b.character;
+            const CharacterLayers layers(m_settings.layers[static_cast<usize>(std::clamp(b.layer, 0, physics::kLayerCount - 1))]);
+            const QueryBodies others(false, id);
+            if (std::exchange(b.teleported, false)) body.RefreshContacts({}, layers, others, {}, *m_memory);
+            body.SetMaxSlopeAngle(math::radians(std::clamp(c->maxSlope, 0.0f, 89.0f)));
+            body.SetMaxStrength(std::max(0.0f, c->pushForce));
+            body.UpdateGroundVelocity();
+
+            vec3 v = finite(c->velocity) ? c->velocity : vec3{};
+            const vec3 gravity = m_settings.gravity * c->gravityScale;
+            const bool grounded = b.grounded && v.y <= 0.0f;
+            const vec3 carried = grounded ? ours(body.GetGroundVelocity()) : vec3{}; // by what it stands on
+            vec3 pressed{}; // on the ground, gravity only presses it there: pulling straight down, it would creep down a slope
+            if (grounded) {
+                v.y = 0.0f;
+                pressed = c->groundNormal * (math::dot(gravity, c->groundNormal) * kFixedStep);
+            } else {
+                v += gravity * kFixedStep;
+            }
+            body.SetLinearVelocity(jolt(v + pressed + carried));
+
+            JPH::CharacterVirtual::ExtendedUpdateSettings how;
+            const float step = gravity.y < 0.0f ? std::max(0.0f, c->stepHeight) : 0.0f; // what flies doesn't climb
+            how.mWalkStairsStepUp = {0.0f, step, 0.0f};
+            how.mStickToFloorStepDown = {0.0f, grounded ? -step : 0.0f, 0.0f};
+            const vec3 from = ours(JPH::Vec3(body.GetPosition()));
+            body.ExtendedUpdate(kFixedStep, jolt(gravity), how, {}, layers, others, {}, *m_memory);
+            const vec3 to = ours(JPH::Vec3(body.GetPosition()));
+
+            const float steep = std::cos(math::radians(c->maxSlope));
+            c->onGround = body.GetGroundState() == JPH::CharacterVirtual::EGroundState::OnGround && v.y <= 0.0f;
+            c->groundNormal = c->onGround ? ours(body.GetGroundNormal()) : vec3{0.0f, 1.0f, 0.0f};
+            c->ground = c->onGround ? entityOf(body.GetGroundBodyID()) : ecs::Entity{};
+            if (!c->onGround && grounded && step > 0.0f) {
+                // Its round end rolls over the edge of a step: that touches it steeply, but the ground is right there.
+                const JPH::AABox box = body.GetShape()->GetWorldSpaceBounds(body.GetCenterOfMassTransform(), JPH::Vec3::sReplicate(1.0f));
+                const vec3 middle = ours(box.GetCenter());
+                const auto under = raycast(middle, {middle.x, box.mMin.GetY() - step - 0.02f, middle.z}, {m_settings.layers[static_cast<usize>(std::clamp(b.layer, 0, physics::kLayerCount - 1))], false, id});
+                if (under && under->normal.y >= steep) {
+                    c->onGround = true;
+                    c->groundNormal = under->normal;
+                    c->ground = under->entity;
+                }
+            }
+            b.grounded = c->onGround;
+            c->onCeiling = c->onWall = false;
+            for (const JPH::CharacterContact& hit : body.GetActiveContacts()) {
+                if (!hit.mHadCollision) continue;
+                const vec3 n = ours(hit.mSurfaceNormal);
+                if (n.y < -0.5f && v.y > 0.0f) c->onCeiling = true;
+                if (n.y >= steep || n.y < -0.5f) continue;
+                const vec3 flat{n.x, 0.0f, n.z};
+                if (math::length(flat) < 1e-4f) continue;
+                const vec3 side = math::normalize(flat);
+                if (const float into = math::dot(v, side); into < -1e-3f) { // a wall takes away what went into it
+                    v = v - side * into;
+                    c->onWall = true;
+                }
+            }
+            if (c->onGround || c->onCeiling) v.y = 0.0f;
+            else if (v.y < 0.0f) v.y = std::max(v.y, std::min((to.y - from.y) / kFixedStep, 0.0f)); // slower than falling: it slides
+            c->velocity = v;
+            bodies().MoveKinematic(b.body, jolt(to), body.GetRotation(), kFixedStep);
+        }
     }
 
     // Makes an object's body match its components and place, if anything but physics changed them.
@@ -689,7 +838,7 @@ private:
         if (!now.hasBody && !now.shape.there) return removeEntity(scene, id);
         const bool usable = finite(now.pose.position) && finite(now.shape.scale);
         if (was.skipped && !usable) return;
-        if (was.skipped || !usable || now.hasBody != was.hasBody || !sameShape(now.shape, was.shape) || now.layer != was.layer ||
+        if (was.skipped || !usable || now.hasBody != was.hasBody || now.isCharacter != was.isCharacter || !sameShape(now.shape, was.shape) || now.layer != was.layer ||
             (now.hasBody && !sameBody(now.from, was.from)) || (now.shape.there && now.shape.collider.density != was.shape.collider.density)) {
             const bool keep = was.moves() && now.moves() && !was.body.IsInvalid();
             const JPH::Vec3 v = keep ? bodies().GetLinearVelocity(was.body) : JPH::Vec3::sZero(), w = keep ? bodies().GetAngularVelocity(was.body) : JPH::Vec3::sZero();
@@ -739,6 +888,7 @@ private:
             m_moving.push_back(id);
         }
         m_targets.clear();
+        moveCharacters(scene); // after the platforms know where they're going
         --m_stepsLeft;
         m_world->Update(kFixedStep, 1, m_memory.get(), m_jobs.get());
         m_contacts->settle(bodies());
@@ -807,6 +957,7 @@ private:
     BroadPhaseLayers m_broadPhase;
     StillDontMeet m_still;
     LayerPairs m_pairs;
+    CharacterTouch m_touch;
     std::unique_ptr<JPH::TempAllocator> m_memory;
     std::unique_ptr<JPH::JobSystem> m_jobs;
     std::unique_ptr<Contacts> m_contacts = std::make_unique<Contacts>();

@@ -4103,6 +4103,16 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-253 The Character Controller 3D works like the 2D one (2026-12-17, TODO 2.9)
+
+* **Scripts set its velocity**, relative to what it stands on; gravity, walls, steps, slopes and platforms are the controller's.
+  `velocity`, `onGround`, `onCeiling`, `onWall`, `groundNormal` and `ground` mean the same in 2D and 3D (`onWall` is yes or no here).
+* **It needs only a Collider 3D** that isn't a Mesh, a standing capsule as a rule. It takes the place of a Rigidbody 3D: triggers and
+  other bodies see it, Dynamic ones don't push it, and it pushes them as hard as Push Force allows.
+* **Jolt's `CharacterVirtual`** moves it, with two changes. On the ground, gravity only presses it into the ground, so it doesn't creep
+  down a slope. And its round end rolling over the edge of a step still counts as standing, when the ground is within a step's height.
+* **Turning it from a script** doesn't interrupt how smoothly it moves, as most characters turn every frame.
+
 ## D-252 3D physics is Jolt, behind an interface (2026-12-17, TODO 2.8)
 
 * **Jolt Physics v5.7.0 (MIT)** does it, in `engine/physics3d`. The rest of the engine knows only `scene::Physics3D`; a build with

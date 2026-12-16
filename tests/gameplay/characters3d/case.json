@@ -1,0 +1,12 @@
+{
+  "about": "Character Controller 3D (TODO 2.9, D-253): a hero set moving from a script climbs stairs, stops at a wall, turns while it walks and jumps; a rider stands on a lift that a script moves.",
+  "seconds": 5,
+  "watch": [
+    "=scene.find('Hero').CharacterController3D.onGround",
+    "=scene.find('Rider').position.y"
+  ],
+  "expect": {
+    "exit": "quit"
+  },
+  "script": "Driver"
+}

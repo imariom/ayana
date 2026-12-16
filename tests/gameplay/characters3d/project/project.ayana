@@ -1,0 +1,4 @@
+# Ayana project settings (key = value)
+name = ParityCharacters3D
+start_scene = Scenes/Main.scene
+engine_version = 0.1.0
