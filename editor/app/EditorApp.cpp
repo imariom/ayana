@@ -786,6 +786,7 @@ void EditorApp::loadSettings() {
     m_systemDark = m_platform->systemPrefersDark();
     m_ctx.showGrid = m_prefs.showGrid;
     m_ctx.showPixelGrid = m_prefs.showPixelGrid;
+    m_ctx.onionSkin = m_prefs.onionSkin;
     m_ctx.showRulers = m_prefs.showRulers;
     m_ctx.snapEnabled = m_prefs.snapEnabled;
     m_ctx.snapRotateEnabled = m_prefs.snapRotateEnabled;
@@ -807,6 +808,7 @@ void EditorApp::saveSettings() const {
     p.layout = m_currentLayout;
     p.showGrid = m_ctx.showGrid;
     p.showPixelGrid = m_ctx.showPixelGrid;
+    p.onionSkin = m_ctx.onionSkin;
     p.showRulers = m_ctx.showRulers;
     p.snapEnabled = m_ctx.snapEnabled;
     p.snapRotateEnabled = m_ctx.snapRotateEnabled;

@@ -66,6 +66,7 @@ struct ThemeColors {
     Color gizmoSound;  // a selected Audio Source's near and far distances (D-209)
     // Scene view overlays drawn over game art (all themes): tile brush preview tint and outline
     Color viewportBrushTint, viewportBrushOutline;
+    Color onionBefore, onionAfter; // tints of the frames before and after the one shown, in the Animator (D-225)
     Color terrainMark; // the parts of a tile that are its terrain, in the Tile Palette (D-223)
     Color fieldX, fieldY, fieldZ;
     // Object-type icon colors

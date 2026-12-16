@@ -24,6 +24,8 @@ ThemeColors makeShared() {
     c.gizmoWater = H(0x5CD6E8); // a light cyan: water, apart from the collider blue
     c.viewportBrushTint = Color{255, 255, 255, 150};    // the tile image at ~59% opacity
     c.viewportBrushOutline = Color{255, 255, 255, 230}; // dashed cell outline, 90%
+    c.onionBefore = Color{255, 150, 150, 200}; // red before and green after, as animation tools do; pale, so that dark art shows
+    c.onionAfter = Color{150, 255, 170, 200};
     c.terrainMark = H(0xFF4FD8); // a strong pink, which tiles rarely have
     c.iconCamera = H(0x5AA9FF);
     c.iconLight = H(0xFFC24B);

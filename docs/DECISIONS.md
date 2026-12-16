@@ -4103,6 +4103,14 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-225 The onion skin shows the pictures around the one shown (2026-12-16, TODO 1.11)
+
+* **The picture before is red and the one after green,** both faint and behind the current one. They're the neighboring
+  pictures, not frames: a held frame would only show itself. A clip that loops goes round.
+* **Only while stopped.** Turning it on stops playback. It's a preference, off at first.
+* **The preview stands frames on their pivots at one scale,** as the game does. It used to stretch each to the box, which hid
+  the misplaced frames an onion skin is for.
+
 ## D-224 A clip is edited on a timeline of blocks (2026-12-16, TODO 1.11)
 
 * **A frame held longer is the same cell repeated,** as clips already allow. The timeline shows each run as one block, and

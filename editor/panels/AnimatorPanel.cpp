@@ -347,16 +347,7 @@ void AnimatorPanel::drawClip(EditorContext& ctx, const std::string& path, const 
     const render::CachedTexture* tex = ctx.textures && !texturePath.empty() ? ctx.textures->get(texturePath) : nullptr;
     const float box = Timeline::height() + m.inputHeight + ImGui::GetStyle().ItemSpacing.y;
     const ImVec2 at = ImGui::GetCursorScreenPos();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(at, {at.x + box, at.y + box}, c.bgInput.u32(), m.radiusInput);
-    if (tex && clip.columns > 0 && clip.rows > 0) {
-        const i32 f = clip.frames.empty() ? 0 : clip.frames[static_cast<usize>(m_head)];
-        const math::vec4 uv = render::frameView(*tex, clip.columns, clip.rows, f).uv;
-        dl->AddImage(ui::texture(tex->preview), {at.x + 4.0f, at.y + 4.0f}, {at.x + box - 4.0f, at.y + box - 4.0f}, {uv.x, uv.y},
-                     {uv.z, uv.w});
-    } else {
-        ui::drawText(dl, fonts().regular, m.fontCaption, {at.x + 8.0f, at.y + box * 0.5f - 6.0f}, c.textFaint.u32(), "no sheet");
-    }
+    drawPreview(ctx, tex, at, box);
     ImGui::SetCursorScreenPos({at.x + box + 10.0f, at.y});
     ImGui::BeginGroup();
     drawTimeline(ctx, tex);
@@ -416,6 +407,52 @@ void AnimatorPanel::drawClip(EditorContext& ctx, const std::string& path, const 
         }
     }
     ImGui::PopID();
+}
+
+// The frame the playhead is on. Frames stand on their pivots at one scale, as they do in the game, so that a frame that's
+// out of line shows. The onion skin puts the pictures before and after it behind it (D-225).
+void AnimatorPanel::drawPreview(EditorContext& ctx, const render::CachedTexture* sheet, ImVec2 at, float box) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(at, {at.x + box, at.y + box}, c.bgInput.u32(), m.radiusInput);
+    const std::vector<scene::ClipBlock> blocks = scene::clipBlocks(m_clip);
+    if (!sheet || m_clip.columns < 1 || m_clip.rows < 1 || blocks.empty()) {
+        ui::drawText(dl, fonts().regular, m.fontCaption, {at.x + 8.0f, at.y + box * 0.5f - 6.0f}, c.textFaint.u32(), sheet ? "no frames" : "no sheet");
+        return;
+    }
+    const auto view = [&](i32 cell) { return render::frameView(*sheet, m_clip.columns, m_clip.rows, cell); };
+    ImVec2 lo{FLT_MAX, FLT_MAX}, hi{-FLT_MAX, -FLT_MAX}; // what all of the clip's frames take up around the pivot, in pixels
+    for (const scene::ClipBlock& b : blocks) {
+        const render::FrameView v = view(b.cell);
+        lo = {std::min(lo.x, -v.pivot.x * v.size.x), std::min(lo.y, (v.pivot.y - 1.0f) * v.size.y)};
+        hi = {std::max(hi.x, (1.0f - v.pivot.x) * v.size.x), std::max(hi.y, v.pivot.y * v.size.y)};
+    }
+    const float scale = (box - 8.0f) / std::max({hi.x - lo.x, hi.y - lo.y, 1.0f});
+    const ImVec2 pivot{at.x + box * 0.5f - (lo.x + hi.x) * 0.5f * scale, at.y + box * 0.5f - (lo.y + hi.y) * 0.5f * scale};
+    const auto picture = [&](i32 cell, ImU32 tint, const char* name) {
+        const render::FrameView v = view(cell);
+        const ImVec2 a{pivot.x - v.pivot.x * v.size.x * scale, pivot.y + (v.pivot.y - 1.0f) * v.size.y * scale};
+        const ImVec2 b{a.x + v.size.x * scale, a.y + v.size.y * scale};
+        dl->AddImage(ui::texture(sheet->preview), a, b, {v.uv.x, v.uv.y}, {v.uv.z, v.uv.w}, tint);
+        ui::debugRect(name, a, b);
+    };
+    const i32 frame = static_cast<i32>(m_head);
+    usize now = 0;
+    while (now + 1 < blocks.size() && blocks[now + 1].start <= frame) ++now;
+    if (ctx.onionSkin && !m_playing && blocks.size() > 1) {
+        const usize last = blocks.size() - 1;
+        if (now > 0 || m_clip.loop) picture(blocks[now > 0 ? now - 1 : last].cell, c.onionBefore.u32(), "onion.before");
+        if (now < last || m_clip.loop) picture(blocks[now < last ? now + 1 : 0].cell, c.onionAfter.u32(), "onion.after");
+    }
+    picture(blocks[now].cell, IM_COL32_WHITE, "onion.now");
+    const float size = 20.0f;
+    ImGui::SetCursorScreenPos({at.x + box - size - 4.0f, at.y + box - size - 4.0f});
+    if (ui::iconButton("##onion", icons::kLayers2, size, "Onion skin: the frames before (red) and after (green), while stopped", ctx.onionSkin)) {
+        ctx.onionSkin = !ctx.onionSkin;
+        if (ctx.onionSkin) m_playing = false; // there's nothing to see while it plays
+    }
+    ui::debugRect("timeline-onion");
 }
 
 void AnimatorPanel::seek(float frame) {
@@ -599,9 +636,11 @@ void AnimatorPanel::drawTimeline(EditorContext& ctx, const render::CachedTexture
     for (const AnimationClip2D::Event& e : m_clip.events) markers.push_back({e.frame, e.name});
     const auto picture = [&](ImDrawList* dl, usize i, ImVec2 a, ImVec2 b) {
         if (!sheet) return ui::drawText(dl, fonts().mono, m.fontCaption, {a.x + 4.0f, a.y + 4.0f}, c.textMuted.u32(), std::to_string(blocks[i].cell));
-        const math::vec4 uv = render::frameView(*sheet, m_clip.columns, m_clip.rows, blocks[i].cell).uv;
-        const float side = std::min(b.y - a.y - 4.0f, b.x - a.x - 2.0f), y = (a.y + b.y - side) * 0.5f;
-        dl->AddImage(ui::texture(sheet->preview), {a.x + 1.0f, y}, {a.x + 1.0f + side, y + side}, {uv.x, uv.y}, {uv.z, uv.w});
+        const render::FrameView v = render::frameView(*sheet, m_clip.columns, m_clip.rows, blocks[i].cell);
+        const float side = std::min(b.y - a.y - 4.0f, b.x - a.x - 2.0f), scale = side / std::max({v.size.x, v.size.y, 1.0f});
+        const ImVec2 size{v.size.x * scale, v.size.y * scale};
+        const ImVec2 p{a.x + 1.0f + (side - size.x) * 0.5f, (a.y + b.y - size.y) * 0.5f};
+        dl->AddImage(ui::texture(sheet->preview), p, {p.x + size.x, p.y + size.y}, {v.uv.x, v.uv.y}, {v.uv.z, v.uv.w});
     };
     timelineAction(ctx, m_timeline.draw("##timeline", {count, m_playing ? m_head : now, shown, markers, picture}));
 }

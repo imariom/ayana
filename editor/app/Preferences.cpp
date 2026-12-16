@@ -72,6 +72,7 @@ bool Preferences::set(const std::string& line) {
         else if (k == "recovery_copy") recoveryCopy = flag(v);
         else if (k == "autosave_minutes") autosaveMinutes = static_cast<int>(number(v, 0.0f, 0.0f, 60.0f));
         else if (k == "show_grid") showGrid = flag(v);
+        else if (k == "onion_skin") onionSkin = flag(v);
         else if (k == "show_pixel_grid") showPixelGrid = flag(v);
         else if (k == "show_rulers") showRulers = flag(v);
         else if (k == "snap") snapEnabled = flag(v);
@@ -119,6 +120,7 @@ bool Preferences::save(const std::filesystem::path& file) const {
       << "autosave_minutes=" << autosaveMinutes << '\n'
       << "recovery_copy=" << recoveryCopy << '\n'
       << "show_grid=" << showGrid << '\n'
+      << "onion_skin=" << onionSkin << '\n'
       << "show_pixel_grid=" << showPixelGrid << '\n'
       << "show_rulers=" << showRulers << '\n'
       << "snap=" << snapEnabled << '\n'

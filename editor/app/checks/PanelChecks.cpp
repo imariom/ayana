@@ -197,6 +197,41 @@ void EditorApp::debugTimeline(u64 frame) {
     if (frame == 126) io.AddKeyEvent(ImGuiKey_Escape, false);
     if (frame == 130) {
         check(text() == "0 1 1 2, 3 land" && m_commands.undoCount() == before, "timeline: and Escape puts it back (" + text() + ")");
+        // Frames of three sizes that stand on their feet, and the onion skin (D-225).
+        const assets::AssetInfo* sheet = m_assets.find("Textures/tileset.png");
+        assets::ImportSettings raw = sheet->settings;
+        assets::TextureImport settings = assets::TextureImport::from(raw);
+        settings.frames = {{.x = 0, .y = 48, .width = 32, .height = 16, .pivot = {0.5f, 0.0f}},
+                           {.x = 32, .y = 32, .width = 16, .height = 32, .pivot = {0.5f, 0.0f}},
+                           {.x = 64, .y = 48, .width = 16, .height = 16, .pivot = {0.5f, 0.0f}}};
+        settings.store(raw);
+        m_ctx.assetOps.writeText("Textures/tileset.png.meta", assets::metaText(sheet->guid, raw), "Sprite frames");
+        scene::AnimationClip2D clip;
+        clip.texture = "Textures/tileset.png";
+        clip.frames = {0, 1, 2};
+        m_ctx.assetOps.writeText(path, scene::writeClip(clip), "Edit Clip");
+        m_ctx.onionSkin = false;
+    }
+    const auto shown = [&](std::string_view name) { return std::ranges::find(rects, name, &ui::DebugRect::name); };
+    click(134, "timeline-play");
+    click(138, "timeline-onion");
+    click(142, "timeline.ruler", 0.5f);
+    if (frame == 147) {
+        const auto a = shown("onion.before"), now = shown("onion.now"), b = shown("onion.after");
+        const bool all = a != rects.end() && b != rects.end() && now != rects.end();
+        check(m_ctx.onionSkin && !panel->playing() && all, "timeline: the onion skin shows the frames before and after");
+        if (all) {
+            const auto near = [](float x, float y) { return std::abs(x - y) < 0.1f; };
+            const auto middle = [](const ui::DebugRect& r) { return (r.min.x + r.max.x) * 0.5f; };
+            check(near(a->max.y, now->max.y) && near(b->max.y, now->max.y) && near(middle(*a), middle(*now)) && near(middle(*b), middle(*now)),
+                  "timeline: all standing on the same pivot");
+            check(near(a->max.x - a->min.x, 2.0f * (now->max.x - now->min.x)) && near(now->max.y - now->min.y, 2.0f * (b->max.y - b->min.y)),
+                  "timeline: at the same scale");
+        }
+    }
+    click(148, "timeline-play");
+    if (frame == 153) {
+        check(panel->playing() && shown("onion.before") == rects.end() && shown("onion.now") != rects.end(), "timeline: and hides them while the clip plays");
         endCheck();
     }
     rects.clear();
