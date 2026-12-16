@@ -1,0 +1,70 @@
+#pragma once
+
+#include "ayana/assets/AssetDatabase.h"
+#include "ayana/assets/Import.h"
+#include "ayana/render/BackgroundImports.h"
+#include "ayana/render/MaterialAsset.h"
+#include "ayana/rhi/Device.h"
+
+#include <array>
+#include <filesystem>
+#include <map>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace ayana::render {
+
+// A material as the renderer takes it: its settings, and its textures on the GPU (null: it has none there).
+struct GpuMaterial {
+    MaterialAsset asset;
+    rhi::TextureHandle baseColor, metallicRoughness, normal, emissive;
+};
+
+// The project's material assets (D-238), loaded on first use and again when a file changes. Their textures are its own, not
+// TextureCache's: those are made for sprites, while these repeat, have mip levels, and aren't all colors.
+class MaterialCache {
+public:
+    void init(rhi::Device& device, const assets::AssetDatabase& database);
+    void shutdown();
+
+    // Loads on demand. Nullptr if `path` is not a material asset. Good until the next call that isn't get().
+    const GpuMaterial* get(std::string_view path);
+    // Shows other settings than the file's, while they're being edited; nullptr ends it.
+    void preview(const std::string& path, const MaterialAsset* asset);
+
+    // As TextureCache's (D-206): a material's textures load on worker threads.
+    void preload(const std::string& path, JobSystem& jobs);
+    bool loading(const std::string& path) const;
+    void update();
+    void onAssetsChanged(std::span<const assets::AssetChange> changes);
+
+private:
+    struct Pixels { // every mip level
+        std::vector<u8> rgba;
+        u32 width = 0, height = 0;
+    };
+    using Key = std::pair<std::string, bool>; // a texture's path, and whether it's a color (sRGB) or data
+    using Imports = BackgroundImports<Pixels>;
+    static std::optional<Pixels> read(const std::filesystem::path& source, const assets::TextureImport& settings,
+                                      const std::filesystem::path& cache, bool color, std::string& error);
+    static std::string taskName(const Key& key) { return key.first + (key.second ? "|color" : "|data"); }
+    static std::array<Key, 4> texturesOf(const MaterialAsset& m);
+    MaterialAsset parse(const std::string& path) const;
+    void resolve(GpuMaterial& m);
+    rhi::TextureHandle texture(const Key& key);
+    void finish(const Key& key, Imports::Result result);
+
+    rhi::Device* m_device = nullptr;
+    const assets::AssetDatabase* m_database = nullptr;
+    std::map<std::string, std::unique_ptr<GpuMaterial>, std::less<>> m_materials;
+    std::map<Key, rhi::TextureHandle> m_textures; // null: it can't be loaded, which was reported
+    Imports m_imports;
+    std::map<std::string, Key> m_tasks; // what each import is for
+};
+
+} // namespace ayana::render

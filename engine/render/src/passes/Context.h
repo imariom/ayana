@@ -54,6 +54,7 @@ public:
     rhi::DescriptorSetLayoutHandle ringLayout;    // a uniform block + a storage buffer (sprites, meshes)
     rhi::DescriptorSetLayoutHandle textureLayout; // a texture + a sampler
     rhi::SamplerHandle linearClamp, nearestClamp;
+    rhi::TextureHandle white; // one pixel
     rhi::DescriptorSetHandle whiteSet; // stands in for the light buffer when a view is unlit
 
     rhi::ShaderHandle shader(std::span<const u8> msl, std::span<const u8> spirv, rhi::ShaderStage stage, std::string_view entry,
@@ -92,7 +93,6 @@ private:
     u64 m_ringFrame = ~0ull;
     u32 m_ringHead = 0;
 
-    rhi::TextureHandle m_white;
     std::vector<rhi::ShaderHandle> m_shaders;
     std::vector<rhi::PipelineHandle> m_pipelines;
     u32 m_ready = 0, m_failed = 0;

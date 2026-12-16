@@ -40,11 +40,12 @@ add_test(NAME manifest
 
 # Renderer CPU-side tests (only where the renderer is built).
 if(TARGET ayana_render)
-    target_sources(ayana_tests PRIVATE test_render2d.cpp test_pass_list.cpp test_tilemap.cpp test_scene.cpp test_scripting.cpp test_capi.cpp test_particles.cpp test_script_safety.cpp test_lifecycle.cpp test_script_list.cpp test_script_finding.cpp test_text.cpp test_ui.cpp test_physics_scene.cpp test_shadows2d.cpp test_sprites.cpp test_camera_follow.cpp test_parallax.cpp test_terrain.cpp test_damaged_files.cpp)
+    target_sources(ayana_tests PRIVATE test_render2d.cpp test_pass_list.cpp test_materials.cpp test_tilemap.cpp test_scene.cpp test_scripting.cpp test_capi.cpp test_particles.cpp test_script_safety.cpp test_lifecycle.cpp test_script_list.cpp test_script_finding.cpp test_text.cpp test_ui.cpp test_physics_scene.cpp test_shadows2d.cpp test_sprites.cpp test_camera_follow.cpp test_parallax.cpp test_terrain.cpp test_damaged_files.cpp)
     target_include_directories(ayana_tests PRIVATE ${AYANA_BINDINGS_DIR}/cpp/include)
     target_link_libraries(ayana_tests PRIVATE ayana::render ayana::scene ayana::scripting)
     add_test(NAME render2d COMMAND ayana_tests --source-file=*test_render2d.cpp)
     add_test(NAME pass_list COMMAND ayana_tests --source-file=*test_pass_list.cpp)
+    add_test(NAME materials COMMAND ayana_tests --source-file=*test_materials.cpp)
     add_test(NAME tilemap COMMAND ayana_tests --source-file=*test_tilemap.cpp)
     add_test(NAME scene COMMAND ayana_tests --source-file=*test_scene.cpp)
     add_test(NAME scripting COMMAND ayana_tests --source-file=*test_scripting.cpp)
@@ -187,7 +188,7 @@ endif()
 
 # GPU integration tests (real device, pixel checks). Label "gpu": CI skips them.
 if(TARGET ayana_render)
-    add_executable(ayana_gpu_tests gpu/main.cpp gpu/test_render2d_gpu.cpp gpu/test_large_views_gpu.cpp gpu/test_water2d_gpu.cpp gpu/test_preload_gpu.cpp gpu/test_timings_gpu.cpp gpu/test_render3d_gpu.cpp gpu/test_textures_gpu.cpp gpu/test_shadow_map_gpu.cpp gpu/test_vertex_streams_gpu.cpp)
+    add_executable(ayana_gpu_tests gpu/main.cpp gpu/test_render2d_gpu.cpp gpu/test_large_views_gpu.cpp gpu/test_water2d_gpu.cpp gpu/test_preload_gpu.cpp gpu/test_timings_gpu.cpp gpu/test_render3d_gpu.cpp gpu/test_textures_gpu.cpp gpu/test_shadow_map_gpu.cpp gpu/test_vertex_streams_gpu.cpp gpu/test_materials_gpu.cpp)
     ayana_add_shaders(ayana_gpu_tests SOURCES gpu/shaders/texture_kinds.slang gpu/shaders/shadow_map.slang gpu/shaders/vertex_streams.slang)
     target_link_libraries(ayana_gpu_tests PRIVATE ayana::render ayana::scene ayana::assets doctest::doctest)
     target_compile_definitions(ayana_gpu_tests PRIVATE AYANA_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

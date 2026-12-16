@@ -169,6 +169,7 @@ void EditorApp::closeProject() {
     m_fonts.shutdown();
     m_textures.shutdown();
     m_models.shutdown();
+    m_materials.shutdown();
     m_prefabs.clear();
     m_project.reset();
     m_ctx.project = nullptr;
@@ -176,6 +177,7 @@ void EditorApp::closeProject() {
     m_ctx.terrains.init(nullptr);
     m_ctx.textures = nullptr;
     m_ctx.models = nullptr;
+    m_ctx.materials = nullptr;
     m_ctx.projectName.clear();
     setScene(scene::Scene("Untitled"), {});
 }
@@ -204,7 +206,8 @@ bool EditorApp::openProjectAt(const fs::path& dir) {
     m_textures.init(*m_device, m_assets, true);
     m_fonts.init(m_device.get(), &m_assets);
     m_models.init(*m_device, m_assets);
-    m_preloader.init(m_assets, m_jobs, &m_textures, &m_models);
+    m_materials.init(*m_device, m_assets);
+    m_preloader.init(m_assets, m_jobs, &m_textures, &m_models, &m_materials);
     if (!m_audio.initialized() && m_audio.init()) {
         if (m_options.mute || m_options.maxFrames > 0) m_audio.setMasterVolume(0.0f);
         m_ctx.audio = &m_audio;
@@ -219,6 +222,7 @@ bool EditorApp::openProjectAt(const fs::path& dir) {
     m_ctx.terrains.init(&m_assets);
     m_ctx.textures = &m_textures;
     m_ctx.models = &m_models;
+    m_ctx.materials = &m_materials;
     m_ctx.projectName = m_project->name;
     m_ctx.assetsFolderRequest = m_options.assetsFolder;
     m_window->setTitle("Ayana Editor - " + m_project->name);

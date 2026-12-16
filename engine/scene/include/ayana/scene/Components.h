@@ -72,6 +72,8 @@ struct MeshRenderer {
     AYANA_FIELD(Asset = Model)
     std::string model; // asset path, e.g. "Models/tree.gltf"
     render::Material material;
+    AYANA_FIELD(Asset = Material, Tooltip = "A material file, used instead of the settings here and the model's own")
+    std::string materialAsset; // asset path, e.g. "Materials/bricks.material" (D-238)
 };
 
 // Directional light; shines along the entity's local -Z axis.

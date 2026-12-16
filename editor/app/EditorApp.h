@@ -466,6 +466,7 @@ private:
     render::FontCache m_fonts; // game UI text (D-101)
     FontPicker m_fontPicker;   // D-103
     render::ModelCache m_models;
+    render::MaterialCache m_materials;
     scene::AssetPreloader m_preloader; // assets.preload in Play
     f64 m_assetPollTimer = 0.0;
     render::Renderer m_renderer;

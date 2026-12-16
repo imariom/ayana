@@ -4,6 +4,8 @@ add_library(ayana_render STATIC
     src/Camera2D.cpp
     src/Font.cpp
     src/FontCache.cpp
+    src/MaterialAsset.cpp
+    src/MaterialCache.cpp
     src/Mesh.cpp
     src/ModelCache.cpp
     src/PassList.cpp
@@ -38,4 +40,4 @@ ayana_add_shaders(ayana_render
     INCLUDE_DIRS
         ${PROJECT_SOURCE_DIR}/shaders)
 
-ayana_reflect(ayana_render NAME render HEADERS include/ayana/render/Sprite.h include/ayana/render/RenderWorld.h include/ayana/render/Font.h)
+ayana_reflect(ayana_render NAME render HEADERS include/ayana/render/Sprite.h include/ayana/render/RenderWorld.h include/ayana/render/MaterialAsset.h include/ayana/render/Font.h)

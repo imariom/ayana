@@ -4103,6 +4103,21 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-238 Materials are text files, and pipelines are made from what they need (2026-12-16, TODO 0.9)
+
+* **A `.material` file** has a `key = value` line for each setting: colors, metallic and roughness, four textures, tiling, blend
+  mode, opacity, cutoff and double-sided. Mistakes are named in the Console with their line, and the rest still counts. Textures
+  are written with their id, so they're found after a move.
+* **Mesh Renderer's Material Asset** takes the place of its own settings, and of a model's materials. Empty, all is as before.
+* **Its textures aren't the sprites' ones.** They repeat and have mip levels, normal maps aren't colors, and small ones can't
+  share a page. A picture used by both is in memory twice.
+* **A pipeline for each combination** of blend mode, sides, textures or none, normal map or none, and mirrored or not, made when
+  something first needs it. A normal map reads the tangent stream; on a mesh without one it's left out.
+* **Order:** opaque and cutout, then sprites, then transparent and additive from far to near, by the object's middle. Big panes
+  that cross still mix wrong.
+* **Mirrored objects:** a negative scale turned a mesh inside out, with any material. Fixed along with it.
+* Textures inside glTF files aren't used yet: a model shows its own factors, or one Material Asset for all its parts.
+
 ## D-237 Meshes have vertex streams, and imported ones have tangents (2026-12-16, TODO 0.8)
 
 * **Position, normal and UV stay together; tangents and skin weights are a buffer each,** and a mesh says which it has

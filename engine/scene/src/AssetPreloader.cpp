@@ -49,11 +49,12 @@ std::vector<std::string> assetReferences(const Scene& scene) {
 }
 
 void AssetPreloader::init(const assets::AssetDatabase& database, JobSystem& jobs, render::TextureCache* textures,
-                          render::ModelCache* models) {
+                          render::ModelCache* models, render::MaterialCache* materials) {
     m_database = &database;
     m_jobs = &jobs;
     m_textures = textures;
     m_models = models;
+    m_materials = materials;
     m_started.clear();
 }
 
@@ -100,6 +101,7 @@ bool AssetPreloader::start(std::string_view path, std::string& error) {
         const assets::AssetType type = m_database->find(need)->type;
         if (type == assets::AssetType::Texture && m_textures) m_textures->preload(need, *m_jobs);
         else if (type == assets::AssetType::Model && m_models) m_models->preload(need, *m_jobs);
+        else if (type == assets::AssetType::Material && m_materials) m_materials->preload(need, *m_jobs); // and its textures
         else continue;
         list.push_back(need);
     }
@@ -107,7 +109,8 @@ bool AssetPreloader::start(std::string_view path, std::string& error) {
 }
 
 bool AssetPreloader::ready(const std::string& path) const {
-    return !(m_textures && m_textures->loading(path)) && !(m_models && m_models->loading(path));
+    return !(m_textures && m_textures->loading(path)) && !(m_models && m_models->loading(path)) &&
+           !(m_materials && m_materials->loading(path));
 }
 
 float AssetPreloader::progress(std::string_view path) const {
@@ -121,6 +124,7 @@ float AssetPreloader::progress(std::string_view path) const {
 void AssetPreloader::update() {
     if (m_textures) m_textures->update();
     if (m_models) m_models->update();
+    if (m_materials) m_materials->update();
 }
 
 } // namespace ayana::scene
