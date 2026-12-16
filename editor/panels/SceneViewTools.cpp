@@ -249,9 +249,10 @@ scene::EntityId SceneViewPanel::pick(EditorContext& ctx, ImVec2 min, ImVec2 max,
         if (ctx.scene->has<scene::MeshRenderer>(e)) {
             // Ray in the mesh's local space: unit cube / sphere of radius 0.5, or a model's bounds.
             vec3 boxMin{-0.5f, -0.5f, -0.5f}, boxMax{0.5f, 0.5f, 0.5f};
-            const bool isModel = !ctx.scene->get<scene::MeshRenderer>(e)->model.empty();
+            const scene::MeshRenderer& mr = *ctx.scene->get<scene::MeshRenderer>(e);
+            const bool isModel = !mr.model.empty();
             if (isModel) {
-                const render::CachedModel* m = ctx.models ? ctx.models->get(ctx.scene->get<scene::MeshRenderer>(e)->model) : nullptr;
+                const render::CachedModel* m = ctx.models ? ctx.models->get(mr.model, mr.part) : nullptr;
                 if (!m || m->failed) continue;
                 boxMin = m->boundsMin;
                 boxMax = m->boundsMax;
@@ -260,7 +261,7 @@ scene::EntityId SceneViewPanel::pick(EditorContext& ctx, ImVec2 min, ImVec2 max,
             const vec3 o = math::transformPoint(inv, ray.origin);
             const vec3 d = math::transformDir(inv, ray.dir);
             std::optional<float> hit;
-            if (!isModel && ctx.scene->get<scene::MeshRenderer>(e)->mesh == render::MeshId::Sphere) {
+            if (!isModel && mr.mesh == render::MeshId::Sphere) {
                 const float a = math::dot(d, d), b = math::dot(o, d), c = math::dot(o, o) - 0.25f;
                 const float disc = b * b - a * c;
                 if (disc >= 0.0f) {

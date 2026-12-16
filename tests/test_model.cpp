@@ -172,3 +172,68 @@ TEST_CASE("models: tangents and skin weights come from the file, and survive the
     check(assets::loadModel(file, &error), 1.0f);
     std::filesystem::remove_all(dir);
 }
+
+TEST_CASE("a model in parts: its nodes keep their names, places and meshes") {
+    std::string error;
+    const auto parts = assets::loadModel(kModels / "tree.gltf", &error, assets::ModelForm::Parts);
+    const auto whole = assets::loadModel(kModels / "tree.gltf", &error);
+    REQUIRE_MESSAGE(parts, error);
+    REQUIRE(whole);
+    CHECK(whole->nodes.empty());
+    REQUIRE(!parts->nodes.empty());
+    CHECK(parts->triangleCount() == whole->triangleCount());
+    // Putting the parts back together gives the model.
+    std::vector<math::mat4> world;
+    for (const assets::ModelNode& n : parts->nodes) {
+        REQUIRE(n.parent < static_cast<i32>(world.size()));
+        const math::mat4 local = math::trs(n.position, n.rotation, n.scale);
+        world.push_back(n.parent < 0 ? local : world[static_cast<usize>(n.parent)] * local);
+    }
+    float top = 0.0f;
+    for (const assets::ModelMesh& m : parts->meshes)
+        for (const assets::ModelVertex& v : m.vertices) top = std::max(top, math::transformPoint(world[static_cast<usize>(m.node)], v.position).y);
+    CHECK(top == doctest::Approx(whole->boundsMax.y));
+}
+
+TEST_CASE("a model in parts: names are made unique, and mirrored and turned nodes stay so") {
+    const auto file = std::filesystem::temp_directory_path() / "ayana_parts.gltf";
+    std::ofstream(file) << R"({"asset":{"version":"2.0"},"scenes":[{"nodes":[0]}],"nodes":[{"name":"Car","children":[1,2,3]},
+        {"name":"Wheel","mesh":0,"translation":[1,2,3],"rotation":[0,0.70710678,0,0.70710678]},{"name":"Wheel","mesh":0,"scale":[-2,1,1]},
+        {"mesh":0,"matrix":[0,0,-2,0, 0,3,0,0, 1,0,0,0, 4,5,6,1]}],
+        "meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],
+        "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}],
+        "bufferViews":[{"buffer":0,"byteLength":36}],
+        "buffers":[{"byteLength":36,"uri":"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA"}]})";
+    const auto model = assets::loadModel(file, nullptr, assets::ModelForm::Parts);
+    REQUIRE(model);
+    REQUIRE(model->nodes.size() == 4);
+    CHECK(model->nodes[1].name == "Wheel");
+    CHECK(model->nodes[2].name == "Wheel (1)");
+    CHECK(model->nodes[3].name == "Part 4");
+    CHECK(model->nodes[1].parent == 0);
+    CHECK(model->meshes.size() == 3);
+    const auto corner = [&](usize i) { // where the node puts (1, 0, 0)
+        const assets::ModelNode& n = model->nodes[i];
+        return math::transformPoint(math::trs(n.position, n.rotation, n.scale), {1, 0, 0});
+    };
+    CHECK(math::length(corner(1) - math::vec3{1, 2, 2}) < 1e-4f);
+    CHECK(math::length(corner(2) - math::vec3{-2, 0, 0}) < 1e-4f);
+    CHECK(math::length(corner(3) - math::vec3{4, 5, 4}) < 1e-4f);
+
+    // Imported, at another scale, and kept.
+    const auto cache = std::filesystem::temp_directory_path() / "ayana_parts_cache";
+    std::filesystem::remove_all(cache);
+    for (int i = 0; i < 2; ++i) {
+        const auto big = assets::importModel(file, {.scale = 10.0f}, cache, nullptr, assets::ModelForm::Parts);
+        REQUIRE(big);
+        REQUIRE(big->nodes.size() == 4);
+        CHECK(big->nodes[3].position.y == 50.0f);
+        CHECK(big->nodes[2].name == "Wheel (1)");
+        CHECK(big->meshes[0].node == 1);
+        const auto whole = assets::importModel(file, {.scale = 10.0f}, cache); // the other form has a result of its own
+        REQUIRE(whole);
+        CHECK(whole->nodes.empty());
+    }
+    std::filesystem::remove_all(cache);
+    std::filesystem::remove(file);
+}

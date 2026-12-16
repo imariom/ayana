@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ayana/assets/AssetDatabase.h"
+#include "ayana/assets/Model.h"
 #include "ayana/core/Guid.h"
 #include "ayana/reflect/Type.h"
 #include "ayana/scene/Scene.h"
@@ -88,6 +89,10 @@ Scene prefabFromInstance(Scene& scene, EntityId root);
 // Makes a prefab from an ordinary object tree: returns its content and links
 // the objects to it in place (they become an instance, keeping their Guids).
 Scene makePrefab(Scene& scene, EntityId root, std::string_view path);
+
+// A model's parts as a prefab called `name`: an object for each node, placed as in the model, showing its part of the file at
+// `path` (D-243). `model` was loaded as ModelForm::Parts.
+Scene modelPrefab(const assets::ModelData& model, std::string_view path, std::string_view name);
 
 // The prefab at `path` changed from `oldPrefab` to `newPrefab`: updates every
 // instance in the scene. Values the instance didn't override (equal to the old

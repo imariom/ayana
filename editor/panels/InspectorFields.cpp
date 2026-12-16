@@ -5,6 +5,7 @@
 #include "../app/Icons.h"
 #include "../app/Widgets.h"
 
+#include <ayana/render/ModelCache.h>
 #include <imgui_internal.h>
 
 #include <algorithm>
@@ -219,6 +220,28 @@ bool choiceRow(const char* label, int& value, std::initializer_list<const char*>
             }
             ++i;
         }
+        ImGui::EndCombo();
+    }
+    ImGui::PopID();
+    return changed;
+}
+
+bool modelPartField(EditorContext& ctx, const std::string& model, std::string& part) {
+    if (!ctx.models) return false;
+    ImGui::PushID("modelPart");
+    propertyLabel("Part", "All of the model, or one part of it by itself");
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+    const ComboStyle style;
+    bool changed = false;
+    if (ImGui::BeginCombo("##c", part.empty() ? "All" : part.c_str())) {
+        const auto choose = [&](const std::string& name, const char* label) {
+            if (!ImGui::Selectable(label, part == name) || part == name) return;
+            part = name;
+            changed = true;
+        };
+        choose({}, "All");
+        for (const assets::ModelNode& n : ctx.models->parts(model))
+            if (ctx.models->get(model, n.name)) choose(n.name, n.name.c_str()); // one without a mesh shows nothing
         ImGui::EndCombo();
     }
     ImGui::PopID();

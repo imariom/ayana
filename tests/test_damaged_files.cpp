@@ -4,6 +4,7 @@
 #include "Damage.h"
 
 #include <ayana/render/RenderWorld.h>
+#include <ayana/scene/Prefab.h>
 #include <ayana/scene/SceneFile.h>
 #include <doctest/doctest.h>
 
@@ -167,6 +168,8 @@ TEST_CASE("damaged models load or are refused") {
             if (assets::loadModel(file, &error)) ++loaded;
             else CHECK_MESSAGE(!error.empty(), rel, " round ", round, ": refused without saying why");
             error.clear();
+            if (const auto parts = assets::loadModel(file, &error, assets::ModelForm::Parts))
+                CHECK(scene::modelPrefab(*parts, rel, "Damaged").all().size() >= parts->nodes.size());
             if (!assets::loadModelImage(file, 0, &error)) CHECK(!error.empty()); // rock.glb has none
         }
     }

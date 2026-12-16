@@ -196,6 +196,25 @@ void EditorApp::installAssetOps() {
     ops.newMaterial = [this, newText](const std::string& folder, const render::MaterialAsset& material) {
         return newText(folder, "New Material", ".material", render::writeMaterial(material, &m_assets), "Material");
     };
+    ops.newModelPrefab = [this](const std::string& model) -> std::string {
+        const assets::AssetInfo* a = m_assets.isOpen() ? m_assets.find(model) : nullptr;
+        if (!a || a->type != assets::AssetType::Model) return {};
+        std::string error;
+        const std::optional<assets::ModelData> data = assets::importModel(m_assets.absolutePath(model), assets::ModelImport::from(a->settings),
+                                                                          m_assets.cacheFolder(), &error, assets::ModelForm::Parts);
+        std::string name = a->name;
+        if (!name.empty()) name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+        const fs::path p = uniquePath(m_assets.absolutePath(model).parent_path(), name, ".prefab");
+        if (!data || !scene::saveSceneFile(scene::modelPrefab(*data, model, name), p, &error, &m_assets, &m_prefabs)) {
+            log::error("Couldn't make a prefab of {}: {}", model, error);
+            return {};
+        }
+        m_commands.beginCommand("Make Prefab " + p.filename().string());
+        m_commands.recordCreated(p);
+        log::info("Created {}", relativeTo(m_assets.root(), p));
+        applyAssetChanges(m_assets.refresh());
+        return relativeTo(m_assets.root(), p);
+    };
     ops.writeText = [this](const std::string& path, const std::string& text, const std::string& name) -> std::string {
         if (!m_assets.isOpen()) return "no project";
         const fs::path p = m_assets.absolutePath(path);

@@ -674,14 +674,18 @@ void InspectorPanel::drawMeshRenderer(EditorContext& ctx, scene::MeshRenderer& m
         m_modelPicked = mesh == 2;
         if (mesh < 2) {
             mr.model.clear();
+            mr.part.clear();
             mr.mesh = mesh == 1 ? render::MeshId::Sphere : render::MeshId::Cube;
         } else {
             mr.material.baseColor = {1.0f, 1.0f, 1.0f}; // models: base color is a tint
         }
     }
     if (isModel) {
-        assetField(ctx, "Model", mr.model, assets::AssetType::Model);
-        if (const render::CachedModel* cm = ctx.models && !mr.model.empty() ? ctx.models->get(mr.model) : nullptr) {
+        if (assetField(ctx, "Model", mr.model, assets::AssetType::Model)) mr.part.clear();
+        if (!mr.model.empty() && modelPartField(ctx, mr.model, mr.part)) ctx.commands->markEdit();
+        const render::CachedModel* cm = ctx.models && !mr.model.empty() ? ctx.models->get(mr.model, mr.part) : nullptr;
+        if (!cm && !mr.part.empty()) ui::text("The model has no such part.", fonts().regular, metrics().fontCaption, colors().statusError.u32());
+        if (cm) {
             const std::string info = cm->failed ? std::string("Failed to load (see Console)")
                                                 : std::to_string(cm->parts.size()) + " materials · " +
                                                       std::to_string(cm->triangles) + " triangles";

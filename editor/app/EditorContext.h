@@ -277,6 +277,8 @@ struct EditorContext {
         std::function<std::string(const std::string& folder)> newAnimator;
         // A material with these settings (D-239); the new asset's path, or "" on failure.
         std::function<std::string(const std::string& folder, const render::MaterialAsset& material)> newMaterial;
+        // The parts of a model as a prefab beside it (D-243); the new asset's path, or "" on failure, which is logged.
+        std::function<std::string(const std::string& model)> newModelPrefab;
         // Writes a text asset as one undo step called `name` (the Animator panel's edits). An error, or "".
         std::function<std::string(const std::string& path, const std::string& text, const std::string& name)> writeText;
         std::function<void(const std::string& path)> reimport;      // "" = everything

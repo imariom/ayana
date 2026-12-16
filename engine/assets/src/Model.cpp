@@ -11,6 +11,7 @@
 #include <memory>
 #include <map>
 #include <set>
+#include <tuple>
 #include <utility>
 
 namespace ayana::assets {
@@ -77,24 +78,24 @@ void computeNormals(std::vector<ModelVertex>& v, const std::vector<u32>& idx, us
 
 class Importer {
 public:
-    explicit Importer(const cgltf_data& data) : m_data(data) {}
+    Importer(const cgltf_data& data, ModelForm form) : m_data(data), m_parts(form == ModelForm::Parts) {}
 
     ModelData run() {
         // Materials (index = position in the file; one extra default at the end when needed).
         for (cgltf_size i = 0; i < m_data.materials_count; ++i) m_out.materials.push_back(convert(m_data.materials[i]));
         const cgltf_scene* scene = m_data.scene ? m_data.scene : (m_data.scenes_count ? &m_data.scenes[0] : nullptr);
         if (scene) {
-            for (cgltf_size i = 0; i < scene->nodes_count; ++i) visit(*scene->nodes[i]);
+            for (cgltf_size i = 0; i < scene->nodes_count; ++i) visit(*scene->nodes[i], -1);
         } else {
             for (cgltf_size i = 0; i < m_data.nodes_count; ++i)
-                if (!m_data.nodes[i].parent) visit(m_data.nodes[i]);
+                if (!m_data.nodes[i].parent) visit(m_data.nodes[i], -1);
         }
         // Meshes in material order; bounds.
         vec3 lo{FLT_MAX, FLT_MAX, FLT_MAX}, hi{-FLT_MAX, -FLT_MAX, -FLT_MAX};
-        for (auto& [key, mesh] : m_meshes) { // sorted by material, then skin
+        for (auto& [key, mesh] : m_meshes) { // sorted by node, material, then skin
             if (mesh.indices.empty()) continue;
             if (!m_hasTangents.contains(key)) mesh.tangents.clear();
-            if (key.second < 0) mesh.skin.clear();
+            if (mesh.skinIndex < 0) mesh.skin.clear();
             for (const ModelVertex& v : mesh.vertices) {
                 lo = math::min(lo, v.position);
                 hi = math::max(hi, v.position);
@@ -157,15 +158,36 @@ private:
         return *m_default;
     }
 
-    void visit(const cgltf_node& node) {
+    i32 addNode(const cgltf_node& node, i32 parent) {
+        float local[16];
+        cgltf_node_transform_local(&node, local);
+        const mat4 m = toMat4(local);
+        ModelNode out{.name = node.name && *node.name ? node.name : "Part " + std::to_string(m_out.nodes.size() + 1), .parent = parent};
+        if (const std::string base = out.name; !m_names.insert(out.name).second)
+            for (int i = 1; !m_names.insert(out.name = base + " (" + std::to_string(i) + ")").second;) ++i;
+        out.position = m.cols[3].xyz();
+        const vec3 x = m.cols[0].xyz(), y = m.cols[1].xyz(), z = m.cols[2].xyz();
+        out.scale = {math::length(x), math::length(y), math::length(z)};
+        if (math::dot(math::cross(x, y), z) < 0.0f) out.scale.x = -out.scale.x; // a mirror: a rotation can't be one
+        if (out.scale.x != 0.0f && out.scale.y > 0.0f && out.scale.z > 0.0f)
+            out.rotation = math::quat::fromBasis(x / out.scale.x, y / out.scale.y, z / out.scale.z);
+        m_out.nodes.push_back(std::move(out));
+        return static_cast<i32>(m_out.nodes.size()) - 1;
+    }
+
+    void visit(const cgltf_node& node, i32 parent) {
+        const i32 index = m_parts ? addNode(node, parent) : -1;
         if (node.mesh) {
-            float world[16];
-            cgltf_node_transform_world(&node, world);
-            const mat4 m = toMat4(world);
+            mat4 m = mat4::identity();
+            if (!m_parts) {
+                float world[16];
+                cgltf_node_transform_world(&node, world);
+                m = toMat4(world);
+            }
             const i32 skin = node.skin ? static_cast<i32>(node.skin - m_data.skins) : -1;
-            for (cgltf_size i = 0; i < node.mesh->primitives_count; ++i) addPrimitive(node.mesh->primitives[i], m, skin);
+            for (cgltf_size i = 0; i < node.mesh->primitives_count; ++i) addPrimitive(node.mesh->primitives[i], m, skin, index);
         }
-        for (cgltf_size i = 0; i < node.children_count; ++i) visit(*node.children[i]);
+        for (cgltf_size i = 0; i < node.children_count; ++i) visit(*node.children[i], index);
     }
 
     // Four joints a vertex: glTF's first set, which holds the strongest ones.
@@ -190,7 +212,7 @@ private:
         return out;
     }
 
-    void addPrimitive(const cgltf_primitive& p, const mat4& world, i32 skin) {
+    void addPrimitive(const cgltf_primitive& p, const mat4& world, i32 skin, i32 node) {
         if (p.type != cgltf_primitive_type_triangles) return; // points / lines / strips are skipped
         const cgltf_accessor* pos = findAttribute(p, cgltf_attribute_type_position);
         if (!pos || pos->count == 0) return;
@@ -202,10 +224,11 @@ private:
         if (!joints || !weights || joints->count < pos->count || weights->count < pos->count) skin = -1;
         // Tangents belong to the file's normals and UVs: without those they mean nothing.
         const cgltf_accessor* tan = nrm && uv ? findAttribute(p, cgltf_attribute_type_tangent) : nullptr;
-        const std::pair key{material, skin};
+        const Key key{node, material, skin};
         ModelMesh& mesh = m_meshes[key];
         mesh.material = material;
         mesh.skinIndex = skin;
+        mesh.node = node;
 
         const mat4 normalMatrix = math::transpose(math::inverse(world));
         const bool flip = math::dot(math::cross(world.cols[0].xyz(), world.cols[1].xyz()), world.cols[2].xyz()) < 0.0f;
@@ -254,10 +277,13 @@ private:
             mesh.tangents.push_back(anyTangent(mesh.vertices[i].normal));
     }
 
+    using Key = std::tuple<i32, u32, i32>; // node, material and skin
     const cgltf_data& m_data;
+    bool m_parts;
     ModelData m_out;
-    std::map<std::pair<u32, i32>, ModelMesh> m_meshes; // by material and skin
-    std::set<std::pair<u32, i32>> m_hasTangents;       // those with UVs
+    std::map<Key, ModelMesh> m_meshes;
+    std::set<Key> m_hasTangents; // those with UVs
+    std::set<std::string> m_names;
     std::optional<u32> m_default;
 };
 
@@ -340,7 +366,7 @@ std::optional<std::vector<u8>> loadModelImage(const std::filesystem::path& path,
     return out;
 }
 
-std::optional<ModelData> loadModel(const std::filesystem::path& path, std::string* error) {
+std::optional<ModelData> loadModel(const std::filesystem::path& path, std::string* error, ModelForm form) {
     auto fail = [&](std::string msg) -> std::optional<ModelData> {
         if (error) *error = path.filename().string() + ": " + msg;
         return std::nullopt;
@@ -348,7 +374,7 @@ std::optional<ModelData> loadModel(const std::filesystem::path& path, std::strin
     std::string why;
     const auto data = open(path, why);
     if (!data) return fail(why);
-    ModelData model = Importer(*data).run();
+    ModelData model = Importer(*data, form).run();
     if (model.meshes.empty()) return fail("no triangle meshes");
     for (cgltf_size i = 0; i < data->buffers_count; ++i) {
         const char* uri = data->buffers[i].uri;

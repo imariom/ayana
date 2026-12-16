@@ -6,6 +6,7 @@
 #include <ayana/render/Renderer.h>
 #include <ayana/rhi/Device.h>
 #include <ayana/scene/AssetPreloader.h>
+#include <ayana/scene/Prefab.h>
 #include <ayana/scene/Scene.h>
 #include <ayana/scene/SceneFile.h>
 #include <doctest/doctest.h>
@@ -422,4 +423,41 @@ TEST_CASE("models: preloading one brings its textures too") {
     CHECK(preloader.progress("wall.gltf") == 1.0f);
     fs::remove(s.root / "red.tga"); // what shows now was loaded already
     CHECK(mostly(at(s.show("wall.gltf"), 0, 0), 0));
+}
+
+TEST_CASE("models: a prefab of one's parts looks like the model, and a part can move") {
+    ModelStage s;
+    REQUIRE(s.ok);
+    s.file("red.tga", tga({255, 0, 0, 255}));
+    std::string text = wallModel(R"({"uri":"red.tga"})"); // two small walls: left and right
+    const std::string nodes = R"("nodes":[{"mesh":0}])";
+    text.replace(text.find(nodes), nodes.size(),
+                 R"("nodes":[{"children":[1,2],"name":"Pair"},{"mesh":0,"name":"Left","translation":[-0.5,0,0],"scale":[0.4,0.4,1]},
+                    {"mesh":0,"name":"Right","translation":[0.5,0,0],"scale":[0.4,0.4,1]}])");
+    s.file("pair.gltf", text);
+    const std::vector<RGB> whole = s.show("pair.gltf");
+    CHECK(mostly(at(whole, -1, 0), 0));
+    CHECK(mostly(at(whole, 1, 0), 0));
+
+    const auto data = assets::importModel(s.root / "pair.gltf", {}, {}, nullptr, assets::ModelForm::Parts);
+    REQUIRE(data);
+    const scene::Scene prefab = scene::modelPrefab(*data, "pair.gltf", "Pair");
+    REQUIRE(prefab.roots().size() == 1);
+    REQUIRE(prefab.all().size() == 3); // the model's own root is the prefab's
+    const auto drawn = [&](const scene::Scene& scene) {
+        scene.buildRenderWorld(s.world, nullptr, &s.models, nullptr, nullptr, &s.materials);
+        s.world.drawGrid = s.world.drawSky = false;
+        s.world.sun = {{0, 0, -1}, {1, 1, 1}, 3.0f};
+        return s.draw();
+    };
+    CHECK(drawn(prefab) == whole);
+
+    scene::Scene placed;
+    scene::instantiatePrefab(placed, prefab, "pair.prefab", scene::kNoEntity);
+    for (const scene::EntityId e : placed.all())
+        if (placed.name(e) == "Left") placed.transform(e).position.x = 20.0f;
+    const std::vector<RGB> moved = drawn(placed);
+    CHECK(at(moved, -1, 0)[0] < 10);
+    CHECK(mostly(at(moved, 1, 0), 0));
+    CHECK(s.models.get("pair.gltf", "Nobody") == nullptr);
 }

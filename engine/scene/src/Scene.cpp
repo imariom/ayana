@@ -603,7 +603,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             if (mr->model.empty()) {
                 out.draws.push_back({mr->mesh, nullptr, worldMatrix(id), mr->material, shared});
             } else if (models) {
-                const render::CachedModel* model = models->get(mr->model);
+                const render::CachedModel* model = models->get(mr->model, mr->part);
                 if (model && !model->failed) {
                     const mat4 w = worldMatrix(id);
                     const vec3 tint = mr->material.baseColor;

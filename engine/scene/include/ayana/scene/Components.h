@@ -71,6 +71,8 @@ struct MeshRenderer {
     render::MeshId mesh = render::MeshId::Cube;
     AYANA_FIELD(Asset = Model)
     std::string model; // asset path, e.g. "Models/tree.gltf"
+    AYANA_FIELD(Tooltip = "One part of the model, by its name. Empty: all of it")
+    std::string part; // one node of the model, by name; empty: all of it (D-243)
     render::Material material;
     AYANA_FIELD(Asset = Material, Tooltip = "A material file, used instead of the settings here and the model's own")
     std::string materialAsset; // asset path, e.g. "Materials/bricks.material" (D-238)

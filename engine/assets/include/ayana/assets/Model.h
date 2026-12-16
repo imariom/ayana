@@ -41,7 +41,7 @@ struct ModelMaterial {
     std::string baseColorTexture, metallicRoughnessTexture, normalTexture, emissiveTexture;
 };
 
-// All triangles that share a material and a skin, with node transforms baked in (static mesh).
+// All triangles that share a material and a skin: of the whole model, with the nodes' transforms baked in, or of one node.
 struct ModelMesh {
     std::vector<ModelVertex> vertices;
     // The streams that not every mesh has: empty, or one for each vertex (D-237).
@@ -50,10 +50,26 @@ struct ModelMesh {
     i32 skinIndex = -1; // which of the file's skins the joints are in
     std::vector<u32> indices; // triangle list, counter-clockwise front faces
     u32 material = 0;
+    i32 node = -1; // ModelForm::Parts: whose it is, in ModelData::nodes; its vertices are in that node's space
+};
+
+// One of the objects a model was made of.
+struct ModelNode {
+    std::string name; // unique in the model: "Wheel", "Wheel (1)"; "Part 3" for a nameless one
+    i32 parent = -1;  // comes before it; -1: none
+    math::vec3 position{};
+    math::quat rotation{};
+    math::vec3 scale{1, 1, 1};
+};
+
+enum class ModelForm : u8 {
+    Whole, // one mesh for each material: the fewest draws
+    Parts, // the nodes, each with its own meshes, so that they can move (D-243)
 };
 
 struct ModelData {
     std::vector<ModelMesh> meshes;
+    std::vector<ModelNode> nodes; // ModelForm::Parts only
     std::vector<ModelMaterial> materials;
     math::vec3 boundsMin{};
     math::vec3 boundsMax{};
@@ -62,7 +78,7 @@ struct ModelData {
 };
 
 // Loads the default scene of a glTF file. On failure returns nullopt and sets `error`.
-std::optional<ModelData> loadModel(const std::filesystem::path& path, std::string* error = nullptr);
+std::optional<ModelData> loadModel(const std::filesystem::path& path, std::string* error = nullptr, ModelForm form = ModelForm::Whole);
 
 // The encoded bytes (PNG, JPEG) of an image inside a glTF file: "#2" is index 2. An external image has none here.
 std::optional<std::vector<u8>> loadModelImage(const std::filesystem::path& path, usize index, std::string* error = nullptr);

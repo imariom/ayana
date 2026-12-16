@@ -4103,6 +4103,16 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-243 A model's parts are objects that name their node (2026-12-16, TODO 2.1)
+
+* **Placing a model gives one object**, drawn with one mesh for each material, as before: the fewest draws, and right for scenery.
+* **Make Prefab of Its Parts**, in a model's menu in Assets, writes a prefab beside the model: an object for each of its nodes, placed
+  as in the file, whose Mesh Renderer names the model and the **part** it shows. The parts can then be moved, animated, hidden, or
+  given their own material or scripts.
+* **A part is found by its node's name**, so exporting the model again updates its shape everywhere. Names that occur twice get a
+  number, in the file's order. Nodes added or moved since aren't put into the prefab: it's the user's own by then. Make a new one.
+* **The parts' meshes are separate from the whole model's**, in their own nodes' space, and loaded only when an object uses one.
+
 ## D-242 A model keeps the look its file gives it (2026-12-16, TODO 2.1)
 
 * **An imported model shows its own materials at once**: color, metal/rough, normal and emissive textures, cutout, transparency and
