@@ -59,7 +59,6 @@ public class PlayerController : Behaviour
         Entity.Velocity = new Vector3(velocity.X, velocity.Y, 0);
 
         Animate(move);
-        World.SetOrder(Entity, World.Order(Position.Y - 0.65f));
         World.SetColor(Entity, invulnerable > 0f && (int)(invulnerable * 14) % 2 == 0
             ? new Vector4(1, 0.45f, 0.45f, 0.7f) : Vector4.One);
         UpdateSlash();

@@ -167,7 +167,7 @@ the most games.
   - Depends on: 1.1, 1.2
   - Approach: a new editor panel that reuses the collider handles
 
-- [ ] **1.4 Add sorting layers and Y-sorting** `[MUST]` `[M]`
+- [x] **1.4 Add sorting layers and Y-sorting** `[MUST]` `[M]`
   - Why: top-down games need it, and today each one scripts its own
   - Current state: one integer order (`engine/scene/include/ayana/scene/Components.h:211`); Emberwood sorts in `samples/emberwood/Assets/Scripts/World.cs:56`
   - Done when: projects define named layers, sprites and tiles can sort by Y within a layer, old scenes look the same, and Emberwood no longer needs its script
