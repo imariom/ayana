@@ -360,6 +360,7 @@ int runHeadless(const HeadlessOptions& options) {
         };
         viewSize();
         scripts.setPreloader(&preloader);
+        scripts.setAssets(&assetDb);
         scripts.setSceneLoader(
             [&assetDb](const std::string& path, std::string& error) {
                 return scene::loadSceneFile(assetDb.absolutePath(path), &error, &assetDb);

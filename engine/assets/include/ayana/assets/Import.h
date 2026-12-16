@@ -36,12 +36,30 @@ struct SpriteFrame {
     }
 };
 
+// Which of a tile's eight neighbors are the same terrain, as bits: right, then counter-clockwise (D-222).
+enum TerrainNeighbor : u8 {
+    kRight = 1, kUpRight = 2, kUp = 4, kUpLeft = 8, kLeft = 16, kDownLeft = 32, kDown = 64, kDownRight = 128
+};
+struct TerrainTile {
+    i32 tile = 0;     // its number in the tileset, row by row from the top left
+    u8 neighbors = 0; // the TerrainNeighbors it's drawn for
+    bool operator==(const TerrainTile&) const = default;
+};
+struct TileTerrain {
+    std::string name;
+    std::vector<TerrainTile> tiles;
+    bool operator==(const TileTerrain&) const = default;
+};
+
 struct TextureImport {
     bool smooth = false; // texture.filter smooth: sprites and tiles are sampled smoothly, not pixelated
     u32 maxSize = 0;     // texture.max_size: the longest side in memory, in pixels (0: as in the file)
     // texture.frame x y width height pivotX pivotY [name], a line each: its sprites, in order. They don't change the
     // image. texture.shape i x y x y ...: the collision shape of frame i. None: the whole image is one sprite, or the grid a Sprite Renderer gives.
     std::vector<SpriteFrame> frames;
+    // texture.terrain name, a line each, and texture.terrain_tile i tile neighbors: a tile of terrain i. For a texture
+    // used as a tileset (D-222).
+    std::vector<TileTerrain> terrains;
     bool operator==(const TextureImport&) const = default;
 
     static TextureImport from(const ImportSettings& settings);

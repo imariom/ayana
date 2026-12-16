@@ -40,6 +40,7 @@ void setValue(ImportSettings& settings, std::string_view key, std::string value)
 }
 
 constexpr std::string_view kFrameKey = "texture.frame", kShapeKey = "texture.shape";
+constexpr std::string_view kTerrainKey = "texture.terrain", kTerrainTileKey = "texture.terrain_tile";
 
 std::optional<SpriteFrame> parseFrame(const std::string& text) {
     std::istringstream in(text);
@@ -60,6 +61,21 @@ void parseShape(const std::string& text, std::vector<SpriteFrame>& frames) {
     std::vector<math::vec2> shape;
     for (math::vec2 p; in >> p.x >> p.y;) shape.push_back(p);
     if (shape.size() >= 3 && in.eof()) frames[index].shape = std::move(shape);
+}
+
+// "i tile neighbors": a tile of one of the terrains.
+void parseTerrainTile(const std::string& text, std::vector<TileTerrain>& terrains) {
+    std::istringstream in(text);
+    in.imbue(std::locale::classic());
+    usize index = 0;
+    i32 tile = 0, neighbors = 0;
+    if (!(in >> index >> tile >> neighbors) || index >= terrains.size() || tile < 0 || neighbors < 0 || neighbors > 255) return;
+    terrains[index].tiles.push_back({tile, static_cast<u8>(neighbors)});
+}
+
+std::string oneLine(std::string text) {
+    std::ranges::replace_if(text, [](char c) { return c == '\n' || c == '\r'; }, ' ');
+    return text;
 }
 
 std::string frameText(const SpriteFrame& f) {
@@ -265,13 +281,19 @@ TextureImport TextureImport::from(const ImportSettings& settings) {
             if (std::optional<SpriteFrame> f = parseFrame(value)) t.frames.push_back(std::move(*f));
     for (const auto& [key, value] : settings)
         if (key == kShapeKey) parseShape(value, t.frames);
+    for (const auto& [key, value] : settings)
+        if (key == kTerrainKey) t.terrains.push_back({value, {}});
+    for (const auto& [key, value] : settings)
+        if (key == kTerrainTileKey) parseTerrainTile(value, t.terrains);
     return t;
 }
 
 void TextureImport::store(ImportSettings& settings) const {
     setValue(settings, "texture.filter", smooth ? "smooth" : "");
     setValue(settings, "texture.max_size", maxSize ? std::to_string(maxSize) : "");
-    std::erase_if(settings, [](const auto& s) { return s.first == kFrameKey || s.first == kShapeKey; });
+    std::erase_if(settings, [](const auto& s) {
+        return s.first == kFrameKey || s.first == kShapeKey || s.first == kTerrainKey || s.first == kTerrainTileKey;
+    });
     for (const SpriteFrame& f : frames) settings.emplace_back(kFrameKey, frameText(f));
     for (usize i = 0; i < frames.size(); ++i) {
         if (frames[i].shape.size() < 3) continue;
@@ -279,6 +301,10 @@ void TextureImport::store(ImportSettings& settings) const {
         for (const math::vec2 p : frames[i].shape) text += std::format(" {} {}", p.x, p.y);
         settings.emplace_back(kShapeKey, std::move(text));
     }
+    for (const TileTerrain& t : terrains) settings.emplace_back(kTerrainKey, t.name.empty() ? "Terrain" : oneLine(t.name));
+    for (usize i = 0; i < terrains.size(); ++i)
+        for (const TerrainTile& t : terrains[i].tiles)
+            settings.emplace_back(kTerrainTileKey, std::format("{} {} {}", i, t.tile, static_cast<int>(t.neighbors)));
 }
 
 ModelImport ModelImport::from(const ImportSettings& settings) {

@@ -950,6 +950,9 @@ Methods on an object with a **Tilemap**, for destructible and generated levels (
 * `map:set_tile(x, y, tile, layer?)` (-1 erases), `map:fill_tiles(x0, y0, x1, y1, tile, layer?)` (a rectangle,
   corners inclusive), `map:flood_fill(x, y, tile, layer?)` (the touching cells with the same tile; empty space up to
   one cell past the layer's tiles; returns how many changed), `map:clear_tiles(layer?)`, `map:tile_count(layer?)`.
+* `map:set_terrain(x, y, name, layer?)` and `map:fill_terrain(x0, y0, x1, y1, name, layer?)` paint with one of the
+  tileset's **terrains** (TODO 1.10, D-222): each cell gets the edge, corner or middle tile that fits, and so do the cells
+  around it. `""` erases the same way. `map:terrain(x, y, layer?)` is the name at a cell, or `""`.
 * `map:cell_at(point)` is the cell a world point is in; `map:cell_center(x, y)` the world point at a cell's middle.
   Both follow the map's position, rotation and scale.
 * A layer with Collision: its colliders follow the changes before the next physics step (made again once a frame

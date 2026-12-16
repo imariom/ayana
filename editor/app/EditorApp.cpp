@@ -1380,6 +1380,7 @@ void EditorApp::play(bool runScripts) {
         m_cursorLockNoted = false;
         // scene.load (M3-G step 6, D-178): only the Play copy changes; Stop brings back the scene being edited.
         m_scripts.setPreloader(&m_preloader);
+        m_scripts.setAssets(&m_assets);
         m_scripts.setSceneLoader(
             [this](const std::string& path, std::string& error) -> std::optional<scene::Scene> {
                 if (!m_assets.isOpen()) {

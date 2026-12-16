@@ -32,6 +32,16 @@ public class Driver : Behaviour
         map.ClearTiles("Decor");
         map.FillTiles(7, 0, 6, 0, 3);
         Engine.Print($"parity: decor cleared {map.TileCount("Decor")}, filled to (7,0) {map.Tile(7, 0)}, count {map.TileCount()}");
+        // Terrains (D-222): tiles 0 to 8 of the 3 x 3 sheet are the corners, sides and middle of Grass.
+        var land = Scene.Find("Land")!.Value;
+        string Row(int y) => $"{land.Tile(0, y)} {land.Tile(1, y)} {land.Tile(2, y)} {land.Tile(3, y)}";
+        land.FillTerrain(3, 0, 0, 2, "Grass");
+        Engine.Print($"parity: grass rows {Row(2)} / {Row(1)} / {Row(0)}, terrain '{land.Terrain(1, 1)}', outside '{land.Terrain(9, 9)}'");
+        land.SetTerrain(3, 2, "");
+        land.SetTerrain(3, 1, "");
+        land.SetTerrain(3, 0, "");
+        Engine.Print($"parity: a column less {Row(2)} / {Row(1)} / {Row(0)}, count {land.TileCount()}");
+        Engine.Print($"parity: no such terrain fails {B(Fails(() => land.SetTerrain(0, 0, "Lava")))}, no terrains fails {B(Fails(() => map.SetTerrain(0, 0, "Grass")))}");
     }
 
     public override void OnUpdate(float dt)

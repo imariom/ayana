@@ -18,6 +18,16 @@ function on_start(self)
     map:clear_tiles("Decor")
     map:fill_tiles(7, 0, 6, 0, 3)
     print(`parity: decor cleared {map:tile_count("Decor")}, filled to (7,0) {map:tile(7, 0)}, count {map:tile_count()}`)
+    -- Terrains (D-222): tiles 0 to 8 of the 3 x 3 sheet are the corners, sides and middle of Grass.
+    local land = scene.find("Land")
+    local function row(y: number): string return `{land:tile(0, y)} {land:tile(1, y)} {land:tile(2, y)} {land:tile(3, y)}` end
+    land:fill_terrain(3, 0, 0, 2, "Grass")
+    print(`parity: grass rows {row(2)} / {row(1)} / {row(0)}, terrain '{land:terrain(1, 1)}', outside '{land:terrain(9, 9)}'`)
+    land:set_terrain(3, 2, "")
+    land:set_terrain(3, 1, "")
+    land:set_terrain(3, 0, "")
+    print(`parity: a column less {row(2)} / {row(1)} / {row(0)}, count {land:tile_count()}`)
+    print(`parity: no such terrain fails {fails(function() land:set_terrain(0, 0, "Lava") end)}, no terrains fails {fails(function() map:set_terrain(0, 0, "Grass") end)}`)
 end
 
 function on_update(self, dt)

@@ -157,6 +157,8 @@ public:
     void setSceneLoader(SceneLoader loader, std::string current);
     // What assets.preload and assets.progress use (D-206). Null: preloading is an error. Call after init().
     void setPreloader(scene::AssetPreloader* preloader);
+    // Where the tilesets' terrains come from (set_terrain, D-222). Null: tilesets have none. Call after init().
+    void setAssets(const assets::AssetDatabase* database);
     // Called after scene.load / load_additive / unload switched the scene, before on_scene_loaded: the host
     // refreshes what it took from the scene (the game camera's view size, ...).
     void setSceneChangedHandler(std::function<void()> handler);

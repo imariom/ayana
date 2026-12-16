@@ -97,6 +97,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `ContactWith(Entity other)` | `Contact2D?` | The object's contact with `other`, if they touch. |
 | `Destroy(float? delay = null)` | `void` | Removes the object (and its children) at the end of the current update, or after `delay` seconds of game time (it slows with the time scale and waits while paused). |
 | `Emit(int count = 1)` | `void` | Emits particles from the object's Particle Emitter 2D now, whether or not it's emitting (up to its maximum). |
+| `FillTerrain(int x0, int y0, int x1, int y1, string terrain, string? layer = null)` | `void` | The same for every cell of the rectangle between two corner cells (inclusive, any order). |
 | `FillTiles(int x0, int y0, int x1, int y1, int tile, string? layer = null)` | `void` | Sets every cell of the rectangle between two corner cells (inclusive, any order) to `tile` (-1 erases). |
 | `FindChild(string name)` | `Entity?` | The direct child with this name, or nothing. |
 | `FloodFill(int x, int y, int tile, string? layer = null)` | `int` | Replaces the region of touching cells (up, down, left, right) that have the same tile as cell (x, y) with `tile`. Empty space is filled up to one cell past the layer's tiles. How many cells changed. |
@@ -112,10 +113,12 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `SetAnimBool(string param, bool value)` | `void` | Sets a bool parameter of the object's Animator 2D. |
 | `SetAnimFloat(string param, float value)` | `void` | Sets a float or int parameter of the object's Animator 2D (an int is rounded). |
 | `SetParent(Entity? parent = null)` | `void` | Moves the object under `parent` (nothing: to the top of the Hierarchy), keeping where it is in the world. An error if `parent` is the object itself or one of its children. |
+| `SetTerrain(int x, int y, string terrain, string? layer = null)` | `void` | Makes cell (x, y) a terrain of the tileset's ("" erases it): picks the tile that fits, and fits the cells around it. |
 | `SetTile(int x, int y, int tile, string? layer = null)` | `void` | Sets the tile at cell (x, y) (-1 erases it). A collision layer's colliders follow before the next physics step. |
 | `SoundPlaying()` | `bool` | Whether the object's Audio Source is playing. Its volume and pitch apply as they change. |
 | `StopSound()` | `void` | Stops the object's Audio Source. |
 | `StopWalking()` | `void` | Stops the object's walk where it is. |
+| `Terrain(int x, int y, string? layer = null)` | `string` | The terrain of the tile at cell (x, y), by the name it has in the tileset, or "" for none. |
 | `Tile(int x, int y, string? layer = null)` | `int` | The tile at cell (x, y) of the object's Tilemap (an index into its tileset, row by row from the top left), or -1 for none. `layer`: a layer's name; the first layer without one. |
 | `TileCount(string? layer = null)` | `int` | How many cells of a layer have a tile. |
 | `TriggerAnim(string param)` | `void` | Sets a trigger parameter of the object's Animator 2D: on until a transition that reads it is taken. |
