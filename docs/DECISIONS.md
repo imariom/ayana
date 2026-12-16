@@ -4103,6 +4103,15 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-236 Bloom in 3D is the 2D one, with the 3D camera's settings (2026-12-16, TODO 0.7)
+
+* **The same passes and the same limit:** what's brighter than white glows. In 3D that's before the ACES curve, so strong
+  reflections of the sun glow, and surfaces in plain light don't.
+* **Bloom Strength and Spread on a 3D camera now count.** They were there before and did nothing, so a 3D scene saved with a
+  strength above 0 looks different. The default is 0, and none of the samples has one.
+* **The Scene view shows it**, as in 2D, from the game's 3D camera. The grid is drawn after it and doesn't glow, but the
+  scene still hides it, so the depth is kept for that pass.
+
 ## D-235 A view is a list of passes (2026-12-16, TODO 0.7)
 
 * **Each pass says what it reads and what it draws into,** and `PassList` works out the state changes between them. Before,

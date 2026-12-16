@@ -244,7 +244,8 @@ gone (D-096).
 A 2D camera's `ambientColor` is the light everywhere (white means unlit) and `bloomStrength` adds a halo to
 whatever is brighter than white. The halo covers the same share of the picture in a small Game view, full screen
 and on a Retina or 4K screen. `Light2D` is a point light: its `radius` grows with the object's scale (by the larger
-of the two, like a circle collider).
+of the two, like a circle collider). A 3D camera has `bloomStrength` too: bright reflections and sprites with a
+`brightness` above 1 glow there.
 
 **Shadows** (D-141):
 

@@ -557,6 +557,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
     if (tileView) tileView = &extended;
     bool haveSun = false;
     bool haveAmbient = false;
+    bool haveCamera3D = false;
     for (const EntityId id : all()) {
         if (!isActiveInHierarchy(id)) continue;
         const ParallaxDraw layered = parallaxAt(id);
@@ -636,6 +637,13 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             out.bloomStrength = std::max(0.0f, cam->bloomStrength);
             out.bloomSpread = cam->bloomSpread;
             haveAmbient = true;
+        }
+        // The 3D view's bloom: its game camera's (the chosen one, else the first), so the Scene view shows it too.
+        if (const CameraComponent* cam = get<CameraComponent>(id); cam && cam->enabled && cam->mode == CameraComponent::Mode::Perspective &&
+                                                                   (!haveCamera3D || id == m_cameraEffects.main)) {
+            out.bloomStrength3D = std::max(0.0f, cam->bloomStrength);
+            out.bloomSpread3D = cam->bloomSpread;
+            haveCamera3D = true;
         }
         if (const Light2D* l = get<Light2D>(id); l && l->enabled && l->radius > 0.0f && l->intensity > 0.0f) {
             const mat4 w = moved(worldMatrix(id), layered.shift);

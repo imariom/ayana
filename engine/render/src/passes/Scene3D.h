@@ -5,12 +5,12 @@
 
 namespace ayana::render {
 
-// The 3D view: sky, opaque meshes, sprites, then the editor's grid.
+// The 3D view: sky, opaque meshes, sprites, bloom, then the editor's grid.
 class Scene3D {
 public:
     Scene3D(Context& ctx, Sprites& sprites);
     ~Scene3D();
-    void add(PassList& passes, const RenderWorld& world, const Camera& camera, const SceneTarget& scene);
+    void add(PassList& passes, const RenderWorld& world, const Camera& camera, const SceneTarget& scene, Bloom& bloom);
 
 private:
     const GpuMesh* mesh(MeshId id) const;

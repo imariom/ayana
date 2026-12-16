@@ -92,7 +92,7 @@ void Renderer::render(rhi::CommandList& cmd, const RenderWorld& world, const Cam
     r.ensureTarget(width, height);
     r.ctx.stats = {};
     PassList passes;
-    r.scene3D.add(passes, world, camera, r.scene);
+    r.scene3D.add(passes, world, camera, r.scene, r.bloom);
     r.output.add(passes, r.scene, target, Output::Curve::Filmic);
     r.sprites.addUi(passes, world, target, width, height);
     passes.run(cmd);

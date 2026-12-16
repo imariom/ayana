@@ -757,3 +757,28 @@ TEST_CASE("prefabs: a save within the same clock tick reloads the prefab (D-162)
     REQUIRE(now);
     CHECK(now->get<Collider2D>(now->roots().front())->density == 5.0f);
 }
+
+TEST_CASE("bloom in 3D comes from the game's 3D camera") {
+    scene::Scene s;
+    const auto camera = [&](const char* name, scene::CameraComponent::Mode mode, float strength) {
+        const scene::EntityId id = s.create(name);
+        scene::CameraComponent c;
+        c.mode = mode;
+        c.bloomStrength = strength;
+        c.bloomSpread = strength * 0.1f;
+        s.set(id, c);
+        return id;
+    };
+    camera("2D", scene::CameraComponent::Mode::Orthographic2D, 1.0f);
+    camera("First", scene::CameraComponent::Mode::Perspective, 2.0f);
+    const scene::EntityId second = camera("Second", scene::CameraComponent::Mode::Perspective, 3.0f);
+    render::RenderWorld world;
+    s.buildRenderWorld(world, nullptr, nullptr);
+    CHECK(world.bloomStrength == 1.0f);
+    CHECK(world.bloomStrength3D == 2.0f);
+    CHECK(world.bloomSpread3D == doctest::Approx(0.2f));
+    s.cameraEffects().main = second; // a script picked it
+    s.buildRenderWorld(world, nullptr, nullptr);
+    CHECK(world.bloomStrength3D == 3.0f);
+    CHECK(world.bloomStrength == 1.0f);
+}

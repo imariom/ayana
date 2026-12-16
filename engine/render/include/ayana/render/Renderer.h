@@ -18,8 +18,8 @@ struct RenderStats {
 };
 
 // Simple forward renderer. Each view is a list of passes (PassList.h), which are in src/passes, a file each:
-//   3D: the scene in HDR (RGBA16F + D32F, reverse-Z): sky -> opaque meshes -> sprites -> grid; then the ACES curve and
-//       sRGB encoding into the caller's target.
+//   3D: the scene in HDR (RGBA16F + D32F, reverse-Z): sky -> opaque meshes -> sprites -> bloom -> grid; then the
+//       ACES curve and sRGB encoding into the caller's target.
 //   2D: lights -> water reflections -> the scene in HDR: sprites, water -> bloom -> grid; then sRGB encoding only
 //       (pixel-exact colors).
 //   Both: the game's UI on top.
