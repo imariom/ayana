@@ -229,6 +229,13 @@ struct RaycastHit {
     float fraction = 0.0f;    // 0 at `from`, 1 at `to`
 };
 
+// What's under a point of the screen, seen through a 3D camera (camera.screen_ray, TODO 2.7).
+AYANA_STRUCT()
+struct ScreenRay {
+    math::vec3 origin{};              // on the camera's near plane
+    math::vec3 direction{0, 0, -1}; // one unit long
+};
+
 // One of an object's contacts (entity:contact, M3-G step 15).
 AYANA_STRUCT()
 struct Contact2D {
@@ -827,11 +834,18 @@ std::optional<EntityId> camera_main(Context& ctx);
 AYANA_FUNCTION(Group = camera, Name = set_main)
 void camera_set_main(Context& ctx, std::optional<EntityId> camera);
 
-/// The world point at a screen point (pixels from the top left), through the game's 2D camera.
+/// The world point at a screen point (pixels from the top left), through the game's 2D camera. In 3D, see
+/// camera.screen_ray.
 AYANA_FUNCTION(Group = camera, Name = screen_to_world)
 math::vec3 camera_screen_to_world(Context& ctx, math::vec2 pixels);
 
-/// Where a world point is on the screen, in pixels from the top left, through the game's 2D camera.
+/// The ray into a 3D scene from a screen point (pixels from the top left), through the game's 3D camera: for finding what's
+/// under the mouse. Fails without a 3D camera.
+AYANA_FUNCTION(Group = camera, Name = screen_ray)
+ScreenRay camera_screen_ray(Context& ctx, math::vec2 pixels);
+
+/// Where a world point is on the screen, in pixels from the top left, through the game's camera. A point behind a 3D camera
+/// isn't on it: (-1, -1).
 AYANA_FUNCTION(Group = camera, Name = world_to_screen)
 math::vec2 camera_world_to_screen(Context& ctx, math::vec3 point);
 

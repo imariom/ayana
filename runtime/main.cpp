@@ -331,7 +331,8 @@ int main(int argc, char** argv) {
             if (e.type == platform::EventType::WindowCloseRequested) running = false;
         }
 
-        const bool flying = fly.update(camera, input, dt, true);
+        // Flying around is for scenes without a camera of their own: the game moves that one.
+        const bool flying = !scene.hasCamera() && fly.update(camera, input, dt, true);
         // Game UI first (D-107): what it takes, the game doesn't see.
         {
             const float density = window->pixelDensity();
@@ -394,6 +395,7 @@ int main(int argc, char** argv) {
             game2D = scene.hasCamera2D(); // a scene.load may have changed it
             scene.applyMainCamera(camera);
         }
+        scene.applyMainCamera(camera); // where the game has put it this frame
         sound.update();
         preloader.update();
         window->sizeInPixels(pw, ph);

@@ -11,7 +11,7 @@ public struct FrameData {
     public float4x4 proj;
     public float4x4 viewProj;
     public float4x4 invViewProj;
-    public float4 cameraPos;     // xyz, w unused
+    public float4 cameraPos;     // xyz, w = 1 for an orthographic one
     public float4 lightDir;      // xyz = direction the light travels (normalized), w = intensity
     public float4 lightColor;    // rgb
     public float4 skyColor;      // rgb, hemispheric ambient (up)
@@ -29,6 +29,11 @@ public struct ObjectData {
 };
 
 public static const float PI = 3.14159265359;
+
+// The way from a point to the eye: all the same for an orthographic camera, which looks along its -Z.
+public float3 toEye(FrameData frame, float3 worldPos) {
+    return frame.cameraPos.w > 0.5 ? normalize(frame.view[2].xyz) : normalize(frame.cameraPos.xyz - worldPos);
+}
 
 // Fullscreen triangle from SV_VertexID (no vertex buffer).
 public float4 fullscreenPosition(uint vid, out float2 uv) {

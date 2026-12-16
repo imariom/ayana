@@ -5,23 +5,35 @@
 
 namespace ayana::render {
 
-// Perspective camera described by position + yaw/pitch (radians).
-// Yaw 0 looks down -Z; positive pitch looks up.
+struct ViewRay {
+    math::vec3 origin;
+    math::vec3 direction; // one unit long
+};
+
+// A camera in 3D space, perspective or orthographic. Unturned it looks down -Z with +Y up.
 struct Camera {
     math::vec3 position{0.0f, 2.0f, 6.0f};
-    float yaw = 0.0f;
-    float pitch = -0.25f;
+    math::quat rotation = math::quat::fromEuler({-0.25f, 0.0f, 0.0f});
     float fovY = math::radians(60.0f);
+    float orthoHeight = 0.0f; // more than 0: orthographic, with this many world units from the bottom to the top
     float nearPlane = 0.05f;
     float farPlane = 500.0f;
 
-    math::vec3 forward() const;
-    math::vec3 right() const;
+    math::vec3 forward() const { return math::rotate(rotation, {0, 0, -1}); }
+    math::vec3 right() const { return math::rotate(rotation, {1, 0, 0}); }
+    math::vec3 up() const { return math::rotate(rotation, {0, 1, 0}); }
     math::mat4 view() const;
     math::mat4 projection(float aspect) const; // reverse-Z
 
-    // Points the camera at `target` from its current position.
+    // What's seen at a place in the picture: x and y from -1 (left, bottom) to 1 (right, top). It starts at the near plane.
+    ViewRay ray(math::vec2 ndc, float aspect) const;
+
+    // Turned left by `yaw` and up by `pitch` (radians), level with the horizon.
+    void turnTo(float yaw, float pitch) { rotation = math::quat::fromEuler({pitch, yaw, 0.0f}); }
+    // Points the camera at `target` from its current position, level with the horizon.
     void lookAt(math::vec3 target);
+    // Takes out any roll.
+    void level();
 };
 
 // "Hold right mouse + WASD to fly" controls, as in most DCC tools.

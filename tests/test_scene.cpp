@@ -1,3 +1,4 @@
+#include <cmath>
 #include <ayana/scene/Scene.h>
 #include <ayana/scene/ScriptList.h>
 #include <ayana/scene/Ui.h>
@@ -781,4 +782,44 @@ TEST_CASE("bloom in 3D comes from the game's 3D camera") {
     s.buildRenderWorld(world, nullptr, nullptr);
     CHECK(world.bloomStrength3D == 3.0f);
     CHECK(world.bloomStrength == 1.0f);
+}
+
+TEST_CASE("3D cameras: the view follows the object's whole turn, and a ray goes through what's drawn there") {
+    scene::Scene s;
+    const scene::EntityId rig = s.create("Rig"), eye = s.create("Eye");
+    s.setParent(eye, rig, scene::kNoEntity, false);
+    s.transform(rig).position = {1, 2, 3};
+    s.transform(rig).rotation = math::quat::fromEuler({0.3f, -1.1f, 0.0f});
+    s.transform(rig).scale = {2, 1, 0.5f}; // skews what's under it
+    s.transform(eye).position = {0.5f, 0, 1};
+    s.transform(eye).rotation = math::quat::fromEuler({-0.2f, 0.4f, 0.8f});
+    scene::CameraComponent lens;
+    for (const auto mode : {scene::CameraComponent::Mode::Perspective, scene::CameraComponent::Mode::Orthographic3D}) {
+        lens.mode = mode;
+        s.set(eye, lens);
+        render::Camera camera;
+        REQUIRE(s.applyMainCamera(camera));
+        CHECK_FALSE(s.hasCamera2D());
+        const math::mat4 w = s.worldMatrix(eye);
+        CHECK(math::length(camera.position - w.cols[3].xyz()) < 1e-5f);
+        CHECK(math::length(camera.forward() + math::normalize(w.cols[2].xyz())) < 1e-4f);
+        CHECK(std::abs(math::dot(camera.right(), camera.up())) < 1e-5f);
+        CHECK(std::abs(camera.right().y) > 0.1f); // it leans: the horizon isn't level
+        CHECK(camera.orthoHeight == (mode == scene::CameraComponent::Mode::Orthographic3D ? lens.viewHeight : 0.0f));
+        for (const math::vec2 at : {math::vec2{0, 0}, math::vec2{-0.9f, 0.4f}, math::vec2{0.7f, -1.0f}}) {
+            const render::ViewRay ray = camera.ray(at, 1.6f);
+            CHECK(math::length(ray.direction) == doctest::Approx(1.0f));
+            for (const float far : {0.0f, 3.0f, 60.0f}) {
+                const math::vec4 clip = camera.projection(1.6f) * camera.view() * math::vec4(ray.origin + ray.direction * far, 1.0f);
+                CHECK(clip.x / clip.w == doctest::Approx(at.x).epsilon(0.001));
+                CHECK(clip.y / clip.w == doctest::Approx(at.y).epsilon(0.001));
+                if (far == 0.0f) CHECK(clip.z / clip.w == doctest::Approx(1.0f).epsilon(0.001)); // the near plane
+            }
+        }
+        // Leveled, as the Scene view has it: looking the same way, upright.
+        const math::vec3 ahead = camera.forward();
+        camera.level();
+        CHECK(math::length(camera.forward() - ahead) < 1e-4f);
+        CHECK(std::abs(camera.right().y) < 1e-5f);
+    }
 }

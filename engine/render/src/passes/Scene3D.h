@@ -43,7 +43,7 @@ private:
     rhi::PipelineHandle pipelineFor(PipelineKey key);
     rhi::DescriptorSetHandle texturesOf(const GpuMaterial& material);
     void releaseStaleTextureSets();
-    void sortMeshes(const RenderWorld& world, math::vec3 eye);
+    void sortMeshes(const RenderWorld& world, const Camera& camera);
     void fullscreen(rhi::CommandList& cmd, rhi::PipelineHandle pipeline, u32 frame);
     void drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u32 firstObject, u32 frame);
 

@@ -67,10 +67,8 @@ struct Ray {
 Ray mouseRay(const EditorContext& ctx, const ViewInfo& v, ImVec2 mouse) {
     const float nx = (mouse.x - v.min.x) / v.w * 2.0f - 1.0f;
     const float ny = 1.0f - (mouse.y - v.min.y) / v.h * 2.0f;
-    const mat4 inv = math::inverse(v.viewProj);
-    const math::vec4 p = inv * math::vec4(nx, ny, 0.5f, 1.0f); // reverse-Z: any depth in (0, 1]
-    const vec3 world{p.x / p.w, p.y / p.w, p.z / p.w};
-    return {ctx.camera->position, math::normalize(world - ctx.camera->position)};
+    const render::ViewRay r = ctx.camera->ray({nx, ny}, v.w / v.h);
+    return {r.origin, r.direction};
 }
 
 std::optional<float> rayPlane(const Ray& r, vec3 point, vec3 normal) {

@@ -38,6 +38,8 @@ void EditorApp::setScene(scene::Scene scene, std::string absolutePath) {
     if (m_consoleLua.initialized()) m_consoleLua.shutdown();
     // The first camera sets the editor's 3D view; a 2D game camera opens the Scene view in 2D.
     m_scene.applyMainCamera(m_camera);
+    m_camera.level(); // the Scene view is for building: upright, and in perspective
+    m_camera.orthoHeight = 0.0f;
     m_ctx.dimension = m_scene.hasCamera2D() ? 1 : 0;
     for (const scene::EntityId e : m_scene.all())
         if (const scene::CameraComponent* cam = m_scene.get<scene::CameraComponent>(e);

@@ -21,7 +21,7 @@ VSOut vsMain(uint vid : SV_VertexID) {
 [shader("fragment")]
 float4 fsMain(VSOut i) : SV_Target {
     float4 farPoint = mul(frame.invViewProj, float4(i.ndc, 0.0, 1.0)); // reverse-Z: far = 0
-    float3 dir = normalize(farPoint.xyz / farPoint.w - frame.cameraPos.xyz);
+    float3 dir = -toEye(frame, farPoint.xyz / farPoint.w);
     float up = dir.y;
     float3 zenith = float3(0.07, 0.16, 0.38);
     float3 horizon = float3(0.38, 0.46, 0.56);
