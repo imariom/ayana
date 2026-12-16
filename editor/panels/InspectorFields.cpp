@@ -620,7 +620,7 @@ bool drawField(EditorContext& ctx, const FieldInfo& f, const TypeDesc& t, void* 
 }
 
 bool drawFields(EditorContext& ctx, const TypeInfo& type, void* object, FieldFilter filter, const FieldChanged& onChanged,
-                const FieldMarked& marked, const FieldMarked& live) {
+                const FieldMarked& marked, const FieldMarked& live, const FieldRow& row) {
     bool changed = false;
     for (const FieldInfo& f : type.fields) {
         if (f.attributes.flag("Hidden")) continue;
@@ -634,7 +634,9 @@ bool drawFields(EditorContext& ctx, const TypeInfo& type, void* object, FieldFil
         }
         const ImVec2 rowStart = ImGui::GetCursorScreenPos();
         const float rowW = ImGui::GetContentRegionAvail().x;
-        if (drawField(ctx, f, *f.type, f.get(object), label.c_str())) {
+        const std::optional<bool> own = row ? row(f, f.get(object), label.c_str()) : std::nullopt;
+        if (own && *own) ctx.commands->markEdit();
+        if (own ? *own : drawField(ctx, f, *f.type, f.get(object), label.c_str())) {
             changed = true;
             if (onChanged) onChanged(f);
         }

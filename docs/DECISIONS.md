@@ -4103,6 +4103,15 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-226 One Transform for 2D and 3D, with a 2D layout in the Inspector (2026-12-16, TODO 1.12)
+
+* **There's no separate 2D transform.** A second type would need its own hierarchy math, physics, prefabs, animation and
+  script functions, for an object that differs only in what it doesn't use. A scene can mix 2D and 3D objects freely.
+* **The Inspector shows 2D objects X and Y, one rotation in degrees, and scale X and Y.** An object is 2D when it has a 2D
+  component, a sprite, a tilemap or a 2D camera, and no mesh or 3D light. An empty one follows the view.
+* **Nothing that's set is hidden.** An object with a Z, a tilt or a Z scale shows all the axes: Z still decides between things
+  with the same Order. So does every 2D object while Show All Axes is on, in the Transform's menu.
+
 ## D-225 The onion skin shows the pictures around the one shown (2026-12-16, TODO 1.11)
 
 * **The picture before is red and the one after green,** both faint and behind the current one. They're the neighboring

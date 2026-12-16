@@ -289,7 +289,7 @@ trailing count (`text.faint`) or badge. Indent 16px per level. Selected:
 Tag/Layer dropdowns in one row; prefab strip (`bg.tab.active`, "Open" link,
 "Apply" button). Components are collapsible sections with a chevron, enable
 checkbox, icon, language badge for scripts (C#, LUA, C++), and a ⋮ menu. Transform
-uses colored X/Y/Z labels before each field. Ends with the dashed "Add Component". Compact, VS Code-like density
+uses colored X/Y/Z labels before each field; a 2D object's has X and Y, and one rotation (D-226). Ends with the dashed "Add Component". Compact, VS Code-like density
 (D-076): number fields take a click to type (value selected) and a drag to change it, with a resize or text
 cursor, a hover and an active outline, and Tab to the next field (D-084). 22px inputs, 26px component headers, 12px text and 11px mono numbers, 14px checkboxes, 4px between rows. Every panel's content
 uses this density (D-078, D-079): 22px rows, 14px indents, 68px asset tiles. A texture's import settings show its sprite

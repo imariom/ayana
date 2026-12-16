@@ -19,11 +19,14 @@
 
 #include <imgui_internal.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <string>
 
 namespace ayana::editor {
@@ -46,6 +49,35 @@ std::vector<math::vec2> spriteShapeOf(EditorContext& ctx, scene::EntityId e) {
     const scene::SpriteRenderer* sprite = ctx.scene->get<scene::SpriteRenderer>(e);
     const render::CachedTexture* texture = sprite && ctx.textures ? ctx.textures->get(sprite->texture) : nullptr;
     return texture && !texture->failed ? scene::spriteShape(*sprite, *texture) : std::vector<math::vec2>{};
+}
+
+// Whether an object lives in the 2D world: by its components, or for one without any that say, by the view it's edited in.
+bool is2DObject(EditorContext& ctx, scene::EntityId e) {
+    const scene::Scene& s = *ctx.scene;
+    if (s.has<scene::MeshRenderer>(e) || s.has<scene::Light>(e)) return false;
+    if (const auto* camera = s.get<scene::CameraComponent>(e)) return camera->mode == scene::CameraComponent::Mode::Orthographic2D;
+    if (s.has<scene::SpriteRenderer>(e) || s.has<scene::Tilemap>(e)) return true;
+    for (const reflect::TypeInfo* t : reflect::registry().components())
+        if (t->name.ends_with("2D") && t->component->has(ctx.scene->world(), e)) return true;
+    return ctx.is2D();
+}
+
+// Whether X, Y, one rotation and scale say it all: anything else that's set must not be hidden.
+bool showsFlat(EditorContext& ctx, scene::EntityId e) {
+    const scene::Transform& t = ctx.scene->transform(e);
+    const auto none = [](float v) { return std::abs(v) < 1e-3f; };
+    return is2DObject(ctx, e) && none(t.position.z) && none(t.rotation.x) && none(t.rotation.y) && none(t.scale.z - 1.0f);
+}
+
+std::optional<bool> transformRow2D(const reflect::FieldInfo& f, void* value, const char* label) {
+    if (f.name == "rotation") {
+        math::quat& q = *static_cast<math::quat*>(value);
+        float degrees = math::degrees(math::toEuler(q).z);
+        if (!floatRow(label, degrees, 0.5f, 0.0f, 0.0f, "%.1f", "Degrees, counter-clockwise")) return false;
+        q = math::quat::fromEuler({0.0f, 0.0f, math::radians(degrees)});
+        return true;
+    }
+    return vectorRow(label, &static_cast<math::vec3*>(value)->x, 2, f.name == "scale" ? 0.01f : 0.05f, "%.2f");
 }
 
 ImU32 componentIconColor(const reflect::TypeInfo& t) {
@@ -303,7 +335,20 @@ void InspectorPanel::draw(EditorContext& ctx) {
             badge = "KEEP";
             badgeColor = tc.accentText.u32();
         }
+        // A 2D object's Transform is X, Y, one rotation and scale (D-226).
+        const std::vector<scene::EntityId> all = selectedNow.empty() ? std::vector<scene::EntityId>{id} : selectedNow;
+        bool flat = false;
+        if (isTransform) {
+            if (m_fullFor != id) m_fullFor = scene::kNoEntity;
+            // Not back to 2D as soon as Z is 0: a drag may be passing through it.
+            if (!std::ranges::all_of(all, [&](scene::EntityId o) { return showsFlat(ctx, o); })) m_fullFor = id;
+            flat = !m_allAxes && m_fullFor != id;
+        }
         const std::function<void()> keepItem = [&] {
+            if (isTransform && std::ranges::all_of(all, [&](scene::EntityId o) { return is2DObject(ctx, o); })) {
+                if (ui::menuItem("Show All Axes", nullptr, m_allAxes)) m_allAxes = !m_allAxes;
+                ui::menuSeparator();
+            }
             if (t->id == reflect::typeId<scene::ParticleEmitter2D>() && !ctx.playing) { // starting points (D-139)
                 if (ui::beginMenu("Start From")) {
                     for (const ParticlePreset p : particlePresets())
@@ -399,7 +444,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
                 else if (t->id == reflect::typeId<scene::UiButton>())
                     uiButtonSection(ctx, *t, *static_cast<scene::UiButton*>(comp), changed);
                 else
-                    drawFields(ctx, *t, comp, filter, changed, prefab ? overridden : FieldMarked{}, live);
+                    drawFields(ctx, *t, comp, filter, changed, prefab ? overridden : FieldMarked{}, live, flat ? FieldRow(transformRow2D) : FieldRow{});
                 if (t->id == reflect::typeId<scene::Collider2D>())
                     if (std::vector<math::vec2> shape = spriteShapeOf(ctx, id); !shape.empty()) { // D-213
                         auto& collider = *static_cast<scene::Collider2D*>(comp);

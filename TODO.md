@@ -223,7 +223,7 @@ the most games.
   - Depends on: none
   - Approach: a timeline widget in the Animator panel, designed so that 3D clips can reuse it
 
-- [ ] **1.12 Settle how 2D transforms are presented** `[MUST]` `[S]`
+- [x] **1.12 Settle how 2D transforms are presented** `[MUST]` `[S]`
   - Why: the checklist asks for dedicated 2D transforms; a second type would add work everywhere for little gain
   - Current state: 2D objects use the 3D `Transform` (`engine/scene/include/ayana/scene/Components.h:54`)
   - Done when: 2D objects show X, Y, one rotation and scale in the Inspector, and the choice is recorded in `docs/DECISIONS.md`
