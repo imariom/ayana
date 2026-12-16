@@ -57,7 +57,7 @@ std::string xml(std::string_view text) {
     return out;
 }
 
-std::string infoPlist(const std::string& name, const std::string& executable) {
+[[maybe_unused]] std::string infoPlist(const std::string& name, const std::string& executable) {
     std::string id;
     for (const char c : name)
         if (std::isalnum(static_cast<unsigned char>(c))) id += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
