@@ -4103,6 +4103,13 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-233 The editor sets its icon itself, except on Windows (2026-12-16)
+
+* **macOS and Linux:** the window is given a small picture built into the program (`Window::setIcon`), so a plain program
+  in `build/` has the icon too. Under Wayland the desktop takes icons from a `.desktop` file, which Ayana doesn't install.
+* **Windows:** an icon resource in `ayana-editor.exe`, which Explorer, the taskbar and the window all use.
+* **Only the editor.** A game isn't Ayana: the player and packaged games keep the system's icon until games can have their own.
+
 ## D-232 The logo and icons are the owner's artwork, in editor/assets/branding (2026-12-16)
 
 * **The "A" in the top bar and the Project Hub is a picture**, the same on every theme, in place of the triangle that code
