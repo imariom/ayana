@@ -29,6 +29,12 @@
 #include <ayana/scripting/SaveData.h>
 #include <ayana/embedded/Inter-OFL.h>
 #include <ayana/embedded/Inter-Regular.h>
+#if defined(__APPLE__)
+#include <ayana/embedded/window-icon-macos.h>
+#elif !defined(_WIN32)
+#include <ayana/embedded/window-icon.h>
+#endif
+#include <ayana/assets/Image.h>
 #include <ayana/core/CrashReport.h>
 #include <ayana/core/Paths.h>
 #include <ayana/core/Backends.h>
@@ -262,6 +268,14 @@ bool EditorApp::init() {
     wd.borderless = m_options.customChrome;
     m_window = m_platform->createWindow(wd);
     if (!m_window) return false;
+    // On Windows it comes from the .exe (windows/editor.rc, D-233).
+#if defined(__APPLE__)
+    const auto icon = assets::decodeImage(embedded::window_icon_macosCode()); // with the Dock's margin
+    if (icon) m_window->setIcon(icon->width, icon->height, icon->rgba);
+#elif !defined(_WIN32)
+    const auto icon = assets::decodeImage(embedded::window_iconCode());
+    if (icon) m_window->setIcon(icon->width, icon->height, icon->rgba);
+#endif
 
     rhi::DeviceDesc deviceDesc;
     deviceDesc.enableValidation = m_prefs.gpuValidation;
