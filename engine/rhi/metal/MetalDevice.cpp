@@ -250,9 +250,9 @@ public:
         // They are kept in the API for the D3D12/Vulkan backends.
     }
     void copyBuffer(BufferHandle src, u64 srcOffset, BufferHandle dst, u64 dstOffset, u64 size) override;
-    void copyTextureToBuffer(TextureHandle src, BufferHandle dst, u64 dstOffset) override;
+    void copyTextureToBuffer(TextureHandle src, BufferHandle dst, u64 dstOffset, u32 mip, u32 layer) override;
     void copyBufferToTexture(BufferHandle src, u64 srcOffset, u32 bytesPerRow, TextureHandle dst,
-                             const Rect& region) override;
+                             const Rect& region, u32 mip, u32 layer) override;
     void pushDebugGroup(std::string_view name) override;
     void popDebugGroup() override;
     NativeCommandList native() const override { return {m_cb, m_render, m_passDesc}; }
@@ -350,9 +350,19 @@ public:
     }
 
     TextureHandle createTexture(const TextureDesc& desc) override {
+        if (const char* error = textureError(desc)) {
+            log::error("Metal: texture '{}' ({}x{}) wasn't created: {}", desc.debugName, desc.width, desc.height, error);
+            return {};
+        }
         ScopedPool pool;
         MTL::TextureDescriptor* td = MTL::TextureDescriptor::texture2DDescriptor(
             toMtl(desc.format), desc.width, desc.height, desc.mipLevels > 1);
+        if (desc.type == TextureType::Array2D) {
+            td->setTextureType(MTL::TextureType2DArray);
+            td->setArrayLength(desc.layers);
+        } else if (desc.type == TextureType::Cube) {
+            td->setTextureType(MTL::TextureTypeCube);
+        }
         td->setMipmapLevelCount(desc.mipLevels);
         MTL::TextureUsage usage = MTL::TextureUsageUnknown;
         if (any(desc.usage & TextureUsage::Sampled)) usage |= MTL::TextureUsageShaderRead;
@@ -369,8 +379,14 @@ public:
             return {};
         }
         if (desc.initialData) {
-            const NS::UInteger bpr = desc.width * formatBytesPerPixel(desc.format);
-            tex->replaceRegion(MTL::Region(0, 0, desc.width, desc.height), 0, desc.initialData, bpr);
+            const auto* data = static_cast<const u8*>(desc.initialData);
+            for (u32 layer = 0; layer < desc.layers; ++layer)
+                for (u32 mip = 0; mip < desc.mipLevels; ++mip) {
+                    const u32 w = mipSize(desc.width, mip), h = mipSize(desc.height, mip);
+                    const NS::UInteger bpr = w * formatBytesPerPixel(desc.format);
+                    tex->replaceRegion(MTL::Region(0, 0, w, h), mip, layer, data, bpr, bpr * h);
+                    data += bpr * h;
+                }
         }
         if (!desc.debugName.empty()) tex->setLabel(nsString(desc.debugName));
         Texture t{tex, desc, true};
@@ -870,7 +886,12 @@ void MetalCommandList::beginRenderPass(const RenderPassDesc& desc) {
     for (usize i = 0; i < desc.colors.size(); ++i) {
         const ColorAttachment& c = desc.colors[i];
         auto* ca = rp->colorAttachments()->object(i);
-        if (Texture* t = m_device.texture(c.texture)) ca->setTexture(t->texture);
+        if (Texture* t = m_device.texture(c.texture)) {
+            AYANA_VERIFY(c.mip < t->desc.mipLevels && c.layer < t->desc.layers, "color attachment: no such mip level or layer");
+            ca->setTexture(t->texture);
+            ca->setLevel(c.mip);
+            ca->setSlice(c.layer);
+        }
         ca->setLoadAction(c.load == LoadOp::Clear  ? MTL::LoadActionClear
                           : c.load == LoadOp::Load ? MTL::LoadActionLoad
                                                    : MTL::LoadActionDontCare);
@@ -879,7 +900,11 @@ void MetalCommandList::beginRenderPass(const RenderPassDesc& desc) {
     }
     if (Texture* d = m_device.texture(desc.depth.texture)) {
         auto* da = rp->depthAttachment();
+        AYANA_VERIFY(desc.depth.mip < d->desc.mipLevels && desc.depth.layer < d->desc.layers,
+                     "depth attachment: no such mip level or layer");
         da->setTexture(d->texture);
+        da->setLevel(desc.depth.mip);
+        da->setSlice(desc.depth.layer);
         da->setLoadAction(desc.depth.load == LoadOp::Clear  ? MTL::LoadActionClear
                           : desc.depth.load == LoadOp::Load ? MTL::LoadActionLoad
                                                             : MTL::LoadActionDontCare);
@@ -1015,25 +1040,27 @@ void MetalCommandList::copyBuffer(BufferHandle src, u64 srcOffset, BufferHandle 
     blit()->copyFromBuffer(s->buffer, srcOffset, d->buffer, dstOffset, size);
 }
 
-void MetalCommandList::copyTextureToBuffer(TextureHandle src, BufferHandle dst, u64 dstOffset) {
+void MetalCommandList::copyTextureToBuffer(TextureHandle src, BufferHandle dst, u64 dstOffset, u32 mip, u32 layer) {
     Texture* t = m_device.texture(src);
     Buffer* d = m_device.buffer(dst);
     AYANA_VERIFY(t && d, "invalid resource in copyTextureToBuffer");
-    const NS::UInteger w = t->texture->width();
-    const NS::UInteger h = t->texture->height();
+    AYANA_VERIFY(mip < t->desc.mipLevels && layer < t->desc.layers, "copyTextureToBuffer: no such mip level or layer");
+    const NS::UInteger w = mipSize(static_cast<u32>(t->texture->width()), mip);
+    const NS::UInteger h = mipSize(static_cast<u32>(t->texture->height()), mip);
     const NS::UInteger bpr = w * formatBytesPerPixel(t->desc.format);
-    blit()->copyFromTexture(t->texture, 0, 0, MTL::Origin(0, 0, 0), MTL::Size(w, h, 1), d->buffer, dstOffset, bpr,
+    blit()->copyFromTexture(t->texture, layer, mip, MTL::Origin(0, 0, 0), MTL::Size(w, h, 1), d->buffer, dstOffset, bpr,
                             bpr * h);
 }
 
 void MetalCommandList::copyBufferToTexture(BufferHandle src, u64 srcOffset, u32 bytesPerRow, TextureHandle dst,
-                                           const Rect& region) {
+                                           const Rect& region, u32 mip, u32 layer) {
     Buffer* s = m_device.buffer(src);
     Texture* t = m_device.texture(dst);
     AYANA_VERIFY(s && t, "invalid resource in copyBufferToTexture");
     AYANA_VERIFY(!m_render, "copyBufferToTexture inside a render pass");
+    AYANA_VERIFY(mip < t->desc.mipLevels && layer < t->desc.layers, "copyBufferToTexture: no such mip level or layer");
     const auto w = static_cast<NS::UInteger>(region.width), h = static_cast<NS::UInteger>(region.height);
-    blit()->copyFromBuffer(s->buffer, srcOffset, bytesPerRow, bytesPerRow * h, MTL::Size(w, h, 1), t->texture, 0, 0,
+    blit()->copyFromBuffer(s->buffer, srcOffset, bytesPerRow, bytesPerRow * h, MTL::Size(w, h, 1), t->texture, layer, mip,
                            MTL::Origin(static_cast<NS::UInteger>(region.x), static_cast<NS::UInteger>(region.y), 0));
 }
 

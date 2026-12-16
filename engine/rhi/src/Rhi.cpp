@@ -1,6 +1,8 @@
 #include "ayana/core/Log.h"
 #include "ayana/rhi/Device.h"
 
+#include <algorithm>
+#include <bit>
 #include <cstdlib>
 
 namespace ayana::rhi {
@@ -36,6 +38,28 @@ u32 formatBytesPerPixel(Format f) {
     case Format::RGBA32Float: return 16;
     }
     return 0;
+}
+
+u32 maxMipLevels(u32 width, u32 height) { return static_cast<u32>(std::bit_width(std::max({width, height, 1u}))); }
+
+u64 textureDataSize(const TextureDesc& desc) {
+    u64 pixels = 0;
+    for (u32 mip = 0; mip < desc.mipLevels; ++mip) pixels += u64{mipSize(desc.width, mip)} * mipSize(desc.height, mip);
+    return pixels * desc.layers * formatBytesPerPixel(desc.format);
+}
+
+const char* textureError(const TextureDesc& desc) {
+    if (desc.width == 0 || desc.height == 0) return "it has no size";
+    if (desc.mipLevels == 0 || desc.mipLevels > maxMipLevels(desc.width, desc.height))
+        return "it can't have that many mip levels";
+    switch (desc.type) {
+    case TextureType::Tex2D: return desc.layers == 1 ? nullptr : "only an array or a cube has more than one layer";
+    case TextureType::Array2D:
+        return desc.layers >= 1 && desc.layers <= kMaxTextureLayers ? nullptr : "an array has 1 to 256 layers";
+    case TextureType::Cube:
+        return desc.layers == 6 && desc.width == desc.height ? nullptr : "a cube has 6 layers, as wide as they're high";
+    }
+    return "its type is unknown";
 }
 
 bool isDepthFormat(Format f) { return f == Format::D32Float || f == Format::D32FloatS8Uint; }

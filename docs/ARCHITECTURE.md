@@ -205,6 +205,8 @@ The RHI follows the explicit APIs (D3D12 / Vulkan / Metal 3):
 * **Handles, not pointers.** `BufferHandle`, `TextureHandle`, `PipelineHandle`, … are 32-bit index +
   generation pairs (`rhi/Types.h`). Backends store objects in a `HandlePool`. A stale handle is detected
   rather than causing a crash.
+* **Textures** are 2D, arrays or cubes (`TextureDesc::type`), with mip levels. A render pass or a copy works on one level of
+  one layer (`mip`, `layer`). Initial data holds every level of layer 0, then of layer 1, and so on.
 * **Command lists** record render passes, pipeline/descriptor binding, draws, copies and barriers.
 * **Descriptor sets** are created from layouts. `UniformBufferDynamic` bindings take per-draw offsets,
   which the renderer uses for its per-frame uniform ring.

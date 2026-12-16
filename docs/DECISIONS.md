@@ -4103,6 +4103,18 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-229 Mip levels, arrays and cubes in the RHI (2026-12-16, TODO 0.5)
+
+* **A texture is 2D, an array or a cube, with any number of mip levels.** A pass renders into one level of one layer, which is
+  what shadow cascades, a cube's faces and filtered reflections need.
+* **The limits are the ones every device has:** up to 256 layers, and square cubes with 6. A texture that can't exist isn't
+  created, and the log says why, the same on both backends.
+* **Initial data holds all the levels.** Nothing fills in the smaller ones: they'll be made when textures are imported, where
+  the result can be cached and filtered better than by the GPU.
+* **Vulkan keeps one layout for the whole texture.** Reading one level while rendering to another of the same texture isn't
+  possible yet. Filtering an environment map reads a different texture, so nothing planned needs it.
+* **Not yet:** 3D textures and arrays of cubes.
+
 ## D-228 3D rotation in scripts: three angles, a direction, or a point to face (2026-12-16, TODO 0.4)
 
 * **`rotation` stays one number around Z.** 2D games use it everywhere. The new `rotation_3d` has the Inspector's X, Y and Z

@@ -41,7 +41,7 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
   - Depends on: 0.1
   - Approach: add functions to `engine/scripting/include/ayana/scripting/Api.h` so all bindings are generated. Keep `rotation` as degrees around Z
 
-- [ ] **0.5 Add mip, array and cube textures to the RHI** `[MUST]` `[M]`
+- [x] **0.5 Add mip, array and cube textures to the RHI** `[MUST]` `[M]`
   - Why: shadow cascades, skyboxes, image-based lighting and clean texture filtering all need them
   - Current state: one layer (`engine/rhi/vulkan/VulkanDevice.cpp:748`) and one uploaded mip level (`engine/rhi/metal/MetalDevice.cpp:364`)
   - Done when: GPU tests upload and sample each kind on both backends, and can render into one layer or mip level
