@@ -2,6 +2,10 @@
 #include <ayana/physics/World2D.h>
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
 using namespace ayana;
 using namespace ayana::physics;
 

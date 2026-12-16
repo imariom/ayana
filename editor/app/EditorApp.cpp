@@ -2051,9 +2051,10 @@ void EditorApp::debugPlatformer(u64 frame) {
         // Drop onto the middle slime, wherever its patrol is right now.
         lua("local s = scene.find_all('Enemy')[2] local p = scene.find('Player') "
             "p.position = s.position + vec(0, 2.2, 0) p.velocity = vec(0, -3, 0)");
-    } else if (frame == 160) {
-        check(counts() == "score 5 coins 16 slimes 2",
-              "platformer: landing on a slime defeats it for 5 points (" + counts() + ")");
+    } else if (frame > 130 && frame < 230) { // the fall takes game time, however many frames that is
+        static bool landed = false;
+        if (!landed && ((landed = counts() == "score 5 coins 16 slimes 2") || frame == 229))
+            check(landed, "platformer: landing on a slime defeats it for 5 points (" + counts() + ")");
     } else if (frame == 230) { // > 1 s later (the hurt timer): walk into the last slime from the side
         lua("local s = scene.find_all('Enemy')[2] scene.find('Player').position = s.position + vec(-1.6, 0, 0)");
         // Checked now: a few frames on, a slow build (the sanitizers) may already have sent it back to the start.
