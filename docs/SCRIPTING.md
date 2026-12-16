@@ -897,6 +897,25 @@ function on_music_slider(value)
 end
 ```
 
+### 3D physics (D-252)
+
+An object with a **Rigidbody 3D** and a **Collider 3D** falls, bounces and is pushed; with only a Collider 3D it stands in the way.
+`velocity`, `mass`, `apply_impulse`, `apply_force`, `contact_count()`, `contact()`, `contact_with()` and the trigger and collision
+callbacks work as in 2D. For 3D alone:
+
+* `self.angular_velocity_3d`: degrees a second around each world axis. `self:apply_torque_3d(torque)`, from `on_fixed_update`.
+* `physics.raycast_3d(from, to, ignore?, layers?, triggers?)` and `physics.cast_sphere(from, to, radius, ...)`: nil or
+  `{ entity, point, normal, fraction }`. `physics.overlap_sphere(center, radius, ...)` and
+  `physics.overlap_box_3d(center, size, rotation?, ...)`: the objects there, nearest first.
+* `physics.gravity_3d()` and `physics.set_gravity_3d(gravity)`: (0, -9.81, 0) unless Project Settings says otherwise.
+
+```lua
+-- What's under the mouse?
+local ray = camera.screen_ray(input.mouse_position())
+local hit = physics.raycast_3d(ray.origin, ray.origin + ray.direction * 100)
+if hit and input.mouse_pressed("left") then hit.entity:apply_impulse(ray.direction * 5, hit.point) end
+```
+
 ### 2D physics: forces, joints, casts, contacts, materials (M3-G, D-187)
 
 * **Forces:** `self:apply_force(force, at?)` and `self:apply_torque(t)` act over the next physics step, so call

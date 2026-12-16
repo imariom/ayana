@@ -283,7 +283,7 @@ Goal: a small 3D scene you can play, with textured models, shadows, physics and 
   - Depends on: 0.4
   - Approach: use a quaternion in `render::Camera`; add a camera mode and a script function
 
-- [ ] **2.8 Add 3D rigid bodies, colliders and queries** `[MUST]` `[L]`
+- [x] **2.8 Add 3D rigid bodies, colliders and queries** `[MUST]` `[L]`
   - Why: gameplay needs collision
   - Current state: none; `engine/physics` is Box2D only
   - Done when: boxes, spheres, capsules, convex hulls and static meshes collide; triggers, layers and raycasts work from all three languages; motion is interpolated; a 2D-only build leaves the module out

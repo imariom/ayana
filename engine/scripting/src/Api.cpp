@@ -8,6 +8,7 @@
 #include "ayana/core/Log.h"
 #include "ayana/platform/InputState.h"
 #include "ayana/reflect/Registry.h"
+#include "ayana/scene/Physics3D.h"
 #include "ayana/scene/PhysicsSystem2D.h"
 #include "ayana/platform/InputActions.h"
 #include "ayana/platform/InputNames.h"
@@ -215,8 +216,14 @@ void entity_set_scale(Context& ctx, EntityId e, math::vec3 scale) {
     if (alive(ctx, e)) ctx.scene->transform(e).scale = scale;
 }
 
+namespace {
+// The object's 3D physics, when it has a Rigidbody 3D there.
+scene::Physics3D* body3D(Context& ctx, EntityId e) { return ctx.physics3D && ctx.physics3D->hasBody(e) ? ctx.physics3D : nullptr; }
+} // namespace
+
 math::vec3 entity_velocity(Context& ctx, EntityId e) {
     if (!alive(ctx, e)) return {};
+    if (const scene::Physics3D* p = body3D(ctx, e)) return p->velocity(*ctx.scene, e);
     const physics::BodyId* body = bodyOf(ctx, e);
     if (!body) return {};
     const math::vec2 v = ctx.physics->velocity(*ctx.scene, e);
@@ -225,9 +232,10 @@ math::vec3 entity_velocity(Context& ctx, EntityId e) {
 void entity_set_velocity(Context& ctx, EntityId e, math::vec3 velocity) {
     if (!finite(ctx, "velocity", velocity)) return;
     if (!alive(ctx, e)) return;
+    if (scene::Physics3D* p = body3D(ctx, e)) return p->setVelocity(*ctx.scene, e, velocity);
     const physics::BodyId* body = bodyOf(ctx, e);
     if (!body)
-        return ctx.fail(std::format("velocity: '{}' has no Rigidbody 2D (or Play mode is off)", ctx.scene->name(e)));
+        return ctx.fail(std::format("velocity: '{}' has no Rigidbody (or Play mode is off)", ctx.scene->name(e)));
     ctx.physics->setVelocity(*ctx.scene, e, {velocity.x, velocity.y});
 }
 
@@ -276,8 +284,9 @@ void entity_look_at(Context& ctx, EntityId e, math::vec3 point, std::optional<ma
 void entity_apply_impulse(Context& ctx, EntityId e, math::vec3 impulse, std::optional<math::vec3> at) {
     if (!finite(ctx, "apply_impulse", impulse) || (at && !finite(ctx, "apply_impulse", *at))) return;
     if (!alive(ctx, e)) return;
+    if (scene::Physics3D* p = body3D(ctx, e)) return p->applyImpulse(e, impulse, at);
     const physics::BodyId* body = bodyOf(ctx, e);
-    if (!body) return ctx.fail(std::format("apply_impulse: '{}' has no Rigidbody 2D", ctx.scene->name(e)));
+    if (!body) return ctx.fail(std::format("apply_impulse: '{}' has no Rigidbody", ctx.scene->name(e)));
     if (at) ctx.physics->world()->applyImpulseAt(*body, {impulse.x, impulse.y}, {at->x, at->y});
     else ctx.physics->world()->applyImpulse(*body, {impulse.x, impulse.y});
 }
@@ -294,6 +303,8 @@ const physics::BodyId* bodyFor(Context& ctx, EntityId e, const char* what) {
 
 void entity_apply_force(Context& ctx, EntityId e, math::vec3 force, std::optional<math::vec3> at) {
     if (!finite(ctx, "apply_force", force) || (at && !finite(ctx, "apply_force", *at))) return;
+    if (!alive(ctx, e)) return;
+    if (scene::Physics3D* p = body3D(ctx, e)) return p->applyForce(e, force, at);
     if (const physics::BodyId* body = bodyFor(ctx, e, "apply_force"))
         ctx.physics->world()->applyForce(*body, {force.x, force.y},
                                          at ? std::optional<math::vec2>(math::vec2{at->x, at->y}) : std::nullopt);
@@ -322,22 +333,42 @@ void entity_set_angular_velocity(Context& ctx, EntityId e, float degrees) {
         ctx.physics->world()->setAngularVelocity(*body, math::radians(degrees));
 }
 
+math::vec3 entity_angular_velocity_3d(Context& ctx, EntityId e) {
+    if (!alive(ctx, e)) return {};
+    const scene::Physics3D* p = body3D(ctx, e);
+    return p ? p->angularVelocity(e) * math::degrees(1.0f) : math::vec3{};
+}
+
+void entity_set_angular_velocity_3d(Context& ctx, EntityId e, math::vec3 degrees) {
+    if (!finite(ctx, "angular_velocity_3d", degrees) || !alive(ctx, e)) return;
+    if (scene::Physics3D* p = body3D(ctx, e)) return p->setAngularVelocity(e, degrees * math::radians(1.0f));
+    ctx.fail(std::format("angular_velocity_3d: '{}' has no Rigidbody 3D (or Play mode is off)", ctx.scene->name(e)));
+}
+
+void entity_apply_torque_3d(Context& ctx, EntityId e, math::vec3 torque) {
+    if (!finite(ctx, "apply_torque_3d", torque) || !alive(ctx, e)) return;
+    if (scene::Physics3D* p = body3D(ctx, e)) return p->applyTorque(e, torque);
+    ctx.fail(std::format("apply_torque_3d: '{}' has no Rigidbody 3D (or Play mode is off)", ctx.scene->name(e)));
+}
+
 float entity_mass(Context& ctx, EntityId e) {
     if (!alive(ctx, e)) return 0.0f;
+    if (const scene::Physics3D* p = body3D(ctx, e)) return p->mass(e);
     const physics::BodyId* body = bodyOf(ctx, e);
     return body ? ctx.physics->world()->mass(*body) : 0.0f;
 }
 
 namespace {
-std::vector<scene::PhysicsSystem2D::Contact> contactsOf(Context& ctx, EntityId e) {
-    if (!alive(ctx, e) || !ctx.physics || !ctx.physics->running()) return {};
-    std::vector<scene::PhysicsSystem2D::Contact> list = ctx.physics->contacts(e);
-    // A fixed order (by the other object): Box2D's isn't one a script should depend on.
+std::vector<Contact2D> contactsOf(Context& ctx, EntityId e) {
+    std::vector<Contact2D> list;
+    if (!alive(ctx, e)) return list;
+    if (ctx.physics && ctx.physics->running())
+        for (const scene::PhysicsSystem2D::Contact& c : ctx.physics->contacts(e)) list.push_back({c.entity, {c.point.x, c.point.y, 0.0f}, {c.normal.x, c.normal.y, 0.0f}});
+    if (ctx.physics3D && ctx.physics3D->running())
+        for (const scene::Physics3D::Contact& c : ctx.physics3D->contacts(e)) list.push_back({c.entity, c.point, c.normal});
+    // A fixed order (by the other object): the engines' isn't one a script should depend on.
     std::stable_sort(list.begin(), list.end(), [](const auto& a, const auto& b) { return a.entity.bits() < b.entity.bits(); });
     return list;
-}
-Contact2D toContact(const scene::PhysicsSystem2D::Contact& c) {
-    return {c.entity, {c.point.x, c.point.y, 0.0f}, {c.normal.x, c.normal.y, 0.0f}};
 }
 } // namespace
 
@@ -346,12 +377,12 @@ i32 entity_contact_count(Context& ctx, EntityId e) { return static_cast<i32>(con
 std::optional<Contact2D> entity_contact(Context& ctx, EntityId e, i32 index) {
     const auto list = contactsOf(ctx, e);
     if (index < 1 || static_cast<usize>(index) > list.size()) return std::nullopt;
-    return toContact(list[static_cast<usize>(index - 1)]);
+    return list[static_cast<usize>(index - 1)];
 }
 
 std::optional<Contact2D> entity_contact_with(Context& ctx, EntityId e, EntityId other) {
     for (const auto& c : contactsOf(ctx, e))
-        if (c.entity == other) return toContact(c);
+        if (c.entity == other) return c;
     return std::nullopt;
 }
 
@@ -1401,6 +1432,46 @@ std::vector<EntityId> physics_overlap_box(Context& ctx, math::vec3 center, math:
     if (!ctx.physics || !ctx.physics->running()) return {};
     return ctx.physics->overlapBox({center.x, center.y}, size, math::radians(angle), layerMask(layers), triggers,
                                    ignored(ignore));
+}
+
+namespace {
+scene::QueryFilter3D filter3D(std::optional<EntityId> ignore, i32 layers, bool triggers) { return {layerMask(layers), triggers, ignored(ignore)}; }
+std::optional<RaycastHit> toHit(const std::optional<scene::Physics3D::Hit>& h) {
+    return h ? std::optional(RaycastHit{h->entity, h->point, h->normal, h->fraction}) : std::nullopt;
+}
+bool has3D(const Context& ctx) { return ctx.physics3D && ctx.physics3D->running(); }
+} // namespace
+
+std::optional<RaycastHit> physics_raycast_3d(Context& ctx, math::vec3 from, math::vec3 to, std::optional<EntityId> ignore, i32 layers, bool triggers) {
+    if (!finite(ctx, "physics.raycast_3d", from) || !finite(ctx, "physics.raycast_3d", to) || !has3D(ctx)) return std::nullopt;
+    return toHit(ctx.physics3D->raycast(from, to, filter3D(ignore, layers, triggers)));
+}
+
+std::optional<RaycastHit> physics_cast_sphere(Context& ctx, math::vec3 from, math::vec3 to, float radius, std::optional<EntityId> ignore, i32 layers,
+                                              bool triggers) {
+    if (!finite(ctx, "physics.cast_sphere", from) || !finite(ctx, "physics.cast_sphere", to) || !finite(ctx, "physics.cast_sphere", {radius})) return std::nullopt;
+    if (radius <= 0.0f) return ctx.fail("physics.cast_sphere: the radius must be more than 0"), std::nullopt;
+    return has3D(ctx) ? toHit(ctx.physics3D->castSphere(from, to, radius, filter3D(ignore, layers, triggers))) : std::nullopt;
+}
+
+std::vector<EntityId> physics_overlap_sphere(Context& ctx, math::vec3 center, float radius, std::optional<EntityId> ignore, i32 layers, bool triggers) {
+    if (!finite(ctx, "physics.overlap_sphere", center) || !finite(ctx, "physics.overlap_sphere", {radius}) || !has3D(ctx)) return {};
+    return ctx.physics3D->overlapSphere(center, radius, filter3D(ignore, layers, triggers));
+}
+
+std::vector<EntityId> physics_overlap_box_3d(Context& ctx, math::vec3 center, math::vec3 size, std::optional<math::vec3> rotation,
+                                             std::optional<EntityId> ignore, i32 layers, bool triggers) {
+    const math::vec3 turn = rotation.value_or(math::vec3{}) * math::radians(1.0f);
+    if (!finite(ctx, "physics.overlap_box_3d", center) || !finite(ctx, "physics.overlap_box_3d", size) || !finite(ctx, "physics.overlap_box_3d", turn) ||
+        !has3D(ctx))
+        return {};
+    return ctx.physics3D->overlapBox(center, size, math::quat::fromEuler(turn), filter3D(ignore, layers, triggers));
+}
+
+math::vec3 physics_gravity_3d(Context& ctx) { return has3D(ctx) ? ctx.physics3D->settings().gravity : math::vec3{0.0f, -9.81f, 0.0f}; }
+
+void physics_set_gravity_3d(Context& ctx, math::vec3 gravity) {
+    if (finite(ctx, "physics.set_gravity_3d", gravity) && has3D(ctx)) ctx.physics3D->setGravity(gravity);
 }
 
 math::vec3 physics_gravity(Context& ctx) {

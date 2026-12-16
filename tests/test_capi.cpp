@@ -71,7 +71,7 @@ TEST_CASE("the C ABI table: version, API functions, errors") {
     // Errors: recorded, returned once, defaults returned.
     CHECK(str(a->take_error(g.c)).empty());
     a->entity_set_velocity(g.c, p, AyanaVec3{1, 0, 0}); // no Rigidbody 2D
-    CHECK(str(a->take_error(g.c)).find("has no Rigidbody 2D") != std::string::npos);
+    CHECK(str(a->take_error(g.c)).find("has no Rigidbody") != std::string::npos);
     CHECK(str(a->take_error(g.c)).empty());
     g.scene.destroy(g.player);
     CHECK(str(a->entity_name(g.c, p)).empty());
@@ -133,6 +133,6 @@ TEST_CASE("the C++ module wrappers") {
     // Errors reach the module's handler; the call returns a default value.
     CHECK(hero->getLight()->intensity() > 0.0f);
     hero->set_velocity({1, 0, 0});
-    CHECK(lastError.find("has no Rigidbody 2D") != std::string::npos);
+    CHECK(lastError.find("has no Rigidbody") != std::string::npos);
     module::detail::onError = nullptr;
 }

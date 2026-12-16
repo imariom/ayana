@@ -24,6 +24,7 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 # ---------------------------------------------------------------------------
 # Options
 # ---------------------------------------------------------------------------
+option(AYANA_PHYSICS_3D "Build 3D physics (Jolt); off for a 2D-only engine (D-252)" ON)
 option(AYANA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 option(AYANA_BUILD_TESTS "Build unit tests" ON)
 option(AYANA_ENABLE_TRACY "Enable Tracy profiler instrumentation" OFF)

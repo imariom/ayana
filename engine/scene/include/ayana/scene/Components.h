@@ -406,6 +406,60 @@ struct ParticleEmitter2D {
     ParticleState state; // runtime
 };
 
+// 3D physics body (TODO 2.8). Entities with a Collider3D but no RigidBody3D are static.
+AYANA_COMPONENT(DisplayName = "Rigidbody 3D", Category = "Physics 3D", Icon = "activity")
+struct RigidBody3D {
+    bool enabled = true;
+    AYANA_FIELD(DisplayName = "Body Type")
+    physics::BodyType type = physics::BodyType::Dynamic;
+    AYANA_FIELD(Min = 0, Step = 0.1, Tooltip = "In kilograms. 0: from the collider's size and density")
+    float mass = 0.0f;
+    AYANA_FIELD(Step = 0.02)
+    float gravityScale = 1.0f;
+    AYANA_FIELD(Min = 0, Step = 0.01)
+    float linearDamping = 0.05f;
+    AYANA_FIELD(Min = 0, Step = 0.01, Tooltip = "Slows its turning, like Linear Damping slows its moving")
+    float angularDamping = 0.05f;
+    bool fixedRotation = false;
+    AYANA_FIELD(Tooltip = "For small fast objects (bullets, arrows, balls): never passes through others. Costs more")
+    bool continuous = false;
+    AYANA_FIELD(Tooltip = "Draw between physics steps, for smooth motion on fast screens")
+    bool interpolate = true;
+};
+
+AYANA_ENUM()
+enum class ColliderShape3D : u8 { Box, Sphere, Capsule, Convex, Mesh };
+
+// 3D collision shape, in the entity's local space (scaled by its transform).
+AYANA_COMPONENT(DisplayName = "Collider 3D", Category = "Physics 3D", Icon = "shield")
+struct Collider3D {
+    bool enabled = true;
+    AYANA_FIELD(Tooltip = "Convex: the smallest shape without dents around a mesh. Mesh: its triangles, for what doesn't move")
+    ColliderShape3D shape = ColliderShape3D::Box;
+    AYANA_FIELD(Min = 0, Step = 0.05)
+    math::vec3 size{1.0f, 1.0f, 1.0f};
+    AYANA_FIELD(Min = 0, Step = 0.01)
+    float radius = 0.5f;
+    AYANA_FIELD(Min = 0, Step = 0.01, Tooltip = "Capsule: from end to end")
+    float height = 2.0f;
+    AYANA_FIELD(Step = 0.05)
+    math::vec3 offset{};
+    AYANA_FIELD(Asset = Model, Tooltip = "Convex and Mesh: the shape's model. None: the mesh the object shows")
+    std::string model;
+    AYANA_FIELD(Tooltip = "One part of the model, by its name. Empty: all of it")
+    std::string part;
+    AYANA_FIELD(Min = 0)
+    float friction = 0.6f;
+    AYANA_FIELD(DisplayName = "Bounciness", Min = 0, Max = 1)
+    float restitution = 0.0f;
+    AYANA_FIELD(Min = 0, Tooltip = "Kilograms for a cube of one unit")
+    float density = 1.0f;
+    AYANA_FIELD(DisplayName = "Is Trigger", Tooltip = "Trigger: reports overlaps, doesn't collide")
+    bool sensor = false;
+    AYANA_FIELD(PhysicsMaterial, Tooltip = "A physics material from Project Settings: its friction, bounciness and density instead of these")
+    std::string material;
+};
+
 // 2D physics body. Entities with a Collider2D but no RigidBody2D are static.
 AYANA_COMPONENT(DisplayName = "Rigidbody 2D", Category = "Physics 2D", Icon = "activity")
 struct RigidBody2D {

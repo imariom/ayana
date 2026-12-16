@@ -17,6 +17,7 @@
 #include <ayana/platform/Event.h>
 #include <ayana/platform/InputState.h>
 #include <ayana/render/Camera2D.h>
+#include <ayana/scene/Physics3D.h>
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scene/Localization.h>
 #include <ayana/scene/AssetPreloader.h>
@@ -315,6 +316,8 @@ int runHeadless(const HeadlessOptions& options) {
     scene::PhysicsSystem2D physics;
     scene::Simulation simulation; // every kind of physics the game runs (D-240)
     simulation.add(physics);
+    const std::unique_ptr<scene::Physics3D> physics3D = scene::createPhysics3D(); // null in a build without it
+    if (physics3D) simulation.add(*physics3D);
     platform::InputState input;
     scripting::ScriptSystem scripts;
     CSharpGame csharp;
@@ -336,6 +339,11 @@ int runHeadless(const HeadlessOptions& options) {
         scene::PhysicsSettings2D settings = scene::PhysicsSettings2D::from(*project);
         settings.interpolate = false; // reports read where the bodies are (D-133)
         physics.start(scene, settings);
+        if (physics3D) {
+            scene::PhysicsSettings3D settings3D = scene::PhysicsSettings3D::from(*project, &assetDb);
+            settings3D.interpolate = false;
+            physics3D->start(scene, settings3D);
+        }
         scripts.setDebugDrawing(true); // a playtest is development: draw.* counts its shapes
         scripts.init(scene, &simulation, &input, loader, nullptr); // no audio
         csharp.attach(scripts);

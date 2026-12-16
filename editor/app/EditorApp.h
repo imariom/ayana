@@ -37,6 +37,7 @@
 #include "assist/Keys.h"
 #include "assist/McpServer.h"
 
+#include <ayana/scene/Physics3D.h>
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scripting/NativeModule.h>
 #include <ayana/scripting/ScriptSystem.h>
@@ -504,7 +505,8 @@ private:
     scene::Scene m_scene;
     scene::Scene m_sceneBeforePlay;   // restored on Stop
     scene::PhysicsSystem2D m_physics;
-    scene::Simulation m_simulation; // every kind of physics Play runs: m_physics (D-240)
+    std::unique_ptr<scene::Physics3D> m_physics3D = scene::createPhysics3D(); // null in a build without it
+    scene::Simulation m_simulation; // every kind of physics Play runs: those two (D-240)
     audio::AudioEngine m_audio;
     scripting::ScriptSystem m_scripts;     // Play mode scripts
     class ConsolePanel* m_consolePanel = nullptr; // owned by m_panels

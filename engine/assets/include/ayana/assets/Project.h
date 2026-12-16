@@ -62,6 +62,7 @@ struct Project {
     void setLayersCollide(int a, int b, bool collide);
     bool antiAlias = true;            // 3D scenes: smooth edges, with 4 samples a pixel (TODO 2.6)
     math::vec2 gravity{0.0f, -20.0f}; // 2D physics, world units per second squared (D-132)
+    math::vec3 gravity3D{0.0f, -9.81f, 0.0f}; // 3D physics (TODO 2.8)
     std::vector<InputActionSetting> inputActions; // in the order they're listed
     std::vector<PhysicsMaterialSetting> physicsMaterials;
     std::vector<SortingLayer> sortingLayers{{"Default"}}; // back to front; always has Default

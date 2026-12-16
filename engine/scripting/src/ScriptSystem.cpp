@@ -1,5 +1,6 @@
 #include "ayana/scripting/ScriptSystem.h"
 
+#include "ayana/scene/Physics3D.h"
 #include "ayana/scene/PhysicsSystem2D.h"
 
 #include "ayana/scripting/Api.h"
@@ -2360,6 +2361,7 @@ void ScriptSystem::init(scene::Scene& scene, scene::SimulationSystem* simulation
     m->ctx.scene = &scene;
     m->ctx.simulation = simulation;
     m->ctx.physics = m->physics;
+    m->ctx.physics3D = scene::systemOf<scene::Physics3D>(simulation);
     m->ctx.input = input;
     m->ctx.audio = audio;
     m->ctx.host = m.get();

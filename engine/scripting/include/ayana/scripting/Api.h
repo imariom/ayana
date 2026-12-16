@@ -44,6 +44,7 @@ class AudioEngine;
 }
 namespace ayana::scene {
 class PhysicsSystem2D;
+class Physics3D;
 class SimulationSystem;
 }
 namespace ayana::reflect {
@@ -146,6 +147,7 @@ public:
 struct Context {
     scene::Scene* scene = nullptr;
     scene::SimulationSystem* simulation = nullptr; // every physics there is; null outside Play mode
+    scene::Physics3D* physics3D = nullptr;         // the 3D one; null when there is none
     scene::PhysicsSystem2D* physics = nullptr;     // the 2D one, for the 2D functions; null when there is none
     const platform::InputState* input = nullptr; // null: no input (the Console VM)
     bool inputEnabled = true;                    // false while the editor has keyboard focus
@@ -337,10 +339,10 @@ math::vec3 entity_scale(Context& ctx, EntityId e);
 AYANA_FUNCTION(Group = Entity, Property = scale, Setter)
 void entity_set_scale(Context& ctx, EntityId e, math::vec3 scale);
 
-/// The Rigidbody 2D's velocity in world units per second (zero without one, or outside Play mode).
+/// The Rigidbody 2D's or 3D's velocity in world units per second (zero without one, or outside Play mode).
 AYANA_FUNCTION(Group = Entity, Property = velocity)
 math::vec3 entity_velocity(Context& ctx, EntityId e);
-/// Sets the Rigidbody 2D's velocity (an error without one).
+/// Sets the Rigidbody 2D's or 3D's velocity (an error without one).
 AYANA_FUNCTION(Group = Entity, Property = velocity, Setter)
 void entity_set_velocity(Context& ctx, EntityId e, math::vec3 velocity);
 
@@ -373,7 +375,7 @@ void entity_set_keep_on_load(Context& ctx, EntityId e, bool keep);
 AYANA_FUNCTION(Group = Entity, Method = look_at)
 void entity_look_at(Context& ctx, EntityId e, math::vec3 point, std::optional<math::vec3> up = std::nullopt);
 
-/// Pushes the Rigidbody 2D (an instant change of velocity scaled by its mass). With a world point `at` off its
+/// Pushes the Rigidbody 2D or 3D (an instant change of velocity scaled by its mass). With a world point `at` off its
 /// center, it also turns it.
 AYANA_FUNCTION(Group = Entity, Method = apply_impulse)
 void entity_apply_impulse(Context& ctx, EntityId e, math::vec3 impulse, std::optional<math::vec3> at = std::nullopt);
@@ -396,6 +398,16 @@ AYANA_FUNCTION(Group = Entity, Property = angular_velocity)
 float entity_angular_velocity(Context& ctx, EntityId e);
 AYANA_FUNCTION(Group = Entity, Property = angular_velocity, Setter)
 void entity_set_angular_velocity(Context& ctx, EntityId e, float degrees);
+
+/// How fast the Rigidbody 3D turns around each world axis, in degrees per second (zero without one).
+AYANA_FUNCTION(Group = Entity, Property = angular_velocity_3d)
+math::vec3 entity_angular_velocity_3d(Context& ctx, EntityId e);
+AYANA_FUNCTION(Group = Entity, Property = angular_velocity_3d, Setter)
+void entity_set_angular_velocity_3d(Context& ctx, EntityId e, math::vec3 degrees);
+
+/// Turns the Rigidbody 3D around the axis `torque` points along, for this step: call it in on_fixed_update.
+AYANA_FUNCTION(Group = Entity, Method = apply_torque_3d)
+void entity_apply_torque_3d(Context& ctx, EntityId e, math::vec3 torque);
 
 /// The Rigidbody 2D's mass, from its colliders' density and size.
 AYANA_FUNCTION(Group = Entity, Property = mass)
@@ -968,6 +980,35 @@ AYANA_FUNCTION(Group = physics, Name = cast_box)
 std::optional<RaycastHit> physics_cast_box(Context& ctx, math::vec3 from, math::vec3 to, math::vec2 size, float angle = 0,
                                            std::optional<EntityId> ignore = std::nullopt, i32 layers = -1,
                                            bool triggers = false);
+
+/// The first 3D collider on the segment from `from` to `to`, or nothing. `ignore`, `layers` and `triggers` work as in raycast.
+/// With camera.screen_ray: what's under the mouse.
+AYANA_FUNCTION(Group = physics, Name = raycast_3d)
+std::optional<RaycastHit> physics_raycast_3d(Context& ctx, math::vec3 from, math::vec3 to, std::optional<EntityId> ignore = std::nullopt,
+                                             i32 layers = -1, bool triggers = false);
+
+/// Moves a sphere from `from` to `to` and returns the first 3D collider it touches, or nothing: a fat raycast_3d.
+AYANA_FUNCTION(Group = physics, Name = cast_sphere)
+std::optional<RaycastHit> physics_cast_sphere(Context& ctx, math::vec3 from, math::vec3 to, float radius,
+                                              std::optional<EntityId> ignore = std::nullopt, i32 layers = -1, bool triggers = false);
+
+/// The objects with a 3D collider inside the sphere, nearest first. `ignore`, `layers` and `triggers` work as in raycast.
+AYANA_FUNCTION(Group = physics, Name = overlap_sphere)
+std::vector<EntityId> physics_overlap_sphere(Context& ctx, math::vec3 center, float radius, std::optional<EntityId> ignore = std::nullopt,
+                                             i32 layers = -1, bool triggers = false);
+
+/// The objects with a 3D collider inside the box (turned by `rotation`, in degrees as rotation_3d), nearest first.
+AYANA_FUNCTION(Group = physics, Name = overlap_box_3d)
+std::vector<EntityId> physics_overlap_box_3d(Context& ctx, math::vec3 center, math::vec3 size, std::optional<math::vec3> rotation = std::nullopt,
+                                             std::optional<EntityId> ignore = std::nullopt, i32 layers = -1, bool triggers = false);
+
+/// The gravity of 3D physics in world units per second squared, (0, -9.81, 0) unless Project Settings says otherwise.
+AYANA_FUNCTION(Group = physics, Name = gravity_3d)
+math::vec3 physics_gravity_3d(Context& ctx);
+
+/// Changes the gravity of 3D physics until Play stops (or the game restarts).
+AYANA_FUNCTION(Group = physics, Name = set_gravity_3d)
+void physics_set_gravity_3d(Context& ctx, math::vec3 gravity);
 
 /// The gravity of 2D physics in world units per second squared, (0, -20, 0) unless Project Settings says otherwise.
 AYANA_FUNCTION(Group = physics, Name = gravity)

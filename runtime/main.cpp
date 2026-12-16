@@ -41,6 +41,7 @@
 #include <ayana/render/FontCache.h>
 #include <ayana/render/TextureCache.h>
 #include <ayana/scene/Parallax.h>
+#include <ayana/scene/Physics3D.h>
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scene/SceneFile.h>
 #include <ayana/scripting/SaveData.h>
@@ -232,7 +233,13 @@ int main(int argc, char** argv) {
     scene::PhysicsSystem2D physics;
     scene::Simulation simulation; // every kind of physics the game runs (D-240)
     simulation.add(physics);
-    physics.start(scene, physicsSettings);
+    const std::unique_ptr<scene::Physics3D> physics3D = scene::createPhysics3D(); // null in a build without it
+    if (physics3D) simulation.add(*physics3D);
+    const auto startPhysics = [&] {
+        physics.start(scene, physicsSettings);
+        if (physics3D) physics3D->start(scene, gameProject ? scene::PhysicsSettings3D::from(*gameProject, &assetDb) : scene::PhysicsSettings3D{});
+    };
+    startPhysics();
     render::Camera2D camera2D;
     camera2D.position = {0.0f, 1.5f};
     render::Camera camera;
@@ -390,7 +397,7 @@ int main(int argc, char** argv) {
             sound.stopAll();
             simulation.stop(scene);
             scene = initialScene;
-            physics.start(scene, physicsSettings);
+            startPhysics();
             startGame();
             game2D = scene.hasCamera2D(); // a scene.load may have changed it
             scene.applyMainCamera(camera);

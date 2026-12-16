@@ -53,6 +53,7 @@ private:
     // Scripts (InspectorScripts.cpp, D-096): a card per script, and the scripts under Add Component.
     void drawScripts(EditorContext& ctx, scene::EntityId id, const scene::Scene* prefab);
     void addScriptMenu(EditorContext& ctx, scene::EntityId id);
+    char m_addSearch[64] = {}; // Add Component: what's typed to find one
     void drawLuaProperties(EditorContext& ctx, scene::ScriptEntry& entry);
     void newScriptButton(EditorContext& ctx, scene::EntityId id, const char* idText, std::string& source,
                          const std::function<std::string(const std::string&)>& create);

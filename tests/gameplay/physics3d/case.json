@@ -1,0 +1,12 @@
+{
+  "about": "3D physics from scripts (TODO 2.8, D-252): velocity, impulse, force, torque and mass of a Rigidbody 3D, contacts and trigger callbacks, raycast_3d, cast_sphere, overlap_sphere, overlap_box_3d, and gravity_3d.",
+  "seconds": 4,
+  "watch": [
+    "=scene.find('Ball').position.y",
+    "=scene.find('Crate').position.x"
+  ],
+  "expect": {
+    "exit": "quit"
+  },
+  "script": "Driver"
+}

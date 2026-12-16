@@ -195,6 +195,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
 EditorApp::EditorApp(EditorOptions options) : m_options(std::move(options)), m_scene(scene::Scene::makeDefault()) {
     if (!m_options.checkName.empty()) m_checks.begin(m_options.checkName);
     m_simulation.add(m_physics);
+    if (m_physics3D) m_simulation.add(*m_physics3D);
 }
 
 EditorApp::~EditorApp() {
@@ -395,6 +396,7 @@ bool EditorApp::init() {
             m_ctx.projectName = m_project->name;
             updateWindowTitle();
             if (m_ctx.playing) m_physics.setGravity(m_project->gravity);
+            if (m_ctx.playing && m_physics3D) m_physics3D->setGravity(m_project->gravity3D);
         }
     };
     m_reloadSubscription = m_bus.subscribe<ScriptReloadEvent>([this](const ScriptReloadEvent& e) {
@@ -1406,6 +1408,7 @@ void EditorApp::play(bool runScripts) {
     m_scene.resetParticles();    // the edit-mode preview doesn't carry into the game
     m_ctx.liveEdits.clear();
     m_physics.start(m_scene, m_project ? scene::PhysicsSettings2D::from(*m_project) : scene::PhysicsSettings2D{});
+    if (m_physics3D) m_physics3D->start(m_scene, m_project ? scene::PhysicsSettings3D::from(*m_project, &m_assets) : scene::PhysicsSettings3D{});
     m_ctx.simulating = !runScripts;
     // Show the game: bring the Game tab forward (Stop brings the Scene tab back).
     if (m_gamePanel && m_gamePanel->open && !m_options.debugPlay && !m_options.debugEdit) {

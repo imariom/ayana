@@ -573,13 +573,12 @@ void EditorApp::debugScriptCards(u64 frame) {
         report("one undo", "player coin(off) hud", "Disable Script coin.lua");
         m_ctx.setSelection({find("Coin (1)"), find("Player")}, find("Player"));
     }
-    // Add Component > Lua Script > goal.lua. The button moves as the Inspector scrolls: go there first.
+    // Add Component, "goal" typed, goal.lua. The button moves as the Inspector scrolls: go there first.
     if (frame > 158 && frame < 176)
         for (ImGuiWindow* w : GImGui->Windows)
             if (std::strstr(w->Name, "###Inspector") && w->ScrollMax.y > 0.0f) ImGui::SetScrollY(w, w->ScrollMax.y);
     click(178, [&] { return at("add"); }, "Add Component");
-    if (frame == 192) aim(at("add.Lua Script"), "Lua Script submenu");
-    if (frame >= 192 && frame <= 196) move();
+    if (frame == 194) io.AddInputCharactersUTF8("goal"); // the search field has the keyboard
     click(210, [&] { return at("add.Scripts/goal.lua"); }, "goal.lua");
     if (frame == 228) report("Add Component > goal.lua", "player coin(off) hud goal", "Add Script goal.lua");
     // A component's header checkbox is a step of its own too: switch the Player's first component off and undo.

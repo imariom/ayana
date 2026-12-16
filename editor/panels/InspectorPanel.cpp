@@ -20,6 +20,7 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <cctype>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -42,6 +43,17 @@ bool colliderFieldVisible(const reflect::FieldInfo& f, const void* object) {
     if (f.name == "radius") return c.shape == scene::ColliderShape2D::Circle;
     if (f.name == "size") return c.shape == scene::ColliderShape2D::Box || c.shape == scene::ColliderShape2D::Capsule;
     if (f.name == "points") return c.shape == scene::ColliderShape2D::Polygon;
+    return true;
+}
+
+bool collider3DFieldVisible(const reflect::FieldInfo& f, const void* object) {
+    const auto& c = *static_cast<const scene::Collider3D*>(object);
+    using Shape = scene::ColliderShape3D;
+    if (f.name == "size") return c.shape == Shape::Box;
+    if (f.name == "radius") return c.shape == Shape::Sphere || c.shape == Shape::Capsule;
+    if (f.name == "height") return c.shape == Shape::Capsule;
+    if (f.name == "model") return c.shape == Shape::Convex || c.shape == Shape::Mesh;
+    if (f.name == "part") return (c.shape == Shape::Convex || c.shape == Shape::Mesh) && !c.model.empty();
     return true;
 }
 
@@ -475,6 +487,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
                 if (t->id == reflect::typeId<scene::UiRect>()) uiAnchorRow(ctx, *static_cast<scene::UiRect*>(comp), targets);
                 FieldFilter filter = nullptr;
                 if (t->id == reflect::typeId<scene::Collider2D>()) filter = colliderFieldVisible;
+                if (t->id == reflect::typeId<scene::Collider3D>()) filter = collider3DFieldVisible;
                 if (t->id == reflect::typeId<scene::Light>()) filter = lightFieldVisible;
                 if (t->id == reflect::typeId<scene::UiRect>()) filter = uiRectFieldVisible;
                 if (t->id == reflect::typeId<scene::UiImage>()) filter = uiImageFieldVisible;
@@ -580,6 +593,17 @@ void InspectorPanel::addComponentMenu(EditorContext& ctx, scene::EntityId id) {
     ui::debugRect("add");
     ImGui::SetNextWindowSizeConstraints({ImGui::GetItemRectSize().x, 0.0f}, {FLT_MAX, FLT_MAX});
     if (!ImGui::BeginPopup("##addComponent")) return;
+    // Typing finds a component or script by name; the list alone is longer than some windows.
+    if (ImGui::IsWindowAppearing()) {
+        m_addSearch[0] = '\0';
+        ImGui::SetKeyboardFocusHere();
+    }
+    ui::searchField("##search", m_addSearch, sizeof(m_addSearch), "Search", ImGui::GetContentRegionAvail().x, m.inputHeight);
+    const std::string_view search = m_addSearch;
+    const auto matches = [&](std::string_view name) {
+        return std::ranges::search(name, search, {}, [](char c) { return std::tolower(static_cast<unsigned char>(c)); },
+                                   [](char c) { return std::tolower(static_cast<unsigned char>(c)); }).begin() != name.end() || search.empty();
+    };
     // Every reflected component, grouped by its Category (in registration order).
     std::vector<std::string_view> categories;
     const auto all = reflect::registry().components();
@@ -591,12 +615,17 @@ void InspectorPanel::addComponentMenu(EditorContext& ctx, scene::EntityId id) {
     ecs::World& world = ctx.scene->world();
     const reflect::TypeInfo* added = nullptr;
     for (usize i = 0; i < categories.size(); ++i) {
-        if (i) ImGui::Separator();
+        if (std::ranges::none_of(all, [&](const reflect::TypeInfo* t) {
+                return !t->attributes.flag("Hidden") && t->id != reflect::typeId<scene::Transform>() && t->attributes.text("Category") == categories[i] &&
+                       matches(t->displayName);
+            }))
+            continue;
+        ImGui::Separator();
         const std::string cat(categories[i].empty() ? "Other" : categories[i]);
         ImGui::TextDisabled("%s", cat.c_str());
         for (const reflect::TypeInfo* t : all) {
             if (t->attributes.flag("Hidden") || t->id == reflect::typeId<scene::Transform>() ||
-                t->attributes.text("Category") != categories[i])
+                t->attributes.text("Category") != categories[i] || !matches(t->displayName))
                 continue;
             const std::string label(t->displayName);
             if (ui::menuItem(label.c_str(), nullptr, false, !t->component->has(world, id))) added = t;

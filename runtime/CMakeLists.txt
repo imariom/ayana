@@ -1,5 +1,5 @@
 add_executable(ayana-player main.cpp Headless.cpp)
-target_link_libraries(ayana-player PRIVATE ayana::scene ayana::scripting ayana::audio ayana::assets)
+target_link_libraries(ayana-player PRIVATE ayana::scene ayana::physics3d ayana::scripting ayana::audio ayana::assets)
 if(TARGET ayana_dotnet)
     target_link_libraries(ayana-player PRIVATE ayana::dotnet) # C# scripts (D-057)
 endif()
