@@ -149,6 +149,5 @@ public class WolfAI : Behaviour
         // Flashing bright in the dark makes the warning easy to see.
         if (Entity.SpriteRenderer is SpriteRenderer body) body.Emissive = state == State.WindUp ? 1f : 0.55f;
         ShowHealth();
-        World.SetOrder(Entity, World.Order(Position.Y - 0.6f));
     }
 }

@@ -39,7 +39,7 @@ Also needed by the brief, beyond the list:
 | No GC allocations in `Update` | **Done** (D-098): text arguments use a stack or pooled buffer; a test measures zero bytes per frame | G11 |
 | Vignette, screen flash | Missing: no 2D post pass | G12 |
 | Minimap generated at load from tile data | Missing: scripts can't create or update a texture | G14 |
-| Y-sort by base, canopy fade | Present through C#: `SpriteRenderer.order` (int, set from y by a YSort script) and `color.a` | none |
+| Y-sort by base, canopy fade | Present through C#: `SpriteRenderer.order` (int, set from y by a YSort script; a sorting layer since D-214) and `color.a` | none |
 | Spawning wolves, arrows, bombs | Present: `Scene.Spawn` copies inactive template objects (the Sandbox's pattern) | none |
 | Profiler numbers | Done: the Profiler panel (D-208) | note only |
 

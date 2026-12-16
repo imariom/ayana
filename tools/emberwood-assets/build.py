@@ -269,53 +269,62 @@ def trunk_caster(w: int, h: int) -> str:
                                         "radius": max(0.2, w / 32 * 0.18), "offset": (0, -h / 32 + 0.2)})
 
 
-def flames(order, width, size, rate, height, seed=1):
+def standing(y: float, foot: float, above: int = 0) -> dict:
+    """Drawn among what stands on the ground (D-214): the Standing layer sorts by Y. `y` is the object's, `foot` where it
+    stands; `above` puts parts of one thing over each other, by less than anything else could stand between."""
+    return {"sortingLayer": quoted("Standing"), "order": 0, "ySortOffset": round(foot - y - above * 0.01, 4)}
+
+
+def effect(order: int) -> dict:
+    """Over everything that stands."""
+    return {"sortingLayer": quoted("Effects"), "order": order}
+
+
+def flames(drawn, width, size, rate, height, seed=1):
     """Tongues of fire: additive, so where they overlap they burn white-hot, and the bloom spreads it."""
     return {"rate": rate, "maxParticles": 48, "seed": seed, "prewarm": True, "spawnArea": (width, 0.1),
             "lifetime": (0.35, 0.65), "speed": (height * 0.6, height), "direction": 90, "spread": 18,
             "gravity": (0, 0.9), "drag": 1.4, "texture": ref("Textures/fx_flame.png"), "columns": 4,
             "startColor": (1.0, 0.5, 0.12, 0.6), "endColor": (0.85, 0.12, 0.05, 0.0), "startSize": size,
-            "endSize": size * 0.5, "blend": "Additive", "emissive": 1, "brightness": 1.3, "order": order}
+            "endSize": size * 0.5, "blend": "Additive", "emissive": 1, "brightness": 1.3} | drawn
 
 
-def sparks(order, rate, area, seed=2):
+def sparks(drawn, rate, area, seed=2):
     """Embers that drift up from a fire."""
     return {"rate": rate, "maxParticles": 24, "seed": seed, "prewarm": True, "space": "World",
             "spawnArea": (area, 0.2), "lifetime": (0.7, 1.7), "speed": (0.5, 1.4), "direction": 90, "spread": 55,
             "gravity": (0.15, 0.25), "drag": 0.7, "startColor": (1.0, 0.85, 0.4, 1.0),
             "endColor": (1.0, 0.3, 0.08, 0.0), "startSize": 0.0625, "endSize": 0.0625, "blend": "Additive",
-            "emissive": 1, "brightness": 2.4, "order": order}
+            "emissive": 1, "brightness": 2.4} | drawn
 
 
-def smoke(order, rate, size):
+def smoke(drawn, rate, size):
     return {"rate": rate, "maxParticles": 24, "seed": 3, "prewarm": True, "space": "World", "spawnArea": (0.25, 0.1),
             "lifetime": (1.8, 2.8), "speed": (0.35, 0.65), "direction": 82, "spread": 22, "drag": 0.15,
             "texture": ref("Textures/fx_soft.png"), "startColor": (0.42, 0.38, 0.5, 0.2),
-            "endColor": (0.3, 0.3, 0.42, 0.0), "startSize": size, "endSize": size * 2.6, "emissive": 0.35,
-            "order": order}
+            "endColor": (0.3, 0.3, 0.42, 0.0), "startSize": size, "endSize": size * 2.6, "emissive": 0.35} | drawn
 
 
 def fireflies(area, seed):
     return {"rate": 1.1, "maxParticles": 12, "seed": seed, "prewarm": True, "space": "World", "spawnArea": area,
             "lifetime": (2.5, 5.0), "speed": (0.08, 0.32), "spread": 360, "gravity": (0, 0.03),
             "startColor": (0.92, 1.0, 0.45, 1.0), "endColor": (0.6, 1.0, 0.3, 0.0), "startSize": 0.075,
-            "endSize": 0.05, "blend": "Additive", "emissive": 1, "brightness": 2.6, "order": 3000}
+            "endSize": 0.05, "blend": "Additive", "emissive": 1, "brightness": 2.6} | effect(2)
 
 
-def motes(order, color, area, rate, rise, brightness=2.0):
+def motes(drawn, color, area, rate, rise, brightness=2.0):
     """Little lights rising from something magical."""
     return {"rate": rate, "maxParticles": 40, "seed": 5, "prewarm": True, "space": "World", "spawnArea": area,
             "lifetime": (0.8, 1.7), "speed": (rise * 0.5, rise), "direction": 90, "spread": 25,
             "startColor": (*color, 0.9), "endColor": (*color, 0.0), "startSize": 0.1, "endSize": 0.0625,
-            "blend": "Additive", "emissive": 1, "brightness": brightness, "order": order}
+            "blend": "Additive", "emissive": 1, "brightness": brightness} | drawn
 
 
 def burst(color, end, speed, size, brightness, gravity=(0, -3.0)):
     """Emits nothing by itself: scripts move it and call Emit()."""
     return {"rate": 0, "maxParticles": 96, "seed": 9, "space": "World", "lifetime": (0.18, 0.5), "speed": speed,
             "spread": 360, "gravity": gravity, "drag": 3.0, "startColor": (*color, 1.0), "endColor": (*end, 0.0),
-            "startSize": size, "endSize": size * 0.5, "blend": "Additive", "emissive": 1, "brightness": brightness,
-            "order": 4000}
+            "startSize": size, "endSize": size * 0.5, "blend": "Additive", "emissive": 1, "brightness": brightness} | effect(3)
 
 
 class Scene:
@@ -345,6 +354,7 @@ class Scene:
                       f"    columns {s['columns']}", f"    rows {s['rows']}", f"    firstFrame {s['firstFrame']}",
                       f"    frameCount {s['frameCount']}", f"    fps {num(s['fps'])}",
                       "    color (" + " ".join(num(v) for v in s["color"]) + ")", f"    order {s['order']}",
+                      *[f"    {k} {value(s[k])}" for k in ("sortingLayer", "ySortOffset") if k in s],
                       f"    flipX {num(s['flipX'])}", "    pixelsPerUnit 16", "  }"]
         if body:
             lines += ["  RigidBody2D {", "    enabled true", f"    type {body}", "    gravityScale 0",
@@ -369,11 +379,6 @@ class Scene:
     def text(self) -> str:
         head = "# Ayana scene (docs/DECISIONS.md D-034). Generated by tools/emberwood-assets/build.py.\n"
         return head + 'ayana-scene 2\nname "Village"\n\n' + "\n\n".join(self.blocks) + "\n"
-
-
-def sort_order(foot_y: float) -> int:
-    """Higher on screen is further away: it draws first. Scripts use the same formula (World.Order)."""
-    return 1000 - int(round(foot_y * 10))
 
 
 def tile_layer(name, order, cells, collision):
@@ -442,11 +447,11 @@ def build_scene(rng, textures) -> str:
          "    pixelsPerUnit 16", "    pixelPerfect true", f"    ambientColor {value(NIGHT)}",
          "    bloomStrength 0.85", "    bloomSpread 0.68", "  }"]))
 
-    def prop(name, texture, x, foot, order_offset=0, columns=1, shadow=None, **kw):
+    def prop(name, texture, x, foot, columns=1, shadow=None, **kw):
         """A standing sprite whose feet are at (x, foot) in world units; its size comes from the image."""
         img = textures[texture]
         w, h = img.width // columns, img.height
-        sprite = {"texture": f"Textures/{texture}.png", "columns": columns, "order": sort_order(foot) + order_offset}
+        sprite = {"texture": f"Textures/{texture}.png", "columns": columns} | standing(foot + h / 32, foot)
         sprite |= kw.pop("sprite", {})
         s.add(name, pos=(x, foot + h / 32), sprite=sprite, **kw)
         if shadow is None:
@@ -462,8 +467,8 @@ def build_scene(rng, textures) -> str:
     def glass(name, texture, x, foot, h, brightness=1.35):
         """The emissive overlay of a prop's lit panes."""
         s.add(name, pos=(x, foot + h / 32),
-              sprite={"texture": f"Textures/{texture}.png", "order": sort_order(foot) + 1, "emissive": 1,
-                      "brightness": brightness})
+              sprite={"texture": f"Textures/{texture}.png", "emissive": 1, "brightness": brightness}
+              | standing(foot + h / 32, foot, 1))
 
     # Houses: windows that stay lit, light spilling out of them, and smoking chimneys.
     for i, (x, foot, tex) in enumerate([(15.5, 17.0, "house_violet"), (32.5, 17.5, "house_slate"),
@@ -474,20 +479,20 @@ def build_scene(rng, textures) -> str:
               light={"color": FIRE_LIGHT, "intensity": 1.15, "radius": 4.2, "falloff": 2.2})
         cx, cy = HOUSES[tex]
         s.add(f"Chimney Smoke {i}", pos=(x + (cx - 48) / 16, foot + (96 - cy) / 16),
-              particles=smoke(sort_order(foot) + 2, 2.0, 0.34))
+              particles=smoke(standing(foot + (96 - cy) / 16, foot, 2), 2.0, 0.34))
 
     prop("Well", "well", 29.0, 14.4, shadow=(1.5, 0.55, 0.45), collider=solid(2.1, 0.9, 54, 0.15), extra=CASTER)
     fire = (19.5, 11.6)
     prop("Campfire", "campfire", fire[0], fire[1], shadow=False, collider=solid(1.3, 0.7, 24, 0.15))
-    base_order = sort_order(fire[1])
     s.add("Campfire Coals", pos=(fire[0], fire[1] + 0.75),
-          sprite={"texture": "Textures/campfire_coals.png", "order": base_order + 1, "emissive": 1, "brightness": 1.8})
+          sprite={"texture": "Textures/campfire_coals.png", "emissive": 1, "brightness": 1.8}
+          | standing(0.75, 0, 1))
     s.add("Campfire Fire", pos=(fire[0], fire[1] + 1.2),
           sprite={"texture": "Textures/fire_large.png", "columns": 8, "frameCount": 8, "fps": 12,
-                  "order": base_order + 2, "emissive": 1, "brightness": 1.3})
-    s.add("Campfire Flames", pos=(fire[0], fire[1] + 0.9), particles=flames(base_order + 3, 0.55, 0.4, 16, 2.1))
-    s.add("Campfire Sparks", pos=(fire[0], fire[1] + 1.3), particles=sparks(base_order + 4, 8, 0.4))
-    s.add("Campfire Smoke", pos=(fire[0], fire[1] + 2.3), particles=smoke(base_order + 5, 2.6, 0.4))
+                  "emissive": 1, "brightness": 1.3} | standing(1.2, 0, 2))
+    s.add("Campfire Flames", pos=(fire[0], fire[1] + 0.9), particles=flames(standing(0.9, 0, 3), 0.55, 0.4, 16, 2.1))
+    s.add("Campfire Sparks", pos=(fire[0], fire[1] + 1.3), particles=sparks(standing(1.3, 0, 4), 8, 0.4))
+    s.add("Campfire Smoke", pos=(fire[0], fire[1] + 2.3), particles=smoke(standing(2.3, 0, 5), 2.6, 0.4))
     s.add("Campfire Glow", pos=(fire[0], fire[1] + 0.8), script="Flicker",
           light={"color": FIRE_LIGHT, "intensity": 2.3, "radius": 7.0, "falloff": 2.0} | SHADOWS)
     for i, (x, y) in enumerate([(22.0, 19.2), (26.0, 19.2), (22.2, 23.0), (25.9, 23.0), (12.6, 12.6), (35.4, 12.6)], 1):
@@ -495,9 +500,9 @@ def build_scene(rng, textures) -> str:
              collider={"shape": "Box", "size": (0.3, 0.3), "offset": (0, -0.7)})
         s.add(f"Torch Fire {i}", pos=(x, y + 1.5),
               sprite={"texture": "Textures/fire_small.png", "columns": 8, "frameCount": 8, "fps": 11 + i % 3,
-                      "order": sort_order(y) + 1, "emissive": 1, "brightness": 1.35})
-        s.add(f"Torch Flame {i}", pos=(x, y + 1.4), particles=flames(sort_order(y) + 2, 0.14, 0.24, 9, 1.4, 20 + i))
-        s.add(f"Torch Sparks {i}", pos=(x, y + 1.7), particles=sparks(sort_order(y) + 3, 2.2, 0.15, 40 + i))
+                      "emissive": 1, "brightness": 1.35} | standing(1.5, 0, 1))
+        s.add(f"Torch Flame {i}", pos=(x, y + 1.4), particles=flames(standing(1.4, 0, 2), 0.14, 0.24, 9, 1.4, 20 + i))
+        s.add(f"Torch Sparks {i}", pos=(x, y + 1.7), particles=sparks(standing(1.7, 0, 3), 2.2, 0.15, 40 + i))
         s.add(f"Torch Glow {i}", pos=(x, y + 1.35), script="Flicker",
               light={"color": FIRE_LIGHT, "intensity": 1.7, "radius": 4.6, "falloff": 2.0} | SHADOWS)
     for i, (x, y) in enumerate([(20.7, 16.9), (27.4, 11.6), (30.9, 16.0), (20.9, 8.7)], 1):
@@ -531,45 +536,45 @@ def build_scene(rng, textures) -> str:
          collider=solid(2.6, 1.0, 62, 0.15))
     s.add("Shrine Glow", pos=(SHRINE[0], SHRINE[1] + 2.4), active=False, script="Flicker",
           light={"color": SPIRIT_LIGHT, "intensity": 2.6, "radius": 8.5, "falloff": 1.8},
-          particles=motes(sort_order(SHRINE[1]) + 1, (0.45, 0.92, 1.0), (1.8, 1.4), 22, 2.0, 2.2))
+          particles=motes(standing(2.4, 0, 1), (0.45, 0.92, 1.0), (1.8, 1.4), 22, 2.0, 2.2))
 
     # Pickups and the chest.
     for i, (x, y) in enumerate(SHARDS, 1):
         s.add(f"Ember Shard {i}", pos=(x, y), tag="Ember", script="EmberShard",
               sprite={"texture": "Textures/shard.png", "columns": 4, "frameCount": 4, "fps": 6,
-                      "order": sort_order(y - 0.5), "emissive": 1, "brightness": 1.35},
+                      "emissive": 1, "brightness": 1.35} | standing(0, -0.5),
               collider={"shape": "Circle", "radius": 0.55, "sensor": True})
         shadows.append((x, y - 0.65, 0.4, 0.18, 0.4))
         s.add(f"Shard Glow {i}", pos=(x, y), script="Flicker",
               light={"color": (1.0, 0.7, 0.3), "intensity": 1.4, "radius": 3.0, "falloff": 2.0},
-              particles=motes(sort_order(y - 0.5) + 1, (1.0, 0.62, 0.2), (0.6, 0.5), 6, 0.8))
+              particles=motes(standing(0, -0.5, 1), (1.0, 0.62, 0.2), (0.6, 0.5), 6, 0.8))
     prop("Chest", "chest", CHEST[0], CHEST[1] - 0.4, columns=2, script="Chest",
          collider=solid(1.3, 0.6, 22, 0.1), extra=CASTER)
 
     # The hero and the wolves, each with a shadow of its own.
     px_, py_ = SPAWN
     s.add("Player", pos=SPAWN, tag="Player", script="PlayerController", body="Dynamic",
-          sprite={"texture": "Textures/hero.png", "columns": 7, "rows": 3, "order": sort_order(py_ - 0.6)},
+          sprite={"texture": "Textures/hero.png", "columns": 7, "rows": 3} | standing(0, -0.65),
           collider={"shape": "Circle", "radius": 0.34, "offset": (0, -0.38)}, extra=CASTER)
     s.add("Hero Shadow", parent="Player", pos=(0, -0.64), sprite={"texture": "Textures/shadow_hero.png", "order": -5})
     s.add("Lantern", parent="Player", pos=(0, 0.1),
           light={"color": (1.0, 0.82, 0.62), "intensity": 0.55, "radius": 3.6, "falloff": 1.6})
     s.add("Slash", pos=(px_, py_), active=False,
-          sprite={"texture": "Textures/slash.png", "columns": 3, "order": 1400, "blend": "Additive", "emissive": 1,
-                  "brightness": 1.7})
+          sprite={"texture": "Textures/slash.png", "columns": 3, "blend": "Additive", "emissive": 1,
+                  "brightness": 1.7} | effect(1))
     # Bursts the scripts move into place and Emit().
     s.add("Hit Sparks", particles=burst((1.0, 0.92, 0.65), (1.0, 0.35, 0.1), (3.0, 7.5), 0.09, 2.6))
     s.add("Wolf Burst", particles=burst((0.65, 0.92, 1.0), (0.2, 0.35, 1.0), (1.0, 4.5), 0.13, 2.4, (0, 1.5)))
     wolves = [(7.5, 23.0), (5.5, 25.8), (42.5, 22.0), (40.0, 25.2), (41.5, 6.6), (38.6, 4.6), (24.0, 22.5)]
     for i, (x, y) in enumerate(wolves, 1):
         s.add(f"Wolf {i}", pos=(x, y), tag="Enemy", script="WolfAI", body="Dynamic",
-              sprite={"texture": "Textures/wolf.png", "columns": 6, "order": sort_order(y - 0.6), "emissive": 0.55},
+              sprite={"texture": "Textures/wolf.png", "columns": 6, "emissive": 0.55} | standing(0, -0.6),
               collider={"shape": "Circle", "radius": 0.38, "offset": (0, -0.38)}, extra=CASTER)
         s.add(f"Wolf Shadow {i}", parent=f"Wolf {i}", pos=(0, -0.52),
               sprite={"texture": "Textures/shadow_wolf.png", "order": -5})
         # Its health bar: game UI in the world (D-126), a canvas over the wolf with a progress bar.
         s.add(f"Wolf Health {i}", parent=f"Wolf {i}", pos=(0.1, 1.15), active=False,
-              extra=component("UiCanvas", {"resolution": (20, 5), "renderMode": "World", "pixelsPerUnit": 16, "order": 4500}))
+              extra=component("UiCanvas", {"resolution": (20, 5), "renderMode": "World", "pixelsPerUnit": 16} | effect(4)))
         s.add(f"Wolf Health Track {i}", parent=f"Wolf Health {i}", extra="\n".join([
             ui_rect((0, 0), (1, 1), (0.5, 0.5), size=(0, 0)),
             component("UiImage", {"color": color("ink")}),
@@ -584,7 +589,7 @@ def build_scene(rng, textures) -> str:
                          "lifetime": (0.35, 0.8), "speed": (0.3, 0.8), "direction": 90, "spread": 35,
                          "texture": ref("Textures/fx_soft.png"), "startColor": (0.28, 0.7, 1.0, 0.55),
                          "endColor": (0.15, 0.25, 0.9, 0.0), "startSize": 0.28, "endSize": 0.08,
-                         "blend": "Additive", "emissive": 1, "brightness": 1.5, "order": 1390})
+                         "blend": "Additive", "emissive": 1, "brightness": 1.5} | effect(0))
 
     # The forest: tall firs near the paths, darker ones behind them, rows staggered so crowns overlap.
     def distance_to_walk(x, y, limit=4):
