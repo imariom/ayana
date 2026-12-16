@@ -78,14 +78,26 @@ struct MeshRenderer {
     std::string materialAsset; // asset path, e.g. "Materials/bricks.material" (D-238)
 };
 
-// Directional light; shines along the entity's local -Z axis.
-AYANA_COMPONENT(DisplayName = "Directional Light", Category = "Rendering", Icon = "sun")
+// A light for 3D scenes. Directional: the sun, the same everywhere, along the entity's local -Z axis (the first one counts).
+// Point: from where the entity is, in every direction. Spot: from there along its -Z axis, in a cone.
+AYANA_COMPONENT(DisplayName = "Light", Category = "Rendering", Icon = "sun")
 struct Light {
+    AYANA_ENUM()
+    enum class Kind : u8 { Directional, Point, Spot };
+
     bool enabled = true;
+    AYANA_FIELD(DisplayName = "Type")
+    Kind kind = Kind::Directional;
     AYANA_FIELD(Color)
     math::vec3 color{1.0f, 0.95f, 0.88f};
-    AYANA_FIELD(Min = 0, Max = 20)
+    AYANA_FIELD(Min = 0, Max = 1000, Step = 0.05, Tooltip = "How bright. For Point and Spot: one unit away; it falls with the square of the distance")
     float intensity = 2.2f;
+    AYANA_FIELD(Min = 0.01, Max = 1000, Step = 0.05, Tooltip = "Point and Spot: how far the light reaches")
+    float range = 8.0f;
+    AYANA_FIELD(Min = 1, Max = 179, Step = 1, Tooltip = "Spot: how wide the cone is, in degrees")
+    float spotAngle = 50.0f;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "Spot: how much of the cone fades towards its edge")
+    float spotSoftness = 0.3f;
     AYANA_FIELD(Tooltip = "Whether meshes cast shadows in its light")
     bool shadows = true;
     AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How dark the shadows are")

@@ -807,4 +807,77 @@ void EditorApp::debugImport(u64 frame) {
     }
 }
 
+// --debug-lights (TODO 2.4): a point and a spot light over a floor, made as the Create menu does; their handles in the Scene view
+// dragged, as one undo step each.
+void EditorApp::debugLights(u64 frame) {
+    static std::vector<ui::DebugRect> rects;
+    static scene::EntityId point = scene::kNoEntity, spot = scene::kNoEntity;
+    static usize steps = 0;
+    static ImVec2 at;
+    ImGuiIO& io = ImGui::GetIO();
+    const auto grab = [&](const char* name) {
+        const auto r = std::ranges::find(rects, name, &ui::DebugRect::name);
+        if (!check(r != rects.end(), std::format("lights: {} is there to grab", name))) return false;
+        at = {(r->min.x + r->max.x) * 0.5f, (r->min.y + r->max.y) * 0.5f};
+        io.AddMousePosEvent(at.x, at.y);
+        return true;
+    };
+    const auto down = [&](bool on) { io.AddMouseButtonEvent(ImGuiMouseButton_Left, on); };
+    const auto light = [&](scene::EntityId e) -> scene::Light& { return *m_scene.get<scene::Light>(e); };
+    switch (frame) {
+    case 8: {
+        ui::collectDebugRects(&rects);
+        m_ctx.dimension = 0;
+        m_camera.position = {0.0f, 5.0f, 12.0f};
+        m_camera.lookAt({0.0f, 1.0f, 0.0f});
+        for (const scene::EntityId e : m_scene.all())
+            if (!m_scene.parent(e)) m_scene.info(e).active = false; // only what's made here
+        const scene::EntityId floor = m_commands.create(EditorCommands::Create::Cube, scene::kNoEntity, math::vec3{0.0f, -0.1f, 0.0f});
+        m_scene.transform(floor).scale = {20.0f, 0.2f, 20.0f};
+        spot = m_commands.create(EditorCommands::Create::SpotLight, scene::kNoEntity, math::vec3{3.5f, 4.0f, 0.0f});
+        point = m_commands.create(EditorCommands::Create::PointLight, scene::kNoEntity, math::vec3{-2.5f, 1.5f, 0.0f});
+        light(point).range = 2.0f; // small enough to see all of
+        light(point).color = {1.0f, 0.55f, 0.2f};
+        break;
+    }
+    case 14:
+        check(light(point).kind == scene::Light::Kind::Point && light(spot).kind == scene::Light::Kind::Spot, "lights: the menu makes a point and a spot light");
+        check(m_renderer.stats().lights == 2, std::format("lights: both shine in the Scene view ({})", m_renderer.stats().lights));
+        if (!grab("light-handle.0")) return endCheck();
+        steps = m_commands.undoCount();
+        break;
+    case 15: case 35: down(true); break;
+    case 16: case 17: case 18: case 19: case 20: io.AddMousePosEvent(at.x + static_cast<float>(frame - 15) * 8.0f * (at.x > ImGui::GetMainViewport()->Size.x * 0.4f ? 1.0f : -1.0f), at.y); break;
+    case 22: case 42: down(false); break;
+    case 26:
+        check(light(point).range > 2.2f, std::format("lights: dragging a handle outward makes the range longer ({:.2f})", light(point).range));
+        check(m_commands.undoCount() == steps + 1 && m_commands.undoName(steps) == "Light Range", "lights: as one undo step, 'Light Range'");
+        m_commands.undo();
+        check(light(point).range == 2.0f, "lights: and undo brings it back");
+        m_ctx.selectOnly(spot);
+        break;
+    case 34:
+        if (!grab("light-handle.1")) return endCheck();
+        steps = m_commands.undoCount();
+        break;
+    case 36: case 37: case 38: case 39: case 40: {
+        const float middle = [&] { // outward is away from the cone's middle
+            const auto r = std::ranges::find(rects, "light-handle.0", &ui::DebugRect::name);
+            return r != rects.end() ? r->min.x : at.x;
+        }();
+        static float way = 0.0f;
+        if (frame == 36) way = at.x > middle ? 1.0f : -1.0f;
+        io.AddMousePosEvent(at.x + way * static_cast<float>(frame - 35) * 8.0f, at.y);
+        break;
+    }
+    case 46:
+        check(light(spot).spotAngle > 52.0f, std::format("lights: dragging the cone's edge outward widens it ({:.1f})", light(spot).spotAngle));
+        check(m_commands.undoCount() == steps + 1 && m_commands.undoName(steps) == "Spot Angle", "lights: as one undo step, 'Spot Angle'");
+        break;
+    case 60: ui::collectDebugRects(nullptr); endCheck(); break;
+    default: break;
+    }
+    rects.clear();
+}
+
 } // namespace ayana::editor

@@ -3,6 +3,7 @@
 #include "Post.h"
 #include "ayana/render/Cascades.h"
 #include "ayana/render/Frustum.h"
+#include "ayana/render/LightGrid.h"
 #include "ayana/render/MaterialCache.h"
 #include "Sprites.h"
 
@@ -65,7 +66,7 @@ private:
     // Writes the objects' data, in drawing order, for this frame's draws. Returns the first one's number; `count`: how many fit.
     u32 writeObjects(std::span<const Drawn> meshes, u32& count);
     void fullscreen(rhi::CommandList& cmd, rhi::PipelineHandle pipeline, u32 frame);
-    void drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u32 firstObject, u32 frame, rhi::DescriptorSetHandle shadows);
+    void drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u32 firstObject, u32 frame, rhi::DescriptorSetHandle view);
 
     Context& m_ctx;
     Sprites& m_sprites;
@@ -81,19 +82,25 @@ private:
     rhi::DescriptorSetHandle m_frameSet; // FrameUniforms, for the sky and the grid
     StorageRing m_objects;
     static constexpr u32 kShadowSize = 2048;
-    rhi::DescriptorSetLayoutHandle m_shadowLayout; // the shadow maps and their sampler
+    rhi::DescriptorSetLayoutHandle m_viewLayout; // the shadow maps and their sampler, the lights and their cells
     rhi::SamplerHandle m_shadowSampler;
     struct ShadowMap {
         rhi::TextureHandle texture; // a layer for each cascade
-        rhi::DescriptorSetHandle set;
+        rhi::DescriptorSetHandle set; // of m_viewLayout, with the light buffers it was made for
+        rhi::BufferHandle lights, cells;
         u32 layers = 0;
     };
     ShadowMap makeShadowMap(u32 size, u32 layers);
     void destroyShadowMap(ShadowMap& map);
+    rhi::DescriptorSetHandle viewSet(ShadowMap& map); // made again when a buffer has grown
+    void addLights(const RenderWorld& world, const Camera& camera, float aspect, FrameUniforms& fu);
     ShadowMap m_shadowMap, m_noShadow; // the latter: one pixel that's never in shadow, for views without
     bool m_noShadowReady = false;
     std::array<std::vector<Drawn>, kMaxCascades> m_casters;
-    bool m_warnedObjects = false;
+    bool m_warnedObjects = false, m_warnedLights = false;
+    StorageRing m_lights, m_lightCells;
+    LightGrid m_lightGrid;
+    std::vector<LocalLight> m_viewLights; // those that reach this view
     GpuMesh m_cube, m_sphere;
 };
 

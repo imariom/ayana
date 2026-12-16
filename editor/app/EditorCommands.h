@@ -29,7 +29,7 @@ struct EditorContext;
 class EditorCommands {
 public:
     enum class Create {
-        Empty, Cube, Sphere, Sprite, Tilemap, DirectionalLight, Camera, AudioSource, Light2D, ParticleEmitter,
+        Empty, Cube, Sphere, Sprite, Tilemap, DirectionalLight, PointLight, SpotLight, Camera, AudioSource, Light2D, ParticleEmitter,
         UiCanvas, UiPanel, UiImage, UiText, UiRow, UiColumn, UiGrid, UiButton, UiToggle, UiSlider, UiProgressBar, UiScrollView, UiTextInput, UiScrollbar, UiKeyboard
     };
 

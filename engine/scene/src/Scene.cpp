@@ -665,7 +665,18 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             out.lights2D.push_back(draw);
         }
         const Light* light = get<Light>(id);
-        if (light && light->enabled && !haveSun) {
+        if (light && light->enabled && light->kind != Light::Kind::Directional && light->intensity > 0.0f && light->range > 0.0f) {
+            const mat4 w = worldMatrix(id);
+            render::LocalLight l{.position = w.cols[3].xyz(), .range = light->range, .color = light->color * light->intensity};
+            if (light->kind == Light::Kind::Spot) {
+                const float half = radians(std::clamp(light->spotAngle, 1.0f, 179.0f)) * 0.5f;
+                l.direction = normalize(transformDir(w, {0.0f, 0.0f, -1.0f}));
+                l.cosOuter = std::cos(half);
+                l.cosInner = std::cos(half * (1.0f - std::clamp(light->spotSoftness, 0.0f, 1.0f)));
+            }
+            out.lights.push_back(l);
+        }
+        if (light && light->enabled && light->kind == Light::Kind::Directional && !haveSun) {
             const mat4 w = worldMatrix(id);
             out.sun.direction = normalize(transformDir(w, {0.0f, 0.0f, -1.0f}));
             out.sun.color = light->color;

@@ -77,7 +77,8 @@ void SceneViewPanel::draw(EditorContext& ctx) {
         drawSceneIcons(ctx, min, max);
     }
     handleShortcuts(ctx);
-    bool gizmoHot = drawTransformGizmo(ctx, min, max);
+    const bool lightHot = !ctx.is2D() && m_gizmoPart < 0 && drawLightGizmo(ctx, min, max);
+    bool gizmoHot = lightHot || drawTransformGizmo(ctx, min, max);
     ctx.deleteInTool = nullptr; // the Edit Shape tool sets it again while a polygon point is selected
     if (ctx.is2D() && ctx.tileTool == kEditCollider) gizmoHot = handleColliderTool(ctx, min, max) || gizmoHot;
     handlePicking(ctx, min, max, gizmoHot);

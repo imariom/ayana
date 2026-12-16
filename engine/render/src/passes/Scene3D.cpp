@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <functional>
 #include <limits>
 #include <optional>
@@ -25,6 +26,12 @@ struct alignas(16) ObjectInstance {
     vec4 baseColor, material, emissive, uvScale;
 };
 static_assert(sizeof(ObjectInstance) == 192);
+
+// Mirrors LocalLight in shaders/mesh_pbr.slang.
+struct alignas(16) LightInstance {
+    vec4 position, color, direction;
+};
+static_assert(LightGrid::kTilesX == 16 && LightGrid::kTilesY == 9 && LightGrid::kSlices == 24, "as in mesh_pbr.slang");
 
 bool mirrored(const mat4& m) { return dot(cross(m.cols[0].xyz(), m.cols[1].xyz()), m.cols[2].xyz()) < 0.0f; }
 
@@ -69,9 +76,15 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
                                            {5, DescriptorType::Sampler, ShaderStage::Fragment}};
     m_mapsLayout = ctx.device.createDescriptorSetLayout({maps});
     m_mapSampler = ctx.device.createSampler({.maxAnisotropy = 8}); // repeats, between mip levels too
-    const rhi::DescriptorBinding shadows[] = {{0, DescriptorType::SampledTexture, ShaderStage::Fragment},
-                                              {1, DescriptorType::Sampler, ShaderStage::Fragment}};
-    m_shadowLayout = ctx.device.createDescriptorSetLayout({shadows});
+    const rhi::DescriptorBinding view[] = {{0, DescriptorType::SampledTexture, ShaderStage::Fragment},
+                                           {1, DescriptorType::Sampler, ShaderStage::Fragment},
+                                           {2, DescriptorType::StorageBuffer, ShaderStage::Fragment},
+                                           {3, DescriptorType::StorageBuffer, ShaderStage::Fragment}};
+    m_viewLayout = ctx.device.createDescriptorSetLayout({view});
+    m_lights = {.what = "lights", .stride = sizeof(LightInstance), .perFrame = 64, .maxPerFrame = 1u << 14};
+    m_lightCells = {.what = "light cells", .stride = sizeof(u32), .perFrame = 1u << 14, .maxPerFrame = 1u << 22};
+    ctx.createRing(m_lights, m_lights.perFrame);
+    ctx.createRing(m_lightCells, m_lightCells.perFrame);
     const auto clampTo = rhi::AddressMode::ClampToEdge;
     m_shadowSampler = ctx.device.createSampler({.mipFilter = rhi::Filter::Nearest, .addressU = clampTo, .addressV = clampTo,
                                                 .addressW = clampTo, .compareEnable = true, .compare = rhi::CompareOp::GreaterEqual});
@@ -111,11 +124,13 @@ Scene3D::~Scene3D() {
     destroyShadowMap(m_shadowMap);
     destroyShadowMap(m_noShadow);
     m_ctx.device.destroy(m_shadowSampler);
-    m_ctx.device.destroy(m_shadowLayout);
+    m_ctx.device.destroy(m_viewLayout);
     m_ctx.device.destroy(m_flat);
     m_ctx.device.destroy(m_mapSampler);
     m_ctx.device.destroy(m_mapsLayout);
     m_ctx.destroyRing(m_objects);
+    m_ctx.destroyRing(m_lights);
+    m_ctx.destroyRing(m_lightCells);
     m_ctx.device.destroy(m_frameSet);
 }
 
@@ -144,7 +159,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     releaseStaleTextureSets();
     fu.shadow = {};
     if (world.sun.shadows && world.sun.intensity > 0.0f && world.sun.shadowStrength > 0.0f) addShadows(passes, world, camera, width / height, fu);
-    const ShadowMap& shadows = fu.shadow.x > 0.0f ? m_shadowMap : m_noShadow;
+    ShadowMap& shadows = fu.shadow.x > 0.0f ? m_shadowMap : m_noShadow;
     if (fu.shadow.x == 0.0f) {
         if (m_noShadowReady) passes.keep(m_noShadow.texture, rhi::ResourceState::ShaderRead);
         else // once: it's made without content
@@ -152,6 +167,8 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
                         .record = [](rhi::CommandList&) {}});
         m_noShadowReady = true;
     }
+    addLights(world, camera, width / height, fu);
+    const rhi::DescriptorSetHandle set = viewSet(shadows); // once the buffers have the size they need
     const u32 frame = m_ctx.uniforms(fu);
     sortMeshes(world, camera, Frustum(fu.viewProj));
 
@@ -164,16 +181,16 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
                 .depth = {scene.depth, rhi::LoadOp::Clear, gridAfter ? rhi::StoreOp::Store : rhi::StoreOp::DontCare},
                 .width = scene.width,
                 .height = scene.height,
-                .record = [this, &world, &scene, frame, gridAfter, viewProj = fu.viewProj, shadowSet = shadows.set](rhi::CommandList& cmd) {
+                .record = [this, &world, &scene, frame, gridAfter, viewProj = fu.viewProj, set](rhi::CommandList& cmd) {
         if (world.drawSky) fullscreen(cmd, m_sky, frame);
         // Each list is written right before it's drawn: writing can move the objects to a larger buffer.
         u32 solid = 0, blended = 0;
         const u32 firstSolid = writeObjects(m_solid, solid);
-        drawMeshes(cmd, std::span(m_solid).first(solid), firstSolid, frame, shadowSet);
+        drawMeshes(cmd, std::span(m_solid).first(solid), firstSolid, frame, set);
         if (!world.sprites.empty())
             m_sprites.draw(cmd, world.sprites, world.chunks, {viewProj, m_sprites.in3D, m_ctx.whiteSet, scene.width, scene.height});
         const u32 firstBlended = writeObjects(m_blended, blended);
-        drawMeshes(cmd, std::span(m_blended).first(blended), firstBlended, frame, shadowSet); // over everything solid
+        drawMeshes(cmd, std::span(m_blended).first(blended), firstBlended, frame, set); // over everything solid
         if (world.drawGrid && !gridAfter) fullscreen(cmd, m_grid, frame);
     }});
     if (!blooms) return;
@@ -209,10 +226,53 @@ Scene3D::ShadowMap Scene3D::makeShadowMap(u32 size, u32 layers) {
     m.texture = m_ctx.device.createTexture({.type = rhi::TextureType::Array2D, .width = size, .height = size, .layers = layers,
                                             .format = rhi::Format::D32Float,
                                             .usage = rhi::TextureUsage::DepthStencil | rhi::TextureUsage::Sampled, .debugName = "SunShadows"});
-    m.set = m_ctx.device.createDescriptorSet(m_shadowLayout);
-    const rhi::DescriptorWrite writes[] = {{.binding = 0, .texture = m.texture}, {.binding = 1, .sampler = m_shadowSampler}};
-    m_ctx.device.updateDescriptorSet(m.set, writes);
     return m;
+}
+
+rhi::DescriptorSetHandle Scene3D::viewSet(ShadowMap& m) {
+    if (m.set && m.lights == m_lights.buffer && m.cells == m_lightCells.buffer) return m.set;
+    if (m.set) m_ctx.device.destroy(m.set);
+    m.lights = m_lights.buffer;
+    m.cells = m_lightCells.buffer;
+    m.set = m_ctx.device.createDescriptorSet(m_viewLayout);
+    const auto bytes = [](const StorageRing& r) { return u64{r.perFrame} * r.stride * rhi::kMaxFramesInFlight; };
+    const rhi::DescriptorWrite writes[] = {{.binding = 0, .texture = m.texture},
+                                           {.binding = 1, .sampler = m_shadowSampler},
+                                           {.binding = 2, .buffer = m.lights, .range = bytes(m_lights)},
+                                           {.binding = 3, .buffer = m.cells, .range = bytes(m_lightCells)}};
+    m_ctx.device.updateDescriptorSet(m.set, writes);
+    return m.set;
+}
+
+void Scene3D::addLights(const RenderWorld& world, const Camera& camera, float aspect, FrameUniforms& fu) {
+    if (world.lights.empty()) return;
+    AYANA_PROFILE_SCOPE_IN(Render, "Sort the lights");
+    const Frustum view(fu.viewProj);
+    m_viewLights.clear();
+    for (const LocalLight& l : world.lights)
+        if (const vec3 r{l.range, l.range, l.range}; view.sees(math::translation(l.position), -r, r)) m_viewLights.push_back(l);
+    if (m_viewLights.size() > LightGrid::kMaxLights) { // the nearest ones count
+        if (!m_warnedLights) log::warn("Too many lights in view: {} of {} shine", LightGrid::kMaxLights, m_viewLights.size());
+        m_warnedLights = true;
+        std::ranges::stable_sort(m_viewLights, {}, [&](const LocalLight& l) { return length(l.position - camera.position) - l.range; });
+        m_viewLights.resize(LightGrid::kMaxLights);
+    }
+    if (m_viewLights.empty()) return;
+    m_lightGrid.build(m_viewLights, camera, aspect);
+    auto count = static_cast<u32>(m_viewLights.size()), cells = static_cast<u32>(m_lightGrid.cells.size());
+    const u32 wantedLights = count, wantedCells = cells;
+    void *lightData = nullptr, *cellData = nullptr;
+    const u32 firstLight = m_ctx.allocFrom(m_lights, count, lightData), firstCell = m_ctx.allocFrom(m_lightCells, cells, cellData);
+    if (count < wantedLights || cells < wantedCells) return; // far too many views in a frame: this one goes without
+    auto* out = static_cast<LightInstance*>(lightData);
+    for (const LocalLight& l : m_viewLights)
+        *out++ = {vec4(l.position, l.range), vec4(l.color, l.cosOuter), vec4(l.direction, 1.0f / std::max(l.cosInner - l.cosOuter, 1e-4f))};
+    std::memcpy(cellData, m_lightGrid.cells.data(), m_lightGrid.cells.size() * sizeof(u32));
+    fu.lights[0] = firstLight;
+    fu.lights[1] = firstCell;
+    fu.lights[2] = count;
+    fu.lightSlices = vec4(m_lightGrid.start, m_lightGrid.scale, 0, 0);
+    m_ctx.stats.lights = count;
 }
 
 void Scene3D::destroyShadowMap(ShadowMap& map) {
@@ -306,7 +366,7 @@ rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key) {
     };
     const bool cutout = key.blend == MaterialBlend::Cutout;
     const VertexInput input = vertexInput(key.streams());
-    const rhi::DescriptorSetLayoutHandle layouts[] = {m_ctx.ringLayout, m_mapsLayout, m_shadowLayout};
+    const rhi::DescriptorSetLayoutHandle layouts[] = {m_ctx.ringLayout, m_mapsLayout, m_viewLayout};
     const rhi::CullMode cull = key.doubleSided ? rhi::CullMode::None : key.mirrored ? rhi::CullMode::Front : rhi::CullMode::Back;
     if (key.shadow) {
         const auto depthOnly = [&](rhi::ShaderStage stage, std::string_view entry) {
@@ -402,7 +462,7 @@ void Scene3D::sortMeshes(const RenderWorld& world, const Camera& camera, const F
     std::ranges::stable_sort(m_blended, std::greater{}, &Drawn::distance);
 }
 
-void Scene3D::drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u32 firstObject, u32 frame, rhi::DescriptorSetHandle shadows) {
+void Scene3D::drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u32 firstObject, u32 frame, rhi::DescriptorSetHandle view) {
     const u32 offsets[1] = {frame};
     std::optional<u32> bound, textures;
     for (usize i = 0; i < meshes.size();) {
@@ -415,7 +475,7 @@ void Scene3D::drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u
             textures.reset();
             cmd.setPipeline(pipelineFor(d.key));
             cmd.bindDescriptorSet(0, m_objects.set, offsets);
-            if (shadows) cmd.bindDescriptorSet(2, shadows);
+            if (view) cmd.bindDescriptorSet(2, view);
         }
         if (d.key.textured && textures != d.textures) {
             textures = d.textures;

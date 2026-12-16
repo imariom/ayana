@@ -27,7 +27,7 @@ const char* entityIcon(const scene::Scene& s, scene::EntityId id) {
     if (kind == scene::EntityKind::Empty && s.has<scene::AudioSource>(id)) return icons::kVolume;
     switch (kind) {
     case scene::EntityKind::Camera: return icons::kVideo;
-    case scene::EntityKind::Light: return s.has<scene::Light2D>(id) ? icons::kLightbulb : icons::kSun;
+    case scene::EntityKind::Light: return s.has<scene::Light2D>(id) || s.get<scene::Light>(id)->kind != scene::Light::Kind::Directional ? icons::kLightbulb : icons::kSun;
     case scene::EntityKind::Particles: return icons::kSparkles;
     case scene::EntityKind::Mesh: return icons::kBox;
     case scene::EntityKind::Folder: return icons::kFolder;

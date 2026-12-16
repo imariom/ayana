@@ -4,6 +4,7 @@
 #include "Reference.h"
 
 #include <ayana/render/Camera.h>
+#include <ayana/render/LightGrid.h>
 #include <ayana/render/Renderer.h>
 #include <ayana/rhi/Device.h>
 #include <doctest/doctest.h>
@@ -499,4 +500,54 @@ TEST_CASE("render 3D: shadows keep still while the camera moves") {
         INFO("moved ", step, ": off by ", worst, ", ", worse, " pixels");
         CHECK(worse <= 12); // where a box's own edge rounds the other way
     }
+}
+
+TEST_CASE("render 3D: 64 point and spot lights shine as worked out, near and far") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    render::RenderWorld world = emptyWorld();
+    world.sun.intensity = 0.2f;
+    world.skyAmbient = world.groundAmbient = {0.02f, 0.02f, 0.03f};
+    using render::MeshId;
+    world.draws.push_back(item(MeshId::Cube, {0, -0.1f, -14}, {}, {40, 0.2f, 44}, {{0.7f, 0.7f, 0.7f}, 0.0f, 0.5f}));
+    for (int i = 0; i < 12; ++i)
+        world.draws.push_back(item(i % 2 ? MeshId::Cube : MeshId::Sphere, {-5.0f + static_cast<float>(i % 4) * 3.3f, 0.6f, 2.0f - static_cast<float>(i / 4) * 6.0f},
+                                   {0, static_cast<float>(i), 0}, {1.2f, 1.2f, 1.2f}, {{0.6f, 0.5f, 0.4f}, i % 3 == 0 ? 0.8f : 0.0f, 0.5f}));
+    for (int i = 0; i < 64; ++i) {
+        const float x = -10.5f + static_cast<float>(i % 8) * 3.0f, z = 4.0f - static_cast<float>(i / 8) * 4.5f;
+        render::LocalLight l{.position = {x, 1.0f + static_cast<float>(i % 3) * 0.8f, z},
+                             .range = 2.0f + static_cast<float>(i % 5),
+                             .color = vec3{i % 2 ? 1.0f : 0.2f, i % 3 ? 0.7f : 0.1f, i % 5 ? 0.3f : 1.0f} * 4.0f};
+        if (i % 4 == 0) {
+            l.direction = math::normalize(vec3{0.2f, -1.0f, -0.3f});
+            l.cosOuter = std::cos(0.6f);
+            l.cosInner = std::cos(0.3f);
+        }
+        world.lights.push_back(l);
+    }
+    render::Camera flat = cameraAt({4, 9, 10}, {0, 0, -5});
+    flat.orthoHeight = 14.0f;
+    for (const render::Camera& camera : {cameraAt({0, 3.0f, 8.0f}, {0, 0.4f, -2}), cameraAt({-3, 0.8f, 0.5f}, {-3, 0.6f, -10}), flat}) {
+        const Compared c = compare(draw(gpu, world, camera), world, camera);
+        INFO(gpu.renderer.stats().lights, " lights; cubes ", c.cubes, " off by ", c.worstCube, ", spheres ", c.spheres, " off by ", c.worstSphere);
+        CHECK(gpu.renderer.stats().lights > 20);
+        CHECK(c.cubes > 5000);
+        CHECK(c.worstCube <= 3); // a light missing from a part of the view would be far off
+        CHECK(c.worstSphere <= 12); // made of flat triangles, close to the lights
+    }
+}
+
+TEST_CASE("render 3D: with more lights than a view takes, the nearest ones shine") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    render::RenderWorld world = emptyWorld();
+    world.draws.push_back(item(render::MeshId::Cube, {0, -0.1f, 0}, {}, {20, 0.2f, 20}, {{0.7f, 0.7f, 0.7f}, 0.0f, 0.9f}));
+    world.sun.intensity = 0.0f;
+    for (int i = 0; i < 400; ++i) // the far ones first
+        world.lights.push_back({.position = {static_cast<float>(i % 20) - 10.0f, 0.5f, -60.0f + static_cast<float>(i / 20)}, .range = 1.0f, .color = {1, 0, 0}});
+    world.lights.push_back({.position = {0, 1, 0}, .range = 4.0f, .color = {0, 6, 0}});
+    const Pixels p = draw(gpu, world, cameraAt({0, 3, 6}, {0, 0, 0}));
+    CHECK(gpu.renderer.stats().lights == render::LightGrid::kMaxLights);
+    const RGB middle = p[usize{kH / 2} * kW + kW / 2];
+    CHECK(middle[1] > middle[0] + 40);
 }
