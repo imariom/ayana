@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <format>
 
 namespace ayana::editor {
@@ -29,12 +30,103 @@ bool InspectorPanel::showsAsset(EditorContext& ctx) {
         const assets::AssetInfo* a = ctx.assets ? ctx.assets->find(m_lastAsset) : nullptr;
         m_showAsset = a && (a->type == assets::AssetType::Texture || a->type == assets::AssetType::Model);
         m_scaleEdit = 0.0f;
+        m_editingFrames = false;
+        m_frame = 0;
     }
     if (ctx.selected != m_lastSelected) {
         m_lastSelected = ctx.selected;
         m_showAsset = false;
     }
     return m_showAsset && !m_locked;
+}
+
+bool InspectorPanel::drawFrames(const render::CachedTexture& texture,
+                                std::vector<assets::SpriteFrame>& frames, const char*& what) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    if (!m_editingFrames) m_frameEdit = frames;
+    const i32 width = static_cast<i32>(texture.width), height = static_cast<i32>(texture.height);
+    bool done = false;
+    ImGui::Dummy({0.0f, 6.0f});
+    sectionDivider();
+    ui::text("Sprite frames", fonts().semibold, m.fontUi, c.textPrimary.u32());
+    if (m_frameEdit.empty())
+        ui::text("None: the whole image, or a grid set on the Sprite Renderer.", fonts().regular, m.fontCaption, c.textMuted.u32());
+
+    // The image with its frames; a click picks one.
+    const float avail = ImGui::GetContentRegionAvail().x;
+    const float k = std::min(avail / static_cast<float>(width), 220.0f / static_cast<float>(height));
+    const ImVec2 at = ImGui::GetCursorScreenPos(), size{static_cast<float>(width) * k, static_cast<float>(height) * k};
+    ImGui::InvisibleButton("##frames", {std::max(size.x, 1.0f), std::max(size.y, 1.0f)});
+    const bool clicked = ImGui::IsItemClicked();
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(at, {at.x + size.x, at.y + size.y}, c.bgInput.u32());
+    if (texture.preview) dl->AddImage(ui::texture(texture.preview), at, {at.x + size.x, at.y + size.y});
+    const auto corner = [&](i32 x, i32 y) { return ImVec2{at.x + static_cast<float>(x) * k, at.y + static_cast<float>(y) * k}; };
+    for (int i = 0; i < static_cast<int>(m_frameEdit.size()); ++i) {
+        const assets::SpriteFrame& f = m_frameEdit[static_cast<usize>(i)];
+        const ImVec2 a = corner(f.x, f.y), b = corner(f.x + f.width, f.y + f.height);
+        if (clicked && mouse.x >= a.x && mouse.x < b.x && mouse.y >= a.y && mouse.y < b.y) m_frame = i;
+        dl->AddRect(a, b, c.gizmoCenter.withAlpha(0.6f).u32());
+    }
+    m_frame = std::clamp(m_frame, 0, std::max(0, static_cast<int>(m_frameEdit.size()) - 1));
+    if (!m_frameEdit.empty()) {
+        assets::SpriteFrame& f = m_frameEdit[static_cast<usize>(m_frame)];
+        const ImVec2 a = corner(f.x, f.y), b = corner(f.x + f.width, f.y + f.height);
+        dl->AddRect(a, b, c.uiSelection.u32(), 0.0f, 2.0f);
+        dl->AddCircleFilled({a.x + (b.x - a.x) * f.pivot.x, b.y - (b.y - a.y) * f.pivot.y}, 3.5f, c.uiSelection.u32());
+        ImGui::Dummy({0.0f, 4.0f});
+        readonlyRow("Frame", nullptr, std::format("{} of 0-{}{}", m_frame, m_frameEdit.size() - 1, f.name.empty() ? "" : "  " + f.name).c_str());
+        const auto whole = [](float v, i32 lo, i32 hi) { return std::clamp(static_cast<i32>(std::lround(std::clamp(v, 0.0f, 1.0e6f))), lo, std::max(lo, hi)); };
+        math::vec2 pos{static_cast<float>(f.x), static_cast<float>(f.y)};
+        if (vectorRow("Position", &pos.x, 2, 1.0f, "%.0f", "In pixels, from the image's top left corner")) {
+            f.x = whole(pos.x, 0, width - f.width);
+            f.y = whole(pos.y, 0, height - f.height);
+            m_editingFrames = true;
+        }
+        math::vec2 extent{static_cast<float>(f.width), static_cast<float>(f.height)};
+        if (vectorRow("Frame size", &extent.x, 2, 1.0f, "%.0f", "Width and height in pixels")) {
+            f.width = whole(extent.x, 1, width - f.x);
+            f.height = whole(extent.y, 1, height - f.y);
+            m_editingFrames = true;
+        }
+        if (vectorRow("Pivot", &f.pivot.x, 2, 0.01f, "%.2f",
+                      "The point placed at the object, and turned around: 0, 0 is the bottom left, 0.5, 0 the feet"))
+            m_editingFrames = true;
+        if (m_editingFrames && !ImGui::IsAnyItemActive()) { // once the drag or the typing is done
+            what = "Sprite frame";
+            done = m_frameEdit != frames;
+            m_editingFrames = false;
+        }
+    }
+    ImGui::Dummy({0.0f, 4.0f});
+    const float half = (avail - 8.0f) * 0.5f;
+    if (ui::secondaryButton("##addFrame", icons::kPlus, "Add Frame", {half, m.inputHeight})) {
+        // As large as the one shown, to its right when there's room.
+        assets::SpriteFrame f{.width = width, .height = height};
+        if (!m_frameEdit.empty()) {
+            f = m_frameEdit[static_cast<usize>(m_frame)];
+            f.name.clear();
+            if (f.x + f.width * 2 <= width) f.x += f.width;
+        }
+        m_frameEdit.push_back(std::move(f));
+        m_frame = static_cast<int>(m_frameEdit.size()) - 1;
+        what = "Add sprite frame";
+        done = true;
+    }
+    ui::debugRect("add-frame");
+    ImGui::SameLine(0.0f, 8.0f);
+    if (ui::secondaryButton("##removeFrame", icons::kTrash, "Remove", {half, m.inputHeight}, m_frameEdit.empty())) {
+        m_frameEdit.erase(m_frameEdit.begin() + m_frame);
+        what = "Remove sprite frame";
+        done = true;
+    }
+    if (done) {
+        frames = m_frameEdit;
+        m_editingFrames = false;
+    }
+    return done;
 }
 
 void InspectorPanel::drawAsset(EditorContext& ctx) {
@@ -74,8 +166,11 @@ void InspectorPanel::drawAsset(EditorContext& ctx) {
             t.maxSize = kSizes[static_cast<usize>(size)];
             apply(t, "Max size");
         }
-        if (const render::CachedTexture* tex = ctx.textures ? ctx.textures->get(asset.path) : nullptr; tex && !tex->failed)
+        if (const render::CachedTexture* tex = ctx.textures ? ctx.textures->get(asset.path) : nullptr; tex && !tex->failed) {
             readonlyRow("Size", nullptr, std::format("{} x {}", tex->width, tex->height).c_str());
+            const char* what = "Sprite frames";
+            if (drawFrames(*tex, t.frames, what)) apply(t, what);
+        }
     } else {
         assets::ModelImport model = assets::ModelImport::from(asset.settings);
         if (m_scaleEdit <= 0.0f) m_scaleEdit = model.scale;

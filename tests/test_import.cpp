@@ -68,6 +68,23 @@ TEST_CASE("import: settings round-trip, defaults aren't written and unknown keys
     CHECK(TextureImport::from({{"texture.max_size", "big"}}).maxSize == 0);
 }
 
+TEST_CASE("import: a texture's sprite frames round-trip in order, and broken ones are left out") {
+    const TextureImport t{.frames = {{.x = 3, .y = 5, .width = 17, .height = 9, .pivot = {0.25f, 0.1f}, .name = "left foot"},
+                                     {.width = 4, .height = 4, .pivot = {-0.5f, 1.5f}}}};
+    ImportSettings s{{"texture.filter", "smooth"}, {"future.setting", "some value"}};
+    t.store(s);
+    CHECK((TextureImport::from(s) == t));
+    CHECK(s.size() == 3); // the filter was set back to its default
+    t.store(s);
+    CHECK(s.size() == 3);
+    TextureImport{}.store(s);
+    CHECK((s == ImportSettings{{"future.setting", "some value"}}));
+    const ImportSettings broken{{"texture.frame", "1 2 3"}, {"texture.frame", "0 0 0 4 0 0"}, {"texture.frame", "-1 0 4 4 0 0"},
+                                {"texture.frame", "a b c d e f"}, {"texture.frame", "1 2 3 4 0 0"}};
+    REQUIRE(TextureImport::from(broken).frames.size() == 1);
+    CHECK(TextureImport::from(broken).frames[0].x == 1);
+}
+
 TEST_CASE("import: shrinking keeps the shape, and transparent pixels don't darken edges") {
     CHECK(shrinkImage(plain(8, 4, 10, 20, 30, 255), 0).width == 8);
     CHECK(shrinkImage(plain(8, 4, 10, 20, 30, 255), 8).width == 8);

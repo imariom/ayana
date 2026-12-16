@@ -13,6 +13,7 @@
 
 #include <ayana/core/Log.h>
 #include <ayana/math/Math.h>
+#include <ayana/scene/Sprites.h>
 #include <ayana/scene/Ui.h>
 #include <ayana/reflect/Registry.h>
 
@@ -482,9 +483,9 @@ void InspectorPanel::addComponentMenu(EditorContext& ctx, scene::EntityId id) {
                 caster.useCollider = ctx.scene->has<scene::Collider2D>(o);
                 if (const scene::SpriteRenderer* sr = ctx.scene->get<scene::SpriteRenderer>(o); sr && ctx.textures)
                     if (const render::CachedTexture* t = ctx.textures->get(sr->texture); t && !t->failed) {
-                        const float ppu = std::max(1.0f, sr->pixelsPerUnit);
-                        caster.size = {static_cast<float>(t->width) / static_cast<float>(std::max(1, sr->columns)) / ppu,
-                                       static_cast<float>(t->height) / static_cast<float>(std::max(1, sr->rows)) / ppu};
+                        const scene::SpriteRect r = scene::spriteRect(*sr, *t);
+                        caster.size = r.size;
+                        caster.offset = r.offset;
                     }
                 const math::vec2 h = caster.size * 0.5f; // a polygon starts as the same rectangle (5.5)
                 caster.points = {{-h.x, -h.y}, {h.x, -h.y}, {h.x, h.y}, {-h.x, h.y}};
@@ -493,9 +494,9 @@ void InspectorPanel::addComponentMenu(EditorContext& ctx, scene::EntityId id) {
                 auto& water = *static_cast<scene::Water2D*>(c);
                 if (const scene::SpriteRenderer* sr = ctx.scene->get<scene::SpriteRenderer>(o); sr && ctx.textures)
                     if (const render::CachedTexture* t = ctx.textures->get(sr->texture); t && !t->failed) {
-                        const float ppu = std::max(1.0f, sr->pixelsPerUnit);
-                        water.size = {static_cast<float>(t->width) / static_cast<float>(std::max(1, sr->columns)) / ppu,
-                                      static_cast<float>(t->height) / static_cast<float>(std::max(1, sr->rows)) / ppu};
+                        const scene::SpriteRect r = scene::spriteRect(*sr, *t);
+                        water.size = r.size;
+                        water.offset = r.offset;
                         water.order = sr->order; // over the sprite itself
                     }
             }

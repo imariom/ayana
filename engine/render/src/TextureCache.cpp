@@ -7,6 +7,32 @@
 
 namespace ayana::render {
 
+i32 frameCount(const CachedTexture& texture, i32 columns, i32 rows) {
+    const i32 cells = std::max(1, columns) * std::max(1, rows);
+    return cells > 1 || texture.frames.empty() ? cells : static_cast<i32>(texture.frames.size());
+}
+
+FrameView frameView(const CachedTexture& texture, i32 columns, i32 rows, i32 frame) {
+    const i32 cols = std::max(1, columns), lines = std::max(1, rows);
+    frame = std::clamp(frame, 0, frameCount(texture, cols, lines) - 1);
+    const float width = static_cast<float>(texture.width), height = static_cast<float>(texture.height);
+    FrameView v;
+    if (cols * lines == 1 && !texture.frames.empty()) {
+        const assets::SpriteFrame& f = texture.frames[static_cast<usize>(frame)];
+        v.uv = {static_cast<float>(f.x) / width, static_cast<float>(f.y) / height,
+                static_cast<float>(f.x + f.width) / width, static_cast<float>(f.y + f.height) / height};
+        v.size = {static_cast<float>(f.width), static_cast<float>(f.height)};
+        v.pivot = f.pivot;
+        return v;
+    }
+    const float w = 1.0f / static_cast<float>(cols), h = 1.0f / static_cast<float>(lines);
+    const float u = static_cast<float>(frame % cols) / static_cast<float>(cols);
+    const float t = static_cast<float>(frame / cols) / static_cast<float>(lines);
+    v.uv = {u, t, u + w, t + h};
+    v.size = {width / static_cast<float>(cols), height / static_cast<float>(lines)};
+    return v;
+}
+
 void TextureCache::init(rhi::Device& device, const assets::AssetDatabase& database, bool previews) {
     m_previews = previews;
     m_device = &device;
@@ -69,7 +95,15 @@ void TextureCache::finish(const std::string& path, CachedTexture& out, Imports::
     const assets::ImageData* image = &imported->image;
     out.width = imported->sourceWidth;
     out.height = imported->sourceHeight;
-    out.filter = settingsOf(path).smooth ? SpriteFilter::Linear : SpriteFilter::Nearest;
+    assets::TextureImport settings = settingsOf(path);
+    out.frames = std::move(settings.frames);
+    for (assets::SpriteFrame& f : out.frames) { // the image may have become smaller since they were made
+        f.x = std::min(f.x, static_cast<i32>(out.width) - 1);
+        f.y = std::min(f.y, static_cast<i32>(out.height) - 1);
+        f.width = std::min(f.width, static_cast<i32>(out.width) - f.x);
+        f.height = std::min(f.height, static_cast<i32>(out.height) - f.y);
+    }
+    out.filter = settings.smooth ? SpriteFilter::Linear : SpriteFilter::Nearest;
     out.texture = m_device->createTexture({.width = image->width,
                                            .height = image->height,
                                            .format = rhi::Format::RGBA8UnormSrgb,

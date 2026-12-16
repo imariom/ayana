@@ -188,7 +188,8 @@ struct ShadowCaster2D {
 
 // A 2D sprite drawn from a texture asset. The texture is a sprite sheet of
 // columns x rows equal cells; `frameCount` cells starting at `firstFrame`
-// (row-major) play at `fps` (0 = a still image of `firstFrame`).
+// (row-major) play at `fps` (0 = a still image of `firstFrame`). With a 1 x 1 grid they count the frames in the
+// texture's import settings, when it has any (D-210).
 AYANA_COMPONENT(DisplayName = "Sprite Renderer", Category = "Rendering", Icon = "square")
 struct SpriteRenderer {
     bool enabled = true;
@@ -198,7 +199,7 @@ struct SpriteRenderer {
     i32 columns = 1;
     AYANA_FIELD(Min = 1)
     i32 rows = 1;
-    AYANA_FIELD(Min = 0)
+    AYANA_FIELD(Min = 0, Tooltip = "A cell of the grid; with 1 column and 1 row, a frame set up in the texture's import settings")
     i32 firstFrame = 0;
     AYANA_FIELD(Min = 1)
     i32 frameCount = 1;
@@ -219,7 +220,7 @@ struct SpriteRenderer {
     AYANA_FIELD(DisplayName = "Pixels/Unit", Min = 1, Step = 0.5)
     float pixelsPerUnit = 16.0f; // art pixels per world unit
 
-    i32 currentFrame() const;
+    i32 currentFrame(i32 frames) const; // of `frames` there are (render::frameCount)
 };
 
 // CPU particles in the 2D view (D-088): flames, sparks, smoke, fireflies. Visual only. Scripts can emit

@@ -691,7 +691,7 @@ Blocks Light 2D light that has Shadows on (D-141). The shape is in the object's 
 
 ### SpriteRenderer
 
-A 2D sprite drawn from a texture asset. The texture is a sprite sheet of columns x rows equal cells; `frameCount` cells starting at `firstFrame` (row-major) play at `fps` (0 = a still image of `firstFrame`).
+A 2D sprite drawn from a texture asset. The texture is a sprite sheet of columns x rows equal cells; `frameCount` cells starting at `firstFrame` (row-major) play at `fps` (0 = a still image of `firstFrame`). With a 1 x 1 grid they count the frames in the texture's import settings, when it has any (D-210).
 
 | Property | Type | Access | Description |
 |---|---|---|---|

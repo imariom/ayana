@@ -337,10 +337,9 @@ void AnimatorPanel::drawClip(EditorContext& ctx, const std::string& path, const 
     dl->AddRectFilled(at, {at.x + box, at.y + box}, c.bgInput.u32(), m.radiusInput);
     if (tex && clip.columns > 0 && clip.rows > 0) {
         const i32 f = scene::clipFrameAt(clip, static_cast<float>(ImGui::GetTime()));
-        const float u = 1.0f / static_cast<float>(clip.columns), v = 1.0f / static_cast<float>(clip.rows);
-        const float u0 = static_cast<float>(f % clip.columns) * u, v0 = static_cast<float>(f / clip.columns) * v;
-        dl->AddImage(ui::texture(tex->preview), {at.x + 4.0f, at.y + 4.0f}, {at.x + box - 4.0f, at.y + box - 4.0f}, {u0, v0},
-                     {u0 + u, v0 + v});
+        const math::vec4 uv = render::frameView(*tex, clip.columns, clip.rows, f).uv;
+        dl->AddImage(ui::texture(tex->preview), {at.x + 4.0f, at.y + 4.0f}, {at.x + box - 4.0f, at.y + box - 4.0f}, {uv.x, uv.y},
+                     {uv.z, uv.w});
     } else {
         ui::drawText(dl, fonts().regular, m.fontCaption, {at.x + 8.0f, at.y + box * 0.5f - 6.0f}, c.textFaint.u32(), "no sheet");
     }

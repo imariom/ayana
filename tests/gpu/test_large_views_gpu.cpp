@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <random>
 #include <vector>
@@ -288,4 +289,71 @@ TEST_CASE("2D shadows: behind a box is dark, beside it is lit, and its far half 
     CHECK(behind > 40);
     CHECK(behind < open);
     gpu.device->destroy(white);
+}
+
+TEST_CASE("large views: sprites outside the view are skipped, and a texture's frame is drawn at its pivot") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    const auto dir = std::filesystem::temp_directory_path() / ("ayana-frames-" + std::to_string(std::random_device{}()));
+    std::filesystem::create_directories(dir / "Textures");
+    std::filesystem::copy_file(std::string(AYANA_SOURCE_DIR) + "/samples/Sandbox/Assets/Textures/tileset.png",
+                               dir / "Textures" / "tileset.png");
+    const std::string path = "Textures/tileset.png";
+    {
+        // One frame: the tileset's second 16 x 16 cell, standing on its bottom edge.
+        assets::ImportSettings settings;
+        assets::TextureImport{.frames = {{.x = 16, .width = 16, .height = 16, .pivot = {0.5f, 0.0f}}}}.store(settings);
+        std::ofstream(dir / "Textures" / "tileset.png.meta", std::ios::binary) << assets::metaText(Guid::generate(), settings);
+    }
+    assets::AssetDatabase db;
+    REQUIRE(db.open(dir));
+    render::TextureCache textures;
+    textures.init(*gpu.device, db);
+    const render::CachedTexture* tex = textures.get(path);
+    REQUIRE(tex);
+    REQUIRE(tex->frames.size() == 1);
+
+    scene::registerReflection();
+    const auto sprite = [&](scene::Scene& s, math::vec3 at, i32 columns, i32 rows, i32 frame) {
+        const scene::EntityId e = s.create("Sprite");
+        s.transform(e).position = at;
+        scene::SpriteRenderer r;
+        r.texture = path;
+        r.columns = columns;
+        r.rows = rows;
+        r.firstFrame = frame;
+        s.set(e, std::move(r));
+    };
+    render::Camera2D cam;
+    cam.pixelPerfect = false;
+    cam.zoom = 32.0f;
+    constexpr u32 kW = 256, kH = 192;
+    const math::vec4 view = cam.visibleRect(kW, kH, 1.0f);
+
+    // The frame standing at y = 0 is the grid's cell centered at y = 0.5.
+    scene::Scene framed, grid;
+    const i32 cols = static_cast<i32>(tex->width / 16), rows = static_cast<i32>(tex->height / 16);
+    REQUIRE(cols > 1);
+    sprite(framed, {0, 0, 0}, 1, 1, 0);
+    sprite(grid, {0, 0.5f, 0}, cols, rows, 1);
+    render::RenderWorld a, b;
+    framed.buildRenderWorld(a, &textures, nullptr, &view);
+    grid.buildRenderWorld(b, &textures, nullptr, &view);
+    a.drawGrid = b.drawGrid = false;
+    CHECK(a.sprites.size() == 1);
+    CHECK(draw(gpu, a, cam, kW, kH) == draw(gpu, b, cam, kW, kH));
+
+    scene::Scene many;
+    for (int y = -40; y < 40; ++y)
+        for (int x = -40; x < 40; ++x) sprite(many, {static_cast<float>(x) * 1.3f, static_cast<float>(y) * 1.3f, 0}, 1, 1, 0);
+    render::RenderWorld all, culled;
+    many.buildRenderWorld(all, &textures);
+    many.buildRenderWorld(culled, &textures, nullptr, &view);
+    all.drawGrid = culled.drawGrid = false;
+    CHECK(all.sprites.size() == 6400);
+    CHECK(culled.sprites.size() < 100);
+    CHECK(draw(gpu, all, cam, kW, kH) == draw(gpu, culled, cam, kW, kH));
+
+    textures.shutdown();
+    std::filesystem::remove_all(dir);
 }

@@ -4103,6 +4103,22 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-210 Sprite frames are import settings of their texture (2026-12-16, TODO 1.1)
+
+* **A frame** is a rectangle in the file's pixels, a pivot and an optional name, kept as a `texture.frame` line in the
+  texture's `.meta`. They describe the image without changing it, so editing one doesn't import the pixels again, and
+  Max size doesn't move them.
+* **Who uses them:** a Sprite Renderer, UI Image, particle emitter or animation clip with a 1 x 1 grid. First Frame and
+  Frame Count then count the texture's frames. With a larger grid nothing changes: the cells are frames with their pivot
+  in the middle, so existing scenes look the same and no migration is needed.
+* **The pivot** is where the object is: the sprite turns, scales and flips around it. 0, 0 is the bottom left corner, as
+  world y points up. UI images and particles have their own placement and ignore it.
+* **One function** (`scene::placeSprite`) answers for drawing, picking, the Rect tool and shapes fitted to a sprite.
+* **Off-screen** sprites and particles are skipped in 2D, as tiles were (D-140), with a world unit to spare. A water
+  reflection in view keeps what it reflects. The 3D view still draws every sprite.
+* **Frames are numbers in the Inspector** for now, next to a picture of them; drawing them on the image is the slicer's
+  job (TODO 1.3).
+
 ## D-209 Placed sounds use the engine's own volume and pan, not miniaudio's spatializer (2026-12-16, TODO 0.17)
 
 * **Audio Source** gets a Space (Everywhere, Position 2D, Position 3D), near and far distances, a falloff and a pan.
