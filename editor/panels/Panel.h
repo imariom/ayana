@@ -6,6 +6,7 @@
 #include <imgui.h>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ayana::editor {
@@ -43,11 +44,14 @@ public:
     // Set by DockChrome each frame; drives the tab width for the next frame.
     void setTabSelected(bool selected) { m_tabSelected = selected; }
     bool tabSelected() const { return m_tabSelected; }
+    // Whether its title was right-clicked while it's undocked by itself (DockChrome sees to docked tabs).
+    bool takeMenuRequest() { return std::exchange(m_menuRequested, false); }
     // Panels that show a "+" (add tab) button after their node's tabs.
     virtual bool showsAddTabButton() const { return false; }
 
     // Begin/End wrap ImGui::Begin with the panel's padding and flags.
-    bool begin();
+    // `ownWindow`: undocked, it's a window of its own, outside the editor's (D-241).
+    bool begin(bool ownWindow);
     void end();
     virtual void draw(EditorContext& ctx) = 0;
 
@@ -73,6 +77,7 @@ private:
     const char* m_icon;
     std::string m_windowName;
     bool m_tabSelected = true;
+    bool m_menuRequested = false;
     bool m_nameSelected = false;
 };
 

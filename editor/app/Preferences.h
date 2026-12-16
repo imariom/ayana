@@ -54,6 +54,7 @@ struct Preferences {
     std::string rhi; // "" = the platform default, "metal", "vulkan"
     bool gpuValidation = false;
     // Performance
+    bool panelWindows = true; // panels outside the main window are windows of their own (D-241)
     bool throttleUnfocused = true; // about 10 fps while the window isn't focused
     bool statusStats = true;       // the frame rate and memory in the status bar (off for clean screenshots)
     // Layout (View > Layout)

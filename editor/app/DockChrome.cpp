@@ -38,13 +38,15 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
     // Card. Floating hosts begin while a panel's transparent background is
     // pushed, so they get the card fill from here too (below docked windows).
     (void)inMainDockspace;
-    dl->AddRectFilled(r.Min, r.Max, c.bgPanel.u32(), m.radiusPanel);
+    // In a window of its own the card is the whole window, whose corners are square.
+    const float radius = node->HostWindow->ViewportOwned ? 0.0f : m.radiusPanel;
+    dl->AddRectFilled(r.Min, r.Max, c.bgPanel.u32(), radius);
 
     ImGuiTabBar* bar = node->TabBar;
     const bool hasHeader = bar && !node->IsHiddenTabBar() && !node->IsNoTabBar();
     if (hasHeader) {
         const float headerBottom = bar->BarRect.Max.y;
-        dl->AddRectFilled(r.Min, {r.Max.x, headerBottom}, c.bgTabstrip.u32(), m.radiusPanel, ImDrawFlags_RoundTop);
+        dl->AddRectFilled(r.Min, {r.Max.x, headerBottom}, c.bgTabstrip.u32(), radius, ImDrawFlags_RoundTop);
         dl->AddLine({r.Min.x, headerBottom - 0.5f}, {r.Max.x, headerBottom - 0.5f}, c.borderPanel.u32());
 
         const ImVec2 mouse = ImGui::GetIO().MousePos;
@@ -71,7 +73,7 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
             const ImVec2 tMin{x0, ImMin(r.Min.y, headerBottom - m.tabHeight)};
             const ImVec2 tMax{ImMin(x1 + tabs::kInnerSpacingX, r.Max.x - 1.0f), headerBottom};
             const bool flush = x0 <= r.Min.x + 1.5f;
-            const float rl = flush ? m.radiusPanel - 1.0f : m.radiusTab, rr = m.radiusTab;
+            const float rl = flush && radius > 0.0f ? radius - 1.0f : m.radiusTab, rr = m.radiusTab;
             const auto shape = [&](ImVec2 a, ImVec2 b, bool leftSide) { // bottom-left → top → bottom-right
                 if (leftSide) dl->PathLineTo({a.x, b.y});
                 dl->PathArcToFast({a.x + rl, a.y + rl}, rl, 6, 9);
@@ -79,6 +81,8 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
                 dl->PathLineTo(b);
             };
             const bool hover = headerHoverable && !dragging && ImRect(tMin, tMax).Contains(mouse);
+            if (headerHoverable && ImRect(tMin, tMax).Contains(mouse) && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) result.menu = panel;
+            ui::debugRect(std::string("tab.") + panel->id(), tMin, tMax);
             const ImU32 tabBg = selected ? c.bgPanel.u32() : c.bgHover.u32();
             // The active tab: the selected one of the focused panel group (the viewport's when nothing is focused).
             const ImGuiWindow* nav = GImGui->NavWindow;
@@ -156,7 +160,7 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
     }
 
     // Card outline last so it sits on top of the header fill.
-    dl->AddRect(r.Min, r.Max, c.borderPanel.u32(), m.radiusPanel, 1.0f);
+    dl->AddRect(r.Min, r.Max, c.borderPanel.u32(), radius, 1.0f);
 }
 
 } // namespace

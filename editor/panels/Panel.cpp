@@ -53,7 +53,7 @@ void popDockChromeStyle() {
     ImGui::PopStyleVar(2);
 }
 
-bool Panel::begin() {
+bool Panel::begin(bool ownWindow) {
     const ThemeColors& c = colors();
     ImGuiWindow* existing = ImGui::FindWindowByName(windowId().c_str());
     // Floating: not docked, or alone in a floating dock node. A window alone in a node of the main dock space has
@@ -77,6 +77,11 @@ bool Panel::begin() {
         const SizeLimits l = sizeLimits();
         ImGui::SetNextWindowSizeConstraints(l.min, l.max);
     }
+    if (ownWindow) { // even over the main window, so that it's always the same kind of thing
+        ImGuiWindowClass own;
+        own.ViewportFlagsOverrideSet = ImGuiViewportFlags_NoAutoMerge;
+        ImGui::SetNextWindowClass(&own);
+    }
     const bool visible = ImGui::Begin(windowName().c_str(), &open, windowFlags());
     ImGui::PopStyleColor(4);
     ImGui::PopStyleVar();
@@ -97,8 +102,12 @@ bool Panel::begin() {
         const ImVec2 ts = ui::textSize(fonts().semibold, m.fontTab, m_title);
         ui::drawText(dl, fonts().semibold, m.fontTab, {x, IM_ROUND(cy - ts.y * 0.5f)}, c.textPrimary.u32(), m_title);
         const ImVec2 xc{title.Max.x - tabs::closeCenterFromRight(), cy};
-        const bool hot = ImGui::IsMouseHoveringRect({xc.x - 10, xc.y - 10}, {xc.x + 10, xc.y + 10}) &&
-                         GImGui->HoveredWindow == w;
+        // Not clipped: the title is outside the area for the window's contents.
+        const auto over = [&](ImVec2 min, ImVec2 max) { return GImGui->HoveredWindow == w && ImGui::IsMouseHoveringRect(min, max, false); };
+        const bool hot = over({xc.x - 10, xc.y - 10}, {xc.x + 10, xc.y + 10});
+        // On release, as ImGui's own menus: it closes every popup at the end of the frame of a press beside an item.
+        if (over(title.Min, title.Max) && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) m_menuRequested = true;
+        ui::debugRect(std::string("title.") + m_id, title.Min, title.Max);
         ui::drawIcon(dl, icons::kX, xc, m.iconSize - 2.0f, hot ? c.textPrimary.u32() : c.textFaint.u32());
         dl->PopClipRect();
         dl->PushClipRect(w->Pos, {w->Pos.x + w->Size.x, w->Pos.y + w->Size.y}, false);

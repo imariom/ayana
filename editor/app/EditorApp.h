@@ -68,6 +68,8 @@ struct EditorOptions {
     std::optional<ThemeMode> theme;      // --theme dark|light
     bool defaultLayout = false;          // --default-layout (ignore saved layout)
     i32 width = 0, height = 0;           // --size WxH (points)
+    bool panelWindows = false;           // --panel-windows: a scripted run with undocked panels in windows of their own
+    bool debugWindows = false;           // --debug-windows: a panel leaves the window and comes back (D-241)
     bool debugFloating = false;          // --debug-floating: undock panels to check floating chrome
     std::string debugChromePath;         // --debug-chrome <png>: snapshot the native title bar
     bool debugClickSearch = false;       // --debug-click-search: post a click on the search field
@@ -272,6 +274,7 @@ private:
     void debugFileUndo(u64 frame);
     void debugImport(u64 frame);
     void debugMaterial(u64 frame);
+    void debugWindows(u64 frame);
     void debugBuild(u64 frame);
     // File > Build Game (BuildGame.cpp, D-207)
     bool canBuildGame() const;
@@ -477,6 +480,7 @@ private:
     render::Renderer m_uiRenderer; // the UI Designer's canvas (D-105)
     render::RenderWorld m_uiWorld;
     bool m_uiRendererReady = false;
+    math::vec2 m_gamePointer{};    // over the Game view, in its pixels; kept while there's no pointer
     bool m_uiMouseWasDown = false; // the left button last frame, for game UI clicks (on release)
     bool m_uiTyping = false;       // a game text input is being edited: the window's text input is on (D-111)
     bool m_cursorLockNoted = false; // input.set_cursor_locked was logged as not applied this Play (D-181)
@@ -490,6 +494,7 @@ private:
     void updateGameView();               // game camera -> script view size, Game view camera flag
     bool m_thumbnailsRendered = false;
     render::ScreenshotCapture m_screenshot;
+    std::string m_windowShot; // ... and of the first panel's window
     std::string m_shotNow;   // a picture of this frame, for a check (written at the start of the next one)
     std::string m_shotWrite; // ... and the one recorded last frame, being written
     render::RenderWorld m_world;
@@ -611,6 +616,25 @@ private:
     bool m_resetLayout = false;
     bool m_layoutBuilt = false;
     int m_focusFrames = 0;
+    // Undocking (D-241). Where each panel was last docked: its dock node, and the panels it shared that with.
+    struct DockedAt {
+        ImGuiID node = 0;
+        std::vector<std::string> beside;
+        int area = -1;  // panelArea(): the side of the viewport it was on
+        ImVec2 size{0.0f, 0.0f};
+    };
+    std::unordered_map<std::string, DockedAt> m_dockedAt;
+    struct Undock {
+        std::string panel;
+        ImVec2 pos, size;
+    };
+    std::vector<Undock> m_undock; // asked for from a tab's menu: done when the panel is next drawn
+    std::string m_tabMenu;          // the panel whose tab menu is open
+    ImGuiID m_tabMenuIn = 0;        // the window of its own that it was opened in, if any
+    void rememberDocks();
+    void undockPanel(const std::string& id);
+    void dockPanel(const std::string& id);
+    void drawTabMenu();
     i32 m_minWindowW = 0, m_minWindowH = 0; // frames left to select default tabs after a layout reset
     char m_search[128] = {};
 };

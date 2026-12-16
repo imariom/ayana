@@ -155,6 +155,7 @@ function(ayana_editor_check name project)
     endif()
 endfunction()
 ayana_editor_check(layouts ${PROJECT_SOURCE_DIR}/samples/Sandbox)
+ayana_editor_check(windows ${PROJECT_SOURCE_DIR}/samples/Sandbox)
 # The 2D editing checks (painting, lights, effects, colliders, shadow shapes, water) and the scene editing checks
 # (picking, gizmos, the clipboard and history, prefabs, saving, file changes that undo). The mouse-driven ones place
 # their drags in the window, so they all run at one size.

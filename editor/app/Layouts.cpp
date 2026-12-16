@@ -30,6 +30,8 @@ bool LayoutNode::containsCentral() const {
 //   L Hierarchy Hierarchy   leaf: selected tab, then the tabs
 //   L* Scene Scene Game     "*": the central (viewport) node
 //   ...
+//   F 120 80 340 600        undocked panels: position from the main window's corner, and size; then their own nodes
+//   L Inspector Inspector
 // Nodes are written in pre-order (split, its first child, its second child).
 
 namespace {
@@ -50,6 +52,7 @@ void writeNode(std::ostringstream& out, const LayoutNode& n) {
 // Split sizes are pixels (First / Second) or a fraction (Ratio). A hand-edited or damaged file can say anything, so
 // sizes are checked and nesting is limited: real layouts are a handful of splits deep (polish 6.1).
 constexpr int kMaxLayoutDepth = 32;
+constexpr std::size_t kMaxFloating = 64;
 
 bool readNode(std::istringstream& in, LayoutNode& n, int depth = 0) {
     if (depth > kMaxLayoutDepth) return false;
@@ -91,6 +94,10 @@ std::string serializeLayout(const Layout& layout) {
     for (const std::string& c : layout.closed) out << ' ' << c;
     out << '\n';
     writeNode(out, layout.root);
+    for (const FloatingLayout& f : layout.floating) {
+        out << "F " << f.pos.x << ' ' << f.pos.y << ' ' << f.size.x << ' ' << f.size.y << '\n';
+        writeNode(out, f.root);
+    }
     return out.str();
 }
 
@@ -103,6 +110,19 @@ std::optional<Layout> parseLayout(const std::string& text) {
     std::istringstream cs(line.substr(6));
     for (std::string c; cs >> c;) layout.closed.push_back(c);
     if (!readNode(in, layout.root) || !layout.root.containsCentral()) return std::nullopt;
+    while (std::getline(in, line)) {
+        if (line.empty()) continue;
+        std::istringstream ls(line);
+        std::string tag;
+        FloatingLayout f;
+        ls >> tag >> f.pos.x >> f.pos.y >> f.size.x >> f.size.y;
+        const auto within = [](float v, float lo, float hi) { return std::isfinite(v) && v >= lo && v <= hi; };
+        if (!ls || tag != "F" || layout.floating.size() >= kMaxFloating || !within(f.pos.x, -100000.0f, 100000.0f) ||
+            !within(f.pos.y, -100000.0f, 100000.0f) || !within(f.size.x, 1.0f, 100000.0f) || !within(f.size.y, 1.0f, 100000.0f))
+            return std::nullopt;
+        if (!readNode(in, f.root) || f.root.containsCentral()) return std::nullopt;
+        layout.floating.push_back(std::move(f));
+    }
     return layout;
 }
 
@@ -217,6 +237,7 @@ std::vector<std::string> selectedPanels(const Layout& layout) {
             else out.push_back(n.selected);
         }
     };
+    for (const FloatingLayout& f : layout.floating) walk(f.root);
     walk(layout.root);
     if (!central.empty()) out.push_back(central);
     return out;
@@ -227,7 +248,7 @@ bool layoutHasPanel(const Layout& layout, const std::string& id) {
         if (n.split) return walk(*n.first) || walk(*n.second);
         return std::find(n.panels.begin(), n.panels.end(), id) != n.panels.end();
     };
-    return walk(layout.root);
+    return walk(layout.root) || std::ranges::any_of(layout.floating, [&](const FloatingLayout& f) { return walk(f.root); });
 }
 
 void selectCentralTab(Layout& layout, const std::string& id) {
@@ -292,7 +313,7 @@ void captureNode(const ImGuiDockNode* node, LayoutNode& out,
 
 } // namespace
 
-Layout captureLayout(ImGuiID dockspace, const std::vector<std::string>& closedPanels) {
+Layout captureLayout(ImGuiID dockspace, const std::vector<std::string>& panelIds, const std::vector<std::string>& closedPanels) {
     Layout layout;
     layout.closed = closedPanels;
     // Closed panels are not in their node's window list; they still remember the node.
@@ -301,6 +322,29 @@ Layout captureLayout(ImGuiID dockspace, const std::vector<std::string>& closedPa
         if (const ImGuiWindow* w = ImGui::FindWindowByName(("###" + id).c_str()); w && w->DockId)
             closedByNode[w->DockId].push_back(id);
     if (const ImGuiDockNode* root = ImGui::DockBuilderGetNode(dockspace)) captureNode(root, layout.root, closedByNode);
+    const ImVec2 corner = ImGui::GetMainViewport()->Pos;
+    std::vector<const ImGuiDockNode*> seen;
+    for (const std::string& id : panelIds) {
+        const ImGuiWindow* w = ImGui::FindWindowByName(("###" + id).c_str());
+        if (!w || std::find(closedPanels.begin(), closedPanels.end(), id) != closedPanels.end()) continue;
+        const ImGuiDockNode* node = w->DockId ? ImGui::DockBuilderGetNode(w->DockId) : nullptr;
+        if (node) node = ImGui::DockNodeGetRootNode(const_cast<ImGuiDockNode*>(node));
+        if (node && (node->ID == dockspace || std::find(seen.begin(), seen.end(), node) != seen.end())) continue;
+        FloatingLayout f;
+        if (node) {
+            seen.push_back(node);
+            f.pos = node->Pos;
+            f.size = node->Size;
+            captureNode(node, f.root, closedByNode);
+        } else {
+            f.pos = w->Pos;
+            f.size = w->SizeFull;
+            f.root.panels = {id};
+            f.root.selected = id;
+        }
+        f.pos = {f.pos.x - corner.x, f.pos.y - corner.y};
+        if (f.size.x >= 1.0f && f.size.y >= 1.0f) layout.floating.push_back(std::move(f));
+    }
     return layout;
 }
 
@@ -360,10 +404,34 @@ void applyLayout(const Layout& layout, ImGuiID dockspace, ImVec2 size, const std
     // panel goes next to Assets when the layout has it.
     std::vector<std::string> placed;
     collectPanels(layout.root, placed);
+    for (const FloatingLayout& f : layout.floating) collectPanels(f.root, placed);
     for (const std::string& id : panelIds)
         if (std::find(placed.begin(), placed.end(), id) == placed.end())
             ImGui::DockBuilderDockWindow(("###" + id).c_str(), id == "FileSystem" && assets ? assets : central);
     ImGui::DockBuilderFinish(dockspace);
+    const ImVec2 corner = ImGui::GetMainViewport()->Pos;
+    for (const FloatingLayout& f : layout.floating) {
+        if (f.single()) continue;
+        const ImGuiID id = ImGui::DockBuilderAddNode(0, ImGuiDockNodeFlags_None);
+        ImGui::DockBuilderSetNodePos(id, {corner.x + f.pos.x, corner.y + f.pos.y});
+        ImGui::DockBuilderSetNodeSize(id, f.size);
+        ImGuiID none = 0;
+        buildNode(f.root, id, f.size, none, none);
+        ImGui::DockBuilderFinish(id);
+    }
+}
+
+void keepFloating(Layout& to, const Layout& from) {
+    std::vector<std::string> was, now;
+    for (const FloatingLayout& f : to.floating) collectPanels(f.root, was);
+    for (const FloatingLayout& f : from.floating) collectPanels(f.root, now);
+    const auto has = [](const std::vector<std::string>& in, const std::string& id) { return std::find(in.begin(), in.end(), id) != in.end(); };
+    for (const std::string& id : now)
+        if (!has(from.closed, id)) std::erase(to.closed, id);
+    for (const std::string& id : was) // closed in the meantime
+        if (!has(now, id) && has(from.closed, id) && !has(to.closed, id)) to.closed.push_back(id);
+    to.floating.clear();
+    if (std::optional<Layout> copy = parseLayout(serializeLayout(from))) to.floating = std::move(copy->floating);
 }
 
 // --- Store ----------------------------------------------------------------------------------

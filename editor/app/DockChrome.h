@@ -12,6 +12,7 @@ class Panel;
 
 struct DockChromeResult {
     bool addTabClicked = false; // "+" after a node's tabs was clicked
+    const Panel* menu = nullptr; // its tab was right-clicked
 };
 
 // Draws the STYLE.md panel chrome for every visible dock node: rounded card,

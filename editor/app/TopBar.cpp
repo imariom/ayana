@@ -452,7 +452,7 @@ void EditorApp::requestLayout(const std::string& name) {
 }
 
 void EditorApp::saveCurrentLayoutAs(const std::string& name) {
-    Layout layout = captureLayout(m_dockspace, closedPanelIds());
+    Layout layout = captureLayout(m_dockspace, panelIds(), closedPanelIds());
     layout.name = name;
     if (!m_layoutStore.save(layout)) {
         log::error("Couldn't save layout '{}'", name);
@@ -522,9 +522,14 @@ void EditorApp::togglePanelArea(int area) {
 }
 
 std::vector<std::string> EditorApp::selectedTabs() const {
+    const auto floating = [this](const Panel& p) {
+        const ImGuiWindow* w = ImGui::FindWindowByName(p.windowId().c_str());
+        ImGuiDockNode* node = w ? w->DockNode : nullptr;
+        return w && (node ? ImGui::DockNodeGetRootNode(node)->ID != m_dockspace : w->DockId == 0);
+    };
     std::vector<std::string> sides, central;
     for (const auto& p : m_panels)
-        if (p->open && p->tabSelected()) (panelArea(*p) < 0 ? central : sides).emplace_back(p->id());
+        if (p->open && p->tabSelected()) (panelArea(*p) < 0 && !floating(*p) ? central : sides).emplace_back(p->id());
     sides.insert(sides.end(), central.begin(), central.end()); // last: the viewport keeps the keyboard focus
     return sides;
 }
@@ -577,7 +582,7 @@ void EditorApp::toggleFullscreenPanel() {
     }
     if (target.empty()) target = m_ctx.dimension == 1 || !m_ctx.playing ? "Scene" : "Game";
     std::vector<std::string> closed = closedPanelIds();
-    Layout restore = captureLayout(m_dockspace, closed);
+    Layout restore = captureLayout(m_dockspace, panelIds(), closed);
     restore.name = m_currentLayout;
     Layout full;
     full.name = m_currentLayout;
@@ -604,21 +609,23 @@ void EditorApp::updateUiWorkspace() {
         return;
     const bool designer = m_uiDesigner->open && m_uiDesigner->tabSelected();
     if (designer == m_uiWorkspace) return;
-    Layout now = captureLayout(m_dockspace, closedPanelIds());
+    Layout now = captureLayout(m_dockspace, panelIds(), closedPanelIds());
     if (designer) {
         now.name = m_currentLayout;
-        m_layoutBeforeUi = std::move(now);
         // (Layouts own their trees: copied through their text form.)
         Layout ui = m_uiLayout ? parseLayout(serializeLayout(*m_uiLayout)).value_or(builtinLayout("UI")) : builtinLayout("UI");
         ui.name = "UI";
+        keepFloating(ui, now); // undocked panels stay where they are
+        m_layoutBeforeUi = std::move(now);
         selectCentralTab(ui, "UiDesigner");
         m_pendingLayoutData = std::move(ui);
     } else {
         now.name = "UI";
-        m_uiLayout = std::move(now);
         Layout back = m_layoutBeforeUi ? parseLayout(serializeLayout(*m_layoutBeforeUi)).value_or(builtinLayout(m_currentLayout))
                                        : builtinLayout(m_currentLayout);
         back.name = m_currentLayout;
+        keepFloating(back, now);
+        m_uiLayout = std::move(now);
         selectCentralTab(back, m_gamePanel && m_gamePanel->tabSelected() ? "Game" : "Scene");
         m_pendingLayoutData = std::move(back);
     }

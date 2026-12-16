@@ -97,7 +97,10 @@ public:
         postTestMouse(TestMouse::Down, x, y);
         postTestMouse(TestMouse::Up, x, y);
     }
+    // Both act on whichever of the app's windows has the keyboard (the editor's panels can be windows of their own).
     virtual void setRelativeMouseMode(bool enabled) = 0;
+    // Keeps the window above the app's other ones.
+    virtual void setAbove(bool /*above*/) {}
     virtual NativeSurface nativeSurface() const = 0;
     // The platform library's own window object (SDL_Window* for the SDL3 backend).
     virtual void* nativeWindow() const = 0;
@@ -121,6 +124,11 @@ public:
 
     virtual std::string_view name() const = 0;
     virtual std::unique_ptr<Window> createWindow(const WindowDesc& desc) = 0;
+    // A window that a library made (the editor's UI library, for panels outside the main window), to draw into. It isn't
+    // closed with the result, which must go first. `native`: Window::nativeWindow() of that window.
+    virtual std::unique_ptr<Window> adoptWindow(void* /*native*/, SurfaceKind /*surface*/) { return nullptr; }
+    // Whether one of the app's windows has the keyboard.
+    virtual bool focused() const { return true; }
     // Appends all pending events. Returns false if a quit was requested.
     virtual bool pollEvents(std::vector<Event>& out) = 0;
     virtual void setNativeEventHook(NativeEventHook hook) = 0;

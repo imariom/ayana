@@ -31,9 +31,19 @@ struct LayoutNode {
     bool containsCentral() const;
 };
 
+// Undocked panels: one, or several docked together. With panels in windows of their own, that's a window (D-241).
+struct FloatingLayout {
+    ImVec2 pos{0.0f, 0.0f}; // from the main window's corner, so it's on the same screen when that has moved
+    ImVec2 size{320.0f, 400.0f};
+    LayoutNode root;
+
+    bool single() const { return !root.split && root.panels.size() == 1; }
+};
+
 struct Layout {
     std::string name;
     LayoutNode root;
+    std::vector<FloatingLayout> floating;
     std::vector<std::string> closed;   // panel ids that are closed in this layout
 };
 
@@ -51,11 +61,15 @@ bool layoutHasPanel(const Layout& layout, const std::string& id);
 void selectCentralTab(Layout& layout, const std::string& id);
 
 // Captures the dock tree under `dockspace` (panels found by their "###id" window
-// names). Closed panels keep their place in the tree and are listed in `closed`.
-Layout captureLayout(ImGuiID dockspace, const std::vector<std::string>& closedPanels);
+// names), and the panels outside it. Closed panels keep their place in the tree and are listed in `closed`.
+Layout captureLayout(ImGuiID dockspace, const std::vector<std::string>& panelIds, const std::vector<std::string>& closedPanels);
+
+// Leaves the undocked panels of `from` as they are when `to` is applied over it.
+void keepFloating(Layout& to, const Layout& from);
 
 // Rebuilds `dockspace` (of `size` points) from `layout`. Panels not placed in
-// the tree are docked into the central node.
+// the tree are docked into the central node. Panels undocked by themselves (FloatingLayout::single) are left to the
+// caller: ImGui takes their place from the window, not from a dock node.
 void applyLayout(const Layout& layout, ImGuiID dockspace, ImVec2 size, const std::vector<std::string>& panelIds);
 
 // User layouts stored as `<dir>/<name>.layout`.
