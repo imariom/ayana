@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push to a pull request replaces its earlier run. Every push to main is tested.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 env:
   CPM_SOURCE_CACHE: ${{ github.workspace }}/.cache/cpm
 
@@ -49,6 +54,7 @@ jobs:
       # The same packages as tools/linux/Dockerfile (run that locally to reproduce).
       - name: Install tools and libraries
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* # the runner's own, unused here: its outages failed the job
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang lld ninja-build python3 \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
@@ -90,6 +96,7 @@ jobs:
           global-json-file: global.json
       - name: Install tools and libraries
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* # the runner's own, unused here: its outages failed the job
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang lld ninja-build python3 \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \

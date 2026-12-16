@@ -138,12 +138,19 @@ class Handler(BaseHTTPRequestHandler):
     do_POST = do_GET
 
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        """Says nothing. Tests hang up on purpose, and a thread still printing about it when Python exits aborts the
+        whole run ("could not acquire lock for stderr"), as happened on Windows. The tests check the client's side."""
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
         return 2
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    server.daemon_threads = True
+    server = Server(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     env = dict(os.environ, AYANA_HTTP_TEST_URL="http://127.0.0.1:%d" % server.server_address[1])
     try:
