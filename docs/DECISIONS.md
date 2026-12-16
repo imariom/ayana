@@ -4103,6 +4103,17 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-235 A view is a list of passes (2026-12-16, TODO 0.7)
+
+* **Each pass says what it reads and what it draws into,** and `PassList` works out the state changes between them. Before,
+  every pass changed states by hand and had to know what ran before it.
+* **The order is the order they're added in.** It isn't a render graph: nothing is reordered, left out or given shared
+  memory. With this many passes, that would only be harder to follow.
+* **A mistake stops the program** when the list runs, with the pass's name: reading or drawing onto what no earlier pass
+  wrote, or using depth that wasn't kept. Pictures that assets own aren't declared; they never change state.
+* **`Renderer.h` no longer shows the renderer's insides**, so changing a pass doesn't rebuild everything that draws.
+* Pictures are the same to the byte, on Metal and Vulkan.
+
 ## D-234 Ayana.app is an install layout (2026-12-16)
 
 * `cmake --install <build> --component ayana-app --prefix <folder>` makes `<folder>/Ayana.app`: the installed copy of D-203

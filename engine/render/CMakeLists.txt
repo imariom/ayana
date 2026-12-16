@@ -6,10 +6,19 @@ add_library(ayana_render STATIC
     src/FontCache.cpp
     src/Mesh.cpp
     src/ModelCache.cpp
+    src/PassList.cpp
     src/Renderer.cpp
     src/Screenshot.cpp
     src/Sprite.cpp
-    src/TextureCache.cpp)
+    src/TextureCache.cpp
+    src/passes/Bloom.cpp
+    src/passes/Context.cpp
+    src/passes/Lights2D.cpp
+    src/passes/Output.cpp
+    src/passes/Scene2D.cpp
+    src/passes/Scene3D.cpp
+    src/passes/Sprites.cpp
+    src/passes/Water2D.cpp)
 add_library(ayana::render ALIAS ayana_render)
 target_include_directories(ayana_render PUBLIC include)
 target_link_libraries(ayana_render PUBLIC ayana::core ayana::math ayana::reflect ayana::assets ayana::platform ayana::rhi PRIVATE stb::stb)

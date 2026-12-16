@@ -1,0 +1,87 @@
+#pragma once
+
+#include "Context.h"
+
+#include <array>
+#include <memory>
+#include <optional>
+#include <unordered_map>
+
+namespace ayana::render {
+
+// Mirrors `SpriteData` in shaders/sprite.slang (64 bytes).
+struct SpriteInstance {
+    float center[2];
+    float size[2];
+    float uvRect[4];
+    float color[4];
+    float rotDepth[2];
+    float emissive;
+    float pad;
+};
+static_assert(sizeof(SpriteInstance) == 64);
+
+struct alignas(16) SpriteFrameUniforms {
+    math::mat4 viewProj;
+    math::vec4 params; // x = alpha cutoff, y = the first sprite (light2d only; sprites use the vertex id), zw = 1 / target size
+};
+
+// One pipeline per blend mode, indexed by SpriteBlend.
+using SpritePipelines = std::array<rhi::PipelineHandle, 2>;
+
+// Draws sprites and tile chunks into the open pass, and the game's UI (a pass of its own). Not a pass: the 2D scene, the
+// 3D one and the water's reflections all use it.
+class Sprites {
+public:
+    explicit Sprites(Context& ctx);
+    ~Sprites();
+
+    SpritePipelines in3D, in2D;
+
+    // What a view draws sprites with. `light`: the light buffer's set, or Context::whiteSet.
+    struct View {
+        math::mat4 viewProj;
+        const SpritePipelines& pipelines;
+        rhi::DescriptorSetHandle light;
+        u32 width = 0, height = 0; // in pixels, for the light buffer lookup
+    };
+    void draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites, std::span<const std::shared_ptr<const SpriteChunk>> chunks,
+              const View& view);
+
+    // Game UI over the finished image (D-102).
+    void addUi(PassList& passes, const RenderWorld& world, rhi::TextureHandle target, u32 width, u32 height);
+
+    // Shared with the 2D lights, which are quads too.
+    StorageRing ring;
+
+private:
+    void drawUi(rhi::CommandList& cmd, const RenderWorld& world, u32 width, u32 height);
+    rhi::DescriptorSetHandle textureSet(rhi::TextureHandle texture, SpriteFilter filter);
+    void releaseStaleSets();
+    void createChunkBuffer(u32 slots);
+    // Its first sprite's index in the buffer; nothing when there's no room left.
+    std::optional<u32> chunkOnGpu(const SpriteChunk& chunk);
+
+    Context& m_ctx;
+    rhi::PipelineHandle m_uiPipeline;
+    std::unordered_map<u64, rhi::DescriptorSetHandle> m_sets; // (texture, filter) -> set
+    std::vector<u32> m_order;
+
+    // Sprite chunks (D-217) keep a slot in one buffer for as long as they're drawn. When it's full, slots that no frame
+    // in flight uses are taken; when there are none, it doubles and what's drawn is written again.
+    static constexpr u32 kInitialChunkSlots = 64; // 4 MB
+    static constexpr u32 kMaxChunkSlots = 4096;
+    struct ChunkSlot {
+        u32 slot = 0;
+        u64 lastFrame = 0;
+    };
+    std::unordered_map<u64, ChunkSlot> m_chunkSlots; // by SpriteChunk::id
+    std::vector<u32> m_freeChunkSlots;
+    u32 m_chunkSlotCount = 0;
+    rhi::BufferHandle m_chunkBuffer;
+    rhi::DescriptorSetHandle m_chunkSet;
+    u8* m_chunkCpu = nullptr;
+    bool m_warnedChunks = false;
+};
+
+} // namespace ayana::render
