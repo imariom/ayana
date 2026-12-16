@@ -6,6 +6,7 @@
 #include "CSharpGame.h"
 #include "CppGame.h"
 
+#include <ayana/core/CrashReport.h>
 #include <ayana/scene/Ui.h>
 #include <ayana/assets/AssetDatabase.h>
 #include <ayana/assets/Project.h>
@@ -287,6 +288,10 @@ int runHeadless(const HeadlessOptions& options) {
         log::error("No project at {}", options.projectPath);
         return 2;
     }
+    installCrashReports(options.crashDir.empty() ? project->root / "Library" / "Crashes"
+                                                 : std::filesystem::path(options.crashDir),
+                        project->name);
+    if (!options.debugCrash.empty() && !crashOnPurpose(options.debugCrash)) return 2;
     scene::loadStrings(assetDb, project->language); // text.get and UI Text keys (D-191)
     const std::string sceneAsset = options.scene.empty() ? project->startScene : options.scene;
     std::string error;

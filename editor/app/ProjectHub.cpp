@@ -11,6 +11,7 @@
 #include <ayana/embedded/Inter-OFL.h>
 #include <ayana/embedded/Inter-Regular.h>
 #include <ayana/assets/Image.h>
+#include <ayana/core/Paths.h>
 #include <ayana/core/Log.h>
 #include <ayana/scene/SceneFile.h>
 
@@ -127,17 +128,10 @@ void dashedRect(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 color, float dash = 5.
 
 std::vector<HubTemplate> EditorApp::hubTemplates() const {
     std::vector<HubTemplate> out;
-#ifdef AYANA_DEFAULT_PROJECT
-    const fs::path sandbox = AYANA_DEFAULT_PROJECT;
-#else
-    const fs::path sandbox;
-#endif
-#ifdef AYANA_EDITOR_TEMPLATES
-    const fs::path images = AYANA_EDITOR_TEMPLATES;
-#else
-    const fs::path images;
-#endif
-    if (!sandbox.empty()) {
+    const fs::path root = resourceRoot(AYANA_SOURCE_DIR);
+    const fs::path sandbox = root / "samples" / "Sandbox";
+    const fs::path images = root / "editor" / "assets" / "templates";
+    if (std::error_code ec; fs::exists(sandbox, ec)) {
 #if AYANA_HAS_DOTNET
         // The engine's default sample (D-087): a small night-time action RPG in C#.
         out.push_back({"Top-Down RPG", {"2D", "C#"}, sandbox.parent_path() / "emberwood", "Scenes/Village.scene",
@@ -444,9 +438,7 @@ void EditorApp::drawHub() {
             if (hovered && n.tip) ImGui::SetTooltip("%s", n.tip);
             if (pressed) {
                 if (n.page >= 0) m_hub.page = static_cast<HubState::Page>(n.page);
-#ifdef AYANA_DOCS_DIR
-                else m_platform->openUrl(std::string("file://") + AYANA_DOCS_DIR);
-#endif
+                else m_platform->openUrl("file://" + (resourceRoot(AYANA_SOURCE_DIR) / "docs").string());
             }
             ImGui::PopID();
             y += size.y + 4.0f;

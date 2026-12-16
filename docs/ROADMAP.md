@@ -163,6 +163,8 @@ in Lua, C# and C++, and the three headless playtests give identical reports.
 
 ## M4: 3D
 
+The [engine audit](ENGINE_AUDIT.md) lists what 3D needs first; [TODO.md](../TODO.md) has the tasks in order.
+
 * Clustered forward PBR: many lights, image-based lighting, shadows (cascaded + local), post stack.
 * glTF meshes, materials, textures with mips/compression, skinned animation, and animation blending
   (the Animation window).

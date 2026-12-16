@@ -13,6 +13,7 @@
 
 #include <imgui_internal.h>
 
+#include <ayana/core/Paths.h>
 #include <ayana/core/Debugger.h>
 #include <ayana/core/Log.h>
 #include <ayana/scene/ScriptList.h>
@@ -120,7 +121,7 @@ std::string programOf(const std::string& command) {
 void EditorApp::openCSharpProject() {
 #if AYANA_HAS_DOTNET
     if (!m_project) return;
-    dotnet::writeGameProject(m_project->root, AYANA_MANAGED_DIR);
+    dotnet::writeGameProject(m_project->root, dotnet::managedFolder());
     const fs::path sln = dotnet::gameSolution(m_project->root);
     std::string program = programOf(m_prefs.scriptEditor);
     if (program.empty()) {
@@ -628,7 +629,7 @@ void EditorApp::debugFonts(u64 frame) {
     };
     const fs::path copied = m_assets.absolutePath("Fonts/JetBrainsMono-Regular.ttf");
     if (frame == 8) {
-        m_fontPicker.systemFolders = {fs::path(AYANA_SOURCE_DIR) / "editor" / "assets" / "fonts"};
+        m_fontPicker.systemFolders = {resourceRoot(AYANA_SOURCE_DIR) / "editor" / "assets" / "fonts"};
         text = m_scene.guid(m_commands.create(EditorCommands::Create::UiText));
         openPicker();
     }

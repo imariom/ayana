@@ -56,7 +56,7 @@ bool EditorApp::applyCSharpBuild(const dotnet::BuildResult& r) {
     }
     const auto start = std::chrono::steady_clock::now();
     std::string error;
-    if (!m_dotnet.started() && !m_dotnet.start(AYANA_MANAGED_DIR, error)) {
+    if (!m_dotnet.started() && !m_dotnet.start(dotnet::managedFolder(), error)) {
         m_ctx.csharpStatus = ".NET couldn't start: " + error;
         log::error("C#: {}", error);
         return false;
@@ -110,7 +110,7 @@ void EditorApp::startCSharpBuild() {
     e.files = {"C# scripts"};
     m_bus.publish(e);
     m_csharpBuild = std::async(std::launch::async, [root = m_project->root] {
-        return dotnet::buildGame(root, AYANA_MANAGED_DIR);
+        return dotnet::buildGame(root, dotnet::managedFolder());
     });
 #endif
 }
@@ -138,7 +138,7 @@ bool EditorApp::compileCSharp(bool force) {
         m_csharpFailed = false;
         return true;
     }
-    const bool stale = dotnet::gameAssemblyStale(root, AYANA_MANAGED_DIR);
+    const bool stale = dotnet::gameAssemblyStale(root, dotnet::managedFolder());
     // Nothing changed since the last attempt: the loaded code (or the last build's errors) still stands.
     if (!force && m_csharpFailed) return false;
     if (!force && !stale && m_csharp && m_csharp->loaded()) return true;
@@ -147,7 +147,7 @@ bool EditorApp::compileCSharp(bool force) {
         e.language = "C#";
         e.files = {"C# scripts"};
         m_bus.publish(e);
-        return applyCSharpBuild(dotnet::buildGame(root, AYANA_MANAGED_DIR));
+        return applyCSharpBuild(dotnet::buildGame(root, dotnet::managedFolder()));
     }
     return applyCSharpBuild(dotnet::BuildResult{true, 0.0, {}, {}}); // up to date: just load it
 #else

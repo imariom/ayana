@@ -7,6 +7,7 @@ add_executable(ayana_tests
     test_events.cpp
     test_memory.cpp
     test_jobs.cpp
+    test_paths.cpp
     test_assets.cpp
     test_physics.cpp
     test_audio.cpp
@@ -21,7 +22,7 @@ ayana_reflect(ayana_tests NAME test_types HEADERS reflect/TestTypes.h NO_MANIFES
 
 # Register each test file as its own ctest entry (by doctest source-file filter)
 # so failures are easy to locate in CTest output.
-foreach(_suite core math log events memory jobs assets audio model physics ecs reflect)
+foreach(_suite core math log events memory jobs paths assets audio model physics ecs reflect)
     add_test(NAME ${_suite} COMMAND ayana_tests --source-file=*test_${_suite}.cpp)
 endforeach()
 
@@ -295,6 +296,31 @@ if(TARGET ayana_dotnet)
                                  RESOURCE_LOCK csharp_basics_build)
         endif()
     endif()
+endif()
+
+# Crash reports (D-204). Sanitizer builds report crashes themselves.
+if(TARGET ayana-player AND NOT AYANA_SANITIZE)
+    add_test(NAME crash_reports
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/install/test_crash_reports.py
+                $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR}/samples/Sandbox)
+    if(TARGET ayana-editor)
+        add_test(NAME crash_reports_editor
+            COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/install/test_crash_reports.py
+                    $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR}/samples/Sandbox --editor $<TARGET_FILE:ayana-editor>)
+        set_tests_properties(crash_reports_editor PROPERTIES LABELS "gpu;editor" TIMEOUT 300)
+    endif()
+endif()
+
+# An installed copy runs without the source and build folders (D-203).
+if(TARGET ayana-player AND TARGET ayana-editor)
+    set(_installed_flags --cpp)
+    if(TARGET ayana_dotnet)
+        list(APPEND _installed_flags --dotnet)
+    endif()
+    add_test(NAME installed_copy
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/install/test_installed_copy.py
+                ${CMAKE_COMMAND} ${CMAKE_BINARY_DIR} ${PROJECT_SOURCE_DIR} ${_installed_flags})
+    set_tests_properties(installed_copy PROPERTIES TIMEOUT 900)
 endif()
 
 # C++ gameplay modules (D-060): builds a project's Source/ with CMake against the staged SDK; leaves it for playtest_cpp.

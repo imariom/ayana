@@ -28,8 +28,8 @@ public:
     bool load(const std::filesystem::path& projectRoot, bool build, Mode mode = Mode::Auto) {
 #if AYANA_HAS_DOTNET
         if (!dotnet::hasCSharpScripts(projectRoot)) return false;
-        if (build && dotnet::gameAssemblyStale(projectRoot, AYANA_MANAGED_DIR)) {
-            const dotnet::BuildResult r = dotnet::buildGame(projectRoot, AYANA_MANAGED_DIR);
+        if (build && dotnet::gameAssemblyStale(projectRoot, dotnet::managedFolder())) {
+            const dotnet::BuildResult r = dotnet::buildGame(projectRoot, dotnet::managedFolder());
             for (const Diagnostic& d : r.diagnostics)
                 log::diagnostic(std::format("{}({},{}): {} {}: {}", d.file, d.line, d.column, toString(d.severity), d.code, d.message), d);
             if (!r.ok) {
@@ -44,12 +44,12 @@ public:
                       dll.string());
             return false;
         }
-        if (dotnet::gameAssemblyStale(projectRoot, AYANA_MANAGED_DIR))
+        if (dotnet::gameAssemblyStale(projectRoot, dotnet::managedFolder()))
             log::warn("C# scripts changed since Game.dll was built; running the old build");
         std::string error;
-        if (mode == Mode::Aot && build && dotnet::nativeGameStale(projectRoot, AYANA_MANAGED_DIR)) {
+        if (mode == Mode::Aot && build && dotnet::nativeGameStale(projectRoot, dotnet::managedFolder())) {
             log::info("Publishing the C# game code with NativeAOT...");
-            const dotnet::BuildResult r = dotnet::publishNativeGame(projectRoot, AYANA_MANAGED_DIR);
+            const dotnet::BuildResult r = dotnet::publishNativeGame(projectRoot, dotnet::managedFolder());
             if (!r.ok) {
                 log::error("NativeAOT publish failed:\n{}", r.output);
                 return false;
@@ -58,7 +58,7 @@ public:
         }
         const std::filesystem::path native = dotnet::nativeGameLibrary(projectRoot);
         const bool useNative = mode == Mode::Aot ||
-                               (mode == Mode::Auto && !dotnet::nativeGameStale(projectRoot, AYANA_MANAGED_DIR));
+                               (mode == Mode::Auto && !dotnet::nativeGameStale(projectRoot, dotnet::managedFolder()));
         if (useNative) {
             if (!m_native.open(native, error)) {
                 log::error("C# (NativeAOT): {}", error);
@@ -72,7 +72,7 @@ public:
             }
             return true;
         }
-        if (!m_host.start(AYANA_MANAGED_DIR, error)) {
+        if (!m_host.start(dotnet::managedFolder(), error)) {
             log::error("C#: {}", error);
             return false;
         }

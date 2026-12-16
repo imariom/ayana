@@ -28,6 +28,8 @@ struct HeadlessOptions {
                                      // or at screen pixels "X,Y" (D-107)
     int screenWidth = 1920;          // --screen WxH: the screen game UI is laid out for (D-102)
     int screenHeight = 1080;
+    std::string crashDir;            // --crash-dir DIR: where crash reports go (default: <project>/Library/Crashes, D-204)
+    std::string debugCrash;          // --debug-crash segv|abort|assert|exception: crash once the project is open (tests)
     std::string saveDir;             // --save-dir DIR: where save.* writes (default: <project>/Library/SaveData, D-180)
 };
 

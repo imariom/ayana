@@ -4075,3 +4075,30 @@ Fills in D-196's Anthropic line from Anthropic's docs for API version `2026-10-2
 
 **Would change if:** strict mode takes the bounds or open objects, Haiku gets a server-side fallback, or a
 feature needs to change the history (then `thinking-binding-controls` with `drop_block`).
+
+## D-203 An installed copy finds its files next to itself (2026-12-16, TODO 0.13)
+
+* `cmake --install <build> --component ayana --prefix <folder>` writes `bin/` (the programs and `managed/`) and
+  `share/ayana/` (samples, docs, template images, the C++ module SDK, the reflection manifest). The folder can be
+  moved or copied to another machine.
+* `share/ayana/` has the same layout as the source tree, so `resourceRoot()` (`core/Paths.h`) only swaps one root for
+  the other. A development build has no `share/ayana` beside it, and keeps using the source and build folders.
+* The build's `dotnet`, `cmake`, `ninja` and C++ compiler are used while they exist; elsewhere `findTool()` looks in
+  PATH and the usual install folders (an app started from the desktop gets a short PATH).
+* The `installed_copy` test plays a Lua, a C# and a C++ project from a moved copy. On macOS it does so with the
+  source and build folders unreadable.
+* Not included: an app bundle, signing or an installer. A finished game is packaged separately (TODO 0.14).
+
+## D-204 Crash reports are local text files (2026-12-16, TODO 0.16)
+
+* A crash or failed check in the editor or the player writes `crash-<date>-<process>.txt`: the program and version,
+  what happened, the stack and the last 100 log lines. Windows also writes a minidump. Nothing is sent anywhere.
+* **Where:** the editor's settings folder (`Crashes/`, Help > Show Crash Reports), the game's save folder for the
+  player, `<project>/Library/Crashes` for headless runs, or `--crash-dir`. The folder is made only when needed.
+* **A small handler of our own, not Crashpad.** Crashpad catches more (it watches from a second process), but it's a
+  large Chromium build and a helper program to ship, for a report nobody uploads. Revisit it if reports are ever sent.
+* The handler allocates nothing and takes no lock; `backtrace()` isn't promised to be safe in a handler, but works in
+  practice once it has been called before, which installing does.
+* The program still ends as it would have, so exit codes and the system's own reports don't change.
+* After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
+* Release builds show exported names only until symbols are kept beside the package (TODO 0.14).

@@ -2,6 +2,7 @@
 
 #include "ayana/scripting/NativeModule.h"
 
+#include <ayana/core/Paths.h>
 #include <ayana/core/Log.h>
 
 #include <atomic>
@@ -97,6 +98,17 @@ int runProcess(std::string command, std::string& output) {
 #endif
 }
 
+namespace {
+#if defined(_WIN32)
+constexpr const char* kCompiler = "cl";
+#else
+constexpr const char* kCompiler = "c++";
+#endif
+
+// The staged C++ module SDK (D-060): in an installed copy, share/ayana/sdk (D-203).
+fs::path moduleSdk() { return installedData().empty() ? fs::path(AYANA_MODULE_SDK) : installedData() / "sdk"; }
+} // namespace
+
 bool hasNativeModule(const fs::path& projectRoot) {
     std::error_code ec;
     return fs::exists(projectRoot / "Source" / "CMakeLists.txt", ec);
@@ -113,7 +125,7 @@ bool nativeModuleStale(const fs::path& projectRoot) {
     std::error_code ec;
     if (!fs::exists(lib, ec)) return true;
     const auto built = writeTime(lib);
-    return newestUnder(projectRoot / "Source") > built || writeTime(fs::path(AYANA_MODULE_SDK) / ".staged") > built;
+    return newestUnder(projectRoot / "Source") > built || writeTime(moduleSdk() / ".staged") > built;
 }
 
 BuildResult buildNativeModule(const fs::path& projectRoot) {
@@ -135,9 +147,9 @@ BuildResult buildNativeModule(const fs::path& projectRoot) {
     if (!fs::exists(buildDir / "CMakeCache.txt", ec)) {
         status = runProcess(std::format("{} -S {} -B {} -G Ninja -DCMAKE_MAKE_PROGRAM={} -DCMAKE_CXX_COMPILER={} "
                                         "-DCMAKE_BUILD_TYPE=RelWithDebInfo -DAyanaModule_DIR={} -DAYANA_MODULE_OUTPUT_DIR={}",
-                                        quoted(AYANA_CMAKE_COMMAND), quoted(projectRoot / "Source"), quoted(buildDir),
-                                        quoted(AYANA_MAKE_PROGRAM), quoted(AYANA_CXX_COMPILER),
-                                        quoted(fs::path(AYANA_MODULE_SDK) / "cmake"),
+                                        quoted(fs::path(findTool(AYANA_CMAKE_COMMAND, "cmake"))), quoted(projectRoot / "Source"), quoted(buildDir),
+                                        quoted(fs::path(findTool(AYANA_MAKE_PROGRAM, "ninja"))), quoted(fs::path(findTool(AYANA_CXX_COMPILER, kCompiler))),
+                                        quoted(moduleSdk() / "cmake"),
                                         quoted(projectRoot / "Library" / "Modules")),
                             r.output);
     }
@@ -147,7 +159,7 @@ BuildResult buildNativeModule(const fs::path& projectRoot) {
     const std::string lowPriority = "nice -n 10 "; // the compiler yields to the running game (D-061)
 #endif
     if (status == 0)
-        status = runProcess(std::format("{}{} --build {}", lowPriority, quoted(AYANA_CMAKE_COMMAND), quoted(buildDir)), r.output);
+        status = runProcess(std::format("{}{} --build {}", lowPriority, quoted(fs::path(findTool(AYANA_CMAKE_COMMAND, "cmake"))), quoted(buildDir)), r.output);
     r.diagnostics = parseCompilerOutput(r.output);
     r.ok = status == 0 && fs::exists(nativeModuleLibrary(projectRoot), ec);
     if (r.ok) fs::last_write_time(nativeModuleLibrary(projectRoot), fs::file_time_type::clock::now(), ec); // newer than Source/

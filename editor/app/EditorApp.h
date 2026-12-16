@@ -87,6 +87,7 @@ struct EditorOptions {
     std::string selectName;              // --select <name>: select that object at startup (screenshots)
     bool hub = false;
     std::string debugRecovery;           // --debug-recovery <stage> (a project copy): see debugRecovery()
+    std::string debugCrash;              // --debug-crash segv|abort|assert|exception: crash once the editor is up (tests)
     std::string debugHubDir;             // --debug-hub <folder>: create projects from the templates there                    // --hub: start in the Project Hub even with a default project
     bool upgradeProject = false;         // --upgrade-project: rewrite every .scene in the current format and exit
     bool customChrome = false;           // --chrome custom: borderless window + our own window buttons

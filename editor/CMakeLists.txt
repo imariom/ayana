@@ -154,10 +154,8 @@ target_link_libraries(ayana-editor PRIVATE ayana::scene ayana::scripting ayana::
 if(TARGET ayana_dotnet)
     target_link_libraries(ayana-editor PRIVATE ayana::dotnet) # C# scripts (D-057)
 endif()
-# The editor opens this project when no --project is given.
-target_compile_definitions(ayana-editor PRIVATE AYANA_DEFAULT_PROJECT="${PROJECT_SOURCE_DIR}/samples/Sandbox"
-    AYANA_EDITOR_TEMPLATES="${PROJECT_SOURCE_DIR}/editor/assets/templates" AYANA_DOCS_DIR="${PROJECT_SOURCE_DIR}/docs"
-                                               AYANA_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
+# Where a development build finds samples/, docs/ and templates; an installed copy uses its own (core/Paths.h, D-203).
+target_compile_definitions(ayana-editor PRIVATE AYANA_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
                                                AYANA_ENGINE_MANIFEST="${AYANA_MANIFEST}")
 ayana_link_backends(ayana-editor)
 ayana_set_warnings(ayana-editor)

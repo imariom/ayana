@@ -2,6 +2,7 @@
 
 #include "ayana/dotnet/CSharpScripts.h"
 
+#include <ayana/core/Paths.h>
 #include <ayana/core/Log.h>
 #include <ayana/scripting/Api.h>
 #include <ayana/scripting/CApi.h>
@@ -106,6 +107,12 @@ fs::path gameSolution(const fs::path& projectRoot) {
     return root / (name + ".sln");
 }
 
+fs::path managedFolder() {
+    fs::path beside = executableDir() / "managed";
+    std::error_code ec;
+    return fs::exists(beside / "Ayana.Runtime.dll", ec) ? beside : fs::path(AYANA_MANAGED_DIR);
+}
+
 fs::path writeGameProject(const fs::path& projectRoot, const fs::path& managedDir) {
     const fs::path dir = projectRoot / "Library" / "Game";
     std::error_code ec;
@@ -172,11 +179,7 @@ BuildResult buildGame(const fs::path& projectRoot, const fs::path& managedDir) {
     BuildResult r;
     const auto start = std::chrono::steady_clock::now();
     const fs::path csproj = writeGameProject(projectRoot, managedDir);
-#ifdef AYANA_DOTNET_EXECUTABLE
-    const std::string dotnet = AYANA_DOTNET_EXECUTABLE;
-#else
-    const std::string dotnet = "dotnet";
-#endif
+    const std::string dotnet = findTool(AYANA_DOTNET_EXECUTABLE, "dotnet");
     std::string command = std::format("\"{}\" build \"{}\" --nologo -v:q -clp:NoSummary 2>&1", dotnet, csproj.string());
 #if defined(_WIN32)
     command = "\"" + command + "\""; // cmd.exe strips the outer quotes
@@ -249,14 +252,6 @@ int run(std::string command, std::string& output) {
 #endif
 }
 
-std::string dotnetExecutable() {
-#ifdef AYANA_DOTNET_EXECUTABLE
-    return AYANA_DOTNET_EXECUTABLE;
-#else
-    return "dotnet";
-#endif
-}
-
 } // namespace
 
 fs::path nativeGameLibrary(const fs::path& projectRoot) {
@@ -309,7 +304,7 @@ BuildResult publishNativeGame(const fs::path& projectRoot, const fs::path& manag
     std::ofstream(csproj, std::ios::binary) << text;
     const fs::path out = nativeGameLibrary(projectRoot).parent_path();
     const int status = run(std::format("\"{}\" publish \"{}\" -c Release -r {} -o \"{}\" --nologo -v:q -clp:NoSummary",
-                                       dotnetExecutable(), csproj.string(), AYANA_DOTNET_RID, out.string()),
+                                       findTool(AYANA_DOTNET_EXECUTABLE, "dotnet"), csproj.string(), AYANA_DOTNET_RID, out.string()),
                            r.output);
     r.diagnostics = parseCompilerOutput(r.output);
     r.ok = status == 0 && fs::exists(nativeGameLibrary(projectRoot), ec);

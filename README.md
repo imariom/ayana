@@ -132,8 +132,9 @@ MeadowDash-Lua` makes a project to open or play (also `csharp` or `cpp`). See
   the left / bottom / right panel toggles (⌘1–3). On macOS the menus are in the system menu bar.
 * **Crash recovery:** the editor keeps a copy of unsaved work and offers to restore it after a crash or force
   quit. It never changes your scene files ([details](docs/SCRIPTING.md#the-recovery-copy-d-093)).
-* **Assist (preview):** a mock of the planned AI helper, beside the Inspector. Its answers are scripted, it
-  connects to no service, and it never changes your project.
+* **Assist:** asks an AI model (OpenAI or Anthropic, with your own key) about the open project. It suggests changes
+  as cards; nothing changes until you accept one, and one undo takes it back. Off until you turn it on for a
+  project ([details](docs/AI-ASSIST.md)).
 * **Command palette (⌘K / Ctrl+K, or click Search):** one search over every menu command (with its shortcut),
   scene objects (select and frame), assets (scenes and prefabs open) and the docs. Start with `>` `@` `#` `?`
   (or press Tab) to search only commands, objects, assets or docs; ↑ ↓ and Enter run.

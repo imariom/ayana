@@ -27,6 +27,8 @@
 #include <ayana/scripting/SaveData.h>
 #include <ayana/embedded/Inter-OFL.h>
 #include <ayana/embedded/Inter-Regular.h>
+#include <ayana/core/CrashReport.h>
+#include <ayana/core/Paths.h>
 #include <ayana/core/Backends.h>
 #include <ayana/core/Debugger.h>
 #include <ayana/core/Log.h>
@@ -90,6 +92,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--write-sample-scenes") o.writeSampleScenes = true;
         else if (a == "--upgrade-project") o.upgradeProject = true;
         else if (a == "--hub") o.hub = true;
+        else if (a == "--debug-crash") o.debugCrash = next();
         else if (a == "--debug-hub") o.debugHubDir = next(), o.hub = true;
         else if (a == "--select") o.selectName = next();
         else if (a == "--debug-edit") o.debugEdit = true;
@@ -217,6 +220,13 @@ bool EditorApp::init() {
     } else {
         m_settingsDir = userSettingsDir();
     }
+    // Crash reports (D-204), and a line in the Console when the last session left one.
+    const std::filesystem::path crashes = std::filesystem::path(m_settingsDir) / "Crashes";
+    if (const std::filesystem::path report = newestCrashReport(crashes, crashes / ".seen"); !report.empty()) {
+        log::warn("Ayana crashed last time. The report is {} (Help > Show Crash Reports)", report.string());
+        std::ofstream(crashes / ".seen") << report.filename().string() << '\n';
+    }
+    installCrashReports(crashes, "Ayana Editor");
     if (!m_options.defaultLayout) m_prefs.load(m_settingsDir + "editor-settings.txt"); // scripted runs: defaults
     for (const std::string& kv : m_options.prefs)
         if (!m_prefs.set(kv)) log::warn("--pref {}: unknown setting", kv);
@@ -572,11 +582,7 @@ void EditorApp::openProject() {
     // A plain launch opens the Project Hub (D-038); --project opens that project. Scripted runs,
     // screenshots and the sample tools use the Sandbox so their output doesn't depend on the Hub.
     const bool tooling = m_options.defaultLayout || m_options.writeSampleScenes || m_options.upgradeProject;
-#ifdef AYANA_DEFAULT_PROJECT
-    const std::string fallback = tooling ? AYANA_DEFAULT_PROJECT : "";
-#else
-    const std::string fallback;
-#endif
+    const std::string fallback = tooling ? (resourceRoot(AYANA_SOURCE_DIR) / "samples" / "Sandbox").string() : "";
     std::string dir = m_options.projectPath.empty() ? fallback : m_options.projectPath;
     // Preferences > General: reopen the last project instead of the Hub.
     if (dir.empty() && !tooling && !m_prefs.startInHub && !m_recent.entries().empty()) {
@@ -1000,6 +1006,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugCpp) debugCpp(m_timer.frameIndex());
     if (m_options.debugCppHotReload) debugCppHotReload(m_timer.frameIndex());
     if (m_options.debugScriptsUi) debugScriptsUi(m_timer.frameIndex());
+    if (!m_options.debugCrash.empty() && m_timer.frameIndex() == 3) crashOnPurpose(m_options.debugCrash);
     if (!m_options.debugHubDir.empty()) debugHub(m_timer.frameIndex());
     if (m_options.debugEdit) debugEdit(m_timer.frameIndex());
     if (m_options.debugLayouts) debugLayouts(m_timer.frameIndex());

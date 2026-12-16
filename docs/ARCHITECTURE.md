@@ -207,7 +207,7 @@ The RHI follows the explicit APIs (D3D12 / Vulkan / Metal 3):
 * **Descriptor sets** are created from layouts. `UniformBufferDynamic` bindings take per-draw offsets,
   which the renderer uses for its per-frame uniform ring.
 * **Explicit barriers** (`CommandList::barrier`) declare state transitions. The Metal backend records them as
-  no-ops because Metal tracks hazards itself; D3D12 and Vulkan will translate them.
+  no-ops because Metal tracks hazards itself; Vulkan translates them, and D3D12 will.
 * **Frames in flight:** `kMaxFramesInFlight = 3`. Destruction is deferred per frame slot.
 * **Native interop:** `Device::nativeDevice()`, `nativeTexture()` and `CommandList::native()` expose backend
   objects for code that has to be backend-specific (the ImGui renderer).
@@ -215,9 +215,9 @@ The RHI follows the explicit APIs (D3D12 / Vulkan / Metal 3):
 ### Binding model and shaders
 
 Shaders are written in Slang (`shaders/*.slang`). `ayana_add_shaders()` (in `cmake/Shaders.cmake`) compiles each
-module at build time and embeds the output in a generated header (`<ayana/shaders/NAME.h>`). Today the output is
-Metal Shading Language, which the Metal backend compiles at load time. Precompiled `.metallib`, SPIR-V, DXIL and
-WGSL outputs will be added to the same header.
+module at build time and embeds the output in a generated header (`<ayana/shaders/NAME.h>`): Metal Shading
+Language, which the Metal backend compiles at load time, and SPIR-V for Vulkan. Precompiled `.metallib`, DXIL and
+WGSL outputs will be added to the same header with the backends that need them.
 
 Convention: shaders declare resources in `(set, binding)` order with `[[vk::binding(b, s)]]`. Slang then numbers
 Metal resources per kind (buffers, textures, samplers) in that order, and the Metal backend derives the same

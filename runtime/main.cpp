@@ -19,6 +19,8 @@
 #include "Headless.h"
 
 #include <ayana/scene/Ui.h>
+#include <ayana/core/CrashReport.h>
+#include <ayana/core/Paths.h>
 #include <ayana/core/Backends.h>
 #include <ayana/core/FrameStats.h>
 #include <ayana/core/Log.h>
@@ -109,6 +111,8 @@ Options parseOptions(int argc, char** argv) {
         else if (a == "--mouse" && i + 1 < argc) o.playtest.mouse.emplace_back(argv[++i]);
         else if (a == "--wheel" && i + 1 < argc) o.playtest.wheel.emplace_back(argv[++i]);
         else if (a == "--save-dir" && i + 1 < argc) o.playtest.saveDir = argv[++i];
+        else if (a == "--crash-dir" && i + 1 < argc) o.playtest.crashDir = argv[++i];
+        else if (a == "--debug-crash" && i + 1 < argc) o.playtest.debugCrash = argv[++i];
         else if (a == "--report-file" && i + 1 < argc) o.playtest.reportFile = argv[++i];
         else if (a == "--report" && i + 1 < argc) {
             o.playtest.reportToStdout = std::string_view(argv[++i]) == "json";
@@ -125,9 +129,8 @@ Options parseOptions(int argc, char** argv) {
 
 int main(int argc, char** argv) {
     Options options = parseOptions(argc, argv);
-#ifdef AYANA_DEFAULT_PROJECT
-    if (options.projectPath.empty()) options.projectPath = AYANA_DEFAULT_PROJECT;
-#endif
+    if (options.projectPath.empty())
+        options.projectPath = (resourceRoot(AYANA_SOURCE_DIR) / "samples" / "Sandbox").string();
     if (options.headless) {
         if (options.badOption || options.playtest.maxSeconds <= 0.0) return 2;
         options.playtest.projectPath = options.projectPath;
@@ -177,6 +180,12 @@ int main(int argc, char** argv) {
         physicsSettings = scene::PhysicsSettings2D::from(*project);
         if (startScene.empty()) startScene = project->startScene;
         if (saveFolder.empty()) saveFolder = scripting::SaveData::userFolder(project->name);
+        // Crash reports (D-204) beside the game's save data.
+        const std::filesystem::path crashes = options.playtest.crashDir.empty()
+                                                  ? scripting::SaveData::userFolder(project->name) / "Crashes"
+                                                  : std::filesystem::path(options.playtest.crashDir);
+        installCrashReports(crashes, project->name);
+        if (!options.playtest.debugCrash.empty()) crashOnPurpose(options.playtest.debugCrash);
         scene::loadStrings(assetDb, project->language); // text.get and UI Text keys (D-191)
         textures.init(*device, assetDb);
         fonts.init(device.get(), &assetDb);

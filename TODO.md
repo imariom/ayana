@@ -1,7 +1,7 @@
 # TODO
 
-Work that follows from the [engine audit](docs/ENGINE_AUDIT.md) (2026-12-15), ordered by dependency. Nothing here has been
-started.
+Work that follows from the [engine audit](docs/ENGINE_AUDIT.md) (2026-12-15), ordered by dependency. A ticked task is
+done. Order agreed with the owner: 0.11 to 0.18 first, then Milestone 1, then the rest of Milestone 0.
 
 Sizes: `S` up to 2 days, `M` up to a week, `L` 2 to 3 weeks, `XL` longer, for one experienced developer. They are rough
 estimates. New libraries must be permissively licensed and pinned in `cmake/Dependencies.cmake`.
@@ -13,7 +13,7 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
 
 ### Needed before 3D
 
-- [ ] **0.1 Make `platformer_cs` independent of local scene edits** `[MUST]` `[S]`
+- [x] **0.1 Make `platformer_cs` independent of local scene edits** `[MUST]` `[S]`
   - Why: the baseline is red, and the project rules say not to start a step on a red baseline
   - Current state: `tests/playtest/test_platformer_cs.py` takes Lua scripts from git but `samples/Sandbox/Assets/Scenes/Main.scene` from the working folder, where two coins have been moved
   - Done when: the full `ctest --preset macos-debug` passes with the scene edit still in place
@@ -99,7 +99,7 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
   - Depends on: 0.11
   - Approach: decode on jobs and upload on the main thread. See the deferred `load_async` notes in D-178
 
-- [ ] **0.13 Make the editor and player relocatable** `[MUST]` `[S]`
+- [x] **0.13 Make the editor and player relocatable** `[MUST]` `[S]`
   - Why: neither can run properly on another machine, which blocks packaging
   - Current state: source paths are compiled in (`editor/CMakeLists.txt:158`)
   - Done when: both run from a copied folder with the source tree renamed, including templates and C# scripts
@@ -120,7 +120,7 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
   - Depends on: 0.7
   - Approach: timestamp queries in the RHI; named scopes; counters at allocation points
 
-- [ ] **0.16 Write crash reports** `[MUST]` `[M]`
+- [x] **0.16 Write crash reports** `[MUST]` `[M]`
   - Why: crashes on other people's machines can't be diagnosed
   - Current state: only unsaved-work recovery (`editor/app/Recovery.cpp`)
   - Done when: a forced crash in the editor or player leaves a local report with a stack trace, version and recent log on all three systems; nothing is sent anywhere
@@ -134,7 +134,7 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
   - Depends on: 0.4
   - Approach: turn on miniaudio's spatializer; extend `AudioSource` (`engine/scene/include/ayana/scene/Components.h:454`) and add a listener component
 
-- [ ] **0.18 Update outdated documentation** `[MUST]` `[S]`
+- [x] **0.18 Update outdated documentation** `[MUST]` `[S]`
   - Why: the README undersells finished work and misleads new readers
   - Current state: `README.md:135` calls Assist a mock; `docs/ARCHITECTURE.md:219` says SPIR-V output is still to come
   - Done when: both match the code, and `docs/ROADMAP.md` points to this file for 3D ordering
