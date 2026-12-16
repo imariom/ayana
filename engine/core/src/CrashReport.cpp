@@ -189,6 +189,10 @@ void onAbort(int) { writeReport("abort (a failed check or an uncaught C++ except
 
 [[maybe_unused]] void installHandlers() {
     ::SetUnhandledExceptionFilter(onException);
+#if defined(_DEBUG)
+    // The debug runtime's abort() first shows a message box and waits for a click, so nothing would be written until then.
+    ::_set_abort_behavior(0, _WRITE_ABORT_MSG);
+#endif
     std::signal(SIGABRT, onAbort);
 }
 

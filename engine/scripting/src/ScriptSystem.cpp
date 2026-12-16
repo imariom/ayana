@@ -12,6 +12,7 @@
 #include "ayana/scene/Localization.h"
 #include "ayana/scene/ScriptList.h"
 
+#include <Luau/Common.h>
 #include <lua.h>
 #include <luacode.h>
 #include <lualib.h>
@@ -30,6 +31,11 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
+
+// Luau's fix for its garbage collector's pacing, off by default in the pinned version: when the heap had shrunk since
+// the last cycle, an unsigned subtraction wrapped and the next collection was planned from a huge number. A Luau update
+// that has made it permanent no longer has the flag, and this line can go.
+LUAU_DYNAMIC_FASTFLAG(LuauGcHeapShrinkFix)
 
 namespace ayana::scripting {
 
@@ -2325,6 +2331,7 @@ void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, co
     api::applyVolumes(m->ctx); // every group at full volume
     m->ctx.startTime = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     m->heap.limit = m_luaMemoryLimit;
+    DFFlag::LuauGcHeapShrinkFix.value = true;
     lua_State* L = m->L = lua_newstate(&LuaHeap::allocate, &m->heap);
     lua_callbacks(L)->userdata = m.get();
     lua_callbacks(L)->interrupt = interrupt;
