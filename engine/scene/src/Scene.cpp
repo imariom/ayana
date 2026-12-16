@@ -519,50 +519,50 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         const Tilemap* tilemap = get<Tilemap>(id);
         if (tilemap && tilemap->enabled && textures) {
             const Tilemap& tm = *tilemap;
-            const render::CachedTexture* tex = textures->get(tm.tileset);
-            if (tex && !tex->failed && tm.columns > 0 && tm.rows > 0) {
-                const mat4 w = worldMatrix(id);
-                const vec3 origin = w.cols[3].xyz();
-                const vec2 scale{length(w.cols[0].xyz()), length(w.cols[1].xyz())};
-                // The cells inside the view, plus one of margin (the map's rotation isn't drawn, so neither is it here).
-                CellRect in{std::numeric_limits<i32>::min(), std::numeric_limits<i32>::min(), std::numeric_limits<i32>::max(),
-                            std::numeric_limits<i32>::max()};
-                if (tileView && scale.x > 0.0f && scale.y > 0.0f) {
-                    const auto cell = [](float v) {
-                        return static_cast<i32>(std::clamp(std::floor(v), -1.0e9f, 1.0e9f));
-                    };
-                    in = {cell((tileView->x - origin.x) / scale.x) - 1, cell((tileView->y - origin.y) / scale.y) - 1,
-                          cell((tileView->z - origin.x) / scale.x) + 1, cell((tileView->w - origin.y) / scale.y) + 1};
-                }
-                for (const TileLayer& layer : tm.layers) {
-                    if (!layer.visible) continue;
-                    const DrawOrder drawn = drawOrder(out.sortingLayers, layer.sortingLayer, layer.order, 1.0f);
-                    const bool byY = drawn.sortY != 0.0f;
-                    layer.drawChunks(*tex, tm.columns, tm.rows, in, [&](const TileLayer::DrawnChunk& chunk) {
-                        render::SpriteDraw d;
-                        d.texture = tex->texture;
-                        d.filter = tex->filter;
-                        d.center = {origin.x, origin.y};
-                        d.depth = origin.z;
-                        d.size = scale;
-                        d.order = drawn.order;
-                        d.chunk = static_cast<i32>(out.chunks.size());
-                        d.count = static_cast<u32>(chunk.sprites->quads.size());
-                        out.chunks.push_back(chunk.sprites);
-                        if (!byY) {
-                            out.sprites.push_back(d);
-                            return;
-                        }
-                        for (i32 row = 0; row < TileLayer::kChunk; ++row) { // each row by its bottom edge, among the sprites
-                            const i32 y = chunk.y + row;
-                            d.first = chunk.rows[static_cast<usize>(row)];
-                            d.count = chunk.rows[static_cast<usize>(row) + 1] - d.first;
-                            if (d.count == 0 || y < in.y0 || y > in.y1) continue;
-                            d.sortY = -(origin.y + static_cast<float>(y) * scale.y);
-                            out.sprites.push_back(d);
-                        }
-                    });
-                }
+            const mat4 w = worldMatrix(id);
+            const vec3 origin = w.cols[3].xyz();
+            const vec2 scale{length(w.cols[0].xyz()), length(w.cols[1].xyz())};
+            // The cells inside the view, plus one of margin (the map's rotation isn't drawn, so neither is it here).
+            CellRect in{std::numeric_limits<i32>::min(), std::numeric_limits<i32>::min(), std::numeric_limits<i32>::max(),
+                        std::numeric_limits<i32>::max()};
+            if (tileView && scale.x > 0.0f && scale.y > 0.0f) {
+                const auto cell = [](float v) {
+                    return static_cast<i32>(std::clamp(std::floor(v), -1.0e9f, 1.0e9f));
+                };
+                in = {cell((tileView->x - origin.x) / scale.x) - 1, cell((tileView->y - origin.y) / scale.y) - 1,
+                      cell((tileView->z - origin.x) / scale.x) + 1, cell((tileView->w - origin.y) / scale.y) + 1};
+            }
+            for (const TileLayer& layer : tm.layers) {
+                if (!layer.visible) continue;
+                const Tileset tiles = tm.tilesetOf(layer);
+                const render::CachedTexture* tex = textures->get(tiles.texture);
+                if (!tex || tex->failed) continue;
+                const DrawOrder drawn = drawOrder(out.sortingLayers, layer.sortingLayer, layer.order, 1.0f);
+                const bool byY = drawn.sortY != 0.0f;
+                layer.drawChunks(*tex, tiles.columns, tiles.rows, in, [&](const TileLayer::DrawnChunk& chunk) {
+                    render::SpriteDraw d;
+                    d.texture = tex->texture;
+                    d.filter = tex->filter;
+                    d.center = {origin.x, origin.y};
+                    d.depth = origin.z;
+                    d.size = scale;
+                    d.order = drawn.order;
+                    d.chunk = static_cast<i32>(out.chunks.size());
+                    d.count = static_cast<u32>(chunk.sprites->quads.size());
+                    out.chunks.push_back(chunk.sprites);
+                    if (!byY) {
+                        out.sprites.push_back(d);
+                        return;
+                    }
+                    for (i32 row = 0; row < TileLayer::kChunk; ++row) { // each row by its bottom edge, among the sprites
+                        const i32 y = chunk.y + row;
+                        d.first = chunk.rows[static_cast<usize>(row)];
+                        d.count = chunk.rows[static_cast<usize>(row) + 1] - d.first;
+                        if (d.count == 0 || y < in.y0 || y > in.y1) continue;
+                        d.sortY = -(origin.y + static_cast<float>(y) * scale.y);
+                        out.sprites.push_back(d);
+                    }
+                });
             }
         }
         // The ambient light comes from the 2D game camera (the first one, as in mainCamera2D), so the Scene

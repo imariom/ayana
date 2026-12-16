@@ -102,7 +102,7 @@ TEST_CASE("large views: a 300 x 200 three-layer map draws only what's in view, a
         scene::TileLayer layer;
         layer.order = l;
         for (i32 y = 0; y < 200; ++y)
-            for (i32 x = 0; x < 300; ++x) layer.set(x, y, (x * 7 + y * 3 + l) % tm.tileCount());
+            for (i32 x = 0; x < 300; ++x) layer.set(x, y, (x * 7 + y * 3 + l) % tm.tilesetOf(layer).count());
         tm.layers.push_back(std::move(layer));
     }
     s.set(map, std::move(tm));
@@ -184,6 +184,45 @@ TEST_CASE("large views: a 300 x 200 three-layer map draws only what's in view, a
     textures.shutdown();
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
+}
+
+TEST_CASE("tilemaps: a layer draws with its own tileset, or the map's (D-217)") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    const auto dir = std::filesystem::temp_directory_path() / ("ayana-tilesets-" + std::to_string(std::random_device{}()));
+    std::filesystem::create_directories(dir);
+    const std::string art = std::string(AYANA_SOURCE_DIR) + "/samples/Sandbox/Assets/Textures/";
+    std::filesystem::copy_file(art + "tileset.png", dir / "tileset.png");
+    std::filesystem::copy_file(art + "player.png", dir / "other.png");
+    assets::AssetDatabase db;
+    REQUIRE(db.open(dir));
+    render::TextureCache textures;
+    textures.init(*gpu.device, db);
+    scene::registerReflection();
+    const auto picture = [&](const char* mapSet, const char* layerSet, i32 columns, i32 rows) {
+        scene::Scene s;
+        scene::Tilemap tm;
+        tm.tileset = mapSet;
+        tm.layers.resize(1);
+        tm.layers[0].tileset = layerSet;
+        (*layerSet ? tm.layers[0].columns : tm.columns) = columns;
+        (*layerSet ? tm.layers[0].rows : tm.rows) = rows;
+        tm.layers[0].fillRect(-2, -2, 1, 1, 0);
+        s.set(s.create("Map"), std::move(tm));
+        render::RenderWorld w;
+        s.buildRenderWorld(w, &textures);
+        w.drawGrid = false;
+        render::Camera2D cam;
+        cam.pixelPerfect = false;
+        cam.zoom = 16.0f;
+        return draw(gpu, w, cam, 64, 64);
+    };
+    const auto own = picture("tileset.png", "other.png", 1, 1);
+    CHECK(own == picture("other.png", "", 1, 1));
+    CHECK(own == picture("", "other.png", 1, 1)); // the map needs none
+    CHECK(own != picture("tileset.png", "", 8, 4));
+    textures.shutdown();
+    std::filesystem::remove_all(dir);
 }
 
 TEST_CASE("bloom: the halo covers the same share of the picture at 1x and 2x") {

@@ -340,11 +340,10 @@ scene::TileLayer* layerOf(Context& ctx, EntityId e, const char* what, std::optio
     return nullptr;
 }
 
-bool tileOk(Context& ctx, EntityId e, const char* what, i32 tile) {
-    const scene::Tilemap* map = ctx.scene->get<scene::Tilemap>(e);
-    if (tile >= -1 && (!map || tile < std::max(1, map->tileCount()))) return true;
-    ctx.fail(std::format("{}: tile {} isn't in the tileset (0 to {}, or -1 for none)", what, tile,
-                         map ? map->tileCount() - 1 : 0));
+bool tileOk(Context& ctx, EntityId e, const char* what, i32 tile, const scene::TileLayer& layer) {
+    const i32 count = ctx.scene->get<scene::Tilemap>(e)->tilesetOf(layer).count();
+    if (tile >= -1 && tile < std::max(1, count)) return true;
+    ctx.fail(std::format("{}: tile {} isn't in the tileset (0 to {}, or -1 for none)", what, tile, count - 1));
     return false;
 }
 
@@ -363,14 +362,14 @@ i32 entity_tile(Context& ctx, EntityId e, i32 x, i32 y, std::optional<std::strin
 
 void entity_set_tile(Context& ctx, EntityId e, i32 x, i32 y, i32 tile, std::optional<std::string_view> layer) {
     scene::TileLayer* l = layerOf(ctx, e, "set_tile", layer);
-    if (!l || !tileOk(ctx, e, "set_tile", tile) || l->get(x, y) == tile) return;
+    if (!l || !tileOk(ctx, e, "set_tile", tile, *l) || l->get(x, y) == tile) return;
     l->set(x, y, tile);
     tilesChanged(ctx, e, *l);
 }
 
 void entity_fill_tiles(Context& ctx, EntityId e, i32 x0, i32 y0, i32 x1, i32 y1, i32 tile, std::optional<std::string_view> layer) {
     scene::TileLayer* l = layerOf(ctx, e, "fill_tiles", layer);
-    if (!l || !tileOk(ctx, e, "fill_tiles", tile)) return;
+    if (!l || !tileOk(ctx, e, "fill_tiles", tile, *l)) return;
     constexpr i64 kMaxCells = 1 << 20; // a typo can't freeze the game
     if ((std::abs(static_cast<i64>(x1) - x0) + 1) * (std::abs(static_cast<i64>(y1) - y0) + 1) > kMaxCells)
         return ctx.fail(std::format("fill_tiles: more than {} cells at once", kMaxCells));
@@ -380,7 +379,7 @@ void entity_fill_tiles(Context& ctx, EntityId e, i32 x0, i32 y0, i32 x1, i32 y1,
 
 i32 entity_flood_fill(Context& ctx, EntityId e, i32 x, i32 y, i32 tile, std::optional<std::string_view> layer) {
     scene::TileLayer* l = layerOf(ctx, e, "flood_fill", layer);
-    if (!l || !tileOk(ctx, e, "flood_fill", tile)) return 0;
+    if (!l || !tileOk(ctx, e, "flood_fill", tile, *l)) return 0;
     const usize n = l->floodFill(x, y, tile);
     if (n > 0) tilesChanged(ctx, e, *l);
     return static_cast<i32>(n);

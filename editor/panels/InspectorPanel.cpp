@@ -595,13 +595,15 @@ void InspectorPanel::drawMeshRenderer(EditorContext& ctx, scene::MeshRenderer& m
 void InspectorPanel::drawTilemap(EditorContext& ctx, scene::Tilemap& tm) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
-    if (assetField(ctx, "Tileset", tm.tileset, assets::AssetType::Texture) && ctx.textures) {
+    const auto tilesetField = [&ctx](std::string& path, i32& columns, i32& rows, std::string_view tooltip) {
+        if (!assetField(ctx, "Tileset", path, assets::AssetType::Texture, tooltip) || !ctx.textures) return;
         // 16 px tiles (the sample art); per-tileset tile size arrives with tileset assets.
-        if (const render::CachedTexture* t = ctx.textures->get(tm.tileset); t && !t->failed) {
-            tm.columns = std::max<i32>(1, static_cast<i32>(t->width / 16));
-            tm.rows = std::max<i32>(1, static_cast<i32>(t->height / 16));
+        if (const render::CachedTexture* t = ctx.textures->get(path); t && !t->failed) {
+            columns = std::max<i32>(1, static_cast<i32>(t->width / 16));
+            rows = std::max<i32>(1, static_cast<i32>(t->height / 16));
         }
-    }
+    };
+    tilesetField(tm.tileset, tm.columns, tm.rows, {});
     const std::string grid = std::to_string(tm.columns) + " × " + std::to_string(tm.rows) + " tiles";
     readonlyRow("Grid", icons::kGrid2x2, grid.c_str());
 
@@ -670,6 +672,7 @@ void InspectorPanel::drawTilemap(EditorContext& ctx, scene::Tilemap& tm) {
             FieldStyle fs;
             if (ImGui::InputText("##name", name, sizeof(name))) layer->name = name;
         }
+        tilesetField(layer->tileset, layer->columns, layer->rows, "This layer's own; empty is the tilemap's");
         propertyLabel("Sorting Layer", "Project Settings lists the layers, from back to front");
         if (sortingLayerCombo(ctx, layer->sortingLayer)) ctx.commands->markEdit();
         float order = static_cast<float>(layer->order);

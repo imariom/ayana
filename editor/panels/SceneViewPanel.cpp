@@ -187,7 +187,8 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
         m_painting = false;
         return;
     }
-    scene::Tilemap& tm = *tilemap;
+    const scene::Tileset tiles = tilemap->tilesetOf(*layer);
+    ctx.brushTile = std::clamp(ctx.brushTile, 0, std::max(0, tiles.count() - 1)); // another layer's set may be smaller
     const render::Camera2D& cam = *ctx.camera2D;
     const math::vec2 view{max.x - min.x, max.y - min.y};
     const float fb = ctx.framebufferScale;
@@ -254,12 +255,12 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
     dl->PushClipRect(min, max, true);
     const bool rectDrag = tool == kTileRect && m_painting;
     const ImRect r = rectDrag ? cellRect(m_rectStart[0], m_rectStart[1], cx, cy) : cellRect(cx, cy, cx, cy);
-    const render::CachedTexture* tex = ctx.textures ? ctx.textures->get(tm.tileset) : nullptr;
+    const render::CachedTexture* tex = ctx.textures ? ctx.textures->get(tiles.texture) : nullptr;
     if (tool != kTileErase && tool != kTilePick && tex && !tex->failed) {
         if (const ImTextureID native = ui::texture(tex->preview)) {
-            const float cw = 1.0f / static_cast<float>(tm.columns), chh = 1.0f / static_cast<float>(tm.rows);
-            const float u0 = static_cast<float>(ctx.brushTile % tm.columns) * cw;
-            const float v0 = static_cast<float>(ctx.brushTile / tm.columns) * chh;
+            const float cw = 1.0f / static_cast<float>(tiles.columns), chh = 1.0f / static_cast<float>(tiles.rows);
+            const float u0 = static_cast<float>(ctx.brushTile % tiles.columns) * cw;
+            const float v0 = static_cast<float>(ctx.brushTile / tiles.columns) * chh;
             const ImRect one = cellRect(cx, cy, cx, cy);
             dl->AddImage(native, one.Min, one.Max, {u0, v0}, {u0 + cw, v0 + chh},
                          c.viewportBrushTint.u32());

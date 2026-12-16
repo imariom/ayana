@@ -57,7 +57,7 @@ void TileLayer::forEach(const std::function<void(i32, i32, i32)>& fn) const {
 
 bool TileLayer::operator==(const TileLayer& o) const {
     if (name != o.name || sortingLayer != o.sortingLayer || order != o.order || visible != o.visible || collision != o.collision ||
-        castsShadows != o.castsShadows || m_size != o.m_size || m_chunks.size() != o.m_chunks.size())
+        castsShadows != o.castsShadows || tileset != o.tileset || columns != o.columns || rows != o.rows || m_size != o.m_size || m_chunks.size() != o.m_chunks.size())
         return false;
     return std::ranges::all_of(m_chunks, [&](const auto& entry) {
         const auto it = o.m_chunks.find(entry.first);
@@ -65,30 +65,30 @@ bool TileLayer::operator==(const TileLayer& o) const {
     });
 }
 
-void TileLayer::drawChunks(const render::CachedTexture& tileset, i32 columns, i32 rows, const CellRect& in,
+void TileLayer::drawChunks(const render::CachedTexture& sheet, i32 across, i32 down, const CellRect& in,
                            const std::function<void(const DrawnChunk&)>& fn) const {
-    if (columns <= 0 || rows <= 0) return;
-    const math::vec4 region = tileset.inTexture({0.0f, 0.0f, 1.0f, 1.0f});
+    if (across <= 0 || down <= 0) return;
+    const math::vec4 region = sheet.inTexture({0.0f, 0.0f, 1.0f, 1.0f});
     const auto draw = [&](i32 cx, i32 cy, const Chunk& chunk) {
         Drawn& d = chunk.drawn;
-        if (!d.sprites || d.columns != columns || d.tileRows != rows || !(d.region == region)) {
+        if (!d.sprites || d.columns != across || d.tileRows != down || !(d.region == region)) {
             auto made = std::make_shared<render::SpriteChunk>();
             made->id = render::newSpriteChunkId();
             made->quads.reserve(static_cast<usize>(chunk.count));
-            const float w = 1.0f / static_cast<float>(columns), h = 1.0f / static_cast<float>(rows);
+            const float w = 1.0f / static_cast<float>(across), h = 1.0f / static_cast<float>(down);
             for (i32 i = 0; i < kChunk * kChunk; ++i) {
                 if (i % kChunk == 0) d.rows[static_cast<usize>(i / kChunk)] = static_cast<u16>(made->quads.size());
                 const i32 tile = chunk.cells[static_cast<usize>(i)];
-                if (tile == kEmpty || tile >= i64{columns} * rows) continue;
-                const float u = static_cast<float>(tile % columns) * w, v = static_cast<float>(tile / columns) * h;
+                if (tile == kEmpty || tile >= i64{across} * down) continue;
+                const float u = static_cast<float>(tile % across) * w, v = static_cast<float>(tile / across) * h;
                 made->quads.push_back({{static_cast<float>(cx * kChunk + i % kChunk) + 0.5f, static_cast<float>(cy * kChunk + i / kChunk) + 0.5f},
                                        {1.0f, 1.0f},
-                                       tileset.inTexture({u, v, u + w, v + h})});
+                                       sheet.inTexture({u, v, u + w, v + h})});
             }
             d.rows.back() = static_cast<u16>(made->quads.size());
             d.sprites = std::move(made);
-            d.columns = columns;
-            d.tileRows = rows;
+            d.columns = across;
+            d.tileRows = down;
             d.region = region;
         }
         if (!d.sprites->quads.empty()) fn({cx * kChunk, cy * kChunk, d.sprites, d.rows});

@@ -188,7 +188,7 @@ the most games.
   - Depends on: none
   - Approach: trace tile outlines and create Box2D chain shapes
 
-- [ ] **1.7 Render tilemaps in chunks** `[MUST]` `[M]`
+- [x] **1.7 Render tilemaps in chunks** `[MUST]` `[M]`
   - Why: visible tiles are rebuilt every frame
   - Current state: tiles become sprites in `engine/scene/src/Scene.cpp:516`
   - Done when: an unchanged chunk does no per-frame CPU work, edits rebuild only their chunk, the large-view GPU test passes, and a map can use several tilesets

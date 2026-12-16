@@ -42,6 +42,10 @@ public:
     bool visible = true;
     bool collision = false; // solid for 2D physics
     bool castsShadows = false; // blocks Light 2D shadows (D-141)
+    AYANA_FIELD(Asset = Texture, Tooltip = "This layer's own; empty is the tilemap's")
+    std::string tileset; // texture asset path, with the grid below (D-217)
+    i32 columns = 8;
+    i32 rows = 4;
 
     i32 get(i32 x, i32 y) const;
     void set(i32 x, i32 y, i32 tile); // kEmpty erases
@@ -64,9 +68,9 @@ public:
         const std::shared_ptr<const render::SpriteChunk>& sprites; // row by row from the bottom, in cells
         std::span<const u16, kChunk + 1> rows;                     // where each row starts in it, and the end
     };
-    // Calls fn for the blocks with tiles of the tileset's columns x rows cells that have a cell in x0..x1, y0..y1. A
+    // Calls fn for the blocks with tiles of the sheet's across x down cells that have a cell in x0..x1, y0..y1. A
     // block's sprites are made the first time and again after one of its cells, or the tileset, changed.
-    void drawChunks(const render::CachedTexture& tileset, i32 columns, i32 rows, const CellRect& in,
+    void drawChunks(const render::CachedTexture& sheet, i32 across, i32 down, const CellRect& in,
                     const std::function<void(const DrawnChunk&)>& fn) const;
     // Inclusive bounds of the non-empty cells; false if the layer is empty.
     bool bounds(i32& minX, i32& minY, i32& maxX, i32& maxY) const;
@@ -111,8 +115,14 @@ struct CellCorner {
 };
 std::vector<std::vector<CellCorner>> outlineCells(const TileLayer& layer);
 
-// A grid of tiles drawn from one tileset texture (a sprite sheet of
-// columns x rows cells, indexed row-major from the top-left).
+// A tileset texture: a sheet of columns x rows tiles, numbered row by row from the top left.
+struct Tileset {
+    const std::string& texture; // asset path
+    i32 columns, rows;
+    i32 count() const { return columns * rows; }
+};
+
+// A grid of tiles drawn from a tileset. A layer can have one of its own.
 AYANA_COMPONENT(Category = "Rendering", Icon = "grid-2x2")
 struct Tilemap {
     bool enabled = true;
@@ -128,7 +138,9 @@ struct Tilemap {
         return activeLayer >= 0 && activeLayer < static_cast<i32>(layers.size()) ? &layers[static_cast<usize>(activeLayer)]
                                                                                  : nullptr;
     }
-    i32 tileCount() const { return columns * rows; }
+    Tileset tilesetOf(const TileLayer& layer) const { // what its tiles are numbers in
+        return layer.tileset.empty() ? Tileset{tileset, columns, rows} : Tileset{layer.tileset, layer.columns, layer.rows};
+    }
 };
 
 } // namespace ayana::scene
