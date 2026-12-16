@@ -3,6 +3,7 @@
 #include "ayana/assets/Project.h"
 #include "ayana/physics/World2D.h"
 #include "ayana/scene/Scene.h"
+#include "ayana/scene/Simulation.h"
 
 #include <array>
 #include <functional>
@@ -32,8 +33,9 @@ struct PhysicsSettings2D {
 
 // Runs 2D physics for a scene: start() builds a physics world from the
 // scene's RigidBody2D / Collider2D components and collision tile layers,
-// step() advances it and writes dynamic poses back to the transforms.
-class PhysicsSystem2D {
+// step() advances it and writes dynamic poses back to the transforms after
+// each step, so scripts' fixed update reads where things are now.
+class PhysicsSystem2D final : public SimulationSystem {
 public:
     // `layers`: which collision layers collide (D-041); all of them by default.
     void start(Scene& scene, const PhysicsSettings2D& settings = {});
@@ -43,25 +45,22 @@ public:
     void setGravity(math::vec2 gravity);
     // The bit of the layer called `name` (case-sensitive), or 0.
     u16 layerBit(std::string_view name) const;
-    void stop(Scene& scene);
-    bool running() const { return m_world != nullptr; }
+    void stop(Scene& scene) override;
+    bool running() const override { return m_world != nullptr; }
 
-    // Advances in fixed 1/60 s steps. `fixedUpdate(step)` runs before each one (scripts' fixed update); the
-    // bodies' poses are written to the transforms after each, so it reads where things are now.
-    void step(Scene& scene, float dt, const std::function<void(float)>& fixedUpdate = {});
     // Makes physics match the scene: bodies for objects activated (or given a collider) since, none for objects
     // deactivated, and every change made since to a Rigidbody 2D, a Collider 2D, a layer, a scale or a pose by
     // anything but physics (the Inspector, scripts, undo; D-131).
-    void syncActive(Scene& scene);
+    void syncActive(Scene& scene) override;
 
-    // Creates / destroys the bodies of one entity while running (spawn and
-    // destroy from scripts). Descendants are not included.
-    void addEntity(Scene& scene, EntityId id);
-    void removeEntity(Scene& scene, EntityId id);
+    // Creates / destroys the bodies of one entity while running.
+    void addEntity(Scene& scene, EntityId id) override;
+    void removeEntity(Scene& scene, EntityId id) override;
     // Makes an object's bodies again from its components (a tilemap whose tiles changed, M3-G step 16).
-    void rebuild(Scene& scene, EntityId id);
+    void rebuild(Scene& scene, EntityId id) override;
     // Moves an entity's bodies to its current transform (scripts setting position).
-    void syncTransform(const Scene& scene, EntityId id);
+    void syncTransform(const Scene& scene, EntityId id) override;
+    void eachEvent(const std::function<void(const PhysicsEvent&)>& f) const override;
 
     // An object's velocity as scripts see it: its character controller's (D-215), or its body's.
     math::vec2 velocity(const Scene& scene, EntityId id) const;
@@ -104,6 +103,11 @@ public:
     const assets::PhysicsMaterialSetting* material(std::string_view name) const;
 
 private:
+    void beginFrame(Scene& scene, int steps) override;
+    void beginStep(Scene& scene) override;
+    void stepOnce(Scene& scene) override;
+    void endFrame(Scene& scene, float fraction) override;
+
     // What an object's bodies were made from, to see what changed since (D-131).
     struct Built {
         bool hasBody = false;
@@ -146,6 +150,7 @@ private:
     // Kinematic bodies moved by setting their pose: where they're going, and those on their way (D-134).
     std::unordered_map<EntityId, Pose> m_targets;
     std::vector<EntityId> m_moving; // gliding in this frame's steps (not blended); stopped at the next step unless moved again
+    std::vector<EntityId> m_gliding; // last frame's, until its first step
     int m_stepsLeft = 0;
     void applyTargets();
     std::unordered_set<EntityId> m_warnedCharacters; // told once what a controller is missing

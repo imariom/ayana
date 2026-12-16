@@ -4103,6 +4103,18 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-240 Physics is a list of systems; 3D physics and navigation will be optional modules (2026-12-16, TODO 0.10)
+
+* **`scene::SimulationSystem`** is what the script system, the player and the editor know of physics: one step, what comes before
+  and after it, events, and objects that come and go. The fixed clock (1/60 s) is in it, so every system steps the same way.
+* **`scene::Simulation`** is a list of them that behaves as one. They share its clock, and scripts' fixed update runs once for
+  each step, however many there are. It calls them in the order they were added.
+* **2D physics is one of them** and works as before. Functions that only make sense in 2D (`physics.raycast`, forces, joints)
+  still ask it by name (`api::Context::physics`), and do nothing in a game without it.
+* **3D physics and navigation will be modules that a build can leave out.** A 2D game shouldn't carry a 3D physics library. The
+  engine builds and runs without them, which is how it is today: neither exists yet. A module adds its system to the list, and
+  brings its own components and script functions.
+
 ## D-239 A material is edited in the Inspector, on the asset (2026-12-16, TODO 0.9)
 
 * **Picking a `.material` in Assets shows its settings.** The scene follows while a value is dragged; the file is written once,

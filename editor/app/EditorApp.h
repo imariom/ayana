@@ -497,6 +497,7 @@ private:
     scene::Scene m_scene;
     scene::Scene m_sceneBeforePlay;   // restored on Stop
     scene::PhysicsSystem2D m_physics;
+    scene::Simulation m_simulation; // every kind of physics Play runs: m_physics (D-240)
     audio::AudioEngine m_audio;
     scripting::ScriptSystem m_scripts;     // Play mode scripts
     class ConsolePanel* m_consolePanel = nullptr; // owned by m_panels

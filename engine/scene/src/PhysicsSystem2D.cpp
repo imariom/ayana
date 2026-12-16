@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace ayana::scene {
 
@@ -539,6 +540,8 @@ void PhysicsSystem2D::stop(Scene& scene) {
     m_previous.clear();
     m_targets.clear();
     m_moving.clear();
+    m_gliding.clear();
+    resetClock();
     m_bodies.clear();
     m_joints.clear();
     m_warnedJoints.clear();
@@ -550,34 +553,54 @@ void PhysicsSystem2D::stop(Scene& scene) {
     m_world.reset();
 }
 
-void PhysicsSystem2D::step(Scene& scene, float dt, const std::function<void(float)>& fixedUpdate) {
+void PhysicsSystem2D::beginFrame(Scene& scene, int steps) {
     if (!m_world) return;
-    AYANA_PROFILE_SCOPE_IN(Physics, "Physics 2D"); // a script's fixed updates inside it count as the game's
+    AYANA_PROFILE_SCOPE_IN(Physics, "Physics 2D");
+    m_world->clearEvents();
     // Fixed updates and steps start from where the bodies really are, not last frame's blend (D-133).
     if (m_settings.interpolate) writePoses(scene);
     // Last frame's glides keep their velocity until a step: between frames a script reads how fast a platform
     // moves (a controller adds it to its own, D-136). The first step stops the ones not moved again.
-    std::vector<EntityId> gliding = std::move(m_moving);
-    m_moving.clear();
-    m_stepsLeft = m_world->stepsDue(dt);
-    if (m_stepsLeft == 0) m_moving = std::move(gliding); // no step this frame: still on their way
-    const std::function<void()> before = [&] {
-        capturePrevious(scene); // before the fixed update: a script that teleports a body resets its blend
-        if (fixedUpdate) fixedUpdate(physics::World2D::kFixedStep);
-        for (const EntityId id : gliding)
-            if (!m_targets.contains(id))
-                if (const RigidBody2D* rb = scene.get<RigidBody2D>(id); rb && m_world->isValid(rb->body)) m_world->halt(rb->body);
-        gliding.clear();
-        applyTargets();
-        moveCharacters(scene); // after the platforms know where they're going
-        --m_stepsLeft;
-    };
-    m_world->step(dt, before, [this, &scene] {
-        writePoses(scene);
-        breakJoints(scene); // pulled too hard this step (D-187)
-    });
+    m_stepsLeft = steps;
+    if (steps > 0) m_gliding = std::exchange(m_moving, {}); // else: still on their way
+}
+
+void PhysicsSystem2D::beginStep(Scene& scene) {
+    if (m_world) capturePrevious(scene); // before the fixed update: a script that teleports a body resets its blend
+}
+
+void PhysicsSystem2D::stepOnce(Scene& scene) {
+    if (!m_world) return;
+    AYANA_PROFILE_SCOPE_IN(Physics, "Physics 2D");
+    for (const EntityId id : m_gliding)
+        if (!m_targets.contains(id))
+            if (const RigidBody2D* rb = scene.get<RigidBody2D>(id); rb && m_world->isValid(rb->body)) m_world->halt(rb->body);
+    m_gliding.clear();
+    applyTargets();
+    moveCharacters(scene); // after the platforms know where they're going
+    --m_stepsLeft;
+    m_world->stepOnce();
+    writePoses(scene);
+    breakJoints(scene); // pulled too hard this step (D-187)
+}
+
+void PhysicsSystem2D::endFrame(Scene& scene, float fraction) {
+    if (!m_world) return;
+    AYANA_PROFILE_SCOPE_IN(Physics, "Physics 2D");
     writePoses(scene); // also on frames too short for a step: the bodies stay in charge of their objects
-    if (m_settings.interpolate) writeBlended(scene, m_world->stepFraction());
+    if (m_settings.interpolate) writeBlended(scene, fraction);
+}
+
+void PhysicsSystem2D::eachEvent(const std::function<void(const PhysicsEvent&)>& f) const {
+    if (!m_world) return;
+    // Copies: what hears of one may spawn or destroy bodies, or end the simulation.
+    const std::vector<physics::SensorEvent> sensors = m_world->sensorEvents();
+    const std::vector<physics::ContactEvent> contacts = m_world->contactEvents();
+    using Kind = PhysicsEvent::Kind;
+    for (const physics::SensorEvent& e : sensors)
+        f({entityOf(e.sensor), entityOf(e.visitor), e.begin ? Kind::TriggerEnter : Kind::TriggerExit});
+    for (const physics::ContactEvent& e : contacts)
+        f({entityOf(e.a), entityOf(e.b), e.begin ? Kind::CollisionEnter : Kind::CollisionExit});
 }
 
 void PhysicsSystem2D::applyTargets() {

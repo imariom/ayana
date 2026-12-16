@@ -191,6 +191,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
 
 EditorApp::EditorApp(EditorOptions options) : m_options(std::move(options)), m_scene(scene::Scene::makeDefault()) {
     if (!m_options.checkName.empty()) m_checks.begin(m_options.checkName);
+    m_simulation.add(m_physics);
 }
 
 EditorApp::~EditorApp() {
@@ -996,7 +997,7 @@ void EditorApp::frame(f32 dt) {
             m_scripts.playUiSounds(uiFrame.sounds);
         }
         if (m_scripts.initialized()) {
-            m_scripts.runFrame(step, m_physics);
+            m_scripts.runFrame(step, m_simulation);
             if (m_scripts.displayVersion() != m_displaySeen) { // display.set_* (D-191): the player applies them
                 if (m_displaySeen == 0)
                     log::info("display settings (fullscreen, resolution, vsync, frame-rate cap) apply in the player; "
@@ -1011,8 +1012,8 @@ void EditorApp::frame(f32 dt) {
                 log::info("input.set_cursor_locked: the cursor stays free in the editor; it locks in the player");
             }
         } else { // Run > Simulate Physics: no scripts
-            m_physics.syncActive(m_scene);
-            m_physics.step(m_scene, step);
+            m_simulation.syncActive(m_scene);
+            m_simulation.step(m_scene, step);
         }
     }
     if (m_quitRequested) { // game.quit(): Play stops, as if Stop were pressed
@@ -1387,7 +1388,7 @@ void EditorApp::play(bool runScripts) {
     }
     if (runScripts) {
         m_scripts.setDebugDrawing(true); // the editor is development: draw.* always shows
-        m_scripts.init(m_scene, &m_physics, &m_input, scriptLoader(), m_audio.initialized() ? &m_audio : nullptr);
+        m_scripts.init(m_scene, &m_simulation, &m_input, scriptLoader(), m_audio.initialized() ? &m_audio : nullptr);
         m_scripts.setRestartHandler([this] { m_restartRequested = true; });
         m_scripts.setQuitHandler([this] { m_quitRequested = true; });
         // save.* (D-180): Play mode saves into the project's Library, never where the shipped game saves.
@@ -1504,7 +1505,7 @@ void EditorApp::stop() {
     }
     m_audio.stopAll();
     m_audio.setPaused(false);
-    m_physics.stop(m_scene);
+    m_simulation.stop(m_scene);
     // Components marked "Keep Values After Play" (D-036): copy their values, minus runtime state.
     struct Kept {
         Guid entity;

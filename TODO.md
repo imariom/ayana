@@ -76,7 +76,7 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
   - Depends on: 0.5, 0.7, 0.8
   - Approach: a reflected material type in `engine/assets` and `engine/render`; pipelines keyed by material features and vertex streams
 
-- [ ] **0.10 Make the simulation step independent of 2D physics** `[MUST]` `[M]`
+- [x] **0.10 Make the simulation step independent of 2D physics** `[MUST]` `[M]`
   - Why: 3D physics needs the same fixed step, interpolation and events without copying the script system
   - Current state: `PhysicsSystem2D` is named directly in `engine/scripting/include/ayana/scripting/ScriptSystem.h:107`, the script context, the player and the editor
   - Done when: the script system steps a list of physics systems, all 2D physics tests pass unchanged, and a build without a 3D physics module works

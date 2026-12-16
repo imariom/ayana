@@ -345,9 +345,13 @@ void World2D::stepOnce() {
     }
 }
 
-int World2D::step(float dt, const std::function<void()>& before, const std::function<void()>& after) {
+void World2D::clearEvents() {
     m->sensorEvents.clear();
     m->contactEvents.clear();
+}
+
+int World2D::step(float dt, const std::function<void()>& before, const std::function<void()>& after) {
+    clearEvents();
     if (!finite(dt) || dt <= 0.0f) return 0;
     // Clamp long frames (debugger pauses) to avoid a spiral of death.
     m->accumulator += std::min(dt, 0.25f);
@@ -362,17 +366,6 @@ int World2D::step(float dt, const std::function<void()>& before, const std::func
     return steps;
 }
 
-int World2D::stepsDue(float dt) const {
-    if (!finite(dt) || dt <= 0.0f) return 0;
-    float acc = m->accumulator + std::min(dt, 0.25f); // as step() does, to the bit
-    int n = 0;
-    while (acc >= kFixedStep) {
-        acc -= kFixedStep;
-        ++n;
-    }
-    return n;
-}
-
 void World2D::moveTo(BodyId body, math::vec2 position, float angle, float seconds) {
     if (!isValid(body) || !finite(position) || !finite(angle) || !finite(seconds) || seconds <= 0.0f) return;
     b2Body_SetTargetTransform(unpack(body), {b2ToPos(v2(position)), b2MakeRot(angle)}, seconds, true);
@@ -383,8 +376,6 @@ void World2D::halt(BodyId body) {
     b2Body_SetLinearVelocity(unpack(body), {0.0f, 0.0f});
     b2Body_SetAngularVelocity(unpack(body), 0.0f);
 }
-
-float World2D::stepFraction() const { return std::clamp(m->accumulator / kFixedStep, 0.0f, 1.0f); }
 
 math::vec2 World2D::position(BodyId body) const { return v2(b2Body_GetPosition(unpack(body))); }
 float World2D::angle(BodyId body) const { return b2Rot_GetAngle(b2Body_GetRotation(unpack(body))); }

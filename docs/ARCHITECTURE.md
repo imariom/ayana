@@ -95,6 +95,13 @@ scripts:
 Nothing in the UI writes what the user set: value displays, hidden checkmarks and clamped scrolling are worked out
 at layout and draw time, and only transient fields (marked `Transient`) change.
 
+### The simulation step (D-240)
+
+`ScriptSystem::runFrame` steps a `scene::SimulationSystem`: in the player and the editor a `scene::Simulation`, a list that
+holds `PhysicsSystem2D`. A frame runs the fixed steps that are due; before each, scripts' `on_fixed_update` runs once. Then
+every system draws its objects between their last two poses, and its events go to the scripts. Another kind of physics
+implements `SimulationSystem` and is added to the list.
+
 ### Drawing a view (D-235)
 
 `Renderer::render` (3D) and `render2D` each put together a `PassList` and run it. A `Pass` declares the textures it

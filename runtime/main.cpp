@@ -230,6 +230,8 @@ int main(int argc, char** argv) {
     const scene::Scene initialScene = scene; // game.restart() goes back to this
     releaseFreedMemory();                    // what reading the scene file used
     scene::PhysicsSystem2D physics;
+    scene::Simulation simulation; // every kind of physics the game runs (D-240)
+    simulation.add(physics);
     physics.start(scene, physicsSettings);
     render::Camera2D camera2D;
     camera2D.position = {0.0f, 1.5f};
@@ -272,7 +274,7 @@ int main(int argc, char** argv) {
         return d;
     };
     auto startGame = [&] {
-        scripts.init(scene, &physics, &input, loader, sound.initialized() ? &sound : nullptr);
+        scripts.init(scene, &simulation, &input, loader, sound.initialized() ? &sound : nullptr);
         csharp.attach(scripts);
         cpp.attach(scripts);
         scripts.setRestartHandler([&restart] { restart = true; });
@@ -359,7 +361,7 @@ int main(int argc, char** argv) {
             scripts.queueUiEvents(frame.events);
             scripts.playUiSounds(frame.sounds);
         }
-        const f32 gameDt = scripts.runFrame(dt, physics); // game time: scaled, 0 while paused (D-175)
+        const f32 gameDt = scripts.runFrame(dt, simulation); // game time: scaled, 0 while paused (D-175)
         if (scripts.displayVersion() != displayApplied) { // display.set_* (D-191)
             const scripting::api::DisplaySettings want = scripts.display();
             if (want.fullscreen != window->fullscreen()) window->setFullscreen(want.fullscreen);
@@ -385,7 +387,7 @@ int main(int argc, char** argv) {
             cpp.detach();
             scripts.shutdown();
             sound.stopAll();
-            physics.stop(scene);
+            simulation.stop(scene);
             scene = initialScene;
             physics.start(scene, physicsSettings);
             startGame();
@@ -475,7 +477,7 @@ int main(int argc, char** argv) {
     cpp.detach();
     scripts.shutdown();
     sound.shutdown();
-    physics.stop(scene);
+    simulation.stop(scene);
     models.shutdown();
     materials.shutdown();
     fonts.shutdown();
