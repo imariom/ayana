@@ -4,7 +4,7 @@
 #include "ayana/assets/Project.h"
 #include "ayana/core/Types.h"
 #include "ayana/scene/DebugDraw.h"
-#include "ayana/scene/PhysicsSystem2D.h"
+#include "ayana/scene/Simulation.h"
 #include "ayana/scene/AssetPreloader.h"
 #include "ayana/scene/Scene.h"
 #include "ayana/scene/Ui.h"
@@ -103,9 +103,10 @@ public:
     ScriptSystem(const ScriptSystem&) = delete;
     ScriptSystem& operator=(const ScriptSystem&) = delete;
 
-    // Creates the VM bound to `scene`. `physics`, `input` and `audio` are optional
+    // Creates the VM bound to `scene`. `simulation` is a scene::Simulation, or a single system such as
+    // scene::PhysicsSystem2D (D-240). It, `input` and `audio` are optional
     // (the editor's Console VM runs on the edit scene without physics or input).
-    void init(scene::Scene& scene, scene::PhysicsSystem2D* physics, const platform::InputState* input,
+    void init(scene::Scene& scene, scene::SimulationSystem* simulation, const platform::InputState* input,
               SourceLoader loader, audio::AudioEngine* audio = nullptr);
     void shutdown();
     bool initialized() const;
@@ -117,7 +118,7 @@ public:
     // it, trigger / collision callbacks, on_late_update, and the game.restart() / game.quit() request. `dt` is real
     // seconds; the frame runs on game time (dt times the time scale, 0 while paused, D-175), which it returns: pass
     // that to Scene::update.
-    float runFrame(float dt, scene::PhysicsSystem2D& physics);
+    float runFrame(float dt, scene::SimulationSystem& simulation);
     // The time scale the current frame runs at: 0 while paused, 1 when there are no scripts.
     float gameTimeScale() const;
     // The parts of a frame (runFrame calls them; tests may call them alone).

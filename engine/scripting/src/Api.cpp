@@ -55,14 +55,14 @@ const physics::BodyId* bodyOf(Context& ctx, EntityId e) {
 }
 
 void syncBody(Context& ctx, EntityId e) {
-    if (ctx.physics) ctx.physics->syncTransform(*ctx.scene, e);
+    if (ctx.simulation) ctx.simulation->syncTransform(*ctx.scene, e);
 }
 
 // After adding or removing a component during Play: rebuild the entity's physics bodies.
 void refreshPhysics(Context& ctx, EntityId e) {
-    if (!ctx.physics || !ctx.physics->running()) return;
-    ctx.physics->removeEntity(*ctx.scene, e);
-    ctx.physics->addEntity(*ctx.scene, e);
+    if (!ctx.simulation || !ctx.simulation->running()) return;
+    ctx.simulation->removeEntity(*ctx.scene, e);
+    ctx.simulation->addEntity(*ctx.scene, e);
 }
 
 std::optional<EntityId> some(EntityId e) { return e == kNoEntity ? std::nullopt : std::optional<EntityId>(e); }

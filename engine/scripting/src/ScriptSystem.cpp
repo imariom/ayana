@@ -1,5 +1,7 @@
 #include "ayana/scripting/ScriptSystem.h"
 
+#include "ayana/scene/PhysicsSystem2D.h"
+
 #include "ayana/scripting/Api.h"
 #include "ayana/scripting/SaveData.h"
 #include "LuaGlue.h"
@@ -139,7 +141,8 @@ struct ScriptSystem::Impl final : api::Host {
     std::vector<Diagnostic>* collect = nullptr;
     std::string collectPath;
     scene::Scene* scene = nullptr;
-    scene::PhysicsSystem2D* physics = nullptr;
+    scene::SimulationSystem* simulation = nullptr; // every physics there is
+    scene::PhysicsSystem2D* physics = nullptr;     // the 2D one: velocities, for walking objects
     const platform::InputState* input = nullptr;
     SourceLoader loader;
     audio::AudioEngine* audio = nullptr;
@@ -293,8 +296,8 @@ struct ScriptSystem::Impl final : api::Host {
                 const std::vector<EntityId> ids = subtreeIds(root);
                 created.insert(created.end(), ids.begin(), ids.end());
             }
-            if (physics)
-                for (const EntityId id : created) physics->addEntity(*scene, id);
+            if (simulation)
+                for (const EntityId id : created) simulation->addEntity(*scene, id);
             startSources(created);
             syncScripts(); // the new scene's scripts: made, enabled, then started, in Hierarchy order
             flushDestroyed();
@@ -1457,8 +1460,8 @@ struct ScriptSystem::Impl final : api::Host {
     // A new copy's bodies, sounds and scripts: made, enabled, then started, right away.
     void startCopy(EntityId root) {
         std::vector<EntityId> created = subtreeIds(root);
-        if (physics)
-            for (EntityId id : created) physics->addEntity(*scene, id);
+        if (simulation)
+            for (EntityId id : created) simulation->addEntity(*scene, id);
         startSources(created);
         // Scripts on the copy start right away: all made, all enabled, then all started.
         std::vector<std::pair<EntityId, Guid>> wanted;
@@ -1562,7 +1565,7 @@ struct ScriptSystem::Impl final : api::Host {
                 if (!scene->exists(id)) continue;
                 for (EntityId d : subtreeIds(id)) {
                     for (Instance* inst : scriptsOn(d)) retire(*inst);
-                    if (physics) physics->removeEntity(*scene, d);
+                    if (simulation) simulation->removeEntity(*scene, d);
                     stopSource(d);
                 }
                 scene->destroy(id);
@@ -2344,17 +2347,19 @@ ScriptSystem::~ScriptSystem() { shutdown(); }
 
 bool ScriptSystem::initialized() const { return m && m->L; }
 
-void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, const platform::InputState* input,
+void ScriptSystem::init(scene::Scene& scene, scene::SimulationSystem* simulation, const platform::InputState* input,
                         SourceLoader loader, audio::AudioEngine* audio) {
     shutdown();
     m = std::make_unique<Impl>();
     m->scene = &scene;
-    m->physics = physics;
+    m->simulation = simulation;
+    m->physics = scene::systemOf<scene::PhysicsSystem2D>(simulation);
     m->input = input;
     m->loader = std::move(loader);
     m->audio = audio;
     m->ctx.scene = &scene;
-    m->ctx.physics = physics;
+    m->ctx.simulation = simulation;
+    m->ctx.physics = m->physics;
     m->ctx.input = input;
     m->ctx.audio = audio;
     m->ctx.host = m.get();
@@ -2507,7 +2512,7 @@ void ScriptSystem::startScripts() {
     m->flushDestroyed();
 }
 
-float ScriptSystem::runFrame(float dt, scene::PhysicsSystem2D& physics) {
+float ScriptSystem::runFrame(float dt, scene::SimulationSystem& simulation) {
     if (!initialized()) return dt;
     // Game time (D-175): the scale and pause asked for last frame apply to all of this one.
     api::Context& ctx = m->ctx;
@@ -2528,9 +2533,9 @@ float ScriptSystem::runFrame(float dt, scene::PhysicsSystem2D& physics) {
     }
     update(dt);
     // Tilemaps whose tiles scripts changed: their colliders follow before the step (M3-G step 16, D-188).
-    for (const EntityId id : std::exchange(m->ctx.changedTilemaps, {})) physics.rebuild(*m->scene, id);
-    physics.syncActive(*m->scene); // what this frame's scripts switched on or off
-    physics.step(*m->scene, dt, [this](float step) { fixedUpdate(step); });
+    for (const EntityId id : std::exchange(m->ctx.changedTilemaps, {})) simulation.rebuild(*m->scene, id);
+    simulation.syncActive(*m->scene); // what this frame's scripts switched on or off
+    simulation.step(*m->scene, dt, [this](float step) { fixedUpdate(step); });
     dispatchPhysicsEvents();
     lateUpdate(dt);
     m->actions.endFrame(m->ctx.inputEnabled ? m->ctx.input : nullptr); // for the next frame's action_pressed / released
@@ -2608,30 +2613,23 @@ void ScriptSystem::lateUpdate(float dt) {
 }
 
 void ScriptSystem::dispatchPhysicsEvents() {
-    if (!initialized() || !m->physics || !m->physics->world()) return;
+    if (!initialized() || !m->simulation) return;
     AYANA_PROFILE_SCOPE_IN(Game, "Physics events");
-    const physics::World2D& world = *m->physics->world();
-    // Copy first: callbacks may spawn or destroy bodies.
-    const std::vector<physics::SensorEvent> sensors = world.sensorEvents();
-    const std::vector<physics::ContactEvent> contacts = world.contactEvents();
     using Ev = Backend::PhysicsEvent;
-    const auto deliver = [this](EntityId self, EntityId other, const char* fn, Ev kind) {
-        if (self != kNoEntity) m->notify(self, fn, other, kind);
-    };
-    for (const physics::SensorEvent& ev : sensors) {
-        const EntityId a = m->physics->entityOf(ev.sensor), b = m->physics->entityOf(ev.visitor);
-        const char* fn = ev.begin ? "on_trigger_enter" : "on_trigger_exit";
-        const Ev kind = ev.begin ? Ev::TriggerEnter : Ev::TriggerExit;
-        deliver(a, b, fn, kind);
-        deliver(b, a, fn, kind);
-    }
-    for (const physics::ContactEvent& ev : contacts) {
-        const EntityId a = m->physics->entityOf(ev.a), b = m->physics->entityOf(ev.b);
-        const char* fn = ev.begin ? "on_collision_enter" : "on_collision_exit";
-        const Ev kind = ev.begin ? Ev::CollisionEnter : Ev::CollisionExit;
-        deliver(a, b, fn, kind);
-        deliver(b, a, fn, kind);
-    }
+    using Kind = scene::PhysicsEvent::Kind;
+    m->simulation->eachEvent([this](const scene::PhysicsEvent& e) {
+        const auto [fn, kind] = [&]() -> std::pair<const char*, Ev> {
+            switch (e.kind) {
+            case Kind::TriggerEnter: return {"on_trigger_enter", Ev::TriggerEnter};
+            case Kind::TriggerExit: return {"on_trigger_exit", Ev::TriggerExit};
+            case Kind::CollisionEnter: return {"on_collision_enter", Ev::CollisionEnter};
+            case Kind::CollisionExit: break;
+            }
+            return {"on_collision_exit", Ev::CollisionExit};
+        }();
+        if (e.a != kNoEntity) m->notify(e.a, fn, e.b, kind);
+        if (e.b != kNoEntity) m->notify(e.b, fn, e.a, kind);
+    });
     m->flushDestroyed();
 }
 

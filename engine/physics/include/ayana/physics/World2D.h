@@ -185,16 +185,14 @@ public:
     // Events from all steps are collected. Returns the number of steps taken.
     // `before` and `after` run around each step (never inside Box2D's own step).
     int step(float dt, const std::function<void()>& before = {}, const std::function<void()>& after = {});
-    // How far time is into the next step, 0 .. 1 (the remainder step() carries over), for interpolation.
-    float stepFraction() const;
-    // How many steps step(dt) will take.
-    int stepsDue(float dt) const;
     // Moves a kinematic body to a pose over `seconds` by velocity, so what stands on it rides along (D-134).
     void moveTo(BodyId body, math::vec2 position, float angle, float seconds);
     // Zero linear and angular velocity.
     void halt(BodyId body);
-    // Steps exactly once (tests, deterministic replays).
+    // Steps exactly once, for a caller with a clock of its own (scene::SimulationSystem). Events add up until
+    // clearEvents(); step() calls it.
     void stepOnce();
+    void clearEvents();
 
     math::vec2 position(BodyId body) const;
     float angle(BodyId body) const;

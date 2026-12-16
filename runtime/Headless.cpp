@@ -313,6 +313,8 @@ int runHeadless(const HeadlessOptions& options) {
     scene::AssetPreloader preloader; // nothing is drawn, so nothing needs loading: assets.progress is 1 at once
     preloader.init(assetDb, jobs, nullptr, nullptr);
     scene::PhysicsSystem2D physics;
+    scene::Simulation simulation; // every kind of physics the game runs (D-240)
+    simulation.add(physics);
     platform::InputState input;
     scripting::ScriptSystem scripts;
     CSharpGame csharp;
@@ -335,7 +337,7 @@ int runHeadless(const HeadlessOptions& options) {
         settings.interpolate = false; // reports read where the bodies are (D-133)
         physics.start(scene, settings);
         scripts.setDebugDrawing(true); // a playtest is development: draw.* counts its shapes
-        scripts.init(scene, &physics, &input, loader, nullptr); // no audio
+        scripts.init(scene, &simulation, &input, loader, nullptr); // no audio
         csharp.attach(scripts);
         cpp.attach(scripts);
         scripts.setRestartHandler([&restart] { restart = true; });
@@ -473,7 +475,7 @@ int runHeadless(const HeadlessOptions& options) {
             if (uiFrame.usedKeys) scene::consumeUiKeys(input, uiFrame.typing);
             scripts.queueUiEvents(uiFrame.events);
         }
-        const float gameDt = scripts.runFrame(dt, physics); // game time: scaled, 0 while paused (D-175)
+        const float gameDt = scripts.runFrame(dt, simulation); // game time: scaled, 0 while paused (D-175)
         scene.update(gameDt, true);                          // sprite clocks, rotators and particles
         if (quit) {
             ++frame;
@@ -486,7 +488,7 @@ int runHeadless(const HeadlessOptions& options) {
             csharp.detach();
             cpp.detach();
             scripts.shutdown();
-            physics.stop(scene);
+            simulation.stop(scene);
             scene = initialScene;
             start();
         }
@@ -502,7 +504,7 @@ int runHeadless(const HeadlessOptions& options) {
     csharp.detach();
     cpp.detach();
     scripts.shutdown();
-    physics.stop(scene);
+    simulation.stop(scene);
     Logger::get().removeSink(capture.get());
 
     usize errors = 0, warnings = 0;

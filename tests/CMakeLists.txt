@@ -40,12 +40,13 @@ add_test(NAME manifest
 
 # Renderer CPU-side tests (only where the renderer is built).
 if(TARGET ayana_render)
-    target_sources(ayana_tests PRIVATE test_render2d.cpp test_pass_list.cpp test_materials.cpp test_tilemap.cpp test_scene.cpp test_scripting.cpp test_capi.cpp test_particles.cpp test_script_safety.cpp test_lifecycle.cpp test_script_list.cpp test_script_finding.cpp test_text.cpp test_ui.cpp test_physics_scene.cpp test_shadows2d.cpp test_sprites.cpp test_camera_follow.cpp test_parallax.cpp test_terrain.cpp test_damaged_files.cpp)
+    target_sources(ayana_tests PRIVATE test_render2d.cpp test_pass_list.cpp test_materials.cpp test_simulation.cpp test_tilemap.cpp test_scene.cpp test_scripting.cpp test_capi.cpp test_particles.cpp test_script_safety.cpp test_lifecycle.cpp test_script_list.cpp test_script_finding.cpp test_text.cpp test_ui.cpp test_physics_scene.cpp test_shadows2d.cpp test_sprites.cpp test_camera_follow.cpp test_parallax.cpp test_terrain.cpp test_damaged_files.cpp)
     target_include_directories(ayana_tests PRIVATE ${AYANA_BINDINGS_DIR}/cpp/include)
     target_link_libraries(ayana_tests PRIVATE ayana::render ayana::scene ayana::scripting)
     add_test(NAME render2d COMMAND ayana_tests --source-file=*test_render2d.cpp)
     add_test(NAME pass_list COMMAND ayana_tests --source-file=*test_pass_list.cpp)
     add_test(NAME materials COMMAND ayana_tests --source-file=*test_materials.cpp)
+    add_test(NAME simulation COMMAND ayana_tests --source-file=*test_simulation.cpp)
     add_test(NAME tilemap COMMAND ayana_tests --source-file=*test_tilemap.cpp)
     add_test(NAME scene COMMAND ayana_tests --source-file=*test_scene.cpp)
     add_test(NAME scripting COMMAND ayana_tests --source-file=*test_scripting.cpp)

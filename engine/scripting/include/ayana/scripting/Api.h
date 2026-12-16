@@ -44,6 +44,7 @@ class AudioEngine;
 }
 namespace ayana::scene {
 class PhysicsSystem2D;
+class SimulationSystem;
 }
 namespace ayana::reflect {
 struct TypeInfo;
@@ -144,7 +145,8 @@ public:
 // What the API functions act on. ScriptSystem owns one per VM.
 struct Context {
     scene::Scene* scene = nullptr;
-    scene::PhysicsSystem2D* physics = nullptr;   // null outside Play mode
+    scene::SimulationSystem* simulation = nullptr; // every physics there is; null outside Play mode
+    scene::PhysicsSystem2D* physics = nullptr;     // the 2D one, for the 2D functions; null when there is none
     const platform::InputState* input = nullptr; // null: no input (the Console VM)
     bool inputEnabled = true;                    // false while the editor has keyboard focus
     audio::AudioEngine* audio = nullptr;
