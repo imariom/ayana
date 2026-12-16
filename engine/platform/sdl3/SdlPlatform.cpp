@@ -118,6 +118,14 @@ public:
     f32 pixelDensity() const override { return SDL_GetWindowPixelDensity(m_window); }
     f32 displayScale() const override { return SDL_GetWindowDisplayScale(m_window); }
     void setTitle(std::string_view title) override { SDL_SetWindowTitle(m_window, std::string(title).c_str()); }
+    void setIcon(u32 width, u32 height, std::span<const u8> rgba) override {
+        if (rgba.size() != static_cast<usize>(width) * height * 4) return;
+        std::vector<u8> pixels(rgba.begin(), rgba.end()); // SDL wants them writable, and copies them
+        SDL_Surface* icon = SDL_CreateSurfaceFrom(static_cast<int>(width), static_cast<int>(height), SDL_PIXELFORMAT_RGBA32,
+                                                  pixels.data(), static_cast<int>(width) * 4);
+        if (!icon || !SDL_SetWindowIcon(m_window, icon)) log::debug("No window icon: {}", SDL_GetError());
+        SDL_DestroySurface(icon);
+    }
     void setTextInput(bool on) override {
         if (on == SDL_TextInputActive(m_window)) return;
         if (on) SDL_StartTextInput(m_window);
