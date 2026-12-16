@@ -650,8 +650,12 @@ EntityId mainCameraOf(const Scene& scene, CameraComponent::Mode mode) {
 
 bool Scene::mainCamera2D(render::Camera2D& out, float viewportHeightPoints) const {
     const EntityId id = mainCameraOf(*this, CameraComponent::Mode::Orthographic2D);
-    if (id == kNoEntity) return false;
+    return id != kNoEntity && camera2D(id, out, viewportHeightPoints);
+}
+
+bool Scene::camera2D(EntityId id, render::Camera2D& out, float viewportHeightPoints) const {
     const CameraComponent* cam = get<CameraComponent>(id);
+    if (!cam || cam->mode != CameraComponent::Mode::Orthographic2D) return false;
     const mat4 w = worldMatrix(id);
     out.position = {w.cols[3].x + m_cameraEffects.offset.x, w.cols[3].y + m_cameraEffects.offset.y};
     out.pixelsPerUnit = cam->pixelsPerUnit;

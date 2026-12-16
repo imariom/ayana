@@ -522,13 +522,11 @@ void EditorApp::debugInspector(u64 frame) {
     };
     clickOn("add", 80);
     clickOn("add.Character Controller 2D", 92);
-    buttons.clear(); // only this frame's
-    if (frame >= 74) ui::collectDebugRects(&buttons);
     if (frame == 74) {
         walker = m_commands.createSprite("Textures/tileset.png", scene::kNoEntity, math::vec3{});
         m_ctx.selectOnly(walker);
     }
-    if (frame == 79) before = m_commands.undoCount();
+    if (frame == 79 || frame == 118) before = m_commands.undoCount();
     if (frame == 102) {
         const auto* body = m_scene.get<scene::RigidBody2D>(walker);
         const auto* collider = m_scene.get<scene::Collider2D>(walker);
@@ -544,7 +542,22 @@ void EditorApp::debugInspector(u64 frame) {
             io.AddMousePosEvent((add->min.x + add->max.x) * 0.5f, io.DisplaySize.y * 0.5f);
     }
     if (frame == 104) io.AddMouseWheelEvent(0.0f, -50.0f); // the new card, for the screenshot
+    // A camera follow brings a 2D camera and picks the player (D-218).
     if (frame == 112) {
+        walker = m_commands.createSprite("Textures/coin.png", scene::kNoEntity, math::vec3{});
+        m_ctx.selectOnly(walker);
+    }
+    clickOn("add", 120);
+    clickOn("add.Camera Follow 2D", 132);
+    buttons.clear(); // only this frame's
+    if (frame >= 74) ui::collectDebugRects(&buttons);
+    if (frame == 142) {
+        const auto* follow = m_scene.get<scene::CameraFollow2D>(walker);
+        const auto* camera = m_scene.get<scene::CameraComponent>(walker);
+        check(follow && camera && camera->mode == scene::CameraComponent::Mode::Orthographic2D &&
+                  m_scene.exists(follow->target) && m_scene.name(follow->target) == "Player",
+              "inspector: adding a Camera Follow 2D adds a 2D camera and follows the Player");
+        check(m_commands.undoCount() == before + 1, std::format("inspector: as one undo step too ({})", m_commands.undoCount() - before));
         ui::collectDebugRects(nullptr);
         endCheck();
     }

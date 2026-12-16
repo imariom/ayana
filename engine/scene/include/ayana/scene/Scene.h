@@ -172,6 +172,8 @@ public:
     // The main 2D camera as a render camera for a viewport of `viewportHeightPoints` (zoom = height / viewHeight),
     // with the camera effects. False if there is none.
     bool mainCamera2D(render::Camera2D& out, float viewportHeightPoints) const;
+    // The same for one object's camera; false when it has none in 2D mode.
+    bool camera2D(EntityId id, render::Camera2D& out, float viewportHeightPoints) const;
     // True when the scene's game camera is 2D (the player and Game view render in 2D).
     bool hasCamera2D() const;
 

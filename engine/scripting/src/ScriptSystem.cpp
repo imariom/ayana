@@ -1,4 +1,5 @@
 #include "ayana/scripting/ScriptSystem.h"
+
 #include "ayana/scripting/Api.h"
 #include "ayana/scripting/SaveData.h"
 #include "LuaGlue.h"
@@ -8,6 +9,7 @@
 #include "ayana/audio/Placement.h"
 #include "ayana/core/Log.h"
 #include "ayana/core/Profile.h"
+#include "ayana/scene/CameraFollow.h"
 #include "ayana/platform/InputActions.h"
 #include "ayana/platform/InputState.h"
 #include "ayana/reflect/Registry.h"
@@ -2548,6 +2550,7 @@ float ScriptSystem::runFrame(float dt, scene::PhysicsSystem2D& physics) {
     // The camera as scripts left it this frame (D-183): the zoom and the shake's offset.
     m->scene->cameraEffects().zoom = m->ctx.cameraZoom;
     m->scene->cameraEffects().offset = api::cameraShakeOffset(m->ctx);
+    if (dt > 0.0f) scene::updateCameraFollow(*m->scene, dt, m->ctx.screenSize, m->ctx.screenDensity);
     processRequests(); // may shut this system down: nothing after it
     return dt;
 }

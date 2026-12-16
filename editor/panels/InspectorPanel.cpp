@@ -511,6 +511,15 @@ void InspectorPanel::addComponentMenu(EditorContext& ctx, scene::EntityId id) {
                 tm.layers.back().name = "Ground";
                 tm.layers.back().collision = true;
             }
+            if (added->id == reflect::typeId<scene::CameraFollow2D>()) { // D-218: a 2D camera, and the player if there's one
+                if (!ctx.scene->has<scene::CameraComponent>(o)) ctx.scene->set<scene::CameraComponent>(o);
+                ctx.scene->get<scene::CameraComponent>(o)->mode = scene::CameraComponent::Mode::Orthographic2D;
+                for (const scene::EntityId e : ctx.scene->all())
+                    if (e != o && ctx.scene->info(e).tag == "Player") {
+                        ctx.scene->get<scene::CameraFollow2D>(o)->target = e;
+                        break;
+                    }
+            }
             if (added->id == reflect::typeId<scene::CharacterController2D>()) { // D-215: what it can't move without
                 if (!ctx.scene->has<scene::RigidBody2D>(o)) ctx.scene->set<scene::RigidBody2D>(o);
                 ctx.scene->get<scene::RigidBody2D>(o)->type = physics::BodyType::Kinematic;

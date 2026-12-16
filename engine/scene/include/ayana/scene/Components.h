@@ -112,6 +112,32 @@ struct CameraComponent {
     float bloomSpread = 0.7f;
 };
 
+// Moves a 2D camera after an object (TODO 1.8, D-218), once scripts and physics have moved it.
+AYANA_COMPONENT(DisplayName = "Camera Follow 2D", Category = "Rendering", Icon = "camera")
+struct CameraFollow2D {
+    bool enabled = true;
+    AYANA_FIELD(Tooltip = "The object to follow")
+    ecs::Entity target{};
+    AYANA_FIELD(Step = 0.1, Tooltip = "World units from the target to the middle of the view")
+    math::vec2 offset{};
+    AYANA_FIELD(Min = 0, Step = 0.01, Tooltip = "Seconds to come about two thirds closer; 0 follows at once")
+    math::vec2 smoothing{0.15f, 0.15f};
+    AYANA_FIELD(DisplayName = "Dead Zone", Min = 0, Step = 0.1, Tooltip = "World units, width and height: the target moves this much around the middle before the camera follows")
+    math::vec2 deadZone{};
+    AYANA_FIELD(DisplayName = "Use Bounds", Tooltip = "Never show anything outside the bounds")
+    bool useBounds = false;
+    AYANA_FIELD(DisplayName = "Bounds Min", Step = 0.5, Tooltip = "The level's bottom left corner, in the world")
+    math::vec2 boundsMin{-20.0f, -10.0f};
+    AYANA_FIELD(DisplayName = "Bounds Max", Step = 0.5, Tooltip = "The level's top right corner, in the world")
+    math::vec2 boundsMax{20.0f, 10.0f};
+    AYANA_FIELD(Hidden, Transient)
+    bool started = false; // runtime: it goes straight to its target the first time
+    AYANA_FIELD(Hidden, Transient)
+    math::vec2 exact{}; // runtime: where it is before rounding to pixels
+    AYANA_FIELD(Hidden, Transient)
+    math::vec2 placed{}; // runtime: where it was put last
+};
+
 // A 2D point light (D-088). It lights sprites and tiles in the 2D view; emissive sprites ignore it.
 AYANA_COMPONENT(DisplayName = "Light 2D", Category = "Rendering", Icon = "lightbulb")
 struct Light2D {
