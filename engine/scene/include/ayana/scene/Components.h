@@ -433,6 +433,36 @@ struct Joint2D {
     physics::JointId joint; // runtime handle while physics runs
 };
 
+// A character moved by the game instead of by forces (TODO 1.5, D-215): set its velocity and it slides along walls,
+// climbs slopes and steps, stays on the ground and rides platforms. Needs a Collider 2D and a Rigidbody 2D, whose
+// Body Type counts as Kinematic. A box gets slightly rounded corners, and a polygon moves as the box around it.
+AYANA_COMPONENT(DisplayName = "Character Controller 2D", Category = "Physics 2D", Icon = "user")
+struct CharacterController2D {
+    bool enabled = true;
+    AYANA_FIELD(Step = 0.1, Tooltip = "World units a second, relative to what it stands on. Scripts set it; walls and the ground take away what they stop")
+    math::vec2 velocity{};
+    AYANA_FIELD(DisplayName = "Gravity Scale", Step = 0.05, Tooltip = "Times the project's gravity. 0: no ground or falling, for top-down games")
+    float gravityScale = 1.0f;
+    AYANA_FIELD(DisplayName = "Max Slope", Min = 0, Max = 89, Step = 1, Tooltip = "Degrees: steeper ground is a wall")
+    float maxSlope = 50.0f;
+    AYANA_FIELD(DisplayName = "Step Height", Min = 0, Step = 0.01, Tooltip = "World units: climbs ledges up to this, and stays on the ground going down them")
+    float stepHeight = 0.25f;
+    AYANA_FIELD(DisplayName = "Push Force", Min = 0, Step = 1, Tooltip = "How hard it can push Dynamic bodies it walks into; 0: not at all")
+    float pushForce = 20.0f;
+    AYANA_FIELD(DisplayName = "Fall Through", Tooltip = "While on, One Way platforms don't hold it")
+    bool fallThrough = false;
+    AYANA_FIELD(DisplayName = "On Ground", ReadOnly)
+    bool onGround = false; // as of the last physics step, like the rest
+    AYANA_FIELD(DisplayName = "On Ceiling", ReadOnly)
+    bool onCeiling = false; // it hit its head
+    AYANA_FIELD(DisplayName = "On Wall", ReadOnly, Tooltip = "The side of a wall it moved into: -1 left, 1 right, 0 none")
+    i32 onWall = 0; // the side of the wall it moved into: -1 left, 1 right, 0 none
+    AYANA_FIELD(DisplayName = "Ground Normal", ReadOnly)
+    math::vec2 groundNormal{0.0f, 1.0f}; // away from the ground: (0, 1) when it's level
+    AYANA_FIELD(ReadOnly)
+    ecs::Entity ground{}; // what it stands on
+};
+
 // Plays an animator (an .animator asset: a state machine of clips, M3-G step 18, D-190) on the object's Sprite
 // Renderer during Play. Scripts set its parameters (set_anim_float, trigger_anim, ...) and hear its clips' events
 // (on_animation_event). Edit animators and clips in the Animator panel.

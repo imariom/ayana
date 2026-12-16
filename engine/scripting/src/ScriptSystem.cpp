@@ -1079,7 +1079,7 @@ struct ScriptSystem::Impl final : api::Host {
     void stopWalking(EntityId e) override {
         if (!walking(e)) return;
         std::erase_if(walkers, [e](const auto& w) { return w.first == e; });
-        if (const physics::BodyId* body = walkingBody(e)) physics->world()->setVelocity(*body, {0.0f, 0.0f});
+        if (walkingBody(e)) physics->setVelocity(*scene, e, {0.0f, 0.0f});
     }
 
     // A moving body walks by velocity (physics keeps it out of walls and other objects).
@@ -1107,13 +1107,13 @@ struct ScriptSystem::Impl final : api::Host {
             if (body) {
                 while (w.next < w.points.size() && distance(w.points[w.next]) <= std::max(step, 1e-3f)) ++w.next;
                 if (w.next >= w.points.size()) {
-                    physics->world()->setVelocity(*body, {0.0f, 0.0f});
+                    physics->setVelocity(*scene, e, {0.0f, 0.0f});
                     done.push_back(e);
                     continue;
                 }
                 const math::vec3 p = w.points[w.next];
                 const float d = distance(p);
-                physics->world()->setVelocity(*body, {(p.x - pos.x) / d * w.speed, (p.y - pos.y) / d * w.speed});
+                physics->setVelocity(*scene, e, {(p.x - pos.x) / d * w.speed, (p.y - pos.y) / d * w.speed});
                 continue;
             }
             while (step > 0.0f && w.next < w.points.size()) {

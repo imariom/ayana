@@ -426,7 +426,7 @@ void EditorApp::debugTabs(u64 frame) {
 
 // --debug-inspector (D-084): the Player's Position fields behave like an editor's. A click types into X (digits
 // don't trigger shortcuts), Tab moves to the next field, Enter commits, each edit is one undo step, and dragging Y
-// scrubs it.
+// scrubs it. Then Add Component gives a sprite a Character Controller 2D and what it needs.
 void EditorApp::debugInspector(u64 frame) {
     static std::vector<std::pair<ImVec2, ImVec2>> rects;
     static std::vector<std::pair<ImVec2, ImVec2>> fields;
@@ -507,7 +507,47 @@ void EditorApp::debugInspector(u64 frame) {
     if (frame == 72)
         check(position().y > startY + 1.0f && !io.WantTextInput,
               std::format("inspector: dragging Y scrubs it without typing ({:.2f}, was {:.2f})", position().y, startY));
-    if (frame == 73) endCheck();
+    // A character controller brings the body and collider it needs (D-215), as one step.
+    static std::vector<ui::DebugRect> buttons;
+    static scene::EntityId walker = scene::kNoEntity;
+    static usize before = 0;
+    const auto clickOn = [&](const char* name, u64 at) {
+        if (frame == at || frame == at + 2) {
+            const auto r = std::ranges::find(buttons, name, &ui::DebugRect::name);
+            check(r != buttons.end(), std::format("inspector: {} is there to click", name));
+            if (r != buttons.end()) io.AddMousePosEvent((r->min.x + r->max.x) * 0.5f, (r->min.y + r->max.y) * 0.5f);
+            if (frame == at + 2) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        }
+        if (frame == at + 4) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    };
+    clickOn("add", 80);
+    clickOn("add.Character Controller 2D", 92);
+    buttons.clear(); // only this frame's
+    if (frame >= 74) ui::collectDebugRects(&buttons);
+    if (frame == 74) {
+        walker = m_commands.createSprite("Textures/tileset.png", scene::kNoEntity, math::vec3{});
+        m_ctx.selectOnly(walker);
+    }
+    if (frame == 79) before = m_commands.undoCount();
+    if (frame == 102) {
+        const auto* body = m_scene.get<scene::RigidBody2D>(walker);
+        const auto* collider = m_scene.get<scene::Collider2D>(walker);
+        const auto* sprite = m_scene.get<scene::SpriteRenderer>(walker);
+        const render::CachedTexture* texture = sprite && m_ctx.textures ? m_ctx.textures->get(sprite->texture) : nullptr;
+        check(m_scene.has<scene::CharacterController2D>(walker) && body && body->type == physics::BodyType::Kinematic,
+              "inspector: adding a Character Controller 2D adds a Kinematic Rigidbody 2D");
+        check(collider && texture && collider->shape == scene::ColliderShape2D::Capsule &&
+                  collider->size == scene::spriteRect(*sprite, *texture).size,
+              "inspector: and a capsule the size of the sprite");
+        check(m_commands.undoCount() == before + 1, std::format("inspector: as one undo step ({})", m_commands.undoCount() - before));
+        if (const auto add = std::ranges::find(buttons, "add", &ui::DebugRect::name); add != buttons.end())
+            io.AddMousePosEvent((add->min.x + add->max.x) * 0.5f, io.DisplaySize.y * 0.5f);
+    }
+    if (frame == 104) io.AddMouseWheelEvent(0.0f, -50.0f); // the new card, for the screenshot
+    if (frame == 112) {
+        ui::collectDebugRects(nullptr);
+        endCheck();
+    }
 }
 
 // --debug-menus (STYLE.md 7; with --screenshot, --frames 60): right-clicks the Hierarchy's first object and hovers

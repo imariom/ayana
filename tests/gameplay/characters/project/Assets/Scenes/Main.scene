@@ -1,0 +1,221 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# A parity template (tests/gameplay/run_parity.py): {{script Name}} becomes the language's script entry.
+ayana-scene 2
+name "Main"
+
+entity 00000000000000000000000000000001 {
+  EntityInfo {
+    name "Driver"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 20 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Scripts {
+    entries [
+{{script Driver}}
+    ]
+  }
+}
+
+entity 00000000000000000000000000000002 {
+  EntityInfo {
+    name "Ground"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 -0.5 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Collider2D {
+    enabled true
+    shape Box
+    size (60 1)
+  }
+}
+
+entity 00000000000000000000000000000003 {
+  EntityInfo {
+    name "Step"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (-2 0.1 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Collider2D {
+    enabled true
+    shape Box
+    size (2 0.2)
+  }
+}
+
+entity 00000000000000000000000000000004 {
+  EntityInfo {
+    name "Slope"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (2 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Collider2D {
+    enabled true
+    shape Polygon
+    points [(0 0) (4 0) (4 1) (2 1)]
+  }
+}
+
+entity 00000000000000000000000000000005 {
+  EntityInfo {
+    name "Wall"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (8.5 2 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Collider2D {
+    enabled true
+    shape Box
+    size (1 4)
+  }
+}
+
+entity 00000000000000000000000000000006 {
+  EntityInfo {
+    name "Hero"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (-6 1 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  RigidBody2D {
+    enabled true
+    type Kinematic
+  }
+  Collider2D {
+    enabled true
+    shape Capsule
+    size (0.6 1.2)
+  }
+  CharacterController2D {
+    enabled true
+  }
+}
+
+entity 00000000000000000000000000000007 {
+  EntityInfo {
+    name "Lift"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (-14 3 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  RigidBody2D {
+    enabled true
+    type Kinematic
+  }
+  Collider2D {
+    enabled true
+    shape Box
+    size (2 0.4)
+    oneWay true
+  }
+}
+
+entity 00000000000000000000000000000008 {
+  EntityInfo {
+    name "Rider"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (-14 4 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  RigidBody2D {
+    enabled true
+    type Kinematic
+  }
+  Collider2D {
+    enabled true
+    shape Capsule
+    size (0.6 1.2)
+  }
+  CharacterController2D {
+    enabled true
+  }
+}
+
+entity 00000000000000000000000000000009 {
+  EntityInfo {
+    name "Swimmer"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (6.5 8 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  RigidBody2D {
+    enabled true
+    type Kinematic
+  }
+  Collider2D {
+    enabled true
+    shape Capsule
+    size (0.6 1.2)
+  }
+  CharacterController2D {
+    enabled true
+    gravityScale 0
+  }
+}
+
+entity 0000000000000000000000000000000a {
+  EntityInfo {
+    name "Reef"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (8.5 10 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Collider2D {
+    enabled true
+    shape Box
+    size (1 10)
+  }
+}

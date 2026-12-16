@@ -174,7 +174,7 @@ the most games.
   - Depends on: none
   - Approach: extend the sort key in `engine/render/src/Sprite.cpp:8`; store layers in project settings
 
-- [ ] **1.5 Add a 2D character controller** `[MUST]` `[L]`
+- [x] **1.5 Add a 2D character controller** `[MUST]` `[L]`
   - Why: this is the only 2D must-have with no implementation, and most 2D games need it
   - Current state: samples push dynamic bodies (`samples/Sandbox/Assets/Scripts/player.lua`)
   - Done when: tests cover slopes with a maximum angle, steps, one-way and moving platforms, and crossing tile seams at speed without catching; all three languages can use it

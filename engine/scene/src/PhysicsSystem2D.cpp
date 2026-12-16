@@ -3,6 +3,7 @@
 #include "ayana/core/Log.h"
 #include "ayana/core/Profile.h"
 
+#include <ayana/physics/Character.h>
 #include <ayana/physics/Polygon.h>
 
 #include <algorithm>
@@ -55,6 +56,50 @@ void addCollider(physics::World2D& world, physics::BodyId body, const Collider2D
 }
 
 bool finite(vec2 v) { return std::isfinite(v.x) && std::isfinite(v.y); }
+
+// The controller that moves the object (D-215), when it has everything that takes.
+const CharacterController2D* characterOf(const Scene& scene, EntityId id) {
+    const CharacterController2D* c = scene.get<CharacterController2D>(id);
+    const RigidBody2D* rb = scene.get<RigidBody2D>(id);
+    const Collider2D* collider = scene.get<Collider2D>(id);
+    const bool moves = c && c->enabled && rb && rb->enabled && rb->type != physics::BodyType::Static && collider && collider->enabled;
+    return moves ? c : nullptr;
+}
+
+// The body's settings as physics takes them: a character's is moved, not pushed.
+RigidBody2D effectiveBody(const Scene& scene, EntityId id, RigidBody2D rb) {
+    if (characterOf(scene, id)) rb.type = physics::BodyType::Kinematic;
+    return rb;
+}
+
+physics::RoundShape characterShape(const Collider2D& c, vec2 scale, float angle) {
+    const float cs = std::cos(angle), sn = std::sin(angle);
+    const auto turn = [&](vec2 p) { return vec2{p.x * cs - p.y * sn, p.x * sn + p.y * cs}; };
+    vec2 offset{c.offset.x * scale.x, c.offset.y * scale.y}, half{std::abs(c.size.x * scale.x) * 0.5f, std::abs(c.size.y * scale.y) * 0.5f};
+    physics::RoundShape shape;
+    switch (c.shape) {
+    case ColliderShape2D::Circle: shape = physics::roundCircle(c.radius * std::max(std::abs(scale.x), std::abs(scale.y)), offset); break;
+    case ColliderShape2D::Capsule: {
+        const float up = std::max(0.0f, half.y - half.x);
+        shape = physics::roundCapsule({offset.x, offset.y - up}, {offset.x, offset.y + up}, half.x);
+        break;
+    }
+    case ColliderShape2D::Polygon:
+        if (const std::vector<vec2> points = polygonOf(c, scale); !points.empty()) {
+            vec2 lo = points[0], hi = points[0];
+            for (const vec2 p : points) {
+                lo = {std::min(lo.x, p.x), std::min(lo.y, p.y)};
+                hi = {std::max(hi.x, p.x), std::max(hi.y, p.y)};
+            }
+            offset = (lo + hi) * 0.5f;
+            half = (hi - lo) * 0.5f;
+        }
+        [[fallthrough]];
+    case ColliderShape2D::Box: shape = physics::roundBox(half, offset); break;
+    }
+    for (vec2& p : shape.points) p = turn(p);
+    return shape;
+}
 
 physics::BodyDef bodyDef(const RigidBody2D& rb) {
     physics::BodyDef def;
@@ -174,7 +219,7 @@ void PhysicsSystem2D::addEntity(Scene& scene, EntityId id) {
         if (const char* problem = sizeProblem(*collider, scale))
             log::warn("Physics: '{}': {}", scene.name(id), problem);
     if (hasCollider || hasBody) {
-        physics::BodyDef def = hasBody ? bodyDef(*rb) : physics::BodyDef{.type = physics::BodyType::Static};
+        physics::BodyDef def = hasBody ? bodyDef(effectiveBody(scene, id, *rb)) : physics::BodyDef{.type = physics::BodyType::Static};
         def.position = pos;
         def.angle = angle;
         def.userData = user;
@@ -211,7 +256,7 @@ PhysicsSystem2D::Built PhysicsSystem2D::describe(const Scene& scene, EntityId id
     b.hasCollider = collider && collider->enabled;
     b.hasBody = rb && rb->enabled;
     if (b.hasCollider) b.collider = *collider;
-    if (b.hasBody) b.body = *rb;
+    if (b.hasBody) b.body = effectiveBody(scene, id, *rb);
     b.layer = scene.info(id).layer;
     const mat4 w = scene.worldMatrix(id);
     b.scale = {length(w.cols[0].xyz()), length(w.cols[1].xyz())};
@@ -316,7 +361,7 @@ void PhysicsSystem2D::syncTransform(const Scene& scene, EntityId id) {
     // A big jump is a teleport: at that speed it would fling everything it touches.
     constexpr float kMaxGlide = 5.0f; // world units in one frame
     const RigidBody2D* rb = scene.get<RigidBody2D>(id);
-    if (rb && rb->type == physics::BodyType::Kinematic && m_world->isValid(rb->body) && it->second.size() == 1) {
+    if (rb && rb->type == physics::BodyType::Kinematic && !characterOf(scene, id) && m_world->isValid(rb->body) && it->second.size() == 1) {
         const vec2 to{w.cols[3].x, w.cols[3].y};
         const vec2 d = to - m_world->position(rb->body);
         if (d.x * d.x + d.y * d.y <= kMaxGlide * kMaxGlide) {
@@ -475,6 +520,8 @@ void PhysicsSystem2D::stop(Scene& scene) {
     m_bodies.clear();
     m_joints.clear();
     m_warnedJoints.clear();
+    m_warnedCharacters.clear();
+    m_walking.clear();
     if (!m_world) return;
     scene.world().view<RigidBody2D>().each([](RigidBody2D& rb) { rb.body = {}; });
     scene.world().view<Joint2D>().each([](Joint2D& j) { j.joint = {}; });
@@ -500,6 +547,7 @@ void PhysicsSystem2D::step(Scene& scene, float dt, const std::function<void(floa
                 if (const RigidBody2D* rb = scene.get<RigidBody2D>(id); rb && m_world->isValid(rb->body)) m_world->halt(rb->body);
         gliding.clear();
         applyTargets();
+        moveCharacters(scene); // after the platforms know where they're going
         --m_stepsLeft;
     };
     m_world->step(dt, before, [this, &scene] {
@@ -522,6 +570,67 @@ void PhysicsSystem2D::applyTargets() {
         if (std::find(m_moving.begin(), m_moving.end(), id) == m_moving.end()) m_moving.push_back(id);
     }
     m_targets.clear();
+}
+
+void PhysicsSystem2D::moveCharacters(Scene& scene) {
+    std::vector<EntityId> ids;
+    scene.world().view<CharacterController2D>().each([&](EntityId id, CharacterController2D& c) {
+        if (c.enabled && scene.isActiveInHierarchy(id)) ids.push_back(id);
+    });
+    std::sort(ids.begin(), ids.end(), [](EntityId a, EntityId b) { return a.bits() < b.bits(); });
+    std::erase_if(m_walking, [&](EntityId id) { // its controller was switched off or taken away: it stops
+        if (scene.exists(id) && characterOf(scene, id)) return false;
+        const physics::BodyId body = bodyOf(id);
+        if (m_world->isValid(body) && m_world->type(body) == physics::BodyType::Kinematic) m_world->halt(body);
+        return true;
+    });
+    constexpr float dt = physics::World2D::kFixedStep;
+    for (const EntityId id : ids) {
+        const physics::BodyId body = bodyOf(id);
+        if (!characterOf(scene, id) || !m_world->isValid(body)) {
+            if (m_warnedCharacters.insert(id).second)
+                log::warn("Physics: '{}' has a Character Controller 2D, which needs a Collider 2D and a Rigidbody 2D that isn't Static",
+                          scene.name(id));
+            continue;
+        }
+        CharacterController2D& c = *scene.get<CharacterController2D>(id);
+        const vec2 from = m_world->position(body);
+        const mat4 w = scene.worldMatrix(id);
+        physics::CharacterDef def;
+        def.shape = characterShape(*scene.get<Collider2D>(id), {length(w.cols[0].xyz()), length(w.cols[1].xyz())}, m_world->angle(body));
+        def.maxSlope = c.maxSlope;
+        def.stepHeight = c.stepHeight;
+        def.gravityScale = c.gravityScale;
+        def.pushForce = c.pushForce;
+        def.fallThrough = c.fallThrough;
+        def.filter.layers = layerShape(m_settings.layers, scene.info(id).layer).mask;
+        def.filter.ignore = id.bits();
+        physics::CharacterState state{.position = from, .velocity = c.velocity, .onGround = c.onGround, .groundNormal = c.groundNormal};
+        if (c.ground != ecs::Entity{} && scene.exists(c.ground)) state.ground = bodyOf(c.ground);
+        physics::moveCharacter(*m_world, def, state, dt);
+        c.velocity = state.velocity;
+        c.onGround = state.onGround;
+        c.onCeiling = state.onCeiling;
+        c.onWall = state.onWall;
+        c.groundNormal = state.groundNormal;
+        c.ground = state.ground.valid() ? entityOf(state.ground) : ecs::Entity{};
+        m_walking.insert(id);
+        // Its body goes there during the step, so triggers and other bodies meet it on the way.
+        m_world->setAngularVelocity(body, 0.0f);
+        m_world->setVelocity(body, (state.position - from) * (1.0f / dt));
+    }
+}
+
+vec2 PhysicsSystem2D::velocity(const Scene& scene, EntityId id) const {
+    if (const CharacterController2D* c = characterOf(scene, id)) return c->velocity;
+    const physics::BodyId body = bodyOf(id);
+    return m_world && m_world->isValid(body) ? m_world->velocity(body) : vec2{};
+}
+
+void PhysicsSystem2D::setVelocity(Scene& scene, EntityId id, vec2 velocity) {
+    if (!finite(velocity)) return;
+    if (characterOf(scene, id)) scene.get<CharacterController2D>(id)->velocity = velocity;
+    else if (const physics::BodyId body = bodyOf(id); m_world && m_world->isValid(body)) m_world->setVelocity(body, velocity);
 }
 
 void PhysicsSystem2D::capturePrevious(Scene& scene) {

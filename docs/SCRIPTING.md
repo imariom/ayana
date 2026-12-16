@@ -225,7 +225,7 @@ once the component or its entity is gone. Adding or removing a component during 
 physics bodies, and changes to `RigidBody2D` and `Collider2D` fields and to `EntityInfo.layer` take effect from
 the next frame, keeping the object's speed (D-131): `self.RigidBody2D.gravityScale = 0` makes it float.
 Type names: `Transform`, `SpriteRenderer`, `MeshRenderer`, `Tilemap`, `Light`, `CameraComponent`, `RigidBody2D`,
-`Collider2D`, `AudioSource`, `Rotator`, `EntityInfo`, `Light2D`, `ParticleEmitter2D`.
+`Collider2D`, `CharacterController2D`, `AudioSource`, `Rotator`, `EntityInfo`, `Light2D`, `ParticleEmitter2D`.
 (Transform and EntityInfo can't be removed.) Scripts aren't components: finding, adding and removing them from
 code has [its own functions](#scripts-finding-each-other). `LuaScript`, `CSharpScript` and `NativeScript` are
 gone (D-096).
@@ -901,6 +901,34 @@ function on_fixed_update(self, dt)
     if input.action_down("thrust") then self:apply_force(vec(0, 30, 0)) end
 end
 ```
+
+### Characters (TODO 1.5, D-215)
+
+A **Character Controller 2D** moves an object where its script says, instead of by forces. It slides along walls, walks up
+slopes and steps, stays on the ground going down them, and rides moving platforms. Adding one in the Inspector also adds
+the Rigidbody 2D and the Collider 2D it needs. Set its velocity; the rest is done for you:
+
+```lua
+function on_fixed_update(self, dt)
+    local c = self.CharacterController2D
+    local speed = input.axis("horizontal") * 6
+    local up = if c.onGround and input.action_down("jump") then 11 else c.velocity.y
+    c.velocity = vec(speed, up, 0)
+end
+```
+
+* **Velocity is relative to the ground:** on a moving platform, 0 stands still on it. `self.velocity` is the same value.
+  Gravity is added for you; a wall, the ground or a ceiling takes away the part it stops. Nothing else slows it
+  down, so set the sideways speed every step, as above. Forces and impulses are for Dynamic bodies, not for characters.
+* **What it touches:** `onGround`, `ground` (the object it stands on), `groundNormal`, `onCeiling`, and `onWall` (-1 left,
+  1 right, 0 none), as of the last physics step. `on_collision_enter` is only called for Dynamic bodies it meets, not for
+  walls and floors. Triggers work as for any other body.
+* **Max Slope** is the steepest ground it walks on; steeper is a wall. **Step Height** is the highest ledge it climbs.
+* **Push Force** is how hard it pushes Dynamic bodies. 0 makes them walls.
+* **Fall Through** lets it drop through One Way platforms while it's on.
+* **Gravity Scale 0** is for top-down games: no falling and no ground, only sliding along walls.
+* A Box collider gets slightly rounded corners, and a Polygon moves as the box around it. Setting `position` moves it
+  there at once, through anything.
 
 ### Tilemaps (M3-G, D-188)
 

@@ -1,0 +1,12 @@
+{
+  "about": "Character Controller 2D (TODO 1.5, D-215): a hero set moving from a script walks over a step, up a slope, off a ledge and into a wall, then jumps; a rider stands on a moving one-way platform and drops through it; a swimmer without gravity slides along a wall.",
+  "seconds": 6,
+  "watch": [
+    "=scene.find('Hero').CharacterController2D.onGround",
+    "=scene.find('Rider').CharacterController2D.onGround"
+  ],
+  "expect": {
+    "exit": "quit"
+  },
+  "script": "Driver"
+}
