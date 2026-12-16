@@ -149,6 +149,7 @@ add_executable(ayana-editor
     panels/SceneViewPanel.cpp
     panels/SceneViewTools.cpp
     panels/SceneViewColliders.cpp
+    panels/SceneViewRulers.cpp
     panels/ColliderOverlay.cpp
     panels/ColliderEdit.cpp
     panels/TilePalettePanel.cpp

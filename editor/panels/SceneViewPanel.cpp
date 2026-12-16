@@ -57,7 +57,8 @@ void SceneViewPanel::draw(EditorContext& ctx) {
     ImGui::InvisibleButton("##viewport", avail,
                            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight |
                                ImGuiButtonFlags_MouseButtonMiddle);
-    ctx.viewportHovered = ImGui::IsItemHovered();
+    const ImVec2 ruler = rulerSize(ctx), mouse = ImGui::GetIO().MousePos; // the rulers aren't part of the scene
+    ctx.viewportHovered = ImGui::IsItemHovered() && mouse.x >= min.x + ruler.x && mouse.y >= min.y + ruler.y;
     m_viewportId = ImGui::GetItemID();
     handleDrop(ctx, min, {min.x + avail.x, min.y + avail.y});
     if (ctx.viewportHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) ImGui::SetWindowFocus();
@@ -80,6 +81,7 @@ void SceneViewPanel::draw(EditorContext& ctx) {
     ctx.deleteInTool = nullptr; // the Edit Shape tool sets it again while a polygon point is selected
     if (ctx.is2D() && ctx.tileTool == kEditCollider) gizmoHot = handleColliderTool(ctx, min, max) || gizmoHot;
     handlePicking(ctx, min, max, gizmoHot);
+    drawRulers(ctx, min, max);
     drawOverlays(ctx, min, max);
 }
 
@@ -311,7 +313,8 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
 
     // --- Toolbar (D-074, Unreal-like): [☰] [Projection ▾] [Lit ▾] [Show ▾] ......... [move] [rotate] [scale] snap ---
     render::Camera2D& cam2 = *ctx.camera2D;
-    const float y0 = min.y + pad;
+    const ImVec2 ruler = rulerSize(ctx);
+    const float y0 = min.y + ruler.y + pad;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     // A rounded pill: optional icon, optional label, optional chevron. Returns true when clicked.
     const auto pill = [&](const char* id, const char* icon, std::string_view label, bool chevron, bool on,
@@ -377,7 +380,7 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     };
 
     // Left group.
-    ImGui::SetCursorScreenPos({min.x + pad, y0});
+    ImGui::SetCursorScreenPos({min.x + ruler.x + pad, y0});
     if (pill("##viewMenu", icons::kMenu, {}, false, false, "View options")) ImGui::OpenPopup("##viewOptions");
     ImGui::SameLine(0.0f, 6.0f);
     if (pill("##projection", ctx.is2D() ? icons::kSquare : icons::kCuboid, ctx.is2D() ? "Orthographic" : "Perspective",
@@ -439,6 +442,8 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     }
     if (ui::beginPopup("##showMenu")) {
         ui::menuItem("Grid", "G", &ctx.showGrid);
+        ui::menuItem("Pixel Grid", nullptr, &ctx.showPixelGrid, ctx.is2D());
+        ui::menuItem("Rulers", nullptr, &ctx.showRulers, ctx.is2D());
         ui::menuItem("Colliders", nullptr, &ctx.showColliders);
         ui::menuItem("Shadow Casters", nullptr, &ctx.showShadowCasters);
         ui::menuSeparator();
@@ -511,7 +516,7 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         const bool flat = ctx.is2D();
         const int count = flat ? 7 : 5;
         const int rows = flat ? 7 : 6; // 2D: seven tools; 3D: five tools plus the LOC label
-        const float stripTop = min.y + pad + h + 10.0f;
+        const float stripTop = min.y + ruler.y + pad + h + 10.0f;
         const float stripRoom = (max.y - pad) - stripTop;
         const float bw = ImClamp((stripRoom - 12.0f) / static_cast<float>(rows), 22.0f, m.toolStripButton);
         static constexpr std::array<const char*, 7> tools3D = {icons::kPointer, icons::kMove, icons::kRotate,
@@ -525,7 +530,7 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
                                                               "Bucket fill", "Eraser", "Pick tile",
                                                               "Edit shape: a collider's or shadow caster's edges, "
                                                               "radius, middle or points"};
-        const ImVec2 p0{min.x + pad, stripTop};
+        const ImVec2 p0{min.x + ruler.x + pad, stripTop};
         const float stripH = 6.0f + bw * static_cast<float>(rows) + 6.0f;
         dl->AddRectFilled(p0, {p0.x + bw + 8.0f, p0.y + stripH}, chipBg, m.radiusButton);
         dl->AddRect(p0, {p0.x + bw + 8.0f, p0.y + stripH}, chipBorder, m.radiusButton);

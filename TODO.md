@@ -202,7 +202,7 @@ the most games.
   - Depends on: none
   - Approach: components in `engine/scene`, updated after late update; replace the sample scripts
 
-- [ ] **1.9 Add a pixel grid and rulers to the 2D view** `[MUST]` `[S]`
+- [x] **1.9 Add a pixel grid and rulers to the 2D view** `[MUST]` `[S]`
   - Why: pixel art needs exact placement
   - Current state: world grid and snapping (`editor/panels/SceneViewPanel.cpp:419`)
   - Done when: a pixel grid appears at high zoom, rulers follow pan and zoom, and both can be switched off

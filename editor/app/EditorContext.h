@@ -164,6 +164,8 @@ struct EditorContext {
     bool waitForDebugger = false;    // Run > Wait for Debugger: Play holds OnStart until one attaches (D-064)
     bool waitingForDebugger = false; // Play started and is holding OnStart
     bool showGrid = true;
+    bool showPixelGrid = true; // 2D: the art's pixels, once zoomed in far enough (D-220)
+    bool showRulers = true;    // 2D: world units along the top and left edges (D-220)
     bool showColliders = true;
     bool showGameColliders = false; // the Game view too (D-135)
     bool showShadowCasters = false; // every Shadow Caster 2D's outline, not just the selection's (D-142)

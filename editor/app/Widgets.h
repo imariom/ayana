@@ -88,6 +88,7 @@ struct DebugRect {
 };
 void collectDebugRects(std::vector<DebugRect>* out);
 void debugRect(std::string_view name);
+void debugRect(std::string_view name, ImVec2 min, ImVec2 max); // something drawn, not an item
 // For scripted checks: when set, dragFloat appends the rect of every field it draws.
 void collectDragFieldRects(std::vector<std::pair<ImVec2, ImVec2>>* out);
 bool dragFloat(const char* id, float* v, float speed, float lo, float hi, const char* format,

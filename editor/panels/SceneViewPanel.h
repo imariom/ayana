@@ -17,6 +17,13 @@ inline i32 cellAt(float v) {
     return static_cast<i32>(f);
 }
 
+// World units between two labels and between two ticks of the 2D view's rulers (D-220), for a view with this many screen
+// points and art pixels in a world unit.
+struct RulerSteps {
+    float label = 1.0f, tick = 1.0f;
+};
+RulerSteps rulerSteps(float pointsPerUnit, float pixelsPerUnit);
+
 // The Scene panel: shows the renderer's offscreen target as an image, sized
 // to the panel in physical pixels, with the viewport overlays from the
 // mockup (view chips, stats, axis gizmo, tool strip, camera hint).
@@ -39,6 +46,9 @@ protected:
 private:
     void ensureTarget(EditorContext& ctx, u32 width, u32 height);
     void drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max);
+    // World units along the top and left edges of the 2D view, as wide and high as rulerSize (0 when they're off).
+    void drawRulers(EditorContext& ctx, ImVec2 min, ImVec2 max);
+    ImVec2 rulerSize(const EditorContext& ctx) const;
     void drawAxisGizmo(EditorContext& ctx, ImVec2 center, float radius);
     // Move / Rotate / Scale gizmo on the selection (SceneViewTools.cpp).
     // Returns true while the mouse is over a handle or dragging one.

@@ -30,6 +30,8 @@ struct Preferences {
     bool reduceMotion = false;
     // Scene View (defaults for new sessions)
     bool showGrid = true;
+    bool showPixelGrid = true;
+    bool showRulers = true;
     bool snapEnabled = false;
     bool snapRotateEnabled = false;
     bool snapScaleEnabled = false;

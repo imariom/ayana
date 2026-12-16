@@ -278,6 +278,9 @@ namespace {
 std::vector<DebugRect>* g_debugRects = nullptr;
 }
 void collectDebugRects(std::vector<DebugRect>* out) { g_debugRects = out; }
+void debugRect(std::string_view name, ImVec2 min, ImVec2 max) {
+    if (g_debugRects) g_debugRects->push_back({std::string(name), min, max});
+}
 void debugRect(std::string_view name) {
     if (g_debugRects) g_debugRects->push_back({std::string(name), ImGui::GetItemRectMin(), ImGui::GetItemRectMax()});
 }

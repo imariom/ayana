@@ -10,7 +10,9 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -444,6 +446,77 @@ void EditorApp::debugFileUndo(u64 frame) {
 
 // --debug-sorting (D-214; a Sandbox copy; with --screenshot, Project Settings' Sorting Layers): a click picks the sprite
 // that's drawn in front, by its layer and how low it is; Project Settings adds a layer, and undo takes it back.
+void EditorApp::debugRulers(u64 frame) {
+    static std::vector<ui::DebugRect> rects;
+    static scene::EntityId sprite = scene::kNoEntity;
+    ImGuiIO& io = ImGui::GetIO();
+    const auto labels = [&] { return std::ranges::count_if(rects, [](const ui::DebugRect& r) { return r.name.starts_with("ruler."); }); };
+    // Each label is where the view has that world unit, and there are enough to read and not too many.
+    const auto verify = [&](const char* when, std::string_view one) {
+        float worst = 0.0f;
+        for (const ui::DebugRect& r : rects) {
+            if (!r.name.starts_with("ruler.")) continue;
+            const bool x = r.name[6] == 'x';
+            const float v = std::strtof(r.name.c_str() + 8, nullptr);
+            const math::vec2 s = m_camera2D.worldToScreen({v, v}, m_ctx.viewportSize, m_ctx.framebufferScale);
+            worst = std::max(worst, std::abs(x ? r.min.x - m_ctx.viewportPos.x - s.x : r.min.y - m_ctx.viewportPos.y - s.y));
+        }
+        check(worst <= 0.51f && labels() >= 6 && labels() <= 60,
+              std::format("rulers: {}, {} labels, each at its place (off by {:.2f} points)", when, labels(), worst));
+        check(std::ranges::find(rects, one, &ui::DebugRect::name) != rects.end(), std::format("rulers: {} has the label {}", when, one));
+    };
+    const auto mouse = [&](float x, float y) { io.AddMousePosEvent(m_ctx.viewportPos.x + x, m_ctx.viewportPos.y + y); };
+    if (frame == 10) ui::collectDebugRects(&rects);
+    if (frame == 16) {
+        m_ctx.showRulers = m_ctx.showPixelGrid = true;
+        m_camera2D.zoom = 48.0f;
+        m_camera2D.position = {10.3f, 4.2f};
+    } else if (frame == 20) {
+        verify("at 48 points a unit", "ruler.x.10");
+        check(m_world.pixelGrid2D == 0.0f, "rulers: no pixel grid while the art's pixels are small");
+        m_camera2D.position = {-120.0f, 33.0f};
+    } else if (frame == 24) {
+        verify("after a pan", "ruler.x.-120");
+        m_camera2D.zoom = 4.0f;
+    } else if (frame == 28) {
+        verify("zoomed out", "ruler.y.40");
+        m_camera2D.zoom = 320.0f;
+        m_camera2D.position = {30.0f, 5.0f};
+    } else if (frame == 32) {
+        verify("zoomed in", "ruler.x.30.25");
+        check(m_world.pixelGrid2D == 1.0f, "rulers: the pixel grid shows up close");
+        m_ctx.showPixelGrid = false;
+        // A sprite under the left ruler: a click there isn't a click on the scene.
+        const math::vec2 at = m_camera2D.screenToWorld({18.0f, m_ctx.viewportSize.y * 0.5f}, m_ctx.viewportSize, m_ctx.framebufferScale);
+        sprite = m_commands.createSprite("Textures/coin.png", scene::kNoEntity, math::vec3{at.x, at.y, 0.0f});
+        m_ctx.selectOnly(scene::kNoEntity);
+    }
+    for (const u64 at : {u64{36}, u64{46}}) {
+        if (frame == at || frame == at + 2) mouse(18.0f, m_ctx.viewportSize.y * 0.5f);
+        if (frame == at + 2) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        if (frame == at + 4) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    }
+    if (frame == 42) {
+        check(m_world.pixelGrid2D == 0.0f, "rulers: the pixel grid can be off");
+        check(m_ctx.selected == scene::kNoEntity, "rulers: a click on a ruler picks nothing");
+        m_ctx.showRulers = false;
+    } else if (frame == 45) {
+        check(labels() == 0, "rulers: they can be off");
+    } else if (frame == 52) {
+        check(m_ctx.selected == sprite, "rulers: without them the view reaches its edges");
+        m_ctx.showRulers = m_ctx.showPixelGrid = true; // for the screenshot
+        scene::EntityId player = scene::kNoEntity;
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.info(e).tag == "Player") player = e;
+        const math::mat4 w = m_scene.worldMatrix(player);
+        m_camera2D.position = {w.cols[3].x, w.cols[3].y};
+        m_ctx.selectOnly(player);
+        ui::collectDebugRects(nullptr);
+        endCheck();
+    }
+    rects.clear(); // only this frame's
+}
+
 void EditorApp::debugSorting(u64 frame) {
     static std::vector<ui::DebugRect> rects;
     static scene::EntityId front = scene::kNoEntity, behind = scene::kNoEntity;
