@@ -104,6 +104,16 @@ void SceneViewPanel::drawEffectGizmos(EditorContext& ctx, ImVec2 min, ImVec2 max
             dl->AddCircle(center, light->radius * grow * unit, color, 96, 1.5f);
             dl->AddCircleFilled(center, 3.5f, color);
         }
+        if (const scene::CameraFollow2D* follow = ctx.scene->get<scene::CameraFollow2D>(e); follow && follow->enabled) {
+            // The bounds, and the dead zone around where the camera looks (D-218).
+            const auto corners = [&](math::vec2 a, math::vec2 b, ImU32 tint, float thick) {
+                const ImVec2 p = toScreen({std::min(a.x, b.x), std::max(a.y, b.y)}), q = toScreen({std::max(a.x, b.x), std::min(a.y, b.y)});
+                dl->AddRect(p, q, tint, 0.0f, thick);
+            };
+            if (follow->useBounds) corners(follow->boundsMin, follow->boundsMax, c.gizmoCamera.u32(), 1.5f);
+            const math::vec2 half = follow->deadZone * 0.5f, middle = pos - follow->offset; // the target's place in it
+            if (half.x > 0.0f || half.y > 0.0f) corners(middle - half, middle + half, c.gizmoCamera.withAlpha(0.5f).u32(), 1.0f);
+        }
         if (const scene::AudioSource* sound = ctx.scene->get<scene::AudioSource>(e);
             sound && sound->space != scene::SoundSpace::Everywhere) { // full volume inside, silent outside (D-209)
             const ImU32 soundColor = c.gizmoSound.u32();

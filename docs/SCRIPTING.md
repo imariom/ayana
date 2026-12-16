@@ -225,7 +225,7 @@ once the component or its entity is gone. Adding or removing a component during 
 physics bodies, and changes to `RigidBody2D` and `Collider2D` fields and to `EntityInfo.layer` take effect from
 the next frame, keeping the object's speed (D-131): `self.RigidBody2D.gravityScale = 0` makes it float.
 Type names: `Transform`, `SpriteRenderer`, `MeshRenderer`, `Tilemap`, `Light`, `CameraComponent`, `RigidBody2D`,
-`Collider2D`, `CharacterController2D`, `AudioSource`, `Rotator`, `EntityInfo`, `Light2D`, `ParticleEmitter2D`.
+`Collider2D`, `CharacterController2D`, `CameraFollow2D`, `AudioSource`, `Rotator`, `EntityInfo`, `Light2D`, `ParticleEmitter2D`.
 (Transform and EntityInfo can't be removed.) Scripts aren't components: finding, adding and removing them from
 code has [its own functions](#scripts-finding-each-other). `LuaScript`, `CSharpScript` and `NativeScript` are
 gone (D-096).
@@ -797,6 +797,11 @@ first enabled camera. C# `Camera.SetMain`, `Screen.Fade`, ...; C++ `camera::set_
 * `screen.fade(alpha, seconds, color?)`: covers the screen up to `alpha` (0 clear, 1 covered) in `color` (0 to 1;
   black at first, then the last one used), over everything including the UI. Fades run on real time, so they work
   in a pause menu, and carry on across scene loads. `screen.fade_alpha()`, `screen.fading()`, `screen.size()`.
+
+* **Following:** a **Camera Follow 2D** beside the Camera moves it after its **Target**, with no script: Offset, Smoothing
+  (seconds), a Dead Zone the target moves in freely, and Bounds it never shows anything outside of (TODO 1.8, D-218). It
+  runs after `on_late_update`. Scripts change it like any component:
+  `camera.main().CameraFollow2D.target = scene.find("Boss")`.
 
 ```lua
 -- A scene transition: fade out, load, fade in (the new scene's script fades back).

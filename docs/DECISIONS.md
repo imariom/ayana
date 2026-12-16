@@ -4103,6 +4103,19 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-218 The camera follows as a component, in whole pixels from its target (2026-12-16, TODO 1.8)
+
+* **Camera Follow 2D** sits beside the Camera: a target, an offset, smoothing, a dead zone and bounds. It moves the camera's
+  own position, so scripts, sounds and the Scene view see where it is, and a script can still move it.
+* **After everything else has moved:** it runs after `on_late_update`. A script that reads the camera's position there gets
+  last frame's.
+* **Smoothing is in seconds** and the same at any frame rate. The first time, and in a new scene, it goes straight there.
+* **Bounds are the level's corners,** not limits on the camera's position, so they hold at any window size and zoom. A level
+  smaller than the view is shown in the middle.
+* **Pixel-perfect cameras** keep a whole number of screen pixels to the target while they move. Rounding the camera and the
+  target apart made the target shiver by a pixel.
+* **Adding it in the Inspector** adds a Camera in 2D mode if there's none, and picks the object tagged Player.
+
 ## D-217 Tiles are drawn in blocks that stay on the GPU (2026-12-16, TODO 1.7)
 
 * **A tile layer stores its cells in blocks of 32 x 32.** A block's sprites are made when it first comes into view and kept,
