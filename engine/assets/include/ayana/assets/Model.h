@@ -38,6 +38,7 @@ struct ModelData {
     std::vector<ModelMaterial> materials;
     math::vec3 boundsMin{};
     math::vec3 boundsMax{};
+    std::vector<std::string> bufferFiles; // the other files a .gltf keeps its geometry in, relative to it
     usize triangleCount() const;
 };
 

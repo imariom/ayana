@@ -1,6 +1,6 @@
 #include "ayana/render/TextureCache.h"
 
-#include "ayana/assets/Image.h"
+#include "ayana/assets/Import.h"
 #include "ayana/core/Log.h"
 
 #include <algorithm>
@@ -29,10 +29,18 @@ void TextureCache::release(CachedTexture& t) {
 void TextureCache::load(const std::string& path, CachedTexture& out) {
     release(out);
     out.failed = true;
-    const auto image = assets::loadImage(m_database->absolutePath(path));
-    if (!image) return;
-    out.width = image->width;
-    out.height = image->height;
+    const assets::AssetInfo* info = m_database->find(path);
+    const assets::TextureImport settings = info ? assets::TextureImport::from(info->settings) : assets::TextureImport{};
+    std::string error;
+    const auto imported = assets::importTexture(m_database->absolutePath(path), settings, m_database->cacheFolder(), &error);
+    if (!imported) {
+        log::error("Texture {}: {}", path, error);
+        return;
+    }
+    const assets::ImageData* image = &imported->image;
+    out.width = imported->sourceWidth;
+    out.height = imported->sourceHeight;
+    out.filter = settings.smooth ? SpriteFilter::Linear : SpriteFilter::Nearest;
     out.texture = m_device->createTexture({.width = image->width,
                                            .height = image->height,
                                            .format = rhi::Format::RGBA8UnormSrgb,

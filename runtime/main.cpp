@@ -176,6 +176,7 @@ int main(int argc, char** argv) {
     scene::PhysicsSettings2D physicsSettings; // the project's gravity and collision layers (D-041, D-132)
     std::optional<assets::Project> gameProject; // its input actions (D-182)
     if (auto project = assets::openProject(options.projectPath); project && assetDb.open(project->assetsDir())) {
+        assetDb.setCacheFolder(project->cacheDir());
         gameProject = project;
         physicsSettings = scene::PhysicsSettings2D::from(*project);
         if (startScene.empty()) startScene = project->startScene;

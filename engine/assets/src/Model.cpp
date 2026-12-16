@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <cstring>
 #include <memory>
 #include <unordered_map>
 
@@ -207,6 +208,13 @@ std::optional<ModelData> loadModel(const std::filesystem::path& path, std::strin
     if (r != cgltf_result_success) return fail(resultText(r));
     ModelData model = Importer(*data).run();
     if (model.meshes.empty()) return fail("no triangle meshes");
+    for (cgltf_size i = 0; i < data->buffers_count; ++i) {
+        const char* uri = data->buffers[i].uri;
+        if (!uri || std::strncmp(uri, "data:", 5) == 0) continue;
+        std::string name = uri; // "my%20model.bin"
+        name.resize(cgltf_decode_uri(name.data()));
+        model.bufferFiles.push_back(std::move(name));
+    }
     return model;
 }
 

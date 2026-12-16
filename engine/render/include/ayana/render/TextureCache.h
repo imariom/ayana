@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ayana/assets/AssetDatabase.h"
+#include "ayana/render/Sprite.h"
 #include "ayana/rhi/Device.h"
 
 #include <span>
@@ -13,8 +14,9 @@ namespace ayana::render {
 struct CachedTexture {
     rhi::TextureHandle texture; // RGBA8 sRGB, for rendering
     rhi::TextureHandle preview; // RGBA8 UNORM, nearest-upscaled, for editor thumbnails
-    u32 width = 0;
+    u32 width = 0;              // of the file, which world sizes follow; the texture may be smaller (max size)
     u32 height = 0;
+    SpriteFilter filter = SpriteFilter::Nearest; // how sprites and tiles sample it (import settings, D-205)
     u64 revision = 0;           // bumps when the file is reloaded
     bool failed = false;
 };

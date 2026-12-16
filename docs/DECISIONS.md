@@ -4102,3 +4102,19 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * The program still ends as it would have, so exit codes and the system's own reports don't change.
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
+
+## D-205 Import settings live in .meta files, results in Library/Cache (2026-12-16, TODO 0.11)
+
+* **Settings** are `key value` lines after the guid in the asset's `.meta` file: `texture.filter smooth`,
+  `texture.max_size 1024`, `model.scale 0.01`. Defaults aren't written, and unknown keys are kept, so an older
+  editor doesn't lose a newer one's settings. Compression and atlases add theirs when they arrive.
+* **Editing:** picking a texture or model in Assets shows its settings in the Inspector; picking an object brings the
+  object back. Each change is one undo step on the `.meta` file, and the asset counts as modified, so only it is
+  imported again.
+* **Results** (decoded and resized images, parsed models) go to `<project>/Library/Cache`, named by the hash of the
+  source and the settings that affect it. They can't go stale, so nothing tracks them; a damaged one fails its hash
+  and is made again. A model's result also lists the hashes of the `.bin` files a `.gltf` uses. The editor trims the
+  folder to 1 GB, oldest use first. It can be deleted at any time.
+* `texture.max_size` changes memory, not size in the world: sprites still follow the file's size.
+* Smooth filtering samples across cell edges, so sheets that use it need a gap between frames.
+* The import functions use only what they're given, so worker threads can call them (TODO 0.12).

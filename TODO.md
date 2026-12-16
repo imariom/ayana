@@ -85,7 +85,7 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
 
 ### Foundation work that doesn't block 3D
 
-- [ ] **0.11 Add import settings and an asset cache** `[MUST]` `[L]`
+- [x] **0.11 Add import settings and an asset cache** `[MUST]` `[L]`
   - Why: compression, atlases, color space and packaging all need a processed form of each asset
   - Current state: `.meta` files hold only an ID (`engine/assets/src/AssetDatabase.cpp:154`); the player decodes source files
   - Done when: texture and model settings are stored in `.meta` and edited with undo; outputs are cached by content hash and settings; changing a setting reimports only that asset

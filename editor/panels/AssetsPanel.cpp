@@ -434,6 +434,11 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
     }
 }
 
+void AssetsPanel::publishSelection(EditorContext& ctx) {
+    m_published = m_selected.rfind("#", 0) == 0 ? std::string() : m_selected; // not the built-in ones
+    ctx.selectedAsset = m_published;
+}
+
 void AssetsPanel::draw(EditorContext& ctx) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
@@ -442,12 +447,18 @@ void AssetsPanel::draw(EditorContext& ctx) {
         m_folder = ctx.assetsFolderRequest;
         ctx.assetsFolderRequest.clear();
     }
+    // Picked elsewhere (the command palette, Select Prefab Asset): select it here and show its folder.
+    if (ctx.selectedAsset != m_published && ctx.assets && ctx.assets->find(ctx.selectedAsset)) {
+        m_selected = ctx.selectedAsset;
+        const auto slash = m_selected.find_last_of('/');
+        m_folder = slash == std::string::npos ? std::string() : m_selected.substr(0, slash);
+    }
     // A folder that disappeared on disk falls back to the root.
     if (!m_folder.empty() && m_folder != kEngineFolder && ctx.assets && !ctx.assets->find(m_folder)) m_folder.clear();
 
     if (ctx.uiWorkspace && !m_allFiles) {
         drawUiAssets(ctx);
-        ctx.selectedAsset = m_selected.rfind("#", 0) == 0 ? std::string() : m_selected;
+        publishSelection(ctx);
         drawDialogs(ctx);
         return;
     }
@@ -511,7 +522,7 @@ void AssetsPanel::draw(EditorContext& ctx) {
         ui::endPopup();
     }
     ImGui::EndChild();
-    ctx.selectedAsset = m_selected.rfind("#", 0) == 0 ? std::string() : m_selected;
+    publishSelection(ctx);
     ctx.currentAssetFolder = m_folder == kEngineFolder ? std::string() : m_folder;
     drawDialogs(ctx);
 }

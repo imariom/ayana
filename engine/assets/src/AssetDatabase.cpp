@@ -6,7 +6,6 @@
 #include <cctype>
 #include <chrono>
 #include <fstream>
-#include <sstream>
 
 namespace ayana::assets {
 
@@ -172,7 +171,7 @@ std::vector<AssetChange> AssetDatabase::refresh() {
                 changes.push_back({AssetChange::Kind::Added, path, info.type});
             }
         } else if (old->second.modified != info.modified || old->second.size != info.size ||
-                   racyChanged(old->second, info)) {
+                   old->second.settings != info.settings || racyChanged(old->second, info)) {
             changes.push_back({AssetChange::Kind::Modified, path, info.type});
             info.revision = old->second.revision + 1;
         } else {
@@ -205,25 +204,34 @@ Guid AssetDatabase::guidOf(std::string_view path) const {
     return a ? a->guid : Guid{};
 }
 
-namespace {
-
-// Reads the Guid from a .meta file; null if missing or malformed.
-Guid readMeta(const fs::path& meta) {
-    std::ifstream in(meta);
-    std::string line;
-    if (!std::getline(in, line) || line.rfind("ayana-meta", 0) != 0) return {};
-    while (std::getline(in, line)) {
-        std::istringstream ls(line);
-        std::string key, value;
-        ls >> key >> value;
-        if (key == "guid") return Guid::parse(value).value_or(Guid{});
-    }
-    return {};
+std::string metaText(const Guid& guid, const ImportSettings& settings) {
+    std::string text = "ayana-meta 1\nguid " + guid.toString() + '\n';
+    for (const auto& [key, value] : settings) text += key + ' ' + value + '\n';
+    return text;
 }
 
-bool writeMeta(const fs::path& meta, const Guid& guid) {
+namespace {
+
+// Reads a .meta file: the Guid (null if missing or malformed) and the import settings.
+void readMeta(const fs::path& meta, AssetInfo& out) {
+    out.guid = {};
+    out.settings.clear();
+    std::ifstream in(meta);
+    std::string line;
+    if (!std::getline(in, line) || line.rfind("ayana-meta", 0) != 0) return;
+    while (std::getline(in, line)) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        const usize space = line.find(' ');
+        if (space == std::string::npos) continue;
+        const std::string key = line.substr(0, space), value = line.substr(space + 1);
+        if (key == "guid") out.guid = Guid::parse(value).value_or(Guid{});
+        else out.settings.emplace_back(key, value);
+    }
+}
+
+bool writeMeta(const fs::path& meta, const AssetInfo& asset) {
     std::ofstream out(meta, std::ios::binary | std::ios::trunc);
-    out << "ayana-meta 1\nguid " << guid.toString() << '\n';
+    out << metaText(asset.guid, asset.settings);
     return static_cast<bool>(out);
 }
 
@@ -242,15 +250,16 @@ void AssetDatabase::assignGuids(Map& now) {
         const auto old = m_assets.find(a->path);
         if (old != m_assets.end() && old->second.metaModified == a->metaModified && a->metaModified != 0) {
             a->guid = old->second.guid; // unchanged .meta: skip the read
-        } else {
-            a->guid = a->metaModified != 0 ? readMeta(meta) : Guid{};
+            a->settings = old->second.settings;
+        } else if (a->metaModified != 0) {
+            readMeta(meta, *a);
         }
         const bool duplicate = a->guid && byGuid.contains(a->guid);
         if (!a->guid || duplicate) {
             if (duplicate) log::warn("Assets: '{}' has the same Guid as '{}' (copied .meta?); giving it a new one", a->path,
                                      byGuid.at(a->guid));
             a->guid = Guid::generate();
-            if (!writeMeta(meta, a->guid)) log::error("Assets: can't write {}", meta.string());
+            if (!writeMeta(meta, *a)) log::error("Assets: can't write {}", meta.string());
             std::error_code ec;
             const auto t = fs::last_write_time(meta, ec);
             a->metaModified = ec ? 0 : static_cast<i64>(t.time_since_epoch().count());

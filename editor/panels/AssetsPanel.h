@@ -42,6 +42,8 @@ private:
 
     std::string m_folder;         // current folder ("" = Assets root)
     std::string m_selected;       // selected asset path
+    std::string m_published;      // what it last put in EditorContext::selectedAsset
+    void publishSelection(EditorContext& ctx);
     std::unordered_set<std::string> m_collapsed;
     bool m_listView = false;
     char m_search[128] = {};

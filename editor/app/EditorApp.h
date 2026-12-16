@@ -120,6 +120,7 @@ struct EditorOptions {
     bool debugFileSystem = false;        // --debug-filesystem (on a project copy): the FileSystem panel
     bool debugDebugger = false;          // --debug-debugger (on a C# project copy): Wait for Debugger, Attach Debugger
     bool debugCSharp = false;            // --debug-csharp (on a project copy with a Spinner.cs): build, Play, errors
+    bool debugImport = false;            // --debug-import (on a project copy): import settings apply, undo and are kept (D-205)
     bool debugFileUndo = false;          // --debug-file-undo (on a project copy): asset ops, settings, prefab Apply undo
     bool debugResize = false;            // --debug-resize: the window from below its minimum up to 4K; panels stay in
     std::string debugResizeShots;        // --debug-resize-shots <dir>: a picture of each size
@@ -248,6 +249,7 @@ private:
     void debugConsole(u64 frame);
     void debugReload(u64 frame);
     void debugFileUndo(u64 frame);
+    void debugImport(u64 frame);
     void debugLongSession(u64 frame);
     void debugResize(u64 frame);
     void debugCSharp(u64 frame);

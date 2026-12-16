@@ -63,6 +63,10 @@ void InspectorPanel::onHeaderAction(EditorContext& ctx, int index) {
 }
 
 void InspectorPanel::draw(EditorContext& ctx) {
+    if (showsAsset(ctx)) {
+        drawAsset(ctx);
+        return;
+    }
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     const scene::EntityId id = m_locked ? m_lockedEntity : ctx.selected;

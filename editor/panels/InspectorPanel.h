@@ -28,6 +28,13 @@ private:
     void drawTilemap(EditorContext& ctx, scene::Tilemap& tm);
     void drawAudioSourceExtras(EditorContext& ctx, scene::AudioSource& src);
     void drawParticleExtras(EditorContext& ctx, scene::EntityId id, scene::ParticleEmitter2D& emitter);
+    // An asset picked in the Assets panel: its import settings (InspectorAsset.cpp, D-205).
+    bool showsAsset(EditorContext& ctx);
+    void drawAsset(EditorContext& ctx);
+    std::string m_lastAsset;
+    scene::EntityId m_lastSelected = scene::kNoEntity;
+    bool m_showAsset = false;
+    float m_scaleEdit = 0.0f; // a model's scale while it's being dragged or typed
     void addComponentMenu(EditorContext& ctx, scene::EntityId id);
 
     // Scripts (InspectorScripts.cpp, D-096): a card per script, and the scripts under Add Component.

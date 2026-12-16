@@ -476,6 +476,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                 const vec3 scale{length(w.cols[0].xyz()), length(w.cols[1].xyz()), 1.0f};
                 render::SpriteDraw d;
                 d.texture = tex->texture;
+                d.filter = tex->filter;
                 d.center = {w.cols[3].x, w.cols[3].y};
                 d.depth = w.cols[3].z;
                 d.size = {fw / s.pixelsPerUnit * scale.x * (s.flipX ? -1.0f : 1.0f), fh / s.pixelsPerUnit * scale.y};
@@ -542,6 +543,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                         if (tile >= tm.tileCount() || x < x0 || x > x1 || y < y0 || y > y1) return;
                         render::SpriteDraw d;
                         d.texture = tex->texture;
+                        d.filter = tex->filter;
                         d.center = {origin.x + (static_cast<float>(x) + 0.5f) * scale.x,
                                     origin.y + (static_cast<float>(y) + 0.5f) * scale.y};
                         d.depth = origin.z;

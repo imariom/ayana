@@ -1,6 +1,6 @@
 #include "ayana/render/ModelCache.h"
 
-#include "ayana/assets/Model.h"
+#include "ayana/assets/Import.h"
 #include "ayana/core/Log.h"
 
 #include <cstring>
@@ -29,7 +29,10 @@ void ModelCache::load(const std::string& path, CachedModel& out) {
     release(out);
     out.failed = true;
     std::string error;
-    const auto model = assets::loadModel(m_database->absolutePath(path), &error);
+    const assets::AssetInfo* info = m_database->find(path);
+    const auto model = assets::importModel(m_database->absolutePath(path),
+                                           info ? assets::ModelImport::from(info->settings) : assets::ModelImport{},
+                                           m_database->cacheFolder(), &error);
     if (!model) {
         log::error("Model {}: {}", path, error);
         return;

@@ -1,0 +1,62 @@
+#pragma once
+
+// Importing (D-205): an asset's source file plus its import settings make what the engine uses. The result is kept in
+// the project's Library/Cache, named by the hash of everything it was made from, so it's made once and never stale.
+// These functions touch only the files they're given: any thread may call them.
+
+#include "ayana/assets/Image.h"
+#include "ayana/assets/Model.h"
+
+#include <filesystem>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace ayana::assets {
+
+// Import settings as the .meta file keeps them: `key value` lines after the guid, in file order. Settings at their
+// default aren't written, and keys this version doesn't know are kept as they are.
+using ImportSettings = std::vector<std::pair<std::string, std::string>>;
+
+struct TextureImport {
+    bool smooth = false; // texture.filter smooth: sprites and tiles are sampled smoothly, not pixelated
+    u32 maxSize = 0;     // texture.max_size: the longest side in memory, in pixels (0: as in the file)
+    bool operator==(const TextureImport&) const = default;
+
+    static TextureImport from(const ImportSettings& settings);
+    void store(ImportSettings& settings) const;
+};
+
+struct ModelImport {
+    float scale = 1.0f; // model.scale: e.g. 0.01 for a model made in centimeters
+    bool operator==(const ModelImport&) const = default;
+
+    static ModelImport from(const ImportSettings& settings);
+    void store(ImportSettings& settings) const;
+};
+
+struct ImportedTexture {
+    ImageData image;                        // at most maxSize on its longest side
+    u32 sourceWidth = 0, sourceHeight = 0;  // the file's: what sizes in the world are worked out from
+};
+
+// The 128-bit hash (MurmurHash3) of some bytes, as 32 hex digits.
+std::string contentHash(std::span<const u8> bytes, u32 seed = 0);
+
+// `cache`: the folder for results; empty: none is kept. Nullopt, and why in `error`, when the source can't be used.
+std::optional<ImportedTexture> importTexture(const std::filesystem::path& source, const TextureImport& settings,
+                                             const std::filesystem::path& cache, std::string* error = nullptr);
+std::optional<ModelData> importModel(const std::filesystem::path& source, const ModelImport& settings,
+                                     const std::filesystem::path& cache, std::string* error = nullptr);
+
+// Deletes the results used longest ago until the folder holds at most `maxBytes`. Returns how many it deleted.
+usize pruneImportCache(const std::filesystem::path& cache, u64 maxBytes);
+
+// Shrinks an image so its longest side is at most `maxSize` (0 or already smaller: unchanged). Averages in linear
+// light, weighted by alpha, so edges don't darken.
+ImageData shrinkImage(const ImageData& image, u32 maxSize);
+
+} // namespace ayana::assets

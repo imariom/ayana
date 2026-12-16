@@ -185,6 +185,8 @@ bool EditorApp::openProjectAt(const fs::path& dir) {
         m_project.reset();
         return false;
     }
+    m_assets.setCacheFolder(m_project->cacheDir());
+    assets::pruneImportCache(m_project->cacheDir(), 1ull << 30); // 1 GB
     // A project last saved by an older engine is upgraded when opened (the Hub flags it as "update").
     if (m_project->engineVersion != versionString()) {
         if (!m_project->engineVersion.empty())
