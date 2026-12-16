@@ -100,8 +100,17 @@ u64 bodyUser(b2ShapeId shape) {
     return static_cast<u64>(reinterpret_cast<uintptr_t>(b2Body_GetUserData(b2Shape_GetBody(shape))));
 }
 
+// For OneWay::FromAbove: false when a one-way shape lets something through that meets it at `normal` while moving.
+bool holds(const QueryFilter& f, b2ShapeId shape, math::vec2 normal, math::vec2 move) {
+    if (f.oneWay != OneWay::FromAbove || b2Shape_GetUserData(shape) != kOneWayTag) return true;
+    const b2Vec2 up = b2RotateVector(b2Body_GetRotation(b2Shape_GetBody(shape)), {0.0f, 1.0f});
+    return b2Dot(v2(normal), up) >= kOneWayCos && b2Dot(v2(move), up) <= 1e-4f;
+}
+
 bool accepts(const QueryFilter& f, b2ShapeId shape) {
     if (!f.triggers && b2Shape_IsSensor(shape)) return false;
+    if (f.oneWay == OneWay::Skip && b2Shape_GetUserData(shape) == kOneWayTag) return false;
+    if (f.ignoreBody.valid() && pack(b2Shape_GetBody(shape)) == f.ignoreBody) return false;
     return f.ignore == 0 || bodyUser(shape) != f.ignore;
 }
 
@@ -465,11 +474,12 @@ std::optional<RayHit> castProxy(b2WorldId world, math::vec2 from, math::vec2 to,
                                 const QueryFilter& filter) {
     struct Closest {
         const QueryFilter* filter;
+        math::vec2 move;
         std::optional<RayHit> hit;
-    } closest{&filter, std::nullopt};
+    } closest{&filter, to - from, std::nullopt};
     const auto callback = [](b2ShapeId shape, b2Pos point, b2Vec2 normal, float fraction, void* context) -> float {
         auto& c = *static_cast<Closest*>(context);
-        if (fraction == 0.0f || !accepts(*c.filter, shape)) return -1.0f;
+        if (fraction == 0.0f || !accepts(*c.filter, shape) || !holds(*c.filter, shape, v2(normal), c.move)) return -1.0f;
         c.hit = RayHit{pack(b2Shape_GetBody(shape)), toVec(point), v2(normal), fraction};
         return fraction;
     };
@@ -492,6 +502,97 @@ std::optional<RayHit> World2D::castBox(math::vec2 from, math::vec2 to, math::vec
     const b2Vec2 corners[4] = {b2RotateVector(r, {-hx, -hy}), b2RotateVector(r, {hx, -hy}), b2RotateVector(r, {hx, hy}),
                                b2RotateVector(r, {-hx, hy})};
     return castProxy(m->world, from, to, b2MakeProxy(corners, 4, 0.0f), filter);
+}
+
+namespace {
+b2ShapeProxy proxyOf(const RoundShape& s, math::vec2 at = {}) {
+    b2Vec2 points[4];
+    const int count = std::clamp(s.count, 1, 4);
+    for (int i = 0; i < count; ++i) points[i] = v2(finiteOr(s.points[static_cast<usize>(i)] + at));
+    return b2MakeProxy(points, count, std::min(atLeastZero(s.radius), kMaxHalfSize));
+}
+
+// A shape's points in its body's space.
+b2ShapeProxy proxyOf(b2ShapeId shape) {
+    switch (b2Shape_GetType(shape)) {
+    case b2_circleShape: {
+        const b2Circle c = b2Shape_GetCircle(shape);
+        return b2MakeProxy(&c.center, 1, c.radius);
+    }
+    case b2_capsuleShape: {
+        const b2Capsule c = b2Shape_GetCapsule(shape);
+        return b2MakeProxy(&c.center1, 2, c.radius);
+    }
+    case b2_segmentShape: {
+        const b2Segment s = b2Shape_GetSegment(shape);
+        return b2MakeProxy(&s.point1, 2, 0.0f);
+    }
+    case b2_chainSegmentShape: {
+        const b2ChainSegment s = b2Shape_GetChainSegment(shape);
+        return b2MakeProxy(&s.segment.point1, 2, 0.0f);
+    }
+    default: {
+        const b2Polygon p = b2Shape_GetPolygon(shape);
+        return b2MakeProxy(p.vertices, p.count, p.radius);
+    }
+    }
+}
+} // namespace
+
+std::optional<RayHit> World2D::castShape(math::vec2 from, math::vec2 move, const RoundShape& shape,
+                                         const QueryFilter& filter) const {
+    if (!finite(from) || !finite(move) || shape.count <= 0) return std::nullopt;
+    return castProxy(m->world, from, from + move, proxyOf(shape), filter);
+}
+
+std::vector<Separation> World2D::separations(math::vec2 at, const RoundShape& shape, float within,
+                                             const QueryFilter& filter) const {
+    struct Found {
+        const QueryFilter* filter;
+        b2ShapeProxy self;
+        float within;
+        std::vector<Separation> list;
+    };
+    if (!finite(at) || !finite(within) || shape.count <= 0) return {};
+    Found found{&filter, proxyOf(shape, at), within, {}};
+    const auto callback = [](b2ShapeId other, void* context) {
+        auto& f = *static_cast<Found*>(context);
+        if (!accepts(*f.filter, other)) return true;
+        const b2BodyId body = b2Shape_GetBody(other);
+        const b2WorldTransform t = b2Body_GetTransform(body);
+        // Both in the world, around the asking shape's first point.
+        const b2Vec2 origin = f.self.points[0];
+        b2DistanceInput input{};
+        input.proxyA = proxyOf(other);
+        for (int i = 0; i < input.proxyA.count; ++i)
+            input.proxyA.points[i] = b2Sub(b2Add(b2RotateVector(t.q, input.proxyA.points[i]), v2(toVec(t.p))), origin);
+        input.proxyB = f.self;
+        for (int i = 0; i < input.proxyB.count; ++i) input.proxyB.points[i] = b2Sub(input.proxyB.points[i], origin);
+        input.transform = b2Transform_identity;
+        b2SimplexCache cache = b2_emptySimplexCache;
+        const b2DistanceOutput d = b2ComputeShapeDistance(&input, &cache, nullptr, 0);
+        Separation s{pack(body), v2(d.normal), d.distance - input.proxyA.radius - input.proxyB.radius};
+        if (d.distance <= 0.0f) { // its core is inside: the way the other one moves, else up
+            const math::vec2 v = v2(b2Body_GetLinearVelocity(body));
+            const float speed = std::sqrt(v.x * v.x + v.y * v.y);
+            s.normal = speed > 1e-3f ? v * (1.0f / speed) : math::vec2{0.0f, 1.0f};
+        }
+        if (s.distance >= f.within) return true;
+        if (f.filter->oneWay == OneWay::FromAbove && b2Shape_GetUserData(other) == kOneWayTag &&
+            (s.distance < kOneWayDepth || !holds(*f.filter, other, s.normal, {})))
+            return true; // passing through it
+        f.list.push_back(s);
+        return true;
+    };
+    b2ShapeProxy wide = found.self;
+    wide.radius += std::max(0.0f, within);
+    b2World_OverlapShape(m->world, b2ToPos({0.0f, 0.0f}), &wide, queryFilter(filter), callback, &found);
+    return std::move(found.list);
+}
+
+math::vec2 World2D::pointVelocity(BodyId body, math::vec2 point) const {
+    if (!isValid(body) || !finite(point)) return {};
+    return v2(b2Body_GetWorldPointVelocity(unpack(body), b2ToPos(v2(point))));
 }
 
 namespace {

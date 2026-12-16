@@ -13,6 +13,7 @@ add_executable(ayana_tests
     test_paths.cpp
     test_profiler.cpp
     test_assets.cpp
+    test_character.cpp
     test_physics.cpp
     test_audio.cpp
     test_model.cpp
@@ -26,7 +27,7 @@ ayana_reflect(ayana_tests NAME test_types HEADERS reflect/TestTypes.h NO_MANIFES
 
 # Register each test file as its own ctest entry (by doctest source-file filter)
 # so failures are easy to locate in CTest output.
-foreach(_suite core math log events memory files import slicing jobs paths profiler assets audio model physics ecs reflect)
+foreach(_suite core math log events memory files import slicing jobs paths profiler assets audio model physics character ecs reflect)
     add_test(NAME ${_suite} COMMAND ayana_tests --source-file=*test_${_suite}.cpp)
 endforeach()
 
