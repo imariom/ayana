@@ -1,0 +1,54 @@
+#pragma once
+
+#include "Context.h"
+
+#include <array>
+
+namespace ayana::render {
+
+// What a view is drawn into, before the output pass. Both kinds of view use the same.
+struct SceneTarget {
+    rhi::TextureHandle hdr, depth;
+    rhi::DescriptorSetHandle set; // hdr + linear sampler
+    u32 width = 0, height = 0;
+};
+
+// Adds the halo of the brighter-than-white parts onto the scene (D-088): a chain of half-size HDR levels. How many
+// follows the view's height (D-140), so the halo covers the same share of the picture at every size.
+class Bloom {
+public:
+    explicit Bloom(Context& ctx);
+    ~Bloom();
+    void add(PassList& passes, const SceneTarget& scene, float strength, float spread);
+
+private:
+    struct Level {
+        rhi::TextureHandle texture;
+        rhi::DescriptorSetHandle set; // texture + sampler
+        u32 width = 0, height = 0;
+    };
+    void ensureLevels(u32 width, u32 height);
+    void destroyLevels();
+
+    Context& m_ctx;
+    rhi::DescriptorSetHandle m_params;
+    rhi::PipelineHandle m_bright, m_down;
+    rhi::PipelineHandle m_up; // additive: between levels and onto the scene
+    std::array<Level, Renderer::kBloomLevels> m_chain;
+    u32 m_levels = 0;
+    u32 m_width = 0, m_height = 0; // the scene size the chain was made for
+};
+
+// The finished scene into the caller's texture, sRGB encoded.
+class Output {
+public:
+    enum class Curve { Filmic, None }; // 3D: the ACES curve; 2D: colors come out exactly as authored
+    explicit Output(Context& ctx);
+    void add(PassList& passes, const SceneTarget& scene, rhi::TextureHandle target, Curve curve);
+
+private:
+    Context& m_ctx;
+    rhi::PipelineHandle m_filmic, m_plain;
+};
+
+} // namespace ayana::render

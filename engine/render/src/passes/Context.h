@@ -1,0 +1,101 @@
+#pragma once
+
+#include "ayana/math/Math.h"
+#include "ayana/render/PassList.h"
+#include "ayana/render/Renderer.h"
+#include "ayana/rhi/Device.h"
+
+#include <cstring>
+#include <span>
+#include <string_view>
+#include <vector>
+
+namespace ayana::render {
+
+inline constexpr rhi::Format kHdrFormat = rhi::Format::RGBA16Float;
+inline constexpr rhi::Format kDepthFormat = rhi::Format::D32Float;
+inline constexpr rhi::Format kHdrFormats[] = {kHdrFormat};
+
+// Mirrors FrameData in shaders/common.slang.
+struct alignas(16) FrameUniforms {
+    math::mat4 view, proj, viewProj, invViewProj;
+    math::vec4 cameraPos, lightDir, lightColor, skyColor, groundColor, params;
+};
+
+// Per-frame data that shaders read by index (sprites, objects): one region per frame in flight. It starts small and
+// doubles when a frame needs more (D-140, D-227), up to `maxPerFrame`.
+struct StorageRing {
+    const char* what = ""; // for the log, "sprites"
+    u32 stride = 0;        // bytes
+    u32 perFrame = 0;
+    u32 maxPerFrame = 0;
+    u64 uniformRange = 0; // of the uniform block beside it, binding 0
+    rhi::BufferHandle buffer;
+    rhi::DescriptorSetHandle set;
+    u8* cpu = nullptr;
+    u64 frame = ~0ull;
+    u32 head = 0;
+};
+
+// What the passes share: the per-frame buffers, the common layouts and samplers, and the pipelines, which it destroys.
+class Context {
+public:
+    Context(rhi::Device& device, rhi::Format outputFormat);
+    ~Context(); // after the passes have let go of theirs
+    Context(const Context&) = delete;
+    Context& operator=(const Context&) = delete;
+
+    rhi::Device& device;
+    const rhi::Format outputFormat;
+    RenderStats stats; // of the view being drawn
+
+    // --- Layouts: set 0 is one of the first two, textures come after ---
+    rhi::DescriptorSetLayoutHandle uniformLayout; // a uniform block
+    rhi::DescriptorSetLayoutHandle ringLayout;    // a uniform block + a storage buffer (sprites, meshes)
+    rhi::DescriptorSetLayoutHandle textureLayout; // a texture + a sampler
+    rhi::SamplerHandle linearClamp, nearestClamp;
+    rhi::DescriptorSetHandle whiteSet; // stands in for the light buffer when a view is unlit
+
+    rhi::ShaderHandle shader(std::span<const u8> msl, std::span<const u8> spirv, rhi::ShaderStage stage, std::string_view entry,
+                             std::string_view name);
+    rhi::PipelineHandle pipeline(const rhi::GraphicsPipelineDesc& desc);
+    u32 pipelinesReady() const { return m_ready; }
+    u32 pipelinesTotal() const { return static_cast<u32>(m_pipelines.size()) + m_failed; }
+
+    // Sets are the caller's to destroy.
+    rhi::DescriptorSetHandle textureSet(rhi::TextureHandle texture, rhi::SamplerHandle sampler);
+    rhi::DescriptorSetHandle uniformSet(u64 range);                                              // uniformLayout
+    rhi::DescriptorSetHandle ringSet(u64 uniformRange, rhi::BufferHandle storage, u64 bytes); // ringLayout
+
+    // Copies a uniform block into this frame's ring. Returns its dynamic offset.
+    template <typename T>
+    u32 uniforms(const T& block) {
+        u8* cpu = nullptr;
+        const u32 offset = allocUniform(sizeof(T), cpu);
+        std::memcpy(cpu, &block, sizeof(T));
+        return offset;
+    }
+
+    void createRing(StorageRing& ring, u32 perFrame);
+    void destroyRing(StorageRing& ring);
+    // Space in this frame's region: `count` is lowered to what fits. Returns the first one's index.
+    u32 allocFrom(StorageRing& ring, u32& count, void*& cpu);
+
+private:
+    u32 allocUniform(usize size, u8*& cpu);
+
+    // Per-frame uniform ring (one region per frame in flight).
+    static constexpr u32 kRingBytesPerFrame = 256 * 1024;
+    static constexpr u32 kUniformAlign = 256;
+    rhi::BufferHandle m_uniformRing;
+    u8* m_ringCpu = nullptr;
+    u64 m_ringFrame = ~0ull;
+    u32 m_ringHead = 0;
+
+    rhi::TextureHandle m_white;
+    std::vector<rhi::ShaderHandle> m_shaders;
+    std::vector<rhi::PipelineHandle> m_pipelines;
+    u32 m_ready = 0, m_failed = 0;
+};
+
+} // namespace ayana::render

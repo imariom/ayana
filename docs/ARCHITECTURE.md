@@ -89,11 +89,25 @@ scripts:
    `consumeUiKeys`), turns the window's text input on while a field is edited, and queues the events on the
    `ScriptSystem`, which calls On Click / On Value Changed / On Submit at the start of the next update.
 3. When rendering, `updateUi(scene, screen, &renderWorld, textures, fonts)` adds `UiQuad`s (canvases by order,
-   elements in Hierarchy order, each with its scroll views' clip) and `Renderer::drawUi` draws them after
+   elements in Hierarchy order, each with its scroll views' clip) and the renderer's UI pass draws them after
    tonemapping, through the sprite shader's `fsUi` entry (sRGB out, scissored per clip).
 
 Nothing in the UI writes what the user set: value displays, hidden checkmarks and clamped scrolling are worked out
 at layout and draw time, and only transient fields (marked `Transient`) change.
+
+### Drawing a view (D-235)
+
+`Renderer::render` (3D) and `render2D` each put together a `PassList` and run it. A `Pass` declares the textures it
+reads and what it draws into, and records its draws; the list works out the state changes between passes, and stops a
+pass that reads something no earlier pass wrote. The passes are in `engine/render/src/passes`, a file each:
+
+| File | What it adds |
+|---|---|
+| `Scene3D` | sky, meshes, sprites and the 3D grid |
+| `Scene2D` | sprites with the water between them, and the 2D grid, after `Lights2D` and the reflections of `Water2D` |
+| `Bloom`, `Output` (`Post.h`) | what follows either scene: the halo, then the curve and sRGB into the target |
+| `Sprites` | draws sprites and tile chunks for the others, and adds the game's UI |
+| `Context` | not a pass: the buffers, layouts, samplers and pipelines they share |
 
 ### The 2D frame (D-088)
 

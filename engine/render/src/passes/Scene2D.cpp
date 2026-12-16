@@ -1,0 +1,130 @@
+#include "Scene2D.h"
+
+#include <ayana/shaders/grid2d.h>
+
+#include <algorithm>
+#include <limits>
+
+namespace ayana::render {
+
+using namespace math;
+
+namespace {
+struct alignas(16) Grid2DUniforms {
+    mat4 invViewProj;
+    vec4 params; // x = cell size, y = world units per screen pixel, z = an art pixel's size, w = how strongly those show
+    vec4 color;
+    vec4 cells; // x = 1 with the cells and axes, 0 = the art's pixels only
+};
+} // namespace
+
+Scene2D::Scene2D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_lights(ctx, sprites), m_water(ctx, sprites, m_lights) {
+    const auto vs = ctx.shader(shaders::grid2d::metalCode(), shaders::grid2d::spirvCode(), rhi::ShaderStage::Vertex, "vsMain", "grid2d.vs");
+    const auto fs = ctx.shader(shaders::grid2d::metalCode(), shaders::grid2d::spirvCode(), rhi::ShaderStage::Fragment, "fsMain", "grid2d.fs");
+    const rhi::DescriptorSetLayoutHandle layouts[] = {ctx.uniformLayout};
+    const rhi::BlendState alphaBlend[] = {{.enable = true}};
+    m_grid = ctx.pipeline({.vertexShader = vs,
+                           .fragmentShader = fs,
+                           .setLayouts = layouts,
+                           .cullMode = rhi::CullMode::None,
+                           .depth = {false, false, rhi::CompareOp::Always},
+                           .colorFormats = kHdrFormats,
+                           .blend = alphaBlend,
+                           .depthFormat = kDepthFormat,
+                           .debugName = "Grid2D"});
+    m_gridSet = ctx.uniformSet(sizeof(Grid2DUniforms));
+}
+
+Scene2D::~Scene2D() {
+    m_lights.destroyTarget(m_light);
+    m_ctx.device.destroy(m_gridSet);
+}
+
+void Scene2D::add(PassList& passes, const RenderWorld& world, const Camera2D& camera, const SceneTarget& scene,
+                  float framebufferScale, Bloom& bloom) {
+    const mat4 viewProj = camera.viewProj(scene.width, scene.height, framebufferScale);
+    std::vector<rhi::TextureHandle> reads;
+    const bool lit = world.lit2D();
+    if (lit) {
+        m_lights.addShadows(passes, world);
+        m_lights.add(passes, world, viewProj, m_light, scene.width, scene.height);
+        reads.push_back(m_light.texture);
+    }
+
+    // Water (D-143): each visible surface's reflection is rendered first.
+    m_waters.clear();
+    if (!world.water2D.empty()) {
+        const vec4 seen = camera.visibleRect(scene.width, scene.height, framebufferScale);
+        for (const Water2DDraw& w : world.water2D)
+            if (w.rect.x < seen.z && w.rect.z > seen.x && w.rect.y < seen.w && w.rect.w > seen.y) m_waters.push_back(&w);
+        std::stable_sort(m_waters.begin(), m_waters.end(), [](auto* a, auto* b) { return a->order < b->order; });
+        m_water.addReflections(passes, world, m_waters, viewProj.cols[0].x * static_cast<float>(scene.width) * 0.5f, lit);
+        for (usize i = 0; i < m_waters.size(); ++i) reads.push_back(m_water.reflection(i));
+    }
+
+    const bool grid = world.drawGrid || world.pixelGrid2D > 0.0f;
+    const bool blooms = world.lighting2D && world.bloomStrength > 0.0f;
+    const u32 gridUniforms =
+        grid ? m_ctx.uniforms(Grid2DUniforms{inverse(viewProj),
+                                             {world.gridCell2D, 1.0f / camera.screenPixelsPerUnit(framebufferScale),
+                                              1.0f / camera.pixelsPerUnit, world.pixelGrid2D},
+                                             world.gridColor2D,
+                                             {world.drawGrid ? 1.0f : 0.0f, 0, 0, 0}})
+             : 0;
+    // The empty background takes the ambient light too.
+    const vec3 clear = lit ? world.clearColor * world.ambient2D : world.clearColor;
+    passes.add({.name = "Scene2D",
+                .reads = std::move(reads),
+                .color = {scene.hdr, rhi::LoadOp::Clear, rhi::StoreOp::Store, {clear.x, clear.y, clear.z, 1}},
+                .depth = {scene.depth},
+                .width = scene.width,
+                .height = scene.height,
+                .record = [this, &world, &scene, viewProj, lit, gridUniforms, gridHere = grid && !blooms](rhi::CommandList& cmd) {
+        drawScene(cmd, world, {viewProj, m_sprites.in2D, lit ? m_light.set : m_ctx.whiteSet, scene.width, scene.height});
+        if (gridHere) drawGrid(cmd, gridUniforms);
+    }});
+    if (!blooms) return;
+
+    // Bloom comes before the grid, so editor lines don't glow.
+    bloom.add(passes, scene, world.bloomStrength, world.bloomSpread);
+    if (grid)
+        passes.add({.name = "Overlay2D",
+                    .color = {scene.hdr, rhi::LoadOp::Load},
+                    .depth = {scene.depth},
+                    .width = scene.width,
+                    .height = scene.height,
+                    .record = [this, gridUniforms](rhi::CommandList& cmd) { drawGrid(cmd, gridUniforms); }});
+}
+
+void Scene2D::drawScene(rhi::CommandList& cmd, const RenderWorld& world, const Sprites::View& view) {
+    if (m_waters.empty()) {
+        m_sprites.draw(cmd, world.sprites, world.chunks, view);
+        return;
+    }
+    // Sprites up to each water's order, then the water, then the rest.
+    std::vector<SpriteDraw> group;
+    group.reserve(world.sprites.size());
+    const auto drawGroup = [&](i64 above, i64 upTo) {
+        group.clear();
+        for (const SpriteDraw& s : world.sprites)
+            if (s.order > above && s.order <= upTo) group.push_back(s);
+        if (!group.empty()) m_sprites.draw(cmd, group, world.chunks, view);
+    };
+    i64 drawnUpTo = std::numeric_limits<i64>::min();
+    for (usize i = 0; i < m_waters.size(); ++i) {
+        drawGroup(drawnUpTo, m_waters[i]->order);
+        drawnUpTo = std::max<i64>(drawnUpTo, m_waters[i]->order);
+        m_water.draw(cmd, world, *m_waters[i], i, view.viewProj);
+    }
+    drawGroup(drawnUpTo, std::numeric_limits<i64>::max());
+}
+
+void Scene2D::drawGrid(rhi::CommandList& cmd, u32 uniforms) {
+    const u32 offsets[1] = {uniforms};
+    cmd.setPipeline(m_grid);
+    cmd.bindDescriptorSet(0, m_gridSet, offsets);
+    cmd.draw(3);
+    ++m_ctx.stats.drawCalls;
+}
+
+} // namespace ayana::render

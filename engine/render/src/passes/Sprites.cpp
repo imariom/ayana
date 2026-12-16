@@ -1,0 +1,275 @@
+#include "Sprites.h"
+
+#include "ayana/core/Log.h"
+
+#include <ayana/shaders/sprite.h>
+
+#include <algorithm>
+
+namespace ayana::render {
+
+using namespace math;
+
+Sprites::Sprites(Context& ctx) : m_ctx(ctx) {
+    ring = {.what = "sprites", .stride = sizeof(SpriteInstance), .perFrame = 32768, .maxPerFrame = 1u << 20,
+            .uniformRange = sizeof(SpriteFrameUniforms)};
+    ctx.createRing(ring, ring.perFrame);
+
+    using rhi::ShaderStage;
+    const auto vs = ctx.shader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Vertex, "vsMain", "sprite.vs");
+    const auto fs = ctx.shader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Fragment, "fsMain", "sprite.fs");
+    const rhi::DescriptorSetLayoutHandle layouts[] = {ctx.ringLayout, ctx.textureLayout, ctx.textureLayout};
+    const rhi::BlendState alphaBlend[] = {{.enable = true}};
+    // Additive: add the sprite's color, weighted by its alpha, and leave the target's alpha alone.
+    const rhi::BlendState additiveBlend[] = {{.enable = true,
+                                              .srcColor = rhi::BlendFactor::SrcAlpha,
+                                              .dstColor = rhi::BlendFactor::One,
+                                              .srcAlpha = rhi::BlendFactor::Zero,
+                                              .dstAlpha = rhi::BlendFactor::One}};
+    rhi::GraphicsPipelineDesc desc{.vertexShader = vs,
+                                   .fragmentShader = fs,
+                                   .setLayouts = layouts,
+                                   .cullMode = rhi::CullMode::None,
+                                   .depth = {true, true, rhi::CompareOp::Greater},
+                                   .colorFormats = kHdrFormats,
+                                   .blend = alphaBlend,
+                                   .depthFormat = kDepthFormat,
+                                   .debugName = "Sprites3D"};
+    in3D[0] = ctx.pipeline(desc);
+    desc.blend = additiveBlend;
+    desc.depth = {true, false, rhi::CompareOp::Greater}; // glows don't hide what's behind them
+    desc.debugName = "Sprites3DAdditive";
+    in3D[1] = ctx.pipeline(desc);
+    desc.depth = {false, false, rhi::CompareOp::Always};
+    desc.debugName = "Sprites2DAdditive";
+    in2D[1] = ctx.pipeline(desc);
+    desc.blend = alphaBlend;
+    desc.debugName = "Sprites2D";
+    in2D[0] = ctx.pipeline(desc);
+
+    // Game UI: the sprite shader onto the output format, alpha-blended, no depth (D-102).
+    const auto uiFs = ctx.shader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Fragment, "fsUi", "ui.fs");
+    const rhi::Format output[] = {ctx.outputFormat};
+    m_uiPipeline = ctx.pipeline({.vertexShader = vs,
+                                 .fragmentShader = uiFs,
+                                 .setLayouts = layouts,
+                                 .cullMode = rhi::CullMode::None,
+                                 .colorFormats = output,
+                                 .blend = alphaBlend,
+                                 .debugName = "UI"});
+}
+
+Sprites::~Sprites() {
+    rhi::Device& d = m_ctx.device;
+    for (auto& [key, set] : m_sets) d.destroy(set);
+    m_ctx.destroyRing(ring);
+    if (m_chunkSet) d.destroy(m_chunkSet);
+    if (m_chunkBuffer) d.destroy(m_chunkBuffer);
+}
+
+rhi::DescriptorSetHandle Sprites::textureSet(rhi::TextureHandle texture, SpriteFilter filter) {
+    const u64 key = (u64{texture.index} << 32) | (u64{texture.generation} << 1) | (filter == SpriteFilter::Linear ? 1u : 0u);
+    if (auto it = m_sets.find(key); it != m_sets.end()) return it->second;
+    return m_sets.emplace(key, m_ctx.textureSet(texture, filter == SpriteFilter::Linear ? m_ctx.linearClamp : m_ctx.nearestClamp))
+        .first->second;
+}
+
+void Sprites::releaseStaleSets() {
+    // Sets whose texture was destroyed (e.g. reloaded asset) are no longer reachable.
+    for (auto it = m_sets.begin(); it != m_sets.end();) {
+        const rhi::TextureHandle tex{static_cast<u32>(it->first >> 32), static_cast<u32>((it->first >> 1) & 0x7fffffffu)};
+        if (!m_ctx.device.textureDesc(tex)) {
+            m_ctx.device.destroy(it->second);
+            it = m_sets.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
+                   std::span<const std::shared_ptr<const SpriteChunk>> chunks, const View& view) {
+    const std::vector<SpriteBatch> batches = buildSpriteBatches(sprites, m_order);
+    if (batches.empty()) return;
+    releaseStaleSets();
+
+    auto count = static_cast<u32>(m_order.size());
+    void* cpu = nullptr;
+    const u32 regionFirst = m_ctx.allocFrom(ring, count, cpu);
+    if (count < m_order.size()) log::warn("Sprite budget exceeded: drawing {} of {}", count, m_order.size());
+    if (count == 0) return;
+
+    auto* out = static_cast<SpriteInstance*>(cpu);
+    for (u32 i = 0; i < count; ++i) {
+        const SpriteDraw& s = sprites[m_order[i]];
+        out[i] = {{s.center.x, s.center.y},
+                  {s.size.x, s.size.y},
+                  {s.uvRect.x, s.uvRect.y, s.uvRect.z, s.uvRect.w},
+                  {s.color.x, s.color.y, s.color.z, s.color.w},
+                  {s.rotation, s.depth},
+                  s.emissive,
+                  0.0f};
+    }
+    // One uniform block for the pass; each batch starts at its first sprite's first vertex (D-146), so a scene with
+    // many textures doesn't run the uniform ring out.
+    const SpriteFrameUniforms fu{view.viewProj,
+                                 {0.01f, 0.0f, 1.0f / static_cast<float>(view.width), 1.0f / static_cast<float>(view.height)}};
+    const u32 offsets[1] = {m_ctx.uniforms(fu)};
+    rhi::PipelineHandle bound;
+    // Chunks are in their tilemap's space, so each tilemap has its own block.
+    struct Placed {
+        vec2 center, size;
+        float depth;
+        u32 offset;
+    };
+    std::vector<Placed> places;
+    const auto placeOf = [&](const SpriteDraw& s) {
+        for (const Placed& p : places)
+            if (p.center == s.center && p.size == s.size && p.depth == s.depth) return p.offset;
+        const SpriteFrameUniforms at{view.viewProj * math::translation({s.center.x, s.center.y, s.depth}) * math::scaling({s.size.x, s.size.y, 1.0f}),
+                                     fu.params};
+        places.push_back({s.center, s.size, s.depth, m_ctx.uniforms(at)});
+        return places.back().offset;
+    };
+    for (const SpriteBatch& b : batches) {
+        if (b.first >= count) break;
+        const rhi::PipelineHandle pipeline = view.pipelines[static_cast<usize>(b.blend)];
+        if (pipeline != bound) {
+            cmd.setPipeline(pipeline);
+            bound = pipeline;
+        }
+        u32 n = std::min(b.count, count - b.first), first = regionFirst + b.first;
+        if (b.chunk) {
+            const SpriteDraw& s = sprites[m_order[b.first]];
+            const std::optional<u32> at = chunkOnGpu(*chunks[static_cast<usize>(s.chunk)]);
+            if (!at) continue;
+            const u32 place[1] = {placeOf(s)};
+            n = s.count;
+            first = *at + s.first;
+            cmd.bindDescriptorSet(0, m_chunkSet, place);
+        } else {
+            cmd.bindDescriptorSet(0, ring.set, offsets);
+        }
+        cmd.bindDescriptorSet(1, textureSet(b.texture, b.filter));
+        cmd.bindDescriptorSet(2, view.light);
+        cmd.draw(6 * n, 1, 6 * first, 0);
+        ++m_ctx.stats.drawCalls;
+        m_ctx.stats.triangles += 2 * n;
+    }
+}
+
+void Sprites::createChunkBuffer(u32 slots) {
+    rhi::Device& d = m_ctx.device;
+    // As with the ring: draws already recorded keep the old one until the GPU is done with it.
+    if (m_chunkBuffer) d.destroy(m_chunkBuffer);
+    if (m_chunkSet) d.destroy(m_chunkSet);
+    m_chunkSlotCount = slots;
+    const u64 bytes = u64{slots} * SpriteChunk::kMaxSprites * sizeof(SpriteInstance);
+    m_chunkBuffer = d.createBuffer(
+        {.size = bytes, .usage = rhi::BufferUsage::Storage, .memory = rhi::MemoryType::Upload, .debugName = "SpriteChunks"});
+    m_chunkSet = m_ctx.ringSet(sizeof(SpriteFrameUniforms), m_chunkBuffer, bytes);
+    m_chunkCpu = static_cast<u8*>(d.mappedPointer(m_chunkBuffer));
+    m_chunkSlots.clear();
+    m_freeChunkSlots.clear();
+    for (u32 slot = slots; slot-- > 0;) m_freeChunkSlots.push_back(slot);
+}
+
+std::optional<u32> Sprites::chunkOnGpu(const SpriteChunk& chunk) {
+    constexpr u32 kPerSlot = static_cast<u32>(SpriteChunk::kMaxSprites);
+    const u64 frame = m_ctx.device.frameNumber();
+    if (const auto it = m_chunkSlots.find(chunk.id); it != m_chunkSlots.end()) {
+        it->second.lastFrame = frame;
+        return it->second.slot * kPerSlot;
+    }
+    if (m_freeChunkSlots.empty() && m_chunkSlotCount > 0)
+        std::erase_if(m_chunkSlots, [&](const auto& entry) {
+            if (entry.second.lastFrame + rhi::kMaxFramesInFlight > frame) return false; // the GPU may be reading it
+            m_freeChunkSlots.push_back(entry.second.slot);
+            return true;
+        });
+    if (m_freeChunkSlots.empty()) {
+        if (m_chunkSlotCount >= kMaxChunkSlots) {
+            if (!m_warnedChunks) log::warn("Too many tiles in view: some blocks of tiles aren't drawn");
+            m_warnedChunks = true;
+            return std::nullopt;
+        }
+        createChunkBuffer(m_chunkSlotCount ? m_chunkSlotCount * 2 : kInitialChunkSlots);
+    }
+    const u32 slot = m_freeChunkSlots.back();
+    m_freeChunkSlots.pop_back();
+    m_chunkSlots[chunk.id] = {slot, frame};
+    auto* out = reinterpret_cast<SpriteInstance*>(m_chunkCpu + u64{slot} * kPerSlot * sizeof(SpriteInstance));
+    for (usize i = 0; i < std::min(chunk.quads.size(), SpriteChunk::kMaxSprites); ++i) {
+        const SpriteChunk::Quad& q = chunk.quads[i];
+        out[i] = {{q.center.x, q.center.y}, {q.size.x, q.size.y}, {q.uvRect.x, q.uvRect.y, q.uvRect.z, q.uvRect.w}, {1.0f, 1.0f, 1.0f, 1.0f},
+                  {0.0f, 0.0f}, 0.0f, 0.0f};
+    }
+    ++m_ctx.stats.chunksUploaded;
+    return slot * kPerSlot;
+}
+
+void Sprites::addUi(PassList& passes, const RenderWorld& world, rhi::TextureHandle target, u32 width, u32 height) {
+    if (world.ui.empty()) return;
+    passes.add({.name = "UI",
+                .color = {target, rhi::LoadOp::Load},
+                .width = width,
+                .height = height,
+                .record = [this, &world, width, height](rhi::CommandList& cmd) { drawUi(cmd, world, width, height); }});
+}
+
+void Sprites::drawUi(rhi::CommandList& cmd, const RenderWorld& world, u32 width, u32 height) {
+    releaseStaleSets();
+    auto count = static_cast<u32>(world.ui.size());
+    void* cpu = nullptr;
+    const u32 regionFirst = m_ctx.allocFrom(ring, count, cpu);
+    if (count < world.ui.size()) log::warn("UI budget exceeded: drawing {} of {} quads", count, world.ui.size());
+    if (count == 0) return;
+    auto* out = static_cast<SpriteInstance*>(cpu);
+    for (u32 i = 0; i < count; ++i) {
+        const UiQuad& q = world.ui[i];
+        // The sprite shader puts uv.w at the quad's first row; with y down that row is the top.
+        out[i] = {{q.rect.x + q.rect.z * 0.5f, q.rect.y + q.rect.w * 0.5f},
+                  {q.rect.z, q.rect.w},
+                  {q.uv.x, q.uv.w, q.uv.z, q.uv.y},
+                  {q.color.x, q.color.y, q.color.z, q.color.w},
+                  {0.0f, 0.0f},
+                  1.0f,
+                  0.0f};
+    }
+    cmd.setPipeline(m_uiPipeline);
+    // Pixels, y down.
+    const mat4 proj = orthographicReverseZ(0.0f, static_cast<float>(width), static_cast<float>(height), 0.0f, -1.0f, 1.0f);
+    const auto scissorOf = [&](const vec4& clip) -> rhi::Rect {
+        if (clip.z < 0.0f) return {0, 0, width, height};
+        const float x0 = std::clamp(clip.x, 0.0f, static_cast<float>(width));
+        const float y0 = std::clamp(clip.y, 0.0f, static_cast<float>(height));
+        const float x1 = std::clamp(clip.x + clip.z, x0, static_cast<float>(width));
+        const float y1 = std::clamp(clip.y + clip.w, y0, static_cast<float>(height));
+        return {static_cast<i32>(x0), static_cast<i32>(y0), static_cast<u32>(x1 - x0), static_cast<u32>(y1 - y0)};
+    };
+    // Runs of quads that share a texture, filter and clip are one draw, all with one uniform block (D-146).
+    const SpriteFrameUniforms fu{proj, {-1.0f, 0.0f, 0.0f, 0.0f}};
+    const u32 offsets[1] = {m_ctx.uniforms(fu)};
+    for (u32 first = 0; first < count;) {
+        const UiQuad& q = world.ui[first];
+        u32 end = first + 1;
+        while (end < count && world.ui[end].texture == q.texture && world.ui[end].filter == q.filter &&
+               world.ui[end].clip == q.clip)
+            ++end;
+        if (q.texture) {
+            const rhi::Rect sc = scissorOf(q.clip);
+            if (sc.width > 0 && sc.height > 0) {
+                cmd.setScissor(sc);
+                cmd.bindDescriptorSet(0, ring.set, offsets);
+                cmd.bindDescriptorSet(1, textureSet(q.texture, q.filter));
+                cmd.bindDescriptorSet(2, m_ctx.whiteSet);
+                cmd.draw(6 * (end - first), 1, 6 * (regionFirst + first), 0);
+                ++m_ctx.stats.drawCalls;
+                m_ctx.stats.triangles += 2 * (end - first);
+            }
+        }
+        first = end;
+    }
+}
+
+} // namespace ayana::render
