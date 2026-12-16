@@ -57,12 +57,15 @@ ShadowOutline shadowOutline(const ShadowCaster2D& caster, const Collider2D* coll
     ShadowShape2D shape = caster.shape;
     vec2 size = caster.size, offset = caster.offset;
     float radius = caster.radius;
+    const std::vector<vec2>* points = &caster.points;
     if (caster.useCollider && collider) {
         offset = collider->offset;
         size = collider->size;
         radius = collider->radius;
+        points = &collider->points;
         shape = collider->shape == ColliderShape2D::Circle    ? ShadowShape2D::Circle
                 : collider->shape == ColliderShape2D::Capsule ? ShadowShape2D::Capsule
+                : collider->shape == ColliderShape2D::Polygon ? ShadowShape2D::Polygon
                                                               : ShadowShape2D::Box;
     }
     const vec2 scale{math::length(world.cols[0].xyz()), math::length(world.cols[1].xyz())};
@@ -101,8 +104,8 @@ ShadowOutline shadowOutline(const ShadowCaster2D& caster, const Collider2D* coll
         break;
     }
     case ShadowShape2D::Polygon:
-        if (caster.points.size() < 3) return out;
-        for (const vec2 p : caster.points) out.points.push_back(place(offset + p));
+        if (points->size() < 3) return out;
+        for (const vec2 p : *points) out.points.push_back(place(offset + p));
         break;
     }
     finish(out);

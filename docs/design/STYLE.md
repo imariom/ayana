@@ -319,7 +319,8 @@ with `accent` when hovered or dragged, and a ring in the middle for the offset. 
 they use `gizmoShadow` (`#B49CFF`, every theme) instead of `accent`. A polygon's points are `gizmoCenter` circles
 (the selected one filled), and the edge under the mouse thickens to show where a double-click adds a point. With
 both a collider and a caster of its own, a Collider | Shadow switch sits at the bottom middle, and the hint chip
-above it. Shadow casters' outlines are `gizmoShadow`: the selection's always, every caster's with Show > Shadow
+above it. A Collider 2D polygon is edited the same way in `accent`; one whose edges cross is outlined in `statusError`
+(D-212). Shadow casters' outlines are `gizmoShadow`: the selection's always, every caster's with Show > Shadow
 Casters or while Edit Shape is active. A selected Water 2D shows its rectangle in `gizmoWater` (`#5CD6E8`, every
 theme), its waterline 3 pt thick, and its sides dashed upward as far as its reflection reaches (D-143). An Ellipse
 shows its oval, with the rectangle faint around it (D-145). No camera hint (the zoom is in ☰). The frame rate is in the

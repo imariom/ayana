@@ -7,6 +7,7 @@
 #include "../app/Fonts.h"
 #include "../app/Icons.h"
 #include "../app/Widgets.h"
+#include "ColliderEdit.h"
 #include "HierarchyPanel.h"
 
 #include <ayana/core/Log.h>
@@ -196,6 +197,10 @@ scene::EntityId SceneViewPanel::pick(EditorContext& ctx, ImVec2 min, ImVec2 max,
                 const mat4 w = s.worldMatrix(e);
                 const vec2 scale{math::length(w.cols[0].xyz()), math::length(w.cols[1].xyz())};
                 const scene::Collider2D& c = *ctx.scene->get<scene::Collider2D>(e);
+                if (c.shape == scene::ColliderShape2D::Polygon) {
+                    if (insidePolygon(c.points, ColliderFrame::of(s, e).toCollider(p) - c.offset)) consider(e, INT32_MAX - 1);
+                    continue;
+                }
                 const vec2 half = c.shape == scene::ColliderShape2D::Circle
                                       ? vec2{c.radius * scale.x, c.radius * scale.y}
                                       : vec2{c.size.x * scale.x * 0.5f, c.size.y * scale.y * 0.5f};

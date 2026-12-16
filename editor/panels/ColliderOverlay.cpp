@@ -2,6 +2,7 @@
 
 #include "../app/Theme.h"
 
+#include <ayana/physics/Polygon.h>
 #include <ayana/scene/Components.h>
 #include <ayana/scene/Tilemap.h>
 
@@ -49,6 +50,12 @@ void drawColliderOutlines(const scene::Scene& scene, ImDrawList* dl, const rende
                 const ImVec2 center = toScreen(f.toWorld(o));
                 const ImVec2 edge = toScreen(f.toWorld(o) + vec2{r, 0.0f});
                 dl->AddCircle(center, std::abs(edge.x - center.x), color, 32, thick);
+            } else if (col.shape == scene::ColliderShape2D::Polygon) {
+                ImVector<ImVec2> pts;
+                for (const vec2 p : col.points) pts.push_back(toScreen(f.toWorld(o + p)));
+                // One that can't collide (crossed edges, too few corners) shows in the error color.
+                const bool usable = !physics::convexPieces(col.points).empty();
+                dl->AddPolyline(pts.Data, pts.Size, usable ? color : c.statusError.u32(), thick, ImDrawFlags_Closed);
             } else { // capsule: two half circles joined by lines (in world units, as physics builds it)
                 const float wdt = std::abs(col.size.x * f.scale.x), hgt = std::abs(col.size.y * f.scale.y);
                 const float r = wdt * 0.5f, half = std::max(0.0f, hgt * 0.5f - r);

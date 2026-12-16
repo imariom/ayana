@@ -2,6 +2,7 @@
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scene/Scene.h>
 #include <ayana/scene/SceneFile.h>
+#include <ayana/scene/Shadows2D.h>
 #include <ayana/scripting/ScriptSystem.h>
 #include <doctest/doctest.h>
 
@@ -550,4 +551,52 @@ TEST_CASE("joints wait for their bodies, follow changes, break; materials apply 
     CHECK_FALSE(s.get<Joint2D>(a)->enabled);
     CHECK_FALSE(s.get<Joint2D>(a)->joint.valid());
     physics.stop(s);
+}
+
+TEST_CASE("polygon colliders: scaled, changed while running, kept in files, and they cast shadows (D-212)") {
+    registerReflection();
+    Scene s;
+    const EntityId ramp = s.create("Ramp");
+    s.transform(ramp).scale = {2.0f, 1.0f, 1.0f};
+    Collider2D slope;
+    slope.shape = ColliderShape2D::Polygon;
+    slope.points = {{-2.0f, 0.0f}, {2.0f, 0.0f}, {-2.0f, 2.0f}}; // down to the right
+    s.set(ramp, slope);
+    const EntityId ball = s.create("Ball");
+    s.transform(ball).position = {-2.0f, 3.0f, 0.0f};
+    Collider2D round;
+    round.shape = ColliderShape2D::Circle;
+    round.radius = 0.25f;
+    s.set(ball, round);
+    RigidBody2D free;
+    free.fixedRotation = false; // it rolls
+    s.set(ball, free);
+
+    std::string error;
+    const std::optional<Scene> read = readScene(writeScene(s), &error);
+    REQUIRE_MESSAGE(read, error);
+    const Scene& loaded = *read;
+    bool found = false;
+    for (const EntityId e : loaded.all())
+        if (const Collider2D* c = loaded.get<Collider2D>(e); c && loaded.name(e) == "Ramp")
+            found = c->shape == ColliderShape2D::Polygon && c->points == slope.points;
+    CHECK(found);
+
+    PhysicsSystem2D physics;
+    physics.start(s, {0.0f, -20.0f});
+    run(physics, s, 40);
+    const math::vec3 at = s.transform(ball).position;
+    CHECK(at.x > -1.9f); // it rolls down
+    CHECK(at.y > 0.5f);  // and on the slope: y = 1 - x / 4, as wide as the object's scale makes it
+    CHECK(at.y == doctest::Approx(1.0f - at.x * 0.25f + 0.2577f).epsilon(0.05));
+
+    // Corners moved during Play: the ramp is far below now.
+    s.get<Collider2D>(ramp)->points = {{-2.0f, -10.0f}, {2.0f, -10.0f}, {-2.0f, -9.0f}};
+    run(physics, s, 30);
+    CHECK(s.transform(ball).position.y < at.y - 1.0f);
+    physics.stop(s);
+
+    const ShadowOutline shadow = shadowOutline(ShadowCaster2D{}, &slope, s.worldMatrix(ramp));
+    REQUIRE(shadow.points.size() == 3);
+    CHECK(shadow.points[0].x == -4.0f);
 }

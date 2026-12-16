@@ -36,7 +36,8 @@ namespace {
 bool colliderFieldVisible(const reflect::FieldInfo& f, const void* object) {
     const auto& c = *static_cast<const scene::Collider2D*>(object);
     if (f.name == "radius") return c.shape == scene::ColliderShape2D::Circle;
-    if (f.name == "size") return c.shape != scene::ColliderShape2D::Circle;
+    if (f.name == "size") return c.shape == scene::ColliderShape2D::Box || c.shape == scene::ColliderShape2D::Capsule;
+    if (f.name == "points") return c.shape == scene::ColliderShape2D::Polygon;
     return true;
 }
 
@@ -338,6 +339,13 @@ void InspectorPanel::draw(EditorContext& ctx) {
                 // Play mode: remember what the user changed (amber outline, note below).
                 const FieldChanged changed = [&](const reflect::FieldInfo& f) {
                     if (selectedNow.size() > 1) propagate(f);
+                    if (t->id == reflect::typeId<scene::Collider2D>() && f.name == "shape") // a new polygon starts as the box (D-212)
+                        for (const scene::EntityId o : selectedNow.empty() ? std::vector<scene::EntityId>{id} : selectedNow)
+                            if (scene::Collider2D* c2 = scn.get<scene::Collider2D>(o);
+                                c2 && c2->shape == scene::ColliderShape2D::Polygon && c2->points.empty()) {
+                                const math::vec2 h = c2->size * 0.5f;
+                                c2->points = {{-h.x, -h.y}, {h.x, -h.y}, {h.x, h.y}, {-h.x, h.y}};
+                            }
                     if (!ctx.playing) return;
                     for (const scene::EntityId o : selectedNow.empty() ? std::vector<scene::EntityId>{id} : selectedNow) {
                         const EditorContext::LiveEdit edit{scn.guid(o), t->id, std::string(f.name)};

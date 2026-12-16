@@ -304,7 +304,55 @@ void EditorApp::debugColliders(u64 frame) {
         m_focusPanels = {"Game"};
         m_focusFrames = 2;
     }
-    if (frame == 63) endCheck();
+    if (m_options.debugCollidersGame) {
+        if (frame == 63) endCheck();
+        return;
+    }
+    // A polygon (D-212): a point dragged, one added with a double-click, one deleted; three steps, undone.
+    const auto pointCount = [&box] { return box() ? box()->points.size() : usize{0}; };
+    const auto lastStep = [this] { return m_commands.undoCount() ? m_commands.undoName(m_commands.undoCount() - 1) : std::string(); };
+    if (frame == 64) {
+        scene::Collider2D c;
+        c.shape = scene::ColliderShape2D::Polygon;
+        c.points = {{-2.0f, -1.0f}, {2.0f, -1.0f}, {2.0f, 1.0f}, {-2.0f, 1.0f}};
+        m_scene.set(crate, c);
+        m_commands.markEdit("Make Polygon");
+        m_ctx.snapEnabled = false;
+    }
+    if (frame == 68) {
+        before = m_commands.undoCount();
+        from = screen({42.0f, 41.0f}); // the top right corner, in past the middle: an L becomes a dart
+        to = screen({39.5f, 39.5f});
+    }
+    if (frame >= 69 && frame <= 86) {
+        const float t = std::clamp((static_cast<float>(frame) - 72.0f) / 11.0f, 0.0f, 1.0f);
+        io.AddMousePosEvent(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+        if (frame == 71) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        if (frame == 85) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    }
+    if (frame == 90) {
+        const bool moved = pointCount() == 4 && near(box()->points[2].x, -0.5f) && near(box()->points[2].y, -0.5f);
+        check(moved && lastStep() == "Edit Collider", std::format("colliders: a polygon's corner follows the mouse (\"{}\")", lastStep()));
+    }
+    if (frame >= 92 && frame <= 97) { // a double-click on the bottom edge
+        const math::vec2 at = screen({41.0f, 39.0f});
+        io.AddMousePosEvent(at.x, at.y);
+        if (frame == 94 || frame == 96) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        if (frame == 95 || frame == 97) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    }
+    if (frame == 102)
+        check(pointCount() == 5 && lastStep() == "Add Collider Point",
+              std::format("colliders: a double-click on an edge adds a corner ({}, \"{}\")", pointCount(), lastStep()));
+    if (frame == 104) deleteCommand();
+    if (frame == 110)
+        check(pointCount() == 4 && m_scene.exists(crate) && lastStep() == "Delete Collider Point",
+              std::format("colliders: Delete removes the corner and keeps the object ({}, \"{}\")", pointCount(), lastStep()));
+    if (frame == 112 || frame == 114 || frame == 116) m_commands.undo();
+    if (frame == 119)
+        check(pointCount() == 4 && near(box()->points[2].x, 2.0f) && m_commands.undoCount() == before,
+              "colliders: three undos give the rectangle back");
+    if (frame == 121) m_commands.redo(); // for the screenshot
+    if (frame == 125) endCheck();
 }
 
 // --debug-shadows (D-142; the Sandbox; --frames 110, with --screenshot to see the outline and the shadow): a lamp

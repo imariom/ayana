@@ -42,11 +42,13 @@ void dragColliderHandle(scene::Collider2D& collider, const ColliderDrag& drag, c
 scene::Collider2D casterAsCollider(const scene::ShadowCaster2D& caster);
 void setCasterFromCollider(scene::ShadowCaster2D& caster, const scene::Collider2D& shape);
 
-// Polygon points (Shadow Caster 2D, D-142). The edge nearest `p` (edge i runs from point i to point i + 1, the
+// Polygon points (Shadow Caster 2D, D-142; Collider 2D, D-212). The edge nearest `p` (edge i runs from point i to point i + 1, the
 // last back to the first) and its distance; -1 with fewer than two points.
 int nearestPolygonEdge(std::span<const math::vec2> points, math::vec2 p, float& distance);
 // Inserts `p` into edge `edge` (after point `edge`). Returns the new point's index.
 int insertPolygonPoint(std::vector<math::vec2>& points, int edge, math::vec2 p);
+// Whether `p` is inside (also a concave one).
+bool insidePolygon(std::span<const math::vec2> points, math::vec2 p);
 // Removes point `index` while more than three remain. Returns whether it did.
 bool removePolygonPoint(std::vector<math::vec2>& points, int index);
 

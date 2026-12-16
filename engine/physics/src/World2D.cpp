@@ -1,4 +1,5 @@
 #include "ayana/physics/World2D.h"
+#include "ayana/physics/Polygon.h"
 
 #include "ayana/core/Assert.h"
 
@@ -14,6 +15,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <map>
+#include <utility>
 
 namespace ayana::physics {
 
@@ -134,7 +137,36 @@ const char* toString(BodyType type) {
     return "?";
 }
 
+// The pairs of shapes that touch, as pairs of bodies: a body can have several shapes, and games are told once.
+class TouchingPairs {
+public:
+    // True when these are the first shapes of the two bodies to touch.
+    bool begin(b2ShapeId a, b2ShapeId b, BodyId bodyA, BodyId bodyB) {
+        const Bodies bodies{bodyA.value, bodyB.value};
+        if (!m_shapes.emplace(Shapes{b2StoreShapeId(a), b2StoreShapeId(b)}, bodies).second) return false;
+        return ++m_bodies[ordered(bodies)] == 1;
+    }
+    // True when they were the last. The shapes may be gone already.
+    bool end(b2ShapeId a, b2ShapeId b) {
+        const auto it = m_shapes.find({b2StoreShapeId(a), b2StoreShapeId(b)});
+        if (it == m_shapes.end()) return false;
+        const auto count = m_bodies.find(ordered(it->second));
+        m_shapes.erase(it);
+        if (--count->second > 0) return false;
+        m_bodies.erase(count);
+        return true;
+    }
+
+private:
+    using Shapes = std::pair<u64, u64>;
+    using Bodies = std::pair<u64, u64>;
+    static Bodies ordered(Bodies b) { return b.first <= b.second ? b : Bodies{b.second, b.first}; }
+    std::map<Shapes, Bodies> m_shapes;
+    std::map<Bodies, int> m_bodies;
+};
+
 struct World2D::Impl {
+    TouchingPairs sensorPairs, contactPairs;
     b2WorldId world{};
     b2BodyId ground = b2_nullBodyId; // a static body at the origin: what joints to the world hold on to
     float accumulator = 0.0f;
@@ -191,6 +223,21 @@ void World2D::addCapsule(BodyId body, math::vec2 a, math::vec2 b, float radius, 
     b2CreateCapsuleShape(unpack(body), &s, &capsule);
 }
 
+bool World2D::addPolygon(BodyId body, std::span<const math::vec2> outline, const ShapeDef& def) {
+    const b2ShapeDef s = shapeDef(def);
+    bool added = false;
+    for (const std::vector<math::vec2>& piece : convexPieces(outline, B2_MAX_POLYGON_VERTICES)) {
+        std::vector<b2Vec2> points;
+        for (const math::vec2 p : piece) points.push_back(v2(p));
+        const b2Hull hull = b2ComputeHull(points.data(), static_cast<int>(points.size()));
+        if (hull.count < 3) continue; // a sliver
+        const b2Polygon polygon = b2MakePolygon(&hull, 0.0f);
+        b2CreatePolygonShape(unpack(body), &s, &polygon);
+        added = true;
+    }
+    return added;
+}
+
 namespace {
 std::vector<b2ShapeId> shapesOf(b2BodyId body) {
     std::vector<b2ShapeId> shapes(static_cast<usize>(b2Body_GetShapeCount(body)));
@@ -232,27 +279,32 @@ void World2D::clearShapes(BodyId body) {
 
 void World2D::stepOnce() {
     b2World_Step(m->world, kFixedStep, subSteps);
-    // Collect events produced by this step.
+    // Collect events produced by this step. Begins first: something that went from one shape of a body to the next
+    // never left the body.
+    const auto valid = [](b2ShapeId a, b2ShapeId b) { return b2Shape_IsValid(a) && b2Shape_IsValid(b); };
     const b2SensorEvents se = b2World_GetSensorEvents(m->world);
     for (int i = 0; i < se.beginCount; ++i) {
         const b2SensorBeginTouchEvent& e = se.beginEvents[i];
-        if (b2Shape_IsValid(e.sensorShapeId) && b2Shape_IsValid(e.visitorShapeId))
-            m->sensorEvents.push_back({pack(b2Shape_GetBody(e.sensorShapeId)), pack(b2Shape_GetBody(e.visitorShapeId)), true});
+        if (!valid(e.sensorShapeId, e.visitorShapeId)) continue;
+        const BodyId sensor = pack(b2Shape_GetBody(e.sensorShapeId)), visitor = pack(b2Shape_GetBody(e.visitorShapeId));
+        if (m->sensorPairs.begin(e.sensorShapeId, e.visitorShapeId, sensor, visitor))
+            m->sensorEvents.push_back({sensor, visitor, true});
     }
     for (int i = 0; i < se.endCount; ++i) {
         const b2SensorEndTouchEvent& e = se.endEvents[i];
-        if (b2Shape_IsValid(e.sensorShapeId) && b2Shape_IsValid(e.visitorShapeId))
+        if (m->sensorPairs.end(e.sensorShapeId, e.visitorShapeId) && valid(e.sensorShapeId, e.visitorShapeId))
             m->sensorEvents.push_back({pack(b2Shape_GetBody(e.sensorShapeId)), pack(b2Shape_GetBody(e.visitorShapeId)), false});
     }
     const b2ContactEvents ce = b2World_GetContactEvents(m->world);
     for (int i = 0; i < ce.beginCount; ++i) {
         const b2ContactBeginTouchEvent& e = ce.beginEvents[i];
-        if (b2Shape_IsValid(e.shapeIdA) && b2Shape_IsValid(e.shapeIdB))
-            m->contactEvents.push_back({pack(b2Shape_GetBody(e.shapeIdA)), pack(b2Shape_GetBody(e.shapeIdB)), true});
+        if (!valid(e.shapeIdA, e.shapeIdB)) continue;
+        const BodyId bodyA = pack(b2Shape_GetBody(e.shapeIdA)), bodyB = pack(b2Shape_GetBody(e.shapeIdB));
+        if (m->contactPairs.begin(e.shapeIdA, e.shapeIdB, bodyA, bodyB)) m->contactEvents.push_back({bodyA, bodyB, true});
     }
     for (int i = 0; i < ce.endCount; ++i) {
         const b2ContactEndTouchEvent& e = ce.endEvents[i];
-        if (b2Shape_IsValid(e.shapeIdA) && b2Shape_IsValid(e.shapeIdB))
+        if (m->contactPairs.end(e.shapeIdA, e.shapeIdB) && valid(e.shapeIdA, e.shapeIdB))
             m->contactEvents.push_back({pack(b2Shape_GetBody(e.shapeIdA)), pack(b2Shape_GetBody(e.shapeIdB)), false});
     }
 }

@@ -118,6 +118,15 @@ int insertPolygonPoint(std::vector<math::vec2>& points, int edge, math::vec2 p) 
     return at;
 }
 
+bool insidePolygon(std::span<const math::vec2> points, math::vec2 p) {
+    bool in = false;
+    for (usize i = 0, j = points.size() - 1; i < points.size(); j = i++) {
+        const math::vec2 a = points[i], b = points[j];
+        if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) in = !in;
+    }
+    return in;
+}
+
 bool removePolygonPoint(std::vector<math::vec2>& points, int index) {
     if (points.size() <= 3 || index < 0 || index >= static_cast<int>(points.size())) return false;
     points.erase(points.begin() + index);

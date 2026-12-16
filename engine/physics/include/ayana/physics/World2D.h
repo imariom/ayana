@@ -8,6 +8,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
 // 2D physics on Box2D v3, behind a small engine-owned API so the rest of
@@ -74,7 +75,8 @@ struct RayHit {
     float fraction = 0.0f;
 };
 
-// Overlap begin/end between a sensor and another body (from the last step()).
+// Overlap begin/end between a sensor and another body (from the last step()). However many shapes the two have, one
+// begin when the first touch and one end when the last part (D-212); contacts too.
 struct SensorEvent {
     BodyId sensor;
     BodyId visitor;
@@ -141,6 +143,8 @@ public:
     void addBox(BodyId body, math::vec2 halfExtents, math::vec2 offset, float angle, const ShapeDef& def);
     void addCircle(BodyId body, float radius, math::vec2 offset, const ShapeDef& def);
     void addCapsule(BodyId body, math::vec2 a, math::vec2 b, float radius, const ShapeDef& def);
+    // A polygon, convex or not (convexPieces). False, and no shape, when its outline can't be used.
+    bool addPolygon(BodyId body, std::span<const math::vec2> outline, const ShapeDef& def);
 
     // Changes made while running (D-131), in place: contacts carry on, so no collision events start or end.
     // The body's type, gravity scale, damping, fixed rotation and bullet flag (not its pose or velocity).

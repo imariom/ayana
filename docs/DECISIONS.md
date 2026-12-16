@@ -4103,6 +4103,19 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-212 Polygon colliders are cut into convex pieces; events count bodies, not pieces (2026-12-16, TODO 1.2)
+
+* **Collider 2D** gets a Polygon shape: corners in order, either way round, convex or not. Box2D only takes convex
+  polygons of up to eight corners, so physics cuts the outline into triangles and joins those that stay convex.
+* **An outline that can't be used** (fewer than three corners, crossed edges) gets no shape, a warning in the Console
+  when Play starts, and `statusError` as its outline's color in the Scene view.
+* **Collision and trigger events are per pair of bodies:** one enter when the first shapes touch, one exit when the last
+  part. Before, every shape reported its own, which a collider made of pieces would show. Tile layers gain from it too:
+  walking across their merged rectangles is now one contact.
+* **The Edit Shape tool** edits it as a polygon shadow (D-142). Changing a collider to Polygon in the Inspector starts
+  from its box. A Shadow Caster with Use Collider takes the outline.
+* Not a chain shape: those have no inside, so triggers and moving bodies couldn't use them.
+
 ## D-211 Small textures are packed together while running, not into files (2026-12-16, TODO 1.1)
 
 * **Textures up to 256 x 256** share pages of up to 1024 x 1024, so sprites, tiles and UI images from different files
