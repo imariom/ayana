@@ -98,7 +98,8 @@ at layout and draw time, and only transient fields (marked `Transient`) change.
 ### The 2D frame (D-088)
 
 `render2D` draws sprites, tiles and particles in one sorted, batched list (a batch shares texture, filter and
-blend; alpha and additive have their own pipelines).
+blend; alpha and additive have their own pipelines). The order is the sorting layer, the order in it, then Y in a layer
+sorted by Y (`scene::drawOrder`, D-214).
 
 1. **Light buffer** (only when the view is lit: a non-white ambient or any Light 2D): half resolution,
    RGBA16F, cleared to the ambient color; each light is a quad added into it (`light2d.slang`).

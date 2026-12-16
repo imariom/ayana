@@ -132,6 +132,7 @@ struct EditorOptions {
     bool debugLongSession = false;       // --debug-long-session: 600 edits, undo / redo, play / stop; memory levels off
     bool debugConsole = false;           // --debug-console: clickable diagnostics in the Console (M3 step 1)
     bool debugPalette = false;           // --debug-palette: searches, runs a command, stays open (screenshots)
+    bool debugSorting = false;           // --debug-sorting: sorting layers: picking, Project Settings, undo (D-214)
     bool debugSlicer = false;            // --debug-slicer: slicing, dragging frames, pivots and shapes; undo (D-213)
     bool debugProfiler = false;          // --debug-profiler: CPU scopes, GPU passes and memory during Play; picking a frame
     bool debugAnimator = false;          // --debug-animator: a clip and an animator on the Player, edited, undone, played
@@ -254,6 +255,7 @@ private:
     void debugPalette(u64 frame);
     void debugAnimator(u64 frame);
     void debugProfiler(u64 frame);
+    void debugSorting(u64 frame);
     void debugSlicer(u64 frame);
     void profiledFrame(f32 dt); // frame(), recorded for the Profiler panel when it's shown
     void debugConsole(u64 frame);
@@ -373,6 +375,7 @@ private:
     void drawAgentBanner();
     void drawAgentSettings(); // the AI section of Project Settings
     bool drawInputSettings(); // the Input section (D-182): true when an action changed
+    bool drawSortingLayers();    // sorting layers (D-214): true when one changed
     bool drawPhysicsMaterials(); // physics materials (D-187): true when one changed
     void decideAgentProposal(u64 id, bool accept); // a card's Accept / Reject (D-165)
     std::vector<assist::McpServer::ConnectionInfo> connectedAgents() const; // allowed agents connected now

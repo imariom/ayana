@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <numbers>
 #include <vector>
 
@@ -150,4 +151,24 @@ TEST_CASE("sprites: a frame's collision shape becomes the object's, around its p
     CHECK(scene::spriteShape(s, t)[2] == math::vec2{0.5f, 1.0f});
     s.columns = 4; // a grid: not the texture's frames
     CHECK(scene::spriteShape(s, t).empty());
+}
+
+TEST_CASE("sorting layers: the layer, then the order, then how low it is (D-214)") {
+    const std::vector<assets::SortingLayer> layers{{"Back"}, {"Default"}, {"Actors", true}, {"Front"}};
+    const auto at = [&](const char* layer, i32 order, float y = 0.0f) { return scene::drawOrder(layers, layer, order, y); };
+    constexpr i32 lowest = std::numeric_limits<i32>::min(), highest = std::numeric_limits<i32>::max();
+    CHECK(at("Back", highest) < at("", lowest));
+    CHECK(at("Default", highest) < at("Actors", lowest));
+    CHECK(at("Actors", highest) < at("Front", lowest));
+    // Within a layer sorted by Y: the order, then what's lower is in front.
+    CHECK(at("Actors", 0, 5.0f) < at("Actors", 0, 4.9f));
+    CHECK(at("Actors", 0, -5.0f) < at("Actors", 1, 5.0f));
+    CHECK(at("Front", 0, 5.0f) == at("Front", 0, -5.0f));
+    // As before without layers; an unknown name is Default, and Default can be anywhere.
+    CHECK(scene::drawOrder({}, "", -20, 3.0f) == scene::DrawOrder{-20, 0.0f});
+    CHECK(scene::drawOrder({}, "Actors", 7, 3.0f) == scene::DrawOrder{7, 0.0f});
+    CHECK(at("", -20, 3.0f) == scene::DrawOrder{-20, 0.0f});
+    CHECK(at("Gone", 7) == at("Default", 7));
+    // A position that isn't a number can't upset the sort.
+    CHECK(at("Actors", 0, std::nanf("")).sortY == 0.0f);
 }

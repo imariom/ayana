@@ -346,6 +346,7 @@ bool stringField(EditorContext& ctx, const FieldInfo& f, std::string& s, const c
     }
     const ThemeMetrics& m = metrics();
     propertyLabel(label, tooltip);
+    if (f.attributes.flag("SortingLayer")) return sortingLayerCombo(ctx, s);
     if (f.attributes.flag("PhysicsMaterial")) { // a project physics material by name (D-187)
         const ThemeColors& c = colors();
         static constexpr const char* kNone = "(none: these values)";
@@ -503,6 +504,32 @@ bool vectorField(EditorContext& ctx, const FieldInfo& f, const TypeDesc& t, void
 }
 
 } // namespace
+
+bool sortingLayerCombo(EditorContext& ctx, std::string& s) {
+    static constexpr const char* kDefault = "Default";
+    const ThemeColors& c = colors();
+    const std::string shown = s.empty() ? kDefault : s;
+    bool known = shown == kDefault, picked = false;
+    if (ctx.project)
+        for (const assets::SortingLayer& l : ctx.project->sortingLayers) known |= l.name == shown;
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+    {
+        ComboStyle cs;
+        if (ImGui::BeginCombo("##sortingLayer", shown.c_str())) {
+            if (ctx.project)
+                for (const assets::SortingLayer& l : ctx.project->sortingLayers)
+                    if (ImGui::Selectable(l.name.c_str(), l.name == shown) && l.name != shown) {
+                        s = l.name == kDefault ? std::string() : l.name; // a name only where it says something
+                        picked = true;
+                    }
+            ImGui::Separator();
+            if (ImGui::Selectable("Edit Layers...") && ctx.openProjectSettings) ctx.openProjectSettings();
+            ImGui::EndCombo();
+        }
+    }
+    if (!known) ImGui::TextColored(c.statusError.vec4(), "No sorting layer '%s' (Project Settings)", s.c_str());
+    return picked;
+}
 
 bool drawField(EditorContext& ctx, const FieldInfo& f, const TypeDesc& t, void* value, const char* label) {
     const std::string_view tooltip = f.attributes.text("Tooltip");

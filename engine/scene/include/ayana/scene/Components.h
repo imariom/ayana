@@ -158,6 +158,8 @@ struct Water2D {
     float rippleWavelength = 0.4f;
     AYANA_FIELD(DisplayName = "Ripple Speed", Step = 0.05, Tooltip = "Ripples per second")
     float rippleSpeed = 0.5f;
+    AYANA_FIELD(SortingLayer, DisplayName = "Sorting Layer", Tooltip = "Project Settings lists the layers, from back to front; empty is Default")
+    std::string sortingLayer; // a layer of the project's, by name (D-214)
     AYANA_FIELD(Tooltip = "Drawn over sprites with this order or lower, under the rest")
     i32 order = 0;
     AYANA_FIELD(DisplayName = "Reflect From Order",
@@ -209,7 +211,11 @@ struct SpriteRenderer {
     float time = 0.0f; // animation clock (advanced by Scene::update)
     AYANA_FIELD(Color)
     math::vec4 color{1, 1, 1, 1}; // sRGB tint, alpha
-    i32 order = 0;                // draw order: lower first
+    AYANA_FIELD(SortingLayer, DisplayName = "Sorting Layer", Tooltip = "Project Settings lists the layers, from back to front; empty is Default")
+    std::string sortingLayer; // a layer of the project's, by name (D-214)
+    i32 order = 0; // draw order within the layer: lower first
+    AYANA_FIELD(DisplayName = "Y Sort Offset", Step = 0.05, Tooltip = "In a sorting layer sorted by Y: where its feet are, up or down from the object")
+    float ySortOffset = 0.0f;
     bool flipX = false;
     AYANA_FIELD(Tooltip = "Additive adds light to what's underneath: glows, flames")
     render::SpriteBlend blend = render::SpriteBlend::Alpha;
@@ -326,7 +332,11 @@ struct ParticleEmitter2D {
     float emissive = 1.0f;
     AYANA_FIELD(Min = 0, Max = 16, Step = 0.05, Tooltip = "Multiplies the color; above 1 is brighter than white")
     float brightness = 1.0f;
+    AYANA_FIELD(SortingLayer, DisplayName = "Sorting Layer", Tooltip = "Project Settings lists the layers, from back to front; empty is Default")
+    std::string sortingLayer; // a layer of the project's, by name (D-214)
     i32 order = 0; // draw order, like a sprite's
+    AYANA_FIELD(DisplayName = "Y Sort Offset", Step = 0.05, Tooltip = "In a sorting layer sorted by Y: where its feet are, up or down from the object")
+    float ySortOffset = 0.0f;
     AYANA_IGNORE()
     ParticleState state; // runtime
 };

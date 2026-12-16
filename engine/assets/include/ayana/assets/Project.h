@@ -31,6 +31,17 @@ struct InputActionSetting {
     bool operator==(const InputActionSetting&) const = default;
 };
 
+// A sorting layer (Project Settings > Sorting Layers, D-214): what a sprite, tile layer, particle emitter, water surface
+// or world canvas names to be drawn behind or in front of the others. Listed from the back to the front:
+//   sorting_layer.Background = order
+//   sorting_layer.Default = order
+//   sorting_layer.Characters = y      (within an order, what's lower on the screen is drawn in front)
+struct SortingLayer {
+    std::string name;
+    bool byY = false;
+    bool operator==(const SortingLayer&) const = default;
+};
+
 // A game project on disk:
 //   <root>/project.ayana   key = value settings (name, start scene, ...)
 //   <root>/Assets/         everything the asset database manages
@@ -52,6 +63,7 @@ struct Project {
     math::vec2 gravity{0.0f, -20.0f}; // 2D physics, world units per second squared (D-132)
     std::vector<InputActionSetting> inputActions; // in the order they're listed
     std::vector<PhysicsMaterialSetting> physicsMaterials;
+    std::vector<SortingLayer> sortingLayers{{"Default"}}; // back to front; always has Default
     std::string language; // the default language's code (its Localization/<code>.strings), M3-G step 19
     std::filesystem::path root;
 

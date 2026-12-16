@@ -27,7 +27,8 @@ struct SpriteDraw {
     float depth = 0.0f;                // world z (3D view only)
     math::vec4 uvRect{0, 0, 1, 1};     // u0, v0, u1, v1 (v down)
     math::vec4 color{1, 1, 1, 1};      // linear tint, straight alpha
-    i32 order = 0;                     // draw order: lower first
+    i64 order = 0;                     // draw order: lower first (with the sorting layer: scene::drawOrder)
+    float sortY = 0.0f;                // then this, lower first: in a layer sorted by Y, minus its Y (D-214)
     SpriteFilter filter = SpriteFilter::Nearest;
     SpriteBlend blend = SpriteBlend::Alpha;
     float emissive = 0.0f; // 2D lighting: 0 takes the scene's light, 1 ignores it
@@ -42,7 +43,7 @@ struct SpriteBatch {
     u32 count = 0;
 };
 
-// Sorts sprites by (order, depth) - stable, so equal sprites keep
+// Sorts sprites by (order, sortY, depth) - stable, so equal sprites keep
 // their submission order - and groups them into batches. `sorted` receives
 // sprite indices in draw order. Sprites without a texture are skipped.
 std::vector<SpriteBatch> buildSpriteBatches(std::span<const SpriteDraw> sprites, std::vector<u32>& sorted);

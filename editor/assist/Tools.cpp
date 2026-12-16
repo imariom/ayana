@@ -109,6 +109,8 @@ ToolResult getProject(const Json& args, const ToolContext& ctx) {
     Json layers = Json::object();
     for (usize i = 0; i < p.layerNames.size(); ++i)
         if (!p.layerNames[i].empty()) layers[std::to_string(i)] = p.layerNames[i];
+    Json sorting = Json::array(); // back to front (D-214)
+    for (const assets::SortingLayer& l : p.sortingLayers) sorting.push_back({{"name", l.name}, {"sortByY", l.byY}});
     return {{{"name", p.name},
              {"root", p.root.generic_string()},
              {"startScene", p.startScene},
@@ -117,6 +119,7 @@ ToolResult getProject(const Json& args, const ToolContext& ctx) {
              {"scriptLanguages", std::vector<std::string>(languages.begin(), languages.end())},
              {"gravity2D", Json::array({p.gravity.x, p.gravity.y})},
              {"layers", layers},
+             {"sortingLayers", sorting},
              {"targets", p.targets}},
             ""};
 }

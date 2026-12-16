@@ -52,7 +52,7 @@ from typing import List, Optional, Tuple
 # NoScript: the script bindings leave the type out (no wrapper, no stub).
 TYPE_KEYS = {"DisplayName", "Category", "Icon", "Hidden", "Tooltip", "Transient", "NoScript"}
 FIELD_KEYS = {"DisplayName", "Tooltip", "Min", "Max", "Step", "Hidden", "ReadOnly", "Transient", "Color",
-              "Multiline", "Category", "Asset", "PhysicsMaterial"}  # PhysicsMaterial: a project physics material (D-187)
+              "Multiline", "Category", "Asset", "PhysicsMaterial", "SortingLayer"}  # PhysicsMaterial: a project physics material (D-187); SortingLayer: a project sorting layer (D-214)
 ENUM_KEYS = {"DisplayName"}
 FUNCTION_KEYS = {"Group", "Name", "Property", "Setter", "Method", "Hidden", "Tooltip", "DisplayName", "Category",
                  "Varargs", "Alias", "CustomLua", "NoLua", "NoCSharp", "Internal"}

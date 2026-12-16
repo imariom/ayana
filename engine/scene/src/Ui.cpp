@@ -12,6 +12,7 @@
 #include "ayana/render/TextureCache.h"
 #include "ayana/core/Profile.h"
 
+#include "ayana/scene/Sprites.h"
 #include <algorithm>
 #include <cctype>
 #include <climits>
@@ -2041,6 +2042,7 @@ void updateUiImpl(Scene& scene, vec2 screen, render::RenderWorld* out, render::T
             const math::vec3 origin = math::transformPoint(scene.worldMatrix(owner), {0.0f, 0.0f, 0.0f});
             const vec2 at{origin.x, origin.y};
             const float depth = origin.z;
+            const DrawOrder drawn = drawOrder(out->sortingLayers, cv->sortingLayer, cv->order, origin.y);
             const float k = kWorldUiScale * std::max(0.01f, cv->pixelsPerUnit); // quad units per world unit
             const vec2 half{cv->resolution.x * kWorldUiScale * 0.5f, cv->resolution.y * kWorldUiScale * 0.5f};
             for (usize qi = canvasFirstQuad; qi < out->ui.size(); ++qi) {
@@ -2052,7 +2054,8 @@ void updateUiImpl(Scene& scene, vec2 screen, render::RenderWorld* out, render::T
                 sd.depth = depth;
                 sd.uvRect = q.uv;
                 sd.color = q.color;
-                sd.order = cv->order;
+                sd.order = drawn.order;
+                sd.sortY = drawn.sortY;
                 sd.filter = q.filter;
                 sd.emissive = cv->lit ? 0.0f : 1.0f;
                 out->sprites.push_back(sd);

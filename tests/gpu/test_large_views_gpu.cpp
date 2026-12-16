@@ -9,6 +9,7 @@
 
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -16,6 +17,8 @@
 #include <fstream>
 #include <memory>
 #include <random>
+#include <span>
+#include <string>
 #include <vector>
 
 using namespace ayana;
@@ -354,6 +357,56 @@ TEST_CASE("large views: sprites outside the view are skipped, and a texture's fr
     CHECK(culled.sprites.size() < 100);
     CHECK(draw(gpu, all, cam, kW, kH) == draw(gpu, culled, cam, kW, kH));
 
+    // Sorting layers (D-214): sprites and tiles among each other by how low they are, everything else by the order.
+    const std::vector<assets::SortingLayer> layers{{"Default"}, {"Actors", true}, {"Front"}};
+    scene::Scene town;
+    const auto actor = [&](float y, const char* layer, i32 order, float offset = 0.0f) {
+        sprite(town, {0, y, 0}, 1, 1, 0);
+        scene::SpriteRenderer& r = *town.get<scene::SpriteRenderer>(town.all().back());
+        r.sortingLayer = layer;
+        r.order = order;
+        r.ySortOffset = offset;
+        r.color = {static_cast<float>(town.all().size()) / 100.0f, 1, 1, 1}; // tells them apart
+    };
+    actor(0.0f, "Front", -5);          // 1: last
+    actor(1.5f, "Actors", 0);          // 2: in front of the tile at y = 2, behind the one at y = 1
+    actor(5.0f, "Actors", 0, -4.5f);   // 3: stands at 0.5
+    actor(0.0f, "", 1000);             // 4: first, whatever its order
+    {
+        const scene::EntityId e = town.create("Map");
+        scene::Tilemap map;
+        map.tileset = path;
+        map.columns = cols;
+        map.rows = rows;
+        map.layers.emplace_back();
+        map.layers[0].sortingLayer = "Actors";
+        map.layers[0].set(0, 1, 3);
+        map.layers[0].set(0, 2, 3);
+        town.set(e, std::move(map));
+    }
+    const auto drawn = [&](std::span<const assets::SortingLayer> project) {
+        render::RenderWorld w;
+        w.sortingLayers = project;
+        town.buildRenderWorld(w, &textures);
+        std::vector<u32> sorted;
+        render::buildSpriteBatches(w.sprites, sorted);
+        std::string out;
+        for (const u32 i : sorted) { // a tile is white: named by its row
+            const render::SpriteDraw& d = w.sprites[i];
+            out += d.color.x == 1.0f ? "t" + std::to_string(static_cast<int>(std::floor(d.center.y))) : "s";
+            if (d.color.x != 1.0f)
+                for (int n = 1; n <= 4; ++n) {
+                    const float c = static_cast<float>(n) / 100.0f, linear = c <= 0.04045f ? c / 12.92f : 0.0f;
+                    if (std::abs(d.color.x - linear) < 1e-6f) out += std::to_string(n);
+                }
+            out += ' ';
+        }
+        return out;
+    };
+    CHECK(drawn(layers) == "s4 t2 s2 t1 s3 s1 ");
+    const std::string plain = drawn({}); // no layers: the order alone, then as listed (a layer's tiles in any order)
+    CHECK(plain.starts_with("s1 s2 s3 t"));
+    CHECK(plain.ends_with("s4 "));
     textures.shutdown();
     std::filesystem::remove_all(dir);
 }
