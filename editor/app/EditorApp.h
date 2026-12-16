@@ -53,6 +53,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace ayana::editor {
@@ -206,6 +207,7 @@ private:
     void drawHubNewProject(const std::vector<HubTemplate>& templates);
     std::vector<HubTemplate> hubTemplates() const;
     const HubState::Thumb* hubThumbnail(const std::filesystem::path& png);
+    void drawLogo(ImDrawList* dl, ImVec2 pos, float size); // the Ayana "A" (top bar, Project Hub; D-232)
     bool openProjectAt(const std::filesystem::path& dir); // closes the current project first
     void openProjectFromHub(const std::filesystem::path& dir);
     void openProjectDialog();
@@ -446,6 +448,7 @@ private:
     bool m_showHub = false;
     PaletteState m_palette;
     HubState m_hub;
+    std::unordered_map<u32, rhi::TextureHandle> m_logos; // by size in pixels
     Preferences m_prefs;
     struct PrefsUi {
         bool open = false;

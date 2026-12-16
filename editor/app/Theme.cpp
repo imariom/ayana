@@ -10,8 +10,6 @@ ThemeColors makeShared() {
     ThemeColors c{};
     c.accent = H(0x6E6E7A); // Neutral (D-083); the themes below tune it
     c.brand = H(0x7C5CFF); // violet, in a few places only (D-086)
-    c.logoBody = c.brand;
-    c.logoCrossbar = H(0xC9BBFF);
     c.onAccent = H(0xFFFFFF);
     c.axisX = H(0xFF5A5A);
     c.axisY = H(0x5BE37D);
@@ -105,7 +103,6 @@ ThemeColors makeLight() {
     c.bgHover = H(0xE6E6EB);
     c.accent = H(0x55555F);
     c.brand = H(0x6A4BE0);
-    c.logoBody = c.brand;
     c.iconFolder = H(0x4A4A55);
     c.iconCSharp = H(0x3F3F4A);
     c.chartGame = H(0x3F7AE0);

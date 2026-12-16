@@ -3,28 +3,73 @@
 #   bin/          ayana-editor, ayana-player, ayana-mcp, ayana-build, and managed/ (the .NET assemblies)
 #   share/ayana/  samples/, docs/, README.md, the templates' images, the C++ module SDK and the reflection manifest,
 #                 laid out as in the source tree, so core/Paths.h can swap one root for the other.
+#
+# On macOS `--component ayana-app` makes <folder>/Ayana.app instead (D-234): the same files, with the programs in
+# Contents/MacOS and everything else, managed/ included, in Contents/Resources/ayana.
 
-function(ayana_install)
-    set(_data share/ayana)
+# The files of one layout: programs in `bin`, the .NET assemblies in `managed`, the rest in `data`.
+function(_ayana_install_files component bin managed data)
     foreach(_exe ayana-editor ayana-player ayana-mcp ayana-build)
         if(TARGET ${_exe})
-            install(TARGETS ${_exe} RUNTIME DESTINATION bin COMPONENT ayana)
+            install(TARGETS ${_exe} RUNTIME DESTINATION ${bin} COMPONENT ${component} ${ARGN})
         endif()
     endforeach()
     if(TARGET ayana_dotnet)
-        install(DIRECTORY ${AYANA_MANAGED_DIR} DESTINATION bin COMPONENT ayana PATTERN "*.pdb" EXCLUDE)
+        install(DIRECTORY ${AYANA_MANAGED_DIR}/ DESTINATION ${managed} COMPONENT ${component} ${ARGN} PATTERN "*.pdb" EXCLUDE)
     endif()
     # Not the per-machine Library/ caches, nor hidden files.
-    install(DIRECTORY ${PROJECT_SOURCE_DIR}/samples DESTINATION ${_data} COMPONENT ayana
+    install(DIRECTORY ${PROJECT_SOURCE_DIR}/samples DESTINATION ${data} COMPONENT ${component} ${ARGN}
         PATTERN "Library" EXCLUDE PATTERN ".*" EXCLUDE)
-    install(DIRECTORY ${PROJECT_SOURCE_DIR}/docs DESTINATION ${_data} COMPONENT ayana PATTERN ".*" EXCLUDE)
-    install(DIRECTORY ${PROJECT_SOURCE_DIR}/editor/assets/templates DESTINATION ${_data}/editor/assets COMPONENT ayana)
+    install(DIRECTORY ${PROJECT_SOURCE_DIR}/docs DESTINATION ${data} COMPONENT ${component} ${ARGN} PATTERN ".*" EXCLUDE)
+    install(DIRECTORY ${PROJECT_SOURCE_DIR}/editor/assets/templates DESTINATION ${data}/editor/assets
+        COMPONENT ${component} ${ARGN})
     install(FILES ${PROJECT_SOURCE_DIR}/README.md ${PROJECT_SOURCE_DIR}/LICENSE ${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md
-        DESTINATION ${_data} COMPONENT ayana)
+        DESTINATION ${data} COMPONENT ${component} ${ARGN})
     if(TARGET ayana_module_sdk)
-        install(DIRECTORY ${AYANA_MODULE_SDK} DESTINATION ${_data} COMPONENT ayana)
+        install(DIRECTORY ${AYANA_MODULE_SDK} DESTINATION ${data} COMPONENT ${component} ${ARGN})
     endif()
     if(TARGET ayana_manifest)
-        install(FILES ${AYANA_MANIFEST} DESTINATION ${_data} COMPONENT ayana)
+        install(FILES ${AYANA_MANIFEST} DESTINATION ${data} COMPONENT ${component} ${ARGN})
     endif()
+endfunction()
+
+function(ayana_install)
+    _ayana_install_files(ayana bin bin/managed share/ayana)
+    if(NOT APPLE OR NOT TARGET ayana-editor)
+        return()
+    endif()
+    # EXCLUDE_FROM_ALL: only when the component is asked for by name.
+    set(_contents Ayana.app/Contents)
+    _ayana_install_files(ayana-app ${_contents}/MacOS ${_contents}/Resources/ayana/managed ${_contents}/Resources/ayana
+        EXCLUDE_FROM_ALL)
+    set(AYANA_BUNDLE_NAME "Ayana")
+    set(AYANA_BUNDLE_ID "dev.ayana.editor")
+    set(AYANA_BUNDLE_FILES "
+    <key>CFBundleExecutable</key>
+    <string>ayana-editor</string>
+    <key>CFBundleIconFile</key>
+    <string>Ayana</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>${CMAKE_OSX_DEPLOYMENT_TARGET}</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.developer-tools</string>")
+    configure_file(${PROJECT_SOURCE_DIR}/editor/macos/Info.plist.in ${CMAKE_BINARY_DIR}/Ayana.app-Info.plist @ONLY)
+    install(FILES ${CMAKE_BINARY_DIR}/Ayana.app-Info.plist DESTINATION ${_contents} RENAME Info.plist
+        COMPONENT ayana-app EXCLUDE_FROM_ALL)
+    install(FILES ${PROJECT_SOURCE_DIR}/editor/assets/branding/app-icon.icns DESTINATION ${_contents}/Resources
+        RENAME Ayana.icns COMPONENT ayana-app EXCLUDE_FROM_ALL)
+    # An ad-hoc signature, enough to run on this machine. The programs first: the app's signature covers theirs.
+    install(CODE [[
+        set(_app "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/Ayana.app")
+        foreach(_part Contents/MacOS/ayana-player Contents/MacOS/ayana-mcp Contents/MacOS/ayana-build "")
+            if(EXISTS "${_app}/${_part}")
+                execute_process(COMMAND /usr/bin/codesign --force -s - "${_app}/${_part}"
+                    RESULT_VARIABLE _failed ERROR_VARIABLE _said)
+                if(_failed)
+                    message(FATAL_ERROR "codesign failed for ${_app}/${_part}:\n${_said}")
+                endif()
+            endif()
+        endforeach()
+        message(STATUS "Made ${_app}")
+    ]] COMPONENT ayana-app EXCLUDE_FROM_ALL)
 endfunction()

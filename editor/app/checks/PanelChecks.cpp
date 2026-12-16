@@ -232,6 +232,33 @@ void EditorApp::debugTimeline(u64 frame) {
     click(148, "timeline-play");
     if (frame == 153) {
         check(panel->playing() && shown("onion.before") == rects.end() && shown("onion.now") != rects.end(), "timeline: and hides them while the clip plays");
+        // A clip too long for the panel: the timeline goes along with the playhead.
+        scene::AnimationClip2D clip;
+        clip.texture = "Textures/tileset.png";
+        clip.columns = 8;
+        clip.rows = 4;
+        clip.fps = 60.0f;
+        clip.loop = false;
+        clip.frames.clear();
+        for (int i = 0; i < 600; ++i) clip.frames.push_back(i % 32);
+        m_ctx.assetOps.writeText(path, scene::writeClip(clip), "Edit Clip");
+    }
+    const auto inView = [&] {
+        const auto view = shown("timeline.view"), head = shown("timeline.playhead");
+        return view != rects.end() && head != rects.end() && head->min.x >= view->min.x && head->max.x <= view->max.x;
+    };
+    click(158, "timeline-play"); // stops it
+    if (frame == 162) check(!panel->playing() && panel->clip().frames.size() == 600, std::format("timeline: a clip of 600 frames opens and stops ({} frames, playing {})", panel->clip().frames.size(), panel->playing()));
+    click(164, "timeline-back"); // until it's at the start, then once more: round to the last frame
+    if (frame >= 168 && frame < 168 + 4 * 90 && panel->frame() != 599) click(168 + (frame - 168) / 4 * 4, "timeline-back");
+    if (frame == 534) {
+        check(panel->frame() == 599 && inView(), std::format("timeline: back from the start shows the last frame ({}, in view {})", panel->frame(), inView()));
+    }
+    click(536, "timeline-next");
+    if (frame == 542) check(panel->frame() == 0 && inView(), std::format("timeline: next shows the first one again ({}, in view {})", panel->frame(), inView()));
+    click(544, "timeline-play");
+    if (frame == 700) {
+        check(panel->playing() && panel->frame() > 60 && inView(), std::format("timeline: and it follows while the clip plays ({}, in view {})", panel->frame(), inView()));
         endCheck();
     }
     rects.clear();
@@ -693,8 +720,8 @@ void EditorApp::debugInspector(u64 frame) {
     }
     clickOn("add", 120);
     clickOn("add.Camera Follow 2D", 132);
-    buttons.clear(); // only this frame's
-    if (frame >= 74) ui::collectDebugRects(&buttons);
+    if (frame <= 142) buttons.clear(); // only this frame's
+    if (frame >= 74 && frame <= 142) ui::collectDebugRects(&buttons);
     if (frame == 142) {
         const auto* follow = m_scene.get<scene::CameraFollow2D>(walker);
         const auto* camera = m_scene.get<scene::CameraComponent>(walker);
@@ -753,8 +780,54 @@ void EditorApp::debugInspector(u64 frame) {
     count(178, "333", "and for a 3D object they always do");
     if (frame == 180) m_ctx.selectOnly(player);
     count(184, "212", "the 2D layout is back once the object is selected again");
-    if (frame == 186) {
+    // Show All Axes, in the Transform's menu.
+    if (frame == 186) ui::collectDebugRects(&buttons);
+    clickOn("header.more", 188);
+    clickOn("menu.Show All Axes", 196);
+    count(204, "333", "Show All Axes shows them all");
+    clickOn("header.more", 208);
+    clickOn("menu.Show All Axes", 216);
+    count(224, "212", "and again brings the 2D layout back");
+    // Two objects at once: what's typed goes to both, and the rest of each stays its own.
+    static scene::EntityId second = scene::kNoEntity;
+    if (frame == 228) {
+        second = m_commands.createSprite("Textures/coin.png", scene::kNoEntity, math::vec3{-4.0f, 6.0f, 0.0f});
+        m_scene.transform(second).scale = {2.0f, 3.0f, 1.0f};
+        m_ctx.selectOnly(player);
+        m_ctx.selection = {player, second};
+        startY = position().y;
+    }
+    count(234, "212", "two 2D objects show the 2D layout");
+    const auto type = [&](u64 at, int field, const char* text) {
+        if (frame == at) {
+            fields = rects;
+            before = m_commands.undoCount();
+        }
+        if (frame > at && frame <= at + 3) click(field, static_cast<int>(frame - at - 1));
+        if (frame == at + 6)
+            for (const char* c = text; *c; ++c) io.AddInputCharacter(static_cast<unsigned>(*c));
+        if (frame == at + 8) key(ImGuiKey_Enter, 1);
+        if (frame == at + 9) key(ImGuiKey_Enter, 0);
+    };
+    const auto told = [&] {
+        const scene::Transform &a = m_scene.transform(player), &b = m_scene.transform(second);
+        return std::format("({:.2f} {:.2f}) and ({:.2f} {:.2f}), scale ({:.2f} {:.2f})", a.position.x, a.position.y, b.position.x,
+                           b.position.y, b.scale.x, b.scale.y);
+    };
+    if (frame >= 186) buttons.clear();
+    type(236, 0, "7");
+    if (frame == 250)
+        check(near(position().x, 7.0f) && near(position().y, startY) && near(m_scene.transform(second).position.x, 7.0f) &&
+                  near(m_scene.transform(second).position.y, 6.0f) && m_commands.undoCount() == before + 1,
+              "inspector: X typed for two objects leaves each its own Y, as one undo step: " + told());
+    type(252, 4, "5"); // scale Y
+    if (frame == 266)
+        check(near(m_scene.transform(player).scale.y, 5.0f) && near(m_scene.transform(second).scale.y, 5.0f) &&
+                  near(m_scene.transform(second).scale.x, 2.0f),
+              "inspector: so does a scale: " + told());
+    if (frame == 268) {
         ui::collectDragFieldRects(nullptr);
+        ui::collectDebugRects(nullptr);
         endCheck();
     }
 }

@@ -14,7 +14,7 @@ enum class ThemeMode : std::uint8_t { Dark, Light, DarkGray };
 inline bool isDarkMode(ThemeMode m) { return m != ThemeMode::Light; }
 
 // Accent presets (Preferences > Appearance). Violet is STYLE.md's; the others
-// derive the link color, selection tint and logo crossbar from their accent.
+// derive the link color and selection tint from their accent.
 enum class AccentPreset : std::uint8_t { Neutral, Violet, Blue, Teal, Orange };
 
 struct Color {
@@ -45,9 +45,8 @@ struct ThemeColors {
     Color buttonStrong, buttonStrongText; // light: neutral filled button
     Color menuHighlight, menuHighlightText;
     // Accents
-    Color logoBody;
     Color brand; // Ayana violet, used sparingly (D-086): logo, active tab (line and title), 3D|2D, checkboxes, focus, avatar
-    Color accent, accentText, logoCrossbar, onAccent;
+    Color accent, accentText, onAccent;
     // Status
     Color statusOk, statusWarning, statusWarningRowBg, statusError, statusInfo, statusInfoText;
     Color playTint, playBanner, playChrome;
