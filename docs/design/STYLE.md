@@ -351,7 +351,9 @@ Highlighted row: neutral `bg.hover` (light: `button.strong` with white text).
 Separators: 1px hairline with 6px inset.
 
 **Tile Palette.** The tiles in the tileset picture's rows and columns, scrolling both ways. The chosen tile, or each tile of
-the chosen block, has an `accent` outline (D-221).
+the chosen block, has an `accent` outline (D-221). The tileset's terrains are pills above the tiles, each with its first
+tile. Edit Terrains (the mountain button) adds +, a name field and delete to that row, and shows the chosen terrain's parts
+of each tile in `terrain.mark` (`#FF4FD8` in every theme: it sits over game art) at 55%: thirds of the tile, at least 44px tiles (D-223).
 
 **Command palette.** 620px wide, ~86px from the top, over a dimmed editor.
 Search row 50px, filter chips (All, > Commands, @ Scene objects, # Assets, ? Docs),

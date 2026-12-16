@@ -17,6 +17,7 @@
 #include <ayana/platform/Platform.h>
 #include <ayana/scene/Prefab.h>
 #include <ayana/scene/Scene.h>
+#include <ayana/scene/Terrain.h>
 
 #include <algorithm>
 #include <functional>
@@ -192,7 +193,23 @@ struct EditorContext {
     void setBrush(scene::TileStamp stamp) {
         brushStamp = std::move(stamp);
         if (!stamping() && !brushStamp.tiles.empty()) brushTile = brushStamp.tiles.front();
+        brushTerrain = {};
     }
+    // Or one of a tileset's terrains, which picks the tiles (D-223).
+    struct TerrainBrush {
+        std::string tileset;
+        i32 index = -1;
+    } brushTerrain;
+    void setTerrainBrush(const std::string& tileset, i32 index) {
+        brushStamp = {};
+        brushTerrain = {tileset, index};
+    }
+    // A tileset's terrains, and which of them the tile tools paint (-1: plain tiles).
+    const std::vector<assets::TileTerrain>& terrainsOf(const std::string& tileset) { return terrains.of(tileset); }
+    i32 terrainBrush(const std::string& tileset) {
+        return brushTerrain.tileset == tileset && brushTerrain.index < static_cast<i32>(terrainsOf(tileset).size()) ? brushTerrain.index : -1;
+    }
+    scene::TerrainLibrary terrains; // reads `assets`
     int dimension = 0;  // 0 = 3D, 1 = 2D
     bool is2D() const { return dimension == 1; }
 

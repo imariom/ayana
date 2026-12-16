@@ -67,8 +67,10 @@ i32 terrainTile(const TileTerrain& terrain, u8 neighbors, i32 x, i32 y, i32 curr
     int best = std::numeric_limits<int>::max();
     std::vector<i32> fits;
     for (const TerrainTile& t : terrain.tiles) {
-        const u8 wrong = wanted ^ visibleNeighbors(t.neighbors);
-        const int cost = std::popcount(static_cast<u8>(wrong & kSides)) * 10 + std::popcount(static_cast<u8>(wrong & ~kSides));
+        const u8 has = visibleNeighbors(t.neighbors), wrong = wanted ^ has;
+        // An edge drawn inside the terrain looks worse than one missing at its border.
+        const int cost = std::popcount(static_cast<u8>(wanted & ~has & kSides)) * 16 + std::popcount(static_cast<u8>(has & ~wanted & kSides)) * 10 +
+                         std::popcount(static_cast<u8>(wrong & ~kSides));
         if (cost > best) continue;
         if (cost < best) fits.clear();
         best = cost;

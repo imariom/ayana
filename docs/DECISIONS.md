@@ -4103,6 +4103,18 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-223 Terrains are set up by marking parts of tiles (2026-12-16, TODO 1.10)
+
+* **Edit Terrains in the Tile Palette** splits each tile into three by three parts. Dragging over the parts that are the
+  terrain marks them; starting on a marked part clears them instead. The middle puts the tile in the terrain, the rest say
+  which neighbors it's drawn for. A drag, adding, renaming and deleting are one undo step each.
+* **A terrain is a brush like a tile.** The brush, rectangle, fill and eraser then fit the cells around them too. With plain
+  tiles chosen they change only the cells they touch, so hand-placed tiles stay. The fill takes a terrain's connected cells
+  whatever tiles they have.
+* **Deleting a terrain keeps its painted tiles.** Marking a tile that's in another terrain moves it.
+* **When no tile fits exactly,** a missing edge at the border is better than an edge inside the terrain.
+* **The Sandbox's tileset has a terrain, Ground:** grass, its two corners, and dirt.
+
 ## D-222 Terrains choose the tile that fits (2026-12-16, TODO 1.10)
 
 * **A terrain is a name and some tiles,** each with the neighbors it's drawn for: any of the eight around it. It's kept in the

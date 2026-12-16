@@ -209,7 +209,7 @@ the most games.
   - Depends on: none
   - Approach: extend `shaders/grid2d.slang` and the Scene view overlay
 
-- [ ] **1.10 Add autotiling and multi-tile brushes** `[MUST]` `[L]`
+- [x] **1.10 Add autotiling and multi-tile brushes** `[MUST]` `[L]`
   - Why: painting edges and corners by hand is slow
   - Current state: brush, rectangle, fill, erase and pick (`editor/panels/SceneViewPanel.cpp:175`)
   - Done when: a tileset can define edge and corner rules, painting picks the right tiles and updates neighbors, and a selected block can be stamped, all with undo

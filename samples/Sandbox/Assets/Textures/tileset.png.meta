@@ -1,2 +1,7 @@
 ayana-meta 1
 guid ce8d4cb8250242609613d0a14ed91f3a
+texture.terrain Ground
+texture.terrain_tile 0 0 241
+texture.terrain_tile 0 1 255
+texture.terrain_tile 0 3 193
+texture.terrain_tile 0 4 112
