@@ -56,6 +56,7 @@ void AssetPreloader::init(const assets::AssetDatabase& database, JobSystem& jobs
     m_models = models;
     m_materials = materials;
     m_started.clear();
+    m_modelTextures.clear();
 }
 
 bool AssetPreloader::start(std::string_view path, std::string& error) {
@@ -99,16 +100,25 @@ bool AssetPreloader::start(std::string_view path, std::string& error) {
     list.clear();
     for (const std::string& need : needs) {
         const assets::AssetType type = m_database->find(need)->type;
-        if (type == assets::AssetType::Texture && m_textures) m_textures->preload(need, *m_jobs);
-        else if (type == assets::AssetType::Model && m_models) m_models->preload(need, *m_jobs);
-        else if (type == assets::AssetType::Material && m_materials) m_materials->preload(need, *m_jobs); // and its textures
-        else continue;
+        if (type == assets::AssetType::Texture && m_textures) {
+            m_textures->preload(need, *m_jobs);
+        } else if (type == assets::AssetType::Model && m_models) {
+            m_models->preload(need, *m_jobs);
+            if (m_materials) m_modelTextures.insert(need);
+        } else if (type == assets::AssetType::Material && m_materials) {
+            m_materials->preload(need, *m_jobs); // and its textures
+        } else {
+            continue;
+        }
         list.push_back(need);
     }
     return true;
 }
 
 bool AssetPreloader::ready(const std::string& path) const {
+    if (m_modelTextures.contains(path)) return false; // its meshes say which those are
+    if (const render::CachedModel* m = m_models && m_materials ? m_models->loaded(path) : nullptr)
+        if (std::ranges::any_of(m->materials, [&](const assets::ModelMaterial& x) { return m_materials->loadingModel(path, x); })) return false;
     return !(m_textures && m_textures->loading(path)) && !(m_models && m_models->loading(path)) &&
            !(m_materials && m_materials->loading(path));
 }
@@ -124,6 +134,12 @@ float AssetPreloader::progress(std::string_view path) const {
 void AssetPreloader::update() {
     if (m_textures) m_textures->update();
     if (m_models) m_models->update();
+    std::erase_if(m_modelTextures, [this](const std::string& path) {
+        if (m_models->loading(path)) return false;
+        if (const render::CachedModel* m = m_models->get(path))
+            for (u32 i = 0; i < m->materials.size(); ++i) m_materials->preloadModel(path, i, m->materials[i], *m_jobs);
+        return true;
+    });
     if (m_materials) m_materials->update();
 }
 

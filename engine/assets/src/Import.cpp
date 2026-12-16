@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstring>
 #include <format>
+#include <functional>
 #include <fstream>
 #include <locale>
 #include <sstream>
@@ -234,7 +235,13 @@ void writeModel(Writer& w, const ModelData& model) {
         w.value(m.baseColor);
         w.value(m.metallic);
         w.value(m.roughness);
-        w.text(m.baseColorTexture);
+        w.value(m.emissive);
+        w.value(m.normalStrength);
+        w.value(m.tiling);
+        w.value(static_cast<u32>(m.alpha));
+        w.value(m.cutoff);
+        w.value(static_cast<u32>(m.doubleSided));
+        for (const std::string* t : {&m.baseColorTexture, &m.metallicRoughnessTexture, &m.normalTexture, &m.emissiveTexture}) w.text(*t);
     }
     w.value(static_cast<u64>(model.meshes.size()));
     for (const ModelMesh& m : model.meshes) {
@@ -257,7 +264,13 @@ std::optional<ModelData> readModel(Reader& r) {
         m.baseColor = r.value<math::vec4>();
         m.metallic = r.value<float>();
         m.roughness = r.value<float>();
-        m.baseColorTexture = r.text();
+        m.emissive = r.value<math::vec3>();
+        m.normalStrength = r.value<float>();
+        m.tiling = r.value<math::vec2>();
+        m.alpha = static_cast<ModelMaterial::Alpha>(std::min(r.value<u32>(), 2u));
+        m.cutoff = r.value<float>();
+        m.doubleSided = r.value<u32>() != 0;
+        for (std::string* t : {&m.baseColorTexture, &m.metallicRoughnessTexture, &m.normalTexture, &m.emissiveTexture}) *t = r.text();
     }
     for (u64 i = r.value<u64>(); i > 0 && r.ok(); --i) {
         ModelMesh& m = model.meshes.emplace_back();
@@ -402,15 +415,11 @@ ImageData shrinkImage(const ImageData& image, u32 maxSize) {
     return out;
 }
 
-std::optional<ImportedTexture> importTexture(const fs::path& source, const TextureImport& settings, const fs::path& cache,
-                                             std::string* error) {
-    const std::optional<std::vector<u8>> bytes = readFile(source);
-    if (!bytes) {
-        fail(error, "the file can't be read");
-        return std::nullopt;
-    }
-    // Raise the number when importing changes what it makes.
-    const std::string key = keyOf(*bytes, std::format("texture 1 max {}", settings.maxSize));
+namespace {
+
+// `encoded`: gives the image's file, asked for only when no result is kept.
+std::optional<ImportedTexture> importImage(const std::string& key, u32 maxSize, const fs::path& cache, std::string* error,
+                                           const std::function<std::optional<std::vector<u8>>()>& encoded) {
     if (const auto kept = readResult(cache, key)) {
         Reader r(*kept);
         ImportedTexture t;
@@ -421,6 +430,8 @@ std::optional<ImportedTexture> importTexture(const fs::path& source, const Textu
         t.image.rgba = r.array<u8>();
         if (r.ok() && t.image.rgba.size() == static_cast<usize>(t.image.width) * t.image.height * 4) return t;
     }
+    const std::optional<std::vector<u8>> bytes = encoded();
+    if (!bytes) return std::nullopt; // it said why
     std::optional<ImageData> image = decodeImage(*bytes);
     if (!image) {
         fail(error, "it isn't an image Ayana can read (PNG, JPEG, TGA or BMP), or it's damaged");
@@ -429,7 +440,7 @@ std::optional<ImportedTexture> importTexture(const fs::path& source, const Textu
     ImportedTexture t;
     t.sourceWidth = image->width;
     t.sourceHeight = image->height;
-    t.image = shrinkImage(*image, settings.maxSize);
+    t.image = shrinkImage(*image, maxSize);
     Writer w;
     w.value(t.sourceWidth);
     w.value(t.sourceHeight);
@@ -440,6 +451,30 @@ std::optional<ImportedTexture> importTexture(const fs::path& source, const Textu
     return t;
 }
 
+} // namespace
+
+std::optional<ImportedTexture> importTexture(const fs::path& source, const TextureImport& settings, const fs::path& cache,
+                                             std::string* error) {
+    std::optional<std::vector<u8>> bytes = readFile(source);
+    if (!bytes) {
+        fail(error, "the file can't be read");
+        return std::nullopt;
+    }
+    // Raise the number when importing changes what it makes.
+    const std::string key = keyOf(*bytes, std::format("texture 1 max {}", settings.maxSize));
+    return importImage(key, settings.maxSize, cache, error, [&] { return std::move(bytes); });
+}
+
+std::optional<ImportedTexture> importModelImage(const fs::path& source, usize index, const fs::path& cache, std::string* error) {
+    const std::optional<std::vector<u8>> bytes = readFile(source);
+    if (!bytes) {
+        fail(error, "the file can't be read");
+        return std::nullopt;
+    }
+    return importImage(keyOf(*bytes, std::format("model image 1 number {}", index)), 0, cache, error,
+                       [&] { return loadModelImage(source, index, error); });
+}
+
 std::optional<ModelData> importModel(const fs::path& source, const ModelImport& settings, const fs::path& cache,
                                      std::string* error) {
     const std::optional<std::vector<u8>> bytes = readFile(source);
@@ -448,7 +483,7 @@ std::optional<ModelData> importModel(const fs::path& source, const ModelImport& 
         return std::nullopt;
     }
     // A .gltf can keep its geometry in other files: the result lists them with their hashes, checked before it's used.
-    const std::string key = keyOf(*bytes, std::format("model 2 scale {}", settings.scale));
+    const std::string key = keyOf(*bytes, std::format("model 3 scale {}", settings.scale));
     if (const auto kept = readResult(cache, key)) {
         Reader r(*kept);
         bool current = true;

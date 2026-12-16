@@ -1201,7 +1201,8 @@ void EditorApp::renderModelThumbnails(rhi::CommandList& cmd) {
         cam.lookAt(center);
         world.draws.clear();
         for (const render::CachedModel::Part& part : model->parts)
-            world.draws.push_back({render::MeshId::None, &part.mesh, math::mat4::identity(), part.material});
+            world.draws.push_back({render::MeshId::None, &part.mesh, math::mat4::identity(), part.material,
+                                   m_materials.ofModel(path, part.index, model->materials[part.index])});
         if (thumb.texture) m_device->destroy(thumb.texture); // reloaded: replace (destruction is deferred)
         thumb.texture = m_device->createTexture({.width = size,
                                                  .height = size,

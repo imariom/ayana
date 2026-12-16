@@ -31,7 +31,14 @@ struct ModelMaterial {
     math::vec4 baseColor{1, 1, 1, 1}; // linear RGBA (glTF baseColorFactor)
     float metallic = 0.0f;
     float roughness = 0.5f;
-    std::string baseColorTexture;     // image URI, if any (not rendered yet: textured meshes arrive in M4)
+    math::vec3 emissive{};            // linear; above 1 with KHR_materials_emissive_strength
+    float normalStrength = 1.0f;
+    math::vec2 tiling{1, 1};          // the color texture's KHR_texture_transform scale
+    enum class Alpha : u8 { Opaque, Mask, Blend } alpha = Alpha::Opaque;
+    float cutoff = 0.5f;
+    bool doubleSided = false;
+    // Images: a file relative to the model ("textures/bark.png"), or "#2" for the third image inside it. Empty: none.
+    std::string baseColorTexture, metallicRoughnessTexture, normalTexture, emissiveTexture;
 };
 
 // All triangles that share a material and a skin, with node transforms baked in (static mesh).
@@ -56,6 +63,9 @@ struct ModelData {
 
 // Loads the default scene of a glTF file. On failure returns nullopt and sets `error`.
 std::optional<ModelData> loadModel(const std::filesystem::path& path, std::string* error = nullptr);
+
+// The encoded bytes (PNG, JPEG) of an image inside a glTF file: "#2" is index 2. An external image has none here.
+std::optional<std::vector<u8>> loadModelImage(const std::filesystem::path& path, usize index, std::string* error = nullptr);
 
 // Works out the tangents of the triangles from `firstIndex` on, as MikkTSpace defines them, from positions, normals and
 // UVs. A vertex whose triangles disagree is split, so `vertices` can grow; `tangents` ends up as long.

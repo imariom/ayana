@@ -6,6 +6,8 @@
 #include "ayana/core/Log.h"
 
 #include <algorithm>
+#include <cstdlib>
+#include <filesystem>
 
 namespace ayana::render {
 
@@ -37,11 +39,49 @@ MaterialAsset MaterialCache::parse(const std::string& path) const {
     return m;
 }
 
-std::optional<MaterialCache::Pixels> MaterialCache::read(const std::filesystem::path& source, const assets::TextureImport& settings,
-                                                         const std::filesystem::path& cache, bool color, std::string& error) {
-    const std::optional<assets::ImportedTexture> t = assets::importTexture(source, settings, cache, &error);
-    if (!t) return std::nullopt;
-    return Pixels{assets::mipChain(t->image, color), t->image.width, t->image.height};
+MaterialAsset MaterialCache::settingsOf(const std::string& model, const assets::ModelMaterial& from) {
+    const auto image = [&](const std::string& name) -> std::string {
+        if (name.empty() || name.front() == '#') return name.empty() ? name : model + name;
+        return (std::filesystem::path(model).parent_path() / name).lexically_normal().generic_string();
+    };
+    MaterialAsset m;
+    m.baseColor = from.baseColor.xyz();
+    m.opacity = from.baseColor.w;
+    m.baseColorTexture = image(from.baseColorTexture);
+    m.metallic = from.metallic;
+    m.roughness = from.roughness;
+    m.metallicRoughnessTexture = image(from.metallicRoughnessTexture);
+    m.normalTexture = image(from.normalTexture);
+    m.normalStrength = from.normalStrength;
+    m.emissive = from.emissive;
+    m.emissiveTexture = image(from.emissiveTexture);
+    m.tiling = from.tiling;
+    using Alpha = assets::ModelMaterial::Alpha;
+    m.blend = from.alpha == Alpha::Mask ? MaterialBlend::Cutout : from.alpha == Alpha::Blend ? MaterialBlend::Transparent : MaterialBlend::Opaque;
+    m.cutoff = from.cutoff;
+    m.doubleSided = from.doubleSided;
+    return m;
+}
+
+MaterialCache::Reader MaterialCache::readerOf(const Key& key) const {
+    const auto pixels = [color = key.second](const std::optional<assets::ImportedTexture>& t) -> std::optional<Pixels> {
+        if (!t) return std::nullopt;
+        return Pixels{assets::mipChain(t->image, color), t->image.width, t->image.height};
+    };
+    const std::filesystem::path cache = m_database->cacheFolder();
+    if (const assets::AssetInfo* a = m_database->find(key.first)) {
+        if (a->type != assets::AssetType::Texture) return {};
+        return [=, source = m_database->absolutePath(a->path), settings = assets::TextureImport::from(a->settings)](std::string& error) {
+            return pixels(assets::importTexture(source, settings, cache, &error));
+        };
+    }
+    const usize hash = key.first.rfind('#');
+    const assets::AssetInfo* model = hash == std::string::npos ? nullptr : m_database->find(std::string_view(key.first).substr(0, hash));
+    if (!model || model->type != assets::AssetType::Model) return {};
+    const usize index = std::strtoull(key.first.c_str() + hash + 1, nullptr, 10);
+    return [=, source = m_database->absolutePath(model->path)](std::string& error) {
+        return pixels(assets::importModelImage(source, index, cache, &error));
+    };
 }
 
 void MaterialCache::finish(const Key& key, Imports::Result result) {
@@ -62,8 +102,8 @@ void MaterialCache::finish(const Key& key, Imports::Result result) {
 rhi::TextureHandle MaterialCache::texture(const Key& key) {
     if (key.first.empty()) return {};
     if (const auto it = m_textures.find(key); it != m_textures.end()) return it->second;
-    const assets::AssetInfo* a = m_database->find(key.first);
-    if (!a || a->type != assets::AssetType::Texture) {
+    const Reader read = readerOf(key);
+    if (!read) {
         log::warn("A material's texture {} isn't in the project", key.first);
         return m_textures[key];
     }
@@ -73,7 +113,7 @@ rhi::TextureHandle MaterialCache::texture(const Key& key) {
         return m_textures[key];
     }
     Imports::Result r;
-    r.value = read(m_database->absolutePath(a->path), assets::TextureImport::from(a->settings), m_database->cacheFolder(), key.second, r.error);
+    r.value = read(r.error);
     finish(key, std::move(r));
     return m_textures[key];
 }
@@ -96,6 +136,15 @@ const GpuMaterial* MaterialCache::get(std::string_view path) {
     return m_materials.emplace(a->path, std::move(m)).first->second.get();
 }
 
+const GpuMaterial* MaterialCache::ofModel(const std::string& model, u32 index, const assets::ModelMaterial& material) {
+    if (!m_device || !m_database) return nullptr;
+    const std::string name = model + "#" + std::to_string(index);
+    if (const auto it = m_materials.find(name); it != m_materials.end()) return it->second.get();
+    auto m = std::make_unique<GpuMaterial>(GpuMaterial{.asset = settingsOf(model, material)});
+    resolve(*m);
+    return m_materials.emplace(name, std::move(m)).first->second.get();
+}
+
 void MaterialCache::preview(const std::string& path, const MaterialAsset* asset) {
     if (!get(path)) return;
     GpuMaterial& m = *m_materials.find(path)->second;
@@ -105,21 +154,35 @@ void MaterialCache::preview(const std::string& path, const MaterialAsset* asset)
 
 void MaterialCache::preload(const std::string& path, JobSystem& jobs) {
     if (!m_device || !m_database || m_materials.contains(path)) return;
-    for (const Key& key : texturesOf(parse(path))) {
-        const assets::AssetInfo* a = key.first.empty() || m_textures.contains(key) ? nullptr : m_database->find(key.first);
-        if (!a || a->type != assets::AssetType::Texture) continue;
+    preloadTextures(parse(path), jobs);
+}
+
+void MaterialCache::preloadModel(const std::string& model, u32 index, const assets::ModelMaterial& material, JobSystem& jobs) {
+    if (m_device && m_database && !m_materials.contains(model + "#" + std::to_string(index))) preloadTextures(settingsOf(model, material), jobs);
+}
+
+void MaterialCache::preloadTextures(const MaterialAsset& material, JobSystem& jobs) {
+    for (const Key& key : texturesOf(material)) {
+        if (key.first.empty() || m_textures.contains(key) || m_imports.pending(taskName(key))) continue;
+        Reader read = readerOf(key);
+        if (!read) continue;
         m_tasks[taskName(key)] = key;
-        m_imports.start(taskName(key), jobs,
-                        [source = m_database->absolutePath(a->path), settings = assets::TextureImport::from(a->settings),
-                         cache = m_database->cacheFolder(), color = key.second](std::string& error) { return read(source, settings, cache, color, error); });
+        m_imports.start(taskName(key), jobs, std::move(read));
     }
+}
+
+bool MaterialCache::loadingModel(const std::string& model, const assets::ModelMaterial& material) const {
+    return !m_tasks.empty() && loadingTextures(settingsOf(model, material));
+}
+
+bool MaterialCache::loadingTextures(const MaterialAsset& material) const {
+    return std::ranges::any_of(texturesOf(material), [&](const Key& key) { return m_imports.pending(taskName(key)); });
 }
 
 bool MaterialCache::loading(const std::string& path) const {
     if (m_tasks.empty() || !m_database || m_materials.contains(path)) return false;
     std::vector<std::string> ignored;
-    const MaterialAsset m = parseMaterial(readTextFile(m_database->absolutePath(path)).value_or(std::string()), m_database, ignored);
-    return std::ranges::any_of(texturesOf(m), [&](const Key& key) { return m_imports.pending(taskName(key)); });
+    return loadingTextures(parseMaterial(readTextFile(m_database->absolutePath(path)).value_or(std::string()), m_database, ignored));
 }
 
 void MaterialCache::update() {
@@ -127,6 +190,19 @@ void MaterialCache::update() {
     if (finished.empty()) return;
     const Key key = m_tasks.extract(finished.front()).mapped(); // one a frame
     finish(key, m_imports.take(finished.front()));
+}
+
+void MaterialCache::forgetTextures(const std::function<bool(const std::string&)>& which) {
+    std::erase_if(m_tasks, [&](const auto& task) {
+        if (!which(task.second.first)) return false;
+        (void)m_imports.take(task.first); // it read the old file
+        return true;
+    });
+    std::erase_if(m_textures, [&](const auto& t) {
+        if (!which(t.first.first)) return false;
+        if (t.second) m_device->destroy(t.second);
+        return true;
+    });
 }
 
 void MaterialCache::onAssetsChanged(std::span<const assets::AssetChange> changes) {
@@ -137,18 +213,12 @@ void MaterialCache::onAssetsChanged(std::span<const assets::AssetChange> changes
             if (c.kind != assets::AssetChange::Kind::Added) m_materials.erase(was); // get() loads it again
             if (c.kind == assets::AssetChange::Kind::Modified) log::info("Reloaded material {}", c.path);
         } else if (c.type == assets::AssetType::Texture) {
-            for (const bool color : {false, true}) {
-                const Key key{was, color};
-                if (const std::string task = taskName(key); m_imports.pending(task)) {
-                    (void)m_imports.take(task); // it read the old file
-                    m_tasks.erase(task);
-                }
-                if (const auto it = m_textures.find(key); it != m_textures.end()) {
-                    if (it->second) m_device->destroy(it->second);
-                    m_textures.erase(it);
-                }
-            }
+            forgetTextures([&](const std::string& name) { return name == was; });
             again = true;
+        } else if (c.type == assets::AssetType::Model && c.kind != assets::AssetChange::Kind::Added) { // and the images inside it
+            const auto inside = [&](const std::string& name) { return name.size() > was.size() && name.starts_with(was) && name[was.size()] == '#'; };
+            forgetTextures(inside);
+            std::erase_if(m_materials, [&](const auto& m) { return inside(m.first); });
         }
     }
     if (again) m_materials.clear();

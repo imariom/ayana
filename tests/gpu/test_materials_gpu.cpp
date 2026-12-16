@@ -2,6 +2,7 @@
 #include <ayana/assets/AssetDatabase.h>
 #include <ayana/render/Camera.h>
 #include <ayana/render/MaterialCache.h>
+#include <ayana/render/ModelCache.h>
 #include <ayana/render/Renderer.h>
 #include <ayana/rhi/Device.h>
 #include <ayana/scene/AssetPreloader.h>
@@ -295,4 +296,130 @@ TEST_CASE("materials: a scene's meshes use them, and preloading brings their tex
     REQUIRE(s.world.draws[0].gpuMaterial);
     CHECK(s.world.draws[0].gpuMaterial->baseColor);
     CHECK(mostly(at(s.draw(), 0, 0), 2));
+}
+
+namespace {
+
+std::string base64(const std::string& bytes) {
+    static constexpr std::string_view kDigits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    for (usize i = 0; i < bytes.size(); i += 3) {
+        u32 v = 0;
+        for (usize k = 0; k < 3; ++k) v = v << 8 | (i + k < bytes.size() ? static_cast<u8>(bytes[i + k]) : 0u);
+        for (usize k = 0; k < 4; ++k) out += i + k > bytes.size() ? '=' : kDigits[v >> (18 - 6 * k) & 63];
+    }
+    return out;
+}
+
+std::string tga(std::array<u8, 4> rgba) {
+    std::string out{0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 32, 0x28};
+    for (const usize c : {2u, 1u, 0u, 3u}) out += static_cast<char>(rgba[c]);
+    return out;
+}
+
+// A wall of 2 x 2 facing +z whose color texture is image 0: `image` is its JSON. The wall's data, then `packed`, is the buffer.
+std::string wallModel(const std::string& image, const std::string& material = {}, const std::string& packed = {}) {
+    const float positions[] = {-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0}, uvs[] = {0, 1, 1, 1, 1, 0, 0, 0};
+    const u16 indices[] = {0, 1, 2, 0, 2, 3};
+    std::string data(reinterpret_cast<const char*>(positions), sizeof(positions));
+    data.append(reinterpret_cast<const char*>(uvs), sizeof(uvs)).append(reinterpret_cast<const char*>(indices), sizeof(indices));
+    const auto n = [](usize v) { return std::to_string(v); };
+    return R"({"asset":{"version":"2.0"},"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],
+        "meshes":[{"primitives":[{"attributes":{"POSITION":0,"TEXCOORD_0":1},"indices":2,"material":0}]}],
+        "materials":[{"pbrMetallicRoughness":{"metallicFactor":0,"baseColorTexture":{"index":0}})" + material + R"(}],
+        "textures":[{"source":0}],"images":[)" + image + R"(],
+        "accessors":[{"bufferView":0,"componentType":5126,"count":4,"type":"VEC3","min":[-1,-1,0],"max":[1,1,0]},
+                     {"bufferView":1,"componentType":5126,"count":4,"type":"VEC2"},{"bufferView":2,"componentType":5123,"count":6,"type":"SCALAR"}],
+        "bufferViews":[{"buffer":0,"byteLength":48},{"buffer":0,"byteOffset":48,"byteLength":32},{"buffer":0,"byteOffset":80,"byteLength":12},
+                       {"buffer":0,"byteOffset":92,"byteLength":)" + n(std::max<usize>(1, packed.size())) + R"(}],
+        "buffers":[{"byteLength":)" + n(data.size() + std::max<usize>(1, packed.size())) + R"(,"uri":"data:application/octet-stream;base64,)" +
+           base64(data + (packed.empty() ? std::string(1, '\0') : packed)) + R"("}]})";
+}
+
+struct ModelStage : Stage {
+    render::ModelCache models;
+    scene::Scene scene;
+    scene::EntityId object;
+
+    ModelStage() {
+        if (ok) models.init(*device, database);
+        object = scene.create("Wall");
+    }
+    ~ModelStage() { if (device) device->waitIdle(), models.shutdown(); }
+
+    void file(const std::string& name, const std::string& bytes) {
+        fs::create_directories((root / name).parent_path());
+        std::ofstream(root / name, std::ios::binary) << bytes;
+        const auto changes = database.refresh();
+        models.onAssetsChanged(changes);
+        materials.onAssetsChanged(changes);
+    }
+    std::vector<RGB> show(const std::string& model, math::vec3 tint = {1, 1, 1}) {
+        scene::MeshRenderer mesh;
+        mesh.model = model;
+        mesh.material.baseColor = tint;
+        scene.set(object, mesh);
+        scene.buildRenderWorld(world, nullptr, &models, nullptr, nullptr, &materials);
+        world.drawGrid = world.drawSky = false;
+        world.sun = {{0, 0, -1}, {1, 1, 1}, 3.0f};
+        return draw();
+    }
+};
+
+} // namespace
+
+TEST_CASE("models: their own textures show, from a file beside them or from inside them") {
+    ModelStage s;
+    REQUIRE(s.ok);
+    s.file("Textures/the red.tga", tga({255, 0, 0, 255}));
+    s.file("Models/beside.gltf", wallModel(R"({"uri":"../Textures/the%20red.tga"})"));
+    CHECK(mostly(at(s.show("Models/beside.gltf"), 0, 0), 0));
+
+    s.file("Models/inline.gltf", wallModel(R"({"uri":"data:image/png;base64,)" + base64(tga({0, 255, 0, 255})) + R"("})"));
+    CHECK(mostly(at(s.show("Models/inline.gltf"), 0, 0), 1));
+
+    const std::string blue = tga({0, 0, 255, 255});
+    s.file("Models/packed.gltf", wallModel(R"({"bufferView":3,"mimeType":"image/png"})", {}, blue));
+    CHECK(mostly(at(s.show("Models/packed.gltf"), 0, 0), 2));
+
+    // The files change: so does the picture, whether the image is inside or beside.
+    s.file("Models/packed.gltf", wallModel(R"({"bufferView":3,"mimeType":"image/png"})", {}, tga({0, 250, 0, 255})));
+    CHECK(mostly(at(s.show("Models/packed.gltf"), 0, 0), 1));
+    s.file("Textures/the red.tga", tga({0, 0, 250, 255}));
+    CHECK(mostly(at(s.show("Models/beside.gltf"), 0, 0), 2));
+}
+
+TEST_CASE("models: the object's tint, holes and a missing texture") {
+    ModelStage s;
+    REQUIRE(s.ok);
+    s.file("white.tga", tga({255, 255, 255, 60}));
+    s.file("solid.gltf", wallModel(R"({"uri":"white.tga"})"));
+    CHECK(mostly(at(s.show("solid.gltf", {1, 0, 0}), 0, 0), 0)); // and alpha means nothing in an opaque material
+    s.file("holes.gltf", wallModel(R"({"uri":"white.tga"})", R"(,"alphaMode":"MASK")"));
+    const RGB hole = at(s.show("holes.gltf"), 0, 0);
+    CHECK(hole[0] + hole[1] + hole[2] < 10);
+    s.file("kept.gltf", wallModel(R"({"uri":"white.tga"})", R"(,"alphaMode":"MASK","alphaCutoff":0.1)"));
+    CHECK(at(s.show("kept.gltf"), 0, 0)[0] > 100);
+    s.file("lost.gltf", wallModel(R"({"uri":"nowhere.tga"})"));
+    CHECK(at(s.show("lost.gltf"), 0, 0)[0] > 100); // the color alone
+}
+
+TEST_CASE("models: preloading one brings its textures too") {
+    ModelStage s;
+    REQUIRE(s.ok);
+    s.file("red.tga", tga({255, 0, 0, 255}));
+    s.file("wall.gltf", wallModel(R"({"uri":"red.tga"})"));
+    JobSystem jobs(2);
+    scene::AssetPreloader preloader;
+    preloader.init(s.database, jobs, nullptr, &s.models, &s.materials);
+    std::string error;
+    REQUIRE_MESSAGE(preloader.start("wall.gltf", error), error);
+    CHECK(preloader.progress("wall.gltf") == 0.0f);
+    for (int i = 0; i < 2000 && preloader.progress("wall.gltf") < 1.0f; ++i) {
+        preloader.update();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    CHECK(preloader.progress("wall.gltf") == 1.0f);
+    fs::remove(s.root / "red.tga"); // what shows now was loaded already
+    CHECK(mostly(at(s.show("wall.gltf"), 0, 0), 0));
 }

@@ -7,7 +7,7 @@
 #include "ayana/rhi/Device.h"
 
 #include <array>
-#include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -34,11 +34,15 @@ public:
 
     // Loads on demand. Nullptr if `path` is not a material asset. Good until the next call that isn't get().
     const GpuMaterial* get(std::string_view path);
+    // The look a model file gives part of itself (D-242): its material number `index`, kept under "Models/robot.glb#0".
+    const GpuMaterial* ofModel(const std::string& model, u32 index, const assets::ModelMaterial& material);
     // Shows other settings than the file's, while they're being edited; nullptr ends it.
     void preview(const std::string& path, const MaterialAsset* asset);
 
     // As TextureCache's (D-206): a material's textures load on worker threads.
     void preload(const std::string& path, JobSystem& jobs);
+    void preloadModel(const std::string& model, u32 index, const assets::ModelMaterial& material, JobSystem& jobs);
+    bool loadingModel(const std::string& model, const assets::ModelMaterial& material) const;
     bool loading(const std::string& path) const;
     void update();
     void onAssetsChanged(std::span<const assets::AssetChange> changes);
@@ -50,13 +54,18 @@ private:
     };
     using Key = std::pair<std::string, bool>; // a texture's path, and whether it's a color (sRGB) or data
     using Imports = BackgroundImports<Pixels>;
-    static std::optional<Pixels> read(const std::filesystem::path& source, const assets::TextureImport& settings,
-                                      const std::filesystem::path& cache, bool color, std::string& error);
     static std::string taskName(const Key& key) { return key.first + (key.second ? "|color" : "|data"); }
     static std::array<Key, 4> texturesOf(const MaterialAsset& m);
+    static MaterialAsset settingsOf(const std::string& model, const assets::ModelMaterial& material);
+    // Reads a texture: an image file, or one inside a model ("Models/robot.glb#2"). Null if there's neither.
+    using Reader = std::function<std::optional<Pixels>(std::string& error)>;
+    Reader readerOf(const Key& key) const;
+    void preloadTextures(const MaterialAsset& material, JobSystem& jobs);
+    bool loadingTextures(const MaterialAsset& material) const;
     MaterialAsset parse(const std::string& path) const;
     void resolve(GpuMaterial& m);
     rhi::TextureHandle texture(const Key& key);
+    void forgetTextures(const std::function<bool(const std::string&)>& which);
     void finish(const Key& key, Imports::Result result);
 
     rhi::Device* m_device = nullptr;
