@@ -6,6 +6,7 @@
 
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -53,6 +54,8 @@ public:
     virtual f32 displayScale() const = 0;
 
     virtual void setTitle(std::string_view title) = 0;
+    // The window's icon (on macOS the app's, in the Dock): 8-bit RGBA, rows top to bottom. Wayland may not show it.
+    virtual void setIcon(u32 /*width*/, u32 /*height*/, std::span<const u8> /*rgba*/) {}
     // Typed text arrives as TextInput events while this is on (the OS may show an on-screen keyboard or an
     // input method window). Cheap to call every frame.
     virtual void setTextInput(bool /*on*/) {}

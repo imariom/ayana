@@ -71,6 +71,15 @@ ctest --preset macos-debug                  # unit tests + GPU smoke tests (add 
 Use `macos-release` for an optimized build. On Linux and Windows use the `linux-debug` / `linux-release` and
 `windows-debug` / `windows-release` presets the same way; binaries land in `build/<preset>/bin`.
 
+On macOS, this makes an `Ayana.app` to start from Finder or keep in the Dock (D-234):
+
+```sh
+cmake --build --preset macos-release
+cmake --install build/macos-release --component ayana-app --prefix ~/Applications
+```
+
+It's signed for your own machine only: one that others download needs an Apple certificate and notarization.
+
 To reproduce the Linux CI job on any machine with Docker (software Vulkan through lavapipe, Xvfb for the
 window): `tools/linux/build-and-test.sh`.
 

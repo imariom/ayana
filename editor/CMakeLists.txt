@@ -163,9 +163,20 @@ endif()
 # Where a development build finds samples/, docs/ and templates; an installed copy uses its own (core/Paths.h, D-203).
 target_compile_definitions(ayana-editor PRIVATE AYANA_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
                                                AYANA_ENGINE_MANIFEST="${AYANA_MANIFEST}")
+# The app's icon (D-233): in the .exe on Windows, else set when the window opens.
+if(WIN32)
+    target_sources(ayana-editor PRIVATE windows/editor.rc)
+    set_source_files_properties(windows/editor.rc PROPERTIES OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/app-icon.ico)
+endif()
 ayana_link_backends(ayana-editor)
 ayana_set_warnings(ayana-editor)
 
+set(_window_icon)
+if(APPLE)
+    set(_window_icon assets/branding/window-icon-macos.png)
+elseif(NOT WIN32)
+    set(_window_icon assets/branding/window-icon.png)
+endif()
 ayana_embed_files(ayana-editor
     NAMESPACE ayana::editor::embedded
     FILES
@@ -176,6 +187,8 @@ ayana_embed_files(ayana-editor
         assets/fonts/JetBrainsMono-Regular.ttf
         assets/fonts/JetBrainsMono-Medium.ttf
         assets/fonts/SpaceGrotesk-Bold.ttf
-        assets/fonts/lucide.ttf)
+        assets/fonts/lucide.ttf
+        assets/branding/logo-mark.png
+        ${_window_icon})
 
 ayana_embed_info_plist(ayana-editor NAME "Ayana" ID "dev.ayana.editor" TEMPLATE ${CMAKE_CURRENT_SOURCE_DIR}/macos/Info.plist.in)

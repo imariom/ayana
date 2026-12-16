@@ -120,7 +120,7 @@ Preferences > Appearance also offers Violet `#7C5CFF`, Blue `#3B82F6`, Teal `#14
 those, `accent.text` is the accent mixed 35% toward white (dark themes) or 25% toward black (light),
 `bg.selected` is `bg.panel` mixed 20% (dark) / 10% (light) toward the accent, and folder icons take the accent.
 **Brand violet, sparingly (D-086):** `brand` `#7C5CFF` (light `#6A4BE0`; the chosen accent when it isn't
-Neutral) is used only for: the logo (always violet), the active tab, meaning the focused panel group's (the
+Neutral) is used only for: the logo (a picture in its own violets, the same on every theme: `editor/assets/branding/`, D-232), the active tab, meaning the focused panel group's (the
 viewport's when nothing is focused): a 2px line along its bottom and its title, not its icon (D-090), the 3D | 2D underline, checked checkboxes, the outline of the number field
 being edited, Assist's sparkle, and the Hub's profile circle. Selection, hover, menus, buttons and icons stay neutral.
 Inspector field labels use X `#FF6B6B`, Y `#5BE37D`, Z `#5AA9FF` (light: `#C2362F`, `#2FAE55`, `#2F7FD6`).
@@ -177,7 +177,7 @@ rounder than 6px.
 - **Heights:** top bar 40px (28px controls) · status bar 30px · panel header 24px ·
   tab 24px · tree/list row 26px · inspector component row 30px · inputs 27px · search and command fields,
   filter chips 30px · viewport chips 27px · icon buttons 26px.
-- **Other sizes:** checkbox 16px · avatar 24px · logo mark 18px · asset tile 84px · drag grip 11px ·
+- **Other sizes:** checkbox 16px · avatar 24px · logo mark 18px (28px in the Hub) · asset tile 84px · drag grip 11px ·
   tree indent 16px · top bar: Play 66px wide, 3D|2D segments 36px, search 240px (168px compact), window
   buttons 46 × 40px.
 - **Borders:** 1px everywhere; 1px `accent` (gray) inset outline for selection; 2px for a selected asset tile.
