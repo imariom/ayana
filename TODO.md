@@ -195,7 +195,7 @@ the most games.
   - Depends on: 1.4
   - Approach: cached vertex buffers per chunk, split where sorting requires it
 
-- [ ] **1.8 Add a 2D follow camera and parallax** `[MUST]` `[M]`
+- [x] **1.8 Add a 2D follow camera and parallax** `[MUST]` `[M]`
   - Why: nearly every scrolling game rewrites these
   - Current state: zoom and shake are built in (`engine/scene/src/Scene.cpp:642`); follow and bounds are sample scripts; no parallax
   - Done when: components provide follow with smoothing, dead zone and bounds, plus parallax with optional repeat; the editor shows their areas; pixel-perfect mode doesn't jitter

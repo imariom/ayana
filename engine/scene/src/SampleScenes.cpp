@@ -69,6 +69,35 @@ Scene makeShowcase3D() {
     return s;
 }
 
+namespace {
+
+// The camera follows the player and shows nothing left of, right of or below the level (D-218).
+void followPlayer(Scene& s, EntityId camera, float right) {
+    CameraFollow2D f;
+    for (const EntityId e : s.all())
+        if (s.info(e).tag == "Player") f.target = e;
+    f.offset = {0.0f, 1.5f};
+    f.smoothing = {0.16f, 0.33f};
+    f.useBounds = true;
+    f.boundsMin = {-1.0f, -4.0f};
+    f.boundsMax = {right, 20.0f};
+    s.set(camera, f);
+}
+
+// The sky and its hills, far away: they pass by slowly and repeat without end (D-219).
+void addSky(Scene& s) {
+    const EntityId e = s.create("Sky");
+    s.transform(e).position = {8.0f, 3.5f, 0.0f};
+    s.transform(e).scale = {2.0f, 2.0f, 1.0f};
+    SpriteRenderer sky;
+    sky.texture = "Textures/sky.png";
+    sky.order = -100;
+    s.set(e, sky);
+    s.set(e, Parallax2D{.scroll = {0.2f, 0.0f}, .repeatX = true});
+}
+
+} // namespace
+
 Scene makePlatformer() {
     // Tile indices in Textures/tileset.png (8 x 4 cells, tools/gen_sample_art.py).
     enum : i32 {
@@ -254,15 +283,9 @@ Scene makePlatformer() {
         c.mode = CameraComponent::Mode::Orthographic2D;
         c.viewHeight = 11.0f;
         s.set(e, c);
-        addScript(s, e, ScriptLanguage::Lua, "Scripts/camera.lua");
+        followPlayer(s, e, 65.0f);
     }
-    {
-        SpriteRenderer sky;
-        sky.texture = "Textures/sky.png";
-        sky.order = -100;
-        const EntityId id = sprite("Sky", cam, {0.0f, 0.0f, 0.0f}, sky);
-        s.transform(id).scale = {2.0f, 2.0f, 1.0f}; // 32 x 18 units: wider than any view
-    }
+    addSky(s);
     const EntityId hud = s.create("HUD", cam);
     addScript(s, hud, ScriptLanguage::Lua, "Scripts/hud.lua");
     {
@@ -470,15 +493,9 @@ Scene makePhysicsDemo() {
         c.mode = CameraComponent::Mode::Orthographic2D;
         c.viewHeight = 11.0f;
         s.set(cam, c);
-        withScript(cam, "Scripts/camera.lua", {number("level_right", kRight)});
+        followPlayer(s, cam, static_cast<float>(kRight) + 1.0f);
     }
-    {
-        SpriteRenderer sky;
-        sky.texture = "Textures/sky.png";
-        sky.order = -100;
-        const EntityId e = object("Sky", cam, {0.0f, 0.0f, 0.0f}, sky);
-        s.transform(e).scale = {2.0f, 2.0f, 1.0f};
-    }
+    addSky(s);
     const EntityId hud = s.create("HUD", cam);
     addScript(s, hud, ScriptLanguage::Lua, "Scripts/hud.lua");
     {
@@ -670,16 +687,9 @@ Scene makeEffectsDemo() {
         c.ambientColor = {0.22f, 0.24f, 0.38f};
         c.bloomStrength = 0.6f;
         s.set(cam, c);
-        withScript(cam, "Scripts/camera.lua", {number("level_right", kRight)});
+        followPlayer(s, cam, static_cast<float>(kRight) + 1.0f);
     }
-    {
-        SpriteRenderer sky;
-        sky.texture = "Textures/sky.png";
-        sky.order = -100;
-        const EntityId e = object("Sky", cam, {0.0f, 0.0f, 0.0f});
-        s.set(e, sky);
-        s.transform(e).scale = {2.0f, 2.0f, 1.0f};
-    }
+    addSky(s);
     return s;
 }
 

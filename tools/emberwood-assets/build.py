@@ -442,10 +442,12 @@ def build_scene(rng, textures) -> str:
     s.add("Game", script="GameManager", extra="\n".join(
         ["  AudioSource {", "    enabled true", f"    clip {ref('Audio/ambience.wav')}", "    volume 0.55",
          "    pitch 1", "    loop true", "    playOnStart true", "  }"]))
-    s.add("Main Camera", pos=SPAWN, tag="MainCamera", script="CameraFollow", extra="\n".join(
+    s.add("Main Camera", pos=SPAWN, tag="MainCamera", extra="\n".join(
         ["  CameraComponent {", "    enabled true", "    mode Orthographic2D", "    viewHeight 15",
          "    pixelsPerUnit 16", "    pixelPerfect true", f"    ambientColor {value(NIGHT)}",
-         "    bloomStrength 0.85", "    bloomSpread 0.68", "  }"]))
+         "    bloomStrength 0.85", "    bloomSpread 0.68", "  }",
+         component("CameraFollow2D", {"enabled": True, "target": guid("entity/Player"), "smoothing": (0.125, 0.125),
+                                      "useBounds": True, "boundsMin": (0, 0), "boundsMax": (MAP_W, MAP_H)})]))
 
     def prop(name, texture, x, foot, columns=1, shadow=None, **kw):
         """A standing sprite whose feet are at (x, foot) in world units; its size comes from the image."""

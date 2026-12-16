@@ -1138,7 +1138,7 @@ While editing it works on the edit scene (one undo step per command); in Play mo
 A Camera component with **Mode 2D** is a 2D game camera: it shows `view_height` world units vertically
 (pixel-perfect at the nearest whole art-pixel scale) around its object's position. The Game view and the
 player render through the first enabled 2D camera (else the first perspective camera). Make the camera
-follow something with a script, and parent HUD sprites to the camera so they move with it.
+follow something with a Camera Follow 2D, and parent HUD sprites to the camera so they move with it.
 
 ## Example: the Sandbox platformer
 
@@ -1147,12 +1147,12 @@ follow something with a script, and parent HUD sprites to the camera so they mov
 | Script | On | Does |
 |---|---|---|
 | `player.lua` | Player | run / jump (ground check with two raycasts that skip itself and triggers), rides moving platforms, animation, stomp enemies from above, respawn when hurt or falling |
-| `camera.lua` | Game Camera | smooth follow, clamped to the level (its edges are properties), in `on_late_update` (after the player has moved) |
 | `hud.lua` | HUD (child of the camera) | pins itself to the top-left with `game.view_size()`, shows `game.state.score` with sprite digits |
 | `coin.lua` | each Coin (trigger) | bobs; +1 score, sound, destroy |
 | `slime.lua` | each Slime (tag Enemy) | patrols around its start |
 | `goal.lua` | Goal (trigger) | shows "CLEAR!", restarts after 3 s |
 
+The camera has no script: a Camera Follow 2D follows the player inside the level, and a Parallax 2D moves the sky.
 They share the score through `game.state`. The [C# version](../samples/PlatformerCS) keeps it in the HUD's
 script, which the others find with `GetScript`. For a larger C# example, see
 [Emberwood](samples/emberwood.md).

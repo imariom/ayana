@@ -214,7 +214,7 @@ def slime():
 
 
 def sky():
-    """Parallax background: gradient sky with two mountain ranges."""
+    """Parallax background, repeating sideways: gradient sky with two mountain ranges."""
     w, h = 256, 144
     img = Image(w, h)
     for y in range(h):
@@ -223,10 +223,14 @@ def sky():
         img.rect(0, y, w, 1, c)
     rnd = random.Random(3)
     for layer, (base, color) in enumerate(((70, (52, 72, 110)), (100, (40, 56, 88)))):
-        height = base
+        height, line = base, []
         for x in range(w):
             height += rnd.choice((-1, 0, 0, 1))
             height = max(base - 25, min(base + 10, height))
+            line.append(height)
+        rise = line[-1] - line[0]  # spread over the whole width, so that the picture repeats without a step
+        for x in range(w):
+            height = line[x] - round(rise * x / (w - 1))
             img.rect(x, height, 1, h - height, color)
     img.save(os.path.join(OUT, "sky.png"))
 

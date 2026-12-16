@@ -8,7 +8,7 @@ ayana_set_warnings(ayana-luau-check)
 # The generated Luau type definitions (D-054): the Sandbox and Meadow Dash scripts and a strict, typed use of the whole API
 # check clean; a script with known mistakes reports exactly those.
 if(AYANA_BUILD_TESTS AND TARGET ayana_bindings)
-    file(GLOB _sandbox_scripts ${PROJECT_SOURCE_DIR}/samples/Sandbox/Assets/Scripts/*.lua
+    file(GLOB _sandbox_scripts CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/samples/Sandbox/Assets/Scripts/*.lua
                                ${PROJECT_SOURCE_DIR}/samples/MeadowDash/lua/*.lua)
     add_test(NAME luau_definitions
         COMMAND ayana-luau-check --definitions ${AYANA_BINDINGS_DIR}/luau/ayana.d.luau

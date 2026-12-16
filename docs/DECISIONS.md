@@ -4115,6 +4115,8 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
   the object's own sprite or tiles, or Repeat Size. Particles, lights and water move but don't repeat.
 * **Pixel-perfect cameras** move it by whole screen pixels, so a layer keeps its place on the pixel grid and doesn't shimmer.
 * **Not moved:** 3D meshes, and the shapes of Shadow Caster 2D. Shadows are cast from where the caster was placed.
+* **The samples use both components** instead of their own camera scripts. Meadow Dash keeps its `CameraFollow`, the same in
+  three languages, because it shows how to write one. The Sandbox sky picture now repeats without a step.
 
 ## D-218 The camera follows as a component, in whole pixels from its target (2026-12-16, TODO 1.8)
 
