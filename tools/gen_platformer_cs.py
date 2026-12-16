@@ -21,7 +21,6 @@ CLASSES = {
     "Scripts/coin.lua": "CoinPickup",
     "Scripts/slime.lua": "Slime",
     "Scripts/goal.lua": "Goal",
-    "Scripts/camera.lua": "CameraFollow",
     "Scripts/hud.lua": "Hud",
 }
 FILES = ["Assets/Scenes/Main.scene", "Assets/Prefabs/Coin.prefab", "Assets/Prefabs/Slime.prefab"]

@@ -30,7 +30,7 @@ you wake in the village. The chest in the south-west clearing heals you.
 | Scenery, effects, HUD art | `scenery.py`, `fx.py`, `ui.py` (hearts, ember slots, and the panel and button plates the UI 9-slices) |
 | Game UI | `build.py`'s `build_ui`: the HUD, banner and prompt, title screen, pause menu and end menu, as [UI canvases](../UI.md) at 480 × 270 in whole steps, with Inter for the words (D-112); they appear with tweens (D-124). The wolves' health bars are world-space canvases (D-126) |
 | Layout and effect settings | `build.py` |
-| Gameplay | `samples/emberwood/Assets/Scripts/` (player, wolves, pickups, chest, shrine, camera, firelight, canopy fade, and `GameManager` for the state and the UI: Start, Escape to pause, banners and prompts, the HUD) |
+| Gameplay | `samples/emberwood/Assets/Scripts/` (player, wolves, pickups, chest, shrine, firelight, canopy fade, and `GameManager` for the state and the UI: Start, Escape to pause, banners and prompts, the HUD) |
 | How scripts share | `GameManager` (on the object "Game") holds the game's state and random generator. The others find it and the player once, with [`GetScript`](../SCRIPTING.md#scripts-finding-each-other) (`World.Game()`, `World.Player()`), and ask for the wolves when they need them (`World.Wolves()`). No static state, so everything carries through a hot reload |
 | Night, fire and magic | The engine's [2D effects](../SCRIPTING.md#2d-lights-and-particles) (D-088): the camera's night color and bloom, Light 2D, particle emitters, emissive and additive sprites |
 | Shadows and the pond | The campfire, torches and lamps cast [2D shadows](../SCRIPTING.md#2d-lights-and-particles) (D-147). The casters are the houses, the well, fences, clutter, rocks, the chest, the hero and the wolves (from the boxes at their feet), and the trunks of the trees near the paths. The pond is a **Water 2D** ellipse that mirrors what stands beyond it, with ripples; it leaves out the ground (Reflect From Order) |
@@ -50,8 +50,8 @@ python3 -m venv .venv && .venv/bin/pip install -r tools/emberwood-assets/require
 ```
 
 The scripts are deterministic: movement and combat use the frame's time step, one seeded `Random` (the game
-manager's) and no wall clock, so a headless run repeats exactly. The camera moves in `OnLateUpdate`, after
-physics, so it follows where the hero is, not where the hero was.
+manager's) and no wall clock, so a headless run repeats exactly. The camera is a Camera Follow 2D, which
+moves after physics, so it follows where the hero is, not where the hero was.
 
 ## Not in this basic version
 

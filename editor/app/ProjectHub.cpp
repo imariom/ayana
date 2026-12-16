@@ -839,7 +839,7 @@ void EditorApp::debugHub(u64 frame) {
         check(!fs::exists(scripts / "player.lua") && fs::exists(scripts / "PlayerController.cs") && csharp > 0,
               std::format("hub: the C# template has C# scripts instead of Lua ({} objects with a C# Script)", csharp));
 #if AYANA_HAS_DOTNET
-        check(classes == "CameraFollow CoinPickup Goal Hud PlayerController Slime ",
+        check(classes == "CoinPickup Goal Hud PlayerController Slime ",
               "hub: and they build when it opens [" + classes + "]");
 #endif
         break;

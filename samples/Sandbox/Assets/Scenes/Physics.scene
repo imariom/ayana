@@ -1028,31 +1028,19 @@ entity f506f7c002cb4a26afe0d085bd3846d3 {
     bloomStrength 0
     bloomSpread 0.7
   }
-  Scripts {
-    entries [
-      {
-        id 22dc87eaa96a47d1a994505cb3b99625
-        language Lua
-        path @aedd67932db246a78efa11622f7a8903 "Scripts/camera.lua"
-        className ""
-        enabled true
-        properties [
-          {
-            name "level_right"
-            type Number
-            number 48
-            flag false
-            text ""
-            vector (0 0 0)
-          }
-        ]
-      }
-    ]
+  CameraFollow2D {
+    enabled true
+    target b1e09251804e4995951eda8c7620b3b1
+    offset (0 1.5)
+    smoothing (0.16 0.33)
+    deadZone (0 0)
+    useBounds true
+    boundsMin (-1 -4)
+    boundsMax (49 20)
   }
 }
 
 entity b5f6d5f6ad904006bba85390eb20e929 {
-  parent f506f7c002cb4a26afe0d085bd3846d3
   EntityInfo {
     name "Sky"
     tag ""
@@ -1060,7 +1048,7 @@ entity b5f6d5f6ad904006bba85390eb20e929 {
     layer 0
   }
   Transform {
-    position (0 0 0)
+    position (8 3.5 0)
     rotation (0 0 0 1)
     scale (2 2 1)
   }
@@ -1079,6 +1067,13 @@ entity b5f6d5f6ad904006bba85390eb20e929 {
     emissive 0
     brightness 1
     pixelsPerUnit 16
+  }
+  Parallax2D {
+    enabled true
+    scroll (0.2 0)
+    repeatX true
+    repeatY false
+    repeatSize (0 0)
   }
 }
 
