@@ -143,6 +143,11 @@ struct Compared {
 Compared compare(const Pixels& pixels, const render::RenderWorld& world, const render::Camera& camera) {
     const bool flat = camera.orthoHeight > 0.0f;
     std::vector<std::optional<Hit>> hits;
+    std::vector<std::pair<vec3, float>> balls; // around each item: most rays miss most of them, which is quick to tell
+    for (const render::DrawItem& d : world.draws) {
+        const vec3 x = d.model.cols[0].xyz(), y = d.model.cols[1].xyz(), z = d.model.cols[2].xyz();
+        balls.emplace_back(d.model.cols[3].xyz(), 0.5f * (math::length(x) + math::length(y) + math::length(z)));
+    }
     for (u32 y = 0; y < kH; ++y)
         for (u32 x = 0; x < kW; ++x) {
             // The way through the pixel, from the camera's own axes, not its matrices.
@@ -151,11 +156,14 @@ Compared compare(const Pixels& pixels, const render::RenderWorld& world, const r
             const vec3 aside = math::rotate(camera.rotation, {across * half, above * half, 0}), ahead = math::rotate(camera.rotation, {0, 0, -1});
             const vec3 from = flat ? camera.position + aside : camera.position, dir = flat ? ahead : math::normalize(ahead + aside);
             std::optional<Hit> nearest;
-            for (usize i = 0; i < world.draws.size(); ++i)
+            for (usize i = 0; i < world.draws.size(); ++i) {
+                const vec3 to = balls[i].first - from;
+                if (const float along = math::dot(to, dir); math::dot(to, to) - along * along > balls[i].second * balls[i].second) continue;
                 if (std::optional<Hit> h = meet(world.draws[i], from, dir); h && (!nearest || h->t < nearest->t)) {
                     h->item = i;
                     nearest = h;
                 }
+            }
             hits.push_back(nearest);
         }
     const auto same = [](const std::optional<Hit>& a, const std::optional<Hit>& b) {
