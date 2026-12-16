@@ -7,6 +7,7 @@
 
 namespace ayana::render {
 struct GpuMesh;
+struct GpuMaterial;
 }
 
 #include <cmath>
@@ -34,6 +35,7 @@ struct DrawItem {
     const GpuMesh* gpuMesh = nullptr; // an uploaded mesh (e.g. from ModelCache); overrides `mesh`
     math::mat4 model;
     Material material;
+    const GpuMaterial* gpuMaterial = nullptr; // a material asset (from MaterialCache); overrides `material`
 };
 
 struct DirectionalLight {

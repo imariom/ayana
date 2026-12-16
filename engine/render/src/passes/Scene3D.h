@@ -1,7 +1,13 @@
 #pragma once
 
 #include "Post.h"
+#include "ayana/render/MaterialCache.h"
 #include "Sprites.h"
+
+#include <array>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace ayana::render {
 
@@ -13,13 +19,43 @@ public:
     void add(PassList& passes, const RenderWorld& world, const Camera& camera, const SceneTarget& scene, Bloom& bloom);
 
 private:
+    // What a mesh's pipeline depends on: the kind of material, and the vertex streams it needs. Made when first drawn.
+    struct PipelineKey {
+        MaterialBlend blend = MaterialBlend::Opaque;
+        bool doubleSided = false;
+        bool textured = false;     // else factors only
+        bool normalMapped = false; // reads tangents
+        bool mirrored = false;     // a negative scale turns its triangles around
+        u32 value() const { return static_cast<u32>(blend) | (doubleSided ? 4u : 0u) | (textured ? 8u : 0u) | (normalMapped ? 16u : 0u) | (mirrored ? 32u : 0u); }
+        VertexStreams streams() const { return normalMapped ? VertexStreams::Tangents : VertexStreams::None; }
+        bool blended() const { return blend == MaterialBlend::Transparent || blend == MaterialBlend::Additive; }
+    };
+    struct Drawn {
+        const DrawItem* item;
+        const GpuMesh* mesh;
+        PipelineKey key;
+        float distance = 0.0f; // from the camera, for blended ones
+    };
+    using TextureSetKey = std::array<rhi::TextureHandle, 4>;
+
     const GpuMesh* mesh(MeshId id) const;
+    static PipelineKey keyOf(const DrawItem& item, const GpuMesh& mesh);
+    rhi::PipelineHandle pipelineFor(PipelineKey key);
+    rhi::DescriptorSetHandle texturesOf(const GpuMaterial& material);
+    void releaseStaleTextureSets();
+    void sortMeshes(const RenderWorld& world, math::vec3 eye);
     void fullscreen(rhi::CommandList& cmd, rhi::PipelineHandle pipeline, u32 frame);
-    void drawMeshes(rhi::CommandList& cmd, const RenderWorld& world, u32 frame);
+    void drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u32 firstObject, u32 frame);
 
     Context& m_ctx;
     Sprites& m_sprites;
-    rhi::PipelineHandle m_sky, m_meshes, m_grid;
+    rhi::PipelineHandle m_sky, m_grid;
+    std::unordered_map<u32, rhi::PipelineHandle> m_meshes; // by PipelineKey::value()
+    rhi::DescriptorSetLayoutHandle m_mapsLayout; // a material's four textures and their sampler
+    rhi::SamplerHandle m_mapSampler;
+    rhi::TextureHandle m_flat; // a normal map without bumps
+    std::vector<std::pair<TextureSetKey, rhi::DescriptorSetHandle>> m_textureSets;
+    std::vector<Drawn> m_solid, m_blended; // this view's, in drawing order
     rhi::DescriptorSetHandle m_frameSet; // FrameUniforms, for the sky and the grid
     StorageRing m_objects;
     bool m_warnedObjects = false;

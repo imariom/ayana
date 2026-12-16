@@ -165,6 +165,7 @@ const char* assetTypeIcon(assets::AssetType t) {
     case AssetType::Animation: return icons::kPlay;
     case AssetType::Animator: return icons::kGitBranch;
     case AssetType::Strings: return icons::kType;
+    case AssetType::Material: return icons::kPaintBucket;
     case AssetType::Unknown: return icons::kFile;
     }
     return icons::kFile;

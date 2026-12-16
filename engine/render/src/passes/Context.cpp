@@ -37,18 +37,18 @@ Context::Context(rhi::Device& d, rhi::Format format) : device(d), outputFormat(f
                                     .addressV = rhi::AddressMode::ClampToEdge,
                                     .addressW = rhi::AddressMode::ClampToEdge});
     const std::array<u8, 4> pixel = {255, 255, 255, 255};
-    m_white = d.createTexture({.width = 1,
+    white = d.createTexture({.width = 1,
                                .height = 1,
                                .format = rhi::Format::RGBA8Unorm,
                                .usage = rhi::TextureUsage::Sampled,
                                .initialData = pixel.data(),
                                .debugName = "White"});
-    whiteSet = textureSet(m_white, linearClamp);
+    whiteSet = textureSet(white, linearClamp);
 }
 
 Context::~Context() {
     device.destroy(whiteSet);
-    device.destroy(m_white);
+    device.destroy(white);
     for (const rhi::PipelineHandle p : m_pipelines) device.destroy(p);
     for (const rhi::ShaderHandle s : m_shaders) device.destroy(s);
     for (const auto layout : {uniformLayout, ringLayout, textureLayout}) device.destroy(layout);

@@ -503,7 +503,7 @@ void Scene::emitParticles(EntityId id, i32 count) {
 }
 
 void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* textures, render::ModelCache* models,
-                             const math::vec4* tileView, const ParallaxView* parallax) const {
+                             const math::vec4* tileView, const ParallaxView* parallax, render::MaterialCache* materials) const {
     AYANA_PROFILE_SCOPE_IN(Render, "Gather the scene");
     out.clear();
     // Parallax (D-219): what each object with one does to itself and those under it.
@@ -599,8 +599,9 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             if (tex && !tex->failed) appendParticles(out, *e, *tex, worldMatrix(id), layered.shift, tileView);
         }
         if (const MeshRenderer* mr = get<MeshRenderer>(id); mr && mr->enabled) {
+            const render::GpuMaterial* shared = materials && !mr->materialAsset.empty() ? materials->get(mr->materialAsset) : nullptr;
             if (mr->model.empty()) {
-                out.draws.push_back({mr->mesh, nullptr, worldMatrix(id), mr->material});
+                out.draws.push_back({mr->mesh, nullptr, worldMatrix(id), mr->material, shared});
             } else if (models) {
                 const render::CachedModel* model = models->get(mr->model);
                 if (model && !model->failed) {
@@ -609,7 +610,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     for (const render::CachedModel::Part& part : model->parts) {
                         render::Material m = part.material;
                         m.baseColor = m.baseColor * tint;
-                        out.draws.push_back({render::MeshId::None, &part.mesh, w, m});
+                        out.draws.push_back({render::MeshId::None, &part.mesh, w, m, shared});
                     }
                 }
             }

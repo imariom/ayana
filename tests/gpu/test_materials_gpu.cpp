@@ -1,0 +1,298 @@
+// Material assets on meshes (TODO 0.9, D-238), from files in a project, on every backend.
+#include <ayana/assets/AssetDatabase.h>
+#include <ayana/render/Camera.h>
+#include <ayana/render/MaterialCache.h>
+#include <ayana/render/Renderer.h>
+#include <ayana/rhi/Device.h>
+#include <ayana/scene/AssetPreloader.h>
+#include <ayana/scene/Scene.h>
+#include <ayana/scene/SceneFile.h>
+#include <doctest/doctest.h>
+
+#include <array>
+#include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <string>
+#include <thread>
+#include <vector>
+
+using namespace ayana;
+namespace fs = std::filesystem;
+
+namespace {
+
+constexpr u32 kW = 96, kH = 96;
+using RGB = std::array<int, 3>;
+
+// A project folder with one scene view of it: a wall of 2 x 2 facing the camera.
+struct Stage {
+    fs::path root = fs::temp_directory_path() / "ayana_material_gpu_test";
+    std::unique_ptr<rhi::Device> device;
+    render::Renderer renderer;
+    assets::AssetDatabase database;
+    render::MaterialCache materials;
+    render::RenderWorld world;
+    render::Camera camera;
+    bool ok = false;
+
+    Stage() {
+        fs::remove_all(root);
+        fs::create_directories(root);
+        const rhi::BackendInfo* backend = rhi::findBackend();
+        if (!backend || !(device = rhi::createDevice(*backend)) || !renderer.init(*device, rhi::Format::BGRA8Unorm)) return;
+        ok = database.open(root);
+        materials.init(*device, database);
+        world.drawGrid = world.drawSky = false;
+        world.clearColor = {0, 0, 0};
+        world.sun.direction = {0, 0, -1};
+        world.skyAmbient = world.groundAmbient = {0.2f, 0.2f, 0.2f};
+        camera.position = {0, 0, 3};
+        camera.lookAt({0, 0, 0});
+    }
+    ~Stage() {
+        if (device) {
+            device->waitIdle();
+            materials.shutdown();
+            renderer.shutdown();
+            device->waitIdle();
+        }
+        fs::remove_all(root);
+    }
+    Stage(const Stage&) = delete;
+    Stage& operator=(const Stage&) = delete;
+
+    // Writes a file and tells the caches, as the editor does.
+    void write(const std::string& name, const std::string& bytes) {
+        std::ofstream(root / name, std::ios::binary) << bytes;
+        materials.onAssetsChanged(database.refresh());
+    }
+    // 32-bit TGA, rows from the top.
+    void picture(const std::string& name, u16 w, u16 h, const std::vector<std::array<u8, 4>>& rgba) {
+        std::string out{0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+        for (const u16 v : {w, h}) out += {static_cast<char>(v & 255), static_cast<char>(v >> 8)};
+        out += {32, 0x28};
+        for (const auto& p : rgba) out += {static_cast<char>(p[2]), static_cast<char>(p[1]), static_cast<char>(p[0]), static_cast<char>(p[3])};
+        write(name, out);
+    }
+    void wall(const std::string& material, float z = 0.0f, float turn = 0.0f, math::vec3 size = {2, 2, 0.01f}) {
+        world.draws.push_back({.mesh = render::MeshId::Cube,
+                               .model = math::trs({0, 0, z}, math::quat::fromEuler({0, turn, 0}), size),
+                               .material = {},
+                               .gpuMaterial = material.empty() ? nullptr : materials.get(material)});
+    }
+    std::vector<RGB> draw() {
+        rhi::Device& d = *device;
+        const auto target = d.createTexture({.width = kW, .height = kH, .format = rhi::Format::BGRA8Unorm, .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::CopySrc});
+        const auto readback = d.createBuffer({.size = u64{kW} * kH * 4, .usage = rhi::BufferUsage::CopyDst, .memory = rhi::MemoryType::Readback});
+        d.beginFrame();
+        rhi::CommandList* cmd = d.beginCommandList();
+        renderer.render(*cmd, world, camera, target, kW, kH);
+        cmd->copyTextureToBuffer(target, readback, 0);
+        d.submit(cmd);
+        d.endFrame();
+        d.waitIdle();
+        const auto* p = static_cast<const u8*>(d.mappedPointer(readback));
+        std::vector<RGB> out;
+        for (usize i = 0; i < usize{kW} * kH; ++i) out.push_back({p[i * 4 + 2], p[i * 4 + 1], p[i * 4]});
+        d.destroy(readback);
+        d.destroy(target);
+        return out;
+    }
+};
+
+// The color a quarter of the wall's width to the left or right, above or below its middle.
+RGB at(const std::vector<RGB>& p, int sideways, int up) {
+    return p[static_cast<usize>(static_cast<int>(kH) / 2 - up * 12) * kW + static_cast<usize>(static_cast<int>(kW) / 2 + sideways * 12)];
+}
+bool mostly(const RGB& c, usize channel) {
+    for (usize k = 0; k < 3; ++k)
+        if (k != channel && c[k] * 2 > c[channel]) return false;
+    return c[channel] > 60;
+}
+
+} // namespace
+
+TEST_CASE("materials: a texture is on the mesh the right way up, repeats, and follows its file") {
+    Stage s;
+    REQUIRE(s.ok);
+    const std::array<u8, 4> red{255, 0, 0, 255}, green{0, 255, 0, 255}, blue{0, 0, 255, 255}, gray{90, 90, 90, 255};
+    s.picture("four.tga", 2, 2, {red, green, blue, gray});
+    s.write("wall.material", "base_color_texture = four.tga\nroughness = 1\n");
+    REQUIRE(s.materials.get("wall.material"));
+    CHECK(s.materials.get("four.tga") == nullptr); // not a material
+    s.wall("wall.material");
+    const auto one = s.draw();
+    // Straight over a texel's middle; between them they blend.
+    CHECK(mostly(at(one, -1, 1), 0));
+    CHECK(mostly(at(one, 1, 1), 1));
+    CHECK(mostly(at(one, -1, -1), 2));
+
+    // Edited outside: the next frame has it. Twice as often, so the middle of a quarter is between all four.
+    s.write("wall.material", "base_color_texture = four.tga\nroughness = 1\ntiling = 0.5 0.5\n");
+    s.world.draws.clear();
+    s.wall("wall.material");
+    const auto half = s.draw();
+    CHECK(half != one);
+    // The texture itself changes.
+    s.picture("four.tga", 2, 2, {green, green, green, green});
+    s.world.draws.clear();
+    s.wall("wall.material");
+    CHECK(mostly(at(s.draw(), -1, 1), 1));
+
+    // What's being edited shows without being written, and goes away again.
+    render::MaterialAsset edited;
+    edited.baseColor = {1, 0, 0};
+    s.materials.preview("wall.material", &edited);
+    s.world.draws.clear();
+    s.wall("wall.material");
+    CHECK(mostly(at(s.draw(), 1, 1), 0));
+    s.materials.preview("wall.material", nullptr);
+    CHECK(mostly(at(s.draw(), 1, 1), 1));
+}
+
+TEST_CASE("materials: plain factors look like the component's own") {
+    Stage s;
+    REQUIRE(s.ok);
+    s.write("plain.material", "base_color = 0.8 0.3 0.1\nroughness = 0.4\nmetallic = 0.2\n");
+    s.wall("plain.material");
+    const auto asset = s.draw();
+    s.world.draws[0].gpuMaterial = nullptr;
+    s.world.draws[0].material = {{0.8f, 0.3f, 0.1f}, 0.2f, 0.4f};
+    CHECK(s.draw() == asset);
+}
+
+TEST_CASE("materials: cutout, transparent and additive show what's behind") {
+    Stage s;
+    REQUIRE(s.ok);
+    s.picture("hole.tga", 2, 1, {{255, 0, 0, 255}, {255, 0, 0, 0}});
+    s.write("behind.material", "base_color = 0 0 1\nroughness = 1\n");
+    s.write("cutout.material", "base_color_texture = hole.tga\nroughness = 1\nblend = cutout\n");
+    s.write("glass.material", "base_color = 1 0 0\nroughness = 1\nblend = transparent\nopacity = 0.5\n");
+    s.write("glow.material", "base_color = 0 0 0\nemissive = 0 1 0\nroughness = 1\nblend = additive\n");
+    // The nearest first, so that the order they're given in doesn't help.
+    const auto view = [&](const char* front) {
+        s.world.draws.clear();
+        s.wall(front, 0.5f);
+        s.wall("behind.material");
+        return s.draw();
+    };
+    const auto holes = view("cutout.material");
+    CHECK(mostly(at(holes, -1, 0), 0));
+    CHECK(mostly(at(holes, 1, 0), 2));
+    const RGB glass = at(view("glass.material"), 0, 0);
+    CHECK(glass[0] > 40);
+    CHECK(glass[2] > 40);
+    CHECK(glass[1] < 40);
+    const RGB glow = at(view("glow.material"), 0, 0);
+    CHECK(glow[1] > 150);
+    CHECK(glow[2] > 40);
+
+    // Two panes: the nearer one counts more, whichever comes first in the list.
+    s.write("pane.material", "base_color = 0 1 0\nroughness = 1\nblend = transparent\nopacity = 0.5\n");
+    s.world.draws.clear();
+    s.wall("glass.material", 0.5f);
+    s.wall("pane.material", 0.2f);
+    const auto panes = s.draw();
+    CHECK(at(panes, 0, 0)[0] > at(panes, 0, 0)[1]);
+    std::swap(s.world.draws[0], s.world.draws[1]);
+    CHECK(s.draw() == panes);
+}
+
+TEST_CASE("materials: a double-sided one shows its back, lit as a surface facing the light") {
+    Stage s;
+    REQUIRE(s.ok);
+    s.write("one.material", "base_color = 1 0 0\nroughness = 1\n");
+    s.write("two.material", "base_color = 1 0 0\nroughness = 1\ndouble_sided = true\n");
+    // From inside a box, only backs are in view.
+    s.wall("one.material", 0, 0, {8, 8, 8});
+    CHECK(at(s.draw(), 0, 0) == RGB{0, 0, 0});
+    s.world.draws.clear();
+    s.wall("two.material", 0, 0, {8, 8, 8});
+    const RGB inside = at(s.draw(), 0, 0);
+    CHECK(mostly(inside, 0));
+    s.world.draws.clear();
+    s.wall("two.material"); // the same from the front
+    const RGB front = at(s.draw(), 0, 0);
+    CHECK(std::abs(front[0] - inside[0]) <= 6);
+}
+
+TEST_CASE("materials: a normal map leans the surface, the right way on a mirrored mesh too") {
+    Stage s;
+    REQUIRE(s.ok);
+    s.picture("flat.tga", 1, 1, {{128, 128, 255, 255}});
+    s.picture("right.tga", 1, 1, {{218, 128, 218, 255}}); // 45 degrees toward the picture's right
+    s.picture("up.tga", 1, 1, {{128, 218, 218, 255}});    // and toward its top
+    const auto lit = [&](const char* map, math::vec3 sun, float x = 2.0f) {
+        s.write("bumps.material", std::string("roughness = 1\nbase_color = 1 1 1\nnormal_texture = ") + map + "\n");
+        s.world.sun.direction = sun;
+        s.world.draws.clear();
+        s.wall("bumps.material", 0, 0, {x, 2, 0.01f});
+        return at(s.draw(), 0, 0)[0];
+    };
+    const math::vec3 fromRight{-1, 0, -1}, fromLeft{1, 0, -1}, fromAbove{0, -1, -1}, fromBelow{0, 1, -1};
+    CHECK(std::abs(lit("flat.tga", fromRight) - lit("flat.tga", fromLeft)) <= 1);
+    CHECK(lit("right.tga", fromRight) > lit("right.tga", fromLeft) + 40);
+    CHECK(lit("up.tga", fromAbove) > lit("up.tga", fromBelow) + 40);
+    // A negative scale mirrors the picture, so its right is the left now.
+    CHECK(lit("right.tga", fromLeft, -2.0f) > lit("right.tga", fromRight, -2.0f) + 40);
+    CHECK(lit("up.tga", fromAbove, -2.0f) > lit("up.tga", fromBelow, -2.0f) + 40);
+}
+
+TEST_CASE("materials: a mirrored mesh shows its outside, as bright as the mesh itself") {
+    Stage s;
+    REQUIRE(s.ok);
+    s.write("two.material", "base_color = 0.8 0.8 0.8\ndouble_sided = true\n");
+    for (const char* material : {"", "two.material"}) {
+        s.world.draws.clear();
+        s.wall(material, 0, 0.5f);
+        const RGB usual = at(s.draw(), 0, 0);
+        s.world.draws.clear();
+        s.wall(material, 0, 0.5f, {-2, 2, 0.01f});
+        CHECK(at(s.draw(), 0, 0) == usual);
+    }
+}
+
+TEST_CASE("materials: a missing texture leaves the rest of the material") {
+    Stage s;
+    REQUIRE(s.ok);
+    s.write("lost.material", "base_color = 0 1 0\nroughness = 1\nbase_color_texture = gone.tga\n");
+    s.wall("lost.material");
+    CHECK(mostly(at(s.draw(), 0, 0), 1));
+}
+
+TEST_CASE("materials: a scene's meshes use them, and preloading brings their textures") {
+    Stage s;
+    REQUIRE(s.ok);
+    s.picture("blue.tga", 2, 2, std::vector<std::array<u8, 4>>(4, {0, 0, 255, 255}));
+    s.write("blue.material", "base_color_texture = blue.tga\nroughness = 1\n");
+    scene::Scene scene;
+    const scene::EntityId wall = scene.create("Wall");
+    scene::MeshRenderer mesh;
+    mesh.material.baseColor = {1, 0, 0}; // the file wins
+    mesh.materialAsset = "blue.material";
+    scene.set(wall, mesh);
+    std::string error;
+    REQUIRE(scene::saveSceneFile(scene, s.root / "wall.scene", &error));
+    s.materials.onAssetsChanged(s.database.refresh());
+
+    JobSystem jobs(2);
+    scene::AssetPreloader preloader;
+    preloader.init(s.database, jobs, nullptr, nullptr, &s.materials);
+    REQUIRE_MESSAGE(preloader.start("wall.scene", error), error);
+    for (int i = 0; i < 2000 && preloader.progress("wall.scene") < 1.0f; ++i) {
+        preloader.update();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    CHECK(preloader.progress("wall.scene") == 1.0f);
+
+    scene.buildRenderWorld(s.world, nullptr, nullptr, nullptr, nullptr, &s.materials);
+    s.world.drawGrid = s.world.drawSky = false;
+    s.world.sun = {{0, 0, -1}, {1, 1, 1}, 3.0f};
+    REQUIRE(s.world.draws.size() == 1);
+    REQUIRE(s.world.draws[0].gpuMaterial);
+    CHECK(s.world.draws[0].gpuMaterial->baseColor);
+    CHECK(mostly(at(s.draw(), 0, 0), 2));
+}

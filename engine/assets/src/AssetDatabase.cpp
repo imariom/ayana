@@ -71,6 +71,7 @@ const char* toString(AssetType type) {
     case AssetType::Animation: return "ANIMATION";
     case AssetType::Animator: return "ANIMATOR";
     case AssetType::Strings: return "STRINGS";
+    case AssetType::Material: return "MATERIAL";
     case AssetType::Unknown: return "FILE";
     }
     return "FILE";
@@ -91,6 +92,7 @@ AssetType typeFromExtension(std::string_view extension) {
     if (ext == "ui") return AssetType::Ui;                                     // a UI document (D-104)
     if (ext == "anim") return AssetType::Animation;                            // a sprite animation clip (D-190)
     if (ext == "animator") return AssetType::Animator;                         // a sprite animator (D-190)
+    if (ext == "material") return AssetType::Material;                         // how a mesh looks (D-238)
     if (ext == "strings") return AssetType::Strings;                           // a language's strings (D-191)
     return AssetType::Unknown;
 }

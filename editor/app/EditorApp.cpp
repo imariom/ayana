@@ -212,6 +212,7 @@ EditorApp::~EditorApp() {
     m_consoleLua.shutdown();
     m_audio.shutdown();
     m_models.shutdown();
+    m_materials.shutdown();
     m_fonts.shutdown();
     m_textures.shutdown();
     m_renderer.shutdown();
@@ -712,6 +713,7 @@ void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& change
     m_textures.onAssetsChanged(changes);
     m_fonts.onAssetsChanged(changes);
     m_models.onAssetsChanged(changes);
+    m_materials.onAssetsChanged(changes);
     for (const assets::AssetChange& c : changes) // model thumbnails are rendered again when asked for
         for (const std::string& p : {c.path, c.from})
             if (const auto it = m_ctx.modelThumbnails.find(p); it != m_ctx.modelThumbnails.end()) {
@@ -1222,7 +1224,8 @@ void EditorApp::renderFrame() {
         const math::vec4 view = m_camera2D.visibleRect(m_ctx.viewportWidth, m_ctx.viewportHeight, m_ctx.framebufferScale);
         if (m_project) m_world.sortingLayers = m_project->sortingLayers;
         m_scene.buildRenderWorld(m_world, m_assets.isOpen() ? &m_textures : nullptr,
-                                 m_assets.isOpen() ? &m_models : nullptr, m_ctx.is2D() ? &view : nullptr);
+                                 m_assets.isOpen() ? &m_models : nullptr, m_ctx.is2D() ? &view : nullptr, nullptr,
+                                 m_assets.isOpen() ? &m_materials : nullptr);
         m_world.drawGrid = m_ctx.showGrid;
         // The art's pixels, from 6 points each on and fully from 10 (D-220).
         const float artPixel = m_camera2D.screenPixelsPerUnit(m_ctx.framebufferScale) / m_ctx.framebufferScale / m_camera2D.pixelsPerUnit;
@@ -1280,7 +1283,8 @@ void EditorApp::renderFrame() {
         const scene::ParallaxView parallax = scene::ParallaxView::of(cam2, m_ctx.framebufferScale); // D-219
         if (m_project) m_gameWorld.sortingLayers = m_project->sortingLayers;
         m_scene.buildRenderWorld(m_gameWorld, m_assets.isOpen() ? &m_textures : nullptr,
-                                 m_assets.isOpen() ? &m_models : nullptr, game2D ? &view : nullptr, game2D ? &parallax : nullptr);
+                                 m_assets.isOpen() ? &m_models : nullptr, game2D ? &view : nullptr, game2D ? &parallax : nullptr,
+                                 m_assets.isOpen() ? &m_materials : nullptr);
         m_gameWorld.drawGrid = false;
         m_gameWorld.time = static_cast<f32>(m_timer.totalSeconds());
         // Game UI (D-102), at the Game view's size in pixels.

@@ -23,4 +23,8 @@ std::optional<ImageData> loadImage(const std::filesystem::path& file);
 // Nearest-neighbor upscale by an integer factor (crisp pixel-art previews).
 ImageData upscaleNearest(const ImageData& image, u32 factor);
 
+// The image and its smaller versions, each half the size of the one before down to 1 x 1, one after the other as a texture
+// with mip levels takes them. `color`: averaged in linear light, for sRGB pictures; off for data, such as normal maps.
+std::vector<u8> mipChain(const ImageData& image, bool color);
+
 } // namespace ayana::assets

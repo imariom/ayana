@@ -3,6 +3,9 @@
 #include "ayana/core/Files.h"
 #include "ayana/core/Log.h"
 
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <fstream>
 #include <iterator>
 
@@ -58,6 +61,45 @@ ImageData upscaleNearest(const ImageData& image, u32 factor) {
             const usize dst = (static_cast<usize>(y) * out.width + x) * 4;
             for (usize c = 0; c < 4; ++c) out.rgba[dst + c] = image.rgba[src + c];
         }
+    return out;
+}
+
+std::vector<u8> mipChain(const ImageData& image, bool color) {
+    static const std::array<float, 256> toLinear = [] {
+        std::array<float, 256> t{};
+        for (usize i = 0; i < 256; ++i) {
+            const float c = static_cast<float>(i) / 255.0f;
+            t[i] = c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+        }
+        return t;
+    }();
+    const auto toSrgb = [](float c) { return c <= 0.0031308f ? c * 12.92f : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f; };
+    std::vector<u8> out = image.rgba;
+    u32 w = image.width, h = image.height;
+    usize from = 0; // where the level before starts
+    while (w > 1 || h > 1) {
+        const u32 nw = std::max(1u, w / 2), nh = std::max(1u, h / 2);
+        const usize to = out.size();
+        out.resize(to + usize{nw} * nh * 4);
+        for (u32 y = 0; y < nh; ++y)
+            for (u32 x = 0; x < nw; ++x) {
+                // The 2 x 2 pixels it stands for; the last column or row twice when there's only one.
+                const u32 xs[2] = {std::min(x * 2, w - 1), std::min(x * 2 + 1, w - 1)}, ys[2] = {std::min(y * 2, h - 1), std::min(y * 2 + 1, h - 1)};
+                for (usize c = 0; c < 4; ++c) {
+                    float sum = 0.0f;
+                    for (const u32 sy : ys)
+                        for (const u32 sx : xs) {
+                            const u8 v = out[from + (usize{sy} * w + sx) * 4 + c];
+                            sum += color && c < 3 ? toLinear[v] : static_cast<float>(v) / 255.0f;
+                        }
+                    const float mean = color && c < 3 ? toSrgb(sum * 0.25f) : sum * 0.25f;
+                    out[to + (usize{y} * nw + x) * 4 + c] = static_cast<u8>(std::lround(std::clamp(mean, 0.0f, 1.0f) * 255.0f));
+                }
+            }
+        from = to;
+        w = nw;
+        h = nh;
+    }
     return out;
 }
 

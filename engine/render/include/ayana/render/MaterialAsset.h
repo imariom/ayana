@@ -1,0 +1,70 @@
+#pragma once
+
+#include "ayana/core/Types.h"
+#include "ayana/math/Math.h"
+#include "ayana/reflect/Annotations.h"
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace ayana::assets {
+class AssetDatabase;
+}
+
+namespace ayana::render {
+
+AYANA_ENUM()
+enum class MaterialBlend : u32 {
+    Opaque = 0,
+    Cutout = 1,      // holes where the opacity is below the cutoff: leaves, fences
+    Transparent = 2, // mixed with what's behind: glass
+    Additive = 3,    // adds its light to what's behind: glows
+};
+
+// What a .material file holds (TODO 0.9, D-238): how a mesh's surface looks. A text file, a `key = value` line each:
+//   base_color = 0.8 0.2 0.1
+//   normal_texture = @<its id> Textures/bricks_n.png
+// Textures are multiplied by the numbers beside them.
+AYANA_STRUCT()
+struct MaterialAsset {
+    AYANA_FIELD(Color)
+    math::vec3 baseColor{1.0f, 1.0f, 1.0f};
+    AYANA_FIELD(Asset = Texture, Tooltip = "Its color, and its alpha as opacity")
+    std::string baseColorTexture;
+    AYANA_FIELD(Min = 0, Max = 1)
+    float metallic = 0.0f;
+    AYANA_FIELD(Min = 0, Max = 1)
+    float roughness = 0.5f;
+    AYANA_FIELD(DisplayName = "Metal/Rough Texture", Asset = Texture, Tooltip = "Roughness in green, metallic in blue, as glTF has them")
+    std::string metallicRoughnessTexture;
+    AYANA_FIELD(Asset = Texture, Tooltip = "Bumps and dents: a tangent space normal map with green up")
+    std::string normalTexture;
+    AYANA_FIELD(Min = 0, Max = 2, Tooltip = "How deep the normal map looks")
+    float normalStrength = 1.0f;
+    AYANA_FIELD(Color, Tooltip = "Light the surface gives off")
+    math::vec3 emissive{0.0f, 0.0f, 0.0f};
+    AYANA_FIELD(Min = 0, Max = 20, Step = 0.05, Tooltip = "Above 1 it can bloom")
+    float emissiveStrength = 1.0f;
+    AYANA_FIELD(Asset = Texture)
+    std::string emissiveTexture;
+    AYANA_FIELD(Step = 0.05, Tooltip = "How often the textures repeat")
+    math::vec2 tiling{1.0f, 1.0f};
+    AYANA_FIELD(DisplayName = "Blend Mode")
+    MaterialBlend blend = MaterialBlend::Opaque;
+    AYANA_FIELD(Min = 0, Max = 1, Tooltip = "For Transparent, Additive and Cutout")
+    float opacity = 1.0f;
+    AYANA_FIELD(Min = 0, Max = 1, Tooltip = "Cutout: less opaque than this isn't drawn")
+    float cutoff = 0.5f;
+    AYANA_FIELD(Tooltip = "Draws the back of faces too: cloth, leaves, paper")
+    bool doubleSided = false;
+
+    bool operator==(const MaterialAsset&) const = default;
+};
+
+// What's wrong goes in `errors`; the rest is still used. Textures are found by their id first, so they can be moved.
+// `assets` may be null.
+MaterialAsset parseMaterial(std::string_view text, const assets::AssetDatabase* assets, std::vector<std::string>& errors);
+std::string writeMaterial(const MaterialAsset& material, const assets::AssetDatabase* assets);
+
+} // namespace ayana::render

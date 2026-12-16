@@ -253,6 +253,7 @@ struct EditorContext {
     assets::AssetDatabase* assets = nullptr;
     render::TextureCache* textures = nullptr;
     render::ModelCache* models = nullptr;
+    render::MaterialCache* materials = nullptr;
     audio::AudioEngine* audio = nullptr;   // previews in the editor; Play mode sounds
     std::string assetsFolderRequest; // folder the Assets panel should show next (consumed by the panel)
     std::string selectedAsset;       // the Assets panel's selection (asset path), for the Assets menu

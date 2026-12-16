@@ -185,6 +185,7 @@ int main(int argc, char** argv) {
     render::TextureCache textures;
     render::FontCache fonts; // game UI text (D-101)
     render::ModelCache models;
+    render::MaterialCache materials;
     scene::AssetPreloader preloader; // assets.preload (D-206)
     audio::AudioEngine sound;
     std::string startScene = options.scene;
@@ -207,7 +208,8 @@ int main(int argc, char** argv) {
         textures.init(*device, assetDb);
         fonts.init(device.get(), &assetDb);
         models.init(*device, assetDb);
-        preloader.init(assetDb, jobs, &textures, &models);
+        materials.init(*device, assetDb);
+        preloader.init(assetDb, jobs, &textures, &models, &materials);
         if (sound.init()) {
             sound.setAssetRoot(project->assetsDir());
             if (options.maxFrames > 0) sound.setMasterVolume(0.0f); // scripted runs stay quiet
@@ -409,7 +411,7 @@ int main(int argc, char** argv) {
         if (haveGameCam) parallax = scene::ParallaxView::of(gameCam, density);
         if (gameProject) world.sortingLayers = gameProject->sortingLayers;
         scene.buildRenderWorld(world, assetDb.isOpen() ? &textures : nullptr, assetDb.isOpen() ? &models : nullptr,
-                               tileView, haveGameCam ? &parallax : nullptr);
+                               tileView, haveGameCam ? &parallax : nullptr, assetDb.isOpen() ? &materials : nullptr);
         world.time = static_cast<f32>(timer.totalSeconds());
         scene::updateUi(scene, {static_cast<float>(swapchain->width()), static_cast<float>(swapchain->height())}, &world,
                         assetDb.isOpen() ? &textures : nullptr, assetDb.isOpen() ? &fonts : nullptr);
@@ -475,6 +477,7 @@ int main(int argc, char** argv) {
     sound.shutdown();
     physics.stop(scene);
     models.shutdown();
+    materials.shutdown();
     fonts.shutdown();
     textures.shutdown();
     renderer.shutdown();
