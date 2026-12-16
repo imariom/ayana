@@ -62,7 +62,7 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
   - Depends on: 0.2, 0.3
   - Approach: move each pass to its own file with a small pass list. A full render graph isn't needed yet
 
-- [ ] **0.8 Add tangent and skinning vertex data** `[MUST]` `[S]`
+- [x] **0.8 Add tangent and skinning vertex data** `[MUST]` `[S]`
   - Why: normal maps need tangents and animation needs joints and weights; changing the format later breaks every mesh path
   - Current state: one fixed position, normal and UV layout (`engine/render/include/ayana/render/Mesh.h:12`)
   - Done when: meshes declare which streams they have, glTF tangents are loaded or generated, and existing scenes look the same

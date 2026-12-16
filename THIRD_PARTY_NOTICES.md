@@ -11,6 +11,7 @@ pinned in `cmake/Dependencies.cmake`; vendored files live in the paths listed.
 | [metal-cpp](https://developer.apple.com/metal/cpp/) | `metal-cpp_26.zip`, SHA256 `4df3c078…a3a4` | Apache-2.0 | Metal C++ bindings | Yes (headers) |
 | [Slang](https://github.com/shader-slang/slang) | v2026.23 prebuilt, SHA256 per host | Apache-2.0 WITH LLVM-exception | Shader compiler (build time) | No |
 | [stb](https://github.com/nothings/stb) (`stb_image.h`, `stb_image_write.h`) | commit `6b5799b` | MIT or public domain | Image import, PNG screenshots | Yes |
+| [MikkTSpace](https://github.com/mmikk/MikkTSpace) | commit `3e895b4` | zlib | Tangents of imported models | Yes |
 | [Box2D](https://github.com/erincatto/box2d) | v3.2.0 | MIT | 2D physics | Yes |
 | [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) | `vulkan-sdk-1.4.363.0` (archive + SHA256) | Apache-2.0 or MIT | Vulkan API headers | Yes (headers) |
 | [volk](https://github.com/zeux/volk) | `vulkan-sdk-1.4.363.0` (archive + SHA256) | MIT | Loads Vulkan at runtime | Yes |

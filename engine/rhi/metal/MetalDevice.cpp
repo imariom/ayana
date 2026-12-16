@@ -51,7 +51,9 @@ MTL::PixelFormat toMtl(Format f) {
     case Format::RGBA16Float: return MTL::PixelFormatRGBA16Float;
     case Format::R32Float: return MTL::PixelFormatR32Float;
     case Format::RG32Float: return MTL::PixelFormatRG32Float;
-    case Format::RGB32Float: return MTL::PixelFormatInvalid; // vertex-only
+    case Format::RGB32Float:
+    case Format::RGBA16Uint:
+    case Format::RGBA16Unorm: return MTL::PixelFormatInvalid; // vertex-only
     case Format::RGBA32Float: return MTL::PixelFormatRGBA32Float;
     case Format::R32Uint: return MTL::PixelFormatR32Uint;
     case Format::D32Float: return MTL::PixelFormatDepth32Float;
@@ -68,6 +70,8 @@ MTL::VertexFormat toMtlVertex(Format f) {
     case Format::RGBA32Float: return MTL::VertexFormatFloat4;
     case Format::RGBA8Unorm: return MTL::VertexFormatUChar4Normalized;
     case Format::R32Uint: return MTL::VertexFormatUInt;
+    case Format::RGBA16Uint: return MTL::VertexFormatUShort4;
+    case Format::RGBA16Unorm: return MTL::VertexFormatUShort4Normalized;
     default: return MTL::VertexFormatInvalid;
     }
 }

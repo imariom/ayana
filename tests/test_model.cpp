@@ -1,8 +1,12 @@
+#include <ayana/assets/Import.h>
 #include <ayana/assets/Model.h>
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <string>
+#include <vector>
 
 using namespace ayana;
 
@@ -64,4 +68,107 @@ TEST_CASE("normals are computed when missing; errors are reported") {
         f << "{ not json";
     }
     CHECK_FALSE(assets::loadModel(dir / "ayana_bad.gltf", &error));
+}
+
+namespace {
+// Two squares side by side in the XY plane, facing +Z, with the texture's top up. `mirrored`: the second one's picture is
+// the first's, flipped, so they share the two vertices between them.
+assets::ModelMesh squares(bool mirrored) {
+    assets::ModelMesh m;
+    for (int x = 0; x < 3; ++x)
+        for (int y = 0; y < 2; ++y) {
+            const float u = mirrored && x == 2 ? 0.0f : static_cast<float>(x);
+            m.vertices.push_back({{static_cast<float>(x), static_cast<float>(y), 0}, {0, 0, 1}, {u, 1.0f - static_cast<float>(y)}});
+        }
+    m.indices = {0, 2, 3, 0, 3, 1, 2, 4, 5, 2, 5, 3};
+    return m;
+}
+} // namespace
+
+TEST_CASE("tangents point along the texture, and the bitangent up it") {
+    assets::ModelMesh m = squares(false);
+    assets::generateTangents(m);
+    CHECK(m.vertices.size() == 6); // nothing to split
+    REQUIRE(m.tangents.size() == 6);
+    for (const math::vec4& t : m.tangents) {
+        CHECK(t.x == doctest::Approx(1.0f));
+        CHECK(math::cross(math::vec3{0, 0, 1}, t.xyz()).y * t.w == doctest::Approx(1.0f));
+    }
+}
+
+TEST_CASE("a vertex between a picture and its mirror image is split") {
+    assets::ModelMesh m = squares(true);
+    const assets::ModelMesh before = m;
+    m.skin.resize(6);
+    m.skin[2].joints[0] = 7;
+    assets::generateTangents(m);
+    CHECK(m.vertices.size() == 8);
+    CHECK(m.tangents.size() == 8);
+    REQUIRE(m.skin.size() == 8); // the other streams go with it
+    REQUIRE(m.indices.size() == before.indices.size());
+    for (usize i = 0; i < m.indices.size(); ++i) {
+        const assets::ModelVertex &a = m.vertices[m.indices[i]], &b = before.vertices[before.indices[i]];
+        CHECK(a.position == b.position); // the same triangles
+        CHECK(a.uv == b.uv);
+        CHECK(m.skin[m.indices[i]].joints[0] == (before.indices[i] == 2 ? 7 : 0));
+        const math::vec4 t = m.tangents[m.indices[i]];
+        CHECK(t.x == doctest::Approx(i < 6 ? 1.0f : -1.0f));
+        CHECK(t.w == (i < 6 ? 1.0f : -1.0f));
+    }
+}
+
+TEST_CASE("models: tangents and skin weights come from the file, and survive the import cache") {
+    const auto dir = std::filesystem::temp_directory_path() / "ayana_streams";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    const auto file = dir / "skinned.gltf";
+    {
+        std::ofstream bin(dir / "skinned.bin", std::ios::binary);
+        const auto floats = [&](std::vector<float> v) { bin.write(reinterpret_cast<const char*>(v.data()), static_cast<std::streamsize>(v.size() * 4)); };
+        floats({0, 0, 0, 1, 0, 0, 0, 1, 0});          // positions: 36 bytes
+        floats({0, 0, 1, 0, 0, 1, 0, 0, 1});          // normals: 36
+        floats({0, 1, 1, 1, 0, 0});                   // uvs: 24
+        floats({0, 1, 0, -1, 0, 1, 0, -1, 0, 1, 0, -1}); // tangents, not what the UVs would give: 48
+        floats({1, 0, 0, 0, 0.5f, 1.5f, 0, 0, 0, 0, 0, 0}); // weights that don't add up: 48
+        const u8 joints[12] = {1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0};
+        bin.write(reinterpret_cast<const char*>(joints), 12);
+    }
+    const auto write = [&](const char* scale) {
+        std::ofstream f(file);
+        f << R"({"asset":{"version":"2.0"},"scenes":[{"nodes":[0,1]}],"nodes":[{"mesh":0,"skin":0,"scale":)" << scale
+          << R"(},{"mesh":1},{"name":"joint"},{"name":"joint2"}],"skins":[{"joints":[2,3]}],)"
+             R"("meshes":[{"primitives":[{"attributes":{"POSITION":0,"NORMAL":1,"TEXCOORD_0":2,"TANGENT":3,"WEIGHTS_0":4,"JOINTS_0":5}}]},)"
+             R"({"primitives":[{"attributes":{"POSITION":0,"NORMAL":1}}]}],)"
+             R"("accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]},)"
+             R"({"bufferView":1,"componentType":5126,"count":3,"type":"VEC3"},{"bufferView":2,"componentType":5126,"count":3,"type":"VEC2"},)"
+             R"({"bufferView":3,"componentType":5126,"count":3,"type":"VEC4"},{"bufferView":4,"componentType":5126,"count":3,"type":"VEC4"},)"
+             R"({"bufferView":5,"componentType":5121,"count":3,"type":"VEC4"}],)"
+             R"("bufferViews":[{"buffer":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":36},{"buffer":0,"byteOffset":72,"byteLength":24},)"
+             R"({"buffer":0,"byteOffset":96,"byteLength":48},{"buffer":0,"byteOffset":144,"byteLength":48},{"buffer":0,"byteOffset":192,"byteLength":12}],)"
+             R"("buffers":[{"byteLength":204,"uri":"skinned.bin"}]})";
+    }; // closed
+    write("[1,1,1]");
+    std::string error;
+    const auto check = [&](const std::optional<assets::ModelData>& model, float side) {
+        REQUIRE_MESSAGE(model, error);
+        REQUIRE(model->meshes.size() == 2); // the same material, but only one of them has a skin
+        const assets::ModelMesh &plain = model->meshes[0], &skinned = model->meshes[1];
+        CHECK(plain.skinIndex == -1);
+        CHECK(plain.skin.empty());
+        CHECK(plain.tangents.empty()); // no UVs
+        CHECK(skinned.skinIndex == 0);
+        REQUIRE(skinned.tangents.size() == 3);
+        CHECK(skinned.tangents[0] == math::vec4{0, 1, 0, side});
+        REQUIRE(skinned.skin.size() == 3);
+        CHECK(skinned.skin[0].joints == std::array<u16, 4>{1, 0, 0, 0});
+        CHECK(skinned.skin[0].weights == std::array<u16, 4>{65535, 0, 0, 0});
+        CHECK(skinned.skin[1].weights[0] + skinned.skin[1].weights[1] == 65535);
+        CHECK(skinned.skin[1].weights[0] == 16383);
+        CHECK(skinned.skin[2].weights == std::array<u16, 4>{65535, 0, 0, 0}); // none at all: the first joint
+    };
+    check(assets::loadModel(file, &error), -1.0f);
+    for (int again = 0; again < 2; ++again) check(assets::importModel(file, {}, dir / "Cache", &error), -1.0f); // the second from the cache
+    write("[-1,1,1]"); // a mirrored node turns the bitangent's side around
+    check(assets::loadModel(file, &error), 1.0f);
+    std::filesystem::remove_all(dir);
 }

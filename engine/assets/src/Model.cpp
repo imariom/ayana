@@ -9,7 +9,9 @@
 #include <cmath>
 #include <cstring>
 #include <memory>
-#include <unordered_map>
+#include <map>
+#include <set>
+#include <utility>
 
 namespace ayana::assets {
 
@@ -89,15 +91,16 @@ public:
         }
         // Meshes in material order; bounds.
         vec3 lo{FLT_MAX, FLT_MAX, FLT_MAX}, hi{-FLT_MAX, -FLT_MAX, -FLT_MAX};
-        for (auto& [material, mesh] : m_meshes) {
+        for (auto& [key, mesh] : m_meshes) { // sorted by material, then skin
             if (mesh.indices.empty()) continue;
+            if (!m_hasTangents.contains(key)) mesh.tangents.clear();
+            if (key.second < 0) mesh.skin.clear();
             for (const ModelVertex& v : mesh.vertices) {
                 lo = math::min(lo, v.position);
                 hi = math::max(hi, v.position);
             }
             m_out.meshes.push_back(std::move(mesh));
         }
-        std::sort(m_out.meshes.begin(), m_out.meshes.end(), [](const ModelMesh& a, const ModelMesh& b) { return a.material < b.material; });
         if (!m_out.meshes.empty()) {
             m_out.boundsMin = lo;
             m_out.boundsMax = hi;
@@ -136,20 +139,50 @@ private:
             float world[16];
             cgltf_node_transform_world(&node, world);
             const mat4 m = toMat4(world);
-            for (cgltf_size i = 0; i < node.mesh->primitives_count; ++i) addPrimitive(node.mesh->primitives[i], m);
+            const i32 skin = node.skin ? static_cast<i32>(node.skin - m_data.skins) : -1;
+            for (cgltf_size i = 0; i < node.mesh->primitives_count; ++i) addPrimitive(node.mesh->primitives[i], m, skin);
         }
         for (cgltf_size i = 0; i < node.children_count; ++i) visit(*node.children[i]);
     }
 
-    void addPrimitive(const cgltf_primitive& p, const mat4& world) {
+    // Four joints a vertex: glTF's first set, which holds the strongest ones.
+    static SkinVertex skinOf(const cgltf_accessor& joints, const cgltf_accessor& weights, cgltf_size i) {
+        SkinVertex out;
+        cgltf_uint j[4] = {};
+        float w[4] = {};
+        cgltf_accessor_read_uint(&joints, i, j, 4);
+        cgltf_accessor_read_float(&weights, i, w, 4);
+        float total = 0.0f;
+        for (float& x : w) total += (x = x > 0.0f ? x : 0.0f);
+        if (!(total > 0.0f)) w[0] = total = 1.0f;
+        usize strongest = 0;
+        u32 left = 65535;
+        for (usize k = 0; k < 4; ++k) {
+            out.joints[k] = static_cast<u16>(j[k]);
+            out.weights[k] = static_cast<u16>(w[k] / total * 65535.0f);
+            left -= out.weights[k];
+            if (w[k] > w[strongest]) strongest = k;
+        }
+        out.weights[strongest] = static_cast<u16>(out.weights[strongest] + left); // what rounding lost
+        return out;
+    }
+
+    void addPrimitive(const cgltf_primitive& p, const mat4& world, i32 skin) {
         if (p.type != cgltf_primitive_type_triangles) return; // points / lines / strips are skipped
         const cgltf_accessor* pos = findAttribute(p, cgltf_attribute_type_position);
         if (!pos || pos->count == 0) return;
         const cgltf_accessor* nrm = findAttribute(p, cgltf_attribute_type_normal);
         const cgltf_accessor* uv = findAttribute(p, cgltf_attribute_type_texcoord);
         const u32 material = p.material ? static_cast<u32>(p.material - m_data.materials) : defaultMaterial();
-        ModelMesh& mesh = m_meshes[material];
+        const cgltf_accessor* joints = findAttribute(p, cgltf_attribute_type_joints);
+        const cgltf_accessor* weights = findAttribute(p, cgltf_attribute_type_weights);
+        if (!joints || !weights || joints->count < pos->count || weights->count < pos->count) skin = -1;
+        // Tangents belong to the file's normals and UVs: without those they mean nothing.
+        const cgltf_accessor* tan = nrm && uv ? findAttribute(p, cgltf_attribute_type_tangent) : nullptr;
+        const std::pair key{material, skin};
+        ModelMesh& mesh = m_meshes[key];
         mesh.material = material;
+        mesh.skinIndex = skin;
 
         const mat4 normalMatrix = math::transpose(math::inverse(world));
         const bool flip = math::dot(math::cross(world.cols[0].xyz(), world.cols[1].xyz()), world.cols[2].xyz()) < 0.0f;
@@ -170,8 +203,16 @@ private:
                 v.uv = {f[0], f[1]};
             }
             mesh.vertices.push_back(v);
+            if (skin >= 0) mesh.skin.push_back(skinOf(*joints, *weights, i));
+            if (tan) {
+                cgltf_accessor_read_float(tan, i, f, 4);
+                const vec3 t = math::transformDir(world, {f[0], f[1], f[2]});
+                mesh.tangents.resize(mesh.vertices.size());
+                mesh.tangents.back() = vec4(math::length(t) > 1e-12f ? math::normalize(t) : vec3{1, 0, 0}, flip ? -f[3] : f[3]);
+            }
         }
         const usize count = p.indices ? p.indices->count : pos->count;
+        bool malformed = false;
         for (usize i = 0; i + 2 < count; i += 3) {
             u32 tri[3];
             for (int k = 0; k < 3; ++k)
@@ -179,15 +220,21 @@ private:
                                                             : i + static_cast<usize>(k)));
             if (flip) std::swap(tri[1], tri[2]); // mirrored transform: keep counter-clockwise front faces
             for (u32 t : tri)
-                if (t >= mesh.vertices.size()) return; // malformed index: drop the rest of this primitive
+                if (t >= mesh.vertices.size()) malformed = true;
+            if (malformed) break; // drop the rest of this primitive
             mesh.indices.insert(mesh.indices.end(), tri, tri + 3);
         }
         if (!nrm) computeNormals(mesh.vertices, mesh.indices, base, firstIndex);
+        if (uv) m_hasTangents.insert(key);
+        if (uv && !tan) generateTangents(mesh, firstIndex);
+        for (usize i = mesh.tangents.size(); i < mesh.vertices.size(); ++i) // the mesh's other parts may have UVs
+            mesh.tangents.push_back(anyTangent(mesh.vertices[i].normal));
     }
 
     const cgltf_data& m_data;
     ModelData m_out;
-    std::unordered_map<u32, ModelMesh> m_meshes;
+    std::map<std::pair<u32, i32>, ModelMesh> m_meshes; // by material and skin
+    std::set<std::pair<u32, i32>> m_hasTangents;       // those with UVs
     std::optional<u32> m_default;
 };
 

@@ -66,6 +66,8 @@ enum class Format : u8 {
     RGB32Float, // vertex data only
     RGBA32Float,
     R32Uint,
+    RGBA16Uint,  // vertex data only
+    RGBA16Unorm, // vertex data only
     D32Float,
     D32FloatS8Uint,
 };

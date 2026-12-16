@@ -4103,6 +4103,19 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-237 Meshes have vertex streams, and imported ones have tangents (2026-12-16, TODO 0.8)
+
+* **Position, normal and UV stay together; tangents and skin weights are a buffer each,** and a mesh says which it has
+  (`GpuMesh::streams`). A pipeline names the streams it reads (`vertexInput`), so shadows and plain materials never touch the
+  others. Nothing that's drawn today uses them yet.
+* **Tangents come from the file, else from MikkTSpace,** which is what tools bake normal maps with and what glTF asks for. It's
+  a new dependency (zlib license). Where triangles that share a vertex disagree, as beside a mirrored texture, the vertex is split.
+* A mesh without UVs has no tangents.
+* **Skin weights:** four joints a vertex, 16 bits each, adding up to exactly 65535. More than four keep glTF's first set. Parts
+  with different skins aren't merged, because a joint's number only means something in its skin. The skeleton itself comes
+  with animation.
+* Imported models are imported once more, since the cached results have more in them.
+
 ## D-236 Bloom in 3D is the 2D one, with the 3D camera's settings (2026-12-16, TODO 0.7)
 
 * **The same passes and the same limit:** what's brighter than white glows. In 3D that's before the ACES curve, so strong

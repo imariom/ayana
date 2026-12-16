@@ -241,6 +241,9 @@ void writeModel(Writer& w, const ModelData& model) {
         w.value(m.material);
         w.array(std::span<const ModelVertex>(m.vertices));
         w.array(std::span<const u32>(m.indices));
+        w.array(std::span<const math::vec4>(m.tangents));
+        w.array(std::span<const SkinVertex>(m.skin));
+        w.value(m.skinIndex);
     }
     w.value(model.boundsMin);
     w.value(model.boundsMax);
@@ -261,6 +264,9 @@ std::optional<ModelData> readModel(Reader& r) {
         m.material = r.value<u32>();
         m.vertices = r.array<ModelVertex>();
         m.indices = r.array<u32>();
+        m.tangents = r.array<math::vec4>();
+        m.skin = r.array<SkinVertex>();
+        m.skinIndex = r.value<i32>();
     }
     model.boundsMin = r.value<math::vec3>();
     model.boundsMax = r.value<math::vec3>();
@@ -442,7 +448,7 @@ std::optional<ModelData> importModel(const fs::path& source, const ModelImport& 
         return std::nullopt;
     }
     // A .gltf can keep its geometry in other files: the result lists them with their hashes, checked before it's used.
-    const std::string key = keyOf(*bytes, std::format("model 1 scale {}", settings.scale));
+    const std::string key = keyOf(*bytes, std::format("model 2 scale {}", settings.scale));
     if (const auto kept = readResult(cache, key)) {
         Reader r(*kept);
         bool current = true;

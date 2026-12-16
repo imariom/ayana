@@ -32,6 +32,8 @@ u32 formatBytesPerPixel(Format f) {
     case Format::R32Uint:
     case Format::D32Float: return 4;
     case Format::RGBA16Float:
+    case Format::RGBA16Uint:
+    case Format::RGBA16Unorm:
     case Format::RG32Float:
     case Format::D32FloatS8Uint: return 8;
     case Format::RGB32Float: return 12;
