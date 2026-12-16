@@ -644,6 +644,7 @@ A built-in mesh, or a model asset when `model` is set. For models the imported m
 | `Enabled` | `bool` | get, set |  |
 | `Mesh` | `MeshId` | get, set |  |
 | `Model` | `string` | get, set | asset path, e.g. "Models/tree.gltf" |
+| `Part` | `string` | get, set | one node of the model, by name; empty: all of it (D-243) |
 | `MaterialAsset` | `string` | get, set | asset path, e.g. "Materials/bricks.material" (D-238) |
 
 ### Parallax2D

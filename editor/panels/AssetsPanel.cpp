@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <utility>
 #include <format>
 #include <string>
 #include <string_view>
@@ -663,6 +664,8 @@ void AssetsPanel::itemContextMenu(EditorContext& ctx, const assets::AssetInfo& a
         if (ui::menuItem(ui ? "Open in UI Designer" : "Open Prefab") && ctx.openSceneAsset) ctx.openSceneAsset(a.path); // edited like a scene
         if (ui::menuItem(ui ? "Add to Scene" : "Instantiate", nullptr, false, !ctx.playing)) ctx.commands->instantiatePrefab(a.path);
     }
+    if (a.type == assets::AssetType::Model && ctx.assetOps.newModelPrefab && ui::menuItem("Make Prefab of Its Parts"))
+        m_makePrefabOf = a.path; // once the list is drawn: making it changes the list
     if (a.type == assets::AssetType::Folder && ui::menuItem("Open")) m_folder = a.path;
     if (a.type != assets::AssetType::Folder && ui::menuItem("Open in Default App")) ctx.assetOps.openExternally(a.path);
     if (ui::menuItem(revealLabel())) ctx.assetOps.reveal(a.path);
@@ -683,6 +686,8 @@ void AssetsPanel::itemContextMenu(EditorContext& ctx, const assets::AssetInfo& a
 
 void AssetsPanel::drawDialogs(EditorContext& ctx) {
     const ThemeMetrics& m = metrics();
+    if (const std::string model = std::exchange(m_makePrefabOf, {}); !model.empty())
+        if (const std::string made = ctx.assetOps.newModelPrefab(model); !made.empty()) m_selected = made;
     if (m_openRename) {
         ImGui::OpenPopup("Rename Asset");
         m_openRename = false;

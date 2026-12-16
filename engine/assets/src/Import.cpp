@@ -251,6 +251,15 @@ void writeModel(Writer& w, const ModelData& model) {
         w.array(std::span<const math::vec4>(m.tangents));
         w.array(std::span<const SkinVertex>(m.skin));
         w.value(m.skinIndex);
+        w.value(m.node);
+    }
+    w.value(static_cast<u64>(model.nodes.size()));
+    for (const ModelNode& n : model.nodes) {
+        w.text(n.name);
+        w.value(n.parent);
+        w.value(n.position);
+        w.value(n.rotation);
+        w.value(n.scale);
     }
     w.value(model.boundsMin);
     w.value(model.boundsMax);
@@ -280,6 +289,15 @@ std::optional<ModelData> readModel(Reader& r) {
         m.tangents = r.array<math::vec4>();
         m.skin = r.array<SkinVertex>();
         m.skinIndex = r.value<i32>();
+        m.node = r.value<i32>();
+    }
+    for (u64 i = r.value<u64>(); i > 0 && r.ok(); --i) {
+        ModelNode& n = model.nodes.emplace_back();
+        n.name = r.text();
+        n.parent = r.value<i32>();
+        n.position = r.value<math::vec3>();
+        n.rotation = r.value<math::quat>();
+        n.scale = r.value<math::vec3>();
     }
     model.boundsMin = r.value<math::vec3>();
     model.boundsMax = r.value<math::vec3>();
@@ -476,14 +494,14 @@ std::optional<ImportedTexture> importModelImage(const fs::path& source, usize in
 }
 
 std::optional<ModelData> importModel(const fs::path& source, const ModelImport& settings, const fs::path& cache,
-                                     std::string* error) {
+                                     std::string* error, ModelForm form) {
     const std::optional<std::vector<u8>> bytes = readFile(source);
     if (!bytes) {
         fail(error, "the file can't be read");
         return std::nullopt;
     }
     // A .gltf can keep its geometry in other files: the result lists them with their hashes, checked before it's used.
-    const std::string key = keyOf(*bytes, std::format("model 3 scale {}", settings.scale));
+    const std::string key = keyOf(*bytes, std::format("model 4 scale {}{}", settings.scale, form == ModelForm::Parts ? " parts" : ""));
     if (const auto kept = readResult(cache, key)) {
         Reader r(*kept);
         bool current = true;
@@ -495,11 +513,12 @@ std::optional<ModelData> importModel(const fs::path& source, const ModelImport& 
         if (current && r.ok())
             if (std::optional<ModelData> model = readModel(r)) return model;
     }
-    std::optional<ModelData> model = loadModel(source, error);
+    std::optional<ModelData> model = loadModel(source, error, form);
     if (!model) return std::nullopt;
     if (settings.scale != 1.0f) {
         for (ModelMesh& mesh : model->meshes)
             for (ModelVertex& v : mesh.vertices) v.position = v.position * settings.scale;
+        for (ModelNode& n : model->nodes) n.position = n.position * settings.scale;
         model->boundsMin = model->boundsMin * settings.scale;
         model->boundsMax = model->boundsMax * settings.scale;
     }

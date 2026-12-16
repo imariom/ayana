@@ -37,6 +37,7 @@ private:
     static const char* revealLabel();
     static void report(const std::string& error);
     std::string m_renameTarget, m_deleteTarget;
+    std::string m_makePrefabOf; // a model, asked for from its menu
     char m_nameBuf[128] = {};
     bool m_openRename = false, m_openDelete = false;
 

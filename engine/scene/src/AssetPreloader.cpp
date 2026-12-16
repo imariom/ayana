@@ -7,7 +7,9 @@
 #include "ayana/scene/SceneFile.h"
 
 #include <algorithm>
+#include <map>
 #include <set>
+#include <span>
 
 namespace ayana::scene {
 
@@ -67,6 +69,7 @@ bool AssetPreloader::start(std::string_view path, std::string& error) {
     }
     std::set<std::string> needs;
     std::set<std::string> seen{asset->path};
+    std::map<std::string, std::set<assets::ModelForm>> forms; // how scenes show each model
     std::vector<std::string> open; // files that name others, read in turn
     if (namesOthers(asset->type)) open.push_back(asset->path);
     else needs.insert(asset->path);
@@ -84,6 +87,9 @@ bool AssetPreloader::start(std::string_view path, std::string& error) {
             const std::optional<Scene> scene = loadSceneFile(source, &why, m_database, &ignored);
             if (scene) {
                 refs = assetReferences(*scene);
+                for (const EntityId e : scene->all())
+                    if (const MeshRenderer* m = scene->get<MeshRenderer>(e); m && !m->model.empty())
+                        forms[m->model].insert(m->part.empty() ? assets::ModelForm::Whole : assets::ModelForm::Parts);
             } else if (i == 0) {
                 error = why;
                 return false;
@@ -103,7 +109,9 @@ bool AssetPreloader::start(std::string_view path, std::string& error) {
         if (type == assets::AssetType::Texture && m_textures) {
             m_textures->preload(need, *m_jobs);
         } else if (type == assets::AssetType::Model && m_models) {
-            m_models->preload(need, *m_jobs);
+            const auto shown = forms.find(need);
+            if (shown == forms.end()) m_models->preload(need, *m_jobs);
+            else for (const assets::ModelForm form : shown->second) m_models->preload(need, *m_jobs, form);
             if (m_materials) m_modelTextures.insert(need);
         } else if (type == assets::AssetType::Material && m_materials) {
             m_materials->preload(need, *m_jobs); // and its textures
@@ -117,8 +125,9 @@ bool AssetPreloader::start(std::string_view path, std::string& error) {
 
 bool AssetPreloader::ready(const std::string& path) const {
     if (m_modelTextures.contains(path)) return false; // its meshes say which those are
-    if (const render::CachedModel* m = m_models && m_materials ? m_models->loaded(path) : nullptr)
-        if (std::ranges::any_of(m->materials, [&](const assets::ModelMaterial& x) { return m_materials->loadingModel(path, x); })) return false;
+    if (m_models && m_materials &&
+        std::ranges::any_of(m_models->loadedMaterials(path), [&](const assets::ModelMaterial& m) { return m_materials->loadingModel(path, m); }))
+        return false;
     return !(m_textures && m_textures->loading(path)) && !(m_models && m_models->loading(path)) &&
            !(m_materials && m_materials->loading(path));
 }
@@ -136,8 +145,8 @@ void AssetPreloader::update() {
     if (m_models) m_models->update();
     std::erase_if(m_modelTextures, [this](const std::string& path) {
         if (m_models->loading(path)) return false;
-        if (const render::CachedModel* m = m_models->get(path))
-            for (u32 i = 0; i < m->materials.size(); ++i) m_materials->preloadModel(path, i, m->materials[i], *m_jobs);
+        const std::span<const assets::ModelMaterial> materials = m_models->loadedMaterials(path);
+        for (u32 i = 0; i < materials.size(); ++i) m_materials->preloadModel(path, i, materials[i], *m_jobs);
         return true;
     });
     if (m_materials) m_materials->update();

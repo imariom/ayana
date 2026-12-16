@@ -209,6 +209,7 @@ local sprite = self.SpriteRenderer          -- nil if the object has none
 sprite.fps = 12
 sprite.color = {x = 1, y = 0.5, z = 0.5, w = 1}
 self.MeshRenderer.material.roughness = 0.2  -- nested structs work in place
+self.MeshRenderer.part = "Wheel"                            -- one part of its model, by name; "" is all of it
 self.MeshRenderer.materialAsset = "Materials/bricks.material" -- a material file, used instead
 self.Collider2D.shape = "Circle"            -- enums by name
 

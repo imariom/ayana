@@ -234,7 +234,7 @@ the most games.
 
 Goal: a small 3D scene you can play, with textured models, shadows, physics and a controllable character.
 
-- [ ] **2.1 Import glTF textures and node hierarchy** `[MUST]` `[M]`
+- [x] **2.1 Import glTF textures and node hierarchy** `[MUST]` `[M]`
   - Why: imported models look flat, and their parts can't be moved separately
   - Current state: `engine/assets/src/Model.cpp:73` flattens nodes; textures are skipped with a warning (`engine/render/src/ModelCache.cpp:51`)
   - Done when: standard glTF sample models show the right textures, and a model can be placed as a prefab that keeps its nodes

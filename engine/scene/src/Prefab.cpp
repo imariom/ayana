@@ -282,4 +282,38 @@ usize updatePrefabInstances(Scene& scene, std::string_view path, const Scene& ol
     return roots.size();
 }
 
+Scene modelPrefab(const assets::ModelData& model, std::string_view path, std::string_view name) {
+    Scene out;
+    const EntityId root = out.create(std::string(name));
+    std::vector<bool> shown(model.nodes.size());
+    for (const assets::ModelMesh& m : model.meshes) shown[static_cast<usize>(m.node)] = true;
+    // A model's only root is the prefab's, unless it's moved or turned: an instance's root says where the instance is.
+    const auto tops = std::ranges::count_if(model.nodes, [](const assets::ModelNode& n) { return n.parent < 0; });
+    const auto still = [](const assets::ModelNode& n) {
+        return math::length(n.position) == 0.0f && n.rotation.w == 1.0f && n.scale.x == 1.0f && n.scale.y == 1.0f && n.scale.z == 1.0f;
+    };
+    const bool shared = tops == 1 && still(model.nodes.front());
+    std::vector<EntityId> made;
+    for (usize i = 0; i < model.nodes.size(); ++i) {
+        const assets::ModelNode& n = model.nodes[i];
+        const EntityId e = shared && i == 0 ? root : out.create(n.name);
+        if (e != root) {
+            out.setParent(e, n.parent < 0 ? root : made[static_cast<usize>(n.parent)], kNoEntity, false);
+            Transform& t = out.transform(e);
+            t.position = n.position;
+            t.rotation = n.rotation;
+            t.scale = n.scale;
+        }
+        if (shown[i]) {
+            MeshRenderer mesh;
+            mesh.model = path;
+            mesh.part = n.name;
+            mesh.material.baseColor = {1.0f, 1.0f, 1.0f}; // no tint
+            out.set(e, mesh);
+        }
+        made.push_back(e);
+    }
+    return out;
+}
+
 } // namespace ayana::scene

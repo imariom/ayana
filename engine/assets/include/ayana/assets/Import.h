@@ -86,7 +86,8 @@ std::string contentHash(std::span<const u8> bytes, u32 seed = 0);
 std::optional<ImportedTexture> importTexture(const std::filesystem::path& source, const TextureImport& settings,
                                              const std::filesystem::path& cache, std::string* error = nullptr);
 std::optional<ModelData> importModel(const std::filesystem::path& source, const ModelImport& settings,
-                                     const std::filesystem::path& cache, std::string* error = nullptr);
+                                     const std::filesystem::path& cache, std::string* error = nullptr,
+                                     ModelForm form = ModelForm::Whole);
 
 // An image inside a model file (ModelMaterial's "#2"), as importTexture would give it.
 std::optional<ImportedTexture> importModelImage(const std::filesystem::path& source, usize index, const std::filesystem::path& cache,

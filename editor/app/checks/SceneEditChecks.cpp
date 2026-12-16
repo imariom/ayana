@@ -691,9 +691,29 @@ void EditorApp::debugMaterial(u64 frame) {
         check(shown().tiling.x == 2.0f && shown().baseColorTexture == "Textures/tileset.png", "material: a change from outside shows at once");
         check(std::ranges::any_of(m_world.draws, [](const render::DrawItem& d) { return d.gpuMaterial && d.gpuMaterial->baseColor; }),
               "material: with its texture");
+        break;
+    case 60: { // a model's parts (D-243)
+        steps = m_commands.undoCount();
+        path = m_ctx.assetOps.newModelPrefab("Models/tree.gltf");
+        check(path == "Models/Tree.prefab", "material: a model's parts become a prefab beside it ('" + path + "')");
+        const scene::EntityId tree = m_commands.instantiatePrefab(path, scene::kNoEntity, math::vec3{0.0f, 0.0f, 0.0f});
+        if (!check(tree != scene::kNoEntity, "material: which can be placed")) return endCheck();
+        cube = scene::kNoEntity;
+        for (const scene::EntityId e : m_scene.all())
+            if (const auto* m = m_scene.get<scene::MeshRenderer>(e); m && !m->part.empty() && m_scene.isDescendantOf(e, tree)) cube = e;
+        if (!check(cube != scene::kNoEntity, "material: its objects each show their part")) return endCheck();
+        m_ctx.selectOnly(cube);
         m_ctx.dimension = 0; // for the screenshot: the 3D view, close to it
         m_camera.position = {1.6f, 1.2f, 2.2f};
-        m_camera.lookAt({0.0f, 0.0f, 0.0f});
+        m_camera.lookAt({0.0f, 0.6f, 0.0f});
+        break;
+    }
+    case 66:
+        check(m_commands.undoCount() == steps + 2, std::format("material: making it and placing it are a step each ({})", m_commands.undoCount() - steps));
+        check(std::ranges::any_of(m_world.draws, [&](const render::DrawItem& d) {
+                  const render::CachedModel* m = m_models.get("Models/tree.gltf", m_scene.get<scene::MeshRenderer>(cube)->part);
+                  return m && !m->parts.empty() && d.gpuMesh == &m->parts.front().mesh;
+              }), "material: and the renderer draws it");
         break;
     case 70: ui::collectDebugRects(nullptr); endCheck(); break;
     default: break;
