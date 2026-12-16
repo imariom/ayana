@@ -1920,6 +1920,8 @@ void EditorApp::debugPlay(u64 frame) {
     static float crateStart = 0.0f, pausedY = 0.0f;
     static math::vec3 start{};
     static double startSeconds = 0.0;
+    static float highest = 0.0f; // since the jump: with slow frames it's over before any one frame to look at
+    highest = frame <= 40 ? playerPos().y : std::max(highest, playerPos().y);
     if (frame == 5) {
         crateStart = crateY();
         play();
@@ -1941,10 +1943,8 @@ void EditorApp::debugPlay(u64 frame) {
         key(platform::Key::Space, false);
         check(m_audio.activeVoices() >= 2,
               std::format("play: the jump plays its sound over the music ({} voices)", m_audio.activeVoices()));
-    } else if (frame == 52) {
-        check(playerPos().y > start.y + 0.5f,
-              std::format("play: Space jumps (y {:.2f} -> {:.2f})", start.y, playerPos().y));
     } else if (frame == 65) {
+        check(highest > start.y + 0.5f, std::format("play: Space jumps (y {:.2f} -> {:.2f} at the top)", start.y, highest));
         togglePause();
         check(crateY() < crateStart - 1.0f,
               std::format("play: the crate falls in Play (y {:.3f} -> {:.3f})", crateStart, crateY()));
