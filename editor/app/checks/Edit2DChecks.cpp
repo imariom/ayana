@@ -160,6 +160,161 @@ void EditorApp::debugPaint(u64 frame) {
     }
 }
 
+// --debug-terrain (D-223; the built-in demo scene in a Sandbox copy; with --screenshot, the Tile Palette editing one):
+// the Sandbox's Ground terrain painted with the brush, rectangle and eraser, then a new terrain set up with the mouse.
+void EditorApp::debugTerrain(u64 frame) {
+    static const std::string kSet = "Textures/tileset.png";
+    static std::vector<ui::DebugRect> rects;
+    static usize before = 0;
+    scene::EntityId level = scene::kNoEntity;
+    for (const scene::EntityId e : m_scene.all())
+        if (m_scene.has<scene::Tilemap>(e)) level = e;
+    if (level == scene::kNoEntity) return;
+    ImGuiIO& io = ImGui::GetIO();
+    const auto ground = [&]() -> scene::TileLayer& { return m_scene.get<scene::Tilemap>(level)->layers[1]; };
+    const auto at = [&](i32 x, i32 y) { // the middle of a tilemap cell
+        const math::mat4 w = m_scene.worldMatrix(level);
+        const math::vec2 s = m_camera2D.worldToScreen(
+            {w.cols[3].x + static_cast<float>(x) + 0.5f, w.cols[3].y + static_cast<float>(y) + 0.5f}, m_ctx.viewportSize, m_ctx.framebufferScale);
+        io.AddMousePosEvent(m_ctx.viewportPos.x + s.x, m_ctx.viewportPos.y + s.y);
+    };
+    // A place in something drawn: 0, 0 its top left, 1, 1 its bottom right.
+    const auto over = [&](std::string_view name, float x = 0.5f, float y = 0.5f) {
+        const auto r = std::ranges::find(rects, name, &ui::DebugRect::name);
+        if (r == rects.end()) check(false, std::format("terrain: '{}' is in the palette", name));
+        else io.AddMousePosEvent(r->min.x + (r->max.x - r->min.x) * x, r->min.y + (r->max.y - r->min.y) * y);
+    };
+    const auto down = [&] { io.AddMouseButtonEvent(ImGuiMouseButton_Left, true); };
+    const auto up = [&] { io.AddMouseButtonEvent(ImGuiMouseButton_Left, false); };
+    const auto rows = [&] { // the painted patch, from the top
+        std::string s;
+        for (i32 y = 10; y >= 8; --y)
+            for (i32 x = -8; x <= -5; ++x) s += std::format("{}{}", ground().get(x, y), x == -5 ? (y == 8 ? "" : " / ") : " ");
+        return s;
+    };
+    const auto terrains = [&] { return m_ctx.terrainsOf(kSet); };
+    const auto expect = [&](const std::string& want, const char* what) { check(rows() == want, std::format("terrain: {} ({})", what, rows())); };
+    const auto steps = [&](const char* what) {
+        check(m_commands.undoCount() == before + 1, std::format("terrain: {} is one undo step ({})", what, m_commands.undoCount() - before));
+    };
+    switch (frame) {
+    case 18:
+        m_camera2D.zoom = 32.0f;
+        m_camera2D.position = {0.0f, 8.0f};
+        m_ctx.selected = level;
+        m_scene.get<scene::Tilemap>(level)->activeLayer = 1;
+        showPanel("TilePalette");
+        break;
+    case 24: over("terrain.Ground"); break;
+    case 25: over("terrain.Ground"); down(); break;
+    case 26: up(); break;
+    case 29:
+        check(m_ctx.terrainBrush(kSet) == 0 && m_ctx.tileTool == kTileBrush, "terrain: a click on one makes it the brush");
+        before = m_commands.undoCount();
+        at(-8, 8);
+        break;
+    case 30: at(-8, 8); down(); break;
+    case 32: at(-7, 8); break;
+    case 34: at(-6, 8); break;
+    case 36: at(-5, 8); break;
+    case 38: up(); break;
+    case 42:
+        expect("-1 -1 -1 -1 / -1 -1 -1 -1 / 3 0 0 4", "the brush paints grass, with its corners at the ends");
+        steps("a stroke");
+        m_ctx.tileTool = kTileRect;
+        at(-8, 9);
+        break;
+    case 43: at(-8, 9); down(); break;
+    case 45: at(-5, 10); break;
+    case 47: up(); break;
+    case 50:
+        expect("3 0 0 4 / 1 1 1 1 / 1 1 1 1", "a rectangle on top turns the grass under it to dirt");
+        m_ctx.tileTool = kTileErase;
+        before = m_commands.undoCount();
+        at(-6, 10);
+        break;
+    case 51: at(-6, 10); down(); break;
+    case 53: up(); break;
+    case 57:
+        expect("3 4 -1 3 / 1 1 0 1 / 1 1 1 1", "the eraser gives the cells around it grass and corners");
+        steps("erasing with its neighbors");
+        m_commands.undo();
+        break;
+    case 59: expect("3 0 0 4 / 1 1 1 1 / 1 1 1 1", "undo takes it all back"); break;
+    // A new one, set up in the palette.
+    case 60: over("TilePalette.action0"); break;
+    case 61: over("TilePalette.action0"); down(); break;
+    case 62: up(); break;
+    case 66: before = m_commands.undoCount(); over("terrain-add"); break;
+    case 67: over("terrain-add"); down(); break;
+    case 68: up(); break;
+    case 72:
+        check(terrains().size() == 2 && terrains()[1].name == "Terrain" && m_ctx.terrainBrush(kSet) == 1, "terrain: Add Terrain adds one and picks it");
+        steps("adding it");
+        before = m_commands.undoCount();
+        over("tile.1");
+        break;
+    case 73: over("tile.1"); down(); break;
+    case 75: over("tile.2"); break; // in one go: the parts between count too
+    case 77: up(); break;
+    case 81: {
+        const std::vector<assets::TileTerrain> t = terrains();
+        check(t[1].tiles == std::vector<assets::TerrainTile>{{1, assets::kRight}, {2, assets::kLeft}},
+              std::format("terrain: a drag from one tile's middle to the next marks both, and the sides between ({} tiles)", t[1].tiles.size()));
+        check(t[0].tiles == std::vector<assets::TerrainTile>{{0, 241}, {3, 193}, {4, 112}}, "terrain: and takes a tile out of the terrain it was in");
+        steps("the drag");
+        before = m_commands.undoCount();
+        over("tile.2", 0.15f);
+        break;
+    }
+    case 82: over("tile.2", 0.15f); down(); break;
+    case 83: up(); break;
+    case 87:
+        check(terrains()[1].tiles == std::vector<assets::TerrainTile>{{1, assets::kRight}, {2, 0}}, "terrain: a click on a marked side clears it");
+        m_commands.undo();
+        break;
+    case 89:
+        check(terrains()[1].tiles.size() == 2 && terrains()[1].tiles[1].neighbors == assets::kLeft, "terrain: undo marks it again");
+        m_commands.undo();
+        break;
+    case 91:
+        check(terrains()[1].tiles.empty() && terrains()[0].tiles.size() == 4, "terrain: and undoing the drag gives the tile back");
+        over("tile.2");
+        break;
+    case 92: over("tile.2"); down(); break;
+    case 93: up(); break;
+    case 96: over("terrain-name"); break;
+    case 97: over("terrain-name"); down(); break;
+    case 98: up(); break;
+    case 100: io.AddInputCharactersUTF8("s"); break;
+    case 102: io.AddKeyEvent(ImGuiKey_Enter, true); break;
+    case 103: io.AddKeyEvent(ImGuiKey_Enter, false); break;
+    case 107:
+        check(terrains()[1].name.size() == 8 && m_ctx.terrainBrush(kSet) == 1, "terrain: typing renames it ('" + terrains()[1].name + "')");
+        m_ctx.tileTool = kTileFill;
+        at(-7, 9);
+        break;
+    case 108: at(-7, 9); down(); break;
+    case 109: up(); break;
+    case 113:
+        expect("2 2 2 2 / 2 2 2 2 / 2 2 2 2", "the fill replaces a whole terrain, grass and dirt");
+        before = m_commands.undoCount();
+        break;
+    case 114: over("terrain-delete"); break; // after a screenshot of it
+    case 115: over("terrain-delete"); down(); break;
+    case 116: up(); break;
+    case 120:
+        check(terrains().size() == 1 && ground().get(-7, 9) == 2, "terrain: deleting it leaves its tiles");
+        steps("that");
+        m_commands.undo();
+        break;
+    case 122: check(terrains().size() == 2, "terrain: and undo brings it back"); endCheck(); break;
+    default: break;
+    }
+    rects.clear();
+    ui::collectDebugRects(&rects);
+}
+
 // --debug-lighting (D-088; the Sandbox; --frames 90, with --screenshot to see the view): a lamp with a Light 2D and
 // a particle emitter, at night. The emitter previews outside Play without making undo steps, the Lit toggle switches
 // the view's lighting, and undo removes what was added.

@@ -52,7 +52,7 @@ void EditorApp::setScene(scene::Scene scene, std::string absolutePath) {
 
 void EditorApp::loadStartScene() {
     // Debug scripts were written against the built-in demo scene.
-    if (m_options.debugEdit || m_options.debugPaint || m_options.debugPlay) {
+    if (m_options.debugEdit || m_options.debugPaint || m_options.debugTerrain || m_options.debugPlay) {
         setScene(scene::Scene::makeDefault(), {});
         return;
     }

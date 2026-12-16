@@ -40,7 +40,8 @@ u8 visibleNeighbors(u8 neighbors);
 // The neighbors of a cell that are the same terrain (assets::TerrainNeighbor bits).
 u8 terrainNeighbors(const TileLayer& layer, std::span<const assets::TileTerrain> terrains, i32 terrain, i32 x, i32 y);
 
-// The terrain's tile for a cell with these neighbors: the one that says the same, else the closest, sides before corners.
+// The terrain's tile for a cell with these neighbors: the one that says the same, else the closest: sides before corners,
+// and rather an edge missing at the border than one inside the terrain.
 // Among equals, the one the cell has, or one by where the cell is, always the same. -1 for a terrain without tiles.
 i32 terrainTile(const assets::TileTerrain& terrain, u8 neighbors, i32 x, i32 y, i32 current = TileLayer::kEmpty);
 

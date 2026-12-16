@@ -139,6 +139,14 @@ TEST_CASE("terrain: the closest tile stands in when none is right") {
     CHECK(terrainTile(sides, 255, 3, 3) == 15); // corners don't change which sides it has
     CHECK(terrainTile(sides, assets::kRight | assets::kUpRight, 0, 0) == 1);
     CHECK(terrainTile(TileTerrain{"Empty", {}}, 0, 0, 0) == TileLayer::kEmpty);
+    // Grass with two corners over dirt, and no tiles for dirt's own sides: those are dirt, not a grassy corner.
+    const std::vector<TileTerrain> ground{{"Ground", {{3, 193}, {4, 112}, {0, 241}, {1, 255}}}};
+    TileLayer hill;
+    paintTerrain(hill, ground, 0, rect(0, 0, 3, 2));
+    std::vector<i32> tiles;
+    for (i32 y = 2; y >= 0; --y)
+        for (i32 x = 0; x <= 3; ++x) tiles.push_back(hill.get(x, y));
+    CHECK(tiles == std::vector<i32>{3, 0, 0, 4, 1, 1, 1, 1, 1, 1, 1, 1});
     TileLayer layer;
     paintTerrain(layer, std::vector<TileTerrain>{{"Empty", {}}}, 0, Cells{{0, 0}});
     CHECK(layer.size() == 0);

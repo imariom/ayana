@@ -8,6 +8,7 @@
 #include <imgui_internal.h>
 
 #include <cmath>
+#include <format>
 
 namespace ayana::editor {
 
@@ -128,6 +129,7 @@ void Panel::drawActions(EditorContext& ctx) {
         ImGui::PushID(static_cast<int>(i));
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const bool pressed = ImGui::InvisibleButton("##a", {size, size});
+        ui::debugRect(std::format("{}.action{}", m_id, i));
         const bool over = ImGui::IsItemHovered();
         const bool hover = over && !a.disabled;
         ImDrawList* dl = ImGui::GetWindowDrawList();

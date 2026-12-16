@@ -4,26 +4,229 @@
 #include "../app/Icons.h"
 #include "../app/Widgets.h"
 
+#include <ayana/core/Log.h>
+
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <array>
+#include <cstdio>
 #include <cstdlib>
 #include <format>
 #include <string>
+#include <utility>
 
 namespace ayana::editor {
 
 scene::Tilemap* activeTilemap(EditorContext& ctx) { return ctx.scene->get<scene::Tilemap>(ctx.selected); }
 
+namespace {
+
+// The parts of a tile in the Tile Palette, three rows of three from the top left: the neighbor each is, 0 for the middle.
+constexpr std::array<u8, 9> kParts = {assets::kUpLeft, assets::kUp, assets::kUpRight, assets::kLeft, 0,
+                                      assets::kRight, assets::kDownLeft, assets::kDown, assets::kDownRight};
+
+// A name no other terrain has: scripts find terrains by name.
+std::string freeName(const std::vector<assets::TileTerrain>& terrains, const std::string& name, i32 except = -1) {
+    const auto taken = [&](const std::string& n) {
+        for (usize i = 0; i < terrains.size(); ++i)
+            if (static_cast<i32>(i) != except && terrains[i].name == n) return true;
+        return false;
+    };
+    std::string free = name;
+    for (int n = 2; taken(free); ++n) free = std::format("{} {}", name, n);
+    return free;
+}
+
+void tileUv(const scene::Tileset& tiles, i32 tile, ImVec2& a, ImVec2& b) {
+    const float w = 1.0f / static_cast<float>(tiles.columns), h = 1.0f / static_cast<float>(tiles.rows);
+    a = {static_cast<float>(tile % tiles.columns) * w, static_cast<float>(tile / tiles.columns) * h};
+    b = {a.x + w, a.y + h};
+}
+
+} // namespace
+
 TilePalettePanel::TilePalettePanel() : Panel("TilePalette", "Tile Palette", icons::kGrid2x2) {}
 
 std::vector<HeaderAction> TilePalettePanel::headerActions() const {
-    return {{icons::kMinus, "Smaller tiles"}, {icons::kPlus, "Larger tiles"}};
+    return {{icons::kMountain, "Edit Terrains: tiles that pick their own edges and corners", m_editing},
+            {icons::kMinus, "Smaller tiles"},
+            {icons::kPlus, "Larger tiles"}};
 }
 
 void TilePalettePanel::onHeaderAction(EditorContext&, int index) {
-    if (index == 0) m_tileSize = ImMax(20.0f, m_tileSize - 8.0f);
-    if (index == 1) m_tileSize = ImMin(84.0f, m_tileSize + 8.0f);
+    if (index == 0) m_editing = !m_editing;
+    if (index == 1) m_tileSize = ImMax(20.0f, m_tileSize - 8.0f);
+    if (index == 2) m_tileSize = ImMin(84.0f, m_tileSize + 8.0f);
+}
+
+void TilePalettePanel::saveTerrains(EditorContext& ctx, const std::string& tileset, std::vector<assets::TileTerrain> terrains,
+                                    const char* name) {
+    const assets::AssetInfo* asset = ctx.assets ? ctx.assets->find(tileset) : nullptr;
+    if (!asset || !ctx.assetOps.writeText) return;
+    assets::ImportSettings raw = asset->settings;
+    assets::TextureImport settings = assets::TextureImport::from(raw);
+    settings.terrains = std::move(terrains);
+    settings.store(raw);
+    const std::string error = ctx.assetOps.writeText(tileset + std::string(assets::kMetaExtension), assets::metaText(asset->guid, raw), name);
+    if (!error.empty()) log::error("{}", error);
+}
+
+// The terrains in a row that wraps, and while they're edited, what adds, renames and deletes them.
+void TilePalettePanel::drawTerrains(EditorContext& ctx, const scene::Tileset& tiles, ImTextureID picture) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    const std::string& set = tiles.texture;
+    const std::vector<assets::TileTerrain> terrains = ctx.terrainsOf(set); // a copy: saving changes the list
+    const bool editing = m_editing && !ctx.playing; // undo is off during Play
+    if (terrains.empty() && !editing) return;
+    if (editing && ctx.terrainBrush(set) < 0 && !terrains.empty()) ctx.setTerrainBrush(set, 0);
+    const i32 chosen = ctx.terrainBrush(set);
+    const float h = m.fieldHeight, gap = 4.0f;
+    const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+    bool first = true;
+    const auto place = [&](float width) { // on this line if it fits
+        if (!first && ImGui::GetItemRectMax().x + gap + width <= right) ImGui::SameLine(0.0f, gap);
+        first = false;
+    };
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {gap, gap});
+    for (usize i = 0; i < terrains.size(); ++i) {
+        const assets::TileTerrain& t = terrains[i];
+        const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, t.name);
+        const float icon = m.iconSize, w = 10.0f + icon + 6.0f + ts.x + 10.0f;
+        place(w);
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        ImGui::PushID(static_cast<int>(i));
+        const bool pressed = ImGui::InvisibleButton("##terrain", {w, h});
+        ui::debugRect("terrain." + t.name);
+        const bool hovered = ImGui::IsItemHovered(), on = static_cast<i32>(i) == chosen;
+        ImGui::PopID();
+        dl->AddRectFilled(p, {p.x + w, p.y + h}, on ? c.bgSelected.u32() : hovered ? c.bgHover.u32() : c.bgRaised.u32(), h * 0.5f);
+        dl->AddRect(p, {p.x + w, p.y + h}, on ? c.accent.u32() : c.borderControl.u32(), h * 0.5f);
+        const ImVec2 at{p.x + 10.0f, IM_ROUND(p.y + (h - icon) * 0.5f)};
+        if (picture && !t.tiles.empty() && t.tiles.front().tile < tiles.count()) {
+            ImVec2 a, b;
+            tileUv(tiles, t.tiles.front().tile, a, b);
+            dl->AddImage(picture, at, {at.x + icon, at.y + icon}, a, b);
+        } else {
+            ui::drawIcon(dl, icons::kMountain, {at.x + icon * 0.5f, at.y + icon * 0.5f}, icon, c.iconTerrain.u32());
+        }
+        ui::drawText(dl, fonts().regular, m.fontUi, {at.x + icon + 6.0f, IM_ROUND(p.y + (h - ts.y) * 0.5f)},
+                     on ? c.textOnSelected.u32() : c.textPrimary.u32(), t.name);
+        if (hovered && !ui::anyPopupOpen()) ImGui::SetTooltip("Paint %s: each tile is the one that fits", t.name.c_str());
+        if (pressed) {
+            ctx.setTerrainBrush(set, static_cast<i32>(i));
+            if (ctx.tileTool == kTileSelect || ctx.tileTool == kTileErase || ctx.tileTool == kTilePick || ctx.tileTool == kEditCollider)
+                ctx.tileTool = kTileBrush;
+        }
+    }
+    if (editing) {
+        place(terrains.empty() ? 130.0f : h); // named until there's one
+        if (terrains.empty() ? ui::secondaryButton("##addterrain", icons::kPlus, "Add Terrain", {0.0f, h})
+                             : ui::iconButton("##addterrain", icons::kPlus, h, "Add Terrain")) {
+            std::vector<assets::TileTerrain> more = terrains;
+            more.push_back({freeName(terrains, "Terrain"), {}});
+            saveTerrains(ctx, set, std::move(more), "Add Terrain");
+            ctx.setTerrainBrush(set, static_cast<i32>(terrains.size()));
+        }
+        ui::debugRect("terrain-add");
+        if (chosen >= 0) {
+            const assets::TileTerrain& t = terrains[static_cast<usize>(chosen)];
+            place(120.0f + gap + h);
+            ImGui::PushID(chosen);
+            if (ImGui::GetActiveID() != ImGui::GetID("##name")) std::snprintf(m_name, sizeof m_name, "%s", t.name.c_str());
+            ImGui::SetNextItemWidth(120.0f);
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {8.0f, ImMax(0.0f, (h - ImGui::GetFontSize()) * 0.5f)});
+            ImGui::InputText("##name", m_name, sizeof m_name);
+            ImGui::PopStyleVar();
+            ui::debugRect("terrain-name");
+            const bool renamed = ImGui::IsItemDeactivatedAfterEdit();
+            ImGui::PopID();
+            if (renamed && m_name[0] && t.name != m_name) {
+                std::vector<assets::TileTerrain> named = terrains;
+                named[static_cast<usize>(chosen)].name = freeName(terrains, m_name, chosen);
+                saveTerrains(ctx, set, std::move(named), "Rename Terrain");
+            }
+            ImGui::SameLine(0.0f, gap);
+            if (ui::iconButton("##deleteterrain", icons::kTrash, h, "Delete this terrain. Its tiles stay.")) {
+                std::vector<assets::TileTerrain> fewer = terrains;
+                fewer.erase(fewer.begin() + chosen);
+                saveTerrains(ctx, set, std::move(fewer), "Delete Terrain");
+                ctx.setTerrainBrush(set, -1);
+            }
+            ui::debugRect("terrain-delete");
+        }
+        const std::string hint = chosen < 0 ? std::string("A terrain picks its own edges and corners as you paint.")
+                                            : "Drag over the parts of each tile that are " + terrains[static_cast<usize>(chosen)].name + ".";
+        place(ui::textSize(fonts().regular, m.fontCaption, hint).x);
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const ImVec2 ts = ui::textSize(fonts().regular, m.fontCaption, hint);
+        ImGui::Dummy({ts.x, h});
+        ui::drawText(dl, fonts().regular, m.fontCaption, {p.x, IM_ROUND(p.y + (h - ts.y) * 0.5f)}, c.textMuted.u32(), hint);
+    }
+    ImGui::PopStyleVar();
+    ImGui::Dummy({0.0f, 2.0f});
+}
+
+// Marks or clears the parts of tiles the mouse is dragged over; one undo step when it's let go.
+void TilePalettePanel::markTerrain(EditorContext& ctx, const scene::Tileset& tiles, ImVec2 origin, float pitch, float size, bool pressed) {
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    const auto tileOf = [](assets::TileTerrain& t, i32 tile) { return std::ranges::find(t.tiles, tile, &assets::TerrainTile::tile); };
+    const auto partAt = [&](ImVec2 at, i32& tile, u8& part) { // false between tiles
+        const float x = at.x - origin.x, y = at.y - origin.y;
+        if (x < 0.0f || y < 0.0f) return false;
+        const i32 col = static_cast<i32>(x / pitch), row = static_cast<i32>(y / pitch);
+        const float inX = x - static_cast<float>(col) * pitch, inY = y - static_cast<float>(row) * pitch;
+        if (col >= tiles.columns || row >= tiles.rows || inX >= size || inY >= size) return false;
+        tile = row * tiles.columns + col;
+        part = kParts[static_cast<usize>(ImMin(2, static_cast<int>(inY * 3.0f / size)) * 3 + ImMin(2, static_cast<int>(inX * 3.0f / size)))];
+        return true;
+    };
+    const auto mark = [&](i32 tile, u8 part) {
+        assets::TileTerrain& t = m_marked[static_cast<usize>(m_markedTerrain)];
+        auto it = tileOf(t, tile);
+        if (!m_markOn) {
+            if (it == t.tiles.end()) return;
+            if (part) it->neighbors = static_cast<u8>(it->neighbors & ~part);
+            else t.tiles.erase(it);
+            return;
+        }
+        if (it == t.tiles.end()) { // a tile is in one terrain
+            for (assets::TileTerrain& other : m_marked) std::erase_if(other.tiles, [tile](const assets::TerrainTile& o) { return o.tile == tile; });
+            t.tiles.push_back({tile, 0});
+            it = t.tiles.end() - 1;
+        }
+        it->neighbors = static_cast<u8>(it->neighbors | part);
+    };
+    i32 tile = 0;
+    u8 part = 0;
+    if (pressed && partAt(mouse, tile, part)) {
+        m_marked = ctx.terrainsOf(tiles.texture);
+        m_markedSet = tiles.texture;
+        m_markedTerrain = ctx.terrainBrush(tiles.texture);
+        m_marking = true;
+        m_markFrom = mouse;
+        assets::TileTerrain& t = m_marked[static_cast<usize>(m_markedTerrain)];
+        const auto it = tileOf(t, tile);
+        m_markOn = it == t.tiles.end() || (part && !(it->neighbors & part));
+    }
+    if (!m_marking) return;
+    if (m_markedSet != tiles.texture) { // another tilemap was selected meanwhile
+        m_marking = false;
+        return;
+    }
+    if (ImGui::IsMousePosValid(&mouse)) { // every part on the way, however fast the mouse went
+        const ImVec2 d{mouse.x - m_markFrom.x, mouse.y - m_markFrom.y};
+        const int steps = ImMax(1, static_cast<int>(ImSqrt(ImLengthSqr(d)) / (size / 6.0f)));
+        for (int i = 0; i <= steps; ++i)
+            if (partAt(ImLerp(m_markFrom, mouse, static_cast<float>(i) / static_cast<float>(steps)), tile, part)) mark(tile, part);
+        m_markFrom = mouse;
+    }
+    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+        m_marking = false;
+        saveTerrains(ctx, m_markedSet, std::move(m_marked), "Mark Terrain Tiles");
+    }
 }
 
 void TilePalettePanel::draw(EditorContext& ctx) {
@@ -79,35 +282,60 @@ void TilePalettePanel::draw(EditorContext& ctx) {
         return;
     }
     const ImTextureID native = ui::texture(tex->preview);
+    drawTerrains(ctx, tiles, native);
+    const i32 terrain = ctx.terrainBrush(tiles.texture);
+    const bool editing = m_editing && !ctx.playing && terrain >= 0;
+    if (!editing) m_marking = false;
+    bool pressed = false;
     ImGui::BeginChild("##tiles", {0, 0}, ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float size = m_tileSize;
+    const float size = editing ? ImMax(m_tileSize, 44.0f) : m_tileSize; // its parts are big enough to hit
     const float gap = 4.0f;
     const int perRow = ImMax(1, tiles.columns); // laid out as in the picture, so that a block here is a block there
     const ImVec2 origin = ImGui::GetCursorScreenPos();
-    const float cw = 1.0f / static_cast<float>(tiles.columns);
-    const float ch = 1.0f / static_cast<float>(tiles.rows);
+    const std::vector<assets::TileTerrain>& terrains = m_marking ? m_marked : ctx.terrainsOf(tiles.texture);
     for (i32 i = 0; i < tiles.count(); ++i) {
         if (i % perRow != 0) ImGui::SameLine(0.0f, gap);
         const ImVec2 p = ImGui::GetCursorScreenPos();
         ImGui::PushID(i);
         ImGui::InvisibleButton("##tile", {size, size});
         ui::debugRect(std::format("tile.{}", i));
-        if (ImGui::IsItemActivated()) m_dragFrom = i;
+        if (ImGui::IsItemActivated()) {
+            if (editing) pressed = true;
+            else m_dragFrom = i;
+        }
         const bool hovered = ImGui::IsItemHovered();
-        if (hovered) ImGui::SetTooltip("Tile %d. Drag over several to paint them as a block.", i);
+        const i32 belongs = editing ? scene::terrainOf(terrains, i) : -1;
+        if (hovered && !editing) ImGui::SetTooltip("Tile %d. Drag over several to paint them as a block.", i);
+        else if (belongs >= 0 && belongs != terrain && !m_marking && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("Tile %d is in %s. Marking it here moves it.", i, terrains[static_cast<usize>(belongs)].name.c_str());
         ImGui::PopID();
         const ImVec2 q{p.x + size, p.y + size};
         dl->AddRectFilled(p, q, c.bgRaised.u32(), m.radiusSmall);
-        const float u0 = static_cast<float>(i % tiles.columns) * cw;
-        const float v0 = static_cast<float>(i / tiles.columns) * ch;
-        if (native)
-            dl->AddImage(native, {p.x + 2, p.y + 2}, {q.x - 2, q.y - 2}, {u0, v0},
-                         {u0 + cw, v0 + ch});
-        const bool chosen = ctx.stamping() ? std::ranges::find(ctx.brushStamp.tiles, i) != ctx.brushStamp.tiles.end() : ctx.brushTile == i;
+        ImVec2 uv0, uv1;
+        tileUv(tiles, i, uv0, uv1);
+        if (native) dl->AddImage(native, {p.x + 2, p.y + 2}, {q.x - 2, q.y - 2}, uv0, uv1);
+        if (editing) {
+            if (belongs == terrain) {
+                const std::vector<assets::TerrainTile>& in = terrains[static_cast<usize>(terrain)].tiles;
+                const u8 neighbors = std::ranges::find(in, i, &assets::TerrainTile::tile)->neighbors;
+                const float third = (size - 4.0f) / 3.0f;
+                for (usize k = 0; k < kParts.size(); ++k) {
+                    if (kParts[k] && !(neighbors & kParts[k])) continue;
+                    const ImVec2 a{p.x + 2.0f + static_cast<float>(k % 3) * third, p.y + 2.0f + static_cast<float>(k / 3) * third};
+                    dl->AddRectFilled(a, {a.x + third, a.y + third}, c.terrainMark.withAlpha(0.55f).u32());
+                }
+                dl->AddRect(p, q, c.terrainMark.u32(), m.radiusSmall);
+            } else if (hovered) {
+                dl->AddRect(p, q, c.borderDashed.u32(), m.radiusSmall);
+            }
+            continue;
+        }
+        const bool chosen = terrain >= 0 ? false : ctx.stamping() ? std::ranges::find(ctx.brushStamp.tiles, i) != ctx.brushStamp.tiles.end() : ctx.brushTile == i;
         if (chosen) dl->AddRect({p.x - 1, p.y - 1}, {q.x + 1, q.y + 1}, c.accent.u32(), m.radiusSmall, 2.0f);
         else if (hovered) dl->AddRect(p, q, c.borderDashed.u32(), m.radiusSmall);
     }
+    if (editing) markTerrain(ctx, tiles, origin, size + gap, size, pressed);
     // A press picks a tile, and dragging from it a block (D-221).
     if (m_dragFrom >= tiles.count() || !ImGui::IsMouseDown(ImGuiMouseButton_Left)) m_dragFrom = -1;
     if (m_dragFrom >= 0 && ImGui::IsMousePosValid()) {

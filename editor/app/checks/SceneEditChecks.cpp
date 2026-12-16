@@ -444,8 +444,7 @@ void EditorApp::debugFileUndo(u64 frame) {
     }
 }
 
-// --debug-sorting (D-214; a Sandbox copy; with --screenshot, Project Settings' Sorting Layers): a click picks the sprite
-// that's drawn in front, by its layer and how low it is; Project Settings adds a layer, and undo takes it back.
+// --debug-rulers (D-220; a Sandbox copy; with --screenshot to see them): the 2D view's rulers and pixel grid.
 void EditorApp::debugRulers(u64 frame) {
     static std::vector<ui::DebugRect> rects;
     static scene::EntityId sprite = scene::kNoEntity;

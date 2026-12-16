@@ -153,7 +153,10 @@ usize TileLayer::floodFill(i32 x, i32 y, i32 tile, i32 margin) {
 }
 
 std::vector<std::pair<i32, i32>> TileLayer::connected(i32 x, i32 y, i32 margin) const {
-    const i32 target = get(x, y);
+    return connected(x, y, margin, [target = get(x, y)](i32 tile) { return tile == target; });
+}
+
+std::vector<std::pair<i32, i32>> TileLayer::connected(i32 x, i32 y, i32 margin, const std::function<bool(i32 tile)>& like) const {
     // Region: the layer's bounds grown by `margin`, stretched to include the
     // clicked cell if it lies outside (an empty layer gives margin around the click).
     i32 minX = x, minY = y, maxX = x, maxY = y;
@@ -173,7 +176,7 @@ std::vector<std::pair<i32, i32>> TileLayer::connected(i32 x, i32 y, i32 margin) 
     while (!stack.empty()) {
         const auto [cx, cy] = stack.back();
         stack.pop_back();
-        if (cx < minX || cx > maxX || cy < minY || cy > maxY || get(cx, cy) != target) continue;
+        if (cx < minX || cx > maxX || cy < minY || cy > maxY || !like(get(cx, cy))) continue;
         if (!seen.insert(key(cx, cy)).second) continue;
         found.push_back({cx, cy});
         stack.push_back({cx + 1, cy});

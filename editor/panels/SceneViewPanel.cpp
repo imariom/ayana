@@ -216,6 +216,8 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
     ctx.brushTile = std::clamp(ctx.brushTile, 0, std::max(0, tiles.count() - 1)); // another layer's set may be smaller
     if (std::ranges::any_of(ctx.brushStamp.tiles, [&](i32 t) { return t >= tiles.count(); })) ctx.setBrush({1, 1, {ctx.brushTile}});
     const scene::TileStamp stamp = ctx.stamping() ? ctx.brushStamp : scene::TileStamp{1, 1, {ctx.brushTile}};
+    const std::vector<assets::TileTerrain>& terrains = ctx.terrainsOf(tiles.texture);
+    const i32 terrain = ctx.terrainBrush(tiles.texture); // picks the tiles, and fits the ones around them again (D-223)
     const render::Camera2D& cam = *ctx.camera2D;
     const math::vec2 view{max.x - min.x, max.y - min.y};
     const float fb = ctx.framebufferScale;
@@ -256,15 +258,25 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
         m_rectStart[1] = cy;
         m_lastCell[0] = INT32_MIN;
         if (tool == kTileFill) {
-            const auto cells = layer->connected(cx, cy, 2);
-            for (const auto& [x, y] : cells) layer->paint(x, y, x, y, stamp, cx, cy);
+            if (terrain >= 0) { // a terrain's cells go together, whatever tiles they have
+                const i32 target = layer->get(cx, cy), kind = scene::terrainOf(terrains, target);
+                const auto cells = layer->connected(cx, cy, 2, [&](i32 tile) {
+                    return kind >= 0 ? scene::terrainOf(terrains, tile) == kind : tile == target;
+                });
+                scene::paintTerrain(*layer, terrains, terrain, cells);
+            } else {
+                for (const auto& [x, y] : layer->connected(cx, cy, 2)) layer->paint(x, y, x, y, stamp, cx, cy);
+            }
             ctx.commands->markEdit();
             m_painting = false;
         }
     }
     if (m_painting && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
         if ((tool == kTileBrush || tool == kTileErase) && (cx != m_lastCell[0] || cy != m_lastCell[1])) {
-            if (tool == kTileErase) {
+            if (terrain >= 0) {
+                const std::pair<i32, i32> cell{cx, cy};
+                scene::paintTerrain(*layer, terrains, tool == kTileErase ? -1 : terrain, {&cell, 1});
+            } else if (tool == kTileErase) {
                 layer->erase(cx, cy);
             } else {
                 layer->paint(sx, sy, sx + stamp.width - 1, sy + stamp.height - 1, stamp, sx, sy);
@@ -276,7 +288,15 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
     }
     if (m_painting && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
         if (tool == kTileRect) {
-            layer->paint(m_rectStart[0], m_rectStart[1], cx, cy, stamp, std::min(m_rectStart[0], cx), std::min(m_rectStart[1], cy));
+            const i32 x0 = std::min(m_rectStart[0], cx), y0 = std::min(m_rectStart[1], cy);
+            if (terrain >= 0) {
+                std::vector<std::pair<i32, i32>> cells;
+                for (i32 y = y0; y <= std::max(m_rectStart[1], cy); ++y)
+                    for (i32 x = x0; x <= std::max(m_rectStart[0], cx); ++x) cells.push_back({x, y});
+                scene::paintTerrain(*layer, terrains, terrain, cells);
+            } else {
+                layer->paint(m_rectStart[0], m_rectStart[1], cx, cy, stamp, x0, y0);
+            }
             ctx.commands->markEdit();
         } else if (tool == kTilePick) { // a tile, or the block that was dragged over
             scene::TileStamp picked = layer->copy(m_rectStart[0], m_rectStart[1], cx, cy);
@@ -302,7 +322,9 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
             const float cw = 1.0f / static_cast<float>(tiles.columns), chh = 1.0f / static_cast<float>(tiles.rows);
             for (i32 y = 0; y < (block ? stamp.height : 1); ++y)
                 for (i32 x = 0; x < (block ? stamp.width : 1); ++x) {
-                    const i32 tile = stamp.at(x, y);
+                    const i32 tile = terrain < 0 ? stamp.at(x, y)
+                                                 : scene::terrainTile(terrains[static_cast<usize>(terrain)],
+                                                                      scene::terrainNeighbors(*layer, terrains, terrain, cx, cy), cx, cy);
                     if (tile == scene::TileLayer::kEmpty) continue;
                     const float u0 = static_cast<float>(tile % tiles.columns) * cw;
                     const float v0 = static_cast<float>(tile / tiles.columns) * chh;

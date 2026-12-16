@@ -170,6 +170,7 @@ void EditorApp::closeProject() {
     m_project.reset();
     m_ctx.project = nullptr;
     m_ctx.assets = nullptr;
+    m_ctx.terrains.init(nullptr);
     m_ctx.textures = nullptr;
     m_ctx.models = nullptr;
     m_ctx.projectName.clear();
@@ -212,6 +213,7 @@ bool EditorApp::openProjectAt(const fs::path& dir) {
     if (recoveryEnabled()) m_foundCopies = m_recovery.orphans();
     m_commands.purgeStaging([this](const std::string& p) { return m_platform->moveToTrash(p); }); // left by a crash
     m_ctx.assets = &m_assets;
+    m_ctx.terrains.init(&m_assets);
     m_ctx.textures = &m_textures;
     m_ctx.models = &m_models;
     m_ctx.projectName = m_project->name;

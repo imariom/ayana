@@ -92,6 +92,8 @@ public:
     usize floodFill(i32 x, i32 y, i32 tile, i32 margin = 1);
     // The cells that would change: the 4-connected region of (x, y), inside the same bounds.
     std::vector<std::pair<i32, i32>> connected(i32 x, i32 y, i32 margin = 1) const;
+    // The same, for cells whose tile is `like` the clicked one.
+    std::vector<std::pair<i32, i32>> connected(i32 x, i32 y, i32 margin, const std::function<bool(i32 tile)>& like) const;
 
     // Paints the rectangle between two corner cells with the stamp, repeated. Its bottom left tile goes to (originX,
     // originY), wherever that is, so that strokes with the same origin join up.
