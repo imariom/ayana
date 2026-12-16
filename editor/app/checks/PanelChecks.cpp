@@ -703,6 +703,58 @@ void EditorApp::debugInspector(u64 frame) {
               "inspector: adding a Camera Follow 2D adds a 2D camera and follows the Player");
         check(m_commands.undoCount() == before + 1, std::format("inspector: as one undo step too ({})", m_commands.undoCount() - before));
         ui::collectDebugRects(nullptr);
+    }
+    // A 2D object's Transform is X, Y, one rotation and scale, unless more is set (D-226).
+    const auto rows = [&] { // how many fields each of the first three rows has
+        std::string s;
+        for (usize i = 0, row = 0; i < rects.size() && row < 3; ++row) {
+            const float y = rects[i].first.y;
+            int n = 0;
+            for (; i < rects.size() && std::abs(rects[i].first.y - y) < 1.0f; ++i) ++n;
+            s += std::to_string(n);
+        }
+        return s;
+    };
+    const auto count = [&](u64 at, const char* want, const char* what) {
+        if (frame == at) rects.clear(); // the next frame's fields only
+        if (frame == at + 1) check(rows() == want, std::format("inspector: {} ({} fields in its rows)", what, rows()));
+    };
+    if (frame == 144) {
+        m_ctx.selectOnly(player);
+        ui::collectDragFieldRects(&rects);
+    }
+    count(150, "212", "a 2D object's Transform has X and Y, one rotation, and scale X and Y");
+    if (frame == 152) {
+        fields = rects;
+        before = m_commands.undoCount();
+    }
+    if (frame >= 153 && frame <= 155) click(2, static_cast<int>(frame - 153));
+    if (frame == 158)
+        for (const char ch : std::string("30")) io.AddInputCharacter(static_cast<unsigned>(ch));
+    if (frame == 160) key(ImGuiKey_Enter, 1);
+    if (frame == 161) key(ImGuiKey_Enter, 0);
+    if (frame == 165) {
+        const math::vec3 e = math::toEuler(m_scene.transform(player).rotation);
+        check(near(math::degrees(e.z), 30.0f) && near(e.x, 0.0f) && near(e.y, 0.0f) && m_commands.undoCount() == before + 1,
+              std::format("inspector: typing a rotation turns it, as one undo step ({:.2f})", math::degrees(e.z)));
+        m_scene.transform(player).position.z = 1.0f;
+    }
+    count(168, "333", "with a Z set, all the axes show");
+    if (frame == 170) {
+        m_scene.transform(player).position.z = 0.0f;
+    }
+    count(172, "333", "and stay when Z is 0 again, as a drag may pass through it");
+    if (frame == 174) {
+        m_scene.set<scene::MeshRenderer>(walker, {});
+        m_scene.remove<scene::CameraFollow2D>(walker);
+        m_scene.remove<scene::CameraComponent>(walker);
+        m_ctx.selectOnly(walker);
+    }
+    count(178, "333", "and for a 3D object they always do");
+    if (frame == 180) m_ctx.selectOnly(player);
+    count(184, "212", "the 2D layout is back once the object is selected again");
+    if (frame == 186) {
+        ui::collectDragFieldRects(nullptr);
         endCheck();
     }
 }

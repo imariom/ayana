@@ -10,6 +10,7 @@
 #include <imgui.h>
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -66,8 +67,11 @@ using FieldChanged = std::function<void(const reflect::FieldInfo& field)>;
 // Fields for which `marked` returns true get an accent bar (prefab overrides).
 using FieldMarked = std::function<bool(const reflect::FieldInfo& field)>;
 // Fields for which `live` returns true get an amber outline (edited during Play, mockup 06).
+// Draws some fields its own way: whether it changed, or nothing for the usual row.
+using FieldRow = std::function<std::optional<bool>(const reflect::FieldInfo& field, void* value, const char* label)>;
 bool drawFields(EditorContext& ctx, const reflect::TypeInfo& type, void* object, FieldFilter filter = nullptr,
-                const FieldChanged& onChanged = {}, const FieldMarked& marked = {}, const FieldMarked& live = {});
+                const FieldChanged& onChanged = {}, const FieldMarked& marked = {}, const FieldMarked& live = {},
+                const FieldRow& row = {});
 // One field; `value` points at the member. Returns true on change.
 bool drawField(EditorContext& ctx, const reflect::FieldInfo& field, const reflect::TypeDesc& type, void* value,
                const char* label);

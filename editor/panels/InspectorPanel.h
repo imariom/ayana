@@ -64,6 +64,8 @@ private:
         std::vector<std::string> problems;
     };
     std::unordered_map<std::string, ScriptDecls> m_scriptDecls;
+    bool m_allAxes = false; // a 2D object's Transform in full, until the editor closes (D-226)
+    scene::EntityId m_fullFor = scene::kNoEntity; // the object that had more set: in full until another is selected
     std::unordered_map<reflect::TypeId, bool> m_expanded; // per component type; open by default
     std::unordered_map<Guid, bool> m_expandedScripts;     // per script card
     bool m_locked = false;
