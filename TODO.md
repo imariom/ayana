@@ -55,7 +55,7 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
   - Depends on: 0.5
   - Approach: add the fields to the sampler and pipeline descriptions in `engine/rhi/include/ayana/rhi/Types.h`, and implement them twice
 
-- [ ] **0.7 Split the renderer into passes with one shared post chain** `[MUST]` `[M]`
+- [x] **0.7 Split the renderer into passes with one shared post chain** `[MUST]` `[M]`
   - Why: shadows, post-processing and mixed 2D/3D frames would otherwise be written twice
   - Current state: `engine/render/src/Renderer.cpp` is 1,115 lines with separate `render` and `render2D` paths; bloom is 2D only
   - Done when: both paths run as ordered passes with declared inputs and outputs, bloom works in 3D, and the existing 2D pixel tests pass unchanged

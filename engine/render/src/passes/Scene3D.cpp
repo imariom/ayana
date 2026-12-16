@@ -90,7 +90,7 @@ const GpuMesh* Scene3D::mesh(MeshId id) const {
     }
 }
 
-void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& camera, const SceneTarget& scene) {
+void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& camera, const SceneTarget& scene, Bloom& bloom) {
     const auto width = static_cast<float>(scene.width), height = static_cast<float>(scene.height);
     FrameUniforms fu;
     fu.view = camera.view();
@@ -105,19 +105,32 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     fu.params = vec4(world.time, width, height, 1.0f);
     const u32 frame = m_ctx.uniforms(fu);
 
+    const bool blooms = world.bloomStrength3D > 0.0f;
+    const bool gridAfter = blooms && world.drawGrid;
     passes.add({.name = "SceneHDR",
                 .color = {scene.hdr, rhi::LoadOp::Clear, rhi::StoreOp::Store,
                           {world.clearColor.x, world.clearColor.y, world.clearColor.z, 1}},
-                .depth = {scene.depth},
+                .depth = {scene.depth, rhi::LoadOp::Clear, gridAfter ? rhi::StoreOp::Store : rhi::StoreOp::DontCare},
                 .width = scene.width,
                 .height = scene.height,
-                .record = [this, &world, &scene, frame, viewProj = fu.viewProj](rhi::CommandList& cmd) {
+                .record = [this, &world, &scene, frame, gridAfter, viewProj = fu.viewProj](rhi::CommandList& cmd) {
         if (world.drawSky) fullscreen(cmd, m_sky, frame);
         drawMeshes(cmd, world, frame);
         if (!world.sprites.empty())
             m_sprites.draw(cmd, world.sprites, world.chunks, {viewProj, m_sprites.in3D, m_ctx.whiteSet, scene.width, scene.height});
-        if (world.drawGrid) fullscreen(cmd, m_grid, frame);
+        if (world.drawGrid && !gridAfter) fullscreen(cmd, m_grid, frame);
     }});
+    if (!blooms) return;
+
+    // Bloom comes before the grid, so editor lines don't glow. The scene still hides them.
+    bloom.add(passes, scene, world.bloomStrength3D, world.bloomSpread3D);
+    if (gridAfter)
+        passes.add({.name = "Overlay3D",
+                    .color = {scene.hdr, rhi::LoadOp::Load},
+                    .depth = {scene.depth, rhi::LoadOp::Load},
+                    .width = scene.width,
+                    .height = scene.height,
+                    .record = [this, frame](rhi::CommandList& cmd) { fullscreen(cmd, m_grid, frame); }});
 }
 
 void Scene3D::fullscreen(rhi::CommandList& cmd, rhi::PipelineHandle pipeline, u32 frame) {

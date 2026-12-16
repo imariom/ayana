@@ -326,3 +326,43 @@ TEST_CASE("render 3D: ten thousand meshes, each with its own place and material"
     // And the frames after that, each with its own part of the buffer.
     for (int frame = 0; frame < 4; ++frame) CHECK(draw(gpu, many, camera) == views[1]);
 }
+
+TEST_CASE("render 3D: bloom makes what's brighter than white glow, and nothing else") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    render::RenderWorld world = emptyWorld();
+    world.clearColor = {0.0f, 0.0f, 0.0f};
+    world.draws.push_back(item(render::MeshId::Cube, {0, 0, 0}, {0.2f, 0.5f, 0}, {1.2f, 1.2f, 1.2f}, {{0.8f, 0.5f, 0.3f}, 0.0f, 0.9f}));
+    const render::Camera camera = cameraAt({0, 0.8f, 4}, {0, 0, 0});
+    const auto at = [](const Pixels& p, u32 x, u32 y) { return p[usize{y} * kW + x]; };
+
+    // Plain light: the same picture, and with the grid too, which bloom moves to a pass of its own. The cube still hides it.
+    for (const bool grid : {false, true}) {
+        world.drawGrid = grid;
+        world.bloomStrength3D = 0.0f;
+        const Pixels without = draw(gpu, world, camera);
+        world.bloomStrength3D = 1.0f;
+        CHECK(draw(gpu, world, camera) == without);
+    }
+    world.drawGrid = false;
+
+    // A sprite four times as bright as white, above the cube: its surroundings light up, less further away.
+    const std::array<u8, 4> white = {255, 255, 255, 255};
+    const rhi::TextureHandle texture = gpu.device->createTexture(
+        {.width = 1, .height = 1, .format = rhi::Format::RGBA8UnormSrgb, .usage = rhi::TextureUsage::Sampled, .initialData = white.data()});
+    world.sprites.push_back({.texture = texture, .center = {1.4f, 0.9f}, .size = {0.3f, 0.3f}, .depth = 0.0f, .color = {4, 4, 4, 1}});
+    world.bloomStrength3D = 0.0f;
+    const Pixels dull = draw(gpu, world, camera);
+    world.bloomStrength3D = 1.0f;
+    const Pixels glow = draw(gpu, world, camera);
+    u32 sx = 0, sy = 0, n = 0; // where the sprite is
+    for (u32 y = 0; y < kH; ++y)
+        for (u32 x = 0; x < kW; ++x)
+            if (const RGB c = at(dull, x, y); c[0] > 240 && c[1] > 240 && c[2] > 240) sx += x, sy += y, ++n;
+    REQUIRE(n > 20);
+    sx /= n, sy /= n;
+    CHECK(at(dull, sx + 10, sy) == RGB{0, 0, 0});
+    CHECK(at(glow, sx + 10, sy)[0] > 20);
+    CHECK(at(glow, sx + 10, sy)[0] > at(glow, sx + 30, sy)[0]);
+    gpu.device->destroy(texture);
+}

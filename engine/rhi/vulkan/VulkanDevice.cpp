@@ -1631,7 +1631,11 @@ void VulkanCommandList::drawIndexed(u32 indexCount, u32 instanceCount, u32 first
 void VulkanCommandList::barrier(std::span<const TextureBarrier> textures, std::span<const BufferBarrier> buffers) {
     if (m_inPass) return; // layouts were prepared when the pass began
     for (const TextureBarrier& tb : textures)
-        if (Texture* t = m_device.texture(tb.texture)) transition(*t, layoutFor(tb.after));
+        if (Texture* t = m_device.texture(tb.texture)) {
+            // Drawing onto what the pass before drew: no new layout, but this one has to wait for that one.
+            if (tb.before == tb.after && t->layout == layoutFor(tb.after)) memoryBarrier();
+            transition(*t, layoutFor(tb.after));
+        }
     if (!buffers.empty()) memoryBarrier();
 }
 

@@ -1,4 +1,4 @@
-// 2D bloom (D-088): what is brighter than white is blurred down a chain of half-size levels, added back up it,
+// Bloom (D-088), in 2D and 3D: what is brighter than white is blurred down a chain of half-size levels, added back up it,
 // and then onto the scene. Colors at or below 1.0 contribute nothing, so ordinary art is unchanged.
 
 import common;
