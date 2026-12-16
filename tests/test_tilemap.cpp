@@ -4,7 +4,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <random>
+#include <utility>
 #include <vector>
 
 using namespace ayana;
@@ -70,6 +72,38 @@ TEST_CASE("floodFill in empty space stays inside the grown bounds") {
     CHECK(layer.get(-2, 0) == TileLayer::kEmpty); // outside the margin
     TileLayer empty;
     CHECK(empty.floodFill(10, 10, 1) == 9); // a lone 3x3 around the click
+}
+
+TEST_CASE("tile layer: its blocks agree with a plain map, whatever is set (D-217)") {
+    std::mt19937 random(3);
+    TileLayer layer;
+    std::map<std::pair<i32, i32>, i32> plain;
+    for (int i = 0; i < 20000; ++i) {
+        const i32 x = static_cast<i32>(random() % 140) - 70, y = static_cast<i32>(random() % 140) - 70;
+        const i32 tile = static_cast<i32>(random() % 4) - 2; // half of them erase
+        layer.set(x, y, tile);
+        if (tile < 0) plain.erase({x, y});
+        else plain[{x, y}] = tile;
+    }
+    CHECK(layer.size() == plain.size());
+    usize seen = 0;
+    bool same = true;
+    layer.forEach([&](i32 x, i32 y, i32 tile) {
+        ++seen;
+        const auto it = plain.find({x, y});
+        same = same && it != plain.end() && it->second == tile;
+    });
+    CHECK(same);
+    CHECK(seen == plain.size());
+    TileLayer copy = layer;
+    CHECK(copy == layer);
+    copy.set(500, 500, 1);
+    CHECK_FALSE(copy == layer);
+    copy.erase(500, 500);
+    CHECK(copy == layer);
+    for (const auto& [at, tile] : plain) layer.erase(at.first, at.second);
+    CHECK(layer.size() == 0);
+    CHECK(layer == TileLayer{});
 }
 
 TEST_CASE("mergeCells joins runs and stacks of equal span") {

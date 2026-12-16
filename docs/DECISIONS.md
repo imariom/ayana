@@ -4103,6 +4103,18 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-217 Tiles are drawn in blocks that stay on the GPU (2026-12-16, TODO 1.7)
+
+* **A tile layer stores its cells in blocks of 32 x 32.** A block's sprites are made when it first comes into view and kept,
+  on the GPU too, until one of its tiles or the tileset changes. Moving the map or the camera changes nothing.
+* **32** because a screen of 16-pixel tiles at 1080p then shows about a dozen blocks a layer. Smaller ones mean more draw
+  calls, larger ones more to write again for one changed tile.
+* **A block is one entry in the list of sprites**, so layers, orders and water treat it like any other. In a layer sorted by
+  Y it is one entry for each row, as sprites can stand between two rows. That costs up to 32 draw calls a block.
+* **The GPU buffer** starts with 64 blocks (4 MB) and doubles when more are in view, up to 4,096. Blocks out of view give up
+  their place only when it's needed.
+* **Tile edges meet exactly,** as neighbors share the same whole-number corners before the map's place and scale apply.
+
 ## D-216 Tile ground is an outline for bodies and boxes for queries (2026-12-16, TODO 1.6)
 
 * **Why:** where two boxes meet, bodies catch on the hidden corner. Measured on a row of 1 x 1 boxes, a ball at 60 units a

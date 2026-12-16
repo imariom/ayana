@@ -32,7 +32,25 @@ struct SpriteDraw {
     SpriteFilter filter = SpriteFilter::Nearest;
     SpriteBlend blend = SpriteBlend::Alpha;
     float emissive = 0.0f; // 2D lighting: 0 takes the scene's light, 1 ignores it
+    // Not a quad but a part of RenderWorld::chunks[chunk] (D-217): `count` of its sprites from `first` on, scaled by
+    // `size` and moved to `center`. Texture, filter, blend, order and depth are this one's; color, uvRect and the rest
+    // aren't used.
+    i32 chunk = -1;
+    u32 first = 0, count = 0;
 };
+
+// Sprites that stay the same from frame to frame, such as a block of tiles: the renderer keeps them on the GPU, by id,
+// instead of writing them every frame (D-217).
+struct SpriteChunk {
+    static constexpr usize kMaxSprites = 1024;
+    struct Quad {
+        math::vec2 center, size;
+        math::vec4 uvRect;
+    };
+    u64 id = 0; // from newSpriteChunkId(); other sprites need another id
+    std::vector<Quad> quads;
+};
+u64 newSpriteChunkId();
 
 // A run of consecutive sprites (after sorting) that share texture, filter and blend.
 struct SpriteBatch {
@@ -41,6 +59,7 @@ struct SpriteBatch {
     SpriteBlend blend = SpriteBlend::Alpha;
     u32 first = 0; // index into the sorted order
     u32 count = 0;
+    bool chunk = false; // one sprite, which stands for part of a chunk
 };
 
 // Sorts sprites by (order, sortY, depth) - stable, so equal sprites keep

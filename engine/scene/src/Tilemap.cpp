@@ -1,5 +1,8 @@
 #include "ayana/scene/Tilemap.h"
 
+#include <ayana/render/Sprite.h>
+#include <ayana/render/TextureCache.h>
+
 #include <algorithm>
 #include <bit>
 #include <map>
@@ -8,23 +11,103 @@
 
 namespace ayana::scene {
 
+namespace {
+constexpr i32 kShift = 5;
+static_assert(TileLayer::kChunk == 1 << kShift);
+constexpr usize cellIn(i32 x, i32 y) {
+    return static_cast<usize>((y & (TileLayer::kChunk - 1)) * TileLayer::kChunk + (x & (TileLayer::kChunk - 1)));
+}
+} // namespace
+
 i32 TileLayer::get(i32 x, i32 y) const {
-    const auto it = m_cells.find(key(x, y));
-    return it == m_cells.end() ? kEmpty : it->second;
+    const auto it = m_chunks.find(key(x >> kShift, y >> kShift));
+    return it == m_chunks.end() ? kEmpty : it->second.cells[cellIn(x, y)];
 }
 
 void TileLayer::set(i32 x, i32 y, i32 tile) {
-    if (tile < 0) m_cells.erase(key(x, y));
-    else m_cells[key(x, y)] = tile;
+    tile = std::max(tile, kEmpty);
+    const u64 k = key(x >> kShift, y >> kShift);
+    auto it = m_chunks.find(k);
+    if (it == m_chunks.end()) {
+        if (tile == kEmpty) return;
+        it = m_chunks.try_emplace(k).first;
+    }
+    Chunk& chunk = it->second;
+    i32& cell = chunk.cells[cellIn(x, y)];
+    if (cell == tile) return;
+    if (cell == kEmpty) {
+        ++chunk.count;
+        ++m_size;
+    } else if (tile == kEmpty) {
+        --chunk.count;
+        --m_size;
+    }
+    cell = tile;
+    chunk.drawn.sprites.reset();
+    if (chunk.count == 0) m_chunks.erase(it);
 }
 
 void TileLayer::forEach(const std::function<void(i32, i32, i32)>& fn) const {
-    for (const auto& [k, tile] : m_cells)
-        fn(static_cast<i32>(static_cast<u32>(k >> 32)), static_cast<i32>(static_cast<u32>(k & 0xffffffffu)), tile);
+    for (const auto& [k, chunk] : m_chunks) {
+        const i32 x0 = static_cast<i32>(static_cast<u32>(k >> 32)) * kChunk, y0 = static_cast<i32>(static_cast<u32>(k & 0xffffffffu)) * kChunk;
+        for (i32 i = 0; i < kChunk * kChunk; ++i)
+            if (const i32 tile = chunk.cells[static_cast<usize>(i)]; tile != kEmpty) fn(x0 + i % kChunk, y0 + i / kChunk, tile);
+    }
+}
+
+bool TileLayer::operator==(const TileLayer& o) const {
+    if (name != o.name || sortingLayer != o.sortingLayer || order != o.order || visible != o.visible || collision != o.collision ||
+        castsShadows != o.castsShadows || m_size != o.m_size || m_chunks.size() != o.m_chunks.size())
+        return false;
+    return std::ranges::all_of(m_chunks, [&](const auto& entry) {
+        const auto it = o.m_chunks.find(entry.first);
+        return it != o.m_chunks.end() && it->second.cells == entry.second.cells;
+    });
+}
+
+void TileLayer::drawChunks(const render::CachedTexture& tileset, i32 columns, i32 rows, const CellRect& in,
+                           const std::function<void(const DrawnChunk&)>& fn) const {
+    if (columns <= 0 || rows <= 0) return;
+    const math::vec4 region = tileset.inTexture({0.0f, 0.0f, 1.0f, 1.0f});
+    const auto draw = [&](i32 cx, i32 cy, const Chunk& chunk) {
+        Drawn& d = chunk.drawn;
+        if (!d.sprites || d.columns != columns || d.tileRows != rows || !(d.region == region)) {
+            auto made = std::make_shared<render::SpriteChunk>();
+            made->id = render::newSpriteChunkId();
+            made->quads.reserve(static_cast<usize>(chunk.count));
+            const float w = 1.0f / static_cast<float>(columns), h = 1.0f / static_cast<float>(rows);
+            for (i32 i = 0; i < kChunk * kChunk; ++i) {
+                if (i % kChunk == 0) d.rows[static_cast<usize>(i / kChunk)] = static_cast<u16>(made->quads.size());
+                const i32 tile = chunk.cells[static_cast<usize>(i)];
+                if (tile == kEmpty || tile >= i64{columns} * rows) continue;
+                const float u = static_cast<float>(tile % columns) * w, v = static_cast<float>(tile / columns) * h;
+                made->quads.push_back({{static_cast<float>(cx * kChunk + i % kChunk) + 0.5f, static_cast<float>(cy * kChunk + i / kChunk) + 0.5f},
+                                       {1.0f, 1.0f},
+                                       tileset.inTexture({u, v, u + w, v + h})});
+            }
+            d.rows.back() = static_cast<u16>(made->quads.size());
+            d.sprites = std::move(made);
+            d.columns = columns;
+            d.tileRows = rows;
+            d.region = region;
+        }
+        if (!d.sprites->quads.empty()) fn({cx * kChunk, cy * kChunk, d.sprites, d.rows});
+    };
+    const i32 x0 = in.x0 >> kShift, y0 = in.y0 >> kShift, x1 = in.x1 >> kShift, y1 = in.y1 >> kShift;
+    if ((i64{x1} - x0 + 1) * (i64{y1} - y0 + 1) < static_cast<i64>(m_chunks.size())) { // a small view of a big layer
+        for (i32 y = y0; y <= y1; ++y)
+            for (i32 x = x0; x <= x1; ++x)
+                if (const auto it = m_chunks.find(key(x, y)); it != m_chunks.end()) draw(x, y, it->second);
+        return;
+    }
+    for (const auto& [k, chunk] : m_chunks) {
+        const i32 x = static_cast<i32>(static_cast<u32>(k >> 32)), y = static_cast<i32>(static_cast<u32>(k & 0xffffffffu));
+        if (x >= x0 && x <= x1 && y >= y0 && y <= y1) draw(x, y, chunk);
+    }
 }
 
 bool TileLayer::bounds(i32& minX, i32& minY, i32& maxX, i32& maxY) const {
-    if (m_cells.empty()) return false;
+    if (m_size == 0) return false;
     minX = minY = std::numeric_limits<i32>::max();
     maxX = maxY = std::numeric_limits<i32>::min();
     forEach([&](i32 x, i32 y, i32) {

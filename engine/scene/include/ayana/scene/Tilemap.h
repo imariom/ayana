@@ -1,14 +1,28 @@
 #pragma once
 
 #include "ayana/core/Types.h"
+#include "ayana/math/Math.h"
 #include "ayana/reflect/Annotations.h"
 
+#include <array>
 #include <functional>
+#include <memory>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
+namespace ayana::render {
+struct CachedTexture;
+struct SpriteChunk;
+} // namespace ayana::render
+
 namespace ayana::scene {
+
+// Axis-aligned block of cells, inclusive.
+struct CellRect {
+    i32 x0, y0, x1, y1;
+};
 
 // One layer of a tilemap: a sparse grid of tile indices, so levels can grow
 // in any direction without resizing. Cell (x, y) covers world units
@@ -32,13 +46,28 @@ public:
     i32 get(i32 x, i32 y) const;
     void set(i32 x, i32 y, i32 tile); // kEmpty erases
     void erase(i32 x, i32 y) { set(x, y, kEmpty); }
-    void clear() { m_cells.clear(); }
-    usize size() const { return m_cells.size(); }
+    void clear() {
+        m_chunks.clear();
+        m_size = 0;
+    }
+    usize size() const { return m_size; }
 
     // Calls fn(x, y, tile) for every non-empty cell (unspecified order).
     void forEach(const std::function<void(i32, i32, i32)>& fn) const;
     // Settings and cells (undo compares layers with this; reflection can't see the cells).
-    bool operator==(const TileLayer&) const = default;
+    bool operator==(const TileLayer& other) const;
+
+    // The layer's cells in blocks of kChunk x kChunk, for drawing (D-217).
+    static constexpr i32 kChunk = 32;
+    struct DrawnChunk {
+        i32 x, y; // its first cell
+        const std::shared_ptr<const render::SpriteChunk>& sprites; // row by row from the bottom, in cells
+        std::span<const u16, kChunk + 1> rows;                     // where each row starts in it, and the end
+    };
+    // Calls fn for the blocks with tiles of the tileset's columns x rows cells that have a cell in x0..x1, y0..y1. A
+    // block's sprites are made the first time and again after one of its cells, or the tileset, changed.
+    void drawChunks(const render::CachedTexture& tileset, i32 columns, i32 rows, const CellRect& in,
+                    const std::function<void(const DrawnChunk&)>& fn) const;
     // Inclusive bounds of the non-empty cells; false if the layer is empty.
     bool bounds(i32& minX, i32& minY, i32& maxX, i32& maxY) const;
 
@@ -51,13 +80,22 @@ public:
 
 private:
     static u64 key(i32 x, i32 y) { return (u64{static_cast<u32>(x)} << 32) | static_cast<u32>(y); }
+    struct Drawn { // a chunk's sprites, and what they were made for
+        std::shared_ptr<const render::SpriteChunk> sprites;
+        std::array<u16, kChunk + 1> rows{};
+        i32 columns = 0, tileRows = 0;
+        math::vec4 region{};
+    };
+    struct Chunk {
+        Chunk() { cells.fill(kEmpty); }
+        std::array<i32, kChunk * kChunk> cells; // row by row from the bottom
+        i32 count = 0;                          // of them that aren't empty
+        mutable Drawn drawn;                    // no sprites: to be made
+    };
     AYANA_IGNORE()
-    std::unordered_map<u64, i32> m_cells;
-};
-
-// Axis-aligned block of cells, inclusive.
-struct CellRect {
-    i32 x0, y0, x1, y1;
+    std::unordered_map<u64, Chunk> m_chunks; // by the cell's x and y / kChunk
+    AYANA_IGNORE()
+    usize m_size = 0;
 };
 
 // Merges a layer's cells into few rectangles for physics: horizontal runs per

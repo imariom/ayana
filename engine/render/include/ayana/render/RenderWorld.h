@@ -10,6 +10,7 @@ struct GpuMesh;
 }
 
 #include <cmath>
+#include <memory>
 #include <span>
 #include <vector>
 
@@ -95,6 +96,7 @@ struct UiQuad {
 struct RenderWorld {
     std::vector<DrawItem> draws;
     std::vector<SpriteDraw> sprites; // 2D sprites (also drawn as world-space quads in 3D)
+    std::vector<std::shared_ptr<const SpriteChunk>> chunks; // what SpriteDraw::chunk points into
     DirectionalLight sun;
     // 2D lighting: every sprite's color is multiplied by ambient2D plus the lights at that pixel,
     // unless the sprite is emissive. White ambient and no lights draw exactly as without lighting.
@@ -122,6 +124,7 @@ struct RenderWorld {
     void clear() {
         draws.clear();
         sprites.clear();
+        chunks.clear();
         lights2D.clear();
         shadowMap2D.clear();
         water2D.clear();

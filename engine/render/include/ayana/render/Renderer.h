@@ -7,6 +7,9 @@
 #include "ayana/rhi/Device.h"
 
 #include <array>
+#include <memory>
+#include <optional>
+#include <span>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -16,6 +19,7 @@ namespace ayana::render {
 struct RenderStats {
     u32 drawCalls = 0;
     u32 triangles = 0;
+    u32 chunksUploaded = 0; // sprite chunks written to the GPU: new or changed ones only
 };
 
 // Simple forward renderer:
@@ -61,7 +65,8 @@ private:
     // Game UI over the finished image (D-102); leaves `target` a render target.
     void drawUi(rhi::CommandList& cmd, const RenderWorld& world, rhi::TextureHandle target, u32 width, u32 height);
     // `targetWidth` x `targetHeight`: the view's size in pixels, for the light buffer lookup (0: the main target).
-    void drawSprites(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites, const math::mat4& viewProj,
+    void drawSprites(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
+                     std::span<const std::shared_ptr<const SpriteChunk>> chunks, const math::mat4& viewProj,
                      const SpritePipelines& pipelines, rhi::DescriptorSetHandle light, u32 targetWidth = 0,
                      u32 targetHeight = 0);
     // Space in this frame's instance ring: `count` is lowered to what fits. Returns the first instance's index.
@@ -125,6 +130,25 @@ private:
     u32 m_instanceHead = 0;
     std::unordered_map<u64, rhi::DescriptorSetHandle> m_spriteSets; // (texture, filter) -> set
     std::vector<u32> m_spriteOrder;
+
+    // Sprite chunks (D-217) keep a slot in one buffer for as long as they're drawn. When it's full, slots that no frame
+    // in flight uses are taken; when there are none, it doubles and what's drawn is written again.
+    static constexpr u32 kInitialChunkSlots = 64; // 4 MB
+    static constexpr u32 kMaxChunkSlots = 4096;
+    struct ChunkSlot {
+        u32 slot = 0;
+        u64 lastFrame = 0;
+    };
+    std::unordered_map<u64, ChunkSlot> m_chunkSlots; // by SpriteChunk::id
+    std::vector<u32> m_freeChunkSlots;
+    u32 m_chunkSlotCount = 0;
+    rhi::BufferHandle m_chunkBuffer;
+    rhi::DescriptorSetHandle m_chunkSet;
+    u8* m_chunkCpu = nullptr;
+    bool m_warnedChunks = false;
+    void createChunkBuffer(u32 slots);
+    // Its first sprite's index in the buffer; nothing when there's no room left.
+    std::optional<u32> chunkOnGpu(const SpriteChunk& chunk);
 
     // 2D lighting (D-088): a half-resolution HDR buffer; sprites multiply by it. The white texture stands
     // in when a view is unlit, which leaves colors exactly as they were.

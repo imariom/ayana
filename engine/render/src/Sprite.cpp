@@ -1,9 +1,15 @@
 #include "ayana/render/Sprite.h"
 
 #include <algorithm>
+#include <atomic>
 #include <numeric>
 
 namespace ayana::render {
+
+u64 newSpriteChunkId() {
+    static std::atomic<u64> next{1};
+    return next.fetch_add(1, std::memory_order_relaxed);
+}
 
 std::vector<SpriteBatch> buildSpriteBatches(std::span<const SpriteDraw> sprites, std::vector<u32>& sorted) {
     sorted.clear();
@@ -20,11 +26,11 @@ std::vector<SpriteBatch> buildSpriteBatches(std::span<const SpriteDraw> sprites,
     std::vector<SpriteBatch> batches;
     for (u32 i = 0; i < sorted.size(); ++i) {
         const SpriteDraw& s = sprites[sorted[i]];
-        if (!batches.empty() && batches.back().texture == s.texture && batches.back().filter == s.filter &&
+        if (s.chunk < 0 && !batches.empty() && !batches.back().chunk && batches.back().texture == s.texture && batches.back().filter == s.filter &&
             batches.back().blend == s.blend) {
             ++batches.back().count;
         } else {
-            batches.push_back({s.texture, s.filter, s.blend, i, 1});
+            batches.push_back({s.texture, s.filter, s.blend, i, 1, s.chunk >= 0});
         }
     }
     return batches;
