@@ -137,4 +137,15 @@ private:
 // The frame of `clip` at `seconds` into it (loops or stays on the last), as a cell of the sheet.
 i32 clipFrameAt(const AnimationClip2D& clip, float seconds);
 
+// Editing a clip as blocks (D-224): a cell shown for one or more frames in a row. Events stay with the picture they're on.
+struct ClipBlock {
+    i32 cell = 0, start = 0, length = 1; // start and length in frames
+    bool operator==(const ClipBlock&) const = default;
+};
+std::vector<ClipBlock> clipBlocks(const AnimationClip2D& clip);
+void moveClipBlock(AnimationClip2D& clip, usize block, usize to); // `to`: how many of the others come before it
+void resizeClipBlock(AnimationClip2D& clip, usize block, i32 length);
+void removeClipBlock(AnimationClip2D& clip, usize block); // and its events; a clip keeps its last one
+void insertClipCell(AnimationClip2D& clip, i32 at, i32 cell); // one frame of it, before frame `at`
+
 } // namespace ayana::scene

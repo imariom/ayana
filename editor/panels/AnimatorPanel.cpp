@@ -99,7 +99,7 @@ bool AnimatorPanel::reload(EditorContext& ctx) {
         m_animator = scene::parseAnimator(*text, m_errors);
         if (!m_animator.state(m_selectedState)) m_selectedState = m_animator.start;
     } else {
-        m_clipPath.clear(); // the clip view reads it
+        m_clipRevision = ~0ull; // the clip view reads it
     }
     return true;
 }
@@ -318,6 +318,11 @@ void AnimatorPanel::drawClip(EditorContext& ctx, const std::string& path, const 
     const ThemeMetrics& m = metrics();
     if (path != m_clipPath || revisionOf(ctx, path) != m_clipRevision) {
         const std::optional<std::string> text = readAsset(ctx, path);
+        if (path != m_clipPath) { // another clip plays from its start
+            m_timeline.select(Timeline::Part::None, -1);
+            m_head = 0.0f;
+            m_playing = true;
+        }
         m_clipPath = path;
         m_clipRevision = revisionOf(ctx, path);
         m_clipErrors.clear();
@@ -325,18 +330,27 @@ void AnimatorPanel::drawClip(EditorContext& ctx, const std::string& path, const 
         if (!text) m_clipErrors.push_back("This clip can't be read.");
     }
     AnimationClip2D& clip = m_clip;
-    sectionHeading(std::format("Clip  {}", path).c_str());
+    if (path != m_path) sectionHeading(std::format("Clip  {}", path).c_str()); // a clip on its own is named above
     for (const std::string& e : m_clipErrors) ImGui::TextColored(c.statusError.vec4(), "%s", e.c_str());
     ImGui::PushID("clipView");
-    // The preview: the frame it shows now, looping in the panel.
+    // The preview: the frame the timeline's playhead is on.
+    const float length = static_cast<float>(clip.frames.size());
+    if (m_playing) {
+        m_head += ImGui::GetIO().DeltaTime * clip.fps;
+        if (m_head >= length) {
+            if (clip.loop && length > 0.0f) m_head = std::fmod(m_head, length);
+            else seek(length - 1.0f);
+        }
+    }
+    m_head = std::clamp(m_head, 0.0f, std::max(0.0f, length - 0.001f)); // the clip may be shorter now
     const std::string texturePath = clip.texture.empty() ? fallbackTexture : clip.texture;
     const render::CachedTexture* tex = ctx.textures && !texturePath.empty() ? ctx.textures->get(texturePath) : nullptr;
-    const float box = 96.0f;
+    const float box = Timeline::height() + m.inputHeight + ImGui::GetStyle().ItemSpacing.y;
     const ImVec2 at = ImGui::GetCursorScreenPos();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(at, {at.x + box, at.y + box}, c.bgInput.u32(), m.radiusInput);
     if (tex && clip.columns > 0 && clip.rows > 0) {
-        const i32 f = scene::clipFrameAt(clip, static_cast<float>(ImGui::GetTime()));
+        const i32 f = clip.frames.empty() ? 0 : clip.frames[static_cast<usize>(m_head)];
         const math::vec4 uv = render::frameView(*tex, clip.columns, clip.rows, f).uv;
         dl->AddImage(ui::texture(tex->preview), {at.x + 4.0f, at.y + 4.0f}, {at.x + box - 4.0f, at.y + box - 4.0f}, {uv.x, uv.y},
                      {uv.z, uv.w});
@@ -345,10 +359,13 @@ void AnimatorPanel::drawClip(EditorContext& ctx, const std::string& path, const 
     }
     ImGui::SetCursorScreenPos({at.x + box + 10.0f, at.y});
     ImGui::BeginGroup();
+    drawTimeline(ctx, tex);
+    ImGui::EndGroup();
+    ImGui::SetCursorScreenPos({at.x, at.y + box + 6.0f});
     const auto label = [&](const char* text) {
         ImGui::AlignTextToFramePadding();
         ImGui::TextColored(c.textSecondary.vec4(), "%s", text);
-        ImGui::SameLine(80.0f + box + 10.0f);
+        ImGui::SameLine(80.0f);
     };
     label("Sheet");
     if (assetCombo(ctx, "##texture", clip.texture, assets::AssetType::Texture, 200.0f)) saveClip(ctx, "Change Clip Sheet");
@@ -398,10 +415,195 @@ void AnimatorPanel::drawClip(EditorContext& ctx, const std::string& path, const 
             m_clipErrors = {"Events are a frame and a name, separated by commas: 2 step, 5 land"};
         }
     }
-    ImGui::EndGroup();
-    ImGui::SetCursorScreenPos({at.x, std::max(ImGui::GetCursorScreenPos().y, at.y + box + 6.0f)});
-    ImGui::Dummy({0.0f, 0.0f});
     ImGui::PopID();
+}
+
+void AnimatorPanel::seek(float frame) {
+    m_playing = false;
+    m_head = std::clamp(frame, 0.0f, std::max(0.0f, static_cast<float>(m_clip.frames.size()) - 0.001f));
+}
+
+bool AnimatorPanel::deleteSelected(EditorContext& ctx) {
+    if (ImGui::GetFrameCount() - m_focusedAt > 2 || m_timeline.item < 0) return false; // the keyboard is somewhere else
+    const usize i = static_cast<usize>(m_timeline.item);
+    if (m_timeline.selected == Timeline::Part::Marker && i < m_clip.events.size()) {
+        m_clip.events.erase(m_clip.events.begin() + m_timeline.item);
+        saveClip(ctx, "Delete Clip Event");
+    } else if (m_timeline.selected == Timeline::Part::Block) {
+        scene::removeClipBlock(m_clip, i);
+        saveClip(ctx, "Delete Clip Frame");
+    }
+    m_timeline.select(Timeline::Part::None, -1);
+    return true;
+}
+
+// What the mouse does on the timeline. A drag changes the clip as it goes, from what it was at the start, and is saved as
+// one undo step when it ends.
+void AnimatorPanel::timelineAction(EditorContext& ctx, const Timeline::Action& action) {
+    using Part = Timeline::Part;
+    using Action = Timeline::Action;
+    const i32 count = static_cast<i32>(m_clip.frames.size());
+    switch (action.kind) {
+    case Action::None: return;
+    case Action::Press: {
+        m_dragBase = m_clip;
+        m_dragItem = action.item;
+        m_dragAt = action.at;
+        if (action.part == Part::Playhead) seek(std::floor(action.at));
+        else if (action.part == Part::Marker) seek(static_cast<float>(m_clip.events[static_cast<usize>(action.item)].frame));
+        else if (action.part == Part::Block) seek(std::floor(action.at));
+        return;
+    }
+    case Action::AddMarker:
+        m_clip.events.push_back({std::clamp(static_cast<i32>(std::floor(action.at)), 0, count - 1), "event"});
+        saveClip(ctx, "Add Clip Event");
+        m_timeline.select(Part::Marker, static_cast<int>(m_clip.events.size()) - 1);
+        seek(static_cast<float>(m_clip.events.back().frame));
+        m_nameEvent = true;
+        return;
+    case Action::Cancel: m_clip = m_dragBase; return;
+    case Action::Drag:
+    case Action::Done: break;
+    }
+    if (action.part == Part::Playhead) return seek(std::floor(action.at));
+    AnimationClip2D clip = m_dragBase;
+    const std::vector<scene::ClipBlock> blocks = scene::clipBlocks(clip);
+    const usize item = static_cast<usize>(m_dragItem);
+    const char* what = "";
+    i32 at = 0; // the frame it's on now
+    if (action.part == Part::Marker && item < clip.events.size()) {
+        what = "Move Clip Event";
+        at = clip.events[item].frame = std::clamp(static_cast<i32>(std::floor(action.at)), 0, static_cast<i32>(clip.frames.size()) - 1);
+    } else if (action.part == Part::Edge && item < blocks.size()) {
+        what = "Change Clip Timing";
+        at = blocks[item].start;
+        scene::resizeClipBlock(clip, item, static_cast<i32>(std::lround(action.at)) - at);
+    } else if (action.part == Part::Block && item < blocks.size()) {
+        what = "Move Clip Frame";
+        // Past the others whose middle its start has passed, as they are without it.
+        const float start = static_cast<float>(blocks[item].start) + action.at - m_dragAt;
+        usize to = 0;
+        for (usize i = 0; i < blocks.size(); ++i) {
+            if (i == item) continue;
+            const i32 without = blocks[i].start - (i > item ? blocks[item].length : 0);
+            if (static_cast<float>(without) + static_cast<float>(blocks[i].length) * 0.5f >= start) break;
+            at += blocks[i].length;
+            ++to;
+        }
+        scene::moveClipBlock(clip, item, to);
+    } else {
+        return;
+    }
+    m_clip = std::move(clip);
+    if (action.part == Part::Marker) {
+        seek(static_cast<float>(at));
+    } else { // its number changes as it moves, or joins another of the same picture
+        seek(static_cast<float>(at));
+        const std::vector<scene::ClipBlock> now = scene::clipBlocks(m_clip);
+        for (usize i = 0; i < now.size(); ++i)
+            if (at >= now[i].start && at < now[i].start + now[i].length) m_timeline.select(Part::Block, static_cast<int>(i));
+    }
+    if (action.kind == Action::Done && m_clip != m_dragBase) saveClip(ctx, what);
+}
+
+void AnimatorPanel::drawTimeline(EditorContext& ctx, const render::CachedTexture* sheet) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    using Part = Timeline::Part;
+    if (ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows)) {
+        m_focusedAt = ImGui::GetFrameCount();
+        ctx.deleteInTool = [this, &ctx] { return deleteSelected(ctx); };
+    }
+    std::vector<scene::ClipBlock> blocks = scene::clipBlocks(m_clip);
+    // Undo may have taken away what was picked.
+    if (m_timeline.item >= static_cast<int>(m_timeline.selected == Part::Marker ? m_clip.events.size() : blocks.size()))
+        m_timeline.select(Part::None, -1);
+    const float h = m.inputHeight;
+    const i32 count = static_cast<i32>(m_clip.frames.size());
+    const float now = std::floor(m_head);
+    if (ui::iconButton("##back", icons::kChevronLeft, h, "Previous frame")) seek(now > 0.0f ? now - 1.0f : static_cast<float>(count - 1));
+    ImGui::SameLine(0.0f, 2.0f);
+    if (ui::iconButton("##play", m_playing ? icons::kPause : icons::kPlay, h, m_playing ? "Pause" : "Play")) {
+        m_playing = !m_playing;
+        if (m_playing && !m_clip.loop && now >= static_cast<float>(count - 1)) m_head = 0.0f;
+    }
+    ui::debugRect("timeline-play");
+    ImGui::SameLine(0.0f, 2.0f);
+    if (ui::iconButton("##next", icons::kChevronRight, h, "Next frame")) seek(now + 1.0f < static_cast<float>(count) ? now + 1.0f : 0.0f);
+    ui::debugRect("timeline-next");
+    ImGui::SameLine(0.0f, 8.0f);
+    ImGui::AlignTextToFramePadding();
+    ImGui::PushFont(fonts().mono, m.fontMono);
+    ImGui::TextColored(c.textMuted.vec4(), "%d / %d  %.2f s", static_cast<int>(now), count, m_clip.fps > 0.0f ? now / m_clip.fps : 0.0f);
+    ImGui::PopFont();
+    ImGui::SameLine(0.0f, 12.0f);
+    const i32 cells = !sheet ? 0 : render::frameCount(*sheet, m_clip.columns, m_clip.rows);
+    const bool event = m_timeline.selected == Part::Marker && m_timeline.item >= 0;
+    if (!event) { // a picked event has its name here instead
+        if (ui::secondaryButton("##addFrame", icons::kPlus, "Frame", {0.0f, h}, cells == 0)) ImGui::OpenPopup("##cells");
+        ui::debugRect("timeline-add-frame");
+        ImGui::SameLine(0.0f, 6.0f);
+    }
+    if (ui::secondaryButton("##addEvent", icons::kPlus, "Event", {0.0f, h}))
+        timelineAction(ctx, {Timeline::Action::AddMarker, Part::Marker, -1, now});
+    ui::debugRect("timeline-add-event");
+    if (event && m_timeline.item < static_cast<int>(m_clip.events.size())) {
+        ImGui::SameLine(0.0f, 6.0f);
+        std::string& name = m_clip.events[static_cast<usize>(m_timeline.item)].name;
+        ImGui::PushID(m_timeline.item);
+        if (m_nameEvent) ImGui::SetKeyboardFocusHere();
+        m_nameEvent = false;
+        if (textField("##eventName", name, std::clamp(ImGui::GetContentRegionAvail().x, 60.0f, 120.0f), "name")) {
+            if (name.empty()) name = "event";
+            saveClip(ctx, "Rename Clip Event");
+        }
+        ui::debugRect("timeline-event-name");
+        ImGui::PopID();
+    }
+    // The sheet's cells: each click adds one after the picked frame, or at the end.
+    if (ui::beginPopup("##cells")) {
+        constexpr float kCell = 36.0f;
+        const i32 perRow = sheet && sheet->frames.empty() ? std::clamp(m_clip.columns, 1, 12) : 8;
+        ImGui::BeginChild("##sheet", {static_cast<float>(perRow) * (kCell + 4.0f) + 14.0f,
+                                      std::min(6.0f, std::ceil(static_cast<float>(cells) / static_cast<float>(perRow))) * (kCell + 4.0f) + 4.0f});
+        for (i32 i = 0; sheet && i < cells; ++i) {
+            if (i % perRow) ImGui::SameLine(0.0f, 4.0f);
+            const ImVec2 p = ImGui::GetCursorScreenPos();
+            ImGui::PushID(i);
+            const bool pressed = ImGui::InvisibleButton("##cell", {kCell, kCell});
+            ImGui::PopID();
+            ui::debugRect(std::format("cell.{}", i));
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            dl->AddRectFilled(p, {p.x + kCell, p.y + kCell}, ImGui::IsItemHovered() ? c.bgHover.u32() : c.bgInput.u32(), m.radiusSmall);
+            const math::vec4 uv = render::frameView(*sheet, m_clip.columns, m_clip.rows, i).uv;
+            dl->AddImage(ui::texture(sheet->preview), {p.x + 2.0f, p.y + 2.0f}, {p.x + kCell - 2.0f, p.y + kCell - 2.0f}, {uv.x, uv.y}, {uv.z, uv.w});
+            if (!pressed) continue;
+            i32 to = count;
+            if (m_timeline.selected == Part::Block && m_timeline.item >= 0) {
+                const scene::ClipBlock& after = blocks[static_cast<usize>(m_timeline.item)];
+                to = after.start + after.length;
+            }
+            scene::insertClipCell(m_clip, to, i);
+            saveClip(ctx, "Add Clip Frame");
+            seek(static_cast<float>(to));
+            blocks = scene::clipBlocks(m_clip);
+            for (usize b = 0; b < blocks.size(); ++b)
+                if (to >= blocks[b].start && to < blocks[b].start + blocks[b].length) m_timeline.select(Part::Block, static_cast<int>(b));
+        }
+        ImGui::EndChild();
+        ui::endPopup();
+    }
+    std::vector<Timeline::Block> shown;
+    for (const scene::ClipBlock& b : blocks) shown.push_back({b.start, b.length});
+    std::vector<Timeline::Marker> markers;
+    for (const AnimationClip2D::Event& e : m_clip.events) markers.push_back({e.frame, e.name});
+    const auto picture = [&](ImDrawList* dl, usize i, ImVec2 a, ImVec2 b) {
+        if (!sheet) return ui::drawText(dl, fonts().mono, m.fontCaption, {a.x + 4.0f, a.y + 4.0f}, c.textMuted.u32(), std::to_string(blocks[i].cell));
+        const math::vec4 uv = render::frameView(*sheet, m_clip.columns, m_clip.rows, blocks[i].cell).uv;
+        const float side = std::min(b.y - a.y - 4.0f, b.x - a.x - 2.0f), y = (a.y + b.y - side) * 0.5f;
+        dl->AddImage(ui::texture(sheet->preview), {a.x + 1.0f, y}, {a.x + 1.0f + side, y + side}, {uv.x, uv.y}, {uv.z, uv.w});
+    };
+    timelineAction(ctx, m_timeline.draw("##timeline", {count, m_playing ? m_head : now, shown, markers, picture}));
 }
 
 } // namespace ayana::editor

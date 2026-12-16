@@ -132,6 +132,7 @@ struct EditorOptions {
     bool debugLongSession = false;       // --debug-long-session: 600 edits, undo / redo, play / stop; memory levels off
     bool debugConsole = false;           // --debug-console: clickable diagnostics in the Console (M3 step 1)
     bool debugPalette = false;           // --debug-palette: searches, runs a command, stays open (screenshots)
+    bool debugTimeline = false;          // --debug-timeline: a clip edited on the Animator panel's timeline (D-224)
     bool debugTerrain = false;           // --debug-terrain: setting terrains up and painting them (D-223)
     bool debugRulers = false;            // --debug-rulers: the 2D view's rulers and pixel grid (D-220)
     bool debugSorting = false;           // --debug-sorting: sorting layers: picking, Project Settings, undo (D-214)
@@ -260,6 +261,7 @@ private:
     void debugSorting(u64 frame);
     void debugRulers(u64 frame);
     void debugTerrain(u64 frame);
+    void debugTimeline(u64 frame);
     void debugSlicer(u64 frame);
     void profiledFrame(f32 dt); // frame(), recorded for the Profiler panel when it's shown
     void debugConsole(u64 frame);

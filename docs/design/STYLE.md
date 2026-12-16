@@ -299,6 +299,10 @@ frames on the image: thin `gizmoCenter` outlines, the picked one in `uiSelection
 Frames as in the Inspector; the picked one has the UI Designer's handles and a ring at its pivot. Collision shapes are
 `axisY` green, like colliders, or `statusError` when their edges cross. The wheel zooms, the middle or right button pans.
 
+**Timeline** (D-224). In the Animator panel, beside the clip's preview, with the settings below: an 18px ruler, 40px blocks
+with their picture at the left, and a 20px row of events as `statusWarning` diamonds with their names, on `bg.input`. The
+playhead is `textPrimary`; a picked block or event is `uiSelection`.
+
 **Asset tile.** 84px thumbnail (radius 6, `border.control`), name below, file type in
 small caps (`text.faint`). Selected: `bg.selected` + 2px accent outline. Scripts
 without a thumbnail show the language glyph large in its color.

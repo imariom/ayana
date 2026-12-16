@@ -354,6 +354,80 @@ i32 clipFrameAt(const AnimationClip2D& clip, float seconds) {
     return clip.frames[static_cast<usize>(k)];
 }
 
+// --- Editing a clip as blocks (D-224) ---
+
+namespace {
+// The clip with these of its blocks, in this order and as long as they say now; events follow theirs.
+void rebuild(AnimationClip2D& clip, const std::vector<ClipBlock>& was, const std::vector<std::pair<usize, i32>>& now) {
+    std::vector<i32> frames;
+    std::vector<std::optional<i32>> starts(was.size());
+    std::vector<i32> lengths(was.size());
+    for (const auto& [block, length] : now) {
+        starts[block] = static_cast<i32>(frames.size());
+        lengths[block] = length;
+        frames.insert(frames.end(), static_cast<usize>(length), was[block].cell);
+    }
+    std::erase_if(clip.events, [&](AnimationClip2D::Event& e) {
+        for (usize i = 0; i < was.size(); ++i) {
+            if (e.frame < was[i].start || e.frame >= was[i].start + was[i].length) continue;
+            if (!starts[i]) return true;
+            e.frame = *starts[i] + std::min(e.frame - was[i].start, lengths[i] - 1);
+            return false;
+        }
+        return false; // past the end: it never happened
+    });
+    clip.frames = std::move(frames);
+}
+
+std::vector<std::pair<usize, i32>> inOrder(const std::vector<ClipBlock>& blocks) {
+    std::vector<std::pair<usize, i32>> all;
+    for (usize i = 0; i < blocks.size(); ++i) all.push_back({i, blocks[i].length});
+    return all;
+}
+} // namespace
+
+std::vector<ClipBlock> clipBlocks(const AnimationClip2D& clip) {
+    std::vector<ClipBlock> blocks;
+    for (usize i = 0; i < clip.frames.size(); ++i) {
+        if (!blocks.empty() && blocks.back().cell == clip.frames[i]) ++blocks.back().length;
+        else blocks.push_back({clip.frames[i], static_cast<i32>(i), 1});
+    }
+    return blocks;
+}
+
+void moveClipBlock(AnimationClip2D& clip, usize block, usize to) {
+    const std::vector<ClipBlock> blocks = clipBlocks(clip);
+    if (block >= blocks.size()) return;
+    std::vector<std::pair<usize, i32>> order = inOrder(blocks);
+    const std::pair<usize, i32> moved = order[block];
+    order.erase(order.begin() + static_cast<std::ptrdiff_t>(block));
+    order.insert(order.begin() + static_cast<std::ptrdiff_t>(std::min(to, order.size())), moved);
+    rebuild(clip, blocks, order);
+}
+
+void resizeClipBlock(AnimationClip2D& clip, usize block, i32 length) {
+    const std::vector<ClipBlock> blocks = clipBlocks(clip);
+    if (block >= blocks.size()) return;
+    std::vector<std::pair<usize, i32>> order = inOrder(blocks);
+    order[block].second = std::clamp(length, 1, 1000);
+    rebuild(clip, blocks, order);
+}
+
+void removeClipBlock(AnimationClip2D& clip, usize block) {
+    const std::vector<ClipBlock> blocks = clipBlocks(clip);
+    if (block >= blocks.size() || blocks.size() == 1) return;
+    std::vector<std::pair<usize, i32>> order = inOrder(blocks);
+    order.erase(order.begin() + static_cast<std::ptrdiff_t>(block));
+    rebuild(clip, blocks, order);
+}
+
+void insertClipCell(AnimationClip2D& clip, i32 at, i32 cell) {
+    at = std::clamp(at, 0, static_cast<i32>(clip.frames.size()));
+    clip.frames.insert(clip.frames.begin() + at, cell);
+    for (AnimationClip2D::Event& e : clip.events)
+        if (e.frame >= at) ++e.frame;
+}
+
 // --- Running them ------------------------------------------------------------------------------------------------
 
 void AnimatorSystem2D::invalidate(std::string_view path) {

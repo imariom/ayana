@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../app/Timeline.h"
 #include "Panel.h"
 
 #include <ayana/scene/Animation2D.h>
@@ -16,6 +17,10 @@ public:
     AnimatorPanel();
     void draw(EditorContext& ctx) override;
     SizeLimits sizeLimits() const override { return {{360.0f, 160.0f}, {FLT_MAX, FLT_MAX}}; }
+    // For scripted checks.
+    const scene::AnimationClip2D& clip() const { return m_clip; }
+    i32 frame() const { return static_cast<i32>(m_head); }
+    bool playing() const { return m_playing; }
 
 private:
     std::string m_path;            // the animator or clip being edited
@@ -27,13 +32,28 @@ private:
     std::string m_selectedState;   // whose clip shows below the states
     std::string m_clipPath;        // the clip shown, and its copy
     u64 m_clipRevision = ~0ull;
-    scene::AnimationClip2D m_clip;
+    using AnimationClip2D = scene::AnimationClip2D;
+    AnimationClip2D m_clip;
     std::vector<std::string> m_clipErrors;
+
+    // Its timeline (D-224).
+    Timeline m_timeline;
+    bool m_playing = true;
+    float m_head = 0.0f; // where playback is, in frames
+    AnimationClip2D m_dragBase; // the clip as a drag began
+    int m_dragItem = -1;
+    float m_dragAt = 0.0f;
+    bool m_nameEvent = false; // the event just added: type its name
+    int m_focusedAt = -10;    // the last ImGui frame this panel had the keyboard
 
     void follow(EditorContext& ctx);
     bool reload(EditorContext& ctx);
     void drawAnimator(EditorContext& ctx);
     void drawClip(EditorContext& ctx, const std::string& path, const std::string& fallbackTexture);
+    void drawTimeline(EditorContext& ctx, const render::CachedTexture* sheet);
+    void timelineAction(EditorContext& ctx, const Timeline::Action& action);
+    void seek(float frame); // stops there
+    bool deleteSelected(EditorContext& ctx);
     void saveAnimator(EditorContext& ctx, const char* what);
     void saveClip(EditorContext& ctx, const char* what);
 };
