@@ -16,12 +16,16 @@ import plistlib
 import shutil
 import subprocess
 import sys
-import tempfile
+
+# On Windows a program that has just ended can stay locked for a moment, and a folder that can't be removed yet mustn't
+# fail a test that passed.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "gameplay"))
+from run_parity import scratch_dir  # noqa: E402
 
 
 def main(cmake: str, build: str, source: str, dotnet: bool, cpp: bool, app: bool) -> int:
     build, source = os.path.realpath(build), os.path.realpath(source)
-    with tempfile.TemporaryDirectory() as tmp:
+    with scratch_dir("ayana-installed-") as tmp:
         tmp = os.path.realpath(tmp)
         first, home = os.path.join(tmp, "first"), os.path.join(tmp, "Ayana Copy")
         subprocess.run([cmake, "--install", build, "--component", "ayana-app" if app else "ayana", "--prefix", first],
