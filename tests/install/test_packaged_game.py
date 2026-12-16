@@ -14,7 +14,11 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
+
+# On Windows a program that has just ended can stay locked for a moment, and a folder that can't be removed yet mustn't
+# fail a test that passed.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "gameplay"))
+from run_parity import scratch_dir  # noqa: E402
 
 
 def run(args: list, **kw) -> subprocess.CompletedProcess:
@@ -34,7 +38,7 @@ def main(builder: str, source: str, build: str, languages: str, window: bool) ->
         prefix = ["/usr/bin/sandbox-exec", "-p",
                   "(version 1)(allow default)" + "".join(f'(deny file-read-data (subpath "{p}"))' for p in hidden)]
     for language in languages.split(","):
-        with tempfile.TemporaryDirectory() as tmp:
+        with scratch_dir("ayana-packaged-") as tmp:
             tmp = os.path.realpath(tmp)
             project, out = os.path.join(tmp, "project"), os.path.join(tmp, "out")
             run([sys.executable, os.path.join(source, "tools", "samples", "export_sample.py"),
@@ -66,7 +70,7 @@ def main(builder: str, source: str, build: str, languages: str, window: bool) ->
                     raise SystemExit(f"FAILED: {language}: errors\n{(r.stdout + r.stderr)[-3000:]}")
             print(language, "ok")
 
-    with tempfile.TemporaryDirectory() as tmp:
+    with scratch_dir("ayana-packaged-") as tmp:
         project, out = os.path.join(tmp, "project"), os.path.join(tmp, "out")
         run([sys.executable, os.path.join(source, "tools", "samples", "export_sample.py"),
              os.path.join(source, "tests", "gameplay", "tilemaps"), "lua", project])
