@@ -12,7 +12,8 @@ namespace ayana {
 // The folder of the running executable (symbolic links resolved). The current folder when the system won't say.
 const std::filesystem::path& executableDir();
 
-// <install>/share/ayana for an executable in <install>/bin; empty in a development build.
+// <install>/share/ayana for an executable in <install>/bin, Contents/Resources/ayana for one in Ayana.app (D-234); empty
+// in a development build.
 const std::filesystem::path& installedData();
 
 // The root that samples/, docs/ and editor/assets/ are under: installedData(), else `sourceDir`.

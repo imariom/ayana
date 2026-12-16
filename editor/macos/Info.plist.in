@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Embedded into the executable's __TEXT,__info_plist section so the plain
-     binary gets an app name ("Ayana" in the menu bar) without an .app bundle. -->
+     binary gets an app name ("Ayana" in the menu bar) without an .app bundle.
+     Ayana.app has it as a file, with its program and icon added (cmake/Install.cmake). -->
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key>
@@ -15,7 +16,7 @@
     <key>CFBundleVersion</key>
     <string>@PROJECT_VERSION@</string>
     <key>CFBundlePackageType</key>
-    <string>APPL</string>
+    <string>APPL</string>@AYANA_BUNDLE_FILES@
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSSupportsAutomaticGraphicsSwitching</key>
