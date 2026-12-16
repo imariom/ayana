@@ -187,7 +187,7 @@ LONG WINAPI onException(EXCEPTION_POINTERS* info) {
 
 void onAbort(int) { writeReport("abort (a failed check or an uncaught C++ exception)", nullptr); } // abort() ends the program
 
-void installHandlers() {
+[[maybe_unused]] void installHandlers() {
     ::SetUnhandledExceptionFilter(onException);
     std::signal(SIGABRT, onAbort);
 }
@@ -236,7 +236,7 @@ void onSignal(int sig, siginfo_t* info, void*) {
     ::raise(sig);
 }
 
-void installHandlers() {
+[[maybe_unused]] void installHandlers() {
     void* warm[4]; // the first backtrace() may load a library: not something to do in the handler
     (void)::backtrace(warm, 4);
     static std::array<char, 64 * 1024> stack; // a stack overflow leaves no room on the thread's own
