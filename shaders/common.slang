@@ -25,7 +25,7 @@ public struct ObjectData {
     public float4 baseColor;      // rgb, a = opacity
     public float4 material;       // x = metallic, y = roughness, z = the normal map's strength, w = 1 for a mirrored object
     public float4 emissive;       // rgb, a = the cutoff
-    public float4 uvScale;        // xy = how often the textures repeat
+    public float4 uvScale;        // xy = how often the textures repeat, z = the occlusion map's strength
 };
 
 public static const float PI = 3.14159265359;

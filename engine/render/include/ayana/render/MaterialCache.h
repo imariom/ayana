@@ -22,7 +22,7 @@ namespace ayana::render {
 // A material as the renderer takes it: its settings, and its textures on the GPU (null: it has none there).
 struct GpuMaterial {
     MaterialAsset asset;
-    rhi::TextureHandle baseColor, metallicRoughness, normal, emissive;
+    rhi::TextureHandle baseColor, metallicRoughness, normal, emissive, occlusion;
 };
 
 // The project's material assets (D-238), loaded on first use and again when a file changes. Their textures are its own, not
@@ -55,7 +55,7 @@ private:
     using Key = std::pair<std::string, bool>; // a texture's path, and whether it's a color (sRGB) or data
     using Imports = BackgroundImports<Pixels>;
     static std::string taskName(const Key& key) { return key.first + (key.second ? "|color" : "|data"); }
-    static std::array<Key, 4> texturesOf(const MaterialAsset& m);
+    static std::array<Key, 5> texturesOf(const MaterialAsset& m);
     static MaterialAsset settingsOf(const std::string& model, const assets::ModelMaterial& material);
     // Reads a texture: an image file, or one inside a model ("Models/robot.glb#2"). Null if there's neither.
     using Reader = std::function<std::optional<Pixels>(std::string& error)>;

@@ -33,12 +33,13 @@ struct ModelMaterial {
     float roughness = 0.5f;
     math::vec3 emissive{};            // linear; above 1 with KHR_materials_emissive_strength
     float normalStrength = 1.0f;
+    float occlusionStrength = 1.0f;
     math::vec2 tiling{1, 1};          // the color texture's KHR_texture_transform scale
     enum class Alpha : u8 { Opaque, Mask, Blend } alpha = Alpha::Opaque;
     float cutoff = 0.5f;
     bool doubleSided = false;
     // Images: a file relative to the model ("textures/bark.png"), or "#2" for the third image inside it. Empty: none.
-    std::string baseColorTexture, metallicRoughnessTexture, normalTexture, emissiveTexture;
+    std::string baseColorTexture, metallicRoughnessTexture, normalTexture, emissiveTexture, occlusionTexture;
 };
 
 // All triangles that share a material and a skin: of the whole model, with the nodes' transforms baked in, or of one node.

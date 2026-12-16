@@ -36,7 +36,7 @@ private:
         PipelineKey key;
         float distance = 0.0f; // from the camera, for blended ones
     };
-    using TextureSetKey = std::array<rhi::TextureHandle, 4>;
+    using TextureSetKey = std::array<rhi::TextureHandle, 5>;
 
     const GpuMesh* mesh(MeshId id) const;
     static PipelineKey keyOf(const DrawItem& item, const GpuMesh& mesh);

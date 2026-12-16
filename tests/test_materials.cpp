@@ -24,6 +24,8 @@ TEST_CASE("materials: a file reads back as it was written") {
     m.metallicRoughnessTexture = "Textures/mr.png";
     m.normalTexture = "Textures/n.png";
     m.normalStrength = 1.5f;
+    m.occlusionTexture = "Textures/ao.png";
+    m.occlusionStrength = 0.5f;
     m.emissive = {1, 0.5f, 0};
     m.emissiveStrength = 8.0f;
     m.emissiveTexture = "Textures/glow.png";

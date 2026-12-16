@@ -34,7 +34,7 @@ ObjectInstance objectOf(const DrawItem& item) {
     o.baseColor = vec4(m.baseColor * item.tint, m.blend == MaterialBlend::Opaque ? 1.0f : m.opacity);
     o.material = vec4(m.metallic, m.roughness, m.normalStrength, side);
     o.emissive = vec4(m.emissive * m.emissiveStrength, m.cutoff);
-    o.uvScale = vec4(m.tiling.x, m.tiling.y, 0, 0);
+    o.uvScale = vec4(m.tiling.x, m.tiling.y, m.occlusionStrength, 0);
     return o;
 }
 } // namespace
@@ -61,7 +61,8 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
                                            {1, DescriptorType::SampledTexture, ShaderStage::Fragment},
                                            {2, DescriptorType::SampledTexture, ShaderStage::Fragment},
                                            {3, DescriptorType::SampledTexture, ShaderStage::Fragment},
-                                           {4, DescriptorType::Sampler, ShaderStage::Fragment}};
+                                           {4, DescriptorType::SampledTexture, ShaderStage::Fragment},
+                                           {5, DescriptorType::Sampler, ShaderStage::Fragment}};
     m_mapsLayout = ctx.device.createDescriptorSetLayout({maps});
     m_mapSampler = ctx.device.createSampler({.maxAnisotropy = 8}); // repeats, between mip levels too
     const std::array<u8, 4> flat = {128, 128, 255, 255};
@@ -182,7 +183,7 @@ Scene3D::PipelineKey Scene3D::keyOf(const DrawItem& item, const GpuMesh& mesh) {
     key.blend = m.asset.blend;
     key.doubleSided = m.asset.doubleSided;
     key.normalMapped = m.normal && has(mesh.streams(), VertexStreams::Tangents); // without tangents it can't be read
-    key.textured = key.normalMapped || m.baseColor || m.metallicRoughness || m.emissive || key.blend == MaterialBlend::Cutout;
+    key.textured = key.normalMapped || m.baseColor || m.metallicRoughness || m.emissive || m.occlusion || key.blend == MaterialBlend::Cutout;
     return key;
 }
 
@@ -223,7 +224,7 @@ rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key) {
 rhi::DescriptorSetHandle Scene3D::texturesOf(const GpuMaterial& m) {
     const auto or_ = [](rhi::TextureHandle t, rhi::TextureHandle other) { return t ? t : other; };
     const TextureSetKey key{or_(m.baseColor, m_ctx.white), or_(m.metallicRoughness, m_ctx.white), or_(m.normal, m_flat),
-                            or_(m.emissive, m_ctx.white)};
+                            or_(m.emissive, m_ctx.white), or_(m.occlusion, m_ctx.white)};
     for (const auto& [k, set] : m_textureSets)
         if (k == key) return set;
     const rhi::DescriptorSetHandle set = m_ctx.device.createDescriptorSet(m_mapsLayout);
@@ -231,7 +232,8 @@ rhi::DescriptorSetHandle Scene3D::texturesOf(const GpuMaterial& m) {
                                            {.binding = 1, .texture = key[1]},
                                            {.binding = 2, .texture = key[2]},
                                            {.binding = 3, .texture = key[3]},
-                                           {.binding = 4, .sampler = m_mapSampler}};
+                                           {.binding = 4, .texture = key[4]},
+                                           {.binding = 5, .sampler = m_mapSampler}};
     m_ctx.device.updateDescriptorSet(set, writes);
     m_textureSets.emplace_back(key, set);
     return set;

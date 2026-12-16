@@ -241,7 +241,7 @@ Goal: a small 3D scene you can play, with textured models, shadows, physics and 
   - Depends on: 0.9
   - Approach: create material assets and a prefab on import; keep the node tree in `assets::Model`
 
-- [ ] **2.2 Render textured PBR materials** `[MUST]` `[M]`
+- [x] **2.2 Render textured PBR materials** `[MUST]` `[M]`
   - Why: this is the basic look of any 3D game
   - Current state: `shaders/mesh_pbr.slang` uses factors only
   - Done when: base color, normal, metallic-roughness, occlusion and emissive maps and alpha cutout match a reference image on both backends, with mipmaps
