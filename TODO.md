@@ -269,7 +269,7 @@ Goal: a small 3D scene you can play, with textured models, shadows, physics and 
   - Depends on: 0.3, 0.9
   - Approach: world-space bounds per object; group by mesh and material
 
-- [ ] **2.6 Add multisample anti-aliasing** `[MUST]` `[S]`
+- [x] **2.6 Add multisample anti-aliasing** `[MUST]` `[S]`
   - Why: jagged edges are very visible in 3D
   - Current state: Vulkan ignores the sample count (`engine/rhi/vulkan/VulkanDevice.cpp:958`)
   - Done when: 4x anti-aliasing works on both backends and can be switched off

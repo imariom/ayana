@@ -36,7 +36,7 @@ public:
     explicit Sprites(Context& ctx);
     ~Sprites();
 
-    SpritePipelines in3D, in2D;
+    SpritePipelines in3D, in3DSamples, in2D; // Samples: into textures with 4 samples
 
     // What a view draws sprites with. `light`: the light buffer's set, or Context::whiteSet.
     struct View {

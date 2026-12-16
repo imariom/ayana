@@ -124,6 +124,17 @@ void EditorApp::drawProjectSettings() {
     changed |= drawSortingLayers();
 
     ImGui::Dummy({0.0f, 6.0f});
+    heading("Graphics");
+    {
+        label("Anti-aliasing");
+        changed |= ui::checkbox("##antiAlias", p.antiAlias);
+        ImGui::SameLine(0.0f, 8.0f);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(c.textPrimary.vec4(), "Smooth edges in 3D scenes");
+        ImGui::TextColored(c.textMuted.vec4(), "Takes 4 samples for each pixel. It needs more graphics memory, and more time on slower computers.");
+    }
+
+    ImGui::Dummy({0.0f, 6.0f});
     heading("Input");
     changed |= drawInputSettings();
 

@@ -209,7 +209,9 @@ TEST_CASE("textures: sizes, and descriptions no backend can make") {
                                    TextureDesc{.type = TextureType::Array2D, .layers = 0},
                                    TextureDesc{.type = TextureType::Array2D, .layers = 257},
                                    TextureDesc{.type = TextureType::Cube, .width = 4, .height = 4, .layers = 5},
-                                   TextureDesc{.type = TextureType::Cube, .width = 4, .height = 2, .layers = 6}}) {
+                                   TextureDesc{.type = TextureType::Cube, .width = 4, .height = 2, .layers = 6},
+                                   TextureDesc{.sampleCount = 3, .usage = TextureUsage::RenderTarget},
+                                   TextureDesc{.sampleCount = 4}}) { // sampled, which 4 samples can't be
         CHECK(rhi::textureError(bad) != nullptr);
         if (gpu.device) CHECK_FALSE(gpu.device->createTexture(bad).valid());
     }

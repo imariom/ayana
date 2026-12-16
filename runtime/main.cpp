@@ -414,6 +414,7 @@ int main(int argc, char** argv) {
         scene::ParallaxView parallax;
         if (haveGameCam) parallax = scene::ParallaxView::of(gameCam, density);
         if (gameProject) world.sortingLayers = gameProject->sortingLayers;
+        world.antiAlias = !gameProject || gameProject->antiAlias;
         scene.buildRenderWorld(world, assetDb.isOpen() ? &textures : nullptr, assetDb.isOpen() ? &models : nullptr,
                                tileView, haveGameCam ? &parallax : nullptr, assetDb.isOpen() ? &materials : nullptr);
         world.time = static_cast<f32>(timer.totalSeconds());

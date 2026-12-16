@@ -52,6 +52,7 @@ std::optional<Project> openProject(const std::filesystem::path& dir) {
         else if (key == "start_scene") project.startScene = value;
         else if (key == "engine_version") project.engineVersion = value;
         else if (key == "language") project.language = value;
+        else if (key == "anti_aliasing") project.antiAlias = value != "off";
         else if (key == "gravity") {
             float x = 0.0f, y = 0.0f;
             std::istringstream in(value);
@@ -146,6 +147,7 @@ bool saveProject(const Project& project) {
         for (usize i = 0; i < project.targets.size(); ++i) f << (i ? ", " : "") << project.targets[i];
         f << '\n';
     }
+    if (!project.antiAlias) f << "anti_aliasing = off\n";
     if (project.gravity.x != 0.0f || project.gravity.y != -20.0f)
         f << "gravity = " << project.gravity.x << ' ' << project.gravity.y << '\n';
     for (usize i = 0; i < 16; ++i)
