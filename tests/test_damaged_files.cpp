@@ -166,6 +166,8 @@ TEST_CASE("damaged models load or are refused") {
             std::string error;
             if (assets::loadModel(file, &error)) ++loaded;
             else CHECK_MESSAGE(!error.empty(), rel, " round ", round, ": refused without saying why");
+            error.clear();
+            if (!assets::loadModelImage(file, 0, &error)) CHECK(!error.empty()); // rock.glb has none
         }
     }
     MESSAGE("loaded ", loaded);

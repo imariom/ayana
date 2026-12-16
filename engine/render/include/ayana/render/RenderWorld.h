@@ -36,6 +36,7 @@ struct DrawItem {
     math::mat4 model;
     Material material;
     const GpuMaterial* gpuMaterial = nullptr; // a material asset (from MaterialCache); overrides `material`
+    math::vec3 tint{1, 1, 1};                 // multiplies a gpuMaterial's color
 };
 
 struct DirectionalLight {

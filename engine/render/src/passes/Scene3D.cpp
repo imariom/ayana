@@ -31,7 +31,7 @@ ObjectInstance objectOf(const DrawItem& item) {
                      vec4(item.material.metallic, item.material.roughness, 0, side), {}, vec4(1, 1, 0, 0)};
     if (!item.gpuMaterial) return o;
     const MaterialAsset& m = item.gpuMaterial->asset;
-    o.baseColor = vec4(m.baseColor, m.blend == MaterialBlend::Opaque ? 1.0f : m.opacity);
+    o.baseColor = vec4(m.baseColor * item.tint, m.blend == MaterialBlend::Opaque ? 1.0f : m.opacity);
     o.material = vec4(m.metallic, m.roughness, m.normalStrength, side);
     o.emissive = vec4(m.emissive * m.emissiveStrength, m.cutoff);
     o.uvScale = vec4(m.tiling.x, m.tiling.y, 0, 0);

@@ -6,6 +6,7 @@
 #include "ayana/render/ModelCache.h"
 #include "ayana/render/TextureCache.h"
 
+#include <set>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -42,6 +43,7 @@ private:
     render::ModelCache* m_models = nullptr;
     render::MaterialCache* m_materials = nullptr;
     std::unordered_map<std::string, std::vector<std::string>> m_started; // path -> the textures, models and materials it needs
+    std::set<std::string> m_modelTextures; // models whose own textures start once the model itself is loaded
 };
 
 } // namespace ayana::scene

@@ -610,7 +610,9 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     for (const render::CachedModel::Part& part : model->parts) {
                         render::Material m = part.material;
                         m.baseColor = m.baseColor * tint;
-                        out.draws.push_back({render::MeshId::None, &part.mesh, w, m, shared});
+                        const render::GpuMaterial* look =
+                            shared ? shared : materials ? materials->ofModel(mr->model, part.index, model->materials[part.index]) : nullptr;
+                        out.draws.push_back({render::MeshId::None, &part.mesh, w, m, look, shared ? vec3{1, 1, 1} : tint});
                     }
                 }
             }

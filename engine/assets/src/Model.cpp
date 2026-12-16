@@ -109,7 +109,18 @@ public:
     }
 
 private:
-    static ModelMaterial convert(const cgltf_material& m) {
+    std::string imageOf(const cgltf_texture_view& view) const {
+        const cgltf_texture* t = view.texture;
+        // Formats we can't decode are named too, so that loading the image says what's wrong.
+        const cgltf_image* image = !t ? nullptr : t->image ? t->image : t->webp_image ? t->webp_image : t->basisu_image;
+        if (!image) return {};
+        if (!image->uri || std::strncmp(image->uri, "data:", 5) == 0) return "#" + std::to_string(image - m_data.images);
+        std::string name = image->uri; // "my%20bark.png"
+        name.resize(cgltf_decode_uri(name.data()));
+        return name;
+    }
+
+    ModelMaterial convert(const cgltf_material& m) const {
         ModelMaterial out;
         if (m.name) out.name = m.name;
         if (m.has_pbr_metallic_roughness) {
@@ -118,9 +129,21 @@ private:
                              pbr.base_color_factor[3]};
             out.metallic = pbr.metallic_factor;
             out.roughness = pbr.roughness_factor;
-            const cgltf_texture* tex = pbr.base_color_texture.texture;
-            if (tex && tex->image && tex->image->uri) out.baseColorTexture = tex->image->uri;
+            out.baseColorTexture = imageOf(pbr.base_color_texture);
+            out.metallicRoughnessTexture = imageOf(pbr.metallic_roughness_texture);
+            if (pbr.base_color_texture.has_transform)
+                out.tiling = {pbr.base_color_texture.transform.scale[0], pbr.base_color_texture.transform.scale[1]};
         }
+        out.normalTexture = imageOf(m.normal_texture);
+        if (m.normal_texture.texture) out.normalStrength = m.normal_texture.scale;
+        out.emissiveTexture = imageOf(m.emissive_texture);
+        const float strength = m.has_emissive_strength ? m.emissive_strength.emissive_strength : 1.0f;
+        out.emissive = vec3{m.emissive_factor[0], m.emissive_factor[1], m.emissive_factor[2]} * strength;
+        out.alpha = m.alpha_mode == cgltf_alpha_mode_mask    ? ModelMaterial::Alpha::Mask
+                    : m.alpha_mode == cgltf_alpha_mode_blend ? ModelMaterial::Alpha::Blend
+                                                             : ModelMaterial::Alpha::Opaque;
+        if (out.alpha == ModelMaterial::Alpha::Mask) out.cutoff = m.alpha_cutoff;
+        out.doubleSided = m.double_sided;
         return out;
     }
 
@@ -257,23 +280,74 @@ void releaseForCgltf(const cgltf_memory_options*, const cgltf_file_options*, voi
 
 } // namespace
 
+namespace {
+
+cgltf_options fileOptions() {
+    cgltf_options options{};
+    options.file.read = readForCgltf;
+    options.file.release = releaseForCgltf;
+    return options;
+}
+
+// The file with its buffers, checked; null, and what's wrong in `why`.
+std::unique_ptr<cgltf_data, DataDeleter> open(const std::filesystem::path& path, std::string& why) {
+    const cgltf_options options = fileOptions();
+    cgltf_data* raw = nullptr;
+    const std::string file = path.string();
+    cgltf_result r = cgltf_parse_file(&options, file.c_str(), &raw);
+    std::unique_ptr<cgltf_data, DataDeleter> data(raw);
+    if (r != cgltf_result_success) {
+        why = resultText(r);
+        return nullptr;
+    }
+    r = cgltf_load_buffers(&options, data.get(), file.c_str());
+    if (r != cgltf_result_success) {
+        why = std::string("can't load buffers (") + resultText(r) + ")";
+        return nullptr;
+    }
+    r = cgltf_validate(data.get());
+    if (r == cgltf_result_success) return data;
+    why = resultText(r);
+    return nullptr;
+}
+
+} // namespace
+
+std::optional<std::vector<u8>> loadModelImage(const std::filesystem::path& path, usize index, std::string* error) {
+    std::string why;
+    const auto data = open(path, why);
+    std::optional<std::vector<u8>> out;
+    if (data && index >= data->images_count) {
+        why = "it has no image " + std::to_string(index);
+    } else if (data) {
+        const cgltf_image& image = data->images[index];
+        if (const u8* bytes = image.buffer_view ? cgltf_buffer_view_data(image.buffer_view) : nullptr) {
+            out.emplace(bytes, bytes + image.buffer_view->size);
+        } else if (const char* comma = image.uri ? std::strstr(image.uri, ";base64,") : nullptr) {
+            const std::string_view text = comma + 8;
+            const usize padding = text.ends_with("==") ? 2 : text.ends_with('=') ? 1 : 0;
+            const usize size = text.size() / 4 * 3 - std::min(padding, text.size() / 4 * 3);
+            const cgltf_options options = fileOptions();
+            void* decoded = nullptr;
+            if (text.size() % 4 == 0 && size > 0 && cgltf_load_buffer_base64(&options, size, text.data(), &decoded) == cgltf_result_success) {
+                out.emplace(static_cast<const u8*>(decoded), static_cast<const u8*>(decoded) + size);
+                std::free(decoded);
+            }
+        }
+        if (!out) why = "image " + std::to_string(index) + " can't be read";
+    }
+    if (!out && error) *error = path.filename().string() + ": " + why;
+    return out;
+}
+
 std::optional<ModelData> loadModel(const std::filesystem::path& path, std::string* error) {
     auto fail = [&](std::string msg) -> std::optional<ModelData> {
         if (error) *error = path.filename().string() + ": " + msg;
         return std::nullopt;
     };
-    cgltf_options options{};
-    options.file.read = readForCgltf;
-    options.file.release = releaseForCgltf;
-    cgltf_data* raw = nullptr;
-    const std::string file = path.string();
-    cgltf_result r = cgltf_parse_file(&options, file.c_str(), &raw);
-    if (r != cgltf_result_success) return fail(resultText(r));
-    const std::unique_ptr<cgltf_data, DataDeleter> data(raw);
-    r = cgltf_load_buffers(&options, data.get(), file.c_str());
-    if (r != cgltf_result_success) return fail(std::string("can't load buffers (") + resultText(r) + ")");
-    r = cgltf_validate(data.get());
-    if (r != cgltf_result_success) return fail(resultText(r));
+    std::string why;
+    const auto data = open(path, why);
+    if (!data) return fail(why);
     ModelData model = Importer(*data).run();
     if (model.meshes.empty()) return fail("no triangle meshes");
     for (cgltf_size i = 0; i < data->buffers_count; ++i) {

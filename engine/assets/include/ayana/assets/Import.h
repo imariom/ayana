@@ -88,6 +88,10 @@ std::optional<ImportedTexture> importTexture(const std::filesystem::path& source
 std::optional<ModelData> importModel(const std::filesystem::path& source, const ModelImport& settings,
                                      const std::filesystem::path& cache, std::string* error = nullptr);
 
+// An image inside a model file (ModelMaterial's "#2"), as importTexture would give it.
+std::optional<ImportedTexture> importModelImage(const std::filesystem::path& source, usize index, const std::filesystem::path& cache,
+                                                std::string* error = nullptr);
+
 // Deletes the results used longest ago until the folder holds at most `maxBytes`. Returns how many it deleted.
 usize pruneImportCache(const std::filesystem::path& cache, u64 maxBytes);
 

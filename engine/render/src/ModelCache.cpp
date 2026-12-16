@@ -59,21 +59,20 @@ void ModelCache::finish(const std::string& path, CachedModel& out, Imports::Resu
         log::error("Model {}: {}", path, result.error);
         return;
     }
-    bool textured = false;
     for (const assets::ModelMesh& mesh : model->meshes) {
         const assets::ModelMaterial& src = model->materials[mesh.material];
-        textured |= !src.baseColorTexture.empty();
         CachedModel::Part part;
         // ModelVertex and Vertex share their layout (position, normal, uv).
         std::vector<Vertex> vertices(mesh.vertices.size());
         std::memcpy(vertices.data(), mesh.vertices.data(), vertices.size() * sizeof(Vertex));
         part.mesh = uploadMesh(*m_device, vertices, mesh.indices, path, mesh.tangents, mesh.skin);
+        part.index = mesh.material;
         part.material.baseColor = src.baseColor.xyz();
         part.material.metallic = src.metallic;
         part.material.roughness = src.roughness;
         out.parts.push_back(part);
     }
-    if (textured) log::warn("Model {}: base color textures are not rendered yet (M4); using the color factors", path);
+    out.materials = model->materials;
     out.boundsMin = model->boundsMin;
     out.boundsMax = model->boundsMax;
     out.triangles = model->triangleCount();

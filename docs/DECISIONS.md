@@ -4103,6 +4103,18 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-242 A model keeps the look its file gives it (2026-12-16, TODO 2.1)
+
+* **An imported model shows its own materials at once**: color, metal/rough, normal and emissive textures, cutout, transparency and
+  double-sided faces. Nothing is written into the project for it. Files that the user didn't ask for would have to be kept in
+  step with the model each time it's exported again.
+* **Images beside the model** are the project's textures, with their own import settings. **Images inside it** (`.glb`, data URIs)
+  are read from it and named `Models/robot.glb#2`, the third image; results are kept in the import cache like any other.
+* **A model's materials go through the material cache** as if they were `.material` files, so there's one way to draw a textured
+  surface. The object's color tints them, and a material file on the object replaces them.
+* **Not supported:** a second set of UVs, texture offset and rotation, clamped textures (they repeat), and WebP and KTX2 images,
+  which the Console reports.
+
 ## D-241 An undocked panel is a window of its own (2026-12-16)
 
 * **A panel that isn't docked has a window of the system's**, as in Unity: it can leave the editor's window and go to another

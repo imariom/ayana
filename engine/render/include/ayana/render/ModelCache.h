@@ -17,9 +17,11 @@ namespace ayana::render {
 struct CachedModel {
     struct Part {
         GpuMesh mesh;
-        Material material;
+        Material material;      // the factors alone
+        u32 index = 0;          // into `materials`
     };
     std::vector<Part> parts;    // one per material
+    std::vector<assets::ModelMaterial> materials; // the file's: MaterialCache::ofModel() makes them
     math::vec3 boundsMin{}, boundsMax{};
     usize triangles = 0;
     u64 revision = 0;           // bumps when the file is reloaded
@@ -37,6 +39,11 @@ public:
     const CachedModel* get(std::string_view path);
     // As TextureCache's (D-206); update() uploads one model a frame.
     void preload(const std::string& path, JobSystem& jobs);
+    // Only if it's there already: never loads.
+    const CachedModel* loaded(const std::string& path) const {
+        const auto it = m_models.find(path);
+        return it == m_models.end() ? nullptr : &it->second;
+    }
     bool loading(const std::string& path) const { return m_imports.pending(path); }
     void update();
     void onAssetsChanged(std::span<const assets::AssetChange> changes);
