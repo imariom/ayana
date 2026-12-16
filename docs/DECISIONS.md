@@ -4136,6 +4136,15 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
   all on one spot. The same goes for scale, rotation and every other vector in the Inspector. Colors still go as a whole.
 * **The Animator's timeline follows the playhead** in a clip longer than the panel, when it moves to another frame.
 
+## D-227 Meshes read their data from a buffer that grows (2026-12-16, TODO 0.3)
+
+* **Each mesh in view is an entry in a storage buffer,** which its draw finds by its instance number. Before, each had a piece
+  of the 256 KB uniform buffer, and about 1,000 meshes ended the program.
+* **It's the sprites' buffer code** (D-140), now shared: it doubles when a frame needs more. It starts at 1,024 meshes a frame
+  (480 KB) and stops at 262,144, where the rest aren't drawn and the log says so. Vulkan promises only 128 MB for one buffer,
+  and that's about where this ends.
+* **Still one draw for each mesh.** Drawing equal ones together is TODO 2.5; their data is already laid out for it.
+
 ## D-226 One Transform for 2D and 3D, with a 2D layout in the Inspector (2026-12-16, TODO 1.12)
 
 * **There's no separate 2D transform.** A second type would need its own hierarchy math, physics, prefabs, animation and

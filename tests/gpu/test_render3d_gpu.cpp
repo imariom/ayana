@@ -46,28 +46,41 @@ struct Gpu {
     Gpu& operator=(const Gpu&) = delete;
 };
 
-std::vector<RGB> draw(Gpu& gpu, const render::RenderWorld& world, const render::Camera& camera) {
+using Pixels = std::vector<RGB>;
+
+// The worlds, each drawn into a picture of its own, all in one frame.
+std::vector<Pixels> drawAll(Gpu& gpu, const std::vector<const render::RenderWorld*>& worlds, const render::Camera& camera) {
     rhi::Device& d = *gpu.device;
-    const rhi::TextureHandle target = d.createTexture({.width = kW,
-                                                       .height = kH,
-                                                       .format = rhi::Format::BGRA8Unorm,
-                                                       .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::CopySrc});
-    const rhi::BufferHandle readback =
-        d.createBuffer({.size = u64{kW} * kH * 4, .usage = rhi::BufferUsage::CopyDst, .memory = rhi::MemoryType::Readback});
+    std::vector<rhi::TextureHandle> targets;
+    std::vector<rhi::BufferHandle> readbacks;
     d.beginFrame();
     rhi::CommandList* cmd = d.beginCommandList();
-    gpu.renderer.render(*cmd, world, camera, target, kW, kH);
-    cmd->copyTextureToBuffer(target, readback, 0);
+    for (const render::RenderWorld* world : worlds) {
+        targets.push_back(d.createTexture({.width = kW,
+                                           .height = kH,
+                                           .format = rhi::Format::BGRA8Unorm,
+                                           .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::CopySrc}));
+        readbacks.push_back(d.createBuffer(
+            {.size = u64{kW} * kH * 4, .usage = rhi::BufferUsage::CopyDst, .memory = rhi::MemoryType::Readback}));
+        gpu.renderer.render(*cmd, *world, camera, targets.back(), kW, kH);
+        cmd->copyTextureToBuffer(targets.back(), readbacks.back(), 0);
+    }
     d.submit(cmd);
     d.endFrame();
     d.waitIdle();
-    const auto* src = static_cast<const u8*>(d.mappedPointer(readback));
-    std::vector<RGB> pixels;
-    for (usize i = 0; i < usize{kW} * kH; ++i) pixels.push_back({src[i * 4 + 2], src[i * 4 + 1], src[i * 4]});
-    d.destroy(readback);
-    d.destroy(target);
-    return pixels;
+    std::vector<Pixels> all;
+    for (usize k = 0; k < worlds.size(); ++k) {
+        const auto* src = static_cast<const u8*>(d.mappedPointer(readbacks[k]));
+        Pixels pixels;
+        for (usize i = 0; i < usize{kW} * kH; ++i) pixels.push_back({src[i * 4 + 2], src[i * 4 + 1], src[i * 4]});
+        all.push_back(std::move(pixels));
+        d.destroy(readbacks[k]);
+        d.destroy(targets[k]);
+    }
+    return all;
 }
+
+Pixels draw(Gpu& gpu, const render::RenderWorld& world, const render::Camera& camera) { return drawAll(gpu, {&world}, camera).front(); }
 
 // --- The same, worked out ---
 
@@ -161,7 +174,7 @@ struct Compared {
 };
 
 // Every pixel that isn't at an edge, where the two may round differently.
-Compared compare(const std::vector<RGB>& pixels, const render::RenderWorld& world, const render::Camera& camera) {
+Compared compare(const Pixels& pixels, const render::RenderWorld& world, const render::Camera& camera) {
     const math::mat4 unproject = math::inverse(camera.projection(static_cast<float>(kW) / static_cast<float>(kH)) * camera.view());
     std::vector<std::optional<Hit>> hits;
     for (u32 y = 0; y < kH; ++y)
@@ -249,7 +262,7 @@ TEST_CASE("render 3D: what's nearer covers what's behind, whatever the order") {
     world.draws.push_back(item(MeshId::Cube, {0.4f, 0.2f, 0.3f}, {0, 0.7f, 0}, {1, 1, 1.4f}, {{0.1f, 0.8f, 0.1f}, 0.0f, 0.8f})); // through it
     world.draws.push_back(item(MeshId::Cube, {-1.5f, -0.5f, -3}, {}, {6, 3, 1}, {{0.1f, 0.1f, 0.8f}, 0.0f, 0.8f}));
     const render::Camera camera = cameraAt({0.8f, 0.9f, 4}, {0, 0, 0});
-    const std::vector<RGB> forward = draw(gpu, world, camera);
+    const Pixels forward = draw(gpu, world, camera);
     const Compared c = compare(forward, world, camera);
     INFO("off by ", c.worstCube);
     for (const usize pixels : c.perItem) CHECK(pixels > 200);
@@ -264,10 +277,10 @@ TEST_CASE("render 3D: the sky fills what meshes leave, and sprites go in front a
     render::RenderWorld world = emptyWorld();
     world.draws.push_back(item(render::MeshId::Cube, {0, 0, 0}, {}, {1, 1, 1}, {{0.8f, 0.1f, 0.1f}, 0.0f, 0.8f}));
     const render::Camera camera = cameraAt({0, 0, 3}, {0, 0, 0});
-    const std::vector<RGB> bare = draw(gpu, world, camera);
+    const Pixels bare = draw(gpu, world, camera);
     world.drawSky = true;
-    const std::vector<RGB> sky = draw(gpu, world, camera);
-    const auto at = [](const std::vector<RGB>& p, u32 x, u32 y) { return p[usize{y} * kW + x]; };
+    const Pixels sky = draw(gpu, world, camera);
+    const auto at = [](const Pixels& p, u32 x, u32 y) { return p[usize{y} * kW + x]; };
     CHECK(at(sky, kW / 2, kH / 2) == at(bare, kW / 2, kH / 2)); // the cube
     CHECK(apart(at(sky, 5, 5), at(bare, 5, 5)) > 20);
     CHECK(at(sky, 5, 5)[2] > at(sky, 5, kH - 5)[2]); // bluer above than below
@@ -276,10 +289,40 @@ TEST_CASE("render 3D: the sky fills what meshes leave, and sprites go in front a
     const rhi::TextureHandle texture = gpu.device->createTexture(
         {.width = 1, .height = 1, .format = rhi::Format::RGBA8UnormSrgb, .usage = rhi::TextureUsage::Sampled, .initialData = white.data()});
     world.sprites.push_back({.texture = texture, .center = {0, 0}, .size = {3, 0.3f}, .depth = -1.0f});
-    const std::vector<RGB> behind = draw(gpu, world, camera);
+    const Pixels behind = draw(gpu, world, camera);
     CHECK(at(behind, kW / 2, kH / 2) == at(bare, kW / 2, kH / 2));
     CHECK(at(behind, kW / 2 + 32, kH / 2) != at(bare, kW / 2 + 32, kH / 2)); // it sticks out beside the cube
     world.sprites[0].depth = 1.0f;
     CHECK(at(draw(gpu, world, camera), kW / 2, kH / 2) != at(bare, kW / 2, kH / 2));
     gpu.device->destroy(texture);
+}
+
+TEST_CASE("render 3D: ten thousand meshes, each with its own place and material") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    const render::Camera camera = cameraAt({0, 0, 9}, {0, 0, 0});
+    const auto box = [](i32 n, float z) { // 100 side by side, each in a color of its own
+        const auto x = static_cast<float>(n % 10), y = static_cast<float>(n / 10);
+        return item(render::MeshId::Cube, {x - 4.5f, y - 4.5f, z}, {}, {0.95f, 0.95f, 0.5f}, {{0.1f + x * 0.09f, 0.1f + y * 0.09f, 0.5f}, 0.0f, 0.7f});
+    };
+    render::RenderWorld front = emptyWorld(), many = emptyWorld();
+    for (i32 n = 0; n < 100; ++n) front.draws.push_back(box(n, 0.0f));
+    // The rest are behind those, in other colors, so a mix-up shows. The ones in front are spread over the whole list.
+    for (i32 n = 0; n < 10000; ++n) many.draws.push_back(n % 100 == 0 ? front.draws[static_cast<usize>(n / 100)] : box((n * 37) % 100, -1.0f - static_cast<float>(n % 90)));
+    // Two views in a frame, as in the editor: the buffer grows for the second, and the first still draws from the old one.
+    const std::vector<Pixels> views = drawAll(gpu, {&front, &many}, camera);
+    CHECK(gpu.renderer.stats().drawCalls >= 10000);
+    const Compared small = compare(views[0], front, camera);
+    CHECK(small.cubes > 5000);
+    CHECK(small.worstCube <= 2);
+    // With all of them, the same pixels show the boxes in front.
+    usize same = 0, different = 0;
+    const Pixels empty = draw(gpu, emptyWorld(), camera);
+    for (usize i = 0; i < views[0].size(); ++i)
+        if (views[0][i] != empty[i]) ++(views[0][i] == views[1][i] ? same : different);
+    INFO("same ", same, ", different ", different);
+    CHECK(same > 5000);
+    CHECK(different == 0);
+    // And the frames after that, each with its own part of the buffer.
+    for (int frame = 0; frame < 4; ++frame) CHECK(draw(gpu, many, camera) == views[1]);
 }

@@ -63,10 +63,11 @@ struct SpriteInstance {
 };
 static_assert(sizeof(SpriteInstance) == 64);
 
-struct alignas(16) ObjectUniforms {
+struct alignas(16) ObjectInstance {
     mat4 model, normalMatrix;
     vec4 baseColor, material;
 };
+static_assert(sizeof(ObjectInstance) == 160);
 
 } // namespace
 
@@ -90,7 +91,6 @@ bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
 
     const rhi::DescriptorBinding sceneBindings[] = {
         {0, rhi::DescriptorType::UniformBufferDynamic, rhi::ShaderStage::AllGraphics},
-        {1, rhi::DescriptorType::UniformBufferDynamic, rhi::ShaderStage::AllGraphics},
     };
     m_sceneLayout = device.createDescriptorSetLayout({sceneBindings});
     const rhi::DescriptorBinding tonemapBindings[] = {
@@ -102,7 +102,6 @@ bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
     m_sceneSet = device.createDescriptorSet(m_sceneLayout);
     const rhi::DescriptorWrite sceneWrites[] = {
         {.binding = 0, .buffer = m_uniformRing, .offset = 0, .range = sizeof(FrameUniforms)},
-        {.binding = 1, .buffer = m_uniformRing, .offset = 0, .range = sizeof(ObjectUniforms)},
     };
     device.updateDescriptorSet(m_sceneSet, sceneWrites);
 
@@ -122,6 +121,18 @@ bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
 
     const rhi::Format hdrFormats[] = {kHdrFormat};
     const rhi::DescriptorSetLayoutHandle sceneLayouts[] = {m_sceneLayout};
+    const rhi::DescriptorBinding ringBindings[] = {
+        {0, rhi::DescriptorType::UniformBufferDynamic, rhi::ShaderStage::AllGraphics},
+        {1, rhi::DescriptorType::StorageBuffer, rhi::ShaderStage::Vertex},
+    };
+    m_ringLayout = device.createDescriptorSetLayout({ringBindings});
+    const rhi::DescriptorSetLayoutHandle meshLayouts[] = {m_ringLayout};
+    m_spriteRing = {.what = "sprites", .stride = kSpriteInstanceBytes, .perFrame = 32768, .maxPerFrame = 1u << 20,
+                    .uniformRange = sizeof(SpriteFrameUniforms)};
+    m_objectRing = {.what = "meshes", .stride = sizeof(ObjectInstance), .perFrame = 1024, .maxPerFrame = 1u << 18,
+                    .uniformRange = sizeof(FrameUniforms)};
+    createRing(m_spriteRing, m_spriteRing.perFrame);
+    createRing(m_objectRing, m_objectRing.perFrame);
 
     m_skyPipeline = device.createGraphicsPipeline({.vertexShader = skyVs,
                                                    .fragmentShader = skyFs,
@@ -142,7 +153,7 @@ bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
                                                     .fragmentShader = meshFs,
                                                     .vertexAttributes = attrs,
                                                     .vertexBuffers = vbs,
-                                                    .setLayouts = sceneLayouts,
+                                                    .setLayouts = meshLayouts,
                                                     .cullMode = rhi::CullMode::Back,
                                                     .depth = {true, true, rhi::CompareOp::Greater},
                                                     .colorFormats = hdrFormats,
@@ -176,16 +187,10 @@ bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
                                            .addressU = rhi::AddressMode::ClampToEdge,
                                            .addressV = rhi::AddressMode::ClampToEdge,
                                            .addressW = rhi::AddressMode::ClampToEdge});
-    const rhi::DescriptorBinding spriteBindings[] = {
-        {0, rhi::DescriptorType::UniformBufferDynamic, rhi::ShaderStage::AllGraphics},
-        {1, rhi::DescriptorType::StorageBuffer, rhi::ShaderStage::Vertex},
-    };
-    m_spriteLayout = device.createDescriptorSetLayout({spriteBindings});
-    createInstanceRing(kInitialSpritesPerFrame);
 
     const auto spriteVs = loadShader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Vertex, "vsMain", "sprite.vs");
     const auto spriteFs = loadShader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Fragment, "fsMain", "sprite.fs");
-    const rhi::DescriptorSetLayoutHandle spriteLayouts[] = {m_spriteLayout, m_tonemapLayout, m_tonemapLayout};
+    const rhi::DescriptorSetLayoutHandle spriteLayouts[] = {m_ringLayout, m_tonemapLayout, m_tonemapLayout};
     // Additive: add the sprite's color, weighted by its alpha, and leave the target's alpha alone.
     const rhi::BlendState additiveBlend[] = {{.enable = true,
                                               .srcColor = rhi::BlendFactor::SrcAlpha,
@@ -234,7 +239,7 @@ bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
                                          .srcAlpha = rhi::BlendFactor::Zero,
                                          .dstAlpha = rhi::BlendFactor::One}};
     ensureShadowMap(1);
-    const rhi::DescriptorSetLayoutHandle lightLayouts[] = {m_spriteLayout, m_tonemapLayout};
+    const rhi::DescriptorSetLayoutHandle lightLayouts[] = {m_ringLayout, m_tonemapLayout};
     m_lightPipeline = device.createGraphicsPipeline({.vertexShader = lightVs,
                                                      .fragmentShader = lightFs,
                                                      .setLayouts = lightLayouts,
@@ -365,9 +370,12 @@ void Renderer::shutdown() {
         if (p) d.destroy(p);
     for (auto& [key, set] : m_spriteSets) d.destroy(set);
     m_spriteSets.clear();
-    d.destroy(m_spriteSet);
-    d.destroy(m_spriteLayout);
-    d.destroy(m_instanceRing);
+    for (StorageRing* ring : {&m_spriteRing, &m_objectRing}) {
+        d.destroy(ring->set);
+        d.destroy(ring->buffer);
+        *ring = {};
+    }
+    d.destroy(m_ringLayout);
     if (m_chunkSet) d.destroy(m_chunkSet);
     if (m_chunkBuffer) d.destroy(m_chunkBuffer);
     m_chunkSet = {};
@@ -482,7 +490,7 @@ void Renderer::render(rhi::CommandList& cmd, const RenderWorld& world, const Cam
         cmd.setViewport(vp);
         cmd.setScissor(scissor);
 
-        u32 offsets[2] = {frameAlloc.offset, frameAlloc.offset};
+        const u32 offsets[1] = {frameAlloc.offset};
         if (world.drawSky) {
             cmd.setPipeline(m_skyPipeline);
             cmd.bindDescriptorSet(0, m_sceneSet, offsets);
@@ -490,22 +498,28 @@ void Renderer::render(rhi::CommandList& cmd, const RenderWorld& world, const Cam
             ++m_stats.drawCalls;
         }
 
-        cmd.setPipeline(m_meshPipeline);
-        for (const DrawItem& item : world.draws) {
+        // One entry per object, which its draw finds by its instance number (D-227).
+        auto count = static_cast<u32>(world.draws.size());
+        void* cpu = nullptr;
+        const u32 first = count > 0 ? allocFrom(m_objectRing, count, cpu) : 0;
+        if (count < world.draws.size() && !m_warnedObjects) {
+            log::warn("Too many meshes in view: drawing {} of {}", count, world.draws.size());
+            m_warnedObjects = true;
+        }
+        if (count > 0) {
+            cmd.setPipeline(m_meshPipeline);
+            cmd.bindDescriptorSet(0, m_objectRing.set, offsets);
+        }
+        auto* objects = static_cast<ObjectInstance*>(cpu);
+        for (u32 i = 0; i < count; ++i) {
+            const DrawItem& item = world.draws[i];
             const GpuMesh* gm = item.gpuMesh ? item.gpuMesh : mesh(item.mesh);
             if (!gm) continue;
-            ObjectUniforms ou;
-            ou.model = item.model;
-            ou.normalMatrix = transpose(inverse(item.model));
-            ou.baseColor = vec4(item.material.baseColor, 1.0f);
-            ou.material = vec4(item.material.metallic, item.material.roughness, 0, 0);
-            const UniformAlloc objAlloc = allocUniform(sizeof(ObjectUniforms));
-            std::memcpy(objAlloc.cpu, &ou, sizeof(ou));
-            offsets[1] = objAlloc.offset;
-            cmd.bindDescriptorSet(0, m_sceneSet, offsets);
+            objects[i] = {item.model, transpose(inverse(item.model)), vec4(item.material.baseColor, 1.0f),
+                          vec4(item.material.metallic, item.material.roughness, 0, 0)};
             cmd.setVertexBuffer(0, gm->vertexBuffer);
             cmd.setIndexBuffer(gm->indexBuffer, gm->indexType);
-            cmd.drawIndexed(gm->indexCount);
+            cmd.drawIndexed(gm->indexCount, 1, 0, 0, first + i);
             ++m_stats.drawCalls;
             m_stats.triangles += gm->indexCount / 3;
         }
@@ -513,7 +527,6 @@ void Renderer::render(rhi::CommandList& cmd, const RenderWorld& world, const Cam
         if (!world.sprites.empty()) drawSprites(cmd, world.sprites, world.chunks, fu.viewProj, m_spritePipelines3D, m_whiteSet);
 
         if (world.drawGrid) {
-            offsets[1] = frameAlloc.offset;
             cmd.setPipeline(m_gridPipeline);
             cmd.bindDescriptorSet(0, m_sceneSet, offsets);
             cmd.draw(3);
@@ -579,7 +592,7 @@ void Renderer::drawSprites(rhi::CommandList& cmd, std::span<const SpriteDraw> sp
 
     auto count = static_cast<u32>(m_spriteOrder.size());
     void* cpu = nullptr;
-    const u32 regionFirst = allocInstances(count, cpu);
+    const u32 regionFirst = allocFrom(m_spriteRing, count, cpu);
     if (count < m_spriteOrder.size()) log::warn("Sprite budget exceeded: drawing {} of {}", count, m_spriteOrder.size());
     if (count == 0) return;
 
@@ -635,7 +648,7 @@ void Renderer::drawSprites(rhi::CommandList& cmd, std::span<const SpriteDraw> sp
             first = *at + s.first;
             cmd.bindDescriptorSet(0, m_chunkSet, place);
         } else {
-            cmd.bindDescriptorSet(0, m_spriteSet, offsets);
+            cmd.bindDescriptorSet(0, m_spriteRing.set, offsets);
         }
         cmd.bindDescriptorSet(1, spriteSet(b.texture, b.filter));
         cmd.bindDescriptorSet(2, light);
@@ -654,7 +667,7 @@ void Renderer::createChunkBuffer(u32 slots) {
     const u64 bytes = u64{slots} * SpriteChunk::kMaxSprites * kSpriteInstanceBytes;
     m_chunkBuffer = d.createBuffer(
         {.size = bytes, .usage = rhi::BufferUsage::Storage, .memory = rhi::MemoryType::Upload, .debugName = "SpriteChunks"});
-    m_chunkSet = d.createDescriptorSet(m_spriteLayout);
+    m_chunkSet = d.createDescriptorSet(m_ringLayout);
     const rhi::DescriptorWrite writes[] = {
         {.binding = 0, .buffer = m_uniformRing, .offset = 0, .range = sizeof(SpriteFrameUniforms)},
         {.binding = 1, .buffer = m_chunkBuffer, .offset = 0, .range = bytes},
@@ -700,43 +713,40 @@ std::optional<u32> Renderer::chunkOnGpu(const SpriteChunk& chunk) {
     return slot * kPerSlot;
 }
 
-void Renderer::createInstanceRing(u32 spritesPerFrame) {
+void Renderer::createRing(StorageRing& ring, u32 perFrame) {
     rhi::Device& d = *m_device;
-    // The old ring and its set stay alive until the GPU is done with them (the device defers destruction), so
+    // The old buffer and its set stay alive until the GPU is done with them (the device defers destruction), so
     // draws already recorded this frame still read them.
-    if (m_instanceRing) d.destroy(m_instanceRing);
-    if (m_spriteSet) d.destroy(m_spriteSet);
-    m_spritesPerFrame = spritesPerFrame;
-    const u64 bytes = u64{spritesPerFrame} * kSpriteInstanceBytes * rhi::kMaxFramesInFlight;
-    m_instanceRing = d.createBuffer({.size = bytes,
-                                     .usage = rhi::BufferUsage::Storage,
-                                     .memory = rhi::MemoryType::Upload,
-                                     .debugName = "SpriteInstances"});
-    m_spriteSet = d.createDescriptorSet(m_spriteLayout);
+    if (ring.buffer) d.destroy(ring.buffer);
+    if (ring.set) d.destroy(ring.set);
+    ring.perFrame = perFrame;
+    const u64 bytes = u64{perFrame} * ring.stride * rhi::kMaxFramesInFlight;
+    ring.buffer = d.createBuffer(
+        {.size = bytes, .usage = rhi::BufferUsage::Storage, .memory = rhi::MemoryType::Upload, .debugName = ring.what});
+    ring.set = d.createDescriptorSet(m_ringLayout);
     const rhi::DescriptorWrite writes[] = {
-        {.binding = 0, .buffer = m_uniformRing, .offset = 0, .range = sizeof(SpriteFrameUniforms)},
-        {.binding = 1, .buffer = m_instanceRing, .offset = 0, .range = bytes},
+        {.binding = 0, .buffer = m_uniformRing, .offset = 0, .range = ring.uniformRange},
+        {.binding = 1, .buffer = ring.buffer, .offset = 0, .range = bytes},
     };
-    d.updateDescriptorSet(m_spriteSet, writes);
-    m_instanceCpu = static_cast<u8*>(d.mappedPointer(m_instanceRing));
+    d.updateDescriptorSet(ring.set, writes);
+    ring.cpu = static_cast<u8*>(d.mappedPointer(ring.buffer));
 }
 
-u32 Renderer::allocInstances(u32& count, void*& cpu) {
-    const u64 frame = m_device->frameNumber();
-    if (frame != m_instanceFrame) {
-        m_instanceFrame = frame;
-        m_instanceHead = 0;
+u32 Renderer::allocFrom(StorageRing& ring, u32& count, void*& cpu) {
+    if (const u64 frame = m_device->frameNumber(); frame != ring.frame) {
+        ring.frame = frame;
+        ring.head = 0;
     }
-    if (u64{m_instanceHead} + count > m_spritesPerFrame && m_spritesPerFrame < kMaxSpritesPerFrame) {
-        u32 grown = m_spritesPerFrame;
-        while (grown < kMaxSpritesPerFrame && u64{m_instanceHead} + count > grown) grown *= 2;
-        log::info("Sprite buffer: room for {} sprites a frame (was {})", grown, m_spritesPerFrame);
-        createInstanceRing(grown); // the head carries on: this frame's earlier draws used the old ring
+    if (u64{ring.head} + count > ring.perFrame && ring.perFrame < ring.maxPerFrame) {
+        u32 grown = ring.perFrame;
+        while (grown < ring.maxPerFrame && u64{ring.head} + count > grown) grown *= 2;
+        log::info("Renderer: room for {} {} a frame (was {})", grown, ring.what, ring.perFrame);
+        createRing(ring, grown); // the head carries on: this frame's earlier draws used the old buffer
     }
-    count = std::min(count, m_spritesPerFrame - m_instanceHead);
-    const u32 first = m_device->frameIndex() * m_spritesPerFrame + m_instanceHead;
-    cpu = m_instanceCpu + u64{first} * kSpriteInstanceBytes;
-    m_instanceHead += count;
+    count = std::min(count, ring.perFrame - ring.head);
+    const u32 first = m_device->frameIndex() * ring.perFrame + ring.head;
+    cpu = ring.cpu + u64{first} * ring.stride;
+    ring.head += count;
     return first;
 }
 
@@ -866,7 +876,7 @@ void Renderer::drawLights(rhi::CommandList& cmd, const RenderWorld& world, const
 
     auto count = static_cast<u32>(world.lights2D.size());
     void* cpu = nullptr;
-    const u32 first = count > 0 ? allocInstances(count, cpu) : 0;
+    const u32 first = count > 0 ? allocFrom(m_spriteRing, count, cpu) : 0;
     if (count > 0) {
         auto* out = static_cast<SpriteInstance*>(cpu);
         for (u32 i = 0; i < count; ++i) {
@@ -884,7 +894,7 @@ void Renderer::drawLights(rhi::CommandList& cmd, const RenderWorld& world, const
         std::memcpy(alloc.cpu, &fu, sizeof(fu));
         const u32 offsets[1] = {alloc.offset};
         cmd.setPipeline(m_lightPipeline);
-        cmd.bindDescriptorSet(0, m_spriteSet, offsets);
+        cmd.bindDescriptorSet(0, m_spriteRing.set, offsets);
         cmd.bindDescriptorSet(1, m_shadowSet);
         cmd.draw(6, count, 0, 0);
         ++m_stats.drawCalls;
@@ -1131,7 +1141,7 @@ void Renderer::render2D(rhi::CommandList& cmd, const RenderWorld& world, const C
                           world.gridColor2D, {world.drawGrid ? 1.0f : 0.0f, 0, 0, 0}};
         const UniformAlloc alloc = allocUniform(sizeof(gu));
         std::memcpy(alloc.cpu, &gu, sizeof(gu));
-        const u32 offsets[2] = {alloc.offset, alloc.offset};
+        const u32 offsets[1] = {alloc.offset};
         cmd.setPipeline(m_grid2DPipeline);
         cmd.bindDescriptorSet(0, m_sceneSet, offsets);
         cmd.draw(3);
@@ -1148,7 +1158,7 @@ void Renderer::drawUi(rhi::CommandList& cmd, const RenderWorld& world, rhi::Text
     releaseStaleSpriteSets();
     auto count = static_cast<u32>(world.ui.size());
     void* cpu = nullptr;
-    const u32 regionFirst = allocInstances(count, cpu);
+    const u32 regionFirst = allocFrom(m_spriteRing, count, cpu);
     if (count < world.ui.size()) log::warn("UI budget exceeded: drawing {} of {} quads", count, world.ui.size());
     if (count == 0) return;
     auto* out = static_cast<SpriteInstance*>(cpu);
@@ -1192,7 +1202,7 @@ void Renderer::drawUi(rhi::CommandList& cmd, const RenderWorld& world, rhi::Text
             const rhi::Rect sc = scissorOf(q.clip);
             if (sc.width > 0 && sc.height > 0) {
                 cmd.setScissor(sc);
-                cmd.bindDescriptorSet(0, m_spriteSet, offsets);
+                cmd.bindDescriptorSet(0, m_spriteRing.set, offsets);
                 cmd.bindDescriptorSet(1, spriteSet(q.texture, q.filter));
                 cmd.bindDescriptorSet(2, m_whiteSet);
                 cmd.draw(6 * (end - first), 1, 6 * (regionFirst + first), 0);

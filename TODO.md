@@ -27,7 +27,7 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
   - Depends on: 0.1
   - Approach: add `tests/gpu/test_render3d_gpu.cpp`, following `tests/gpu/test_render2d_gpu.cpp`
 
-- [ ] **0.3 Remove the limit of about 1,000 meshes** `[MUST]` `[S]`
+- [x] **0.3 Remove the limit of about 1,000 meshes** `[MUST]` `[S]`
   - Why: ordinary 3D scenes crash
   - Current state: object data goes in a fixed 256 KB buffer (`engine/render/include/ayana/render/Renderer.h:88`), and overflow aborts (`engine/render/src/Renderer.cpp:387`)
   - Done when: a test draws 10,000 meshes on both backends without an error
