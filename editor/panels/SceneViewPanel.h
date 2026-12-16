@@ -107,6 +107,7 @@ private:
     bool m_painting = false;      // a tile tool stroke is in progress
     i32 m_lastCell[2] = {0, 0};
     i32 m_rectStart[2] = {0, 0};
+    int m_strokeTool = 0;         // the tool it started with, whatever is held since
 };
 
 } // namespace ayana::editor

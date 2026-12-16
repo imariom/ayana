@@ -64,6 +64,40 @@ TEST_CASE("floodFill replaces the connected region only") {
     CHECK(layer.floodFill(0, 0, 2) == 0); // same tile: nothing to do
 }
 
+TEST_CASE("a stamp paints a block, repeats from its origin, and leaves what's under its empty cells") {
+    TileLayer layer;
+    layer.set(0, 1, 9);
+    const TileStamp tree{2, 2, {1, 2, TileLayer::kEmpty, 4}}; // 1 2 below, nothing and 4 above
+    layer.paint(0, 0, 1, 1, tree, 0, 0);
+    CHECK(layer.get(0, 0) == 1);
+    CHECK(layer.get(1, 0) == 2);
+    CHECK(layer.get(0, 1) == 9);
+    CHECK(layer.get(1, 1) == 4);
+    CHECK(tree.at(-1, -1) == 4); // the same pattern on the other side of the origin
+    CHECK(tree.at(-2, 2) == 1);
+    layer.paint(5, 3, -3, -2, TileStamp{2, 1, {5, 6}}, 1, 0); // corners in any order
+    for (i32 x = -3; x <= 5; ++x) CHECK(layer.get(x, 3) == (x % 2 == 0 ? 6 : 5));
+
+    const TileStamp copy = layer.copy(1, 3, 0, 4);
+    CHECK(copy == TileStamp{2, 2, {6, 5, TileLayer::kEmpty, TileLayer::kEmpty}});
+    TileLayer other;
+    other.paint(10, 10, 11, 11, copy, 10, 10);
+    CHECK(other.size() == 2);
+    CHECK(other.get(10, 10) == 6);
+}
+
+TEST_CASE("connected finds the region a fill would change, without changing it") {
+    TileLayer layer;
+    layer.fillRect(0, 0, 2, 1, 1);
+    layer.set(4, 0, 1);
+    auto cells = layer.connected(1, 1);
+    CHECK(cells.size() == 6);
+    std::sort(cells.begin(), cells.end());
+    CHECK(cells.front() == std::pair{0, 0});
+    CHECK(cells.back() == std::pair{2, 1});
+    CHECK(layer.size() == 7);
+}
+
 TEST_CASE("floodFill in empty space stays inside the grown bounds") {
     TileLayer layer;
     layer.fillRect(0, 0, 2, 2, 7); // 3x3 block, bounds 0..2

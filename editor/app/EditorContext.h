@@ -22,6 +22,7 @@
 #include <functional>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace ayana::editor {
@@ -186,6 +187,12 @@ struct EditorContext {
     int activeTool = 0; // 3D: Select, Move, Rotate, Scale, Rect
     int tileTool = 0;   // 2D: Select, Brush, Rect, Fill, Eraser, Picker (see TileTool)
     i32 brushTile = 0;  // tile index the brush, rect and fill tools paint
+    scene::TileStamp brushStamp; // or this block of them, when it's more than one tile (D-221)
+    bool stamping() const { return brushStamp.tiles.size() > 1; }
+    void setBrush(scene::TileStamp stamp) {
+        brushStamp = std::move(stamp);
+        if (!stamping() && !brushStamp.tiles.empty()) brushTile = brushStamp.tiles.front();
+    }
     int dimension = 0;  // 0 = 3D, 1 = 2D
     bool is2D() const { return dimension == 1; }
 

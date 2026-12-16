@@ -4103,6 +4103,14 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-221 A brush can be a block of tiles (2026-12-16, TODO 1.10)
+
+* **Drag over several tiles** in the Tile Palette, or with the picker over the map, and the brush, rectangle and fill paint
+  that block. The palette now shows the tiles in the tileset picture's own rows, so a block there is the block you see.
+* **A stroke moves by whole blocks** from where it began: a dragged tree gives a row of trees, not slices of one. The
+  rectangle repeats the block from its bottom left corner, the fill from the clicked cell.
+* **Empty cells in a block paint nothing,** so a picked tree keeps what's behind it.
+
 ## D-220 Rulers and a pixel grid in the 2D view (2026-12-16, TODO 1.9)
 
 * **The pixel grid** draws faint lines between the art's pixels, by the 2D view's own pixels per unit. It fades in as a pixel
