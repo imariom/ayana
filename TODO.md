@@ -92,7 +92,7 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
   - Depends on: 0.1
   - Approach: an import step in `engine/assets` writing to the project's `Library/` folder
 
-- [ ] **0.12 Load assets in the background** `[MUST]` `[L]`
+- [x] **0.12 Load assets in the background** `[MUST]` `[L]`
   - Why: the first use of a large asset stalls the game
   - Current state: loads happen in `engine/render/src/TextureCache.cpp:32` and `engine/render/src/ModelCache.cpp:32`; the job system (`engine/core/include/ayana/core/JobSystem.h:32`) is unused
   - Done when: decoding runs on workers, a script can preload a scene and follow its progress, a placeholder shows until an asset is ready, and the thread sanitizer reports no errors

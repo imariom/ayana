@@ -38,6 +38,19 @@ function(ayana_generate_bindings)
         target_include_directories(ayana_scripting
             PUBLIC $<BUILD_INTERFACE:${_d}/c/include>
             PRIVATE ${PROJECT_SOURCE_DIR}/engine/scripting/src)
+        # The header's rule is in this folder, not the target's, so CMake doesn't order it before the sources that
+        # include it: said here, for them and for the programs that do. (Without it, building one target in an empty
+        # build folder fails.)
+        get_target_property(_sources ayana_scripting SOURCES)
+        list(FILTER _sources INCLUDE REGEX "^src/.*[.]cpp$")
+        list(TRANSFORM _sources PREPEND ${PROJECT_SOURCE_DIR}/engine/scripting/)
+        set_property(SOURCE ${_sources} TARGET_DIRECTORY ayana_scripting
+                     APPEND PROPERTY OBJECT_DEPENDS ${_d}/c/include/ayana/ayana_api.h)
+        foreach(_user ayana_tests ayana_gpu_tests ayana-player ayana-editor)
+            if(TARGET ${_user})
+                add_dependencies(${_user} ayana_bindings)
+            endif()
+        endforeach()
     endif()
     # The C++ module SDK (D-060), staged in <build>/sdk: Module.h, ModuleMain.cpp, AyanaModuleConfig.cmake and the
     # generated headers (ayana_api.h, ayana/module/Api.g.h). Projects' Source/ folders build against it.

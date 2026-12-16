@@ -25,6 +25,7 @@
     { "name": "macos-debug",   "displayName": "macOS Debug",   "inherits": "macos-base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" } },
     { "name": "macos-release", "displayName": "macOS Release", "inherits": "macos-base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" } },
     { "name": "macos-asan", "displayName": "macOS Debug, sanitizers (D-151)", "inherits": "macos-base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "AYANA_SANITIZE": "ON" } },
+    { "name": "macos-tsan", "displayName": "macOS Debug, thread sanitizer (D-206)", "inherits": "macos-base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "AYANA_SANITIZE_THREADS": "ON" } },
     {
       "name": "linux-base",
       "hidden": true,
@@ -38,6 +39,7 @@
     { "name": "linux-debug",   "displayName": "Linux Debug",   "inherits": "linux-base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" } },
     { "name": "linux-release", "displayName": "Linux Release", "inherits": "linux-base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" } },
     { "name": "linux-asan", "displayName": "Linux Debug, sanitizers (D-151)", "inherits": "linux-base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "AYANA_SANITIZE": "ON" } },
+    { "name": "linux-tsan", "displayName": "Linux Debug, thread sanitizer (D-206)", "inherits": "linux-base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "AYANA_SANITIZE_THREADS": "ON" } },
     {
       "name": "windows-base",
       "hidden": true,
@@ -55,9 +57,11 @@
     { "name": "macos-debug",     "configurePreset": "macos-debug" },
     { "name": "macos-release",   "configurePreset": "macos-release" },
     { "name": "macos-asan",      "configurePreset": "macos-asan" },
+    { "name": "macos-tsan",      "configurePreset": "macos-tsan" },
     { "name": "linux-debug",     "configurePreset": "linux-debug" },
     { "name": "linux-release",   "configurePreset": "linux-release" },
     { "name": "linux-asan",      "configurePreset": "linux-asan" },
+    { "name": "linux-tsan",      "configurePreset": "linux-tsan" },
     { "name": "windows-debug",   "configurePreset": "windows-debug" },
     { "name": "windows-release", "configurePreset": "windows-release" }
   ],
@@ -65,9 +69,11 @@
     { "name": "macos-debug",     "configurePreset": "macos-debug",     "output": { "outputOnFailure": true } },
     { "name": "macos-release",   "configurePreset": "macos-release",   "output": { "outputOnFailure": true } },
     { "name": "macos-asan",      "configurePreset": "macos-asan",      "output": { "outputOnFailure": true }, "environment": { "ASAN_OPTIONS": "detect_leaks=0:check_initialization_order=1", "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1" } },
+    { "name": "macos-tsan",      "configurePreset": "macos-tsan",      "output": { "outputOnFailure": true }, "environment": { "TSAN_OPTIONS": "halt_on_error=1" } },
     { "name": "linux-debug",     "configurePreset": "linux-debug",     "output": { "outputOnFailure": true } },
     { "name": "linux-release",   "configurePreset": "linux-release",   "output": { "outputOnFailure": true } },
     { "name": "linux-asan",      "configurePreset": "linux-asan",      "output": { "outputOnFailure": true }, "environment": { "ASAN_OPTIONS": "detect_leaks=0:check_initialization_order=1", "UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1" } },
+    { "name": "linux-tsan",      "configurePreset": "linux-tsan",      "output": { "outputOnFailure": true }, "environment": { "TSAN_OPTIONS": "halt_on_error=1" } },
     { "name": "windows-debug",   "configurePreset": "windows-debug",   "output": { "outputOnFailure": true } },
     { "name": "windows-release", "configurePreset": "windows-release", "output": { "outputOnFailure": true } }
   ]

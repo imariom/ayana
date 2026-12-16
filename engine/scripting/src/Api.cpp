@@ -815,6 +815,13 @@ bool scene_unload(Context& ctx, std::string_view path) { return ctx.host && ctx.
 std::string scene_current(Context& ctx) { return ctx.host ? ctx.host->currentScene() : std::string(); }
 bool scene_is_loaded(Context& ctx, std::string_view path) { return ctx.host && ctx.host->sceneLoaded(path); }
 
+void assets_preload(Context& ctx, std::string_view path) {
+    if (ctx.host) ctx.host->preload(path);
+    else ctx.fail("assets.preload: no game is running");
+}
+
+float assets_progress(Context& ctx, std::string_view path) { return ctx.host ? ctx.host->preloadProgress(path) : 0.0f; }
+
 // --- save (M3-G step 8, D-180) -------------------------------------------------------------------------------
 
 namespace {

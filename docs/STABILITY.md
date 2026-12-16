@@ -59,6 +59,7 @@ it observes, prints every failure and exits with an error code when something is
 | **macOS** (CI) | Debug build and the tests that need no GPU; a Release build with warnings as errors |
 | **Linux** (CI) | Debug build, the unit tests, then the GPU tests and every editor check on software Vulkan (lavapipe) in a virtual display |
 | **Linux, sanitizers** (CI) | Everything above built with AddressSanitizer and UndefinedBehaviorSanitizer, which stop at the first memory error or undefined behaviour |
+| **Linux, thread sanitizer** (CI) | The job system's, importers' and audio's unit tests built with ThreadSanitizer, which stops at the first data race. `macos-tsan` also runs the background loading tests on a real GPU (`ctest --preset macos-tsan -R '^(jobs\|import\|render2d_gpu)$'`) |
 | **Windows** (CI) | Debug build and the tests that need no GPU |
 | **Your machine** | `ctest` runs everything, Metal and Vulkan included |
 

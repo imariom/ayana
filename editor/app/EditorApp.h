@@ -16,6 +16,7 @@
 #include <ayana/assets/AssetDatabase.h>
 #include <ayana/assets/Project.h>
 #include <ayana/platform/Platform.h>
+#include <ayana/core/JobSystem.h>
 #include <ayana/render/Renderer.h>
 #include <ayana/render/Screenshot.h>
 #include <ayana/render/TextureCache.h>
@@ -41,6 +42,7 @@
 #include <ayana/dotnet/CSharpScripts.h>
 #endif
 #include <ayana/scene/Prefab.h>
+#include <ayana/scene/AssetPreloader.h>
 #include <ayana/scene/Scene.h>
 
 #include <array>
@@ -434,10 +436,12 @@ private:
     assets::RecentProjects m_recent{{}}; // its file is set once the settings folder is known
     assets::AssetDatabase m_assets;
     scene::PrefabLibrary m_prefabs{&m_assets}; // prefab assets, reloaded when their files change
+    JobSystem m_jobs; // before the caches, whose imports run on it (D-206)
     render::TextureCache m_textures;
     render::FontCache m_fonts; // game UI text (D-101)
     FontPicker m_fontPicker;   // D-103
     render::ModelCache m_models;
+    scene::AssetPreloader m_preloader; // assets.preload in Play
     f64 m_assetPollTimer = 0.0;
     render::Renderer m_renderer;
     render::Renderer m_thumbnailRenderer; // used once at startup, then shut down

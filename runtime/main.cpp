@@ -23,6 +23,7 @@
 #include <ayana/core/Paths.h>
 #include <ayana/core/Backends.h>
 #include <ayana/core/FrameStats.h>
+#include <ayana/core/JobSystem.h>
 #include <ayana/core/Log.h>
 #include <ayana/core/Profile.h>
 #include <ayana/core/Time.h>
@@ -43,6 +44,7 @@
 #include <ayana/scene/Localization.h>
 #include <ayana/scripting/ScriptSystem.h>
 #include <ayana/scripting/Api.h>
+#include <ayana/scene/AssetPreloader.h>
 #include <ayana/scene/Scene.h>
 
 #include <chrono>
@@ -167,9 +169,11 @@ int main(int argc, char** argv) {
 
     // Project assets (textures for sprites and tilemaps).
     assets::AssetDatabase assetDb;
+    JobSystem jobs(std::clamp(std::thread::hardware_concurrency(), 2u, 5u) - 1); // before what uses it
     render::TextureCache textures;
     render::FontCache fonts; // game UI text (D-101)
     render::ModelCache models;
+    scene::AssetPreloader preloader; // assets.preload (D-206)
     audio::AudioEngine sound;
     std::string startScene = options.scene;
     std::filesystem::path saveFolder = options.playtest.saveDir; // save.* (D-180); empty: in memory
@@ -191,6 +195,7 @@ int main(int argc, char** argv) {
         textures.init(*device, assetDb);
         fonts.init(device.get(), &assetDb);
         models.init(*device, assetDb);
+        preloader.init(assetDb, jobs, &textures, &models);
         if (sound.init()) {
             sound.setAssetRoot(project->assetsDir());
             if (options.maxFrames > 0) sound.setMasterVolume(0.0f); // scripted runs stay quiet
@@ -203,6 +208,7 @@ int main(int argc, char** argv) {
         if (auto loaded = scene::loadSceneFile(assetDb.absolutePath(startScene), &error, &assetDb)) {
             scene = std::move(*loaded);
             log::info("Opened {}", startScene);
+            preloader.start(startScene, error); // all at once on the workers, rather than one by one when drawn
         } else {
             log::error("Can't open {}: {} (showing the built-in demo)", startScene, error);
         }
@@ -270,6 +276,7 @@ int main(int argc, char** argv) {
                 return scene::loadSceneFile(assetDb.absolutePath(path), &error, &assetDb);
             },
             startScene);
+        scripts.setPreloader(&preloader);
         scripts.setSceneChangedHandler([&] { // scene.load (M3-G step 6, D-178)
             game2D = scene.hasCamera2D();
             scene.applyMainCamera(camera);
@@ -370,6 +377,7 @@ int main(int argc, char** argv) {
             scene.applyMainCamera(camera);
         }
         sound.update();
+        preloader.update();
         window->sizeInPixels(pw, ph);
         swapchain->resize(static_cast<u32>(pw), static_cast<u32>(ph));
         // The 2D camera first, so only the tiles it can see are drawn (D-140).

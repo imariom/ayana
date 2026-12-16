@@ -197,9 +197,10 @@ bool EditorApp::openProjectAt(const fs::path& dir) {
         assets::saveProject(*m_project);
     }
     scene::loadStrings(m_assets, m_project->language); // UI Text keys show their strings in the editor too (D-191)
-    m_textures.init(*m_device, m_assets);
+    m_textures.init(*m_device, m_assets, true);
     m_fonts.init(m_device.get(), &m_assets);
     m_models.init(*m_device, m_assets);
+    m_preloader.init(m_assets, m_jobs, &m_textures, &m_models);
     if (!m_audio.initialized() && m_audio.init()) {
         if (m_options.mute || m_options.maxFrames > 0) m_audio.setMasterVolume(0.0f);
         m_ctx.audio = &m_audio;

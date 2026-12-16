@@ -31,6 +31,8 @@ option(AYANA_ENABLE_TRACY "Enable Tracy profiler instrumentation" OFF)
 # AddressSanitizer and UndefinedBehaviorSanitizer over everything, dependencies included (polish 6.2, D-151): the
 # macos-asan / linux-asan presets, and CI's sanitizer job. Clang and GCC only.
 option(AYANA_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+# ThreadSanitizer, for data races (D-206): the macos-tsan / linux-tsan presets. It can't be combined with the others.
+option(AYANA_SANITIZE_THREADS "Build with ThreadSanitizer" OFF)
 option(AYANA_PERF_TESTS "Register the speed and memory budgets as ctest tests (label perf; for Release, D-157)" OFF)
 if(AYANA_SANITIZE)
     if(MSVC)
@@ -38,6 +40,13 @@ if(AYANA_SANITIZE)
     endif()
     add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined)
     add_link_options(-fsanitize=address,undefined)
+endif()
+if(AYANA_SANITIZE_THREADS)
+    if(MSVC OR AYANA_SANITIZE)
+        message(FATAL_ERROR "AYANA_SANITIZE_THREADS needs Clang or GCC, without AYANA_SANITIZE")
+    endif()
+    add_compile_options(-fsanitize=thread -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=thread)
 endif()
 
 # Platform/RHI availability: Metal on Apple, Vulkan everywhere (loaded at runtime,

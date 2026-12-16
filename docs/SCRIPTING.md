@@ -563,8 +563,29 @@ function on_trigger_enter(self, other)
 end
 ```
 
-Loading in the background (`load_async`) isn't there yet: scene files are read in one go, which is quick for 2D
-scenes.
+### Loading ahead (TODO 0.12, D-206)
+
+Textures and models load when they're first drawn, and a big one can stall that frame. **`assets.preload(path)`** loads
+them ahead on worker threads while the game goes on: everything a scene or prefab names, its prefabs', animators' and
+clips' textures included, or a single texture or model. **`assets.progress(path)`** goes from 0 to 1. C#
+`Assets.Preload` / `Assets.Progress`, C++ `assets::preload` / `assets::progress`. A missing asset is an error; a broken
+picture counts as done and is reported in the log.
+
+```lua
+function on_start(self)
+    assets.preload("Scenes/Level2.scene")
+end
+
+function on_update(self, dt)
+    local done = assets.progress("Scenes/Level2.scene")
+    print(`loading {math.floor(done * 100)}%`)
+    if done >= 1 then scene.load("Scenes/Level2.scene") end
+end
+```
+
+Going on before it's ready is fine: whatever is drawn then waits for its own file. The scene file itself is still read
+by `scene.load`, in one go. Textures a script sets by name aren't in the scene: preload them by path. Headless runs
+draw nothing, so progress is 1 at once.
 
 ### Prefabs, objects and pools (M3-G, D-179)
 

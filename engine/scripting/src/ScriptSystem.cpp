@@ -158,6 +158,7 @@ struct ScriptSystem::Impl final : api::Host {
 
     // --- Scenes (M3-G step 6, D-178) ------------------------------------------------------
     SceneLoader sceneLoader;
+    scene::AssetPreloader* preloader = nullptr;
     std::string mainScene;                         // scene.current()
     std::function<void()> sceneChangedHandler;
     ScriptSystem::RumbleHandler rumbleHandler;
@@ -229,6 +230,13 @@ struct ScriptSystem::Impl final : api::Host {
             if (r.path == path) queued = r.kind != SceneRequest::Kind::Unload;
         return queued;
     }
+    bool preload(std::string_view path) override {
+        std::string error = "assets can't be loaded ahead here";
+        if (preloader && preloader->start(path, error)) return true;
+        ctx.fail(std::format("assets.preload: can't load '{}': {}", path, error));
+        return false;
+    }
+    float preloadProgress(std::string_view path) override { return preloader ? preloader->progress(path) : 0.0f; }
     void setKeepOnLoad(EntityId e, bool keep) override {
         const u64 root = rootOf(e).bits();
         if (keep) keptRoots.insert(root);
@@ -2636,6 +2644,10 @@ void ScriptSystem::setSceneLoader(SceneLoader loader, std::string current) {
     if (!m) return;
     m->sceneLoader = std::move(loader);
     m->mainScene = std::move(current);
+}
+
+void ScriptSystem::setPreloader(scene::AssetPreloader* preloader) {
+    if (m) m->preloader = preloader;
 }
 
 void ScriptSystem::setSaveFolder(const std::filesystem::path& folder) {

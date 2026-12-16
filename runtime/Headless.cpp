@@ -10,6 +10,7 @@
 #include <ayana/scene/Ui.h>
 #include <ayana/assets/AssetDatabase.h>
 #include <ayana/assets/Project.h>
+#include <ayana/core/JobSystem.h>
 #include <ayana/core/Log.h>
 #include <ayana/core/Types.h>
 #include <ayana/platform/Event.h>
@@ -17,6 +18,7 @@
 #include <ayana/render/Camera2D.h>
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scene/Localization.h>
+#include <ayana/scene/AssetPreloader.h>
 #include <ayana/scene/Scene.h>
 #include <ayana/scene/SceneFile.h>
 #include <ayana/scripting/Api.h>
@@ -304,6 +306,9 @@ int runHeadless(const HeadlessOptions& options) {
     scene::Scene scene = std::move(*loaded);
     const scene::Scene initialScene = scene;
 
+    JobSystem jobs(1);
+    scene::AssetPreloader preloader; // nothing is drawn, so nothing needs loading: assets.progress is 1 at once
+    preloader.init(assetDb, jobs, nullptr, nullptr);
     scene::PhysicsSystem2D physics;
     platform::InputState input;
     scripting::ScriptSystem scripts;
@@ -347,6 +352,7 @@ int runHeadless(const HeadlessOptions& options) {
             }
         };
         viewSize();
+        scripts.setPreloader(&preloader);
         scripts.setSceneLoader(
             [&assetDb](const std::string& path, std::string& error) {
                 return scene::loadSceneFile(assetDb.absolutePath(path), &error, &assetDb);

@@ -967,6 +967,7 @@ void EditorApp::frame(f32 dt) {
     m_pan2D.keyboardPan = !m_ctx.playing;
     m_audio.setPaused(m_ctx.playing && m_ctx.paused);
     m_audio.update();
+    m_preloader.update();
     if (!m_ctx.waitingForDebugger && (!m_ctx.playing || !m_ctx.paused))
         // In Play, game time (D-175): scaled, 0 while the game is paused (game.pause()).
         m_scene.update(m_ctx.playing ? dt * m_scripts.gameTimeScale() : dt, m_ctx.playing, // edit mode: previews only
@@ -1308,6 +1309,7 @@ void EditorApp::play(bool runScripts) {
         m_ctx.gameHidesCursor = false;
         m_cursorLockNoted = false;
         // scene.load (M3-G step 6, D-178): only the Play copy changes; Stop brings back the scene being edited.
+        m_scripts.setPreloader(&m_preloader);
         m_scripts.setSceneLoader(
             [this](const std::string& path, std::string& error) -> std::optional<scene::Scene> {
                 if (!m_assets.isOpen()) {

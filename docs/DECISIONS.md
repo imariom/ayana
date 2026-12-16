@@ -4103,6 +4103,18 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-206 Textures and models load on worker threads; what's drawn never shows a stand-in (2026-12-16, TODO 0.12)
+
+* **Workers** read, decode and cache (D-205's import functions); the main thread makes the GPU resources, about 8 MB
+  of textures and one model a frame. The player preloads its first scene this way too.
+* **Scripts** ask with `assets.preload(path)` and watch `assets.progress(path)`. It follows scenes, prefabs, UI
+  documents, animators and clips to the textures and models they name. This replaces the `load_async` D-178 put off:
+  `scene.load` itself still switches after the frame, so its order of events doesn't change.
+* **No placeholder.** The TODO asked for one. Drawing an asset that isn't ready waits for it instead, as before:
+  a stand-in would flicker in every game that doesn't preload, and make screenshots and tests depend on timing.
+* A file that changes while it loads is dropped and read again. Only the editor makes thumbnails of textures now.
+* `macos-tsan` / `linux-tsan` build with the thread sanitizer.
+
 ## D-205 Import settings live in .meta files, results in Library/Cache (2026-12-16, TODO 0.11)
 
 * **Settings** are `key value` lines after the guid in the asset's `.meta` file: `texture.filter smooth`,

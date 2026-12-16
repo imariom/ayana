@@ -5,6 +5,7 @@
 #include "ayana/core/Types.h"
 #include "ayana/scene/DebugDraw.h"
 #include "ayana/scene/PhysicsSystem2D.h"
+#include "ayana/scene/AssetPreloader.h"
 #include "ayana/scene/Scene.h"
 #include "ayana/scene/Ui.h"
 
@@ -154,6 +155,8 @@ public:
     // Lets scripts load scenes; `current` is the asset path of the scene the game started in (scene.current()).
     // Without a loader, scene.load is an error. Call after init().
     void setSceneLoader(SceneLoader loader, std::string current);
+    // What assets.preload and assets.progress use (D-206). Null: preloading is an error. Call after init().
+    void setPreloader(scene::AssetPreloader* preloader);
     // Called after scene.load / load_additive / unload switched the scene, before on_scene_loaded: the host
     // refreshes what it took from the scene (the game camera's view size, ...).
     void setSceneChangedHandler(std::function<void()> handler);
