@@ -4113,6 +4113,9 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
   Y it is one entry for each row, as sprites can stand between two rows. That costs up to 32 draw calls a block.
 * **The GPU buffer** starts with 64 blocks (4 MB) and doubles when more are in view, up to 4,096. Blocks out of view give up
   their place only when it's needed.
+* **Several tilesets: one for each layer.** A layer's own Tileset and grid replace the tilemap's; empty, as in old scenes,
+  uses the tilemap's. Mixing sets within a layer would need a texture for each tile and split its blocks. The Tile Palette
+  shows the set of the layer being painted.
 * **Tile edges meet exactly,** as neighbors share the same whole-number corners before the map's place and scale apply.
 
 ## D-216 Tile ground is an outline for bodies and boxes for queries (2026-12-16, TODO 1.6)

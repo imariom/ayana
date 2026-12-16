@@ -936,6 +936,7 @@ Methods on an object with a **Tilemap**, for destructible and generated levels (
 `map.set_tile(...)`):
 
 * `map:tile(x, y, layer?)`: the tile at a cell, an index into the tileset (row by row from the top left), or -1.
+  A layer can have its own Tileset, set in the Inspector; its tiles are numbers in that one.
   `layer` is a layer's name; without one, the first layer.
 * `map:set_tile(x, y, tile, layer?)` (-1 erases), `map:fill_tiles(x0, y0, x1, y1, tile, layer?)` (a rectangle,
   corners inclusive), `map:flood_fill(x, y, tile, layer?)` (the touching cells with the same tile; empty space up to

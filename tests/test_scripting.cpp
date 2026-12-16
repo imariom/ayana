@@ -1155,6 +1155,13 @@ TEST_CASE("tilemaps from scripts: only collision layers rebuild colliders; a hug
     lua.runFrame(physics::World2D::kFixedStep, physics);
     CHECK_FALSE(physics.raycast({1.5f, 5.0f}, {1.5f, -5.0f}).has_value());
     CHECK_FALSE(lua.execute("scene.find('Map'):fill_tiles(0, 0, 100000, 100000, 1)").ok);
+    // A layer's own tileset says which tiles there are (D-217).
+    CHECK_FALSE(lua.execute("scene.find('Map'):set_tile(0, 0, 40, 'Art')").ok); // the map's has 32
+    TileLayer& art = s.get<Tilemap>(map)->layers[1];
+    art.tileset = "Textures/big.png";
+    art.columns = art.rows = 10;
+    CHECK(lua.execute("scene.find('Map'):set_tile(0, 0, 40, 'Art')").ok);
+    CHECK_FALSE(lua.execute("scene.find('Map'):set_tile(0, 0, 40, 'Solid')").ok);
 }
 
 TEST_CASE("sprite animation: files round-trip; transitions, triggers, clip ends and events (M3-G step 18)") {

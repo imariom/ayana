@@ -42,15 +42,16 @@ void TilePalettePanel::draw(EditorContext& ctx) {
         return;
     }
     scene::Tilemap& tm = *active;
-    const render::CachedTexture* tex = ctx.textures ? ctx.textures->get(tm.tileset) : nullptr;
+    const scene::Tileset tiles = tm.active() ? tm.tilesetOf(*tm.active()) : scene::Tileset{tm.tileset, tm.columns, tm.rows};
+    const render::CachedTexture* tex = ctx.textures ? ctx.textures->get(tiles.texture) : nullptr;
 
     // Header row: tileset, grid size, active layer (mockup 05: "Forest_Tiles · 16x16").
     {
         const ImVec2 p = ImGui::GetCursorScreenPos();
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const float rowH = m.fieldHeight;
-        const std::string name = tm.tileset.substr(tm.tileset.find_last_of('/') + 1);
-        const u32 cellPx = tex && tm.columns > 0 ? tex->width / static_cast<u32>(tm.columns) : 0;
+        const std::string name = tiles.texture.substr(tiles.texture.find_last_of('/') + 1);
+        const u32 cellPx = tex && tiles.columns > 0 ? tex->width / static_cast<u32>(tiles.columns) : 0;
         const std::string info = std::format("{}  ·  {}×{}", name, cellPx, cellPx);
         // The bar, then the panel's actions (tile size −/+) on the same line (D-080).
         const float barW = ImGui::GetContentRegionAvail().x - actionsWidth() - 6.0f;
@@ -72,7 +73,7 @@ void TilePalettePanel::draw(EditorContext& ctx) {
     }
 
     if (!tex || tex->failed) {
-        ui::text("Tileset texture not found: " + tm.tileset, fonts().regular, m.fontUi, c.statusError.u32());
+        ui::text("Tileset texture not found: " + tiles.texture, fonts().regular, m.fontUi, c.statusError.u32());
         return;
     }
     const ImTextureID native = ui::texture(tex->preview);
@@ -81,9 +82,9 @@ void TilePalettePanel::draw(EditorContext& ctx) {
     const float size = m_tileSize;
     const float gap = 4.0f;
     const int perRow = ImMax(1, static_cast<int>((ImGui::GetContentRegionAvail().x + gap) / (size + gap)));
-    const float cw = 1.0f / static_cast<float>(tm.columns);
-    const float ch = 1.0f / static_cast<float>(tm.rows);
-    for (i32 i = 0; i < tm.tileCount(); ++i) {
+    const float cw = 1.0f / static_cast<float>(tiles.columns);
+    const float ch = 1.0f / static_cast<float>(tiles.rows);
+    for (i32 i = 0; i < tiles.count(); ++i) {
         if (i % perRow != 0) ImGui::SameLine(0.0f, gap);
         const ImVec2 p = ImGui::GetCursorScreenPos();
         ImGui::PushID(i);
@@ -97,8 +98,8 @@ void TilePalettePanel::draw(EditorContext& ctx) {
         ImGui::PopID();
         const ImVec2 q{p.x + size, p.y + size};
         dl->AddRectFilled(p, q, c.bgRaised.u32(), m.radiusSmall);
-        const float u0 = static_cast<float>(i % tm.columns) * cw;
-        const float v0 = static_cast<float>(i / tm.columns) * ch;
+        const float u0 = static_cast<float>(i % tiles.columns) * cw;
+        const float v0 = static_cast<float>(i / tiles.columns) * ch;
         if (native)
             dl->AddImage(native, {p.x + 2, p.y + 2}, {q.x - 2, q.y - 2}, {u0, v0},
                          {u0 + cw, v0 + ch});

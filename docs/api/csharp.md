@@ -735,7 +735,7 @@ A 2D sprite drawn from a texture asset. The texture is a sprite sheet of columns
 
 ### Tilemap
 
-A grid of tiles drawn from one tileset texture (a sprite sheet of columns x rows cells, indexed row-major from the top-left).
+A grid of tiles drawn from a tileset. A layer can have one of its own.
 
 | Property | Type | Access | Description |
 |---|---|---|---|

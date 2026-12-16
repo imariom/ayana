@@ -1,5 +1,6 @@
 #include <ayana/scene/Tilemap.h>
 #include <ayana/scene/Pathfinding.h>
+#include <ayana/scene/SceneFile.h>
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -104,6 +105,26 @@ TEST_CASE("tile layer: its blocks agree with a plain map, whatever is set (D-217
     for (const auto& [at, tile] : plain) layer.erase(at.first, at.second);
     CHECK(layer.size() == 0);
     CHECK(layer == TileLayer{});
+}
+
+TEST_CASE("tile layer: its own tileset is compared, and saved with the scene (D-217)") {
+    Scene s("Test");
+    Tilemap tm;
+    tm.tileset = "Textures/a.png";
+    tm.layers.resize(2);
+    tm.layers[1].tileset = "Textures/b.png";
+    tm.layers[1].columns = 3;
+    tm.layers[1].rows = 5;
+    tm.layers[1].set(-40, 70, 14);
+    CHECK(tm.tilesetOf(tm.layers[0]).texture == "Textures/a.png");
+    CHECK(tm.tilesetOf(tm.layers[1]).count() == 15);
+    TileLayer other = tm.layers[1];
+    other.tileset = "Textures/c.png";
+    CHECK_FALSE(other == tm.layers[1]); // undo sees the change
+    s.set(s.create("Map"), tm);
+    const auto loaded = readScene(writeScene(s));
+    REQUIRE(loaded);
+    CHECK(loaded->get<Tilemap>(loaded->all().front())->layers == tm.layers);
 }
 
 TEST_CASE("mergeCells joins runs and stacks of equal span") {
