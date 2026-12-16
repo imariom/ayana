@@ -125,6 +125,7 @@ add_executable(ayana-editor
     app/TopBar.cpp
     app/SystemInfo.cpp
     app/Theme.cpp
+    app/Timeline.cpp
     app/Widgets.cpp
     panels/AddElementPanel.cpp
     panels/AssetsPanel.cpp

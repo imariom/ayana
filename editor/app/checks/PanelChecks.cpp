@@ -1,6 +1,7 @@
 // The panel checks (D-153): the command palette, dock tabs and splitters, the Inspector's number fields, context
 // menus, the FileSystem panel and the Assets panel's file operations. Each runs on a copy of the Sandbox and quits on
 // its own; with --screenshot it runs to its frame count instead, for the picture its comment names.
+#include "../../panels/AnimatorPanel.h"
 #include "../../panels/FileSystemPanel.h"
 #include "../../panels/ProfilerPanel.h"
 #include "../../panels/SlicerPanel.h"
@@ -92,6 +93,114 @@ void EditorApp::debugAnimator(u64 frame) {
             endCheck();
         }
     }
+}
+
+// --debug-timeline (D-224; a Sandbox copy; with --screenshot, the Animator panel on a clip): a clip's frames are held
+// longer, moved, deleted and added, and its events moved and added, on the timeline with the mouse.
+void EditorApp::debugTimeline(u64 frame) {
+    static std::vector<ui::DebugRect> rects;
+    static std::string path;
+    static usize before = 0;
+    ImGuiIO& io = ImGui::GetIO();
+    const AnimatorPanel* panel = nullptr;
+    for (const auto& p : m_panels)
+        if (std::string_view(p->id()) == "Animator") panel = static_cast<const AnimatorPanel*>(p.get());
+    if (!panel) return;
+    const auto over = [&](std::string_view name, float x = 0.5f, float y = 0.5f) {
+        const auto r = std::ranges::find(rects, name, &ui::DebugRect::name);
+        if (r == rects.end()) check(false, std::format("timeline: '{}' is on screen", name));
+        else io.AddMousePosEvent(r->min.x + (r->max.x - r->min.x) * x, r->min.y + (r->max.y - r->min.y) * y);
+    };
+    const auto button = [&](bool down) { io.AddMouseButtonEvent(ImGuiMouseButton_Left, down); };
+    const auto click = [&](u64 at, std::string_view name, float x = 0.5f, float y = 0.5f) {
+        if (frame == at || frame == at + 1) over(name, x, y);
+        if (frame == at + 1) button(true);
+        if (frame == at + 2) button(false);
+    };
+    const auto drag = [&](u64 at, std::string_view from, float x, std::string_view to, float toX) {
+        if (frame == at || frame == at + 1) over(from, x);
+        if (frame == at + 1) button(true);
+        if (frame == at + 3) over(to, toX);
+        if (frame == at + 6) button(false);
+    };
+    const auto text = [&] {
+        std::string s = scene::framesText(panel->clip().frames);
+        for (const auto& e : panel->clip().events) s += std::format(", {} {}", e.frame, e.name);
+        return s;
+    };
+    const auto saved = [&] { // what the file says
+        std::ifstream f(m_assets.absolutePath(path), std::ios::binary);
+        std::vector<std::string> errors;
+        return scene::parseClip(std::string(std::istreambuf_iterator<char>(f), {}), errors);
+    };
+    const auto expect = [&](const std::string& want, const std::string& what) {
+        check(text() == want && saved() == panel->clip() && m_commands.undoCount() == before + 1,
+              std::format("timeline: {}, as one undo step ({}; {} steps)", what, text(), m_commands.undoCount() - before));
+        before = m_commands.undoCount();
+    };
+    if (frame == 5) {
+        path = m_ctx.assetOps.newClip("");
+        scene::AnimationClip2D clip;
+        clip.texture = "Textures/tileset.png";
+        clip.columns = 8;
+        clip.rows = 4;
+        clip.frames = {0, 1, 1, 2};
+        clip.events = {{3, "land"}};
+        m_ctx.assetOps.writeText(path, scene::writeClip(clip), "Edit Clip");
+        m_ctx.selectedAsset = path;
+        showPanel("Animator");
+    }
+    if (frame == 18) {
+        check(panel->playing(), "timeline: a clip plays when it's opened");
+        before = m_commands.undoCount();
+    }
+    drag(20, "timeline.block.0", 1.0f, "timeline.block.1", 1.0f);
+    if (frame == 30) expect("0 0 0 1 1 2, 5 land", "dragging a frame's end holds it longer, and the event stays on its picture");
+    drag(32, "timeline.block.0", 0.5f, "timeline.block.2", 1.0f);
+    if (frame == 42) expect("1 1 2 0 0 0, 2 land", "dragging a frame moves it, with its event");
+    drag(44, "timeline.marker.0", 0.5f, "timeline.block.0", 0.25f);
+    if (frame == 54) expect("1 1 2 0 0 0, 0 land", "dragging an event moves it");
+    click(56, "timeline.ruler", 0.75f);
+    if (frame == 60) check(panel->frame() == 4 && !panel->playing(), std::format("timeline: a click on the ruler goes to that frame and stops ({})", panel->frame()));
+    click(62, "timeline-next");
+    if (frame == 66) check(panel->frame() == 5 && m_commands.undoCount() == before, "timeline: the next button goes one on, and neither is an undo step");
+    click(68, "timeline.block.1");
+    if (frame == 72) deleteCommand(); // the Del key: the frame, not the scene's object
+    if (frame == 76) expect("1 1 0 0 0, 0 land", "Delete removes the picked frame");
+    click(78, "timeline.block.0");
+    click(82, "timeline-add-frame");
+    click(88, "cell.5");
+    if (frame == 94) {
+        expect("1 1 5 0 0 0, 0 land", "a cell of the sheet goes in after the picked frame");
+        io.AddKeyEvent(ImGuiKey_Escape, true);
+    }
+    if (frame == 95) io.AddKeyEvent(ImGuiKey_Escape, false);
+    click(98, "timeline.markers", 0.6f);
+    click(101, "timeline.markers", 0.6f);
+    if (frame == 106) expect("1 1 5 0 0 0, 0 land, 3 event", "a double-click under the frames adds an event");
+    if (frame == 107) io.AddInputCharactersUTF8("hit");
+    if (frame == 109) io.AddKeyEvent(ImGuiKey_Enter, true);
+    if (frame == 110) io.AddKeyEvent(ImGuiKey_Enter, false);
+    if (frame == 114) {
+        expect("1 1 5 0 0 0, 0 land, 3 hit", "and its name can be typed right away");
+        for (int i = 0; i < 7; ++i) m_commands.undo();
+    }
+    if (frame == 117) {
+        check(text() == "0 1 1 2, 3 land", "timeline: undo goes all the way back (" + text() + ")");
+        before = m_commands.undoCount();
+    }
+    drag(119, "timeline.block.0", 1.0f, "timeline.block.1", 1.0f);
+    if (frame == 124) {
+        check(text() == "0 0 0 1 1 2, 5 land", "timeline: a drag shows its result as it goes (" + text() + ")");
+        io.AddKeyEvent(ImGuiKey_Escape, true);
+    }
+    if (frame == 126) io.AddKeyEvent(ImGuiKey_Escape, false);
+    if (frame == 130) {
+        check(text() == "0 1 1 2, 3 land" && m_commands.undoCount() == before, "timeline: and Escape puts it back (" + text() + ")");
+        endCheck();
+    }
+    rects.clear();
+    ui::collectDebugRects(&rects);
 }
 
 // --debug-slicer (D-213; a Sandbox copy; with --screenshot, the panel in Shapes): the tileset is sliced by grid, a frame

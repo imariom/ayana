@@ -4103,6 +4103,17 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-224 A clip is edited on a timeline of blocks (2026-12-16, TODO 1.11)
+
+* **A frame held longer is the same cell repeated,** as clips already allow. The timeline shows each run as one block, and
+  dragging its end changes how long it's held. The file format and the player didn't need to change.
+* **Events stay with their picture** when blocks are moved, stretched or removed. Dragging an event alone moves it.
+* **A drag shows its result as it goes** and is one undo step when it ends. Escape puts everything back.
+* **Going to a frame stops playback:** a click on the ruler, a block or an event. The preview shows the playhead's frame.
+* **The timeline widget knows nothing of sprites** (`editor/app/Timeline`): frames, blocks, markers and a playhead, with the
+  panel drawing the blocks and making the changes. 3D clips can use it.
+* **The text fields for frames and events stay,** for typing a long list and for working without a mouse.
+
 ## D-223 Terrains are set up by marking parts of tiles (2026-12-16, TODO 1.10)
 
 * **Edit Terrains in the Tile Palette** splits each tile into three by three parts. Dragging over the parts that are the

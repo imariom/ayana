@@ -1164,6 +1164,37 @@ TEST_CASE("tilemaps from scripts: only collision layers rebuild colliders; a hug
     CHECK_FALSE(lua.execute("scene.find('Map'):set_tile(0, 0, 40, 'Solid')").ok);
 }
 
+TEST_CASE("sprite animation: a clip edited as blocks keeps its events on their pictures (D-224)") {
+    AnimationClip2D clip;
+    clip.frames = {4, 4, 4, 5, 6, 6};
+    clip.events = {{2, "late"}, {3, "five"}, {4, "six"}, {9, "never"}};
+    CHECK(clipBlocks(clip) == std::vector<ClipBlock>{{4, 0, 3}, {5, 3, 1}, {6, 4, 2}});
+    const AnimationClip2D before = clip;
+    moveClipBlock(clip, 0, 2);
+    CHECK(clip.frames == std::vector<i32>{5, 6, 6, 4, 4, 4});
+    CHECK(clip.events == std::vector<AnimationClip2D::Event>{{5, "late"}, {0, "five"}, {1, "six"}, {9, "never"}});
+    moveClipBlock(clip, 2, 0);
+    CHECK(clip == before);
+    moveClipBlock(clip, 1, 1);
+    CHECK(clip == before);
+    resizeClipBlock(clip, 0, 1); // the event on its third frame goes to its last
+    CHECK(clip.frames == std::vector<i32>{4, 5, 6, 6});
+    CHECK(clip.events == std::vector<AnimationClip2D::Event>{{0, "late"}, {1, "five"}, {2, "six"}, {9, "never"}});
+    resizeClipBlock(clip, 1, 3);
+    CHECK(clip.frames == std::vector<i32>{4, 5, 5, 5, 6, 6});
+    CHECK(clip.events[2].frame == 4);
+    removeClipBlock(clip, 1);
+    CHECK(clip.frames == std::vector<i32>{4, 6, 6});
+    CHECK(clip.events == std::vector<AnimationClip2D::Event>{{0, "late"}, {1, "six"}, {9, "never"}});
+    insertClipCell(clip, 1, 7);
+    CHECK(clip.frames == std::vector<i32>{4, 7, 6, 6});
+    CHECK(clip.events[1].frame == 2);
+    removeClipBlock(clip, 9);
+    while (clipBlocks(clip).size() > 1) removeClipBlock(clip, 0);
+    removeClipBlock(clip, 0);
+    CHECK(clip.frames == std::vector<i32>{6, 6});
+}
+
 TEST_CASE("sprite animation: files round-trip; transitions, triggers, clip ends and events (M3-G step 18)") {
     using A = AnimatorController2D;
     std::vector<std::string> errors;
