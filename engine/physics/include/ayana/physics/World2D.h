@@ -61,11 +61,16 @@ inline LayerMasks allLayersCollide() {
     return m;
 }
 
+// How a query sees one-way shapes (D-134): as any other, not at all, or as something falling on them does.
+enum class OneWay : u8 { Solid, Skip, FromAbove };
+
 // What a ray or overlap query looks for.
 struct QueryFilter {
     u16 layers = 0xFFFF;   // the layers it sees (bit n = layer n), whatever those layers collide with
     bool triggers = false; // also sensors (D-129: off by default)
     u64 ignore = 0;        // skip bodies with this userData (0 = none), e.g. the caster's own object
+    BodyId ignoreBody;     // and this one
+    OneWay oneWay = OneWay::Solid; // FromAbove: shape casts and separations only
 };
 
 struct RayHit {
@@ -73,6 +78,20 @@ struct RayHit {
     math::vec2 point;
     math::vec2 normal;
     float fraction = 0.0f;
+};
+
+// A convex shape with rounded corners: a circle (one point), a capsule (two) or a box (four).
+struct RoundShape {
+    std::array<math::vec2, 4> points{};
+    int count = 0;
+    float radius = 0.0f;
+};
+
+// How far a shape is from another body's: below zero is how deep. The normal points to the asking shape.
+struct Separation {
+    BodyId body;
+    math::vec2 normal;
+    float distance = 0.0f;
 };
 
 // Overlap begin/end between a sensor and another body (from the last step()). However many shapes the two have, one
@@ -201,6 +220,13 @@ public:
     std::optional<RayHit> castCircle(math::vec2 from, math::vec2 to, float radius, const QueryFilter& filter = {}) const;
     std::optional<RayHit> castBox(math::vec2 from, math::vec2 to, math::vec2 halfExtents, float angle,
                                   const QueryFilter& filter = {}) const;
+
+    std::optional<RayHit> castShape(math::vec2 from, math::vec2 move, const RoundShape& shape,
+                                    const QueryFilter& filter = {}) const;
+    // Every shape nearer than `within` to `shape` at `at`.
+    std::vector<Separation> separations(math::vec2 at, const RoundShape& shape, float within, const QueryFilter& filter = {}) const;
+    // How fast the body's point that's at `point` in the world moves.
+    math::vec2 pointVelocity(BodyId body, math::vec2 point) const;
 
     // Joints (M3-G step 15). Destroying a body destroys its joints.
     JointId createJoint(const JointDef& def);

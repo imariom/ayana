@@ -4103,6 +4103,19 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-215 A 2D character is moved, not pushed (2026-12-16, TODO 1.5)
+
+* **Our own mover** (`engine/physics`, `Character.h`), made of shape casts: a step goes sideways along the ground, then
+  slides along what it meets, up to five times. Box2D's mover solves planes for capsules only and has no steps, ground
+  or platforms, so most of this would have been ours anyway.
+* **A gap of 0.01 units** is kept to everything. That is what keeps it from catching on the seams between tiles. A box gets
+  slightly rounded corners for the same reason.
+* **Velocity is relative to the ground.** Standing on a platform, a velocity of 0 rides along, so a script never adds the
+  platform's speed itself. Jumping off keeps that speed.
+* **Slopes and steps:** ground steeper than Max Slope is a wall. Ledges up to Step Height are climbed when there is room on
+  top, and followed down, so walking down stairs or a slope never leaves the ground.
+* **Gravity Scale 0 means no ground:** a top-down character only slides along walls.
+
 ## D-214 Sorting layers are named and listed in the project; Y-sorting belongs to a layer (2026-12-16, TODO 1.4)
 
 * **The project lists the layers**, back to front (`sorting_layer.Name = order` or `= y`). Sprites, tile layers, particle
