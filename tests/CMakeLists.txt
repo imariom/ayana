@@ -10,6 +10,7 @@ add_executable(ayana_tests
     test_import.cpp
     test_jobs.cpp
     test_paths.cpp
+    test_profiler.cpp
     test_assets.cpp
     test_physics.cpp
     test_audio.cpp
@@ -24,7 +25,7 @@ ayana_reflect(ayana_tests NAME test_types HEADERS reflect/TestTypes.h NO_MANIFES
 
 # Register each test file as its own ctest entry (by doctest source-file filter)
 # so failures are easy to locate in CTest output.
-foreach(_suite core math log events memory files import jobs paths assets audio model physics ecs reflect)
+foreach(_suite core math log events memory files import jobs paths profiler assets audio model physics ecs reflect)
     add_test(NAME ${_suite} COMMAND ayana_tests --source-file=*test_${_suite}.cpp)
 endforeach()
 
@@ -153,7 +154,7 @@ foreach(_check paint lighting effects colliders shadows water edit prefab scene-
 endforeach()
 # The panel checks: the command palette, dock tabs and splitters, Inspector fields, context menus, the FileSystem and
 # Assets panels.
-foreach(_check palette tabs inspector menus filesystem assets animator)
+foreach(_check palette tabs inspector menus filesystem assets animator profiler)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 # Play mode, the Lua platformer, the Console's links, Lua hot reload, script cards, Assist with the mock provider (the Crate request, Accept, one undo), an agent's
@@ -179,7 +180,7 @@ endif()
 
 # GPU integration tests (real device, pixel checks). Label "gpu": CI skips them.
 if(TARGET ayana_render)
-    add_executable(ayana_gpu_tests gpu/main.cpp gpu/test_render2d_gpu.cpp gpu/test_large_views_gpu.cpp gpu/test_water2d_gpu.cpp gpu/test_preload_gpu.cpp)
+    add_executable(ayana_gpu_tests gpu/main.cpp gpu/test_render2d_gpu.cpp gpu/test_large_views_gpu.cpp gpu/test_water2d_gpu.cpp gpu/test_preload_gpu.cpp gpu/test_timings_gpu.cpp)
     target_link_libraries(ayana_gpu_tests PRIVATE ayana::render ayana::scene ayana::assets doctest::doctest)
     target_compile_definitions(ayana_gpu_tests PRIVATE AYANA_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
     ayana_link_backends(ayana_gpu_tests)

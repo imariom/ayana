@@ -280,5 +280,7 @@ Console SDKs are under NDA, so console code never lives in this repository. Exte
 
 ## Profiling
 
-`ayana/core/Profile.h` defines `AYANA_PROFILE_FRAME/SCOPE/FUNCTION`. They compile to nothing unless the project is
-configured with `-DAYANA_ENABLE_TRACY=ON`, which fetches Tracy and links its client.
+`ayana/core/Profile.h` defines `AYANA_PROFILE_FRAME/SCOPE/FUNCTION`. The named scopes feed the
+editor's Profiler panel (`core/Profiler.h`, D-208), which also shows the GPU's render passes (`rhi::Device::gpuTimes`)
+and memory (`rhi::Device::memory`). With `-DAYANA_ENABLE_TRACY=ON`, which fetches Tracy and links its client, they go to
+Tracy too.

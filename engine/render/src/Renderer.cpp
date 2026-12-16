@@ -436,7 +436,7 @@ const GpuMesh* Renderer::mesh(MeshId id) const {
 
 void Renderer::render(rhi::CommandList& cmd, const RenderWorld& world, const Camera& camera,
                       rhi::TextureHandle target, u32 width, u32 height) {
-    AYANA_PROFILE_FUNCTION();
+    AYANA_PROFILE_SCOPE_IN(Render, "Record drawing");
     if (width == 0 || height == 0) return;
     ensureTargets(width, height);
     m_stats = {};
@@ -954,7 +954,7 @@ void Renderer::applyBloom(rhi::CommandList& cmd, float strength, float spread) {
 
 void Renderer::render2D(rhi::CommandList& cmd, const RenderWorld& world, const Camera2D& camera,
                         rhi::TextureHandle target, u32 width, u32 height, float framebufferScale) {
-    AYANA_PROFILE_FUNCTION();
+    AYANA_PROFILE_SCOPE_IN(Render, "Record drawing");
     if (width == 0 || height == 0) return;
     ensureTargets(width, height);
     m_stats = {};

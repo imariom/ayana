@@ -25,6 +25,7 @@
 #include "EditorCommands.h"
 #include <ayana/core/Log.h>
 #include "CommandPalette.h"
+#include "ProfilerData.h"
 #include "ProjectHub.h"
 #include "Layouts.h"
 #include "Preferences.h"
@@ -131,6 +132,7 @@ struct EditorOptions {
     bool debugLongSession = false;       // --debug-long-session: 600 edits, undo / redo, play / stop; memory levels off
     bool debugConsole = false;           // --debug-console: clickable diagnostics in the Console (M3 step 1)
     bool debugPalette = false;           // --debug-palette: searches, runs a command, stays open (screenshots)
+    bool debugProfiler = false;          // --debug-profiler: CPU scopes, GPU passes and memory during Play; picking a frame
     bool debugAnimator = false;          // --debug-animator: a clip and an animator on the Player, edited, undone, played
     bool debugPrefab = false;            // --debug-prefab: apply, revert, create, instantiate (use a project copy)
     bool debugSceneIo = false;           // --debug-scene-io: edit, save to a temp file, reopen, compare
@@ -250,6 +252,8 @@ private:
     void debugPrefab(u64 frame);
     void debugPalette(u64 frame);
     void debugAnimator(u64 frame);
+    void debugProfiler(u64 frame);
+    void profiledFrame(f32 dt); // frame(), recorded for the Profiler panel when it's shown
     void debugConsole(u64 frame);
     void debugReload(u64 frame);
     void debugFileUndo(u64 frame);
@@ -558,6 +562,8 @@ private:
     std::array<bool, 3> m_focusModeHid{};      // the areas Focus Mode hid
     std::vector<std::string> m_focusModeSelected; // the selected tabs when Focus Mode began
     bool m_reselectSavedTabs = false; // started from the saved ini: select its tabs again (D-156)
+    Profiler m_profiler; // the main thread's scopes, while the Profiler panel is shown (D-208)
+    ProfilerData m_profilerData;
     FrameStats m_frameStats;           // --frame-stats
     bool m_focusMode = false;
     std::array<std::vector<std::string>, 3> m_hiddenPanels; // closed by the left/bottom/right toggles

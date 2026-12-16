@@ -2,6 +2,7 @@
 
 #include "ayana/core/Files.h"
 #include "ayana/core/Log.h"
+#include "ayana/core/Profile.h"
 
 #include <optional>
 #include <memory>
@@ -273,6 +274,7 @@ void AudioEngine::setMasterVolume(float volume) {
 }
 
 void AudioEngine::update() {
+    AYANA_PROFILE_SCOPE_IN(Game, "Audio");
     std::vector<u32> done;
     for (const auto& [id, s] : m->voices)
         if (ma_sound_at_end(&s->sound)) done.push_back(id);

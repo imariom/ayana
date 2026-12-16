@@ -68,6 +68,8 @@ struct ThemeColors {
     // Object-type icon colors
     Color iconCamera, iconLight, iconTerrain, iconFolder, iconFolderScene, iconEnemy, iconRocks;
     Color iconCSharp, iconLua, iconCpp;
+    // The Profiler's bars (D-208): the game's logic, physics, rendering, and the editor itself
+    Color chartGame, chartPhysics, chartRender, chartOther;
     // Floating shadows (menus, palette, dialogs)
     Color shadow;
 };

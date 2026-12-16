@@ -164,8 +164,8 @@ Layout builtinLayout(const std::string& name) {
         auto left = split(ImGuiAxis_Y, S::Second, 282.0f, std::move(elements), leaf({"AddElement"}));
         auto view = viewport();
         view->selected = "UiDesigner";
-        auto files = leaf({"Assets", "FileSystem", "Console", "TilePalette", "Animator"});
-        l.closed = {"TilePalette", "Animator"}; // tiles and animation aren't UI: kept in place, closed
+        auto files = leaf({"Assets", "FileSystem", "Console", "TilePalette", "Animator", "Profiler"});
+        l.closed = {"TilePalette", "Animator", "Profiler"}; // tiles and animation aren't UI: kept in place, closed
         auto inspector = leaf({"Inspector", "History", "Assist"});
         auto center = split(ImGuiAxis_Y, S::Second, 216.0f, std::move(view), std::move(files));
         root = split(ImGuiAxis_X, S::First, 236.0f, std::move(left),
@@ -173,18 +173,19 @@ Layout builtinLayout(const std::string& name) {
         l.root = std::move(*root);
         return l;
     }
-    l.closed = {"UiElements", "AddElement", "Animator"}; // the Animator (D-190): next to the Console, opened from Window
+    // The Animator (D-190) and the Profiler (D-208): next to the Console, opened from Window.
+    l.closed = {"UiElements", "AddElement", "Animator", "Profiler"};
     if (name == "2D") {
         // Tile painting: the Tile Palette under the Hierarchy, Assets and Console below.
         auto left = split(ImGuiAxis_Y, S::Ratio, 0.48f, hierarchy(), leaf({"TilePalette"}));
         auto top = split(ImGuiAxis_X, S::First, 280.0f, std::move(left), viewport());
-        auto bottom = split(ImGuiAxis_X, S::Ratio, 0.64f, leaf({"Assets", "FileSystem"}), leaf({"Console", "History", "Animator"}));
+        auto bottom = split(ImGuiAxis_X, S::Ratio, 0.64f, leaf({"Assets", "FileSystem"}), leaf({"Console", "History", "Animator", "Profiler"}));
         root = split(ImGuiAxis_X, S::Second, 320.0f, split(ImGuiAxis_Y, S::Second, 220.0f, std::move(top), std::move(bottom)),
                      side());
     } else if (name == "Scripting") {
         // Assets (scripts) under the Hierarchy, a tall Console under the viewport.
         auto left = split(ImGuiAxis_Y, S::Ratio, 0.45f, hierarchy(), leaf({"Assets", "FileSystem", "TilePalette"}));
-        auto center = split(ImGuiAxis_Y, S::Second, 320.0f, viewport(), leaf({"Console", "History", "Animator"}));
+        auto center = split(ImGuiAxis_Y, S::Second, 320.0f, viewport(), leaf({"Console", "History", "Animator", "Profiler"}));
         root = split(ImGuiAxis_X, S::Second, 320.0f, split(ImGuiAxis_X, S::First, 280.0f, std::move(left), std::move(center)),
                      side());
     } else { // Default (mockup 01)
@@ -195,7 +196,7 @@ Layout builtinLayout(const std::string& name) {
         auto inspector = leaf({"Inspector", "History", "Assist"});
         inspector->selected = "Inspector";
         auto center = split(ImGuiAxis_Y, S::Second, 216.0f, viewport(),
-                            split(ImGuiAxis_X, S::Ratio, 0.45f, std::move(files), leaf({"Console", "Animator"})));
+                            split(ImGuiAxis_X, S::Ratio, 0.45f, std::move(files), leaf({"Console", "Animator", "Profiler"})));
         root = split(ImGuiAxis_X, S::First, 236.0f, hierarchy(),
                      split(ImGuiAxis_X, S::Second, 314.0f, std::move(center), std::move(inspector)));
     }

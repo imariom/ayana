@@ -4103,6 +4103,24 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-208 The Profiler times named scopes and render passes, only while it's on screen (2026-12-16, TODO 0.15)
+
+* **CPU:** `core/Profiler.h` records the `AYANA_PROFILE_SCOPE`s of one thread's frame. It's always built in and works
+  next to Tracy; with no frame open a scope is one thread-local read. Each scope belongs to a group (game, physics,
+  render, wait, other), and a group's time leaves out what's inside it from other groups, so scripts' fixed updates
+  count as the game's even though physics calls them.
+* **GPU:** `rhi::Device::setTimings / gpuTimes` time each render pass by its `debugName`: timestamp queries on Vulkan,
+  counter samples at stage boundaries on Metal. Results come three frames later. Where the GPU can't (some virtual
+  machines), the panel says so. The TODO made this depend on the render graph (0.7); the passes that exist already have
+  names, so it doesn't wait for it, and the graph's passes will show up the same way.
+* **Metal's pass times** add the vertex and the fragment stage. Tile-based GPUs overlap passes, so the sum can be
+  more than the frame's GPU time; the panel shows both.
+* **Memory:** `Device::memory()` adds up the live textures and buffers as allocated, instead of keeping counters that
+  could drift, plus what the process has from the GPU in all.
+* **The panel** (mockup 06) is closed until Window > Profiler. It records while it's shown; a click on a frame stops
+  recording so it stays. Waiting for the display isn't in the bars: with it, every frame would look full. The editor's
+  own time is a fourth, gray color the mockup doesn't have. GPU and Memory are views of the panel, not tabs of their own.
+
 ## D-207 A packaged game is the player, one pack file and compiled code (2026-12-16, TODO 0.14)
 
 * **File > Build Game** and `ayana-build PROJECT` make `<Name>.app` on macOS, or a folder on Windows and Linux, in

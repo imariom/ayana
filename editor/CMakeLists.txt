@@ -137,6 +137,7 @@ add_executable(ayana-editor
     panels/GamePanel.cpp
     panels/HierarchyPanel.cpp
     panels/HistoryPanel.cpp
+    panels/ProfilerPanel.cpp
     panels/InspectorAsset.cpp
     panels/InspectorFields.cpp
     panels/InspectorPanel.cpp

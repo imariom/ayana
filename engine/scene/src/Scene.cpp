@@ -3,6 +3,7 @@
 #include "ayana/scene/ScriptList.h"
 #include "ayana/scene/Particles.h"
 #include "ayana/scene/Shadows2D.h"
+#include "ayana/core/Profile.h"
 
 #include <ayana/reflect/Registry.h>
 
@@ -375,6 +376,7 @@ bool Scene::isActiveInHierarchy(EntityId id) const {
 // ---- Runtime ----
 
 void Scene::update(float dt, bool simulate, bool particles) {
+    AYANA_PROFILE_SCOPE_IN(Game, "Sprites and particles");
     m_world.view<SpriteRenderer>().each([&](SpriteRenderer& s) {
         if (s.fps > 0.0f) s.time += dt;
     });
@@ -425,6 +427,7 @@ void Scene::emitParticles(EntityId id, i32 count) {
 
 void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* textures, render::ModelCache* models,
                              const math::vec4* tileView) const {
+    AYANA_PROFILE_SCOPE_IN(Render, "Gather the scene");
     out.clear();
     // 2D water first (D-143): a reflection shows what's above its water, so the tiles there are needed too, even
     // above the view.

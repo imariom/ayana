@@ -10,6 +10,7 @@
 #include "ayana/render/FontCache.h"
 #include "ayana/render/RenderWorld.h"
 #include "ayana/render/TextureCache.h"
+#include "ayana/core/Profile.h"
 
 #include <algorithm>
 #include <cctype>
@@ -1168,6 +1169,7 @@ void focus(Scene& scene, EntityId e) {
 } // namespace
 
 UiFrame updateUiInput(Scene& scene, const UiInput& in) {
+    AYANA_PROFILE_SCOPE_IN(Game, "UI input");
     UiFrame out;
     const std::vector<EntityId> order = uiDrawOrder(scene);
     // What's under the pointer: the topmost element that stops it.
@@ -1801,6 +1803,7 @@ void updateUiImpl(Scene& scene, vec2 screen, render::RenderWorld* out, render::T
 
 void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::TextureCache* textures,
               render::FontCache* fonts, EntityId only, int forceState) {
+    const ProfileScope profile("UI layout", out ? ProfileGroup::Render : ProfileGroup::Game);
     updateUiImpl(scene, screen, out, textures, fonts, only, forceState, false);
 }
 

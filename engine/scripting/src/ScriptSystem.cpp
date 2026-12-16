@@ -6,6 +6,7 @@
 
 #include "ayana/audio/AudioEngine.h"
 #include "ayana/core/Log.h"
+#include "ayana/core/Profile.h"
 #include "ayana/platform/InputActions.h"
 #include "ayana/platform/InputState.h"
 #include "ayana/reflect/Registry.h"
@@ -24,6 +25,7 @@
 #include <cstring>
 #include <format>
 #include <initializer_list>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -597,20 +599,29 @@ struct ScriptSystem::Impl final : api::Host {
     void run(const std::vector<Instance*>& targets, Backend::Phase phase, float dt) {
         std::vector<u64> batch;
         Backend* batchBackend = nullptr;
+        scene::ScriptLanguage batchLanguage = scene::ScriptLanguage::CSharp;
+        std::optional<ProfileScope> lua; // one for each row of Lua scripts
         const auto flush = [&] {
-            if (!batch.empty() && batchBackend) batchBackend->runScripts(phase, batch, dt);
+            if (!batch.empty() && batchBackend) {
+                const ProfileScope profile(batchLanguage == scene::ScriptLanguage::CSharp ? "Scripts (C#)" : "Scripts (C++)",
+                                           ProfileGroup::Game);
+                batchBackend->runScripts(phase, batch, dt);
+            }
             batch.clear();
             batchBackend = nullptr;
         };
         for (Instance* inst : targets) {
             if (inst->gone || !inst->created) continue;
             if (!inst->isLua()) {
+                lua.reset();
                 if (inst->backend != batchBackend) flush();
                 batchBackend = inst->backend;
+                batchLanguage = inst->language;
                 batch.push_back(inst->handle);
                 continue;
             }
             flush();
+            if (!lua) lua.emplace("Scripts (Lua)", ProfileGroup::Game);
             if (inst->gone || !inst->on || !scene->exists(inst->entity)) continue;
             if (phase == Backend::Phase::Start) {
                 if (inst->started || !inst->loaded) continue;
@@ -2534,12 +2545,16 @@ void ScriptSystem::update(float dt) {
     ++m->updates;
     sync();
     for (Backend* b : std::vector<Backend*>(m->backends)) b->beginUpdate();
-    m->deliverUiEvents();
-    m->runTimers(); // M3-G step 4: due timers, before on_update
-    m->runTweens(); // M3-G step 12: then the tweens, so on_update sees where they are
-    m->runWalkers(dt); // M3-G step 17: and the walking objects
+    {
+        AYANA_PROFILE_SCOPE_IN(Game, "Timers and tweens");
+        m->deliverUiEvents();
+        m->runTimers(); // M3-G step 4: due timers, before on_update
+        m->runTweens(); // M3-G step 12: then the tweens, so on_update sees where they are
+        m->runWalkers(dt); // M3-G step 17: and the walking objects
+    }
     m->run(m->existing(), Backend::Phase::Update, dt);
     m->flushDestroyed();
+    AYANA_PROFILE_SCOPE_IN(Game, "Lua garbage collection");
     lua_gc(m->L, LUA_GCSTEP, 0);
 }
 
@@ -2557,6 +2572,7 @@ void ScriptSystem::lateUpdate(float dt) {
 
 void ScriptSystem::dispatchPhysicsEvents() {
     if (!initialized() || !m->physics || !m->physics->world()) return;
+    AYANA_PROFILE_SCOPE_IN(Game, "Physics events");
     const physics::World2D& world = *m->physics->world();
     // Copy first: callbacks may spawn or destroy bodies.
     const std::vector<physics::SensorEvent> sensors = world.sensorEvents();

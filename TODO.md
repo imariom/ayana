@@ -113,7 +113,7 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
   - Depends on: 0.11, 0.13
   - Approach: a packaging library used by the editor and a command-line tool, plus a pack-file reader in `engine/assets`. Build each system's package in CI. Signing and notarization can follow
 
-- [ ] **0.15 Add GPU timings and a profiler panel** `[MUST]` `[M]`
+- [x] **0.15 Add GPU timings and a profiler panel** `[MUST]` `[M]`
   - Why: 3D performance work needs numbers
   - Current state: optional Tracy hooks (`engine/core/include/ayana/core/Profile.h:10`) and a frame stats overlay
   - Done when: a panel shows CPU and GPU time per pass and texture, buffer and heap memory, on both backends

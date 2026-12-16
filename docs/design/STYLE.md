@@ -132,6 +132,18 @@ Folder (assets) neutral gray (the accent when one is chosen) · Folder (scene gr
 Enemy red `#FF6B6B` · Rocks tan `#C9A27A` · Script tiles: C# neutral gray,
 Lua `#8FB8FF`, C++ `#6FD3A8`.
 
+### Chart colors (the Profiler, mockup 06, D-208)
+
+| Token | Dark, Dark Gray | Light | Use |
+|---|---|---|---|
+| `chart.game` | `#8FB8FF` | `#3F7AE0` | Game logic |
+| `chart.physics` | `#6FD3A8` | `#2A9D6F` | Physics |
+| `chart.render` | `#FFC24B` | `#D98A00` | Rendering; GPU time |
+| `chart.other` | `#5C5C68` | `#A8A8B4` | The editor itself |
+
+Neighboring pairs stay apart for color-blind readers in this order (bottom to top), so keep it. A chart has a legend, and
+its numbers are in a table beside it; its text uses the text tokens, never a chart color.
+
 ---
 
 ## 3. Typography
