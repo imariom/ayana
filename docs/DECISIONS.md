@@ -4103,6 +4103,20 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-222 Terrains choose the tile that fits (2026-12-16, TODO 1.10)
+
+* **A terrain is a name and some tiles,** each with the neighbors it's drawn for: any of the eight around it. It's kept in the
+  tileset picture's import settings, beside its sprites, so each map that uses the picture has it, and so does a shipped game.
+* **Painting one** picks the tile whose neighbors match the cell's, then does the same for terrain cells around it. The result
+  depends only on which cells are painted, not on the order.
+* **A corner counts only between two sides that do,** which leaves 47 arrangements. A tileset doesn't need them all: the
+  closest tile stands in, and sides matter more than corners. Nine tiles for a patch, or 16 for sides alone, work.
+* **Tiles with the same neighbors are variants.** Which one a cell gets comes from where it is, so it's always the same. One
+  chosen by hand stays while it fits.
+* **A tile belongs to one terrain,** and only its own terrain counts as a neighbor. Tiles are numbers in the tileset's grid, so
+  maps that cut the same picture into another grid can't share its terrains.
+* **The editor and scripts use the same code.**
+
 ## D-221 A brush can be a block of tiles (2026-12-16, TODO 1.10)
 
 * **Drag over several tiles** in the Tile Palette, or with the picker over the map, and the brush, rectangle and fill paint

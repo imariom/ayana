@@ -48,6 +48,21 @@ struct Driver : Behaviour {
         map.fill_tiles(7, 0, 6, 0, 3);
         engine::print("parity: decor cleared " + std::to_string(map.tile_count("Decor")) + ", filled to (7,0) " +
                       std::to_string(map.tile(7, 0)) + ", count " + std::to_string(map.tile_count()));
+        // Terrains (D-222): tiles 0 to 8 of the 3 x 3 sheet are the corners, sides and middle of Grass.
+        Entity land = *scene::find("Land");
+        const auto row = [&](int y) {
+            return std::to_string(land.tile(0, y)) + " " + std::to_string(land.tile(1, y)) + " " + std::to_string(land.tile(2, y)) +
+                   " " + std::to_string(land.tile(3, y));
+        };
+        land.fill_terrain(3, 0, 0, 2, "Grass");
+        engine::print("parity: grass rows " + row(2) + " / " + row(1) + " / " + row(0) + ", terrain '" + land.terrain(1, 1) +
+                      "', outside '" + land.terrain(9, 9) + "'");
+        land.set_terrain(3, 2, "");
+        land.set_terrain(3, 1, "");
+        land.set_terrain(3, 0, "");
+        engine::print("parity: a column less " + row(2) + " / " + row(1) + " / " + row(0) + ", count " + std::to_string(land.tile_count()));
+        engine::print("parity: no such terrain fails " + b(fails([&] { land.set_terrain(0, 0, "Lava"); })) + ", no terrains fails " +
+                      b(fails([&] { map.set_terrain(0, 0, "Grass"); })));
     }
 
     void onUpdate(float) override {

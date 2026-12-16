@@ -290,6 +290,7 @@ int main(int argc, char** argv) {
             },
             startScene);
         scripts.setPreloader(&preloader);
+        scripts.setAssets(&assetDb);
         scripts.setSceneChangedHandler([&] { // scene.load (M3-G step 6, D-178)
             game2D = scene.hasCamera2D();
             scene.applyMainCamera(camera);

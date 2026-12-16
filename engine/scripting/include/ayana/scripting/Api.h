@@ -26,6 +26,7 @@
 #include "ayana/scene/Scene.h"
 #include "ayana/scene/Animation2D.h"
 #include "ayana/scene/DebugDraw.h"
+#include "ayana/scene/Terrain.h"
 #include "ayana/scene/Ui.h"
 
 #include <optional>
@@ -190,6 +191,7 @@ struct Context {
 
     // Tilemaps scripts changed (M3-G step 16): ScriptSystem rebuilds their collision before the next physics step.
     std::vector<EntityId> changedTilemaps;
+    scene::TerrainLibrary* terrains = nullptr; // the tilesets' terrains (D-222): ScriptSystem's
     // The last path_find's points (M3-G step 17), read with path_point.
     std::vector<math::vec3> path;
     // Sprite animation (M3-G step 18): ScriptSystem's animators.
@@ -397,6 +399,20 @@ void entity_fill_tiles(Context& ctx, EntityId e, i32 x0, i32 y0, i32 x1, i32 y1,
 /// `tile`. Empty space is filled up to one cell past the layer's tiles. How many cells changed.
 AYANA_FUNCTION(Group = Entity, Method = flood_fill)
 i32 entity_flood_fill(Context& ctx, EntityId e, i32 x, i32 y, i32 tile, std::optional<std::string_view> layer = std::nullopt);
+
+/// The terrain of the tile at cell (x, y), by the name it has in the tileset, or "" for none.
+AYANA_FUNCTION(Group = Entity, Method = terrain)
+std::string entity_terrain(Context& ctx, EntityId e, i32 x, i32 y, std::optional<std::string_view> layer = std::nullopt);
+
+/// Makes cell (x, y) a terrain of the tileset's ("" erases it): picks the tile that fits, and fits the cells around it.
+AYANA_FUNCTION(Group = Entity, Method = set_terrain)
+void entity_set_terrain(Context& ctx, EntityId e, i32 x, i32 y, std::string_view terrain,
+                        std::optional<std::string_view> layer = std::nullopt);
+
+/// The same for every cell of the rectangle between two corner cells (inclusive, any order).
+AYANA_FUNCTION(Group = Entity, Method = fill_terrain)
+void entity_fill_terrain(Context& ctx, EntityId e, i32 x0, i32 y0, i32 x1, i32 y1, std::string_view terrain,
+                         std::optional<std::string_view> layer = std::nullopt);
 
 /// Erases every tile of a layer.
 AYANA_FUNCTION(Group = Entity, Method = clear_tiles)

@@ -84,3 +84,33 @@ entity 00000000000000000000000000000a03 {
     size (0.5 0.5)
   }
 }
+
+entity 00000000000000000000000000000a04 {
+  EntityInfo {
+    name "Land"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (40 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Tilemap {
+    enabled true
+    tileset @00000000000000000000000000000b01 "Textures/terrain.png"
+    columns 3
+    rows 3
+    layers [
+      {
+        name "Ground"
+        order 0
+        visible true
+        collision false
+        cells [
+        ]
+      }
+    ]
+  }
+}

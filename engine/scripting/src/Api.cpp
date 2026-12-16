@@ -385,6 +385,46 @@ i32 entity_flood_fill(Context& ctx, EntityId e, i32 x, i32 y, i32 tile, std::opt
     return static_cast<i32>(n);
 }
 
+std::string entity_terrain(Context& ctx, EntityId e, i32 x, i32 y, std::optional<std::string_view> layer) {
+    const scene::TileLayer* l = layerOf(ctx, e, "terrain", layer);
+    if (!l || !ctx.terrains) return {};
+    const auto& terrains = ctx.terrains->of(ctx.scene->get<scene::Tilemap>(e)->tilesetOf(*l).texture);
+    const i32 i = scene::terrainOf(terrains, l->get(x, y));
+    return i < 0 ? std::string() : terrains[static_cast<usize>(i)].name;
+}
+
+namespace {
+void fillTerrain(Context& ctx, EntityId e, const char* what, i32 x0, i32 y0, i32 x1, i32 y1, std::string_view terrain,
+                 std::optional<std::string_view> layer) {
+    scene::TileLayer* l = layerOf(ctx, e, what, layer);
+    if (!l) return;
+    const scene::Tileset set = ctx.scene->get<scene::Tilemap>(e)->tilesetOf(*l);
+    static const std::vector<assets::TileTerrain> kNone;
+    const std::vector<assets::TileTerrain>& terrains = ctx.terrains ? ctx.terrains->of(set.texture) : kNone;
+    i32 index = -1;
+    for (usize i = 0; i < terrains.size() && index < 0; ++i)
+        if (terrains[i].name == terrain) index = static_cast<i32>(i);
+    if (index < 0 && !terrain.empty()) return ctx.fail(std::format("{}: the tileset '{}' has no terrain '{}'", what, set.texture, terrain));
+    constexpr i64 kMaxCells = 1 << 18; // a typo can't freeze the game
+    if ((std::abs(static_cast<i64>(x1) - x0) + 1) * (std::abs(static_cast<i64>(y1) - y0) + 1) > kMaxCells)
+        return ctx.fail(std::format("{}: more than {} cells at once", what, kMaxCells));
+    std::vector<std::pair<i32, i32>> cells;
+    for (i32 y = std::min(y0, y1); y <= std::max(y0, y1); ++y)
+        for (i32 x = std::min(x0, x1); x <= std::max(x0, x1); ++x) cells.push_back({x, y});
+    scene::paintTerrain(*l, terrains, index, cells);
+    tilesChanged(ctx, e, *l);
+}
+} // namespace
+
+void entity_set_terrain(Context& ctx, EntityId e, i32 x, i32 y, std::string_view terrain, std::optional<std::string_view> layer) {
+    fillTerrain(ctx, e, "set_terrain", x, y, x, y, terrain, layer);
+}
+
+void entity_fill_terrain(Context& ctx, EntityId e, i32 x0, i32 y0, i32 x1, i32 y1, std::string_view terrain,
+                         std::optional<std::string_view> layer) {
+    fillTerrain(ctx, e, "fill_terrain", x0, y0, x1, y1, terrain, layer);
+}
+
 void entity_clear_tiles(Context& ctx, EntityId e, std::optional<std::string_view> layer) {
     scene::TileLayer* l = layerOf(ctx, e, "clear_tiles", layer);
     if (!l || l->size() == 0) return;

@@ -170,6 +170,7 @@ struct ScriptSystem::Impl final : api::Host {
     // --- Scenes (M3-G step 6, D-178) ------------------------------------------------------
     SceneLoader sceneLoader;
     scene::AssetPreloader* preloader = nullptr;
+    scene::TerrainLibrary terrains;
     std::string mainScene;                         // scene.current()
     std::function<void()> sceneChangedHandler;
     ScriptSystem::RumbleHandler rumbleHandler;
@@ -2363,6 +2364,7 @@ void ScriptSystem::init(scene::Scene& scene, scene::PhysicsSystem2D* physics, co
     m->languageAtStart = scene::strings().language();
     m->animators.setLoader(m->loader);
     m->ctx.animators = &m->animators;
+    m->ctx.terrains = &m->terrains;
 #ifdef NDEBUG
     m->ctx.debugDrawing = m_debugDrawing.value_or(false);
 #else
@@ -2699,6 +2701,10 @@ void ScriptSystem::setSceneLoader(SceneLoader loader, std::string current) {
 
 void ScriptSystem::setPreloader(scene::AssetPreloader* preloader) {
     if (m) m->preloader = preloader;
+}
+
+void ScriptSystem::setAssets(const assets::AssetDatabase* database) {
+    if (m) m->terrains.init(database);
 }
 
 void ScriptSystem::setSaveFolder(const std::filesystem::path& folder) {
