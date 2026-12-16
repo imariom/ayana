@@ -4103,6 +4103,16 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-213 Sprites are found by grid or by gaps, and carry a collision shape (2026-12-16, TODO 1.3)
+
+* **Grid** slicing takes a cell size, margin and spacing, and leaves out empty cells. **Gaps** finds groups of touching
+  visible pixels, joins those whose rectangles overlap, and puts them in reading order. Both make plain frames (D-210).
+* **A frame's collision shape** is a `texture.shape` line in the `.meta`: corners in the frame's pixels. It can be fitted
+  to the visible pixels (convex, about eight corners), then changed by hand.
+* **Colliders copy it.** A Collider 2D added to a sprite whose frame has a shape starts as that polygon, and "Use
+  Sprite's Shape" in the Inspector takes it again. It doesn't follow the sprite's animation: a body whose shape changes
+  every few frames pushes itself out of walls and loses its contacts.
+
 ## D-212 Polygon colliders are cut into convex pieces; events count bodies, not pieces (2026-12-16, TODO 1.2)
 
 * **Collider 2D** gets a Polygon shape: corners in order, either way round, convex or not. Box2D only takes convex

@@ -7,6 +7,8 @@
 #include <ayana/math/Math.h>
 #include <ayana/render/TextureCache.h>
 
+#include <vector>
+
 namespace ayana::scene {
 
 // The frame's rectangle in the object's own units, before its position, rotation and scale.
@@ -16,7 +18,10 @@ struct SpriteRect {
 };
 SpriteRect spriteRect(const SpriteRenderer& sprite, const render::CachedTexture& texture);
 
-// The same in the world.
+// The collision shape set up for the sprite's frame, in the object's own units (D-213). Empty when it has none.
+std::vector<math::vec2> spriteShape(const SpriteRenderer& sprite, const render::CachedTexture& texture);
+
+// A frame's rectangle in the world.
 struct SpritePlacement {
     math::vec2 center;
     math::vec2 size;       // never negative: `flipX` is applied when drawing

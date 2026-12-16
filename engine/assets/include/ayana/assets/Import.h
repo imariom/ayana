@@ -28,9 +28,11 @@ struct SpriteFrame {
     i32 x = 0, y = 0, width = 1, height = 1;
     math::vec2 pivot{0.5f, 0.5f}; // the point placed at the object: 0, 0 is the bottom left, 1, 1 the top right
     std::string name;
+    // Its collision shape (D-213): corners in order, in pixels from the frame's top left corner. Empty: none.
+    std::vector<math::vec2> shape;
     bool operator==(const SpriteFrame& o) const {
         return x == o.x && y == o.y && width == o.width && height == o.height && pivot.x == o.pivot.x &&
-               pivot.y == o.pivot.y && name == o.name;
+               pivot.y == o.pivot.y && name == o.name && shape == o.shape;
     }
 };
 
@@ -38,7 +40,7 @@ struct TextureImport {
     bool smooth = false; // texture.filter smooth: sprites and tiles are sampled smoothly, not pixelated
     u32 maxSize = 0;     // texture.max_size: the longest side in memory, in pixels (0: as in the file)
     // texture.frame x y width height pivotX pivotY [name], a line each: its sprites, in order. They don't change the
-    // image. None: the whole image is one sprite, or the grid a Sprite Renderer gives.
+    // image. texture.shape i x y x y ...: the collision shape of frame i. None: the whole image is one sprite, or the grid a Sprite Renderer gives.
     std::vector<SpriteFrame> frames;
     bool operator==(const TextureImport&) const = default;
 
