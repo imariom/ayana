@@ -357,3 +357,88 @@ TEST_CASE("large views: sprites outside the view are skipped, and a texture's fr
     textures.shutdown();
     std::filesystem::remove_all(dir);
 }
+
+TEST_CASE("large views: small textures end up sharing one, look the same and draw together") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    const auto dir = std::filesystem::temp_directory_path() / ("ayana-atlas-" + std::to_string(std::random_device{}()));
+    std::filesystem::create_directories(dir);
+    const std::vector<std::string> names{"a.png", "b.png", "c.png"};
+    for (const std::string& n : names)
+        std::filesystem::copy_file(std::string(AYANA_SOURCE_DIR) + "/samples/Sandbox/Assets/Textures/tileset.png", dir / n);
+    {
+        assets::ImportSettings smooth;
+        assets::TextureImport{.smooth = true}.store(smooth);
+        std::ofstream(dir / "c.png.meta", std::ios::binary) << assets::metaText(Guid::generate(), smooth);
+    }
+    assets::AssetDatabase db;
+    REQUIRE(db.open(dir));
+    render::TextureCache textures;
+    textures.init(*gpu.device, db);
+
+    scene::registerReflection();
+    scene::Scene s;
+    // Whole images, grid cells and turned ones, taking turns, so without sharing every sprite is a batch of its own.
+    for (int i = 0; i < 12; ++i) {
+        const scene::EntityId e = s.create("Sprite");
+        s.transform(e).position = {static_cast<float>(i % 4) * 2.0f - 3.0f, static_cast<float>(i / 4) * 2.0f - 2.0f, 0.0f};
+        scene::SpriteRenderer r;
+        r.texture = names[static_cast<usize>(i) % 2];
+        r.columns = i % 3 ? 8 : 1;
+        r.rows = i % 3 ? 4 : 1;
+        r.firstFrame = i;
+        r.pixelsPerUnit = i % 3 ? 11.0f : 80.0f;
+        s.set(e, std::move(r));
+    }
+    const scene::EntityId blurred = s.create("Smooth");
+    scene::SpriteRenderer r;
+    r.texture = "c.png";
+    r.pixelsPerUnit = 37.0f;
+    r.order = -1;
+    s.set(blurred, std::move(r));
+
+    render::Camera2D cam;
+    cam.pixelPerfect = false;
+    cam.zoom = 37.0f;
+    constexpr u32 kW = 320, kH = 256;
+    const auto shot = [&](u32& draws) {
+        render::RenderWorld world;
+        s.buildRenderWorld(world, &textures);
+        world.drawGrid = false;
+        auto px = draw(gpu, world, cam, kW, kH);
+        draws = gpu.renderer.stats().drawCalls;
+        return px;
+    };
+    const auto sameLook = [](const std::vector<u8>& x, const std::vector<u8>& y) { // smooth sampling may round differently
+        usize off = 0;
+        for (usize i = 0; i < x.size(); ++i) off += std::abs(int{x[i]} - int{y[i]}) > 2;
+        return off;
+    };
+    u32 apart = 0, together = 0, changed = 0;
+    const auto before = shot(apart);
+    CHECK(textures.get("a.png")->texture != textures.get("b.png")->texture);
+    for (int i = 0; i < 40; ++i) textures.update();
+    const rhi::TextureHandle shared = textures.get("a.png")->texture;
+    CHECK(shared == textures.get("b.png")->texture);
+    CHECK(shared == textures.get("c.png")->texture);
+    const auto after = shot(together);
+    CHECK(sameLook(before, after) == 0);
+    CHECK(together + 10 <= apart);
+
+    // A file that changes leaves the shared texture, which stays for the others.
+    const assets::AssetChange change{.kind = assets::AssetChange::Kind::Modified, .path = "a.png"};
+    textures.onAssetsChanged({&change, 1});
+    CHECK(textures.get("a.png")->texture != shared);
+    CHECK(textures.get("b.png")->texture == shared);
+    CHECK(sameLook(before, shot(changed)) == 0);
+    // And goes with the last of them.
+    for (const char* n : {"b.png", "c.png"}) {
+        CHECK(gpu.device->textureDesc(shared));
+        const assets::AssetChange gone{.kind = assets::AssetChange::Kind::Removed, .path = n};
+        textures.onAssetsChanged({&gone, 1});
+    }
+    CHECK_FALSE(gpu.device->textureDesc(shared));
+
+    textures.shutdown();
+    std::filesystem::remove_all(dir);
+}

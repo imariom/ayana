@@ -4103,6 +4103,21 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-211 Small textures are packed together while running, not into files (2026-12-16, TODO 1.1)
+
+* **Textures up to 256 x 256** share pages of up to 1024 x 1024, so sprites, tiles and UI images from different files
+  draw in one batch. `stb_rect_pack` (already part of the pinned stb) places them.
+* **When:** a texture first gets one of its own, so nothing waits for packing. Once no small texture has arrived for 30
+  frames, those loaded since are packed together, one page a frame. The TODO said "at import", but import sees one file
+  at a time, and a page of files that aren't used together would only waste memory.
+* **What code sees:** `CachedTexture::region` is where the image is in `texture`, and `inTexture()` converts a
+  rectangle. Both can change between frames, so a texture handle isn't kept. Previews in the editor stay separate.
+* **Two pixels of border** repeat each image's edge, so smooth sampling never shows a neighbor.
+* **A changed file** gets its own texture again and is packed with the next ones; its old place stays empty until
+  everything in that page is gone.
+
+**Would change if:** texture compression arrives; packing would then belong in the packaging step.
+
 ## D-210 Sprite frames are import settings of their texture (2026-12-16, TODO 1.1)
 
 * **A frame** is a rectangle in the file's pixels, a pivot and an optional name, kept as a `texture.frame` line in the

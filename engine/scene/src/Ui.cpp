@@ -405,7 +405,7 @@ struct Drawer {
         // The sheet cell, or the texture's own frame.
         const render::FrameView shown = tex ? render::frameView(*tex, img.columns, img.rows, img.frame)
                                             : render::FrameView{.size = {1.0f, 1.0f}};
-        const vec4 cell = shown.uv;
+        const vec4 cell = tex ? tex->inTexture(shown.uv) : shown.uv;
         const vec2 cellPx = shown.size;
         const float unit = scale / std::max(0.01f, img.pixelScale); // screen pixels per image pixel
 

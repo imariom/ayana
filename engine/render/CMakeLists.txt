@@ -1,4 +1,5 @@
 add_library(ayana_render STATIC
+    src/Atlas.cpp
     src/Camera.cpp
     src/Camera2D.cpp
     src/Font.cpp

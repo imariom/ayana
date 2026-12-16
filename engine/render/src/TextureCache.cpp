@@ -2,10 +2,19 @@
 
 #include "ayana/assets/Import.h"
 #include "ayana/core/Log.h"
+#include "ayana/render/Atlas.h"
 
 #include <algorithm>
 
 namespace ayana::render {
+
+namespace {
+
+constexpr u32 kSmallSide = 256;  // images at most this large share a texture
+constexpr u32 kPageSide = 1024;  // 4 MB: made in one frame without a hitch
+constexpr u32 kQuietFrames = 30; // loading is over: what a scene needs arrives within a few frames
+
+} // namespace
 
 i32 frameCount(const CachedTexture& texture, i32 columns, i32 rows) {
     const i32 cells = std::max(1, columns) * std::max(1, rows);
@@ -43,15 +52,61 @@ void TextureCache::shutdown() {
     m_imports.clear();
     for (auto& [path, t] : m_textures) release(t);
     m_textures.clear();
+    m_small.clear();
+    m_pages.clear();
     if (m_device) release(m_white);
     m_white = {};
     m_device = nullptr;
 }
 
 void TextureCache::release(CachedTexture& t) {
-    if (t.texture) m_device->destroy(t.texture);
+    if (t.texture) releaseTexture(t.texture);
     if (t.preview) m_device->destroy(t.preview);
     t.texture = t.preview = {};
+    t.region = {0, 0, 1, 1};
+}
+
+void TextureCache::releaseTexture(rhi::TextureHandle texture) {
+    const auto page = std::ranges::find_if(m_pages, [&](const auto& p) { return p.first == texture; });
+    if (page != m_pages.end()) {
+        if (--page->second > 0) return;
+        m_pages.erase(page);
+    }
+    m_device->destroy(texture);
+}
+
+void TextureCache::packSmall() {
+    // By name, so the same images make the same page every time.
+    std::vector<std::string> paths;
+    for (const auto& [path, image] : m_small) paths.push_back(path);
+    std::ranges::sort(paths);
+    std::vector<const assets::ImageData*> images;
+    for (const std::string& path : paths) images.push_back(&m_small.at(path));
+    const AtlasPage page = packAtlas(images, kPageSide);
+    const rhi::TextureHandle texture = m_device->createTexture({.width = page.image.width,
+                                                                .height = page.image.height,
+                                                                .format = rhi::Format::RGBA8UnormSrgb,
+                                                                .usage = rhi::TextureUsage::Sampled,
+                                                                .initialData = page.image.rgba.data(),
+                                                                .debugName = "Atlas"});
+    if (!texture) { // they keep the textures they have
+        m_small.clear();
+        return;
+    }
+    const float w = static_cast<float>(page.image.width), h = static_cast<float>(page.image.height);
+    u32 count = 0;
+    for (usize i = 0; i < paths.size(); ++i) {
+        if (!page.places[i]) continue; // the next page
+        CachedTexture& t = m_textures.at(paths[i]);
+        const float x = static_cast<float>(page.places[i]->x), y = static_cast<float>(page.places[i]->y);
+        releaseTexture(t.texture);
+        t.texture = texture;
+        t.region = {x / w, y / h, (x + static_cast<float>(images[i]->width)) / w, (y + static_cast<float>(images[i]->height)) / h};
+        m_small.erase(paths[i]);
+        ++count;
+    }
+    m_pages.emplace_back(texture, count);
+    log::debug("Packed {} textures into one of {} x {}", count, page.image.width, page.image.height);
 }
 
 assets::TextureImport TextureCache::settingsOf(std::string_view path) const {
@@ -82,12 +137,14 @@ void TextureCache::update() {
         if (r.value) uploaded += r.value->image.rgba.size();
         finish(path, m_textures[path], std::move(r));
     }
+    if (m_small.size() > 1 && ++m_quietFrames > kQuietFrames) packSmall();
 }
 
 void TextureCache::finish(const std::string& path, CachedTexture& out, Imports::Result result) {
     release(out);
+    m_small.erase(path);
     out.failed = true;
-    const std::optional<assets::ImportedTexture>& imported = result.value;
+    std::optional<assets::ImportedTexture>& imported = result.value;
     if (!imported) {
         log::error("Texture {}: {}", path, result.error);
         return;
@@ -112,12 +169,19 @@ void TextureCache::finish(const std::string& path, CachedTexture& out, Imports::
                                            .debugName = path});
     out.failed = !out.texture;
     ++out.revision;
-    if (!m_previews) return;
+    if (m_previews) makePreview(path, out, *image);
+    if (!out.failed && image->width <= kSmallSide && image->height <= kSmallSide) {
+        m_small.insert_or_assign(path, std::move(imported->image));
+        m_quietFrames = 0;
+    }
+}
+
+void TextureCache::makePreview(const std::string& path, CachedTexture& out, const assets::ImageData& image) {
     // Previews: small images are scaled up with nearest sampling so pixel art
     // stays crisp in UI thumbnails and the tile palette (Dear ImGui samples linearly).
-    const u32 longest = std::max(image->width, image->height);
+    const u32 longest = std::max(image.width, image.height);
     const u32 factor = longest >= 512 ? 1u : std::clamp(512u / longest, 1u, 16u);
-    const assets::ImageData big = assets::upscaleNearest(*image, factor);
+    const assets::ImageData big = assets::upscaleNearest(image, factor);
     out.preview = m_device->createTexture({.width = big.width,
                                            .height = big.height,
                                            .format = rhi::Format::RGBA8Unorm,
@@ -163,6 +227,7 @@ void TextureCache::onAssetsChanged(std::span<const assets::AssetChange> changes)
         if (it == m_textures.end()) continue;
         if (c.kind == assets::AssetChange::Kind::Removed) {
             release(it->second);
+            m_small.erase(c.path);
             m_textures.erase(it);
         } else if (c.kind == assets::AssetChange::Kind::Modified) {
             load(it->first, it->second);

@@ -1,8 +1,11 @@
 // Sprite frames, pivots and what's skipped outside the view (D-210).
+#include <ayana/render/Atlas.h>
 #include <ayana/scene/Sprites.h>
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <numbers>
 #include <vector>
 
@@ -94,4 +97,40 @@ TEST_CASE("sprites: only what's surely outside the view is skipped") {
     CHECK_FALSE(scene::rectInView({5, 15}, {20, 1}, 0.0f, view));
     CHECK(scene::rectInView({5, 15}, {20, 1}, std::numbers::pi_v<float> * 0.5f, view));
     CHECK(scene::rectInView({-1.5f, 5}, {-4, 1}, 0.0f, view)); // a flipped size
+}
+
+TEST_CASE("sprites: packed images keep their pixels, don't overlap and repeat their edges") {
+    std::vector<assets::ImageData> images;
+    for (u32 i = 0; i < 40; ++i) {
+        assets::ImageData im{.width = 1 + (i * 7) % 60, .height = 1 + (i * 13) % 50, .rgba = {}};
+        for (u32 p = 0; p < im.width * im.height; ++p)
+            for (const u8 v : {static_cast<u8>(i + 1), static_cast<u8>(p), static_cast<u8>(p >> 8), u8{255}}) im.rgba.push_back(v);
+        images.push_back(std::move(im));
+    }
+    std::vector<const assets::ImageData*> list;
+    for (const auto& im : images) list.push_back(&im);
+    const render::AtlasPage page = render::packAtlas(list, 1024);
+    CHECK(page.image.width <= 512);
+    CHECK(page.image.height <= 512);
+    const auto pixel = [](const assets::ImageData& im, u32 x, u32 y) { return im.rgba.data() + (usize{y} * im.width + x) * 4; };
+    usize wrong = 0;
+    for (usize i = 0; i < images.size(); ++i) {
+        REQUIRE(page.places[i]);
+        const auto [px, py] = *page.places[i];
+        const assets::ImageData& im = images[i];
+        for (i32 y = -2; y < static_cast<i32>(im.height) + 2; ++y)
+            for (i32 x = -2; x < static_cast<i32>(im.width) + 2; ++x) {
+                const u32 fx = static_cast<u32>(std::clamp(x, 0, static_cast<i32>(im.width) - 1));
+                const u32 fy = static_cast<u32>(std::clamp(y, 0, static_cast<i32>(im.height) - 1));
+                wrong += std::memcmp(pixel(im, fx, fy), pixel(page.image, static_cast<u32>(static_cast<i32>(px) + x), static_cast<u32>(static_cast<i32>(py) + y)), 4) != 0;
+            }
+    }
+    CHECK(wrong == 0);
+    // What doesn't fit is left for the next page.
+    const render::AtlasPage small = render::packAtlas(list, 64);
+    usize placed = 0;
+    for (const auto& p : small.places) placed += p.has_value();
+    CHECK(placed > 0);
+    CHECK(placed < images.size());
+    CHECK(small.image.width == 64);
 }
