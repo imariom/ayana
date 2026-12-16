@@ -49,6 +49,15 @@ def main(editor: str) -> int:
         second = start(editor, settings, projects)
         expect("Created project" not in second and "Opened project" not in second,
                "the second start opens the Hub and copies nothing")
+        # View options are kept from one start to the next: turned off in the file, the third start reads and saves them.
+        prefs = os.path.join(settings, "editor-settings.txt")
+        saved = open(prefs, encoding="utf-8").read()
+        expect("show_rulers=1" in saved and "show_pixel_grid=1" in saved, "rulers and the pixel grid start on")
+        with open(prefs, "w", encoding="utf-8") as f:
+            f.write(saved.replace("show_rulers=1", "show_rulers=0").replace("show_pixel_grid=1", "show_pixel_grid=0"))
+        start(editor, settings, projects)
+        saved = open(prefs, encoding="utf-8").read()
+        expect("show_rulers=0" in saved and "show_pixel_grid=0" in saved, "and stay off once turned off")
     return 1 if failed else 0
 
 

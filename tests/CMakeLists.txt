@@ -331,6 +331,12 @@ if(TARGET ayana-player AND TARGET ayana-editor)
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/install/test_installed_copy.py
                 ${CMAKE_COMMAND} ${CMAKE_BINARY_DIR} ${PROJECT_SOURCE_DIR} ${_installed_flags})
     set_tests_properties(installed_copy PROPERTIES TIMEOUT 900)
+    if(APPLE)
+        add_test(NAME mac_app
+            COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/install/test_installed_copy.py
+                    ${CMAKE_COMMAND} ${CMAKE_BINARY_DIR} ${PROJECT_SOURCE_DIR} ${_installed_flags} --app)
+        set_tests_properties(mac_app PROPERTIES TIMEOUT 900 LABELS "gpu;editor")
+    endif()
 endif()
 
 # Packaged games (D-207): Meadow Dash in each language, played without Ayana or the project.

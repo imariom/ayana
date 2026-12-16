@@ -9,9 +9,8 @@
 #include "Widgets.h"
 
 #include <ayana/core/Log.h>
+#include <ayana/core/Paths.h>
 #include <ayana/scripting/NativeModule.h>
-
-#include <SDL3/SDL.h>
 
 #include "../panels/AssistPanel.h"
 #include "assist/Socket.h"
@@ -300,8 +299,7 @@ std::string readFile(const fs::path& p) {
 
 // ayana-player, next to the editor.
 fs::path playerExecutable() {
-    const char* base = SDL_GetBasePath();
-    const fs::path dir = base ? fs::path(base) : fs::current_path();
+    const fs::path& dir = executableDir(); // not SDL_GetBasePath(): that's Contents/Resources in Ayana.app
 #if defined(_WIN32)
     return dir / "ayana-player.exe";
 #else

@@ -4103,6 +4103,39 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-234 Ayana.app is an install layout (2026-12-16)
+
+* `cmake --install <build> --component ayana-app --prefix <folder>` makes `<folder>/Ayana.app`: the installed copy of D-203
+  with the programs in `Contents/MacOS` and the rest, `managed/` included, in `Contents/Resources/ayana`. `installedData()`
+  looks there too.
+* **The build still makes plain programs.** Running from `build/` and the scripted checks don't change.
+* **Signed ad hoc**, the same as packaged games: enough for the machine it's made on. A copy that others download needs an
+  Apple certificate and notarization.
+* **`app-icon.icns` starts at 128 pixels.** macOS put its own 16 and 32 pixel pictures on a gray plate; without them it
+  shrinks a bigger one, which looks right.
+* Test: `mac_app`, which is `installed_copy` with this layout, plus the signature, the icon and starting the editor.
+
+## D-233 The editor sets its icon itself, except on Windows (2026-12-16)
+
+* **macOS and Linux:** the window is given a small picture built into the program (`Window::setIcon`), so a plain program
+  in `build/` has the icon too. Under Wayland the desktop takes icons from a `.desktop` file, which Ayana doesn't install.
+* **Windows:** an icon resource in `ayana-editor.exe`, which Explorer, the taskbar and the window all use.
+* **Only the editor.** A game isn't Ayana: the player and packaged games keep the system's icon until games can have their own.
+
+## D-232 The logo and icons are the owner's artwork, in editor/assets/branding (2026-12-16)
+
+* **The "A" in the top bar and the Project Hub is a picture**, the same on every theme, in place of the triangle that code
+  drew. The tokens `logo.body` and `logo.crossbar` are gone with it.
+* It's built into the program, like the fonts, and shrunk once to the exact size in pixels it's shown at.
+* **The SVGs have no blur filters.** Many programs don't draw those, and showed the shadows as hard bands. Gradients and a
+  few faint outlines look the same everywhere.
+
+## D-231 Editing several objects changes only the axis edited (2026-12-16)
+
+* **An X typed for several selected objects leaves each its own Y and Z.** The whole position was copied before, which put them
+  all on one spot. The same goes for scale, rotation and every other vector in the Inspector. Colors still go as a whole.
+* **The Animator's timeline follows the playhead** in a clip longer than the panel, when it moves to another frame.
+
 ## D-229 Mip levels, arrays and cubes in the RHI (2026-12-16, TODO 0.5)
 
 * **A texture is 2D, an array or a cube, with any number of mip levels.** A pass renders into one level of one layer, which is

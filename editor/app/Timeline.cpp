@@ -30,6 +30,14 @@ Timeline::Action Timeline::draw(const char* id, const View& view) {
     const i32 frames = std::max(1, view.length);
     if (m_drag == Part::None) m_frameWidth = std::clamp((room - 24.0f) / static_cast<float>(frames), 16.0f, 44.0f);
     const float w = m_frameWidth;
+    // A clip longer than the panel: go along with the playhead when it moves to another frame (playing, the buttons), but
+    // leave the view alone otherwise, so it can be scrolled away.
+    if (const int frame = static_cast<int>(view.playhead); frame != m_shownFrame) {
+        m_shownFrame = frame;
+        const float head = view.playhead * w, scroll = ImGui::GetScrollX(), wide = ImGui::GetWindowSize().x;
+        if (m_drag == Part::None && (head < scroll + 8.0f || head > scroll + wide - w - 8.0f))
+            ImGui::SetScrollX(std::max(0.0f, head - wide * 0.25f));
+    }
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const float blocksY = p.y + kRuler, markersY = blocksY + kBlocks, bottom = markersY + kMarkers;
     ImGui::InvisibleButton("##area", {std::max(room, w * static_cast<float>(frames) + 24.0f), kRuler + kBlocks + kMarkers});
@@ -134,6 +142,8 @@ Timeline::Action Timeline::draw(const char* id, const View& view) {
     const float hx = IM_ROUND(x(view.playhead)) + 0.5f;
     dl->AddLine({hx, p.y + 6.0f}, {hx, bottom}, c.textPrimary.u32(), 1.0f);
     dl->AddTriangleFilled({hx - 5.0f, p.y + 1.0f}, {hx + 5.0f, p.y + 1.0f}, {hx, p.y + 8.0f}, c.textPrimary.u32());
+    ui::debugRect("timeline.view", {left, p.y}, {right, bottom});
+    ui::debugRect("timeline.playhead", {hx, p.y}, {hx, bottom});
     ui::debugRect("timeline.ruler", p, {x(static_cast<float>(frames)), blocksY});
     ui::debugRect("timeline.markers", {p.x, markersY}, {x(static_cast<float>(frames)), bottom});
     ImGui::EndChild();

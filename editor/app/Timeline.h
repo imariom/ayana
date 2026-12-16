@@ -50,6 +50,7 @@ public:
 private:
     Part m_drag = Part::None;
     bool m_moved = false;
+    int m_shownFrame = -1; // the playhead's, when it last moved
     float m_frameWidth = 20.0f; // kept during a drag, so that nothing slides away from under the mouse
 };
 

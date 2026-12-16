@@ -60,9 +60,11 @@ const fs::path& executableDir() {
 
 const fs::path& installedData() {
     static const fs::path dir = [] {
-        const fs::path data = executableDir().parent_path() / "share" / "ayana";
+        const fs::path root = executableDir().parent_path();
         std::error_code ec;
-        return fs::is_directory(data, ec) ? data : fs::path{};
+        for (const fs::path& data : {root / "share" / "ayana", root / "Resources" / "ayana"}) // the second in Ayana.app
+            if (fs::is_directory(data, ec)) return data;
+        return fs::path{};
     }();
     return dir;
 }
