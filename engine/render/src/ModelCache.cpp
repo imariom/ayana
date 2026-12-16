@@ -1,6 +1,6 @@
 #include "ayana/render/ModelCache.h"
 
-#include "ayana/assets/Model.h"
+#include "ayana/assets/Import.h"
 #include "ayana/core/Log.h"
 
 #include <cstring>
@@ -15,6 +15,7 @@ void ModelCache::init(rhi::Device& device, const assets::AssetDatabase& database
 }
 
 void ModelCache::shutdown() {
+    m_imports.clear();
     for (auto& [path, m] : m_models) release(m);
     m_models.clear();
     m_device = nullptr;
@@ -25,13 +26,37 @@ void ModelCache::release(CachedModel& m) {
     m.parts.clear();
 }
 
+assets::ModelImport ModelCache::settingsOf(std::string_view path) const {
+    const assets::AssetInfo* info = m_database->find(path);
+    return info ? assets::ModelImport::from(info->settings) : assets::ModelImport{};
+}
+
 void ModelCache::load(const std::string& path, CachedModel& out) {
+    Imports::Result r;
+    r.value = assets::importModel(m_database->absolutePath(path), settingsOf(path), m_database->cacheFolder(), &r.error);
+    finish(path, out, std::move(r));
+}
+
+void ModelCache::preload(const std::string& path, JobSystem& jobs) {
+    if (!m_device || !m_database || m_models.contains(path)) return;
+    m_imports.start(path, jobs,
+                    [source = m_database->absolutePath(path), settings = settingsOf(path),
+                     cache = m_database->cacheFolder()](std::string& error) {
+                        return assets::importModel(source, settings, cache, &error);
+                    });
+}
+
+void ModelCache::update() {
+    const std::vector<std::string> finished = m_imports.finished();
+    if (!finished.empty()) finish(finished.front(), m_models[finished.front()], m_imports.take(finished.front()));
+}
+
+void ModelCache::finish(const std::string& path, CachedModel& out, Imports::Result result) {
     release(out);
     out.failed = true;
-    std::string error;
-    const auto model = assets::loadModel(m_database->absolutePath(path), &error);
+    const std::optional<assets::ModelData>& model = result.value;
     if (!model) {
-        log::error("Model {}: {}", path, error);
+        log::error("Model {}: {}", path, result.error);
         return;
     }
     bool textured = false;
@@ -63,13 +88,15 @@ const CachedModel* ModelCache::get(std::string_view path) {
     auto it = m_models.find(std::string(path));
     if (it == m_models.end()) {
         it = m_models.emplace(std::string(path), CachedModel{}).first;
-        load(it->first, it->second);
+        if (m_imports.pending(it->first)) finish(it->first, it->second, m_imports.take(it->first));
+        else load(it->first, it->second);
     }
     return &it->second;
 }
 
 void ModelCache::onAssetsChanged(std::span<const assets::AssetChange> changes) {
     for (const assets::AssetChange& c : changes) {
+        if (m_imports.pending(c.path)) (void)m_imports.take(c.path); // it read the old file: get() loads it again
         auto it = m_models.find(c.path);
         if (it == m_models.end()) continue;
         if (c.kind == assets::AssetChange::Kind::Removed) {

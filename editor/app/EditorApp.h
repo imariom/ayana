@@ -16,6 +16,8 @@
 #include <ayana/assets/AssetDatabase.h>
 #include <ayana/assets/Project.h>
 #include <ayana/platform/Platform.h>
+#include <ayana/core/JobSystem.h>
+#include <ayana/packaging/Package.h>
 #include <ayana/render/Renderer.h>
 #include <ayana/render/Screenshot.h>
 #include <ayana/render/TextureCache.h>
@@ -23,6 +25,7 @@
 #include "EditorCommands.h"
 #include <ayana/core/Log.h>
 #include "CommandPalette.h"
+#include "ProfilerData.h"
 #include "ProjectHub.h"
 #include "Layouts.h"
 #include "Preferences.h"
@@ -41,6 +44,7 @@
 #include <ayana/dotnet/CSharpScripts.h>
 #endif
 #include <ayana/scene/Prefab.h>
+#include <ayana/scene/AssetPreloader.h>
 #include <ayana/scene/Scene.h>
 
 #include <array>
@@ -87,6 +91,7 @@ struct EditorOptions {
     std::string selectName;              // --select <name>: select that object at startup (screenshots)
     bool hub = false;
     std::string debugRecovery;           // --debug-recovery <stage> (a project copy): see debugRecovery()
+    std::string debugCrash;              // --debug-crash segv|abort|assert|exception: crash once the editor is up (tests)
     std::string debugHubDir;             // --debug-hub <folder>: create projects from the templates there                    // --hub: start in the Project Hub even with a default project
     bool upgradeProject = false;         // --upgrade-project: rewrite every .scene in the current format and exit
     bool customChrome = false;           // --chrome custom: borderless window + our own window buttons
@@ -119,12 +124,15 @@ struct EditorOptions {
     bool debugFileSystem = false;        // --debug-filesystem (on a project copy): the FileSystem panel
     bool debugDebugger = false;          // --debug-debugger (on a C# project copy): Wait for Debugger, Attach Debugger
     bool debugCSharp = false;            // --debug-csharp (on a project copy with a Spinner.cs): build, Play, errors
+    bool debugBuild = false;             // --debug-build (on a project copy): File > Build Game makes a game (D-207)
+    bool debugImport = false;            // --debug-import (on a project copy): import settings apply, undo and are kept (D-205)
     bool debugFileUndo = false;          // --debug-file-undo (on a project copy): asset ops, settings, prefab Apply undo
     bool debugResize = false;            // --debug-resize: the window from below its minimum up to 4K; panels stay in
     std::string debugResizeShots;        // --debug-resize-shots <dir>: a picture of each size
     bool debugLongSession = false;       // --debug-long-session: 600 edits, undo / redo, play / stop; memory levels off
     bool debugConsole = false;           // --debug-console: clickable diagnostics in the Console (M3 step 1)
     bool debugPalette = false;           // --debug-palette: searches, runs a command, stays open (screenshots)
+    bool debugProfiler = false;          // --debug-profiler: CPU scopes, GPU passes and memory during Play; picking a frame
     bool debugAnimator = false;          // --debug-animator: a clip and an animator on the Player, edited, undone, played
     bool debugPrefab = false;            // --debug-prefab: apply, revert, create, instantiate (use a project copy)
     bool debugSceneIo = false;           // --debug-scene-io: edit, save to a temp file, reopen, compare
@@ -244,9 +252,17 @@ private:
     void debugPrefab(u64 frame);
     void debugPalette(u64 frame);
     void debugAnimator(u64 frame);
+    void debugProfiler(u64 frame);
+    void profiledFrame(f32 dt); // frame(), recorded for the Profiler panel when it's shown
     void debugConsole(u64 frame);
     void debugReload(u64 frame);
     void debugFileUndo(u64 frame);
+    void debugImport(u64 frame);
+    void debugBuild(u64 frame);
+    // File > Build Game (BuildGame.cpp, D-207)
+    bool canBuildGame() const;
+    void buildGame();
+    void pollGameBuild();
     void debugLongSession(u64 frame);
     void debugResize(u64 frame);
     void debugCSharp(u64 frame);
@@ -431,10 +447,12 @@ private:
     assets::RecentProjects m_recent{{}}; // its file is set once the settings folder is known
     assets::AssetDatabase m_assets;
     scene::PrefabLibrary m_prefabs{&m_assets}; // prefab assets, reloaded when their files change
+    JobSystem m_jobs; // before the caches, whose imports run on it (D-206)
     render::TextureCache m_textures;
     render::FontCache m_fonts; // game UI text (D-101)
     FontPicker m_fontPicker;   // D-103
     render::ModelCache m_models;
+    scene::AssetPreloader m_preloader; // assets.preload in Play
     f64 m_assetPollTimer = 0.0;
     render::Renderer m_renderer;
     render::Renderer m_thumbnailRenderer; // used once at startup, then shut down
@@ -485,6 +503,7 @@ private:
         std::string prepareError;
     };
     std::future<CppBuildJob> m_cppBuild;
+    std::future<packaging::Result> m_gameBuild;
     bool m_cppBuildQueued = false;
     bool m_cppFailed = false;
     // Source/ as of the last build attempt. min(), not {}: libstdc++'s file clock counts from 2174, so a zero time is
@@ -543,6 +562,8 @@ private:
     std::array<bool, 3> m_focusModeHid{};      // the areas Focus Mode hid
     std::vector<std::string> m_focusModeSelected; // the selected tabs when Focus Mode began
     bool m_reselectSavedTabs = false; // started from the saved ini: select its tabs again (D-156)
+    Profiler m_profiler; // the main thread's scopes, while the Profiler panel is shown (D-208)
+    ProfilerData m_profilerData;
     FrameStats m_frameStats;           // --frame-stats
     bool m_focusMode = false;
     std::array<std::vector<std::string>, 3> m_hiddenPanels; // closed by the left/bottom/right toggles

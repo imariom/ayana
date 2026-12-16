@@ -5,7 +5,9 @@
 #include <ayana/generated/reflect_scripting.h>
 
 #include "ayana/audio/AudioEngine.h"
+#include "ayana/audio/Placement.h"
 #include "ayana/core/Log.h"
+#include "ayana/core/Profile.h"
 #include "ayana/platform/InputActions.h"
 #include "ayana/platform/InputState.h"
 #include "ayana/reflect/Registry.h"
@@ -25,6 +27,7 @@
 #include <cstring>
 #include <format>
 #include <initializer_list>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -164,6 +167,7 @@ struct ScriptSystem::Impl final : api::Host {
 
     // --- Scenes (M3-G step 6, D-178) ------------------------------------------------------
     SceneLoader sceneLoader;
+    scene::AssetPreloader* preloader = nullptr;
     std::string mainScene;                         // scene.current()
     std::function<void()> sceneChangedHandler;
     ScriptSystem::RumbleHandler rumbleHandler;
@@ -235,6 +239,13 @@ struct ScriptSystem::Impl final : api::Host {
             if (r.path == path) queued = r.kind != SceneRequest::Kind::Unload;
         return queued;
     }
+    bool preload(std::string_view path) override {
+        std::string error = "assets can't be loaded ahead here";
+        if (preloader && preloader->start(path, error)) return true;
+        ctx.fail(std::format("assets.preload: can't load '{}': {}", path, error));
+        return false;
+    }
+    float preloadProgress(std::string_view path) override { return preloader ? preloader->progress(path) : 0.0f; }
     void setKeepOnLoad(EntityId e, bool keep) override {
         const u64 root = rootOf(e).bits();
         if (keep) keptRoots.insert(root);
@@ -595,20 +606,29 @@ struct ScriptSystem::Impl final : api::Host {
     void run(const std::vector<Instance*>& targets, Backend::Phase phase, float dt) {
         std::vector<u64> batch;
         Backend* batchBackend = nullptr;
+        scene::ScriptLanguage batchLanguage = scene::ScriptLanguage::CSharp;
+        std::optional<ProfileScope> lua; // one for each row of Lua scripts
         const auto flush = [&] {
-            if (!batch.empty() && batchBackend) batchBackend->runScripts(phase, batch, dt);
+            if (!batch.empty() && batchBackend) {
+                const ProfileScope profile(batchLanguage == scene::ScriptLanguage::CSharp ? "Scripts (C#)" : "Scripts (C++)",
+                                           ProfileGroup::Game);
+                batchBackend->runScripts(phase, batch, dt);
+            }
             batch.clear();
             batchBackend = nullptr;
         };
         for (Instance* inst : targets) {
             if (inst->gone || !inst->created) continue;
             if (!inst->isLua()) {
+                lua.reset();
                 if (inst->backend != batchBackend) flush();
                 batchBackend = inst->backend;
+                batchLanguage = inst->language;
                 batch.push_back(inst->handle);
                 continue;
             }
             flush();
+            if (!lua) lua.emplace("Scripts (Lua)", ProfileGroup::Game);
             if (inst->gone || !inst->on || !scene->exists(inst->entity)) continue;
             if (phase == Backend::Phase::Start) {
                 if (inst->started || !inst->loaded) continue;
@@ -1326,6 +1346,23 @@ struct ScriptSystem::Impl final : api::Host {
 
     // --- Audio sources ---------------------------------------------------------------
 
+    // What the listener (an entity, or kNoEntity) hears of a source: its volume and its side (D-209).
+    audio::Placed heard(EntityId e, const scene::AudioSource& src, EntityId listener) const {
+        if (src.space == scene::SoundSpace::Everywhere) return {.gain = src.volume, .pan = src.pan};
+        if (listener == kNoEntity) return {.gain = src.volume, .pan = 0.0f}; // nobody to be far from
+        const math::mat4 ear = scene->worldMatrix(listener);
+        math::vec3 to = scene->worldMatrix(e).cols[3].xyz() - ear.cols[3].xyz();
+        math::vec3 right{1.0f, 0.0f, 0.0f}; // 2D: the screen's, however the listener is turned or flipped
+        if (src.space == scene::SoundSpace::Position2D) to.z = 0.0f;
+        else if (const math::vec3 x = ear.cols[0].xyz(); math::length(x) > 0.0f) right = math::normalize(x);
+        audio::Placed p = audio::place(math::length(to), math::dot(to, right),
+                                       {.inner = src.nearDistance, .outer = src.farDistance,
+                                        .falloff = src.falloff == scene::SoundFalloff::Linear ? audio::Falloff::Linear
+                                                                                              : audio::Falloff::Natural});
+        p.gain *= src.volume;
+        return p;
+    }
+
     void playSource(EntityId e) {
         scene::AudioSource* a = scene->get<scene::AudioSource>(e);
         if (!audio || !a || !a->enabled || a->clip.empty()) return;
@@ -1333,7 +1370,9 @@ struct ScriptSystem::Impl final : api::Host {
         audio->stop({src.voice});
         static constexpr audio::Group kGroups[] = {audio::Group::Effects, audio::Group::Music, audio::Group::Voice};
         const usize g = static_cast<usize>(src.group);
-        src.voice = audio->play(src.clip, {.volume = src.volume, .pitch = src.pitch, .loop = src.loop,
+        const audio::Placed placed =
+            heard(e, src, src.space == scene::SoundSpace::Everywhere ? kNoEntity : scene->audioListener());
+        src.voice = audio->play(src.clip, {.volume = placed.gain, .pitch = src.pitch, .pan = placed.pan, .loop = src.loop,
                                            .group = g < 3 ? kGroups[g] : audio::Group::Effects}).id;
     }
 
@@ -2493,14 +2532,19 @@ float ScriptSystem::runFrame(float dt, scene::PhysicsSystem2D& physics) {
     m->actions.endFrame(m->ctx.inputEnabled ? m->ctx.input : nullptr); // for the next frame's action_pressed / released
     // Sprite animation (D-190): the animators move on, after the scripts set their parameters; then the events.
     m->animationEvents(m->animators.update(*m->scene, dt));
-    // Audio (D-185): the music's fades, and Audio Sources' volume and pitch as scripts left them.
+    // Audio (D-185): the music's fades, and Audio Sources' volume, pitch and place as scripts and physics left them.
     api::updateMusic(m->ctx);
-    if (m->audio)
-        ecs::View<scene::AudioSource>(m->scene->world()).each([this](scene::AudioSource& a) {
+    if (m->audio) {
+        std::optional<EntityId> listener; // looked up only when a sound needs it
+        m->scene->world().view<scene::AudioSource>().each([&](EntityId e, scene::AudioSource& a) {
             if (a.voice == 0) return;
-            m->audio->setVolume({a.voice}, a.volume);
+            if (!listener && a.space != scene::SoundSpace::Everywhere) listener = m->scene->audioListener();
+            const audio::Placed placed = m->heard(e, a, listener.value_or(kNoEntity));
+            m->audio->setVolume({a.voice}, placed.gain);
+            m->audio->setPan({a.voice}, placed.pan);
             m->audio->setPitch({a.voice}, a.pitch);
         });
+    }
     // The camera as scripts left it this frame (D-183): the zoom and the shake's offset.
     m->scene->cameraEffects().zoom = m->ctx.cameraZoom;
     m->scene->cameraEffects().offset = api::cameraShakeOffset(m->ctx);
@@ -2533,12 +2577,16 @@ void ScriptSystem::update(float dt) {
     ++m->updates;
     sync();
     for (Backend* b : std::vector<Backend*>(m->backends)) b->beginUpdate();
-    m->deliverUiEvents();
-    m->runTimers(); // M3-G step 4: due timers, before on_update
-    m->runTweens(); // M3-G step 12: then the tweens, so on_update sees where they are
-    m->runWalkers(dt); // M3-G step 17: and the walking objects
+    {
+        AYANA_PROFILE_SCOPE_IN(Game, "Timers and tweens");
+        m->deliverUiEvents();
+        m->runTimers(); // M3-G step 4: due timers, before on_update
+        m->runTweens(); // M3-G step 12: then the tweens, so on_update sees where they are
+        m->runWalkers(dt); // M3-G step 17: and the walking objects
+    }
     m->run(m->existing(), Backend::Phase::Update, dt);
     m->flushDestroyed();
+    AYANA_PROFILE_SCOPE_IN(Game, "Lua garbage collection");
     lua_gc(m->L, LUA_GCSTEP, 0);
 }
 
@@ -2556,6 +2604,7 @@ void ScriptSystem::lateUpdate(float dt) {
 
 void ScriptSystem::dispatchPhysicsEvents() {
     if (!initialized() || !m->physics || !m->physics->world()) return;
+    AYANA_PROFILE_SCOPE_IN(Game, "Physics events");
     const physics::World2D& world = *m->physics->world();
     // Copy first: callbacks may spawn or destroy bodies.
     const std::vector<physics::SensorEvent> sensors = world.sensorEvents();
@@ -2643,6 +2692,10 @@ void ScriptSystem::setSceneLoader(SceneLoader loader, std::string current) {
     if (!m) return;
     m->sceneLoader = std::move(loader);
     m->mainScene = std::move(current);
+}
+
+void ScriptSystem::setPreloader(scene::AssetPreloader* preloader) {
+    if (m) m->preloader = preloader;
 }
 
 void ScriptSystem::setSaveFolder(const std::filesystem::path& folder) {

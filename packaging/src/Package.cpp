@@ -1,0 +1,262 @@
+#include "ayana/packaging/Package.h"
+
+#include <ayana/assets/AssetDatabase.h>
+#include <ayana/assets/Project.h>
+#include <ayana/core/Files.h>
+#include <ayana/core/Log.h>
+#include <ayana/core/Paths.h>
+#include <ayana/scripting/NativeModule.h>
+#if AYANA_HAS_DOTNET
+#include <ayana/dotnet/CSharpScripts.h>
+#endif
+
+#include <algorithm>
+#include <cctype>
+#include <chrono>
+#include <format>
+#include <fstream>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace ayana::packaging {
+
+namespace fs = std::filesystem;
+
+namespace {
+
+#if defined(__APPLE__)
+constexpr bool kMac = true;
+#else
+constexpr bool kMac = false;
+#endif
+#if defined(_WIN32)
+constexpr const char* kExe = ".exe";
+#else
+constexpr const char* kExe = "";
+#endif
+
+// A name every file system takes.
+std::string fileName(const std::string& name) {
+    std::string out;
+    for (const char c : name)
+        out += std::string_view("/\\:*?\"<>|").find(c) != std::string_view::npos || static_cast<unsigned char>(c) < 32 ? '-' : c;
+    while (!out.empty() && (out.back() == ' ' || out.back() == '.')) out.pop_back();
+    while (!out.empty() && (out.front() == ' ' || out.front() == '.')) out.erase(0, 1);
+    return out.empty() ? "Game" : out;
+}
+
+std::string xml(std::string_view text) {
+    std::string out;
+    for (const char c : text) {
+        if (c == '&') out += "&amp;";
+        else if (c == '<') out += "&lt;";
+        else if (c == '>') out += "&gt;";
+        else out += c;
+    }
+    return out;
+}
+
+[[maybe_unused]] std::string infoPlist(const std::string& name, const std::string& executable) {
+    std::string id;
+    for (const char c : name)
+        if (std::isalnum(static_cast<unsigned char>(c))) id += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return std::format(R"(<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>{0}</string>
+    <key>CFBundleDisplayName</key>
+    <string>{0}</string>
+    <key>CFBundleExecutable</key>
+    <string>{1}</string>
+    <key>CFBundleIdentifier</key>
+    <string>game.ayana.{2}</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSSupportsAutomaticGraphicsSwitching</key>
+    <true/>
+</dict>
+</plist>
+)",
+                       xml(name), xml(executable), id.empty() ? "untitled" : id);
+}
+
+// Where the pack file is in a package.
+fs::path packIn(const fs::path& game) { return kMac ? game / "Contents" / "Resources" / "game.pak" : game / "game.pak"; }
+
+// Files of the project that don't go in: C# source is compiled, and unknown files can't be loaded by a game.
+bool shipped(const assets::AssetInfo& a) {
+    return a.type != assets::AssetType::Folder && a.type != assets::AssetType::Unknown && a.extension != "cs";
+}
+
+// Removes the half-made package unless everything went well.
+struct Staging {
+    fs::path folder;
+    ~Staging() {
+        std::error_code ec;
+        if (!folder.empty()) fs::remove_all(folder, ec);
+    }
+};
+
+// The compiled C# and C++ code, built now if it's out of date. False with `error` set if that fails.
+bool buildCode(const fs::path& root, std::vector<fs::path>& libraries, const std::function<void(const std::string&)>& step,
+               std::string& error) {
+    if (scripting::hasNativeModule(root)) {
+        if (scripting::nativeModuleStale(root)) {
+            step("Compiling the C++ code");
+            if (const scripting::BuildResult r = scripting::buildNativeModule(root); !r.ok) {
+                error = "the C++ code doesn't compile:\n" + r.output;
+                return false;
+            }
+        }
+        libraries.push_back(scripting::nativeModuleLibrary(root));
+    }
+#if AYANA_HAS_DOTNET
+    if (dotnet::hasCSharpScripts(root)) {
+        const fs::path managed = dotnet::managedFolder();
+        if (dotnet::gameAssemblyStale(root, managed)) {
+            step("Compiling the C# code");
+            if (const dotnet::BuildResult r = dotnet::buildGame(root, managed); !r.ok) {
+                error = "the C# code doesn't compile:\n" + r.output;
+                return false;
+            }
+        }
+        if (dotnet::nativeGameStale(root, managed)) {
+            step("Compiling the C# code ahead of time (the first time takes a minute or so)");
+            if (const dotnet::BuildResult r = dotnet::publishNativeGame(root, managed); !r.ok) {
+                error = "NativeAOT can't compile the C# code:\n" + r.output;
+                return false;
+            }
+        }
+        libraries.push_back(dotnet::nativeGameLibrary(root));
+    }
+#else
+    std::error_code ec;
+    for (auto it = fs::recursive_directory_iterator(root / "Assets", ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
+        if (it->path().extension() == ".cs") {
+            error = "the project has C# scripts and this build of Ayana has no .NET support";
+            return false;
+        }
+#endif
+    return true;
+}
+
+} // namespace
+
+const char* hostSystem() {
+#if defined(__APPLE__)
+    return "macOS";
+#elif defined(_WIN32)
+    return "Windows";
+#else
+    return "Linux";
+#endif
+}
+
+Result packageGame(const Options& options) {
+    const auto started = std::chrono::steady_clock::now();
+    Result result;
+    const auto fail = [&](std::string why) {
+        result.error = std::move(why);
+        return result;
+    };
+    const auto step = [&](const std::string& text) {
+        if (options.progress) options.progress(text);
+    };
+
+    const std::optional<assets::Project> project = assets::openProject(options.project);
+    if (!project) return fail("no project at " + options.project.string());
+    assets::AssetDatabase database;
+    if (!database.open(project->assetsDir())) return fail("can't read " + project->assetsDir().string());
+    if (project->startScene.empty()) return fail("the project has no start scene (Project Settings)");
+    if (!database.find(project->startScene)) return fail("the start scene " + project->startScene + " doesn't exist");
+    const fs::path player = options.player.empty() ? executableDir() / (std::string("ayana-player") + kExe) : options.player;
+    std::error_code ec;
+    if (!fs::is_regular_file(player, ec)) return fail("there's no player at " + player.string());
+
+    const std::string name = fileName(project->name);
+    const bool ownFolder = options.output.empty();
+    const fs::path output = ownFolder ? project->root / "Builds" / hostSystem() : fs::absolute(options.output);
+    result.game = output / (kMac ? name + ".app" : name);
+    if (fs::exists(result.game, ec) && !fs::is_regular_file(packIn(result.game), ec))
+        return fail(result.game.string() + " is in the way, and isn't a packaged game: move it, or package somewhere else");
+
+    std::vector<fs::path> libraries;
+    std::string error;
+    if (!buildCode(project->root, libraries, step, error)) return fail(error);
+
+    fs::create_directories(output, ec);
+    if (ec) return fail("can't make " + output.string() + ": " + ec.message());
+    if (ownFolder)
+        if (const fs::path ignore = project->root / "Builds" / ".gitignore"; !fs::exists(ignore, ec))
+            std::ofstream(ignore) << "# Games packaged by Ayana\n*\n";
+    const Staging staging{output / ("." + name + ".partial")};
+    fs::remove_all(staging.folder, ec);
+    const fs::path programs = kMac ? staging.folder / "Contents" / "MacOS" : staging.folder;
+    const fs::path libs = kMac ? staging.folder / "Contents" / "Frameworks" : staging.folder;
+    const fs::path resources = packIn(staging.folder).parent_path();
+    for (const fs::path& folder : {programs, libs, resources}) fs::create_directories(folder, ec);
+
+    std::vector<PackSource> files{{"project.ayana", project->root / "project.ayana"}};
+    for (const assets::AssetInfo* a : database.all()) {
+        if (!shipped(*a)) continue;
+        const fs::path file = database.absolutePath(a->path);
+        files.push_back({"Assets/" + a->path, file});
+        files.push_back({"Assets/" + a->path + ".meta", fs::path(file) += ".meta"}); // its id and import settings
+        ++result.assets;
+    }
+    step(std::format("Packing {} assets", result.assets));
+    if (!writePack(packIn(staging.folder), std::move(files), error)) return fail(error);
+
+    step("Copying the player");
+    const auto copy = [&](const fs::path& from, const fs::path& to) {
+        fs::copy_file(from, to, fs::copy_options::overwrite_existing, ec);
+        if (ec) error = std::format("can't copy {} to {}: {}", from.string(), to.string(), ec.message());
+        return !ec;
+    };
+    if (!copy(player, programs / (name + kExe))) return fail(error);
+    for (const fs::path& library : libraries)
+        if (!copy(library, libs / library.filename())) return fail(error);
+    // The licenses of the libraries in the player ask for their notices to go with it.
+    if (!copy(resourceRoot(AYANA_SOURCE_DIR) / "THIRD_PARTY_NOTICES.md", resources / "THIRD_PARTY_NOTICES.md"))
+        return fail(error);
+
+    if constexpr (kMac) {
+        std::ofstream(staging.folder / "Contents" / "Info.plist", std::ios::binary) << infoPlist(project->name, name);
+        // An ad-hoc signature over the whole bundle: without a valid one, macOS won't start it on Apple silicon.
+        // Distribution needs the developer's own certificate and notarization.
+        step("Signing");
+        std::string said;
+        const auto quoted = [](const fs::path& p) { // for the shell
+            std::string out = "'";
+            for (const char c : p.string()) out += c == '\'' ? std::string("'\\''") : std::string(1, c);
+            return out + "'";
+        };
+        for (const fs::path& library : libraries)
+            if (scripting::runProcess("/usr/bin/codesign --force -s - " + quoted(libs / library.filename()), said) != 0)
+                return fail("codesign failed:\n" + said);
+        if (scripting::runProcess("/usr/bin/codesign --force -s - " + quoted(staging.folder), said) != 0)
+            return fail("codesign failed:\n" + said);
+    }
+
+    fs::remove_all(result.game, ec);
+    if (!ec) fs::rename(staging.folder, result.game, ec);
+    if (ec) return fail("can't write " + result.game.string() + ": " + ec.message());
+    for (auto it = fs::recursive_directory_iterator(result.game, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
+        if (it->is_regular_file(ec)) result.bytes += it->file_size(ec);
+    result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    result.ok = true;
+    return result;
+}
+
+} // namespace ayana::packaging

@@ -14,13 +14,18 @@
 // Debugging: --wait-for-debugger [--debugger-timeout S] holds OnStart until a debugger attaches (D-064).
 
 #include "CSharpGame.h"
+#include <ayana/core/Files.h>
 #include "CppGame.h"
 #include "DebuggerWait.h"
 #include "Headless.h"
+#include "Packaged.h"
 
 #include <ayana/scene/Ui.h>
+#include <ayana/core/CrashReport.h>
+#include <ayana/core/Paths.h>
 #include <ayana/core/Backends.h>
 #include <ayana/core/FrameStats.h>
+#include <ayana/core/JobSystem.h>
 #include <ayana/core/Log.h>
 #include <ayana/core/Profile.h>
 #include <ayana/core/Time.h>
@@ -41,6 +46,7 @@
 #include <ayana/scene/Localization.h>
 #include <ayana/scripting/ScriptSystem.h>
 #include <ayana/scripting/Api.h>
+#include <ayana/scene/AssetPreloader.h>
 #include <ayana/scene/Scene.h>
 
 #include <chrono>
@@ -109,6 +115,8 @@ Options parseOptions(int argc, char** argv) {
         else if (a == "--mouse" && i + 1 < argc) o.playtest.mouse.emplace_back(argv[++i]);
         else if (a == "--wheel" && i + 1 < argc) o.playtest.wheel.emplace_back(argv[++i]);
         else if (a == "--save-dir" && i + 1 < argc) o.playtest.saveDir = argv[++i];
+        else if (a == "--crash-dir" && i + 1 < argc) o.playtest.crashDir = argv[++i];
+        else if (a == "--debug-crash" && i + 1 < argc) o.playtest.debugCrash = argv[++i];
         else if (a == "--report-file" && i + 1 < argc) o.playtest.reportFile = argv[++i];
         else if (a == "--report" && i + 1 < argc) {
             o.playtest.reportToStdout = std::string_view(argv[++i]) == "json";
@@ -125,9 +133,15 @@ Options parseOptions(int argc, char** argv) {
 
 int main(int argc, char** argv) {
     Options options = parseOptions(argc, argv);
-#ifdef AYANA_DEFAULT_PROJECT
-    if (options.projectPath.empty()) options.projectPath = AYANA_DEFAULT_PROJECT;
-#endif
+    std::optional<runtime::Packaged> packaged; // a game of its own (D-207), unless it's told to play another project
+    if (options.projectPath.empty()) packaged = runtime::findPackaged();
+    if (packaged) {
+        if (packaged->pack.empty()) return 1;
+        options.projectPath = packaged->pack.string();
+        options.playtest.packagedLibraries = packaged->libraries.string();
+    }
+    if (options.projectPath.empty())
+        options.projectPath = (resourceRoot(AYANA_SOURCE_DIR) / "samples" / "Sandbox").string();
     if (options.headless) {
         if (options.badOption || options.playtest.maxSeconds <= 0.0) return 2;
         options.playtest.projectPath = options.projectPath;
@@ -143,6 +157,8 @@ int main(int argc, char** argv) {
 
     platform::WindowDesc desc;
     desc.title = "Ayana Player";
+    if (packaged)
+        if (const auto project = assets::openProject(options.projectPath)) desc.title = project->name;
     desc.width = 1280;
     desc.height = 720;
     desc.surface = backend->surface;
@@ -164,23 +180,33 @@ int main(int argc, char** argv) {
 
     // Project assets (textures for sprites and tilemaps).
     assets::AssetDatabase assetDb;
+    JobSystem jobs(std::clamp(std::thread::hardware_concurrency(), 2u, 5u) - 1); // before what uses it
     render::TextureCache textures;
     render::FontCache fonts; // game UI text (D-101)
     render::ModelCache models;
+    scene::AssetPreloader preloader; // assets.preload (D-206)
     audio::AudioEngine sound;
     std::string startScene = options.scene;
     std::filesystem::path saveFolder = options.playtest.saveDir; // save.* (D-180); empty: in memory
     scene::PhysicsSettings2D physicsSettings; // the project's gravity and collision layers (D-041, D-132)
     std::optional<assets::Project> gameProject; // its input actions (D-182)
     if (auto project = assets::openProject(options.projectPath); project && assetDb.open(project->assetsDir())) {
+        if (!packaged) assetDb.setCacheFolder(project->cacheDir());
         gameProject = project;
         physicsSettings = scene::PhysicsSettings2D::from(*project);
         if (startScene.empty()) startScene = project->startScene;
         if (saveFolder.empty()) saveFolder = scripting::SaveData::userFolder(project->name);
+        // Crash reports (D-204) beside the game's save data.
+        const std::filesystem::path crashes = options.playtest.crashDir.empty()
+                                                  ? scripting::SaveData::userFolder(project->name) / "Crashes"
+                                                  : std::filesystem::path(options.playtest.crashDir);
+        installCrashReports(crashes, project->name);
+        if (!options.playtest.debugCrash.empty()) crashOnPurpose(options.playtest.debugCrash);
         scene::loadStrings(assetDb, project->language); // text.get and UI Text keys (D-191)
         textures.init(*device, assetDb);
         fonts.init(device.get(), &assetDb);
         models.init(*device, assetDb);
+        preloader.init(assetDb, jobs, &textures, &models);
         if (sound.init()) {
             sound.setAssetRoot(project->assetsDir());
             if (options.maxFrames > 0) sound.setMasterVolume(0.0f); // scripted runs stay quiet
@@ -193,6 +219,7 @@ int main(int argc, char** argv) {
         if (auto loaded = scene::loadSceneFile(assetDb.absolutePath(startScene), &error, &assetDb)) {
             scene = std::move(*loaded);
             log::info("Opened {}", startScene);
+            preloader.start(startScene, error); // all at once on the workers, rather than one by one when drawn
         } else {
             log::error("Can't open {}: {} (showing the built-in demo)", startScene, error);
         }
@@ -211,13 +238,14 @@ int main(int argc, char** argv) {
     scripting::ScriptSystem scripts;
     auto loader = [&assetDb](const std::string& path) -> std::optional<std::string> {
         if (!assetDb.isOpen()) return std::nullopt;
-        std::ifstream f(assetDb.absolutePath(path), std::ios::binary);
-        if (!f) return std::nullopt;
-        return std::string(std::istreambuf_iterator<char>(f), {});
+        return readTextFile(assetDb.absolutePath(path));
     };
     runtime::CSharpGame csharp;
     runtime::CppGame cpp;
-    if (assetDb.isOpen()) {
+    if (assetDb.isOpen() && packaged) {
+        csharp.loadPackaged(packaged->libraries);
+        cpp.loadPackaged(packaged->libraries);
+    } else if (assetDb.isOpen()) {
         csharp.load(assetDb.root().parent_path(), options.buildScripts,
                     static_cast<runtime::CSharpGame::Mode>(options.playtest.csharpMode));
         cpp.load(assetDb.root().parent_path(), options.buildScripts);
@@ -260,6 +288,7 @@ int main(int argc, char** argv) {
                 return scene::loadSceneFile(assetDb.absolutePath(path), &error, &assetDb);
             },
             startScene);
+        scripts.setPreloader(&preloader);
         scripts.setSceneChangedHandler([&] { // scene.load (M3-G step 6, D-178)
             game2D = scene.hasCamera2D();
             scene.applyMainCamera(camera);
@@ -360,6 +389,7 @@ int main(int argc, char** argv) {
             scene.applyMainCamera(camera);
         }
         sound.update();
+        preloader.update();
         window->sizeInPixels(pw, ph);
         swapchain->resize(static_cast<u32>(pw), static_cast<u32>(ph));
         // The 2D camera first, so only the tiles it can see are drawn (D-140).
@@ -419,7 +449,7 @@ int main(int argc, char** argv) {
         }
 
         titleTimer += dt;
-        if (titleTimer > 0.5) {
+        if (titleTimer > 0.5 && !packaged) {
             titleTimer = 0.0;
             window->setTitle(std::format("Ayana Player - {:.0f} fps ({:.2f} ms)", timer.framesPerSecond(),
                                          timer.smoothedMilliseconds()));

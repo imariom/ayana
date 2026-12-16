@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""A packaged game runs on its own (D-207).
+
+    test_packaged_game.py AYANA_BUILD SOURCE_DIR BUILD_DIR LANGUAGES [--window]
+
+Packages Meadow Dash in each language (lua,csharp,cpp), deletes the project, moves the game and plays it headless. On
+macOS it can't read Ayana's source and build folders, the .NET SDK or Homebrew while it plays (sandbox-exec).
+--window also draws a few frames and checks the screenshot isn't blank.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+
+def run(args: list, **kw) -> subprocess.CompletedProcess:
+    r = subprocess.run(args, capture_output=True, text=True, timeout=900, **kw)
+    if r.returncode != 0:
+        raise SystemExit(f"FAILED: {args}: exit {r.returncode}\n{r.stdout[-3000:]}\n{r.stderr[-3000:]}")
+    return r
+
+
+def main(builder: str, source: str, build: str, languages: str, window: bool) -> int:
+    source, build = os.path.realpath(source), os.path.realpath(build)
+    mac, exe = sys.platform == "darwin", ".exe" if os.name == "nt" else ""
+    prefix = []
+    if mac and os.path.exists("/usr/bin/sandbox-exec"):
+        hidden = [source, build, "/opt/homebrew", "/usr/local/share/dotnet", os.path.expanduser("~/.dotnet"),
+                  os.path.expanduser("~/.nuget")]
+        prefix = ["/usr/bin/sandbox-exec", "-p",
+                  "(version 1)(allow default)" + "".join(f'(deny file-read-data (subpath "{p}"))' for p in hidden)]
+    for language in languages.split(","):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = os.path.realpath(tmp)
+            project, out = os.path.join(tmp, "project"), os.path.join(tmp, "out")
+            run([sys.executable, os.path.join(source, "tools", "samples", "export_sample.py"),
+                 os.path.join(source, "samples", "MeadowDash"), language, project])
+            run([builder, project, "--output", out])
+            run([builder, project, "--output", out])  # again: the first one is replaced
+            made = os.listdir(out)
+            if len(made) != 1:
+                raise SystemExit(f"FAILED: {language}: {made} in the output folder")
+            shutil.rmtree(project)
+            home = os.path.join(tmp, "Moved Here")
+            os.rename(out, home)
+            game = os.path.join(home, made[0])
+            name = os.path.splitext(made[0])[0] if mac else made[0]
+            program = os.path.join(game, "Contents", "MacOS", name) if mac else os.path.join(game, name + exe)
+            if mac:
+                run(["/usr/bin/codesign", "--verify", "--deep", "--strict", game])
+            mine = ["--save-dir", os.path.join(tmp, "save"), "--crash-dir", os.path.join(tmp, "crashes")]
+            r = run([*prefix, program, "--headless", "--max-seconds", "2", "--report", "json", *mine], cwd=tmp)
+            report = json.loads(r.stdout)
+            if report["errors"]:
+                raise SystemExit(f"FAILED: {language}: {report['errors']} errors\n{r.stderr[-3000:]}")
+            if window:
+                shot = os.path.join(tmp, "shot.png")
+                r = run([*prefix, program, "--frames", "30", "--screenshot", shot, *mine], cwd=tmp)
+                if os.path.getsize(shot) < 5000:  # one flat color compresses to much less
+                    raise SystemExit(f"FAILED: {language}: the screenshot is blank")
+                if "[error]" in (r.stdout + r.stderr).lower():
+                    raise SystemExit(f"FAILED: {language}: errors\n{(r.stdout + r.stderr)[-3000:]}")
+            print(language, "ok")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(*sys.argv[1:5], "--window" in sys.argv[5:]))

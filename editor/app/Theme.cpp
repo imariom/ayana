@@ -19,6 +19,7 @@ ThemeColors makeShared() {
     c.gizmoCenter = H(0xFFFFFF);
     c.gizmoLight = H(0xFFD166); // drawn over game art, so the same in every theme
     c.gizmoShadow = H(0xB49CFF); // a light violet: apart from colliders' green and blue and lights' yellow
+    c.gizmoSound = H(0xFF9EC7); // a light pink: apart from lights' yellow and shadows' violet
     c.gizmoWater = H(0x5CD6E8); // a light cyan: water, apart from the collider blue
     c.viewportBrushTint = Color{255, 255, 255, 150};    // the tile image at ~59% opacity
     c.viewportBrushOutline = Color{255, 255, 255, 230}; // dashed cell outline, 90%
@@ -32,6 +33,10 @@ ThemeColors makeShared() {
     c.iconCSharp = H(0xC4C4CC);
     c.iconLua = H(0x8FB8FF);
     c.iconCpp = H(0x6FD3A8);
+    c.chartGame = H(0x8FB8FF);
+    c.chartPhysics = H(0x6FD3A8);
+    c.chartRender = H(0xFFC24B);
+    c.chartOther = H(0x5C5C68);
     return c;
 }
 
@@ -99,6 +104,10 @@ ThemeColors makeLight() {
     c.logoBody = c.brand;
     c.iconFolder = H(0x4A4A55);
     c.iconCSharp = H(0x3F3F4A);
+    c.chartGame = H(0x3F7AE0);
+    c.chartPhysics = H(0x2A9D6F);
+    c.chartRender = H(0xD98A00);
+    c.chartOther = H(0xA8A8B4);
     c.bgSelected = H(0xDCDCE3);
     c.textOnSelected = H(0x17171B);
     c.bgBadge = H(0xE6E6EB);

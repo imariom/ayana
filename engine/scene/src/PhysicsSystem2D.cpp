@@ -1,6 +1,7 @@
 #include "ayana/scene/PhysicsSystem2D.h"
 
 #include "ayana/core/Log.h"
+#include "ayana/core/Profile.h"
 
 #include <algorithm>
 #include <cmath>
@@ -468,6 +469,7 @@ void PhysicsSystem2D::stop(Scene& scene) {
 
 void PhysicsSystem2D::step(Scene& scene, float dt, const std::function<void(float)>& fixedUpdate) {
     if (!m_world) return;
+    AYANA_PROFILE_SCOPE_IN(Physics, "Physics 2D"); // a script's fixed updates inside it count as the game's
     // Fixed updates and steps start from where the bodies really are, not last frame's blend (D-133).
     if (m_settings.interpolate) writePoses(scene);
     // Last frame's glides keep their velocity until a step: between frames a script reads how fast a platform

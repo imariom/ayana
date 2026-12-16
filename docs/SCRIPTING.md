@@ -451,7 +451,31 @@ end
 * `audio.play(path, volume?, pitch?)`: plays a sound asset once, e.g. `audio.play("Audio/coin.wav")`.
   WAV, FLAC and MP3. `audio.stop_all()` stops every sound.
 * Objects with an **Audio Source** component (clip, volume, pitch, loop, play on start) start playing
-  when Play starts if "Play on Start" is set; destroying the object stops its sound.
+  when Play starts if "Play on Start" is set; destroying the object stops its sound. It can also be heard from where
+  the object is (see [Placed sounds](#placed-sounds-d-209)).
+
+### Placed sounds (D-209)
+
+An Audio Source's **Space** says where it's heard from:
+
+* **Everywhere** (the default): always the same volume; **Pan** moves it left or right.
+* **Position 2D**: from its object, for 2D games. Its depth doesn't count, and left and right are the screen's.
+* **Position 3D**: from its object in all directions; left and right are the listener's own.
+
+A placed sound is at full volume up to **Near Distance** and silent from **Far Distance** on. **Falloff** is how it
+gets quieter in between: Natural drops quickly at first, like real sound; Linear drops evenly. Selecting the object
+shows both distances as circles in the 2D Scene view.
+
+It's heard from the game camera. Put an **Audio Listener** on another object, such as the player, to hear it from there.
+
+```lua
+-- A waterfall that's only heard nearby (or set this in the Inspector).
+function on_start(self)
+    self.AudioSource.space = "Position2D"
+    self.AudioSource.farDistance = 12
+    self:play_sound()
+end
+```
 
 ### Timers and events (M3-G, D-176)
 
@@ -563,8 +587,29 @@ function on_trigger_enter(self, other)
 end
 ```
 
-Loading in the background (`load_async`) isn't there yet: scene files are read in one go, which is quick for 2D
-scenes.
+### Loading ahead (TODO 0.12, D-206)
+
+Textures and models load when they're first drawn, and a big one can stall that frame. **`assets.preload(path)`** loads
+them ahead on worker threads while the game goes on: everything a scene or prefab names, its prefabs', animators' and
+clips' textures included, or a single texture or model. **`assets.progress(path)`** goes from 0 to 1. C#
+`Assets.Preload` / `Assets.Progress`, C++ `assets::preload` / `assets::progress`. A missing asset is an error; a broken
+picture counts as done and is reported in the log.
+
+```lua
+function on_start(self)
+    assets.preload("Scenes/Level2.scene")
+end
+
+function on_update(self, dt)
+    local done = assets.progress("Scenes/Level2.scene")
+    print(`loading {math.floor(done * 100)}%`)
+    if done >= 1 then scene.load("Scenes/Level2.scene") end
+end
+```
+
+Going on before it's ready is fine: whatever is drawn then waits for its own file. The scene file itself is still read
+by `scene.load`, in one go. Textures a script sets by name aren't in the scene: preload them by path. Headless runs
+draw nothing, so progress is 1 at once.
 
 ### Prefabs, objects and pools (M3-G, D-179)
 
@@ -794,6 +839,7 @@ end
   a one-shot in a group (`audio.play` uses Effects).
 * **Audio Sources from code:** `self:play_sound()`, `stop_sound()`, `sound_playing()`; changing
   `self.AudioSource.volume` or `pitch` applies to the sound that's playing.
+* **Left and right:** `self.AudioSource.pan`, -1 to 1, for a source heard everywhere.
 * A game's volumes and music end with it: game.restart and the editor's Stop put every group back to full.
 
 ```lua

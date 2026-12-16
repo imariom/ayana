@@ -3,7 +3,7 @@ target_link_libraries(ayana-player PRIVATE ayana::scene ayana::scripting ayana::
 if(TARGET ayana_dotnet)
     target_link_libraries(ayana-player PRIVATE ayana::dotnet) # C# scripts (D-057)
 endif()
-target_compile_definitions(ayana-player PRIVATE AYANA_DEFAULT_PROJECT="${PROJECT_SOURCE_DIR}/samples/Sandbox")
+target_compile_definitions(ayana-player PRIVATE AYANA_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 ayana_link_backends(ayana-player)
 ayana_set_warnings(ayana-player)
 ayana_embed_info_plist(ayana-player NAME "Ayana Player" ID "dev.ayana.player" TEMPLATE ${CMAKE_CURRENT_SOURCE_DIR}/macos/Info.plist.in)

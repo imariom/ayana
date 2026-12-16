@@ -1,5 +1,5 @@
 # miniaudio is compiled here as one C file (its own warnings off).
-add_library(ayana_audio STATIC src/AudioEngine.cpp ${miniaudio_SOURCE_DIR}/miniaudio.c)
+add_library(ayana_audio STATIC src/AudioEngine.cpp src/Placement.cpp ${miniaudio_SOURCE_DIR}/miniaudio.c)
 add_library(ayana::audio ALIAS ayana_audio)
 target_include_directories(ayana_audio PUBLIC include)
 target_include_directories(ayana_audio SYSTEM PRIVATE ${miniaudio_SOURCE_DIR})

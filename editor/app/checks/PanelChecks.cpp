@@ -2,6 +2,7 @@
 // menus, the FileSystem panel and the Assets panel's file operations. Each runs on a copy of the Sandbox and quits on
 // its own; with --screenshot it runs to its frame count instead, for the picture its comment names.
 #include "../../panels/FileSystemPanel.h"
+#include "../../panels/ProfilerPanel.h"
 #include "../CommandPalette.h"
 #include "../EditorApp.h"
 #include "../TabLayout.h"
@@ -88,6 +89,84 @@ void EditorApp::debugAnimator(u64 frame) {
             endCheck();
         }
     }
+}
+
+// --debug-profiler (D-208; with --screenshot, the panel during Play): the Sandbox plays with the panel open; its frames
+// have the scopes and render passes they should, a click on a bar keeps that frame, and Record goes on.
+void EditorApp::debugProfiler(u64 frame) {
+    static std::vector<ui::DebugRect> rects;
+    static u64 kept = 0;
+    ProfilerData& data = m_profilerData;
+    ImGuiIO& io = ImGui::GetIO();
+    const auto panel = [this] {
+        for (const auto& p : m_panels)
+            if (std::string_view(p->id()) == "Profiler") return static_cast<ProfilerPanel*>(p.get());
+        return static_cast<ProfilerPanel*>(nullptr);
+    };
+    const auto aim = [&](const char* name, float tx) {
+        for (const ui::DebugRect& r : rects)
+            if (r.name == name) {
+                io.AddMousePosEvent(r.min.x + (r.max.x - r.min.x) * tx, (r.min.y + r.max.y) * 0.5f);
+                return;
+            }
+        check(false, std::format("profiler: {} is on screen", name));
+    };
+    ui::collectDebugRects(&rects);
+    if (frame == 5) {
+        play(); // it brings the Game view forward: the Profiler after that
+    } else if (frame == 12) {
+        check(!panel()->open && data.frames.empty(), "profiler: closed and idle until it's opened");
+        panel()->open = true;
+        m_focusPanels = {"Profiler"};
+        m_focusFrames = 2;
+    } else if (frame == 95) {
+        check(data.frames.size() == ProfilerData::kFrames, std::format("profiler: keeps the last 60 frames ({})", data.frames.size()));
+        const ProfileFrame& f = data.frames.back().cpu;
+        const auto has = [&](const char* name) {
+            return std::ranges::any_of(f.entries, [&](const ProfileEntry& e) { return e.name == name; });
+        };
+        for (const char* name : {"Scripts (Lua)", "Physics 2D", "Animation", "Audio", "Gather the scene", "Record drawing", "Editor UI"})
+            check(has(name), std::format("profiler: '{}' is in the frame", name));
+        double sum = 0.0;
+        for (const double ms : f.groupMs) sum += ms;
+        check(f.ms > 0.0 && std::abs(sum - f.ms) < 0.01, std::format("profiler: the groups add up to the frame ({:.2f} of {:.2f} ms)", sum, f.ms));
+        usize measured = 0;
+        bool named = false;
+        for (const ProfilerData::Frame& x : data.frames)
+            if (x.gpu) {
+                ++measured;
+                named = std::ranges::any_of(x.gpu->passes, [](const rhi::GpuPassTime& t) { return t.name == "EditorUI"; });
+            }
+        if (m_device->timingsSupported())
+            check(measured >= 50 && named, std::format("profiler: the GPU's passes are timed ({} of 60 frames)", measured));
+        check(data.gpuMemory.textures > 0 && data.gpuMemory.textureBytes > 0 && data.gpuMemory.bufferBytes > 0 && data.processMemory > 0,
+              std::format("profiler: {} textures and {} buffers are counted", data.gpuMemory.textures, data.gpuMemory.buffers));
+    } else if (frame == 100 && m_options.screenshotPath.empty()) {
+        aim("profiler/chart", 0.5f);
+    } else if (frame == 102 || frame == 112) {
+        if (m_options.screenshotPath.empty()) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    } else if (frame == 104 || frame == 114) {
+        if (m_options.screenshotPath.empty()) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    } else if (frame == 108 && m_options.screenshotPath.empty()) {
+        kept = data.frames.back().cpu.number;
+        check(!data.record && kept < 106, std::format("profiler: a click on a bar stops recording (last frame {})", kept));
+        aim("profiler/record", 0.5f);
+    } else if (frame == 118 && m_options.screenshotPath.empty()) {
+        check(data.record && data.frames.back().cpu.number > kept, "profiler: Record goes on");
+        panel()->view = ProfilerPanel::kGpu;
+    } else if (frame == 120 && m_options.screenshotPath.empty()) {
+        panel()->view = ProfilerPanel::kMemory;
+    } else if (frame == 122 && m_options.screenshotPath.empty()) {
+        panel()->open = false;
+    } else if (frame == 125 && m_options.screenshotPath.empty()) {
+        kept = data.frames.back().cpu.number;
+    } else if (frame == 130 && m_options.screenshotPath.empty()) {
+        check(data.frames.back().cpu.number == kept, "profiler: a closed panel records nothing");
+        stop();
+        ui::collectDebugRects(nullptr);
+        endCheck();
+    }
+    rects.clear(); // this frame's, for the next one
 }
 
 // --debug-palette (D-039; with --screenshot, the palette open on "play"): what each kind of query finds, and running a

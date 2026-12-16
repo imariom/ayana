@@ -1,5 +1,6 @@
 #include "ayana/scene/Localization.h"
 
+#include "ayana/core/Files.h"
 #include "ayana/assets/AssetDatabase.h"
 #include "ayana/core/Log.h"
 
@@ -95,9 +96,8 @@ usize loadStrings(const assets::AssetDatabase& assets, std::string_view defaultL
     for (const assets::AssetInfo* a : assets.all()) {
         if (a->type != assets::AssetType::Strings) continue;
         const std::string code = std::filesystem::path(a->path).stem().string();
-        std::ifstream f(assets.absolutePath(a->path), std::ios::binary);
         std::vector<std::string> errors;
-        auto table = parseStrings(std::string(std::istreambuf_iterator<char>(f), {}), errors);
+        auto table = parseStrings(readTextFile(assets.absolutePath(a->path)).value_or(std::string()), errors);
         for (const std::string& e : errors) log::warn("Strings '{}': {}", a->path, e);
         if (tables.contains(code)) log::warn("Strings: two files for the language '{}'; {} is used", code, a->path);
         tables[code] = std::move(table);

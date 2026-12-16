@@ -2,13 +2,16 @@
 
 #include "Headless.h"
 
+#include <ayana/core/Files.h>
 #include "DebuggerWait.h"
 #include "CSharpGame.h"
 #include "CppGame.h"
 
+#include <ayana/core/CrashReport.h>
 #include <ayana/scene/Ui.h>
 #include <ayana/assets/AssetDatabase.h>
 #include <ayana/assets/Project.h>
+#include <ayana/core/JobSystem.h>
 #include <ayana/core/Log.h>
 #include <ayana/core/Types.h>
 #include <ayana/platform/Event.h>
@@ -16,6 +19,7 @@
 #include <ayana/render/Camera2D.h>
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scene/Localization.h>
+#include <ayana/scene/AssetPreloader.h>
 #include <ayana/scene/Scene.h>
 #include <ayana/scene/SceneFile.h>
 #include <ayana/scripting/Api.h>
@@ -287,6 +291,12 @@ int runHeadless(const HeadlessOptions& options) {
         log::error("No project at {}", options.projectPath);
         return 2;
     }
+    const bool packaged = !options.packagedLibraries.empty();
+    installCrashReports(options.crashDir.empty() ? (packaged ? scripting::SaveData::userFolder(project->name) / "Crashes"
+                                                             : project->root / "Library" / "Crashes")
+                                                 : std::filesystem::path(options.crashDir),
+                        project->name);
+    if (!options.debugCrash.empty() && !crashOnPurpose(options.debugCrash)) return 2;
     scene::loadStrings(assetDb, project->language); // text.get and UI Text keys (D-191)
     const std::string sceneAsset = options.scene.empty() ? project->startScene : options.scene;
     std::string error;
@@ -299,17 +309,23 @@ int runHeadless(const HeadlessOptions& options) {
     scene::Scene scene = std::move(*loaded);
     const scene::Scene initialScene = scene;
 
+    JobSystem jobs(1);
+    scene::AssetPreloader preloader; // nothing is drawn, so nothing needs loading: assets.progress is 1 at once
+    preloader.init(assetDb, jobs, nullptr, nullptr);
     scene::PhysicsSystem2D physics;
     platform::InputState input;
     scripting::ScriptSystem scripts;
     CSharpGame csharp;
-    csharp.load(project->root, options.buildScripts, static_cast<CSharpGame::Mode>(options.csharpMode));
     CppGame cpp;
-    cpp.load(project->root, options.buildScripts);
+    if (packaged) {
+        csharp.loadPackaged(options.packagedLibraries);
+        cpp.loadPackaged(options.packagedLibraries);
+    } else {
+        csharp.load(project->root, options.buildScripts, static_cast<CSharpGame::Mode>(options.csharpMode));
+        cpp.load(project->root, options.buildScripts);
+    }
     auto loader = [&assetDb](const std::string& path) -> std::optional<std::string> {
-        std::ifstream f(assetDb.absolutePath(path), std::ios::binary);
-        if (!f) return std::nullopt;
-        return std::string(std::istreambuf_iterator<char>(f), {});
+        return readTextFile(assetDb.absolutePath(path));
     };
     bool restart = false;
     bool quit = false; // game.quit(): the playtest ends there ("exit": "quit")
@@ -324,7 +340,8 @@ int runHeadless(const HeadlessOptions& options) {
         cpp.attach(scripts);
         scripts.setRestartHandler([&restart] { restart = true; });
         scripts.setQuitHandler([&quit] { quit = true; });
-        scripts.setSaveFolder(options.saveDir.empty() ? scripting::SaveData::projectFolder(project->root)
+        scripts.setSaveFolder(options.saveDir.empty() ? (packaged ? scripting::SaveData::userFolder(project->name)
+                                                                : scripting::SaveData::projectFolder(project->root))
                                                       : std::filesystem::path(options.saveDir));
         scripts.setInputActions(&*project); // after the save folder: the rebinds (D-182)
         // Display settings (D-191): the playtest's screen; requests are recorded, nothing to apply them to.
@@ -342,6 +359,7 @@ int runHeadless(const HeadlessOptions& options) {
             }
         };
         viewSize();
+        scripts.setPreloader(&preloader);
         scripts.setSceneLoader(
             [&assetDb](const std::string& path, std::string& error) {
                 return scene::loadSceneFile(assetDb.absolutePath(path), &error, &assetDb);

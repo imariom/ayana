@@ -9,6 +9,7 @@
 #include "../panels/AssetsPanel.h"
 #include "../panels/HierarchyPanel.h"
 
+#include <ayana/core/Paths.h>
 #include <ayana/core/FuzzyMatch.h>
 #include <ayana/core/Log.h>
 
@@ -94,12 +95,11 @@ void EditorApp::openPalette(int filter) {
     m_palette.active = 0;
     if (!m_palette.docsLoaded) { // the Markdown files in docs/ (titles from their first heading)
         m_palette.docsLoaded = true;
-#ifdef AYANA_DOCS_DIR
         std::error_code ec;
         std::vector<fs::path> files;
-        for (const auto& e : fs::directory_iterator(AYANA_DOCS_DIR, ec))
+        for (const auto& e : fs::directory_iterator(resourceRoot(AYANA_SOURCE_DIR) / "docs", ec))
             if (e.path().extension() == ".md") files.push_back(e.path());
-        files.push_back(fs::path(AYANA_DOCS_DIR).parent_path() / "README.md");
+        files.push_back(resourceRoot(AYANA_SOURCE_DIR) / "README.md");
         std::sort(files.begin(), files.end());
         for (const fs::path& f : files) {
             std::ifstream in(f);
@@ -111,7 +111,6 @@ void EditorApp::openPalette(int filter) {
                 }
             if (fs::exists(f, ec)) m_palette.docs.push_back({title, f.string()});
         }
-#endif
     }
 }
 

@@ -56,6 +56,7 @@ struct Project {
     std::filesystem::path root;
 
     std::filesystem::path assetsDir() const { return root / "Assets"; }
+    std::filesystem::path cacheDir() const { return root / "Library" / "Cache"; } // import results (D-205)
     std::filesystem::path thumbnail() const { return root / "thumbnail.png"; } // optional, shown by the Hub
 };
 

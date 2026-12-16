@@ -117,6 +117,9 @@ public:
     virtual bool unloadScene(std::string_view path) = 0; // false: no such scene is loaded
     virtual std::string currentScene() = 0;
     virtual bool sceneLoaded(std::string_view path) = 0;
+    // Loading ahead (D-206). False: ctx.fail says why. Progress: 0 to 1.
+    virtual bool preload(std::string_view path) = 0;
+    virtual float preloadProgress(std::string_view path) = 0;
     virtual void setKeepOnLoad(EntityId e, bool keep) = 0; // on the object's root, with everything under it
     virtual bool keepsOnLoad(EntityId e) = 0;
     // Prefabs and objects (M3-G step 7, D-179). A prefab's copy, its scripts started; kNoEntity with ctx.fail.
@@ -607,6 +610,18 @@ std::string scene_current(Context& ctx);
 /// True if this scene is the main one or was added with `scene.load_additive` (and not unloaded).
 AYANA_FUNCTION(Group = scene, Name = is_loaded)
 bool scene_is_loaded(Context& ctx, std::string_view path);
+
+// --- assets (D-206) ---------------------------------------------------------------------------------------------
+
+/// Starts loading what an asset needs while the game goes on: for a scene or prefab the textures and models it uses,
+/// or a single texture or model. Without it, they load when they're first drawn, which can stall a frame. An error if
+/// there's no such asset. Show a loading screen until `assets.progress` is 1, then call `scene.load`.
+AYANA_FUNCTION(Group = assets, Name = preload)
+void assets_preload(Context& ctx, std::string_view path);
+
+/// How much of what `assets.preload` of this path asked for is ready, from 0 to 1. 0 if it was never asked for.
+AYANA_FUNCTION(Group = assets, Name = progress)
+float assets_progress(Context& ctx, std::string_view path);
 
 // --- save (M3-G step 8, D-172, D-180) ---------------------------------------------------------------------------
 // save.set / save.get take any value, so each language writes them on the Internal save_set / save_kind /

@@ -47,6 +47,28 @@ struct SubmitDesc {
     Swapchain* present = nullptr; // present the acquired image after this list
 };
 
+// How long the GPU took for one frame's render passes (D-208), by RenderPassDesc::debugName, in recording order.
+// Passes can overlap on tile-based GPUs, so they can add up to more than totalMs.
+struct GpuPassTime {
+    std::string name;
+    f64 ms = 0.0;
+};
+struct GpuFrameTimes {
+    u64 frame = 0;      // Device::frameNumber() it was measured in; 0: nothing measured yet
+    f64 totalMs = 0.0;  // from the first pass's start to the last one's end
+    std::vector<GpuPassTime> passes;
+};
+
+// What the device's resources take, as allocated.
+struct GpuMemory {
+    u64 textureBytes = 0;
+    u64 bufferBytes = 0;
+    u32 textures = 0;
+    u32 buffers = 0;
+    u64 heapBytes = 0;   // everything the process has from the GPU's memory, pools and freed-later resources included
+    u64 budgetBytes = 0; // what the system suggests staying under; 0 if it doesn't say
+};
+
 // The GPU device. All create/destroy calls happen on one thread (the render
 // thread). Destruction is deferred until the GPU has finished every frame
 // that may still use the resource.
@@ -90,6 +112,13 @@ public:
     virtual void endFrame() = 0;
     virtual u32 frameIndex() const = 0; // 0 .. kMaxFramesInFlight-1
     virtual u64 frameNumber() const = 0;
+
+    // Pass timings (the editor's Profiler): off until asked for, from the next frame on. A frame's times arrive once
+    // the GPU has finished it, kMaxFramesInFlight frames later. Not every GPU can (a virtual machine's often can't).
+    virtual bool timingsSupported() const = 0;
+    virtual void setTimings(bool on) = 0;
+    virtual const GpuFrameTimes& gpuTimes() const = 0; // the latest frame measured
+    virtual GpuMemory memory() = 0;                    // walks the resources: for tools, not every frame of a game
 
     virtual CommandList* beginCommandList(QueueType queue = QueueType::Graphics) = 0;
     virtual void submit(CommandList* list, const SubmitDesc& desc = {}) = 0;

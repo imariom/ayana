@@ -1,10 +1,13 @@
 #include "ayana/assets/Model.h"
 
+#include "ayana/core/Files.h"
+#include <cstdlib>
 #include <cgltf.h>
 
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <cstring>
 #include <memory>
 #include <unordered_map>
 
@@ -190,12 +193,31 @@ private:
 
 } // namespace
 
+namespace {
+
+// cgltf's file access, so a model in a pack loads too (core/Files.h).
+cgltf_result readForCgltf(const cgltf_memory_options*, const cgltf_file_options*, const char* path, cgltf_size* size, void** data) {
+    const std::optional<std::vector<u8>> bytes = readFile(path);
+    if (!bytes) return cgltf_result_file_not_found;
+    if (*size != 0 && bytes->size() < *size) return cgltf_result_data_too_short; // a buffer, with the size it needs
+    *size = *size != 0 ? *size : bytes->size();
+    *data = std::malloc(std::max<usize>(1, bytes->size()));
+    if (!*data) return cgltf_result_out_of_memory;
+    std::copy(bytes->begin(), bytes->end(), static_cast<u8*>(*data));
+    return cgltf_result_success;
+}
+void releaseForCgltf(const cgltf_memory_options*, const cgltf_file_options*, void* data) { std::free(data); }
+
+} // namespace
+
 std::optional<ModelData> loadModel(const std::filesystem::path& path, std::string* error) {
     auto fail = [&](std::string msg) -> std::optional<ModelData> {
         if (error) *error = path.filename().string() + ": " + msg;
         return std::nullopt;
     };
     cgltf_options options{};
+    options.file.read = readForCgltf;
+    options.file.release = releaseForCgltf;
     cgltf_data* raw = nullptr;
     const std::string file = path.string();
     cgltf_result r = cgltf_parse_file(&options, file.c_str(), &raw);
@@ -207,6 +229,13 @@ std::optional<ModelData> loadModel(const std::filesystem::path& path, std::strin
     if (r != cgltf_result_success) return fail(resultText(r));
     ModelData model = Importer(*data).run();
     if (model.meshes.empty()) return fail("no triangle meshes");
+    for (cgltf_size i = 0; i < data->buffers_count; ++i) {
+        const char* uri = data->buffers[i].uri;
+        if (!uri || std::strncmp(uri, "data:", 5) == 0) continue;
+        std::string name = uri; // "my%20model.bin"
+        name.resize(cgltf_decode_uri(name.data()));
+        model.bufferFiles.push_back(std::move(name));
+    }
     return model;
 }
 

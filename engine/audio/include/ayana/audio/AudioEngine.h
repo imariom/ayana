@@ -61,6 +61,7 @@ public:
     bool isPlaying(Voice voice) const;
     void setVolume(Voice voice, float volume); // the voice's own gain; its group's volume still applies
     void setPitch(Voice voice, float pitch);
+    void setPan(Voice voice, float pan); // -1 left .. 1 right
     void setGroupVolume(Group group, float volume);
     float groupVolume(Group group) const;
 

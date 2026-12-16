@@ -40,6 +40,11 @@ public class Driver : Behaviour
         var source = speaker.AudioSource!.Value;
         source.Volume = 0.25f;
         Engine.Print($"parity: speaker in voice {B(source.Group == SoundGroup.Voice)}, volume x100 {R(source.Volume)}, playing {B(speaker.SoundPlaying())}");
+        Engine.Print($"parity: heard everywhere {B(source.Space == SoundSpace.Everywhere)}, distances x100 {R(source.NearDistance)} {R(source.FarDistance)}");
+        source.Space = SoundSpace.Position2D;
+        source.FarDistance = 8;
+        source.Falloff = SoundFalloff.Linear;
+        Engine.Print($"parity: placed in 2D {B(source.Space == SoundSpace.Position2D)}, far x100 {R(source.FarDistance)}, linear {B(source.Falloff == SoundFalloff.Linear)}");
         Audio.SetVolume("voice", 1);
     }
 

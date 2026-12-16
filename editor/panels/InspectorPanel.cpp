@@ -63,6 +63,10 @@ void InspectorPanel::onHeaderAction(EditorContext& ctx, int index) {
 }
 
 void InspectorPanel::draw(EditorContext& ctx) {
+    if (showsAsset(ctx)) {
+        drawAsset(ctx);
+        return;
+    }
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     const scene::EntityId id = m_locked ? m_lockedEntity : ctx.selected;
@@ -661,7 +665,7 @@ void InspectorPanel::drawAudioSourceExtras(EditorContext& ctx, scene::AudioSourc
     if (ui::secondaryButton("##preview", previewing ? icons::kSquare : icons::kPlay, previewing ? "Stop" : "Preview",
                             {0.0f, m.inputHeight}, src.clip.empty())) {
         ctx.audio->stop(m_preview);
-        m_preview = previewing ? audio::Voice{} : ctx.audio->play(src.clip, {.volume = src.volume, .pitch = src.pitch});
+        m_preview = previewing ? audio::Voice{} : ctx.audio->play(src.clip, {.volume = src.volume, .pitch = src.pitch, .pan = src.space == scene::SoundSpace::Everywhere ? src.pan : 0.0f});
     }
 }
 

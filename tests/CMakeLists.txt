@@ -6,7 +6,11 @@ add_executable(ayana_tests
     test_log.cpp
     test_events.cpp
     test_memory.cpp
+    test_files.cpp
+    test_import.cpp
     test_jobs.cpp
+    test_paths.cpp
+    test_profiler.cpp
     test_assets.cpp
     test_physics.cpp
     test_audio.cpp
@@ -21,7 +25,7 @@ ayana_reflect(ayana_tests NAME test_types HEADERS reflect/TestTypes.h NO_MANIFES
 
 # Register each test file as its own ctest entry (by doctest source-file filter)
 # so failures are easy to locate in CTest output.
-foreach(_suite core math log events memory jobs assets audio model physics ecs reflect)
+foreach(_suite core math log events memory files import jobs paths profiler assets audio model physics ecs reflect)
     add_test(NAME ${_suite} COMMAND ayana_tests --source-file=*test_${_suite}.cpp)
 endforeach()
 
@@ -145,12 +149,12 @@ ayana_editor_check(layouts ${PROJECT_SOURCE_DIR}/samples/Sandbox)
 # The 2D editing checks (painting, lights, effects, colliders, shadow shapes, water) and the scene editing checks
 # (picking, gizmos, the clipboard and history, prefabs, saving, file changes that undo). The mouse-driven ones place
 # their drags in the window, so they all run at one size.
-foreach(_check paint lighting effects colliders shadows water edit prefab scene-io file-undo)
+foreach(_check paint lighting effects colliders shadows water edit prefab scene-io file-undo import build)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 # The panel checks: the command palette, dock tabs and splitters, Inspector fields, context menus, the FileSystem and
 # Assets panels.
-foreach(_check palette tabs inspector menus filesystem assets animator)
+foreach(_check palette tabs inspector menus filesystem assets animator profiler)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 # Play mode, the Lua platformer, the Console's links, Lua hot reload, script cards, Assist with the mock provider (the Crate request, Accept, one undo), an agent's
@@ -176,7 +180,7 @@ endif()
 
 # GPU integration tests (real device, pixel checks). Label "gpu": CI skips them.
 if(TARGET ayana_render)
-    add_executable(ayana_gpu_tests gpu/main.cpp gpu/test_render2d_gpu.cpp gpu/test_large_views_gpu.cpp gpu/test_water2d_gpu.cpp)
+    add_executable(ayana_gpu_tests gpu/main.cpp gpu/test_render2d_gpu.cpp gpu/test_large_views_gpu.cpp gpu/test_water2d_gpu.cpp gpu/test_preload_gpu.cpp gpu/test_timings_gpu.cpp)
     target_link_libraries(ayana_gpu_tests PRIVATE ayana::render ayana::scene ayana::assets doctest::doctest)
     target_compile_definitions(ayana_gpu_tests PRIVATE AYANA_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
     ayana_link_backends(ayana_gpu_tests)
@@ -295,6 +299,43 @@ if(TARGET ayana_dotnet)
                                  RESOURCE_LOCK csharp_basics_build)
         endif()
     endif()
+endif()
+
+# Crash reports (D-204). Sanitizer builds report crashes themselves.
+if(TARGET ayana-player AND NOT AYANA_SANITIZE)
+    add_test(NAME crash_reports
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/install/test_crash_reports.py
+                $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR}/samples/Sandbox)
+    if(TARGET ayana-editor)
+        add_test(NAME crash_reports_editor
+            COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/install/test_crash_reports.py
+                    $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR}/samples/Sandbox --editor $<TARGET_FILE:ayana-editor>)
+        set_tests_properties(crash_reports_editor PROPERTIES LABELS "gpu;editor" TIMEOUT 300)
+    endif()
+endif()
+
+# An installed copy runs without the source and build folders (D-203).
+if(TARGET ayana-player AND TARGET ayana-editor)
+    set(_installed_flags --cpp)
+    if(TARGET ayana_dotnet)
+        list(APPEND _installed_flags --dotnet)
+    endif()
+    add_test(NAME installed_copy
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/install/test_installed_copy.py
+                ${CMAKE_COMMAND} ${CMAKE_BINARY_DIR} ${PROJECT_SOURCE_DIR} ${_installed_flags})
+    set_tests_properties(installed_copy PROPERTIES TIMEOUT 900)
+endif()
+
+# Packaged games (D-207): Meadow Dash in each language, played without Ayana or the project.
+if(TARGET ayana-build)
+    set(_languages lua,cpp)
+    if(TARGET ayana_dotnet)
+        set(_languages lua,csharp,cpp)
+    endif()
+    add_test(NAME packaged_game
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/install/test_packaged_game.py
+                $<TARGET_FILE:ayana-build> ${PROJECT_SOURCE_DIR} ${CMAKE_BINARY_DIR} ${_languages} $<$<BOOL:${APPLE}>:--window>)
+    set_tests_properties(packaged_game PROPERTIES TIMEOUT 900)
 endif()
 
 # C++ gameplay modules (D-060): builds a project's Source/ with CMake against the staged SDK; leaves it for playtest_cpp.

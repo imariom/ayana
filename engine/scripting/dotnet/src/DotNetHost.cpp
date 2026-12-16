@@ -2,6 +2,7 @@
 
 #include "ayana/dotnet/DotNetHost.h"
 
+#include <ayana/core/Paths.h>
 #include <ayana/core/Log.h>
 
 #include <coreclr_delegates.h>
@@ -90,14 +91,16 @@ bool Host::start(const std::filesystem::path& managedDir, std::string& error) {
     char_t buffer[4096];
     size_t size = sizeof(buffer) / sizeof(char_t);
     int rc = get_hostfxr_path(buffer, &size, nullptr);
-#ifdef AYANA_DOTNET_ROOT
     if (rc != 0) {
-        const std::filesystem::path buildRoot = AYANA_DOTNET_ROOT;
+        std::filesystem::path buildRoot = AYANA_DOTNET_ROOT;
+        if (!std::filesystem::exists(buildRoot / "host", ec)) { // not the machine Ayana was built on
+            const std::filesystem::path found = std::filesystem::canonical(findTool({}, "dotnet"), ec);
+            buildRoot = found.parent_path();
+        }
         get_hostfxr_parameters params{sizeof(get_hostfxr_parameters), nullptr, buildRoot.c_str()};
         size = sizeof(buffer) / sizeof(char_t);
         rc = get_hostfxr_path(buffer, &size, &params);
     }
-#endif
     if (rc != 0) {
         error = std::format("no .NET runtime found (get_hostfxr_path {}); install .NET 11 or set DOTNET_ROOT", hresult(rc));
         return false;

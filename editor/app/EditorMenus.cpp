@@ -8,6 +8,7 @@
 #include "Widgets.h"
 
 #include <ayana/scene/ScriptList.h>
+#include <ayana/core/Paths.h>
 #include <ayana/core/Log.h>
 
 #include <imgui_internal.h>
@@ -61,7 +62,8 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
             item("Open Scene...", "Mod+O", [this] { openSceneDialog(); }),
             item("Save", "Mod+S", [this] { saveScene(); }, [this] { return !m_ctx.playing; }),
             item("Save As...", "Mod+Shift+S", [this] { saveSceneAs(); }, [this] { return !m_ctx.playing; }), sep(),
-            item("Project Settings...", {}, [this] { m_openProjectSettings = true; }, [this] { return m_project.has_value(); })};
+            item("Project Settings...", {}, [this] { m_openProjectSettings = true; }, [this] { return m_project.has_value(); }),
+            item("Build Game", {}, [this] { buildGame(); }, [this] { return canBuildGame(); })};
         if (!mac) {
             file.push_back(item("Preferences...", "Mod+,", [this] { openPreferences(); }));
             file.push_back(sep());
@@ -196,15 +198,17 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
     {
         auto doc = [this](const char* file) {
             return [this, file] {
-#ifdef AYANA_SOURCE_DIR
-                m_platform->openUrl(std::string("file://") + AYANA_SOURCE_DIR + "/" + file);
-#else
-                (void)file;
-#endif
+                m_platform->openUrl("file://" + (resourceRoot(AYANA_SOURCE_DIR) / file).string());
             };
         };
         std::vector<MenuItem> help = {item("Documentation", "F1", doc("README.md")),
-                                      item("Scripting API", {}, doc("docs/SCRIPTING.md"))};
+                                      item("Scripting API", {}, doc("docs/SCRIPTING.md")), sep(),
+                                      item("Show Crash Reports", {}, [this] {
+                                          const std::filesystem::path folder = std::filesystem::path(m_settingsDir) / "Crashes";
+                                          std::error_code ec;
+                                          if (std::filesystem::exists(folder, ec)) m_platform->revealInFileManager(folder.string());
+                                          else log::info("There are no crash reports.");
+                                      })};
         if (!mac) {
             help.push_back(sep());
             help.push_back(item("About Ayana", {}, [this] { showAbout(); }));

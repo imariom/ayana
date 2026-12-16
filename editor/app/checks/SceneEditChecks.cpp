@@ -438,4 +438,73 @@ void EditorApp::debugFileUndo(u64 frame) {
     }
 }
 
+// --debug-import (D-205; a Sandbox copy; with --screenshot to see the Inspector): a texture picked in Assets shows its
+// import settings; changing one reimports it and undo takes it back; what was imported is kept in Library/Cache.
+void EditorApp::debugImport(u64 frame) {
+    namespace fs = std::filesystem;
+    static const std::string kTexture = "Textures/tileset.png";
+    const auto set = [this](const std::string& path, const auto& settings, const char* name) {
+        const assets::AssetInfo* a = m_assets.find(path);
+        assets::ImportSettings raw = a->settings;
+        settings.store(raw);
+        return m_ctx.assetOps.writeText(path + ".meta", assets::metaText(a->guid, raw), name);
+    };
+    static u32 width = 0;
+    static std::string guid, model;
+    static float height = 0.0f;
+    switch (frame) {
+    case 5: {
+        m_ctx.assetsFolderRequest = "Textures";
+        const render::CachedTexture* t = m_textures.get(kTexture);
+        if (!check(t && !t->failed, "import: the tileset loads")) return endCheck();
+        width = t->width;
+        guid = m_assets.guidOf(kTexture).toString();
+        check(m_device->textureDesc(t->texture)->width == width && t->filter == render::SpriteFilter::Nearest,
+              "import: at its own size and pixelated, the defaults");
+        usize kept = 0;
+        for (const auto& e : fs::recursive_directory_iterator(m_project->cacheDir())) kept += e.is_regular_file();
+        check(kept > 0, std::format("import: the result is kept in Library/Cache ({} files)", kept));
+        const std::string error = set(kTexture, assets::TextureImport{.smooth = true, .maxSize = 64}, "Max size of tileset");
+        check(error.empty(), "import: the settings are written ('" + error + "')");
+        break;
+    }
+    case 8: {
+        const render::CachedTexture* t = m_textures.get(kTexture);
+        check(m_device->textureDesc(t->texture)->width <= 64 && t->width == width && t->filter == render::SpriteFilter::Linear,
+              std::format("import: the texture shrinks in memory and is smooth, its size in the world stays ({} / {})",
+                          m_device->textureDesc(t->texture)->width, t->width));
+        check(m_assets.guidOf(kTexture).toString() == guid, "import: the asset keeps its id");
+        m_commands.undo();
+        break;
+    }
+    case 11: {
+        pollAssets(1.0f);
+        const render::CachedTexture* t = m_textures.get(kTexture);
+        check(m_commands.redoName(0) == "Max size of tileset" && m_device->textureDesc(t->texture)->width == width &&
+                  t->filter == render::SpriteFilter::Nearest,
+              std::format("import: undo '{}' imports it as before ({})", m_commands.redoName(0),
+                          m_device->textureDesc(t->texture)->width));
+        for (const assets::AssetInfo* a : m_assets.all())
+            if (a->type == assets::AssetType::Model && model.empty()) model = a->path;
+        const render::CachedModel* m = m_models.get(model);
+        if (!check(m && !m->failed, "import: a model loads (" + model + ")")) return endCheck();
+        height = m->boundsMax.y - m->boundsMin.y;
+        set(model, assets::ModelImport{.scale = 2.0f}, "Scale of model");
+        break;
+    }
+    case 14: {
+        const render::CachedModel* m = m_models.get(model);
+        const float now = m->boundsMax.y - m->boundsMin.y;
+        check(std::abs(now - height * 2.0f) < 1e-3f * height, std::format("import: scale 2 makes it twice as tall ({} -> {})", height, now));
+        m_ctx.selectedAsset = kTexture; // as the command palette does: the Assets panel and the Inspector follow
+        break;
+    }
+    case 20:
+        check(m_ctx.selectedAsset == kTexture, "import: an asset picked elsewhere stays picked in Assets ('" + m_ctx.selectedAsset + "')");
+        break;
+    case 24: endCheck(); break;
+    default: break;
+    }
+}
+
 } // namespace ayana::editor

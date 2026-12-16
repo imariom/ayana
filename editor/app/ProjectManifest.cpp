@@ -6,6 +6,7 @@
 
 #include "EditorApp.h"
 
+#include <ayana/core/Paths.h>
 #include <ayana/core/Log.h>
 
 #include <cstdio>
@@ -53,12 +54,12 @@ std::string propertyJson(const scene::ScriptProperty& p) {
 
 std::string EditorApp::projectManifestJson() const {
     std::string engine = "null";
-#ifdef AYANA_ENGINE_MANIFEST
-    if (std::ifstream in(AYANA_ENGINE_MANIFEST, std::ios::binary); in)
+    const std::filesystem::path manifest =
+        installedData().empty() ? std::filesystem::path(AYANA_ENGINE_MANIFEST) : installedData() / "ayana-manifest.json";
+    if (std::ifstream in(manifest, std::ios::binary); in)
         engine.assign(std::istreambuf_iterator<char>(in), {});
     while (!engine.empty() && (engine.back() == '\n' || engine.back() == ' ')) engine.pop_back();
     if (engine.empty()) engine = "null";
-#endif
     std::string scripts;
     const auto add = [&scripts](const char* language, const std::vector<EditorContext::ScriptClassInfo>& classes) {
         for (const EditorContext::ScriptClassInfo& c : classes) {

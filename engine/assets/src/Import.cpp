@@ -1,0 +1,435 @@
+#include "ayana/assets/Import.h"
+
+#include "ayana/core/Files.h"
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <bit>
+#include <cmath>
+#include <cstring>
+#include <format>
+#include <fstream>
+#include <locale>
+#include <sstream>
+#include <type_traits>
+
+namespace ayana::assets {
+
+namespace fs = std::filesystem;
+
+namespace {
+
+// --- Settings ----------------------------------------------------------------------------------------------------
+
+std::string_view valueOf(const ImportSettings& settings, std::string_view key) {
+    for (const auto& [k, v] : settings)
+        if (k == key) return v;
+    return {};
+}
+
+// Sets `key`, or removes it when `value` is empty (the default).
+void setValue(ImportSettings& settings, std::string_view key, std::string value) {
+    const auto it = std::find_if(settings.begin(), settings.end(), [&](const auto& s) { return s.first == key; });
+    if (value.empty()) {
+        if (it != settings.end()) settings.erase(it);
+    } else if (it != settings.end()) {
+        it->second = std::move(value);
+    } else {
+        settings.emplace_back(std::string(key), std::move(value));
+    }
+}
+
+// Read in the "C" locale. (std::from_chars for floats needs macOS 26.)
+template <typename T>
+T number(std::string_view text, T fallback) {
+    std::istringstream in{std::string(text)};
+    in.imbue(std::locale::classic());
+    T v{};
+    return in >> v && in.eof() ? v : fallback;
+}
+
+// --- Hashing -----------------------------------------------------------------------------------------------------
+
+u64 finish(u64 k) {
+    k ^= k >> 33;
+    k *= 0xff51afd7ed558ccdull;
+    k ^= k >> 33;
+    k *= 0xc4ceb9fe1a85ec53ull;
+    return k ^ (k >> 33);
+}
+
+// --- Results on disk -----------------------------------------------------------------------------------------------
+// A result file: kMagic, the hash of the rest, then the rest. A damaged or half-written file doesn't match its hash and
+// is made again.
+
+constexpr std::string_view kMagic = "AYIMPORT";
+constexpr usize kHashLength = 32;
+static_assert(std::endian::native == std::endian::little, "result files are little-endian");
+
+class Writer {
+public:
+    template <typename T>
+    void value(const T& v) {
+        static_assert(std::is_trivially_copyable_v<T>);
+        const auto* p = reinterpret_cast<const u8*>(&v);
+        m_bytes.insert(m_bytes.end(), p, p + sizeof(T));
+    }
+    template <typename T>
+    void array(std::span<const T> items) {
+        static_assert(std::is_trivially_copyable_v<T>);
+        value(static_cast<u64>(items.size()));
+        const auto* p = reinterpret_cast<const u8*>(items.data());
+        m_bytes.insert(m_bytes.end(), p, p + items.size_bytes());
+    }
+    void text(std::string_view s) { array(std::span<const char>(s.data(), s.size())); }
+    const std::vector<u8>& bytes() const { return m_bytes; }
+
+private:
+    std::vector<u8> m_bytes;
+};
+
+class Reader {
+public:
+    explicit Reader(std::span<const u8> bytes) : m_bytes(bytes) {}
+    bool ok() const { return m_ok; }
+    template <typename T>
+    T value() {
+        T v{};
+        if (take(sizeof(T))) std::memcpy(&v, m_bytes.data() + m_at - sizeof(T), sizeof(T));
+        return v;
+    }
+    template <typename T>
+    std::vector<T> array() {
+        const u64 count = value<u64>();
+        if (!m_ok || count > (m_bytes.size() - m_at) / sizeof(T)) {
+            m_ok = false;
+            return {};
+        }
+        std::vector<T> out(static_cast<usize>(count));
+        const usize size = out.size() * sizeof(T);
+        if (size && take(size)) std::memcpy(out.data(), m_bytes.data() + m_at - size, size);
+        return out;
+    }
+    std::string text() {
+        const std::vector<char> c = array<char>();
+        return {c.begin(), c.end()};
+    }
+
+private:
+    bool take(usize n) {
+        if (!m_ok || n > m_bytes.size() - m_at) return m_ok = false;
+        m_at += n;
+        return true;
+    }
+    std::span<const u8> m_bytes;
+    usize m_at = 0;
+    bool m_ok = true;
+};
+
+fs::path resultFile(const fs::path& cache, const std::string& key) { return cache / key.substr(0, 2) / (key + ".bin"); }
+
+std::optional<std::vector<u8>> readResult(const fs::path& cache, const std::string& key) {
+    if (cache.empty()) return std::nullopt;
+    const fs::path file = resultFile(cache, key);
+    std::optional<std::vector<u8>> bytes = readFile(file);
+    const usize head = kMagic.size() + kHashLength;
+    if (!bytes || bytes->size() < head || std::memcmp(bytes->data(), kMagic.data(), kMagic.size()) != 0) return std::nullopt;
+    const std::span<const u8> payload(bytes->data() + head, bytes->size() - head);
+    if (std::memcmp(bytes->data() + kMagic.size(), contentHash(payload).data(), kHashLength) != 0) return std::nullopt;
+    std::error_code ec;
+    fs::last_write_time(file, fs::file_time_type::clock::now(), ec); // used now: pruneImportCache keeps it longer
+    bytes->erase(bytes->begin(), bytes->begin() + static_cast<std::ptrdiff_t>(head));
+    return bytes;
+}
+
+// Not being able to keep a result (a read-only project) only means making it again next time.
+void writeResult(const fs::path& cache, const std::string& key, const std::vector<u8>& payload) {
+    if (cache.empty()) return;
+    const fs::path file = resultFile(cache, key);
+    std::error_code ec;
+    fs::create_directories(file.parent_path(), ec);
+    if (ec) return;
+    if (const fs::path ignore = cache.parent_path() / ".gitignore"; cache.parent_path().filename() == "Library" && !fs::exists(ignore, ec))
+        std::ofstream(ignore) << "# Ayana editor cache (per machine)\n*\n";
+    static std::atomic<u32> counter{0};
+    // Renamed into place, so another thread or program never reads half a file. The name differs per thread here and,
+    // by the clock, per program.
+    const fs::path temp = fs::path(file) += std::format(
+        ".{:x}-{}.tmp", fs::file_time_type::clock::now().time_since_epoch().count(), counter.fetch_add(1));
+    {
+        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+        out << kMagic << contentHash(payload);
+        out.write(reinterpret_cast<const char*>(payload.data()), static_cast<std::streamsize>(payload.size()));
+        out.close();
+        if (!out) {
+            fs::remove(temp, ec);
+            return;
+        }
+    }
+    fs::rename(temp, file, ec);
+    if (ec) fs::remove(temp, ec);
+}
+
+std::string keyOf(std::span<const u8> source, const std::string& recipe) {
+    const std::string text = contentHash(source) + '\n' + recipe;
+    return contentHash({reinterpret_cast<const u8*>(text.data()), text.size()});
+}
+
+void fail(std::string* error, std::string why) {
+    if (error) *error = std::move(why);
+}
+
+// --- Models ------------------------------------------------------------------------------------------------------
+
+void writeModel(Writer& w, const ModelData& model) {
+    w.value(static_cast<u64>(model.materials.size()));
+    for (const ModelMaterial& m : model.materials) {
+        w.text(m.name);
+        w.value(m.baseColor);
+        w.value(m.metallic);
+        w.value(m.roughness);
+        w.text(m.baseColorTexture);
+    }
+    w.value(static_cast<u64>(model.meshes.size()));
+    for (const ModelMesh& m : model.meshes) {
+        w.value(m.material);
+        w.array(std::span<const ModelVertex>(m.vertices));
+        w.array(std::span<const u32>(m.indices));
+    }
+    w.value(model.boundsMin);
+    w.value(model.boundsMax);
+}
+
+std::optional<ModelData> readModel(Reader& r) {
+    ModelData model;
+    for (u64 i = r.value<u64>(); i > 0 && r.ok(); --i) {
+        ModelMaterial& m = model.materials.emplace_back();
+        m.name = r.text();
+        m.baseColor = r.value<math::vec4>();
+        m.metallic = r.value<float>();
+        m.roughness = r.value<float>();
+        m.baseColorTexture = r.text();
+    }
+    for (u64 i = r.value<u64>(); i > 0 && r.ok(); --i) {
+        ModelMesh& m = model.meshes.emplace_back();
+        m.material = r.value<u32>();
+        m.vertices = r.array<ModelVertex>();
+        m.indices = r.array<u32>();
+    }
+    model.boundsMin = r.value<math::vec3>();
+    model.boundsMax = r.value<math::vec3>();
+    if (!r.ok()) return std::nullopt;
+    return model;
+}
+
+} // namespace
+
+// --- Settings --------------------------------------------------------------------------------------------------------
+
+TextureImport TextureImport::from(const ImportSettings& settings) {
+    TextureImport t;
+    t.smooth = valueOf(settings, "texture.filter") == "smooth";
+    t.maxSize = number<u32>(valueOf(settings, "texture.max_size"), 0);
+    return t;
+}
+
+void TextureImport::store(ImportSettings& settings) const {
+    setValue(settings, "texture.filter", smooth ? "smooth" : "");
+    setValue(settings, "texture.max_size", maxSize ? std::to_string(maxSize) : "");
+}
+
+ModelImport ModelImport::from(const ImportSettings& settings) {
+    ModelImport m;
+    m.scale = number<float>(valueOf(settings, "model.scale"), 1.0f);
+    if (!std::isfinite(m.scale) || m.scale <= 0.0f) m.scale = 1.0f;
+    return m;
+}
+
+void ModelImport::store(ImportSettings& settings) const {
+    setValue(settings, "model.scale", scale == 1.0f ? std::string() : std::format("{}", scale));
+}
+
+// --- Hashing ----------------------------------------------------------------------------------------------------------
+
+// MurmurHash3_x64_128 (Austin Appleby, public domain).
+std::string contentHash(std::span<const u8> bytes, u32 seed) {
+    constexpr u64 c1 = 0x87c37b91114253d5ull, c2 = 0x4cf5ad432745937full;
+    u64 h1 = seed, h2 = seed;
+    const usize blocks = bytes.size() / 16;
+    for (usize i = 0; i < blocks; ++i) {
+        u64 k[2];
+        std::memcpy(k, bytes.data() + i * 16, 16);
+        h1 ^= std::rotl(k[0] * c1, 31) * c2;
+        h1 = (std::rotl(h1, 27) + h2) * 5 + 0x52dce729;
+        h2 ^= std::rotl(k[1] * c2, 33) * c1;
+        h2 = (std::rotl(h2, 31) + h1) * 5 + 0x38495ab5;
+    }
+    u64 k[2] = {0, 0};
+    if (const usize rest = bytes.size() % 16) std::memcpy(k, bytes.data() + blocks * 16, rest);
+    h2 ^= std::rotl(k[1] * c2, 33) * c1;
+    h1 ^= std::rotl(k[0] * c1, 31) * c2;
+    h1 ^= bytes.size();
+    h2 ^= bytes.size();
+    h1 += h2;
+    h2 += h1;
+    h1 = finish(h1);
+    h2 = finish(h2);
+    h1 += h2;
+    h2 += h1;
+    return std::format("{:016x}{:016x}", h1, h2);
+}
+
+// --- Importing ----------------------------------------------------------------------------------------------------------
+
+ImageData shrinkImage(const ImageData& image, u32 maxSize) {
+    const u32 longest = std::max(image.width, image.height);
+    if (maxSize == 0 || longest <= maxSize) return image;
+    static const std::array<float, 256> toLinear = [] {
+        std::array<float, 256> t{};
+        for (usize i = 0; i < 256; ++i) {
+            const float c = static_cast<float>(i) / 255.0f;
+            t[i] = c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+        }
+        return t;
+    }();
+    const auto toByte = [](float c) { return static_cast<u8>(std::lround(std::clamp(c, 0.0f, 1.0f) * 255.0f)); };
+    const auto toSrgb = [](float c) { return c <= 0.0031308f ? c * 12.92f : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f; };
+    ImageData out;
+    const double ratio = static_cast<double>(maxSize) / longest;
+    out.width = std::max(1u, static_cast<u32>(std::lround(image.width * ratio)));
+    out.height = std::max(1u, static_cast<u32>(std::lround(image.height * ratio)));
+    out.rgba.resize(static_cast<usize>(out.width) * out.height * 4);
+    const double stepX = static_cast<double>(image.width) / out.width, stepY = static_cast<double>(image.height) / out.height;
+    for (u32 y = 0; y < out.height; ++y) {
+        const double top = y * stepY, bottom = std::min<double>((y + 1) * stepY, image.height);
+        for (u32 x = 0; x < out.width; ++x) {
+            const double left = x * stepX, right = std::min<double>((x + 1) * stepX, image.width);
+            float rgb[3] = {0, 0, 0}, plain[3] = {0, 0, 0}, alpha = 0.0f, area = 0.0f;
+            for (u32 sy = static_cast<u32>(top); sy < image.height && sy < bottom; ++sy)
+                for (u32 sx = static_cast<u32>(left); sx < image.width && sx < right; ++sx) {
+                    // How much of this source pixel the new one covers.
+                    const float w = static_cast<float>((std::min<double>(right, sx + 1) - std::max<double>(left, sx)) *
+                                                       (std::min<double>(bottom, sy + 1) - std::max<double>(top, sy)));
+                    const u8* p = &image.rgba[(static_cast<usize>(sy) * image.width + sx) * 4];
+                    const float a = static_cast<float>(p[3]) / 255.0f * w;
+                    for (usize c = 0; c < 3; ++c) {
+                        rgb[c] += toLinear[p[c]] * a;
+                        plain[c] += toLinear[p[c]] * w;
+                    }
+                    alpha += a;
+                    area += w;
+                }
+            u8* q = &out.rgba[(static_cast<usize>(y) * out.width + x) * 4];
+            for (usize c = 0; c < 3; ++c) q[c] = toByte(toSrgb(alpha > 0.0f ? rgb[c] / alpha : plain[c] / area));
+            q[3] = toByte(alpha / area);
+        }
+    }
+    return out;
+}
+
+std::optional<ImportedTexture> importTexture(const fs::path& source, const TextureImport& settings, const fs::path& cache,
+                                             std::string* error) {
+    const std::optional<std::vector<u8>> bytes = readFile(source);
+    if (!bytes) {
+        fail(error, "the file can't be read");
+        return std::nullopt;
+    }
+    // Raise the number when importing changes what it makes.
+    const std::string key = keyOf(*bytes, std::format("texture 1 max {}", settings.maxSize));
+    if (const auto kept = readResult(cache, key)) {
+        Reader r(*kept);
+        ImportedTexture t;
+        t.sourceWidth = r.value<u32>();
+        t.sourceHeight = r.value<u32>();
+        t.image.width = r.value<u32>();
+        t.image.height = r.value<u32>();
+        t.image.rgba = r.array<u8>();
+        if (r.ok() && t.image.rgba.size() == static_cast<usize>(t.image.width) * t.image.height * 4) return t;
+    }
+    std::optional<ImageData> image = decodeImage(*bytes);
+    if (!image) {
+        fail(error, "it isn't an image Ayana can read (PNG, JPEG, TGA or BMP), or it's damaged");
+        return std::nullopt;
+    }
+    ImportedTexture t;
+    t.sourceWidth = image->width;
+    t.sourceHeight = image->height;
+    t.image = shrinkImage(*image, settings.maxSize);
+    Writer w;
+    w.value(t.sourceWidth);
+    w.value(t.sourceHeight);
+    w.value(t.image.width);
+    w.value(t.image.height);
+    w.array(std::span<const u8>(t.image.rgba));
+    writeResult(cache, key, w.bytes());
+    return t;
+}
+
+std::optional<ModelData> importModel(const fs::path& source, const ModelImport& settings, const fs::path& cache,
+                                     std::string* error) {
+    const std::optional<std::vector<u8>> bytes = readFile(source);
+    if (!bytes) {
+        fail(error, "the file can't be read");
+        return std::nullopt;
+    }
+    // A .gltf can keep its geometry in other files: the result lists them with their hashes, checked before it's used.
+    const std::string key = keyOf(*bytes, std::format("model 1 scale {}", settings.scale));
+    if (const auto kept = readResult(cache, key)) {
+        Reader r(*kept);
+        bool current = true;
+        for (u64 i = r.value<u64>(); i > 0 && r.ok() && current; --i) {
+            const std::string file = r.text(), hash = r.text();
+            const auto now = readFile(source.parent_path() / file);
+            current = now && contentHash(*now) == hash;
+        }
+        if (current && r.ok())
+            if (std::optional<ModelData> model = readModel(r)) return model;
+    }
+    std::optional<ModelData> model = loadModel(source, error);
+    if (!model) return std::nullopt;
+    if (settings.scale != 1.0f) {
+        for (ModelMesh& mesh : model->meshes)
+            for (ModelVertex& v : mesh.vertices) v.position = v.position * settings.scale;
+        model->boundsMin = model->boundsMin * settings.scale;
+        model->boundsMax = model->boundsMax * settings.scale;
+    }
+    Writer w;
+    w.value(static_cast<u64>(model->bufferFiles.size()));
+    for (const std::string& file : model->bufferFiles) {
+        const auto data = readFile(source.parent_path() / file);
+        w.text(file);
+        w.text(data ? contentHash(*data) : std::string());
+    }
+    writeModel(w, *model);
+    writeResult(cache, key, w.bytes());
+    return model;
+}
+
+usize pruneImportCache(const fs::path& cache, u64 maxBytes) {
+    struct File {
+        fs::file_time_type used;
+        u64 size;
+        fs::path path;
+    };
+    std::vector<File> files;
+    u64 total = 0;
+    std::error_code ec;
+    for (auto it = fs::recursive_directory_iterator(cache, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+        std::error_code fec;
+        if (!it->is_regular_file(fec)) continue;
+        files.push_back({it->last_write_time(fec), static_cast<u64>(it->file_size(fec)), it->path()});
+        total += files.back().size;
+    }
+    std::sort(files.begin(), files.end(), [](const File& a, const File& b) { return a.used < b.used; });
+    usize removed = 0;
+    for (const File& f : files) {
+        if (total <= maxBytes) break;
+        if (std::error_code rec; fs::remove(f.path, rec)) {
+            total -= f.size;
+            ++removed;
+        }
+    }
+    return removed;
+}
+
+} // namespace ayana::assets

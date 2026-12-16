@@ -448,6 +448,15 @@ struct Animator2D {
 AYANA_ENUM()
 enum class SoundGroup : u8 { Effects, Music, Voice };
 
+// Where an Audio Source is heard from (D-209): the same everywhere, or from its object, flat (2D games: depth doesn't
+// count) or in all three dimensions.
+AYANA_ENUM()
+enum class SoundSpace : u8 { Everywhere, Position2D, Position3D };
+
+// How a placed sound gets quieter between its near and far distances: evenly, or quickly at first like real sound.
+AYANA_ENUM()
+enum class SoundFalloff : u8 { Natural, Linear };
+
 // Plays a sound asset (engine/audio). Started by the script system on Play when
 // `playOnStart` is set, or from Lua with self:play_sound().
 AYANA_COMPONENT(DisplayName = "Audio Source", Category = "Audio", Icon = "volume")
@@ -463,8 +472,25 @@ struct AudioSource {
     bool playOnStart = true;
     AYANA_FIELD(Tooltip = "The volume group it plays in: scripts set each group's volume (audio.set_volume)")
     SoundGroup group = SoundGroup::Effects;
+    AYANA_FIELD(Tooltip = "Everywhere: always the same. Position 2D / 3D: by where the object is from the Audio Listener, or the camera without one")
+    SoundSpace space = SoundSpace::Everywhere;
+    AYANA_FIELD(Min = -1, Max = 1, Step = 0.01, Tooltip = "Everywhere: -1 is left, 1 is right")
+    float pan = 0.0f;
+    AYANA_FIELD(Min = 0, Step = 0.1, Tooltip = "2D / 3D: full volume up to this distance, in world units")
+    float nearDistance = 2.0f;
+    AYANA_FIELD(Min = 0, Step = 0.1, Tooltip = "2D / 3D: silent from this distance on, in world units")
+    float farDistance = 20.0f;
+    AYANA_FIELD(Tooltip = "2D / 3D: how it gets quieter in between")
+    SoundFalloff falloff = SoundFalloff::Natural;
     AYANA_FIELD(Hidden, Transient)
     u32 voice = 0; // runtime: playing voice id (0 = none)
+};
+
+// Placed Audio Sources are heard from this object, such as the player, instead of from the camera (D-209). The first
+// enabled one counts.
+AYANA_COMPONENT(DisplayName = "Audio Listener", Category = "Audio", Icon = "volume")
+struct AudioListener {
+    bool enabled = true;
 };
 
 AYANA_ENUM()

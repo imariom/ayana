@@ -2,6 +2,7 @@
 
 #include "ayana/core/Log.h"
 #include "ayana/scene/Components.h"
+#include "ayana/core/Profile.h"
 
 #include <algorithm>
 #include <charconv>
@@ -437,6 +438,7 @@ bool conditionsHold(Animator2D& a, const AnimatorController2D& ctrl, const Anima
 } // namespace
 
 std::vector<AnimatorSystem2D::Event> AnimatorSystem2D::update(Scene& scene, float dt) {
+    AYANA_PROFILE_SCOPE_IN(Game, "Animation");
     std::vector<Event> events;
     std::vector<EntityId> ids;
     scene.world().view<Animator2D>().each([&](EntityId id, Animator2D& a) {

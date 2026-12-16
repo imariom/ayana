@@ -15,8 +15,8 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
-* Static classes: [Audio](#audio), [Camera](#camera), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Text](#text), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
-* [Components](#components): [Animator2D](#animator2d), [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Joint2D](#joint2d), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
+* Static classes: [Assets](#assets), [Audio](#audio), [Camera](#camera), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Text](#text), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
+* [Components](#components): [Animator2D](#animator2d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Joint2D](#joint2d), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -139,7 +139,16 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`Animator2D?`, `AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Joint2D?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`
+`Animator2D?`, `AudioListener?`, `AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Joint2D?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`
+
+## Assets
+
+`public static class Assets`
+
+| Method | Returns | Description |
+|---|---|---|
+| `Preload(string path)` | `void` | Starts loading what an asset needs while the game goes on: for a scene or prefab the textures and models it uses, or a single texture or model. Without it, they load when they're first drawn, which can stall a frame. An error if there's no such asset. Show a loading screen until `assets.progress` is 1, then call `scene.load`. |
+| `Progress(string path)` | `float` | How much of what `assets.preload` of this path asked for is ready, from 0 to 1. 0 if it was never asked for. |
 
 ## Audio
 
@@ -461,6 +470,14 @@ Plays an animator (an .animator asset: a state machine of clips, M3-G step 18, D
 | `Animator` | `string` | get, set |  |
 | `Speed` | `float` | get, set |  |
 
+### AudioListener
+
+Placed Audio Sources are heard from this object, such as the player, instead of from the camera (D-209). The first enabled one counts.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+
 ### AudioSource
 
 Plays a sound asset (engine/audio). Started by the script system on Play when `playOnStart` is set, or from Lua with self:play_sound().
@@ -474,6 +491,11 @@ Plays a sound asset (engine/audio). Started by the script system on Play when `p
 | `Loop` | `bool` | get, set |  |
 | `PlayOnStart` | `bool` | get, set |  |
 | `Group` | `SoundGroup` | get, set |  |
+| `Space` | `SoundSpace` | get, set |  |
+| `Pan` | `float` | get, set |  |
+| `NearDistance` | `float` | get, set |  |
+| `FarDistance` | `float` | get, set |  |
+| `Falloff` | `SoundFalloff` | get, set |  |
 
 ### CameraComponent
 
@@ -1035,11 +1057,23 @@ Hinge: turns about one point (limits, motor). Distance: keeps a fixed length. Sp
 
 `Box`, `Circle`, `Capsule`, `Polygon`
 
+### SoundFalloff
+
+How a placed sound gets quieter between its near and far distances: evenly, or quickly at first like real sound.
+
+`Natural`, `Linear`
+
 ### SoundGroup
 
 The volume group a sound plays in (M3-G step 13, D-185): a settings menu sets each group's volume.
 
 `Effects`, `Music`, `Voice`
+
+### SoundSpace
+
+Where an Audio Source is heard from (D-209): the same everywhere, or from its object, flat (2D games: depth doesn't count) or in all three dimensions.
+
+`Everywhere`, `Position2D`, `Position3D`
 
 ### SpriteBlend
 

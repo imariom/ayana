@@ -1,0 +1,7 @@
+{
+  "about": "Loading ahead (D-206): assets.preload of a scene, its progress before and after, errors for a missing asset, then scene.load. Headless runs have no textures to wait for, so progress is 1 at once.",
+  "seconds": 2,
+  "watch": ["=game.frame()", "=scene.current()"],
+  "expect": {"exit": "quit", "frames": 5},
+  "script": "Manager"
+}

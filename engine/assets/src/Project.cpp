@@ -1,5 +1,6 @@
 #include "ayana/assets/Project.h"
 
+#include "ayana/core/Files.h"
 #include "ayana/core/Log.h"
 
 #include <algorithm>
@@ -21,12 +22,14 @@ std::string trim(std::string s) {
 
 std::optional<Project> openProject(const std::filesystem::path& dir) {
     std::error_code ec;
-    const std::filesystem::path root = std::filesystem::weakly_canonical(dir, ec);
-    std::ifstream file(root / "project.ayana");
-    if (!file) {
+    const bool packed = inPack(dir); // a packaged game's (core/Files.h)
+    const std::filesystem::path root = packed ? dir : std::filesystem::weakly_canonical(dir, ec);
+    const std::optional<std::string> text = readTextFile(root / "project.ayana");
+    if (!text) {
         log::error("Not an Ayana project (no project.ayana): {}", dir.string());
         return std::nullopt;
     }
+    std::istringstream file(*text);
     Project project;
     project.root = root;
     project.name = root.filename().string();
@@ -100,7 +103,7 @@ std::optional<Project> openProject(const std::filesystem::path& dir) {
         log::warn("project.ayana: {} line{} that aren't 'key = value' (the first is line {}); the project's other settings "
                   "are used, and the rest keep their defaults",
                   unreadable, unreadable == 1 ? "" : "s", firstUnreadable);
-    if (!std::filesystem::is_directory(project.assetsDir(), ec)) {
+    if (!packed && !std::filesystem::is_directory(project.assetsDir(), ec)) {
         log::error("Project {} has no Assets folder", project.name);
         return std::nullopt;
     }

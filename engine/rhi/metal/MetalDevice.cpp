@@ -9,6 +9,7 @@
 #include <Metal/Metal.hpp>
 #include <QuartzCore/QuartzCore.hpp>
 
+#include <algorithm>
 #include <array>
 #include <memory>
 #include <semaphore>
@@ -296,6 +297,11 @@ public:
         m_queue = m_device->newCommandQueue();
         m_info.backend = Backend::Metal;
         m_info.adapterName = m_device->name()->utf8String();
+        if (m_device->supportsCounterSampling(MTL::CounterSamplingPointAtStageBoundary))
+            if (const NS::Array* sets = m_device->counterSets())
+                for (NS::UInteger i = 0; i < sets->count(); ++i)
+                    if (auto* set = sets->object<MTL::CounterSet>(i); set->name()->isEqualToString(MTL::CommonCounterSetTimestamp))
+                        m_timestamps = set->retain();
         log::info("RHI: Metal on {}{}", m_info.adapterName, desc.enableValidation ? " (validation)" : "");
     }
 
@@ -315,6 +321,9 @@ public:
             p.state->release();
             if (p.depthState) p.depthState->release();
         });
+        for (Timing& t : m_timing)
+            if (t.samples) t.samples->release();
+        if (m_timestamps) m_timestamps->release();
         m_queue->release();
         m_device->release();
     }
@@ -590,6 +599,8 @@ public:
         m_frameIndex = static_cast<u32>(m_frameNumber % kMaxFramesInFlight);
         // The frame that last used this slot has completed: release its garbage.
         flush(m_deletionQueues[m_frameIndex]);
+        readTimings(m_timing[m_frameIndex]);
+        m_timing[m_frameIndex].frame = m_timingsOn ? m_frameNumber : 0;
         m_framePool = NS::AutoreleasePool::alloc()->init();
         m_usedLists = 0;
     }
@@ -608,6 +619,60 @@ public:
 
     u32 frameIndex() const override { return m_frameIndex; }
     u64 frameNumber() const override { return m_frameNumber; }
+
+    bool timingsSupported() const override { return m_timestamps != nullptr; }
+    void setTimings(bool on) override {
+        m_timingsOn = on && m_timestamps;
+        if (!m_timingsOn) return;
+        ScopedPool pool;
+        for (Timing& t : m_timing) {
+            if (t.samples) continue;
+            MTL::CounterSampleBufferDescriptor* d = MTL::CounterSampleBufferDescriptor::alloc()->init();
+            d->setCounterSet(m_timestamps);
+            d->setStorageMode(MTL::StorageModeShared);
+            d->setSampleCount(kTimedPasses * 4);
+            NS::Error* error = nullptr;
+            t.samples = m_device->newCounterSampleBuffer(d, &error);
+            d->release();
+            if (!t.samples) {
+                log::warn("Metal: no GPU timings: {}", error ? error->localizedDescription()->utf8String() : "unknown error");
+                m_timestamps->release();
+                m_timestamps = nullptr;
+                m_timingsOn = false;
+                return;
+            }
+        }
+        m_device->sampleTimestamps(&m_cpuStart, &m_gpuStart);
+    }
+    const GpuFrameTimes& gpuTimes() const override { return m_gpuTimes; }
+    GpuMemory memory() override {
+        GpuMemory out;
+        m_buffers.forEach([&](Buffer& b) {
+            ++out.buffers;
+            out.bufferBytes += b.buffer->allocatedSize();
+        });
+        m_textures.forEach([&](Texture& t) {
+            if (!t.owned || !t.texture) return; // the window's images aren't ours
+            ++out.textures;
+            out.textureBytes += t.texture->allocatedSize();
+        });
+        out.heapBytes = m_device->currentAllocatedSize();
+        out.budgetBytes = m_device->recommendedMaxWorkingSetSize();
+        return out;
+    }
+    // Asks the GPU for the pass's start and end times, when this frame is measured.
+    void timePass(MTL::RenderPassDescriptor* rp, std::string_view name) {
+        Timing& t = m_timing[m_frameIndex];
+        if (t.frame == 0 || t.passes.size() == kTimedPasses) return;
+        const NS::UInteger at = t.passes.size() * 4;
+        MTL::RenderPassSampleBufferAttachmentDescriptor* a = rp->sampleBufferAttachments()->object(0);
+        a->setSampleBuffer(t.samples);
+        a->setStartOfVertexSampleIndex(at);
+        a->setEndOfVertexSampleIndex(at + 1);
+        a->setStartOfFragmentSampleIndex(at + 2);
+        a->setEndOfFragmentSampleIndex(at + 3);
+        t.passes.emplace_back(name.empty() ? "(unnamed)" : name);
+    }
 
     CommandList* beginCommandList(QueueType) override {
         if (m_usedLists == m_lists.size()) m_lists.push_back(std::make_unique<MetalCommandList>(*this));
@@ -657,6 +722,48 @@ public:
     void releaseExternalTexture(TextureHandle h) { m_textures.take(h); }
 
 private:
+    static constexpr usize kTimedPasses = 128; // a frame; later ones aren't measured
+    struct Timing {
+        MTL::CounterSampleBuffer* samples = nullptr; // vertex start, end, fragment start, end for each pass
+        std::vector<std::string> passes;
+        u64 frame = 0; // 0: not measured
+    };
+
+    // The GPU has finished the frame that last used this slot.
+    void readTimings(Timing& t) {
+        if (t.frame == 0 || !t.samples) return;
+        if (!t.passes.empty()) {
+            ScopedPool pool;
+            NS::Data* data = t.samples->resolveCounterRange(NS::Range::Make(0, t.passes.size() * 4));
+            if (!data || data->length() < t.passes.size() * 4 * sizeof(u64)) {
+                t.passes.clear();
+                return;
+            }
+            // GPU ticks to nanoseconds, from how far both clocks went since timings were switched on.
+            MTL::Timestamp cpu = 0, gpu = 0;
+            m_device->sampleTimestamps(&cpu, &gpu);
+            const f64 nsPerTick = gpu > m_gpuStart && cpu > m_cpuStart
+                                      ? static_cast<f64>(cpu - m_cpuStart) / static_cast<f64>(gpu - m_gpuStart) : 1.0;
+            const u64* s = static_cast<const u64*>(data->mutableBytes());
+            const auto valid = [](u64 v) { return v != 0 && v != MTL::CounterErrorValue; };
+            m_gpuTimes.frame = t.frame;
+            m_gpuTimes.passes.clear();
+            u64 first = ~u64{0}, last = 0;
+            for (usize i = 0; i < t.passes.size(); ++i) {
+                u64 ticks = 0;
+                for (const u64* stage : {s + i * 4, s + i * 4 + 2}) { // a pass without triangles has no vertex stage
+                    if (!valid(stage[0]) || !valid(stage[1]) || stage[1] < stage[0]) continue;
+                    ticks += stage[1] - stage[0];
+                    first = std::min(first, stage[0]);
+                    last = std::max(last, stage[1]);
+                }
+                m_gpuTimes.passes.push_back({std::move(t.passes[i]), static_cast<f64>(ticks) * nsPerTick / 1e6});
+            }
+            m_gpuTimes.totalMs = last > first ? static_cast<f64>(last - first) * nsPerTick / 1e6 : 0.0;
+        }
+        t.passes.clear();
+    }
+
     void defer(NS::Object* obj) {
         if (obj) m_deletionQueues[m_frameIndex].push_back(obj);
     }
@@ -693,6 +800,12 @@ private:
     NS::AutoreleasePool* m_framePool = nullptr;
     u64 m_frameNumber = 0;
     u32 m_frameIndex = 0;
+
+    MTL::CounterSet* m_timestamps = nullptr; // nullptr: this GPU can't time passes
+    bool m_timingsOn = false;
+    MTL::Timestamp m_cpuStart = 0, m_gpuStart = 0;
+    std::array<Timing, kMaxFramesInFlight> m_timing;
+    GpuFrameTimes m_gpuTimes;
 
     std::vector<std::unique_ptr<MetalCommandList>> m_lists;
     usize m_usedLists = 0;
@@ -773,6 +886,7 @@ void MetalCommandList::beginRenderPass(const RenderPassDesc& desc) {
         da->setStoreAction(desc.depth.store == StoreOp::Store ? MTL::StoreActionStore : MTL::StoreActionDontCare);
         da->setClearDepth(desc.depth.clearDepth);
     }
+    m_device.timePass(rp, desc.debugName);
     m_passDesc = rp;
     m_render = m_cb->renderCommandEncoder(rp);
     if (!desc.debugName.empty()) m_render->setLabel(nsString(desc.debugName));

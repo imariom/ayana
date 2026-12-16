@@ -36,6 +36,7 @@ the modules to its left, so CMake rejects any dependency that points the wrong w
 | editor | `editor/` | Editor application (Dear ImGui), theme, panels | everything above + Dear ImGui + SDL3 |
 | assist | `editor/assist` (`ayana_assist`, `ayana_net`, `ayana_http`) | Ayana MCP and Assist without UI (D-163 to D-168, D-195 to D-202): Proposals and their checks, the tools and their JSON Schemas, MCP's JSON-RPC (`McpSession`), the loopback listener (`McpServer`), consent and waiting cards (`AgentHost`), Assist's conversation (`AssistSession`) and providers (`IAIProvider`: `MockProvider`, `OpenAIProvider`, `AnthropicProvider`), API keys in the OS's secure store (`Keys`), HTTPS with streamed replies (`HttpStream`: NSURLSession, WinHTTP or the system libcurl) and server-sent events (`SseParser`) | scene, nlohmann/json, OS sockets, the OS's HTTP client |
 | ayana-mcp | `editor/mcp` | The stdio relay agents start: finds `Library/mcp.json`, relays MCP to the editor, answers alone while it isn't running | `ayana_net`, nlohmann/json |
+| packaging | `packaging/` | `packageGame()` and `ayana-build`: a project as a standalone game (D-207). Used by the editor, never part of a game | assets, scripting, scripting/dotnet |
 | runtime | `runtime/` | `ayana-player`, the standalone game runtime | everything above, **not** editor |
 
 Rules:
@@ -207,7 +208,7 @@ The RHI follows the explicit APIs (D3D12 / Vulkan / Metal 3):
 * **Descriptor sets** are created from layouts. `UniformBufferDynamic` bindings take per-draw offsets,
   which the renderer uses for its per-frame uniform ring.
 * **Explicit barriers** (`CommandList::barrier`) declare state transitions. The Metal backend records them as
-  no-ops because Metal tracks hazards itself; D3D12 and Vulkan will translate them.
+  no-ops because Metal tracks hazards itself; Vulkan translates them, and D3D12 will.
 * **Frames in flight:** `kMaxFramesInFlight = 3`. Destruction is deferred per frame slot.
 * **Native interop:** `Device::nativeDevice()`, `nativeTexture()` and `CommandList::native()` expose backend
   objects for code that has to be backend-specific (the ImGui renderer).
@@ -215,9 +216,9 @@ The RHI follows the explicit APIs (D3D12 / Vulkan / Metal 3):
 ### Binding model and shaders
 
 Shaders are written in Slang (`shaders/*.slang`). `ayana_add_shaders()` (in `cmake/Shaders.cmake`) compiles each
-module at build time and embeds the output in a generated header (`<ayana/shaders/NAME.h>`). Today the output is
-Metal Shading Language, which the Metal backend compiles at load time. Precompiled `.metallib`, SPIR-V, DXIL and
-WGSL outputs will be added to the same header.
+module at build time and embeds the output in a generated header (`<ayana/shaders/NAME.h>`): Metal Shading
+Language, which the Metal backend compiles at load time, and SPIR-V for Vulkan. Precompiled `.metallib`, DXIL and
+WGSL outputs will be added to the same header with the backends that need them.
 
 Convention: shaders declare resources in `(set, binding)` order with `[[vk::binding(b, s)]]`. Slang then numbers
 Metal resources per kind (buffers, textures, samplers) in that order, and the Metal backend derives the same
@@ -279,5 +280,7 @@ Console SDKs are under NDA, so console code never lives in this repository. Exte
 
 ## Profiling
 
-`ayana/core/Profile.h` defines `AYANA_PROFILE_FRAME/SCOPE/FUNCTION`. They compile to nothing unless the project is
-configured with `-DAYANA_ENABLE_TRACY=ON`, which fetches Tracy and links its client.
+`ayana/core/Profile.h` defines `AYANA_PROFILE_FRAME/SCOPE/FUNCTION`. The named scopes feed the
+editor's Profiler panel (`core/Profiler.h`, D-208), which also shows the GPU's render passes (`rhi::Device::gpuTimes`)
+and memory (`rhi::Device::memory`). With `-DAYANA_ENABLE_TRACY=ON`, which fetches Tracy and links its client, they go to
+Tracy too.

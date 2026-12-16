@@ -63,13 +63,15 @@ std::filesystem::path gameAssembly(const std::filesystem::path& projectRoot);
 bool hasCSharpScripts(const std::filesystem::path& projectRoot);
 // True when a .cs file (or Ayana.Engine.dll) is newer than Game.dll, or Game.dll is missing.
 bool gameAssemblyStale(const std::filesystem::path& projectRoot, const std::filesystem::path& managedDir);
+// Ayana's managed assemblies (Ayana.Runtime.dll, ...): managed/ next to the executable, else the build's folder.
+std::filesystem::path managedFolder();
 // Writes <project>/Library/Game/Game.csproj (every Assets/**/*.cs, referencing Ayana.Engine.dll in `managedDir`).
 std::filesystem::path writeGameProject(const std::filesystem::path& projectRoot, const std::filesystem::path& managedDir);
 // <project>/<folder name>.sln referencing Library/Game/Game.csproj, so an IDE opening the project folder (VS Code's
 // C# Dev Kit, Rider, Visual Studio) loads the game code. Written with the .csproj; unchanged files keep their time.
 std::filesystem::path gameSolution(const std::filesystem::path& projectRoot);
 // Runs `dotnet build` on it (synchronously). Needs the .NET SDK: `dotnet` is the build's (AYANA_DOTNET_EXECUTABLE)
-// or the one on the PATH.
+// or the one findTool() finds (core/Paths.h).
 BuildResult buildGame(const std::filesystem::path& projectRoot, const std::filesystem::path& managedDir);
 
 // --- NativeAOT (D-059) -----------------------------------------------------------------------------------------

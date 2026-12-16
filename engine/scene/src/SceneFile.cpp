@@ -1,5 +1,6 @@
 #include "ayana/scene/SceneFile.h"
 
+#include "ayana/core/Files.h"
 #include "SceneFileV1.h"
 
 #include "ayana/scene/Prefab.h"
@@ -966,14 +967,12 @@ bool saveSceneFile(const Scene& scene, const std::filesystem::path& path, std::s
 std::optional<Scene> loadSceneFile(const std::filesystem::path& path, std::string* error,
                                    const assets::AssetDatabase* assets, std::vector<std::string>* warnings,
                                    PrefabLibrary* prefabs) {
-    std::ifstream f(path, std::ios::binary);
-    if (!f) {
+    const std::optional<std::string> text = readTextFile(path);
+    if (!text) {
         if (error) *error = "can't open " + path.string();
         return std::nullopt;
     }
-    std::ostringstream text;
-    text << f.rdbuf();
-    return readScene(text.str(), error, assets, warnings, prefabs);
+    return readScene(*text, error, assets, warnings, prefabs);
 }
 
 usize renameAssetReferences(const reflect::TypeInfo& type, void* object, std::string_view from, std::string_view to) {

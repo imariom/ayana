@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ayana/assets/Import.h"
 #include "ayana/core/Guid.h"
 #include "ayana/core/Types.h"
 
@@ -32,6 +33,7 @@ struct AssetInfo {
     // Counts the changes refresh() reported for this file: caches compare it rather than `modified`, which a second
     // write within the file system's clock tick (about 15.6 ms on Windows) leaves unchanged (D-162).
     u64 revision = 0;
+    ImportSettings settings; // how to import it, from the .meta file (D-205)
     u64 contentHash = 0;   // only for a file written just before the scan ("racy"); 0 = not hashed
 };
 
@@ -47,11 +49,14 @@ struct AssetChange {
 //
 //   ayana-meta 1
 //   guid <32 hex digits>
+//   texture.filter smooth      (import settings, when they aren't the defaults; assets/Import.h)
 //
 // The Guid is the asset's identity: scenes refer to assets by Guid, so moving
 // or renaming a file together with its .meta (in the editor, in git, in a file
 // manager) keeps every reference. Folders have no .meta.
 inline constexpr std::string_view kMetaExtension = ".meta";
+// What the .meta file of an asset with this Guid and these import settings says.
+std::string metaText(const Guid& guid, const ImportSettings& settings);
 
 // Index of every file and folder under a project's Assets folder. Each file
 // has a Guid from its .meta sidecar: missing .meta files are created, .meta
@@ -62,12 +67,18 @@ inline constexpr std::string_view kMetaExtension = ".meta";
 // editor calls it periodically to reload modified files.
 class AssetDatabase {
 public:
-    // Scans `root`. Returns false if it is not a directory.
+    // Scans `root`, a folder on disk or in a mounted pack (core/Files.h; its assets never change). Returns false if
+    // there isn't one.
     bool open(const std::filesystem::path& root);
     bool isOpen() const { return !m_root.empty(); }
     const std::filesystem::path& root() const { return m_root; }
 
-    // Rescans; returns additions, modifications and removals (sorted by path).
+    // Where import results are kept (Project::cacheDir()); empty, the default: nowhere.
+    void setCacheFolder(std::filesystem::path folder) { m_cache = std::move(folder); }
+    const std::filesystem::path& cacheFolder() const { return m_cache; }
+
+    // Rescans; returns additions, modifications and removals (sorted by path). Changed import settings are a
+    // modification of their asset.
     std::vector<AssetChange> refresh();
 
     const AssetInfo* find(std::string_view path) const;
@@ -85,6 +96,7 @@ public:
 private:
     using Map = std::map<std::string, AssetInfo, std::less<>>;
     Map scan() const;
+    Map scanPack() const;
     // A file written within kRacyWindow before the scan began may be written again in the same clock tick without its
     // write time changing, so its content is hashed; the next scan compares hashes when time and size match (as git
     // does for "racily clean" files, D-162). Returns whether a file whose time and size match `old` changed anyway.
@@ -98,6 +110,8 @@ private:
     static i64 fileClockNow();
 
     std::filesystem::path m_root;
+    std::filesystem::path m_cache;
+    bool m_packed = false;
     Map m_assets;
     std::unordered_map<Guid, std::string> m_byGuid; // guid -> path
     u64 m_version = 0;

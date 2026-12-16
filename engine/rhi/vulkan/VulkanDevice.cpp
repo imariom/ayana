@@ -282,6 +282,7 @@ private:
     std::array<BoundSet, kMaxDescriptorSets> m_sets{};
     std::vector<TextureHandle> m_passColors; // attachments of the open pass
     bool m_passHasDebugGroup = false;
+    bool m_passTimed = false;
     bool m_inPass = false;
 };
 
@@ -331,6 +332,10 @@ public:
     void endFrame() override;
     u32 frameIndex() const override { return m_frameIndex; }
     u64 frameNumber() const override { return m_frameNumber; }
+    bool timingsSupported() const override { return m_timestampBits != 0; }
+    void setTimings(bool on) override;
+    const GpuFrameTimes& gpuTimes() const override { return m_gpuTimes; }
+    GpuMemory memory() override;
     CommandList* beginCommandList(QueueType queue) override;
     void submit(CommandList* list, const SubmitDesc& desc) override;
     void waitIdle() override {
@@ -352,6 +357,9 @@ public:
     void defer(std::function<void()> fn) { m_deletion[m_frameIndex].push_back(std::move(fn)); }
     // Records `fn` into a one-off command buffer and waits for it (uploads at creation time).
     void immediate(const std::function<void(VkCommandBuffer)>& fn);
+    // Writes the pass's start time, when this frame is measured; timePassEnd writes its end.
+    bool timePassStart(VkCommandBuffer cb, std::string_view name);
+    void timePassEnd(VkCommandBuffer cb);
     void setActiveSwapchain(VulkanSwapchain* s) { m_activeSwapchain = s; }
 
 private:
@@ -381,7 +389,13 @@ private:
         VkFence fence = VK_NULL_HANDLE;
         std::vector<VkCommandBuffer> buffers;
         usize used = 0;
+        // Pass timings: a start and an end timestamp for each pass.
+        VkQueryPool queries = VK_NULL_HANDLE;
+        std::vector<std::string> passes;
+        u64 timed = 0; // the frame being measured, 0 when it isn't
     };
+    static constexpr u32 kTimedPasses = 128; // a frame; later ones aren't measured
+    void readTimings(Frame& f);
     std::array<Frame, kMaxFramesInFlight> m_frames{};
     std::array<std::vector<std::function<void()>>, kMaxFramesInFlight> m_deletion;
     std::vector<std::unique_ptr<VulkanCommandList>> m_lists;
@@ -390,6 +404,10 @@ private:
     u64 m_frameNumber = 0;
     u32 m_frameIndex = 0;
     VulkanSwapchain* m_activeSwapchain = nullptr;
+    u32 m_timestampBits = 0;    // how much of a timestamp counts; 0: the queue has none
+    f64 m_timestampPeriod = 1.0; // nanoseconds a tick
+    bool m_timingsOn = false;
+    GpuFrameTimes m_gpuTimes;
 };
 
 VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
@@ -532,6 +550,9 @@ bool VulkanDevice::init(const DeviceDesc& desc) {
         return false;
     }
 
+    m_timestampBits = qfs[m_queueFamily].timestampValidBits;
+    m_timestampPeriod = static_cast<f64>(props.limits.timestampPeriod);
+
     // --- Device ---
     u32 devExtCount = 0;
     vkEnumerateDeviceExtensionProperties(m_physical, nullptr, &devExtCount, nullptr);
@@ -633,6 +654,7 @@ VulkanDevice::~VulkanDevice() {
     for (Frame& f : m_frames) {
         vkDestroyCommandPool(m_device, f.pool, nullptr);
         vkDestroyFence(m_device, f.fence, nullptr);
+        if (f.queries) vkDestroyQueryPool(m_device, f.queries, nullptr);
     }
     vkDestroyCommandPool(m_device, m_immediatePool, nullptr);
     vmaDestroyAllocator(m_allocator);
@@ -1067,6 +1089,87 @@ void VulkanDevice::beginFrame() {
     vkResetCommandPool(m_device, f.pool, 0);
     f.used = 0;
     m_usedLists = 0;
+    readTimings(f);
+    f.timed = m_timingsOn ? m_frameNumber : 0;
+}
+
+void VulkanDevice::setTimings(bool on) {
+    m_timingsOn = on && timingsSupported();
+    if (!m_timingsOn) return;
+    for (Frame& f : m_frames) {
+        if (f.queries) continue;
+        VkQueryPoolCreateInfo ci{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+        ci.queryType = VK_QUERY_TYPE_TIMESTAMP;
+        ci.queryCount = kTimedPasses * 2;
+        if (vkCreateQueryPool(m_device, &ci, nullptr, &f.queries) != VK_SUCCESS) {
+            log::warn("Vulkan: no GPU timings: the query pool couldn't be made");
+            f.queries = VK_NULL_HANDLE;
+            m_timestampBits = 0;
+            m_timingsOn = false;
+            return;
+        }
+    }
+}
+
+bool VulkanDevice::timePassStart(VkCommandBuffer cb, std::string_view name) {
+    Frame& f = m_frames[m_frameIndex];
+    if (f.timed == 0 || f.passes.size() == kTimedPasses) return false;
+    vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, f.queries, static_cast<u32>(f.passes.size()) * 2);
+    f.passes.emplace_back(name.empty() ? "(unnamed)" : name);
+    return true;
+}
+
+void VulkanDevice::timePassEnd(VkCommandBuffer cb) {
+    Frame& f = m_frames[m_frameIndex];
+    vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, f.queries, static_cast<u32>(f.passes.size()) * 2 - 1);
+}
+
+// The GPU has finished the frame that last used this slot.
+void VulkanDevice::readTimings(Frame& f) {
+    if (f.timed == 0 || f.passes.empty()) return;
+    const u32 count = static_cast<u32>(f.passes.size()) * 2;
+    std::vector<u64> ticks(count);
+    const VkResult r = vkGetQueryPoolResults(m_device, f.queries, 0, count, count * sizeof(u64), ticks.data(), sizeof(u64),
+                                             VK_QUERY_RESULT_64_BIT);
+    if (r == VK_SUCCESS) { // not ready: a list that was recorded but never submitted
+        const u64 mask = m_timestampBits >= 64 ? ~u64{0} : (u64{1} << m_timestampBits) - 1;
+        const auto ms = [&](u64 from, u64 to) { return static_cast<f64>((to - from) & mask) * m_timestampPeriod / 1e6; };
+        m_gpuTimes.frame = f.timed;
+        m_gpuTimes.passes.clear();
+        m_gpuTimes.totalMs = 0.0;
+        for (usize i = 0; i < f.passes.size(); ++i) {
+            m_gpuTimes.passes.push_back({std::move(f.passes[i]), ms(ticks[i * 2], ticks[i * 2 + 1])});
+            m_gpuTimes.totalMs = std::max(m_gpuTimes.totalMs, ms(ticks[0], ticks[i * 2 + 1]));
+        }
+    }
+    f.passes.clear();
+}
+
+GpuMemory VulkanDevice::memory() {
+    GpuMemory out;
+    const auto size = [this](VmaAllocation a) {
+        VmaAllocationInfo info{};
+        vmaGetAllocationInfo(m_allocator, a, &info);
+        return info.size;
+    };
+    m_buffers.forEach([&](Buffer& b) {
+        ++out.buffers;
+        out.bufferBytes += size(b.allocation);
+    });
+    m_textures.forEach([&](Texture& t) {
+        if (!t.allocation) return; // the window's images aren't ours
+        ++out.textures;
+        out.textureBytes += size(t.allocation);
+    });
+    const VkPhysicalDeviceMemoryProperties* props = nullptr;
+    vmaGetMemoryProperties(m_allocator, &props);
+    std::array<VmaBudget, VK_MAX_MEMORY_HEAPS> budgets{};
+    vmaGetHeapBudgets(m_allocator, budgets.data());
+    for (u32 i = 0; i < props->memoryHeapCount; ++i) {
+        out.heapBytes += budgets[i].statistics.blockBytes;
+        if (props->memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) out.budgetBytes += budgets[i].budget;
+    }
+    return out;
 }
 
 void VulkanDevice::endFrame() {
@@ -1088,6 +1191,8 @@ CommandList* VulkanDevice::beginCommandList(QueueType) {
     if (m_usedLists == m_lists.size()) m_lists.push_back(std::make_unique<VulkanCommandList>(*this));
     VulkanCommandList* list = m_lists[m_usedLists++].get();
     list->begin(f.buffers[f.used++]);
+    if (f.timed != 0 && m_usedLists == 1) // before any pass of the frame
+        vkCmdResetQueryPool(list->handle(), f.queries, 0, kTimedPasses * 2);
     return list;
 }
 
@@ -1395,6 +1500,7 @@ void VulkanCommandList::beginRenderPass(const RenderPassDesc& desc) {
     ri.pColorAttachments = colors.data();
     if (d) ri.pDepthAttachment = &depth;
     if (m_device.debugUtils() && !desc.debugName.empty()) pushDebugGroup(desc.debugName);
+    m_passTimed = m_device.timePassStart(m_cb, desc.debugName);
     vkCmdBeginRendering(m_cb, &ri);
     m_inPass = true;
     // Defaults matching Metal: the full target as viewport and scissor.
@@ -1405,6 +1511,7 @@ void VulkanCommandList::beginRenderPass(const RenderPassDesc& desc) {
 
 void VulkanCommandList::endRenderPass() {
     vkCmdEndRendering(m_cb);
+    if (m_passTimed) m_device.timePassEnd(m_cb);
     m_inPass = false;
     if (m_passHasDebugGroup) popDebugGroup();
     // Attachments that can be sampled are ready for it right away.

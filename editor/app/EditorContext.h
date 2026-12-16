@@ -27,6 +27,7 @@
 namespace ayana::editor {
 
 class EditorCommands;
+struct ProfilerData;
 
 // Drag and drop payload types.
 inline constexpr const char* kPayloadEntity = "AYANA_ENTITY"; // scene::EntityId
@@ -123,6 +124,7 @@ struct EditorContext {
     bool renameRequest = false;         // F2 / context menu: rename the selection in the Hierarchy
 
     rhi::Device* device = nullptr;
+    ProfilerData* profiler = nullptr; // the Profiler panel's frames (D-208)
     render::Renderer* renderer = nullptr;
     render::Camera* camera = nullptr;
     render::FlyCameraController* fly = nullptr;

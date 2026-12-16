@@ -4075,3 +4075,108 @@ Fills in D-196's Anthropic line from Anthropic's docs for API version `2026-10-2
 
 **Would change if:** strict mode takes the bounds or open objects, Haiku gets a server-side fallback, or a
 feature needs to change the history (then `thinking-binding-controls` with `drop_block`).
+
+## D-203 An installed copy finds its files next to itself (2026-12-16, TODO 0.13)
+
+* `cmake --install <build> --component ayana --prefix <folder>` writes `bin/` (the programs and `managed/`) and
+  `share/ayana/` (samples, docs, template images, the C++ module SDK, the reflection manifest). The folder can be
+  moved or copied to another machine.
+* `share/ayana/` has the same layout as the source tree, so `resourceRoot()` (`core/Paths.h`) only swaps one root for
+  the other. A development build has no `share/ayana` beside it, and keeps using the source and build folders.
+* The build's `dotnet`, `cmake`, `ninja` and C++ compiler are used while they exist; elsewhere `findTool()` looks in
+  PATH and the usual install folders (an app started from the desktop gets a short PATH).
+* The `installed_copy` test plays a Lua, a C# and a C++ project from a moved copy. On macOS it does so with the
+  source and build folders unreadable.
+* Not included: an app bundle, signing or an installer. A finished game is packaged separately (TODO 0.14).
+
+## D-204 Crash reports are local text files (2026-12-16, TODO 0.16)
+
+* A crash or failed check in the editor or the player writes `crash-<date>-<process>.txt`: the program and version,
+  what happened, the stack and the last 100 log lines. Windows also writes a minidump. Nothing is sent anywhere.
+* **Where:** the editor's settings folder (`Crashes/`, Help > Show Crash Reports), the game's save folder for the
+  player, `<project>/Library/Crashes` for headless runs, or `--crash-dir`. The folder is made only when needed.
+* **A small handler of our own, not Crashpad.** Crashpad catches more (it watches from a second process), but it's a
+  large Chromium build and a helper program to ship, for a report nobody uploads. Revisit it if reports are ever sent.
+* The handler allocates nothing and takes no lock; `backtrace()` isn't promised to be safe in a handler, but works in
+  practice once it has been called before, which installing does.
+* The program still ends as it would have, so exit codes and the system's own reports don't change.
+* After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
+* Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
+
+## D-209 Placed sounds use the engine's own volume and pan, not miniaudio's spatializer (2026-12-16, TODO 0.17)
+
+* **Audio Source** gets a Space (Everywhere, Position 2D, Position 3D), near and far distances, a falloff and a pan.
+  Everywhere is the default, so existing games sound the same.
+* **Listener:** the first enabled Audio Listener, else the game camera. With neither, placed sounds play at full volume.
+* **Why not miniaudio's spatializer** (the TODO's approach): its falloffs don't reach silence at the far distance except
+  the linear one, a sound passing close by jumps from one side to the other, and its depth can't be ignored for 2D.
+  `audio::place()` is a few lines, gives the same answer on every system, and is easy to test.
+* **At most 80% to one side**, because hearing a sound in one ear only is unpleasant on headphones. A sound closer than
+  the near distance moves toward the middle.
+* **Once a frame,** after physics and late updates. A sound that starts is placed before its first sample.
+* Distances are world units; the object's scale doesn't change them. No Doppler effect, reverb, or sound blocked by walls.
+* The TODO made this depend on 0.4; nothing here needed it.
+
+## D-208 The Profiler times named scopes and render passes, only while it's on screen (2026-12-16, TODO 0.15)
+
+* **CPU:** `core/Profiler.h` records the `AYANA_PROFILE_SCOPE`s of one thread's frame. It's always built in and works
+  next to Tracy; with no frame open a scope is one thread-local read. Each scope belongs to a group (game, physics,
+  render, wait, other), and a group's time leaves out what's inside it from other groups, so scripts' fixed updates
+  count as the game's even though physics calls them.
+* **GPU:** `rhi::Device::setTimings / gpuTimes` time each render pass by its `debugName`: timestamp queries on Vulkan,
+  counter samples at stage boundaries on Metal. Results come three frames later. Where the GPU can't (some virtual
+  machines), the panel says so. The TODO made this depend on the render graph (0.7); the passes that exist already have
+  names, so it doesn't wait for it, and the graph's passes will show up the same way.
+* **Metal's pass times** add the vertex and the fragment stage. Tile-based GPUs overlap passes, so the sum can be
+  more than the frame's GPU time; the panel shows both.
+* **Memory:** `Device::memory()` adds up the live textures and buffers as allocated, instead of keeping counters that
+  could drift, plus what the process has from the GPU in all.
+* **The panel** (mockup 06) is closed until Window > Profiler. It records while it's shown; a click on a frame stops
+  recording so it stays. Waiting for the display isn't in the bars: with it, every frame would look full. The editor's
+  own time is a fourth, gray color the mockup doesn't have. GPU and Memory are views of the panel, not tabs of their own.
+
+## D-207 A packaged game is the player, one pack file and compiled code (2026-12-16, TODO 0.14)
+
+* **File > Build Game** and `ayana-build PROJECT` make `<Name>.app` on macOS, or a folder on Windows and Linux, in
+  `<project>/Builds/<system>`. It's for the system it's made on, so
+  each system's is made there (CI tests all three). The package holds the
+  player, `game.pak`, the C++ module, the C# code compiled with NativeAOT (so no .NET is needed) and the third-party
+  notices. `packaging/` is for the editor and the tool only.
+* **The pack** (`core/Files.h`) is a plain list of files and their bytes, not compressed: pictures and sounds already
+  are. A mounted pack acts as a folder at its own path, so whatever reads a game's files with `readFile()` works with
+  both, and the player has no second way of loading.
+* **What's in it:** every asset a game can load, with its `.meta` file. C# and C++ source stays out; Lua is included as
+  text. It isn't encrypted: that would only slow down someone who wants the files.
+* **Replacing:** a new package is finished first, then takes the old one's place. Anything there that isn't a package
+  is an error.
+* **The player that ships** is the one next to the tool, so a Debug build of Ayana packages a Debug player.
+* **Signing** is ad hoc on macOS, enough to run. A downloaded game needs the developer's certificate and notarization,
+  which aren't done yet, nor are icons.
+
+## D-206 Textures and models load on worker threads; what's drawn never shows a stand-in (2026-12-16, TODO 0.12)
+
+* **Workers** read, decode and cache (D-205's import functions); the main thread makes the GPU resources, about 8 MB
+  of textures and one model a frame. The player preloads its first scene this way too.
+* **Scripts** ask with `assets.preload(path)` and watch `assets.progress(path)`. It follows scenes, prefabs, UI
+  documents, animators and clips to the textures and models they name. This replaces the `load_async` D-178 put off:
+  `scene.load` itself still switches after the frame, so its order of events doesn't change.
+* **No placeholder.** The TODO asked for one. Drawing an asset that isn't ready waits for it instead, as before:
+  a stand-in would flicker in every game that doesn't preload, and make screenshots and tests depend on timing.
+* A file that changes while it loads is dropped and read again. Only the editor makes thumbnails of textures now.
+* `macos-tsan` / `linux-tsan` build with the thread sanitizer.
+
+## D-205 Import settings live in .meta files, results in Library/Cache (2026-12-16, TODO 0.11)
+
+* **Settings** are `key value` lines after the guid in the asset's `.meta` file: `texture.filter smooth`,
+  `texture.max_size 1024`, `model.scale 0.01`. Defaults aren't written, and unknown keys are kept, so an older
+  editor doesn't lose a newer one's settings. Compression and atlases add theirs when they arrive.
+* **Editing:** picking a texture or model in Assets shows its settings in the Inspector; picking an object brings the
+  object back. Each change is one undo step on the `.meta` file, and the asset counts as modified, so only it is
+  imported again.
+* **Results** (decoded and resized images, parsed models) go to `<project>/Library/Cache`, named by the hash of the
+  source and the settings that affect it. They can't go stale, so nothing tracks them; a damaged one fails its hash
+  and is made again. A model's result also lists the hashes of the `.bin` files a `.gltf` uses. The editor trims the
+  folder to 1 GB, oldest use first. It can be deleted at any time.
+* `texture.max_size` changes memory, not size in the world: sprites still follow the file's size.
+* Smooth filtering samples across cell edges, so sheets that use it need a gap between frames.
+* The import functions use only what they're given, so worker threads can call them (TODO 0.12).

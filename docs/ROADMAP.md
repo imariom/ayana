@@ -163,6 +163,8 @@ in Lua, C# and C++, and the three headless playtests give identical reports.
 
 ## M4: 3D
 
+The [engine audit](ENGINE_AUDIT.md) lists what 3D needs first; [TODO.md](../TODO.md) has the tasks in order.
+
 * Clustered forward PBR: many lights, image-based lighting, shadows (cascaded + local), post stack.
 * glTF meshes, materials, textures with mips/compression, skinned animation, and animation blending
   (the Animation window).
@@ -179,7 +181,7 @@ in Lua, C# and C++, and the three headless playtests give identical reports.
 
 ## M6: Polish
 
-* Profiler window (CPU/GPU timelines, frame history, mockup 06), memory tracking.
+* Profiler window (CPU/GPU timelines, frame history, mockup 06), memory tracking. A first version is done (D-208).
 * Accessibility (keyboard navigation everywhere, focus rings, reduced motion), UI scale and density settings.
 * Performance passes (job-system work stealing, bindless resources, GPU-driven rendering).
 * Documentation site, sample projects, templates.

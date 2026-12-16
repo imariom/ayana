@@ -2,6 +2,7 @@
 
 #include "ayana/scripting/NativeModule.h"
 
+#include <ayana/core/Paths.h>
 #include <ayana/core/Log.h>
 
 #include <atomic>
@@ -97,6 +98,17 @@ int runProcess(std::string command, std::string& output) {
 #endif
 }
 
+namespace {
+#if defined(_WIN32)
+constexpr const char* kCompiler = "cl";
+#else
+constexpr const char* kCompiler = "c++";
+#endif
+
+// The staged C++ module SDK (D-060): in an installed copy, share/ayana/sdk (D-203).
+fs::path moduleSdk() { return installedData().empty() ? fs::path(AYANA_MODULE_SDK) : installedData() / "sdk"; }
+} // namespace
+
 bool hasNativeModule(const fs::path& projectRoot) {
     std::error_code ec;
     return fs::exists(projectRoot / "Source" / "CMakeLists.txt", ec);
@@ -113,7 +125,7 @@ bool nativeModuleStale(const fs::path& projectRoot) {
     std::error_code ec;
     if (!fs::exists(lib, ec)) return true;
     const auto built = writeTime(lib);
-    return newestUnder(projectRoot / "Source") > built || writeTime(fs::path(AYANA_MODULE_SDK) / ".staged") > built;
+    return newestUnder(projectRoot / "Source") > built || writeTime(moduleSdk() / ".staged") > built;
 }
 
 BuildResult buildNativeModule(const fs::path& projectRoot) {
@@ -135,9 +147,9 @@ BuildResult buildNativeModule(const fs::path& projectRoot) {
     if (!fs::exists(buildDir / "CMakeCache.txt", ec)) {
         status = runProcess(std::format("{} -S {} -B {} -G Ninja -DCMAKE_MAKE_PROGRAM={} -DCMAKE_CXX_COMPILER={} "
                                         "-DCMAKE_BUILD_TYPE=RelWithDebInfo -DAyanaModule_DIR={} -DAYANA_MODULE_OUTPUT_DIR={}",
-                                        quoted(AYANA_CMAKE_COMMAND), quoted(projectRoot / "Source"), quoted(buildDir),
-                                        quoted(AYANA_MAKE_PROGRAM), quoted(AYANA_CXX_COMPILER),
-                                        quoted(fs::path(AYANA_MODULE_SDK) / "cmake"),
+                                        quoted(fs::path(findTool(AYANA_CMAKE_COMMAND, "cmake"))), quoted(projectRoot / "Source"), quoted(buildDir),
+                                        quoted(fs::path(findTool(AYANA_MAKE_PROGRAM, "ninja"))), quoted(fs::path(findTool(AYANA_CXX_COMPILER, kCompiler))),
+                                        quoted(moduleSdk() / "cmake"),
                                         quoted(projectRoot / "Library" / "Modules")),
                             r.output);
     }
@@ -147,7 +159,7 @@ BuildResult buildNativeModule(const fs::path& projectRoot) {
     const std::string lowPriority = "nice -n 10 "; // the compiler yields to the running game (D-061)
 #endif
     if (status == 0)
-        status = runProcess(std::format("{}{} --build {}", lowPriority, quoted(AYANA_CMAKE_COMMAND), quoted(buildDir)), r.output);
+        status = runProcess(std::format("{}{} --build {}", lowPriority, quoted(fs::path(findTool(AYANA_CMAKE_COMMAND, "cmake"))), quoted(buildDir)), r.output);
     r.diagnostics = parseCompilerOutput(r.output);
     r.ok = status == 0 && fs::exists(nativeModuleLibrary(projectRoot), ec);
     if (r.ok) fs::last_write_time(nativeModuleLibrary(projectRoot), fs::file_time_type::clock::now(), ec); // newer than Source/
@@ -185,17 +197,25 @@ std::unique_ptr<NativeModule::Prepared> NativeModule::prepare(const fs::path& pr
         p->copy.clear();
         return nullptr;
     }
-    p->library = std::make_unique<NativeLibrary>();
-    if (!p->library->open(p->copy, error)) return nullptr;
-    NativeLibrary* opened = p->library.get();
-    p->runtime = std::make_unique<BehaviourRuntime>(
+    return openLibrary(*p, p->copy, error) ? std::move(p) : nullptr;
+}
+
+bool NativeModule::loadPackaged(const fs::path& library, std::string& error) {
+    auto p = std::make_unique<Prepared>();
+    return openLibrary(*p, library, error) && load(std::move(p), error);
+}
+
+bool NativeModule::openLibrary(Prepared& p, const fs::path& library, std::string& error) {
+    p.library = std::make_unique<NativeLibrary>();
+    if (!p.library->open(library, error)) return false;
+    NativeLibrary* opened = p.library.get();
+    p.runtime = std::make_unique<BehaviourRuntime>(
         scene::ScriptLanguage::Cpp, [opened](std::string_view, const char* exportName, std::string& err) {
             void* fn = opened->symbol(exportName);
             if (!fn) err = std::format("{} isn't exported by the module (was it built with ayana_add_module?)", exportName);
             return fn;
         });
-    if (!p->runtime->loadStatic(error)) return nullptr;
-    return p;
+    return p.runtime->loadStatic(error);
 }
 
 bool NativeModule::load(const fs::path& projectRoot, std::string& error) {

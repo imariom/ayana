@@ -41,7 +41,7 @@ Also needed by the brief, beyond the list:
 | Minimap generated at load from tile data | Missing: scripts can't create or update a texture | G14 |
 | Y-sort by base, canopy fade | Present through C#: `SpriteRenderer.order` (int, set from y by a YSort script) and `color.a` | none |
 | Spawning wolves, arrows, bombs | Present: `Scene.Spawn` copies inactive template objects (the Sandbox's pattern) | none |
-| Profiler numbers | Partial: frame time and draw stats exist; the Profiler panel is M6 | note only |
+| Profiler numbers | Done: the Profiler panel (D-208) | note only |
 
 ## Gaps and the smallest engine change for each
 

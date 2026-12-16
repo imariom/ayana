@@ -5,6 +5,7 @@
 #include "../panels/FileSystemPanel.h"
 #include "../panels/ConsolePanel.h"
 #include "../panels/HistoryPanel.h"
+#include "../panels/ProfilerPanel.h"
 #include "../panels/GamePanel.h"
 #include "../panels/AddElementPanel.h"
 #include "../panels/UiDesignerPanel.h"
@@ -27,6 +28,8 @@
 #include <ayana/scripting/SaveData.h>
 #include <ayana/embedded/Inter-OFL.h>
 #include <ayana/embedded/Inter-Regular.h>
+#include <ayana/core/CrashReport.h>
+#include <ayana/core/Paths.h>
 #include <ayana/core/Backends.h>
 #include <ayana/core/Debugger.h>
 #include <ayana/core/Log.h>
@@ -90,6 +93,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--write-sample-scenes") o.writeSampleScenes = true;
         else if (a == "--upgrade-project") o.upgradeProject = true;
         else if (a == "--hub") o.hub = true;
+        else if (a == "--debug-crash") o.debugCrash = next();
         else if (a == "--debug-hub") o.debugHubDir = next(), o.hub = true;
         else if (a == "--select") o.selectName = next();
         else if (a == "--debug-edit") o.debugEdit = true;
@@ -99,8 +103,11 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-prefab") o.debugPrefab = true;
         else if (a == "--debug-palette") o.debugPalette = true;
         else if (a == "--debug-animator") o.debugAnimator = true;
+        else if (a == "--debug-profiler") o.debugProfiler = true;
         else if (a == "--debug-console") o.debugConsole = true;
         else if (a == "--debug-reload") o.debugReload = true;
+        else if (a == "--debug-import") o.debugImport = true;
+        else if (a == "--debug-build") o.debugBuild = true;
         else if (a == "--debug-file-undo") o.debugFileUndo = true;
         else if (a == "--debug-long-session") o.debugLongSession = true;
         else if (a == "--debug-resize") o.debugResize = true;
@@ -217,6 +224,13 @@ bool EditorApp::init() {
     } else {
         m_settingsDir = userSettingsDir();
     }
+    // Crash reports (D-204), and a line in the Console when the last session left one.
+    const std::filesystem::path crashes = std::filesystem::path(m_settingsDir) / "Crashes";
+    if (const std::filesystem::path report = newestCrashReport(crashes, crashes / ".seen"); !report.empty()) {
+        log::warn("Ayana crashed last time. The report is {} (Help > Show Crash Reports)", report.string());
+        std::ofstream(crashes / ".seen") << report.filename().string() << '\n';
+    }
+    installCrashReports(crashes, "Ayana Editor");
     if (!m_options.defaultLayout) m_prefs.load(m_settingsDir + "editor-settings.txt"); // scripted runs: defaults
     for (const std::string& kv : m_options.prefs)
         if (!m_prefs.set(kv)) log::warn("--pref {}: unknown setting", kv);
@@ -309,6 +323,7 @@ bool EditorApp::init() {
     };
     m_ctx.createCppBehaviour = [this](const std::string& name) { return createCppBehaviour(name); };
     m_ctx.device = m_device.get();
+    m_ctx.profiler = &m_profilerData;
     m_ctx.renderer = &m_renderer;
     m_ctx.camera = &m_camera;
     m_ctx.fly = &m_fly;
@@ -396,6 +411,8 @@ bool EditorApp::init() {
     m_panels.back()->open = false;                          // closed until Window > Animator (D-190)
     m_panels.push_back(std::make_unique<ConsolePanel>());
     m_consolePanel = static_cast<ConsolePanel*>(m_panels.back().get());
+    m_panels.push_back(std::make_unique<ProfilerPanel>());
+    m_panels.back()->open = false; // closed until Window > Profiler (D-208)
     m_panels.push_back(std::make_unique<HistoryPanel>());
     m_panels.push_back(std::make_unique<AssistPanel>());
     m_assistPanel = static_cast<AssistPanel*>(m_panels.back().get());
@@ -497,7 +514,7 @@ int EditorApp::run() {
     while (m_running) {
         AYANA_PROFILE_FRAME();
         m_frameStats.frame();
-        frame(m_timer.tick());
+        profiledFrame(m_timer.tick());
         const u64 n = m_timer.frameIndex();
         if (m_options.debugClickSearch && n == 20) {
             // Click the middle of the title-bar search field through the OS event path.
@@ -572,11 +589,7 @@ void EditorApp::openProject() {
     // A plain launch opens the Project Hub (D-038); --project opens that project. Scripted runs,
     // screenshots and the sample tools use the Sandbox so their output doesn't depend on the Hub.
     const bool tooling = m_options.defaultLayout || m_options.writeSampleScenes || m_options.upgradeProject;
-#ifdef AYANA_DEFAULT_PROJECT
-    const std::string fallback = tooling ? AYANA_DEFAULT_PROJECT : "";
-#else
-    const std::string fallback;
-#endif
+    const std::string fallback = tooling ? (resourceRoot(AYANA_SOURCE_DIR) / "samples" / "Sandbox").string() : "";
     std::string dir = m_options.projectPath.empty() ? fallback : m_options.projectPath;
     // Preferences > General: reopen the last project instead of the Hub.
     if (dir.empty() && !tooling && !m_prefs.startInHub && !m_recent.entries().empty()) {
@@ -608,7 +621,7 @@ void EditorApp::pollAssets(f32 dt) {
         m_ctx.nativeStatus = "No C++ module: add Source/CMakeLists.txt (see docs/SCRIPTING.md)";
         log::info("C++: the project has no module any more; unloaded");
     }
-    if (m_project && !m_cppBuild.valid() && projectHasCpp() &&
+    if (m_project && !m_cppBuild.valid() && !m_gameBuild.valid() && projectHasCpp() &&
         scripting::nativeModuleSourceTime(m_project->root) > m_cppAttempt && scripting::nativeModuleStale(m_project->root))
         startCppBuild();
 }
@@ -807,6 +820,29 @@ void EditorApp::applyTheme(ThemeMode mode) {
 
 // --- Frame -------------------------------------------------------------------------------------
 
+void EditorApp::profiledFrame(f32 dt) {
+    ProfilerData& data = m_profilerData;
+    const bool visible = std::exchange(data.visible, false); // the panel sets it again when it draws
+    const bool record = visible && data.record;
+    m_device->setTimings(record);
+    if (!record) {
+        frame(dt);
+    } else {
+        m_profiler.beginFrame(m_timer.frameIndex());
+        frame(dt);
+        m_profiler.endFrame();
+        data.frames.push_back({.cpu = m_profiler.frame(), .deviceFrame = m_device->frameNumber(), .gpu = {}});
+        if (data.frames.size() > ProfilerData::kFrames) data.frames.pop_front();
+        const rhi::GpuFrameTimes& gpu = m_device->gpuTimes();
+        for (ProfilerData::Frame& f : data.frames)
+            if (f.deviceFrame == gpu.frame && !f.gpu) f.gpu = gpu;
+    }
+    if (visible) {
+        data.gpuMemory = m_device->memory();
+        data.processMemory = processMemoryBytes();
+    }
+}
+
 void EditorApp::frame(f32 dt) {
     AYANA_PROFILE_FUNCTION();
     if (!m_shotWrite.empty() && m_screenshot.pending()) { // a check's picture from last frame
@@ -843,7 +879,10 @@ void EditorApp::frame(f32 dt) {
         m_input.handle(e);
     }
 
-    pollAssets(dt);
+    {
+        AYANA_PROFILE_SCOPE("Watch files");
+        pollAssets(dt);
+    }
     updateRecovery(dt);
     updateAgents();
     updateAssist();
@@ -960,6 +999,8 @@ void EditorApp::frame(f32 dt) {
     m_pan2D.keyboardPan = !m_ctx.playing;
     m_audio.setPaused(m_ctx.playing && m_ctx.paused);
     m_audio.update();
+    m_preloader.update();
+    pollGameBuild();
     if (!m_ctx.waitingForDebugger && (!m_ctx.playing || !m_ctx.paused))
         // In Play, game time (D-175): scaled, 0 while the game is paused (game.pause()).
         m_scene.update(m_ctx.playing ? dt * m_scripts.gameTimeScale() : dt, m_ctx.playing, // edit mode: previews only
@@ -972,8 +1013,11 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugPrefab) debugPrefab(m_timer.frameIndex());
     if (m_options.debugPalette) debugPalette(m_timer.frameIndex());
     if (m_options.debugAnimator) debugAnimator(m_timer.frameIndex());
+    if (m_options.debugProfiler) debugProfiler(m_timer.frameIndex());
     if (m_options.debugConsole) debugConsole(m_timer.frameIndex());
     if (m_options.debugReload) debugReload(m_timer.frameIndex());
+    if (m_options.debugImport) debugImport(m_timer.frameIndex());
+    if (m_options.debugBuild) debugBuild(m_timer.frameIndex());
     if (m_options.debugFileUndo) debugFileUndo(m_timer.frameIndex());
     if (m_options.debugLongSession) debugLongSession(m_timer.frameIndex());
     if (m_options.debugResize) debugResize(m_timer.frameIndex());
@@ -1000,6 +1044,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugCpp) debugCpp(m_timer.frameIndex());
     if (m_options.debugCppHotReload) debugCppHotReload(m_timer.frameIndex());
     if (m_options.debugScriptsUi) debugScriptsUi(m_timer.frameIndex());
+    if (!m_options.debugCrash.empty() && m_timer.frameIndex() == 3) crashOnPurpose(m_options.debugCrash);
     if (!m_options.debugHubDir.empty()) debugHub(m_timer.frameIndex());
     if (m_options.debugEdit) debugEdit(m_timer.frameIndex());
     if (m_options.debugLayouts) debugLayouts(m_timer.frameIndex());
@@ -1012,11 +1057,14 @@ void EditorApp::frame(f32 dt) {
     m_ctx.uiVisible = false;   // and the UI Designer
     m_fontPicker.loadPendingFonts(); // fonts can't be added to ImGui mid-frame
     ImGui::NewFrame();
-    if (m_showHub) drawHub();
-    else drawUi();
-    drawPreferences();
-    m_commands.endFrame();
-    ImGui::Render();
+    {
+        AYANA_PROFILE_SCOPE("Editor UI");
+        if (m_showHub) drawHub();
+        else drawUi();
+        drawPreferences();
+        m_commands.endFrame();
+        ImGui::Render();
+    }
 
     // GPU
     renderFrame();
@@ -1127,7 +1175,10 @@ void EditorApp::renderFrame() {
     m_window->sizeInPixels(pw, ph);
     m_swapchain->resize(static_cast<u32>(pw), static_cast<u32>(ph));
 
-    m_device->beginFrame();
+    {
+        AYANA_PROFILE_SCOPE_IN(Wait, "Wait for the GPU");
+        m_device->beginFrame();
+    }
     rhi::CommandList* cmd = m_device->beginCommandList();
     if (!m_thumbnailsRendered) renderThumbnails(*cmd);
     if (!m_ctx.modelThumbnailRequests.empty()) renderModelThumbnails(*cmd);
@@ -1215,14 +1266,20 @@ void EditorApp::renderFrame() {
     }
 
     m_imgui->prepare(*cmd, ImGui::GetDrawData()); // texture uploads happen outside the render pass
-    const rhi::TextureHandle backbuffer = m_swapchain->acquireNextImage();
+    const rhi::TextureHandle backbuffer = [this] {
+        AYANA_PROFILE_SCOPE_IN(Wait, "Wait for the display");
+        return m_swapchain->acquireNextImage();
+    }();
     if (backbuffer) {
         const ThemeColors& c = colors();
         const ImVec4 bg = c.bgWindow.vec4();
         // UNORM swapchain: theme colors are already sRGB-encoded values.
         const rhi::ColorAttachment color{backbuffer, rhi::LoadOp::Clear, rhi::StoreOp::Store, {bg.x, bg.y, bg.z, 1.0f}};
         cmd->beginRenderPass({.colors = {&color, 1}, .depth = {}, .debugName = "EditorUI"});
-        m_imgui->render(*cmd, ImGui::GetDrawData());
+        {
+            AYANA_PROFILE_SCOPE("Record the editor UI");
+            m_imgui->render(*cmd, ImGui::GetDrawData());
+        }
         cmd->endRenderPass();
         const bool lastFrame = m_options.maxFrames != 0 && m_timer.frameIndex() >= m_options.maxFrames;
         if (lastFrame && !m_options.screenshotPath.empty()) m_screenshot.record(*m_device, *cmd, backbuffer);
@@ -1233,6 +1290,7 @@ void EditorApp::renderFrame() {
         }
         const rhi::TextureBarrier p[] = {{backbuffer, rhi::ResourceState::RenderTarget, rhi::ResourceState::Present}};
         cmd->barrier(p);
+        AYANA_PROFILE_SCOPE_IN(Render, "Submit");
         m_device->submit(cmd, {.present = m_swapchain.get()});
     } else {
         m_device->submit(cmd);
@@ -1299,6 +1357,7 @@ void EditorApp::play(bool runScripts) {
         m_ctx.gameHidesCursor = false;
         m_cursorLockNoted = false;
         // scene.load (M3-G step 6, D-178): only the Play copy changes; Stop brings back the scene being edited.
+        m_scripts.setPreloader(&m_preloader);
         m_scripts.setSceneLoader(
             [this](const std::string& path, std::string& error) -> std::optional<scene::Scene> {
                 if (!m_assets.isOpen()) {
@@ -2201,9 +2260,10 @@ void EditorApp::drawDockSpace() {
         }
         for (auto& p : m_panels) {
             p->open = std::find(layout->closed.begin(), layout->closed.end(), p->id()) == layout->closed.end();
-            // The UI workspace's panels (polish 3.13) only where a layout gives them a place: one saved before
-            // they existed would otherwise get them in the viewport.
-            if ((std::strcmp(p->id(), "UiElements") == 0 || std::strcmp(p->id(), "AddElement") == 0) &&
+            // The UI workspace's panels (polish 3.13), the Animator and the Profiler only where a layout gives them a
+            // place: one saved before they existed would otherwise get them in the viewport.
+            const std::string_view id = p->id();
+            if ((id == "UiElements" || id == "AddElement" || id == "Animator" || id == "Profiler") &&
                 !layoutHasPanel(*layout, p->id()))
                 p->open = false;
         }

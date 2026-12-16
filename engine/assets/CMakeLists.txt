@@ -3,6 +3,7 @@ add_library(ayana_assets STATIC
     src/AssetDatabase.cpp
     src/CgltfImpl.c
     src/Image.cpp
+    src/Import.cpp
     src/Model.cpp
     src/Project.cpp)
 add_library(ayana::assets ALIAS ayana_assets)

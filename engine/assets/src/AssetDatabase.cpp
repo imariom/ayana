@@ -1,12 +1,13 @@
 #include "ayana/assets/AssetDatabase.h"
 
+#include "ayana/core/Files.h"
 #include "ayana/core/Log.h"
 
+#include <sstream>
 #include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <fstream>
-#include <sstream>
 
 namespace ayana::assets {
 
@@ -94,20 +95,42 @@ AssetType typeFromExtension(std::string_view extension) {
     return AssetType::Unknown;
 }
 
+namespace {
+
+// The name, extension and type of a file, from its path.
+void describeFile(AssetInfo& info) {
+    const fs::path path(info.path);
+    info.name = path.stem().string();
+    info.extension = path.extension().string();
+    if (!info.extension.empty()) info.extension.erase(0, 1);
+    std::transform(info.extension.begin(), info.extension.end(), info.extension.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    info.type = typeFromExtension(info.extension);
+}
+
+} // namespace
+
 bool AssetDatabase::open(const fs::path& root) {
     std::error_code ec;
-    if (!fs::is_directory(root, ec)) {
+    m_packed = inPack(root);
+    if (!m_packed && !fs::is_directory(root, ec)) {
         log::error("Asset folder not found: {}", root.string());
         return false;
     }
-    m_root = fs::weakly_canonical(root, ec);
+    m_root = m_packed ? root.lexically_normal() : fs::weakly_canonical(root, ec);
     m_assets.clear();
     m_byGuid.clear();
-    const i64 scanStart = fileClockNow();
-    Map now = scan();
-    assignGuids(now);
-    hashRacy(now, scanStart);
-    m_assets = std::move(now);
+    if (m_packed) {
+        m_assets = scanPack();
+        for (const auto& [path, info] : m_assets)
+            if (info.guid) m_byGuid.emplace(info.guid, path);
+    } else {
+        const i64 scanStart = fileClockNow();
+        Map now = scan();
+        assignGuids(now);
+        hashRacy(now, scanStart);
+        m_assets = std::move(now);
+    }
     ++m_version;
     log::info("Asset database: {} entries in {}", m_assets.size(), m_root.string());
     return true;
@@ -131,12 +154,7 @@ std::map<std::string, AssetInfo, std::less<>> AssetDatabase::scan() const {
             info.type = AssetType::Folder;
             info.name = filename;
         } else if (e.is_regular_file(ec)) {
-            info.name = e.path().stem().string();
-            info.extension = e.path().extension().string();
-            if (!info.extension.empty()) info.extension.erase(0, 1);
-            std::transform(info.extension.begin(), info.extension.end(), info.extension.begin(),
-                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-            info.type = typeFromExtension(info.extension);
+            describeFile(info);
             info.size = static_cast<u64>(e.file_size(ec));
             info.modified = static_cast<i64>(e.last_write_time(ec).time_since_epoch().count());
             std::error_code mec;
@@ -153,7 +171,7 @@ std::map<std::string, AssetInfo, std::less<>> AssetDatabase::scan() const {
 
 std::vector<AssetChange> AssetDatabase::refresh() {
     std::vector<AssetChange> changes;
-    if (!isOpen()) return changes;
+    if (!isOpen() || m_packed) return changes;
     const i64 scanStart = fileClockNow();
     Map now = scan();
     assignGuids(now);
@@ -172,7 +190,7 @@ std::vector<AssetChange> AssetDatabase::refresh() {
                 changes.push_back({AssetChange::Kind::Added, path, info.type});
             }
         } else if (old->second.modified != info.modified || old->second.size != info.size ||
-                   racyChanged(old->second, info)) {
+                   old->second.settings != info.settings || racyChanged(old->second, info)) {
             changes.push_back({AssetChange::Kind::Modified, path, info.type});
             info.revision = old->second.revision + 1;
         } else {
@@ -205,29 +223,59 @@ Guid AssetDatabase::guidOf(std::string_view path) const {
     return a ? a->guid : Guid{};
 }
 
-namespace {
-
-// Reads the Guid from a .meta file; null if missing or malformed.
-Guid readMeta(const fs::path& meta) {
-    std::ifstream in(meta);
-    std::string line;
-    if (!std::getline(in, line) || line.rfind("ayana-meta", 0) != 0) return {};
-    while (std::getline(in, line)) {
-        std::istringstream ls(line);
-        std::string key, value;
-        ls >> key >> value;
-        if (key == "guid") return Guid::parse(value).value_or(Guid{});
-    }
-    return {};
+std::string metaText(const Guid& guid, const ImportSettings& settings) {
+    std::string text = "ayana-meta 1\nguid " + guid.toString() + '\n';
+    for (const auto& [key, value] : settings) text += key + ' ' + value + '\n';
+    return text;
 }
 
-bool writeMeta(const fs::path& meta, const Guid& guid) {
+namespace {
+
+// Reads a .meta file: the Guid (null if missing or malformed) and the import settings.
+void readMeta(const fs::path& meta, AssetInfo& out) {
+    out.guid = {};
+    out.settings.clear();
+    std::istringstream in(readTextFile(meta).value_or(std::string()));
+    std::string line;
+    if (!std::getline(in, line) || line.rfind("ayana-meta", 0) != 0) return;
+    while (std::getline(in, line)) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        const usize space = line.find(' ');
+        if (space == std::string::npos) continue;
+        const std::string key = line.substr(0, space), value = line.substr(space + 1);
+        if (key == "guid") out.guid = Guid::parse(value).value_or(Guid{});
+        else out.settings.emplace_back(key, value);
+    }
+}
+
+bool writeMeta(const fs::path& meta, const AssetInfo& asset) {
     std::ofstream out(meta, std::ios::binary | std::ios::trunc);
-    out << "ayana-meta 1\nguid " << guid.toString() << '\n';
+    out << metaText(asset.guid, asset.settings);
     return static_cast<bool>(out);
 }
 
 } // namespace
+
+AssetDatabase::Map AssetDatabase::scanPack() const {
+    Map out;
+    for (const PackedFile& f : packedFiles(m_root).value_or(std::vector<PackedFile>{})) {
+        if (f.path.ends_with(kMetaExtension)) continue;
+        AssetInfo info;
+        info.path = f.path;
+        info.size = f.size;
+        describeFile(info);
+        readMeta(fs::path(absolutePath(f.path)) += kMetaExtension, info);
+        for (usize slash = f.path.find('/'); slash != std::string::npos; slash = f.path.find('/', slash + 1)) {
+            AssetInfo folder;
+            folder.path = f.path.substr(0, slash);
+            folder.name = fs::path(folder.path).filename().string();
+            folder.type = AssetType::Folder;
+            out.emplace(folder.path, std::move(folder));
+        }
+        out.emplace(info.path, std::move(info));
+    }
+    return out;
+}
 
 void AssetDatabase::assignGuids(Map& now) {
     std::unordered_map<Guid, std::string> byGuid;
@@ -242,15 +290,16 @@ void AssetDatabase::assignGuids(Map& now) {
         const auto old = m_assets.find(a->path);
         if (old != m_assets.end() && old->second.metaModified == a->metaModified && a->metaModified != 0) {
             a->guid = old->second.guid; // unchanged .meta: skip the read
-        } else {
-            a->guid = a->metaModified != 0 ? readMeta(meta) : Guid{};
+            a->settings = old->second.settings;
+        } else if (a->metaModified != 0) {
+            readMeta(meta, *a);
         }
         const bool duplicate = a->guid && byGuid.contains(a->guid);
         if (!a->guid || duplicate) {
             if (duplicate) log::warn("Assets: '{}' has the same Guid as '{}' (copied .meta?); giving it a new one", a->path,
                                      byGuid.at(a->guid));
             a->guid = Guid::generate();
-            if (!writeMeta(meta, a->guid)) log::error("Assets: can't write {}", meta.string());
+            if (!writeMeta(meta, *a)) log::error("Assets: can't write {}", meta.string());
             std::error_code ec;
             const auto t = fs::last_write_time(meta, ec);
             a->metaModified = ec ? 0 : static_cast<i64>(t.time_since_epoch().count());
