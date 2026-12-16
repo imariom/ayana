@@ -4103,6 +4103,20 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-209 Placed sounds use the engine's own volume and pan, not miniaudio's spatializer (2026-12-16, TODO 0.17)
+
+* **Audio Source** gets a Space (Everywhere, Position 2D, Position 3D), near and far distances, a falloff and a pan.
+  Everywhere is the default, so existing games sound the same.
+* **Listener:** the first enabled Audio Listener, else the game camera. With neither, placed sounds play at full volume.
+* **Why not miniaudio's spatializer** (the TODO's approach): its falloffs don't reach silence at the far distance except
+  the linear one, a sound passing close by jumps from one side to the other, and its depth can't be ignored for 2D.
+  `audio::place()` is a few lines, gives the same answer on every system, and is easy to test.
+* **At most 80% to one side**, because hearing a sound in one ear only is unpleasant on headphones. A sound closer than
+  the near distance moves toward the middle.
+* **Once a frame,** after physics and late updates. A sound that starts is placed before its first sample.
+* Distances are world units; the object's scale doesn't change them. No Doppler effect, reverb, or sound blocked by walls.
+* The TODO made this depend on 0.4; nothing here needed it.
+
 ## D-208 The Profiler times named scopes and render passes, only while it's on screen (2026-12-16, TODO 0.15)
 
 * **CPU:** `core/Profiler.h` records the `AYANA_PROFILE_SCOPE`s of one thread's frame. It's always built in and works

@@ -166,6 +166,9 @@ public:
 
     // Copies the main perspective camera's transform/lens into `camera` (with the camera effects).
     bool applyMainCamera(render::Camera& camera) const;
+    // Where placed sounds are heard from: the first enabled Audio Listener in an active object, else the game camera
+    // (D-209). kNoEntity with neither.
+    EntityId audioListener() const;
     // The main 2D camera as a render camera for a viewport of `viewportHeightPoints` (zoom = height / viewHeight),
     // with the camera effects. False if there is none.
     bool mainCamera2D(render::Camera2D& out, float viewportHeightPoints) const;

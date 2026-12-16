@@ -27,6 +27,12 @@ function on_start(self)
     local speaker = scene.find("Speaker")
     speaker.AudioSource.volume = 0.25
     print(`parity: speaker in voice {speaker.AudioSource.group == "Voice"}, volume x100 {r(speaker.AudioSource.volume)}, playing {speaker:sound_playing()}`)
+    local source = speaker.AudioSource
+    print(`parity: heard everywhere {source.space == "Everywhere"}, distances x100 {r(source.nearDistance)} {r(source.farDistance)}`)
+    source.space = "Position2D"
+    source.farDistance = 8
+    source.falloff = "Linear"
+    print(`parity: placed in 2D {source.space == "Position2D"}, far x100 {r(source.farDistance)}, linear {source.falloff == "Linear"}`)
     audio.set_volume("voice", 1)
 end
 

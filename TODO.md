@@ -127,7 +127,7 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
   - Depends on: none
   - Approach: Crashpad (Apache-2.0), or a small handler per system
 
-- [ ] **0.17 Add positional audio for 2D and 3D** `[MUST]` `[M]`
+- [x] **0.17 Add positional audio for 2D and 3D** `[MUST]` `[M]`
   - Why: covers the positional audio must-haves for both 2D and 3D
   - Current state: spatialization is off (`engine/audio/src/AudioEngine.cpp:123`), and pan can't be set from a component or script
   - Done when: audio sources have 2D or 3D mode, range and falloff; a listener follows the camera or a chosen object; tests check left, right and distance gain

@@ -357,7 +357,7 @@ TEST_CASE("scene components are reflected") {
     const ayana::reflect::Registry& r = ayana::reflect::registry();
     CHECK(r.validate().empty());
     for (const char* name : {"EntityInfo", "Hierarchy", "Transform", "MeshRenderer", "Light", "CameraComponent",
-                             "SpriteRenderer", "RigidBody2D", "Collider2D", "AudioSource", "LuaScript", "Scripts", "Rotator",
+                             "SpriteRenderer", "RigidBody2D", "Collider2D", "AudioSource", "AudioListener", "LuaScript", "Scripts", "Rotator",
                              "Tilemap"}) {
         const ayana::reflect::TypeInfo* t = r.find(name);
         REQUIRE_MESSAGE(t != nullptr, name);

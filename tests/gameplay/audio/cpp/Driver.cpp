@@ -52,6 +52,13 @@ struct Driver : Behaviour {
         source.set_volume(0.25f);
         engine::print("parity: speaker in voice " + b(source.group() == 2) + ", volume x100 " + r(source.volume()) +
                       ", playing " + b(speaker.sound_playing()));
+        engine::print("parity: heard everywhere " + b(source.space() == 0) + ", distances x100 " + r(source.nearDistance()) + " " +
+                      r(source.farDistance()));
+        source.set_space(1);
+        source.set_farDistance(8);
+        source.set_falloff(1);
+        engine::print("parity: placed in 2D " + b(source.space() == 1) + ", far x100 " + r(source.farDistance()) + ", linear " +
+                      b(source.falloff() == 1));
         audio::set_volume("voice", 1);
     }
 

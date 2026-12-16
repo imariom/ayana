@@ -245,6 +245,11 @@ void AudioEngine::setPitch(Voice voice, float pitch) {
         ma_sound_set_pitch(&it->second->sound, std::max(0.01f, pitch));
 }
 
+void AudioEngine::setPan(Voice voice, float pan) {
+    if (const auto it = m->voices.find(voice.id); it != m->voices.end())
+        ma_sound_set_pan(&it->second->sound, std::clamp(pan, -1.0f, 1.0f));
+}
+
 void AudioEngine::setGroupVolume(Group group, float volume) {
     if (group >= Group::Count) return;
     m->groups[static_cast<usize>(group)] = std::max(0.0f, volume);

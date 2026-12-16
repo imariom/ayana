@@ -630,6 +630,12 @@ EntityId Scene::mainCamera() const {
     return kNoEntity;
 }
 
+EntityId Scene::audioListener() const {
+    for (const EntityId id : all())
+        if (const AudioListener* l = get<AudioListener>(id); l && l->enabled && isActiveInHierarchy(id)) return id;
+    return mainCamera();
+}
+
 namespace {
 // The camera of this mode the game uses: the chosen one if it is of that mode, else the first enabled one.
 EntityId mainCameraOf(const Scene& scene, CameraComponent::Mode mode) {

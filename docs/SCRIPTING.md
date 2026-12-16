@@ -451,7 +451,31 @@ end
 * `audio.play(path, volume?, pitch?)`: plays a sound asset once, e.g. `audio.play("Audio/coin.wav")`.
   WAV, FLAC and MP3. `audio.stop_all()` stops every sound.
 * Objects with an **Audio Source** component (clip, volume, pitch, loop, play on start) start playing
-  when Play starts if "Play on Start" is set; destroying the object stops its sound.
+  when Play starts if "Play on Start" is set; destroying the object stops its sound. It can also be heard from where
+  the object is (see [Placed sounds](#placed-sounds-d-209)).
+
+### Placed sounds (D-209)
+
+An Audio Source's **Space** says where it's heard from:
+
+* **Everywhere** (the default): always the same volume; **Pan** moves it left or right.
+* **Position 2D**: from its object, for 2D games. Its depth doesn't count, and left and right are the screen's.
+* **Position 3D**: from its object in all directions; left and right are the listener's own.
+
+A placed sound is at full volume up to **Near Distance** and silent from **Far Distance** on. **Falloff** is how it
+gets quieter in between: Natural drops quickly at first, like real sound; Linear drops evenly. Selecting the object
+shows both distances as circles in the 2D Scene view.
+
+It's heard from the game camera. Put an **Audio Listener** on another object, such as the player, to hear it from there.
+
+```lua
+-- A waterfall that's only heard nearby (or set this in the Inspector).
+function on_start(self)
+    self.AudioSource.space = "Position2D"
+    self.AudioSource.farDistance = 12
+    self:play_sound()
+end
+```
 
 ### Timers and events (M3-G, D-176)
 
@@ -815,6 +839,7 @@ end
   a one-shot in a group (`audio.play` uses Effects).
 * **Audio Sources from code:** `self:play_sound()`, `stop_sound()`, `sound_playing()`; changing
   `self.AudioSource.volume` or `pitch` applies to the sound that's playing.
+* **Left and right:** `self.AudioSource.pan`, -1 to 1, for a source heard everywhere.
 * A game's volumes and music end with it: game.restart and the editor's Stop put every group back to full.
 
 ```lua

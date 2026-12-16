@@ -1,4 +1,5 @@
 #include <ayana/audio/AudioEngine.h>
+#include <ayana/audio/Placement.h>
 #include <ayana/core/Files.h>
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scene/Scene.h>
@@ -176,4 +177,124 @@ TEST_CASE("audio plays sounds from a packaged game's pack file") {
     CHECK(peak(a, 48000) > 0.2f);
     CHECK(a.isPlaying(streamed));
     CHECK_FALSE(a.play("missing.wav").valid());
+}
+
+namespace {
+struct Sides {
+    float left = 0.0f, right = 0.0f;
+};
+Sides sides(audio::AudioEngine& a, u64 frames = 1200) {
+    std::vector<float> buf(frames * 2);
+    a.readFrames(buf.data(), frames);
+    Sides out;
+    for (usize i = 0; i < buf.size(); i += 2) {
+        out.left = std::max(out.left, std::abs(buf[i]));
+        out.right = std::max(out.right, std::abs(buf[i + 1]));
+    }
+    return out;
+}
+} // namespace
+
+TEST_CASE("placed sounds: volume by distance, side by direction (D-209)") {
+    using audio::place;
+    for (const audio::Falloff falloff : {audio::Falloff::Linear, audio::Falloff::Natural}) {
+        const audio::Range r{.inner = 2.0f, .outer = 10.0f, .falloff = falloff};
+        CHECK(place(0.0f, 0.0f, r).gain == 1.0f);
+        CHECK(place(2.0f, 0.0f, r).gain == 1.0f);
+        CHECK(place(10.0f, 0.0f, r).gain == 0.0f);
+        CHECK(place(1000.0f, 0.0f, r).gain == 0.0f);
+        float last = 1.0f;
+        for (float d = 2.0f; d <= 10.0f; d += 0.25f) { // no jumps, never louder further away
+            const float g = place(d, 0.0f, r).gain;
+            CHECK(g <= last);
+            CHECK(last - g < 0.15f);
+            last = g;
+        }
+    }
+    const audio::Range linear{.inner = 2.0f, .outer = 10.0f, .falloff = audio::Falloff::Linear};
+    CHECK(place(6.0f, 0.0f, linear).gain == doctest::Approx(0.5f));
+    CHECK(place(6.0f, 0.0f, {.inner = 2.0f, .outer = 10.0f, .falloff = audio::Falloff::Natural}).gain < 0.5f);
+
+    CHECK(place(5.0f, 5.0f, linear).pan == doctest::Approx(0.8f));
+    CHECK(place(5.0f, -5.0f, linear).pan == doctest::Approx(-0.8f));
+    CHECK(place(5.0f, 0.0f, linear).pan == 0.0f);  // ahead, behind or above
+    CHECK(place(0.2f, 0.2f, linear).pan == doctest::Approx(0.08f)); // right here: almost in the middle
+    CHECK(place(0.0f, 0.0f, {.inner = 0.0f, .outer = 0.0f}).gain == 1.0f); // nothing divides by zero
+    CHECK(place(1.0f, 1.0f, {.inner = 0.0f, .outer = 0.0f}).gain == 0.0f);
+    CHECK(place(std::nanf(""), 0.0f, linear).gain == 0.0f);
+}
+
+TEST_CASE("placed sounds: an Audio Source is heard from the listener, or from the camera (D-209)") {
+    const auto tone = writeTone("ayana_test_place.wav", 0.05f);
+    audio::AudioEngine a;
+    REQUIRE(a.init(silent()));
+    a.setAssetRoot(tone.parent_path());
+    scene::Scene s;
+    const scene::EntityId camera = s.create("Camera");
+    s.set<scene::CameraComponent>(camera, {.mode = scene::CameraComponent::Mode::Orthographic2D});
+    s.transform(camera).position = {0.0f, 0.0f, 50.0f}; // 2D: its depth doesn't count
+    const scene::EntityId speaker = s.create("Speaker");
+    scene::AudioSource source;
+    source.clip = tone.filename().string();
+    source.loop = true;
+    source.space = scene::SoundSpace::Position2D;
+    source.nearDistance = 1.0f;
+    source.farDistance = 10.0f;
+    source.falloff = scene::SoundFalloff::Linear;
+    s.set<scene::AudioSource>(speaker, source);
+    s.transform(speaker).position = {5.0f, 0.0f, 0.0f};
+    scripting::ScriptSystem scripts;
+    scripts.init(s, nullptr, nullptr, {}, &a);
+    scripts.startScripts();
+    scene::PhysicsSystem2D physics;
+    const auto hear = [&](math::vec3 at) {
+        s.transform(speaker).position = at;
+        scripts.runFrame(0.01f, physics);
+        (void)sides(a); // the mixer glides to a new volume
+        return sides(a);
+    };
+
+    const Sides first = sides(a); // already placed when it starts, before the first frame
+    CHECK(first.right > first.left * 2.0f);
+    const Sides right = hear({5.0f, 0.0f, 0.0f});
+    CHECK(right.right > right.left * 2.0f);
+    const Sides left = hear({-5.0f, 0.0f, 0.0f});
+    CHECK(left.left == doctest::Approx(right.right).epsilon(0.05));
+    CHECK(left.left > left.right * 2.0f);
+    const Sides here = hear({0.0f, 0.0f, 0.0f});
+    CHECK(here.left == doctest::Approx(here.right).epsilon(0.02));
+    CHECK(right.right == doctest::Approx(here.right * 5.0f / 9.0f).epsilon(0.05)); // 4 of the 9 units it fades over
+    CHECK(hear({8.0f, 0.0f, 0.0f}).right < right.right);
+    const Sides gone = hear({12.0f, 0.0f, 0.0f});
+    CHECK(gone.right < 0.001f);
+
+    // A listener on another object takes over from the camera; switched off, it's the camera again.
+    const scene::EntityId player = s.create("Player");
+    s.set<scene::AudioListener>(player);
+    s.transform(player).position = {14.0f, 0.0f, 0.0f};
+    CHECK(s.audioListener() == player);
+    const Sides fromPlayer = hear({12.0f, 0.0f, 0.0f});
+    CHECK(fromPlayer.left > fromPlayer.right * 2.0f);
+    s.get<scene::AudioListener>(player)->enabled = false;
+    CHECK(s.audioListener() == camera);
+    CHECK(hear({12.0f, 0.0f, 0.0f}).left < 0.001f);
+
+    // 3D: depth counts, and sides are the listener's own.
+    s.get<scene::AudioListener>(player)->enabled = true;
+    s.transform(player).position = {0.0f, 0.0f, 0.0f};
+    s.get<scene::AudioSource>(speaker)->space = scene::SoundSpace::Position3D;
+    const Sides ahead = hear({0.0f, 0.0f, -5.0f});
+    CHECK(ahead.left == doctest::Approx(ahead.right).epsilon(0.02));
+    CHECK(ahead.left == doctest::Approx(here.left * 5.0f / 9.0f).epsilon(0.05));
+    s.transform(player).rotation = math::quat::fromAxisAngle({0.0f, 1.0f, 0.0f}, math::radians(90.0f)); // now facing -x
+    const Sides turned = hear({0.0f, 0.0f, -5.0f});
+    CHECK(turned.right > turned.left * 2.0f);
+
+    // Everywhere: its own pan, wherever it is.
+    s.get<scene::AudioSource>(speaker)->space = scene::SoundSpace::Everywhere;
+    s.get<scene::AudioSource>(speaker)->pan = -1.0f;
+    const Sides flat = hear({500.0f, 0.0f, 0.0f});
+    CHECK(flat.left == doctest::Approx(here.left).epsilon(0.05));
+    CHECK(flat.right < 0.001f);
+    scripts.shutdown();
 }

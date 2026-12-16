@@ -665,7 +665,7 @@ void InspectorPanel::drawAudioSourceExtras(EditorContext& ctx, scene::AudioSourc
     if (ui::secondaryButton("##preview", previewing ? icons::kSquare : icons::kPlay, previewing ? "Stop" : "Preview",
                             {0.0f, m.inputHeight}, src.clip.empty())) {
         ctx.audio->stop(m_preview);
-        m_preview = previewing ? audio::Voice{} : ctx.audio->play(src.clip, {.volume = src.volume, .pitch = src.pitch});
+        m_preview = previewing ? audio::Voice{} : ctx.audio->play(src.clip, {.volume = src.volume, .pitch = src.pitch, .pan = src.space == scene::SoundSpace::Everywhere ? src.pan : 0.0f});
     }
 }
 

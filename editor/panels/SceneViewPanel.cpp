@@ -104,6 +104,13 @@ void SceneViewPanel::drawEffectGizmos(EditorContext& ctx, ImVec2 min, ImVec2 max
             dl->AddCircle(center, light->radius * grow * unit, color, 96, 1.5f);
             dl->AddCircleFilled(center, 3.5f, color);
         }
+        if (const scene::AudioSource* sound = ctx.scene->get<scene::AudioSource>(e);
+            sound && sound->space != scene::SoundSpace::Everywhere) { // full volume inside, silent outside (D-209)
+            const ImU32 soundColor = c.gizmoSound.u32();
+            dl->AddCircle(center, sound->nearDistance * unit, c.gizmoSound.withAlpha(0.5f).u32(), 96, 1.0f);
+            dl->AddCircle(center, std::max(sound->nearDistance, sound->farDistance) * unit, soundColor, 96, 1.5f);
+            dl->AddCircleFilled(center, 3.5f, soundColor);
+        }
         if (const scene::Water2D* water = ctx.scene->get<scene::Water2D>(e)) {
             // Its rectangle (as the renderer places it: scaled, not turned), the waterline heavier, and dashes up
             // to how high its reflection reaches (D-143).

@@ -323,7 +323,8 @@ Casters or while Edit Shape is active. A selected Water 2D shows its rectangle i
 theme), its waterline 3 pt thick, and its sides dashed upward as far as its reflection reaches (D-143). An Ellipse
 shows its oval, with the rectangle faint around it (D-145). No camera hint (the zoom is in ☰). The frame rate is in the
 status bar. The selected object shows a move gizmo: X/Y/Z arrows in the axis colors around a white center.
-In 2D, a selected Light 2D shows its radius, and a selected Particle Emitter 2D its spawn area and direction, in
+In 2D, a selected Audio Source heard from its place shows its far distance in `gizmoSound` (`#FF9EC7`, every theme) and
+its near distance in the same color at half strength (D-209). A selected Light 2D shows its radius, and a selected Particle Emitter 2D its spawn area and direction, in
 `gizmo.light` (`#FFD166` in every theme: it sits over game art). The Lit pill switches the view between the
 scene's lighting (with bloom) and full brightness (D-088).
 

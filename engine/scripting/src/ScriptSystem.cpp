@@ -5,6 +5,7 @@
 #include <ayana/generated/reflect_scripting.h>
 
 #include "ayana/audio/AudioEngine.h"
+#include "ayana/audio/Placement.h"
 #include "ayana/core/Log.h"
 #include "ayana/core/Profile.h"
 #include "ayana/platform/InputActions.h"
@@ -1345,6 +1346,23 @@ struct ScriptSystem::Impl final : api::Host {
 
     // --- Audio sources ---------------------------------------------------------------
 
+    // What the listener (an entity, or kNoEntity) hears of a source: its volume and its side (D-209).
+    audio::Placed heard(EntityId e, const scene::AudioSource& src, EntityId listener) const {
+        if (src.space == scene::SoundSpace::Everywhere) return {.gain = src.volume, .pan = src.pan};
+        if (listener == kNoEntity) return {.gain = src.volume, .pan = 0.0f}; // nobody to be far from
+        const math::mat4 ear = scene->worldMatrix(listener);
+        math::vec3 to = scene->worldMatrix(e).cols[3].xyz() - ear.cols[3].xyz();
+        math::vec3 right{1.0f, 0.0f, 0.0f}; // 2D: the screen's, however the listener is turned or flipped
+        if (src.space == scene::SoundSpace::Position2D) to.z = 0.0f;
+        else if (const math::vec3 x = ear.cols[0].xyz(); math::length(x) > 0.0f) right = math::normalize(x);
+        audio::Placed p = audio::place(math::length(to), math::dot(to, right),
+                                       {.inner = src.nearDistance, .outer = src.farDistance,
+                                        .falloff = src.falloff == scene::SoundFalloff::Linear ? audio::Falloff::Linear
+                                                                                              : audio::Falloff::Natural});
+        p.gain *= src.volume;
+        return p;
+    }
+
     void playSource(EntityId e) {
         scene::AudioSource* a = scene->get<scene::AudioSource>(e);
         if (!audio || !a || !a->enabled || a->clip.empty()) return;
@@ -1352,7 +1370,9 @@ struct ScriptSystem::Impl final : api::Host {
         audio->stop({src.voice});
         static constexpr audio::Group kGroups[] = {audio::Group::Effects, audio::Group::Music, audio::Group::Voice};
         const usize g = static_cast<usize>(src.group);
-        src.voice = audio->play(src.clip, {.volume = src.volume, .pitch = src.pitch, .loop = src.loop,
+        const audio::Placed placed =
+            heard(e, src, src.space == scene::SoundSpace::Everywhere ? kNoEntity : scene->audioListener());
+        src.voice = audio->play(src.clip, {.volume = placed.gain, .pitch = src.pitch, .pan = placed.pan, .loop = src.loop,
                                            .group = g < 3 ? kGroups[g] : audio::Group::Effects}).id;
     }
 
@@ -2512,14 +2532,19 @@ float ScriptSystem::runFrame(float dt, scene::PhysicsSystem2D& physics) {
     m->actions.endFrame(m->ctx.inputEnabled ? m->ctx.input : nullptr); // for the next frame's action_pressed / released
     // Sprite animation (D-190): the animators move on, after the scripts set their parameters; then the events.
     m->animationEvents(m->animators.update(*m->scene, dt));
-    // Audio (D-185): the music's fades, and Audio Sources' volume and pitch as scripts left them.
+    // Audio (D-185): the music's fades, and Audio Sources' volume, pitch and place as scripts and physics left them.
     api::updateMusic(m->ctx);
-    if (m->audio)
-        ecs::View<scene::AudioSource>(m->scene->world()).each([this](scene::AudioSource& a) {
+    if (m->audio) {
+        std::optional<EntityId> listener; // looked up only when a sound needs it
+        m->scene->world().view<scene::AudioSource>().each([&](EntityId e, scene::AudioSource& a) {
             if (a.voice == 0) return;
-            m->audio->setVolume({a.voice}, a.volume);
+            if (!listener && a.space != scene::SoundSpace::Everywhere) listener = m->scene->audioListener();
+            const audio::Placed placed = m->heard(e, a, listener.value_or(kNoEntity));
+            m->audio->setVolume({a.voice}, placed.gain);
+            m->audio->setPan({a.voice}, placed.pan);
             m->audio->setPitch({a.voice}, a.pitch);
         });
+    }
     // The camera as scripts left it this frame (D-183): the zoom and the shake's offset.
     m->scene->cameraEffects().zoom = m->ctx.cameraZoom;
     m->scene->cameraEffects().offset = api::cameraShakeOffset(m->ctx);

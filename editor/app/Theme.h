@@ -62,6 +62,7 @@ struct ThemeColors {
     Color gizmoLight; // a selected 2D light's radius and a particle emitter's outline (D-088)
     Color gizmoShadow; // Shadow Caster 2D outlines and the Edit Shape tool's shadow handles (D-142)
     Color gizmoWater;  // a selected Water 2D: its rectangle, waterline and reflected band (D-143)
+    Color gizmoSound;  // a selected Audio Source's near and far distances (D-209)
     // Scene view overlays drawn over game art (all themes): tile brush preview tint and outline
     Color viewportBrushTint, viewportBrushOutline;
     Color fieldX, fieldY, fieldZ;
