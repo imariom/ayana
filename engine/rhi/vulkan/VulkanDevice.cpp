@@ -155,11 +155,13 @@ struct Buffer {
 
 struct Texture {
     VkImage image = VK_NULL_HANDLE;
-    VkImageView view = VK_NULL_HANDLE;
+    VkImageView view = VK_NULL_HANDLE; // all of it, for shaders
+    std::vector<VkImageView> attachmentViews; // one per mip level of each layer, made when first rendered to
     VmaAllocation allocation = nullptr; // null for swapchain images
     TextureDesc desc;
     VkImageAspectFlags aspect = VK_IMAGE_ASPECT_COLOR_BIT;
-    VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED; // at the current point of recording
+    VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED; // of every level and layer, at the current point of recording
+    bool single() const { return desc.mipLevels == 1 && desc.layers == 1; }
 };
 
 struct Sampler {
@@ -259,9 +261,9 @@ public:
     void drawIndexed(u32 indexCount, u32 instanceCount, u32 firstIndex, i32 vertexOffset, u32 firstInstance) override;
     void barrier(std::span<const TextureBarrier> textures, std::span<const BufferBarrier> buffers) override;
     void copyBuffer(BufferHandle src, u64 srcOffset, BufferHandle dst, u64 dstOffset, u64 size) override;
-    void copyTextureToBuffer(TextureHandle src, BufferHandle dst, u64 dstOffset) override;
+    void copyTextureToBuffer(TextureHandle src, BufferHandle dst, u64 dstOffset, u32 mip, u32 layer) override;
     void copyBufferToTexture(BufferHandle src, u64 srcOffset, u32 bytesPerRow, TextureHandle dst,
-                             const Rect& region) override;
+                             const Rect& region, u32 mip, u32 layer) override;
     void pushDebugGroup(std::string_view name) override;
     void popDebugGroup() override;
     NativeCommandList native() const override { return {m_cb, nullptr, nullptr}; }
@@ -349,6 +351,8 @@ public:
     u32 queueFamily() const { return m_queueFamily; }
     Buffer* buffer(BufferHandle h) { return m_buffers.get(h); }
     Texture* texture(TextureHandle h) { return m_textures.get(h); }
+    VkImageView attachmentView(Texture& t, u32 mip, u32 layer);
+    void destroyNow(const Texture& t); // once the GPU is done with it
     Pipeline* pipeline(PipelineHandle h) { return m_pipelines.get(h); }
     DescriptorSet* descriptorSet(DescriptorSetHandle h) { return m_sets.get(h); }
     bool debugUtils() const { return m_debugUtils; }
@@ -639,10 +643,7 @@ VulkanDevice::~VulkanDevice() {
         q.clear();
     }
     m_buffers.forEach([&](Buffer& b) { vmaDestroyBuffer(m_allocator, b.buffer, b.allocation); });
-    m_textures.forEach([&](Texture& t) {
-        if (t.view) vkDestroyImageView(m_device, t.view, nullptr);
-        if (t.allocation) vmaDestroyImage(m_allocator, t.image, t.allocation);
-    });
+    m_textures.forEach([&](Texture& t) { destroyNow(t); });
     m_samplers.forEach([&](Sampler& s) { vkDestroySampler(m_device, s.sampler, nullptr); });
     m_shaders.forEach([&](Shader& s) { vkDestroyShaderModule(m_device, s.module, nullptr); });
     m_pipelines.forEach([&](Pipeline& p) {
@@ -711,7 +712,7 @@ void imageBarrier(VkCommandBuffer cb, VkImage image, VkImageAspectFlags aspect, 
     b.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     b.image = image;
-    b.subresourceRange = {aspect, 0, VK_REMAINING_MIP_LEVELS, 0, 1};
+    b.subresourceRange = {aspect, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS};
     VkDependencyInfo dep{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
     dep.imageMemoryBarrierCount = 1;
     dep.pImageMemoryBarriers = &b;
@@ -761,13 +762,18 @@ BufferHandle VulkanDevice::createBuffer(const BufferDesc& desc) {
 }
 
 TextureHandle VulkanDevice::createTexture(const TextureDesc& desc) {
+    if (const char* error = textureError(desc)) {
+        log::error("Vulkan: texture '{}' ({}x{}) wasn't created: {}", desc.debugName, desc.width, desc.height, error);
+        return {};
+    }
     const bool depth = isDepthFormat(desc.format);
     VkImageCreateInfo ici{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
     ici.imageType = VK_IMAGE_TYPE_2D;
     ici.format = toVk(desc.format);
     ici.extent = {desc.width, desc.height, 1};
-    ici.mipLevels = std::max(1u, desc.mipLevels);
-    ici.arrayLayers = 1;
+    ici.mipLevels = desc.mipLevels;
+    ici.arrayLayers = desc.layers;
+    if (desc.type == TextureType::Cube) ici.flags = VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
     ici.samples = VK_SAMPLE_COUNT_1_BIT;
     ici.tiling = VK_IMAGE_TILING_OPTIMAL;
     ici.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
@@ -788,12 +794,14 @@ TextureHandle VulkanDevice::createTexture(const TextureDesc& desc) {
     }
     VkImageViewCreateInfo vci{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
     vci.image = t.image;
-    vci.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    vci.viewType = desc.type == TextureType::Cube      ? VK_IMAGE_VIEW_TYPE_CUBE
+                   : desc.type == TextureType::Array2D ? VK_IMAGE_VIEW_TYPE_2D_ARRAY
+                                                       : VK_IMAGE_VIEW_TYPE_2D;
     vci.format = ici.format;
-    vci.subresourceRange = {t.aspect, 0, ici.mipLevels, 0, 1};
+    vci.subresourceRange = {t.aspect, 0, ici.mipLevels, 0, ici.arrayLayers};
     vkCreateImageView(m_device, &vci, nullptr, &t.view);
     if (desc.initialData) {
-        const u64 size = u64{desc.width} * desc.height * formatBytesPerPixel(desc.format);
+        const u64 size = textureDataSize(desc);
         const BufferHandle staging = createBuffer(
             {.size = size, .usage = BufferUsage::CopySrc, .memory = MemoryType::Upload, .initialData = desc.initialData});
         const VkBuffer src = m_buffers.get(staging)->buffer;
@@ -801,10 +809,18 @@ TextureHandle VulkanDevice::createTexture(const TextureDesc& desc) {
                                                                                   : VK_IMAGE_LAYOUT_GENERAL;
         immediate([&](VkCommandBuffer cb) {
             imageBarrier(cb, t.image, t.aspect, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-            VkBufferImageCopy region{};
-            region.imageSubresource = {t.aspect, 0, 0, 1};
-            region.imageExtent = {desc.width, desc.height, 1};
-            vkCmdCopyBufferToImage(cb, src, t.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+            std::vector<VkBufferImageCopy> regions;
+            u64 offset = 0;
+            for (u32 layer = 0; layer < desc.layers; ++layer)
+                for (u32 mip = 0; mip < desc.mipLevels; ++mip) {
+                    VkBufferImageCopy& region = regions.emplace_back();
+                    region.bufferOffset = offset;
+                    region.imageSubresource = {t.aspect, mip, layer, 1};
+                    region.imageExtent = {mipSize(desc.width, mip), mipSize(desc.height, mip), 1};
+                    offset += u64{region.imageExtent.width} * region.imageExtent.height * formatBytesPerPixel(desc.format);
+                }
+            vkCmdCopyBufferToImage(cb, src, t.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, static_cast<u32>(regions.size()),
+                                   regions.data());
             imageBarrier(cb, t.image, t.aspect, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, finalLayout);
         });
         t.layout = finalLayout;
@@ -812,6 +828,29 @@ TextureHandle VulkanDevice::createTexture(const TextureDesc& desc) {
         vmaDestroyBuffer(m_allocator, dead.buffer, dead.allocation);
     }
     return m_textures.add(std::move(t));
+}
+
+VkImageView VulkanDevice::attachmentView(Texture& t, u32 mip, u32 layer) {
+    AYANA_VERIFY(mip < t.desc.mipLevels && layer < t.desc.layers, "attachment: no such mip level or layer");
+    if (t.single()) return t.view;
+    if (t.attachmentViews.empty()) t.attachmentViews.resize(usize{t.desc.mipLevels} * t.desc.layers, VK_NULL_HANDLE);
+    VkImageView& view = t.attachmentViews[usize{layer} * t.desc.mipLevels + mip];
+    if (!view) {
+        VkImageViewCreateInfo vci{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+        vci.image = t.image;
+        vci.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        vci.format = toVk(t.desc.format);
+        vci.subresourceRange = {t.aspect, mip, 1, layer, 1};
+        AYANA_VK_CHECK(vkCreateImageView(m_device, &vci, nullptr, &view));
+    }
+    return view;
+}
+
+void VulkanDevice::destroyNow(const Texture& t) {
+    if (t.view) vkDestroyImageView(m_device, t.view, nullptr);
+    for (const VkImageView view : t.attachmentViews)
+        if (view) vkDestroyImageView(m_device, view, nullptr);
+    if (t.allocation) vmaDestroyImage(m_allocator, t.image, t.allocation);
 }
 
 SamplerHandle VulkanDevice::createSampler(const SamplerDesc& desc) {
@@ -1042,10 +1081,7 @@ void VulkanDevice::destroy(BufferHandle h) {
 void VulkanDevice::destroy(TextureHandle h) {
     if (!m_textures.get(h)) return;
     Texture t = m_textures.take(h);
-    defer([this, t] {
-        if (t.view) vkDestroyImageView(m_device, t.view, nullptr);
-        if (t.allocation) vmaDestroyImage(m_allocator, t.image, t.allocation);
-    });
+    defer([this, t] { destroyNow(t); });
 }
 void VulkanDevice::destroy(SamplerHandle h) {
     if (!m_samplers.get(h)) return;
@@ -1464,34 +1500,34 @@ void VulkanCommandList::beginRenderPass(const RenderPassDesc& desc) {
         const ColorAttachment& c = desc.colors[i];
         Texture* t = m_device.texture(c.texture);
         if (!t) continue;
-        // Loading keeps the content; otherwise the old content can be discarded.
-        if (c.load != LoadOp::Load) t->layout = VK_IMAGE_LAYOUT_UNDEFINED;
+        // Loading keeps the content; otherwise the old content can be discarded (unless other levels or layers have some).
+        if (c.load != LoadOp::Load && t->single()) t->layout = VK_IMAGE_LAYOUT_UNDEFINED;
         transition(*t, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
         VkRenderingAttachmentInfo& a = colors[i];
         a.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-        a.imageView = t->view;
+        a.imageView = m_device.attachmentView(*t, c.mip, c.layer);
         a.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         a.loadOp = c.load == LoadOp::Clear  ? VK_ATTACHMENT_LOAD_OP_CLEAR
                    : c.load == LoadOp::Load ? VK_ATTACHMENT_LOAD_OP_LOAD
                                             : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
         a.storeOp = c.store == StoreOp::Store ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
         a.clearValue.color = {{c.clear.r, c.clear.g, c.clear.b, c.clear.a}};
-        extent = {t->desc.width, t->desc.height};
+        extent = {mipSize(t->desc.width, c.mip), mipSize(t->desc.height, c.mip)};
         m_passColors.push_back(c.texture);
     }
     VkRenderingAttachmentInfo depth{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
     Texture* d = m_device.texture(desc.depth.texture);
     if (d) {
-        if (desc.depth.load != LoadOp::Load) d->layout = VK_IMAGE_LAYOUT_UNDEFINED;
+        if (desc.depth.load != LoadOp::Load && d->single()) d->layout = VK_IMAGE_LAYOUT_UNDEFINED;
         transition(*d, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
-        depth.imageView = d->view;
+        depth.imageView = m_device.attachmentView(*d, desc.depth.mip, desc.depth.layer);
         depth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
         depth.loadOp = desc.depth.load == LoadOp::Clear  ? VK_ATTACHMENT_LOAD_OP_CLEAR
                        : desc.depth.load == LoadOp::Load ? VK_ATTACHMENT_LOAD_OP_LOAD
                                                          : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
         depth.storeOp = desc.depth.store == StoreOp::Store ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
         depth.clearValue.depthStencil = {desc.depth.clearDepth, 0};
-        if (extent.width == 0) extent = {d->desc.width, d->desc.height};
+        if (extent.width == 0) extent = {mipSize(d->desc.width, desc.depth.mip), mipSize(d->desc.height, desc.depth.mip)};
     }
     VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
     ri.renderArea = {{0, 0}, extent};
@@ -1603,31 +1639,33 @@ void VulkanCommandList::copyBuffer(BufferHandle src, u64 srcOffset, BufferHandle
     memoryBarrier();
 }
 
-void VulkanCommandList::copyTextureToBuffer(TextureHandle src, BufferHandle dst, u64 dstOffset) {
+void VulkanCommandList::copyTextureToBuffer(TextureHandle src, BufferHandle dst, u64 dstOffset, u32 mip, u32 layer) {
     Texture* t = m_device.texture(src);
     Buffer* d = m_device.buffer(dst);
     AYANA_VERIFY(t && d, "invalid resource in copyTextureToBuffer");
+    AYANA_VERIFY(mip < t->desc.mipLevels && layer < t->desc.layers, "copyTextureToBuffer: no such mip level or layer");
     const VkImageLayout before = t->layout;
     transition(*t, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
     VkBufferImageCopy region{};
     region.bufferOffset = dstOffset;
-    region.imageSubresource = {t->aspect, 0, 0, 1};
-    region.imageExtent = {t->desc.width, t->desc.height, 1};
+    region.imageSubresource = {t->aspect, mip, layer, 1};
+    region.imageExtent = {mipSize(t->desc.width, mip), mipSize(t->desc.height, mip), 1};
     vkCmdCopyImageToBuffer(m_cb, t->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, d->buffer, 1, &region);
     if (before != VK_IMAGE_LAYOUT_UNDEFINED) transition(*t, before);
     memoryBarrier();
 }
 
 void VulkanCommandList::copyBufferToTexture(BufferHandle src, u64 srcOffset, u32 bytesPerRow, TextureHandle dst,
-                                            const Rect& r) {
+                                            const Rect& r, u32 mip, u32 layer) {
     Buffer* s = m_device.buffer(src);
     Texture* t = m_device.texture(dst);
     AYANA_VERIFY(s && t, "invalid resource in copyBufferToTexture");
+    AYANA_VERIFY(mip < t->desc.mipLevels && layer < t->desc.layers, "copyBufferToTexture: no such mip level or layer");
     transition(*t, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
     VkBufferImageCopy region{};
     region.bufferOffset = srcOffset;
     region.bufferRowLength = bytesPerRow / std::max(1u, formatBytesPerPixel(t->desc.format));
-    region.imageSubresource = {t->aspect, 0, 0, 1};
+    region.imageSubresource = {t->aspect, mip, layer, 1};
     region.imageOffset = {r.x, r.y, 0};
     region.imageExtent = {r.width, r.height, 1};
     vkCmdCopyBufferToImage(m_cb, s->buffer, t->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);

@@ -20,6 +20,7 @@ inline constexpr u32 kMaxDescriptorSets = 4;
 inline constexpr u32 kMaxVertexBuffers = 4;
 inline constexpr u32 kMaxVertexAttributes = 8;
 inline constexpr u32 kMaxBindingsPerSet = 16;
+inline constexpr u32 kMaxTextureLayers = 256; // what every Vulkan device can do
 
 enum class Backend : u8 { Metal, D3D12, Vulkan, WebGPU, Custom };
 const char* toString(Backend b);
@@ -112,15 +113,28 @@ enum class TextureUsage : u32 {
 };
 AYANA_RHI_FLAGS(TextureUsage)
 
+// What a shader reads it as: Texture2D, Texture2DArray or TextureCube.
+enum class TextureType : u8 { Tex2D, Array2D, Cube };
+
 struct TextureDesc {
+    TextureType type = TextureType::Tex2D;
     u32 width = 1;
     u32 height = 1;
-    u32 mipLevels = 1;
+    u32 layers = 1;    // Array2D: 1 to kMaxTextureLayers; Cube: 6, in the order +X, -X, +Y, -Y, +Z, -Z
+    u32 mipLevels = 1; // up to maxMipLevels(width, height)
     Format format = Format::RGBA8Unorm;
     TextureUsage usage = TextureUsage::Sampled;
-    const void* initialData = nullptr; // optional, tightly packed mip 0
+    // Optional: textureDataSize() bytes, tightly packed. Every mip level of layer 0 from the largest down, then layer 1...
+    const void* initialData = nullptr;
     std::string_view debugName;
 };
+
+// The size of a mip level along one side: halved each time, never below 1.
+constexpr u32 mipSize(u32 size, u32 mip) { return mip < 32 && (size >> mip) > 0 ? size >> mip : 1; }
+u32 maxMipLevels(u32 width, u32 height); // down to 1 x 1
+u64 textureDataSize(const TextureDesc& desc);
+// Why no backend can make this texture, or null if it's fine.
+const char* textureError(const TextureDesc& desc);
 
 enum class Filter : u8 { Nearest, Linear };
 enum class AddressMode : u8 { Repeat, ClampToEdge, MirrorRepeat };
@@ -251,11 +265,14 @@ struct ClearColor {
     f32 r = 0, g = 0, b = 0, a = 1;
 };
 
+// An attachment is one mip level of one layer; the pass covers that level. The texture's others keep their content.
 struct ColorAttachment {
     TextureHandle texture;
     LoadOp load = LoadOp::Clear;
     StoreOp store = StoreOp::Store;
     ClearColor clear;
+    u32 mip = 0;
+    u32 layer = 0;
 };
 
 struct DepthAttachment {
@@ -263,6 +280,8 @@ struct DepthAttachment {
     LoadOp load = LoadOp::Clear;
     StoreOp store = StoreOp::DontCare;
     f32 clearDepth = 0.0f; // reverse-Z: far plane is 0
+    u32 mip = 0;
+    u32 layer = 0;
 };
 
 struct RenderPassDesc {

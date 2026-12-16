@@ -39,12 +39,12 @@ public:
     virtual void barrier(std::span<const TextureBarrier> textures, std::span<const BufferBarrier> buffers = {}) = 0;
 
     virtual void copyBuffer(BufferHandle src, u64 srcOffset, BufferHandle dst, u64 dstOffset, u64 size) = 0;
-    // Copies mip 0 of `src` into `dst`, rows tightly packed (width * bytesPerPixel).
-    virtual void copyTextureToBuffer(TextureHandle src, BufferHandle dst, u64 dstOffset) = 0;
-    // Uploads `region` of mip 0 of `dst` from `src` (rows `bytesPerRow` apart, starting at `srcOffset`).
+    // Copies a mip level of a layer of `src` into `dst`, rows tightly packed (the level's width * bytesPerPixel).
+    virtual void copyTextureToBuffer(TextureHandle src, BufferHandle dst, u64 dstOffset, u32 mip = 0, u32 layer = 0) = 0;
+    // Uploads `region` of a mip level of a layer of `dst` from `src` (rows `bytesPerRow` apart, starting at `srcOffset`).
     // Outside render passes. The texture needs TextureUsage::CopyDst.
     virtual void copyBufferToTexture(BufferHandle src, u64 srcOffset, u32 bytesPerRow, TextureHandle dst,
-                                     const Rect& region) = 0;
+                                     const Rect& region, u32 mip = 0, u32 layer = 0) = 0;
 
     virtual void pushDebugGroup(std::string_view name) = 0;
     virtual void popDebugGroup() = 0;
