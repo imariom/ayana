@@ -282,7 +282,7 @@ private:
     VkCommandBuffer m_cb = VK_NULL_HANDLE;
     Pipeline* m_pipeline = nullptr;
     std::array<BoundSet, kMaxDescriptorSets> m_sets{};
-    std::vector<TextureHandle> m_passColors; // attachments of the open pass
+    std::vector<TextureHandle> m_passTargets; // attachments of the open pass whose content is kept for reading
     bool m_passHasDebugGroup = false;
     bool m_passTimed = false;
     bool m_inPass = false;
@@ -864,6 +864,8 @@ SamplerHandle VulkanDevice::createSampler(const SamplerDesc& desc) {
     sci.anisotropyEnable = m_anisotropy && desc.maxAnisotropy > 1 ? VK_TRUE : VK_FALSE;
     sci.maxAnisotropy = static_cast<float>(std::max(1u, desc.maxAnisotropy));
     sci.maxLod = VK_LOD_CLAMP_NONE;
+    sci.compareEnable = desc.compareEnable ? VK_TRUE : VK_FALSE;
+    sci.compareOp = toVk(desc.compare);
     Sampler s;
     AYANA_VK_CHECK(vkCreateSampler(m_device, &sci, nullptr, &s.sampler));
     return m_samplers.add(std::move(s));
@@ -1015,6 +1017,9 @@ PipelineHandle VulkanDevice::createGraphicsPipeline(const GraphicsPipelineDesc& 
     // The negative-height viewport keeps Metal's winding convention.
     rs.frontFace = desc.frontFace == FrontFace::CounterClockwise ? VK_FRONT_FACE_COUNTER_CLOCKWISE : VK_FRONT_FACE_CLOCKWISE;
     rs.lineWidth = 1.0f;
+    rs.depthBiasEnable = desc.depth.biasConstant != 0.0f || desc.depth.biasSlope != 0.0f ? VK_TRUE : VK_FALSE;
+    rs.depthBiasConstantFactor = desc.depth.biasConstant;
+    rs.depthBiasSlopeFactor = desc.depth.biasSlope;
     VkPipelineMultisampleStateCreateInfo ms{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
     ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
     VkPipelineDepthStencilStateCreateInfo ds{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
@@ -1495,7 +1500,7 @@ void VulkanCommandList::beginRenderPass(const RenderPassDesc& desc) {
     AYANA_VERIFY(!m_inPass, "render pass already open");
     std::array<VkRenderingAttachmentInfo, kMaxColorAttachments> colors{};
     VkExtent2D extent{0, 0};
-    m_passColors.clear();
+    m_passTargets.clear();
     for (usize i = 0; i < desc.colors.size(); ++i) {
         const ColorAttachment& c = desc.colors[i];
         Texture* t = m_device.texture(c.texture);
@@ -1513,7 +1518,7 @@ void VulkanCommandList::beginRenderPass(const RenderPassDesc& desc) {
         a.storeOp = c.store == StoreOp::Store ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
         a.clearValue.color = {{c.clear.r, c.clear.g, c.clear.b, c.clear.a}};
         extent = {mipSize(t->desc.width, c.mip), mipSize(t->desc.height, c.mip)};
-        m_passColors.push_back(c.texture);
+        m_passTargets.push_back(c.texture);
     }
     VkRenderingAttachmentInfo depth{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
     Texture* d = m_device.texture(desc.depth.texture);
@@ -1527,6 +1532,7 @@ void VulkanCommandList::beginRenderPass(const RenderPassDesc& desc) {
                                                          : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
         depth.storeOp = desc.depth.store == StoreOp::Store ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
         depth.clearValue.depthStencil = {desc.depth.clearDepth, 0};
+        if (desc.depth.store == StoreOp::Store) m_passTargets.push_back(desc.depth.texture);
         if (extent.width == 0) extent = {mipSize(d->desc.width, desc.depth.mip), mipSize(d->desc.height, desc.depth.mip)};
     }
     VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
@@ -1551,10 +1557,10 @@ void VulkanCommandList::endRenderPass() {
     m_inPass = false;
     if (m_passHasDebugGroup) popDebugGroup();
     // Attachments that can be sampled are ready for it right away.
-    for (TextureHandle h : m_passColors)
+    for (TextureHandle h : m_passTargets)
         if (Texture* t = m_device.texture(h); t && any(t->desc.usage & TextureUsage::Sampled))
             transition(*t, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-    m_passColors.clear();
+    m_passTargets.clear();
 }
 
 void VulkanCommandList::setPipeline(PipelineHandle h) {

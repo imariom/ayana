@@ -138,6 +138,7 @@ const char* textureError(const TextureDesc& desc);
 
 enum class Filter : u8 { Nearest, Linear };
 enum class AddressMode : u8 { Repeat, ClampToEdge, MirrorRepeat };
+enum class CompareOp : u8 { Never, Less, LessEqual, Equal, GreaterEqual, Greater, NotEqual, Always };
 
 struct SamplerDesc {
     Filter minFilter = Filter::Linear;
@@ -147,6 +148,10 @@ struct SamplerDesc {
     AddressMode addressV = AddressMode::Repeat;
     AddressMode addressW = AddressMode::Repeat;
     u32 maxAnisotropy = 1;
+    // For a SamplerComparisonState in the shader (shadow maps): instead of the depth it gives 1 where
+    // `the shader's depth` compare `the texture's depth` holds, else 0. Linear filters blend the four results.
+    bool compareEnable = false;
+    CompareOp compare = CompareOp::GreaterEqual; // reverse-Z: 1 where nothing is nearer to the light
 };
 
 // --- Shaders -------------------------------------------------------------------
@@ -207,7 +212,6 @@ struct DescriptorWrite {
 enum class PrimitiveTopology : u8 { TriangleList, TriangleStrip, LineList, PointList };
 enum class CullMode : u8 { None, Front, Back };
 enum class FrontFace : u8 { CounterClockwise, Clockwise };
-enum class CompareOp : u8 { Never, Less, LessEqual, Equal, GreaterEqual, Greater, NotEqual, Always };
 enum class BlendFactor : u8 { Zero, One, SrcAlpha, OneMinusSrcAlpha, DstAlpha, OneMinusDstAlpha };
 enum class BlendOp : u8 { Add, Subtract };
 
@@ -237,11 +241,15 @@ struct DepthState {
     bool testEnable = false;
     bool writeEnable = false;
     CompareOp compare = CompareOp::Greater; // reverse-Z by default
+    // Added to the depth of every pixel drawn. With reverse-Z, negative is further away, which is what a shadow map
+    // needs so that surfaces don't shadow themselves.
+    f32 biasConstant = 0.0f; // in the smallest steps the depth format has at that depth
+    f32 biasSlope = 0.0f;    // times how much the depth changes from one pixel to the next
 };
 
 struct GraphicsPipelineDesc {
     ShaderHandle vertexShader;
-    ShaderHandle fragmentShader;
+    ShaderHandle fragmentShader; // null: only depth is written
     std::span<const VertexAttribute> vertexAttributes;
     std::span<const VertexBufferLayout> vertexBuffers;
     // Descriptor set layouts, indexed by set number.
@@ -275,6 +283,7 @@ struct ColorAttachment {
     u32 layer = 0;
 };
 
+// Kept (StoreOp::Store) and Sampled, it can be read by shaders right after the pass, as colors can.
 struct DepthAttachment {
     TextureHandle texture;
     LoadOp load = LoadOp::Clear;

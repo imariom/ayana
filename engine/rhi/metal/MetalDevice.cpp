@@ -169,6 +169,7 @@ struct Pipeline {
     MTL::PrimitiveType primitive = MTL::PrimitiveTypeTriangle;
     MTL::CullMode cull = MTL::CullModeBack;
     MTL::Winding winding = MTL::WindingCounterClockwise;
+    float biasConstant = 0.0f, biasSlope = 0.0f;
     // Base Metal index per (set, SlotKind), for the sets this pipeline declares.
     std::array<std::array<u32, 3>, kMaxDescriptorSets> setBase{};
     u32 setCount = 0;
@@ -408,6 +409,7 @@ public:
         sd->setTAddressMode(toMtl(desc.addressV));
         sd->setRAddressMode(toMtl(desc.addressW));
         sd->setMaxAnisotropy(desc.maxAnisotropy);
+        if (desc.compareEnable) sd->setCompareFunction(toMtl(desc.compare));
         MTL::SamplerState* state = m_device->newSamplerState(sd);
         sd->release();
         return m_samplers.add(Sampler{state});
@@ -545,6 +547,8 @@ public:
                                                     : MTL::CullModeBack;
         p.winding = desc.frontFace == FrontFace::CounterClockwise ? MTL::WindingCounterClockwise
                                                                   : MTL::WindingClockwise;
+        p.biasConstant = desc.depth.biasConstant;
+        p.biasSlope = desc.depth.biasSlope;
         if (desc.depthFormat != Format::Unknown) {
             MTL::DepthStencilDescriptor* dd = MTL::DepthStencilDescriptor::alloc()->init();
             dd->setDepthCompareFunction(desc.depth.testEnable ? toMtl(desc.depth.compare)
@@ -933,6 +937,7 @@ void MetalCommandList::setPipeline(PipelineHandle handle) {
     if (p->depthState) m_render->setDepthStencilState(p->depthState);
     m_render->setCullMode(p->cull);
     m_render->setFrontFacingWinding(p->winding);
+    m_render->setDepthBias(p->biasConstant, p->biasSlope, 0.0f);
     if (p != m_pipeline) m_dirtySets = ~0u; // set base indices may differ
     m_pipeline = p;
 }
