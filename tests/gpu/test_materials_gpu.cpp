@@ -583,3 +583,34 @@ TEST_CASE("models: a prefab of one's parts looks like the model, and a part can 
     CHECK(mostly(at(moved, 1, 0), 0));
     CHECK(s.models.get("pair.gltf", "Nobody") == nullptr);
 }
+
+TEST_CASE("models: colors in the mesh show, blended across its faces, with and without a texture") {
+    ModelStage s;
+    REQUIRE(s.ok);
+    s.file("white.tga", tga({255, 255, 255, 255}));
+    // The wall's left corners red, its right ones blue: as bytes with alpha, and as floats without.
+    const std::array<u8, 16> bytes{255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255, 255, 0, 0, 255};
+    const std::array<float, 12> floats{1, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0};
+    const auto model = [&](bool asFloats, bool textured) {
+        const std::string packed = asFloats ? std::string(reinterpret_cast<const char*>(floats.data()), sizeof(floats)) : std::string(reinterpret_cast<const char*>(bytes.data()), sizeof(bytes));
+        std::string text = wallModel(R"({"uri":"white.tga"})", {}, packed);
+        const auto replace = [&](const std::string& from, const std::string& to) { text.replace(text.find(from), from.size(), to); };
+        replace(R"("TEXCOORD_0":1})", R"("TEXCOORD_0":1,"COLOR_0":3})");
+        replace(R"("count":6,"type":"SCALAR"}])", R"("count":6,"type":"SCALAR"},{"bufferView":3,"count":4,)" +
+                                                      std::string(asFloats ? R"("componentType":5126,"type":"VEC3"}])" : R"("componentType":5121,"normalized":true,"type":"VEC4"}])"));
+        if (!textured) replace(R"(,"baseColorTexture":{"index":0})", "");
+        return text;
+    };
+    for (const bool asFloats : {false, true})
+        for (const bool textured : {false, true}) {
+            INFO("floats ", asFloats, ", textured ", textured);
+            s.file("painted.gltf", model(asFloats, textured));
+            const std::vector<RGB> p = s.show("painted.gltf");
+            const RGB left = at(p, -1, 0), middle = at(p, 0, 0), right = at(p, 1, 0);
+            CHECK(left[0] > left[2] + 30);
+            CHECK(right[2] > right[0] + 30);
+            CHECK(std::abs(middle[0] - middle[2]) < 25);
+            CHECK(middle[1] < 60);
+            CHECK(mostly(at(s.show("painted.gltf", {1, 0, 0}), -1, 0), 0)); // the tint multiplies them
+        }
+}

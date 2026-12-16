@@ -48,6 +48,7 @@ struct ModelMesh {
     // The streams that not every mesh has: empty, or one for each vertex (D-237).
     std::vector<math::vec4> tangents; // xyz, and the bitangent's side: bitangent = cross(normal, xyz) * w, up the texture
     std::vector<SkinVertex> skin;
+    std::vector<std::array<u16, 4>> colors; // linear RGBA, 65535 is 1: they multiply the material's color
     i32 skinIndex = -1; // which of the file's skins the joints are in
     std::vector<u32> indices; // triangle list, counter-clockwise front faces
     u32 material = 0;

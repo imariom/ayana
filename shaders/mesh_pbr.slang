@@ -39,14 +39,16 @@ struct VSOut {
     float3 worldPos : POSITION1;
     float3 normal : NORMAL;
     float2 uv : TEXCOORD0;
+    float4 color : COLOR1; // the mesh's own
     nointerpolation float4 baseColor : COLOR;
     nointerpolation float4 material : TEXCOORD1;
     nointerpolation float4 emissive : TEXCOORD2;
     nointerpolation float occlusion : TEXCOORD3; // the map's strength
 };
 
-VSOut transform(VSIn i, ObjectData object) {
+VSOut transform(VSIn i, float4 color, ObjectData object) {
     VSOut o;
+    o.color = color;
     float4 world = mul(object.model, float4(i.position, 1.0));
     o.worldPos = world.xyz;
     o.position = mul(frame.viewProj, world);
@@ -61,7 +63,19 @@ VSOut transform(VSIn i, ObjectData object) {
 
 [shader("vertex")]
 VSOut vsMain(VSIn i, uint instance : SV_VulkanInstanceID) {
-    return transform(i, objects[instance]);
+    return transform(i, float4(1.0), objects[instance]);
+}
+
+struct VSInColored {
+    [[vk::location(0)]] float3 position : POSITION;
+    [[vk::location(1)]] float3 normal : NORMAL;
+    [[vk::location(2)]] float2 uv : TEXCOORD0;
+    [[vk::location(6)]] float4 color : COLOR;
+};
+
+[shader("vertex")]
+VSOut vsColored(VSInColored i, uint instance : SV_VulkanInstanceID) {
+    return transform({i.position, i.normal, i.uv}, i.color, objects[instance]);
 }
 
 struct VSInMapped { // not a VSIn inside: Metal takes vertex data only from the outer struct
@@ -76,13 +90,30 @@ struct VSOutMapped {
     float4 tangent : TANGENT;
 };
 
+VSOutMapped mapped(VSIn i, float4 color, float4 tangent, ObjectData object) {
+    VSOutMapped o;
+    o.base = transform(i, color, object);
+    o.tangent = float4(mul(object.model, float4(tangent.xyz, 0.0)).xyz, object.material.w > 0.5 ? -tangent.w : tangent.w);
+    return o;
+}
+
 [shader("vertex")]
 VSOutMapped vsMapped(VSInMapped i, uint instance : SV_VulkanInstanceID) {
     ObjectData object = objects[instance];
-    VSOutMapped o;
-    o.base = transform({i.position, i.normal, i.uv}, object);
-    o.tangent = float4(mul(object.model, float4(i.tangent.xyz, 0.0)).xyz, object.material.w > 0.5 ? -i.tangent.w : i.tangent.w);
-    return o;
+    return mapped({i.position, i.normal, i.uv}, float4(1.0), i.tangent, object);
+}
+
+struct VSInMappedColored {
+    [[vk::location(0)]] float3 position : POSITION;
+    [[vk::location(1)]] float3 normal : NORMAL;
+    [[vk::location(2)]] float2 uv : TEXCOORD0;
+    [[vk::location(3)]] float4 tangent : TANGENT;
+    [[vk::location(6)]] float4 color : COLOR;
+};
+
+[shader("vertex")]
+VSOutMapped vsMappedColored(VSInMappedColored i, uint instance : SV_VulkanInstanceID) {
+    return mapped({i.position, i.normal, i.uv}, i.color, i.tangent, objects[instance]);
 }
 
 float distributionGGX(float NdotH, float roughness) {
@@ -208,7 +239,7 @@ float3 facing(VSOut i, bool front) {
 [shader("fragment")]
 float4 fsMain(VSOut i, bool front : SV_IsFrontFace) : SV_Target {
     float3 N = facing(i, front);
-    return float4(shade(i.position.xy, i.worldPos, N, i.baseColor.rgb, i.material.x, i.material.y, sunlight(i.worldPos, N)) + i.emissive.rgb, i.baseColor.a);
+    return float4(shade(i.position.xy, i.worldPos, N, i.baseColor.rgb * i.color.rgb, i.material.x, i.material.y, sunlight(i.worldPos, N)) + i.emissive.rgb, i.baseColor.a * i.color.a);
 }
 
 // `face`: the surface's own normal; `N`: with its normal map.
@@ -222,12 +253,12 @@ float4 textured(VSOut i, float3 N, float3 face, float4 base) {
 [shader("fragment")]
 float4 fsTextured(VSOut i, bool front : SV_IsFrontFace) : SV_Target {
     float3 N = facing(i, front);
-    return textured(i, N, N, i.baseColor * baseColorMap.Sample(mapSampler, i.uv));
+    return textured(i, N, N, i.baseColor * i.color * baseColorMap.Sample(mapSampler, i.uv));
 }
 
 [shader("fragment")]
 float4 fsTexturedCutout(VSOut i, bool front : SV_IsFrontFace) : SV_Target {
-    float4 base = i.baseColor * baseColorMap.Sample(mapSampler, i.uv);
+    float4 base = i.baseColor * i.color * baseColorMap.Sample(mapSampler, i.uv);
     if (base.a < i.emissive.a) discard;
     float3 N = facing(i, front);
     return textured(i, N, N, float4(base.rgb, 1.0));
@@ -248,12 +279,12 @@ float3 mappedNormal(VSOutMapped i, bool front) {
 
 [shader("fragment")]
 float4 fsMapped(VSOutMapped i, bool front : SV_IsFrontFace) : SV_Target {
-    return textured(i.base, mappedNormal(i, front), facing(i.base, front), i.base.baseColor * baseColorMap.Sample(mapSampler, i.base.uv));
+    return textured(i.base, mappedNormal(i, front), facing(i.base, front), i.base.baseColor * i.base.color * baseColorMap.Sample(mapSampler, i.base.uv));
 }
 
 [shader("fragment")]
 float4 fsMappedCutout(VSOutMapped i, bool front : SV_IsFrontFace) : SV_Target {
-    float4 base = i.base.baseColor * baseColorMap.Sample(mapSampler, i.base.uv);
+    float4 base = i.base.baseColor * i.base.color * baseColorMap.Sample(mapSampler, i.base.uv);
     if (base.a < i.base.emissive.a) discard;
     return textured(i.base, mappedNormal(i, front), facing(i.base, front), float4(base.rgb, 1.0));
 }

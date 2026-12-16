@@ -23,12 +23,13 @@ enum class VertexStreams : u8 {
     None = 0,
     Tangents = 1 << 0, // vec4: xyz, and the bitangent's side (assets::ModelMesh::tangents)
     Skin = 1 << 1,     // assets::SkinVertex
+    Colors = 1 << 2,   // four u16, linear (assets::ModelMesh::colors)
 };
 constexpr VertexStreams operator|(VertexStreams a, VertexStreams b) { return static_cast<VertexStreams>(static_cast<u8>(a) | static_cast<u8>(b)); }
 constexpr bool has(VertexStreams all, VertexStreams one) { return (static_cast<u8>(all) & static_cast<u8>(one)) == static_cast<u8>(one); }
 
 // What a pipeline that reads these streams declares. Locations: 0 position, 1 normal, 2 uv, 3 tangent, 4 joints,
-// 5 weights, whichever are there.
+// 5 weights, 6 color, whichever are there.
 struct VertexInput {
     std::vector<rhi::VertexAttribute> attributes;
     std::vector<rhi::VertexBufferLayout> buffers;
@@ -48,20 +49,22 @@ MeshData makeSphere(float radius = 0.5f, u32 segments = 48, u32 rings = 24);
 
 struct GpuMesh {
     rhi::BufferHandle vertexBuffer;
-    rhi::BufferHandle tangentBuffer, skinBuffer; // null: the mesh doesn't have them
+    rhi::BufferHandle tangentBuffer, skinBuffer, colorBuffer; // null: the mesh doesn't have them
     rhi::BufferHandle indexBuffer;
     u32 indexCount = 0;
     rhi::IndexType indexType = rhi::IndexType::U16;
     math::vec3 boundsMin{}, boundsMax{}; // of its vertices, as they are: skinning can move them out
     VertexStreams streams() const {
-        return (tangentBuffer ? VertexStreams::Tangents : VertexStreams::None) | (skinBuffer ? VertexStreams::Skin : VertexStreams::None);
+        return (tangentBuffer ? VertexStreams::Tangents : VertexStreams::None) | (skinBuffer ? VertexStreams::Skin : VertexStreams::None) |
+               (colorBuffer ? VertexStreams::Colors : VertexStreams::None);
     }
 };
 
 GpuMesh uploadMesh(rhi::Device& device, const MeshData& data, std::string_view name);
-// 32-bit indices (imported models). `tangents` and `skin`: empty, or one for each vertex.
+// 32-bit indices (imported models). `tangents`, `skin` and `colors`: empty, or one for each vertex.
 GpuMesh uploadMesh(rhi::Device& device, std::span<const Vertex> vertices, std::span<const u32> indices, std::string_view name,
-                   std::span<const math::vec4> tangents = {}, std::span<const assets::SkinVertex> skin = {});
+                   std::span<const math::vec4> tangents = {}, std::span<const assets::SkinVertex> skin = {},
+                   std::span<const std::array<u16, 4>> colors = {});
 // The buffers for a pipeline made with vertexInput(streams). The mesh must have them.
 void bindVertices(rhi::CommandList& cmd, const GpuMesh& mesh, VertexStreams streams);
 void destroyMesh(rhi::Device& device, GpuMesh& mesh);

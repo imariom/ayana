@@ -78,6 +78,7 @@ void generateTangents(ModelMesh& mesh, usize firstIndex) {
         others.push_back(copy);
         mesh.vertices.push_back(ModelVertex(mesh.vertices[index]));
         if (!mesh.skin.empty()) mesh.skin.push_back(SkinVertex(mesh.skin[index]));
+        if (!mesh.colors.empty()) mesh.colors.push_back(std::array<u16, 4>(mesh.colors[index]));
         mesh.tangents.push_back(tangent);
         index = copy;
     }

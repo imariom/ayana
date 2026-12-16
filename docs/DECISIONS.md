@@ -4103,6 +4103,12 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-250 Meshes can have colors of their own (2026-12-17, for TODO 2.12)
+
+* **A model's vertex colors (glTF's COLOR_0) multiply its material's color**, whatever the material: low-poly art is often colored
+  this way, without any texture. They're one more optional stream of a mesh (D-237), 16 bits a channel and linear.
+* Only the first set counts. A Cutout material's shadow doesn't look at their alpha.
+
 ## D-249 Anti-aliasing takes four samples a pixel (2026-12-17, TODO 2.6)
 
 * **3D scenes are drawn with 4 samples a pixel**, averaged before bloom and the tone curve. It's a project setting (Project Settings >

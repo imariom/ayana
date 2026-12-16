@@ -352,7 +352,7 @@ void Scene3D::fullscreen(rhi::CommandList& cmd, rhi::PipelineHandle pipeline, u3
 }
 
 Scene3D::PipelineKey Scene3D::keyOf(const DrawItem& item, const GpuMesh& mesh) {
-    PipelineKey key{.mirrored = mirrored(item.model)};
+    PipelineKey key{.mirrored = mirrored(item.model), .colored = has(mesh.streams(), VertexStreams::Colors)};
     if (!item.gpuMaterial) return key;
     const GpuMaterial& m = *item.gpuMaterial;
     key.blend = m.asset.blend;
@@ -395,7 +395,7 @@ rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key) {
                                       .srcAlpha = rhi::BlendFactor::Zero,
                                       .dstAlpha = rhi::BlendFactor::One}};
     rhi::GraphicsPipelineDesc desc{
-        .vertexShader = shader(rhi::ShaderStage::Vertex, key.normalMapped ? "vsMapped" : "vsMain"),
+        .vertexShader = shader(rhi::ShaderStage::Vertex, key.normalMapped ? (key.colored ? "vsMappedColored" : "vsMapped") : key.colored ? "vsColored" : "vsMain"),
         .fragmentShader = shader(rhi::ShaderStage::Fragment, key.normalMapped ? (cutout ? "fsMappedCutout" : "fsMapped")
                                                              : key.textured   ? (cutout ? "fsTexturedCutout" : "fsTextured")
                                                                               : "fsMain"),

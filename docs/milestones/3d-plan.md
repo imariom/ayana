@@ -29,6 +29,13 @@ Each step is a pull request or two, built, tested and looked at on Metal and Vul
 | 11 | 2.10 The 3D editor view | Shows colliders, lights and cameras, so it comes after them |
 | 12 | 2.12 The playable sample | Uses all of it |
 
+## The sample game (2.12)
+
+The owner's picture: a low-poly autumn forest at golden hour, seen from behind a small explorer with a lantern, on the way to ancient
+ruins over a bridge. It's written in C#, with the owner's Polyland models. Besides 2.12's own list it needs three things from the
+engine: colors in meshes (D-250), fog with the sun's glow in it, and an explorer whose arms and legs move without a skeleton, as
+skinned animation is TODO 3.6.
+
 ## Rules for the whole milestone
 
 * **2D stays as it is.** Its pixel tests pass unchanged, and a 2D game doesn't get slower or carry 3D physics.

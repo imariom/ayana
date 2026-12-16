@@ -74,6 +74,10 @@ VertexInput vertexInput(VertexStreams streams) {
         in.attributes.push_back({5, slot, rhi::Format::RGBA16Unorm, offsetof(assets::SkinVertex, weights)});
         in.buffers.push_back({sizeof(assets::SkinVertex), false});
     }
+    if (has(streams, VertexStreams::Colors)) {
+        in.attributes.push_back({6, static_cast<u32>(in.buffers.size()), rhi::Format::RGBA16Unorm, 0});
+        in.buffers.push_back({sizeof(std::array<u16, 4>), false});
+    }
     return in;
 }
 
@@ -82,6 +86,7 @@ void bindVertices(rhi::CommandList& cmd, const GpuMesh& mesh, VertexStreams stre
     cmd.setVertexBuffer(slot++, mesh.vertexBuffer);
     if (has(streams, VertexStreams::Tangents)) cmd.setVertexBuffer(slot++, mesh.tangentBuffer);
     if (has(streams, VertexStreams::Skin)) cmd.setVertexBuffer(slot++, mesh.skinBuffer);
+    if (has(streams, VertexStreams::Colors)) cmd.setVertexBuffer(slot++, mesh.colorBuffer);
 }
 
 namespace {
@@ -96,13 +101,16 @@ rhi::BufferHandle upload(rhi::Device& device, std::span<const T> data, rhi::Buff
 
 template <typename Index>
 GpuMesh uploadStreams(rhi::Device& device, std::span<const Vertex> vertices, std::span<const Index> indices,
-                      std::span<const math::vec4> tangents, std::span<const assets::SkinVertex> skin, std::string_view name) {
-    AYANA_VERIFY((tangents.empty() || tangents.size() == vertices.size()) && (skin.empty() || skin.size() == vertices.size()),
+                      std::span<const math::vec4> tangents, std::span<const assets::SkinVertex> skin,
+                      std::span<const std::array<u16, 4>> colors, std::string_view name) {
+    AYANA_VERIFY((tangents.empty() || tangents.size() == vertices.size()) && (skin.empty() || skin.size() == vertices.size()) &&
+                     (colors.empty() || colors.size() == vertices.size()),
                  "a vertex stream has one entry for each vertex");
     GpuMesh g;
     g.vertexBuffer = upload(device, vertices, rhi::BufferUsage::Vertex, name);
     g.tangentBuffer = upload(device, tangents, rhi::BufferUsage::Vertex, name);
     g.skinBuffer = upload(device, skin, rhi::BufferUsage::Vertex, name);
+    g.colorBuffer = upload(device, colors, rhi::BufferUsage::Vertex, name);
     g.indexBuffer = upload(device, indices, rhi::BufferUsage::Index, name);
     g.indexCount = static_cast<u32>(indices.size());
     g.indexType = sizeof(Index) == 2 ? rhi::IndexType::U16 : rhi::IndexType::U32;
@@ -117,16 +125,17 @@ GpuMesh uploadStreams(rhi::Device& device, std::span<const Vertex> vertices, std
 } // namespace
 
 GpuMesh uploadMesh(rhi::Device& device, const MeshData& data, std::string_view name) {
-    return uploadStreams<u16>(device, data.vertices, data.indices, data.tangents, {}, name);
+    return uploadStreams<u16>(device, data.vertices, data.indices, data.tangents, {}, {}, name);
 }
 
 GpuMesh uploadMesh(rhi::Device& device, std::span<const Vertex> vertices, std::span<const u32> indices, std::string_view name,
-                   std::span<const math::vec4> tangents, std::span<const assets::SkinVertex> skin) {
-    return uploadStreams<u32>(device, vertices, indices, tangents, skin, name);
+                   std::span<const math::vec4> tangents, std::span<const assets::SkinVertex> skin,
+                   std::span<const std::array<u16, 4>> colors) {
+    return uploadStreams<u32>(device, vertices, indices, tangents, skin, colors, name);
 }
 
 void destroyMesh(rhi::Device& device, GpuMesh& mesh) {
-    for (const rhi::BufferHandle b : {mesh.vertexBuffer, mesh.tangentBuffer, mesh.skinBuffer, mesh.indexBuffer})
+    for (const rhi::BufferHandle b : {mesh.vertexBuffer, mesh.tangentBuffer, mesh.skinBuffer, mesh.colorBuffer, mesh.indexBuffer})
         if (b) device.destroy(b);
     mesh = {};
 }

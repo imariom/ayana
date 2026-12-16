@@ -76,6 +76,8 @@ void computeNormals(std::vector<ModelVertex>& v, const std::vector<u32>& idx, us
         v[i].normal = math::length(v[i].normal) > 1e-12f ? math::normalize(v[i].normal) : vec3{0, 1, 0};
 }
 
+constexpr std::array<u16, 4> kWhite{65535, 65535, 65535, 65535};
+
 class Importer {
 public:
     Importer(const cgltf_data& data, ModelForm form) : m_data(data), m_parts(form == ModelForm::Parts) {}
@@ -224,6 +226,8 @@ private:
         const cgltf_accessor* joints = findAttribute(p, cgltf_attribute_type_joints);
         const cgltf_accessor* weights = findAttribute(p, cgltf_attribute_type_weights);
         if (!joints || !weights || joints->count < pos->count || weights->count < pos->count) skin = -1;
+        const cgltf_accessor* color = findAttribute(p, cgltf_attribute_type_color);
+        if (color && color->count < pos->count) color = nullptr;
         // Tangents belong to the file's normals and UVs: without those they mean nothing.
         const cgltf_accessor* tan = nrm && uv ? findAttribute(p, cgltf_attribute_type_tangent) : nullptr;
         const Key key{node, material, skin};
@@ -252,6 +256,14 @@ private:
             }
             mesh.vertices.push_back(v);
             if (skin >= 0) mesh.skin.push_back(skinOf(*joints, *weights, i));
+            if (color) {
+                float c[4] = {1, 1, 1, 1}; // an RGB one leaves the alpha
+                cgltf_accessor_read_float(color, i, c, cgltf_num_components(color->type));
+                std::array<u16, 4> out{};
+                for (usize k = 0; k < 4; ++k) out[k] = static_cast<u16>(std::lround(std::clamp(c[k], 0.0f, 1.0f) * 65535.0f));
+                mesh.colors.resize(mesh.vertices.size() - 1, kWhite); // the parts before it may have none
+                mesh.colors.push_back(out);
+            }
             if (tan) {
                 cgltf_accessor_read_float(tan, i, f, 4);
                 const vec3 t = math::transformDir(world, {f[0], f[1], f[2]});
@@ -259,6 +271,7 @@ private:
                 mesh.tangents.back() = vec4(math::length(t) > 1e-12f ? math::normalize(t) : vec3{1, 0, 0}, flip ? -f[3] : f[3]);
             }
         }
+        if (!mesh.colors.empty()) mesh.colors.resize(mesh.vertices.size(), kWhite);
         const usize count = p.indices ? p.indices->count : pos->count;
         bool malformed = false;
         for (usize i = 0; i + 2 < count; i += 3) {
