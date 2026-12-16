@@ -220,7 +220,7 @@ scene::EntityId SceneViewPanel::pick(EditorContext& ctx, ImVec2 min, ImVec2 max,
                                       ? vec2{c.radius * scale.x, c.radius * scale.y}
                                       : vec2{c.size.x * scale.x * 0.5f, c.size.y * scale.y * 0.5f};
                 const SpriteQuad q{{w.cols[3].x + c.offset.x * scale.x, w.cols[3].y + c.offset.y * scale.y, 0.0f}, half,
-                                   std::atan2(w.cols[0].y, w.cols[0].x)};
+                                   s.worldAngle2D(e)};
                 if (quadContains(q, p)) consider(e, kTop);
             }
         }

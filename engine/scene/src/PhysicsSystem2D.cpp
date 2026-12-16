@@ -223,7 +223,7 @@ void PhysicsSystem2D::addEntity(Scene& scene, EntityId id) {
     const Tilemap* tilemap = scene.get<Tilemap>(id);
     const mat4 w = scene.worldMatrix(id);
     const vec2 pos{w.cols[3].x, w.cols[3].y};
-    const float angle = std::atan2(w.cols[0].y, w.cols[0].x);
+    const float angle = scene.worldAngle2D(id);
     const vec2 scale{length(w.cols[0].xyz()), length(w.cols[1].xyz())};
     if (!finite(pos) || !std::isfinite(angle) || !finite(scale)) {
         if (collider || rb || tilemap)
@@ -283,7 +283,7 @@ PhysicsSystem2D::Built PhysicsSystem2D::describe(const Scene& scene, EntityId id
     const mat4 w = scene.worldMatrix(id);
     b.scale = {length(w.cols[0].xyz()), length(w.cols[1].xyz())};
     b.position = {w.cols[3].x, w.cols[3].y};
-    b.angle = std::atan2(w.cols[0].y, w.cols[0].x);
+    b.angle = scene.worldAngle2D(id);
     return b;
 }
 
@@ -292,7 +292,7 @@ void PhysicsSystem2D::rememberPose(const Scene& scene, EntityId id) {
     if (it == m_built.end()) return;
     const mat4 w = scene.worldMatrix(id);
     it->second.position = {w.cols[3].x, w.cols[3].y};
-    it->second.angle = std::atan2(w.cols[0].y, w.cols[0].x);
+    it->second.angle = scene.worldAngle2D(id);
 }
 
 void PhysicsSystem2D::syncChanges(Scene& scene) {
@@ -387,18 +387,18 @@ void PhysicsSystem2D::syncTransform(const Scene& scene, EntityId id) {
         const vec2 to{w.cols[3].x, w.cols[3].y};
         const vec2 d = to - m_world->position(rb->body);
         if (d.x * d.x + d.y * d.y <= kMaxGlide * kMaxGlide) {
-            m_targets[id] = {to, std::atan2(w.cols[0].y, w.cols[0].x)};
+            m_targets[id] = {to, scene.worldAngle2D(id)};
             rememberPose(scene, id);
             return;
         }
     }
     m_targets.erase(id);
     for (physics::BodyId b : it->second)
-        m_world->setTransform(b, {w.cols[3].x, w.cols[3].y}, std::atan2(w.cols[0].y, w.cols[0].x));
+        m_world->setTransform(b, {w.cols[3].x, w.cols[3].y}, scene.worldAngle2D(id));
     rememberPose(scene, id);
     // Teleported: no blend from where it was (D-133).
     if (const auto prev = m_previous.find(id); prev != m_previous.end())
-        prev->second = {{w.cols[3].x, w.cols[3].y}, std::atan2(w.cols[0].y, w.cols[0].x)};
+        prev->second = {{w.cols[3].x, w.cols[3].y}, scene.worldAngle2D(id)};
 }
 
 void PhysicsSystem2D::syncActive(Scene& scene) {

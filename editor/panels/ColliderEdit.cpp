@@ -14,7 +14,7 @@ ColliderFrame ColliderFrame::of(const scene::Scene& scene, scene::EntityId e) {
     const math::mat4 w = scene.worldMatrix(e);
     return {{w.cols[3].x, w.cols[3].y},
             {math::length(w.cols[0].xyz()), math::length(w.cols[1].xyz())},
-            std::atan2(w.cols[0].y, w.cols[0].x)};
+            scene.worldAngle2D(e)};
 }
 
 vec2 ColliderFrame::toWorld(vec2 u) const {

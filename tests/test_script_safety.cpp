@@ -118,7 +118,9 @@ TEST_CASE("scripts: a value that isn't a number is a script error, and changes n
     lua.init(s, &physics, nullptr, {});
     for (const char* line :
          {"scene.find('A').position = vec(0/0, 0, 0)", "scene.find('A').local_position = vec(0, 1/0, 0)",
-          "scene.find('A').rotation = 0/0", "scene.find('A').scale = vec(-1/0, 1, 1)",
+          "scene.find('A').rotation = 0/0", "scene.find('A').rotation_3d = vec(0, 0/0, 0)",
+          "scene.find('A'):look_at(vec(1/0, 0, 0))", "scene.find('A'):look_at(vec(1, 0, 0), vec(0, 0/0, 0))",
+          "scene.find('A').scale = vec(-1/0, 1, 1)",
           "scene.find('A').velocity = vec(0/0, 0, 0)", "scene.find('A'):apply_impulse(vec(1/0, 0, 0))",
           "physics.raycast(vec(0/0, 0, 0), vec(1, 1, 0))", "scene.spawn(scene.find('A'), vec(0/0, 0, 0))"}) {
         CAPTURE(line);
@@ -132,6 +134,45 @@ TEST_CASE("scripts: a value that isn't a number is a script error, and changes n
     // Written through a component, it still can't reach physics.
     CHECK(lua.execute("scene.find('A').Collider2D.radius = 0/0").ok);
     physics.step(s, 0.1f);
+}
+
+TEST_CASE("scripts: 3D rotation, directions and look_at (D-228)") {
+    registerReflection();
+    Scene s;
+    const EntityId parent = s.create("Parent");
+    s.transform(parent).rotation = math::quat::fromEuler({0.3f, 1.2f, -0.4f});
+    s.transform(parent).scale = {2.0f, 2.0f, 2.0f};
+    const EntityId id = s.create("A", parent);
+    PhysicsSystem2D physics;
+    scripting::ScriptSystem lua;
+    lua.init(s, &physics, nullptr, {});
+    const auto point = [&](math::vec3 local) { return math::rotate(s.worldRotation(id), local); };
+    const auto is = [](math::vec3 a, math::vec3 b) { return math::length(a - b) < 1e-3f; };
+
+    REQUIRE(lua.execute("scene.find('A').rotation_3d = vec(20, 40, 10)").ok);
+    CHECK(math::nearlyEqualRotation(s.worldRotation(id),
+                                    math::quat::fromEuler({math::radians(20.0f), math::radians(40.0f), math::radians(10.0f)})));
+    REQUIRE(lua.execute("scene.find('A').rotation = 70").ok);
+    CHECK(math::nearlyEqualRotation(s.worldRotation(id),
+                                    math::quat::fromEuler({math::radians(20.0f), math::radians(40.0f), math::radians(70.0f)})));
+
+    REQUIRE(lua.execute("scene.find('A').position = vec(1, 2, 3)").ok);
+    REQUIRE(lua.execute("scene.find('A'):look_at(vec(4, 6, 3))").ok);
+    CHECK(is(point({0, 0, -1}), {0.6f, 0.8f, 0.0f}));
+    CHECK(is(point({0, 1, 0}), {-0.8f, 0.6f, 0.0f})); // its top as near to Y as it can be
+    const auto r = lua.execute("local a = scene.find('A') assert(vector.magnitude(a.forward - vec(0.6, 0.8, 0)) < 0.001 and "
+                               "vector.magnitude(a.up - vec(-0.8, 0.6, 0)) < 0.001 and vector.magnitude(a.right - vec(0, 0, 1)) < 0.001)");
+    CAPTURE(r.text);
+    CHECK(r.ok);
+    REQUIRE(lua.execute("scene.find('A'):look_at(vec(1, 9, 3))").ok); // straight up
+    CHECK(is(point({0, 0, -1}), {0.0f, 1.0f, 0.0f}));
+    REQUIRE(lua.execute("scene.find('A'):look_at(vec(1, 2, -8), vec(-3, 0, 0))").ok);
+    CHECK(is(point({0, 0, -1}), {0.0f, 0.0f, -1.0f}));
+    CHECK(is(point({0, 1, 0}), {-1.0f, 0.0f, 0.0f}));
+    const math::quat before = s.worldRotation(id);
+    REQUIRE(lua.execute("local a = scene.find('A') a:look_at(a.position)").ok);
+    CHECK(math::nearlyEqualRotation(s.worldRotation(id), before));
+    CHECK_FALSE(lua.execute("scene.find('A'):look_at(vec(0, 0, 0), vec(0, 0, 0))").ok);
 }
 
 TEST_CASE("scripts: spawns that never end stop with an error") {

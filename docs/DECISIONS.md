@@ -4103,6 +4103,19 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-228 3D rotation in scripts: three angles, a direction, or a point to face (2026-12-16, TODO 0.4)
+
+* **`rotation` stays one number around Z.** 2D games use it everywhere. The new `rotation_3d` has the Inspector's X, Y and Z
+  degrees, in world space as `rotation` and `position` are.
+* **Setting Z keeps X and Y,** from a script, a tween, `scene.instantiate` and 2D physics. Before, they were erased. An object
+  turned only around Z goes through the same math as before, so 2D games play the same.
+* **2D physics turns a tilted object around its own Z,** as the Inspector does, not around the screen's. For a model turned
+  sideways that should roll in the 2D plane, put the body on a parent and the model under it.
+* **With X at 90 or -90, Y and Z are the same turn, and it reads as Z.** It read as Y. Setting Z to 45 again and again would
+  then have kept turning a plate that lies flat. The Inspector reads it the same way.
+* **Forward is -Z,** as for cameras and lights. `look_at` uses it, so it isn't for pointing a sprite's X at something.
+* **Not yet:** tweens of `rotation_3d`, and a quaternion in scripts.
+
 ## D-227 Meshes read their data from a buffer that grows (2026-12-16, TODO 0.3)
 
 * **Each mesh in view is an entry in a storage buffer,** which its draw finds by its instance number. Before, each had a piece

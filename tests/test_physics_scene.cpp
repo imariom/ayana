@@ -678,3 +678,68 @@ TEST_CASE("Character Controller 2D: walks, jumps, rides a platform and meets tri
     s.remove<Collider2D>(hero);
     CHECK(stays());
 }
+
+TEST_CASE("a tilted object keeps its tilt: set from code and with a body (D-228)") {
+    const auto degreesOf = [](const Scene& s, EntityId id) {
+        const math::vec3 e = math::toEuler(s.worldRotation(id));
+        return math::vec3{math::degrees(e.x), math::degrees(e.y), math::degrees(e.z)};
+    };
+    const auto tilt = [](float x, float y, float z) {
+        return math::quat::fromEuler({math::radians(x), math::radians(y), math::radians(z)});
+    };
+    SUBCASE("the angle alone, under a tilted and scaled parent too") {
+        Scene s;
+        const EntityId parent = s.create("Parent");
+        s.transform(parent).rotation = tilt(10.0f, 20.0f, 30.0f);
+        s.transform(parent).scale = {2.0f, 2.0f, 2.0f};
+        const EntityId child = s.create("Child", parent);
+        s.transform(child).rotation = tilt(-25.0f, 40.0f, 5.0f);
+        const math::vec3 before = degreesOf(s, child);
+        for (const float angle : {75.0f, -160.0f, 0.0f}) {
+            s.setWorldPose2D(child, {3.0f, 4.0f}, math::radians(angle));
+            const math::vec3 now = degreesOf(s, child);
+            CHECK(now.x == doctest::Approx(before.x).epsilon(0.001));
+            CHECK(now.y == doctest::Approx(before.y).epsilon(0.001));
+            CHECK(std::fabs(now.z - angle) < 0.01f);
+            CHECK(std::fabs(math::degrees(s.worldAngle2D(child)) - angle) < 0.01f);
+            CHECK(at(s, child).x == doctest::Approx(3.0f));
+            CHECK(at(s, child).y == doctest::Approx(4.0f));
+        }
+    }
+    SUBCASE("lying flat, the same angle again and again is the same rotation") {
+        Scene s;
+        const EntityId e = s.create("Plate");
+        s.transform(e).rotation = tilt(90.0f, 0.0f, 0.0f);
+        for (int i = 0; i < 100; ++i) s.setWorldPose2D(e, {}, math::radians(45.0f));
+        CHECK(math::nearlyEqualRotation(s.transform(e).rotation, tilt(90.0f, 0.0f, 45.0f), 1e-4f));
+    }
+    SUBCASE("a flat object turns exactly as before, under a mirrored parent as well") {
+        Scene s;
+        const EntityId parent = s.create("Parent");
+        s.transform(parent).scale = {-1.0f, 1.0f, 1.0f};
+        const EntityId child = s.create("Child", parent);
+        s.setWorldPose2D(child, {}, 0.5f);
+        const math::quat q = math::quat::fromAxisAngle({0.0f, 0.0f, 1.0f}, 0.5f - math::kPi);
+        CHECK(math::nearlyEqualRotation(s.transform(child).rotation, q, 1e-5f));
+        CHECK(s.transform(child).rotation.x == 0.0f);
+        CHECK(s.transform(child).rotation.y == 0.0f);
+    }
+    SUBCASE("a spinning body, for a minute") {
+        Scene s;
+        const EntityId e = boxAt(s, "Box", {0.0f, 0.0f}, {1.0f, 1.0f});
+        s.set<RigidBody2D>(e).fixedRotation = false;
+        s.get<RigidBody2D>(e)->interpolate = false; // the object is exactly where its body is
+        s.transform(e).rotation = tilt(30.0f, -50.0f, 10.0f);
+        PhysicsSystem2D p;
+        p.start(s, {0.0f, 0.0f});
+        CHECK(math::degrees(p.world()->angle(s.get<RigidBody2D>(e)->body)) == doctest::Approx(10.0f).epsilon(0.02)); // Box2D rounds it
+        p.world()->setAngularVelocity(s.get<RigidBody2D>(e)->body, 2.0f);
+        run(p, s, 3600);
+        const math::vec3 now = degreesOf(s, e);
+        CHECK(now.x == doctest::Approx(30.0f).epsilon(0.002));
+        CHECK(now.y == doctest::Approx(-50.0f).epsilon(0.002));
+        const float turn = p.world()->angle(s.get<RigidBody2D>(e)->body) - s.worldAngle2D(e);
+        CHECK(std::fabs(std::remainder(turn, 2.0f * math::kPi)) < 0.001f);
+        CHECK(std::fabs(now.z - 10.0f) > 1.0f); // it did turn
+    }
+}

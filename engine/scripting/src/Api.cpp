@@ -48,8 +48,6 @@ bool finite(Context& ctx, std::string_view what, std::initializer_list<float> va
 }
 bool finite(Context& ctx, std::string_view what, math::vec3 v) { return finite(ctx, what, {v.x, v.y, v.z}); }
 
-float worldAngle(const math::mat4& w) { return std::atan2(w.cols[0].y, w.cols[0].x); }
-
 const physics::BodyId* bodyOf(Context& ctx, EntityId e) {
     const scene::RigidBody2D* rb = ctx.scene->get<scene::RigidBody2D>(e);
     if (!ctx.physics || !ctx.physics->world() || !rb || !rb->body.valid()) return nullptr;
@@ -177,7 +175,7 @@ void entity_set_local_position(Context& ctx, EntityId e, math::vec3 position) {
 }
 
 float entity_rotation(Context& ctx, EntityId e) {
-    return alive(ctx, e) ? math::degrees(worldAngle(ctx.scene->worldMatrix(e))) : 0.0f;
+    return alive(ctx, e) ? math::degrees(ctx.scene->worldAngle2D(e)) : 0.0f;
 }
 void entity_set_rotation(Context& ctx, EntityId e, float degrees) {
     if (!finite(ctx, "rotation", {degrees})) return;
@@ -185,6 +183,29 @@ void entity_set_rotation(Context& ctx, EntityId e, float degrees) {
     const math::mat4 w = ctx.scene->worldMatrix(e);
     ctx.scene->setWorldPose2D(e, {w.cols[3].x, w.cols[3].y}, math::radians(degrees));
     syncBody(ctx, e);
+}
+
+math::vec3 entity_rotation_3d(Context& ctx, EntityId e) {
+    if (!alive(ctx, e)) return {};
+    const math::vec3 r = math::toEuler(ctx.scene->worldRotation(e));
+    return {math::degrees(r.x), math::degrees(r.y), math::degrees(r.z)};
+}
+void entity_set_rotation_3d(Context& ctx, EntityId e, math::vec3 degrees) {
+    if (!finite(ctx, "rotation_3d", degrees)) return;
+    if (!alive(ctx, e)) return;
+    ctx.scene->setWorldRotation(
+        e, math::quat::fromEuler({math::radians(degrees.x), math::radians(degrees.y), math::radians(degrees.z)}));
+    syncBody(ctx, e);
+}
+
+math::vec3 entity_forward(Context& ctx, EntityId e) {
+    return alive(ctx, e) ? math::rotate(ctx.scene->worldRotation(e), {0.0f, 0.0f, -1.0f}) : math::vec3{};
+}
+math::vec3 entity_right(Context& ctx, EntityId e) {
+    return alive(ctx, e) ? math::rotate(ctx.scene->worldRotation(e), {1.0f, 0.0f, 0.0f}) : math::vec3{};
+}
+math::vec3 entity_up(Context& ctx, EntityId e) {
+    return alive(ctx, e) ? math::rotate(ctx.scene->worldRotation(e), {0.0f, 1.0f, 0.0f}) : math::vec3{};
 }
 
 math::vec3 entity_scale(Context& ctx, EntityId e) { return alive(ctx, e) ? ctx.scene->transform(e).scale : math::vec3{}; }
@@ -233,6 +254,23 @@ void entity_set_keep_on_load(Context& ctx, EntityId e, bool keep) {
 }
 
 // --- Entity: methods ---------------------------------------------------------------------------------------
+
+void entity_look_at(Context& ctx, EntityId e, math::vec3 point, std::optional<math::vec3> up) {
+    if (!finite(ctx, "look_at", point) || (up && !finite(ctx, "look_at", *up))) return;
+    if (!alive(ctx, e)) return;
+    math::vec3 top = up.value_or(math::vec3{0.0f, 1.0f, 0.0f});
+    if (math::length(top) < 1e-6f) return ctx.fail("look_at: up has no direction (it's zero)");
+    top = math::normalize(top);
+    const math::vec3 back = entity_position(ctx, e) - point;
+    if (math::length(back) < 1e-6f) return; // it's there: no direction to turn to
+    const math::vec3 z = math::normalize(back);
+    math::vec3 x = math::cross(top, z);
+    if (math::length(x) < 1e-4f) // along `up` (straight up or down): the top goes to the side, always the same one
+        x = math::cross(std::fabs(z.z) < 0.9f ? math::vec3{0.0f, 0.0f, -1.0f} : math::vec3{0.0f, 1.0f, 0.0f}, z);
+    x = math::normalize(x);
+    ctx.scene->setWorldRotation(e, math::quat::fromBasis(x, math::cross(z, x), z));
+    syncBody(ctx, e);
+}
 
 void entity_apply_impulse(Context& ctx, EntityId e, math::vec3 impulse, std::optional<math::vec3> at) {
     if (!finite(ctx, "apply_impulse", impulse) || (at && !finite(ctx, "apply_impulse", *at))) return;

@@ -34,7 +34,7 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
   - Depends on: 0.2
   - Approach: a growable storage buffer indexed per object, like the sprite buffer at `engine/render/src/Renderer.cpp:611`. This also prepares for instancing
 
-- [ ] **0.4 Support full 3D rotation in scripts and physics write-back** `[MUST]` `[M]`
+- [x] **0.4 Support full 3D rotation in scripts and physics write-back** `[MUST]` `[M]`
   - Why: gameplay code can't rotate 3D objects, and Z-only changes erase their X and Y rotation
   - Current state: `entity_set_rotation` takes one angle (`engine/scripting/src/Api.cpp:182`); 2D physics writes through `Scene::setWorldPose2D` (`engine/scene/src/Scene.cpp:353`)
   - Done when: Lua, C# and C++ can read and set a 3D rotation, look at a point, and read forward, right and up; changing only Z keeps X and Y; 2D scripts behave as before; the three-language tests pass

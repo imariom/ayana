@@ -1,0 +1,13 @@
+{
+  "about": "3D rotation from scripts (TODO 0.4, D-228): rotation_3d read and set, rotation around Z keeping X and Y, forward / right / up, look_at with and without an up, straight down and at itself, under a turned parent, and a tilted 2D body that spins.",
+  "seconds": 2,
+  "watch": [
+    "=scene.find('Body').rotation_3d.x",
+    "=scene.find('Body').rotation_3d.y",
+    "=scene.find('Body').rotation"
+  ],
+  "expect": {
+    "exit": "quit"
+  },
+  "script": "Driver"
+}
