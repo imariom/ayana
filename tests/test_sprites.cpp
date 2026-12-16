@@ -134,3 +134,20 @@ TEST_CASE("sprites: packed images keep their pixels, don't overlap and repeat th
     CHECK(placed < images.size());
     CHECK(small.image.width == 64);
 }
+
+TEST_CASE("sprites: a frame's collision shape becomes the object's, around its pivot (D-213)") {
+    const render::CachedTexture t = sheet({{.width = 8, .height = 8},
+                                           {.x = 16, .width = 32, .height = 16, .pivot = {0.5f, 0.0f}, .shape = {{0, 16}, {32, 16}, {8, 0}}}});
+    scene::SpriteRenderer s;
+    CHECK(scene::spriteShape(s, t).empty());
+    s.firstFrame = 1;
+    std::vector<math::vec2> shape = scene::spriteShape(s, t);
+    REQUIRE(shape.size() == 3);
+    CHECK(shape[0] == math::vec2{-1.0f, 0.0f}); // the bottom left, beside the pivot at the feet
+    CHECK(shape[1] == math::vec2{1.0f, 0.0f});
+    CHECK(shape[2] == math::vec2{-0.5f, 1.0f});
+    s.flipX = true;
+    CHECK(scene::spriteShape(s, t)[2] == math::vec2{0.5f, 1.0f});
+    s.columns = 4; // a grid: not the texture's frames
+    CHECK(scene::spriteShape(s, t).empty());
+}

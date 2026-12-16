@@ -41,6 +41,13 @@ bool colliderFieldVisible(const reflect::FieldInfo& f, const void* object) {
     return true;
 }
 
+// The collision shape set up for the object's sprite (D-213); empty without one.
+std::vector<math::vec2> spriteShapeOf(EditorContext& ctx, scene::EntityId e) {
+    const scene::SpriteRenderer* sprite = ctx.scene->get<scene::SpriteRenderer>(e);
+    const render::CachedTexture* texture = sprite && ctx.textures ? ctx.textures->get(sprite->texture) : nullptr;
+    return texture && !texture->failed ? scene::spriteShape(*sprite, *texture) : std::vector<math::vec2>{};
+}
+
 ImU32 componentIconColor(const reflect::TypeInfo& t) {
     const ThemeColors& c = colors();
     if (t.id == reflect::typeId<scene::Light>()) return c.iconLight.u32();
@@ -343,6 +350,11 @@ void InspectorPanel::draw(EditorContext& ctx) {
                         for (const scene::EntityId o : selectedNow.empty() ? std::vector<scene::EntityId>{id} : selectedNow)
                             if (scene::Collider2D* c2 = scn.get<scene::Collider2D>(o);
                                 c2 && c2->shape == scene::ColliderShape2D::Polygon && c2->points.empty()) {
+                                c2->points = spriteShapeOf(ctx, o);
+                                if (!c2->points.empty()) {
+                                    c2->offset = {};
+                                    continue;
+                                }
                                 const math::vec2 h = c2->size * 0.5f;
                                 c2->points = {{-h.x, -h.y}, {h.x, -h.y}, {h.x, h.y}, {-h.x, h.y}};
                             }
@@ -388,6 +400,18 @@ void InspectorPanel::draw(EditorContext& ctx) {
                     uiButtonSection(ctx, *t, *static_cast<scene::UiButton*>(comp), changed);
                 else
                     drawFields(ctx, *t, comp, filter, changed, prefab ? overridden : FieldMarked{}, live);
+                if (t->id == reflect::typeId<scene::Collider2D>())
+                    if (std::vector<math::vec2> shape = spriteShapeOf(ctx, id); !shape.empty()) { // D-213
+                        auto& collider = *static_cast<scene::Collider2D*>(comp);
+                        const bool same = collider.shape == scene::ColliderShape2D::Polygon && collider.points == shape && collider.offset == math::vec2{};
+                        if (ui::secondaryButton("##spriteShape", icons::kImage, "Use Sprite's Shape",
+                                                {ImGui::GetContentRegionAvail().x, metrics().inputHeight}, same)) {
+                            collider.shape = scene::ColliderShape2D::Polygon;
+                            collider.points = std::move(shape);
+                            collider.offset = {};
+                            ctx.commands->markEdit("Use Sprite's Shape");
+                        }
+                    }
                 if (t->id == reflect::typeId<scene::UiImage>()) uiImageBorders(ctx, *static_cast<scene::UiImage*>(comp), targets);
                 if (ctx.playing) {
                     std::string names;
@@ -485,6 +509,12 @@ void InspectorPanel::addComponentMenu(EditorContext& ctx, scene::EntityId id) {
                 tm.layers.back().name = "Ground";
                 tm.layers.back().collision = true;
             }
+            if (added->id == reflect::typeId<scene::Collider2D>()) // D-213: the shape set up for the sprite, if any
+                if (std::vector<math::vec2> shape = spriteShapeOf(ctx, o); !shape.empty()) {
+                    auto& collider = *static_cast<scene::Collider2D*>(c);
+                    collider.shape = scene::ColliderShape2D::Polygon;
+                    collider.points = std::move(shape);
+                }
             if (added->id == reflect::typeId<scene::ShadowCaster2D>()) { // D-141
                 // The collider's shape when there is one; else its own box, the size of the sprite's frame.
                 auto& caster = *static_cast<scene::ShadowCaster2D*>(c);

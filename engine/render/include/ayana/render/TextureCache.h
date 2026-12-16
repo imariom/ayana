@@ -39,6 +39,7 @@ struct FrameView {
     math::vec4 uv{0, 0, 1, 1}; // u0, v0, u1, v1 (v down)
     math::vec2 size;           // in the file's pixels
     math::vec2 pivot{0.5f, 0.5f};
+    const assets::SpriteFrame* frame = nullptr; // the texture's own, when it's one of those
 };
 i32 frameCount(const CachedTexture& texture, i32 columns, i32 rows); // at least 1
 FrameView frameView(const CachedTexture& texture, i32 columns, i32 rows, i32 frame); // the nearest frame there is

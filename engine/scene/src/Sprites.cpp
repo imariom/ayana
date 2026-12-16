@@ -26,6 +26,18 @@ SpriteRect spriteRect(const SpriteRenderer& sprite, const render::CachedTexture&
     return rectOf(sprite, frameOf(sprite, texture));
 }
 
+std::vector<vec2> spriteShape(const SpriteRenderer& sprite, const render::CachedTexture& texture) {
+    std::vector<vec2> out;
+    const render::FrameView view = frameOf(sprite, texture);
+    if (!view.frame) return out;
+    const float ppu = sprite.pixelsPerUnit > 0.0f ? sprite.pixelsPerUnit : 1.0f;
+    for (const vec2 p : view.frame->shape) {
+        const float x = (p.x - view.pivot.x * view.size.x) / ppu, y = (view.size.y - p.y - view.pivot.y * view.size.y) / ppu;
+        out.push_back({sprite.flipX ? -x : x, y});
+    }
+    return out;
+}
+
 SpritePlacement placeSprite(const SpriteRenderer& sprite, const render::CachedTexture& texture, const mat4& world) {
     const render::FrameView frame = frameOf(sprite, texture);
     const SpriteRect r = rectOf(sprite, frame);

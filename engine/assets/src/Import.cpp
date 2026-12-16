@@ -39,7 +39,7 @@ void setValue(ImportSettings& settings, std::string_view key, std::string value)
     }
 }
 
-constexpr std::string_view kFrameKey = "texture.frame";
+constexpr std::string_view kFrameKey = "texture.frame", kShapeKey = "texture.shape";
 
 std::optional<SpriteFrame> parseFrame(const std::string& text) {
     std::istringstream in(text);
@@ -49,6 +49,17 @@ std::optional<SpriteFrame> parseFrame(const std::string& text) {
     if (f.x < 0 || f.y < 0 || f.width < 1 || f.height < 1) return std::nullopt;
     std::getline(in >> std::ws, f.name);
     return f;
+}
+
+// "i x y x y ...": a collision shape for one of the frames, which come before it.
+void parseShape(const std::string& text, std::vector<SpriteFrame>& frames) {
+    std::istringstream in(text);
+    in.imbue(std::locale::classic());
+    usize index = 0;
+    if (!(in >> index) || index >= frames.size()) return;
+    std::vector<math::vec2> shape;
+    for (math::vec2 p; in >> p.x >> p.y;) shape.push_back(p);
+    if (shape.size() >= 3 && in.eof()) frames[index].shape = std::move(shape);
 }
 
 std::string frameText(const SpriteFrame& f) {
@@ -252,14 +263,22 @@ TextureImport TextureImport::from(const ImportSettings& settings) {
     for (const auto& [key, value] : settings)
         if (key == kFrameKey)
             if (std::optional<SpriteFrame> f = parseFrame(value)) t.frames.push_back(std::move(*f));
+    for (const auto& [key, value] : settings)
+        if (key == kShapeKey) parseShape(value, t.frames);
     return t;
 }
 
 void TextureImport::store(ImportSettings& settings) const {
     setValue(settings, "texture.filter", smooth ? "smooth" : "");
     setValue(settings, "texture.max_size", maxSize ? std::to_string(maxSize) : "");
-    std::erase_if(settings, [](const auto& s) { return s.first == kFrameKey; });
+    std::erase_if(settings, [](const auto& s) { return s.first == kFrameKey || s.first == kShapeKey; });
     for (const SpriteFrame& f : frames) settings.emplace_back(kFrameKey, frameText(f));
+    for (usize i = 0; i < frames.size(); ++i) {
+        if (frames[i].shape.size() < 3) continue;
+        std::string text = std::to_string(i);
+        for (const math::vec2 p : frames[i].shape) text += std::format(" {} {}", p.x, p.y);
+        settings.emplace_back(kShapeKey, std::move(text));
+    }
 }
 
 ModelImport ModelImport::from(const ImportSettings& settings) {

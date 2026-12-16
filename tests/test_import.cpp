@@ -83,6 +83,15 @@ TEST_CASE("import: a texture's sprite frames round-trip in order, and broken one
                                 {"texture.frame", "a b c d e f"}, {"texture.frame", "1 2 3 4 0 0"}};
     REQUIRE(TextureImport::from(broken).frames.size() == 1);
     CHECK(TextureImport::from(broken).frames[0].x == 1);
+    // Collision shapes (D-213), by frame.
+    const TextureImport shaped{.frames = {{.width = 8, .height = 8}, {.x = 8, .width = 8, .height = 8, .shape = {{0, 8}, {4.5f, 0}, {8, 8}}}}};
+    ImportSettings kept;
+    shaped.store(kept);
+    CHECK((TextureImport::from(kept) == shaped));
+    for (const char* bad : {"1 0 0 4 4", "1 0 0 4 4 8", "1 0 0 4 x 8 8", "2 0 0 4 4 8 0", "-1 0 0 4 4 8 0", ""}) {
+        kept.back().second = bad;
+        CHECK(TextureImport::from(kept).frames[1].shape.empty());
+    }
 }
 
 TEST_CASE("import: shrinking keeps the shape, and transparent pixels don't darken edges") {

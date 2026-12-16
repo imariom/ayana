@@ -32,6 +32,7 @@ FrameView frameView(const CachedTexture& texture, i32 columns, i32 rows, i32 fra
                 static_cast<float>(f.x + f.width) / width, static_cast<float>(f.y + f.height) / height};
         v.size = {static_cast<float>(f.width), static_cast<float>(f.height)};
         v.pivot = f.pivot;
+        v.frame = &f;
         return v;
     }
     const float w = 1.0f / static_cast<float>(cols), h = 1.0f / static_cast<float>(lines);
