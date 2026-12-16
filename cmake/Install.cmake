@@ -25,6 +25,9 @@ function(_ayana_install_files component bin managed data)
         COMPONENT ${component} ${ARGN})
     install(FILES ${PROJECT_SOURCE_DIR}/README.md ${PROJECT_SOURCE_DIR}/LICENSE ${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md
         DESTINATION ${data} COMPONENT ${component} ${ARGN})
+    install(FILES ${PROJECT_SOURCE_DIR}/editor/assets/branding/logo-full.svg # the README shows them
+        ${PROJECT_SOURCE_DIR}/editor/assets/branding/logo-full-light.svg
+        DESTINATION ${data}/editor/assets/branding COMPONENT ${component} ${ARGN})
     if(TARGET ayana_module_sdk)
         install(DIRECTORY ${AYANA_MODULE_SDK} DESTINATION ${data} COMPONENT ${component} ${ARGN})
     endif()

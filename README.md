@@ -1,4 +1,7 @@
-# Ayana
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="editor/assets/branding/logo-full.svg">
+  <img alt="Ayana" src="editor/assets/branding/logo-full-light.svg" width="360">
+</picture>
 
 Ayana is a 2D/3D game engine and editor written in C++20. Long-term targets are Windows, Linux/Steam Deck,
 macOS, consoles, iOS, Android and the Web. It renders with Metal (macOS) and Vulkan (Linux, Windows, and macOS

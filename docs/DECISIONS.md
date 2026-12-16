@@ -4196,8 +4196,9 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * **The "A" in the top bar and the Project Hub is a picture**, the same on every theme, in place of the triangle that code
   drew. The tokens `logo.body` and `logo.crossbar` are gone with it.
 * It's built into the program, like the fonts, and shrunk once to the exact size in pixels it's shown at.
-* **The SVGs have no blur filters.** Many programs don't draw those, and showed the shadows as hard bands. Gradients and a
-  few faint outlines look the same everywhere.
+* **The app icon's PNGs are the owner's final pictures**; the `.ico`, the `.icns` and the window icons are made from them.
+* **The SVGs have no blur filters**, which is the one change to the owner's files. Many programs don't draw those, and showed the shadows as hard bands. A gradient
+  looks the same everywhere.
 
 ## D-231 Editing several objects changes only the axis edited (2026-12-16)
 
