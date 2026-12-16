@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Assets](#assets), [Audio](#audio), [Camera](#camera), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Text](#text), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
-* [Components](#components): [Animator2D](#animator2d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Joint2D](#joint2d), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
+* [Components](#components): [Animator2D](#animator2d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [CharacterController2D](#charactercontroller2d), [Collider2D](#collider2d), [EntityInfo](#entityinfo), [Joint2D](#joint2d), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -139,7 +139,7 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`Animator2D?`, `AudioListener?`, `AudioSource?`, `CameraComponent?`, `Collider2D?`, `EntityInfo?`, `Joint2D?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`
+`Animator2D?`, `AudioListener?`, `AudioSource?`, `CameraComponent?`, `CharacterController2D?`, `Collider2D?`, `EntityInfo?`, `Joint2D?`, `Light?`, `Light2D?`, `MeshRenderer?`, `ParticleEmitter2D?`, `RigidBody2D?`, `Rotator?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`
 
 ## Assets
 
@@ -514,6 +514,25 @@ A game camera. Perspective cameras use the entity's transform; 2D cameras look d
 | `AmbientColor` | `Vector3` | get, set | sRGB |
 | `BloomStrength` | `float` | get, set |  |
 | `BloomSpread` | `float` | get, set |  |
+
+### CharacterController2D
+
+A character moved by the game instead of by forces (TODO 1.5, D-215): set its velocity and it slides along walls, climbs slopes and steps, stays on the ground and rides platforms. Needs a Collider 2D and a Rigidbody 2D, whose Body Type counts as Kinematic. A box gets slightly rounded corners, and a polygon moves as the box around it.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Velocity` | `Vector2` | get, set |  |
+| `GravityScale` | `float` | get, set |  |
+| `MaxSlope` | `float` | get, set |  |
+| `StepHeight` | `float` | get, set |  |
+| `PushForce` | `float` | get, set |  |
+| `FallThrough` | `bool` | get, set |  |
+| `OnGround` | `bool` | get | as of the last physics step, like the rest |
+| `OnCeiling` | `bool` | get | it hit its head |
+| `OnWall` | `int` | get | the side of the wall it moved into: -1 left, 1 right, 0 none |
+| `GroundNormal` | `Vector2` | get | away from the ground: (0, 1) when it's level |
+| `Ground` | `Entity` | get | what it stands on |
 
 ### Collider2D
 

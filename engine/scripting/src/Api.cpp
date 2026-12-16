@@ -197,7 +197,7 @@ math::vec3 entity_velocity(Context& ctx, EntityId e) {
     if (!alive(ctx, e)) return {};
     const physics::BodyId* body = bodyOf(ctx, e);
     if (!body) return {};
-    const math::vec2 v = ctx.physics->world()->velocity(*body);
+    const math::vec2 v = ctx.physics->velocity(*ctx.scene, e);
     return {v.x, v.y, 0.0f};
 }
 void entity_set_velocity(Context& ctx, EntityId e, math::vec3 velocity) {
@@ -206,7 +206,7 @@ void entity_set_velocity(Context& ctx, EntityId e, math::vec3 velocity) {
     const physics::BodyId* body = bodyOf(ctx, e);
     if (!body)
         return ctx.fail(std::format("velocity: '{}' has no Rigidbody 2D (or Play mode is off)", ctx.scene->name(e)));
-    ctx.physics->world()->setVelocity(*body, {velocity.x, velocity.y});
+    ctx.physics->setVelocity(*ctx.scene, e, {velocity.x, velocity.y});
 }
 
 bool entity_flip_x(Context& ctx, EntityId e) {

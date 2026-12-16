@@ -4115,6 +4115,12 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * **Slopes and steps:** ground steeper than Max Slope is a wall. Ledges up to Step Height are climbed when there is room on
   top, and followed down, so walking down stairs or a slope never leaves the ground.
 * **Gravity Scale 0 means no ground:** a top-down character only slides along walls.
+* **The component** is Character Controller 2D. It needs a Collider 2D and a Rigidbody 2D, whose Body Type counts as
+  Kinematic whatever it says, so triggers, layers and interpolation work as for any body. Adding it in the Inspector adds
+  both. It moves in each physics step, after the platforms know where they are going.
+* **An entity's `velocity` is the controller's** when it has one, so scripts and path walkers work the same on both kinds.
+* **No collision events with walls and floors:** Box2D reports none between bodies that aren't Dynamic. `onGround`, `ground`
+  and `onWall` say what it touches.
 
 ## D-214 Sorting layers are named and listed in the project; Y-sorting belongs to a layer (2026-12-16, TODO 1.4)
 

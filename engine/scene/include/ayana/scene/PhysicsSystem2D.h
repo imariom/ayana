@@ -63,6 +63,10 @@ public:
     // Moves an entity's bodies to its current transform (scripts setting position).
     void syncTransform(const Scene& scene, EntityId id);
 
+    // An object's velocity as scripts see it: its character controller's (D-215), or its body's.
+    math::vec2 velocity(const Scene& scene, EntityId id) const;
+    void setVelocity(Scene& scene, EntityId id, math::vec2 velocity);
+
     physics::World2D* world() { return m_world.get(); }
     const physics::World2D* world() const { return m_world.get(); }
     // Entity owning a body (tilemaps included), or kNoEntity.
@@ -144,6 +148,9 @@ private:
     std::vector<EntityId> m_moving; // gliding in this frame's steps (not blended); stopped at the next step unless moved again
     int m_stepsLeft = 0;
     void applyTargets();
+    std::unordered_set<EntityId> m_warnedCharacters; // told once what a controller is missing
+    std::unordered_set<EntityId> m_walking;          // moved by a controller in the last step
+    void moveCharacters(Scene& scene);
     PhysicsSettings2D m_settings;
     std::vector<EntityId> entitiesNearestFirst(const std::vector<physics::BodyId>& bodies, math::vec2 center) const;
 };

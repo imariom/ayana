@@ -600,3 +600,81 @@ TEST_CASE("polygon colliders: scaled, changed while running, kept in files, and 
     REQUIRE(shadow.points.size() == 3);
     CHECK(shadow.points[0].x == -4.0f);
 }
+
+TEST_CASE("Character Controller 2D: walks, jumps, rides a platform and meets triggers, from a script (D-215)") {
+    Scene s;
+    boxAt(s, "Ground", {0.0f, -0.5f}, {40.0f, 1.0f});
+    const EntityId platform = boxAt(s, "Platform", {8.0f, 0.1f}, {4.0f, 0.2f}); // low enough to step onto
+    s.set<RigidBody2D>(platform);
+    s.get<RigidBody2D>(platform)->type = physics::BodyType::Kinematic;
+    const EntityId coin = boxAt(s, "Coin", {3.0f, 0.5f}, {0.5f, 0.5f});
+    s.get<Collider2D>(coin)->sensor = true;
+    const EntityId hero = s.create("Hero");
+    s.transform(hero).position = {0.0f, 2.0f, 0.0f};
+    {
+        Collider2D c;
+        c.shape = ColliderShape2D::Capsule;
+        c.size = {0.6f, 1.4f};
+        s.set(hero, c);
+        s.set<RigidBody2D>(hero); // Dynamic, as it comes: the controller has the say
+        s.set<CharacterController2D>(hero);
+    }
+    PhysicsSystem2D physics;
+    PhysicsSettings2D settings;
+    settings.interpolate = false; // the exact positions
+    physics.start(s, settings);
+    scripting::ScriptSystem lua;
+    lua.init(s, &physics, nullptr, {});
+    int coins = 0;
+    const auto run = [&](int steps) {
+        for (int i = 0; i < steps; ++i) {
+            physics.syncActive(s);
+            physics.step(s, physics::World2D::kFixedStep * 1.0001f);
+            for (const physics::SensorEvent& e : physics.world()->sensorEvents())
+                coins += e.begin && physics.entityOf(e.sensor) == coin && physics.entityOf(e.visitor) == hero;
+        }
+    };
+    const auto& c = *s.get<CharacterController2D>(hero);
+    const auto x = [&] { return s.transform(hero).position.x; };
+    run(60);
+    CHECK(c.onGround);
+    CHECK(c.ground == s.find(s.guid(s.all()[0])));
+    CHECK(s.transform(hero).position.y == doctest::Approx(0.71f).epsilon(0.01));
+    CHECK(lua.execute("scene.find('Hero').velocity = vec(6, 0, 0)").ok);
+    run(30);
+    CHECK(x() == doctest::Approx(3.0f).epsilon(0.02));
+    CHECK(coins == 1);
+    CHECK(lua.execute("scene.find('Hero').velocity.x").text == "6");
+    run(50); // up onto the platform, and stop
+    CHECK(c.ground == platform);
+    CHECK(lua.execute("scene.find('Hero').CharacterController2D.velocity = vec(0, 0, 0)").ok);
+    CHECK(lua.execute("scene.find('Hero').CharacterController2D.onGround").text == "true");
+    run(1);
+    const float offset = x() - s.transform(platform).position.x;
+    physics.world()->setVelocity(physics.bodyOf(platform), {-2.0f, 1.0f});
+    run(60);
+    CHECK(x() - s.transform(platform).position.x == doctest::Approx(offset).epsilon(0.01));
+    CHECK(c.onGround);
+    s.get<CharacterController2D>(hero)->velocity.y = 8.0f;
+    run(5);
+    CHECK_FALSE(c.onGround);
+    // Put somewhere else, it's there at once.
+    s.transform(hero).position = {-10.0f, 3.0f, 0.0f};
+    run(1);
+    CHECK(x() < -9.8f);
+    // Switched off in the air, it stops there; without its collider too.
+    s.get<RigidBody2D>(hero)->type = physics::BodyType::Kinematic;
+    const auto stays = [&] {
+        run(2);
+        const float y = s.transform(hero).position.y;
+        run(10);
+        return s.transform(hero).position.y == y;
+    };
+    s.get<CharacterController2D>(hero)->enabled = false;
+    CHECK(stays());
+    s.get<CharacterController2D>(hero)->enabled = true;
+    run(5);
+    CHECK_FALSE(c.onGround);
+    s.remove<Collider2D>(hero);
+    CHECK(stays());
+}
