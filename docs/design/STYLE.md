@@ -331,7 +331,8 @@ shows its oval, with the rectangle faint around it (D-145). No camera hint (the 
 status bar. The selected object shows a move gizmo: X/Y/Z arrows in the axis colors around a white center.
 In 2D, a selected Audio Source heard from its place shows its far distance in `gizmoSound` (`#FF9EC7`, every theme) and
 its near distance in the same color at half strength (D-209). A selected Camera Follow 2D shows its bounds in `gizmoCamera`
-(`#FF9F5A`, every theme) and its dead zone at half strength (D-218). A selected Light 2D shows its radius, and a selected Particle Emitter 2D its spawn area and direction, in
+(`#FF9F5A`, every theme) and its dead zone at half strength (D-218). A selected
+Parallax 2D that repeats shows where its copies meet, in the same color (D-219). A selected Light 2D shows its radius, and a selected Particle Emitter 2D its spawn area and direction, in
 `gizmo.light` (`#FFD166` in every theme: it sits over game art). The Lit pill switches the view between the
 scene's lighting (with bloom) and full brightness (D-088).
 

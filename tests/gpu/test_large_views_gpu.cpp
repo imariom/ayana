@@ -4,6 +4,7 @@
 #include <ayana/render/Renderer.h>
 #include <ayana/render/TextureCache.h>
 #include <ayana/rhi/Device.h>
+#include <ayana/scene/Parallax.h>
 #include <ayana/scene/Scene.h>
 #include <doctest/doctest.h>
 
@@ -573,4 +574,75 @@ TEST_CASE("large views: small textures end up sharing one, look the same and dra
 
     textures.shutdown();
     std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("parallax: a repeated sprite and a repeated map look the same as copies placed by hand (D-219)") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    const auto dir = std::filesystem::temp_directory_path() / ("ayana-parallax-" + std::to_string(std::random_device{}()));
+    std::filesystem::create_directories(dir / "Textures");
+    std::filesystem::copy_file(std::string(AYANA_SOURCE_DIR) + "/samples/Sandbox/Assets/Textures/tileset.png",
+                               dir / "Textures" / "tileset.png");
+    assets::AssetDatabase db;
+    REQUIRE(db.open(dir));
+    render::TextureCache textures;
+    textures.init(*gpu.device, db);
+    scene::registerReflection();
+
+    scene::SpriteRenderer sprite;
+    sprite.texture = "Textures/tileset.png";
+    scene::Tilemap map;
+    map.tileset = "Textures/tileset.png";
+    map.layers.emplace_back();
+    for (i32 y = 0; y < 2; ++y)
+        for (i32 x = 0; x < 3; ++x) map.layers[0].set(x - 1, y - 4, x + y * 3);
+
+    render::Camera2D cam;
+    cam.zoom = 16.0f;
+    cam.position = {103.0f, 1.0f};
+    constexpr u32 kW = 480, kH = 192; // 30 x 12 units
+    const math::vec4 view = cam.visibleRect(kW, kH, 1.0f);
+    const scene::ParallaxView parallax = scene::ParallaxView::of(cam, 1.0f);
+
+    scene::Scene s;
+    const scene::EntityId hills = s.create("Hills"), tiles = s.create("Tiles");
+    s.transform(hills).position = {3.0f, 3.0f, 0.0f};
+    s.set(hills, sprite);
+    s.set(hills, scene::Parallax2D{.scroll = {0.5f, 1.0f}, .repeatX = true});
+    s.set(tiles, map);
+    s.set(tiles, scene::Parallax2D{.scroll = {0.25f, 1.0f}, .repeatX = true});
+    const scene::ParallaxRepeat size = scene::parallaxRepeat(s, hills, &textures); // its own size, unless set
+    REQUIRE(size.period.x > 0.0f);
+    CHECK(size.period.y == 0.0f);
+    CHECK(size.center.x == 3.0f);
+    const scene::ParallaxRepeat three = scene::parallaxRepeat(s, tiles, &textures);
+    CHECK(three.period.x == 3.0f); // three tiles
+    CHECK(three.center.x == 0.5f);
+    CHECK(three.center.y == -3.0f);
+    render::RenderWorld repeated;
+    s.buildRenderWorld(repeated, &textures, nullptr, &view, &parallax);
+    repeated.drawGrid = false;
+
+    scene::Scene byHand;
+    for (int i = -60; i <= 60; ++i) {
+        const scene::EntityId a = byHand.create("a"), b = byHand.create("b");
+        byHand.transform(a).position = {3.0f + 50.0f + static_cast<float>(i) * size.period.x, 3.0f, 0.0f}; // (103 - 3) / 2
+        byHand.set(a, sprite);
+        byHand.transform(b).position = {77.25f + static_cast<float>(i) * 3.0f, 0.0f, 0.0f}; // 103 * 3 / 4
+        byHand.set(b, map);
+    }
+    render::RenderWorld placed;
+    byHand.buildRenderWorld(placed, &textures, nullptr, &view);
+    placed.drawGrid = false;
+    const auto a = draw(gpu, repeated, cam, kW, kH), b = draw(gpu, placed, cam, kW, kH);
+    CHECK(a == b);
+    render::RenderWorld once; // and it isn't an empty picture
+    s.buildRenderWorld(once, &textures, nullptr, &view);
+    once.drawGrid = false;
+    CHECK(draw(gpu, once, cam, kW, kH) != a);
+    // The map is across two blocks of tiles, and a copy at each end can be partly in view.
+    CHECK(repeated.sprites.size() <= static_cast<usize>(30.0f / size.period.x) + 2u + 2u * (30u / 3u + 2u));
+    textures.shutdown();
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
 }

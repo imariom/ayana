@@ -35,6 +35,7 @@
 #include <ayana/core/Debugger.h>
 #include <ayana/core/Log.h>
 #include <ayana/core/Profile.h>
+#include <ayana/scene/Parallax.h>
 #include <ayana/scene/SampleScenes.h>
 #include <ayana/reflect/Registry.h>
 #include <ayana/scene/SceneDelta.h>
@@ -1247,9 +1248,10 @@ void EditorApp::renderFrame() {
         render::Camera2D cam2;
         const bool game2D = m_gameRendererReady && m_scene.mainCamera2D(cam2, m_ctx.gameViewSize.y);
         const math::vec4 view = cam2.visibleRect(m_ctx.gameWidth, m_ctx.gameHeight, m_ctx.framebufferScale);
+        const scene::ParallaxView parallax = scene::ParallaxView::of(cam2, m_ctx.framebufferScale); // D-219
         if (m_project) m_gameWorld.sortingLayers = m_project->sortingLayers;
         m_scene.buildRenderWorld(m_gameWorld, m_assets.isOpen() ? &m_textures : nullptr,
-                                 m_assets.isOpen() ? &m_models : nullptr, game2D ? &view : nullptr);
+                                 m_assets.isOpen() ? &m_models : nullptr, game2D ? &view : nullptr, game2D ? &parallax : nullptr);
         m_gameWorld.drawGrid = false;
         m_gameWorld.time = static_cast<f32>(m_timer.totalSeconds());
         // Game UI (D-102), at the Game view's size in pixels.

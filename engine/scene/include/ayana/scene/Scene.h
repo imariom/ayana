@@ -31,6 +31,7 @@ inline constexpr EntityId kNoEntity = ecs::kNullEntity;
 enum class EntityKind : u8 { Empty, Folder, Camera, Light, Mesh, Sprite, Tilemap, Particles, Ui };
 
 struct ParticleOrigin;
+struct ParallaxView;
 
 class Scene {
 public:
@@ -148,8 +149,10 @@ public:
     // Models are resolved through `models` (skipped without it).
     // With `tileView` (a world rectangle: min x, min y, max x, max y), tiles are emitted only inside it, plus a
     // tile of margin (D-140): a view of a large map costs what it shows.
+    // With `parallax` (the game camera), Parallax 2D moves and repeats what it's on (D-219); repeating needs `tileView`.
     void buildRenderWorld(render::RenderWorld& out, render::TextureCache* textures = nullptr,
-                          render::ModelCache* models = nullptr, const math::vec4* tileView = nullptr) const;
+                          render::ModelCache* models = nullptr, const math::vec4* tileView = nullptr,
+                          const ParallaxView* parallax = nullptr) const;
 
     // What scripts do to the game camera during Play (M3-G step 11, D-183); not saved. `main` picks the camera
     // (camera.set_main; none: the first enabled one); `offset` (world units, the shake) and `zoom` apply to it.

@@ -4103,6 +4103,19 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-219 Parallax moves the picture, not the object (2026-12-16, TODO 1.8)
+
+* **Parallax 2D** gives an object, and everything under it, a Scroll: how much it passes by as the camera moves. It works when
+  the game is drawn. Transforms never change, so nothing is saved by accident, undo stays clean, and scripts and physics see
+  the object where it was placed.
+* **It's drawn where it was placed when the camera looks straight at it.** So a level's background is laid out where the player
+  will see it, and the Scene view needs no camera to show it. The Game view and the player show the parallax.
+* **The nearest one counts.** An object with its own Parallax 2D isn't also moved by one above it.
+* **Repeat** draws the sprites and tiles again wherever the view is, at most 128 times each way. The distance is the size of
+  the object's own sprite or tiles, or Repeat Size. Particles, lights and water move but don't repeat.
+* **Pixel-perfect cameras** move it by whole screen pixels, so a layer keeps its place on the pixel grid and doesn't shimmer.
+* **Not moved:** 3D meshes, and the shapes of Shadow Caster 2D. Shadows are cast from where the caster was placed.
+
 ## D-218 The camera follows as a component, in whole pixels from its target (2026-12-16, TODO 1.8)
 
 * **Camera Follow 2D** sits beside the Camera: a target, an offset, smoothing, a dead zone and bounds. It moves the camera's

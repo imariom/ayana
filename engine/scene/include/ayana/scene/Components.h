@@ -138,6 +138,21 @@ struct CameraFollow2D {
     math::vec2 placed{}; // runtime: where it was put last
 };
 
+// Draws its object, and the objects under it, as if farther from or nearer to the 2D game camera (TODO 1.8, D-219). Only
+// the picture moves: the Transform, physics and the Scene view stay where they were placed.
+AYANA_COMPONENT(DisplayName = "Parallax 2D", Category = "Rendering", Icon = "layers")
+struct Parallax2D {
+    bool enabled = true;
+    AYANA_FIELD(Step = 0.05, Tooltip = "How much it passes by as the camera moves: 1 like the level, less for far away, 0 stays in view, more than 1 for the foreground")
+    math::vec2 scroll{0.5f, 1.0f};
+    AYANA_FIELD(DisplayName = "Repeat X", Tooltip = "Repeat its sprites and tiles sideways, without end")
+    bool repeatX = false;
+    AYANA_FIELD(DisplayName = "Repeat Y", Tooltip = "Repeat its sprites and tiles up and down, without end")
+    bool repeatY = false;
+    AYANA_FIELD(DisplayName = "Repeat Size", Min = 0, Step = 0.5, Tooltip = "World units from one copy to the next; 0 = the size of this object's own sprite or tiles")
+    math::vec2 repeatSize{};
+};
+
 // A 2D point light (D-088). It lights sprites and tiles in the 2D view; emissive sprites ignore it.
 AYANA_COMPONENT(DisplayName = "Light 2D", Category = "Rendering", Icon = "lightbulb")
 struct Light2D {

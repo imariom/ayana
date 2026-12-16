@@ -2,6 +2,7 @@
 #include "ayana/scene/Ui.h"
 #include "ayana/scene/ScriptList.h"
 #include "ayana/scene/Sprites.h"
+#include "ayana/scene/Parallax.h"
 #include "ayana/scene/Particles.h"
 #include "ayana/scene/Shadows2D.h"
 #include "ayana/core/Profile.h"
@@ -11,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <unordered_map>
 
 namespace ayana::scene {
 
@@ -82,10 +84,58 @@ i32 SpriteRenderer::currentFrame(i32 frames) const {
 namespace {
 float srgbToLinear(float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); }
 
+// A tilemap's blocks of tiles that are in `view`, with its cell (0, 0) at `origin`.
+void appendTiles(render::RenderWorld& out, const Tilemap& tm, render::TextureCache& textures, vec3 origin, vec2 scale,
+                 const math::vec4* view) {
+    // The cells inside the view, plus one of margin (the map's rotation isn't drawn, so neither is it here).
+    CellRect in{std::numeric_limits<i32>::min(), std::numeric_limits<i32>::min(), std::numeric_limits<i32>::max(),
+                std::numeric_limits<i32>::max()};
+    if (view && scale.x > 0.0f && scale.y > 0.0f) {
+        const auto cell = [](float v) {
+            return static_cast<i32>(std::clamp(std::floor(v), -1.0e9f, 1.0e9f));
+        };
+        in = {cell((view->x - origin.x) / scale.x) - 1, cell((view->y - origin.y) / scale.y) - 1,
+              cell((view->z - origin.x) / scale.x) + 1, cell((view->w - origin.y) / scale.y) + 1};
+    }
+    for (const TileLayer& layer : tm.layers) {
+        if (!layer.visible) continue;
+        const Tileset tiles = tm.tilesetOf(layer);
+        const render::CachedTexture* tex = textures.get(tiles.texture);
+        if (!tex || tex->failed) continue;
+        const DrawOrder drawn = drawOrder(out.sortingLayers, layer.sortingLayer, layer.order, 1.0f);
+        const bool byY = drawn.sortY != 0.0f;
+        layer.drawChunks(*tex, tiles.columns, tiles.rows, in, [&](const TileLayer::DrawnChunk& chunk) {
+            render::SpriteDraw d;
+            d.texture = tex->texture;
+            d.filter = tex->filter;
+            d.center = {origin.x, origin.y};
+            d.depth = origin.z;
+            d.size = scale;
+            d.order = drawn.order;
+            d.chunk = static_cast<i32>(out.chunks.size());
+            d.count = static_cast<u32>(chunk.sprites->quads.size());
+            out.chunks.push_back(chunk.sprites);
+            if (!byY) {
+                out.sprites.push_back(d);
+                return;
+            }
+            for (i32 row = 0; row < TileLayer::kChunk; ++row) { // each row by its bottom edge, among the sprites
+                const i32 y = chunk.y + row;
+                d.first = chunk.rows[static_cast<usize>(row)];
+                d.count = chunk.rows[static_cast<usize>(row) + 1] - d.first;
+                if (d.count == 0 || y < in.y0 || y > in.y1) continue;
+                d.sortY = -(origin.y + static_cast<float>(y) * scale.y);
+                out.sprites.push_back(d);
+            }
+        });
+    }
+}
+
 void appendParticles(render::RenderWorld& out, const ParticleEmitter2D& e, const render::CachedTexture& tex,
-                     const math::mat4& w, const math::vec4* view) {
+                     const math::mat4& w, vec2 shift, const math::vec4* view) {
     const i32 frames = render::frameCount(tex, e.columns, e.rows);
-    const DrawOrder drawn = drawOrder(out.sortingLayers, e.sortingLayer, e.order, w.cols[3].y + e.ySortOffset * length(w.cols[1].xyz()));
+    const DrawOrder drawn = drawOrder(out.sortingLayers, e.sortingLayer, e.order,
+                                      w.cols[3].y + shift.y + e.ySortOffset * length(w.cols[1].xyz()));
     const ParticleOrigin origin{{w.cols[3].x, w.cols[3].y},
                                 std::atan2(w.cols[0].y, w.cols[0].x),
                                 {length(w.cols[0].xyz()), length(w.cols[1].xyz())}};
@@ -100,7 +150,7 @@ void appendParticles(render::RenderWorld& out, const ParticleEmitter2D& e, const
         render::SpriteDraw d;
         d.texture = tex.texture;
         const ParticlePose pose = particlePose(e, p, origin);
-        d.center = pose.center;
+        d.center = pose.center + shift;
         d.depth = w.cols[3].z;
         const render::FrameView shown = render::frameView(tex, e.columns, e.rows, frame); // centered: its pivot isn't used
         d.size = {size * pose.scale.x, size * (shown.size.y / std::max(1.0f, shown.size.x)) * pose.scale.y};
@@ -426,9 +476,25 @@ void Scene::emitParticles(EntityId id, i32 count) {
 }
 
 void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* textures, render::ModelCache* models,
-                             const math::vec4* tileView) const {
+                             const math::vec4* tileView, const ParallaxView* parallax) const {
     AYANA_PROFILE_SCOPE_IN(Render, "Gather the scene");
     out.clear();
+    // Parallax (D-219): what each object with one does to itself and those under it.
+    std::unordered_map<EntityId, ParallaxDraw> layers;
+    if (parallax)
+        for (const EntityId id : all())
+            if (const Parallax2D* p = get<Parallax2D>(id); p && p->enabled && isActiveInHierarchy(id))
+                layers.emplace(id, parallaxDraw(*this, id, *parallax, textures));
+    const auto parallaxAt = [&](EntityId id) {
+        if (layers.empty()) return ParallaxDraw{};
+        const auto it = layers.find(parallaxOf(*this, id));
+        return it == layers.end() ? ParallaxDraw{} : it->second;
+    };
+    const auto moved = [](mat4 m, vec2 by) {
+        m.cols[3].x += by.x;
+        m.cols[3].y += by.y;
+        return m;
+    };
     // 2D water first (D-143): a reflection shows what's above its water, so the tiles there are needed too, even
     // above the view.
     math::vec4 extended = tileView ? *tileView : math::vec4{};
@@ -437,7 +503,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         if (!water || !water->enabled || water->size.x <= 0.0f || water->size.y <= 0.0f || !isActiveInHierarchy(id))
             continue;
         const Water2D& w = *water;
-        const mat4 m = worldMatrix(id);
+        const mat4 m = moved(worldMatrix(id), parallaxAt(id).shift);
         const vec2 scale{length(m.cols[0].xyz()), length(m.cols[1].xyz())};
         const vec2 center{m.cols[3].x + w.offset.x * scale.x, m.cols[3].y + w.offset.y * scale.y};
         const vec2 half{w.size.x * scale.x * 0.5f, w.size.y * scale.y * 0.5f};
@@ -466,18 +532,22 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
     bool haveAmbient = false;
     for (const EntityId id : all()) {
         if (!isActiveInHierarchy(id)) continue;
+        const ParallaxDraw layered = parallaxAt(id);
         const SpriteRenderer* sprite = get<SpriteRenderer>(id);
         if (sprite && sprite->enabled && textures) {
             const SpriteRenderer& s = *sprite;
             const render::CachedTexture* tex = textures->get(s.texture);
             if (tex && !tex->failed) {
-                const mat4 w = worldMatrix(id);
+                const mat4 w = moved(worldMatrix(id), layered.shift);
                 const SpritePlacement at = placeSprite(s, *tex, w);
-                if (!tileView || rectInView(at.center, at.size, at.rotation, *tileView)) {
+                const float reach = length(at.size) * 0.5f; // however it's turned
+                const vec4 box{at.center.x - reach, at.center.y - reach, at.center.x + reach, at.center.y + reach};
+                eachParallaxCopy(layered.period, box, tileView, [&](vec2 copy) {
+                    if (tileView && !rectInView(at.center + copy, at.size, at.rotation, *tileView)) return;
                     render::SpriteDraw d;
                     d.texture = tex->texture;
                     d.filter = tex->filter;
-                    d.center = at.center;
+                    d.center = at.center + copy;
                     d.depth = w.cols[3].z;
                     d.size = {at.size.x * (s.flipX ? -1.0f : 1.0f), at.size.y};
                     d.rotation = at.rotation;
@@ -486,19 +556,19 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     d.color = {srgbToLinear(s.color.x) * k, srgbToLinear(s.color.y) * k, srgbToLinear(s.color.z) * k,
                                s.color.w};
                     const DrawOrder drawn = drawOrder(out.sortingLayers, s.sortingLayer, s.order,
-                                                      w.cols[3].y + s.ySortOffset * length(w.cols[1].xyz()));
+                                                      w.cols[3].y + copy.y + s.ySortOffset * length(w.cols[1].xyz()));
                     d.order = drawn.order;
                     d.sortY = drawn.sortY;
                     d.blend = s.blend;
                     d.emissive = std::clamp(s.emissive, 0.0f, 1.0f);
                     out.sprites.push_back(d);
-                }
+                });
             }
         }
         if (const ParticleEmitter2D* e = get<ParticleEmitter2D>(id);
             e && e->enabled && textures && !e->state.particles.empty()) {
             const render::CachedTexture* tex = e->texture.empty() ? textures->white() : textures->get(e->texture);
-            if (tex && !tex->failed) appendParticles(out, *e, *tex, worldMatrix(id), tileView);
+            if (tex && !tex->failed) appendParticles(out, *e, *tex, worldMatrix(id), layered.shift, tileView);
         }
         if (const MeshRenderer* mr = get<MeshRenderer>(id); mr && mr->enabled) {
             if (mr->model.empty()) {
@@ -519,51 +589,16 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         const Tilemap* tilemap = get<Tilemap>(id);
         if (tilemap && tilemap->enabled && textures) {
             const Tilemap& tm = *tilemap;
-            const mat4 w = worldMatrix(id);
-            const vec3 origin = w.cols[3].xyz();
+            const mat4 w = moved(worldMatrix(id), layered.shift);
             const vec2 scale{length(w.cols[0].xyz()), length(w.cols[1].xyz())};
-            // The cells inside the view, plus one of margin (the map's rotation isn't drawn, so neither is it here).
-            CellRect in{std::numeric_limits<i32>::min(), std::numeric_limits<i32>::min(), std::numeric_limits<i32>::max(),
-                        std::numeric_limits<i32>::max()};
-            if (tileView && scale.x > 0.0f && scale.y > 0.0f) {
-                const auto cell = [](float v) {
-                    return static_cast<i32>(std::clamp(std::floor(v), -1.0e9f, 1.0e9f));
-                };
-                in = {cell((tileView->x - origin.x) / scale.x) - 1, cell((tileView->y - origin.y) / scale.y) - 1,
-                      cell((tileView->z - origin.x) / scale.x) + 1, cell((tileView->w - origin.y) / scale.y) + 1};
-            }
-            for (const TileLayer& layer : tm.layers) {
-                if (!layer.visible) continue;
-                const Tileset tiles = tm.tilesetOf(layer);
-                const render::CachedTexture* tex = textures->get(tiles.texture);
-                if (!tex || tex->failed) continue;
-                const DrawOrder drawn = drawOrder(out.sortingLayers, layer.sortingLayer, layer.order, 1.0f);
-                const bool byY = drawn.sortY != 0.0f;
-                layer.drawChunks(*tex, tiles.columns, tiles.rows, in, [&](const TileLayer::DrawnChunk& chunk) {
-                    render::SpriteDraw d;
-                    d.texture = tex->texture;
-                    d.filter = tex->filter;
-                    d.center = {origin.x, origin.y};
-                    d.depth = origin.z;
-                    d.size = scale;
-                    d.order = drawn.order;
-                    d.chunk = static_cast<i32>(out.chunks.size());
-                    d.count = static_cast<u32>(chunk.sprites->quads.size());
-                    out.chunks.push_back(chunk.sprites);
-                    if (!byY) {
-                        out.sprites.push_back(d);
-                        return;
-                    }
-                    for (i32 row = 0; row < TileLayer::kChunk; ++row) { // each row by its bottom edge, among the sprites
-                        const i32 y = chunk.y + row;
-                        d.first = chunk.rows[static_cast<usize>(row)];
-                        d.count = chunk.rows[static_cast<usize>(row) + 1] - d.first;
-                        if (d.count == 0 || y < in.y0 || y > in.y1) continue;
-                        d.sortY = -(origin.y + static_cast<float>(y) * scale.y);
-                        out.sprites.push_back(d);
-                    }
-                });
-            }
+            const vec3 origin = w.cols[3].xyz();
+            vec4 box{};
+            if (CellRect c; (layered.period.x > 0.0f || layered.period.y > 0.0f) && tileBounds(tm, c))
+                box = {origin.x + static_cast<float>(c.x0) * scale.x, origin.y + static_cast<float>(c.y0) * scale.y,
+                       origin.x + static_cast<float>(c.x1 + 1) * scale.x, origin.y + static_cast<float>(c.y1 + 1) * scale.y};
+            eachParallaxCopy(layered.period, box, tileView, [&](vec2 copy) {
+                appendTiles(out, tm, *textures, {origin.x + copy.x, origin.y + copy.y, origin.z}, scale, tileView);
+            });
         }
         // The ambient light comes from the 2D game camera (the first one, as in mainCamera2D), so the Scene
         // view shows the same night.
@@ -576,7 +611,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             haveAmbient = true;
         }
         if (const Light2D* l = get<Light2D>(id); l && l->enabled && l->radius > 0.0f && l->intensity > 0.0f) {
-            const mat4 w = worldMatrix(id);
+            const mat4 w = moved(worldMatrix(id), layered.shift);
             const vec3 color{srgbToLinear(l->color.x), srgbToLinear(l->color.y), srgbToLinear(l->color.z)};
             // The radius grows with the object, by the larger of its scales, as a circle collider does (D-140).
             const float scale = std::max(length(w.cols[0].xyz()), length(w.cols[1].xyz()));

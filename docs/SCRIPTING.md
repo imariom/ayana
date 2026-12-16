@@ -225,7 +225,7 @@ once the component or its entity is gone. Adding or removing a component during 
 physics bodies, and changes to `RigidBody2D` and `Collider2D` fields and to `EntityInfo.layer` take effect from
 the next frame, keeping the object's speed (D-131): `self.RigidBody2D.gravityScale = 0` makes it float.
 Type names: `Transform`, `SpriteRenderer`, `MeshRenderer`, `Tilemap`, `Light`, `CameraComponent`, `RigidBody2D`,
-`Collider2D`, `CharacterController2D`, `CameraFollow2D`, `AudioSource`, `Rotator`, `EntityInfo`, `Light2D`, `ParticleEmitter2D`.
+`Collider2D`, `CharacterController2D`, `CameraFollow2D`, `Parallax2D`, `AudioSource`, `Rotator`, `EntityInfo`, `Light2D`, `ParticleEmitter2D`.
 (Transform and EntityInfo can't be removed.) Scripts aren't components: finding, adding and removing them from
 code has [its own functions](#scripts-finding-each-other). `LuaScript`, `CSharpScript` and `NativeScript` are
 gone (D-096).
@@ -802,6 +802,10 @@ first enabled camera. C# `Camera.SetMain`, `Screen.Fade`, ...; C++ `camera::set_
   (seconds), a Dead Zone the target moves in freely, and Bounds it never shows anything outside of (TODO 1.8, D-218). It
   runs after `on_late_update`. Scripts change it like any component:
   `camera.main().CameraFollow2D.target = scene.find("Boss")`.
+* **Parallax:** a **Parallax 2D** on a background, or on a parent of several, makes it pass by at its own pace: Scroll 1 like
+  the level, less for far away, 0 stays in view, more than 1 for the foreground (TODO 1.8, D-219). Repeat X and Repeat Y
+  repeat its sprites and tiles without end. Place it where it should be when the camera looks straight at it. Only the
+  game's picture moves: `transform.position`, colliders, clicks and the Scene view stay where it was placed.
 
 ```lua
 -- A scene transition: fade out, load, fade in (the new scene's script fades back).

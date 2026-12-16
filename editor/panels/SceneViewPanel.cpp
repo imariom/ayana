@@ -7,6 +7,7 @@
 #include "TilePalettePanel.h"
 
 #include <ayana/core/Log.h>
+#include <ayana/scene/Parallax.h>
 
 #include <imgui_internal.h>
 
@@ -113,6 +114,18 @@ void SceneViewPanel::drawEffectGizmos(EditorContext& ctx, ImVec2 min, ImVec2 max
             if (follow->useBounds) corners(follow->boundsMin, follow->boundsMax, c.gizmoCamera.u32(), 1.5f);
             const math::vec2 half = follow->deadZone * 0.5f, middle = pos - follow->offset; // the target's place in it
             if (half.x > 0.0f || half.y > 0.0f) corners(middle - half, middle + half, c.gizmoCamera.withAlpha(0.5f).u32(), 1.0f);
+        }
+        if (const scene::Parallax2D* layer = ctx.scene->get<scene::Parallax2D>(e); layer && layer->enabled) {
+            // Where one copy ends and the next begins (D-219): lines across the view, a rectangle when it repeats both ways.
+            const scene::ParallaxRepeat repeat = scene::parallaxRepeat(*ctx.scene, e, ctx.textures);
+            const ImVec2 a = toScreen(repeat.center - repeat.period * 0.5f), b = toScreen(repeat.center + repeat.period * 0.5f);
+            const bool x = repeat.period.x > 0.0f, y = repeat.period.y > 0.0f;
+            const ImU32 tint = c.gizmoCamera.u32();
+            const float top = y ? b.y : min.y, bottom = y ? a.y : max.y, left = x ? a.x : min.x, right = x ? b.x : max.x;
+            if (x)
+                for (const float at : {a.x, b.x}) dl->AddLine({at, top}, {at, bottom}, tint, 1.5f);
+            if (y)
+                for (const float at : {a.y, b.y}) dl->AddLine({left, at}, {right, at}, tint, 1.5f);
         }
         if (const scene::AudioSource* sound = ctx.scene->get<scene::AudioSource>(e);
             sound && sound->space != scene::SoundSpace::Everywhere) { // full volume inside, silent outside (D-209)
