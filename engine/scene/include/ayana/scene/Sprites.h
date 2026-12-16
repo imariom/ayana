@@ -21,7 +21,7 @@ struct SpritePlacement {
     math::vec2 center;
     math::vec2 size;       // never negative: `flipX` is applied when drawing
     float rotation = 0.0f; // radians, counter-clockwise
-    math::vec4 uv;
+    math::vec4 uv; // of the image (CachedTexture::inTexture gives the texture's)
 };
 SpritePlacement placeSprite(const SpriteRenderer& sprite, const render::CachedTexture& texture, const math::mat4& world);
 

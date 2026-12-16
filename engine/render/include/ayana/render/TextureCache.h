@@ -10,12 +10,14 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace ayana::render {
 
 struct CachedTexture {
-    rhi::TextureHandle texture; // RGBA8 sRGB, for rendering
+    rhi::TextureHandle texture; // RGBA8 sRGB, for rendering. May change from one frame to the next: don't keep it
+    math::vec4 region{0, 0, 1, 1}; // where the image is in `texture`, which small images share (D-211)
     rhi::TextureHandle preview; // RGBA8 UNORM, nearest-upscaled, for editor thumbnails (null in the player)
     u32 width = 0;              // of the file, which world sizes follow; the texture may be smaller (max size)
     u32 height = 0;
@@ -23,6 +25,12 @@ struct CachedTexture {
     std::vector<assets::SpriteFrame> frames; // its sprites (import settings, D-210), inside the image; often none
     u64 revision = 0;           // bumps when the file is reloaded
     bool failed = false;
+
+    // A rectangle of the image (u0, v0, u1, v1) as `texture` has it. `preview` holds the image alone and doesn't need this.
+    math::vec4 inTexture(const math::vec4& uv) const {
+        const float w = region.z - region.x, h = region.w - region.y;
+        return {region.x + uv.x * w, region.y + uv.y * h, region.x + uv.z * w, region.y + uv.w * h};
+    }
 };
 
 // One frame of a texture: a cell of a columns x rows grid, with its pivot in the middle; or, with a 1 x 1 grid, one of
@@ -50,7 +58,8 @@ public:
     // before it's ready.
     void preload(const std::string& path, JobSystem& jobs);
     bool loading(const std::string& path) const { return m_imports.pending(path); }
-    // Once a frame: uploads what finished loading, about 8 MB at most (at least one texture).
+    // Once a frame, before anything is drawn: uploads what finished loading, about 8 MB at most (at least one texture),
+    // and, once loading has been quiet for a while, packs the small textures it brought into a shared one.
     void update();
 
     // A 1 x 1 white texture, for things drawn in a plain color (particles without a texture).
@@ -65,12 +74,18 @@ private:
     void finish(const std::string& path, CachedTexture& out, Imports::Result result);
     assets::TextureImport settingsOf(std::string_view path) const;
     void release(CachedTexture& t);
+    void releaseTexture(rhi::TextureHandle texture); // a shared one goes with the last image in it
+    void packSmall();
+    void makePreview(const std::string& path, CachedTexture& out, const assets::ImageData& image);
 
     rhi::Device* m_device = nullptr;
     const assets::AssetDatabase* m_database = nullptr;
     std::unordered_map<std::string, CachedTexture> m_textures;
     CachedTexture m_white;
     Imports m_imports;
+    std::unordered_map<std::string, assets::ImageData> m_small; // loaded, waiting to be packed
+    std::vector<std::pair<rhi::TextureHandle, u32>> m_pages;    // the shared textures and how many images use each
+    u32 m_quietFrames = 0;
     bool m_previews = false;
 };
 

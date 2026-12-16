@@ -103,7 +103,7 @@ void appendParticles(render::RenderWorld& out, const ParticleEmitter2D& e, const
         const render::FrameView shown = render::frameView(tex, e.columns, e.rows, frame); // centered: its pivot isn't used
         d.size = {size * pose.scale.x, size * (shown.size.y / std::max(1.0f, shown.size.x)) * pose.scale.y};
         d.rotation = pose.rotation;
-        d.uvRect = shown.uv;
+        d.uvRect = tex.inTexture(shown.uv);
         if (view && !rectInView(d.center, d.size, d.rotation, *view)) continue;
         const float k = std::max(0.0f, e.brightness);
         d.color = {srgbToLinear(color.x) * k, srgbToLinear(color.y) * k, srgbToLinear(color.z) * k,
@@ -478,7 +478,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     d.depth = w.cols[3].z;
                     d.size = {at.size.x * (s.flipX ? -1.0f : 1.0f), at.size.y};
                     d.rotation = at.rotation;
-                    d.uvRect = at.uv;
+                    d.uvRect = tex->inTexture(at.uv);
                     const float k = std::max(0.0f, s.brightness);
                     d.color = {srgbToLinear(s.color.x) * k, srgbToLinear(s.color.y) * k, srgbToLinear(s.color.z) * k,
                                s.color.w};
@@ -546,7 +546,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                         d.size = scale;
                         const float u0 = static_cast<float>(tile % tm.columns) * cw;
                         const float v0 = static_cast<float>(tile / tm.columns) * ch;
-                        d.uvRect = {u0, v0, u0 + cw, v0 + ch};
+                        d.uvRect = tex->inTexture({u0, v0, u0 + cw, v0 + ch});
                         d.order = layer.order;
                         out.sprites.push_back(d);
                     };

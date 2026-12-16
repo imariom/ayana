@@ -146,7 +146,7 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
 **No task here blocks 3D**, so any of them can be deferred. If you do only a few, start with 1.1, 1.4 and 1.5: they affect
 the most games.
 
-- [ ] **1.1 Add sprite assets with free-form frames and pivots** `[MUST]` `[L]`
+- [x] **1.1 Add sprite assets with free-form frames and pivots** `[MUST]` `[L]`
   - Why: atlases, slicing, pivots and per-sprite collision all depend on it
   - Current state: frames are cells of a uniform grid (`engine/scene/include/ayana/scene/Components.h:193`)
   - Done when: a sprite can use any rectangle and pivot, small images are packed into atlases at import, off-screen sprites are skipped, and existing scenes load unchanged
