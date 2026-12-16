@@ -216,7 +216,7 @@ the most games.
   - Depends on: none
   - Approach: store rules in the tileset and share the solver with the script tile API
 
-- [ ] **1.11 Build an animation timeline with onion skinning** `[MUST]` `[L]`
+- [x] **1.11 Build an animation timeline with onion skinning** `[MUST]` `[L]`
   - Why: timing and alignment are hard to judge from a list of frame numbers
   - Current state: preview and text frame list (`editor/panels/AnimatorPanel.cpp:331`)
   - Done when: frames and events can be dragged on a timeline, playback can be scrubbed, and previous and next frames can be shown faintly, with undo

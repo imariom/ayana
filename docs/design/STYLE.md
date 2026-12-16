@@ -301,7 +301,8 @@ Frames as in the Inspector; the picked one has the UI Designer's handles and a r
 
 **Timeline** (D-224). In the Animator panel, beside the clip's preview, with the settings below: an 18px ruler, 40px blocks
 with their picture at the left, and a 20px row of events as `statusWarning` diamonds with their names, on `bg.input`. The
-playhead is `textPrimary`; a picked block or event is `uiSelection`.
+playhead is `textPrimary`; a picked block or event is `uiSelection`. The onion skin's button is in the preview's corner; the
+pictures before and after are tinted `onionBefore` (red) and `onionAfter` (green), pale and see-through, in every theme (D-225).
 
 **Asset tile.** 84px thumbnail (radius 6, `border.control`), name below, file type in
 small caps (`text.faint`). Selected: `bg.selected` + 2px accent outline. Scripts

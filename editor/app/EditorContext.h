@@ -167,6 +167,7 @@ struct EditorContext {
     bool waitingForDebugger = false; // Play started and is holding OnStart
     bool showGrid = true;
     bool showPixelGrid = true; // 2D: the art's pixels, once zoomed in far enough (D-220)
+    bool onionSkin = false;    // Animator: the frames before and after, faintly (D-225)
     bool showRulers = true;    // 2D: world units along the top and left edges (D-220)
     bool showColliders = true;
     bool showGameColliders = false; // the Game view too (D-135)
