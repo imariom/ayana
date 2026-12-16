@@ -2,6 +2,7 @@
 
 #include "ayana/render/Font.h"
 
+#include "ayana/core/Files.h"
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -578,13 +579,12 @@ FontFileInfo describe(const Source& src) {
 } // namespace
 
 std::shared_ptr<const Font> Font::load(const std::filesystem::path& file, std::string* error) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) {
+    std::optional<std::vector<u8>> data = readFile(file);
+    if (!data) {
         if (error) *error = "can't read " + file.string();
         return nullptr;
     }
-    std::vector<u8> data((std::istreambuf_iterator<char>(in)), {});
-    return fromMemory(std::move(data), error);
+    return fromMemory(std::move(*data), error);
 }
 
 std::shared_ptr<const Font> Font::fromMemory(std::vector<u8> data, std::string* error) {

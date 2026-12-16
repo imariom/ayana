@@ -196,6 +196,13 @@ MeadowDash-Lua` makes a project to open or play (also `csharp` or `cpp`). See
 | `-DAYANA_ENABLE_TRACY=ON` (CMake) | Enable Tracy profiling |
 | `-DAYANA_WARNINGS_AS_ERRORS=ON` (CMake) | Treat warnings as errors (used in CI) |
 
+### Building a standalone game
+
+**File > Build Game** in the editor, or `ayana-build path/to/project`, makes a game for the system you're on:
+`<Name>.app` on macOS, a folder on Windows and Linux, in the project's `Builds/` folder. It runs on a computer without
+Ayana, .NET or the project. Build Ayana in Release first (`macos-release`, ...) for a fast, small player. On macOS,
+a game others download also needs your Apple certificate and notarization, which Ayana doesn't do yet. See D-207.
+
 ### Headless playtests
 
 `ayana-player --headless` plays a scene with no window, GPU or audio. It runs at a fixed 1/60 s step with a
@@ -239,6 +246,7 @@ managed/          the C# engine API (Ayana.Engine) and runtime (Ayana.Runtime)
 sdk/module        the SDK C++ gameplay modules build against
 editor/           editor app (Dear ImGui): top bar, layouts, commands, panels
 runtime/          ayana-player
+packaging/        making standalone games: the library and ayana-build
 shaders/          Slang shaders, compiled at build time
 samples/Sandbox   the sample project (scenes, scripts, art, sounds, models)
 samples/emberwood the default sample: a top-down action RPG in C#

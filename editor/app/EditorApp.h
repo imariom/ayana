@@ -17,6 +17,7 @@
 #include <ayana/assets/Project.h>
 #include <ayana/platform/Platform.h>
 #include <ayana/core/JobSystem.h>
+#include <ayana/packaging/Package.h>
 #include <ayana/render/Renderer.h>
 #include <ayana/render/Screenshot.h>
 #include <ayana/render/TextureCache.h>
@@ -122,6 +123,7 @@ struct EditorOptions {
     bool debugFileSystem = false;        // --debug-filesystem (on a project copy): the FileSystem panel
     bool debugDebugger = false;          // --debug-debugger (on a C# project copy): Wait for Debugger, Attach Debugger
     bool debugCSharp = false;            // --debug-csharp (on a project copy with a Spinner.cs): build, Play, errors
+    bool debugBuild = false;             // --debug-build (on a project copy): File > Build Game makes a game (D-207)
     bool debugImport = false;            // --debug-import (on a project copy): import settings apply, undo and are kept (D-205)
     bool debugFileUndo = false;          // --debug-file-undo (on a project copy): asset ops, settings, prefab Apply undo
     bool debugResize = false;            // --debug-resize: the window from below its minimum up to 4K; panels stay in
@@ -252,6 +254,11 @@ private:
     void debugReload(u64 frame);
     void debugFileUndo(u64 frame);
     void debugImport(u64 frame);
+    void debugBuild(u64 frame);
+    // File > Build Game (BuildGame.cpp, D-207)
+    bool canBuildGame() const;
+    void buildGame();
+    void pollGameBuild();
     void debugLongSession(u64 frame);
     void debugResize(u64 frame);
     void debugCSharp(u64 frame);
@@ -492,6 +499,7 @@ private:
         std::string prepareError;
     };
     std::future<CppBuildJob> m_cppBuild;
+    std::future<packaging::Result> m_gameBuild;
     bool m_cppBuildQueued = false;
     bool m_cppFailed = false;
     // Source/ as of the last build attempt. min(), not {}: libstdc++'s file clock counts from 2174, so a zero time is

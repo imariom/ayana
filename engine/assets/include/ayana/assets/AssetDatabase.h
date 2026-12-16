@@ -67,7 +67,8 @@ std::string metaText(const Guid& guid, const ImportSettings& settings);
 // editor calls it periodically to reload modified files.
 class AssetDatabase {
 public:
-    // Scans `root`. Returns false if it is not a directory.
+    // Scans `root`, a folder on disk or in a mounted pack (core/Files.h; its assets never change). Returns false if
+    // there isn't one.
     bool open(const std::filesystem::path& root);
     bool isOpen() const { return !m_root.empty(); }
     const std::filesystem::path& root() const { return m_root; }
@@ -95,6 +96,7 @@ public:
 private:
     using Map = std::map<std::string, AssetInfo, std::less<>>;
     Map scan() const;
+    Map scanPack() const;
     // A file written within kRacyWindow before the scan began may be written again in the same clock tick without its
     // write time changing, so its content is hashed; the next scan compares hashes when time and size match (as git
     // does for "racily clean" files, D-162). Returns whether a file whose time and size match `old` changed anyway.
@@ -109,6 +111,7 @@ private:
 
     std::filesystem::path m_root;
     std::filesystem::path m_cache;
+    bool m_packed = false;
     Map m_assets;
     std::unordered_map<Guid, std::string> m_byGuid; // guid -> path
     u64 m_version = 0;

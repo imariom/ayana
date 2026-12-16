@@ -1,5 +1,6 @@
 #include "ayana/assets/Import.h"
 
+#include "ayana/core/Files.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -124,17 +125,6 @@ private:
     usize m_at = 0;
     bool m_ok = true;
 };
-
-std::optional<std::vector<u8>> readFile(const fs::path& path) {
-    std::ifstream in(path, std::ios::binary | std::ios::ate);
-    if (!in) return std::nullopt;
-    const std::streamoff size = in.tellg();
-    if (size < 0) return std::nullopt;
-    std::vector<u8> bytes(static_cast<usize>(size));
-    in.seekg(0);
-    if (size > 0 && !in.read(reinterpret_cast<char*>(bytes.data()), size)) return std::nullopt;
-    return bytes;
-}
 
 fs::path resultFile(const fs::path& cache, const std::string& key) { return cache / key.substr(0, 2) / (key + ".bin"); }
 

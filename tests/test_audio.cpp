@@ -1,4 +1,5 @@
 #include <ayana/audio/AudioEngine.h>
+#include <ayana/core/Files.h>
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scene/Scene.h>
 #include <ayana/scripting/ScriptSystem.h>
@@ -152,4 +153,27 @@ TEST_CASE("audio groups scale their voices; music crossfades and carries on; sou
     CHECK(a.activeVoices() == 1); // the faded track is stopped
     lua.shutdown();
     CHECK(a.groupVolume(audio::Group::Music) == 1.0f); // the game's volumes end with it
+}
+
+TEST_CASE("audio plays sounds from a packaged game's pack file") {
+    const auto shortTone = writeTone("ayana_pack_short.wav", 0.1f);
+    const auto longTone = writeTone("ayana_pack_long.wav", 15.0f); // above 1 MB: streamed
+    const auto pack = std::filesystem::temp_directory_path() / "ayana_audio_test.pak";
+    std::string error;
+    REQUIRE(writePack(pack, {{"Assets/short.wav", shortTone}, {"Assets/long.wav", longTone}}, error));
+    REQUIRE(mountPack(pack, error));
+    audio::AudioEngine a;
+    REQUIRE(a.init(silent()));
+    a.setAssetRoot(pack / "Assets");
+    const audio::Voice v = a.play("short.wav");
+    REQUIRE(v.valid());
+    CHECK(peak(a, 2400) > 0.2f);
+    peak(a, 4800);
+    a.update();
+    CHECK_FALSE(a.isPlaying(v));
+    const audio::Voice streamed = a.play("long.wav");
+    REQUIRE(streamed.valid());
+    CHECK(peak(a, 48000) > 0.2f);
+    CHECK(a.isPlaying(streamed));
+    CHECK_FALSE(a.play("missing.wav").valid());
 }

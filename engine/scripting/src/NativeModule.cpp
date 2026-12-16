@@ -197,17 +197,25 @@ std::unique_ptr<NativeModule::Prepared> NativeModule::prepare(const fs::path& pr
         p->copy.clear();
         return nullptr;
     }
-    p->library = std::make_unique<NativeLibrary>();
-    if (!p->library->open(p->copy, error)) return nullptr;
-    NativeLibrary* opened = p->library.get();
-    p->runtime = std::make_unique<BehaviourRuntime>(
+    return openLibrary(*p, p->copy, error) ? std::move(p) : nullptr;
+}
+
+bool NativeModule::loadPackaged(const fs::path& library, std::string& error) {
+    auto p = std::make_unique<Prepared>();
+    return openLibrary(*p, library, error) && load(std::move(p), error);
+}
+
+bool NativeModule::openLibrary(Prepared& p, const fs::path& library, std::string& error) {
+    p.library = std::make_unique<NativeLibrary>();
+    if (!p.library->open(library, error)) return false;
+    NativeLibrary* opened = p.library.get();
+    p.runtime = std::make_unique<BehaviourRuntime>(
         scene::ScriptLanguage::Cpp, [opened](std::string_view, const char* exportName, std::string& err) {
             void* fn = opened->symbol(exportName);
             if (!fn) err = std::format("{} isn't exported by the module (was it built with ayana_add_module?)", exportName);
             return fn;
         });
-    if (!p->runtime->loadStatic(error)) return nullptr;
-    return p;
+    return p.runtime->loadStatic(error);
 }
 
 bool NativeModule::load(const fs::path& projectRoot, std::string& error) {

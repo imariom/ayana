@@ -105,6 +105,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-console") o.debugConsole = true;
         else if (a == "--debug-reload") o.debugReload = true;
         else if (a == "--debug-import") o.debugImport = true;
+        else if (a == "--debug-build") o.debugBuild = true;
         else if (a == "--debug-file-undo") o.debugFileUndo = true;
         else if (a == "--debug-long-session") o.debugLongSession = true;
         else if (a == "--debug-resize") o.debugResize = true;
@@ -615,7 +616,7 @@ void EditorApp::pollAssets(f32 dt) {
         m_ctx.nativeStatus = "No C++ module: add Source/CMakeLists.txt (see docs/SCRIPTING.md)";
         log::info("C++: the project has no module any more; unloaded");
     }
-    if (m_project && !m_cppBuild.valid() && projectHasCpp() &&
+    if (m_project && !m_cppBuild.valid() && !m_gameBuild.valid() && projectHasCpp() &&
         scripting::nativeModuleSourceTime(m_project->root) > m_cppAttempt && scripting::nativeModuleStale(m_project->root))
         startCppBuild();
 }
@@ -968,6 +969,7 @@ void EditorApp::frame(f32 dt) {
     m_audio.setPaused(m_ctx.playing && m_ctx.paused);
     m_audio.update();
     m_preloader.update();
+    pollGameBuild();
     if (!m_ctx.waitingForDebugger && (!m_ctx.playing || !m_ctx.paused))
         // In Play, game time (D-175): scaled, 0 while the game is paused (game.pause()).
         m_scene.update(m_ctx.playing ? dt * m_scripts.gameTimeScale() : dt, m_ctx.playing, // edit mode: previews only
@@ -983,6 +985,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugConsole) debugConsole(m_timer.frameIndex());
     if (m_options.debugReload) debugReload(m_timer.frameIndex());
     if (m_options.debugImport) debugImport(m_timer.frameIndex());
+    if (m_options.debugBuild) debugBuild(m_timer.frameIndex());
     if (m_options.debugFileUndo) debugFileUndo(m_timer.frameIndex());
     if (m_options.debugLongSession) debugLongSession(m_timer.frameIndex());
     if (m_options.debugResize) debugResize(m_timer.frameIndex());

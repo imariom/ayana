@@ -6,6 +6,7 @@ add_executable(ayana_tests
     test_log.cpp
     test_events.cpp
     test_memory.cpp
+    test_files.cpp
     test_import.cpp
     test_jobs.cpp
     test_paths.cpp
@@ -23,7 +24,7 @@ ayana_reflect(ayana_tests NAME test_types HEADERS reflect/TestTypes.h NO_MANIFES
 
 # Register each test file as its own ctest entry (by doctest source-file filter)
 # so failures are easy to locate in CTest output.
-foreach(_suite core math log events memory import jobs paths assets audio model physics ecs reflect)
+foreach(_suite core math log events memory files import jobs paths assets audio model physics ecs reflect)
     add_test(NAME ${_suite} COMMAND ayana_tests --source-file=*test_${_suite}.cpp)
 endforeach()
 
@@ -147,7 +148,7 @@ ayana_editor_check(layouts ${PROJECT_SOURCE_DIR}/samples/Sandbox)
 # The 2D editing checks (painting, lights, effects, colliders, shadow shapes, water) and the scene editing checks
 # (picking, gizmos, the clipboard and history, prefabs, saving, file changes that undo). The mouse-driven ones place
 # their drags in the window, so they all run at one size.
-foreach(_check paint lighting effects colliders shadows water edit prefab scene-io file-undo import)
+foreach(_check paint lighting effects colliders shadows water edit prefab scene-io file-undo import build)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 # The panel checks: the command palette, dock tabs and splitters, Inspector fields, context menus, the FileSystem and
@@ -322,6 +323,18 @@ if(TARGET ayana-player AND TARGET ayana-editor)
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/install/test_installed_copy.py
                 ${CMAKE_COMMAND} ${CMAKE_BINARY_DIR} ${PROJECT_SOURCE_DIR} ${_installed_flags})
     set_tests_properties(installed_copy PROPERTIES TIMEOUT 900)
+endif()
+
+# Packaged games (D-207): Meadow Dash in each language, played without Ayana or the project.
+if(TARGET ayana-build)
+    set(_languages lua,cpp)
+    if(TARGET ayana_dotnet)
+        set(_languages lua,csharp,cpp)
+    endif()
+    add_test(NAME packaged_game
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/install/test_packaged_game.py
+                $<TARGET_FILE:ayana-build> ${PROJECT_SOURCE_DIR} ${CMAKE_BINARY_DIR} ${_languages} $<$<BOOL:${APPLE}>:--window>)
+    set_tests_properties(packaged_game PROPERTIES TIMEOUT 900)
 endif()
 
 # C++ gameplay modules (D-060): builds a project's Source/ with CMake against the staged SDK; leaves it for playtest_cpp.

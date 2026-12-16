@@ -50,6 +50,9 @@ public:
     };
     static std::unique_ptr<Prepared> prepare(const std::filesystem::path& projectRoot, std::string& error);
 
+    // Loads `library` itself, not a copy: a packaged game's (D-207), which no build replaces.
+    bool loadPackaged(const std::filesystem::path& library, std::string& error);
+
     NativeModule() = default;
     ~NativeModule();
     NativeModule(const NativeModule&) = delete;
@@ -71,6 +74,7 @@ public:
     const std::filesystem::path& loadedCopy() const { return m_copy; }
 
 private:
+    static bool openLibrary(Prepared& p, const std::filesystem::path& library, std::string& error);
 
     std::unique_ptr<NativeLibrary> m_library;
     std::unique_ptr<BehaviourRuntime> m_runtime;

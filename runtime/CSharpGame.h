@@ -59,19 +59,7 @@ public:
         const std::filesystem::path native = dotnet::nativeGameLibrary(projectRoot);
         const bool useNative = mode == Mode::Aot ||
                                (mode == Mode::Auto && !dotnet::nativeGameStale(projectRoot, dotnet::managedFolder()));
-        if (useNative) {
-            if (!m_native.open(native, error)) {
-                log::error("C# (NativeAOT): {}", error);
-                return false;
-            }
-            m_scripts = std::make_unique<dotnet::CSharpScripts>(m_native);
-            if (!m_scripts->loadGame({}, error)) {
-                log::error("C# (NativeAOT): {}", error);
-                m_scripts.reset();
-                return false;
-            }
-            return true;
-        }
+        if (useNative) return openNative(native);
         if (!m_host.start(dotnet::managedFolder(), error)) {
             log::error("C#: {}", error);
             return false;
@@ -92,6 +80,18 @@ public:
             }
         (void)build;
         (void)mode;
+        return false;
+#endif
+    }
+
+    // A packaged game's C# code, compiled ahead of time, if it has any (D-207).
+    bool loadPackaged(const std::filesystem::path& libraries) {
+#if AYANA_HAS_DOTNET
+        const std::filesystem::path library = libraries / dotnet::nativeGameLibrary({}).filename();
+        std::error_code ec;
+        return std::filesystem::exists(library, ec) && openNative(library);
+#else
+        (void)libraries;
         return false;
 #endif
     }
@@ -122,6 +122,17 @@ public:
 
 private:
 #if AYANA_HAS_DOTNET
+    bool openNative(const std::filesystem::path& library) {
+        std::string error;
+        if (m_native.open(library, error)) {
+            m_scripts = std::make_unique<dotnet::CSharpScripts>(m_native);
+            if (m_scripts->loadGame({}, error)) return true;
+            m_scripts.reset();
+        }
+        log::error("C# (NativeAOT): {}", error);
+        return false;
+    }
+
     dotnet::Host m_host;
     dotnet::NativeLibrary m_native;
     std::unique_ptr<dotnet::CSharpScripts> m_scripts;

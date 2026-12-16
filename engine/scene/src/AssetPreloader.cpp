@@ -1,13 +1,12 @@
 #include "ayana/scene/AssetPreloader.h"
 
+#include "ayana/core/Files.h"
 #include "ayana/reflect/Registry.h"
 #include "ayana/scene/Animation2D.h"
 #include "ayana/scene/Scene.h"
 #include "ayana/scene/SceneFile.h"
 
 #include <algorithm>
-#include <fstream>
-#include <iterator>
 #include <set>
 
 namespace ayana::scene {
@@ -29,11 +28,6 @@ void collectValue(const reflect::FieldInfo& field, const reflect::TypeDesc& type
 
 void collect(const reflect::TypeInfo& type, const void* object, std::set<std::string>& out) {
     for (const reflect::FieldInfo& f : type.fields) collectValue(f, *f.type, f.get(const_cast<void*>(object)), out);
-}
-
-std::string readText(const std::filesystem::path& path) {
-    std::ifstream f(path, std::ios::binary);
-    return {std::istreambuf_iterator<char>(f), {}};
 }
 
 // Files that name others: scenes, prefabs, UI documents, animators (their clips) and clips (their sheet).
@@ -80,9 +74,9 @@ bool AssetPreloader::start(std::string_view path, std::string& error) {
         std::vector<std::string> refs;
         std::vector<std::string> ignored; // whoever plays a broken file reports it
         if (file.type == assets::AssetType::Animator) {
-            for (const auto& state : parseAnimator(readText(source), ignored).states) refs.push_back(state.clip);
+            for (const auto& state : parseAnimator(readTextFile(source).value_or(std::string()), ignored).states) refs.push_back(state.clip);
         } else if (file.type == assets::AssetType::Animation) {
-            refs.push_back(parseClip(readText(source), ignored).texture);
+            refs.push_back(parseClip(readTextFile(source).value_or(std::string()), ignored).texture);
         } else {
             std::string why;
             const std::optional<Scene> scene = loadSceneFile(source, &why, m_database, &ignored);

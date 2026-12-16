@@ -1,7 +1,11 @@
 #include "ayana/audio/AudioEngine.h"
 
+#include "ayana/core/Files.h"
 #include "ayana/core/Log.h"
 
+#include <optional>
+#include <memory>
+#include <cstring>
 #include <miniaudio.h>
 
 #include <algorithm>
@@ -13,9 +17,74 @@ namespace ayana::audio {
 
 namespace {
 constexpr std::uintmax_t kStreamThreshold = 1024 * 1024; // files above 1 MB stream instead of decoding up front
+
+// miniaudio's file access: files in a mounted pack (core/Files.h) are read whole, others by miniaudio as before.
+struct PackVfs {
+    ma_vfs_callbacks callbacks{}; // first: miniaudio sees only this
+    ma_default_vfs disk{};
+    struct File {
+        ma_vfs_file disk = nullptr; // else packed
+        std::vector<u8> bytes;
+        usize at = 0;
+    };
+
+    PackVfs() {
+        ma_default_vfs_init(&disk, nullptr);
+        callbacks.onOpen = [](ma_vfs* vfs, const char* path, ma_uint32 mode, ma_vfs_file* out) {
+            auto f = std::make_unique<File>();
+            if (inPack(path)) {
+                std::optional<std::vector<u8>> bytes = readFile(path);
+                if (!bytes || (mode & MA_OPEN_MODE_WRITE)) return MA_DOES_NOT_EXIST;
+                f->bytes = std::move(*bytes);
+            } else if (const ma_result r = ma_vfs_open(diskOf(vfs), path, mode, &f->disk); r != MA_SUCCESS) {
+                return r;
+            }
+            *out = f.release();
+            return MA_SUCCESS;
+        };
+        callbacks.onClose = [](ma_vfs* vfs, ma_vfs_file file) {
+            const std::unique_ptr<File> f(static_cast<File*>(file));
+            return f->disk ? ma_vfs_close(diskOf(vfs), f->disk) : MA_SUCCESS;
+        };
+        callbacks.onRead = [](ma_vfs* vfs, ma_vfs_file file, void* to, size_t size, size_t* read) {
+            File& f = *static_cast<File*>(file);
+            if (f.disk) return ma_vfs_read(diskOf(vfs), f.disk, to, size, read);
+            const usize n = std::min(size, f.bytes.size() - f.at);
+            std::memcpy(to, f.bytes.data() + f.at, n);
+            f.at += n;
+            if (read) *read = n;
+            return n == 0 && size > 0 ? MA_AT_END : MA_SUCCESS;
+        };
+        callbacks.onSeek = [](ma_vfs* vfs, ma_vfs_file file, ma_int64 offset, ma_seek_origin origin) {
+            File& f = *static_cast<File*>(file);
+            if (f.disk) return ma_vfs_seek(diskOf(vfs), f.disk, offset, origin);
+            const auto size = static_cast<ma_int64>(f.bytes.size());
+            const ma_int64 to = offset + (origin == ma_seek_origin_start     ? 0
+                                          : origin == ma_seek_origin_current ? static_cast<ma_int64>(f.at)
+                                                                             : size);
+            if (to < 0 || to > size) return MA_BAD_SEEK;
+            f.at = static_cast<usize>(to);
+            return MA_SUCCESS;
+        };
+        callbacks.onTell = [](ma_vfs* vfs, ma_vfs_file file, ma_int64* at) {
+            const File& f = *static_cast<File*>(file);
+            if (f.disk) return ma_vfs_tell(diskOf(vfs), f.disk, at);
+            *at = static_cast<ma_int64>(f.at);
+            return MA_SUCCESS;
+        };
+        callbacks.onInfo = [](ma_vfs* vfs, ma_vfs_file file, ma_file_info* info) {
+            const File& f = *static_cast<File*>(file);
+            if (f.disk) return ma_vfs_info(diskOf(vfs), f.disk, info);
+            info->sizeInBytes = f.bytes.size();
+            return MA_SUCCESS;
+        };
+    }
+    static ma_vfs* diskOf(ma_vfs* vfs) { return &static_cast<PackVfs*>(vfs)->disk; }
+};
 }
 
 struct AudioEngine::Impl {
+    PackVfs vfs; // before the engine, which uses it until it's gone
     ma_engine engine{};
     bool initialized = false;
     bool noDevice = false;
@@ -76,6 +145,7 @@ bool AudioEngine::init(const Options& options) {
     config.noDevice = options.noDevice ? MA_TRUE : MA_FALSE;
     config.channels = options.channels;
     config.sampleRate = options.sampleRate;
+    config.pResourceManagerVFS = &m->vfs;
     const ma_result r = ma_engine_init(&config, &m->engine);
     if (r != MA_SUCCESS) {
         log::warn("Audio disabled: no output device ({})", ma_result_description(r));
@@ -112,16 +182,15 @@ Voice AudioEngine::play(std::string_view path, const PlayParams& params) {
         return {};
     }
     const std::filesystem::path file = m->resolve(path);
-    std::error_code ec;
-    const std::uintmax_t size = std::filesystem::file_size(file, ec);
-    if (ec) {
+    const std::optional<u64> size = fileSize(file);
+    if (!size) {
         log::error("Audio: can't open '{}'", key);
         m->failed.insert(key);
         return {};
     }
     auto s = std::make_unique<Impl::Sound>();
     const ma_uint32 flags = MA_SOUND_FLAG_NO_SPATIALIZATION |
-                            (size > kStreamThreshold ? MA_SOUND_FLAG_STREAM : MA_SOUND_FLAG_DECODE);
+                            (*size > kStreamThreshold ? MA_SOUND_FLAG_STREAM : MA_SOUND_FLAG_DECODE);
     const ma_result r = ma_sound_init_from_file(&m->engine, file.string().c_str(), flags, nullptr, nullptr, &s->sound);
     if (r != MA_SUCCESS) {
         log::error("Audio: can't decode '{}' ({})", key, ma_result_description(r));

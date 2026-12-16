@@ -1,5 +1,6 @@
 #include "ayana/assets/Image.h"
 
+#include "ayana/core/Files.h"
 #include "ayana/core/Log.h"
 
 #include <fstream>
@@ -35,13 +36,12 @@ std::optional<ImageData> decodeImage(std::span<const u8> encoded) {
 }
 
 std::optional<ImageData> loadImage(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in) {
+    const std::optional<std::vector<u8>> bytes = readFile(file);
+    if (!bytes) {
         log::error("Can't open image {}", file.string());
         return std::nullopt;
     }
-    const std::vector<u8> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    auto img = decodeImage(bytes);
+    auto img = decodeImage(*bytes);
     if (!img) log::error("Can't decode image {}: {}", file.string(), stbi_failure_reason());
     return img;
 }

@@ -88,6 +88,7 @@ endforeach()
 
 if(AYANA_BUILD_RENDERER AND AYANA_BUILD_PLAYER)
     add_subdirectory(runtime)
+    add_subdirectory(packaging)
 endif()
 if(AYANA_BUILD_RENDERER AND AYANA_BUILD_EDITOR)
     add_subdirectory(editor)

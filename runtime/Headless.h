@@ -9,6 +9,7 @@
 namespace ayana::runtime {
 
 struct HeadlessOptions {
+    std::string packagedLibraries; // a packaged game's compiled code (D-207); empty: a project
     std::string projectPath;         // --project (default: the Sandbox)
     std::string scene;               // --scene <asset path> (default: the project's start scene)
     double maxSeconds = 10.0;        // --max-seconds N (simulated)

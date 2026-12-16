@@ -14,9 +14,11 @@
 // Debugging: --wait-for-debugger [--debugger-timeout S] holds OnStart until a debugger attaches (D-064).
 
 #include "CSharpGame.h"
+#include <ayana/core/Files.h>
 #include "CppGame.h"
 #include "DebuggerWait.h"
 #include "Headless.h"
+#include "Packaged.h"
 
 #include <ayana/scene/Ui.h>
 #include <ayana/core/CrashReport.h>
@@ -131,6 +133,13 @@ Options parseOptions(int argc, char** argv) {
 
 int main(int argc, char** argv) {
     Options options = parseOptions(argc, argv);
+    std::optional<runtime::Packaged> packaged; // a game of its own (D-207), unless it's told to play another project
+    if (options.projectPath.empty()) packaged = runtime::findPackaged();
+    if (packaged) {
+        if (packaged->pack.empty()) return 1;
+        options.projectPath = packaged->pack.string();
+        options.playtest.packagedLibraries = packaged->libraries.string();
+    }
     if (options.projectPath.empty())
         options.projectPath = (resourceRoot(AYANA_SOURCE_DIR) / "samples" / "Sandbox").string();
     if (options.headless) {
@@ -148,6 +157,8 @@ int main(int argc, char** argv) {
 
     platform::WindowDesc desc;
     desc.title = "Ayana Player";
+    if (packaged)
+        if (const auto project = assets::openProject(options.projectPath)) desc.title = project->name;
     desc.width = 1280;
     desc.height = 720;
     desc.surface = backend->surface;
@@ -180,7 +191,7 @@ int main(int argc, char** argv) {
     scene::PhysicsSettings2D physicsSettings; // the project's gravity and collision layers (D-041, D-132)
     std::optional<assets::Project> gameProject; // its input actions (D-182)
     if (auto project = assets::openProject(options.projectPath); project && assetDb.open(project->assetsDir())) {
-        assetDb.setCacheFolder(project->cacheDir());
+        if (!packaged) assetDb.setCacheFolder(project->cacheDir());
         gameProject = project;
         physicsSettings = scene::PhysicsSettings2D::from(*project);
         if (startScene.empty()) startScene = project->startScene;
@@ -227,13 +238,14 @@ int main(int argc, char** argv) {
     scripting::ScriptSystem scripts;
     auto loader = [&assetDb](const std::string& path) -> std::optional<std::string> {
         if (!assetDb.isOpen()) return std::nullopt;
-        std::ifstream f(assetDb.absolutePath(path), std::ios::binary);
-        if (!f) return std::nullopt;
-        return std::string(std::istreambuf_iterator<char>(f), {});
+        return readTextFile(assetDb.absolutePath(path));
     };
     runtime::CSharpGame csharp;
     runtime::CppGame cpp;
-    if (assetDb.isOpen()) {
+    if (assetDb.isOpen() && packaged) {
+        csharp.loadPackaged(packaged->libraries);
+        cpp.loadPackaged(packaged->libraries);
+    } else if (assetDb.isOpen()) {
         csharp.load(assetDb.root().parent_path(), options.buildScripts,
                     static_cast<runtime::CSharpGame::Mode>(options.playtest.csharpMode));
         cpp.load(assetDb.root().parent_path(), options.buildScripts);
@@ -437,7 +449,7 @@ int main(int argc, char** argv) {
         }
 
         titleTimer += dt;
-        if (titleTimer > 0.5) {
+        if (titleTimer > 0.5 && !packaged) {
             titleTimer = 0.0;
             window->setTitle(std::format("Ayana Player - {:.0f} fps ({:.2f} ms)", timer.framesPerSecond(),
                                          timer.smoothedMilliseconds()));

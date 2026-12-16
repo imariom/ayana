@@ -91,6 +91,7 @@ ayana_set_warnings(ayana-mcp)
 add_executable(ayana-editor
     app/main.cpp
     app/AssetOps.cpp
+    app/BuildGame.cpp
     app/Agents.cpp
     app/Assist.cpp
     app/DockChrome.cpp
@@ -151,7 +152,7 @@ add_executable(ayana-editor
     panels/TilePalettePanel.cpp
     panels/AnimatorPanel.cpp)
 ayana_add_shaders(ayana-editor SOURCES ${PROJECT_SOURCE_DIR}/shaders/imgui.slang INCLUDE_DIRS ${PROJECT_SOURCE_DIR}/shaders)
-target_link_libraries(ayana-editor PRIVATE ayana::scene ayana::scripting ayana::audio ayana::assets ayana_assist ayana_imgui SDL3::SDL3-static)
+target_link_libraries(ayana-editor PRIVATE ayana::scene ayana::scripting ayana::audio ayana::assets ayana::packaging ayana_assist ayana_imgui SDL3::SDL3-static)
 if(TARGET ayana_dotnet)
     target_link_libraries(ayana-editor PRIVATE ayana::dotnet) # C# scripts (D-057)
 endif()

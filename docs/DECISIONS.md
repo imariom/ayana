@@ -4103,6 +4103,24 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-207 A packaged game is the player, one pack file and compiled code (2026-12-16, TODO 0.14)
+
+* **File > Build Game** and `ayana-build PROJECT` make `<Name>.app` on macOS, or a folder on Windows and Linux, in
+  `<project>/Builds/<system>`. It's for the system it's made on, so
+  each system's is made there (CI tests all three). The package holds the
+  player, `game.pak`, the C++ module, the C# code compiled with NativeAOT (so no .NET is needed) and the third-party
+  notices. `packaging/` is for the editor and the tool only.
+* **The pack** (`core/Files.h`) is a plain list of files and their bytes, not compressed: pictures and sounds already
+  are. A mounted pack acts as a folder at its own path, so whatever reads a game's files with `readFile()` works with
+  both, and the player has no second way of loading.
+* **What's in it:** every asset a game can load, with its `.meta` file. C# and C++ source stays out; Lua is included as
+  text. It isn't encrypted: that would only slow down someone who wants the files.
+* **Replacing:** a new package is finished first, then takes the old one's place. Anything there that isn't a package
+  is an error.
+* **The player that ships** is the one next to the tool, so a Debug build of Ayana packages a Debug player.
+* **Signing** is ad hoc on macOS, enough to run. A downloaded game needs the developer's certificate and notarization,
+  which aren't done yet, nor are icons.
+
 ## D-206 Textures and models load on worker threads; what's drawn never shows a stand-in (2026-12-16, TODO 0.12)
 
 * **Workers** read, decode and cache (D-205's import functions); the main thread makes the GPU resources, about 8 MB

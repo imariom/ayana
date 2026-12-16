@@ -36,6 +36,7 @@ the modules to its left, so CMake rejects any dependency that points the wrong w
 | editor | `editor/` | Editor application (Dear ImGui), theme, panels | everything above + Dear ImGui + SDL3 |
 | assist | `editor/assist` (`ayana_assist`, `ayana_net`, `ayana_http`) | Ayana MCP and Assist without UI (D-163 to D-168, D-195 to D-202): Proposals and their checks, the tools and their JSON Schemas, MCP's JSON-RPC (`McpSession`), the loopback listener (`McpServer`), consent and waiting cards (`AgentHost`), Assist's conversation (`AssistSession`) and providers (`IAIProvider`: `MockProvider`, `OpenAIProvider`, `AnthropicProvider`), API keys in the OS's secure store (`Keys`), HTTPS with streamed replies (`HttpStream`: NSURLSession, WinHTTP or the system libcurl) and server-sent events (`SseParser`) | scene, nlohmann/json, OS sockets, the OS's HTTP client |
 | ayana-mcp | `editor/mcp` | The stdio relay agents start: finds `Library/mcp.json`, relays MCP to the editor, answers alone while it isn't running | `ayana_net`, nlohmann/json |
+| packaging | `packaging/` | `packageGame()` and `ayana-build`: a project as a standalone game (D-207). Used by the editor, never part of a game | assets, scripting, scripting/dotnet |
 | runtime | `runtime/` | `ayana-player`, the standalone game runtime | everything above, **not** editor |
 
 Rules:

@@ -106,7 +106,7 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
   - Depends on: none
   - Approach: find templates and managed files relative to the executable
 
-- [ ] **0.14 Package a desktop game in one click** `[MUST]` `[L]`
+- [x] **0.14 Package a desktop game in one click** `[MUST]` `[L]`
   - Why: games made with Ayana can't be shipped today
   - Current state: no packaging or Build menu; NativeAOT publishing for C# exists
   - Done when: a Build command turns MeadowDash into a standalone app for the current desktop system, and it runs on a machine without Ayana, the .NET SDK or source assets

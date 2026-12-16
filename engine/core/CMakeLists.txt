@@ -3,6 +3,7 @@ add_library(ayana_core STATIC
     src/CrashReport.cpp
     src/Debugger.cpp
     src/Diagnostic.cpp
+    src/Files.cpp
     src/FrameStats.cpp
     src/Guid.cpp
     src/JobSystem.cpp

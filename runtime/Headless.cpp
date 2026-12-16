@@ -2,6 +2,7 @@
 
 #include "Headless.h"
 
+#include <ayana/core/Files.h>
 #include "DebuggerWait.h"
 #include "CSharpGame.h"
 #include "CppGame.h"
@@ -290,7 +291,9 @@ int runHeadless(const HeadlessOptions& options) {
         log::error("No project at {}", options.projectPath);
         return 2;
     }
-    installCrashReports(options.crashDir.empty() ? project->root / "Library" / "Crashes"
+    const bool packaged = !options.packagedLibraries.empty();
+    installCrashReports(options.crashDir.empty() ? (packaged ? scripting::SaveData::userFolder(project->name) / "Crashes"
+                                                             : project->root / "Library" / "Crashes")
                                                  : std::filesystem::path(options.crashDir),
                         project->name);
     if (!options.debugCrash.empty() && !crashOnPurpose(options.debugCrash)) return 2;
@@ -313,13 +316,16 @@ int runHeadless(const HeadlessOptions& options) {
     platform::InputState input;
     scripting::ScriptSystem scripts;
     CSharpGame csharp;
-    csharp.load(project->root, options.buildScripts, static_cast<CSharpGame::Mode>(options.csharpMode));
     CppGame cpp;
-    cpp.load(project->root, options.buildScripts);
+    if (packaged) {
+        csharp.loadPackaged(options.packagedLibraries);
+        cpp.loadPackaged(options.packagedLibraries);
+    } else {
+        csharp.load(project->root, options.buildScripts, static_cast<CSharpGame::Mode>(options.csharpMode));
+        cpp.load(project->root, options.buildScripts);
+    }
     auto loader = [&assetDb](const std::string& path) -> std::optional<std::string> {
-        std::ifstream f(assetDb.absolutePath(path), std::ios::binary);
-        if (!f) return std::nullopt;
-        return std::string(std::istreambuf_iterator<char>(f), {});
+        return readTextFile(assetDb.absolutePath(path));
     };
     bool restart = false;
     bool quit = false; // game.quit(): the playtest ends there ("exit": "quit")
@@ -334,7 +340,8 @@ int runHeadless(const HeadlessOptions& options) {
         cpp.attach(scripts);
         scripts.setRestartHandler([&restart] { restart = true; });
         scripts.setQuitHandler([&quit] { quit = true; });
-        scripts.setSaveFolder(options.saveDir.empty() ? scripting::SaveData::projectFolder(project->root)
+        scripts.setSaveFolder(options.saveDir.empty() ? (packaged ? scripting::SaveData::userFolder(project->name)
+                                                                : scripting::SaveData::projectFolder(project->root))
                                                       : std::filesystem::path(options.saveDir));
         scripts.setInputActions(&*project); // after the save folder: the rebinds (D-182)
         // Display settings (D-191): the playtest's screen; requests are recorded, nothing to apply them to.
