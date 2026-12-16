@@ -172,8 +172,9 @@ public:
     // The game camera: cameraEffects().main when it's an enabled camera in an active object, else the first
     // enabled one (either mode). kNoEntity if there's none.
     EntityId mainCamera() const;
+    bool hasCamera() const { return mainCamera() != kNoEntity; }
 
-    // Copies the main perspective camera's transform/lens into `camera` (with the camera effects).
+    // Copies the main 3D camera's place, turn and lens into `camera` (with the camera effects).
     bool applyMainCamera(render::Camera& camera) const;
     // Where placed sounds are heard from: the first enabled Audio Listener in an active object, else the game camera
     // (D-209). kNoEntity with neither.

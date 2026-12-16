@@ -1471,12 +1471,11 @@ void EditorApp::clearSaveData() {
 void EditorApp::playFromCamera() {
     if (m_ctx.playing) return;
     const bool twoD = m_ctx.dimension == 1;
-    const auto wanted = twoD ? scene::CameraComponent::Mode::Orthographic2D : scene::CameraComponent::Mode::Perspective;
     play();
     scene::EntityId camera = scene::kNoEntity;
     for (const scene::EntityId e : m_scene.all())
         if (const auto* c = m_scene.get<scene::CameraComponent>(e);
-            c && c->enabled && c->mode == wanted && m_scene.isActiveInHierarchy(e)) {
+            c && c->enabled && (c->mode == scene::CameraComponent::Mode::Orthographic2D) == twoD && m_scene.isActiveInHierarchy(e)) {
             camera = e;
             break;
         }
@@ -1497,9 +1496,7 @@ void EditorApp::playFromCamera() {
         position = math::transformPoint(math::inverse(parentWorld), {m_camera2D.position.x, m_camera2D.position.y, world.z});
     } else {
         position = math::transformPoint(math::inverse(parentWorld), m_camera.position);
-        const math::quat world = math::quat::fromAxisAngle({0, 1, 0}, m_camera.yaw) *
-                                 math::quat::fromAxisAngle({1, 0, 0}, m_camera.pitch);
-        rotation = math::conjugate(parentRotation) * world;
+        rotation = math::conjugate(parentRotation) * m_camera.rotation;
     }
     m_scene.transform(camera).position = position;
     m_scene.transform(camera).rotation = rotation;

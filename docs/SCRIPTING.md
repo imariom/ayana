@@ -802,6 +802,13 @@ first enabled camera. C# `Camera.SetMain`, `Screen.Fade`, ...; C++ `camera::set_
 
 * `camera.main()`: that camera's object. `camera.screen_to_world(pixels)` and `camera.world_to_screen(point)`
   convert through the game's 2D camera (screen pixels from the top left, like `input.mouse_position`).
+* **In 3D**, `camera.screen_ray(pixels)` gives the ray into the scene from a screen point: its `origin`, and its `direction`, one
+  unit long. `camera.world_to_screen(point)` works there too, and gives (-1, -1) for a point behind the camera.
+  ```lua
+  local ray = camera.screen_ray(input.mouse_position())
+  local t = -ray.origin.y / ray.direction.y            -- where it meets the ground, y = 0
+  if t > 0 then marker.position = ray.origin + ray.direction * t end
+  ```
 * `camera.set_zoom(z)` / `camera.zoom()`: a zoom on top of the camera's own View Height (2 shows half as much); it
   lasts across scene loads. A pixel-perfect camera zooms in whole art-pixel steps.
 * `camera.shake(strength, seconds)`: shakes up to `strength` world units, easing out over `seconds` of game time

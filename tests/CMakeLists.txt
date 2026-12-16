@@ -98,6 +98,10 @@ if(TARGET ayana-player)
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/ui/test_ui_headless.py
                 $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
     set_tests_properties(ui_headless PROPERTIES TIMEOUT 180)
+    # The player's picture follows the 3D game camera (D-245).
+    add_test(NAME player_camera
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/ui/test_player_camera.py $<TARGET_FILE:ayana-player>)
+    set_tests_properties(player_camera PROPERTIES LABELS gpu TIMEOUT 320)
     # Game UI drawn over the game (D-102): pixels of a screenshot.
     add_test(NAME ui_render
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/ui/test_ui_render.py

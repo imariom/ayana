@@ -88,17 +88,17 @@ struct Light {
     float intensity = 2.2f;
 };
 
-// A game camera. Perspective cameras use the entity's transform; 2D cameras
+// A game camera. 3D cameras, perspective or orthographic, use the entity's transform; 2D cameras
 // look down -Z at the entity's (x, y) and show `viewHeight` world units
 // vertically (pixel-perfect: the nearest integer art-pixel scale).
 AYANA_COMPONENT(DisplayName = "Camera", Category = "Rendering", Icon = "video")
 struct CameraComponent {
     AYANA_ENUM()
-    enum class Mode : u8 { Perspective, Orthographic2D };
+    enum class Mode : u8 { Perspective, Orthographic2D, Orthographic3D };
 
     bool enabled = true;
     Mode mode = Mode::Perspective;
-    AYANA_FIELD(Min = 0.5, Tooltip = "2D: world units visible vertically")
+    AYANA_FIELD(Min = 0.5, Tooltip = "Orthographic: world units visible vertically")
     float viewHeight = 11.0f;
     AYANA_FIELD(Min = 1, Tooltip = "2D: art pixels per world unit")
     float pixelsPerUnit = 16.0f;

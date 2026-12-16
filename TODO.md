@@ -276,7 +276,7 @@ Goal: a small 3D scene you can play, with textured models, shadows, physics and 
   - Depends on: 0.7
   - Approach: resolve attachments in the RHI and a project setting
 
-- [ ] **2.7 Complete the 3D camera** `[MUST]` `[S]`
+- [x] **2.7 Complete the 3D camera** `[MUST]` `[S]`
   - Why: cameras can't roll, and 3D scenes can't use orthographic views
   - Current state: yaw and pitch only (`engine/render/include/ayana/render/Camera.h:10`); two modes (`engine/scene/include/ayana/scene/Components.h:93`)
   - Done when: the camera follows its object's full rotation, 3D orthographic works, and scripts can turn a screen point into a 3D ray

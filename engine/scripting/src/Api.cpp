@@ -11,6 +11,7 @@
 #include "ayana/scene/PhysicsSystem2D.h"
 #include "ayana/platform/InputActions.h"
 #include "ayana/platform/InputNames.h"
+#include "ayana/render/Camera.h"
 #include "ayana/render/Camera2D.h"
 #include "ayana/scene/Localization.h"
 #include "ayana/scene/Pathfinding.h"
@@ -1029,7 +1030,24 @@ render::Camera2D screenCamera(const Context& ctx, math::vec2& viewPoints, float&
     }
     return camera;
 }
+// The game's 3D camera; false when it shows a 2D one, which wins, or has none.
+bool screenCamera3D(const Context& ctx, render::Camera& camera, float& aspect) {
+    aspect = ctx.screenSize.x / std::max(1.0f, ctx.screenSize.y);
+    return ctx.scene && !ctx.scene->hasCamera2D() && aspect > 0.0f && ctx.scene->applyMainCamera(camera);
+}
 } // namespace
+
+ScreenRay camera_screen_ray(Context& ctx, math::vec2 pixels) {
+    if (!finite(ctx, "camera.screen_ray", {pixels.x, pixels.y})) return {};
+    render::Camera camera;
+    float aspect = 1.0f;
+    if (!screenCamera3D(ctx, camera, aspect)) {
+        ctx.fail("camera.screen_ray: the game's camera isn't a 3D one");
+        return {};
+    }
+    const render::ViewRay ray = camera.ray({pixels.x / ctx.screenSize.x * 2.0f - 1.0f, 1.0f - pixels.y / ctx.screenSize.y * 2.0f}, aspect);
+    return {ray.origin, ray.direction};
+}
 
 math::vec3 camera_screen_to_world(Context& ctx, math::vec2 pixels) {
     if (!finite(ctx, "camera.screen_to_world", {pixels.x, pixels.y})) return {};
@@ -1042,6 +1060,12 @@ math::vec3 camera_screen_to_world(Context& ctx, math::vec2 pixels) {
 
 math::vec2 camera_world_to_screen(Context& ctx, math::vec3 point) {
     if (!finite(ctx, "camera.world_to_screen", point)) return {};
+    render::Camera camera3D;
+    if (float aspect = 1.0f; screenCamera3D(ctx, camera3D, aspect)) {
+        const math::vec4 clip = camera3D.projection(aspect) * camera3D.view() * math::vec4(point, 1.0f);
+        if (clip.w <= 1e-6f || (camera3D.orthoHeight > 0.0f && math::dot(point - camera3D.position, camera3D.forward()) < 0.0f)) return {-1.0f, -1.0f};
+        return {(clip.x / clip.w * 0.5f + 0.5f) * ctx.screenSize.x, (0.5f - clip.y / clip.w * 0.5f) * ctx.screenSize.y};
+    }
     math::vec2 view;
     float density = 1.0f;
     const render::Camera2D camera = screenCamera(ctx, view, density);

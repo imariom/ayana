@@ -141,15 +141,18 @@ struct Compared {
 
 // Every pixel that isn't at an edge, where the two may round differently.
 Compared compare(const Pixels& pixels, const render::RenderWorld& world, const render::Camera& camera) {
-    const math::mat4 unproject = math::inverse(camera.projection(static_cast<float>(kW) / static_cast<float>(kH)) * camera.view());
+    const bool flat = camera.orthoHeight > 0.0f;
     std::vector<std::optional<Hit>> hits;
     for (u32 y = 0; y < kH; ++y)
         for (u32 x = 0; x < kW; ++x) {
-            const vec4 far4 = unproject * vec4((static_cast<float>(x) + 0.5f) / kW * 2.0f - 1.0f, 1.0f - (static_cast<float>(y) + 0.5f) / kH * 2.0f, 0.5f, 1.0f);
-            const vec3 dir = math::normalize(far4.xyz() / far4.w - camera.position);
+            // The way through the pixel, from the camera's own axes, not its matrices.
+            const float across = ((static_cast<float>(x) + 0.5f) / kW * 2.0f - 1.0f) * kW / kH, above = 1.0f - (static_cast<float>(y) + 0.5f) / kH * 2.0f;
+            const float half = flat ? camera.orthoHeight * 0.5f : std::tan(camera.fovY * 0.5f);
+            const vec3 aside = math::rotate(camera.rotation, {across * half, above * half, 0}), ahead = math::rotate(camera.rotation, {0, 0, -1});
+            const vec3 from = flat ? camera.position + aside : camera.position, dir = flat ? ahead : math::normalize(ahead + aside);
             std::optional<Hit> nearest;
             for (usize i = 0; i < world.draws.size(); ++i)
-                if (std::optional<Hit> h = meet(world.draws[i], camera.position, dir); h && (!nearest || h->t < nearest->t)) {
+                if (std::optional<Hit> h = meet(world.draws[i], from, dir); h && (!nearest || h->t < nearest->t)) {
                     h->item = i;
                     nearest = h;
                 }
@@ -170,7 +173,7 @@ Compared compare(const Pixels& pixels, const render::RenderWorld& world, const r
                 c.worstEmpty = std::max(c.worstEmpty, apart(pixels[i], toScreen(world.clearColor)));
                 continue;
             }
-            const int off = apart(pixels[i], toScreen(shade(world, world.draws[h->item].material, camera.position, h->position, h->normal)));
+            const int off = apart(pixels[i], toScreen(shade(world, world.draws[h->item].material, flat ? h->position - math::rotate(camera.rotation, {0, 0, -1}) : camera.position, h->position, h->normal)));
             ++c.perItem[h->item];
             ++(h->face == 6 ? c.spheres : c.cubes);
             int& worst = h->face == 6 ? c.worstSphere : c.worstCube;
@@ -217,6 +220,30 @@ TEST_CASE("render 3D: a lit scene has the colors its lights and materials give")
     CHECK(c.worstCube <= 2);
     CHECK(c.worstEmpty <= 1);
     CHECK(c.worstSphere <= 6); // made of flat triangles
+}
+
+TEST_CASE("render 3D: a rolled camera and an orthographic one see what they should") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    render::RenderWorld world = emptyWorld();
+    using render::MeshId;
+    world.draws.push_back(item(MeshId::Cube, {0, -1.0f, 0}, {}, {8, 0.2f, 8}, {{0.5f, 0.5f, 0.45f}, 0.0f, 0.9f}));
+    world.draws.push_back(item(MeshId::Cube, {-1.2f, 0, 0}, {0.3f, 0.6f, 0.2f}, {0.7f, 1.6f, 1.2f}, {{0.8f, 0.15f, 0.1f}, 0.0f, 0.4f}));
+    world.draws.push_back(item(MeshId::Sphere, {1.2f, 0, -0.4f}, {}, {1.5f, 1.5f, 1.5f}, {{0.9f, 0.7f, 0.3f}, 1.0f, 0.5f}));
+    render::Camera rolled = cameraAt({0.4f, 1.6f, 4.5f}, {0.1f, -0.1f, 0});
+    rolled.rotation = rolled.rotation * math::quat::fromAxisAngle({0, 0, 1}, 0.6f);
+    render::Camera flat = cameraAt({2.0f, 2.5f, 4.0f}, {0, -0.2f, 0});
+    flat.orthoHeight = 4.0f;
+    render::Camera both = flat;
+    both.rotation = both.rotation * math::quat::fromAxisAngle({0, 0, 1}, -0.9f);
+    for (const render::Camera& camera : {rolled, flat, both}) {
+        const Compared c = compare(draw(gpu, world, camera), world, camera);
+        INFO("cubes ", c.cubes, " off by ", c.worstCube, ", spheres ", c.spheres, " off by ", c.worstSphere, ", empty ", c.empty, " off by ", c.worstEmpty);
+        for (const usize pixels : c.perItem) CHECK(pixels > 200);
+        CHECK(c.worstCube <= 2);
+        CHECK(c.worstEmpty <= 1);
+        CHECK(c.worstSphere <= 6);
+    }
 }
 
 TEST_CASE("render 3D: what's nearer covers what's behind, whatever the order") {

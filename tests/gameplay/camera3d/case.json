@@ -1,0 +1,11 @@
+{
+  "about": "The 3D camera from scripts (TODO 2.7, D-245): screen_ray and world_to_screen through a perspective, a rolled and an orthographic camera, a point behind it, zoom, and the ray's way back to the screen.",
+  "seconds": 2,
+  "watch": [
+    "=camera.zoom()"
+  ],
+  "expect": {
+    "exit": "quit"
+  },
+  "script": "Driver"
+}

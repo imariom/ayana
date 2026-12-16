@@ -177,12 +177,13 @@ Each component is a property of the same name, `null` when the object has none:
 | Method | Returns | Description |
 |---|---|---|
 | `Main()` | `Entity?` | The camera the game shows (the one set_main picked, else the first enabled camera), or nothing. |
-| `ScreenToWorld(Vector2 pixels)` | `Vector3` | The world point at a screen point (pixels from the top left), through the game's 2D camera. |
+| `ScreenRay(Vector2 pixels)` | `ScreenRay` | The ray into a 3D scene from a screen point (pixels from the top left), through the game's 3D camera: for finding what's under the mouse. Fails without a 3D camera. |
+| `ScreenToWorld(Vector2 pixels)` | `Vector3` | The world point at a screen point (pixels from the top left), through the game's 2D camera. In 3D, see camera.screen_ray. |
 | `SetMain(Entity? camera = null)` | `void` | Makes this object's camera the one the game shows (nil: the first enabled camera again). Lasts until the scene changes. |
 | `SetZoom(float zoom)` | `void` | Sets the zoom (more than 0); it lasts across scene loads. |
 | `Shake(float strength, float seconds)` | `void` | Shakes the camera up to `strength` world units, fading out over `seconds` of game time (0 stops a shake). |
 | `Shaking()` | `bool` | Whether the camera is shaking. |
-| `WorldToScreen(Vector3 point)` | `Vector2` | Where a world point is on the screen, in pixels from the top left, through the game's 2D camera. |
+| `WorldToScreen(Vector3 point)` | `Vector2` | Where a world point is on the screen, in pixels from the top left, through the game's camera. A point behind a 3D camera isn't on it: (-1, -1). |
 | `Zoom()` | `float` | The zoom on top of the camera's own size: 1 is as set in the Inspector, 2 shows half as much. |
 
 ## Display
@@ -507,7 +508,7 @@ Plays a sound asset (engine/audio). Started by the script system on Play when `p
 
 ### CameraComponent
 
-A game camera. Perspective cameras use the entity's transform; 2D cameras look down -Z at the entity's (x, y) and show `viewHeight` world units vertically (pixel-perfect: the nearest integer art-pixel scale).
+A game camera. 3D cameras, perspective or orthographic, use the entity's transform; 2D cameras look down -Z at the entity's (x, y) and show `viewHeight` world units vertically (pixel-perfect: the nearest integer art-pixel scale).
 
 | Property | Type | Access | Description |
 |---|---|---|---|
@@ -1056,6 +1057,15 @@ Animates an element and everything on it (polish 3.25): moves, scales, fades and
 
 ## Structs and enums
 
+### ScreenRay
+
+What's under a point of the screen, seen through a 3D camera (camera.screen_ray, TODO 2.7).
+
+| Field | Type | Description |
+|---|---|---|
+| `Origin` | `Vector3` | on the camera's near plane |
+| `Direction` | `Vector3` | one unit long |
+
 ### Contact2D
 
 One of an object's contacts (entity:contact, M3-G step 15).
@@ -1097,7 +1107,7 @@ Hinge: turns about one point (limits, motor). Distance: keeps a fixed length. Sp
 
 ### Mode
 
-`Perspective`, `Orthographic2D`
+`Perspective`, `Orthographic2D`, `Orthographic3D`
 
 ### ParticleDone
 

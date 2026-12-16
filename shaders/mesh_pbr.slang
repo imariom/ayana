@@ -94,7 +94,7 @@ float3 fresnelSchlick(float cosTheta, float3 F0) {
 
 // `open`: how much of the light from around gets here. The sun's own doesn't depend on it.
 float3 shade(float3 worldPos, float3 N, float3 albedo, float metallic, float roughness, float open = 1.0) {
-    float3 V = normalize(frame.cameraPos.xyz - worldPos);
+    float3 V = toEye(frame, worldPos);
     float3 L = normalize(-frame.lightDir.xyz);
     float3 H = normalize(V + L);
     roughness = clamp(roughness, 0.04, 1.0);

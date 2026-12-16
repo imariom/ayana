@@ -119,14 +119,14 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     fu.proj = camera.projection(width / height);
     fu.viewProj = fu.proj * fu.view;
     fu.invViewProj = inverse(fu.viewProj);
-    fu.cameraPos = vec4(camera.position, 1.0f);
+    fu.cameraPos = vec4(camera.position, camera.orthoHeight > 0.0f ? 1.0f : 0.0f);
     fu.lightDir = vec4(normalize(world.sun.direction), world.sun.intensity);
     fu.lightColor = vec4(world.sun.color, 1.0f);
     fu.skyColor = vec4(world.skyAmbient, 1.0f);
     fu.groundColor = vec4(world.groundAmbient, 1.0f);
     fu.params = vec4(world.time, width, height, 1.0f);
     const u32 frame = m_ctx.uniforms(fu);
-    sortMeshes(world, camera.position);
+    sortMeshes(world, camera);
 
     const bool blooms = world.bloomStrength3D > 0.0f;
     const bool gridAfter = blooms && world.drawGrid;
@@ -247,14 +247,15 @@ void Scene3D::releaseStaleTextureSets() {
     });
 }
 
-void Scene3D::sortMeshes(const RenderWorld& world, vec3 eye) {
+void Scene3D::sortMeshes(const RenderWorld& world, const Camera& camera) {
     m_solid.clear();
     m_blended.clear();
     for (const DrawItem& item : world.draws) {
         const GpuMesh* gm = item.gpuMesh ? item.gpuMesh : mesh(item.mesh);
         if (!gm) continue;
         Drawn d{&item, gm, keyOf(item, *gm)};
-        d.distance = length(item.model.cols[3].xyz() - eye);
+        const vec3 away = item.model.cols[3].xyz() - camera.position;
+        d.distance = camera.orthoHeight > 0.0f ? dot(away, camera.forward()) : length(away);
         (d.key.blended() ? m_blended : m_solid).push_back(d);
     }
     // Solid ones by pipeline, which saves changing it; blended ones from the furthest to the nearest, so they mix right.

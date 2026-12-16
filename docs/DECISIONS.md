@@ -4103,6 +4103,17 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-245 A 3D camera has its object's full turn (2026-12-16, TODO 2.7)
+
+* **`render::Camera` holds a rotation**, not yaw and pitch, so a game camera can roll. The Scene view stays level with the horizon,
+  as flying around leaning over is no way to build; opening a scene takes the place of its camera without the roll.
+* **Orthographic 3D is a camera mode of its own** beside Orthographic 2D, which is the 2D renderer's camera (art pixels, sorting
+  layers). It shows View Height world units from bottom to top, like the 2D one.
+* **`camera.screen_ray(pixels)`** gives scripts the ray under a screen point. `camera.world_to_screen` works with both kinds of
+  camera now. `camera.screen_to_world` stays 2D: in 3D a screen point is a line, not a point.
+* **The player follows the 3D game camera every frame.** It only read it when a scene loaded, so a game that moved its camera showed
+  a still picture, though the editor's Game view was right. Flying around in the player is now for scenes without a camera.
+
 ## D-244 Occlusion maps, and a reference that's worked out (2026-12-16, TODO 2.2)
 
 * **Occlusion is a map of its own**, read from red with a strength, as in glTF; it can be the same file as the metal/rough map. It
