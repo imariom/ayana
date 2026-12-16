@@ -39,6 +39,25 @@ void setValue(ImportSettings& settings, std::string_view key, std::string value)
     }
 }
 
+constexpr std::string_view kFrameKey = "texture.frame";
+
+std::optional<SpriteFrame> parseFrame(const std::string& text) {
+    std::istringstream in(text);
+    in.imbue(std::locale::classic());
+    SpriteFrame f;
+    if (!(in >> f.x >> f.y >> f.width >> f.height >> f.pivot.x >> f.pivot.y)) return std::nullopt;
+    if (f.x < 0 || f.y < 0 || f.width < 1 || f.height < 1) return std::nullopt;
+    std::getline(in >> std::ws, f.name);
+    return f;
+}
+
+std::string frameText(const SpriteFrame& f) {
+    std::string text = std::format("{} {} {} {} {} {}", f.x, f.y, f.width, f.height, f.pivot.x, f.pivot.y);
+    if (!f.name.empty()) text += ' ' + f.name;
+    std::ranges::replace_if(text, [](char c) { return c == '\n' || c == '\r'; }, ' '); // a setting is one line
+    return text;
+}
+
 // Read in the "C" locale. (std::from_chars for floats needs macOS 26.)
 template <typename T>
 T number(std::string_view text, T fallback) {
@@ -230,12 +249,17 @@ TextureImport TextureImport::from(const ImportSettings& settings) {
     TextureImport t;
     t.smooth = valueOf(settings, "texture.filter") == "smooth";
     t.maxSize = number<u32>(valueOf(settings, "texture.max_size"), 0);
+    for (const auto& [key, value] : settings)
+        if (key == kFrameKey)
+            if (std::optional<SpriteFrame> f = parseFrame(value)) t.frames.push_back(std::move(*f));
     return t;
 }
 
 void TextureImport::store(ImportSettings& settings) const {
     setValue(settings, "texture.filter", smooth ? "smooth" : "");
     setValue(settings, "texture.max_size", maxSize ? std::to_string(maxSize) : "");
+    std::erase_if(settings, [](const auto& s) { return s.first == kFrameKey; });
+    for (const SpriteFrame& f : frames) settings.emplace_back(kFrameKey, frameText(f));
 }
 
 ModelImport ModelImport::from(const ImportSettings& settings) {

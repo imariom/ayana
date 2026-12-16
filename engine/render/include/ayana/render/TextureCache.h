@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 namespace ayana::render {
 
@@ -19,9 +20,20 @@ struct CachedTexture {
     u32 width = 0;              // of the file, which world sizes follow; the texture may be smaller (max size)
     u32 height = 0;
     SpriteFilter filter = SpriteFilter::Nearest; // how sprites and tiles sample it (import settings, D-205)
+    std::vector<assets::SpriteFrame> frames; // its sprites (import settings, D-210), inside the image; often none
     u64 revision = 0;           // bumps when the file is reloaded
     bool failed = false;
 };
+
+// One frame of a texture: a cell of a columns x rows grid, with its pivot in the middle; or, with a 1 x 1 grid, one of
+// the texture's own frames; or the whole image when it has none (D-210).
+struct FrameView {
+    math::vec4 uv{0, 0, 1, 1}; // u0, v0, u1, v1 (v down)
+    math::vec2 size;           // in the file's pixels
+    math::vec2 pivot{0.5f, 0.5f};
+};
+i32 frameCount(const CachedTexture& texture, i32 columns, i32 rows); // at least 1
+FrameView frameView(const CachedTexture& texture, i32 columns, i32 rows, i32 frame); // the nearest frame there is
 
 // GPU textures for the project's image assets, loaded on first use and
 // reloaded when the asset database reports a change.

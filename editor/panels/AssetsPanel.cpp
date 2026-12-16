@@ -598,6 +598,7 @@ void AssetsPanel::drawUiAssets(EditorContext& ctx) {
             group = 2;
             const render::CachedTexture* t = ctx.textures ? ctx.textures->get(a->path) : nullptr;
             if (const auto u = uses.find(a->path); u != uses.end()) caption = u->second;
+            else if (t && !t->failed && t->frames.size() > 1) caption = std::format("{} frames", t->frames.size());
             else caption = t && !t->failed ? std::format("{} \xc3\x97 {}", t->width, t->height) : std::string("Image");
         }
         if (group < 0) continue;

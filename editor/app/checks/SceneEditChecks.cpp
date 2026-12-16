@@ -5,6 +5,7 @@
 #include "../EditorContext.h"
 
 #include <ayana/core/Log.h>
+#include <ayana/scene/Sprites.h>
 
 #include <imgui.h>
 
@@ -452,6 +453,7 @@ void EditorApp::debugImport(u64 frame) {
     static u32 width = 0;
     static std::string guid, model;
     static float height = 0.0f;
+    static scene::EntityId sprite = scene::kNoEntity;
     switch (frame) {
     case 5: {
         m_ctx.assetsFolderRequest = "Textures";
@@ -501,8 +503,23 @@ void EditorApp::debugImport(u64 frame) {
     }
     case 20:
         check(m_ctx.selectedAsset == kTexture, "import: an asset picked elsewhere stays picked in Assets ('" + m_ctx.selectedAsset + "')");
+        // Its sprites (D-210): a frame with its own rectangle and pivot.
+        set(kTexture, assets::TextureImport{.frames = {{.width = 16, .height = 16}, {.x = 16, .y = 16, .width = 32, .height = 16, .pivot = {0.5f, 0.0f}, .name = "wide"}}},
+            "Sprite frames of tileset");
+        sprite = m_commands.createSprite(kTexture, scene::kNoEntity, math::vec3{500.0f, 500.0f, 0.0f});
+        m_scene.get<scene::SpriteRenderer>(sprite)->firstFrame = 1;
         break;
-    case 24: endCheck(); break;
+    case 23: {
+        const render::CachedTexture* t = m_textures.get(kTexture);
+        const scene::SpriteRenderer& sr = *m_scene.get<scene::SpriteRenderer>(sprite);
+        const scene::SpritePlacement p = scene::placeSprite(sr, *t, m_scene.worldMatrix(sprite));
+        check(t->frames.size() == 2 && sr.columns == 1 && p.size.x == 2.0f && p.size.y == 1.0f && p.center.y == 500.5f,
+              std::format("import: a sprite shows the texture's frame, standing on its pivot ({} x {} at {})", p.size.x, p.size.y, p.center.y));
+        m_ctx.selectedAsset.clear();
+        break;
+    }
+    case 25: m_ctx.selectedAsset = kTexture; break;
+    case 40: endCheck(); break;
     default: break;
     }
 }

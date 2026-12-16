@@ -934,7 +934,8 @@ end
 
 ### Sprite animation (M3-G, D-190)
 
-* **Clips** (`.anim`, Assets > New Animation Clip): frames of a sprite sheet (its grid, and cells like `0-3 6`), a
+* **Clips** (`.anim`, Assets > New Animation Clip): frames of a sprite sheet (its grid, or `1 1` for the frames in the
+  texture's import settings, and cells like `0-3 6`), a
   speed in frames a second, whether it loops, and **events** on frames (`2 step`).
 * **Animators** (`.animator`, Assets > New Animator): **parameters** (float, int, bool or trigger), **states** (each
   plays a clip at a speed; one is the start) and **transitions** between them with conditions, all needed:

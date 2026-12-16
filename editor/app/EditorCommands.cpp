@@ -589,7 +589,7 @@ EntityId EditorCommands::createSprite(const std::string& texturePath, EntityId p
     sr.texture = texturePath;
     // A horizontal strip of square frames (e.g. 96 x 16) becomes a sprite sheet.
     if (const render::CachedTexture* t = m_ctx.textures ? m_ctx.textures->get(texturePath) : nullptr) {
-        if (!t->failed && t->height > 0 && t->width > t->height && t->width % t->height == 0) {
+        if (!t->failed && t->frames.empty() && t->height > 0 && t->width > t->height && t->width % t->height == 0) {
             sr.columns = static_cast<i32>(t->width / t->height);
             sr.frameCount = sr.columns;
             sr.fps = 8.0f;

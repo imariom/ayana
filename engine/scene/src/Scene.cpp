@@ -1,6 +1,7 @@
 #include "ayana/scene/Scene.h"
 #include "ayana/scene/Ui.h"
 #include "ayana/scene/ScriptList.h"
+#include "ayana/scene/Sprites.h"
 #include "ayana/scene/Particles.h"
 #include "ayana/scene/Shadows2D.h"
 #include "ayana/core/Profile.h"
@@ -71,23 +72,18 @@ const char* toString(ColliderShape2D shape) {
     return "?";
 }
 
-i32 SpriteRenderer::currentFrame() const {
-    const i32 cells = std::max(1, columns * rows);
+i32 SpriteRenderer::currentFrame(i32 frames) const {
     const i32 count = std::max(1, frameCount);
     const i32 offset = fps > 0.0f ? static_cast<i32>(time * fps) % count : 0;
-    return std::clamp(firstFrame + offset, 0, cells - 1);
+    return std::clamp(firstFrame + offset, 0, std::max(1, frames) - 1);
 }
 
 namespace {
 float srgbToLinear(float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); }
 
 void appendParticles(render::RenderWorld& out, const ParticleEmitter2D& e, const render::CachedTexture& tex,
-                     const math::mat4& w) {
-    const i32 cols = std::max(1, e.columns), rows = std::max(1, e.rows);
-    const i32 frames = cols * rows;
-    const float cw = 1.0f / static_cast<float>(cols), ch = 1.0f / static_cast<float>(rows);
-    // The height of a particle 1 unit wide.
-    const float aspect = (static_cast<float>(tex.height) * ch) / std::max(1.0f, static_cast<float>(tex.width) * cw);
+                     const math::mat4& w, const math::vec4* view) {
+    const i32 frames = render::frameCount(tex, e.columns, e.rows);
     const ParticleOrigin origin{{w.cols[3].x, w.cols[3].y},
                                 std::atan2(w.cols[0].y, w.cols[0].x),
                                 {length(w.cols[0].xyz()), length(w.cols[1].xyz())}};
@@ -104,10 +100,11 @@ void appendParticles(render::RenderWorld& out, const ParticleEmitter2D& e, const
         const ParticlePose pose = particlePose(e, p, origin);
         d.center = pose.center;
         d.depth = w.cols[3].z;
-        d.size = {size * pose.scale.x, size * aspect * pose.scale.y};
+        const render::FrameView shown = render::frameView(tex, e.columns, e.rows, frame); // centered: its pivot isn't used
+        d.size = {size * pose.scale.x, size * (shown.size.y / std::max(1.0f, shown.size.x)) * pose.scale.y};
         d.rotation = pose.rotation;
-        const float u0 = static_cast<float>(frame % cols) * cw, v0 = static_cast<float>(frame / cols) * ch;
-        d.uvRect = {u0, v0, u0 + cw, v0 + ch};
+        d.uvRect = shown.uv;
+        if (view && !rectInView(d.center, d.size, d.rotation, *view)) continue;
         const float k = std::max(0.0f, e.brightness);
         d.color = {srgbToLinear(color.x) * k, srgbToLinear(color.y) * k, srgbToLinear(color.z) * k,
                    color.w};
@@ -472,34 +469,30 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             const render::CachedTexture* tex = textures->get(s.texture);
             if (tex && !tex->failed) {
                 const mat4 w = worldMatrix(id);
-                const i32 cols = std::max(1, s.columns), rows = std::max(1, s.rows);
-                const i32 frame = s.currentFrame();
-                const float fw = static_cast<float>(tex->width) / static_cast<float>(cols);
-                const float fh = static_cast<float>(tex->height) / static_cast<float>(rows);
-                const vec3 scale{length(w.cols[0].xyz()), length(w.cols[1].xyz()), 1.0f};
-                render::SpriteDraw d;
-                d.texture = tex->texture;
-                d.filter = tex->filter;
-                d.center = {w.cols[3].x, w.cols[3].y};
-                d.depth = w.cols[3].z;
-                d.size = {fw / s.pixelsPerUnit * scale.x * (s.flipX ? -1.0f : 1.0f), fh / s.pixelsPerUnit * scale.y};
-                d.rotation = std::atan2(w.cols[0].y, w.cols[0].x);
-                const float u0 = static_cast<float>(frame % cols) / static_cast<float>(cols);
-                const float v0 = static_cast<float>(frame / cols) / static_cast<float>(rows);
-                d.uvRect = {u0, v0, u0 + 1.0f / static_cast<float>(cols), v0 + 1.0f / static_cast<float>(rows)};
-                const float k = std::max(0.0f, s.brightness);
-                d.color = {srgbToLinear(s.color.x) * k, srgbToLinear(s.color.y) * k, srgbToLinear(s.color.z) * k,
-                           s.color.w};
-                d.order = s.order;
-                d.blend = s.blend;
-                d.emissive = std::clamp(s.emissive, 0.0f, 1.0f);
-                out.sprites.push_back(d);
+                const SpritePlacement at = placeSprite(s, *tex, w);
+                if (!tileView || rectInView(at.center, at.size, at.rotation, *tileView)) {
+                    render::SpriteDraw d;
+                    d.texture = tex->texture;
+                    d.filter = tex->filter;
+                    d.center = at.center;
+                    d.depth = w.cols[3].z;
+                    d.size = {at.size.x * (s.flipX ? -1.0f : 1.0f), at.size.y};
+                    d.rotation = at.rotation;
+                    d.uvRect = at.uv;
+                    const float k = std::max(0.0f, s.brightness);
+                    d.color = {srgbToLinear(s.color.x) * k, srgbToLinear(s.color.y) * k, srgbToLinear(s.color.z) * k,
+                               s.color.w};
+                    d.order = s.order;
+                    d.blend = s.blend;
+                    d.emissive = std::clamp(s.emissive, 0.0f, 1.0f);
+                    out.sprites.push_back(d);
+                }
             }
         }
         if (const ParticleEmitter2D* e = get<ParticleEmitter2D>(id);
             e && e->enabled && textures && !e->state.particles.empty()) {
             const render::CachedTexture* tex = e->texture.empty() ? textures->white() : textures->get(e->texture);
-            if (tex && !tex->failed) appendParticles(out, *e, *tex, worldMatrix(id));
+            if (tex && !tex->failed) appendParticles(out, *e, *tex, worldMatrix(id), tileView);
         }
         if (const MeshRenderer* mr = get<MeshRenderer>(id); mr && mr->enabled) {
             if (mr->model.empty()) {

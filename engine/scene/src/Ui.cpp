@@ -402,14 +402,11 @@ struct Drawer {
         const rhi::TextureHandle handle = tex ? tex->texture : plain ? plain->texture : rhi::TextureHandle{};
         const vec4 color = toLinear(img.color * tint);
         const render::SpriteFilter filter = img.smooth ? render::SpriteFilter::Linear : render::SpriteFilter::Nearest;
-        // The sheet cell.
-        const i32 cols = std::max(1, img.columns), rows = std::max(1, img.rows);
-        const i32 frame = std::clamp(img.frame, 0, cols * rows - 1);
-        const float cw = 1.0f / static_cast<float>(cols), ch = 1.0f / static_cast<float>(rows);
-        const vec4 cell{static_cast<float>(frame % cols) * cw, static_cast<float>(frame / cols) * ch,
-                        static_cast<float>(frame % cols + 1) * cw, static_cast<float>(frame / cols + 1) * ch};
-        const vec2 cellPx = tex ? vec2{static_cast<float>(tex->width) * cw, static_cast<float>(tex->height) * ch}
-                                : vec2{1.0f, 1.0f};
+        // The sheet cell, or the texture's own frame.
+        const render::FrameView shown = tex ? render::frameView(*tex, img.columns, img.rows, img.frame)
+                                            : render::FrameView{.size = {1.0f, 1.0f}};
+        const vec4 cell = shown.uv;
+        const vec2 cellPx = shown.size;
         const float unit = scale / std::max(0.01f, img.pixelScale); // screen pixels per image pixel
 
         switch (tex ? img.mode : (img.mode == UiImageMode::Filled ? UiImageMode::Filled : UiImageMode::Simple)) {

@@ -10,6 +10,7 @@
 #include "HierarchyPanel.h"
 
 #include <ayana/core/Log.h>
+#include <ayana/scene/Sprites.h>
 
 #include <imgui_internal.h>
 
@@ -123,12 +124,8 @@ std::optional<SpriteQuad> spriteQuad(const EditorContext& ctx, scene::EntityId e
     const render::CachedTexture* tex = ctx.textures->get(s.get<scene::SpriteRenderer>(e)->texture);
     if (!tex || tex->failed) return std::nullopt;
     const mat4 w = s.worldMatrix(e);
-    const float fw = static_cast<float>(tex->width) / static_cast<float>(std::max(1, s.get<scene::SpriteRenderer>(e)->columns));
-    const float fh = static_cast<float>(tex->height) / static_cast<float>(std::max(1, s.get<scene::SpriteRenderer>(e)->rows));
-    const vec2 scale{math::length(w.cols[0].xyz()), math::length(w.cols[1].xyz())};
-    return SpriteQuad{w.cols[3].xyz(),
-                      {fw / s.get<scene::SpriteRenderer>(e)->pixelsPerUnit * scale.x * 0.5f, fh / s.get<scene::SpriteRenderer>(e)->pixelsPerUnit * scale.y * 0.5f},
-                      std::atan2(w.cols[0].y, w.cols[0].x)};
+    const scene::SpritePlacement p = scene::placeSprite(*s.get<scene::SpriteRenderer>(e), *tex, w);
+    return SpriteQuad{{p.center.x, p.center.y, w.cols[3].z}, p.size * 0.5f, p.rotation};
 }
 
 bool quadContains(const SpriteQuad& q, vec2 p) {
@@ -591,7 +588,10 @@ bool SceneViewPanel::drawRectTool(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     vec2 half{math::length(ax) * 0.5f, math::length(ay) * 0.5f};
     ax = math::length(ax) > 1e-6f ? math::normalize(ax) : vec3{1, 0, 0};
     ay = math::length(ay) > 1e-6f ? math::normalize(ay) : vec3{0, 1, 0};
-    if (const auto q = spriteQuad(ctx, e)) half = q->half;
+    if (const auto q = spriteQuad(ctx, e)) {
+        half = q->half;
+        center = q->center; // away from the object when the pivot isn't in the middle
+    }
     if (m_rectPart >= 0) { // the frame of reference stays fixed while dragging
         ax = m_rectAxisX;
         ay = m_rectAxisY;
@@ -649,7 +649,7 @@ bool SceneViewPanel::drawRectTool(EditorContext& ctx, ImVec2 min, ImVec2 max) {
             m_rectHalf = half;
             m_rectGrab = *grab;
             m_startScale = s.transform(e).scale;
-            m_startWorld = center;
+            m_startWorld = world.cols[3].xyz();
             captureGroup(ctx);
         }
     }
@@ -694,7 +694,11 @@ bool SceneViewPanel::drawRectTool(EditorContext& ctx, ImVec2 min, ImVec2 max) {
                 scene::Transform& t = s.transform(e);
                 if (size0.x > 1e-6f) t.scale.x = m_startScale.x * size.x / size0.x;
                 if (size0.y > 1e-6f) t.scale.y = m_startScale.y * size.y / size0.y;
-                setWorldPosition(s, e, m_rectCenter + ax * shift.x + ay * shift.y);
+                // The object sits at the pivot, whose distance from the center grows with the size.
+                const vec3 fromCenter = m_startWorld - m_rectCenter;
+                const float px = size0.x > 1e-6f ? math::dot(fromCenter, ax) * size.x / size0.x : 0.0f;
+                const float py = size0.y > 1e-6f ? math::dot(fromCenter, ay) * size.y / size0.y : 0.0f;
+                setWorldPosition(s, e, m_rectCenter + ax * (shift.x + px) + ay * (shift.y + py));
             }
             const scene::Transform& after = s.transform(e);
             if (!(math::nearlyEqual(after.position, before.position, 0.0f) && math::nearlyEqual(after.scale, before.scale, 0.0f)))

@@ -35,6 +35,12 @@ private:
     scene::EntityId m_lastSelected = scene::kNoEntity;
     bool m_showAsset = false;
     float m_scaleEdit = 0.0f; // a model's scale while it's being dragged or typed
+    // A texture's sprites (D-210). True, and what changed in `what`, when `frames` should be kept.
+    bool drawFrames(const render::CachedTexture& texture, std::vector<assets::SpriteFrame>& frames,
+                    const char*& what);
+    std::vector<assets::SpriteFrame> m_frameEdit; // while one is being dragged or typed
+    bool m_editingFrames = false;
+    int m_frame = 0; // the one shown
     void addComponentMenu(EditorContext& ctx, scene::EntityId id);
 
     // Scripts (InspectorScripts.cpp, D-096): a card per script, and the scripts under Add Component.
