@@ -5,7 +5,8 @@
 
 Packages Meadow Dash in each language (lua,csharp,cpp), deletes the project, moves the game and plays it headless. On
 macOS it can't read Ayana's source and build folders, the .NET SDK or Homebrew while it plays (sandbox-exec).
---window also draws a few frames and checks the screenshot isn't blank.
+--window also draws a few frames and checks the screenshot isn't blank. Last, the tilemaps gameplay case packaged: its
+terrains (the rules in a picture's .meta file) paint the same tiles as when it's played from source.
 """
 
 import json
@@ -64,6 +65,26 @@ def main(builder: str, source: str, build: str, languages: str, window: bool) ->
                 if "[error]" in (r.stdout + r.stderr).lower():
                     raise SystemExit(f"FAILED: {language}: errors\n{(r.stdout + r.stderr)[-3000:]}")
             print(language, "ok")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        project, out = os.path.join(tmp, "project"), os.path.join(tmp, "out")
+        run([sys.executable, os.path.join(source, "tools", "samples", "export_sample.py"),
+             os.path.join(source, "tests", "gameplay", "tilemaps"), "lua", project])
+        play = ["--headless", "--max-seconds", "3", "--save-dir", os.path.join(tmp, "save"), "--crash-dir", os.path.join(tmp, "crashes")]
+        player = os.path.join(os.path.dirname(builder), "ayana-player" + exe)
+
+        def lines(r: subprocess.CompletedProcess) -> list:
+            return [s[s.index("parity: "):] for s in (r.stdout + r.stderr).splitlines() if "parity: " in s]
+        wanted = lines(run([player, "--project", project, *play]))
+        run([builder, project, "--output", out])
+        shutil.rmtree(project)
+        made = os.listdir(out)[0]
+        game = os.path.join(out, made)
+        name = os.path.splitext(made)[0] if mac else made
+        got = lines(run([os.path.join(game, "Contents", "MacOS", name) if mac else os.path.join(game, name + exe), *play], cwd=tmp))
+        if got != wanted or not any("terrain 'Grass'" in s for s in got):
+            raise SystemExit(f"FAILED: terrains: packaged {got}, from source {wanted}")
+        print("terrains ok")
     return 0
 
 
