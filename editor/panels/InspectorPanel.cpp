@@ -20,6 +20,7 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -78,6 +79,42 @@ std::optional<bool> transformRow2D(const reflect::FieldInfo& f, void* value, con
         return true;
     }
     return vectorRow(label, &static_cast<math::vec3*>(value)->x, 2, f.name == "scale" ? 0.01f : 0.05f, "%.2f");
+}
+
+// A vector's axes, or a rotation's angles in radians. Nothing for other fields, and for colors, which are one value.
+using AxisValues = std::array<float, 4>;
+std::optional<AxisValues> axisValues(const reflect::FieldInfo& f, void* component) {
+    using reflect::Kind;
+    if (f.attributes.flag("Color")) return std::nullopt;
+    const void* value = f.get(component);
+    AxisValues out{};
+    switch (f.type->kind) {
+    case Kind::Vec2: std::memcpy(out.data(), value, 2 * sizeof(float)); return out;
+    case Kind::Vec3: std::memcpy(out.data(), value, 3 * sizeof(float)); return out;
+    case Kind::Vec4: std::memcpy(out.data(), value, 4 * sizeof(float)); return out;
+    case Kind::Quat: {
+        const math::vec3 e = math::toEuler(*static_cast<const math::quat*>(value));
+        return AxisValues{e.x, e.y, e.z, 0.0f};
+    }
+    default: return std::nullopt;
+    }
+}
+
+void copyChangedAxes(const reflect::FieldInfo& f, void* to, void* from, const AxisValues& before) {
+    using reflect::Kind;
+    const AxisValues now = *axisValues(f, from);
+    AxisValues value = *axisValues(f, to);
+    const bool turn = f.type->kind == Kind::Quat;
+    const float least = turn ? 1e-4f : 0.0f; // angles come back from a quaternion a little off
+    bool changed = false;
+    for (usize i = 0; i < value.size(); ++i)
+        if (std::fabs(now[i] - before[i]) > least) {
+            value[i] = now[i];
+            changed = true;
+        }
+    if (!changed) return;
+    if (turn) *static_cast<math::quat*>(f.get(to)) = math::quat::fromEuler({value[0], value[1], value[2]});
+    else std::memcpy(f.get(to), value.data(), (f.type->kind == Kind::Vec2 ? 2 : f.type->kind == Kind::Vec3 ? 3 : 4) * sizeof(float));
 }
 
 ImU32 componentIconColor(const reflect::TypeInfo& t) {
@@ -347,6 +384,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
         const std::function<void()> keepItem = [&] {
             if (isTransform && std::ranges::all_of(all, [&](scene::EntityId o) { return is2DObject(ctx, o); })) {
                 if (ui::menuItem("Show All Axes", nullptr, m_allAxes)) m_allAxes = !m_allAxes;
+                ui::debugRect("menu.Show All Axes");
                 ui::menuSeparator();
             }
             if (t->id == reflect::typeId<scene::ParticleEmitter2D>() && !ctx.playing) { // starting points (D-139)
@@ -378,11 +416,20 @@ void InspectorPanel::draw(EditorContext& ctx) {
             } else if (t->id == reflect::typeId<scene::Tilemap>()) {
                 drawTilemap(ctx, *static_cast<scene::Tilemap*>(comp));
             } else {
-                // Copy each changed field to the other selected objects with this component.
+                // Copy each changed field to the other selected objects with this component. Of a vector or a rotation only
+                // the axes that changed: an X typed for several objects leaves each its own Y.
+                std::vector<std::pair<const reflect::FieldInfo*, AxisValues>> axesBefore;
+                if (selectedNow.size() > 1)
+                    for (const reflect::FieldInfo& f : t->fields)
+                        if (const std::optional<AxisValues> v = axisValues(f, comp)) axesBefore.emplace_back(&f, *v);
                 const FieldChanged propagate = [&](const reflect::FieldInfo& f) {
+                    const auto was = std::ranges::find(axesBefore, &f, &std::pair<const reflect::FieldInfo*, AxisValues>::first);
                     for (const scene::EntityId o : selectedNow)
                         if (o != id)
-                            if (void* other = t->component->get(world, o)) reflect::copyValue(*f.type, f.get(other), f.get(comp));
+                            if (void* other = t->component->get(world, o)) {
+                                if (was != axesBefore.end()) copyChangedAxes(f, other, comp, was->second);
+                                else reflect::copyValue(*f.type, f.get(other), f.get(comp));
+                            }
                 };
                 // Prefab instances: mark the fields that differ from the prefab.
                 const FieldMarked overridden = [&](const reflect::FieldInfo& f) {

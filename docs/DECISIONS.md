@@ -4103,6 +4103,12 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-231 Editing several objects changes only the axis edited (2026-12-16)
+
+* **An X typed for several selected objects leaves each its own Y and Z.** The whole position was copied before, which put them
+  all on one spot. The same goes for scale, rotation and every other vector in the Inspector. Colors still go as a whole.
+* **The Animator's timeline follows the playhead** in a clip longer than the panel, when it moves to another frame.
+
 ## D-226 One Transform for 2D and 3D, with a 2D layout in the Inspector (2026-12-16, TODO 1.12)
 
 * **There's no separate 2D transform.** A second type would need its own hierarchy math, physics, prefabs, animation and
