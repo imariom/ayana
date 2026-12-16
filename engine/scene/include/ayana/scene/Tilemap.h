@@ -143,4 +143,7 @@ struct Tilemap {
     }
 };
 
+// Inclusive bounds of the cells in a map's visible layers; false if they're all empty.
+bool tileBounds(const Tilemap& map, CellRect& out);
+
 } // namespace ayana::scene

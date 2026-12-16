@@ -225,4 +225,15 @@ std::vector<CellRect> mergeCells(const TileLayer& layer) {
     return out;
 }
 
+bool tileBounds(const Tilemap& map, CellRect& out) {
+    bool any = false;
+    for (const TileLayer& layer : map.layers) {
+        CellRect c{};
+        if (!layer.visible || !layer.bounds(c.x0, c.y0, c.x1, c.y1)) continue;
+        out = any ? CellRect{std::min(out.x0, c.x0), std::min(out.y0, c.y0), std::max(out.x1, c.x1), std::max(out.y1, c.y1)} : c;
+        any = true;
+    }
+    return any;
+}
+
 } // namespace ayana::scene

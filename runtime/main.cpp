@@ -40,6 +40,7 @@
 #include <ayana/audio/AudioEngine.h>
 #include <ayana/render/FontCache.h>
 #include <ayana/render/TextureCache.h>
+#include <ayana/scene/Parallax.h>
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scene/SceneFile.h>
 #include <ayana/scripting/SaveData.h>
@@ -403,9 +404,11 @@ int main(int argc, char** argv) {
             view = (haveGameCam ? gameCam : camera2D).visibleRect(swapchain->width(), swapchain->height(), density);
             tileView = &view;
         }
+        scene::ParallaxView parallax;
+        if (haveGameCam) parallax = scene::ParallaxView::of(gameCam, density);
         if (gameProject) world.sortingLayers = gameProject->sortingLayers;
         scene.buildRenderWorld(world, assetDb.isOpen() ? &textures : nullptr, assetDb.isOpen() ? &models : nullptr,
-                               tileView);
+                               tileView, haveGameCam ? &parallax : nullptr);
         world.time = static_cast<f32>(timer.totalSeconds());
         scene::updateUi(scene, {static_cast<float>(swapchain->width()), static_cast<float>(swapchain->height())}, &world,
                         assetDb.isOpen() ? &textures : nullptr, assetDb.isOpen() ? &fonts : nullptr);
