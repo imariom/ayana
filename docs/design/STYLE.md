@@ -350,6 +350,9 @@ Rows 26px: label left, shortcut right in mono `text.muted`, submenu "›".
 Highlighted row: neutral `bg.hover` (light: `button.strong` with white text).
 Separators: 1px hairline with 6px inset.
 
+**Tile Palette.** The tiles in the tileset picture's rows and columns, scrolling both ways. The chosen tile, or each tile of
+the chosen block, has an `accent` outline (D-221).
+
 **Command palette.** 620px wide, ~86px from the top, over a dimmed editor.
 Search row 50px, filter chips (All, > Commands, @ Scene objects, # Assets, ? Docs),
 grouped results (36px rows, 24px icon tile, matched letters bold), active row with a

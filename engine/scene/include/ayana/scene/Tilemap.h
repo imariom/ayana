@@ -10,6 +10,7 @@
 #include <span>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace ayana::render {
@@ -22,6 +23,14 @@ namespace ayana::scene {
 // Axis-aligned block of cells, inclusive.
 struct CellRect {
     i32 x0, y0, x1, y1;
+};
+
+// A block of tiles to paint with (D-221), row by row from the bottom left. An empty cell in it paints nothing.
+struct TileStamp {
+    i32 width = 1, height = 1;
+    std::vector<i32> tiles{0};
+    i32 at(i32 x, i32 y) const; // repeats without end: (0, 0) is its bottom left tile, and so is (width, 0)
+    bool operator==(const TileStamp&) const = default;
 };
 
 // One layer of a tilemap: a sparse grid of tile indices, so levels can grow
@@ -81,6 +90,14 @@ public:
     // Empty space is unbounded, so the fill stays inside the layer's bounds
     // grown by `margin` cells. Returns the number of cells changed.
     usize floodFill(i32 x, i32 y, i32 tile, i32 margin = 1);
+    // The cells that would change: the 4-connected region of (x, y), inside the same bounds.
+    std::vector<std::pair<i32, i32>> connected(i32 x, i32 y, i32 margin = 1) const;
+
+    // Paints the rectangle between two corner cells with the stamp, repeated. Its bottom left tile goes to (originX,
+    // originY), wherever that is, so that strokes with the same origin join up.
+    void paint(i32 x0, i32 y0, i32 x1, i32 y1, const TileStamp& stamp, i32 originX, i32 originY);
+    // The tiles between two corner cells.
+    TileStamp copy(i32 x0, i32 y0, i32 x1, i32 y1) const;
 
 private:
     static u64 key(i32 x, i32 y) { return (u64{static_cast<u32>(x)} << 32) | static_cast<u32>(y); }

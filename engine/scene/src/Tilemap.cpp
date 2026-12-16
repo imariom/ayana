@@ -6,7 +6,10 @@
 #include <algorithm>
 #include <bit>
 #include <map>
+#include <cstdlib>
 #include <limits>
+#include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace ayana::scene {
@@ -124,9 +127,33 @@ void TileLayer::fillRect(i32 x0, i32 y0, i32 x1, i32 y1, i32 tile) {
         for (i32 x = std::min(x0, x1); x <= std::max(x0, x1); ++x) set(x, y, tile);
 }
 
+i32 TileStamp::at(i32 x, i32 y) const {
+    const i32 cx = ((x % width) + width) % width, cy = ((y % height) + height) % height;
+    return tiles[static_cast<usize>(cy) * static_cast<usize>(width) + static_cast<usize>(cx)];
+}
+
+void TileLayer::paint(i32 x0, i32 y0, i32 x1, i32 y1, const TileStamp& stamp, i32 originX, i32 originY) {
+    for (i32 y = std::min(y0, y1); y <= std::max(y0, y1); ++y)
+        for (i32 x = std::min(x0, x1); x <= std::max(x0, x1); ++x)
+            if (const i32 tile = stamp.at(x - originX, y - originY); tile != kEmpty) set(x, y, tile);
+}
+
+TileStamp TileLayer::copy(i32 x0, i32 y0, i32 x1, i32 y1) const {
+    TileStamp s{std::abs(x1 - x0) + 1, std::abs(y1 - y0) + 1, {}};
+    for (i32 y = std::min(y0, y1); y <= std::max(y0, y1); ++y)
+        for (i32 x = std::min(x0, x1); x <= std::max(x0, x1); ++x) s.tiles.push_back(get(x, y));
+    return s;
+}
+
 usize TileLayer::floodFill(i32 x, i32 y, i32 tile, i32 margin) {
+    if (get(x, y) == tile) return 0;
+    const std::vector<std::pair<i32, i32>> cells = connected(x, y, margin);
+    for (const auto& [cx, cy] : cells) set(cx, cy, tile);
+    return cells.size();
+}
+
+std::vector<std::pair<i32, i32>> TileLayer::connected(i32 x, i32 y, i32 margin) const {
     const i32 target = get(x, y);
-    if (target == tile) return 0;
     // Region: the layer's bounds grown by `margin`, stretched to include the
     // clicked cell if it lies outside (an empty layer gives margin around the click).
     i32 minX = x, minY = y, maxX = x, maxY = y;
@@ -140,20 +167,21 @@ usize TileLayer::floodFill(i32 x, i32 y, i32 tile, i32 margin) {
     minY = std::min(minY - margin, y);
     maxX = std::max(maxX + margin, x);
     maxY = std::max(maxY + margin, y);
-    usize changed = 0;
+    std::vector<std::pair<i32, i32>> found;
+    std::unordered_set<u64> seen;
     std::vector<std::pair<i32, i32>> stack{{x, y}};
     while (!stack.empty()) {
         const auto [cx, cy] = stack.back();
         stack.pop_back();
         if (cx < minX || cx > maxX || cy < minY || cy > maxY || get(cx, cy) != target) continue;
-        set(cx, cy, tile);
-        ++changed;
+        if (!seen.insert(key(cx, cy)).second) continue;
+        found.push_back({cx, cy});
         stack.push_back({cx + 1, cy});
         stack.push_back({cx - 1, cy});
         stack.push_back({cx, cy + 1});
         stack.push_back({cx, cy - 1});
     }
-    return changed;
+    return found;
 }
 
 std::vector<std::vector<CellCorner>> outlineCells(const TileLayer& layer) {

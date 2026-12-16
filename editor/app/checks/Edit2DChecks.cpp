@@ -4,6 +4,7 @@
 #include "../EditorApp.h"
 #include "../EditorContext.h"
 #include "../ParticlePresets.h"
+#include "../Widgets.h"
 
 #include <ayana/core/Log.h>
 #include <ayana/render/RenderWorld.h>
@@ -14,6 +15,7 @@
 #include <cmath>
 #include <format>
 #include <string>
+#include <vector>
 
 namespace ayana::editor {
 
@@ -25,6 +27,8 @@ bool near(float a, float b) { return std::abs(a - b) < 0.01f; }
 // --debug-paint (the built-in demo scene; --frames 60): scripted mouse input paints the demo tilemap with the brush,
 // the rectangle, the eraser, the bucket fill and the picker.
 void EditorApp::debugPaint(u64 frame) {
+    static std::vector<ui::DebugRect> palette;
+    static usize before = 0;
     scene::EntityId level = scene::kNoEntity;
     for (const scene::EntityId e : m_scene.all())
         if (m_scene.has<scene::Tilemap>(e)) level = e;
@@ -44,6 +48,14 @@ void EditorApp::debugPaint(u64 frame) {
         io.AddMousePosEvent(m_ctx.viewportPos.x + s.x, m_ctx.viewportPos.y + s.y);
     };
     auto down = [&] { io.AddMouseButtonEvent(ImGuiMouseButton_Left, true); };
+    auto overTile = [&](i32 tile) { // in the Tile Palette
+        const auto r = std::ranges::find(palette, std::format("tile.{}", tile), &ui::DebugRect::name);
+        if (r == palette.end()) {
+            check(false, std::format("paint: tile {} is in the palette", tile));
+            return;
+        }
+        io.AddMousePosEvent((r->min.x + r->max.x) * 0.5f, (r->min.y + r->max.y) * 0.5f);
+    };
     auto up = [&] { io.AddMouseButtonEvent(ImGuiMouseButton_Left, false); };
     switch (frame) {
     case 18: m_camera2D.zoom = 32.0f; m_camera2D.position = {0.0f, 1.0f}; break; // whole level in view
@@ -88,7 +100,62 @@ void EditorApp::debugPaint(u64 frame) {
         at(-1, 6);
         break;
     }
-    case 52: endCheck(); break;
+    // A block of tiles (D-221): dragged over in the Tile Palette, then stamped with a stroke that places two of them.
+    case 52: ui::collectDebugRects(&palette); showPanel("TilePalette"); break;
+    case 56: overTile(8); break;
+    case 57: overTile(8); down(); break;
+    case 59: overTile(17); break;
+    case 61: up(); m_camera2D.position = {0.0f, 8.0f}; break; // room above the level
+    case 63:
+        check(m_ctx.brushStamp == scene::TileStamp{2, 2, {16, 17, 8, 9}} && m_ctx.tileTool == kTileBrush,
+              std::format("paint: dragging over the palette picks a block ({} x {})", m_ctx.brushStamp.width, m_ctx.brushStamp.height));
+        before = m_commands.undoCount();
+        at(-8, 8);
+        break;
+    case 64: at(-8, 8); down(); break;
+    case 66: at(-7, 8); break;
+    case 68: at(-6, 8); break;
+    case 70: at(-5, 8); break;
+    case 72: up(); break;
+    case 76: {
+        std::string rows;
+        bool ok = true;
+        for (i32 y = 8; y <= 9; ++y)
+            for (i32 x = -9; x <= -3; ++x) {
+                const i32 want = x < -8 || x > -5 ? -1 : (y == 8 ? 16 : 8) + (x + 8) % 2;
+                rows += std::format("{} ", ground.get(x, y));
+                ok = ok && ground.get(x, y) == want;
+            }
+        check(ok, "paint: a stroke puts whole blocks side by side (" + rows + ")");
+        check(m_commands.undoCount() == before + 1, std::format("paint: as one undo step ({})", m_commands.undoCount() - before));
+        m_ctx.setBrush({1, 1, {3}});
+        m_ctx.tileTool = kTilePick;
+        at(-7, 9);
+        break;
+    }
+    case 77: at(-7, 9); down(); break; // and a block picked from the map, from its top right
+    case 79: at(-8, 8); break;
+    case 81: up(); break;
+    case 83:
+        check(m_ctx.brushStamp == scene::TileStamp{2, 2, {16, 17, 8, 9}} && m_ctx.tileTool == kTileBrush,
+              std::format("paint: the picker takes a block from the map ({} x {})", m_ctx.brushStamp.width, m_ctx.brushStamp.height));
+        m_ctx.tileTool = kTileRect;
+        at(-8, 5);
+        break;
+    case 84: at(-8, 5); down(); break;
+    case 86: at(-6, 7); break;
+    case 88: up(); break;
+    case 90:
+        check(ground.get(-8, 5) == 16 && ground.get(-7, 6) == 9 && ground.get(-6, 7) == 16,
+              std::format("paint: a rectangle repeats the block ({} {} {})", ground.get(-8, 5), ground.get(-7, 6), ground.get(-6, 7)));
+        m_commands.undo();
+        break;
+    case 92:
+        check(m_scene.get<scene::Tilemap>(level)->layers[1].get(-6, 7) == -1, "paint: and undo takes it back");
+        m_ctx.tileTool = kTileBrush;
+        at(-1, 6);
+        break;
+    case 96: ui::collectDebugRects(nullptr); endCheck(); break;
     default: break;
     }
 }

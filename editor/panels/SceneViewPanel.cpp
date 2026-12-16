@@ -214,6 +214,8 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
     }
     const scene::Tileset tiles = tilemap->tilesetOf(*layer);
     ctx.brushTile = std::clamp(ctx.brushTile, 0, std::max(0, tiles.count() - 1)); // another layer's set may be smaller
+    if (std::ranges::any_of(ctx.brushStamp.tiles, [&](i32 t) { return t >= tiles.count(); })) ctx.setBrush({1, 1, {ctx.brushTile}});
+    const scene::TileStamp stamp = ctx.stamping() ? ctx.brushStamp : scene::TileStamp{1, 1, {ctx.brushTile}};
     const render::Camera2D& cam = *ctx.camera2D;
     const math::vec2 view{max.x - min.x, max.y - min.y};
     const float fb = ctx.framebufferScale;
@@ -239,28 +241,34 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
     // Only when the press lands on the viewport itself (not on an overlay chip).
     const bool overViewport = ctx.viewportHovered && GImGui->HoveredId == m_viewportId;
     const bool alt = ImGui::GetIO().KeyAlt;
-    const int tool = (ctx.tileTool == kTileBrush && alt) ? kTilePick : ctx.tileTool;
+    const int tool = m_painting ? m_strokeTool : (ctx.tileTool == kTileBrush && alt) ? kTilePick : ctx.tileTool;
+    // The stamp's bottom left cell: the mouse is in its middle. While a stroke goes on it moves by whole blocks from where
+    // that began, so a drag puts them side by side instead of cutting into the last one.
+    const auto corner = [&](i32 at, i32 start, i32 size) {
+        const i32 first = (m_painting ? start : at) - (size - 1) / 2;
+        return first + static_cast<i32>(std::floor(static_cast<float>(at - first) / static_cast<float>(size))) * size;
+    };
+    const i32 sx = corner(cx, m_rectStart[0], stamp.width), sy = corner(cy, m_rectStart[1], stamp.height);
     if (overViewport && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         m_painting = true;
+        m_strokeTool = tool;
         m_rectStart[0] = cx;
         m_rectStart[1] = cy;
         m_lastCell[0] = INT32_MIN;
-        if (tool == kTilePick) {
-            const i32 t = layer->get(cx, cy);
-            if (t != scene::TileLayer::kEmpty) {
-                ctx.brushTile = t;
-                ctx.tileTool = kTileBrush;
-            }
-            m_painting = false;
-        } else if (tool == kTileFill) {
-            layer->floodFill(cx, cy, ctx.brushTile, 2);
+        if (tool == kTileFill) {
+            const auto cells = layer->connected(cx, cy, 2);
+            for (const auto& [x, y] : cells) layer->paint(x, y, x, y, stamp, cx, cy);
             ctx.commands->markEdit();
             m_painting = false;
         }
     }
     if (m_painting && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
         if ((tool == kTileBrush || tool == kTileErase) && (cx != m_lastCell[0] || cy != m_lastCell[1])) {
-            layer->set(cx, cy, tool == kTileErase ? scene::TileLayer::kEmpty : ctx.brushTile);
+            if (tool == kTileErase) {
+                layer->erase(cx, cy);
+            } else {
+                layer->paint(sx, sy, sx + stamp.width - 1, sy + stamp.height - 1, stamp, sx, sy);
+            }
             ctx.commands->markEdit();
             m_lastCell[0] = cx;
             m_lastCell[1] = cy;
@@ -268,8 +276,14 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
     }
     if (m_painting && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
         if (tool == kTileRect) {
-            layer->fillRect(m_rectStart[0], m_rectStart[1], cx, cy, ctx.brushTile);
+            layer->paint(m_rectStart[0], m_rectStart[1], cx, cy, stamp, std::min(m_rectStart[0], cx), std::min(m_rectStart[1], cy));
             ctx.commands->markEdit();
+        } else if (tool == kTilePick) { // a tile, or the block that was dragged over
+            scene::TileStamp picked = layer->copy(m_rectStart[0], m_rectStart[1], cx, cy);
+            if (std::ranges::any_of(picked.tiles, [](i32 t) { return t != scene::TileLayer::kEmpty; })) {
+                ctx.setBrush(std::move(picked));
+                ctx.tileTool = kTileBrush;
+            }
         }
         m_painting = false;
     }
@@ -278,17 +292,24 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
     if (!ctx.viewportHovered && !m_painting) return;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->PushClipRect(min, max, true);
-    const bool rectDrag = tool == kTileRect && m_painting;
-    const ImRect r = rectDrag ? cellRect(m_rectStart[0], m_rectStart[1], cx, cy) : cellRect(cx, cy, cx, cy);
+    const bool rectDrag = (tool == kTileRect || tool == kTilePick) && m_painting;
+    const bool block = tool == kTileBrush; // the whole stamp under the mouse
+    const ImRect r = rectDrag ? cellRect(m_rectStart[0], m_rectStart[1], cx, cy) : block ? cellRect(sx, sy, sx + stamp.width - 1, sy + stamp.height - 1)
+                             : cellRect(cx, cy, cx, cy);
     const render::CachedTexture* tex = ctx.textures ? ctx.textures->get(tiles.texture) : nullptr;
     if (tool != kTileErase && tool != kTilePick && tex && !tex->failed) {
         if (const ImTextureID native = ui::texture(tex->preview)) {
             const float cw = 1.0f / static_cast<float>(tiles.columns), chh = 1.0f / static_cast<float>(tiles.rows);
-            const float u0 = static_cast<float>(ctx.brushTile % tiles.columns) * cw;
-            const float v0 = static_cast<float>(ctx.brushTile / tiles.columns) * chh;
-            const ImRect one = cellRect(cx, cy, cx, cy);
-            dl->AddImage(native, one.Min, one.Max, {u0, v0}, {u0 + cw, v0 + chh},
-                         c.viewportBrushTint.u32());
+            for (i32 y = 0; y < (block ? stamp.height : 1); ++y)
+                for (i32 x = 0; x < (block ? stamp.width : 1); ++x) {
+                    const i32 tile = stamp.at(x, y);
+                    if (tile == scene::TileLayer::kEmpty) continue;
+                    const float u0 = static_cast<float>(tile % tiles.columns) * cw;
+                    const float v0 = static_cast<float>(tile / tiles.columns) * chh;
+                    const i32 px = block ? sx + x : cx, py = block ? sy + y : cy;
+                    const ImRect one = cellRect(px, py, px, py);
+                    dl->AddImage(native, one.Min, one.Max, {u0, v0}, {u0 + cw, v0 + chh}, c.viewportBrushTint.u32());
+                }
         }
     }
     const ImU32 outline = tool == kTileErase ? c.statusError.u32() : c.viewportBrushOutline.u32();

@@ -16,6 +16,7 @@ public:
 
 private:
     float m_tileSize = 36.0f;
+    i32 m_dragFrom = -1; // the tile a drag over several started on
 };
 
 // The tilemap the tile tools work on: the selected entity's, or null.
