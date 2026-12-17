@@ -181,6 +181,8 @@ using PlatformFactory = std::unique_ptr<Platform> (*)();
 void registerPlatform(std::string_view name, PlatformFactory factory);
 // Creates the named platform, or the first registered one if name is empty.
 std::unique_ptr<Platform> createPlatform(std::string_view name = {});
+// Before createPlatform: windows open without taking the keyboard or the front from what someone is doing (tests, pictures).
+void stayInBackground();
 std::vector<std::string> registeredPlatforms();
 
 } // namespace ayana::platform

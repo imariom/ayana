@@ -25,7 +25,8 @@ struct Pass {
 class PassList {
 public:
     void add(Pass pass) { m_passes.push_back(std::move(pass)); }
-    // A texture that was written before this list, and the state it's in. It's back in it when the list is done.
+    // A texture that was written before this list, and the state it's in. It's back in it when the list is done, and keeps
+    // the layers that no pass here draws.
     void keep(rhi::TextureHandle texture, rhi::ResourceState state) { m_kept.push_back({texture, state}); }
 
     // The first mistake: a pass that reads, or draws on top of, something no earlier pass wrote. Empty when all is well.

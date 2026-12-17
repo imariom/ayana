@@ -621,7 +621,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         if (const MeshRenderer* mr = get<MeshRenderer>(id); mr && mr->enabled) {
             const render::GpuMaterial* shared = materials && !mr->materialAsset.empty() ? materials->get(mr->materialAsset) : nullptr;
             if (mr->model.empty()) {
-                out.draws.push_back({mr->mesh, nullptr, worldMatrix(id), mr->material, shared});
+                out.draws.push_back({mr->mesh, nullptr, worldMatrix(id), mr->material, shared, vec3{1, 1, 1}, mr->castShadows});
             } else if (models) {
                 const render::CachedModel* model = models->get(mr->model, mr->part);
                 if (model && !model->failed) {
@@ -632,7 +632,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                         m.baseColor = m.baseColor * tint;
                         const render::GpuMaterial* look =
                             shared ? shared : materials ? materials->ofModel(mr->model, part.index, model->materials[part.index]) : nullptr;
-                        out.draws.push_back({render::MeshId::None, &part.mesh, w, m, look, shared ? vec3{1, 1, 1} : tint});
+                        out.draws.push_back({render::MeshId::None, &part.mesh, w, m, look, shared ? vec3{1, 1, 1} : tint, mr->castShadows});
                     }
                 }
             }
@@ -687,7 +687,8 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         const Light* light = get<Light>(id);
         if (light && light->enabled && light->kind != Light::Kind::Directional && light->intensity > 0.0f && light->range > 0.0f) {
             const mat4 w = worldMatrix(id);
-            render::LocalLight l{.position = w.cols[3].xyz(), .range = light->range, .color = light->color * light->intensity};
+            render::LocalLight l{.position = w.cols[3].xyz(), .range = light->range, .color = light->color * light->intensity,
+                                 .shadows = light->shadows, .shadowStrength = clamp(light->shadowStrength, 0.0f, 1.0f), .shadowStart = light->shadowStart, .id = id.bits() + 1};
             if (light->kind == Light::Kind::Spot) {
                 const float half = radians(std::clamp(light->spotAngle, 1.0f, 179.0f)) * 0.5f;
                 l.direction = normalize(transformDir(w, {0.0f, 0.0f, -1.0f}));

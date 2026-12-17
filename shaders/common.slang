@@ -20,7 +20,7 @@ public struct FrameData {
     public float4x4 cascades[4];  // the sun's shadow maps: world to their picture (0 to 1, down) and depth
     public float4 cascadeTexels;  // how large a pixel of each is in the world
     public float4 shadow;         // x = how many, y = strength, z = distance, w = 1 / their width
-    public uint4 lights;          // the first point or spot light's number, the first cell's, and how many lights
+    public uint4 lights;          // the first point or spot light's number, the first cell's, how many lights, and the first shadow map's matrix
     public float4 lightSlices;    // x = where slice 1 starts, y = slices for each power of e further
     public float4 skyTop;         // rgb, w = the share of it that clouds cover
     public float4 skyHorizon;     // rgb, w = how fast they drift

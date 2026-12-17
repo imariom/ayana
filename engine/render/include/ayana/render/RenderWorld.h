@@ -38,6 +38,7 @@ struct DrawItem {
     Material material;
     const GpuMaterial* gpuMaterial = nullptr; // a material asset (from MaterialCache); overrides `material`
     math::vec3 tint{1, 1, 1};                 // multiplies a gpuMaterial's color
+    bool castsShadow = true;
 };
 
 struct DirectionalLight {
@@ -80,6 +81,10 @@ struct LocalLight {
     math::vec3 direction{0, 0, -1}; // of the cone's middle
     float cosOuter = -2.0f;    // of the angle from the middle where the cone ends; -2: no cone
     float cosInner = -1.0f;    // and where it begins to fade
+    bool shadows = false;      // when there's a shadow map left for it (LocalShadows)
+    float shadowStrength = 1.0f;
+    float shadowStart = 0.1f;  // what's nearer casts none: the lamp itself
+    u64 id = 0;                // the same from frame to frame, so it keeps its maps; 0: its place in the list
 };
 
 // A line in a 3D view, as wide on the screen however far away (debug drawing, TODO 2.11). Not lit.

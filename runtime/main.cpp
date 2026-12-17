@@ -153,6 +153,8 @@ int main(int argc, char** argv) {
     registerAllBackends();
     log::info("Ayana Player {}", versionString());
 
+    const bool scripted = options.maxFrames > 0; // a test or a picture: it leaves the mouse and the keyboard to whoever is there
+    if (scripted) platform::stayInBackground();
     auto platform = platform::createPlatform();
     const rhi::BackendInfo* backend = rhi::findBackend(options.rhi);
     if (!platform || !backend) return 1;
@@ -334,7 +336,7 @@ int main(int argc, char** argv) {
         events.clear();
         running = platform->pollEvents(events);
         for (const auto& e : events) {
-            input.handle(e);
+            if (!scripted) input.handle(e);
             if (e.type == platform::EventType::WindowCloseRequested) running = false;
         }
 
@@ -385,7 +387,7 @@ int main(int argc, char** argv) {
         scripts.setDisplay(actualDisplay());
         { // the cursor as scripts asked (input.set_cursor_visible / set_cursor_locked, D-181)
             const auto cursor = scripts.cursor();
-            window->setRelativeMouseMode(flying || cursor.locked);
+            window->setRelativeMouseMode(!scripted && (flying || cursor.locked));
             if (cursor.visible != cursorShown) platform->setCursorVisible(cursorShown = cursor.visible);
         }
         scene.update(gameDt, true);                        // sprite clocks, rotators and particles

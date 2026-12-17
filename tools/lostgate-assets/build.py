@@ -271,7 +271,7 @@ def forest(pack: str) -> tuple[Scene, dict[str, bytes]]:
         if part == "Arm Right":
             hand = np.array([0.335, 0.49, -0.045]) - np.array(where[part])
             hold = scene.add("Lantern", hand, parent=key, parts=[model("lantern")])
-            scene.add("Lantern Light", (0, -0.22, -0.1), parent=hold, parts=["Light { kind Point color (1 0.58 0.22) intensity 3.2 range 7 }"])
+            scene.add("Lantern Light", (0, -0.22, -0.1), parent=hold, parts=["Light { kind Point color (1 0.58 0.22) intensity 3.2 range 7 shadowStart 0.2 }"])
     for part in ("Leg Left", "Leg Right"):
         scene.add(part, where[part], parent=figure, parts=[model("explorer", part)])
 
@@ -344,7 +344,7 @@ def forest(pack: str) -> tuple[Scene, dict[str, bytes]]:
             stand("lantern_post", (x, y - 0.05, z), turn(yaw), 1.0)
         lit = scene.add("Lantern Stop", (x, y + 1.2, z), parts=["Collider3D { shape Sphere radius 2.2 sensor true }", script("LanternPost", f"post{x}")])
         hang = np.array([math.cos(math.radians(yaw)) * 0.62, 1.0, -math.sin(math.radians(yaw)) * 0.62])
-        scene.add("Post Light", hang, parent=lit, parts=["Light { kind Point color (1 0.6 0.25) intensity 5 range 8 }"])
+        scene.add("Post Light", hang, parent=lit, parts=["Light { kind Point color (1 0.6 0.25) intensity 5 range 8 shadowStart 0.4 }"])
 
     post(-1.9, 8.6, 20, True)
     post(3.6, -3.4, math.degrees(0.25) * -1, False)  # the demo's, by the bridge
@@ -362,7 +362,7 @@ def forest(pack: str) -> tuple[Scene, dict[str, bytes]]:
 
     def shard(i: int, x: float, y: float, z: float) -> None:
         key = scene.add(f"Star Shard {i}", (x, y, z), tag="Star", parts=[model("star"), "Collider3D { shape Sphere radius 0.55 sensor true }", script("StarShard", f"star{i}")])
-        scene.add("Shard Light", (0, 0, 0), parent=key, parts=["Light { kind Point color (1 0.75 0.3) intensity 2.5 range 4 }"])
+        scene.add("Shard Light", (0, 0, 0), parent=key, parts=["Light { kind Point color (1 0.75 0.3) intensity 2.5 range 4 shadows false }"])
 
     shard(1, 0.0, ground.at(0.0, 1.0) + 0.95, 1.0)
     shard(2, stream_x(11.5), 1.55, 11.5)
@@ -375,7 +375,7 @@ def forest(pack: str) -> tuple[Scene, dict[str, bytes]]:
     way_in = scene.add("Gate", (gate.at[0], gate.at[1] + 0.1, gate.at[2]), rotation=turn(yaw), parts=[
         "Collider3D { size (2.2 3 0.8) offset (0 1.5 0) sensor true }", script("Gate", "gate"), sound("rumble", 1.0, 4, 40, loop=False, start=False)])
     scene.add("Portal", (0, 0, 0), parent=way_in, scale=(1.25, 1.2, 1), active=False, parts=[model("portal")])
-    scene.add("Portal Light", (0, 1.7, 1.2), parent=way_in, active=False, parts=["Light { kind Point color (0.35 0.75 1) intensity 14 range 12 }"])
+    scene.add("Portal Light", (0, 1.7, 1.2), parent=way_in, active=False, parts=["Light { kind Point color (0.35 0.75 1) intensity 14 range 12 shadows false }"])
 
     falling = scene.add("Falling Leaves", parts=[script("FallingLeaves", "leaves")])
     for i in range(54):
