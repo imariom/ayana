@@ -154,6 +154,21 @@ if(TARGET box2d)
     ayana_disable_warnings(box2d)
 endif()
 
+# --- bc7enc_rdo (MIT): makes BC7 and BC5 textures at import ------------------------------
+# It has no releases: the latest commit of 2026-07-30. Only its encoders, and a decoder for the tests, are built, always optimized: a debug build of ours would
+# otherwise take minutes for what takes seconds.
+CPMAddPackage(
+    NAME bc7enc
+    GITHUB_REPOSITORY richgel999/bc7enc_rdo
+    GIT_TAG b9438627eef73a1157e84201b6fa6eb2ffd6d9f0
+    DOWNLOAD_ONLY YES)
+add_library(bc7enc STATIC ${bc7enc_SOURCE_DIR}/bc7enc.cpp ${bc7enc_SOURCE_DIR}/bc7decomp.cpp ${bc7enc_SOURCE_DIR}/rgbcx.cpp)
+target_include_directories(bc7enc SYSTEM PUBLIC ${bc7enc_SOURCE_DIR})
+ayana_disable_warnings(bc7enc)
+if(NOT MSVC)
+    target_compile_options(bc7enc PRIVATE -O2)
+endif()
+
 # --- Jolt Physics (MIT): 3D physics, only with AYANA_PHYSICS_3D ---------------------
 # Without its debug drawing, profiler, object streams and compute shaders, and for any x64 processor of the last 15 years. The
 # same results on every platform, so a test or a replay can rely on them.

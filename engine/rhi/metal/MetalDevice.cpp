@@ -57,6 +57,9 @@ MTL::PixelFormat toMtl(Format f) {
     case Format::RGBA32Float: return MTL::PixelFormatRGBA32Float;
     case Format::R32Uint: return MTL::PixelFormatR32Uint;
     case Format::D32Float: return MTL::PixelFormatDepth32Float;
+    case Format::BC7Unorm: return MTL::PixelFormatBC7_RGBAUnorm;
+    case Format::BC7UnormSrgb: return MTL::PixelFormatBC7_RGBAUnorm_sRGB;
+    case Format::BC5Unorm: return MTL::PixelFormatBC5_RGUnorm;
     case Format::D32FloatS8Uint: return MTL::PixelFormatDepth32Float_Stencil8;
     }
     return MTL::PixelFormatInvalid;
@@ -354,6 +357,8 @@ public:
         return m_buffers.add(std::move(b));
     }
 
+    bool supports(Format f) const override { return !isCompressedFormat(f) || m_device->supportsBCTextureCompression(); }
+
     TextureHandle createTexture(const TextureDesc& desc) override {
         if (const char* error = textureError(desc)) {
             log::error("Metal: texture '{}' ({}x{}) wasn't created: {}", desc.debugName, desc.width, desc.height, error);
@@ -392,9 +397,9 @@ public:
             for (u32 layer = 0; layer < desc.layers; ++layer)
                 for (u32 mip = 0; mip < desc.mipLevels; ++mip) {
                     const u32 w = mipSize(desc.width, mip), h = mipSize(desc.height, mip);
-                    const NS::UInteger bpr = w * formatBytesPerPixel(desc.format);
-                    tex->replaceRegion(MTL::Region(0, 0, w, h), mip, layer, data, bpr, bpr * h);
-                    data += bpr * h;
+                    const ImageLayout rows = imageLayout(desc.format, w, h);
+                    tex->replaceRegion(MTL::Region(0, 0, w, h), mip, layer, data, rows.bytesPerRow, rows.size());
+                    data += rows.size();
                 }
         }
         if (!desc.debugName.empty()) tex->setLabel(nsString(desc.debugName));

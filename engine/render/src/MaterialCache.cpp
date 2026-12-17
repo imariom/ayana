@@ -29,8 +29,8 @@ void MaterialCache::shutdown() {
 }
 
 std::array<MaterialCache::Key, 5> MaterialCache::texturesOf(const MaterialAsset& m) {
-    return {Key{m.baseColorTexture, true}, Key{m.metallicRoughnessTexture, false}, Key{m.normalTexture, false}, Key{m.emissiveTexture, true},
-            Key{m.occlusionTexture, false}};
+    using enum assets::TextureUse;
+    return {Key{m.baseColorTexture, Color}, Key{m.metallicRoughnessTexture, Data}, Key{m.normalTexture, Normal}, Key{m.emissiveTexture, Color}, Key{m.occlusionTexture, Data}};
 }
 
 MaterialAsset MaterialCache::parse(const std::string& path) const {
@@ -69,23 +69,21 @@ MaterialAsset MaterialCache::settingsOf(const std::string& model, const assets::
 }
 
 MaterialCache::Reader MaterialCache::readerOf(const Key& key) const {
-    const auto pixels = [color = key.second](const std::optional<assets::ImportedTexture>& t) -> std::optional<Pixels> {
-        if (!t) return std::nullopt;
-        return Pixels{assets::mipChain(t->image, color), t->image.width, t->image.height};
-    };
+    const assets::TextureUse use = key.second;
+    const bool blocks = m_device->supports(rhi::Format::BC7Unorm) && m_device->supports(rhi::Format::BC5Unorm);
     const std::filesystem::path cache = m_database->cacheFolder();
     if (const assets::AssetInfo* a = m_database->find(key.first)) {
         if (a->type != assets::AssetType::Texture) return {};
         return [=, source = m_database->absolutePath(a->path), settings = assets::TextureImport::from(a->settings)](std::string& error) {
-            return pixels(assets::importTexture(source, settings, cache, &error));
+            return assets::importMaterialTexture(source, settings, use, blocks, cache, &error);
         };
     }
     const usize hash = key.first.rfind('#');
     const assets::AssetInfo* model = hash == std::string::npos ? nullptr : m_database->find(std::string_view(key.first).substr(0, hash));
     if (!model || model->type != assets::AssetType::Model) return {};
     const usize index = std::strtoull(key.first.c_str() + hash + 1, nullptr, 10);
-    return [=, source = m_database->absolutePath(model->path)](std::string& error) {
-        return pixels(assets::importModelImage(source, index, cache, &error));
+    return [=, source = m_database->absolutePath(model->path), settings = assets::ModelImport::from(model->settings)](std::string& error) {
+        return assets::importMaterialImage(source, index, settings, use, blocks, cache, &error);
     };
 }
 
@@ -95,12 +93,17 @@ void MaterialCache::finish(const Key& key, Imports::Result result) {
         log::error("Texture {}: {}", key.first, result.error);
         return;
     }
+    using enum rhi::Format;
+    const bool color = key.second == assets::TextureUse::Color;
+    const rhi::Format format = result.value->packing == assets::TexturePacking::Bc5 ? BC5Unorm
+                               : result.value->packing == assets::TexturePacking::Bc7 ? (color ? BC7UnormSrgb : BC7Unorm)
+                                                                                      : (color ? RGBA8UnormSrgb : RGBA8Unorm);
     texture = m_device->createTexture({.width = result.value->width,
                                        .height = result.value->height,
                                        .mipLevels = rhi::maxMipLevels(result.value->width, result.value->height),
-                                       .format = key.second ? rhi::Format::RGBA8UnormSrgb : rhi::Format::RGBA8Unorm,
+                                       .format = format,
                                        .usage = rhi::TextureUsage::Sampled,
-                                       .initialData = result.value->rgba.data(),
+                                       .initialData = result.value->bytes.data(),
                                        .debugName = key.first});
 }
 

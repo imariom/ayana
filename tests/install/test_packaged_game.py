@@ -70,6 +70,30 @@ def main(builder: str, source: str, build: str, languages: str, window: bool) ->
                     raise SystemExit(f"FAILED: {language}: errors\n{(r.stdout + r.stderr)[-3000:]}")
             print(language, "ok")
 
+    # The textures of 3D materials go in compressed, so that the game doesn't do it at its start (D-266).
+    with scratch_dir("ayana-packaged-") as tmp:
+        project, out = os.path.join(tmp, "project"), os.path.join(tmp, "out")
+        assets = os.path.join(project, "Assets")
+        os.makedirs(os.path.join(assets, "Scenes"))
+        with open(os.path.join(project, "project.ayana"), "w") as f:
+            f.write("name = Wall\nstart_scene = Scenes/Main.scene\nengine_version = 0.1.0\n")
+        with open(os.path.join(assets, "wall.tga"), "wb") as f:  # 128 x 128
+            f.write(bytes([0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 0, 128, 0, 32, 0x28]))
+            f.write(b"".join(bytes([x, y * 2, x ^ y, 255]) for y in range(128) for x in range(128)))
+        with open(os.path.join(assets, "wall.material"), "w") as f:
+            f.write("base_color_texture = wall.tga\nnormal_texture = wall.tga\n")
+        with open(os.path.join(assets, "Scenes", "Main.scene"), "w") as f:
+            f.write('ayana-scene 2\nname "Main"\nentity 00000000000000000000000000000b01 {\n  EntityInfo { name "Wall" }\n'
+                    '  MeshRenderer { materialAsset "wall.material" }\n}\n')
+        run([builder, project, "--output", out])
+        made = os.path.join(out, os.listdir(out)[0])
+        pack = os.path.join(made, "Contents", "Resources", "game.pak") if mac else os.path.join(made, "game.pak")
+        with open(pack, "rb") as f:
+            count = f.read().count(b"Imported/")
+        if count != 2:  # as a color, and as a normal map
+            raise SystemExit(f"FAILED: {count} compressed textures in the pack, not 2")
+        print("textures ok")
+
     with scratch_dir("ayana-packaged-") as tmp:
         project, out = os.path.join(tmp, "project"), os.path.join(tmp, "out")
         run([sys.executable, os.path.join(source, "tools", "samples", "export_sample.py"),

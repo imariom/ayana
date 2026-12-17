@@ -204,7 +204,7 @@ struct ComboStyle {
 
 } // namespace
 
-bool choiceRow(const char* label, int& value, std::initializer_list<const char*> names) {
+bool choiceRow(const char* label, int& value, std::initializer_list<const char*> names, const char* tip) {
     ImGui::PushID(label);
     propertyLabel(label);
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
@@ -221,6 +221,8 @@ bool choiceRow(const char* label, int& value, std::initializer_list<const char*>
             ++i;
         }
         ImGui::EndCombo();
+    } else if (tip && ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("%s", tip);
     }
     ImGui::PopID();
     return changed;

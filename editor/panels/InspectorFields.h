@@ -50,7 +50,7 @@ bool floatRow(const char* label, float& v, float speed, float lo, float hi, cons
 bool colorRow(const char* label, math::vec3& col);
 void readonlyRow(const char* label, const char* glyph, const char* value);
 // A combo of names; `value` indexes them. Returns true on change.
-bool choiceRow(const char* label, int& value, std::initializer_list<const char*> names);
+bool choiceRow(const char* label, int& value, std::initializer_list<const char*> names, const char* tip = nullptr);
 // Which part of a model an object shows ("": all of it); true when another was picked (D-243).
 bool modelPartField(EditorContext& ctx, const std::string& model, std::string& part);
 // An asset reference: a combo of the project's assets of `type` plus a drop target. Returns true on change.

@@ -1,4 +1,6 @@
 // Mip levels, arrays and cubes (TODO 0.5): uploaded, sampled, rendered to and read back, level by level.
+#include <ayana/assets/Compress.h>
+#include <ayana/assets/Image.h>
 #include <ayana/rhi/Device.h>
 #include <ayana/shaders/texture_kinds.h>
 #include <doctest/doctest.h>
@@ -335,4 +337,41 @@ TEST_CASE("textures: depth renders into the layers of an array, as shadow cascad
     });
     for (u32 layer = 0; layer < 4; ++layer)
         for (const float depth : gpu.read<float>(t, 0, layer)) CHECK(depth == doctest::Approx(0.2f * static_cast<float>(layer + 1)));
+}
+
+TEST_CASE("textures: compressed ones show what their blocks say, in every mip level") {
+    Gpu gpu;
+    if (!gpu.device) return;
+    if (!gpu.device->supports(rhi::Format::BC7Unorm)) {
+        MESSAGE("this GPU has no block compression");
+        return;
+    }
+    assets::ImageData image{20, 12, {}}; // also levels of a part of a block
+    for (int i = 0; i < 20 * 12; ++i) image.rgba.insert(image.rgba.end(), {static_cast<u8>(i % 20 * 12), static_cast<u8>(i / 20 * 20), static_cast<u8>(i), 200});
+    const std::vector<u8> chain = assets::mipChain(image, false);
+    for (const assets::TextureUse use : {assets::TextureUse::Data, assets::TextureUse::Normal}) {
+        const assets::PackedTexture t = assets::compressTexture(chain, 20, 12, use, assets::TextureQuality::Normal);
+        const bool two = t.packing == assets::TexturePacking::Bc5;
+        const TextureDesc desc{.width = 20, .height = 12, .mipLevels = rhi::maxMipLevels(20, 12), .format = two ? rhi::Format::BC5Unorm : rhi::Format::BC7Unorm,
+                               .usage = TextureUsage::Sampled, .initialData = t.bytes.data()};
+        CHECK(rhi::textureDataSize(desc) == t.bytes.size());
+        const TextureHandle texture = gpu.device->createTexture(desc);
+        REQUIRE(texture);
+        std::vector<Pixel> expected, ignored;
+        const std::vector<Probe> probes = everyTexel(desc, ignored);
+        usize at = 0;
+        for (u32 mip = 0; mip < desc.mipLevels; ++mip) {
+            const u32 w = rhi::mipSize(20, mip), h = rhi::mipSize(12, mip);
+            const std::vector<u8> level = assets::decompressTexture(std::span(t.bytes).subspan(at), w, h, t.packing);
+            for (usize i = 0; i < level.size(); i += 4) expected.push_back({level[i], level[i + 1], two ? u8{0} : level[i + 2], two ? u8{255} : level[i + 3]});
+            at += rhi::imageLayout(desc.format, w, h).size();
+        }
+        const std::vector<Pixel> seen = gpu.draw(gpu.probe, texture, probes, static_cast<u32>(probes.size()), 1);
+        usize wrong = 0;
+        for (usize i = 0; i < expected.size(); ++i) wrong += !near(seen[i], expected[i], two ? 2 : 1);
+        CHECK(wrong == 0);
+        gpu.device->destroy(texture);
+    }
+    // Only with contents, and only to sample.
+    CHECK(!gpu.device->createTexture({.width = 8, .height = 8, .format = rhi::Format::BC7Unorm, .usage = TextureUsage::Sampled}));
 }

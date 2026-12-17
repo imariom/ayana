@@ -48,20 +48,19 @@ public:
     void update();
     void onAssetsChanged(std::span<const assets::AssetChange> changes);
 
+    // What's made of textures, for who prepares a project's (packaging): a texture's path and what it's used for, those of a material, and the
+    // settings of a model's own.
+    using Key = std::pair<std::string, assets::TextureUse>;
+    static std::array<Key, 5> texturesOf(const MaterialAsset& m);
+    static MaterialAsset settingsOf(const std::string& model, const assets::ModelMaterial& material);
+
     SkyCache skies; // the same files' life, so whoever has materials has these
 
 private:
-    struct Pixels { // every mip level
-        std::vector<u8> rgba;
-        u32 width = 0, height = 0;
-    };
-    using Key = std::pair<std::string, bool>; // a texture's path, and whether it's a color (sRGB) or data
-    using Imports = BackgroundImports<Pixels>;
-    static std::string taskName(const Key& key) { return key.first + (key.second ? "|color" : "|data"); }
-    static std::array<Key, 5> texturesOf(const MaterialAsset& m);
-    static MaterialAsset settingsOf(const std::string& model, const assets::ModelMaterial& material);
+    using Imports = BackgroundImports<assets::PackedTexture>;
+    static std::string taskName(const Key& key) { return key.first + (key.second == assets::TextureUse::Color ? "|color" : key.second == assets::TextureUse::Normal ? "|normal" : "|data"); }
     // Reads a texture: an image file, or one inside a model ("Models/robot.glb#2"). Null if there's neither.
-    using Reader = std::function<std::optional<Pixels>(std::string& error)>;
+    using Reader = std::function<std::optional<assets::PackedTexture>(std::string& error)>;
     Reader readerOf(const Key& key) const;
     void preloadTextures(const MaterialAsset& material, JobSystem& jobs);
     bool loadingTextures(const MaterialAsset& material) const;

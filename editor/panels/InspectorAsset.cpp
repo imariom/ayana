@@ -23,6 +23,8 @@
 
 namespace ayana::editor {
 
+static constexpr const char* kCompressionTip = "On 3D materials: a quarter of the memory. Best takes longer to import. Sprites and small pictures aren't compressed";
+
 using namespace inspector;
 
 bool InspectorPanel::showsAsset(EditorContext& ctx) {
@@ -203,6 +205,11 @@ void InspectorPanel::drawAsset(EditorContext& ctx) {
             t.maxSize = kSizes[static_cast<usize>(size)];
             apply(t, "Max size");
         }
+        int quality = static_cast<int>(t.quality);
+        if (choiceRow("Compression", quality, {"Normal", "Fast", "Best", "None"}, kCompressionTip)) {
+            t.quality = static_cast<assets::TextureQuality>(quality);
+            apply(t, "Compression");
+        }
         if (const render::CachedTexture* tex = ctx.textures ? ctx.textures->get(asset.path) : nullptr; tex && !tex->failed) {
             readonlyRow("Size", nullptr, std::format("{} x {}", tex->width, tex->height).c_str());
             const char* what = "Sprite frames";
@@ -219,6 +226,11 @@ void InspectorPanel::drawAsset(EditorContext& ctx) {
             model.scale = m_scaleEdit;
             apply(model, "Scale");
             m_scaleEdit = 0.0f;
+        }
+        int quality = static_cast<int>(model.textures);
+        if (choiceRow("Textures", quality, {"Normal", "Fast", "Best", "None"}, kCompressionTip)) {
+            model.textures = static_cast<assets::TextureQuality>(quality);
+            apply(model, "Texture compression");
         }
         if (const render::CachedModel* mesh = ctx.models ? ctx.models->get(asset.path) : nullptr; mesh && !mesh->failed) {
             const math::vec3 s = mesh->boundsMax - mesh->boundsMin;

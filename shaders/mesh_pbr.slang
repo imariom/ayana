@@ -393,7 +393,9 @@ float4 fsTexturedCutout(VSOut i, bool front : SV_IsFrontFace) : SV_Target {
 float3 mappedNormal(VSOutMapped i, bool front) {
     float3 N = normalize(i.base.normal);
     float3 T = i.tangent.xyz - N * dot(N, i.tangent.xyz);
-    float3 texel = normalMap.Sample(mapSampler, i.base.uv).xyz * 2.0 - 1.0;
+    float3 texel;
+    texel.xy = normalMap.Sample(mapSampler, i.base.uv).xy * 2.0 - 1.0;
+    texel.z = sqrt(saturate(1.0 - dot(texel.xy, texel.xy))); // a compressed one has only two, and they say the third
     texel.xy *= i.base.material.z;
     float len = length(T);
     if (len > 1e-6) {

@@ -345,6 +345,7 @@ TextureImport TextureImport::from(const ImportSettings& settings) {
     TextureImport t;
     t.smooth = valueOf(settings, "texture.filter") == "smooth";
     t.maxSize = number<u32>(valueOf(settings, "texture.max_size"), 0);
+    t.quality = textureQuality(valueOf(settings, "texture.compression"));
     for (const auto& [key, value] : settings)
         if (key == kFrameKey)
             if (std::optional<SpriteFrame> f = parseFrame(value)) t.frames.push_back(std::move(*f));
@@ -360,6 +361,7 @@ TextureImport TextureImport::from(const ImportSettings& settings) {
 void TextureImport::store(ImportSettings& settings) const {
     setValue(settings, "texture.filter", smooth ? "smooth" : "");
     setValue(settings, "texture.max_size", maxSize ? std::to_string(maxSize) : "");
+    setValue(settings, "texture.compression", quality == TextureQuality::Normal ? "" : toString(quality));
     std::erase_if(settings, [](const auto& s) {
         return s.first == kFrameKey || s.first == kShapeKey || s.first == kTerrainKey || s.first == kTerrainTileKey;
     });
@@ -380,11 +382,13 @@ ModelImport ModelImport::from(const ImportSettings& settings) {
     ModelImport m;
     m.scale = number<float>(valueOf(settings, "model.scale"), 1.0f);
     if (!std::isfinite(m.scale) || m.scale <= 0.0f) m.scale = 1.0f;
+    m.textures = textureQuality(valueOf(settings, "model.texture_compression"));
     return m;
 }
 
 void ModelImport::store(ImportSettings& settings) const {
     setValue(settings, "model.scale", scale == 1.0f ? std::string() : std::format("{}", scale));
+    setValue(settings, "model.texture_compression", textures == TextureQuality::Normal ? "" : toString(textures));
 }
 
 // --- Hashing ----------------------------------------------------------------------------------------------------------
@@ -523,6 +527,66 @@ std::optional<ImportedTexture> importModelImage(const fs::path& source, usize in
     }
     return importImage(keyOf(*bytes, std::format("model image 1 number {}", index)), 0, cache, error,
                        [&] { return loadModelImage(source, index, error); });
+}
+
+namespace {
+
+// `image`: the picture, asked for only when no result is kept.
+std::optional<PackedTexture> importPacked(const std::span<const u8> source, const std::string& recipe, TextureUse use, TextureQuality quality, bool blocks,
+                                          const fs::path& cache, const std::function<std::optional<ImportedTexture>(const fs::path& cache)>& image) {
+    if (!blocks || quality == TextureQuality::Uncompressed) { // quick to make from the picture, which is kept
+        const std::optional<ImportedTexture> t = image(cache);
+        if (!t) return std::nullopt;
+        return PackedTexture{.width = t->image.width, .height = t->image.height, .bytes = mipChain(t->image, use == TextureUse::Color)};
+    }
+    // Raise the number when compressing changes what it makes.
+    const std::string key = keyOf(source, std::format("packed 1 {} use {} quality {}", recipe, static_cast<int>(use), toString(quality)));
+    if (const auto kept = readResult(cache, key)) {
+        Reader r(*kept);
+        PackedTexture t;
+        t.width = r.value<u32>();
+        t.height = r.value<u32>();
+        t.packing = static_cast<TexturePacking>(std::min(r.value<u32>(), 2u));
+        t.bytes = r.array<u8>();
+        t.kept = resultFile({}, key).generic_string();
+        if (r.ok() && !t.bytes.empty()) return t;
+    }
+    const std::optional<ImportedTexture> from = image({}); // the compressed one is kept, so this needn't be
+    if (!from) return std::nullopt;
+    // A small one saves nothing worth having, and its colors are often the closest to each other: a palette's, say.
+    constexpr usize kSmall = 64 * 64;
+    if (usize{from->image.width} * from->image.height <= kSmall) quality = TextureQuality::Uncompressed;
+    PackedTexture t = compressTexture(mipChain(from->image, use == TextureUse::Color), from->image.width, from->image.height, use, quality);
+    Writer w;
+    w.value(t.width);
+    w.value(t.height);
+    w.value(static_cast<u32>(t.packing));
+    w.array(std::span<const u8>(t.bytes));
+    writeResult(cache, key, w.bytes());
+    if (!cache.empty()) t.kept = resultFile({}, key).generic_string();
+    return t;
+}
+
+} // namespace
+
+std::optional<PackedTexture> importMaterialTexture(const fs::path& source, const TextureImport& settings, TextureUse use, bool blocks, const fs::path& cache,
+                                                   std::string* error) {
+    const std::optional<std::vector<u8>> bytes = readFile(source);
+    if (!bytes) {
+        fail(error, "the file can't be read");
+        return std::nullopt;
+    }
+    return importPacked(*bytes, std::format("max {}", settings.maxSize), use, settings.quality, blocks, cache, [&](const fs::path& keep) { return importTexture(source, settings, keep, error); });
+}
+
+std::optional<PackedTexture> importMaterialImage(const fs::path& source, usize index, const ModelImport& settings, TextureUse use, bool blocks, const fs::path& cache,
+                                                 std::string* error) {
+    const std::optional<std::vector<u8>> bytes = readFile(source);
+    if (!bytes) {
+        fail(error, "the file can't be read");
+        return std::nullopt;
+    }
+    return importPacked(*bytes, std::format("image {}", index), use, settings.textures, blocks, cache, [&](const fs::path& keep) { return importModelImage(source, index, keep, error); });
 }
 
 std::optional<ModelData> importModel(const fs::path& source, const ModelImport& settings, const fs::path& cache,

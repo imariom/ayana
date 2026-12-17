@@ -70,9 +70,20 @@ enum class Format : u8 {
     RGBA16Unorm, // vertex data only
     D32Float,
     D32FloatS8Uint,
+    // Compressed, in blocks of 4 x 4 pixels of 16 bytes: only sampled, and only where Device::supports() says so.
+    BC7Unorm,
+    BC7UnormSrgb,
+    BC5Unorm, // red and green alone: normal maps
 };
 
-u32 formatBytesPerPixel(Format f);
+u32 formatBytesPerPixel(Format f); // 0 for a compressed one
+bool isCompressedFormat(Format f);
+// How the pixels of an image lie in memory: bytes in a row, and rows. Of blocks, when it's compressed.
+struct ImageLayout {
+    u64 bytesPerRow = 0, rows = 0;
+    u64 size() const { return bytesPerRow * rows; }
+};
+ImageLayout imageLayout(Format f, u32 width, u32 height);
 bool isDepthFormat(Format f);
 
 // --- Buffers -------------------------------------------------------------------

@@ -79,6 +79,7 @@ public:
     virtual const DeviceInfo& info() const = 0;
 
     virtual BufferHandle createBuffer(const BufferDesc& desc) = 0;
+    virtual bool supports(Format format) const = 0; // sampling it: every device takes the uncompressed ones
     virtual TextureHandle createTexture(const TextureDesc& desc) = 0;
     virtual SamplerHandle createSampler(const SamplerDesc& desc) = 0;
     virtual ShaderHandle createShader(const ShaderDesc& desc) = 0;

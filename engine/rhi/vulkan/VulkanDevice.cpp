@@ -70,6 +70,9 @@ VkFormat toVk(Format f) {
     case Format::RGBA16Uint: return VK_FORMAT_R16G16B16A16_UINT;
     case Format::RGBA16Unorm: return VK_FORMAT_R16G16B16A16_UNORM;
     case Format::D32Float: return VK_FORMAT_D32_SFLOAT;
+    case Format::BC7Unorm: return VK_FORMAT_BC7_UNORM_BLOCK;
+    case Format::BC7UnormSrgb: return VK_FORMAT_BC7_SRGB_BLOCK;
+    case Format::BC5Unorm: return VK_FORMAT_BC5_UNORM_BLOCK;
     case Format::D32FloatS8Uint: return VK_FORMAT_D32_SFLOAT_S8_UINT;
     case Format::Unknown: break;
     }
@@ -300,6 +303,7 @@ public:
     const DeviceInfo& info() const override { return m_info; }
 
     BufferHandle createBuffer(const BufferDesc& desc) override;
+    bool supports(Format f) const override { return !isCompressedFormat(f) || m_blockCompression; }
     TextureHandle createTexture(const TextureDesc& desc) override;
     SamplerHandle createSampler(const SamplerDesc& desc) override;
     ShaderHandle createShader(const ShaderDesc& desc) override;
@@ -382,7 +386,7 @@ private:
     VmaAllocator m_allocator = nullptr;
     DeviceInfo m_info;
     bool m_debugUtils = false;
-    bool m_anisotropy = false;
+    bool m_anisotropy = false, m_blockCompression = false;
 
     HandlePool<BufferHandle, Buffer> m_buffers;
     HandlePool<TextureHandle, Texture> m_textures;
@@ -573,6 +577,7 @@ bool VulkanDevice::init(const DeviceDesc& desc) {
     VkPhysicalDeviceFeatures supported{};
     vkGetPhysicalDeviceFeatures(m_physical, &supported);
     m_anisotropy = supported.samplerAnisotropy == VK_TRUE;
+    m_blockCompression = supported.textureCompressionBC == VK_TRUE;
     VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
     f13.dynamicRendering = VK_TRUE;
     f13.synchronization2 = VK_TRUE;
@@ -583,6 +588,7 @@ bool VulkanDevice::init(const DeviceDesc& desc) {
     VkPhysicalDeviceFeatures2 features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
     features.pNext = &f11;
     features.features.samplerAnisotropy = supported.samplerAnisotropy;
+    features.features.textureCompressionBC = supported.textureCompressionBC;
     const float priority = 1.0f;
     VkDeviceQueueCreateInfo qci{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
     qci.queueFamilyIndex = m_queueFamily;
@@ -822,7 +828,7 @@ TextureHandle VulkanDevice::createTexture(const TextureDesc& desc) {
                     region.bufferOffset = offset;
                     region.imageSubresource = {t.aspect, mip, layer, 1};
                     region.imageExtent = {mipSize(desc.width, mip), mipSize(desc.height, mip), 1};
-                    offset += u64{region.imageExtent.width} * region.imageExtent.height * formatBytesPerPixel(desc.format);
+                    offset += imageLayout(desc.format, region.imageExtent.width, region.imageExtent.height).size();
                 }
             vkCmdCopyBufferToImage(cb, src, t.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, static_cast<u32>(regions.size()),
                                    regions.data());

@@ -196,7 +196,8 @@ int main(int argc, char** argv) {
     scene::PhysicsSettings2D physicsSettings; // the project's gravity and collision layers (D-041, D-132)
     std::optional<assets::Project> gameProject; // its input actions (D-182)
     if (auto project = assets::openProject(options.projectPath); project && assetDb.open(project->assetsDir())) {
-        if (!packaged) assetDb.setCacheFolder(project->cacheDir());
+        // A packaged game has its textures compressed already, beside its assets in the pack (D-266).
+        assetDb.setCacheFolder(packaged ? options.projectPath / std::filesystem::path("Imported") : project->cacheDir());
         gameProject = project;
         physicsSettings = scene::PhysicsSettings2D::from(*project);
         if (startScene.empty()) startScene = project->startScene;

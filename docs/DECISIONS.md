@@ -4103,6 +4103,19 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-266 Compressed textures on 3D materials (2026-12-17, TODO 3.5)
+
+* **BC7 for colors and data, BC5 for normal maps,** made at import with their mip levels by bc7enc_rdo (MIT; no releases, so a pinned commit). A byte for each
+  pixel instead of four: a 2048 x 2048 texture takes 5.6 MB instead of 22.4. Of a helmet with five of them, the picture differs by 0.07 in 255 on average.
+* **On by default,** with a quality for each texture, and one for the images inside a model: normal, fast, best or none (`texture.compression`,
+  `model.texture_compression`). Normal takes about 0.4 s for a million pixels and is done once, on the worker threads.
+* **Sprites aren't compressed,** so 2D looks exactly as before: pixel art is what this does worst, and small images share an atlas.
+* **Small ones aren't either** (up to 64 x 64): there's nothing to save, and a palette can have four colors in a block that can't share one.
+* **Blue of a normal map is worked out** in the shader from red and green, for uncompressed ones too.
+* **A packaged game has them ready** under `Imported/` in its pack, named by the same hashes as in the import cache. The source images go in too.
+* **A GPU without block compression** (`Device::supports`) gets them uncompressed. ASTC comes with mobile.
+* bc7enc is built optimized in debug builds too. Without that, a debug editor would take minutes for what takes seconds.
+
 ## D-265 Placing things in the 3D view (2026-12-17, TODO 3.14)
 
 * **Planes:** the Move gizmo has a square between each two axes. One that's seen nearly from its edge is left out, since a small move of the mouse would be a huge one
