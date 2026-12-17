@@ -4103,6 +4103,16 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-272 Barriers within a compute pass are for compute alone (2026-12-17)
+
+* **The bug:** on Intel's Gen11 graphics (UHD, driver 31.0.101.2145) The Lost Gate lost the GPU within 25 to 140 frames: Windows reset it, and every
+  submit after that failed with `VK_ERROR_DEVICE_LOST` (-4). It came from the depth pyramid of occlusion culling (D-269): each level waits for the one before
+  it, and each wait was the backend's barrier for everything, so the graphics caches were flushed again and again in the middle of compute work. Neither
+  shader hung by itself, and without the pyramid, or without occlusion culling, nothing did.
+* **The fix:** between dispatches, Vulkan's barriers name the compute stage and shader reads and writes only, for images too. A compute pass still begins
+  and ends with a full barrier, so what came before it and what comes after it wait as they did.
+* **No copies within a pass** (checked): they'd need more than these barriers. Nothing did that, and Metal couldn't.
+
 ## D-271 Ambient occlusion and temporal smoothing (2026-12-17, TODO 3.4)
 
 * **Both are off** unless a scene's Post Processing asks for them, and cost nothing then. At 2560 x 1440 on an Apple M5, The Lost Gate's frames take about 4 ms longer

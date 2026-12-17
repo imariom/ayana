@@ -731,13 +731,21 @@ void VulkanDevice::immediate(const std::function<void(VkCommandBuffer)>& fn) {
     vkFreeCommandBuffers(m_device, m_immediatePool, 1, &cb);
 }
 
-void imageBarrier(VkCommandBuffer cb, VkImage image, VkImageAspectFlags aspect, VkImageLayout from, VkImageLayout to) {
-    // Conservative stages / access: correct everywhere; refined when profiling asks for it.
+// What a barrier waits for, and what waits for it. Conservative stages / access: correct everywhere; refined when
+// profiling asks for it. Within a compute pass only dispatches wait for each other, and the pass begins and ends with a
+// full barrier, so there it's compute alone (D-272): a run of full ones between dispatches hangs Intel's Gen11 GPUs.
+template <class Barrier>
+void setScope(Barrier& b, bool inCompute) {
+    b.srcStageMask = b.dstStageMask = inCompute ? VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT : VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+    b.srcAccessMask = inCompute ? VK_ACCESS_2_SHADER_WRITE_BIT : VK_ACCESS_2_MEMORY_WRITE_BIT;
+    b.dstAccessMask = inCompute ? VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT
+                                : VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+}
+
+void imageBarrier(VkCommandBuffer cb, VkImage image, VkImageAspectFlags aspect, VkImageLayout from, VkImageLayout to,
+                  bool inCompute = false) {
     VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
-    b.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-    b.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
-    b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-    b.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+    setScope(b, inCompute);
     b.oldLayout = from;
     b.newLayout = to;
     b.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
@@ -1546,16 +1554,13 @@ void VulkanCommandList::begin(VkCommandBuffer cb) {
 void VulkanCommandList::transition(Texture& t, VkImageLayout newLayout) {
     if (t.layout == newLayout) return;
     AYANA_VERIFY(!m_inPass, "image layout transition inside a render pass");
-    imageBarrier(m_cb, t.image, t.aspect, t.layout, newLayout);
+    imageBarrier(m_cb, t.image, t.aspect, t.layout, newLayout, m_inCompute);
     t.layout = newLayout;
 }
 
 void VulkanCommandList::memoryBarrier() {
     VkMemoryBarrier2 b{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
-    b.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-    b.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
-    b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-    b.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+    setScope(b, m_inCompute);
     VkDependencyInfo dep{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
     dep.memoryBarrierCount = 1;
     dep.pMemoryBarriers = &b;
@@ -1760,6 +1765,7 @@ void VulkanCommandList::copyBuffer(BufferHandle src, u64 srcOffset, BufferHandle
     Buffer* s = m_device.buffer(src);
     Buffer* d = m_device.buffer(dst);
     AYANA_VERIFY(s && d, "invalid buffer in copyBuffer");
+    AYANA_VERIFY(!m_inPass && !m_inCompute, "copyBuffer inside a pass");
     memoryBarrier();
     const VkBufferCopy region{srcOffset, dstOffset, size};
     vkCmdCopyBuffer(m_cb, s->buffer, d->buffer, 1, &region);
@@ -1770,6 +1776,7 @@ void VulkanCommandList::copyTextureToBuffer(TextureHandle src, BufferHandle dst,
     Texture* t = m_device.texture(src);
     Buffer* d = m_device.buffer(dst);
     AYANA_VERIFY(t && d, "invalid resource in copyTextureToBuffer");
+    AYANA_VERIFY(!m_inPass && !m_inCompute, "copyTextureToBuffer inside a pass");
     AYANA_VERIFY(mip < t->desc.mipLevels && layer < t->desc.layers, "copyTextureToBuffer: no such mip level or layer");
     const VkImageLayout before = t->layout;
     transition(*t, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
@@ -1787,6 +1794,7 @@ void VulkanCommandList::copyBufferToTexture(BufferHandle src, u64 srcOffset, u32
     Buffer* s = m_device.buffer(src);
     Texture* t = m_device.texture(dst);
     AYANA_VERIFY(s && t, "invalid resource in copyBufferToTexture");
+    AYANA_VERIFY(!m_inPass && !m_inCompute, "copyBufferToTexture inside a pass");
     AYANA_VERIFY(mip < t->desc.mipLevels && layer < t->desc.layers, "copyBufferToTexture: no such mip level or layer");
     transition(*t, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
     VkBufferImageCopy region{};
