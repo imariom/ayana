@@ -311,7 +311,7 @@ Goal: a small 3D scene you can play, with textured models, shadows, physics and 
   - Depends on: 0.7
   - Approach: a line pass; have the player set `drawGrid` to false in both modes
 
-- [ ] **2.12 Ship a small playable 3D sample** `[MUST]` `[M]`
+- [x] **2.12 Ship a small playable 3D sample** `[MUST]` `[M]`
   - Why: it proves the parts work together and gives new projects a starting point
   - Current state: `Showcase3D` in the Sandbox is a static scene
   - Done when: a 3D template has a character, third-person camera, moving platforms, pickups, sound and UI; a scripted run completes it in `ctest`; and it holds 60 frames per second on the development Mac

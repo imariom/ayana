@@ -1,0 +1,7 @@
+# Ayana project settings (key = value)
+name = The Lost Gate
+start_scene = Scenes/Forest.scene
+engine_version = 0.1.0
+targets = macOS, Windows, Linux
+layer.0 = Default
+layer.1 = Scenery

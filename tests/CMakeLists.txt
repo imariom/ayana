@@ -307,6 +307,13 @@ if(TARGET ayana_dotnet)
             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/playtest/test_emberwood.py
                     $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
         set_tests_properties(emberwood PROPERTIES TIMEOUT 900)
+        # The Lost Gate sample (D-256): the keys, and the whole game, played by a pilot script.
+        if(AYANA_PHYSICS_3D)
+            add_test(NAME lost_gate
+                COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/playtest/test_lostgate.py
+                        $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+            set_tests_properties(lost_gate PROPERTIES TIMEOUT 900)
+        endif()
         add_test(NAME platformer_cs
             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/playtest/test_platformer_cs.py
                     $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR} ${_aot_flag})
