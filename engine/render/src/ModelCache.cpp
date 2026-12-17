@@ -17,10 +17,16 @@ void ModelCache::init(rhi::Device& device, const assets::AssetDatabase& database
 void ModelCache::shutdown() {
     m_imports.clear();
     for (auto& [path, m] : m_models) release(m);
+    for (auto& [path, m] : m_animated) release(m);
+    m_animated.clear();
     for (auto& [path, p] : m_parts) release(p);
     m_models.clear();
     m_parts.clear();
     m_device = nullptr;
+}
+
+std::string ModelCache::taskOf(const std::string& path, assets::ModelForm form) {
+    return path + std::string(form == assets::ModelForm::Parts ? kParts : form == assets::ModelForm::Animated ? kAnimated : std::string_view());
 }
 
 void ModelCache::release(CachedModel& m) {
@@ -47,9 +53,9 @@ ModelCache::Imports::Result ModelCache::import(const std::string& path, assets::
 }
 
 void ModelCache::preload(const std::string& path, JobSystem& jobs, assets::ModelForm form) {
-    const bool parts = form == assets::ModelForm::Parts;
-    if (!m_device || !m_database || (parts ? m_parts.contains(path) : m_models.contains(path))) return;
-    m_imports.start(parts ? path + std::string(kParts) : path, jobs,
+    const bool here = form == assets::ModelForm::Parts ? m_parts.contains(path) : form == assets::ModelForm::Animated ? m_animated.contains(path) : m_models.contains(path);
+    if (!m_device || !m_database || here) return;
+    m_imports.start(taskOf(path, form), jobs,
                     [source = m_database->absolutePath(path), settings = settingsOf(path), cache = m_database->cacheFolder(),
                      form](std::string& error) { return assets::importModel(source, settings, cache, &error, form); });
 }
@@ -61,6 +67,9 @@ void ModelCache::update() {
     if (name.ends_with(kParts)) {
         const std::string path = name.substr(0, name.size() - kParts.size());
         finishParts(path, m_parts[path], m_imports.take(name));
+    } else if (name.ends_with(kAnimated)) {
+        const std::string path = name.substr(0, name.size() - kAnimated.size());
+        finish(path, m_animated[path], m_imports.take(name));
     } else {
         finish(name, m_models[name], m_imports.take(name));
     }
@@ -90,13 +99,17 @@ void ModelCache::finish(const std::string& path, CachedModel& out, Imports::Resu
     release(out);
     out.failed = true;
     out.triangles = 0;
-    const std::optional<assets::ModelData>& model = result.value;
+    std::optional<assets::ModelData>& model = result.value;
     if (!model) {
         log::error("Model {}: {}", path, result.error);
         return;
     }
     for (const assets::ModelMesh& mesh : model->meshes) addPart(out, *model, mesh, path);
     out.materials = model->materials;
+    out.nodes = std::move(model->nodes);
+    out.joints = std::move(model->joints);
+    out.clips.clear();
+    for (const assets::ModelClip& c : model->clips) out.clips.push_back(c.name);
     out.boundsMin = model->boundsMin;
     out.boundsMax = model->boundsMax;
     out.failed = false;
@@ -143,6 +156,17 @@ const CachedModel* ModelCache::get(std::string_view path) {
     return &it->second;
 }
 
+const CachedModel* ModelCache::animated(std::string_view path) {
+    if (!modelAt(path)) return nullptr;
+    auto it = m_animated.find(std::string(path));
+    if (it == m_animated.end()) {
+        it = m_animated.emplace(std::string(path), CachedModel{}).first;
+        const std::string task = taskOf(it->first, assets::ModelForm::Animated);
+        finish(it->first, it->second, m_imports.pending(task) ? m_imports.take(task) : import(it->first, assets::ModelForm::Animated));
+    }
+    return &it->second;
+}
+
 ModelCache::Parts* ModelCache::partsOf(std::string_view path) {
     if (!modelAt(path)) return nullptr;
     auto it = m_parts.find(std::string(path));
@@ -169,18 +193,23 @@ std::span<const assets::ModelNode> ModelCache::parts(std::string_view path) {
 std::span<const assets::ModelMaterial> ModelCache::loadedMaterials(const std::string& path) const {
     if (const auto it = m_models.find(path); it != m_models.end()) return it->second.materials;
     if (const auto it = m_parts.find(path); it != m_parts.end()) return it->second.materials;
+    if (const auto it = m_animated.find(path); it != m_animated.end()) return it->second.materials;
     return {};
 }
 
 void ModelCache::onAssetsChanged(std::span<const assets::AssetChange> changes) {
     for (const assets::AssetChange& c : changes) {
-        for (const std::string& task : {c.path, c.path + std::string(kParts)})
+        for (const std::string& task : {c.path, taskOf(c.path, assets::ModelForm::Parts), taskOf(c.path, assets::ModelForm::Animated)})
             if (m_imports.pending(task)) (void)m_imports.take(task); // it read the old file: get() loads it again
         const bool removed = c.kind == assets::AssetChange::Kind::Removed;
         if (!removed && c.kind != assets::AssetChange::Kind::Modified) continue;
         if (const auto it = m_parts.find(c.path); it != m_parts.end()) { // loaded again when a part is next drawn
             release(it->second);
             m_parts.erase(it);
+        }
+        if (const auto it = m_animated.find(c.path); it != m_animated.end()) {
+            release(it->second);
+            m_animated.erase(it);
         }
         const auto it = m_models.find(c.path);
         if (it == m_models.end()) continue;

@@ -12,6 +12,8 @@ import common;
 [[vk::binding(4, 1)]] Texture2D occlusionMap;
 [[vk::binding(5, 1)]] SamplerState mapSampler;
 
+[[vk::binding(0, 2)]] StructuredBuffer<float4x4> joints; // as in mesh_pbr
+
 struct VSIn {
     float3 position : POSITION;
     float3 normal : NORMAL;
@@ -29,6 +31,24 @@ VSOut vsMain(VSIn i, uint instance : SV_VulkanInstanceID) {
     ObjectData object = objects[instance];
     VSOut o;
     o.position = mul(frame.viewProj, mul(object.model, float4(i.position, 1.0)));
+    o.uv = i.uv * object.uvScale.xy;
+    o.opacity = float2(object.baseColor.a, object.emissive.a);
+    return o;
+}
+
+struct VSInPosed {
+    [[vk::location(0)]] float3 position : POSITION;
+    [[vk::location(1)]] float3 normal : NORMAL;
+    [[vk::location(2)]] float2 uv : TEXCOORD0;
+    [[vk::location(4)]] uint4 joints : BLENDINDICES;
+    [[vk::location(5)]] float4 weights : BLENDWEIGHT;
+};
+[shader("vertex")]
+VSOut vsPosed(VSInPosed i, uint instance : SV_VulkanInstanceID) {
+    ObjectData object = objects[instance];
+    VSOut o;
+    float4 at = mul(posed(joints, object.joints.x, i.joints, i.weights), float4(i.position, 1.0));
+    o.position = mul(frame.viewProj, mul(object.model, float4(at.xyz, 1.0)));
     o.uv = i.uv * object.uvScale.xy;
     o.opacity = float2(object.baseColor.a, object.emissive.a);
     return o;

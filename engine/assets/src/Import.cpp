@@ -263,6 +263,20 @@ void writeModel(Writer& w, const ModelData& model) {
         w.value(n.rotation);
         w.value(n.scale);
     }
+    w.array(std::span<const ModelJoint>(model.joints));
+    w.value(static_cast<u64>(model.clips.size()));
+    for (const ModelClip& c : model.clips) {
+        w.text(c.name);
+        w.value(c.seconds);
+        w.value(static_cast<u64>(c.channels.size()));
+        for (const ModelClip::Channel& ch : c.channels) {
+            w.value(ch.node);
+            w.value(static_cast<u32>(ch.path));
+            w.value(static_cast<u32>(ch.between));
+            w.array(std::span<const float>(ch.times));
+            w.array(std::span<const math::vec4>(ch.values));
+        }
+    }
     w.value(model.boundsMin);
     w.value(model.boundsMax);
 }
@@ -302,6 +316,20 @@ std::optional<ModelData> readModel(Reader& r) {
         n.position = r.value<math::vec3>();
         n.rotation = r.value<math::quat>();
         n.scale = r.value<math::vec3>();
+    }
+    model.joints = r.array<ModelJoint>();
+    for (u64 i = r.value<u64>(); i > 0 && r.ok(); --i) {
+        ModelClip& c = model.clips.emplace_back();
+        c.name = r.text();
+        c.seconds = r.value<float>();
+        for (u64 k = r.value<u64>(); k > 0 && r.ok(); --k) {
+            ModelClip::Channel& ch = c.channels.emplace_back();
+            ch.node = r.value<u32>();
+            ch.path = static_cast<ModelClip::Path>(std::min(r.value<u32>(), 2u));
+            ch.between = static_cast<ModelClip::Between>(std::min(r.value<u32>(), 2u));
+            ch.times = r.array<float>();
+            ch.values = r.array<math::vec4>();
+        }
     }
     model.boundsMin = r.value<math::vec3>();
     model.boundsMax = r.value<math::vec3>();
@@ -505,7 +533,7 @@ std::optional<ModelData> importModel(const fs::path& source, const ModelImport& 
         return std::nullopt;
     }
     // A .gltf can keep its geometry in other files: the result lists them with their hashes, checked before it's used.
-    const std::string key = keyOf(*bytes, std::format("model 6 scale {}{}", settings.scale, form == ModelForm::Parts ? " parts" : ""));
+    const std::string key = keyOf(*bytes, std::format("model 7 scale {}{}", settings.scale, form == ModelForm::Parts ? " parts" : form == ModelForm::Animated ? " animated" : ""));
     if (const auto kept = readResult(cache, key)) {
         Reader r(*kept);
         bool current = true;
@@ -523,6 +551,15 @@ std::optional<ModelData> importModel(const fs::path& source, const ModelImport& 
         for (ModelMesh& mesh : model->meshes)
             for (ModelVertex& v : mesh.vertices) v.position = v.position * settings.scale;
         for (ModelNode& n : model->nodes) n.position = n.position * settings.scale;
+        for (ModelJoint& j : model->joints) {
+            j.toJoint.cols[3] = math::vec4(j.toJoint.cols[3].xyz() * settings.scale, 1.0f);
+            j.boxMin = j.boxMin * settings.scale;
+            j.boxMax = j.boxMax * settings.scale;
+        }
+        for (ModelClip& c : model->clips)
+            for (ModelClip::Channel& ch : c.channels)
+                if (ch.path == ModelClip::Path::Position)
+                    for (math::vec4& v : ch.values) v = v * settings.scale;
         model->boundsMin = model->boundsMin * settings.scale;
         model->boundsMax = model->boundsMax * settings.scale;
     }

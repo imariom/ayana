@@ -40,6 +40,7 @@ public struct ObjectData {
     public float4 material;       // x = metallic, y = roughness, z = the normal map's strength, w = 1 for a mirrored object
     public float4 emissive;       // rgb, a = the cutoff
     public float4 uvScale;        // xy = how often the textures repeat, z = the occlusion map's strength, w = 1 for one whose color is added
+    public uint4 joints;          // x = where its joints start, for a posed one
 };
 
 public static const float PI = 3.14159265359;
@@ -72,4 +73,9 @@ public float4 fogBetween(FrameData frame, float3 dir, float away) {
     float toSun = saturate(dot(dir, normalize(-frame.lightDir.xyz)));
     float glow = (pow(toSun, 6.0) * 0.6 + pow(toSun, 40.0)) * frame.fog.w;
     return float4(frame.fogColor.rgb + frame.lightColor.rgb * (frame.lightDir.w * 0.3 * glow), saturate(amount));
+}
+
+// Where a vertex's joints take it: the matrix that its four make together.
+public float4x4 posed(StructuredBuffer<float4x4> joints, uint first, uint4 which, float4 weights) {
+    return joints[first + which.x] * weights.x + joints[first + which.y] * weights.y + joints[first + which.z] * weights.z + joints[first + which.w] * weights.w;
 }

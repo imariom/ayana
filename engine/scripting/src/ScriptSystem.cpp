@@ -181,6 +181,7 @@ struct ScriptSystem::Impl final : api::Host {
     platform::InputActions actions; // input.action_* (M3-G step 10)
     scene::DebugDraw debug;          // draw.* (M3-G step 14)
     scene::AnimatorSystem2D animators; // Animator 2D (M3-G step 18)
+    scene::AnimatorSystem3D animators3D; // Animator 3D (TODO 3.6)
     std::string languageAtStart;       // text.set_language is undone at shutdown (the editor's Stop, D-191)
 
     // An animator reached a clip's event: on_animation_event on the object's started scripts that are on.
@@ -2371,6 +2372,7 @@ void ScriptSystem::init(scene::Scene& scene, scene::SimulationSystem* simulation
     m->languageAtStart = scene::strings().language();
     m->animators.setLoader(m->loader);
     m->ctx.animators = &m->animators;
+    m->ctx.animators3D = &m->animators3D;
     m->ctx.terrains = &m->terrains;
 #ifdef NDEBUG
     m->ctx.debugDrawing = m_debugDrawing.value_or(false);
@@ -2543,6 +2545,7 @@ float ScriptSystem::runFrame(float dt, scene::SimulationSystem& simulation) {
     m->actions.endFrame(m->ctx.inputEnabled ? m->ctx.input : nullptr); // for the next frame's action_pressed / released
     // Sprite animation (D-190): the animators move on, after the scripts set their parameters; then the events.
     m->animationEvents(m->animators.update(*m->scene, dt));
+    m->animators3D.update(*m->scene, dt);
     // Audio (D-185): the music's fades, and Audio Sources' volume, pitch and place as scripts and physics left them.
     api::updateMusic(m->ctx);
     if (m->audio) {
@@ -2704,7 +2707,9 @@ void ScriptSystem::setPreloader(scene::AssetPreloader* preloader) {
 }
 
 void ScriptSystem::setAssets(const assets::AssetDatabase* database) {
-    if (m) m->terrains.init(database);
+    if (!m) return;
+    m->terrains.init(database);
+    m->animators3D.setAssets(database);
 }
 
 void ScriptSystem::setSaveFolder(const std::filesystem::path& folder) {
@@ -2757,7 +2762,9 @@ api::DisplaySettings ScriptSystem::display() const { return m ? m->ctx.display :
 u32 ScriptSystem::displayVersion() const { return m ? m->ctx.displayVersion : 0; }
 
 void ScriptSystem::invalidateAnimation(std::string_view path) {
-    if (m) m->animators.invalidate(path);
+    if (!m) return;
+    m->animators.invalidate(path);
+    m->animators3D.invalidate(path);
 }
 
 math::vec4 ScriptSystem::screenFade() const {

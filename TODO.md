@@ -357,7 +357,7 @@ Goal: a small 3D scene you can play, with textured models, shadows, physics and 
   - Depends on: 0.5, 0.11
   - Approach: bc7enc_rdo (MIT) at import; add ASTC when mobile starts
 
-- [ ] **3.6 Add skinned animation** `[MUST]` `[L]`
+- [x] **3.6 Add skinned animation** `[MUST]` `[L]`
   - Why: characters can't move without it
   - Current state: skeletons and animations are ignored on import
   - Done when: glTF characters play clips correctly on both backends, with correct bounds and shadows

@@ -39,6 +39,11 @@ struct DrawItem {
     const GpuMaterial* gpuMaterial = nullptr; // a material asset (from MaterialCache); overrides `material`
     math::vec3 tint{1, 1, 1};                 // multiplies a gpuMaterial's color
     bool castsShadow = true;
+    // A mesh that's posed (TODO 3.6): its joints in RenderWorld::joints, from this one on; -1: it stands as it was made. The box is around
+    // it as posed, in its own space.
+    i32 firstJoint = -1;
+    u32 jointCount = 0;
+    math::vec3 boxMin{}, boxMax{};
 };
 
 struct DirectionalLight {
@@ -150,6 +155,7 @@ struct RenderWorld {
     std::vector<DrawItem> draws;
     std::vector<SpriteDraw> sprites; // 2D sprites (also drawn as world-space quads in 3D)
     std::vector<std::shared_ptr<const SpriteChunk>> chunks; // what SpriteDraw::chunk points into
+    std::vector<math::mat4> joints; // what DrawItem::firstJoint points into
     DirectionalLight sun;
     std::vector<LineDraw> lines;    // 3D only
     std::vector<LocalLight> lights; // point and spot lights, 3D only
@@ -183,6 +189,7 @@ struct RenderWorld {
 
     void clear() {
         draws.clear();
+        joints.clear();
         lights.clear();
         lines.clear();
         sprites.clear();

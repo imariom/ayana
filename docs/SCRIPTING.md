@@ -897,6 +897,21 @@ function on_music_slider(value)
 end
 ```
 
+### Animated 3D models (D-261)
+
+Add an **Animator 3D** next to a Mesh Renderer that shows a glTF model with animations in it. It plays one of them, **Clip**, and fades to another
+when that changes. **Speed**, **Loop** and **Fade** are fields too.
+
+```lua
+function on_update(self, dt)
+    self.Animator3D.clip = if self.velocity:length() > 0.5 then "Run" else "Idle"   -- fades by itself
+    if input.pressed("space") then self:play_clip("Jump", 0.1) end                  -- from its start, over 0.1 seconds
+end
+```
+
+`clip_time()` and `clip_length(name)` say how far it is, and `joint_position(name)` where a joint is in the world. To keep an object in a hand, put it under
+the character, with a **Joint Follower** that names the joint.
+
 ### 3D physics (D-252)
 
 An object with a **Rigidbody 3D** and a **Collider 3D** falls, bounces and is pushed; with only a Collider 3D it stands in the way.

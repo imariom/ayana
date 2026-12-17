@@ -67,11 +67,37 @@ struct ModelNode {
 enum class ModelForm : u8 {
     Whole, // one mesh for each material: the fewest draws
     Parts, // the nodes, each with its own meshes, so that they can move (D-243)
+    Animated, // as Whole, but every vertex follows joints, for playing the file's animations (D-261)
+};
+
+// What a vertex of an Animated model can follow: a joint of one of the file's skins, or a node with a mesh of its own.
+struct ModelJoint {
+    u32 node = 0;       // which it moves with
+    math::mat4 toJoint; // from where the mesh was made to the joint's own space (glTF's inverse bind matrix)
+    math::vec3 boxMin{}, boxMax{}; // around the vertices that follow it, in that space
+};
+
+// One of the file's animations.
+struct ModelClip {
+    enum class Path : u32 { Position, Rotation, Scale };
+    enum class Between : u32 { Step, Linear, Cubic }; // how it gets from one key to the next
+    struct Channel {
+        u32 node = 0;
+        Path path = Path::Position;
+        Between between = Between::Linear;
+        std::vector<float> times;       // seconds, rising
+        std::vector<math::vec4> values; // one for each time; Cubic: the way in, the value, the way out
+    };
+    std::string name;
+    float seconds = 0.0f;
+    std::vector<Channel> channels;
 };
 
 struct ModelData {
     std::vector<ModelMesh> meshes;
-    std::vector<ModelNode> nodes; // ModelForm::Parts only
+    std::vector<ModelNode> nodes; // Parts and Animated only
+    std::vector<ModelJoint> joints; // Animated only: what ModelMesh::skin names
+    std::vector<ModelClip> clips;   // Animated only
     std::vector<ModelMaterial> materials;
     math::vec3 boundsMin{};
     math::vec3 boundsMax{};

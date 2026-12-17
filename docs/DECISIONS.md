@@ -4103,6 +4103,20 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-261 Animated models (2026-12-17, TODO 3.6)
+
+* **Our own sampler, not ozz-animation:** reading keys, fading and posing is a few hundred lines, works on every platform as it is, and leaves the poses
+  as plain lists of positions and rotations that 3.7 and 3.8 can work on. ozz would pay off with hundreds of characters on screen.
+* **A third way to import a model, Animated:** one mesh for each material, as Whole, but every vertex follows joints. A mesh without a skin follows its
+  node, so a hat or a wheel moves with everything else.
+* **Animator 3D** plays the clips in the model that the object's Mesh Renderer shows. Setting Clip fades to it. **Joint Follower** keeps another object at a
+  joint. In the editor a model stands at rest until Play.
+* **The pose is worked out with the scripts, without the renderer,** so headless games and tests move the same.
+* **Skinning is in the vertex shader,** for the picture and for shadow maps alike. The joints of a frame are in one buffer. The box around a pose comes from
+  boxes around what follows each joint, made at import; so a character that reaches far out isn't left out of the picture.
+* **Limits:** four joints for a vertex; no morph targets. A click in the Scene view picks the model as it stands at rest, also during Play. The walk of a
+  node that's mirrored without a skin would show its inside.
+
 ## D-260 Shadows of point and spot lights (2026-12-17, TODO 3.2)
 
 * **32 shadow maps of 512 x 512, 32 MB,** made when a light first needs one. A spot light takes one map, a point light six, one for each side of a cube

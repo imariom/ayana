@@ -1,0 +1,12 @@
+{
+  "about": "Animator 3D (TODO 3.6, D-261): a column bends, fades to another clip by play_clip and by setting the field, and a sword follows its top joint.",
+  "seconds": 4,
+  "watch": [
+    "=scene.find('Sword').position.y",
+    "=scene.find('Column').Animator3D.clip"
+  ],
+  "expect": {
+    "exit": "quit"
+  },
+  "script": "Driver"
+}

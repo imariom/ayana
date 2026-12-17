@@ -33,6 +33,8 @@ struct LocalLight {
 [[vk::binding(7, 2)]] StructuredBuffer<float4x4> shadowViews; // for each of them: world to its picture (0 to 1, down) and depth
 static const uint3 kLightCells = uint3(16, 9, 24);
 
+[[vk::binding(0, 3)]] StructuredBuffer<float4x4> joints; // of every posed object of the frame
+
 struct VSIn {
     float3 position : POSITION;
     float3 normal : NORMAL;
@@ -119,6 +121,71 @@ struct VSInMappedColored {
 [shader("vertex")]
 VSOutMapped vsMappedColored(VSInMappedColored i, uint instance : SV_VulkanInstanceID) {
     return mapped({i.position, i.normal, i.uv}, i.color, i.tangent, objects[instance]);
+}
+
+// --- The same for posed meshes, whose vertices follow joints (TODO 3.6) ---
+
+VSIn pose(VSIn i, uint4 which, float4 weights, uint first) {
+    float4x4 m = posed(joints, first, which, weights);
+    return {mul(m, float4(i.position, 1.0)).xyz, mul(m, float4(i.normal, 0.0)).xyz, i.uv};
+}
+
+struct VSInPosed {
+    [[vk::location(0)]] float3 position : POSITION;
+    [[vk::location(1)]] float3 normal : NORMAL;
+    [[vk::location(2)]] float2 uv : TEXCOORD0;
+    [[vk::location(4)]] uint4 joints : BLENDINDICES;
+    [[vk::location(5)]] float4 weights : BLENDWEIGHT;
+};
+[shader("vertex")]
+VSOut vsPosed(VSInPosed i, uint instance : SV_VulkanInstanceID) {
+    ObjectData object = objects[instance];
+    return transform(pose({i.position, i.normal, i.uv}, i.joints, i.weights, object.joints.x), float4(1.0), object);
+}
+
+struct VSInPosedColored {
+    [[vk::location(0)]] float3 position : POSITION;
+    [[vk::location(1)]] float3 normal : NORMAL;
+    [[vk::location(2)]] float2 uv : TEXCOORD0;
+    [[vk::location(4)]] uint4 joints : BLENDINDICES;
+    [[vk::location(5)]] float4 weights : BLENDWEIGHT;
+    [[vk::location(6)]] float4 color : COLOR;
+};
+[shader("vertex")]
+VSOut vsPosedColored(VSInPosedColored i, uint instance : SV_VulkanInstanceID) {
+    ObjectData object = objects[instance];
+    return transform(pose({i.position, i.normal, i.uv}, i.joints, i.weights, object.joints.x), i.color, object);
+}
+
+struct VSInPosedMapped {
+    [[vk::location(0)]] float3 position : POSITION;
+    [[vk::location(1)]] float3 normal : NORMAL;
+    [[vk::location(2)]] float2 uv : TEXCOORD0;
+    [[vk::location(3)]] float4 tangent : TANGENT;
+    [[vk::location(4)]] uint4 joints : BLENDINDICES;
+    [[vk::location(5)]] float4 weights : BLENDWEIGHT;
+};
+[shader("vertex")]
+VSOutMapped vsPosedMapped(VSInPosedMapped i, uint instance : SV_VulkanInstanceID) {
+    ObjectData object = objects[instance];
+    float4 tangent = float4(mul(posed(joints, object.joints.x, i.joints, i.weights), float4(i.tangent.xyz, 0.0)).xyz, i.tangent.w);
+    return mapped(pose({i.position, i.normal, i.uv}, i.joints, i.weights, object.joints.x), float4(1.0), tangent, object);
+}
+
+struct VSInPosedMappedColored {
+    [[vk::location(0)]] float3 position : POSITION;
+    [[vk::location(1)]] float3 normal : NORMAL;
+    [[vk::location(2)]] float2 uv : TEXCOORD0;
+    [[vk::location(3)]] float4 tangent : TANGENT;
+    [[vk::location(4)]] uint4 joints : BLENDINDICES;
+    [[vk::location(5)]] float4 weights : BLENDWEIGHT;
+    [[vk::location(6)]] float4 color : COLOR;
+};
+[shader("vertex")]
+VSOutMapped vsPosedMappedColored(VSInPosedMappedColored i, uint instance : SV_VulkanInstanceID) {
+    ObjectData object = objects[instance];
+    float4 tangent = float4(mul(posed(joints, object.joints.x, i.joints, i.weights), float4(i.tangent.xyz, 0.0)).xyz, i.tangent.w);
+    return mapped(pose({i.position, i.normal, i.uv}, i.joints, i.weights, object.joints.x), i.color, tangent, object);
 }
 
 float distributionGGX(float NdotH, float roughness) {

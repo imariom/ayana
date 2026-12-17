@@ -36,8 +36,9 @@ private:
         bool shadow = false;       // into a shadow map: only depth
         bool samples = false;      // into textures with 4 samples
         bool colored = false;      // reads colors from the mesh
-        u32 value() const { return static_cast<u32>(blend) | (doubleSided ? 4u : 0u) | (textured ? 8u : 0u) | (normalMapped ? 16u : 0u) | (mirrored ? 32u : 0u) | (shadow ? 64u : 0u) | (samples ? 128u : 0u) | (colored ? 256u : 0u); }
-        VertexStreams streams() const { return (normalMapped ? VertexStreams::Tangents : VertexStreams::None) | (colored ? VertexStreams::Colors : VertexStreams::None); }
+        bool posed = false;        // its vertices follow joints
+        u32 value() const { return static_cast<u32>(blend) | (doubleSided ? 4u : 0u) | (textured ? 8u : 0u) | (normalMapped ? 16u : 0u) | (mirrored ? 32u : 0u) | (shadow ? 64u : 0u) | (samples ? 128u : 0u) | (colored ? 256u : 0u) | (posed ? 512u : 0u); }
+        VertexStreams streams() const { return (normalMapped ? VertexStreams::Tangents : VertexStreams::None) | (colored ? VertexStreams::Colors : VertexStreams::None) | (posed ? VertexStreams::Skin : VertexStreams::None); }
         bool blended() const { return blend == MaterialBlend::Transparent || blend == MaterialBlend::Additive; }
     };
     struct Drawn {
@@ -88,6 +89,17 @@ private:
     std::vector<Drawn> m_solid, m_blended; // this view's, in drawing order
     rhi::DescriptorSetHandle m_frameSet; // FrameUniforms, for the sky and the grid
     StorageRing m_objects;
+    StorageRing m_joints;                          // RenderWorld::joints, of every view of the frame
+    rhi::DescriptorSetLayoutHandle m_jointLayout;
+    rhi::DescriptorSetHandle m_jointSet;
+    rhi::BufferHandle m_jointSetFor;
+    u32 m_firstJoint = 0;                          // this view's
+    void writeJoints(const RenderWorld& world);
+    bool m_warnedJoints = false;
+    struct Box {
+        math::vec3 min, max;
+    };
+    static Box boxOf(const DrawItem& item, const GpuMesh& mesh) { return item.firstJoint >= 0 ? Box{item.boxMin, item.boxMax} : Box{mesh.boundsMin, mesh.boundsMax}; }
     static constexpr u32 kShadowSize = 2048;
     rhi::DescriptorSetLayoutHandle m_viewLayout; // the shadow maps and their sampler, the lights and their cells
     rhi::SamplerHandle m_shadowSampler;
