@@ -8,6 +8,7 @@
 namespace ayana::render {
 struct GpuMesh;
 struct GpuMaterial;
+struct GpuSky;
 }
 
 #include <cmath>
@@ -64,6 +65,11 @@ struct Environment {
     float fogFalloff = 0.0f;   // how fast it thins above that (and thickens below), per unit of height; 0: the same everywhere
     float sunGlow = 0.0f;      // how much of the sun's color it takes when looking towards the sun
     float sunShafts = 0.0f;    // rays from the sun between what stands before it
+    // A picture of all that's around (D-259), in place of the colors and clouds above, and of skyAmbient and groundAmbient.
+    const GpuSky* picture = nullptr;
+    float pictureTurn = 0.0f;     // radians, to the left
+    float pictureStrength = 1.0f; // how bright it looks
+    float pictureLight = 1.0f;    // and how much it lights
 };
 
 // A light in a 3D scene that shines from a point, in every direction or in a cone (TODO 2.4).

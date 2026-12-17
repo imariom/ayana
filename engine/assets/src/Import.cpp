@@ -538,6 +538,41 @@ std::optional<ModelData> importModel(const fs::path& source, const ModelImport& 
     return model;
 }
 
+std::optional<ImportedSky> importSky(const fs::path& source, const fs::path& cache, std::string* error) {
+    const std::optional<std::vector<u8>> bytes = readFile(source);
+    if (!bytes) {
+        fail(error, "the file can't be read");
+        return std::nullopt;
+    }
+    const std::string key = keyOf(*bytes, "sky 1");
+    if (const auto kept = readResult(cache, key)) {
+        Reader r(*kept);
+        ImportedSky s;
+        s.size = r.value<u32>();
+        s.mips = r.value<u32>();
+        s.around = r.value<std::array<math::vec3, 9>>();
+        s.cube = r.array<u16>();
+        if (r.ok() && !s.cube.empty()) return s;
+    }
+    const std::optional<HdrImage> picture = decodeHdr(*bytes);
+    if (!picture) {
+        fail(error, "it isn't a Radiance .hdr picture, or it's damaged");
+        return std::nullopt;
+    }
+    if (picture->width != picture->height * 2) {
+        fail(error, std::format("a sky is twice as wide as high, with all that's around in it; this one is {} x {}", picture->width, picture->height));
+        return std::nullopt;
+    }
+    ImportedSky s = makeSky(*picture);
+    Writer w;
+    w.value(s.size);
+    w.value(s.mips);
+    w.value(s.around);
+    w.array(std::span<const u16>(s.cube));
+    writeResult(cache, key, w.bytes());
+    return s;
+}
+
 usize pruneImportCache(const fs::path& cache, u64 maxBytes) {
     struct File {
         fs::file_time_type used;

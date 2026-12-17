@@ -14,9 +14,11 @@ namespace ayana::render {
 void MaterialCache::init(rhi::Device& device, const assets::AssetDatabase& database) {
     m_device = &device;
     m_database = &database;
+    skies.init(device, database);
 }
 
 void MaterialCache::shutdown() {
+    skies.shutdown();
     m_imports.clear();
     m_tasks.clear();
     m_materials.clear();
@@ -210,6 +212,7 @@ void MaterialCache::forgetTextures(const std::function<bool(const std::string&)>
 }
 
 void MaterialCache::onAssetsChanged(std::span<const assets::AssetChange> changes) {
+    skies.onAssetsChanged(changes);
     bool again = false; // what a material's textures are may have changed, or where they are
     for (const assets::AssetChange& c : changes) {
         const std::string& was = c.kind == assets::AssetChange::Kind::Moved ? c.from : c.path;

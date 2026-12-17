@@ -1,4 +1,5 @@
 #include "ayana/assets/Image.h"
+#include "ayana/assets/Sky.h"
 
 #include "ayana/core/Files.h"
 #include "ayana/core/Log.h"
@@ -18,6 +19,7 @@
 #define STBI_ONLY_JPEG
 #define STBI_ONLY_TGA
 #define STBI_ONLY_BMP
+#define STBI_ONLY_HDR
 #define STBI_NO_STDIO
 #include <stb_image.h>
 #if defined(__clang__)
@@ -34,6 +36,19 @@ std::optional<ImageData> decodeImage(std::span<const u8> encoded) {
     img.width = static_cast<u32>(w);
     img.height = static_cast<u32>(h);
     img.rgba.assign(pixels, pixels + static_cast<usize>(w) * static_cast<usize>(h) * 4);
+    stbi_image_free(pixels);
+    return img;
+}
+
+std::optional<HdrImage> decodeHdr(std::span<const u8> encoded) {
+    int w = 0, h = 0, comp = 0;
+    const int size = static_cast<int>(encoded.size());
+    if (!stbi_is_hdr_from_memory(encoded.data(), size)) return std::nullopt;
+    float* pixels = stbi_loadf_from_memory(encoded.data(), size, &w, &h, &comp, 3);
+    if (!pixels) return std::nullopt;
+    HdrImage img{static_cast<u32>(w), static_cast<u32>(h), {}};
+    img.pixels.resize(static_cast<usize>(w) * static_cast<usize>(h));
+    for (usize i = 0; i < img.pixels.size(); ++i) img.pixels[i] = {pixels[i * 3], pixels[i * 3 + 1], pixels[i * 3 + 2]};
     stbi_image_free(pixels);
     return img;
 }

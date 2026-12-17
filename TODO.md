@@ -322,7 +322,7 @@ Goal: a small 3D scene you can play, with textured models, shadows, physics and 
 
 3D spatial audio is covered by 0.17.
 
-- [ ] **3.1 Add skyboxes and image-based lighting** `[MUST]` `[L]`
+- [x] **3.1 Add skyboxes and image-based lighting** `[MUST]` `[L]`
   - Why: metals and shaded areas look wrong without an environment to reflect
   - Current state: hard-coded gradient (`shaders/sky.slang:27`)
   - Done when: an HDR image lights the scene and shows as the sky, with strength and rotation settings per scene

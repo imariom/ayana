@@ -26,6 +26,9 @@ struct alignas(16) FrameUniforms {
     u32 lights[4]{};    // the first point or spot light's number, the first cell's, and how many lights
     math::vec4 lightSlices; // LightGrid::start and scale
     math::vec4 skyTop, skyHorizon, skyBelow, cloudColor, fogColor, fog; // render::Environment
+    math::vec4 picture;   // 1: there's one, its last mip level, how bright it looks, and how much it lights
+    math::vec4 turn;      // the cosine and the sine of how far it's turned
+    math::vec4 around[9]; // GpuSky::around
 };
 
 // Per-frame data that shaders read by index (sprites, objects): one region per frame in flight. It starts small and

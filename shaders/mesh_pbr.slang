@@ -26,6 +26,8 @@ struct LocalLight {
 };
 [[vk::binding(2, 2)]] StructuredBuffer<LocalLight> lights;
 [[vk::binding(3, 2)]] StructuredBuffer<uint> lightCells; // render::LightGrid: which lights reach each part of the view
+[[vk::binding(4, 2)]] TextureCube skyPicture; // the sky, rougher with each mip level
+[[vk::binding(5, 2)]] SamplerState skySampler;
 static const uint3 kLightCells = uint3(16, 9, 24);
 
 struct VSIn {
@@ -205,6 +207,23 @@ float3 localLight(float2 pixel, float3 worldPos, float3 N, float3 V, float3 albe
     return total;
 }
 
+// What a surface gives back of the sky picture's light: from all sides for its own color, and from where it mirrors.
+float3 fromPicture(float3 N, float3 V, float NdotV, float3 albedo, float metallic, float roughness, float3 F0) {
+    float3 n = inPicture(frame, N);
+    float3 light = frame.around[0].rgb * 0.282095 + frame.around[1].rgb * (0.488603 * n.y) + frame.around[2].rgb * (0.488603 * n.z) +
+                   frame.around[3].rgb * (0.488603 * n.x) + frame.around[4].rgb * (1.092548 * n.x * n.y) + frame.around[5].rgb * (1.092548 * n.y * n.z) +
+                   frame.around[6].rgb * (0.315392 * (3.0 * n.z * n.z - 1.0)) + frame.around[7].rgb * (1.092548 * n.x * n.z) +
+                   frame.around[8].rgb * (0.546274 * (n.x * n.x - n.y * n.y));
+    float3 mirrored = skyPicture.SampleLevel(skySampler, inPicture(frame, reflect(-V, N)), roughness * frame.picture.y).rgb;
+    // How much of it microscopic mirrors send to the eye: Brian Karis's fit of the table that others look up.
+    float4 r = roughness * float4(-1.0, -0.0275, -0.572, 0.022) + float4(1.0, 0.0425, 1.04, -0.04);
+    float a004 = min(r.x * r.x, exp2(-9.28 * NdotV)) * r.x + r.y;
+    float2 part = float2(-1.04, 1.04) * a004 + r.zw;
+    float3 back = F0 * part.x + part.y;
+    back *= 1.0 + F0 * (1.0 / max(part.x + part.y, 0.01) - 1.0); // and what finds its way out after another bounce between them
+    return max(light, 0.0) * albedo * ((1.0 - back) * (1.0 - metallic)) + mirrored * back;
+}
+
 // `open`: how much of the light from around gets here; `sun`: how much of the sun's.
 float3 shade(float2 pixel, float3 worldPos, float3 N, float3 albedo, float metallic, float roughness, float sun, float open = 1.0) {
     float3 V = toEye(frame, worldPos);
@@ -213,6 +232,8 @@ float3 shade(float2 pixel, float3 worldPos, float3 N, float3 albedo, float metal
     float3 F0 = lerp(float3(0.04, 0.04, 0.04), albedo, metallic);
     float3 direct = reflected(N, V, normalize(-frame.lightDir.xyz), albedo, metallic, roughness, F0) * frame.lightColor.rgb * (frame.lightDir.w * sun) +
                     localLight(pixel, worldPos, N, V, albedo, metallic, roughness, F0);
+
+    if (frame.picture.x > 0.0) return direct + fromPicture(N, V, NdotV, albedo, metallic, roughness, F0) * (frame.picture.w * open);
 
     // Hemispheric ambient (diffuse) plus a cheap specular ambient term.
     float hemi = N.y * 0.5 + 0.5;

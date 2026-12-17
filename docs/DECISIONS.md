@@ -4103,6 +4103,19 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-259 Sky pictures light the scene (2026-12-17, TODO 3.1)
+
+* **A `.hdr` file is a Sky asset:** a picture of everything around, twice as wide as high. The Sky and Fog component shows it (Sky Picture) in place of
+  its colors and clouds, turned and made brighter or darker as wanted. The middle of the picture is ahead, -Z.
+* **It lights too,** times Ambient Strength, in place of the two ambient colors: nine numbers for each color give the soft light from all sides, and a cube
+  map whose mip levels get blurrier gives the reflections, by roughness. Both are worked out at import, on the processor, and kept in the cache: 2.7 s once
+  for a picture of 2048 x 1024.
+* **No light gets lost:** a surface that gives back all light looks exactly as bright as an even sky, at every roughness. So rough metal counts the light
+  that bounces more than once between its bumps.
+* **The sun in a picture** gives light but no shadows. For those, add a Directional light the same way round.
+* Scenes without a picture look as they did. There's no local reflection of nearby objects: that's another task.
+* Skies live in `MaterialCache::skies`, so everything that already loads, reloads and preloads materials does the same for them.
+
 ## D-258 See-through meshes and sprites are drawn in one order (2026-12-17, TODO 3.3)
 
 * **The meshes were done** with materials (D-238): Transparent and Additive ones sort from back to front and receive light. But sprites and particles

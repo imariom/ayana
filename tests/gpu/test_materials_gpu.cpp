@@ -1,5 +1,6 @@
 // Material assets on meshes (TODO 0.9, D-238), from files in a project, on every backend.
 #include "Reference.h"
+#include "../SkyFile.h"
 
 #include <ayana/assets/AssetDatabase.h>
 #include <ayana/render/Camera.h>
@@ -681,4 +682,52 @@ TEST_CASE("models: colors in the mesh show, blended across its faces, with and w
             CHECK(middle[1] < 60);
             CHECK(mostly(at(s.show("painted.gltf", {1, 0, 0}), -1, 0), 0)); // the tint multiplies them
         }
+}
+
+TEST_CASE("sky pictures: they're the sky, turn, and light what's in front of them") {
+    Stage s;
+    REQUIRE(s.ok);
+    s.world.drawSky = true;
+    s.world.sun.intensity = 0.0f;
+    render::Environment& e = s.world.environment;
+    const auto seen = [&] { return s.draw()[usize{kH / 2} * kW + kW / 2]; };
+    const auto look = [&](math::vec3 to) { s.camera.position = {}; s.camera.lookAt(to); };
+    // Red ahead, green to the right, blue above, gray elsewhere.
+    s.write("sides.hdr", hdrFile(256, [](math::vec3 d) { return d.z < -0.8f ? math::vec3{0.8f, 0.1f, 0.1f} : d.x > 0.8f ? math::vec3{0.1f, 0.8f, 0.1f} : d.y > 0.8f ? math::vec3{0.1f, 0.1f, 0.8f} : math::vec3{0.3f, 0.3f, 0.3f}; }));
+    e.picture = s.materials.skies.get("sides.hdr");
+    REQUIRE(e.picture);
+    CHECK(s.materials.skies.get("sides.hdr") == e.picture);
+    look({0, 0, -1});
+    CHECK(reference::apart(seen(), reference::toScreen({0.8f, 0.1f, 0.1f})) <= 3);
+    e.pictureStrength = 0.5f;
+    CHECK(reference::apart(seen(), reference::toScreen({0.4f, 0.05f, 0.05f})) <= 3);
+    e.pictureStrength = 1.0f;
+    look({1, 0, 0});
+    CHECK(mostly(seen(), 1));
+    look({0, 1, -0.01f});
+    CHECK(mostly(seen(), 2));
+    look({0, 0, -1});
+    e.pictureTurn = math::kHalfPi; // a quarter to the left: what was to the right is ahead
+    CHECK(mostly(seen(), 1));
+    // A mirror facing the camera, which looks ahead: it shows what's behind the camera, then, turned half way, the red.
+    s.world.draws.push_back({.mesh = render::MeshId::Cube, .model = math::translation({0, 0, -3}), .material = {{1, 1, 1}, 1.0f, 0.0f}});
+    e.pictureTurn = 0.0f;
+    const RGB behind = seen();
+    CHECK(reference::apart(behind, reference::toScreen({0.3f, 0.3f, 0.3f})) <= 4);
+    e.pictureTurn = math::kPi;
+    CHECK(mostly(seen(), 0));
+    // An even sky: what gives back all light looks as bright as the sky itself, whatever its roughness, so it can't be told from it.
+    s.write("even.hdr", hdrFile(64, [](math::vec3) { return math::vec3{0.5f, 0.5f, 0.5f}; }));
+    e.picture = s.materials.skies.get("even.hdr");
+    REQUIRE(e.picture);
+    const RGB sky = reference::toScreen({0.5f, 0.5f, 0.5f});
+    for (const float metallic : {0.0f, 1.0f})
+        for (const float rough : {0.0f, 0.3f, 1.0f}) {
+            s.world.draws[0].material = {{1, 1, 1}, metallic, rough};
+            INFO("metallic ", metallic, " roughness ", rough, ": ", seen()[0], " for ", sky[0]);
+            CHECK(reference::apart(seen(), sky) <= 3);
+        }
+    e.pictureLight = 0.0f;
+    CHECK(seen()[0] < 5);
+    CHECK_FALSE(s.materials.skies.get("missing.hdr"));
 }

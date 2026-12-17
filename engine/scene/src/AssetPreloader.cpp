@@ -115,6 +115,8 @@ bool AssetPreloader::start(std::string_view path, std::string& error) {
             if (m_materials) m_modelTextures.insert(need);
         } else if (type == assets::AssetType::Material && m_materials) {
             m_materials->preload(need, *m_jobs); // and its textures
+        } else if (type == assets::AssetType::Sky && m_materials) {
+            m_materials->skies.preload(need, *m_jobs);
         } else {
             continue;
         }
@@ -129,7 +131,7 @@ bool AssetPreloader::ready(const std::string& path) const {
         std::ranges::any_of(m_models->loadedMaterials(path), [&](const assets::ModelMaterial& m) { return m_materials->loadingModel(path, m); }))
         return false;
     return !(m_textures && m_textures->loading(path)) && !(m_models && m_models->loading(path)) &&
-           !(m_materials && m_materials->loading(path));
+           !(m_materials && (m_materials->loading(path) || m_materials->skies.loading(path)));
 }
 
 float AssetPreloader::progress(std::string_view path) const {

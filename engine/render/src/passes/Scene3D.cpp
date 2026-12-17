@@ -2,6 +2,7 @@
 
 #include "ayana/core/Log.h"
 #include "ayana/core/Profile.h"
+#include "ayana/render/SkyCache.h"
 
 #include <ayana/shaders/grid.h>
 #include <ayana/shaders/line.h>
@@ -63,10 +64,11 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
     const auto gridFs = ctx.shader(shaders::grid::metalCode(), shaders::grid::spirvCode(), ShaderStage::Fragment, "fsMain", "grid.fs");
 
     const rhi::DescriptorSetLayoutHandle frameLayouts[] = {ctx.uniformLayout};
+    const rhi::DescriptorSetLayoutHandle skyLayouts[] = {ctx.uniformLayout, ctx.textureLayout};
     for (const u32 samples : {1u, 4u})
         m_sky[samples / 4] = ctx.pipeline({.vertexShader = skyVs,
                           .fragmentShader = skyFs,
-                          .setLayouts = frameLayouts,
+                          .setLayouts = skyLayouts,
                           .cullMode = rhi::CullMode::None,
                           .depth = {false, false, rhi::CompareOp::Always},
                           .colorFormats = kHdrFormats,
@@ -86,7 +88,9 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
     const rhi::DescriptorBinding view[] = {{0, DescriptorType::SampledTexture, ShaderStage::Fragment},
                                            {1, DescriptorType::Sampler, ShaderStage::Fragment},
                                            {2, DescriptorType::StorageBuffer, ShaderStage::Fragment},
-                                           {3, DescriptorType::StorageBuffer, ShaderStage::Fragment}};
+                                           {3, DescriptorType::StorageBuffer, ShaderStage::Fragment},
+                                           {4, DescriptorType::SampledTexture, ShaderStage::Fragment},
+                                           {5, DescriptorType::Sampler, ShaderStage::Fragment}};
     m_viewLayout = ctx.device.createDescriptorSetLayout({view});
     m_lights = {.what = "lights", .stride = sizeof(LightInstance), .perFrame = 64, .maxPerFrame = 1u << 14};
     m_lightCells = {.what = "light cells", .stride = sizeof(u32), .perFrame = 1u << 14, .maxPerFrame = 1u << 22};
@@ -96,6 +100,10 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
     m_shadowSampler = ctx.device.createSampler({.mipFilter = rhi::Filter::Nearest, .addressU = clampTo, .addressV = clampTo,
                                                 .addressW = clampTo, .compareEnable = true, .compare = rhi::CompareOp::GreaterEqual});
     m_noShadow = makeShadowMap(1, 1);
+    m_skySampler = ctx.device.createSampler({.addressU = clampTo, .addressV = clampTo, .addressW = clampTo}); // between mip levels too
+    const std::array<u16, 24> black{};
+    m_noSky = ctx.device.createTexture({.type = rhi::TextureType::Cube, .layers = 6, .format = rhi::Format::RGBA16Float, .usage = rhi::TextureUsage::Sampled,
+                                        .initialData = black.data(), .debugName = "NoSky"});
     const std::array<u8, 4> flat = {128, 128, 255, 255};
     m_flat = ctx.device.createTexture({.width = 1,
                                        .height = 1,
@@ -146,6 +154,9 @@ Scene3D::~Scene3D() {
     destroyShadowMap(m_shadowMap);
     destroyShadowMap(m_noShadow);
     m_ctx.device.destroy(m_shadowSampler);
+    if (m_skySet) m_ctx.device.destroy(m_skySet);
+    m_ctx.device.destroy(m_noSky);
+    m_ctx.device.destroy(m_skySampler);
     m_ctx.device.destroy(m_viewLayout);
     m_ctx.device.destroy(m_flat);
     m_ctx.device.destroy(m_mapSampler);
@@ -185,6 +196,16 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     fu.cloudColor = vec4(e.cloudColor, 0.0f);
     fu.fogColor = vec4(e.fogColor, e.fogDensity);
     fu.fog = vec4(e.fogStart, e.fogFloor, e.fogFalloff, e.sunGlow);
+    const rhi::TextureHandle sky = e.picture ? e.picture->texture : m_noSky;
+    fu.picture = vec4(e.picture ? 1.0f : 0.0f, e.picture ? static_cast<float>(e.picture->mips - 1) : 0.0f, e.pictureStrength, e.pictureLight);
+    fu.turn = vec4(std::cos(e.pictureTurn), std::sin(e.pictureTurn), 0.0f, 0.0f);
+    if (e.picture)
+        for (usize i = 0; i < 9; ++i) fu.around[i] = vec4(e.picture->around[i], 0.0f);
+    if (sky != m_skySetFor) {
+        if (m_skySet) m_ctx.device.destroy(m_skySet);
+        m_skySet = m_ctx.textureSet(sky, m_skySampler);
+        m_skySetFor = sky;
+    }
     m_materialSets.clear(); // the shadows' lists and the view's use the same sets
     releaseStaleTextureSets();
     fu.shadow = {};
@@ -198,7 +219,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
         m_noShadowReady = true;
     }
     addLights(world, camera, width / height, fu);
-    const rhi::DescriptorSetHandle set = viewSet(shadows); // once the buffers have the size they need
+    const rhi::DescriptorSetHandle set = viewSet(shadows, sky); // once the buffers have the size they need
     const u32 frame = m_ctx.uniforms(fu);
     sortMeshes(world, camera, Frustum(fu.viewProj));
 
@@ -218,8 +239,8 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
                           .resolve = after && samples ? scene.depth : rhi::TextureHandle{}},
                 .width = scene.width,
                 .height = scene.height,
-                .record = [this, &world, &camera, &scene, frame, gridAfter, samples, viewProj = fu.viewProj, set](rhi::CommandList& cmd) {
-        if (world.drawSky) fullscreen(cmd, m_sky[samples], frame);
+                .record = [this, &world, &camera, &scene, frame, gridAfter, samples, viewProj = fu.viewProj, set, skySet = m_skySet](rhi::CommandList& cmd) {
+        if (world.drawSky) fullscreen(cmd, m_sky[samples], frame, skySet);
         // Each list is written right before it's drawn: writing can move the objects to a larger buffer.
         u32 solid = 0;
         const u32 firstSolid = writeObjects(m_solid, solid);
@@ -325,17 +346,20 @@ Scene3D::ShadowMap Scene3D::makeShadowMap(u32 size, u32 layers) {
     return m;
 }
 
-rhi::DescriptorSetHandle Scene3D::viewSet(ShadowMap& m) {
-    if (m.set && m.lights == m_lights.buffer && m.cells == m_lightCells.buffer) return m.set;
+rhi::DescriptorSetHandle Scene3D::viewSet(ShadowMap& m, rhi::TextureHandle sky) {
+    if (m.set && m.sky == sky && m.lights == m_lights.buffer && m.cells == m_lightCells.buffer) return m.set;
     if (m.set) m_ctx.device.destroy(m.set);
     m.lights = m_lights.buffer;
     m.cells = m_lightCells.buffer;
+    m.sky = sky;
     m.set = m_ctx.device.createDescriptorSet(m_viewLayout);
     const auto bytes = [](const StorageRing& r) { return u64{r.perFrame} * r.stride * rhi::kMaxFramesInFlight; };
     const rhi::DescriptorWrite writes[] = {{.binding = 0, .texture = m.texture},
                                            {.binding = 1, .sampler = m_shadowSampler},
                                            {.binding = 2, .buffer = m.lights, .range = bytes(m_lights)},
-                                           {.binding = 3, .buffer = m.cells, .range = bytes(m_lightCells)}};
+                                           {.binding = 3, .buffer = m.cells, .range = bytes(m_lightCells)},
+                                           {.binding = 4, .texture = m.sky},
+                                           {.binding = 5, .sampler = m_skySampler}};
     m_ctx.device.updateDescriptorSet(m.set, writes);
     return m.set;
 }
@@ -434,10 +458,11 @@ void Scene3D::addShadows(PassList& passes, const RenderWorld& world, const Camer
     }
 }
 
-void Scene3D::fullscreen(rhi::CommandList& cmd, rhi::PipelineHandle pipeline, u32 frame) {
+void Scene3D::fullscreen(rhi::CommandList& cmd, rhi::PipelineHandle pipeline, u32 frame, rhi::DescriptorSetHandle texture) {
     const u32 offsets[1] = {frame};
     cmd.setPipeline(pipeline);
     cmd.bindDescriptorSet(0, m_frameSet, offsets);
+    if (texture) cmd.bindDescriptorSet(1, texture);
     cmd.draw(3);
     ++m_ctx.stats.drawCalls;
 }
