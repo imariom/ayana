@@ -41,6 +41,7 @@ struct DeviceInfo {
     Backend backend = Backend::Metal;
     std::string adapterName;
     ShaderCodeFormat shaderFormat = ShaderCodeFormat::MetalSource; // what createShader() consumes
+    bool resolvesFurthest = true; // DepthAttachment::resolveFurthest works: not every Vulkan driver has to
 };
 
 struct SubmitDesc {

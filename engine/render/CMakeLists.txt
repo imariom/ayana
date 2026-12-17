@@ -21,6 +21,7 @@ add_library(ayana_render STATIC
     src/passes/Bloom.cpp src/passes/Shafts.cpp
     src/passes/Context.cpp
     src/passes/Lights2D.cpp
+    src/passes/Occlusion.cpp
     src/passes/Output.cpp
     src/passes/Scene2D.cpp
     src/passes/Scene3D.cpp
@@ -35,6 +36,8 @@ ayana_add_shaders(ayana_render
     SOURCES
         ${PROJECT_SOURCE_DIR}/shaders/mesh_pbr.slang
         ${PROJECT_SOURCE_DIR}/shaders/mesh_shadow.slang
+        ${PROJECT_SOURCE_DIR}/shaders/depth_pyramid.slang
+        ${PROJECT_SOURCE_DIR}/shaders/occlusion.slang
         ${PROJECT_SOURCE_DIR}/shaders/sky.slang
         ${PROJECT_SOURCE_DIR}/shaders/line.slang
         ${PROJECT_SOURCE_DIR}/shaders/grid.slang

@@ -328,7 +328,8 @@ struct DepthAttachment {
     f32 clearDepth = 0.0f; // reverse-Z: far plane is 0
     u32 mip = 0;
     u32 layer = 0;
-    TextureHandle resolve; // for a texture with 4 samples: the first of them goes into this one (depths have no average)
+    TextureHandle resolve; // for a texture with 4 samples: one of them goes into this one (depths have no average): the first,
+    bool resolveFurthest = false; // or the smallest, which is the furthest with reverse-Z
 };
 
 struct RenderPassDesc {

@@ -399,7 +399,7 @@ Goal: a small 3D scene you can play, with textured models, shadows, physics and 
   - Depends on: 0.5
   - Approach: add compute pipelines, storage textures and indirect draws; remove or implement `QueueType`
 
-- [ ] **3.12 Add occlusion culling** `[MUST]` `[L]`
+- [x] **3.12 Add occlusion culling** `[MUST]` `[L]`
   - Why: hidden rooms are still drawn
   - Current state: none
   - Done when: an indoor test scene draws much less with no visible errors

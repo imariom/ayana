@@ -16,9 +16,11 @@ struct RenderStats {
     u32 triangles = 0;
     u32 meshes = 0;         // 3D meshes drawn; those that look alike share a draw call
     u32 lights = 0;         // point and spot lights that reach the view
-    u32 shadowMeshes = 0;   // draw
-    u32 lampMaps = 0;          // shadow maps of point and spot lights drawn again, as something in them changedn into shadow maps, once for each one they reach
+    u32 shadowMeshes = 0;   // drawn into shadow maps, once for each one they reach
+    u32 lampMaps = 0;       // shadow maps of point and spot lights drawn again, as something in them changed
     u32 meshesOutside = 0;  // and those left out, as the view doesn't reach them
+    // Left out on the GPU, as others hide them (D-269), some frames ago: that's when it's known. `meshes` and `triangles` count them as if they were drawn.
+    u32 meshesHidden = 0, trianglesHidden = 0;
     u32 chunksUploaded = 0; // sprite chunks written to the GPU: new or changed ones only
 };
 

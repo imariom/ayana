@@ -69,6 +69,7 @@ public:
     rhi::ShaderHandle shader(std::span<const u8> msl, std::span<const u8> spirv, rhi::ShaderStage stage, std::string_view entry,
                              std::string_view name);
     rhi::PipelineHandle pipeline(const rhi::GraphicsPipelineDesc& desc);
+    rhi::PipelineHandle computePipeline(const rhi::ComputePipelineDesc& desc);
     u32 pipelinesReady() const { return m_ready; }
     u32 pipelinesTotal() const { return static_cast<u32>(m_pipelines.size()) + m_failed; }
 
@@ -76,6 +77,9 @@ public:
     rhi::DescriptorSetHandle textureSet(rhi::TextureHandle texture, rhi::SamplerHandle sampler);
     rhi::DescriptorSetHandle uniformSet(u64 range);                                              // uniformLayout
     rhi::DescriptorSetHandle ringSet(u64 uniformRange, rhi::BufferHandle storage, u64 bytes); // ringLayout
+
+    // For a set of one's own: the uniform blocks, at a binding with a dynamic offset.
+    rhi::DescriptorWrite uniformWrite(u32 binding, u64 range) const { return {.binding = binding, .buffer = m_uniformRing, .range = range}; }
 
     // Copies a uniform block into this frame's ring. Returns its dynamic offset.
     template <typename T>
@@ -92,6 +96,7 @@ public:
     u32 allocFrom(StorageRing& ring, u32& count, void*& cpu);
 
 private:
+    rhi::PipelineHandle counted(rhi::PipelineHandle p);
     u32 allocUniform(usize size, u8*& cpu);
 
     // Per-frame uniform ring (one region per frame in flight).
