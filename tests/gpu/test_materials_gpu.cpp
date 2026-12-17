@@ -1,6 +1,9 @@
 // Material assets on meshes (TODO 0.9, D-238), from files in a project, on every backend.
 #include "Reference.h"
+#include "../AnimatedModel.h"
 #include "../SkyFile.h"
+
+#include <ayana/scene/Animation3D.h>
 
 #include <ayana/assets/AssetDatabase.h>
 #include <ayana/render/Camera.h>
@@ -730,4 +733,75 @@ TEST_CASE("sky pictures: they're the sky, turn, and light what's in front of the
     e.pictureLight = 0.0f;
     CHECK(seen()[0] < 5);
     CHECK_FALSE(s.materials.skies.get("missing.hdr"));
+}
+
+TEST_CASE("animated models: posed on the GPU they look like the same mesh posed by hand, and so do their shadows") {
+    Stage s;
+    REQUIRE(s.ok);
+    writeAnimatedModel(s.root / "column.gltf");
+    s.database.refresh();
+    render::ModelCache models;
+    models.init(*s.device, s.database);
+    const auto data = assets::importModel(s.root / "column.gltf", {}, {}, nullptr, assets::ModelForm::Animated);
+    REQUIRE(data);
+    const scene::Rig rig = scene::Rig::of(assets::ModelData(*data));
+    scene::Pose pose = scene::restPose(rig);
+    scene::sampleClip(*rig.clip("Bend"), 0.7f, pose);
+    const scene::Skinning skin = scene::skinning(rig, scene::nodePlaces(rig, pose));
+
+    s.camera.position = {1.5f, 3.0f, 6.0f};
+    s.camera.lookAt({-0.5f, 1.4f, 0});
+    s.world.sun.direction = {-0.5f, -1.0f, -0.4f};
+    s.world.sun.shadows = true;
+    s.world.lights.push_back({.position = {2, 3, 2}, .range = 12, .color = {6, 6, 9}, .shadows = true, .id = 3});
+    s.world.draws.push_back({.mesh = render::MeshId::Cube, .model = math::trs({0, -0.1f, 0}, {}, {12, 0.2f, 12}), .material = {{0.6f, 0.6f, 0.6f}, 0.0f, 1.0f}});
+
+    // By hand: each vertex where its joints take it, in a plain mesh.
+    const assets::ModelMesh& m = data->meshes[0];
+    std::vector<render::Vertex> moved;
+    for (usize i = 0; i < m.vertices.size(); ++i) {
+        math::vec3 at, n;
+        for (usize k = 0; k < 4; ++k) {
+            const float w = static_cast<float>(m.skin[i].weights[k]) / 65535.0f;
+            at += math::transformPoint(skin.joints[m.skin[i].joints[k]], m.vertices[i].position) * w;
+            n += math::transformDir(skin.joints[m.skin[i].joints[k]], m.vertices[i].normal) * w;
+        }
+        moved.push_back({at, math::normalize(n), m.vertices[i].uv});
+    }
+    render::GpuMesh still = render::uploadMesh(*s.device, moved, m.indices, "by hand");
+    const render::Material red{{0.8f, 0.3f, 0.2f}, 0.0f, 0.8f};
+    s.world.draws.push_back({.gpuMesh = &still, .model = math::translation({0.3f, 0, 0}), .material = red});
+    const std::vector<RGB> want = s.draw();
+
+    const render::CachedModel* model = models.animated("column.gltf");
+    REQUIRE(model);
+    REQUIRE(model->parts.size() == 1);
+    CHECK(model->clips == std::vector<std::string>{"Bend", "Slide", "Step"});
+    s.world.joints.assign(3, math::mat4::identity()); // someone else's first
+    s.world.joints.insert(s.world.joints.end(), skin.joints.begin(), skin.joints.end());
+    render::DrawItem& item = s.world.draws.back();
+    item.gpuMesh = &model->parts[0].mesh;
+    item.firstJoint = 3;
+    item.jointCount = 4;
+    item.boxMin = skin.boxMin;
+    item.boxMax = skin.boxMax;
+    const std::vector<RGB> got = s.draw();
+    usize differ = 0, shown = 0;
+    for (usize i = 0; i < want.size(); ++i) {
+        differ += reference::apart(got[i], want[i]) > 2;
+        shown += got[i][0] > got[i][2] + 40; // the column's red
+    }
+    INFO(differ << " pixels differ, " << shown << " are the column's");
+    CHECK(shown > 300);
+    CHECK(differ <= 3);
+    // Its textures and colors don't matter to the pose: with a material too (its tangents come along, or not).
+    s.write("red.material", "base_color = 0.8 0.3 0.2\nroughness = 0.8\nblend = cutout\n");
+    item.gpuMaterial = s.materials.get("red.material");
+    const std::vector<RGB> cut = s.draw();
+    differ = 0;
+    for (usize i = 0; i < want.size(); ++i) differ += reference::apart(cut[i], want[i]) > 2;
+    CHECK(differ <= 3);
+    s.device->waitIdle();
+    render::destroyMesh(*s.device, still);
+    models.shutdown();
 }

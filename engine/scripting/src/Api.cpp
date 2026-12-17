@@ -621,6 +621,34 @@ float entity_anim_time(Context& ctx, EntityId e) {
     return alive(ctx, e) && ctx.animators ? ctx.animators->stateTime(*ctx.scene, e) : 0.0f;
 }
 
+void entity_play_clip(Context& ctx, EntityId e, std::string_view clip, std::optional<float> fade) {
+    if (!alive(ctx, e) || (fade && !finite(ctx, "play_clip", {*fade}))) return;
+    if (!ctx.animators3D) return ctx.fail("play_clip: no game is running");
+    std::string error;
+    if (!ctx.animators3D->play(*ctx.scene, e, clip, fade, error)) ctx.fail("play_clip: " + error);
+}
+
+float entity_clip_time(Context& ctx, EntityId e) {
+    const scene::Animator3D* a = alive(ctx, e) ? ctx.scene->get<scene::Animator3D>(e) : nullptr;
+    return a && !a->tracks.empty() ? a->tracks.back().time : 0.0f;
+}
+
+float entity_clip_length(Context& ctx, EntityId e, std::string_view clip) {
+    const scene::Animator3D* a = alive(ctx, e) ? ctx.scene->get<scene::Animator3D>(e) : nullptr;
+    const scene::MeshRenderer* mesh = a ? ctx.scene->get<scene::MeshRenderer>(e) : nullptr;
+    const scene::Rig* rig = mesh && ctx.animators3D ? ctx.animators3D->rig(mesh->model) : nullptr;
+    const assets::ModelClip* c = rig ? rig->clip(clip.empty() ? std::string_view(a->clip) : clip) : nullptr;
+    return c ? c->seconds : 0.0f;
+}
+
+std::optional<math::vec3> entity_joint_position(Context& ctx, EntityId e, std::string_view joint) {
+    const scene::Animator3D* a = alive(ctx, e) ? ctx.scene->get<scene::Animator3D>(e) : nullptr;
+    const scene::Rig* rig = a && ctx.animators3D ? ctx.animators3D->rig(a->model) : nullptr;
+    const i32 node = rig ? rig->node(joint) : -1;
+    if (node < 0 || static_cast<usize>(node) >= a->nodes.size()) return std::nullopt;
+    return (ctx.scene->worldMatrix(e) * a->nodes[static_cast<usize>(node)]).cols[3].xyz();
+}
+
 float entity_joint_angle(Context& ctx, EntityId e) {
     if (!alive(ctx, e) || !ctx.physics || !ctx.physics->world()) return 0.0f;
     const scene::Joint2D* j = ctx.scene->get<scene::Joint2D>(e);

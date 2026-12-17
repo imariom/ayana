@@ -695,7 +695,7 @@ void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& change
     }
     // Sprite animation files (D-190): Play reads the new version.
     for (const assets::AssetChange& c : changes)
-        if (c.type == assets::AssetType::Animation || c.type == assets::AssetType::Animator) {
+        if (c.type == assets::AssetType::Animation || c.type == assets::AssetType::Animator || c.type == assets::AssetType::Model) {
             m_scripts.invalidateAnimation(c.path);
             if (c.kind == assets::AssetChange::Kind::Moved) m_scripts.invalidateAnimation(c.from);
         }

@@ -25,6 +25,7 @@
 #include "ayana/scene/Components.h"
 #include "ayana/scene/Scene.h"
 #include "ayana/scene/Animation2D.h"
+#include "ayana/scene/Animation3D.h"
 #include "ayana/scene/DebugDraw.h"
 #include "ayana/scene/Terrain.h"
 #include "ayana/scene/Ui.h"
@@ -200,6 +201,7 @@ struct Context {
     std::vector<math::vec3> path;
     // Sprite animation (M3-G step 18): ScriptSystem's animators.
     scene::AnimatorSystem2D* animators = nullptr;
+    scene::AnimatorSystem3D* animators3D = nullptr; // TODO 3.6
     // Display settings and strings (M3-G step 19): what the host reported, changed by requests (each setter counts
     // one in displayVersion, which the host compares with the last it applied).
     DisplaySettings display;
@@ -531,6 +533,23 @@ void entity_play_anim(Context& ctx, EntityId e, std::string_view state);
 /// Seconds the object's Animator 2D has been in its state.
 AYANA_FUNCTION(Group = Entity, Method = anim_time)
 float entity_anim_time(Context& ctx, EntityId e);
+
+/// Fades the object's Animator 3D to one of its model's animations, from its start, over `fade` seconds (default: the component's). An error
+/// if the model has none by that name.
+AYANA_FUNCTION(Group = Entity, Method = play_clip)
+void entity_play_clip(Context& ctx, EntityId e, std::string_view clip, std::optional<float> fade = std::nullopt);
+
+/// Seconds the object's Animator 3D has been playing its clip, without starting over when it loops (it runs at the component's speed).
+AYANA_FUNCTION(Group = Entity, Method = clip_time)
+float entity_clip_time(Context& ctx, EntityId e);
+
+/// How long one of the animations of the object's model is, in seconds (without a name: the one it's playing). 0 if there's none.
+AYANA_FUNCTION(Group = Entity, Method = clip_length)
+float entity_clip_length(Context& ctx, EntityId e, std::string_view clip = "");
+
+/// Where a joint of the object's animated model is in the world, or nothing without an Animator 3D or a joint by that name.
+AYANA_FUNCTION(Group = Entity, Method = joint_position)
+std::optional<math::vec3> entity_joint_position(Context& ctx, EntityId e, std::string_view joint);
 
 /// A Joint 2D hinge's angle now, degrees from where it started (0 for other joints).
 AYANA_FUNCTION(Group = Entity, Method = joint_angle)

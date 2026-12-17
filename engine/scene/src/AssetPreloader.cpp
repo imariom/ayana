@@ -89,7 +89,7 @@ bool AssetPreloader::start(std::string_view path, std::string& error) {
                 refs = assetReferences(*scene);
                 for (const EntityId e : scene->all())
                     if (const MeshRenderer* m = scene->get<MeshRenderer>(e); m && !m->model.empty())
-                        forms[m->model].insert(m->part.empty() ? assets::ModelForm::Whole : assets::ModelForm::Parts);
+                        forms[m->model].insert(scene->has<Animator3D>(e) ? assets::ModelForm::Animated : m->part.empty() ? assets::ModelForm::Whole : assets::ModelForm::Parts);
             } else if (i == 0) {
                 error = why;
                 return false;

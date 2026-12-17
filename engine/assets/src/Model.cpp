@@ -80,7 +80,7 @@ constexpr std::array<u16, 4> kWhite{65535, 65535, 65535, 65535};
 
 class Importer {
 public:
-    Importer(const cgltf_data& data, ModelForm form) : m_data(data), m_parts(form == ModelForm::Parts) {}
+    Importer(const cgltf_data& data, ModelForm form) : m_data(data), m_parts(form != ModelForm::Whole), m_animated(form == ModelForm::Animated) {}
 
     ModelData run() {
         // Materials (index = position in the file; one extra default at the end when needed).
@@ -97,7 +97,7 @@ public:
         for (auto& [key, mesh] : m_meshes) { // sorted by node, material, then skin
             if (mesh.indices.empty()) continue;
             if (!m_hasTangents.contains(key)) mesh.tangents.clear();
-            if (mesh.skinIndex < 0) mesh.skin.clear();
+            if (mesh.skinIndex < 0 && !m_animated) mesh.skin.clear();
             for (const ModelVertex& v : mesh.vertices) {
                 lo = math::min(lo, v.position);
                 hi = math::max(hi, v.position);
@@ -108,6 +108,7 @@ public:
             m_out.boundsMin = lo;
             m_out.boundsMax = hi;
         }
+        if (m_animated) animate();
         return std::move(m_out);
     }
 
@@ -170,6 +171,13 @@ private:
         if (const std::string base = out.name; !m_names.insert(out.name).second)
             for (int i = 1; !m_names.insert(out.name = base + " (" + std::to_string(i) + ")").second;) ++i;
         out.position = m.cols[3].xyz();
+        m_nodeAt[&node] = static_cast<i32>(m_out.nodes.size());
+        if (!node.has_matrix) { // as it's written, so an animation's keys replace the same numbers
+            if (node.has_scale) out.scale = {node.scale[0], node.scale[1], node.scale[2]};
+            if (node.has_rotation) out.rotation = math::normalize(math::quat{node.rotation[0], node.rotation[1], node.rotation[2], node.rotation[3]});
+            m_out.nodes.push_back(std::move(out));
+            return static_cast<i32>(m_out.nodes.size()) - 1;
+        }
         const vec3 x = m.cols[0].xyz(), y = m.cols[1].xyz(), z = m.cols[2].xyz();
         out.scale = {math::length(x), math::length(y), math::length(z)};
         if (math::dot(math::cross(x, y), z) < 0.0f) out.scale.x = -out.scale.x; // a mirror: a rotation can't be one
@@ -177,6 +185,72 @@ private:
             out.rotation = math::quat::fromBasis(x / out.scale.x, y / out.scale.y, z / out.scale.z);
         m_out.nodes.push_back(std::move(out));
         return static_cast<i32>(m_out.nodes.size()) - 1;
+    }
+
+    // Where a skin's joints start in ModelData::joints.
+    u32 jointsOf(i32 skin) {
+        const auto [it, isNew] = m_skinAt.try_emplace(skin, static_cast<u32>(m_out.joints.size()));
+        if (!isNew) return it->second;
+        const cgltf_skin& s = m_data.skins[skin];
+        for (cgltf_size i = 0; i < s.joints_count; ++i) {
+            ModelJoint joint;
+            if (float f[16]; s.inverse_bind_matrices && cgltf_accessor_read_float(s.inverse_bind_matrices, i, f, 16)) joint.toJoint = toMat4(f);
+            m_out.joints.push_back(joint);
+            m_jointNodes.push_back(s.joints[i]);
+        }
+        return it->second;
+    }
+
+    // The joints' nodes and boxes, and the clips.
+    void animate() {
+        for (usize i = 0; i < m_out.joints.size(); ++i) {
+            ModelJoint& j = m_out.joints[i];
+            if (const auto at = m_nodeAt.find(m_jointNodes[i]); at != m_nodeAt.end()) j.node = static_cast<u32>(at->second);
+            j.boxMin = {FLT_MAX, FLT_MAX, FLT_MAX};
+            j.boxMax = {-FLT_MAX, -FLT_MAX, -FLT_MAX};
+        }
+        for (ModelMesh& mesh : m_out.meshes)
+            for (usize i = 0; i < mesh.vertices.size(); ++i)
+                for (usize k = 0; k < 4; ++k) {
+                    SkinVertex& s = mesh.skin[i];
+                    if (s.joints[k] >= m_out.joints.size()) s.joints[k] = 0; // a damaged file
+                    if (s.weights[k] == 0) continue;
+                    ModelJoint& j = m_out.joints[s.joints[k]];
+                    const vec3 p = math::transformPoint(j.toJoint, mesh.vertices[i].position);
+                    j.boxMin = math::min(j.boxMin, p);
+                    j.boxMax = math::max(j.boxMax, p);
+                }
+        for (cgltf_size i = 0; i < m_data.animations_count; ++i) {
+            const cgltf_animation& a = m_data.animations[i];
+            ModelClip clip{.name = a.name && *a.name ? a.name : "Clip " + std::to_string(i + 1)};
+            for (const std::string base = clip.name; std::ranges::any_of(m_out.clips, [&](const ModelClip& c) { return c.name == clip.name; });) clip.name = base + " (" + std::to_string(i + 1) + ")";
+            for (cgltf_size c = 0; c < a.channels_count; ++c) {
+                const cgltf_animation_channel& from = a.channels[c];
+                const auto node = m_nodeAt.find(from.target_node);
+                if (node == m_nodeAt.end() || !from.sampler || !from.sampler->input || !from.sampler->output || from.target_path == cgltf_animation_path_type_weights || from.target_path == cgltf_animation_path_type_invalid) continue;
+                ModelClip::Channel out{.node = static_cast<u32>(node->second)};
+                using Path = ModelClip::Path;
+                using Between = ModelClip::Between;
+                out.path = from.target_path == cgltf_animation_path_type_rotation ? Path::Rotation : from.target_path == cgltf_animation_path_type_scale ? Path::Scale : Path::Position;
+                out.between = from.sampler->interpolation == cgltf_interpolation_type_step ? Between::Step : from.sampler->interpolation == cgltf_interpolation_type_cubic_spline ? Between::Cubic : Between::Linear;
+                const cgltf_size keys = from.sampler->input->count, each = out.between == Between::Cubic ? 3 : 1;
+                if (keys == 0 || from.sampler->output->count < keys * each) continue;
+                for (cgltf_size k = 0; k < keys; ++k) {
+                    float t = 0.0f;
+                    cgltf_accessor_read_float(from.sampler->input, k, &t, 1);
+                    if (!std::isfinite(t)) t = 0.0f;
+                    out.times.push_back(out.times.empty() ? std::max(t, 0.0f) : std::max(t, out.times.back()));
+                    for (cgltf_size e = 0; e < each; ++e) {
+                        float v[4] = {0, 0, 0, 0};
+                        cgltf_accessor_read_float(from.sampler->output, k * each + e, v, out.path == Path::Rotation ? 4 : 3);
+                        out.values.push_back({v[0], v[1], v[2], v[3]});
+                    }
+                }
+                clip.seconds = std::max(clip.seconds, out.times.back());
+                clip.channels.push_back(std::move(out));
+            }
+            m_out.clips.push_back(std::move(clip));
+        }
     }
 
     void visit(const cgltf_node& node, i32 parent) {
@@ -189,7 +263,7 @@ private:
                 m = toMat4(world);
             }
             const i32 skin = node.skin ? static_cast<i32>(node.skin - m_data.skins) : -1;
-            for (cgltf_size i = 0; i < node.mesh->primitives_count; ++i) addPrimitive(node.mesh->primitives[i], m, skin, index);
+            for (cgltf_size i = 0; i < node.mesh->primitives_count; ++i) addPrimitive(node.mesh->primitives[i], m, skin, index, &node);
         }
         for (cgltf_size i = 0; i < node.children_count; ++i) visit(*node.children[i], index);
     }
@@ -216,7 +290,7 @@ private:
         return out;
     }
 
-    void addPrimitive(const cgltf_primitive& p, const mat4& world, i32 skin, i32 node) {
+    void addPrimitive(const cgltf_primitive& p, const mat4& world, i32 skin, i32 node, const cgltf_node* of) {
         if (p.type != cgltf_primitive_type_triangles) return; // points / lines / strips are skipped
         const cgltf_accessor* pos = findAttribute(p, cgltf_attribute_type_position);
         if (!pos || pos->count == 0) return;
@@ -230,10 +304,25 @@ private:
         if (color && color->count < pos->count) color = nullptr;
         // Tangents belong to the file's normals and UVs: without those they mean nothing.
         const cgltf_accessor* tan = nrm && uv ? findAttribute(p, cgltf_attribute_type_tangent) : nullptr;
-        const Key key{node, material, skin};
+        SkinVertex rigid; // Animated: a mesh without a skin follows its node
+        u32 firstJoint = 0;
+        if (m_animated) {
+            if (skin >= 0) {
+                firstJoint = jointsOf(skin);
+            } else {
+                const auto [it, isNew] = m_rigidAt.try_emplace(of, static_cast<u32>(m_out.joints.size()));
+                if (isNew) {
+                    m_out.joints.emplace_back();
+                    m_jointNodes.push_back(of);
+                }
+                rigid = {{static_cast<u16>(it->second), 0, 0, 0}, {65535, 0, 0, 0}};
+            }
+            node = -1; // one mesh for each material
+        }
+        const Key key{node, material, m_animated ? -1 : skin};
         ModelMesh& mesh = m_meshes[key];
         mesh.material = material;
-        mesh.skinIndex = skin;
+        mesh.skinIndex = m_animated ? -1 : skin;
         mesh.node = node;
 
         const mat4 normalMatrix = math::transpose(math::inverse(world));
@@ -255,7 +344,12 @@ private:
                 v.uv = {f[0], f[1]};
             }
             mesh.vertices.push_back(v);
-            if (skin >= 0) mesh.skin.push_back(skinOf(*joints, *weights, i));
+            if (skin >= 0) {
+                mesh.skin.push_back(skinOf(*joints, *weights, i));
+                for (u16& j : mesh.skin.back().joints) j = static_cast<u16>(j + firstJoint);
+            } else if (m_animated) {
+                mesh.skin.push_back(rigid);
+            }
             if (color) {
                 float c[4] = {1, 1, 1, 1}; // an RGB one leaves the alpha
                 cgltf_accessor_read_float(color, i, c, cgltf_num_components(color->type));
@@ -294,7 +388,11 @@ private:
 
     using Key = std::tuple<i32, u32, i32>; // node, material and skin
     const cgltf_data& m_data;
-    bool m_parts;
+    bool m_parts, m_animated; // m_parts: the nodes are wanted, with the vertices in their spaces
+    std::map<const cgltf_node*, i32> m_nodeAt;
+    std::map<i32, u32> m_skinAt;
+    std::map<const cgltf_node*, u32> m_rigidAt;
+    std::vector<const cgltf_node*> m_jointNodes; // of ModelData::joints
     ModelData m_out;
     std::map<Key, ModelMesh> m_meshes;
     std::set<Key> m_hasTangents; // those with UVs

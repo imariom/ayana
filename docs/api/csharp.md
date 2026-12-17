@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Assets](#assets), [Audio](#audio), [Camera](#camera), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Text](#text), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
-* [Components](#components): [Animator2D](#animator2d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Collider2D](#collider2d), [Collider3D](#collider3d), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [Joint2D](#joint2d), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
+* [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Collider2D](#collider2d), [Collider3D](#collider3d), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [Joint2D](#joint2d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -98,6 +98,8 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `CellAt(Vector3 point)` | `Vector2` | The cell of the object's Tilemap a world point is in (x and y; cells are one unit, scaled with the object). |
 | `CellCenter(int x, int y)` | `Vector3` | The world point at the middle of cell (x, y). |
 | `ClearTiles(string? layer = null)` | `void` | Erases every tile of a layer. |
+| `ClipLength(string clip = "")` | `float` | How long one of the animations of the object's model is, in seconds (without a name: the one it's playing). 0 if there's none. |
+| `ClipTime()` | `float` | Seconds the object's Animator 3D has been playing its clip, without starting over when it loops (it runs at the component's speed). |
 | `Contact(int index)` | `Contact2D?` | One of the things the object touches (1 to contact_count): the other object, the point, and the normal pushing this one away. In on_collision_enter, the other object's contact says where they met. |
 | `ContactCount()` | `int` | How many things the object's collider touches now. |
 | `ContactWith(Entity other)` | `Contact2D?` | The object's contact with `other`, if they touch. |
@@ -110,10 +112,12 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `Has(string component)` | `bool` | Whether the object has a component of this type ("SpriteRenderer", "Light", ...). |
 | `JointAngle()` | `float` | A Joint 2D hinge's angle now, degrees from where it started (0 for other joints). |
 | `JointLength()` | `float` | A Joint 2D's length now: the distance between its anchors (0 for a hinge). |
+| `JointPosition(string joint)` | `Vector3?` | Where a joint of the object's animated model is in the world, or nothing without an Animator 3D or a joint by that name. |
 | `LookAt(Vector3 point, Vector3? up = null)` | `void` | Turns the object so that its `forward` (-Z) points at a world position (3D), with its top toward `up` (Y if left out). At its own position, it stays as it is. |
 | `ParticleCount()` | `int` | How many particles of the object's Particle Emitter 2D are alive. |
 | `Play(int first, int count = 1, float? fps = null)` | `void` | Plays a sprite animation: frames first .. first + count - 1 at `fps` (default: the sprite's). It restarts only when the frames change, so calling it every frame is fine. |
 | `PlayAnim(string state)` | `void` | Puts the object's Animator 2D in a state now, from the start of its clip. |
+| `PlayClip(string clip, float? fade = null)` | `void` | Fades the object's Animator 3D to one of its model's animations, from its start, over `fade` seconds (default: the component's). An error if the model has none by that name. |
 | `PlaySound()` | `void` | Plays the object's Audio Source (from the start if it's playing). |
 | `Remove(string component)` | `bool` | Removes a component of this type; true if there was one. Every object keeps its EntityInfo and Transform. |
 | `RestartParticles()` | `void` | Starts the object's Particle Emitter 2D again from nothing: its burst, and for a one-shot (Loop off) its duration. Plays a pooled explosion again. |
@@ -149,7 +153,7 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`Animator2D?`, `AudioListener?`, `AudioSource?`, `CameraComponent?`, `CameraFollow2D?`, `CharacterController2D?`, `CharacterController3D?`, `Collider2D?`, `Collider3D?`, `EntityInfo?`, `Environment3D?`, `Joint2D?`, `Light?`, `Light2D?`, `MeshRenderer?`, `Parallax2D?`, `ParticleEmitter2D?`, `RigidBody2D?`, `RigidBody3D?`, `Rotator?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`
+`Animator2D?`, `Animator3D?`, `AudioListener?`, `AudioSource?`, `CameraComponent?`, `CameraFollow2D?`, `CharacterController2D?`, `CharacterController3D?`, `Collider2D?`, `Collider3D?`, `EntityInfo?`, `Environment3D?`, `Joint2D?`, `JointFollower?`, `Light?`, `Light2D?`, `MeshRenderer?`, `Parallax2D?`, `ParticleEmitter2D?`, `RigidBody2D?`, `RigidBody3D?`, `Rotator?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`
 
 ## Assets
 
@@ -489,6 +493,18 @@ Plays an animator (an .animator asset: a state machine of clips, M3-G step 18, D
 | `Animator` | `string` | get, set |  |
 | `Speed` | `float` | get, set |  |
 
+### Animator3D
+
+Plays the animations inside the model that this object's Mesh Renderer shows (TODO 3.6, D-261), during Play. Setting Clip, here or from a script, fades to it.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Clip` | `string` | get, set |  |
+| `Speed` | `float` | get, set |  |
+| `Loop` | `bool` | get, set |  |
+| `Fade` | `float` | get, set |  |
+
 ### AudioListener
 
 Placed Audio Sources are heard from this object, such as the player, instead of from the camera (D-209). The first enabled one counts.
@@ -685,6 +701,17 @@ Joins this object's body to another's, or to a point in the world (M3-G step 15,
 | `Frequency` | `float` | get, set |  |
 | `DampingRatio` | `float` | get, set |  |
 | `BreakForce` | `float` | get, set |  |
+
+### JointFollower
+
+Keeps an object at a joint of an animated model (TODO 3.6): a sword in a hand. The model is on this object's parent, or above it. The object's own place is then from the joint.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Joint` | `string` | get, set |  |
+| `Offset` | `Vector3` | get, set |  |
+| `Turn` | `Vector3` | get, set |  |
 
 ### Light
 

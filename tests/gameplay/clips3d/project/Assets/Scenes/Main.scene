@@ -1,0 +1,30 @@
+ayana-scene 2
+name "Main"
+
+entity 00000000000000000000000000000c01 {
+  EntityInfo { name "Camera" }
+  Transform { position (0 3 10) }
+  CameraComponent { mode Perspective }
+}
+
+entity 00000000000000000000000000000b01 {
+  EntityInfo { name "Column" }
+  Transform { position (1 0 0) }
+  MeshRenderer { model "Models/column.gltf" }
+  Animator3D { clip "Bend" loop false fade 0.5 }
+}
+
+entity 00000000000000000000000000000b02 {
+  parent 00000000000000000000000000000b01
+  EntityInfo { name "Sword" }
+  JointFollower { joint "High" offset (0 0.5 0) }
+}
+
+entity 00000000000000000000000000000d01 {
+  EntityInfo { name "Driver" }
+  Scripts {
+    entries [
+{{script Driver}}
+    ]
+  }
+}

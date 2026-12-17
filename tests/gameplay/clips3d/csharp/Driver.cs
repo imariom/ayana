@@ -1,0 +1,39 @@
+// Animator 3D parity (tests/gameplay/clips3d): the same as Driver.lua and Driver.cpp. Numbers are x10.
+using Ayana;
+using System;
+using System.Numerics;
+
+public class Driver : Behaviour
+{
+    static long R(double x) => (long)Math.Floor(x * 10 + 0.5);
+    static string V(Vector3 p) => $"({R(p.X)},{R(p.Y)},{R(p.Z)})";
+    Entity column, sword;
+
+    void Say(string what) =>
+        Engine.Print($"parity: {what}: hat {V(column.JointPosition("Hat")!.Value)} sword {V(sword.Position)} clip {column.Animator3D!.Value.Clip} at {R(column.ClipTime())}");
+
+    public override void OnStart()
+    {
+        column = Scene.Find("Column")!.Value;
+        sword = Scene.Find("Sword")!.Value;
+        Engine.Print($"parity: lengths {R(column.ClipLength())} {R(column.ClipLength("Slide"))} {R(column.ClipLength("Dance"))}");
+    }
+
+    public override void OnUpdate(float dt)
+    {
+        var f = Game.Frame();
+        if (f == 31) Say("bending");
+        if (f == 80)
+        {
+            Say("bent");
+            Engine.Print($"parity: no such joint {(column.JointPosition("Tail") == null ? "true" : "false")}");
+            column.PlayClip("Step", 0.2f);
+        }
+        if (f == 87) Say("fading");
+        if (f == 100) Say("stepped");
+        if (f == 110 && column.Animator3D is Animator3D a) a.Clip = "Slide";
+        if (f == 126) Say("fading again");
+        if (f == 171) Say("sliding");
+        if (f == 180) Game.Quit();
+    }
+}

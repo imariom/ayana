@@ -248,6 +248,36 @@ bool modelPartField(EditorContext& ctx, const std::string& model, std::string& p
     return changed;
 }
 
+// One of the names in the animated model that the selected object shows, or that's above it: its clips or its joints (D-261).
+static bool modelNameCombo(EditorContext& ctx, std::string& name, bool clips) {
+    const render::CachedModel* model = nullptr;
+    for (scene::EntityId e = ctx.selected; ctx.models && ctx.scene->exists(e) && !model; e = ctx.scene->parent(e))
+        if (const scene::MeshRenderer* m = ctx.scene->get<scene::MeshRenderer>(e); m && ctx.scene->has<scene::Animator3D>(e)) model = ctx.models->animated(m->model);
+    std::vector<std::string> names;
+    if (model && clips) names = model->clips;
+    if (model && !clips)
+        for (const assets::ModelNode& n : model->nodes) names.push_back(n.name);
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+    const ComboStyle style;
+    const char* none = clips ? "First" : "None";
+    bool changed = false;
+    if (ImGui::BeginCombo("##name", name.empty() ? none : name.c_str())) {
+        if (ImGui::Selectable(none, name.empty()) && !name.empty()) {
+            name.clear();
+            changed = true;
+        }
+        for (const std::string& n : names)
+            if (ImGui::Selectable(n.c_str(), n == name) && n != name) {
+                name = n;
+                changed = true;
+            }
+        ImGui::EndCombo();
+    }
+    if (!name.empty() && std::ranges::find(names, name) == names.end())
+        ImGui::TextColored(colors().statusError.vec4(), "%s", model ? (clips ? "The model has no such animation." : "The model has no such joint.") : "There's no animated model here.");
+    return changed;
+}
+
 // Script asset fields are Lua scripts; C# classes are picked by name (D-057).
 static bool assetMatches(const assets::AssetInfo& a, assets::AssetType type) {
     if (a.type != type) return false;
@@ -372,6 +402,7 @@ bool stringField(EditorContext& ctx, const FieldInfo& f, std::string& s, const c
     const ThemeMetrics& m = metrics();
     propertyLabel(label, tooltip);
     if (f.attributes.flag("SortingLayer")) return sortingLayerCombo(ctx, s);
+    if (f.attributes.flag("ModelClip") || f.attributes.flag("ModelJoint")) return modelNameCombo(ctx, s, f.attributes.flag("ModelClip"));
     if (f.attributes.flag("PhysicsMaterial")) { // a project physics material by name (D-187)
         const ThemeColors& c = colors();
         static constexpr const char* kNone = "(none: these values)";

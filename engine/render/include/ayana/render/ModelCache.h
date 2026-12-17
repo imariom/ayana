@@ -26,6 +26,9 @@ struct CachedModel {
     // With ModelCache::keepShapes: where its vertices are, and the three of each triangle.
     std::vector<math::vec3> points;
     std::vector<u32> corners;
+    std::vector<assets::ModelNode> nodes;   // ModelForm::Animated only: the skeleton,
+    std::vector<assets::ModelJoint> joints; // what the vertices follow,
+    std::vector<std::string> clips;         // and its animations' names
     usize triangles = 0;
     u64 revision = 0;           // another one each time the file is loaded
     bool failed = false;
@@ -43,6 +46,8 @@ public:
     const CachedModel* get(std::string_view path);
     // One part of it, by its name, in that part's own space (D-243); an empty name is the whole model. Nullptr if there's none.
     const CachedModel* get(std::string_view path, std::string_view part);
+    // With a skin, for playing its animations on (D-261).
+    const CachedModel* animated(std::string_view path);
     // Its parts, parents first. Loads them all: asked for only when they're used.
     std::span<const assets::ModelNode> parts(std::string_view path);
 
@@ -50,13 +55,15 @@ public:
     void preload(const std::string& path, JobSystem& jobs, assets::ModelForm form = assets::ModelForm::Whole);
     // The materials of one that's there already, whole or in parts: never loads.
     std::span<const assets::ModelMaterial> loadedMaterials(const std::string& path) const;
-    bool loading(const std::string& path) const { return m_imports.pending(path) || m_imports.pending(path + std::string(kParts)); }
+    bool loading(const std::string& path) const { return m_imports.pending(path) || m_imports.pending(path + std::string(kParts)) || m_imports.pending(path + std::string(kAnimated)); }
     void update();
     void onAssetsChanged(std::span<const assets::AssetChange> changes);
 
 private:
     using Imports = BackgroundImports<assets::ModelData>;
     static constexpr std::string_view kParts = "|parts"; // after the path: an import of that form
+    static constexpr std::string_view kAnimated = "|animated";
+    static std::string taskOf(const std::string& path, assets::ModelForm form);
     struct Parts {
         std::vector<assets::ModelNode> nodes;
         std::vector<assets::ModelMaterial> materials;
@@ -75,6 +82,7 @@ private:
     rhi::Device* m_device = nullptr;
     const assets::AssetDatabase* m_database = nullptr;
     std::unordered_map<std::string, CachedModel> m_models;
+    std::unordered_map<std::string, CachedModel> m_animated;
     std::unordered_map<std::string, Parts> m_parts;
     Imports m_imports;
     u64 m_loads = 0;

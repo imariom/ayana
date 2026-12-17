@@ -682,6 +682,51 @@ struct Animator2D {
     std::string loaded;
 };
 
+// Plays the animations inside the model that this object's Mesh Renderer shows (TODO 3.6, D-261), during Play. Setting Clip, here or from a
+// script, fades to it.
+AYANA_COMPONENT(DisplayName = "Animator 3D", Category = "Rendering", Icon = "play")
+struct Animator3D {
+    bool enabled = true;
+    AYANA_FIELD(ModelClip, Tooltip = "One of the model's animations. None: its first")
+    std::string clip;
+    AYANA_FIELD(Step = 0.05, Tooltip = "How fast it plays: 1 as made, 0 stopped, below 0 backwards")
+    float speed = 1.0f;
+    AYANA_FIELD(Tooltip = "Whether it starts again at its end")
+    bool loop = true;
+    AYANA_FIELD(Min = 0, Step = 0.01, Tooltip = "Seconds it takes to change from one clip to another")
+    float fade = 0.2f;
+    // What's playing (runtime).
+    struct Track {
+        std::string clip;
+        float time = 0.0f;  // seconds of playing, not yet wrapped around
+        float part = 1.0f;  // how much of the pose so far it has taken over
+        float fade = 0.0f;  // seconds until that's all
+    };
+    AYANA_IGNORE()
+    std::vector<Track> tracks; // from the one that's fading out to the newest
+    AYANA_IGNORE()
+    std::string model;         // what they're from
+    AYANA_IGNORE()
+    std::vector<math::mat4> joints; // the pose, as the renderer takes it. Empty: at rest
+    AYANA_IGNORE()
+    std::vector<math::mat4> nodes;  // where the model's nodes are in its own space
+    AYANA_IGNORE()
+    math::vec3 boxMin{}, boxMax{};  // around it
+};
+
+// Keeps an object at a joint of an animated model (TODO 3.6): a sword in a hand. The model is on this object's parent, or above it. The
+// object's own place is then from the joint.
+AYANA_COMPONENT(DisplayName = "Joint Follower", Category = "Rendering", Icon = "box")
+struct JointFollower {
+    bool enabled = true;
+    AYANA_FIELD(ModelJoint, Tooltip = "Where it is: one of the animated model's joints")
+    std::string joint;
+    AYANA_FIELD(Step = 0.01, Tooltip = "How far from the joint, in its own directions")
+    math::vec3 offset{};
+    AYANA_FIELD(Step = 1, Tooltip = "Degrees around the joint's X, Y and Z")
+    math::vec3 turn{};
+};
+
 // The volume group a sound plays in (M3-G step 13, D-185): a settings menu sets each group's volume.
 AYANA_ENUM()
 enum class SoundGroup : u8 { Effects, Music, Voice };

@@ -1,4 +1,5 @@
 #include "ayana/scene/Scene.h"
+#include "ayana/scene/Animation3D.h"
 #include "ayana/scene/Ui.h"
 #include "ayana/scene/ScriptList.h"
 #include "ayana/scene/Sprites.h"
@@ -623,7 +624,24 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             if (mr->model.empty()) {
                 out.draws.push_back({mr->mesh, nullptr, worldMatrix(id), mr->material, shared, vec3{1, 1, 1}, mr->castShadows});
             } else if (models) {
-                const render::CachedModel* model = models->get(mr->model, mr->part);
+                const Animator3D* animator = get<Animator3D>(id);
+                const render::CachedModel* model = animator ? models->animated(mr->model) : models->get(mr->model, mr->part);
+                i32 firstJoint = -1;
+                vec3 boxMin, boxMax;
+                if (animator && model && !model->failed && !model->joints.empty()) {
+                    firstJoint = static_cast<i32>(out.joints.size());
+                    if (animator->joints.size() == model->joints.size()) {
+                        out.joints.insert(out.joints.end(), animator->joints.begin(), animator->joints.end());
+                        boxMin = animator->boxMin;
+                        boxMax = animator->boxMax;
+                    } else { // not playing: at rest
+                        const Rig rest{model->nodes, model->joints, {}};
+                        const Skinning s = skinning(rest, nodePlaces(rest, restPose(rest)));
+                        out.joints.insert(out.joints.end(), s.joints.begin(), s.joints.end());
+                        boxMin = s.boxMin;
+                        boxMax = s.boxMax;
+                    }
+                }
                 if (model && !model->failed) {
                     const mat4 w = worldMatrix(id);
                     const vec3 tint = mr->material.baseColor;
@@ -632,7 +650,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                         m.baseColor = m.baseColor * tint;
                         const render::GpuMaterial* look =
                             shared ? shared : materials ? materials->ofModel(mr->model, part.index, model->materials[part.index]) : nullptr;
-                        out.draws.push_back({render::MeshId::None, &part.mesh, w, m, look, shared ? vec3{1, 1, 1} : tint, mr->castShadows});
+                        out.draws.push_back({render::MeshId::None, &part.mesh, w, m, look, shared ? vec3{1, 1, 1} : tint, mr->castShadows, firstJoint, firstJoint >= 0 ? static_cast<u32>(model->joints.size()) : 0u, boxMin, boxMax});
                     }
                 }
             }
