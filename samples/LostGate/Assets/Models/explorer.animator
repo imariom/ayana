@@ -1,0 +1,14 @@
+# Ayana animator (D-190)
+param = speed float 0
+param = grounded bool true
+event = 0.210 step Walk
+event = 0.560 step Walk
+event = 0.150 step Run
+event = 0.400 step Run
+state = Move 1
+blend = Move speed : 0 Idle, 3.4 Walk, 5.8 Run
+state = Air 1 Jump
+once = Air
+start = Move
+transition = Move -> Air in 0.12 : !grounded
+transition = Air -> Move in 0.14 : grounded

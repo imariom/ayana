@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Assets](#assets), [Audio](#audio), [Camera](#camera), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Text](#text), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
-* [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Collider2D](#collider2d), [Collider3D](#collider3d), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [Joint2D](#joint2d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
+* [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Collider2D](#collider2d), [Collider3D](#collider3d), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [FootPlacement](#footplacement), [Joint2D](#joint2d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -114,11 +114,13 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `JointLength()` | `float` | A Joint 2D's length now: the distance between its anchors (0 for a hinge). |
 | `JointPosition(string joint)` | `Vector3?` | Where a joint of the object's animated model is in the world, or nothing without an Animator 3D or a joint by that name. |
 | `LookAt(Vector3 point, Vector3? up = null)` | `void` | Turns the object so that its `forward` (-Z) points at a world position (3D), with its top toward `up` (Y if left out). At its own position, it stays as it is. |
+| `LookToward(string joint, Vector3 point, float weight = 1.0f, float limit = 70.0f)` | `void` | Turns a joint of the object's animated model, such as its head, towards a point in the world, by at most `limit` degrees. For this frame, as reach_for. |
 | `ParticleCount()` | `int` | How many particles of the object's Particle Emitter 2D are alive. |
 | `Play(int first, int count = 1, float? fps = null)` | `void` | Plays a sprite animation: frames first .. first + count - 1 at `fps` (default: the sprite's). It restarts only when the frames change, so calling it every frame is fine. |
 | `PlayAnim(string state)` | `void` | Puts the object's Animator 2D in a state now, from the start of its clip; an Animator 3D fades to it. |
 | `PlayClip(string clip, float? fade = null)` | `void` | Fades the object's Animator 3D to one of its model's animations, from its start, over `fade` seconds (default: the component's). An error if the model has none by that name. |
 | `PlaySound()` | `void` | Plays the object's Audio Source (from the start if it's playing). |
+| `ReachFor(string joint, Vector3 point, float weight = 1.0f, Vector3? pole = null)` | `void` | Bends a limb of the object's animated model so that a joint, a hand or a foot, is at a point in the world, or as near as it reaches. The two joints above it turn. For this frame, over what the animations do: call it in on_update for as long as it should hold. `weight`: how much of it shows, 0 to 1. `pole`: a point that the elbow or the knee turns to (default: it bends the way it does in the clip). |
 | `Remove(string component)` | `bool` | Removes a component of this type; true if there was one. Every object keeps its EntityInfo and Transform. |
 | `RestartParticles()` | `void` | Starts the object's Particle Emitter 2D again from nothing: its burst, and for a one-shot (Loop off) its duration. Plays a pooled explosion again. |
 | `SetAnimBool(string param, bool value)` | `void` | Sets a bool parameter of the object's Animator 2D or 3D. |
@@ -153,7 +155,7 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`Animator2D?`, `Animator3D?`, `AudioListener?`, `AudioSource?`, `CameraComponent?`, `CameraFollow2D?`, `CharacterController2D?`, `CharacterController3D?`, `Collider2D?`, `Collider3D?`, `EntityInfo?`, `Environment3D?`, `Joint2D?`, `JointFollower?`, `Light?`, `Light2D?`, `MeshRenderer?`, `Parallax2D?`, `ParticleEmitter2D?`, `RigidBody2D?`, `RigidBody3D?`, `Rotator?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`
+`Animator2D?`, `Animator3D?`, `AudioListener?`, `AudioSource?`, `CameraComponent?`, `CameraFollow2D?`, `CharacterController2D?`, `CharacterController3D?`, `Collider2D?`, `Collider3D?`, `EntityInfo?`, `Environment3D?`, `FootPlacement?`, `Joint2D?`, `JointFollower?`, `Light?`, `Light2D?`, `MeshRenderer?`, `Parallax2D?`, `ParticleEmitter2D?`, `RigidBody2D?`, `RigidBody3D?`, `Rotator?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`
 
 ## Assets
 
@@ -681,6 +683,20 @@ What's around a 3D scene (D-255): the sky's colors and clouds, the light that co
 | `SunGlow` | `float` | get, set |  |
 | `SunShafts` | `float` | get, set |  |
 
+### FootPlacement
+
+Puts the feet of an animated model on the ground there is: on steps and slopes, with the knees bending (TODO 3.8, D-263). Next to an Animator 3D. It looks for 3D colliders under each foot, and takes the object's own height as the ground its clips were made on.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `LeftFoot` | `string` | get, set |  |
+| `RightFoot` | `string` | get, set |  |
+| `Reach` | `float` | get, set |  |
+| `Weight` | `float` | get, set |  |
+| `Speed` | `float` | get, set |  |
+| `TurnFeet` | `bool` | get, set |  |
+
 ### Joint2D
 
 Joins this object's body to another's, or to a point in the world (M3-G step 15, D-187). Both need a Rigidbody 2D or a Collider 2D. Hinge: turns about the anchor (a door, a wheel). Distance: keeps a length (a rod). Spring: springs back to its length. Rope: never further than its length, slack when closer.
@@ -714,6 +730,7 @@ Keeps an object at a joint of an animated model (TODO 3.6): a sword in a hand. T
 | `Enabled` | `bool` | get, set |  |
 | `Joint` | `string` | get, set |  |
 | `Offset` | `Vector3` | get, set |  |
+| `Turns` | `bool` | get, set |  |
 | `Turn` | `Vector3` | get, set |  |
 
 ### Light

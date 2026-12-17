@@ -371,7 +371,7 @@ Goal: a small 3D scene you can play, with textured models, shadows, physics and 
   - Depends on: 2.9, 3.6
   - Approach: share the state machine and Animator panel with 2D
 
-- [ ] **3.8 Add basic inverse kinematics** `[MUST]` `[M]`
+- [x] **3.8 Add basic inverse kinematics** `[MUST]` `[M]`
   - Why: feet and hands need to meet the world
   - Current state: none
   - Done when: two-bone and look-at solvers work from scripts, and the sample places feet on slopes

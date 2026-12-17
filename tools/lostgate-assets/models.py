@@ -1,4 +1,4 @@
-"""The sample's models: the Polyland pack's, with the explorer taken apart so that it can walk, and a few more in its style."""
+"""The sample's models: the Polyland pack's, and a few more in its style. The explorer is in explorer.py."""
 
 from __future__ import annotations
 
@@ -16,8 +16,6 @@ PLAIN = ["tree_maple_red", "tree_maple_orange", "tree_maple_yellow", "tree_maple
          "lantern_post", "bridge_stone_arch", "ruins_gate", "ruins_wall", "ruins_column", "mushroom_red", "mushroom_cluster", "grass_clump",
          "grass_clump_dry", "flowers_daisy", "autumn_shrub", "leaf_pile", "fallen_leaves", "waterfall"]
 
-TURN = np.diag([-1.0, 1.0, -1.0, 1.0])  # half a turn: the pack's explorer faces +Z, and objects in Ayana look along -Z
-
 
 def linear(hex_color: str) -> np.ndarray:
     c = np.array([int(hex_color[i:i + 2], 16) / 255 for i in (0, 2, 4)])
@@ -31,38 +29,6 @@ def varied(rng, color: np.ndarray, count: int, by: float = 0.12) -> np.ndarray:
         h, s, v = colorsys.rgb_to_hsv(*color)
         out[i] = colorsys.hsv_to_rgb((h + rng.uniform(-0.015, 0.015)) % 1, min(1, s * rng.uniform(1 - by, 1 + by)), min(1, v * rng.uniform(1 - by, 1 + by)))
     return out
-
-
-def explorer(pack: str) -> bytes:
-    whole = glb.read(os.path.join(pack, "glb", "character_explorer.glb"))[0].triangles[0]
-    label = glb.pieces(whole)
-    # Where each part turns, in the file's own space (it faces +Z): x, y, z.
-    pivots = {"Body": (0, 0, 0), "Head": (0, 0.97, 0), "Scarf": (0, 0.98, -0.12), "Arm Right": (-0.2, 0.89, 0), "Arm Left": (0.2, 0.89, 0),
-              "Leg Right": (-0.1, 0.46, 0), "Leg Left": (0.1, 0.46, 0)}
-    belongs = np.empty(len(whole.position), dtype=object)
-    for k in range(label.max() + 1):
-        mine = label == k
-        p = whole.position[mine].reshape(-1, 3)
-        low, high, middle = p.min(axis=0), p.max(axis=0), (p.min(axis=0) + p.max(axis=0)) / 2
-        red, green, blue = whole.color[mine].reshape(-1, 4)[:, :3].mean(axis=0)
-        side = "Right" if middle[0] < 0 else "Left"
-        if high[1] < 0.52 and abs(middle[0]) < 0.2:
-            part = f"Leg {side}"
-        elif red > 0.5 and green < 0.1 and low[2] < -0.4:
-            part = "Scarf"  # its tails
-        elif low[1] > 0.92 and not (red > 0.5 and green < 0.1):
-            part = "Head"
-        elif abs(middle[0]) > 0.25 and high[1] < 0.95 and (blue > red or red > 0.6):
-            part = f"Arm {side}"
-        else:
-            part = "Body"
-        belongs[mine] = part
-    nodes = []
-    for name, pivot in pivots.items():
-        away = np.eye(4)
-        away[:3, 3] = -np.array(pivot, dtype=np.float64)
-        nodes.append(Node(name, [whole.pick(belongs == name).moved(TURN @ away)], tuple((TURN @ np.array([*pivot, 1.0]))[:3])))
-    return glb.write(nodes)
 
 
 def leaves(pack: str) -> bytes:

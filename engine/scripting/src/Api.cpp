@@ -656,6 +656,26 @@ std::optional<math::vec3> entity_joint_position(Context& ctx, EntityId e, std::s
     return (ctx.scene->worldMatrix(e) * a->nodes[static_cast<usize>(node)]).cols[3].xyz();
 }
 
+namespace {
+void aimJoint(Context& ctx, EntityId e, const char* what, scene::Animator3D::Aim aim) {
+    if (!alive(ctx, e) || !finite(ctx, what, {aim.point.x, aim.point.y, aim.point.z, aim.weight, aim.limit})) return;
+    if (aim.pole && !finite(ctx, what, {aim.pole->x, aim.pole->y, aim.pole->z})) return;
+    scene::Animator3D* a = ctx.scene->get<scene::Animator3D>(e);
+    const scene::MeshRenderer* mesh = a ? ctx.scene->get<scene::MeshRenderer>(e) : nullptr;
+    const scene::Rig* rig = mesh && ctx.animators3D ? ctx.animators3D->rig(mesh->model) : nullptr;
+    if (!rig) return ctx.fail(std::format("{}: '{}' has no Animator 3D with an animated model", what, ctx.scene->name(e)));
+    if (rig->node(aim.joint) < 0) return ctx.fail(std::format("{}: the model of '{}' has no joint called '{}'", what, ctx.scene->name(e), aim.joint));
+    a->aims.push_back(std::move(aim));
+}
+} // namespace
+
+void entity_reach_for(Context& ctx, EntityId e, std::string_view joint, math::vec3 point, float weight, std::optional<math::vec3> pole) {
+    aimJoint(ctx, e, "reach_for", {.joint = std::string(joint), .point = point, .weight = weight, .pole = pole});
+}
+void entity_look_toward(Context& ctx, EntityId e, std::string_view joint, math::vec3 point, float weight, float limit) {
+    aimJoint(ctx, e, "look_toward", {.look = true, .joint = std::string(joint), .point = point, .weight = weight, .limit = math::radians(std::max(limit, 0.0f))});
+}
+
 float entity_joint_angle(Context& ctx, EntityId e) {
     if (!alive(ctx, e) || !ctx.physics || !ctx.physics->world()) return 0.0f;
     const scene::Joint2D* j = ctx.scene->get<scene::Joint2D>(e);

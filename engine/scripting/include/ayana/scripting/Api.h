@@ -551,6 +551,16 @@ float entity_clip_length(Context& ctx, EntityId e, std::string_view clip = "");
 AYANA_FUNCTION(Group = Entity, Method = joint_position)
 std::optional<math::vec3> entity_joint_position(Context& ctx, EntityId e, std::string_view joint);
 
+/// Bends a limb of the object's animated model so that a joint, a hand or a foot, is at a point in the world, or as near as it reaches. The two joints
+/// above it turn. For this frame, over what the animations do: call it in on_update for as long as it should hold. `weight`: how much of it shows, 0 to 1.
+/// `pole`: a point that the elbow or the knee turns to (default: it bends the way it does in the clip).
+AYANA_FUNCTION(Group = Entity, Method = reach_for)
+void entity_reach_for(Context& ctx, EntityId e, std::string_view joint, math::vec3 point, float weight = 1.0f, std::optional<math::vec3> pole = std::nullopt);
+
+/// Turns a joint of the object's animated model, such as its head, towards a point in the world, by at most `limit` degrees. For this frame, as reach_for.
+AYANA_FUNCTION(Group = Entity, Method = look_toward)
+void entity_look_toward(Context& ctx, EntityId e, std::string_view joint, math::vec3 point, float weight = 1.0f, float limit = 70.0f);
+
 /// A Joint 2D hinge's angle now, degrees from where it started (0 for other joints).
 AYANA_FUNCTION(Group = Entity, Method = joint_angle)
 float entity_joint_angle(Context& ctx, EntityId e);

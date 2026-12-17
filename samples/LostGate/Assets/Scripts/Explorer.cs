@@ -2,8 +2,8 @@ using Ayana;
 using System;
 using System.Numerics;
 
-/// <summary>The explorer: walks, runs and jumps with a Character Controller 3D, and moves the figure's arms, legs, head and scarf
-/// to match. The figure has no skeleton: each part is an object of its own that turns around its joint.</summary>
+/// <summary>The explorer: walks, runs and jumps with a Character Controller 3D. The figure under it plays along: its Animator 3D blends
+/// standing, walking and running by the speed, its Foot Placement puts the boots on slopes and steps, and it looks at a star shard close by.</summary>
 public class Explorer : Behaviour
 {
     public float WalkSpeed = 3.4f;
@@ -19,25 +19,18 @@ public class Explorer : Behaviour
     public bool Walking => goal.HasValue;
 
     const float Coyote = 0.12f, Buffer = 0.14f; // seconds: a jump still counts this long after a ledge, and this long before landing
-    Entity figure, body, head, scarf, armLeft, armRight, legLeft, legRight, lantern;
+    Entity figure, lantern;
     FollowCamera view = null!;
     Vector3? goal;
     bool running;
     Vector2 moving; // how it walks: x and z, units a second
-    float sinceGround, sinceJump = 1f, stride, swing, air, fallSpeed, safeFor;
-    int steps;
+    float sinceGround, sinceJump = 1f, air, fallSpeed, safeFor, looking;
+    Vector3 lookingAt;
 
     public override void OnStart()
     {
         figure = Entity.FindChild("Figure")!.Value;
-        body = figure.FindChild("Body")!.Value;
-        legLeft = figure.FindChild("Leg Left")!.Value;
-        legRight = figure.FindChild("Leg Right")!.Value;
-        head = body.FindChild("Head")!.Value;
-        scarf = body.FindChild("Scarf")!.Value;
-        armLeft = body.FindChild("Arm Left")!.Value;
-        armRight = body.FindChild("Arm Right")!.Value;
-        lantern = armRight.FindChild("Lantern")!.Value;
+        lantern = figure.FindChild("Lantern")!.Value;
         view = Scene.Find("Camera")!.Value.GetScript<FollowCamera>()!;
         SafeGround = Position;
     }
@@ -86,7 +79,7 @@ public class Explorer : Behaviour
         }
         Entity.Velocity = new Vector3(moving.X, up, moving.Y);
 
-        if (onGround && air > 0.25f && fallSpeed < -4f) Footstep(0.9f);
+        if (onGround && air > 0.25f && fallSpeed < -4f) Audio.Play("Audio/step2.wav", 0.5f, 0.8f);
         air = onGround ? 0f : air + dt;
         fallSpeed = up;
         Remember(c, onGround, dt);
@@ -122,41 +115,34 @@ public class Explorer : Behaviour
         if (safeFor > 0.25f) SafeGround = Position;
     }
 
-    void Footstep(float volume)
-    {
-        steps++;
-        Audio.Play($"Audio/step{steps % 3 + 1}.wav", volume * 0.5f, 0.92f + steps * 37 % 10 * 0.016f);
-    }
-
     void Animate(float dt, bool onGround)
     {
-        float speed = moving.Length(), pace = Math.Clamp(speed / RunSpeed, 0f, 1f);
-        float before = stride;
-        if (onGround) stride += dt * (3.2f + speed * 1.75f) * MathF.Min(1f, speed * 2f);
-        if (onGround && speed > 0.5f && MathF.Floor(before / MathF.PI) != MathF.Floor(stride / MathF.PI)) Footstep(0.35f + pace * 0.4f);
-        swing += ((onGround ? pace : 0.25f) - swing) * (1f - MathF.Exp(-dt * 10f));
-        float now = (float)Game.Time(), step = MathF.Sin(stride), reach = (14f + 34f * pace) * MathF.Min(1f, swing * 3f);
-        bool flying = !onGround && air > 0.1f;
-
-        figure.Rotation3d = new Vector3(0, Heading, 0);
-        figure.LocalPosition = new Vector3(0, MathF.Abs(step) * 0.05f * swing, 0);
-        Turn(body, -4f * pace - 5f * pace * pace, step * 3f * swing, 0);
-        body.LocalPosition = new Vector3(0, MathF.Sin(now * 1.9f) * 0.006f, 0); // breathing
-        Turn(legLeft, flying ? 28f : step * reach, 0, 0);
-        Turn(legRight, flying ? -22f : -step * reach, 0, 0);
-        Turn(armLeft, flying ? 40f : -step * reach * 0.8f, 0, flying ? -35f : -2f);
-        float hold = 18f + step * reach * 0.22f; // the arm with the lantern stays in front
-        Turn(armRight, hold, 0, flying ? 12f : 0f);
-        Turn(lantern, -hold + MathF.Sin(stride - 0.6f) * 9f * swing + MathF.Sin(now * 1.3f) * 1.5f, 0, MathF.Cos(stride * 0.5f) * 5f * swing);
-        Turn(head, 3f * pace + MathF.Sin(now * 0.7f) * 1.5f, MathF.Sin(now * 0.43f) * 5f * (1f - pace), 0);
-        float wind = pace * 26f + (flying ? 18f : 0f);
-        Turn(scarf, wind + MathF.Sin(now * (3f + 6f * pace)) * (2.5f + 5f * pace), MathF.Sin(now * (2.2f + 4f * pace)) * (2f + 5f * pace), 0);
+        float speed = moving.Length(), now = (float)Game.Time();
+        figure.Rotation3d = new Vector3(0, Heading + 180f, 0); // it faces +Z in its file
+        figure.SetAnimFloat("speed", speed);
+        figure.SetAnimBool("grounded", onGround || air < 0.1f); // not for a bump in the path
+        // The lantern hangs from the hand, and swings with the steps.
+        float swing = MathF.Min(1f, speed / RunSpeed);
+        lantern.Rotation3d = new Vector3(MathF.Sin(now * 9f) * 10f * swing + MathF.Sin(now * 1.3f) * 2f, Heading + 180f, MathF.Cos(now * 4.5f) * 6f * swing);
+        Look(dt);
     }
 
-    /// <summary>Turns a part around its joint: degrees around its own X, Y and Z.</summary>
-    static void Turn(Entity part, float x, float y, float z)
+    /// <summary>Turns the head to the nearest star shard, when there's one close by and not behind.</summary>
+    void Look(float dt)
     {
-        if (part.Transform is Transform t) t.Rotation = Quaternion.CreateFromYawPitchRoll(y * MathF.PI / 180f, x * MathF.PI / 180f, z * MathF.PI / 180f);
+        var ahead = new Vector3(-MathF.Sin(Heading * MathF.PI / 180f), 0, -MathF.Cos(Heading * MathF.PI / 180f));
+        float best = 7f;
+        bool found = false;
+        foreach (Entity star in Scene.FindAll("Star"))
+        {
+            Vector3 to = star.Position - Position;
+            if (to.Length() >= best || Vector3.Dot(Vector3.Normalize(to), ahead) < 0.1f) continue;
+            best = to.Length();
+            lookingAt = star.Position;
+            found = true;
+        }
+        looking += ((found ? 0.85f : 0f) - looking) * (1f - MathF.Exp(-dt * 5f));
+        if (looking > 0.01f) figure.LookToward("Head", lookingAt, looking, 60f);
     }
 
     static float Degrees(float radians) => radians * 180f / MathF.PI;

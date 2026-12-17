@@ -3,6 +3,7 @@
 #include "ayana/assets/Import.h"
 #include "ayana/core/Files.h"
 #include "ayana/core/Log.h"
+#include "ayana/scene/Physics3D.h"
 
 #include <algorithm>
 #include <cfloat>
@@ -128,6 +129,80 @@ Skinning skinning(const Rig& rig, std::span<const mat4> places) {
     }
     if (s.boxMin.x > s.boxMax.x) s.boxMin = s.boxMax = {};
     return s;
+}
+
+// --- Inverse kinematics ---
+
+quat turnBetween(vec3 from, vec3 to) {
+    if (math::length(from) < 1e-8f || math::length(to) < 1e-8f) return {};
+    from = math::normalize(from);
+    to = math::normalize(to);
+    const float d = math::dot(from, to);
+    if (d < -0.999999f) { // right round: about anything across
+        const vec3 across = math::cross(std::abs(from.x) < 0.9f ? vec3{1, 0, 0} : vec3{0, 1, 0}, from);
+        return quat::fromAxisAngle(math::normalize(across), math::kPi);
+    }
+    const vec3 c = math::cross(from, to);
+    return math::normalize(quat{c.x, c.y, c.z, 1.0f + d});
+}
+
+namespace {
+quat turnOf(const Rig& rig, const Pose& pose, i32 node) { // in the model's space, without scales
+    quat q;
+    for (i32 n = node; n >= 0; n = rig.nodes[static_cast<usize>(n)].parent) q = pose.places[static_cast<usize>(n)].rotation * q;
+    return math::normalize(q);
+}
+void setTurn(const Rig& rig, Pose& pose, i32 node, quat turn) {
+    pose.places[static_cast<usize>(node)].rotation = math::normalize(math::conjugate(turnOf(rig, pose, rig.nodes[static_cast<usize>(node)].parent)) * turn);
+}
+vec3 placeOf(const Rig& rig, const Pose& pose, i32 node) {
+    vec3 p;
+    for (i32 n = node; n >= 0; n = rig.nodes[static_cast<usize>(n)].parent) {
+        const Pose::Place& at = pose.places[static_cast<usize>(n)];
+        p = at.position + math::rotate(at.rotation, p * at.scale);
+    }
+    return p;
+}
+} // namespace
+
+void turnNode(const Rig& rig, Pose& pose, i32 node, quat by) { setTurn(rig, pose, node, by * turnOf(rig, pose, node)); }
+
+bool reachFor(const Rig& rig, Pose& pose, i32 end, vec3 target, float weight, std::optional<vec3> pole) {
+    const i32 middle = end >= 0 ? rig.nodes[static_cast<usize>(end)].parent : -1, top = middle >= 0 ? rig.nodes[static_cast<usize>(middle)].parent : -1;
+    if (top < 0) return false;
+    const vec3 a = placeOf(rig, pose, top), b = placeOf(rig, pose, middle), c = placeOf(rig, pose, end);
+    const float upper = math::length(b - a), lower = math::length(c - b);
+    if (upper < 1e-5f || lower < 1e-5f || !(weight > 0.0f)) return true;
+    target = c + (target - c) * std::min(weight, 1.0f);
+    const vec3 to = target - a;
+    const float away = std::clamp(math::length(to), std::abs(upper - lower) + 1e-4f, (upper + lower) * 0.9999f); // never quite straight, so it knows which way to bend
+    const vec3 along = math::length(to) > 1e-6f ? math::normalize(to) : math::normalize(c - a);
+    // Which way the middle goes out: where the pole is, or where it is now.
+    vec3 out = (pole ? *pole : b) - a;
+    out = out - along * math::dot(out, along);
+    if (math::length(out) < 1e-4f * upper) { // straight: a knee goes ahead, as +Z
+        out = vec3{0, 0, 1} - along * along.z;
+        if (math::length(out) < 1e-3f) out = vec3{0, 1, 0} - along * along.y;
+    }
+    out = math::normalize(out);
+    const float cosine = std::clamp((upper * upper + away * away - lower * lower) / (2.0f * upper * away), -1.0f, 1.0f);
+    const vec3 knee = a + along * (upper * cosine) + out * (upper * std::sqrt(1.0f - cosine * cosine)), hand = a + along * away;
+    const quat keeps = turnOf(rig, pose, end);
+    turnNode(rig, pose, top, turnBetween(b - a, knee - a));
+    const vec3 b2 = placeOf(rig, pose, middle), c2 = placeOf(rig, pose, end);
+    turnNode(rig, pose, middle, turnBetween(c2 - b2, hand - b2));
+    setTurn(rig, pose, end, keeps);
+    return true;
+}
+
+void lookToward(const Rig& rig, Pose& pose, i32 joint, vec3 target, float weight, float limit) {
+    if (joint < 0 || !(weight > 0.0f)) return;
+    const Pose rest = restPose(rig);
+    const vec3 ahead = math::rotate(turnOf(rig, pose, joint) * math::conjugate(turnOf(rig, rest, joint)), {0, 0, 1});
+    const quat whole = turnBetween(ahead, target - placeOf(rig, pose, joint));
+    const float angle = 2.0f * std::acos(std::clamp(whole.w, -1.0f, 1.0f));
+    if (angle < 1e-5f) return;
+    turnNode(rig, pose, joint, math::slerp({}, whole, std::min(1.0f, limit / angle) * std::min(weight, 1.0f)));
 }
 
 // --- The system ---
@@ -401,6 +476,18 @@ void AnimatorSystem3D::pose(Scene& scene, EntityId e, Animator3D& a, const Rig& 
         blendPose(out, shown, std::clamp(counts, 0.0f, 1.0f), rig.from(layer.joint));
     }
 
+    if (FootPlacement* feet = scene.get<FootPlacement>(e); feet && feet->enabled) placeFeet(scene, e, *feet, rig, out, dt);
+    if (!a.aims.empty()) {
+        const mat4 toModel = math::inverse(scene.worldMatrix(e));
+        for (const Animator3D::Aim& aim : a.aims) {
+            const i32 joint = rig.node(aim.joint);
+            const vec3 point = math::transformPoint(toModel, aim.point);
+            if (aim.look) lookToward(rig, out, joint, point, aim.weight, aim.limit);
+            else reachFor(rig, out, joint, point, aim.weight, aim.pole ? std::optional(math::transformPoint(toModel, *aim.pole)) : std::nullopt);
+        }
+        a.aims.clear();
+    }
+
     a.nodes = nodePlaces(rig, out);
     Skinning s = skinning(rig, a.nodes);
     a.joints = std::move(s.joints);
@@ -424,6 +511,55 @@ void AnimatorSystem3D::pose(Scene& scene, EntityId e, Animator3D& a, const Rig& 
         t.position += math::transformDir(math::inverse(scene.worldMatrix(scene.parent(mover))), way);
     }
     if (gone.turn != 0.0f) scene.setWorldRotation(mover, quat::fromAxisAngle({0, 1, 0}, gone.turn) * scene.worldRotation(mover));
+}
+
+void AnimatorSystem3D::placeFeet(const Scene& scene, EntityId e, FootPlacement& f, const Rig& rig, Pose& pose, float dt) const {
+    const i32 feet[2] = {rig.node(f.leftFoot), rig.node(f.rightFoot)};
+    const mat4 world = scene.worldMatrix(e), toModel = math::inverse(world);
+    const float ground = world.cols[3].y, soon = f.speed > 0.0f ? 1.0f - std::exp(-std::max(dt, 0.0f) * f.speed) : 1.0f;
+    EntityId body = e; // what it mustn't stand on: itself
+    bool inAir = false;
+    for (EntityId up = e; scene.exists(up); up = scene.parent(up))
+        if (scene.has<Collider3D>(up)) {
+            body = up;
+            if (const CharacterController3D* c = scene.get<CharacterController3D>(up)) inAir = !c->onGround;
+            break;
+        }
+    const vec3 upward = math::transformDir(toModel, {0, 1, 0}); // one unit up in the world
+    vec3 stands[2];
+    float lowest = 0.0f;
+    for (usize i = 0; i < 2; ++i) {
+        if (feet[i] < 0) continue;
+        stands[i] = placeOf(rig, pose, feet[i]);
+        const vec3 at = math::transformPoint(world, stands[i]);
+        float height = 0.0f;
+        vec3 slope{0, 1, 0};
+        if (m_physics && !inAir)
+            if (const auto hit = m_physics->raycast({at.x, ground + f.reach, at.z}, {at.x, ground - f.reach, at.z}, {.ignore = body}); hit && hit->normal.y > 0.3f) {
+                height = hit->point.y - ground;
+                slope = hit->normal;
+            }
+        f.heights[i] += (height - f.heights[i]) * soon;
+        f.slopes[i] = math::normalize(f.slopes[i] + (slope - f.slopes[i]) * soon);
+        lowest = std::min(lowest, f.heights[i]);
+    }
+    if (!(f.weight > 0.0f)) return;
+    const float weight = std::min(f.weight, 1.0f);
+    // The hips come down so that the lower foot gets there; the other knee bends.
+    f.hips += (lowest - f.hips) * soon;
+    i32 hips = -1;
+    for (const i32 foot : feet)
+        for (i32 n = foot, k = 0; n >= 0 && k < 3; ++k) hips = n = rig.nodes[static_cast<usize>(n)].parent;
+    if (hips >= 0 && f.hips < -1e-5f) {
+        const i32 above = rig.nodes[static_cast<usize>(hips)].parent;
+        const mat4 parent = above >= 0 ? nodePlaces(rig, pose)[static_cast<usize>(above)] : mat4::identity();
+        pose.places[static_cast<usize>(hips)].position += math::transformDir(math::inverse(parent), upward * (f.hips * weight));
+    }
+    for (usize i = 0; i < 2; ++i) {
+        if (feet[i] < 0) continue;
+        reachFor(rig, pose, feet[i], stands[i] + upward * (f.heights[i] * weight));
+        if (f.turnFeet) turnNode(rig, pose, feet[i], turnBetween(upward, math::normalize(math::transformDir(toModel, math::normalize(vec3{0, 1, 0} + (f.slopes[i] - vec3{0, 1, 0}) * weight)))));
+    }
 }
 
 std::vector<AnimatorSystem3D::Event> AnimatorSystem3D::update(Scene& scene, float dt) {
@@ -458,7 +594,7 @@ std::vector<AnimatorSystem3D::Event> AnimatorSystem3D::update(Scene& scene, floa
         Transform& t = scene.transform(e);
         const EntityId above = scene.parent(e);
         t.position = math::transformPoint(math::inverse(scene.worldMatrix(above)), at);
-        if (math::length(x) > 1e-6f && math::length(y) > 1e-6f && math::length(z) > 1e-6f)
+        if (f->turns && math::length(x) > 1e-6f && math::length(y) > 1e-6f && math::length(z) > 1e-6f)
             scene.setWorldRotation(e, quat::fromBasis(math::normalize(x), math::normalize(y), math::normalize(z)) *
                                           quat::fromEuler({math::radians(f->turn.x), math::radians(f->turn.y), math::radians(f->turn.z)}));
     }
