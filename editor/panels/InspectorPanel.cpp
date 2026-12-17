@@ -65,6 +65,10 @@ bool animator3DFieldVisible(const reflect::FieldInfo& f, const void* object) {
     return true;
 }
 
+bool postFieldVisible(const reflect::FieldInfo& f, const void* object) {
+    return static_cast<const scene::PostProcessing3D*>(object)->autoExposure || (f.name != "autoRange" && f.name != "autoSpeed");
+}
+
 bool lightFieldVisible(const reflect::FieldInfo& f, const void* object) {
     const auto& l = *static_cast<const scene::Light*>(object);
     const bool sun = l.kind == scene::Light::Kind::Directional;
@@ -498,6 +502,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
                 if (t->id == reflect::typeId<scene::Collider2D>()) filter = colliderFieldVisible;
                 if (t->id == reflect::typeId<scene::Collider3D>()) filter = collider3DFieldVisible;
                 if (t->id == reflect::typeId<scene::Light>()) filter = lightFieldVisible;
+                if (t->id == reflect::typeId<scene::PostProcessing3D>()) filter = postFieldVisible;
                 if (t->id == reflect::typeId<scene::Animator3D>()) filter = animator3DFieldVisible;
                 if (t->id == reflect::typeId<scene::UiRect>()) filter = uiRectFieldVisible;
                 if (t->id == reflect::typeId<scene::UiImage>()) filter = uiImageFieldVisible;

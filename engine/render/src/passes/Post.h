@@ -63,11 +63,21 @@ class Output {
 public:
     enum class Curve { Filmic, None }; // 3D: the ACES curve; 2D: colors come out exactly as authored
     explicit Output(Context& ctx);
+    ~Output();
     void add(PassList& passes, const SceneTarget& scene, rhi::TextureHandle target, Curve curve);
+    // A 3D view with a look of its own. `time`: the world's, in seconds.
+    void addGraded(PassList& passes, const SceneTarget& scene, rhi::TextureHandle target, const PostProcess& look, float time);
 
 private:
+    void addMeter(PassList& passes, const SceneTarget& scene, const PostProcess& look, float time);
     Context& m_ctx;
-    rhi::PipelineHandle m_filmic, m_plain;
+    rhi::PipelineHandle m_filmic, m_plain, m_graded, m_meter;
+    rhi::DescriptorSetLayoutHandle m_gradeLayout, m_meterLayout;
+    rhi::DescriptorSetHandle m_gradeSet, m_meterSet;
+    rhi::TextureHandle m_meterSetFor;
+    rhi::BufferHandle m_adapted; // the exposure that the eye got used to
+    float m_meteredAt = -1.0f;   // below 0: it isn't used to anything yet
+    u64 m_meteredFrame = 0;
 };
 
 } // namespace ayana::render

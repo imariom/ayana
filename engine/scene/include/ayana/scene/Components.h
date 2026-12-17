@@ -158,6 +158,30 @@ struct Environment3D {
     float sunShafts = 0.0f;
 };
 
+// What's done to the finished picture of a 3D scene (TODO 3.4, D-270). The first one counts; without any, nothing is.
+AYANA_COMPONENT(DisplayName = "Post Processing", Category = "Rendering", Icon = "sliders")
+struct PostProcessing3D {
+    bool enabled = true;
+    AYANA_FIELD(Min = -10, Max = 10, Step = 0.05, Tooltip = "Stops: 1 is twice as bright, -1 half")
+    float exposure = 0.0f;
+    AYANA_FIELD(DisplayName = "Auto Exposure", Tooltip = "The exposure follows how bright the picture is, as eyes do. Exposure is then added to that")
+    bool autoExposure = false;
+    AYANA_FIELD(DisplayName = "Auto Range", Min = 0, Max = 10, Step = 0.1, Tooltip = "Stops: the most it goes up or down by itself")
+    float autoRange = 2.0f;
+    AYANA_FIELD(DisplayName = "Auto Speed", Min = 0, Max = 20, Step = 0.1, Tooltip = "How fast it gets used to new light. 0: at once")
+    float autoSpeed = 1.5f;
+    AYANA_FIELD(Min = 0, Max = 2, Step = 0.01, Tooltip = "1: as it is. Middle gray stays where it is")
+    float contrast = 1.0f;
+    AYANA_FIELD(Min = 0, Max = 2, Step = 0.01, Tooltip = "0: gray. 1: as it is")
+    float saturation = 1.0f;
+    AYANA_FIELD(Min = -1, Max = 1, Step = 0.01, Tooltip = "Colder, bluer below 0; warmer, yellower above")
+    float temperature = 0.0f;
+    AYANA_FIELD(Min = -1, Max = 1, Step = 0.01, Tooltip = "Greener below 0, pinker above")
+    float tint = 0.0f;
+    AYANA_FIELD(Color, Tooltip = "Times the whole picture")
+    math::vec3 filter{1.0f, 1.0f, 1.0f}; // sRGB
+};
+
 // A game camera. 3D cameras, perspective or orthographic, use the entity's transform; 2D cameras
 // look down -Z at the entity's (x, y) and show `viewHeight` world units
 // vertically (pixel-perfect: the nearest integer art-pixel scale).

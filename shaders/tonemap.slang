@@ -7,6 +7,13 @@ import common;
 [[vk::binding(0, 0)]] Texture2D hdrColor;
 [[vk::binding(1, 0)]] SamplerState linearSampler;
 
+struct Grade { // mirrors GradeUniforms in Output.cpp
+    float4 gain;   // rgb: the exposure, the white balance and the filter together; w = 1: times the one that the eye got used to
+    float4 amount; // x = contrast, y = saturation
+};
+[[vk::binding(0, 1)]] ConstantBuffer<Grade> grade;
+[[vk::binding(1, 1)]] StructuredBuffer<float> adapted; // meter.slang's, in stops
+
 struct VSOut {
     float4 position : SV_Position;
     float2 uv : TEXCOORD0;
@@ -37,6 +44,16 @@ float3 linearToSrgb(float3 c) {
 float4 fsMain(VSOut i) : SV_Target {
     float3 hdr = hdrColor.Sample(linearSampler, i.uv).rgb;
     return float4(linearToSrgb(acesFilm(hdr)), 1.0);
+}
+
+[shader("fragment")]
+float4 fsGraded(VSOut i) : SV_Target {
+    float3 c = hdrColor.Sample(linearSampler, i.uv).rgb * grade.gain.rgb;
+    if (grade.gain.w > 0.5) c *= exp2(adapted[0]);
+    c = 0.18 * pow(max(c, 0.0) / 0.18, grade.amount.x); // around middle gray
+    float gray = dot(c, float3(0.2126, 0.7152, 0.0722));
+    c = max(lerp(float3(gray, gray, gray), c, grade.amount.y), 0.0);
+    return float4(linearToSrgb(acesFilm(c)), 1.0);
 }
 
 // 2D / UI-exact output: no tone curve, just sRGB encoding, so sprite colors

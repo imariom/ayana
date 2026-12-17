@@ -4103,6 +4103,16 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-270 Exposure and color grading (2026-12-17, TODO 3.4)
+
+* **Post Processing,** a component as Sky and Fog is: the first one in the scene counts, and without one nothing is done, with the very same pixels as before. So
+  a scene can have its own look, and scripts and timelines can change it.
+* **In the last pass, before the film curve,** on linear light: exposure, white balance and filter as one factor, then contrast around middle gray (0.18), then
+  saturation. 2D isn't touched.
+* **Auto exposure** measures the average of the logarithm of 64 x 64 places, the middle counting more, in a compute shader that also keeps what the eye got used
+  to. The CPU never waits for it. It starts used to what it sees, so a scene doesn't open dark or burnt.
+* Bloom still takes what's brighter than white before the exposure, so a lamp glows alike whatever the exposure is.
+
 ## D-269 Occlusion culling (2026-12-17, TODO 3.12)
 
 * **Within one frame,** not against the last one's depth as the TODO suggested: the largest solid meshes in view are drawn into a depth picture first, and the

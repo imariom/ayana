@@ -780,3 +780,59 @@ TEST_CASE("render 3D: point and spot lights don't shine through things, and thei
     world.lights[0].shadows = false;
     CHECK(judge(draw(gpu, world, camera))[2] > 500); // through everything again
 }
+
+namespace {
+// What the picture of a plain color should be, as worked out here: shaders/tonemap.slang.
+RGB graded(vec3 c, const render::PostProcess& look, float adapted = 0.0f) {
+    const auto luma = [](vec3 v) { return 0.2126f * v.x + 0.7152f * v.y + 0.0722f * v.z; };
+    vec3 balance{1.0f + 0.35f * look.temperature + 0.12f * look.tint, 1.0f - 0.2f * look.tint, 1.0f - 0.35f * look.temperature + 0.12f * look.tint};
+    balance = balance / luma(balance);
+    for (int i = 0; i < 3; ++i) c[i] = 0.18f * std::pow(c[i] * balance[i] * look.filter[i] * std::exp2(look.exposure + adapted) / 0.18f, look.contrast);
+    const float gray = luma(c);
+    RGB out;
+    for (int i = 0; i < 3; ++i) {
+        const float x = std::max(gray + (c[i] - gray) * look.saturation, 0.0f);
+        const float y = std::clamp((x * (2.51f * x + 0.03f)) / (x * (2.43f * x + 0.59f) + 0.14f), 0.0f, 1.0f);
+        out[static_cast<usize>(i)] = static_cast<u8>(std::lround((y <= 0.0031308f ? y * 12.92f : 1.055f * std::pow(y, 1.0f / 2.4f) - 0.055f) * 255.0f));
+    }
+    return out;
+}
+} // namespace
+
+TEST_CASE("post processing: exposure, contrast, saturation, white balance and filter, against worked-out colors") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    render::RenderWorld world = emptyWorld(); // nothing but the background
+    const render::Camera camera = cameraAt({0, 0, 3}, {0, 0, 0});
+    const auto shows = [&](const render::PostProcess& look, vec3 c, float adapted = 0.0f) {
+        world.post = look;
+        world.clearColor = c;
+        const RGB seen = draw(gpu, world, camera)[usize{kH} / 2 * kW + kW / 2], want = graded(c, look, adapted);
+        int off = 0;
+        for (usize i = 0; i < 3; ++i) off = std::max(off, std::abs(int{seen[i]} - int{want[i]}));
+        INFO("seen ", int{seen[0]}, " ", int{seen[1]}, " ", int{seen[2]}, ", wanted ", int{want[0]}, " ", int{want[1]}, " ", int{want[2]});
+        CHECK(off <= 2);
+    };
+    for (const vec3 c : {vec3{0.18f, 0.18f, 0.18f}, vec3{0.6f, 0.2f, 0.05f}, vec3{0.01f, 0.05f, 0.3f}, vec3{3.0f, 2.0f, 1.0f}})
+        for (const render::PostProcess& look : {render::PostProcess{}, render::PostProcess{.exposure = 1.0f}, render::PostProcess{.exposure = -2.0f}, render::PostProcess{.contrast = 1.5f},
+                                                render::PostProcess{.saturation = 0.0f}, render::PostProcess{.saturation = 1.8f}, render::PostProcess{.temperature = 0.7f, .tint = -0.4f},
+                                                render::PostProcess{.exposure = 0.5f, .contrast = 0.8f, .saturation = 1.2f, .temperature = -0.5f, .filter = {1.0f, 0.5f, 0.2f}}})
+            shows(look, c);
+    CHECK(!render::PostProcess{}.grades());
+
+    // Eyes: a gray picture is brought to middle gray, at most by so many stops; and not all at once.
+    world.time = 10.0f;
+    shows({.autoExposure = true, .autoRange = 5.0f}, {0.02f, 0.02f, 0.02f}, std::log2(0.18f / 0.02f)); // the first look is used to it
+    world.time = 13.0f;
+    shows({.autoExposure = true, .autoRange = 1.0f}, {0.02f, 0.02f, 0.02f}, 1.0f);
+    const render::PostProcess slow{.exposure = 0.5f, .autoExposure = true, .autoRange = 5.0f, .autoSpeed = 2.0f};
+    float used = 0.0f;
+    world.time = 20.0f;
+    shows(slow, {0.18f, 0.18f, 0.18f}, 0.0f);
+    for (int i = 0; i < 12; ++i) {
+        world.time += 0.1f;
+        used += (-2.0f - used) * (1.0f - std::exp(-0.2f));
+        CAPTURE(i);
+        shows(slow, {0.72f, 0.72f, 0.72f}, used);
+    }
+}

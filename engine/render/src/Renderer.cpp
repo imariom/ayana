@@ -110,7 +110,8 @@ void Renderer::render(rhi::CommandList& cmd, const RenderWorld& world, const Cam
     PassList passes;
     r.ensureSamples(world.antiAlias);
     r.scene3D.add(passes, world, camera, r.scene, r.bloom, r.shafts);
-    r.output.add(passes, r.scene, target, Output::Curve::Filmic);
+    if (world.post.grades()) r.output.addGraded(passes, r.scene, target, world.post, world.time);
+    else r.output.add(passes, r.scene, target, Output::Curve::Filmic);
     r.sprites.addUi(passes, world, target, width, height);
     passes.run(cmd);
 }
