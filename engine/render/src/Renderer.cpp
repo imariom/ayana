@@ -18,11 +18,12 @@ struct Renderer::Impl {
     Scene3D scene3D;
     Scene2D scene2D;
     Bloom bloom;
+    Shafts shafts;
     Output output;
     SceneTarget scene;
 
     Impl(rhi::Device& device, rhi::Format format)
-        : ctx(device, format), sprites(ctx), scene3D(ctx, sprites), scene2D(ctx, sprites), bloom(ctx), output(ctx) {}
+        : ctx(device, format), sprites(ctx), scene3D(ctx, sprites), scene2D(ctx, sprites), bloom(ctx), shafts(ctx), output(ctx) {}
     ~Impl() { destroyTarget(); }
 
     void destroyTarget() {
@@ -108,7 +109,7 @@ void Renderer::render(rhi::CommandList& cmd, const RenderWorld& world, const Cam
     r.ctx.stats = {};
     PassList passes;
     r.ensureSamples(world.antiAlias);
-    r.scene3D.add(passes, world, camera, r.scene, r.bloom);
+    r.scene3D.add(passes, world, camera, r.scene, r.bloom, r.shafts);
     r.output.add(passes, r.scene, target, Output::Curve::Filmic);
     r.sprites.addUi(passes, world, target, width, height);
     passes.run(cmd);

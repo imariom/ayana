@@ -43,7 +43,7 @@ struct VSOut {
     nointerpolation float4 baseColor : COLOR;
     nointerpolation float4 material : TEXCOORD1;
     nointerpolation float4 emissive : TEXCOORD2;
-    nointerpolation float occlusion : TEXCOORD3; // the map's strength
+    nointerpolation float2 occlusion : TEXCOORD3; // the map's strength, and 1 for a material whose color is added
 };
 
 VSOut transform(VSIn i, float4 color, ObjectData object) {
@@ -57,7 +57,7 @@ VSOut transform(VSIn i, float4 color, ObjectData object) {
     o.baseColor = object.baseColor;
     o.material = object.material;
     o.emissive = object.emissive;
-    o.occlusion = object.uvScale.z;
+    o.occlusion = object.uvScale.zw;
     return o;
 }
 
@@ -226,6 +226,15 @@ float3 shade(float2 pixel, float3 worldPos, float3 N, float3 albedo, float metal
     return direct + (ambientDiffuse + ambientSpec) * open;
 }
 
+// A surface's color as seen through the fog before it. What's added to the picture only gets fainter: the fog is there already.
+float3 throughFog(float3 color, float3 worldPos, float added) {
+    if (frame.fogColor.w <= 0.0) return color;
+    float3 from = worldPos - frame.cameraPos.xyz;
+    float away = frame.cameraPos.w > 0.5 ? dot(from, -frame.view[2].xyz) : length(from);
+    float4 fog = fogBetween(frame, -toEye(frame, worldPos), max(away, 0.0));
+    return lerp(color, fog.rgb * (1.0 - added), fog.w);
+}
+
 // Whether a surface shows its outside. Only a double-sided material shows its back, and a mirrored object's triangles wind
 // the other way.
 bool outside(VSOut i, bool front) {
@@ -239,15 +248,17 @@ float3 facing(VSOut i, bool front) {
 [shader("fragment")]
 float4 fsMain(VSOut i, bool front : SV_IsFrontFace) : SV_Target {
     float3 N = facing(i, front);
-    return float4(shade(i.position.xy, i.worldPos, N, i.baseColor.rgb * i.color.rgb, i.material.x, i.material.y, sunlight(i.worldPos, N)) + i.emissive.rgb, i.baseColor.a * i.color.a);
+    float3 color = shade(i.position.xy, i.worldPos, N, i.baseColor.rgb * i.color.rgb, i.material.x, i.material.y, sunlight(i.worldPos, N)) + i.emissive.rgb;
+    return float4(throughFog(color, i.worldPos, i.occlusion.y), i.baseColor.a * i.color.a);
 }
 
 // `face`: the surface's own normal; `N`: with its normal map.
 float4 textured(VSOut i, float3 N, float3 face, float4 base) {
     float4 mr = metallicRoughnessMap.Sample(mapSampler, i.uv);
     float3 glow = emissiveMap.Sample(mapSampler, i.uv).rgb * i.emissive.rgb;
-    float open = 1.0 + i.occlusion * (occlusionMap.Sample(mapSampler, i.uv).r - 1.0);
-    return float4(shade(i.position.xy, i.worldPos, N, base.rgb, i.material.x * mr.b, i.material.y * mr.g, sunlight(i.worldPos, face), open) + glow, base.a);
+    float open = 1.0 + i.occlusion.x * (occlusionMap.Sample(mapSampler, i.uv).r - 1.0);
+    float3 color = shade(i.position.xy, i.worldPos, N, base.rgb, i.material.x * mr.b, i.material.y * mr.g, sunlight(i.worldPos, face), open) + glow;
+    return float4(throughFog(color, i.worldPos, i.occlusion.y), base.a);
 }
 
 [shader("fragment")]

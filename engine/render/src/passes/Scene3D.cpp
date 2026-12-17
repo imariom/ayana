@@ -50,7 +50,7 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow) {
     o.baseColor = vec4(m.baseColor * item.tint, m.blend == MaterialBlend::Opaque ? 1.0f : m.opacity);
     o.material = vec4(m.metallic, m.roughness, m.normalStrength, side);
     o.emissive = vec4(m.emissive * m.emissiveStrength, m.cutoff);
-    o.uvScale = vec4(m.tiling.x, m.tiling.y, m.occlusionStrength, 0);
+    o.uvScale = vec4(m.tiling.x, m.tiling.y, m.occlusionStrength, m.blend == MaterialBlend::Additive ? 1.0f : 0.0f);
     return o;
 }
 } // namespace
@@ -165,7 +165,7 @@ const GpuMesh* Scene3D::mesh(MeshId id) const {
     }
 }
 
-void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& camera, const SceneTarget& scene, Bloom& bloom) {
+void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& camera, const SceneTarget& scene, Bloom& bloom, Shafts& shafts) {
     const auto width = static_cast<float>(scene.width), height = static_cast<float>(scene.height);
     FrameUniforms fu;
     fu.view = camera.view();
@@ -178,6 +178,13 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     fu.skyColor = vec4(world.skyAmbient, 1.0f);
     fu.groundColor = vec4(world.groundAmbient, 1.0f);
     fu.params = vec4(world.time, width, height, 1.0f);
+    const Environment& e = world.environment;
+    fu.skyTop = vec4(e.skyTop, e.clouds);
+    fu.skyHorizon = vec4(e.skyHorizon, e.cloudSpeed);
+    fu.skyBelow = vec4(e.skyGround, 0.0f);
+    fu.cloudColor = vec4(e.cloudColor, 0.0f);
+    fu.fogColor = vec4(e.fogColor, e.fogDensity);
+    fu.fog = vec4(e.fogStart, e.fogFloor, e.fogFalloff, e.sunGlow);
     m_materialSets.clear(); // the shadows' lists and the view's use the same sets
     releaseStaleTextureSets();
     fu.shadow = {};
@@ -197,7 +204,8 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
 
     const bool blooms = world.bloomStrength3D > 0.0f;
     const bool samples = scene.hdrSamples.valid();
-    const bool gridAfter = (blooms || samples) && world.drawGrid; // the grid smooths its own lines
+    const bool shines = world.environment.sunShafts > 0.0f && world.drawSky;
+    const bool gridAfter = (blooms || samples || shines) && world.drawGrid; // the grid smooths its own lines
     const bool after = gridAfter || !world.lines.empty();          // what's drawn onto the finished scene, and hidden by it
     passes.add({.name = "SceneHDR",
                 .reads = {shadows.texture},
@@ -222,6 +230,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
         drawMeshes(cmd, std::span(m_blended).first(blended), firstBlended, frame, set); // over everything solid
         if (world.drawGrid && !gridAfter) fullscreen(cmd, m_grid, frame);
     }});
+    if (shines) shafts.add(passes, scene, world, camera);
     // Bloom comes before the grid, so editor lines don't glow. The scene still hides them.
     if (blooms) bloom.add(passes, scene, world.bloomStrength3D, world.bloomSpread3D);
     if (after)

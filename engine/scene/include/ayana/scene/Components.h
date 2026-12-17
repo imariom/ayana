@@ -108,6 +108,45 @@ struct Light {
     i32 shadowCascades = 3;
 };
 
+// What's around a 3D scene (D-255): the sky's colors and clouds, the light that comes from everywhere, and fog. The first one
+// counts; without any, there's a plain blue sky.
+AYANA_COMPONENT(DisplayName = "Sky and Fog", Category = "Rendering", Icon = "sun")
+struct Environment3D {
+    bool enabled = true;
+    AYANA_FIELD(Color)
+    math::vec3 skyTop{0.24f, 0.46f, 0.78f}; // sRGB, as all its colors
+    AYANA_FIELD(Color)
+    math::vec3 skyHorizon{0.66f, 0.76f, 0.84f};
+    AYANA_FIELD(Color, Tooltip = "Below the horizon")
+    math::vec3 skyGround{0.36f, 0.37f, 0.38f};
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How much of the sky they cover")
+    float clouds = 0.35f;
+    AYANA_FIELD(Color)
+    math::vec3 cloudColor{1.0f, 1.0f, 1.0f};
+    AYANA_FIELD(Step = 0.05)
+    float cloudSpeed = 1.0f;
+    AYANA_FIELD(Color, Tooltip = "The light from above, also in the sun's shadow")
+    math::vec3 ambientSky{0.51f, 0.57f, 0.65f};
+    AYANA_FIELD(Color, Tooltip = "The light from below")
+    math::vec3 ambientGround{0.35f, 0.33f, 0.31f};
+    AYANA_FIELD(Min = 0, Max = 10, Step = 0.05, Tooltip = "How bright those two are")
+    float ambientStrength = 1.0f;
+    AYANA_FIELD(Color)
+    math::vec3 fogColor{0.74f, 0.81f, 0.87f};
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.001, Tooltip = "0: no fog. At 0.02, what's 50 units away is two thirds hidden")
+    float fogDensity = 0.004f;
+    AYANA_FIELD(Min = 0, Step = 0.5, Tooltip = "How far around the camera there is none")
+    float fogStart = 0.0f;
+    AYANA_FIELD(Step = 0.1, Tooltip = "The height where the fog is as dense as set")
+    float fogFloor = 0.0f;
+    AYANA_FIELD(Min = 0, Max = 10, Step = 0.01, Tooltip = "How fast it thins above that, for mist that lies low. 0: the same at every height")
+    float fogFalloff = 0.0f;
+    AYANA_FIELD(DisplayName = "Sun Glow", Min = 0, Max = 4, Step = 0.05, Tooltip = "How much of the sun's color the fog takes when looking towards it")
+    float sunGlow = 0.5f;
+    AYANA_FIELD(DisplayName = "Sun Shafts", Min = 0, Max = 4, Step = 0.05, Tooltip = "Rays of sunlight between what stands before the sun")
+    float sunShafts = 0.0f;
+};
+
 // A game camera. 3D cameras, perspective or orthographic, use the entity's transform; 2D cameras
 // look down -Z at the entity's (x, y) and show `viewHeight` world units
 // vertically (pixel-perfect: the nearest integer art-pixel scale).

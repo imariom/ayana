@@ -823,3 +823,26 @@ TEST_CASE("3D cameras: the view follows the object's whole turn, and a ray goes 
         CHECK(std::abs(camera.right().y) < 1e-5f);
     }
 }
+
+TEST_CASE("the sky and fog of a 3D scene come from its first Sky and Fog, and go with it") {
+    scene::Scene s;
+    const scene::EntityId off = s.create("Off"), sky = s.create("Sky"), other = s.create("Other");
+    s.set<scene::Environment3D>(off, {.enabled = false, .fogDensity = 0.9f});
+    s.set<scene::Environment3D>(sky, {.skyTop = {1.0f, 0.5f, 0.0f}, .clouds = 3.0f, .ambientSky = {1, 1, 1}, .ambientStrength = 2.0f, .fogDensity = 0.02f, .sunShafts = -1.0f});
+    s.set<scene::Environment3D>(other, {.fogDensity = 0.5f});
+    render::RenderWorld world;
+    const render::RenderWorld plain;
+    s.buildRenderWorld(world, nullptr, nullptr);
+    CHECK(world.environment.fogDensity == 0.02f);
+    CHECK(world.environment.skyTop.x == doctest::Approx(1.0f));
+    CHECK(world.environment.skyTop.y == doctest::Approx(0.2140f).epsilon(0.001)); // sRGB to linear
+    CHECK(world.environment.clouds == 1.0f);
+    CHECK(world.environment.sunShafts == 0.0f);
+    CHECK(world.skyAmbient.x == doctest::Approx(2.0f));
+    s.destroy(sky);
+    s.destroy(other);
+    s.buildRenderWorld(world, nullptr, nullptr);
+    CHECK(world.environment.fogDensity == 0.0f);
+    CHECK(world.environment.skyTop == plain.environment.skyTop);
+    CHECK(world.skyAmbient == plain.skyAmbient);
+}

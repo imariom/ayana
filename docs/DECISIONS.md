@@ -4103,6 +4103,19 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-255 Sky and Fog: the surroundings of a 3D scene (2026-12-17, for TODO 2.12)
+
+* **One component, `Environment3D`** ("Sky and Fog"; the first one counts): the sky's three colors, clouds, the light from above
+  and below, fog and sun shafts. Until now they were constants in the shaders. A scene without the component looks as before.
+* **Colors are sRGB**, as picked in the Inspector, and turned to linear once for the renderer.
+* **Fog** thickens with distance and can thin with height, so mist lies in a valley; both add up exactly along the way to each
+  pixel. It takes the sun's color when looking towards it. It's on meshes and the low sky. Sprites and debug lines have none.
+* **Clouds** are worked out in the sky's shader. They cast no shadows.
+* **Sun shafts** are made in the picture: each pixel counts how much open sky lies between it and the sun, at half size. So the
+  sun must be in front of the camera, and they fade as it leaves the picture. Lit volumes would do better and cost much more.
+* **No sun in the sky** when the scene has no Directional light. One was drawn before.
+* An environment from a picture (an HDR sky that lights the scene and shows in metal) is still TODO 3.1.
+
 ## D-254 Turning, framing, picking and outlines in the 3D Scene view (2026-12-17, TODO 2.10)
 
 * **Around the selection:** Alt and the left mouse turn the view around the middle of what's selected, or around what it last

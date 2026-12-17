@@ -55,6 +55,23 @@ inline vec3 shade(const render::RenderWorld& world, const render::Material& m, v
     return direct * sun + local + (ambient + mirrored) * open;
 }
 
+// A color seen through the fog of the world (common.slang), which is added up here in small steps along the way.
+inline vec3 throughFog(const render::RenderWorld& world, vec3 eye, vec3 p, vec3 color) {
+    const render::Environment& e = world.environment;
+    if (e.fogDensity <= 0.0f) return color;
+    const float away = math::length(p - eye);
+    const vec3 dir = math::normalize(p - eye);
+    constexpr int kSteps = 400;
+    float thickness = 0.0f;
+    for (int i = 0; i < kSteps; ++i) {
+        const float at = (static_cast<float>(i) + 0.5f) / kSteps * away;
+        if (at > e.fogStart) thickness += e.fogDensity * std::exp(-e.fogFalloff * (eye.y + dir.y * at - e.fogFloor)) * away / kSteps;
+    }
+    const float toSun = sat(math::dot(dir, math::normalize(world.sun.direction) * -1.0f));
+    const vec3 fog = e.fogColor + world.sun.color * (world.sun.intensity * 0.3f * e.sunGlow * (std::pow(toSun, 6.0f) * 0.6f + std::pow(toSun, 40.0f)));
+    return mix(color, fog, 1.0f - std::exp(-thickness));
+}
+
 // tonemap.slang: the ACES curve, then sRGB.
 inline RGB toScreen(vec3 c) {
     const auto one = [](float x) {
