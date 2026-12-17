@@ -139,6 +139,8 @@ std::vector<HubTemplate> EditorApp::hubTemplates() const {
         // The engine's default sample (D-087): a small night-time action RPG in C#.
         out.push_back({"Top-Down RPG", {"2D", "C#"}, sandbox.parent_path() / "emberwood", "Scenes/Village.scene",
                        images / "top-down-rpg.png"});
+        // A small 3D adventure (D-256).
+        out.push_back({"3D Adventure", {"3D", "C#"}, sandbox.parent_path() / "LostGate", "Scenes/Forest.scene", images / "adventure-3d.png"});
 #endif
         out.push_back({"2D Platformer", {"2D", "Lua"}, sandbox, "Scenes/Main.scene", images / "platformer-2d.png"});
         // The same game in C# (D-063): the Sandbox with the samples/PlatformerCS overlay.
@@ -836,8 +838,8 @@ void EditorApp::debugHub(u64 frame) {
     };
     switch (frame) {
     case 5:
-        check(m_showHub && templates.size() == 5,
-              std::format("hub: it starts in the Hub with the 5 templates (shown {}, {})", m_showHub, templates.size()));
+        check(m_showHub && templates.size() == 6,
+              std::format("hub: it starts in the Hub with the 6 templates (shown {}, {})", m_showHub, templates.size()));
         break;
     case 6: report(createProject(templates.back(), false, "Empty 2D", where), "Empty 2D", "Scenes/Main.scene", 1, true); break;
     case 8:

@@ -4103,6 +4103,17 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-256 The 3D sample: The Lost Gate (2026-12-17, TODO 2.12)
+
+* **A forest adventure in C#**, after the owner's picture, with the owner's Polyland models. It's the Hub's **3D Adventure** template. Emberwood stays what
+  a first start opens.
+* **A tool prepares the models** (`tools/lostgate-assets`), as with Emberwood. The pack was made for a picture, so the tool also fixes what a game
+  trips over: ground and water triangles that face down, no way up to the bridge's deck, and a bank across the path to the ruins.
+* **The explorer is taken apart** into seven parts that a script moves, as skinned animation is TODO 3.6.
+* **Its test plays the whole game** with a pilot script that only says where to walk and when to jump. Timed key presses would break with every change
+  to the level; those are tested too, for the first seconds.
+* **Leaves are meshes** moved by a script until there are 3D particles.
+
 ## D-255 Sky and Fog: the surroundings of a 3D scene (2026-12-17, for TODO 2.12)
 
 * **One component, `Environment3D`** ("Sky and Fog"; the first one counts): the sky's three colors, clouds, the light from above

@@ -120,6 +120,13 @@ The same game in **C#**: the Project Hub's "2D Platformer (C#)" template (`sampl
 in `Assets/Scripts/*.cs` (`PlayerController`, `CoinPickup`, `Slime`, `Goal`, `CameraFollow`, `Hud`). It needs an
 editor built with the .NET SDK, and it plays exactly like the Lua version (the `platformer_cs` test checks).
 
+## The 3D sample: The Lost Gate
+
+![The Lost Gate](docs/images/lost-gate.png)
+
+A low-poly autumn forest to explore, in C#: a third-person character, floating stones to ride, star shards to find, and a gate to open. It's the
+Project Hub's **3D Adventure** template. See [docs/samples/lost-gate.md](docs/samples/lost-gate.md).
+
 ## The default sample: Emberwood
 
 ![Emberwood](docs/images/emberwood-village.png)
@@ -138,7 +145,7 @@ MeadowDash-Lua` makes a project to open or play (also `csharp` or `cpp`). See
 ## Editor basics
 
 * **Project Hub:** where the editor starts. Recent projects (search, sort, ⋮ for Show in Finder / Remove), **New
-  Project** from a template (2D Platformer, 3D Showcase, or an empty 2D / 3D project) and **Open...**. File >
+  Project** from a template (2D Platformer, 3D Adventure, 3D Showcase, or an empty 2D / 3D project) and **Open...**. File >
   Project Hub, or the project menu in the top bar, comes back to it.
 * **Top bar:** project / scene switcher, 3D | 2D, Play · Pause · Step, the machine Play runs on, search (⌘K), and
   the left / bottom / right panel toggles (⌘1–3). On macOS the menus are in the system menu bar.
@@ -262,6 +269,7 @@ runtime/          ayana-player
 packaging/        making standalone games: the library and ayana-build
 shaders/          Slang shaders, compiled at build time
 samples/Sandbox   the sample project (scenes, scripts, art, sounds, models)
+samples/LostGate  a small 3D adventure in C# (docs/samples/lost-gate.md)
 samples/emberwood the default sample: a top-down action RPG in C#
 samples/PlatformerCS  the platformer with its gameplay in C#
 samples/MeadowDash    a three-level platformer written in Lua, C# and C++ (export one with tools/samples/)

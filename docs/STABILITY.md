@@ -24,7 +24,7 @@ On Linux and Windows use the `linux-debug` and `windows-debug` presets. A clean 
 | **Damaged files** | A damaged or hand-edited scene, prefab, image, model, sound, font, project or layout file is refused with a message, or loads and runs. Thousands of corrupted versions, with a fixed seed so a failure can be repeated | `damaged_files`, `script_safety` |
 | **GPU tests** | The 2D renderer draws the same picture on Metal and on Vulkan, 3D meshes have the colors their lights and materials give, and every mip level, layer and cube face is uploaded, sampled and rendered to, and depth is rendered and compared as shadow maps need | `render2d_gpu`, `render2d_gpu_vulkan` |
 | **Headless playtests** | A game plays the same way every time: a fixed step, scripted keys, and a JSON report of what happened | `playtest`, `playtest_csharp`, `playtest_cpp`, `platformer_cs`, `sample_MeadowDash` (one game in Lua, C# and C++, the same report from each) |
-| **Player and samples** | The player opens each sample and runs it with no errors | `smoke_player`, `emberwood` |
+| **Player and samples** | The player opens each sample and runs it with no errors | `smoke_player`, `emberwood`, `lost_gate` |
 | **Scripted editor checks** | More than 40 runs of the real editor, each one doing what a user does and checking the result. Any check that doesn't hold, and any error logged that the run didn't expect, fails it | below |
 
 ### Scripted editor checks
