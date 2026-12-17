@@ -350,7 +350,7 @@ Goal: a small 3D scene you can play, with textured models, shadows, physics and 
   - Depends on: 0.7, 2.6
   - Approach: add depth, normal and motion outputs, then one pass per effect
 
-- [ ] **3.5 Add texture compression** `[MUST]` `[M]`
+- [x] **3.5 Add texture compression** `[MUST]` `[M]`
   - Why: uncompressed textures use 4 to 8 times more GPU memory
   - Current state: no compressed formats (`engine/rhi/include/ayana/rhi/Types.h:53`)
   - Done when: textures import as BC7 or BC5 (desktop) with mip levels, quality can be set per texture, and memory use falls as expected

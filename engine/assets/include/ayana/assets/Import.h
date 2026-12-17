@@ -4,6 +4,7 @@
 // the project's Library/Cache, named by the hash of everything it was made from, so it's made once and never stale.
 // These functions touch only the files they're given: any thread may call them.
 
+#include "ayana/assets/Compress.h"
 #include "ayana/assets/Image.h"
 #include "ayana/assets/Model.h"
 #include "ayana/assets/Sky.h"
@@ -55,6 +56,7 @@ struct TileTerrain {
 struct TextureImport {
     bool smooth = false; // texture.filter smooth: sprites and tiles are sampled smoothly, not pixelated
     u32 maxSize = 0;     // texture.max_size: the longest side in memory, in pixels (0: as in the file)
+    TextureQuality quality = TextureQuality::Normal; // texture.compression: how it's compressed for 3D materials; sprites never are
     // texture.frame x y width height pivotX pivotY [name], a line each: its sprites, in order. They don't change the
     // image. texture.shape i x y x y ...: the collision shape of frame i. None: the whole image is one sprite, or the grid a Sprite Renderer gives.
     std::vector<SpriteFrame> frames;
@@ -69,6 +71,7 @@ struct TextureImport {
 
 struct ModelImport {
     float scale = 1.0f; // model.scale: e.g. 0.01 for a model made in centimeters
+    TextureQuality textures = TextureQuality::Normal; // model.texture_compression: of the images inside it
     bool operator==(const ModelImport&) const = default;
 
     static ModelImport from(const ImportSettings& settings);
@@ -93,6 +96,12 @@ std::optional<ModelData> importModel(const std::filesystem::path& source, const 
 // An image inside a model file (ModelMaterial's "#2"), as importTexture would give it.
 std::optional<ImportedTexture> importModelImage(const std::filesystem::path& source, usize index, const std::filesystem::path& cache,
                                                 std::string* error = nullptr);
+
+// The same for a 3D material: with mip levels, and compressed as the settings say unless `blocks` is off, for a device that has none.
+std::optional<PackedTexture> importMaterialTexture(const std::filesystem::path& source, const TextureImport& settings, TextureUse use, bool blocks,
+                                                   const std::filesystem::path& cache, std::string* error = nullptr);
+std::optional<PackedTexture> importMaterialImage(const std::filesystem::path& source, usize index, const ModelImport& settings, TextureUse use, bool blocks,
+                                                 const std::filesystem::path& cache, std::string* error = nullptr);
 
 // A sky from a .hdr file.
 std::optional<ImportedSky> importSky(const std::filesystem::path& source, const std::filesystem::path& cache, std::string* error = nullptr);

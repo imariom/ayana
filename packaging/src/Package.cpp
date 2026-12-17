@@ -5,17 +5,23 @@
 #include <ayana/core/Files.h>
 #include <ayana/core/Log.h>
 #include <ayana/core/Paths.h>
+#include <ayana/assets/Import.h>
+#include <ayana/render/MaterialCache.h>
 #include <ayana/scripting/NativeModule.h>
 #if AYANA_HAS_DOTNET
 #include <ayana/dotnet/CSharpScripts.h>
 #endif
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
+#include <cstdlib>
 #include <format>
 #include <fstream>
+#include <set>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -97,6 +103,52 @@ fs::path packIn(const fs::path& game) { return kMac ? game / "Contents" / "Resou
 // Files of the project that don't go in: C# source is compiled, and unknown files can't be loaded by a game.
 bool shipped(const assets::AssetInfo& a) {
     return a.type != assets::AssetType::Folder && a.type != assets::AssetType::Unknown && a.extension != "cs";
+}
+
+// The compressed textures of the materials (D-266), made now unless the project's import cache has them: a game shouldn't spend its first minute on it.
+std::vector<PackSource> compressedTextures(const assets::AssetDatabase& database, const fs::path& cache, const std::function<void(const std::string&)>& step) {
+    using Key = render::MaterialCache::Key;
+    std::set<Key> keys;
+    const auto add = [&](const render::MaterialAsset& m) {
+        for (const Key& key : render::MaterialCache::texturesOf(m))
+            if (!key.first.empty()) keys.insert(key);
+    };
+    std::string error;
+    for (const assets::AssetInfo* a : database.all()) {
+        const fs::path file = database.absolutePath(a->path);
+        std::vector<std::string> ignored;
+        if (a->type == assets::AssetType::Material) add(render::parseMaterial(readTextFile(file).value_or(std::string()), &database, ignored));
+        else if (a->type == assets::AssetType::Model)
+            if (const auto model = assets::importModel(file, assets::ModelImport::from(a->settings), cache, &error))
+                for (const assets::ModelMaterial& m : model->materials) add(render::MaterialCache::settingsOf(a->path, m));
+    }
+    if (keys.empty()) return {};
+    step(std::format("Compressing {} textures", keys.size()));
+    const std::vector<Key> all(keys.begin(), keys.end());
+    std::vector<std::string> kept(all.size());
+    std::atomic<usize> next{0};
+    const auto work = [&] {
+        for (usize i; (i = next.fetch_add(1)) < all.size();) {
+            const auto& [path, use] = all[i];
+            const usize hash = path.rfind('#');
+            std::optional<assets::PackedTexture> t;
+            if (const assets::AssetInfo* a = database.find(path)) t = assets::importMaterialTexture(database.absolutePath(a->path), assets::TextureImport::from(a->settings), use, true, cache);
+            else if (const assets::AssetInfo* model = hash == std::string::npos ? nullptr : database.find(path.substr(0, hash)))
+                t = assets::importMaterialImage(database.absolutePath(model->path), std::strtoull(path.c_str() + hash + 1, nullptr, 10), assets::ModelImport::from(model->settings), use, true, cache);
+            if (t) kept[i] = t->kept; // one that can't be read is missing in the game too, which says so
+        }
+    };
+    {
+        std::vector<std::thread> threads;
+        for (unsigned i = 1; i < std::clamp(std::thread::hardware_concurrency(), 1u, 8u); ++i) threads.emplace_back(work);
+        work();
+        for (std::thread& t : threads) t.join();
+    }
+    std::vector<PackSource> out;
+    std::error_code ec;
+    for (const std::string& file : std::set<std::string>(kept.begin(), kept.end()))
+        if (!file.empty() && fs::is_regular_file(cache / file, ec)) out.push_back({"Imported/" + file, cache / file});
+    return out;
 }
 
 // Removes the half-made package unless everything went well.
@@ -215,6 +267,7 @@ Result packageGame(const Options& options) {
         files.push_back({"Assets/" + a->path + ".meta", fs::path(file) += ".meta"}); // its id and import settings
         ++result.assets;
     }
+    for (PackSource& texture : compressedTextures(database, project->cacheDir(), step)) files.push_back(std::move(texture));
     step(std::format("Packing {} assets", result.assets));
     if (!writePack(packIn(staging.folder), std::move(files), error)) return fail(error);
 

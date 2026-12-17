@@ -20,7 +20,10 @@ const char* toString(Backend b) {
 
 u32 formatBytesPerPixel(Format f) {
     switch (f) {
-    case Format::Unknown: return 0;
+    case Format::Unknown:
+    case Format::BC7Unorm:
+    case Format::BC7UnormSrgb:
+    case Format::BC5Unorm: return 0;
     case Format::R8Unorm: return 1;
     case Format::RG8Unorm: return 2;
     case Format::R16Float: return 2;
@@ -42,18 +45,26 @@ u32 formatBytesPerPixel(Format f) {
     return 0;
 }
 
+bool isCompressedFormat(Format f) { return f == Format::BC7Unorm || f == Format::BC7UnormSrgb || f == Format::BC5Unorm; }
+
+ImageLayout imageLayout(Format f, u32 width, u32 height) {
+    if (isCompressedFormat(f)) return {u64{(width + 3) / 4} * 16, (height + 3) / 4};
+    return {u64{width} * formatBytesPerPixel(f), height};
+}
+
 u32 maxMipLevels(u32 width, u32 height) { return static_cast<u32>(std::bit_width(std::max({width, height, 1u}))); }
 
 u64 textureDataSize(const TextureDesc& desc) {
-    u64 pixels = 0;
-    for (u32 mip = 0; mip < desc.mipLevels; ++mip) pixels += u64{mipSize(desc.width, mip)} * mipSize(desc.height, mip);
-    return pixels * desc.layers * formatBytesPerPixel(desc.format);
+    u64 bytes = 0;
+    for (u32 mip = 0; mip < desc.mipLevels; ++mip) bytes += imageLayout(desc.format, mipSize(desc.width, mip), mipSize(desc.height, mip)).size();
+    return bytes * desc.layers;
 }
 
 const char* textureError(const TextureDesc& desc) {
     if (desc.width == 0 || desc.height == 0) return "it has no size";
     if (desc.mipLevels == 0 || desc.mipLevels > maxMipLevels(desc.width, desc.height))
         return "it can't have that many mip levels";
+    if (isCompressedFormat(desc.format) && (desc.usage != TextureUsage::Sampled || !desc.initialData || desc.sampleCount != 1)) return "a compressed one is made with its contents, and only sampled";
     if (desc.sampleCount != 1 && desc.sampleCount != 4) return "it has 1 or 4 samples";
     if (desc.sampleCount > 1 && (desc.type != TextureType::Tex2D || desc.mipLevels > 1 || desc.initialData ||
                                  any(desc.usage & (TextureUsage::Sampled | TextureUsage::Storage | TextureUsage::CopySrc | TextureUsage::CopyDst))))

@@ -242,3 +242,118 @@ TEST_CASE("import: the asset database reads settings, and changing them changes 
     CHECK(reopened.guidOf("c.png") == db.guidOf("c.png"));
     CHECK(TextureImport::from(reopened.find("c.png")->settings).smooth);
 }
+
+namespace {
+// A picture with a bit of everything: gradients, hard edges and grain.
+assets::ImageData busy(u32 width, u32 height, bool normals) {
+    assets::ImageData image{width, height, {}};
+    u32 seed = 7;
+    for (u32 y = 0; y < height; ++y)
+        for (u32 x = 0; x < width; ++x) {
+            seed = seed * 1664525u + 1013904223u;
+            const int grain = static_cast<int>(seed >> 28) - 8;
+            const bool brick = (x / 16 + (y / 8) % 2) % 2 == 0;
+            const auto c = [&](u32 v) { return static_cast<u8>(std::clamp(static_cast<int>(v) + grain, 0, 255)); };
+            if (normals) {
+                const float nx = std::sin(static_cast<float>(x) * 0.2f) * 0.5f, ny = std::cos(static_cast<float>(y) * 0.15f) * 0.5f;
+                const auto n = [](float v) { return static_cast<u8>(std::lround(v * 127.5f + 127.5f)); };
+                image.rgba.insert(image.rgba.end(), {n(nx), n(ny), n(std::sqrt(1.0f - nx * nx - ny * ny)), 255});
+            } else {
+                image.rgba.insert(image.rgba.end(), {c(brick ? 150 : 90), c(x * 200 / width), c(y * 200 / height), static_cast<u8>(brick ? 255 : 128)});
+            }
+        }
+    return image;
+}
+// Decibels between two pictures, of their first `channels`. More is closer; 40 and up is hard to see.
+double closeness(const std::vector<u8>& a, std::span<const u8> b, usize channels) {
+    double sum = 0;
+    for (usize i = 0; i < a.size(); i += 4)
+        for (usize c = 0; c < channels; ++c) {
+            const double d = static_cast<double>(a[i + c]) - static_cast<double>(b[i + c]);
+            sum += d * d;
+        }
+    const double mean = sum / (static_cast<double>(a.size() / 4) * static_cast<double>(channels));
+    return 10.0 * std::log10(255.0 * 255.0 / std::max(mean, 1e-9));
+}
+} // namespace
+
+TEST_CASE("compression: a quarter of the memory, and close to the picture, closer at higher quality") {
+    using enum assets::TextureUse;
+    using assets::TextureQuality;
+    for (const assets::TextureUse use : {Color, Data, Normal}) {
+        CAPTURE(static_cast<int>(use));
+        const assets::ImageData image = busy(128, 64, use == Normal);
+        const std::vector<u8> chain = assets::mipChain(image, use == Color);
+        double before = 0;
+        for (const TextureQuality q : {TextureQuality::Fast, TextureQuality::Normal, TextureQuality::Best}) {
+            const assets::PackedTexture t = assets::compressTexture(chain, 128, 64, use, q);
+            CHECK((t.packing == (use == Normal ? assets::TexturePacking::Bc5 : assets::TexturePacking::Bc7)));
+            CHECK(t.bytes.size() >= chain.size() / 4);
+            CHECK(t.bytes.size() < chain.size() / 4 + 100); // the smallest levels take a whole block
+            const double db = closeness(assets::decompressTexture(t.bytes, 128, 64, t.packing), chain, use == Normal ? 2 : 4);
+            CHECK(db > (use == Normal ? 44.0 : 34.0));
+            CHECK(db > before - 0.05);
+            before = db;
+        }
+        const assets::PackedTexture plain = assets::compressTexture(chain, 128, 64, use, TextureQuality::Uncompressed);
+        CHECK((plain.packing == assets::TexturePacking::Rgba8));
+        CHECK(plain.bytes == chain);
+    }
+}
+
+TEST_CASE("compression: sizes that aren't multiples of four, down to one pixel") {
+    for (const auto& [w, h] : {std::pair{1u, 1u}, {2u, 7u}, {5u, 3u}, {33u, 18u}}) {
+        const assets::ImageData image = busy(w, h, false);
+        const assets::PackedTexture t = assets::compressTexture(assets::mipChain(image, true), w, h, assets::TextureUse::Color, assets::TextureQuality::Normal);
+        usize blocks = 0;
+        for (u32 x = w, y = h;; x = std::max(1u, x / 2), y = std::max(1u, y / 2)) {
+            blocks += usize{(x + 3) / 4} * ((y + 3) / 4);
+            if (x == 1 && y == 1) break;
+        }
+        CHECK(t.bytes.size() == blocks * 16);
+        const std::vector<u8> shown = assets::decompressTexture(t.bytes, w, h, t.packing);
+        REQUIRE(shown.size() == image.rgba.size());
+        if (w > 16) CHECK(closeness(shown, image.rgba, 4) > 34.0); // a handful of pixels can be too different for one block
+    }
+    CHECK(assets::decompressTexture({}, 4, 4, assets::TexturePacking::Bc7).empty());
+}
+
+TEST_CASE("compression: it's set per texture and per model, and kept") {
+    ImportSettings s;
+    TextureImport{.quality = assets::TextureQuality::Best}.store(s);
+    CHECK((s == ImportSettings{{"texture.compression", "best"}}));
+    CHECK((TextureImport::from(s).quality == assets::TextureQuality::Best));
+    CHECK((TextureImport::from({{"texture.compression", "unheard of"}}).quality == assets::TextureQuality::Normal));
+    ModelImport{.textures = assets::TextureQuality::Uncompressed}.store(s);
+    CHECK((ModelImport::from(s).textures == assets::TextureQuality::Uncompressed));
+
+    const fs::path dir = fs::temp_directory_path() / "ayana_compression_test";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    const auto tga = [&](const char* name, const assets::ImageData& image) { // uncompressed, 32 bits, from the top
+        std::ofstream f(dir / name, std::ios::binary);
+        const u8 head[18] = {0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, static_cast<u8>(image.width), static_cast<u8>(image.width >> 8), static_cast<u8>(image.height), static_cast<u8>(image.height >> 8), 32, 0x28};
+        f.write(reinterpret_cast<const char*>(head), sizeof(head));
+        for (usize i = 0; i < image.rgba.size(); i += 4)
+            for (const usize c : {usize{2}, usize{1}, usize{0}, usize{3}}) f.put(static_cast<char>(image.rgba[i + c]));
+    };
+    tga("wall.tga", busy(256, 128, false));
+    tga("palette.tga", busy(64, 64, false));
+    const auto import = [&](const char* name, assets::TextureQuality q, bool blocks = true) {
+        return *assets::importMaterialTexture(dir / name, {.quality = q}, assets::TextureUse::Color, blocks, dir / "cache");
+    };
+    const assets::PackedTexture made = import("wall.tga", assets::TextureQuality::Normal);
+    CHECK((made.packing == assets::TexturePacking::Bc7));
+    REQUIRE(fs::is_regular_file(dir / "cache" / made.kept));
+    CHECK(import("wall.tga", assets::TextureQuality::Normal).bytes == made.bytes);
+    CHECK(import("wall.tga", assets::TextureQuality::Best).kept != made.kept);
+    CHECK((import("wall.tga", assets::TextureQuality::Uncompressed).packing == assets::TexturePacking::Rgba8));
+    CHECK((import("wall.tga", assets::TextureQuality::Normal, false).packing == assets::TexturePacking::Rgba8)); // a device without blocks
+    CHECK((import("palette.tga", assets::TextureQuality::Best).packing == assets::TexturePacking::Rgba8));       // too small to be worth it
+    // The kept file alone is enough, as in a packaged game.
+    fs::create_directories((dir / "shipped" / made.kept).parent_path());
+    fs::copy_file(dir / "cache" / made.kept, dir / "shipped" / made.kept);
+    CHECK(assets::importMaterialTexture(dir / "wall.tga", {}, assets::TextureUse::Color, true, dir / "shipped")->bytes == made.bytes);
+    CHECK(std::distance(fs::recursive_directory_iterator(dir / "shipped"), fs::recursive_directory_iterator()) == 2);
+    fs::remove_all(dir);
+}
