@@ -4103,6 +4103,22 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-254 Turning, framing, picking and outlines in the 3D Scene view (2026-12-17, TODO 2.10)
+
+* **Around the selection:** Alt and the left mouse turn the view around the middle of what's selected, or around what it last
+  framed. It doesn't first jump to the middle of the picture. The middle button slides and the wheel comes closer, both by how
+  far away the pivot is. Flying with the right mouse stays as it was.
+* **Framing (F)** fits a ball around the selection and everything under it: meshes, sprites and box, sphere and capsule
+  colliders. A light or an empty object counts as one unit. 2D framing still only centers, as its zoom steps suit pixel art.
+* **Axes:** LOC in the tool strip was only a label, while moving always followed the world's axes. It's a button now (X), LOC by
+  default as the label said, or WLD. Move snapping goes to the world's grid, and along a turned axis in steps from the start.
+* **Picking** tests triangles. `ModelCache::keepShapes` keeps them in memory, and only the editor sets it.
+* **Outlines** follow physics: the hull of a Convex collider comes from Jolt (`scene::convexHull`). They're drawn over the scene,
+  as the 2D ones are. Meshes of more than 600 edges show only while selected. A selected camera shows what it sees for up to 30
+  units, as 16:9.
+* **A bug as old as the view:** the button that covers the Scene view took every click, so its toolbar and tool strip did
+  nothing with the mouse. It now lets what lies over it have them (`SetNextItemAllowOverlap`); the check `view3d` clicks both.
+
 ## D-253 The Character Controller 3D works like the 2D one (2026-12-17, TODO 2.9)
 
 * **Scripts set its velocity**, relative to what it stands on; gravity, walls, steps, slopes and platforms are the controller's.

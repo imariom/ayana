@@ -297,7 +297,7 @@ Goal: a small 3D scene you can play, with textured models, shadows, physics and 
   - Depends on: 2.8
   - Approach: Jolt's `CharacterVirtual`, with an API that matches 1.5 where possible
 
-- [ ] **2.10 Make the 3D editor view practical** `[MUST]` `[M]`
+- [x] **2.10 Make the 3D editor view practical** `[MUST]` `[M]`
   - Why: building a level is awkward with the current camera and picking
   - Current state: fly camera (`engine/render/src/Camera.cpp:27`); picks by bounding box (`editor/panels/SceneViewTools.cpp:213`)
   - Done when: you can orbit the selection, frame it by size, switch between local and world axes, pick by triangle, and see colliders, lights and camera views

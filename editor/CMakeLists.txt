@@ -148,6 +148,8 @@ add_executable(ayana-editor
     panels/UiDesignerPanel.cpp
     panels/Panel.cpp
     panels/SceneViewPanel.cpp
+    panels/SceneGeometry.cpp
+    panels/SceneViewOutlines.cpp
     panels/SceneViewTools.cpp
     panels/SceneViewColliders.cpp
     panels/SceneViewRulers.cpp

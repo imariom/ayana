@@ -78,4 +78,36 @@ bool FlyCameraController::update(Camera& camera, const platform::InputState& inp
     return m_flying;
 }
 
+void orbit(Camera& camera, vec3 pivot, float yaw, float pitch) {
+    const vec3 angles = toEuler(camera.rotation);
+    const quat before = camera.rotation;
+    constexpr float kMost = kHalfPi - 0.01f;
+    camera.turnTo(angles.y + yaw, clamp(angles.x + pitch, -kMost, kMost));
+    camera.position = pivot + rotate(camera.rotation * conjugate(before), camera.position - pivot);
+}
+
+bool OrbitCameraController::update(Camera& camera, const platform::InputState& input, bool active, const std::function<vec3()>& pivot) {
+    using platform::MouseButton;
+    const bool alt = input.keyDown(Key::LeftAlt) || input.keyDown(Key::RightAlt);
+    if (m_drag == Drag::None && active) {
+        if (alt && input.mousePressed(MouseButton::Left)) m_drag = Drag::Orbit;
+        else if (input.mousePressed(MouseButton::Middle)) m_drag = Drag::Pan;
+        if (m_drag != Drag::None) m_pivot = pivot();
+    }
+    if ((m_drag == Drag::Orbit && !input.mouseDown(MouseButton::Left)) || (m_drag == Drag::Pan && !input.mouseDown(MouseButton::Middle))) m_drag = Drag::None;
+
+    const float dx = input.mouseDeltaX(), dy = input.mouseDeltaY();
+    if (m_drag == Drag::Orbit) orbit(camera, m_pivot, -dx * sensitivity, -dy * sensitivity);
+    // How far away the place is, so that sliding and the wheel suit a pebble and a castle. Behind the camera: as if it's near.
+    const auto depth = [&](vec3 p) { return std::max(dot(p - camera.position, camera.forward()), 0.5f); };
+    if (m_drag == Drag::Pan) {
+        const vec3 by = (camera.right() * -dx + camera.up() * dy) * (depth(m_pivot) * 0.0016f);
+        camera.position += by;
+        m_pivot += by;
+    }
+    if (active && m_drag == Drag::None && input.wheelY() != 0.0f)
+        camera.position += camera.forward() * (depth(pivot()) * (1.0f - std::pow(0.88f, clamp(input.wheelY(), -5.0f, 5.0f))));
+    return m_drag != Drag::None;
+}
+
 } // namespace ayana::render

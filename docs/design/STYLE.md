@@ -324,7 +324,7 @@ Frame Selected) · Projection ▾ (Perspective = the 3D view, Orthographic = the
 rotate and scale): the icon toggles it (on: `bg.selected` with an accent icon and outline), the mono value opens
 its steps. Under the toolbar, top-right and only when enabled: the stats and (while a tile tool is active) the
 hovered cell, small mono labels; in 3D the axis gizmo. Left: vertical tool strip (3D: Select, Move, Rotate, Scale,
-Rect, LOC; 2D: Select, the five tile tools, Edit Shape, D-135, D-142); the active tool is filled with `accent`. Edit
+Rect, and LOC or WLD, a button for the gizmo's axes, D-254; 2D: Select, the five tile tools, Edit Shape, D-135, D-142); the active tool is filled with `accent`. Edit
 Shape's handles look like the Rect tool's: `gizmoCenter` squares (corners larger) outlined in `accent`, filled
 with `accent` when hovered or dragged, and a ring in the middle for the offset. On a Shadow Caster 2D's own shape
 they use `gizmoShadow` (`#B49CFF`, every theme) instead of `accent`. A polygon's points are `gizmoCenter` circles
@@ -338,6 +338,7 @@ shows its oval, with the rectangle faint around it (D-145). No camera hint (the 
 status bar. **Rulers** (2D, D-220): 20px across the top and 36px down the left, `bg.panel` at 94% with a
 `border.control` edge, ticks in `text.faint`, labels in `text.muted` mono 10px, and a `text.primary` line where the mouse
 is; the toolbar and tool strip sit inside them. The selected object shows a move gizmo: X/Y/Z arrows in the axis colors around a white center.
+In 3D, colliders are outlined in the same colors as in 2D, and a selected camera shows what it sees in `gizmoCamera` (D-254).
 In 2D, a selected Audio Source heard from its place shows its far distance in `gizmoSound` (`#FF9EC7`, every theme) and
 its near distance in the same color at half strength (D-209). A selected Camera Follow 2D shows its bounds in `gizmoCamera`
 (`#FF9F5A`, every theme) and its dead zone at half strength (D-218). A selected

@@ -54,6 +54,7 @@ void SceneViewPanel::draw(EditorContext& ctx) {
     ctx.viewportPos = {min.x, min.y};
     ctx.viewportSize = {avail.x, avail.y};
     ctx.framebufferScale = scale.x;
+    ImGui::SetNextItemAllowOverlap(); // the toolbar and the tool strip lie over it, and get their own clicks
     ImGui::InvisibleButton("##viewport", avail,
                            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight |
                                ImGuiButtonFlags_MouseButtonMiddle);
@@ -74,6 +75,7 @@ void SceneViewPanel::draw(EditorContext& ctx) {
         drawEffectGizmos(ctx, min, max);
         handleTileTools(ctx, min, max);
     } else {
+        drawOutlines3D(ctx, min, max);
         drawSceneIcons(ctx, min, max);
     }
     handleShortcuts(ctx);
@@ -588,14 +590,23 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
                                       current == i)) {
                 current = i;
             }
+            ui::debugRect(std::format("scene.tool.{}", i));
             ImGui::PopID();
         }
         if (!flat) {
             const ImVec2 lp{p0.x + 4.0f, p0.y + 6.0f + bw * 5.0f};
-            const ImVec2 ts = ui::textSize(fonts().semibold, m.fontCaption, "LOC");
+            const char* label = ctx.localAxes ? "LOC" : "WLD";
+            const ImVec2 ts = ui::textSize(fonts().semibold, m.fontCaption, label);
+            ImGui::SetCursorScreenPos(lp);
+            if (ImGui::InvisibleButton("##axes", {bw, bw})) ctx.localAxes = !ctx.localAxes;
+            ui::debugRect("scene.axes", lp, {lp.x + bw, lp.y + bw});
+            if (ImGui::IsItemHovered()) {
+                dl->AddRectFilled(lp, {lp.x + bw, lp.y + bw}, c.bgHover.u32(), m.radiusButton);
+                ImGui::SetTooltip("%s (X)", ctx.localAxes ? "Local: the gizmo turns with the object" : "World: the gizmo stays along the world's axes");
+            }
             ui::drawText(dl, fonts().semibold, m.fontCaption,
                          {IM_ROUND(lp.x + (bw - ts.x) * 0.5f), IM_ROUND(lp.y + (bw - ts.y) * 0.5f)}, c.textPrimary.u32(),
-                         "LOC");
+                         label);
         }
     }
 

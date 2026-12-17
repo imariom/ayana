@@ -35,6 +35,7 @@ it observes, prints every failure and exits with an error code when something is
 * **Editing:** selection, duplicate, delete, copy and paste, the move and rect tools, named undo steps and the
   History panel; prefabs (Apply, Revert, instances following); scene files saved and opened again; undo of file
   operations.
+* **3D view:** picking by triangle, framing, turning around the selection, local and world axes, the tool strip, and lights.
 * **2D tools:** tile painting, lights, particle effects, colliders, shadow shapes and water.
 * **Panels:** the Inspector, menus, the Assets and FileSystem panels, the command palette, tabs, the UI Designer
   and its Inspector, Assist, fonts, the Profiler.

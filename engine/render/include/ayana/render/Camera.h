@@ -3,6 +3,8 @@
 #include "ayana/math/Math.h"
 #include "ayana/platform/InputState.h"
 
+#include <functional>
+
 namespace ayana::render {
 
 struct ViewRay {
@@ -55,5 +57,24 @@ private:
     float m_speedMul = 1.0f;
     bool m_flying = false;
 };
+
+// Turns a view around a place, as 3D tools do. Nothing else is held down for these:
+//   Alt + left mouse: around the pivot      Middle mouse: slide      Wheel: closer and farther
+class OrbitCameraController {
+public:
+    // `pivot` is asked when a drag or a wheel step starts. Returns true while the view is being dragged.
+    bool update(Camera& camera, const platform::InputState& input, bool active, const std::function<math::vec3()>& pivot);
+
+    float sensitivity = 0.008f; // radians per point of mouse motion
+
+private:
+    enum class Drag : u8 { None, Orbit, Pan };
+    Drag m_drag = Drag::None;
+    math::vec3 m_pivot{};
+};
+
+// Moves the camera around `pivot` by `yaw` (left) and `pitch` (up, short of straight up or down), in radians. The pivot stays
+// where it is in the picture.
+void orbit(Camera& camera, math::vec3 pivot, float yaw, float pitch);
 
 } // namespace ayana::render

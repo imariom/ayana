@@ -39,6 +39,7 @@ struct Preferences {
     bool showColliders = true;
     bool showShadowCasters = false;
     bool showGameColliders = false; // D-135
+    bool localAxes = true;
     bool showStats = false;
     bool sceneLighting2D = true;
     bool showCellCoords = true;

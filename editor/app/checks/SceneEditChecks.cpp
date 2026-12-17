@@ -155,7 +155,7 @@ void EditorApp::debugEdit(u64 frame) {
                           start.x, start.y, start.z, p.x, p.y, p.z));
         break;
     }
-    case 60: io.AddMousePosEvent(m_ctx.viewportPos.x + 20.0f, m_ctx.viewportPos.y + m_ctx.viewportSize.y * 0.5f); break;
+    case 60: io.AddMousePosEvent(m_ctx.viewportPos.x + 20.0f, m_ctx.viewportPos.y + m_ctx.viewportSize.y * 0.9f); break; // below the tool strip
     case 61: down(); break;
     case 62: up(); break;
     case 63: check(name() == "(none)", "edit: a click on empty space clears the selection ('" + name() + "')"); break;
@@ -487,12 +487,12 @@ void EditorApp::debugRulers(u64 frame) {
         check(m_world.pixelGrid2D == 1.0f, "rulers: the pixel grid shows up close");
         m_ctx.showPixelGrid = false;
         // A sprite under the left ruler: a click there isn't a click on the scene.
-        const math::vec2 at = m_camera2D.screenToWorld({18.0f, m_ctx.viewportSize.y * 0.5f}, m_ctx.viewportSize, m_ctx.framebufferScale);
+        const math::vec2 at = m_camera2D.screenToWorld({18.0f, m_ctx.viewportSize.y * 0.9f}, m_ctx.viewportSize, m_ctx.framebufferScale);
         sprite = m_commands.createSprite("Textures/coin.png", scene::kNoEntity, math::vec3{at.x, at.y, 0.0f});
         m_ctx.selectOnly(scene::kNoEntity);
     }
     for (const u64 at : {u64{36}, u64{46}}) {
-        if (frame == at || frame == at + 2) mouse(18.0f, m_ctx.viewportSize.y * 0.5f);
+        if (frame == at || frame == at + 2) mouse(18.0f, m_ctx.viewportSize.y * 0.9f);
         if (frame == at + 2) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
         if (frame == at + 4) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
     }
@@ -875,6 +875,134 @@ void EditorApp::debugLights(u64 frame) {
         check(m_commands.undoCount() == steps + 1 && m_commands.undoName(steps) == "Spot Angle", "lights: as one undo step, 'Spot Angle'");
         break;
     case 60: ui::collectDebugRects(nullptr); endCheck(); break;
+    default: break;
+    }
+    rects.clear();
+}
+
+// --debug-view3d (TODO 2.10, D-254): the 3D Scene view frames what's selected by its size, turns around it, picks by triangle, moves
+// along the object's axes or the world's, and shows colliders and what a camera sees.
+void EditorApp::debugView3D(u64 frame) {
+    static std::vector<ui::DebugRect> rects;
+    static scene::EntityId box = scene::kNoEntity, ball = scene::kNoEntity, behind = scene::kNoEntity;
+    static ImVec2 at;
+    static math::vec3 start;
+    ImGuiIO& io = ImGui::GetIO();
+    const auto screen = [&](math::vec3 p) { // where a place is in the window
+        const float aspect = m_ctx.viewportSize.x / m_ctx.viewportSize.y;
+        const math::vec4 c = m_camera.projection(aspect) * m_camera.view() * math::vec4(p, 1.0f);
+        return ImVec2{m_ctx.viewportPos.x + (c.x / c.w * 0.5f + 0.5f) * m_ctx.viewportSize.x, m_ctx.viewportPos.y + (0.5f - c.y / c.w * 0.5f) * m_ctx.viewportSize.y};
+    };
+    const auto point = [&](ImVec2 p) { io.AddMousePosEvent(p.x, p.y); }; // a frame or two before the press, as with a real mouse
+    const auto press = [&] { io.AddMouseButtonEvent(ImGuiMouseButton_Left, true); };
+    const auto release = [&] { io.AddMouseButtonEvent(ImGuiMouseButton_Left, false); };
+    switch (frame) {
+    case 8: {
+        ui::collectDebugRects(&rects);
+        m_ctx.dimension = 0;
+        m_ctx.activeTool = 1;
+        m_ctx.snapEnabled = false;
+        for (const scene::EntityId e : m_scene.all())
+            if (!m_scene.parent(e)) m_scene.info(e).active = false; // only what's made here
+        // A ball in front of a wide box: beside the ball, but inside the cube around it, the box is what's clicked.
+        behind = m_commands.create(EditorCommands::Create::Cube, scene::kNoEntity, math::vec3{0.0f, 0.0f, -4.0f});
+        m_scene.transform(behind).scale = {12.0f, 12.0f, 0.5f};
+        ball = m_commands.create(EditorCommands::Create::Cube, scene::kNoEntity, math::vec3{0.0f, 0.0f, 0.0f});
+        m_scene.get<scene::MeshRenderer>(ball)->mesh = render::MeshId::Sphere;
+        m_scene.transform(ball).scale = {2.0f, 2.0f, 2.0f};
+        m_camera.position = {0.0f, 0.0f, 6.0f};
+        m_camera.lookAt({0.0f, 0.0f, 0.0f});
+        m_ctx.selectOnly(scene::kNoEntity);
+        break;
+    }
+    case 10: point(screen({0.85f, 0.85f, 0.0f})); break;
+    case 12: case 19: press(); break;
+    case 13: case 20: release(); break;
+    case 16: check(m_ctx.selected == behind, "view3d: a click past the round edge of a ball picks what's behind it"); break;
+    case 17: point(screen({0.5f, 0.5f, 0.0f})); break;
+    case 22: {
+        check(m_ctx.selected == ball, "view3d: a click on the ball picks it");
+        m_ctx.selectOnly(behind);
+        frameSelected();
+        const float far = math::length(m_camera.position - math::vec3{0.0f, 0.0f, -4.0f});
+        const ImVec2 a = screen({-6.0f, 6.0f, -3.75f}), b = screen({6.0f, -6.0f, -3.75f});
+        const ImVec2 lo = {m_ctx.viewportPos.x, m_ctx.viewportPos.y}, hi = {lo.x + m_ctx.viewportSize.x, lo.y + m_ctx.viewportSize.y};
+        check(a.x > lo.x && a.y > lo.y && b.x < hi.x && b.y < hi.y, "view3d: framing a big object shows all of it");
+        m_ctx.selectOnly(ball);
+        frameSelected();
+        const float near = math::length(m_camera.position);
+        check(near < far * 0.5f && near > 2.0f, std::format("view3d: and a small one is framed from closer ({:.1f}, {:.1f})", near, far));
+        // Around it.
+        const ImVec2 before = screen(orbitPivot());
+        render::orbit(m_camera, orbitPivot(), 0.6f, -0.4f);
+        const ImVec2 after = screen(orbitPivot());
+        check(std::abs(after.x - before.x) < 0.5f && std::abs(after.y - before.y) < 0.5f && std::abs(math::length(m_camera.position) - near) < 1e-2f,
+              "view3d: turning around the selection keeps it in the same place in the picture");
+        m_scene.info(ball).active = m_scene.info(behind).active = false;
+        // A turned box with each kind of collider around it, and a camera.
+        box = m_commands.create(EditorCommands::Create::Cube, scene::kNoEntity, math::vec3{0.0f, 0.5f, 0.0f});
+        m_scene.transform(box).rotation = math::quat::fromEuler({0.0f, math::radians(90.0f), 0.0f});
+        m_scene.set<scene::Collider3D>(box);
+        float x = -4.0f;
+        for (const scene::ColliderShape3D shape : {scene::ColliderShape3D::Sphere, scene::ColliderShape3D::Capsule, scene::ColliderShape3D::Convex, scene::ColliderShape3D::Mesh}) {
+            const scene::EntityId e = m_commands.create(EditorCommands::Create::Cube, scene::kNoEntity, math::vec3{x, 0.5f, -2.0f});
+            if (shape == scene::ColliderShape3D::Sphere) m_scene.get<scene::MeshRenderer>(e)->mesh = render::MeshId::Sphere;
+            scene::Collider3D collider;
+            collider.shape = shape;
+            m_scene.set<scene::Collider3D>(e, collider);
+            x += 2.5f;
+        }
+        m_scene.set<scene::CameraComponent>(m_commands.create(EditorCommands::Create::Empty, scene::kNoEntity, math::vec3{-3.0f, 1.0f, 2.0f}));
+        m_camera.position = {0.0f, 4.0f, 8.0f};
+        m_camera.lookAt({0.0f, 0.5f, 0.0f});
+        m_ctx.selectOnly(box);
+        m_ctx.localAxes = true;
+        break;
+    }
+    // The box is turned a quarter: its own x axis is the world's -z. The gizmo's x handle, then the world's.
+    case 26: {
+        const math::vec3 p{0.0f, 0.5f, 0.0f};
+        start = p;
+        at = screen(p + math::vec3{0.0f, 0.0f, -1.0f} * (math::length(m_camera.position - p) * 0.16f));
+        io.AddMousePosEvent(at.x, at.y);
+        break;
+    }
+    case 28: case 39: case 48: case 60: press(); break;
+    case 30: io.AddMousePosEvent(at.x, at.y - 20.0f); break;
+    case 32: case 52: release(); break;
+    case 36: {
+        const math::vec3 now = m_scene.transform(box).position;
+        check(now.z < start.z - 0.2f && std::abs(now.x - start.x) < 1e-3f, std::format("view3d: with local axes, x moves it along its own ({:.2f} {:.2f} {:.2f})", now.x, now.y, now.z));
+        const auto r = std::ranges::find(rects, "scene.axes", &ui::DebugRect::name);
+        if (!check(r != rects.end(), "view3d: the LOC button is there")) return endCheck();
+        io.AddMousePosEvent((r->min.x + r->max.x) * 0.5f, (r->min.y + r->max.y) * 0.5f); // it lies over the view: hovered first
+        break;
+    }
+    case 41: release(); break;
+    case 44: {
+        check(!m_ctx.localAxes, "view3d: a click on LOC switches to the world's axes");
+        start = m_scene.transform(box).position;
+        at = screen(start + math::vec3{1.0f, 0.0f, 0.0f} * (math::length(m_camera.position - start) * 0.16f));
+        io.AddMousePosEvent(at.x, at.y);
+        break;
+    }
+    case 50: io.AddMousePosEvent(at.x + 30.0f, at.y); break;
+    case 56: {
+        const math::vec3 now = m_scene.transform(box).position;
+        check(now.x > start.x + 0.2f && std::abs(now.z - start.z) < 1e-3f, std::format("view3d: with the world's axes, x moves it along the world's ({:.2f} {:.2f} {:.2f})", now.x, now.y, now.z));
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.has<scene::CameraComponent>(e) && m_scene.isActiveInHierarchy(e)) m_ctx.toggleSelected(e);
+        break;
+    }
+    case 58: {
+        const auto r = std::ranges::find(rects, "scene.tool.2", &ui::DebugRect::name);
+        if (!check(r != rects.end(), "view3d: the Rotate tool's button is there")) return endCheck();
+        io.AddMousePosEvent((r->min.x + r->max.x) * 0.5f, (r->min.y + r->max.y) * 0.5f);
+        break;
+    }
+        case 62: release(); break;
+    case 66: check(m_ctx.activeTool == 2, "view3d: a click on a tool in the strip picks it"); break;
+    case 80: ui::collectDebugRects(nullptr); endCheck(); break;
     default: break;
     }
     rects.clear();

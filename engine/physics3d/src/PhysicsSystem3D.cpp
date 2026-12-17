@@ -973,4 +973,23 @@ private:
 
 std::unique_ptr<Physics3D> createPhysics3D() { return std::make_unique<PhysicsSystem3D>(); }
 
+std::vector<vec3> convexHull(std::span<const vec3> points) {
+    startJolt();
+    JPH::Array<JPH::Vec3> cloud;
+    for (const vec3 p : points) cloud.push_back(jolt(p));
+    if (cloud.size() < 3) return {};
+    const auto made = JPH::ConvexHullShapeSettings(cloud).Create();
+    if (!made.IsValid()) return {};
+    const auto& hull = static_cast<const JPH::ConvexHullShape&>(*made.Get());
+    const vec3 center = ours(hull.GetCenterOfMass()); // its points are around this
+    std::vector<vec3> out;
+    for (JPH::uint f = 0; f < hull.GetNumFaces(); ++f) {
+        JPH::uint corners[JPH::ConvexHullShape::cMaxPointsInHull];
+        const JPH::uint n = hull.GetFaceVertices(f, JPH::ConvexHullShape::cMaxPointsInHull, corners);
+        for (JPH::uint i = 2; i < n; ++i)
+            for (const JPH::uint c : {corners[0], corners[i - 1], corners[i]}) out.push_back(center + ours(hull.GetPoint(c)));
+    }
+    return out;
+}
+
 } // namespace ayana::scene
