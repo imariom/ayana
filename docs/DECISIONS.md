@@ -4103,6 +4103,20 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-267 Levels of detail (2026-12-17, TODO 3.10)
+
+* **Made at import** by meshoptimizer (MIT): up to six versions of a mesh, each with about half the triangles of the one before. They use the mesh's own vertices, so
+  they cost only their indices, and work for animated models too.
+* **Chosen by what would show:** each knows how far off it is at most, in position, shading and color. A model is drawn in the simplest one that's off by less
+  than half a pixel at its distance: with smooth edges, a whole one could just be seen. So nothing pops, there's nothing to set up, and a larger screen gets more detail by itself. There's no fading between two.
+* **Joints count:** corners that follow a skeleton differently are kept apart, or a straight arm would lose its elbow before it bends.
+* **Its shadow uses the same one,** else a mesh could cast a shadow on itself.
+* **Low-poly models too:** their faces have normals and colors of their own, which usually keeps a simplifier from joining them. Here that counts as error
+  instead. Only faces from different places of a texture are never joined, since what lies between would show.
+* **Not for** meshes under 128 triangles. `model.detail_levels off` leaves a model as it is.
+* Not done: pictures of models for very far away, and drawing only parts of a large mesh. A terrain in one piece is always drawn whole while the camera is over
+  it.
+
 ## D-266 Compressed textures on 3D materials (2026-12-17, TODO 3.5)
 
 * **BC7 for colors and data, BC5 for normal maps,** made at import with their mip levels by bc7enc_rdo (MIT; no releases, so a pinned commit). A byte for each

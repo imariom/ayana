@@ -43,6 +43,12 @@ struct ModelMaterial {
 };
 
 // All triangles that share a material and a skin: of the whole model, with the nodes' transforms baked in, or of one node.
+// A simpler version of a mesh, for when it's small on the screen (TODO 3.10, D-267). It uses the mesh's own vertices.
+struct ModelLevel {
+    std::vector<u32> indices;
+    float error = 0.0f; // how far its surface is from the mesh's, at most, in the mesh's units
+};
+
 struct ModelMesh {
     std::vector<ModelVertex> vertices;
     // The streams that not every mesh has: empty, or one for each vertex (D-237).
@@ -51,6 +57,7 @@ struct ModelMesh {
     std::vector<std::array<u16, 4>> colors; // linear RGBA, 65535 is 1: they multiply the material's color
     i32 skinIndex = -1; // which of the file's skins the joints are in
     std::vector<u32> indices; // triangle list, counter-clockwise front faces
+    std::vector<ModelLevel> levels; // each simpler than the one before; from importModel
     u32 material = 0;
     i32 node = -1; // ModelForm::Parts: whose it is, in ModelData::nodes; its vertices are in that node's space
 };

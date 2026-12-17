@@ -47,12 +47,22 @@ MeshData makeCube(float halfExtent = 0.5f);
 // UV sphere centered at the origin.
 MeshData makeSphere(float radius = 0.5f, u32 segments = 48, u32 rings = 24);
 
+// A part of the index buffer: the mesh itself, or a simpler version of it (TODO 3.10).
+struct MeshLevel {
+    u32 firstIndex = 0, indexCount = 0;
+    float error = 0.0f; // how far off it is, in the mesh's units
+};
+
 struct GpuMesh {
     rhi::BufferHandle vertexBuffer;
     rhi::BufferHandle tangentBuffer, skinBuffer, colorBuffer; // null: the mesh doesn't have them
     rhi::BufferHandle indexBuffer;
     u32 indexCount = 0;
     rhi::IndexType indexType = rhi::IndexType::U16;
+    std::vector<MeshLevel> levels; // the simpler ones
+    // The simplest that's off by `error` at most: 0 is the mesh itself.
+    u32 levelFor(float error) const;
+    MeshLevel level(u32 i) const { return i == 0 ? MeshLevel{0, indexCount, 0.0f} : levels[i - 1]; }
     math::vec3 boundsMin{}, boundsMax{}; // of its vertices, as they are: skinning can move them out
     VertexStreams streams() const {
         return (tangentBuffer ? VertexStreams::Tangents : VertexStreams::None) | (skinBuffer ? VertexStreams::Skin : VertexStreams::None) |
@@ -64,7 +74,7 @@ GpuMesh uploadMesh(rhi::Device& device, const MeshData& data, std::string_view n
 // 32-bit indices (imported models). `tangents`, `skin` and `colors`: empty, or one for each vertex.
 GpuMesh uploadMesh(rhi::Device& device, std::span<const Vertex> vertices, std::span<const u32> indices, std::string_view name,
                    std::span<const math::vec4> tangents = {}, std::span<const assets::SkinVertex> skin = {},
-                   std::span<const std::array<u16, 4>> colors = {});
+                   std::span<const std::array<u16, 4>> colors = {}, std::span<const assets::ModelLevel> levels = {});
 // The buffers for a pipeline made with vertexInput(streams). The mesh must have them.
 void bindVertices(rhi::CommandList& cmd, const GpuMesh& mesh, VertexStreams streams);
 void destroyMesh(rhi::Device& device, GpuMesh& mesh);

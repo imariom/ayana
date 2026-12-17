@@ -47,9 +47,10 @@ private:
         PipelineKey key;
         u32 textures = 0;      // which of m_textureSets, for a textured one
         float distance = 0.0f; // from the camera, for blended ones
+        u32 level = 0;         // of detail
         // Drawn in one call with `o`: only what's in the object's own data may differ.
-        auto order() const { return std::tuple(key.value(), textures, mesh->vertexBuffer.index); } // like ones next to each other
-        bool alike(const Drawn& o) const { return mesh == o.mesh && textures == o.textures && key.value() == o.key.value(); }
+        auto order() const { return std::tuple(key.value(), textures, mesh->vertexBuffer.index, level); } // like ones next to each other
+        bool alike(const Drawn& o) const { return mesh == o.mesh && level == o.level && textures == o.textures && key.value() == o.key.value(); }
     };
     using TextureSetKey = std::array<rhi::TextureHandle, 5>;
     struct TextureSetLess {
@@ -74,6 +75,14 @@ private:
     void drawLines(rhi::CommandList& cmd, std::span<const LineDraw> lines, u32 frame);
     void fullscreen(rhi::CommandList& cmd, rhi::PipelineHandle pipeline, u32 frame, rhi::DescriptorSetHandle texture = {});
     void drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u32 firstObject, u32 frame, rhi::DescriptorSetHandle view);
+
+    // How simple a mesh may be drawn in this view, the same in its shadow: else one would fall on the other.
+    struct Detail {
+        math::vec3 eye{};
+        float pixel = 0.0f; // how many world units the allowed error is, one unit away; in a flat view, everywhere
+        bool flat = false;
+    } m_detail;
+    u32 levelOf(const DrawItem& item, const GpuMesh& mesh) const;
 
     Context& m_ctx;
     Sprites& m_sprites;

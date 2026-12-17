@@ -227,6 +227,11 @@ void InspectorPanel::drawAsset(EditorContext& ctx) {
             apply(model, "Scale");
             m_scaleEdit = 0.0f;
         }
+        int levels = model.levels ? 0 : 1;
+        if (choiceRow("Detail", levels, {"By distance", "Always full"}, "Simpler versions for a distance, made at import, where the difference is less than half a pixel")) {
+            model.levels = levels == 0;
+            apply(model, "Detail levels");
+        }
         int quality = static_cast<int>(model.textures);
         if (choiceRow("Textures", quality, {"Normal", "Fast", "Best", "None"}, kCompressionTip)) {
             model.textures = static_cast<assets::TextureQuality>(quality);
@@ -236,6 +241,7 @@ void InspectorPanel::drawAsset(EditorContext& ctx) {
             const math::vec3 s = mesh->boundsMax - mesh->boundsMin;
             readonlyRow("Size", nullptr, std::format("{:.2f} x {:.2f} x {:.2f}", s.x, s.y, s.z).c_str());
             readonlyRow("Triangles", nullptr, std::to_string(mesh->triangles).c_str());
+            readonlyRow("Detail levels", nullptr, mesh->levels ? std::format("{} simpler", mesh->levels).c_str() : "None");
         }
     }
     ImGui::EndDisabled();

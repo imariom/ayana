@@ -169,6 +169,18 @@ if(NOT MSVC)
     target_compile_options(bc7enc PRIVATE -O2)
 endif()
 
+# --- meshoptimizer (MIT): simpler versions of models, at import --------------------------
+CPMAddPackage(
+    NAME meshoptimizer
+    GITHUB_REPOSITORY zeux/meshoptimizer
+    GIT_TAG v1.3
+    EXCLUDE_FROM_ALL YES
+    SYSTEM YES)
+ayana_disable_warnings(meshoptimizer)
+if(NOT MSVC)
+    target_compile_options(meshoptimizer PRIVATE -O2) # in debug builds too, as bc7enc
+endif()
+
 # --- Jolt Physics (MIT): 3D physics, only with AYANA_PHYSICS_3D ---------------------
 # Without its debug drawing, profiler, object streams and compute shaders, and for any x64 processor of the last 15 years. The
 # same results on every platform, so a test or a replay can rely on them.

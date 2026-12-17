@@ -130,8 +130,24 @@ GpuMesh uploadMesh(rhi::Device& device, const MeshData& data, std::string_view n
 
 GpuMesh uploadMesh(rhi::Device& device, std::span<const Vertex> vertices, std::span<const u32> indices, std::string_view name,
                    std::span<const math::vec4> tangents, std::span<const assets::SkinVertex> skin,
-                   std::span<const std::array<u16, 4>> colors) {
-    return uploadStreams<u32>(device, vertices, indices, tangents, skin, colors, name);
+                   std::span<const std::array<u16, 4>> colors, std::span<const assets::ModelLevel> levels) {
+    if (levels.empty()) return uploadStreams<u32>(device, vertices, indices, tangents, skin, colors, name);
+    std::vector<u32> all(indices.begin(), indices.end());
+    std::vector<MeshLevel> parts;
+    for (const assets::ModelLevel& l : levels) {
+        parts.push_back({static_cast<u32>(all.size()), static_cast<u32>(l.indices.size()), l.error});
+        all.insert(all.end(), l.indices.begin(), l.indices.end());
+    }
+    GpuMesh g = uploadStreams<u32>(device, vertices, all, tangents, skin, colors, name);
+    g.indexCount = static_cast<u32>(indices.size());
+    g.levels = std::move(parts);
+    return g;
+}
+
+u32 GpuMesh::levelFor(float error) const {
+    u32 best = 0;
+    for (u32 i = 0; i < levels.size() && levels[i].error <= error; ++i) best = i + 1;
+    return best;
 }
 
 void destroyMesh(rhi::Device& device, GpuMesh& mesh) {

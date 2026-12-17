@@ -385,7 +385,7 @@ Goal: a small 3D scene you can play, with textured models, shadows, physics and 
   - Depends on: 2.8
   - Approach: Recast and Detour (zlib) in an optional module
 
-- [ ] **3.10 Add level of detail** `[MUST]` `[M]`
+- [x] **3.10 Add level of detail** `[MUST]` `[M]`
   - Why: distant objects cost as much as near ones
   - Current state: none
   - Done when: simpler meshes are generated at import and switch by screen size without obvious popping

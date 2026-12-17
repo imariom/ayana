@@ -228,6 +228,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     writeJoints(world);
     m_materialSets.clear(); // the shadows' lists and the view's use the same sets
     releaseStaleTextureSets();
+    m_detail = {camera.position, world.detailPixels * (camera.orthoHeight > 0.0f ? camera.orthoHeight : 2.0f * std::tan(camera.fovY * 0.5f)) / height, camera.orthoHeight > 0.0f};
     fu.shadow = {};
     if (world.sun.shadows && world.sun.intensity > 0.0f && world.sun.shadowStrength > 0.0f) addShadows(passes, world, camera, width / height, fu);
     ShadowMap& shadows = fu.shadow.x > 0.0f ? m_shadowMap : m_noShadow;
@@ -454,11 +455,25 @@ void Scene3D::addLights(const RenderWorld& world, const Camera& camera, float as
     m_ctx.stats.lights = count;
 }
 
+u32 Scene3D::levelOf(const DrawItem& item, const GpuMesh& mesh) const {
+    if (mesh.levels.empty() || m_detail.pixel <= 0.0f) return 0;
+    const float scale = std::max({length(item.model.cols[0].xyz()), length(item.model.cols[1].xyz()), length(item.model.cols[2].xyz())});
+    if (!(scale > 0.0f)) return 0;
+    float away = 1.0f;
+    if (!m_detail.flat) { // of its nearest point
+        const Box box = boxOf(item, mesh);
+        away = length(transformPoint(item.model, (box.min + box.max) * 0.5f) - m_detail.eye) - length(box.max - box.min) * 0.5f * scale;
+        if (!(away > 0.0f)) return 0;
+    }
+    return mesh.levelFor(m_detail.pixel * away / scale);
+}
+
 Scene3D::Drawn Scene3D::shadowOf(const DrawItem& item, const GpuMesh& gm) {
     const PipelineKey look = keyOf(item, gm);
     const bool holes = look.blend == MaterialBlend::Cutout;
     Drawn d{&item, &gm, {.blend = look.blend, .doubleSided = look.doubleSided, .textured = holes, .mirrored = look.mirrored, .shadow = true, .posed = look.posed}};
     if (holes) d.textures = texturesOf(*item.gpuMaterial);
+    d.level = levelOf(item, gm);
     return d;
 }
 
@@ -492,7 +507,7 @@ void Scene3D::addLocalShadows(PassList& passes, const RenderWorld& world) {
                 if (!sides[s].sees(item.model, box.min, box.max)) continue;
                 const Drawn d = shadowOf(item, *gm);
                 m_localCasters[lit.first + s].push_back(d);
-                const u64 what[] = {u64{gm->vertexBuffer.generation} << 32 | gm->vertexBuffer.index, d.key.value(), d.key.textured ? d.textures + 1u : 0u};
+                const u64 what[] = {u64{gm->vertexBuffer.generation} << 32 | gm->vertexBuffer.index, d.key.value(), d.key.textured ? d.textures + 1u : 0u, d.level};
                 content[s] = mixHash(mixHash(content[s], &item.model, sizeof(mat4)), what, sizeof(what));
                 if (item.firstJoint >= 0) content[s] = mixHash(content[s], &world.joints[static_cast<usize>(item.firstJoint)], item.jointCount * sizeof(mat4));
                 if (d.key.textured) {
@@ -706,6 +721,7 @@ void Scene3D::sortMeshes(const RenderWorld& world, const Camera& camera, const F
         Drawn d{&item, gm, keyOf(item, *gm)};
         d.key.samples = world.antiAlias;
         if (d.key.textured) d.textures = texturesOf(*item.gpuMaterial);
+        d.level = levelOf(item, *gm);
         const vec3 away = item.model.cols[3].xyz() - camera.position;
         d.distance = camera.orthoHeight > 0.0f ? dot(away, camera.forward()) : length(away);
         (d.key.blended() ? m_blended : m_solid).push_back(d);
@@ -737,10 +753,11 @@ void Scene3D::drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u
         }
         bindVertices(cmd, *d.mesh, d.key.streams());
         cmd.setIndexBuffer(d.mesh->indexBuffer, d.mesh->indexType);
-        cmd.drawIndexed(d.mesh->indexCount, count, 0, 0, firstObject + static_cast<u32>(i)); // each finds its own data by its number
+        const MeshLevel level = d.mesh->level(d.level);
+        cmd.drawIndexed(level.indexCount, count, level.firstIndex, 0, firstObject + static_cast<u32>(i)); // each finds its own data by its number
         ++m_ctx.stats.drawCalls;
         if (!d.key.shadow) m_ctx.stats.meshes += count;
-        m_ctx.stats.triangles += d.mesh->indexCount / 3 * count;
+        m_ctx.stats.triangles += level.indexCount / 3 * count;
         i = end;
     }
 }

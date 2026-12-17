@@ -178,6 +178,7 @@ struct RenderWorld {
     Environment environment; // 3D only
     math::vec3 skyAmbient{0.22f, 0.28f, 0.38f};
     math::vec3 groundAmbient{0.10f, 0.09f, 0.08f};
+    float detailPixels = 0.5f; // 3D: models use a simpler version when it's off by no more than this on the screen; 0: never (D-267)
     bool antiAlias = false; // 3D: smooth edges, with 4 samples a pixel
     bool drawGrid = true;
     bool drawSky = true;

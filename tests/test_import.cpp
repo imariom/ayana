@@ -357,3 +357,78 @@ TEST_CASE("compression: it's set per texture and per model, and kept") {
     CHECK(std::distance(fs::recursive_directory_iterator(dir / "shipped"), fs::recursive_directory_iterator()) == 2);
     fs::remove_all(dir);
 }
+
+namespace {
+// A ball with bumps. `faceted`: every face has its own corners, with its own normal.
+assets::ModelMesh bumpyBall(u32 around, u32 up, bool faceted) {
+    assets::ModelMesh m;
+    const auto corner = [&](u32 i, u32 k) {
+        const float a = math::kTwoPi * static_cast<float>(i % around) / static_cast<float>(around), b = math::kPi * static_cast<float>(k) / static_cast<float>(up);
+        const float r = 1.0f + 0.03f * std::sin(a * 5.0f) * std::sin(b * 4.0f);
+        const math::vec3 n{std::sin(b) * std::cos(a), std::cos(b), std::sin(b) * std::sin(a)};
+        return assets::ModelVertex{.position = n * r, .normal = n, .uv = {}};
+    };
+    for (u32 k = 0; k < up; ++k)
+        for (u32 i = 0; i < around; ++i) {
+            const assets::ModelVertex c[4] = {corner(i, k), corner(i + 1, k), corner(i + 1, k + 1), corner(i, k + 1)};
+            for (const auto& [x, y, z] : {std::array{0, 1, 2}, std::array{0, 2, 3}}) {
+                assets::ModelVertex v[3] = {c[x], c[y], c[z]};
+                const math::vec3 across = math::cross(v[1].position - v[0].position, v[2].position - v[0].position);
+                if (math::length(across) < 1e-9f) continue;
+                for (assets::ModelVertex& p : v) {
+                    if (faceted) p.normal = math::normalize(across);
+                    usize at = m.vertices.size();
+                    if (!faceted)
+                        for (at = 0; at < m.vertices.size() && !(m.vertices[at].position == p.position); ++at) {}
+                    if (at == m.vertices.size()) m.vertices.push_back(p);
+                    m.indices.push_back(static_cast<u32>(at));
+                }
+            }
+        }
+    return m;
+}
+} // namespace
+
+TEST_CASE("detail levels: each is simpler than the last, and as close to the mesh as it says") {
+    for (const bool faceted : {false, true}) {
+        CAPTURE(faceted);
+        assets::ModelMesh m = bumpyBall(48, 24, faceted);
+        assets::makeLevels(m);
+        REQUIRE(m.levels.size() >= 3);
+        usize before = m.indices.size();
+        float error = 0.0f;
+        for (const assets::ModelLevel& l : m.levels) {
+            CHECK(l.indices.size() % 3 == 0);
+            CHECK(l.indices.size() <= before * 4 / 5);
+            CHECK(l.error >= error);
+            CHECK(*std::ranges::max_element(l.indices) < m.vertices.size());
+            float off = 0.0f; // the middles of its faces are on its surface: how far is the ball's?
+            for (usize i = 0; i < l.indices.size(); i += 3) {
+                const math::vec3 p = (m.vertices[l.indices[i]].position + m.vertices[l.indices[i + 1]].position + m.vertices[l.indices[i + 2]].position) / 3.0f;
+                const float r = math::length(p), a = std::atan2(p.z, p.x), b = std::acos(std::clamp(p.y / r, -1.0f, 1.0f));
+                off = std::max(off, std::abs(r - (1.0f + 0.03f * std::sin(a * 5.0f) * std::sin(b * 4.0f))));
+            }
+            CHECK(off < l.error * 3.0f + 0.01f);
+            before = l.indices.size();
+            error = l.error;
+        }
+    }
+}
+
+TEST_CASE("detail levels: none for small meshes, nor where the picture would smear") {
+    assets::ModelMesh small = bumpyBall(8, 4, false);
+    assets::makeLevels(small);
+    CHECK(small.levels.empty());
+    assets::ModelMesh palette = bumpyBall(24, 12, true); // each face from somewhere else in the picture
+    for (usize i = 0; i < palette.vertices.size(); ++i) palette.vertices[i].uv = {static_cast<float>(i / 3 % 8) / 8.0f, static_cast<float>(i / 24 % 8) / 8.0f};
+    const usize faces = palette.indices.size();
+    assets::makeLevels(palette);
+    for (const assets::ModelLevel& l : palette.levels)
+        for (usize i = 0; i < l.indices.size(); i += 3)
+            CHECK(palette.vertices[l.indices[i]].uv == palette.vertices[l.indices[i + 1]].uv); // still one place for a face
+    CHECK(palette.indices.size() == faces);
+    ImportSettings s;
+    ModelImport{.levels = false}.store(s);
+    CHECK((s == ImportSettings{{"model.detail_levels", "off"}}));
+    CHECK(!ModelImport::from(s).levels);
+}

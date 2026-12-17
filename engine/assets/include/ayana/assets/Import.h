@@ -71,6 +71,7 @@ struct TextureImport {
 
 struct ModelImport {
     float scale = 1.0f; // model.scale: e.g. 0.01 for a model made in centimeters
+    bool levels = true; // model.detail_levels off: no simpler versions for a distance
     TextureQuality textures = TextureQuality::Normal; // model.texture_compression: of the images inside it
     bool operator==(const ModelImport&) const = default;
 
@@ -105,6 +106,9 @@ std::optional<PackedTexture> importMaterialImage(const std::filesystem::path& so
 
 // A sky from a .hdr file.
 std::optional<ImportedSky> importSky(const std::filesystem::path& source, const std::filesystem::path& cache, std::string* error = nullptr);
+
+// Fills ModelMesh::levels: each about half the triangles of the one before, until it would look too different or there's little to save.
+void makeLevels(ModelMesh& mesh);
 
 // Deletes the results used longest ago until the folder holds at most `maxBytes`. Returns how many it deleted.
 usize pruneImportCache(const std::filesystem::path& cache, u64 maxBytes);
