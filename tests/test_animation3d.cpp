@@ -6,6 +6,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <random>
 
 using namespace ayana;
 using namespace ayana::scene;
@@ -330,4 +331,72 @@ TEST_CASE("Animator 3D: root motion moves the object, or its character, instead 
     for (int i = 0; i < 30; ++i) g.system.update(g.s, 1.0f / 60.0f);
     CHECK(g.s.worldRotation(body).y == doctest::Approx(0.0f));
     CHECK(near(g.node("Hat"), {-2 * std::sqrt(0.5f), 1 + 2 * std::sqrt(0.5f), 0}, 0.06f)); // the bend shows
+}
+
+// --- Inverse kinematics (TODO 3.8, D-263) ---
+
+namespace {
+// A leg that hangs down: hips, thigh, knee, ankle, the last turned in its parent so that not everything lines up; and an arm's length for each bone.
+Rig legRig() {
+    Rig r;
+    r.nodes = {{"Root", -1, {0, 2, 0}, quat::fromEuler({0, 0.7f, 0})}, {"Thigh", 0, {0.2f, 0, 0}, quat::fromEuler({0.1f, 0, 0.2f})}, {"Knee", 1, {0, -1, 0}, quat::fromEuler({0.5f, 0, 0})},
+               {"Foot", 2, {0, -0.8f, 0}, quat::fromEuler({-0.3f, 0.4f, 0})}, {"Toe", 3, {0, 0, 0.2f}}};
+    return r;
+}
+quat turnIn(const Rig& rig, const Pose& p, i32 node) {
+    quat q;
+    for (i32 n = node; n >= 0; n = rig.nodes[static_cast<usize>(n)].parent) q = p.places[static_cast<usize>(n)].rotation * q;
+    return q;
+}
+} // namespace
+
+TEST_CASE("inverse kinematics: a limb reaches, keeps its lengths and how its end is turned, and bends to the pole") {
+    const Rig rig = legRig();
+    std::mt19937 rng(3);
+    const auto random = [&](float lo, float hi) { return std::uniform_real_distribution<float>(lo, hi)(rng); };
+    const vec3 hip = nodeAt(rig, restPose(rig), "Thigh");
+    for (int i = 0; i < 300; ++i) {
+        Pose p = restPose(rig);
+        p.places[1].rotation = quat::fromEuler({random(-1, 1), random(-1, 1), random(-1, 1)});
+        const quat foot = turnIn(rig, p, 3);
+        const vec3 way = math::normalize(vec3{random(-1, 1), random(-1, 1), random(-1, 1)}), pole = hip + vec3{random(-3, 3), random(-3, 3), random(-3, 3)};
+        const float away = random(0.0f, 2.6f);
+        REQUIRE(reachFor(rig, p, 3, hip + way * away, 1.0f, pole));
+        const vec3 knee = nodeAt(rig, p, "Knee"), end = nodeAt(rig, p, "Foot");
+        INFO("round " << i << ", " << away << " away");
+        CHECK(near(end, hip + way * std::clamp(away, 0.2f, 1.8f), 5e-3f)); // as far as it can: the bones are 1 and 0.8
+        CHECK(math::length(knee - hip) == doctest::Approx(1.0f).epsilon(0.001));
+        CHECK(math::nearlyEqualRotation(turnIn(rig, p, 3), foot, 1e-3f));
+        const auto aside = [&](vec3 v) { return v - hip - way * math::dot(v - hip, way); };
+        if (math::length(aside(knee)) > 0.05f && math::length(aside(pole)) > 0.2f) CHECK(math::dot(math::normalize(aside(knee)), math::normalize(aside(pole))) > 0.995f);
+    }
+    // Half of the way with half the weight; none at all changes nothing; and a joint with too little above it can't.
+    Pose p = restPose(rig);
+    const vec3 from = nodeAt(rig, p, "Foot"), to = hip + vec3{0.4f, -1.2f, 0.3f};
+    CHECK(reachFor(rig, p, 3, to, 0.5f));
+    CHECK(near(nodeAt(rig, p, "Foot"), (from + to) * 0.5f, 2e-3f));
+    const vec3 stays = nodeAt(rig, p, "Foot");
+    CHECK(reachFor(rig, p, 3, {}, 0.0f));
+    CHECK(near(nodeAt(rig, p, "Foot"), stays));
+    CHECK_FALSE(reachFor(rig, p, 1, to));
+    CHECK_FALSE(reachFor(rig, p, -1, to));
+}
+
+TEST_CASE("inverse kinematics: a head looks at a point, but no further round than it may") {
+    const Rig rig = legRig();
+    const i32 foot = rig.node("Foot");
+    const auto ahead = [&](const Pose& p) { return math::rotate(turnIn(rig, p, foot) * math::conjugate(turnIn(rig, restPose(rig), foot)), {0, 0, 1}); };
+    Pose p = restPose(rig);
+    const vec3 eye = nodeAt(rig, p, "Foot"), target = eye + vec3{2, 1, 3};
+    lookToward(rig, p, foot, target);
+    CHECK(near(ahead(p), math::normalize(vec3{2, 1, 3})));
+    CHECK(near(nodeAt(rig, p, "Foot"), eye));
+    p = restPose(rig);
+    lookToward(rig, p, foot, eye + vec3{5, 0, 0}, 1.0f, math::radians(30.0f));
+    CHECK(near(ahead(p), {0.5f, 0, std::sqrt(0.75f)}));
+    p = restPose(rig);
+    lookToward(rig, p, foot, eye + vec3{5, 0, 0}, 0.5f);
+    CHECK(near(ahead(p), {std::sqrt(0.5f), 0, std::sqrt(0.5f)}));
+    lookToward(rig, p, foot, eye - ahead(p)); // right behind: somewhere round, not nowhere
+    CHECK(std::isfinite(ahead(p).x));
 }

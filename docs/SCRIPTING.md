@@ -926,6 +926,15 @@ end
 A **layer** plays on part of the body, such as waving while walking. **Root Motion** makes the steps in the clips move the object, or its Character
 Controller 3D.
 
+**Reaching and looking** go on top of whatever plays, for one frame at a time (D-263):
+
+```lua
+self:reach_for("Hand Right", door.position, 1)          -- bends the arm; 1 is how much of it shows
+self:look_toward("Head", friend.position, 0.8, 60)      -- turns by at most 60 degrees
+```
+
+A **Foot Placement** next to the Animator 3D puts the feet on slopes and steps: name the two ankle joints.
+
 `clip_time()` and `clip_length(name)` say how far it is, and `joint_position(name)` where a joint is in the world. To keep an object in a hand, put it under
 the character, with a **Joint Follower** that names the joint.
 

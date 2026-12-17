@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
 import numpy as np  # noqa: E402
 
+import explorer  # noqa: E402
 import glb  # noqa: E402
 import models  # noqa: E402
 import pictures  # noqa: E402
@@ -245,7 +246,7 @@ def forest(pack: str) -> tuple[Scene, dict[str, bytes]]:
     terrain = models.graded(models.terrain_of(demo), [(13.0, before.at(13.0, -11.0), -11.0), (12.4, 1.3, -14.0), (11.3, 2.5, -17.5), (10.5, 3.85, -20.5), (10.4, 5.0, -23.2)], 1.25)
     ground = models.Ground(terrain)
     files = {"terrain": glb.write([glb.Node("terrain", [terrain])]), "water": models.water_of(demo), "hills": models.hills((2.0, -6.0), 35.0),
-             "explorer": models.explorer(pack), "leaves": models.leaves(pack), "slab": models.slab(), "bridge_steps": models.steps(7, 0.255, 0.42, 2.3), "star": models.star(), "portal": models.portal(),
+             "explorer": explorer.build(pack), "leaves": models.leaves(pack), "slab": models.slab(), "bridge_steps": models.steps(7, 0.255, 0.42, 2.3), "star": models.star(), "portal": models.portal(),
              "lantern": models.lantern(pack), **{n: models.plain(pack, n) for n in models.PLAIN}}
     scene = Scene()
     rng = np.random.default_rng(8)
@@ -258,22 +259,17 @@ def forest(pack: str) -> tuple[Scene, dict[str, bytes]]:
     scene.add("Camera", (START[0], 3.4, START[1] + 4.5), rotation=turn(0, -12),
               parts=["CameraComponent { mode Perspective fovYDegrees 52 farPlane 260 bloomStrength 0.3 bloomSpread 0.75 }", "AudioListener {}", script("FollowCamera", "camera")])
 
-    # The explorer, in parts that its script moves.
+    # The explorer: what moves and collides, and under it the figure, which faces the other way in its file.
     y = ground.at(*START)
     hero = scene.add("Explorer", (START[0], y + 0.1, START[1]), tag="Player", parts=[
         "Collider3D { shape Capsule radius 0.27 height 1.3 offset (0 0.65 0) friction 0 }",
         "CharacterController3D { maxSlope 52 stepHeight 0.36 gravityScale 1.9 }", script("Explorer", "explorer")])
-    figure = scene.add("Figure", parent=hero)
-    body = scene.add("Body", parent=figure, parts=[model("explorer", "Body")])
-    where = {n.name: n.at for n in glb_parts(files["explorer"])}
-    for part in ("Head", "Scarf", "Arm Left", "Arm Right"):
-        key = scene.add(part, where[part], parent=body, parts=[model("explorer", part)])
-        if part == "Arm Right":
-            hand = np.array([0.335, 0.49, -0.045]) - np.array(where[part])
-            hold = scene.add("Lantern", hand, parent=key, parts=[model("lantern")])
-            scene.add("Lantern Light", (0, -0.22, -0.1), parent=hold, parts=["Light { kind Point color (1 0.58 0.22) intensity 3.2 range 7 shadowStart 0.2 }"])
-    for part in ("Leg Left", "Leg Right"):
-        scene.add(part, where[part], parent=figure, parts=[model("explorer", part)])
+    path = "Models/explorer.animator"
+    figure = scene.add("Figure", parent=hero, rotation=turn(180), parts=[
+        model("explorer"), f'Animator3D {{ animator @{guid(path)} "{path}" }}',
+        'FootPlacement { leftFoot "Foot Left" rightFoot "Foot Right" reach 0.38 }', script("Footsteps", "footsteps")])
+    hold = scene.add("Lantern", parent=figure, parts=[model("lantern"), 'JointFollower { joint "Hand Right" offset (0 -0.06 0.02) turns false }'])
+    scene.add("Lantern Light", (0, -0.22, 0.1), parent=hold, parts=["Light { kind Point color (1 0.58 0.22) intensity 3.2 range 7 shadowStart 0.2 }"])
 
     scene.add("Ground", parts=[model("terrain"), "Collider3D { shape Mesh friction 0.8 }"])
     scene.add("Hills", parts=[model("hills")])
@@ -387,14 +383,6 @@ def forest(pack: str) -> tuple[Scene, dict[str, bytes]]:
 SUN = (157.0, -21.0)  # which way it shines: the yaw and the pitch. It stands low over the ruins, ahead and to the left
 
 
-def glb_parts(data: bytes):
-    import tempfile
-    with tempfile.NamedTemporaryFile(suffix=".glb") as f:
-        f.write(data)
-        f.flush()
-        return glb.read(f.name)
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--pack", required=True, help="the Polyland pack's folder")
@@ -404,6 +392,7 @@ def main() -> int:
     scene, files = forest(pack)
     for name, data in sorted(files.items()):
         asset(args.out, f"Models/{name}.glb", data)
+    asset(args.out, "Models/explorer.animator", explorer.ANIMATOR.encode())
     for name, make in sounds.SOUNDS.items():
         asset(args.out, f"Audio/{name}.wav", sounds.wav(make()))
     for name, make in pictures.PICTURES.items():

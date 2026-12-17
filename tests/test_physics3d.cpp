@@ -1,5 +1,6 @@
 // 3D physics in a scene (TODO 2.8): what bodies and colliders do, what scripts hear of, and queries.
 #include <ayana/assets/AssetDatabase.h>
+#include <ayana/scene/Animation3D.h>
 #include <ayana/scene/Physics3D.h>
 #include <doctest/doctest.h>
 
@@ -434,4 +435,58 @@ TEST_CASE("3D characters: triggers see them, teleports and ceilings work, and fl
     const vec3 still = w.feet();
     w.run(0.5f);
     CHECK(w.feet() == still);
+}
+
+TEST_CASE("3D physics: an animated figure puts its feet on steps and slopes") {
+    World w;
+    REQUIRE(w.physics);
+    assets::AssetDatabase db;
+    REQUIRE(db.open(std::filesystem::path(AYANA_SOURCE_DIR) / "samples/LostGate/Assets/Models")); // the explorer, 1.25 high
+    scene::AnimatorSystem3D animators;
+    animators.setAssets(&db);
+    animators.setPhysics(w.physics.get());
+    w.floor();
+    const EntityId step = w.add("Step", {1.0f, 0.1f, 0}, {.size = {2, 0.2f, 2}}); // under its left boot only: that's at +X
+    const EntityId man = w.scene.create("Man");
+    scene::MeshRenderer mesh;
+    mesh.model = "explorer.glb";
+    w.scene.set(man, mesh);
+    w.scene.set<scene::Animator3D>(man, {.clip = "Idle", .speed = 0.0f});
+    w.start();
+    w.step();
+    const scene::Rig& rig = *animators.rig("explorer.glb");
+    const auto joint = [&](const char* name) { return (w.scene.worldMatrix(man) * w.scene.get<scene::Animator3D>(man)->nodes[static_cast<usize>(rig.node(name))]).cols[3].xyz(); };
+    const auto settle = [&] { for (int i = 0; i < 90; ++i) animators.update(w.scene, 1.0f / 60.0f); };
+    settle();
+    const vec3 left = joint("Foot Left"), right = joint("Foot Right"), hips = joint("Hips");
+    w.scene.set<scene::FootPlacement>(man, {.leftFoot = "Foot Left", .rightFoot = "Foot Right"});
+    settle();
+    CHECK(joint("Foot Left").y == doctest::Approx(left.y + 0.2f).epsilon(0.02));
+    CHECK(joint("Foot Right").y == doctest::Approx(right.y).epsilon(0.02));
+    CHECK(joint("Hips").y == doctest::Approx(hips.y));
+    CHECK(joint("Knee Left").z > joint("Knee Right").z + 0.02f); // it bends to the front
+
+    // Standing on the step, the other foot reaches down, and the hips come along.
+    w.scene.transform(man).position.y = 0.2f;
+    settle();
+    CHECK(joint("Foot Left").y == doctest::Approx(left.y + 0.2f).epsilon(0.02));
+    CHECK(joint("Foot Right").y == doctest::Approx(right.y).epsilon(0.02));
+    CHECK(joint("Hips").y == doctest::Approx(hips.y).epsilon(0.02));
+
+    // On a slope that rises ahead, both boots turn with it.
+    w.scene.destroy(step);
+    w.scene.transform(man).position.y = 0.0f;
+    const EntityId ramp = w.add("Ramp", {0, -0.5f, 0}, {.size = {4, 1, 4}});
+    w.scene.transform(ramp).rotation = math::quat::fromEuler({math::radians(-20.0f), 0, 0});
+    w.scene.destroy(w.scene.find(w.scene.guid(w.scene.all().front()))); // the floor
+    w.step();
+    settle();
+    const scene::Animator3D& a = *w.scene.get<scene::Animator3D>(man);
+    const vec3 toe = math::normalize(math::transformDir(a.nodes[static_cast<usize>(rig.node("Foot Left"))], {0, 0, 1}));
+    CHECK(toe.y == doctest::Approx(std::sin(math::radians(20.0f))).epsilon(0.25));
+
+    // In the air they hang as the clip says; and its weight takes it away.
+    w.scene.get<scene::FootPlacement>(man)->weight = 0.0f;
+    settle();
+    CHECK(joint("Foot Left").y == doctest::Approx(left.y).epsilon(0.01));
 }

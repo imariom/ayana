@@ -24,6 +24,12 @@ public class Driver : Behaviour
     {
         var f = Game.Frame();
         if (f == 31) Say("bending");
+        if (f >= 132 && f <= 160)
+        {
+            dancer.ReachFor("Hat", new Vector3(-2, 1.5f, 0.5f), 1, new Vector3(-5, 1, 0));
+            if (f == 150) dancer.LookToward("Hat", new Vector3(-2, 1.5f, 9), 1, 20);
+            if (f == 140) Engine.Print($"parity: dancer reaches {V(dancer.JointPosition("Hat")!.Value)} by {V(dancer.JointPosition("High")!.Value)}");
+        }
         if (f == 40) dancer.SetAnimFloat("way", 1);
         if (f == 70 || f == 130) Engine.Print($"parity: dancer {dancer.AnimState()} {V(dancer.JointPosition("Hat")!.Value)} at {R(dancer.AnimTime())} way {R(dancer.AnimFloat("way"))}");
         if (f == 120) dancer.TriggerAnim("hop");

@@ -4103,6 +4103,18 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-263 Feet, hands and heads that meet the world (2026-12-17, TODO 3.8)
+
+* **Two solvers,** done after the clips: one bends a limb of two bones so that its end is at a point, worked out directly rather than by steps; the other turns
+  a joint towards a point, up to a limit. The end of a limb keeps its own direction, and a knee bends the way it did in the clip, or to a pole.
+* **Scripts ask each frame** (`reach_for`, `look_toward`), so there's nothing to switch off: what isn't asked for again is gone.
+* **Foot Placement,** a component, looks for 3D colliders under each foot. The ground that the clips were made on is the object's own height, so each foot keeps
+  its way through the air and gets the difference. The hips come down as far as the lower foot needs. In the air (a Character Controller that isn't on the
+  ground) it lets go.
+* **Ahead is +Z** for a model's joints, as in glTF, although objects look along -Z.
+* **The Lost Gate's explorer has a skeleton now:** 17 joints, weights and four clips, made by `tools/lostgate-assets/explorer.py` from the pack's still figure.
+  It uses a blend, foot placement, look_toward, a Joint Follower for the lantern, and events for its steps. This replaces the parts turned by a script (D-256).
+
 ## D-262 Animators for 3D, in the files 2D has (2026-12-17, TODO 3.7)
 
 * **One kind of file,** `.animator`, one panel, and the same script functions (`set_anim_float`, `trigger_anim`, `anim_state`, ...). For an Animator 3D a state's

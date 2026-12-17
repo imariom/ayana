@@ -15,6 +15,11 @@ end
 function on_update(self, dt)
     local f = game.frame()
     if f == 31 then say("bending") end
+    if f >= 132 and f <= 160 then
+        dancer:reach_for("Hat", vec(-2, 1.5, 0.5), 1, vec(-5, 1, 0))
+        if f == 150 then dancer:look_toward("Hat", vec(-2, 1.5, 9), 1, 20) end
+        if f == 140 then print(`parity: dancer reaches {v(dancer:joint_position("Hat"))} by {v(dancer:joint_position("High"))}`) end
+    end
     if f == 40 then dancer:set_anim_float("way", 1) end
     if f == 70 or f == 130 then print(`parity: dancer {dancer:anim_state()} {v(dancer:joint_position("Hat"))} at {r(dancer:anim_time())} way {r(dancer:anim_float("way"))}`) end
     if f == 120 then dancer:trigger_anim("hop") end

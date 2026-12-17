@@ -12,6 +12,7 @@
 #include "ayana/scene/ParticleState.h"
 #include "ayana/scene/Tilemap.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -719,6 +720,17 @@ struct Animator3D {
     std::vector<std::pair<std::string, float>> params;
     AYANA_IGNORE()
     std::string loaded;        // the animator they belong to
+    // What scripts asked for this frame (reach_for and look_toward): done on top of the clips, then forgotten.
+    struct Aim {
+        bool look = false; // else it's a reach
+        std::string joint;
+        math::vec3 point{}; // in the world
+        float weight = 1.0f;
+        float limit = math::kPi;
+        std::optional<math::vec3> pole{};
+    };
+    AYANA_IGNORE()
+    std::vector<Aim> aims;
     AYANA_IGNORE()
     std::string model;         // what they're from
     AYANA_IGNORE()
@@ -727,6 +739,31 @@ struct Animator3D {
     std::vector<math::mat4> nodes;  // where the model's nodes are in its own space
     AYANA_IGNORE()
     math::vec3 boxMin{}, boxMax{};  // around it
+};
+
+// Puts the feet of an animated model on the ground there is: on steps and slopes, with the knees bending (TODO 3.8, D-263). Next to an Animator 3D.
+// It looks for 3D colliders under each foot, and takes the object's own height as the ground its clips were made on.
+AYANA_COMPONENT(DisplayName = "Foot Placement", Category = "Rendering", Icon = "user")
+struct FootPlacement {
+    bool enabled = true;
+    AYANA_FIELD(ModelJoint, Tooltip = "The joint at the left ankle. The knee and the hip are the two above it")
+    std::string leftFoot;
+    AYANA_FIELD(ModelJoint, Tooltip = "The joint at the right ankle")
+    std::string rightFoot;
+    AYANA_FIELD(Min = 0, Step = 0.01, Tooltip = "How far above or below the object a foot may go, in world units")
+    float reach = 0.4f;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.05, Tooltip = "How much of it shows")
+    float weight = 1.0f;
+    AYANA_FIELD(Min = 0, Step = 0.5, Tooltip = "How fast feet find a new height. 0: at once")
+    float speed = 14.0f;
+    AYANA_FIELD(Tooltip = "Whether the feet lie flat on slopes")
+    bool turnFeet = true;
+    AYANA_IGNORE()
+    float heights[2]{}; // of the ground under each foot, from the object's own
+    AYANA_IGNORE()
+    math::vec3 slopes[2]{{0, 1, 0}, {0, 1, 0}};
+    AYANA_IGNORE()
+    float hips = 0.0f;  // how far down they are
 };
 
 // Keeps an object at a joint of an animated model (TODO 3.6): a sword in a hand. The model is on this object's parent, or above it. The
@@ -738,6 +775,8 @@ struct JointFollower {
     std::string joint;
     AYANA_FIELD(Step = 0.01, Tooltip = "How far from the joint, in its own directions")
     math::vec3 offset{};
+    AYANA_FIELD(Tooltip = "Whether it turns with the joint, or keeps its own rotation: a lantern that hangs from a hand")
+    bool turns = true;
     AYANA_FIELD(Step = 1, Tooltip = "Degrees around the joint's X, Y and Z")
     math::vec3 turn{};
 };

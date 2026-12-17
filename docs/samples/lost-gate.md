@@ -23,7 +23,8 @@ blue mark shows where the gate is.
 
 | Piece | Where |
 |---|---|
-| The explorer | `Explorer.cs`: a [Character Controller 3D](../SCRIPTING.md#3d-physics-d-252). The figure has no skeleton: head, scarf, arms and legs are objects of their own, parts of one model (Mesh Renderer > Part), which the script turns around their joints |
+| The explorer | `Explorer.cs`: a [Character Controller 3D](../SCRIPTING.md#3d-physics-d-252). The figure under it is an [animated model](../SCRIPTING.md#animated-3d-models-d-261): `explorer.animator` blends standing, walking and running by the speed, **Foot Placement** puts the boots on slopes and steps, and the head looks at a shard close by. `Footsteps.cs` plays a sound at the clips' step events |
+| The lantern | A **Joint Follower** keeps it at the right hand; the script swings it |
 | The camera | `FollowCamera.cs`: behind the explorer, turned by the mouse or the stick, swinging round by itself after a while. It casts a sphere, so it comes closer instead of going through rocks; trees are on the collision layer **Scenery**, which it looks past |
 | Floating stones | `MovingStone.cs`: Kinematic bodies moved in `OnFixedUpdate`; the controller rides them |
 | Shards, lantern posts, the gate | `StarShard.cs`, `LanternPost.cs`, `Gate.cs`: trigger colliders |
@@ -31,7 +32,7 @@ blue mark shows where the gate is.
 | Falling leaves | `FallingLeaves.cs`: 54 small meshes that follow the camera round, as particles are 2D only |
 | Light | A low sun with shadows, a point light in each lantern, and a **Sky and Fog** with sun shafts (D-255). Bloom on the camera |
 | Ground | One mesh, also the collider. Edges of the world are four walls that aren't seen |
-| Models, sounds, pictures, scene | `tools/lostgate-assets/`. Generated files are committed |
+| Models, sounds, pictures, scene | `tools/lostgate-assets/`. `explorer.py` gives the pack's still figure its skeleton and clips. Generated files are committed |
 | Test | `tests/playtest/test_lostgate.py` (ctest `lost_gate`): the keys, the stream, and the whole game, which a pilot script plays twice with the same result |
 
 Turn off LostGate's **Show Title** (on the object "Game") to play at once.

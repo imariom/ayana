@@ -2373,6 +2373,7 @@ void ScriptSystem::init(scene::Scene& scene, scene::SimulationSystem* simulation
     m->animators.setLoader(m->loader);
     m->ctx.animators = &m->animators;
     m->ctx.animators3D = &m->animators3D;
+    m->animators3D.setPhysics(m->ctx.physics3D);
     m->ctx.terrains = &m->terrains;
 #ifdef NDEBUG
     m->ctx.debugDrawing = m_debugDrawing.value_or(false);

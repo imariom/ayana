@@ -39,70 +39,26 @@ entity e9e82f948481d69e3c0d9a1c322bdb06 {
 entity e45f33b424a0ceeeefaa9c401ad3419b {
   parent e9e82f948481d69e3c0d9a1c322bdb06
   EntityInfo { name "Figure" }
-  Transform { position (0 0 0) }
-}
-
-entity 4858f724f4ca0a248994ea92efd27004 {
-  parent e45f33b424a0ceeeefaa9c401ad3419b
-  EntityInfo { name "Body" }
-  Transform { position (0 0 0) }
-  MeshRenderer { model @5b40a08fd2a1c6659daeac3469559aa9 "Models/explorer.glb" part "Body" material { baseColor (1 1 1) } }
-}
-
-entity 458db43ae7bf25a80c2eed2084db5aca {
-  parent 4858f724f4ca0a248994ea92efd27004
-  EntityInfo { name "Head" }
-  Transform { position (0 0.97 0) }
-  MeshRenderer { model @5b40a08fd2a1c6659daeac3469559aa9 "Models/explorer.glb" part "Head" material { baseColor (1 1 1) } }
-}
-
-entity 591712f0b1406fb2ef4ec07c50537317 {
-  parent 4858f724f4ca0a248994ea92efd27004
-  EntityInfo { name "Scarf" }
-  Transform { position (0 0.98 0.12) }
-  MeshRenderer { model @5b40a08fd2a1c6659daeac3469559aa9 "Models/explorer.glb" part "Scarf" material { baseColor (1 1 1) } }
-}
-
-entity 9b1eaf18f3e9570cc4b8e18f650a4dd8 {
-  parent 4858f724f4ca0a248994ea92efd27004
-  EntityInfo { name "Arm Left" }
-  Transform { position (-0.2 0.89 0) }
-  MeshRenderer { model @5b40a08fd2a1c6659daeac3469559aa9 "Models/explorer.glb" part "Arm Left" material { baseColor (1 1 1) } }
-}
-
-entity 76f33903362201f9f2323b3eae33bd71 {
-  parent 4858f724f4ca0a248994ea92efd27004
-  EntityInfo { name "Arm Right" }
-  Transform { position (0.2 0.89 0) }
-  MeshRenderer { model @5b40a08fd2a1c6659daeac3469559aa9 "Models/explorer.glb" part "Arm Right" material { baseColor (1 1 1) } }
+  Transform { position (0 0 0) rotation (0 1 0 0) }
+  MeshRenderer { model @5b40a08fd2a1c6659daeac3469559aa9 "Models/explorer.glb" material { baseColor (1 1 1) } }
+  Animator3D { animator @b8046e1593191fc39befd16db9bb956e "Models/explorer.animator" }
+  FootPlacement { leftFoot "Foot Left" rightFoot "Foot Right" reach 0.38 }
+  Scripts { entries [ { id 761f78445a974658f8724f254a4eaeb9 language CSharp path "" className "Footsteps" enabled true properties [  ] } ] }
 }
 
 entity 0976da1ea578f8205a0ab1644ffbae46 {
-  parent 76f33903362201f9f2323b3eae33bd71
+  parent e45f33b424a0ceeeefaa9c401ad3419b
   EntityInfo { name "Lantern" }
-  Transform { position (0.135 -0.4 -0.045) }
+  Transform { position (0 0 0) }
   MeshRenderer { model @80c21907bf0c05578e0d58eb304a17f5 "Models/lantern.glb" material { baseColor (1 1 1) } }
+  JointFollower { joint "Hand Right" offset (0 -0.06 0.02) turns false }
 }
 
 entity 24fc31546e30982c35f1ae7b4611ca0c {
   parent 0976da1ea578f8205a0ab1644ffbae46
   EntityInfo { name "Lantern Light" }
-  Transform { position (0 -0.22 -0.1) }
+  Transform { position (0 -0.22 0.1) }
   Light { kind Point color (1 0.58 0.22) intensity 3.2 range 7 shadowStart 0.2 }
-}
-
-entity 6fc5557313e58b64b94a11f3c72abf14 {
-  parent e45f33b424a0ceeeefaa9c401ad3419b
-  EntityInfo { name "Leg Left" }
-  Transform { position (-0.1 0.46 0) }
-  MeshRenderer { model @5b40a08fd2a1c6659daeac3469559aa9 "Models/explorer.glb" part "Leg Left" material { baseColor (1 1 1) } }
-}
-
-entity 719b7edd49a88d3b2b55ff0f20f5d824 {
-  parent e45f33b424a0ceeeefaa9c401ad3419b
-  EntityInfo { name "Leg Right" }
-  Transform { position (0.1 0.46 0) }
-  MeshRenderer { model @5b40a08fd2a1c6659daeac3469559aa9 "Models/explorer.glb" part "Leg Right" material { baseColor (1 1 1) } }
 }
 
 entity b03f927d0db0fe591ecd79e07253649b {

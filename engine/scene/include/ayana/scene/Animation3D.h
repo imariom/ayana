@@ -18,6 +18,8 @@
 
 namespace ayana::scene {
 
+class Physics3D;
+
 // What animations need of a model: no vertices.
 struct Rig {
     std::vector<assets::ModelNode> nodes; // parents before their children, as they stand at rest
@@ -50,6 +52,18 @@ void blendPose(Pose& pose, const Pose& to, float part, std::span<const float> we
 
 // Where the nodes are in the model's own space.
 std::vector<math::mat4> nodePlaces(const Rig& rig, const Pose& pose);
+
+// --- Inverse kinematics (TODO 3.8, D-263): what a pose must become for a joint to be somewhere. In the model's space. ---
+
+// Bends a limb so that its end, a hand or a foot, is at `target`, or as near as it reaches: turns the joint above it, and the one above that. The end
+// keeps its own direction. It bends the way it did, or towards `pole`. False when the joint has no two above it.
+bool reachFor(const Rig& rig, Pose& pose, i32 end, math::vec3 target, float weight = 1.0f, std::optional<math::vec3> pole = std::nullopt);
+// Turns a joint so that what's ahead of it (+Z as the model stands at rest, as glTF has it) points at `target`, by at most `limit` radians.
+void lookToward(const Rig& rig, Pose& pose, i32 joint, math::vec3 target, float weight = 1.0f, float limit = math::kPi);
+// Turns a node in the model's space, on top of the turn it has.
+void turnNode(const Rig& rig, Pose& pose, i32 node, math::quat by);
+// The shortest turn from one direction to another.
+math::quat turnBetween(math::vec3 from, math::vec3 to);
 // What the vertices are moved by, for each joint, and a box around all of them.
 struct Skinning {
     std::vector<math::mat4> joints;
@@ -61,6 +75,7 @@ Skinning skinning(const Rig& rig, std::span<const math::mat4> places);
 class AnimatorSystem3D {
 public:
     void setAssets(const assets::AssetDatabase* assets) { m_assets = assets; }
+    void setPhysics(const Physics3D* physics) { m_physics = physics; } // what feet stand on. Null: they stay as they are
     using Event = AnimatorSystem2D::Event;
     std::vector<Event> update(Scene& scene, float dt); // the clips' events, in order
     void invalidate(std::string_view path = {}); // a model or an animator file changed; empty: all
@@ -84,7 +99,9 @@ private:
     const AnimatorController2D* start(Animator3D& a); // its parameters and states, when it has an animator
     void pose(Scene& scene, EntityId e, Animator3D& a, const Rig& rig, float dt, std::vector<Event>& events);
     std::unordered_map<std::string, std::unique_ptr<AnimatorController2D>> m_animators; // null: can't be read
+    void placeFeet(const Scene& scene, EntityId e, FootPlacement& f, const Rig& rig, Pose& pose, float dt) const;
     const assets::AssetDatabase* m_assets = nullptr;
+    const Physics3D* m_physics = nullptr;
     std::unordered_map<std::string, std::unique_ptr<Rig>> m_rigs; // null: can't be used
 };
 
