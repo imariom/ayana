@@ -17,6 +17,7 @@ struct Pass {
     rhi::DepthAttachment depth;            // may be null. Passes that fill a texture's layers start with layer 0
     u32 width = 0, height = 0;             // of both
     rhi::TextureHandle copyTo;             // instead of `color`: a copy into this texture, outside render passes
+    bool compute = false;                  // instead of drawing: compute shaders, which see to what they write themselves
     std::function<void(rhi::CommandList&)> record; // the viewport and scissor are set to the whole target
 };
 

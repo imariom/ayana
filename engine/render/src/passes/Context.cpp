@@ -65,7 +65,12 @@ rhi::ShaderHandle Context::shader(std::span<const u8> msl, std::span<const u8> s
 }
 
 rhi::PipelineHandle Context::pipeline(const rhi::GraphicsPipelineDesc& desc) {
-    const rhi::PipelineHandle p = device.createGraphicsPipeline(desc);
+    return counted(device.createGraphicsPipeline(desc));
+}
+
+rhi::PipelineHandle Context::computePipeline(const rhi::ComputePipelineDesc& desc) { return counted(device.createComputePipeline(desc)); }
+
+rhi::PipelineHandle Context::counted(rhi::PipelineHandle p) {
     if (p) {
         m_pipelines.push_back(p);
         ++m_ready;

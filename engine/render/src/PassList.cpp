@@ -73,6 +73,12 @@ void PassList::run(rhi::CommandList& cmd) const {
             p.record(cmd);
             continue;
         }
+        if (p.compute) {
+            cmd.beginComputePass(p.name);
+            p.record(cmd);
+            cmd.endComputePass();
+            continue;
+        }
         cmd.beginRenderPass({.colors = {&p.color, p.color.texture ? 1u : 0u}, .depth = p.depth, .debugName = p.name});
         cmd.setViewport({0, 0, static_cast<float>(p.width), static_cast<float>(p.height), 0, 1});
         cmd.setScissor({0, 0, p.width, p.height});

@@ -587,6 +587,11 @@ bool VulkanDevice::init(const DeviceDesc& desc) {
         if (std::strcmp(e.extensionName, "VK_KHR_portability_subset") == 0) deviceExts.push_back("VK_KHR_portability_subset");
     VkPhysicalDeviceFeatures supported{};
     vkGetPhysicalDeviceFeatures(m_physical, &supported);
+    VkPhysicalDeviceDepthStencilResolveProperties resolves{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEPTH_STENCIL_RESOLVE_PROPERTIES};
+    VkPhysicalDeviceProperties2 more{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+    more.pNext = &resolves;
+    vkGetPhysicalDeviceProperties2(m_physical, &more);
+    m_info.resolvesFurthest = (resolves.supportedDepthResolveModes & VK_RESOLVE_MODE_MIN_BIT) != 0;
     m_anisotropy = supported.samplerAnisotropy == VK_TRUE;
     m_blockCompression = supported.textureCompressionBC == VK_TRUE;
     m_multiDraw = supported.multiDrawIndirect == VK_TRUE;
@@ -1605,7 +1610,7 @@ void VulkanCommandList::beginRenderPass(const RenderPassDesc& desc) {
         if (Texture* to = m_device.texture(desc.depth.resolve)) {
             to->layout = VK_IMAGE_LAYOUT_UNDEFINED;
             transition(*to, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
-            depth.resolveMode = VK_RESOLVE_MODE_SAMPLE_ZERO_BIT;
+            depth.resolveMode = desc.depth.resolveFurthest ? VK_RESOLVE_MODE_MIN_BIT : VK_RESOLVE_MODE_SAMPLE_ZERO_BIT;
             depth.resolveImageView = m_device.attachmentView(*to, 0, 0);
             depth.resolveImageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
             m_passTargets.push_back(desc.depth.resolve);

@@ -422,7 +422,7 @@ TEST_CASE("render 3D: what's outside the view isn't drawn, and nothing that show
         INFO("drawn ", stats.meshes, ", outside ", stats.meshesOutside, ", draws ", stats.drawCalls);
         CHECK(stats.meshes + stats.meshesOutside == all.draws.size());
         CHECK(stats.meshesOutside > all.draws.size() / 2);
-        CHECK(stats.drawCalls <= 4); // boxes, eggs, and the picture
+        CHECK(stats.drawCalls <= 6); // boxes, eggs, the largest of both beforehand (D-269), and the picture
         CHECK(seen.worstCube <= 3);
         CHECK(seen.worstEmpty <= 1); // a box left out by mistake would be empty here
         usize showing = 0;

@@ -62,7 +62,7 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint) {
 }
 } // namespace
 
-Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites) {
+Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_occlusion(ctx) {
     using rhi::ShaderStage;
     const auto skyVs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Vertex, "vsMain", "sky.vs");
     const auto skyFs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Fragment, "fsMain", "sky.fs");
@@ -245,6 +245,13 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     const rhi::DescriptorSetHandle set = viewSet(shadows, sky, lampMaps); // once the buffers have the size they need
     const u32 frame = m_ctx.uniforms(fu);
     sortMeshes(world, camera, Frustum(fu.viewProj));
+    m_view = m_viewsFrame == m_ctx.device.frameNumber() ? m_view + 1 : 0;
+    m_viewsFrame = m_ctx.device.frameNumber();
+    const Occlusion::Hidden hidden = m_occlusion.hidden(m_view);
+    m_ctx.stats.meshesHidden = hidden.meshes;
+    m_ctx.stats.trianglesHidden = hidden.triangles;
+    m_culled = world.occlusion && findOccluders(camera, scene.hdrSamples.valid());
+    if (m_culled) addOcclusion(passes, fu.viewProj, scene, frame);
 
     const bool blooms = world.bloomStrength3D > 0.0f;
     const bool samples = scene.hdrSamples.valid();
@@ -266,8 +273,12 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
         if (world.drawSky) fullscreen(cmd, m_sky[samples], frame, skySet);
         // Each list is written right before it's drawn: writing can move the objects to a larger buffer.
         u32 solid = 0;
-        const u32 firstSolid = writeObjects(m_solid, solid);
-        drawMeshes(cmd, std::span(m_solid).first(solid), firstSolid, frame, set);
+        if (m_culled) { // they were written for the shader that looked at them
+            drawMeshes(cmd, m_solid, 0, frame, set, true);
+        } else {
+            const u32 firstSolid = writeObjects(m_solid, solid);
+            drawMeshes(cmd, std::span(m_solid).first(solid), firstSolid, frame, set);
+        }
         drawBlended(cmd, world, camera, {viewProj, samples ? m_sprites.in3DSamples : m_sprites.in3D, m_ctx.whiteSet, scene.width, scene.height, true}, frame, set);
         if (world.drawGrid && !gridAfter) fullscreen(cmd, m_grid, frame);
     }});
@@ -643,6 +654,7 @@ rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key) {
                                             // Away from the sun, more where it grazes the surface, which would else shadow itself.
                                             .depth = {.testEnable = true, .writeEnable = true, .biasSlope = -1.5f},
                                             .depthFormat = rhi::Format::D32Float,
+                                            .sampleCount = key.samples ? 4u : 1u,
                                             .debugName = "MeshShadow"});
     }
     const rhi::BlendState mixed[] = {{.enable = true}};
@@ -731,8 +743,86 @@ void Scene3D::sortMeshes(const RenderWorld& world, const Camera& camera, const F
     std::ranges::stable_sort(m_blended, std::greater{}, &Drawn::distance);
 }
 
-void Scene3D::drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u32 firstObject, u32 frame, rhi::DescriptorSetHandle view) {
+bool Scene3D::findOccluders(const Camera& camera, bool samples) {
+    constexpr usize kFewest = 24;         // meshes in view: fewer aren't worth a look
+    constexpr float kSize = 0.12f;        // of the view's height, that hides something
+    constexpr usize kMost = 256;
+    constexpr u32 kTriangles = 100'000;   // altogether: they're drawn twice
+    m_occluders.clear();
+    if (m_solid.size() < kFewest || (samples && !m_ctx.device.info().resolvesFurthest)) return false;
+    std::vector<std::pair<float, const Drawn*>> large;
+    for (const Drawn& d : m_solid) {
+        if (d.key.blend != MaterialBlend::Opaque || d.key.posed) continue;
+        const mat4& m = d.item->model;
+        const vec3 half = (d.mesh->boundsMax - d.mesh->boundsMin) * 0.5f;
+        const float sides[3] = {length(m.cols[0].xyz()) * half.x, length(m.cols[1].xyz()) * half.y, length(m.cols[2].xyz()) * half.z};
+        // A pole is long, but it's the second side that says how much is behind it.
+        const float most = std::max({sides[0], sides[1], sides[2]}), least = std::min({sides[0], sides[1], sides[2]}), second = sides[0] + sides[1] + sides[2] - most - least;
+        float size = 2.0f * second;
+        if (camera.orthoHeight > 0.0f) size /= camera.orthoHeight;
+        else if (const float away = length(transformPoint(m, (d.mesh->boundsMin + d.mesh->boundsMax) * 0.5f) - camera.position) - most; away > 0.0f) size /= 2.0f * away * std::tan(camera.fovY * 0.5f);
+        else size = 1e9f; // it's around the camera
+        if (size > kSize) large.emplace_back(size, &d);
+    }
+    std::ranges::stable_sort(large, std::greater{}, &std::pair<float, const Drawn*>::first);
+    u32 triangles = 0;
+    for (const auto& [size, d] : large) {
+        const u32 more = d->mesh->level(d->level).indexCount / 3;
+        if (m_occluders.size() == kMost) break;
+        if (triangles + more > kTriangles) continue;
+        triangles += more;
+        Drawn o = *d;
+        o.key = {.doubleSided = d->key.doubleSided, .mirrored = d->key.mirrored, .shadow = true, .samples = samples}; // only its depth, and a little further away than it is
+        o.textures = 0;
+        m_occluders.push_back(o);
+    }
+    std::ranges::stable_sort(m_occluders, {}, &Drawn::order);
+    return !m_occluders.empty();
+}
+
+void Scene3D::addOcclusion(PassList& passes, const mat4& viewProj, const SceneTarget& scene, u32 frame) {
+    m_solidBoxes.clear();
+    m_solidBatches.clear();
+    for (usize i = 0; i < m_solid.size(); ++i) {
+        const Drawn& d = m_solid[i];
+        const Box box = boxOf(*d.item, *d.mesh);
+        m_solidBoxes.push_back({vec4(box.min, 1), vec4(box.max, 1)});
+        if (i > 0 && d.alike(m_solid[i - 1])) {
+            ++m_solidBatches.back().count;
+            continue;
+        }
+        const MeshLevel level = d.mesh->level(d.level);
+        m_solidBatches.push_back({static_cast<u32>(i), 1, level.indexCount, level.firstIndex});
+    }
+    const bool samples = scene.hdrSamples.valid();
+    m_occlusion.prepare(scene.width, scene.height, samples);
+    passes.add({.name = "Occluders",
+                .color = {},
+                .depth = {.texture = samples ? m_occlusion.samples() : m_occlusion.depth(), .store = samples ? rhi::StoreOp::DontCare : rhi::StoreOp::Store,
+                          .resolve = samples ? m_occlusion.depth() : rhi::TextureHandle{}, .resolveFurthest = true},
+                .width = m_occlusion.width(),
+                .height = m_occlusion.height(),
+                .record = [this, frame](rhi::CommandList& cmd) {
+        u32 n = 0;
+        const u32 first = writeObjects(m_occluders, n);
+        drawMeshes(cmd, std::span(m_occluders).first(n), first, frame, {});
+    }});
+    passes.add({.name = "Occlusion", .reads = {m_occlusion.depth()}, .color = {}, .depth = {}, .compute = true, .record = [this, viewProj](rhi::CommandList& cmd) {
+        u32 n = 0;
+        const u32 first = writeObjects(m_solid, n);
+        if (n < m_solid.size()) { // far too many: those that fit, whole batches of them
+            while (!m_solidBatches.empty() && m_solidBatches.back().first >= n) m_solidBatches.pop_back();
+            m_solidBatches.back().count = std::min(m_solidBatches.back().count, n - m_solidBatches.back().first);
+            m_solid.resize(n);
+            m_solidBoxes.resize(n);
+        }
+        m_occlusion.cull(cmd, viewProj, m_objects, first, m_solidBoxes, m_solidBatches, m_view);
+    }});
+}
+
+void Scene3D::drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u32 firstObject, u32 frame, rhi::DescriptorSetHandle view, bool culled) {
     const u32 offsets[1] = {frame};
+    u64 arguments = 0; // in m_occlusion.draws()
     std::optional<u32> bound, textures;
     for (usize i = 0; i < meshes.size();) {
         const Drawn& d = meshes[i];
@@ -743,7 +833,7 @@ void Scene3D::drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u
             bound = d.key.value();
             textures.reset();
             cmd.setPipeline(pipelineFor(d.key));
-            cmd.bindDescriptorSet(0, m_objects.set, offsets);
+            cmd.bindDescriptorSet(0, culled ? m_occlusion.visible() : m_objects.set, offsets);
             if (view) cmd.bindDescriptorSet(2, view);
             if (d.key.posed) cmd.bindDescriptorSet(d.key.shadow ? 2 : 3, m_jointSet);
         }
@@ -754,7 +844,8 @@ void Scene3D::drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u
         bindVertices(cmd, *d.mesh, d.key.streams());
         cmd.setIndexBuffer(d.mesh->indexBuffer, d.mesh->indexType);
         const MeshLevel level = d.mesh->level(d.level);
-        cmd.drawIndexed(level.indexCount, count, level.firstIndex, 0, firstObject + static_cast<u32>(i)); // each finds its own data by its number
+        if (culled) cmd.drawIndexedIndirect(m_occlusion.draws(), std::exchange(arguments, arguments + sizeof(rhi::DrawIndexedArguments)));
+        else cmd.drawIndexed(level.indexCount, count, level.firstIndex, 0, firstObject + static_cast<u32>(i)); // each finds its own data by its number
         ++m_ctx.stats.drawCalls;
         if (!d.key.shadow) m_ctx.stats.meshes += count;
         m_ctx.stats.triangles += level.indexCount / 3 * count;

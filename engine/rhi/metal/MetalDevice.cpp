@@ -996,7 +996,7 @@ void MetalCommandList::beginRenderPass(const RenderPassDesc& desc) {
         da->setStoreAction(desc.depth.store == StoreOp::Store ? MTL::StoreActionStore : MTL::StoreActionDontCare);
         if (Texture* to = m_device.texture(desc.depth.resolve)) {
             da->setResolveTexture(to->texture);
-            da->setDepthResolveFilter(MTL::MultisampleDepthResolveFilterSample0);
+            da->setDepthResolveFilter(desc.depth.resolveFurthest ? MTL::MultisampleDepthResolveFilterMin : MTL::MultisampleDepthResolveFilterSample0);
             da->setStoreAction(desc.depth.store == StoreOp::Store ? MTL::StoreActionStoreAndMultisampleResolve : MTL::StoreActionMultisampleResolve);
         }
         da->setClearDepth(desc.depth.clearDepth);

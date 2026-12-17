@@ -4103,6 +4103,22 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-269 Occlusion culling (2026-12-17, TODO 3.12)
+
+* **Within one frame,** not against the last one's depth as the TODO suggested: the largest solid meshes in view are drawn into a depth picture first, and the
+  box around every mesh is held against that. So nothing appears a frame late when one walks round a corner or the camera jumps. They're drawn twice, which is
+  why there's a limit: 256 meshes and 100,000 triangles, the largest first.
+* **The depth picture has the view's own pixels,** and the same four samples in each when edges are smoothed, of which the furthest counts. With a coarser one,
+  what showed through a slit thinner than a pixel went missing.
+* **A compute shader** makes smaller versions of it (the furthest depth in each square), tests the boxes, and writes the draws. The CPU never waits for an answer:
+  how much was hidden is known some frames later, for the statistics.
+* **Always in the same order:** each kind of mesh is gone through by one thread, so surfaces in the same place don't flicker.
+* **Not for** see-through and additive meshes, which are sorted with the sprites, nor for shadow maps. With fewer than 24 meshes in view, or none large enough to
+  hide something, it isn't done at all.
+* **On Metal a few pixels can differ** by a rounding step (seldom more) from the picture without culling, since a draw has fewer instances then; on Vulkan,
+  on the same GPU, none do. Drawing what's hidden in bright red instead changes nothing, so nothing that shows is left out.
+* Slang turns the matrices of a struct around when it's copied from one buffer to another in SPIR-V, so the objects are copied as plain numbers.
+
 ## D-268 Compute shaders and draws from the GPU in the RHI (2026-12-17, TODO 3.11)
 
 * **Compute passes** beside render passes: `beginComputePass`, `dispatch`, `endComputePass`, with pipelines and descriptor sets as before. Within a pass, what one

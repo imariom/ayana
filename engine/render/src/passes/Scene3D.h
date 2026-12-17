@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Occlusion.h"
 #include "Post.h"
 #include "ayana/render/Cascades.h"
 #include "ayana/render/Frustum.h"
@@ -70,11 +71,14 @@ private:
     void addShadows(PassList& passes, const RenderWorld& world, const Camera& camera, float aspect, FrameUniforms& fu);
     // Writes the objects' data, in drawing order, for this frame's draws. Returns the first one's number; `count`: how many fit.
     u32 writeObjects(std::span<const Drawn> meshes, u32& count);
+    // The largest of m_solid, which may hide others, into m_occluders. False when it isn't worth it.
+    bool findOccluders(const Camera& camera, bool samples);
+    void addOcclusion(PassList& passes, const math::mat4& viewProj, const SceneTarget& scene, u32 frame);
     // See-through meshes and sprites, from the furthest to the nearest.
     void drawBlended(rhi::CommandList& cmd, const RenderWorld& world, const Camera& camera, const Sprites::View& sprites, u32 frame, rhi::DescriptorSetHandle view);
     void drawLines(rhi::CommandList& cmd, std::span<const LineDraw> lines, u32 frame);
     void fullscreen(rhi::CommandList& cmd, rhi::PipelineHandle pipeline, u32 frame, rhi::DescriptorSetHandle texture = {});
-    void drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u32 firstObject, u32 frame, rhi::DescriptorSetHandle view);
+    void drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u32 firstObject, u32 frame, rhi::DescriptorSetHandle view, bool culled = false);
 
     // How simple a mesh may be drawn in this view, the same in its shadow: else one would fall on the other.
     struct Detail {
@@ -96,6 +100,13 @@ private:
     std::unordered_map<const GpuMaterial*, u32> m_materialSets;  // this view's
     std::vector<SpriteDraw> m_sprites3D;   // the world's, from the furthest plane to the nearest
     std::vector<Drawn> m_solid, m_blended; // this view's, in drawing order
+    Occlusion m_occlusion;
+    std::vector<Drawn> m_occluders;
+    std::vector<Occlusion::Batch> m_solidBatches;
+    std::vector<Occlusion::Box> m_solidBoxes;
+    bool m_culled = false;     // whether m_solid is drawn as the GPU says
+    u64 m_viewsFrame = ~0ull;  // and which view of that frame this is
+    u32 m_view = 0;
     rhi::DescriptorSetHandle m_frameSet; // FrameUniforms, for the sky and the grid
     StorageRing m_objects;
     StorageRing m_joints;                          // RenderWorld::joints, of every view of the frame
