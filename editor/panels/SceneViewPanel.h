@@ -4,7 +4,12 @@
 
 #include <ayana/math/Math.h>
 
+#include <array>
 #include <cmath>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace ayana::editor {
 
@@ -58,6 +63,8 @@ private:
     scene::EntityId pick(EditorContext& ctx, ImVec2 min, ImVec2 max, ImVec2 mouse) const;
     // Camera and light icons in the 3D view.
     void drawSceneIcons(EditorContext& ctx, ImVec2 min, ImVec2 max);
+    // Colliders (all with Show > Colliders, else the selection's), and what a selected camera sees, in the 3D view.
+    void drawOutlines3D(EditorContext& ctx, ImVec2 min, ImVec2 max);
     // The selected light's reach in the 3D view, with handles for its range and a spot's width. True while one is hovered or
     // dragged.
     bool drawLightGizmo(EditorContext& ctx, ImVec2 min, ImVec2 max);
@@ -88,6 +95,12 @@ private:
     math::quat m_startRotation{};
     math::vec3 m_startHit{};      // 3D free move: point on the camera plane
     float m_startAngle = 0.0f;    // rotate: mouse angle around the gizmo center
+    // The edges of Convex and Mesh colliders, by what they're made of, and the model's revision they were made from.
+    struct FormEdges {
+        u64 revision = 0;
+        std::vector<std::array<math::vec3, 2>> edges;
+    };
+    std::unordered_map<std::string, FormEdges> m_formEdges;
     int m_lightPart = -1;         // the light handle being dragged
     math::vec3 m_lightAlong{};    // and the way from the light to it when that began
     // Rect tool drag: the rectangle when it started (center, half size, its axes) and the grab point.

@@ -117,6 +117,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-sorting") o.debugSorting = true;
         else if (a == "--debug-material") o.debugMaterial = true;
         else if (a == "--debug-lights") o.debugLights = true;
+        else if (a == "--debug-view3d") o.debugView3D = true;
         else if (a == "--debug-timeline") o.debugTimeline = true;
         else if (a == "--debug-terrain") o.debugTerrain = o.start2D = true;
         else if (a == "--debug-rulers") o.debugRulers = o.start2D = true;
@@ -817,6 +818,7 @@ void EditorApp::loadSettings() {
     m_ctx.showColliders = m_prefs.showColliders;
     m_ctx.showShadowCasters = m_prefs.showShadowCasters;
     m_ctx.showGameColliders = m_prefs.showGameColliders;
+    m_ctx.localAxes = m_prefs.localAxes;
     m_ctx.showStats = m_prefs.showStats;
     m_ctx.sceneLighting2D = m_prefs.sceneLighting2D;
     m_ctx.showCellCoords = m_prefs.showCellCoords;
@@ -839,6 +841,7 @@ void EditorApp::saveSettings() const {
     p.showColliders = m_ctx.showColliders;
     p.showShadowCasters = m_ctx.showShadowCasters;
     p.showGameColliders = m_ctx.showGameColliders;
+    p.localAxes = m_ctx.localAxes;
     p.showStats = m_ctx.showStats;
     p.sceneLighting2D = m_ctx.sceneLighting2D;
     p.showCellCoords = m_ctx.showCellCoords;
@@ -941,7 +944,9 @@ void EditorApp::frame(f32 dt) {
                                       {mouse.x - m_ctx.viewportPos.x, mouse.y - m_ctx.viewportPos.y}, m_ctx.viewportSize,
                                       m_ctx.framebufferScale);
     } else {
-        m_ctx.flying = m_fly.update(m_camera, m_input, dt, m_ctx.viewportHovered || m_ctx.flying);
+        const bool active = m_ctx.viewportHovered || m_ctx.flying;
+        m_ctx.flying = m_fly.update(m_camera, m_input, dt, active);
+        if (!m_ctx.flying) m_ctx.flying = m_orbit.update(m_camera, m_input, active, [this] { return orbitPivot(); });
     }
     m_window->setRelativeMouseMode(m_ctx.flying && !m_ctx.is2D());
     if (m_openSampleOnStart && m_timer.frameIndex() == 1) openDefaultSample();
@@ -1065,6 +1070,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugImport) debugImport(m_timer.frameIndex());
     if (m_options.debugMaterial) debugMaterial(m_timer.frameIndex());
     if (m_options.debugLights) debugLights(m_timer.frameIndex());
+    if (m_options.debugView3D) debugView3D(m_timer.frameIndex());
     if (m_options.debugWindows) debugWindows(m_timer.frameIndex());
     if (m_options.debugBuild) debugBuild(m_timer.frameIndex());
     if (m_options.debugFileUndo) debugFileUndo(m_timer.frameIndex());

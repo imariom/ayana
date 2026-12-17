@@ -181,6 +181,7 @@ struct EditorContext {
     bool snapEnabled = false;       // move snapping (also the Rect tool and 2D dragging); Ctrl inverts while dragging
     bool snapRotateEnabled = false; // rotate snapping (D-074)
     bool snapScaleEnabled = false;  // scale snapping
+    bool localAxes = true;          // 3D: the gizmo turns with the object, or stays along the world's axes (D-254)
     bool showStats = false;         // Scene view overlays (Show menu, D-074)
     bool reduceMotion = false;      // Preferences: no animation that carries no information
     bool showCellCoords = true;     // 2D: the hovered tile cell, while a tile tool is active

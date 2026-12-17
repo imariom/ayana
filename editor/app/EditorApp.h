@@ -139,6 +139,7 @@ struct EditorOptions {
     bool debugTimeline = false;          // --debug-timeline: a clip edited on the Animator panel's timeline (D-224)
     bool debugTerrain = false;           // --debug-terrain: setting terrains up and painting them (D-223)
     bool debugRulers = false;            // --debug-rulers: the 2D view's rulers and pixel grid (D-220)
+    bool debugView3D = false;            // --debug-view3d: the 3D Scene view: framing, orbiting, axes, picking, outlines (TODO 2.10)
     bool debugLights = false;            // --debug-lights: 3D lights made from the menu, their handles dragged, undone (TODO 2.4)
     bool debugMaterial = false;          // --debug-material: a material file made, edited, undone and shown (D-239)
     bool debugSorting = false;           // --debug-sorting: sorting layers: picking, Project Settings, undo (D-214)
@@ -277,6 +278,7 @@ private:
     void debugImport(u64 frame);
     void debugMaterial(u64 frame);
     void debugLights(u64 frame);
+    void debugView3D(u64 frame);
     void debugWindows(u64 frame);
     void debugBuild(u64 frame);
     // File > Build Game (BuildGame.cpp, D-207)
@@ -339,6 +341,7 @@ private:
     void drawImGuiMenus(bool inPopup);
     void dispatchMenuShortcuts();
     void frameSelected();
+    math::vec3 orbitPivot() const; // what the 3D view turns around: the middle of the selection, or of what's in front
     void newScene();
     // Scene files (SceneFiles.cpp). Actions that would drop unsaved changes go
     // through confirmDiscard(), which asks Save / Don't Save / Cancel first.
@@ -555,6 +558,8 @@ private:
     bool m_openDiscardDialog = false;
     render::Camera m_camera;
     render::FlyCameraController m_fly;
+    render::OrbitCameraController m_orbit;
+    float m_viewDistance = 8.0f; // from the 3D view's camera to what it last framed
     render::Camera2D m_camera2D;
     render::Camera2DController m_pan2D;
     platform::InputState m_input;

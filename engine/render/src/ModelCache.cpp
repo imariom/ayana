@@ -26,6 +26,8 @@ void ModelCache::shutdown() {
 void ModelCache::release(CachedModel& m) {
     for (CachedModel::Part& p : m.parts) destroyMesh(*m_device, p.mesh);
     m.parts.clear();
+    m.points.clear();
+    m.corners.clear();
 }
 
 void ModelCache::release(Parts& p) {
@@ -75,6 +77,11 @@ void ModelCache::addPart(CachedModel& out, const assets::ModelData& model, const
     part.material.baseColor = src.baseColor.xyz();
     part.material.metallic = src.metallic;
     part.material.roughness = src.roughness;
+    if (keepShapes) {
+        const auto base = static_cast<u32>(out.points.size());
+        for (const assets::ModelVertex& v : mesh.vertices) out.points.push_back(v.position);
+        for (const u32 i : mesh.indices) out.corners.push_back(base + i);
+    }
     out.parts.push_back(part);
     out.triangles += mesh.indices.size() / 3;
 }
@@ -93,7 +100,7 @@ void ModelCache::finish(const std::string& path, CachedModel& out, Imports::Resu
     out.boundsMin = model->boundsMin;
     out.boundsMax = model->boundsMax;
     out.failed = false;
-    ++out.revision;
+    out.revision = ++m_loads;
 }
 
 void ModelCache::finishParts(const std::string& path, Parts& out, Imports::Result result) {
@@ -107,6 +114,7 @@ void ModelCache::finishParts(const std::string& path, Parts& out, Imports::Resul
         CachedModel& m = out.models[model->nodes[static_cast<usize>(mesh.node)].name];
         if (m.parts.empty()) {
             m.materials = model->materials;
+            m.revision = ++m_loads;
             m.boundsMin = m.boundsMax = mesh.vertices.front().position;
         }
         for (const assets::ModelVertex& v : mesh.vertices) {

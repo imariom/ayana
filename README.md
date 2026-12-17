@@ -155,7 +155,8 @@ MeadowDash-Lua` makes a project to open or play (also `csharp` or `cpp`). See
 * **Scene view:** **Q W E R T** = select, move, rotate, scale and rect tools (Rect: drag corners / edges to
   resize, Alt from the center, Shift keeps the aspect); **F** frames the
   selection; the **Snap** chip sets grid steps (Ctrl inverts while dragging). 3D: hold the **right mouse button**
-  and use **W A S D Q E** to fly. 2D: **right/middle drag** pans, the **wheel** zooms, the left tool strip paints
+  and use **W A S D Q E** to fly, **Alt + left drag** to turn around the selection, the **middle button** to slide and
+  the **wheel** to come closer; **X** (or LOC / WLD in the tool strip) turns the gizmo with the object or along the world. 2D: **right/middle drag** pans, the **wheel** zooms, the left tool strip paints
   tiles (with the Tile Palette: drag over several to paint them as a block).
 * **Hierarchy:** drag to reparent or reorder, double-click / F2 to rename, right-click for create / duplicate /
   delete. Filter with words, `t:sprite` or `tag:enemy`.

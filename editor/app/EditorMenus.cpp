@@ -2,6 +2,7 @@
 // the native macOS menu bar and the ImGui-drawn menus on other platforms.
 
 #include "../panels/Panel.h"
+#include "../panels/SceneGeometry.h"
 #include "EditorApp.h"
 #include "MenuModel.h"
 #include "Fonts.h"
@@ -152,6 +153,8 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                           item("Cell Coordinates", {}, [this] { m_ctx.showCellCoords = !m_ctx.showCellCoords; }, {},
                                [this] { return m_ctx.showCellCoords; })}),
          item("Grid", "G", [this] { m_ctx.showGrid = !m_ctx.showGrid; }, notTyping(), [this] { return m_ctx.showGrid; }),
+         item("Local Axes", "X", [this] { m_ctx.localAxes = !m_ctx.localAxes; }, [this] { return !m_ctx.is2D() && !m_ctx.playing && !ImGui::GetIO().WantTextInput; },
+              [this] { return m_ctx.localAxes; }),
          item("Snap Settings...", {}, [this] { openPreferences(2); }), sep(),
          submenu("Layout", layoutMenu()),
          item("Left Panels", "Mod+1", [this] { togglePanelArea(0); }, {}, [this] { return panelAreaVisible(0); }),
@@ -317,8 +320,18 @@ void EditorApp::frameSelected() {
         m_camera2D.position = {target.x, target.y};
         return;
     }
-    const float distance = 4.0f + math::length(m_scene.transform(m_ctx.selected).scale);
-    m_camera.position = target - m_camera.forward() * distance;
+    const std::optional<Bounds> bounds = selectionBounds(m_ctx);
+    if (!bounds) return;
+    // Far enough for a ball around all of it to fit the view's shorter side.
+    const float aspect = m_ctx.viewportSize.y > 0.0f ? m_ctx.viewportSize.x / m_ctx.viewportSize.y : 1.0f;
+    const float half = std::atan(std::tan(m_camera.fovY * 0.5f) * std::min(1.0f, aspect)), radius = std::max(bounds->radius(), 0.05f);
+    m_viewDistance = radius / std::sin(half) * 1.1f;
+    m_camera.position = bounds->center() - m_camera.forward() * m_viewDistance;
+}
+
+math::vec3 EditorApp::orbitPivot() const {
+    if (const std::optional<Bounds> b = selectionBounds(m_ctx)) return b->center();
+    return m_camera.position + m_camera.forward() * m_viewDistance;
 }
 
 // --- ImGui fallback (platforms without a native menu bar) ------------------------------

@@ -9,6 +9,7 @@
 #include "../app/Widgets.h"
 #include "ColliderEdit.h"
 #include "HierarchyPanel.h"
+#include "SceneGeometry.h"
 
 #include <ayana/core/Log.h>
 #include <ayana/scene/Sprites.h>
@@ -32,45 +33,6 @@ namespace {
 
 
 enum Tool : int { kSelect = 0, kMove = 1, kRotate = 2, kScale = 3, kRect = 4 };
-
-struct ViewInfo {
-    ImVec2 min, max;
-    float w = 1, h = 1;
-    bool flat = false;
-    mat4 view, viewProj;
-
-    bool toScreen(vec3 p, ImVec2& out) const {
-        const math::vec4 clip = viewProj * math::vec4(p, 1.0f);
-        if (clip.w <= 1e-4f) return false;
-        out = {min.x + (clip.x / clip.w * 0.5f + 0.5f) * w, min.y + (0.5f - clip.y / clip.w * 0.5f) * h};
-        return true;
-    }
-};
-
-ViewInfo makeView(const EditorContext& ctx, ImVec2 min, ImVec2 max) {
-    ViewInfo v;
-    v.min = min;
-    v.max = max;
-    v.w = max.x - min.x;
-    v.h = max.y - min.y;
-    v.flat = ctx.is2D();
-    v.view = v.flat ? mat4::identity() : ctx.camera->view();
-    v.viewProj = v.flat ? ctx.camera2D->viewProj(ctx.viewportWidth, ctx.viewportHeight, ctx.framebufferScale)
-                        : ctx.camera->projection(v.w / v.h) * v.view;
-    return v;
-}
-
-struct Ray {
-    vec3 origin, dir;
-};
-
-// 3D ray through a screen point.
-Ray mouseRay(const EditorContext& ctx, const ViewInfo& v, ImVec2 mouse) {
-    const float nx = (mouse.x - v.min.x) / v.w * 2.0f - 1.0f;
-    const float ny = 1.0f - (mouse.y - v.min.y) / v.h * 2.0f;
-    const render::ViewRay r = ctx.camera->ray({nx, ny}, v.w / v.h);
-    return {r.origin, r.direction};
-}
 
 std::optional<float> rayPlane(const Ray& r, vec3 point, vec3 normal) {
     const float d = math::dot(r.dir, normal);
@@ -245,48 +207,9 @@ scene::EntityId SceneViewPanel::pick(EditorContext& ctx, ImVec2 min, ImVec2 max,
     for (const scene::EntityId e : s.all()) {
         if (!s.isActiveInHierarchy(e)) continue;
         const mat4 w = s.worldMatrix(e);
-        if (ctx.scene->has<scene::MeshRenderer>(e)) {
-            // Ray in the mesh's local space: unit cube / sphere of radius 0.5, or a model's bounds.
-            vec3 boxMin{-0.5f, -0.5f, -0.5f}, boxMax{0.5f, 0.5f, 0.5f};
-            const scene::MeshRenderer& mr = *ctx.scene->get<scene::MeshRenderer>(e);
-            const bool isModel = !mr.model.empty();
-            if (isModel) {
-                const render::CachedModel* m = ctx.models ? ctx.models->get(mr.model, mr.part) : nullptr;
-                if (!m || m->failed) continue;
-                boxMin = m->boundsMin;
-                boxMax = m->boundsMax;
-            }
-            const mat4 inv = math::inverse(w);
-            const vec3 o = math::transformPoint(inv, ray.origin);
-            const vec3 d = math::transformDir(inv, ray.dir);
-            std::optional<float> hit;
-            if (!isModel && mr.mesh == render::MeshId::Sphere) {
-                const float a = math::dot(d, d), b = math::dot(o, d), c = math::dot(o, o) - 0.25f;
-                const float disc = b * b - a * c;
-                if (disc >= 0.0f) {
-                    const float t = (-b - std::sqrt(disc)) / a;
-                    if (t > 0.0f) hit = t;
-                }
-            } else {
-                float t0 = 0.0f, t1 = FLT_MAX;
-                bool ok = true;
-                for (int i = 0; i < 3 && ok; ++i) {
-                    if (std::abs(d[i]) < 1e-8f) {
-                        ok = o[i] >= boxMin[i] && o[i] <= boxMax[i];
-                        continue;
-                    }
-                    float a = (boxMin[i] - o[i]) / d[i], b = (boxMax[i] - o[i]) / d[i];
-                    if (a > b) std::swap(a, b);
-                    t0 = std::max(t0, a);
-                    t1 = std::min(t1, b);
-                    ok = t0 <= t1;
-                }
-                if (ok) hit = t0;
-            }
-            if (hit && *hit < bestT) {
-                bestT = *hit;
-                best = e;
-            }
+        if (const std::optional<float> hit = hitMesh(ctx, e, ray); hit && *hit < bestT) {
+            bestT = *hit;
+            best = e;
         }
         // Sprites and tilemaps lie in their z plane.
         if (ctx.scene->has<scene::SpriteRenderer>(e) || ctx.scene->has<scene::Tilemap>(e)) {
@@ -506,7 +429,7 @@ bool SceneViewPanel::drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 m
     const float len = flat ? 64.0f / (ctx.camera2D->screenPixelsPerUnit(ctx.framebufferScale) / ctx.framebufferScale)
                            : math::length(origin - ctx.camera->position) * 0.24f;
     vec3 axes[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
-    if (mode == kScale) // scale works along the object's own axes
+    if (mode == kScale || (ctx.localAxes && !flat)) // scaling always works along the object's own axes
         for (int i = 0; i < 3; ++i) {
             const vec3 a = world.cols[i].xyz();
             if (math::length(a) > 1e-6f) axes[i] = math::normalize(a);
@@ -615,7 +538,8 @@ bool SceneViewPanel::drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 m
                         // The gizmo moves with the object: measure from the drag start.
                         const float movedPx = (mouse.x - m_dragStartMouse.x) * dir.x + (mouse.y - m_dragStartMouse.y) * dir.y;
                         float d = movedPx / pxLen * len;
-                        if (snapping) d = snap(m_startWorld[part] + d, kSnapMove) - m_startWorld[part];
+                        if (snapping) // to the world's grid, or along a turned axis in steps from where it was
+                            d = axes[part][part] > 0.9999f ? snap(m_startWorld[part] + d, kSnapMove) - m_startWorld[part] : snap(d, kSnapMove);
                         target = m_startWorld + axes[part] * d;
                     }
                 }

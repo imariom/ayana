@@ -9,6 +9,7 @@
 #include <array>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -87,5 +88,9 @@ public:
 
 // Null in a build without 3D physics (AYANA_PHYSICS_3D off).
 std::unique_ptr<Physics3D> createPhysics3D();
+
+// The smallest shape without dents around some points, as a Convex collider has it: three points for each of its triangles. Empty
+// when there is none, or no 3D physics.
+std::vector<math::vec3> convexHull(std::span<const math::vec3> points);
 
 } // namespace ayana::scene

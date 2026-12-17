@@ -23,8 +23,11 @@ struct CachedModel {
     std::vector<Part> parts;    // one per material
     std::vector<assets::ModelMaterial> materials; // the file's: MaterialCache::ofModel() makes them
     math::vec3 boundsMin{}, boundsMax{};
+    // With ModelCache::keepShapes: where its vertices are, and the three of each triangle.
+    std::vector<math::vec3> points;
+    std::vector<u32> corners;
     usize triangles = 0;
-    u64 revision = 0;           // bumps when the file is reloaded
+    u64 revision = 0;           // another one each time the file is loaded
     bool failed = false;
 };
 
@@ -34,6 +37,7 @@ class ModelCache {
 public:
     void init(rhi::Device& device, const assets::AssetDatabase& database);
     void shutdown();
+    bool keepShapes = false; // keep points and corners, for what's loaded from now on. The editor does; a game has no use for them
 
     // Loads on demand. Returns nullptr if `path` is not a model asset.
     const CachedModel* get(std::string_view path);
@@ -73,6 +77,7 @@ private:
     std::unordered_map<std::string, CachedModel> m_models;
     std::unordered_map<std::string, Parts> m_parts;
     Imports m_imports;
+    u64 m_loads = 0;
 };
 
 } // namespace ayana::render
