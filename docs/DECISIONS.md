@@ -4103,6 +4103,24 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-252 3D physics is Jolt, behind an interface (2026-12-17, TODO 2.8)
+
+* **Jolt Physics v5.7.0 (MIT)** does it, in `engine/physics3d`. The rest of the engine knows only `scene::Physics3D`; a build with
+  `AYANA_PHYSICS_3D=OFF` has no 3D physics and not a byte of Jolt. Its components stay, so scenes open either way.
+* **Rigidbody 3D and Collider 3D work as the 2D ones do**: a collider without a body is static, a Kinematic body goes where a script
+  puts it and carries what's on it, moving bodies are drawn between steps, and changes in the Inspector are taken up while playing.
+  Layers and physics materials are the project's, shared with 2D. Gravity is a setting of its own (0, -9.81, 0).
+* **Colliders** are boxes, spheres, capsules, and the mesh an object shows or a model's: **Convex** for what moves, **Mesh** for what
+  doesn't. A Dynamic body can't have a Mesh one, as triangles have no inside; it gets a Convex one and the Console says so.
+* **Scripts hear of a pair of objects once**, however many triangles touch. Jolt ends a contact when both fall asleep; that's not
+  reported, as they still touch.
+* **The same functions for both** where they mean the same (`velocity`, `apply_impulse`, `apply_force`, `mass`, contacts and
+  callbacks); new ones where 3D needs more (`raycast_3d`, `cast_sphere`, `overlap_sphere`, `overlap_box_3d`, `angular_velocity_3d`,
+  `apply_torque_3d`, `gravity_3d`).
+* **One thread, and the same results on every platform** (Jolt's deterministic mode), so tests and replays can rely on them. The world
+  is made with the first 3D body, so 2D games don't pay for it.
+* Not yet: joints, and several colliders on one body.
+
 ## D-251 Debug shapes in 3D (2026-12-17, TODO 2.11)
 
 * **The same `draw` functions work in 2D and 3D**: each view draws the shapes with its own camera, and a 2D one ignores their z.

@@ -1,6 +1,6 @@
 # Engine modules, in dependency order:
 #   core -> ecs (core only); core, math, ecs -> reflect
-#   core -> math -> assets -> audio -> physics -> platform -> rhi -> render -> scene -> scripting
+#   core -> math -> assets -> audio -> physics -> platform -> rhi -> render -> scene -> physics3d, scripting
 add_subdirectory(core)
 add_subdirectory(ecs)
 add_subdirectory(math)
@@ -13,5 +13,6 @@ add_subdirectory(rhi)
 if(AYANA_BUILD_RENDERER)
     add_subdirectory(render)
     add_subdirectory(scene)
+    add_subdirectory(physics3d)
     add_subdirectory(scripting)
 endif()

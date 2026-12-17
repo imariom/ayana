@@ -114,6 +114,16 @@ void EditorApp::drawProjectSettings() {
         ImGui::EndDisabled();
         if (edited && m_ctx.playing) m_physics.setGravity(p.gravity); // felt right away
         ImGui::TextColored(c.textMuted.vec4(), "World units per second squared. Scripts can change it during Play with physics.set_gravity.");
+        label("Gravity 3D");
+        edited = false;
+        for (const auto& [id, axis, value] : {std::tuple{"##gravity3X", "X  %.2f", &p.gravity3D.x}, {"##gravity3Y", "Y  %.2f", &p.gravity3D.y}, {"##gravity3Z", "Z  %.2f", &p.gravity3D.z}}) {
+            ImGui::SetNextItemWidth(100.0f);
+            edited |= ui::dragFloat(id, value, 0.1f, -1000.0f, 1000.0f, axis);
+            if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
+            ImGui::SameLine(0.0f, 6.0f);
+        }
+        ImGui::NewLine();
+        if (edited && m_ctx.playing && m_physics3D) m_physics3D->setGravity(p.gravity3D);
         ImGui::Dummy({0.0f, 6.0f});
         ui::text("Materials", fonts().semibold, m.fontUi + 0.5f, c.textPrimary.u32());
         changed |= drawPhysicsMaterials();

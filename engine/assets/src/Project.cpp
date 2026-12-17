@@ -53,6 +53,12 @@ std::optional<Project> openProject(const std::filesystem::path& dir) {
         else if (key == "engine_version") project.engineVersion = value;
         else if (key == "language") project.language = value;
         else if (key == "anti_aliasing") project.antiAlias = value != "off";
+        else if (key == "gravity_3d") {
+            std::istringstream in(value);
+            math::vec3 g;
+            if (in >> g.x >> g.y >> g.z && std::isfinite(g.x) && std::isfinite(g.y) && std::isfinite(g.z)) project.gravity3D = g;
+            else log::warn("project.ayana: gravity_3d '{}' isn't three numbers; using (0, -9.81, 0)", value);
+        }
         else if (key == "gravity") {
             float x = 0.0f, y = 0.0f;
             std::istringstream in(value);
@@ -147,6 +153,7 @@ bool saveProject(const Project& project) {
         for (usize i = 0; i < project.targets.size(); ++i) f << (i ? ", " : "") << project.targets[i];
         f << '\n';
     }
+    if (const math::vec3 g = project.gravity3D; g != math::vec3{0.0f, -9.81f, 0.0f}) f << "gravity_3d = " << g.x << ' ' << g.y << ' ' << g.z << '\n';
     if (!project.antiAlias) f << "anti_aliasing = off\n";
     if (project.gravity.x != 0.0f || project.gravity.y != -20.0f)
         f << "gravity = " << project.gravity.x << ' ' << project.gravity.y << '\n';

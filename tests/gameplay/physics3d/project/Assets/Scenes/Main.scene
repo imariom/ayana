@@ -1,0 +1,53 @@
+# A parity template (tests/gameplay/run_parity.py): {{script Name}} becomes the language's script entry.
+ayana-scene 2
+name "Main"
+
+entity 00000000000000000000000000000c01 {
+  EntityInfo { name "Camera" }
+  Transform { position (0 3 10) }
+  CameraComponent { mode Perspective }
+}
+
+entity 00000000000000000000000000000b01 {
+  EntityInfo { name "Floor" }
+  Transform { position (0 -0.5 0) }
+  Collider3D { size (40 1 40) }
+}
+
+entity 00000000000000000000000000000b02 {
+  EntityInfo { name "Ball" }
+  Transform { position (0 3 0) }
+  Collider3D { shape Sphere restitution 0 }
+  RigidBody3D { mass 2 }
+  Scripts {
+    entries [
+{{script Ball}}
+    ]
+  }
+}
+
+entity 00000000000000000000000000000b03 {
+  EntityInfo { name "Gate" }
+  Transform { position (0 1.6 0) }
+  Collider3D { size (2 0.2 2) sensor true }
+}
+
+entity 00000000000000000000000000000b04 {
+  EntityInfo { name "Crate" }
+  Transform { position (4 0.5 0) }
+  Collider3D { }
+  RigidBody3D { linearDamping 0 angularDamping 0 }
+}
+
+entity 00000000000000000000000000000a01 {
+  EntityInfo { name "Driver" }
+  Scripts {
+    entries [
+{{script Driver}}
+    ]
+  }
+}
+
+entity 00000000000000000000000000000a02 {
+  EntityInfo { name "Listener" }
+}

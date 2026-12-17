@@ -310,7 +310,23 @@ void InspectorPanel::addScriptMenu(EditorContext& ctx, scene::EntityId id) {
     const std::string& objectName = ctx.scene->name(id);
     const std::string newName = objectName.empty() ? std::string("NewScript") : objectName;
 
-    const bool luaMenu = ui::beginMenu("Lua Script");
+    // While something is searched for: the scripts that fit, without their menus.
+    const std::string_view search = m_addSearch;
+    if (!search.empty()) {
+        const auto lower = [](char c) { return std::tolower(static_cast<unsigned char>(c)); };
+        const auto fits = [&](std::string_view name) { return std::ranges::search(name, search, {}, lower, lower).begin() != name.end(); };
+        const auto offer = [&](ScriptLanguage l, const std::string& name) {
+            if (!fits(name)) return;
+            if (ui::menuItem(name.c_str())) choose(l, name);
+            ui::debugRect("add." + name);
+        };
+        if (ctx.assets)
+            for (const assets::AssetInfo* a : ctx.assets->all())
+                if (a->type == assets::AssetType::Script && (a->extension == "lua" || a->extension == "luau")) offer(ScriptLanguage::Lua, a->path);
+        for (const EditorContext::ScriptClassInfo& c : ctx.csharpClasses) offer(ScriptLanguage::CSharp, c.name);
+        for (const EditorContext::ScriptClassInfo& c : ctx.nativeClasses) offer(ScriptLanguage::Cpp, c.name);
+    }
+    const bool luaMenu = search.empty() && ui::beginMenu("Lua Script");
     if (!luaMenu) ui::debugRect("add.Lua Script");
     if (luaMenu) {
         if (ui::menuItem("New Lua Script", nullptr, false, static_cast<bool>(ctx.createScriptAsset)))
@@ -328,7 +344,7 @@ void InspectorPanel::addScriptMenu(EditorContext& ctx, scene::EntityId id) {
     const auto classes = [&](const char* menu, const char* newItem, ScriptLanguage l,
                              const std::vector<EditorContext::ScriptClassInfo>& list, const std::string& status,
                              const std::function<std::string()>& create) {
-        if (!ui::beginMenu(menu)) return;
+        if (!search.empty() || !ui::beginMenu(menu)) return;
         if (ui::menuItem(newItem, nullptr, false, !ctx.playing && static_cast<bool>(create)))
             if (std::string cls = create(); !cls.empty()) choose(l, cls);
         ui::menuSeparator();

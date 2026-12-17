@@ -1,0 +1,825 @@
+#include <Jolt/Jolt.h>
+
+#include <Jolt/Core/Factory.h>
+#include <Jolt/Core/JobSystemSingleThreaded.h>
+#include <Jolt/Core/TempAllocator.h>
+#include <Jolt/Physics/Body/BodyCreationSettings.h>
+#include <Jolt/Physics/Collision/CastResult.h>
+#include <Jolt/Physics/Collision/CollideShape.h>
+#include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
+#include <Jolt/Physics/Collision/RayCast.h>
+#include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
+#include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
+#include <Jolt/Physics/Collision/Shape/EmptyShape.h>
+#include <Jolt/Physics/Collision/Shape/MeshShape.h>
+#include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
+#include <Jolt/Physics/Collision/Shape/ScaledShape.h>
+#include <Jolt/Physics/Collision/Shape/SphereShape.h>
+#include <Jolt/Physics/Collision/ShapeCast.h>
+#include <Jolt/Physics/PhysicsSystem.h>
+#include <Jolt/RegisterTypes.h>
+
+#include "ayana/assets/Import.h"
+#include "ayana/core/Log.h"
+#include "ayana/core/Profile.h"
+#include "ayana/render/Mesh.h"
+#include "ayana/scene/Physics3D.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include <map>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+
+namespace ayana::scene {
+
+namespace {
+
+using math::mat4;
+using math::quat;
+using math::vec3;
+
+JPH::Vec3 jolt(vec3 v) { return {v.x, v.y, v.z}; }
+JPH::Quat jolt(quat q) { return {q.x, q.y, q.z, q.w}; }
+vec3 ours(JPH::Vec3Arg v) { return {v.GetX(), v.GetY(), v.GetZ()}; }
+quat ours(JPH::QuatArg q) { return {q.GetX(), q.GetY(), q.GetZ(), q.GetW()}; }
+bool finite(vec3 v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
+
+#if defined(__clang__) || defined(__GNUC__)
+__attribute__((format(printf, 1, 2)))
+#endif
+void trace(const char* format, ...) {
+    char text[1024];
+    va_list list;
+    va_start(list, format);
+    std::vsnprintf(text, sizeof(text), format, list);
+    va_end(list);
+    log::info("3D physics: {}", text);
+}
+
+// Jolt's setup for the whole program, made when the first world is.
+void startJolt() {
+    static const bool once = [] {
+        JPH::RegisterDefaultAllocator();
+        JPH::Trace = trace;
+#ifdef JPH_ENABLE_ASSERTS
+        JPH::AssertFailed = [](const char* what, const char* message, const char* file, JPH::uint line) {
+            log::error("3D physics: {} ({}) at {}:{}", what, message ? message : "", file, line);
+            return true; // stops in a debugger
+        };
+#endif
+        JPH::Factory::sInstance = new JPH::Factory();
+        JPH::RegisterTypes();
+        return true;
+    }();
+    (void)once;
+}
+
+// --- Layers: an object's collision layer (0 to 15), and whether it can move ---
+
+constexpr JPH::ObjectLayer kMoving = 16;
+JPH::ObjectLayer objectLayer(i32 layer, bool moving) {
+    return static_cast<JPH::ObjectLayer>(std::clamp(layer, 0, physics::kLayerCount - 1) | (moving ? kMoving : 0));
+}
+u16 layerBitOf(JPH::ObjectLayer l) { return static_cast<u16>(1u << (l & 15)); }
+
+class BroadPhaseLayers final : public JPH::BroadPhaseLayerInterface {
+public:
+    JPH::uint GetNumBroadPhaseLayers() const override { return 2; }
+    JPH::BroadPhaseLayer GetBroadPhaseLayer(JPH::ObjectLayer l) const override { return JPH::BroadPhaseLayer(l & kMoving ? 1 : 0); }
+#if defined(JPH_EXTERNAL_PROFILE) || defined(JPH_PROFILE_ENABLED)
+    const char* GetBroadPhaseLayerName(JPH::BroadPhaseLayer l) const override { return l == JPH::BroadPhaseLayer(0) ? "still" : "moving"; }
+#endif
+};
+class StillDontMeet final : public JPH::ObjectVsBroadPhaseLayerFilter {
+public:
+    bool ShouldCollide(JPH::ObjectLayer a, JPH::BroadPhaseLayer b) const override { return (a & kMoving) || b == JPH::BroadPhaseLayer(1); }
+};
+class LayerPairs final : public JPH::ObjectLayerPairFilter {
+public:
+    physics::LayerMasks masks = physics::allLayersCollide();
+    bool ShouldCollide(JPH::ObjectLayer a, JPH::ObjectLayer b) const override {
+        return ((a | b) & kMoving) && (masks[a & 15] >> (b & 15) & 1);
+    }
+};
+
+// --- Contacts ---
+
+// The pairs of bodies that touch. A pair can touch in several places (parts of a shape): it meets with the first and parts
+// with the last. Jolt says a contact is over when both bodies fall asleep; they still touch, so the pair waits for them to wake.
+class Contacts final : public JPH::ContactListener {
+public:
+    using Key = std::pair<u32, u32>; // the bodies' ids, the smaller one first
+    struct Pair {
+        u32 places = 0;
+        bool resting = false;
+        bool trigger = false, firstIsTrigger = false;
+        EntityId a, b; // of the first and the second body
+        vec3 point{}, normal{}; // pushes b away from a
+    };
+    std::map<Key, Pair> pairs; // sorted: the events' order is the same on every run
+    std::vector<PhysicsEvent> events;
+    std::vector<PhysicsEvent> between; // what happened since the last frame's steps: reported with the next ones
+
+    void OnContactAdded(const JPH::Body& a, const JPH::Body& b, const JPH::ContactManifold& m, JPH::ContactSettings&) override {
+        const auto [it, isNew] = pairs.try_emplace(keyOf(a.GetID(), b.GetID()));
+        Pair& p = it->second;
+        if (isNew) {
+            p.a = entity(a);
+            p.b = entity(b);
+            p.firstIsTrigger = a.IsSensor();
+            p.trigger = a.IsSensor() || b.IsSensor();
+            report(events, p, true);
+        }
+        p.resting = false;
+        ++p.places;
+        place(p, m);
+    }
+    void OnContactPersisted(const JPH::Body& a, const JPH::Body& b, const JPH::ContactManifold& m, JPH::ContactSettings&) override {
+        if (const auto it = pairs.find(keyOf(a.GetID(), b.GetID())); it != pairs.end()) place(it->second, m);
+    }
+    void OnContactRemoved(const JPH::SubShapeIDPair& s) override {
+        if (const auto it = pairs.find(keyOf(s.GetBody1ID(), s.GetBody2ID())); it != pairs.end() && it->second.places > 0) --it->second.places;
+    }
+
+    // After a step: who parted?
+    void settle(const JPH::BodyInterface& bodies) {
+        std::erase_if(pairs, [&](auto& entry) {
+            Pair& p = entry.second;
+            if (p.places > 0) return false;
+            const JPH::BodyID a(entry.first.first), b(entry.first.second);
+            const bool there = bodies.IsAdded(a) && bodies.IsAdded(b);
+            if (there && !bodies.IsActive(a) && !bodies.IsActive(b)) { // asleep, touching
+                p.resting = true;
+                return false;
+            }
+            report(events, p, false);
+            return true;
+        });
+    }
+    // A body is about to go: what it touched parts from it now.
+    void forget(JPH::BodyID id) {
+        std::erase_if(pairs, [&](auto& entry) {
+            if (entry.first.first != id.GetIndexAndSequenceNumber() && entry.first.second != id.GetIndexAndSequenceNumber()) return false;
+            report(between, entry.second, false);
+            return true;
+        });
+    }
+
+private:
+    static Key keyOf(JPH::BodyID a, JPH::BodyID b) {
+        return std::minmax(a.GetIndexAndSequenceNumber(), b.GetIndexAndSequenceNumber()); // Jolt sorts them this way already
+    }
+    static EntityId entity(const JPH::Body& b) {
+        const u64 data = b.GetUserData();
+        return {static_cast<u32>(data), static_cast<u32>(data >> 32)};
+    }
+    static void place(Pair& p, const JPH::ContactManifold& m) {
+        p.point = ours(JPH::Vec3(m.GetWorldSpaceContactPointOn1(0)));
+        p.normal = ours(m.mWorldSpaceNormal);
+    }
+    static void report(std::vector<PhysicsEvent>& events, const Pair& p, bool begins) {
+        using Kind = PhysicsEvent::Kind;
+        if (p.trigger) events.push_back({p.firstIsTrigger ? p.a : p.b, p.firstIsTrigger ? p.b : p.a, begins ? Kind::TriggerEnter : Kind::TriggerExit});
+        else events.push_back({p.a, p.b, begins ? Kind::CollisionEnter : Kind::CollisionExit});
+    }
+};
+
+// --- Queries ---
+
+class QueryLayers final : public JPH::ObjectLayerFilter {
+public:
+    explicit QueryLayers(u16 mask) : m_mask(mask) {}
+    bool ShouldCollide(JPH::ObjectLayer l) const override { return m_mask & layerBitOf(l); }
+
+private:
+    u16 m_mask;
+};
+class QueryBodies final : public JPH::BodyFilter {
+public:
+    QueryBodies(bool triggers, EntityId ignore) : m_triggers(triggers), m_ignore(ignore == kNoEntity ? 0 : ignore.bits()) {}
+    bool ShouldCollideLocked(const JPH::Body& b) const override { return (m_triggers || !b.IsSensor()) && (m_ignore == 0 || b.GetUserData() != m_ignore); }
+
+private:
+    bool m_triggers;
+    u64 m_ignore;
+};
+
+// --- What components say ---
+
+struct Pose {
+    vec3 position{};
+    quat rotation{};
+};
+
+struct Shape { // an object's collider, to see what changed
+    bool there = false;
+    Collider3D collider;
+    std::string model, part; // of a Convex or Mesh one: its own, or the mesh the object shows
+    render::MeshId primitive = render::MeshId::None;
+    vec3 scale{1, 1, 1};
+};
+
+bool near(float a, float b) { return std::abs(a - b) <= 1e-5f * std::max(1.0f, std::abs(a)); }
+bool near(vec3 a, vec3 b) { return near(a.x, b.x) && near(a.y, b.y) && near(a.z, b.z); }
+bool near(const Pose& a, const Pose& b) { return near(a.position, b.position) && math::nearlyEqualRotation(a.rotation, b.rotation); }
+
+bool sameShape(const Shape& a, const Shape& b) {
+    const Collider3D &x = a.collider, &y = b.collider;
+    return a.there == b.there && (!a.there || (x.shape == y.shape && x.size == y.size && x.radius == y.radius && x.height == y.height &&
+                                               x.offset == y.offset && x.sensor == y.sensor && a.model == b.model && a.part == b.part &&
+                                               a.primitive == b.primitive && near(a.scale, b.scale)));
+}
+bool sameMaterial(const Collider3D& a, const Collider3D& b) {
+    return a.friction == b.friction && a.restitution == b.restitution && a.material == b.material;
+}
+bool sameBody(const RigidBody3D& a, const RigidBody3D& b) {
+    return a.type == b.type && a.mass == b.mass && a.gravityScale == b.gravityScale && a.linearDamping == b.linearDamping &&
+           a.angularDamping == b.angularDamping && a.fixedRotation == b.fixedRotation && a.continuous == b.continuous;
+}
+
+// A world matrix in parts. The scale is negative along x when it mirrors.
+void split(const mat4& w, Pose& pose, vec3& scale) {
+    const vec3 x = w.cols[0].xyz(), y = w.cols[1].xyz(), z = w.cols[2].xyz();
+    scale = {math::length(x), math::length(y), math::length(z)};
+    if (math::dot(math::cross(x, y), z) < 0.0f) scale.x = -scale.x;
+    pose.position = w.cols[3].xyz();
+    pose.rotation = quat{};
+    if (std::abs(scale.x) > 1e-9f && scale.y > 1e-9f && scale.z > 1e-9f) {
+        const vec3 ux = x / scale.x, uz = math::normalize(math::cross(ux, y / scale.y)); // squared up: a turned parent's scale can skew them
+        pose.rotation = math::normalize(quat::fromBasis(ux, math::cross(uz, ux), uz));
+    }
+}
+
+class PhysicsSystem3D final : public Physics3D {
+public:
+    // --- Physics3D ---
+    void start(Scene& scene, const PhysicsSettings3D& settings) override {
+        stop(scene);
+        m_settings = settings;
+        m_running = true;
+        syncActive(scene);
+        if (m_world) log::info("3D physics started: {} bodies", m_bodies.size());
+    }
+    const PhysicsSettings3D& settings() const override { return m_settings; }
+    bool running() const override { return m_running; }
+
+    void stop(Scene&) override {
+        resetClock();
+        if (m_world)
+            for (const auto& [id, b] : m_bodies) destroy(b.body);
+        m_bodies.clear();
+        m_shapes.clear();
+        m_targets.clear();
+        m_moving.clear();
+        m_gliding.clear();
+        m_contacts = std::make_unique<Contacts>();
+        m_world.reset();
+        m_running = false;
+    }
+
+    void setGravity(vec3 gravity) override {
+        if (!finite(gravity)) return;
+        m_settings.gravity = gravity;
+        if (!m_world) return;
+        m_world->SetGravity(jolt(gravity));
+        for (const auto& [id, b] : m_bodies)
+            if (b.moves()) bodies().ActivateBody(b.body);
+    }
+    u16 layerBit(std::string_view name) const override {
+        for (usize i = 0; i < m_settings.layerNames.size(); ++i)
+            if (!name.empty() && m_settings.layerNames[i] == name) return static_cast<u16>(1u << i);
+        return 0;
+    }
+
+    bool hasBody(EntityId id) const override {
+        const Built* b = built(id);
+        return b && b->hasBody;
+    }
+    vec3 velocity(const Scene&, EntityId id) const override { return hasBody(id) ? ours(bodies().GetLinearVelocity(built(id)->body)) : vec3{}; }
+    void setVelocity(Scene&, EntityId id, vec3 v) override {
+        if (hasBody(id) && finite(v) && built(id)->moves()) bodies().SetLinearVelocity(built(id)->body, jolt(v));
+    }
+    vec3 angularVelocity(EntityId id) const override { return hasBody(id) ? ours(bodies().GetAngularVelocity(built(id)->body)) : vec3{}; }
+    void setAngularVelocity(EntityId id, vec3 v) override {
+        if (hasBody(id) && finite(v) && built(id)->moves()) bodies().SetAngularVelocity(built(id)->body, jolt(v));
+    }
+    void applyImpulse(EntityId id, vec3 impulse, std::optional<vec3> at) override {
+        if (!dynamic(id) || !finite(impulse)) return;
+        if (at && finite(*at)) bodies().AddImpulse(built(id)->body, jolt(impulse), jolt(*at));
+        else bodies().AddImpulse(built(id)->body, jolt(impulse));
+    }
+    void applyForce(EntityId id, vec3 force, std::optional<vec3> at) override {
+        if (!dynamic(id) || !finite(force)) return;
+        if (at && finite(*at)) bodies().AddForce(built(id)->body, jolt(force), jolt(*at));
+        else bodies().AddForce(built(id)->body, jolt(force));
+    }
+    void applyTorque(EntityId id, vec3 torque) override {
+        if (dynamic(id) && finite(torque)) bodies().AddTorque(built(id)->body, jolt(torque));
+    }
+    float mass(EntityId id) const override {
+        if (!dynamic(id)) return 0.0f;
+        const JPH::BodyLockRead lock(m_world->GetBodyLockInterface(), built(id)->body);
+        const float inverse = lock.Succeeded() ? lock.GetBody().GetMotionProperties()->GetInverseMassUnchecked() : 0.0f;
+        return inverse > 0.0f ? 1.0f / inverse : 0.0f;
+    }
+
+    std::optional<Hit> raycast(vec3 from, vec3 to, const Filter& f) const override {
+        if (!m_world || !finite(from) || !finite(to)) return std::nullopt;
+        const JPH::RRayCast ray(jolt(from), jolt(to - from));
+        JPH::RayCastSettings settings;
+        settings.mTreatConvexAsSolid = false; // from inside something, it looks for what's beyond it
+        JPH::ClosestHitCollisionCollector<JPH::CastRayCollector> hit;
+        m_world->GetNarrowPhaseQuery().CastRay(ray, settings, hit, {}, QueryLayers(f.layers), QueryBodies(f.triggers, f.ignore));
+        if (!hit.HadHit()) return std::nullopt;
+        const JPH::RVec3 point = ray.GetPointOnRay(hit.mHit.mFraction);
+        vec3 normal{0, 1, 0};
+        if (const JPH::BodyLockRead lock(m_world->GetBodyLockInterface(), hit.mHit.mBodyID); lock.Succeeded())
+            normal = ours(lock.GetBody().GetWorldSpaceSurfaceNormal(hit.mHit.mSubShapeID2, point));
+        return Hit{entityOf(hit.mHit.mBodyID), ours(JPH::Vec3(point)), normal, hit.mHit.mFraction};
+    }
+    std::optional<Hit> castSphere(vec3 from, vec3 to, float radius, const Filter& f) const override {
+        if (!m_world || !finite(from) || !finite(to) || !(radius > 0.0f) || !std::isfinite(radius)) return std::nullopt;
+        const JPH::SphereShape sphere(radius);
+        sphere.SetEmbedded();
+        const JPH::RShapeCast cast(&sphere, JPH::Vec3::sReplicate(1.0f), JPH::RMat44::sTranslation(jolt(from)), jolt(to - from));
+        JPH::ShapeCastSettings settings;
+        settings.mBackFaceModeTriangles = JPH::EBackFaceMode::CollideWithBackFaces;
+        JPH::ClosestHitCollisionCollector<JPH::CastShapeCollector> hit;
+        m_world->GetNarrowPhaseQuery().CastShape(cast, settings, JPH::RVec3::sZero(), hit, {}, QueryLayers(f.layers), QueryBodies(f.triggers, f.ignore));
+        if (!hit.HadHit()) return std::nullopt;
+        const vec3 axis = ours(hit.mHit.mPenetrationAxis);
+        const vec3 normal = math::length(axis) > 1e-9f ? math::normalize(axis) * -1.0f : vec3{0, 1, 0};
+        return Hit{entityOf(hit.mHit.mBodyID2), ours(hit.mHit.mContactPointOn2), normal, hit.mHit.mFraction};
+    }
+    std::vector<EntityId> overlapSphere(vec3 center, float radius, const Filter& f) const override {
+        if (!(radius > 0.0f) || !std::isfinite(radius)) return {};
+        const JPH::SphereShape sphere(radius);
+        sphere.SetEmbedded();
+        return overlap(sphere, center, {}, f);
+    }
+    std::vector<EntityId> overlapBox(vec3 center, vec3 size, quat rotation, const Filter& f) const override {
+        const vec3 half{std::abs(size.x) * 0.5f, std::abs(size.y) * 0.5f, std::abs(size.z) * 0.5f};
+        if (!finite(half) || std::min({half.x, half.y, half.z}) <= 0.0f) return {};
+        const JPH::BoxShape box(jolt(half), 0.0f);
+        box.SetEmbedded();
+        return overlap(box, center, math::normalize(rotation), f);
+    }
+
+    std::vector<Contact> contacts(EntityId id) const override {
+        std::vector<Contact> out;
+        for (const auto& [key, p] : m_contacts->pairs) {
+            if (p.trigger) continue;
+            if (p.a == id) out.push_back({p.b, p.point, p.normal * -1.0f});
+            else if (p.b == id) out.push_back({p.a, p.point, p.normal});
+        }
+        return out;
+    }
+
+    // --- SimulationSystem ---
+    void addEntity(Scene& scene, EntityId id) override {
+        if (!m_running || !scene.exists(id) || m_bodies.contains(id)) return;
+        build(scene, id);
+    }
+    void removeEntity(Scene&, EntityId id) override {
+        const auto it = m_bodies.find(id);
+        if (it == m_bodies.end()) return;
+        destroy(it->second.body);
+        m_bodies.erase(it);
+        m_targets.erase(id);
+        std::erase(m_moving, id);
+        std::erase(m_gliding, id);
+    }
+    void rebuild(Scene& scene, EntityId id) override {
+        if (!m_bodies.contains(id)) return;
+        removeEntity(scene, id);
+        addEntity(scene, id);
+    }
+
+    void syncTransform(const Scene& scene, EntityId id) override {
+        Built* b = built(id);
+        if (!b || b->body.IsInvalid()) return;
+        Pose to;
+        vec3 scale;
+        split(scene.worldMatrix(id), to, scale);
+        if (!finite(to.position)) return;
+        // A kinematic body (a moving platform) goes there by velocity over the next steps, carrying what stands on it.
+        // A big jump is a teleport: at that speed it would fling everything it touches.
+        constexpr float kMaxGlide = 5.0f; // world units in one frame
+        if (b->type() == physics::BodyType::Kinematic && b->hasBody && math::length(to.position - ours(JPH::Vec3(bodies().GetPosition(b->body)))) <= kMaxGlide) {
+            m_targets[id] = to;
+        } else {
+            m_targets.erase(id);
+            bodies().SetPositionAndRotation(b->body, jolt(to.position), jolt(to.rotation), b->moves() ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
+            b->previous = to; // no blend from where it was
+        }
+        b->pose = to;
+    }
+
+    void syncActive(Scene& scene) override {
+        if (!m_running) return;
+        const auto byId = [](EntityId a, EntityId b) { return a.bits() < b.bits(); }; // a fixed order: runs stay repeatable
+        std::vector<EntityId> ids;
+        for (const auto& [id, b] : m_bodies) ids.push_back(id);
+        std::ranges::sort(ids, byId);
+        for (const EntityId id : ids)
+            if (!scene.exists(id) || !scene.isActiveInHierarchy(id)) removeEntity(scene, id);
+        ids.clear();
+        scene.world().view<Collider3D>().each([&](EntityId id, Collider3D&) { ids.push_back(id); });
+        scene.world().view<RigidBody3D>().each([&](EntityId id, RigidBody3D&) { ids.push_back(id); });
+        for (const auto& [id, b] : m_bodies) ids.push_back(id); // whose components may be gone
+        std::ranges::sort(ids, byId);
+        ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+        for (const EntityId id : ids)
+            if (scene.isActiveInHierarchy(id)) sync(scene, id);
+    }
+
+    void eachEvent(const std::function<void(const PhysicsEvent&)>& f) const override {
+        const std::vector<PhysicsEvent> events = m_contacts->events; // what hears of one may change them
+        for (const PhysicsEvent& e : events)
+            if (m_bodies.contains(e.a) || m_bodies.contains(e.b)) f(e);
+    }
+
+private:
+    struct Built {
+        JPH::BodyID body; // invalid: something is wrong with the object, which was said
+        bool hasBody = false;
+        RigidBody3D from;
+        Shape shape;
+        i32 layer = 0;
+        Pose pose;     // as the object had it last
+        Pose previous; // the body's, before the last step
+        bool skipped = false;
+        physics::BodyType type() const { return hasBody ? from.type : physics::BodyType::Static; }
+        bool moves() const { return type() != physics::BodyType::Static; }
+    };
+
+    const Built* built(EntityId id) const {
+        const auto it = m_bodies.find(id);
+        return it == m_bodies.end() ? nullptr : &it->second;
+    }
+    Built* built(EntityId id) { return const_cast<Built*>(std::as_const(*this).built(id)); }
+    bool dynamic(EntityId id) const { return hasBody(id) && built(id)->type() == physics::BodyType::Dynamic; }
+    JPH::BodyInterface& bodies() const { return m_world->GetBodyInterface(); }
+    EntityId entityOf(JPH::BodyID id) const {
+        const u64 data = bodies().GetUserData(id);
+        return {static_cast<u32>(data), static_cast<u32>(data >> 32)};
+    }
+
+    void ensureWorld() { // with the first body: a 2D game has no use for it
+        if (m_world) return;
+        startJolt();
+        if (!m_memory) m_memory = std::make_unique<JPH::TempAllocatorImplWithMallocFallback>(8 * 1024 * 1024);
+        if (!m_jobs) m_jobs = std::make_unique<JPH::JobSystemSingleThreaded>(JPH::cMaxPhysicsJobs); // one thread: the same every run
+        m_pairs.masks = m_settings.layers;
+        m_world = std::make_unique<JPH::PhysicsSystem>();
+        m_world->Init(65536, 0, 65536, 16384, m_broadPhase, m_still, m_pairs);
+        JPH::PhysicsSettings tuning;
+        tuning.mPenetrationSlop = 0.005f; // how deep things may sink into each other: 2 cm, Jolt's own, shows
+        m_world->SetPhysicsSettings(tuning);
+        m_world->SetGravity(jolt(m_settings.gravity));
+        m_world->SetContactListener(m_contacts.get());
+    }
+    void destroy(JPH::BodyID id) {
+        if (id.IsInvalid()) return;
+        m_contacts->forget(id);
+        // What lay on it must notice.
+        bodies().ActivateBodiesInAABox(bodies().GetTransformedShape(id).GetWorldSpaceBounds(), {}, {});
+        bodies().RemoveBody(id);
+        bodies().DestroyBody(id);
+    }
+
+    Built describe(const Scene& scene, EntityId id) const {
+        Built b;
+        if (const RigidBody3D* rb = scene.get<RigidBody3D>(id); rb && rb->enabled) {
+            b.hasBody = true;
+            b.from = *rb;
+        }
+        split(scene.worldMatrix(id), b.pose, b.shape.scale);
+        if (const Collider3D* c = scene.get<Collider3D>(id); c && c->enabled) {
+            b.shape.there = true;
+            b.shape.collider = *c;
+            if (c->shape == ColliderShape3D::Convex || c->shape == ColliderShape3D::Mesh) {
+                b.shape.model = c->model;
+                b.shape.part = c->part;
+                if (const MeshRenderer* mesh = scene.get<MeshRenderer>(id); mesh && c->model.empty()) {
+                    b.shape.model = mesh->model;
+                    b.shape.part = mesh->part;
+                    if (mesh->model.empty()) b.shape.primitive = mesh->mesh;
+                }
+            }
+        }
+        b.layer = scene.info(id).layer;
+        return b;
+    }
+
+    // --- Shapes ---
+
+    JPH::ShapeRefC meshShape(const Scene& scene, EntityId id, const Shape& s, bool convex) {
+        const std::string key = s.model + "|" + s.part + "|" + std::to_string(static_cast<int>(s.primitive)) + (convex ? "|convex" : "|mesh");
+        if (const auto it = m_shapes.find(key); it != m_shapes.end()) return it->second;
+        JPH::VertexList points;
+        JPH::IndexedTriangleList triangles;
+        const auto add = [&](const auto& vertices, const auto& indices, const mat4& place) {
+            const auto base = static_cast<JPH::uint32>(points.size());
+            for (const auto& v : vertices) {
+                const vec3 p = math::transformPoint(place, v.position);
+                points.push_back({p.x, p.y, p.z});
+            }
+            for (usize i = 0; i + 2 < indices.size(); i += 3)
+                triangles.push_back({base + static_cast<JPH::uint32>(indices[i]), base + static_cast<JPH::uint32>(indices[i + 1]), base + static_cast<JPH::uint32>(indices[i + 2]), 0});
+        };
+        if (s.primitive != render::MeshId::None) {
+            const render::MeshData data = s.primitive == render::MeshId::Cube ? render::makeCube() : render::makeSphere(0.5f, 16, 8);
+            add(data.vertices, data.indices, mat4::identity());
+        } else if (!s.model.empty() && m_settings.assets) {
+            std::string error = "it isn't in the project";
+            const assets::AssetInfo* a = m_settings.assets->find(s.model);
+            const auto form = s.part.empty() ? assets::ModelForm::Whole : assets::ModelForm::Parts;
+            const std::optional<assets::ModelData> model =
+                a ? assets::importModel(m_settings.assets->absolutePath(a->path), assets::ModelImport::from(a->settings), m_settings.assets->cacheFolder(), &error, form)
+                  : std::nullopt;
+            if (!model) log::warn("3D physics: '{}': the model {} of its collider can't be used: {}", scene.name(id), s.model, error);
+            else
+                for (const assets::ModelMesh& m : model->meshes)
+                    if (s.part.empty() || model->nodes[static_cast<usize>(m.node)].name == s.part) add(m.vertices, m.indices, mat4::identity());
+        }
+        JPH::ShapeRefC& out = m_shapes[key]; // null when there's nothing to use
+        if (points.empty()) return out;
+        if (convex) {
+            JPH::Array<JPH::Vec3> cloud;
+            for (const JPH::Float3& p : points) cloud.push_back(JPH::Vec3(p));
+            const auto made = JPH::ConvexHullShapeSettings(cloud).Create();
+            if (made.IsValid()) out = made.Get();
+        } else {
+            const auto made = JPH::MeshShapeSettings(std::move(points), std::move(triangles)).Create();
+            if (made.IsValid()) out = made.Get();
+        }
+        return out;
+    }
+
+    // The collider's shape at the object's scale, or null, having said why.
+    JPH::ShapeRefC shapeOf(const Scene& scene, EntityId id, const Built& b) {
+        const Collider3D& c = b.shape.collider;
+        const vec3 s = b.shape.scale, size{std::abs(c.size.x * s.x), std::abs(c.size.y * s.y), std::abs(c.size.z * s.z)};
+        const auto no = [&](const char* why) -> JPH::ShapeRefC {
+            log::warn("3D physics: '{}': {}", scene.name(id), why);
+            return nullptr;
+        };
+        constexpr float kTiny = 0.001f;
+        JPH::ShapeRefC shape;
+        switch (c.shape) {
+        case ColliderShape3D::Box: {
+            if (!finite(size) || std::min({size.x, size.y, size.z}) < kTiny) return no("its box collider has no size (check the collider's size and the object's scale)");
+            const float rounding = std::min(0.05f, std::min({size.x, size.y, size.z}) * 0.1f);
+            shape = new JPH::BoxShape(jolt(size * 0.5f), rounding);
+            break;
+        }
+        case ColliderShape3D::Sphere: {
+            const float r = c.radius * std::max({std::abs(s.x), s.y, s.z});
+            if (!(r >= kTiny) || !std::isfinite(r)) return no("its sphere collider has no size (check its radius and the object's scale)");
+            shape = new JPH::SphereShape(r);
+            break;
+        }
+        case ColliderShape3D::Capsule: {
+            const float r = c.radius * std::max(std::abs(s.x), s.z), up = std::max(0.0f, c.height * s.y * 0.5f - r); // the height is all of it
+            if (!(r >= kTiny) || !std::isfinite(r) || !std::isfinite(up)) return no("its capsule collider has no size (check its radius and the object's scale)");
+            if (up < kTiny) shape = new JPH::SphereShape(r);
+            else shape = new JPH::CapsuleShape(up, r);
+            break;
+        }
+        case ColliderShape3D::Convex:
+        case ColliderShape3D::Mesh: {
+            bool convex = c.shape == ColliderShape3D::Convex;
+            if (!convex && b.type() == physics::BodyType::Dynamic) { // triangles have no inside, so nothing to weigh or push out
+                log::warn("3D physics: '{}': a Mesh collider can't be on a Dynamic body, so it's a Convex one", scene.name(id));
+                convex = true;
+            }
+            if (!finite(s) || std::min({std::abs(s.x), s.y, s.z}) < kTiny) return no("its collider has no size (check the object's scale)");
+            shape = meshShape(scene, id, b.shape, convex);
+            if (!shape) return no("its Convex or Mesh collider has no mesh: give it a model, or the object a Mesh Renderer");
+            if (!near(s, vec3{1, 1, 1})) {
+                if (!shape->IsValidScale(jolt(s))) return no("its collider can't be scaled like this");
+                shape = new JPH::ScaledShape(shape, jolt(s));
+            }
+            break;
+        }
+        }
+        if (!finite(c.offset)) return no("its collider's offset isn't a number");
+        if (c.offset != vec3{}) shape = new JPH::RotatedTranslatedShape(jolt(vec3{c.offset.x * s.x, c.offset.y * s.y, c.offset.z * s.z}), JPH::Quat::sIdentity(), shape);
+        return shape;
+    }
+
+    struct Material {
+        float friction, bounciness, density;
+    };
+    Material materialOf(const Built& b) const {
+        const Collider3D& c = b.shape.collider;
+        for (const assets::PhysicsMaterialSetting& m : m_settings.materials)
+            if (!c.material.empty() && m.name == c.material) return {m.friction, m.bounciness, m.density};
+        return {c.friction, c.restitution, c.density};
+    }
+
+    static JPH::EMotionType motionOf(physics::BodyType t) {
+        return t == physics::BodyType::Dynamic ? JPH::EMotionType::Dynamic : t == physics::BodyType::Kinematic ? JPH::EMotionType::Kinematic : JPH::EMotionType::Static;
+    }
+    // Its mass and how that resists turning, from the shape, and the mass that's asked for, if one is.
+    static JPH::MassProperties massOf(const Built& b, const Material& m, const JPH::Shape& shape) {
+        JPH::MassProperties p = shape.GetMassProperties(); // at Jolt's density, 1000
+        const bool solid = p.mMass > 0.0f && std::isfinite(p.mMass);
+        if (!solid) { // no collider, or an empty one: as a ball
+            p.mMass = 1.0f;
+            p.mInertia = JPH::Mat44::sScale(0.4f);
+        }
+        const float wanted = b.from.mass > 0.0f ? b.from.mass : solid ? p.mMass / 1000.0f * std::max(m.density, 1e-4f) : 1.0f;
+        p.ScaleToMass(std::clamp(wanted, 1e-4f, 1e8f));
+        return p;
+    }
+
+    // --- Bodies ---
+
+    void build(Scene& scene, EntityId id) {
+        Built b = describe(scene, id);
+        if (!b.hasBody && !b.shape.there) return;
+        b.previous = b.pose;
+        if (!finite(b.pose.position) || !finite(b.shape.scale)) {
+            log::warn("3D physics: '{}' has a position, rotation or scale that isn't a number, so it gets no physics", scene.name(id));
+            b.skipped = true;
+            m_bodies[id] = b;
+            return;
+        }
+        ensureWorld();
+        JPH::ShapeRefC shape = b.shape.there ? shapeOf(scene, id, b) : JPH::ShapeRefC(new JPH::EmptyShape());
+        if (!shape && !b.hasBody) { // nothing to collide with
+            m_bodies[id] = b;
+            return;
+        }
+        if (!shape) shape = new JPH::EmptyShape();
+        const Material m = materialOf(b);
+        JPH::BodyCreationSettings def(shape, jolt(b.pose.position), jolt(b.pose.rotation), motionOf(b.type()), objectLayer(b.layer, b.moves()));
+        def.mUserData = id.bits();
+        def.mFriction = m.friction;
+        def.mRestitution = m.bounciness;
+        def.mIsSensor = b.shape.there && b.shape.collider.sensor;
+        def.mEnhancedInternalEdgeRemoval = b.type() == physics::BodyType::Dynamic; // rolls over the seams between triangles
+        if (b.hasBody) {
+            def.mGravityFactor = b.from.gravityScale;
+            def.mLinearDamping = std::max(0.0f, b.from.linearDamping);
+            def.mAngularDamping = std::max(0.0f, b.from.angularDamping);
+            def.mMotionQuality = b.from.continuous ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete;
+            if (b.from.fixedRotation) def.mAllowedDOFs = JPH::EAllowedDOFs::TranslationX | JPH::EAllowedDOFs::TranslationY | JPH::EAllowedDOFs::TranslationZ;
+            def.mOverrideMassProperties = JPH::EOverrideMassProperties::MassAndInertiaProvided;
+            def.mMassPropertiesOverride = massOf(b, m, *shape);
+        }
+        b.body = bodies().CreateAndAddBody(def, b.moves() ? JPH::EActivation::Activate : JPH::EActivation::DontActivate);
+        if (b.body.IsInvalid()) log::warn("3D physics: too many bodies; '{}' has none", scene.name(id));
+        m_bodies[id] = b;
+    }
+
+    // Makes an object's body match its components and place, if anything but physics changed them.
+    void sync(Scene& scene, EntityId id) {
+        const auto it = m_bodies.find(id);
+        if (it == m_bodies.end()) return build(scene, id);
+        Built& was = it->second;
+        Built now = describe(scene, id);
+        if (!now.hasBody && !now.shape.there) return removeEntity(scene, id);
+        const bool usable = finite(now.pose.position) && finite(now.shape.scale);
+        if (was.skipped && !usable) return;
+        if (was.skipped || !usable || now.hasBody != was.hasBody || !sameShape(now.shape, was.shape) || now.layer != was.layer ||
+            (now.hasBody && !sameBody(now.from, was.from)) || (now.shape.there && now.shape.collider.density != was.shape.collider.density)) {
+            const bool keep = was.moves() && now.moves() && !was.body.IsInvalid();
+            const JPH::Vec3 v = keep ? bodies().GetLinearVelocity(was.body) : JPH::Vec3::sZero(), w = keep ? bodies().GetAngularVelocity(was.body) : JPH::Vec3::sZero();
+            removeEntity(scene, id);
+            build(scene, id);
+            if (const Built* made = built(id); keep && made && !made->body.IsInvalid()) bodies().SetLinearAndAngularVelocity(made->body, v, w);
+            return;
+        }
+        was.from = now.from; // Interpolate
+        if (now.shape.there && !sameMaterial(now.shape.collider, was.shape.collider)) {
+            was.shape.collider = now.shape.collider;
+            if (!was.body.IsInvalid()) {
+                const Material m = materialOf(was);
+                bodies().SetFriction(was.body, m.friction);
+                bodies().SetRestitution(was.body, m.bounciness);
+            }
+        }
+        if (!near(now.pose, was.pose)) syncTransform(scene, id);
+    }
+
+    // --- Steps ---
+
+    void beginFrame(Scene& scene, int steps) override {
+        m_contacts->events = std::exchange(m_contacts->between, {});
+        if (!m_world) return;
+        // Steps start from where the bodies really are, not last frame's blend.
+        if (m_settings.interpolate) writePoses(scene);
+        m_stepsLeft = steps;
+        if (steps > 0) m_gliding = std::exchange(m_moving, {});
+    }
+    void beginStep(Scene&) override {
+        if (!m_world) return;
+        for (auto& [id, b] : m_bodies)
+            if (b.moves() && !b.body.IsInvalid()) b.previous = poseOf(b.body); // before the fixed update: a teleport in it has no blend
+    }
+    void stepOnce(Scene& scene) override {
+        if (!m_world) return;
+        AYANA_PROFILE_SCOPE_IN(Physics, "Physics 3D");
+        for (const EntityId id : m_gliding) // last frame's that weren't moved again stop
+            if (const Built* b = built(id); b && !b->body.IsInvalid() && !m_targets.contains(id))
+                bodies().SetLinearAndAngularVelocity(b->body, JPH::Vec3::sZero(), JPH::Vec3::sZero());
+        m_gliding.clear();
+        for (const auto& [id, to] : m_targets) {
+            // Spread over this frame's remaining steps, so a platform keeps an even speed.
+            if (const Built* b = built(id); b && !b->body.IsInvalid())
+                bodies().MoveKinematic(b->body, jolt(to.position), jolt(to.rotation), static_cast<float>(std::max(m_stepsLeft, 1)) * kFixedStep);
+            m_moving.push_back(id);
+        }
+        m_targets.clear();
+        --m_stepsLeft;
+        m_world->Update(kFixedStep, 1, m_memory.get(), m_jobs.get());
+        m_contacts->settle(bodies());
+        writePoses(scene);
+    }
+    void endFrame(Scene& scene, float fraction) override {
+        if (!m_world) return;
+        writePoses(scene); // also on frames too short for a step: the bodies stay in charge of their objects
+        if (!m_settings.interpolate) return;
+        for (const EntityId id : movingOnes(scene)) {
+            Built& b = *built(id);
+            if (!b.from.interpolate || std::ranges::find(m_moving, id) != m_moving.end()) continue; // moved by a script every frame already
+            const Pose now = poseOf(b.body);
+            place(scene, id, b, {b.previous.position + (now.position - b.previous.position) * fraction, math::slerp(b.previous.rotation, now.rotation, fraction)});
+        }
+    }
+
+    Pose poseOf(JPH::BodyID id) const {
+        JPH::RVec3 p;
+        JPH::Quat q;
+        bodies().GetPositionAndRotation(id, p, q);
+        return {ours(JPH::Vec3(p)), ours(q)};
+    }
+    // In display order (parents first), so a child sees its parent's new place.
+    std::vector<EntityId> movingOnes(const Scene& scene) const {
+        std::vector<EntityId> out;
+        if (std::ranges::any_of(m_bodies, [](const auto& b) { return b.second.moves(); }))
+            for (const EntityId id : scene.all())
+                if (const Built* b = built(id); b && b->moves() && !b->body.IsInvalid()) out.push_back(id);
+        return out;
+    }
+    void writePoses(Scene& scene) {
+        for (const EntityId id : movingOnes(scene))
+            if (!m_targets.contains(id)) place(scene, id, *built(id), poseOf(built(id)->body)); // else a script says where it's going
+    }
+    // Puts an object somewhere in the world, whatever it's under, and remembers where that is.
+    static void place(Scene& scene, EntityId id, Built& b, const Pose& pose) {
+        const EntityId parent = scene.parent(id);
+        const vec3 local = parent == kNoEntity ? pose.position : math::transformPoint(math::inverse(scene.worldMatrix(parent)), pose.position);
+        if (!finite(local)) return; // under something scaled to nothing
+        scene.transform(id).position = local;
+        scene.setWorldRotation(id, pose.rotation);
+        vec3 scale;
+        split(scene.worldMatrix(id), b.pose, scale);
+    }
+
+    std::vector<EntityId> overlap(const JPH::Shape& shape, vec3 center, quat rotation, const Filter& f) const {
+        if (!m_world || !finite(center)) return {};
+        JPH::AllHitCollisionCollector<JPH::CollideShapeCollector> hits;
+        m_world->GetNarrowPhaseQuery().CollideShape(&shape, JPH::Vec3::sReplicate(1.0f), JPH::RMat44::sRotationTranslation(jolt(rotation), jolt(center)), {},
+                                                    JPH::RVec3::sZero(), hits, {}, QueryLayers(f.layers), QueryBodies(f.triggers, f.ignore));
+        std::vector<std::pair<float, EntityId>> found;
+        for (const JPH::CollideShapeResult& h : hits.mHits) {
+            const EntityId id = entityOf(h.mBodyID2);
+            if (std::ranges::find(found, id, &std::pair<float, EntityId>::second) != found.end()) continue;
+            found.emplace_back(math::length(ours(JPH::Vec3(bodies().GetPosition(h.mBodyID2))) - center), id);
+        }
+        std::ranges::sort(found, [](const auto& a, const auto& b) { return a.first != b.first ? a.first < b.first : a.second.bits() < b.second.bits(); });
+        std::vector<EntityId> out;
+        for (const auto& [distance, id] : found) out.push_back(id);
+        return out;
+    }
+
+    PhysicsSettings3D m_settings;
+    bool m_running = false;
+    BroadPhaseLayers m_broadPhase;
+    StillDontMeet m_still;
+    LayerPairs m_pairs;
+    std::unique_ptr<JPH::TempAllocator> m_memory;
+    std::unique_ptr<JPH::JobSystem> m_jobs;
+    std::unique_ptr<Contacts> m_contacts = std::make_unique<Contacts>();
+    std::unique_ptr<JPH::PhysicsSystem> m_world;
+    std::map<EntityId, Built, decltype([](EntityId a, EntityId b) { return a.bits() < b.bits(); })> m_bodies;
+    std::unordered_map<std::string, JPH::ShapeRefC> m_shapes; // of models, unscaled
+    std::map<EntityId, Pose, decltype([](EntityId a, EntityId b) { return a.bits() < b.bits(); })> m_targets; // kinematic bodies on their way
+    std::vector<EntityId> m_moving, m_gliding;
+    int m_stepsLeft = 0;
+};
+
+} // namespace
+
+std::unique_ptr<Physics3D> createPhysics3D() { return std::make_unique<PhysicsSystem3D>(); }
+
+} // namespace ayana::scene

@@ -154,6 +154,46 @@ if(TARGET box2d)
     ayana_disable_warnings(box2d)
 endif()
 
+# --- Jolt Physics (MIT): 3D physics, only with AYANA_PHYSICS_3D ---------------------
+# Without its debug drawing, profiler, object streams and compute shaders, and for any x64 processor of the last 15 years. The
+# same results on every platform, so a test or a replay can rely on them.
+if(AYANA_PHYSICS_3D AND AYANA_BUILD_RENDERER)
+    CPMAddPackage(
+        NAME JoltPhysics
+        GITHUB_REPOSITORY jrouwe/JoltPhysics
+        GIT_TAG v5.7.0
+        SOURCE_SUBDIR Build
+        EXCLUDE_FROM_ALL YES
+        OPTIONS
+            "CROSS_PLATFORM_DETERMINISTIC ON"
+            "CPP_RTTI_ENABLED ON"
+            "CPP_EXCEPTIONS_ENABLED ON"
+            "INTERPROCEDURAL_OPTIMIZATION OFF"
+            "ENABLE_ALL_WARNINGS OFF"
+            "ENABLE_OBJECT_STREAM OFF"
+            "ENABLE_INSTALL OFF"
+            "OVERRIDE_CXX_FLAGS OFF"
+            "GENERATE_DEBUG_SYMBOLS OFF"
+            "DEBUG_RENDERER_IN_DEBUG_AND_RELEASE OFF"
+            "PROFILER_IN_DEBUG_AND_RELEASE OFF"
+            "FLOATING_POINT_EXCEPTIONS_ENABLED OFF"
+            "USE_AVX OFF"
+            "USE_AVX2 OFF"
+            "USE_LZCNT OFF"
+            "USE_TZCNT OFF"
+            "USE_F16C OFF"
+            "USE_FMADD OFF"
+            "JPH_USE_DX12 OFF"
+            "JPH_USE_VK OFF"
+            "JPH_USE_MTL OFF"
+            "JPH_USE_CPU_COMPUTE OFF"
+            "USE_STATIC_MSVC_RUNTIME_LIBRARY OFF")
+    if(TARGET Jolt)
+        set_target_properties(Jolt PROPERTIES SYSTEM ON)
+        ayana_disable_warnings(Jolt)
+    endif()
+endif()
+
 # --- Luau 0.748 (MIT): scripting (VM + compiler; Analysis for ayana-luau-check, D-054) --
 if(AYANA_BUILD_RENDERER)
     CPMAddPackage(
