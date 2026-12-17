@@ -36,9 +36,13 @@ Sprites::Sprites(Context& ctx) : m_ctx(ctx) {
                                    .depthFormat = kDepthFormat,
                                    .debugName = "Sprites3D"};
     in3D[0] = ctx.pipeline(desc);
+    desc.sampleCount = 4;
+    in3DSamples[0] = ctx.pipeline(desc);
     desc.blend = additiveBlend;
     desc.depth = {true, false, rhi::CompareOp::Greater}; // glows don't hide what's behind them
     desc.debugName = "Sprites3DAdditive";
+    in3DSamples[1] = ctx.pipeline(desc);
+    desc.sampleCount = 1;
     in3D[1] = ctx.pipeline(desc);
     desc.depth = {false, false, rhi::CompareOp::Always};
     desc.debugName = "Sprites2DAdditive";

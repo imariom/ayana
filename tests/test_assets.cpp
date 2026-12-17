@@ -172,6 +172,11 @@ TEST_CASE("project file is parsed") {
     CHECK(project->name == "My Game");
     CHECK(project->startScene == "Scenes/Main.scene");
     CHECK(fs::equivalent(project->assetsDir(), dir.path / "Assets"));
+    CHECK(project->antiAlias); // unless it says otherwise, which it keeps
+    auto changed = *project;
+    changed.antiAlias = false;
+    REQUIRE(saveProject(changed));
+    CHECK_FALSE(openProject(dir.path)->antiAlias);
 
     TempDir empty;
     CHECK_FALSE(openProject(empty.path).has_value());

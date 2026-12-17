@@ -33,7 +33,8 @@ private:
         bool normalMapped = false; // reads tangents
         bool mirrored = false;     // a negative scale turns its triangles around
         bool shadow = false;       // into a shadow map: only depth
-        u32 value() const { return static_cast<u32>(blend) | (doubleSided ? 4u : 0u) | (textured ? 8u : 0u) | (normalMapped ? 16u : 0u) | (mirrored ? 32u : 0u) | (shadow ? 64u : 0u); }
+        bool samples = false;      // into textures with 4 samples
+        u32 value() const { return static_cast<u32>(blend) | (doubleSided ? 4u : 0u) | (textured ? 8u : 0u) | (normalMapped ? 16u : 0u) | (mirrored ? 32u : 0u) | (shadow ? 64u : 0u) | (samples ? 128u : 0u); }
         VertexStreams streams() const { return normalMapped ? VertexStreams::Tangents : VertexStreams::None; }
         bool blended() const { return blend == MaterialBlend::Transparent || blend == MaterialBlend::Additive; }
     };
@@ -70,7 +71,7 @@ private:
 
     Context& m_ctx;
     Sprites& m_sprites;
-    rhi::PipelineHandle m_sky, m_grid;
+    rhi::PipelineHandle m_sky[2], m_grid; // the sky: with 1 and with 4 samples
     std::unordered_map<u32, rhi::PipelineHandle> m_meshes; // by PipelineKey::value()
     rhi::DescriptorSetLayoutHandle m_mapsLayout; // a material's four textures and their sampler
     rhi::SamplerHandle m_mapSampler;

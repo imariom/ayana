@@ -124,6 +124,7 @@ struct TextureDesc {
     u32 height = 1;
     u32 layers = 1;    // Array2D: 1 to kMaxTextureLayers; Cube: 6, in the order +X, -X, +Y, -Y, +Z, -Z
     u32 mipLevels = 1; // up to maxMipLevels(width, height)
+    u32 sampleCount = 1; // 4: for anti-aliased drawing only. One 2D level that shaders can't read: a pass resolves it
     Format format = Format::RGBA8Unorm;
     TextureUsage usage = TextureUsage::Sampled;
     // Optional: textureDataSize() bytes, tightly packed. Every mip level of layer 0 from the largest down, then layer 1...
@@ -263,7 +264,7 @@ struct GraphicsPipelineDesc {
     std::span<const Format> colorFormats;
     std::span<const BlendState> blend; // one per color format, or empty (blending off)
     Format depthFormat = Format::Unknown;
-    u32 sampleCount = 1;
+    u32 sampleCount = 1; // that of the textures it draws into
     std::string_view debugName;
 };
 
@@ -283,6 +284,7 @@ struct ColorAttachment {
     ClearColor clear;
     u32 mip = 0;
     u32 layer = 0;
+    TextureHandle resolve; // for a texture with 4 samples: their average goes into this one when the pass ends
 };
 
 // Kept (StoreOp::Store) and Sampled, it can be read by shaders right after the pass, as colors can.
@@ -293,6 +295,7 @@ struct DepthAttachment {
     f32 clearDepth = 0.0f; // reverse-Z: far plane is 0
     u32 mip = 0;
     u32 layer = 0;
+    TextureHandle resolve; // for a texture with 4 samples: the first of them goes into this one (depths have no average)
 };
 
 struct RenderPassDesc {

@@ -4103,6 +4103,15 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-249 Anti-aliasing takes four samples a pixel (2026-12-17, TODO 2.6)
+
+* **3D scenes are drawn with 4 samples a pixel**, averaged before bloom and the tone curve. It's a project setting (Project Settings >
+  Graphics), on unless it's switched off. 2D views have no use for it and don't pay for it.
+* **The RHI knows 1 and 4 samples**, which every GPU we support has. A pass resolves: colors to their average, depths to the first
+  sample, which the editor's grid then uses to hide behind the scene.
+* **It smooths the edges of meshes, not what's inside them**: the holes of Cutout materials and bright highlights can still
+  shimmer.
+
 ## D-248 Point and spot lights, sorted on the CPU (2026-12-17, TODO 2.4)
 
 * **The Light component has a type**: Directional, Point or Spot. Scenes made before this keep their sun.

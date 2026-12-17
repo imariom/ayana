@@ -23,6 +23,8 @@ std::string PassList::problem() const {
         if (p.depth.texture && p.depth.load == rhi::LoadOp::Load && !known(p.depth.texture))
             return std::format("{} uses depth that no pass before it kept", p.name);
         if (p.color.texture) written.push_back(p.color.texture);
+        for (const rhi::TextureHandle t : {p.color.resolve, p.depth.resolve})
+            if (t) written.push_back(t);
         if (p.copyTo) written.push_back(p.copyTo);
         if (p.depth.texture) {
             std::erase(written, p.depth.texture); // without Store its content is gone
@@ -51,6 +53,8 @@ std::vector<std::vector<rhi::TextureBarrier>> PassList::barriers() const {
         const auto fresh = [](const auto& a) { return a.load != rhi::LoadOp::Load && a.layer == 0 && a.mip == 0; };
         if (p.color.texture) move(p.color.texture, State::RenderTarget, fresh(p.color));
         if (p.depth.texture) move(p.depth.texture, State::DepthWrite, fresh(p.depth));
+        if (p.color.resolve) move(p.color.resolve, State::RenderTarget, true);
+        if (p.depth.resolve) move(p.depth.resolve, State::DepthWrite, true);
     }
     out.emplace_back();
     for (const Kept& k : m_kept)

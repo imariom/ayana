@@ -58,13 +58,15 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
     const auto gridFs = ctx.shader(shaders::grid::metalCode(), shaders::grid::spirvCode(), ShaderStage::Fragment, "fsMain", "grid.fs");
 
     const rhi::DescriptorSetLayoutHandle frameLayouts[] = {ctx.uniformLayout};
-    m_sky = ctx.pipeline({.vertexShader = skyVs,
+    for (const u32 samples : {1u, 4u})
+        m_sky[samples / 4] = ctx.pipeline({.vertexShader = skyVs,
                           .fragmentShader = skyFs,
                           .setLayouts = frameLayouts,
                           .cullMode = rhi::CullMode::None,
                           .depth = {false, false, rhi::CompareOp::Always},
                           .colorFormats = kHdrFormats,
                           .depthFormat = kDepthFormat,
+                          .sampleCount = samples,
                           .debugName = "Sky"});
 
     using rhi::DescriptorType;
@@ -173,30 +175,33 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     sortMeshes(world, camera, Frustum(fu.viewProj));
 
     const bool blooms = world.bloomStrength3D > 0.0f;
-    const bool gridAfter = blooms && world.drawGrid;
+    const bool samples = scene.hdrSamples.valid();
+    const bool gridAfter = (blooms || samples) && world.drawGrid; // the grid smooths its own lines
     passes.add({.name = "SceneHDR",
                 .reads = {shadows.texture},
-                .color = {scene.hdr, rhi::LoadOp::Clear, rhi::StoreOp::Store,
-                          {world.clearColor.x, world.clearColor.y, world.clearColor.z, 1}},
-                .depth = {scene.depth, rhi::LoadOp::Clear, gridAfter ? rhi::StoreOp::Store : rhi::StoreOp::DontCare},
+                .color = {.texture = samples ? scene.hdrSamples : scene.hdr,
+                          .store = samples ? rhi::StoreOp::DontCare : rhi::StoreOp::Store,
+                          .clear = {world.clearColor.x, world.clearColor.y, world.clearColor.z, 1},
+                          .resolve = samples ? scene.hdr : rhi::TextureHandle{}},
+                .depth = {.texture = samples ? scene.depthSamples : scene.depth,
+                          .store = gridAfter && !samples ? rhi::StoreOp::Store : rhi::StoreOp::DontCare,
+                          .resolve = gridAfter && samples ? scene.depth : rhi::TextureHandle{}},
                 .width = scene.width,
                 .height = scene.height,
-                .record = [this, &world, &scene, frame, gridAfter, viewProj = fu.viewProj, set](rhi::CommandList& cmd) {
-        if (world.drawSky) fullscreen(cmd, m_sky, frame);
+                .record = [this, &world, &scene, frame, gridAfter, samples, viewProj = fu.viewProj, set](rhi::CommandList& cmd) {
+        if (world.drawSky) fullscreen(cmd, m_sky[samples], frame);
         // Each list is written right before it's drawn: writing can move the objects to a larger buffer.
         u32 solid = 0, blended = 0;
         const u32 firstSolid = writeObjects(m_solid, solid);
         drawMeshes(cmd, std::span(m_solid).first(solid), firstSolid, frame, set);
         if (!world.sprites.empty())
-            m_sprites.draw(cmd, world.sprites, world.chunks, {viewProj, m_sprites.in3D, m_ctx.whiteSet, scene.width, scene.height});
+            m_sprites.draw(cmd, world.sprites, world.chunks, {viewProj, samples ? m_sprites.in3DSamples : m_sprites.in3D, m_ctx.whiteSet, scene.width, scene.height});
         const u32 firstBlended = writeObjects(m_blended, blended);
         drawMeshes(cmd, std::span(m_blended).first(blended), firstBlended, frame, set); // over everything solid
         if (world.drawGrid && !gridAfter) fullscreen(cmd, m_grid, frame);
     }});
-    if (!blooms) return;
-
     // Bloom comes before the grid, so editor lines don't glow. The scene still hides them.
-    bloom.add(passes, scene, world.bloomStrength3D, world.bloomSpread3D);
+    if (blooms) bloom.add(passes, scene, world.bloomStrength3D, world.bloomSpread3D);
     if (gridAfter)
         passes.add({.name = "Overlay3D",
                     .color = {scene.hdr, rhi::LoadOp::Load},
@@ -401,6 +406,7 @@ rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key) {
         .depth = {true, !key.blended(), rhi::CompareOp::Greater},
         .colorFormats = kHdrFormats,
         .depthFormat = kDepthFormat,
+        .sampleCount = key.samples ? 4u : 1u,
         .debugName = "MeshPBR"};
     if (key.blend == MaterialBlend::Transparent) desc.blend = mixed;
     if (key.blend == MaterialBlend::Additive) desc.blend = added;
@@ -452,6 +458,7 @@ void Scene3D::sortMeshes(const RenderWorld& world, const Camera& camera, const F
             continue;
         }
         Drawn d{&item, gm, keyOf(item, *gm)};
+        d.key.samples = world.antiAlias;
         if (d.key.textured) d.textures = texturesOf(*item.gpuMaterial);
         const vec3 away = item.model.cols[3].xyz() - camera.position;
         d.distance = camera.orthoHeight > 0.0f ? dot(away, camera.forward()) : length(away);

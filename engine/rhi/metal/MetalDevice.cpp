@@ -369,6 +369,10 @@ public:
             td->setTextureType(MTL::TextureTypeCube);
         }
         td->setMipmapLevelCount(desc.mipLevels);
+        if (desc.sampleCount > 1) {
+            td->setTextureType(MTL::TextureType2DMultisample);
+            td->setSampleCount(desc.sampleCount);
+        }
         MTL::TextureUsage usage = MTL::TextureUsageUnknown;
         if (any(desc.usage & TextureUsage::Sampled)) usage |= MTL::TextureUsageShaderRead;
         if (any(desc.usage & TextureUsage::Storage)) usage |= MTL::TextureUsageShaderWrite;
@@ -904,6 +908,10 @@ void MetalCommandList::beginRenderPass(const RenderPassDesc& desc) {
                           : c.load == LoadOp::Load ? MTL::LoadActionLoad
                                                    : MTL::LoadActionDontCare);
         ca->setStoreAction(c.store == StoreOp::Store ? MTL::StoreActionStore : MTL::StoreActionDontCare);
+        if (Texture* to = m_device.texture(c.resolve)) {
+            ca->setResolveTexture(to->texture);
+            ca->setStoreAction(c.store == StoreOp::Store ? MTL::StoreActionStoreAndMultisampleResolve : MTL::StoreActionMultisampleResolve);
+        }
         ca->setClearColor(MTL::ClearColor::Make(c.clear.r, c.clear.g, c.clear.b, c.clear.a));
     }
     if (Texture* d = m_device.texture(desc.depth.texture)) {
@@ -917,6 +925,11 @@ void MetalCommandList::beginRenderPass(const RenderPassDesc& desc) {
                           : desc.depth.load == LoadOp::Load ? MTL::LoadActionLoad
                                                             : MTL::LoadActionDontCare);
         da->setStoreAction(desc.depth.store == StoreOp::Store ? MTL::StoreActionStore : MTL::StoreActionDontCare);
+        if (Texture* to = m_device.texture(desc.depth.resolve)) {
+            da->setResolveTexture(to->texture);
+            da->setDepthResolveFilter(MTL::MultisampleDepthResolveFilterSample0);
+            da->setStoreAction(desc.depth.store == StoreOp::Store ? MTL::StoreActionStoreAndMultisampleResolve : MTL::StoreActionMultisampleResolve);
+        }
         da->setClearDepth(desc.depth.clearDepth);
     }
     m_device.timePass(rp, desc.debugName);

@@ -27,7 +27,8 @@ struct Renderer::Impl {
 
     void destroyTarget() {
         if (scene.hdr) ctx.device.destroy(scene.hdr);
-        if (scene.depth) ctx.device.destroy(scene.depth);
+        for (const rhi::TextureHandle t : {scene.depth, scene.hdrSamples, scene.depthSamples})
+            if (t) ctx.device.destroy(t);
         if (scene.set) ctx.device.destroy(scene.set);
         scene = {};
     }
@@ -50,6 +51,20 @@ struct Renderer::Impl {
         // A fresh set per target generation keeps in-flight frames valid on
         // backends where descriptor sets are GPU objects.
         scene.set = ctx.textureSet(scene.hdr, ctx.linearClamp);
+    }
+
+    // The textures with several samples are made when they're first asked for, and go when they haven't been.
+    void ensureSamples(bool wanted) {
+        if (wanted == scene.hdrSamples.valid()) return;
+        for (rhi::TextureHandle* t : {&scene.hdrSamples, &scene.depthSamples}) {
+            if (*t) ctx.device.destroy(*t);
+            *t = {};
+        }
+        if (!wanted) return;
+        scene.hdrSamples = ctx.device.createTexture({.width = scene.width, .height = scene.height, .sampleCount = 4, .format = kHdrFormat,
+                                                     .usage = rhi::TextureUsage::RenderTarget, .debugName = "SceneSamples"});
+        scene.depthSamples = ctx.device.createTexture({.width = scene.width, .height = scene.height, .sampleCount = 4, .format = kDepthFormat,
+                                                       .usage = rhi::TextureUsage::DepthStencil, .debugName = "SceneDepthSamples"});
     }
 };
 
@@ -92,6 +107,7 @@ void Renderer::render(rhi::CommandList& cmd, const RenderWorld& world, const Cam
     r.ensureTarget(width, height);
     r.ctx.stats = {};
     PassList passes;
+    r.ensureSamples(world.antiAlias);
     r.scene3D.add(passes, world, camera, r.scene, r.bloom);
     r.output.add(passes, r.scene, target, Output::Curve::Filmic);
     r.sprites.addUi(passes, world, target, width, height);

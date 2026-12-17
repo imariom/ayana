@@ -9,6 +9,7 @@ namespace ayana::render {
 // What a view is drawn into, before the output pass. Both kinds of view use the same.
 struct SceneTarget {
     rhi::TextureHandle hdr, depth;
+    rhi::TextureHandle hdrSamples, depthSamples; // with 4 samples a pixel, for an anti-aliased 3D view; else null
     rhi::DescriptorSetHandle set; // hdr + linear sampler
     u32 width = 0, height = 0;
 };

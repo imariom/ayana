@@ -60,6 +60,7 @@ struct Project {
     }();
     bool layersCollide(int a, int b) const { return (layerMasks[static_cast<usize>(a)] >> b) & 1u; }
     void setLayersCollide(int a, int b, bool collide);
+    bool antiAlias = true;            // 3D scenes: smooth edges, with 4 samples a pixel (TODO 2.6)
     math::vec2 gravity{0.0f, -20.0f}; // 2D physics, world units per second squared (D-132)
     std::vector<InputActionSetting> inputActions; // in the order they're listed
     std::vector<PhysicsMaterialSetting> physicsMaterials;

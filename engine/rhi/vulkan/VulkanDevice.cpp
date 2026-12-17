@@ -779,9 +779,9 @@ TextureHandle VulkanDevice::createTexture(const TextureDesc& desc) {
     ici.mipLevels = desc.mipLevels;
     ici.arrayLayers = desc.layers;
     if (desc.type == TextureType::Cube) ici.flags = VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
-    ici.samples = VK_SAMPLE_COUNT_1_BIT;
+    ici.samples = desc.sampleCount == 4 ? VK_SAMPLE_COUNT_4_BIT : VK_SAMPLE_COUNT_1_BIT; // every device has both
     ici.tiling = VK_IMAGE_TILING_OPTIMAL;
-    ici.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    if (desc.sampleCount == 1) ici.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     if (any(desc.usage & TextureUsage::Sampled)) ici.usage |= VK_IMAGE_USAGE_SAMPLED_BIT;
     if (any(desc.usage & TextureUsage::RenderTarget)) ici.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     if (any(desc.usage & TextureUsage::DepthStencil)) ici.usage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
@@ -1026,7 +1026,7 @@ PipelineHandle VulkanDevice::createGraphicsPipeline(const GraphicsPipelineDesc& 
     rs.depthBiasConstantFactor = desc.depth.biasConstant;
     rs.depthBiasSlopeFactor = desc.depth.biasSlope;
     VkPipelineMultisampleStateCreateInfo ms{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
-    ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    ms.rasterizationSamples = desc.sampleCount == 4 ? VK_SAMPLE_COUNT_4_BIT : VK_SAMPLE_COUNT_1_BIT;
     VkPipelineDepthStencilStateCreateInfo ds{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
     ds.depthTestEnable = desc.depth.testEnable ? VK_TRUE : VK_FALSE;
     ds.depthWriteEnable = desc.depth.writeEnable ? VK_TRUE : VK_FALSE;
@@ -1524,6 +1524,14 @@ void VulkanCommandList::beginRenderPass(const RenderPassDesc& desc) {
         a.clearValue.color = {{c.clear.r, c.clear.g, c.clear.b, c.clear.a}};
         extent = {mipSize(t->desc.width, c.mip), mipSize(t->desc.height, c.mip)};
         m_passTargets.push_back(c.texture);
+        if (Texture* to = m_device.texture(c.resolve)) {
+            to->layout = VK_IMAGE_LAYOUT_UNDEFINED; // all of it is written
+            transition(*to, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+            a.resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT;
+            a.resolveImageView = m_device.attachmentView(*to, 0, 0);
+            a.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+            m_passTargets.push_back(c.resolve);
+        }
     }
     VkRenderingAttachmentInfo depth{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
     Texture* d = m_device.texture(desc.depth.texture);
@@ -1538,6 +1546,14 @@ void VulkanCommandList::beginRenderPass(const RenderPassDesc& desc) {
         depth.storeOp = desc.depth.store == StoreOp::Store ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
         depth.clearValue.depthStencil = {desc.depth.clearDepth, 0};
         if (desc.depth.store == StoreOp::Store) m_passTargets.push_back(desc.depth.texture);
+        if (Texture* to = m_device.texture(desc.depth.resolve)) {
+            to->layout = VK_IMAGE_LAYOUT_UNDEFINED;
+            transition(*to, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
+            depth.resolveMode = VK_RESOLVE_MODE_SAMPLE_ZERO_BIT;
+            depth.resolveImageView = m_device.attachmentView(*to, 0, 0);
+            depth.resolveImageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+            m_passTargets.push_back(desc.depth.resolve);
+        }
         if (extent.width == 0) extent = {mipSize(d->desc.width, desc.depth.mip), mipSize(d->desc.height, desc.depth.mip)};
     }
     VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};

@@ -1235,6 +1235,7 @@ void EditorApp::renderFrame() {
     if (m_ctx.viewportTexture) {
         const math::vec4 view = m_camera2D.visibleRect(m_ctx.viewportWidth, m_ctx.viewportHeight, m_ctx.framebufferScale);
         if (m_project) m_world.sortingLayers = m_project->sortingLayers;
+        m_world.antiAlias = !m_project || m_project->antiAlias;
         m_scene.buildRenderWorld(m_world, m_assets.isOpen() ? &m_textures : nullptr,
                                  m_assets.isOpen() ? &m_models : nullptr, m_ctx.is2D() ? &view : nullptr, nullptr,
                                  m_assets.isOpen() ? &m_materials : nullptr);
@@ -1294,6 +1295,7 @@ void EditorApp::renderFrame() {
         const math::vec4 view = cam2.visibleRect(m_ctx.gameWidth, m_ctx.gameHeight, m_ctx.framebufferScale);
         const scene::ParallaxView parallax = scene::ParallaxView::of(cam2, m_ctx.framebufferScale); // D-219
         if (m_project) m_gameWorld.sortingLayers = m_project->sortingLayers;
+        m_gameWorld.antiAlias = !m_project || m_project->antiAlias;
         m_scene.buildRenderWorld(m_gameWorld, m_assets.isOpen() ? &m_textures : nullptr,
                                  m_assets.isOpen() ? &m_models : nullptr, game2D ? &view : nullptr, game2D ? &parallax : nullptr,
                                  m_assets.isOpen() ? &m_materials : nullptr);

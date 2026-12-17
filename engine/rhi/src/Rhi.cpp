@@ -54,6 +54,10 @@ const char* textureError(const TextureDesc& desc) {
     if (desc.width == 0 || desc.height == 0) return "it has no size";
     if (desc.mipLevels == 0 || desc.mipLevels > maxMipLevels(desc.width, desc.height))
         return "it can't have that many mip levels";
+    if (desc.sampleCount != 1 && desc.sampleCount != 4) return "it has 1 or 4 samples";
+    if (desc.sampleCount > 1 && (desc.type != TextureType::Tex2D || desc.mipLevels > 1 || desc.initialData ||
+                                 any(desc.usage & (TextureUsage::Sampled | TextureUsage::Storage | TextureUsage::CopySrc | TextureUsage::CopyDst))))
+        return "with 4 samples it's one 2D level that is only drawn into";
     switch (desc.type) {
     case TextureType::Tex2D: return desc.layers == 1 ? nullptr : "only an array or a cube has more than one layer";
     case TextureType::Array2D:

@@ -551,3 +551,47 @@ TEST_CASE("render 3D: with more lights than a view takes, the nearest ones shine
     const RGB middle = p[usize{kH / 2} * kW + kW / 2];
     CHECK(middle[1] > middle[0] + 40);
 }
+
+TEST_CASE("render 3D: anti-aliasing smooths edges, and changes nothing else") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    // A white box, turned, before black: without anti-aliasing every pixel is one or the other.
+    render::RenderWorld world = emptyWorld();
+    world.clearColor = {0, 0, 0};
+    world.sun = {.direction = {0, 0, -1}, .color = {1, 1, 1}, .intensity = 3.0f};
+    world.draws.push_back(item(render::MeshId::Cube, {0, 0, 0}, {0, 0, 0.3f}, {1.6f, 1.6f, 0.01f}, {{1, 1, 1}, 0.0f, 1.0f}));
+    const render::Camera camera = cameraAt({0, 0, 3}, {0, 0, 0});
+    const Pixels hard = draw(gpu, world, camera);
+    world.antiAlias = true;
+    const Pixels soft = draw(gpu, world, camera);
+    const int white = hard[usize{kH / 2} * kW + kW / 2][0];
+    const auto between = [&](const Pixels& p) { return std::ranges::count_if(p, [&](const RGB& c) { return c[0] > 8 && c[0] < white - 8; }); };
+    CHECK(between(hard) == 0);
+    CHECK(between(soft) > 100);
+    usize changed = 0;
+    for (u32 y = 1; y + 1 < kH; ++y)
+        for (u32 x = 1; x + 1 < kW; ++x) {
+            const usize i = usize{y} * kW + x;
+            bool edge = false;
+            for (const usize n : {i - 1, i + 1, i - kW, i + kW}) edge |= apart(hard[n], hard[i]) > 20;
+            if (!edge) changed += apart(soft[i], hard[i]) > 1;
+        }
+    CHECK(changed == 0);
+
+    // With everything else that a view can have: the grid, which the scene hides, the sky, bloom, sprites, shadows; then off again.
+    render::RenderWorld full = shadowWorld();
+    full.drawGrid = full.drawSky = true;
+    full.bloomStrength3D = 0.4f;
+    full.lights.push_back({.position = {0, 0.5f, 1.5f}, .range = 3.0f, .color = {2, 1, 0.3f}});
+    const render::Camera view = cameraAt({0.6f, 2.2f, 5.5f}, {0.1f, -0.4f, 0});
+    const Pixels plain = draw(gpu, full, view);
+    full.antiAlias = true;
+    const Pixels smooth = draw(gpu, full, view);
+    usize off = 0;
+    for (usize i = 0; i < plain.size(); ++i) off += apart(plain[i], smooth[i]) > 24;
+    INFO(off, " of ", plain.size(), " pixels look different");
+    CHECK(off > 50);
+    CHECK(off < plain.size() / 12); // edges only
+    full.antiAlias = false;
+    CHECK(draw(gpu, full, view) == plain);
+}
