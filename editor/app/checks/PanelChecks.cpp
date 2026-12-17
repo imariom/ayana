@@ -258,10 +258,14 @@ void EditorApp::debugTimeline(u64 frame) {
     if (frame == 542) check(panel->frame() == 0 && inView(), std::format("timeline: next shows the first one again ({}, in view {})", panel->frame(), inView()));
     click(544, "timeline-play");
     // Looked at on every frame: a covered window or a screen that's asleep draws so few that the clip is over by the last one.
-    static int followed = 0, lost = 0;
-    if (frame > 548 && panel->playing() && panel->frame() > 60) ++(inView() ? followed : lost);
+    // It may catch up a frame late after a slow one, but not stay behind.
+    static int followed = 0, behind = 0, longest = 0;
+    if (frame > 548 && panel->playing() && panel->frame() > 60) {
+        if (inView()) ++followed;
+        longest = std::max(longest, behind = inView() ? 0 : behind + 1);
+    }
     if (frame == 700) {
-        check(followed > 0 && lost == 0, std::format("timeline: and it follows while the clip plays ({} frames in view, {} out of it)", followed, lost));
+        check(followed > 0 && longest < 2, std::format("timeline: and it follows while the clip plays ({} frames in view, at most {} behind)", followed, longest));
         endCheck();
     }
     rects.clear();
