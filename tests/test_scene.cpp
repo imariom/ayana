@@ -6,7 +6,9 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -845,4 +847,112 @@ TEST_CASE("the sky and fog of a 3D scene come from its first Sky and Fog, and go
     CHECK(world.environment.fogDensity == 0.0f);
     CHECK(world.environment.skyTop == plain.environment.skyTop);
     CHECK(world.skyAmbient == plain.skyAmbient);
+}
+
+TEST_CASE("world matrices: kept while nothing changes, and right whatever does") {
+    scene::Scene s;
+    std::mt19937 rng(7);
+    const auto random = [&](float lo, float hi) { return std::uniform_real_distribution<float>(lo, hi)(rng); };
+    const auto pick = [&](const std::vector<scene::EntityId>& of) { return of[std::uniform_int_distribution<usize>(0, of.size() - 1)(rng)]; };
+    const auto plain = [&](const scene::Scene& of, scene::EntityId id) { // as it's defined
+        math::mat4 m = math::mat4::identity();
+        for (scene::EntityId e = id; of.exists(e); e = of.parent(e)) m = of.transform(e).local() * m;
+        return m;
+    };
+    const auto right = [&](const scene::Scene& of) {
+        for (const scene::EntityId id : of.all()) {
+            const math::mat4 a = of.worldMatrix(id), b = plain(of, id);
+            for (int c = 0; c < 4; ++c)
+                for (int r = 0; r < 4; ++r)
+                    if (std::abs(a.cols[c][r] - b.cols[c][r]) > 1e-3f * (1.0f + std::abs(b.cols[c][r]))) return false;
+        }
+        return true;
+    };
+    for (int i = 0; i < 60; ++i) s.create("Object", i < 5 ? scene::kNoEntity : pick(s.all()));
+    CHECK(right(s));
+    const u64 made = s.worldMatricesMade();
+    CHECK(made == 60); // one each, however deep
+    CHECK(right(s));
+    CHECK(s.worldMatricesMade() == made);
+    for (int round = 0; round < 400; ++round) {
+        const std::vector<scene::EntityId> all = s.all();
+        const scene::EntityId id = pick(all);
+        switch (round % 8) {
+        case 0: s.transform(id).position = {random(-5, 5), random(-5, 5), random(-5, 5)}; break;
+        case 1: s.transform(id).rotation = math::quat::fromEuler({random(-1, 1), random(-3, 3), random(-1, 1)}); break;
+        case 2: s.transform(id).scale.x = random(0.5f, 1.5f); break;
+        case 3: s.setParent(id, pick(all), scene::kNoEntity, false); break;
+        case 4: if (id != all.front()) s.destroy(id); break; // its place is used again, by the next
+        case 5: for (int i = 0; i < 3; ++i) s.create("New", pick(s.all())); break;
+        case 6: { // written through a reference after the matrix was asked for, as the editor does
+            scene::Transform& held = s.transform(id);
+            if (!right(s)) FAIL("wrong before a held reference changes");
+            held.position.y += 1.0f;
+            break;
+        }
+        default: s.setWorldRotation(id, math::quat::fromEuler({0, random(-3, 3), 0})); break;
+        }
+        if (!right(s)) FAIL("wrong after round " << round);
+        if (round == 200) { // undo and Play mode put a copy back in place
+            const scene::Scene copy = s;
+            CHECK(right(copy));
+            s.transform(id == all.front() ? id : all.front()).position.x += 3.0f;
+            CHECK(right(s));
+            s = copy;
+            CHECK(right(s));
+            break;
+        }
+    }
+}
+
+TEST_CASE("world matrices: the render world checks each object once, and only works out what moved") {
+    scene::Scene s;
+    const scene::EntityId still = s.create("Still"), root = s.create("Root"), mid = s.create("Mid", root);
+    std::vector<scene::EntityId> leaves;
+    for (int i = 0; i < 50; ++i) {
+        leaves.push_back(s.create("Leaf", i < 40 ? mid : still));
+        s.set<scene::MeshRenderer>(leaves.back(), {});
+    }
+    render::RenderWorld world;
+    s.buildRenderWorld(world, nullptr, nullptr);
+    const u64 made = s.worldMatricesMade();
+    s.transform(mid).position.x = 4.0f;
+    world.clear();
+    s.buildRenderWorld(world, nullptr, nullptr);
+    CHECK(s.worldMatricesMade() == made + 41); // mid and its forty
+    REQUIRE(world.draws.size() == 50);
+    CHECK(world.draws[0].model.cols[3].x == 0.0f);
+    CHECK(world.draws[49].model.cols[3].x == 4.0f);
+    s.transform(leaves[0]).position.x = 1.0f; // after a pass, changes count at once again
+    CHECK(s.worldMatrix(leaves[0]).cols[3].x == 5.0f);
+}
+
+// Run in Release: build/macos-release/bin/ayana_tests -tc="scene benchmark*" --no-skip
+TEST_CASE("scene benchmark: 50,000 objects, ten deep" * doctest::skip()) {
+    scene::Scene s;
+    std::vector<scene::EntityId> all, roots;
+    for (int i = 0; i < 5000; ++i) {
+        scene::EntityId under = scene::kNoEntity;
+        for (int d = 0; d < 10; ++d) {
+            under = s.create("Part", under);
+            s.transform(under).position = {static_cast<float>(i % 70), 0.5f, static_cast<float>(d)};
+            s.transform(under).rotation = math::quat::fromEuler({0.1f, 0.2f * static_cast<float>(d), 0});
+            s.set<scene::MeshRenderer>(under, {});
+            if (d == 0) roots.push_back(under);
+            all.push_back(under);
+        }
+    }
+    const auto time = [](const std::string& what, int rounds, auto&& work) {
+        const auto from = std::chrono::steady_clock::now();
+        for (int i = 0; i < rounds; ++i) work(i);
+        MESSAGE(what << ": " << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count() / rounds << " ms");
+    };
+    float sum = 0.0f;
+    const auto every = [&] { for (const scene::EntityId id : all) sum += s.worldMatrix(id).cols[3].x; };
+    render::RenderWorld world;
+    time("every matrix, nothing moves", 20, [&](int) { every(); });
+    time("every matrix, all of them move", 20, [&](int i) { for (const scene::EntityId r : roots) s.transform(r).position.y = static_cast<float>(i); every(); });
+    time("the render world, nothing moves", 20, [&](int) { world.clear(); s.buildRenderWorld(world, nullptr, nullptr); });
+    time("the render world, 1 in 50 trees moves", 20, [&](int i) { for (usize k = 0; k < roots.size(); k += 50) s.transform(roots[k]).position.y = static_cast<float>(i); world.clear(); s.buildRenderWorld(world, nullptr, nullptr); });
+    CHECK(std::isfinite(sum));
 }

@@ -4103,6 +4103,18 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-257 World matrices are kept, and checked instead of marked (2026-12-17, TODO 3.13)
+
+* **`Scene::worldMatrix` keeps each object's last matrix** with the transform it was made from and its parent's version. A call compares those and
+  multiplies only where something changed. So a matrix that changed is worked out once, however many objects are under it.
+* **No "changed" flags,** as the TODO suggested: scripts, physics, the Inspector, undo and tweens all write through a `Transform&`, whenever they
+  like. One that forgets to set a flag would leave an object behind, and that's hard to find. Comparing can't go stale.
+* **While the render world is built** nothing moves, so each object is checked once (a pass), not again for every child.
+* **Measured,** 50,000 objects, ten deep, Release on an Apple M5: the render world takes 1.9 ms instead of 3.7. Matrices asked for one by one, outside
+  a pass, gain less (1.9 ms instead of 2.4), as each still walks up its parents to compare.
+* **No jobs:** at this size, what's left is mostly collecting the meshes. Worth another look with many skeletons (3.6).
+* A copied scene (undo, Play) starts without matrices, so snapshots don't grow.
+
 ## D-256 The 3D sample: The Lost Gate (2026-12-17, TODO 2.12)
 
 * **A forest adventure in C#**, after the owner's picture, with the owner's Polyland models. It's the Hub's **3D Adventure** template. Emberwood stays what

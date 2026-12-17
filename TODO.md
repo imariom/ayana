@@ -406,7 +406,7 @@ Goal: a small 3D scene you can play, with textured models, shadows, physics and 
   - Depends on: 2.5, 3.11
   - Approach: test bounds against the previous frame's depth pyramid
 
-- [ ] **3.13 Cache world matrices** `[MUST]` `[M]`
+- [x] **3.13 Cache world matrices** `[MUST]` `[M]`
   - Why: deep hierarchies and skeletons repeat the same work many times per frame
   - Current state: `engine/scene/src/Scene.cpp:347` walks up the parents on every call
   - Done when: each changed matrix is computed once per frame, with a speed test for 50,000 objects

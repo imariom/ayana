@@ -121,7 +121,11 @@ public:
 
     // ---- Transforms ----
 
+    // Kept from one call to the next (TODO 3.13, D-257). Transforms are written through references, at any time, so each call
+    // still looks whether this one or one above it has changed: that's quick, multiplying matrices isn't.
     math::mat4 worldMatrix(EntityId id) const;
+    // How many matrices have been worked out so far (tests).
+    u64 worldMatricesMade() const { return m_matrices.made; }
     // Sets the entity's world position (xy) and z-rotation, keeping its world z and its tilt (the rotation around x
     // and y), by solving for the local transform under its parents.
     void setWorldPose2D(EntityId id, math::vec2 position, float angle);
@@ -210,6 +214,30 @@ private:
     // third of the frame with 50,000 sprites). The count catches entities destroyed through world().
     mutable std::vector<EntityId> m_allOrder;
     mutable bool m_allValid = false;
+    // The last world matrix of each object, by its handle's index. A copied scene starts without any.
+    struct WorldMatrices {
+        struct Entry {
+            Transform local;     // what `world` was made of:
+            u64 above = 0;       // the parent's `version`; 0: no parent
+            u64 version = 0;     // of `world`: another one each time it changes; 0: never made
+            u64 seen = 0;        // the pass that has checked it already
+            math::mat4 world;
+        };
+        std::vector<Entry> entries;
+        u64 made = 0;
+        u64 pass = 0, passes = 0; // pass: while nothing can change, one look at each object is enough; 0: not now
+
+        WorldMatrices() = default;
+        WorldMatrices(const WorldMatrices&) {}
+        WorldMatrices& operator=(const WorldMatrices&) {
+            entries.clear(); // versions go on, so nothing made from the old ones passes for the new
+            return *this;
+        }
+        WorldMatrices(WorldMatrices&&) noexcept = default;
+        WorldMatrices& operator=(WorldMatrices&&) noexcept = default;
+    };
+    const WorldMatrices::Entry& matrixOf(EntityId id) const;
+    mutable WorldMatrices m_matrices;
     std::vector<EntityId> m_finishedEffects;
     CameraEffects m_cameraEffects;
 };
