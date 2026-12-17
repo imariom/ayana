@@ -690,6 +690,25 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
     }
     if (!haveSun) out.sun.intensity = 0.0f;
 
+    // The sky and the fog of the 3D view.
+    static const render::RenderWorld plain;
+    out.environment = plain.environment;
+    out.skyAmbient = plain.skyAmbient;
+    out.groundAmbient = plain.groundAmbient;
+    for (const EntityId id : all()) {
+        const Environment3D* e = get<Environment3D>(id);
+        if (!e || !e->enabled || !isActiveInHierarchy(id)) continue;
+        const auto linear = [](vec3 c) { return vec3{srgbToLinear(c.x), srgbToLinear(c.y), srgbToLinear(c.z)}; };
+        out.environment = {.skyTop = linear(e->skyTop), .skyHorizon = linear(e->skyHorizon), .skyGround = linear(e->skyGround),
+                           .clouds = clamp(e->clouds, 0.0f, 1.0f), .cloudColor = linear(e->cloudColor), .cloudSpeed = e->cloudSpeed,
+                           .fogColor = linear(e->fogColor), .fogDensity = std::max(e->fogDensity, 0.0f), .fogStart = std::max(e->fogStart, 0.0f),
+                           .fogFloor = e->fogFloor, .fogFalloff = std::max(e->fogFalloff, 0.0f), .sunGlow = std::max(e->sunGlow, 0.0f),
+                           .sunShafts = std::max(e->sunShafts, 0.0f)};
+        out.skyAmbient = linear(e->ambientSky) * std::max(e->ambientStrength, 0.0f);
+        out.groundAmbient = linear(e->ambientGround) * std::max(e->ambientStrength, 0.0f);
+        break;
+    }
+
     // 2D shadows (D-141): one row per light that has them, from every caster in the scene.
     if (std::any_of(out.lights2D.begin(), out.lights2D.end(), [](const auto& l) { return l.shadowRow >= 0; })) {
         const std::vector<ShadowOutline> casters = gatherShadowCasters(*this);

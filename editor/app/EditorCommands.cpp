@@ -165,6 +165,7 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     case Create::DirectionalLight: base = "Directional Light"; break;
     case Create::PointLight: base = "Point Light"; break;
     case Create::SpotLight: base = "Spot Light"; break;
+    case Create::Environment: base = "Sky and Fog"; break;
     case Create::Camera: base = "Camera"; break;
     case Create::AudioSource: base = "Audio Source"; break;
     case Create::Light2D: base = "Light 2D"; break;
@@ -250,6 +251,7 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
         if (spot) s.transform(e).rotation = math::quat::fromEuler({math::radians(-90.0f), 0.0f, 0.0f});
         break;
     }
+    case Create::Environment: s.set<scene::Environment3D>(e); break;
     case Create::Camera: s.set<scene::CameraComponent>(e); break;
     case Create::AudioSource: s.set<scene::AudioSource>(e); break;
     case Create::Light2D: s.set<scene::Light2D>(e); break; // warm, radius 4

@@ -17,6 +17,7 @@
 #include <memory>
 #include <optional>
 #include <utility>
+#include <ranges>
 #include <vector>
 
 using namespace ayana;
@@ -200,7 +201,8 @@ Compared compare(const Pixels& pixels, const render::RenderWorld& world, const r
             const std::optional<bool> shadow = world.sun.shadows ? inShadow(x, y) : false;
             if (!shadow) continue;
             const float sun = *shadow ? 1.0f - world.sun.shadowStrength : 1.0f;
-            const int off = apart(pixels[i], toScreen(shade(world, world.draws[h->item].material, flat ? h->position - math::rotate(camera.rotation, {0, 0, -1}) : camera.position, h->position, h->normal, 1.0f, sun)));
+            const vec3 seen = shade(world, world.draws[h->item].material, flat ? h->position - math::rotate(camera.rotation, {0, 0, -1}) : camera.position, h->position, h->normal, 1.0f, sun);
+            const int off = apart(pixels[i], toScreen(flat ? seen : throughFog(world, camera.position, h->position, seen)));
             if (*shadow && math::dot(h->normal, toSun) > 0.0f) { // the side away from the sun is dark anyway
                 ++c.shadowed;
                 c.worstShadow = std::max(c.worstShadow, off);
@@ -626,4 +628,62 @@ TEST_CASE("render 3D: debug lines are as wide near and far, and hide behind thin
         CHECK(blue > 60); // it's there, cut off where it passes the camera
         CHECK(std::ranges::none_of(p, [](const RGB& c) { return c[0] > 100 && c[1] > 100 && c[2] > 100; }));
     }
+}
+
+TEST_CASE("render 3D: fog hides what's far away, more where it lies low, and glows towards the sun") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    render::RenderWorld world = emptyWorld();
+    using render::MeshId;
+    world.draws.push_back(item(MeshId::Cube, {0, -0.6f, -20}, {}, {40, 0.2f, 60}, {{0.3f, 0.5f, 0.2f}, 0.0f, 0.9f}));
+    for (int i = 0; i < 5; ++i) world.draws.push_back(item(MeshId::Cube, {static_cast<float>(i) * 3.0f - 6.0f, 2.0f, -3.0f - 7.0f * static_cast<float>(i)}, {0, 0.4f, 0}, {1.6f, 5.0f, 1.6f}, {{0.7f, 0.2f, 0.1f}, 0.0f, 0.8f}));
+    world.sun.direction = {-0.3f, -0.5f, 1.0f}; // from ahead
+    const render::Camera camera = cameraAt({0, 2.0f, 6}, {0, 1.5f, 0});
+    render::Environment& e = world.environment;
+    e.fogColor = {0.5f, 0.55f, 0.6f};
+    const Pixels clear = draw(gpu, world, camera);
+    for (const auto& [density, start, falloff, glow] : {std::array{0.04f, 0.0f, 0.0f, 0.0f}, std::array{0.05f, 8.0f, 0.0f, 0.0f}, std::array{0.08f, 0.0f, 0.5f, 0.0f}, std::array{0.06f, 3.0f, 0.3f, 1.0f}}) {
+        e.fogDensity = density;
+        e.fogStart = start;
+        e.fogFalloff = falloff;
+        e.fogFloor = 0.5f;
+        e.sunGlow = glow;
+        const Pixels foggy = draw(gpu, world, camera);
+        const Compared c = compare(foggy, world, camera);
+        INFO("density ", density, " start ", start, " falloff ", falloff, ": ", c.cubes, " off by ", c.worstCube);
+        for (const usize pixels : c.perItem) CHECK(pixels > 15);
+        CHECK(c.worstCube <= 2);
+        CHECK(foggy != clear);
+    }
+}
+
+TEST_CASE("render 3D: the sky has the colors and clouds it's given, and what stands before the sun casts rays") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    render::RenderWorld world = emptyWorld();
+    world.drawSky = true;
+    world.sun.intensity = 0.0f;
+    render::Environment& e = world.environment;
+    const render::Camera up = cameraAt({0, 0, 0}, {0.0f, 1.0f, -0.01f});
+    e.skyTop = {0.5f, 0.1f, 0.3f};
+    const Pixels plain = draw(gpu, world, up);
+    CHECK(apart(plain[usize{kH / 2} * kW + kW / 2], toScreen(e.skyTop)) <= 2);
+    e.clouds = 0.6f;
+    const Pixels cloudy = draw(gpu, world, up);
+    CHECK(std::ranges::count_if(std::views::iota(usize{0}, cloudy.size()), [&](usize i) { return apart(cloudy[i], plain[i]) > 20; }) > 2000);
+    world.time = 30.0f;
+    CHECK(draw(gpu, world, up) != cloudy); // they drift
+    e.clouds = 0.0f;
+    world.sun.intensity = 3.0f;
+    world.sun.direction = {0, 0, 1};
+    world.draws.push_back(item(render::MeshId::Cube, {-0.35f, 0, -3}, {}, {0.6f, 1.2f, 0.2f}, {{0.02f, 0.02f, 0.02f}, 0.0f, 1.0f})); // beside the sun
+    const render::Camera ahead = cameraAt({0, 0, 0}, {0, 0, -1}), back = cameraAt({0, 0, 0}, {0, 0, 1});
+    const Pixels without = draw(gpu, world, ahead), behind = draw(gpu, world, back);
+    e.sunShafts = 1.0f;
+    const Pixels with = draw(gpu, world, ahead);
+    const usize nearSun = usize{kH / 2} * kW + kW / 2 - 8, farSide = usize{kH / 2} * kW + kW / 2 - 30; // both on the dark cube
+    INFO("near the sun ", without[nearSun][0], " -> ", with[nearSun][0], ", further ", without[farSide][0], " -> ", with[farSide][0]);
+    CHECK(with[nearSun][0] > without[nearSun][0] + 8); // light spills over it
+    CHECK(with[nearSun][0] - without[nearSun][0] > with[farSide][0] - without[farSide][0]);
+    CHECK(draw(gpu, world, back) == behind); // the sun is behind the camera
 }

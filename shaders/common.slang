@@ -22,6 +22,12 @@ public struct FrameData {
     public float4 shadow;         // x = how many, y = strength, z = distance, w = 1 / their width
     public uint4 lights;          // the first point or spot light's number, the first cell's, and how many lights
     public float4 lightSlices;    // x = where slice 1 starts, y = slices for each power of e further
+    public float4 skyTop;         // rgb, w = the share of it that clouds cover
+    public float4 skyHorizon;     // rgb, w = how fast they drift
+    public float4 skyBelow;       // rgb
+    public float4 cloudColor;     // rgb
+    public float4 fogColor;       // rgb, w = density
+    public float4 fog;            // x = where it starts, y = its floor, z = how fast it thins above that, w = the sun's glow in it
 };
 
 public struct ObjectData {
@@ -30,7 +36,7 @@ public struct ObjectData {
     public float4 baseColor;      // rgb, a = opacity
     public float4 material;       // x = metallic, y = roughness, z = the normal map's strength, w = 1 for a mirrored object
     public float4 emissive;       // rgb, a = the cutoff
-    public float4 uvScale;        // xy = how often the textures repeat, z = the occlusion map's strength
+    public float4 uvScale;        // xy = how often the textures repeat, z = the occlusion map's strength, w = 1 for one whose color is added
 };
 
 public static const float PI = 3.14159265359;
@@ -44,4 +50,18 @@ public float3 toEye(FrameData frame, float3 worldPos) {
 public float4 fullscreenPosition(uint vid, out float2 uv) {
     uv = float2(float((vid << 1) & 2), float(vid & 2));
     return float4(uv * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
+}
+
+// The fog between the eye and a place `away` units off along `dir`: its color, and in w how much of it hides the place (D-255).
+public float4 fogBetween(FrameData frame, float3 dir, float away) {
+    float density = frame.fogColor.w;
+    if (density <= 0.0) return float4(0.0);
+    // It thins with height as e^(-k * height), which adds up exactly along a straight line.
+    float k = frame.fog.z, start = min(frame.fog.x, away);
+    float from = frame.cameraPos.y + dir.y * start - frame.fog.y, climb = dir.y * (away - start) * k;
+    float part = abs(climb) > 1e-4 ? (1.0 - exp(-clamp(climb, -30.0, 30.0))) / climb : 1.0;
+    float amount = 1.0 - exp(-density * exp(-clamp(from * k, -10.0, 30.0)) * part * (away - start));
+    float toSun = saturate(dot(dir, normalize(-frame.lightDir.xyz)));
+    float glow = (pow(toSun, 6.0) * 0.6 + pow(toSun, 40.0)) * frame.fog.w;
+    return float4(frame.fogColor.rgb + frame.lightColor.rgb * (frame.lightDir.w * 0.3 * glow), saturate(amount));
 }

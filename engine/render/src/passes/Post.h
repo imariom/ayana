@@ -40,6 +40,24 @@ private:
     u32 m_width = 0, m_height = 0; // the scene size the chain was made for
 };
 
+// The sun's rays between what stands before it, added onto a 3D scene (D-255).
+class Shafts {
+public:
+    explicit Shafts(Context& ctx);
+    ~Shafts();
+    // Nothing when there's no sun in front of the camera.
+    void add(PassList& passes, const SceneTarget& scene, const RenderWorld& world, const Camera& camera);
+
+private:
+    void destroyHalf();
+    Context& m_ctx;
+    rhi::DescriptorSetHandle m_params;
+    rhi::PipelineHandle m_gather, m_add;
+    rhi::TextureHandle m_half; // half the scene's size
+    rhi::DescriptorSetHandle m_halfSet;
+    u32 m_width = 0, m_height = 0;
+};
+
 // The finished scene into the caller's texture, sRGB encoded.
 class Output {
 public:

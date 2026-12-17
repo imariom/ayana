@@ -49,6 +49,23 @@ struct DirectionalLight {
     float shadowStrength = 1.0f;   // how much of the sun's light they take
 };
 
+// What's around a 3D scene (D-255): the sky, and the fog in front of it. Colors are linear.
+struct Environment {
+    math::vec3 skyTop{0.07f, 0.16f, 0.38f};
+    math::vec3 skyHorizon{0.38f, 0.46f, 0.56f};
+    math::vec3 skyGround{0.11f, 0.115f, 0.125f};
+    float clouds = 0.0f; // how much of the sky they cover, 0 to 1
+    math::vec3 cloudColor{1.0f, 1.0f, 1.0f};
+    float cloudSpeed = 1.0f;
+    math::vec3 fogColor{0.6f, 0.66f, 0.72f};
+    float fogDensity = 0.0f;   // how much thicker each unit further away makes it; 0: none
+    float fogStart = 0.0f;     // units from the camera that stay clear
+    float fogFloor = 0.0f;     // the height where it has that density
+    float fogFalloff = 0.0f;   // how fast it thins above that (and thickens below), per unit of height; 0: the same everywhere
+    float sunGlow = 0.0f;      // how much of the sun's color it takes when looking towards the sun
+    float sunShafts = 0.0f;    // rays from the sun between what stands before it
+};
+
 // A light in a 3D scene that shines from a point, in every direction or in a cone (TODO 2.4).
 struct LocalLight {
     math::vec3 position{};
@@ -141,6 +158,7 @@ struct RenderWorld {
     bool lit2D() const {
         return lighting2D && (!lights2D.empty() || ambient2D.x != 1.0f || ambient2D.y != 1.0f || ambient2D.z != 1.0f);
     }
+    Environment environment; // 3D only
     math::vec3 skyAmbient{0.22f, 0.28f, 0.38f};
     math::vec3 groundAmbient{0.10f, 0.09f, 0.08f};
     bool antiAlias = false; // 3D: smooth edges, with 4 samples a pixel

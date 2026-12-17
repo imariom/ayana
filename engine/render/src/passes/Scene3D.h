@@ -22,7 +22,7 @@ class Scene3D {
 public:
     Scene3D(Context& ctx, Sprites& sprites);
     ~Scene3D();
-    void add(PassList& passes, const RenderWorld& world, const Camera& camera, const SceneTarget& scene, Bloom& bloom);
+    void add(PassList& passes, const RenderWorld& world, const Camera& camera, const SceneTarget& scene, Bloom& bloom, Shafts& shafts);
 
 private:
     // What a mesh's pipeline depends on: the kind of material, and the vertex streams it needs. Made when first drawn.
