@@ -1081,6 +1081,19 @@ function on_update(self, dt)
 end
 ```
 
+In 3D (D-264) the same functions take the object that has a **Navigation Mesh** (Add Component > Physics 3D):
+
+* **Build** in the Inspector makes the mesh from the 3D colliders that don't move, for walkers of the size and the steepest slope and highest
+  step you set. It's kept in a `.navmesh` file beside the scene, and the Scene view shows it while the object is selected. Build it again when
+  the level changes. Without a file, the game makes it when it's first needed, which takes a moment.
+* `path.find(map, from, to)`: the corners of the shortest way. Both points must be near the mesh: within a step or so to the side, and the walker's
+  height up or down.
+* `self:walk_to(map, to, speed)`: walks there, around walls and around others that walk. A Character Controller 3D or a Rigidbody 3D goes by its
+  velocity, so gravity and steps work as usual; anything else by its position, at the height above the mesh it started from. It ends within
+  the agent's Stop Distance of `to`, or beside whoever stands there.
+* **Navigation Agent**, on the walker, sets its size, how fast it gets going, where it stops, and whether it avoids others and turns to where it's
+  going. Up to 256 can walk on one mesh.
+
 ### Sprite animation (M3-G, D-190)
 
 * **Clips** (`.anim`, Assets > New Animation Clip): frames of a sprite sheet (its grid, or `1 1` for the frames in the

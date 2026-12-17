@@ -168,6 +168,7 @@ const char* assetTypeIcon(assets::AssetType t) {
     case AssetType::Strings: return icons::kType;
     case AssetType::Material: return icons::kPaintBucket;
     case AssetType::Sky: return icons::kSun;
+    case AssetType::NavMesh: return icons::kGrid2x2;
     case AssetType::Unknown: return icons::kFile;
     }
     return icons::kFile;
@@ -179,6 +180,7 @@ ImU32 assetTypeColor(assets::AssetType t) {
     case AssetType::Folder: return c.iconFolder.u32();
     case AssetType::Script: return c.iconLua.u32();
     case AssetType::Scene: return c.iconFolderScene.u32();
+    case AssetType::NavMesh:
     case AssetType::Prefab: return c.accentText.u32();
     case AssetType::Audio: return c.iconLight.u32();
     case AssetType::Shader: return c.iconCpp.u32();

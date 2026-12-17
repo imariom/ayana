@@ -113,6 +113,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-prefab") o.debugPrefab = true;
         else if (a == "--debug-palette") o.debugPalette = true;
         else if (a == "--debug-animator3d") o.debugAnimator3D = true;
+        else if (a == "--debug-navigation") o.debugNavigation = true;
         else if (a == "--debug-animator") o.debugAnimator = true;
         else if (a == "--debug-profiler") o.debugProfiler = true;
         else if (a == "--debug-sorting") o.debugSorting = true;
@@ -1062,6 +1063,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugPrefab) debugPrefab(m_timer.frameIndex());
     if (m_options.debugPalette) debugPalette(m_timer.frameIndex());
     if (m_options.debugAnimator) debugAnimator(m_timer.frameIndex());
+    if (m_options.debugNavigation) debugNavigation(m_timer.frameIndex());
     if (m_options.debugAnimator3D) debugAnimator3D(m_timer.frameIndex());
     if (m_options.debugProfiler) debugProfiler(m_timer.frameIndex());
     if (m_options.debugSorting) debugSorting(m_timer.frameIndex());
@@ -1266,6 +1268,7 @@ void EditorApp::renderFrame() {
         else if (m_ctx.playing && m_scripts.initialized())
             m_scripts.drawDebug(m_world, m_camera, {static_cast<float>(m_ctx.viewportWidth), static_cast<float>(m_ctx.viewportHeight)},
                                 m_ctx.framebufferScale, m_assets.isOpen() ? &m_fonts : nullptr);
+        if (!m_ctx.is2D()) m_navigationView.addTo(m_world, m_ctx);
         if (m_ctx.is2D()) {
             m_world.clearColor = {0.030f, 0.040f, 0.075f};
             m_renderer.render2D(*cmd, m_world, m_camera2D, m_ctx.viewportTexture, m_ctx.viewportWidth,

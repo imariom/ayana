@@ -62,6 +62,7 @@ struct ThemeColors {
     Color gizmoShadow; // Shadow Caster 2D outlines and the Edit Shape tool's shadow handles (D-142)
     Color gizmoWater;  // a selected Water 2D: its rectangle, waterline and reflected band (D-143)
     Color gizmoCamera; // a selected camera's dead zone and bounds (D-218)
+    Color gizmoWalk;   // a selected Navigation Mesh: where one can walk (D-264)
     Color gizmoSound;  // a selected Audio Source's near and far distances (D-209)
     // Scene view overlays drawn over game art (all themes): tile brush preview tint and outline
     Color viewportBrushTint, viewportBrushOutline;

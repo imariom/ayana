@@ -328,7 +328,7 @@ const char* iconByName(std::string_view name) {
     static constexpr std::pair<std::string_view, const char*> kIcons[] = {
         {"box", icons::kBox},         {"sun", icons::kSun},           {"video", icons::kVideo}, {"lightbulb", icons::kLightbulb}, {"sparkles", icons::kSparkles},
         {"square", icons::kSquare},   {"activity", icons::kActivity}, {"shield", icons::kShield},
-        {"volume", icons::kVolume},   {"file-code", icons::kFileCode}, {"grid-2x2", icons::kGrid2x2},
+        {"volume", icons::kVolume},   {"file-code", icons::kFileCode}, {"grid-2x2", icons::kGrid2x2}, {"map", icons::kGrid2x2},
         {"move", icons::kMove},       {"rotate-cw", icons::kRotateCw}, {"camera", icons::kCamera},
         {"circle", icons::kCircle},   {"hexagon", icons::kHexagon},   {"layers", icons::kLayers},
         {"sparkles", icons::kSparkles}, {"gamepad", icons::kGamepad}, {"user", icons::kUser},
@@ -357,6 +357,7 @@ assets::AssetType assetTypeByName(std::string_view name) {
     if (name == "Animator") return assets::AssetType::Animator;
     if (name == "Material") return assets::AssetType::Material;
     if (name == "Sky") return assets::AssetType::Sky;
+    if (name == "NavMesh") return assets::AssetType::NavMesh;
     return assets::AssetType::Unknown;
 }
 

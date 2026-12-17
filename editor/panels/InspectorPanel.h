@@ -27,6 +27,7 @@ private:
     void drawMeshRenderer(EditorContext& ctx, scene::MeshRenderer& mr);
     void drawTilemap(EditorContext& ctx, scene::Tilemap& tm);
     void drawAudioSourceExtras(EditorContext& ctx, scene::AudioSource& src);
+    void drawNavigationExtras(EditorContext& ctx, scene::EntityId id, const scene::NavigationMesh& nav);
     void drawParticleExtras(EditorContext& ctx, scene::EntityId id, scene::ParticleEmitter2D& emitter);
     // An asset picked in the Assets panel: its import settings (InspectorAsset.cpp, D-205).
     bool showsAsset(EditorContext& ctx);
@@ -71,6 +72,8 @@ private:
         std::vector<std::string> problems;
     };
     std::unordered_map<std::string, ScriptDecls> m_scriptDecls;
+    std::string m_navigationError; // why the last Build made nothing
+    scene::EntityId m_navigationFor = scene::kNoEntity;
     bool m_allAxes = false; // a 2D object's Transform in full, until the editor closes (D-226)
     scene::EntityId m_fullFor = scene::kNoEntity; // the object that had more set: in full until another is selected
     std::unordered_map<reflect::TypeId, bool> m_expanded; // per component type; open by default

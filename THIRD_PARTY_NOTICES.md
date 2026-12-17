@@ -14,6 +14,7 @@ pinned in `cmake/Dependencies.cmake`; vendored files live in the paths listed.
 | [MikkTSpace](https://github.com/mmikk/MikkTSpace) | commit `3e895b4` | zlib | Tangents of imported models | Yes |
 | [Box2D](https://github.com/erincatto/box2d) | v3.2.0 | MIT | 2D physics | Yes |
 | [Jolt Physics](https://github.com/jrouwe/JoltPhysics) | v5.7.0 | MIT | 3D physics | Yes, unless built without 3D physics |
+| [Recast Navigation](https://github.com/recastnavigation/recastnavigation) | v1.6.0 | zlib | Navigation meshes and crowds | Yes, unless built without navigation |
 | [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) | `vulkan-sdk-1.4.363.0` (archive + SHA256) | Apache-2.0 or MIT | Vulkan API headers | Yes (headers) |
 | [volk](https://github.com/zeux/volk) | `vulkan-sdk-1.4.363.0` (archive + SHA256) | MIT | Loads Vulkan at runtime | Yes |
 | [Vulkan Memory Allocator](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator) | v3.5.0 (archive + SHA256) | MIT | Vulkan GPU memory | Yes |

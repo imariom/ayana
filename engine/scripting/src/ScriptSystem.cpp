@@ -1,5 +1,6 @@
 #include "ayana/scripting/ScriptSystem.h"
 
+#include "ayana/scene/Navigation.h"
 #include "ayana/scene/Physics3D.h"
 #include "ayana/scene/PhysicsSystem2D.h"
 
@@ -181,6 +182,7 @@ struct ScriptSystem::Impl final : api::Host {
     platform::InputActions actions; // input.action_* (M3-G step 10)
     scene::DebugDraw debug;          // draw.* (M3-G step 14)
     scene::AnimatorSystem2D animators; // Animator 2D (M3-G step 18)
+    scene::NavigationSystem navigation;  // walks on Navigation Meshes (TODO 3.9)
     scene::AnimatorSystem3D animators3D; // Animator 3D (TODO 3.6)
     std::string languageAtStart;       // text.set_language is undone at shutdown (the editor's Stop, D-191)
 
@@ -2374,6 +2376,8 @@ void ScriptSystem::init(scene::Scene& scene, scene::SimulationSystem* simulation
     m->ctx.animators = &m->animators;
     m->ctx.animators3D = &m->animators3D;
     m->animators3D.setPhysics(m->ctx.physics3D);
+    m->ctx.navigation = &m->navigation;
+    m->navigation.setPhysics(m->ctx.physics3D);
     m->ctx.terrains = &m->terrains;
 #ifdef NDEBUG
     m->ctx.debugDrawing = m_debugDrawing.value_or(false);
@@ -2599,6 +2603,7 @@ void ScriptSystem::update(float dt) {
         m->runTimers(); // M3-G step 4: due timers, before on_update
         m->runTweens(); // M3-G step 12: then the tweens, so on_update sees where they are
         m->runWalkers(dt); // M3-G step 17: and the walking objects
+        m->navigation.update(*m->scene, dt);
     }
     m->run(m->existing(), Backend::Phase::Update, dt);
     m->flushDestroyed();
@@ -2711,6 +2716,7 @@ void ScriptSystem::setAssets(const assets::AssetDatabase* database) {
     if (!m) return;
     m->terrains.init(database);
     m->animators3D.setAssets(database);
+    m->navigation.setAssets(database);
 }
 
 void ScriptSystem::setSaveFolder(const std::filesystem::path& folder) {

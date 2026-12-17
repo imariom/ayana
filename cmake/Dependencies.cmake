@@ -194,6 +194,22 @@ if(AYANA_PHYSICS_3D AND AYANA_BUILD_RENDERER)
     endif()
 endif()
 
+# --- Recast and Detour (zlib): navigation meshes, only with AYANA_NAVIGATION --------------
+# The last release, of 2023: its own build asks for an older CMake than we have, so its few sources are built here.
+if(AYANA_NAVIGATION AND AYANA_BUILD_RENDERER)
+    CPMAddPackage(
+        NAME recastnavigation
+        GITHUB_REPOSITORY recastnavigation/recastnavigation
+        GIT_TAG v1.6.0
+        DOWNLOAD_ONLY YES)
+    file(GLOB _recast CONFIGURE_DEPENDS ${recastnavigation_SOURCE_DIR}/Recast/Source/*.cpp ${recastnavigation_SOURCE_DIR}/Detour/Source/*.cpp
+         ${recastnavigation_SOURCE_DIR}/DetourCrowd/Source/*.cpp)
+    add_library(recastnavigation STATIC ${_recast})
+    target_include_directories(recastnavigation SYSTEM PUBLIC ${recastnavigation_SOURCE_DIR}/Recast/Include ${recastnavigation_SOURCE_DIR}/Detour/Include
+                               ${recastnavigation_SOURCE_DIR}/DetourCrowd/Include)
+    ayana_disable_warnings(recastnavigation)
+endif()
+
 # --- Luau 0.748 (MIT): scripting (VM + compiler; Analysis for ayana-luau-check, D-054) --
 if(AYANA_BUILD_RENDERER)
     CPMAddPackage(

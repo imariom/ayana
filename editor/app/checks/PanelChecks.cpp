@@ -155,6 +155,61 @@ void EditorApp::debugAnimator3D(u64 frame) {
     rects.clear();
 }
 
+// --debug-navigation (TODO 3.9, D-264): Build in the Inspector makes a file beside the scene, shows it, and is one undo step.
+void EditorApp::debugNavigation(u64 frame) {
+    static std::vector<ui::DebugRect> rects;
+    static scene::EntityId map;
+    static usize before = 0;
+    ImGuiIO& io = ImGui::GetIO();
+    const auto click = [&](u64 at, std::string_view name) {
+        if (frame == at || frame == at + 1) {
+            const auto r = std::ranges::find(rects, name, &ui::DebugRect::name);
+            if (check(r != rects.end(), std::format("navigation: '{}' is on screen", name))) io.AddMousePosEvent((r->min.x + r->max.x) * 0.5f, (r->min.y + r->max.y) * 0.5f);
+        }
+        if (frame == at + 2) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        if (frame == at + 4) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    };
+    const auto file = [this] { return m_scene.get<scene::NavigationMesh>(map)->file; };
+    if (frame == 5) {
+        ui::collectDebugRects(&rects);
+        for (const scene::EntityId e : std::vector<scene::EntityId>(m_scene.roots())) m_scene.destroy(e);
+        const auto box = [&](const char* name, math::vec3 at, math::vec3 size) {
+            const scene::EntityId e = m_commands.create(EditorCommands::Create::Cube, scene::kNoEntity, at);
+            m_scene.info(e).name = name;
+            m_scene.transform(e).scale = size;
+            m_scene.set(e, scene::Collider3D{});
+        };
+        box("Floor", {0, -0.5f, 0}, {20, 1, 20});
+        box("Wall", {0, 1, -2}, {1, 2, 16});
+        box("Table", {5, 0.5f, 4}, {3, 1, 2});
+        map = m_commands.create(EditorCommands::Create::Empty, scene::kNoEntity, math::vec3{});
+        m_scene.info(map).name = "Navigation";
+        m_scene.set<scene::NavigationMesh>(map);
+        m_commands.markEdit("Add Navigation Mesh");
+        m_ctx.selectOnly(map);
+        m_ctx.dimension = 0;
+    }
+    if (frame == 12) before = m_commands.undoCount();
+    click(20, "navigation.build");
+    if (frame == 30) {
+        const assets::AssetInfo* a = m_assets.find(file());
+        check(a && a->type == assets::AssetType::NavMesh, "navigation: Build makes a file, and the object has it");
+        check(m_commands.undoCount() == before + 1, "navigation: Build is one undo step");
+        usize walls = 0;
+        for (const scene::NavMap::Edge& e : m_navigationView.edges()) walls += e.wall;
+        check(walls >= 12, std::format("navigation: the Scene view shows it ({} edges of walls)", walls));
+    }
+    if (frame == 34) m_commands.undo();
+    if (frame == 38) check(file().empty() && m_navigationView.edges().empty(), "navigation: undo takes it back");
+    if (frame == 40) m_commands.redo();
+    if (frame == 44) check(!file().empty() && !m_navigationView.edges().empty(), "navigation: and redo brings it");
+    if (frame == 46) {
+        ui::collectDebugRects(nullptr);
+        endCheck();
+    }
+    rects.clear();
+}
+
 // --debug-timeline (D-224; a Sandbox copy; with --screenshot, the Animator panel on a clip): a clip's frames are held
 // longer, moved, deleted and added, and its events moved and added, on the timeline with the mouse.
 void EditorApp::debugTimeline(u64 frame) {
