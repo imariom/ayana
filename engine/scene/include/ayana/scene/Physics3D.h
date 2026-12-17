@@ -84,6 +84,8 @@ public:
         math::vec3 normal{};
     };
     virtual std::vector<Contact> contacts(EntityId id) const = 0;
+    // The surfaces of everything that doesn't move and isn't a trigger, in the world: three corners for each triangle.
+    virtual std::vector<math::vec3> standingTriangles(const Scene& scene) const = 0;
 };
 
 // Null in a build without 3D physics (AYANA_PHYSICS_3D off).

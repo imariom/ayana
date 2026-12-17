@@ -1,0 +1,12 @@
+{
+  "about": "Navigation in 3D (TODO 3.9, D-264): a way round a wall on a Navigation Mesh, none to the far side of a gap, an object that walks by its place, a Character Controller 3D that walks by its velocity, and a walk stopped midway.",
+  "seconds": 8,
+  "watch": [
+    "=scene.find('Walker'):walking()",
+    "=math.floor(scene.find('Walker').position.x * 10)"
+  ],
+  "expect": {
+    "exit": "quit"
+  },
+  "script": "Driver"
+}

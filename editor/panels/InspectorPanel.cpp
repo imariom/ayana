@@ -1,4 +1,5 @@
 #include "InspectorPanel.h"
+#include "app/NavigationMeshes.h"
 
 #include "../app/EditorCommands.h"
 #include "../app/Fonts.h"
@@ -556,6 +557,8 @@ void InspectorPanel::draw(EditorContext& ctx) {
                 }
                 if (t->id == reflect::typeId<scene::AudioSource>())
                     drawAudioSourceExtras(ctx, *static_cast<scene::AudioSource*>(comp));
+                if (t->id == reflect::typeId<scene::NavigationMesh>())
+                    drawNavigationExtras(ctx, id, *static_cast<scene::NavigationMesh*>(comp));
                 if (t->id == reflect::typeId<scene::ParticleEmitter2D>())
                     drawParticleExtras(ctx, id, *static_cast<scene::ParticleEmitter2D*>(comp));
             }
@@ -898,6 +901,27 @@ void InspectorPanel::drawParticleExtras(EditorContext& ctx, scene::EntityId id, 
         ImGui::PushFont(fonts().regular, m.fontUi);
         ImGui::TextWrapped("%s", std::format("Max Particles is {}: this rate and lifetime need about {}, so the "
                                              "effect is thinner than set.", e.maxParticles, need).c_str());
+        ImGui::PopFont();
+        ImGui::PopStyleColor();
+        ImGui::PopTextWrapPos();
+    }
+}
+
+void InspectorPanel::drawNavigationExtras(EditorContext& ctx, scene::EntityId id, const scene::NavigationMesh& nav) {
+    if (ctx.playing) return;
+    const ThemeMetrics& m = metrics();
+    propertyLabel("");
+    if (ui::secondaryButton("##build-nav", icons::kRefreshCw, nav.file.empty() ? "Build" : "Build Again", {0.0f, m.inputHeight})) {
+        m_navigationError = buildNavigation(ctx, id);
+        m_navigationFor = id;
+        if (!m_navigationError.empty()) log::warn("Navigation Mesh of '{}': {}", ctx.scene->name(id), m_navigationError);
+    }
+    ui::debugRect("navigation.build");
+    if (m_navigationFor == id && !m_navigationError.empty()) {
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x);
+        ImGui::PushStyleColor(ImGuiCol_Text, colors().textMuted.u32());
+        ImGui::PushFont(fonts().regular, m.fontUi);
+        ImGui::TextWrapped("%s", std::format("Not built: {}.", m_navigationError).c_str());
         ImGui::PopFont();
         ImGui::PopStyleColor();
         ImGui::PopTextWrapPos();

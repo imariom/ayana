@@ -378,7 +378,7 @@ Goal: a small 3D scene you can play, with textured models, shadows, physics and 
   - Depends on: 3.7
   - Approach: solvers that run after blending; ozz-animation includes both
 
-- [ ] **3.9 Add navmesh generation and pathfinding** `[MUST]` `[L]`
+- [x] **3.9 Add navmesh generation and pathfinding** `[MUST]` `[L]`
   - Why: 3D characters can't find their way
   - Current state: 2D grid paths only (`engine/scene/src/Pathfinding.cpp:21`)
   - Done when: a level's navmesh can be built and shown in the editor, agents walk to a target while avoiding each other, and the script API matches 2D `walk_to`

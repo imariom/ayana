@@ -18,6 +18,7 @@
 #include <Jolt/Physics/Collision/Shape/ScaledShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
 #include <Jolt/Physics/Collision/ShapeCast.h>
+#include <Jolt/Physics/Collision/TransformedShape.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/RegisterTypes.h>
 
@@ -406,6 +407,26 @@ public:
             if (p.trigger) continue;
             if (p.a == id) out.push_back({p.b, p.point, p.normal * -1.0f});
             else if (p.b == id) out.push_back({p.a, p.point, p.normal});
+        }
+        return out;
+    }
+
+    std::vector<vec3> standingTriangles(const Scene&) const override {
+        std::vector<vec3> out;
+        if (!m_world) return out;
+        constexpr int kMost = 256;
+        std::array<JPH::Float3, kMost * 3> corners;
+        for (const auto& [id, b] : m_bodies) {
+            if (b.body.IsInvalid() || b.moves() || b.isCharacter || b.shape.collider.sensor) continue;
+            const JPH::TransformedShape whole = bodies().GetTransformedShape(b.body);
+            JPH::AllHitCollisionCollector<JPH::TransformedShapeCollector> parts; // a scaled or moved shape has others inside it
+            whole.CollectTransformedShapes(whole.GetWorldSpaceBounds(), parts);
+            for (const JPH::TransformedShape& shape : parts.mHits) {
+                JPH::TransformedShape::GetTrianglesContext walk;
+                shape.GetTrianglesStart(walk, shape.GetWorldSpaceBounds(), JPH::RVec3::sZero());
+                while (const int n = shape.GetTrianglesNext(walk, kMost, corners.data()))
+                    for (usize i = 0; i < static_cast<usize>(n) * 3; ++i) out.push_back({corners[i].x, corners[i].y, corners[i].z});
+            }
         }
         return out;
     }

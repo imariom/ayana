@@ -339,6 +339,7 @@ status bar. **Rulers** (2D, D-220): 20px across the top and 36px down the left, 
 `border.control` edge, ticks in `text.faint`, labels in `text.muted` mono 10px, and a `text.primary` line where the mouse
 is; the toolbar and tool strip sit inside them. The selected object shows a move gizmo: X/Y/Z arrows in the axis colors around a white center.
 In 3D, colliders are outlined in the same colors as in 2D, and a selected camera shows what it sees in `gizmoCamera` (D-254).
+A selected Navigation Mesh lies on the ground in `gizmoWalk` (`#E879F9`, every theme): its walls strong, the lines inside at a third (D-264).
 In 2D, a selected Audio Source heard from its place shows its far distance in `gizmoSound` (`#FF9EC7`, every theme) and
 its near distance in the same color at half strength (D-209). A selected Camera Follow 2D shows its bounds in `gizmoCamera`
 (`#FF9F5A`, every theme) and its dead zone at half strength (D-218). A selected

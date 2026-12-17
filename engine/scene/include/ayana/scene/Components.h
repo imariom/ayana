@@ -683,6 +683,45 @@ struct Animator2D {
     std::string loaded;
 };
 
+// Where one can walk in a 3D level (TODO 3.9, D-264): made from the 3D colliders that stand still, for walkers of one size, with Build in the
+// Inspector. Scripts send objects along it: walk_to and path.find take the object with this, as they take one with a Tilemap in 2D.
+AYANA_COMPONENT(DisplayName = "Navigation Mesh", Category = "Physics 3D", Icon = "map")
+struct NavigationMesh {
+    bool enabled = true;
+    AYANA_FIELD(Asset = NavMesh, Tooltip = "What Build has made. None: it's made when the game first needs it, which takes a moment")
+    std::string file;
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "How wide walkers are, from the middle: it keeps this far from walls")
+    float agentRadius = 0.4f;
+    AYANA_FIELD(Min = 0.1, Step = 0.05, Tooltip = "How high they are: it doesn't go where the ceiling is lower")
+    float agentHeight = 1.8f;
+    AYANA_FIELD(Min = 0, Max = 89, Step = 1, Tooltip = "Degrees: the steepest ground they walk on")
+    float maxSlope = 45.0f;
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "The highest step they climb")
+    float stepHeight = 0.4f;
+    AYANA_FIELD(Min = 0.02, Step = 0.01, Tooltip = "How finely the level is looked at. Smaller follows it closer, and takes longer")
+    float cellSize = 0.15f;
+    AYANA_FIELD(Min = 0, Step = 0.5, Tooltip = "A box around this object to keep to. 0: the whole level")
+    math::vec3 area{};
+};
+
+// How an object walks on a Navigation Mesh (walk_to). Without it, as the mesh says.
+AYANA_COMPONENT(DisplayName = "Navigation Agent", Category = "Physics 3D", Icon = "user")
+struct NavigationAgent {
+    bool enabled = true;
+    AYANA_FIELD(Min = 0.01, Step = 0.05)
+    float radius = 0.4f;
+    AYANA_FIELD(Min = 0.1, Step = 0.05)
+    float height = 1.8f;
+    AYANA_FIELD(Min = 0.1, Step = 0.5, Tooltip = "How fast it gets to its speed and turns")
+    float acceleration = 16.0f;
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "It has arrived when it's this close")
+    float stopDistance = 0.15f;
+    AYANA_FIELD(Tooltip = "Whether it walks around the others")
+    bool avoid = true;
+    AYANA_FIELD(Tooltip = "Whether it faces where it's going")
+    bool turns = true;
+};
+
 // Plays the animations inside the model that this object's Mesh Renderer shows (TODO 3.6, D-261), during Play. Setting Clip, here or from a
 // script, fades to it.
 AYANA_COMPONENT(DisplayName = "Animator 3D", Category = "Rendering", Icon = "play")

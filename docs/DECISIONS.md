@@ -4103,6 +4103,21 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-264 Finding the way in 3D (2026-12-17, TODO 3.9)
+
+* **Recast and Detour** (v1.6.0, zlib), in a module of their own, `engine/navigation`, that `AYANA_NAVIGATION=OFF` leaves out. Their types stay inside it.
+* **The level is its 3D colliders** that don't move and aren't triggers, not its pictures: it's what walkers meet. 3D physics hands over the triangles of a
+  copy of the scene, so building works in the editor and can't disturb a running game.
+* **Scripts use what 2D has:** `path.find`, `walk_to`, `walking` and `stop_walking` take an object with a Navigation Mesh as they take one with a Tilemap.
+* **A file beside the scene,** made by Build in the Inspector as one undo step. It isn't made again by itself when the level changes, since that could take
+  seconds on every edit. Without a file the game makes it when first needed.
+* **Finer than usual** by default: cells of 0.15, a quarter of that in height, and outlines within 0.7 cells, so walkers keep their distance from walls.
+  Slopes are exempt from Recast's ledge test, which took away slopes that were steeper than a low step.
+* **Walkers steer, physics moves:** Detour's crowd says how fast and which way; a Character Controller or a body goes by its velocity, and the crowd is told
+  each frame where it really is.
+* **Standing where someone else is going** ends the other's walk beside them, so a group sent to one spot comes to rest.
+* Not done: links to jump across, areas that cost more, obstacles that move, and several sizes in one mesh (use one Navigation Mesh for each).
+
 ## D-263 Feet, hands and heads that meet the world (2026-12-17, TODO 3.8)
 
 * **Two solvers,** done after the clips: one bends a limb of two bones so that its end is at a point, worked out directly rather than by steps; the other turns

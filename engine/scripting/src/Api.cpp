@@ -8,6 +8,7 @@
 #include "ayana/core/Log.h"
 #include "ayana/platform/InputState.h"
 #include "ayana/reflect/Registry.h"
+#include "ayana/scene/Navigation.h"
 #include "ayana/scene/Physics3D.h"
 #include "ayana/scene/PhysicsSystem2D.h"
 #include "ayana/platform/InputActions.h"
@@ -521,10 +522,21 @@ math::vec3 entity_cell_center(Context& ctx, EntityId e, i32 x, i32 y) {
 // --- pathfinding (M3-G step 17, D-189) ---------------------------------------------------------------------
 
 namespace {
+// Whether `map` is a 3D Navigation Mesh (TODO 3.9), not a Tilemap.
+bool onMesh(Context& ctx, EntityId map) { return ctx.navigation && ctx.navigation->isMap(*ctx.scene, map); }
+
 // The path's points in the world: the middles of the cells after the start's. Empty: no way.
 std::vector<math::vec3> findWay(Context& ctx, EntityId mapEntity, math::vec3 from, math::vec3 to, bool diagonal,
                                 const char* what) {
     if (!finite(ctx, what, from) || !finite(ctx, what, to)) return {};
+    if (onMesh(ctx, mapEntity)) {
+        std::string error;
+        std::vector<math::vec3> way = ctx.navigation->path(*ctx.scene, mapEntity, from, to, error);
+        if (!error.empty()) ctx.fail(std::format("{}: {}", what, error));
+        return way;
+    }
+    if (alive(ctx, mapEntity) && !ctx.scene->has<scene::Tilemap>(mapEntity))
+        return ctx.fail(std::format("{}: '{}' has no Tilemap and no Navigation Mesh", what, ctx.scene->name(mapEntity))), std::vector<math::vec3>{};
     scene::Tilemap* map = tilemapOf(ctx, mapEntity, what);
     if (!map) return {};
     const math::vec2 a = entity_cell_at(ctx, mapEntity, from), b = entity_cell_at(ctx, mapEntity, to);
@@ -556,18 +568,29 @@ bool entity_walk_to(Context& ctx, EntityId e, EntityId map, math::vec3 to, float
     if (!alive(ctx, e) || !finite(ctx, "walk_to", {speed})) return false;
     if (speed <= 0.0f) return ctx.fail(std::format("walk_to: the speed must be more than 0, not {}", speed)), false;
     if (!ctx.host) return ctx.fail("walk_to: no game is running"), false;
+    if (onMesh(ctx, map)) {
+        if (!finite(ctx, "walk_to", to)) return false;
+        std::string error;
+        ctx.host->stopWalking(e); // a walk on a tilemap
+        const bool goes = ctx.navigation->walk(*ctx.scene, e, map, to, speed, error);
+        if (!error.empty()) ctx.fail("walk_to: " + error);
+        return goes;
+    }
     std::vector<math::vec3> points = findWay(ctx, map, entity_position(ctx, e), to, diagonal, "walk_to");
     if (points.empty()) return false;
     points.back() = {to.x, to.y, entity_position(ctx, e).z}; // the end is where it was asked to go, not the cell's middle
     for (math::vec3& p : points) p.z = entity_position(ctx, e).z;
+    if (ctx.navigation) ctx.navigation->stop(*ctx.scene, e);
     ctx.host->walk(e, std::move(points), speed);
     return true;
 }
 
-bool entity_walking(Context& ctx, EntityId e) { return alive(ctx, e) && ctx.host && ctx.host->walking(e); }
+bool entity_walking(Context& ctx, EntityId e) { return alive(ctx, e) && ((ctx.host && ctx.host->walking(e)) || (ctx.navigation && ctx.navigation->walking(e))); }
 
 void entity_stop_walking(Context& ctx, EntityId e) {
-    if (alive(ctx, e) && ctx.host) ctx.host->stopWalking(e);
+    if (!alive(ctx, e)) return;
+    if (ctx.host) ctx.host->stopWalking(e);
+    if (ctx.navigation) ctx.navigation->stop(*ctx.scene, e);
 }
 
 // --- sprite animation (M3-G step 18, D-190) ------------------------------------------------------------------

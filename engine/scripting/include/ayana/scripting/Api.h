@@ -46,6 +46,7 @@ class AudioEngine;
 namespace ayana::scene {
 class PhysicsSystem2D;
 class Physics3D;
+class NavigationSystem;
 class SimulationSystem;
 }
 namespace ayana::reflect {
@@ -149,6 +150,7 @@ struct Context {
     scene::Scene* scene = nullptr;
     scene::SimulationSystem* simulation = nullptr; // every physics there is; null outside Play mode
     scene::Physics3D* physics3D = nullptr;         // the 3D one; null when there is none
+    scene::NavigationSystem* navigation = nullptr; // who walks on 3D Navigation Meshes; null outside Play mode
     scene::PhysicsSystem2D* physics = nullptr;     // the 2D one, for the 2D functions; null when there is none
     const platform::InputState* input = nullptr; // null: no input (the Console VM)
     bool inputEnabled = true;                    // false while the editor has keyboard focus
@@ -477,9 +479,9 @@ math::vec2 entity_cell_at(Context& ctx, EntityId e, math::vec3 point);
 AYANA_FUNCTION(Group = Entity, Method = cell_center)
 math::vec3 entity_cell_center(Context& ctx, EntityId e, i32 x, i32 y);
 
-/// Finds a way across the object's Tilemap from the cell `from` is in to the cell `to` is in, around tiles on its
+/// With a Tilemap: finds a way across it from the cell `from` is in to the cell `to` is in, around tiles on its
 /// collision layers (`diagonal`: corners too, never squeezing between two solid cells). The number of points (cell
-/// middles after the start's, the last in the goal's cell), 0 for none; path_point reads them. Each language's
+/// middles after the start's, the last in the goal's cell), 0 for none; path_point reads them. With a Navigation Mesh (3D): the corners of the shortest way between the points. Each language's
 /// path.find / Pathfinding.Find / path::find returns them as a list.
 AYANA_FUNCTION(Group = path, Name = find, Internal)
 i32 path_find(Context& ctx, EntityId map, math::vec3 from, math::vec3 to, bool diagonal);
@@ -488,9 +490,9 @@ i32 path_find(Context& ctx, EntityId map, math::vec3 from, math::vec3 to, bool d
 AYANA_FUNCTION(Group = path, Name = point, Internal)
 math::vec3 path_point(Context& ctx, i32 index);
 
-/// Walks the object to `to` across `map`'s Tilemap at `speed` units a second, around its solid tiles: a Rigidbody 2D
-/// by its velocity, anything else by its position. False (and it stays) if there's no way. A new walk replaces the
-/// last.
+/// Walks the object to `to` across `map` at `speed` units a second. `map` has a Tilemap (around its solid tiles; `diagonal`: corners
+/// too) or, in 3D, a Navigation Mesh (around walls, and around others that walk; a Navigation Agent says how). A Rigidbody or Character
+/// Controller goes by its velocity, anything else by its position. False (and it stays) if there's no way. A new walk replaces the last.
 AYANA_FUNCTION(Group = Entity, Method = walk_to)
 bool entity_walk_to(Context& ctx, EntityId e, EntityId map, math::vec3 to, float speed, bool diagonal = true);
 

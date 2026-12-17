@@ -40,9 +40,9 @@ add_test(NAME manifest
 
 # Renderer CPU-side tests (only where the renderer is built).
 if(TARGET ayana_render)
-    target_sources(ayana_tests PRIVATE test_render2d.cpp test_pass_list.cpp test_light_grid.cpp test_animation3d.cpp test_local_shadows.cpp test_sky.cpp test_view_camera.cpp test_materials.cpp test_simulation.cpp test_tilemap.cpp test_scene.cpp test_scripting.cpp test_capi.cpp test_particles.cpp test_script_safety.cpp test_lifecycle.cpp test_script_list.cpp test_script_finding.cpp test_text.cpp test_ui.cpp test_physics_scene.cpp $<$<BOOL:${AYANA_PHYSICS_3D}>:test_physics3d.cpp> test_shadows2d.cpp test_sprites.cpp test_camera_follow.cpp test_parallax.cpp test_terrain.cpp test_damaged_files.cpp)
+    target_sources(ayana_tests PRIVATE test_render2d.cpp test_pass_list.cpp test_light_grid.cpp test_animation3d.cpp test_local_shadows.cpp test_sky.cpp test_view_camera.cpp test_materials.cpp test_simulation.cpp test_tilemap.cpp test_scene.cpp test_scripting.cpp test_capi.cpp test_particles.cpp test_script_safety.cpp test_lifecycle.cpp test_script_list.cpp test_script_finding.cpp test_text.cpp test_ui.cpp $<$<AND:$<BOOL:${AYANA_PHYSICS_3D}>,$<BOOL:${AYANA_NAVIGATION}>>:test_navigation.cpp> test_physics_scene.cpp $<$<BOOL:${AYANA_PHYSICS_3D}>:test_physics3d.cpp> test_shadows2d.cpp test_sprites.cpp test_camera_follow.cpp test_parallax.cpp test_terrain.cpp test_damaged_files.cpp)
     target_include_directories(ayana_tests PRIVATE ${AYANA_BINDINGS_DIR}/cpp/include)
-    target_link_libraries(ayana_tests PRIVATE ayana::render ayana::scene ayana::physics3d ayana::scripting)
+    target_link_libraries(ayana_tests PRIVATE ayana::render ayana::scene ayana::physics3d ayana::navigation ayana::scripting)
     add_test(NAME render2d COMMAND ayana_tests --source-file=*test_render2d.cpp)
     add_test(NAME pass_list COMMAND ayana_tests --source-file=*test_pass_list.cpp)
     add_test(NAME view_camera COMMAND ayana_tests --source-file=*test_view_camera.cpp)
@@ -52,6 +52,9 @@ if(TARGET ayana_render)
     add_test(NAME light_grid COMMAND ayana_tests --source-file=*test_light_grid.cpp)
     if(AYANA_PHYSICS_3D)
         add_test(NAME physics3d COMMAND ayana_tests --source-file=*test_physics3d.cpp)
+    endif()
+    if(AYANA_PHYSICS_3D AND AYANA_NAVIGATION)
+        add_test(NAME navigation COMMAND ayana_tests --source-file=*test_navigation.cpp)
     endif()
     add_test(NAME materials COMMAND ayana_tests --source-file=*test_materials.cpp)
     add_test(NAME simulation COMMAND ayana_tests --source-file=*test_simulation.cpp)
@@ -176,7 +179,7 @@ foreach(_check paint terrain lighting effects colliders shadows water edit prefa
 endforeach()
 # The panel checks: the command palette, dock tabs and splitters, Inspector fields, context menus, the FileSystem and
 # Assets panels.
-foreach(_check palette tabs inspector menus filesystem assets animator animator3d timeline profiler slicer)
+foreach(_check palette tabs inspector menus filesystem assets animator animator3d navigation timeline profiler slicer)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 # Play mode, the Lua platformer, the Console's links, Lua hot reload, script cards, Assist with the mock provider (the Crate request, Accept, one undo), an agent's
@@ -415,6 +418,9 @@ if(TARGET ayana-player)
     file(GLOB _parity_cases CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/gameplay ${CMAKE_CURRENT_SOURCE_DIR}/gameplay/*/case.json)
     foreach(_case ${_parity_cases})
         get_filename_component(_case ${_case} DIRECTORY)
+        if(_case STREQUAL "path3d" AND NOT (AYANA_NAVIGATION AND AYANA_PHYSICS_3D))
+            continue()
+        endif()
         add_test(NAME gameplay_${_case}
             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/gameplay/run_parity.py
                     $<TARGET_FILE:ayana-player> ${CMAKE_CURRENT_SOURCE_DIR}/gameplay/${_case}
