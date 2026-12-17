@@ -23,7 +23,7 @@ struct alignas(16) FrameUniforms {
     math::mat4 cascades[4]; // the sun's shadow maps: world to their picture (0 to 1, down) and depth
     math::vec4 cascadeTexels; // how large a pixel of each is in the world
     math::vec4 shadow;        // how many, the strength, the distance, and 1 / their width
-    u32 lights[4]{};    // the first point or spot light's number, the first cell's, and how many lights
+    u32 lights[4]{};    // the first point or spot light's number, the first cell's, how many lights, and the first shadow map's matrix
     math::vec4 lightSlices; // LightGrid::start and scale
     math::vec4 skyTop, skyHorizon, skyBelow, cloudColor, fogColor, fog; // render::Environment
     math::vec4 picture;   // 1: there's one, its last mip level, how bright it looks, and how much it lights
@@ -95,7 +95,7 @@ private:
     u32 allocUniform(usize size, u8*& cpu);
 
     // Per-frame uniform ring (one region per frame in flight).
-    static constexpr u32 kRingBytesPerFrame = 256 * 1024;
+    static constexpr u32 kRingBytesPerFrame = 512 * 1024;
     static constexpr u32 kUniformAlign = 256;
     rhi::BufferHandle m_uniformRing;
     u8* m_ringCpu = nullptr;

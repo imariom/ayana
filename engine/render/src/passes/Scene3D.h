@@ -4,6 +4,7 @@
 #include "ayana/render/Cascades.h"
 #include "ayana/render/Frustum.h"
 #include "ayana/render/LightGrid.h"
+#include "ayana/render/LocalShadows.h"
 #include "ayana/render/MaterialCache.h"
 #include "Sprites.h"
 
@@ -94,13 +95,22 @@ private:
         rhi::TextureHandle texture; // a layer for each cascade
         rhi::DescriptorSetHandle set; // of m_viewLayout, with the light buffers it was made for
         rhi::BufferHandle lights, cells;
-        rhi::TextureHandle sky;
+        rhi::TextureHandle sky, local;
+        rhi::BufferHandle views;
         u32 layers = 0;
     };
     ShadowMap makeShadowMap(u32 size, u32 layers);
     void destroyShadowMap(ShadowMap& map);
-    rhi::DescriptorSetHandle viewSet(ShadowMap& map, rhi::TextureHandle sky); // made again when a buffer has grown
+    rhi::DescriptorSetHandle viewSet(ShadowMap& map, rhi::TextureHandle sky, rhi::TextureHandle local); // made again when a buffer has grown
     void addLights(const RenderWorld& world, const Camera& camera, float aspect, FrameUniforms& fu);
+    // Shadow maps for the lights of this view (m_viewLights): shares them out, and adds passes for those that aren't up to date.
+    void addLocalShadows(PassList& passes, const RenderWorld& world);
+    Drawn shadowOf(const DrawItem& item, const GpuMesh& mesh); // as a shadow map draws it
+    bool m_lamps = false; // whether a light of this view has shadow maps
+    LocalShadows m_localShadows;
+    ShadowMap m_localMaps; // made when a light first asks
+    std::array<std::vector<Drawn>, LocalShadows::kMaps> m_localCasters;
+    StorageRing m_shadowViews;
     ShadowMap m_shadowMap, m_noShadow; // the latter: one pixel that's never in shadow, for views without
     bool m_noShadowReady = false;
     rhi::TextureHandle m_noSky;       // a black cube, for views without a picture

@@ -538,6 +538,12 @@ private:
 std::unique_ptr<Platform> createSdlPlatform() { return std::make_unique<SdlPlatform>(); }
 
 } // namespace
+void stayInBackground() {
+    SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1");
+    SDL_SetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0");
+    SDL_SetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_RAISED, "0");
+}
+
 } // namespace ayana::platform
 
 extern "C" void ayana_register_ayana_platform_sdl3() {

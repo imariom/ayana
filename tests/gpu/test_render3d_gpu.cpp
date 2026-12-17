@@ -5,6 +5,7 @@
 
 #include <ayana/render/Camera.h>
 #include <ayana/render/LightGrid.h>
+#include <ayana/render/LocalShadows.h>
 #include <ayana/render/Renderer.h>
 #include <ayana/rhi/Device.h>
 #include <doctest/doctest.h>
@@ -686,4 +687,96 @@ TEST_CASE("render 3D: the sky has the colors and clouds it's given, and what sta
     CHECK(with[nearSun][0] > without[nearSun][0] + 8); // light spills over it
     CHECK(with[nearSun][0] - without[nearSun][0] > with[farSide][0] - without[farSide][0]);
     CHECK(draw(gpu, world, back) == behind); // the sun is behind the camera
+}
+
+TEST_CASE("render 3D: point and spot lights don't shine through things, and their maps are drawn only when something changes") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    using render::MeshId;
+    render::RenderWorld world = emptyWorld();
+    world.sun.intensity = 0.0f;
+    world.skyAmbient = world.groundAmbient = {0.02f, 0.02f, 0.02f};
+    // A room of floor and walls, with boxes between them and the light on every side of it.
+    const render::Material gray{{0.6f, 0.6f, 0.6f}, 0.0f, 1.0f};
+    for (const auto& [at, size] : {std::pair{vec3{0, -2, 0}, vec3{8, 0.2f, 8}}, {vec3{0, 4, 0}, vec3{8, 0.2f, 8}}, {vec3{-4, 1, 0}, vec3{0.2f, 6, 8}}, {vec3{4, 1, 0}, vec3{0.2f, 6, 8}}, {vec3{0, 1, -4}, vec3{8, 6, 0.2f}}})
+        world.draws.push_back(item(MeshId::Cube, at, {}, size, gray));
+    for (const vec3 at : {vec3{1.4f, 1.2f, 0.3f}, vec3{-1.5f, 0.6f, -0.2f}, vec3{0.2f, -0.6f, -0.3f}, vec3{-0.3f, 2.5f, 0.1f}, vec3{0.4f, 1.3f, -1.6f}}) world.draws.push_back(item(MeshId::Cube, at, {0.2f, 0.5f, 0.1f}, {0.7f, 0.7f, 0.7f}, {{0.7f, 0.3f, 0.2f}, 0.0f, 1.0f}));
+    render::LocalLight lamp{.position = {0.1f, 1.0f, 0.2f}, .range = 12.0f, .color = {9, 9, 9}, .shadows = true, .id = 7};
+    world.lights.push_back(lamp);
+    const render::Camera camera = cameraAt({0.6f, 1.6f, 7.4f}, {0, 0.9f, 0});
+
+    // What's lit, worked out: whether something is between a surface and the light. Not right at a shadow's edge, where it's soft.
+    const auto judge = [&](const Pixels& pixels) {
+        const render::LocalLight& l = world.lights[0];
+        usize dark = 0, bright = 0, wrong = 0;
+        std::vector<int> state(usize{kW} * kH, -1); // 1: lit, 0: in shadow
+        std::vector<RGB> want(state.size());
+        for (u32 y = 0; y < kH; ++y)
+            for (u32 x = 0; x < kW; ++x) {
+                const render::ViewRay ray = camera.ray({(static_cast<float>(x) + 0.5f) / kW * 2 - 1, 1 - (static_cast<float>(y) + 0.5f) / kH * 2}, static_cast<float>(kW) / kH);
+                std::optional<Hit> h;
+                for (usize i = 0; i < world.draws.size(); ++i)
+                    if (std::optional<Hit> m = meet(world.draws[i], camera.position, ray.direction); m && (!h || m->t < h->t)) { h = m; h->item = i; }
+                if (!h) continue;
+                const vec3 to = l.position - h->position;
+                const float away = math::length(to);
+                const bool blocked = std::ranges::any_of(world.draws, [&](const render::DrawItem& d) {
+                    if (!d.castsShadow) return false;
+                    const std::optional<Hit> m = meet(d, h->position + h->normal * 2e-3f, to / away);
+                    return m && m->t < away - l.shadowStart;
+                });
+                const float cone = l.cosOuter > -1.5f ? math::dot(to / -away, l.direction) : 1.0f;
+                render::RenderWorld lit = world;
+                if (blocked || math::dot(h->normal, to) <= 0.0f || cone < l.cosOuter) lit.lights.clear();
+                state[usize{y} * kW + x] = lit.lights.empty() ? 0 : 1;
+                want[usize{y} * kW + x] = toScreen(shade(lit, world.draws[h->item].material, camera.position, h->position, h->normal));
+            }
+        for (u32 y = 3; y + 3 < kH; ++y)
+            for (u32 x = 3; x + 3 < kW; ++x) {
+                const usize i = usize{y} * kW + x;
+                bool edge = state[i] < 0;
+                for (u32 v = y - 3; v <= y + 3 && !edge; ++v)
+                    for (u32 u = x - 3; u <= x + 3; ++u) edge |= state[usize{v} * kW + u] != state[i] || apart(want[usize{v} * kW + u], want[i]) > 60;
+                if (edge) continue;
+                ++(state[i] ? bright : dark);
+                wrong += apart(pixels[i], want[i]) > 6;
+            }
+        return std::array{dark, bright, wrong};
+    };
+    const Pixels first = draw(gpu, world, camera);
+    CHECK(gpu.renderer.stats().lampMaps == render::LocalShadows::kMaps); // a new texture: all of it
+    const auto [dark, bright, wrong] = judge(first);
+    INFO("point light: " << dark << " dark, " << bright << " bright, " << wrong << " wrong");
+    CHECK(dark > 700);
+    CHECK(bright > 1500);
+    CHECK(wrong < 12);
+
+    CHECK(draw(gpu, world, camera) == first);
+    CHECK(gpu.renderer.stats().lampMaps == 0); // nothing moved
+    world.draws[5].model = math::trs({1.4f, 1.6f, 0.3f}, math::quat::fromEuler({0.2f, 0.5f, 0.1f}), {0.7f, 0.7f, 0.7f});
+    const Pixels moved = draw(gpu, world, camera);
+    CHECK(gpu.renderer.stats().lampMaps >= 1);
+    CHECK(gpu.renderer.stats().lampMaps <= 3); // only the sides that see it
+    CHECK(judge(moved)[2] < 12);
+
+    // A box that casts none, and the lamp's own shade around the light.
+    world.draws[6].castsShadow = false;
+    CHECK(judge(draw(gpu, world, camera))[2] < 12);
+    world.draws[6].castsShadow = true;
+    world.draws.push_back(item(MeshId::Cube, lamp.position, {}, {0.1f, 0.1f, 0.1f}, {{0, 0, 0}, 0.0f, 1.0f}));
+    CHECK(judge(draw(gpu, world, camera))[2] < 12);
+    world.draws.pop_back();
+
+    // A spot, with one map.
+    world.lights[0].direction = math::normalize(vec3{0.3f, -1.0f, -0.4f});
+    world.lights[0].cosOuter = std::cos(math::radians(50.0f));
+    world.lights[0].cosInner = std::cos(math::radians(49.9f));
+    const auto [spotDark, spotBright, spotWrong] = judge(draw(gpu, world, camera));
+    INFO("spot: " << spotDark << " dark, " << spotBright << " bright, " << spotWrong << " wrong");
+    CHECK(gpu.renderer.stats().lampMaps == 1);
+    CHECK(spotBright > 300);
+    CHECK(spotWrong < 12);
+    world.lights[0].cosOuter = -2.0f;
+    world.lights[0].shadows = false;
+    CHECK(judge(draw(gpu, world, camera))[2] > 500); // through everything again
 }

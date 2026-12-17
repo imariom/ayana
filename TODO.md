@@ -329,7 +329,7 @@ Goal: a small 3D scene you can play, with textured models, shadows, physics and 
   - Depends on: 0.5, 2.2
   - Approach: prefilter a cube map at import and cache it
 
-- [ ] **3.2 Add shadows for point and spot lights** `[MUST]` `[M]`
+- [x] **3.2 Add shadows for point and spot lights** `[MUST]` `[M]`
   - Why: local lights shine through walls
   - Current state: none
   - Done when: chosen local lights cast shadows within a fixed memory budget

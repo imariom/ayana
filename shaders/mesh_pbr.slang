@@ -23,11 +23,14 @@ struct LocalLight {
     float4 position;  // w = range
     float4 color;     // w = the cosine where a cone ends (-2: no cone)
     float4 direction; // w = 1 / how much the cosine grows from there to where it's at full strength
+    float4 shadow;    // x = its first shadow map, y = strength (0: none), z = 1 when it has six, w = a pixel's size one unit away
 };
 [[vk::binding(2, 2)]] StructuredBuffer<LocalLight> lights;
 [[vk::binding(3, 2)]] StructuredBuffer<uint> lightCells; // render::LightGrid: which lights reach each part of the view
 [[vk::binding(4, 2)]] TextureCube skyPicture; // the sky, rougher with each mip level
 [[vk::binding(5, 2)]] SamplerState skySampler;
+[[vk::binding(6, 2)]] Texture2DArray localShadows; // depths seen from point and spot lights
+[[vk::binding(7, 2)]] StructuredBuffer<float4x4> shadowViews; // for each of them: world to its picture (0 to 1, down) and depth
 static const uint3 kLightCells = uint3(16, 9, 24);
 
 struct VSIn {
@@ -182,8 +185,32 @@ float3 reflected(float3 N, float3 V, float3 L, float3 albedo, float metallic, fl
     return (kd * albedo / PI + specular) * NdotL;
 }
 
+// How much of a point or spot light gets to a surface that it's `away` from, `L` being the way to the light.
+float lampLight(LocalLight light, float3 worldPos, float3 face, float3 L, float away) {
+    if (light.shadow.y <= 0.0) return 1.0;
+    uint map = uint(light.shadow.x);
+    if (light.shadow.z > 0.5) { // the side of the cube around the light that it's on
+        float3 a = abs(L);
+        if (a.x >= a.y && a.x >= a.z) map += L.x < 0.0 ? 0 : 1;
+        else if (a.y >= a.z) map += L.y < 0.0 ? 2 : 3;
+        else map += L.z < 0.0 ? 4 : 5;
+    }
+    float slope = saturate(dot(face, L));
+    float3 from = worldPos + face * (light.shadow.w * away * (0.5 + 2.0 * sqrt(1.0 - slope * slope))); // off the surface, as for the sun
+    float4 p = mul(shadowViews[frame.lights.w + map], float4(from, 1.0));
+    if (p.w <= 0.0) return 1.0;
+    float3 place = p.xyz / p.w;
+    if (place.z <= 0.0) return 1.0;
+    const float texel = 1.0 / 512.0; // LocalShadows::kSize
+    float lit = 0.0;
+    for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x)
+            lit += localShadows.SampleCmpLevelZero(shadowSampler, float3(place.xy + float2(x, y) * texel, float(map)), place.z);
+    return lerp(1.0, lit / 9.0, light.shadow.y);
+}
+
 // The point and spot lights that reach a surface, from the list of the part of the view that it's in.
-float3 localLight(float2 pixel, float3 worldPos, float3 N, float3 V, float3 albedo, float metallic, float roughness, float3 F0) {
+float3 localLight(float2 pixel, float3 worldPos, float3 face, float3 N, float3 V, float3 albedo, float metallic, float roughness, float3 F0) {
     float3 total = float3(0.0);
     if (frame.lights.z == 0) return total;
     float away = dot(worldPos - frame.cameraPos.xyz, -frame.view[2].xyz);
@@ -202,7 +229,7 @@ float3 localLight(float2 pixel, float3 worldPos, float3 N, float3 V, float3 albe
             float cone = saturate((dot(-L, light.direction.xyz) - light.color.w) * light.direction.w);
             strength *= cone * cone;
         }
-        if (strength > 0.0) total += reflected(N, V, L, albedo, metallic, roughness, F0) * light.color.rgb * strength;
+        if (strength > 0.0 && dot(N, L) > 0.0) total += reflected(N, V, L, albedo, metallic, roughness, F0) * light.color.rgb * (strength * lampLight(light, worldPos, face, L, sqrt(square)));
     }
     return total;
 }
@@ -224,14 +251,14 @@ float3 fromPicture(float3 N, float3 V, float NdotV, float3 albedo, float metalli
     return max(light, 0.0) * albedo * ((1.0 - back) * (1.0 - metallic)) + mirrored * back;
 }
 
-// `open`: how much of the light from around gets here; `sun`: how much of the sun's.
-float3 shade(float2 pixel, float3 worldPos, float3 N, float3 albedo, float metallic, float roughness, float sun, float open = 1.0) {
+// `face`: the surface's own normal; `N`: with its normal map. `open`: how much of the light from around gets here; `sun`: how much of the sun's.
+float3 shade(float2 pixel, float3 worldPos, float3 face, float3 N, float3 albedo, float metallic, float roughness, float sun, float open = 1.0) {
     float3 V = toEye(frame, worldPos);
     roughness = clamp(roughness, 0.04, 1.0);
     float NdotV = max(dot(N, V), 1e-4);
     float3 F0 = lerp(float3(0.04, 0.04, 0.04), albedo, metallic);
     float3 direct = reflected(N, V, normalize(-frame.lightDir.xyz), albedo, metallic, roughness, F0) * frame.lightColor.rgb * (frame.lightDir.w * sun) +
-                    localLight(pixel, worldPos, N, V, albedo, metallic, roughness, F0);
+                    localLight(pixel, worldPos, face, N, V, albedo, metallic, roughness, F0);
 
     if (frame.picture.x > 0.0) return direct + fromPicture(N, V, NdotV, albedo, metallic, roughness, F0) * (frame.picture.w * open);
 
@@ -269,7 +296,7 @@ float3 facing(VSOut i, bool front) {
 [shader("fragment")]
 float4 fsMain(VSOut i, bool front : SV_IsFrontFace) : SV_Target {
     float3 N = facing(i, front);
-    float3 color = shade(i.position.xy, i.worldPos, N, i.baseColor.rgb * i.color.rgb, i.material.x, i.material.y, sunlight(i.worldPos, N)) + i.emissive.rgb;
+    float3 color = shade(i.position.xy, i.worldPos, N, N, i.baseColor.rgb * i.color.rgb, i.material.x, i.material.y, sunlight(i.worldPos, N)) + i.emissive.rgb;
     return float4(throughFog(color, i.worldPos, i.occlusion.y), i.baseColor.a * i.color.a);
 }
 
@@ -278,7 +305,7 @@ float4 textured(VSOut i, float3 N, float3 face, float4 base) {
     float4 mr = metallicRoughnessMap.Sample(mapSampler, i.uv);
     float3 glow = emissiveMap.Sample(mapSampler, i.uv).rgb * i.emissive.rgb;
     float open = 1.0 + i.occlusion.x * (occlusionMap.Sample(mapSampler, i.uv).r - 1.0);
-    float3 color = shade(i.position.xy, i.worldPos, N, base.rgb, i.material.x * mr.b, i.material.y * mr.g, sunlight(i.worldPos, face), open) + glow;
+    float3 color = shade(i.position.xy, i.worldPos, face, N, base.rgb, i.material.x * mr.b, i.material.y * mr.g, sunlight(i.worldPos, face), open) + glow;
     return float4(throughFog(color, i.worldPos, i.occlusion.y), base.a);
 }
 

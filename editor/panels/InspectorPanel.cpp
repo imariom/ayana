@@ -62,8 +62,9 @@ bool lightFieldVisible(const reflect::FieldInfo& f, const void* object) {
     const bool sun = l.kind == scene::Light::Kind::Directional;
     if (f.name == "range") return !sun;
     if (f.name == "spotAngle" || f.name == "spotSoftness") return l.kind == scene::Light::Kind::Spot;
-    if (f.name == "shadows") return sun; // the others have none yet (TODO 3.2)
-    if (f.name.starts_with("shadow")) return sun && l.shadows;
+    if (f.name == "shadowStrength") return l.shadows;
+    if (f.name == "shadowStart") return !sun && l.shadows;
+    if (f.name == "shadowDistance" || f.name == "shadowCascades") return sun && l.shadows;
     return true;
 }
 
@@ -734,6 +735,8 @@ void InspectorPanel::drawMeshRenderer(EditorContext& ctx, scene::MeshRenderer& m
             readonlyRow("Imported", icons::kBox, info.c_str());
         }
     }
+    if (const reflect::TypeInfo* t = reflect::registry().get<scene::MeshRenderer>())
+        if (const reflect::FieldInfo* f = t->field("castShadows")) (void)drawField(ctx, *f, *f->type, f->get(&mr), "Cast Shadows");
     // A material file takes the place of the settings below, so they aren't shown with one.
     assetField(ctx, "Material", mr.materialAsset, assets::AssetType::Material,
                "A material file, shared by every object that names it. None: the settings here, or the model's own");

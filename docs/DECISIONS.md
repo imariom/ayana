@@ -4103,6 +4103,20 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-260 Shadows of point and spot lights (2026-12-17, TODO 3.2)
+
+* **32 shadow maps of 512 x 512, 32 MB,** made when a light first needs one. A spot light takes one map, a point light six, one for each side of a cube
+  around it; so does a cone wider than 150 degrees. The lights nearest to the camera come first, and one that has its maps keeps them until another is
+  clearly nearer. A light without maps shines as before, through things.
+* **A map is drawn again only when something changed:** its light, or a mesh that it sees. It's told by a hash of them, as nothing in the engine says when a
+  transform is written (D-257). In a still room, shadows cost nothing but looking them up.
+* **An array of equal maps, not one picture cut into parts** as the TODO said: no borders to leak across, and each map can be cleared by itself.
+* **Shadow Start:** what's nearer to the light than that casts none, so a lamp doesn't darken its own room. **Cast Shadows** on a Mesh Renderer leaves one out
+  everywhere, also in sunlight.
+* Point and Spot lights already had Shadows on, without effect. So existing scenes get them now: turn it off where it isn't wanted.
+* **Tests and pictures stay in the background:** runs with `--frames`, `--screenshot` or `--debug-*` no longer take the front of the screen, the pointer or the
+  keyboard, and don't listen to them (`click-search`, which needs a real click, does).
+
 ## D-259 Sky pictures light the scene (2026-12-17, TODO 3.1)
 
 * **A `.hdr` file is a Sky asset:** a picture of everything around, twice as wide as high. The Sky and Fog component shows it (Sky Picture) in place of

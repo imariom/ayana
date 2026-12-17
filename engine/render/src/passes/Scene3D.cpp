@@ -31,13 +31,17 @@ static_assert(sizeof(ObjectInstance) == 192);
 
 // Mirrors LocalLight in shaders/mesh_pbr.slang.
 struct alignas(16) LightInstance {
-    vec4 position, color, direction;
+    vec4 position, color, direction, shadow;
 };
 // Mirrors Line in shaders/line.slang.
 struct alignas(16) LineInstance {
     vec4 a, b, color;
 };
 static_assert(LightGrid::kTilesX == 16 && LightGrid::kTilesY == 9 && LightGrid::kSlices == 24, "as in mesh_pbr.slang");
+
+bool casts(const DrawItem& item) { // what's see-through doesn't
+    return item.castsShadow && (!item.gpuMaterial || item.gpuMaterial->asset.blend == MaterialBlend::Opaque || item.gpuMaterial->asset.blend == MaterialBlend::Cutout);
+}
 
 bool mirrored(const mat4& m) { return dot(cross(m.cols[0].xyz(), m.cols[1].xyz()), m.cols[2].xyz()) < 0.0f; }
 
@@ -90,10 +94,14 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
                                            {2, DescriptorType::StorageBuffer, ShaderStage::Fragment},
                                            {3, DescriptorType::StorageBuffer, ShaderStage::Fragment},
                                            {4, DescriptorType::SampledTexture, ShaderStage::Fragment},
-                                           {5, DescriptorType::Sampler, ShaderStage::Fragment}};
+                                           {5, DescriptorType::Sampler, ShaderStage::Fragment},
+                                           {6, DescriptorType::SampledTexture, ShaderStage::Fragment},
+                                           {7, DescriptorType::StorageBuffer, ShaderStage::Fragment}};
     m_viewLayout = ctx.device.createDescriptorSetLayout({view});
     m_lights = {.what = "lights", .stride = sizeof(LightInstance), .perFrame = 64, .maxPerFrame = 1u << 14};
     m_lightCells = {.what = "light cells", .stride = sizeof(u32), .perFrame = 1u << 14, .maxPerFrame = 1u << 22};
+    m_shadowViews = {.what = "shadow maps", .stride = sizeof(mat4), .perFrame = LocalShadows::kMaps * 4, .maxPerFrame = 1u << 12};
+    ctx.createRing(m_shadowViews, m_shadowViews.perFrame);
     ctx.createRing(m_lights, m_lights.perFrame);
     ctx.createRing(m_lightCells, m_lightCells.perFrame);
     const auto clampTo = rhi::AddressMode::ClampToEdge;
@@ -153,6 +161,7 @@ Scene3D::~Scene3D() {
     for (const auto& [key, set] : m_textureSets) m_ctx.device.destroy(set);
     destroyShadowMap(m_shadowMap);
     destroyShadowMap(m_noShadow);
+    destroyShadowMap(m_localMaps);
     m_ctx.device.destroy(m_shadowSampler);
     if (m_skySet) m_ctx.device.destroy(m_skySet);
     m_ctx.device.destroy(m_noSky);
@@ -162,6 +171,7 @@ Scene3D::~Scene3D() {
     m_ctx.device.destroy(m_mapSampler);
     m_ctx.device.destroy(m_mapsLayout);
     m_ctx.destroyRing(m_objects);
+    m_ctx.destroyRing(m_shadowViews);
     m_ctx.destroyRing(m_lights);
     m_ctx.destroyRing(m_lightCells);
     m_ctx.destroyRing(m_lines);
@@ -211,7 +221,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     fu.shadow = {};
     if (world.sun.shadows && world.sun.intensity > 0.0f && world.sun.shadowStrength > 0.0f) addShadows(passes, world, camera, width / height, fu);
     ShadowMap& shadows = fu.shadow.x > 0.0f ? m_shadowMap : m_noShadow;
-    if (fu.shadow.x == 0.0f) {
+    {
         if (m_noShadowReady) passes.keep(m_noShadow.texture, rhi::ResourceState::ShaderRead);
         else // once: it's made without content
             passes.add({.name = "NoShadow", .color = {}, .depth = {.texture = m_noShadow.texture, .store = rhi::StoreOp::Store}, .width = 1, .height = 1,
@@ -219,7 +229,9 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
         m_noShadowReady = true;
     }
     addLights(world, camera, width / height, fu);
-    const rhi::DescriptorSetHandle set = viewSet(shadows, sky); // once the buffers have the size they need
+    if (m_lamps) addLocalShadows(passes, world);
+    const rhi::TextureHandle lampMaps = m_lamps ? m_localMaps.texture : m_noShadow.texture;
+    const rhi::DescriptorSetHandle set = viewSet(shadows, sky, lampMaps); // once the buffers have the size they need
     const u32 frame = m_ctx.uniforms(fu);
     sortMeshes(world, camera, Frustum(fu.viewProj));
 
@@ -229,7 +241,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     const bool gridAfter = (blooms || samples || shines) && world.drawGrid; // the grid smooths its own lines
     const bool after = gridAfter || !world.lines.empty();          // what's drawn onto the finished scene, and hidden by it
     passes.add({.name = "SceneHDR",
-                .reads = {shadows.texture},
+                .reads = {shadows.texture, lampMaps},
                 .color = {.texture = samples ? scene.hdrSamples : scene.hdr,
                           .store = samples ? rhi::StoreOp::DontCare : rhi::StoreOp::Store,
                           .clear = {world.clearColor.x, world.clearColor.y, world.clearColor.z, 1},
@@ -346,12 +358,14 @@ Scene3D::ShadowMap Scene3D::makeShadowMap(u32 size, u32 layers) {
     return m;
 }
 
-rhi::DescriptorSetHandle Scene3D::viewSet(ShadowMap& m, rhi::TextureHandle sky) {
-    if (m.set && m.sky == sky && m.lights == m_lights.buffer && m.cells == m_lightCells.buffer) return m.set;
+rhi::DescriptorSetHandle Scene3D::viewSet(ShadowMap& m, rhi::TextureHandle sky, rhi::TextureHandle local) {
+    if (m.set && m.sky == sky && m.local == local && m.views == m_shadowViews.buffer && m.lights == m_lights.buffer && m.cells == m_lightCells.buffer) return m.set;
     if (m.set) m_ctx.device.destroy(m.set);
     m.lights = m_lights.buffer;
     m.cells = m_lightCells.buffer;
     m.sky = sky;
+    m.local = local;
+    m.views = m_shadowViews.buffer;
     m.set = m_ctx.device.createDescriptorSet(m_viewLayout);
     const auto bytes = [](const StorageRing& r) { return u64{r.perFrame} * r.stride * rhi::kMaxFramesInFlight; };
     const rhi::DescriptorWrite writes[] = {{.binding = 0, .texture = m.texture},
@@ -359,12 +373,15 @@ rhi::DescriptorSetHandle Scene3D::viewSet(ShadowMap& m, rhi::TextureHandle sky) 
                                            {.binding = 2, .buffer = m.lights, .range = bytes(m_lights)},
                                            {.binding = 3, .buffer = m.cells, .range = bytes(m_lightCells)},
                                            {.binding = 4, .texture = m.sky},
-                                           {.binding = 5, .sampler = m_skySampler}};
+                                           {.binding = 5, .sampler = m_skySampler},
+                                           {.binding = 6, .texture = m.local},
+                                           {.binding = 7, .buffer = m.views, .range = bytes(m_shadowViews)}};
     m_ctx.device.updateDescriptorSet(m.set, writes);
     return m.set;
 }
 
 void Scene3D::addLights(const RenderWorld& world, const Camera& camera, float aspect, FrameUniforms& fu) {
+    m_lamps = false;
     if (world.lights.empty()) return;
     AYANA_PROFILE_SCOPE_IN(Render, "Sort the lights");
     const Frustum view(fu.viewProj);
@@ -379,20 +396,106 @@ void Scene3D::addLights(const RenderWorld& world, const Camera& camera, float as
     }
     if (m_viewLights.empty()) return;
     m_lightGrid.build(m_viewLights, camera, aspect);
+    m_localShadows.share(m_viewLights, camera.position);
     auto count = static_cast<u32>(m_viewLights.size()), cells = static_cast<u32>(m_lightGrid.cells.size());
     const u32 wantedLights = count, wantedCells = cells;
     void *lightData = nullptr, *cellData = nullptr;
     const u32 firstLight = m_ctx.allocFrom(m_lights, count, lightData), firstCell = m_ctx.allocFrom(m_lightCells, cells, cellData);
     if (count < wantedLights || cells < wantedCells) return; // far too many views in a frame: this one goes without
     auto* out = static_cast<LightInstance*>(lightData);
-    for (const LocalLight& l : m_viewLights)
-        *out++ = {vec4(l.position, l.range), vec4(l.color, l.cosOuter), vec4(l.direction, 1.0f / std::max(l.cosInner - l.cosOuter, 1e-4f))};
+    bool shadows = false;
+    for (usize i = 0; i < m_viewLights.size(); ++i) {
+        const LocalLight& l = m_viewLights[i];
+        const LocalShadows::Lit& lit = m_localShadows.lights()[i];
+        shadows |= lit.maps > 0;
+        *out++ = {vec4(l.position, l.range), vec4(l.color, l.cosOuter), vec4(l.direction, 1.0f / std::max(l.cosInner - l.cosOuter, 1e-4f)),
+                  lit.maps ? vec4(static_cast<float>(lit.first), l.shadowStrength, lit.maps == 6 ? 1.0f : 0.0f, lit.texel) : vec4(0, 0, 0, 0)};
+    }
+    m_lamps = shadows;
+    if (shadows) {
+        // From -1 to 1 with y up, to a texture's 0 to 1 with y down.
+        const mat4 toPicture{{0.5f, 0, 0, 0}, {0, -0.5f, 0, 0}, {0, 0, 1, 0}, {0.5f, 0.5f, 0, 1}};
+        u32 maps = LocalShadows::kMaps;
+        void* views = nullptr;
+        fu.lights[3] = m_ctx.allocFrom(m_shadowViews, maps, views);
+        for (u32 i = 0; i < maps; ++i) static_cast<mat4*>(views)[i] = toPicture * m_localShadows.viewProj(i);
+    }
     std::memcpy(cellData, m_lightGrid.cells.data(), m_lightGrid.cells.size() * sizeof(u32));
     fu.lights[0] = firstLight;
     fu.lights[1] = firstCell;
     fu.lights[2] = count;
     fu.lightSlices = vec4(m_lightGrid.start, m_lightGrid.scale, 0, 0);
     m_ctx.stats.lights = count;
+}
+
+Scene3D::Drawn Scene3D::shadowOf(const DrawItem& item, const GpuMesh& gm) {
+    const PipelineKey look = keyOf(item, gm);
+    const bool holes = look.blend == MaterialBlend::Cutout;
+    Drawn d{&item, &gm, {.blend = look.blend, .doubleSided = look.doubleSided, .textured = holes, .mirrored = look.mirrored, .shadow = true}};
+    if (holes) d.textures = texturesOf(*item.gpuMaterial);
+    return d;
+}
+
+void Scene3D::addLocalShadows(PassList& passes, const RenderWorld& world) {
+    AYANA_PROFILE_SCOPE_IN(Render, "Find what casts the lamps' shadows");
+    const bool isNew = !m_localMaps.texture;
+    if (isNew) {
+        m_localMaps = makeShadowMap(LocalShadows::kSize, LocalShadows::kMaps);
+        m_localShadows.forget();
+    } else {
+        passes.keep(m_localMaps.texture, rhi::ResourceState::ShaderRead);
+    }
+    std::array<bool, LocalShadows::kMaps> draw{};
+    for (std::vector<Drawn>& list : m_localCasters) list.clear();
+    for (usize i = 0; i < m_viewLights.size(); ++i) {
+        const LocalShadows::Lit& lit = m_localShadows.lights()[i];
+        if (!lit.maps) continue;
+        std::array<u64, 6> content{};
+        content.fill(1469598103934665603ull);
+        std::vector<Frustum> sides;
+        for (u32 s = 0; s < lit.maps; ++s) sides.emplace_back(m_localShadows.viewProj(lit.first + s));
+        const LocalLight& light = m_viewLights[i];
+        for (const DrawItem& item : world.draws) {
+            const GpuMesh* gm = item.gpuMesh ? item.gpuMesh : mesh(item.mesh);
+            if (!gm || !casts(item)) continue;
+            const vec3 half = (gm->boundsMax - gm->boundsMin) * 0.5f, middle = transformPoint(item.model, (gm->boundsMin + gm->boundsMax) * 0.5f) - light.position;
+            const float size = length(item.model.cols[0].xyz()) * half.x + length(item.model.cols[1].xyz()) * half.y + length(item.model.cols[2].xyz()) * half.z;
+            if (dot(middle, middle) > (light.range + size) * (light.range + size)) continue; // most are far away
+            for (u32 s = 0; s < lit.maps; ++s) {
+                if (!sides[s].sees(item.model, gm->boundsMin, gm->boundsMax)) continue;
+                const Drawn d = shadowOf(item, *gm);
+                m_localCasters[lit.first + s].push_back(d);
+                const u64 what[] = {u64{gm->vertexBuffer.generation} << 32 | gm->vertexBuffer.index, d.key.value(), d.key.textured ? d.textures + 1u : 0u};
+                content[s] = mixHash(mixHash(content[s], &item.model, sizeof(mat4)), what, sizeof(what));
+                if (d.key.textured) {
+                    const MaterialAsset& m = item.gpuMaterial->asset;
+                    const float holes[] = {m.opacity, m.cutoff, m.tiling.x, m.tiling.y};
+                    content[s] = mixHash(content[s], holes, sizeof(holes));
+                }
+            }
+        }
+        for (u32 s = 0; s < lit.maps; ++s) draw[lit.first + s] = m_localShadows.stale(lit.first + s, content[s]);
+    }
+    for (u32 map = 0; map < LocalShadows::kMaps; ++map) {
+        if (!draw[map] && !isNew) continue; // what's in it is still right. A new texture needs something everywhere
+        std::vector<Drawn>& list = m_localCasters[map];
+        std::ranges::stable_sort(list, {}, &Drawn::order);
+        m_ctx.stats.shadowMeshes += static_cast<u32>(list.size());
+        ++m_ctx.stats.lampMaps;
+        FrameUniforms view{};
+        view.viewProj = m_localShadows.viewProj(map);
+        passes.add({.name = "LampShadow",
+                    .color = {},
+                    .depth = {.texture = m_localMaps.texture, .store = rhi::StoreOp::Store, .layer = map},
+                    .width = LocalShadows::kSize,
+                    .height = LocalShadows::kSize,
+                    .record = [this, map, frame = m_ctx.uniforms(view)](rhi::CommandList& cmd) {
+            if (m_localCasters[map].empty()) return;
+            u32 n = 0;
+            const u32 first = writeObjects(m_localCasters[map], n);
+            drawMeshes(cmd, std::span(m_localCasters[map]).first(n), first, frame, {});
+        }});
+    }
 }
 
 void Scene3D::destroyShadowMap(ShadowMap& map) {
@@ -404,9 +507,6 @@ void Scene3D::destroyShadowMap(ShadowMap& map) {
 void Scene3D::addShadows(PassList& passes, const RenderWorld& world, const Camera& camera, float aspect, FrameUniforms& fu) {
     AYANA_PROFILE_SCOPE_IN(Render, "Fit the shadows");
     const vec3 toSun = normalize(world.sun.direction) * -1.0f;
-    const auto casts = [](const DrawItem& item) { // what's see-through doesn't
-        return !item.gpuMaterial || item.gpuMaterial->asset.blend == MaterialBlend::Opaque || item.gpuMaterial->asset.blend == MaterialBlend::Cutout;
-    };
     float reach = -std::numeric_limits<float>::infinity(); // the highest of them, as the sun sees it
     for (const DrawItem& item : world.draws) {
         const GpuMesh* gm = item.gpuMesh ? item.gpuMesh : mesh(item.mesh);
@@ -435,11 +535,7 @@ void Scene3D::addShadows(PassList& passes, const RenderWorld& world, const Camer
         for (const DrawItem& item : world.draws) {
             const GpuMesh* gm = item.gpuMesh ? item.gpuMesh : mesh(item.mesh);
             if (!gm || !casts(item) || !view.sees(item.model, gm->boundsMin, gm->boundsMax)) continue;
-            const PipelineKey look = keyOf(item, *gm);
-            const bool holes = look.blend == MaterialBlend::Cutout;
-            Drawn d{&item, gm, {.blend = look.blend, .doubleSided = look.doubleSided, .textured = holes, .mirrored = look.mirrored, .shadow = true}};
-            if (holes) d.textures = texturesOf(*item.gpuMaterial);
-            list.push_back(d);
+            list.push_back(shadowOf(item, *gm));
         }
         std::ranges::stable_sort(list, {}, &Drawn::order);
         m_ctx.stats.shadowMeshes += static_cast<u32>(list.size());

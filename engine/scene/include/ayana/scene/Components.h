@@ -76,6 +76,8 @@ struct MeshRenderer {
     render::Material material;
     AYANA_FIELD(Asset = Material, Tooltip = "A material file, used instead of the settings here and the model's own")
     std::string materialAsset; // asset path, e.g. "Materials/bricks.material" (D-238)
+    AYANA_FIELD(Tooltip = "Whether it stands in the way of light. Off for a lamp around its own light, for example")
+    bool castShadows = true;
 };
 
 // A light for 3D scenes. Directional: the sun, the same everywhere, along the entity's local -Z axis (the first one counts).
@@ -98,11 +100,13 @@ struct Light {
     float spotAngle = 50.0f;
     AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "Spot: how much of the cone fades towards its edge")
     float spotSoftness = 0.3f;
-    AYANA_FIELD(Tooltip = "Whether meshes cast shadows in its light")
+    AYANA_FIELD(Tooltip = "Whether meshes cast shadows in its light. For Point and Spot: in that of the lights nearest to the camera, as there's a fixed number of shadow maps")
     bool shadows = true;
     AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How dark the shadows are")
     float shadowStrength = 1.0f;
-    AYANA_FIELD(Min = 1, Max = 1000, Step = 1, Tooltip = "How far from the camera there are shadows. Less makes them sharper")
+    AYANA_FIELD(Min = 0.01, Max = 100, Step = 0.01, Tooltip = "Point and Spot: what's nearer to the light than this casts no shadow, such as its own lamp")
+    float shadowStart = 0.1f;
+    AYANA_FIELD(Min = 1, Max = 1000, Step = 1, Tooltip = "Directional: how far from the camera there are shadows. Less makes them sharper")
     float shadowDistance = 60.0f;
     AYANA_FIELD(Min = 1, Max = 4, Tooltip = "Shadow maps, from near to far. More are sharper, and take longer")
     i32 shadowCascades = 3;

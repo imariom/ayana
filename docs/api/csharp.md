@@ -701,6 +701,7 @@ A light for 3D scenes. Directional: the sun, the same everywhere, along the enti
 | `SpotSoftness` | `float` | get, set |  |
 | `Shadows` | `bool` | get, set |  |
 | `ShadowStrength` | `float` | get, set |  |
+| `ShadowStart` | `float` | get, set |  |
 | `ShadowDistance` | `float` | get, set |  |
 | `ShadowCascades` | `int` | get, set |  |
 
@@ -730,6 +731,7 @@ A built-in mesh, or a model asset when `model` is set. For models the imported m
 | `Model` | `string` | get, set | asset path, e.g. "Models/tree.gltf" |
 | `Part` | `string` | get, set | one node of the model, by name; empty: all of it (D-243) |
 | `MaterialAsset` | `string` | get, set | asset path, e.g. "Materials/bricks.material" (D-238) |
+| `CastShadows` | `bool` | get, set |  |
 
 ### Parallax2D
 

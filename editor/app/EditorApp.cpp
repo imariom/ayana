@@ -256,6 +256,8 @@ bool EditorApp::init() {
     for (const std::string& kv : m_options.prefs)
         if (!m_prefs.set(kv)) log::warn("--pref {}: unknown setting", kv);
 
+    // A check or a picture leaves the front of the screen, and the keyboard, to whoever is using them.
+    if ((m_options.maxFrames > 0 || !m_options.checkName.empty()) && !m_options.debugClickSearch) platform::stayInBackground();
     m_platform = platform::createPlatform();
     // --rhi, then AYANA_RHI, then Preferences > Platforms & SDKs, then the first backend.
     const char* envRhi = std::getenv("AYANA_RHI");
@@ -918,7 +920,7 @@ void EditorApp::frame(f32 dt) {
         if (isKey && io.WantTextInput && !m_ctx.flying) continue; // typing into a field
         if (m_options.debugClickSearch && e.type == platform::EventType::MouseButtonDown)
             log::info("debug-click-search: mouse down at ({:.0f}, {:.0f})", e.x, e.y);
-        m_input.handle(e);
+        if (m_options.checkName.empty() || m_options.debugClickSearch) m_input.handle(e);
     }
 
     {
