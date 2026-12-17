@@ -81,7 +81,7 @@ void ModelCache::addPart(CachedModel& out, const assets::ModelData& model, const
     // ModelVertex and Vertex share their layout (position, normal, uv).
     std::vector<Vertex> vertices(mesh.vertices.size());
     std::memcpy(vertices.data(), mesh.vertices.data(), vertices.size() * sizeof(Vertex));
-    part.mesh = uploadMesh(*m_device, vertices, mesh.indices, path, mesh.tangents, mesh.skin, mesh.colors);
+    part.mesh = uploadMesh(*m_device, vertices, mesh.indices, path, mesh.tangents, mesh.skin, mesh.colors, mesh.levels);
     part.index = mesh.material;
     part.material.baseColor = src.baseColor.xyz();
     part.material.metallic = src.metallic;
@@ -93,12 +93,13 @@ void ModelCache::addPart(CachedModel& out, const assets::ModelData& model, const
     }
     out.parts.push_back(part);
     out.triangles += mesh.indices.size() / 3;
+    out.levels = std::max(out.levels, mesh.levels.size());
 }
 
 void ModelCache::finish(const std::string& path, CachedModel& out, Imports::Result result) {
     release(out);
     out.failed = true;
-    out.triangles = 0;
+    out.triangles = out.levels = 0;
     std::optional<assets::ModelData>& model = result.value;
     if (!model) {
         log::error("Model {}: {}", path, result.error);

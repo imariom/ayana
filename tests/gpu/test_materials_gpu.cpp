@@ -805,3 +805,60 @@ TEST_CASE("animated models: posed on the GPU they look like the same mesh posed 
     render::destroyMesh(*s.device, still);
     models.shutdown();
 }
+
+TEST_CASE("detail levels: further away fewer triangles, and no change that shows") {
+    Stage s;
+    REQUIRE(s.ok);
+    // A finely made ball with bumps.
+    const render::MeshData ball = render::makeSphere(1.0f, 96, 48);
+    assets::ModelMesh m;
+    for (const render::Vertex& v : ball.vertices) {
+        const float bump = 1.0f + 0.03f * std::sin(v.position.x * 9.0f) * std::sin(v.position.y * 7.0f);
+        m.vertices.push_back({v.position * bump, v.normal, {}});
+    }
+    m.indices.assign(ball.indices.begin(), ball.indices.end());
+    assets::makeLevels(m);
+    REQUIRE(m.levels.size() >= 3);
+    std::vector<render::Vertex> vertices;
+    for (const assets::ModelVertex& v : m.vertices) vertices.push_back({v.position, v.normal, v.uv});
+    render::GpuMesh mesh = render::uploadMesh(*s.device, vertices, m.indices, "ball", {}, {}, {}, m.levels);
+    CHECK(mesh.indexCount == m.indices.size());
+    s.world.sun.direction = math::normalize(math::vec3{-0.5f, -0.5f, -1.0f});
+    s.world.antiAlias = true;
+    s.world.sun.shadows = true; // it's on itself: from the same level, or it would be spotted
+    s.world.draws = {{.gpuMesh = &mesh, .model = math::mat4::identity(), .material = {}}};
+    u32 before = 0xffffffffu, fewest = 0;
+    for (float away = 2.0f; away < 40.0f; away *= 1.25f) {
+        CAPTURE(away);
+        s.camera.position = {0, 0, away};
+        s.world.detailPixels = 0.0f;
+        const std::vector<RGB> whole = s.draw();
+        const u32 all = s.renderer.stats().triangles;
+        s.world.detailPixels = render::RenderWorld{}.detailPixels;
+        const std::vector<RGB> simpler = s.draw();
+        fewest = s.renderer.stats().triangles;
+        CHECK(fewest <= all);
+        CHECK(fewest <= before);
+        before = fewest;
+        double sum = 0;
+        usize lit = 0, jumps = 0;
+        for (usize i = 0; i < whole.size(); ++i) {
+            const int d = std::abs(int{whole[i][1]} - int{simpler[i][1]});
+            sum += d;
+            jumps += d > 60;
+            lit += whole[i][1] > 8;
+        }
+        CHECK(sum / static_cast<double>(lit) < (lit > 400 ? 5.5 : 12.0)); // of 255. A ball of a few pixels is mostly edge
+        CHECK(jumps * 12 <= lit + 24);                // at its edge, a pixel's worth
+    }
+    CHECK(fewest * 8 < m.indices.size() / 3 * 2);
+    // In a flat view it's the height of the view that counts, not how far the camera is.
+    s.camera.orthoHeight = 2.2f;
+    (void)s.draw();
+    const u32 close = s.renderer.stats().triangles;
+    s.camera.orthoHeight = 60.0f;
+    (void)s.draw();
+    CHECK(s.renderer.stats().triangles * 2 < close);
+    s.device->waitIdle();
+    render::destroyMesh(*s.device, mesh);
+}

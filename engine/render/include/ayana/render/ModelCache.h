@@ -30,6 +30,7 @@ struct CachedModel {
     std::vector<assets::ModelJoint> joints; // what the vertices follow,
     std::vector<std::string> clips;         // and its animations' names
     usize triangles = 0;
+    usize levels = 0;           // how many simpler versions it has (of the part with the most)
     u64 revision = 0;           // another one each time the file is loaded
     bool failed = false;
 };

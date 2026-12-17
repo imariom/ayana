@@ -249,6 +249,11 @@ void writeModel(Writer& w, const ModelData& model) {
         w.value(m.material);
         w.array(std::span<const ModelVertex>(m.vertices));
         w.array(std::span<const u32>(m.indices));
+        w.value(static_cast<u64>(m.levels.size()));
+        for (const ModelLevel& l : m.levels) {
+            w.array(std::span<const u32>(l.indices));
+            w.value(l.error);
+        }
         w.array(std::span<const math::vec4>(m.tangents));
         w.array(std::span<const SkinVertex>(m.skin));
         w.array(std::span<const std::array<u16, 4>>(m.colors));
@@ -303,6 +308,11 @@ std::optional<ModelData> readModel(Reader& r) {
         m.material = r.value<u32>();
         m.vertices = r.array<ModelVertex>();
         m.indices = r.array<u32>();
+        for (u64 k = r.value<u64>(); k > 0 && r.ok(); --k) {
+            ModelLevel& l = m.levels.emplace_back();
+            l.indices = r.array<u32>();
+            l.error = r.value<float>();
+        }
         m.tangents = r.array<math::vec4>();
         m.skin = r.array<SkinVertex>();
         m.colors = r.array<std::array<u16, 4>>();
@@ -382,12 +392,14 @@ ModelImport ModelImport::from(const ImportSettings& settings) {
     ModelImport m;
     m.scale = number<float>(valueOf(settings, "model.scale"), 1.0f);
     if (!std::isfinite(m.scale) || m.scale <= 0.0f) m.scale = 1.0f;
+    m.levels = valueOf(settings, "model.detail_levels") != "off";
     m.textures = textureQuality(valueOf(settings, "model.texture_compression"));
     return m;
 }
 
 void ModelImport::store(ImportSettings& settings) const {
     setValue(settings, "model.scale", scale == 1.0f ? std::string() : std::format("{}", scale));
+    setValue(settings, "model.detail_levels", levels ? "" : "off");
     setValue(settings, "model.texture_compression", textures == TextureQuality::Normal ? "" : toString(textures));
 }
 
@@ -597,7 +609,7 @@ std::optional<ModelData> importModel(const fs::path& source, const ModelImport& 
         return std::nullopt;
     }
     // A .gltf can keep its geometry in other files: the result lists them with their hashes, checked before it's used.
-    const std::string key = keyOf(*bytes, std::format("model 7 scale {}{}", settings.scale, form == ModelForm::Parts ? " parts" : form == ModelForm::Animated ? " animated" : ""));
+    const std::string key = keyOf(*bytes, std::format("model 9 scale {}{}{}", settings.scale, settings.levels ? "" : " no levels", form == ModelForm::Parts ? " parts" : form == ModelForm::Animated ? " animated" : ""));
     if (const auto kept = readResult(cache, key)) {
         Reader r(*kept);
         bool current = true;
@@ -627,6 +639,8 @@ std::optional<ModelData> importModel(const fs::path& source, const ModelImport& 
         model->boundsMin = model->boundsMin * settings.scale;
         model->boundsMax = model->boundsMax * settings.scale;
     }
+    if (settings.levels)
+        for (ModelMesh& mesh : model->meshes) makeLevels(mesh);
     Writer w;
     w.value(static_cast<u64>(model->bufferFiles.size()));
     for (const std::string& file : model->bufferFiles) {
