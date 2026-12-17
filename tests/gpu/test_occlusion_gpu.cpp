@@ -90,6 +90,9 @@ struct House {
         std::memcpy(out.data(), d.mappedPointer(back), out.size() * 4);
         return out;
     }
+    // With smooth edges it takes a depth resolve that not every driver has: Linux's software one doesn't. Everything is drawn there, so the pictures are
+    // compared all the same.
+    bool culls() const { return !world.antiAlias || device->info().resolvesFurthest; }
     // Draws it both ways. Returns how many meshes were hidden, of those in view.
     std::pair<u32, u32> same() {
         const Pixels all = draw(false);
@@ -121,7 +124,8 @@ TEST_CASE("occlusion: indoors most of it is hidden, and the picture is the same 
             hidden += gone;
             seen += all;
         }
-        CHECK(hidden * 10 > seen * 6); // what's in view but behind walls
+        if (h.culls()) CHECK(hidden * 10 > seen * 6); // what's in view but behind walls
+        else CHECK(hidden == 0);
     }
 }
 
@@ -170,6 +174,7 @@ TEST_CASE("occlusion: what shows through slits thinner than a pixel is still the
             CAPTURE(i);
             hidden += h.same().first;
         }
-        CHECK(hidden > 100);
+        if (h.culls()) CHECK(hidden > 100);
+        else CHECK(hidden == 0);
     }
 }
