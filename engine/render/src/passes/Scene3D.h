@@ -67,6 +67,8 @@ private:
     void addShadows(PassList& passes, const RenderWorld& world, const Camera& camera, float aspect, FrameUniforms& fu);
     // Writes the objects' data, in drawing order, for this frame's draws. Returns the first one's number; `count`: how many fit.
     u32 writeObjects(std::span<const Drawn> meshes, u32& count);
+    // See-through meshes and sprites, from the furthest to the nearest.
+    void drawBlended(rhi::CommandList& cmd, const RenderWorld& world, const Camera& camera, const Sprites::View& sprites, u32 frame, rhi::DescriptorSetHandle view);
     void drawLines(rhi::CommandList& cmd, std::span<const LineDraw> lines, u32 frame);
     void fullscreen(rhi::CommandList& cmd, rhi::PipelineHandle pipeline, u32 frame);
     void drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u32 firstObject, u32 frame, rhi::DescriptorSetHandle view);
@@ -81,6 +83,7 @@ private:
     std::vector<std::pair<TextureSetKey, rhi::DescriptorSetHandle>> m_textureSets;
     std::map<TextureSetKey, u32, TextureSetLess> m_textureSetAt; // where each is
     std::unordered_map<const GpuMaterial*, u32> m_materialSets;  // this view's
+    std::vector<SpriteDraw> m_sprites3D;   // the world's, from the furthest plane to the nearest
     std::vector<Drawn> m_solid, m_blended; // this view's, in drawing order
     rhi::DescriptorSetHandle m_frameSet; // FrameUniforms, for the sky and the grid
     StorageRing m_objects;

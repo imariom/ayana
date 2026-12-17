@@ -65,6 +65,19 @@ struct SpriteBatch {
 // Sorts sprites by (order, sortY, depth) - stable, so equal sprites keep
 // their submission order - and groups them into batches. `sorted` receives
 // sprite indices in draw order. Sprites without a texture are skipped.
-std::vector<SpriteBatch> buildSpriteBatches(std::span<const SpriteDraw> sprites, std::vector<u32>& sorted);
+// With `asGiven` they're drawn in the order they come in.
+std::vector<SpriteBatch> buildSpriteBatches(std::span<const SpriteDraw> sprites, std::vector<u32>& sorted, bool asGiven = false);
+
+struct Camera;
+// Sprites lie in planes, upright and facing along Z, so in a 3D view they have an exact order with see-through meshes: what's behind a
+// plane is drawn before it, and what's in front after (TODO 3.3, D-258).
+struct SpritePlanes {
+    explicit SpritePlanes(const Camera& camera);
+    float away(float depth) const;                 // of the plane at this z from the camera: the larger, the sooner it's drawn
+    bool behind(math::vec3 point, float depth) const; // whether a point is on the plane's far side
+
+private:
+    float m_eye = 0.0f, m_ahead = 0.0f; // the camera's z; which way along it an orthographic camera looks, else 0
+};
 
 } // namespace ayana::render
