@@ -18,6 +18,8 @@ struct alignas(16) quat {
     static quat fromEuler(vec3 euler);
     // Rotation whose columns are the given orthonormal axes (right-handed).
     static quat fromBasis(vec3 xAxis, vec3 yAxis, vec3 zAxis);
+
+    constexpr bool operator==(const quat&) const = default; // the same numbers; see nearlyEqualRotation
 };
 
 constexpr quat operator*(quat a, quat b) {

@@ -395,10 +395,25 @@ EntityId Scene::duplicate(EntityId id) {
 
 // ---- Transforms ----
 
-mat4 Scene::worldMatrix(EntityId id) const {
-    mat4 m = mat4::identity();
-    for (EntityId e = id; exists(e); e = parent(e)) m = transform(e).local() * m;
-    return m;
+mat4 Scene::worldMatrix(EntityId id) const { return exists(id) ? matrixOf(id).world : mat4::identity(); }
+
+const Scene::WorldMatrices::Entry& Scene::matrixOf(EntityId id) const {
+    WorldMatrices& m = m_matrices;
+    if (id.index >= m.entries.size()) m.entries.resize(std::max<usize>(id.index + 1, m.entries.size() * 2));
+    if (m.pass && m.entries[id.index].seen == m.pass) return m.entries[id.index];
+    const EntityId up = parent(id);
+    const bool under = exists(up);
+    const u64 above = under ? matrixOf(up).version : 0; // can move the entries
+    WorldMatrices::Entry& e = m.entries[id.index];
+    const Transform& t = transform(id);
+    if (!e.version || e.above != above || e.local.position != t.position || e.local.scale != t.scale || e.local.rotation != t.rotation) {
+        e.local = t;
+        e.above = above;
+        e.world = under ? m.entries[up.index].world * t.local() : t.local();
+        e.version = ++m.made;
+    }
+    e.seen = m.pass;
+    return e;
 }
 
 quat Scene::worldRotation(EntityId id) const {
@@ -506,6 +521,11 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                              const math::vec4* tileView, const ParallaxView* parallax, render::MaterialCache* materials) const {
     AYANA_PROFILE_SCOPE_IN(Render, "Gather the scene");
     out.clear();
+    struct Pass { // nothing moves until this is done, so one look at each object is enough
+        WorldMatrices& m;
+        explicit Pass(WorldMatrices& matrices) : m(matrices) { m.pass = ++m.passes; }
+        ~Pass() { m.pass = 0; }
+    } pass(m_matrices);
     // Parallax (D-219): what each object with one does to itself and those under it.
     std::unordered_map<EntityId, ParallaxDraw> layers;
     if (parallax)
