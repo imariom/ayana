@@ -4103,6 +4103,19 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-262 Animators for 3D, in the files 2D has (2026-12-17, TODO 3.7)
+
+* **One kind of file,** `.animator`, one panel, and the same script functions (`set_anim_float`, `trigger_anim`, `anim_state`, ...). For an Animator 3D a state's
+  clip is the name of an animation in the model. The file can say more, which 2D doesn't use: how long a transition takes, clips that play once, blends, layers
+  and events. Old files read and write as before.
+* **A blend** mixes two clips by a number, idle to walk to run by the speed. Both keep to the same part of their round, so feet stay in step.
+* **A layer** has states of its own and plays on one joint and those under it, as far as a number or a parameter says. A state without a clip lets the
+  body's own pose show.
+* **Events** are written in the animator, as glTF has none: seconds into a clip. They reach scripts as `on_animation_event`, once each time round, also when a
+  frame is longer than the clip. Of two clips in a blend or a fade, the stronger one's count.
+* **Root motion** takes the walk along the ground and the turn around the up axis out of the root joint, and gives them to the object. With a Character Controller 3D
+  on it or above it, that gets the velocity, so walls still stop it. Going up and down stays in the pose.
+
 ## D-261 Animated models (2026-12-17, TODO 3.6)
 
 * **Our own sampler, not ozz-animation:** reading keys, fading and posing is a few hundred lines, works on every platform as it is, and leaves the poses

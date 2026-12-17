@@ -57,6 +57,13 @@ bool collider3DFieldVisible(const reflect::FieldInfo& f, const void* object) {
     return true;
 }
 
+bool animator3DFieldVisible(const reflect::FieldInfo& f, const void* object) {
+    const auto& a = *static_cast<const scene::Animator3D*>(object);
+    if (f.name == "clip" || f.name == "loop") return a.animator.empty(); // its states say them
+    if (f.name == "rootJoint") return a.rootMotion;
+    return true;
+}
+
 bool lightFieldVisible(const reflect::FieldInfo& f, const void* object) {
     const auto& l = *static_cast<const scene::Light*>(object);
     const bool sun = l.kind == scene::Light::Kind::Directional;
@@ -490,6 +497,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
                 if (t->id == reflect::typeId<scene::Collider2D>()) filter = colliderFieldVisible;
                 if (t->id == reflect::typeId<scene::Collider3D>()) filter = collider3DFieldVisible;
                 if (t->id == reflect::typeId<scene::Light>()) filter = lightFieldVisible;
+                if (t->id == reflect::typeId<scene::Animator3D>()) filter = animator3DFieldVisible;
                 if (t->id == reflect::typeId<scene::UiRect>()) filter = uiRectFieldVisible;
                 if (t->id == reflect::typeId<scene::UiImage>()) filter = uiImageFieldVisible;
                 if (uiElement && (t->id == reflect::typeId<scene::UiToggle>() || t->id == reflect::typeId<scene::UiSlider>() ||

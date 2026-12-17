@@ -12,7 +12,7 @@ std::string v(Vec3 p) { return "(" + r(p.x) + "," + r(p.y) + "," + r(p.z) + ")";
 } // namespace
 
 struct Driver : Behaviour {
-    Entity column, sword;
+    Entity column, sword, dancer;
 
     void say(const std::string& what) {
         engine::print("parity: " + what + ": hat " + v(*column.joint_position("Hat")) + " sword " + v(sword.position()) + " clip " +
@@ -22,12 +22,21 @@ struct Driver : Behaviour {
     void onStart() override {
         column = *scene::find("Column");
         sword = *scene::find("Sword");
+        dancer = *scene::find("Dancer");
         engine::print("parity: lengths " + r(column.clip_length()) + " " + r(column.clip_length("Slide")) + " " + r(column.clip_length("Dance")));
     }
 
     void onUpdate(float) override {
         const auto f = game::frame();
         if (f == 31) say("bending");
+        if (f == 40) dancer.set_anim_float("way", 1);
+        if (f == 70 || f == 130)
+            engine::print("parity: dancer " + dancer.anim_state() + " " + v(*dancer.joint_position("Hat")) + " at " + r(dancer.anim_time()) + " way " + r(dancer.anim_float("way")));
+        if (f == 120) dancer.trigger_anim("hop");
+        if (f == 165) {
+            dancer.play_anim("Hop");
+            engine::print("parity: dancer plays " + dancer.anim_state());
+        }
         if (f == 80) {
             say("bent");
             engine::print(std::string("parity: no such joint ") + (column.joint_position("Tail") ? "false" : "true"));

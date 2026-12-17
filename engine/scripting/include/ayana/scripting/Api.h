@@ -502,35 +502,35 @@ bool entity_walking(Context& ctx, EntityId e);
 AYANA_FUNCTION(Group = Entity, Method = stop_walking)
 void entity_stop_walking(Context& ctx, EntityId e);
 
-/// Sets a float or int parameter of the object's Animator 2D (an int is rounded).
+/// Sets a float or int parameter of the object's Animator 2D or 3D (an int is rounded).
 AYANA_FUNCTION(Group = Entity, Method = set_anim_float)
 void entity_set_anim_float(Context& ctx, EntityId e, std::string_view param, float value);
 
-/// Sets a bool parameter of the object's Animator 2D.
+/// Sets a bool parameter of the object's Animator 2D or 3D.
 AYANA_FUNCTION(Group = Entity, Method = set_anim_bool)
 void entity_set_anim_bool(Context& ctx, EntityId e, std::string_view param, bool value);
 
-/// Sets a trigger parameter of the object's Animator 2D: on until a transition that reads it is taken.
+/// Sets a trigger parameter of the object's Animator 2D or 3D: on until a transition that reads it is taken.
 AYANA_FUNCTION(Group = Entity, Method = trigger_anim)
 void entity_trigger_anim(Context& ctx, EntityId e, std::string_view param);
 
-/// A float or int parameter of the object's Animator 2D.
+/// A float or int parameter of the object's Animator 2D or 3D.
 AYANA_FUNCTION(Group = Entity, Method = anim_float)
 float entity_anim_float(Context& ctx, EntityId e, std::string_view param);
 
-/// A bool or trigger parameter of the object's Animator 2D.
+/// A bool or trigger parameter of the object's Animator 2D or 3D.
 AYANA_FUNCTION(Group = Entity, Method = anim_bool)
 bool entity_anim_bool(Context& ctx, EntityId e, std::string_view param);
 
-/// The state the object's Animator 2D is in ("" before it starts).
+/// The state the object's Animator 2D or 3D is in ("" before it starts).
 AYANA_FUNCTION(Group = Entity, Method = anim_state)
 std::string entity_anim_state(Context& ctx, EntityId e);
 
-/// Puts the object's Animator 2D in a state now, from the start of its clip.
+/// Puts the object's Animator 2D in a state now, from the start of its clip; an Animator 3D fades to it.
 AYANA_FUNCTION(Group = Entity, Method = play_anim)
 void entity_play_anim(Context& ctx, EntityId e, std::string_view state);
 
-/// Seconds the object's Animator 2D has been in its state.
+/// Seconds the object's Animator 2D or 3D has been in its state.
 AYANA_FUNCTION(Group = Entity, Method = anim_time)
 float entity_anim_time(Context& ctx, EntityId e);
 

@@ -2545,7 +2545,7 @@ float ScriptSystem::runFrame(float dt, scene::SimulationSystem& simulation) {
     m->actions.endFrame(m->ctx.inputEnabled ? m->ctx.input : nullptr); // for the next frame's action_pressed / released
     // Sprite animation (D-190): the animators move on, after the scripts set their parameters; then the events.
     m->animationEvents(m->animators.update(*m->scene, dt));
-    m->animators3D.update(*m->scene, dt);
+    m->animationEvents(m->animators3D.update(*m->scene, dt));
     // Audio (D-185): the music's fades, and Audio Sources' volume, pitch and place as scripts and physics left them.
     api::updateMusic(m->ctx);
     if (m->audio) {

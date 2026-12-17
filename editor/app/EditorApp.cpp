@@ -112,6 +112,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-scene-io") o.debugSceneIo = true;
         else if (a == "--debug-prefab") o.debugPrefab = true;
         else if (a == "--debug-palette") o.debugPalette = true;
+        else if (a == "--debug-animator3d") o.debugAnimator3D = true;
         else if (a == "--debug-animator") o.debugAnimator = true;
         else if (a == "--debug-profiler") o.debugProfiler = true;
         else if (a == "--debug-sorting") o.debugSorting = true;
@@ -1061,6 +1062,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugPrefab) debugPrefab(m_timer.frameIndex());
     if (m_options.debugPalette) debugPalette(m_timer.frameIndex());
     if (m_options.debugAnimator) debugAnimator(m_timer.frameIndex());
+    if (m_options.debugAnimator3D) debugAnimator3D(m_timer.frameIndex());
     if (m_options.debugProfiler) debugProfiler(m_timer.frameIndex());
     if (m_options.debugSorting) debugSorting(m_timer.frameIndex());
     if (m_options.debugTimeline) debugTimeline(m_timer.frameIndex());

@@ -2,7 +2,7 @@
 
 // An animated .gltf for tests (TODO 3.6): a column of four rings of vertices, 3 high, on three joints one above the other ("Low", "Middle",
 // "High"), and a hat without a skin, under "High". Clips: "Bend" (a second: Middle turns a quarter around Z), "Slide" (two seconds: Low moves
-// along X, in a cubic curve) and "Step" (half a second: High jumps up at 0.25).
+// along X, in a cubic curve), "Step" (half a second: High jumps up at 0.25) and "Turn" (a second: Low turns a quarter to the left).
 #include <ayana/core/Types.h>
 #include <ayana/math/Math.h>
 
@@ -60,6 +60,7 @@ inline void writeAnimatedModel(const std::filesystem::path& file) {
     const int bendT = floats({0, 1}, 1, "SCALAR"), bendV = floats({0, 0, 0, 1, 0, 0, h, h}, 4, "VEC4");
     const int slideT = floats({0, 2}, 1, "SCALAR"), slideV = floats({0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0}, 3, "VEC3"); // in, value, out
     const int stepT = floats({0, 0.25f, 0.5f}, 1, "SCALAR"), stepV = floats({0, 1, 0, 0, 1.5f, 0, 0, 1, 0}, 3, "VEC3");
+    const int turnV = floats({0, 0, 0, 1, 0, h, 0, h}, 4, "VEC4");
     const auto n = [](int v) { return std::to_string(v); };
     const std::filesystem::path data = std::filesystem::path(file).replace_extension(".bin");
     std::ofstream(data, std::ios::binary) << bin;
@@ -70,6 +71,7 @@ inline void writeAnimatedModel(const std::filesystem::path& file) {
                         << R"(},"indices":)" << hatIdx << R"(,"material":0}]}],"animations":[)"
                         << R"({"name":"Bend","samplers":[{"input":)" + n(bendT) + R"(,"output":)" + n(bendV) + R"(}],"channels":[{"sampler":0,"target":{"node":2,"path":"rotation"}}]},)"
                         << R"({"name":"Slide","samplers":[{"input":)" + n(slideT) + R"(,"output":)" + n(slideV) + R"(,"interpolation":"CUBICSPLINE"}],"channels":[{"sampler":0,"target":{"node":1,"path":"translation"}}]},)"
-                        << R"({"name":"Step","samplers":[{"input":)" + n(stepT) + R"(,"output":)" + n(stepV) + R"(,"interpolation":"STEP"}],"channels":[{"sampler":0,"target":{"node":3,"path":"translation"}}]}],)"
+                        << R"({"name":"Step","samplers":[{"input":)" + n(stepT) + R"(,"output":)" + n(stepV) + R"(,"interpolation":"STEP"}],"channels":[{"sampler":0,"target":{"node":3,"path":"translation"}}]},)"
+                        << R"({"name":"Turn","samplers":[{"input":)" + n(bendT) + R"(,"output":)" + n(turnV) + R"(}],"channels":[{"sampler":0,"target":{"node":1,"path":"rotation"}}]}],)"
                         << R"("accessors":[)" << accessors << R"(],"bufferViews":[)" << views << R"(],"buffers":[{"byteLength":)" << bin.size() << R"(,"uri":")" << data.filename().string() << "\"}]}";
 }

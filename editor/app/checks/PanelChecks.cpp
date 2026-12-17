@@ -95,6 +95,66 @@ void EditorApp::debugAnimator(u64 frame) {
     }
 }
 
+// --debug-animator3d (TODO 3.7, D-262): an animator with a blend and a layer shows in the panel, and layers and events are added there.
+void EditorApp::debugAnimator3D(u64 frame) {
+    static std::vector<ui::DebugRect> rects;
+    static std::string path;
+    static usize before = 0;
+    ImGuiIO& io = ImGui::GetIO();
+    const auto read = [this] {
+        std::ifstream f(m_assets.absolutePath(path), std::ios::binary);
+        std::vector<std::string> errors;
+        return scene::parseAnimator(std::string(std::istreambuf_iterator<char>(f), {}), errors);
+    };
+    const auto click = [&](u64 at, std::string_view name) {
+        if (frame == at || frame == at + 1) {
+            const auto r = std::ranges::find(rects, name, &ui::DebugRect::name);
+            if (check(r != rects.end(), std::format("animator3d: '{}' is on screen", name))) io.AddMousePosEvent((r->min.x + r->max.x) * 0.5f, (r->min.y + r->max.y) * 0.5f);
+        }
+        if (frame == at + 2) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        if (frame == at + 4) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    };
+    if (frame == 5) {
+        ui::collectDebugRects(&rects);
+        path = m_ctx.assetOps.newAnimator("");
+        std::vector<std::string> errors;
+        const scene::AnimatorController2D a = scene::parseAnimator("param = speed float 0\nstate = Move 1\nblend = Move speed : 0 Idle, 3 Run\nstart = Move\n", errors);
+        check(errors.empty(), "animator3d: a blend is read");
+        m_ctx.assetOps.writeText(path, scene::writeAnimator(a), "Edit Animator");
+        const scene::EntityId e = m_commands.create(EditorCommands::Create::Cube, scene::kNoEntity, math::vec3{});
+        m_scene.set<scene::Animator3D>(e, {.animator = path});
+        m_commands.markEdit("Add Animator 3D");
+        m_ctx.selectOnly(e);
+        for (const auto& p : m_panels)
+            if (std::string_view(p->id()) == "Animator") p->open = true;
+        m_focusPanels = {"Animator"};
+        m_focusFrames = 2;
+    }
+    if (frame == 12) {
+        ImGui::SetWindowFocus("###Animator");
+        before = m_commands.undoCount();
+    }
+    const auto scrollDown = [&] {
+        if (ImGuiWindow* w = ImGui::FindWindowByName("###Animator")) ImGui::SetScrollY(w, w->ScrollMax.y);
+    };
+    if (frame >= 12 && frame < 60) scrollDown();
+    click(20, "animator.add-event");
+    if (frame == 30) {
+        check(read().events.size() == 1 && m_commands.undoCount() == before + 1, "animator3d: Add Event writes one, as one undo step");
+        scrollDown();
+    }
+    if (frame == 32) m_commands.undo();
+    if (frame == 34) check(read().events.empty() && read().states[0].points.size() == 2, "animator3d: undo takes it back, and leaves the blend");
+    click(38, "animator.add-layer");
+    if (frame == 48) {
+        const scene::AnimatorController2D a = read();
+        check(a.layers.size() == 1 && a.layers[0].start == a.layers[0].states[0].name && scene::checkAnimator(a).empty(), "animator3d: Add Layer makes one with a state to start in");
+        ui::collectDebugRects(nullptr);
+        endCheck();
+    }
+    rects.clear();
+}
+
 // --debug-timeline (D-224; a Sandbox copy; with --screenshot, the Animator panel on a clip): a clip's frames are held
 // longer, moved, deleted and added, and its events moved and added, on the timeline with the mouse.
 void EditorApp::debugTimeline(u64 frame) {

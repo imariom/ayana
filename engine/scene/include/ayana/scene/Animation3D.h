@@ -5,6 +5,7 @@
 #include "ayana/assets/AssetDatabase.h"
 #include "ayana/assets/Model.h"
 #include "ayana/math/Math.h"
+#include "ayana/scene/Animation2D.h"
 #include "ayana/scene/Scene.h"
 
 #include <memory>
@@ -26,6 +27,7 @@ struct Rig {
     static Rig of(assets::ModelData&& model);
     const assets::ModelClip* clip(std::string_view name) const; // an empty name: the first
     i32 node(std::string_view name) const;                      // -1: none
+    std::vector<float> from(std::string_view joint) const;       // 1 for a node and those under it, else 0
 };
 
 // Every node's place under its parent, in the order of Rig::nodes.
@@ -59,16 +61,29 @@ Skinning skinning(const Rig& rig, std::span<const math::mat4> places);
 class AnimatorSystem3D {
 public:
     void setAssets(const assets::AssetDatabase* assets) { m_assets = assets; }
-    void update(Scene& scene, float dt);
-    void invalidate(std::string_view path = {}); // a model file changed; empty: all
+    using Event = AnimatorSystem2D::Event;
+    std::vector<Event> update(Scene& scene, float dt); // the clips' events, in order
+    void invalidate(std::string_view path = {}); // a model or an animator file changed; empty: all
     // Null when there's none, or it has nothing to animate, which is said once.
     const Rig* rig(const std::string& model);
 
     // Fades to another clip of the object's model. False with `error` set if there's none by that name.
     bool play(Scene& scene, EntityId e, std::string_view clip, std::optional<float> fade, std::string& error);
 
+    // What scripts do to its animator (D-262), as for an Animator 2D.
+    bool setParam(Scene& scene, EntityId e, std::string_view name, float value, AnimatorController2D::Param::Type want, std::string& error);
+    std::optional<float> param(Scene& scene, EntityId e, std::string_view name, std::string& error);
+    bool playState(Scene& scene, EntityId e, std::string_view state, std::optional<float> fade, std::string& error);
+    const AnimatorController2D* animator(const std::string& path);
+
 private:
-    void pose(Scene& scene, EntityId e, Animator3D& a, const Rig& rig, float dt);
+    struct Motion { // how far the root joint has gone in a step, in the model's space
+        math::vec3 along{};
+        float turn = 0.0f; // to the left, radians
+    };
+    const AnimatorController2D* start(Animator3D& a); // its parameters and states, when it has an animator
+    void pose(Scene& scene, EntityId e, Animator3D& a, const Rig& rig, float dt, std::vector<Event>& events);
+    std::unordered_map<std::string, std::unique_ptr<AnimatorController2D>> m_animators; // null: can't be read
     const assets::AssetDatabase* m_assets = nullptr;
     std::unordered_map<std::string, std::unique_ptr<Rig>> m_rigs; // null: can't be used
 };

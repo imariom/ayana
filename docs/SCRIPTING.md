@@ -909,6 +909,23 @@ function on_update(self, dt)
 end
 ```
 
+For more than a few clips, give it an **Animator** instead (Assets > New Animator, then the Animator panel): states and the transitions between them, with
+the same functions as in 2D (D-262).
+
+```lua
+function on_update(self, dt)
+    self:set_anim_float("speed", vec(self.velocity.x, 0, self.velocity.z):length())  -- a state that blends Idle, Walk and Run by it
+    if input.pressed("space") then self:trigger_anim("jump") end
+end
+
+function on_animation_event(self, name)                                               -- an event of a clip, set in the Animator panel
+    if name == "step" then audio.play("Audio/step.wav") end
+end
+```
+
+A **layer** plays on part of the body, such as waving while walking. **Root Motion** makes the steps in the clips move the object, or its Character
+Controller 3D.
+
 `clip_time()` and `clip_length(name)` say how far it is, and `joint_position(name)` where a joint is in the world. To keep an object in a hand, put it under
 the character, with a **Joint Follower** that names the joint.
 

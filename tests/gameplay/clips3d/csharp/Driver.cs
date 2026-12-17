@@ -7,7 +7,7 @@ public class Driver : Behaviour
 {
     static long R(double x) => (long)Math.Floor(x * 10 + 0.5);
     static string V(Vector3 p) => $"({R(p.X)},{R(p.Y)},{R(p.Z)})";
-    Entity column, sword;
+    Entity column, sword, dancer;
 
     void Say(string what) =>
         Engine.Print($"parity: {what}: hat {V(column.JointPosition("Hat")!.Value)} sword {V(sword.Position)} clip {column.Animator3D!.Value.Clip} at {R(column.ClipTime())}");
@@ -16,6 +16,7 @@ public class Driver : Behaviour
     {
         column = Scene.Find("Column")!.Value;
         sword = Scene.Find("Sword")!.Value;
+        dancer = Scene.Find("Dancer")!.Value;
         Engine.Print($"parity: lengths {R(column.ClipLength())} {R(column.ClipLength("Slide"))} {R(column.ClipLength("Dance"))}");
     }
 
@@ -23,6 +24,14 @@ public class Driver : Behaviour
     {
         var f = Game.Frame();
         if (f == 31) Say("bending");
+        if (f == 40) dancer.SetAnimFloat("way", 1);
+        if (f == 70 || f == 130) Engine.Print($"parity: dancer {dancer.AnimState()} {V(dancer.JointPosition("Hat")!.Value)} at {R(dancer.AnimTime())} way {R(dancer.AnimFloat("way"))}");
+        if (f == 120) dancer.TriggerAnim("hop");
+        if (f == 165)
+        {
+            dancer.PlayAnim("Hop");
+            Engine.Print($"parity: dancer plays {dancer.AnimState()}");
+        }
         if (f == 80)
         {
             Say("bent");

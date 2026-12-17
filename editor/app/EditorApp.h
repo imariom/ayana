@@ -146,6 +146,7 @@ struct EditorOptions {
     bool debugSlicer = false;            // --debug-slicer: slicing, dragging frames, pivots and shapes; undo (D-213)
     bool debugProfiler = false;          // --debug-profiler: CPU scopes, GPU passes and memory during Play; picking a frame
     bool debugAnimator = false;          // --debug-animator: a clip and an animator on the Player, edited, undone, played
+    bool debugAnimator3D = false;        // --debug-animator3d: the Animator panel on an animator for 3D (TODO 3.7)
     bool debugPrefab = false;            // --debug-prefab: apply, revert, create, instantiate (use a project copy)
     bool debugSceneIo = false;           // --debug-scene-io: edit, save to a temp file, reopen, compare
     std::string checkName;               // the first --debug-* flag without "--debug-": a scripted check (D-153)
@@ -265,6 +266,7 @@ private:
     void debugPrefab(u64 frame);
     void debugPalette(u64 frame);
     void debugAnimator(u64 frame);
+    void debugAnimator3D(u64 frame);
     void debugProfiler(u64 frame);
     void debugSorting(u64 frame);
     void debugRulers(u64 frame);
