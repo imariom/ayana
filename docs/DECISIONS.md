@@ -4103,6 +4103,20 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-271 Ambient occlusion and temporal smoothing (2026-12-17, TODO 3.4)
+
+* **Both are off** unless a scene's Post Processing asks for them, and cost nothing then. At 2560 x 1440 on an Apple M5, The Lost Gate's frames take about 4 ms longer
+  with ambient occlusion and 3 ms with temporal smoothing.
+* **An early pass** draws the solid meshes once more, for each pixel's depth and how it moved. It's what both go by, and isn't there without them.
+* **Ambient occlusion** takes only light from around, never the sun's or a lamp's, as each has shadows of its own. It's worked out at half the size from 12 places,
+  turned differently in each 4 x 4 pixels, and then smoothed along each surface. The surfaces' directions come from the depth, so there's no texture of normals.
+  See-through meshes don't take it: what's in the texture is what's behind them.
+* **Temporal smoothing replaces the four samples** of the project's anti-aliasing while it's on. Each frame is drawn a part of a pixel to the side of the last, in
+  eight steps. The frames before are found again by how each pixel moved, kept within what the pixels around it show, and mixed in.
+* **Each object's last place and joints are remembered** by an id from its entity. Sprites, particles and see-through meshes have no motion of their own, so fast
+  ones can smear a little.
+* It comes before bloom and sun shafts, and the editor's grid and lines come after it, so those hold still.
+
 ## D-270 Exposure and color grading (2026-12-17, TODO 3.4)
 
 * **Post Processing,** a component as Sky and Fog is: the first one in the scene counts, and without one nothing is done, with the very same pixels as before. So

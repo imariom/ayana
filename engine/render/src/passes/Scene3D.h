@@ -7,6 +7,7 @@
 #include "ayana/render/LightGrid.h"
 #include "ayana/render/LocalShadows.h"
 #include "ayana/render/MaterialCache.h"
+#include "Screen.h"
 #include "Sprites.h"
 
 #include <algorithm>
@@ -20,10 +21,17 @@
 namespace ayana::render {
 
 // The 3D view: sky, opaque meshes, sprites, bloom, then the editor's grid.
+// Where an object was in the last frame.
+struct ObjectBefore {
+    math::mat4 model;
+    u32 joints = 0;
+};
+
 class Scene3D {
 public:
     Scene3D(Context& ctx, Sprites& sprites);
     ~Scene3D();
+    void finish(const RenderWorld& world); // once the passes have run
     void add(PassList& passes, const RenderWorld& world, const Camera& camera, const SceneTarget& scene, Bloom& bloom, Shafts& shafts);
 
 private:
@@ -38,7 +46,8 @@ private:
         bool samples = false;      // into textures with 4 samples
         bool colored = false;      // reads colors from the mesh
         bool posed = false;        // its vertices follow joints
-        u32 value() const { return static_cast<u32>(blend) | (doubleSided ? 4u : 0u) | (textured ? 8u : 0u) | (normalMapped ? 16u : 0u) | (mirrored ? 32u : 0u) | (shadow ? 64u : 0u) | (samples ? 128u : 0u) | (colored ? 256u : 0u) | (posed ? 512u : 0u); }
+        bool early = false;        // depth and motion, for Screen
+        u32 value() const { return static_cast<u32>(blend) | (doubleSided ? 4u : 0u) | (textured ? 8u : 0u) | (normalMapped ? 16u : 0u) | (mirrored ? 32u : 0u) | (shadow ? 64u : 0u) | (samples ? 128u : 0u) | (colored ? 256u : 0u) | (posed ? 512u : 0u) | (early ? 1024u : 0u); }
         VertexStreams streams() const { return (normalMapped ? VertexStreams::Tangents : VertexStreams::None) | (colored ? VertexStreams::Colors : VertexStreams::None) | (posed ? VertexStreams::Skin : VertexStreams::None); }
         bool blended() const { return blend == MaterialBlend::Transparent || blend == MaterialBlend::Additive; }
     };
@@ -66,7 +75,7 @@ private:
     rhi::PipelineHandle pipelineFor(PipelineKey key);
     u32 texturesOf(const GpuMaterial& material); // its place in m_textureSets
     void releaseStaleTextureSets();
-    void sortMeshes(const RenderWorld& world, const Camera& camera, const Frustum& view);
+    void sortMeshes(const RenderWorld& world, const Camera& camera, const Frustum& view, bool samples);
     // The sun's shadow maps: fits them to the view, adds their passes, and tells `fu` where they are.
     void addShadows(PassList& passes, const RenderWorld& world, const Camera& camera, float aspect, FrameUniforms& fu);
     // Writes the objects' data, in drawing order, for this frame's draws. Returns the first one's number; `count`: how many fit.
@@ -78,7 +87,7 @@ private:
     void drawBlended(rhi::CommandList& cmd, const RenderWorld& world, const Camera& camera, const Sprites::View& sprites, u32 frame, rhi::DescriptorSetHandle view);
     void drawLines(rhi::CommandList& cmd, std::span<const LineDraw> lines, u32 frame);
     void fullscreen(rhi::CommandList& cmd, rhi::PipelineHandle pipeline, u32 frame, rhi::DescriptorSetHandle texture = {});
-    void drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u32 firstObject, u32 frame, rhi::DescriptorSetHandle view, bool culled = false);
+    void drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u32 firstObject, u32 frame, rhi::DescriptorSetHandle view, bool culled = false, bool early = false);
 
     // How simple a mesh may be drawn in this view, the same in its shadow: else one would fall on the other.
     struct Detail {
@@ -99,6 +108,20 @@ private:
     std::map<TextureSetKey, u32, TextureSetLess> m_textureSetAt; // where each is
     std::unordered_map<const GpuMaterial*, u32> m_materialSets;  // this view's
     std::vector<SpriteDraw> m_sprites3D;   // the world's, from the furthest plane to the nearest
+    Screen m_screen;
+    // How things were in the last frame, for temporal smoothing.
+    struct Before {
+        math::mat4 model;
+        i32 firstJoint = -1; // in m_jointsBefore
+    };
+    ObjectBefore beforeOf(const DrawItem& item) const;
+    void rememberObjects(const RenderWorld& world);
+    std::unordered_map<u64, Before> m_before;
+    std::vector<math::mat4> m_jointsBefore;
+    math::mat4 m_viewProjBefore;
+    bool m_temporal = false;  // this view
+    u32 m_jitter = 0;
+    u32 m_firstJointBefore = 0;
     std::vector<Drawn> m_solid, m_blended; // this view's, in drawing order
     Occlusion m_occlusion;
     std::vector<Drawn> m_occluders;
@@ -127,13 +150,13 @@ private:
         rhi::TextureHandle texture; // a layer for each cascade
         rhi::DescriptorSetHandle set; // of m_viewLayout, with the light buffers it was made for
         rhi::BufferHandle lights, cells;
-        rhi::TextureHandle sky, local;
+        rhi::TextureHandle sky, local, open;
         rhi::BufferHandle views;
         u32 layers = 0;
     };
     ShadowMap makeShadowMap(u32 size, u32 layers);
     void destroyShadowMap(ShadowMap& map);
-    rhi::DescriptorSetHandle viewSet(ShadowMap& map, rhi::TextureHandle sky, rhi::TextureHandle local); // made again when a buffer has grown
+    rhi::DescriptorSetHandle viewSet(ShadowMap& map, rhi::TextureHandle sky, rhi::TextureHandle local, rhi::TextureHandle open); // made again when a buffer has grown
     void addLights(const RenderWorld& world, const Camera& camera, float aspect, FrameUniforms& fu);
     // Shadow maps for the lights of this view (m_viewLights): shares them out, and adds passes for those that aren't up to date.
     void addLocalShadows(PassList& passes, const RenderWorld& world);

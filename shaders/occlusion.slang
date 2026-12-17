@@ -3,7 +3,7 @@
 // ObjectData of common.slang as it lies in memory: the model matrix's four columns, then the rest. Copied as an ObjectData, its matrices arrive transposed
 // in SPIR-V (Slang 2026).
 struct Object {
-    float4 parts[13];
+    float4 parts[17];
 };
 
 struct Cull {

@@ -31,6 +31,9 @@ public struct FrameData {
     public float4 picture;        // x = 1: the sky is a picture, y = its last mip level, z = how bright it looks, w = how much it lights
     public float4 turn;           // xy = the cosine and sine of how far it's turned
     public float4 around[9];      // the light it gives from all sides (assets::ImportedSky::around)
+    public float4x4 steady;       // viewProj without temporal smoothing's jitter
+    public float4x4 before;       // and the last picture's
+    public float4 post;           // x = ambient occlusion's strength, y = its radius, z = 1 when there's a last picture
 };
 
 public struct ObjectData {
@@ -40,7 +43,8 @@ public struct ObjectData {
     public float4 material;       // x = metallic, y = roughness, z = the normal map's strength, w = 1 for a mirrored object
     public float4 emissive;       // rgb, a = the cutoff
     public float4 uvScale;        // xy = how often the textures repeat, z = the occlusion map's strength, w = 1 for one whose color is added
-    public uint4 joints;          // x = where its joints start, for a posed one
+    public uint4 joints;          // x = where its joints start, for a posed one, y = where they did in the last picture
+    public float4x4 before;       // its model matrix in the last picture
 };
 
 public static const float PI = 3.14159265359;

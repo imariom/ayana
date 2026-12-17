@@ -25,6 +25,7 @@ add_library(ayana_render STATIC
     src/passes/Output.cpp
     src/passes/Scene2D.cpp
     src/passes/Scene3D.cpp
+    src/passes/Screen.cpp
     src/passes/Sprites.cpp
     src/passes/Water2D.cpp)
 add_library(ayana::render ALIAS ayana_render)
@@ -36,6 +37,9 @@ ayana_add_shaders(ayana_render
     SOURCES
         ${PROJECT_SOURCE_DIR}/shaders/mesh_pbr.slang
         ${PROJECT_SOURCE_DIR}/shaders/mesh_shadow.slang
+        ${PROJECT_SOURCE_DIR}/shaders/mesh_motion.slang
+        ${PROJECT_SOURCE_DIR}/shaders/ambient_occlusion.slang
+        ${PROJECT_SOURCE_DIR}/shaders/temporal.slang
         ${PROJECT_SOURCE_DIR}/shaders/depth_pyramid.slang
         ${PROJECT_SOURCE_DIR}/shaders/occlusion.slang
         ${PROJECT_SOURCE_DIR}/shaders/sky.slang

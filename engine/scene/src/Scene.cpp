@@ -518,6 +518,9 @@ void Scene::emitParticles(EntityId id, i32 count) {
     if (e && e->enabled && isActiveInHierarchy(id)) scene::emitParticles(*e, e->state, particleOrigin(id), count);
 }
 
+// DrawItem::id for a part of what an object shows.
+static u64 drawId(EntityId e, u32 part) { return ((u64{e.generation} << 32 | e.index) * 1024 + part) | u64{1} << 63; }
+
 void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* textures, render::ModelCache* models,
                              const math::vec4* tileView, const ParallaxView* parallax, render::MaterialCache* materials) const {
     AYANA_PROFILE_SCOPE_IN(Render, "Gather the scene");
@@ -623,6 +626,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             const render::GpuMaterial* shared = materials && !mr->materialAsset.empty() ? materials->get(mr->materialAsset) : nullptr;
             if (mr->model.empty()) {
                 out.draws.push_back({mr->mesh, nullptr, worldMatrix(id), mr->material, shared, vec3{1, 1, 1}, mr->castShadows});
+                out.draws.back().id = drawId(id, 0);
             } else if (models) {
                 const Animator3D* animator = get<Animator3D>(id);
                 const render::CachedModel* model = animator ? models->animated(mr->model) : models->get(mr->model, mr->part);
@@ -651,6 +655,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                         const render::GpuMaterial* look =
                             shared ? shared : materials ? materials->ofModel(mr->model, part.index, model->materials[part.index]) : nullptr;
                         out.draws.push_back({render::MeshId::None, &part.mesh, w, m, look, shared ? vec3{1, 1, 1} : tint, mr->castShadows, firstJoint, firstJoint >= 0 ? static_cast<u32>(model->joints.size()) : 0u, boxMin, boxMax});
+                        out.draws.back().id = drawId(id, static_cast<u32>(&part - model->parts.data()));
                     }
                 }
             }
@@ -758,7 +763,8 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         if (!p || !p->enabled || !isActiveInHierarchy(id)) continue;
         out.post = {.exposure = clamp(p->exposure, -10.0f, 10.0f), .autoExposure = p->autoExposure, .autoRange = clamp(p->autoRange, 0.0f, 10.0f), .autoSpeed = std::max(p->autoSpeed, 0.0f),
                     .contrast = clamp(p->contrast, 0.0f, 2.0f), .saturation = clamp(p->saturation, 0.0f, 2.0f), .temperature = clamp(p->temperature, -1.0f, 1.0f),
-                    .tint = clamp(p->tint, -1.0f, 1.0f), .filter = {srgbToLinear(p->filter.x), srgbToLinear(p->filter.y), srgbToLinear(p->filter.z)}};
+                    .tint = clamp(p->tint, -1.0f, 1.0f), .filter = {srgbToLinear(p->filter.x), srgbToLinear(p->filter.y), srgbToLinear(p->filter.z)},
+                    .occlusion = clamp(p->ambientOcclusion, 0.0f, 4.0f), .occlusionRadius = clamp(p->occlusionRadius, 0.01f, 20.0f), .temporal = p->temporalSmoothing};
         break;
     }
 

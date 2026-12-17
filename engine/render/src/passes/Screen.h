@@ -1,0 +1,46 @@
+#pragma once
+
+#include "Context.h"
+
+#include <array>
+
+namespace ayana::render {
+
+struct SceneTarget;
+
+// What's worked out for each pixel of a 3D view from its early pass (TODO 3.4, D-271), in which the solid meshes are drawn once more: their depth and how
+// they moved. Ambient occlusion comes before the scene is drawn, temporal anti-aliasing after.
+class Screen {
+public:
+    explicit Screen(Context& ctx);
+    ~Screen();
+
+    static constexpr rhi::Format kMotionFormat = rhi::Format::RG32Float;
+    void prepare(u32 width, u32 height, bool occlusion, bool temporal); // makes the textures there's need for
+    rhi::TextureHandle depth() const { return m_depth; }
+    rhi::TextureHandle motion() const { return m_motion; }
+    rhi::TextureHandle occlusion() const { return m_smooth; }
+
+    void addOcclusion(PassList& passes, u32 frame); // `frame`: the offset of the FrameUniforms
+    // The scene so far with those before it, back into it. Whether there's a last picture: hasHistory(), before this.
+    bool hasHistory() const { return m_historyFrame != 0 && m_ctx.device.frameNumber() <= m_historyFrame + 4; }
+    void addTemporal(PassList& passes, const SceneTarget& scene, u32 frame);
+    void forgetHistory() { m_historyFrame = 0; }
+
+private:
+    void drop(rhi::TextureHandle& t);
+    void drop(rhi::DescriptorSetHandle& s);
+
+    Context& m_ctx;
+    rhi::DescriptorSetLayoutHandle m_openLayout, m_temporalLayout;
+    rhi::PipelineHandle m_roughPipeline, m_smoothPipeline, m_temporal, m_copy;
+    rhi::TextureHandle m_depth, m_motion, m_rough, m_smooth;
+    std::array<rhi::TextureHandle, 2> m_history;
+    rhi::DescriptorSetHandle m_roughSet, m_smoothSet;
+    std::array<rhi::DescriptorSetHandle, 2> m_temporalSets, m_copySets; // into each of m_history, and from it
+    rhi::TextureHandle m_temporalFor; // the scene's picture that they read
+    u32 m_width = 0, m_height = 0, m_latest = 0;
+    u64 m_historyFrame = 0; // when m_history was last drawn; 0: never
+};
+
+} // namespace ayana::render

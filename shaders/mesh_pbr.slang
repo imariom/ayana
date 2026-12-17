@@ -31,6 +31,7 @@ struct LocalLight {
 [[vk::binding(5, 2)]] SamplerState skySampler;
 [[vk::binding(6, 2)]] Texture2DArray localShadows; // depths seen from point and spot lights
 [[vk::binding(7, 2)]] StructuredBuffer<float4x4> shadowViews; // for each of them: world to its picture (0 to 1, down) and depth
+[[vk::binding(8, 2)]] Texture2D<float> openness; // ambient occlusion, for each pixel
 static const uint3 kLightCells = uint3(16, 9, 24);
 
 [[vk::binding(0, 3)]] StructuredBuffer<float4x4> joints; // of every posed object of the frame
@@ -320,6 +321,7 @@ float3 fromPicture(float3 N, float3 V, float NdotV, float3 albedo, float metalli
 
 // `face`: the surface's own normal; `N`: with its normal map. `open`: how much of the light from around gets here; `sun`: how much of the sun's.
 float3 shade(float2 pixel, float3 worldPos, float3 face, float3 N, float3 albedo, float metallic, float roughness, float sun, float open = 1.0) {
+    if (frame.post.x > 0.0) open *= openness.Load(int3(int2(pixel), 0));
     float3 V = toEye(frame, worldPos);
     roughness = clamp(roughness, 0.04, 1.0);
     float NdotV = max(dot(N, V), 1e-4);
