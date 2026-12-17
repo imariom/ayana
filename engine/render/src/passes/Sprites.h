@@ -44,6 +44,7 @@ public:
         const SpritePipelines& pipelines;
         rhi::DescriptorSetHandle light;
         u32 width = 0, height = 0; // in pixels, for the light buffer lookup
+        bool asGiven = false;      // in the order they come in, not sorted
     };
     void draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites, std::span<const std::shared_ptr<const SpriteChunk>> chunks,
               const View& view);

@@ -4103,6 +4103,17 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-258 See-through meshes and sprites are drawn in one order (2026-12-17, TODO 3.3)
+
+* **The meshes were done** with materials (D-238): Transparent and Additive ones sort from back to front and receive light. But sprites and particles
+  were drawn before all of them, so smoke before a window showed behind it.
+* **Sprites lie in planes** that face along Z, which gives an exact order without cutting anything: from the furthest plane to the nearest, the meshes
+  behind it, then its sprites. Meshes keep their order by distance in between. A mesh that a plane goes through counts as being where its middle is.
+* **In a 3D view, a sprite's order in its layer counts within a plane only.** Between planes the nearer one is in front; it was already, through the
+  depth test, but with a fringe at soft edges.
+* **Sprites in one plane cover each other** in their order (the depth test now passes at equal depth). Before, the first one cut holes in the rest,
+  which showed in particles.
+
 ## D-257 World matrices are kept, and checked instead of marked (2026-12-17, TODO 3.13)
 
 * **`Scene::worldMatrix` keeps each object's last matrix** with the transform it was made from and its parent's version. A call compares those and

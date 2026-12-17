@@ -336,7 +336,7 @@ Goal: a small 3D scene you can play, with textured models, shadows, physics and 
   - Depends on: 2.3, 2.4
   - Approach: a shared shadow atlas, updated only when something moves
 
-- [ ] **3.3 Add transparent meshes** `[MUST]` `[M]`
+- [x] **3.3 Add transparent meshes** `[MUST]` `[M]`
   - Why: glass, smoke and fades need it
   - Current state: meshes are always opaque
   - Done when: blended materials sort back to front and receive light, and sprites and particles mix correctly with them

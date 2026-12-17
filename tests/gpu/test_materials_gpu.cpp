@@ -207,6 +207,74 @@ TEST_CASE("materials: cutout, transparent and additive show what's behind") {
     CHECK(s.draw() == panes);
 }
 
+TEST_CASE("materials: see-through meshes and sprites cover each other as they stand, from every side") {
+    Stage s;
+    REQUIRE(s.ok);
+    s.world.sun.intensity = 0.0f;
+    s.world.skyAmbient = s.world.groundAmbient = {1, 1, 1};
+    const auto glass = [&](const std::string& name, const char* color) {
+        s.write(name, std::string("base_color = ") + color + "\nroughness = 1\nblend = transparent\nopacity = 0.5\n");
+        REQUIRE(s.materials.get(name));
+    };
+    glass("red.material", "1 0 0");
+    glass("green.material", "0 1 0");
+    const std::array<u8, 4> white = {255, 255, 255, 255};
+    const rhi::TextureHandle texture = s.device->createTexture({.width = 1, .height = 1, .format = rhi::Format::RGBA8UnormSrgb, .usage = rhi::TextureUsage::Sampled, .initialData = white.data()});
+    struct Pane { // half covering
+        float z;
+        math::vec3 color;
+        const char* material; // null: a sprite
+    };
+    std::vector<Pane> panes = {{-2.0f, {1, 0, 0}, "red.material"}, {-1.0f, {0, 0, 1}, nullptr}, {0.0f, {0, 1, 0}, "green.material"}, {0.5f, {1, 1, 0}, nullptr}, {1.0f, {1, 0, 0}, "red.material"}, {1.5f, {0, 1, 1}, nullptr}};
+    const auto build = [&] {
+        s.world.draws.clear();
+        s.world.sprites.clear();
+        for (const Pane& p : panes) {
+            if (p.material) s.wall(p.material, p.z, 0.0f, {6, 6, 0.01f});
+            // A sprite's order in 2D doesn't count between planes.
+            else s.world.sprites.push_back({.texture = texture, .size = {6, 6}, .depth = p.z, .color = math::vec4(p.color, 0.5f), .order = static_cast<i64>(-p.z * 10)});
+        }
+    };
+    const auto middle = [&] { return s.draw()[usize{kH / 2} * kW + kW / 2]; };
+    struct View {
+        const char* name;
+        math::vec3 from;
+        bool flat;
+    };
+    for (const View& v : {View{"in front", {0, 0, 5}, false}, View{"behind", {0, 0, -6}, false}, View{"between them", {0, 0, 0.75f}, false}, View{"behind, orthographic", {0, 0, -6}, true}}) {
+        s.camera.position = v.from;
+        s.camera.lookAt({0, 0, v.from.z > 1 ? 0.0f : v.from.z > 0 ? -5.0f : 0.0f});
+        s.camera.orthoHeight = v.flat ? 4.0f : 0.0f;
+        build();
+        const RGB seen = middle();
+        std::ranges::reverse(panes); // added the other way round
+        build();
+        CHECK(reference::apart(middle(), seen) <= 1);
+        // What it should be: each pane over the ones behind it.
+        const float ahead = s.camera.forward().z;
+        std::vector<Pane> order;
+        std::ranges::copy_if(panes, std::back_inserter(order), [&](const Pane& p) { return (p.z - v.from.z) * ahead > 0.0f; });
+        std::ranges::sort(order, [&](const Pane& a, const Pane& b) { return (a.z - b.z) * ahead > 0.0f; });
+        math::vec3 color;
+        for (const Pane& p : order) {
+            const math::vec3 look = p.material ? reference::shade(s.world, {p.color, 0.0f, 1.0f}, {0, 0, p.z - ahead}, {0, 0, p.z}, {0, 0, -ahead}) : p.color;
+            color = reference::mix(color, look, 0.5f);
+        }
+        const RGB want = reference::toScreen(color);
+        INFO(v.name << ": " << seen[0] << " " << seen[1] << " " << seen[2] << ", should be " << want[0] << " " << want[1] << " " << want[2]);
+        CHECK(order.size() >= 3);
+        CHECK(reference::apart(seen, want) <= 2);
+    }
+    // Two particles in one plane: the later one is over the first, not cut off by it.
+    s.camera.position = {0, 0, 5};
+    s.camera.lookAt({0, 0, 0});
+    s.camera.orthoHeight = 0.0f;
+    s.world.draws.clear();
+    s.world.sprites = {{.texture = texture, .size = {2, 2}, .color = {1, 0, 0, 1}}, {.texture = texture, .size = {1, 1}, .color = {0, 1, 0, 1}}};
+    CHECK(mostly(middle(), 1));
+    s.device->destroy(texture);
+}
+
 TEST_CASE("materials: a double-sided one shows its back, lit as a surface facing the light") {
     Stage s;
     REQUIRE(s.ok);

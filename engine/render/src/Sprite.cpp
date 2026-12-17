@@ -1,4 +1,5 @@
 #include "ayana/render/Sprite.h"
+#include "ayana/render/Camera.h"
 
 #include <algorithm>
 #include <atomic>
@@ -11,11 +12,17 @@ u64 newSpriteChunkId() {
     return next.fetch_add(1, std::memory_order_relaxed);
 }
 
-std::vector<SpriteBatch> buildSpriteBatches(std::span<const SpriteDraw> sprites, std::vector<u32>& sorted) {
+SpritePlanes::SpritePlanes(const Camera& camera) : m_eye(camera.position.z), m_ahead(camera.orthoHeight > 0.0f ? camera.forward().z : 0.0f) {}
+float SpritePlanes::away(float depth) const { return m_ahead != 0.0f ? (depth - m_eye) * m_ahead : std::abs(depth - m_eye); }
+bool SpritePlanes::behind(math::vec3 point, float depth) const {
+    return m_ahead != 0.0f ? (point.z - depth) * m_ahead > 0.0f : (point.z - depth) * (m_eye - depth) < 0.0f;
+}
+
+std::vector<SpriteBatch> buildSpriteBatches(std::span<const SpriteDraw> sprites, std::vector<u32>& sorted, bool asGiven) {
     sorted.clear();
     for (u32 i = 0; i < sprites.size(); ++i)
         if (sprites[i].texture) sorted.push_back(i);
-    std::stable_sort(sorted.begin(), sorted.end(), [&](u32 a, u32 b) {
+    if (!asGiven) std::stable_sort(sorted.begin(), sorted.end(), [&](u32 a, u32 b) {
         const SpriteDraw& x = sprites[a];
         const SpriteDraw& y = sprites[b];
         if (x.order != y.order) return x.order < y.order;

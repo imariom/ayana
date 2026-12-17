@@ -218,16 +218,13 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
                           .resolve = after && samples ? scene.depth : rhi::TextureHandle{}},
                 .width = scene.width,
                 .height = scene.height,
-                .record = [this, &world, &scene, frame, gridAfter, samples, viewProj = fu.viewProj, set](rhi::CommandList& cmd) {
+                .record = [this, &world, &camera, &scene, frame, gridAfter, samples, viewProj = fu.viewProj, set](rhi::CommandList& cmd) {
         if (world.drawSky) fullscreen(cmd, m_sky[samples], frame);
         // Each list is written right before it's drawn: writing can move the objects to a larger buffer.
-        u32 solid = 0, blended = 0;
+        u32 solid = 0;
         const u32 firstSolid = writeObjects(m_solid, solid);
         drawMeshes(cmd, std::span(m_solid).first(solid), firstSolid, frame, set);
-        if (!world.sprites.empty())
-            m_sprites.draw(cmd, world.sprites, world.chunks, {viewProj, samples ? m_sprites.in3DSamples : m_sprites.in3D, m_ctx.whiteSet, scene.width, scene.height});
-        const u32 firstBlended = writeObjects(m_blended, blended);
-        drawMeshes(cmd, std::span(m_blended).first(blended), firstBlended, frame, set); // over everything solid
+        drawBlended(cmd, world, camera, {viewProj, samples ? m_sprites.in3DSamples : m_sprites.in3D, m_ctx.whiteSet, scene.width, scene.height, true}, frame, set);
         if (world.drawGrid && !gridAfter) fullscreen(cmd, m_grid, frame);
     }});
     if (shines) shafts.add(passes, scene, world, camera);
@@ -243,6 +240,48 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
                         if (gridAfter) fullscreen(cmd, m_grid, frame);
                         drawLines(cmd, world.lines, frame);
                     }});
+}
+
+void Scene3D::drawBlended(rhi::CommandList& cmd, const RenderWorld& world, const Camera& camera, const Sprites::View& sprites, u32 frame, rhi::DescriptorSetHandle view) {
+    const SpritePlanes planes(camera);
+    m_sprites3D.assign(world.sprites.begin(), world.sprites.end());
+    std::ranges::stable_sort(m_sprites3D, [&](const SpriteDraw& a, const SpriteDraw& b) {
+        if (a.depth != b.depth) return planes.away(a.depth) > planes.away(b.depth);
+        return a.order != b.order ? a.order < b.order : a.sortY < b.sortY;
+    });
+    // The meshes, as they come between the planes: before each plane, those behind it that haven't had their turn. That's right even
+    // where it isn't their order by distance, as one behind the plane is hidden by one before it, not the other way round.
+    std::vector<Drawn> waiting;
+    waiting.swap(m_blended);
+    struct Step {
+        usize meshes, sprites; // the meshes up to here are drawn, then the sprites up to there
+    };
+    std::vector<Step> steps;
+    const auto middle = [](const Drawn& d) { return transformPoint(d.item->model, (d.mesh->boundsMin + d.mesh->boundsMax) * 0.5f); };
+    for (usize i = 0, end = 0; i < m_sprites3D.size(); i = end) {
+        const float depth = m_sprites3D[i].depth;
+        while (end < m_sprites3D.size() && m_sprites3D[end].depth == depth) ++end;
+        std::erase_if(waiting, [&](const Drawn& d) {
+            if (!planes.behind(middle(d), depth)) return false;
+            m_blended.push_back(d);
+            return true;
+        });
+        if (steps.empty() || steps.back().meshes != m_blended.size()) steps.push_back({m_blended.size(), end});
+        else steps.back().sprites = end; // planes with no mesh in between go together
+    }
+    m_blended.insert(m_blended.end(), waiting.begin(), waiting.end());
+    steps.push_back({m_blended.size(), m_sprites3D.size()});
+
+    u32 count = 0;
+    const u32 first = writeObjects(m_blended, count);
+    usize mesh = 0, sprite = 0;
+    for (const Step& step : steps) {
+        const usize upTo = std::min<usize>(step.meshes, count);
+        if (upTo > mesh) drawMeshes(cmd, std::span(m_blended).subspan(mesh, upTo - mesh), first + static_cast<u32>(mesh), frame, view);
+        if (step.sprites > sprite) m_sprites.draw(cmd, std::span(m_sprites3D).subspan(sprite, step.sprites - sprite), world.chunks, sprites);
+        mesh = std::max(mesh, upTo);
+        sprite = step.sprites;
+    }
 }
 
 void Scene3D::drawLines(rhi::CommandList& cmd, std::span<const LineDraw> lines, u32 frame) {

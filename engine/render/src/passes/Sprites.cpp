@@ -30,7 +30,7 @@ Sprites::Sprites(Context& ctx) : m_ctx(ctx) {
                                    .fragmentShader = fs,
                                    .setLayouts = layouts,
                                    .cullMode = rhi::CullMode::None,
-                                   .depth = {true, true, rhi::CompareOp::Greater},
+                                   .depth = {true, true, rhi::CompareOp::GreaterEqual}, // those in one plane, over each other in their order
                                    .colorFormats = kHdrFormats,
                                    .blend = alphaBlend,
                                    .depthFormat = kDepthFormat,
@@ -39,7 +39,7 @@ Sprites::Sprites(Context& ctx) : m_ctx(ctx) {
     desc.sampleCount = 4;
     in3DSamples[0] = ctx.pipeline(desc);
     desc.blend = additiveBlend;
-    desc.depth = {true, false, rhi::CompareOp::Greater}; // glows don't hide what's behind them
+    desc.depth = {true, false, rhi::CompareOp::GreaterEqual}; // glows don't hide what's behind them
     desc.debugName = "Sprites3DAdditive";
     in3DSamples[1] = ctx.pipeline(desc);
     desc.sampleCount = 1;
@@ -93,7 +93,7 @@ void Sprites::releaseStaleSets() {
 
 void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
                    std::span<const std::shared_ptr<const SpriteChunk>> chunks, const View& view) {
-    const std::vector<SpriteBatch> batches = buildSpriteBatches(sprites, m_order);
+    const std::vector<SpriteBatch> batches = buildSpriteBatches(sprites, m_order, view.asGiven);
     if (batches.empty()) return;
     releaseStaleSets();
 
