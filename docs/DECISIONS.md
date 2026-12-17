@@ -4103,6 +4103,18 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-265 Placing things in the 3D view (2026-12-17, TODO 3.14)
+
+* **Planes:** the Move gizmo has a square between each two axes. One that's seen nearly from its edge is left out, since a small move of the mouse would be a huge one
+  there.
+* **Surfaces:** with the magnet on, dragging the gizmo's middle puts the object on what's under the mouse, so that its lowest corner touches, and can turn it
+  to stand on slopes. Shift does it for one drag. It looks at meshes, not colliders: what one sees is what one hits.
+* **Corners:** V takes the selection's corner nearest to the mouse and brings it to another object's, as in other editors.
+* **Flat views** from six sides, in the projection menu, on the number pad (7, 1, 3; with Ctrl the opposite ones; 5 for perspective) and by clicking the axis gizmo.
+  They keep the size of what's in the middle. Front looks along -Z with X to the right, as 2D does. Turning or flying goes back to perspective.
+  Fog is off in them, since their camera stands 500 units back, and the grid stands upright in those from the side.
+* The projection menu's "Orthographic" is called 2D now, since there are seven such views.
+
 ## D-264 Finding the way in 3D (2026-12-17, TODO 3.9)
 
 * **Recast and Detour** (v1.6.0, zlib), in a module of their own, `engine/navigation`, that `AYANA_NAVIGATION=OFF` leaves out. Their types stay inside it.

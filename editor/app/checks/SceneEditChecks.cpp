@@ -880,6 +880,146 @@ void EditorApp::debugLights(u64 frame) {
     rects.clear();
 }
 
+// --debug-placing (TODO 3.14, D-265): the Move gizmo's planes, surfaces and corners to snap to, and flat views, with the mouse.
+void EditorApp::debugPlacing(u64 frame) {
+    static std::vector<ui::DebugRect> rects;
+    static scene::EntityId box, block, ramp;
+    static math::vec3 start, grab;
+    static usize before = 0;
+    static ImVec2 to;
+    ImGuiIO& io = ImGui::GetIO();
+    const auto screen = [&](math::vec3 p) { // where a place is in the window
+        const float aspect = m_ctx.viewportSize.x / m_ctx.viewportSize.y;
+        const math::vec4 c = m_camera.projection(aspect) * m_camera.view() * math::vec4(p, 1.0f);
+        return ImVec2{m_ctx.viewportPos.x + (c.x / c.w * 0.5f + 0.5f) * m_ctx.viewportSize.x, m_ctx.viewportPos.y + (0.5f - c.y / c.w * 0.5f) * m_ctx.viewportSize.y};
+    };
+    const auto point = [&](ImVec2 p) { io.AddMousePosEvent(p.x, p.y); };
+    const auto at = [&](std::string_view name) {
+        const auto r = std::ranges::find(rects, name, &ui::DebugRect::name);
+        check(r != rects.end(), std::format("placing: '{}' is on screen", name));
+        return r == rects.end() ? ImVec2{} : ImVec2{(r->min.x + r->max.x) * 0.5f, (r->min.y + r->max.y) * 0.5f};
+    };
+    const auto place = [&] { return m_scene.worldMatrix(box).cols[3].xyz(); };
+    const auto says = [](math::vec3 p) { return std::format("({:.2f} {:.2f} {:.2f})", p.x, p.y, p.z); };
+    const auto apart = [](ImVec2 a, ImVec2 b) { return std::hypot(a.x - b.x, a.y - b.y); };
+    // Each drag: to its start, press, to its end, release, look.
+    const auto drag = [&](u64 from, ImVec2 a) {
+        if (frame == from) point(a);
+        if (frame == from + 2) {
+            before = m_commands.undoCount();
+            start = place();
+            io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        }
+        if (frame == from + 4 || frame == from + 5) point(to);
+        if (frame == from + 8) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    };
+    const auto oneStep = [&](const char* what) { check(m_commands.undoCount() == before + 1, std::format("placing: {} is one undo step", what)); };
+    if (frame == 8) {
+        ui::collectDebugRects(&rects);
+        m_ctx.dimension = 0;
+        m_ctx.activeTool = 1;
+        m_ctx.snapEnabled = m_ctx.snapSurface = m_ctx.snapSurfaceTurn = m_ctx.localAxes = false;
+        for (const scene::EntityId e : m_scene.all())
+            if (!m_scene.parent(e)) m_scene.info(e).active = false; // only what's made here
+        const scene::EntityId floor = m_commands.create(EditorCommands::Create::Cube, scene::kNoEntity, math::vec3{0, -0.5f, 0});
+        m_scene.transform(floor).scale = {14, 1, 14};
+        block = m_commands.create(EditorCommands::Create::Cube, scene::kNoEntity, math::vec3{3, 1, 0});
+        m_scene.transform(block).scale = {2, 2, 2};
+        ramp = m_commands.create(EditorCommands::Create::Cube, scene::kNoEntity, math::vec3{-3.5f, 0.6f, -1});
+        m_scene.transform(ramp).scale = {3, 1, 3};
+        m_scene.transform(ramp).rotation = math::quat::fromEuler({math::radians(30.0f), 0, 0});
+        box = m_commands.create(EditorCommands::Create::Cube, scene::kNoEntity, math::vec3{0, 0.5f, 1});
+        m_camera.position = {0, 5, 9};
+        m_camera.lookAt({0, 0.5f, 0});
+        m_ctx.selectOnly(box);
+    }
+    // The handle between X and Z.
+    const float len = math::length(m_camera.position - math::vec3{0, 0.5f, 1}) * 0.24f;
+    if (frame == 12) {
+        grab = math::vec3{0, 0.5f, 1} + math::vec3{1, 0, 1} * (len * 0.41f);
+        to = screen(grab + math::vec3{-1.5f, 0, 1});
+    }
+    if (frame >= 12 && frame <= 20) drag(12, screen(grab));
+    if (frame == 24) {
+        check(math::length(place() - math::vec3{-1.5f, 0.5f, 2}) < 0.05f, "placing: the handle between X and Z moves along both, and stays level " + says(place()));
+        oneStep("a plane drag");
+        m_ctx.snapSurface = true;
+        to = screen({3, 2, 0.2f}); // the top of the block
+    }
+    if (frame >= 26 && frame <= 34) drag(26, screen(place()));
+    if (frame == 38) {
+        check(std::abs(place().y - 2.5f) < 1e-3f && math::length(place() - math::vec3{3, 2.5f, 0.2f}) < 0.1f, "placing: with surface snapping, it stands on the block " + says(place()));
+        oneStep("a drag onto a surface");
+        m_ctx.snapSurfaceTurn = true;
+        to = screen({-3.5f, 1.4f, -0.6f}); // somewhere on the ramp
+    }
+    if (frame >= 40 && frame <= 48) drag(40, screen(place()));
+    if (frame == 52) {
+        const math::vec3 up = math::rotate(m_scene.worldRotation(ramp), {0, 1, 0});
+        const float above = math::dot(place() - m_scene.worldMatrix(ramp).cols[3].xyz(), up);
+        check(math::dot(math::rotate(m_scene.worldRotation(box), {0, 1, 0}), up) > 0.999f, "placing: it turns to stand on the ramp");
+        check(std::abs(above - 1.0f) < 0.02f, std::format("placing: and touches it ({:.2f} from its middle)", above));
+        m_ctx.snapSurface = m_ctx.snapSurfaceTurn = false;
+        m_scene.transform(box).rotation = {};
+        m_scene.transform(box).position = {0, 0.5f, 2};
+        m_commands.markEdit("Put back");
+    }
+    // Corner to corner: the box's right, top, front one to the block's left, top, front one.
+    if (frame == 54) {
+        io.AddKeyEvent(ImGuiKey_V, true);
+        const ImVec2 corner = screen({2, 2, 1});
+        to = {corner.x + 5.0f, corner.y - 4.0f};
+    }
+    if (frame >= 56 && frame <= 64) drag(56, screen({0.5f, 1, 2.5f}));
+    if (frame == 60) io.AddKeyEvent(ImGuiKey_V, false); // it can be let go of on the way
+    if (frame == 68) {
+        check(math::length(place() - math::vec3{1.5f, 1.5f, 0.5f}) < 1e-3f, "placing: V brings a corner to another object's " + says(place()));
+        oneStep("a corner drag");
+        point(at("scene.axis.Y"));
+    }
+    if (frame == 70) {
+        grab = {0, 0, 0}; // how wide a unit is at what's selected, to compare
+        start.x = apart(screen(place()), screen(place() + m_camera.right()));
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    }
+    if (frame == 72) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    if (frame == 76) {
+        check(m_ctx.viewSide == SceneViewSide::Top && m_camera.orthoHeight > 0.0f, "placing: a click on the Y axis looks from the top");
+        const ImVec2 o = screen({0, 0, 0}), x = screen({1, 0, 0}), z = screen({0, 0, 1}), y = screen({0, 3, 0});
+        check(x.x > o.x + 5 && std::abs(x.y - o.y) < 0.1f && z.y > o.y + 5 && apart(o, y) < 0.1f, "placing: there, X is right, Z is down, and height doesn't show");
+        const float unit = x.x - o.x;
+        check(std::abs(unit / start.x - 1.0f) < 0.1f, std::format("placing: and it's as large as it was ({:.0f} and {:.0f} points a unit)", unit, start.x));
+        m_camera.position.x = place().x;
+        m_camera.position.z = place().z;
+    }
+    if (frame == 78) to = [&] { const ImVec2 p = screen(place()); return ImVec2{p.x + 60.0f, p.y + 30.0f}; }();
+    if (frame >= 80 && frame <= 88) drag(80, screen(place()));
+    if (frame == 92) {
+        check(std::abs(place().y - start.y) < 1e-3f && place().x > start.x + 0.2f && place().z > start.z + 0.1f, "placing: dragging in the top view keeps the height " + says(place()));
+        frameSelected();
+        const ImVec2 p = screen(place());
+        check(std::abs(p.x - (m_ctx.viewportPos.x + m_ctx.viewportSize.x * 0.5f)) < 1.0f && m_camera.orthoHeight < 4.0f, "placing: Frame Selected works there");
+        io.AddKeyEvent(ImGuiKey_Keypad1, true);
+    }
+    if (frame == 94) io.AddKeyEvent(ImGuiKey_Keypad1, false);
+    if (frame == 96) {
+        const ImVec2 o = screen({0, 0, 0}), x = screen({1, 0, 0}), y = screen({0, 1, 0});
+        check(m_ctx.viewSide == SceneViewSide::Front && x.x > o.x + 5 && y.y < o.y - 5, "placing: 1 on the number pad looks from the front");
+        for (const SceneViewSide side : {SceneViewSide::Right, SceneViewSide::Left, SceneViewSide::Back, SceneViewSide::Bottom}) setViewSide(side);
+        check(math::dot(m_camera.forward(), {0, 1, 0}) > 0.999f, "placing: the bottom view looks up");
+        setViewSide(SceneViewSide::Perspective);
+        const ImVec2 p = screen(place());
+        check(m_camera.orthoHeight == 0.0f && std::abs(p.x - (m_ctx.viewportPos.x + m_ctx.viewportSize.x * 0.5f)) < 2.0f, "placing: perspective again, with the same thing in the middle");
+        setViewSide(m_options.screenshotPath.empty() ? SceneViewSide::Perspective : SceneViewSide::Front);
+        m_camera.orthoHeight = m_options.screenshotPath.empty() ? 0.0f : 9.0f;
+    }
+    if (frame == 98) {
+        ui::collectDebugRects(nullptr);
+        endCheck();
+    }
+    rects.clear();
+}
+
 // --debug-view3d (TODO 2.10, D-254): the 3D Scene view frames what's selected by its size, turns around it, picks by triangle, moves
 // along the object's axes or the world's, and shows colliders and what a camera sees.
 void EditorApp::debugView3D(u64 frame) {
@@ -919,7 +1059,7 @@ void EditorApp::debugView3D(u64 frame) {
     case 12: case 19: press(); break;
     case 13: case 20: release(); break;
     case 16: check(m_ctx.selected == behind, "view3d: a click past the round edge of a ball picks what's behind it"); break;
-    case 17: point(screen({0.5f, 0.5f, 0.0f})); break;
+    case 17: point(screen({-0.5f, 0.5f, 0.0f})); break; // beside the gizmo of what's selected
     case 22: {
         check(m_ctx.selected == ball, "view3d: a click on the ball picks it");
         m_ctx.selectOnly(behind);

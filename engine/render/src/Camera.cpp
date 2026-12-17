@@ -99,13 +99,16 @@ bool OrbitCameraController::update(Camera& camera, const platform::InputState& i
     const float dx = input.mouseDeltaX(), dy = input.mouseDeltaY();
     if (m_drag == Drag::Orbit) orbit(camera, m_pivot, -dx * sensitivity, -dy * sensitivity);
     // How far away the place is, so that sliding and the wheel suit a pebble and a castle. Behind the camera: as if it's near.
-    const auto depth = [&](vec3 p) { return std::max(dot(p - camera.position, camera.forward()), 0.5f); };
+    const bool flat = camera.orthoHeight > 0.0f; // the same size at every depth: as if at the depth where the perspective shows as much
+    const auto depth = [&](vec3 p) { return flat ? camera.orthoHeight * 0.5f / std::tan(camera.fovY * 0.5f) : std::max(dot(p - camera.position, camera.forward()), 0.5f); };
     if (m_drag == Drag::Pan) {
         const vec3 by = (camera.right() * -dx + camera.up() * dy) * (depth(m_pivot) * 0.0016f);
         camera.position += by;
         m_pivot += by;
     }
-    if (active && m_drag == Drag::None && input.wheelY() != 0.0f)
+    if (flat && active && m_drag == Drag::None && input.wheelY() != 0.0f)
+        camera.orthoHeight = clamp(camera.orthoHeight * std::pow(0.88f, clamp(input.wheelY(), -5.0f, 5.0f)), 0.05f, 5000.0f);
+    else if (active && m_drag == Drag::None && input.wheelY() != 0.0f)
         camera.position += camera.forward() * (depth(pivot()) * (1.0f - std::pow(0.88f, clamp(input.wheelY(), -5.0f, 5.0f))));
     return m_drag != Drag::None;
 }

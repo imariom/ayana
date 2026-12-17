@@ -134,6 +134,7 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                   m_ctx.dimension = 1 - m_ctx.dimension;
               },
               notTyping()),
+         submenu("3D View", viewSideItems()),
          submenu("Show", {item("Grid", {}, [this] { m_ctx.showGrid = !m_ctx.showGrid; }, {},
                                [this] { return m_ctx.showGrid; }),
                           item("Pixel Grid", {}, [this] { m_ctx.showPixelGrid = !m_ctx.showPixelGrid; }, {},
@@ -281,6 +282,19 @@ std::vector<MenuItem> EditorApp::createMenuItems(bool asChild) {
 }
 
 // View > Layout: the presets (Alt/Option + 1..5), the user's saved layouts, and layout commands.
+std::vector<MenuItem> EditorApp::viewSideItems() {
+    std::vector<MenuItem> out;
+    for (int i = 0; i < 7; ++i) {
+        if (i == 1) out.push_back(sep());
+        const auto side = static_cast<SceneViewSide>(i);
+        out.push_back(item(kSceneViewSides[i], {}, [this, side] {
+            m_ctx.dimension = 0;
+            setViewSide(side);
+        }, {}, [this, side] { return !m_ctx.is2D() && m_ctx.viewSide == side; }));
+    }
+    return out;
+}
+
 std::vector<MenuItem> EditorApp::layoutMenu() {
     std::vector<MenuItem> items;
     int n = 1;
@@ -313,6 +327,8 @@ void EditorApp::rebuildMenus() {
     }
 }
 
+constexpr float kFlatViewDistance = 500.0f; // how far back the camera of a flat view stands
+
 void EditorApp::frameSelected() {
     if (!m_scene.exists(m_ctx.selected)) return;
     const math::vec3 target = math::transformPoint(m_scene.worldMatrix(m_ctx.selected), {0, 0, 0});
@@ -326,12 +342,47 @@ void EditorApp::frameSelected() {
     const float aspect = m_ctx.viewportSize.y > 0.0f ? m_ctx.viewportSize.x / m_ctx.viewportSize.y : 1.0f;
     const float half = std::atan(std::tan(m_camera.fovY * 0.5f) * std::min(1.0f, aspect)), radius = std::max(bounds->radius(), 0.05f);
     m_viewDistance = radius / std::sin(half) * 1.1f;
+    if (m_camera.orthoHeight > 0.0f) {
+        m_camera.orthoHeight = 2.2f * radius / std::min(1.0f, aspect);
+        m_camera.position = bounds->center() - m_camera.forward() * kFlatViewDistance;
+        return;
+    }
     m_camera.position = bounds->center() - m_camera.forward() * m_viewDistance;
+}
+
+// A flat view shows as much as the perspective did at the place that it turns around, and the other way round.
+void EditorApp::setViewSide(SceneViewSide side) {
+    if (side == m_ctx.viewSide) return;
+    const float slope = std::tan(m_camera.fovY * 0.5f);
+    const bool wasFlat = m_ctx.viewSide != SceneViewSide::Perspective;
+    const math::vec3 ahead = m_camera.forward();
+    const float depth = math::dot(orbitPivot() - m_camera.position, ahead);
+    // The middle of the picture, as far away as what's selected; behind the camera, or with nothing, as far as what it last showed.
+    const math::vec3 middle = m_camera.position + ahead * (depth > 0.1f ? depth : wasFlat ? kFlatViewDistance : m_viewDistance);
+    const float distance = wasFlat ? m_camera.orthoHeight * 0.5f / slope : math::dot(middle - m_camera.position, ahead);
+    m_ctx.viewSide = side;
+    if (side == SceneViewSide::Perspective) {
+        const math::vec3 angles = math::toEuler(m_camera.rotation);
+        const bool steep = std::abs(ahead.y) > 0.999f; // straight up or down: a little less, so that it can be turned from there
+        m_camera.turnTo(steep ? 0.0f : angles.y, steep ? std::copysign(math::kHalfPi - 0.01f, ahead.y) : angles.x);
+        m_camera.orthoHeight = 0.0f;
+        m_camera.farPlane = render::Camera{}.farPlane;
+        m_camera.position = middle - m_camera.forward() * distance;
+        m_viewDistance = distance;
+        return;
+    }
+    constexpr float kQuarter = math::kHalfPi;
+    const math::vec2 turns[] = {{}, {0, -kQuarter}, {0, kQuarter}, {0, 0}, {2.0f * kQuarter, 0}, {kQuarter, 0}, {-kQuarter, 0}}; // left, up
+    const math::vec2 turn = turns[static_cast<int>(side)];
+    m_camera.turnTo(turn.x, turn.y);
+    m_camera.orthoHeight = 2.0f * slope * distance;
+    m_camera.farPlane = kFlatViewDistance * 2.0f;
+    m_camera.position = middle - m_camera.forward() * kFlatViewDistance;
 }
 
 math::vec3 EditorApp::orbitPivot() const {
     if (const std::optional<Bounds> b = selectionBounds(m_ctx)) return b->center();
-    return m_camera.position + m_camera.forward() * m_viewDistance;
+    return m_camera.position + m_camera.forward() * (m_camera.orthoHeight > 0.0f ? kFlatViewDistance : m_viewDistance);
 }
 
 // --- ImGui fallback (platforms without a native menu bar) ------------------------------

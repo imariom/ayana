@@ -147,6 +147,7 @@ struct EditorOptions {
     bool debugSlicer = false;            // --debug-slicer: slicing, dragging frames, pivots and shapes; undo (D-213)
     bool debugProfiler = false;          // --debug-profiler: CPU scopes, GPU passes and memory during Play; picking a frame
     bool debugAnimator = false;          // --debug-animator: a clip and an animator on the Player, edited, undone, played
+    bool debugPlacing = false;           // --debug-placing: plane handles, surface and vertex snapping, flat views (TODO 3.14)
     bool debugNavigation = false;        // --debug-navigation: the Inspector's Build of a Navigation Mesh (TODO 3.9)
     bool debugAnimator3D = false;        // --debug-animator3d: the Animator panel on an animator for 3D (TODO 3.7)
     bool debugPrefab = false;            // --debug-prefab: apply, revert, create, instantiate (use a project copy)
@@ -270,6 +271,8 @@ private:
     void debugAnimator(u64 frame);
     void debugAnimator3D(u64 frame);
     void debugNavigation(u64 frame);
+    void debugPlacing(u64 frame);
+    void setViewSide(SceneViewSide side);
     void debugProfiler(u64 frame);
     void debugSorting(u64 frame);
     void debugRulers(u64 frame);
@@ -385,6 +388,7 @@ private:
     std::string sceneAssetPath() const; // "Scenes/Main.scene" when the file is in the Assets folder
     std::vector<platform::MenuItem> createMenuItems(bool asChildOfSelection);
     std::vector<platform::MenuItem> layoutMenu();
+    std::vector<platform::MenuItem> viewSideItems();
     void rebuildMenus(); // after the list of saved layouts changes
     void showAbout();
     void drawProjectSettings(); // ProjectSettings.cpp

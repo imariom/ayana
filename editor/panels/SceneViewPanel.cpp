@@ -429,9 +429,10 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     ImGui::SetCursorScreenPos({min.x + ruler.x + pad, y0});
     if (pill("##viewMenu", icons::kMenu, {}, false, false, "View options")) ImGui::OpenPopup("##viewOptions");
     ImGui::SameLine(0.0f, 6.0f);
-    if (pill("##projection", ctx.is2D() ? icons::kSquare : icons::kCuboid, ctx.is2D() ? "Orthographic" : "Perspective",
+    if (pill("##projection", ctx.is2D() ? icons::kSquare : icons::kCuboid, ctx.is2D() ? "2D" : kSceneViewSides[static_cast<int>(ctx.viewSide)],
              true, false, "Projection"))
         ImGui::OpenPopup("##projectionMenu");
+    ui::debugRect("scene.projection");
     if (ctx.is2D()) {
         ImGui::SameLine(0.0f, 6.0f);
         if (pill("##lit", icons::kSun, ctx.sceneLighting2D ? "Lit" : "Unlit", true, false, "2D lights and bloom"))
@@ -447,6 +448,12 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         const std::string rv = std::format("{:g}°", ctx.snapAngleDegrees);
         const std::string sv = std::format("{:g}", ctx.snapScale);
         const float total = valueW(mv) + 6.0f + (ctx.is2D() ? 0.0f : valueW(rv) + 6.0f + valueW(sv));
+        if (!ctx.is2D()) { // putting things on what's there
+            ImGui::SetCursorScreenPos({max.x - pad - total - 6.0f - (m.iconSize + 36.0f), y0});
+            if (pill("##snapSurface", icons::kMagnet, {}, true, ctx.snapSurface, "Surface snapping: drag the middle of the Move gizmo (Shift inverts). Hold V to snap a corner to another"))
+                ImGui::OpenPopup("##snapSurfaceMenu");
+            ui::debugRect("scene.surface");
+        }
         ImGui::SetCursorScreenPos({max.x - pad - total, y0});
         snapControl("##snapMove", icons::kGrid, ctx.snapEnabled, mv, "##snapMoveMenu", "Move snapping");
         if (!ctx.is2D()) {
@@ -476,9 +483,18 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         ui::endPopup();
     }
     if (ui::beginPopup("##projectionMenu")) {
-        // The 2D view is orthographic and the 3D view perspective: picking one switches the view (also "2").
-        if (ui::menuItem("Perspective", "2", !ctx.is2D()) && ctx.is2D()) ctx.dimension = 0;
-        if (ui::menuItem("Orthographic", "2", ctx.is2D()) && !ctx.is2D()) ctx.dimension = 1;
+        // Perspective and the flat views are the 3D view's (TODO 3.14); picking one of the other kind switches (also "2").
+        static constexpr const char* kKeys[] = {"Num 5", "Num 7", "Ctrl+Num 7", "Num 1", "Ctrl+Num 1", "Num 3", "Ctrl+Num 3"};
+        for (int i = 0; i < 7; ++i) {
+            if (i == 1) ui::menuSeparator();
+            if (ui::menuItem(kSceneViewSides[i], kKeys[i], !ctx.is2D() && static_cast<int>(ctx.viewSide) == i)) {
+                ctx.dimension = 0;
+                if (ctx.setViewSide) ctx.setViewSide(static_cast<SceneViewSide>(i));
+            }
+            ui::debugRect(std::format("scene.view.{}", kSceneViewSides[i]));
+        }
+        ui::menuSeparator();
+        if (ui::menuItem("2D", "2", ctx.is2D()) && !ctx.is2D()) ctx.dimension = 1;
         ui::endPopup();
     }
     if (ui::beginPopup("##litMenu")) {
@@ -504,6 +520,11 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         for (float v : {1.0f / 16.0f, 0.25f, 0.5f, 1.0f, 2.0f})
             if (ui::menuItem(v < 0.1f ? "1/16 (one art pixel)" : std::format("{:g}", v).c_str(), nullptr, ctx.snapMove == v))
                 ctx.snapMove = v;
+        ui::endPopup();
+    }
+    if (ui::beginPopup("##snapSurfaceMenu")) {
+        ui::menuItem("Snap to Surfaces", nullptr, &ctx.snapSurface);
+        ui::menuItem("Turn to the Surface", nullptr, &ctx.snapSurfaceTurn, ctx.snapSurface);
         ui::endPopup();
     }
     if (ui::beginPopup("##snapRotateMenu")) {
@@ -662,6 +683,24 @@ void SceneViewPanel::drawAxisGizmo(EditorContext& ctx, ImVec2 center, float radi
         ui::drawText(dl, fonts().semibold, metrics().fontCaption, {a.tip.x + 4.0f, a.tip.y - 8.0f}, a.color, a.label);
     }
     dl->AddCircleFilled(center, 5.0f, c.gizmoCenter.u32());
+    // A click on an end looks at the level from there, flat; on the middle, back to perspective.
+    const auto button = [&](const char* id, ImVec2 at, float r, const char* tip, SceneViewSide side) {
+        ImGui::SetCursorScreenPos({at.x - r, at.y - r});
+        const bool pressed = ImGui::InvisibleButton(id, {2.0f * r, 2.0f * r});
+        ui::debugRect(std::format("scene.axis.{}", id));
+        if (ImGui::IsItemHovered()) {
+            dl->AddCircle(at, r, c.gizmoCenter.u32(), 24, 1.5f);
+            ImGui::SetTooltip("%s", tip);
+        }
+        if (pressed && ctx.setViewSide) ctx.setViewSide(side);
+    };
+    button("middle", center, 7.0f, "Perspective", SceneViewSide::Perspective);
+    for (const Axis& a : axes)
+        if (std::abs(a.depth) < 0.95f) { // not the one that points at us, or away
+            const int i = a.label[0] - 'X';
+            static constexpr SceneViewSide kSides[] = {SceneViewSide::Right, SceneViewSide::Top, SceneViewSide::Front};
+            button(a.label, a.tip, 8.0f, kSceneViewSides[static_cast<int>(kSides[i])], kSides[i]);
+        }
 }
 
 } // namespace ayana::editor

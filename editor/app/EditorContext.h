@@ -39,6 +39,10 @@ inline constexpr const char* kPayloadAsset = "AYANA_ASSET";   // asset path (cha
 enum TileTool : int { kTileSelect = 0, kTileBrush, kTileRect, kTileFill, kTileErase, kTilePick, kEditCollider };
 
 // State shared between the editor shell and its panels.
+// How the 3D Scene view looks at the level (TODO 3.14): from anywhere, or flat along an axis. Front looks along -Z, with X to the right, as in 2D.
+enum class SceneViewSide : int { Perspective, Top, Bottom, Front, Back, Right, Left };
+inline constexpr const char* kSceneViewSides[] = {"Perspective", "Top", "Bottom", "Front", "Back", "Right", "Left"};
+
 struct EditorContext {
     scene::Scene* scene = nullptr;
     // Selection (D-036). `selected` is the primary object (the Inspector, the
@@ -179,6 +183,8 @@ struct EditorContext {
     bool particlesPaused = false;   // the edit-mode particle preview holds still (D-139)
     bool sceneLighting2D = true;    // Scene view, 2D: lighting and bloom, or full brightness (D-088)
     bool snapEnabled = false;       // move snapping (also the Rect tool and 2D dragging); Ctrl inverts while dragging
+    bool snapSurface = false;       // 3D: the gizmo's middle puts things on what's under the mouse; Shift inverts while dragging (TODO 3.14)
+    bool snapSurfaceTurn = false;   // and turns them to stand on it
     bool snapRotateEnabled = false; // rotate snapping (D-074)
     bool snapScaleEnabled = false;  // scale snapping
     bool localAxes = true;          // 3D: the gizmo turns with the object, or stays along the world's axes (D-254)
@@ -296,6 +302,8 @@ struct EditorContext {
     std::function<std::vector<platform::MenuItem>(bool asChild)> createMenu;
 
     std::function<void()> frameSelected;
+    SceneViewSide viewSide = SceneViewSide::Perspective; // change it with setViewSide
+    std::function<void(SceneViewSide)> setViewSide;
     std::function<void(const std::string& assetPath)> openSceneAsset;
     std::function<void()> openSlicer; // the Sprite Slicer, on the selected texture (D-213)
     // Any file in the project, by absolute path (the FileSystem panel): scenes and prefabs open in the editor,
