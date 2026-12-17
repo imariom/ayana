@@ -887,6 +887,9 @@ What's done to the finished picture of a 3D scene (TODO 3.4, D-270). The first o
 | `Temperature` | `float` | get, set |  |
 | `Tint` | `float` | get, set |  |
 | `Filter` | `Vector3` | get, set | sRGB |
+| `AmbientOcclusion` | `float` | get, set |  |
+| `OcclusionRadius` | `float` | get, set |  |
+| `TemporalSmoothing` | `bool` | get, set |  |
 
 ### RigidBody2D
 

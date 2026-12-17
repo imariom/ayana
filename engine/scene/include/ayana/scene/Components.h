@@ -180,6 +180,12 @@ struct PostProcessing3D {
     float tint = 0.0f;
     AYANA_FIELD(Color, Tooltip = "Times the whole picture")
     math::vec3 filter{1.0f, 1.0f, 1.0f}; // sRGB
+    AYANA_FIELD(DisplayName = "Ambient Occlusion", Min = 0, Max = 4, Step = 0.05, Tooltip = "Darker corners, and where things touch, in the light from around. 0: off")
+    float ambientOcclusion = 0.0f;
+    AYANA_FIELD(DisplayName = "Occlusion Radius", Min = 0.01, Max = 20, Step = 0.05, Tooltip = "World units: how far away something still takes light")
+    float occlusionRadius = 0.6f;
+    AYANA_FIELD(DisplayName = "Temporal Smoothing", Tooltip = "Smooths edges over several pictures, in place of the project's anti-aliasing: also what shimmers inside surfaces. A little softer")
+    bool temporalSmoothing = false;
 };
 
 // A game camera. 3D cameras, perspective or orthographic, use the entity's transform; 2D cameras

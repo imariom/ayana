@@ -1,0 +1,68 @@
+// The solid meshes of a view once more, before they're shaded (TODO 3.4): how far away each pixel is, and where what it shows was in the last picture.
+
+import common;
+
+[[vk::binding(0, 0)]] ConstantBuffer<FrameData> frame;
+[[vk::binding(1, 0)]] StructuredBuffer<ObjectData> objects; // as in mesh_pbr
+
+[[vk::binding(0, 1)]] Texture2D baseColorMap;
+[[vk::binding(1, 1)]] Texture2D metallicRoughnessMap;
+[[vk::binding(2, 1)]] Texture2D normalMap;
+[[vk::binding(3, 1)]] Texture2D emissiveMap;
+[[vk::binding(4, 1)]] Texture2D occlusionMap;
+[[vk::binding(5, 1)]] SamplerState mapSampler;
+
+[[vk::binding(0, 2)]] StructuredBuffer<float4x4> joints; // this frame's, and the last one's
+
+struct VSIn {
+    [[vk::location(0)]] float3 position : POSITION;
+    [[vk::location(1)]] float3 normal : NORMAL;
+    [[vk::location(2)]] float2 uv : TEXCOORD0;
+};
+struct VSInPosed {
+    [[vk::location(0)]] float3 position : POSITION;
+    [[vk::location(1)]] float3 normal : NORMAL;
+    [[vk::location(2)]] float2 uv : TEXCOORD0;
+    [[vk::location(4)]] uint4 joints : BLENDINDICES;
+    [[vk::location(5)]] float4 weights : BLENDWEIGHT;
+};
+struct VSOut {
+    float4 position : SV_Position;
+    float2 uv : TEXCOORD0;
+    float3 now : TEXCOORD1; // x, y and w in the picture, without the jitter
+    float3 then : TEXCOORD2;
+    nointerpolation float2 opacity : TEXCOORD3; // and the cutoff
+};
+
+VSOut place(float3 now, float3 then, float2 uv, ObjectData object) {
+    VSOut o;
+    float4 world = mul(object.model, float4(now, 1.0));
+    o.position = mul(frame.viewProj, world);
+    o.now = mul(frame.steady, world).xyw;
+    o.then = mul(frame.before, mul(object.before, float4(then, 1.0))).xyw;
+    o.uv = uv * object.uvScale.xy;
+    o.opacity = float2(object.baseColor.a, object.emissive.a);
+    return o;
+}
+
+[shader("vertex")]
+VSOut vsMain(VSIn i, uint instance : SV_VulkanInstanceID) { return place(i.position, i.position, i.uv, objects[instance]); }
+
+[shader("vertex")]
+VSOut vsPosed(VSInPosed i, uint instance : SV_VulkanInstanceID) {
+    ObjectData object = objects[instance];
+    float3 now = mul(posed(joints, object.joints.x, i.joints, i.weights), float4(i.position, 1.0)).xyz;
+    float3 then = mul(posed(joints, object.joints.y, i.joints, i.weights), float4(i.position, 1.0)).xyz;
+    return place(now, then, i.uv, object);
+}
+
+float2 motion(VSOut i) { return (i.now.xy / i.now.z - i.then.xy / i.then.z) * float2(0.5, -0.5); } // in pictures, y down
+
+[shader("fragment")]
+float2 fsMain(VSOut i) : SV_Target { return motion(i); }
+
+[shader("fragment")]
+float2 fsCutout(VSOut i) : SV_Target {
+    if (baseColorMap.Sample(mapSampler, i.uv).a * i.opacity.x < i.opacity.y) discard;
+    return motion(i);
+}

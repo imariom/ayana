@@ -29,6 +29,8 @@ struct alignas(16) FrameUniforms {
     math::vec4 picture;   // 1: there's one, its last mip level, how bright it looks, and how much it lights
     math::vec4 turn;      // the cosine and the sine of how far it's turned
     math::vec4 around[9]; // GpuSky::around
+    math::mat4 steady, before; // viewProj without the jitter, and the last frame's
+    math::vec4 post;           // ambient occlusion's strength and radius, and 1 when there's a last frame
 };
 
 // Per-frame data that shaders read by index (sprites, objects): one region per frame in flight. It starts small and

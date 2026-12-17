@@ -343,7 +343,7 @@ Goal: a small 3D scene you can play, with textured models, shadows, physics and 
   - Depends on: 2.2
   - Approach: a separate pass after opaque meshes
 
-- [ ] **3.4 Complete post-processing** `[MUST]` `[L]`
+- [x] **3.4 Complete post-processing** `[MUST]` `[L]`
   - Why: exposure, ambient occlusion and stable edges make up much of a finished 3D look
   - Current state: tone mapping, plus bloom from 0.7
   - Done when: exposure, color grading, ambient occlusion and temporal anti-aliasing can be set per scene and switched off

@@ -44,6 +44,7 @@ struct DrawItem {
     i32 firstJoint = -1;
     u32 jointCount = 0;
     math::vec3 boxMin{}, boxMax{};
+    u64 id = 0; // the same from frame to frame, and no other's: how it moved is known by it. 0: as if it stood still
 };
 
 struct DirectionalLight {
@@ -87,6 +88,9 @@ struct PostProcess {
     float contrast = 1.0f, saturation = 1.0f;
     float temperature = 0.0f, tint = 0.0f;
     math::vec3 filter{1, 1, 1}; // linear
+    float occlusion = 0.0f;       // ambient occlusion's strength (D-271); 0: none
+    float occlusionRadius = 0.6f; // world units
+    bool temporal = false;        // smooth edges from several frames, in place of RenderWorld::antiAlias
     bool grades() const {
         return exposure != 0.0f || autoExposure || contrast != 1.0f || saturation != 1.0f || temperature != 0.0f || tint != 0.0f || filter != math::vec3{1, 1, 1};
     }

@@ -108,12 +108,13 @@ void Renderer::render(rhi::CommandList& cmd, const RenderWorld& world, const Cam
     r.ensureTarget(width, height);
     r.ctx.stats = {};
     PassList passes;
-    r.ensureSamples(world.antiAlias);
+    r.ensureSamples(world.antiAlias && !world.post.temporal);
     r.scene3D.add(passes, world, camera, r.scene, r.bloom, r.shafts);
     if (world.post.grades()) r.output.addGraded(passes, r.scene, target, world.post, world.time);
     else r.output.add(passes, r.scene, target, Output::Curve::Filmic);
     r.sprites.addUi(passes, world, target, width, height);
     passes.run(cmd);
+    r.scene3D.finish(world);
 }
 
 void Renderer::render2D(rhi::CommandList& cmd, const RenderWorld& world, const Camera2D& camera, rhi::TextureHandle target,
