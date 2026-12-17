@@ -257,8 +257,11 @@ void EditorApp::debugTimeline(u64 frame) {
     click(536, "timeline-next");
     if (frame == 542) check(panel->frame() == 0 && inView(), std::format("timeline: next shows the first one again ({}, in view {})", panel->frame(), inView()));
     click(544, "timeline-play");
+    // Looked at on every frame: a covered window or a screen that's asleep draws so few that the clip is over by the last one.
+    static int followed = 0, lost = 0;
+    if (frame > 548 && panel->playing() && panel->frame() > 60) ++(inView() ? followed : lost);
     if (frame == 700) {
-        check(panel->playing() && panel->frame() > 60 && inView(), std::format("timeline: and it follows while the clip plays ({}, in view {})", panel->frame(), inView()));
+        check(followed > 0 && lost == 0, std::format("timeline: and it follows while the clip plays ({} frames in view, {} out of it)", followed, lost));
         endCheck();
     }
     rects.clear();
