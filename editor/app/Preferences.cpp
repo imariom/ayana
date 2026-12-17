@@ -76,6 +76,8 @@ bool Preferences::set(const std::string& line) {
         else if (k == "show_pixel_grid") showPixelGrid = flag(v);
         else if (k == "show_rulers") showRulers = flag(v);
         else if (k == "snap") snapEnabled = flag(v);
+        else if (k == "snap_surface") snapSurface = flag(v);
+        else if (k == "snap_surface_turn") snapSurfaceTurn = flag(v);
         else if (k == "snap_rotate_on") snapRotateEnabled = flag(v);
         else if (k == "snap_scale_on") snapScaleEnabled = flag(v);
         else if (k == "show_colliders") showColliders = flag(v);
@@ -126,6 +128,8 @@ bool Preferences::save(const std::filesystem::path& file) const {
       << "show_pixel_grid=" << showPixelGrid << '\n'
       << "show_rulers=" << showRulers << '\n'
       << "snap=" << snapEnabled << '\n'
+      << "snap_surface=" << snapSurface << '\n'
+      << "snap_surface_turn=" << snapSurfaceTurn << '\n'
       << "snap_rotate_on=" << snapRotateEnabled << '\n'
       << "snap_scale_on=" << snapScaleEnabled << '\n'
       << "show_colliders=" << showColliders << '\n'
@@ -598,6 +602,8 @@ void EditorApp::drawPreferences() {
     toggleRow(2, "Show pixel grid", "The art's pixels in the 2D view, once zoomed in far enough", &m_ctx.showPixelGrid, "grid 2d");
     toggleRow(2, "Show rulers", "World units along the top and left edges of the 2D view", &m_ctx.showRulers, "2d units");
     toggleRow(2, "Snap moves", "Moving snaps to the move step below (Ctrl inverts)", &m_ctx.snapEnabled, "snapping");
+    toggleRow(2, "Snap to surfaces", "In 3D, dragging the middle of the Move gizmo puts things on what's under the mouse (Shift inverts)", &m_ctx.snapSurface, "snapping ground floor");
+    toggleRow(2, "Turn to surfaces", "And turns them to stand on it", &m_ctx.snapSurfaceTurn, "snapping normal align");
     toggleRow(2, "Snap rotations", "Rotating snaps to the angle step below (Ctrl inverts)", &m_ctx.snapRotateEnabled,
               "snapping rotate");
     toggleRow(2, "Snap scales", "Scaling snaps to the scale step below (Ctrl inverts)", &m_ctx.snapScaleEnabled,

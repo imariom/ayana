@@ -174,7 +174,7 @@ ayana_editor_check(windows ${PROJECT_SOURCE_DIR}/samples/Sandbox)
 # The 2D editing checks (painting, lights, effects, colliders, shadow shapes, water) and the scene editing checks
 # (picking, gizmos, the clipboard and history, prefabs, saving, file changes that undo). The mouse-driven ones place
 # their drags in the window, so they all run at one size.
-foreach(_check paint terrain lighting effects colliders shadows water edit prefab scene-io file-undo import material lights view3d build sorting rulers)
+foreach(_check paint terrain lighting effects colliders shadows water edit prefab scene-io file-undo import material lights view3d placing build sorting rulers)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 # The panel checks: the command palette, dock tabs and splitters, Inspector fields, context menus, the FileSystem and

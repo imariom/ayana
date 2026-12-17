@@ -11,6 +11,7 @@
 #include "HierarchyPanel.h"
 #include "SceneGeometry.h"
 
+#include <ayana/scene/Animation3D.h>
 #include <ayana/core/Log.h>
 #include <ayana/scene/Sprites.h>
 
@@ -31,6 +32,9 @@ using math::vec3;
 
 namespace {
 
+
+// Handles of the Move gizmo after its three axes and its middle: the planes across each axis, and a corner of the mesh (V).
+constexpr int kPlanePart = 4, kCornerPart = 7;
 
 enum Tool : int { kSelect = 0, kMove = 1, kRotate = 2, kScale = 3, kRect = 4 };
 
@@ -130,8 +134,16 @@ bool hasIcon(const scene::Scene& s, scene::EntityId e) { return s.has<scene::Cam
 
 void SceneViewPanel::handleShortcuts(EditorContext& ctx) {
     const ImGuiIO& io = ImGui::GetIO();
-    if (io.WantTextInput || ctx.flying || io.KeyCtrl || io.KeySuper || io.KeyAlt) return;
-    if (ctx.playing) return; // keys belong to the game while playing
+    if (io.WantTextInput || ctx.flying || io.KeyAlt || ctx.playing) return; // keys belong to the game while playing
+    if (!ctx.is2D() && ctx.setViewSide) { // the number pad looks from the sides, with Ctrl from the other ones
+        const bool other = io.KeyCtrl || io.KeySuper;
+        using Side = SceneViewSide;
+        const std::tuple<ImGuiKey, Side, Side> pad[] = {{ImGuiKey_Keypad7, Side::Top, Side::Bottom}, {ImGuiKey_Keypad1, Side::Front, Side::Back}, {ImGuiKey_Keypad3, Side::Right, Side::Left},
+                                                        {ImGuiKey_Keypad5, Side::Perspective, Side::Perspective}};
+        for (const auto& [key, side, opposite] : pad)
+            if (ImGui::IsKeyPressed(key, false)) ctx.setViewSide(other ? opposite : side);
+    }
+    if (io.KeyCtrl || io.KeySuper) return;
     if (ImGui::IsMouseDown(ImGuiMouseButton_Right) || ImGui::IsMouseDown(ImGuiMouseButton_Middle)) return;
     const std::pair<ImGuiKey, int> keys[] = {
         {ImGuiKey_Q, kSelect}, {ImGuiKey_W, kMove}, {ImGuiKey_E, kRotate}, {ImGuiKey_R, kScale}, {ImGuiKey_T, kRect}};
@@ -307,7 +319,7 @@ bool SceneViewPanel::drawLightGizmo(EditorContext& ctx, ImVec2 min, ImVec2 max) 
     using Kind = scene::Light::Kind;
     const ViewInfo v = makeView(ctx, min, max);
     const mat4 w = ctx.scene->worldMatrix(e);
-    const vec3 at = w.cols[3].xyz(), toEye = math::normalize(ctx.camera->position - at);
+    const vec3 at = w.cols[3].xyz(), toEye = toViewer(ctx, at);
     const vec3 ahead = math::normalize(math::transformDir(w, {0, 0, -1}));
     const vec3 side = math::normalize(math::cross(ahead, std::abs(ahead.y) < 0.95f ? vec3{0, 1, 0} : vec3{1, 0, 0})), up = math::cross(side, ahead);
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -333,7 +345,7 @@ bool SceneViewPanel::drawLightGizmo(EditorContext& ctx, ImVec2 min, ImVec2 max) 
     const vec3 across = math::normalize(math::cross(toEye, std::abs(toEye.y) < 0.95f ? vec3{0, 1, 0} : vec3{1, 0, 0})); // in the picture's plane
     const vec3 over = math::cross(across, toEye);
     if (light->kind == Kind::Directional) { // some of its rays
-        const float size = math::length(at - ctx.camera->position) * 0.06f;
+        const float size = viewDistance(ctx, at) * 0.06f;
         circle(at, side, up, size, color, 1.5f);
         for (int i = 0; i < 6; ++i) {
             const float a = math::kTwoPi * static_cast<float>(i) / 6.0f;
@@ -427,7 +439,7 @@ bool SceneViewPanel::drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 m
     if (!v.toScreen(origin, o)) return false;
     // Constant on-screen size: 3D scales with the camera distance, 2D with the zoom.
     const float len = flat ? 64.0f / (ctx.camera2D->screenPixelsPerUnit(ctx.framebufferScale) / ctx.framebufferScale)
-                           : math::length(origin - ctx.camera->position) * 0.24f;
+                           : viewDistance(ctx, origin) * 0.24f;
     vec3 axes[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
     if (mode == kScale || (ctx.localAxes && !flat)) // scaling always works along the object's own axes
         for (int i = 0; i < 3; ++i) {
@@ -456,11 +468,26 @@ bool SceneViewPanel::drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 m
         }
     }
 
+    // Planes between two axes, for moving along both (TODO 3.14). One that's seen from its edge has no handle.
+    ImVec2 planes[3][4];
+    bool planeShown[3] = {false, false, false};
+    if (mode == kMove && !flat)
+        for (int i = 0; i < 3; ++i) {
+            if (std::abs(math::dot(axes[i], toViewer(ctx, origin))) < 0.12f) continue;
+            const vec3 a = axes[(i + 1) % 3] * len, b = axes[(i + 2) % 3] * len;
+            constexpr float kNear = 0.3f, kFar = 0.52f;
+            planeShown[i] = v.toScreen(origin + a * kNear + b * kNear, planes[i][0]) && v.toScreen(origin + a * kFar + b * kNear, planes[i][1]) &&
+                            v.toScreen(origin + a * kFar + b * kFar, planes[i][2]) && v.toScreen(origin + a * kNear + b * kFar, planes[i][3]);
+        }
+
     // Hover.
     const ImVec2 mouse = ImGui::GetIO().MousePos;
     const bool overViewport = ctx.viewportHovered && GImGui->HoveredId == m_viewportId;
     int hovered = -1;
-    if (m_gizmoPart < 0 && overViewport) {
+    if (m_gizmoPart < 0) m_corner.reset();
+    if (m_gizmoPart < 0 && overViewport && mode == kMove && !flat && ImGui::IsKeyDown(ImGuiKey_V) && !ImGui::GetIO().WantTextInput) m_corner = cornerNear(ctx, v, mouse, 1e6f, true);
+    if (m_corner && m_gizmoPart < 0) hovered = kCornerPart;
+    else if (m_gizmoPart < 0 && overViewport) {
         float best = 8.0f;
         if (mode == kRotate) {
             for (int i = 0; i < 3; ++i)
@@ -482,6 +509,9 @@ bool SceneViewPanel::drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 m
                         hovered = i;
                     }
                 }
+            for (int i = 0; i < 3 && hovered < 0; ++i)
+                if (planeShown[i] && (ImTriangleContainsPoint(planes[i][0], planes[i][1], planes[i][2], mouse) || ImTriangleContainsPoint(planes[i][0], planes[i][2], planes[i][3], mouse)))
+                    hovered = kPlanePart + i;
         }
     }
 
@@ -496,10 +526,11 @@ bool SceneViewPanel::drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 m
         m_startRotation = ctx.scene->transform(e).rotation;
         m_startAngle = std::atan2(-(mouse.y - o.y), mouse.x - o.x);
         if (!flat) {
-            const vec3 normal = ctx.camera->forward();
+            const bool plane = hovered >= kPlanePart && hovered < kPlanePart + 3;
             const Ray r = mouseRay(ctx, v, mouse);
-            const auto t = rayPlane(r, origin, normal);
+            const auto t = rayPlane(r, origin, plane ? axes[hovered - kPlanePart] : ctx.camera->forward());
             m_startHit = t ? r.origin + r.dir * *t : origin;
+            m_cornerOffset = m_corner ? *m_corner - origin : vec3{};
         }
     }
 
@@ -518,7 +549,42 @@ bool SceneViewPanel::drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 m
             const scene::Transform before = ctx.scene->transform(e);
             if (mode == kMove) {
                 vec3 target = m_startWorld;
-                if (part == 3) { // free move: in the view plane
+                const bool onSurface = part == 3 && !flat && ctx.snapSurface != ImGui::GetIO().KeyShift;
+                if (part == 3 && !flat) ctx.scene->transform(e).rotation = m_startRotation; // a surface may have turned it
+                if (const auto hit = onSurface ? hitSurface(ctx, mouseRay(ctx, v, mouse)) : std::nullopt) {
+                    if (ctx.snapSurfaceTurn) {
+                        const quat parentRot = rotationOf(parentWorld(s, e)), start = parentRot * m_startRotation;
+                        ctx.scene->transform(e).rotation = math::normalize(math::conjugate(parentRot) * scene::turnBetween(math::rotate(start, {0, 1, 0}), hit->normal) * start);
+                    }
+                    // So far from the surface that its lowest corner touches it.
+                    float lowest = FLT_MAX;
+                    for (std::vector<scene::EntityId> all{e}; !all.empty();) {
+                        const scene::EntityId one = all.back();
+                        all.pop_back();
+                        for (const scene::EntityId child : s.children(one)) all.push_back(child);
+                        const mat4 w = s.worldMatrix(one);
+                        eachCorner(ctx, one, [&](vec3 p) { lowest = std::min(lowest, math::dot(math::transformPoint(w, p) - s.worldMatrix(e).cols[3].xyz(), hit->normal)); });
+                    }
+                    target = hit->point - hit->normal * (lowest < FLT_MAX ? lowest : 0.0f);
+                } else if (part == kCornerPart) { // that corner to another object's, or in the view plane
+                    const vec3 from = m_startWorld + m_cornerOffset;
+                    vec3 to = from;
+                    if (const auto near = cornerNear(ctx, v, mouse, 14.0f, false)) to = *near;
+                    else if (const Ray r = mouseRay(ctx, v, mouse); const auto t = rayPlane(r, from, ctx.camera->forward())) to = r.origin + r.dir * *t;
+                    target = m_startWorld + (to - from);
+                    m_corner = to;
+                } else if (part >= kPlanePart && part < kPlanePart + 3) {
+                    const Ray r = mouseRay(ctx, v, mouse);
+                    if (const auto t = rayPlane(r, m_startWorld, axes[part - kPlanePart])) {
+                        const vec3 by = r.origin + r.dir * *t - m_startHit;
+                        for (int k = 1; k <= 2; ++k) {
+                            const int i = (part - kPlanePart + k) % 3;
+                            float d = math::dot(by, axes[i]);
+                            if (snapping) d = axes[i][i] > 0.9999f ? snap(m_startWorld[i] + d, kSnapMove) - m_startWorld[i] : snap(d, kSnapMove);
+                            target = target + axes[i] * d;
+                        }
+                    }
+                } else if (part == 3) { // free move: in the view plane
                     if (flat) {
                         const vec2 d = mouseWorld2D(ctx, v, mouse) - mouseWorld2D(ctx, v, m_dragStartMouse);
                         target = m_startWorld + vec3{d.x, d.y, 0.0f};
@@ -530,7 +596,7 @@ bool SceneViewPanel::drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 m
                     if (snapping)
                         for (int i = 0; i < 3; ++i)
                             if (!flat || i < 2) target[i] = snap(target[i], kSnapMove);
-                } else if (visible[part]) {
+                } else if (part < 3 && visible[part]) {
                     const ImVec2 axisPx{tips[part].x - o.x, tips[part].y - o.y};
                     const float pxLen = ImSqrt(ImLengthSqr(axisPx));
                     if (pxLen > 1.0f) {
@@ -549,7 +615,7 @@ bool SceneViewPanel::drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 m
                 const float now = std::atan2(-(mouse.y - o.y), mouse.x - o.x);
                 float angle = wrapAngle(now - m_startAngle);
                 // On screen, counter-clockwise is positive when the axis points at the viewer.
-                if (!flat && math::dot(axes[part], ctx.camera->position - origin) < 0.0f) angle = -angle;
+                if (!flat && math::dot(axes[part], toViewer(ctx, origin)) < 0.0f) angle = -angle;
                 if (snapping) angle = snap(angle, kSnapAngle);
                 const quat parentRot = rotationOf(parentWorld(s, e));
                 const quat delta = quat::fromAxisAngle(axes[part], angle);
@@ -597,6 +663,13 @@ bool SceneViewPanel::drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 m
         if (m_gizmoPart >= 0) dl->AddLine(o, mouse, c.textFaint.u32(), 1.0f);
         dl->AddCircleFilled(o, 4.0f, hotColor, 16);
     } else {
+        for (int i = 0; i < 3; ++i)
+            if (planeShown[i]) {
+                const bool hot = isHot(kPlanePart + i);
+                const ImVec4 tint = ImGui::ColorConvertU32ToFloat4(hot ? hotColor : cols[i]);
+                dl->AddConvexPolyFilled(planes[i], 4, ImGui::ColorConvertFloat4ToU32({tint.x, tint.y, tint.z, hot ? 0.6f : 0.3f}));
+                dl->AddPolyline(planes[i], 4, hot ? hotColor : cols[i], 1.5f, ImDrawFlags_Closed);
+            }
         // Back-to-front by depth so the nearest axis is on top.
         int order[3] = {0, 1, 2};
         float depth[3];
@@ -631,6 +704,10 @@ bool SceneViewPanel::drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 m
             dl->AddRectFilled({o.x - 7.0f, o.y - 7.0f}, {o.x + 7.0f, o.y + 7.0f}, centerHot ? c.accent.u32() : hotColor, 2.0f);
         else
             dl->AddCircleFilled(o, centerHot ? 8.5f : 7.0f, centerHot ? c.accent.u32() : hotColor, 24);
+        if (ImVec2 at; m_corner && v.toScreen(*m_corner, at)) { // the corner that's held
+            dl->AddRectFilled({at.x - 4.5f, at.y - 4.5f}, {at.x + 4.5f, at.y + 4.5f}, c.accent.u32(), 1.0f);
+            dl->AddRect({at.x - 4.5f, at.y - 4.5f}, {at.x + 4.5f, at.y + 4.5f}, hotColor, 1.0f, 1.5f);
+        }
     }
     dl->PopClipRect();
     return hovered >= 0 || m_gizmoPart >= 0;

@@ -34,6 +34,8 @@ struct Preferences {
     bool showPixelGrid = true;
     bool showRulers = true;
     bool snapEnabled = false;
+    bool snapSurface = false;
+    bool snapSurfaceTurn = false;
     bool snapRotateEnabled = false;
     bool snapScaleEnabled = false;
     bool showColliders = true;

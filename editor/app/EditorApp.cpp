@@ -113,6 +113,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-prefab") o.debugPrefab = true;
         else if (a == "--debug-palette") o.debugPalette = true;
         else if (a == "--debug-animator3d") o.debugAnimator3D = true;
+        else if (a == "--debug-placing") o.debugPlacing = true;
         else if (a == "--debug-navigation") o.debugNavigation = true;
         else if (a == "--debug-animator") o.debugAnimator = true;
         else if (a == "--debug-profiler") o.debugProfiler = true;
@@ -341,6 +342,7 @@ bool EditorApp::init() {
     m_ctx.prefabs = &m_prefabs;
     m_ctx.createMenu = [this](bool asChild) { return createMenuItems(asChild); };
     m_ctx.frameSelected = [this] { frameSelected(); };
+    m_ctx.setViewSide = [this](SceneViewSide side) { setViewSide(side); };
     m_ctx.openProjectSettings = [this] { m_openProjectSettings = true; };
     m_ctx.runLua = [this](const std::string& source, std::string& out) {
         scripting::ScriptSystem& vm = m_ctx.playing ? m_scripts : m_consoleLua;
@@ -817,6 +819,8 @@ void EditorApp::loadSettings() {
     m_ctx.onionSkin = m_prefs.onionSkin;
     m_ctx.showRulers = m_prefs.showRulers;
     m_ctx.snapEnabled = m_prefs.snapEnabled;
+    m_ctx.snapSurface = m_prefs.snapSurface;
+    m_ctx.snapSurfaceTurn = m_prefs.snapSurfaceTurn;
     m_ctx.snapRotateEnabled = m_prefs.snapRotateEnabled;
     m_ctx.snapScaleEnabled = m_prefs.snapScaleEnabled;
     m_ctx.showColliders = m_prefs.showColliders;
@@ -840,6 +844,8 @@ void EditorApp::saveSettings() const {
     p.onionSkin = m_ctx.onionSkin;
     p.showRulers = m_ctx.showRulers;
     p.snapEnabled = m_ctx.snapEnabled;
+    p.snapSurface = m_ctx.snapSurface;
+    p.snapSurfaceTurn = m_ctx.snapSurfaceTurn;
     p.snapRotateEnabled = m_ctx.snapRotateEnabled;
     p.snapScaleEnabled = m_ctx.snapScaleEnabled;
     p.showColliders = m_ctx.showColliders;
@@ -949,6 +955,10 @@ void EditorApp::frame(f32 dt) {
                                       m_ctx.framebufferScale);
     } else {
         const bool active = m_ctx.viewportHovered || m_ctx.flying;
+        // Turning or flying leaves a flat view.
+        if (const bool alt = m_input.keyDown(platform::Key::LeftAlt) || m_input.keyDown(platform::Key::RightAlt);
+            m_ctx.viewSide != SceneViewSide::Perspective && active && (m_input.mousePressed(platform::MouseButton::Right) || (alt && m_input.mousePressed(platform::MouseButton::Left))))
+            setViewSide(SceneViewSide::Perspective);
         m_ctx.flying = m_fly.update(m_camera, m_input, dt, active);
         if (!m_ctx.flying) m_ctx.flying = m_orbit.update(m_camera, m_input, active, [this] { return orbitPivot(); });
     }
@@ -1063,6 +1073,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugPrefab) debugPrefab(m_timer.frameIndex());
     if (m_options.debugPalette) debugPalette(m_timer.frameIndex());
     if (m_options.debugAnimator) debugAnimator(m_timer.frameIndex());
+    if (m_options.debugPlacing) debugPlacing(m_timer.frameIndex());
     if (m_options.debugNavigation) debugNavigation(m_timer.frameIndex());
     if (m_options.debugAnimator3D) debugAnimator3D(m_timer.frameIndex());
     if (m_options.debugProfiler) debugProfiler(m_timer.frameIndex());
@@ -1254,6 +1265,7 @@ void EditorApp::renderFrame() {
                                  m_assets.isOpen() ? &m_models : nullptr, m_ctx.is2D() ? &view : nullptr, nullptr,
                                  m_assets.isOpen() ? &m_materials : nullptr);
         m_world.drawGrid = m_ctx.showGrid;
+        if (!m_ctx.is2D() && m_camera.orthoHeight > 0.0f) m_world.environment.fogDensity = 0.0f; // a flat view is from far away
         // The art's pixels, from 6 points each on and fully from 10 (D-220).
         const float artPixel = m_camera2D.screenPixelsPerUnit(m_ctx.framebufferScale) / m_ctx.framebufferScale / m_camera2D.pixelsPerUnit;
         m_world.pixelGrid2D = m_ctx.showPixelGrid ? std::clamp((artPixel - 6.0f) / 4.0f, 0.0f, 1.0f) : 0.0f;

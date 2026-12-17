@@ -319,11 +319,11 @@ mono input "Run Lua or a console command…".
 
 **Viewport toolbar (D-074, Unreal-like).** One row of 24px pills (`bg.window` at 85%, `border.control`, fully
 rounded) across the top. Left: ☰ view options (2D: pixels per unit, pixel-perfect, zoom; 3D: camera speed;
-Frame Selected) · Projection ▾ (Perspective = the 3D view, Orthographic = the 2D view) · Lit ▾ (3D) · Show ▾
-(Grid, Pixel Grid, Rulers, Colliders; overlays: Stats, Cell Coordinates; View > Show also has Colliders in Game View, D-135). Right: one snap control per transform (move; in 3D also
+Frame Selected) · Projection ▾ (Perspective; the flat views Top, Bottom, Front, Back, Right and Left; 2D, D-265) · Lit ▾ (3D) · Show ▾
+(Grid, Pixel Grid, Rulers, Colliders; overlays: Stats, Cell Coordinates; View > Show also has Colliders in Game View, D-135). Right: in 3D a magnet for surface snapping with its menu (D-265), then one snap control per transform (move; in 3D also
 rotate and scale): the icon toggles it (on: `bg.selected` with an accent icon and outline), the mono value opens
 its steps. Under the toolbar, top-right and only when enabled: the stats and (while a tile tool is active) the
-hovered cell, small mono labels; in 3D the axis gizmo. Left: vertical tool strip (3D: Select, Move, Rotate, Scale,
+hovered cell, small mono labels; in 3D the axis gizmo, whose ends can be clicked: a ring in `gizmoCenter` shows under the mouse. Left: vertical tool strip (3D: Select, Move, Rotate, Scale,
 Rect, and LOC or WLD, a button for the gizmo's axes, D-254; 2D: Select, the five tile tools, Edit Shape, D-135, D-142); the active tool is filled with `accent`. Edit
 Shape's handles look like the Rect tool's: `gizmoCenter` squares (corners larger) outlined in `accent`, filled
 with `accent` when hovered or dragged, and a ring in the middle for the offset. On a Shadow Caster 2D's own shape
@@ -338,6 +338,8 @@ shows its oval, with the rectangle faint around it (D-145). No camera hint (the 
 status bar. **Rulers** (2D, D-220): 20px across the top and 36px down the left, `bg.panel` at 94% with a
 `border.control` edge, ticks in `text.faint`, labels in `text.muted` mono 10px, and a `text.primary` line where the mouse
 is; the toolbar and tool strip sit inside them. The selected object shows a move gizmo: X/Y/Z arrows in the axis colors around a white center.
+In 3D each pair of axes has a square between them for moving along both, in the color of the third axis at 30% with an outline (D-265). With V held, a
+small `accent` square with a `gizmoCenter` outline marks the corner that a drag would take.
 In 3D, colliders are outlined in the same colors as in 2D, and a selected camera shows what it sees in `gizmoCamera` (D-254).
 A selected Navigation Mesh lies on the ground in `gizmoWalk` (`#E879F9`, every theme): its walls strong, the lines inside at a third (D-264).
 In 2D, a selected Audio Source heard from its place shows its far distance in `gizmoSound` (`#FF9EC7`, every theme) and

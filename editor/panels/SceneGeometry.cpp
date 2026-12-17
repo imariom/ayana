@@ -93,16 +93,21 @@ bool hitsBox(vec3 origin, vec3 dir, vec3 min, vec3 max) {
 
 } // namespace
 
-std::optional<float> hitMesh(const EditorContext& ctx, scene::EntityId e, const Ray& ray) {
+std::optional<float> hitMesh(const EditorContext& ctx, scene::EntityId e, const Ray& ray, vec3* normal) {
     const scene::MeshRenderer* mesh = ctx.scene->get<scene::MeshRenderer>(e);
     if (!mesh) return std::nullopt;
     // In the mesh's own space. The direction keeps its length there, so distances along it are the world's.
     const mat4 inv = math::inverse(ctx.scene->worldMatrix(e));
     const vec3 o = math::transformPoint(inv, ray.origin), d = math::transformDir(inv, ray.dir);
     std::optional<float> best;
+    vec3 across{0, 1, 0}; // the nearest triangle's normal, in the mesh's space
     const auto nearest = [&](const auto& points, const auto& corners, const auto& at) {
         for (usize i = 0; i + 2 < corners.size(); i += 3)
-            if (const auto t = hitTriangle(o, d, at(points[corners[i]]), at(points[corners[i + 1]]), at(points[corners[i + 2]])); t && (!best || *t < *best)) best = t;
+            if (const auto t = hitTriangle(o, d, at(points[corners[i]]), at(points[corners[i + 1]]), at(points[corners[i + 2]])); t && (!best || *t < *best)) {
+                best = t;
+                const vec3 a = at(points[corners[i]]);
+                across = math::cross(at(points[corners[i + 1]]) - a, at(points[corners[i + 2]]) - a);
+            }
     };
     if (!mesh->model.empty()) {
         const render::CachedModel* m = modelOf(ctx, *mesh);
@@ -112,6 +117,73 @@ std::optional<float> hitMesh(const EditorContext& ctx, scene::EntityId e, const 
         const render::MeshData& data = mesh->mesh == render::MeshId::Sphere ? sphere : cube;
         nearest(data.vertices, data.indices, [](const render::Vertex& v) { return v.position; });
     }
+    if (best && normal) { // a normal goes to the world by the inverse's transpose
+        const vec3 n{math::dot(inv.cols[0].xyz(), across), math::dot(inv.cols[1].xyz(), across), math::dot(inv.cols[2].xyz(), across)};
+        *normal = math::normalize(n) * (math::dot(n, ray.dir) > 0.0f ? -1.0f : 1.0f);
+    }
+    return best;
+}
+
+std::vector<scene::EntityId> selectedWithChildren(const EditorContext& ctx) {
+    std::vector<scene::EntityId> out;
+    for (const scene::EntityId e : ctx.selectedRoots())
+        if (ctx.scene->exists(e)) out.push_back(e);
+    for (usize i = 0; i < out.size(); ++i) // grows as it goes
+        for (const scene::EntityId child : ctx.scene->children(out[i])) out.push_back(child);
+    return out;
+}
+
+std::optional<SurfaceHit> hitSurface(const EditorContext& ctx, const Ray& ray) {
+    const std::vector<scene::EntityId> own = selectedWithChildren(ctx);
+    std::optional<SurfaceHit> best;
+    float nearest = FLT_MAX;
+    for (const scene::EntityId e : ctx.scene->all()) {
+        if (!ctx.scene->has<scene::MeshRenderer>(e) || !ctx.scene->isActiveInHierarchy(e) || std::ranges::find(own, e) != own.end()) continue;
+        vec3 normal;
+        if (const std::optional<float> t = hitMesh(ctx, e, ray, &normal); t && *t < nearest) {
+            nearest = *t;
+            best = SurfaceHit{ray.origin + ray.dir * *t, normal, e};
+        }
+    }
+    return best;
+}
+
+void eachCorner(const EditorContext& ctx, scene::EntityId e, const std::function<void(vec3)>& f) {
+    const scene::MeshRenderer* mesh = ctx.scene->get<scene::MeshRenderer>(e);
+    if (!mesh) return;
+    if (!mesh->model.empty()) {
+        if (const render::CachedModel* m = modelOf(ctx, *mesh))
+            for (const vec3 p : m->points) f(p);
+    } else if (mesh->mesh != render::MeshId::None) {
+        static const render::MeshData cube = render::makeCube(), sphere = render::makeSphere();
+        for (const render::Vertex& v : (mesh->mesh == render::MeshId::Sphere ? sphere : cube).vertices) f(v.position);
+    }
+}
+
+std::optional<vec3> cornerNear(const EditorContext& ctx, const ViewInfo& v, ImVec2 mouse, float reach, bool ofSelection) {
+    const std::vector<scene::EntityId> own = selectedWithChildren(ctx);
+    std::optional<vec3> best;
+    float score = FLT_MAX;
+    const vec3 eye = ctx.camera->position, ahead = ctx.camera->forward();
+    const auto look = [&](scene::EntityId e) {
+        const mat4 w = ctx.scene->worldMatrix(e);
+        eachCorner(ctx, e, [&](vec3 local) {
+            const vec3 p = math::transformPoint(w, local);
+            ImVec2 at;
+            if (!v.toScreen(p, at)) return;
+            const float away = std::hypot(at.x - mouse.x, at.y - mouse.y);
+            if (away > reach) return;
+            const float s = std::round(away) + math::dot(p - eye, ahead) * 1e-4f; // of those in one place on the screen, the closest to the eye
+            if (s < score) {
+                score = s;
+                best = p;
+            }
+        });
+    };
+    if (ofSelection) std::ranges::for_each(own, look);
+    else
+        for (const scene::EntityId e : ctx.scene->all())
+            if (ctx.scene->has<scene::MeshRenderer>(e) && ctx.scene->isActiveInHierarchy(e) && std::ranges::find(own, e) == own.end()) look(e);
     return best;
 }
 

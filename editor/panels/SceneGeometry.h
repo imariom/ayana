@@ -5,6 +5,8 @@
 #include <imgui.h>
 
 #include <array>
+#include <cmath>
+#include <functional>
 #include <optional>
 #include <span>
 #include <vector>
@@ -51,8 +53,32 @@ inline Ray mouseRay(const EditorContext& ctx, const ViewInfo& v, ImVec2 mouse) {
     return {r.origin, r.direction};
 }
 
-// How far along a ray (its direction one unit long) an object's mesh is: its triangles, from either side.
-std::optional<float> hitMesh(const EditorContext& ctx, scene::EntityId e, const Ray& ray);
+// For handles that stay the same size on screen: the camera's distance, or in a flat view the distance at which the perspective shows as much.
+inline float viewDistance(const EditorContext& ctx, math::vec3 p) {
+    const render::Camera& c = *ctx.camera;
+    return c.orthoHeight > 0.0f ? c.orthoHeight * 0.5f / std::tan(c.fovY * 0.5f) : math::length(p - c.position);
+}
+// The way from a place to who looks at it, one unit long.
+inline math::vec3 toViewer(const EditorContext& ctx, math::vec3 p) {
+    return ctx.camera->orthoHeight > 0.0f ? -ctx.camera->forward() : math::normalize(ctx.camera->position - p);
+}
+
+// How far along a ray (its direction one unit long) an object's mesh is: its triangles, from either side. `normal`: which way the surface faces
+// there, towards where the ray comes from.
+std::optional<float> hitMesh(const EditorContext& ctx, scene::EntityId e, const Ray& ray, math::vec3* normal = nullptr);
+
+struct SurfaceHit {
+    math::vec3 point{}, normal{0, 1, 0};
+    scene::EntityId entity = scene::kNoEntity;
+};
+// What a ray meets first, apart from the selection and what's under it.
+std::optional<SurfaceHit> hitSurface(const EditorContext& ctx, const Ray& ray);
+// The corners of an object's mesh, in its own space.
+void eachCorner(const EditorContext& ctx, scene::EntityId e, const std::function<void(math::vec3)>& f);
+// The selection and everything under it.
+std::vector<scene::EntityId> selectedWithChildren(const EditorContext& ctx);
+// The corner closest to a place on the screen, within `reach` points: of the selection, or of everything else.
+std::optional<math::vec3> cornerNear(const EditorContext& ctx, const ViewInfo& v, ImVec2 mouse, float reach, bool ofSelection);
 
 struct Bounds {
     math::vec3 min{}, max{};

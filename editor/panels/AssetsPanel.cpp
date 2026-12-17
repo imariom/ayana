@@ -168,7 +168,7 @@ const char* assetTypeIcon(assets::AssetType t) {
     case AssetType::Strings: return icons::kType;
     case AssetType::Material: return icons::kPaintBucket;
     case AssetType::Sky: return icons::kSun;
-    case AssetType::NavMesh: return icons::kGrid2x2;
+    case AssetType::NavMesh: return icons::kMap;
     case AssetType::Unknown: return icons::kFile;
     }
     return icons::kFile;

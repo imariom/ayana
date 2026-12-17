@@ -413,7 +413,7 @@ Goal: a small 3D scene you can play, with textured models, shadows, physics and 
   - Depends on: 0.4
   - Approach: mark changed branches; update in parallel with the job system
 
-- [ ] **3.14 Finish the 3D editor view** `[MUST]` `[M]`
+- [x] **3.14 Finish the 3D editor view** `[MUST]` `[M]`
   - Why: larger levels need faster placement
   - Current state: the result of 2.10
   - Done when: plane handles, surface and vertex snapping, and top, front and side views work

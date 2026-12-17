@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cmath>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -54,7 +55,7 @@ private:
     // World units along the top and left edges of the 2D view, as wide and high as rulerSize (0 when they're off).
     void drawRulers(EditorContext& ctx, ImVec2 min, ImVec2 max);
     ImVec2 rulerSize(const EditorContext& ctx) const;
-    void drawAxisGizmo(EditorContext& ctx, ImVec2 center, float radius);
+    void drawAxisGizmo(EditorContext& ctx, ImVec2 center, float radius); // a click on an end looks from there
     // Move / Rotate / Scale gizmo on the selection (SceneViewTools.cpp).
     // Returns true while the mouse is over a handle or dragging one.
     bool drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 max);
@@ -87,13 +88,15 @@ private:
     void drawEffectGizmos(EditorContext& ctx, ImVec2 min, ImVec2 max);
 
     // Gizmo drag state.
-    int m_gizmoPart = -1;         // 0..2 = axis, 3 = center (free move / uniform scale), -1 = none
+    int m_gizmoPart = -1;         // 0..2 = axis, 3 = center (free move / uniform scale), 4..6 = plane, 7 = corner, -1 = none
     int m_gizmoMode = 1;          // tool when the drag started: 1 move, 2 rotate, 3 scale
     ImVec2 m_dragStartMouse{};
     math::vec3 m_startWorld{};    // world position when the drag started
     math::vec3 m_startScale{1, 1, 1};
     math::quat m_startRotation{};
     math::vec3 m_startHit{};      // 3D free move: point on the camera plane
+    std::optional<math::vec3> m_corner; // V: the selection's corner under the mouse, or where it's been brought
+    math::vec3 m_cornerOffset{};  // from the object to it
     float m_startAngle = 0.0f;    // rotate: mouse angle around the gizmo center
     // The edges of Convex and Mesh colliders, by what they're made of, and the model's revision they were made from.
     struct FormEdges {
