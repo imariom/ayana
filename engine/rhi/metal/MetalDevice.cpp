@@ -132,6 +132,7 @@ enum class SlotKind : u8 { Buffer, Texture, Sampler };
 
 SlotKind slotKind(DescriptorType t) {
     switch (t) {
+    case DescriptorType::StorageTexture:
     case DescriptorType::SampledTexture: return SlotKind::Texture;
     case DescriptorType::Sampler: return SlotKind::Sampler;
     default: return SlotKind::Buffer;
@@ -149,6 +150,7 @@ struct Texture {
     MTL::Texture* texture = nullptr;
     TextureDesc desc;
     bool owned = true; // false for swapchain images
+    std::vector<MTL::Texture*> views; // of one level of one layer, made when first bound
 };
 
 struct Sampler {
@@ -172,6 +174,8 @@ struct SetLayout {
 
 struct Pipeline {
     MTL::RenderPipelineState* state = nullptr;
+    MTL::ComputePipelineState* compute = nullptr; // instead of `state`
+    MTL::Size group{1, 1, 1};
     MTL::DepthStencilState* depthState = nullptr;
     MTL::PrimitiveType primitive = MTL::PrimitiveTypeTriangle;
     MTL::CullMode cull = MTL::CullModeBack;
@@ -238,11 +242,15 @@ public:
     MTL::CommandBuffer* commandBuffer() const { return m_cb; }
     void finish() {
         endBlit();
-        AYANA_ASSERT(m_render == nullptr, "render pass still open at submit");
+        AYANA_ASSERT(m_render == nullptr && m_compute == nullptr, "pass still open at submit");
     }
 
     void beginRenderPass(const RenderPassDesc& desc) override;
     void endRenderPass() override;
+    void beginComputePass(std::string_view debugName) override;
+    void endComputePass() override;
+    void dispatch(u32 x, u32 y, u32 z) override;
+    void drawIndexedIndirect(BufferHandle arguments, u64 offset, u32 count) override;
     void setPipeline(PipelineHandle pipeline) override;
     void setViewport(const Viewport& vp) override;
     void setScissor(const Rect& rect) override;
@@ -284,6 +292,7 @@ private:
     MetalDevice& m_device;
     MTL::CommandBuffer* m_cb = nullptr;
     MTL::RenderCommandEncoder* m_render = nullptr;
+    MTL::ComputeCommandEncoder* m_compute = nullptr;
     MTL::RenderPassDescriptor* m_passDesc = nullptr;
     MTL::BlitCommandEncoder* m_blit = nullptr;
     Pipeline* m_pipeline = nullptr;
@@ -318,6 +327,8 @@ public:
         for (auto& q : m_deletionQueues) flush(q);
         m_buffers.forEach([](Buffer& b) { b.buffer->release(); });
         m_textures.forEach([](Texture& t) {
+            for (MTL::Texture* v : t.views)
+                if (v) v->release();
             if (t.owned && t.texture) t.texture->release();
         });
         m_samplers.forEach([](Sampler& s) { s.state->release(); });
@@ -326,7 +337,8 @@ public:
             s.library->release();
         });
         m_pipelines.forEach([](Pipeline& p) {
-            p.state->release();
+            if (p.state) p.state->release();
+            if (p.compute) p.compute->release();
             if (p.depthState) p.depthState->release();
         });
         for (Timing& t : m_timing)
@@ -380,7 +392,7 @@ public:
         }
         MTL::TextureUsage usage = MTL::TextureUsageUnknown;
         if (any(desc.usage & TextureUsage::Sampled)) usage |= MTL::TextureUsageShaderRead;
-        if (any(desc.usage & TextureUsage::Storage)) usage |= MTL::TextureUsageShaderWrite;
+        if (any(desc.usage & TextureUsage::Storage)) usage |= MTL::TextureUsageShaderRead | MTL::TextureUsageShaderWrite;
         if (any(desc.usage & (TextureUsage::RenderTarget | TextureUsage::DepthStencil)))
             usage |= MTL::TextureUsageRenderTarget;
         td->setUsage(usage);
@@ -570,23 +582,47 @@ public:
             p.depthState = m_device->newDepthStencilState(dd);
             dd->release();
         }
+        placeSets(p, desc.setLayouts);
+        return m_pipelines.add(std::move(p));
+    }
+
+    PipelineHandle createComputePipeline(const ComputePipelineDesc& desc) override {
+        ScopedPool pool;
+        const Shader* shader = m_shaders.get(desc.shader);
+        if (!shader) {
+            log::error("Metal: pipeline '{}' has no valid shader", desc.debugName);
+            return {};
+        }
+        NS::Error* error = nullptr;
+        Pipeline p;
+        p.compute = m_device->newComputePipelineState(shader->function, &error);
+        if (!p.compute) {
+            log::error("Metal: pipeline '{}' failed: {}", desc.debugName, error ? error->localizedDescription()->utf8String() : "unknown error");
+            return {};
+        }
+        p.group = MTL::Size(desc.groupX, desc.groupY, desc.groupZ);
+        placeSets(p, desc.setLayouts);
+        return m_pipelines.add(std::move(p));
+    }
+
+    // Where each set's bindings begin in Metal's argument tables.
+    void placeSets(Pipeline& p, std::span<const DescriptorSetLayoutHandle> layouts) {
         std::array<u32, 3> running{};
-        AYANA_VERIFY(desc.setLayouts.size() <= kMaxDescriptorSets, "too many descriptor sets");
-        p.setCount = static_cast<u32>(desc.setLayouts.size());
-        for (usize s = 0; s < desc.setLayouts.size(); ++s) {
+        AYANA_VERIFY(layouts.size() <= kMaxDescriptorSets, "too many descriptor sets");
+        p.setCount = static_cast<u32>(layouts.size());
+        for (usize s = 0; s < layouts.size(); ++s) {
             p.setBase[s] = running;
-            if (const SetLayout* l = m_setLayouts.get(desc.setLayouts[s]))
+            if (const SetLayout* l = m_setLayouts.get(layouts[s]))
                 for (usize k = 0; k < 3; ++k) running[k] += l->counts[k];
         }
-        AYANA_VERIFY(running[0] + kMaxVertexBuffers <= kVertexBufferTop + 1,
-                     "too many buffer bindings for the Metal argument table");
-        return m_pipelines.add(std::move(p));
+        AYANA_VERIFY(running[0] + kMaxVertexBuffers <= kVertexBufferTop + 1, "too many buffer bindings for the Metal argument table");
     }
 
     // --- Destruction (deferred) ---
     void destroy(BufferHandle h) override { defer(m_buffers.take(h).buffer); }
     void destroy(TextureHandle h) override {
         Texture t = m_textures.take(h);
+        for (MTL::Texture* v : t.views) defer(v);
         if (t.owned) defer(t.texture);
     }
     void destroy(SamplerHandle h) override { defer(m_samplers.take(h).state); }
@@ -598,6 +634,7 @@ public:
     void destroy(PipelineHandle h) override {
         Pipeline p = m_pipelines.take(h);
         defer(p.state);
+        defer(p.compute);
         if (p.depthState) defer(p.depthState);
     }
     void destroy(DescriptorSetLayoutHandle h) override { m_setLayouts.take(h); }
@@ -705,9 +742,21 @@ public:
         a->setStartOfFragmentSampleIndex(at + 2);
         a->setEndOfFragmentSampleIndex(at + 3);
         t.passes.emplace_back(name.empty() ? "(unnamed)" : name);
+        t.compute.push_back(false);
+    }
+    void timePass(MTL::ComputePassDescriptor* cp, std::string_view name) {
+        Timing& t = m_timing[m_frameIndex];
+        if (t.frame == 0 || t.passes.size() == kTimedPasses) return;
+        const NS::UInteger at = t.passes.size() * 4;
+        MTL::ComputePassSampleBufferAttachmentDescriptor* a = cp->sampleBufferAttachments()->object(0);
+        a->setSampleBuffer(t.samples);
+        a->setStartOfEncoderSampleIndex(at);
+        a->setEndOfEncoderSampleIndex(at + 1);
+        t.passes.emplace_back(name.empty() ? "(unnamed)" : name);
+        t.compute.push_back(true);
     }
 
-    CommandList* beginCommandList(QueueType) override {
+    CommandList* beginCommandList() override {
         if (m_usedLists == m_lists.size()) m_lists.push_back(std::make_unique<MetalCommandList>(*this));
         MetalCommandList* list = m_lists[m_usedLists++].get();
         list->begin(m_queue->commandBuffer());
@@ -736,6 +785,17 @@ public:
     // --- Backend internals ---
     Buffer* buffer(BufferHandle h) { return m_buffers.get(h); }
     Texture* texture(TextureHandle h) { return m_textures.get(h); }
+    // What a binding shows of a texture: all of it, or one level of one layer.
+    MTL::Texture* bound(Texture& t, const DescriptorWrite& w, bool storage) {
+        if (w.mip == kAllMips && !(storage && (t.desc.mipLevels > 1 || t.desc.layers > 1))) return t.texture;
+        const u32 mip = w.mip == kAllMips ? 0 : w.mip;
+        AYANA_VERIFY(mip < t.desc.mipLevels && w.layer < t.desc.layers, "a descriptor of no such mip level or layer");
+        if (t.desc.mipLevels == 1 && t.desc.layers == 1) return t.texture;
+        if (t.views.empty()) t.views.resize(usize{t.desc.mipLevels} * t.desc.layers, nullptr);
+        MTL::Texture*& view = t.views[usize{w.layer} * t.desc.mipLevels + mip];
+        if (!view) view = t.texture->newTextureView(t.texture->pixelFormat(), MTL::TextureType2D, NS::Range::Make(mip, 1), NS::Range::Make(w.layer, 1));
+        return view;
+    }
     Sampler* sampler(SamplerHandle h) { return m_samplers.get(h); }
     Pipeline* pipeline(PipelineHandle h) { return m_pipelines.get(h); }
     DescriptorSet* descriptorSet(DescriptorSetHandle h) { return m_sets.get(h); }
@@ -759,6 +819,7 @@ private:
     struct Timing {
         MTL::CounterSampleBuffer* samples = nullptr; // vertex start, end, fragment start, end for each pass
         std::vector<std::string> passes;
+        std::vector<bool> compute; // which have only the first two
         u64 frame = 0; // 0: not measured
     };
 
@@ -770,6 +831,7 @@ private:
             NS::Data* data = t.samples->resolveCounterRange(NS::Range::Make(0, t.passes.size() * 4));
             if (!data || data->length() < t.passes.size() * 4 * sizeof(u64)) {
                 t.passes.clear();
+                t.compute.clear();
                 return;
             }
             // GPU ticks to nanoseconds, from how far both clocks went since timings were switched on.
@@ -785,6 +847,7 @@ private:
             for (usize i = 0; i < t.passes.size(); ++i) {
                 u64 ticks = 0;
                 for (const u64* stage : {s + i * 4, s + i * 4 + 2}) { // a pass without triangles has no vertex stage
+                    if (t.compute[i] && stage != s + i * 4) continue;
                     if (!valid(stage[0]) || !valid(stage[1]) || stage[1] < stage[0]) continue;
                     ticks += stage[1] - stage[0];
                     first = std::min(first, stage[0]);
@@ -795,6 +858,7 @@ private:
             m_gpuTimes.totalMs = last > first ? static_cast<f64>(last - first) * nsPerTick / 1e6 : 0.0;
         }
         t.passes.clear();
+        t.compute.clear();
     }
 
     void defer(NS::Object* obj) {
@@ -891,14 +955,14 @@ TextureHandle MetalSwapchain::acquireNextImage() {
 // --- Command list implementation -----------------------------------------------------------
 
 MTL::BlitCommandEncoder* MetalCommandList::blit() {
-    AYANA_ASSERT(m_render == nullptr, "copy commands are not allowed inside a render pass");
+    AYANA_ASSERT(m_render == nullptr && m_compute == nullptr, "copy commands are not allowed inside a pass");
     if (!m_blit) m_blit = m_cb->blitCommandEncoder();
     return m_blit;
 }
 
 void MetalCommandList::beginRenderPass(const RenderPassDesc& desc) {
     endBlit();
-    AYANA_ASSERT(m_render == nullptr, "render pass already open");
+    AYANA_ASSERT(m_render == nullptr && m_compute == nullptr, "a pass is already open");
     MTL::RenderPassDescriptor* rp = MTL::RenderPassDescriptor::renderPassDescriptor();
     for (usize i = 0; i < desc.colors.size(); ++i) {
         const ColorAttachment& c = desc.colors[i];
@@ -952,8 +1016,48 @@ void MetalCommandList::endRenderPass() {
     m_passDesc = nullptr;
 }
 
+void MetalCommandList::beginComputePass(std::string_view debugName) {
+    endBlit();
+    AYANA_ASSERT(m_render == nullptr && m_compute == nullptr, "a pass is already open");
+    MTL::ComputePassDescriptor* cp = MTL::ComputePassDescriptor::computePassDescriptor();
+    m_device.timePass(cp, debugName);
+    m_compute = m_cb->computeCommandEncoder(cp); // its dispatches run one after the other, each seeing what the last one wrote
+    if (!debugName.empty()) m_compute->setLabel(nsString(debugName));
+    m_pipeline = nullptr;
+    m_dirtySets = ~0u;
+}
+
+void MetalCommandList::endComputePass() {
+    AYANA_ASSERT(m_compute != nullptr, "no compute pass open");
+    m_compute->endEncoding();
+    m_compute = nullptr;
+}
+
+void MetalCommandList::dispatch(u32 x, u32 y, u32 z) {
+    AYANA_VERIFY(m_compute && m_pipeline, "dispatch needs a compute pass and a pipeline");
+    if (x == 0 || y == 0 || z == 0) return;
+    flushBindings();
+    m_compute->dispatchThreadgroups(MTL::Size(x, y, z), m_pipeline->group);
+}
+
+void MetalCommandList::drawIndexedIndirect(BufferHandle arguments, u64 offset, u32 count) {
+    Buffer* b = m_device.buffer(arguments);
+    AYANA_VERIFY(b != nullptr, "invalid buffer in drawIndexedIndirect");
+    flushBindings();
+    for (u32 i = 0; i < count; ++i)
+        m_render->drawIndexedPrimitives(m_pipeline->primitive, m_indexType, m_indexBuffer, m_indexOffset, b->buffer, offset + i * sizeof(DrawIndexedArguments));
+}
+
 void MetalCommandList::setPipeline(PipelineHandle handle) {
     Pipeline* p = m_device.pipeline(handle);
+    if (p && m_compute) {
+        AYANA_VERIFY(p->compute != nullptr, "a compute pass needs a compute pipeline");
+        m_compute->setComputePipelineState(p->compute);
+        if (p != m_pipeline) m_dirtySets = ~0u;
+        m_pipeline = p;
+        return;
+    }
+    AYANA_VERIFY(!p || p->state != nullptr, "a render pass needs a graphics pipeline");
     AYANA_VERIFY(p != nullptr && m_render != nullptr, "setPipeline needs a valid pipeline inside a render pass");
     m_render->setRenderPipelineState(p->state);
     if (p->depthState) m_render->setDepthStencilState(p->depthState);
@@ -1013,6 +1117,7 @@ void MetalCommandList::flushBindings() {
             const NS::UInteger index = m_pipeline->setBase[s][static_cast<usize>(kind)] + entry.localIndex;
             const bool vs = any(entry.binding.stages & ShaderStage::Vertex);
             const bool fs = any(entry.binding.stages & ShaderStage::Fragment);
+            const bool storage = entry.binding.type == DescriptorType::StorageTexture;
             switch (kind) {
             case SlotKind::Buffer: {
                 Buffer* b = m_device.buffer(w.buffer);
@@ -1022,6 +1127,10 @@ void MetalCommandList::flushBindings() {
                     if (dynamicIndex < m_sets[s].dynamicCount) offset += m_sets[s].dynamicOffsets[dynamicIndex];
                     ++dynamicIndex;
                 }
+                if (m_compute) {
+                    m_compute->setBuffer(b->buffer, offset, index);
+                    break;
+                }
                 if (vs) m_render->setVertexBuffer(b->buffer, offset, index);
                 if (fs) m_render->setFragmentBuffer(b->buffer, offset, index);
                 break;
@@ -1029,13 +1138,22 @@ void MetalCommandList::flushBindings() {
             case SlotKind::Texture: {
                 Texture* t = m_device.texture(w.texture);
                 if (!t) break;
-                if (vs) m_render->setVertexTexture(t->texture, index);
-                if (fs) m_render->setFragmentTexture(t->texture, index);
+                MTL::Texture* shown = m_device.bound(*t, w, storage);
+                if (m_compute) {
+                    m_compute->setTexture(shown, index);
+                    break;
+                }
+                if (vs) m_render->setVertexTexture(shown, index);
+                if (fs) m_render->setFragmentTexture(shown, index);
                 break;
             }
             case SlotKind::Sampler: {
                 Sampler* smp = m_device.sampler(w.sampler);
                 if (!smp) break;
+                if (m_compute) {
+                    m_compute->setSamplerState(smp->state, index);
+                    break;
+                }
                 if (vs) m_render->setVertexSamplerState(smp->state, index);
                 if (fs) m_render->setFragmentSamplerState(smp->state, index);
                 break;

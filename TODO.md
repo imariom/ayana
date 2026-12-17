@@ -392,7 +392,7 @@ Goal: a small 3D scene you can play, with textured models, shadows, physics and 
   - Depends on: 0.11, 2.5
   - Approach: meshoptimizer (MIT)
 
-- [ ] **3.11 Add compute and indirect drawing to the RHI** `[MUST]` `[L]`
+- [x] **3.11 Add compute and indirect drawing to the RHI** `[MUST]` `[L]`
   - Why: occlusion culling, GPU particles and later effects need it
   - Current state: graphics pipelines only (`engine/rhi/include/ayana/rhi/Device.h:63`); `QueueType` is ignored
   - Done when: GPU tests run compute shaders that write buffers and textures, and draw from a GPU-written buffer, on both backends

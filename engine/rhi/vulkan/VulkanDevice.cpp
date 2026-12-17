@@ -94,6 +94,7 @@ VkDescriptorType toVk(DescriptorType t) {
     case DescriptorType::StorageBuffer: return VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     case DescriptorType::SampledTexture: return VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
     case DescriptorType::Sampler: return VK_DESCRIPTOR_TYPE_SAMPLER;
+    case DescriptorType::StorageTexture: return VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
     }
     return VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
 }
@@ -145,6 +146,8 @@ VkImageLayout layoutFor(ResourceState s) {
     case ResourceState::CopySrc: return VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
     case ResourceState::CopyDst: return VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     case ResourceState::Present: return VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    case ResourceState::ShaderWrite:
+    case ResourceState::IndirectRead: return VK_IMAGE_LAYOUT_GENERAL;
     }
     return VK_IMAGE_LAYOUT_GENERAL;
 }
@@ -187,11 +190,13 @@ struct SetLayout {
 struct DescriptorSet {
     VkDescriptorSet set = VK_NULL_HANDLE;
     VkDescriptorPool pool = VK_NULL_HANDLE;
+    std::vector<u32> storageTextures; // the bindings that are
 };
 
 struct Pipeline {
     VkPipeline pipeline = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
+    VkPipelineBindPoint point = VK_PIPELINE_BIND_POINT_GRAPHICS;
     u32 setCount = 0;
 };
 
@@ -256,6 +261,10 @@ public:
 
     void beginRenderPass(const RenderPassDesc& desc) override;
     void endRenderPass() override;
+    void beginComputePass(std::string_view debugName) override;
+    void endComputePass() override;
+    void dispatch(u32 x, u32 y, u32 z) override;
+    void drawIndexedIndirect(BufferHandle arguments, u64 offset, u32 count) override;
     void setPipeline(PipelineHandle pipeline) override;
     void setViewport(const Viewport& vp) override;
     void setScissor(const Rect& rect) override;
@@ -290,7 +299,7 @@ private:
     std::vector<TextureHandle> m_passTargets; // attachments of the open pass whose content is kept for reading
     bool m_passHasDebugGroup = false;
     bool m_passTimed = false;
-    bool m_inPass = false;
+    bool m_inPass = false, m_inCompute = false;
 };
 
 // --- Device ------------------------------------------------------------------------------------
@@ -308,6 +317,7 @@ public:
     SamplerHandle createSampler(const SamplerDesc& desc) override;
     ShaderHandle createShader(const ShaderDesc& desc) override;
     PipelineHandle createGraphicsPipeline(const GraphicsPipelineDesc& desc) override;
+    PipelineHandle createComputePipeline(const ComputePipelineDesc& desc) override;
     DescriptorSetLayoutHandle createDescriptorSetLayout(const DescriptorSetLayoutDesc& desc) override;
     DescriptorSetHandle createDescriptorSet(DescriptorSetLayoutHandle layout) override;
     void updateDescriptorSet(DescriptorSetHandle set, std::span<const DescriptorWrite> writes) override;
@@ -344,7 +354,8 @@ public:
     void setTimings(bool on) override;
     const GpuFrameTimes& gpuTimes() const override { return m_gpuTimes; }
     GpuMemory memory() override;
-    CommandList* beginCommandList(QueueType queue) override;
+    CommandList* beginCommandList() override;
+    bool multiDraw() const { return m_multiDraw; }
     void submit(CommandList* list, const SubmitDesc& desc) override;
     void waitIdle() override {
         if (m_device) vkDeviceWaitIdle(m_device);
@@ -386,7 +397,7 @@ private:
     VmaAllocator m_allocator = nullptr;
     DeviceInfo m_info;
     bool m_debugUtils = false;
-    bool m_anisotropy = false, m_blockCompression = false;
+    bool m_anisotropy = false, m_blockCompression = false, m_multiDraw = false;
 
     HandlePool<BufferHandle, Buffer> m_buffers;
     HandlePool<TextureHandle, Texture> m_textures;
@@ -578,6 +589,7 @@ bool VulkanDevice::init(const DeviceDesc& desc) {
     vkGetPhysicalDeviceFeatures(m_physical, &supported);
     m_anisotropy = supported.samplerAnisotropy == VK_TRUE;
     m_blockCompression = supported.textureCompressionBC == VK_TRUE;
+    m_multiDraw = supported.multiDrawIndirect == VK_TRUE;
     VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
     f13.dynamicRendering = VK_TRUE;
     f13.synchronization2 = VK_TRUE;
@@ -589,6 +601,8 @@ bool VulkanDevice::init(const DeviceDesc& desc) {
     features.pNext = &f11;
     features.features.samplerAnisotropy = supported.samplerAnisotropy;
     features.features.textureCompressionBC = supported.textureCompressionBC;
+    features.features.multiDrawIndirect = supported.multiDrawIndirect;
+    features.features.drawIndirectFirstInstance = supported.drawIndirectFirstInstance; // every desktop GPU has it, and so do lavapipe and MoltenVK
     const float priority = 1.0f;
     VkDeviceQueueCreateInfo qci{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
     qci.queueFamilyIndex = m_queueFamily;
@@ -680,6 +694,7 @@ VkDescriptorPool VulkanDevice::newDescriptorPool() {
                                           {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1024},
                                           {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1024},
                                           {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 4096},
+                                          {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 512},
                                           {VK_DESCRIPTOR_TYPE_SAMPLER, 4096}};
     VkDescriptorPoolCreateInfo pci{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
     pci.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
@@ -738,6 +753,7 @@ BufferHandle VulkanDevice::createBuffer(const BufferDesc& desc) {
     if (any(desc.usage & BufferUsage::Index)) bci.usage |= VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
     if (any(desc.usage & BufferUsage::Uniform)) bci.usage |= VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
     if (any(desc.usage & BufferUsage::Storage)) bci.usage |= VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+    if (any(desc.usage & BufferUsage::Indirect)) bci.usage |= VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
     VmaAllocationCreateInfo aci{};
     aci.usage = VMA_MEMORY_USAGE_AUTO;
     if (desc.memory == MemoryType::Upload)
@@ -929,6 +945,8 @@ DescriptorSetHandle VulkanDevice::createDescriptorSet(DescriptorSetLayoutHandle 
         log::error("Vulkan: descriptor set allocation failed");
         return {};
     }
+    for (const DescriptorBinding& b : layout->bindings)
+        if (b.type == DescriptorType::StorageTexture) s.storageTextures.push_back(b.binding);
     return m_sets.add(std::move(s));
 }
 
@@ -954,11 +972,13 @@ void VulkanDevice::updateDescriptorSet(DescriptorSetHandle h, std::span<const De
             x.descriptorType = any(b->desc.usage & BufferUsage::Storage) ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER
                                                                          : VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
         } else if (w.texture) {
-            const Texture* t = m_textures.get(w.texture);
+            Texture* t = m_textures.get(w.texture);
             if (!t) continue;
-            images[i] = {VK_NULL_HANDLE, t->view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+            const bool storage = std::ranges::find(set->storageTextures, w.binding) != set->storageTextures.end();
+            const VkImageView view = w.mip == kAllMips && !storage ? t->view : attachmentView(*t, w.mip == kAllMips ? 0 : w.mip, w.layer);
+            images[i] = {VK_NULL_HANDLE, view, storage ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
             x.pImageInfo = &images[i];
-            x.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+            x.descriptorType = storage ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
         } else if (w.sampler) {
             const Sampler* s = m_samplers.get(w.sampler);
             if (!s) continue;
@@ -1082,6 +1102,36 @@ PipelineHandle VulkanDevice::createGraphicsPipeline(const GraphicsPipelineDesc& 
     pci.pDynamicState = &dy;
     pci.layout = p.layout;
     if (vkCreateGraphicsPipelines(m_device, VK_NULL_HANDLE, 1, &pci, nullptr, &p.pipeline) != VK_SUCCESS) {
+        log::error("Vulkan: pipeline '{}' failed", desc.debugName);
+        vkDestroyPipelineLayout(m_device, p.layout, nullptr);
+        return {};
+    }
+    return m_pipelines.add(std::move(p));
+}
+
+PipelineHandle VulkanDevice::createComputePipeline(const ComputePipelineDesc& desc) {
+    const Shader* shader = m_shaders.get(desc.shader);
+    if (!shader) {
+        log::error("Vulkan: pipeline '{}' has no shader", desc.debugName);
+        return {};
+    }
+    Pipeline p;
+    p.point = VK_PIPELINE_BIND_POINT_COMPUTE;
+    std::vector<VkDescriptorSetLayout> setLayouts;
+    for (DescriptorSetLayoutHandle h : desc.setLayouts)
+        if (SetLayout* l = m_setLayouts.get(h)) setLayouts.push_back(l->layout);
+    p.setCount = static_cast<u32>(setLayouts.size());
+    VkPipelineLayoutCreateInfo lci{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+    lci.setLayoutCount = p.setCount;
+    lci.pSetLayouts = setLayouts.data();
+    AYANA_VK_CHECK(vkCreatePipelineLayout(m_device, &lci, nullptr, &p.layout));
+    VkComputePipelineCreateInfo ci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
+    ci.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    ci.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+    ci.stage.module = shader->module;
+    ci.stage.pName = shader->entry.c_str();
+    ci.layout = p.layout;
+    if (vkCreateComputePipelines(m_device, VK_NULL_HANDLE, 1, &ci, nullptr, &p.pipeline) != VK_SUCCESS) {
         log::error("Vulkan: pipeline '{}' failed", desc.debugName);
         vkDestroyPipelineLayout(m_device, p.layout, nullptr);
         return {};
@@ -1229,7 +1279,7 @@ void VulkanDevice::endFrame() {
     vkQueueSubmit(m_queue, 0, nullptr, m_frames[m_frameIndex].fence);
 }
 
-CommandList* VulkanDevice::beginCommandList(QueueType) {
+CommandList* VulkanDevice::beginCommandList() {
     Frame& f = m_frames[m_frameIndex];
     if (f.used == f.buffers.size()) {
         VkCommandBufferAllocateInfo ai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
@@ -1508,7 +1558,7 @@ void VulkanCommandList::memoryBarrier() {
 }
 
 void VulkanCommandList::beginRenderPass(const RenderPassDesc& desc) {
-    AYANA_VERIFY(!m_inPass, "render pass already open");
+    AYANA_VERIFY(!m_inPass && !m_inCompute, "a pass is already open");
     std::array<VkRenderingAttachmentInfo, kMaxColorAttachments> colors{};
     VkExtent2D extent{0, 0};
     m_passTargets.clear();
@@ -1590,12 +1640,47 @@ void VulkanCommandList::endRenderPass() {
     m_passTargets.clear();
 }
 
+void VulkanCommandList::beginComputePass(std::string_view debugName) {
+    AYANA_VERIFY(!m_inPass && !m_inCompute, "a pass is already open");
+    m_passHasDebugGroup = m_device.debugUtils() && !debugName.empty();
+    if (m_passHasDebugGroup) pushDebugGroup(debugName);
+    memoryBarrier(); // what was copied or written before
+    m_passTimed = m_device.timePassStart(m_cb, debugName);
+    m_inCompute = true;
+}
+
+void VulkanCommandList::endComputePass() {
+    AYANA_VERIFY(m_inCompute, "no compute pass open");
+    if (m_passTimed) m_device.timePassEnd(m_cb);
+    m_inCompute = false;
+    memoryBarrier();
+    if (m_passHasDebugGroup) popDebugGroup();
+}
+
+void VulkanCommandList::dispatch(u32 x, u32 y, u32 z) {
+    AYANA_VERIFY(m_inCompute && m_pipeline, "dispatch needs a compute pass and a pipeline");
+    flushBindings();
+    vkCmdDispatch(m_cb, x, y, z);
+}
+
+void VulkanCommandList::drawIndexedIndirect(BufferHandle arguments, u64 offset, u32 count) {
+    Buffer* b = m_device.buffer(arguments);
+    AYANA_VERIFY(b, "invalid buffer in drawIndexedIndirect");
+    flushBindings();
+    constexpr u32 kStride = sizeof(DrawIndexedArguments);
+    static_assert(kStride == sizeof(VkDrawIndexedIndirectCommand));
+    if (m_device.multiDraw() || count <= 1) vkCmdDrawIndexedIndirect(m_cb, b->buffer, offset, count, kStride);
+    else
+        for (u32 i = 0; i < count; ++i) vkCmdDrawIndexedIndirect(m_cb, b->buffer, offset + u64{i} * kStride, 1, kStride);
+}
+
 void VulkanCommandList::setPipeline(PipelineHandle h) {
     Pipeline* p = m_device.pipeline(h);
     AYANA_VERIFY(p, "invalid pipeline");
+    AYANA_VERIFY((p->point == VK_PIPELINE_BIND_POINT_COMPUTE) == m_inCompute, "the pipeline isn't for this kind of pass");
     if (p == m_pipeline) return;
     m_pipeline = p;
-    vkCmdBindPipeline(m_cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p->pipeline);
+    vkCmdBindPipeline(m_cb, p->point, p->pipeline);
     for (BoundSet& s : m_sets) s.dirty = true; // rebind against the new layout
 }
 
@@ -1639,7 +1724,7 @@ void VulkanCommandList::flushBindings() {
         if (!b.dirty) continue;
         DescriptorSet* s = m_device.descriptorSet(b.set);
         if (!s) continue;
-        vkCmdBindDescriptorSets(m_cb, VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipeline->layout, i, 1, &s->set, b.offsetCount,
+        vkCmdBindDescriptorSets(m_cb, m_pipeline->point, m_pipeline->layout, i, 1, &s->set, b.offsetCount,
                                 b.offsets.data());
         b.dirty = false;
     }

@@ -4103,6 +4103,18 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-268 Compute shaders and draws from the GPU in the RHI (2026-12-17, TODO 3.11)
+
+* **Compute passes** beside render passes: `beginComputePass`, `dispatch`, `endComputePass`, with pipelines and descriptor sets as before. Within a pass, what one
+  dispatch writes needs a `barrier()` before the next one reads it; what a pass wrote, everything after it sees. Metal does the first by itself, Vulkan doesn't,
+  so code that forgets it works on one and not on the other: the tests run on both.
+* **Storage textures** are bound as one mip level of one layer, for reading and writing, so a shader can make a level from the one above. A sampled texture can be
+  bound as one level too.
+* **`drawIndexedIndirect`** takes its numbers from a buffer, which a shader may have written. An instance count of 0 draws nothing, which is how culling on the
+  GPU will leave things out. There's no draw count from the GPU: Metal would need its indirect command buffers for that.
+* **A group's size is given with the pipeline** too, since Metal's shaders don't carry it.
+* **`QueueType` is gone.** Nothing used it, and both backends ignored it. Compute runs on the same queue as drawing, in order.
+
 ## D-267 Levels of detail (2026-12-17, TODO 3.10)
 
 * **Made at import** by meshoptimizer (MIT): up to six versions of a mesh, each with about half the triangles of the one before. They use the mesh's own vertices, so
