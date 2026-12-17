@@ -4,6 +4,7 @@ add_library(ayana_assets STATIC
     src/CgltfImpl.c
     src/Image.cpp
     src/Import.cpp
+    src/Sky.cpp
     src/Slicing.cpp
     src/Tangents.cpp
     src/Model.cpp

@@ -113,6 +113,12 @@ struct Light {
 AYANA_COMPONENT(DisplayName = "Sky and Fog", Category = "Rendering", Icon = "sun")
 struct Environment3D {
     bool enabled = true;
+    AYANA_FIELD(DisplayName = "Sky Picture", Asset = Sky, Tooltip = "A .hdr picture of all that's around, in place of the sky's colors and clouds. It lights the scene too, times Ambient Strength")
+    std::string skyPicture;
+    AYANA_FIELD(DisplayName = "Picture Turn", Step = 1, Tooltip = "Degrees to the left")
+    float pictureTurn = 0.0f;
+    AYANA_FIELD(DisplayName = "Picture Strength", Min = 0, Max = 100, Step = 0.05, Tooltip = "How bright the picture looks")
+    float pictureStrength = 1.0f;
     AYANA_FIELD(Color)
     math::vec3 skyTop{0.24f, 0.46f, 0.78f}; // sRGB, as all its colors
     AYANA_FIELD(Color)

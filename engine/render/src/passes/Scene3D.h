@@ -70,7 +70,7 @@ private:
     // See-through meshes and sprites, from the furthest to the nearest.
     void drawBlended(rhi::CommandList& cmd, const RenderWorld& world, const Camera& camera, const Sprites::View& sprites, u32 frame, rhi::DescriptorSetHandle view);
     void drawLines(rhi::CommandList& cmd, std::span<const LineDraw> lines, u32 frame);
-    void fullscreen(rhi::CommandList& cmd, rhi::PipelineHandle pipeline, u32 frame);
+    void fullscreen(rhi::CommandList& cmd, rhi::PipelineHandle pipeline, u32 frame, rhi::DescriptorSetHandle texture = {});
     void drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u32 firstObject, u32 frame, rhi::DescriptorSetHandle view);
 
     Context& m_ctx;
@@ -94,14 +94,19 @@ private:
         rhi::TextureHandle texture; // a layer for each cascade
         rhi::DescriptorSetHandle set; // of m_viewLayout, with the light buffers it was made for
         rhi::BufferHandle lights, cells;
+        rhi::TextureHandle sky;
         u32 layers = 0;
     };
     ShadowMap makeShadowMap(u32 size, u32 layers);
     void destroyShadowMap(ShadowMap& map);
-    rhi::DescriptorSetHandle viewSet(ShadowMap& map); // made again when a buffer has grown
+    rhi::DescriptorSetHandle viewSet(ShadowMap& map, rhi::TextureHandle sky); // made again when a buffer has grown
     void addLights(const RenderWorld& world, const Camera& camera, float aspect, FrameUniforms& fu);
     ShadowMap m_shadowMap, m_noShadow; // the latter: one pixel that's never in shadow, for views without
     bool m_noShadowReady = false;
+    rhi::TextureHandle m_noSky;       // a black cube, for views without a picture
+    rhi::SamplerHandle m_skySampler;
+    rhi::DescriptorSetHandle m_skySet; // of Context::textureLayout: the sky pass's
+    rhi::TextureHandle m_skySetFor;
     std::array<std::vector<Drawn>, kMaxCascades> m_casters;
     bool m_warnedObjects = false, m_warnedLights = false;
     StorageRing m_lights, m_lightCells, m_lines;

@@ -3,6 +3,8 @@
 import common;
 
 [[vk::binding(0, 0)]] ConstantBuffer<FrameData> frame;
+[[vk::binding(0, 1)]] TextureCube skyPicture;
+[[vk::binding(1, 1)]] SamplerState skySampler;
 
 struct VSOut {
     float4 position : SV_Position;
@@ -48,6 +50,11 @@ float4 fsMain(VSOut i) : SV_Target {
     float4 farPoint = mul(frame.invViewProj, float4(i.ndc, 0.0, 1.0)); // reverse-Z: far = 0
     float3 dir = -toEye(frame, farPoint.xyz / farPoint.w);
     float up = dir.y;
+    if (frame.picture.x > 0.0) { // with its own sun and clouds
+        float3 seen = skyPicture.SampleLevel(skySampler, inPicture(frame, dir), 0.0).rgb * frame.picture.z;
+        float4 mist = fogBetween(frame, dir, 2000.0);
+        return float4(lerp(seen, mist.rgb, mist.w * pow(1.0 - saturate(up), 5.0)), 0.0);
+    }
     float3 zenith = frame.skyTop.rgb;
     float3 horizon = frame.skyHorizon.rgb;
     float3 ground = frame.skyBelow.rgb;

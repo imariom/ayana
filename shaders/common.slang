@@ -28,6 +28,9 @@ public struct FrameData {
     public float4 cloudColor;     // rgb
     public float4 fogColor;       // rgb, w = density
     public float4 fog;            // x = where it starts, y = its floor, z = how fast it thins above that, w = the sun's glow in it
+    public float4 picture;        // x = 1: the sky is a picture, y = its last mip level, z = how bright it looks, w = how much it lights
+    public float4 turn;           // xy = the cosine and sine of how far it's turned
+    public float4 around[9];      // the light it gives from all sides (assets::ImportedSky::around)
 };
 
 public struct ObjectData {
@@ -40,6 +43,11 @@ public struct ObjectData {
 };
 
 public static const float PI = 3.14159265359;
+
+// A direction in the world, as the sky picture has it.
+public float3 inPicture(FrameData frame, float3 d) {
+    return float3(d.x * frame.turn.x - d.z * frame.turn.y, d.y, d.x * frame.turn.y + d.z * frame.turn.x);
+}
 
 // The way from a point to the eye: all the same for an orthographic camera, which looks along its -Z.
 public float3 toEye(FrameData frame, float3 worldPos) {

@@ -642,6 +642,9 @@ What's around a 3D scene (D-255): the sky's colors and clouds, the light that co
 | Property | Type | Access | Description |
 |---|---|---|---|
 | `Enabled` | `bool` | get, set |  |
+| `SkyPicture` | `string` | get, set |  |
+| `PictureTurn` | `float` | get, set |  |
+| `PictureStrength` | `float` | get, set |  |
 | `SkyTop` | `Vector3` | get, set | sRGB, as all its colors |
 | `SkyHorizon` | `Vector3` | get, set |  |
 | `SkyGround` | `Vector3` | get, set |  |

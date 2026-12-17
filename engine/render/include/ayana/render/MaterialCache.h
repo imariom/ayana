@@ -4,6 +4,7 @@
 #include "ayana/assets/Import.h"
 #include "ayana/render/BackgroundImports.h"
 #include "ayana/render/MaterialAsset.h"
+#include "ayana/render/SkyCache.h"
 #include "ayana/rhi/Device.h"
 
 #include <array>
@@ -46,6 +47,8 @@ public:
     bool loading(const std::string& path) const;
     void update();
     void onAssetsChanged(std::span<const assets::AssetChange> changes);
+
+    SkyCache skies; // the same files' life, so whoever has materials has these
 
 private:
     struct Pixels { // every mip level
