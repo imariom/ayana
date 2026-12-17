@@ -752,6 +752,16 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         break;
     }
 
+    out.post = {};
+    for (const EntityId id : all()) {
+        const PostProcessing3D* p = get<PostProcessing3D>(id);
+        if (!p || !p->enabled || !isActiveInHierarchy(id)) continue;
+        out.post = {.exposure = clamp(p->exposure, -10.0f, 10.0f), .autoExposure = p->autoExposure, .autoRange = clamp(p->autoRange, 0.0f, 10.0f), .autoSpeed = std::max(p->autoSpeed, 0.0f),
+                    .contrast = clamp(p->contrast, 0.0f, 2.0f), .saturation = clamp(p->saturation, 0.0f, 2.0f), .temperature = clamp(p->temperature, -1.0f, 1.0f),
+                    .tint = clamp(p->tint, -1.0f, 1.0f), .filter = {srgbToLinear(p->filter.x), srgbToLinear(p->filter.y), srgbToLinear(p->filter.z)}};
+        break;
+    }
+
     // 2D shadows (D-141): one row per light that has them, from every caster in the scene.
     if (std::any_of(out.lights2D.begin(), out.lights2D.end(), [](const auto& l) { return l.shadowRow >= 0; })) {
         const std::vector<ShadowOutline> casters = gatherShadowCasters(*this);

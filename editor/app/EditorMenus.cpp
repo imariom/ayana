@@ -247,7 +247,7 @@ std::vector<MenuItem> EditorApp::createMenuItems(bool asChild) {
             submenu("2D Object", {item("Sprite", {}, make(C::Sprite)), item("Tilemap", {}, make(C::Tilemap))}),
             submenu("Light", {item("Directional Light", {}, make(C::DirectionalLight)), item("Point Light", {}, make(C::PointLight)),
                               item("Spot Light", {}, make(C::SpotLight)),
-                              item("2D Light", {}, make(C::Light2D)), item("Sky and Fog", {}, make(C::Environment))}),
+                              item("2D Light", {}, make(C::Light2D)), item("Sky and Fog", {}, make(C::Environment)), item("Post Processing", {}, make(C::PostProcessing))}),
             item("Camera", {}, make(C::Camera)), item("Audio Source", {}, make(C::AudioSource)),
             item("Particle Emitter 2D", {}, make(C::ParticleEmitter)),
             submenu("Effects", [this, asChild] {

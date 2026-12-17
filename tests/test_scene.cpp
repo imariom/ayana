@@ -849,6 +849,24 @@ TEST_CASE("the sky and fog of a 3D scene come from its first Sky and Fog, and go
     CHECK(world.skyAmbient == plain.skyAmbient);
 }
 
+TEST_CASE("the look of a 3D scene comes from its first Post Processing, and goes with it") {
+    scene::Scene s;
+    const scene::EntityId off = s.create("Off"), look = s.create("Look");
+    s.set<scene::PostProcessing3D>(off, {.enabled = false, .exposure = 5.0f});
+    s.set<scene::PostProcessing3D>(look, {.exposure = -20.0f, .contrast = 1.2f, .saturation = 9.0f, .filter = {1.0f, 0.5f, 1.0f}});
+    render::RenderWorld world;
+    CHECK(!world.post.grades());
+    s.buildRenderWorld(world, nullptr, nullptr);
+    CHECK(world.post.grades());
+    CHECK(world.post.exposure == -10.0f); // as far as it goes
+    CHECK(world.post.contrast == 1.2f);
+    CHECK(world.post.saturation == 2.0f);
+    CHECK(world.post.filter.y == doctest::Approx(0.2140f).epsilon(0.001)); // sRGB to linear
+    s.info(look).active = false;
+    s.buildRenderWorld(world, nullptr, nullptr);
+    CHECK(!world.post.grades());
+}
+
 TEST_CASE("world matrices: kept while nothing changes, and right whatever does") {
     scene::Scene s;
     std::mt19937 rng(7);

@@ -1,8 +1,27 @@
 #include "Post.h"
 
+#include <ayana/shaders/meter.h>
 #include <ayana/shaders/tonemap.h>
 
+#include <cmath>
+
 namespace ayana::render {
+
+using namespace math;
+
+namespace {
+struct alignas(16) GradeUniforms {
+    vec4 gain, amount;
+};
+struct alignas(16) MeterUniforms {
+    float range = 0.0f, part = 1.0f, pad[2]{};
+};
+// Colder or warmer, greener or pinker, with gray as bright as before.
+vec3 whiteBalance(float temperature, float tint) {
+    const vec3 c{1.0f + 0.35f * temperature + 0.12f * tint, 1.0f - 0.2f * tint, 1.0f - 0.35f * temperature + 0.12f * tint};
+    return c / dot(c, vec3{0.2126f, 0.7152f, 0.0722f});
+}
+} // namespace
 
 Output::Output(Context& ctx) : m_ctx(ctx) {
     const auto shader = [&](rhi::ShaderStage stage, std::string_view entry, std::string_view name) {
@@ -20,6 +39,74 @@ Output::Output(Context& ctx) : m_ctx(ctx) {
     desc.fragmentShader = shader(rhi::ShaderStage::Fragment, "fsPassthrough", "passthrough.fs");
     desc.debugName = "Passthrough";
     m_plain = ctx.pipeline(desc);
+
+    using rhi::DescriptorType;
+    const rhi::DescriptorBinding grade[] = {{0, DescriptorType::UniformBufferDynamic, rhi::ShaderStage::Fragment}, {1, DescriptorType::StorageBuffer, rhi::ShaderStage::Fragment}};
+    m_gradeLayout = ctx.device.createDescriptorSetLayout({grade});
+    const rhi::DescriptorSetLayoutHandle graded[] = {ctx.textureLayout, m_gradeLayout};
+    desc.setLayouts = graded;
+    desc.fragmentShader = shader(rhi::ShaderStage::Fragment, "fsGraded", "graded.fs");
+    desc.debugName = "Graded";
+    m_graded = ctx.pipeline(desc);
+    constexpr auto kCompute = rhi::ShaderStage::Compute;
+    const rhi::DescriptorBinding meter[] = {{0, DescriptorType::UniformBufferDynamic, kCompute}, {1, DescriptorType::StorageBuffer, kCompute}, {2, DescriptorType::SampledTexture, kCompute}};
+    m_meterLayout = ctx.device.createDescriptorSetLayout({meter});
+    m_meter = ctx.computePipeline({.shader = ctx.shader(shaders::meter::metalCode(), shaders::meter::spirvCode(), kCompute, "csMeter", "meter"), .setLayouts = {&m_meterLayout, 1}, .groupX = 16, .groupY = 16, .debugName = "Meter"});
+    const float none = 0.0f;
+    m_adapted = ctx.device.createBuffer({.size = sizeof(float), .usage = rhi::BufferUsage::Storage, .initialData = &none, .debugName = "Adapted"});
+    m_gradeSet = ctx.device.createDescriptorSet(m_gradeLayout);
+    const rhi::DescriptorWrite writes[] = {ctx.uniformWrite(0, sizeof(GradeUniforms)), {.binding = 1, .buffer = m_adapted}};
+    ctx.device.updateDescriptorSet(m_gradeSet, writes);
+}
+
+Output::~Output() {
+    rhi::Device& d = m_ctx.device;
+    d.destroy(m_gradeSet);
+    if (m_meterSet) d.destroy(m_meterSet);
+    d.destroy(m_adapted);
+    d.destroy(m_gradeLayout);
+    d.destroy(m_meterLayout);
+}
+
+void Output::addMeter(PassList& passes, const SceneTarget& scene, const PostProcess& look, float time) {
+    // Used to nothing yet: the first time, when time went back (a new game), or after a while without.
+    const float passed = time - m_meteredAt;
+    const bool fresh = m_meteredAt < 0.0f || passed < 0.0f || passed > 2.0f || m_ctx.device.frameNumber() > m_meteredFrame + 8;
+    const MeterUniforms u{look.autoRange, fresh || look.autoSpeed <= 0.0f ? 1.0f : 1.0f - std::exp(-passed * look.autoSpeed)};
+    m_meteredAt = std::max(time, 0.0f);
+    m_meteredFrame = m_ctx.device.frameNumber();
+    if (m_meterSetFor != scene.hdr) {
+        if (m_meterSet) m_ctx.device.destroy(m_meterSet);
+        m_meterSet = m_ctx.device.createDescriptorSet(m_meterLayout);
+        m_meterSetFor = scene.hdr;
+        const rhi::DescriptorWrite writes[] = {m_ctx.uniformWrite(0, sizeof(MeterUniforms)), {.binding = 1, .buffer = m_adapted}, {.binding = 2, .texture = scene.hdr}};
+        m_ctx.device.updateDescriptorSet(m_meterSet, writes);
+    }
+    passes.add({.name = "Meter", .reads = {scene.hdr}, .color = {}, .depth = {}, .compute = true, .record = [this, u](rhi::CommandList& cmd) {
+        const u32 offsets[] = {m_ctx.uniforms(u)};
+        cmd.setPipeline(m_meter);
+        cmd.bindDescriptorSet(0, m_meterSet, offsets);
+        cmd.dispatch(1);
+    }});
+}
+
+void Output::addGraded(PassList& passes, const SceneTarget& scene, rhi::TextureHandle target, const PostProcess& look, float time) {
+    if (look.autoExposure) addMeter(passes, scene, look, time);
+    else m_meteredAt = -1.0f;
+    const GradeUniforms u{vec4(look.filter * whiteBalance(look.temperature, look.tint) * std::exp2(look.exposure), look.autoExposure ? 1.0f : 0.0f), vec4(look.contrast, look.saturation, 0, 0)};
+    passes.add({.name = "Resolve",
+                .reads = {scene.hdr},
+                .color = {target, rhi::LoadOp::DontCare},
+                .width = scene.width,
+                .height = scene.height,
+                .record = [this, set = scene.set, u](rhi::CommandList& cmd) {
+        const u32 offsets[] = {m_ctx.uniforms(u)};
+        cmd.setPipeline(m_graded);
+        cmd.bindDescriptorSet(0, set);
+        cmd.bindDescriptorSet(1, m_gradeSet, offsets);
+        cmd.draw(3);
+        ++m_ctx.stats.drawCalls;
+    }});
 }
 
 void Output::add(PassList& passes, const SceneTarget& scene, rhi::TextureHandle target, Curve curve) {

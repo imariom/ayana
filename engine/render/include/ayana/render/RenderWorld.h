@@ -78,6 +78,20 @@ struct Environment {
     float pictureLight = 1.0f;    // and how much it lights
 };
 
+// What's done to the finished picture of a 3D view (D-270). As it is here, nothing.
+struct PostProcess {
+    float exposure = 0.0f;  // stops
+    bool autoExposure = false;
+    float autoRange = 2.0f; // stops
+    float autoSpeed = 1.5f; // 0: at once
+    float contrast = 1.0f, saturation = 1.0f;
+    float temperature = 0.0f, tint = 0.0f;
+    math::vec3 filter{1, 1, 1}; // linear
+    bool grades() const {
+        return exposure != 0.0f || autoExposure || contrast != 1.0f || saturation != 1.0f || temperature != 0.0f || tint != 0.0f || filter != math::vec3{1, 1, 1};
+    }
+};
+
 // A light in a 3D scene that shines from a point, in every direction or in a cone (TODO 2.4).
 struct LocalLight {
     math::vec3 position{};
@@ -176,6 +190,7 @@ struct RenderWorld {
         return lighting2D && (!lights2D.empty() || ambient2D.x != 1.0f || ambient2D.y != 1.0f || ambient2D.z != 1.0f);
     }
     Environment environment; // 3D only
+    PostProcess post;        // 3D only
     math::vec3 skyAmbient{0.22f, 0.28f, 0.38f};
     math::vec3 groundAmbient{0.10f, 0.09f, 0.08f};
     float detailPixels = 0.5f; // 3D: models use a simpler version when it's off by no more than this on the screen; 0: never (D-267)
