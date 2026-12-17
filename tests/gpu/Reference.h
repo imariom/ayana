@@ -32,11 +32,27 @@ inline vec3 shade(const render::RenderWorld& world, const render::Material& m, v
     const vec3 spec = f * (dist * geo / std::max(4.0f * nv * nl, 1e-4f));
     const vec3 diffuse = times(vec3{1, 1, 1} - f, m.baseColor) * ((1.0f - m.metallic) / math::kPi);
     const vec3 direct = times(diffuse + spec, world.sun.color) * (world.sun.intensity * nl);
+    vec3 local; // the point and spot lights, each of them, however far
+    for (const render::LocalLight& light : world.lights) {
+        const vec3 to = light.position - p;
+        const float square = math::dot(to, to), part = square / (light.range * light.range), window = sat(1.0f - part * part);
+        const vec3 l2 = math::normalize(to), h2 = math::normalize(v + l2);
+        float strength = window * window / std::max(square, 1e-4f);
+        if (light.cosOuter > -1.5f) {
+            const float cone = sat((math::dot(l2 * -1.0f, light.direction) - light.cosOuter) / std::max(light.cosInner - light.cosOuter, 1e-4f));
+            strength *= cone * cone;
+        }
+        const float nl2 = sat(math::dot(n, l2)), nh2 = sat(math::dot(n, h2)), d2 = nh2 * nh2 * (a2 - 1.0f) + 1.0f;
+        const vec3 f2 = fresnel(sat(math::dot(h2, v)), f0);
+        const float geo2 = nv / (nv * (1.0f - k) + k) * (nl2 / (nl2 * (1.0f - k) + k));
+        const vec3 spec2 = f2 * (a2 / (math::kPi * d2 * d2) * geo2 / std::max(4.0f * nv * nl2, 1e-4f));
+        local += times(times(vec3{1, 1, 1} - f2, m.baseColor) * ((1.0f - m.metallic) / math::kPi) + spec2, light.color) * (strength * nl2);
+    }
     const vec3 around = mix(world.groundAmbient, world.skyAmbient, n.y * 0.5f + 0.5f), fa = fresnel(nv, f0);
     const vec3 r = n * (2.0f * math::dot(n, v)) - v;
     const vec3 ambient = times(times(around, m.baseColor), vec3{1, 1, 1} - fa) * (1.0f - m.metallic);
     const vec3 mirrored = times(mix(world.groundAmbient, world.skyAmbient, r.y * 0.5f + 0.5f), fa) * (1.0f - rough * 0.7f);
-    return direct * sun + (ambient + mirrored) * open;
+    return direct * sun + local + (ambient + mirrored) * open;
 }
 
 // tonemap.slang: the ACES curve, then sRGB.

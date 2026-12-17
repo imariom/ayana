@@ -49,6 +49,16 @@ struct DirectionalLight {
     float shadowStrength = 1.0f;   // how much of the sun's light they take
 };
 
+// A light in a 3D scene that shines from a point, in every direction or in a cone (TODO 2.4).
+struct LocalLight {
+    math::vec3 position{};
+    float range = 8.0f;        // nothing reaches further
+    math::vec3 color{1, 1, 1}; // linear, times the intensity: how bright it is one unit away
+    math::vec3 direction{0, 0, -1}; // of the cone's middle
+    float cosOuter = -2.0f;    // of the angle from the middle where the cone ends; -2: no cone
+    float cosInner = -1.0f;    // and where it begins to fade
+};
+
 // A 2D point light (D-088). Position and radius in world units.
 struct Light2DDraw {
     math::vec2 center{};
@@ -105,6 +115,7 @@ struct RenderWorld {
     std::vector<SpriteDraw> sprites; // 2D sprites (also drawn as world-space quads in 3D)
     std::vector<std::shared_ptr<const SpriteChunk>> chunks; // what SpriteDraw::chunk points into
     DirectionalLight sun;
+    std::vector<LocalLight> lights; // point and spot lights, 3D only
     // 2D lighting: every sprite's color is multiplied by ambient2D plus the lights at that pixel,
     // unless the sprite is emissive. White ambient and no lights draw exactly as without lighting.
     std::vector<Light2DDraw> lights2D;
@@ -133,6 +144,7 @@ struct RenderWorld {
 
     void clear() {
         draws.clear();
+        lights.clear();
         sprites.clear();
         chunks.clear();
         lights2D.clear();

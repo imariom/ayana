@@ -23,6 +23,8 @@ struct alignas(16) FrameUniforms {
     math::mat4 cascades[4]; // the sun's shadow maps: world to their picture (0 to 1, down) and depth
     math::vec4 cascadeTexels; // how large a pixel of each is in the world
     math::vec4 shadow;        // how many, the strength, the distance, and 1 / their width
+    u32 lights[4]{};    // the first point or spot light's number, the first cell's, and how many lights
+    math::vec4 lightSlices; // LightGrid::start and scale
 };
 
 // Per-frame data that shaders read by index (sprites, objects): one region per frame in flight. It starts small and
@@ -32,7 +34,7 @@ struct StorageRing {
     u32 stride = 0;        // bytes
     u32 perFrame = 0;
     u32 maxPerFrame = 0;
-    u64 uniformRange = 0; // of the uniform block beside it, binding 0
+    u64 uniformRange = 0; // of the uniform block beside it, binding 0; 0: it has no set of its own
     rhi::BufferHandle buffer;
     rhi::DescriptorSetHandle set;
     u8* cpu = nullptr;

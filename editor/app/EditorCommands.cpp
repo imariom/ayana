@@ -163,6 +163,8 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     case Create::Sprite: base = "Sprite"; break;
     case Create::Tilemap: base = "Tilemap"; break;
     case Create::DirectionalLight: base = "Directional Light"; break;
+    case Create::PointLight: base = "Point Light"; break;
+    case Create::SpotLight: base = "Spot Light"; break;
     case Create::Camera: base = "Camera"; break;
     case Create::AudioSource: base = "Audio Source"; break;
     case Create::Light2D: base = "Light 2D"; break;
@@ -241,6 +243,13 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
         s.set<scene::Light>(e);
         s.transform(e).rotation = math::quat::fromEuler({math::radians(-50.0f), math::radians(30.0f), 0.0f});
         break;
+    case Create::PointLight:
+    case Create::SpotLight: { // bright enough to see at once, the spot shining down
+        const bool spot = what == Create::SpotLight;
+        s.set<scene::Light>(e, {.kind = spot ? scene::Light::Kind::Spot : scene::Light::Kind::Point, .intensity = 12.0f, .range = spot ? 12.0f : 8.0f});
+        if (spot) s.transform(e).rotation = math::quat::fromEuler({math::radians(-90.0f), 0.0f, 0.0f});
+        break;
+    }
     case Create::Camera: s.set<scene::CameraComponent>(e); break;
     case Create::AudioSource: s.set<scene::AudioSource>(e); break;
     case Create::Light2D: s.set<scene::Light2D>(e); break; // warm, radius 4

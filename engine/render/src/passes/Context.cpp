@@ -119,12 +119,12 @@ void Context::createRing(StorageRing& ring, u32 perFrame) {
     const u64 bytes = u64{perFrame} * ring.stride * rhi::kMaxFramesInFlight;
     ring.buffer = device.createBuffer(
         {.size = bytes, .usage = rhi::BufferUsage::Storage, .memory = rhi::MemoryType::Upload, .debugName = ring.what});
-    ring.set = ringSet(ring.uniformRange, ring.buffer, bytes);
+    if (ring.uniformRange > 0) ring.set = ringSet(ring.uniformRange, ring.buffer, bytes);
     ring.cpu = static_cast<u8*>(device.mappedPointer(ring.buffer));
 }
 
 void Context::destroyRing(StorageRing& ring) {
-    device.destroy(ring.set);
+    if (ring.set) device.destroy(ring.set);
     device.destroy(ring.buffer);
     ring = {};
 }

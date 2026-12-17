@@ -255,7 +255,7 @@ Goal: a small 3D scene you can play, with textured models, shadows, physics and 
   - Depends on: 0.6, 0.7
   - Approach: depth-only pass into a texture array with filtered comparison sampling
 
-- [ ] **2.4 Add point and spot lights** `[MUST]` `[M]`
+- [x] **2.4 Add point and spot lights** `[MUST]` `[M]`
   - Why: interiors and effects need local lights
   - Current state: not supported in 3D
   - Done when: a scene with 64 local lights renders correctly on both backends, with editor icons and range handles

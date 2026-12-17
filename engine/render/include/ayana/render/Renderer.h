@@ -15,6 +15,7 @@ struct RenderStats {
     u32 drawCalls = 0;
     u32 triangles = 0;
     u32 meshes = 0;         // 3D meshes drawn; those that look alike share a draw call
+    u32 lights = 0;         // point and spot lights that reach the view
     u32 shadowMeshes = 0;   // drawn into shadow maps, once for each one they reach
     u32 meshesOutside = 0;  // and those left out, as the view doesn't reach them
     u32 chunksUploaded = 0; // sprite chunks written to the GPU: new or changed ones only

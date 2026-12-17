@@ -138,6 +138,7 @@ struct EditorOptions {
     bool debugTimeline = false;          // --debug-timeline: a clip edited on the Animator panel's timeline (D-224)
     bool debugTerrain = false;           // --debug-terrain: setting terrains up and painting them (D-223)
     bool debugRulers = false;            // --debug-rulers: the 2D view's rulers and pixel grid (D-220)
+    bool debugLights = false;            // --debug-lights: 3D lights made from the menu, their handles dragged, undone (TODO 2.4)
     bool debugMaterial = false;          // --debug-material: a material file made, edited, undone and shown (D-239)
     bool debugSorting = false;           // --debug-sorting: sorting layers: picking, Project Settings, undo (D-214)
     bool debugSlicer = false;            // --debug-slicer: slicing, dragging frames, pivots and shapes; undo (D-213)
@@ -274,6 +275,7 @@ private:
     void debugFileUndo(u64 frame);
     void debugImport(u64 frame);
     void debugMaterial(u64 frame);
+    void debugLights(u64 frame);
     void debugWindows(u64 frame);
     void debugBuild(u64 frame);
     // File > Build Game (BuildGame.cpp, D-207)

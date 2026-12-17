@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
 #include <span>
 #include <optional>
 
@@ -359,6 +360,126 @@ void SceneViewPanel::captureGroup(EditorContext& ctx) {
 void SceneViewPanel::moveGroup(EditorContext& ctx, vec3 delta) {
     for (const auto& [e, start] : m_groupStart)
         if (ctx.scene->exists(e) && !ctx.scene->isDescendantOf(e, ctx.selected)) setWorldPosition(*ctx.scene, e, start + delta);
+}
+
+// --- Lights (3D) --------------------------------------------------------------------
+
+namespace {
+// How far along a line (from `origin`, along the unit vector `dir`) it comes closest to a ray.
+std::optional<float> alongLine(const Ray& r, vec3 origin, vec3 dir) {
+    const vec3 between = r.origin - origin;
+    const float b = math::dot(r.dir, dir), d = math::dot(r.dir, between), e = math::dot(dir, between), denominator = 1.0f - b * b;
+    if (denominator < 1e-5f) return std::nullopt; // seen end on
+    return (e - b * d) / denominator;
+}
+} // namespace
+
+bool SceneViewPanel::drawLightGizmo(EditorContext& ctx, ImVec2 min, ImVec2 max) {
+    const scene::EntityId e = ctx.scene->exists(ctx.selected) ? ctx.selected : scene::kNoEntity;
+    scene::Light* light = e ? ctx.scene->get<scene::Light>(e) : nullptr;
+    if (!light || ctx.flying) {
+        m_lightPart = -1;
+        return false;
+    }
+    using Kind = scene::Light::Kind;
+    const ViewInfo v = makeView(ctx, min, max);
+    const mat4 w = ctx.scene->worldMatrix(e);
+    const vec3 at = w.cols[3].xyz(), toEye = math::normalize(ctx.camera->position - at);
+    const vec3 ahead = math::normalize(math::transformDir(w, {0, 0, -1}));
+    const vec3 side = math::normalize(math::cross(ahead, std::abs(ahead.y) < 0.95f ? vec3{0, 1, 0} : vec3{1, 0, 0})), up = math::cross(side, ahead);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->PushClipRect(min, max, true);
+    const ImU32 color = colors().gizmoLight.u32(), faint = colors().gizmoLight.withAlpha(0.4f).u32();
+    const auto line = [&](vec3 a, vec3 b, ImU32 c, float thick) {
+        ImVec2 p, q;
+        if (v.toScreen(a, p) && v.toScreen(b, q)) dl->AddLine(p, q, c, thick);
+    };
+    const auto circle = [&](vec3 middle, vec3 x, vec3 y, float r, ImU32 c, float thick) {
+        constexpr int kSides = 72;
+        for (int i = 0; i < kSides; ++i) {
+            const auto point = [&](int k) {
+                const float a = math::kTwoPi * static_cast<float>(k) / kSides;
+                return middle + x * (std::cos(a) * r) + y * (std::sin(a) * r);
+            };
+            line(point(i), point(i + 1), c, thick);
+        }
+    };
+
+    std::vector<std::pair<int, vec3>> handles; // 0: the range; 1: the cone's width
+    const float half = math::radians(std::clamp(light->spotAngle, 1.0f, 170.0f)) * 0.5f;
+    const vec3 across = math::normalize(math::cross(toEye, std::abs(toEye.y) < 0.95f ? vec3{0, 1, 0} : vec3{1, 0, 0})); // in the picture's plane
+    const vec3 over = math::cross(across, toEye);
+    if (light->kind == Kind::Directional) { // some of its rays
+        const float size = math::length(at - ctx.camera->position) * 0.06f;
+        circle(at, side, up, size, color, 1.5f);
+        for (int i = 0; i < 6; ++i) {
+            const float a = math::kTwoPi * static_cast<float>(i) / 6.0f;
+            const vec3 from = at + side * (std::cos(a) * size) + up * (std::sin(a) * size);
+            line(from, from + ahead * (size * 3.0f), color, 1.5f);
+        }
+    } else if (light->kind == Kind::Point) {
+        circle(at, across, over, light->range, color, 1.5f); // its outline as seen from here, and three around it
+        circle(at, {1, 0, 0}, {0, 1, 0}, light->range, faint, 1.0f);
+        circle(at, {1, 0, 0}, {0, 0, 1}, light->range, faint, 1.0f);
+        circle(at, {0, 1, 0}, {0, 0, 1}, light->range, faint, 1.0f);
+        for (const vec3 d : {across, -across, over, -over}) handles.emplace_back(0, at + d * light->range);
+    } else {
+        // The end of the cone, where the light stops, and its edges.
+        const float radius = std::sin(half) * light->range;
+        const vec3 end = at + ahead * (std::cos(half) * light->range);
+        circle(end, side, up, radius, color, 1.5f);
+        if (light->spotSoftness > 0.0f) {
+            const float inner = half * (1.0f - std::clamp(light->spotSoftness, 0.0f, 1.0f));
+            circle(at + ahead * (std::cos(inner) * light->range), side, up, std::sin(inner) * light->range, faint, 1.0f);
+        }
+        for (const vec3 d : {side, -side, up, -up}) {
+            line(at, end + d * radius, color, 1.5f);
+            handles.emplace_back(1, end + d * radius);
+        }
+        line(at, at + ahead * light->range, faint, 1.0f);
+        handles.emplace_back(0, at + ahead * light->range);
+    }
+
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    const bool overViewport = ctx.viewportHovered && GImGui->HoveredId == m_viewportId;
+    int hovered = -1;
+    for (usize i = 0; i < handles.size(); ++i) {
+        ImVec2 p;
+        if (!v.toScreen(handles[i].second, p)) continue;
+        if (m_lightPart < 0 && overViewport && ImLengthSqr(ImVec2(p.x - mouse.x, p.y - mouse.y)) < 64.0f) hovered = static_cast<int>(i);
+    }
+    if (hovered >= 0 && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        m_lightPart = hovered;
+        m_lightAlong = math::normalize(handles[static_cast<usize>(hovered)].second - at);
+    }
+    if (m_lightPart >= static_cast<int>(handles.size()) || (m_lightPart >= 0 && !ImGui::IsMouseDown(ImGuiMouseButton_Left))) m_lightPart = -1;
+    if (m_lightPart >= 0 && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 1.0f)) {
+        const Ray r = mouseRay(ctx, v, mouse);
+        if (handles[static_cast<usize>(m_lightPart)].first == 0) {
+            if (const std::optional<float> t = alongLine(r, at, m_lightAlong)) {
+                light->range = std::clamp(std::round(*t * 100.0f) / 100.0f, 0.01f, 1000.0f);
+                ctx.commands->markEdit("Light Range");
+            }
+        } else { // along the line from the middle of the cone's end to the handle: how far out gives the angle
+            const vec3 out = math::normalize(m_lightAlong - ahead * math::dot(m_lightAlong, ahead));
+            const vec3 middle = at + ahead * (std::cos(half) * light->range);
+            if (const std::optional<float> t = alongLine(r, middle, out)) {
+                const float angle = std::atan2(std::max(*t, 0.0f), std::cos(half) * light->range);
+                light->spotAngle = std::clamp(std::round(math::degrees(angle) * 20.0f) / 10.0f, 1.0f, 170.0f);
+                ctx.commands->markEdit("Spot Angle");
+            }
+        }
+    }
+    const int active = m_lightPart >= 0 ? m_lightPart : hovered;
+    for (usize i = 0; i < handles.size(); ++i) {
+        ImVec2 p;
+        if (!v.toScreen(handles[i].second, p)) continue;
+        dl->AddCircleFilled(p, 4.5f, static_cast<int>(i) == active ? colors().accent.u32() : colors().gizmoCenter.u32(), 12);
+        dl->AddCircle(p, 4.5f, color, 12, 1.5f);
+        ui::debugRect(std::format("light-handle.{}", i), {p.x - 4.0f, p.y - 4.0f}, {p.x + 4.0f, p.y + 4.0f});
+    }
+    dl->PopClipRect();
+    return active >= 0;
 }
 
 // --- Transform gizmo --------------------------------------------------------------

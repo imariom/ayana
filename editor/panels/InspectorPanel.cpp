@@ -45,6 +45,16 @@ bool colliderFieldVisible(const reflect::FieldInfo& f, const void* object) {
     return true;
 }
 
+bool lightFieldVisible(const reflect::FieldInfo& f, const void* object) {
+    const auto& l = *static_cast<const scene::Light*>(object);
+    const bool sun = l.kind == scene::Light::Kind::Directional;
+    if (f.name == "range") return !sun;
+    if (f.name == "spotAngle" || f.name == "spotSoftness") return l.kind == scene::Light::Kind::Spot;
+    if (f.name == "shadows") return sun; // the others have none yet (TODO 3.2)
+    if (f.name.starts_with("shadow")) return sun && l.shadows;
+    return true;
+}
+
 // The collision shape set up for the object's sprite (D-213); empty without one.
 std::vector<math::vec2> spriteShapeOf(EditorContext& ctx, scene::EntityId e) {
     const scene::SpriteRenderer* sprite = ctx.scene->get<scene::SpriteRenderer>(e);
@@ -465,6 +475,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
                 if (t->id == reflect::typeId<scene::UiRect>()) uiAnchorRow(ctx, *static_cast<scene::UiRect*>(comp), targets);
                 FieldFilter filter = nullptr;
                 if (t->id == reflect::typeId<scene::Collider2D>()) filter = colliderFieldVisible;
+                if (t->id == reflect::typeId<scene::Light>()) filter = lightFieldVisible;
                 if (t->id == reflect::typeId<scene::UiRect>()) filter = uiRectFieldVisible;
                 if (t->id == reflect::typeId<scene::UiImage>()) filter = uiImageFieldVisible;
                 if (uiElement && (t->id == reflect::typeId<scene::UiToggle>() || t->id == reflect::typeId<scene::UiSlider>() ||

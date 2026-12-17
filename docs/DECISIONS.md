@@ -4103,6 +4103,17 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-248 Point and spot lights, sorted on the CPU (2026-12-17, TODO 2.4)
+
+* **The Light component has a type**: Directional, Point or Spot. Scenes made before this keep their sun.
+* **Brightness falls with the square of the distance** and reaches nothing at the light's range, so a light has an end and can be
+  left out of what's beyond it. The intensity is how bright it is one unit away.
+* **The view is cut into 16 x 9 tiles and 24 slices**, thinner near the camera; each has a list of the lights that reach it, and a
+  pixel goes through one list. Making the lists on the CPU is simple and quick enough for the 256 lights a view takes (the nearest
+  ones). It can move to a compute shader when the RHI has them (TODO 3.11).
+* **They cast no shadows yet** (TODO 3.2).
+* **In the Scene view**, a selected light shows its reach, with handles for the range and for a spot's width.
+
 ## D-247 The sun's shadows (2026-12-17, TODO 2.3)
 
 * **Up to four shadow maps ("cascades")**, 2048 pixels wide, each covering a further and larger part of the view; three by default.

@@ -19,6 +19,15 @@ import common;
 [[vk::binding(0, 2)]] Texture2DArray sunShadows; // depths seen from the sun, a cascade each
 [[vk::binding(1, 2)]] SamplerComparisonState shadowSampler;
 
+struct LocalLight {
+    float4 position;  // w = range
+    float4 color;     // w = the cosine where a cone ends (-2: no cone)
+    float4 direction; // w = 1 / how much the cosine grows from there to where it's at full strength
+};
+[[vk::binding(2, 2)]] StructuredBuffer<LocalLight> lights;
+[[vk::binding(3, 2)]] StructuredBuffer<uint> lightCells; // render::LightGrid: which lights reach each part of the view
+static const uint3 kLightCells = uint3(16, 9, 24);
+
 struct VSIn {
     float3 position : POSITION;
     float3 normal : NORMAL;
@@ -127,26 +136,52 @@ float sunlight(float3 worldPos, float3 N) {
     return lerp(1.0, lit, frame.shadow.y * fade);
 }
 
-// `open`: how much of the light from around gets here; `sun`: how much of the sun's.
-float3 shade(float3 worldPos, float3 N, float3 albedo, float metallic, float roughness, float sun, float open = 1.0) {
-    float3 V = toEye(frame, worldPos);
-    float3 L = normalize(-frame.lightDir.xyz);
+// How much of the light arriving along -L a surface sends to the eye, along V.
+float3 reflected(float3 N, float3 V, float3 L, float3 albedo, float metallic, float roughness, float3 F0) {
     float3 H = normalize(V + L);
-    roughness = clamp(roughness, 0.04, 1.0);
-
     float NdotL = saturate(dot(N, L));
     float NdotV = max(dot(N, V), 1e-4);
-    float NdotH = saturate(dot(N, H));
-    float HdotV = saturate(dot(H, V));
-
-    float3 F0 = lerp(float3(0.04, 0.04, 0.04), albedo, metallic);
-    float3 F = fresnelSchlick(HdotV, F0);
-    float D = distributionGGX(NdotH, roughness);
+    float3 F = fresnelSchlick(saturate(dot(H, V)), F0);
+    float D = distributionGGX(saturate(dot(N, H)), roughness);
     float G = geometrySmith(NdotV, NdotL, roughness);
     float3 specular = (D * G * F) / max(4.0 * NdotV * NdotL, 1e-4);
     float3 kd = (1.0 - F) * (1.0 - metallic);
-    float3 radiance = frame.lightColor.rgb * frame.lightDir.w;
-    float3 direct = (kd * albedo / PI + specular) * radiance * NdotL;
+    return (kd * albedo / PI + specular) * NdotL;
+}
+
+// The point and spot lights that reach a surface, from the list of the part of the view that it's in.
+float3 localLight(float2 pixel, float3 worldPos, float3 N, float3 V, float3 albedo, float metallic, float roughness, float3 F0) {
+    float3 total = float3(0.0);
+    if (frame.lights.z == 0) return total;
+    float away = dot(worldPos - frame.cameraPos.xyz, -frame.view[2].xyz);
+    uint slice = away > frame.lightSlices.x ? min(1 + uint(log(away / frame.lightSlices.x) * frame.lightSlices.y), kLightCells.z - 1) : 0;
+    uint2 tile = min(uint2(pixel / frame.params.yz * float2(kLightCells.xy)), kLightCells.xy - 1);
+    uint cell = lightCells[frame.lights.y + (slice * kLightCells.y + tile.y) * kLightCells.x + tile.x];
+    for (uint i = 0; i < (cell & 255); ++i) {
+        LocalLight light = lights[frame.lights.x + lightCells[frame.lights.y + (cell >> 8) + i]];
+        float3 to = light.position.xyz - worldPos;
+        float square = dot(to, to), range = light.position.w;
+        float part = square / (range * range); // falls with the square of the distance, and to nothing at the range
+        float window = saturate(1.0 - part * part);
+        float3 L = to / sqrt(max(square, 1e-8));
+        float strength = window * window / max(square, 1e-4);
+        if (light.color.w > -1.5) {
+            float cone = saturate((dot(-L, light.direction.xyz) - light.color.w) * light.direction.w);
+            strength *= cone * cone;
+        }
+        if (strength > 0.0) total += reflected(N, V, L, albedo, metallic, roughness, F0) * light.color.rgb * strength;
+    }
+    return total;
+}
+
+// `open`: how much of the light from around gets here; `sun`: how much of the sun's.
+float3 shade(float2 pixel, float3 worldPos, float3 N, float3 albedo, float metallic, float roughness, float sun, float open = 1.0) {
+    float3 V = toEye(frame, worldPos);
+    roughness = clamp(roughness, 0.04, 1.0);
+    float NdotV = max(dot(N, V), 1e-4);
+    float3 F0 = lerp(float3(0.04, 0.04, 0.04), albedo, metallic);
+    float3 direct = reflected(N, V, normalize(-frame.lightDir.xyz), albedo, metallic, roughness, F0) * frame.lightColor.rgb * (frame.lightDir.w * sun) +
+                    localLight(pixel, worldPos, N, V, albedo, metallic, roughness, F0);
 
     // Hemispheric ambient (diffuse) plus a cheap specular ambient term.
     float hemi = N.y * 0.5 + 0.5;
@@ -157,7 +192,7 @@ float3 shade(float3 worldPos, float3 N, float3 albedo, float metallic, float rou
     float3 envSpec = lerp(frame.groundColor.rgb, frame.skyColor.rgb, R.y * 0.5 + 0.5);
     float3 ambientSpec = envSpec * Fa * (1.0 - roughness * 0.7);
 
-    return direct * sun + (ambientDiffuse + ambientSpec) * open;
+    return direct + (ambientDiffuse + ambientSpec) * open;
 }
 
 // Whether a surface shows its outside. Only a double-sided material shows its back, and a mirrored object's triangles wind
@@ -173,7 +208,7 @@ float3 facing(VSOut i, bool front) {
 [shader("fragment")]
 float4 fsMain(VSOut i, bool front : SV_IsFrontFace) : SV_Target {
     float3 N = facing(i, front);
-    return float4(shade(i.worldPos, N, i.baseColor.rgb, i.material.x, i.material.y, sunlight(i.worldPos, N)) + i.emissive.rgb, i.baseColor.a);
+    return float4(shade(i.position.xy, i.worldPos, N, i.baseColor.rgb, i.material.x, i.material.y, sunlight(i.worldPos, N)) + i.emissive.rgb, i.baseColor.a);
 }
 
 // `face`: the surface's own normal; `N`: with its normal map.
@@ -181,7 +216,7 @@ float4 textured(VSOut i, float3 N, float3 face, float4 base) {
     float4 mr = metallicRoughnessMap.Sample(mapSampler, i.uv);
     float3 glow = emissiveMap.Sample(mapSampler, i.uv).rgb * i.emissive.rgb;
     float open = 1.0 + i.occlusion * (occlusionMap.Sample(mapSampler, i.uv).r - 1.0);
-    return float4(shade(i.worldPos, N, base.rgb, i.material.x * mr.b, i.material.y * mr.g, sunlight(i.worldPos, face), open) + glow, base.a);
+    return float4(shade(i.position.xy, i.worldPos, N, base.rgb, i.material.x * mr.b, i.material.y * mr.g, sunlight(i.worldPos, face), open) + glow, base.a);
 }
 
 [shader("fragment")]

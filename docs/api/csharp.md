@@ -613,13 +613,17 @@ Joins this object's body to another's, or to a point in the world (M3-G step 15,
 
 ### Light
 
-Directional light; shines along the entity's local -Z axis.
+A light for 3D scenes. Directional: the sun, the same everywhere, along the entity's local -Z axis (the first one counts). Point: from where the entity is, in every direction. Spot: from there along its -Z axis, in a cone.
 
 | Property | Type | Access | Description |
 |---|---|---|---|
 | `Enabled` | `bool` | get, set |  |
+| `Kind` | `Kind` | get, set |  |
 | `Color` | `Vector3` | get, set |  |
 | `Intensity` | `float` | get, set |  |
+| `Range` | `float` | get, set |  |
+| `SpotAngle` | `float` | get, set |  |
+| `SpotSoftness` | `float` | get, set |  |
 | `Shadows` | `bool` | get, set |  |
 | `ShadowStrength` | `float` | get, set |  |
 | `ShadowDistance` | `float` | get, set |  |
@@ -1104,6 +1108,10 @@ A physics.raycast hit.
 Hinge: turns about one point (limits, motor). Distance: keeps a fixed length. Spring: pulls back to a length, springy. Rope: never further than a length, slack when closer.
 
 `Hinge`, `Distance`, `Spring`, `Rope`
+
+### Kind
+
+`Directional`, `Point`, `Spot`
 
 ### MeshId
 
