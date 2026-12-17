@@ -840,15 +840,19 @@ TEST_CASE("detail levels: further away fewer triangles, and no change that shows
         CHECK(fewest <= all);
         CHECK(fewest <= before);
         before = fewest;
-        double sum = 0;
+        double sum = 0, light = 0;
         usize lit = 0, jumps = 0;
         for (usize i = 0; i < whole.size(); ++i) {
             const int d = std::abs(int{whole[i][1]} - int{simpler[i][1]});
             sum += d;
             jumps += d > 60;
             lit += whole[i][1] > 8;
+            light += whole[i][1];
         }
-        CHECK(sum / static_cast<double>(lit) < (lit > 400 ? 5.5 : 12.0)); // of 255. A ball of a few pixels is mostly edge
+        // Inside, hardly a change. Its edge, as long as a circle's of that many pixels, may move by a quarter of a pixel: half of what's allowed. Further
+        // away more and more of the ball is edge, and how much of each pixel there is covered is up to the GPU's four samples.
+        const double edge = 2.0 * std::sqrt(3.14159 * static_cast<double>(lit)), mean = light / static_cast<double>(lit);
+        CHECK(sum < static_cast<double>(lit) * 3.0 + edge * 0.25 * mean);
         CHECK(jumps * 12 <= lit + 24);                // at its edge, a pixel's worth
     }
     CHECK(fewest * 8 < m.indices.size() / 3 * 2);
