@@ -1251,6 +1251,9 @@ void EditorApp::renderFrame() {
             m_scripts.drawDebug(m_world, m_camera2D, {static_cast<float>(m_ctx.viewportWidth), static_cast<float>(m_ctx.viewportHeight)},
                                 m_ctx.framebufferScale, m_assets.isOpen() ? &m_textures : nullptr,
                                 m_assets.isOpen() ? &m_fonts : nullptr);
+        else if (m_ctx.playing && m_scripts.initialized())
+            m_scripts.drawDebug(m_world, m_camera, {static_cast<float>(m_ctx.viewportWidth), static_cast<float>(m_ctx.viewportHeight)},
+                                m_ctx.framebufferScale, m_assets.isOpen() ? &m_fonts : nullptr);
         if (m_ctx.is2D()) {
             m_world.clearColor = {0.030f, 0.040f, 0.075f};
             m_renderer.render2D(*cmd, m_world, m_camera2D, m_ctx.viewportTexture, m_ctx.viewportWidth,
@@ -1319,6 +1322,9 @@ void EditorApp::renderFrame() {
         } else if (m_gameRendererReady) {
             cam3 = m_camera;
             if (!m_scene.applyMainCamera(cam3)) m_gameWorld.drawSky = true;
+            if (m_ctx.playing && m_scripts.initialized())
+                m_scripts.drawDebug(m_gameWorld, cam3, {static_cast<float>(m_ctx.gameWidth), static_cast<float>(m_ctx.gameHeight)},
+                                    m_ctx.framebufferScale, m_assets.isOpen() ? &m_fonts : nullptr);
             m_gameRenderer.render(*cmd, m_gameWorld, cam3, m_ctx.gameTexture, m_ctx.gameWidth, m_ctx.gameHeight);
         }
         const rhi::TextureBarrier b[] = {{m_ctx.gameTexture, rhi::ResourceState::RenderTarget, rhi::ResourceState::ShaderRead}};

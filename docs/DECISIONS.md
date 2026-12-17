@@ -4103,6 +4103,14 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-251 Debug shapes in 3D (2026-12-17, TODO 2.11)
+
+* **The same `draw` functions work in 2D and 3D**: each view draws the shapes with its own camera, and a 2D one ignores their z.
+  `draw.cube` and `draw.sphere` are new.
+* **Lines are as wide on the screen however far away**, two points, and drawn onto the finished scene after bloom. The scene hides
+  them, unless a shape is drawn `on_top`.
+* **The player never draws the editor's grid.** It did in 3D.
+
 ## D-250 Meshes can have colors of their own (2026-12-17, for TODO 2.12)
 
 * **A model's vertex colors (glTF's COLOR_0) multiply its material's color**, whatever the material: low-poly art is often colored

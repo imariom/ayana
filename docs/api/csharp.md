@@ -211,8 +211,10 @@ Each component is a property of the same name, `null` when the object has none:
 | `Circle(Vector3 center, float radius, Vector3? color = null, float seconds = 0.0f)` | `void` | Draws a circle's outline for debugging, like draw.line. |
 | `Clear()` | `void` | Removes every debug shape now. |
 | `Count()` | `int` | How many debug shapes are showing. |
+| `Cube(Vector3 center, Vector3 size, Vector3? color = null, float seconds = 0.0f, Vector3? rotation = null, bool on_top = false)` | `void` | Draws the edges of a 3D box for debugging, turned by `rotation` (degrees, as rotation_3d), like draw.line. |
 | `Enabled()` | `bool` | Whether debug drawing shows here (not in a release player). |
-| `Line(Vector3 from, Vector3 to, Vector3? color = null, float seconds = 0.0f)` | `void` | Draws a line for debugging, `seconds` long (0: this frame), in `color` (0 to 1; white without). Debug drawing shows in the editor's Game and Scene views and in development players; a release player leaves it out. |
+| `Line(Vector3 from, Vector3 to, Vector3? color = null, float seconds = 0.0f, bool on_top = false)` | `void` | Draws a line for debugging, `seconds` long (0: this frame), in `color` (0 to 1; white without). Debug drawing shows in the editor's Game and Scene views and in development players; a release player leaves it out. In a 3D scene, what's in front of it hides it, unless `on_top`. |
+| `Sphere(Vector3 center, float radius, Vector3? color = null, float seconds = 0.0f, bool on_top = false)` | `void` | Draws a sphere as three circles for debugging, like draw.line. |
 | `Text(Vector3 at, string text, Vector3? color = null, float seconds = 0.0f)` | `void` | Draws text at a world point for debugging, like draw.line. |
 
 ## Game

@@ -7,6 +7,9 @@ function on_start(self)
     draw.circle(vec(-2, 0, 0), 1.5, vec(1, 0, 0))
     draw.text(vec(0, 2, 0), "hello", vec(1, 1, 0), 1.2)
     print(`parity: after four, count {draw.count()}`)
+    draw.cube(vec(0, 0, 0), vec(1, 2, 3), vec(1, 0, 0), 0, vec(0, 45, 0), true)
+    draw.sphere(vec(0, 1, 0), 2, nil, 0.5)
+    print(`parity: after the 3D ones, count {draw.count()}`)
 end
 
 function on_update(self, dt)

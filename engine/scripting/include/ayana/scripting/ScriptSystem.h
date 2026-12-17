@@ -192,6 +192,8 @@ public:
     // Adds the debug shapes to a 2D view's `world`, through its camera (call after the game UI, with the fade).
     void drawDebug(render::RenderWorld& world, const render::Camera2D& camera, math::vec2 viewportPixels, float density,
                    render::TextureCache* textures, render::FontCache* fonts) const;
+    void drawDebug(render::RenderWorld& world, const render::Camera& camera, math::vec2 viewportPixels, float density,
+                   render::FontCache* fonts) const; // a 3D view
     const scene::DebugDraw* debugDraw() const;
     // Display settings (M3-G step 19, D-191). The host reports what it shows (after init, and whenever no request
     // waits); scripts' setters raise displayVersion; the host applies display() when it differs from the last

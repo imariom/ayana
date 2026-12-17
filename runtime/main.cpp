@@ -417,6 +417,7 @@ int main(int argc, char** argv) {
         world.antiAlias = !gameProject || gameProject->antiAlias;
         scene.buildRenderWorld(world, assetDb.isOpen() ? &textures : nullptr, assetDb.isOpen() ? &models : nullptr,
                                tileView, haveGameCam ? &parallax : nullptr, assetDb.isOpen() ? &materials : nullptr);
+        world.drawGrid = false; // that's for building
         world.time = static_cast<f32>(timer.totalSeconds());
         scene::updateUi(scene, {static_cast<float>(swapchain->width()), static_cast<float>(swapchain->height())}, &world,
                         assetDb.isOpen() ? &textures : nullptr, assetDb.isOpen() ? &fonts : nullptr);
@@ -425,6 +426,9 @@ int main(int argc, char** argv) {
         if (haveGameCam) // draw.* (D-186), over everything
             scripts.drawDebug(world, gameCam, {static_cast<float>(swapchain->width()), static_cast<float>(swapchain->height())},
                               density, assetDb.isOpen() ? &textures : nullptr, assetDb.isOpen() ? &fonts : nullptr);
+        else if (!options.view2D)
+            scripts.drawDebug(world, camera, {static_cast<float>(swapchain->width()), static_cast<float>(swapchain->height())}, density,
+                              assetDb.isOpen() ? &fonts : nullptr);
 
         device->beginFrame();
         if (rhi::TextureHandle backbuffer = swapchain->acquireNextImage()) {
@@ -433,11 +437,9 @@ int main(int argc, char** argv) {
                 const float ppuPts = gameCam.screenPixelsPerUnit(density) / density;
                 scripts.setViewSize({static_cast<float>(swapchain->width()) / density / ppuPts,
                                      static_cast<float>(swapchain->height()) / density / ppuPts});
-                world.drawGrid = false;
                 world.clearColor = {0.030f, 0.040f, 0.075f};
                 renderer.render2D(*cmd, world, gameCam, backbuffer, swapchain->width(), swapchain->height(), density);
             } else if (options.view2D) {
-                world.drawGrid = false;
                 world.clearColor = {0.030f, 0.040f, 0.075f};
                 renderer.render2D(*cmd, world, camera2D, backbuffer, swapchain->width(), swapchain->height(),
                                   window->pixelDensity());

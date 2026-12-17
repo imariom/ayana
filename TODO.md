@@ -304,7 +304,7 @@ Goal: a small 3D scene you can play, with textured models, shadows, physics and 
   - Depends on: 2.4, 2.7, 2.8
   - Approach: extend the Scene view tools, and follow `docs/design/STYLE.md`
 
-- [ ] **2.11 Make debug drawing work in 3D and hide the grid in games** `[MUST]` `[S]`
+- [x] **2.11 Make debug drawing work in 3D and hide the grid in games** `[MUST]` `[S]`
   - Why: physics and gameplay are hard to debug without it, and the editor grid shows in 3D games
   - Current state: debug drawing needs a 2D camera (`runtime/main.cpp:384`); the grid is only turned off for 2D (`runtime/main.cpp:398`)
   - Done when: lines, boxes and spheres can be drawn in 3D with or without depth testing, and the player never draws the grid

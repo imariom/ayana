@@ -4,6 +4,7 @@
 #include "ayana/core/Profile.h"
 
 #include <ayana/shaders/grid.h>
+#include <ayana/shaders/line.h>
 #include <ayana/shaders/mesh_pbr.h>
 #include <ayana/shaders/mesh_shadow.h>
 #include <ayana/shaders/sky.h>
@@ -30,6 +31,10 @@ static_assert(sizeof(ObjectInstance) == 192);
 // Mirrors LocalLight in shaders/mesh_pbr.slang.
 struct alignas(16) LightInstance {
     vec4 position, color, direction;
+};
+// Mirrors Line in shaders/line.slang.
+struct alignas(16) LineInstance {
+    vec4 a, b, color;
 };
 static_assert(LightGrid::kTilesX == 16 && LightGrid::kTilesY == 9 && LightGrid::kSlices == 24, "as in mesh_pbr.slang");
 
@@ -111,6 +116,21 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
                            .depthFormat = kDepthFormat,
                            .debugName = "Grid"});
 
+    const auto lineVs = ctx.shader(shaders::line::metalCode(), shaders::line::spirvCode(), ShaderStage::Vertex, "vsMain", "line.vs");
+    const auto lineFs = ctx.shader(shaders::line::metalCode(), shaders::line::spirvCode(), ShaderStage::Fragment, "fsMain", "line.fs");
+    for (const bool onTop : {false, true})
+        (onTop ? m_lineOnTop : m_line) = ctx.pipeline({.vertexShader = lineVs,
+                                                       .fragmentShader = lineFs,
+                                                       .setLayouts = {&ctx.ringLayout, 1},
+                                                       .cullMode = rhi::CullMode::None,
+                                                       .depth = {!onTop, false, onTop ? rhi::CompareOp::Always : rhi::CompareOp::GreaterEqual},
+                                                       .colorFormats = kHdrFormats,
+                                                       .blend = alphaBlend,
+                                                       .depthFormat = kDepthFormat,
+                                                       .debugName = "Lines"});
+    m_lines = {.what = "lines", .stride = sizeof(LineInstance), .perFrame = 1024, .maxPerFrame = 1u << 18, .uniformRange = sizeof(FrameUniforms)};
+    ctx.createRing(m_lines, m_lines.perFrame);
+
     m_frameSet = ctx.uniformSet(sizeof(FrameUniforms));
     m_objects = {.what = "meshes", .stride = sizeof(ObjectInstance), .perFrame = 1024, .maxPerFrame = 1u << 18,
                  .uniformRange = sizeof(FrameUniforms)};
@@ -133,6 +153,7 @@ Scene3D::~Scene3D() {
     m_ctx.destroyRing(m_objects);
     m_ctx.destroyRing(m_lights);
     m_ctx.destroyRing(m_lightCells);
+    m_ctx.destroyRing(m_lines);
     m_ctx.device.destroy(m_frameSet);
 }
 
@@ -177,6 +198,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     const bool blooms = world.bloomStrength3D > 0.0f;
     const bool samples = scene.hdrSamples.valid();
     const bool gridAfter = (blooms || samples) && world.drawGrid; // the grid smooths its own lines
+    const bool after = gridAfter || !world.lines.empty();          // what's drawn onto the finished scene, and hidden by it
     passes.add({.name = "SceneHDR",
                 .reads = {shadows.texture},
                 .color = {.texture = samples ? scene.hdrSamples : scene.hdr,
@@ -184,8 +206,8 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
                           .clear = {world.clearColor.x, world.clearColor.y, world.clearColor.z, 1},
                           .resolve = samples ? scene.hdr : rhi::TextureHandle{}},
                 .depth = {.texture = samples ? scene.depthSamples : scene.depth,
-                          .store = gridAfter && !samples ? rhi::StoreOp::Store : rhi::StoreOp::DontCare,
-                          .resolve = gridAfter && samples ? scene.depth : rhi::TextureHandle{}},
+                          .store = after && !samples ? rhi::StoreOp::Store : rhi::StoreOp::DontCare,
+                          .resolve = after && samples ? scene.depth : rhi::TextureHandle{}},
                 .width = scene.width,
                 .height = scene.height,
                 .record = [this, &world, &scene, frame, gridAfter, samples, viewProj = fu.viewProj, set](rhi::CommandList& cmd) {
@@ -202,13 +224,34 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     }});
     // Bloom comes before the grid, so editor lines don't glow. The scene still hides them.
     if (blooms) bloom.add(passes, scene, world.bloomStrength3D, world.bloomSpread3D);
-    if (gridAfter)
+    if (after)
         passes.add({.name = "Overlay3D",
                     .color = {scene.hdr, rhi::LoadOp::Load},
                     .depth = {scene.depth, rhi::LoadOp::Load},
                     .width = scene.width,
                     .height = scene.height,
-                    .record = [this, frame](rhi::CommandList& cmd) { fullscreen(cmd, m_grid, frame); }});
+                    .record = [this, &world, frame, gridAfter](rhi::CommandList& cmd) {
+                        if (gridAfter) fullscreen(cmd, m_grid, frame);
+                        drawLines(cmd, world.lines, frame);
+                    }});
+}
+
+void Scene3D::drawLines(rhi::CommandList& cmd, std::span<const LineDraw> lines, u32 frame) {
+    const u32 offsets[1] = {frame};
+    for (const bool onTop : {false, true}) {
+        auto count = static_cast<u32>(std::ranges::count(lines, onTop, &LineDraw::onTop));
+        if (count == 0) continue;
+        void* cpu = nullptr;
+        const u32 first = m_ctx.allocFrom(m_lines, count, cpu);
+        auto* out = static_cast<LineInstance*>(cpu);
+        u32 written = 0;
+        for (const LineDraw& l : lines)
+            if (l.onTop == onTop && written < count) out[written++] = {vec4(l.a, l.width), vec4(l.b, 0), l.color};
+        cmd.setPipeline(onTop ? m_lineOnTop : m_line);
+        cmd.bindDescriptorSet(0, m_lines.set, offsets);
+        cmd.draw(6, written, 0, first);
+        ++m_ctx.stats.drawCalls;
+    }
 }
 
 u32 Scene3D::writeObjects(std::span<const Drawn> meshes, u32& count) {
