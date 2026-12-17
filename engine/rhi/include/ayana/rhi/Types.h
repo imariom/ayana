@@ -95,6 +95,7 @@ enum class BufferUsage : u32 {
     Storage = 1 << 3,
     CopySrc = 1 << 4,
     CopyDst = 1 << 5,
+    Indirect = 1 << 6, // what draws are read from (DrawIndexedArguments)
 };
 AYANA_RHI_FLAGS(BufferUsage)
 
@@ -113,6 +114,15 @@ struct BufferDesc {
 };
 
 enum class IndexType : u8 { U16, U32 };
+
+// A drawIndexed() that's kept in a buffer, for drawIndexedIndirect(): the GPU may have written it.
+struct DrawIndexedArguments {
+    u32 indexCount = 0;
+    u32 instanceCount = 0; // 0: nothing is drawn
+    u32 firstIndex = 0;
+    i32 vertexOffset = 0;
+    u32 firstInstance = 0;
+};
 
 // --- Textures ------------------------------------------------------------------
 enum class TextureUsage : u32 {
@@ -201,6 +211,7 @@ enum class DescriptorType : u8 {
     StorageBuffer,
     SampledTexture,
     Sampler,
+    StorageTexture, // one mip level of one layer, which a compute shader reads and writes (TextureUsage::Storage)
 };
 
 struct DescriptorBinding {
@@ -213,6 +224,8 @@ struct DescriptorSetLayoutDesc {
     std::span<const DescriptorBinding> bindings;
 };
 
+inline constexpr u32 kAllMips = ~0u;
+
 struct DescriptorWrite {
     u32 binding = 0;
     BufferHandle buffer;
@@ -220,6 +233,8 @@ struct DescriptorWrite {
     u64 range = 0;
     TextureHandle texture;
     SamplerHandle sampler;
+    u32 mip = kAllMips; // of a texture: only this level. A storage texture is always one: the first, unless said
+    u32 layer = 0;      // then also only this layer
 };
 
 // --- Pipelines -----------------------------------------------------------------
@@ -279,6 +294,13 @@ struct GraphicsPipelineDesc {
     std::string_view debugName;
 };
 
+struct ComputePipelineDesc {
+    ShaderHandle shader;
+    std::span<const DescriptorSetLayoutHandle> setLayouts; // indexed by set number
+    u32 groupX = 1, groupY = 1, groupZ = 1; // the shader's [numthreads]: Metal has to be told
+    std::string_view debugName;
+};
+
 // --- Render passes -------------------------------------------------------------
 enum class LoadOp : u8 { Load, Clear, DontCare };
 enum class StoreOp : u8 { Store, DontCare };
@@ -334,6 +356,8 @@ enum class ResourceState : u8 {
     CopySrc,
     CopyDst,
     Present,
+    ShaderWrite,  // a storage texture or buffer in a compute pass, which may read it too
+    IndirectRead, // a buffer of draws
 };
 
 struct TextureBarrier {
@@ -347,8 +371,5 @@ struct BufferBarrier {
     ResourceState before = ResourceState::Undefined;
     ResourceState after = ResourceState::ShaderRead;
 };
-
-// --- Queues ----------------------------------------------------------------------
-enum class QueueType : u8 { Graphics, Compute, Copy };
 
 } // namespace ayana::rhi

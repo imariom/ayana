@@ -84,6 +84,7 @@ public:
     virtual SamplerHandle createSampler(const SamplerDesc& desc) = 0;
     virtual ShaderHandle createShader(const ShaderDesc& desc) = 0;
     virtual PipelineHandle createGraphicsPipeline(const GraphicsPipelineDesc& desc) = 0;
+    virtual PipelineHandle createComputePipeline(const ComputePipelineDesc& desc) = 0;
     virtual DescriptorSetLayoutHandle createDescriptorSetLayout(const DescriptorSetLayoutDesc& desc) = 0;
     virtual DescriptorSetHandle createDescriptorSet(DescriptorSetLayoutHandle layout) = 0;
     virtual void updateDescriptorSet(DescriptorSetHandle set, std::span<const DescriptorWrite> writes) = 0;
@@ -121,7 +122,7 @@ public:
     virtual const GpuFrameTimes& gpuTimes() const = 0; // the latest frame measured
     virtual GpuMemory memory() = 0;                    // walks the resources: for tools, not every frame of a game
 
-    virtual CommandList* beginCommandList(QueueType queue = QueueType::Graphics) = 0;
+    virtual CommandList* beginCommandList() = 0;
     virtual void submit(CommandList* list, const SubmitDesc& desc = {}) = 0;
 
     // Blocks until the GPU is idle.

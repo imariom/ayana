@@ -23,7 +23,13 @@ public:
     virtual void beginRenderPass(const RenderPassDesc& desc) = 0;
     virtual void endRenderPass() = 0;
 
-    virtual void setPipeline(PipelineHandle pipeline) = 0;
+    // Compute shaders run between these, not inside a render pass. What one dispatch writes, the next one in the pass sees only after a
+    // barrier() between them; what the pass wrote, everything after it sees. Textures it writes have to be in ShaderWrite before.
+    virtual void beginComputePass(std::string_view debugName) = 0;
+    virtual void endComputePass() = 0;
+    virtual void dispatch(u32 groupsX, u32 groupsY = 1, u32 groupsZ = 1) = 0;
+
+    virtual void setPipeline(PipelineHandle pipeline) = 0; // of the kind of pass that's open
     virtual void setViewport(const Viewport& vp) = 0;
     virtual void setScissor(const Rect& rect) = 0;
     virtual void setVertexBuffer(u32 slot, BufferHandle buffer, u64 offset = 0) = 0;
@@ -35,6 +41,9 @@ public:
     virtual void draw(u32 vertexCount, u32 instanceCount = 1, u32 firstVertex = 0, u32 firstInstance = 0) = 0;
     virtual void drawIndexed(u32 indexCount, u32 instanceCount = 1, u32 firstIndex = 0, i32 vertexOffset = 0,
                              u32 firstInstance = 0) = 0;
+
+    // `count` DrawIndexedArguments, one after the other from `offset`, as if each were a drawIndexed(). The buffer needs BufferUsage::Indirect.
+    virtual void drawIndexedIndirect(BufferHandle arguments, u64 offset = 0, u32 count = 1) = 0;
 
     virtual void barrier(std::span<const TextureBarrier> textures, std::span<const BufferBarrier> buffers = {}) = 0;
 
