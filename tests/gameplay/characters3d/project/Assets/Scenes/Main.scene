@@ -1,0 +1,74 @@
+# A parity template (tests/gameplay/run_parity.py): {{script Name}} becomes the language's script entry.
+ayana-scene 2
+name "Main"
+
+entity 00000000000000000000000000000c01 {
+  EntityInfo { name "Camera" }
+  Transform { position (0 3 10) }
+  CameraComponent { mode Perspective }
+}
+
+entity 00000000000000000000000000000b01 {
+  EntityInfo { name "Floor" }
+  Transform { position (0 -0.5 0) }
+  Collider3D { size (60 1 60) }
+}
+
+entity 00000000000000000000000000000b10 {
+  EntityInfo { name "Stair 1" }
+  Transform { position (7.0 0.125 0) }
+  Collider3D { size (10 0.25 4) }
+}
+
+entity 00000000000000000000000000000b11 {
+  EntityInfo { name "Stair 2" }
+  Transform { position (7.5 0.375 0) }
+  Collider3D { size (10 0.25 4) }
+}
+
+entity 00000000000000000000000000000b12 {
+  EntityInfo { name "Stair 3" }
+  Transform { position (8.0 0.625 0) }
+  Collider3D { size (10 0.25 4) }
+}
+
+entity 00000000000000000000000000000b13 {
+  EntityInfo { name "Stair 4" }
+  Transform { position (8.5 0.875 0) }
+  Collider3D { size (10 0.25 4) }
+}
+
+entity 00000000000000000000000000000b02 {
+  EntityInfo { name "Wall" }
+  Transform { position (9 3 0) }
+  Collider3D { size (1 6 10) }
+}
+
+entity 00000000000000000000000000000b03 {
+  EntityInfo { name "Lift" }
+  Transform { position (0 0.1 8) }
+  Collider3D { size (3 0.2 3) }
+  RigidBody3D { type Kinematic }
+}
+
+entity 00000000000000000000000000000b04 {
+  EntityInfo { name "Hero" }
+  Collider3D { shape Capsule radius 0.3 height 1.8 offset (0 0.9 0) }
+  CharacterController3D { }
+}
+
+entity 00000000000000000000000000000b05 {
+  EntityInfo { name "Rider" }
+  Transform { position (0 0.2 8) }
+  Collider3D { shape Capsule radius 0.3 height 1.8 offset (0 0.9 0) }
+  CharacterController3D { }
+}
+
+entity 00000000000000000000000000000a01 {
+  EntityInfo { name "Driver" }
+  Scripts {
+    entries [
+{{script Driver}}
+    ]
+  }
+}

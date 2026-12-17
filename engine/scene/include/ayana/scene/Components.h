@@ -460,6 +460,33 @@ struct Collider3D {
     std::string material;
 };
 
+// A character that scripts move in 3D (TODO 2.9), as the Character Controller 2D: walls stop it, it climbs steps and gentle
+// slopes, rides platforms and pushes things. It needs a Collider 3D that isn't a Mesh, and takes the place of a Rigidbody 3D.
+AYANA_COMPONENT(DisplayName = "Character Controller 3D", Category = "Physics 3D", Icon = "user")
+struct CharacterController3D {
+    bool enabled = true;
+    AYANA_FIELD(Step = 0.1, Tooltip = "World units a second, relative to what it stands on. Scripts set it; walls and the ground take away what they stop")
+    math::vec3 velocity{};
+    AYANA_FIELD(DisplayName = "Gravity Scale", Step = 0.05, Tooltip = "Times the project's 3D gravity. 0: it flies")
+    float gravityScale = 1.0f;
+    AYANA_FIELD(DisplayName = "Max Slope", Min = 0, Max = 89, Step = 1, Tooltip = "Degrees: it can't stand on or climb steeper ground")
+    float maxSlope = 50.0f;
+    AYANA_FIELD(DisplayName = "Step Height", Min = 0, Step = 0.01, Tooltip = "World units: climbs ledges up to this, and stays on the ground going down them")
+    float stepHeight = 0.35f;
+    AYANA_FIELD(DisplayName = "Push Force", Min = 0, Step = 1, Tooltip = "How hard it can push Dynamic bodies it walks into; 0: not at all")
+    float pushForce = 100.0f;
+    AYANA_FIELD(DisplayName = "On Ground", ReadOnly)
+    bool onGround = false; // as of the last physics step, like the rest
+    AYANA_FIELD(DisplayName = "On Ceiling", ReadOnly)
+    bool onCeiling = false; // it hit its head
+    AYANA_FIELD(DisplayName = "On Wall", ReadOnly)
+    bool onWall = false; // something steep stopped it
+    AYANA_FIELD(DisplayName = "Ground Normal", ReadOnly)
+    math::vec3 groundNormal{0.0f, 1.0f, 0.0f}; // away from the ground: straight up when it's level
+    AYANA_FIELD(ReadOnly)
+    ecs::Entity ground{}; // what it stands on
+};
+
 // 2D physics body. Entities with a Collider2D but no RigidBody2D are static.
 AYANA_COMPONENT(DisplayName = "Rigidbody 2D", Category = "Physics 2D", Icon = "activity")
 struct RigidBody2D {

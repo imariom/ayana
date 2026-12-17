@@ -256,3 +256,182 @@ TEST_CASE("3D physics: the same run gives the same result") {
     if (!scene::createPhysics3D()) return;
     CHECK(run() == run());
 }
+
+namespace {
+struct Walker : World {
+    EntityId hero;
+    explicit Walker(vec3 at = {0, 0, 0}) {
+        hero = add("Hero", at, {.shape = ColliderShape3D::Capsule, .radius = 0.3f, .height = 1.8f, .offset = {0, 0.9f, 0}});
+        scene.set<scene::CharacterController3D>(hero);
+    }
+    scene::CharacterController3D& character() { return *scene.get<scene::CharacterController3D>(hero); }
+    // Walks at a speed for some seconds, as a script does: setting it every step, leaving the rest to gravity.
+    void walk(vec3 speed, float seconds) {
+        for (int i = 0; i < static_cast<int>(std::lround(seconds * 60.0f)); ++i) {
+            character().velocity.x = speed.x;
+            character().velocity.z = speed.z;
+            step();
+        }
+    }
+    vec3 feet() { return at(hero); }
+    EntityId ramp(float degrees, float along) { // up towards +x, its lower edge at x = along
+        const EntityId e = add("Ramp", {}, {.size = {12, 1, 6}});
+        const float a = math::radians(degrees);
+        scene.transform(e).rotation = math::quat::fromAxisAngle({0, 0, 1}, a);
+        scene.transform(e).position = vec3{along, 0, 0} + vec3{std::cos(a) * 6 + std::sin(a) * 0.5f, std::sin(a) * 6 - std::cos(a) * 0.5f, 0};
+        return e;
+    }
+};
+} // namespace
+
+TEST_CASE("3D characters: fall, land, walk, jump and stop at walls") {
+    Walker w({0, 2, 0});
+    REQUIRE(w.physics);
+    const EntityId floor = w.floor();
+    w.add("Wall", {5, 1, 0}, {.size = {1, 4, 10}});
+    w.start();
+    CHECK_FALSE(w.character().onGround);
+    w.run(1.0f);
+    CHECK(w.character().onGround);
+    CHECK(w.character().ground == floor);
+    CHECK(w.feet().y == doctest::Approx(0.0f).epsilon(0.03));
+    CHECK(w.character().velocity == vec3{});
+    w.walk({3, 0, 0}, 1.0f);
+    CHECK(w.feet().x == doctest::Approx(3.0f).epsilon(0.02));
+    CHECK(w.feet().y == doctest::Approx(0.0f).epsilon(0.03));
+    CHECK_FALSE(w.character().onWall);
+    w.walk({3, 0, 2}, 1.0f); // along the wall once it's there
+    CHECK(w.feet().x == doctest::Approx(4.2f).epsilon(0.02));
+    CHECK(w.feet().z == doctest::Approx(2.0f).epsilon(0.05));
+    CHECK(w.character().onWall);
+    CHECK(std::abs(w.character().velocity.x) < 0.01f);
+    CHECK(w.character().velocity.z == doctest::Approx(2.0f).epsilon(0.02));
+    // A jump: 5 units a second up, 1.27 high.
+    w.character().velocity = {0, 5, 0};
+    float top = 0.0f;
+    for (int i = 0; i < 90; ++i) {
+        w.step();
+        top = std::max(top, w.feet().y);
+        if (i == 10) CHECK_FALSE(w.character().onGround);
+    }
+    CHECK(top == doctest::Approx(1.23f).epsilon(0.06));
+    CHECK(w.character().onGround);
+}
+
+TEST_CASE("3D characters: climb gentle slopes and steps, not steep or high ones") {
+    for (const float degrees : {20.0f, 40.0f, 60.0f}) {
+        Walker w;
+        REQUIRE(w.physics);
+        w.floor();
+        w.ramp(degrees, 2.0f);
+        w.start();
+        w.run(0.2f);
+        w.walk({3, 0, 0}, 2.5f);
+        INFO(degrees, " degrees: at ", w.feet().x, ", ", w.feet().y);
+        if (degrees < 50.0f) {
+            CHECK(w.character().onGround);
+            CHECK(w.feet().y > 1.0f);
+            const float y = w.feet().y;
+            w.walk({0, 0, 0}, 1.0f); // it doesn't slide
+            CHECK(w.feet().y == doctest::Approx(y).epsilon(0.01));
+            CHECK(std::acos(w.character().groundNormal.y) == doctest::Approx(math::radians(degrees)).epsilon(0.03));
+            w.walk({-3, 0, 0}, 0.5f); // down it stays on it, and doesn't hop
+            CHECK(w.character().onGround);
+        } else {
+            CHECK(w.feet().y < 0.5f);
+        }
+    }
+    for (const float height : {0.25f, 0.5f}) {
+        Walker w;
+        w.floor();
+        for (int i = 0; i < 5; ++i) w.add("Stair", {2.0f + static_cast<float>(i) * 0.5f + 5.0f, height * (static_cast<float>(i) + 0.5f), 0}, {.size = {10, height, 4}});
+        w.start();
+        w.run(0.2f);
+        w.walk({2, 0, 0}, 3.0f);
+        INFO("stairs of ", height, ": at ", w.feet().x, ", ", w.feet().y);
+        if (height < 0.35f) CHECK(w.feet().y == doctest::Approx(1.25f).epsilon(0.03));
+        else CHECK(w.feet().y < 0.1f);
+        if (height > 0.35f) continue;
+        float highest = 0.0f, airborne = 0.0f; // and back down: from step to step, not falling
+        for (int i = 0; i < 150; ++i) {
+            w.character().velocity.x = -2.0f;
+            w.step();
+            if (!w.character().onGround) airborne += 1.0f / 60.0f;
+            highest = std::max(highest, w.feet().y);
+        }
+        CHECK(airborne < 0.15f);
+        CHECK(w.feet().y == doctest::Approx(0.0f).epsilon(0.03));
+    }
+}
+
+TEST_CASE("3D characters: ride platforms, push crates, and don't get pushed") {
+    Walker w({0, 0.25f, 0});
+    REQUIRE(w.physics);
+    w.floor(-3.0f);
+    const EntityId platform = w.add("Platform", {0, 0, 0}, {.size = {4, 0.5f, 4}}, kKinematic);
+    w.start();
+    w.run(0.3f);
+    for (int i = 0; i < 120; ++i) { // sideways, then up, then down
+        w.scene.transform(platform).position += i < 60 ? vec3{0.03f, 0, 0} : vec3{0, i < 90 ? 0.03f : -0.03f, 0};
+        w.step();
+        if (i == 89) CHECK(w.feet().y == doctest::Approx(1.15f).epsilon(0.05));
+    }
+    CHECK(w.feet().x == doctest::Approx(1.8f).epsilon(0.03));
+    CHECK(w.feet().y == doctest::Approx(0.25f).epsilon(0.1));
+    CHECK(w.character().ground == platform);
+    CHECK(math::length(w.character().velocity) < 0.01f); // relative to it, it stands still
+
+    Walker p;
+    p.floor();
+    const EntityId light = p.add("Light", {2, 0.5f, 0}, {.friction = 0.3f}, kDynamic);
+    const EntityId heavy = p.add("Heavy", {-2, 0.5f, 0}, {}, kDynamic);
+    p.scene.get<scene::RigidBody3D>(light)->mass = 5.0f;
+    p.scene.get<scene::RigidBody3D>(heavy)->mass = 5000.0f;
+    p.start();
+    p.run(0.2f);
+    p.walk({2, 0, 0}, 2.0f);
+    CHECK(p.at(light).x > 2.8f);
+    p.walk({-2, 0, 0}, 4.0f);
+    CHECK(p.at(heavy).x == doctest::Approx(-2.0f).epsilon(0.02));
+    const float x = p.feet().x;
+    const EntityId ball = p.add("Ball", {x, 1.0f, 4}, {.shape = ColliderShape3D::Sphere, .radius = 0.4f}, kDynamic);
+    p.step();
+    p.physics->setVelocity(p.scene, ball, {0, 0, -12});
+    p.run(1.0f);
+    CHECK(std::abs(p.feet().z) < 0.1f);
+}
+
+TEST_CASE("3D characters: triggers see them, teleports and ceilings work, and flying has no ground") {
+    Walker w;
+    REQUIRE(w.physics);
+    w.floor();
+    w.add("Gate", {3, 1, 0}, {.size = {1, 2, 2}, .sensor = true});
+    w.add("Roof", {10, 2.6f, 0}, {.size = {3, 0.5f, 3}});
+    w.start();
+    w.walk({3, 0, 0}, 2.0f);
+    REQUIRE(w.events.size() == 2);
+    CHECK(w.events[0] == std::pair{Kind::TriggerEnter, std::string("Gate Hero")});
+    CHECK(w.events[1].first == Kind::TriggerExit);
+    w.scene.transform(w.hero).position = {10, 0, 0};
+    w.walk({0, 0, 0}, 0.2f);
+    CHECK(w.feet().x == doctest::Approx(10.0f).epsilon(0.01));
+    CHECK(w.character().onGround);
+    w.physics->setVelocity(w.scene, w.hero, {0, 8, 0});
+    bool bumped = false;
+    for (int i = 0; i < 60; ++i) {
+        w.step();
+        bumped |= w.character().onCeiling;
+        CHECK(w.feet().y < 0.6f);
+    }
+    CHECK(bumped);
+    CHECK(w.character().onGround);
+    w.character().gravityScale = 0.0f;
+    w.scene.transform(w.hero).position = {-5, 3, 0};
+    w.walk({1, 0, 0}, 1.0f);
+    CHECK(w.feet().y == doctest::Approx(3.0f).epsilon(0.01));
+    CHECK_FALSE(w.character().onGround);
+    w.scene.get<scene::CharacterController3D>(w.hero)->enabled = false; // only a wall now
+    const vec3 still = w.feet();
+    w.run(0.5f);
+    CHECK(w.feet() == still);
+}

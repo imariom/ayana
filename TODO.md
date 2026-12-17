@@ -290,7 +290,7 @@ Goal: a small 3D scene you can play, with textured models, shadows, physics and 
   - Depends on: 0.10
   - Approach: Jolt Physics (MIT) in a new optional `engine/physics3d` module, following `World2D` and `PhysicsSystem2D`
 
-- [ ] **2.9 Add a 3D character controller** `[MUST]` `[M]`
+- [x] **2.9 Add a 3D character controller** `[MUST]` `[M]`
   - Why: the playable scene needs a character
   - Current state: none
   - Done when: tests cover slopes, stairs, moving platforms and pushing bodies; all three languages can use it

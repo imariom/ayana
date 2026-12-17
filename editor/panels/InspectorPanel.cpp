@@ -668,6 +668,8 @@ void InspectorPanel::addComponentMenu(EditorContext& ctx, scene::EntityId id) {
                     ctx.scene->set(o, body);
                 }
             }
+            if (added->id == reflect::typeId<scene::CharacterController3D>() && !ctx.scene->has<scene::Collider3D>(o)) // what it can't move without
+                ctx.scene->set<scene::Collider3D>(o, {.shape = scene::ColliderShape3D::Capsule, .radius = 0.35f, .height = 1.8f, .offset = {0.0f, 0.9f, 0.0f}});
             if (added->id == reflect::typeId<scene::Collider2D>()) // D-213: the shape set up for the sprite, if any
                 if (std::vector<math::vec2> shape = spriteShapeOf(ctx, o); !shape.empty()) {
                     auto& collider = *static_cast<scene::Collider2D*>(c);

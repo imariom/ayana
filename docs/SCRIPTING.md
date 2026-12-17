@@ -909,6 +909,19 @@ callbacks work as in 2D. For 3D alone:
   `physics.overlap_box_3d(center, size, rotation?, ...)`: the objects there, nearest first.
 * `physics.gravity_3d()` and `physics.set_gravity_3d(gravity)`: (0, -9.81, 0) unless Project Settings says otherwise.
 
+A **Character Controller 3D** is moved by its script, and does the rest: walls, stairs, slopes, platforms, pushing. Add it with Add
+Component, and it comes with a capsule collider that has the object's position at its feet.
+
+```lua
+function on_update(self, dt)
+    local c = self.CharacterController3D
+    local move = input.action_vector("move") * 4
+    local v = vec(move.x, self.velocity.y, -move.y)
+    if c.onGround and input.action_pressed("jump") then v.y = 5 end
+    self.velocity = v
+end
+```
+
 ```lua
 -- What's under the mouse?
 local ray = camera.screen_ray(input.mouse_position())
