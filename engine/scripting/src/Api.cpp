@@ -579,16 +579,18 @@ bool animated(Context& ctx, EntityId e, const char* what) {
     if (!ctx.animators) return ctx.fail(std::format("{}: no game is running", what)), false;
     return true;
 }
+// An object with an Animator 3D, and no 2D one, has its animator there (D-262).
+bool in3D(Context& ctx, EntityId e) { return ctx.animators3D && ctx.scene->has<scene::Animator3D>(e) && !ctx.scene->has<scene::Animator2D>(e); }
 void setAnim(Context& ctx, EntityId e, const char* what, std::string_view param, float value, ParamType type) {
     if (!animated(ctx, e, what)) return;
     std::string error;
-    if (!ctx.animators->setParam(*ctx.scene, e, param, value, type, error))
+    if (!(in3D(ctx, e) ? ctx.animators3D->setParam(*ctx.scene, e, param, value, type, error) : ctx.animators->setParam(*ctx.scene, e, param, value, type, error)))
         ctx.fail(std::format("{}: '{}': {}", what, ctx.scene->name(e), error));
 }
 float getAnim(Context& ctx, EntityId e, const char* what, std::string_view param) {
     if (!animated(ctx, e, what)) return 0.0f;
     std::string error;
-    const auto v = ctx.animators->param(*ctx.scene, e, param, error);
+    const auto v = in3D(ctx, e) ? ctx.animators3D->param(*ctx.scene, e, param, error) : ctx.animators->param(*ctx.scene, e, param, error);
     if (!v) ctx.fail(std::format("{}: '{}': {}", what, ctx.scene->name(e), error));
     return v.value_or(0.0f);
 }
@@ -607,17 +609,22 @@ float entity_anim_float(Context& ctx, EntityId e, std::string_view param) { retu
 bool entity_anim_bool(Context& ctx, EntityId e, std::string_view param) { return getAnim(ctx, e, "anim_bool", param) != 0.0f; }
 
 std::string entity_anim_state(Context& ctx, EntityId e) {
+    if (alive(ctx, e) && in3D(ctx, e)) {
+        const scene::Animator3D& a = *ctx.scene->get<scene::Animator3D>(e);
+        return a.runs.empty() ? std::string() : a.runs[0].state;
+    }
     return alive(ctx, e) && ctx.animators ? ctx.animators->state(*ctx.scene, e) : std::string();
 }
 
 void entity_play_anim(Context& ctx, EntityId e, std::string_view state) {
     if (!animated(ctx, e, "play_anim")) return;
     std::string error;
-    if (!ctx.animators->play(*ctx.scene, e, state, error))
+    if (!(in3D(ctx, e) ? ctx.animators3D->playState(*ctx.scene, e, state, {}, error) : ctx.animators->play(*ctx.scene, e, state, error)))
         ctx.fail(std::format("play_anim: '{}': {}", ctx.scene->name(e), error));
 }
 
 float entity_anim_time(Context& ctx, EntityId e) {
+    if (alive(ctx, e) && in3D(ctx, e)) return entity_clip_time(ctx, e);
     return alive(ctx, e) && ctx.animators ? ctx.animators->stateTime(*ctx.scene, e) : 0.0f;
 }
 
@@ -630,7 +637,7 @@ void entity_play_clip(Context& ctx, EntityId e, std::string_view clip, std::opti
 
 float entity_clip_time(Context& ctx, EntityId e) {
     const scene::Animator3D* a = alive(ctx, e) ? ctx.scene->get<scene::Animator3D>(e) : nullptr;
-    return a && !a->tracks.empty() ? a->tracks.back().time : 0.0f;
+    return a && !a->runs.empty() && !a->runs[0].tracks.empty() ? a->runs[0].tracks.back().time : 0.0f;
 }
 
 float entity_clip_length(Context& ctx, EntityId e, std::string_view clip) {

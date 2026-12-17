@@ -49,6 +49,14 @@ struct AnimationClip2D {
 //   transition = Idle -> Run : speed > 0.1
 //   transition = Any -> Jump : jump        (a trigger: used up when the transition is taken)
 //   transition = Jump -> Idle : grounded, end   (all conditions; "end": once the clip has played through)
+// For an Animator 3D (TODO 3.7, D-262) a state's clip is the name of an animation in the model, and there's more:
+//   state = Move 1                  (no clip: what's under it shows; in a layer, that's the body's own pose)
+//   once = Jump                     (its clip doesn't start again at its end)
+//   blend = Move speed : 0 Idle, 3.4 Walk, 5.8 Run   (a mix of the two clips on either side of the parameter)
+//   transition = Idle -> Run in 0.2 : speed > 0.1    (seconds it takes; without: the component's Fade)
+//   event = 0.35 step Walk          (seconds into a clip, the event's name, the clip)
+//   layer = Arms aim Spine          (a name, how much it counts, a number or a parameter, and the joint it starts at)
+// What comes after a layer line, its states, start and transitions, is that layer's.
 struct AnimatorController2D {
     struct Param {
         enum class Type : u8 { Float, Int, Bool, Trigger } type = Type::Float;
@@ -60,6 +68,14 @@ struct AnimatorController2D {
         std::string name;
         std::string clip;
         float speed = 1.0f;
+        bool loop = true; // 3D; in 2D the clip says it
+        struct Point {
+            float at = 0.0f;
+            std::string clip;
+            bool operator==(const Point&) const = default;
+        };
+        std::string blend;         // the parameter that mixes `points`, in rising order, in place of `clip`
+        std::vector<Point> points;
         bool operator==(const State&) const = default;
     };
     struct Condition {
@@ -72,12 +88,29 @@ struct AnimatorController2D {
         std::string from; // "Any": from every state but `to`
         std::string to;
         std::vector<Condition> conditions;
+        float fade = -1.0f; // seconds, 3D; below 0: as the component says
         bool operator==(const Transition&) const = default;
+    };
+    struct ClipEvent {
+        float seconds = 0.0f;
+        std::string name, clip;
+        bool operator==(const ClipEvent&) const = default;
+    };
+    // Plays over the rest, on the joints from one down. Its states are found by their names as the others are, so no two are alike.
+    struct Layer {
+        std::string name, joint;
+        std::string weight = "1"; // a number, or a parameter's name
+        std::vector<State> states;
+        std::vector<Transition> transitions;
+        std::string start;
+        bool operator==(const Layer&) const = default;
     };
     std::vector<Param> params;
     std::vector<State> states;
     std::vector<Transition> transitions;
     std::string start;
+    std::vector<ClipEvent> events;
+    std::vector<Layer> layers;
     bool operator==(const AnimatorController2D&) const = default;
 
     const Param* param(std::string_view name) const;
@@ -93,6 +126,15 @@ std::string writeAnimator(const AnimatorController2D& animator);
 // What's wrong with an animator (unknown states, params and clips aside), one line each.
 std::vector<std::string> checkAnimator(const AnimatorController2D& animator);
 // One transition's conditions as text ("speed > 0.1, grounded, end") and back.
+// "0 Idle, 3.4 Walk" and back.
+std::string blendText(const std::vector<AnimatorController2D::State::Point>& points);
+std::optional<std::vector<AnimatorController2D::State::Point>> parseBlend(std::string_view text, std::string& error);
+// Whether all of them hold. `ended`: the state's clip has played through.
+using AnimatorParams = std::vector<std::pair<std::string, float>>;
+bool conditionsHold(const AnimatorController2D& animator, const AnimatorParams& params, const std::vector<AnimatorController2D::Condition>& conditions, bool ended);
+// Sets a parameter, when it has that kind. False with `error` if not.
+bool setAnimatorParam(const AnimatorController2D& animator, AnimatorParams& params, std::string_view name, float value, AnimatorController2D::Param::Type want,
+                      std::string& error);
 std::string conditionsText(const std::vector<AnimatorController2D::Condition>& conditions);
 std::optional<std::vector<AnimatorController2D::Condition>> parseConditions(std::string_view text, std::string& error);
 // "0-3 6" and back.

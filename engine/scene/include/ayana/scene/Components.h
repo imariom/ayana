@@ -695,15 +695,30 @@ struct Animator3D {
     bool loop = true;
     AYANA_FIELD(Min = 0, Step = 0.01, Tooltip = "Seconds it takes to change from one clip to another")
     float fade = 0.2f;
-    // What's playing (runtime).
+    AYANA_FIELD(Asset = Animator, Tooltip = "Plays states and the transitions between them, instead of Clip (D-262)")
+    std::string animator;
+    AYANA_FIELD(Tooltip = "The way its root joint walks and turns in the clips moves the object, or its Character Controller 3D, instead of the model in its place")
+    bool rootMotion = false;
+    AYANA_FIELD(ModelJoint, Tooltip = "Root Motion: the joint that walks. None: the first one that the model's vertices follow")
+    std::string rootJoint;
+    // What's playing (runtime). A track is a clip, or an animator's state, from when it started; while it fades in, the ones before it show.
     struct Track {
-        std::string clip;
-        float time = 0.0f;  // seconds of playing, not yet wrapped around
-        float part = 1.0f;  // how much of the pose so far it has taken over
-        float fade = 0.0f;  // seconds until that's all
+        std::string name;    // of the clip, or the state
+        float time = 0.0f;   // seconds of playing, at its speed, not wrapped around
+        float phase = 0.0f;  // how often it has gone round
+        float part = 1.0f;   // how much of the pose so far it has taken over
+        float fade = 0.0f;   // seconds until that's all
+    };
+    struct Run { // the body's, then each layer's
+        std::string state;
+        std::vector<Track> tracks;
     };
     AYANA_IGNORE()
-    std::vector<Track> tracks; // from the one that's fading out to the newest
+    std::vector<Run> runs;
+    AYANA_IGNORE()
+    std::vector<std::pair<std::string, float>> params;
+    AYANA_IGNORE()
+    std::string loaded;        // the animator they belong to
     AYANA_IGNORE()
     std::string model;         // what they're from
     AYANA_IGNORE()

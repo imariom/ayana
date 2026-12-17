@@ -171,6 +171,31 @@ std::string writeClip(const AnimationClip2D& c) {
     return out;
 }
 
+std::string blendText(const std::vector<AnimatorController2D::State::Point>& points) {
+    std::string out;
+    for (const auto& p : points) out += std::format("{}{} {}", out.empty() ? "" : ", ", fmt(p.at), p.clip);
+    return out;
+}
+
+std::optional<std::vector<AnimatorController2D::State::Point>> parseBlend(std::string_view text, std::string& error) {
+    std::vector<AnimatorController2D::State::Point> out;
+    for (usize at = 0; at <= text.size();) {
+        const usize comma = std::min(text.find(',', at), text.size());
+        const std::string_view part = trim(text.substr(at, comma - at));
+        at = comma + 1;
+        const auto w = words(part);
+        AnimatorController2D::State::Point p;
+        if (w.size() < 2 || !number(w[0], p.at)) {
+            error = std::format("'{}': each clip of a blend comes after the parameter's value there: 0 Idle, 3.4 Walk", part);
+            return std::nullopt;
+        }
+        p.clip = std::string(trim(part.substr(w[0].size())));
+        out.push_back(std::move(p));
+    }
+    std::ranges::stable_sort(out, {}, &AnimatorController2D::State::Point::at);
+    return out;
+}
+
 std::string conditionsText(const std::vector<AnimatorController2D::Condition>& conditions) {
     using Op = AnimatorController2D::Condition::Op;
     std::string out;
@@ -243,6 +268,9 @@ AnimatorController2D parseAnimator(std::string_view text, std::vector<std::strin
     using A = AnimatorController2D;
     A a;
     eachLine(text, [&](int n, std::string_view key, std::string_view value) {
+        // Whose states these are: the last layer's, or the body's.
+        A::Layer* layer = a.layers.empty() ? nullptr : &a.layers.back();
+        std::vector<A::State>& states = layer ? layer->states : a.states;
         const auto bad = [&](std::string_view why) { errors.push_back(std::format("line {}: {}", n, why)); };
         const auto w = words(value);
         if (key == "param") {
@@ -270,22 +298,66 @@ AnimatorController2D parseAnimator(std::string_view text, std::vector<std::strin
         } else if (key == "state") {
             // name speed clip: the clip's path is the rest of the line (it may have spaces).
             A::State s;
-            if (w.size() < 2 || !goodName(w[0]) || !number(w[1], s.speed)) {
+            if (w.size() < 2 || !goodName(w[0]) || !number(w[1], s.speed)) { // its clip may come from a blend line
                 bad("a state is a name, a speed and its clip: state = Run 1 Animations/run.anim");
                 return;
             }
             s.name = w[0];
             const usize at = value.find(w[1], w[0].size()) + w[1].size();
             s.clip = std::string(trim(value.substr(at)));
-            a.states.push_back(std::move(s));
+            states.push_back(std::move(s));
+        } else if (key == "once" || key == "blend") {
+            const usize colon = value.find(':');
+            const auto head = words(value.substr(0, colon));
+            const auto state = std::ranges::find(states, head.empty() ? std::string_view() : std::string_view(head[0]), &A::State::name);
+            if (state == states.end()) {
+                bad(std::format("there's no state '{}' before this line", head.empty() ? std::string_view() : head[0]));
+            } else if (key == "once") {
+                state->loop = false;
+            } else if (head.size() != 2 || colon == std::string_view::npos || !goodName(head[1])) {
+                bad("a blend is a state, a parameter and its clips: blend = Move speed : 0 Idle, 3.4 Walk");
+            } else {
+                std::string error;
+                if (auto points = parseBlend(value.substr(colon + 1), error)) {
+                    state->blend = head[1];
+                    state->points = std::move(*points);
+                } else {
+                    bad(error);
+                }
+            }
+        } else if (key == "event") {
+            A::ClipEvent e;
+            if (w.size() < 3 || !number(w[0], e.seconds) || e.seconds < 0.0f) {
+                bad("an event is the seconds into a clip, a name and the clip: event = 0.35 step Walk");
+                return;
+            }
+            e.name = w[1];
+            const usize at = value.find(w[1], w[0].size()) + w[1].size();
+            e.clip = std::string(trim(value.substr(at)));
+            a.events.push_back(std::move(e));
+        } else if (key == "layer") {
+            float count = 0.0f;
+            if (w.size() < 3 || !goodName(w[0]) || (!goodName(w[1]) && !number(w[1], count))) {
+                bad("a layer is a name, how much it counts and the joint it starts at: layer = Arms 1 Spine");
+                return;
+            }
+            const usize at = value.find(w[1], w[0].size()) + w[1].size();
+            a.layers.push_back({.name = std::string(w[0]), .joint = std::string(trim(value.substr(at))), .weight = std::string(w[1])});
         } else if (key == "start") {
-            a.start = value;
+            (layer ? layer->start : a.start) = value;
         } else if (key == "transition") {
             const usize arrow = value.find("->");
             const usize colon = value.find(':');
             A::Transition t;
             t.from = trim(value.substr(0, arrow));
             t.to = trim(value.substr(arrow + 2, colon == std::string_view::npos ? std::string_view::npos : colon - arrow - 2));
+            if (const auto to = words(t.to); to.size() == 3 && to[1] == "in") {
+                if (!number(to[2], t.fade) || t.fade < 0.0f) {
+                    bad("a transition's time is in seconds: Idle -> Run in 0.2");
+                    return;
+                }
+                t.to = std::string(to[0]);
+            }
             if (arrow == std::string_view::npos || !goodName(t.from) || !goodName(t.to)) {
                 bad("a transition is: from -> to : conditions");
                 return;
@@ -298,7 +370,7 @@ AnimatorController2D parseAnimator(std::string_view text, std::vector<std::strin
                     return;
                 }
             }
-            a.transitions.push_back(std::move(t));
+            (layer ? layer->transitions : a.transitions).push_back(std::move(t));
         } else {
             bad(std::format("unknown setting '{}'", key.empty() ? value : key));
         }
@@ -316,32 +388,56 @@ std::string writeAnimator(const AnimatorController2D& a) {
         else if (p.type != T::Trigger) out += " " + fmt(p.value);
         out += "\n";
     }
-    for (const auto& s : a.states) out += std::format("state = {} {} {}\n", s.name, fmt(s.speed), s.clip);
-    if (!a.start.empty()) out += "start = " + a.start + "\n";
-    for (const auto& t : a.transitions) {
-        out += std::format("transition = {} -> {}", t.from, t.to);
-        if (!t.conditions.empty()) out += " : " + conditionsText(t.conditions);
-        out += "\n";
+    const auto graph = [&](const std::vector<AnimatorController2D::State>& states, const std::string& start, const std::vector<AnimatorController2D::Transition>& transitions) {
+        for (const auto& s : states) {
+            out += std::format("state = {} {}{}{}\n", s.name, fmt(s.speed), s.clip.empty() ? "" : " ", s.clip);
+            if (!s.loop) out += "once = " + s.name + "\n";
+            if (!s.blend.empty()) out += std::format("blend = {} {} : {}\n", s.name, s.blend, blendText(s.points));
+        }
+        if (!start.empty()) out += "start = " + start + "\n";
+        for (const auto& t : transitions) {
+            out += std::format("transition = {} -> {}", t.from, t.to);
+            if (t.fade >= 0.0f) out += " in " + fmt(t.fade);
+            if (!t.conditions.empty()) out += " : " + conditionsText(t.conditions);
+            out += "\n";
+        }
+    };
+    for (const auto& e : a.events) out += std::format("event = {} {} {}\n", fmt(e.seconds), e.name, e.clip);
+    graph(a.states, a.start, a.transitions);
+    for (const auto& l : a.layers) {
+        out += std::format("layer = {} {} {}\n", l.name, l.weight, l.joint);
+        graph(l.states, l.start, l.transitions);
     }
     return out;
 }
 
 std::vector<std::string> checkAnimator(const AnimatorController2D& a) {
     std::vector<std::string> out;
-    if (a.states.empty()) out.push_back("It has no states.");
-    else if (!a.state(a.start)) out.push_back(std::format("The start state '{}' isn't one of its states.", a.start));
-    for (usize i = 0; i < a.states.size(); ++i)
-        for (usize k = 0; k < i; ++k)
-            if (a.states[i].name == a.states[k].name) out.push_back(std::format("Two states are called '{}'.", a.states[i].name));
+    std::vector<std::string_view> names; // of all states: the body's and the layers'
+    const auto graph = [&](const std::vector<AnimatorController2D::State>& states, const std::string& start, const std::vector<AnimatorController2D::Transition>& transitions, const std::string& whose) {
+        const auto has = [&](std::string_view name) { return std::ranges::find(states, name, &AnimatorController2D::State::name) != states.end(); };
+        if (states.empty()) out.push_back(whose + " has no states.");
+        else if (!has(start)) out.push_back(std::format("The start state '{}' isn't one of its states.", start));
+        for (const auto& s : states) {
+            if (std::ranges::find(names, s.name) != names.end()) out.push_back(std::format("Two states are called '{}'.", s.name));
+            names.push_back(s.name);
+            if (!s.blend.empty() && !a.param(s.blend)) out.push_back(std::format("'{}' blends by '{}', which isn't a parameter.", s.name, s.blend));
+        }
+        for (const auto& t : transitions) {
+            if (t.from != "Any" && !has(t.from)) out.push_back(std::format("A transition starts at '{}', which isn't a state.", t.from));
+            if (!has(t.to)) out.push_back(std::format("A transition goes to '{}', which isn't a state.", t.to));
+            for (const auto& c : t.conditions)
+                if (c.op != AnimatorController2D::Condition::Op::End && !a.param(c.param))
+                    out.push_back(std::format("A transition to '{}' reads '{}', which isn't a parameter.", t.to, c.param));
+        }
+    };
+    graph(a.states, a.start, a.transitions, "It");
     for (usize i = 0; i < a.params.size(); ++i)
         for (usize k = 0; k < i; ++k)
             if (a.params[i].name == a.params[k].name) out.push_back(std::format("Two parameters are called '{}'.", a.params[i].name));
-    for (const auto& t : a.transitions) {
-        if (t.from != "Any" && !a.state(t.from)) out.push_back(std::format("A transition starts at '{}', which isn't a state.", t.from));
-        if (!a.state(t.to)) out.push_back(std::format("A transition goes to '{}', which isn't a state.", t.to));
-        for (const auto& c : t.conditions)
-            if (c.op != AnimatorController2D::Condition::Op::End && !a.param(c.param))
-                out.push_back(std::format("A transition to '{}' reads '{}', which isn't a parameter.", t.to, c.param));
+    for (const auto& l : a.layers) {
+        graph(l.states, l.start, l.transitions, std::format("The layer '{}'", l.name));
+        if (float count = 0.0f; !number(l.weight, count) && !a.param(l.weight)) out.push_back(std::format("The layer '{}' counts by '{}', which isn't a parameter.", l.name, l.weight));
     }
     return out;
 }
@@ -485,31 +581,47 @@ void enter(Animator2D& a, const std::string& state) {
     a.clipIndex = -1;
 }
 
-bool conditionsHold(Animator2D& a, const AnimatorController2D& ctrl, const AnimatorController2D::Transition& t,
-                    const AnimationClip2D* clip, float stateSpeed) {
+} // namespace
+
+bool conditionsHold(const AnimatorController2D& animator, const AnimatorParams& params, const std::vector<AnimatorController2D::Condition>& conditions, bool ended) {
     using Op = AnimatorController2D::Condition::Op;
-    for (const auto& c : t.conditions) {
+    for (const auto& c : conditions) {
         if (c.op == Op::End) {
-            if (!clip || a.time * std::max(0.0f, stateSpeed) < clip->length()) return false;
+            if (!ended) return false;
             continue;
         }
-        const float* v = paramSlot(a, c.param);
-        if (!v || !ctrl.param(c.param)) return false;
+        const auto at = std::ranges::find(params, c.param, &std::pair<std::string, float>::first);
+        if (at == params.end() || !animator.param(c.param)) return false;
+        const float v = at->second;
         switch (c.op) {
-        case Op::Greater: if (!(*v > c.value)) return false; break;
-        case Op::Less: if (!(*v < c.value)) return false; break;
-        case Op::GreaterEqual: if (!(*v >= c.value)) return false; break;
-        case Op::LessEqual: if (!(*v <= c.value)) return false; break;
-        case Op::Equal: if (!(*v == c.value)) return false; break;
-        case Op::NotEqual: if (!(*v != c.value)) return false; break;
-        case Op::IsTrue: if (*v == 0.0f) return false; break;
-        case Op::IsFalse: if (*v != 0.0f) return false; break;
+        case Op::Greater: if (!(v > c.value)) return false; break;
+        case Op::Less: if (!(v < c.value)) return false; break;
+        case Op::GreaterEqual: if (!(v >= c.value)) return false; break;
+        case Op::LessEqual: if (!(v <= c.value)) return false; break;
+        case Op::Equal: if (!(v == c.value)) return false; break;
+        case Op::NotEqual: if (!(v != c.value)) return false; break;
+        case Op::IsTrue: if (v == 0.0f) return false; break;
+        case Op::IsFalse: if (v != 0.0f) return false; break;
         case Op::End: break;
         }
     }
     return true;
 }
-} // namespace
+
+bool setAnimatorParam(const AnimatorController2D& animator, AnimatorParams& params, std::string_view name, float value, AnimatorController2D::Param::Type want,
+                      std::string& error) {
+    using Type = AnimatorController2D::Param::Type;
+    const AnimatorController2D::Param* p = animator.param(name);
+    if (!p) return error = std::format("its animator has no parameter '{}'", name), false;
+    const bool numeric = p->type == Type::Float || p->type == Type::Int, wantNumeric = want == Type::Float || want == Type::Int;
+    if (numeric != wantNumeric || (!numeric && p->type != want)) {
+        static constexpr const char* names[] = {"float", "int", "bool", "trigger"};
+        return error = std::format("'{}' is a {} parameter", name, names[static_cast<int>(p->type)]), false;
+    }
+    for (auto& [n, v] : params)
+        if (n == name) v = p->type == Type::Int ? std::round(value) : value;
+    return true;
+}
 
 std::vector<AnimatorSystem2D::Event> AnimatorSystem2D::update(Scene& scene, float dt) {
     AYANA_PROFILE_SCOPE_IN(Game, "Animation");
@@ -536,7 +648,7 @@ std::vector<AnimatorSystem2D::Event> AnimatorSystem2D::update(Scene& scene, floa
             const AnimatorController2D::Transition* taken = nullptr;
             for (const auto& t : ctrl->transitions)
                 if ((any ? t.from == "Any" && t.to != a.state : t.from == a.state) &&
-                    conditionsHold(a, *ctrl, t, stClip, st ? st->speed : 1.0f)) {
+                    conditionsHold(*ctrl, a.params, t.conditions, stClip && a.time * std::max(0.0f, st->speed) >= stClip->length())) {
                     taken = &t;
                     break;
                 }
@@ -585,26 +697,13 @@ bool AnimatorSystem2D::setParam(Scene& scene, EntityId e, std::string_view name,
         error = a ? "its Animator 2D has no animator that can be read" : "it has no Animator 2D";
         return false;
     }
-    const AnimatorController2D::Param* p = ctrl->param(name);
-    if (!p) {
-        error = std::format("its animator has no parameter '{}'", name);
-        return false;
-    }
-    const bool numeric = p->type == AnimatorController2D::Param::Type::Float || p->type == AnimatorController2D::Param::Type::Int;
-    const bool wantNumeric = want == AnimatorController2D::Param::Type::Float || want == AnimatorController2D::Param::Type::Int;
-    if (numeric != wantNumeric || (!numeric && p->type != want)) {
-        static constexpr const char* names[] = {"float", "int", "bool", "trigger"};
-        error = std::format("'{}' is a {} parameter", name, names[static_cast<int>(p->type)]);
-        return false;
-    }
     if (a->loaded != a->animator) { // not started yet: start it now, so the value isn't lost
         a->loaded = a->animator;
         a->params.clear();
         for (const auto& q : ctrl->params) a->params.emplace_back(q.name, q.value);
         enter(*a, ctrl->start);
     }
-    if (float* v = paramSlot(*a, name)) *v = p->type == AnimatorController2D::Param::Type::Int ? std::round(value) : value;
-    return true;
+    return setAnimatorParam(*ctrl, a->params, name, value, want, error);
 }
 
 std::optional<float> AnimatorSystem2D::param(Scene& scene, EntityId e, std::string_view name, std::string& error) {

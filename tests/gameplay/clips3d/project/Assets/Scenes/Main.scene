@@ -20,6 +20,13 @@ entity 00000000000000000000000000000b02 {
   JointFollower { joint "High" offset (0 0.5 0) }
 }
 
+entity 00000000000000000000000000000b03 {
+  EntityInfo { name "Dancer" }
+  Transform { position (-3 0 0) }
+  MeshRenderer { model "Models/column.gltf" }
+  Animator3D { animator "Models/dance.animator" }
+}
+
 entity 00000000000000000000000000000d01 {
   EntityInfo { name "Driver" }
   Scripts {

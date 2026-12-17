@@ -9,6 +9,7 @@
 
 using namespace ayana;
 using namespace ayana::scene;
+using math::quat;
 using math::vec3;
 
 namespace {
@@ -42,7 +43,7 @@ TEST_CASE("animated models: the skeleton, what follows it, and the clips come fr
         CHECK(m->nodes[m->joints[3].node].name == "Hat");
         CHECK(m->meshes[0].skin.back().joints[0] == 3);
         CHECK(near(m->joints[3].boxMax, {0.5f, 0.8f, 0.5f}));
-        REQUIRE(m->clips.size() == 3);
+        REQUIRE(m->clips.size() == 4);
         CHECK(m->clips[0].name == "Bend");
         CHECK(m->clips[1].seconds == 2.0f);
         CHECK(m->clips[1].channels[0].values.size() == 6);
@@ -135,14 +136,14 @@ TEST_CASE("Animator 3D: plays, fades from one clip to another, and stops at its 
     CHECK(system.play(s, e, "Step", 0.4f, error));
     CHECK(s.get<Animator3D>(e)->clip == "Step");
     system.update(s, 0.2f);
-    CHECK(s.get<Animator3D>(e)->tracks.size() == 2);
+    CHECK(s.get<Animator3D>(e)->runs[0].tracks.size() == 2);
     CHECK(near(hat(), {-2 * std::sqrt(0.5f), 1 + 2 * std::sqrt(0.5f), 0}));
     system.update(s, 0.2f);
-    CHECK(s.get<Animator3D>(e)->tracks.size() == 1); // the old one is gone
+    CHECK(s.get<Animator3D>(e)->runs[0].tracks.size() == 1); // the old one is gone
     CHECK(near(hat(), {0, 3.5f, 0}));
     s.get<Animator3D>(e)->clip = "Bend"; // setting the field fades as well
     system.update(s, 0.1f);
-    CHECK(s.get<Animator3D>(e)->tracks.size() == 2);
+    CHECK(s.get<Animator3D>(e)->runs[0].tracks.size() == 2);
     CHECK_FALSE(system.play(s, e, "Dance", {}, error));
     CHECK(error.find("Dance") != std::string::npos);
     CHECK_FALSE(system.play(s, sword, "Bend", {}, error));
@@ -155,4 +156,178 @@ TEST_CASE("Animator 3D: plays, fades from one clip to another, and stops at its 
     s.get<MeshRenderer>(e)->model = "other.gltf"; // nothing to animate: no crash, and nothing left over
     system.update(s, 0.1f);
     CHECK(s.get<Animator3D>(e)->joints.empty());
+}
+
+TEST_CASE("animators for 3D: the file says it all, gives it back, and mistakes are named") {
+    const std::string text = "# Ayana animator (D-190)\n"
+                             "param = speed float 0\nparam = aim float 0\nparam = jump trigger\n"
+                             "event = 0.35 step Walk Slow\n"
+                             "state = Move 1\nblend = Move speed : 0 Idle, 1.5 Walk Slow, 6 Run\n"
+                             "state = Jump 1.5 Jump Up\nonce = Jump\nstart = Move\n"
+                             "transition = Any -> Jump in 0.05 : jump\ntransition = Jump -> Move in 0.3 : end\n"
+                             "layer = Arms aim Upper Spine\nstate = Free 1\nstate = Point 1 Aim\nstart = Free\ntransition = Free -> Point : aim > 0\n";
+    std::vector<std::string> errors;
+    const AnimatorController2D a = parseAnimator(text, errors);
+    CHECK(errors.empty());
+    CHECK(checkAnimator(a).empty());
+    CHECK(writeAnimator(a) == text);
+    REQUIRE(a.states[0].points.size() == 3);
+    CHECK(a.states[0].points[1].clip == "Walk Slow");
+    CHECK_FALSE(a.states[1].loop);
+    CHECK(a.transitions[0].fade == 0.05f);
+    CHECK(a.layers[0].joint == "Upper Spine");
+    CHECK(a.layers[0].transitions[0].fade < 0.0f);
+    errors.clear();
+    (void)parseAnimator("blend = Move speed : 0 Idle\nstate = A 1\nblend = A speed 0 Idle\nblend = A speed : Idle\nlayer = Arms Spine\nevent = soon step Walk\ntransition = A -> A in soon\n", errors);
+    CHECK(errors.size() == 6);
+    const AnimatorController2D bad = parseAnimator("state = A 1\nblend = A speed : 0 X\nstart = A\nlayer = L big Spine\nstate = A 1\n", errors);
+    CHECK(checkAnimator(bad).size() == 4); // speed, big, A twice, and where L starts
+}
+
+namespace {
+struct Stage : Project {
+    AnimatorSystem3D system;
+    Scene s;
+    EntityId e;
+    explicit Stage(const std::string& animator) {
+        std::ofstream(dir / "a.animator") << animator;
+        db.refresh();
+        system.setAssets(&db);
+        e = s.create("Column");
+        MeshRenderer mesh;
+        mesh.model = "column.gltf";
+        s.set(e, mesh);
+        s.set<Animator3D>(e, {.fade = 0.0f, .animator = "a.animator"});
+    }
+    vec3 node(std::string_view name) { return s.get<Animator3D>(e)->nodes[static_cast<usize>(system.rig("column.gltf")->node(name))].cols[3].xyz(); }
+    const std::string& state(usize run = 0) { return s.get<Animator3D>(e)->runs[run].state; }
+    void set(const char* name, float v, AnimatorController2D::Param::Type type = AnimatorController2D::Param::Type::Float) {
+        std::string error;
+        const bool ok = system.setParam(s, e, name, v, type, error);
+        INFO(error);
+        CHECK(ok);
+    }
+};
+} // namespace
+
+TEST_CASE("Animator 3D with an animator: states, transitions with their times, and triggers") {
+    Stage g("param = go bool false\nparam = hop trigger\nstate = Rest 1 Bend\nstate = Slide 1 Slide\nonce = Slide\nstate = Hop 2 Step\nonce = Hop\nstart = Rest\n"
+            "transition = Rest -> Slide in 0.5 : go\ntransition = Any -> Hop : hop\ntransition = Hop -> Rest : end\n");
+    g.system.update(g.s, 0.0f);
+    CHECK(g.state() == "Rest");
+    CHECK(near(g.node("Hat"), {0, 3, 0}));
+    g.set("go", 1.0f, AnimatorController2D::Param::Type::Bool);
+    g.system.update(g.s, 0.25f); // half way through the fade, and 0.25 seconds into both
+    CHECK(g.state() == "Slide");
+    CHECK(g.s.get<Animator3D>(g.e)->runs[0].tracks.size() == 2);
+    const float bent = math::kHalfPi * 0.25f * 0.5f; // half of the bend, as rotations fade
+    CHECK(near(g.node("Hat") - g.node("Low"), {-2 * std::sin(bent), 1 + 2 * std::cos(bent), 0}));
+    for (int i = 0; i < 20; ++i) g.system.update(g.s, 0.25f);
+    CHECK(near(g.node("Low"), {2, 0, 0})); // at its end, and it stays
+    g.set("hop", 1.0f, AnimatorController2D::Param::Type::Trigger);
+    g.system.update(g.s, 0.15f);
+    CHECK(g.state() == "Hop");
+    CHECK(near(g.node("Hat"), {0, 3.5f, 0})); // twice as fast: 0.3 seconds into it
+    g.system.update(g.s, 0.15f);
+    CHECK(g.state() == "Hop");
+    g.system.update(g.s, 0.0f);
+    CHECK(g.state() == "Rest"); // it had ended, and the trigger is used up
+    std::string error;
+    CHECK(g.system.playState(g.s, g.e, "Slide", 0.0f, error));
+    CHECK_FALSE(g.system.playState(g.s, g.e, "Fly", 0.0f, error));
+    CHECK_FALSE(g.system.play(g.s, g.e, "Bend", {}, error)); // clips are the animator's matter
+    CHECK_FALSE(g.system.setParam(g.s, g.e, "go", 1.0f, AnimatorController2D::Param::Type::Float, error));
+}
+
+TEST_CASE("Animator 3D with an animator: a blend mixes the clips on either side, in step") {
+    Stage g("param = way float 0\nstate = Move 1\nblend = Move way : 0 Bend, 2 Slide\nstart = Move\n");
+    g.system.update(g.s, 0.0f);
+    g.set("way", 1.0f); // half of each: 1.5 seconds once round
+    g.system.update(g.s, 0.75f);
+    const float bent = math::kHalfPi * 0.5f * 0.5f; // Bend half way, counting half
+    CHECK(near(g.node("Low"), {1.25f * 0.5f, 0, 0}));
+    CHECK(near(g.node("Hat") - g.node("Low"), {-2 * std::sin(bent), 1 + 2 * std::cos(bent), 0}));
+    g.set("way", -5.0f);
+    g.system.update(g.s, 0.25f); // from half way, a quarter of Bend's one second
+    CHECK(near(g.node("Hat"), {-2 * std::sin(math::kHalfPi * 0.75f), 1 + 2 * std::cos(math::kHalfPi * 0.75f), 0}));
+    g.set("way", 50.0f);
+    g.system.update(g.s, 0.0f);
+    CHECK(near(g.node("Hat") - g.node("Low"), {0, 3, 0})); // only Slide
+}
+
+TEST_CASE("Animator 3D with an animator: a layer plays on one joint and those under it") {
+    Stage g("param = arms float 0\nparam = wave bool false\nstate = Slide 1 Slide\nonce = Slide\nstart = Slide\n"
+            "layer = Top arms Middle\nstate = Free 1\nstate = Wave 1 Bend\nonce = Wave\nstart = Free\ntransition = Free -> Wave in 0 : wave\n");
+    g.system.update(g.s, 0.0f);
+    g.system.update(g.s, 2.0f);
+    CHECK(near(g.node("Hat"), {2, 3, 0}));
+    g.set("wave", 1.0f, AnimatorController2D::Param::Type::Bool);
+    g.system.update(g.s, 1.0f);
+    CHECK(g.state(1) == "Wave");
+    CHECK(near(g.node("Hat"), {2, 3, 0})); // it doesn't count yet
+    g.set("arms", 1.0f);
+    g.system.update(g.s, 0.0f);
+    CHECK(near(g.node("Hat"), {0, 1, 0})); // bent, at the place where the slide has taken it
+    CHECK(near(g.node("Low"), {2, 0, 0})); // the bottom keeps to the slide
+}
+
+TEST_CASE("Animator 3D with an animator: events come once each time round, in order, however long the frames") {
+    Stage g("state = Bend 1 Bend\nstart = Bend\nevent = 0 begin Bend\nevent = 0.4 left Bend\nevent = 0.9 right Bend\nevent = 0.1 other Slide\n");
+    for (const float dt : {1.0f / 60.0f, 0.07f, 0.5f, 1.7f}) {
+        g.s.get<Animator3D>(g.e)->loaded.clear();
+        std::string heard;
+        float time = 0.0f;
+        while (time < 3.35f) {
+            const float step = std::min(dt, 3.35f - time + 1e-5f);
+            for (const auto& ev : g.system.update(g.s, step)) {
+                CHECK(ev.entity == g.e);
+                heard += ev.name[0];
+            }
+            time += step;
+        }
+        INFO("frames of " << dt);
+        CHECK(heard == "blrblrblrb");
+    }
+}
+
+TEST_CASE("Animator 3D: root motion moves the object, or its character, instead of the model") {
+    Stage g("state = Slide 1 Slide\nstart = Slide\n");
+    Animator3D& a = *g.s.get<Animator3D>(g.e);
+    a.rootMotion = true;
+    g.s.transform(g.e).position = {5, 1, 0};
+    g.s.transform(g.e).rotation = quat::fromEuler({0, math::kHalfPi, 0}); // its x is the world's -z
+    g.s.transform(g.e).scale = {2, 2, 2};
+    for (int i = 0; i < 150; ++i) g.system.update(g.s, 1.0f / 60.0f); // two seconds once round: 2 units, and then half a second
+    CHECK(near(g.node("Low"), {0, 0, 0})); // the model stays in its place
+    const float half = 1 * 2.0f * (0.015625f - 2 * 0.0625f + 0.25f) + 2 * (3 * 0.0625f - 2 * 0.015625f); // of the curve, at a quarter
+    CHECK(near(g.s.transform(g.e).position, {5, 1, -2 * (2 + half)}, 0.01f));
+
+    // With a character controller above it, that gets the velocity.
+    const EntityId body = g.s.create("Body");
+    g.s.setParent(g.e, body, kNoEntity, false);
+    g.s.set<CharacterController3D>(body, {.velocity = {9, -3, 9}});
+    g.s.transform(g.e).position = {};
+    a.loaded.clear();
+    g.system.update(g.s, 0.5f);
+    const vec3 v = g.s.get<CharacterController3D>(body)->velocity;
+    CHECK(near(v, {0, -3, -2 * half / 0.5f}, 0.01f));
+    CHECK(near(g.s.transform(g.e).position, {}));
+
+    // One that turns: the body does, and goes on round each time.
+    a.animator.clear();
+    a.clip = "Turn";
+    a.fade = 0.0f;
+    for (int i = 0; i < 90; ++i) g.system.update(g.s, 1.0f / 60.0f);
+    CHECK(math::nearlyEqualRotation(g.s.worldRotation(body), quat::fromAxisAngle({0, 1, 0}, math::kHalfPi * 1.5f), 1e-3f));
+    CHECK(math::transformDir(a.nodes[static_cast<usize>(g.system.rig("column.gltf")->node("Low"))], {1, 0, 0}).x == doctest::Approx(1.0f)); // not the model as well
+    g.s.transform(body).rotation = {};
+
+    // A clip that bends: Middle as the root, a quarter around Z, isn't a turn around up; and none is made of it.
+    a.animator.clear();
+    a.clip = "Bend";
+    a.rootJoint = "Middle";
+    g.s.transform(g.e).rotation = {};
+    for (int i = 0; i < 30; ++i) g.system.update(g.s, 1.0f / 60.0f);
+    CHECK(g.s.worldRotation(body).y == doctest::Approx(0.0f));
+    CHECK(near(g.node("Hat"), {-2 * std::sqrt(0.5f), 1 + 2 * std::sqrt(0.5f), 0}, 0.06f)); // the bend shows
 }

@@ -364,7 +364,7 @@ Goal: a small 3D scene you can play, with textured models, shadows, physics and 
   - Depends on: 0.8, 2.1
   - Approach: ozz-animation (MIT) or an own sampler; skin in the vertex shader
 
-- [ ] **3.7 Add animation blending, state machines and root motion** `[MUST]` `[L]`
+- [x] **3.7 Add animation blending, state machines and root motion** `[MUST]` `[L]`
   - Why: characters need smooth changes between movements
   - Current state: the sprite animator (`engine/scene/src/Animation2D.cpp:439`) has states but no blending
   - Done when: an animator can crossfade, blend by speed, layer an upper body, fire events and drive the character controller

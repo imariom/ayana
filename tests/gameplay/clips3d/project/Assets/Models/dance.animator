@@ -1,0 +1,9 @@
+param = way float 0
+param = hop trigger
+state = Move 1
+blend = Move way : 0 Bend, 2 Slide
+state = Hop 1 Step
+once = Hop
+start = Move
+transition = Any -> Hop in 0.1 : hop
+transition = Hop -> Move in 0.1 : end

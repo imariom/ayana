@@ -776,7 +776,7 @@ TEST_CASE("animated models: posed on the GPU they look like the same mesh posed 
     const render::CachedModel* model = models.animated("column.gltf");
     REQUIRE(model);
     REQUIRE(model->parts.size() == 1);
-    CHECK(model->clips == std::vector<std::string>{"Bend", "Slide", "Step"});
+    CHECK(model->clips == std::vector<std::string>{"Bend", "Slide", "Step", "Turn"});
     s.world.joints.assign(3, math::mat4::identity()); // someone else's first
     s.world.joints.insert(s.world.joints.end(), skin.joints.begin(), skin.joints.end());
     render::DrawItem& item = s.world.draws.back();
