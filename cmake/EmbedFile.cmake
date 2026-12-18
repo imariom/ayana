@@ -6,15 +6,24 @@ file(READ ${INPUT} _hex HEX)
 string(LENGTH "${_hex}" _len)
 math(EXPR _size "${_len} / 2")
 string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _bytes "${_hex}")
+# With -DMODULE=<name> (shaders), the accessor asks ayana::shaders::code() first, so a development editor can replace the
+# code live (TODO 4.4, D-277).
+if(DEFINED MODULE)
+    set(_include "#include <ayana/core/ShaderCode.h>\n")
+    set(_body "return ayana::shaders::code(\"${MODULE}\", \"${NAME}\", {${NAME}, sizeof(${NAME})});")
+else()
+    set(_include "")
+    set(_body "return {${NAME}, sizeof(${NAME})};")
+endif()
 file(WRITE ${OUTPUT}
 "// Generated from ${INPUT}. Do not edit.
 #pragma once
 #include <cstddef>
 #include <cstdint>
 #include <span>
-
+${_include}
 namespace ${NAMESPACE} {
 inline constexpr std::uint8_t ${NAME}[${_size}] = {${_bytes}};
-inline std::span<const std::uint8_t> ${NAME}Code() { return {${NAME}, sizeof(${NAME})}; }
+inline std::span<const std::uint8_t> ${NAME}Code() { ${_body} }
 } // namespace ${NAMESPACE}
 ")

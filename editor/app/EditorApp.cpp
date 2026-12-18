@@ -41,6 +41,7 @@
 #include <ayana/core/Debugger.h>
 #include <ayana/core/Log.h>
 #include <ayana/core/Profile.h>
+#include <ayana/core/ShaderCode.h>
 #include <ayana/scene/Parallax.h>
 #include <ayana/scene/SampleScenes.h>
 #include <ayana/reflect/Registry.h>
@@ -58,6 +59,7 @@
 #include <thread>
 #include <chrono>
 #include <fstream>
+#include <map>
 #include <iterator>
 #include <string_view>
 
@@ -73,6 +75,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         if (a == "--screenshot") o.screenshotPath = next();
         else if (a == "--frames") o.maxFrames = std::strtoull(next(), nullptr, 10);
         else if (a == "--frame-stats") o.frameStatsPath = next();
+        else if (a == "--shaders") o.shaderFolder = next();
         else if (a == "--theme") {
             const std::string_view t = next();
             o.theme = t == "light" ? ThemeMode::Light : t == "gray" ? ThemeMode::DarkGray : ThemeMode::Dark;
@@ -301,6 +304,12 @@ bool EditorApp::init() {
          m_options.frameStatsPath.empty()}); // measured without waiting for the display
     if (!m_swapchain) return false;
     if (!m_renderer.init(*m_device, rhi::Format::BGRA8Unorm)) return false;
+#if defined(AYANA_SLANGC)
+    // A development build reloads the engine's shaders when they're saved (TODO 4.4, D-277); an installed one has no
+    // sources or compiler, and start() says no.
+    m_shaderReload.start({m_options.shaderFolder.empty() ? std::filesystem::path(AYANA_SOURCE_DIR) / "shaders" : std::filesystem::path(m_options.shaderFolder),
+                          AYANA_SLANGC, m_device->info().shaderFormat == rhi::ShaderCodeFormat::SpirV ? "spirv" : "metal"});
+#endif
 
     m_recent = assets::RecentProjects(std::filesystem::path(m_settingsDir) / "recent-projects.txt");
     m_recent.load();
@@ -912,6 +921,7 @@ void EditorApp::frame(f32 dt) {
     m_bus.dispatchQueued(); // events posted by background work (builds)
     pollCSharpBuild();      // a finished C# build: errors, hot reload
     pollCppBuild();         // a finished C++ module build
+    pollShaders();          // a saved shader, compiled (TODO 4.4)
     const ImGuiIO& io = ImGui::GetIO();
     for (const platform::Event& e : m_events) {
         if (e.type == platform::EventType::WindowCloseRequested && e.windowId == m_window->id()) requestQuit(); // not a panel's
@@ -2741,6 +2751,39 @@ void EditorApp::debugReload(u64 frame) {
     }
     if (st.stage == 6) endCheck();
     ++st.stage;
+}
+
+// --- Live shader reload (TODO 4.4, D-277) ------------------------------------------------------
+
+void EditorApp::pollShaders() {
+    std::optional<ShaderReload::Result> r = m_shaderReload.poll();
+    if (!r) return;
+    std::string names;
+    for (const std::string& m : r->modules) names += (names.empty() ? "" : ", ") + m + ".slang";
+    if (!r->ok) {
+        log::error("Shaders: {} didn't compile, so the old version stays\n{}", names, r->errors);
+        return;
+    }
+    const auto began = std::chrono::steady_clock::now();
+    const std::string& target = m_shaderReload.setup().target;
+    std::map<std::string, std::vector<u8>> before;
+    for (auto& [module, code] : r->code) {
+        before[module] = shaders::replacement(module, target);
+        shaders::replace(module, target, std::move(code));
+    }
+    std::vector<render::Renderer*> renderers;
+    for (render::Renderer* each : {&m_renderer, &m_gameRenderer, &m_uiRenderer, &m_modelThumbRenderer})
+        if (each->pipelineStatus().second > 0) renderers.push_back(each); // the ones in use
+    usize made = 0;
+    while (made < renderers.size() && renderers[made]->reloadShaders()) ++made;
+    if (made < renderers.size()) { // back to the code before, in the ones already made again
+        for (auto& [module, code] : before) shaders::replace(module, target, std::move(code));
+        for (usize i = 0; i < made; ++i) renderers[i]->reloadShaders();
+        log::error("Shaders: {} compiled, but its pipelines couldn't be made, so the old version stays", names);
+        return;
+    }
+    const f64 seconds = r->seconds + std::chrono::duration<f64>(std::chrono::steady_clock::now() - began).count();
+    log::info("Shaders: {} reloaded in {:.2f} s", names, seconds);
 }
 
 } // namespace ayana::editor

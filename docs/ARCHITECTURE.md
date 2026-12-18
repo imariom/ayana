@@ -244,7 +244,9 @@ The RHI follows the explicit APIs (D3D12 / Vulkan / Metal 3):
 Shaders are written in Slang (`shaders/*.slang`). `ayana_add_shaders()` (in `cmake/Shaders.cmake`) compiles each
 module at build time and embeds the output in a generated header (`<ayana/shaders/NAME.h>`): Metal Shading
 Language, which the Metal backend compiles at load time, and SPIR-V for Vulkan. Precompiled `.metallib`, DXIL and
-WGSL outputs will be added to the same header with the backends that need them.
+WGSL outputs will be added to the same header with the backends that need them. The header's accessors ask
+`ayana::shaders::code()` (core `ShaderCode.h`) first: an editor built from source compiles a saved shader again with
+`slangc` and replaces its code there, then each `Renderer` makes its passes again (`editor/app/ShaderReload`, D-277).
 
 Convention: shaders declare resources in `(set, binding)` order with `[[vk::binding(b, s)]]`. Slang then numbers
 Metal resources per kind (buffers, textures, samplers) in that order, and the Metal backend derives the same

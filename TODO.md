@@ -451,7 +451,7 @@ These three build on what Ayana already does well, and each is easy to show.
 
 ### Candidates
 
-- [ ] **4.4 Reload shaders live** `[WOW]` `[M]`
+- [x] **4.4 Reload shaders live** `[WOW]` `[M]`
   - Why: completes hot reload and speeds up all rendering work, so it is worth doing early
   - Current state: shaders are compiled into the binary (`cmake/Shaders.cmake:1`)
   - Done when: saving a shader updates the editor in about a second, and errors keep the old version

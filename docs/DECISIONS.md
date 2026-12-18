@@ -4103,6 +4103,23 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-277 Shaders reload live in a development editor (2026-12-18, TODO 4.4)
+
+* **What reloads:** the engine's own shaders (`shaders/*.slang`); materials are settings, not code (D-238). So it's for
+  working on the renderer, in an editor built from source: it needs the sources and the build's `slangc`, and an
+  installed editor or a game has neither. `--shaders DIR` watches another folder.
+* **Saving a file** is noticed within a quarter of a second. The modules it touches (itself, or every module that
+  imports it, as `common.slang`) are compiled by `slangc` in the background, side by side, for the backend in use only,
+  with the build's flags. `imgui.slang` is the editor's own window drawing and isn't reloaded.
+* **The new code replaces the embedded code** through `ayana::shaders::code()`, which the generated headers now ask
+  (core `ShaderCode.h`). Nothing is replaced in a game, so it returns the embedded code there.
+* **Each renderer makes all its passes again** (`Renderer::reloadShaders`): new ones, kept only if every pipeline is
+  made. It's simpler than finding the pipelines a module feeds, and fast enough: 1.1 s from saving `tonemap.slang` to the
+  new picture on an Apple M5, compile included. Temporal smoothing and auto exposure start over.
+* **Errors keep the old version:** `slangc`'s message, with file and line, goes to the Console; code the backend won't
+  take puts the old code back in the renderers already made again.
+* Not done: pipelines made by `ImGuiRenderer`, and reloading in a game.
+
 ## D-275 Milestone 4 is TODO.md's WOW features (2026-12-18, approved by the project owner)
 
 * **Two lists use the name.** The roadmap's "M4: 3D" came first; TODO.md's milestones, from the engine audit, then

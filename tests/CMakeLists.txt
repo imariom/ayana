@@ -205,10 +205,10 @@ endif()
 
 # GPU integration tests (real device, pixel checks). Label "gpu": CI skips them.
 if(TARGET ayana_render)
-    add_executable(ayana_gpu_tests gpu/main.cpp gpu/test_render2d_gpu.cpp gpu/test_large_views_gpu.cpp gpu/test_water2d_gpu.cpp gpu/test_preload_gpu.cpp gpu/test_timings_gpu.cpp gpu/test_render3d_gpu.cpp gpu/test_textures_gpu.cpp gpu/test_shadow_map_gpu.cpp gpu/test_vertex_streams_gpu.cpp gpu/test_materials_gpu.cpp gpu/test_compute_gpu.cpp gpu/test_occlusion_gpu.cpp gpu/test_screen_gpu.cpp)
+    add_executable(ayana_gpu_tests gpu/main.cpp gpu/test_render2d_gpu.cpp gpu/test_large_views_gpu.cpp gpu/test_water2d_gpu.cpp gpu/test_preload_gpu.cpp gpu/test_timings_gpu.cpp gpu/test_render3d_gpu.cpp gpu/test_textures_gpu.cpp gpu/test_shadow_map_gpu.cpp gpu/test_vertex_streams_gpu.cpp gpu/test_materials_gpu.cpp gpu/test_compute_gpu.cpp gpu/test_occlusion_gpu.cpp gpu/test_screen_gpu.cpp gpu/test_shader_reload_gpu.cpp)
     ayana_add_shaders(ayana_gpu_tests SOURCES gpu/shaders/texture_kinds.slang gpu/shaders/shadow_map.slang gpu/shaders/vertex_streams.slang gpu/shaders/compute.slang gpu/shaders/compute_textures.slang gpu/shaders/compute_draws.slang)
     target_link_libraries(ayana_gpu_tests PRIVATE ayana::render ayana::scene ayana::assets doctest::doctest)
-    target_compile_definitions(ayana_gpu_tests PRIVATE AYANA_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+    target_compile_definitions(ayana_gpu_tests PRIVATE AYANA_SOURCE_DIR="${PROJECT_SOURCE_DIR}" AYANA_SLANGC="${AYANA_SLANGC}")
     ayana_link_backends(ayana_gpu_tests)
     ayana_set_warnings(ayana_gpu_tests)
     add_test(NAME render2d_gpu COMMAND ayana_gpu_tests)
@@ -245,14 +245,16 @@ if(TARGET ayana-editor)
         editor/test_particle_presets.cpp
         editor/test_damaged_settings.cpp
         editor/test_game_mouse.cpp
+        editor/test_shader_reload.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/Recovery.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/Layouts.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/UiKinds.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/AssistApply.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/EditorCommands.cpp
-        ${PROJECT_SOURCE_DIR}/editor/panels/ColliderEdit.cpp)
+        ${PROJECT_SOURCE_DIR}/editor/panels/ColliderEdit.cpp
+        ${PROJECT_SOURCE_DIR}/editor/app/ShaderReload.cpp)
     target_include_directories(ayana_editor_tests PRIVATE ${PROJECT_SOURCE_DIR}/editor/app)
-    target_compile_definitions(ayana_editor_tests PRIVATE AYANA_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/assist/fixtures")
+    target_compile_definitions(ayana_editor_tests PRIVATE AYANA_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/assist/fixtures" AYANA_SLANGC="${AYANA_SLANGC}")
     target_link_libraries(ayana_editor_tests PRIVATE ayana::scene ayana::scripting ayana::assets ayana_assist ayana_imgui doctest::doctest)
     ayana_set_warnings(ayana_editor_tests)
     add_test(NAME editor_commands COMMAND ayana_editor_tests)

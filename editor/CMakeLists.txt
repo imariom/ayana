@@ -133,6 +133,7 @@ add_executable(ayana-editor
     panels/AssistPanel.cpp
     app/AssistApply.cpp
     app/Recovery.cpp
+    app/ShaderReload.cpp
     app/RecoveryUi.cpp
     panels/FileSystemPanel.cpp
     panels/ConsolePanel.cpp
@@ -165,7 +166,8 @@ if(TARGET ayana_dotnet)
 endif()
 # Where a development build finds samples/, docs/ and templates; an installed copy uses its own (core/Paths.h, D-203).
 target_compile_definitions(ayana-editor PRIVATE AYANA_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
-                                               AYANA_ENGINE_MANIFEST="${AYANA_MANIFEST}")
+                                               AYANA_ENGINE_MANIFEST="${AYANA_MANIFEST}"
+                                               AYANA_SLANGC="${AYANA_SLANGC}") # live shader reload (TODO 4.4)
 # The app's icon (D-233): in the .exe on Windows, else set when the window opens.
 if(WIN32)
     target_sources(ayana-editor PRIVATE windows/editor.rc)

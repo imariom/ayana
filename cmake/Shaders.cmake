@@ -52,7 +52,7 @@ function(ayana_add_shaders target)
             add_custom_command(
                 OUTPUT ${_part}
                 COMMAND ${CMAKE_COMMAND} -DINPUT=${_out} -DOUTPUT=${_part}
-                        -DNAMESPACE=ayana::shaders::${_ident} -DNAME=${_target}
+                        -DNAMESPACE=ayana::shaders::${_ident} -DNAME=${_target} -DMODULE=${_name}
                         -P ${AYANA_SHADER_EMBED_SCRIPT}
                 DEPENDS ${_out} ${AYANA_SHADER_EMBED_SCRIPT}
                 COMMENT "Embedding shader ${_name} (${_target})"

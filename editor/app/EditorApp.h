@@ -5,6 +5,7 @@
 #include "FontPicker.h"
 #include "EditorEvents.h"
 #include "GameMouse.h"
+#include "ShaderReload.h"
 
 #include <imgui_internal.h>
 #include "ImGuiBackend.h"
@@ -78,6 +79,7 @@ struct EditorOptions {
     bool debugClickSearch = false;       // --debug-click-search: post a click on the search field
     bool nativeMenus = true;             // --no-native-menus: draw menus in the window (as on Windows/Linux)
     std::string projectPath;             // --project <dir> (default: samples/Sandbox)
+    std::string shaderFolder;            // --shaders <dir>: reload these live, not the engine's shaders/ (TODO 4.4)
     std::string settingsDir;             // --settings-dir <dir>, AYANA_SETTINGS_DIR: settings, layouts, recent projects
     std::string projectsDir;             // --projects-dir <dir>, AYANA_PROJECTS_DIR: new projects (~/Ayana Projects)
     std::string assetsFolder;            // --assets-folder <path>: folder the Assets panel opens
@@ -246,6 +248,7 @@ private:
     bool compileCpp(bool force = false);
     void startCppBuild();
     void pollCppBuild();
+    void pollShaders(); // live shader reload (TODO 4.4, D-277)
     bool applyCppBuild(const scripting::BuildResult& result, std::unique_ptr<scripting::NativeModule::Prepared> prepared = {},
                        const std::string& prepareError = {});
     bool loadCppModule();
@@ -501,6 +504,7 @@ private:
     bool m_uiTyping = false;       // a game text input is being edited: the window's text input is on (D-111)
     bool m_cursorLockNoted = false; // how to free a captured mouse was logged this Play (D-272)
     GameMouse m_gameMouse;          // whether a game that locks the cursor has the mouse (D-272)
+    ShaderReload m_shaderReload;    // development builds: saved shaders compile and apply live (TODO 4.4)
     u32 m_displaySeen = 0;          // the last display request noted this Play (D-191)
     scene::UiPadMemory m_uiPad;    // the gamepad last frame (UI navigation, D-108)
     class UiDesignerPanel* m_uiDesigner = nullptr;
