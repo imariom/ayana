@@ -4103,6 +4103,13 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-275 Milestone 4 is TODO.md's WOW features (2026-12-18, approved by the project owner)
+
+* **Two lists use the name.** The roadmap's "M4: 3D" came first; TODO.md's milestones, from the engine audit, then
+  did that work as its Milestones 2 and 3. Of the roadmap's M4 only the D3D12 backend is left, and it stays there.
+* **"Milestone 4" means TODO.md's:** tasks 4.1 to 4.11, in the order of [milestones/wow-plan.md](milestones/wow-plan.md).
+  4.11 is a list to choose from, so nothing in it starts without the owner's choice.
+
 ## D-274 Small textures are packed when a game is built (2026-12-18, follows D-211)
 
 The owner asked for what other engines do. Unity packs Sprite Atlases ahead of time (in the editor when they change,

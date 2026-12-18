@@ -163,7 +163,8 @@ in Lua, C# and C++, and the three headless playtests give identical reports.
 
 ## M4: 3D
 
-The [engine audit](ENGINE_AUDIT.md) lists what 3D needs first; [TODO.md](../TODO.md) has the tasks in order.
+The [engine audit](ENGINE_AUDIT.md) lists what 3D needs first; [TODO.md](../TODO.md) has the tasks in order. Its Milestones 2 and
+3 did this work; only the D3D12 backend is left. TODO.md's own Milestone 4 is the WOW features (D-275).
 
 * Clustered forward PBR: many lights, image-based lighting, shadows (cascaded + local), post stack.
 * glTF meshes, materials, textures with mips/compression, skinned animation, and animation blending

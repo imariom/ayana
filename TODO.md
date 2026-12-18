@@ -422,6 +422,8 @@ Goal: a small 3D scene you can play, with textured models, shadows, physics and 
 
 ## Milestone 4: WOW features
 
+Started 2026-12-18. The order and the rules for the whole milestone are in [docs/milestones/wow-plan.md](docs/milestones/wow-plan.md).
+
 ### Recommended
 
 These three build on what Ayana already does well, and each is easy to show.
