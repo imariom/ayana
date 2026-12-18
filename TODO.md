@@ -514,7 +514,7 @@ These three build on what Ayana already does well, and each is easy to show.
 
 From 4.11's list, 3D first; the order and the rules for all of them are in [docs/milestones/wow-large-plan.md](docs/milestones/wow-large-plan.md).
 
-- [ ] **4.12 GPU particles in 3D** `[WOW]` `[M]`
+- [x] **4.12 GPU particles in 3D** `[WOW]` `[M]`
   - Why: thousands of sparks, embers and dust in 3D; destruction's debris and fluids' rendering build on it
   - Current state: particles are 2D and simulated on the CPU (Particle Emitter 2D)
   - Done when: a Particle Emitter 3D simulates 100,000 particles on the GPU at 60 fps on the reference Mac, lit and sorted with see-through meshes, colliding with the depth buffer, with the 2D emitter's presets

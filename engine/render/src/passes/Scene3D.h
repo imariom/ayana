@@ -2,6 +2,7 @@
 #include <span>
 
 #include "Occlusion.h"
+#include "Particles3D.h"
 #include "Post.h"
 #include "ayana/render/Cascades.h"
 #include "ayana/render/Frustum.h"
@@ -85,7 +86,8 @@ private:
     bool findOccluders(const Camera& camera, bool samples);
     void addOcclusion(PassList& passes, const math::mat4& viewProj, const SceneTarget& scene, u32 frame);
     // See-through meshes and sprites, from the furthest to the nearest.
-    void drawBlended(rhi::CommandList& cmd, const RenderWorld& world, const Camera& camera, const Sprites::View& sprites, u32 frame, rhi::DescriptorSetHandle view);
+    void drawBlended(rhi::CommandList& cmd, const RenderWorld& world, const Camera& camera, const Sprites::View& sprites, u32 frame, rhi::DescriptorSetHandle view,
+                     bool samples);
     void drawLines(rhi::CommandList& cmd, std::span<const LineDraw> lines, u32 frame);
     void fullscreen(rhi::CommandList& cmd, rhi::PipelineHandle pipeline, u32 frame, rhi::DescriptorSetHandle texture = {});
     void drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u32 firstObject, u32 frame, rhi::DescriptorSetHandle view, bool culled = false, bool early = false);
@@ -125,6 +127,11 @@ private:
     u32 m_firstJointBefore = 0;
     std::vector<Drawn> m_solid, m_blended; // this view's, in drawing order
     Occlusion m_occlusion;
+    Particles3D m_particles3D; // D-287
+    // Last frame's early depth, for particles that bounce: whether it was drawn, its size, and the camera it was seen with.
+    bool m_earlyBefore = false;
+    u32 m_earlyWidth = 0, m_earlyHeight = 0;
+    math::mat4 m_particleViewProj;
     std::vector<Drawn> m_occluders;
     std::vector<Occlusion::Batch> m_solidBatches;
     std::vector<Occlusion::Box> m_solidBoxes;

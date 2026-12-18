@@ -430,7 +430,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                 ui::debugRect("menu.Show All Axes");
                 ui::menuSeparator();
             }
-            if (t->id == reflect::typeId<scene::ParticleEmitter2D>() && !ctx.playing) { // starting points (D-139)
+            if ((t->id == reflect::typeId<scene::ParticleEmitter2D>() || t->id == reflect::typeId<scene::ParticleEmitter3D>()) && !ctx.playing) { // starting points (D-139, D-287)
                 if (ui::beginMenu("Start From")) {
                     for (const ParticlePreset p : particlePresets())
                         if (ui::menuItem(particlePresetName(p))) ctx.commands->applyEffectPreset(id, p);

@@ -531,6 +531,85 @@ struct ParticleEmitter2D {
     ParticleState state; // runtime
 };
 
+// GPU particles in 3D (TODO 4.12, D-287): sparks, embers, smoke and dust by the hundred thousand, simulated on the GPU,
+// lit by the sun and the sky, colliding with what the camera sees. The 2D emitter's presets make them too.
+AYANA_COMPONENT(DisplayName = "Particle Emitter 3D", Category = "Rendering", Icon = "sparkles")
+struct ParticleEmitter3D {
+    AYANA_ENUM()
+    enum class Shape : u8 { Point, Sphere, Box };
+    bool enabled = true;
+    AYANA_FIELD(Tooltip = "Emit by the rate and bursts; off still lets live particles finish")
+    bool emitting = true;
+    AYANA_FIELD(Min = 0, Max = 1000000, Step = 10, Tooltip = "Particles per second")
+    float rate = 500.0f;
+    AYANA_FIELD(Min = 0, Max = 1000000, Tooltip = "Particles emitted at once when it starts")
+    i32 burst = 0;
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "Seconds between repeats of the burst; 0 = only at the start")
+    float burstInterval = 0.0f;
+    AYANA_FIELD(DisplayName = "Max Particles", Min = 1, Max = 1048576, Tooltip = "Alive at once; the oldest make room for new ones")
+    i32 maxParticles = 20000;
+    AYANA_FIELD(Tooltip = "Off: emit for Duration seconds, then stop (a one-shot effect)")
+    bool loop = true;
+    AYANA_FIELD(Min = 0, Step = 0.05)
+    float duration = 1.0f;
+    AYANA_FIELD(DisplayName = "Spawn Shape")
+    Shape shape = Shape::Sphere;
+    AYANA_FIELD(DisplayName = "Spawn Size", Step = 0.05, Tooltip = "Box: its size. Sphere: its radius is the x")
+    math::vec3 spawnSize{0.5f, 0.5f, 0.5f};
+    AYANA_FIELD(Step = 0.05, Tooltip = "Seconds: shortest and longest")
+    math::vec2 lifetime{1.0f, 2.0f};
+    AYANA_FIELD(Step = 0.05, Tooltip = "World units per second: slowest and fastest")
+    math::vec2 speed{1.0f, 3.0f};
+    AYANA_FIELD(Step = 0.05, Tooltip = "Where they leave toward, in the object's space")
+    math::vec3 direction{0.0f, 1.0f, 0.0f};
+    AYANA_FIELD(Min = 0, Max = 180, Tooltip = "Degrees around the direction: 180 is every way")
+    float spread = 30.0f;
+    AYANA_FIELD(Step = 0.05)
+    math::vec3 gravity{0.0f, -2.0f, 0.0f};
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "Slows particles down")
+    float drag = 0.0f;
+    AYANA_FIELD(Asset = Texture, Tooltip = "Empty: a soft round dot")
+    std::string texture;
+    AYANA_FIELD(DisplayName = "Start Color", Color)
+    math::vec4 startColor{1.0f, 0.9f, 0.6f, 1.0f};
+    AYANA_FIELD(DisplayName = "End Color", Color)
+    math::vec4 endColor{1.0f, 0.3f, 0.1f, 0.0f};
+    AYANA_FIELD(DisplayName = "Start Size", Min = 0, Step = 0.01, Tooltip = "World units")
+    float startSize = 0.08f;
+    AYANA_FIELD(DisplayName = "End Size", Min = 0, Step = 0.01)
+    float endSize = 0.02f;
+    AYANA_FIELD(Tooltip = "Additive adds light: fire, sparks, magic. Alpha covers: smoke, dust")
+    render::SpriteBlend blend = render::SpriteBlend::Additive;
+    AYANA_FIELD(Tooltip = "Lit by the sun and the sky; off shows their own color (glowing things)")
+    bool lit = false;
+    AYANA_FIELD(Min = 0, Max = 16, Step = 0.05, Tooltip = "Multiplies the color; above 1 glows with bloom")
+    float brightness = 1.0f;
+    AYANA_FIELD(Tooltip = "Bounce off what the camera sees (its depth): floors, walls")
+    bool collide = false;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.05, Tooltip = "How much speed a bounce keeps")
+    float bounce = 0.3f;
+    AYANA_FIELD(Tooltip = "Same seed, same particles")
+    u32 seed = 1;
+    // Runtime: what the GPU is told each frame. The particles themselves live on the GPU.
+    AYANA_IGNORE()
+    u32 spawn = 0; // to emit this frame
+    AYANA_IGNORE()
+    u32 head = 0; // where the next goes in the ring of maxParticles
+    AYANA_IGNORE()
+    u64 emitted = 0; // since it started: each one's own random numbers
+    AYANA_IGNORE()
+    float time = 0.0f, carry = 0.0f, nextBurst = 0.0f, dt = 0.0f;
+    AYANA_IGNORE()
+    u32 nextHead = 0;
+    AYANA_IGNORE()
+    u64 nextEmitted = 0;
+    AYANA_IGNORE()
+    u32 generation = 0; // a new one empties the GPU's particles (it started again)
+    AYANA_IGNORE()
+    bool started = false;
+};
+
+
 // 3D physics body (TODO 2.8). Entities with a Collider3D but no RigidBody3D are static.
 AYANA_COMPONENT(DisplayName = "Rigidbody 3D", Category = "Physics 3D", Icon = "activity")
 struct RigidBody3D {

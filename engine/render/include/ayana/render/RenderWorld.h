@@ -54,6 +54,31 @@ struct DrawItem {
     bool faceCamera = false;
 };
 
+// A 3D particle emitter (TODO 4.12, D-287): the GPU keeps its particles by `id`, emits `spawn` new ones from slot `head` of
+// its ring each frame it's simulated, moves them all by `dt`, and draws them. Colors are linear.
+struct ParticleDraw3D {
+    u64 id = 0;
+    u32 generation = 0; // changed: its particles start afresh
+    math::mat4 model;   // where they're emitted from, and which way
+    u32 maxParticles = 1, spawn = 0, head = 0;
+    u64 emitted = 0; // how many came before: each particle's own random numbers
+    float dt = 0.0f;
+    u32 seed = 1;
+    u32 shape = 1; // 0 point, 1 sphere, 2 box
+    math::vec3 spawnSize{0.5f, 0.5f, 0.5f};
+    math::vec2 lifetime{1, 2}, speed{1, 3};
+    math::vec3 direction{0, 1, 0};
+    float spread = 30.0f; // degrees
+    math::vec3 gravity{0, -2, 0};
+    float drag = 0.0f;
+    math::vec4 startColor{1, 1, 1, 1}, endColor{1, 1, 1, 0};
+    float startSize = 0.08f, endSize = 0.02f;
+    SpriteBlend blend = SpriteBlend::Additive;
+    bool lit = false, collide = false;
+    float brightness = 1.0f, bounce = 0.3f;
+    rhi::TextureHandle texture; // none: a soft round dot
+};
+
 struct DirectionalLight {
     math::vec3 direction{-0.4f, -1.0f, -0.3f}; // direction light travels
     math::vec3 color{1.0f, 0.96f, 0.9f};
@@ -184,6 +209,7 @@ struct RenderWorld {
     std::vector<DrawItem> draws;
     std::vector<SpriteDraw> sprites; // 2D sprites (also drawn as world-space quads in 3D)
     std::vector<std::shared_ptr<const SpriteChunk>> chunks; // what SpriteDraw::chunk points into
+    std::vector<ParticleDraw3D> particles3D;                // 3D only (D-287)
     std::vector<math::mat4> joints; // what DrawItem::firstJoint points into
     DirectionalLight sun;
     std::vector<LineDraw> lines;    // 3D only
@@ -232,6 +258,7 @@ struct RenderWorld {
         lines.clear();
         sprites.clear();
         chunks.clear();
+        particles3D.clear();
         lights2D.clear();
         shadowMap2D.clear();
         water2D.clear();

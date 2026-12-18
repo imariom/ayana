@@ -218,4 +218,43 @@ int particlesNeeded(const ParticleEmitter2D& e) {
     return static_cast<int>(std::ceil(need - 1e-3f));
 }
 
+void applyParticlePreset(ParticleEmitter3D& e, ParticlePreset preset) {
+    ParticleEmitter2D flat;
+    applyParticlePreset(flat, preset);
+    ParticleEmitter3D p;
+    p.enabled = e.enabled;
+    p.texture = e.texture;
+    p.seed = e.seed;
+    constexpr float kMore = 20.0f; // the GPU's particles: many more, as fine
+    p.rate = flat.rate * kMore;
+    p.burst = flat.burst * static_cast<i32>(kMore);
+    p.burstInterval = flat.burstInterval;
+    p.maxParticles = std::clamp(static_cast<i32>(static_cast<float>(flat.maxParticles) * kMore * 2.0f), 64, 1 << 20);
+    p.loop = flat.loop;
+    p.duration = flat.duration;
+    switch (flat.shape) {
+    case Shape::Box: p.shape = ParticleEmitter3D::Shape::Box; p.spawnSize = {flat.spawnArea.x, std::max(flat.spawnArea.y, 0.01f), flat.spawnArea.x}; break;
+    case Shape::Circle:
+    case Shape::Ring: p.shape = ParticleEmitter3D::Shape::Sphere; p.spawnSize = {flat.spawnRadius, flat.spawnRadius, flat.spawnRadius}; break;
+    default: p.shape = ParticleEmitter3D::Shape::Point; break;
+    }
+    p.lifetime = flat.lifetime;
+    p.speed = flat.speed;
+    const float angle = flat.direction * 3.14159265f / 180.0f;
+    p.direction = {std::cos(angle), std::sin(angle), 0.0f};
+    p.spread = std::clamp(flat.spread * 0.5f, 0.0f, 180.0f); // the 2D arc's half on each side
+    p.gravity = {flat.gravity.x, flat.gravity.y, 0.0f};
+    p.drag = flat.drag;
+    // 3D has a start and an end: a 2D one with a middle starts from its middle (fire fades in from it).
+    p.startColor = flat.useMiddle ? flat.middleColor : flat.startColor;
+    p.endColor = flat.endColor;
+    p.startSize = (flat.useMiddle ? flat.middleSize : flat.startSize) * 0.6f; // drawn much denser
+    p.endSize = flat.endSize * 0.6f;
+    p.blend = flat.blend;
+    p.lit = flat.emissive < 0.5f; // smoke and dust take the light; glows don't
+    p.collide = preset == ParticlePreset::Sparks || preset == ParticlePreset::Rain;
+    p.bounce = preset == ParticlePreset::Sparks ? 0.45f : 0.1f;
+    e = p;
+}
+
 } // namespace ayana::scene
