@@ -5,6 +5,7 @@
 #include <ayana/rhi/Device.h>
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstring>
