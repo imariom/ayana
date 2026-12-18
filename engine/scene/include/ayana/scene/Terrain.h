@@ -20,13 +20,16 @@ class TerrainLibrary {
 public:
     void init(const assets::AssetDatabase* database) { m_database = database; }
     const std::vector<assets::TileTerrain>& of(const std::string& tileset);
+    const std::vector<assets::TileArea>& areas(const std::string& tileset); // its areas' rules (D-283)
 
 private:
     struct Entry {
         u64 revision = 0;
         assets::ImportSettings settings;
         std::vector<assets::TileTerrain> terrains;
+        std::vector<assets::TileArea> areas;
     };
+    Entry* entry(const std::string& tileset);
     const assets::AssetDatabase* m_database = nullptr;
     std::unordered_map<std::string, Entry> m_entries;
 };

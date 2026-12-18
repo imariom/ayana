@@ -9,6 +9,7 @@
 #include "ayana/platform/InputState.h"
 #include "ayana/reflect/Registry.h"
 #include "ayana/scene/Navigation.h"
+#include "ayana/scene/PaintAreas.h"
 #include "ayana/scene/Physics3D.h"
 #include "ayana/scene/PhysicsSystem2D.h"
 #include "ayana/platform/InputActions.h"
@@ -486,6 +487,40 @@ void fillTerrain(Context& ctx, EntityId e, const char* what, i32 x0, i32 y0, i32
     tilesChanged(ctx, e, *l);
 }
 } // namespace
+
+void entity_paint_area(Context& ctx, EntityId e, i32 x0, i32 y0, i32 x1, i32 y1, std::string_view area) {
+    if (!alive(ctx, e)) return;
+    scene::Tilemap* map = ctx.scene->get<scene::Tilemap>(e);
+    if (!map) return ctx.fail("paint_area: the object has no Tilemap");
+    static const std::vector<assets::TileArea> kNone;
+    const std::vector<assets::TileArea>& areas = ctx.terrains ? ctx.terrains->areas(map->tileset) : kNone;
+    i32 index = -1;
+    for (usize i = 0; i < areas.size() && index < 0; ++i)
+        if (areas[i].name == area) index = static_cast<i32>(i);
+    if (index < 0 && !area.empty()) return ctx.fail(std::format("paint_area: the tileset '{}' has no area '{}'", map->tileset, area));
+    constexpr i64 kMaxCells = 1 << 18; // a typo can't freeze the game
+    if ((std::abs(static_cast<i64>(x1) - x0) + 1) * (std::abs(static_cast<i64>(y1) - y0) + 1) > kMaxCells)
+        return ctx.fail(std::format("paint_area: more than {} cells at once", kMaxCells));
+    std::vector<std::pair<i32, i32>> cells;
+    for (i32 y = std::min(y0, y1); y <= std::max(y0, y1); ++y)
+        for (i32 x = std::min(x0, x1); x <= std::max(x0, x1); ++x) cells.push_back({x, y});
+    std::vector<std::string> errors;
+    const auto terrainsOf = [&](const std::string& tileset) -> const std::vector<assets::TileTerrain>& {
+        static const std::vector<assets::TileTerrain> kNoTerrains;
+        return ctx.terrains ? ctx.terrains->of(tileset) : kNoTerrains;
+    };
+    for (const usize l : scene::paintArea(*map, areas, terrainsOf, index, cells, &errors)) tilesChanged(ctx, e, map->layers[l]);
+    if (!errors.empty()) log::warn("paint_area: {}", errors.front());
+}
+
+std::string entity_area(Context& ctx, EntityId e, i32 x, i32 y) {
+    if (!alive(ctx, e)) return {};
+    const scene::Tilemap* map = ctx.scene->get<scene::Tilemap>(e);
+    if (!map || !ctx.terrains) return {};
+    const std::vector<assets::TileArea>& areas = ctx.terrains->areas(map->tileset);
+    const i32 i = scene::areaAt(*map, x, y);
+    return i >= 0 && i < static_cast<i32>(areas.size()) ? areas[static_cast<usize>(i)].name : std::string();
+}
 
 void entity_set_terrain(Context& ctx, EntityId e, i32 x, i32 y, std::string_view terrain, std::optional<std::string_view> layer) {
     fillTerrain(ctx, e, "set_terrain", x, y, x, y, terrain, layer);

@@ -26,18 +26,31 @@ u32 mix(i32 x, i32 y) {
 
 } // namespace
 
-const std::vector<TileTerrain>& TerrainLibrary::of(const std::string& tileset) {
-    static const std::vector<TileTerrain> kNone;
+TerrainLibrary::Entry* TerrainLibrary::entry(const std::string& tileset) {
     const assets::AssetInfo* asset = m_database && !tileset.empty() ? m_database->find(tileset) : nullptr;
-    if (!asset) return kNone;
+    if (!asset) return nullptr;
     const auto [it, added] = m_entries.try_emplace(tileset);
     Entry& e = it->second;
     if (added || e.revision != asset->revision || e.settings != asset->settings) {
         e.revision = asset->revision;
         e.settings = asset->settings;
-        e.terrains = assets::TextureImport::from(asset->settings).terrains;
+        assets::TextureImport settings = assets::TextureImport::from(asset->settings);
+        e.terrains = std::move(settings.terrains);
+        e.areas = std::move(settings.areas);
     }
-    return e.terrains;
+    return &e;
+}
+
+const std::vector<TileTerrain>& TerrainLibrary::of(const std::string& tileset) {
+    static const std::vector<TileTerrain> kNone;
+    const Entry* e = entry(tileset);
+    return e ? e->terrains : kNone;
+}
+
+const std::vector<assets::TileArea>& TerrainLibrary::areas(const std::string& tileset) {
+    static const std::vector<assets::TileArea> kNone;
+    const Entry* e = entry(tileset);
+    return e ? e->areas : kNone;
 }
 
 i32 terrainOf(std::span<const TileTerrain> terrains, i32 tile) {
