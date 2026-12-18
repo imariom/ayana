@@ -27,7 +27,8 @@ add_library(ayana_render STATIC
     src/passes/Scene3D.cpp
     src/passes/Screen.cpp
     src/passes/Sprites.cpp
-    src/passes/Water2D.cpp)
+    src/passes/Water2D.cpp
+    src/passes/Particles3D.cpp)
 add_library(ayana::render ALIAS ayana_render)
 target_include_directories(ayana_render PUBLIC include)
 target_link_libraries(ayana_render PUBLIC ayana::core ayana::math ayana::reflect ayana::assets ayana::platform ayana::rhi PRIVATE stb::stb)
@@ -41,6 +42,7 @@ ayana_add_shaders(ayana_render
         ${PROJECT_SOURCE_DIR}/shaders/ambient_occlusion.slang
         ${PROJECT_SOURCE_DIR}/shaders/temporal.slang
         ${PROJECT_SOURCE_DIR}/shaders/depth_of_field.slang
+        ${PROJECT_SOURCE_DIR}/shaders/particles3d.slang
         ${PROJECT_SOURCE_DIR}/shaders/depth_pyramid.slang
         ${PROJECT_SOURCE_DIR}/shaders/occlusion.slang
         ${PROJECT_SOURCE_DIR}/shaders/sky.slang

@@ -4103,6 +4103,26 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-287 GPU particles in 3D (2026-12-19, TODO 4.12)
+
+* **A Particle Emitter 3D component,** the 2D emitter's ideas in 3D: rate and bursts, lifetimes and speeds, a cone of
+  directions, gravity and drag, colors and sizes over life, a texture or a soft dot, Additive or Alpha, Lit (by the sun
+  and the sky), Brightness for bloom, and Collide with a Bounce. The Create menu's Effects make 3D ones in the 3D view
+  from the same presets, turned into 3D (the direction a cone, gravity in the world, twenty times the particles).
+* **On the GPU, by the hundred thousand:** each emitter has a ring of particles in a buffer of its own, kept by the
+  renderer by the emitter's id. The scene only says how many start this frame and where in the ring; a compute pass
+  moves them all on (dead ones skipped) and then writes the new ones, each with its own random numbers from the seed
+  and how many came before, so the same seed gives the same particles. Once a frame, however many views draw them.
+  100,000 that move and bounce take 1.3 ms a frame on an Apple M5, the rest of the frame included.
+* **Bouncing off what the camera saw:** against last frame's depth from the early pass (which then runs while any
+  emitter collides), seen with last frame's camera: a particle that went just behind a surface is put on it and
+  reflected about the surface's normal, from the depth around. Nothing the camera doesn't see stops them.
+* **Sorted with see-through meshes by emitter,** not by particle: before each see-through mesh, the emitters further
+  than it, so fire behind glass is tinted by it. Sorting each particle would cost a pass of its own; additive ones
+  don't need it, and alpha ones mostly don't show it.
+* Not done: lamps' light on particles (the sun and the sky only), shadows from them, sorting each particle, and
+  emitting from a mesh's surface.
+
 ## D-286 The larger WOW features are planned, 3D first (2026-12-18, TODO 4.11)
 
 * **At the owner's request,** 4.11's list is now tasks 4.12 to 4.24, in the order of

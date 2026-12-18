@@ -137,9 +137,10 @@ EntityId EditorCommands::addScrollbar(scene::Scene& s, EntityId view, scene::UiS
 }
 
 EntityId EditorCommands::createEffect(ParticlePreset preset, EntityId parent) {
-    const EntityId id = create(Create::ParticleEmitter, parent);
+    const EntityId id = create(m_ctx.is2D() ? Create::ParticleEmitter : Create::ParticleEmitter3D, parent); // the view's kind (D-287)
     scene::Scene& s = *m_ctx.scene;
     if (scene::ParticleEmitter2D* e = s.get<scene::ParticleEmitter2D>(id)) applyParticlePreset(*e, preset);
+    if (scene::ParticleEmitter3D* e = s.get<scene::ParticleEmitter3D>(id)) applyParticlePreset(*e, preset);
     s.info(id).name = s.uniqueName(particlePresetName(preset), s.parent(id));
     markEdit(std::string("Create ") + particlePresetName(preset));
     return id;
@@ -148,9 +149,11 @@ EntityId EditorCommands::createEffect(ParticlePreset preset, EntityId parent) {
 void EditorCommands::applyEffectPreset(EntityId id, ParticlePreset preset) {
     scene::Scene& s = *m_ctx.scene;
     scene::ParticleEmitter2D* e = s.exists(id) ? s.get<scene::ParticleEmitter2D>(id) : nullptr;
-    if (!e) return;
+    scene::ParticleEmitter3D* e3 = s.exists(id) ? s.get<scene::ParticleEmitter3D>(id) : nullptr;
+    if (!e && !e3) return;
     beginCommand(std::string("Start From ") + particlePresetName(preset));
-    applyParticlePreset(*e, preset);
+    if (e) applyParticlePreset(*e, preset);
+    if (e3) applyParticlePreset(*e3, preset);
 }
 
 EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math::vec3> at) {
@@ -171,6 +174,7 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     case Create::AudioSource: base = "Audio Source"; break;
     case Create::Light2D: base = "Light 2D"; break;
     case Create::ParticleEmitter: base = "Particles"; break;
+    case Create::ParticleEmitter3D: base = "Particles 3D"; break;
     case Create::UiCanvas: base = "Canvas"; break;
     case Create::UiPanel: base = "Panel"; break;
     case Create::UiImage: base = "Image"; break;
@@ -271,6 +275,7 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
         s.set(e, std::move(emitter));
         break;
     }
+    case Create::ParticleEmitter3D: s.set<scene::ParticleEmitter3D>(e); break; // warm sparks rising (D-287)
     case Create::UiCanvas: s.set<scene::UiCanvas>(e); break;
     case Create::UiPanel: {
         scene::UiRect r;

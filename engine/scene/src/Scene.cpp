@@ -483,6 +483,44 @@ void Scene::update(float dt, bool simulate, bool particles) {
         if (simulate && e.state.finished && !wasFinished && e.whenDone != ParticleEmitter2D::ParticleDone::Nothing)
             m_finishedEffects.push_back(id);
     });
+    // 3D particles (D-287): how many each emitter starts this frame and where; the GPU does the rest.
+    m_world.view<ParticleEmitter3D>().each([&](EntityId id, ParticleEmitter3D& e) {
+        e.spawn = 0;
+        e.dt = 0.0f;
+        if (!e.enabled || !isActiveInHierarchy(id)) {
+            if (e.started) ++e.generation;
+            e.started = false;
+            return;
+        }
+        if (!e.started) { // afresh: the GPU drops what it had
+            e.started = true;
+            e.time = e.carry = e.nextBurst = 0.0f;
+            e.nextHead = 0;
+            e.nextEmitted = 0;
+            ++e.generation;
+        }
+        const u32 max = static_cast<u32>(std::clamp(e.maxParticles, 1, 1 << 20));
+        e.head = e.nextHead % max;
+        e.emitted = e.nextEmitted;
+        const float step = particles ? std::max(dt, 0.0f) : 0.0f;
+        e.dt = step;
+        if (step <= 0.0f) return;
+        u64 n = 0;
+        if (e.emitting && (e.loop || e.time < e.duration)) {
+            e.carry += std::max(e.rate, 0.0f) * step;
+            const float whole = std::floor(e.carry);
+            n = static_cast<u64>(whole);
+            e.carry -= whole;
+            if (e.burst > 0 && e.time >= e.nextBurst) {
+                n += static_cast<u64>(e.burst);
+                e.nextBurst = e.burstInterval > 0.0f ? e.nextBurst + e.burstInterval : std::numeric_limits<float>::infinity();
+            }
+        }
+        e.time += step;
+        e.spawn = static_cast<u32>(std::min<u64>(n, max));
+        e.nextHead = (e.head + e.spawn) % max;
+        e.nextEmitted = e.emitted + e.spawn;
+    });
     if (!simulate) return;
     m_world.view<Rotator, Transform>().each([&](EntityId id, Rotator& r, Transform& t) {
         if (!r.enabled || !isActiveInHierarchy(id)) return;
@@ -511,6 +549,7 @@ std::vector<EntityId> Scene::takeFinishedEffects() {
 
 void Scene::resetParticles() {
     m_world.view<ParticleEmitter2D>().each([](ParticleEmitter2D& e) { e.state = {}; });
+    m_world.view<ParticleEmitter3D>().each([](ParticleEmitter3D& e) { e.started = false; }); // a new generation when it next runs
 }
 
 void Scene::emitParticles(EntityId id, i32 count) {
@@ -719,6 +758,39 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             out.bloomStrength3D = std::max(0.0f, cam->bloomStrength);
             out.bloomSpread3D = cam->bloomSpread;
             haveCamera3D = true;
+        }
+        if (const ParticleEmitter3D* e = get<ParticleEmitter3D>(id); e && e->enabled && e->started) { // D-287
+            render::ParticleDraw3D p;
+            p.id = id.bits();
+            p.generation = e->generation;
+            p.model = worldMatrix(id);
+            p.maxParticles = static_cast<u32>(std::clamp(e->maxParticles, 1, 1 << 20));
+            p.spawn = e->spawn;
+            p.head = e->head;
+            p.emitted = e->emitted;
+            p.dt = e->dt;
+            p.seed = e->seed;
+            p.shape = static_cast<u32>(e->shape);
+            p.spawnSize = e->spawnSize;
+            p.lifetime = {std::max(0.01f, std::min(e->lifetime.x, e->lifetime.y)), std::max(0.01f, std::max(e->lifetime.x, e->lifetime.y))};
+            p.speed = e->speed;
+            p.direction = e->direction;
+            p.spread = std::clamp(e->spread, 0.0f, 180.0f);
+            p.gravity = e->gravity;
+            p.drag = std::max(e->drag, 0.0f);
+            const auto linear = [](math::vec4 c) { return math::vec4{srgbToLinear(c.x), srgbToLinear(c.y), srgbToLinear(c.z), c.w}; };
+            p.startColor = linear(e->startColor);
+            p.endColor = linear(e->endColor);
+            p.startSize = std::max(e->startSize, 0.0f);
+            p.endSize = std::max(e->endSize, 0.0f);
+            p.blend = e->blend;
+            p.lit = e->lit;
+            p.brightness = std::max(e->brightness, 0.0f);
+            p.collide = e->collide;
+            p.bounce = std::clamp(e->bounce, 0.0f, 1.0f);
+            if (!e->texture.empty() && textures)
+                if (const render::CachedTexture* t = textures->get(e->texture); t && !t->failed) p.texture = t->texture;
+            out.particles3D.push_back(p);
         }
         if (const Light2D* l = get<Light2D>(id); l && l->enabled && l->radius > 0.0f && l->intensity > 0.0f) {
             const mat4 w = moved(worldMatrix(id), layered.shift);

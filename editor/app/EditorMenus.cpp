@@ -249,7 +249,7 @@ std::vector<MenuItem> EditorApp::createMenuItems(bool asChild) {
                               item("Spot Light", {}, make(C::SpotLight)),
                               item("2D Light", {}, make(C::Light2D)), item("Sky and Fog", {}, make(C::Environment)), item("Post Processing", {}, make(C::PostProcessing))}),
             item("Camera", {}, make(C::Camera)), item("Audio Source", {}, make(C::AudioSource)),
-            item("Particle Emitter 2D", {}, make(C::ParticleEmitter)),
+            item("Particle Emitter 2D", {}, make(C::ParticleEmitter)), item("Particle Emitter 3D", {}, make(C::ParticleEmitter3D)),
             submenu("Effects", [this, asChild] {
                 std::vector<MenuItem> effects;
                 for (const ParticlePreset p : particlePresets())

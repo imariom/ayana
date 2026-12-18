@@ -71,7 +71,7 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const
 }
 } // namespace
 
-Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_screen(ctx), m_occlusion(ctx) {
+Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_screen(ctx), m_occlusion(ctx), m_particles3D(ctx) {
     using rhi::ShaderStage;
     const auto skyVs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Vertex, "vsMain", "sky.vs");
     const auto skyFs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Fragment, "fsMain", "sky.fs");
@@ -321,9 +321,20 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     const rhi::TextureHandle lampMaps = m_lamps ? m_localMaps.texture : m_noShadow.texture;
     const bool opens = world.post.occlusion > 0.0f;
     const bool focuses = world.post.blur > 0.0f; // depth of field (D-281): it needs the early pass's depth too
-    if (opens || m_temporal || focuses) m_screen.prepare(scene.width, scene.height, opens, m_temporal, focuses);
+    const bool bounces = std::ranges::any_of(world.particles3D, [](const ParticleDraw3D& p) { return p.collide; }); // and particles (D-287)
+    const bool early = opens || m_temporal || focuses || bounces;
+    // Last frame's early depth is good for particles if it was drawn at this size (prepare() makes a new one otherwise).
+    const bool depthBefore = m_earlyBefore && m_earlyWidth == scene.width && m_earlyHeight == scene.height;
+    if (early) m_screen.prepare(scene.width, scene.height, opens, m_temporal, focuses);
     const rhi::DescriptorSetHandle set = viewSet(shadows, sky, lampMaps, opens ? m_screen.occlusion() : m_ctx.white); // once the buffers have the size they need
     const u32 frame = m_ctx.uniforms(fu);
+    // GPU particles (D-287): moved on before anything is drawn, so last frame's depth is still there to bounce off.
+    m_particles3D.forgetOthers(world);
+    m_particles3D.simulate(passes, world, depthBefore ? m_screen.depth() : rhi::TextureHandle{}, scene.width, scene.height, m_particleViewProj, frame);
+    m_earlyBefore = early;
+    m_earlyWidth = scene.width;
+    m_earlyHeight = scene.height;
+    m_particleViewProj = fu.viewProj;
     FrameUniforms other = fu; // for what's see-through, which the occlusion of what's behind it has nothing to do with
     other.post.x = 0.0f;
     const u32 blendedFrame = opens ? m_ctx.uniforms(other) : frame;
@@ -339,7 +350,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     m_culled = world.occlusion && findOccluders(camera, scene.hdrSamples.valid());
     if (m_culled) addOcclusion(passes, fu.viewProj, scene, frame);
 
-    if (opens || m_temporal || focuses) {
+    if (early) {
         passes.add({.name = "Early",
                     .color = {.texture = m_screen.motion(), .clear = {0, 0, 0, 0}},
                     .depth = {.texture = m_screen.depth(), .store = rhi::StoreOp::Store},
@@ -351,6 +362,9 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
             const u32 first = writeObjects(m_solid, n);
             drawMeshes(cmd, std::span(m_solid).first(n), first, frame, {}, false, true);
         }});
+        // Particles that bounce read this depth next frame (D-287): it's left read, so they can say so.
+        if (bounces)
+            passes.add({.name = "ParticlesDepth", .reads = {m_screen.depth()}, .color = {}, .depth = {}, .compute = true, .record = [](rhi::CommandList&) {}});
         if (opens) m_screen.addOcclusion(passes, frame);
     }
 
@@ -380,7 +394,8 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
             const u32 firstSolid = writeObjects(m_solid, solid);
             drawMeshes(cmd, std::span(m_solid).first(solid), firstSolid, frame, set);
         }
-        drawBlended(cmd, world, camera, {viewProj, samples ? m_sprites.in3DSamples : m_sprites.in3D, m_ctx.whiteSet, scene.width, scene.height, true}, blendedFrame, set);
+        drawBlended(cmd, world, camera, {viewProj, samples ? m_sprites.in3DSamples : m_sprites.in3D, m_ctx.whiteSet, scene.width, scene.height, true}, blendedFrame, set,
+                    samples);
         if (world.drawGrid && !gridAfter) fullscreen(cmd, m_grid, frame);
     }});
     if (m_temporal) m_screen.addTemporal(passes, scene, frame); // before what spreads light, or that would flicker
@@ -443,7 +458,8 @@ void Scene3D::writeJoints(const RenderWorld& world) {
     m_ctx.device.updateDescriptorSet(m_jointSet, writes);
 }
 
-void Scene3D::drawBlended(rhi::CommandList& cmd, const RenderWorld& world, const Camera& camera, const Sprites::View& sprites, u32 frame, rhi::DescriptorSetHandle view) {
+void Scene3D::drawBlended(rhi::CommandList& cmd, const RenderWorld& world, const Camera& camera, const Sprites::View& sprites, u32 frame, rhi::DescriptorSetHandle view,
+                          bool samples) {
     const SpritePlanes planes(camera);
     m_sprites3D.clear();
     for (const SpriteDraw& s : world.sprites)
@@ -477,14 +493,33 @@ void Scene3D::drawBlended(rhi::CommandList& cmd, const RenderWorld& world, const
 
     u32 count = 0;
     const u32 first = writeObjects(m_blended, count);
+    // Particle emitters (D-287) go among the see-through meshes by how far they are: before a mesh, those further than it.
+    std::vector<std::pair<float, const ParticleDraw3D*>> emitters;
+    for (const ParticleDraw3D& p : world.particles3D) emitters.push_back({length(p.model.cols[3].xyz() - camera.position), &p});
+    std::ranges::sort(emitters, std::greater<>{}, &std::pair<float, const ParticleDraw3D*>::first);
+    usize emitter = 0;
+    const auto emittersBeyond = [&](float away) {
+        for (; emitter < emitters.size() && emitters[emitter].first > away; ++emitter) m_particles3D.draw(cmd, *emitters[emitter].second, frame, samples);
+    };
+    const auto awayOf = [&](usize i) { return length(middle(m_blended[i]) - camera.position); };
+    const auto drawRange = [&](usize from, usize to) { // the meshes, with the emitters between them
+        for (usize k = from; k < to;) {
+            emittersBeyond(awayOf(k));
+            usize j = k + 1;
+            while (j < to && (emitter >= emitters.size() || awayOf(j) >= emitters[emitter].first)) ++j;
+            drawMeshes(cmd, std::span(m_blended).subspan(k, j - k), first + static_cast<u32>(k), frame, view);
+            k = j;
+        }
+    };
     usize mesh = 0, sprite = 0;
     for (const Step& step : steps) {
         const usize upTo = std::min<usize>(step.meshes, count);
-        if (upTo > mesh) drawMeshes(cmd, std::span(m_blended).subspan(mesh, upTo - mesh), first + static_cast<u32>(mesh), frame, view);
+        if (upTo > mesh) drawRange(mesh, upTo);
         if (step.sprites > sprite) m_sprites.draw(cmd, std::span(m_sprites3D).subspan(sprite, step.sprites - sprite), world.chunks, sprites);
         mesh = std::max(mesh, upTo);
         sprite = step.sprites;
     }
+    emittersBeyond(-1.0f); // the nearest, after everything
 }
 
 void Scene3D::drawLines(rhi::CommandList& cmd, std::span<const LineDraw> lines, u32 frame) {
