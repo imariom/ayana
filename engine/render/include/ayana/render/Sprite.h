@@ -32,6 +32,9 @@ struct SpriteDraw {
     SpriteFilter filter = SpriteFilter::Nearest;
     SpriteBlend blend = SpriteBlend::Alpha;
     float emissive = 0.0f; // 2D lighting: 0 takes the scene's light, 1 ignores it
+    // 2D lighting (TODO 4.7, D-278): which way each pixel faces, laid out as `texture` is (OpenGL's convention: green
+    // is up). Without one the sprite is lit as before.
+    rhi::TextureHandle normalMap;
     // Not a quad but a part of RenderWorld::chunks[chunk] (D-217): `count` of its sprites from `first` on, scaled by
     // `size` and moved to `center`. Texture, filter, blend, order and depth are this one's; color, uvRect and the rest
     // aren't used.
@@ -57,6 +60,7 @@ struct SpriteBatch {
     rhi::TextureHandle texture;
     SpriteFilter filter = SpriteFilter::Nearest;
     SpriteBlend blend = SpriteBlend::Alpha;
+    rhi::TextureHandle normalMap;
     u32 first = 0; // index into the sorted order
     u32 count = 0;
     bool chunk = false; // one sprite, which stands for part of a chunk

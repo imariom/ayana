@@ -250,16 +250,17 @@ void TextureCache::finish(const std::string& path, CachedTexture& out, Imports::
         f.height = std::min(f.height, static_cast<i32>(out.height) - f.y);
     }
     out.filter = settings.smooth ? SpriteFilter::Linear : SpriteFilter::Nearest;
+    // A normal map's values are directions, not colors, so they're read as they are (D-278).
     out.texture = m_device->createTexture({.width = image->width,
                                            .height = image->height,
-                                           .format = rhi::Format::RGBA8UnormSrgb,
+                                           .format = settings.normalMap ? rhi::Format::RGBA8Unorm : rhi::Format::RGBA8UnormSrgb,
                                            .usage = rhi::TextureUsage::Sampled,
                                            .initialData = image->rgba.data(),
                                            .debugName = path});
     out.failed = !out.texture;
     ++out.revision;
     if (m_previews) makePreview(path, out, *image);
-    if (!out.failed && image->width <= kSmallSide && image->height <= kSmallSide) {
+    if (!out.failed && !settings.normalMap && image->width <= kSmallSide && image->height <= kSmallSide) { // pages are colors
         m_small.insert_or_assign(path, std::move(imported->image));
         m_quietFrames = 0;
     }

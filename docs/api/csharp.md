@@ -129,6 +129,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `SetTerrain(int x, int y, string terrain, string? layer = null)` | `void` | Makes cell (x, y) a terrain of the tileset's ("" erases it): picks the tile that fits, and fits the cells around it. |
 | `SetTile(int x, int y, int tile, string? layer = null)` | `void` | Sets the tile at cell (x, y) (-1 erases it). A collision layer's colliders follow before the next physics step. |
 | `SoundPlaying()` | `bool` | Whether the object's Audio Source is playing. Its volume and pitch apply as they change. |
+| `Squash(float amount, float seconds = 0.25f)` | `void` | Squash and stretch: the object becomes (1 + amount) times as wide and 1 / (1 + amount) times as tall, so its area stays the same (0.3 squashes it flat, as on landing; -0.3 stretches it tall, as on a jump), and springs back to its own scale over `seconds` of game time, wobbling a little. A new one starts from the scale it was going back to. |
 | `StopSound()` | `void` | Stops the object's Audio Source. |
 | `StopWalking()` | `void` | Stops the object's walk where it is. |
 | `Terrain(int x, int y, string? layer = null)` | `string` | The terrain of the tile at cell (x, y), by the name it has in the tileset, or "" for none. |
@@ -233,6 +234,7 @@ Each component is a property of the same name, `null` when the object has none:
 |---|---|---|
 | `Delta()` | `float` | This frame's seconds of game time: the real seconds times the time scale, 0 while paused. Physics, particles, sprite animation and the `dt` of `on_update` follow it. |
 | `Frame()` | `long` | Frames since the game started: 0 in `on_start`, 1 in the first `on_update`. |
+| `HitStop(float seconds, float scale = 0.0f)` | `void` | Hit-stop: game time stops (or runs at `scale`) for `seconds` of real time, then goes on at its time scale, so a hit lands harder. A new one replaces one still running; 0 seconds ends it. An error if either is negative. |
 | `Pause()` | `void` | Pauses the game from the next frame: game time stops (physics, particles, animation, `dt` 0). Scripts' `on_update` still runs, so a script can resume on a key; game UI and sounds carry on. |
 | `Paused()` | `bool` | True while the game is paused (game.pause()). |
 | `Quit()` | `void` | Ends the game after the current update: the player exits; in the editor, Play stops. |
@@ -767,6 +769,7 @@ A 2D point light (D-088). It lights sprites and tiles in the 2D view; emissive s
 | `Shadows` | `bool` | get, set | D-141 |
 | `Softness` | `float` | get, set |  |
 | `ShadowStrength` | `float` | get, set |  |
+| `Height` | `float` | get, set | D-278 |
 
 ### MeshRenderer
 
@@ -966,6 +969,7 @@ A 2D sprite drawn from a texture asset. The texture is a sprite sheet of columns
 | `FlipX` | `bool` | get, set |  |
 | `Blend` | `SpriteBlend` | get, set |  |
 | `Emissive` | `float` | get, set |  |
+| `NormalMap` | `string` | get, set | D-278 |
 | `Brightness` | `float` | get, set |  |
 | `PixelsPerUnit` | `float` | get, set | art pixels per world unit |
 

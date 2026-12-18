@@ -275,6 +275,8 @@ struct Light2D {
     float softness = 0.4f;
     AYANA_FIELD(DisplayName = "Shadow Strength", Min = 0, Max = 1, Step = 0.01, Tooltip = "1 is black; less lets some light through")
     float shadowStrength = 1.0f;
+    AYANA_FIELD(Min = 0.01, Step = 0.05, Tooltip = "World units in front of the sprites: how sprites with a normal map are lit. Lower lights them more from the side")
+    float height = 1.0f; // D-278
 };
 
 // A 2D water surface (D-143): its rectangle shows what's above its top edge, mirrored, moved by ripples, tinted and
@@ -366,6 +368,8 @@ struct SpriteRenderer {
     render::SpriteBlend blend = render::SpriteBlend::Alpha;
     AYANA_FIELD(Min = 0, Max = 1, Tooltip = "2D lighting: 0 takes the scene's light, 1 ignores it")
     float emissive = 0.0f;
+    AYANA_FIELD(Asset = Texture, DisplayName = "Normal Map", Tooltip = "2D lighting: which way each pixel faces, laid out as the texture is. Its import settings say it holds a normal map")
+    std::string normalMap; // D-278
     AYANA_FIELD(Min = 0, Max = 16, Step = 0.05, Tooltip = "Multiplies the color; above 1 is brighter than white")
     float brightness = 1.0f;
     AYANA_FIELD(DisplayName = "Pixels/Unit", Min = 1, Step = 0.5)

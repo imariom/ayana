@@ -51,6 +51,16 @@ Sprites::Sprites(Context& ctx) : m_ctx(ctx) {
     desc.debugName = "Sprites2D";
     in2D[0] = ctx.pipeline(desc);
 
+    // The normal pass (D-278): written as they are, no depth, onto RGBA8.
+    const auto normalFs = ctx.shader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Fragment, "fsNormal", "normal.fs");
+    const rhi::Format normalFormats[] = {kNormalFormat};
+    normals2D[0] = normals2D[1] = ctx.pipeline({.vertexShader = vs,
+                                                .fragmentShader = normalFs,
+                                                .setLayouts = layouts,
+                                                .cullMode = rhi::CullMode::None,
+                                                .colorFormats = normalFormats,
+                                                .debugName = "SpriteNormals2D"});
+
     // Game UI: the sprite shader onto the output format, alpha-blended, no depth (D-102).
     const auto uiFs = ctx.shader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Fragment, "fsUi", "ui.fs");
     const rhi::Format output[] = {ctx.outputFormat};
@@ -112,7 +122,7 @@ void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
                   {s.color.x, s.color.y, s.color.z, s.color.w},
                   {s.rotation, s.depth},
                   s.emissive,
-                  0.0f};
+                  s.normalMap ? 1.0f : 0.0f};
     }
     // One uniform block for the pass; each batch starts at its first sprite's first vertex (D-146), so a scene with
     // many textures doesn't run the uniform ring out.
@@ -137,6 +147,7 @@ void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
     };
     for (const SpriteBatch& b : batches) {
         if (b.first >= count) break;
+        if (view.normals && b.blend == SpriteBlend::Additive) continue; // a glow doesn't hide which way things face
         const rhi::PipelineHandle pipeline = view.pipelines[static_cast<usize>(b.blend)];
         if (pipeline != bound) {
             cmd.setPipeline(pipeline);
@@ -155,7 +166,7 @@ void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
             cmd.bindDescriptorSet(0, ring.set, offsets);
         }
         cmd.bindDescriptorSet(1, textureSet(b.texture, b.filter));
-        cmd.bindDescriptorSet(2, view.light);
+        cmd.bindDescriptorSet(2, !view.normals ? view.light : b.normalMap ? textureSet(b.normalMap, b.filter) : m_ctx.whiteSet);
         cmd.draw(6 * n, 1, 6 * first, 0);
         ++m_ctx.stats.drawCalls;
         m_ctx.stats.triangles += 2 * n;

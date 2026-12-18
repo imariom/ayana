@@ -37,6 +37,7 @@ Scene2D::Scene2D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
 
 Scene2D::~Scene2D() {
     m_lights.destroyTarget(m_light);
+    m_lights.destroyTarget(m_normals);
     m_ctx.device.destroy(m_gridSet);
 }
 
@@ -47,7 +48,10 @@ void Scene2D::add(PassList& passes, const RenderWorld& world, const Camera2D& ca
     const bool lit = world.lit2D();
     if (lit) {
         m_lights.addShadows(passes, world);
-        m_lights.add(passes, world, viewProj, m_light, scene.width, scene.height);
+        const bool normals = world.normalMaps2D();
+        if (normals) addNormals(passes, world, viewProj, scene.width, scene.height);
+        else m_lights.destroyTarget(m_normals);
+        m_lights.add(passes, world, viewProj, m_light, scene.width, scene.height, normals ? &m_normals : nullptr);
         reads.push_back(m_light.texture);
     }
 
@@ -117,6 +121,27 @@ void Scene2D::drawScene(rhi::CommandList& cmd, const RenderWorld& world, const S
         m_water.draw(cmd, world, *m_waters[i], i, view.viewProj);
     }
     drawGroup(drawnUpTo, std::numeric_limits<i64>::max());
+}
+
+void Scene2D::addNormals(PassList& passes, const RenderWorld& world, const mat4& viewProj, u32 width, u32 height) {
+    if (width != m_normals.width || height != m_normals.height || !m_normals.texture) {
+        m_lights.destroyTarget(m_normals);
+        m_normals.width = width;
+        m_normals.height = height;
+        m_normals.texture = m_ctx.device.createTexture({.width = width,
+                                                        .height = height,
+                                                        .format = Sprites::kNormalFormat,
+                                                        .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::Sampled,
+                                                        .debugName = "Normals2D"});
+        m_normals.set = m_ctx.textureSet(m_normals.texture, m_ctx.nearestClamp);
+    }
+    passes.add({.name = "Normals2D",
+                .color = {m_normals.texture, rhi::LoadOp::Clear, rhi::StoreOp::Store, {0, 0, 0, 0}}, // "none" everywhere
+                .width = width,
+                .height = height,
+                .record = [this, &world, viewProj, width, height](rhi::CommandList& cmd) {
+        m_sprites.draw(cmd, world.sprites, world.chunks, {viewProj, m_sprites.normals2D, m_ctx.whiteSet, width, height, false, true});
+    }});
 }
 
 void Scene2D::drawGrid(rhi::CommandList& cmd, u32 uniforms) {

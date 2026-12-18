@@ -472,7 +472,7 @@ These three build on what Ayana already does well, and each is easy to show.
   - Depends on: 1.10
   - Approach: extend the autotile solver with layered rules
 
-- [ ] **4.7 Complete 2D lighting and game feel** `[WOW]` `[M]`
+- [x] **4.7 Complete 2D lighting and game feel** `[WOW]` `[M]`
   - Why: small additions to features that mostly exist
   - Current state: soft shadows, bloom, shake, tweens and time scale exist
   - Done when: sprites support normal maps, and hit-stop and squash and stretch are single script calls

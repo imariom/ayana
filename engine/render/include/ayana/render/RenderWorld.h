@@ -127,6 +127,7 @@ struct Light2DDraw {
     i32 shadowRow = -1;             // its row in RenderWorld::shadowMap2D; -1 = no shadows (D-141)
     float softness = 0.4f;          // 0 = sharp; the edge widens with distance
     float shadowStrength = 1.0f;    // 1 = black
+    float height = 1.0f;            // how far in front of the sprites it stands: what normal maps are lit from (D-278)
 };
 
 // A 1D shadow map row (D-141): for each of kShadowDirections directions around a light, starting at angle 0 (the
@@ -190,6 +191,12 @@ struct RenderWorld {
     float bloomSpread = 0.7f;               // 0..1: how far the halo reaches
     float bloomStrength3D = 0.0f;           // the same for the 3D view, whose camera has its own
     float bloomSpread3D = 0.7f;
+    // Whether a sprite in the world has a normal map: the 2D light is then worked out at full size (D-278).
+    bool normalMaps2D() const {
+        for (const SpriteDraw& s : sprites)
+            if (s.normalMap) return true;
+        return false;
+    }
     bool lit2D() const {
         return lighting2D && (!lights2D.empty() || ambient2D.x != 1.0f || ambient2D.y != 1.0f || ambient2D.z != 1.0f);
     }
