@@ -531,6 +531,25 @@ struct ParticleEmitter2D {
     ParticleState state; // runtime
 };
 
+// World streaming (TODO 4.13, D-288): a world too large to load whole, in square cells, each a scene of its own in
+// `folder` named cell_X_Z.scene (X and Z count cells from the origin, along x and z), placed in world coordinates.
+// While the game runs, the cells within Load Distance of what it streams around come in, read on worker threads, and
+// those past Unload Distance go, keeping how their objects were for when they come back.
+AYANA_COMPONENT(DisplayName = "World Streamer", Category = "Scene", Icon = "map")
+struct WorldStreamer {
+    bool enabled = true;
+    AYANA_FIELD(Tooltip = "The folder of its cells: scenes named cell_X_Z.scene")
+    std::string folder = "World";
+    AYANA_FIELD(DisplayName = "Cell Size", Min = 1, Step = 1, Tooltip = "World units, along x and z")
+    float cellSize = 64.0f;
+    AYANA_FIELD(DisplayName = "Load Distance", Min = 0, Step = 1, Tooltip = "Cells whose middle is nearer come in")
+    float loadDistance = 150.0f;
+    AYANA_FIELD(DisplayName = "Unload Distance", Min = 0, Step = 1, Tooltip = "Cells further go; more than Load Distance, so one at the edge doesn't come and go")
+    float unloadDistance = 200.0f;
+    AYANA_FIELD(Tooltip = "The object it streams around, by name; empty: the main camera")
+    std::string around;
+};
+
 // GPU particles in 3D (TODO 4.12, D-287): sparks, embers, smoke and dust by the hundred thousand, simulated on the GPU,
 // lit by the sun and the sky, colliding with what the camera sees. The 2D emitter's presets make them too.
 AYANA_COMPONENT(DisplayName = "Particle Emitter 3D", Category = "Rendering", Icon = "sparkles")

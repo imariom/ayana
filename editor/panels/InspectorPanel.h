@@ -29,6 +29,7 @@ private:
     void drawTilemap(EditorContext& ctx, scene::Tilemap& tm);
     void drawAudioSourceExtras(EditorContext& ctx, scene::AudioSource& src);
     void drawNavigationExtras(EditorContext& ctx, scene::EntityId id, const scene::NavigationMesh& nav);
+    void drawWorldStreamerExtras(EditorContext& ctx, const scene::WorldStreamer& world); // its cells (D-288)
     void drawParticleExtras(EditorContext& ctx, scene::EntityId id, scene::ParticleEmitter2D& emitter);
     // An asset picked in the Assets panel: its import settings (InspectorAsset.cpp, D-205).
     bool showsAsset(EditorContext& ctx);

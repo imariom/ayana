@@ -125,6 +125,10 @@ if(TARGET ayana-player)
     add_test(NAME sample_glade
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_glade.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
     set_tests_properties(sample_glade PROPERTIES LABELS "gpu;sample" TIMEOUT 180)
+    # The world-streaming sample (TODO 4.13, D-288): as its generator writes it, streaming when played. No GPU.
+    add_test(NAME sample_expanse
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_expanse.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_expanse PROPERTIES LABELS sample TIMEOUT 240)
 endif()
 if(TARGET ayana-editor)
     add_test(NAME smoke_editor

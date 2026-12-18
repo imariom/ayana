@@ -1371,3 +1371,78 @@ function on_update(self, dt) self.position = self.position + vec(1, 0, 0) end
     lua.execute("scene.find('A'):record(0)"); // stops and forgets
     CHECK(s.get<scene::Rewind>(a)->samples.empty());
 }
+
+#include <ayana/assets/AssetDatabase.h>
+#include <ayana/scene/SceneFile.h>
+
+#include <chrono>
+#include <filesystem>
+#include <random>
+#include <thread>
+
+TEST_CASE("world streaming: cells come in around the camera, go past the unload distance, and keep their state (TODO 4.13, D-288)") {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / ("ayana-world-" + std::to_string(std::random_device{}()));
+    fs::create_directories(dir / "World");
+    for (int x = 0; x < 5; ++x) { // five cells along x, ten units each, a thing in each
+        Scene cell("Cell");
+        const EntityId t = cell.create(std::format("Thing {}", x));
+        cell.transform(t).position = {static_cast<float>(x) * 10.0f + 5.0f, 0.0f, 5.0f};
+        REQUIRE(scene::saveSceneFile(cell, dir / "World" / std::format("cell_{}_0.scene", x)));
+    }
+    assets::AssetDatabase db;
+    REQUIRE(db.open(dir));
+
+    Files fs2;
+    Scene s;
+    const EntityId world = s.create("World");
+    scene::WorldStreamer streamer;
+    streamer.cellSize = 10.0f;
+    streamer.loadDistance = 15.0f;
+    streamer.unloadDistance = 25.0f;
+    streamer.around = "Eye";
+    s.set(world, streamer);
+    const EntityId eye = s.create("Eye");
+    PhysicsSystem2D physics;
+    physics.start(s);
+    scripting::ScriptSystem lua;
+    lua.init(s, &physics, nullptr, fs2.loader());
+    lua.setAssets(&db);
+    lua.startScripts();
+    const auto find = [&](const char* name) {
+        for (const EntityId e : s.all())
+            if (s.name(e) == name) return e;
+        return scene::kNoEntity;
+    };
+    const auto settle = [&] { // read on worker threads: frames until nothing more comes in
+        for (int i = 0; i < 400; ++i) {
+            const auto before = lua.streamingStats();
+            lua.runFrame(1.0f / 60.0f, physics);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            const auto after = lua.streamingStats();
+            if (i > 20 && after.loaded == before.loaded && after.unloaded == before.unloaded) return;
+        }
+    };
+
+    s.transform(eye).position = {5.0f, 0.0f, 5.0f}; // over cell 0: it and cell 1 are within 15
+    settle();
+    CHECK(find("Thing 0") != scene::kNoEntity);
+    CHECK(find("Thing 1") != scene::kNoEntity);
+    CHECK(find("Thing 2") == scene::kNoEntity);
+    CHECK(lua.streamingStats().in == 2);
+    s.transform(find("Thing 0")).position.y = 7.0f; // something happened to it in the game
+
+    s.transform(eye).position = {45.0f, 0.0f, 5.0f}; // over cell 4: 0 and 1 are past 25, 3 and 4 come in
+    settle();
+    CHECK(find("Thing 0") == scene::kNoEntity);
+    CHECK(find("Thing 4") != scene::kNoEntity);
+    CHECK(lua.streamingStats().unloaded >= 2);
+
+    s.transform(eye).position = {5.0f, 0.0f, 5.0f}; // back: cell 0 as it was when it went, not as in its file
+    settle();
+    REQUIRE(find("Thing 0") != scene::kNoEntity);
+    CHECK(s.transform(find("Thing 0")).position.y == doctest::Approx(7.0f));
+    CHECK(find("Thing 4") == scene::kNoEntity);
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+}
