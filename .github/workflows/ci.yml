@@ -38,6 +38,8 @@ jobs:
         run: |
           cmake --preset macos-release -DAYANA_WARNINGS_AS_ERRORS=ON
           cmake --build --preset macos-release
+      - name: Packaged games' size and startup (TODO 4.9; the table is in the job summary)
+        run: python3 tools/perf/measure_package.py build/macos-release .
 
   linux:
     name: Linux (Vulkan via lavapipe) - build + test

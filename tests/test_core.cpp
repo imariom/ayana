@@ -52,3 +52,26 @@ TEST_CASE("shader code: a replacement is used until it's taken away (TODO 4.4, D
     CHECK(sh::code("test_module", "metal", embedded).data() == embedded.data());
     CHECK(sh::replacement("test_module", "metal").empty());
 }
+
+#include <ayana/core/FrameStats.h>
+
+#include <chrono>
+#include <thread>
+
+TEST_CASE("startup is the process's age when the second frame begins (TODO 4.9, D-276)") {
+    const ayana::f64 age = ayana::processAgeMs();
+    CHECK(age >= 0.0);
+    CHECK(age < 24.0 * 3600.0 * 1000.0); // a test process younger than a day
+
+    ayana::FrameStats stats(0);
+    CHECK(stats.summary().startupMs < 0.0); // not measured yet
+    stats.frame();
+    CHECK(stats.summary().startupMs < 0.0); // the first frame hasn't been shown
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    stats.frame();
+    const ayana::f64 startup = stats.summary().startupMs;
+    CHECK(startup >= age); // Linux counts in ticks of about 10 ms; the sleep is more than one
+    stats.frame();
+    CHECK(stats.summary().startupMs == startup); // kept from the second frame
+    CHECK(stats.json("test", "s").find("\"startupMs\": ") != std::string::npos);
+}
