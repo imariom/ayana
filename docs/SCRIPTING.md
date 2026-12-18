@@ -731,9 +731,11 @@ The same functions in every language (C# `Input.Down`, `Input.MouseWorld`, ...; 
   already taken out (0 inside it, then rising smoothly to 1). `input.rumble(low, high, seconds, pad?)` shakes a pad
   (every pad without `pad`) with the low- and high-frequency motors from 0 to 1; false if none can.
 * **Cursor:** `input.set_cursor_visible(bool)` and `input.set_cursor_locked(bool)` (hidden and held in the window,
-  for mouse-look; `mouse_delta` still reports motion), with `input.cursor_visible()` / `cursor_locked()`. In the
-  editor the cursor is hidden only over the Game view and is never locked, so the editor stays usable; the player
-  applies both. A new run starts visible and unlocked.
+  for mouse-look; `mouse_delta` still reports motion), with `input.cursor_visible()` / `cursor_locked()`. The
+  player applies both. In the editor, as in Unity, a hidden cursor is hidden over the Game view, and a locked one is
+  locked while the Game view has focus: Play gives it focus, **Escape** frees the mouse (the game sees the key too),
+  and a click on the Game view gives it back. Pause and switching to another app free it as well (D-272). A new run
+  starts visible and unlocked.
 
 ```lua
 function on_update(self, dt)

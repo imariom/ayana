@@ -282,7 +282,7 @@ Each component is a property of the same name, `null` when the object has none:
 | `Released(string key)` | `bool` | Whether a key went up this frame. |
 | `ResetBindings(string? action = null)` | `void` | Puts an input action's bindings (or every action's) back as the project defines them. |
 | `Rumble(float low, float high, float seconds, int? pad = null)` | `bool` | Rumbles gamepad `pad` (or every pad): `low` and `high` are the two motors' strengths (0 to 1), for `seconds` (0 stops it). False if no pad could rumble. |
-| `SetCursorLocked(bool locked)` | `void` | Locks the cursor in the game window, hidden, for mouse look: `mouse_delta` keeps counting. In the editor's Play mode the cursor stays free (so you can reach Stop). |
+| `SetCursorLocked(bool locked)` | `void` | Locks the cursor in the game window, hidden, for mouse look: `mouse_delta` keeps counting. In the editor's Play mode it's locked while the Game view has focus: Escape frees it, and a click on the Game view locks it again. |
 | `SetCursorVisible(bool visible)` | `void` | Shows or hides the mouse cursor over the game. |
 | `Wheel()` | `Vector2` | The mouse wheel's turn this frame: y up / away from you, x right (trackpads and tilting wheels). |
 
