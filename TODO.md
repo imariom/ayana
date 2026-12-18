@@ -512,6 +512,16 @@ These three build on what Ayana already does well, and each is easy to show.
 
 None of these has been planned in detail. Those without a "Current state" path don't exist yet.
 
+- [ ] **Signing and notarization on macOS** `[MUST before sharing]` `[S]`
+  - Why: a Mac app or game that others download is blocked by Gatekeeper unless it's signed with a developer's
+    certificate and notarized by Apple
+  - Current state: `Ayana.app` and packaged games are signed ad hoc, enough for the Mac they're made on (D-207,
+    D-234; `packaging/src/Package.cpp`)
+  - Waits on: the owner's Apple Developer certificate (the owner will get it later, 2026-12-18)
+  - Done when: a downloaded `Ayana.app` and a game made with Build Game open on another Mac without a warning
+  - Approach: sign with the Developer ID certificate and the hardened runtime, notarize with `notarytool` and staple
+    the ticket, in `packaging/` and the Ayana.app build; the certificate is the user's setting, never in the repo
+
 - [ ] **LDtk and Tiled import** `[GOOD]` `[M]`
   - Why: many 2D teams already use these editors
   - Current state: none
