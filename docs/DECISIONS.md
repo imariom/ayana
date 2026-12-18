@@ -4103,6 +4103,19 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-284 Time travel: a paused game's last 30 seconds (2026-12-18, TODO 4.2)
+
+* **Recorded as undo records edits** (D-036): each frame of Play, the entities whose components, parent or place changed
+  since the last frame, as whole entity states through reflection; Transient fields don't count as a change. The oldest
+  frames fold into a full copy of the scene underneath, so what's kept is the last 30 seconds, or less within a budget
+  of about 256 MB.
+* **Looking only, as the TODO says to start:** while Play is paused, the Play banner's timeline (and the arrow keys) set
+  the scene as it was at a frame: the copy underneath, then each frame up to it. The Hierarchy, the Inspector (read only
+  meanwhile) and both views show it. Resume, Step and Stop put the present back first, so the game goes on from now;
+  going on from the past would need the scripts' and physics' own state, which isn't recorded.
+* **The selected object's trail:** its places over the recording, as lines and a mark where it is in the frame shown,
+  in the Play color, through the debug drawing that both views already show.
+
 ## D-283 Areas paint a level by their rules (2026-12-18, TODO 4.6)
 
 * **As LDtk's auto-layers do,** rather than Unity's Rule Tiles: what's painted is what a place is (a forest, a meadow),

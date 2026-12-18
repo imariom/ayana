@@ -176,6 +176,13 @@ void InspectorPanel::onHeaderAction(EditorContext& ctx, int index) {
 }
 
 void InspectorPanel::draw(EditorContext& ctx) {
+    // Looking at the past of a paused game (D-284): read only, as it goes when the game resumes.
+    ImGui::BeginDisabled(ctx.timeTraveling);
+    drawInspector(ctx);
+    ImGui::EndDisabled();
+}
+
+void InspectorPanel::drawInspector(EditorContext& ctx) {
     finishMaterial(ctx); // whatever is shown now
     if (showsAsset(ctx)) {
         drawAsset(ctx);

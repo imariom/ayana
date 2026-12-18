@@ -156,6 +156,8 @@ MeadowDash-Lua` makes a project to open or play (also `csharp` or `cpp`). See
   Project Hub, or the project menu in the top bar, comes back to it.
 * **Top bar:** project / scene switcher, 3D | 2D, Play · Pause · Step, the machine Play runs on, search (⌘K), and
   the left / bottom / right panel toggles (⌘1–3). On macOS the menus are in the system menu bar.
+* **Time travel:** while Play is paused, the Play banner's timeline goes back through the last 30 seconds: the scene
+  shows as it was, the selected object's path is drawn, and Resume goes on from now (D-284).
 * **Crash recovery:** the editor keeps a copy of unsaved work and offers to restore it after a crash or force
   quit. It never changes your scene files ([details](docs/SCRIPTING.md#the-recovery-copy-d-093)).
 * **Assist:** asks an AI model (OpenAI or Anthropic, with your own key) about the open project. It suggests changes

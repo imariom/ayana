@@ -92,6 +92,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-dock-sizes") o.debugDockSizes = true;
         else if (a == "--debug-drag-splitter") o.debugDragSplitter = true;
         else if (a == "--debug-play") o.debugPlay = true;
+        else if (a == "--debug-time-travel") o.debugTimeTravel = o.start2D = true;
         else if (a == "--play") o.play = true;
         else if (a == "--play-from-camera") o.playFromCamera = true;
         else if (a == "--project-settings") o.projectSettings = true;
@@ -995,6 +996,7 @@ void EditorApp::frame(f32 dt) {
     m_window->setRelativeMouseMode((m_ctx.flying && !m_ctx.is2D()) || m_ctx.gameCaptured);
     if (m_openSampleOnStart && m_timer.frameIndex() == 1) openDefaultSample();
     if (m_options.debugPlay) debugPlay(m_timer.frameIndex());
+    if (m_options.debugTimeTravel) debugTimeTravel(m_timer.frameIndex());
     if (m_options.play && m_timer.frameIndex() == 2) play();
     if (m_options.playFromCamera && m_timer.frameIndex() == 2) playFromCamera();
     if (m_options.debugLive && m_timer.frameIndex() == 4) {
@@ -1092,6 +1094,9 @@ void EditorApp::frame(f32 dt) {
         // In Play, game time (D-175): scaled, 0 while the game is paused (game.pause()).
         m_scene.update(m_ctx.playing ? dt * m_scripts.gameTimeScale() : dt, m_ctx.playing, // edit mode: previews only
                        m_ctx.playing || !m_ctx.particlesPaused);
+    if (advance) m_recorder.record(m_scene, m_playSeconds); // time travel (D-284)
+    m_ctx.timeTraveling = m_recorder.showing();
+    updateTrail();
 
     // UI
     m_imgui->newFrame();
@@ -1307,6 +1312,10 @@ void EditorApp::renderFrame() {
         else if (m_ctx.playing && m_scripts.initialized())
             m_scripts.drawDebug(m_world, m_camera, {static_cast<float>(m_ctx.viewportWidth), static_cast<float>(m_ctx.viewportHeight)},
                                 m_ctx.framebufferScale, m_assets.isOpen() ? &m_fonts : nullptr);
+        if (m_ctx.is2D()) m_trail.emit(m_world, m_camera2D, {static_cast<float>(m_ctx.viewportWidth), static_cast<float>(m_ctx.viewportHeight)},
+                                       m_ctx.framebufferScale, m_assets.isOpen() ? &m_textures : nullptr, m_assets.isOpen() ? &m_fonts : nullptr);
+        else m_trail.emit(m_world, m_camera, {static_cast<float>(m_ctx.viewportWidth), static_cast<float>(m_ctx.viewportHeight)},
+                          m_ctx.framebufferScale, m_assets.isOpen() ? &m_fonts : nullptr);
         if (!m_ctx.is2D()) m_navigationView.addTo(m_world, m_ctx);
         if (m_ctx.is2D()) {
             m_world.clearColor = {0.030f, 0.040f, 0.075f};
@@ -1520,6 +1529,7 @@ void EditorApp::play(bool runScripts) {
     m_ctx.playing = true;
     m_ctx.paused = false;
     m_gameMouse.play(); // the Game view comes to the front with focus (D-272)
+    m_recorder.start(m_scene); // time travel (D-284)
     log::info("Play");
 }
 
@@ -1572,6 +1582,9 @@ void EditorApp::playFromCamera() {
 
 void EditorApp::stop() {
     if (!m_ctx.playing) return;
+    backToPresent(); // the play copy as it is, before what Stop does to it
+    m_recorder.stop();
+    m_trail.clear();
     m_ctx.waitingForDebugger = false;
 #if AYANA_HAS_DOTNET
     if (m_csharp) m_csharp->detach();
@@ -1643,10 +1656,17 @@ void EditorApp::startHeldScripts() {
 }
 
 void EditorApp::togglePause() {
-    if (m_ctx.playing) m_ctx.paused = !m_ctx.paused;
+    if (!m_ctx.playing) return;
+    if (m_ctx.paused) backToPresent(); // the game goes on from now, not from the past shown
+    m_ctx.paused = !m_ctx.paused;
+}
+
+void EditorApp::backToPresent() {
+    if (m_recorder.showing()) m_recorder.present(m_scene);
 }
 
 void EditorApp::stepFrame() {
+    backToPresent();
     if (!m_ctx.playing) play();
     m_ctx.paused = true;
     m_stepRequested = true;
@@ -1709,7 +1729,10 @@ void EditorApp::drawPlayBanner() {
                         currentProcessId());
         const char* msg = m_ctx.waitingForDebugger ? waitMsg.c_str() : "Edits made now are discarded on Stop.";
         const ImVec2 ms = ui::textSize(f, fs, msg);
-        ui::drawText(dl, f, fs, {p0.x + 32.0f + ss.x + 10.0f, IM_ROUND(cy - ms.y * 0.5f)}, c.textPrimary.u32(), msg);
+        if (m_ctx.paused && !m_ctx.waitingForDebugger && m_recorder.frames() >= 2)
+            drawTimeTravel({p0.x + 32.0f + ss.x + 14.0f, p0.y}, {p1.x - 220.0f, p1.y});
+        else
+            ui::drawText(dl, f, fs, {p0.x + 32.0f + ss.x + 10.0f, IM_ROUND(cy - ms.y * 0.5f)}, c.textPrimary.u32(), msg);
         // Keeps every component the user edited in the Inspector since Play (D-036's "Keep Values After Play").
         const char* keep = "Keep selected changes";
         const ImVec2 ks = ui::textSize(fonts().semibold, fs, keep);
@@ -2018,6 +2041,75 @@ void EditorApp::drawStatusBar() {
         drawStatusActivity(o.x + 22.0f, cy, rx - 36.0f);
     }
     ImGui::End();
+}
+
+// --debug-time-travel (D-284; the built-in demo scene): Play with the player running right, pause, drag the Play
+// banner's timeline back (the player shows where it was, the Inspector is read only, the trail is there), Back to now,
+// then a step back with the left arrow, and Resume, which goes on from now.
+void EditorApp::debugTimeTravel(u64 frame) {
+    static std::vector<ui::DebugRect> rects;
+    static scene::EntityId player = scene::kNoEntity;
+    static float now = 0.0f;
+    ImGuiIO& io = ImGui::GetIO();
+    const auto key = [this](platform::Key k, bool down) {
+        platform::Event e;
+        e.type = down ? platform::EventType::KeyDown : platform::EventType::KeyUp;
+        e.key = k;
+        m_input.handle(e);
+    };
+    const auto over = [&](std::string_view name, float x = 0.5f) {
+        const auto r = std::ranges::find(rects, name, &ui::DebugRect::name);
+        if (r == rects.end()) check(false, std::format("time travel: '{}' is there", name));
+        else io.AddMousePosEvent(r->min.x + (r->max.x - r->min.x) * x, (r->min.y + r->max.y) * 0.5f);
+    };
+    const auto x = [&] { return m_scene.exists(player) ? m_scene.worldMatrix(player).cols[3].x : 0.0f; };
+    switch (frame) {
+    case 5:
+        play();
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == "Player") player = e;
+        break;
+    case 10: key(platform::Key::D, true); break;
+    case 70:
+        key(platform::Key::D, false);
+        togglePause();
+        m_ctx.selected = player;
+        break;
+    case 72:
+        now = x();
+        check(m_ctx.paused && m_recorder.frames() > 30, std::format("time travel: Play is recorded ({} frames)", m_recorder.frames()));
+        over("time-travel", 0.1f);
+        break;
+    case 73: over("time-travel", 0.1f); io.AddMouseButtonEvent(ImGuiMouseButton_Left, true); break;
+    case 75: io.AddMouseButtonEvent(ImGuiMouseButton_Left, false); break;
+    case 78:
+        check(m_recorder.showing() && x() < now - 0.5f, std::format("time travel: dragging back shows the player where it was ({:.2f}, now {:.2f})", x(), now));
+        check(m_ctx.timeTraveling, "time travel: the Inspector is read only meanwhile");
+        check(m_recorder.trail(m_scene.guid(player)).size() > 10, "time travel: its trail is there");
+        over("time-travel-now");
+        break;
+    case 79: over("time-travel-now"); io.AddMouseButtonEvent(ImGuiMouseButton_Left, true); break;
+    case 80: io.AddMouseButtonEvent(ImGuiMouseButton_Left, false); break;
+    case 83:
+        check(!m_recorder.showing() && std::abs(x() - now) < 1e-4f, std::format("time travel: Back to now puts it back ({:.2f})", x()));
+        io.AddKeyEvent(ImGuiKey_LeftArrow, true);
+        break;
+    case 84: io.AddKeyEvent(ImGuiKey_LeftArrow, false); break;
+    case 86:
+        check(m_recorder.showing() && m_recorder.shown() + 2 == m_recorder.frames(), "time travel: the left arrow steps a frame back");
+        togglePause();
+        // Before anything runs again: the present is back (later frames move it on, by however long they take).
+        check(!m_ctx.paused && !m_recorder.showing() && std::abs(x() - now) < 1e-4f,
+              std::format("time travel: Resume goes on from now (paused {}, showing {}, at {:.3f}, now {:.3f})", m_ctx.paused, m_recorder.showing(), x(), now));
+        break;
+    case 88:
+        stop();
+        endCheck();
+        break;
+    default: break;
+    }
+    rects.clear();
+    ui::collectDebugRects(&rects);
 }
 
 void EditorApp::debugPlay(u64 frame) {
@@ -2785,6 +2877,75 @@ void EditorApp::pollShaders() {
     }
     const f64 seconds = r->seconds + std::chrono::duration<f64>(std::chrono::steady_clock::now() - began).count();
     log::info("Shaders: {} reloaded in {:.2f} s", names, seconds);
+}
+
+// --- Time travel (TODO 4.2, D-284) ----------------------------------------------------------------
+
+// "Look back", a track of the recorded seconds with a knob to drag, how far back it is, and Back to now. Left and right
+// arrows step a frame (with Shift, ten).
+void EditorApp::drawTimeTravel(ImVec2 from, ImVec2 to) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float cy = (from.y + to.y) * 0.5f, fs = m.fontUi + 0.5f;
+    const usize last = m_recorder.frames() - 1;
+    usize at = m_recorder.showing() ? m_recorder.shown() : last;
+    const char* label = "Look back";
+    const ImVec2 ls = ui::textSize(fonts().regular, fs, label);
+    ui::drawText(dl, fonts().regular, fs, {from.x, IM_ROUND(cy - ls.y * 0.5f)}, c.textPrimary.u32(), label);
+    const std::string back = at == last ? std::string("now") : std::format("-{:.2f} s", m_recorder.timeOf(last) - m_recorder.timeOf(at));
+    const char* now = "Back to now";
+    const ImVec2 ns = ui::textSize(fonts().semibold, fs, now), bs = ui::textSize(fonts().regular, fs, "-00.00 s");
+    const float x0 = from.x + ls.x + 12.0f, x1 = std::max(x0 + 80.0f, to.x - ns.x - bs.x - 36.0f);
+    // The track: the recorded seconds, the shown moment as a knob.
+    ImGui::SetCursorScreenPos({x0 - 6.0f, from.y});
+    ImGui::InvisibleButton("##timetravel", {x1 - x0 + 12.0f, to.y - from.y});
+    ui::debugRect("time-travel");
+    const auto frameAt = [&](float x) { return static_cast<usize>(std::lround(std::clamp((x - x0) / (x1 - x0), 0.0f, 1.0f) * static_cast<float>(last))); };
+    usize want = at;
+    if (ImGui::IsItemActive()) want = frameAt(ImGui::GetIO().MousePos.x);
+    if (!ImGui::GetIO().WantTextInput) {
+        const usize stepBy = ImGui::GetIO().KeyShift ? 10 : 1;
+        if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow)) want = at > stepBy ? at - stepBy : 0;
+        if (ImGui::IsKeyPressed(ImGuiKey_RightArrow)) want = std::min(last, at + stepBy);
+    }
+    dl->AddRectFilled({x0, cy - 2.0f}, {x1, cy + 2.0f}, c.borderControl.u32(), 2.0f);
+    const float kx = x0 + (x1 - x0) * static_cast<float>(at) / static_cast<float>(last);
+    dl->AddRectFilled({x0, cy - 2.0f}, {kx, cy + 2.0f}, c.playTint.u32(), 2.0f);
+    dl->AddCircleFilled({kx, cy}, ImGui::IsItemHovered() || ImGui::IsItemActive() ? 7.0f : 6.0f, c.playTint.u32());
+    if (ImGui::IsItemHovered() && !ImGui::IsItemActive())
+        ImGui::SetTooltip("Drag back through the last %.1f s: the scene shows as it was. Arrows step a frame. Resume goes on from now.", m_recorder.timeOf(last) - m_recorder.timeOf(0));
+    ui::drawText(dl, fonts().regular, fs, {x1 + 12.0f, IM_ROUND(cy - bs.y * 0.5f)}, c.textSecondary.u32(), back);
+    // Back to now.
+    ImGui::SetCursorScreenPos({x1 + 12.0f + bs.x + 12.0f, IM_ROUND(cy - ns.y * 0.5f)});
+    if (ImGui::InvisibleButton("##now", ns)) want = last;
+    ui::debugRect("time-travel-now");
+    ui::drawText(dl, fonts().semibold, fs, ImGui::GetItemRectMin(), (m_recorder.showing() ? c.playTint : c.textMuted).u32(), now);
+    if (want != at) {
+        if (want == last) backToPresent();
+        else m_recorder.show(m_scene, want);
+    }
+}
+
+// The selected object's path over the recording, while paused: where it was each frame, and where it is in the frame shown.
+void EditorApp::updateTrail() {
+    m_trail.clear();
+    if (!m_ctx.playing || !m_ctx.paused || m_recorder.frames() < 2 || m_ctx.selected == scene::kNoEntity || !m_scene.exists(m_ctx.selected)) return;
+    const std::vector<math::vec3> local = m_recorder.trail(m_scene.guid(m_ctx.selected));
+    if (local.size() < 2) return;
+    const scene::EntityId parent = m_scene.parent(m_ctx.selected);
+    const math::mat4 toWorld = parent != scene::kNoEntity ? m_scene.worldMatrix(parent) : math::mat4{};
+    const math::vec4 color(colors().playTint.vec4().x, colors().playTint.vec4().y, colors().playTint.vec4().z, 0.9f);
+    constexpr double kAlways = 1e30;
+    math::vec3 before = math::transformPoint(toWorld, local.front());
+    for (usize i = 1; i < local.size(); ++i) {
+        const math::vec3 p = math::transformPoint(toWorld, local[i]);
+        m_trail.line(before, p, color, kAlways, true);
+        before = p;
+    }
+    const math::vec3 here = m_scene.worldMatrix(m_ctx.selected).cols[3].xyz();
+    if (m_ctx.is2D()) m_trail.circle(here, 0.15f, color, kAlways);
+    else m_trail.sphere(here, 0.15f, color, kAlways, true);
 }
 
 } // namespace ayana::editor
