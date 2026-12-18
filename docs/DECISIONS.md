@@ -4103,6 +4103,18 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-286 The larger WOW features are planned, 3D first (2026-12-18, TODO 4.11)
+
+* **At the owner's request,** 4.11's list is now tasks 4.12 to 4.24, in the order of
+  [milestones/wow-large-plan.md](milestones/wow-large-plan.md): 3D first (particles, streaming, virtualized geometry,
+  global illumination, motion matching, cloth, destruction, fluids, hair, procedural tools), then 2D (global
+  illumination, pixel worlds, sprite meshes). Planned, not started: each waits for the owner to say so.
+* **Without hardware ray tracing or mesh shaders,** which the RHI doesn't have and CI's software Vulkan can't run:
+  global illumination traces in compute through a signed-distance copy of the scene, virtualized geometry culls clusters
+  in compute and draws them with indirect draws.
+* **No new library is assumed** beyond the pinned ones (Jolt's soft bodies for cloth, meshoptimizer's clusters); any
+  other is asked for first.
+
 ## D-285 Gameplay rewind and ghosts (2026-12-18, TODO 4.10)
 
 * **For the objects a script chooses,** not the scene (that's the editor's time travel, D-284): `record(seconds)` keeps,
