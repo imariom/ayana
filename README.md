@@ -211,7 +211,7 @@ MeadowDash-Lua` makes a project to open or play (also `csharp` or `cpp`). See
 | `--upgrade-project` | Create missing `.meta` files and resave every scene in the current format (D-034), then exit |
 | `--debug-*` | Scripted checks, run by `ctest` (`--debug-platformer`, `--debug-edit`, `--debug-prefab`, ...; see [docs/STABILITY.md](docs/STABILITY.md)) |
 | `--settings-dir <dir>`, `--projects-dir <dir>` | Keep the editor's settings / new projects in another folder (a clean first run) |
-| `--frame-stats out.json` | Editor and player: write frame times and memory when the app exits (vsync off) |
+| `--frame-stats out.json` | Editor and player: write frame times, memory and startup time when the app exits (vsync off) |
 | `--shaders DIR` | Editor built from source: reload this folder's shaders live, not the engine's `shaders/` (D-277) |
 | `ayana-player --headless ...` | A deterministic playtest without a window or GPU, reported as JSON (below) |
 | `-DAYANA_ENABLE_TRACY=ON` (CMake) | Enable Tracy profiling |

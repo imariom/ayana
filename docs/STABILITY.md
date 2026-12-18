@@ -89,6 +89,19 @@ cmake --preset macos-release && cmake --build --preset macos-release
 ctest --preset macos-release -L perf
 ```
 
+## Download size and startup
+
+`tools/perf/measure_package.py` packages Meadow Dash (Lua, 2D) and The Lost Gate (C#, 3D) from a Release build and
+measures each game's size, on disk and zipped as it's downloaded, and its startup: from the system creating the process
+to the end of the first frame, for the first launch after packaging and the later ones (D-276). CI's macOS job runs it
+after its Release build and puts the table in the job summary; it fails over the limits in
+`tools/perf/package_limits.json`. Locally it's `package_limits` in `ctest -L perf`.
+
+| Game | Download | On disk | Startup, first launch | Startup, later launches |
+|---|---|---|---|---|
+| Meadow Dash (CI's macOS runner) | 5.5 MB (limit 7) | 15.3 MB (limit 18) | 2.5 s (limit 5) | 0.8 s (limit 1.5) |
+| The Lost Gate (CI's macOS runner) | 10.6 MB (limit 13) | 27.1 MB (limit 32) | 3.8 s (limit 8) | 1.7 s (limit 3.5) |
+
 ## Known limits
 
 * Timing budgets aren't checked in CI: shared CI machines vary too much for a fixed limit.

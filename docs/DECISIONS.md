@@ -4120,6 +4120,24 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
   take puts the old code back in the renderers already made again.
 * Not done: pipelines made by `ImGuiRenderer`, and reloading in a game.
 
+## D-276 A packaged game's download size and startup time have limits (2026-12-18, TODO 4.9)
+
+* **Startup** is from the system creating the process to the end of the first frame shown: `--frame-stats` writes it as
+  `startupMs`. Loading the program's libraries counts, as a player waits for it too. The first launch after packaging is
+  measured apart ("cold": the system checks the new program and shaders compile), and the later ones by their middle.
+* **Download size** is the game's folder zipped; the size on disk is kept too.
+* **Two games** stand for the rest: Meadow Dash (Lua, 2D) and The Lost Gate (C#, 3D), packaged from a Release build by
+  `tools/perf/measure_package.py`. CI's macOS job runs it after its Release build and puts the table in the job summary;
+  locally it's `package_limits` in `ctest -L perf`.
+* **The limits** (`tools/perf/package_limits.json`, proposed for the owner to change): sizes about 20% over what they
+  were on 2026-12-18, as they're the same on every machine; startup about twice what CI's runner took (Meadow Dash 2.5 s
+  cold and 0.8 s warm, The Lost Gate 3.8 s and 1.7 s), as shared machines vary. They catch a large step back, not a
+  small one. On an Apple M5 the same games start in 0.9 s and 0.25 s, and 1.7 s and 0.6 s.
+* **Where the size goes:** the player program is 14 MB of each; Meadow Dash's own data is 1.1 MB, The Lost Gate's 11 MB.
+  The program is where to save first: stripping its symbols saves about 3 MB, but crash reports name functions by them,
+  so that waits until the symbols are kept beside the package (D-207).
+* Only macOS is measured for now: Linux's CI draws in software and Windows' has no GPU, so their startup would say little.
+
 ## D-275 Milestone 4 is TODO.md's WOW features (2026-12-18, approved by the project owner)
 
 * **Two lists use the name.** The roadmap's "M4: 3D" came first; TODO.md's milestones, from the engine audit, then
