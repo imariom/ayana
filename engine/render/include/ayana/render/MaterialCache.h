@@ -24,6 +24,7 @@ namespace ayana::render {
 struct GpuMaterial {
     MaterialAsset asset;
     rhi::TextureHandle baseColor, metallicRoughness, normal, emissive, occlusion;
+    enum class Sampling : u8 { Repeat, SpritePixelated, SpriteSmooth } sampling = Sampling::Repeat; // lit sprites' clamp (D-280)
 };
 
 // The project's material assets (D-238), loaded on first use and again when a file changes. Their textures are its own, not

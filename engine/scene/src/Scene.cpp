@@ -615,8 +615,26 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     d.emissive = std::clamp(s.emissive, 0.0f, 1.0f);
                     if (!s.normalMap.empty()) // D-278: laid out as the texture is
                         if (const render::CachedTexture* n = textures->get(s.normalMap); n && !n->failed) d.normalMap = n->texture;
+                    d.only2D = s.in3D != Sprite3D::Unlit;
                     out.sprites.push_back(d);
                 });
+                if (s.in3D != Sprite3D::Unlit) { // in 3D, a quad in the light (D-280)
+                    render::DrawItem q;
+                    q.mesh = render::MeshId::Quad;
+                    q.model = spriteModel3D(s, *tex, w, s.in3D == Sprite3D::FacingCamera);
+                    q.sprite = tex->texture;
+                    if (!s.normalMap.empty())
+                        if (const render::CachedTexture* n = textures->get(s.normalMap); n && !n->failed) q.spriteNormal = n->texture;
+                    q.uvRect = tex->inTexture(at.uv);
+                    q.pixelated = tex->filter == render::SpriteFilter::Nearest;
+                    q.faceCamera = s.in3D == Sprite3D::FacingCamera;
+                    const float k = std::max(0.0f, s.brightness);
+                    q.tint = vec3{srgbToLinear(s.color.x), srgbToLinear(s.color.y), srgbToLinear(s.color.z)} * k;
+                    q.boxMin = {-0.5f, -0.5f, 0.0f};
+                    q.boxMax = {0.5f, 0.5f, 0.0f};
+                    q.id = drawId(id, 0xFFFFu); // apart from a mesh on the same object
+                    out.draws.push_back(q);
+                }
             }
         }
         if (const ParticleEmitter2D* e = get<ParticleEmitter2D>(id);
@@ -767,7 +785,8 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         out.post = {.exposure = clamp(p->exposure, -10.0f, 10.0f), .autoExposure = p->autoExposure, .autoRange = clamp(p->autoRange, 0.0f, 10.0f), .autoSpeed = std::max(p->autoSpeed, 0.0f),
                     .contrast = clamp(p->contrast, 0.0f, 2.0f), .saturation = clamp(p->saturation, 0.0f, 2.0f), .temperature = clamp(p->temperature, -1.0f, 1.0f),
                     .tint = clamp(p->tint, -1.0f, 1.0f), .filter = {srgbToLinear(p->filter.x), srgbToLinear(p->filter.y), srgbToLinear(p->filter.z)},
-                    .occlusion = clamp(p->ambientOcclusion, 0.0f, 4.0f), .occlusionRadius = clamp(p->occlusionRadius, 0.01f, 20.0f), .temporal = p->temporalSmoothing};
+                    .occlusion = clamp(p->ambientOcclusion, 0.0f, 4.0f), .occlusionRadius = clamp(p->occlusionRadius, 0.01f, 20.0f), .temporal = p->temporalSmoothing,
+                    .blur = clamp(p->depthOfField, 0.0f, 4.0f), .focusDistance = std::max(p->focusDistance, 0.0f), .focusRange = std::max(p->focusRange, 0.0f)};
         break;
     }
 

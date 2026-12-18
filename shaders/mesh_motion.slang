@@ -40,7 +40,7 @@ VSOut place(float3 now, float3 then, float2 uv, ObjectData object) {
     o.position = mul(frame.viewProj, world);
     o.now = mul(frame.steady, world).xyw;
     o.then = mul(frame.before, mul(object.before, float4(then, 1.0))).xyw;
-    o.uv = uv * object.uvScale.xy;
+    o.uv = uv * object.uvScale.xy + asfloat(object.joints.zw); // D-280
     o.opacity = float2(object.baseColor.a, object.emissive.a);
     return o;
 }

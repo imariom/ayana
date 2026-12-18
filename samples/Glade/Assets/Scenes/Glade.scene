@@ -1,0 +1,166 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_glade.py: change it there.
+ayana-scene 2
+name "Glade"
+
+entity 6310091533633ab375cf3482dbae44f7 {
+  EntityInfo { name "Sun" }
+  Transform { position (0 10 0) rotation (-0.147 -0.3378 -0.0535 0.9281) scale (1 1 1) }
+  Light { color (1 0.62 0.36) intensity 2.4 shadowDistance 45 }
+}
+
+entity 16f4c58fbd5c1c0f781fc00db185a6eb {
+  EntityInfo { name "Sky" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Environment3D { skyTop (0.16 0.2 0.42) skyHorizon (0.9 0.56 0.36) skyGround (0.2 0.16 0.14) clouds 0.3 ambientSky (0.3 0.34 0.52) ambientGround (0.26 0.2 0.16) ambientStrength 0.7 fogColor (0.62 0.42 0.34) fogDensity 0.018 fogStart 16 sunGlow 0.6 }
+}
+
+entity 6afbf9369a9ae88aee5db073a53f7c81 {
+  EntityInfo { name "Camera" }
+  Transform { position (0 8 18) rotation (-0.1908 0 0 0.9816) scale (1 1 1) }
+  CameraComponent { mode Perspective fovYDegrees 24 farPlane 200 bloomStrength 0.5 bloomSpread 0.75 }
+}
+
+entity 57bd17bf0982a62c4b924d55a246a28b {
+  EntityInfo { name "Post Processing" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  PostProcessing3D { contrast 1.1 saturation 1.15 temperature 0.08 ambientOcclusion 0.9 depthOfField 1.2 focusDistance 18.4 focusRange 3 }
+}
+
+entity 10904ab795b2b42f04f70162820d81ee {
+  EntityInfo { name "Ground" }
+  Transform { position (0 -0.5 -6) rotation (0 0 0 1) scale (60 1 60) }
+  MeshRenderer { mesh Cube material { baseColor (0.2 0.34 0.14) roughness 1 } }
+}
+
+entity ba0c5c3575944907768d2a1342a697e2 {
+  EntityInfo { name "Path" }
+  Transform { position (0 -0.48 0) rotation (0 0 0 1) scale (3 1 30) }
+  MeshRenderer { mesh Cube material { baseColor (0.46 0.36 0.24) roughness 1 } }
+}
+
+entity 29e4576f978d34d0fd4847d5f413c1c9 {
+  EntityInfo { name "Rock 1" }
+  Transform { position (-3.2 0.6 -1.5) rotation (0 0 0 1) scale (1.4 1.2 1.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.34 0.33 0.36) roughness 0.9 } }
+}
+
+entity 85228dd6e71249fc002e53b1b984e1d5 {
+  EntityInfo { name "Rock 2" }
+  Transform { position (3.6 0.4 1.2) rotation (0 0 0 1) scale (1.4 0.8 1.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.34 0.33 0.36) roughness 0.9 } }
+}
+
+entity e968a4f6d064e73079417f956bba0eff {
+  EntityInfo { name "Rock 3" }
+  Transform { position (-5.5 1.3 -6) rotation (0 0 0 1) scale (1.4 2.6 1.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.34 0.33 0.36) roughness 0.9 } }
+}
+
+entity 2e0c43f970a42a83fccba2b32a816ccc {
+  EntityInfo { name "Rock 4" }
+  Transform { position (6 1.7 -9) rotation (0 0 0 1) scale (1.4 3.4 1.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.34 0.33 0.36) roughness 0.9 } }
+}
+
+entity 434572708d1a75256b43311eb02b677f {
+  EntityInfo { name "Rock 5" }
+  Transform { position (-1.5 0.8 -13) rotation (0 0 0 1) scale (1.4 1.6 1.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.34 0.33 0.36) roughness 0.9 } }
+}
+
+entity 862e6c1caeafee4bda67caaf4db22850 {
+  EntityInfo { name "Rock 6" }
+  Transform { position (2.8 0.3 4.5) rotation (0 0 0 1) scale (1.4 0.6 1.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.34 0.33 0.36) roughness 0.9 } }
+}
+
+entity 92228619100760ace6e27452843524bd {
+  EntityInfo { name "Player" tag "Player" }
+  Transform { position (0 1 1) rotation (0 0 0 1) scale (2 2 2) }
+  SpriteRenderer { texture @90681aede3e83e47581debed1d0af558 "Textures/player.png" columns 6 firstFrame 0 frameCount 6 fps 8 color (1 1 1 1) pixelsPerUnit 16 normalMap @33a49911e8c566f34c4a07fe661c25ab "Textures/player_normal.png" in3D FacingCamera }
+}
+
+entity 6d7ce2ba23dbf260577ce9955eba738f {
+  EntityInfo { name "Slime 1" }
+  Transform { position (-2 1 -2.5) rotation (0 0 0 1) scale (2 2 2) }
+  SpriteRenderer { texture @04d799586f848d5a0fa8f1da08d3e012 "Textures/slime.png" columns 2 firstFrame 0 frameCount 2 fps 3 color (1 1 1 1) pixelsPerUnit 16 normalMap @c80a352107910276ac1d26590d876e91 "Textures/slime_normal.png" in3D FacingCamera }
+}
+
+entity a52d1051ab2a752b6c300c706ec9d9b4 {
+  EntityInfo { name "Slime 2" }
+  Transform { position (2.4 1 -4) rotation (0 0 0 1) scale (2 2 2) }
+  SpriteRenderer { texture @04d799586f848d5a0fa8f1da08d3e012 "Textures/slime.png" columns 2 firstFrame 0 frameCount 2 fps 3 color (1 1 1 1) pixelsPerUnit 16 normalMap @c80a352107910276ac1d26590d876e91 "Textures/slime_normal.png" in3D FacingCamera }
+}
+
+entity 28edac61d6bb866fe59cad0f7122828e {
+  EntityInfo { name "Slime 3" }
+  Transform { position (-1 1 -9) rotation (0 0 0 1) scale (2 2 2) }
+  SpriteRenderer { texture @04d799586f848d5a0fa8f1da08d3e012 "Textures/slime.png" columns 2 firstFrame 0 frameCount 2 fps 3 color (1 1 1 1) pixelsPerUnit 16 normalMap @c80a352107910276ac1d26590d876e91 "Textures/slime_normal.png" in3D FacingCamera }
+}
+
+entity 743724c35526f4cc868441f35dccfdd0 {
+  EntityInfo { name "Slime 4" }
+  Transform { position (3.5 1 -14) rotation (0 0 0 1) scale (2 2 2) }
+  SpriteRenderer { texture @04d799586f848d5a0fa8f1da08d3e012 "Textures/slime.png" columns 2 firstFrame 0 frameCount 2 fps 3 color (1 1 1 1) pixelsPerUnit 16 normalMap @c80a352107910276ac1d26590d876e91 "Textures/slime_normal.png" in3D FacingCamera }
+}
+
+entity 00434ed15f76ea832127c39d084cc571 {
+  EntityInfo { name "Slime 5" }
+  Transform { position (-4 1 -19) rotation (0 0 0 1) scale (2 2 2) }
+  SpriteRenderer { texture @04d799586f848d5a0fa8f1da08d3e012 "Textures/slime.png" columns 2 firstFrame 0 frameCount 2 fps 3 color (1 1 1 1) pixelsPerUnit 16 normalMap @c80a352107910276ac1d26590d876e91 "Textures/slime_normal.png" in3D FacingCamera }
+}
+
+entity 077481b6ed33b3d34e8b846f7abc8888 {
+  EntityInfo { name "Coin 1" }
+  Transform { position (1.4 1.4 2.6) rotation (0 0 0 1) scale (1.2 1.2 1.2) }
+  SpriteRenderer { texture @1c822294552849c12b7559f5a652254d "Textures/coin.png" columns 4 firstFrame 0 frameCount 4 fps 8 color (1 1 1 1) pixelsPerUnit 16 normalMap @6d472ce93f9f7a72282311a55d3da90a "Textures/coin_normal.png" in3D FacingCamera }
+}
+
+entity 846cba3eb89ca6b87eaa3e863d1866e5 {
+  EntityInfo { name "Coin 2" }
+  Transform { position (-1.6 1.4 0.6) rotation (0 0 0 1) scale (1.2 1.2 1.2) }
+  SpriteRenderer { texture @1c822294552849c12b7559f5a652254d "Textures/coin.png" columns 4 firstFrame 0 frameCount 4 fps 8 color (1 1 1 1) pixelsPerUnit 16 normalMap @6d472ce93f9f7a72282311a55d3da90a "Textures/coin_normal.png" in3D FacingCamera }
+}
+
+entity 6393d07e991d8e2d58fb6aa074c6eddc {
+  EntityInfo { name "Coin 3" }
+  Transform { position (0.8 1.4 -2) rotation (0 0 0 1) scale (1.2 1.2 1.2) }
+  SpriteRenderer { texture @1c822294552849c12b7559f5a652254d "Textures/coin.png" columns 4 firstFrame 0 frameCount 4 fps 8 color (1 1 1 1) pixelsPerUnit 16 normalMap @6d472ce93f9f7a72282311a55d3da90a "Textures/coin_normal.png" in3D FacingCamera }
+}
+
+entity effc05dfc474e3f3d7587594e6fd1dc0 {
+  EntityInfo { name "Coin 4" }
+  Transform { position (-0.6 1.4 -6) rotation (0 0 0 1) scale (1.2 1.2 1.2) }
+  SpriteRenderer { texture @1c822294552849c12b7559f5a652254d "Textures/coin.png" columns 4 firstFrame 0 frameCount 4 fps 8 color (1 1 1 1) pixelsPerUnit 16 normalMap @6d472ce93f9f7a72282311a55d3da90a "Textures/coin_normal.png" in3D FacingCamera }
+}
+
+entity 8c7eea3b446c5c081e6f36c54039bb20 {
+  EntityInfo { name "Coin 5" }
+  Transform { position (1.2 1.4 -11) rotation (0 0 0 1) scale (1.2 1.2 1.2) }
+  SpriteRenderer { texture @1c822294552849c12b7559f5a652254d "Textures/coin.png" columns 4 firstFrame 0 frameCount 4 fps 8 color (1 1 1 1) pixelsPerUnit 16 normalMap @6d472ce93f9f7a72282311a55d3da90a "Textures/coin_normal.png" in3D FacingCamera }
+}
+
+entity 9435c0c266a4f757603e36a92b051a32 {
+  EntityInfo { name "Lantern Post 1" }
+  Transform { position (-2.2 0.9 2.2) rotation (0 0 0 1) scale (0.18 1.8 0.18) }
+  MeshRenderer { mesh Cube material { baseColor (0.3 0.22 0.16) roughness 1 } }
+}
+
+entity f64815f0c4190561294ec28dc743924f {
+  EntityInfo { name "Lantern 1" }
+  Transform { position (-2.2 2 2.5) rotation (0 0 0 1) scale (1 1 1) }
+  Light { kind Point color (1 0.6 0.26) intensity 9 range 7 shadows false }
+}
+
+entity 042e5e1d15e485d3c4c2b99442307c40 {
+  EntityInfo { name "Lantern Post 2" }
+  Transform { position (2.6 0.9 -3) rotation (0 0 0 1) scale (0.18 1.8 0.18) }
+  MeshRenderer { mesh Cube material { baseColor (0.3 0.22 0.16) roughness 1 } }
+}
+
+entity fbfb4318decf5ebceaf3b5897688aad9 {
+  EntityInfo { name "Lantern 2" }
+  Transform { position (2.6 2 -2.7) rotation (0 0 0 1) scale (1 1 1) }
+  Light { kind Point color (1 0.6 0.26) intensity 9 range 7 shadows false }
+}

@@ -127,6 +127,13 @@ editor built with the .NET SDK, and it plays exactly like the Lua version (the `
 A low-poly autumn forest to explore, in C#: a third-person character, floating stones to ride, star shards to find, and a gate to open. It's the
 Project Hub's **3D Adventure** template. See [docs/samples/lost-gate.md](docs/samples/lost-gate.md).
 
+## HD-2D: Glade
+
+![Glade](docs/images/glade.png)
+
+Pixel-art sprites standing lit in a small 3D meadow at dusk: they face the camera, take the light, cast shadows and
+have normal maps, and depth of field blurs what's out of focus. See [docs/samples/glade.md](docs/samples/glade.md).
+
 ## The default sample: Emberwood
 
 ![Emberwood](docs/images/emberwood-village.png)
@@ -271,6 +278,7 @@ packaging/        making standalone games: the library and ayana-build
 shaders/          Slang shaders, compiled at build time
 samples/Sandbox   the sample project (scenes, scripts, art, sounds, models)
 samples/LostGate  a small 3D adventure in C# (docs/samples/lost-gate.md)
+samples/Glade     HD-2D: lit pixel-art sprites in 3D, with depth of field (docs/samples/glade.md)
 samples/emberwood the default sample: a top-down action RPG in C#
 samples/PlatformerCS  the platformer with its gameplay in C#
 samples/MeadowDash    a three-level platformer written in Lua, C# and C++ (export one with tools/samples/)

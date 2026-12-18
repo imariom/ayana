@@ -34,6 +34,7 @@ public struct FrameData {
     public float4x4 steady;       // viewProj without temporal smoothing's jitter
     public float4x4 before;       // and the last picture's
     public float4 post;           // x = ambient occlusion's strength, y = its radius, z = 1 when there's a last picture
+    public float4 focus;          // depth of field (D-281): x = the focus distance, y = its range, z = the largest blur in pixels
 };
 
 public struct ObjectData {
@@ -43,7 +44,7 @@ public struct ObjectData {
     public float4 material;       // x = metallic, y = roughness, z = the normal map's strength, w = 1 for a mirrored object
     public float4 emissive;       // rgb, a = the cutoff
     public float4 uvScale;        // xy = how often the textures repeat, z = the occlusion map's strength, w = 1 for one whose color is added
-    public uint4 joints;          // x = where its joints start, for a posed one, y = where they did in the last picture
+    public uint4 joints;          // x = where its joints start, for a posed one, y = where they did in the last picture; zw = where its uv start (floats, D-280)
     public float4x4 before;       // its model matrix in the last picture
 };
 

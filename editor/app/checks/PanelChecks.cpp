@@ -435,8 +435,19 @@ void EditorApp::debugSlicer(u64 frame) {
     }
     click("slicer/slice", 20);
     click("slicer/fit", 108);
+    // The Inspector scrolled down first, as a user would: what's clicked is under the components.
+    const auto scrollDown = [&](u64 at) {
+        if (frame != at && frame != at + 1) return;
+        for (const ui::DebugRect& r : rects)
+            if (r.name == "add") {
+                io.AddMousePosEvent((r.min.x + r.max.x) * 0.5f, r.min.y - 200.0f);
+                if (frame == at + 1) io.AddMouseWheelEvent(0.0f, -30.0f);
+            }
+    };
+    scrollDown(134);
     click("add", 138);
     click("add.Collider 2D", 148);
+    scrollDown(166);
     click("sprite-shape", 172);
     rects.clear(); // only this frame's: a menu moves once it knows its size
     ui::collectDebugRects(&rects);
@@ -813,7 +824,15 @@ void EditorApp::debugInspector(u64 frame) {
         }
         if (frame == at + 4) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
     };
+    // The Inspector scrolled down first, as a user would: Add Component is under the last component.
+    if (frame == 76 || frame == 77)
+        if (const auto add = std::ranges::find(buttons, "add", &ui::DebugRect::name); add != buttons.end()) {
+            io.AddMousePosEvent((add->min.x + add->max.x) * 0.5f, add->min.y - 200.0f);
+            if (frame == 77) io.AddMouseWheelEvent(0.0f, -30.0f);
+        }
     clickOn("add", 80);
+    // Typed into the menu's search, as a long list runs past a short window's edge.
+    if (frame == 88) io.AddInputCharactersUTF8("Character Controller");
     clickOn("add.Character Controller 2D", 92);
     if (frame == 74) {
         walker = m_commands.createSprite("Textures/tileset.png", scene::kNoEntity, math::vec3{});

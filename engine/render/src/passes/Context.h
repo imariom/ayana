@@ -31,6 +31,7 @@ struct alignas(16) FrameUniforms {
     math::vec4 around[9]; // GpuSky::around
     math::mat4 steady, before; // viewProj without the jitter, and the last frame's
     math::vec4 post;           // ambient occlusion's strength and radius, and 1 when there's a last frame
+    math::vec4 focus;          // depth of field (D-281): the focus distance, its range, the largest blur in pixels
 };
 
 // Per-frame data that shaders read by index (sprites, objects): one region per frame in flight. It starts small and

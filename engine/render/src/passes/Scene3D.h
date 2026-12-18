@@ -1,4 +1,5 @@
 #pragma once
+#include <span>
 
 #include "Occlusion.h"
 #include "Post.h"
@@ -62,7 +63,7 @@ private:
         auto order() const { return std::tuple(key.value(), textures, mesh->vertexBuffer.index, level); } // like ones next to each other
         bool alike(const Drawn& o) const { return mesh == o.mesh && level == o.level && textures == o.textures && key.value() == o.key.value(); }
     };
-    using TextureSetKey = std::array<rhi::TextureHandle, 5>;
+    using TextureSetKey = std::array<rhi::TextureHandle, 6>; // the 6th: the sampling, in its index (D-280)
     struct TextureSetLess {
         bool operator()(const TextureSetKey& a, const TextureSetKey& b) const {
             return std::ranges::lexicographical_compare(a, b, {}, &id, &id);
@@ -177,7 +178,13 @@ private:
     StorageRing m_lights, m_lightCells, m_lines;
     LightGrid m_lightGrid;
     std::vector<LocalLight> m_viewLights; // those that reach this view
-    GpuMesh m_cube, m_sphere;
+    GpuMesh m_cube, m_sphere, m_quad;
+    // Lit sprites (D-280): this frame's draws, with theirs resolved (turned to the camera, a material), and their materials.
+    std::span<const DrawItem> m_draws;
+    std::vector<DrawItem> m_resolved;
+    std::map<std::tuple<u64, u64, bool>, GpuMaterial> m_spriteMaterials;
+    rhi::SamplerHandle m_spritePixelated, m_spriteSmooth;
+    void resolveDraws(const RenderWorld& world, const Camera& camera);
 };
 
 } // namespace ayana::render

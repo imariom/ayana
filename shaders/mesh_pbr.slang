@@ -61,7 +61,7 @@ VSOut transform(VSIn i, float4 color, ObjectData object) {
     o.worldPos = world.xyz;
     o.position = mul(frame.viewProj, world);
     o.normal = mul(object.normalMatrix, float4(i.normal, 0.0)).xyz;
-    o.uv = i.uv * object.uvScale.xy;
+    o.uv = i.uv * object.uvScale.xy + asfloat(object.joints.zw); // a part of it: a lit sprite's frame (D-280)
     o.baseColor = object.baseColor;
     o.material = object.material;
     o.emissive = object.emissive;

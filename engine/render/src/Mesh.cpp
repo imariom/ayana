@@ -32,6 +32,15 @@ MeshData makeCube(float h) {
     return m;
 }
 
+MeshData makeQuad() {
+    MeshData m;
+    m.vertices = {{{-0.5f, -0.5f, 0}, {0, 0, 1}, {0, 1}}, {{0.5f, -0.5f, 0}, {0, 0, 1}, {1, 1}},
+                  {{0.5f, 0.5f, 0}, {0, 0, 1}, {1, 0}},   {{-0.5f, 0.5f, 0}, {0, 0, 1}, {0, 0}}};
+    m.tangents.assign(4, math::vec4(1, 0, 0, 1));
+    m.indices = {0, 1, 2, 0, 2, 3};
+    return m;
+}
+
 MeshData makeSphere(float radius, u32 segments, u32 rings) {
     MeshData m;
     for (u32 r = 0; r <= rings; ++r) {
