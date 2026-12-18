@@ -145,6 +145,13 @@ if(TARGET ayana-editor)
             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/perf/test_perf.py
                     $<TARGET_FILE:ayana-player> $<TARGET_FILE:ayana-editor> ${PROJECT_SOURCE_DIR})
         set_tests_properties(perf_budgets PROPERTIES LABELS "gpu;perf" TIMEOUT 1200 RUN_SERIAL TRUE)
+        # A packaged game's download size and startup time against their limits (TODO 4.9, D-276).
+        if(TARGET ayana-build)
+            add_test(NAME package_limits
+                COMMAND Python3::Interpreter ${PROJECT_SOURCE_DIR}/tools/perf/measure_package.py
+                        ${CMAKE_BINARY_DIR} ${PROJECT_SOURCE_DIR})
+            set_tests_properties(package_limits PROPERTIES LABELS "gpu;perf" TIMEOUT 1200 RUN_SERIAL TRUE)
+        endif()
     endif()
 endif()
 
