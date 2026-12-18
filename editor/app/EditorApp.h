@@ -12,6 +12,8 @@
 #include "SystemInfo.h"
 
 #include <ayana/scene/Ui.h>
+#include <ayana/scene/DebugDraw.h>
+#include <ayana/scene/Recorder.h>
 #include <ayana/core/FrameStats.h>
 #include <ayana/render/FontCache.h>
 #include <ayana/platform/InputState.h>
@@ -88,6 +90,7 @@ struct EditorOptions {
     bool debugDragSplitter = false;      // --debug-drag-splitter: drag the Hierarchy splitter past its limit
     bool debugDockSizes = false;         // --debug-dock-sizes: stress the panel limits, log sizes at exit
     bool debugPlay = false;              // --debug-play: Play, let crates fall, Stop, log positions
+    bool debugTimeTravel = false;        // --debug-time-travel: Play, pause, look back, come back (D-284)
     bool play = false;                   // --play: enter Play mode on startup (for screenshots)
     bool debugLive = false;              // --debug-live: Play, edit Player's sprite FPS as if in the Inspector (screenshots)
     bool projectSettings = false;        // --project-settings: open File > Project Settings (screenshots)
@@ -209,6 +212,10 @@ private:
     void togglePause();
     void stepFrame();
     void drawPlayBanner();
+    // Time travel (TODO 4.2, D-284): the paused game's past, in the Play banner, and the selected object's trail.
+    void drawTimeTravel(ImVec2 from, ImVec2 to);
+    void backToPresent();
+    void updateTrail();
     void drawPlayFrame();
     void openProject(); // at startup: --project, the default project, or the Hub
     // Command palette (CommandPalette.cpp, D-039).
@@ -269,6 +276,7 @@ private:
     void checkDockSizes();
     void debugDragSplitter(u64 frame);
     void debugPlay(u64 frame);
+    void debugTimeTravel(u64 frame);
     void debugEdit(u64 frame);
     void debugPrefab(u64 frame);
     void debugPalette(u64 frame);
@@ -504,6 +512,8 @@ private:
     bool m_uiTyping = false;       // a game text input is being edited: the window's text input is on (D-111)
     bool m_cursorLockNoted = false; // how to free a captured mouse was logged this Play (D-272)
     GameMouse m_gameMouse;          // whether a game that locks the cursor has the mouse (D-272)
+    scene::Recorder m_recorder;     // Play, frame by frame, to look back at while paused (D-284)
+    scene::DebugDraw m_trail;       // the selected object's path over it
     ShaderReload m_shaderReload;    // development builds: saved shaders compile and apply live (TODO 4.4)
     u32 m_displaySeen = 0;          // the last display request noted this Play (D-191)
     scene::UiPadMemory m_uiPad;    // the gamepad last frame (UI navigation, D-108)

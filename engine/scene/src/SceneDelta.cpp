@@ -114,6 +114,20 @@ EntityState captureEntity(const Scene& scene, const Guid& guid) {
     return s;
 }
 
+bool entityMatches(const Scene& scene, EntityId id, const EntityState& state) {
+    if (!state.exists || scene.guid(scene.parent(id)) != state.parent || nextSiblingOf(scene, id) != state.nextSibling) return false;
+    usize seen = 0;
+    for (const TypeInfo* t : trackedComponents()) {
+        const void* live = t->component->get(mutableWorld(scene), id);
+        const auto kept = std::ranges::find_if(state.components, [t](const ComponentValue& v) { return &v.type() == t; });
+        if (!live != (kept == state.components.end())) return false;
+        if (!live) continue;
+        ++seen;
+        if (!sameComponentValues(*t, live, kept->data())) return false;
+    }
+    return seen == state.components.size();
+}
+
 SceneDelta diffScenes(const Scene& before, const Scene& after) {
     SceneDelta d;
     const std::vector<EntityId> oldOrder = before.all();

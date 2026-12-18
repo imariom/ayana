@@ -435,7 +435,7 @@ These three build on what Ayana already does well, and each is easy to show.
   - Depends on: 2.3, 2.4, 3.3, 3.4
   - Approach: a lit sprite material with alpha cutout shadows, and a depth of field pass
 
-- [ ] **4.2 Time-travel debugging** `[WOW]` `[L]`
+- [x] **4.2 Time-travel debugging** `[WOW]` `[L]`
   - Why: scenes can already be copied and headless runs repeat exactly, so much of the hard groundwork is done. It also gives the AI assistant exact evidence for finding bugs
   - Current state: no recording; repeatable runs in `runtime/Headless.cpp:192`
   - Done when: while paused, you can scrub back 30 seconds, inspect any object at any point, and see its path as a ghost trail, within a set memory budget
