@@ -486,7 +486,7 @@ These three build on what Ayana already does well, and each is easy to show.
   - Depends on: 0.14
   - Approach: a WebGPU backend and Emscripten; Lua games first
 
-- [ ] **4.9 Measure and reduce startup time and download size** `[WOW]` `[S]`
+- [x] **4.9 Measure and reduce startup time and download size** `[WOW]` `[S]`
   - Why: the audit couldn't judge this
   - Current state: no release package exists
   - Done when: CI records both, and each has an agreed limit
