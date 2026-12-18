@@ -1064,6 +1064,12 @@ Methods on an object with a **Tilemap**, for destructible and generated levels (
 * `map:set_terrain(x, y, name, layer?)` and `map:fill_terrain(x0, y0, x1, y1, name, layer?)` paint with one of the
   tileset's **terrains** (TODO 1.10, D-222): each cell gets the edge, corner or middle tile that fits, and so do the cells
   around it. `""` erases the same way. `map:terrain(x, y, layer?)` is the name at a cell, or `""`.
+* **Areas** (D-283): `map:paint_area(x0, y0, x1, y1, name)` makes a rectangle an area of the tileset's, such as "Forest"
+  ("" for none), and its rules paint every layer they name; `map:area(x, y)` says which one a cell is. An area's rules
+  are set up in the Tile Palette (its pine button), a line each: `terrain Ground Grass` (that terrain on that layer),
+  `scatter Decor 12 13 chance 0.3 spacing 1 inside 1` (tiles inside it, apart), `edge Decor 30 chance 0.5` (on its edge),
+  `top Decor 16 17 chance 0.5 spacing 1` (on the cell above it: flowers on the ground, seen from the side) and
+  `solid Decor` (that layer collides). The same cells always give the same level.
 * `map:cell_at(point)` is the cell a world point is in; `map:cell_center(x, y)` the world point at a cell's middle.
   Both follow the map's position, rotation and scale.
 * A layer with Collision: its colliders follow the changes before the next physics step (made again once a frame

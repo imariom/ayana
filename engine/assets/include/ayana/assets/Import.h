@@ -53,6 +53,14 @@ struct TileTerrain {
     bool operator==(const TileTerrain&) const = default;
 };
 
+// A kind of area painted on a tilemap (TODO 4.6, D-283), such as a forest: its rules, a line each (scene/PaintAreas.h says
+// what they mean). Kept in the tileset's import settings, as terrains are.
+struct TileArea {
+    std::string name;
+    std::vector<std::string> rules;
+    bool operator==(const TileArea&) const = default;
+};
+
 struct TextureImport {
     bool smooth = false; // texture.filter smooth: sprites and tiles are sampled smoothly, not pixelated
     u32 maxSize = 0;     // texture.max_size: the longest side in memory, in pixels (0: as in the file)
@@ -64,6 +72,8 @@ struct TextureImport {
     // texture.terrain name, a line each, and texture.terrain_tile i tile neighbors: a tile of terrain i. For a texture
     // used as a tileset (D-222).
     std::vector<TileTerrain> terrains;
+    // texture.area name, a line each, and texture.area_rule i rule: what painting an area does (D-283).
+    std::vector<TileArea> areas;
     bool operator==(const TextureImport&) const = default;
 
     static TextureImport from(const ImportSettings& settings);

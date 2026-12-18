@@ -478,6 +478,15 @@ AYANA_FUNCTION(Group = Entity, Method = fill_terrain)
 void entity_fill_terrain(Context& ctx, EntityId e, i32 x0, i32 y0, i32 x1, i32 y1, std::string_view terrain,
                          std::optional<std::string_view> layer = std::nullopt);
 
+/// Makes the rectangle between two corner cells (inclusive, any order) an area of the tileset's, such as "Forest" ("" for
+/// none): its rules make the ground, the decorations and what's solid, there and around it (D-283).
+AYANA_FUNCTION(Group = Entity, Method = paint_area)
+void entity_paint_area(Context& ctx, EntityId e, i32 x0, i32 y0, i32 x1, i32 y1, std::string_view area);
+
+/// The area cell (x, y) was painted, by its name in the tileset, or "" for none.
+AYANA_FUNCTION(Group = Entity, Method = area)
+std::string entity_area(Context& ctx, EntityId e, i32 x, i32 y);
+
 /// Erases every tile of a layer.
 AYANA_FUNCTION(Group = Entity, Method = clear_tiles)
 void entity_clear_tiles(Context& ctx, EntityId e, std::optional<std::string_view> layer = std::nullopt);

@@ -1,5 +1,7 @@
 #include "SceneViewPanel.h"
 
+#include <ayana/scene/PaintAreas.h>
+
 #include "../app/EditorCommands.h"
 #include "../app/Fonts.h"
 #include "../app/Icons.h"
@@ -221,6 +223,17 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
     const scene::TileStamp stamp = ctx.stamping() ? ctx.brushStamp : scene::TileStamp{1, 1, {ctx.brushTile}};
     const std::vector<assets::TileTerrain>& terrains = ctx.terrainsOf(tiles.texture);
     const i32 terrain = ctx.terrainBrush(tiles.texture); // picks the tiles, and fits the ones around them again (D-223)
+    // Or an area of the map's tileset, whose rules paint every layer they name (D-283). It may add layers, so `layer` is
+    // found again after it.
+    const i32 area = ctx.areaBrush(tilemap->tileset);
+    const auto paintArea = [&](i32 which, std::span<const std::pair<i32, i32>> cells) {
+        std::vector<std::string> errors;
+        const auto terrainsOf = [&](const std::string& set) -> const std::vector<assets::TileTerrain>& { return ctx.terrainsOf(set); };
+        scene::paintArea(*tilemap, ctx.areasOf(tilemap->tileset), terrainsOf, which, cells, &errors);
+        for (const std::string& e : errors) log::warn("Area: {}", e);
+        layer = tilemap->active();
+        ctx.commands->markEdit();
+    };
     const render::Camera2D& cam = *ctx.camera2D;
     const math::vec2 view{max.x - min.x, max.y - min.y};
     const float fb = ctx.framebufferScale;
@@ -260,7 +273,17 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
         m_rectStart[0] = cx;
         m_rectStart[1] = cy;
         m_lastCell[0] = INT32_MIN;
-        if (tool == kTileFill) {
+        if (tool == kTileFill && area >= 0) { // the cells of the same area that touch
+            const i32 was = scene::areaAt(*tilemap, cx, cy);
+            std::vector<std::pair<i32, i32>> cells;
+            const scene::TileLayer* areas = nullptr;
+            for (const scene::TileLayer& l : tilemap->layers)
+                if (l.name == scene::kAreasLayer) areas = &l;
+            if (areas) cells = areas->connected(cx, cy, 2, [&](i32 v) { return v == was; });
+            else cells = layer->connected(cx, cy, 2, [&](i32) { return true; });
+            paintArea(area, cells);
+            m_painting = false;
+        } else if (tool == kTileFill) {
             if (terrain >= 0) { // a terrain's cells go together, whatever tiles they have
                 const i32 target = layer->get(cx, cy), kind = scene::terrainOf(terrains, target);
                 const auto cells = layer->connected(cx, cy, 2, [&](i32 tile) {
@@ -276,7 +299,12 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
     }
     if (m_painting && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
         if ((tool == kTileBrush || tool == kTileErase) && (cx != m_lastCell[0] || cy != m_lastCell[1])) {
-            if (terrain >= 0) {
+            if (area >= 0) {
+                const std::pair<i32, i32> cell{cx, cy};
+                paintArea(tool == kTileErase ? -1 : area, {&cell, 1});
+                m_lastCell[0] = cx;
+                m_lastCell[1] = cy;
+            } else if (terrain >= 0) {
                 const std::pair<i32, i32> cell{cx, cy};
                 scene::paintTerrain(*layer, terrains, tool == kTileErase ? -1 : terrain, {&cell, 1});
             } else if (tool == kTileErase) {
@@ -292,7 +320,12 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
     if (m_painting && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
         if (tool == kTileRect) {
             const i32 x0 = std::min(m_rectStart[0], cx), y0 = std::min(m_rectStart[1], cy);
-            if (terrain >= 0) {
+            if (area >= 0) {
+                std::vector<std::pair<i32, i32>> cells;
+                for (i32 y = y0; y <= std::max(m_rectStart[1], cy); ++y)
+                    for (i32 x = x0; x <= std::max(m_rectStart[0], cx); ++x) cells.push_back({x, y});
+                paintArea(area, cells);
+            } else if (terrain >= 0) {
                 std::vector<std::pair<i32, i32>> cells;
                 for (i32 y = y0; y <= std::max(m_rectStart[1], cy); ++y)
                     for (i32 x = x0; x <= std::max(m_rectStart[0], cx); ++x) cells.push_back({x, y});

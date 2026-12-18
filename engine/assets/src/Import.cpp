@@ -4,6 +4,7 @@
 
 #include "ayana/core/Files.h"
 #include <algorithm>
+#include <charconv>
 #include <array>
 #include <atomic>
 #include <bit>
@@ -44,6 +45,7 @@ void setValue(ImportSettings& settings, std::string_view key, std::string value)
 
 constexpr std::string_view kFrameKey = "texture.frame", kShapeKey = "texture.shape";
 constexpr std::string_view kTerrainKey = "texture.terrain", kTerrainTileKey = "texture.terrain_tile";
+constexpr std::string_view kAreaKey = "texture.area", kAreaRuleKey = "texture.area_rule";
 
 std::optional<SpriteFrame> parseFrame(const std::string& text) {
     std::istringstream in(text);
@@ -368,6 +370,15 @@ TextureImport TextureImport::from(const ImportSettings& settings) {
         if (key == kTerrainKey) t.terrains.push_back({value, {}});
     for (const auto& [key, value] : settings)
         if (key == kTerrainTileKey) parseTerrainTile(value, t.terrains);
+    for (const auto& [key, value] : settings)
+        if (key == kAreaKey) t.areas.push_back({value, {}});
+    for (const auto& [key, value] : settings) {
+        if (key != kAreaRuleKey) continue;
+        const usize space = value.find(' ');
+        usize index = 0;
+        const auto [end, ec] = std::from_chars(value.data(), value.data() + std::min(space, value.size()), index);
+        if (ec == std::errc{} && space != std::string::npos && index < t.areas.size()) t.areas[index].rules.push_back(value.substr(space + 1));
+    }
     return t;
 }
 
@@ -377,7 +388,8 @@ void TextureImport::store(ImportSettings& settings) const {
     setValue(settings, "texture.compression", quality == TextureQuality::Normal ? "" : toString(quality));
     setValue(settings, "texture.kind", normalMap ? "normal_map" : "");
     std::erase_if(settings, [](const auto& s) {
-        return s.first == kFrameKey || s.first == kShapeKey || s.first == kTerrainKey || s.first == kTerrainTileKey;
+        return s.first == kFrameKey || s.first == kShapeKey || s.first == kTerrainKey || s.first == kTerrainTileKey || s.first == kAreaKey ||
+               s.first == kAreaRuleKey;
     });
     for (const SpriteFrame& f : frames) settings.emplace_back(kFrameKey, frameText(f));
     for (usize i = 0; i < frames.size(); ++i) {
@@ -390,6 +402,10 @@ void TextureImport::store(ImportSettings& settings) const {
     for (usize i = 0; i < terrains.size(); ++i)
         for (const TerrainTile& t : terrains[i].tiles)
             settings.emplace_back(kTerrainTileKey, std::format("{} {} {}", i, t.tile, static_cast<int>(t.neighbors)));
+    for (const TileArea& a : areas) settings.emplace_back(kAreaKey, a.name.empty() ? "Area" : oneLine(a.name));
+    for (usize i = 0; i < areas.size(); ++i)
+        for (const std::string& r : areas[i].rules)
+            if (!oneLine(r).empty()) settings.emplace_back(kAreaRuleKey, std::format("{} {}", i, oneLine(r)));
 }
 
 ModelImport ModelImport::from(const ImportSettings& settings) {
