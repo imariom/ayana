@@ -135,8 +135,10 @@ bool buildAtlases(const assets::AssetDatabase& database, const std::filesystem::
     std::map<std::string, std::vector<Small>> folders; // by folder, then name: the same project packs the same way
     for (const assets::AssetInfo* a : database.all()) {
         if (a->type != assets::AssetType::Texture) continue;
+        const assets::TextureImport settings = assets::TextureImport::from(a->settings);
+        if (settings.normalMap) continue; // directions, not colors: pages are sRGB (D-278)
         std::string ignored;
-        auto t = assets::importTexture(database.absolutePath(a->path), assets::TextureImport::from(a->settings), cache, &ignored);
+        auto t = assets::importTexture(database.absolutePath(a->path), settings, cache, &ignored);
         if (!t || t->image.width > kSmallSide || t->image.height > kSmallSide || t->image.width == 0) continue; // a game says so if it can't read one
         const usize slash = a->path.rfind('/');
         folders[slash == std::string::npos ? std::string() : a->path.substr(0, slash)].push_back({a->path, std::move(*t)});

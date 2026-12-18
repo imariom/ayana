@@ -403,6 +403,54 @@ TEST_CASE("game time: scale, pause, frames and quit (D-175)") {
     CHECK(restarts == 0);
 }
 
+TEST_CASE("game feel: hit-stop and squash and stretch are one call each (TODO 4.7, D-279)") {
+    Files fs;
+    fs.files["a.lua"] = "function on_update(self, dt) end";
+    Scene s;
+    const EntityId a = scripted(s, "A", "a.lua");
+    PhysicsSystem2D physics;
+    physics.start(s);
+    scripting::ScriptSystem lua;
+    lua.init(s, &physics, nullptr, fs.loader());
+    lua.startScripts();
+    lua.runFrame(0.1f, physics);
+    lua.execute("game.set_time_scale(0.5)");
+
+    // Game time stops for 0.25 real seconds from the next frame, then goes on at the time scale it had.
+    CHECK(lua.execute("game.hit_stop(0.25)").ok);
+    CHECK(lua.runFrame(0.1f, physics) == 0.0f);
+    CHECK(lua.runFrame(0.1f, physics) == 0.0f);
+    CHECK(lua.runFrame(0.1f, physics) == 0.0f);
+    CHECK(lua.runFrame(0.1f, physics) == doctest::Approx(0.05f));
+    CHECK(lua.execute("game.time_scale()").text == "0.5");
+    // At a scale instead: slow motion for a moment.
+    lua.execute("game.hit_stop(0.1, 0.2)");
+    CHECK(lua.runFrame(0.1f, physics) == doctest::Approx(0.02f));
+    CHECK(lua.runFrame(0.1f, physics) == doctest::Approx(0.05f));
+    CHECK_FALSE(lua.execute("game.hit_stop(-1)").ok);
+    lua.execute("game.set_time_scale(1)");
+
+    // Squashed flat at once, the area kept, then back to its own scale, through a little stretch.
+    s.transform(a).scale = {2.0f, 1.0f, 1.0f};
+    CHECK(lua.execute("local a = scene.find('A') a:squash(0.5, 0.4)").ok);
+    CHECK(s.transform(a).scale.x == doctest::Approx(3.0f));
+    CHECK(s.transform(a).scale.y == doctest::Approx(1.0f / 1.5f));
+    bool stretched = false;
+    for (int i = 0; i < 4; ++i) {
+        lua.runFrame(0.1f, physics);
+        stretched |= s.transform(a).scale.y > 1.0f; // taller than it was, for a moment
+    }
+    CHECK(stretched);
+    CHECK(s.transform(a).scale.x == doctest::Approx(2.0f));
+    CHECK(s.transform(a).scale.y == doctest::Approx(1.0f));
+    // A second one during the first goes back to the scale before both.
+    lua.execute("local a = scene.find('A') a:squash(-0.3) a:squash(0.4)");
+    for (int i = 0; i < 4; ++i) lua.runFrame(0.1f, physics);
+    CHECK(s.transform(a).scale.x == doctest::Approx(2.0f));
+    CHECK(s.transform(a).scale.y == doctest::Approx(1.0f));
+    CHECK_FALSE(lua.execute("scene.find('A'):squash(-1)").ok);
+}
+
 TEST_CASE("timers and events in Lua: errors, the Console, nesting, a failing handler (D-176)") {
     Files fs;
     fs.files["a.lua"] = "count = 0\n"

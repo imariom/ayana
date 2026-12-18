@@ -260,6 +260,12 @@ of the two, like a circle collider). A 3D camera has `bloomStrength` too: bright
 * A light inside a caster, such as a lamp inside a house, lights around it.
 * The light's `softness` (0 is sharp) widens the edge with distance from the caster. `shadowStrength` below 1 lets
   some light through.
+
+**Normal maps** (D-278): a Sprite Renderer's **Normal Map** is a picture laid out as its texture, saying which way
+each pixel faces (OpenGL's convention: green is up; Laigter and SpriteIlluminator make them). Set the picture's
+import settings to **Holds: Normal map**. Its pixels then turn toward the lights, which stand their **Height** in
+front of the sprites (lower lights from the side more), and the normal map turns and flips with the sprite. Sprites
+without one are lit as before.
 * Shadows are built on the CPU each frame, for lights that reach the view, so moving casters such as characters
   work at once. In C#: `Light2D.Shadows`, `Entity.ShadowCaster2D`.
 * **In the editor:** the **Edit Shape** tool (the shield, last on the 2D tool strip) edits a caster's own shape like
@@ -467,6 +473,17 @@ end
   | `game.delta()` / `game.unscaled_delta()` | `Game.Delta()` / `Game.UnscaledDelta()` | `game::delta()` / `game::unscaled_delta()` |
   | `game.time()` / `game.frame()` | `Game.Time()` / `Game.Frame()` | `game::time()` / `game::frame()` |
   | `game.quit()` | `Game.Quit()` | `game::quit()` |
+
+* **Game feel (D-279).** `game.hit_stop(seconds, scale?)` stops game time (or runs it at `scale`) for `seconds` of
+  real time, then goes on at the time scale: a hit lands harder for a tenth of a second of it. `obj:squash(amount,
+  seconds?)` squashes an object (0.3: wider and flatter, as on landing; -0.3: taller and thinner, as on a jump),
+  keeping its area, and springs it back to its own scale over `seconds` (0.25), wobbling a little. With
+  `camera.shake`, that's most of what makes a hit feel like one:
+
+  | Lua | C# | C++ |
+  |---|---|---|
+  | `game.hit_stop(0.08)` | `Game.HitStop(0.08f)` | `game::hit_stop(0.08f)` |
+  | `self:squash(0.3)` | `Entity.Squash(0.3f)` | `self().squash(0.3f)` |
 
   ```lua
   function on_update(self, dt)

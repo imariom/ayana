@@ -1596,6 +1596,43 @@ void game_set_time_scale(Context& ctx, float scale) {
     ctx.timeScale = scale;
 }
 
+void game_hit_stop(Context& ctx, float seconds, float scale) {
+    if (!(seconds >= 0.0f) || !(scale >= 0.0f) || !std::isfinite(seconds) || !std::isfinite(scale)) {
+        ctx.fail(std::format("game.hit_stop: seconds and scale must be 0 or more (got {} and {})", seconds, scale));
+        return;
+    }
+    ctx.hitStopUntil = ctx.realTime + static_cast<double>(seconds); // from the next frame, as set_time_scale (D-279)
+    ctx.hitStopScale = scale;
+}
+
+void entity_squash(Context& ctx, EntityId e, float amount, float seconds) {
+    if (!alive(ctx, e)) return;
+    if (!std::isfinite(amount) || !(amount > -0.9f) || !(amount < 9.0f) || !(seconds > 0.0f) || !std::isfinite(seconds)) {
+        ctx.fail(std::format("squash: the amount must be between -0.9 and 9, and seconds more than 0 (got {} and {})", amount, seconds));
+        return;
+    }
+    math::vec3 rest = ctx.scene->transform(e).scale;
+    const auto it = std::ranges::find_if(ctx.squashes, [e](const Context::Squash& s) { return s.entity == e; });
+    if (it != ctx.squashes.end()) { // from the scale the last one was going back to
+        rest = it->rest;
+        ctx.squashes.erase(it);
+    }
+    ctx.squashes.push_back({e, rest, amount, seconds, ctx.gameTime});
+    advanceSquashes(ctx); // squashed at once
+}
+
+void advanceSquashes(Context& ctx) {
+    std::erase_if(ctx.squashes, [&](const Context::Squash& s) {
+        if (!ctx.scene->exists(s.entity)) return true;
+        const double t = std::clamp((ctx.gameTime - s.start) / static_cast<double>(s.seconds), 0.0, 1.0);
+        // From the whole amount to none, through a little of the other way: a damped spring that ends at rest.
+        const float k = static_cast<float>((1.0 - t) * (1.0 - t) * std::cos(2.5 * 3.14159265358979 * t));
+        const float wide = 1.0f + s.amount * k;
+        ctx.scene->transform(s.entity).scale = {s.rest.x * wide, s.rest.y / wide, s.rest.z};
+        return t >= 1.0;
+    });
+}
+
 void game_pause(Context& ctx) { ctx.paused = true; }
 void game_resume(Context& ctx) { ctx.paused = false; }
 bool game_paused(Context& ctx) { return ctx.paused; }

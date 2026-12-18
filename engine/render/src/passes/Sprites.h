@@ -37,6 +37,8 @@ public:
     ~Sprites();
 
     SpritePipelines in3D, in3DSamples, in2D; // Samples: into textures with 4 samples
+    SpritePipelines normals2D; // the normal pass (D-278): into an RGBA8 normal buffer, both blends alike
+    static constexpr rhi::Format kNormalFormat = rhi::Format::RGBA8Unorm;
 
     // What a view draws sprites with. `light`: the light buffer's set, or Context::whiteSet.
     struct View {
@@ -45,6 +47,7 @@ public:
         rhi::DescriptorSetHandle light;
         u32 width = 0, height = 0; // in pixels, for the light buffer lookup
         bool asGiven = false;      // in the order they come in, not sorted
+        bool normals = false;      // the normal pass: normal maps in set 2, and no glows (additive sprites)
     };
     void draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites, std::span<const std::shared_ptr<const SpriteChunk>> chunks,
               const View& view);

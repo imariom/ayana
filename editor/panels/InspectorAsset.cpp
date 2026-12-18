@@ -210,6 +210,12 @@ void InspectorPanel::drawAsset(EditorContext& ctx) {
             t.quality = static_cast<assets::TextureQuality>(quality);
             apply(t, "Compression");
         }
+        int kind = t.normalMap ? 1 : 0;
+        if (choiceRow("Holds", kind, {"Colors", "Normal map"},
+                      "Normal map: which way each pixel faces, for a Sprite Renderer's Normal Map and 2D light. Read as it is, not as colors")) {
+            t.normalMap = kind == 1;
+            apply(t, "Texture kind");
+        }
         if (const render::CachedTexture* tex = ctx.textures ? ctx.textures->get(asset.path) : nullptr; tex && !tex->failed) {
             readonlyRow("Size", nullptr, std::format("{} x {}", tex->width, tex->height).c_str());
             const char* what = "Sprite frames";

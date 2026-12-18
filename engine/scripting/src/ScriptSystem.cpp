@@ -2526,7 +2526,7 @@ float ScriptSystem::runFrame(float dt, scene::SimulationSystem& simulation) {
     if (!initialized()) return dt;
     // Game time (D-175): the scale and pause asked for last frame apply to all of this one.
     api::Context& ctx = m->ctx;
-    ctx.frameScale = ctx.paused ? 0.0f : ctx.timeScale;
+    ctx.frameScale = ctx.paused ? 0.0f : ctx.realTime < ctx.hitStopUntil ? ctx.hitStopScale : ctx.timeScale; // hit-stop: D-279
     ctx.unscaledDelta = dt;
     ctx.realTime += dt;
     m->debug.expire(ctx.realTime); // last frame's shapes go, and the ones whose seconds are over
@@ -2534,6 +2534,7 @@ float ScriptSystem::runFrame(float dt, scene::SimulationSystem& simulation) {
     ctx.gameTime += ctx.delta;
     ++ctx.frame;
     dt = ctx.delta;
+    if (!ctx.squashes.empty()) api::advanceSquashes(ctx); // D-279
     // One-shot effects that finished last frame (D-138): switched off, or removed like a script's destroy().
     for (const scene::EntityId id : m->scene->takeFinishedEffects()) {
         const scene::ParticleEmitter2D* e = m->scene->exists(id) ? m->scene->get<scene::ParticleEmitter2D>(id) : nullptr;

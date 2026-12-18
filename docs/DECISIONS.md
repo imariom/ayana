@@ -4103,6 +4103,33 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-279 Hit-stop and squash and stretch are one call each (2026-12-18, TODO 4.7)
+
+* **`game.hit_stop(seconds, scale = 0)`** runs game time at `scale` for `seconds` of real time, then at the time scale
+  it had, which it doesn't touch. Real time, so a freeze ends. From the next frame, as `set_time_scale` (D-175). A new
+  one replaces one still running.
+* **`entity:squash(amount, seconds = 0.25)`** sets the scale to (1 + amount) wide and 1 / (1 + amount) tall, so the area
+  stays, and springs back over game time with a damped wave, `(1 - t)^2 cos(2.5 pi t)`: from the whole amount through
+  a little of the other way to none. A squash during another starts from the scale the first was going back to, so
+  quick hits don't shrink an object. Not a tween: those belong to a script and stop with it, and a squash belongs to
+  the object.
+* Both are in Lua, C# and C++ from the one declaration each in `Api.h`.
+
+## D-278 Sprites can have normal maps (2026-12-18, TODO 4.7)
+
+* **As Unity's 2D renderer does,** not per sprite in the sprite shader: a **normal pass** draws every sprite in its
+  order into an RGBA8 buffer, its direction where it has a normal map and "none" (alpha 0) where it hasn't, so a plain
+  sprite in front still hides one behind it. Glows (additive) aren't drawn there. The light pass reads it: where a
+  pixel has a direction, each light is times how much the pixel faces it, from the light's **Height** in front of the
+  sprites (1 world unit by default); elsewhere, as before.
+* **Only when a sprite in view has one:** the light buffer is then full size, as pixel art's normals would blur at half
+  size, and otherwise stays half size with exactly the old pixels.
+* **A normal map is a texture asset** whose import settings say **Holds: Normal map** (`texture.kind normal_map`), as
+  Unity's "Texture Type": it's read as it is, not as sRGB colors, and never packed with other small textures, which are
+  colors, neither while running (D-211) nor when a game is built (D-274). It's laid out as the sprite's texture, so
+  frames and animation need nothing more. OpenGL's convention (green up), the default of Laigter and SpriteIlluminator.
+* It turns and flips with the sprite. Tilemaps have no normal maps yet.
+
 ## D-277 Shaders reload live in a development editor (2026-12-18, TODO 4.4)
 
 * **What reloads:** the engine's own shaders (`shaders/*.slang`); materials are settings, not code (D-238). So it's for

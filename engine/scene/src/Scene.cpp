@@ -613,6 +613,8 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     d.sortY = drawn.sortY;
                     d.blend = s.blend;
                     d.emissive = std::clamp(s.emissive, 0.0f, 1.0f);
+                    if (!s.normalMap.empty()) // D-278: laid out as the texture is
+                        if (const render::CachedTexture* n = textures->get(s.normalMap); n && !n->failed) d.normalMap = n->texture;
                     out.sprites.push_back(d);
                 });
             }
@@ -699,6 +701,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             render::Light2DDraw draw{{w.cols[3].x, w.cols[3].y}, l->radius * scale, l->falloff, color * l->intensity};
             draw.softness = std::clamp(l->softness, 0.0f, 1.0f);
             draw.shadowStrength = std::clamp(l->shadowStrength, 0.0f, 1.0f);
+            draw.height = std::max(0.01f, l->height) * scale; // D-278
             // Shadows only for lights that can reach the view (D-141): a row costs CPU time.
             const bool reaches = !tileView || (draw.center.x + draw.radius >= tileView->x &&
                                                draw.center.x - draw.radius <= tileView->z &&

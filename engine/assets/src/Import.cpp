@@ -356,6 +356,7 @@ TextureImport TextureImport::from(const ImportSettings& settings) {
     t.smooth = valueOf(settings, "texture.filter") == "smooth";
     t.maxSize = number<u32>(valueOf(settings, "texture.max_size"), 0);
     t.quality = textureQuality(valueOf(settings, "texture.compression"));
+    t.normalMap = valueOf(settings, "texture.kind") == "normal_map";
     for (const auto& [key, value] : settings)
         if (key == kFrameKey)
             if (std::optional<SpriteFrame> f = parseFrame(value)) t.frames.push_back(std::move(*f));
@@ -372,6 +373,7 @@ void TextureImport::store(ImportSettings& settings) const {
     setValue(settings, "texture.filter", smooth ? "smooth" : "");
     setValue(settings, "texture.max_size", maxSize ? std::to_string(maxSize) : "");
     setValue(settings, "texture.compression", quality == TextureQuality::Normal ? "" : toString(quality));
+    setValue(settings, "texture.kind", normalMap ? "normal_map" : "");
     std::erase_if(settings, [](const auto& s) {
         return s.first == kFrameKey || s.first == kShapeKey || s.first == kTerrainKey || s.first == kTerrainTileKey;
     });

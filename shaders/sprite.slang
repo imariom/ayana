@@ -17,7 +17,7 @@ struct SpriteData {
     float4 color;    // linear tint, straight alpha
     float2 rotDepth; // x = rotation (radians), y = depth (z)
     float emissive;  // 2D lighting: 0 takes the scene's light, 1 ignores it
-    float pad;
+    float normalMap; // 1: set 2 holds its normal map (the normal pass, D-278)
 };
 
 // Vertex pulling: sprites are read by index instead of through instance-rate vertex attributes. The vertex index
@@ -28,7 +28,8 @@ struct SpriteData {
 [[vk::binding(1, 0)]] StructuredBuffer<SpriteData> sprites;
 [[vk::binding(0, 1)]] Texture2D spriteTexture;
 [[vk::binding(1, 1)]] SamplerState spriteSampler;
-// 2D lighting: the light buffer for this view, or 1x1 white when it's unlit.
+// 2D lighting: the light buffer for this view, or 1x1 white when it's unlit. In the normal pass (fsNormal), the
+// sprite's normal map.
 [[vk::binding(0, 2)]] Texture2D lightTexture;
 [[vk::binding(1, 2)]] SamplerState lightSampler;
 
@@ -37,6 +38,8 @@ struct VSOut {
     float2 uv : TEXCOORD0;
     float4 color : COLOR;
     nointerpolation float emissive : TEXCOORD1;
+    nointerpolation float4 turn : TEXCOORD2; // sin and cos of the rotation, and the flips (1 or -1): for its normals
+    nointerpolation float normalMap : TEXCOORD3;
 };
 
 [shader("vertex")]
@@ -54,7 +57,23 @@ VSOut vsMain(uint vid : SV_VulkanVertexID) {
     o.uv = float2(lerp(inst.uvRect.x, inst.uvRect.z, c.x), lerp(inst.uvRect.w, inst.uvRect.y, c.y));
     o.color = inst.color;
     o.emissive = inst.emissive;
+    o.turn = float4(s, k, inst.size.x < 0.0 ? -1.0 : 1.0, inst.size.y < 0.0 ? -1.0 : 1.0);
+    o.normalMap = inst.normalMap;
     return o;
+}
+
+// The normal pass (D-278): each pixel's direction in the world, for the 2D light, written where the sprite would be
+// drawn. A sprite without a normal map writes "none" (alpha 0), so a light treats it as before.
+[shader("fragment")]
+float4 fsNormal(VSOut i) : SV_Target {
+    if (spriteTexture.Sample(spriteSampler, i.uv).a * i.color.a < 0.5)
+        discard;
+    if (i.normalMap < 0.5)
+        return float4(0.0, 0.0, 0.0, 0.0);
+    float3 n = lightTexture.Sample(lightSampler, i.uv).xyz * 2.0 - 1.0;
+    n.xy *= i.turn.zw;                                                                      // flipped with the sprite
+    n.xy = float2(n.x * i.turn.y - n.y * i.turn.x, n.x * i.turn.x + n.y * i.turn.y); // and turned with it
+    return float4(normalize(n) * 0.5 + 0.5, 1.0);
 }
 
 [shader("fragment")]

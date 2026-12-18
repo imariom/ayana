@@ -202,6 +202,56 @@ TEST_CASE("2D lighting: ambient darkens, lights add, emissive ignores it") {
     gpu.device->destroy(white);
 }
 
+TEST_CASE("2D normal maps turn the light; sprites without one are lit as before (TODO 4.7, D-278)") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    rhi::Device& d = *gpu.device;
+    const rhi::TextureHandle white = solidTexture(d, 255, 255, 255);
+    // One pixel each, read as they are (a normal map's import setting): facing right (+x), and left.
+    const auto normal = [&](u8 x) {
+        const std::array<u8, 4> px = {x, 128, 128, 255};
+        return d.createTexture({.width = 1, .height = 1, .format = rhi::Format::RGBA8Unorm, .usage = rhi::TextureUsage::Sampled, .initialData = px.data()});
+    };
+    const rhi::TextureHandle right = normal(255), left = normal(0);
+    render::Camera2D cam;
+    cam.pixelPerfect = false;
+    cam.zoom = 10.0f; // 160 x 80 pixels: x -8..8, a pixel is 0.1
+    render::RenderWorld world;
+    world.drawGrid = false;
+    world.clearColor = {0.0f, 0.0f, 0.0f};
+    world.ambient2D = {0.25f, 0.25f, 0.25f}; // 137 in sRGB
+    // A red light at x = -4, one unit in front; a strip through it (y 0), and a plain one above (y 2.5).
+    world.lights2D.push_back({.center = {-4, 0}, .radius = 6.0f, .falloff = 1.0f, .color = {1, 0, 0}, .height = 1.0f});
+    world.sprites.push_back({.texture = white, .center = {0, 2.5f}, .size = {16, 1}});
+    const auto plainAt = [](const std::vector<u8>& px, u32 x) { return rgbAt(px, 160, x, 15)[0]; }; // y = 2.5
+
+    const std::vector<u8> plain = render2D(gpu, world, cam, 160, 80); // no normal maps: as before
+    world.sprites.push_back({.texture = white, .center = {0, 0}, .size = {16, 1}, .normalMap = right});
+    CHECK(world.normalMaps2D());
+    std::vector<u8> px = render2D(gpu, world, cam, 160, 80);
+    // Facing right: lit from the left of the light (x = -6), not from its right (x = -2).
+    CHECK(rgbAt(px, 160, 20, 40)[0] > 200);
+    CHECK(rgbAt(px, 160, 60, 40)[0] <= 138);
+    // The plain strip: the same light as without normal maps, though the light buffer is full size now.
+    for (const u32 x : {20u, 40u, 60u, 100u}) {
+        CHECK(plainAt(px, x) + 2 >= plainAt(plain, x));
+        CHECK(plainAt(px, x) <= plainAt(plain, x) + 2);
+    }
+
+    world.sprites.back().normalMap = left; // facing left: the other way round
+    px = render2D(gpu, world, cam, 160, 80);
+    CHECK(rgbAt(px, 160, 20, 40)[0] <= 138);
+    CHECK(rgbAt(px, 160, 60, 40)[0] > 200);
+
+    world.sprites.back().normalMap = right; // facing right, flipped: left, as above
+    world.sprites.back().size.x = -16;
+    px = render2D(gpu, world, cam, 160, 80);
+    CHECK(rgbAt(px, 160, 20, 40)[0] <= 138);
+    CHECK(rgbAt(px, 160, 60, 40)[0] > 200);
+
+    for (const rhi::TextureHandle t : {white, right, left}) d.destroy(t);
+}
+
 TEST_CASE("2D bloom: only what's brighter than white glows") {
     Gpu gpu;
     REQUIRE(gpu.ok);

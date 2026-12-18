@@ -57,6 +57,7 @@ struct TextureImport {
     bool smooth = false; // texture.filter smooth: sprites and tiles are sampled smoothly, not pixelated
     u32 maxSize = 0;     // texture.max_size: the longest side in memory, in pixels (0: as in the file)
     TextureQuality quality = TextureQuality::Normal; // texture.compression: how it's compressed for 3D materials; sprites never are
+    bool normalMap = false; // texture.kind normal_map: directions for 2D light, not colors (D-278): read as they are, never packed with others
     // texture.frame x y width height pivotX pivotY [name], a line each: its sprites, in order. They don't change the
     // image. texture.shape i x y x y ...: the collision shape of frame i. None: the whole image is one sprite, or the grid a Sprite Renderer gives.
     std::vector<SpriteFrame> frames;
