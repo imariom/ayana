@@ -962,7 +962,26 @@ void EditorApp::frame(f32 dt) {
         m_ctx.flying = m_fly.update(m_camera, m_input, dt, active);
         if (!m_ctx.flying) m_ctx.flying = m_orbit.update(m_camera, m_input, active, [this] { return orbitPivot(); });
     }
-    m_window->setRelativeMouseMode(m_ctx.flying && !m_ctx.is2D());
+    { // A game that locks the cursor has the mouse while the Game view has focus (D-272).
+        using platform::MouseButton;
+        const bool captured = m_gameMouse.update({
+            .playing = m_ctx.playing,
+            .paused = m_ctx.paused || m_ctx.waitingForDebugger,
+            .gameVisible = m_ctx.gameVisible,
+            .gameHovered = m_ctx.gameHovered,
+            .clicked = m_input.mousePressed(MouseButton::Left) || m_input.mousePressed(MouseButton::Right) ||
+                       m_input.mousePressed(MouseButton::Middle),
+            .escape = m_input.keyPressed(platform::Key::Escape),
+            .editorFocused = m_windowFocused,
+            .gameLocksCursor = m_ctx.gameLocksCursor,
+        });
+        if (captured && !m_ctx.gameCaptured && !m_cursorLockNoted) {
+            m_cursorLockNoted = true;
+            log::info("The game has the mouse: press Escape to free it, and click the Game view to give it back");
+        }
+        m_ctx.gameCaptured = captured;
+    }
+    m_window->setRelativeMouseMode((m_ctx.flying && !m_ctx.is2D()) || m_ctx.gameCaptured);
     if (m_openSampleOnStart && m_timer.frameIndex() == 1) openDefaultSample();
     if (m_options.debugPlay) debugPlay(m_timer.frameIndex());
     if (m_options.play && m_timer.frameIndex() == 2) play();
@@ -1030,13 +1049,10 @@ void EditorApp::frame(f32 dt) {
                               "the editor keeps its window");
                 m_displaySeen = m_scripts.displayVersion();
             }
-            // The cursor (D-181): hidden over the Game view only; the editor never locks it, so it stays free.
+            // The cursor (D-181, D-272): hidden over the Game view; locked only while the Game view has focus.
             const auto cursor = m_scripts.cursor();
             m_ctx.gameHidesCursor = !cursor.visible;
-            if (cursor.locked && !m_cursorLockNoted) {
-                m_cursorLockNoted = true;
-                log::info("input.set_cursor_locked: the cursor stays free in the editor; it locks in the player");
-            }
+            m_ctx.gameLocksCursor = cursor.locked;
         } else { // Run > Simulate Physics: no scripts
             m_simulation.syncActive(m_scene);
             m_simulation.step(m_scene, step);
@@ -1457,7 +1473,7 @@ void EditorApp::play(bool runScripts) {
         m_scripts.setRumbleHandler([this](u32 id, float low, float high, float seconds) { // input.rumble
             return m_platform->rumbleGamepad(id, low, high, static_cast<u32>(seconds * 1000.0f));
         });
-        m_ctx.gameHidesCursor = false;
+        m_ctx.gameHidesCursor = m_ctx.gameLocksCursor = false;
         m_cursorLockNoted = false;
         // scene.load (M3-G step 6, D-178): only the Play copy changes; Stop brings back the scene being edited.
         m_scripts.setPreloader(&m_preloader);
@@ -1492,6 +1508,7 @@ void EditorApp::play(bool runScripts) {
     }
     m_ctx.playing = true;
     m_ctx.paused = false;
+    m_gameMouse.play(); // the Game view comes to the front with focus (D-272)
     log::info("Play");
 }
 
@@ -1591,6 +1608,8 @@ void EditorApp::stop() {
     }
     m_ctx.playing = false;
     m_ctx.paused = false;
+    m_gameMouse.stop();
+    m_ctx.gameCaptured = m_ctx.gameLocksCursor = false;
     if (keptCount) log::info("Stop: scene restored, kept {} component(s)", keptCount);
     else log::info("Stop: scene restored");
 }

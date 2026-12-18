@@ -4,6 +4,7 @@
 #include "EditorContext.h"
 #include "FontPicker.h"
 #include "EditorEvents.h"
+#include "GameMouse.h"
 
 #include <imgui_internal.h>
 #include "ImGuiBackend.h"
@@ -498,7 +499,8 @@ private:
     math::vec2 m_gamePointer{};    // over the Game view, in its pixels; kept while there's no pointer
     bool m_uiMouseWasDown = false; // the left button last frame, for game UI clicks (on release)
     bool m_uiTyping = false;       // a game text input is being edited: the window's text input is on (D-111)
-    bool m_cursorLockNoted = false; // input.set_cursor_locked was logged as not applied this Play (D-181)
+    bool m_cursorLockNoted = false; // how to free a captured mouse was logged this Play (D-272)
+    GameMouse m_gameMouse;          // whether a game that locks the cursor has the mouse (D-272)
     u32 m_displaySeen = 0;          // the last display request noted this Play (D-191)
     scene::UiPadMemory m_uiPad;    // the gamepad last frame (UI navigation, D-108)
     class UiDesignerPanel* m_uiDesigner = nullptr;

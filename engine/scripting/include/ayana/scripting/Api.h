@@ -860,7 +860,7 @@ AYANA_FUNCTION(Group = input, Name = cursor_visible)
 bool input_cursor_visible(Context& ctx);
 
 /// Locks the cursor in the game window, hidden, for mouse look: `mouse_delta` keeps counting. In the editor's Play
-/// mode the cursor stays free (so you can reach Stop).
+/// mode it's locked while the Game view has focus: Escape frees it, and a click on the Game view locks it again.
 AYANA_FUNCTION(Group = input, Name = set_cursor_locked)
 void input_set_cursor_locked(Context& ctx, bool locked);
 

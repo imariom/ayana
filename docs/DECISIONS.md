@@ -3674,7 +3674,7 @@ D-170's token protocol, as built:
 * **The cursor is a request, not a call:** scripts set `cursor_visible` / `cursor_locked` and the host applies
   them after the frame. The player hides the cursor and locks it with relative mouse mode; the editor hides it
   only over the Game view and **never locks it** (logged once per Play), so the editor is never captured by a
-  game. Each run starts visible and unlocked.
+  game. *Changed:* the Game view locks it while it has focus, and Escape frees it (D-272). Each run starts visible and unlocked.
 * **Rumble** goes through the host (`setRumbleHandler`) to `Platform::rumbleGamepad`; it returns false when no
   pad can, never an error.
 * **Optional `int` parameters** are now supported by the bindings generator (`int? pad` in C#,
@@ -4102,6 +4102,18 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * The program still ends as it would have, so exit codes and the system's own reports don't change.
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
+
+## D-272 The editor's Game view takes the mouse when a game locks it (2026-12-18, follows D-181)
+
+The owner found mouse look hard in Play mode: the cursor showed, and left the Game view. Unity's Game view locks the
+cursor while it has focus and frees it on Escape, so Ayana does the same:
+
+* **A game that locks the cursor** (`input.set_cursor_locked`) gets the mouse, hidden and held in place, while the
+  Game view has focus. Play gives it focus, and a click on it gives it back.
+* **Escape frees it** (the game sees the key too, so a pause menu still opens), as do a click on another panel, Pause,
+  hiding the Game view, switching to another app and Stop. The Game view then shows "Click to give the game the
+  mouse · Esc frees it", and the Console says so once per Play.
+* The rule is `editor/app/GameMouse.h`, tested without a window.
 
 ## D-271 Ambient occlusion and temporal smoothing (2026-12-17, TODO 3.4)
 
