@@ -1122,6 +1122,10 @@ In 3D (D-264) the same functions take the object that has a **Navigation Mesh** 
   plays a clip at a speed; one is the start) and **transitions** between them with conditions, all needed:
   `speed > 0.1`, `grounded`, `!grounded`, `jump` (a trigger: used up when the transition is taken), `end` (the
   clip has played through). From `Any` means from every state.
+* **Aseprite files** (`.aseprite`, `.ase`, D-282) are textures: their frames, each with its visible layers flattened,
+  side by side, with a pivot from a slice that has one (named `pivot`, or the first). A tag is a clip of its own:
+  `state = Run 1 Art/hero.aseprite#run`, with the frames' own times and the tag's direction and repeats. Saving the
+  file in Aseprite changes them in the running game.
 * The **Animator 2D** component plays an animator on the object's Sprite Renderer during Play. Edit animators and
   clips in the **Animator** panel (Window > Animator): it shows the one selected in Assets, or the selected object's,
   with the frame preview; during Play it marks the state the selected object is in. Every edit is one undo step.

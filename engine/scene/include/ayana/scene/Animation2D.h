@@ -24,6 +24,7 @@ namespace ayana::scene {
 //   fps = 12
 //   loop = true
 //   event = 2 step                  (a named event when the clip reaches its frame 2, counted from 0)
+// A clip's path can also be an Aseprite file's tag, "Art/hero.aseprite#run" (D-282): its frames, times and direction.
 struct AnimationClip2D {
     std::string texture;
     i32 columns = 1, rows = 1;

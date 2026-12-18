@@ -708,7 +708,8 @@ void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& change
     }
     // Sprite animation files (D-190): Play reads the new version.
     for (const assets::AssetChange& c : changes)
-        if (c.type == assets::AssetType::Animation || c.type == assets::AssetType::Animator || c.type == assets::AssetType::Model) {
+        if (c.type == assets::AssetType::Animation || c.type == assets::AssetType::Animator || c.type == assets::AssetType::Model ||
+            c.type == assets::AssetType::Texture) { // an Aseprite file's tags are clips (D-282)
             m_scripts.invalidateAnimation(c.path);
             if (c.kind == assets::AssetChange::Kind::Moved) m_scripts.invalidateAnimation(c.from);
         }

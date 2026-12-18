@@ -83,6 +83,7 @@ struct ModelImport {
 struct ImportedTexture {
     ImageData image;                        // at most maxSize on its longest side
     u32 sourceWidth = 0, sourceHeight = 0;  // the file's: what sizes in the world are worked out from
+    std::vector<SpriteFrame> frames;        // an Aseprite file's own, with their pivots (D-282); else none
 };
 
 // The 128-bit hash (MurmurHash3) of some bytes, as 32 hex digits.

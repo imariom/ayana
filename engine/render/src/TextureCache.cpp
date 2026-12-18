@@ -242,7 +242,8 @@ void TextureCache::finish(const std::string& path, CachedTexture& out, Imports::
     out.width = imported->sourceWidth;
     out.height = imported->sourceHeight;
     assets::TextureImport settings = settingsOf(path);
-    out.frames = std::move(settings.frames);
+    // Frames set up in its import settings, else the file's own (an Aseprite file's, D-282).
+    out.frames = settings.frames.empty() ? std::move(imported->frames) : std::move(settings.frames);
     for (assets::SpriteFrame& f : out.frames) { // the image may have become smaller since they were made
         f.x = std::min(f.x, static_cast<i32>(out.width) - 1);
         f.y = std::min(f.y, static_cast<i32>(out.height) - 1);

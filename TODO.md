@@ -442,7 +442,7 @@ These three build on what Ayana already does well, and each is easy to show.
   - Depends on: 0.15
   - Approach: record changed components through reflection. Start with viewing only; resuming play from the past also needs script and physics state
 
-- [ ] **4.3 Live Aseprite import** `[WOW]` `[M]`
+- [x] **4.3 Live Aseprite import** `[WOW]` `[M]`
   - Why: the cheapest of the three and useful daily to pixel artists; images already reload while the game runs
   - Current state: image files reload live (`editor/app/EditorApp.cpp:620`); no Aseprite support
   - Done when: saving an `.aseprite` file updates frames, tags, timing and pivots in the running game without restarting

@@ -137,6 +137,7 @@ bool buildAtlases(const assets::AssetDatabase& database, const std::filesystem::
         if (a->type != assets::AssetType::Texture) continue;
         const assets::TextureImport settings = assets::TextureImport::from(a->settings);
         if (settings.normalMap) continue; // directions, not colors: pages are sRGB (D-278)
+        if (a->path.ends_with(".aseprite") || a->path.ends_with(".ase")) continue; // its frames are the file's (D-282)
         std::string ignored;
         auto t = assets::importTexture(database.absolutePath(a->path), settings, cache, &ignored);
         if (!t || t->image.width > kSmallSide || t->image.height > kSmallSide || t->image.width == 0) continue; // a game says so if it can't read one
