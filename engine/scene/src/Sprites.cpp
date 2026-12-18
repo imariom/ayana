@@ -1,5 +1,7 @@
 #include "ayana/scene/Sprites.h"
 
+#include <algorithm>
+
 #include <cmath>
 
 namespace ayana::scene {
