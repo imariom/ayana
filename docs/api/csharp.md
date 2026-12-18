@@ -110,6 +110,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `FillTiles(int x0, int y0, int x1, int y1, int tile, string? layer = null)` | `void` | Sets every cell of the rectangle between two corner cells (inclusive, any order) to `tile` (-1 erases). |
 | `FindChild(string name)` | `Entity?` | The direct child with this name, or nothing. |
 | `FloodFill(int x, int y, int tile, string? layer = null)` | `int` | Replaces the region of touching cells (up, down, left, right) that have the same tile as cell (x, y) with `tile`. Empty space is filled up to one cell past the layer's tiles. How many cells changed. |
+| `Ghosts(int count, float every = 0.1f, float alpha = 0.5f)` | `void` | Shows `count` fading copies of the object's sprite where it was, `every` seconds apart, behind it (0: none). They need it to be recorded (record) at least that far back. |
 | `Has(string component)` | `bool` | Whether the object has a component of this type ("SpriteRenderer", "Light", ...). |
 | `JointAngle()` | `float` | A Joint 2D hinge's angle now, degrees from where it started (0 for other joints). |
 | `JointLength()` | `float` | A Joint 2D's length now: the distance between its anchors (0 for a hinge). |
@@ -123,8 +124,10 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `PlayClip(string clip, float? fade = null)` | `void` | Fades the object's Animator 3D to one of its model's animations, from its start, over `fade` seconds (default: the component's). An error if the model has none by that name. |
 | `PlaySound()` | `void` | Plays the object's Audio Source (from the start if it's playing). |
 | `ReachFor(string joint, Vector3 point, float weight = 1.0f, Vector3? pole = null)` | `void` | Bends a limb of the object's animated model so that a joint, a hand or a foot, is at a point in the world, or as near as it reaches. The two joints above it turn. For this frame, over what the animations do: call it in on_update for as long as it should hold. `weight`: how much of it shows, 0 to 1. `pole`: a point that the elbow or the knee turns to (default: it bends the way it does in the clip). |
+| `Record(float seconds)` | `void` | Gameplay rewind (D-285): keeps the object's last `seconds` of game time (where it was, its turn, scale and velocity), to rewind it or show its ghosts. 0 stops and forgets. An error if negative. |
 | `Remove(string component)` | `bool` | Removes a component of this type; true if there was one. Every object keeps its EntityInfo and Transform. |
 | `RestartParticles()` | `void` | Starts the object's Particle Emitter 2D again from nothing: its burst, and for a one-shot (Loop off) its duration. Plays a pooled explosion again. |
+| `Rewind(float seconds)` | `float` | Puts the object back where it was `seconds` ago (as far as it's kept): its place, turn, scale and velocity; what came after is forgotten. Called each frame while a key is held, it plays the object backwards. How far it went back. |
 | `SetAnimBool(string param, bool value)` | `void` | Sets a bool parameter of the object's Animator 2D or 3D. |
 | `SetAnimFloat(string param, float value)` | `void` | Sets a float or int parameter of the object's Animator 2D or 3D (an int is rounded). |
 | `SetParent(Entity? parent = null)` | `void` | Moves the object under `parent` (nothing: to the top of the Hierarchy), keeping where it is in the world. An error if `parent` is the object itself or one of its children. |
@@ -1363,7 +1366,7 @@ Where an Audio Source is heard from (D-209): the same everywhere, or from its ob
 
 ### Sprite3D
 
-A 2D sprite drawn from a texture asset. The texture is a sprite sheet of columns x rows equal cells; `frameCount` cells starting at `firstFrame` (row-major) play at `fps` (0 = a still image of `firstFrame`). With a 1 x 1 grid they count the frames in the texture's import settings, when it has any (D-210). How a sprite stands in a 3D scene (D-280): as a flat picture that ignores the light, or lit (it takes the light and casts shadows, cut out where it's see-through) as placed or turned upright toward the camera.
+How a sprite stands in a 3D scene (D-280): as a flat picture that ignores the light, or lit (it takes the light and casts shadows, cut out where it's see-through) as placed or turned upright toward the camera.
 
 `Unlit`, `Lit`, `FacingCamera`
 

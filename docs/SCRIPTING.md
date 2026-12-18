@@ -485,6 +485,18 @@ end
   | `game.hit_stop(0.08)` | `Game.HitStop(0.08f)` | `game::hit_stop(0.08f)` |
   | `self:squash(0.3)` | `Entity.Squash(0.3f)` | `self().squash(0.3f)` |
 
+* **Rewind and ghosts (D-285).** `obj:record(seconds)` keeps an object's last seconds of game time: where it was, its
+  turn, scale and velocity (`0` stops). `obj:rewind(seconds)` puts it back as it was then and forgets what came after;
+  called every frame while a key is held, it plays the object backwards, and it says how far it went. `obj:ghosts(count,
+  every?, alpha?)` shows fading copies of its sprite where it was, `every` seconds apart (0.1), behind it:
+
+  ```lua
+  function on_start(self) self:record(5) self:ghosts(4, 0.15) end
+  function on_update(self, dt)
+      if input.down("r") then self:rewind(dt * 2) end -- back at twice the speed
+  end
+  ```
+
   ```lua
   function on_update(self, dt)
       if input.pressed("escape") then

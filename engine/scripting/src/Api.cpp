@@ -1656,6 +1656,69 @@ void entity_squash(Context& ctx, EntityId e, float amount, float seconds) {
     advanceSquashes(ctx); // squashed at once
 }
 
+void entity_record(Context& ctx, EntityId e, float seconds) {
+    if (!alive(ctx, e)) return;
+    if (!(seconds >= 0.0f) || !std::isfinite(seconds)) return ctx.fail(std::format("record: seconds must be 0 or more (got {})", seconds));
+    if (seconds == 0.0f) {
+        if (scene::Rewind* r = ctx.scene->get<scene::Rewind>(e)) {
+            r->seconds = 0.0f;
+            r->samples.clear();
+        }
+        return;
+    }
+    scene::Rewind* r = ctx.scene->get<scene::Rewind>(e);
+    if (!r) r = &ctx.scene->set<scene::Rewind>(e);
+    r->seconds = std::min(seconds, 600.0f); // ten minutes at most: a typo can't take the memory
+}
+
+namespace {
+bool hasBody(Context& ctx, EntityId e) { return body3D(ctx, e) || bodyOf(ctx, e); }
+} // namespace
+
+float entity_rewind(Context& ctx, EntityId e, float seconds) {
+    if (!alive(ctx, e)) return 0.0f;
+    if (!(seconds >= 0.0f) || !std::isfinite(seconds)) {
+        ctx.fail(std::format("rewind: seconds must be 0 or more (got {})", seconds));
+        return 0.0f;
+    }
+    scene::Rewind* r = ctx.scene->get<scene::Rewind>(e);
+    if (!r || r->samples.empty()) return 0.0f;
+    const double newest = r->samples.back().time, when = newest - seconds;
+    while (r->samples.size() > 1 && r->samples.back().time > when) r->samples.pop_back(); // the future is forgotten
+    const scene::RewindSample& s = r->samples.back();
+    entity_set_position(ctx, e, s.position);
+    ctx.scene->setWorldRotation(e, s.rotation);
+    ctx.scene->transform(e).scale = s.scale;
+    syncBody(ctx, e);
+    if (hasBody(ctx, e)) entity_set_velocity(ctx, e, s.velocity);
+    r->rewoundAt = ctx.frame; // not recorded again this frame
+    return static_cast<float>(newest - s.time);
+}
+
+void entity_ghosts(Context& ctx, EntityId e, i32 count, float every, float alpha) {
+    if (!alive(ctx, e)) return;
+    if (count < 0 || !(every > 0.0f) || !std::isfinite(every) || !std::isfinite(alpha))
+        return ctx.fail(std::format("ghosts: count must be 0 or more and every more than 0 (got {} and {})", count, every));
+    scene::Rewind* r = ctx.scene->get<scene::Rewind>(e);
+    if (!r) r = &ctx.scene->set<scene::Rewind>(e);
+    r->ghosts = std::min(count, 64);
+    r->ghostEvery = every;
+    r->ghostAlpha = std::clamp(alpha, 0.0f, 1.0f);
+}
+
+void recordRewinds(Context& ctx) {
+    if (ctx.frameScale <= 0.0f) return; // nothing moved: paused, or a hit-stop
+    ctx.scene->world().view<scene::Rewind>().each([&](EntityId e, scene::Rewind& r) {
+        if (r.seconds <= 0.0f || r.rewoundAt == ctx.frame) return;
+        r.samples.push_back({ctx.gameTime, entity_position(ctx, e), ctx.scene->worldRotation(e), ctx.scene->transform(e).scale,
+                             hasBody(ctx, e) ? entity_velocity(ctx, e) : math::vec3{}});
+        const double oldest = ctx.gameTime - r.seconds;
+        usize drop = 0;
+        while (drop + 1 < r.samples.size() && r.samples[drop + 1].time <= oldest) ++drop; // keep one at or before the start
+        r.samples.erase(r.samples.begin(), r.samples.begin() + static_cast<std::ptrdiff_t>(drop));
+    });
+}
+
 void advanceSquashes(Context& ctx) {
     std::erase_if(ctx.squashes, [&](const Context::Squash& s) {
         if (!ctx.scene->exists(s.entity)) return true;

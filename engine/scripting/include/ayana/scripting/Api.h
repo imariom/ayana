@@ -280,6 +280,8 @@ void updateMusic(Context& ctx);
 
 // Squash and stretch (D-279): each object's scale this frame, from game time; once a frame, after it advances.
 void advanceSquashes(Context& ctx);
+// Gameplay rewind (D-285): what each recording object is like now, once a frame after physics.
+void recordRewinds(Context& ctx);
 
 // The camera shake's offset now (world units) and the screen fade's alpha now (M3-G step 11).
 math::vec2 cameraShakeOffset(const Context& ctx);
@@ -519,6 +521,21 @@ math::vec3 path_point(Context& ctx, i32 index);
 /// Controller goes by its velocity, anything else by its position. False (and it stays) if there's no way. A new walk replaces the last.
 AYANA_FUNCTION(Group = Entity, Method = walk_to)
 bool entity_walk_to(Context& ctx, EntityId e, EntityId map, math::vec3 to, float speed, bool diagonal = true);
+
+/// Gameplay rewind (D-285): keeps the object's last `seconds` of game time (where it was, its turn, scale and velocity),
+/// to rewind it or show its ghosts. 0 stops and forgets. An error if negative.
+AYANA_FUNCTION(Group = Entity, Method = record)
+void entity_record(Context& ctx, EntityId e, float seconds);
+
+/// Puts the object back where it was `seconds` ago (as far as it's kept): its place, turn, scale and velocity; what came
+/// after is forgotten. Called each frame while a key is held, it plays the object backwards. How far it went back.
+AYANA_FUNCTION(Group = Entity, Method = rewind)
+float entity_rewind(Context& ctx, EntityId e, float seconds);
+
+/// Shows `count` fading copies of the object's sprite where it was, `every` seconds apart, behind it (0: none). They
+/// need it to be recorded (record) at least that far back.
+AYANA_FUNCTION(Group = Entity, Method = ghosts)
+void entity_ghosts(Context& ctx, EntityId e, i32 count, float every = 0.1f, float alpha = 0.5f);
 
 /// Squash and stretch: the object becomes (1 + amount) times as wide and 1 / (1 + amount) times as tall, so its area
 /// stays the same (0.3 squashes it flat, as on landing; -0.3 stretches it tall, as on a jump), and springs back to its

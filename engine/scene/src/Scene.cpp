@@ -616,6 +616,15 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     if (!s.normalMap.empty()) // D-278: laid out as the texture is
                         if (const render::CachedTexture* n = textures->get(s.normalMap); n && !n->failed) d.normalMap = n->texture;
                     d.only2D = s.in3D != Sprite3D::Unlit;
+                    // Ghosts (D-285): where it was, fading, drawn first so they're behind it.
+                    if (const Rewind* rw = get<Rewind>(id); rw && rw->ghosts > 0)
+                        for (const RewindGhost& g : rewindGhosts(*rw, w.cols[3].xyz())) {
+                            render::SpriteDraw ghost = d;
+                            ghost.center += vec2{g.offset.x, g.offset.y};
+                            ghost.rotation = g.angle;
+                            ghost.color.w *= g.alpha;
+                            out.sprites.push_back(ghost);
+                        }
                     out.sprites.push_back(d);
                 });
                 if (s.in3D != Sprite3D::Unlit) { // in 3D, a quad in the light (D-280)

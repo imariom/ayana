@@ -2570,6 +2570,7 @@ float ScriptSystem::runFrame(float dt, scene::SimulationSystem& simulation) {
     m->scene->cameraEffects().zoom = m->ctx.cameraZoom;
     m->scene->cameraEffects().offset = api::cameraShakeOffset(m->ctx);
     if (dt > 0.0f) scene::updateCameraFollow(*m->scene, dt, m->ctx.screenSize, m->ctx.screenDensity);
+    api::recordRewinds(m->ctx); // D-285: where things ended up this frame
     processRequests(); // may shut this system down: nothing after it
     return dt;
 }

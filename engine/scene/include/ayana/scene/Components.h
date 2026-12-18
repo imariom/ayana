@@ -345,6 +345,35 @@ struct ShadowCaster2D {
 // columns x rows equal cells; `frameCount` cells starting at `firstFrame`
 // (row-major) play at `fps` (0 = a still image of `firstFrame`). With a 1 x 1 grid they count the frames in the
 // texture's import settings, when it has any (D-210).
+// Gameplay rewind (TODO 4.10, D-285): an object's recent past, kept while its scripts ask (record), to go back to (rewind)
+// and to show as fading copies of its sprite behind it (ghosts). Runtime only: scripts add it; it isn't in the Inspector.
+struct RewindSample {
+    double time = 0.0;      // game seconds
+    math::vec3 position{};  // in the world
+    math::quat rotation{};
+    math::vec3 scale{1.0f, 1.0f, 1.0f};
+    math::vec3 velocity{};
+};
+AYANA_COMPONENT(Hidden, NoScript)
+struct Rewind {
+    float seconds = 0.0f;    // kept; 0: not recording
+    i32 ghosts = 0;          // copies shown behind it
+    float ghostEvery = 0.1f; // seconds between them
+    float ghostAlpha = 0.5f; // the nearest's; each further one fades more
+    AYANA_IGNORE()
+    std::vector<RewindSample> samples; // oldest first
+    AYANA_IGNORE()
+    i64 rewoundAt = -1; // the frame it was last rewound in: not recorded then
+};
+// Where an object's ghosts go, from the newest sample back: each sample `every` seconds apart, how far it is from where
+// the object is now, its turn about z, and how see-through.
+struct RewindGhost {
+    math::vec3 offset;
+    float angle = 0.0f; // radians
+    float alpha = 1.0f;
+};
+std::vector<RewindGhost> rewindGhosts(const Rewind& rewind, math::vec3 now);
+
 // How a sprite stands in a 3D scene (D-280): as a flat picture that ignores the light, or lit (it takes the light and
 // casts shadows, cut out where it's see-through) as placed or turned upright toward the camera.
 AYANA_ENUM()
