@@ -4103,6 +4103,26 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-274 Small textures are packed when a game is built (2026-12-18, follows D-211)
+
+The owner asked for what other engines do. Unity packs Sprite Atlases ahead of time (in the editor when they change,
+or only for builds), and Godot and Unreal pack sprite sheets and atlases ahead of time too. None of them packs while
+the game runs.
+
+* **Build Game packs** every folder's small textures (at most 256 pixels a side once imported) into pages of at most
+  1024 a side, as PNGs under `Imported/Atlases/` in the pack, with an index (`atlases.txt`). A folder is one group,
+  since its sprites are usually used together, so a scene doesn't load pictures it never shows. A folder with only
+  one small texture is left alone. The same project always gives the same pages.
+* **A game uses the pages** from the start: the first use of an image in a page loads the page (in the background
+  when preloaded), and every image in it shares that texture. Nothing is packed while it runs. A texture that isn't in
+  the index (or a damaged index) is packed while running, as before.
+* **The editor still packs while running** (D-211), like Unity's "Enabled for Builds" mode, so a changed picture
+  shows at once.
+* The original pictures stay in the pack, as other code may read them. Meadow Dash's pages add about 10 KB.
+
+**Would change if:** packs get large enough that the duplicates matter, or projects need to choose their own groups
+(Unity's Sprite Atlas assets).
+
 ## D-273 Placed sounds have a Pan Strength (2026-12-18, follows D-209)
 
 The owner asked for what other engines do. Godot scales panning by a strength (by default half), Unity and Unreal
@@ -4851,7 +4871,8 @@ cursor while it has focus and frees it on Escape, so Ayana does the same:
 * **A changed file** gets its own texture again and is packed with the next ones; its old place stays empty until
   everything in that page is gone.
 
-**Would change if:** texture compression arrives; packing would then belong in the packaging step.
+**Would change if:** texture compression arrives; packing would then belong in the packaging step. *Changed:* games
+use pages packed when they're built (D-274); the editor still packs while running.
 
 ## D-210 Sprite frames are import settings of their texture (2026-12-16, TODO 1.1)
 

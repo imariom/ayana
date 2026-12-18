@@ -136,6 +136,25 @@ TEST_CASE("sprites: packed images keep their pixels, don't overlap and repeat th
     CHECK(small.image.width == 64);
 }
 
+TEST_CASE("sprites: the index of pages packed when a game is built reads back, and a damaged one doesn't (D-274)") {
+    render::BuiltAtlas atlas;
+    atlas.entries["Sprites/coin.png"] = {.page = "Atlases/0.png", .x = 2, .y = 2, .width = 64, .height = 16, .sourceWidth = 128, .sourceHeight = 32};
+    atlas.entries["Sprites/a b.png"] = {.page = "Atlases/1.png", .x = 70, .y = 2, .width = 8, .height = 8, .sourceWidth = 8, .sourceHeight = 8};
+    const std::string text = render::writeBuiltAtlasIndex(atlas);
+    const auto back = render::parseBuiltAtlasIndex(text);
+    REQUIRE(back);
+    REQUIRE(back->entries.size() == 2);
+    const render::BuiltAtlas::Entry& coin = back->entries.at("Sprites/coin.png");
+    CHECK(coin.page == "Atlases/0.png");
+    CHECK((coin.x == 2 && coin.y == 2 && coin.width == 64 && coin.height == 16 && coin.sourceWidth == 128 && coin.sourceHeight == 32));
+    CHECK(back->entries.at("Sprites/a b.png").x == 70); // spaces in a name
+    CHECK(render::writeBuiltAtlasIndex(*back) == text); // the same every time
+    CHECK_FALSE(render::parseBuiltAtlasIndex("something else\n"));
+    CHECK_FALSE(render::parseBuiltAtlasIndex("ayana-atlases 1\nAtlases/0.png\t2\tx\t4\t4\t4\t4\tc.png\n"));
+    CHECK_FALSE(render::parseBuiltAtlasIndex("ayana-atlases 1\nAtlases/0.png\t2\t2\n"));
+    CHECK(render::parseBuiltAtlasIndex("ayana-atlases 1\n")->entries.empty());
+}
+
 TEST_CASE("sprites: a frame's collision shape becomes the object's, around its pivot (D-213)") {
     const render::CachedTexture t = sheet({{.width = 8, .height = 8},
                                            {.x = 16, .width = 32, .height = 16, .pivot = {0.5f, 0.0f}, .shape = {{0, 16}, {32, 16}, {8, 0}}}});

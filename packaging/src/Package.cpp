@@ -6,6 +6,7 @@
 #include <ayana/core/Log.h>
 #include <ayana/core/Paths.h>
 #include <ayana/assets/Import.h>
+#include <ayana/render/Atlas.h>
 #include <ayana/render/MaterialCache.h>
 #include <ayana/scripting/NativeModule.h>
 #if AYANA_HAS_DOTNET
@@ -268,6 +269,13 @@ Result packageGame(const Options& options) {
         ++result.assets;
     }
     for (PackSource& texture : compressedTextures(database, project->cacheDir(), step)) files.push_back(std::move(texture));
+    // Small textures packed together now, as other engines do, not while the game runs (D-274).
+    step("Packing small textures together");
+    const Staging atlases{output / ("." + name + ".atlases")};
+    fs::remove_all(atlases.folder, ec);
+    std::vector<std::string> atlasFiles;
+    if (!render::buildAtlases(database, project->cacheDir(), atlases.folder, atlasFiles, error)) return fail(error);
+    for (const std::string& file : atlasFiles) files.push_back({"Imported/" + file, atlases.folder / file});
     step(std::format("Packing {} assets", result.assets));
     if (!writePack(packIn(staging.folder), std::move(files), error)) return fail(error);
 
