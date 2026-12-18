@@ -4103,6 +4103,19 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-285 Gameplay rewind and ghosts (2026-12-18, TODO 4.10)
+
+* **For the objects a script chooses,** not the scene (that's the editor's time travel, D-284): `record(seconds)` keeps,
+  after each frame's physics, where the object is in the world, its turn, scale and velocity, in a runtime component
+  (Rewind) that isn't saved or shown. Nothing is kept while game time stands still.
+* **`rewind(seconds)` goes back through the setters scripts use,** so a body follows: its place, turn and velocity are the
+  physics', not only the Transform's. What came after is forgotten, so rewinding a little each frame plays the object
+  backwards, as Braid does; it isn't recorded again in the frame it rewinds.
+* **Ghosts are game pictures, not debug drawing:** copies of the object's sprite where it was, `every` seconds apart,
+  fading, drawn before it so they're behind it, in a shipped game too. 2D sprites only: lit 3D sprites and meshes have
+  none yet.
+* Lua, C# and C++ from one declaration each.
+
 ## D-284 Time travel: a paused game's last 30 seconds (2026-12-18, TODO 4.2)
 
 * **Recorded as undo records edits** (D-036): each frame of Play, the entities whose components, parent or place changed

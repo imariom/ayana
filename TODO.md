@@ -493,7 +493,7 @@ These three build on what Ayana already does well, and each is easy to show.
   - Depends on: 0.14
   - Approach: measure packaged builds, then remove the largest costs
 
-- [ ] **4.10 Gameplay rewind with ghost trails** `[WOW]` `[M]`
+- [x] **4.10 Gameplay rewind with ghost trails** `[WOW]` `[M]`
   - Why: turns the recorder from 4.2 into a game mechanic
   - Current state: none
   - Done when: a script can rewind chosen objects and show their trails

@@ -1331,3 +1331,43 @@ TEST_CASE("localization: string files, fallbacks, and the language put back when
     CHECK(loc.language() == "en");
     loc = saved;
 }
+
+TEST_CASE("gameplay rewind: an object records its past, goes back to it, and shows ghosts (TODO 4.10, D-285)") {
+    Files fs;
+    fs.files["a.lua"] = R"(
+function on_start(self) self:record(1) self:ghosts(3, 0.2, 0.6) end
+function on_update(self, dt) self.position = self.position + vec(1, 0, 0) end
+)";
+    Scene s;
+    const EntityId a = scripted(s, "A", "a.lua");
+    PhysicsSystem2D physics;
+    physics.start(s);
+    scripting::ScriptSystem lua;
+    lua.init(s, &physics, nullptr, fs.loader());
+    lua.startScripts();
+    for (int i = 0; i < 10; ++i) lua.runFrame(0.1f, physics); // x 1 to 10, a sample after each frame
+    REQUIRE(s.get<scene::Rewind>(a));
+    CHECK(s.transform(a).position.x == doctest::Approx(10.0f));
+
+    // Ghosts: 0.2 s apart back from the newest, fading.
+    const std::vector<scene::RewindGhost> ghosts = scene::rewindGhosts(*s.get<scene::Rewind>(a), s.transform(a).position);
+    REQUIRE(ghosts.size() == 3);
+    CHECK(ghosts[0].offset.x == doctest::Approx(-2.0f));
+    CHECK(ghosts[2].offset.x == doctest::Approx(-6.0f));
+    CHECK(ghosts[0].alpha == doctest::Approx(0.6f));
+    CHECK(ghosts[2].alpha < ghosts[1].alpha);
+
+    // Rewinding 0.2 s: back two frames; what came after is forgotten, so twice goes further back.
+    lua.execute("game.state.back = scene.find('A'):rewind(0.2)");
+    CHECK(lua.execute("game.state.back").text.starts_with("0.2"));
+    CHECK(s.transform(a).position.x == doctest::Approx(8.0f));
+    lua.execute("scene.find('A'):rewind(0.2)");
+    CHECK(s.transform(a).position.x == doctest::Approx(6.0f));
+    // Not further than it's kept (one second, from x 0 when it started).
+    lua.execute("scene.find('A'):rewind(100)");
+    CHECK(s.transform(a).position.x <= 1.0f + 1e-4f);
+    CHECK_FALSE(lua.execute("scene.find('A'):record(-1)").ok);
+    CHECK_FALSE(lua.execute("scene.find('A'):ghosts(2, 0)").ok);
+    lua.execute("scene.find('A'):record(0)"); // stops and forgets
+    CHECK(s.get<scene::Rewind>(a)->samples.empty());
+}
