@@ -1368,7 +1368,8 @@ struct ScriptSystem::Impl final : api::Host {
         audio::Placed p = audio::place(math::length(to), math::dot(to, right),
                                        {.inner = src.nearDistance, .outer = src.farDistance,
                                         .falloff = src.falloff == scene::SoundFalloff::Linear ? audio::Falloff::Linear
-                                                                                              : audio::Falloff::Natural});
+                                                                                              : audio::Falloff::Natural,
+                                        .panStrength = src.panStrength});
         p.gain *= src.volume;
         return p;
     }

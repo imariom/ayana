@@ -536,6 +536,7 @@ Plays a sound asset (engine/audio). Started by the script system on Play when `p
 | `NearDistance` | `float` | get, set |  |
 | `FarDistance` | `float` | get, set |  |
 | `Falloff` | `SoundFalloff` | get, set |  |
+| `PanStrength` | `float` | get, set |  |
 
 ### CameraComponent
 
