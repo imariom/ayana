@@ -21,6 +21,7 @@
 #include <cmath>
 #include <algorithm>
 #include <chrono>
+#include <random>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -39,7 +40,8 @@ constexpr u32 kW = 96, kH = 96;
 
 // A project folder with one scene view of it: a wall of 2 x 2 facing the camera.
 struct Stage {
-    fs::path root = fs::temp_directory_path() / "ayana_material_gpu_test";
+    // Its own folder: the Metal and Vulkan runs of these tests can run at the same time.
+    fs::path root = fs::temp_directory_path() / ("ayana_material_gpu_test-" + std::to_string(std::random_device{}()));
     std::unique_ptr<rhi::Device> device;
     render::Renderer renderer;
     assets::AssetDatabase database;
