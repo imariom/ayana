@@ -42,6 +42,9 @@ public:
     // outputFormat: format of the textures passed to render() (UNORM, non-sRGB).
     bool init(rhi::Device& device, rhi::Format outputFormat);
     void shutdown();
+    // Makes every pipeline again from shaders::code(), for shaders compiled live (TODO 4.4, D-277). The new passes are
+    // kept only if all their pipelines are made; otherwise the old ones stay and it returns false. Waits for the GPU.
+    bool reloadShaders();
 
     // Records the frame into `cmd`. `target` must be `width` x `height` pixels.
     void render(rhi::CommandList& cmd, const RenderWorld& world, const Camera& camera, rhi::TextureHandle target,

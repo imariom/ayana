@@ -34,6 +34,25 @@ TEST_CASE("fuzzy matching: subsequences, positions, ranking") {
     CHECK(ayana::fuzzyMatch("NEW SCENE", "New Scene"));
 }
 
+#include <ayana/core/ShaderCode.h>
+
+TEST_CASE("shader code: a replacement is used until it's taken away (TODO 4.4, D-277)") {
+    namespace sh = ayana::shaders;
+    const std::vector<ayana::u8> embedded{1, 2, 3};
+    CHECK(sh::code("test_module", "metal", embedded).data() == embedded.data()); // nothing replaced: as in a game
+    sh::replace("test_module", "metal", {9, 8});
+    const auto replaced = sh::code("test_module", "metal", embedded);
+    CHECK(std::vector<ayana::u8>(replaced.begin(), replaced.end()) == std::vector<ayana::u8>{9, 8});
+    CHECK(sh::code("test_module", "spirv", embedded).data() == embedded.data()); // per target
+    CHECK(sh::code("other_module", "metal", embedded).data() == embedded.data());
+    CHECK(sh::replacement("test_module", "metal") == std::vector<ayana::u8>{9, 8});
+    sh::replace("test_module", "metal", {7});
+    CHECK(replaced[0] == 9); // what was handed out stays valid
+    sh::replace("test_module", "metal", {});
+    CHECK(sh::code("test_module", "metal", embedded).data() == embedded.data());
+    CHECK(sh::replacement("test_module", "metal").empty());
+}
+
 #include <ayana/core/FrameStats.h>
 
 #include <chrono>

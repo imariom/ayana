@@ -84,6 +84,21 @@ bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
 
 void Renderer::shutdown() { m_impl.reset(); }
 
+bool Renderer::reloadShaders() {
+    AYANA_PROFILE_FUNCTION();
+    if (!m_impl) return false;
+    rhi::Device& device = m_impl->ctx.device;
+    device.waitIdle();
+    auto fresh = std::make_unique<Impl>(device, m_impl->ctx.outputFormat);
+    if (fresh->ctx.pipelinesReady() != fresh->ctx.pipelinesTotal()) {
+        log::error("Renderer: {} of {} pipelines failed with the new shaders; the old ones stay",
+                   fresh->ctx.pipelinesTotal() - fresh->ctx.pipelinesReady(), fresh->ctx.pipelinesTotal());
+        return false;
+    }
+    m_impl = std::move(fresh);
+    return true;
+}
+
 std::pair<u32, u32> Renderer::pipelineStatus() const {
     return m_impl ? std::pair{m_impl->ctx.pipelinesReady(), m_impl->ctx.pipelinesTotal()} : std::pair{0u, 0u};
 }

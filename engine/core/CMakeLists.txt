@@ -11,6 +11,7 @@ add_library(ayana_core STATIC
     src/Memory.cpp
     src/Paths.cpp
     src/Profiler.cpp
+    src/ShaderCode.cpp
     src/Time.cpp
     src/Version.cpp)
 add_library(ayana::core ALIAS ayana_core)
