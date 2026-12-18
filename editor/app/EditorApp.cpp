@@ -2098,9 +2098,11 @@ void EditorApp::debugTimeTravel(u64 frame) {
     case 86:
         check(m_recorder.showing() && m_recorder.shown() + 2 == m_recorder.frames(), "time travel: the left arrow steps a frame back");
         togglePause();
+        // Before anything runs again: the present is back (later frames move it on, by however long they take).
+        check(!m_ctx.paused && !m_recorder.showing() && std::abs(x() - now) < 1e-4f,
+              std::format("time travel: Resume goes on from now (paused {}, showing {}, at {:.3f}, now {:.3f})", m_ctx.paused, m_recorder.showing(), x(), now));
         break;
     case 88:
-        check(!m_ctx.paused && !m_recorder.showing() && x() >= now - 1e-4f, "time travel: Resume goes on from now");
         stop();
         endCheck();
         break;
