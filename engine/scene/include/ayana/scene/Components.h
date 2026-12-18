@@ -888,6 +888,8 @@ struct AudioSource {
     float farDistance = 20.0f;
     AYANA_FIELD(Tooltip = "2D / 3D: how it gets quieter in between")
     SoundFalloff falloff = SoundFalloff::Natural;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.05, Tooltip = "2D / 3D: how far to one side a sound right beside the listener goes. 1 is one ear only, 0 always the middle")
+    float panStrength = 0.8f;
     AYANA_FIELD(Hidden, Transient)
     u32 voice = 0; // runtime: playing voice id (0 = none)
 };

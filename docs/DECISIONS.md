@@ -4103,6 +4103,15 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-273 Placed sounds have a Pan Strength (2026-12-18, follows D-209)
+
+The owner asked for what other engines do. Godot scales panning by a strength (by default half), Unity and Unreal
+pan fully to one side. There's no common answer, so the choice is the sound's:
+
+* **Audio Source > Pan Strength** (0 to 1): how far to one side a sound right beside the listener goes. 1 is one ear
+  only, as in Unity and Unreal; 0 keeps it in the middle. The default stays 0.8 (D-209), so existing games sound the
+  same and headphones never get a sound in one ear only unless a game asks for it.
+
 ## D-272 The editor's Game view takes the mouse when a game locks it (2026-12-18, follows D-181)
 
 The owner found mouse look hard in Play mode: the cursor showed, and left the Game view. Unity's Game view locks the
@@ -4868,7 +4877,8 @@ cursor while it has focus and frees it on Escape, so Ayana does the same:
 * **Why not miniaudio's spatializer** (the TODO's approach): its falloffs don't reach silence at the far distance except
   the linear one, a sound passing close by jumps from one side to the other, and its depth can't be ignored for 2D.
   `audio::place()` is a few lines, gives the same answer on every system, and is easy to test.
-* **At most 80% to one side**, because hearing a sound in one ear only is unpleasant on headphones. A sound closer than
+* **At most 80% to one side**, because hearing a sound in one ear only is unpleasant on headphones. *Now the default of
+  each sound's Pan Strength (D-273).* A sound closer than
   the near distance moves toward the middle.
 * **Once a frame,** after physics and late updates. A sound that starts is placed before its first sample.
 * Distances are world units; the object's scale doesn't change them. No Doppler effect, reverb, or sound blocked by walls.

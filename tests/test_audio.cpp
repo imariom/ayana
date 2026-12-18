@@ -7,6 +7,7 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <utility>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -219,6 +220,13 @@ TEST_CASE("placed sounds: volume by distance, side by direction (D-209)") {
     CHECK(place(5.0f, -5.0f, linear).pan == doctest::Approx(-0.8f));
     CHECK(place(5.0f, 0.0f, linear).pan == 0.0f);  // ahead, behind or above
     CHECK(place(0.2f, 0.2f, linear).pan == doctest::Approx(0.08f)); // right here: almost in the middle
+    // Pan Strength (D-273): one ear only at 1, always the middle at 0, and nothing outside 0 to 1.
+    for (const auto& [strength, pan] : {std::pair{1.0f, 1.0f}, {0.5f, 0.5f}, {0.0f, 0.0f}, {3.0f, 1.0f}, {-1.0f, 0.0f}}) {
+        audio::Range r = linear;
+        r.panStrength = strength;
+        CHECK(place(5.0f, 5.0f, r).pan == doctest::Approx(pan));
+        CHECK(place(5.0f, -5.0f, r).pan == doctest::Approx(-pan));
+    }
     CHECK(place(0.0f, 0.0f, {.inner = 0.0f, .outer = 0.0f}).gain == 1.0f); // nothing divides by zero
     CHECK(place(1.0f, 1.0f, {.inner = 0.0f, .outer = 0.0f}).gain == 0.0f);
     CHECK(place(std::nanf(""), 0.0f, linear).gain == 0.0f);
