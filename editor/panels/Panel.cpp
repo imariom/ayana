@@ -66,6 +66,10 @@ bool Panel::begin(bool ownWindow) {
     }
 
     pushDockChromeStyle();
+    // A floating window draws its own title (below): ImGui's close button, which takes the clicks, keeps the same
+    // margin from the right edge as the icon has from the left.
+    const bool ownTitle = floating && !existing->DockIsActive;
+    if (ownTitle) ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {tabs::kLeftPad, ImGui::GetStyle().FramePadding.y});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, windowPadding());
     // Docked: the card background is drawn by DockChrome. Floating: a plain card.
     ImGui::PushStyleColor(ImGuiCol_WindowBg, floating ? c.bgPanel.u32() : 0);
@@ -84,7 +88,7 @@ bool Panel::begin(bool ownWindow) {
     }
     const bool visible = ImGui::Begin(windowName().c_str(), &open, windowFlags());
     ImGui::PopStyleColor(4);
-    ImGui::PopStyleVar();
+    ImGui::PopStyleVar(ownTitle ? 2 : 1);
     popDockChromeStyle();
 
     // Floating (undocked) window: draw the tab-style title like a docked tab.
@@ -101,7 +105,7 @@ bool Panel::begin(bool ownWindow) {
         x += tabs::tabIconSize() + tabs::kIconGap;
         const ImVec2 ts = ui::textSize(fonts().semibold, m.fontTab, m_title);
         ui::drawText(dl, fonts().semibold, m.fontTab, {x, IM_ROUND(cy - ts.y * 0.5f)}, c.textPrimary.u32(), m_title);
-        const ImVec2 xc{title.Max.x - tabs::closeCenterFromRight(), cy};
+        const ImVec2 xc{title.Max.x - tabs::kLeftPad - tabs::closeSize() * 0.5f, cy}; // ImGui's close button
         // Not clipped: the title is outside the area for the window's contents.
         const auto over = [&](ImVec2 min, ImVec2 max) { return GImGui->HoveredWindow == w && ImGui::IsMouseHoveringRect(min, max, false); };
         const bool hot = over({xc.x - 10, xc.y - 10}, {xc.x + 10, xc.y + 10});
