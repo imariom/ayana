@@ -205,6 +205,7 @@ struct EditorContext {
         brushStamp = std::move(stamp);
         if (!stamping() && !brushStamp.tiles.empty()) brushTile = brushStamp.tiles.front();
         brushTerrain = {};
+        brushArea = {};
     }
     // Or one of a tileset's terrains, which picks the tiles (D-223).
     struct TerrainBrush {
@@ -214,6 +215,21 @@ struct EditorContext {
     void setTerrainBrush(const std::string& tileset, i32 index) {
         brushStamp = {};
         brushTerrain = {tileset, index};
+        brushArea = {};
+    }
+    // Or one of the map's tileset's areas, whose rules paint every layer they name (D-283).
+    struct AreaBrush {
+        std::string tileset;
+        i32 index = -1;
+    } brushArea;
+    void setAreaBrush(const std::string& tileset, i32 index) {
+        brushStamp = {};
+        brushTerrain = {};
+        brushArea = {tileset, index};
+    }
+    const std::vector<assets::TileArea>& areasOf(const std::string& tileset) { return terrains.areas(tileset); }
+    i32 areaBrush(const std::string& tileset) {
+        return brushArea.tileset == tileset && brushArea.index < static_cast<i32>(areasOf(tileset).size()) ? brushArea.index : -1;
     }
     // A tileset's terrains, and which of them the tile tools paint (-1: plain tiles).
     const std::vector<assets::TileTerrain>& terrainsOf(const std::string& tileset) { return terrains.of(tileset); }

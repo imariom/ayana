@@ -465,7 +465,7 @@ These three build on what Ayana already does well, and each is easy to show.
   - Depends on: none
   - Approach: generate readable Luau from the existing manifest, as already planned
 
-- [ ] **4.6 Rule-based level painting** `[WOW]` `[L]`
+- [x] **4.6 Rule-based level painting** `[WOW]` `[L]`
   - Why: a natural next step after autotiling
   - Current state: none
   - Done when: painting an area such as "forest" places matching tiles, decorations and collision

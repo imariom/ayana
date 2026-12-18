@@ -24,8 +24,13 @@ private:
     void drawTerrains(EditorContext& ctx, const scene::Tileset& tiles, ImTextureID picture);
     void markTerrain(EditorContext& ctx, const scene::Tileset& tiles, ImVec2 origin, float pitch, float size, bool pressed);
     void saveTerrains(EditorContext& ctx, const std::string& tileset, std::vector<assets::TileTerrain> terrains, const char* name);
+    // Areas (D-283): the map's tileset's, which paint by their rules; and while editing, what adds, renames and deletes
+    // them and edits their rules.
+    void drawAreas(EditorContext& ctx, const std::string& tileset);
+    void saveAreas(EditorContext& ctx, const std::string& tileset, std::vector<assets::TileArea> areas, const char* name);
 
     bool m_editing = false;
+    bool m_editingAreas = false; // D-283
     // A drag over the parts of tiles: the terrains as it leaves them, and whether it marks parts or clears them.
     std::vector<assets::TileTerrain> m_marked;
     std::string m_markedSet;
@@ -33,6 +38,8 @@ private:
     bool m_marking = false, m_markOn = false;
     ImVec2 m_markFrom{};
     char m_name[64] = {};
+    char m_areaName[64] = {};
+    char m_rules[4096] = {};
     float m_tileSize = 36.0f;
     i32 m_dragFrom = -1; // the tile a drag over several started on
 };

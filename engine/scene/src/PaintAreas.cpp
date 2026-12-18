@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cstdint>
 #include <format>
 #include <map>
 #include <set>
@@ -46,7 +47,7 @@ std::optional<AreaRule> parseAreaRule(std::string_view line, std::string& error)
     std::string kind;
     AreaRule r;
     if (!(in >> kind >> r.layer)) {
-        error = std::format("'{}': a rule is a kind (terrain, scatter, edge, solid) and a layer", line);
+        error = std::format("'{}': a rule is a kind (terrain, scatter, edge, top, solid) and a layer", line);
         return std::nullopt;
     }
     if (kind == "terrain") {
@@ -62,11 +63,11 @@ std::optional<AreaRule> parseAreaRule(std::string_view line, std::string& error)
         r.kind = AreaRule::Kind::Solid;
         return r;
     }
-    if (kind != "scatter" && kind != "edge") {
-        error = std::format("'{}': '{}' isn't a kind of rule (terrain, scatter, edge, solid)", line, kind);
+    if (kind != "scatter" && kind != "edge" && kind != "top") {
+        error = std::format("'{}': '{}' isn't a kind of rule (terrain, scatter, edge, top, solid)", line, kind);
         return std::nullopt;
     }
-    r.kind = kind == "scatter" ? AreaRule::Kind::Scatter : AreaRule::Kind::Edge;
+    r.kind = kind == "scatter" ? AreaRule::Kind::Scatter : kind == "edge" ? AreaRule::Kind::Edge : AreaRule::Kind::Top;
     std::string word;
     while (in >> word) {
         if (word == "chance" || word == "spacing" || word == "inside") {
@@ -168,8 +169,8 @@ std::vector<usize> paintArea(Tilemap& map, std::span<const assets::TileArea> are
     std::map<std::string, std::set<i32>> made; // by layer: the tiles rules place there
     for (const auto& list : rules)
         for (const AreaRule& r : list)
-            if (r.kind == AreaRule::Kind::Scatter || r.kind == AreaRule::Kind::Edge) {
-                reach = std::max(reach, 1 + r.spacing + r.inside);
+            if (r.kind == AreaRule::Kind::Scatter || r.kind == AreaRule::Kind::Edge || r.kind == AreaRule::Kind::Top) {
+                reach = std::max(reach, 2 + r.spacing + r.inside);
                 made[r.layer].insert(r.tiles.begin(), r.tiles.end());
             }
     if (!made.empty()) {
@@ -193,8 +194,11 @@ std::vector<usize> paintArea(Tilemap& map, std::span<const assets::TileArea> are
         };
         // Whether rule k of area a would put something on the cell, before spacing.
         const auto wants = [&](i32 x, i32 y, i32 a, usize k) {
-            if (a < 0 || areaOf(x, y) != a) return false;
+            if (a < 0) return false;
             const AreaRule& r = rules[static_cast<usize>(a)][k];
+            if (r.kind == AreaRule::Kind::Top) // just above the area: the ground's surface, seen from the side
+                return areaOf(x, y) != a && areaOf(x, y - 1) == a && unit(hashOf(x, y, k * 3 + 1)) < r.chance;
+            if (areaOf(x, y) != a) return false;
             const bool onEdge = edge(x, y, a);
             if (r.kind == AreaRule::Kind::Edge ? !onEdge : onEdge || !inside(x, y, a, r.inside)) return false;
             return unit(hashOf(x, y, k * 3 + 1)) < r.chance;
@@ -210,21 +214,28 @@ std::vector<usize> paintArea(Tilemap& map, std::span<const assets::TileArea> are
                     }
             for (i32 y = y0; y <= y1; ++y)
                 for (i32 x = x0; x <= x1; ++x) {
-                    const i32 a = areaOf(x, y);
-                    if (a < 0 || layer.get(x, y) != TileLayer::kEmpty) continue;
-                    for (usize k = 0; k < rules[static_cast<usize>(a)].size(); ++k) {
-                        const AreaRule& r = rules[static_cast<usize>(a)][k];
-                        if ((r.kind != AreaRule::Kind::Scatter && r.kind != AreaRule::Kind::Edge) || r.layer != layerName || !wants(x, y, a, k)) continue;
-                        // Spacing: of the cells close together that want this, the one that draws highest.
-                        const u64 mine = hashOf(x, y, k * 3 + 2);
-                        bool best = true;
-                        for (i32 dy = -r.spacing; dy <= r.spacing && best; ++dy)
-                            for (i32 dx = -r.spacing; dx <= r.spacing && best; ++dx)
-                                if ((dx || dy) && wants(x + dx, y + dy, a, k) && hashOf(x + dx, y + dy, k * 3 + 2) > mine) best = false;
-                        if (!best) continue;
-                        layer.set(x, y, r.tiles[hashOf(x, y, k * 3 + 3) % r.tiles.size()]);
-                        any = true;
-                        break;
+                    if (layer.get(x, y) != TileLayer::kEmpty) continue;
+                    // The cell's own area's rules, then those of the area below it (top).
+                    const i32 own = areaOf(x, y), below = areaOf(x, y - 1);
+                    bool placed = false;
+                    for (const i32 a : {own, below != own ? below : -1}) {
+                        if (a < 0 || placed) continue;
+                        for (usize k = 0; k < rules[static_cast<usize>(a)].size(); ++k) {
+                            const AreaRule& r = rules[static_cast<usize>(a)][k];
+                            if ((r.kind != AreaRule::Kind::Scatter && r.kind != AreaRule::Kind::Edge && r.kind != AreaRule::Kind::Top) || r.layer != layerName ||
+                                !wants(x, y, a, k))
+                                continue;
+                            // Spacing: of the cells close together that want this, the one that draws highest.
+                            const u64 mine = hashOf(x, y, k * 3 + 2);
+                            bool best = true;
+                            for (i32 dy = -r.spacing; dy <= r.spacing && best; ++dy)
+                                for (i32 dx = -r.spacing; dx <= r.spacing && best; ++dx)
+                                    if ((dx || dy) && wants(x + dx, y + dy, a, k) && hashOf(x + dx, y + dy, k * 3 + 2) > mine) best = false;
+                            if (!best) continue;
+                            layer.set(x, y, r.tiles[hashOf(x, y, k * 3 + 3) % r.tiles.size()]);
+                            any = placed = true;
+                            break;
+                        }
                     }
                 }
             if (any) changed.insert(indexOf(&layer));

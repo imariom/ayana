@@ -4103,6 +4103,22 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-283 Areas paint a level by their rules (2026-12-18, TODO 4.6)
+
+* **As LDtk's auto-layers do,** rather than Unity's Rule Tiles: what's painted is what a place is (a forest, a meadow),
+  in a hidden layer of the map, "Areas"; rules make the tiles from it. So one stroke gives ground, decorations and
+  what's solid, and changing a rule's line changes what painting gives.
+* **A tileset's areas are kept in its import settings,** beside its terrains (D-222), a rule a line, so each map that uses
+  the picture has them, and so does a game: `terrain`, `scatter`, `edge`, `top` (the cell above the area, for side views,
+  which a top-down tool doesn't have) and `solid`.
+* **The same cells give the same level, in any order:** chance and which tile come from where a cell is; spacing keeps,
+  of the cells near each other that want a tile, the one that draws highest, which doesn't depend on which was painted
+  first. Around a change, as far as a rule can reach, what rules placed is taken away and placed again; tiles placed by
+  hand that no rule places stay.
+* **The editor:** the Tile Palette's pine button edits areas (add, rename, delete, a box for the rules, with what's wrong
+  under it); an area's chip makes the brush, rectangle, fill and eraser paint it. One undo step each, as painting tiles.
+  Scripts: `paint_area` and `area`.
+
 ## D-282 Aseprite files are read directly, and their tags are clips (2026-12-18, TODO 4.3)
 
 * **Read from the documented format,** not through Aseprite's command line, so no one needs it installed and a game

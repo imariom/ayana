@@ -95,6 +95,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `ApplyImpulse(Vector3 impulse, Vector3? at = null)` | `void` | Pushes the Rigidbody 2D or 3D (an instant change of velocity scaled by its mass). With a world point `at` off its center, it also turns it. |
 | `ApplyTorque(float torque)` | `void` | Turns the Rigidbody 2D with a torque over the next physics step (counter-clockwise when positive). |
 | `ApplyTorque3d(Vector3 torque)` | `void` | Turns the Rigidbody 3D around the axis `torque` points along, for this step: call it in on_fixed_update. |
+| `Area(int x, int y)` | `string` | The area cell (x, y) was painted, by its name in the tileset, or "" for none. |
 | `CellAt(Vector3 point)` | `Vector2` | The cell of the object's Tilemap a world point is in (x and y; cells are one unit, scaled with the object). |
 | `CellCenter(int x, int y)` | `Vector3` | The world point at the middle of cell (x, y). |
 | `ClearTiles(string? layer = null)` | `void` | Erases every tile of a layer. |
@@ -115,6 +116,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `JointPosition(string joint)` | `Vector3?` | Where a joint of the object's animated model is in the world, or nothing without an Animator 3D or a joint by that name. |
 | `LookAt(Vector3 point, Vector3? up = null)` | `void` | Turns the object so that its `forward` (-Z) points at a world position (3D), with its top toward `up` (Y if left out). At its own position, it stays as it is. |
 | `LookToward(string joint, Vector3 point, float weight = 1.0f, float limit = 70.0f)` | `void` | Turns a joint of the object's animated model, such as its head, towards a point in the world, by at most `limit` degrees. For this frame, as reach_for. |
+| `PaintArea(int x0, int y0, int x1, int y1, string area)` | `void` | Makes the rectangle between two corner cells (inclusive, any order) an area of the tileset's, such as "Forest" ("" for none): its rules make the ground, the decorations and what's solid, there and around it (D-283). |
 | `ParticleCount()` | `int` | How many particles of the object's Particle Emitter 2D are alive. |
 | `Play(int first, int count = 1, float? fps = null)` | `void` | Plays a sprite animation: frames first .. first + count - 1 at `fps` (default: the sprite's). It restarts only when the frames change, so calling it every frame is fine. |
 | `PlayAnim(string state)` | `void` | Puts the object's Animator 2D in a state now, from the start of its clip; an Animator 3D fades to it. |

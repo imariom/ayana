@@ -2,6 +2,8 @@
 // copy of the Sandbox (paint on the built-in demo scene) and quits on its own; with --screenshot it runs to its
 // frame count instead, for the picture its comment names.
 #include "../EditorApp.h"
+
+#include <ayana/scene/PaintAreas.h>
 #include "../EditorContext.h"
 #include "../ParticlePresets.h"
 #include "../Widgets.h"
@@ -344,7 +346,59 @@ void EditorApp::debugTerrain(u64 frame) {
         steps("that");
         m_commands.undo();
         break;
-    case 122: check(terrains().size() == 2, "terrain: and undo brings it back"); endCheck(); break;
+    case 122: check(terrains().size() == 2, "terrain: and undo brings it back"); break;
+    // An area (D-283): its own edit mode, added in the palette, its rules typed, then painted.
+    case 123: over("TilePalette.action0"); down(); break; // terrains done
+    case 124: up(); break;
+    case 125: over("TilePalette.action3"); down(); break;
+    case 126: up(); break;
+    case 128: before = m_commands.undoCount(); over("area-add"); break;
+    case 129: over("area-add"); down(); break;
+    case 130: up(); break;
+    case 134:
+        check(m_ctx.areasOf(kSet).size() == 1 && m_ctx.areaBrush(kSet) == 0, "area: Add Area adds one and picks it");
+        over("area-rules");
+        break;
+    case 135: over("area-rules"); down(); break;
+    case 136: up(); break;
+    case 138: io.AddInputCharactersUTF8("terrain Ground Ground\ntop Decor 16 chance 1 spacing 1"); break;
+    case 140: before = m_commands.undoCount(); over("area-name"); break; // leaving the box saves it
+    case 141: over("area-name"); down(); break;
+    case 142: up(); break;
+    case 146: {
+        const auto& areas = m_ctx.areasOf(kSet);
+        check(areas.size() == 1 && areas[0].rules.size() == 2, std::format("area: its rules are saved, a line each ({})", areas.empty() ? 0 : areas[0].rules.size()));
+        steps("editing the rules");
+        over("area.Area"); // the brush again, as a user picks it before painting
+        break;
+    }
+    case 147: over("area.Area"); down(); break;
+    case 148: up(); break;
+    case 150:
+        m_ctx.tileTool = kTileRect;
+        before = m_commands.undoCount();
+        at(2, 12);
+        break;
+    case 151: at(2, 12); down(); break;
+    case 153: at(5, 13); break;
+    case 155: up(); break;
+    case 159: {
+        const scene::Tilemap& map = *m_scene.get<scene::Tilemap>(level);
+        const scene::TileLayer* decor = nullptr;
+        for (const scene::TileLayer& l : map.layers)
+            if (l.name == "Decor") decor = &l;
+        i32 flowers = 0;
+        for (i32 x = 2; x <= 5; ++x) flowers += decor && decor->get(x, 14) == 16;
+        check(ground().get(3, 13) >= 0 && scene::areaAt(map, 3, 13) == 0, "area: a rectangle of it paints its terrain");
+        check(flowers >= 1 && flowers <= 2, std::format("area: and puts flowers on top, apart ({})", flowers));
+        steps("painting it");
+        m_commands.undo();
+        break;
+    }
+    case 161:
+        check(ground().get(3, 13) < 0 && scene::areaAt(*m_scene.get<scene::Tilemap>(level), 3, 13) < 0, "area: undo takes it back");
+        endCheck();
+        break;
     default: break;
     }
     rects.clear();

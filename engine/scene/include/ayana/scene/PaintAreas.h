@@ -9,6 +9,7 @@
 //                                                on layer Decor one of these tiles, on a cell in 4 (chance), never two
 //                                                within 2 cells (spacing), with at least 1 cell of the area between it and the outside (inside)
 //   edge Decor 30 31 chance 0.5                  on the area's edge cells
+//   top Decor 16 17 chance 0.4 spacing 1         on the cell just above the area, for a side view: flowers on the ground
 //   solid Decor                                  that layer's tiles collide
 //
 // Which area each cell is lives in a hidden layer of the map, "Areas". The result depends only on which cells are
@@ -29,10 +30,10 @@
 namespace ayana::scene {
 
 struct AreaRule {
-    enum class Kind : u8 { Terrain, Scatter, Edge, Solid } kind = Kind::Terrain;
+    enum class Kind : u8 { Terrain, Scatter, Edge, Top, Solid } kind = Kind::Terrain;
     std::string layer;
     std::string terrain;    // Terrain
-    std::vector<i32> tiles; // Scatter, Edge
+    std::vector<i32> tiles; // Scatter, Edge, Top
     float chance = 1.0f;
     i32 spacing = 0;
     i32 inside = 0; // Scatter

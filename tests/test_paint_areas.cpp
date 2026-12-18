@@ -114,3 +114,21 @@ TEST_CASE("paint areas: the same cells give the same level, whatever the order, 
     CHECK(decor->get(30, 30) == 99);
     CHECK(areaAt(once, 3, 3) == -1);
 }
+
+TEST_CASE("paint areas: top puts tiles on the ground's surface, for a side view") {
+    const std::vector<assets::TileArea> meadow{{"Meadow", {"terrain Ground Grass", "top Decor 16 17 chance 1 spacing 1"}}};
+    Tilemap map;
+    paintArea(map, meadow, grass, 0, rect(0, 0, 9, 2)); // ground three cells deep, its surface at y = 2
+    const TileLayer& decor = layer(map, "Decor");
+    i32 flowers = 0;
+    decor.forEach([&](i32 x, i32 y, i32 tile) {
+        ++flowers;
+        CHECK(y == 3); // on top of it, not in it
+        CHECK((tile == 16 || tile == 17));
+        CHECK(decor.get(x + 1, y) == TileLayer::kEmpty); // spacing 1
+    });
+    CHECK(flowers >= 3); // every other cell at most, and chance 1
+    CHECK(flowers <= 5);
+    std::string error;
+    CHECK(parseAreaRule("top Decor 16 chance 0.5", error)->kind == AreaRule::Kind::Top);
+}
