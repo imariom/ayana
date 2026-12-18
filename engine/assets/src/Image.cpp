@@ -1,4 +1,6 @@
 #include "ayana/assets/Image.h"
+
+#include "ayana/assets/Aseprite.h"
 #include "ayana/assets/Sky.h"
 
 #include "ayana/core/Files.h"
@@ -29,6 +31,11 @@
 namespace ayana::assets {
 
 std::optional<ImageData> decodeImage(std::span<const u8> encoded) {
+    if (isAseprite(encoded)) { // its frames as a sheet (D-282)
+        std::optional<AsepriteFile> file = readAseprite(encoded);
+        if (!file) return std::nullopt;
+        return asepriteSheet(*file).image;
+    }
     int w = 0, h = 0, comp = 0;
     stbi_uc* pixels = stbi_load_from_memory(encoded.data(), static_cast<int>(encoded.size()), &w, &h, &comp, 4);
     if (!pixels) return std::nullopt;

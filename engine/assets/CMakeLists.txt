@@ -1,6 +1,7 @@
 # Asset database and importers. Depends on core and math (render consumes its data).
 add_library(ayana_assets STATIC
     src/AssetDatabase.cpp
+    src/Aseprite.cpp
     src/CgltfImpl.c
     src/Compress.cpp
     src/Detail.cpp

@@ -4103,6 +4103,23 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-282 Aseprite files are read directly, and their tags are clips (2026-12-18, TODO 4.3)
+
+* **Read from the documented format,** not through Aseprite's command line, so no one needs it installed and a game
+  reads them as any picture. RGBA, grayscale and indexed; raw, compressed and linked cels; layers shown by their own flag
+  and their groups', with their opacity and the cels'; Normal blending for all (other modes are drawn as Normal);
+  tilemap layers left out. The cels' pixels use stb_image's zlib decoder.
+* **A texture asset:** the frames side by side in rows, as near square as the count allows, and each frame where it
+  is, as a texture's frames from its import settings are (D-210), which still win when there are some. Not made smaller
+  by Max Size, as the frames are in its pixels; not packed with others when a game is built. The importer keeps the
+  frames with the picture.
+* **Pivots** from a slice with one: the one named `pivot`, else the first; a key from a frame on holds until the next.
+* **A tag is a clip,** `file#tag`, made from the file when it's asked for: its frames in its direction (ping-pong goes
+  back without the ends twice), each repeated for as long as it shows at the frames' common step (10 ms at least), a
+  tag that repeats N times played N times, and one that repeats forever looping. Nothing is written beside the file.
+* **Live:** saving the file reloads the texture as any picture does, and now drops the clips of its tags too, so the
+  running game takes its frames, times, tags and pivots at once.
+
 ## D-281 Depth of field (2026-12-18, TODO 4.1)
 
 * **Post Processing's Depth of Field, Focus Distance and Focus Range:** sharp within half the range of the focus, then

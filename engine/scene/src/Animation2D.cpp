@@ -1,5 +1,7 @@
 #include "ayana/scene/Animation2D.h"
 
+#include "ayana/assets/Aseprite.h"
+
 #include "ayana/core/Log.h"
 #include "ayana/scene/Components.h"
 #include "ayana/core/Profile.h"
@@ -535,6 +537,9 @@ void AnimatorSystem2D::invalidate(std::string_view path) {
     }
     m_animators.erase(std::string(path));
     m_clips.erase(std::string(path));
+    const std::string tags = std::string(path) + "#"; // an Aseprite file's tags (D-282)
+    std::erase_if(m_clips, [&](const auto& c) { return c.first.starts_with(tags); });
+    std::erase_if(m_warned, [&](const auto& w) { return w.first.starts_with(tags); });
     m_warned.erase(std::string(path));
 }
 
@@ -556,6 +561,27 @@ const AnimatorController2D* AnimatorSystem2D::animator(const std::string& path) 
 const AnimationClip2D* AnimatorSystem2D::clip(const std::string& path) {
     if (path.empty()) return nullptr;
     if (const auto it = m_clips.find(path); it != m_clips.end()) return it->second.get();
+    // "Art/hero.aseprite#run": an Aseprite file's tag, with the file's frames and times (D-282).
+    if (const usize hash = path.find('#'); hash != std::string::npos) {
+        const std::string file = path.substr(0, hash), tag = path.substr(hash + 1);
+        const std::optional<std::string> bytes = m_loader ? m_loader(file) : std::nullopt;
+        const std::span<const u8> data = bytes ? std::span(reinterpret_cast<const u8*>(bytes->data()), bytes->size()) : std::span<const u8>{};
+        std::string error;
+        const std::optional<assets::AsepriteFile> read = bytes ? assets::readAseprite(data, &error) : std::nullopt;
+        const std::optional<assets::AsepriteClip> made = read ? assets::asepriteClip(*read, tag) : std::nullopt;
+        std::unique_ptr<AnimationClip2D> c;
+        if (made) {
+            c = std::make_unique<AnimationClip2D>();
+            c->texture = file;
+            c->frames = made->frames; // of the texture's frames, which are the file's
+            c->fps = made->fps;
+            c->loop = made->loop;
+        } else if (!m_warned[path]) {
+            m_warned[path] = true;
+            log::error("Animation clip '{}': {}", path, !bytes ? "the file can't be read" : !read ? error : "the file has no tag of that name");
+        }
+        return (m_clips[path] = std::move(c)).get();
+    }
     const std::optional<std::string> text = m_loader ? m_loader(path) : std::nullopt;
     std::vector<std::string> errors;
     auto c = text ? std::make_unique<AnimationClip2D>(parseClip(*text, errors)) : nullptr;
