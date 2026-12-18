@@ -19,7 +19,7 @@ struct GpuSky;
 namespace ayana::render {
 
 AYANA_ENUM()
-enum class MeshId : u32 { None = 0, Cube = 1, Sphere = 2 };
+enum class MeshId : u32 { None = 0, Cube = 1, Sphere = 2, Quad = 3 };
 
 AYANA_STRUCT()
 struct Material {
@@ -45,6 +45,13 @@ struct DrawItem {
     u32 jointCount = 0;
     math::vec3 boxMin{}, boxMax{};
     u64 id = 0; // the same from frame to frame, and no other's: how it moved is known by it. 0: as if it stood still
+    // A lit sprite (TODO 4.1, D-280): a Quad with this texture's part `uvRect` (u0, v0, u1, v1; v down), cut out where
+    // it's see-through and seen from both sides, with its normal map. The renderer gives it a material; `tint` is its
+    // color. With `faceCamera` it's turned upright toward the camera that draws it, about its own up axis.
+    rhi::TextureHandle sprite, spriteNormal;
+    math::vec4 uvRect{0, 0, 1, 1};
+    bool pixelated = true;
+    bool faceCamera = false;
 };
 
 struct DirectionalLight {
@@ -91,6 +98,9 @@ struct PostProcess {
     float occlusion = 0.0f;       // ambient occlusion's strength (D-271); 0: none
     float occlusionRadius = 0.6f; // world units
     bool temporal = false;        // smooth edges from several frames, in place of RenderWorld::antiAlias
+    // Depth of field (TODO 4.1, D-281): sharp within focusRange around focusDistance (world units from the camera), more
+    // blurred further from it, up to `blur` times a hundredth of the picture's height. 0: none.
+    float blur = 0.0f, focusDistance = 10.0f, focusRange = 4.0f;
     bool grades() const {
         return exposure != 0.0f || autoExposure || contrast != 1.0f || saturation != 1.0f || temperature != 0.0f || tint != 0.0f || filter != math::vec3{1, 1, 1};
     }

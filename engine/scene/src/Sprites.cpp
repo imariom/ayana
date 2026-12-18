@@ -55,6 +55,14 @@ SpritePlacement placeSprite(const SpriteRenderer& sprite, const render::CachedTe
     return p;
 }
 
+mat4 spriteModel3D(const SpriteRenderer& sprite, const render::CachedTexture& texture, const mat4& world, bool upright) {
+    const SpriteRect r = rectOf(sprite, frameOf(sprite, texture));
+    const mat4 local = math::translation({r.offset.x, r.offset.y, 0.0f}) * math::scaling({r.size.x * (sprite.flipX ? -1.0f : 1.0f), r.size.y, 1.0f});
+    if (!upright) return world * local;
+    const vec3 scale{length(world.cols[0].xyz()), length(world.cols[1].xyz()), length(world.cols[2].xyz())};
+    return math::translation(world.cols[3].xyz()) * math::scaling(scale) * local;
+}
+
 DrawOrder drawOrder(std::span<const assets::SortingLayer> layers, std::string_view layer, i32 order, float y) {
     if (layer.empty()) layer = "Default";
     i64 at = 0, base = 0;

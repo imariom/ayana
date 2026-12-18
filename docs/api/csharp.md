@@ -894,6 +894,9 @@ What's done to the finished picture of a 3D scene (TODO 3.4, D-270). The first o
 | `AmbientOcclusion` | `float` | get, set |  |
 | `OcclusionRadius` | `float` | get, set |  |
 | `TemporalSmoothing` | `bool` | get, set |  |
+| `DepthOfField` | `float` | get, set | D-281 |
+| `FocusDistance` | `float` | get, set |  |
+| `FocusRange` | `float` | get, set |  |
 
 ### RigidBody2D
 
@@ -951,8 +954,6 @@ Blocks Light 2D light that has Shadows on (D-141). The shape is in the object's 
 
 ### SpriteRenderer
 
-A 2D sprite drawn from a texture asset. The texture is a sprite sheet of columns x rows equal cells; `frameCount` cells starting at `firstFrame` (row-major) play at `fps` (0 = a still image of `firstFrame`). With a 1 x 1 grid they count the frames in the texture's import settings, when it has any (D-210).
-
 | Property | Type | Access | Description |
 |---|---|---|---|
 | `Enabled` | `bool` | get, set |  |
@@ -970,6 +971,7 @@ A 2D sprite drawn from a texture asset. The texture is a sprite sheet of columns
 | `Blend` | `SpriteBlend` | get, set |  |
 | `Emissive` | `float` | get, set |  |
 | `NormalMap` | `string` | get, set | D-278 |
+| `In3D` | `Sprite3D` | get, set | D-280 |
 | `Brightness` | `float` | get, set |  |
 | `PixelsPerUnit` | `float` | get, set | art pixels per world unit |
 
@@ -1313,7 +1315,7 @@ Hinge: turns about one point (limits, motor). Distance: keeps a fixed length. Sp
 
 ### MeshId
 
-`None`, `Cube`, `Sphere`
+`None`, `Cube`, `Sphere`, `Quad`
 
 ### Mode
 
@@ -1356,6 +1358,12 @@ The volume group a sound plays in (M3-G step 13, D-185): a settings menu sets ea
 Where an Audio Source is heard from (D-209): the same everywhere, or from its object, flat (2D games: depth doesn't count) or in all three dimensions.
 
 `Everywhere`, `Position2D`, `Position3D`
+
+### Sprite3D
+
+A 2D sprite drawn from a texture asset. The texture is a sprite sheet of columns x rows equal cells; `frameCount` cells starting at `firstFrame` (row-major) play at `fps` (0 = a still image of `firstFrame`). With a 1 x 1 grid they count the frames in the texture's import settings, when it has any (D-210). How a sprite stands in a 3D scene (D-280): as a flat picture that ignores the light, or lit (it takes the light and casts shadows, cut out where it's see-through) as placed or turned upright toward the camera.
+
+`Unlit`, `Lit`, `FacingCamera`
 
 ### SpriteBlend
 

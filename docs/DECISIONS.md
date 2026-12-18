@@ -4103,6 +4103,34 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-281 Depth of field (2026-12-18, TODO 4.1)
+
+* **Post Processing's Depth of Field, Focus Distance and Focus Range:** sharp within half the range of the focus, then
+  more blurred up to Depth of Field times a hundredth of the picture's height, so it looks alike at any size. 0 is off
+  and costs nothing.
+* **Gathered, not scattered:** each pixel reads 48 around it on a disc, along the golden angle, at full size. A pixel
+  counts where its own blur reaches this one, so what's sharp doesn't spread; and something behind can't blur over a
+  pixel by more than twice that pixel's own blur, so a sharp thing in front keeps its edge. A blurred thing in front
+  spreads over what's sharp behind it, as through a lens.
+* **The distance** is the early pass's depth (D-271), which then runs for it too: solid and cut-out meshes, so lit
+  sprites count, and see-through ones don't. After temporal smoothing and before bloom, which spreads the blurred light.
+* Not done: shapes for the bokeh, and half-size for large blurs.
+
+## D-280 Lit sprites in 3D: HD-2D (2026-12-18, TODO 4.1)
+
+* **A Sprite Renderer's In 3D:** Unlit (as before: a flat picture in its own pass), Lit (as the object is turned) or
+  Facing Camera (upright, turned about its up axis toward the camera that draws it, the editor's view included).
+* **They're meshes:** a built-in Quad with a material the renderer makes for each texture, normal map and filter: cut
+  out at half opacity, both sides, fully rough. So they take every light the meshes take, the sun's and lamps' shadows
+  fall on them, they cast shadows of their shape (the shadow pass cuts them out too), and ambient occlusion, fog and
+  temporal smoothing treat them as the rest. Their texture's part is a rectangle per draw (`ObjectData.joints.zw` and
+  `uvScale`), so frames and animation work as in 2D. Pixelated textures are sampled without blending, clamped.
+* **The renderer turns them** (Scene3D::resolveDraws), not the scene: it knows the camera. A 2D view draws them as
+  sprites, as before.
+* **Normal maps** are the sprite's own (D-278), in the mesh shader's tangent space, green up.
+* The sample is `samples/Glade`, made by `tools/samples/gen_glade.py` with Meadow Dash's sprites and normal maps made
+  from their shapes, until the owner has art made for it.
+
 ## D-279 Hit-stop and squash and stretch are one call each (2026-12-18, TODO 4.7)
 
 * **`game.hit_stop(seconds, scale = 0)`** runs game time at `scale` for `seconds` of real time, then at the time scale

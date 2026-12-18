@@ -35,6 +35,7 @@ struct SpriteDraw {
     // 2D lighting (TODO 4.7, D-278): which way each pixel faces, laid out as `texture` is (OpenGL's convention: green
     // is up). Without one the sprite is lit as before.
     rhi::TextureHandle normalMap;
+    bool only2D = false; // a lit sprite, drawn as a mesh in 3D (D-280)
     // Not a quad but a part of RenderWorld::chunks[chunk] (D-217): `count` of its sprites from `first` on, scaled by
     // `size` and moved to `center`. Texture, filter, blend, order and depth are this one's; color, uvRect and the rest
     // aren't used.

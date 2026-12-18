@@ -16,7 +16,7 @@ public:
     ~Screen();
 
     static constexpr rhi::Format kMotionFormat = rhi::Format::RG32Float;
-    void prepare(u32 width, u32 height, bool occlusion, bool temporal); // makes the textures there's need for
+    void prepare(u32 width, u32 height, bool occlusion, bool temporal, bool focus = false); // makes the textures there's need for
     rhi::TextureHandle depth() const { return m_depth; }
     rhi::TextureHandle motion() const { return m_motion; }
     rhi::TextureHandle occlusion() const { return m_smooth; }
@@ -26,6 +26,8 @@ public:
     bool hasHistory() const { return m_historyFrame != 0 && m_ctx.device.frameNumber() <= m_historyFrame + 4; }
     void addTemporal(PassList& passes, const SceneTarget& scene, u32 frame);
     void forgetHistory() { m_historyFrame = 0; }
+    // Depth of field (TODO 4.1, D-281): the scene blurred by each pixel's distance from the focus, back into it.
+    void addDepthOfField(PassList& passes, const SceneTarget& scene, u32 frame);
 
 private:
     void drop(rhi::TextureHandle& t);
@@ -33,7 +35,10 @@ private:
 
     Context& m_ctx;
     rhi::DescriptorSetLayoutHandle m_openLayout, m_temporalLayout;
-    rhi::PipelineHandle m_roughPipeline, m_smoothPipeline, m_temporal, m_copy;
+    rhi::PipelineHandle m_roughPipeline, m_smoothPipeline, m_temporal, m_copy, m_focus;
+    rhi::TextureHandle m_focused;                       // depth of field's picture, copied back
+    rhi::DescriptorSetHandle m_focusSet, m_focusCopySet; // from the scene, and from m_focused
+    rhi::TextureHandle m_focusFor;                      // the scene's picture they read
     rhi::TextureHandle m_depth, m_motion, m_rough, m_smooth;
     std::array<rhi::TextureHandle, 2> m_history;
     rhi::DescriptorSetHandle m_roughSet, m_smoothSet;

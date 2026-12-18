@@ -428,7 +428,7 @@ Started 2026-12-18. The order and the rules for the whole milestone are in [docs
 
 These three build on what Ayana already does well, and each is easy to show.
 
-- [ ] **4.1 HD-2D: lit pixel sprites in 3D scenes** `[WOW]` `[L]`
+- [x] **4.1 HD-2D: lit pixel sprites in 3D scenes** `[WOW]` `[L]`
   - Why: it joins the engine's strongest area (2D lighting and pixel-perfect art) to its next one, giving Ayana a distinct look instead of a smaller copy of larger engines
   - Current state: sprites draw in 3D scenes but are unlit and always face one way (`engine/render/src/Renderer.cpp:504`)
   - Done when: a sample shows camera-facing sprites that receive light, cast shadows and use normal maps in a 3D scene with depth of field

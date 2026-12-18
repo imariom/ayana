@@ -46,6 +46,8 @@ struct MeshData {
 MeshData makeCube(float halfExtent = 0.5f);
 // UV sphere centered at the origin.
 MeshData makeSphere(float radius = 0.5f, u32 segments = 48, u32 rings = 24);
+// A square of 1 x 1 in the XY plane, facing +Z, with v going down as a picture's (a lit sprite in 3D, D-280).
+MeshData makeQuad();
 
 // A part of the index buffer: the mesh itself, or a simpler version of it (TODO 3.10).
 struct MeshLevel {

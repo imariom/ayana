@@ -186,6 +186,12 @@ struct PostProcessing3D {
     float occlusionRadius = 0.6f;
     AYANA_FIELD(DisplayName = "Temporal Smoothing", Tooltip = "Smooths edges over several pictures, in place of the project's anti-aliasing: also what shimmers inside surfaces. A little softer")
     bool temporalSmoothing = false;
+    AYANA_FIELD(DisplayName = "Depth of Field", Min = 0, Max = 4, Step = 0.05, Tooltip = "How blurred what's out of focus gets; 1 is a hundredth of the picture's height. 0: off")
+    float depthOfField = 0.0f; // D-281
+    AYANA_FIELD(DisplayName = "Focus Distance", Min = 0, Step = 0.1, Tooltip = "World units from the camera to what's sharpest")
+    float focusDistance = 10.0f;
+    AYANA_FIELD(DisplayName = "Focus Range", Min = 0, Step = 0.1, Tooltip = "World units around the focus distance that stay sharp")
+    float focusRange = 4.0f;
 };
 
 // A game camera. 3D cameras, perspective or orthographic, use the entity's transform; 2D cameras
@@ -339,6 +345,10 @@ struct ShadowCaster2D {
 // columns x rows equal cells; `frameCount` cells starting at `firstFrame`
 // (row-major) play at `fps` (0 = a still image of `firstFrame`). With a 1 x 1 grid they count the frames in the
 // texture's import settings, when it has any (D-210).
+// How a sprite stands in a 3D scene (D-280): as a flat picture that ignores the light, or lit (it takes the light and
+// casts shadows, cut out where it's see-through) as placed or turned upright toward the camera.
+AYANA_ENUM()
+enum class Sprite3D : u8 { Unlit, Lit, FacingCamera };
 AYANA_COMPONENT(DisplayName = "Sprite Renderer", Category = "Rendering", Icon = "square")
 struct SpriteRenderer {
     bool enabled = true;
@@ -370,6 +380,8 @@ struct SpriteRenderer {
     float emissive = 0.0f;
     AYANA_FIELD(Asset = Texture, DisplayName = "Normal Map", Tooltip = "2D lighting: which way each pixel faces, laid out as the texture is. Its import settings say it holds a normal map")
     std::string normalMap; // D-278
+    AYANA_FIELD(DisplayName = "In 3D", Tooltip = "Lit: it takes the 3D light and casts shadows, cut out where it's see-through. Facing Camera: lit, and turned upright toward the camera, as characters in HD-2D games")
+    Sprite3D in3D = Sprite3D::Unlit; // D-280
     AYANA_FIELD(Min = 0, Max = 16, Step = 0.05, Tooltip = "Multiplies the color; above 1 is brighter than white")
     float brightness = 1.0f;
     AYANA_FIELD(DisplayName = "Pixels/Unit", Min = 1, Step = 0.5)

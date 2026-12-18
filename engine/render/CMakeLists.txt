@@ -40,6 +40,7 @@ ayana_add_shaders(ayana_render
         ${PROJECT_SOURCE_DIR}/shaders/mesh_motion.slang
         ${PROJECT_SOURCE_DIR}/shaders/ambient_occlusion.slang
         ${PROJECT_SOURCE_DIR}/shaders/temporal.slang
+        ${PROJECT_SOURCE_DIR}/shaders/depth_of_field.slang
         ${PROJECT_SOURCE_DIR}/shaders/depth_pyramid.slang
         ${PROJECT_SOURCE_DIR}/shaders/occlusion.slang
         ${PROJECT_SOURCE_DIR}/shaders/sky.slang
