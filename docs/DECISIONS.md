@@ -4103,6 +4103,46 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-299 Sprite mesh deformation (2026-12-19, TODO 4.24)
+
+* **A Sprite Skin component**, next to a Sprite Renderer: a mesh over its picture and bones that bend it, each point
+  following up to four bones by weight. Bones lie on the picture in the sprite's own units (its pixels over Pixels/Unit,
+  from its middle, +Y up): a start, an angle, a length, and the bone they hang from, which comes before them in the list.
+* **Make Mesh follows the outline.** The opaque pixels (above Outline Alpha), grown by a quarter of Detail so the outline's
+  straight runs still go around every pixel, are traced into loops, which are cut into points Detail pixels apart; a grid
+  of points fills the inside, half a step from the edge at least. They're joined by Delaunay triangles (Bowyer-Watson, in
+  doubles, each point nudged by a thousandth of a pixel the same way every time, so that the grid's lines and circles don't
+  meet), and triangles whose middle or edges cross a gap are dropped. A few thousand points at most: Detail grows on big
+  pictures.
+* **Weights:** Auto Weights gives each point the four nearest bones, by 1 / distance^4 to the bone (softened by a twentieth
+  of a bone's length). Until weights are painted they follow the bones as they're placed; once painted, only Auto
+  Weights redoes them. Painting adds to a bone's weight and shares the rest out among the others as they were; taking
+  it all away from a point gives it to the nearest other bone.
+* **Posed with the 3D path's code.** The bones become a Rig (a node and a joint each, the joint's rest where the bone lies),
+  so a clip's tracks become a ModelClip and sampleClip, blendPose, nodePlaces and skinning do the rest, as for models.
+  Points are skinned on the CPU (a sprite has a few hundred), and drawn by the sprite pass: a record a triangle corner in the
+  sprites' ring and a second vertex shader, so sorting, sorting layers, 2D lights, normal maps and 2D GI take them as any
+  sprite.
+* **Clips:** an .anim can hold bone tracks, `turn = Arm : 0 0, 0.5 30, 1 0` (degrees from rest), `move` (in the parent's
+  units) and `stretch` (times its size), with `seconds` for its length. A clip with tracks and no grid or frames lines
+  leaves the picture alone; one with both does both. The Animator 2D plays them as it plays frames; changing state fades
+  the bones over 0.15 s, where frames change at once. Keys turn the short way round: more than 180 degrees takes two keys.
+* **Scripts:** `entity:turn_bone(bone, degrees)` turns a bone on top of its clips until it's set again (0 gives it back).
+* **The editor:** the Inspector's Make Mesh, Auto Weights, a Bones tool (drag to add one hanging from the selected bone,
+  drag an end to turn and stretch it, a start to move it and those under it; Delete removes it and those under it) and a
+  Weights tool (a brush; Alt takes away), and its own list of bones, since the generic list's remove would leave weights
+  pointing at the wrong bones. The Animator panel edits a clip's tracks as text, its timeline runs over a bone clip's
+  seconds, and the selected object shows the pose at the playhead. Three theme tokens, the same in every theme:
+  `gizmoBone`, `gizmoMesh` and `gizmoWeight`.
+* **The Reef sample** writes its meshes as grids over the opaque pixels (`tools/samples/gen_reef.py`), so the script stays
+  the whole recipe; its weights are made as Auto Weights makes them.
+* Tested: the mesh covers every opaque pixel and nothing between two shapes; weights add up to 1, paint and survive a
+  removed bone; tracks read and write; a clip bends points where the bones take them, fades, and a script's turn adds on
+  (no GPU); a bent sprite drawn among quads (Metal and Vulkan); `--debug-skin` makes a mesh, adds a bone, paints, removes
+  bones, each one undo step, and previews a clip.
+* Not done: Spine import (its license), inverse kinematics for 2D bones, meshes edited point by point, keying a pose from
+  the Scene view (tracks are typed), and per-frame meshes for sprite sheets (one mesh, the frame it was made on).
+
 ## D-298 Simulated pixel worlds (2026-12-19, TODO 4.23)
 
 * **A Pixel World component** (Width, Height, Cell Size, Terrain, Seed, Break Speed, Fire Spread, Order): a grid of cells,

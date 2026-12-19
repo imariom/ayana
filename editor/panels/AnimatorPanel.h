@@ -5,6 +5,7 @@
 
 #include <ayana/scene/Animation2D.h>
 
+#include <functional>
 #include <string>
 
 namespace ayana::editor {
@@ -51,6 +52,7 @@ private:
     void drawAnimator(EditorContext& ctx);
     void drawClip(EditorContext& ctx, const std::string& path, const std::string& fallbackTexture);
     void drawPreview(EditorContext& ctx, const render::CachedTexture* sheet, ImVec2 at, float box);
+    void drawBoneTracks(EditorContext& ctx, AnimationClip2D& clip, const std::function<void(const char*)>& label);
     void drawTimeline(EditorContext& ctx, const render::CachedTexture* sheet);
     void timelineAction(EditorContext& ctx, const Timeline::Action& action);
     void seek(float frame); // stops there

@@ -342,6 +342,9 @@ In 3D each pair of axes has a square between them for moving along both, in the 
 small `accent` square with a `gizmoCenter` outline marks the corner that a drag would take.
 In 3D, colliders are outlined in the same colors as in 2D, and a selected camera shows what it sees in `gizmoCamera` (D-254).
 A selected Navigation Mesh lies on the ground in `gizmoWalk` (`#E879F9`, every theme): its walls strong, the lines inside at a third (D-264).
+In 2D, a selected Sprite Skin shows its bones as long diamonds in `gizmoBone` (`#F5EFE0`, every theme), the selected bone
+in `gizmoWeight` (`#FF6B4A`, every theme); with its Bones or Weights tool on, its mesh's lines in `gizmoMesh` (white at 35%),
+and in Weights each point as a dot in `gizmoWeight`, as strong and as large as it follows the selected bone (D-299).
 In 2D, a selected Audio Source heard from its place shows its far distance in `gizmoSound` (`#FF9EC7`, every theme) and
 its near distance in the same color at half strength (D-209). A selected Camera Follow 2D shows its bounds in `gizmoCamera`
 (`#FF9F5A`, every theme) and its dead zone at half strength (D-218). A selected

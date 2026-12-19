@@ -437,6 +437,59 @@ struct SpriteRenderer {
     i32 currentFrame(i32 frames) const; // of `frames` there are (render::frameCount)
 };
 
+// A bone of a Sprite Skin, as it lies at rest on the picture: in the sprite's own units (its pixels over Pixels/Unit),
+// from the sprite's middle, +Y up.
+AYANA_STRUCT()
+struct SpriteBone {
+    std::string name = "Bone";
+    AYANA_FIELD(Min = -1, Tooltip = "The bone it hangs from, by its place in this list, counted from 0; it comes before this one. -1: none")
+    i32 parent = -1;
+    AYANA_FIELD(Step = 0.01, Tooltip = "Where it starts, from the sprite's middle")
+    math::vec2 start{};
+    AYANA_FIELD(Step = 1, Tooltip = "Which way it points, degrees from +X, counter-clockwise")
+    float angle = 90.0f;
+    AYANA_FIELD(Min = 0.01, Step = 0.01)
+    float length = 0.5f;
+};
+
+struct SpriteRig; // SpriteSkin.h: the bones as a 3D skeleton, for posing
+
+// Sprite mesh deformation (TODO 4.24, D-299): a mesh made from the outline of the object's Sprite Renderer picture, and
+// bones that bend it, each point following up to four of them. Make Mesh, Auto Weights and the Scene view's bone and
+// weight tools are in the Inspector; the Animator 2D plays clips whose bone tracks pose it, and scripts turn bones.
+AYANA_COMPONENT(DisplayName = "Sprite Skin", Category = "Rendering", Icon = "user")
+struct SpriteSkin {
+    bool enabled = true;
+    AYANA_FIELD(Min = 2, Max = 64, Step = 1, Tooltip = "Pixels between the mesh's points when it's made: smaller bends more smoothly, with more triangles")
+    float detail = 8.0f;
+    AYANA_FIELD(DisplayName = "Outline Alpha", Min = 0, Max = 1, Step = 0.05, Tooltip = "Pixels more opaque than this are inside the outline")
+    float outlineAlpha = 0.1f;
+    // Edited in the Scene view and in the Inspector's own list, which keeps the weights with their bones.
+    AYANA_FIELD(Hidden)
+    std::vector<SpriteBone> bones;
+    // The mesh, at rest, in the bones' units; three points to a triangle.
+    AYANA_FIELD(Hidden)
+    std::vector<math::vec2> points;
+    AYANA_FIELD(Hidden)
+    std::vector<i32> triangles;
+    // Four for each point: the bones it follows (by their place in `bones`), and how much, adding up to 1.
+    AYANA_FIELD(Hidden)
+    std::vector<u8> influences;
+    AYANA_FIELD(Hidden)
+    std::vector<float> weights;
+    // Whether weights were painted. Until they are, they follow the bones as they're placed (autoWeights).
+    AYANA_FIELD(Hidden)
+    bool painted = false;
+    // The pose (runtime): what moves each bone, from where it rests, in the sprite's units. Empty: at rest. Set by the
+    // Animator 2D and by scripts' turns, in degrees, on top of its clips.
+    AYANA_IGNORE()
+    std::vector<math::mat4> pose;
+    AYANA_IGNORE()
+    std::vector<std::pair<std::string, float>> turns;
+    AYANA_IGNORE()
+    std::shared_ptr<const SpriteRig> rig;
+};
+
 // CPU particles in the 2D view (D-088): flames, sparks, smoke, fireflies. Visual only. Scripts can emit
 // with Emit(count), and turn Emitting on and off.
 AYANA_COMPONENT(DisplayName = "Particle Emitter 2D", Category = "Rendering", Icon = "sparkles")
@@ -874,6 +927,13 @@ struct Animator2D {
     std::vector<std::pair<std::string, float>> params;
     AYANA_IGNORE()
     std::string loaded;
+    // A Sprite Skin's bones fade from the state before (D-299): it, its seconds in, and the seconds of fading left.
+    AYANA_IGNORE()
+    std::string fadeFrom;
+    AYANA_IGNORE()
+    float fadeTime = 0.0f;
+    AYANA_IGNORE()
+    float fadeLeft = 0.0f;
 };
 
 // Where one can walk in a 3D level (TODO 3.9, D-264): made from the 3D colliders that stand still, for walkers of one size, with Build in the

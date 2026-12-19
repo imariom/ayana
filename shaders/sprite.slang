@@ -62,6 +62,22 @@ VSOut vsMain(uint vid : SV_VulkanVertexID) {
     return o;
 }
 
+// A sprite bent by its bones (D-299): a triangle's corner each, pulled from `sprites` by SV_VertexID itself. `center` is
+// where it is in the world, uvRect.xy where in the texture, rotDepth.x how its part of the picture is turned and
+// size.x whether it's flipped.
+[shader("vertex")]
+VSOut vsMesh(uint vid : SV_VulkanVertexID) {
+    SpriteData inst = sprites[vid];
+    VSOut o;
+    o.position = mul(frame.viewProj, float4(inst.center, inst.rotDepth.y, 1.0));
+    o.uv = inst.uvRect.xy;
+    o.color = inst.color;
+    o.emissive = inst.emissive;
+    o.turn = float4(sin(inst.rotDepth.x), cos(inst.rotDepth.x), inst.size.x < 0.0 ? -1.0 : 1.0, 1.0);
+    o.normalMap = inst.normalMap;
+    return o;
+}
+
 // The normal pass (D-278): each pixel's direction in the world, for the 2D light, written where the sprite would be
 // drawn. A sprite without a normal map writes "none" (alpha 0), so a light treats it as before.
 [shader("fragment")]

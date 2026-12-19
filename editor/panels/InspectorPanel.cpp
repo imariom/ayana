@@ -1,4 +1,5 @@
 #include "InspectorPanel.h"
+#include "SpriteSkinEdit.h"
 #include "app/NavigationMeshes.h"
 #include <ayana/scene/Procedural.h>
 #include <ayana/scene/SceneFile.h>
@@ -577,6 +578,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                 if (t->id == reflect::typeId<scene::WorldStreamer>())
                     drawWorldStreamerExtras(ctx, *static_cast<scene::WorldStreamer*>(comp));
                 if (t->id == reflect::typeId<scene::Scatter>()) drawScatterExtras(ctx, id, *static_cast<scene::Scatter*>(comp));
+                if (t->id == reflect::typeId<scene::SpriteSkin>()) drawSkinExtras(ctx, id, *static_cast<scene::SpriteSkin*>(comp));
                 if (t->id == reflect::typeId<scene::ParticleEmitter2D>())
                     drawParticleExtras(ctx, id, *static_cast<scene::ParticleEmitter2D*>(comp));
             }

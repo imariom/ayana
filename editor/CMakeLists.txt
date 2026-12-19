@@ -114,7 +114,7 @@ add_executable(ayana-editor
     app/checks/Edit2DChecks.cpp
     app/checks/LayoutChecks.cpp
     app/checks/PanelChecks.cpp
-    app/checks/LongSessionChecks.cpp app/checks/ProceduralChecks.cpp
+    app/checks/LongSessionChecks.cpp app/checks/ProceduralChecks.cpp app/checks/SkinChecks.cpp
     app/checks/SceneEditChecks.cpp
     app/ProjectManifest.cpp
     app/ScriptTemplates.cpp
@@ -157,6 +157,7 @@ add_executable(ayana-editor
     panels/SceneViewRulers.cpp
     panels/ColliderOverlay.cpp
     panels/ColliderEdit.cpp
+    panels/SpriteSkinEdit.cpp
     panels/TilePalettePanel.cpp
     panels/AnimatorPanel.cpp)
 ayana_add_shaders(ayana-editor SOURCES ${PROJECT_SOURCE_DIR}/shaders/imgui.slang INCLUDE_DIRS ${PROJECT_SOURCE_DIR}/shaders)
